@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  boundedCaptureSize, canvasHasVisibleContent, CAPTURE_MAX_BYTES, CAPTURE_MAX_PIXELS, CAPTURE_MAX_SIDE,
+  boundedCaptureSize, canvasHasVisibleContent, CAPTURE_MAX_BYTES, CAPTURE_MAX_PIXELS, CAPTURE_MAX_SIDE, fontCheckWeight,
 } from '../utils/appCapture';
 import { registerCanvasCapture, renderCanvasForCapture } from '../utils/canvasCapture';
 import { stripPngExif } from '../utils/appCapturePng';
@@ -16,6 +16,11 @@ for (const [width, height] of [[1366, 768], [1920, 1080], [8000, 6000], [100, 10
 assert.deepEqual(boundedCaptureSize(1366, 768), { width: 1366, height: 768 });
 for (const bad of [0, -1, NaN, Infinity]) assert.throws(() => boundedCaptureSize(bad, 100));
 assert.equal(CAPTURE_MAX_BYTES, 1_500_000);
+// The app font is variable: `font-weight: 200 800` is not a valid FontFaceSet.check weight and would throw.
+assert.equal(fontCheckWeight('200 800'), '200', 'a variable weight range checks one weight inside it');
+assert.equal(fontCheckWeight(' 800 '), '800');
+assert.equal(fontCheckWeight('bold'), 'bold');
+assert.equal(fontCheckWeight(''), 'normal');
 
 assert.equal(canvasHasVisibleContent(new Uint8ClampedArray(16)), false, 'transparent buffers are not evidence');
 assert.equal(canvasHasVisibleContent(new Uint8ClampedArray([0, 0, 0, 255, 0, 0, 0, 255])), false, 'black buffers fail');
