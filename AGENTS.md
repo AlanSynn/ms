@@ -60,6 +60,16 @@ Visible runtime copy should be labels, status chips, direct actions, or blockers
 - Keep all runtime UI English-only and novice-readable; avoid jargon unless it names a physical part the user can see or fabricate.
 - This policy also covers generated UI/export strings from utility modules such as `utils/fabrication.ts`, `utils/assemblyPlayback.ts`, `utils/mechanismTemplates.ts`, and `utils/appCommands.ts`.
 
+### Design language contract
+
+`DESIGN.md` is the visual contract (palette, type, layout, elevation, components); `PRODUCT.md` summarizes users and purpose for design tools. Restyles follow `DESIGN.md`, and a new visual role enters `DESIGN.md` and the `--ms-*` tokens in `index.html` before any component uses it.
+
+- Color carries one meaning each: cobalt `#225ebf` is press/drag/select/focus, kraft `#e0a45a` is the active workflow step and classroom prompts, and path violet `#7c3aed` is a student-authored motion path. Do not add a second action color or per-stage themes.
+- Show at most one solid primary button per pane; when steps are ordered, the primary follows the next step.
+- Panes are flat and docked; only overlays that float above the work (camera toolbar, player dock, menus, toasts, dialogs) get shadows. No glass blur, gradients, or decorative glows.
+- Labels are sentence case; no uppercase letter-spaced kickers, and no heading that repeats the label above it.
+- Student-facing panes never show internal ids, hashes, or file paths; keep them in data attributes and exports.
+
 
 ## 2. Pane ownership and workflow shell
 

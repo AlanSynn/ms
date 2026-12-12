@@ -1,0 +1,44 @@
+# Product
+
+<!-- impeccable:product-schema 1 -->
+
+<!-- Derived from AGENTS.md (the binding product contract) and the shipped app; not yet confirmed in an owner interview. When the two disagree, AGENTS.md wins. -->
+
+## Platform
+
+web
+
+## Users
+
+Primary: elementary and middle-school students in a classroom (see `docs/prd/classroom-field-support-plan.md` and `docs/classroom-return-ux.md`), usually on school Chromebooks (1366×768 is the baseline screen), who draw a motion for a character and turn it into a buildable cardboard mechanism. Secondary: the teacher, who projects the same screen, guides the class through lesson starters, and checks the build steps.
+
+## Product Purpose
+
+MotionCraft (formerly MotionSmith) is a tinkerable workbench for automata: students pick or import a character, draw the path a body part should follow, fit a real mechanism (four-bar, gears, cams, and others) that produces that motion, and download printable cut sheets plus an animated assembly guide. Success means a student goes from an idea to a moving physical model without reading a tutorial.
+
+## Positioning
+
+Every view (Path, Foundry, Design, Blueprint, Assembly) runs on one project state and one simulation, so what moves on screen is exactly what gets cut and assembled.
+
+## Operating Context
+
+Class sessions with a teacher, shared or personal Chromebooks, no accounts. Work is saved to a portable `.motioncraft` project file and reopened at the next class; browser backup is a secondary recovery path. Students build with cardboard, a pegboard base, spacers, pins, and clips.
+
+## Capabilities and Constraints
+
+Local-first static web app (also packaged with Tauri). No backend, accounts, cloud sync, analytics, or image recognition. The only network feature is an explicit feedback form that posts to public GitHub issues. Runtime UI is English-only. See AGENTS.md sections 1 to 6 for the binding scope.
+
+## Brand Commitments
+
+Name: MotionCraft. Voice: short, direct, result-first ("Fit motion", "Fix: Draw path first"), with no marketing tone. The app icon is the existing robot mark in `src-tauri/icons/`. Visual language: DESIGN.md.
+
+## Product Principles
+
+1. Touch first: the character, joints, paths, and mechanisms are the interface, and text only unlocks an action or names a blocker.
+2. One screen at a glance: every workflow fits on one classroom screen without a reading panel.
+3. Buildable by construction: the app never shows a mechanism it cannot fabricate.
+4. Student work stays the student's: files are portable and local, and nothing is uploaded except explicit feedback.
+
+## Accessibility & Inclusion
+
+WCAG 2.2 AA contrast for all text and controls, visible keyboard focus everywhere, `prefers-reduced-motion` respected, and a hyperlegible typeface sized for projection and younger readers.
