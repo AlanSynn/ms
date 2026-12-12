@@ -3899,6 +3899,31 @@ test('Foundry defers Rapier until physics diagnostics are requested', async ({ p
 
 test('Every visible path-fit trigger owns and releases the shared fit worker', async ({ page, context }) => {
   await installChromebookAuditInstrumentation(context);
+  await context.addInitScript(() => {
+    const counts = { started: 0, ended: 0 };
+    (window as typeof window & { __FIT_WORKER_LIFECYCLE__?: typeof counts }).__FIT_WORKER_LIFECYCLE__ = counts;
+    const AuditedWorker = window.Worker;
+    window.Worker = new Proxy(AuditedWorker, {
+      construct(target, args) {
+        const instance = Reflect.construct(target, args) as Worker;
+        if ((args[1] as WorkerOptions | undefined)?.name !== 'motionsmith-mechanism-fit') return instance;
+        counts.started += 1;
+        let ended = false;
+        const terminate = instance.terminate.bind(instance);
+        Object.defineProperty(instance, 'terminate', {
+          configurable: true,
+          value: () => {
+            if (!ended) { ended = true; counts.ended += 1; }
+            terminate();
+          },
+        });
+        return instance;
+      },
+    });
+  });
+  const fitWorkerLifecycle = () => page.evaluate(() =>
+    (window as typeof window & { __FIT_WORKER_LIFECYCLE__?: { started: number; ended: number } })
+      .__FIT_WORKER_LIFECYCLE__ ?? { started: 0, ended: 0 });
   await page.goto(process.env.PLAYWRIGHT_BASE_PATH || '/');
   await dismissStartupAnnouncement(page);
   await openFabricationReadyFourBar(page);
@@ -3939,6 +3964,7 @@ test('Every visible path-fit trigger owns and releases the shared fit worker', a
   await expect(page.getByRole('button', { name: /Recommend/i }))
     .toHaveAttribute('data-recommendation-worker', 'on-demand');
   const designBaseline = await readFeatureRuntimeProbe(page);
+  const designFitWorkers = await fitWorkerLifecycle();
   const pathOwnerMechanismId = await page.getByLabel('Mechanism instance').inputValue();
   expect(await requestedFits(), 'Use validates the fabrication sheet before committing').toEqual(['fit', 'fit']);
 
@@ -3948,14 +3974,10 @@ test('Every visible path-fit trigger owns and releases the shared fit worker', a
   await expect(page.getByLabel('Mechanism instance')).toHaveValue(pathOwnerMechanismId);
   await expect(page.getByLabel('Mechanism motion path')).toHaveValue('fabrication-fit-path');
   await waitForLifecycleBaseline(page, designBaseline.lifecycle);
-  const afterFamilyFit = await readFeatureRuntimeProbe(page);
-  const familyAcquiredDelta = afterFamilyFit.lifecycle.workers.acquired - designBaseline.lifecycle.workers.acquired;
-  const familyReleasedDelta = afterFamilyFit.lifecycle.workers.released - designBaseline.lifecycle.workers.released;
-  expect(familyAcquiredDelta, 'changing the owned template requests a real fit worker').toBeGreaterThan(0);
-  expect(familyAcquiredDelta).toBe(familyReleasedDelta);
-  expect(afterFamilyFit.lifecycle.workers.active).toBeLessThanOrEqual(
-    designBaseline.lifecycle.workers.active,
-  );
+  // Whole-page worker totals also move with autosave's short-lived workers and the version worker's idle exit, so
+  // they cannot show whether the fit worker itself was released; its own start and end counts can.
+  await expect.poll(fitWorkerLifecycle, { message: 'changing the owned template starts and releases a real fit worker' })
+    .toEqual({ started: designFitWorkers.started + 1, ended: designFitWorkers.started + 1 });
   expect(await requestedFits(), 'changing the template refits its existing path owner').toEqual(['fit', 'fit', 'fit']);
 
   await page.getByLabel('Mechanism instance').selectOption(pathOwnerMechanismId);
