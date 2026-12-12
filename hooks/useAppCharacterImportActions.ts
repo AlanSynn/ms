@@ -206,7 +206,7 @@ export const useAppCharacterImportActions = ({
   };
 
   const editCharacterParts = () => {
-    setCommandStatus("Opened Character part, outline, and skeleton tools");
+    setCommandStatus("Opened skeleton tools");
     setStage("character");
   };
 

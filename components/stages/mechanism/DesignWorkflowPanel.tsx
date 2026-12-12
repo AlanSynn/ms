@@ -1,5 +1,5 @@
 import { startTransition, useEffect, useMemo, useRef, useState } from "react";
-import { Sparkles } from "lucide-react";
+import { Lightbulb, Plus } from "lucide-react";
 import { DeferredClassroomExampleVideo } from "../../ui/DeferredClassroomExampleVideo";
 import { StageLeftSummary } from "../stageLayout";
 import type {
@@ -59,11 +59,12 @@ const DesignRecommendationControl = ({
   return (
     <>
       <button
-        className="btn-primary"
+        // One emphasized action per pane: Recommend leads until a mechanism exists, then Blueprint does.
+        className={project.mechanisms.length ? "btn-secondary" : "btn-primary"}
         data-recommendation-worker="on-demand"
         onClick={() => setIsOpen(true)}
       >
-        <Sparkles size={16} /> Recommend
+        <Lightbulb size={16} /> Recommend
       </button>
       <MechanismRecommendationSheet
         isOpen={isOpen}
@@ -179,11 +180,13 @@ export const DesignWorkflowPanel = ({
       >
         <div className="flex flex-wrap gap-2">
           <button
+            type="button"
             className={`btn-secondary ${showTrace ? "active" : ""}`}
+            aria-pressed={showTrace}
             data-testid="design-toggle-trace"
             onClick={() => setShowTrace(!showTrace)}
           >
-            Trace
+            Paths
           </button>
           <DesignRecommendationControl
             project={project}
@@ -229,18 +232,29 @@ export const DesignWorkflowPanel = ({
             >
               {activeFamilyFit === type
                 ? "Cancel"
-                : mechanismTemplateLabel(type)}
+                : <><Plus size={14} aria-hidden="true" />{mechanismTemplateLabel(type)}</>}
             </button>
           ))}
         </div>
         {familyFitError && <div className="warning" role="status">{familyFitError}</div>}
+        {/* The next step sits above the supporting cards so it stays on a 1366x768 screen. */}
+        {Object.entries(bindingWarnings).map(([id, warnings]) =>
+          warnings.length ? (
+            <div className="warning" key={id}>
+              {warnings.join("; ")}
+            </div>
+          ) : null,
+        )}
+        <button className={`${project.mechanisms.length ? "btn-primary" : "btn-secondary"} w-full`} onClick={onBlueprint}>
+          Blueprint
+        </button>
         {selectedLibrary && (
           <div
-            className="rounded-2xl border border-slate-200 bg-white p-3 text-sm text-slate-600"
+            className="design-template-line"
             data-testid="design-mechanism-library"
           >
-            <div className="font-bold text-slate-800">Template</div>
-            <div>{selectedLibrary.label}</div>
+            <span>Template</span>
+            <strong>{selectedLibrary.label}</strong>
           </div>
         )}
         {selectedLibrary && (
@@ -275,18 +289,8 @@ export const DesignWorkflowPanel = ({
           </div>
         )}
         {selectedUseExample && (
-          <DeferredClassroomExampleVideo example={selectedUseExample} />
+          <DeferredClassroomExampleVideo example={selectedUseExample} showQuestion={!selectedAssessment} />
         )}
-        {Object.entries(bindingWarnings).map(([id, warnings]) =>
-          warnings.length ? (
-            <div className="warning" key={id}>
-              {warnings.join("; ")}
-            </div>
-          ) : null,
-        )}
-        <button className="btn-primary w-full" onClick={onBlueprint}>
-          Blueprint
-        </button>
       </StageLeftSummary>
     </div>
   );

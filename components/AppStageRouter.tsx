@@ -228,6 +228,8 @@ export const AppStageRouter = ({
   useAdjacentClassroomStagePreload(mountedStage, suspendStageContent);
 
   return <div
+    id="workspace"
+    tabIndex={-1}
     className="stage-body editor-workbench relative min-h-0 flex-1 overflow-hidden p-7"
     data-testid="shared-workbench"
   >

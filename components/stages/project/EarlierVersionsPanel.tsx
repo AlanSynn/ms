@@ -29,17 +29,21 @@ export const versionTimestampTitle = (timestamp: number) => {
   return date ? new Intl.DateTimeFormat(undefined, EXACT_TIME_FORMAT).format(date) : 'Time unavailable';
 };
 
+// Plain words for students; the stored reason and status stay in data attributes.
 export const versionReasonLabel = (reason: VersionReason) => {
-  if (reason === 'automatic') return 'Automatic';
-  if (reason === 'manual') return 'Manual';
+  if (reason === 'automatic') return 'Saved automatically';
+  if (reason === 'manual') return 'Saved by you';
   if (reason === 'restored') return 'Restored';
-  return `Protected · ${reason.replace('before-', 'before ')}`;
+  return `Backup ${reason.replace('before-', 'before ')}`;
 };
 
 const versionStatus = (entry: VersionEntry) => {
   const status = (entry as VersionEntry & { status?: string }).status;
-  return status === 'committed' ? 'Committed' : 'Pending';
+  return status === 'committed' ? 'committed' : 'pending';
 };
+
+const versionStatusLabel = (status: ReturnType<typeof versionStatus>) =>
+  status === 'committed' ? 'Saved' : 'Saving…';
 
 const statusLabel = (state: ProjectVersionsView['state']) => {
   if (state === 'loading') return 'Loading versions…';
@@ -50,10 +54,10 @@ const statusLabel = (state: ProjectVersionsView['state']) => {
 
 const retainedRange = (entries: VersionEntry[]) => {
   const timestamps = entries.map(entry => entry.createdAt).filter(timestamp => dateFor(timestamp) !== undefined).sort((a, b) => a - b);
-  if (!timestamps.length) return 'Retained range unavailable';
+  if (!timestamps.length) return 'No saved times';
   const first = formatVersionTimestamp(timestamps[0]);
   const last = formatVersionTimestamp(timestamps[timestamps.length - 1]);
-  return first === last ? `Retained ${first}` : `Retained ${first} → ${last}`;
+  return first === last ? `Kept from ${first}` : `Kept from ${first} to ${last}`;
 };
 
 const formatBranchSize = (bytes: number) => {
@@ -150,10 +154,7 @@ export const EarlierVersionsPanel = ({ versions }: EarlierVersionsPanelProps) =>
     style={{ gap: '.72rem' }}
   >
     <div className="flex items-center justify-between gap-2">
-      <div>
-        <div className="section-title">Project history</div>
-        <h3 className="mt-1" style={{ marginBottom: 0 }}>Earlier versions</h3>
-      </div>
+      <h3 style={{ marginBottom: 0 }}>Earlier versions</h3>
       <button
         ref={closeRef}
         type="button"
@@ -252,7 +253,7 @@ export const EarlierVersionsPanel = ({ versions }: EarlierVersionsPanelProps) =>
     <div
       className="grid gap-2 overflow-auto"
       role="list"
-      aria-label="Retained versions"
+      aria-label="Saved versions"
       data-testid="earlier-versions-list"
       style={{ maxHeight: 'min(48vh, 25rem)', minHeight: entries.length ? '8rem' : undefined, overscrollBehavior: 'contain', scrollbarGutter: 'stable' }}
     >
@@ -267,7 +268,7 @@ export const EarlierVersionsPanel = ({ versions }: EarlierVersionsPanelProps) =>
           role="listitem"
           className="border rounded-xl bg-white p-3"
           data-testid={`earlier-version-row-${entry.id}`}
-          data-version-status={status.toLowerCase()}
+          data-version-status={status}
           data-version-reason={entry.reason}
           style={{ borderColor: selected ? 'var(--ms-accent)' : undefined, boxShadow: selected ? '0 0 0 2px var(--ms-accent) inset' : undefined }}
         >
@@ -289,7 +290,7 @@ export const EarlierVersionsPanel = ({ versions }: EarlierVersionsPanelProps) =>
               <strong className="mt-1 block text-sm text-slate-800">{displayName}</strong>
               {entry.name && entry.description && <span className="mt-1 block text-xs text-slate-500">{entry.description}</span>}
             </button>
-            <span className="status-chip" data-version-state={status.toLowerCase()}>{status}</span>
+            <span className="status-chip" data-version-state={status}>{versionStatusLabel(status)}</span>
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-1">
             <span className="chip" data-version-kind={entry.reason}>{versionReasonLabel(entry.reason)}</span>

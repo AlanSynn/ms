@@ -1355,7 +1355,9 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await expect(page.getByTestId('path-three-puppet-canvas')).toBeVisible();
   const pathPuppet = page.getByTestId('path-three-puppet-state');
   await expect(pathPuppet).toHaveAttribute('data-three-renderer', 'webgl');
-  await expect(pathPuppet).toHaveAttribute('data-camera-preset', 'iso');
+  // AGENTS.md section 4: Path opens in the locked 2.5D authoring view; 3D is an explicit inspection switch.
+  await expect(pathPuppet).toHaveAttribute('data-camera-preset', 'front');
+  await expect(page.getByTestId('path-view-2d')).toHaveAttribute('aria-pressed', 'true');
   await expect(pathPuppet).toHaveAttribute('data-layer-paths', 'shown');
   await expect(pathPuppet).toHaveAttribute('data-three-path-count', '1');
   await expect(pathPuppet).toHaveAttribute('data-three-selected-path-id', 'path-right-arm');
@@ -1595,7 +1597,7 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   const playback = page.getByRole('button', { name: /Play|Pause/ }).first();
   await expect(playback).toBeVisible();
   const sharedTransport = page.getByTestId('workspace-player-dock').getByRole('button', { name: /Pause|Play/ });
-  if ((await sharedTransport.textContent())?.includes('Ⅱ')) await sharedTransport.click();
+  if ((await sharedTransport.getAttribute('aria-label')) === 'Pause') await sharedTransport.click();
   const scrubber = page.getByLabel('Workspace scrubber');
   const rotationSamples: number[] = [];
   for (const frame of ['0', '25', '50', '75']) {
@@ -1905,6 +1907,9 @@ test('Character tab processing controls route to real browser workflows', async 
   await expect(page.getByTestId('stage-right-inspector').getByTestId('character-setup-panel')).toContainText('Part');
   await expect(page.getByTestId('stage-right-inspector').getByTestId('part-art-controls')).toBeVisible();
   await expect(page.getByTestId('character-motion-preset-summary')).toBeVisible();
+  // Edit rig now opens the skeleton tools itself instead of only switching stage.
+  await expect(page.getByLabel('Edit joint')).toBeVisible();
+  await page.getByText('Edit skeleton').click();
   await expect(page.getByLabel('Edit joint')).toBeHidden();
   await page.getByText('Edit skeleton').click();
   await expect(page.getByLabel('Edit joint')).toBeVisible();
@@ -3083,14 +3088,14 @@ test('Foundry sensemaking shows library, partial range, and exported metadata', 
   expect(handleZ.D, 'D handle is projected from its own board-pivot stack and may share the top z when output is the top layer').toBeLessThanOrEqual(handleZ.C);
   await expect(page.getByTestId('foundry-param-handle-A')).toHaveAttribute('data-draggable', 'false');
   await expect(page.getByTestId('foundry-param-handle-D')).toHaveAttribute('data-draggable', 'true');
-  const groundBeforeHandleDrag = Number(await page.getByLabel('ground number', { exact: true }).inputValue());
+  const groundBeforeHandleDrag = Number(await page.getByLabel('Ground number', { exact: true }).inputValue());
   const groundHandleBox = await page.getByTestId('foundry-param-handle-D').boundingBox();
   expect(groundHandleBox, 'ground handle is visible for direct parametric editing').toBeTruthy();
   await page.mouse.move(groundHandleBox!.x + groundHandleBox!.width / 2, groundHandleBox!.y + groundHandleBox!.height / 2);
   await page.mouse.down();
   await page.mouse.move(groundHandleBox!.x + groundHandleBox!.width / 2 + 72, groundHandleBox!.y + groundHandleBox!.height / 2 + 18);
   await page.mouse.up();
-  await expect.poll(async () => Number(await page.getByLabel('ground number', { exact: true }).inputValue()), { message: 'dragging the D handle updates the physical ground length parameter' }).not.toBe(groundBeforeHandleDrag);
+  await expect.poll(async () => Number(await page.getByLabel('Ground number', { exact: true }).inputValue()), { message: 'dragging the D handle updates the physical ground length parameter' }).not.toBe(groundBeforeHandleDrag);
 
   await page.getByLabel('Foundry mechanism type').selectOption('gear');
   await expect(page.getByTestId('foundry-parametric-editor'), 'Foundry exposes fabrication-backed gear selectors').toBeVisible();
@@ -3305,7 +3310,7 @@ test('Foundry sensemaking shows library, partial range, and exported metadata', 
   await expect(page.getByLabel('ground number')).toHaveValue('160');
   await page.getByLabel('Foundry preset').selectOption('compact');
 
-  await page.getByLabel('ground number', { exact: true }).fill('120');
+  await page.getByLabel('Ground number', { exact: true }).fill('120');
   const linkOptionLabels = await page.getByLabel('Input link length').locator('option').allTextContents();
   expect(linkOptionLabels.join(' '), 'visible 4bar link-size labels name holes, not cells').toMatch(/3-hole/);
   expect(linkOptionLabels.join(' '), 'visible 4bar link-size labels avoid cell wording').not.toMatch(/\bcell\b/i);
@@ -3355,12 +3360,12 @@ test('Slider edits expose immediate feasibility without auto-fitting link choice
   await expect(page.getByRole('heading', { name: 'Foundry' })).toBeVisible();
   await page.getByText('Mechanism options', { exact: true }).click();
 
-  await page.getByLabel('ground number', { exact: true }).fill('120');
+  await page.getByLabel('Ground number', { exact: true }).fill('120');
   await page.getByLabel('Input link length').selectOption('2');
   await page.getByLabel('Coupler link length').selectOption('4');
   await page.getByLabel('Output link length').selectOption('2');
 
-  await expect(page.getByLabel('ground number', { exact: true })).toHaveValue('120');
+  await expect(page.getByLabel('Ground number', { exact: true })).toHaveValue('120');
   await expect(page.getByLabel('Input link length')).toHaveValue('2');
   await expect(page.getByLabel('Coupler link length')).toHaveValue('4');
   await expect(page.getByLabel('Output link length')).toHaveValue('2');
@@ -3370,7 +3375,7 @@ test('Slider edits expose immediate feasibility without auto-fitting link choice
   await clickStage(page, 'Design');
   await expect(page.getByRole('heading', { name: 'Mechanism Design' })).toBeVisible();
   await expect(page.getByTestId('design-feasibility-status')).toBeVisible();
-  await page.getByLabel('ground number', { exact: true }).fill('120');
+  await page.getByLabel('Ground number', { exact: true }).fill('120');
   await page.getByLabel('Input link length').selectOption('2');
   await page.getByLabel('Coupler link length').selectOption('4');
   await page.getByLabel('Output link length').selectOption('2');
@@ -5670,6 +5675,10 @@ test('Shared path view supports 2D zoom and 3D direct orbit', async ({ page }) =
   await page.goto(process.env.PLAYWRIGHT_BASE_PATH || '/');
   await dismissStartupAnnouncement(page);
   await openWavingArmTemplate(page);
+  // Path opens in the locked 2D view; the orbit half of this test starts from the explicit 3D switch.
+  await expect(page.getByTestId('path-view-2d')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('path-view-3d').click();
+  await expect(page.getByTestId('path-three-puppet-state')).toHaveAttribute('data-camera-preset', 'iso');
 
   await expect(page.getByTestId('path-three-puppet-canvas')).toBeVisible();
   const canvas = page.getByTestId('path-three-puppet-canvas');

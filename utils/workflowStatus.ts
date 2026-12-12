@@ -1,6 +1,7 @@
 import type {
   AppStage,
   BodyPartLayer,
+  MechanismConfig,
   ProjectMotionPath,
   ProjectState,
 } from "../types";
@@ -19,6 +20,7 @@ export const workflowStatusFor = (
   project: ProjectState,
   selectedTarget?: Pick<BodyPartLayer, "name" | "locked">,
   selectedPath?: ProjectMotionPath,
+  foundryDraft?: Pick<MechanismConfig, "type" | "fabricationMetadata">,
 ): WorkflowStatus => {
   const enabledMechanisms = project.mechanisms.filter(
     (mechanism) => mechanism.visible && mechanism.enabled !== false,
@@ -30,6 +32,11 @@ export const workflowStatusFor = (
   } else if (!project.partOrder.length && !project.sceneObjectOrder.some(id => project.sceneObjects[id])) {
     blocker = "No character";
     nextAction = "Load character";
+  } else if (stage === "character") {
+    // A loaded character's next step is the motion path, not another starter.
+    nextAction = Object.values(project.paths).some((path) => path.points.length >= 3)
+      ? "Open Path"
+      : "Draw path";
   } else if (stage === "path") {
     blocker = selectedTarget?.locked
       ? `${selectedTarget.name} locked`
@@ -43,9 +50,13 @@ export const workflowStatusFor = (
   } else if (stage === "foundry") {
     blocker =
       selectedPath && selectedPath.points.length >= 3 ? "OK" : "No path";
+    // Follow the pane's primary: a four-bar draft fits first (the same check as the pane's
+    // "Fit motion first." warning); a fitted or fit-free draft is ready to use.
+    const fitStatus = foundryDraft?.fabricationMetadata?.pathFit?.status;
+    const needsFit = !foundryDraft || (foundryDraft.type === "4bar" && fitStatus !== "fit" && fitStatus !== "closest");
     nextAction =
       selectedPath && selectedPath.points.length >= 3
-        ? "Pick one"
+        ? needsFit ? "Fit motion" : "Use mechanism"
         : "Draw path";
   } else if (stage === "design") {
     const bindingIssue = enabledMechanisms
@@ -77,8 +88,15 @@ export const workflowStatusFor = (
     }
   } else if (stage === "blueprint") {
     const validation = validateForFabrication(project);
-    blocker = validation.errors[0] ?? validation.warnings[0] ?? "OK";
-    nextAction = validation.errors.length ? "Fix" : "Download PDF";
+    // A drawn motion with no mechanism prints pieces that cannot make that motion.
+    const boundPathIds = new Set(
+      enabledMechanisms.flatMap((mechanism) =>
+        resolvedMechanismOutputBindings(project, mechanism).map((binding) => binding.pathId),
+      ),
+    );
+    const hasUnboundPath = Object.keys(project.paths).some((pathId) => !boundPathIds.has(pathId));
+    blocker = validation.errors[0] ?? validation.warnings[0] ?? (hasUnboundPath ? "No mechanism" : "OK");
+    nextAction = validation.errors.length ? "Fix" : hasUnboundPath ? "Add mechanism" : "Download PDF";
   } else if (stage === "assembly") {
     const validation = validateForFabrication(project);
     blocker = validation.errors[0] ?? validation.warnings[0] ?? "OK";

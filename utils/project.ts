@@ -1478,7 +1478,7 @@ export const handoffGate = (project: ProjectState, targetStage: import('../types
     const mechanisms = project.mechanisms.filter(m => m.visible && m.enabled !== false);
     if (targetStage === 'project' || targetStage === 'character' || targetStage === 'options') return { ok: true as const, message: 'Ready' };
     const hasObjects = project.sceneObjectOrder.some(id => project.sceneObjects[id]);
-    if (!project.partOrder.length && !hasObjects) return fail('Load a character package before entering this workflow.');
+    if (!project.partOrder.length && !hasObjects) return fail('Fix: Pick a character first.');
     if (targetStage === 'path') return hasObjects || project.skeleton || project.metadata.status === 'sample' ? { ok: true as const, message: 'Ready' } : fail('Skeleton missing or unreadable.');
     if (targetStage === 'foundry' || targetStage === 'design') return { ok: true as const, message: 'Ready' };
     if (targetStage === 'blueprint' || targetStage === 'assembly') return mechanisms.every(m => m.id && Number.isFinite(m.anchorX) && Number.isFinite(m.anchorY)) ? { ok: true as const, message: 'Fabrication inputs ready' } : fail('Each enabled mechanism needs an id and board anchor before Blueprint.', 'design');

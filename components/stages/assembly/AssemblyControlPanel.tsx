@@ -63,8 +63,12 @@ export const AssemblyControlPanel = ({
         <div
           className="mt-4 flex flex-wrap gap-2"
           data-testid="assembly-lane-switch"
+          role="group"
+          aria-label="Parts source"
         >
           <button
+            type="button"
+            aria-pressed={lane === "kit"}
             className={lane === "kit" ? "chip active" : "chip"}
             disabled={project.settings.physicalKit.exportMode === "custom-parts"}
             onClick={() => setLane("kit")}
@@ -72,6 +76,8 @@ export const AssemblyControlPanel = ({
             Kit
           </button>
           <button
+            type="button"
+            aria-pressed={lane === "custom"}
             className={lane === "custom" ? "chip active" : "chip"}
             disabled={project.settings.physicalKit.exportMode === "prefab-board"}
             onClick={() => setLane("custom")}
@@ -83,8 +89,12 @@ export const AssemblyControlPanel = ({
       <div
         className="mt-4 flex flex-wrap gap-2"
         data-testid="assembly-mode-switch"
+        role="group"
+        aria-label="Steps for"
       >
         <button
+          type="button"
+          aria-pressed={activeAssemblyMode === "mechanism"}
           className={
             activeAssemblyMode === "mechanism" ? "chip active" : "chip"
           }
@@ -94,6 +104,8 @@ export const AssemblyControlPanel = ({
           Mechanism
         </button>
         <button
+          type="button"
+          aria-pressed={activeAssemblyMode === "character"}
           className={
             activeAssemblyMode === "character" ? "chip active" : "chip"
           }
@@ -109,6 +121,7 @@ export const AssemblyControlPanel = ({
             <button
               key={recipe.mechanismId}
               type="button"
+              aria-pressed={selectedRecipe?.mechanismId === recipe.mechanismId}
               className={`assembly-recipe-card text-left ${selectedRecipe?.mechanismId === recipe.mechanismId ? "ring-2 ring-inset" : ""}`}
               onClick={() => setSelectedRecipeId(recipe.mechanismId)}
             >
@@ -124,7 +137,7 @@ export const AssemblyControlPanel = ({
       )}
       {activePlaybackSteps.length > 0 && (
         <div
-          className="mt-4 rounded-2xl bg-white p-3 shadow-sm"
+          className="mt-4 rounded-2xl border bg-white p-3"
           data-testid="assembly-step-list"
           data-feature-id="assembly.steps"
         >
@@ -136,6 +149,8 @@ export const AssemblyControlPanel = ({
             {activePlaybackSteps.map((step, index) => (
               <button
                 key={`${step.phase}-${step.index}`}
+                type="button"
+                aria-current={index === stepIndex ? "step" : undefined}
                 className={`assembly-step-button ${index === stepIndex ? "active" : ""}`}
                 onClick={() => goAssemblyStep(index)}
               >

@@ -10,6 +10,7 @@ export const MiniNumber = ({
   max,
   step = 1,
   disabled = false,
+  unit = "",
   helpId,
   featureId,
   featureBlocker,
@@ -21,6 +22,7 @@ export const MiniNumber = ({
   max: number;
   step?: number;
   disabled?: boolean;
+  unit?: string;
   helpId?: ContextHelpId;
   featureId?: FeatureId;
   featureBlocker?: string;
@@ -47,15 +49,9 @@ export const MiniNumber = ({
     onChange(draftRef.current);
   };
 
-  return (
-    <label className={`block ${disabled ? "opacity-50" : ""}`}>
-      <div className="mb-1 flex justify-between text-xs font-black uppercase tracking-wider text-slate-500">
-        <span className="inline-flex items-center gap-1">
-          {label}
-          {helpId && <ContextHelp helpId={helpId} />}
-        </span>
-        <span>{Number(draft).toFixed(step < 1 ? 2 : 0)}</span>
-      </div>
+  const readout = `${Number(draft).toFixed(step < 1 ? 2 : 0)}${unit}`;
+  const inputs = (
+    <>
       <input
         aria-label={`${label} slider`}
         className="w-full"
@@ -88,6 +84,28 @@ export const MiniNumber = ({
         value={Number.isFinite(value) ? value : 0}
         onChange={(e) => onChange(Number(e.target.value))}
       />
+    </>
+  );
+
+  // A help button may not sit inside a <label> (it would take the label from the control), so with
+  // help the label lays out "contents" and the button joins the same grid beside the label text.
+  if (helpId) return (
+    <div className={`mini-number has-help ${disabled ? "opacity-50" : ""}`}>
+      <label className="has-help-label">
+        <span className="field-label mini-number-text">{label}</span>
+        <span className="field-label mini-number-value">{readout}</span>
+        {inputs}
+      </label>
+      <ContextHelp helpId={helpId} className="has-help-button" />
+    </div>
+  );
+  return (
+    <label className={`block ${disabled ? "opacity-50" : ""}`}>
+      <div className="field-label mb-1 flex justify-between">
+        <span className="inline-flex items-center gap-1">{label}</span>
+        <span>{readout}</span>
+      </div>
+      {inputs}
     </label>
   );
 };
@@ -104,19 +122,31 @@ export const Toggle = ({
   disabled?: boolean;
   helpId?: ContextHelpId;
   onChange: (v: boolean) => void;
-}) => (
-  <label
-    className={`flex items-center justify-between rounded-2xl bg-slate-100 px-3 py-2 text-sm font-bold ${disabled ? "opacity-50" : ""}`}
-  >
-    <span className="inline-flex items-center gap-1">
-      {label}
-      {helpId && <ContextHelp helpId={helpId} />}
-    </span>
+}) => {
+  const checkbox = (
     <input
       type="checkbox"
       disabled={disabled}
       checked={checked}
       onChange={(e) => onChange(e.target.checked)}
     />
-  </label>
-);
+  );
+  // Same rule as MiniNumber: the help button sits beside the label, never inside it.
+  if (helpId) return (
+    <div className={`toggle-row has-help ${disabled ? "opacity-50" : ""}`}>
+      <label className="has-help-label">
+        <span className="toggle-row-text">{label}</span>
+        {checkbox}
+      </label>
+      <ContextHelp helpId={helpId} className="has-help-button" />
+    </div>
+  );
+  return (
+    <label
+      className={`toggle-row ${disabled ? "opacity-50" : ""}`}
+    >
+      <span className="inline-flex items-center gap-1">{label}</span>
+      {checkbox}
+    </label>
+  );
+};

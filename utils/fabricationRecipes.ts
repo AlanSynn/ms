@@ -111,7 +111,9 @@ const dynamicStep = (
     return {
         ...source,
         label: applyTextReplacements(source.label, replacements),
-        instruction: applyTextReplacements(instruction, replacements),
+        // The dynamic instruction is already built from the current stack labels; replacing again
+        // doubled the role word ("Place Input Input L2 linkage").
+        instruction,
         check: source.check ? applyTextReplacements(source.check, replacements) : source.check,
         stack: stackOverride ?? source.stack?.map(item => ({ ...item, label: applyTextReplacements(item.label, replacements) })),
         coords,

@@ -44,10 +44,10 @@ type FoundryAssemblySceneOverlayOptions = {
   resourcePolicy: RepeatedGeometryPolicy;
 };
 
-const ACTIVE_COLOR = "#8b5cf6";
-const BOARD_COLOR = "#7c3aed";
-const BOARD_SURFACE_COLOR = "#eef2ff";
-const FLOATING_COLOR = "#c4b5fd";
+const ACTIVE_COLOR = "#225ebf";
+const BOARD_COLOR = "#124ca9";
+const BOARD_SURFACE_COLOR = "#e9f2ff";
+const FLOATING_COLOR = "#9ab9eb";
 const FOUNDRY_PREVIEW_WIDTH = 360;
 const FOUNDRY_PREVIEW_HEIGHT = 240;
 const SCENE_TO_FOUNDRY_SCALE = Math.min(

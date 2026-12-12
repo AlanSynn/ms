@@ -18,7 +18,7 @@ Keep MotionSmith easy to change without changing behavior: small files, one doma
 ## Warning fixes locked
 
 - Rapier warning boundary: `utils/physicsKernel.ts` filters only the exact upstream `@dimforge/rapier3d-compat@0.19.3` wasm-bindgen initialization deprecation and restores `console.warn` in `finally`. All other warnings/errors must still surface.
-- Splash font URL: `index.html` must load Manrope through `%BASE_URL%fonts/manrope-800-latin.woff2` so Vite, GitHub Pages `/ms/`, and Tauri builds agree.
+- UI font URL: `index.html` must load Atkinson Hyperlegible Next through `%BASE_URL%fonts/atkinson-hyperlegible-next-latin.woff2` so Vite, GitHub Pages `/ms/`, and Tauri builds agree.
 - Chunk budget: `vite.config.ts` keeps `chunkSizeWarningLimit: 2400` for the lazy Rapier browser chunk. This is not permission for growth.
 
 ## Image recognition removed — 2026-08-20

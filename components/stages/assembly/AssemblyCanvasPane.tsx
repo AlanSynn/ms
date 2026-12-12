@@ -82,8 +82,9 @@ export const AssemblyCanvasPane = ({
       data-build-plan-digest={buildPlanDigest}
       data-build-geometry-signature={selectedBuildMechanism?.geometry.signature ?? "none"}
     >
+      {/* The stack scrolls on short canvases and Chrome then focuses it from the keyboard, so it is a named region. */}
       {activeAssemblyMode === "character" && currentCharacterStep && characterFrame ? (
-        <div className="assembly-simulation-stack" data-testid="assembly-character-simulation-stack">
+        <div className="assembly-simulation-stack" data-testid="assembly-character-simulation-stack" role="region" aria-label="Assembly step">
           <AssemblyCharacterThreePreview
             project={project}
             step={currentCharacterStep}
@@ -95,7 +96,7 @@ export const AssemblyCanvasPane = ({
           <AssemblySceneFrame frame={characterFrame} playbackClock={playbackClock} />
         </div>
       ) : selectedRecipe && currentStep && selectedMechanism && mechanismFrame ? (
-        <div className="assembly-simulation-stack" data-testid="assembly-mechanism-simulation-stack">
+        <div className="assembly-simulation-stack" data-testid="assembly-mechanism-simulation-stack" role="region" aria-label="Assembly step">
           <AssemblyMechanismThreePreview
             project={project}
             mechanism={selectedMechanism}

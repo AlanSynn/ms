@@ -315,6 +315,7 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
     project,
     selectedSceneObject ?? selectedPart,
     selectedPath,
+    foundry,
   );
 
   const stageRouterProps: AppStageRouterProps = buildAppStageRouterProps({

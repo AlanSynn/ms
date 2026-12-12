@@ -83,7 +83,7 @@ export const ContextHelp = ({
       <button
         ref={triggerRef}
         type="button"
-        className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-slate-300 bg-white text-[11px] font-black leading-none text-slate-500 shadow-sm transition hover:border-violet-400 hover:text-violet-600 focus:outline-none focus:ring-2 focus:ring-violet-300"
+        className="context-help-trigger"
         aria-label="Context help"
         title={entry.title}
         aria-controls={open ? popoverId : undefined}
@@ -97,7 +97,8 @@ export const ContextHelp = ({
           setOpen((current) => !current);
         }}
         onKeyDown={(event) => {
-          if (event.key === "Escape") {
+          // Escape closes an open popover first; with none open it reaches the surrounding dialog.
+          if (event.key === "Escape" && open) {
             event.stopPropagation();
             setOpen(false);
           }
@@ -111,7 +112,7 @@ export const ContextHelp = ({
             ref={popoverRef}
             id={popoverId}
             role="tooltip"
-            className="rounded-2xl border border-slate-200 bg-white p-3 text-left text-xs normal-case tracking-normal text-slate-600 shadow-xl"
+            className="context-help-popover"
             style={{
               position: "fixed",
               left: position.left,
@@ -122,10 +123,8 @@ export const ContextHelp = ({
             }}
             data-testid="context-help-popover"
           >
-            <span className="block text-sm font-black text-slate-900">
-              {entry.title}
-            </span>
-            <span className="mt-1 block leading-5">{entry.body}</span>
+            <span className="context-help-title">{entry.title}</span>
+            <span className="context-help-body">{entry.body}</span>
           </span>,
           document.body,
         )}

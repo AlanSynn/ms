@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import type { ProjectAction, ProjectState } from "../../../types";
 import { localPivotOffsetForScene } from "../../../utils/coordinates";
@@ -14,10 +14,20 @@ import { MiniNumber, Toggle } from "../../ui/InspectorControls";
 export const SkeletonInspector = ({
   project,
   dispatch,
+  openRequest = 0,
 }: {
   project: ProjectState;
   dispatch: (action: ProjectAction) => void;
+  openRequest?: number;
 }) => {
+  const editSkeletonRef = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const details = editSkeletonRef.current;
+    if (!openRequest || !details) return;
+    details.open = true;
+    details.scrollIntoView({ block: "nearest" });
+    details.querySelector("summary")?.focus({ preventScroll: true });
+  }, [openRequest]);
   const joints = Object.values(project.skeleton?.joints ?? {});
   const selected = project.selectedPartId
     ? project.parts[project.selectedPartId]
@@ -52,7 +62,7 @@ export const SkeletonInspector = ({
       <h4 className="section-title">Motion setup</h4>
       {selected && (
         <div
-          className="mt-3 rounded-2xl border border-violet-100 bg-violet-50/70 p-3 text-sm text-slate-600"
+          className="mt-3 rounded-2xl border p-3 text-sm text-slate-600"
           data-testid="character-motion-preset-summary"
           data-default-handle={defaultHandleId ?? ""}
           data-default-root={defaultRootId ?? ""}
@@ -75,13 +85,13 @@ export const SkeletonInspector = ({
       )}
       {joint && (
         <div className="mt-3 space-y-3">
-          <details className="advanced-panel">
+          <details ref={editSkeletonRef} className="advanced-panel">
             <summary>Edit skeleton</summary>
             <div className="mt-3 space-y-3">
               {selected && (
                 <>
                   <label
-                    className={`block text-xs font-black uppercase tracking-wider text-slate-500 ${selected.locked ? "opacity-50" : ""}`}
+                    className={`field-label ${selected.locked ? "opacity-50" : ""}`}
                   >
                     Part pivot
                     <select
@@ -107,7 +117,7 @@ export const SkeletonInspector = ({
                     >
                       {joints.map((j) => (
                         <option key={j.id} value={j.id}>
-                          {j.name || j.id}
+                          {jointName(j.id)}
                         </option>
                       ))}
                     </select>
@@ -121,7 +131,7 @@ export const SkeletonInspector = ({
                   </div>
                 </>
               )}
-              <label className="block text-xs font-black uppercase tracking-wider text-slate-500">
+              <label className="field-label">
                 Edit joint
                 <select
                   className="field mt-1"
@@ -130,13 +140,13 @@ export const SkeletonInspector = ({
                 >
                   {joints.map((j) => (
                     <option key={j.id} value={j.id}>
-                      {j.id}
+                      {jointName(j.id)}
                     </option>
                   ))}
                 </select>
               </label>
               <label
-                className={`block text-xs font-black uppercase tracking-wider text-slate-500 ${joint.locked ? "opacity-50" : ""}`}
+                className={`field-label ${joint.locked ? "opacity-50" : ""}`}
               >
                 Parent joint
                 <select
@@ -156,7 +166,7 @@ export const SkeletonInspector = ({
                     .filter((j) => j.id !== joint.id)
                     .map((j) => (
                       <option key={j.id} value={j.id}>
-                        {j.id}
+                        {jointName(j.id)}
                       </option>
                     ))}
                 </select>

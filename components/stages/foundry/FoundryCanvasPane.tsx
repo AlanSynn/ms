@@ -17,7 +17,6 @@ import { pointsToSvgPath, type MechanismPreviewSimulation } from "../../../utils
 import {
   FoundryCameraControls,
   FoundryPlaybackPanel,
-  FoundrySimBadge,
 } from "./FoundryCanvasChrome";
 import {
   FoundryOverlayLayer,
@@ -29,6 +28,7 @@ import { DeferredThreeFoundryPreview } from "./DeferredThreeFoundryPreview";
 import type { FoundryPlaybackFrame } from "./ThreeFoundryPreview";
 import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
 import type { TransientValueController } from "../../../runtime/render/transientValueController";
+import type { WorkingPreviewFit } from "../../../utils/workingPreviewCamera";
 
 type FoundryCanvasPaneProps = {
   foundry: MechanismConfig;
@@ -93,6 +93,9 @@ type FoundryCanvasPaneProps = {
   gestureActive: boolean;
   gestureEmissionCount: number;
   onSetCameraPreset: (preset: Exclude<FoundryViewPreset, "custom">) => void;
+  foundryCameraFit?: WorkingPreviewFit;
+  onFitView: () => void;
+  onCameraFit: (camera: FoundryCamera) => void;
   onToggleGrid: () => void;
   onToggleUserPathPreview: () => void;
   onTogglePathPreview: () => void;
@@ -180,6 +183,9 @@ export const FoundryCanvasPane = ({
   gestureActive,
   gestureEmissionCount,
   onSetCameraPreset,
+  foundryCameraFit,
+  onFitView,
+  onCameraFit,
   onToggleGrid,
   onToggleUserPathPreview,
   onTogglePathPreview,
@@ -277,7 +283,6 @@ export const FoundryCanvasPane = ({
         pathFitError === undefined ? "missing" : pathFitError.toFixed(2)
       }
     >
-    <FoundrySimBadge foundryPlaying={foundryPlaying} />
     <FoundryCameraControls
       foundryCamera={foundryCamera}
       foundryCameraLabel={foundryCameraLabel}
@@ -288,6 +293,7 @@ export const FoundryCanvasPane = ({
       showVelocity={showVelocity}
       showTrail={showTrail}
       onSetCameraPreset={onSetCameraPreset}
+      onFitView={onFitView}
       onToggleGrid={onToggleGrid}
       onToggleUserPathPreview={onToggleUserPathPreview}
       onTogglePathPreview={onTogglePathPreview}
@@ -321,6 +327,8 @@ export const FoundryCanvasPane = ({
       } : undefined}
       kit={kit}
       camera={foundryCamera}
+      cameraFit={foundryCameraFit}
+      onCameraFit={onCameraFit}
       transientCamera={transientCamera}
       transientFrame={transientFrame}
       rigOpacity={foundryRigOpacity / 100}
@@ -363,7 +371,7 @@ export const FoundryCanvasPane = ({
           <path
             d={userPathD}
             fill="none"
-            stroke="#10b981"
+            stroke="#7c3aed"
             strokeWidth="2.5"
             strokeLinecap="round"
             strokeDasharray="10 8"

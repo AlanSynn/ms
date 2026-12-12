@@ -1,5 +1,5 @@
 import React, { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { FileJson, FolderOpen, Sparkles } from 'lucide-react';
+import { ArrowRight, FileJson, FolderOpen, PersonStanding } from 'lucide-react';
 import type { BrowserRecoveryCandidate } from '../../hooks/useColdAutosaveRecovery';
 import { BrowserRecoveryAction } from './BrowserRecoveryAction';
 import type { BodyPartLayer, MechanismConfig, Point, ProjectState } from '../../types';
@@ -156,33 +156,24 @@ const GuidedLessonMotionPreview = ({ lessonId, project }: { lessonId: string; pr
     const box = previewViewBox(focusPoints.length >= 2 ? focusPoints : svgPoints);
     const traceD = tracePoints?.length ? pathFromPoints(tracePoints, Boolean(selectedPath?.closed), selectedPath?.smoothness ?? 42) : '';
     const traceLength = tracePoints?.slice(1).reduce((sum, point, index) => sum + sceneDistance(tracePoints[index] ?? point, point), 0) ?? 0;
-    const previewBgId = `guidedPreviewBg-${lessonId}`;
 
     return <span className="guided-project-preview" data-testid={`guided-project-preview-${lessonId}`} data-preview-mode="rendered-character-motion" aria-hidden="true">
         <svg viewBox={`${box.x} ${box.y} ${box.width} ${box.height}`} role="img" focusable="false" data-motion-preview="character-path">
-            <defs>
-                <linearGradient id={previewBgId} x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0" stopColor="#ffffff" />
-                    <stop offset="1" stopColor="#f3efff" />
-                </linearGradient>
-                <filter id={`guidedPreviewSoft-${lessonId}`}>
-                    <feDropShadow dx="0" dy="10" stdDeviation="8" floodOpacity="0.14" />
-                </filter>
-            </defs>
-            <rect x={box.x} y={box.y} width={box.width} height={box.height} rx="30" fill={`url(#${previewBgId})`} />
-            <g filter={`url(#guidedPreviewSoft-${lessonId})`}>
+            {/* Flat scene fill, no gradient or drop shadow (DESIGN.md: flat surfaces). */}
+            <rect x={box.x} y={box.y} width={box.width} height={box.height} rx="30" fill="#f8f9fb" />
+            <g>
                 {parts.map(({ part, landmarks, outlineD }) => {
                     const origin = sceneToSvg(part.transform);
                     const highlighted = highlightedPartIds.has(part.id);
                     return <g key={part.id} transform={`translate(${origin.x} ${origin.y}) rotate(${-part.transform.rotation})`} opacity={highlighted ? 0.98 : 0.58}>
-                        <path d={outlineD} fill={part.fillColor} stroke={highlighted ? '#7c3aed' : '#475569'} strokeWidth={highlighted ? 3.6 : 1.35} />
-                        {highlighted && landmarks.slice(0, 3).map((point, index) => <circle key={`${part.id}-pin-${index}`} cx={point.x * part.transform.scale} cy={-point.y * part.transform.scale} r={5.2} fill="#ffffff" stroke="#8b5cf6" strokeWidth="2" />)}
+                        <path d={outlineD} fill={part.fillColor} stroke={highlighted ? '#225ebf' : '#475569'} strokeWidth={highlighted ? 3.6 : 1.35} />
+                        {highlighted && landmarks.slice(0, 3).map((point, index) => <circle key={`${part.id}-pin-${index}`} cx={point.x * part.transform.scale} cy={-point.y * part.transform.scale} r={5.2} fill="#ffffff" stroke="#225ebf" strokeWidth="2" />)}
                     </g>;
                 })}
             </g>
             {gearGlyphs.map(glyph => <g key={glyph.id} opacity="0.92">
-                <circle cx={glyph.c1.x} cy={glyph.c1.y} r={glyph.r1} fill="#eef2ff" stroke={glyph.color} strokeWidth="5" strokeDasharray="4 6" />
-                <circle cx={glyph.c2.x} cy={glyph.c2.y} r={glyph.r2} fill="#f5f3ff" stroke="#8b5cf6" strokeWidth="5" strokeDasharray="4 6" />
+                <circle cx={glyph.c1.x} cy={glyph.c1.y} r={glyph.r1} fill="#e9f2ff" stroke={glyph.color} strokeWidth="5" strokeDasharray="4 6" />
+                <circle cx={glyph.c2.x} cy={glyph.c2.y} r={glyph.r2} fill="#fceedb" stroke="#b76b1c" strokeWidth="5" strokeDasharray="4 6" />
                 <path d={`M ${glyph.c1.x - glyph.r1 * 0.48} ${glyph.c1.y} A ${glyph.r1 * 0.48} ${glyph.r1 * 0.48} 0 1 0 ${glyph.c1.x + glyph.r1 * 0.48} ${glyph.c1.y}`} fill="none" stroke="#475569" strokeWidth="3" strokeLinecap="round" />
                 <path d={`M ${glyph.c2.x + glyph.r2 * 0.48} ${glyph.c2.y} A ${glyph.r2 * 0.48} ${glyph.r2 * 0.48} 0 1 1 ${glyph.c2.x - glyph.r2 * 0.48} ${glyph.c2.y}`} fill="none" stroke="#475569" strokeWidth="3" strokeLinecap="round" />
             </g>)}
@@ -290,10 +281,7 @@ export const GettingStartedDialog = ({ guidedLessons, hideForSession, onLesson, 
     return <div className="modal-backdrop starter-backdrop" role="presentation">
         <section ref={dialogRef} className="modal-sheet getting-started-dialog animate-rise" role="dialog" aria-modal="true" aria-labelledby="getting-started-title" data-testid="getting-started-dialog" tabIndex={-1} onKeyDown={trapDialogFocus}>
             <div className="getting-started-head">
-                <div>
-                    <div className="section-title">Getting started</div>
-                    <h2 id="getting-started-title">{showGuided ? 'Pick a project.' : 'Start.'}</h2>
-                </div>
+                <h2 id="getting-started-title">{showGuided ? 'Pick a project.' : 'Start.'}</h2>
                 <button type="button" className="btn-secondary" onClick={showGuided ? () => setShowGuided(false) : onClose}>{showGuided ? 'Starters' : 'Close'}</button>
             </div>
             {showGuided ? <div className="guided-project-library" data-testid="guided-project-library">
@@ -304,7 +292,7 @@ export const GettingStartedDialog = ({ guidedLessons, hideForSession, onLesson, 
                         <span><em>Change</em> {lesson.changeCue}</span>
                         <span><em>Build</em> {lesson.buildCue}</span>
                     </span>
-                    <b><Sparkles size={16}/> Open</b>
+                    <b>Open <ArrowRight size={16} aria-hidden="true"/></b>
                 </button>)}
             </div> : <>
                 <div className="template-gallery" data-testid="getting-started-gallery">
@@ -313,12 +301,12 @@ export const GettingStartedDialog = ({ guidedLessons, hideForSession, onLesson, 
                             <GuidedLessonMotionPreview lessonId="starter-rig" project={starterRigPreview} />
                         </span>
                         <strong>Guide</strong>
-                        <b><Sparkles size={16}/> Open</b>
+                        <b>Open <ArrowRight size={16} aria-hidden="true"/></b>
                     </button>
                     <button type="button" className="template-tile primary" data-testid="getting-started-card-humanoid" aria-label="Open starter rig" onClick={() => onSample(starterRigProject)}>
-                        <span className="template-icon-slot"><Sparkles size={18}/></span>
+                        <span className="template-icon-slot"><PersonStanding size={18} aria-hidden="true"/></span>
                         <strong>Starter rig</strong>
-                        <b><Sparkles size={16}/> Start</b>
+                        <b>Start <ArrowRight size={16} aria-hidden="true"/></b>
                     </button>
                 </div>
                 <button type="button" className="getting-started-open-project"

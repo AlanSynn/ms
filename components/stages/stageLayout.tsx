@@ -1,5 +1,5 @@
 import React, { startTransition, useEffect, useState, useSyncExternalStore } from 'react';
-import { Boxes, Download, FileJson, FolderOpen, PenLine, Settings, UserRound, Wrench } from 'lucide-react';
+import { Cog, DraftingCompass, FolderOpen, Hammer, PersonStanding, Settings, SlidersHorizontal, Spline } from 'lucide-react';
 import type { AppStage, ProjectState } from '../../types';
 
 export type StageIconName = 'project' | 'character' | 'path' | 'foundry' | 'design' | 'blueprint' | 'assembly' | 'options';
@@ -17,12 +17,12 @@ export const STAGE_PANE_NAV_ITEMS: Array<{ ariaLabel: string; label: string; tar
 
 export const StagePaneNavIcon = ({ icon }: { icon: typeof STAGE_PANE_NAV_ITEMS[number]['icon'] }) => {
     if (icon === 'project') return <FolderOpen size={16}/>;
-    if (icon === 'character') return <UserRound size={16}/>;
-    if (icon === 'path') return <PenLine size={16}/>;
-    if (icon === 'foundry') return <Boxes size={16}/>;
-    if (icon === 'design') return <Wrench size={16}/>;
-    if (icon === 'blueprint') return <Download size={16}/>;
-    if (icon === 'assembly') return <FileJson size={16}/>;
+    if (icon === 'character') return <PersonStanding size={16}/>;
+    if (icon === 'path') return <Spline size={16}/>;
+    if (icon === 'foundry') return <Cog size={16}/>;
+    if (icon === 'design') return <SlidersHorizontal size={16}/>;
+    if (icon === 'blueprint') return <DraftingCompass size={16}/>;
+    if (icon === 'assembly') return <Hammer size={16}/>;
     return <Settings size={16}/>;
 };
 

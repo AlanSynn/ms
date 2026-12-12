@@ -314,7 +314,9 @@ test("failed download never claims a saved file or changes authoring", async ({ 
   expect(downloads).toBe(0);
   await page.getByTestId("workflow-stage-project").click();
   await expect(page.getByTestId("project-lifecycle-panel")).toContainText(project.metadata.name);
-  await expect(page.getByTestId("project-summary")).toContainText(`${Object.keys(project.paths).length} paths`);
+  // The summary pluralizes counts ("1 path", "2 paths").
+  const pathCount = Object.keys(project.paths).length;
+  await expect(page.getByTestId("project-summary")).toContainText(`${pathCount} ${pathCount === 1 ? "path" : "paths"}`);
   await page.evaluate(() => window.__restoreDownloadClick?.());
   assertProjectRoundTrip(project, await savedProject(page));
 });

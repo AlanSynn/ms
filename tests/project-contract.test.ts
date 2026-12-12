@@ -670,12 +670,13 @@ assert(!visibleUiSource.includes('Capture Camera'), 'browser hardware camera cap
 assert(!visibleUiSource.includes('Choose Save Folder'), 'browser output-folder picker is removed from visible UI because downloads use the browser default location');
 assert(!visibleUiSource.includes('CameraCaptureDialog'), 'browser hardware camera dialog component is removed');
 assert(!visibleUiSource.includes('getUserMedia'), 'browser hardware camera capture API is not used by the app UI');
-assert(existsSync(join(process.cwd(), 'public', 'fonts', 'manrope-800-latin.woff2')), 'Manrope splash font is self-hosted instead of loaded from a runtime CDN');
+assert(existsSync(join(process.cwd(), 'public', 'fonts', 'atkinson-hyperlegible-next-latin.woff2')) && existsSync(join(process.cwd(), 'public', 'fonts', 'atkinson-hyperlegible-next-OFL.txt')), 'Atkinson Hyperlegible Next UI font is self-hosted with its OFL license instead of loaded from a runtime CDN');
+assert(!existsSync(join(process.cwd(), 'public', 'fonts', 'manrope-800-latin.woff2')), 'the retired Manrope wordmark font is not shipped beside the UI font');
 assert(existsSync(join(process.cwd(), 'resources', 'icons', 'AppIcon.png')) && existsSync(join(process.cwd(), 'resources', 'icons', 'AppIcon.icns')), 'canonical MotionCraft icon assets live under resources/icons');
 assert(readFileSync(join(process.cwd(), 'components', 'shell', 'WorkflowRail.tsx'), 'utf8').includes("../../src-tauri/icons/icon.png?url"), 'workflow rail uses the 256px MotionCraft delivery icon');
 assert(readFileSync(join(process.cwd(), 'components', 'AppWorkspaceShell.tsx'), 'utf8').includes("../src-tauri/icons/icon.png?url"), 'top app bar uses the 256px MotionCraft delivery icon');
 assert(!readFileSync(join(process.cwd(), 'components', 'AppShell.tsx'), 'utf8').includes('<svg className="motionsmith-logo-mark"'), 'welcome splash does not keep an inline dummy logo SVG');
-assert(readFileSync(join(process.cwd(), 'index.html'), 'utf8').includes("font-family: 'Manrope'") && readFileSync(join(process.cwd(), 'index.html'), 'utf8').includes("%BASE_URL%fonts/manrope-800-latin.woff2"), 'welcome splash uses a base-aware local Manrope wordmark font');
+assert(readFileSync(join(process.cwd(), 'index.html'), 'utf8').includes("font-family: 'Atkinson Hyperlegible Next'") && readFileSync(join(process.cwd(), 'index.html'), 'utf8').includes("%BASE_URL%fonts/atkinson-hyperlegible-next-latin.woff2"), 'boot loader and UI use a base-aware local Atkinson Hyperlegible Next font');
 [
   'Add body part',
   'placeholder plates',
@@ -1735,7 +1736,9 @@ assert.deepEqual(
     sceneProjection: '8fa994be010363338cfdb6260a1edd9ee3ead5140b6309204eae084af4985d55',
     svg: '840e644a12f9cbbcc20d2c6c9c0cd044ec2a14ebd0ed5a734c4d4add087fdafd',
     dxf: '0aa90b55eb929d03ca40d9d88a17c569a78dde1366d12813508931de83a56a9f',
-    fabricationRecipes: 'bbdcde3ce4d2ac34e4254448d36c3f7065da9f59354da2e8471fa8648fa9b06f',
+    // Intentional: four-bar steps no longer double the role word ("Place Input Input L2 linkage" -> "Place Input L2 linkage",
+    // same for Output). Only these two instruction strings changed; every other golden hash is unchanged.
+    fabricationRecipes: 'b3f1e656843be03e6066ebc3e8503d9ea520f8f6771152afab82d84c2c3791e8',
     foundryRenderPlans: '089b7d2e9163cc070923923f9e1e56382ab7c1d14aa8157a8c85eebc801d72c6',
     stacks: '3a9c1c1f04ac57594d0263410d733d0e508afdb993a55bd2bdcdd0cb7e906f6d'
   },
@@ -4178,7 +4181,7 @@ assert(!appText.includes('useAppOnnxBootstrap') && indexTsxText.includes("void i
 assert(shellUiText.includes('const APP_VERSION = __APP_VERSION__') && shellUiText.includes('workflow-rail-version') && indexText.includes('v%APP_VERSION%'), 'startup boot loader and editor rail show the package version subtly');
 assert(indexText.includes('.boot-version') && indexText.includes('.workflow-rail-version'), 'version labels use low-emphasis styling');
 assert(appWorkspaceShellText.includes('../src-tauri/icons/icon.png?url') && indexText.includes('.app-header-icon'), 'top bar renders the right-sized MotionCraft delivery icon with dedicated sizing');
-assert(indexText.includes("font-family: 'Manrope'") && indexText.includes('fonts/manrope-800-latin.woff2'), 'startup boot loader uses self-hosted Manrope wordmark styling');
+assert(indexText.includes("font-family: 'Atkinson Hyperlegible Next'") && indexText.includes('fonts/atkinson-hyperlegible-next-latin.woff2') && indexText.includes("--ms-font-sans: 'Atkinson Hyperlegible Next'"), 'startup boot loader and workbench share the self-hosted Atkinson Hyperlegible Next type family');
 assert(!appShellText.includes('welcome-dialog') && !appShellText.includes('Skip forever') && !appShellText.includes('>Start<'), 'startup has no second React welcome modal or persistence/start controls');
 assert(indexText.includes('--ms-font-sans') && indexText.includes('font-family: var(--ms-font-sans)') && indexText.includes('.brand-title'), 'global typography uses the shared modern MotionCraft font stack');
 assert(appWorkspaceShellText.includes('app-header-home') && appWorkspaceShellText.includes('app-header-actions') && appWorkspaceShellText.includes('quick-toolbar'), 'top app bar separates home, menus, and quick actions into compact zones');
@@ -4257,7 +4260,35 @@ assert(characterSelectionText.includes('disabled={partPanelDisabled}') && charac
 assert(characterSelectionText.includes('disabled={partPanelDisabled}') && characterSelectionText.includes('onClick={onSaveSkeleton}'), 'Pending package review disables active skeleton save controls');
 assert(appStageRouterText.includes('stage-body editor-workbench relative min-h-0 flex-1 overflow-hidden'), 'shared workbench prevents right-pane scroll from moving the center canvas');
 assert(indexText.includes('.stage-left-pane, .stage-right-inspector { min-height: 0; height: 100%; max-height: 100%; overflow-x: hidden; overflow-y: auto;') && indexText.includes('.character-setup-panel { min-height: 0; overflow: visible;') && indexText.includes('.character-inspector { min-height: 0; overflow: visible; }'), 'right inspector owns the single vertical scroll container for all stages, including Character');
-assert(indexText.includes('.workspace { border: 1px solid var(--ms-line); border-radius: 2rem; background: #fff; box-shadow: var(--ms-shadow); }') && !indexText.includes('.workspace { border: 1px solid var(--ms-line); border-radius: 2rem; background: rgba(255,255,255,.92);'), 'large classroom work surfaces use an opaque background without a full-pane backdrop blur');
+{
+  // Design language change (DESIGN.md): panes are flat docked surfaces, so the radius and shadow
+  // values changed. The locked intent is unchanged: work surfaces stay opaque with no backdrop blur.
+  const workspaceRule = indexText.match(/\n\s*\.workspace \{[^}]*\}/)?.[0] ?? '';
+  assert(workspaceRule.includes('background: var(--ms-bg);') && /--ms-bg: #ffffff;/.test(indexText) && !workspaceRule.includes('rgba(') && !workspaceRule.includes('backdrop-filter'), 'large classroom work surfaces use an opaque background without a full-pane backdrop blur');
+  assert(!/backdrop-filter:\s*blur/.test(indexText), 'shell styles use opaque surfaces instead of glass blur layers');
+}
+{
+  // DESIGN.md is the visual contract: its frontmatter palette must match the shipped --ms-* tokens,
+  // and AGENTS.md must point future agents at it.
+  const designDoc = readFileSync(join(process.cwd(), 'DESIGN.md'), 'utf8');
+  assert(existsSync(join(process.cwd(), 'PRODUCT.md')) && agentsContract.includes('### Design language contract') && agentsContract.includes('`DESIGN.md` is the visual contract'), 'AGENTS.md points future agents at the DESIGN.md visual contract and PRODUCT.md summary');
+  const tokenToDesignColor: Array<[string, string]> = [
+    ['--ms-bg', 'paper'], ['--ms-bg-soft', 'ground'], ['--ms-bg-strong', 'ground-strong'], ['--ms-scene-bg', 'scene'],
+    ['--ms-line', 'line'], ['--ms-line-strong', 'line-strong'], ['--ms-line-control', 'line-control'],
+    ['--ms-text', 'ink'], ['--ms-text-soft', 'ink-soft'], ['--ms-muted', 'muted'],
+    ['--ms-rail', 'rail'], ['--ms-rail-raised', 'rail-raised'], ['--ms-rail-text', 'rail-text'],
+    ['--ms-accent', 'cobalt'], ['--ms-accent-hover', 'cobalt-hover'], ['--ms-accent-press', 'cobalt-press'], ['--ms-accent-strong', 'cobalt-strong'], ['--ms-accent-soft', 'cobalt-tint'],
+    ['--ms-kraft', 'kraft'], ['--ms-kraft-deep', 'kraft-deep'], ['--ms-kraft-soft', 'kraft-soft'], ['--ms-kraft-ink', 'kraft-ink'],
+    ['--ms-ok', 'ok'], ['--ms-warn', 'warn'], ['--ms-warn-soft', 'warn-soft'], ['--ms-danger', 'danger'], ['--ms-path', 'path-violet'],
+  ];
+  for (const [token, designName] of tokenToDesignColor) {
+    const shipped = indexText.match(new RegExp(`\\n\\s*${token}: (#[0-9a-f]{6});`))?.[1];
+    const documented = designDoc.match(new RegExp(`\\n  ${designName}: "(#[0-9a-f]{6})"`))?.[1];
+    assert(shipped && shipped === documented, `DESIGN.md color ${designName} matches the shipped ${token} token (${shipped} vs ${documented})`);
+  }
+  const sectionTitleRule = indexText.match(/\n\s*\.section-title \{[^}]*\}/)?.[0] ?? '';
+  assert(sectionTitleRule.includes('text-transform: none;') && sectionTitleRule.includes('letter-spacing: 0;'), 'section titles stay sentence case without letter-spaced kickers (DESIGN.md No Kicker Rule)');
+}
 assert(indexText.includes('.editor-stage-frame[data-stage="foundry"] { contain: layout paint; }') && indexText.includes('.editor-stage-frame[data-stage="foundry"] .stage-left-pane, .editor-stage-frame[data-stage="foundry"] .stage-right-inspector { box-shadow: none; }'), 'Foundry isolates its fixed stage layout and avoids large pane shadows on the cold mount path');
 assert(stageLayoutText.includes('progressivePanes = false') && stageLayoutText.includes('setInspectorReady(true)') && stageLayoutText.includes('setWorkflowReady(true)') && stageLayoutText.indexOf('setInspectorReady(true)') < stageLayoutText.indexOf('setWorkflowReady(true)') && stageLayoutText.includes('data-pane-content-ready={workflowReady') && stageLayoutText.includes('data-pane-content-ready={inspectorReady'), 'heavy stages can split inspector and workflow DOM into separate frame commits with explicit readiness');
 assert(pathEditorText.includes('className="path-stage-frame"\n      progressivePanes') && mechanismFoundryText.includes('className="foundry-stage-frame"\n      progressivePanes'), 'Path and Foundry use the progressive pane mount boundary on their cold stage path');
@@ -5940,10 +5971,11 @@ assert.equal(handoffGate(sample, 'assembly').ok, true, 'stage handoff permits as
   });
   assert.equal(gate.ok, false, 'stage navigation surfaces blocked handoff gates');
   assert.equal(navigatedStage, 'character', 'stage navigation sends blocked flows to recovery stage');
-  assert.equal(status, 'Load a character package before entering this workflow.', 'stage navigation preserves blocked handoff status');
+  // Result-first copy policy: a blocker names the next action ("Fix: ...") instead of internal terms.
+  assert.equal(status, 'Fix: Pick a character first.', 'stage navigation preserves blocked handoff status');
   assert.equal(stageDispatches[0]?.type, 'set_processing', 'stage navigation dispatches processing error on blocked handoff');
   if (stageDispatches[0]?.type === 'set_processing') {
-    assert.equal(stageDispatches[0].processing.error, 'Load a character package before entering this workflow.', 'stage navigation preserves processing error copy');
+    assert.equal(stageDispatches[0].processing.error, 'Fix: Pick a character first.', 'stage navigation preserves processing error copy');
   }
 }
 const reassignedElbowPivot = bodyPartPivotScene({ ...sample.parts.right_arm_lower, anchorJointId: 'right_elbow' }, sample.skeleton);

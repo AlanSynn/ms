@@ -42,13 +42,15 @@ export const AppToast = () => {
     };
   }, []);
 
-  if (!message) return null;
+  // The live region stays mounted while empty, so a new message is announced (WCAG 4.1.3).
   return (
-    <div role="status" aria-live="polite" data-testid="app-toast" className="app-toast">
-      <div className="app-toast-card">
-        <Info className="app-toast-icon h-4 w-4" aria-hidden />
-        <span>{message}</span>
-      </div>
+    <div role="status" aria-live="polite" data-testid={message ? "app-toast" : undefined} className="app-toast">
+      {message && (
+        <div className="app-toast-card">
+          <Info className="app-toast-icon h-4 w-4" aria-hidden />
+          <span>{message}</span>
+        </div>
+      )}
     </div>
   );
 };

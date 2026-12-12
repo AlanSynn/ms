@@ -20,7 +20,7 @@ import {
   WorkflowStatusStrip,
   type GuidedLessonTile,
 } from "./AppShell";
-import motionSmithIconUrl from "../src-tauri/icons/icon.png?url";
+import appIconUrl from "../src-tauri/icons/icon.png?url";
 import type { AppStage, Point, ProjectState } from "../types";
 import type { AppCommandHandlerMap } from "../utils/appCommands";
 import type { WorkflowStatus } from "../utils/workflowStatus";
@@ -129,35 +129,42 @@ export const AppWorkspaceShell = ({
       className={`min-h-screen overflow-hidden ${themeClass}`}
       data-theme={project.settings.theme}
     >
-      <div
-        className="pointer-events-none fixed inset-0 opacity-70"
-        style={{
-          background:
-            "radial-gradient(circle at 15% 10%, rgba(90,108,255,.12), transparent 28%), radial-gradient(circle at 85% 20%, rgba(90,108,255,.08), transparent 24%), linear-gradient(120deg, rgba(8,10,18,.04), transparent)",
-        }}
-      />
       <div ref={appShellRef} className="relative grid min-h-screen app-shell">
+        {/* First Tab stop: jump past the rail and header menus straight to the stage panes. */}
+        <a
+          className="skip-link"
+          href="#workspace"
+          onClick={(event) => {
+            event.preventDefault();
+            document.getElementById("workspace")?.focus();
+          }}
+        >
+          Skip to workspace
+        </a>
         <WorkflowRail stage={stage} goStage={goStage} onHome={onHome} />
         <section className="relative flex min-w-0 flex-col">
-          <header className="app-header border-b border-slate-300/70 bg-white/50 backdrop-blur-xl">
-            <button
-              type="button"
-              className="app-header-home"
-              data-testid="header-home"
-              onClick={onHome}
-              aria-label="Home"
-            >
-              <img
-                className="brand-kicker app-header-icon"
-                src={motionSmithIconUrl}
-                alt=""
-                aria-hidden="true"
-                decoding="async"
-                draggable={false}
-              />
-              <h1 className="brand-title">MotionCraft</h1>
+          <header className="app-header">
+            {/* The stage chip sits beside the Home button, not inside it, so it stays a heading and the button's name matches its visible text. */}
+            <div className="app-header-brand">
+              <button
+                type="button"
+                className="app-header-home"
+                data-testid="header-home"
+                onClick={onHome}
+                aria-label="MotionCraft home"
+              >
+                <img
+                  className="brand-kicker app-header-icon"
+                  src={appIconUrl}
+                  alt=""
+                  aria-hidden="true"
+                  decoding="async"
+                  draggable={false}
+                />
+                <h1 className="brand-title">MotionCraft</h1>
+              </button>
               <h2 className="current-stage-title">{stageMeta?.label}</h2>
-            </button>
+            </div>
             <div className="app-header-actions">
               <TopCommandBar commandHandlers={commandHandlers} menuRequest={support.menuRequest} hasNew={support.notes.hasNew} />
               {project.settings.toolbarVisible && (
@@ -186,16 +193,18 @@ export const AppWorkspaceShell = ({
             playerDock={playerDock}
             suspendStageContent={booting || showGettingStarted || support.startupAnnouncement}
           />
-          <WorkflowStatusStrip {...workflowStatus} />
-          <footer className="status-bar" data-testid="status-bar">
-            <span>{commandStatus}</span>
-            {updateCheck?.updateAvailable && (
-              <UpdateBanner
-                onReload={updateCheck.reloadWithCacheBust}
-                onDismiss={updateCheck.dismissUpdate}
-              />
-            )}
-          </footer>
+          <div className="app-bottom-bar">
+            <WorkflowStatusStrip {...workflowStatus} />
+            <footer className="status-bar" data-testid="status-bar">
+              <span role="status">{commandStatus}</span>
+              {updateCheck?.updateAvailable && (
+                <UpdateBanner
+                  onReload={updateCheck.reloadWithCacheBust}
+                  onDismiss={updateCheck.dismissUpdate}
+                />
+              )}
+            </footer>
+          </div>
         </section>
       </div>
       <input

@@ -84,6 +84,9 @@ export const BlueprintControlPanel = ({
     ) ?? false;
     return hasDetachedWarning || !hasUsableBinding;
   });
+  // Pieces print without a mechanism, but they cannot make the drawn motion: say so and point to Foundry.
+  const unassignedMotions = buildPlan.motions.filter((motion) => !motion.mechanismRefs.length);
+  const piecesOnly = !validation.errors.length && unassignedMotions.length > 0;
   const recoveryLabel = (issue: FabricationIssue) =>
     issue.recoveryAction === "Choose target + path"
       ? hasUsablePath ? "Connect path" : "Draw path"
@@ -192,13 +195,29 @@ export const BlueprintControlPanel = ({
               </div>
             );
           })}
-          {!validation.errors.length && !validation.warnings.length && !inactiveMechanisms.length && (
+          {piecesOnly && (
+            <div className="warning" data-testid="blueprint-pieces-only">
+              {recipes.length ? "" : "Pieces only. "}Fix: Add a mechanism for{" "}
+              {unassignedMotions.length === 1 ? unassignedMotions[0].label : `${unassignedMotions.length} motions`}.
+            </div>
+          )}
+          {!validation.errors.length && !validation.warnings.length && !inactiveMechanisms.length && !unassignedMotions.length && (
             <div className="ok">Ready.</div>
           )}
         </div>
         <div className="mt-5 grid gap-2">
+          {piecesOnly && (
+            <button
+              type="button"
+              className="btn-primary"
+              data-testid="blueprint-add-mechanism"
+              onClick={() => goStage("foundry")}
+            >
+              Add mechanism
+            </button>
+          )}
           <button
-            className="btn-primary"
+            className={piecesOnly ? "btn-secondary" : "btn-primary"}
             aria-label={packageStatus === "running" ? "Cancel Build PDF" : "Download Build PDF"}
             data-testid="blueprint-build-print"
             data-feature-id="blueprint.pdf"
@@ -241,7 +260,7 @@ export const BlueprintControlPanel = ({
             {characterTemplateError && <div className="error">{characterTemplateError}</div>}
           </div>
           {pkg && (
-            <details className="advanced-panel rounded-2xl bg-white p-3 text-sm text-slate-600 shadow-sm">
+            <details className="advanced-panel rounded-2xl border bg-white p-3 text-sm text-slate-600">
               <summary className="font-bold text-slate-800">Other cut files</summary>
               <div className="mt-3 grid gap-3">
                 <div data-testid="prefab-board-export-lane">
@@ -297,6 +316,7 @@ export const BlueprintControlPanel = ({
               <button
                 key={recipe.mechanismId}
                 type="button"
+                aria-pressed={selectedRecipe?.mechanismId === recipe.mechanismId}
                 className={`assembly-recipe-card text-left ${selectedRecipe?.mechanismId === recipe.mechanismId ? "ring-2 ring-inset" : ""}`}
                 onClick={() => onSelectRecipe(recipe.mechanismId)}
               >

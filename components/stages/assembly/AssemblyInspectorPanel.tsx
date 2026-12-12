@@ -116,7 +116,7 @@ export const AssemblyInspectorPanel = ({
           </div></>}
           {currentCharacterStep && (
             <div
-              className="mt-3 rounded-2xl bg-white p-3 shadow-sm"
+              className="mt-3 rounded-2xl border bg-white p-3"
               data-testid="prefab-assembly-steps"
             >
               <div className="section-title">Current step</div>
@@ -167,7 +167,8 @@ export const AssemblyInspectorPanel = ({
             >
               <span className="cue-title">{classroomCueTitleFor("assembly")}</span>
               <strong>{selectedSensemaking.directTranslation}</strong>
-              <small>{selectedSensemaking.studentCheck}</small>
+              {/* The lesson question replaces the template's generic check, so the card asks one question. */}
+              {!selectedAssessment && <small>{selectedSensemaking.studentCheck}</small>}
               {selectedAssessment && (
                 <small
                   data-testid="classroom-assessment-prompt"
@@ -180,7 +181,7 @@ export const AssemblyInspectorPanel = ({
             </div>
           )}
           {selectedUseExample && (
-            <DeferredClassroomExampleVideo example={selectedUseExample} />
+            <DeferredClassroomExampleVideo example={selectedUseExample} showQuestion={!selectedAssessment} />
           )}
           <details className="blueprint-more-exports mt-3">
             <summary>Parts</summary>
@@ -210,7 +211,7 @@ export const AssemblyInspectorPanel = ({
           )}
           {currentStep && (
             <div
-              className="mt-3 rounded-2xl bg-white p-3 shadow-sm"
+              className="mt-3 rounded-2xl border bg-white p-3"
               data-testid="prefab-assembly-steps"
             >
               <div className="section-title">Current step</div>

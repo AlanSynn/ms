@@ -1,16 +1,16 @@
-import motionSmithIconUrl from '../../src-tauri/icons/icon.png?url';
+import appIconUrl from '../../src-tauri/icons/icon.png?url';
 import type { AppStage } from '../../types';
 import { STAGE_PANE_NAV_ITEMS, StagePaneNavIcon } from '../stages/stageLayout';
 import { STAGES, stageNavLabel } from './workflowStages';
 
 const APP_VERSION = __APP_VERSION__;
 
-const MotionSmithLogoMark = ({ className = '' }: { className?: string }) => <img className={`motionsmith-logo-mark ${className}`.trim()} src={motionSmithIconUrl} alt="" aria-hidden="true" decoding="async" draggable={false}/>;
+const AppLogoMark = ({ className = '' }: { className?: string }) => <img className={`app-logo-mark ${className}`.trim()} src={appIconUrl} alt="" aria-hidden="true" decoding="async" draggable={false}/>;
 
 export const WorkflowRail = ({ stage, goStage, onHome }: { stage: AppStage; goStage: (stage: AppStage) => void; onHome: () => void }) => (
   <nav className="workflow-rail workspace-steps" data-testid="workspace-steps" aria-label="Workflow">
     <button type="button" className="workflow-rail-brand" data-testid="rail-home" onClick={onHome} aria-label="Home">
-      <MotionSmithLogoMark className="workflow-rail-app-icon" />
+      <AppLogoMark className="workflow-rail-app-icon" />
     </button>
     {STAGES.map(item => {
       const navItem = STAGE_PANE_NAV_ITEMS.find(nav => nav.target === item.id);

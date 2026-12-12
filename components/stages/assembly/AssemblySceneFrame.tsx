@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { AssemblySceneFrame as AssemblySceneFrameModel } from "../../../utils/assemblySceneFrame";
 import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
+import { fabricationPartDisplayLabel } from "../../../utils/fabricationContract";
 
 const coordText = (coords: string[]) => (coords.length ? coords.join(" · ") : "None");
 const frameBoardText = (frame: AssemblySceneFrameModel) =>
@@ -78,24 +79,25 @@ export const AssemblySceneFrame = ({
         style={{ width: `${Math.round(frame.progress * 100)}%` }}
       />
     </div>
-    <div
-      className="assembly-scene-sensemaking"
-      data-testid="assembly-scene-sensemaking"
-      data-sensemaking-evidence={frame.mechanismContract ? "fabrication stack drives the Three build scene" : "character parts use the same Three build scene"}
-    >
-      {frame.kind === "mechanism" ? "Mechanism stack"
-        : frame.phase === "cut-object" || frame.phase === "place-object" ? "Object placement"
-        : "Character pins"}
-    </div>
+    {/* The label shares the row with the board and part counts, so the card stays short at 125-150% zoom. */}
     <div className="assembly-scene-meta">
+      <strong
+        className="assembly-scene-sensemaking"
+        data-testid="assembly-scene-sensemaking"
+        data-sensemaking-evidence={frame.mechanismContract ? "fabrication stack drives the Three build scene" : "character parts use the same Three build scene"}
+      >
+        {frame.kind === "mechanism" ? "Mechanism stack"
+          : frame.phase === "cut-object" || frame.phase === "place-object" ? "Object placement"
+          : "Character pins"}
+      </strong>
       {frame.boardMode !== "hidden" && <span data-testid="assembly-active-board-coords">Board: {frameBoardText(frame)}</span>}
       {frame.floatingReferenceCoords.length > 0 && <span data-testid="assembly-floating-references">Refs: {coordText(frame.floatingReferenceCoords)}</span>}
       <span>Parts: {frame.visibleParts.length}</span>
     </div>
     <div className="assembly-scene-part-list" data-testid="assembly-scene-part-list">
-      {frame.visibleParts.slice(0, 8).map((part) => (
-        <span key={part.id} data-active={part.active ? "true" : "false"} data-part-role={part.role}>
-          {part.label}
+      {frame.visibleParts.map((part) => (
+        <span key={part.id} data-active={part.active ? "true" : "false"} data-part-role={part.role} data-part-code={part.label}>
+          {fabricationPartDisplayLabel(part.label)}
         </span>
       ))}
     </div>

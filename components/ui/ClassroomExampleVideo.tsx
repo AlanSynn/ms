@@ -33,6 +33,9 @@ const ClassroomGeneratedLoop = ({
   example: ClassroomMechanismUseExample;
 }) => {
   const reducedMotion = usePrefersReducedMotion();
+  // Moving content that starts by itself can be paused (WCAG 2.2.2); the loop resumes where it stopped.
+  const [paused, setPaused] = useState(false);
+  const elapsedRef = useRef(0);
   const phase = Math.PI / 5;
   const loopRef = useRef<SVGSVGElement>(null);
   const mechanism = useMemo(
@@ -43,22 +46,25 @@ const ClassroomGeneratedLoop = ({
 
   useEffect(() => {
     if (reducedMotion) return;
+    if (paused) return;
     let frameId = 0;
-    const startedAt = performance.now();
+    let previous = performance.now();
     const tick = (time: number) => {
+      elapsedRef.current += Math.max(0, time - previous);
+      previous = time;
       if (loopRef.current) {
         updateClassroomGeneratedLoop(
           loopRef.current,
           mechanism,
           kit,
-          ((time - startedAt) / 1200) % (Math.PI * 2),
+          (elapsedRef.current / 1200) % (Math.PI * 2),
         );
       }
       frameId = window.requestAnimationFrame(tick);
     };
     frameId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(frameId);
-  }, [kit, mechanism, reducedMotion]);
+  }, [kit, mechanism, paused, reducedMotion]);
 
   const simulation = useMemo(
     () => fitMechanismSimulation(mechanism, phase, 160, 96, 56),
@@ -66,44 +72,61 @@ const ClassroomGeneratedLoop = ({
   );
 
   return (
-    <svg
-      ref={loopRef}
-      viewBox="0 0 160 96"
-      role="img"
-      aria-label={`${example.label} generated mechanism loop`}
-      className="mt-3 h-28 w-full rounded-2xl bg-slate-950 text-white"
-      data-testid="classroom-generated-loop"
-      data-clip-slot={example.clipSlot}
-      data-mechanism-type={example.mechanismType}
-      data-renderer-source="MechanismLinkagePreview"
-      data-reduced-motion={reducedMotion ? "true" : "false"}
-    >
-      <path
-        d={simulation.pathD}
-        fill="none"
-        stroke="#38bdf8"
-        strokeWidth="3"
-        strokeLinecap="round"
-        opacity="0.65"
-      />
-      <MechanismLinkagePreview
-        mechanism={mechanism}
-        simulation={simulation}
-        kit={kit}
-        testId="classroom-generated-loop-linkage"
-        compact
-      />
-      <text x="16" y="18" fill="#e2e8f0" fontSize="10" fontWeight="700">
-        {CLASSROOM_COPY.generatedLoopLabel}
-      </text>
-    </svg>
+    <div className="classroom-loop">
+      <svg
+        ref={loopRef}
+        viewBox="0 0 160 96"
+        role="img"
+        aria-label={`${example.label} generated mechanism loop`}
+        className="classroom-generated-loop mechanism-choice-sim"
+        data-testid="classroom-generated-loop"
+        data-clip-slot={example.clipSlot}
+        data-mechanism-type={example.mechanismType}
+        data-renderer-source="MechanismLinkagePreview"
+        data-reduced-motion={reducedMotion ? "true" : "false"}
+        data-loop-paused={paused ? "true" : "false"}
+      >
+        <path
+          d={simulation.pathD}
+          fill="none"
+          stroke="#7c3aed"
+          strokeWidth="3"
+          strokeLinecap="round"
+          opacity="0.65"
+        />
+        <MechanismLinkagePreview
+          mechanism={mechanism}
+          simulation={simulation}
+          kit={kit}
+          testId="classroom-generated-loop-linkage"
+          compact
+        />
+        <text x="10" y="89" fill="#5f6771" fontSize="9" fontWeight="700">
+          {CLASSROOM_COPY.generatedLoopLabel}
+        </text>
+      </svg>
+      {!reducedMotion && (
+        <button
+          type="button"
+          className="chip classroom-loop-toggle"
+          data-testid="classroom-generated-loop-toggle"
+          aria-label={paused ? "Play example" : "Pause example"}
+          onClick={() => setPaused((value) => !value)}
+        >
+          {paused ? "Play" : "Pause"}
+        </button>
+      )}
+    </div>
   );
 };
 
 export const ClassroomExampleVideo = ({
   example,
+  showQuestion = true,
 }: {
   example?: ClassroomMechanismUseExample;
+  /** Off where the stage already shows the lesson question, so it appears once. */
+  showQuestion?: boolean;
 }) => {
   const [open, setOpen] = useState(false);
   const [videoStatus, setVideoStatus] = useState<"idle" | "loading" | "loaded" | "fallback">("idle");
@@ -157,12 +180,14 @@ export const ClassroomExampleVideo = ({
         )}
       </div>
       <p className="mt-2 text-sm text-slate-600">{example.generatedSummary}</p>
-      <div className="mt-2 rounded-2xl bg-violet-50 p-3 text-sm font-bold text-slate-700">
+      <div className="classroom-cue">
         Watch for: {example.watchFor}
       </div>
-      <p className="mt-2 text-sm font-bold text-violet-700">
-        Think: {example.studentQuestion}
-      </p>
+      {showQuestion && (
+        <p className="classroom-cue">
+          Think: {example.studentQuestion}
+        </p>
+      )}
       <ClassroomGeneratedLoop example={example} />
       {open && embedUrl && (
         <div className="mt-3 overflow-hidden rounded-2xl border border-slate-200 bg-slate-950">

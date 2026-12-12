@@ -87,7 +87,7 @@ export const MechanismParametricEditor = ({
             return (
               <label
                 key={`${label}-${index}`}
-                className="block text-xs font-black uppercase tracking-wider text-slate-500"
+                className="field-label"
               >
                 <span>{label.replace(" size", "")}</span>
                 <select
@@ -138,7 +138,7 @@ export const MechanismParametricEditor = ({
           {mechanism.type === "4bar" && inspectorModel.linkageControls.map(({ label, key, value, options }) => (
               <label
                 key={key}
-                className="block text-xs font-black uppercase tracking-wider text-slate-500"
+                className="field-label"
               >
                 <span>{label.replace(" length", "")}</span>
                 <select
@@ -162,7 +162,7 @@ export const MechanismParametricEditor = ({
               </label>
             ))}
           {mechanism.type === "gear_linkage" && (
-            <label className="block text-xs font-black uppercase tracking-wider text-slate-500">
+            <label className="field-label">
               <span>Paired links</span>
               <select
                 aria-label="Paired link length"
@@ -278,7 +278,7 @@ const CamProfileEditor = ({
     .join(" ");
   return (
     <div
-      className="rounded-2xl border border-slate-200 bg-white/80 p-3"
+      className="rounded-2xl border border-slate-200 p-3"
       data-testid="cam-profile-editor"
     >
       <div className="mb-2 flex items-center justify-between">
@@ -322,7 +322,7 @@ const CamProfileEditor = ({
         <path
           d={profilePath}
           fill="none"
-          stroke="#8b5cf6"
+          stroke="#225ebf"
           strokeWidth="3"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -335,7 +335,7 @@ const CamProfileEditor = ({
             cy={sampleToY(value)}
             r={5}
             fill="#ffffff"
-            stroke="#4f46e5"
+            stroke="#225ebf"
             strokeWidth="2"
             onPointerDown={(event) => {
               event.preventDefault();

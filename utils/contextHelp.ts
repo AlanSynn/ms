@@ -101,7 +101,7 @@ export const CONTEXT_HELP: Record<
   },
   "foundry.fitPath": {
     en: {
-      title: "Fit path",
+      title: "Fit motion",
       body: "Snap the mechanism to the 15×15 board and match the drawn path with kit parts.",
     },
   },

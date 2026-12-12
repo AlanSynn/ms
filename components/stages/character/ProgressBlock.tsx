@@ -33,49 +33,57 @@ export const ProgressBlock = ({
     0,
     steps.findIndex((step) => step.stage === p.stage),
   );
+  const isError = p.stage === "error";
+  const label = processingLabel(p.stage, p.message);
   return (
-    <div className="progress-card rounded-3xl p-5">
+    <div className="progress-card">
       <div className="flex items-center gap-3">
         {p.stage === "error" ? (
-          <AlertCircle className="text-red-400" />
+          <AlertCircle className="progress-icon is-error" aria-hidden="true" />
         ) : p.stage === "ready" ? (
-          <CheckCircle2 className="text-emerald-400" />
+          <CheckCircle2 className="progress-icon is-ready" aria-hidden="true" />
         ) : (
-          <Loader2 className="progress-icon animate-spin" />
+          <Loader2 className="progress-icon animate-spin" aria-hidden="true" />
         )}
         <div>
-          <div className="font-bold">{processingLabel(p.stage, p.message)}</div>
-          <div className="progress-stage text-xs" title={p.stage}>
-            {p.progress}%
-          </div>
+          <div className="font-bold">{label}</div>
+          {!isError && (
+            <div className="progress-stage text-xs" title={p.stage}>
+              {p.progress}%
+            </div>
+          )}
         </div>
       </div>
-      <div className="progress-track mt-4 h-2 rounded-full">
-        <div
-          className="progress-bar h-2 rounded-full transition-all"
-          style={{ width: `${p.progress}%` }}
-        />
-      </div>
+      {/* A blocker is not progress: no empty bar, and the reason is shown once. */}
+      {!isError && (
+        <div className="progress-track">
+          <div
+            className="progress-bar"
+            style={{ width: `${p.progress}%` }}
+          />
+        </div>
+      )}
       {project.settings.detailedProcessingSteps && (
         <ol
-          className="mt-4 grid gap-2 text-xs text-slate-600"
+          className="progress-steps"
           data-testid="processing-step-details"
         >
           {steps.map((step, index) => (
             <li
               key={step.stage}
-              className={`flex items-center gap-2 ${index <= activeIndex || p.stage === "error" ? "font-bold text-slate-800" : ""}`}
+              className={index <= activeIndex || p.stage === "error" ? "is-reached" : undefined}
             >
               <span
-                className={`h-2 w-2 rounded-full ${index <= activeIndex ? "bg-indigo-500" : "bg-slate-300"}`}
+                className={`progress-step-dot ${index <= activeIndex ? "is-done" : ""}`.trim()}
+                aria-hidden="true"
               />
               <span>{step.label}</span>
             </li>
           ))}
         </ol>
       )}
-      {p.error && (
-        <pre className="mt-4 max-h-32 overflow-auto whitespace-pre-wrap rounded-2xl bg-red-950/60 p-3 text-xs text-red-100">
+      {p.error && p.error !== label && (
+        <pre className="progress-error">
           {p.error}
         </pre>
       )}

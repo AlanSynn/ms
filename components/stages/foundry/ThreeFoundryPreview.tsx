@@ -530,7 +530,7 @@ const renderFoundryAutomataContext = ({
   const edge = partTopology.edgeGeometryEnabled
     ? foundryAutomataMaterial("#334155", 0.58, materialCache)
     : null;
-  const selected = foundryAutomataMaterial("#a78bfa", 0.56, materialCache);
+  const selected = foundryAutomataMaterial("#8aace4", 0.56, materialCache);
   let topologyChanged = false;
   if (!topologyMatches) {
     if (!automataRoot) {
@@ -1834,7 +1834,7 @@ export const ThreeFoundryPreview = ({
     renderer.domElement.addEventListener("webglcontextrestored", handleContextRestored);
     host.appendChild(renderer.domElement);
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#f8f9ff");
+    scene.background = new THREE.Color("#f8f9fb");
     const cam = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
     scene.add(new THREE.AmbientLight(0xffffff, 1.8));
     const key = new THREE.DirectionalLight(0xffffff, 2.2);
@@ -2316,9 +2316,11 @@ export const ThreeFoundryPreview = ({
     pruneFoundryResourceCaches(root);
 
     const requestedFit = cameraFitRef.current;
+    // Foundry has no character context: its Fit frames the mechanism and its path lines.
+    const fitsMechanism = requestedFit?.scope === "mechanism";
     if (requestedFit && requestedFit !== completedCameraFitRef.current &&
-        includeCanonicalSceneContexts && activeAutomataContext?.showCharacter) {
-      const content = root.getObjectByName("foundry-automata-context");
+        includeCanonicalSceneContexts && (fitsMechanism || activeAutomataContext?.showCharacter)) {
+      const content = fitsMechanism ? root : root.getObjectByName("foundry-automata-context");
       const contentBounds = content ? visibleObjectBounds(content) : new THREE.Box3();
       const bounds = requestedFit.scope === "scene" || contentBounds.isEmpty()
         ? visibleObjectBounds(scene) : contentBounds;

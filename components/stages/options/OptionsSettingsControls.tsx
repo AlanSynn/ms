@@ -52,12 +52,8 @@ export const SelectField = ({
   value: string;
   onChange: (value: string) => void;
   children: ReactNode;
-}) => (
-  <label className="block text-xs font-black uppercase tracking-wider text-slate-500">
-    <span className="inline-flex items-center gap-1">
-      {label}
-      {helpId && <ContextHelp helpId={helpId} />}
-    </span>
+}) => {
+  const select = (
     <select
       aria-label={label}
       className="field mt-1"
@@ -66,5 +62,21 @@ export const SelectField = ({
     >
       {children}
     </select>
-  </label>
-);
+  );
+  // The help button sits beside the label, never inside it, so the label stays with its select.
+  if (helpId) return (
+    <div className="field-label select-field has-help">
+      <label className="has-help-label">
+        <span>{label}</span>
+        {select}
+      </label>
+      <ContextHelp helpId={helpId} className="has-help-button" />
+    </div>
+  );
+  return (
+    <label className="field-label">
+      <span className="inline-flex items-center gap-1">{label}</span>
+      {select}
+    </label>
+  );
+};

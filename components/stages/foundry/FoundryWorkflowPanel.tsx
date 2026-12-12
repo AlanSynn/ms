@@ -183,6 +183,7 @@ const FoundryMechanismGallery = ({
             key={type}
             type="button"
             className={`recommendation-card mechanism-choice ${foundry.type === type ? "active" : ""}`}
+            aria-pressed={foundry.type === type}
             onClick={() => onSelectMechanismType(type)}
           >
             {index < visiblePreviewCount ? (
@@ -261,6 +262,8 @@ export const FoundryWorkflowPanel = ({
     : foundry.targetPartId
       ? project.parts[foundry.targetPartId]?.name
       : undefined;
+  // One emphasized action at a time: Fit motion leads until Use this mechanism unlocks.
+  const fitIsNextStep = hardBlocked && !fitBusy;
   return (
   <div className="stage-pane-stack">
     <StageLeftSummary
@@ -275,7 +278,7 @@ export const FoundryWorkflowPanel = ({
           data-testid="foundry-fit-path"
           data-feature-id="foundry.fitPath"
           data-feature-blocker={!targetReady ? targetBlocker : undefined}
-          className="btn-primary flex-1"
+          className={`${fitIsNextStep ? "btn-primary" : "btn-secondary"} flex-1`}
           disabled={!targetReady}
           aria-busy={fitBusy}
           onClick={onFitPath}

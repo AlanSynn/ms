@@ -94,7 +94,6 @@ export const Options = ({
               id="options-settings-start"
               className="options-settings-header"
             >
-              <div className="section-title">Options</div>
               <h3>Settings</h3>
             </header>
             <div className="options-settings-grid">
@@ -252,7 +251,7 @@ export const Options = ({
                     updateSettings({ autosaveIntervalSeconds })
                   }
                 />
-                <label className="block text-xs font-black uppercase tracking-wider text-slate-500">
+                <label className="field-label">
                   Assessment key
                   <input
                     type="text"

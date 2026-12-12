@@ -11,12 +11,15 @@ export const CharacterSetupPanel = ({
   partPanelDisabled,
   project,
   dispatch,
+  rigEditRequest = 0,
 }: {
   selectedEditablePart?: BodyPartLayer;
   partPanelProject: ProjectState;
   partPanelDisabled: boolean;
   project: ProjectState;
   dispatch: (action: ProjectAction) => void;
+  /** Increments when Edit rig is pressed, which opens the skeleton tools. */
+  rigEditRequest?: number;
 }) => {
   const sortedParts = partPanelProject.partOrder
     .map((id) => partPanelProject.parts[id])
@@ -113,7 +116,7 @@ export const CharacterSetupPanel = ({
             Choose new character first.
           </div>
         ) : (
-          <SkeletonInspector project={project} dispatch={dispatch} />
+          <SkeletonInspector project={project} dispatch={dispatch} openRequest={rigEditRequest} />
         )}
       </details>
     </section>

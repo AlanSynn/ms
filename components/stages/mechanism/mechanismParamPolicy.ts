@@ -6,23 +6,25 @@ export type MechanismParamMeta = {
   min: number;
   max: number;
   step?: number;
+  /** Shown after the value readout; angles are in degrees. */
+  unit?: string;
 };
 
 export const MECHANISM_PARAM_META: MechanismParamMeta[] = [
-  { key: "anchorX", label: "anchor X", min: -260, max: 260, step: 40 },
-  { key: "anchorY", label: "anchor Y", min: -260, max: 260, step: 40 },
-  { key: "groundAngle", label: "ground angle", min: -180, max: 180 },
-  { key: "crankLength", label: "crank", min: 10, max: 180 },
-  { key: "groundLength", label: "ground", min: 0, max: 280 },
-  { key: "couplerLength", label: "coupler", min: 0, max: 320 },
-  { key: "rockerLength", label: "rocker / gear", min: 0, max: 220 },
-  { key: "sliderOffset", label: "slider offset", min: -120, max: 120 },
-  { key: "couplerPointDist", label: "output dist", min: 0, max: 220 },
-  { key: "couplerPointAngle", label: "output angle", min: -180, max: 180 },
-  { key: "gearRatio", label: "gear ratio", min: -6, max: 6, step: 0.1 },
-  { key: "rodLength", label: "rod length", min: 10, max: 260 },
-  { key: "speed2", label: "second speed", min: -5, max: 5, step: 0.1 },
-  { key: "phase", label: "phase", min: -3.14, max: 3.14, step: 0.01 },
+  { key: "anchorX", label: "Anchor X", min: -260, max: 260, step: 40 },
+  { key: "anchorY", label: "Anchor Y", min: -260, max: 260, step: 40 },
+  { key: "groundAngle", label: "Ground angle", min: -180, max: 180, unit: "°" },
+  { key: "crankLength", label: "Crank", min: 10, max: 180 },
+  { key: "groundLength", label: "Ground", min: 0, max: 280 },
+  { key: "couplerLength", label: "Coupler", min: 0, max: 320 },
+  { key: "rockerLength", label: "Rocker / gear", min: 0, max: 220 },
+  { key: "sliderOffset", label: "Slider offset", min: -120, max: 120 },
+  { key: "couplerPointDist", label: "Output distance", min: 0, max: 220 },
+  { key: "couplerPointAngle", label: "Output angle", min: -180, max: 180, unit: "°" },
+  { key: "gearRatio", label: "Gear ratio", min: -6, max: 6, step: 0.1 },
+  { key: "rodLength", label: "Rod length", min: 10, max: 260 },
+  { key: "speed2", label: "Second speed", min: -5, max: 5, step: 0.1 },
+  { key: "phase", label: "Phase", min: -3.14, max: 3.14, step: 0.01 },
 ];
 
 const compactParametricKeys: Partial<

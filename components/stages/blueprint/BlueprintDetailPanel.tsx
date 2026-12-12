@@ -57,7 +57,7 @@ export const BlueprintDetailPanel = ({
         >
           <div className="font-bold text-slate-800">Board {boardLabel}</div>
           <div className="mt-1 text-sm text-slate-600">
-            {selectedMotions.map(motion => `${motion.label} / ${motion.id}`).join(", ") || "No motion assigned"}
+            {selectedMotions.map(motion => motion.label).join(", ") || "No motion assigned"}
           </div>
           {selectedSensemaking && (
             <div
@@ -92,8 +92,8 @@ export const BlueprintDetailPanel = ({
             {requiredPartCount} parts · Board {boardLabel}
           </div>
           {selectedBuildMechanism && (
-            <div className="mt-3 text-xs font-bold text-slate-500" data-testid="blueprint-geometry-summary">
-              12 x 12 in / 100% scale / {selectedBuildMechanism.geometry.points.length} pivots / {selectedBuildMechanism.geometry.signature}
+            <div className="mt-3 text-xs font-bold text-slate-500" data-testid="blueprint-geometry-summary" data-geometry-signature={selectedBuildMechanism.geometry.signature}>
+              12 x 12 in / 100% scale / {selectedBuildMechanism.geometry.points.length} pivots
             </div>
           )}
           {selectedRecipe.warnings.length ? (
@@ -108,7 +108,7 @@ export const BlueprintDetailPanel = ({
         <div className="warning">Add a mechanism.</div>
       )}
       {packageReady && (
-        <div className="rounded-2xl bg-white p-3 text-sm text-slate-600 shadow-sm">
+        <div className="rounded-2xl border bg-white p-3 text-sm text-slate-600">
           Blueprint PDF ready · {recipes.length} mechanism
           {recipes.length === 1 ? "" : "s"}
         </div>

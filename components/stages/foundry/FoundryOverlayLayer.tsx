@@ -361,7 +361,7 @@ export const FoundryOverlayLayer = ({
         cx={projectedPlayhead.x}
         cy={projectedPlayhead.y}
         r="7"
-        fill="#f472b6"
+        fill="#7c3aed"
         stroke="white"
         strokeWidth="3"
       />
@@ -390,7 +390,7 @@ export const FoundryOverlayLayer = ({
               data-projection-z={handle.z.toFixed(2)}
               r={handle.draggable ? 8 : 6}
               fill={handle.draggable ? "#ffffff" : "#e2e8f0"}
-              stroke={handle.draggable ? "#4f46e5" : "#64748b"}
+              stroke={handle.draggable ? "#225ebf" : "#64748b"}
               strokeWidth="3"
               onPointerDown={
                 handle.draggable
@@ -417,14 +417,14 @@ export const FoundryOverlayLayer = ({
         data-projection="three-camera"
         transform={`translate(${projectedAnchorMarker.x} ${projectedAnchorMarker.y})`}
       >
-        <circle r="8" fill="#ffffff" stroke="#8b5cf6" strokeWidth="3" />
+        <circle r="8" fill="#ffffff" stroke="#225ebf" strokeWidth="3" />
         <path
           d="M -13 0 H 13 M 0 -13 V 13"
-          stroke="#8b5cf6"
+          stroke="#225ebf"
           strokeWidth="2"
           strokeLinecap="round"
         />
-        <text x="12" y="-10" fill="#5b21b6" fontSize="8" fontWeight="900">
+        <text x="12" y="-10" fill="#124ca9" fontSize="8" fontWeight="800">
           {landingBoardLabel}
         </text>
       </g>

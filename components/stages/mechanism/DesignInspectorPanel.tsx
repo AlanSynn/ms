@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Loader2, Sparkles, Trash2 } from "lucide-react";
+import { Loader2, Target, Trash2 } from "lucide-react";
 import { MechanismParametricEditor } from "./MechanismParametricEditor";
 import { MiniNumber, Toggle } from "../../ui/InspectorControls";
 import type {
@@ -222,9 +222,12 @@ export const DesignInspectorPanel = ({
             onChange={(enabled) => updateSelectedMechanism({ enabled })}
           />
           <div className="section-title">Move</div>
+          {/* Visible labels are words from each accessible name (WCAG 2.5.3). */}
+          <label className="field-label">
+          <span>Target</span>
           <select
             aria-label="Mechanism target"
-            className="field"
+            className="field mt-1"
             value={targetSelectValue}
             onChange={(e) => updateTarget(e.target.value)}
           >
@@ -249,9 +252,12 @@ export const DesignInspectorPanel = ({
               </optgroup>
             )}
           </select>
+          </label>
+          <label className="field-label">
+          <span>Motion path</span>
           <select
             aria-label="Mechanism motion path"
-            className="field"
+            className="field mt-1"
             value={effectiveTargetPathId ?? ""}
             onChange={(e) => {
               const targetPathId = e.target.value || undefined;
@@ -288,10 +294,13 @@ export const DesignInspectorPanel = ({
                 </option>
               ))}
           </select>
+          </label>
           {effectiveTargetPartId && project.skeleton && (
+            <label className="field-label">
+            <span>Handle</span>
             <select
               aria-label="Motion handle"
-              className="field"
+              className="field mt-1"
               value={selectedTargetAnchor ?? ""}
               onChange={(e) => {
                 const targetAnchorJointId = e.target.value || undefined;
@@ -322,7 +331,23 @@ export const DesignInspectorPanel = ({
                 </option>
               ))}
             </select>
+            </label>
           )}
+          {/* Fit follows the target choice and stays near the top of the inspector on a classroom screen. */}
+          <button
+            className="btn-primary"
+            data-testid="design-fit-button"
+            data-optimizer-worker="on-demand"
+            aria-busy={optimizerBusy}
+            onClick={optimizerBusy ? onCancelOptimize : onOptimize}
+          >
+            {optimizerBusy ? (
+              <Loader2 className="animate-spin" size={16} />
+            ) : (
+              <Target size={16} />
+            )}{" "}
+            {optimizerBusy ? "Cancel" : "Fit motion"}
+          </button>
           <MechanismParametricEditor
             key={`${selectedMechanism.id}-parametric-${editRevision}`}
             mechanism={selectedMechanism}
@@ -343,6 +368,7 @@ export const DesignInspectorPanel = ({
             <React.Fragment key={`${String(p.key)}-${editRevision}`}>
               <MiniNumber
                 label={p.label}
+                unit={p.unit}
                 value={Number(selectedMechanism[p.key] ?? 0)}
                 min={p.min}
                 max={p.max}
@@ -368,20 +394,6 @@ export const DesignInspectorPanel = ({
           ))}
           <div className="flex flex-wrap gap-2">
             <button
-              className="btn-primary"
-              data-testid="design-fit-button"
-              data-optimizer-worker="on-demand"
-              aria-busy={optimizerBusy}
-              onClick={optimizerBusy ? onCancelOptimize : onOptimize}
-            >
-              {optimizerBusy ? (
-                <Loader2 className="animate-spin" size={16} />
-              ) : (
-                <Sparkles size={16} />
-              )}{" "}
-              {optimizerBusy ? "Cancel" : "Fit"}
-            </button>
-            <button
               className="btn-secondary"
               onClick={() =>
                 dispatch({
@@ -401,7 +413,7 @@ export const DesignInspectorPanel = ({
               DXF
             </button>
             <button
-              className="btn-primary"
+              className="btn-secondary"
               aria-label="Blueprint"
               onClick={onBlueprint}
             >

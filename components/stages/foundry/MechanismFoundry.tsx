@@ -79,6 +79,7 @@ import {
   type FoundryOverlaySize,
   type FoundryViewPreset,
 } from "../../../utils/foundryCamera";
+import type { WorkingPreviewFit } from "../../../utils/workingPreviewCamera";
 import {
   FOUNDRY_PRESETS,
   MECHANISM_TEMPLATE_LIBRARY as MECHANISM_LIBRARY,
@@ -865,6 +866,10 @@ export const MechanismFoundry = ({
       preset,
       pan: { x: 0, y: 0 },
     });
+  // Presets keep the reference views; Fit frames the mechanism and its path inside the free canvas area.
+  const [foundryCameraFit, setFoundryCameraFit] = useState<WorkingPreviewFit>();
+  const fitFoundryView = () =>
+    setFoundryCameraFit((previous) => ({ id: (previous?.id ?? 0) + 1, scope: "mechanism" }));
   const handleFoundryPointerDown = (
     event: React.PointerEvent<HTMLDivElement>,
   ) => {
@@ -1487,6 +1492,9 @@ export const MechanismFoundry = ({
             gestureActive={Boolean(gestureFoundry)}
             gestureEmissionCount={foundryGestureDraft.getEmissionCount()}
             onSetCameraPreset={setCameraPreset}
+            foundryCameraFit={foundryCameraFit}
+            onFitView={fitFoundryView}
+            onCameraFit={setFoundryCamera}
             onToggleGrid={() => setShowFoundryGrid((value) => !value)}
             onToggleUserPathPreview={() =>
               setShowUserPathPreview((value) => !value)
