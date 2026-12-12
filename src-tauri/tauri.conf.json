@@ -1,5 +1,5 @@
 {
-    "productName": "MotionSmith",
+    "productName": "MotionCraft",
     "version": "0.0.18",
     "identifier": "com.motionsmith.app",
     "build": {
@@ -11,7 +11,7 @@
     "app": {
         "windows": [
             {
-                "title": "MotionSmith",
+                "title": "MotionCraft",
                 "width": 1200,
                 "height": 800
             }

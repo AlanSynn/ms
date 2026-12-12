@@ -65,7 +65,7 @@ export interface PhysicsKernelCapability {
   importSpecifier: typeof PHYSICS_KERNEL_IMPORT;
   updatePolicy: typeof PHYSICS_UPDATE_POLICY;
   scenePolicy: typeof HIGH_THROUGHPUT_SCENE_POLICY;
-  mechanismAuthority: 'MotionSmith kinematics + fabrication constraints';
+  mechanismAuthority: 'MotionCraft kinematics + fabrication constraints';
   contactAuthority: 'Rapier probe validates contact/friction availability';
   throughputTargets: typeof PHYSICS_KERNEL_TARGETS;
 }
@@ -76,7 +76,7 @@ export const physicsKernelCapability = (): PhysicsKernelCapability => ({
   importSpecifier: PHYSICS_KERNEL_IMPORT,
   updatePolicy: PHYSICS_UPDATE_POLICY,
   scenePolicy: HIGH_THROUGHPUT_SCENE_POLICY,
-  mechanismAuthority: 'MotionSmith kinematics + fabrication constraints',
+  mechanismAuthority: 'MotionCraft kinematics + fabrication constraints',
   contactAuthority: 'Rapier probe validates contact/friction availability',
   throughputTargets: PHYSICS_KERNEL_TARGETS
 });

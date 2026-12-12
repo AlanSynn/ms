@@ -120,7 +120,7 @@ export const projectStateFromPortableDocument = (value: unknown): unknown => {
     throw new Error("Unsupported project file format.");
   }
   if (value.schemaVersion !== APP_STATE_VERSION || !isRecord(value.project)) {
-    throw new Error("This project was created by a newer MotionSmith version.");
+    throw new Error("This project was created by a newer MotionCraft version.");
   }
   const integrity = isRecord(value.integrity) ? value.integrity : {};
   const expected = integrity.contentFingerprint;

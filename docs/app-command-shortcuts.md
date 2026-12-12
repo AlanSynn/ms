@@ -1,6 +1,6 @@
-# MotionSmith application command registry
+# MotionCraft application command registry
 
-MotionSmith uses `utils/appCommands.ts` as the single source of truth for app-wide menu items, keyboard shortcuts, and the in-app shortcut reference. The top menu, shortcut dispatcher, and contract tests must consume that registry instead of duplicating labels in component code.
+MotionCraft uses `utils/appCommands.ts` as the single source of truth for app-wide menu items, keyboard shortcuts, and the in-app shortcut reference. The top menu, shortcut dispatcher, and contract tests must consume that registry instead of duplicating labels in component code.
 
 ## Command groups
 
@@ -11,7 +11,7 @@ MotionSmith uses `utils/appCommands.ts` as the single source of truth for app-wi
 | View | Zoom In, Zoom Out, Zoom to Fit, Reset View, Save/Restore/Reset Layout | Canvas zoom shortcuts are global; layout actions stay menu-only. |
 | Go | Project, Character, Path, Foundry, Design, Blueprint, Assembly | `Alt+1` through `Alt+6` navigate the novice workflow. |
 | Options | Preferences | `Cmd/Ctrl+,` opens the Options tab. |
-| Help | Find a feature, Feedback, What's new, Shortcuts, About MotionSmith | The three support entries are also visible in the top bar; `?` opens the shortcut reference. |
+| Help | Find a feature, Feedback, What's new, Shortcuts, About MotionCraft | The three support entries are also visible in the top bar; `?` opens the shortcut reference. |
 
 ## Global shortcuts
 

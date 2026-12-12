@@ -27,7 +27,7 @@ export const makeCustomPartsSvg = (project: ProjectState) => {
         const y = pageY(pageIndex);
         return `<g data-character-sheet-page="${pageIndex + 1}">
 <rect x="6" y="${svgNumber(y + 6)}" width="${svgNumber(kit.sheetWidthMm - 12)}" height="${svgNumber(kit.sheetHeightMm - 12)}" rx="6" fill="none" stroke="#dbe3f0" stroke-width="0.5"/>
-<text x="10" y="${svgNumber(y + 12)}" font-family="Inter,Arial" font-size="5" font-weight="900" fill="#172033">MotionSmith character cut sheet</text>
+<text x="10" y="${svgNumber(y + 12)}" font-family="Inter,Arial" font-size="5" font-weight="900" fill="#172033">MotionCraft character cut sheet</text>
 <text x="${svgNumber(kit.sheetWidthMm - 38)}" y="${svgNumber(y + 12)}" font-family="Inter,Arial" font-size="3.4" font-weight="800" fill="#64748b">Page ${pageIndex + 1}/${layout.pageCount}</text>
 <text x="10" y="${svgNumber(y + kit.sheetHeightMm - 8)}" font-family="Inter,Arial" font-size="3.4" font-weight="700" fill="#64748b">${layout.parts.filter(part => part.pageIndex === pageIndex).length} parts · ${kit.holeDiameterMm}mm holes · ${layout.partPaddingMm}mm spacing</text>
 </g>`;
@@ -334,7 +334,7 @@ export const makeCharacterTemplatePdfPageContentsFromBuildPlan = (
         const sheetParts = layout.parts.filter(item => item.pageIndex === pageIndex);
         const holeLabel = sheetParts.some(item => item.holeMm.length) ? ` / ${kit.holeDiameterMm} mm holes` : '';
         const commands: string[] = [
-            `BT /F1 14 Tf ${num(page.margin)} ${num(page.height - 32)} Td (${pdfText(options.painted ? 'MotionSmith painted cut sheets' : 'MotionSmith character cut sheet')}) Tj ET`,
+            `BT /F1 14 Tf ${num(page.margin)} ${num(page.height - 32)} Td (${pdfText(options.painted ? 'MotionCraft painted cut sheets' : 'MotionCraft character cut sheet')}) Tj ET`,
             `BT /F1 8 Tf ${num(page.margin)} ${num(page.height - 48)} Td (${pdfText(plan.projectName)}) Tj ET`,
             `BT /F1 7 Tf ${num(page.margin)} ${num(page.height - 61)} Td (${pdfText(`Sheet ${pageIndex + 1} of ${layout.pageCount} / Print at 100% scale${holeLabel}`)}) Tj ET`,
             `0.86 0.89 0.94 RG 0.5 w ${num(border.x)} ${num(border.y)} ${num(border.width)} ${num(border.height)} re S`

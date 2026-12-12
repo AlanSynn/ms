@@ -1,4 +1,4 @@
-/* Transient in-app notification pill (AppToast) — uses the MotionSmith
+/* Transient in-app notification pill (AppToast) — uses the MotionCraft
  * design tokens from index.html :root so it matches the app's surfaces,
  * lines, and accent-tinted elevation. */
 .app-toast {

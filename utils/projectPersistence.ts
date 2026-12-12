@@ -53,12 +53,12 @@ export const migrateStorageValue = (
 };
 
 const projectFileStem = (name: string) =>
-  (name.trim() || "MotionSmith-project")
+  (name.trim() || "MotionCraft-project")
     .replace(/[^a-z0-9._-]+/gi, "-")
-    .replace(/^-+|-+$/g, "") || "MotionSmith-project";
+    .replace(/^-+|-+$/g, "") || "MotionCraft-project";
 
 export const projectSnapshotFileName = (projectName: string, suffix: string) =>
-  `${projectFileStem(projectName)}${suffix}.motionsmith`;
+  `${projectFileStem(projectName)}${suffix}.motioncraft`;
 
 export type WorkspaceLayoutSnapshot = {
   stage: AppStage;

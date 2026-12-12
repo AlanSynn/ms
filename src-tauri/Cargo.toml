@@ -1,5 +1,5 @@
 [package]
-name = "motionsmith"
+name = "motioncraft"
 version = "0.0.18"
 description = "A portable character motion designer"
 authors = ["you"]

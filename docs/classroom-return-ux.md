@@ -27,7 +27,7 @@ Read-only source and deterministic probes establish additional gaps:
 
 ## Visual and interaction decisions
 
-Visual thesis: retain the calm MotionSmith workbench, with the actual character and paths as the visual anchor and a clear file-opening action at entry.
+Visual thesis: retain the calm MotionCraft workbench, with the actual character and paths as the visual anchor and a clear file-opening action at entry.
 
 Content plan: two compact creation choices, one full-width Open Project button, secondary character/recovery actions, then the session preference. In Project, keep title and file actions in the left pane, the live model in the center, and concise counts/source-specific status in the inspector. In Path, keep named paths and Add path above drawing controls.
 

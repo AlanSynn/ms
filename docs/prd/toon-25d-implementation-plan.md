@@ -3,11 +3,11 @@
 Status: approved implementation plan candidate
 Created: 2026-06-25
 Parent docs: [`toon-25d-main-3d-unlock-plan.md`](toon-25d-main-3d-unlock-plan.md), [`novice-canva-style-ui-plan.md`](novice-canva-style-ui-plan.md)
-Scope: staged implementation of the compact in-browser MotionSmith editor, with toon 2.5D as the main workbench and 3D/physics as derived lenses.
+Scope: staged implementation of the compact in-browser MotionCraft editor, with toon 2.5D as the main workbench and 3D/physics as derived lenses.
 
 ## 1. Final product decision
 
-MotionSmith should feel like a compact browser-native creative editor, not a CAD console:
+MotionCraft should feel like a compact browser-native creative editor, not a CAD console:
 
 ```text
 Canonical ProjectState (2D truth)
@@ -18,7 +18,7 @@ Canonical ProjectState (2D truth)
      -> blueprint/export from canonical 2D only
 ```
 
-The default view is a **toon paper-automata stage**: layered character slabs, clear pins, rods, ribbons, labels, and a light editorial MotionSmith palette. 3D is not a separate authoring product; it is the same scene with the fixed camera unlocked for inspection.
+The default view is a **toon paper-automata stage**: layered character slabs, clear pins, rods, ribbons, labels, and a light editorial MotionCraft palette. 3D is not a separate authoring product; it is the same scene with the fixed camera unlocked for inspection.
 
 ## 2. Frontend-skill contract
 
@@ -187,7 +187,7 @@ type ToonSceneProjection = {
 
 ### Coordinate and ordering contract
 
-- Canonical scene units are existing MotionSmith scene pixels.
+- Canonical scene units are existing MotionCraft scene pixels.
 - 2.5D/3D conversion uses `SCENE_PX_PER_MM` from `utils/coordinates.ts`.
 - Axis mapping for three.js later:
   - project `x` -> world `X`;

@@ -1,4 +1,4 @@
-# MotionSmith Project Agents Contract
+# MotionCraft Project Agents Contract
 
 Status: active
 Last refreshed: 2026-10-01
@@ -8,8 +8,9 @@ This file is the project-level rulebook for future agents. If older docs or UI c
 
 ## 1. Product direction: tinkerable workbench first
 
-MotionSmith is a tinkerable workbench, not a reading-heavy tutorial. Users should learn the workflow by touching the character, joints, paths, mechanisms, and playback controls directly.
+MotionCraft is a tinkerable workbench, not a reading-heavy tutorial. Users should learn the workflow by touching the character, joints, paths, mechanisms, and playback controls directly.
 
+- The product name is MotionCraft (formerly MotionSmith). Lowercase `motionsmith` identifiers are compatibility contracts, not branding: browser storage and IndexedDB keys, the `motionsmith-project` portable format id and MIME type, schema and fabrication profile ids, events, build flags, Worker and site names, `motionsmith.org`, and the Tauri identifier `com.motionsmith.app`. Never rename them without a tested migration. New project files save as `.motioncraft`; `.motionsmith` files must keep opening.
 - Product scope is local-first browser/Tauri. Do not add backend/API server, cloud DB, auth/RBAC, billing, team accounts, realtime collaboration, hosted asset storage, server inference, or server export jobs unless the user explicitly reopens server scope.
 - Classroom web release is the static GitHub Pages app at `https://alansynn.com/ms/` with `VITE_BASE_PATH=/ms/`; do not add accounts, project uploads, rosters, dashboards, analytics, or cloud sync language for classroom support.
 - Approved feedback exception: students may explicitly send a problem or idea and an optional locally prepared screenshot through one Cloudflare Worker to public `AlanSynn/ms` issues. GitHub native attachments are the only screenshot destination. This exception permits no project upload/storage, image-hosting route, R2, database, queue, Durable Object, account flow, or general backend. Credentials remain Worker secrets. Searching, capture preparation, bundled release notes, editing, saving, and ordinary navigation make no feedback requests; only Send and explicit status/retry actions do.

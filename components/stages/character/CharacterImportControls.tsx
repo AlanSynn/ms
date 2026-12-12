@@ -104,7 +104,7 @@ export const CharacterImportControls = ({
       data-testid="onboarding-import-input"
       hidden
       type="file"
-      accept="application/json,.motionsmith,.motionsmith.json,.json"
+      accept="application/json,.motioncraft,.motioncraft.json,.motionsmith,.motionsmith.json,.json"
       onChange={(e) => {
         const file = e.currentTarget.files?.[0];
         e.currentTarget.value = "";

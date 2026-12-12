@@ -1,6 +1,6 @@
-# MotionSmith Mechanism Reference
+# MotionCraft Mechanism Reference
 
-This folder is the portable mechanism-unit rulebook for MotionSmith's mechanism and fabrication logic. It extracts contracts originally derived from the legacy Automataii (PyQt6) app, plus current sources:
+This folder is the portable mechanism-unit rulebook for MotionCraft's mechanism and fabrication logic. It extracts contracts originally derived from the legacy Automataii (PyQt6) app, plus current sources:
 
 - `fabrication/manifest.json`
 - `fabrication/assembly/recipes.json`

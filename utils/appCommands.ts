@@ -51,7 +51,7 @@ const APP_COMMAND_DEFINITIONS = [
   { id: 'help.feedback', menu: 'help', label: 'Feedback', description: 'Send a problem or idea.' },
   { id: 'help.whatsNew', menu: 'help', label: "What's new", description: 'See updates in this version.' },
   { id: 'help.shortcuts', menu: 'help', label: 'Shortcuts', description: 'Shortcuts.', shortcuts: ['?'] },
-  { id: 'help.about', menu: 'help', label: 'About MotionSmith…', description: 'About.' }
+  { id: 'help.about', menu: 'help', label: 'About MotionCraft…', description: 'About.' }
 ] as const satisfies readonly AppCommandSpec[];
 
 export type AppCommandId = typeof APP_COMMAND_DEFINITIONS[number]['id'];

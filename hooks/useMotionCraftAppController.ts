@@ -50,7 +50,7 @@ const ENABLED_GUIDED_LESSONS = CLASSROOM_LESSONS.filter((lesson) =>
 
 type FoundryState = MechanismConfig;
 
-export const useMotionSmithAppController = (): AppWorkspaceShellProps => {
+export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
   const {
     project,
     setProject,

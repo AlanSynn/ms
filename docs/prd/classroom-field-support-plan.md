@@ -57,7 +57,7 @@ The active exception in `AGENTS.md` permits one Feedback Worker forwarding expli
 
 ### R1 — Web-first classroom release
 
-MotionSmith must present itself as a static web tool first.
+MotionCraft must present itself as a static web tool first.
 
 Acceptance:
 

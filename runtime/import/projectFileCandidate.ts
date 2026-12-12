@@ -37,10 +37,10 @@ export const readProjectFileCandidate = (document: unknown): ProjectState => {
   validateProjectImportShape(raw);
   const data = record(raw);
   if (data.version !== undefined && data.version !== 1 && data.version !== APP_STATE_VERSION) {
-    throw new Error("Unsupported project version. Open it with a compatible MotionSmith version.");
+    throw new Error("Unsupported project version. Open it with a compatible MotionCraft version.");
   }
   if (!data.metadata || !data.settings) {
-    throw new Error("Choose a full MotionSmith project file.");
+    throw new Error("Choose a full MotionCraft project file.");
   }
   validateRequiredArtwork(data);
   // Validate before migration as well: normalization can discard unsafe sources.

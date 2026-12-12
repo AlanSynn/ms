@@ -32,7 +32,7 @@ The default physical profile is:
 
 ```text
 profile_key = motionsmith-ms4n
-profile_label = MotionSmith 2cm pegboard kit (legacy MS4N pitch available)
+profile_label = MotionCraft 2cm pegboard kit (legacy MS4N pitch available)
 p = 20.0 mm
 h = 4.0 mm
 board = 15 × 15 holes

@@ -136,7 +136,7 @@ const save = async (page: Page, name: string): Promise<{ file: string; bundle: B
   const pending = page.waitForEvent('download', { timeout: 120_000 });
   await page.getByTestId('project-lifecycle-panel').getByRole('button', { name: 'Save Project', exact: true }).click();
   const download = await pending;
-  assert.match(download.suggestedFilename(), /\.motionsmith$/);
+  assert.match(download.suggestedFilename(), /\.motioncraft$/);
   await download.saveAs(file);
   assert.equal(await download.failure(), null);
   await expect(page.getByTestId('status-bar')).toContainText('Download started');

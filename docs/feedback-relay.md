@@ -1,8 +1,8 @@
-# MotionSmith feedback relay
+# MotionCraft feedback relay
 
-The only feedback destination is public issues in **AlanSynn/ms** (numeric repository ID `1283287676`). A student sends a problem or idea from MotionSmith without an account. GitHub posts the issue under the configured relay credential's identity. The message and included screenshot are public; the form says `Posted publicly. Leave out names.`
+The only feedback destination is public issues in **AlanSynn/ms** (numeric repository ID `1283287676`). A student sends a problem or idea from MotionCraft without an account. GitHub posts the issue under the configured relay credential's identity. The message and included screenshot are public; the form says `Posted publicly. Leave out names.`
 
-The resource inventory is the existing static MotionSmith app, one Cloudflare Worker with two secrets and built-in rate-limit bindings, and the existing GitHub repository with native GitHub attachments. There is no R2 bucket, database, KV, queue, Durable Object, attachment-serving route, container, extra repository, or per-report Actions workflow. The feedback exception does not add project storage, accounts, analytics, or another backend feature.
+The resource inventory is the existing static MotionCraft app, one Cloudflare Worker with two secrets and built-in rate-limit bindings, and the existing GitHub repository with native GitHub attachments. There is no R2 bucket, database, KV, queue, Durable Object, attachment-serving route, container, extra repository, or per-report Actions workflow. The feedback exception does not add project storage, accounts, analytics, or another backend feature.
 
 ## Request boundary
 

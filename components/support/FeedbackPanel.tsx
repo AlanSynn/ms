@@ -45,7 +45,7 @@ export const FeedbackPanel = ({ feedback, onClose, onDiscard }: {
         <div className={`feedback-image-view ${enlarged ? 'is-enlarged' : ''}`}>
           <button type="button" className="feedback-preview-button" aria-label={enlarged ? 'Fit screenshot' : 'Enlarge screenshot'}
             aria-pressed={enlarged} onClick={() => setEnlarged(value => !value)}>
-            <img src={imageUrl} alt="Current MotionSmith view, prepared on this device" data-testid="feedback-screenshot" />
+            <img src={imageUrl} alt="Current MotionCraft view, prepared on this device" data-testid="feedback-screenshot" />
           </button>
         </div>
         <div className="feedback-image-actions">

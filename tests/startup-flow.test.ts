@@ -21,7 +21,7 @@ assert.equal(initialStartupStep(false, false), 'entry', 'new session entry prefe
 const startupHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const head = startupHtml.match(/<head>([\s\S]*?)<\/head>/)?.[1] ?? '';
 const icons = [...head.matchAll(/<link\b[^>]*>/g)].filter(([tag]) => /\brel=["']icon["']/.test(tag));
-assert.equal(icons.length, 1, 'startup HTML declares the MotionSmith browser icon');
+assert.equal(icons.length, 1, 'startup HTML declares the MotionCraft browser icon');
 const iconAttributes = Object.fromEntries([...icons[0][0].matchAll(/([\w-]+)=["']([^"']*)["']/g)]
   .map(([, name, value]) => [name, value]));
 assert.equal(iconAttributes.href, 'src-tauri/icons/icon.png', 'favicon reuses the existing logo through Vite asset rewriting for web and Tauri bases');

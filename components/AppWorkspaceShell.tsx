@@ -155,7 +155,7 @@ export const AppWorkspaceShell = ({
                 decoding="async"
                 draggable={false}
               />
-              <h1 className="brand-title">MotionSmith</h1>
+              <h1 className="brand-title">MotionCraft</h1>
               <h2 className="current-stage-title">{stageMeta?.label}</h2>
             </button>
             <div className="app-header-actions">
@@ -203,7 +203,7 @@ export const AppWorkspaceShell = ({
         data-testid="project-file-input"
         hidden
         type="file"
-        accept="application/json,.motionsmith,.motionsmith.json,.json"
+        accept="application/json,.motioncraft,.motioncraft.json,.motionsmith,.motionsmith.json,.json"
         onChange={(event) => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';

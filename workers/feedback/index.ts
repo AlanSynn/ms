@@ -127,7 +127,7 @@ export async function handleFeedback(
   const allowed = (env.ALLOWED_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean);
   const url = new URL(request.url);
   if (url.pathname !== '/feedback' || url.search) return reply(failure('not_found', 'Not found.'), 404);
-  if (!origin || origin === 'null' || !allowed.includes(origin)) return reply(failure('origin_denied', 'Open feedback in MotionSmith.'), 403);
+  if (!origin || origin === 'null' || !allowed.includes(origin)) return reply(failure('origin_denied', 'Open feedback in MotionCraft.'), 403);
   if (request.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: {
       'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'POST',

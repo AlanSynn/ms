@@ -1,4 +1,4 @@
-# MotionSmith Docs Map
+# MotionCraft Docs Map
 
 Status: active docs index
 Last refreshed: 2026-08-31

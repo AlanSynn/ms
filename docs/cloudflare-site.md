@@ -1,4 +1,4 @@
-# Independent MotionSmith site
+# Independent MotionCraft site
 
 Remote setup record, 2026-10-02 UTC: Workers/Builds Free was verified with the restricted user token. The dedicated static Worker, `motionsmith.org` Custom Domain and main-only Git trigger are connected. Both workers.dev and domain HTTPS passed real Save/Open/history and WASM smoke checks. The existing feedback relay now accepts both exact site origins; its script fingerprint and other settings were preserved. The owner merged PR #20 at `471503194f061199071387d61d31eb62da6657e2`. Live checks then required the two corrections documented below; their owner-reviewed merge supplies a real main push for automatic deployment verification. Check current build outcomes and commit identifiers with the status command before claiming a new push is deployed.
 

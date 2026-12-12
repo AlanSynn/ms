@@ -142,7 +142,7 @@ export const BlueprintExport = ({
           return;
         }
         downloadText(
-          `${project.metadata.name || "motionsmith"}-character.${format}`,
+          `${project.metadata.name || "motioncraft"}-character.${format}`,
           format === "pdf" ? characterTemplatePdf : characterTemplateSvg,
           format === "pdf" ? "application/pdf" : "image/svg+xml",
         );

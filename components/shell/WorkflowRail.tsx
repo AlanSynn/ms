@@ -20,6 +20,6 @@ export const WorkflowRail = ({ stage, goStage, onHome }: { stage: AppStage; goSt
         <span className="workflow-rail-full">{item.label}</span>
       </button>;
     })}
-    <span className="workflow-rail-version" aria-label={`MotionSmith version ${APP_VERSION}`}>v{APP_VERSION}</span>
+    <span className="workflow-rail-version" aria-label={`MotionCraft version ${APP_VERSION}`}>v{APP_VERSION}</span>
   </nav>
 );

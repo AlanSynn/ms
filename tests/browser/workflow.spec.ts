@@ -1424,7 +1424,7 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await page.getByTestId('command-menu-file').click();
   await page.getByTestId('command-download-snapshot').click();
   const projectDownload = await projectDownloadPromise;
-  expect(projectDownload.suggestedFilename()).toMatch(/\.motionsmith$/);
+  expect(projectDownload.suggestedFilename()).toMatch(/\.motioncraft$/);
   const projectDownloadPath = await projectDownload.path();
   expect(projectDownloadPath, 'project download path').toBeTruthy();
   const projectSnapshot = JSON.parse(await readFile(projectDownloadPath!, 'utf8'));
@@ -2631,7 +2631,7 @@ test('Autosave quota failure is visible in the status dock', async ({ page, cont
   );
 });
 
-test('Legacy storage namespace migrates to MotionSmith keys without losing autosave or workspace layout', async ({ page }) => {
+test('Legacy storage namespace migrates to motionsmith storage keys without losing autosave or workspace layout', async ({ page }) => {
   const pageErrors: string[] = [];
   const consoleErrors: string[] = [];
   page.on('pageerror', error => pageErrors.push(error.message));
@@ -4463,7 +4463,7 @@ test('School build has no image-recognition surface or network request', async (
   await dismissStartupAnnouncement(page);
   const bootText = await page.evaluate(() => document.getElementById('boot-loader')?.textContent ?? '');
   if (bootText) {
-    expect(bootText).toMatch(/MotionSmith/);
+    expect(bootText).toMatch(/MotionCraft/);
     expect(bootText).toMatch(/workspace/i);
   }
   await expect(page.locator('#boot-loader')).toHaveCount(0, { timeout: 180_000 });
@@ -5033,7 +5033,7 @@ test('Command menu and shared canvas zoom persist across workflow stages', async
   await expect(page.getByTestId('shortcut-help-dialog')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Mechanism Design' })).toBeVisible();
   await page.getByTestId('top-command-bar').getByText('Help', { exact: true }).click();
-  await page.getByRole('button', { name: 'About MotionSmith…' }).click();
+  await page.getByRole('button', { name: 'About MotionCraft…' }).click();
   await expect(page.getByTestId('about-dialog')).toBeVisible();
   await expect(page.getByTestId('about-dialog')).toContainText('Projects stay local.');
   await expect(page.getByTestId('about-dialog')).toContainText('classroom static web');
@@ -5173,7 +5173,7 @@ test('Every top menu command is wired to a visible result', async ({ page }) => 
       page.waitForEvent('download'),
       runCommand(id),
     ]);
-    expect(download.suggestedFilename(), `${id} downloads a snapshot file`).toMatch(/\.motionsmith$/);
+    expect(download.suggestedFilename(), `${id} downloads a snapshot file`).toMatch(/\.motioncraft$/);
     const downloadedPath = await download.path();
     expect(downloadedPath, `${id} keeps a readable local artifact`).toBeTruthy();
     const snapshot = JSON.parse(await readFile(downloadedPath!, 'utf8'));

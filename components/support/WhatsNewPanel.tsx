@@ -57,7 +57,7 @@ export const WhatsNewPanel = ({ entries, onRendered, onReveal, onClose, startup 
   const versions = [...new Set(entries.map(entry => entry.version))];
   return <>
     <div className="support-heading release-heading">
-      <div><h3>What's new</h3><p className="support-muted">MotionSmith v{__APP_VERSION__}</p></div>
+      <div><h3>What's new</h3><p className="support-muted">MotionCraft v{__APP_VERSION__}</p></div>
       <button className="btn-secondary" onClick={onClose}>Close</button>
     </div>
     <div ref={scrollRoot} className="release-history" role="region" aria-label="Update history"

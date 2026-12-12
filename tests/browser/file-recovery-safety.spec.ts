@@ -112,7 +112,7 @@ const open = async (page: Page, project: ProjectState, name = "classroom.motions
 };
 const savedProject = async (page: Page): Promise<ProjectState> => {
   await menu(page);
-  const download = page.waitForEvent("download", item => !/-recovery-\d+\.motionsmith$/.test(item.suggestedFilename()));
+  const download = page.waitForEvent("download", item => !/-recovery-\d+\.motioncraft$/.test(item.suggestedFilename()));
   await page.getByTestId("command-download-snapshot").click();
   const file = await (await download).path();
   await expect(page.getByTestId("status-bar")).toContainText("Download started:");

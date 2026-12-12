@@ -1,4 +1,4 @@
-# MotionSmith Subsystem Governance and Mechanism Contract Plan
+# MotionCraft Subsystem Governance and Mechanism Contract Plan
 
 Status: proposed architecture contract
 Date: 2026-06-26
@@ -6,7 +6,7 @@ Scope: interface/interaction governance, mechanism convention ownership, 2D/3D/p
 
 ## 0. Executive decision
 
-MotionSmith should **not** become a broad npm-workspace/plugin architecture yet. The current app is still a single Vite/React/Three product and already has the correct spine:
+MotionCraft should **not** become a broad npm-workspace/plugin architecture yet. The current app is still a single Vite/React/Three product and already has the correct spine:
 
 ```text
 ProjectState -> derived contracts -> renderer / simulator / exporter
@@ -35,7 +35,7 @@ For the current repo structure, use **module slice**, **subsystem**, **registry*
 
 ### Designer lane
 
-MotionSmith must behave like a novice-friendly CAD/Canva workbench:
+MotionCraft must behave like a novice-friendly CAD/Canva workbench:
 
 - direct manipulation first;
 - one shared canvas-feeling viewport;
@@ -444,7 +444,7 @@ No hidden writeback from renderer, physics, or camera.
 
 ### 7.0 3D engine decision — 2026-06-27
 
-The selected stack is **imperative Three.js/WebGL2 + Rapier 3D WASM (`@dimforge/rapier3d-compat`)**, with MotionSmith's kinematic/fabrication contracts kept authoritative. Rapier is a contact/friction validation kernel, not a replacement for mechanism equations or fabrication geometry. The seam is `utils/physicsKernel.ts`; UI components expose the selected stack through telemetry attributes so browser tests can fail if a stage drifts.
+The selected stack is **imperative Three.js/WebGL2 + Rapier 3D WASM (`@dimforge/rapier3d-compat`)**, with MotionCraft's kinematic/fabrication contracts kept authoritative. Rapier is a contact/friction validation kernel, not a replacement for mechanism equations or fabrication geometry. The seam is `utils/physicsKernel.ts`; UI components expose the selected stack through telemetry attributes so browser tests can fail if a stage drifts.
 
 Why not switch the whole renderer now:
 
@@ -528,7 +528,7 @@ Allowed only as another adapter over `ToonSceneProjection` and `PhysicsSession`.
 
 ### New physics engine
 
-Allowed only behind `PhysicsSession`, `utils/physicsKernel.ts`, or a versioned replacement contract. Rapier is currently the installed contact/friction kernel; any replacement must pass the same deterministic contract probe, keep MotionSmith kinematics authoritative, and cannot write `ProjectState` except through explicit commands.
+Allowed only behind `PhysicsSession`, `utils/physicsKernel.ts`, or a versioned replacement contract. Rapier is currently the installed contact/friction kernel; any replacement must pass the same deterministic contract probe, keep MotionCraft kinematics authoritative, and cannot write `ProjectState` except through explicit commands.
 
 ### Image recognition
 

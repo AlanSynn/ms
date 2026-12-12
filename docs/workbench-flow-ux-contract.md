@@ -4,7 +4,7 @@ Status: active contract
 Last refreshed: 2026-09-07
 Scope: tabs, panes, buttons, tooltips, and classroom workflow surfaces.
 
-This is the compact UX contract for the current MotionSmith workbench. It does not replace `AGENTS.md`, `docs/subsystem-governance-and-mechanism-contracts.md`, or mechanism-specific PRDs. It names how those rules show up in the app shell.
+This is the compact UX contract for the current MotionCraft workbench. It does not replace `AGENTS.md`, `docs/subsystem-governance-and-mechanism-contracts.md`, or mechanism-specific PRDs. It names how those rules show up in the app shell.
 
 ## Source order
 
@@ -76,7 +76,7 @@ Initial inventory verified on 2026-07-05; Character artwork and Blueprint/Assemb
 - Registry-backed visible help ids match `utils/contextHelp.ts`; `ContextHelp` renders a portal tooltip with fixed positioning and no layout shift.
 - `utils/mechanismSceneContract.ts`, `utils/foundryPreviewModel.ts`, and `utils/assemblySceneFrame.ts` are harnessable plain-data seams. Design consumes Foundry-style live preview state through `foundryPreviewModel`; Assembly consumes `AssemblySceneFrame` through the shared Foundry Three renderer.
 - Classroom content is data-driven through `utils/classroomContent.ts`: assessment keys are slug-normalized, default prompts are local, generated-loop examples are primary, reviewed YouTube no-cookie slots are optional enrichment.
-- Browser autosave and workspace layout persistence use MotionSmith storage keys with legacy migration support in `utils/projectPersistence.ts`.
+- Browser autosave and workspace layout persistence use MotionCraft storage keys with legacy migration support in `utils/projectPersistence.ts`.
 
 ## Button / action ownership ledger
 
@@ -260,7 +260,7 @@ None known from this audit. This pass is documentation-only; full browser QA was
 | Area | Risk | Evidence | Required direction |
 |---|---|---|---|
 | Foundry renderer debt | Foundry still has stage-local mechanism-type branches for render glue, pin points, z/plane choices, and gear/planetary behavior. | `ThreeFoundryPreview.tsx`, `foundryPreviewStacks.ts`, `docs/prd/foundry-assembly-ssot-plan.md` | Move semantics into shared helpers/contracts; allow only presentation glue in stage code. |
-| ProjectState boundary | `ProjectState` currently stores durable authoring data plus selected ids, processing, and last-result/export-adjacent fields. | `types.ts`, `utils/projectPersistence.ts`, `hooks/useMotionSmithAppController.ts` | Classify canonical vs recovery/session fields before moving more state into snapshots. |
+| ProjectState boundary | `ProjectState` currently stores durable authoring data plus selected ids, processing, and last-result/export-adjacent fields. | `types.ts`, `utils/projectPersistence.ts`, `hooks/useMotionCraftAppController.ts` | Classify canonical vs recovery/session fields before moving more state into snapshots. |
 | Design camera/context integration | Design now uses one Foundry scene, but this contract must stay locked so future work does not reintroduce a split renderer or private mechanism primitive path. | `DesignFoundryPreview.tsx`, `utils/automataSceneModel.ts`, `components/stages/foundry/ThreeFoundryPreview.tsx` | Keep Design/Assembly consuming `buildAutomataSceneModel` + Foundry primitive layers; do not add private mechanism primitives. |
 | Design mental model | Direct mechanism chips in Design can bypass Foundry-first selection/fit. | `DesignWorkflowPanel.tsx` creates mechanisms from chips. | Prefer Foundry for new mechanism choice; keep Design as instance tuning, or explicitly redesign/document the bypass. |
 | Shared viewport | Preserved viewport across Path/Design/Blueprint is wanted; Design currently owns local view state and Blueprint has static SVG preview. | `DesignFoundryPreview.tsx`, `BlueprintExport.tsx` | Either thread shared viewport through all workbench tabs or narrow the contract to the implemented surfaces. |
@@ -293,7 +293,7 @@ None known from this audit. This pass is documentation-only; full browser QA was
 | Performance | Foundry dynamic rebuild throttling is tested; Design/Assembly Three growth can still regress. | Foundry perf assertions in browser tests. | Extend cache/rebuild telemetry to Design/Assembly before large scene growth. |
 | PRD status drift | Some PRDs mix active plan, implemented behavior, and remaining risk. | `docs/prd/*` audit. | Keep current contract in this file and docs index; mark PRDs as evidence/remaining-risk ledgers. |
 | Workspace restore robustness | Malformed `motionsmith.workspace` JSON is caught at command level but not parsed with a fine-grained ignore path. | `utils/projectPersistence.ts`, `useAppProjectCommands.ts` | Treat workspace restore as best-effort; ignore malformed storage with warnings. |
-| Foundry draft persistence | Uncommitted Foundry draft state is local controller state, not autosaved project state. | `useMotionSmithAppController.ts`, `MechanismFoundry.tsx` | Keep explicit: only committed/exported mechanisms are durable unless a draft persistence surface is added. |
+| Foundry draft persistence | Uncommitted Foundry draft state is local controller state, not autosaved project state. | `useMotionCraftAppController.ts`, `MechanismFoundry.tsx` | Keep explicit: only committed/exported mechanisms are durable unless a draft persistence surface is added. |
 | Metadata export schema | `*-metadata.json` is a reduced inspection/export metadata object, not the full project snapshot. | `utils/fabrication.ts`, `docs/mechanism-blueprint-manual.md` | Document intended omissions and do not promise round-trip from metadata-only files. |
 
 ### P3 / monitor

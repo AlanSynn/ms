@@ -1,6 +1,6 @@
 # Deployment
 
-Editing, project files, search, screenshot preparation, and bundled release notes work locally after the app assets load. Explicit feedback submission/status checks use the optional one-Worker relay described in [Feedback relay](feedback-relay.md); GitHub is the public issue and native-attachment destination. The default web build is rooted at `/`; the GitHub Pages release build sets `VITE_BASE_PATH=/ms/` so MotionSmith loads from `https://alansynn.com/ms/`. Tauri builds keep relative `./` assets.
+Editing, project files, search, screenshot preparation, and bundled release notes work locally after the app assets load. Explicit feedback submission/status checks use the optional one-Worker relay described in [Feedback relay](feedback-relay.md); GitHub is the public issue and native-attachment destination. The default web build is rooted at `/`; the GitHub Pages release build sets `VITE_BASE_PATH=/ms/` so MotionCraft loads from `https://alansynn.com/ms/`. Tauri builds keep relative `./` assets.
 
 ## Build
 
@@ -15,7 +15,7 @@ The build runs `scripts/check-no-image-recognition.mjs` before and after Vite. I
 
 ## GitHub Pages release deploy
 
-GitHub Pages deployment is intentionally version-gated. Pushing to `main` does not deploy GitHub Pages; only a tag that matches `package.json` deploys there. The independent additional `motionsmith.org` site uses Cloudflare-native Git builds from `main`; see [Independent MotionSmith site](cloudflare-site.md) for its cost gate, validation, setup status and rollback.
+GitHub Pages deployment is intentionally version-gated. Pushing to `main` does not deploy GitHub Pages; only a tag that matches `package.json` deploys there. The independent additional `motionsmith.org` site uses Cloudflare-native Git builds from `main`; see [Independent MotionCraft site](cloudflare-site.md) for its cost gate, validation, setup status and rollback.
 
 ```bash
 # after committing the release
@@ -47,7 +47,7 @@ Before a teacher-facing web release:
 
 ## Local-first scope
 
-MotionSmith ships as a static browser/Tauri workbench. The approved narrow feedback exception is one Cloudflare Worker, Worker-only secrets, and existing public `AlanSynn/ms` issues/native attachments. It is independent of project editing and requires no image store, database, queue, Durable Object, attachment-serving service, container, additional repository, or per-report Actions job. Other required-server features remain excluded: general backend/API services, cloud database, auth/RBAC, billing, team accounts, realtime collaboration, hosted asset storage, server inference, and server export jobs. Image recognition is also excluded from shipped clients. Use guided starters, explicit local packages, browser autosave, local snapshot downloads, and bundled/static assets instead of fake cloud surfaces.
+MotionCraft ships as a static browser/Tauri workbench. The approved narrow feedback exception is one Cloudflare Worker, Worker-only secrets, and existing public `AlanSynn/ms` issues/native attachments. It is independent of project editing and requires no image store, database, queue, Durable Object, attachment-serving service, container, additional repository, or per-report Actions job. Other required-server features remain excluded: general backend/API services, cloud database, auth/RBAC, billing, team accounts, realtime collaboration, hosted asset storage, server inference, and server export jobs. Image recognition is also excluded from shipped clients. Use guided starters, explicit local packages, browser autosave, local snapshot downloads, and bundled/static assets instead of fake cloud surfaces.
 
 For local production-preview QA, set the same base on build and preview:
 

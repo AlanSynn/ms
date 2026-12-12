@@ -125,7 +125,7 @@ export const ProjectStage = ({ project, commandHandlers, goStage, angle, isPlayi
             Browser backup: {BACKUP_LABELS[backup.state]}
           </div>
           {backup.state === 'failed' && <div className="text-xs">Use Save Project</div>}
-          <div className="text-xs font-bold text-slate-500">Project file: .motionsmith <ContextHelp helpId="project.moveBetweenSites" /></div>
+          <div className="text-xs font-bold text-slate-500">Project file: .motioncraft <ContextHelp helpId="project.moveBetweenSites" /></div>
         </section>,
       ),
     }}
