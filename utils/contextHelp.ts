@@ -143,8 +143,8 @@ export const CONTEXT_HELP: Record<
   },
   "options.fabricationExport": {
     en: {
-      title: "Export",
-      body: "Choose custom cut files, prefab board files, or both.",
+      title: "Parts",
+      body: "Build with kit board parts, custom cut parts, or both. Assembly and Blueprint follow this choice.",
     },
   },
   "options.strictChecks": {

@@ -149,7 +149,7 @@ test("entry settings, interval, pagehide, and reload preserve an unchosen browse
   const beforeJournal = await journal(page);
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await page.getByTestId("workflow-stage-options").click();
-  await page.getByRole("spinbutton", { name: "Grid pitch mm number", exact: true }).fill("21");
+  await page.getByRole("combobox", { name: "Board", exact: true }).selectOption("letter-12x12-2cm");
   await page.getByTestId("workflow-stage-project").click();
   await expect(page.getByTestId("project-backup-status")).toHaveAttribute("data-backup-state", "waiting");
   await page.clock.fastForward(61_000);

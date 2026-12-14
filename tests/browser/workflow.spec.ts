@@ -858,6 +858,7 @@ test('classroom assessment slug and mechanism example video work end-to-end', as
 
   await page.getByRole('button', { name: /Options/i }).click();
   await expect(page.getByRole('heading', { name: 'Options' })).toBeVisible();
+  await page.getByTestId('stage-left-pane').getByRole('link', { name: 'Advanced' }).click();
   const assessmentKeyInput = page.getByLabel('Assessment key');
   await assessmentKeyInput.fill('school-a-2026');
   await assessmentKeyInput.press('Enter');
@@ -1790,8 +1791,8 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await page.getByTestId('workspace-steps').getByRole('button', { name: 'Options' }).click();
   await expect(page.getByRole('heading', { name: 'Options' })).toBeVisible();
   await expect(page.getByTestId('options-fabrication')).toBeVisible();
-  await expect(page.getByRole('combobox', { name: 'Export', exact: true })).toHaveValue('both');
-  await expect(page.getByRole('combobox', { name: 'Format', exact: true })).toHaveValue('both');
+  await expect(page.getByRole('combobox', { name: 'Parts', exact: true })).toHaveValue('both');
+  await expect(page.getByRole('combobox', { name: 'Format', exact: true })).toHaveCount(0);
 
   expectCleanPage(pageErrors, consoleErrors);
 });
@@ -1944,10 +1945,10 @@ test('animation performance: Foundry playback stays responsive without runaway T
   await expect(foundryRig).toHaveAttribute('data-three-static-grid-mode', 'persistent-scene-layer');
   await expect(foundryRig).toHaveAttribute('data-three-fit-bounds', 'phase-invariant-sweep');
   await expect(foundryRig).toHaveAttribute('data-three-animation-commit-ms', '25.0');
-  await expect(foundryRig).toHaveAttribute('data-render-performance-preset', 'balanced');
+  await expect(foundryRig, 'new browsers start on the adaptive High preset').toHaveAttribute('data-render-performance-preset', 'high');
   await expect(foundryRig).toHaveAttribute('data-render-antialias', 'off');
   await expect(foundryRig).toHaveAttribute('data-repeated-geometry-policy', 'pool-and-instance');
-  await expect(foundryRig).toHaveAttribute('data-three-pixel-ratio-cap', '0.50');
+  await expect(foundryRig).toHaveAttribute('data-three-pixel-ratio-cap', '2.00');
   await expect(
     foundryRig,
     'capture the retained-scene baseline only after its first deferred topology build',
@@ -2107,10 +2108,9 @@ test('Options and validation gates update browser blueprint output', async ({ pa
   await applyFourBarFromFoundry(page);
   await page.getByRole('button', { name: /Options/i }).click();
   await expect(page.getByRole('heading', { name: 'Options' })).toBeVisible();
-  await page.getByLabel('Grid pitch mm number').fill('25');
-  await page.getByLabel('Grid pitch mm number').press('Enter');
-  await page.getByLabel('Format').selectOption('json');
-  await expect(page.getByLabel('Format')).toHaveValue('json');
+  await page.getByLabel('Board').selectOption('custom');
+  await page.getByLabel('Hole spacing number').fill('25');
+  await page.getByLabel('Hole spacing number').press('Enter');
 
   await page.getByRole('button', { name: /Path Editor/i }).click();
   await page.getByRole('button', { name: 'Draw free path', exact: true }).click();
@@ -2191,8 +2191,11 @@ test('Options parity updates the full-width settings workspace and blueprint def
     const leftBox = left?.getBoundingClientRect();
     const inspectorBox = inspector?.getBoundingClientRect();
     const sections = [...element.querySelectorAll<HTMLElement>('.settings-section')];
+    const groupTops = ['workspace', 'saving', 'fabrication'].map(id =>
+      element.querySelector<HTMLElement>(`[data-testid="options-${id}"]`)?.getBoundingClientRect().top ?? -1);
     return {
-      columnCount: grid ? getComputedStyle(grid).columnCount : '',
+      columnCount: grid ? String(getComputedStyle(grid).gridTemplateColumns.split(' ').length) : '',
+      groupsShareRow: groupTops.every(top => top >= 0 && Math.abs(top - groupTops[0]) < 2),
       workspaceWidth: element.getBoundingClientRect().width,
       centerWidth: centerBox?.width ?? 0,
       leftWidth: leftBox?.width ?? 0,
@@ -2215,6 +2218,7 @@ test('Options parity updates the full-width settings workspace and blueprint def
     };
   });
   expect(optionsLayout.columnCount, '1366px Options settings use three horizontal columns').toBe('3');
+  expect(optionsLayout.groupsShareRow, 'Workspace, Saving and Build sit side by side at 1366px').toBe(true);
   expect(Math.abs(optionsLayout.workspaceWidth - optionsLayout.centerWidth), 'settings surface fills the center workspace').toBeLessThan(2);
   expect(optionsLayout.centerWidth, 'Options center consumes the former center and inspector width').toBeGreaterThan(optionsLayout.leftWidth * 2);
   expect(optionsLayout.centerRightGap, 'Options center reaches the stage frame right edge').toBeLessThan(2);
@@ -2225,57 +2229,60 @@ test('Options parity updates the full-width settings workspace and blueprint def
   expect(optionsLayout.workspaceScrollWidth, 'Options cards fit their full-width surface').toBeLessThanOrEqual(optionsLayout.workspaceClientWidth + 1);
   expect(optionsLayout.sectionsFitHorizontally, 'each Options section fits its column').toBe(true);
   expect(optionsLayout.documentScrollWidth, 'Options creates no page-level horizontal overflow').toBeLessThanOrEqual(optionsLayout.documentClientWidth + 1);
-  expect(optionsLayout.workspaceScrollHeight, 'lower Options sections require the owned scroll surface').toBeGreaterThan(optionsLayout.workspaceClientHeight);
+  expect(optionsLayout.workspaceScrollHeight, 'every student setting fits one 1366x768 screen without scrolling').toBeLessThanOrEqual(optionsLayout.workspaceClientHeight + 1);
   await expect(optionsCenter.getByTestId('options-settings-workspace')).toBeVisible();
-  for (const section of ['appearance', 'simulation', 'performance', 'debugging', 'workflow', 'fabrication', 'units']) {
+  for (const section of ['workspace', 'saving', 'fabrication', 'advanced']) {
     await expect(optionsWorkspace.getByTestId(`options-${section}`)).toHaveCount(1);
   }
+  // Settings that changed nothing outside Options are gone from the page.
+  for (const removed of ['Theme', 'Part panel', 'Snap quality', 'Format', 'Download file', 'Grid units']) {
+    await expect(optionsWorkspace.getByLabel(removed, { exact: true }), `${removed} is no longer shown`).toHaveCount(0);
+  }
+  expect(await page.evaluate(() => {
+    const ids = [...document.querySelectorAll('[id]')].map(element => element.id);
+    return ids.filter((id, index) => ids.indexOf(id) !== index);
+  }), 'Options section anchors never reuse an id such as the skip link target').toEqual([]);
+  const advanced = optionsWorkspace.getByTestId('options-advanced');
+  await expect(advanced, 'Advanced starts closed').not.toHaveAttribute('open', '');
+  await expect(optionsWorkspace.getByLabel('Assessment key')).toBeHidden();
 
   await optionsWorkspace.evaluate(element => { element.scrollTop = 0; });
   const optionsScrollBaseline = await page.evaluate(() => ({
     documentY: window.scrollY,
     workflowY: document.querySelector<HTMLElement>('[data-testid="stage-left-pane"]')?.scrollTop ?? 0,
   }));
-  await optionsLeft.getByRole('link', { name: 'Units' }).click();
+  await optionsLeft.getByRole('link', { name: 'Advanced' }).click();
+  await expect(advanced, 'the Advanced link opens the section').toHaveAttribute('open', '');
   await expect.poll(() => optionsWorkspace.evaluate(element => element.scrollTop), {
-    message: 'Units anchor scrolls the Options-owned settings surface',
+    message: 'Advanced anchor scrolls the Options-owned settings surface',
   }).toBeGreaterThan(0);
   await expect.poll(() => optionsWorkspace.evaluate(element => {
-    const target = element.querySelector<HTMLElement>('[data-testid="options-units"]');
+    const target = element.querySelector<HTMLElement>('[data-testid="options-advanced-diagnostics"]');
     if (!target) return false;
     const ownerBox = element.getBoundingClientRect();
     const targetBox = target.getBoundingClientRect();
     return targetBox.top >= ownerBox.top - 1 && targetBox.bottom <= ownerBox.bottom + 1;
-  }), { message: 'the lower Units section is fully reachable inside Options' }).toBe(true);
+  }), { message: 'the lower Advanced section is fully reachable inside Options' }).toBe(true);
   expect(await page.evaluate(() => window.scrollY), 'desktop anchor does not scroll the page').toBe(optionsScrollBaseline.documentY);
   expect(await optionsLeft.evaluate(element => element.scrollTop), 'desktop anchor does not scroll the workflow pane').toBe(optionsScrollBaseline.workflowY);
-  await optionsLeft.getByRole('link', { name: 'Appearance' }).click();
+  await optionsLeft.getByRole('link', { name: 'Workspace' }).click();
   await expect.poll(() => optionsWorkspace.evaluate(element => element.scrollTop), {
-    message: 'Appearance anchor returns the Options surface to its top',
+    message: 'Workspace anchor returns the Options surface to its top',
   }).toBeLessThan(2);
 
-  await page.getByLabel('Theme').selectOption('dark');
-  await expect(page.locator('main[data-theme="dark"]')).toBeVisible();
   await expect(page.getByTestId('quick-toolbar')).toHaveCount(0);
   await page.getByLabel('Show toolbar').check();
   await expect(page.getByTestId('quick-toolbar')).toBeVisible();
   await page.getByLabel('Show toolbar').uncheck();
   await expect(page.getByTestId('quick-toolbar')).toHaveCount(0);
 
-  await page.getByLabel('Part panel').uncheck();
   await page.getByRole('button', { name: /Path Editor/i }).click();
   await expect(page.getByTestId('novice-path-panel')).toBeVisible();
-  await expect(page.getByTestId('rig-structure-drawer')).toHaveCount(0);
-  await expect(page.getByTestId('rig-structure-hidden')).toHaveCount(0);
-  await expect(page.getByTestId('stage-left-pane')).not.toContainText('Rig setup');
-  await expect(page.getByTestId('path-three-puppet-canvas')).toBeVisible();
-  await page.getByRole('button', { name: /Options/i }).click();
-  await page.getByLabel('Part panel').check();
-  await page.getByRole('button', { name: /Path Editor/i }).click();
   await expect(page.getByTestId('rig-structure-drawer')).toHaveCount(0);
   await expect(page.getByTestId('stage-left-pane')).not.toContainText('Rig setup');
   await page.getByRole('button', { name: /Options/i }).click();
 
+  await expect(advanced, 'Advanced stays open after a stage round trip').toHaveAttribute('open', '');
   await page.locator('label').filter({ hasText: 'Dev mode' }).locator('input[type="checkbox"]').check();
   await page.getByRole('button', { name: /Path Editor/i }).click();
   await expect(page.getByTestId('canvas-debug-visuals')).toBeVisible();
@@ -2291,16 +2298,15 @@ test('Options parity updates the full-width settings workspace and blueprint def
   await page.getByLabel('Friction number').press('Enter');
   await page.getByLabel('Mass number').fill('1.75');
   await page.getByLabel('Mass number').press('Enter');
-  await page.getByLabel('Performance preset').selectOption('high');
-  await page.getByLabel('Snap quality').selectOption('high');
+  await expect(page.getByLabel('Preview quality'), 'new browsers start on High').toHaveValue('high');
+  await page.getByLabel('Preview quality').selectOption('fast');
   await page.getByLabel('Import details').check();
-  await page.getByLabel('Download file').selectOption('svg');
-  await page.getByLabel('Grid units').selectOption('inch');
   await page.getByLabel('Board').selectOption('letter-12x12-2cm');
-  await page.getByLabel('Grid pitch mm number').fill('25');
-  await page.getByLabel('Grid pitch mm number').press('Enter');
-  await page.getByLabel('Format').selectOption('json');
-  await expect(page.getByTestId('grid-cell-readout')).toContainText('0.98 in');
+  await expect(page.getByLabel('Hole spacing number'), 'preset boards fix their hole spacing').toHaveCount(0);
+  await page.getByLabel('Board').selectOption('custom');
+  await page.getByLabel('Hole spacing number').fill('25');
+  await page.getByLabel('Hole spacing number').press('Enter');
+  await expect(page.getByTestId('grid-cell-readout')).toContainText('2.5cm between board holes');
 
   await expect.poll(async () => {
     const saved = await readBrowserAutosaveProject(page);
@@ -2312,12 +2318,10 @@ test('Options parity updates the full-width settings workspace and blueprint def
       friction: saved?.settings?.simulationFriction,
       mass: saved?.settings?.simulationMassKg,
       performance: saved?.settings?.performancePreset,
-      snap: saved?.settings?.physicsSnapMode,
       detailed: saved?.settings?.detailedProcessingSteps,
-      unit: saved?.settings?.gridUnit,
       profile: saved?.settings?.physicalKit?.profileKey,
-      pitch: saved?.settings?.physicalKit?.gridPitchMm,
-      cutSheet: saved?.settings?.physicalKit?.cutSheetFileType
+      cells: saved?.settings?.physicalKit?.boardCells,
+      pitch: saved?.settings?.physicalKit?.gridPitchMm
     };
   }, { timeout: 15000 }).toEqual({
     autosave: true,
@@ -2326,14 +2330,13 @@ test('Options parity updates the full-width settings workspace and blueprint def
     timing: 'ease-in-out',
     friction: 0.42,
     mass: 1.75,
-    performance: 'high',
-    snap: 'high',
+    performance: 'fast',
     detailed: true,
-    unit: 'inch',
-    profile: 'letter-12x12-2cm',
-    pitch: 25,
-    cutSheet: 'svg'
+    profile: 'custom',
+    cells: 12,
+    pitch: 25
   });
+  await page.getByLabel('Preview quality').selectOption('high');
 
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setDeviceMetricsOverride', {
@@ -2578,7 +2581,7 @@ test('Autosave keeps cold boot idle and bounds 1/3/5MB writes at 6x CPU', async 
   expect(after.lifecycle.workers.active).toBe(baseline.lifecycle.workers.active);
 
   await page.getByRole('button', { name: /Options/i }).click();
-  await page.getByLabel('Theme').selectOption('dark');
+  await page.getByLabel('Show toolbar').check();
   const pagehideMs = await page.evaluate(() => {
     const startedAt = performance.now();
     window.dispatchEvent(new PageTransitionEvent('pagehide'));
@@ -4577,6 +4580,8 @@ test('Options settings scroll inside the center workspace without moving its pan
   await dismissStartupAnnouncement(page);
   await openWavingArmTemplate(page);
   await page.getByRole('button', { name: /Options/i }).click();
+  // The student groups fit one screen; opening Advanced makes the settings taller than the pane.
+  await page.getByTestId('options-advanced').locator('summary').click();
 
   const center = page.getByTestId('stage-canvas-pane');
   const workflow = page.getByTestId('stage-left-pane');
@@ -4617,7 +4622,7 @@ test('Options uses one reachable column at the 900px fallback without phantom pa
     const centerBox = centerElement?.getBoundingClientRect();
     const workspaceBox = element.getBoundingClientRect();
     return {
-      columnCount: grid ? getComputedStyle(grid).columnCount : '',
+      columnCount: grid ? String(getComputedStyle(grid).gridTemplateColumns.split(' ').length) : '',
       workspaceOverflowY: getComputedStyle(element).overflowY,
       centerMinHeight: centerElement ? getComputedStyle(centerElement).minHeight : '',
       centerHeight: centerBox?.height ?? 0,
@@ -4639,13 +4644,15 @@ test('Options uses one reachable column at the 900px fallback without phantom pa
   await expect(center.getByRole('img', { name: 'Options preview canvas' })).toHaveCount(0);
 
   const documentScrollBefore = await page.evaluate(() => window.scrollY);
-  await frame.getByTestId('stage-left-pane').getByRole('link', { name: 'Units' }).click();
+  await frame.getByTestId('stage-left-pane').getByRole('link', { name: 'Advanced' }).click();
+  await expect(frame.getByTestId('options-advanced')).toHaveAttribute('open', '');
   await expect.poll(() => page.evaluate(() => window.scrollY), {
-    message: 'mobile Units anchor scrolls the document-owned fallback',
+    message: 'mobile Advanced anchor scrolls the document-owned fallback',
   }).toBeGreaterThan(documentScrollBefore);
   expect(await workspace.evaluate(element => element.scrollTop), 'mobile workspace does not create nested scrolling').toBe(0);
-  await expectInsideViewport(page, frame.getByTestId('options-units'), 'mobile Options Units section');
-  await expectInsideViewport(page, page.getByLabel('Grid units'), 'mobile Options Grid units control');
+  await expectInsideViewport(page, frame.getByTestId('options-advanced').locator('summary'), 'mobile Options Advanced section');
+  await page.getByLabel('Assessment key').scrollIntoViewIfNeeded();
+  await expectInsideViewport(page, page.getByLabel('Assessment key'), 'mobile Options Assessment key control');
 });
 
 test('Narrow character right inspector remains independently scrollable', async ({ page }) => {
@@ -4794,13 +4801,14 @@ test('Workflow tabs keep their stage-owned pane roles', async ({ page }) => {
   const optionsCenter = page.getByTestId('stage-canvas-pane');
   const optionsInspector = page.getByTestId('stage-right-inspector');
   const optionsWorkspace = page.getByTestId('options-settings-workspace');
-  await expect(optionsLeft).toContainText('Settings');
-  await expect(optionsCenter).toContainText('Appearance');
+  await expect(optionsLeft).toContainText('Workspace');
+  await expect(optionsCenter).toContainText('Preview quality');
   await expect(optionsInspector).toBeHidden();
   await optionsWorkspace.evaluate(element => { element.scrollTop = 0; });
-  await page.getByTestId('stage-left-pane').getByRole('link', { name: 'Units' }).click();
+  await page.getByTestId('stage-left-pane').getByRole('link', { name: 'Advanced' }).click();
+  await expect(page.getByTestId('options-advanced')).toHaveAttribute('open', '');
   await expect.poll(() => optionsWorkspace.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
-  await expect(page.getByTestId('options-units')).toBeVisible();
+  await expect(page.getByTestId('options-advanced-diagnostics')).toBeVisible();
 });
 
 test('Fullscreen desktop layouts keep every workflow pane inside the viewport', async ({ page }) => {
@@ -5017,6 +5025,8 @@ test('Command menu and shared canvas zoom persist across workflow stages', async
 
   await page.getByRole('button', { name: /Options/i }).click();
   await expect(page.getByRole('heading', { name: 'Options' })).toBeVisible();
+  await page.getByTestId('stage-left-pane').getByRole('link', { name: 'Advanced' }).click();
+  await expect(page.getByTestId('options-advanced')).toHaveAttribute('open', '');
   const durationField = page.getByLabel('Duration number', { exact: true });
   const durationBefore = await durationField.inputValue();
   const durationAfter = durationBefore === '6' ? '7' : '6';
@@ -5181,6 +5191,7 @@ test('Every top menu command is wired to a visible result', async ({ page }) => 
   await expect(page.getByTestId('status-bar')).toContainText('Workspace layout reset');
 
   await run('options.preferences');
+  await page.getByTestId('stage-left-pane').getByRole('link', { name: 'Advanced' }).click();
   const friction = page.getByLabel('Friction number', { exact: true });
   const originalFriction = await friction.inputValue();
   await friction.fill('0.87');

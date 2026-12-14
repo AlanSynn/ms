@@ -3,6 +3,9 @@ import { strict as assert } from "node:assert";
 import {
   HIGH_RESOLUTION_ADAPTATION_RULES,
   HIGH_RESOLUTION_SCALE_LADDER,
+  INTERACTION_SHARPEN_DELAY_MS,
+  SLOW_PREVIEW_MAX_STALL_MS,
+  SLOW_PREVIEW_WINDOWS_AT_LOWEST,
   acquireAdaptiveTopologyBuildLease,
   createAdaptiveHighResolutionController,
   shouldRecordAdaptiveSubmission,
@@ -110,34 +113,76 @@ cooldownNow = 5_000;
 cooldown.recordSubmission(cooldownNow);
 assert.equal(cooldown.snapshot().requestedCap, 1.25, "the pending upshift applies at the first safe boundary after cooldown");
 
-const sharedOwners = createAdaptiveHighResolutionController();
+// Deterministic stand-in for the sharpen timer, so drag-floor tests never wait on a real clock.
+const manualTimers = () => {
+  const queue = new Map<number, { callback: () => void; delayMs: number }>();
+  let nextId = 0;
+  return {
+    timers: {
+      setTimeout: (callback: () => void, delayMs: number) => {
+        nextId += 1;
+        queue.set(nextId, { callback, delayMs });
+        return nextId;
+      },
+      clearTimeout: (handle: unknown) => {
+        queue.delete(handle as number);
+      },
+    },
+    pending: () => [...queue.values()].map((entry) => entry.delayMs),
+    flush: () => {
+      const entries = [...queue.values()];
+      queue.clear();
+      entries.forEach((entry) => entry.callback());
+    },
+  };
+};
+
+assert.equal(INTERACTION_SHARPEN_DELAY_MS, 250, "resolution returns a quarter second after the last drag ends");
+const sharedTimers = manualTimers();
+const sharedOwners = createAdaptiveHighResolutionController(sharedTimers.timers);
+const sharedNotifications: number[] = [];
+sharedOwners.subscribe((snapshot) => sharedNotifications.push(snapshot.requestedCap));
 const puppetGesture = {};
 const foundryGesture = {};
 sharedOwners.setGestureActive(puppetGesture, true);
+assert.equal(sharedOwners.snapshot().requestedCap, 0.5, "a drag holds High at the ladder floor, Balanced's 0.5 cap");
+assert.equal(sharedOwners.snapshot().interactionFloor, true, "the snapshot reports the drag floor");
+assert.deepEqual(sharedNotifications, [0.5], "renderers are told to resize when a drag starts");
 sharedOwners.setGestureActive(foundryGesture, true);
 let now = submitIntervals(sharedOwners, Array(240).fill(25));
-assert.equal(sharedOwners.snapshot().requestedCap, 1, "no upshift applies while either renderer owns a gesture");
+assert.equal(sharedOwners.snapshot().ladderCap, 1, "no upshift applies while either renderer owns a gesture");
+assert.equal(sharedOwners.snapshot().requestedCap, 0.5, "the floor holds for every shared owner");
 sharedOwners.setGestureActive(puppetGesture, false);
 now += 25;
 sharedOwners.recordSubmission(now);
-assert.equal(sharedOwners.snapshot().requestedCap, 1, "releasing one shared owner is insufficient");
+assert.equal(sharedOwners.snapshot().ladderCap, 1, "releasing one shared owner is insufficient");
+assert.deepEqual(sharedTimers.pending(), [], "no sharpen is scheduled while another drag is active");
 sharedOwners.setGestureActive(foundryGesture, false);
 now += 25;
 sharedOwners.recordSubmission(now);
-assert.equal(sharedOwners.snapshot().requestedCap, 1.25, "the next safe shared render boundary applies the upshift");
+assert.equal(sharedOwners.snapshot().ladderCap, 1.25, "the next safe shared render boundary applies the upshift");
+assert.equal(sharedOwners.snapshot().requestedCap, 0.5, "the floor holds until the sharpen delay passes");
+assert.deepEqual(sharedTimers.pending(), [INTERACTION_SHARPEN_DELAY_MS], "release schedules one sharpen");
+sharedOwners.setGestureActive(puppetGesture, true);
+assert.deepEqual(sharedTimers.pending(), [], "a new drag before the delay cancels the sharpen");
+sharedOwners.setGestureActive(puppetGesture, false);
+sharedTimers.flush();
+assert.equal(sharedOwners.snapshot().requestedCap, 1.25, "after the delay the ladder resolution returns");
+assert.equal(sharedOwners.snapshot().interactionFloor, false, "the drag floor is cleared");
+assert.equal(sharedNotifications.at(-1), 1.25, "renderers are told to sharpen again");
 
 const slowGesture = createAdaptiveHighResolutionController();
 const slowGestureOwner = {};
 slowGesture.setGestureActive(slowGestureOwner, true);
 submitIntervals(slowGesture, Array(60).fill(43));
 assert.equal(
-  slowGesture.snapshot().requestedCap,
+  slowGesture.snapshot().ladderCap,
   0.75,
   "a bad window downshifts even while a gesture owns the session",
 );
 submitIntervals(slowGesture, [201], 10_000);
 assert.equal(
-  slowGesture.snapshot().requestedCap,
+  slowGesture.snapshot().ladderCap,
   0.5,
   "a severe interval forces 0.5 even while a gesture is active",
 );
@@ -179,5 +224,64 @@ assert.equal(
   2,
   "a Foundry subscriber observes the final DPR 2 cap from the shared session authority",
 );
+
+// Slow-preview signal: raised only when High is already at its lowest rung and
+// stays slow there, so the shell can offer Fast instead of switching silently.
+assert.equal(SLOW_PREVIEW_WINDOWS_AT_LOWEST, 2, "two bad windows at the lowest rung raise the slow-preview signal");
+assert.equal(SLOW_PREVIEW_MAX_STALL_MS, 1000, "longer gaps are treated as a hidden tab, not slow rendering");
+const slowWindow = Array(HIGH_RESOLUTION_ADAPTATION_RULES.badWindowSize).fill(60);
+const okWindow = Array(HIGH_RESOLUTION_ADAPTATION_RULES.badWindowSize).fill(25);
+const slowPreviewSession = () => {
+  const controller = createAdaptiveHighResolutionController();
+  let signals = 0;
+  controller.subscribeSlowPreview(() => { signals += 1; });
+  controller.recordContextLoss();
+  return { controller, signals: () => signals };
+};
+
+const freshSlow = createAdaptiveHighResolutionController();
+let freshSignals = 0;
+freshSlow.subscribeSlowPreview(() => { freshSignals += 1; });
+const rendererNotifications: number[] = [];
+freshSlow.subscribe((snapshot) => rendererNotifications.push(snapshot.requestedCap));
+submitIntervals(freshSlow, Array(HIGH_RESOLUTION_ADAPTATION_RULES.badWindowSize * 2).fill(60));
+assert.equal(freshSlow.snapshot().requestedCap, 0.5, "two bad windows from DPR 1 step down through 0.75 to the 0.5 floor");
+assert.equal(freshSignals, 0, "windows spent stepping down never count as slow at the lowest rung");
+submitIntervals(freshSlow, [...slowWindow, ...slowWindow], 100_000);
+assert.equal(freshSlow.snapshot().slowAtLowest, true, "two more bad windows at the floor raise the signal");
+assert.equal(freshSignals, 1, "the slow-preview listener hears the signal once");
+assert.deepEqual(rendererNotifications, [0.75, 0.5], "the slow signal does not wake the renderer resize subscribers");
+submitIntervals(freshSlow, [...slowWindow, ...slowWindow], 200_000);
+assert.equal(freshSignals, 1, "the signal is raised once per session");
+
+const oneSlow = slowPreviewSession();
+submitIntervals(oneSlow.controller, slowWindow);
+assert.equal(oneSlow.controller.snapshot().slowAtLowest, false, "one bad window at the floor is not lasting slowness");
+
+const recovered = slowPreviewSession();
+submitIntervals(recovered.controller, [...slowWindow, ...okWindow, ...slowWindow]);
+assert.equal(recovered.signals(), 0, "a smooth window at the floor resets the streak");
+
+const restarted = slowPreviewSession();
+submitIntervals(restarted.controller, slowWindow);
+restarted.controller.resetSubmissionWindow();
+submitIntervals(restarted.controller, slowWindow, 50_000);
+assert.equal(restarted.signals(), 0, "stopping playback resets the streak; slowness must last within one run");
+
+const coldTopology = slowPreviewSession();
+const releaseColdTopology = acquireAdaptiveTopologyBuildLease(coldTopology.controller, {});
+submitIntervals(coldTopology.controller, [...slowWindow, ...slowWindow]);
+assert.equal(coldTopology.signals(), 0, "cold topology construction is one-time work, not lasting slowness");
+releaseColdTopology();
+submitIntervals(coldTopology.controller, [...slowWindow, ...slowWindow], 50_000);
+assert.equal(coldTopology.signals(), 1, "slowness after construction still raises the signal");
+
+const stalls = slowPreviewSession();
+submitIntervals(stalls.controller, [25, 25, 400, 25, 25, 400]);
+assert.equal(stalls.signals(), 1, "repeated stalls at the floor count even when no full window completes");
+
+const hiddenTab = slowPreviewSession();
+submitIntervals(hiddenTab.controller, [25, 25, 5_000, 25, 25, 5_000]);
+assert.equal(hiddenTab.signals(), 0, "a hidden or suspended tab gap is not counted as slow rendering");
 
 console.log("adaptive High resolution controller contract ok");

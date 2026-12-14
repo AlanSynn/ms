@@ -63,6 +63,7 @@ import {
   resizeRendererToPerformancePolicy,
 } from '../utils/threeResourceKit';
 import { resolveRenderPerformancePolicy } from '../utils/renderPerformancePolicy';
+import { DEFAULT_RENDER_PERFORMANCE_PRESET } from '../utils/sessionSettings';
 import { recordPuppetTopologyBuild } from '../utils/performanceAudit';
 import { sampleIndexedValues } from '../utils/interactiveSampling';
 import {
@@ -804,7 +805,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   onSelectOnlyPointerCancel?: React.PointerEventHandler<HTMLDivElement>;
   onSelectOnlyWheel?: React.WheelEventHandler<HTMLDivElement>;
 }) => {
-  const renderPolicy = resolveRenderPerformancePolicy(project?.settings.performancePreset ?? 'balanced');
+  const renderPolicy = resolveRenderPerformancePolicy(project?.settings.performancePreset ?? DEFAULT_RENDER_PERFORMANCE_PRESET);
   const previewRef = useRef<HTMLDivElement | null>(null);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const stateRef = useRef<HTMLDivElement | null>(null);
@@ -874,6 +875,21 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     [],
   );
   useEffect(() => () => transientCamera.dispose(), [transientCamera]);
+  // Path drawing, path point and part drags hold High at its floor once the
+  // pointer actually moves; a plain click never changes the resolution.
+  const directDragOwnerRef = useRef<object>({});
+  const directDragActiveRef = useRef(false);
+  const setDirectDragActive = (active: boolean) => {
+    if (directDragActiveRef.current === active) return;
+    directDragActiveRef.current = active;
+    if (active) highResolutionSessionController.resetSubmissionWindow();
+    highResolutionSessionController.setGestureActive(directDragOwnerRef.current, active);
+  };
+  useEffect(() => () => {
+    if (!directDragActiveRef.current) return;
+    directDragActiveRef.current = false;
+    highResolutionSessionController.setGestureActive(directDragOwnerRef.current, false);
+  }, []);
   const [visibleLayers, setVisibleLayers] = useState(() => ({ ...DEFAULT_PUPPET_VIEWER_LAYERS, ...(initialLayers ?? {}) }));
   cameraPresetRef.current = cameraPreset;
   cameraOrbitRef.current = cameraOrbit;
@@ -2737,7 +2753,11 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   const handleViewerPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
     const start = viewerDragRef.current;
     if (!start || start.pointerId !== event.pointerId) return;
-    recordViewerDragDistance(start, event.clientX, event.clientY);
+    const dragDistance = recordViewerDragDistance(start, event.clientX, event.clientY);
+    if (
+      (start.mode === 'select' || start.mode === 'draw' || start.mode === 'path-point')
+      && dragDistance >= VIEWER_CLICK_MAX_DISTANCE_PX
+    ) setDirectDragActive(true);
     if (start.mode === 'select') {
       event.stopPropagation();
       onSelectOnlyPointerMove?.(event);
@@ -2893,6 +2913,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     }
     viewerDragRef.current = null;
     setIsViewerDragging(false);
+    setDirectDragActive(false);
     if (start.mode === 'draw') {
       if (event.type === 'pointercancel') onDrawCancel?.();
       else onDrawEnd?.();

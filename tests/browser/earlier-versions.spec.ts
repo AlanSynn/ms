@@ -291,7 +291,7 @@ test('Reset Lesson protects edited work and its version restores from the saved 
     await editHead(page, 33);
     await editPath(page);
     await page.getByTestId('workflow-stage-options').click();
-    await page.getByLabel('Theme', { exact: true }).selectOption('dark');
+    await page.getByLabel('Show toolbar', { exact: true }).check();
     const before = await saveProject(page, testInfo, 'before-lesson-reset');
 
     await page.getByTestId('command-menu-file').click();
@@ -303,7 +303,7 @@ test('Reset Lesson protects edited work and its version restores from the saved 
     await expect(page.getByTestId('status-bar')).toContainText('Lesson reset');
     const reset = await saveProject(page, testInfo, 'lesson-reset-with-history');
     expect(reset.bundle.project.parts.head.transform.rotation).not.toBe(33);
-    expect(reset.bundle.project.settings.theme).toBe('dark');
+    expect(reset.bundle.project.settings.toolbarVisible).toBe(true);
     expect(reset.bundle.history?.entries.filter(item => item.reason === 'before-reset')).toHaveLength(1);
     await session.browser.close();
 
@@ -317,7 +317,7 @@ test('Reset Lesson protects edited work and its version restores from the saved 
     const restored = await saveProject(session.page, testInfo, 'restored-before-lesson-reset');
     expect(restored.bundle.project.parts.head.transform.rotation).toBe(33);
     expect(restored.bundle.project.paths['path-right-arm'].points).toEqual(before.bundle.project.paths['path-right-arm'].points);
-    expect(restored.bundle.project.settings.theme).toBe('dark');
+    expect(restored.bundle.project.settings.toolbarVisible).toBe(true);
   } finally {
     await session.browser.close();
   }

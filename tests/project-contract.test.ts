@@ -855,7 +855,8 @@ assert(chromebookAuditDoc.includes('Actual Chromebook tested: no') && chromebook
 assert(chromebookAuditDoc.includes('Full emulation audits are local-only') && chromebookAuditDoc.includes('GitHub-hosted timing is not release evidence'), 'Chromebook documentation keeps slow host-variable audits out of CI without weakening local evidence');
 assert(chromebookAuditDoc.includes('does not establish ten-minute heap stabilization') && chromebookAuditDoc.includes('No physical Chromebook was tested'), 'short memory evidence keeps the physical-device and ten-minute boundaries explicit');
 assert(chromebookAuditDoc.includes('156,137 gzip bytes') && chromebookAuditDoc.includes('217,411 compressed bytes'), 'audit document records the checked production bundle evidence');
-assert(chromebookAuditDoc.includes('webgl-clear-submission') && chromebookAuditDoc.includes('High is not claimed safe') && chromebookAuditDoc.includes('remains opt-in'), 'audit documentation distinguishes actual renderer telemetry and the opt-in High-resolution boundary');
+// v0.0.19 made adaptive High the default (owner decision); the audit must still refuse a blanket High claim and document the suggestion-only fallback.
+assert(chromebookAuditDoc.includes('webgl-clear-submission') && chromebookAuditDoc.includes('High is not claimed safe') && chromebookAuditDoc.includes('The app never switches presets on its own') && chromebookAuditDoc.includes('slow.` with Use Fast and Keep High'), 'audit documentation distinguishes actual renderer telemetry, the adaptive High default, and its suggestion-only slow-preview fallback');
 assert.equal(tauriConfig.build.beforeDevCommand, 'bun run dev', 'Tauri dev hook uses Bun');
 assert.equal(tauriConfig.build.beforeBuildCommand, 'bun run build:tauri-frontend', 'Tauri build hook uses Bun');
 assert(deploymentDocs.includes('bun install --frozen-lockfile') && !deploymentDocs.includes('npm '), 'deployment docs use Bun commands');
@@ -1729,8 +1730,8 @@ assert.deepEqual(
     // Fabrication-derived hashes recomputed after explicit closed target
     // tangents: i/count sampling, phase (0), linkage geometry, and generated
     // trace stay unchanged; only tangent fit metadata uses the wraparound seam.
-    project: '899f95efc392974dc7b2d11421f6ff40c73320cbe75cae09298ce5decb93b51c',
-    lesson: '64f1a77763cfa023e190a1037e72d2a35e29b0ed160a1b1cb6ccc495675659d9',
+    project: 'd58816fe6994c597ef66357f1af5fcd580a75d5f8b279a02ede8137a47eda32e',
+    lesson: '9691144254dd9c16182c234b4190411ec844a4ae74147dc635baf692ab6230f1',
     mechanismSnapshot: '37f4345d7cdae9eb3d0eae8e3f6cba55765ab431dae7a5e54db63bb4f114c138',
     allMechanismSnapshots: '16a8a3b3c54f3352926b56a69ce65da46a027d993eb44556ba3705ab5ee18f09',
     sceneProjection: '8fa994be010363338cfdb6260a1edd9ee3ead5140b6309204eae084af4985d55',
@@ -3142,9 +3143,13 @@ const indexText = readFileSync(join(process.cwd(), 'index.html'), 'utf8');
 assert(appText.includes('<AppWorkspaceShell') && !appText.includes('<AppStageRouter') && appWorkspaceShellText.includes('<AppStageRouter') && appStageRouterText.includes('<MechanismFoundry') && !appText.includes('<MechanismFoundry') && !appStageRouterText.includes('const MechanismFoundry = ({') && mechanismFoundryText.includes('export const MechanismFoundry'), 'App.tsx delegates workspace chrome to AppWorkspaceShell, which delegates stage routing to AppStageRouter');
 assert(appStageRouterText.includes('<MechanismDesign') && !appText.includes('<MechanismDesign') && !appStageRouterText.includes('const MechanismDesign = ({') && mechanismDesignText.includes('export const MechanismDesign'), 'AppStageRouter delegates Mechanism Design to an extracted stage seam');
 assert(appStageRouterText.includes('<Options') && !appText.includes('<Options') && !appStageRouterText.includes('const Options = ({') && optionsText.includes('export const Options') && optionsText.includes('OPTIONS_SECTION_MANIFEST'), 'AppStageRouter delegates the Options stage to an extracted stage seam');
-assert(optionsText.includes('data-testid="options-settings-workspace"') && optionsText.includes('canvas: canvasPane(') && optionsText.includes('inspector: inspectorPane(null)') && !optionsText.includes('OptionsPreviewCanvas') && !existsSync(join(process.cwd(), 'components', 'stages', 'options', 'OptionsPreviewCanvas.tsx')) && indexText.includes('.options-stage-frame { grid-template-columns: minmax(245px, var(--ms-left-pane-width)) minmax(0, 1fr); grid-template-areas: "left canvas"; }') && indexText.includes('.options-stage-frame .stage-right-inspector { display: none; }') && indexText.includes('.options-settings-grid { columns: 16rem 3;'), 'Options removes the decorative preview and gives its horizontally arranged settings the full center workspace');
-assert(indexText.includes('.options-workspace { height: 100%; min-height: 0; overflow-x: hidden; overflow-y: auto;') && indexText.includes('.options-stage-frame .stage-canvas-pane { min-height: 0; }') && indexText.includes('.options-workspace { height: auto; overflow: visible; }') && indexText.includes('.options-settings-grid { columns: 1; }'), 'Options owns bounded vertical scrolling on desktop, blocks horizontal leakage, and removes the generic canvas minimum in its one-column <=900px fallback');
-assert(workflowSpecText.includes('1366px Options settings use three horizontal columns') && workflowSpecText.includes('hidden Options inspector reserves no phantom width') && workflowSpecText.includes('Options creates no page-level horizontal overflow') && workflowSpecText.includes('Units anchor scrolls the Options-owned settings surface') && workflowSpecText.includes('the lower Units section is fully reachable inside Options') && workflowSpecText.includes('Options uses one reachable column at the 900px fallback without phantom panes') && workflowSpecText.includes("await page.getByLabel('Theme').selectOption('dark')") && workflowSpecText.includes("await page.getByLabel('Performance preset').selectOption('high')") && workflowSpecText.includes("await page.getByLabel('Grid units').selectOption('inch')"), 'browser coverage locks Options full-width geometry, scroll ownership, lower-section reachability, inclusive mobile fallback, and existing settings interactions');
+assert(optionsText.includes('data-testid="options-settings-workspace"') && optionsText.includes('canvas: canvasPane(') && optionsText.includes('inspector: inspectorPane(null)') && !optionsText.includes('OptionsPreviewCanvas') && !existsSync(join(process.cwd(), 'components', 'stages', 'options', 'OptionsPreviewCanvas.tsx')) && indexText.includes('.options-stage-frame { grid-template-columns: minmax(245px, var(--ms-left-pane-width)) minmax(0, 1fr); grid-template-areas: "left canvas"; }') && indexText.includes('.options-stage-frame .stage-right-inspector { display: none; }') && indexText.includes('.options-settings-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));'), 'Options removes the decorative preview and gives its horizontally arranged settings the full center workspace');
+assert(indexText.includes('.options-workspace { height: 100%; min-height: 0; overflow-x: hidden; overflow-y: auto;') && indexText.includes('.options-stage-frame .stage-canvas-pane { min-height: 0; }') && indexText.includes('.options-workspace { height: auto; overflow: visible; }') && indexText.includes('.options-settings-grid { grid-template-columns: minmax(0, 1fr); }'), 'Options owns bounded vertical scrolling on desktop, blocks horizontal leakage, and removes the generic canvas minimum in its one-column <=900px fallback');
+assert(workflowSpecText.includes('1366px Options settings use three horizontal columns') && workflowSpecText.includes('hidden Options inspector reserves no phantom width') && workflowSpecText.includes('Options creates no page-level horizontal overflow') && workflowSpecText.includes('Advanced anchor scrolls the Options-owned settings surface') && workflowSpecText.includes('the lower Advanced section is fully reachable inside Options') && workflowSpecText.includes('Options uses one reachable column at the 900px fallback without phantom panes') && workflowSpecText.includes('every student setting fits one 1366x768 screen without scrolling') && workflowSpecText.includes("await page.getByLabel('Preview quality').selectOption('fast')") && workflowSpecText.includes("await page.getByLabel('Hole spacing number').fill('25')"), 'browser coverage locks Options full-width geometry, one-screen student settings, scroll ownership, lower-section reachability, inclusive mobile fallback, and existing settings interactions');
+// Distilled Options: three student groups plus a closed Advanced section; controls that changed nothing outside Options stay removed.
+assert(['label="Theme"', 'label="Part panel"', 'label="Snap quality"', 'label="Format"', 'label="Download file"', 'label="Grid units"'].every(label => !optionsText.includes(label)) && optionsText.includes('label="Preview quality"') && optionsText.includes('<AdvancedSettingsSection') && optionsSettingsControlsText.includes('<details') && optionsText.includes('{customBoard && (') && optionsSettingsControlsText.includes('options-section-${id}') && !optionsSettingsControlsText.includes('id={section.id}'), 'Options shows only settings that change the app, keeps teacher and diagnostic settings in a closed Advanced section, and edits hole spacing only for a custom board');
+// Theme left Options, so the shell must not keep applying a stored Dark theme that no control can undo; the value still round-trips in project files.
+assert(!appWorkspaceShellCommandSource.includes('data-theme') && !appWorkspaceShellCommandSource.includes('themeClass') && !appControllerSource.includes('settings.theme') && loadProjectSnapshot(JSON.parse(serializeProject({ ...createEmptyProject(), settings: { ...createEmptyProject().settings, theme: 'dark' } }))).settings.theme === 'dark', 'a stored theme is preserved in the file but no longer changes the workbench');
 assert(optionsText.includes('from "./OptionsSettingsControls"') && !optionsText.includes('const OPTIONS_SECTION_MANIFEST =') && optionsSettingsControlsText.includes('export const OPTIONS_SECTION_MANIFEST') && optionsSettingsControlsText.includes('export const SettingsSection') && optionsSettingsControlsText.includes('export const SelectField') && optionsSettingsControlsText.includes('ContextHelp helpId={helpId}'), 'Options stage delegates section metadata and field wrappers to a UI-only controls leaf');
 [
   'dispatch(',
@@ -4074,7 +4079,7 @@ assert(
   renderPerformancePolicyText.includes("preset: 'high'") &&
   renderPerformancePolicyText.includes('pixelRatioCap: 2') &&
   !renderPerformancePolicyText.includes('navigator') &&
-  optionsText.includes('<option value="high">High resolution</option>') &&
+  optionsText.includes('<option value="high">High</option>') &&
   threePreviewText.includes('resolveRenderPerformancePolicy') &&
   threePreviewText.includes('resizeRendererToPerformancePolicy(') &&
   threePreviewText.includes('highResolutionSessionController.snapshot().requestedCap') &&
@@ -5587,7 +5592,7 @@ assert.notDeepEqual(
 );
 assert.equal(sample.settings.timingProfile, 'linear', 'options include a persisted timing profile');
 assert.equal(sample.settings.theme, 'light', 'settings default to the light novice UI theme');
-assert.equal(sample.settings.performancePreset, 'balanced', 'settings default includes performance preset');
+assert.equal(sample.settings.performancePreset, 'high', 'settings default to the High preset; its adaptive ladder and slow-preview notice cover slower hardware');
 assert.equal(sample.settings.physicsSnapMode, 'balanced', 'settings default includes physics snap mode');
 assert.equal(sample.settings.simulationFriction, 0.18, 'settings default includes physical friction coefficient');
 assert.equal(sample.settings.simulationMassKg, 1, 'settings default includes mechanism mass');
@@ -5624,7 +5629,7 @@ const legacySettingsProject = loadProjectSnapshot({
     physicalKit: { ...sample.settings.physicalKit, cutSheetFileType: undefined }
   }
 });
-assert.equal(legacySettingsProject.settings.performancePreset, 'balanced', 'legacy snapshots receive M3 performance default');
+assert.equal(legacySettingsProject.settings.performancePreset, 'high', 'legacy snapshots receive the High performance default');
 assert.equal(legacySettingsProject.settings.simulationFriction, 0.18, 'legacy snapshots receive simulation friction default');
 assert.equal(legacySettingsProject.settings.simulationMassKg, 1, 'legacy snapshots receive simulation mass default');
 assert.equal(legacySettingsProject.settings.autosaveIntervalSeconds, 60, 'legacy snapshots receive M3 autosave interval default');
@@ -5634,7 +5639,7 @@ const optionsRoundTrip = loadProjectSnapshot(JSON.parse(serializeProject({
   ...sample,
   settings: {
     ...sample.settings,
-    performancePreset: 'high',
+    performancePreset: 'fast',
     physicsSnapMode: 'fast',
     simulationFriction: 0.42,
     simulationMassKg: 1.75,
@@ -5647,7 +5652,7 @@ const optionsRoundTrip = loadProjectSnapshot(JSON.parse(serializeProject({
     physicalKit: { ...sample.settings.physicalKit, exportMode: 'prefab-board', cutSheetFileType: 'svg' }
   }
 })));
-assert.equal(optionsRoundTrip.settings.performancePreset, 'high', 'M3 performance setting serializes and reloads');
+assert.equal(optionsRoundTrip.settings.performancePreset, 'fast', 'a non-default performance preset serializes and reloads');
 assert.equal(optionsRoundTrip.settings.physicsSnapMode, 'fast', 'physics snap mode round-trips');
 assert.equal(optionsRoundTrip.settings.simulationFriction, 0.42, 'simulation friction round-trips');
 assert.equal(optionsRoundTrip.settings.simulationMassKg, 1.75, 'simulation mass round-trips');

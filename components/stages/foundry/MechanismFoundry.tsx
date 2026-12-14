@@ -207,6 +207,17 @@ export const MechanismFoundry = ({
     () => foundryGestureDraft.subscribe(setGestureFoundry),
     [foundryGestureDraft],
   );
+  // A handle drag holds High at its floor like any other drag (see
+  // INTERACTION_SHARPEN_DELAY_MS); the resolution returns after release.
+  const foundryHandleGestureOwnerRef = useRef<object>({});
+  const handleGestureActive = Boolean(gestureFoundry);
+  useEffect(() => {
+    if (!handleGestureActive) return;
+    const owner = foundryHandleGestureOwnerRef.current;
+    highResolutionSessionController.resetSubmissionWindow();
+    highResolutionSessionController.setGestureActive(owner, true);
+    return () => highResolutionSessionController.setGestureActive(owner, false);
+  }, [handleGestureActive]);
   useEffect(
     () => () => {
       foundryGestureCommit.dispose();

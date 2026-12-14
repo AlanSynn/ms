@@ -33,10 +33,14 @@ const loadTrackingModal = () => import("./TrackingModal");
 const TrackingModal = lazy(async () => ({
   default: (await loadTrackingModal()).TrackingModal,
 }));
+// Mounted only while High is selected; the notice and the adaptive controller it
+// listens to stay out of the startup bundle.
+const SlowPreviewNotice = lazy(async () => ({
+  default: (await import("./shell/SlowPreviewNotice")).SlowPreviewNotice,
+}));
 
 export type AppWorkspaceShellProps = {
   support: StudentSupport;
-  themeClass: string;
   appShellRef: RefObject<HTMLDivElement | null>;
   projectInputRef: RefObject<HTMLInputElement | null>;
   project: ProjectState;
@@ -49,6 +53,8 @@ export type AppWorkspaceShellProps = {
   workflowStatus: WorkflowStatus;
   commandStatus: string;
   updateCheck: UpdateCheckState | null;
+  onUseFastPreview: () => void;
+  onCommandStatus: (message: string) => void;
   booting: boolean;
   recoveryCandidate?: BrowserRecoveryCandidate;
   showGettingStarted: boolean;
@@ -70,7 +76,6 @@ export type AppWorkspaceShellProps = {
 
 export const AppWorkspaceShell = ({
   support,
-  themeClass,
   appShellRef,
   projectInputRef,
   project,
@@ -83,6 +88,8 @@ export const AppWorkspaceShell = ({
   workflowStatus,
   commandStatus,
   updateCheck,
+  onUseFastPreview,
+  onCommandStatus,
   booting,
   recoveryCandidate,
   showGettingStarted,
@@ -125,10 +132,9 @@ export const AppWorkspaceShell = ({
   }, [showTracking, stage]);
 
   return (
-    <main
-      className={`min-h-screen overflow-hidden ${themeClass}`}
-      data-theme={project.settings.theme}
-    >
+    // The stored theme is no longer applied: Options stopped offering it, so an
+    // older project saved as Dark must not be stuck with a look it cannot undo.
+    <main className="min-h-screen overflow-hidden bg-slate-50 text-slate-950">
       <div ref={appShellRef} className="relative grid min-h-screen app-shell">
         {/* First Tab stop: jump past the rail and header menus straight to the stage panes. */}
         <a
@@ -197,6 +203,11 @@ export const AppWorkspaceShell = ({
             <WorkflowStatusStrip {...workflowStatus} />
             <footer className="status-bar" data-testid="status-bar">
               <span role="status">{commandStatus}</span>
+              {project.settings.performancePreset === "high" && (
+                <Suspense fallback={null}>
+                  <SlowPreviewNotice onUseFast={onUseFastPreview} onStatus={onCommandStatus} />
+                </Suspense>
+              )}
               {updateCheck?.updateAvailable && (
                 <UpdateBanner
                   onReload={updateCheck.reloadWithCacheBust}

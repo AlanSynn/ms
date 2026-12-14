@@ -27,6 +27,7 @@ import { isUsableContourPoints } from './partGeometry';
 import { normalizeArtworkDocument } from './artwork';
 import { validatePhysicalOutline } from './shapeEditing';
 import { DEFAULT_CLASSROOM_ASSESSMENT_KEY, normalizeClassroomAssessmentKey } from './classroomContent';
+import { DEFAULT_RENDER_PERFORMANCE_PRESET } from './sessionSettings';
 import { APP_STATE_VERSION, projectStateFromPortableDocument, serializeProject } from './projectSerialization';
 import {
     mechanismOutputBindings,
@@ -56,7 +57,7 @@ export const defaultSettings = (): AppSettings => ({
     partPanelVisible: true,
     autosave: true,
     autosaveIntervalSeconds: 60,
-    performancePreset: 'balanced',
+    performancePreset: DEFAULT_RENDER_PERFORMANCE_PRESET,
     physicsSnapMode: 'balanced',
     simulationFriction: 0.18,
     simulationMassKg: 1,

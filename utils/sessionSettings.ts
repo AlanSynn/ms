@@ -1,5 +1,12 @@
 import type { AppSettings, ProjectState } from '../types';
 
+// New browsers start on High: its adaptive ladder lowers the pixel ratio on
+// slow hardware, and the slow-preview notice offers Fast when even the lowest
+// High resolution cannot keep up (see adaptiveHighResolutionController). The
+// constant lives in this leaf module so the startup bundle never has to load
+// the render policy tables just to know the default.
+export const DEFAULT_RENDER_PERFORMANCE_PRESET: AppSettings['performancePreset'] = 'high';
+
 // The performance preset is a presentation preference: it follows the browser
 // session, not the project, so guide/project swaps and reloads must never
 // rewrite it. Mirrors restoreAuthoredSettings, which already keeps current
@@ -18,9 +25,9 @@ const readSessionPerformance = (): SessionPerformance => {
         const preset: unknown = raw ? JSON.parse(raw)?.performancePreset : undefined;
         cached = PRESETS.includes(preset as typeof PRESETS[number])
             ? { performancePreset: preset as SessionPerformance['performancePreset'] }
-            : { performancePreset: 'balanced' };
+            : { performancePreset: DEFAULT_RENDER_PERFORMANCE_PRESET };
     } catch {
-        cached = { performancePreset: 'balanced' };
+        cached = { performancePreset: DEFAULT_RENDER_PERFORMANCE_PRESET };
     }
     return cached;
 };
@@ -42,7 +49,7 @@ export const rememberSessionPerformance = (preset: AppSettings['performancePrese
     }
 };
 
-/** Test seam: drop the cached session value so each test starts cold. */
+/** Test seam: drop the cached session values so each test starts cold. */
 export const resetSessionPerformanceForTests = () => {
     cached = undefined;
 };

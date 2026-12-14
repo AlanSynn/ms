@@ -151,7 +151,7 @@ test('automatic versions retain classroom time coverage through a burst and brow
   await page.getByTestId('workflow-stage-character').click();
   await page.getByTestId('character-part-item-head').click();
   await page.getByTestId('workflow-stage-options').click();
-  await page.getByLabel('Theme', { exact: true }).selectOption('dark');
+  await page.getByLabel('Show toolbar', { exact: true }).check();
   await page.getByTestId('workflow-stage-project').click();
   await expect(page.getByTestId('project-lifecycle-panel')).toBeVisible();
   await page.clock.fastForward(MINUTE + 1_000);

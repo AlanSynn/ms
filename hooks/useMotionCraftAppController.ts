@@ -272,10 +272,6 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
     });
   currentOnlySaveRef.current = commandHandlers['project.saveCurrentOnly'];
   useAppCommandBindings({ commandHandlers, disabled: modalOpen || !!support.surface || Boolean(versions.view.preview) });
-  const themeClass =
-    project.settings.theme === "dark"
-      ? "bg-slate-950 text-slate-100"
-      : "bg-slate-50 text-slate-950";
   const editorStage: AppStage = stage;
   const closeGettingStarted = () => {
     setShowGettingStarted(false);
@@ -394,7 +390,6 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
 
   return {
     support,
-    themeClass,
     appShellRef,
     projectInputRef,
     project,
@@ -407,6 +402,9 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
     workflowStatus,
     commandStatus,
     updateCheck,
+    onUseFastPreview: () =>
+      dispatch({ type: "update_settings", settings: { performancePreset: "fast" } }),
+    onCommandStatus: setCommandStatus,
     booting: startup.booting,
     recoveryCandidate,
     showGettingStarted,

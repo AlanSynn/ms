@@ -173,8 +173,8 @@ const waitForStageContent = async (page: Page, stage: StageName) => {
   if (stage === "Options") {
     const workspace = page.getByTestId("options-settings-workspace");
     await expect(workspace).toBeVisible();
-    await expect(workspace.getByTestId("options-appearance")).toBeVisible();
-    await expect(workspace.getByTestId("options-units")).toBeAttached();
+    await expect(workspace.getByTestId("options-workspace")).toBeVisible();
+    await expect(workspace.getByTestId("options-advanced")).toBeAttached();
     await expect(page.getByTestId("stage-right-inspector")).toBeHidden();
     await expect(
       page.getByRole("img", { name: "Options preview canvas" }),

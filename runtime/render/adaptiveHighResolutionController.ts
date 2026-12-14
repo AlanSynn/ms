@@ -19,6 +19,20 @@ export const HIGH_RESOLUTION_ADAPTATION_RULES = Object.freeze({
 export const shouldRecordAdaptiveSubmission = (continuous?: boolean) =>
   continuous === true;
 
+// High already renders at its lowest pixel ratio when it reaches ladder index 0,
+// so lasting slowness there cannot be fixed silently. This many consecutive bad
+// windows at that rung raise the slow-preview signal, which the shell turns into
+// a notice offering the Fast preset (it never switches presets on its own).
+export const SLOW_PREVIEW_WINDOWS_AT_LOWEST = 2;
+// A stall at the lowest rung counts as one bad window, but a gap longer than
+// this is treated as a hidden or suspended tab, not as slow rendering.
+export const SLOW_PREVIEW_MAX_STALL_MS = 1000;
+// While any drag owns the session (camera orbit or pan, path drawing, path
+// point or part drags), High renders at the ladder floor, Balanced's 0.5 cap,
+// so pointer feedback costs no more than Balanced. The ladder underneath is
+// unchanged, and its resolution returns this long after the last release.
+export const INTERACTION_SHARPEN_DELAY_MS = 250;
+
 const BAD_WINDOW_SIZE = HIGH_RESOLUTION_ADAPTATION_RULES.badWindowSize;
 const GOOD_WINDOW_SIZE = HIGH_RESOLUTION_ADAPTATION_RULES.goodWindowSize;
 const UPSHIFT_COOLDOWN_MS =
@@ -34,6 +48,20 @@ export type AdaptiveHighResolutionSnapshot = {
   availableCap: number;
   pendingDirection: "up" | "down" | "none";
   consecutiveGoodWindows: number;
+  slowAtLowest: boolean;
+  /** True while a drag holds High at the ladder floor (and until it sharpens). */
+  interactionFloor: boolean;
+};
+
+export type AdaptiveControllerTimers = {
+  setTimeout: (callback: () => void, delayMs: number) => unknown;
+  clearTimeout: (handle: unknown) => void;
+};
+
+const browserTimers: AdaptiveControllerTimers = {
+  setTimeout: (callback, delayMs) => globalThis.setTimeout(callback, delayMs),
+  clearTimeout: (handle) =>
+    globalThis.clearTimeout(handle as ReturnType<typeof globalThis.setTimeout>),
 };
 
 export type AdaptiveHighResolutionController = {
@@ -45,6 +73,8 @@ export type AdaptiveHighResolutionController = {
   setGestureActive: (owner: object, active: boolean) => void;
   setTopologyBuildActive: (owner: object, active: boolean) => void;
   subscribe: (listener: (snapshot: AdaptiveHighResolutionSnapshot) => void) => () => void;
+  /** Called once when the preview is still slow at the lowest High resolution. */
+  subscribeSlowPreview: (listener: () => void) => () => void;
 };
 
 /**
@@ -74,8 +104,11 @@ const percentile = (sorted: readonly number[], quantile: number) => {
   return sorted[index];
 };
 
-export const createAdaptiveHighResolutionController = (): AdaptiveHighResolutionController => {
+export const createAdaptiveHighResolutionController = (
+  timers: AdaptiveControllerTimers = browserTimers,
+): AdaptiveHighResolutionController => {
   const listeners = new Set<(snapshot: AdaptiveHighResolutionSnapshot) => void>();
+  const slowPreviewListeners = new Set<() => void>();
   const gestures = new Set<object>();
   const topologyBuilds = new Set<object>();
   let ladderIndex = HIGH_RESOLUTION_SCALE_LADDER.indexOf(1);
@@ -86,10 +119,16 @@ export const createAdaptiveHighResolutionController = (): AdaptiveHighResolution
   let consecutiveGoodWindows = 0;
   let lastScaleChangeAt: number | undefined;
   let pending: PendingScaleChange | undefined;
+  let slowWindowsAtLowest = 0;
+  let slowAtLowest = false;
+  let interactionFloor = false;
+  let sharpenTimer: unknown;
 
   const isSafeBoundary = () => gestures.size === 0 && topologyBuilds.size === 0;
   const requestedCap = () => Math.min(
-    HIGH_RESOLUTION_SCALE_LADDER[ladderIndex],
+    interactionFloor
+      ? HIGH_RESOLUTION_SCALE_LADDER[0]
+      : HIGH_RESOLUTION_SCALE_LADDER[ladderIndex],
     availableCap,
   );
   const snapshot = (): AdaptiveHighResolutionSnapshot => ({
@@ -98,6 +137,8 @@ export const createAdaptiveHighResolutionController = (): AdaptiveHighResolution
     availableCap,
     pendingDirection: pending?.direction ?? "none",
     consecutiveGoodWindows,
+    slowAtLowest,
+    interactionFloor,
   });
   const emit = () => {
     const next = snapshot();
@@ -107,6 +148,19 @@ export const createAdaptiveHighResolutionController = (): AdaptiveHighResolution
     badWindow = [];
     goodWindow = [];
     consecutiveGoodWindows = 0;
+  };
+  // Only windows measured entirely at the lowest rung count, and cold topology
+  // construction is one-time work rather than lasting slowness.
+  const noteLowestRungWindow = (slow: boolean) => {
+    if (ladderIndex !== 0 || pending || topologyBuilds.size > 0) return;
+    if (!slow) {
+      slowWindowsAtLowest = 0;
+      return;
+    }
+    slowWindowsAtLowest += 1;
+    if (slowAtLowest || slowWindowsAtLowest < SLOW_PREVIEW_WINDOWS_AT_LOWEST) return;
+    slowAtLowest = true;
+    slowPreviewListeners.forEach((listener) => listener());
   };
   const queueDown = (steps: number) => {
     const targetIndex = Math.max(0, ladderIndex - steps);
@@ -136,6 +190,7 @@ export const createAdaptiveHighResolutionController = (): AdaptiveHighResolution
     if (nextIndex === ladderIndex) return;
     ladderIndex = nextIndex;
     lastScaleChangeAt = nowMs;
+    slowWindowsAtLowest = 0;
     clearWindows();
     emit();
   };
@@ -161,6 +216,7 @@ export const createAdaptiveHighResolutionController = (): AdaptiveHighResolution
       previousSubmissionAt = submittedAtMs;
       if (!(interval > 0)) return;
       if (interval > 200) {
+        if (interval <= SLOW_PREVIEW_MAX_STALL_MS) noteLowestRungWindow(true);
         queueSevereDown();
         applyPendingAtBoundary(submittedAtMs);
         return;
@@ -175,6 +231,7 @@ export const createAdaptiveHighResolutionController = (): AdaptiveHighResolution
           over50 / badWindow.length > 0.05 ||
           percentile(sorted, 0.99) > 75;
         badWindow = [];
+        noteLowestRungWindow(isBad);
         if (isBad) {
           queueDown(1);
           applyPendingAtBoundary(submittedAtMs);
@@ -213,12 +270,14 @@ export const createAdaptiveHighResolutionController = (): AdaptiveHighResolution
       badWindow = [];
       goodWindow = [];
       consecutiveGoodWindows = 0;
+      slowWindowsAtLowest = 0;
     },
     recordContextLoss() {
       lastScaleChangeAt = previousSubmissionAt ?? lastScaleChangeAt;
       pending = undefined;
       const changed = ladderIndex !== 0;
       ladderIndex = 0;
+      slowWindowsAtLowest = 0;
       clearWindows();
       previousSubmissionAt = undefined;
       if (changed) emit();
@@ -226,6 +285,24 @@ export const createAdaptiveHighResolutionController = (): AdaptiveHighResolution
     setGestureActive(owner, active) {
       if (active) gestures.add(owner);
       else gestures.delete(owner);
+      if (gestures.size > 0) {
+        if (sharpenTimer !== undefined) {
+          timers.clearTimeout(sharpenTimer);
+          sharpenTimer = undefined;
+        }
+        if (!interactionFloor) {
+          interactionFloor = true;
+          emit();
+        }
+        return;
+      }
+      if (!interactionFloor || sharpenTimer !== undefined) return;
+      sharpenTimer = timers.setTimeout(() => {
+        sharpenTimer = undefined;
+        if (gestures.size > 0 || !interactionFloor) return;
+        interactionFloor = false;
+        emit();
+      }, INTERACTION_SHARPEN_DELAY_MS);
     },
     setTopologyBuildActive(owner, active) {
       if (active) topologyBuilds.add(owner);
@@ -234,6 +311,10 @@ export const createAdaptiveHighResolutionController = (): AdaptiveHighResolution
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
+    },
+    subscribeSlowPreview(listener) {
+      slowPreviewListeners.add(listener);
+      return () => slowPreviewListeners.delete(listener);
     },
   };
 };
