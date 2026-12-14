@@ -9,6 +9,7 @@ import {
   AUTOSAVE_SNAPSHOT_MAX_BYTES,
   byteLength,
   fingerprint,
+  isSupersededAutosaveFailure,
   type AutosaveStorage,
 } from "../utils/projectAutosaveFormat";
 import {
@@ -624,6 +625,28 @@ const projectB = createEmptyProject();
     newerRaw,
     "fallback rejects rather than overwriting a newer local generation",
   );
+}
+
+{
+  const replaced = { id: "before-open" };
+  const current = { id: "opened" };
+  assert.equal(
+    isSupersededAutosaveFailure("stale-write", replaced, current),
+    true,
+    "a stale write for a project the student already replaced is not reported",
+  );
+  assert.equal(
+    isSupersededAutosaveFailure("stale-write", current, current),
+    false,
+    "a stale write for the current project still reports Browser backup unavailable",
+  );
+  for (const reason of ["quota", "abort", "corruption", "unavailable", "serialization"] as const) {
+    assert.equal(
+      isSupersededAutosaveFailure(reason, replaced, current),
+      false,
+      `${reason} failures are always reported, even for a replaced project`,
+    );
+  }
 }
 
 console.log("b695 persistence ok");
