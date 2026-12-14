@@ -103,6 +103,16 @@ The support contract test now locks the authoring-policy text, title/description
 
 After the policy and version correction, `bun tests/student-support.test.ts`, `bun run test`, and the production `/ms/` build passed. The same focused production browser command above passed all 22 cases in 28.8 seconds. The new note captures were visually inspected at 1280 x 720 and 390 x 844: the single v0.0.15 group, focused working-view image, and scroll hint are present. Capture provenance and these final images are retained locally under `artifacts/release-note-policy/`. No version tag or deployment was created.
 
+## v0.0.19 release-note captures
+
+The `motioncraft-v1` entry has three highlights. Each image is a real crop from the local v0.0.19 production preview in Chromium 149.0.7827.55 at 1366 × 768. The Waving arm guide supplied the project where one was needed.
+
+- `motioncraft-name-v1.png` (454 × 242, DPR 1): the static loading screen's logo, wordmark, and `v0.0.19`, from CSS (456, 236). Orca could not capture this screen: after a reload, the loader was gone before Orca's first screenshot returned, about half a second later. Playwright therefore held only the app entry script request, which kept the static loader on screen.
+- `slow-preview-notice-v1.png` (582 × 70, DPR 2): the status-bar notice during Foundry playback under CDP CPU throttling at 60×. High had already lowered itself to its 0.5 floor, and the notice appeared after about 2.2 seconds. The crop starts at CSS (1071, 733) and is 291 × 35. Orca has no CPU-throttling control, so it cannot produce the slow state. At 12× throttling, this M1 Pro still kept Foundry at 40 fps.
+- `simpler-options-v1.png` (552 × 456, DPR 2): the Options pane title and section list, CSS (86, 62), 276 × 228. Orca captured the same region, but its screenshots are in CSS pixels. Stretched to the note column, that 1× crop looked soft, so the retained image is a DPR 2 production-preview capture of the same region.
+
+Each crop was inspected in What's new at 1366 × 768, in both the startup announcement and the reopened panel, and at 390 × 844. The startup announcement shows the three images at 500 × 160, 500 × 62, and 500 × 160 CSS pixels. The reopened panel shows them 404 pixels wide. Text stays readable, and each sentence, alt text, and pictured state agree. Show me uses the existing `project.open` and `options.preferences` destinations. Before the images existed, the same build showed each alt text in place of the missing image, which is the image-failure path.
+
 ## Capture implementation and limits
 
 The synchronous freeze copies the visible app before the panel mounts or a transient warning disappears. The raster encoder loads on demand. Existing renderer callbacks redraw their current scene/camera into the same WebGL canvas before copying its pixels; they do not change camera, playback, selection, paths, or mechanism parameters. DOM/SVG controls, clipped panes, visible warnings, and designated masked fields are captured without changing live values. A final scene-integrity check rejects missing/displaced scene evidence.

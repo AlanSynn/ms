@@ -18,6 +18,25 @@ export type ReleaseNote = {
 // owner explicitly requests removal. Older releases remain bundled and readable.
 // Versions record when an update shipped, not which build may display it.
 export const RELEASE_NOTES: readonly ReleaseNote[] = [{
+  id: 'motioncraft-v1',
+  version: '0.0.19',
+  highlights: [{
+    title: 'MotionSmith is now MotionCraft',
+    text: 'The app has a new name. Open Project still opens the .motionsmith files you saved before.',
+    destination: 'project.open',
+    image: { path: 'release-notes/motioncraft-name-v1.png', alt: 'The MotionCraft logo and name on the loading screen.' },
+  }, {
+    title: 'Sharper preview, with a Fast choice',
+    text: 'Preview quality now starts on High. If the 3D preview stays slow, the bottom bar offers Use Fast or Keep High.',
+    destination: 'options.preferences',
+    image: { path: 'release-notes/slow-preview-notice-v1.png', alt: 'Bottom bar: Preview is slow, with Use Fast and Keep High buttons.' },
+  }, {
+    title: 'Simpler Options',
+    text: 'Options now shows three short groups: Workspace, Saving, and Build. Motion, teacher, and diagnostic settings wait under Advanced.',
+    destination: 'options.preferences',
+    image: { path: 'release-notes/simpler-options-v1.png', alt: 'The Options list: Workspace, Saving, Build, and Advanced.' },
+  }],
+}, {
   id: 'classroom-motion-cues-v1',
   version: '0.0.17',
   highlights: [{
