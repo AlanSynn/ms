@@ -1216,6 +1216,39 @@ test('A press beside a hinge, past its drawn halo, picks that joint', async ({ p
   await expect.poll(chainJoints, { message: 'the press past the halo still picks the elbow' }).toContain('right_elbow');
 });
 
+test('A press beside a joint the path cannot use selects the part and keeps the path joints', async ({ page }) => {
+  await page.goto(process.env.PLAYWRIGHT_BASE_PATH || '/');
+  await dismissStartupAnnouncement(page);
+  await openWavingArmTemplate(page);
+  const chain = page.getByTestId('ik-chain-summary');
+  await expect(chain).toHaveAttribute('data-chain-handle', /.+/);
+  const chainJoints = async () => [await chain.getAttribute('data-chain-root'), await chain.getAttribute('data-chain-handle')];
+  const lessonChain = await chainJoints();
+  const motionTarget = page.getByTestId('selected-motion-target');
+  const lessonPart = await motionTarget.inputValue();
+  expect(lessonPart, 'the lesson path moves a right arm part').toMatch(/^right_/);
+  type JointTarget = { id: string; x: number; y: number; radius: number };
+  const state = page.getByTestId('path-three-puppet-state');
+  // Parts finish building over several frames; wait until the left arm can take a press.
+  await expect.poll(async () => (JSON.parse(await state.getAttribute('data-three-part-screen-targets') ?? '[]') as Array<{ id: string }>)
+    .map(target => target.id).filter(id => id.startsWith('left_arm_')).sort(), { message: 'the left arm parts are built' })
+    .toEqual(['left_arm_lower', 'left_arm_upper']);
+  let elbow: JointTarget | undefined;
+  await expect.poll(async () => {
+    const targets = JSON.parse(await state.getAttribute('data-three-joint-screen-targets') ?? '[]') as JointTarget[];
+    elbow = targets.find(target => target.id === 'left_elbow');
+    return Boolean(elbow);
+  }, { message: 'the left elbow hinge is drawn on screen' }).toBe(true);
+  // The same press that picks a usable joint (the test above) lands inside this hinge's target but outside its drawing.
+  const haloRadius = elbow!.radius * (0.265 / 0.35);
+  const targetRadius = Math.max(12, elbow!.radius);
+  await page.mouse.click(elbow!.x, elbow!.y + (haloRadius + targetRadius) / 2);
+  await expect.poll(() => motionTarget.inputValue(), { message: 'the press selects the left arm part under the hinge' }).toMatch(/^left_arm_/);
+  await page.locator('[data-testid^="motion-item-"]').first().click();
+  await expect(motionTarget).toHaveValue(lessonPart);
+  await expect.poll(chainJoints, { message: 'the lesson path keeps its joints' }).toEqual(lessonChain);
+});
+
 test('Header and rail Home reopen Getting Started without resetting the project', async ({ page }) => {
   await page.goto(process.env.PLAYWRIGHT_BASE_PATH || '/');
   await dismissStartupAnnouncement(page);

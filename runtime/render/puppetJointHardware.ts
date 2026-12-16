@@ -206,6 +206,8 @@ export const projectPuppetJoints = ({
  * the projected hit radius and never less than `minRadiusPx`. Where
  * neighboring targets overlap, the hinge center nearest the pointer wins
  * (DESIGN.md, Hinges). `pointer` is in px from the canvas's top-left corner.
+ * With `jointIds`, only those joints take presses; any other hinge is passed
+ * over, so a press near it can reach the part underneath.
  */
 export const nearestPuppetJointOnScreen = ({
   hardware,
@@ -213,15 +215,18 @@ export const nearestPuppetJointOnScreen = ({
   pointer,
   size,
   minRadiusPx = HINGE_MIN_TARGET_RADIUS_PX,
+  jointIds,
 }: {
   hardware: PuppetJointHardwareInstances;
   camera: THREE.Camera;
   pointer: { x: number; y: number };
   size: { width: number; height: number };
   minRadiusPx?: number;
+  jointIds?: ReadonlySet<string>;
 }) => {
   let nearest: { jointId: string; distance: number } | undefined;
   for (const joint of projectPuppetJoints({ hardware, camera, size })) {
+    if (jointIds && !jointIds.has(joint.jointId)) continue;
     const distance = Math.hypot(pointer.x - joint.x, pointer.y - joint.y);
     if (distance <= Math.max(minRadiusPx, joint.radiusPx) && (!nearest || distance < nearest.distance)) {
       nearest = { jointId: joint.jointId, distance };

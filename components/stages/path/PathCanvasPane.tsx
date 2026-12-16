@@ -29,6 +29,8 @@ interface PathCanvasPaneProps {
   onPathPointMove: (point: Point) => void;
   onPathPointEnd: () => void;
   onJointPick: (jointId: string) => void;
+  /** Joints the selected path can use; presses near other hinges select the part underneath. */
+  pickableJointIds: readonly string[];
   dispatch: (action: ProjectAction) => void;
   drawMode: boolean;
   pathLocked: boolean;
@@ -56,6 +58,7 @@ export const PathCanvasPane = ({
   onPathPointMove,
   onPathPointEnd,
   onJointPick,
+  pickableJointIds,
   dispatch,
   drawMode,
   pathLocked,
@@ -150,6 +153,7 @@ export const PathCanvasPane = ({
         dispatch({ type: "select_scene_object", objectId })
       }
       onSelectJoint={pathLocked ? undefined : onJointPick}
+      selectableJointIds={pickableJointIds}
     />
   </div>;
 };

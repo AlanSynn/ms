@@ -123,6 +123,16 @@ export const PathEditor = ({
   const chainRootOptions = selectedPart
     ? motionChainRootJointIds(project, selectedPart.id, selectedIkJointId)
     : [];
+  // A hinge press can move the selected path's handle or its fixed start; no other joint takes one.
+  const pickableJointIds = useMemo(
+    () => selectedPath && selectedPart && !pathLocked
+      ? [...new Set([
+          ...motionAnchorJointIds(project, selectedPart.id),
+          ...motionChainRootJointIds(project, selectedPart.id, selectedIkJointId),
+        ])]
+      : [],
+    [project, selectedPath, selectedPart, pathLocked, selectedIkJointId],
+  );
   const bendJoint = ikDescriptor?.canFold && ikDescriptor.foldJointId
     ? project.skeleton?.joints[ikDescriptor.foldJointId]
     : undefined;
@@ -446,6 +456,7 @@ export const PathEditor = ({
             onPathPointMove={movePoint}
             onPathPointEnd={stopPointEdit}
             onJointPick={pickIkJoint}
+            pickableJointIds={pickableJointIds}
             dispatch={dispatch}
             drawMode={drawMode}
             pathLocked={pathLocked}

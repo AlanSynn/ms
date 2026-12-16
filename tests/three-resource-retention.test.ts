@@ -713,6 +713,18 @@ assert.equal(pressAt(4), 'shoulder', 'where press targets overlap, the hinge nea
 assert.equal(pressAt(10), 'elbow', 'the neighboring hinge wins on its own side of the overlap');
 assert.equal(pressAt(-12), 'shoulder', 'a press 12px from a lone hinge still reaches it at 100% zoom');
 assert.equal(pressAt(-13), undefined, 'a press beyond the target reaches no hinge');
+// Only the joints a caller can use take presses; any other hinge is passed over, even when it is nearer.
+const pressUsableAt = (x: number, jointIds: string[]) => nearestPuppetJointOnScreen({
+  hardware: nearHardware,
+  camera: frontCamera(35),
+  pointer: { x: 200 + x, y: 150 },
+  size: canvasSize,
+  jointIds: new Set(jointIds),
+});
+assert.equal(pressUsableAt(4, ['elbow']), 'elbow', 'a nearer hinge the caller cannot use yields to a usable one in range');
+assert.equal(pressUsableAt(-4, ['elbow']), undefined, 'a press near only an unusable hinge reaches no joint');
+assert.equal(pressUsableAt(4, []), undefined, 'with no usable joints, no hinge takes a press');
+assert.equal(pressUsableAt(4, ['shoulder', 'elbow']), 'shoulder', 'among usable hinges, the nearest still wins');
 const pressAtPx = (dx: number) => nearestPuppetJointOnScreen({
   hardware: nearHardware,
   camera: frontCamera(10),

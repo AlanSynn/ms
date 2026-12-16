@@ -780,7 +780,7 @@ const mechanismGeometrySignature = (mechanisms: MechanismConfig[]) => mechanisms
   mechanism.showOutputGear
 ].join(':')).join('|');
 
-export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PARTS, animatedSceneObjects = EMPTY_ANIMATED_SCENE_OBJECTS, skeleton, mechanisms, paths, selectedPathId, selectedPathPointIndex, showPathHandles = true, angle = 0, playback, viewport, setViewport, fitRequest, viewFitRequest, inputMode = 'always', testId = 'three-puppet', cameraPresets = PUPPET_CAMERA_PRESETS, showToolbar = true, toolbarHost, showCameraPresets = true, showLayerControls = true, initialCameraPreset, initialLayers, assemblyOverlay, drawMode = false, onDrawPoint, onDrawEnd, onDrawCancel, onSelectPathPoint, onMovePathPoint, onEndPathPointEdit, onCancelPathPointEdit, pathGestureDraft, onSelectPart, onSelectSceneObject, onSelectMechanism, onSelectJoint, onSelectOnlyPointerDown, onSelectOnlyPointerMove, onSelectOnlyPointerUp, onSelectOnlyPointerCancel, onSelectOnlyWheel }: {
+export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PARTS, animatedSceneObjects = EMPTY_ANIMATED_SCENE_OBJECTS, skeleton, mechanisms, paths, selectedPathId, selectedPathPointIndex, showPathHandles = true, angle = 0, playback, viewport, setViewport, fitRequest, viewFitRequest, inputMode = 'always', testId = 'three-puppet', cameraPresets = PUPPET_CAMERA_PRESETS, showToolbar = true, toolbarHost, showCameraPresets = true, showLayerControls = true, initialCameraPreset, initialLayers, assemblyOverlay, drawMode = false, onDrawPoint, onDrawEnd, onDrawCancel, onSelectPathPoint, onMovePathPoint, onEndPathPointEdit, onCancelPathPointEdit, pathGestureDraft, onSelectPart, onSelectSceneObject, onSelectMechanism, onSelectJoint, selectableJointIds, onSelectOnlyPointerDown, onSelectOnlyPointerMove, onSelectOnlyPointerUp, onSelectOnlyPointerCancel, onSelectOnlyWheel }: {
   project?: ProjectState;
   animatedParts?: Record<string, BodyPartLayer>;
   animatedSceneObjects?: Record<string, SceneObject>;
@@ -821,6 +821,8 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   onSelectSceneObject?: (objectId: string) => void;
   onSelectMechanism?: (mechanismId: string) => void;
   onSelectJoint?: (jointId: string) => void;
+  /** Joints whose hinges take presses; a press near any other hinge goes on to the part underneath. All joints when omitted. */
+  selectableJointIds?: readonly string[];
   onSelectOnlyPointerDown?: React.PointerEventHandler<HTMLDivElement>;
   onSelectOnlyPointerMove?: React.PointerEventHandler<HTMLDivElement>;
   onSelectOnlyPointerUp?: React.PointerEventHandler<HTMLDivElement>;
@@ -2902,38 +2904,35 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     };
     const raycaster = new THREE.Raycaster();
     raycaster.setFromCamera(pointer, camera);
-    if (onSelectJoint && roots.skeletonLayer.visible) {
+    const pressableJointIds = selectableJointIds ? new Set(selectableJointIds) : undefined;
+    if (onSelectJoint && roots.skeletonLayer.visible && pressableJointIds?.size !== 0) {
       // Hinge press targets are larger than the drawn mark and at least 24px across on screen;
-      // overlapping targets go to the nearest hinge.
+      // overlapping targets go to the nearest hinge. Only joints the caller can use take presses,
+      // so a press near any other hinge still selects the part under it.
       const jointHardware = jointHardwareRef.current;
       const hingeJointId = jointHardware ? nearestPuppetJointOnScreen({
         hardware: jointHardware,
         camera,
         pointer: { x: event.clientX - rect.left, y: event.clientY - rect.top },
         size: { width: rect.width, height: rect.height },
+        jointIds: pressableJointIds,
       }) : undefined;
       if (hingeJointId) {
         onSelectJoint(hingeJointId);
         return;
       }
+      const jointIdFromNode = (start: THREE.Object3D) => {
+        for (let node: THREE.Object3D | null = start; node; node = node.parent) {
+          if (typeof node.userData.jointId === 'string') return node.userData.jointId as string;
+        }
+        return undefined;
+      };
       const jointHits = raycaster.intersectObjects([roots.skeletonLayer], true);
       for (const hit of jointHits) {
-        const instancedJointId = puppetJointIdForInstance(
-          hit.object,
-          hit.instanceId,
-        );
-        if (instancedJointId) {
-          onSelectJoint(instancedJointId);
+        const jointId = puppetJointIdForInstance(hit.object, hit.instanceId) ?? jointIdFromNode(hit.object);
+        if (jointId && (!pressableJointIds || pressableJointIds.has(jointId))) {
+          onSelectJoint(jointId);
           return;
-        }
-        let node: THREE.Object3D | null = hit.object;
-        while (node) {
-          const jointId = typeof node.userData.jointId === 'string' ? node.userData.jointId : undefined;
-          if (jointId) {
-            onSelectJoint(jointId);
-            return;
-          }
-          node = node.parent;
         }
       }
     }
