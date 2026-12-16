@@ -35,11 +35,27 @@ import {
   VIEWER_CLICK_MAX_DISTANCE_PX,
 } from '../runtime/render/viewerDragDistance';
 import {
+  createHingeRingGeometry,
   createPuppetCutHoleRingInstances,
   createPuppetJointHardwareInstances,
+  HINGE_DIMENSIONS,
+  HINGE_MIN_TARGET_RADIUS_PX,
+  nearestPuppetJointOnScreen,
   puppetJointIdForInstance,
   updatePuppetJointHardwareInstances,
 } from '../runtime/render/puppetJointHardware';
+import {
+  createPathCasingInstances,
+  createPathRibbonGeometry,
+  createPathRibbons,
+  PATH_BANDS,
+  PATH_CASING_SCALE,
+  PATH_RENDER_ORDER,
+  PATH_RIBBON_HALF_WIDTH_PX,
+  writePathRibbon,
+} from '../runtime/render/pathCasing';
+import { createThreePathGestureDraftVisual } from '../components/stages/path/threePathGestureDraftVisual';
+import { HINGE_COLORS } from '../utils/sceneColors';
 import {
   createPartArtMaterial,
   disposePartArtMaterial,
@@ -646,6 +662,261 @@ assert(
   movedJointHits.some((hit) => hit.instanceId === 0),
   'joint raycasting follows an instanced pin beyond its previously cached bounds',
 );
+
+// Hinge press targets (DESIGN.md, Hinges): larger than the drawn mark, never
+// less than 24px across on screen, and the nearest hinge wins where they overlap.
+assert(HINGE_DIMENSIONS.hitRadius > HINGE_DIMENSIONS.haloOuterRadius, 'the press target is larger than the drawn hinge');
+assert(HINGE_MIN_TARGET_RADIUS_PX * 2 >= 24, 'the press target is at least 24px across at any zoom');
+// A front camera that shows `pxPerUnit` screen px per scene unit on a 400 x 300 canvas.
+const frontCamera = (pxPerUnit: number) => {
+  const camera = new THREE.OrthographicCamera(-200 / pxPerUnit, 200 / pxPerUnit, 150 / pxPerUnit, -150 / pxPerUnit, 0.1, 100);
+  camera.position.set(0, 0, 10);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  camera.updateProjectionMatrix();
+  return camera;
+};
+const canvasSize = { width: 400, height: 300 };
+const pressJointHardware = (pointer: { x: number; y: number }) => nearestPuppetJointOnScreen({
+  hardware: jointHardware,
+  camera: frontCamera(10),
+  pointer,
+  size: canvasSize,
+});
+// At 10px per unit, the moved root (700, -70) is drawn at (400, 170) and the hidden tip (105, 140) at (230, 110).
+assert.equal(pressJointHardware({ x: 395, y: 170 }), 'root', 'a visible hinge takes a press beside its center');
+assert.equal(pressJointHardware({ x: 230, y: 110 }), undefined, 'inactive assembly joints have no press target');
+const nearHardware = createPuppetJointHardwareInstances({
+  jointIds: ['shoulder', 'elbow'],
+  pinGeometry: hardwareGeometry,
+  washerGeometry,
+  pinMaterial: hardwareMaterial,
+  washerMaterial,
+});
+updatePuppetJointHardwareInstances({
+  hardware: nearHardware,
+  joints: [
+    { id: 'shoulder', position: { x: 0, y: 0 } },
+    { id: 'elbow', position: { x: 14, y: 0 } },
+  ],
+  viewScale: 35,
+  pinZ: 0.35,
+  washerZ: 0.55,
+});
+const pressAt = (x: number, pxPerUnit = 35) => nearestPuppetJointOnScreen({
+  hardware: nearHardware,
+  camera: frontCamera(pxPerUnit),
+  pointer: { x: 200 + x * (pxPerUnit / 35), y: 150 },
+  size: canvasSize,
+});
+assert.equal(pressAt(4), 'shoulder', 'where press targets overlap, the hinge nearest the pointer wins');
+assert.equal(pressAt(10), 'elbow', 'the neighboring hinge wins on its own side of the overlap');
+assert.equal(pressAt(-12), 'shoulder', 'a press 12px from a lone hinge still reaches it at 100% zoom');
+assert.equal(pressAt(-13), undefined, 'a press beyond the target reaches no hinge');
+const pressAtPx = (dx: number) => nearestPuppetJointOnScreen({
+  hardware: nearHardware,
+  camera: frontCamera(10),
+  pointer: { x: 200 + dx, y: 150 },
+  size: canvasSize,
+});
+assert.equal(pressAtPx(-11.5), 'shoulder', 'zoomed out, the target still reaches 12 screen px');
+assert.equal(pressAtPx(-12.5), undefined, 'zoomed out, the target stops at 12 screen px');
+// Zoomed out to 10px per unit, the elbow sits 4px from the shoulder.
+assert.equal(pressAtPx(1), 'shoulder', 'zoomed out, overlapping targets still go to the nearest hinge');
+assert.equal(pressAtPx(3), 'elbow', 'zoomed out, the nearer hinge wins past the midpoint');
+assert.equal(pressAtPx(15), 'elbow', 'zoomed out, a press 11px past the elbow still reaches it');
+assert.equal(pressAtPx(17), undefined, 'zoomed out, a press 13px from every hinge reaches none');
+assert.equal(nearestPuppetJointOnScreen({
+  hardware: nearHardware,
+  camera: frontCamera(70),
+  pointer: { x: 200 - 24, y: 150 },
+  size: canvasSize,
+}), 'shoulder', 'zoomed in, the target grows with the drawn hinge (0.35 units = 24.5px at 70px per unit)');
+const hingeRing = createHingeRingGeometry(8);
+const ringColors = hingeRing.getAttribute('color');
+const ringPositions = hingeRing.getAttribute('position');
+const ink = new THREE.Color(HINGE_COLORS.ring);
+const halo = new THREE.Color(HINGE_COLORS.halo);
+for (let index = 0; index < ringPositions.count; index += 1) {
+  const radius = Math.hypot(ringPositions.getX(index), ringPositions.getY(index));
+  const expected = radius < HINGE_DIMENSIONS.ringOuterRadius - 1e-6
+    || (radius < HINGE_DIMENSIONS.ringOuterRadius + 1e-6 && index < ringPositions.count / 2) ? ink : halo;
+  assert(Math.abs(ringColors.getX(index) - expected.r) < 1e-6 && Math.abs(ringColors.getZ(index) - expected.b) < 1e-6,
+    'the hinge ring is ink beside the core and white outside it, with a crisp boundary');
+}
+hingeRing.dispose();
+nearHardware.pins.dispose();
+nearHardware.washers.dispose();
+
+// Path casing (DESIGN.md, Two Band Rule): an ink edge and a white band under every violet marker.
+const casingGeometry = new THREE.SphereGeometry(0.075, 6, 3);
+const [pathEdge, pathCasing] = createPathCasingInstances({
+  name: 'path-points-test',
+  geometry: casingGeometry,
+  placements: [
+    { position: new THREE.Vector3(0, 0, 0.9), scale: 1 },
+    { position: new THREE.Vector3(1, 0, 0.9), scale: 1.45 },
+  ],
+  materials: { casing: new THREE.MeshBasicMaterial(), edge: new THREE.MeshBasicMaterial() },
+});
+assert.deepEqual([pathEdge.name, pathCasing.name], ['path-points-test-edge', 'path-points-test-casing']);
+assert(PATH_RENDER_ORDER.edge < PATH_RENDER_ORDER.casing && PATH_RENDER_ORDER.casing < PATH_RENDER_ORDER.line
+  && PATH_RENDER_ORDER.line < PATH_RENDER_ORDER.marker, 'path overlays draw edge, band, line, then markers');
+assert.deepEqual([pathEdge.renderOrder, pathCasing.renderOrder], [PATH_RENDER_ORDER.edge, PATH_RENDER_ORDER.casing]);
+const casingMatrix = new THREE.Matrix4();
+pathCasing.getMatrixAt(1, casingMatrix);
+assert(Math.abs(new THREE.Vector3().setFromMatrixScale(casingMatrix).x - 1.45 * PATH_CASING_SCALE.casing) < 1e-6,
+  'the white band follows a selected marker\'s larger size');
+pathEdge.getMatrixAt(0, casingMatrix);
+assert(Math.abs(new THREE.Vector3().setFromMatrixScale(casingMatrix).x - PATH_CASING_SCALE.edge) < 1e-6,
+  'the ink edge is wider than the white band');
+assert(PATH_CASING_SCALE.edge > PATH_CASING_SCALE.casing && PATH_CASING_SCALE.casing > 1, 'bands nest outside the violet marker');
+pathEdge.dispose();
+pathCasing.dispose();
+casingGeometry.dispose();
+
+// Path ribbons: the path itself is a cased road, three flat ribbons with round joins and caps.
+assert(PATH_RIBBON_HALF_WIDTH_PX.core < PATH_RIBBON_HALF_WIDTH_PX.casing
+  && PATH_RIBBON_HALF_WIDTH_PX.casing < PATH_RIBBON_HALF_WIDTH_PX.edge, 'ribbon bands nest outside the violet core');
+const ribbonPoints = [
+  new THREE.Vector3(0, 0, 0.9),
+  new THREE.Vector3(1, 0, 0.9),
+  new THREE.Vector3(1, 1, 0.9),
+  new THREE.Vector3(1, 1, 0.9),
+];
+const ribbonMaterial = new THREE.MeshBasicMaterial();
+const ribbons = createPathRibbons({
+  name: 'path-test',
+  points: ribbonPoints,
+  worldPerPx: 1 / 35,
+  materials: { edge: ribbonMaterial, casing: ribbonMaterial, core: ribbonMaterial },
+  zLift: 0.01,
+});
+assert.deepEqual(ribbons.map((ribbon) => ribbon.name), ['path-test-ribbon-edge', 'path-test-ribbon-casing', 'path-test-ribbon-core']);
+assert.deepEqual(ribbons.map((ribbon) => ribbon.renderOrder), [PATH_RENDER_ORDER.edge, PATH_RENDER_ORDER.casing, PATH_RENDER_ORDER.line],
+  'overlay ribbons draw edge, band, then the violet core with the line');
+assert.deepEqual(ribbons.map((ribbon) => ribbon.position.z), [0, 0.01, 0.02], 'depth-tested ribbons stack by their z lift');
+const segmentDistance = (x: number, y: number, a: THREE.Vector3, b: THREE.Vector3) => {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const lengthSq = dx * dx + dy * dy;
+  const t = lengthSq ? Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / lengthSq)) : 0;
+  return Math.hypot(x - (a.x + t * dx), y - (a.y + t * dy));
+};
+const polylineDistance = (x: number, y: number) => Math.min(
+  ...ribbonPoints.slice(1).map((point, index) => segmentDistance(x, y, ribbonPoints[index], point)),
+);
+const ribbonCovers = (geometry: THREE.BufferGeometry, x: number, y: number) => {
+  const positions = geometry.getAttribute('position');
+  const index = geometry.getIndex()!;
+  const end = Math.min(index.count, geometry.drawRange.start + geometry.drawRange.count);
+  const corner = (vertex: number) => [positions.getX(vertex), positions.getY(vertex)] as const;
+  for (let offset = geometry.drawRange.start; offset + 2 < end; offset += 3) {
+    const [ax, ay] = corner(index.getX(offset));
+    const [bx, by] = corner(index.getX(offset + 1));
+    const [cx, cy] = corner(index.getX(offset + 2));
+    const area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+    if (Math.abs(area) < 1e-12) continue;
+    const side = (px: number, py: number, qx: number, qy: number) => (qx - px) * (y - py) - (qy - py) * (x - px);
+    const s1 = side(ax, ay, bx, by) * Math.sign(area);
+    const s2 = side(bx, by, cx, cy) * Math.sign(area);
+    const s3 = side(cx, cy, ax, ay) * Math.sign(area);
+    if (s1 >= 0 && s2 >= 0 && s3 >= 0) return true;
+  }
+  return false;
+};
+PATH_BANDS.forEach((band, layer) => {
+  const geometry = ribbons[layer].geometry;
+  const halfWidth = PATH_RIBBON_HALF_WIDTH_PX[band] / 35;
+  const positions = geometry.getAttribute('position');
+  const index = geometry.getIndex()!;
+  let farthest = 0;
+  for (let vertex = 0; vertex < positions.count; vertex += 1) {
+    farthest = Math.max(farthest, polylineDistance(positions.getX(vertex), positions.getY(vertex)));
+    assert(Math.abs(positions.getZ(vertex) - 0.9) < 1e-6, 'a ribbon lies flat at its points\' depth');
+  }
+  assert(Math.abs(farthest - halfWidth) < 1e-6, `the ${band} ribbon reaches exactly its half-width from the path`);
+  for (let offset = 0; offset < index.count; offset += 3) {
+    const [a, b, c] = [index.getX(offset), index.getX(offset + 1), index.getX(offset + 2)];
+    const area = (positions.getX(b) - positions.getX(a)) * (positions.getY(c) - positions.getY(a))
+      - (positions.getY(b) - positions.getY(a)) * (positions.getX(c) - positions.getX(a));
+    assert(area >= -1e-12, `every ${band} ribbon triangle faces the 2.5D camera`);
+  }
+  for (const [x, y, nx, ny] of [[0.5, 0, 0, 1], [0.5, 0, 0, -1], [1, 0.5, 1, 0], [1, 0.5, -1, 0]] as const) {
+    assert(ribbonCovers(geometry, x + nx * halfWidth * 0.9, y + ny * halfWidth * 0.9),
+      `the ${band} ribbon covers its band on both sides of every run`);
+    assert(!ribbonCovers(geometry, x + nx * halfWidth * 1.1, y + ny * halfWidth * 1.1), `the ${band} ribbon stops at its band edge`);
+  }
+  assert(ribbonCovers(geometry, 1 + halfWidth * 0.6, -halfWidth * 0.6), `the ${band} ribbon rounds the outside of a corner`);
+  assert(ribbonCovers(geometry, -halfWidth * 0.9, 0) && !ribbonCovers(geometry, -halfWidth * 1.1, 0),
+    `the ${band} ribbon ends in a round cap`);
+  assert(geometry.boundingSphere && geometry.boundingSphere.radius > 0.5, 'saved-path ribbons carry bounds for culling and fit');
+});
+const reusedRibbon = createPathRibbonGeometry(8);
+assert.equal(reusedRibbon.drawRange.count, 0, 'an unwritten ribbon draws nothing');
+const reusedPoints = new Float32Array([0, 0, 0, 2, 0, 0, 2, 2, 0]);
+assert.equal(writePathRibbon(reusedRibbon, reusedPoints, 3, 0.1), 3);
+const threePointRange = reusedRibbon.drawRange.count;
+assert.equal(writePathRibbon(reusedRibbon, reusedPoints, 2, 0.1), 2);
+assert(reusedRibbon.drawRange.count < threePointRange, 'a rewrite draws only the points it was given');
+assert(ribbonCovers(reusedRibbon, 1, 0.05) && !ribbonCovers(reusedRibbon, 2.05, 1),
+  'a rewritten ribbon follows its new points and drops the old ones');
+assert.equal(writePathRibbon(reusedRibbon, new Float32Array(30 * 3), 30, 0.1), 8, 'a ribbon never writes past its capacity');
+reusedRibbon.dispose();
+ribbons.forEach((ribbon) => ribbon.geometry.dispose());
+ribbonMaterial.dispose();
+
+// The path draft keeps the same cased road while a path is drawn or a point is dragged.
+const draftParent = new THREE.Group();
+const draftMarkerGeometry = new THREE.SphereGeometry(0.075, 6, 3);
+const draftMaterial = new THREE.MeshBasicMaterial();
+const draft = createThreePathGestureDraftVisual({
+  parent: draftParent,
+  lineMaterial: new THREE.LineBasicMaterial(),
+  markerGeometry: draftMarkerGeometry,
+  markerMaterial: draftMaterial,
+  bandMaterials: { edge: draftMaterial, casing: draftMaterial, core: draftMaterial },
+  maxLinePoints: 16,
+  maxHandles: 4,
+  viewScale: 35,
+});
+draft.apply({
+  pathId: 'draft-path',
+  points: [{ x: 0, y: 0 }, { x: 35, y: 0 }, { x: 70, y: 35 }],
+  closed: false,
+  selectedPointIndex: 1,
+});
+const draftChild = (name: string) => draft.group.getObjectByName(name);
+const draftRibbonNames = PATH_BANDS.map((band) => `path-gesture-draft-ribbon-${band}`);
+assert(draftRibbonNames.every((name) => {
+  const ribbon = draftChild(name) as THREE.Mesh | undefined;
+  return ribbon && ribbon.geometry.drawRange.count > 0;
+}), 'the draft lays all three ribbons along the stroke');
+const draftMarkers = draftChild('path-gesture-draft-points') as THREE.InstancedMesh;
+const draftMarkerEdge = draftChild('path-gesture-draft-points-edge') as THREE.InstancedMesh;
+const draftMarkerCasing = draftChild('path-gesture-draft-points-casing') as THREE.InstancedMesh;
+assert(draftMarkers.count > 0 && draftMarkerEdge.count === draftMarkers.count && draftMarkerCasing.count === draftMarkers.count,
+  'every draft marker sits on its own two bands');
+assert.equal(draftMarkerEdge.userData.pathPointIndices, undefined, 'marker bands never answer a path-point press');
+const draftMatrix = new THREE.Matrix4();
+draftMarkers.getMatrixAt(1, draftMatrix);
+const draftMarkerScale = new THREE.Vector3().setFromMatrixScale(draftMatrix).x;
+draftMarkerCasing.getMatrixAt(1, draftMatrix);
+assert(Math.abs(new THREE.Vector3().setFromMatrixScale(draftMatrix).x - draftMarkerScale * PATH_CASING_SCALE.casing) < 1e-6,
+  'a dragged point\'s white band follows its selected size');
+const draftOrder = ['edge', 'casing', 'core'].map((band) => (draftChild(`path-gesture-draft-ribbon-${band}`) as THREE.Mesh).renderOrder);
+assert(draftOrder[0] < draftOrder[1] && draftOrder[1] <= draftOrder[2] && draftOrder[2] < draftMarkers.renderOrder
+  && draftOrder[0] > PATH_RENDER_ORDER.marker, 'the draft draws its bands, then markers, over every saved path');
+draft.apply(null);
+assert(!draft.group.visible && draftMarkerEdge.count === 0 && draftRibbonNames.every((name) =>
+  (draftChild(name) as THREE.Mesh).geometry.drawRange.count === 0), 'clearing the draft clears its bands');
+draft.group.traverse((object) => {
+  if (object instanceof THREE.Mesh || object instanceof THREE.Line) {
+    if (object.geometry !== draftMarkerGeometry) object.geometry.dispose();
+  }
+});
+draftMarkerGeometry.dispose();
+draftMaterial.dispose();
 
 const ringGeometry = new THREE.TorusGeometry(0.11, 0.014, 4, 8);
 const ringMaterial = new THREE.MeshBasicMaterial();

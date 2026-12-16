@@ -1191,6 +1191,31 @@ const expectProjectCounts = async (page: Page, parts: number, paths: number, mec
   await expect(page.getByTestId('stage-project-card')).not.toBeVisible();
 };
 
+test('A press beside a hinge, past its drawn halo, picks that joint', async ({ page }) => {
+  await page.goto(process.env.PLAYWRIGHT_BASE_PATH || '/');
+  await dismissStartupAnnouncement(page);
+  await openWavingArmTemplate(page);
+  const chain = page.getByTestId('ik-chain-summary');
+  await expect(chain).toHaveAttribute('data-chain-handle', /.+/);
+  const chainJoints = async () => [await chain.getAttribute('data-chain-root'), await chain.getAttribute('data-chain-handle')];
+  expect(await chainJoints(), 'the lesson chain starts away from the elbow').not.toContain('right_elbow');
+  type JointTarget = { id: string; x: number; y: number; radius: number };
+  const state = page.getByTestId('path-three-puppet-state');
+  let elbow: JointTarget | undefined;
+  await expect.poll(async () => {
+    const targets = JSON.parse(await state.getAttribute('data-three-joint-screen-targets') ?? '[]') as JointTarget[];
+    elbow = targets.find(target => target.id === 'right_elbow');
+    return Boolean(elbow);
+  }, { message: 'the elbow hinge is drawn on screen' }).toBe(true);
+  // DESIGN.md, Hinges: the halo ends at 0.265 scene units and the target at 0.35, never under 12px.
+  const haloRadius = elbow!.radius * (0.265 / 0.35);
+  const targetRadius = Math.max(12, elbow!.radius);
+  const offset = (haloRadius + targetRadius) / 2;
+  expect(offset, 'the press lands outside the drawn hinge').toBeGreaterThan(haloRadius + 0.5);
+  await page.mouse.click(elbow!.x, elbow!.y + offset);
+  await expect.poll(chainJoints, { message: 'the press past the halo still picks the elbow' }).toContain('right_elbow');
+});
+
 test('Header and rail Home reopen Getting Started without resetting the project', async ({ page }) => {
   await page.goto(process.env.PLAYWRIGHT_BASE_PATH || '/');
   await dismissStartupAnnouncement(page);
@@ -3099,6 +3124,16 @@ test('Foundry sensemaking shows library, partial range, and exported metadata', 
   await page.mouse.move(groundHandleBox!.x + groundHandleBox!.width / 2 + 72, groundHandleBox!.y + groundHandleBox!.height / 2 + 18);
   await page.mouse.up();
   await expect.poll(async () => Number(await page.getByLabel('Ground number', { exact: true }).inputValue()), { message: 'dragging the D handle updates the physical ground length parameter' }).not.toBe(groundBeforeHandleDrag);
+  // The white halo is part of the pivot's press target (DESIGN.md, Hinges): a press outside the drawn core still drags D.
+  const groundBeforeHaloDrag = Number(await page.getByLabel('Ground number', { exact: true }).inputValue());
+  const groundCoreBox = await page.getByTestId('foundry-param-handle-D').boundingBox();
+  expect(groundCoreBox, 'ground handle stays visible after the drag').toBeTruthy();
+  const groundCenter = { x: groundCoreBox!.x + groundCoreBox!.width / 2, y: groundCoreBox!.y + groundCoreBox!.height / 2 };
+  await page.mouse.move(groundCenter.x, groundCenter.y - 12.2);
+  await page.mouse.down();
+  await page.mouse.move(groundCenter.x - 64, groundCenter.y - 28, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => Number(await page.getByLabel('Ground number', { exact: true }).inputValue()), { message: 'a press on the D halo, outside its core, drags the ground pivot' }).not.toBe(groundBeforeHaloDrag);
 
   await page.getByLabel('Foundry mechanism type').selectOption('gear');
   await expect(page.getByTestId('foundry-parametric-editor'), 'Foundry exposes fabrication-backed gear selectors').toBeVisible();

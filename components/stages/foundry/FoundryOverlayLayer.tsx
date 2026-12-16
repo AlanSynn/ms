@@ -3,7 +3,8 @@ import type { Point } from "../../../types";
 import type { FoundryOverlaySize } from "../../../utils/foundryCamera";
 import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
 import { subscribeCadencedPlaybackSampler } from "../../../runtime/playback/cadencedPlaybackSampler";
-import { ACTION_COLORS } from "../../../utils/sceneColors";
+import { ACTION_COLORS, HINGE_COLORS, PATH_COLORS } from "../../../utils/sceneColors";
+import { FOUNDRY_HINGE_HANDLE, nearestFoundryHandle } from "./foundryHandleGesture";
 
 export type FoundryParamHandleId = "M" | "A" | "B" | "C" | "D";
 
@@ -213,6 +214,24 @@ export const FoundryOverlayLayer = ({
     });
   }, [playbackClock, playbackMinFrameIntervalMs]);
 
+  const pressNearestParamHandle: React.PointerEventHandler<SVGCircleElement> = (event) => {
+    const matrix = event.currentTarget.ownerSVGElement?.getScreenCTM();
+    const pointer = matrix
+      ? new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse())
+      : undefined;
+    const pressed = event.currentTarget.dataset.paramHandle ?? event.currentTarget.dataset.paramHit;
+    const handleId = (pointer && nearestFoundryHandle(foundryParamHandles, pointer))
+      ?? foundryParamHandles.find((handle) => handle.draggable && handle.id === pressed)?.id;
+    if (handleId) onParamPointerDown(handleId)(event);
+  };
+  const draggableHandleEvents = {
+    onPointerDown: pressNearestParamHandle,
+    onPointerMove: onParamPointerMove,
+    onPointerUp: onParamPointerUp,
+    onPointerCancel: onParamPointerUp,
+    onLostPointerCapture: onParamPointerUp,
+  };
+
   return (
   <svg
     ref={overlayRef}
@@ -362,7 +381,7 @@ export const FoundryOverlayLayer = ({
         cx={projectedPlayhead.x}
         cy={projectedPlayhead.y}
         r="7"
-        fill="#7c3aed"
+        fill={PATH_COLORS.core}
         stroke="white"
         strokeWidth="3"
       />
@@ -376,10 +395,25 @@ export const FoundryOverlayLayer = ({
         data-handle-z-contract="board-pivots-bottom-floating-top"
         data-handle-z-map={foundryParamHandleZSummary}
       >
+        {/* Every halo sits under every core, so no halo hides a neighbor's hinge. */}
+        <g aria-hidden="true">
+          {foundryParamHandles.filter((handle) => handle.draggable).map((handle) => (
+            <circle
+              key={handle.id}
+              className="foundry-param-hit"
+              data-param-hit={handle.id}
+              cx={handle.screen.x}
+              cy={handle.screen.y}
+              r={FOUNDRY_HINGE_HANDLE.haloRadius}
+              fill={HINGE_COLORS.halo}
+              {...draggableHandleEvents}
+            />
+          ))}
+        </g>
         {foundryParamHandles.map((handle) => (
           <g
             key={handle.id}
-            transform={`translate(${handle.screen!.x} ${handle.screen!.y})`}
+            transform={`translate(${handle.screen.x} ${handle.screen.y})`}
             data-testid={`foundry-param-handle-group-${handle.id}`}
           >
             <circle
@@ -389,23 +423,13 @@ export const FoundryOverlayLayer = ({
               data-param-role={handle.label}
               data-draggable={String(handle.draggable)}
               data-projection-z={handle.z.toFixed(2)}
-              r={handle.draggable ? 8 : 6}
-              fill={handle.draggable ? "#ffffff" : "#e2e8f0"}
-              stroke={handle.draggable ? "#225ebf" : "#64748b"}
-              strokeWidth="3"
-              onPointerDown={
-                handle.draggable
-                  ? onParamPointerDown(handle.id)
-                  : undefined
-              }
-              onPointerMove={handle.draggable ? onParamPointerMove : undefined}
-              onPointerUp={handle.draggable ? onParamPointerUp : undefined}
-              onPointerCancel={handle.draggable ? onParamPointerUp : undefined}
-              onLostPointerCapture={
-                handle.draggable ? onParamPointerUp : undefined
-              }
+              r={handle.draggable ? FOUNDRY_HINGE_HANDLE.coreRadius : 6}
+              fill={handle.draggable ? HINGE_COLORS.core : "#e2e8f0"}
+              stroke={handle.draggable ? HINGE_COLORS.ring : "#64748b"}
+              strokeWidth={handle.draggable ? FOUNDRY_HINGE_HANDLE.ringWidth : 3}
+              {...(handle.draggable ? draggableHandleEvents : {})}
             />
-            <text className="foundry-param-label" x="10" y="-8">
+            <text className="foundry-param-label" x="14" y="-12">
               {handle.id}
             </text>
           </g>

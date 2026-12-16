@@ -72,12 +72,25 @@ import {
   type PuppetPartTopologyIdentity,
 } from '../runtime/render/puppetPartTopology';
 import {
+  createHingeCoreGeometry,
+  createHingeRingGeometry,
   createPuppetCutHoleRingInstances,
   createPuppetJointHardwareInstances,
+  HINGE_DIMENSIONS,
+  nearestPuppetJointOnScreen,
+  projectPuppetJoints,
   puppetJointIdForInstance,
   updatePuppetJointHardwareInstances,
   type PuppetJointHardwareInstances,
 } from '../runtime/render/puppetJointHardware';
+import {
+  createPathBandMaterial,
+  createPathCasingInstances,
+  createPathRibbons,
+  PATH_RENDER_ORDER,
+  type PathMarkerPlacement,
+} from '../runtime/render/pathCasing';
+import { HINGE_COLORS, PATH_COLORS } from '../utils/sceneColors';
 import {
   recordViewerDragDistance,
   VIEWER_CLICK_MAX_DISTANCE_PX,
@@ -106,8 +119,8 @@ type MaterialKit = {
   edge: THREE.LineBasicMaterial;
   grid: THREE.LineBasicMaterial;
   cutRing: THREE.MeshStandardMaterial;
-  joint: THREE.MeshStandardMaterial;
-  pin: THREE.MeshStandardMaterial;
+  hingeRing: THREE.MeshBasicMaterial;
+  pin: THREE.MeshBasicMaterial;
   bone: THREE.MeshStandardMaterial;
   mechBase: THREE.MeshStandardMaterial;
   mechDrive: THREE.MeshStandardMaterial;
@@ -117,6 +130,10 @@ type MaterialKit = {
   path: THREE.LineBasicMaterial;
   pathSelected: THREE.LineBasicMaterial;
   pathPoint: THREE.MeshBasicMaterial;
+  pathCasing: THREE.MeshBasicMaterial;
+  pathEdge: THREE.MeshBasicMaterial;
+  pathRibbon: THREE.MeshBasicMaterial;
+  pathRibbonSelected: THREE.MeshBasicMaterial;
   objectDetail: THREE.MeshBasicMaterial;
 };
 
@@ -343,17 +360,22 @@ const createMaterials = (): MaterialKit => ({
   edge: new THREE.LineBasicMaterial({ color: '#334155', transparent: true, opacity: 0.95 }),
   grid: new THREE.LineBasicMaterial({ color: '#dbe4f0', transparent: true, opacity: 0.2 }),
   cutRing: new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.38, metalness: 0.02 }),
-  joint: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.35 }),
-  pin: new THREE.MeshStandardMaterial({ color: '#225ebf', roughness: 0.42, metalness: 0.05 }),
+  // Hinges are flat highlighter color so they read the same in every light (DESIGN.md, Hinges).
+  hingeRing: new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }),
+  pin: new THREE.MeshBasicMaterial({ color: HINGE_COLORS.core }),
   bone: new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.6, transparent: true, opacity: 0.42 }),
   mechBase: new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.62, metalness: 0.03 }),
   mechDrive: new THREE.MeshStandardMaterial({ color: '#60a5fa', roughness: 0.48, metalness: 0.05, transparent: true, opacity: 0.82 }),
   mechCoupler: new THREE.MeshStandardMaterial({ color: '#60a5fa', roughness: 0.68, metalness: 0.02, transparent: true, opacity: 0.82 }),
   mechOutput: new THREE.MeshStandardMaterial({ color: '#60a5fa', roughness: 0.62, metalness: 0.03, transparent: true, opacity: 0.82 }),
   mechPin: new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.45, metalness: 0.08 }),
-  path: new THREE.LineBasicMaterial({ color: '#8b5cf6', transparent: true, opacity: 0.65, depthTest: false }),
-  pathSelected: new THREE.LineBasicMaterial({ color: '#7c3aed', transparent: true, opacity: 0.95, depthTest: false }),
-  pathPoint: new THREE.MeshBasicMaterial({ color: '#8b5cf6', transparent: true, opacity: 0.95, depthTest: false }),
+  path: new THREE.LineBasicMaterial({ color: PATH_COLORS.dim, transparent: true, opacity: 0.65, depthTest: false }),
+  pathSelected: new THREE.LineBasicMaterial({ color: PATH_COLORS.core, transparent: true, opacity: 0.95, depthTest: false }),
+  pathPoint: new THREE.MeshBasicMaterial({ color: PATH_COLORS.core, transparent: true, opacity: 1, depthTest: false }),
+  pathCasing: createPathBandMaterial(PATH_COLORS.casing),
+  pathEdge: createPathBandMaterial(PATH_COLORS.edge),
+  pathRibbon: createPathBandMaterial(PATH_COLORS.dim),
+  pathRibbonSelected: createPathBandMaterial(PATH_COLORS.core),
   objectDetail: new THREE.MeshBasicMaterial({ color: '#334155', transparent: true, opacity: 0.82, depthTest: false })
 });
 
@@ -1222,6 +1244,22 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       ));
       stateRef.current.dataset.threeMechanismScreenTargets = JSON.stringify(screenTargets.filter(target => target.kind === 'mechanism'));
       stateRef.current.dataset.threePathPointScreenTargets = JSON.stringify(screenTargets.filter(target => target.kind === 'path-point'));
+      const jointHardware = jointHardwareRef.current;
+      const canvasRect = renderer.domElement.getBoundingClientRect();
+      stateRef.current.dataset.threeJointScreenTargets = JSON.stringify(
+        jointHardware && rootsRef.current?.skeletonLayer.visible && canvasRect.width > 0
+          ? projectPuppetJoints({
+            hardware: jointHardware,
+            camera,
+            size: { width: canvasRect.width, height: canvasRect.height },
+          }).map(joint => ({
+            id: joint.jointId,
+            x: Math.round((canvasRect.left + joint.x) * 10) / 10,
+            y: Math.round((canvasRect.top + joint.y) * 10) / 10,
+            radius: Math.round(joint.radiusPx * 10) / 10,
+          }))
+          : [],
+      );
     }
   };
 
@@ -1899,15 +1937,15 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       const hardware = createPuppetJointHardwareInstances({
         jointIds: joints.map((joint) => joint.id),
         pinGeometry: cachedGeometry(
-          'skeleton-pin:0.08:0.36:24',
-          () => new THREE.CylinderGeometry(0.08, 0.08, 0.36, 24),
+          `hinge-core:${HINGE_DIMENSIONS.coreRadius}:${HINGE_DIMENSIONS.coreDepth}`,
+          createHingeCoreGeometry,
         ),
         washerGeometry: cachedGeometry(
-          'skeleton-washer:0.12:0.018:8:24',
-          () => new THREE.TorusGeometry(0.12, 0.018, 8, 24),
+          `hinge-ring:${HINGE_DIMENSIONS.ringInnerRadius}:${HINGE_DIMENSIONS.ringOuterRadius}:${HINGE_DIMENSIONS.haloOuterRadius}`,
+          () => createHingeRingGeometry(),
         ),
         pinMaterial: materials.pin,
-        washerMaterial: materials.joint,
+        washerMaterial: materials.hingeRing,
       });
       roots.skeletonLayer.add(hardware.pins, hardware.washers);
       jointHardwareRef.current = hardware;
@@ -1972,8 +2010,23 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       line.name = `path-line-${path.id}`;
       line.userData.pathId = path.id;
       line.visible = path.id !== activeDraftPathId;
-      line.renderOrder = 90;
+      line.renderOrder = PATH_RENDER_ORDER.line;
       roots.pathsLayer.add(line);
+      // The path is a cased road: ink edge, white band, and violet core ribbons under the line.
+      createPathRibbons({
+        name: `path-${path.id}`,
+        points: linePoints,
+        worldPerPx: 1 / VIEW_SCALE,
+        materials: {
+          edge: materials.pathEdge,
+          casing: materials.pathCasing,
+          core: path.id === selectedPathId ? materials.pathRibbonSelected : materials.pathRibbon,
+        },
+      }).forEach(ribbon => {
+        ribbon.userData.pathId = path.id;
+        ribbon.visible = line.visible;
+        roots.pathsLayer.add(ribbon);
+      });
       if (!handleSamples.length) return;
       const markers = new THREE.InstancedMesh(
         cachedGeometry('path-point:node', () => new THREE.SphereGeometry(0.075, 12, 6)),
@@ -1985,19 +2038,34 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       markers.userData.pathPointIndices = handleSamples.map(({ index }) => index);
       markers.visible = path.id !== activeDraftPathId;
       markers.instanceMatrix.setUsage(THREE.StaticDrawUsage);
-      markers.renderOrder = 91;
+      markers.renderOrder = PATH_RENDER_ORDER.marker;
       const markerTransform = new THREE.Object3D();
-      handleSamples.forEach(({ value: point, index }, instanceIndex) => {
+      const placements: PathMarkerPlacement[] = handleSamples.map(({ value: point, index }) => {
         const startScale = index === 0 ? 0.115 / 0.075 : 1;
         const selectedScale = path.id === selectedPathId && index === selectedPathPointIndex
           ? 1.45
           : 1;
-        markerTransform.position.copy(to3(point, z + 0.04));
-        markerTransform.scale.setScalar(startScale * selectedScale);
+        return { position: to3(point, z + 0.04), scale: startScale * selectedScale };
+      });
+      placements.forEach(({ position, scale }, instanceIndex) => {
+        markerTransform.position.copy(position);
+        markerTransform.scale.setScalar(scale);
         markerTransform.updateMatrix();
         markers.setMatrixAt(instanceIndex, markerTransform.matrix);
       });
       markers.instanceMatrix.needsUpdate = true;
+      // The ink edge and white band sit under the violet markers so the path reads on any part color.
+      const casing = createPathCasingInstances({
+        name: `path-points-${path.id}`,
+        geometry: cachedGeometry('path-point:node', () => new THREE.SphereGeometry(0.075, 12, 6)),
+        placements,
+        materials: { casing: materials.pathCasing, edge: materials.pathEdge },
+      });
+      casing.forEach(band => {
+        band.userData.pathId = path.id;
+        band.visible = markers.visible;
+        roots.pathsLayer.add(band);
+      });
       roots.pathsLayer.add(markers);
     });
     render();
@@ -2017,6 +2085,11 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
           () => new THREE.SphereGeometry(0.075, 12, 6),
         ),
         markerMaterial: materials.pathPoint,
+        bandMaterials: {
+          edge: materials.pathEdge,
+          casing: materials.pathCasing,
+          core: materials.pathRibbonSelected,
+        },
         maxLinePoints: renderPolicy.interactiveDetail.maxPathLinePoints,
         maxHandles: renderPolicy.interactiveDetail.maxPathHandles,
         viewScale: VIEW_SCALE,
@@ -2829,7 +2902,20 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     };
     const raycaster = new THREE.Raycaster();
     raycaster.setFromCamera(pointer, camera);
-    if (onSelectJoint) {
+    if (onSelectJoint && roots.skeletonLayer.visible) {
+      // Hinge press targets are larger than the drawn mark and at least 24px across on screen;
+      // overlapping targets go to the nearest hinge.
+      const jointHardware = jointHardwareRef.current;
+      const hingeJointId = jointHardware ? nearestPuppetJointOnScreen({
+        hardware: jointHardware,
+        camera,
+        pointer: { x: event.clientX - rect.left, y: event.clientY - rect.top },
+        size: { width: rect.width, height: rect.height },
+      }) : undefined;
+      if (hingeJointId) {
+        onSelectJoint(hingeJointId);
+        return;
+      }
       const jointHits = raycaster.intersectObjects([roots.skeletonLayer], true);
       for (const hit of jointHits) {
         const instancedJointId = puppetJointIdForInstance(

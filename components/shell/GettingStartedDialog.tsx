@@ -8,7 +8,7 @@ import { gearTrainCenters, gearTrainPitchRadii } from '../../utils/kinematics';
 import { unpaintedStarter } from '../../utils/artworkTargets';
 import { type ClassroomLessonId, createLessonProject, createSampleProject } from '../../utils/project';
 import { fabricablePartOutlinePoints, partLandmarkLocalPoints, partOutlinePathD } from '../../utils/partGeometry';
-import { ACTION_COLORS, SCENE_BACKGROUND } from '../../utils/sceneColors';
+import { ACTION_COLORS, HINGE_COLORS, PATH_COLORS, SCENE_BACKGROUND } from '../../utils/sceneColors';
 
 export type GuidedLessonTile = {
     id: string;
@@ -168,7 +168,7 @@ const GuidedLessonMotionPreview = ({ lessonId, project }: { lessonId: string; pr
                     const highlighted = highlightedPartIds.has(part.id);
                     return <g key={part.id} transform={`translate(${origin.x} ${origin.y}) rotate(${-part.transform.rotation})`} opacity={highlighted ? 0.98 : 0.58}>
                         <path d={outlineD} fill={part.fillColor} stroke={highlighted ? ACTION_COLORS.base : '#475569'} strokeWidth={highlighted ? 3.6 : 1.35} />
-                        {highlighted && landmarks.slice(0, 3).map((point, index) => <circle key={`${part.id}-pin-${index}`} cx={point.x * part.transform.scale} cy={-point.y * part.transform.scale} r={5.2} fill="#ffffff" stroke="#225ebf" strokeWidth="2" />)}
+                        {highlighted && landmarks.slice(0, 3).map((point, index) => <circle key={`${part.id}-pin-${index}`} cx={point.x * part.transform.scale} cy={-point.y * part.transform.scale} r={5.2} fill={HINGE_COLORS.core} stroke={HINGE_COLORS.ring} strokeWidth="2" />)}
                     </g>;
                 })}
             </g>
@@ -178,10 +178,12 @@ const GuidedLessonMotionPreview = ({ lessonId, project }: { lessonId: string; pr
                 <path d={`M ${glyph.c1.x - glyph.r1 * 0.48} ${glyph.c1.y} A ${glyph.r1 * 0.48} ${glyph.r1 * 0.48} 0 1 0 ${glyph.c1.x + glyph.r1 * 0.48} ${glyph.c1.y}`} fill="none" stroke="#475569" strokeWidth="3" strokeLinecap="round" />
                 <path d={`M ${glyph.c2.x + glyph.r2 * 0.48} ${glyph.c2.y} A ${glyph.r2 * 0.48} ${glyph.r2 * 0.48} 0 1 1 ${glyph.c2.x - glyph.r2 * 0.48} ${glyph.c2.y}`} fill="none" stroke="#475569" strokeWidth="3" strokeLinecap="round" />
             </g>)}
+            {/* Cased like every student path (DESIGN.md, Paths): ink edge, white band, violet core. */}
             {traceD && <g>
-                <path d={traceD} fill="none" stroke="#7c3aed" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" opacity="0.16" />
-                <path d={traceD} fill="none" stroke="#7c3aed" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" strokeDasharray={traceLength > 60 ? '10 9' : undefined} />
-                {tracePoints && <circle cx={sceneToSvg(tracePoints[0]).x} cy={sceneToSvg(tracePoints[0]).y} r="6" fill="#7c3aed" />}
+                <path d={traceD} fill="none" stroke={PATH_COLORS.edge} strokeWidth="10.6" strokeLinecap="round" strokeLinejoin="round" />
+                <path d={traceD} fill="none" stroke={PATH_COLORS.casing} strokeWidth="7.4" strokeLinecap="round" strokeLinejoin="round" />
+                <path d={traceD} fill="none" stroke={PATH_COLORS.core} strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" strokeDasharray={traceLength > 60 ? '10 9' : undefined} />
+                {tracePoints && <circle cx={sceneToSvg(tracePoints[0]).x} cy={sceneToSvg(tracePoints[0]).y} r="6" fill={PATH_COLORS.core} />}
             </g>}
         </svg>
     </span>;

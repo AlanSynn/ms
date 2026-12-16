@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 import type { Point } from '../../types';
+import { HINGE_COLORS } from '../../utils/sceneColors';
 
 type PuppetJointPose = {
   id: string;
@@ -13,12 +14,79 @@ export type PuppetJointHardwareInstances = {
   jointIds: readonly string[];
 };
 
+/**
+ * Hinge mark in scene units (35 scene px per unit): a yellow core 0.34 across,
+ * an ink ring to 0.215, and a white halo to 0.265. The press target reaches
+ * 0.35 from the hinge center and never less than 12 screen px, so it is at
+ * least 24px across at any zoom or canvas size (DESIGN.md, Hinges).
+ */
+export const HINGE_DIMENSIONS = {
+  coreRadius: 0.17,
+  coreDepth: 0.36,
+  ringInnerRadius: 0.165,
+  ringOuterRadius: 0.215,
+  haloOuterRadius: 0.265,
+  hitRadius: 0.35,
+} as const;
+export const HINGE_MIN_TARGET_RADIUS_PX = 12;
+
 const JOINT_IDS_DATA_KEY = 'puppetJointIds';
 const pinRotation = new THREE.Quaternion().setFromAxisAngle(
   new THREE.Vector3(1, 0, 0),
   Math.PI / 2,
 );
 const washerRotation = new THREE.Quaternion();
+
+/** The yellow hinge core: a short cylinder whose round face looks at the 2.5D camera. */
+export const createHingeCoreGeometry = () => new THREE.CylinderGeometry(
+  HINGE_DIMENSIONS.coreRadius,
+  HINGE_DIMENSIONS.coreRadius,
+  HINGE_DIMENSIONS.coreDepth,
+  32,
+);
+
+/** The ink ring and white halo around the core, as one flat vertex-colored annulus. */
+export const createHingeRingGeometry = (segments = 48) => {
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+  const band = (inner: number, outer: number, color: THREE.Color) => {
+    const base = positions.length / 3;
+    for (let index = 0; index <= segments; index += 1) {
+      const angle = (index / segments) * Math.PI * 2;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      positions.push(inner * cos, inner * sin, 0, outer * cos, outer * sin, 0);
+      colors.push(color.r, color.g, color.b, color.r, color.g, color.b);
+    }
+    for (let index = 0; index < segments; index += 1) {
+      const vertex = base + index * 2;
+      indices.push(vertex, vertex + 1, vertex + 2, vertex + 1, vertex + 3, vertex + 2);
+    }
+  };
+  band(HINGE_DIMENSIONS.ringInnerRadius, HINGE_DIMENSIONS.ringOuterRadius, new THREE.Color(HINGE_COLORS.ring));
+  band(HINGE_DIMENSIONS.ringOuterRadius, HINGE_DIMENSIONS.haloOuterRadius, new THREE.Color(HINGE_COLORS.halo));
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(indices);
+  geometry.computeBoundingSphere();
+  return geometry;
+};
+
+const jointInstances = (
+  name: string,
+  geometry: THREE.BufferGeometry,
+  material: THREE.Material,
+  jointIds: readonly string[],
+) => {
+  const mesh = new THREE.InstancedMesh(geometry, material, jointIds.length);
+  mesh.name = name;
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.frustumCulled = false;
+  mesh.userData[JOINT_IDS_DATA_KEY] = [...jointIds];
+  return mesh;
+};
 
 export const createPuppetJointHardwareInstances = ({
   jointIds,
@@ -32,29 +100,11 @@ export const createPuppetJointHardwareInstances = ({
   washerGeometry: THREE.BufferGeometry;
   pinMaterial: THREE.Material;
   washerMaterial: THREE.Material;
-}): PuppetJointHardwareInstances => {
-  const pins = new THREE.InstancedMesh(
-    pinGeometry,
-    pinMaterial,
-    jointIds.length,
-  );
-  pins.name = 'skeleton-pins-instanced';
-  pins.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  pins.frustumCulled = false;
-  pins.userData[JOINT_IDS_DATA_KEY] = [...jointIds];
-
-  const washers = new THREE.InstancedMesh(
-    washerGeometry,
-    washerMaterial,
-    jointIds.length,
-  );
-  washers.name = 'skeleton-washers-instanced';
-  washers.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  washers.frustumCulled = false;
-  washers.userData[JOINT_IDS_DATA_KEY] = [...jointIds];
-
-  return { pins, washers, jointIds: [...jointIds] };
-};
+}): PuppetJointHardwareInstances => ({
+  pins: jointInstances('skeleton-pins-instanced', pinGeometry, pinMaterial, jointIds),
+  washers: jointInstances('skeleton-washers-instanced', washerGeometry, washerMaterial, jointIds),
+  jointIds: [...jointIds],
+});
 
 export const updatePuppetJointHardwareInstances = ({
   hardware,
@@ -93,12 +143,91 @@ export const updatePuppetJointHardwareInstances = ({
     matrix.compose(position, washerRotation, scale);
     hardware.washers.setMatrixAt(instanceIndex, matrix);
   });
-  hardware.pins.instanceMatrix.needsUpdate = true;
-  hardware.washers.instanceMatrix.needsUpdate = true;
-  hardware.pins.boundingBox = null;
-  hardware.pins.boundingSphere = null;
-  hardware.washers.boundingBox = null;
-  hardware.washers.boundingSphere = null;
+  for (const mesh of [hardware.pins, hardware.washers]) {
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.boundingBox = null;
+    mesh.boundingSphere = null;
+  }
+};
+
+/**
+ * Each visible hinge as drawn on screen: its center in px from the canvas's
+ * top-left corner and its press-target radius in px (the hit radius projected
+ * from the hinge ring, before any minimum).
+ */
+export const projectPuppetJoints = ({
+  hardware,
+  camera,
+  size,
+}: {
+  hardware: PuppetJointHardwareInstances;
+  camera: THREE.Camera;
+  size: { width: number; height: number };
+}) => {
+  const rings = hardware.washers;
+  rings.updateWorldMatrix(true, false);
+  camera.updateMatrixWorld();
+  const worldScale = new THREE.Vector3().setFromMatrixScale(rings.matrixWorld).x;
+  // Offset across the view so the projected target stays round in every camera.
+  const cameraRight = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+  const instance = new THREE.Matrix4();
+  const center = new THREE.Vector3();
+  const rim = new THREE.Vector3();
+  const axis = new THREE.Vector3();
+  const toScreen = (point: THREE.Vector3) => {
+    point.project(camera);
+    return {
+      x: ((point.x + 1) / 2) * size.width,
+      y: ((1 - point.y) / 2) * size.height,
+      inView: point.z >= -1 && point.z <= 1,
+    };
+  };
+  return hardware.jointIds.flatMap((jointId, index) => {
+    rings.getMatrixAt(index, instance);
+    // Hidden joints keep a zero-scale matrix; Matrix4.decompose would report scale 1 for it.
+    const instanceScale = axis.setFromMatrixColumn(instance, 0).length();
+    if (instanceScale === 0) return [];
+    center.setFromMatrixPosition(instance).applyMatrix4(rings.matrixWorld);
+    rim.copy(center).addScaledVector(cameraRight, HINGE_DIMENSIONS.hitRadius * instanceScale * worldScale);
+    const centerOnScreen = toScreen(center);
+    if (!centerOnScreen.inView) return [];
+    const rimOnScreen = toScreen(rim);
+    return [{
+      jointId,
+      x: centerOnScreen.x,
+      y: centerOnScreen.y,
+      radiusPx: Math.hypot(rimOnScreen.x - centerOnScreen.x, rimOnScreen.y - centerOnScreen.y),
+    }];
+  });
+};
+
+/**
+ * The joint whose press target holds the pointer, measured on screen: within
+ * the projected hit radius and never less than `minRadiusPx`. Where
+ * neighboring targets overlap, the hinge center nearest the pointer wins
+ * (DESIGN.md, Hinges). `pointer` is in px from the canvas's top-left corner.
+ */
+export const nearestPuppetJointOnScreen = ({
+  hardware,
+  camera,
+  pointer,
+  size,
+  minRadiusPx = HINGE_MIN_TARGET_RADIUS_PX,
+}: {
+  hardware: PuppetJointHardwareInstances;
+  camera: THREE.Camera;
+  pointer: { x: number; y: number };
+  size: { width: number; height: number };
+  minRadiusPx?: number;
+}) => {
+  let nearest: { jointId: string; distance: number } | undefined;
+  for (const joint of projectPuppetJoints({ hardware, camera, size })) {
+    const distance = Math.hypot(pointer.x - joint.x, pointer.y - joint.y);
+    if (distance <= Math.max(minRadiusPx, joint.radiusPx) && (!nearest || distance < nearest.distance)) {
+      nearest = { jointId: joint.jointId, distance };
+    }
+  }
+  return nearest?.jointId;
 };
 
 export const puppetJointIdForInstance = (

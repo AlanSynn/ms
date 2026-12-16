@@ -715,9 +715,9 @@
       .design-foundry-context-layer { position: absolute; inset: 0; z-index: 18; pointer-events: none; }
       .design-foundry-context-layer .three-puppet-overlay { z-index: 18; pointer-events: auto; }
       .design-foundry-context-layer .three-puppet-host, .design-foundry-context-layer .three-puppet-canvas { pointer-events: auto; }
-      .foundry-param-handle { pointer-events: auto; cursor: grab; }
-      .foundry-param-handle.is-draggable:hover { fill: var(--ms-accent-soft); stroke-width: 4; }
-      .foundry-param-handle.is-draggable:active { cursor: grabbing; }
+      .foundry-param-handle, .foundry-param-hit { pointer-events: auto; cursor: grab; }
+      .foundry-param-handle.is-draggable:hover { stroke: var(--ms-accent); stroke-width: 3; }
+      .foundry-param-handle.is-draggable:active, .foundry-param-hit:active { cursor: grabbing; }
       .foundry-param-handle.is-locked { pointer-events: none; opacity: .75; }
       .foundry-param-label { pointer-events: none; fill: var(--ms-text); font-size: 13px; font-weight: 800; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
       .foundry-three-scene-state { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }

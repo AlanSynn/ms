@@ -120,7 +120,8 @@ import {
 import { FoundryThreeObjectPool } from "./foundryThreeObjectPool";
 import { renderFoundryDynamicLayers } from "./foundryThreeRenderLayers";
 import { foundryRenderedInventory } from "./foundryRenderInventory";
-import { SCENE_BACKGROUND } from "../../../utils/sceneColors";
+import { PATH_COLORS, SCENE_BACKGROUND } from "../../../utils/sceneColors";
+import { createPathBandMaterial, createPathRibbons } from "../../../runtime/render/pathCasing";
 import {
   foundryAssemblyPinContract,
   foundryAssemblyPinPoints,
@@ -430,6 +431,30 @@ const foundryAutomataMaterial = (
   return material;
 };
 
+/**
+ * Path ribbon widths are screen px at the front view's nominal scale (about
+ * 50px per scene unit); the bands sit a small z lift apart so the depth test
+ * stacks them under the path line.
+ */
+const FOUNDRY_PATH_WORLD_PER_PX = 1 / 50;
+const FOUNDRY_PATH_BAND_Z_LIFT = 0.004;
+const FOUNDRY_PATH_BAND_COLORS = {
+  edge: PATH_COLORS.edge,
+  casing: PATH_COLORS.casing,
+  core: PATH_COLORS.core,
+  dim: PATH_COLORS.dim,
+} as const;
+
+const foundryPathBandMaterial = (
+  band: keyof typeof FOUNDRY_PATH_BAND_COLORS,
+  materialCache: Map<string, THREE.Material>,
+) => cachedThreeResource(
+  materialCache,
+  `automata-path-band:${band}`,
+  () => createPathBandMaterial(FOUNDRY_PATH_BAND_COLORS[band], { depthTest: true }),
+  FOUNDRY_CACHE_MARKER,
+);
+
 const foundryArtworkOptions = (owner: ArtworkSurfaceOwner, outline: Point[], holes: readonly CharacterFabricationHole[] = []) => ({
   targetFrame: artworkSurfaceFrame(owner, outline),
   clip: outline.length >= 3 ? { kind: "contour" as const, points: outline,
@@ -721,7 +746,10 @@ const renderFoundryAutomataContext = ({
 
     if (topologyRefs?.pathTopologyKey !== pathTopologyKey) {
       [...automataRoot.children].forEach(child => {
-        if (!child.name.startsWith("foundry-automata-path-")) return;
+        if (
+          !child.name.startsWith("foundry-automata-path-") &&
+          !child.name.startsWith("foundry-automata-casing-")
+        ) return;
         child.removeFromParent();
         disposeFoundryThreeObject(child);
       });
@@ -736,10 +764,25 @@ const renderFoundryAutomataContext = ({
             : points;
         const line = new THREE.Line(
           new THREE.BufferGeometry().setFromPoints(linePoints),
-          foundryAutomataMaterial("#8b5cf6", 0.62, materialCache),
+          foundryAutomataMaterial(PATH_COLORS.dim, 0.62, materialCache),
         );
         line.name = `foundry-automata-path-${path.id}`;
         automataRoot?.add(line);
+        // The cased road under the line (DESIGN.md, Paths): ink edge, white band, violet core.
+        const casing = new THREE.Group();
+        casing.name = `foundry-automata-casing-${path.id}`;
+        casing.add(...createPathRibbons({
+          name: casing.name,
+          points: linePoints,
+          worldPerPx: FOUNDRY_PATH_WORLD_PER_PX,
+          materials: {
+            edge: foundryPathBandMaterial("edge", materialCache),
+            casing: foundryPathBandMaterial("casing", materialCache),
+            core: foundryPathBandMaterial("dim", materialCache),
+          },
+          zLift: FOUNDRY_PATH_BAND_Z_LIFT,
+        }));
+        automataRoot?.add(casing);
       });
     }
   }
@@ -811,13 +854,20 @@ const renderFoundryAutomataContext = ({
       `foundry-automata-path-${path.id}`,
     ) as THREE.Line | undefined;
     if (!line) return;
+    const selectedPath = path.id === context.selectedPathId;
     line.visible = path.visible !== false;
     line.position.z = baseZ + 0.36;
     line.material = foundryAutomataMaterial(
-        path.id === context.selectedPathId ? "#7c3aed" : "#8b5cf6",
-        path.id === context.selectedPathId ? 0.94 : 0.62,
+      selectedPath ? PATH_COLORS.core : PATH_COLORS.dim,
+      selectedPath ? 0.94 : 0.62,
       materialCache,
     );
+    const casing = automataRoot?.getObjectByName(`foundry-automata-casing-${path.id}`);
+    if (!casing) return;
+    casing.visible = line.visible;
+    casing.position.z = line.position.z - 3 * FOUNDRY_PATH_BAND_Z_LIFT;
+    const core = casing.children[2] as THREE.Mesh | undefined;
+    if (core) core.material = foundryPathBandMaterial(selectedPath ? "core" : "dim", materialCache);
   });
   if (automataRoot) automataRoot.visible = true;
   return topologyChanged;

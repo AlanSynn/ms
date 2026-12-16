@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
   captureFoundryGesturePlayback,
   createPostPaintFoundryGestureCommit,
+  FOUNDRY_HINGE_HANDLE,
+  nearestFoundryHandle,
   foundryMechanismForHandleGesture,
   isExpectedFoundryGestureProjectChange,
   retainFoundryGestureAnalysis,
@@ -401,6 +403,27 @@ assert.equal(
   ),
   false,
   'a replacement Foundry prop is never mistaken for the expected gesture commit',
+);
+
+// Draggable pivots are hinges with a press target at least 24px across (DESIGN.md, Hinges).
+assert(FOUNDRY_HINGE_HANDLE.haloRadius * 2 >= 24, 'a Foundry pivot press target is at least 24px across');
+assert(
+  FOUNDRY_HINGE_HANDLE.haloRadius > FOUNDRY_HINGE_HANDLE.coreRadius + FOUNDRY_HINGE_HANDLE.ringWidth / 2,
+  'the white halo shows outside the ink ring',
+);
+const pivotHandles = [
+  { id: 'M', screen: { x: 0, y: 0 }, draggable: true },
+  { id: 'A', screen: { x: 0, y: 0 }, draggable: false },
+  { id: 'B', screen: { x: 20, y: 0 }, draggable: true },
+] as const;
+assert.equal(nearestFoundryHandle(pivotHandles, { x: 8, y: 0 }), 'M', 'the nearer pivot wins where targets overlap');
+assert.equal(nearestFoundryHandle(pivotHandles, { x: 11, y: 0 }), 'B', 'a press past the midpoint reaches the other pivot');
+assert.equal(nearestFoundryHandle(pivotHandles, { x: -12.5, y: 0 }), 'M', 'the halo edge still reaches a lone pivot');
+assert.equal(nearestFoundryHandle(pivotHandles, { x: -13.5, y: 0 }), undefined, 'a press beyond the halo reaches no pivot');
+assert.equal(
+  nearestFoundryHandle([pivotHandles[1]], { x: 0, y: 0 }),
+  undefined,
+  'a locked pivot never takes a press',
 );
 
 console.log('Foundry handle gesture contract ok');
