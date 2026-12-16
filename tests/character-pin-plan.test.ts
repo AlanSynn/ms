@@ -23,17 +23,23 @@ const hashes = Object.fromEntries(Object.entries(fixtures).map(([name, project])
 ]));
 // Captured before extracting the canonical pin projection. The complete build
 // section must retain pin order, world coordinates, stacks, art, and step refs.
+// Unrounded coordinates hash differently by platform: the first entry is macOS
+// arm64 and the second Linux x86_64 (CI, bun 1.3.14).
+// Recomputed on both for the rainbow-pop starter colors (DESIGN.md, Character
+// parts): only part fill colors changed. With the old colors put back, each
+// platform reproduces its previous hash (sample 70a837c4…/4af97ae4…, varied
+// b2551d59…/3b48decd…, single 4a96d7e2…).
 const expectedHashes = {
   empty: ['33fa7d046760cd91ccfd3c878253bf06833067839a35d0f4d94aff03ade47b00'],
   sample: [
-    '70a837c432f20ad2276bb3a9f16c24508f4059317daa570e70bd8b07d2e12b78',
-    '4af97ae476e4d76f2f5d7828cabf209af06809a9c27e348b24f16f555aa862a0',
+    'c21d95a19082b329dd57c2524c0a2b8807afdc38b501450f08af7b0f577e592b',
+    '4211611b533cdc84c319a3ae88eb896fd8f21dbf32b5fe21fa57331b12cfd65b',
   ],
   varied: [
-    'b2551d5952da4a819cf5a00fe982cfda765fc81a87d3f110f5cf3f742b6ac610',
-    '3b48decd3913dc69c3dbcef4e245eef21a62a0e8158e08fdd66b8c688a701e99',
+    'd8185a8d08d000f6b96d8780ad002a28a749cf65f37ad502300da7ae76a69299',
+    '69a469310494636c699356736246d2172efbd22e74acf5e74ea961ed2960d2cf',
   ],
-  single: ['4a96d7e2a3f32a21e98972d1ceaa24b22649caaa00ec6b1e494fd6d6951e095e'],
+  single: ['4a70305a93179c4554a530baa868bec68a141ca6706f5c14228a125d48d5f472'],
   noSkeleton: ['33fa7d046760cd91ccfd3c878253bf06833067839a35d0f4d94aff03ade47b00'],
 };
 for (const [name, actual] of Object.entries(hashes)) {

@@ -39,12 +39,17 @@ type GoldenHash = string | readonly string[];
 // i/count closed resample, fit phase (0), linkage geometry, and full-cycle
 // generatedPath quality stay unchanged; only wraparound tangent metadata is
 // corrected (RMS/max 19.7923/90.0251 -> 7.2569/35.3532 degrees).
+// Recomputed again for the rainbow-pop starter colors (DESIGN.md, Character
+// parts): only animated part fillColor and texture fill changed. With the old
+// colors put back, the model reproduces the previous goldens (f233cafc…,
+// e2bc2736…, 593e59e7…, bebdeb10…, 42c6f2c0…), and the mechanism hashes
+// below are unchanged.
 const expectedHashes = new Map<number, GoldenHash>([
-  [0, 'f233cafc81f090568d7068c4ddff6cf5c7a95d028f6a8fee1598f99ecb195102'],
-  [0.37, 'e2bc2736f181a654c550988be159e3f367d1abe3ec1c64799a0f3bf965140c33'],
-  [1.2, '593e59e7491d17f1d5e18913dee6a1b01d454f4db72ee4f15c4afc65073d3ccb'],
-  [3.14, 'bebdeb10fdffd649712f8dc64e9372663de09cc27d1fda6d7222e7734d6cf8ff'],
-  [5.9, '42c6f2c01d5091c37d346f4f27013961db2cc7000f8706a14a47c21796076040'],
+  [0, '1342452cc38a8aa9c1f5b23c226d3ee2c32cc3af3f21ce5aa300b9c9ab18a8e7'],
+  [0.37, '9ea136d53648f2d9a65fbf841efb3a1316725211af3618333f076c5d0cf3adb9'],
+  [1.2, 'fd3e84526ef833885aab1d4527d4a1ac973c1e0dd5fe24c096498b530968db2f'],
+  [3.14, 'cd236e92759179f6ca845f203183a0b7e784e50fb3095319f342c3e2bd679e60'],
+  [5.9, 'e32a128c05e1dac82c6490eafc89d627b79c3206e67a4f11423acee9abb63b5e'],
 ]);
 
 // Isolated HEAD 00ce602 motion/scene modules reproduce all five prior goldens.

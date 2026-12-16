@@ -68,6 +68,7 @@ import { generateSmartConfig, mutateConfig, OPTIMIZER_MECHANISM_TYPES } from '..
 import { isBoardFixedCoordRole, normalizeGearLinkageToReference, normalizeGearTrainToFabrication, normalizeMechanismToFabricationSet, normalizeMechanismToReference, REFERENCE_DEFAULTS, REFERENCE_EXPORT_READY_TYPES, REFERENCE_FOUNDRY_TYPES, REFERENCE_MECHANISM_RECIPES, referenceRecipeForType } from '../utils/mechanismReference';
 import type { AppStage, BodyPartLayer, FoundryExportPackage, MechanismConfig, MechanismType, Point, ProjectAction, ProjectState, SceneObject } from '../types';
 import { projectStateFromPortableDocument, serializeProjectCompact } from '../utils/projectSerialization';
+import { STARTER_PART_COLORS } from '../utils/sceneColors';
 
 const deserializePortableProject = (project: ProjectState) =>
   projectStateFromPortableDocument(JSON.parse(serializeProject(project))) as ProjectState;
@@ -1257,7 +1258,26 @@ assert(Object.keys(sample.skeleton?.joints ?? {}).length >= 17, 'sample placehol
 for (const requiredPartId of ['left_arm_upper', 'left_arm_lower', 'left_hand_part', 'right_arm_upper', 'right_arm_lower', 'right_hand_part', 'left_leg_upper', 'left_leg_lower', 'left_foot_part', 'right_leg_upper', 'right_leg_lower', 'right_foot_part']) {
   assert(requiredPartId in sample.parts, `humanoid starter includes ${requiredPartId}`);
 }
-assert(sample.partOrder.every(id => ['#cbd5e1', '#e2e8f0', '#b6c2d2', '#d1d5db', '#94a3b8'].includes(sample.parts[id].fillColor)), 'sample character uses muted placeholder part colors');
+// New starters color parts by body role in the rainbow-pop palette (DESIGN.md, Character parts).
+const STARTER_PART_ROLES: Record<string, keyof typeof STARTER_PART_COLORS> = {
+  torso: 'torso',
+  head: 'head',
+  left_arm_upper: 'arm', left_arm_lower: 'arm', right_arm_upper: 'arm', right_arm_lower: 'arm',
+  left_hand_part: 'hand', right_hand_part: 'hand',
+  left_leg_upper: 'leg', left_leg_lower: 'leg', right_leg_upper: 'leg', right_leg_lower: 'leg',
+  left_foot_part: 'foot', right_foot_part: 'foot',
+};
+for (const [label, starter] of [
+  ['sample', sample],
+  ['sample without mechanism', createSampleProject()],
+  ...CLASSROOM_LESSONS.map(lesson => [`lesson ${lesson.id}`, createLessonProject(lesson.id)] as const),
+] as const) {
+  assert.deepEqual([...starter.partOrder].sort(), Object.keys(STARTER_PART_ROLES).sort(), `${label} starter has exactly the fourteen role-colored parts`);
+  for (const partId of starter.partOrder) {
+    const role = STARTER_PART_ROLES[partId];
+    assert.equal(starter.parts[partId].fillColor, STARTER_PART_COLORS[role], `${label} ${partId} uses the rainbow-pop ${role} color`);
+  }
+}
 assert.equal(sample.mechanisms[0].targetAnchorJointId, 'right_hand', 'sample waving arm drives the hand, not the shoulder root');
 assert.deepEqual(motionAnchorJointIds(sample, 'right_arm_lower'), ['right_elbow', 'right_hand'], 'IK handle choices stay inside the selected lower-limb part');
 assert.deepEqual(motionChainRootJointIds(sample, 'right_arm_lower', 'right_hand'), ['right_shoulder', 'right_elbow', 'right_hand'], 'IK chain root choices expose every ancestor from part root to handle');
@@ -1730,8 +1750,11 @@ assert.deepEqual(
     // Fabrication-derived hashes recomputed after explicit closed target
     // tangents: i/count sampling, phase (0), linkage geometry, and generated
     // trace stay unchanged; only tangent fit metadata uses the wraparound seam.
-    project: 'd58816fe6994c597ef66357f1af5fcd580a75d5f8b279a02ede8137a47eda32e',
-    lesson: '9691144254dd9c16182c234b4190411ec844a4ae74147dc635baf692ab6230f1',
+    // Intentional: new starters color parts by body role (rainbow pop, DESIGN.md Character parts).
+    // Only part fillColor and the fill inside each generated texture changed; putting the old colors
+    // back reproduces the previous hashes d58816fe… and 9691144…, and every other hash is unchanged.
+    project: 'ecf71771e391f0f85be8c121603e734d64fbb77c408b6e462b83d86fb8fad59d',
+    lesson: 'dc595b9553a47e816fea7b9b2d841f67af8eaacf0e39b67caacafb1b3e3dee59',
     mechanismSnapshot: '37f4345d7cdae9eb3d0eae8e3f6cba55765ab431dae7a5e54db63bb4f114c138',
     allMechanismSnapshots: '16a8a3b3c54f3352926b56a69ce65da46a027d993eb44556ba3705ab5ee18f09',
     sceneProjection: '8fa994be010363338cfdb6260a1edd9ee3ead5140b6309204eae084af4985d55',

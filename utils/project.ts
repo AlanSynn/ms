@@ -29,6 +29,7 @@ import { validatePhysicalOutline } from './shapeEditing';
 import { DEFAULT_CLASSROOM_ASSESSMENT_KEY, normalizeClassroomAssessmentKey } from './classroomContent';
 import { DEFAULT_RENDER_PERFORMANCE_PRESET } from './sessionSettings';
 import { APP_STATE_VERSION, projectStateFromPortableDocument, serializeProject } from './projectSerialization';
+import { STARTER_PART_COLORS } from './sceneColors';
 import {
     mechanismOutputBindings,
     mechanismWithOutputBindings,
@@ -659,21 +660,22 @@ export const createEmptyProject = (): ProjectState => ({
 export const createSampleProject = (options: { includeMechanism?: boolean } = {}): ProjectState => {
     const includeMechanism = options.includeMechanism ?? false;
     const skeleton = defaultSkeleton();
+    // New starters color parts by body role in the rainbow-pop palette (DESIGN.md, Character parts).
     const partsArray = [
-        part('torso', 'Torso', 'torso', { x: 0, y: 12, rotation: 0, scale: 1 }, { width: 132, height: 220 }, '#cbd5e1', 0, 'torso'),
-        part('head', 'Head', 'neck', { x: 0, y: 152, rotation: 0, scale: 1 }, { width: 78, height: 78 }, '#e2e8f0', 5, 'head'),
-        part('left_arm_upper', 'Left upper arm', 'left_shoulder', { x: -80, y: 56, rotation: -20, scale: 1 }, { width: 44, height: 104 }, '#b6c2d2', 3, 'limb'),
-        part('left_arm_lower', 'Left lower arm', 'left_elbow', { x: -116, y: -10, rotation: -18, scale: 1 }, { width: 42, height: 104 }, '#b6c2d2', 3, 'limb'),
-        part('left_hand_part', 'Left hand', 'left_hand', { x: -134, y: -54, rotation: -18, scale: 1 }, { width: 40, height: 42 }, '#d1d5db', 4, 'hand'),
-        part('right_arm_upper', 'Right upper arm', 'right_shoulder', { x: 80, y: 56, rotation: 20, scale: 1 }, { width: 44, height: 104 }, '#b6c2d2', 3, 'limb'),
-        part('right_arm_lower', 'Right lower arm', 'right_elbow', { x: 116, y: -10, rotation: 18, scale: 1 }, { width: 42, height: 104 }, '#b6c2d2', 3, 'limb'),
-        part('right_hand_part', 'Right hand', 'right_hand', { x: 134, y: -54, rotation: 18, scale: 1 }, { width: 40, height: 42 }, '#d1d5db', 4, 'hand'),
-        part('left_leg_upper', 'Left upper leg', 'left_hip', { x: -42, y: -114, rotation: -8, scale: 1 }, { width: 48, height: 108 }, '#94a3b8', 1, 'limb'),
-        part('left_leg_lower', 'Left lower leg', 'left_knee', { x: -60, y: -194, rotation: -8, scale: 1 }, { width: 48, height: 112 }, '#94a3b8', 1, 'limb'),
-        part('left_foot_part', 'Left foot', 'left_foot', { x: -82, y: -238, rotation: -8, scale: 1 }, { width: 66, height: 58 }, '#94a3b8', 2, 'foot'),
-        part('right_leg_upper', 'Right upper leg', 'right_hip', { x: 42, y: -114, rotation: 8, scale: 1 }, { width: 48, height: 108 }, '#94a3b8', 1, 'limb'),
-        part('right_leg_lower', 'Right lower leg', 'right_knee', { x: 60, y: -194, rotation: 8, scale: 1 }, { width: 48, height: 112 }, '#94a3b8', 1, 'limb'),
-        part('right_foot_part', 'Right foot', 'right_foot', { x: 82, y: -238, rotation: 8, scale: 1 }, { width: 66, height: 58 }, '#94a3b8', 2, 'foot')
+        part('torso', 'Torso', 'torso', { x: 0, y: 12, rotation: 0, scale: 1 }, { width: 132, height: 220 }, STARTER_PART_COLORS.torso, 0, 'torso'),
+        part('head', 'Head', 'neck', { x: 0, y: 152, rotation: 0, scale: 1 }, { width: 78, height: 78 }, STARTER_PART_COLORS.head, 5, 'head'),
+        part('left_arm_upper', 'Left upper arm', 'left_shoulder', { x: -80, y: 56, rotation: -20, scale: 1 }, { width: 44, height: 104 }, STARTER_PART_COLORS.arm, 3, 'limb'),
+        part('left_arm_lower', 'Left lower arm', 'left_elbow', { x: -116, y: -10, rotation: -18, scale: 1 }, { width: 42, height: 104 }, STARTER_PART_COLORS.arm, 3, 'limb'),
+        part('left_hand_part', 'Left hand', 'left_hand', { x: -134, y: -54, rotation: -18, scale: 1 }, { width: 40, height: 42 }, STARTER_PART_COLORS.hand, 4, 'hand'),
+        part('right_arm_upper', 'Right upper arm', 'right_shoulder', { x: 80, y: 56, rotation: 20, scale: 1 }, { width: 44, height: 104 }, STARTER_PART_COLORS.arm, 3, 'limb'),
+        part('right_arm_lower', 'Right lower arm', 'right_elbow', { x: 116, y: -10, rotation: 18, scale: 1 }, { width: 42, height: 104 }, STARTER_PART_COLORS.arm, 3, 'limb'),
+        part('right_hand_part', 'Right hand', 'right_hand', { x: 134, y: -54, rotation: 18, scale: 1 }, { width: 40, height: 42 }, STARTER_PART_COLORS.hand, 4, 'hand'),
+        part('left_leg_upper', 'Left upper leg', 'left_hip', { x: -42, y: -114, rotation: -8, scale: 1 }, { width: 48, height: 108 }, STARTER_PART_COLORS.leg, 1, 'limb'),
+        part('left_leg_lower', 'Left lower leg', 'left_knee', { x: -60, y: -194, rotation: -8, scale: 1 }, { width: 48, height: 112 }, STARTER_PART_COLORS.leg, 1, 'limb'),
+        part('left_foot_part', 'Left foot', 'left_foot', { x: -82, y: -238, rotation: -8, scale: 1 }, { width: 66, height: 58 }, STARTER_PART_COLORS.foot, 2, 'foot'),
+        part('right_leg_upper', 'Right upper leg', 'right_hip', { x: 42, y: -114, rotation: 8, scale: 1 }, { width: 48, height: 108 }, STARTER_PART_COLORS.leg, 1, 'limb'),
+        part('right_leg_lower', 'Right lower leg', 'right_knee', { x: 60, y: -194, rotation: 8, scale: 1 }, { width: 48, height: 112 }, STARTER_PART_COLORS.leg, 1, 'limb'),
+        part('right_foot_part', 'Right foot', 'right_foot', { x: 82, y: -238, rotation: 8, scale: 1 }, { width: 66, height: 58 }, STARTER_PART_COLORS.foot, 2, 'foot')
     ].map(p => ({ ...p, localPivotOffset: localPivotOffsetForScene(p, skeleton.joints[p.anchorJointId]?.position ?? p.transform), localPivotJointId: p.anchorJointId }));
     const mechanisms = includeMechanism ? [createDefaultMechanism('4bar', 'mech-1')] : [];
     if (mechanisms[0]) {
