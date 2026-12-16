@@ -86,13 +86,14 @@ export default defineConfig(() => {
       target: process.env.TAURI_PLATFORM == 'windows' ? 'chrome105' : 'es2022',
       minify: process.env.TAURI_DEBUG ? false : 'esbuild' as const,
       sourcemap: !!process.env.TAURI_DEBUG,
-      // Group startup copy catalogs so shared words compress together.
+      // Group startup copy catalogs so shared words compress together. The release
+      // note catalog is excluded: it loads with the What's new panel, not at startup.
       rolldownOptions: {
         output: {
           codeSplitting: {
             groups: [{
               name: 'app-copy',
-              test: /[\\/]utils[\\/](?:appCommands|classroomContent|contextHelp|releaseNotes)\.ts$/,
+              test: /[\\/]utils[\\/](?:appCommands|classroomContent|contextHelp)\.ts$/,
             }],
           },
         },

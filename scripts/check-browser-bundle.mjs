@@ -42,6 +42,15 @@ const coreJsGzipBytes = (await Promise.all(coreFiles.map(compressedBytes)))
 const entryJsGzipBytes = (
   await Promise.all(entryCoreFiles.map(compressedBytes))
 ).reduce((sum, bytes) => sum + bytes, 0);
+// Release-note titles, sentences, and screenshots load with the What's new
+// panel; startup carries only utils/releaseNoteIndex.ts. Catalog image paths
+// in a core file mean the catalog leaked into the startup bundle.
+const releaseCatalogCoreFiles = [];
+for (const file of coreFiles) {
+  if ((await readFile(file, 'utf8')).includes('release-notes/')) {
+    releaseCatalogCoreFiles.push(file.slice(DIST.length + 1));
+  }
+}
 
 const htmlPath = join(DIST, 'index.html');
 const html = await readFile(htmlPath, 'utf8');
@@ -107,6 +116,11 @@ const report = {
     limitBytes: SHELL_COMPRESSED_LIMIT_BYTES,
     passed: shellCompressedBytes <= SHELL_COMPRESSED_LIMIT_BYTES,
   },
+  releaseCatalog: {
+    basis: 'core files that contain release-note image paths',
+    coreFiles: releaseCatalogCoreFiles,
+    passed: releaseCatalogCoreFiles.length === 0,
+  },
   optionalJs: {
     basis: 'emitted JavaScript outside the recursive static-import closure',
     files: optionalJs,
@@ -121,5 +135,6 @@ console.log(JSON.stringify(report, null, 2));
 if (
   !report.coreJs.passed ||
   !report.initialShell.passed ||
+  !report.releaseCatalog.passed ||
   !report.optionalJs.passed
 ) process.exit(1);

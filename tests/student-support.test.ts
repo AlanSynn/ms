@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createReleaseReadState, RELEASE_READ_KEY } from '../utils/releaseReadState';
 import { RELEASE_NOTES, releaseImageUrl, releaseNoteForVersion, releaseNotesForVersion, type ReleaseNote } from '../utils/releaseNotes';
+import { RELEASE_NOTE_INDEX } from '../utils/releaseNoteIndex';
 import { feedbackEndpointIsValid, postFeedback, screenshotBase64, validFeedbackResponse } from '../utils/feedbackClient';
 import { feedbackPayloadDigest, type FeedbackPayload } from '../shared/feedbackProtocol';
 import { APP_COMMANDS } from '../utils/appCommands';
@@ -84,6 +85,11 @@ assert(readFileSync('public/release-notes/classroom-return-v1.png').byteLength >
 assert.equal(RELEASE_NOTES.find(entry => entry.id === 'release-history-v1')?.highlights[0].text,
   "Open What's new any time to read earlier updates.");
 assert.equal(RELEASE_NOTES.length, new Set(RELEASE_NOTES.map(entry => entry.id)).size);
+assert.deepEqual(RELEASE_NOTE_INDEX, RELEASE_NOTES.map(({ id, version }) => ({ id, version })),
+  'the startup index lists every bundled note with the same ID, version, and order');
+const releaseNotesHookSource = readFileSync('hooks/useReleaseNotes.ts', 'utf8');
+assert(releaseNotesHookSource.includes("from '../utils/releaseNoteIndex'") && !releaseNotesHookSource.includes("utils/releaseNotes'"),
+  'startup decides New from the release index; the catalog loads with the What\'s new panel');
 // Owner instruction is required to change this grandfather list: published text-only content stays intact,
 // while every newly added highlight must carry a real bundled screenshot.
 const textOnlyGrandfather = new Set([

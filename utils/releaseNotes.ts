@@ -1,4 +1,5 @@
 import type { FeatureId } from './featureDestinations';
+import { releasesUpTo, type ReleaseNoteRef } from './releaseNoteIndex';
 
 export type ReleaseHighlight = {
   title: string;
@@ -8,14 +9,13 @@ export type ReleaseHighlight = {
   // four archived text-only exceptions pinned by the support contract test.
   image?: { path: string; alt: string };
 };
-export type ReleaseNote = {
-  id: string;
-  version: string;
+export type ReleaseNote = ReleaseNoteRef & {
   highlights: readonly ReleaseHighlight[];
 };
 
-// Append new entries; preserve published IDs, content, and assets unless the
-// owner explicitly requests removal. Older releases remain bundled and readable.
+// Append new entries here and add each ID and version to utils/releaseNoteIndex.ts.
+// Preserve published IDs, content, and assets unless the owner explicitly requests
+// removal. Older releases remain bundled and readable.
 // Versions record when an update shipped, not which build may display it.
 export const RELEASE_NOTES: readonly ReleaseNote[] = [{
   id: 'motioncraft-v1',
@@ -114,29 +114,11 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [{
   }],
 }];
 
-const versionParts = (version: string) => {
-  if (!/^[0-9]+[.][0-9]+[.][0-9]+$/.test(version)) return undefined;
-  const parts = version.split('.').map(Number);
-  return parts.every(Number.isSafeInteger) ? parts : undefined;
-};
-
-const compareVersions = (left: number[], right: number[]) =>
-  left[0] - right[0] || left[1] - right[1] || left[2] - right[2];
-
 /** All bundled stable releases available in this build, newest first. */
 export const releaseNotesForVersion = (
   version: string,
   entries: readonly ReleaseNote[] = RELEASE_NOTES,
-): readonly ReleaseNote[] => {
-  const current = versionParts(version);
-  if (!current) return [];
-  return entries
-    .map(entry => ({ entry, parts: versionParts(entry.version) }))
-    .filter((item): item is { entry: ReleaseNote; parts: number[] } =>
-      !!item.parts && compareVersions(item.parts, current) <= 0)
-    .sort((left, right) => compareVersions(right.parts, left.parts))
-    .map(({ entry }) => entry);
-};
+): readonly ReleaseNote[] => releasesUpTo(version, entries);
 
 export const releaseNoteForVersion = (
   version: string,
