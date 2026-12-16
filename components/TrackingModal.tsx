@@ -15,6 +15,7 @@ import {
 import { smoothTrackingPoints, trackingPointsToWorldPath } from '../utils/trackingPath';
 import { resolveRenderPerformancePolicy } from '../utils/renderPerformancePolicy';
 import { useModalDialog } from '../hooks/useModalDialog';
+import { ACTION_COLORS } from '../utils/sceneColors';
 
 interface TrackingModalProps {
     isOpen: boolean;
@@ -539,10 +540,10 @@ export const TrackingModal: React.FC<TrackingModalProps> = ({ isOpen, onClose, o
             ctx.beginPath();
             ctx.arc(pt.x * scaleX, pt.y * scaleY, radius, 0, Math.PI * 2);
             ctx.fillStyle = isDragging
-                ? '#0f449a'
+                ? ACTION_COLORS.press
                 : isHovered
-                    ? '#124eaf'
-                    : '#225ebf';
+                    ? ACTION_COLORS.hover
+                    : ACTION_COLORS.base;
             ctx.fill();
             ctx.strokeStyle = '#fff';
             ctx.lineWidth = 2;

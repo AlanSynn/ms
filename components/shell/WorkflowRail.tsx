@@ -15,7 +15,7 @@ export const WorkflowRail = ({ stage, goStage, onHome }: { stage: AppStage; goSt
     {STAGES.map(item => {
       const navItem = STAGE_PANE_NAV_ITEMS.find(nav => nav.target === item.id);
       return <button key={item.id} type="button" data-testid={`workflow-stage-${item.id}`} aria-label={item.label} aria-current={stage === item.id ? 'step' : undefined} onClick={() => goStage(item.id)} className={stage === item.id ? 'active' : ''}>
-        <span className="workflow-rail-mark" aria-hidden="true">{navItem && <StagePaneNavIcon icon={navItem.icon}/>}</span>
+        <span className="workflow-rail-mark" aria-hidden="true" style={{ background: `var(--ms-tile-${item.id})` }}>{navItem && <StagePaneNavIcon icon={navItem.icon}/>}</span>
         <span className="workflow-rail-short">{stageNavLabel(item.id) ?? item.label}</span>
         <span className="workflow-rail-full">{item.label}</span>
       </button>;

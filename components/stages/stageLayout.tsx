@@ -131,7 +131,7 @@ export const StageLeftSummary = ({ project, title, stage, goStage, children }: {
         </div>
         {goStage && showCompactNavigation && <nav className="stage-nav-compact">
             <div className="section-title">Flow</div>
-            {STAGE_PANE_NAV_ITEMS.map(item => <button key={item.ariaLabel} aria-label={item.ariaLabel} aria-current={item.activeStages.includes(stage) ? 'step' : undefined} className={linkClass(item.activeStages)} onClick={() => goStage(item.target)}><StagePaneNavIcon icon={item.icon}/> {item.label}</button>)}
+            {STAGE_PANE_NAV_ITEMS.map(item => <button key={item.ariaLabel} aria-label={item.ariaLabel} aria-current={item.activeStages.includes(stage) ? 'step' : undefined} className={linkClass(item.activeStages)} onClick={() => goStage(item.target)}><span className="stage-tile" aria-hidden="true" style={{ background: `var(--ms-tile-${item.target})` }}><StagePaneNavIcon icon={item.icon}/></span> {item.label}</button>)}
         </nav>}
         <div className="stage-workflow-block">
             <div className="section-title">{title}</div>

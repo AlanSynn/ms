@@ -120,6 +120,7 @@ import {
 import { FoundryThreeObjectPool } from "./foundryThreeObjectPool";
 import { renderFoundryDynamicLayers } from "./foundryThreeRenderLayers";
 import { foundryRenderedInventory } from "./foundryRenderInventory";
+import { SCENE_BACKGROUND } from "../../../utils/sceneColors";
 import {
   foundryAssemblyPinContract,
   foundryAssemblyPinPoints,
@@ -1834,7 +1835,7 @@ export const ThreeFoundryPreview = ({
     renderer.domElement.addEventListener("webglcontextrestored", handleContextRestored);
     host.appendChild(renderer.domElement);
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#f8f9fb");
+    scene.background = new THREE.Color(SCENE_BACKGROUND);
     const cam = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
     scene.add(new THREE.AmbientLight(0xffffff, 1.8));
     const key = new THREE.DirectionalLight(0xffffff, 2.2);

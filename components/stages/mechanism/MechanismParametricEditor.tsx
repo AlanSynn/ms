@@ -322,7 +322,7 @@ const CamProfileEditor = ({
         <path
           d={profilePath}
           fill="none"
-          stroke="#225ebf"
+          style={{ stroke: "var(--ms-accent)" }}
           strokeWidth="3"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -335,7 +335,7 @@ const CamProfileEditor = ({
             cy={sampleToY(value)}
             r={5}
             fill="#ffffff"
-            stroke="#225ebf"
+            style={{ stroke: "var(--ms-accent)" }}
             strokeWidth="2"
             onPointerDown={(event) => {
               event.preventDefault();

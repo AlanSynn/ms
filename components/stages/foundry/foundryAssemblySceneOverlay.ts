@@ -20,6 +20,7 @@ import {
   disposeFoundryThreeObject,
 } from "./foundryThreePrimitives";
 import { FoundryThreeObjectPool } from "./foundryThreeObjectPool";
+import { ACTION_COLORS } from "../../../utils/sceneColors";
 
 export type FoundryAssemblySceneFrame = AssemblySceneFrame;
 
@@ -44,7 +45,7 @@ type FoundryAssemblySceneOverlayOptions = {
   resourcePolicy: RepeatedGeometryPolicy;
 };
 
-const ACTIVE_COLOR = "#225ebf";
+const ACTIVE_COLOR = ACTION_COLORS.base;
 const BOARD_COLOR = "#124ca9";
 const BOARD_SURFACE_COLOR = "#e9f2ff";
 const FLOATING_COLOR = "#9ab9eb";

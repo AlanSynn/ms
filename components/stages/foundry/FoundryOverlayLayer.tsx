@@ -3,6 +3,7 @@ import type { Point } from "../../../types";
 import type { FoundryOverlaySize } from "../../../utils/foundryCamera";
 import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
 import { subscribeCadencedPlaybackSampler } from "../../../runtime/playback/cadencedPlaybackSampler";
+import { ACTION_COLORS } from "../../../utils/sceneColors";
 
 export type FoundryParamHandleId = "M" | "A" | "B" | "C" | "D";
 
@@ -417,14 +418,14 @@ export const FoundryOverlayLayer = ({
         data-projection="three-camera"
         transform={`translate(${projectedAnchorMarker.x} ${projectedAnchorMarker.y})`}
       >
-        <circle r="8" fill="#ffffff" stroke="#225ebf" strokeWidth="3" />
+        <circle r="8" fill="#ffffff" stroke={ACTION_COLORS.base} strokeWidth="3" />
         <path
           d="M -13 0 H 13 M 0 -13 V 13"
-          stroke="#225ebf"
+          stroke={ACTION_COLORS.base}
           strokeWidth="2"
           strokeLinecap="round"
         />
-        <text x="12" y="-10" fill="#124ca9" fontSize="8" fontWeight="800">
+        <text x="12" y="-10" fill={ACTION_COLORS.press} fontSize="8" fontWeight="800">
           {landingBoardLabel}
         </text>
       </g>

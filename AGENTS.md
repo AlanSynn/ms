@@ -1,7 +1,7 @@
 # MotionCraft Project Agents Contract
 
 Status: active
-Last refreshed: 2026-10-01
+Last refreshed: 2026-12-16
 Scope: every implementation, design, test, and documentation change in this repository.
 
 This file is the project-level rulebook for future agents. If older docs or UI copy drift from this contract, update the product to match this file; do not add another explanatory layer.
@@ -62,9 +62,11 @@ Visible runtime copy should be labels, status chips, direct actions, or blockers
 
 ### Design language contract
 
-`DESIGN.md` is the visual contract (palette, type, layout, elevation, components); `PRODUCT.md` summarizes users and purpose for design tools. Restyles follow `DESIGN.md`, and a new visual role enters `DESIGN.md` and the `--ms-*` tokens in `index.html` before any component uses it.
+`DESIGN.md` is the visual contract (palette, type, layout, elevation, components); `PRODUCT.md` summarizes users and purpose for design tools. Restyles follow `DESIGN.md`. A new chrome role enters `DESIGN.md` and the `--ms-*` tokens in `index.html`, and a new canvas role enters `DESIGN.md` and `utils/sceneColors.ts`, before any component uses it.
 
-- Color carries one meaning each: cobalt `#225ebf` is press/drag/select/focus, kraft `#e0a45a` is the active workflow step and classroom prompts, and path violet `#7c3aed` is a student-authored motion path. Do not add a second action color or per-stage themes.
+- Color works in two layers. The chrome (rail, header, panes, dialogs, controls) stays quiet: neutrals, one action blue `#0071e3` for press/drag/select/focus, yellow notes `#fff4c2` for classroom prompts, orange blockers, and one fixed tile color per workflow step, shown only as that step's tile. The canvas may be kitsch: new starter parts use the rainbow-pop palette, hinge yellow `#e4ff1a` marks pins and pivots only, and path violet `#7c3aed` marks student-authored motion paths only.
+- Thin canvas marks carry two bands (WCAG C40): a path is a violet core, a white band, and an ink edge; a hinge is a yellow core, an ink ring, and a white halo, with a press target at least 24px across. `tests/scene-palette.test.ts` locks the part, hinge, and path floors; do not lower a floor to admit a color.
+- Do not add a second action color, tint panes or buttons with a step color, let candy colors into the chrome, or give hinge yellow or path violet another job. Part colors are project data, so palette changes apply to new starters only.
 - Show at most one solid primary button per pane; when steps are ordered, the primary follows the next step.
 - Panes are flat and docked; only overlays that float above the work (camera toolbar, player dock, menus, toasts, dialogs) get shadows. No glass blur, gradients, or decorative glows.
 - Labels are sentence case; no uppercase letter-spaced kickers, and no heading that repeats the label above it.

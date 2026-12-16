@@ -8,6 +8,7 @@ import { gearTrainCenters, gearTrainPitchRadii } from '../../utils/kinematics';
 import { unpaintedStarter } from '../../utils/artworkTargets';
 import { type ClassroomLessonId, createLessonProject, createSampleProject } from '../../utils/project';
 import { fabricablePartOutlinePoints, partLandmarkLocalPoints, partOutlinePathD } from '../../utils/partGeometry';
+import { ACTION_COLORS, SCENE_BACKGROUND } from '../../utils/sceneColors';
 
 export type GuidedLessonTile = {
     id: string;
@@ -160,13 +161,13 @@ const GuidedLessonMotionPreview = ({ lessonId, project }: { lessonId: string; pr
     return <span className="guided-project-preview" data-testid={`guided-project-preview-${lessonId}`} data-preview-mode="rendered-character-motion" aria-hidden="true">
         <svg viewBox={`${box.x} ${box.y} ${box.width} ${box.height}`} role="img" focusable="false" data-motion-preview="character-path">
             {/* Flat scene fill, no gradient or drop shadow (DESIGN.md: flat surfaces). */}
-            <rect x={box.x} y={box.y} width={box.width} height={box.height} rx="30" fill="#f8f9fb" />
+            <rect x={box.x} y={box.y} width={box.width} height={box.height} rx="30" fill={SCENE_BACKGROUND} />
             <g>
                 {parts.map(({ part, landmarks, outlineD }) => {
                     const origin = sceneToSvg(part.transform);
                     const highlighted = highlightedPartIds.has(part.id);
                     return <g key={part.id} transform={`translate(${origin.x} ${origin.y}) rotate(${-part.transform.rotation})`} opacity={highlighted ? 0.98 : 0.58}>
-                        <path d={outlineD} fill={part.fillColor} stroke={highlighted ? '#225ebf' : '#475569'} strokeWidth={highlighted ? 3.6 : 1.35} />
+                        <path d={outlineD} fill={part.fillColor} stroke={highlighted ? ACTION_COLORS.base : '#475569'} strokeWidth={highlighted ? 3.6 : 1.35} />
                         {highlighted && landmarks.slice(0, 3).map((point, index) => <circle key={`${part.id}-pin-${index}`} cx={point.x * part.transform.scale} cy={-point.y * part.transform.scale} r={5.2} fill="#ffffff" stroke="#225ebf" strokeWidth="2" />)}
                     </g>;
                 })}
