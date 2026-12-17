@@ -20,6 +20,7 @@ For current tab, pane, button, and tooltip UX, use `workbench-flow-ux-contract.m
 - [`mechanism-blueprint-manual.md`](mechanism-blueprint-manual.md) — blueprint/export behavior.
 - [`deployment.md`](deployment.md), [`macos-distribution.md`](macos-distribution.md) — distribution notes.
 - [`landing-page.md`](landing-page.md) — the teacher landing page at the site root: content sources, shareable links, adding an example, recapturing pictures.
+- [`tablet-support.md`](tablet-support.md) — iPad and touch: what a finger and a pencil do, Home Screen install without a service worker, `bun run test:tablet`, and what only a real iPad can confirm.
 
 ## Active product evidence / remaining-risk PRDs
 

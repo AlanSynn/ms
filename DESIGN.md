@@ -323,6 +323,11 @@ Pane padding is 16px on top, 14px right, 20px bottom, and 16px left. Inside a pa
 
 Breakpoints: at 1180px and below the Foundry camera toolbar docks above the 3D view, with its View, Layers, and Motion groups on their own rows that wrap rather than scroll beside the panes, and the Foundry playback bar docks below the 3D view as a strip; a canvas 24rem wide or less (both panes open at 125% to 150% zoom) puts the player dock on two rows and wraps the Character and Path view toolbar; 900px drops the rail and stacks the panes, with the player dock in its own strip below them; 760px and 600px simplify dialogs. Everything at 1366×768 (a common classroom Chromebook) must fit without page scroll, and every control stays reachable at 1024×768 and at 125% to 200% browser zoom.
 
+### Touch and tablets
+A coarse pointer (a finger on an iPad, `@media (pointer: coarse)`) gets press targets at least 44px (2.75rem) across. Buttons, fields, selects, toggle rows, chips, toolbar and player buttons, list rows, Assembly steps, and sliders grow to 44px; the 20px help circle keeps its look and takes a 44px press. Canvas handles keep their drawn size, and a finger reaches 22px around a hinge, a path point, or a Foundry handle, the nearest one winning. Sizes are the only change: no new colors, and mouse and trackpad layouts stay as above.
+
+Drawing surfaces (the Character and Path views, Foundry, Trace, cut outlines, paint, shape editing, and the player dock) take `touch-action: none`, so a stroke never scrolls or zooms the page, and a long press there never selects text or opens a callout. The page keeps pinch zoom on the panes but not double-tap zoom, and the shell height follows the visible viewport (`100dvh`). iPad landscape (1180×820 and 1024×768) follows the 1180px rules above; there, the docked Foundry camera toolbar spans the canvas so each group keeps one row of 44px buttons. The Home Screen icon is the app icon, full bleed on white. `docs/tablet-support.md` lists what touch does and what only a real iPad can confirm.
+
 ### Named Rules
 **The Flush Shell Rule.** Panes are docked, not floating. No pane gets a shadow, a rounded outer corner, or a gap from its neighbor.
 
@@ -346,7 +351,7 @@ In the 3D and blueprint views, shapes show real fabrication: visible part thickn
 ## Components
 
 ### Buttons
-Plain, sturdy, and large enough for a trackpad: 36px tall, 8px corners, 650 weight.
+Plain, sturdy, and large enough for a trackpad: 36px tall (44px with a finger, see Touch and tablets), 8px corners, 650 weight.
 - **Primary:** Action Blue fill, white text. Hover darkens to #0068d6 and pressed to #0058b9. Disabled turns Ground Strong with Muted text, so a blocked primary never competes with a live one.
 - **Secondary:** Paper fill, Line Control border, Ink text. Hover moves to Ground. The active (toggled) state is Action Tint with a 2px action-blue edge (border plus inset ring), Action Strong text, and a 750 label, so selection never relies on color alone; the element also exposes `aria-pressed` (or `aria-current` in a step list).
 - **Focus:** a 2px action-blue outline with a 2px offset on every focusable element (inputs use a 3px action-blue glow).
@@ -366,7 +371,7 @@ Fields are 36px tall with a Line Control border and 8px corners. Labels sit abov
 Options shows three short groups side by side: Workspace (Preview quality, Animation speed, Show toolbar), Saving, and Build. Each group is a sentence-case Label title over a Line hairline with at most four controls, and the whole page fits one 1366×768 screen. Motion, Teacher, and Diagnostics settings wait in a closed Advanced disclosure that spans the row below; the left pane's section links jump to each group, and the Advanced link opens it. A setting appears only if it changes something outside Options, and a dependent field (Hole spacing) appears only when its parent choice needs it. At 900px and below the groups stack in one column.
 
 ### Help and dialogs
-- **Help trigger:** a 20px outlined "?" circle (24px hit area) beside the label it explains. Hover and open states turn it action blue. Its popover is a small paper card with the Float shadow, a bold title, and one or two plain sentences.
+- **Help trigger:** a 20px outlined "?" circle (24px hit area, 44px with a finger) beside the label it explains. Hover and open states turn it action blue. Its popover is a small paper card with the Float shadow, a bold title, and one or two plain sentences.
 - **Dialogs:** paper surface, 16px corners, the Dialog shadow over a flat ink scrim, a bold title row with an outlined Close button, and actions in a footer row with one primary on the right. Getting Started, What's new, Feedback, Find a feature, and Trace all follow this shape. Every dialog moves focus inside when it opens, keeps Tab inside, makes the page behind it inert, closes on Escape, and returns focus to the control that opened it (`hooks/useModalDialog.ts` for the shell, Trace, and suggestion dialogs).
 
 ### Navigation
@@ -414,7 +419,7 @@ The opt-in class space (`docs/class-space.md`) adds no colors and no tokens: it 
 - **Do** keep exactly one solid Action Blue (#0071e3) button per pane, and move the emphasis to the next step as the workflow advances.
 - **Do** use the note yellow family only for classroom prompts and the feature-search highlight.
 - **Do** give every student-authored motion path on the canvas its violet core, white band, and ink edge, and draw it in plain Path Violet (#7c3aed) on printed sheets and in exports.
-- **Do** draw every joint pin and draggable pivot as a hinge (yellow core, ink ring, white halo) with a press target at least 24px across.
+- **Do** draw every joint pin and draggable pivot as a hinge (yellow core, ink ring, white halo) with a press target at least 24px across (44px for a finger).
 - **Do** choose new starter part colors outside the yellow-green and violet families, and keep `tests/scene-palette.test.ts` passing without lowering a floor.
 - **Do** write labels in sentence case at 0.8125rem/650 and keep buttons to one to three words.
 - **Do** show blockers as "Fix: ..." or a direct next action in Blocker colors (#a64500 on #ffeedd), next to the blocked control or on the canvas.
