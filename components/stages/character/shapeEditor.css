@@ -31,3 +31,5 @@
 .shape-editor button:disabled { opacity: .4; cursor: default; }
 .shape-editor button:focus-visible, .shape-editor input:focus-visible { outline: 2px solid var(--ms-accent); outline-offset: 2px; }
 @media(max-width: 700px) { .shape-editor-head { padding: 10px 12px; }.shape-editor-tools { gap: 2px; }.shape-editor-footer label { display: none; } }
+/* Touch and tablets (DESIGN.md): a finger gets a press target at least 44px across. */
+@media (pointer: coarse) { .shape-editor-tools button, .shape-point-controls button { min-width: 44px; min-height: 44px; } }

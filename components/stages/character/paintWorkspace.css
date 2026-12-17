@@ -26,3 +26,5 @@
 .paint-draft-name { display: flex; align-items: center; gap: 6px; font-size: var(--ms-text-base); font-weight: 700; min-width: 0; }
 .paint-draft-name input { width: 110px; max-width: 100%; min-width: 50px; padding: 5px; border: 1px solid var(--ms-line-control); border-radius: var(--ms-radius-sm); }
 @media (max-width: 1366px) { .paint-toolbar { gap: 2px; padding: 6px 8px; } .paint-colors { gap: 4px; padding: 7px 8px; } }
+/* Touch and tablets (DESIGN.md): a finger gets a press target at least 44px across. */
+@media (pointer: coarse) { .paint-toolbar button, .paint-clear, .paint-header-actions button { min-width: 44px; min-height: 44px; } .paint-swatch, .paint-custom-color input { width: 44px; height: 44px; } }

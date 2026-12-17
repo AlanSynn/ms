@@ -901,6 +901,29 @@
 
       /* Touch and tablets (DESIGN.md): a press on a drawing surface never selects text, opens a callout, or flashes. */
       .three-puppet-host, .foundry-preview, .trace-canvas, .cut-outline-canvas, .touch-none { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+      /* Safari's toolbars cover part of 100vh; the dynamic viewport is the visible one. */
+      @supports (height: 100dvh) {
+        :root { --ms-stage-body-height: calc(100dvh - var(--ms-header-height) - var(--ms-bottom-bars-height)); }
+        .app-shell { height: 100dvh; max-height: 100dvh; }
+      }
+      /* A finger gets a press target at least 44px across. */
+      @media (pointer: coarse) {
+        .btn-primary, .btn-secondary, .field, .compact-number, select, .toggle-row, .support-entry, .app-header-home, .command-menu button, .assembly-step-button, .character-part-list-item, .blueprint-preview-tabs button { min-height: 2.75rem; }
+        button.chip, button.blueprint-pill, .command-bar summary, .canvas-zoom-toolbar button, .path-view-switch button, .three-puppet-view-toolbar button, .foundry-camera-hud button, .player-actions button { min-width: 2.75rem; min-height: 2.75rem; }
+        .lesson-ownership-actions .btn-secondary, .cut-outline-view-tools .btn-secondary, .cut-outline-mode-buttons .btn-secondary, .foundry-playback-hud button, .advanced-panel summary { min-height: 2.75rem; }
+        .command-bar summary { display: inline-flex; align-items: center; }
+        .player-drag-handle { width: 2.75rem; height: 2.75rem; }
+        .context-help-trigger::after { inset: -.75rem; }
+        input[type=checkbox], input[type=radio] { width: 1.375rem; height: 1.375rem; }
+        input[type=range] { height: 2.75rem; }
+        input[type=range]::-webkit-slider-thumb { width: 28px; height: 28px; margin-top: -12px; }
+        input[type=range]::-moz-range-thumb { width: 28px; height: 28px; }
+        .foundry-param-hit { stroke: transparent; stroke-width: 18px; }
+      }
+      /* The docked camera toolbar spends its side margins so 44px buttons keep one row per group. */
+      @media (pointer: coarse) and (max-width: 1180px) {
+        .foundry-canvas-shell > .foundry-camera-hud { width: calc(100% - .5rem); }
+      }
   </style>
 </head>
   <body>

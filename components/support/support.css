@@ -72,3 +72,5 @@
 @media (prefers-reduced-motion: reduce) {
   .support-panel *, .support-entry, [data-feature-highlighted] { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+/* Touch and tablets (DESIGN.md): a finger gets a press target at least 44px across. */
+@media (pointer: coarse) { .support-panel .btn-secondary, .support-panel .btn-primary, .support-text-button { min-height: 2.75rem; } }

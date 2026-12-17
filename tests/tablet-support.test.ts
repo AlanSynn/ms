@@ -26,6 +26,25 @@ const declarationsFor = (css: string, selector: string) => [...css.matchAll(/([^
   .map((match) => match[2])
   .join(';');
 
+/** The bodies of every at-rule that opens with exactly `opener`, such as `@media (pointer: coarse)`. */
+const atRuleBodies = (css: string, opener: string) => {
+  const bodies: string[] = [];
+  const head = `${opener} {`;
+  let from = css.indexOf(head);
+  while (from >= 0) {
+    const start = from + head.length;
+    let depth = 1;
+    let end = start;
+    for (; end < css.length && depth > 0; end += 1) {
+      if (css[end] === '{') depth += 1;
+      if (css[end] === '}') depth -= 1;
+    }
+    bodies.push(css.slice(start, end - 1));
+    from = css.indexOf(head, end);
+  }
+  return bodies.join('\n');
+};
+
 // Press targets: a finger reaches 22px around a handle drawn smaller; a mouse and a pen keep the drawn size.
 assert.equal(TOUCH_TARGET_RADIUS_PX * 2, 44, 'a finger gets a press target 44px across');
 assert.equal(pressTargetRadius('touch', 13), TOUCH_TARGET_RADIUS_PX, 'a finger takes a 13px hinge from 22px away');
@@ -108,6 +127,41 @@ const tracking = read('components/TrackingModal.tsx');
 assert.doesNotMatch(tracking, /onMouse(?:Down|Move|Up|Leave)=/, 'the trace canvas takes pointer events, so a finger or pen places and drags points');
 for (const handler of ['onPointerDown', 'onPointerMove', 'onPointerUp', 'onPointerCancel']) {
   assert.match(tracking, new RegExp(`${handler}=\\{`), `the trace canvas handles ${handler}`);
+}
+
+// Coarse pointers: 44px press targets (2.75rem at the 16px root), with no new colors.
+const indexCoarse = atRuleBodies(indexCss, '@media (pointer: coarse)');
+assert(indexCoarse.length > 0, 'index.html has a coarse-pointer block');
+for (const selector of ['.btn-primary', '.btn-secondary', '.field', 'select', '.toggle-row', '.support-entry', '.assembly-step-button', '.character-part-list-item', '.lesson-ownership-actions .btn-secondary', '.foundry-playback-hud button', '.advanced-panel summary']) {
+  assert.match(declarationsFor(indexCoarse, selector), /min-height:\s*2\.75rem/, `${selector} is at least 44px tall for a finger`);
+}
+for (const selector of ['button.chip', '.command-bar summary', '.canvas-zoom-toolbar button', '.path-view-switch button', '.three-puppet-view-toolbar button', '.foundry-camera-hud button', '.player-actions button']) {
+  const declarations = declarationsFor(indexCoarse, selector);
+  assert.match(declarations, /min-width:\s*2\.75rem/, `${selector} is at least 44px wide for a finger`);
+  assert.match(declarations, /min-height:\s*2\.75rem/, `${selector} is at least 44px tall for a finger`);
+}
+assert.match(declarationsFor(indexCoarse, '.player-drag-handle'), /width:\s*2\.75rem;\s*height:\s*2\.75rem/, 'the player handle is 44px square');
+assert.match(declarationsFor(indexCoarse, '.context-help-trigger::after'), /inset:\s*-\.75rem/, 'the 20px help button takes a 44px press');
+assert.match(declarationsFor(indexCoarse, 'input[type=range]'), /height:\s*2\.75rem/, 'a slider is 44px tall for a finger');
+assert.match(declarationsFor(atRuleBodies(indexCss, '@supports (height: 100dvh)'), '.app-shell'), /height:\s*100dvh/, 'the shell fits the visible Safari viewport, not the toolbar-covered 100vh');
+const paintCoarse = atRuleBodies(paintCss, '@media (pointer: coarse)');
+assert.match(declarationsFor(paintCoarse, '.paint-toolbar button'), /min-width:\s*44px;\s*min-height:\s*44px/, 'paint tools are 44px for a finger');
+assert.match(declarationsFor(paintCoarse, '.paint-swatch'), /width:\s*44px;\s*height:\s*44px/, 'paint swatches are 44px for a finger');
+const shapeCoarse = atRuleBodies(shapeCss, '@media (pointer: coarse)');
+assert.match(declarationsFor(shapeCoarse, '.shape-editor-tools button'), /min-width:\s*44px;\s*min-height:\s*44px/, 'shape tools are 44px for a finger');
+const supportCss = withoutComments(read('components/support/support.css'));
+const supportCoarse = atRuleBodies(supportCss, '@media (pointer: coarse)');
+assert.match(declarationsFor(supportCoarse, '.support-panel .btn-secondary'), /min-height:\s*2\.75rem/, 'support panel buttons are 44px tall for a finger');
+// The coarse-pointer blocks change sizes and layout only; a transparent stroke widens a hit ring without painting.
+const COARSE_PROPERTIES = new Set(['min-height', 'min-width', 'width', 'height', 'display', 'align-items', 'inset', 'margin-top', 'stroke-width']);
+for (const [file, block] of [['index.html', indexCoarse], ['paintWorkspace.css', paintCoarse], ['shapeEditor.css', shapeCoarse], ['support.css', supportCoarse]]) {
+  const declarations = [...block.matchAll(/\{([^{}]*)\}/g)].flatMap((match) => match[1].split(';')).map((part) => part.trim()).filter(Boolean);
+  assert(declarations.length > 0, `${file} has coarse-pointer sizes`);
+  for (const declaration of declarations) {
+    const [property, value] = declaration.split(':').map((part) => part.trim());
+    assert(COARSE_PROPERTIES.has(property) || (property === 'stroke' && value === 'transparent'),
+      `${file}: the coarse-pointer block changes sizes only, never colors (DESIGN.md): ${declaration}`);
+  }
 }
 
 console.log('Tablet support contract passed.');
