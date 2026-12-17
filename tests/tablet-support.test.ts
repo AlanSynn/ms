@@ -211,4 +211,10 @@ for (const file of sourceFiles) {
 }
 assert(!readdirSync(join(root, 'public')).some((name) => /service-?worker|^sw\.js$/i.test(name)), 'public/ ships no service worker script');
 
+// Tablet browser specs run only on request, so the default Chromium suite and CI stay unchanged.
+const playwrightConfig = read('playwright.config.ts');
+assert(playwrightConfig.includes("process.env.PLAYWRIGHT_TABLET === '1'"), 'tablet projects are opt-in');
+assert(playwrightConfig.includes('testIgnore: TABLET_SPECS'), 'the default project skips tablet specs');
+assert(read('package.json').includes('PLAYWRIGHT_TABLET=1 playwright test'), 'bun run test:tablet runs the tablet projects');
+
 console.log('Tablet support contract passed.');

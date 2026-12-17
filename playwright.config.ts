@@ -16,6 +16,9 @@ const parseWorkerCount = (value: string | undefined) => {
 const workerCount = parseWorkerCount(process.env.PLAYWRIGHT_WORKERS);
 const serverMode = process.env.PLAYWRIGHT_SERVER ?? 'preview';
 const auditEnabled = process.env.CHROMEBOOK_AUDIT === '1';
+// Tablet projects run only on request (`bun run test:tablet`); the default project skips their specs.
+const tabletEnabled = process.env.PLAYWRIGHT_TABLET === '1';
+const TABLET_SPECS = /tablet-[\w-]+\.spec\.ts$/;
 const serverPort = Number(process.env.PLAYWRIGHT_PORT ?? 5173);
 if (!Number.isInteger(serverPort) || serverPort < 1 || serverPort > 65535) {
   throw new Error('PLAYWRIGHT_PORT must be a valid TCP port');
@@ -74,7 +77,13 @@ export default defineConfig({
       timeout: 120_000
     },
   ],
-  projects: [
-    { name: auditEnabled ? 'chrome-audit' : 'chromium' }
+  projects: tabletEnabled ? [
+    // iPad landscape in WebKit: Safari layout, coarse-pointer styles, taps, and touch or pen drags.
+    { name: 'tablet-webkit-1180', testMatch: /tablet-guide\.spec\.ts$/, use: { ...devices['iPad Pro 11 landscape'], viewport: { width: 1180, height: 820 } } },
+    { name: 'tablet-webkit-1024', testMatch: /tablet-guide\.spec\.ts$/, use: { ...devices['iPad Pro 11 landscape'], viewport: { width: 1024, height: 768 } } },
+    // Chromium sends real touch and pen input through the browser, so touch-action and pointer capture are exercised.
+    { name: 'tablet-chromium-touch', testMatch: /tablet-touch\.spec\.ts$/, use: { ...devices['Desktop Chrome'], hasTouch: true, viewport: { width: 1180, height: 820 } } },
+  ] : [
+    { name: auditEnabled ? 'chrome-audit' : 'chromium', testIgnore: TABLET_SPECS }
   ]
 });
