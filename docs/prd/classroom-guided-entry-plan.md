@@ -147,7 +147,7 @@ Forbidden:
 - No center-canvas lesson cards.
 - No separate tutorial state store.
 - No fake scene, fake project, fake AI result, or fake export.
-- No backend, auth, roster, analytics, cloud DB, teacher dashboard.
+- No backend, auth, roster, analytics, cloud DB, teacher dashboard outside the opt-in class space ([`../class-space.md`](../class-space.md)), which adds teacher sign-in, group cards, and class saves but no roster, analytics, or dashboard.
 - No mandatory YouTube, mandatory upload, or required network dependency.
 
 ## Shared data model plan

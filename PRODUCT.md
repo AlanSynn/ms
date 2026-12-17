@@ -22,11 +22,11 @@ Every view (Path, Foundry, Design, Blueprint, Assembly) runs on one project stat
 
 ## Operating Context
 
-Teachers first meet MotionCraft on a static landing page at the site root, which shows the examples, cut sheets, class steps, and privacy notes and opens the app at `app/`. Class sessions with a teacher, shared or personal Chromebooks, no accounts. Work is saved to a portable `.motioncraft` project file and reopened at the next class; browser backup is a secondary recovery path. Students build with cardboard, a pegboard base, spacers, pins, and clips.
+Teachers first meet MotionCraft on a static landing page at the site root, which shows the examples, cut sheets, class steps, and privacy notes and opens the app at `app/`. Class sessions with a teacher, shared or personal Chromebooks, no student accounts. Work is saved to a portable `.motioncraft` project file and reopened at the next class; browser backup is a secondary recovery path. A teacher may instead open a class space (`docs/class-space.md`): the teacher signs in with Google and prints a group card for each student group, and any member continues the group's project on any device with that card, so an absent member, work at home, and a tablet do not lose the thread. Students build with cardboard, a pegboard base, spacers, pins, and clips.
 
 ## Capabilities and Constraints
 
-Local-first static web app (also packaged with Tauri). No backend, accounts, cloud sync, analytics, or image recognition. The only network feature is an explicit feedback form that posts to public GitHub issues. Runtime UI is English-only. See AGENTS.md sections 1 to 6 for the binding scope.
+Local-first static web app (also packaged with Tauri). No backend, accounts, cloud sync, analytics, or image recognition, with two narrow exceptions: an explicit feedback form that posts to public GitHub issues, and the opt-in class space (one Worker with D1 and R2, teacher Google sign-in, group cards with no student personal data, class saves beside browser autosave). Runtime UI is English-only. See AGENTS.md sections 1 to 6 for the binding scope.
 
 ## Brand Commitments
 
@@ -37,7 +37,7 @@ Name: MotionCraft. Voice: short, direct, result-first ("Fit motion", "Fix: Draw 
 1. Touch first: the character, joints, paths, and mechanisms are the interface, and text only unlocks an action or names a blocker.
 2. One screen at a glance: every workflow fits on one classroom screen without a reading panel.
 3. Buildable by construction: the app never shows a mechanism it cannot fabricate.
-4. Student work stays the student's: files are portable and local, and nothing is uploaded except explicit feedback.
+4. Student work stays the student's: files are portable and local, and nothing is uploaded except explicit feedback and, for a group that joined a class space with its card, that group's project, which its teacher can export and delete.
 
 ## Accessibility & Inclusion
 

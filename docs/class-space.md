@@ -1,0 +1,266 @@
+# Class space
+
+Status: active, implemented locally; not deployed. Owner decision 2026-12-18 ([ADR](adr/2026-12-18-class-space.md)).
+
+A teacher opens a class space so that a student group can continue one project on any device: when a member is absent, at home, or on a tablet. The class space is opt-in. A build without `VITE_CLASS_SPACE=1` contains none of it. A device that never joined a group or signed in as a teacher makes no class request. A teacher who never opens a class space keeps the account-free, file-first flow in [Classroom return](classroom-return-ux.md).
+
+## How a class uses it
+
+**Teacher**
+1. On the teacher page (`<site base>class/`), sign in with Google, create a class, and add groups.
+2. Print the group cards PDF: one card per group, with its QR code and 8-character code.
+3. During class, see each group's last save time and device. Open a project read-only, or restore an earlier version.
+4. If a card leaks, issue a new card for that group; every device signed in with the old code is signed out. "Sign out all devices" ends every group session in the class.
+5. At the end of the term, export every group's project as `.motioncraft` files, then archive or delete the class.
+
+**Students**
+- **Absent member.** Any member opens Getting Started, chooses **Group card**, and types the code (or scans the QR code). The group's latest save opens, and work saves to the class.
+- **At home.** The same code works on a home computer. With **Stay signed in on this device**, the session lasts 90 days instead of 12 hours.
+- **iPad.** The Camera app reads the QR code and opens `…/app/#join=<code>` in Safari. Adding MotionCraft to the Home Screen gives it storage that Safari's seven-day deletion rule does not touch (see [Tablet support](tablet-support.md)).
+- **Two devices at once.** The second device sees "Editing on Chromebook" and can view only, make a copy, or edit anyway. If both save, the later save is kept as a separate version, and the group chooses which one to continue. Nothing is merged and nothing is lost.
+- **No connection.** The status chip changes to `Saved on this computer`. Editing and Save Project keep working, and the latest work uploads when the connection returns.
+
+## Architecture
+
+| Part | Where | Notes |
+| --- | --- | --- |
+| Worker | `workers/class/` (`wrangler.toml`) | Answers `/ms/api/*` on alansynn.com (route) and, later, `/api/*` on motionsmith.org. Stateless; time and outbound fetch are injectable for tests. |
+| Protocol | `shared/classProtocol.ts` | Request and response types, limits, code alphabet, and validators shared by the Worker, the app, and the teacher page. |
+| Database | D1 `motioncraft-class` | Teachers, classes, groups, sessions, projects, versions, assets, shares, and teacher events (schema in `workers/class/migrations/`). |
+| Objects | R2 `motioncraft-class` | `classes/<class>/projects/<project>/versions/<version>.json.gz` and `classes/<class>/projects/<project>/assets/<sha256>`. |
+| App runtime | `runtime/classSpace/` | Session, sync engine, and the class link of each local project, loaded on demand. `workers/classSpaceWorker.ts` encodes, gzips, and decodes off the main thread. |
+| Teacher page | `class/` (`vite.class.config.ts`) | A small separate page built into `dist/class/`. |
+
+The API shares the app's origin, so sessions are first-party HttpOnly cookies and there is no CORS. In development, `vite preview` and the dev server proxy `<site base>api/` to a local Worker when `MOTIONCRAFT_CLASS_API` names it.
+
+The Worker never interprets project content. It checks sizes, formats, and image hashes, and stores bytes. The app decodes a snapshot with the same validation it uses for files (`decodeVersion` in `runtime/versions/versionCodec.ts`).
+
+## Identity and sessions
+
+**Teachers.** The teacher page links to `GET <api>/teacher/login`. The Worker redirects to Google's authorization endpoint with:
+- the `openid email profile` scopes;
+- a random `state` and `nonce`, held in a signed 10-minute cookie;
+- PKCE (S256).
+
+The callback exchanges the code at Google's token endpoint, using the client secret (a Worker secret). It accepts the ID token only if:
+- the issuer is Google;
+- the audience is the configured client;
+- the token is unexpired;
+- the nonce matches;
+- the email is verified;
+- the email matches `TEACHER_ALLOWLIST` (exact addresses, or `@domain` entries).
+
+The ID token comes straight from Google's token endpoint over TLS, so its signature is not checked separately (OpenID Connect Core 3.1.3.7). The Worker stores the Google account ID, email, and display name.
+
+**Group cards.**
+- A code has 8 characters from `23456789ABCDEFGHJKMNPQRSTUVWXYZ`, 31 characters with no 0, O, 1, I, or L. That gives 31^8 ≈ 8.5 × 10^11 codes.
+- Cards print the code as `ABCD-EFGH`. Input ignores case, spaces, and hyphens.
+- The QR code holds `<site>/app/#join=<code>`. The text after `#` never reaches a server log or a referrer, and the app removes it from the address as soon as it reads it.
+- The database keeps an HMAC-SHA-256 of the code for lookup, and an AES-GCM box so the teacher can reprint the card. Both use keys derived from `CLASS_SECRET`.
+- Issuing a new card replaces both values and ends the group's sessions.
+
+**Sessions.**
+- A session is 32 random bytes in an HttpOnly, SameSite=Lax cookie scoped to `<site base>api`: `mc_group` for a group, `mc_teacher` for a teacher. Secure is set except on plain-HTTP localhost.
+- The database keeps only the SHA-256 of the token.
+- Group sessions last 12 hours, or 90 days with Stay signed in. Teacher sessions last 12 hours.
+- A session ends when:
+  - the student chooses Leave group on this device;
+  - the teacher chooses Sign out all devices;
+  - the teacher issues a new card;
+  - the class is archived or deleted;
+  - it expires.
+
+**Request rules.**
+- Every API request except the two OAuth redirects must carry `X-MotionCraft-Class: 1`. A cross-site page cannot send that header without a CORS preflight, and the Worker answers no preflight.
+- An `Origin` header, when present, must be one of `ALLOWED_ORIGINS`.
+- GET requests change nothing.
+- Built-in rate limits key on an HMAC of the client address and the UTC day. The address itself is never stored or logged:
+  - group-code tries: 60 per minute per network, enough for a class of 30 behind one school address;
+  - teacher sign-in: 20 per minute;
+  - everything else: 600 per minute.
+
+## Protocol
+
+The API base is `<site base>api` (`/ms/api` on alansynn.com). Bodies are JSON unless noted. Errors are `{ "error": { "code", "message" } }`, with `retryAfter` (seconds) on 429. Types and limits are in `shared/classProtocol.ts`.
+
+| Method and path | Who | Does |
+| --- | --- | --- |
+| `POST /join` `{code, remember, deviceKind}` | anyone | Checks a group code. Sets `mc_group` and returns the group and its projects. |
+| `GET /session` | anyone | Returns the current group and teacher (each may be null). Never 401. |
+| `POST /leave` | group | Ends this device's group session. |
+| `GET /projects` | group | Lists the group's projects with their heads and leases. |
+| `POST /projects` `{name}` | group | Creates an empty group project (revision 0). |
+| `GET /projects/{id}` | group, teacher | Returns one project summary. |
+| `POST /projects/{id}/assets/missing` `{ids}` | group | Returns which image hashes the server does not have. |
+| `PUT /projects/{id}/assets/{sha256}` (text body: `data:image/…`) | group | Stores an image after checking its hash and size. |
+| `GET /projects/{id}/assets/{sha256}` | group, teacher | Returns an image (immutable, cacheable). |
+| `POST /projects/{id}/versions` (multipart: `meta`, `snapshot`) | group | Commits a version. Returns 201, or 409 with the current head. |
+| `GET /projects/{id}/versions` | group, teacher | Lists versions, newest first. |
+| `GET /projects/{id}/versions/{versionId}` | group, teacher | Returns one version with its image list. |
+| `GET /projects/{id}/versions/{versionId}/snapshot` | group, teacher | Returns the gzip snapshot. |
+| `POST /projects/{id}/lease` `{deviceId, deviceKind, force}` | group | Takes or renews the five-minute editing lease. |
+| `DELETE /projects/{id}/lease` `{deviceId}` | group | Releases this device's lease. |
+| `POST /projects/{id}/shares` `{versionId}` | group | Creates a read-only share link for a version. |
+| `GET /shares/{token}`, `…/snapshot`, `…/assets/{sha256}` | per share scope | Read a shared version. |
+| `GET /teacher/login`, `GET /teacher/callback` | anyone | Google sign-in redirects. |
+| `POST /teacher/logout`, `GET /teacher/me` | teacher | End or read the teacher session. |
+| `GET /teacher/classes`, `POST /teacher/classes` `{name}` | teacher | List or create classes. |
+| `GET /teacher/classes/{id}` | teacher | Returns the class, its groups with card codes, their projects, and its share links. |
+| `PATCH /teacher/classes/{id}` `{name?, archived?, shareOutside?}` | teacher | Renames, archives or unarchives, or allows outside sharing. |
+| `DELETE /teacher/classes/{id}` | teacher | Deletes the class and every object under it now. |
+| `POST /teacher/classes/{id}/groups` `{name}` | teacher | Adds a group with a new card. |
+| `PATCH /teacher/groups/{id}` `{name}`, `DELETE /teacher/groups/{id}` | teacher | Renames a group, or deletes it with its projects. |
+| `POST /teacher/groups/{id}/card` | teacher | Issues a new card and ends the group's sessions. |
+| `POST /teacher/classes/{id}/sign-out` | teacher | Ends every group session in the class. |
+| `POST /teacher/projects/{id}/restore` `{versionId, baseRev}` | teacher | Makes a copy of an earlier version the new head. |
+| `DELETE /teacher/shares/{id}` | teacher | Revokes a share link. |
+
+**Version commit.**
+- The multipart `meta` field contains:
+  - `baseRev`, the head revision the device started from;
+  - `kind`: `auto`, `manual`, or `fork`;
+  - `snapshotId`: the SHA-256 of the uncompressed snapshot;
+  - `snapshotBytes`, `assetIds`, `parentVersionId`, `deviceId`, `deviceKind`, `appVersion`, and an optional `name`.
+- The `snapshot` field is the gzip of the snapshot that `encodeVersion` writes, with images replaced by `motionsmith-asset:<sha256>`.
+- Every listed image must already belong to the project.
+- The Worker writes the gzip object first. It then runs one D1 batch: insert the version only if the project revision still equals `baseRev`, and advance the head under the same condition. If the condition fails, the version is not recorded, the object is deleted, and the response is 409 with the head.
+- A `fork` is the losing side of a race. It is recorded without the condition and never becomes the head.
+
+**Limits.**
+
+| Item | Limit |
+| --- | --- |
+| Uncompressed snapshot | 12 MiB |
+| gzip snapshot | 4 MiB |
+| Image data URL | 8 MiB |
+| Images per version | 512 |
+| Classes per teacher | 30 |
+| Groups per class | 40 |
+| Projects per group | 12 |
+| Stored bytes per project | 200 MiB |
+| Stored bytes per class | 1 GiB |
+| Class, group, and project names | 60, 60, and 80 characters |
+
+## Saving and syncing in the app
+
+- **Local first.** Every change still goes to the IndexedDB journal first (`runtime/persistence`). The class space is the second path.
+- **When a class save runs.**
+  - After 20 seconds without a change.
+  - At most every 60 seconds while editing continues.
+  - When the student changes step.
+  - When the page is hidden. This last one uses a keepalive request that carries only the snapshot, because keepalive allows 64 KB; images go at the next chance.
+  - Identical content (same `snapshotId` as the last saved version) is not saved again.
+- **Encoding.** `workers/classSpaceWorker.ts` runs `encodeVersion` on the autosave's prepared serialization and gzips the snapshot with `CompressionStream`. The app asks which images are missing, uploads only those, then commits.
+- **After a 409.**
+  - If this device has no unsaved change, it opens the group's latest version.
+  - If both sides changed, it commits its work as a `fork` and offers the choice: **Use the group's latest** (this device's work stays in the class history and the browser's Earlier versions), or **Keep mine** (a new head made from this device's work; the other version stays in history).
+- **Opening.** The app downloads the head's snapshot and images, decodes them in the worker with the file validator, and replaces current work through the existing replacement safeguard. It keeps this device's presentation settings, as Restore does.
+- **The class link.** Each local project branch remembers its group project, head revision, and last saved snapshot (`runtime/classSpace/classLinks.ts`, browser storage outside `ProjectState`). Recovering a browser backup resumes syncing for that branch. Opening a file or a guide starts an unlinked branch.
+- **Offline and errors.** A failed save keeps a pending flag, then retries:
+  - after 5, 15, 30, and 60 seconds, then every 60 seconds;
+  - when the browser reports it is online again;
+  - when the page becomes visible.
+
+  Only the latest state uploads, as one version; the intermediate states stay in this browser's Earlier versions.
+- **Leases.** Opening a group project takes the five-minute lease. Each save renews it, and leaving the group or closing the project releases it.
+- **Status chip.** `Saved to class`, `Saving to class…`, `Saved on this computer` (no connection), `Group card needed` (session ended), or `Choose a version` (after a race).
+
+## Retention and deletion
+
+- An hourly Cron Trigger does bounded work, staying within the Free plan's 10 ms CPU and 50 queries per invocation:
+  - deletes expired sessions;
+  - deletes share links that expired or were revoked more than 7 days ago;
+  - deletes classes past their deletion date;
+  - thins versions.
+- **Thinning.**
+  - Versions younger than seven days stay.
+  - Older automatic versions keep the newest one per six-hour window.
+  - The head, manual, fork, and restored versions, and versions that a live share link names, are never thinned.
+  - Images no longer named by any version of the project are deleted.
+- **Deletion dates.**
+  - A class is deleted 30 days after the teacher archives it, and at most 13 months after it was created; the teacher page shows both dates.
+  - Archiving ends the class's sessions, and unarchiving within the 30 days restores the class.
+  - Deleting a class removes its R2 prefix and every row, immediately.
+- **Backups.** D1 Time Travel keeps 7 days on the Free plan. R2 objects are immutable until deleted.
+
+## Privacy
+
+| Stored | Not stored |
+| --- | --- |
+| Teacher Google account ID, email, and display name; class and group names; project content including drawings and imported images; version times and device kinds; SHA-256 hashes of session tokens | Student names, emails, birthdays, photos, accounts, analytics, advertising identifiers, location, and client addresses (Cloudflare's rate limiter sees an address only transiently) |
+
+- Drawings and imported images can be personal data: a photo of a face, for example. The teacher page reminds teachers.
+- Group names are written by the teacher, and the field says to leave out student names.
+- **Before a pilot:** this list is not legal advice.
+  - Write a privacy notice (landing page), a deletion request procedure, and an incident procedure, and have them reviewed.
+  - In the United States, the amended COPPA Rule took effect on 2025-06-23, with compliance required by 2026-04-22. School authorization was not codified; the FTC continues its existing guidance for educational use only.
+  - Under FERPA, the class space acts as a school official, and a district may ask for a data protection agreement.
+  - In Korea, PIPA requires a legal guardian's consent for children under 14.
+  - Check with the IRB when the pilot is part of research.
+
+## Threat model
+
+| Threat | Mitigation |
+| --- | --- |
+| Guessing a group code | 31^8 codes. Rate limits of 60 tries per minute per network. Codes are stored only as an HMAC. A leaked card is replaced by issuing a new one. |
+| A stolen session cookie | HttpOnly, path-scoped, SameSite=Lax cookies, with only a hash stored. Session lifetimes are short. Teachers can end every session. |
+| Cross-site request forgery | A required custom header, the Origin check, SameSite=Lax cookies, and GET requests that change nothing. |
+| A group reading another group's work | Every project route checks that the session's group owns the project, or that the teacher owns its class. Objects sit under class and project prefixes. |
+| A teacher reading another teacher's class | Every teacher route checks class ownership. |
+| Poisoned images | The Worker recomputes each image's SHA-256 before storing it. Images are scoped per project. |
+| Oversized or flooding uploads | Size limits on bodies and per-project and per-class storage. Rate limits. Free-tier usage alerts. |
+| Leaking content in logs | Observability is off, the Worker logs no bodies or codes, and responses carry `Cache-Control: no-store`, except immutable images. |
+| Sign-in mix-up | The OAuth state, nonce, and PKCE checks, the audience and issuer checks, verified email, and the allowlist. |
+
+## Cost
+
+| Resource (Free plan) | Pilot estimate per day | Allowance |
+| --- | --- | --- |
+| Worker requests | about 4,100 | 100,000 per day |
+| D1 rows written | about 8,200 (including indexes) | 100,000 per day |
+| D1 rows read | well under 1% | 5,000,000 per day |
+| R2 writes | about 17,600 per month | 1,000,000 per month |
+| R2 storage | about 0.25 GB | 10 GB-month |
+
+The estimate assumes 5 classes of 8 groups, two 45-minute lessons a week, 30 open devices, at most one save per minute, and all five classes on the same day.
+
+- The 10 ms CPU limit per invocation is the risk to watch. Measure it on a staging deployment before a pilot. Moving to Workers Paid ($5/month) is the owner's decision.
+- The account already has an R2 subscription, so usage beyond the free allowance is billed. Set a budget alert before deployment.
+
+## Operations
+
+Owner setup, once. Run every command from the repository root with Wrangler 4.112 or newer. Each step changes the account, so do it deliberately.
+
+1. Create a Google OAuth client (Web application). Add the redirect URI `https://alansynn.com/ms/api/teacher/callback`, and later `https://motionsmith.org/api/teacher/callback`.
+2. Create the database and the bucket:
+   - `bunx wrangler@4.112.0 d1 create motioncraft-class`. Put the database ID in `workers/class/wrangler.toml`.
+   - `bunx wrangler@4.112.0 r2 bucket create motioncraft-class`. Choose the location hint for the pilot's jurisdiction.
+3. Apply the schema: `bunx wrangler@4.112.0 d1 migrations apply motioncraft-class --remote --config workers/class/wrangler.toml`.
+4. Set the secrets through Wrangler's prompt, never in chat or files:
+   - `CLASS_SECRET` (at least 32 random bytes), `GOOGLE_CLIENT_SECRET`, and `TEACHER_ALLOWLIST`;
+   - each with `bunx wrangler@4.112.0 secret put <NAME> --config workers/class/wrangler.toml`.
+   - `GOOGLE_CLIENT_ID` and `ALLOWED_ORIGINS` are plain variables in `wrangler.toml`.
+5. Deploy: run `bunx wrangler@4.112.0 deploy --config workers/class/wrangler.toml` once with `--dry-run`, then without it. Check that the route `alansynn.com/ms/api/*` is attached.
+6. Build the release with `VITE_CLASS_SPACE=1` (a repository variable for the tag workflow) and smoke-check it: sign in, create a class, add a group, print its card, join from two browsers, save, conflict, and restore.
+7. Set a Cloudflare budget alert, and check usage weekly during a pilot.
+
+**Incidents.**
+- A leaked card: issue a new card.
+- A compromised teacher account: remove the address from `TEACHER_ALLOWLIST`, then end its sessions by rotating `CLASS_SECRET`, which ends every session and needs every card reprinted. Treat that rotation as a last resort.
+- Lost data: restore D1 with Time Travel (7 days); R2 objects are immutable.
+- A deletion request: the teacher deletes the class, or the owner deletes the rows and prefix.
+
+## Local development and tests
+
+- `bun tests/class-worker.test.ts` runs the Worker against an in-memory D1 adapter (`bun:sqlite`, the same SQLite dialect) and an in-memory R2 bucket.
+- `bunx wrangler@4.112.0 dev --local --config workers/class/wrangler.toml` runs it in workerd with local D1 and R2.
+- `scripts/class-dev-server.ts` serves the Worker through the same adapters for browser tests. `tests/browser/class-space.spec.ts` drives two browser contexts as two devices against the production preview.
+
+## Verification record
+
+Filled in as checks run; see the commit trailers for exact commands and results. Not yet verified:
+- a deployed Worker;
+- Google sign-in with a real client;
+- CPU time on the Free plan;
+- a real iPad;
+- a real class.

@@ -398,6 +398,16 @@ The static teacher page at the site root (`landing/`, see `docs/landing-page.md`
 - **Lists** of kit files and mechanisms are rows divided by hairlines, not boxed cards. The class-flow aside is a Ground box; yellow notes stay in the app, where they mean a classroom prompt.
 - Only the skip link floats (Float shadow). No gradients, glass, glows, or decorative art.
 
+## Class space
+
+The opt-in class space (`docs/class-space.md`) adds no colors and no tokens: it reuses the chrome roles above, so a build without it looks the same.
+- **Entry:** Group card is a secondary button in Getting Started beside Character file, with a users icon. It never outranks Guide, Starter rig, or Open Project.
+- **Group card dialog:** the standard dialog shape. Before joining it holds one code field (eight characters shown as two groups of four, tabular, 1.25rem/750), a Stay signed in on this device toggle row, and Join as the one primary. After joining it shows the group and class names, the group's projects as selection cards (name, last save time, and device kind), and secondary actions (Save current work to group, Leave group on this device). Errors sit under the field in Error colors and keep what was typed.
+- **Class status chip:** one chip in the Project pane and the bottom status bar, with an icon and words so it never relies on color: `Saved to class` (Ready colors), `Saving to class…` (neutral chip), `Saved on this computer` (neutral chip with an offline icon), and `Group card needed` or `Choose a version` (Blocker colors with one compact action). It never says cloud.
+- **Race and editing notices:** the standard dialog. The title names what happened ("Group 3 saved on iPad"), one sentence says nothing was lost, and the actions are two or three secondary buttons with the safest one first; no primary competes with the work.
+- **Group cards PDF:** Letter pages of eight cards, ink on white only, so they print on any school printer. Each card has the class and group names, a QR code at least 30 mm across with a quiet zone, the code as `ABCD-EFGH` in large type, and one line on how to join.
+- **Teacher page** (`<site base>class/`): the chrome layer only, like the landing page. It is one column of flat sections with hairline-divided rows, one primary action per section, and secondary buttons elsewhere. Delete actions are Error text buttons behind a confirmation that names what will be deleted. There are no charts, grades, scores, or progress bars.
+
 ## Do's and Don'ts
 
 ### Do:

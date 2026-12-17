@@ -1,7 +1,7 @@
 # MotionCraft Docs Map
 
 Status: active docs index
-Last refreshed: 2026-08-31
+Last refreshed: 2026-12-18
 
 Use this file before adding new docs. If a doc does not fit below, update an existing doc first.
 
@@ -14,6 +14,7 @@ For current tab, pane, button, and tooltip UX, use `workbench-flow-ux-contract.m
 - [`workbench-flow-ux-contract.md`](workbench-flow-ux-contract.md) — canonical tab/pane/button/tooltip flow contract and UX drift ledger.
 - [`student-support.md`](student-support.md) — student support maintenance, baseline, and verification evidence; the UX contract remains in the workbench flow contract.
 - [`feedback-relay.md`](feedback-relay.md) — approved one-Worker/native-attachment deployment and recovery limits.
+- [`class-space.md`](class-space.md) — the opt-in class space (owner decision 2026-12-18): group cards, teacher Google sign-in, class saves, protocol, retention, privacy, threat model, operations.
 - [`app-command-shortcuts.md`](app-command-shortcuts.md) — app commands, menu items, keyboard shortcuts.
 - [`mechanism-reference/`](mechanism-reference/) — physical mechanism, spacer, z-stack, schema, and assembly rules.
 - [`mechanism-blueprint-manual.md`](mechanism-blueprint-manual.md) — blueprint/export behavior.

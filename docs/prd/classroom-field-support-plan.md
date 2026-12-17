@@ -67,7 +67,7 @@ Acceptance:
 
 Non-goal:
 
-- No backend, auth, roster, analytics, cloud DB, teacher dashboard, realtime collaboration, or server-side inference.
+- No backend, auth, roster, analytics, cloud DB, teacher dashboard, realtime collaboration, or server-side inference outside the opt-in class space. The class space ([`../class-space.md`](../class-space.md), owner decision 2026-12-18) adds teacher sign-in, group cards, and class saves, and still has no roster, analytics, dashboard, or realtime collaboration.
 
 ### R2 — Guided theme/template entry
 

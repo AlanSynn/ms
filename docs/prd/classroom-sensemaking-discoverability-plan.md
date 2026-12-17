@@ -272,7 +272,7 @@ Remaining expansion:
 ## Non-goals
 
 - No teacher dashboard.
-- No student account, classroom roster, analytics, cloud save, or LMS integration.
+- No student account, classroom roster, analytics, cloud save, or LMS integration. The opt-in class space ([`../class-space.md`](../class-space.md)) saves a group's project under a group card, not a student account, and adds no roster or analytics.
 - No required YouTube dependency.
 - No center-canvas tutorial panel.
 - No fake mechanism clips.
