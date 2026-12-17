@@ -115,6 +115,13 @@ The API base is `<site base>api` (`/ms/api` on alansynn.com). Bodies are JSON un
 | `POST /teacher/projects/{id}/restore` `{versionId, baseRev}` | teacher | Makes a copy of an earlier version the new head. |
 | `DELETE /teacher/shares/{id}` | teacher | Revokes a share link. |
 
+**Share links.**
+- A link is 24 random bytes in the fragment of `<site>/app/#view=<token>`; the database keeps only its SHA-256.
+- A link opens one version, read-only, with its images, and nothing else of the project.
+- A new link opens inside the class (a group session in that class, or the class's teacher) unless the teacher allows outside sharing. Then it opens for anyone and names only the project, never the group or class.
+- Turning outside sharing off closes every outside link of the class for good; turning it on again affects new links only.
+- A link expires after 14 days, stops when revoked or when the class is archived or deleted, and a project keeps at most 20 open links.
+
 **Version commit.**
 - The multipart `meta` field contains:
   - `baseRev`, the head revision the device started from;
@@ -224,7 +231,9 @@ The API base is `<site base>api` (`/ms/api` on alansynn.com). Bodies are JSON un
 
 The estimate assumes 5 classes of 8 groups, two 45-minute lessons a week, 30 open devices, at most one save per minute, and all five classes on the same day.
 
-- The 10 ms CPU limit per invocation is the risk to watch. Measure it on a staging deployment before a pilot. Moving to Workers Paid ($5/month) is the owner's decision.
+- The 10 ms CPU limit per invocation is the risk to watch. Measure it on a staging deployment before a pilot. Moving to Workers Paid ($5/month) is the owner's decision. The heaviest request hashes an image of up to 8 MiB; SHA-256 of 8 MiB took 3.7 ms in Bun on an Apple M1 Pro (measured 2026-12-18), so the Worker hashes the body as it arrived and answers a repeated upload before reading it.
+- Since 2026-09-01, D1 queries on the Free plan fail for the rest of the day once the account passes the daily row limits. The app then keeps saving on the computer and shows `Saved on this computer`.
+- One cleanup run makes at most 50 D1 queries and R2 calls together, the Free plan's D1 limit per invocation; the tests check this on a full class.
 - The account already has an R2 subscription, so usage beyond the free allowance is billed. Set a budget alert before deployment.
 
 ## Operations
@@ -246,19 +255,30 @@ Owner setup, once. Run every command from the repository root with Wrangler 4.11
 
 **Incidents.**
 - A leaked card: issue a new card.
-- A compromised teacher account: remove the address from `TEACHER_ALLOWLIST`, then end its sessions by rotating `CLASS_SECRET`, which ends every session and needs every card reprinted. Treat that rotation as a last resort.
+- A compromised teacher account: remove the address from `TEACHER_ALLOWLIST`; its sessions stop working at their next request. The account could read its classes' card codes, so issue new cards for those groups.
+- A leaked `CLASS_SECRET`: set a new one. Sessions are stored as plain hashes and continue, but every card stops working (its lookup hash and box use the secret), so every group needs a new card; the class page shows no code until then.
 - Lost data: restore D1 with Time Travel (7 days); R2 objects are immutable.
 - A deletion request: the teacher deletes the class, or the owner deletes the rows and prefix.
 
 ## Local development and tests
 
-- `bun tests/class-worker.test.ts` runs the Worker against an in-memory D1 adapter (`bun:sqlite`, the same SQLite dialect) and an in-memory R2 bucket.
-- `bunx wrangler@4.112.0 dev --local --config workers/class/wrangler.toml` runs it in workerd with local D1 and R2.
+- `bun run test:class` (part of `bun run test`) runs the Worker against an in-memory D1 adapter (`bun:sqlite`, the same SQLite dialect) and an in-memory R2 bucket (`scripts/class-dev-adapters.ts`).
+- To run it in workerd with local D1 and R2, from `workers/class/`:
+  - `bunx wrangler@4.112.0 d1 migrations apply DB --local --env development --persist-to <state dir>`;
+  - `bunx wrangler@4.112.0 dev --local --env development --port 8799 --persist-to <state dir> --test-scheduled --var CLASS_SECRET:<32+ characters> --var GOOGLE_CLIENT_SECRET:local --var TEACHER_ALLOWLIST:<address>`;
+  - Google sign-in cannot finish locally, so seed a teacher row and a teacher session (the SHA-256 of a 43-character token) with `wrangler d1 execute --local`, and send the token as the `mc_teacher` cookie;
+  - send `Host: 127.0.0.1:4173` (as the app's preview proxy does): the Worker builds the Google redirect URI from its own origin and refuses origins outside `ALLOWED_ORIGINS`;
+  - `GET http://127.0.0.1:8799/__scheduled?cron=17+*+*+*+*` runs the hourly cleanup.
 - `scripts/class-dev-server.ts` serves the Worker through the same adapters for browser tests. `tests/browser/class-space.spec.ts` drives two browser contexts as two devices against the production preview.
 
 ## Verification record
 
-Filled in as checks run; see the commit trailers for exact commands and results. Not yet verified:
+Filled in as checks run; see the commit trailers for exact commands and results.
+
+- 2026-12-18, Worker suite (in-memory D1 and R2): guards, Google sign-in with a fake token endpoint (state, nonce, PKCE, audience, issuer, expiry, verified email, allowlist), classes, groups, cards, joins, access between groups and teachers, images, compare-and-swap saves (two concurrent saves from one head: exactly one wins), forks, leases, restore, share scopes, revocation and expiry, new cards, sign-out, archive, a rotated secret, limits, thinning, and deletion. Passed.
+- 2026-12-18, workerd (Wrangler 4.112.0 `dev --local`, local D1 and R2): the same flow end to end over HTTP, including multipart commits, `json_each`, the compare-and-swap batch under a real race, the card box, and the hourly cleanup purging a deleted class to zero rows and zero objects in three runs. Passed. Wall time per request was 2 to 16 ms on an M1 Pro, which is not Cloudflare CPU time.
+
+Not yet verified:
 - a deployed Worker;
 - Google sign-in with a real client;
 - CPU time on the Free plan;

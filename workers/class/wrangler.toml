@@ -1,0 +1,81 @@
+# Class space Worker (docs/class-space.md). Owner setup creates the database and
+# bucket and fills database_id; secrets (CLASS_SECRET, GOOGLE_CLIENT_SECRET,
+# TEACHER_ALLOWLIST) are set with `wrangler secret put`, never in this file.
+name = "motioncraft-class"
+main = "index.ts"
+compatibility_date = "2026-07-21"
+workers_dev = false
+routes = [
+  { pattern = "alansynn.com/ms/api/*", zone_name = "alansynn.com" },
+]
+
+[vars]
+GOOGLE_CLIENT_ID = ""
+ALLOWED_ORIGINS = "https://alansynn.com"
+API_PREFIXES = "/ms/api"
+
+[observability]
+enabled = false
+
+[triggers]
+crons = ["17 * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "motioncraft-class"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "motioncraft-class"
+
+[[ratelimits]]
+name = "JOIN_RATE_LIMITER"
+namespace_id = "128328767611"
+simple = { limit = 60, period = 60 }
+
+[[ratelimits]]
+name = "AUTH_RATE_LIMITER"
+namespace_id = "128328767612"
+simple = { limit = 20, period = 60 }
+
+[[ratelimits]]
+name = "API_RATE_LIMITER"
+namespace_id = "128328767613"
+simple = { limit = 600, period = 60 }
+
+# Local development only: `wrangler dev --local --env development`.
+[env.development]
+workers_dev = true
+routes = []
+
+[env.development.vars]
+GOOGLE_CLIENT_ID = "local-development-client"
+ALLOWED_ORIGINS = "http://127.0.0.1:4173,http://localhost:4173,http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:5320,http://localhost:5320"
+API_PREFIXES = "/ms/api,/api"
+
+[[env.development.d1_databases]]
+binding = "DB"
+database_name = "motioncraft-class-dev"
+database_id = "00000000-0000-0000-0000-000000000001"
+migrations_dir = "migrations"
+
+[[env.development.r2_buckets]]
+binding = "BUCKET"
+bucket_name = "motioncraft-class-dev"
+
+[[env.development.ratelimits]]
+name = "JOIN_RATE_LIMITER"
+namespace_id = "128328767614"
+simple = { limit = 60, period = 60 }
+
+[[env.development.ratelimits]]
+name = "AUTH_RATE_LIMITER"
+namespace_id = "128328767615"
+simple = { limit = 20, period = 60 }
+
+[[env.development.ratelimits]]
+name = "API_RATE_LIMITER"
+namespace_id = "128328767616"
+simple = { limit = 600, period = 60 }
