@@ -37,6 +37,8 @@ Interaction thesis: replace startup dialogs in one sequence; synchronize path ro
 
 Boot → one eligible unseen update → Getting Started unless session-suppressed → chosen work/editor. Persist a stable update ID only after its content rendered and Continue, Close, or Escape dismisses it. Manual What's new returns to the current editor. Getting Started suppression and update acknowledgement use separate preferences outside project/history.
 
+A `?lesson=<guide id>` link from the landing page opens that enabled guide in place of Getting Started, whether or not entry is suppressed, once recovery finds no browser backup and nothing was chosen. With a backup candidate, Getting Started shows as usual so the student chooses between the guide and the backup; an unknown or disabled guide id is ignored.
+
 If entry is suppressed without active work, show Project with Open Project primary. Closing or reopening entry does not load, recover, reset, or replace anything. Guide and Starter rig remain the two creation choices. Open Project is always prominent beneath them; its one accessible button invokes the same file picker/import command as the menu and Project tab. Character file stays separate. Recovery appears only for a validated candidate, with its actual project name and known backup time; unknown legacy times are identified honestly.
 
 ### File authority and recovery

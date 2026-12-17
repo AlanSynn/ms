@@ -8,6 +8,12 @@ export const initialStartupStep = (hasUnseenUpdate: boolean, hideEntry: boolean)
 export const afterStartupAnnouncement = (hideEntry: boolean): StartupStep =>
   hideEntry ? 'editor' : 'entry';
 
+/** The guide a `?lesson=<id>` link names, when it is one of `lessonIds`. */
+export const startupLessonFromSearch = (search: string, lessonIds: readonly string[]) => {
+  const id = new URLSearchParams(search).get('lesson');
+  return id !== null && lessonIds.includes(id) ? id : undefined;
+};
+
 let hiddenInMemory = false;
 export const readGettingStartedHiddenForSession = () => {
   try {

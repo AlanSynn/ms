@@ -27,6 +27,7 @@ import { useStudentSupport } from "./useStudentSupport";
 import { useReleaseNotes } from "./useReleaseNotes";
 import { useUpdateCheck } from "./useUpdateCheck";
 import { useStartupFlow } from "./useStartupFlow";
+import { startupLessonFromSearch } from "../utils/startupFlow";
 import { playableMotionPaths } from "../utils/motion";
 import type { FoundryCamera } from "../utils/foundryCamera";
 import { useProjectAutosave } from "./useProjectAutosave";
@@ -62,7 +63,12 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
   const notes = useReleaseNotes();
   const updateCheck = useUpdateCheck();
   const startup = useStartupFlow(notes.hasNew);
-  const { showGettingStarted, setShowGettingStarted } = startup;
+  // A `?lesson=` link (the landing page's example cards) opens that guide in
+  // place of Getting Started; Getting Started waits until the link is decided.
+  const [linkedLesson, setLinkedLesson] = useState(() => typeof window === "undefined" ? undefined
+    : startupLessonFromSearch(window.location.search, ENABLED_GUIDED_LESSONS.map((lesson) => lesson.id)));
+  const showGettingStarted = startup.showGettingStarted && !linkedLesson;
+  const { setShowGettingStarted } = startup;
   const [stage, setStage] = useState<AppStage>("project");
   const [angle, setAngle] = useState(0);
   const playbackClockRef = useRef<PlaybackClock | null>(null);
@@ -271,6 +277,15 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
       openWhatsNew: () => support.open('whatsNew'),
     });
   currentOnlySaveRef.current = commandHandlers['project.saveCurrentOnly'];
+  const lessonLinkStarted = useRef(false);
+  useEffect(() => {
+    if (!linkedLesson || lessonLinkStarted.current || startup.booting || startup.showAnnouncement || autosaveRecovery.pending) return;
+    lessonLinkStarted.current = true;
+    const settle = () => setLinkedLesson(undefined);
+    // A browser backup stays the student's choice: Getting Started offers it beside Guide.
+    if (!recoveryCandidate && !autosaveRecovery.decision.isAuthorized()) void openClassroomLesson(linkedLesson).finally(settle);
+    else settle();
+  }, [linkedLesson, startup.booting, startup.showAnnouncement, autosaveRecovery.pending, recoveryCandidate]);
   useAppCommandBindings({ commandHandlers, disabled: modalOpen || !!support.surface || Boolean(versions.view.preview) });
   const editorStage: AppStage = stage;
   const closeGettingStarted = () => {
