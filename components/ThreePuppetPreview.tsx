@@ -77,6 +77,7 @@ import {
   createPuppetCutHoleRingInstances,
   createPuppetJointHardwareInstances,
   HINGE_DIMENSIONS,
+  HINGE_MIN_TARGET_RADIUS_PX,
   nearestPuppetJointOnScreen,
   projectPuppetJoints,
   puppetJointIdForInstance,
@@ -88,14 +89,19 @@ import {
   createPathCasingInstances,
   createPathRibbons,
   nearestPathMarkerOnScreen,
+  PATH_MARKER_MIN_TARGET_RADIUS_PX,
   PATH_RENDER_ORDER,
   type PathMarkerPlacement,
 } from '../runtime/render/pathCasing';
 import { HINGE_COLORS, PATH_COLORS } from '../utils/sceneColors';
+import { recordViewerDragDistance } from '../runtime/render/viewerDragDistance';
 import {
-  recordViewerDragDistance,
-  VIEWER_CLICK_MAX_DISTANCE_PX,
-} from '../runtime/render/viewerDragDistance';
+  beginTouchPinch,
+  moveTouchPinch,
+  pressTargetRadius,
+  tapSlopPx,
+  type TouchPinch,
+} from '../runtime/interactions/touchInput';
 
 const VIEW_SCALE = 35;
 const FABRICATION_LINKAGE_WIDTH_3D = Math.max(0.16, (FABRICATION_LINKAGE_WIDTH_MM * SCENE_PX_PER_MM) / VIEW_SCALE);
@@ -195,6 +201,8 @@ type PuppetPlayback = {
 type PuppetTransientCamera = {
   orbit: { yaw: number; pitch: number };
   offset: Point;
+  /** Only a two-finger pinch carries a zoom; otherwise the viewport's zoom applies. */
+  zoom?: number;
 };
 
 type AppliedPuppetCamera = PuppetTransientCamera & {
@@ -886,7 +894,12 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   const cameraOrbitRef = useRef(cameraOrbit);
   const viewportRef = useRef(viewport);
   const [isViewerDragging, setIsViewerDragging] = useState(false);
-  const viewerDragRef = useRef<{ pointerId: number; button: number; x: number; y: number; maxDistance: number; yaw: number; pitch: number; offset: Point; mode: 'orbit' | 'pan' | 'select' | 'draw' | 'path-point' } | null>(null);
+  const viewerDragRef = useRef<{
+    pointerId: number; pointerType: string; button: number; x: number; y: number; lastX: number; lastY: number;
+    maxDistance: number; yaw: number; pitch: number; offset: Point;
+    mode: 'orbit' | 'pan' | 'select' | 'draw' | 'path-point' | 'pinch';
+    pinch?: { gesture: TouchPinch; from: PuppetTransientCamera; zoom: number };
+  } | null>(null);
   const transientCamera = useMemo(
     () => createTransientValueController<PuppetTransientCamera>({
       onActiveChange: (active) => {
@@ -2577,7 +2590,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     const camera = cameraRef.current;
     if (!roots || !camera || rendererStatus !== 'webgl') return;
     const activePreset = cameraPresetRef.current;
-    const zoom = viewportRef.current?.zoom ?? 1;
+    const zoom = view.zoom ?? viewportRef.current?.zoom ?? 1;
     const preset = VIEWER3D_CAMERA_PRESETS[activePreset];
     const [px, py, pz] = activePreset === 'iso'
       ? orbitPosition(view.orbit.yaw, view.orbit.pitch)
@@ -2700,7 +2713,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     } satisfies Point;
   };
 
-  const pathPointAtPointer = (event: Pick<React.PointerEvent<HTMLDivElement>, 'clientX' | 'clientY'>) => {
+  const pathPointAtPointer = (event: Pick<React.PointerEvent<HTMLDivElement>, 'clientX' | 'clientY' | 'pointerType'>) => {
     const renderer = rendererRef.current;
     const camera = cameraRef.current;
     const roots = rootsRef.current;
@@ -2718,13 +2731,14 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
         Array.isArray(object.userData.pathPointIndices)
       )
     ));
-    // A point's press target covers its white band and ink edge and is at least 24px across;
-    // where targets overlap, the nearest point wins (DESIGN.md, Paths).
+    // A point's press target covers its white band and ink edge and is at least 24px across,
+    // 44px for a finger; where targets overlap, the nearest point wins (DESIGN.md, Paths).
     const markerHit = nearestPathMarkerOnScreen({
       markers: pointObjects.filter((object): object is THREE.InstancedMesh => object instanceof THREE.InstancedMesh),
       camera,
       pointer: { x: event.clientX - rect.left, y: event.clientY - rect.top },
       size: { width: rect.width, height: rect.height },
+      minRadiusPx: pressTargetRadius(event.pointerType, PATH_MARKER_MIN_TARGET_RADIUS_PX),
     });
     if (markerHit) return markerHit;
     const raycaster = new THREE.Raycaster();
@@ -2751,14 +2765,40 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     return null;
   };
 
+  // A second finger on a moving camera turns the gesture into a pinch that zooms about the
+  // view centre and pans with the fingers' midpoint. Only a touch camera gesture can become
+  // a pinch, so a finger beside a drawing pen or a resting palm never moves the view.
+  const beginViewerPinch = (
+    event: React.PointerEvent<HTMLDivElement>,
+    active: NonNullable<typeof viewerDragRef.current>,
+  ) => {
+    if (!setViewport || event.pointerType !== 'touch' || active.pointerType !== 'touch') return;
+    if (active.mode !== 'orbit' && active.mode !== 'pan') return;
+    const from = transientCamera.current();
+    const gesture = beginTouchPinch({ pointerId: active.pointerId, clientX: active.lastX, clientY: active.lastY }, event);
+    if (!from || !gesture) return;
+    viewerDragRef.current = { ...active, mode: 'pinch', pinch: { gesture, from, zoom: from.zoom ?? viewportRef.current?.zoom ?? 1 } };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
   const handleViewerPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 && event.button !== 1 && event.button !== 2) return;
+    const active = viewerDragRef.current;
+    if (active && active.pointerId !== event.pointerId && event.currentTarget.hasPointerCapture(active.pointerId)) {
+      event.preventDefault();
+      if (inputMode === 'select-only') event.stopPropagation();
+      if (active.mode !== 'pinch') beginViewerPinch(event, active);
+      return;
+    }
     if (inputMode === 'select-only') {
       viewerDragRef.current = {
         pointerId: event.pointerId,
+        pointerType: event.pointerType,
         button: event.button,
         x: event.clientX,
         y: event.clientY,
+        lastX: event.clientX,
+        lastY: event.clientY,
         maxDistance: 0,
         yaw: cameraOrbit.yaw,
         pitch: cameraOrbit.pitch,
@@ -2777,9 +2817,12 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       if (!point) return;
       viewerDragRef.current = {
         pointerId: event.pointerId,
+        pointerType: event.pointerType,
         button: event.button,
         x: event.clientX,
         y: event.clientY,
+        lastX: event.clientX,
+        lastY: event.clientY,
         maxDistance: 0,
         yaw: cameraOrbit.yaw,
         pitch: cameraOrbit.pitch,
@@ -2797,9 +2840,12 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       if (pathPoint) {
         viewerDragRef.current = {
           pointerId: event.pointerId,
+          pointerType: event.pointerType,
           button: event.button,
           x: event.clientX,
           y: event.clientY,
+          lastX: event.clientX,
+          lastY: event.clientY,
           maxDistance: 0,
           yaw: cameraOrbit.yaw,
           pitch: cameraOrbit.pitch,
@@ -2817,9 +2863,12 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     if (mode === 'pan' && !setViewport) return;
     viewerDragRef.current = {
       pointerId: event.pointerId,
+      pointerType: event.pointerType,
       button: event.button,
       x: event.clientX,
       y: event.clientY,
+      lastX: event.clientX,
+      lastY: event.clientY,
       maxDistance: 0,
       yaw: cameraOrbit.yaw,
       pitch: cameraOrbit.pitch,
@@ -2837,11 +2886,25 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
 
   const handleViewerPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
     const start = viewerDragRef.current;
+    if (start?.pinch) {
+      const step = moveTouchPinch(start.pinch.gesture, event);
+      if (!step) return;
+      event.preventDefault();
+      const { from, zoom } = start.pinch;
+      transientCamera.update({
+        orbit: from.orbit,
+        offset: { x: from.offset.x + step.pan.x, y: from.offset.y + step.pan.y },
+        zoom: clampCanvasZoom(zoom * step.scale),
+      });
+      return;
+    }
     if (!start || start.pointerId !== event.pointerId) return;
+    start.lastX = event.clientX;
+    start.lastY = event.clientY;
     const dragDistance = recordViewerDragDistance(start, event.clientX, event.clientY);
     if (
       (start.mode === 'select' || start.mode === 'draw' || start.mode === 'path-point')
-      && dragDistance >= VIEWER_CLICK_MAX_DISTANCE_PX
+      && dragDistance >= tapSlopPx(start.pointerType)
     ) setDirectDragActive(true);
     if (start.mode === 'select') {
       event.stopPropagation();
@@ -2879,7 +2942,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     });
   };
 
-  const pickViewerTarget = (event: Pick<React.PointerEvent<HTMLDivElement>, 'clientX' | 'clientY'>) => {
+  const pickViewerTarget = (event: Pick<React.PointerEvent<HTMLDivElement>, 'clientX' | 'clientY' | 'pointerType'>) => {
     if (inputMode === 'none' || (!onSelectPart && !onSelectSceneObject && !onSelectMechanism && !onSelectJoint)) return;
     const renderer = rendererRef.current;
     const camera = cameraRef.current;
@@ -2925,6 +2988,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
         camera,
         pointer: { x: event.clientX - rect.left, y: event.clientY - rect.top },
         size: { width: rect.width, height: rect.height },
+        minRadiusPx: pressTargetRadius(event.pointerType, HINGE_MIN_TARGET_RADIUS_PX),
         jointIds: pressableJointIds,
       }) : undefined;
       if (hingeJointId) {
@@ -2993,6 +3057,22 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
 
   const finishViewerDrag = (event: React.PointerEvent<HTMLDivElement>) => {
     const start = viewerDragRef.current;
+    if (start?.pinch) {
+      if (!start.pinch.gesture.points.has(event.pointerId)) return;
+      // Lifting either finger commits the pinch; the finger still down is ignored until it lifts.
+      const finalCamera = transientCamera.finish();
+      if (finalCamera) {
+        cameraOrbitRef.current = finalCamera.orbit;
+        setCameraOrbit(finalCamera.orbit);
+        setViewport?.((prev) => ({ ...prev, zoom: finalCamera.zoom ?? prev.zoom, offset: finalCamera.offset }));
+      }
+      viewerDragRef.current = null;
+      setIsViewerDragging(false);
+      for (const id of start.pinch.gesture.ids) {
+        if (event.currentTarget.hasPointerCapture(id)) event.currentTarget.releasePointerCapture(id);
+      }
+      return;
+    }
     if (start?.pointerId !== event.pointerId) return;
     const moved = recordViewerDragDistance(start, event.clientX, event.clientY);
     if (start.mode === 'orbit' || start.mode === 'pan') {
@@ -3023,14 +3103,14 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     }
     if (start.mode === 'select') {
       event.stopPropagation();
-      if (moved < VIEWER_CLICK_MAX_DISTANCE_PX && start.button === 0 && event.type === 'pointerup') pickViewerTarget(event);
+      if (moved < tapSlopPx(start.pointerType) && start.button === 0 && event.type === 'pointerup') pickViewerTarget(event);
       if (event.type === 'pointercancel') onSelectOnlyPointerCancel?.(event);
       else onSelectOnlyPointerUp?.(event);
       if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
       return;
     }
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-    if (moved < VIEWER_CLICK_MAX_DISTANCE_PX && event.type === 'pointerup') pickViewerTarget(event);
+    if (moved < tapSlopPx(start.pointerType) && event.type === 'pointerup') pickViewerTarget(event);
   };
 
   const activeCamera = VIEWER3D_CAMERA_PRESETS[cameraPreset];

@@ -51,6 +51,12 @@ export const useWorkingPreviewCamera = (props: WorkingPreviewCameraProps) => {
   };
   const onPointerDown: PointerEventHandler<HTMLDivElement> = event => {
     if (event.button !== 0 && event.button !== 1 && event.button !== 2) return;
+    const active = startRef.current;
+    // One pointer moves the camera at a time; a second finger never restarts the gesture.
+    if (active && active.pointerId !== event.pointerId && event.currentTarget.hasPointerCapture(active.pointerId)) {
+      event.preventDefault();
+      return;
+    }
     const mode = event.shiftKey || event.button === 1 ? 'pan' : event.altKey || event.button === 2 ? 'zoom' : 'orbit';
     startRef.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, camera, mode };
     transientCamera.begin(camera);

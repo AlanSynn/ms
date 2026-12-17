@@ -5,6 +5,7 @@ import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackCl
 import { subscribeCadencedPlaybackSampler } from "../../../runtime/playback/cadencedPlaybackSampler";
 import { ACTION_COLORS, HINGE_COLORS, PATH_COLORS } from "../../../utils/sceneColors";
 import { FOUNDRY_HINGE_HANDLE, nearestFoundryHandle } from "./foundryHandleGesture";
+import { pressTargetRadius } from "../../../runtime/interactions/touchInput";
 
 export type FoundryParamHandleId = "M" | "A" | "B" | "C" | "D";
 
@@ -220,7 +221,8 @@ export const FoundryOverlayLayer = ({
       ? new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse())
       : undefined;
     const pressed = event.currentTarget.dataset.paramHandle ?? event.currentTarget.dataset.paramHit;
-    const handleId = (pointer && nearestFoundryHandle(foundryParamHandles, pointer))
+    const hitRadius = pressTargetRadius(event.pointerType, FOUNDRY_HINGE_HANDLE.haloRadius);
+    const handleId = (pointer && nearestFoundryHandle(foundryParamHandles, pointer, hitRadius))
       ?? foundryParamHandles.find((handle) => handle.draggable && handle.id === pressed)?.id;
     if (handleId) onParamPointerDown(handleId)(event);
   };

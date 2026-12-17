@@ -65,6 +65,7 @@ const UNIT_TEST_FILES = [
   'shape-editing.test.ts',
   'startup-flow.test.ts',
   'student-support.test.ts',
+  'tablet-support.test.ts',
   'three-resource-retention.test.ts',
   'tracking-media-policy.test.ts',
   'transient-value-controller.test.ts',

@@ -301,18 +301,20 @@ const CamProfileEditor = ({
         aria-label="Editable cam lift profile"
         onPointerDown={(event) => {
           event.preventDefault();
+          // One finger or pen shapes the profile; a second finger or a resting palm is ignored.
+          if (!event.isPrimary) return;
           const index = eventIndex(event);
           event.currentTarget.setPointerCapture(event.pointerId);
           beginDraft(index, eventValue(event));
         }}
         onPointerMove={(event) => {
           const index = activeIndexRef.current;
-          if (index === null) return;
+          if (index === null || !event.isPrimary) return;
           event.preventDefault();
           updatePoint(index, eventValue(event));
         }}
-        onPointerUp={commitDraft}
-        onPointerCancel={commitDraft}
+        onPointerUp={(event) => { if (event.isPrimary) commitDraft(); }}
+        onPointerCancel={(event) => { if (event.isPrimary) commitDraft(); }}
       >
         <path
           d={`M ${pad} ${height - pad} H ${width - pad}`}
@@ -340,6 +342,7 @@ const CamProfileEditor = ({
             onPointerDown={(event) => {
               event.preventDefault();
               event.stopPropagation();
+              if (!event.isPrimary) return;
               event.currentTarget.setPointerCapture(event.pointerId);
               beginDraft(index, eventValue(event));
             }}

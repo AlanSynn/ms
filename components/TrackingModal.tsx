@@ -16,6 +16,7 @@ import { smoothTrackingPoints, trackingPointsToWorldPath } from '../utils/tracki
 import { resolveRenderPerformancePolicy } from '../utils/renderPerformancePolicy';
 import { useModalDialog } from '../hooks/useModalDialog';
 import { ACTION_COLORS } from '../utils/sceneColors';
+import { pressTargetRadius } from '../runtime/interactions/touchInput';
 
 interface TrackingModalProps {
     isOpen: boolean;
@@ -384,8 +385,8 @@ export const TrackingModal: React.FC<TrackingModalProps> = ({ isOpen, onClose, o
         };
     }, [isOpen, isPlaying, updateTimeline, videoState.fps, videoState.isGif, videoState.totalFrames]);
 
-    // Helper to convert mouse event to canvas coordinates
-    const getCanvasCoordinates = (event: React.MouseEvent<HTMLCanvasElement>) => {
+    // Helper to convert a pointer position to canvas coordinates
+    const getCanvasCoordinates = (event: Pick<React.PointerEvent<HTMLCanvasElement>, 'clientX' | 'clientY'>) => {
         const canvas = canvasRef.current;
         if (!canvas) return null;
 
@@ -415,34 +416,39 @@ export const TrackingModal: React.FC<TrackingModalProps> = ({ isOpen, onClose, o
 
         return {
             x: (clickX / renderWidth) * canvas.width,
-            y: (clickY / renderHeight) * canvas.height
+            y: (clickY / renderHeight) * canvas.height,
+            /** Canvas pixels per screen pixel, so a finger target can be sized on screen. */
+            scale: canvas.width / renderWidth,
         };
     };
 
     // Helper: Find if a point is at the given coordinates (within hit radius)
-    const getManualPointAtPosition = (coords: { x: number; y: number }): number | null => {
-        const HIT_RADIUS = 15;  // Pixels tolerance for clicking on a point
+    const getManualPointAtPosition = (coords: { x: number; y: number; scale: number }, pointerType?: string): number | null => {
+        const HIT_RADIUS = 15;  // Canvas pixels of tolerance for a mouse or pen; a finger gets 44 screen pixels
+        const hitRadius = Math.max(HIT_RADIUS, pressTargetRadius(pointerType, 0) * coords.scale);
         for (let i = 0; i < manualPoints.length; i++) {
             const pt = manualPoints[i];
             const dist = Math.hypot(pt.x - coords.x, pt.y - coords.y);
-            if (dist <= HIT_RADIUS) {
+            if (dist <= hitRadius) {
                 return i;
             }
         }
         return null;
     };
 
-    // Handle mouse DOWN - manual mode: drag point or add new
-    const handleCanvasMouseDown = (event: React.MouseEvent<HTMLCanvasElement>) => {
-        if (event.button !== 0 || !videoState.url) return; // Left click only
+    // Pointer DOWN - drag a point or add a new one with a mouse, pen, or finger
+    const handleCanvasPointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
+        if (event.button !== 0 || !videoState.url) return; // Primary button, pen tip, or finger only
+        if (!event.isPrimary) return; // A second finger or a resting palm adds nothing
 
         const coords = getCanvasCoordinates(event);
         if (!coords) return;
 
-        // MANUAL MODE: Check if clicking on existing point to drag, or add new
-        const pointIndex = getManualPointAtPosition(coords);
+        // MANUAL MODE: Check if pressing an existing point to drag, or add new
+        const pointIndex = getManualPointAtPosition(coords, event.pointerType);
         if (pointIndex !== null) {
-            // Start dragging existing point
+            // Start dragging existing point; a pen or finger keeps it until lifted
+            if (event.pointerType !== 'mouse') event.currentTarget.setPointerCapture(event.pointerId);
             setDraggingManualPoint(pointIndex);
         } else {
             if (manualPoints.length >= TRACKING_MANUAL_MAX_POINTS) {
@@ -454,8 +460,9 @@ export const TrackingModal: React.FC<TrackingModalProps> = ({ isOpen, onClose, o
         }
     };
 
-    // Handle mouse MOVE - drag manual point, update rectangle, or track hover
-    const handleCanvasMouseMove = (event: React.MouseEvent<HTMLCanvasElement>) => {
+    // Pointer MOVE - drag a manual point or track hover
+    const handleCanvasPointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
+        if (!event.isPrimary) return;
         const coords = getCanvasCoordinates(event);
         if (!coords) return;
 
@@ -467,18 +474,24 @@ export const TrackingModal: React.FC<TrackingModalProps> = ({ isOpen, onClose, o
             ));
         } else {
             // Check for hover over points
-            const pointIndex = getManualPointAtPosition(coords);
+            const pointIndex = getManualPointAtPosition(coords, event.pointerType);
             setHoveredManualPoint(pointIndex);
         }
     };
 
-    // Handle mouse UP - finish rectangle selection or stop dragging
-    const handleCanvasMouseUp = (event: React.MouseEvent<HTMLCanvasElement>) => {
+    // Pointer UP or CANCEL - stop dragging
+    const handleCanvasPointerUp = (event: React.PointerEvent<HTMLCanvasElement>) => {
+        if (!event.isPrimary) return;
         // Stop any manual point dragging
         if (draggingManualPoint !== null) {
             setDraggingManualPoint(null);
             return;
         }
+    };
+
+    // A mouse leaving the canvas ends its drag; a captured pen or finger keeps dragging
+    const handleCanvasPointerLeave = (event: React.PointerEvent<HTMLCanvasElement>) => {
+        if (event.pointerType === 'mouse') handleCanvasPointerUp(event);
     };
 
     // Handle canvas RIGHT click - delete single point in manual mode
@@ -645,10 +658,11 @@ export const TrackingModal: React.FC<TrackingModalProps> = ({ isOpen, onClose, o
                                     ref={canvasRef}
                                     width={videoState.width}
                                     height={videoState.height}
-                                    onMouseDown={handleCanvasMouseDown}
-                                    onMouseMove={handleCanvasMouseMove}
-                                    onMouseUp={handleCanvasMouseUp}
-                                    onMouseLeave={handleCanvasMouseUp}
+                                    onPointerDown={handleCanvasPointerDown}
+                                    onPointerMove={handleCanvasPointerMove}
+                                    onPointerUp={handleCanvasPointerUp}
+                                    onPointerCancel={handleCanvasPointerUp}
+                                    onPointerLeave={handleCanvasPointerLeave}
                                     onContextMenu={handleCanvasRightClick}
                                     className="trace-canvas"
                                 />

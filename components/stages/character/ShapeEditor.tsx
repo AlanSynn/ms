@@ -11,6 +11,7 @@ import {
 } from '../../../utils/shapeEditing';
 import { ARTWORK_RASTER_LIMITS, compositeArtwork, disposeArtworkCanvas } from '../../../runtime/artwork/artworkCompositor';
 import { loadArtworkImage } from '../../../runtime/artwork/artworkRaster';
+import { nearestPointIndex, TOUCH_TARGET_RADIUS_PX } from '../../../runtime/interactions/touchInput';
 import './shapeEditor.css';
 
 type ShapeGesture = { pointerId: number; ownerId: string; before: Point[]; mode: 'draw' | 'edit' | 'pan'; points: Point[]; index?: number; startClient?: Point; panBefore?: Point };
@@ -207,7 +208,11 @@ export const ShapeEditor = ({ owner, outline, attachments, sourceTextureUrl, onC
         onPointerDown={event => {
           if (event.button !== 0 || owner.locked || gestureRef.current) return;
           const point = pointFrom(event); if (!point) return;
-          const indexValue = (event.target as Element).getAttribute('data-shape-point');
+          const pressedValue = (event.target as Element).getAttribute('data-shape-point');
+          // A finger takes the nearest outline point within 22px, since the handles are drawn smaller.
+          const touchIndex = pressedValue === null && tool === 'edit' && event.pointerType === 'touch'
+            ? nearestPointIndex(candidateRef.current, point, TOUCH_TARGET_RADIUS_PX / scale) : undefined;
+          const indexValue = touchIndex === undefined ? pressedValue : String(touchIndex);
           if (tool === 'edit' && indexValue === null) return;
           const index = indexValue === null ? undefined : Number(indexValue);
           event.preventDefault(); setError(''); if (index !== undefined) setSelectedIndex(index);

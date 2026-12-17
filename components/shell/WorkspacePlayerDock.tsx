@@ -115,11 +115,17 @@ export const WorkspacePlayerDock = ({ isPlaying, setIsPlaying, angle, setAngle, 
     } catch {
       // Window listeners below are the durable drag source.
     }
-    const onMove = (moveEvent: PointerEvent) => moveDockToPointer(moveEvent.clientX, moveEvent.clientY);
-    const onUp = () => stopDrag();
+    // Only the pointer that grabbed the handle moves the dock; another finger or a palm does not.
+    const pointerId = event.pointerId;
+    const onMove = (moveEvent: PointerEvent) => {
+      if (moveEvent.pointerId === pointerId) moveDockToPointer(moveEvent.clientX, moveEvent.clientY);
+    };
+    const onUp = (upEvent: PointerEvent) => {
+      if (upEvent.pointerId === pointerId) stopDrag();
+    };
     window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp, { once: true });
-    window.addEventListener('pointercancel', onUp, { once: true });
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
     stopDragListeners.current = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);

@@ -889,6 +889,18 @@ export const MechanismFoundry = ({
       (event.button !== 0 && event.button !== 1 && event.button !== 2)
     )
       return;
+    const active = foundryOrbitStartRef.current;
+    const activeDrag = foundryParamDragRef.current;
+    // One gesture at a time: a second finger neither restarts the camera nor turns it while a handle moves.
+    if (
+      (activeDrag && activeDrag.pointerId !== event.pointerId) ||
+      (active &&
+        active.pointerId !== event.pointerId &&
+        event.currentTarget.hasPointerCapture(active.pointerId))
+    ) {
+      event.preventDefault();
+      return;
+    }
     const mode = event.altKey
       ? "zoom"
       : event.shiftKey || event.button === 1 || event.button === 2
@@ -1117,6 +1129,11 @@ export const MechanismFoundry = ({
     (event: React.PointerEvent<SVGCircleElement>) => {
       event.preventDefault();
       event.stopPropagation();
+      // One gesture at a time: a second finger or a resting palm leaves a handle drag or a camera turn alone.
+      const activeDrag = foundryParamDragRef.current;
+      if (activeDrag && activeDrag.pointerId !== event.pointerId) return;
+      const activeOrbit = foundryOrbitStartRef.current;
+      if (activeOrbit && activeOrbit.pointerId !== event.pointerId) return;
       const gestureMechanism = pathFitBusy
         ? createPathFitCandidate(landedFoundry)
         : foundry;

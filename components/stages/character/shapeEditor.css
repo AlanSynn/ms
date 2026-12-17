@@ -11,7 +11,7 @@
 .shape-editor-surface canvas, .shape-editor-canvas, .shape-source-guide { width: 100%; height: 100%; position: absolute; inset: 0; display: block; }
 .shape-source-guide { pointer-events: none; opacity: .3; }
 .shape-editor-surface canvas { pointer-events: none; }
-.shape-editor-canvas { touch-action: none; }
+.shape-editor-canvas { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 .shape-editor-canvas.tool-draw { cursor: crosshair; }
 .shape-editor-canvas.tool-pan { cursor: grab; }
 .shape-original { fill: none; stroke: var(--ms-muted); stroke-width: 1; stroke-dasharray: 4 4; opacity: .6; pointer-events: none; }
