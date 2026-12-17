@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { extname, join } from 'node:path';
 import {
   PINCH_MIN_DISTANCE_PX,
   TOUCH_TARGET_RADIUS_PX,
@@ -43,6 +43,12 @@ const atRuleBodies = (css: string, opener: string) => {
     from = css.indexOf(head, end);
   }
   return bodies.join('\n');
+};
+
+const png = (path: string) => {
+  const bytes = readFileSync(join(root, path));
+  assert.equal(bytes.subarray(1, 4).toString('latin1'), 'PNG', `${path} is a PNG`);
+  return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20), colorType: bytes[25] };
 };
 
 // Press targets: a finger reaches 22px around a handle drawn smaller; a mouse and a pen keep the drawn size.
@@ -163,5 +169,46 @@ for (const [file, block] of [['index.html', indexCoarse], ['paintWorkspace.css',
       `${file}: the coarse-pointer block changes sizes only, never colors (DESIGN.md): ${declaration}`);
   }
 }
+
+// Home Screen install: a manifest with relative paths, opaque Apple icon, and no service worker.
+const manifest = JSON.parse(read('public/manifest.webmanifest')) as {
+  name: string; short_name: string; display: string; start_url: string; scope: string;
+  icons: Array<{ src: string; sizes: string; type: string }>;
+} & Record<string, unknown>;
+assert.equal(manifest.name, 'MotionCraft');
+assert.equal(manifest.short_name, 'MotionCraft', 'the Home Screen label is the product name');
+assert.equal(manifest.display, 'standalone', 'the installed app opens without Safari chrome');
+assert.equal(manifest.start_url, './', 'start_url is relative, so one manifest serves /ms/app/, /app/, and Tauri');
+assert.equal(manifest.scope, './', 'scope is relative to the app folder');
+assert(!('serviceworker' in manifest), 'the manifest names no service worker');
+assert.deepEqual(manifest.icons.map((icon) => icon.sizes).sort(), ['192x192', '512x512'], 'Android and install prompts get 192px and 512px icons');
+for (const icon of manifest.icons) {
+  assert(!icon.src.startsWith('/') && !/^[a-z]+:/i.test(icon.src), `${icon.src} is relative to the manifest`);
+  assert.equal(icon.type, 'image/png');
+  const { width, height } = png(`public/${icon.src}`);
+  assert.equal(`${width}x${height}`, icon.sizes, `${icon.src} has the size the manifest declares`);
+}
+const appleIcon = png('public/app-icons/apple-touch-icon.png');
+assert.deepEqual([appleIcon.width, appleIcon.height], [180, 180], 'the Home Screen icon is 180px for iPad');
+assert.equal(appleIcon.colorType, 2, 'the Home Screen icon is opaque RGB, since iOS fills transparency with black');
+assert(indexHtml.includes('<link rel="manifest" href="%BASE_URL%manifest.webmanifest" />'), 'index.html links the manifest under the app base');
+assert(indexHtml.includes('<link rel="apple-touch-icon" href="%BASE_URL%app-icons/apple-touch-icon.png" />'), 'index.html links the Home Screen icon under the app base');
+assert(indexHtml.includes('<meta name="apple-mobile-web-app-capable" content="yes" />'), 'iPadOS opens the Home Screen app standalone');
+assert(indexHtml.includes('<meta name="apple-mobile-web-app-title" content="MotionCraft" />'), 'the iPad Home Screen label is MotionCraft');
+
+const sourceFiles: string[] = [];
+const collect = (path: string) => {
+  if (statSync(join(root, path)).isDirectory()) {
+    for (const name of readdirSync(join(root, path))) collect(join(path, name));
+  } else if (['.ts', '.tsx', '.js', '.mjs', '.html'].includes(extname(path))) {
+    sourceFiles.push(path);
+  }
+};
+for (const path of ['App.tsx', 'index.tsx', 'index.html', 'components', 'hooks', 'runtime', 'utils', 'landing', 'shared', 'public']) collect(path);
+assert(sourceFiles.length > 100, 'the service worker scan reads the app source');
+for (const file of sourceFiles) {
+  assert.doesNotMatch(read(file), /serviceWorker\s*\.\s*register\s*\(/, `${file} registers no service worker: updates stay with version.json`);
+}
+assert(!readdirSync(join(root, 'public')).some((name) => /service-?worker|^sw\.js$/i.test(name)), 'public/ ships no service worker script');
 
 console.log('Tablet support contract passed.');
