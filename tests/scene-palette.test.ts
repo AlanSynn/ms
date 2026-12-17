@@ -5,7 +5,7 @@
 // WCAG 2 contrast ratios. Do not lower a floor to admit a new color.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ACTION_COLORS, HINGE_COLORS, PATH_COLORS, SCENE_BACKGROUND, STARTER_PART_COLORS } from '../utils/sceneColors';
+import { ACTION_COLORS, DIAGRAM_DRIVER_COLOR, HINGE_COLORS, PATH_COLORS, SCENE_BACKGROUND, STARTER_PART_COLORS } from '../utils/sceneColors';
 
 type Triple = readonly [number, number, number];
 type Matrix = readonly [Triple, Triple, Triple];
@@ -179,5 +179,13 @@ assert(projectorLuminanceRatio(HINGE_COLORS.core, HINGE_COLORS.ring) >= 3,
   'under projector washout the yellow core keeps 3:1 against the ink ring beside it');
 assert(worstDelta(HINGE_COLORS.core, PATH_COLORS.core) >= 20 && worstDelta(HINGE_COLORS.core, ACTION_COLORS.base) >= 20,
   'Hinge Yellow stays far from Path Violet and the action blue');
+// 2D linkage diagrams draw the driver beside the violet output link (DESIGN.md, 2D linkage diagrams).
+for (const role of ['mechanism-driver', 'mechanism-hole', 'mechanism-slot', 'mechanism-cam']) {
+  const stroke = index.match(new RegExp(`\\.mechanism-choice-sim \\.${role} \\{[^}]*stroke: (#[0-9a-f]{6});`))?.[1];
+  assert.equal(stroke, DIAGRAM_DRIVER_COLOR, `index.html strokes the 2D diagram ${role} in Cobalt, not the chrome action blue`);
+}
+assert.equal(designColor('diagram-driver'), DIAGRAM_DRIVER_COLOR, 'DESIGN.md diagram-driver matches utils/sceneColors.ts');
+assert(worstDelta(DIAGRAM_DRIVER_COLOR, PATH_COLORS.core) >= 5.5,
+  `the 2D diagram driver stays apart from the violet output link under simulated CVD (${worstDelta(DIAGRAM_DRIVER_COLOR, PATH_COLORS.core).toFixed(1)})`);
 
 console.log('Scene palette floors, CVD, projector, and DESIGN.md sync passed.');

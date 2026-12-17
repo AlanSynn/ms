@@ -23,3 +23,6 @@ export const STARTER_PART_COLORS = {
 
 /** The canvas and 3D viewport background (--ms-scene-bg). */
 export const SCENE_BACKGROUND = '#fafafc';
+
+/** 2D linkage diagrams draw the driver, and its holes, slots, gears, and cams, in Cobalt, which stays apart from the violet output link under color-vision deficiency. */
+export const DIAGRAM_DRIVER_COLOR = '#225ebf';
