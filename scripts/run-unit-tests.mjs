@@ -38,6 +38,7 @@ const UNIT_TEST_FILES = [
   'four-bar-path-fit-geometry.test.ts',
   'import-state-safety.test.ts',
   'interactive-sampling.test.ts',
+  'landing-page.test.ts',
   'mechanism-bindings.test.ts',
   'mechanism-fit-worker.test.ts',
   'mechanism-optimizer-worker.test.ts',

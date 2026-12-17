@@ -54,6 +54,12 @@ jobs:
           --grep
           'WebGL unavailable|Foundry restores the same scene|Foundry defers Rapier|Getting Started guided project|Load package review|Legacy storage namespace|Trace lazily streams|School build has no image-recognition'
 
+      - name: Check the teacher landing page and the app address
+        env:
+          PLAYWRIGHT_SERVER: preview
+          PLAYWRIGHT_WORKERS: 3
+        run: env -u NO_COLOR bunx playwright test tests/browser/landing.spec.ts
+
       - name: Run isolated interaction checks
         env:
           PLAYWRIGHT_SERVER: preview

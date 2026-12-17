@@ -29,15 +29,23 @@ assert.match(workflow, /tags:\s*\n\s*- "v\*\.\*\.\*"/);
 assert.match(workflow, /VITE_BASE_PATH: \/ms\//);
 assert.doesNotMatch(workflow, /cloudflare|wrangler|branches:/i);
 const headers = readFileSync('deploy/cloudflare/headers', 'utf8');
-for (const route of ['/', '/index.html']) {
+// The landing page is the root; the app is under /app/ (scripts/build-landing.ts).
+for (const route of ['/', '/index.html', '/app/', '/app/index.html']) {
   assert.ok(headers.includes(`${route}\n  Cache-Control: public, no-cache, no-transform`),
     'HTML stays fresh and prevents Cloudflare automatic beacon injection');
 }
+for (const route of ['/version.json', '/app/version.json']) {
+  assert.ok(headers.includes(`${route}\n  Cache-Control: no-store`), `${route} is never cached`);
+}
+assert.ok(headers.includes('/app/assets/*\n  Cache-Control: public, max-age=31536000, immutable'), 'hashed app assets are immutable');
+assert.ok(!/^\/landing/m.test(headers), 'unhashed landing images and downloads keep revalidating');
 const build = readFileSync('scripts/build-cloudflare-site.mjs', 'utf8');
 assert.match(build, /assertStaticSiteConfig\(JSON\.parse/, 'native build checks the same dedicated static target');
 assert.match(build, /VITE_BASE_PATH: '\/'/);
 assert.match(build, /'install', '--frozen-lockfile'/);
 assert.match(build, /'run', 'build'/, 'reuse validated TypeScript/exclusion/Vite build');
+assert.match(build, /src="\/app\/assets\//, 'native build checks the app is served under /app/');
+assert.match(build, /data-motioncraft-landing=/, 'native build checks the landing page is served at /');
 assert.match(build, /VITE_FEEDBACK_ENDPOINT: publicBuild\.VITE_FEEDBACK_ENDPOINT\.value/, 'local and native builds use the same public endpoint without .env');
 assert.match(build, /process\.versions\.bun !== bunVersion/, 'exact repository Bun pin');
 assert.match(build, /\['--no-env-file', \.\.\.args\]/, 'build subprocesses do not load the local setup token');

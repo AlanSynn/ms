@@ -2,7 +2,7 @@
 
 MotionCraft is a local-first browser/Tauri workbench for classroom automata projects. Students start from a working character or guided template, draw one visible motion path, fit a buildable mechanism, preview the automata, then export blueprint files and a step-by-step assembly guide.
 
-Live classroom web build: <https://alansynn.com/ms/>
+Classroom web build: <https://alansynn.com/ms/> is the teacher landing page, and the app opens at <https://alansynn.com/ms/app/>.
 
 ## Classroom flow
 

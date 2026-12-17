@@ -1,7 +1,7 @@
 import path from 'path';
 import { execSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
 const packageVersion = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version;
@@ -28,6 +28,41 @@ const auditIsolationEnabled = profileFlag('MOTIONSMITH_AUDIT_ISOLATION');
 if (studySummaryEnabled && e2eDiagnosticsEnabled) {
   throw new Error('Study and E2E diagnostics profiles are mutually exclusive');
 }
+
+// A site build puts the app under app/ so scripts/build-landing.ts can write the
+// teacher landing page at the site root. A relative-base build (Tauri, `--base ./`)
+// keeps the app at the dist root, and the dev server keeps serving it at the base.
+// Preview serves the whole dist at the site base, so it serves both pages, and
+// like the static hosts it answers a missing file with 404 instead of a page.
+const siteLayout = (): Plugin => ({
+  name: 'motioncraft-site-layout',
+  config(config, env) {
+    const base = config.base ?? '/';
+    if (base === './' || base === '') return;
+    const siteBase = base.endsWith('/') ? base : `${base}/`;
+    if (env.isPreview) return { base: siteBase, appType: 'mpa', build: { outDir: 'dist' } };
+    if (env.command === 'build') return { base: `${siteBase}app/`, build: { outDir: 'dist/app' } };
+  },
+});
+
+// Emit the cache-bust probe target beside the app's index.html so open tabs can
+// detect a newer deploy.
+const versionJson = (): Plugin => {
+  let outDir = path.join(__dirname, 'dist');
+  return {
+    name: 'motionsmith-version-json',
+    apply: 'build',
+    configResolved: (config) => {
+      outDir = path.resolve(config.root, config.build.outDir);
+    },
+    closeBundle: () => {
+      writeFileSync(
+        path.join(outDir, 'version.json'),
+        `${JSON.stringify({ version: packageVersion, buildId, builtAt: new Date().toISOString() }, null, 2)}\n`,
+      );
+    },
+  };
+};
 
 export default defineConfig(() => {
   // Use relative paths for Tauri; allow GitHub Pages project paths for web builds.
@@ -59,17 +94,9 @@ export default defineConfig(() => {
         name: 'motionsmith-html-version',
         transformIndexHtml: (html: string) => html.replace(/%APP_VERSION%/g, packageVersion),
       },
-      {
-        // Emit the cache-bust probe target so open tabs can detect a newer deploy.
-        name: 'motionsmith-version-json',
-        closeBundle: () => {
-          writeFileSync(
-            path.join(__dirname, 'dist', 'version.json'),
-            `${JSON.stringify({ version: packageVersion, buildId, builtAt: new Date().toISOString() }, null, 2)}\n`,
-          );
-        },
-      },
+      versionJson(),
       react(),
+      siteLayout(),
     ],
     worker: {
       // Keep worker entrypoints small: expensive recommendation/optimizer

@@ -1,11 +1,16 @@
 #!/usr/bin/env node
+import { existsSync } from 'node:fs';
 import { readFile, readdir, stat, writeFile, mkdir } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
 import { collectStaticImportClosure } from './browser-bundle-graph.mjs';
 
-const DIST = join(process.cwd(), 'dist');
+// A site build puts the app under dist/app beside the teacher landing page; a
+// relative-base (Tauri) build keeps it at dist. The budgets measure the app.
+const DIST = existsSync(join(process.cwd(), 'dist', 'app', 'index.html'))
+  ? join(process.cwd(), 'dist', 'app')
+  : join(process.cwd(), 'dist');
 const OUTPUT = process.env.BUNDLE_BUDGET_OUTPUT
   ?? join(process.cwd(), 'artifacts/chromebook-audit/bundle-budget.json');
 const CORE_JS_GZIP_LIMIT_BYTES = 205_000;
@@ -16,7 +21,7 @@ const RAPIER_JS_GZIP_LIMIT_BYTES = 900_000;
 const oneMatching = (files, pattern, label) => {
   const matches = files.filter((file) => pattern.test(file));
   if (matches.length !== 1) {
-    throw new Error(`Expected one ${label} in dist/assets, found ${matches.length}`);
+    throw new Error(`Expected one ${label} in ${join(DIST, 'assets')}, found ${matches.length}`);
   }
   return matches[0];
 };

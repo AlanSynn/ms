@@ -29,9 +29,11 @@ for (const deployment of deployments) {
   if (statuses[0]?.state === 'success') { deployed = deployment; break; }
 }
 if (!deployed) throw new Error('No successful GitHub Pages deployment found. Do not assume the latest tag.');
-const liveHtml = run('curl', ['-fLsS', 'https://alansynn.com/ms/']).toString();
+let liveHtml = run('curl', ['-fLsS', 'https://alansynn.com/ms/']).toString();
+// Since the teacher landing page took /ms/, the live app is at /ms/app/.
+if (liveHtml.includes('data-motioncraft-landing=')) liveHtml = run('curl', ['-fLsS', 'https://alansynn.com/ms/app/']).toString();
 const liveVersion = /class="boot-version"[^>]*>v?([^<]+)/.exec(liveHtml)?.[1]?.trim();
-const mainAsset = /<script type="module" crossorigin src="(\/ms\/assets\/[^"/]+\.js)"/.exec(liveHtml)?.[1];
+const mainAsset = /<script type="module" crossorigin src="(\/ms\/(?:app\/)?assets\/[^"/]+\.js)"/.exec(liveHtml)?.[1];
 if (!mainAsset || !liveVersion) throw new Error('Cannot identify the live app from its HTML.');
 const source = mkdtempSync(join(tmpdir(), 'motionsmith-existing-'));
 writeFileSync(join(source, 'source.tar'), run('git', ['archive', deployed.sha]));

@@ -1,6 +1,15 @@
 # Deployment
 
-Editing, project files, search, screenshot preparation, and bundled release notes work locally after the app assets load. Explicit feedback submission/status checks use the optional one-Worker relay described in [Feedback relay](feedback-relay.md); GitHub is the public issue and native-attachment destination. The default web build is rooted at `/`; the GitHub Pages release build sets `VITE_BASE_PATH=/ms/` so MotionCraft loads from `https://alansynn.com/ms/`. Tauri builds keep relative `./` assets.
+Editing, project files, search, screenshot preparation, and bundled release notes work locally after the app assets load. Explicit feedback submission/status checks use the optional one-Worker relay described in [Feedback relay](feedback-relay.md); GitHub is the public issue and native-attachment destination. The default web build is rooted at `/`; the GitHub Pages release build sets `VITE_BASE_PATH=/ms/` so the teacher landing page loads from `https://alansynn.com/ms/` and MotionCraft from `https://alansynn.com/ms/app/`. Tauri builds keep relative `./` assets and contain only the app.
+
+## Site layout
+
+A site build writes two pages into `dist/`:
+
+- `dist/app/`: the app, built by Vite with base `<site base>app/` (the `motioncraft-site-layout` plugin in `vite.config.ts`), with its own `version.json`.
+- `dist/index.html`: the static teacher landing page, rendered by `scripts/build-landing.ts` from `landing/`. The script removes anything else an earlier flat build left at the root and copies `app/version.json` to the root, so tabs opened at the old root address still see a new release; their reload lands on the landing page, which forwards it to `app/`.
+
+The landing page forwards any link that carries an app query key (`lesson`, `assessment`, `assessmentKey`, `_rs`, `_ms_boot_retry`) to `app/` with the same query, so links made for the old root address keep working. Browser autosave and backups are per origin, so moving the app from `/ms/` to `/ms/app/` keeps every student's backup. `vite preview` serves the whole `dist/` at the site base and answers missing files with 404, like the static hosts; the dev server serves only the app.
 
 ## Build
 
@@ -10,7 +19,7 @@ bun run build
 bun run test
 ```
 
-The build runs `scripts/check-no-image-recognition.mjs` before and after Vite. It fails if ONNX/ORT recognition source, a model, worker, dependency, or production asset returns. Rapier remains a separate optional physics chunk: ordinary startup and Foundry/Design entry do not request it. It loads only after the student turns on the Foundry `Push` physics diagnostic.
+The build runs `scripts/check-no-image-recognition.mjs` before Vite and after the landing page is written. It fails if ONNX/ORT recognition source, a model, worker, dependency, or production asset returns. Rapier remains a separate optional physics chunk: ordinary startup and Foundry/Design entry do not request it. It loads only after the student turns on the Foundry `Push` physics diagnostic.
 
 
 ## GitHub Pages release deploy
@@ -32,7 +41,7 @@ The workflow verifies `v$VERSION == package.json.version`, runs the complete che
 Before a teacher-facing web release:
 
 - Tag must be `v<package.json version>`; the workflow must reject mismatched tags.
-- Build must use `VITE_BASE_PATH=/ms/` for `https://alansynn.com/ms/`.
+- Build must use `VITE_BASE_PATH=/ms/` for `https://alansynn.com/ms/` (landing page) and `https://alansynn.com/ms/app/` (app).
 - `bun run test:no-image-recognition` must pass; no ONNX model, ORT/WASM recognition runtime, inference worker, or cache worker may exist in `dist/`.
 - Opening Foundry must not request the optional Rapier chunk; only the explicit `Push` diagnostic may load it.
 - Runtime HTML must not load CDN scripts, import maps, or external `https://` assets.
@@ -49,11 +58,13 @@ Before a teacher-facing web release:
 
 MotionCraft ships as a static browser/Tauri workbench. The approved narrow feedback exception is one Cloudflare Worker, Worker-only secrets, and existing public `AlanSynn/ms` issues/native attachments. It is independent of project editing and requires no image store, database, queue, Durable Object, attachment-serving service, container, additional repository, or per-report Actions job. Other required-server features remain excluded: general backend/API services, cloud database, auth/RBAC, billing, team accounts, realtime collaboration, hosted asset storage, server inference, and server export jobs. Image recognition is also excluded from shipped clients. Use guided starters, explicit local packages, browser autosave, local snapshot downloads, and bundled/static assets instead of fake cloud surfaces.
 
-For local production-preview QA, set the same base on build and preview:
+For local production-preview QA, set the same base on build and preview; the landing page is at `/ms/` and the app at `/ms/app/`:
 
 ```bash
 VITE_BASE_PATH=/ms/ bun run build:e2e
 VITE_BASE_PATH=/ms/ bun run preview -- --host 127.0.0.1 --port 4175
 ```
+
+Browser tests open the app at `PLAYWRIGHT_BASE_PATH` and the landing page at `PLAYWRIGHT_SITE_PATH`; `playwright.config.ts` derives both from `VITE_BASE_PATH` (the app path is `<site base>app/` for the production preview and the site base for the dev server).
 
 Release-note maintenance and verification are described in [Student support](student-support.md). Worker deployment and credential verification are separate from a Pages tag release; do not assume either deployment has occurred from a successful local build.

@@ -72,6 +72,8 @@ bun scripts/cloudflare-site.mjs dry-run
 
 `prepare-site-validation.mjs` identifies the last successful GitHub Pages deployment through deployment/status APIs, reads live HTML, builds that exact commit in a disposable archive, and requires its main bundle to equal the live bundle byte for byte. It builds candidate `/ms/` and `/` output separately. The repository build, exclusion guards and bundle budget are reused. Evidence and all three builds stay under ignored `artifacts/site-validation`; production `dist` ends as the root Cloudflare build. The build copies Cloudflare-specific cache rules into `dist/_headers` without adding them to the shared public assets.
 
+The site root `/` is the teacher landing page and `/app/` is the app (see [Deployment](deployment.md#site-layout)). `deploy/cloudflare/headers` keeps both HTML pages `no-cache, no-transform`, both `version.json` files `no-store`, and `/app/assets/*` immutable; unhashed landing images and downloads keep the default revalidation. The smoke check opens the landing page, follows Open MotionCraft to `/app/`, and expects a missing `/app/assets/` chunk to return 404. The validation records below predate the landing page; rerun them before claiming the new layout passed on Cloudflare.
+
 ```sh
 WRANGLER_SEND_METRICS=false wrangler dev --local --config deploy/cloudflare/wrangler.jsonc --port 8792 --ip 127.0.0.1 --no-live-reload --show-interactive-dev-session=false
 # In a separate terminal:
