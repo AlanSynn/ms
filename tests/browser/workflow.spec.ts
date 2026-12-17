@@ -5857,6 +5857,40 @@ test('Draw mode forces the front Path view and accepts free path strokes on Thre
   }).toBe(firstDrawCount);
 });
 
+test('A press on a path point\'s white band or ink edge drags that point', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto(process.env.PLAYWRIGHT_BASE_PATH || '/');
+  await dismissStartupAnnouncement(page);
+  await openWavingArmTemplate(page);
+  await page.getByTestId('path-view-2d').click();
+  const state = page.getByTestId('path-three-puppet-state');
+  type PathPointTarget = { id: string; x: number; y: number; visible: boolean };
+  const readTargets = async () => JSON.parse(
+    await state.getAttribute('data-three-path-point-screen-targets') ?? '[]',
+  ) as PathPointTarget[];
+  await expect.poll(async () => (await readTargets()).filter((target) => target.visible).length).toBeGreaterThan(2);
+  // A middle point, away from the start marker and its hinge.
+  const pointIndex = (target: PathPointTarget) => Number(target.id.split(':').pop());
+  const visible = (await readTargets()).filter((target) => target.visible && pointIndex(target) > 0)
+    .sort((a, b) => pointIndex(a) - pointIndex(b));
+  const middle = Math.floor(visible.length / 2);
+  const [previous, before, next] = visible.slice(middle - 1, middle + 2);
+  // Press across the path, so this point stays the nearest one. DESIGN.md, Paths: at 100% zoom on
+  // 1366x768 the violet dot ends about 3px from its center and the ink edge about 8px.
+  const along = Math.hypot(next.x - previous.x, next.y - previous.y);
+  const press = { x: before.x - ((next.y - previous.y) / along) * 6, y: before.y + ((next.x - previous.x) / along) * 6 };
+  await page.mouse.move(press.x, press.y);
+  await page.mouse.down();
+  await page.mouse.move(press.x + 42, press.y + 24, { steps: 8 });
+  await expect(state, 'the press on the band starts a point drag, not a pan').toHaveAttribute('data-path-gesture-draft', 'active');
+  await page.mouse.up();
+  await expect(state).toHaveAttribute('data-path-gesture-draft', 'idle');
+  await expect.poll(async () => {
+    const moved = (await readTargets()).find((target) => target.id === before.id);
+    return moved ? Math.hypot(moved.x - before.x, moved.y - before.y) : 0;
+  }, { message: 'the pressed point follows the drag' }).toBeGreaterThan(10);
+});
+
 test('Path point drag stays transient and commits one undo entry', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(process.env.PLAYWRIGHT_BASE_PATH || '/');

@@ -201,3 +201,72 @@ export const createPathCasingInstances = ({
     renderOrder: PATH_RENDER_ORDER.casing,
   }),
 ] as const;
+
+/** The smallest path point press target, as a radius in screen px: 24px across at any zoom (WCAG 2.5.8). */
+export const PATH_MARKER_MIN_TARGET_RADIUS_PX = 12;
+
+/**
+ * The path point whose press target holds the pointer, measured on screen.
+ * A target covers the marker's drawn ink edge and is never less than
+ * `minRadiusPx`; where targets overlap, the marker center nearest the pointer
+ * wins. `markers` are instanced violet markers carrying `userData.pathId` and
+ * `userData.pathPointIndices`; hidden markers, or markers under a hidden
+ * parent, take no press. `pointer` is in px from the canvas's top-left corner.
+ */
+export const nearestPathMarkerOnScreen = ({
+  markers,
+  camera,
+  pointer,
+  size,
+  minRadiusPx = PATH_MARKER_MIN_TARGET_RADIUS_PX,
+}: {
+  markers: readonly THREE.InstancedMesh[];
+  camera: THREE.Camera;
+  pointer: { x: number; y: number };
+  size: { width: number; height: number };
+  minRadiusPx?: number;
+}) => {
+  camera.updateMatrixWorld();
+  // Offset across the view so the projected target stays round in every camera.
+  const cameraRight = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+  const instance = new THREE.Matrix4();
+  const center = new THREE.Vector3();
+  const rim = new THREE.Vector3();
+  const axis = new THREE.Vector3();
+  const toScreen = (point: THREE.Vector3) => {
+    point.project(camera);
+    return { x: ((point.x + 1) / 2) * size.width, y: ((1 - point.y) / 2) * size.height, inView: point.z >= -1 && point.z <= 1 };
+  };
+  const shown = (object: THREE.Object3D) => {
+    for (let node: THREE.Object3D | null = object; node; node = node.parent) if (!node.visible) return false;
+    return true;
+  };
+  let nearest: { pathId: string; pointIndex: number; distance: number } | undefined;
+  for (const mesh of markers) {
+    const pathId = mesh.userData.pathId;
+    const pointIndices = mesh.userData.pathPointIndices;
+    if (typeof pathId !== 'string' || !Array.isArray(pointIndices) || !shown(mesh)) continue;
+    if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+    const markerRadius = mesh.geometry.boundingSphere?.radius ?? 0;
+    mesh.updateWorldMatrix(true, false);
+    const worldScale = new THREE.Vector3().setFromMatrixScale(mesh.matrixWorld).x;
+    for (let index = 0; index < mesh.count; index += 1) {
+      const pointIndex = pointIndices[index];
+      if (typeof pointIndex !== 'number') continue;
+      mesh.getMatrixAt(index, instance);
+      const instanceScale = axis.setFromMatrixColumn(instance, 0).length();
+      if (instanceScale === 0) continue;
+      center.setFromMatrixPosition(instance).applyMatrix4(mesh.matrixWorld);
+      rim.copy(center).addScaledVector(cameraRight, markerRadius * instanceScale * worldScale * PATH_CASING_SCALE.edge);
+      const centerOnScreen = toScreen(center);
+      if (!centerOnScreen.inView) continue;
+      const rimOnScreen = toScreen(rim);
+      const radiusPx = Math.hypot(rimOnScreen.x - centerOnScreen.x, rimOnScreen.y - centerOnScreen.y);
+      const distance = Math.hypot(pointer.x - centerOnScreen.x, pointer.y - centerOnScreen.y);
+      if (distance <= Math.max(minRadiusPx, radiusPx) && (!nearest || distance < nearest.distance)) {
+        nearest = { pathId, pointIndex, distance };
+      }
+    }
+  }
+  return nearest && { pathId: nearest.pathId, pointIndex: nearest.pointIndex };
+};

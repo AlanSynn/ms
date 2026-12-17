@@ -87,6 +87,7 @@ import {
   createPathBandMaterial,
   createPathCasingInstances,
   createPathRibbons,
+  nearestPathMarkerOnScreen,
   PATH_RENDER_ORDER,
   type PathMarkerPlacement,
 } from '../runtime/render/pathCasing';
@@ -2710,8 +2711,6 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       ((event.clientX - rect.left) / rect.width) * 2 - 1,
       -(((event.clientY - rect.top) / rect.height) * 2 - 1),
     );
-    const raycaster = new THREE.Raycaster();
-    raycaster.setFromCamera(pointer, camera);
     const pointObjects = roots.pathsLayer.children.filter(object => (
       typeof object.userData.pathId === 'string' &&
       (
@@ -2719,6 +2718,17 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
         Array.isArray(object.userData.pathPointIndices)
       )
     ));
+    // A point's press target covers its white band and ink edge and is at least 24px across;
+    // where targets overlap, the nearest point wins (DESIGN.md, Paths).
+    const markerHit = nearestPathMarkerOnScreen({
+      markers: pointObjects.filter((object): object is THREE.InstancedMesh => object instanceof THREE.InstancedMesh),
+      camera,
+      pointer: { x: event.clientX - rect.left, y: event.clientY - rect.top },
+      size: { width: rect.width, height: rect.height },
+    });
+    if (markerHit) return markerHit;
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(pointer, camera);
     for (const hit of raycaster.intersectObjects(pointObjects, true)) {
       if (
         hit.instanceId !== undefined &&

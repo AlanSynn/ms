@@ -48,8 +48,10 @@ import {
   createPathCasingInstances,
   createPathRibbonGeometry,
   createPathRibbons,
+  nearestPathMarkerOnScreen,
   PATH_BANDS,
   PATH_CASING_SCALE,
+  PATH_MARKER_MIN_TARGET_RADIUS_PX,
   PATH_RENDER_ORDER,
   PATH_RIBBON_HALF_WIDTH_PX,
   writePathRibbon,
@@ -785,6 +787,46 @@ assert(Math.abs(new THREE.Vector3().setFromMatrixScale(casingMatrix).x - PATH_CA
 assert(PATH_CASING_SCALE.edge > PATH_CASING_SCALE.casing && PATH_CASING_SCALE.casing > 1, 'bands nest outside the violet marker');
 pathEdge.dispose();
 pathCasing.dispose();
+
+// Path point press targets (DESIGN.md, Paths): they cover the drawn ink edge, never shrink below
+// 24px across, and the nearest point wins where they overlap.
+assert(PATH_MARKER_MIN_TARGET_RADIUS_PX * 2 >= 24, 'a path point target is at least 24px across at any zoom');
+const pointMarkers = new THREE.InstancedMesh(casingGeometry, new THREE.MeshBasicMaterial(), 3);
+pointMarkers.userData.pathId = 'arm-path';
+pointMarkers.userData.pathPointIndices = [0, 3, 5];
+[
+  { x: 0, scale: 0.115 / 0.075 },
+  { x: 0.6, scale: 1 },
+  { x: 1.2, scale: 1.45 },
+].forEach(({ x, scale }, index) => {
+  const transform = new THREE.Object3D();
+  transform.position.set(x, 0, 0.9);
+  transform.scale.setScalar(scale);
+  transform.updateMatrix();
+  pointMarkers.setMatrixAt(index, transform.matrix);
+});
+const pointParent = new THREE.Group();
+pointParent.add(pointMarkers);
+const pressPointAt = (dx: number, pxPerUnit = 35) => nearestPathMarkerOnScreen({
+  markers: [pointMarkers],
+  camera: frontCamera(pxPerUnit),
+  pointer: { x: 200 + dx, y: 150 },
+  size: canvasSize,
+})?.pointIndex;
+// At 35px per unit the start marker's ink edge reaches 9.5px, so the 12px floor sets its target.
+assert.equal(pressPointAt(9), 0, 'a press on a start marker\'s band picks the start point');
+assert.equal(pressPointAt(-11.5), 0, 'a press 11.5px from a point still reaches it');
+assert.equal(pressPointAt(-12.5), undefined, 'a press beyond 12px reaches no point at this zoom');
+// The next point sits 21px away, so presses between the two land in both targets.
+assert.equal(pressPointAt(10), 0, 'where targets overlap, the nearer start point wins');
+assert.equal(pressPointAt(11), 3, 'past the midpoint the next point wins and maps to its path index');
+assert.equal(pressPointAt(42 + 11.5), 5, 'a selected point keeps a target of at least 12px');
+// Zoomed in to 100px per unit, the start marker's ink edge reaches 27px and the target grows with it.
+assert.equal(pressPointAt(-26.5, 100), 0, 'zoomed in, the target covers the whole drawn ink edge');
+assert.equal(pressPointAt(-27.5, 100), undefined, 'zoomed in, the target stops at the drawn ink edge');
+pointParent.visible = false;
+assert.equal(pressPointAt(0), undefined, 'markers under a hidden parent take no press');
+pointMarkers.dispose();
 casingGeometry.dispose();
 
 // Path ribbons: the path itself is a cased road, three flat ribbons with round joins and caps.
