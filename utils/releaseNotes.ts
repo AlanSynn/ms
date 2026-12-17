@@ -18,6 +18,24 @@ export type ReleaseNote = ReleaseNoteRef & {
 // removal. Older releases remain bundled and readable.
 // Versions record when an update shipped, not which build may display it.
 export const RELEASE_NOTES: readonly ReleaseNote[] = [{
+  id: 'colorful-canvas-v1',
+  version: '0.0.20',
+  highlights: [{
+    title: 'A colorful starter character',
+    text: "New starters give each body part its own bright color, and Draw & paint changes any part's color.",
+    destination: 'character.drawPaint',
+    image: { path: 'release-notes/starter-colors-v1.png', alt: 'The starter character with a red head, aqua body, orange arms, pink hands, green legs, and blue feet.' },
+  }, {
+    title: 'Bigger joints you can spot',
+    text: 'Joints are now big yellow dots with a dark ring, so you can spot them on every body part.',
+    image: { path: 'release-notes/bigger-joints-v1.png', alt: 'Yellow joint dots with dark rings at the neck, shoulders, chest, and elbows.' },
+  }, {
+    title: 'Paths you can see on any color',
+    text: 'Motion paths now have a white band and a dark edge around the purple line, so they stand out on every part.',
+    destination: 'path.draw',
+    image: { path: 'release-notes/cased-path-v1.png', alt: 'A purple motion path with a white band and a dark edge beside the raised orange arm and pink hand.' },
+  }],
+}, {
   id: 'motioncraft-v1',
   version: '0.0.19',
   highlights: [{

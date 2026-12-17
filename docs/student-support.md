@@ -113,6 +113,20 @@ The `motioncraft-v1` entry has three highlights. Each image is a real crop from 
 
 Each crop was inspected in What's new at 1366 × 768, in both the startup announcement and the reopened panel, and at 390 × 844. The startup announcement shows the three images at 500 × 160, 500 × 62, and 500 × 160 CSS pixels. The reopened panel shows them 404 pixels wide. Text stays readable, and each sentence, alt text, and pictured state agree. Show me uses the existing `project.open` and `options.preferences` destinations. Before the images existed, the same build showed each alt text in place of the missing image, which is the image-failure path.
 
+## v0.0.20 release-note captures
+
+The `colorful-canvas-v1` entry has three highlights. Each image is a real crop from the local v0.0.20 `/ms/` production preview in Chromium 149.0.7827.55 at 1366 × 768 and DPR 2, after Guide -> Waving arm. The capture script found each region from the rendered pixels, not from fixed coordinates: the colored figure, the yellow hinge cores, and the violet path core.
+
+- `starter-colors-v1.png` (720 × 1040): the whole starter figure on Character at 83% zoom, the first zoom-out step at which the whole figure fits inside the canvas. The crop starts at CSS (523, 174) and is 360 × 520.
+- `bigger-joints-v1.png` (642 × 344): the neck, shoulder, chest, and elbow hinges on Character at 100%, CSS (542, 212), 321 × 172.
+- `cased-path-v1.png` (418 × 564): the cased path beside the raised arm and hand on Path at 100%, CSS (755, 130), 209 × 282. The head stays out of the crop.
+
+Orca 1.4.308 reported a device pixel ratio of 2 after its viewport was set to 1366 × 768 at scale 2, but its screenshot of the same preview was still 1366 × 768 pixels. A crop from it would be a 1× image, so, as for v0.0.19, the retained images are DPR 2 Playwright captures.
+
+Each crop was inspected in What's new at 1366 × 768, in both the startup announcement and the reopened panel, and at 390 × 844. The startup announcement fits each image in a 500 × 160 box. The reopened panel shows them at 404 × 582, 404 × 217, and 404 × 544, and the narrow layout uses 314 × 160 boxes with Continue still visible. The colors, hinge rings, and path bands stay readable, and each sentence, alt text, and pictured state agree. Show me uses the existing `character.drawPaint` destination, which opens Character with Draw & paint focused, and `path.draw`, which opens Path with Draw focused. No destination exists for joints, so that highlight has none. With the three image requests aborted, the panel showed each alt text in place of its image.
+
+The light workflow rail has no highlight. The rail is a tall column, and no crop that fits the note's landscape box shows it without the header and panes around it. It also gives students no new action.
+
 ## Capture implementation and limits
 
 The synchronous freeze copies the visible app before the panel mounts or a transient warning disappears. The raster encoder loads on demand. Existing renderer callbacks redraw their current scene/camera into the same WebGL canvas before copying its pixels; they do not change camera, playback, selection, paths, or mechanism parameters. DOM/SVG controls, clipped panes, visible warnings, and designated masked fields are captured without changing live values. A final scene-integrity check rejects missing/displaced scene evidence.

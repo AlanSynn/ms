@@ -56,6 +56,9 @@ assert.deepEqual(releaseNotesForVersion('0.0.18'), releaseNotesForVersion('0.0.1
 assert.equal(releaseNoteForVersion('0.0.19')?.id, 'motioncraft-v1');
 assert.deepEqual(releaseNotesForVersion('0.0.19').slice(1), releaseNotesForVersion('0.0.18'),
   'the MotionCraft release adds to the archive and keeps every published entry');
+assert.equal(releaseNoteForVersion('0.0.20')?.id, 'colorful-canvas-v1');
+assert.deepEqual(releaseNotesForVersion('0.0.20').slice(1), releaseNotesForVersion('0.0.19'),
+  'the colorful canvas release adds to the archive and keeps every published entry');
 assert.deepEqual(releaseNotesForVersion('0.0.13'), [], 'future updates are not shown in older builds');
 assert.deepEqual(releaseNotesForVersion('invalid'), []);
 const fixture = (id: string, version: string): ReleaseNote => ({
