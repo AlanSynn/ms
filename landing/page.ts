@@ -1,14 +1,16 @@
 // Renders the static teacher landing page that sits beside the app at the site
-// root. Pure: content and CSS in, one HTML document out; scripts/build-landing.ts
-// writes it to dist/index.html. Links are relative so the same page works at
-// https://alansynn.com/ms/ and at the root of another site.
+// root. Pure: content, CSS, and tokens in, one HTML document out;
+// scripts/build-landing.ts writes it to dist/index.html. Links are relative so
+// the same page works at https://alansynn.com/ms/ and at the root of another site.
+import { APP_HREF, IMAGE_DIR, JOURNAL_KEY, KIT_DIR, type LandingImage } from './content';
+import type { LANDING_IMAGES, LANDING_KIT_GROUPS, LANDING_STEPS, landingExamples, landingJournal, landingMechanisms } from './content';
+
+export { APP_HREF };
 
 // Query keys the app reads. A link that carries one was meant for the app, which
 // lived at the site root before the landing page took that address, so the page
 // hands the whole query to app/ before it renders.
 export const LANDING_FORWARDED_QUERY_KEYS = ['lesson', 'assessment', 'assessmentKey', '_rs', '_ms_boot_retry'] as const;
-
-export const APP_HREF = 'app/';
 
 const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const escapeHtml = (value: string) => value.replace(/[&<>"']/g, character => ESCAPES[character]);
@@ -16,36 +18,270 @@ export const escapeHtml = (value: string) => value.replace(/[&<>"']/g, character
 export const landingForwarderScript = () =>
   `(function(){var p=new URLSearchParams(location.search);if(${JSON.stringify(LANDING_FORWARDED_QUERY_KEYS)}.some(function(k){return p.has(k)}))location.replace(${JSON.stringify(APP_HREF)}+location.search+location.hash);})();`;
 
+// The page uses the app's chrome tokens (index.html, DESIGN.md "Chrome") and no
+// colors of its own: this copies the --ms-* declarations the CSS refers to,
+// with the tokens those declarations refer to in turn.
+export const landingTokens = (indexHtml: string, css: string) => {
+  const block = indexHtml.match(/:root\s*\{([^}]*)\}/)?.[1];
+  if (!block) throw new Error('index.html has no :root token block.');
+  const declarations = new Map([...block.matchAll(/(--ms-[\w-]+)\s*:\s*([^;]+);/g)].map(([, name, value]) => [name, value.trim()]));
+  const used = new Set<string>();
+  const visit = (text: string) => {
+    for (const [, name] of text.matchAll(/var\((--ms-[\w-]+)/g)) {
+      if (used.has(name)) continue;
+      const value = declarations.get(name);
+      if (value === undefined) throw new Error(`landing/landing.css uses ${name}, which index.html does not define.`);
+      used.add(name);
+      visit(value);
+    }
+  };
+  visit(css);
+  return `:root{${[...used].sort().map(name => `${name}:${declarations.get(name)};`).join('')}}`;
+};
+
+// Copy link and the journal toggle need script; without it both stay hidden and
+// every link still works.
+export const landingInteractionScript = () => `(function(){
+var journal=document.getElementById('journal-toggle');
+var links=document.querySelectorAll('a[data-lesson]');
+function sync(){for(var i=0;i<links.length;i++){links[i].setAttribute('href',${JSON.stringify(`${APP_HREF}?lesson=`)}+encodeURIComponent(links[i].getAttribute('data-lesson'))+(journal&&journal.checked?${JSON.stringify(`&assessment=${JOURNAL_KEY}`)}:''));}}
+if(journal){journal.closest('[data-journal]').hidden=false;journal.addEventListener('change',sync);sync();}
+var buttons=document.querySelectorAll('button[data-copy]');
+for(var j=0;j<buttons.length;j++)(function(button){
+var link=document.getElementById(button.getAttribute('data-copy'));
+var status=document.getElementById(button.getAttribute('data-status'));
+button.hidden=false;
+button.addEventListener('click',function(){
+var url=link.href;
+function done(){status.textContent='Link copied.';}
+function fail(){status.textContent='Copy this link: '+url;}
+if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(url).then(done,fail);else fail();
+});
+})(buttons[j]);
+})();`;
+
+export type LandingContent = {
+  examples: ReturnType<typeof landingExamples>;
+  mechanisms: ReturnType<typeof landingMechanisms>;
+  journal: ReturnType<typeof landingJournal>;
+  kitGroups: typeof LANDING_KIT_GROUPS;
+  steps: typeof LANDING_STEPS;
+  images: typeof LANDING_IMAGES;
+  /** Inline SVG for each step tile, from landing/icons.ts. */
+  stageIcons: Record<string, string>;
+};
+
 export type LandingPageInput = {
   version: string;
   css: string;
+  /** landingTokens(index.html, css). */
+  tokens: string;
+  content: LandingContent;
 };
 
-export const renderLandingPage = ({ version, css }: LandingPageInput) => `<!DOCTYPE html>
+const text = escapeHtml;
+
+// Keeps a number with its unit ("4 mm", "56 tooth", "12 × 12 in") on one line.
+// Runs over the rendered sections, which hold no script or style.
+export const keepUnitsTogether = (html: string) => html
+  .replace(/(\d) (mm|in|tooth|hole)\b/g, '$1&nbsp;$2')
+  .replace(/(\d) × (\d)/g, '$1&nbsp;×&nbsp;$2');
+
+const img = (image: LandingImage, className: string, eager = false) =>
+  `<img class="${className}" src="${IMAGE_DIR}${image.file}" width="${image.width}" height="${image.height}" alt="${text(image.alt)}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">`;
+
+const renderHeader = () => `<header class="site-header">
+<div class="inner header-inner">
+<a class="brand" href="./"><img src="landing/icon.png" alt="" width="32" height="32"><span>MotionCraft</span></a>
+<nav class="site-nav" aria-label="Sections">
+<a href="#examples">Examples</a>
+<a href="#build">Cut and build</a>
+<a href="#teaching">Teaching</a>
+</nav>
+<a class="button" href="${APP_HREF}">Open MotionCraft</a>
+</div>
+</header>`;
+
+const renderHero = (content: LandingContent) => `<section class="hero" aria-labelledby="hero-title">
+<div class="inner hero-inner">
+<div class="hero-copy">
+<h1 id="hero-title">Make a character move, then build it</h1>
+<p class="lead">MotionCraft is a browser workbench for classrooms. Students draw the motion they want, fit a linkage or gears that makes it, and print the parts to cut and build.</p>
+<div class="actions">
+<a class="button primary" href="${APP_HREF}">Open MotionCraft</a>
+<a class="button" href="#examples">See examples</a>
+</div>
+<ul class="facts">
+<li>No accounts or installs</li>
+<li>Work stays on each computer</li>
+<li>Parts print on Letter paper</li>
+</ul>
+</div>
+<figure class="hero-figure">${img(content.images.hero, 'shot', true)}</figure>
+</div>
+</section>`;
+
+const renderSteps = (content: LandingContent) => `<section class="section band" aria-labelledby="steps-title">
+<div class="inner">
+<h2 id="steps-title">How a project goes</h2>
+<ol class="steps">
+${content.steps.map(step => `<li class="step"><span class="step-tile" data-stage="${step.stage}">${content.stageIcons[step.stage] ?? ''}</span><div><h3>${text(step.title)}</h3><p>${text(step.text)}</p></div></li>`).join('\n')}
+</ol>
+</div>
+</section>`;
+
+const renderExample = (example: LandingContent['examples'][number]) => {
+  const label = text(example.title);
+  return `<li class="example" id="example-${example.id}">
+${img(example.image, 'example-image')}
+<div class="example-body">
+<h3>${label}</h3>
+<p class="outcome">${text(example.outcome)}</p>
+<ul class="cues" aria-label="What students do">
+<li><strong>Change</strong> ${text(example.change)}</li>
+<li><strong>Build</strong> ${text(example.build)}</li>
+</ul>
+<div class="example-actions">
+<a class="button" id="open-${example.id}" href="${example.href}" data-lesson="${example.id}" aria-label="Open example: ${label}">Open example</a>
+<button class="button" type="button" hidden data-copy="open-${example.id}" data-status="copied-${example.id}" aria-label="Copy link: ${label}">Copy link</button>
+</div>
+<p class="copy-status" id="copied-${example.id}" role="status"></p>
+<p class="downloads"><span>Cut sheet</span><a href="${example.downloads.pdf}" download aria-label="${label} cut sheet (PDF)">PDF</a><a href="${example.downloads.svg}" download aria-label="${label} cut sheet (SVG)">SVG</a></p>
+<details class="notes">
+<summary>Teacher notes</summary>
+<dl>
+${example.notes.map(([term, detail]) => `<div><dt>${text(term)}</dt><dd>${text(detail)}</dd></div>`).join('\n')}
+<div><dt>Mechanism</dt><dd>${text(example.mechanism)}</dd></div>
+</dl>
+</details>
+</div>
+</li>`;
+};
+
+const renderExamples = (content: LandingContent) => `<section class="section" id="examples" aria-labelledby="examples-title">
+<div class="inner">
+<h2 id="examples-title">Examples</h2>
+<p class="section-lead">Each example opens in MotionCraft as a ready project with a character, a motion, and a mechanism. Students change it to make it their own, then print the parts.</p>
+<div class="journal" data-journal hidden>
+<label class="toggle-row"><span>Add journal questions to these links</span><input type="checkbox" id="journal-toggle"></label>
+<p class="hint">${text(content.journal.label)}: students answer one question in Foundry and one in Assembly.</p>
+</div>
+<ul class="examples">
+${content.examples.map(renderExample).join('\n')}
+</ul>
+</div>
+</section>`;
+
+const renderBuild = (content: LandingContent) => `<section class="section band" id="build" aria-labelledby="build-title">
+<div class="inner">
+<h2 id="build-title">Cut and build</h2>
+<div class="build-grid">
+<div>
+<ol class="build-steps">
+<li><strong>Print at 100% scale.</strong> Choose Actual size in the print dialog so the holes line up with the board.</li>
+<li><strong>Cut out the parts</strong> and make each marked 4 mm hole.</li>
+<li><strong>Join moving parts</strong> with paper fasteners and 10 mm spacers, loose enough to turn.</li>
+<li><strong>Follow Assembly in MotionCraft.</strong> Each step names the board hole and the order to stack the parts.</li>
+<li><strong>Turn the input link or drive gear</strong> and check that every joint moves freely.</li>
+</ol>
+<p class="after-steps">For one packet with the parts and the build steps, open an example and choose Download Build PDF in Blueprint.</p>
+</div>
+<figure class="build-figure">${img(content.images.assembly, 'shot')}</figure>
+</div>
+<div class="kit">
+<figure class="sheet-figure">${img(content.images.cutSheet, 'sheet')}<figcaption>A cut sheet: each example's character fits one Letter page.</figcaption></figure>
+<div>
+<h3>Kit parts</h3>
+<p class="kit-lead">Every build sits on a board of 15 × 15 holes, 20 mm apart. Gears, links, and spacers use 4 mm holes at the same spacing.</p>
+${content.kitGroups.map(group => `<div class="file-group">
+<h4>${text(group.title)}</h4>
+<p class="hint">${text(group.text)}</p>
+<ul class="file-list">
+${group.files.map(file => `<li class="file"><span class="file-name"><strong>${text(file.title)}</strong><span>${text(file.detail)}</span></span><span class="file-size">${text(file.size)}</span><a class="button file-link" href="${KIT_DIR}${file.file}" download aria-label="Download ${text(file.title)} (SVG)">SVG</a></li>`).join('\n')}
+</ul>
+</div>`).join('\n')}
+</div>
+</div>
+</div>
+</section>`;
+
+const renderTeaching = (content: LandingContent) => `<section class="section" id="teaching" aria-labelledby="teaching-title">
+<div class="inner">
+<h2 id="teaching-title">Teaching with MotionCraft</h2>
+<div class="teach-grid">
+<div>
+<h3>Run a class</h3>
+<ol class="flow">
+<li>Share this page or an example link. Students need only a browser.</li>
+<li>Students open an example, or choose Guide or Starter rig in Getting Started.</li>
+<li>Before class ends, students choose Save Project. It saves a .motioncraft file.</li>
+<li>Next class, students choose Open Project and pick that file.</li>
+</ol>
+<p class="aside">MotionCraft also keeps a browser backup, but only in that browser on that computer. The saved file is the work students carry from class to class.</p>
+</div>
+<div>
+<h3>Mechanisms</h3>
+<ul class="mechanisms">
+${content.mechanisms.map(mechanism => `<li class="mechanism">
+<h4>${text(mechanism.label)}</h4>
+<p>${text(mechanism.summary)}</p>
+<dl>
+<div><dt>Seen in</dt><dd>${text(mechanism.seenIn)}</dd></div>
+<div><dt>Watch for</dt><dd>${text(mechanism.watchFor)}</dd></div>
+</dl>
+${mechanism.video ? `<p><a href="${text(mechanism.video)}" rel="noopener">${text(mechanism.label)} video on YouTube</a></p>` : ''}
+</li>`).join('\n')}
+</ul>
+</div>
+</div>
+</div>
+</section>`;
+
+const renderPrivacy = () => `<section class="section band" id="privacy" aria-labelledby="privacy-title">
+<div class="inner">
+<h2 id="privacy-title">Privacy</h2>
+<ul class="privacy">
+<li><strong>No accounts.</strong> Students never sign in, and MotionCraft has no analytics.</li>
+<li><strong>Work stays on the computer.</strong> Projects live in the browser backup and in the files students save, and are never uploaded.</li>
+<li><strong>Feedback is public.</strong> The Feedback form sends only when a student presses Send, and it is posted publicly on GitHub, so leave out names.</li>
+<li><strong>Videos load on request.</strong> Watch video plays a YouTube clip in privacy-enhanced mode only when pressed.</li>
+</ul>
+</div>
+</section>`;
+
+const renderFooter = (version: string) => `<footer class="site-footer">
+<div class="inner footer-inner">
+<p>MotionCraft v${text(version)}</p>
+<nav aria-label="Footer">
+<a href="${APP_HREF}">Open MotionCraft</a>
+<a href="#examples">Examples</a>
+<a href="#build">Cut and build</a>
+<a href="#teaching">Teaching</a>
+<a href="#privacy">Privacy</a>
+</nav>
+</div>
+</footer>`;
+
+export const renderLandingPage = ({ version, css, tokens, content }: LandingPageInput) => `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script>${landingForwarderScript()}</script>
 <title>MotionCraft for classrooms</title>
-<meta name="description" content="Students draw a motion, fit a linkage or gears that makes it, and print the parts to build it from cardboard.">
+<meta name="description" content="Students draw a motion, fit a linkage or gears that makes it, and print the parts to build it from cardboard. Examples, cut sheets, and class steps for teachers.">
 <meta name="color-scheme" content="light">
 <link rel="icon" type="image/png" href="landing/icon.png">
-<style>${css}</style>
+<style>${tokens}${css}</style>
 </head>
-<body data-motioncraft-landing="${escapeHtml(version)}">
+<body data-motioncraft-landing="${text(version)}">
 <a class="skip-link" href="#main">Skip to content</a>
-<header class="site-header">
-<a class="brand" href="./"><img src="landing/icon.png" alt="" width="32" height="32"><span>MotionCraft</span></a>
-</header>
+${renderHeader()}
 <main id="main">
-<section class="hero" aria-labelledby="hero-title">
-<h1 id="hero-title">Make a character move, then build it</h1>
-<p class="lead">MotionCraft is a browser workbench for classrooms. Students draw the motion they want, fit a linkage or gears that makes it, and print the parts to cut and build.</p>
-<p class="actions"><a class="button primary" href="${APP_HREF}">Open MotionCraft</a></p>
-</section>
+${keepUnitsTogether([renderHero(content), renderSteps(content), renderExamples(content), renderBuild(content), renderTeaching(content), renderPrivacy()].join('\n'))}
 </main>
-<footer class="site-footer"><p>MotionCraft v${escapeHtml(version)}</p></footer>
+${renderFooter(version)}
+<script>${landingInteractionScript()}</script>
 </body>
 </html>
 `;

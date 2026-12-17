@@ -22,7 +22,7 @@ Every view (Path, Foundry, Design, Blueprint, Assembly) runs on one project stat
 
 ## Operating Context
 
-Class sessions with a teacher, shared or personal Chromebooks, no accounts. Work is saved to a portable `.motioncraft` project file and reopened at the next class; browser backup is a secondary recovery path. Students build with cardboard, a pegboard base, spacers, pins, and clips.
+Teachers first meet MotionCraft on a static landing page at the site root, which shows the examples, cut sheets, class steps, and privacy notes and opens the app at `app/`. Class sessions with a teacher, shared or personal Chromebooks, no accounts. Work is saved to a portable `.motioncraft` project file and reopened at the next class; browser backup is a secondary recovery path. Students build with cardboard, a pegboard base, spacers, pins, and clips.
 
 ## Capabilities and Constraints
 

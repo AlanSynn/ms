@@ -17,6 +17,10 @@ const CORE_JS_GZIP_LIMIT_BYTES = 205_000;
 const SHELL_COMPRESSED_LIMIT_BYTES = 300_000;
 const OPTIONAL_JS_GZIP_LIMIT_BYTES = 200_000;
 const RAPIER_JS_GZIP_LIMIT_BYTES = 900_000;
+// The teacher landing page at the site root: what the first screen loads, and
+// everything the page shows once scrolled (downloads excluded).
+const LANDING_FIRST_VIEW_LIMIT_BYTES = 180_000;
+const LANDING_PAGE_LIMIT_BYTES = 450_000;
 
 const oneMatching = (files, pattern, label) => {
   const matches = files.filter((file) => pattern.test(file));
@@ -99,6 +103,41 @@ const optionalJs = await Promise.all(
 );
 optionalJs.sort((left, right) => left.file.localeCompare(right.file));
 
+// scripts/build-landing.ts writes the landing page beside the app in a site
+// build: its HTML carries the CSS inline, and it loads its pictures, the app
+// icon, and the app font.
+const measureLandingPage = async () => {
+  const site = join(process.cwd(), 'dist');
+  const landingPath = join(site, 'index.html');
+  if (DIST === site || !existsSync(landingPath)) return { basis: 'no landing page in this build', passed: true };
+  const landingHtml = await readFile(landingPath, 'utf8');
+  const images = [...landingHtml.matchAll(/<img\s[^>]*>/g)].map(([tag]) => ({
+    file: tag.match(/\ssrc="([^"]+)"/)[1],
+    lazy: /\sloading="lazy"/.test(tag),
+  }));
+  const shared = [
+    ...[...landingHtml.matchAll(/<link rel="icon"[^>]*href="([^"]+)"/g)].map(([, file]) => file),
+    ...[...landingHtml.matchAll(/url\('([^']+\.woff2)'\)/g)].map(([, file]) => file),
+  ];
+  const htmlBytes = await compressedBytes(landingPath);
+  const measure = async (files, limitBytes) => {
+    const unique = [...new Set(files)];
+    const sizes = await Promise.all(unique.map(async (file) => ({ file, compressedBytes: await compressedBytes(join(site, file)) })));
+    const compressed = htmlBytes + sizes.reduce((sum, item) => sum + item.compressedBytes, 0);
+    return { files: sizes, compressedBytes: compressed, limitBytes, passed: compressed <= limitBytes };
+  };
+  const firstView = await measure([...images.filter((image) => !image.lazy).map((image) => image.file), ...shared], LANDING_FIRST_VIEW_LIMIT_BYTES);
+  const wholePage = await measure([...images.map((image) => image.file), ...shared], LANDING_PAGE_LIMIT_BYTES);
+  return {
+    basis: 'landing HTML with inline CSS (gzip) plus the pictures, icon, and font it loads',
+    htmlGzipBytes: htmlBytes,
+    firstView,
+    wholePage,
+    passed: firstView.passed && wholePage.passed,
+  };
+};
+const landingPage = await measureLandingPage();
+
 const report = {
   schemaVersion: 2,
   generatedAt: new Date().toISOString(),
@@ -131,6 +170,7 @@ const report = {
     files: optionalJs,
     passed: optionalJs.every((chunk) => chunk.passed),
   },
+  landingPage,
 };
 
 await mkdir(dirname(OUTPUT), { recursive: true });
@@ -141,5 +181,6 @@ if (
   !report.coreJs.passed ||
   !report.initialShell.passed ||
   !report.releaseCatalog.passed ||
-  !report.optionalJs.passed
+  !report.optionalJs.passed ||
+  !report.landingPage.passed
 ) process.exit(1);

@@ -113,3 +113,96 @@ test('a lesson link leaves a browser backup for the student to choose', async ({
   await expect(page.getByTestId('recover-browser-backup')).toBeVisible();
   await expect(page.getByTestId('character-make-it-yours')).toHaveCount(0);
 });
+
+// The landing page's own content: examples, cut sheets, and class steps.
+test('the landing page shows each example with its cut sheet and teacher notes', async ({ page }) => {
+  await page.goto(SITE_PATH);
+  for (const name of ['Examples', 'Cut and build', 'Teaching with MotionCraft', 'Privacy']) {
+    await expect(page.getByRole('heading', { level: 2, name })).toBeVisible();
+  }
+  const examples = page.locator('li.example');
+  await expect(examples).toHaveCount(3);
+  await expect(examples.getByRole('heading', { level: 3 })).toHaveText(['Waving arm', 'Walking leg', 'Spin gears']);
+  const waving = page.locator('#example-waving-arm');
+  await expect(waving.getByText('Big idea')).toBeHidden();
+  await waving.getByText('Teacher notes').click();
+  await expect(waving.getByText('Big idea')).toBeVisible();
+  await expect(waving.getByText('Rotary motion can become swinging motion.')).toBeVisible();
+
+  // Every picture is a loaded image, including the ones below the first screen.
+  await page.evaluate(async () => {
+    for (let top = 0; top < document.documentElement.scrollHeight; top += 400) {
+      window.scrollTo(0, top);
+      await new Promise(resolve => setTimeout(resolve, 30));
+    }
+  });
+  await expect.poll(() => page.evaluate(() => Array.from(document.images).every(image => image.complete && image.naturalWidth > 0))).toBe(true);
+});
+
+test('every landing download is the file its link names', async ({ page, request }) => {
+  await page.goto(SITE_PATH);
+  const links = await page.locator('a[download]').evaluateAll(anchors => anchors.map(anchor => (anchor as HTMLAnchorElement).href));
+  expect(links.length).toBe(3 * 2 + 7);
+  for (const link of links) {
+    const response = await request.get(link);
+    expect(response.status(), link).toBe(200);
+    const body = await response.body();
+    if (link.endsWith('.pdf')) {
+      expect(response.headers()['content-type']).toContain('application/pdf');
+      expect(body.subarray(0, 5).toString('latin1')).toBe('%PDF-');
+    } else {
+      expect(response.headers()['content-type']).toContain('image/svg+xml');
+      expect(body.toString('utf8')).toMatch(/<svg[\s>]/);
+    }
+  }
+});
+
+test('Open example opens that guide in the app', async ({ page, baseURL }) => {
+  await page.goto(SITE_PATH);
+  await page.getByRole('link', { name: 'Open example: Walking leg' }).click();
+  await expect(page).toHaveURL(new URL(`${APP_PATH}?lesson=walking-leg`, baseURL).href);
+  await dismissStartupAnnouncement(page);
+  await expect(page.getByTestId('character-make-it-yours')).toBeVisible();
+  await expect(page.getByTestId('status-bar')).toContainText('Make a foot step ready');
+});
+
+test('journal questions and Copy link carry the assessment to the app', async ({ page, baseURL }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto(SITE_PATH);
+  const card = page.locator('#example-spin-gears');
+  const open = card.getByRole('link', { name: 'Open example: Spin gears' });
+  await expect(open).toHaveAttribute('href', 'app/?lesson=spin-gears');
+
+  await page.getByLabel('Add journal questions to these links').check();
+  await expect(open).toHaveAttribute('href', 'app/?lesson=spin-gears&assessment=motion-journal');
+  await card.getByRole('button', { name: 'Copy link: Spin gears' }).click();
+  await expect(card.getByRole('status')).toHaveText('Link copied.');
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toBe(new URL(`${APP_PATH}?lesson=spin-gears&assessment=motion-journal`, baseURL).href);
+
+  await open.click();
+  await dismissStartupAnnouncement(page);
+  await expect(page.getByTestId('character-make-it-yours')).toBeVisible();
+  await page.getByTestId('workflow-stage-foundry').click();
+  await expect(page.getByTestId('classroom-assessment-prompt').first()).toHaveAttribute('data-assessment-key', 'motion-journal');
+});
+
+test('the landing page fits a phone and works from the keyboard', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(SITE_PATH);
+  await page.keyboard.press('Tab');
+  const skip = page.getByRole('link', { name: 'Skip to content' });
+  await expect(skip).toBeFocused();
+  await expect(skip).toBeInViewport();
+  await expect(page.locator('header').getByRole('link', { name: 'Open MotionCraft' })).toBeVisible();
+
+  const layout = await page.evaluate(() => {
+    const small = Array.from(document.querySelectorAll<HTMLElement>('a, button, summary, label'))
+      .filter(element => element.offsetParent !== null && !element.classList.contains('skip-link'))
+      .filter(element => element.getBoundingClientRect().height < 44)
+      .map(element => element.textContent?.trim());
+    return { scrollWidth: document.documentElement.scrollWidth, small };
+  });
+  expect(layout.scrollWidth, 'nothing scrolls sideways at 390px').toBeLessThanOrEqual(390);
+  expect(layout.small, 'every control is at least 44px tall').toEqual([]);
+});

@@ -7,7 +7,7 @@ Editing, project files, search, screenshot preparation, and bundled release note
 A site build writes two pages into `dist/`:
 
 - `dist/app/`: the app, built by Vite with base `<site base>app/` (the `motioncraft-site-layout` plugin in `vite.config.ts`), with its own `version.json`.
-- `dist/index.html`: the static teacher landing page, rendered by `scripts/build-landing.ts` from `landing/`. The script removes anything else an earlier flat build left at the root and copies `app/version.json` to the root, so tabs opened at the old root address still see a new release; their reload lands on the landing page, which forwards it to `app/`.
+- `dist/index.html`: the static teacher landing page, rendered by `scripts/build-landing.ts` from `landing/`, with its pictures, each example's cut sheet, and the kit sheets under `dist/landing/` (see [Teacher landing page](landing-page.md)). The script removes anything else an earlier flat build left at the root and copies `app/version.json` to the root, so tabs opened at the old root address still see a new release; their reload lands on the landing page, which forwards it to `app/`.
 
 The landing page forwards any link that carries an app query key (`lesson`, `assessment`, `assessmentKey`, `_rs`, `_ms_boot_retry`) to `app/` with the same query, so links made for the old root address keep working. Browser autosave and backups are per origin, so moving the app from `/ms/` to `/ms/app/` keeps every student's backup. `vite preview` serves the whole `dist/` at the site base and answers missing files with 404, like the static hosts; the dev server serves only the app.
 

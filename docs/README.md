@@ -18,6 +18,7 @@ For current tab, pane, button, and tooltip UX, use `workbench-flow-ux-contract.m
 - [`mechanism-reference/`](mechanism-reference/) — physical mechanism, spacer, z-stack, schema, and assembly rules.
 - [`mechanism-blueprint-manual.md`](mechanism-blueprint-manual.md) — blueprint/export behavior.
 - [`deployment.md`](deployment.md), [`macos-distribution.md`](macos-distribution.md) — distribution notes.
+- [`landing-page.md`](landing-page.md) — the teacher landing page at the site root: content sources, shareable links, adding an example, recapturing pictures.
 
 ## Active product evidence / remaining-risk PRDs
 
