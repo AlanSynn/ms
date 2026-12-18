@@ -150,6 +150,11 @@ assert.match(declarationsFor(indexCoarse, '.player-drag-handle'), /width:\s*2\.7
 assert.match(declarationsFor(indexCoarse, '.context-help-trigger::after'), /inset:\s*-\.75rem/, 'the 20px help button takes a 44px press');
 assert.match(declarationsFor(indexCoarse, 'input[type=range]'), /height:\s*2\.75rem/, 'a slider is 44px tall for a finger');
 assert.match(declarationsFor(atRuleBodies(indexCss, '@supports (height: 100dvh)'), '.app-shell'), /height:\s*100dvh/, 'the shell fits the visible Safari viewport, not the toolbar-covered 100vh');
+assert.match(
+  declarationsFor(atRuleBodies(atRuleBodies(indexCss, '@supports (height: 100dvh)'), '@media (min-width: 901px)'), '.app-shell'),
+  /height:\s*100dvh/,
+  'only the wide shell takes the viewport height; at 900px and below (iPad portrait) the stacked page scrolls as a document',
+);
 const paintCoarse = atRuleBodies(paintCss, '@media (pointer: coarse)');
 assert.match(declarationsFor(paintCoarse, '.paint-toolbar button'), /min-width:\s*44px;\s*min-height:\s*44px/, 'paint tools are 44px for a finger');
 assert.match(declarationsFor(paintCoarse, '.paint-swatch'), /width:\s*44px;\s*height:\s*44px/, 'paint swatches are 44px for a finger');

@@ -909,10 +909,13 @@
 
       /* Touch and tablets (DESIGN.md): a press on a drawing surface never selects text, opens a callout, or flashes. */
       .three-puppet-host, .foundry-preview, .trace-canvas, .cut-outline-canvas, .touch-none { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
-      /* Safari's toolbars cover part of 100vh; the dynamic viewport is the visible one. */
+      /* Safari's toolbars cover part of 100vh; the dynamic viewport is the visible one. At 900px and below
+         (iPad portrait included) the page stacks and the document scrolls, so the shell keeps its natural height. */
       @supports (height: 100dvh) {
         :root { --ms-stage-body-height: calc(100dvh - var(--ms-header-height) - var(--ms-bottom-bars-height)); }
-        .app-shell { height: 100dvh; max-height: 100dvh; }
+        @media (min-width: 901px) {
+          .app-shell { height: 100dvh; max-height: 100dvh; }
+        }
       }
       /* A finger gets a press target at least 44px across. */
       @media (pointer: coarse) {
