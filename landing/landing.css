@@ -70,9 +70,6 @@ ul, ol { padding: 0; }
 @media (min-width: 60rem) { .hero-inner { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .lead { max-width: 36rem; margin-top: 1.25rem; color: var(--ms-text-soft); font-size: clamp(1.125rem, 1.8vw, 1.3125rem); line-height: 1.5; }
 .actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.75rem; }
-.facts { display: grid; gap: .375rem; margin-top: 1.75rem; list-style: none; color: var(--ms-text-soft); font-size: .9375rem; font-weight: 650; }
-.facts li { display: inline-flex; align-items: center; gap: .5rem; }
-.facts li::before { content: ''; width: .375rem; height: .375rem; border-radius: 50%; background: var(--ms-text-soft); }
 .shot { width: 100%; border: 1px solid var(--ms-line-strong); border-radius: var(--ms-radius-lg); background: var(--ms-bg); }
 
 .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 1.5rem 2.5rem; margin-top: 2rem; list-style: none; }

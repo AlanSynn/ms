@@ -119,8 +119,8 @@ export type LandingKitFile = { title: string; detail: string; size: string; sour
 // clear names. Every part uses the 20 mm hole spacing and 4 mm holes of the board.
 export const LANDING_KIT_GROUPS: ReadonlyArray<{ title: string; text: string; files: readonly LandingKitFile[] }> = [
   {
-    title: 'Print on Letter paper',
-    text: 'Print at 100% scale, then cut out the parts.',
+    title: 'Printer',
+    text: 'Print on Letter paper at 100% scale, then cut out the parts.',
     files: [
       { title: 'Linkage set', detail: '3, 5, 7, and 9 hole links', size: 'Letter', source: 'fabrication/sheets/02-linkage-set.svg', file: 'motioncraft-linkage-set-letter.svg' },
       { title: 'Gear set A', detail: '8, 24, and 40 tooth gears', size: 'Letter', source: 'fabrication/sheets/01-gear-set.svg', file: 'motioncraft-gear-set-a-letter.svg' },

@@ -88,21 +88,17 @@ const renderHeader = (classSpace: boolean) => `<header class="site-header">
 </div>
 </header>`;
 
-const renderHero = (content: LandingContent, classSpace: boolean) => `<section class="hero" aria-labelledby="hero-title">
+// The hero is the title, one lead, the two actions, and the Path picture. The
+// owner rejected a list of reassurances under the actions (2026-12-19).
+const renderHero = (content: LandingContent) => `<section class="hero" aria-labelledby="hero-title">
 <div class="inner hero-inner">
 <div class="hero-copy">
 <h1 id="hero-title">Make a character move, then build it</h1>
-<p class="lead">MotionCraft is a browser workbench for classrooms. Students draw the motion they want, fit a linkage or gears that makes it, and print the parts to cut and build.</p>
+<p class="lead">MotionCraft is a browser workbench for classrooms. Students draw the motion they want, fit a linkage or gears to make it, and print the parts to cut out and build.</p>
 <div class="actions">
 <a class="button primary" href="${APP_HREF}">Open MotionCraft</a>
 <a class="button" href="#examples">See examples</a>
 </div>
-<ul class="facts">
-${classSpace
-    ? '<li>No student accounts or installs</li>\n<li>Group cards continue work on any device</li>'
-    : '<li>No accounts or installs</li>\n<li>Work stays on each computer</li>'}
-<li>Parts print on Letter paper</li>
-</ul>
 </div>
 <figure class="hero-figure">${img(content.images.hero, 'shot', true)}</figure>
 </div>
@@ -171,7 +167,7 @@ const renderBuild = (content: LandingContent) => `<section class="section band" 
 <li><strong>Follow Assembly in MotionCraft.</strong> Each step names the board hole and the order to stack the parts.</li>
 <li><strong>Turn the input link or drive gear</strong> and check that every joint moves freely.</li>
 </ol>
-<p class="after-steps">For one packet with the parts and the build steps, open an example and choose Download Build PDF in Blueprint.</p>
+<p class="after-steps">To print the parts and the build steps together, open an example and choose Download Build PDF in Blueprint.</p>
 </div>
 <figure class="build-figure">${img(content.images.assembly, 'shot')}</figure>
 </div>
@@ -192,7 +188,12 @@ ${group.files.map(file => `<li class="file"><span class="file-name"><strong>${te
 </div>
 </section>`;
 
-const renderTeaching = (content: LandingContent) => `<section class="section" id="teaching" aria-labelledby="teaching-title">
+// The browser backup cannot carry work to another computer, so the class flow
+// returns through the saved file; a class space build adds the group card.
+const BACKUP_ASIDE = 'MotionCraft also keeps a browser backup, but another computer or browser cannot open it, so students bring the saved file to the next class.';
+const GROUP_CARD_ASIDE = ' With a class space, each group gets a printed card instead. Joining with the card on any computer or iPad opens the project as the group last saved it.';
+
+const renderTeaching = (content: LandingContent, classSpace: boolean) => `<section class="section" id="teaching" aria-labelledby="teaching-title">
 <div class="inner">
 <h2 id="teaching-title">Teaching with MotionCraft</h2>
 <div class="teach-grid">
@@ -204,7 +205,7 @@ const renderTeaching = (content: LandingContent) => `<section class="section" id
 <li>Before class ends, students choose Save Project. It saves a&nbsp;.motioncraft file.</li>
 <li>Next class, students choose Open Project and pick that file.</li>
 </ol>
-<p class="aside">MotionCraft also keeps a browser backup, but only in that browser on that computer. The saved file is the work students carry from class to class.</p>
+<p class="aside">${BACKUP_ASIDE}${classSpace ? GROUP_CARD_ASIDE : ''}</p>
 </div>
 <div>
 <h3>Mechanisms</h3>
@@ -225,13 +226,15 @@ ${mechanism.video ? `<p><a href="${text(mechanism.video)}" rel="noopener">${text
 </section>`;
 
 // A class space build says what the class space stores and for how long; any
-// other build makes no upload at all, and says so.
+// other build makes no upload at all, and says so. Each note states one fact in
+// its bold lead: whether projects are uploaded, not where "work stays".
 const PRIVACY_STORAGE = {
   local: `<li><strong>No accounts.</strong> Students never sign in, and MotionCraft has no analytics.</li>
-<li><strong>Work stays on the computer.</strong> Projects live in the browser backup and in the files students save, and are never uploaded.</li>`,
-  classSpace: `<li><strong>No student accounts.</strong> Students never sign in, and MotionCraft has no analytics. Teachers who open a class space sign in with Google.</li>
-<li><strong>Work stays on the computer unless a group joins a class space.</strong> Projects live in the browser backup and in the files students save. A group that joins with its printed card also saves its project to the class, where its teacher can export and delete it.</li>
-<li><strong>No student details.</strong> A class space asks for no student names, emails, or birthdays; teachers name the groups and leave out student names. A class is deleted 30 days after it is archived, and 13 months after it was made at the latest.</li>`,
+<li><strong>Projects are never uploaded.</strong> They are kept in the browser backup and in the files students save.</li>`,
+  classSpace: `<li><strong>No student accounts.</strong> Groups use their printed cards instead. MotionCraft has no analytics, and teachers who open a class space sign in with Google.</li>
+<li><strong>Projects are uploaded only when a group joins with its printed card.</strong> From then on, the group's project is saved to its class, where the teacher can export or delete it. Other projects are kept only in the browser backup and in the files students save.</li>
+<li><strong>No student details.</strong> A class space asks for no student names, emails, or birthdays. Teachers name the groups and leave out student names.</li>
+<li><strong>Classes are deleted automatically.</strong> A class is deleted 30 days after it is archived, or 13 months after it was made, whichever comes first.</li>`,
 };
 
 const renderPrivacy = (classSpace: boolean) => `<section class="section band" id="privacy" aria-labelledby="privacy-title">
@@ -239,8 +242,8 @@ const renderPrivacy = (classSpace: boolean) => `<section class="section band" id
 <h2 id="privacy-title">Privacy</h2>
 <ul class="privacy">
 ${classSpace ? PRIVACY_STORAGE.classSpace : PRIVACY_STORAGE.local}
-<li><strong>Feedback is public.</strong> The Feedback form sends only when a student presses Send, and it is posted publicly on GitHub, so leave out names.</li>
-<li><strong>Videos load on request.</strong> Watch video plays a YouTube clip in privacy-enhanced mode only when pressed.</li>
+<li><strong>Feedback is public.</strong> The Feedback form sends a report only when a student presses Send, and anyone can read it on GitHub, so leave out names.</li>
+<li><strong>Videos load on request.</strong> Watch video in MotionCraft plays a YouTube clip in privacy-enhanced mode only when pressed. The video links on this page open youtube.com.</li>
 </ul>
 </div>
 </section>`;
@@ -265,7 +268,7 @@ export const renderLandingPage = ({ version, css, tokens, content, classSpace = 
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script>${landingForwarderScript()}</script>
 <title>MotionCraft for classrooms</title>
-<meta name="description" content="Students draw a motion, fit a linkage or gears that makes it, and print the parts to build it from cardboard. Examples, cut sheets, and class steps for teachers.">
+<meta name="description" content="Students draw a motion, fit a linkage or gears to make it, and print the parts to cut out and build. Examples, cut sheets, and class steps for teachers.">
 <meta name="color-scheme" content="light">
 <link rel="icon" type="image/png" href="landing/icon.png">
 <style>${tokens}${css}</style>
@@ -274,7 +277,7 @@ export const renderLandingPage = ({ version, css, tokens, content, classSpace = 
 <a class="skip-link" href="#main">Skip to content</a>
 ${renderHeader(classSpace)}
 <main id="main">
-${keepUnitsTogether([renderHero(content, classSpace), renderSteps(content), renderExamples(content), renderBuild(content), renderTeaching(content), renderPrivacy(classSpace)].join('\n'))}
+${keepUnitsTogether([renderHero(content), renderSteps(content), renderExamples(content), renderBuild(content), renderTeaching(content, classSpace), renderPrivacy(classSpace)].join('\n'))}
 </main>
 ${renderFooter(version, classSpace)}
 <script>${landingInteractionScript()}</script>

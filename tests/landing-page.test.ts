@@ -202,12 +202,16 @@ assert.equal(keepUnitsTogether('a 4 mm hole, 12 × 12 in, 56 tooth'), 'a 4&nbsp;
 const classHtml = renderLandingPage({ version: '9.8.7', css, tokens, content, classSpace: true });
 assert.doesNotMatch(html, /href="class\/"|class space/i, 'a build without the class space never mentions it');
 assert.match(html, /<strong>No accounts\.<\/strong>/);
-assert.match(html, /and are never uploaded\./, 'a build without the class space says nothing is uploaded');
+assert.match(html, /<strong>Projects are never uploaded\.<\/strong>/, 'a build without the class space says nothing is uploaded');
 assert.equal(classHtml.match(/href="class\/"/g)?.length, 2, 'the header and the footer link the teacher page, each a full-size control');
-assert.doesNotMatch(classHtml, /never uploaded|No accounts or installs|<strong>No accounts\.<\/strong>/, 'a class space build claims no account-free, upload-free flow');
+assert.doesNotMatch(classHtml, /never uploaded|<strong>No accounts\.<\/strong>/, 'a class space build claims no account-free, upload-free flow');
 assert.match(classHtml, /<strong>No student accounts\.<\/strong>/);
-assert.match(classHtml, /saves its project to the class, where its teacher can export and delete it\./);
-assert.match(classHtml, /deleted 30 days after it is archived, and 13 months after it was made at the latest\./);
+assert.match(classHtml, /<strong>Projects are uploaded only when a group joins with its printed card\.<\/strong> From then on, the group's project is saved to its class, where the teacher can export or delete it\./);
+assert.match(classHtml, /deleted 30 days after it is archived, or 13 months after it was made, whichever comes first\./);
+assert.match(classHtml, /Joining with the card on any computer or iPad opens the project as the group last saved it\./, 'the class flow says how a group card brings a project back');
+// The owner rejected reassurance lists such as "No accounts or installs" and the
+// claim that work "stays on the computer", which the saved file contradicts (2026-12-19).
+for (const page of [html, classHtml]) assert.doesNotMatch(page, /class="facts"|or installs|stays on (the|each) computer/i, 'no reassurance list and no "stays on the computer" claim');
 assert.equal(classHtml.match(/class="button primary"/g)?.length, 1, 'a class space build keeps one solid primary action');
 
 // Pull-request CI and the tag release both exercise the landing page and the
