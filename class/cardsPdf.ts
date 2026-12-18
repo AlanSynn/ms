@@ -38,15 +38,21 @@ export const groupCardsPdf = async (options: { className: string; siteUrl: strin
     while (line.length > 1 && font.widthOfTextAtSize(line, size) > width) line = `${line.slice(0, -2)}…`;
     return line;
   };
-  const wrap = (text: string, size: number, width: number) => {
+  const wrap = (text: string, size: number, width: number, font = regular) => {
     const lines: string[] = [];
     let line = '';
     for (const word of printable(text).split(' ')) {
       const next = line ? `${line} ${word}` : word;
-      if (line && regular.widthOfTextAtSize(next, size) > width) { lines.push(line); line = word; } else line = next;
+      if (line && font.widthOfTextAtSize(next, size) > width) { lines.push(line); line = word; } else line = next;
     }
     if (line) lines.push(line);
     return lines;
+  };
+  // A group name takes up to two lines beside the QR code, so names that start alike ("Table by the
+  // window", "Table by the wall") still print differently; only the end of a longer name is cut.
+  const nameLines = (name: string, width: number) => {
+    const [first = '', ...rest] = wrap(name, 16, width, bold);
+    return (rest.length ? [first, rest.join(' ')] : [first]).map(line => fit(line, 16, width));
   };
 
   options.groups.forEach((group, index) => {
@@ -75,10 +81,12 @@ export const groupCardsPdf = async (options: { className: string; siteUrl: strin
     const textLeft = left + PADDING + QR_BOX + 8;
     const textWidth = left + CARD.width - PADDING - textLeft;
     page.drawText(fit(options.className, 10, textWidth, regular), { x: textLeft, y: top - PADDING - 20, size: 10, font: regular, color: ink });
-    page.drawText(fit(group.name, 16, textWidth), { x: textLeft, y: top - PADDING - 42, size: 16, font: bold, color: ink });
+    const names = nameLines(group.name, textWidth);
+    names.forEach((line, row) => page.drawText(line, { x: textLeft, y: top - PADDING - 42 - row * 19, size: 16, font: bold, color: ink }));
     const code = formatGroupCode(group.code);
     const codeSize = Math.min(22, textWidth / bold.widthOfTextAtSize(code, 1));
-    page.drawText(code, { x: textLeft, y: top - PADDING - 78, size: codeSize, font: bold, color: ink });
+    // A second name line moves the code down, still beside the QR code.
+    page.drawText(code, { x: textLeft, y: top - PADDING - 78 - (names.length - 1) * 18, size: codeSize, font: bold, color: ink });
     wrap(`Open ${site}/app, choose Group card, and type the code. Or scan the QR code with a camera.`, 9, CARD.width - PADDING * 2)
       .slice(0, 2)
       .forEach((line, row) => page.drawText(line, { x: left + PADDING, y: top - PADDING - QR_BOX - 14 - row * 11, size: 9, font: regular, color: ink }));

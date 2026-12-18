@@ -94,16 +94,19 @@ for (const page of pdf.getPages()) assert.deepEqual(page.getSize(), { width: 612
 assert.equal(pdf.getTitle(), 'Period 3 science group cards');
 
 // The standard fonts write text as hex strings of Windows-1252 codes inside Flate content streams.
-const raw = Buffer.from(pdfBytes);
-const streams: string[] = [];
-for (let at = raw.indexOf('stream'); at >= 0; at = raw.indexOf('stream', at + 6)) {
-  const start = raw[at + 6] === 0x0d ? at + 8 : at + 7;
-  const end = raw.indexOf('endstream', start);
-  if (end < 0) break;
-  try { streams.push(inflateSync(raw.subarray(start, end)).toString('latin1')); } catch { /* not a Flate stream */ }
-  at = end;
-}
-const content = streams.join('\n').toUpperCase();
+const pdfText = (bytes: Uint8Array) => {
+  const raw = Buffer.from(bytes);
+  const streams: string[] = [];
+  for (let at = raw.indexOf('stream'); at >= 0; at = raw.indexOf('stream', at + 6)) {
+    const start = raw[at + 6] === 0x0d ? at + 8 : at + 7;
+    const end = raw.indexOf('endstream', start);
+    if (end < 0) break;
+    try { streams.push(inflateSync(raw.subarray(start, end)).toString('latin1')); } catch { /* not a Flate stream */ }
+    at = end;
+  }
+  return streams.join('\n').toUpperCase();
+};
+const content = pdfText(pdfBytes);
 const hex = (text: string) => Buffer.from(text, 'latin1').toString('hex').toUpperCase();
 /** A whole line of text, as one shown string. */
 const shown = (text: string) => content.includes(`<${hex(text)}>`);
@@ -120,6 +123,11 @@ assert(startsLine('Open alansynn.com/ms/app, choose Group card'), 'every card sa
 const colors = [...content.matchAll(/(\S+)\s+(\S+)\s+(\S+)\s+RG\b/g)].map(match => match.slice(1, 4).map(Number));
 assert(colors.length >= 2, 'the cards set their colors');
 assert(colors.every(color => color.every(channel => channel === 0)), 'cut lines, QR codes, and text are all ink on white');
+// Names that start alike print differently: a name too long for one line beside the QR code takes a second.
+const alike = pdfText(await groupCardsPdf({ className: 'Period 3 science', siteUrl: 'https://alansynn.com/ms/', title: 'Alike', groups: [
+  { name: 'Table by the window', code: 'ABCDEFGH' }, { name: 'Table by the wall', code: 'ABCDEFGJ' },
+] }));
+for (const line of ['Table by the', 'window', 'wall']) assert(alike.includes(`<${hex(line)}>`), `"${line}" prints as a whole line of a group name`);
 const empty = await PDFDocument.load(await groupCardsPdf({ className: 'Empty', siteUrl: 'https://alansynn.com/ms/', groups: [], title: 'Empty' }));
 assert.equal(empty.getPageCount(), 1, 'a class without readable cards still gets a valid PDF');
 
