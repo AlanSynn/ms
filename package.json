@@ -26,7 +26,7 @@
     "prepare": "git config core.hooksPath .githooks",
     "test:support": "bun tests/feature-search.test.ts && bun tests/app-capture.test.ts && bun tests/feedback-worker.test.ts && bun tests/student-support.test.ts",
     "test:classroom-return": "bun tests/startup-flow.test.ts && bun tests/project-file-authority.test.ts && bun tests/project-working-preview.test.ts",
-    "test:class": "bun tests/class-worker.test.ts",
+    "test:class": "bun tests/class-worker.test.ts && bun tests/class-sync.test.ts",
     "test:versions": "bun tests/version-policy.test.ts && bun tests/version-codec.test.ts && bun tests/version-portable.test.ts && bun tests/version-worker.test.ts"
   },
   "dependencies": {
