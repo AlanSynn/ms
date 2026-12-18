@@ -29,6 +29,7 @@ export const SharingSection = ({ detail, tools, reload }: { detail: ClassDetailR
       title: 'Close links outside the class?',
       body: <p>{plural(outsideLinks, 'link')} will open only on devices signed in to this class, even if you allow outside links again later.</p>,
       action: 'Close outside links',
+      working: 'Closing links…',
       run: () => setOutside(false),
     });
   };
@@ -36,6 +37,7 @@ export const SharingSection = ({ detail, tools, reload }: { detail: ClassDetailR
     title: `Revoke the link to ${share.projectName}?`,
     body: <p>The link from {share.groupName} stops working now. The project does not change.</p>,
     action: 'Revoke link',
+    working: 'Revoking…',
     danger: true,
     run: () => run(`revoke:${share.id}`, async () => {
       await api.revokeShare(share.id);

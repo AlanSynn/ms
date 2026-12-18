@@ -1,5 +1,6 @@
 // The teacher page's one confirmation (DESIGN.md "Teacher page"): it names what
-// will change, Cancel takes focus, and a delete confirms with Error text.
+// will change, Cancel takes focus, a delete confirms with Error text, and the
+// action says what it is doing until the Worker answers.
 import { useRef, type ReactNode } from 'react';
 import { useModalDialog } from '../hooks/useModalDialog';
 
@@ -7,6 +8,8 @@ export type ConfirmRequest = {
   title: string;
   body: ReactNode;
   action: string;
+  /** The action button while it runs, such as "Deleting…". */
+  working: string;
   danger?: boolean;
   run: () => Promise<void>;
 };
@@ -27,8 +30,9 @@ export const ConfirmDialog = ({ request, busy, onCancel, onConfirm }: {
       <div id="confirm-body" className="dialog-body">{request.body}</div>
       <div className="dialog-actions">
         <button type="button" className="button" data-autofocus disabled={busy} onClick={onCancel}>Cancel</button>
-        <button type="button" className={request.danger ? 'button danger' : 'button primary'} disabled={busy} onClick={onConfirm}>
-          {request.action}
+        <button type="button" className={request.danger ? 'button danger' : 'button primary'} disabled={busy} aria-busy={busy || undefined}
+          onClick={onConfirm}>
+          {busy ? request.working : request.action}
         </button>
       </div>
     </div>

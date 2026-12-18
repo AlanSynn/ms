@@ -2,7 +2,7 @@
 // DESIGN.md "Teacher page"): sign in with Google, then classes, groups and their
 // cards, projects and versions, share links, and the end of term. It loads
 // nothing from another site: sign-in is a redirect through the Worker.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { classApiBase, type TeacherInfo } from '../shared/classProtocol';
 import { ClassList } from './ClassList';
 import { ClassPage } from './ClassPage';
@@ -39,6 +39,7 @@ export const TeacherApp = () => {
   const [classId, setClassId] = useState(readClassId);
   const [request, setRequest] = useState<ConfirmRequest | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const confirmFrom = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     // Show a sign-in result once; a reload or a shared address must not repeat it.
@@ -47,6 +48,8 @@ export const TeacherApp = () => {
       setClassId(readClassId());
       setNotice(null);
       window.scrollTo(0, 0);
+      // The link or button that changed the view is about to go; start the next Tab at the new view.
+      document.getElementById('main')?.focus({ preventScroll: true });
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
@@ -68,7 +71,28 @@ export const TeacherApp = () => {
       setNotice({ text: 'Your sign-in ended. Sign in again.', tone: 'blocker' });
     }
   }, []);
-  const tools = useMemo<PageTools>(() => ({ api, siteUrl, onError, confirm: setRequest }), [api, siteUrl, onError]);
+  const askConfirm = useCallback((next: ConfirmRequest) => {
+    const active = document.activeElement;
+    confirmFrom.current = active instanceof HTMLElement ? active.closest('section') : null;
+    setRequest(next);
+  }, []);
+  const tools = useMemo<PageTools>(() => ({ api, siteUrl, onError, confirm: askConfirm }), [api, siteUrl, onError, askConfirm]);
+
+  useEffect(() => {
+    if (request) return;
+    const section = confirmFrom.current;
+    confirmFrom.current = null;
+    if (!section) return;
+    // The dialog hands focus back to the button that opened it. When the action removed that button
+    // (Delete group, Revoke), focus goes to the heading of its section, or of the page if that went too.
+    queueMicrotask(() => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      const heading = (section.isConnected ? section : document.getElementById('main'))?.querySelector<HTMLElement>('h1, h2');
+      if (!heading) return;
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    });
+  }, [request]);
 
   const signOut = async () => {
     try {

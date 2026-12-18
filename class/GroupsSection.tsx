@@ -8,7 +8,7 @@ import { groupCardsPdf, type CardGroup } from './cardsPdf';
 import { downloadBlob } from './download';
 import { deviceLabel, formatTime, plural } from './format';
 import { projectFileName, versionFile } from './projectFiles';
-import { ActionLine, NameForm, type PageTools } from './ui';
+import { ActionLine, NameForm, useFocusOnClose, type PageTools } from './ui';
 import { useAction } from './useAction';
 import { VersionsList } from './VersionsList';
 import { safeFileName } from './zip';
@@ -83,6 +83,7 @@ const GroupRow = ({ group, detail, tools, reload, archived }: {
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(group.name);
   const [versionsOf, setVersionsOf] = useState<string | null>(null);
+  const renameButton = useFocusOnClose<HTMLButtonElement>(renaming);
   const latest = lastSave(group);
   const now = Date.now();
 
@@ -106,6 +107,7 @@ const GroupRow = ({ group, detail, tools, reload, archived }: {
       ? `, and the ${plural(group.activeSessions, 'device')} signed in with it ${group.activeSessions === 1 ? 'is' : 'are'} signed out`
       : ''}.</p>,
     action: 'Make new card',
+    working: 'Making card…',
     run: () => run('card', async () => {
       const issued = await api.newCard(group.id);
       await reload();
@@ -116,6 +118,7 @@ const GroupRow = ({ group, detail, tools, reload, archived }: {
     title: `Delete ${group.name}?`,
     body: <p>Its card stops working, and its {plural(group.projects.length, 'project')} and every saved version are deleted. Download projects first to keep a copy.</p>,
     action: 'Delete group',
+    working: 'Deleting…',
     danger: true,
     run: () => run('delete', async () => {
       await api.deleteGroup(group.id);
@@ -176,7 +179,7 @@ const GroupRow = ({ group, detail, tools, reload, archived }: {
             {group.code && <button type="button" className="button" disabled={busy !== null} aria-busy={busy === 'print' || undefined}
               onClick={() => void printCard()}>{busy === 'print' ? 'Making card…' : 'Print card'}</button>}
             <button type="button" className="button" disabled={busy !== null} onClick={newCard}>New card</button>
-            <button type="button" className="button" disabled={busy !== null} onClick={() => setRenaming(true)}>Rename</button>
+            <button ref={renameButton} type="button" className="button" disabled={busy !== null} onClick={() => setRenaming(true)}>Rename</button>
             <button type="button" className="button danger-text" disabled={busy !== null} onClick={remove}>Delete group</button>
           </div>}
       </div>

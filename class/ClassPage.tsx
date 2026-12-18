@@ -8,7 +8,7 @@ import { errorText, formatDate, isNotFound, plural } from './format';
 import { GroupsSection } from './GroupsSection';
 import { exportClassProjects } from './projectFiles';
 import { SharingSection } from './SharingSection';
-import { ActionLine, NameForm, type PageTools } from './ui';
+import { ActionLine, NameForm, useFocusOnClose, type PageTools } from './ui';
 import { useAction } from './useAction';
 import { safeFileName } from './zip';
 
@@ -70,6 +70,7 @@ const ClassHeader = ({ detail, tools, reload }: SectionProps) => {
   const summary = detail.class;
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(summary.name);
+  const renameButton = useFocusOnClose<HTMLButtonElement>(editing);
   const save = () => {
     const className = name.trim();
     if (!className) return;
@@ -84,7 +85,7 @@ const ClassHeader = ({ detail, tools, reload }: SectionProps) => {
     <div className="title-row">
       <h1 id="class-title">{summary.name}</h1>
       {summary.archivedAt !== null && <span className="tag">Archived</span>}
-      {!editing && <button type="button" className="button quiet" onClick={() => setEditing(true)}>Rename</button>}
+      {!editing && <button ref={renameButton} type="button" className="button quiet" onClick={() => setEditing(true)}>Rename</button>}
     </div>
     {editing && <NameForm label="Class name" value={name} onChange={setName} onSubmit={save} maxLength={CLASS_LIMITS.classNameLength}
       autoFocus busy={busy === 'rename'} canSubmit={busy === null && Boolean(name.trim())} submit={busy === 'rename' ? 'Saving…' : 'Save'}
@@ -106,6 +107,7 @@ const DevicesSection = ({ detail, tools, reload }: SectionProps) => {
     title: `Sign out every device in ${detail.class.name}?`,
     body: <p>Groups sign in again with their cards. Cards keep working.</p>,
     action: 'Sign out all',
+    working: 'Signing out…',
     run: () => run('sign-out', async () => {
       const ended = await tools.api.signOutClass(detail.class.id);
       await reload();
@@ -148,6 +150,7 @@ const EndOfTermSection = ({ detail, tools, reload }: SectionProps) => {
     body: <p>Every device is signed out, cards and share links stop working, and the class is deleted
       on {formatDate(classDeleteAfter(summary.createdAt, Date.now()))} unless you unarchive it before then.</p>,
     action: 'Archive class',
+    working: 'Archiving…',
     run: () => run('archive', async () => {
       await tools.api.patchClass(summary.id, { archived: true });
       await reload();
@@ -162,6 +165,7 @@ const EndOfTermSection = ({ detail, tools, reload }: SectionProps) => {
     title: `Delete ${summary.name} now?`,
     body: <p>Its {plural(detail.groups.length, 'group')}, their {plural(saved, 'project')}, and every saved version are deleted for good. Export projects first to keep a copy.</p>,
     action: 'Delete class',
+    working: 'Deleting…',
     danger: true,
     run: () => run('delete', async () => {
       await tools.api.deleteClass(summary.id);

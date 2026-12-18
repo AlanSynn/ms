@@ -42,6 +42,7 @@ export const VersionsList = ({ group, project, tools, reload, readOnly }: {
     title: `Restore the version from ${formatTime(version.createdAt)}?`,
     body: <p>It becomes the newest version of {project.name} for {group.name}. Nothing is deleted. A device editing it now keeps its work as a separate version.</p>,
     action: 'Restore',
+    working: 'Restoring…',
     run: () => run(`restore:${version.id}`, async () => {
       try {
         await api.restore(project.id, version.id, project.rev);
