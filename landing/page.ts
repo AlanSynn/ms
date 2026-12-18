@@ -4,6 +4,7 @@
 // the same page works at https://alansynn.com/ms/ and at the root of another site.
 import { APP_HREF, IMAGE_DIR, JOURNAL_KEY, KIT_DIR, type LandingImage } from './content';
 import type { LANDING_IMAGES, LANDING_KIT_GROUPS, LANDING_STEPS, landingExamples, landingJournal, landingMechanisms } from './content';
+import { chromeTokens } from './tokens';
 
 export { APP_HREF };
 
@@ -18,26 +19,8 @@ export const escapeHtml = (value: string) => value.replace(/[&<>"']/g, character
 export const landingForwarderScript = () =>
   `(function(){var p=new URLSearchParams(location.search);if(${JSON.stringify(LANDING_FORWARDED_QUERY_KEYS)}.some(function(k){return p.has(k)}))location.replace(${JSON.stringify(APP_HREF)}+location.search+location.hash);})();`;
 
-// The page uses the app's chrome tokens (index.html, DESIGN.md "Chrome") and no
-// colors of its own: this copies the --ms-* declarations the CSS refers to,
-// with the tokens those declarations refer to in turn.
-export const landingTokens = (indexHtml: string, css: string) => {
-  const block = indexHtml.match(/:root\s*\{([^}]*)\}/)?.[1];
-  if (!block) throw new Error('index.html has no :root token block.');
-  const declarations = new Map([...block.matchAll(/(--ms-[\w-]+)\s*:\s*([^;]+);/g)].map(([, name, value]) => [name, value.trim()]));
-  const used = new Set<string>();
-  const visit = (text: string) => {
-    for (const [, name] of text.matchAll(/var\((--ms-[\w-]+)/g)) {
-      if (used.has(name)) continue;
-      const value = declarations.get(name);
-      if (value === undefined) throw new Error(`landing/landing.css uses ${name}, which index.html does not define.`);
-      used.add(name);
-      visit(value);
-    }
-  };
-  visit(css);
-  return `:root{${[...used].sort().map(name => `${name}:${declarations.get(name)};`).join('')}}`;
-};
+// The page uses the app's chrome tokens and no colors of its own (landing/tokens.ts).
+export const landingTokens = (indexHtml: string, css: string) => chromeTokens(indexHtml, css);
 
 // Copy link and the journal toggle need script; without it both stay hidden and
 // every link still works.
