@@ -286,7 +286,7 @@ Owner setup, once. Run every command from the repository root with Wrangler 4.11
    - each with `bunx wrangler@4.112.0 secret put <NAME> --config workers/class/wrangler.toml`.
    - `GOOGLE_CLIENT_ID` and `ALLOWED_ORIGINS` are plain variables in `wrangler.toml`.
 5. Deploy: run `bunx wrangler@4.112.0 deploy --config workers/class/wrangler.toml` once with `--dry-run`, then without it. Check that the route `alansynn.com/ms/api/*` is attached.
-6. Build the release with `VITE_CLASS_SPACE=1` (a repository variable for the tag workflow) and smoke-check it: sign in, create a class, add a group, print its card, join from two browsers, save, conflict, and restore.
+6. Set the repository variable `VITE_CLASS_SPACE` to `1`. The tag workflow passes it to the release build; an unset variable builds without the class space. Then smoke-check the release: sign in, create a class, add a group, print its card, join from two browsers, save, conflict, and restore.
 7. Set a Cloudflare budget alert, and check usage weekly during a pilot.
 
 **Incidents.**

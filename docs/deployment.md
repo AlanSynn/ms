@@ -48,6 +48,7 @@ Before a teacher-facing web release:
 - Ordinary browser QA must show no `/api/` requests, server login, project upload, cloud sync, roster, analytics, dashboard, or hosted storage calls. Only explicit Feedback Send/status/retry actions may call the configured Worker `/feedback` endpoint. In a class space build, `/api/` requests start only after a student joins with a group card, opens a `#join=` or `#view=` link, or a teacher signs in; roster, analytics, and dashboard calls stay absent.
 - About/help copy must state that projects stay local: no account, no project upload, browser autosave, and local downloads. Feedback is public and sent only on an explicit action; image recognition remains excluded. A class space build adds one sentence: a group that joins with its card also saves its project to the class.
 - Configure repository variable `VITE_FEEDBACK_ENDPOINT` with the non-secret Worker `/feedback` URL before a feedback-enabled release. Do not place a GitHub token in any `VITE_*` variable. An absent endpoint leaves editing/search/notes available and keeps feedback drafts with a setup message.
+- Set repository variable `VITE_CLASS_SPACE` to `1` only after the class space Worker is deployed ([Class space](class-space.md), Operations). The tag workflow passes it to the release build, and an unset variable builds without the class space.
 - Teacher pack workflow stays file-based: teacher shares a project/package, students edit locally, then download snapshot, blueprint files, and assembly guide.
 
 ## CDN policy

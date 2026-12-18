@@ -841,6 +841,9 @@ assert(!deployWorkflowText.includes('git lfs') && !deployWorkflowText.includes('
 assert(deployWorkflowText.includes('tags:') && deployWorkflowText.includes('v*.*.*') && !deployWorkflowText.includes('branches:') && !deployWorkflowText.includes('workflow_dispatch:'), 'classroom release deploys only from version tags');
 assert(deployWorkflowText.includes('test "v${VERSION}" = "${GITHUB_REF_NAME}"'), 'classroom release requires the tag to match package.json version');
 assert(deployWorkflowText.includes('VITE_BASE_PATH: /ms/'), 'classroom release builds the GitHub Pages project artifact at /ms/');
+// An unset repository variable reads as an empty string, which the build refuses, so the release passes 0 instead.
+assert.equal(deployWorkflowText.match(/VITE_CLASS_SPACE: \$\{\{ vars\.VITE_CLASS_SPACE \|\| '0' \}\}/g)?.length, 1,
+  'the classroom release ships the class space only when the owner sets the VITE_CLASS_SPACE repository variable to 1 (docs/class-space.md, Operations)');
 assert(deployWorkflowText.includes('actions/upload-pages-artifact@v5') && deployWorkflowText.includes('actions/deploy-pages@v5'), 'classroom release uploads and deploys only through GitHub Pages');
 assert(!deployWorkflowText.includes('cloudflare') && !deployWorkflowText.includes('wrangler') && !deployWorkflowText.includes('motionsmith.org'), 'classroom release has no second hosted deployment path');
 assert(!packageJson.scripts['test:cloudflare-live'], 'package commands do not retain a Cloudflare deployment-only gate');
