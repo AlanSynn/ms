@@ -49,6 +49,16 @@ ul, ol { padding: 0; }
 @media (max-width: 47.99rem) {
   .site-nav { order: 3; width: 100%; margin-left: -.75rem; }
 }
+/* Four links share a row with the brand and the button only from 60rem. Below
+   that they take their own row, and on a phone two rows of two, so the button
+   stays beside the brand and no link sits alone. (This file ships inside the
+   page, so its comments never name the build that adds the fourth link.) */
+@media (max-width: 59.99rem) {
+  .site-nav:has(> :nth-child(4)) { order: 3; width: 100%; margin-left: -.75rem; }
+}
+@media (max-width: 31.99rem) {
+  .site-nav:has(> :nth-child(4)) { display: grid; grid-template-columns: repeat(2, max-content); }
+}
 
 .hero-inner { display: grid; gap: 2.5rem 3.5rem; align-items: center; padding-top: clamp(2.5rem, 6vw, 4.5rem); padding-bottom: clamp(3rem, 7vw, 5rem); }
 @media (min-width: 60rem) { .hero-inner { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -75,10 +85,18 @@ ul, ol { padding: 0; }
 .journal { max-width: 34rem; margin-top: 1.5rem; }
 .toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 48px; padding: .5rem .875rem; border-radius: var(--ms-radius-md); background: var(--ms-bg-soft); font-weight: 650; cursor: pointer; }
 .toggle-row input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--ms-accent); cursor: pointer; }
-.examples { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: 1.5rem; margin-top: 2rem; list-style: none; }
+.examples { display: grid; gap: 1.5rem; margin-top: 2rem; list-style: none; }
 .example { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--ms-line-strong); border-radius: var(--ms-radius-lg); background: var(--ms-bg); }
 .example-image { width: 100%; aspect-ratio: 1; object-fit: cover; border-bottom: 1px solid var(--ms-line); background: var(--ms-scene-bg); }
-.example-body { display: flex; flex: 1; flex-direction: column; gap: .75rem; padding: 1.25rem; }
+.example-body { display: flex; flex: 1; flex-direction: column; gap: .75rem; min-width: 0; padding: 1.25rem; }
+/* Three across once three fit. Narrower, one card per row, so no card sits alone
+   beside an empty half row; on a tablet its drawing stands beside its text, whole
+   (the drawing's white margin meets the card's white). */
+@media (min-width: 60rem) { .examples { grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); } }
+@media (min-width: 40rem) and (max-width: 59.99rem) {
+  .example { flex-direction: row; }
+  .example-image { flex: none; width: 40%; object-fit: contain; border-bottom: 0; border-right: 1px solid var(--ms-line); background: var(--ms-bg); }
+}
 .outcome { color: var(--ms-text-soft); }
 .cues { display: flex; flex-wrap: wrap; gap: .5rem; list-style: none; }
 .cues li { display: inline-flex; align-items: center; gap: .3em; min-height: 32px; padding: .25rem .75rem; border-radius: 999px; background: var(--ms-bg-strong); color: var(--ms-text-soft); font-size: .9375rem; }
@@ -102,7 +120,8 @@ dd { margin: 0; }
 .build-steps strong { color: var(--ms-ink); }
 .after-steps { margin-top: 1.25rem; color: var(--ms-text-soft); }
 .kit { display: grid; gap: 2rem 3.5rem; align-items: start; margin-top: 3.5rem; }
-@media (min-width: 60rem) { .kit { grid-template-columns: 15rem minmax(0, 1fr); } }
+/* The cut sheet stands beside the file list from 48rem, not alone above it. */
+@media (min-width: 48rem) { .kit { grid-template-columns: 15rem minmax(0, 1fr); } }
 .sheet { width: 100%; max-width: 15rem; border: 1px solid var(--ms-line-strong); border-radius: var(--ms-radius-sm); background: var(--ms-bg); }
 figcaption { max-width: 15rem; margin-top: .625rem; color: var(--ms-muted); font-size: .9375rem; }
 .kit-lead { max-width: 44rem; margin-top: .5rem; color: var(--ms-text-soft); }

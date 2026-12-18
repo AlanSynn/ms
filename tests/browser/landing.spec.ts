@@ -206,3 +206,38 @@ test('the landing page fits a phone and works from the keyboard', async ({ page 
   expect(layout.scrollWidth, 'nothing scrolls sideways at 390px').toBeLessThanOrEqual(390);
   expect(layout.small, 'every control is at least 44px tall').toEqual([]);
 });
+
+// From a phone to a laptop every row stays whole (DESIGN.md "Landing page"): the
+// example cards share their rows evenly, no header link sits alone on a row, and
+// Open MotionCraft stays beside the brand. A class space build adds a fourth
+// header link, so this runs on builds with and without it.
+for (const viewport of [{ width: 1440, height: 900 }, { width: 1180, height: 820 }, { width: 1024, height: 768 }, { width: 820, height: 1180 }, { width: 390, height: 844 }]) {
+  test(`the landing page keeps its rows whole at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto(SITE_PATH);
+    await page.evaluate(() => document.fonts.ready);
+    const layout = await page.evaluate(() => {
+      const perRow = (elements: Element[]) => {
+        const rows = new Map<number, number>();
+        for (const element of elements) {
+          const top = Math.round(element.getBoundingClientRect().top);
+          rows.set(top, (rows.get(top) ?? 0) + 1);
+        }
+        return [...rows.values()];
+      };
+      const middle = (element: Element) => {
+        const box = element.getBoundingClientRect();
+        return (box.top + box.bottom) / 2;
+      };
+      const header = document.querySelector('.site-header')!;
+      return {
+        cards: perRow(Array.from(document.querySelectorAll('li.example'))),
+        links: perRow(Array.from(header.querySelectorAll('nav a'))),
+        buttonOffset: Math.abs(middle(header.querySelector('.brand')!) - middle(header.querySelector('a.button')!)),
+      };
+    });
+    expect(new Set(layout.cards).size, `every row holds as many example cards as the others (${layout.cards.join(', ')})`).toBe(1);
+    expect(Math.min(...layout.links), `no header link sits alone on a row (${layout.links.join(', ')})`).toBeGreaterThan(1);
+    expect(layout.buttonOffset, 'Open MotionCraft stays beside the brand').toBeLessThan(4);
+  });
+}
