@@ -28,7 +28,7 @@ A teacher opens a class space so that a student group can continue one project o
 | Protocol | `shared/classProtocol.ts` | Request and response types, limits, code alphabet, and validators shared by the Worker, the app, and the teacher page. |
 | Database | D1 `motioncraft-class` | Teachers, classes, groups, sessions, projects, versions, assets, shares, and teacher events (schema in `workers/class/migrations/`). |
 | Objects | R2 `motioncraft-class` | `classes/<class>/projects/<project>/versions/<version>.json.gz` and `classes/<class>/projects/<project>/assets/<sha256>`. |
-| App runtime | `runtime/classSpace/` | Session, sync engine, and the class link of each local project, loaded on demand. `workers/classSpaceWorker.ts` encodes, gzips, and decodes off the main thread. |
+| App runtime | `runtime/classSpace/`, `components/classSpace/` | Session, sync engine, views, and the class link of each local project, loaded on demand (see App). `workers/classSpaceWorker.ts` encodes, gzips, and decodes off the main thread. |
 | Teacher page | `class/` (`vite.class.config.ts`) | A small separate page built into `dist/class/`. |
 
 The API shares the app's origin, so sessions are first-party HttpOnly cookies and there is no CORS. In development, `vite preview` and the dev server proxy `<site base>api/` to a local Worker when `MOTIONCRAFT_CLASS_API` names it.
@@ -148,6 +148,16 @@ The API base is `<site base>api` (`/ms/api` on alansynn.com). Bodies are JSON un
 | Stored bytes per class | 1 GiB |
 | Class, group, and project names | 60, 60, and 80 characters |
 
+## App
+
+- **Only in class space builds.** `VITE_CLASS_SPACE=1` turns on `__MOTIONCRAFT_CLASS_SPACE__` in web builds, never in Tauri. Without it, Vite loads `components/classSpace/ClassSpaceSlot.tsx` as empty exports (`classSpaceGate` in `vite.config.ts`). The build then holds no class code, no class worker, and makes no class request. `scripts/check-feedback-boundary.mjs` fails such a build if any class file or string is in `dist`.
+- **Three loads.**
+  - Startup carries only `ClassSpaceSlot.tsx`: the hook the controller calls and the slots the class space draws into. The same check fails a class space build whose startup bundle holds more of it.
+  - After startup, the class entry (`runtime/classSpace/classSpaceEntry.tsx`) adds the Group card action and reads `#join=` and `#view=` links. It makes no request.
+  - The class space (`classSpaceHost.tsx`: sync engine, API client, views, encoding worker) loads only for a device that joined a group, a Group card click, or a class link.
+- **Slots.** `entry` in Getting Started beside Character file, `project` in the Project pane above browser recovery, and `status` in the status bar. Class dialogs render into the page body from the status slot, outside the part of the app that turns inert while a dialog is open.
+- **What it reads.** The open project, the step, the browser branch, the startup state, and Open Project's file path (`importProject`). It notices edits by itself: after each render it compares the project's revision (every edit advances it; selecting does not) and its settings.
+
 ## Saving and syncing in the app
 
 - **Local first.** Every change still goes to the IndexedDB journal first (`runtime/persistence`). The class space is the second path.
@@ -161,7 +171,8 @@ The API base is `<site base>api` (`/ms/api` on alansynn.com). Bodies are JSON un
 - **After a 409.**
   - If this device has no unsaved change, it opens the group's latest version.
   - If both sides changed, it commits its work as a `fork` and offers the choice: **Use the group's latest** (this device's work stays in the class history and the browser's Earlier versions), or **Keep mine** (a new head made from this device's work; the other version stays in history).
-- **Opening.** The app downloads the head's snapshot and images, decodes them in the worker with the file validator, and replaces current work through the existing replacement safeguard. It keeps this device's presentation settings, as Restore does.
+- **Opening.** The app downloads the head's snapshot and images and decodes them in the worker with the file validator. It then opens the result the way Open Project opens a file (`importProject`): the same validation, the same replacement safeguard, and the same landing step. Like any project file, the version brings its own settings. The new branch joins the group project only if the project that opens is that project, so a declined safeguard links nothing.
+- **Closing a group project.** Opening another project, a file, or a guide first sends the closing branch's unsaved change, then releases the lease, in that order, so another device can continue at once. A branch the student replaced with the group's latest sends nothing more.
 - **The class link.** Each local project branch remembers its group project, head revision, and last saved snapshot (`runtime/classSpace/classLinks.ts`, browser storage outside `ProjectState`). Recovering a browser backup resumes syncing for that branch. Opening a file or a guide starts an unlinked branch.
 - **Offline and errors.** A failed save keeps a pending flag, then retries:
   - after 5, 15, 30, and 60 seconds, then every 60 seconds;
@@ -170,7 +181,7 @@ The API base is `<site base>api` (`/ms/api` on alansynn.com). Bodies are JSON un
 
   Only the latest state uploads, as one version; the intermediate states stay in this browser's Earlier versions.
 - **Leases.** Opening a group project takes the five-minute lease. Each save renews it, and leaving the group or closing the project releases it.
-- **Status chip.** `Saved to class`, `Saving to class…`, `Saved on this computer` (no connection), `Group card needed` (session ended), or `Choose a version` (after a race).
+- **Status chip.** `Saved to class`, `Saving to class…`, `Saved on this computer` (no connection), `Group card needed` (session ended), `Choose a version` (after a race), or `Not in class` with **Save to group** (a device in a group whose open project is not in the class).
 
 ## Retention and deletion
 
@@ -277,6 +288,7 @@ Filled in as checks run; see the commit trailers for exact commands and results.
 
 - 2026-12-18, Worker suite (in-memory D1 and R2): guards, Google sign-in with a fake token endpoint (state, nonce, PKCE, audience, issuer, expiry, verified email, allowlist), classes, groups, cards, joins, access between groups and teachers, images, compare-and-swap saves (two concurrent saves from one head: exactly one wins), forks, leases, restore, share scopes, revocation and expiry, new cards, sign-out, archive, a rotated secret, limits, thinning, and deletion. Passed.
 - 2026-12-18, workerd (Wrangler 4.112.0 `dev --local`, local D1 and R2): the same flow end to end over HTTP, including multipart commits, `json_each`, the compare-and-swap batch under a real race, the card box, and the hourly cleanup purging a deleted class to zero rows and zero objects in three runs. Passed. Wall time per request was 2 to 16 ms on an M1 Pro, which is not Cloudflare CPU time.
+- 2026-12-18, app sync engine (`tests/class-sync.test.ts`: the real Worker over in-memory D1 and R2, several simulated devices): join, Save to group, leases, a race with a fork and both choices, resume, offline retries, a new card, images, step and hidden saves, share links, closing a project (last change first, then the lease), a declined open, copies, and leave. Passed.
 
 Not yet verified:
 - a deployed Worker;

@@ -8,6 +8,7 @@ import type { BrowserRecoveryCandidate, ProjectBackupStatus } from '../../../run
 import type { ProjectVersionsView } from '../../../runtime/versions/versionTypes';
 import { BrowserRecoveryAction } from '../../shell/BrowserRecoveryAction';
 import { ContextHelp } from '../../ui/ContextHelp';
+import { ClassSlot } from '../../classSpace/ClassSpaceSlot';
 import { EditorStageFrame, canvasPane, inspectorPane, workflowPane } from '../stageLayout';
 const EarlierVersionPreview = lazy(async () => ({ default: (await import('./EarlierVersionPreview')).EarlierVersionPreview }));
 const EarlierVersionsPanel = lazy(async () => ({ default: (await import('./EarlierVersionsPanel')).EarlierVersionsPanel }));
@@ -90,6 +91,7 @@ export const ProjectStage = ({ project, commandHandlers, goStage, angle, isPlayi
             <button className="btn-secondary justify-start" onClick={() => goStage('path')}>Edit paths</button>
             <button className="btn-secondary justify-start" onClick={() => goStage('blueprint')}>Build / Print</button>
           </div>}
+          {__MOTIONCRAFT_CLASS_SPACE__ && <ClassSlot name="project" />}
           {recoveryCandidate && <BrowserRecoveryAction candidate={recoveryCandidate} onRecover={commandHandlers['project.recoverAutosave']} />}
         </section>,
       ),

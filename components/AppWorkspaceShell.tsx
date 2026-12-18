@@ -21,6 +21,7 @@ import {
   type GuidedLessonTile,
 } from "./AppShell";
 import appIconUrl from "../src-tauri/icons/icon.png?url";
+import { ClassSlot } from "./classSpace/ClassSpaceSlot";
 import type { AppStage, Point, ProjectState } from "../types";
 import type { AppCommandHandlerMap } from "../utils/appCommands";
 import type { WorkflowStatus } from "../utils/workflowStatus";
@@ -203,6 +204,7 @@ export const AppWorkspaceShell = ({
             <WorkflowStatusStrip {...workflowStatus} />
             <footer className="status-bar" data-testid="status-bar">
               <span role="status">{commandStatus}</span>
+              {__MOTIONCRAFT_CLASS_SPACE__ && <ClassSlot name="status" />}
               {project.settings.performancePreset === "high" && (
                 <Suspense fallback={null}>
                   <SlowPreviewNotice onUseFast={onUseFastPreview} onStatus={onCommandStatus} />

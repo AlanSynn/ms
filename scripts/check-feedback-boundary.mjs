@@ -1,6 +1,8 @@
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { collectStaticImportClosure } from './browser-bundle-graph.mjs';
+
 const filesIn = directory => existsSync(directory) ? readdirSync(directory, { withFileTypes: true })
   .flatMap(entry => entry.isDirectory() ? filesIn(join(directory, entry.name)) : [join(directory, entry.name)]) : [];
 const browserRoots = ['components', 'hooks', 'utils', 'runtime', 'shared'];
@@ -27,5 +29,31 @@ for (const file of filesIn('dist').filter(file => /\.(?:js|map|html|json)$/.test
     errors.push(`Class space credential/Worker boundary failed: ${file}`);
   }
 }
+
+// The class space client (docs/class-space.md "App"): vite.config.ts enables it
+// with the same rule. A build without it contains none of it; a build with it
+// keeps everything but the slot in lazy chunks, so startup carries no engine.
+const classSpaceBuild = process.env.VITE_CLASS_SPACE === '1' && process.env.TAURI_PLATFORM === undefined;
+const classMarkers = /X-MotionCraft-Class|motionsmith\.classSpace|getting-started-group-card/;
+const appDist = existsSync(join('dist', 'app', 'index.html')) ? join('dist', 'app') : 'dist';
+if (!classSpaceBuild) {
+  for (const file of filesIn('dist')) {
+    if (/classSpace|ClassSpace/.test(file)) errors.push(`Class space file in a build without VITE_CLASS_SPACE=1: ${file}`);
+    else if (/\.(?:js|map|html|json|css)$/.test(file) && classMarkers.test(readFileSync(file, 'utf8'))) {
+      errors.push(`Class space code in a build without VITE_CLASS_SPACE=1: ${file}`);
+    }
+  }
+} else if (existsSync(join(appDist, 'assets'))) {
+  const assets = readdirSync(join(appDist, 'assets'));
+  const entries = assets.filter(name => /^(?:index|App)-[\w-]+\.js$/.test(name)).map(name => join(appDist, 'assets', name));
+  if (entries.length !== 2) errors.push(`Expected the index and App entries in ${appDist}/assets, found ${entries.length}`);
+  for (const file of await collectStaticImportClosure(entries)) {
+    if (/classSpace(?:Entry|Host|Worker)|ClassSpaceViews/.test(file) || classMarkers.test(readFileSync(file, 'utf8'))) {
+      errors.push(`Class space code entered the startup bundle: ${file}`);
+    }
+  }
+  if (!assets.some(name => /^classSpaceEntry-[\w-]+\.js$/.test(name))) errors.push('A class space build emitted no class entry chunk.');
+  if (/classSpace/.test(readFileSync(join(appDist, 'index.html'), 'utf8'))) errors.push('index.html preloads class space code.');
+}
 if (errors.length) throw new Error(errors.join('\n'));
-console.log('Feedback and class space browser/Worker boundaries passed.');
+console.log(`Feedback and class space browser/Worker boundaries passed (class space ${classSpaceBuild ? 'lazy only' : 'absent'}).`);

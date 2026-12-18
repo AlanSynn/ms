@@ -2,6 +2,7 @@ import React, { startTransition, useEffect, useLayoutEffect, useMemo, useRef, us
 import { ArrowRight, FileJson, FolderOpen, PersonStanding } from 'lucide-react';
 import type { BrowserRecoveryCandidate } from '../../hooks/useColdAutosaveRecovery';
 import { BrowserRecoveryAction } from './BrowserRecoveryAction';
+import { ClassSlot } from '../classSpace/ClassSpaceSlot';
 import type { BodyPartLayer, MechanismConfig, Point, ProjectState } from '../../types';
 import { pathFromPoints, sceneToSvg } from '../../utils/coordinates';
 import { gearTrainCenters, gearTrainPitchRadii } from '../../utils/kinematics';
@@ -327,6 +328,7 @@ export const GettingStartedDialog = ({ guidedLessons, hideForSession, onLesson, 
                             e.currentTarget.value = '';
                             if (files.length) onPackage(files);
                         }}/>
+                        {__MOTIONCRAFT_CLASS_SPACE__ && <ClassSlot name="entry" />}
                         {recoveryCandidate && <BrowserRecoveryAction candidate={recoveryCandidate} onRecover={onRecover} />}
                     </div>
                     <label className="flex items-center gap-2 text-sm font-bold text-slate-600" data-testid="getting-started-hide-session">

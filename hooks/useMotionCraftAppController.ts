@@ -34,6 +34,7 @@ import { useProjectAutosave } from "./useProjectAutosave";
 import { useColdAutosaveRecovery } from "./useColdAutosaveRecovery";
 import { useProjectHistory } from "./useProjectHistory";
 import { useProjectVersions } from './useProjectVersions';
+import { useClassSpace } from "../components/classSpace/ClassSpaceSlot";
 import { useWorkspacePlaybackLoop } from "./useWorkspacePlaybackLoop";
 import { useWorkspacePlayerDock } from "./useWorkspacePlayerDock";
 import {
@@ -81,7 +82,6 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
   const [showTrace, setShowTrace] = useState(true);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
-  const modalOpen = startup.booting || startup.showAnnouncement || showGettingStarted || showShortcuts || showAbout;
   const [foundry, setFoundry] = useState<FoundryState>(() =>
     createDefaultMechanism("4bar", "foundry-preview"),
   );
@@ -204,6 +204,10 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
     characterImportProgress,
     projectDecision: autosaveRecovery.decision,
   });
+  // The opt-in class space (docs/class-space.md); builds without it compile all of this away.
+  const classSpace = __MOTIONCRAFT_CLASS_SPACE__ ? useClassSpace({ project, stage, versions, startup, importProject }) : undefined;
+  let modalOpen = startup.booting || startup.showAnnouncement || showGettingStarted || showShortcuts || showAbout;
+  if (__MOTIONCRAFT_CLASS_SPACE__) modalOpen ||= Boolean(classSpace?.modal);
   const activeClassroomLesson = classroomLessonById(
     project.metadata.classroomLessonId,
   );

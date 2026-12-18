@@ -45,6 +45,20 @@ const siteLayout = (): Plugin => ({
   },
 });
 
+// A build without the class space must contain none of it. Rolldown drops the
+// unused class views, but it still loads every module that a dead dynamic import
+// names, and Vite emits a worker while loading its module; so a build without
+// VITE_CLASS_SPACE=1 loads the class space's one entry module as empty exports.
+const classSpaceGate = (enabled: boolean): Plugin => ({
+  name: 'motioncraft-class-space-gate',
+  enforce: 'pre',
+  load(id) {
+    if (enabled || !/[\\/]components[\\/]classSpace[\\/]ClassSpaceSlot\.tsx$/.test(id)) return;
+    const names = [...readFileSync(id, 'utf8').matchAll(/^export const (\w+)/gm)].map((match) => match[1]);
+    return names.map((name) => `export const ${name} = undefined;`).join('\n');
+  },
+});
+
 // Emit the cache-bust probe target beside the app's index.html so open tabs can
 // detect a newer deploy.
 const versionJson = (): Plugin => {
@@ -68,19 +82,27 @@ export default defineConfig(() => {
   // Use relative paths for Tauri; allow GitHub Pages project paths for web builds.
   const isTauri = process.env.TAURI_PLATFORM !== undefined;
   const webBase = process.env.VITE_BASE_PATH ?? '/';
+  // The opt-in class space (docs/class-space.md) exists only in web builds with
+  // VITE_CLASS_SPACE=1; every other build compiles it away.
+  const classSpaceEnabled = profileFlag('VITE_CLASS_SPACE') && !isTauri;
+  // A local class Worker (scripts/class-dev-server.ts) answers <base>api/ in dev and preview.
+  const classApi = process.env.MOTIONCRAFT_CLASS_API;
+  const classApiProxy = classApi ? { [`${webBase.endsWith('/') ? webBase : `${webBase}/`}api/`]: { target: classApi, changeOrigin: false } } : undefined;
 
   return {
     base: isTauri ? './' : webBase,
     server: {
       port: 1420,
       strictPort: true,
+      proxy: classApiProxy,
     },
-    preview: auditIsolationEnabled ? {
-      headers: {
+    preview: {
+      proxy: classApiProxy,
+      headers: auditIsolationEnabled ? {
         'Cross-Origin-Opener-Policy': 'same-origin',
         'Cross-Origin-Embedder-Policy': 'require-corp',
-      },
-    } : undefined,
+      } : undefined,
+    },
     envPrefix: ['VITE_', 'TAURI_'],
     define: {
       __APP_VERSION__: JSON.stringify(packageVersion),
@@ -88,6 +110,7 @@ export default defineConfig(() => {
       __MOTIONSMITH_UPDATE_CHECK_ENABLED__: JSON.stringify(!isTauri),
       __MOTIONSMITH_E2E_DIAGNOSTICS__: JSON.stringify(e2eDiagnosticsEnabled),
       __MOTIONSMITH_STUDY_SUMMARY_ENABLED__: JSON.stringify(studySummaryEnabled),
+      __MOTIONCRAFT_CLASS_SPACE__: JSON.stringify(classSpaceEnabled),
     },
     plugins: [
       {
@@ -95,6 +118,7 @@ export default defineConfig(() => {
         transformIndexHtml: (html: string) => html.replace(/%APP_VERSION%/g, packageVersion),
       },
       versionJson(),
+      classSpaceGate(classSpaceEnabled),
       react(),
       siteLayout(),
     ],
@@ -124,6 +148,11 @@ export default defineConfig(() => {
             }],
           },
         },
+      },
+      // The class entry imports only modules the startup bundle already loaded, so
+      // listing them for preload would only add bytes to the startup bundle.
+      modulePreload: {
+        resolveDependencies: (filename: string, deps: string[]) => (/classSpaceEntry-/.test(filename) ? [] : deps),
       },
       // Rapier is intentionally lazy; keep this explicit budget small enough to
       // flag accidental bloat while avoiding false alarms.
