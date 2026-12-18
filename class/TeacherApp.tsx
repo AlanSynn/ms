@@ -12,13 +12,16 @@ import { ClassApiError, createTeacherApi } from './teacherApi';
 import type { PageTools } from './ui';
 import type { OnError } from './useAction';
 
-/** The Worker sends `?signin=<reason>` back when Google sign-in does not finish. */
-const SIGNIN_MESSAGES: Record<string, string> = {
-  cancelled: 'Sign-in was cancelled.',
-  expired: 'Sign-in took too long. Try again.',
-  rejected: 'Google did not confirm the sign-in. Try again.',
-  unavailable: 'Google could not be reached. Try again in a minute.',
-  'not-allowed': 'This Google account is not on the teacher list.',
+/** A line above the page's content: neutral news, a blocker with its next step beside it, or an error. */
+type Notice = { text: string; tone: 'neutral' | 'blocker' | 'error' };
+
+/** The Worker sends `?signin=<reason>` back when Google sign-in does not finish; the Sign in button sits right below. */
+const SIGNIN_NOTICES: Record<string, Notice> = {
+  cancelled: { text: 'Sign-in was cancelled.', tone: 'neutral' },
+  expired: { text: 'Sign-in took too long. Try again.', tone: 'blocker' },
+  rejected: { text: 'Google did not confirm the sign-in. Try again.', tone: 'blocker' },
+  unavailable: { text: 'Google could not be reached. Try again in a minute.', tone: 'blocker' },
+  'not-allowed': { text: 'This Google account is not on the teacher list.', tone: 'blocker' },
 };
 
 const pageBase = import.meta.env.BASE_URL;
@@ -29,9 +32,9 @@ export const TeacherApp = () => {
   const siteUrl = useMemo(() => new URL(pageBase.replace(/class\/$/, ''), location.origin).href, []);
   const [teacher, setTeacher] = useState<TeacherInfo | null | undefined>(undefined);
   const [loadFailure, setLoadFailure] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(() => {
+  const [notice, setNotice] = useState<Notice | null>(() => {
     const reason = new URLSearchParams(location.search).get('signin');
-    return reason === null ? null : SIGNIN_MESSAGES[reason] ?? SIGNIN_MESSAGES.rejected;
+    return reason === null ? null : SIGNIN_NOTICES[reason] ?? SIGNIN_NOTICES.rejected;
   });
   const [classId, setClassId] = useState(readClassId);
   const [request, setRequest] = useState<ConfirmRequest | null>(null);
@@ -62,7 +65,7 @@ export const TeacherApp = () => {
   const onError = useCallback<OnError>(error => {
     if (error instanceof ClassApiError && error.status === 401) {
       setTeacher(null);
-      setNotice('Your sign-in ended. Sign in again.');
+      setNotice({ text: 'Your sign-in ended. Sign in again.', tone: 'blocker' });
     }
   }, []);
   const tools = useMemo<PageTools>(() => ({ api, siteUrl, onError, confirm: setRequest }), [api, siteUrl, onError]);
@@ -71,9 +74,9 @@ export const TeacherApp = () => {
     try {
       await api.logout();
       setTeacher(null);
-      setNotice('Signed out.');
+      setNotice({ text: 'Signed out.', tone: 'neutral' });
     } catch (error) {
-      setNotice(`Could not sign out. ${errorText(error)}`);
+      setNotice({ text: `Could not sign out. ${errorText(error)}`, tone: 'error' });
     }
   };
   const confirm = async () => {
@@ -86,6 +89,9 @@ export const TeacherApp = () => {
       setRequest(null);
     }
   };
+
+  // Signed out, a sign-in result sits beside the Sign in button it is about; otherwise it heads the page.
+  const noticeLine = notice && <p className="notice" role="status" data-tone={notice.tone} data-testid="teacher-notice">{notice.text}</p>;
 
   return <>
     <a className="skip-link" href="#main">Skip to content</a>
@@ -102,7 +108,7 @@ export const TeacherApp = () => {
       </div>
     </header>
     <main id="main" className="inner page" tabIndex={-1}>
-      {notice && <p className="notice" role="status" data-testid="teacher-notice">{notice}</p>}
+      {teacher && noticeLine}
       {teacher === undefined
         ? loadFailure
           ? <section className="section-block">
@@ -110,11 +116,12 @@ export const TeacherApp = () => {
             <p className="action-line" data-tone="error" role="alert">{loadFailure}</p>
             <button type="button" className="button" onClick={() => void loadTeacher()}>Try again</button>
           </section>
-          : <p className="loading">Loading…</p>
+          : <p className="loading" role="status">Loading…</p>
         : teacher === null
           ? <section className="section-block sign-in" aria-labelledby="sign-in-title">
             <h1 id="sign-in-title">Class space</h1>
             <p className="lead">Make a group card for each table, so a group can continue one project on any device.</p>
+            {noticeLine}
             <a className="button primary" href={api.loginUrl(`${location.pathname}${location.hash}`)} data-testid="teacher-sign-in">Sign in with Google</a>
             <p className="hint">Use the Google account on the teacher list.</p>
           </section>

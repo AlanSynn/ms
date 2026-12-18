@@ -1,13 +1,14 @@
 // Groups and cards (DESIGN.md "Teacher page"): add groups, print their cards,
 // and open a group to see its projects, versions, and card actions. A group name
 // is the only thing the teacher writes, and its field says to leave out student names.
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
+import { ChevronRight } from 'lucide-react';
 import { CLASS_LIMITS, formatGroupCode, type ClassDetailResponse, type GroupDetail, type HeadInfo } from '../shared/classProtocol';
 import { groupCardsPdf, type CardGroup } from './cardsPdf';
 import { downloadBlob } from './download';
 import { deviceLabel, formatTime, plural } from './format';
 import { projectFileName, versionFile } from './projectFiles';
-import { ActionLine, type PageTools } from './ui';
+import { ActionLine, NameForm, type PageTools } from './ui';
 import { useAction } from './useAction';
 import { VersionsList } from './VersionsList';
 import { safeFileName } from './zip';
@@ -35,8 +36,7 @@ export const GroupsSection = ({ detail, tools, reload }: { detail: ClassDetailRe
   // One primary: Add group until there is a card to print, then Print cards.
   const printIsNext = cards.length > 0;
 
-  const add = (event: FormEvent) => {
-    event.preventDefault();
+  const add = () => {
     const groupName = name.trim();
     if (!groupName) return;
     void run('add', async () => {
@@ -49,14 +49,15 @@ export const GroupsSection = ({ detail, tools, reload }: { detail: ClassDetailRe
   const printAll = () => run('print', async () => {
     downloadBlob(await cardsFile(detail.class.name, siteUrl, cards), `${safeFileName(detail.class.name, 'Class')} cards.pdf`);
     return missing ? `Printed ${plural(cards.length, 'card')}. ${plural(missing, 'group')} need a new card first.` : undefined;
-  });
+  }, 'Could not make the cards.');
 
   return <section className="section-block" aria-labelledby="groups-title" data-testid="teacher-groups">
     <div className="section-head">
       <h2 id="groups-title">Groups</h2>
       <div className="section-actions">
         <button type="button" className="button" disabled={busy !== null} onClick={() => void reload()}>Refresh</button>
-        {!archived && cards.length > 0 && <button type="button" className="button primary" disabled={busy !== null} onClick={() => void printAll()}>
+        {!archived && cards.length > 0 && <button type="button" className="button primary" disabled={busy !== null}
+          aria-busy={busy === 'print' || undefined} onClick={() => void printAll()}>
           {busy === 'print' ? 'Making cards…' : 'Print cards'}
         </button>}
       </div>
@@ -66,19 +67,10 @@ export const GroupsSection = ({ detail, tools, reload }: { detail: ClassDetailRe
       : <ul className="groups">
         {detail.groups.map(group => <GroupRow key={group.id} group={group} detail={detail} tools={tools} reload={reload} archived={archived} />)}
       </ul>}
-    {!archived && <form className="inline-form" onSubmit={add}>
-      <label className="field">
-        <span>Group name</span>
-        <input value={name} maxLength={CLASS_LIMITS.groupNameLength} placeholder="Table 1" disabled={full}
-          onChange={event => setName(event.target.value)} aria-describedby="group-name-hint" />
-        <span className="hint" id="group-name-hint">
-          {full ? `A class can have ${CLASS_LIMITS.groupsPerClass} groups.` : 'Leave out student names.'}
-        </span>
-      </label>
-      <button type="submit" className={printIsNext ? 'button' : 'button primary'} disabled={busy !== null || full || !name.trim()}>
-        {busy === 'add' ? 'Adding…' : 'Add group'}
-      </button>
-    </form>}
+    {!archived && <NameForm label="Group name" value={name} onChange={setName} onSubmit={add} maxLength={CLASS_LIMITS.groupNameLength}
+      placeholder="Table 1" inputDisabled={full} primary={!printIsNext} busy={busy === 'add'}
+      canSubmit={busy === null && !full && Boolean(name.trim())} submit={busy === 'add' ? 'Adding…' : 'Add group'}
+      hint={full ? `A class can have ${CLASS_LIMITS.groupsPerClass} groups.` : 'Leave out student names.'} />}
     <ActionLine message={message} testId="teacher-groups-status" />
   </section>;
 };
@@ -94,8 +86,7 @@ const GroupRow = ({ group, detail, tools, reload, archived }: {
   const latest = lastSave(group);
   const now = Date.now();
 
-  const rename = (event: FormEvent) => {
-    event.preventDefault();
+  const rename = () => {
     const groupName = name.trim();
     if (!groupName) return;
     void run('rename', async () => {
@@ -108,7 +99,7 @@ const GroupRow = ({ group, detail, tools, reload, archived }: {
     if (!group.code) return;
     downloadBlob(await cardsFile(detail.class.name, siteUrl, [{ name: group.name, code: group.code }]),
       `${safeFileName(group.name, 'Group')} card.pdf`);
-  });
+  }, 'Could not make the card.');
   const newCard = () => confirm({
     title: `Make a new card for ${group.name}?`,
     body: <p>The old code stops working{group.activeSessions
@@ -133,15 +124,18 @@ const GroupRow = ({ group, detail, tools, reload, archived }: {
   });
   const download = (projectId: string, projectName: string, versionId: string) => run(`download:${projectId}`, async () => {
     downloadBlob(await versionFile(api, projectId, versionId), projectFileName(group.name, projectName));
-  });
+  }, `Could not download ${projectName}.`);
 
   return <li className="group" data-testid="teacher-group" data-group-name={group.name}>
     <details>
       <summary>
+        <ChevronRight className="icon group-chevron" aria-hidden="true" />
         <span className="group-name">{group.name}</span>
-        <span className="group-code" data-testid="teacher-group-code">{group.code ? formatGroupCode(group.code) : 'New card needed'}</span>
-        <span className="row-meta">{signedIn(group.activeSessions)}</span>
-        <span className="row-meta">{latest ? `Saved ${formatTime(latest.savedAt, now)} on ${deviceLabel(latest.deviceKind)}` : 'Nothing saved yet'}</span>
+        {group.code
+          ? <span className="group-code" data-testid="teacher-group-code">{formatGroupCode(group.code)}</span>
+          : <span className="group-code needs-card" data-testid="teacher-group-code">New card needed</span>}
+        <span className="row-meta group-devices">{signedIn(group.activeSessions)}</span>
+        <span className="row-meta group-saved">{latest ? `Saved ${formatTime(latest.savedAt, now)} on ${deviceLabel(latest.deviceKind)}` : 'Nothing saved yet'}</span>
       </summary>
       <div className="group-body">
         <ul className="rows">
@@ -160,6 +154,7 @@ const GroupRow = ({ group, detail, tools, reload, archived }: {
                 </div>
                 <div className="row-actions">
                   {project.head && <button type="button" className="button" disabled={busy !== null}
+                    aria-busy={busy === `download:${project.id}` || undefined}
                     onClick={() => void download(project.id, project.name, project.head!.versionId)}>
                     {busy === `download:${project.id}` ? 'Preparing…' : 'Download'}
                   </button>}
@@ -171,23 +166,19 @@ const GroupRow = ({ group, detail, tools, reload, archived }: {
             </li>;
           })}
         </ul>
+        {/* Results sit between the projects and the card actions, so a download error stays near its project. */}
+        <ActionLine message={message} />
         {renaming
-          ? <form className="inline-form" onSubmit={rename}>
-            <label className="field">
-              <span>Group name</span>
-              <input value={name} maxLength={CLASS_LIMITS.groupNameLength} autoFocus onChange={event => setName(event.target.value)} />
-              <span className="hint">Leave out student names.</span>
-            </label>
-            <button type="submit" className="button" disabled={busy !== null || !name.trim()}>Save</button>
-            <button type="button" className="button quiet" onClick={() => { setRenaming(false); setName(group.name); }}>Cancel</button>
-          </form>
+          ? <NameForm label="Group name" value={name} onChange={setName} onSubmit={rename} maxLength={CLASS_LIMITS.groupNameLength}
+            autoFocus busy={busy === 'rename'} canSubmit={busy === null && Boolean(name.trim())} submit={busy === 'rename' ? 'Saving…' : 'Save'}
+            hint="Leave out student names." onCancel={() => { setRenaming(false); setName(group.name); }} />
           : !archived && <div className="row-actions group-actions">
-            {group.code && <button type="button" className="button" disabled={busy !== null} onClick={() => void printCard()}>Print card</button>}
+            {group.code && <button type="button" className="button" disabled={busy !== null} aria-busy={busy === 'print' || undefined}
+              onClick={() => void printCard()}>{busy === 'print' ? 'Making card…' : 'Print card'}</button>}
             <button type="button" className="button" disabled={busy !== null} onClick={newCard}>New card</button>
             <button type="button" className="button" disabled={busy !== null} onClick={() => setRenaming(true)}>Rename</button>
             <button type="button" className="button danger-text" disabled={busy !== null} onClick={remove}>Delete group</button>
           </div>}
-        <ActionLine message={message} />
       </div>
     </details>
   </li>;

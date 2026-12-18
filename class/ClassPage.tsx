@@ -1,29 +1,32 @@
 // One class on the teacher page: its name and deletion dates, groups and cards,
 // share links, signed-in devices, and the end of term (export, archive, delete).
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { ChevronLeft } from 'lucide-react';
 import { CLASS_LIMITS, classDeleteAfter, type ClassDetailResponse } from '../shared/classProtocol';
 import { downloadBlob } from './download';
-import { errorText, formatDate, plural } from './format';
+import { errorText, formatDate, isNotFound, plural } from './format';
 import { GroupsSection } from './GroupsSection';
 import { exportClassProjects } from './projectFiles';
 import { SharingSection } from './SharingSection';
-import { ActionLine, type PageTools } from './ui';
+import { ActionLine, NameForm, type PageTools } from './ui';
 import { useAction } from './useAction';
 import { safeFileName } from './zip';
 
 type SectionProps = { detail: ClassDetailResponse; tools: PageTools; reload: () => Promise<void> };
 
+const BackLink = () => <a className="back" href="#"><ChevronLeft className="icon" aria-hidden="true" />All classes</a>;
+
 export const ClassPage = ({ classId, tools }: { classId: string; tools: PageTools }) => {
   const { api, onError } = tools;
   const [detail, setDetail] = useState<ClassDetailResponse | null>(null);
-  const [failure, setFailure] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ text: string; missing: boolean } | null>(null);
   const load = useCallback(async () => {
     try {
       setDetail(await api.classDetail(classId));
       setFailure(null);
     } catch (error) {
       onError(error);
-      setFailure(errorText(error));
+      setFailure({ text: errorText(error), missing: isNotFound(error) });
     }
   }, [api, classId, onError]);
   useEffect(() => {
@@ -36,15 +39,24 @@ export const ClassPage = ({ classId, tools }: { classId: string; tools: PageTool
 
   if (!detail) {
     return <>
-      <a className="back" href="#">All classes</a>
-      {failure
-        ? <section className="section-block"><p className="action-line" data-tone="error" role="alert">{failure}</p>
-          <button type="button" className="button" onClick={() => void load()}>Try again</button></section>
-        : <p className="loading">Loading…</p>}
+      <BackLink />
+      {!failure
+        ? <p className="loading" role="status">Loading…</p>
+        // Trying again cannot bring back a deleted class or another teacher's: All classes is the way on.
+        : failure.missing
+          ? <section className="section-block">
+            <h1>Class not found</h1>
+            <p className="empty">It may have been deleted, or it belongs to another teacher.</p>
+          </section>
+          : <section className="section-block">
+            <h1>Class not loaded</h1>
+            <p className="action-line" data-tone="error" role="alert">{failure.text}</p>
+            <button type="button" className="button" onClick={() => void load()}>Try again</button>
+          </section>}
     </>;
   }
   return <>
-    <a className="back" href="#">All classes</a>
+    <BackLink />
     <ClassHeader detail={detail} tools={tools} reload={load} />
     <GroupsSection detail={detail} tools={tools} reload={load} />
     <SharingSection detail={detail} tools={tools} reload={load} />
@@ -58,8 +70,7 @@ const ClassHeader = ({ detail, tools, reload }: SectionProps) => {
   const summary = detail.class;
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(summary.name);
-  const save = (event: FormEvent) => {
-    event.preventDefault();
+  const save = () => {
     const className = name.trim();
     if (!className) return;
     void run('rename', async () => {
@@ -69,19 +80,15 @@ const ClassHeader = ({ detail, tools, reload }: SectionProps) => {
     });
   };
   return <section className="class-head" aria-labelledby="class-title">
-    {editing
-      ? <form className="inline-form" onSubmit={save}>
-        <label className="field">
-          <span>Class name</span>
-          <input value={name} maxLength={CLASS_LIMITS.classNameLength} autoFocus onChange={event => setName(event.target.value)} />
-        </label>
-        <button type="submit" className="button" disabled={busy !== null || !name.trim()}>Save</button>
-        <button type="button" className="button quiet" onClick={() => { setEditing(false); setName(summary.name); }}>Cancel</button>
-      </form>
-      : <div className="title-row">
-        <h1 id="class-title">{summary.name}</h1>
-        <button type="button" className="button quiet" onClick={() => setEditing(true)}>Rename</button>
-      </div>}
+    {/* The class name stays the page heading while it is being renamed. */}
+    <div className="title-row">
+      <h1 id="class-title">{summary.name}</h1>
+      {summary.archivedAt !== null && <span className="tag">Archived</span>}
+      {!editing && <button type="button" className="button quiet" onClick={() => setEditing(true)}>Rename</button>}
+    </div>
+    {editing && <NameForm label="Class name" value={name} onChange={setName} onSubmit={save} maxLength={CLASS_LIMITS.classNameLength}
+      autoFocus busy={busy === 'rename'} canSubmit={busy === null && Boolean(name.trim())} submit={busy === 'rename' ? 'Saving…' : 'Save'}
+      onCancel={() => { setEditing(false); setName(summary.name); }} />}
     <p className="meta" data-testid="teacher-class-dates">
       {summary.archivedAt !== null
         ? `Archived ${formatDate(summary.archivedAt)}. Deleted on ${formatDate(summary.deleteAfter)} unless you unarchive it.`
@@ -135,7 +142,7 @@ const EndOfTermSection = ({ detail, tools, reload }: SectionProps) => {
     } finally {
       setProgress(null);
     }
-  });
+  }, 'Could not export the projects.');
   const archive = () => tools.confirm({
     title: `Archive ${summary.name}?`,
     body: <p>Every device is signed out, cards and share links stop working, and the class is deleted
@@ -170,7 +177,8 @@ const EndOfTermSection = ({ detail, tools, reload }: SectionProps) => {
         <span className="row-meta">Each group's newest version as a .motioncraft file, in one zip. Open Project opens them in MotionCraft.</span>
       </div>
       <div className="row-actions">
-        <button type="button" className="button primary" disabled={busy !== null || saved === 0} onClick={() => void exportAll()}>
+        <button type="button" className="button primary" disabled={busy !== null || saved === 0} aria-busy={busy === 'export' || undefined}
+          onClick={() => void exportAll()}>
           {busy === 'export' ? progress ?? 'Exporting…' : 'Export projects'}
         </button>
       </div>
@@ -181,8 +189,9 @@ const EndOfTermSection = ({ detail, tools, reload }: SectionProps) => {
         <span className="row-meta">{archived ? 'Cards work again, and the class keeps its 13-month limit.' : 'Signs out every device and deletes the class after 30 days.'}</span>
       </div>
       <div className="row-actions">
-        <button type="button" className="button" disabled={busy !== null} onClick={archived ? () => void unarchive() : archive}>
-          {archived ? 'Unarchive' : 'Archive'}
+        <button type="button" className="button" disabled={busy !== null} aria-busy={(archived && busy === 'archive') || undefined}
+          onClick={archived ? () => void unarchive() : archive}>
+          {archived && busy === 'archive' ? 'Unarchiving…' : archived ? 'Unarchive' : 'Archive'}
         </button>
       </div>
     </div>
