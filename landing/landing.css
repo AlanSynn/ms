@@ -24,8 +24,9 @@ h4 { font-size: 1.0625rem; line-height: 1.3; font-weight: 750; }
 p, ul, ol, dl, figure { margin: 0; }
 ul, ol { padding: 0; }
 
-.skip-link { position: absolute; left: 1rem; top: -4rem; z-index: 10; padding: .75rem 1rem; border-radius: var(--ms-radius-md); background: var(--ms-bg); color: var(--ms-text); font-weight: 650; box-shadow: var(--ms-shadow-float); }
-.skip-link:focus { top: 1rem; }
+.skip-link { position: absolute; left: 1rem; top: -4rem; z-index: 10; padding: .75rem 1rem; border-radius: var(--ms-radius-md); background: var(--ms-bg); color: var(--ms-text); font-weight: 650; }
+/* The shadow only while shown: off screen it would still reach into the top of the page. */
+.skip-link:focus { top: 1rem; box-shadow: var(--ms-shadow-float); }
 .inner { max-width: 72rem; margin: 0 auto; padding: 0 clamp(1rem, 4vw, 3rem); }
 .section { padding: clamp(3rem, 7vw, 5rem) 0; }
 .band { background: var(--ms-bg-soft); }
