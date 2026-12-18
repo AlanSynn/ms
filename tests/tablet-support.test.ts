@@ -222,4 +222,11 @@ assert(playwrightConfig.includes("process.env.PLAYWRIGHT_TABLET === '1'"), 'tabl
 assert(playwrightConfig.includes('testIgnore: TABLET_SPECS'), 'the default project skips tablet specs');
 assert(read('package.json').includes('PLAYWRIGHT_TABLET=1 playwright test'), 'bun run test:tablet runs the tablet projects');
 
+// The project contract names tablets as a supported classroom device and says how to check touch changes.
+const agents = read('AGENTS.md');
+const product = read('PRODUCT.md');
+assert(agents.includes('Tablets are a supported classroom device: iPad Safari and its Home Screen app, with a finger or Apple Pencil') && agents.includes('a second finger never takes over a drag in progress') && agents.includes('Home Screen install is a relative `manifest.webmanifest` with no service worker'), 'AGENTS.md section 1 makes tablets a supported device with its touch rules');
+assert(agents.includes('Touch or tablet changes: keep `tests/tablet-support.test.ts` green and run `bun run test:tablet` against the production preview'), 'AGENTS.md section 9 names the tablet checks');
+assert(product.includes('or iPads in landscape with a finger or Apple Pencil') && product.includes('installable to the iPad Home Screen without a service worker') && product.includes('handled directly with a mouse, a finger, or Apple Pencil'), 'PRODUCT.md names iPads as a classroom device');
+
 console.log('Tablet support contract passed.');
