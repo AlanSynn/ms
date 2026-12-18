@@ -19,7 +19,8 @@ export type CommitResult =
   | { saved: CommitResponse }
   | { conflict: ConflictBody & { missing?: string[] } };
 
-export const createClassApi = (base: string, fetcher: ClassFetch = (url, init) => fetch(url, init)) => {
+/** Requests with the CSRF header, and readers that turn error bodies into ClassApiError; shared with the teacher page. */
+export const createClassRequest = (base: string, fetcher: ClassFetch = (url, init) => fetch(url, init)) => {
   const call = async (method: string, path: string, options: { json?: unknown; body?: BodyInit; text?: string; keepalive?: boolean } = {}) => {
     const headers: Record<string, string> = { [CLASS_API_HEADER]: '1' };
     let body = options.body;
@@ -53,6 +54,11 @@ export const createClassApi = (base: string, fetcher: ClassFetch = (url, init) =
     if (!response.ok) throw await failure(response);
     return response.text();
   };
+  return { call, failure, json, bytes, text };
+};
+
+export const createClassApi = (base: string, fetcher?: ClassFetch) => {
+  const { call, json, bytes, text } = createClassRequest(base, fetcher);
   const project = (id: string) => `projects/${encodeURIComponent(id)}`;
 
   return {
