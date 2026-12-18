@@ -240,4 +240,34 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1180, height: 820
     expect(Math.min(...layout.links), `no header link sits alone on a row (${layout.links.join(', ')})`).toBeGreaterThan(1);
     expect(layout.buttonOffset, 'Open MotionCraft stays beside the brand').toBeLessThan(4);
   });
+
+  test(`running text stays within 36rem a line at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto(SITE_PATH);
+    await page.evaluate(() => document.fonts.ready);
+    const tooWide = await page.evaluate(() => {
+      const limit = 36 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const range = document.createRange();
+      // The widest rendered line of an element's text, not the width of its box.
+      const widestLine = (element: Element) => {
+        const lines = new Map<number, { left: number; right: number }>();
+        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          range.selectNodeContents(node);
+          for (const rect of Array.from(range.getClientRects())) {
+            if (!rect.width) continue;
+            const top = Math.round(rect.top);
+            const line = lines.get(top);
+            lines.set(top, { left: Math.min(line?.left ?? rect.left, rect.left), right: Math.max(line?.right ?? rect.right, rect.right) });
+          }
+        }
+        return Math.max(0, ...Array.from(lines.values(), line => line.right - line.left));
+      };
+      // Kit file rows are a table (name, size, download), not running text.
+      return Array.from(document.querySelectorAll('main p, main li:not(.file-list > li)'))
+        .map(element => ({ text: element.textContent!.replace(/\s+/g, ' ').trim().slice(0, 48), width: Math.round(widestLine(element)) }))
+        .filter(block => block.width > limit + 1);
+    });
+    expect(tooWide, 'no paragraph or list item runs wider than 36rem, about 75 characters').toEqual([]);
+  });
 }

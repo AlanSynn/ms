@@ -201,7 +201,7 @@ const renderTeaching = (content: LandingContent) => `<section class="section" id
 <ol class="flow">
 <li>Share this page or an example link. Students need only a browser.</li>
 <li>Students open an example, or choose Guide or Starter rig in Getting Started.</li>
-<li>Before class ends, students choose Save Project. It saves a .motioncraft file.</li>
+<li>Before class ends, students choose Save Project. It saves a&nbsp;.motioncraft file.</li>
 <li>Next class, students choose Open Project and pick that file.</li>
 </ol>
 <p class="aside">MotionCraft also keeps a browser backup, but only in that browser on that computer. The saved file is the work students carry from class to class.</p>
