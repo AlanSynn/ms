@@ -25,6 +25,7 @@ const UNIT_TEST_FILES = [
   'cadenced-playback-sampler.test.ts',
   'character-pin-plan.test.ts',
   'chromebook-audit-contract.test.ts',
+  'class-cards.test.ts',
   'class-sync.test.ts',
   'class-worker.test.ts',
   'classroom-persistence.test.ts',

@@ -1,0 +1,48 @@
+// The teacher page's requests to the class space Worker (docs/class-space.md,
+// Protocol). Same origin: the browser sends the HttpOnly teacher cookie itself.
+import {
+  type ClassDetailResponse, type ClassPatch, type ClassSummary, type IssuedGroup, type ProjectResponse, type TeacherInfo,
+  type VersionListResponse,
+} from '../shared/classProtocol';
+import { ClassApiError, createClassApi, createClassRequest, type ClassFetch } from '../runtime/classSpace/classApi';
+
+export { ClassApiError };
+
+export const createTeacherApi = (base: string, fetcher?: ClassFetch) => {
+  const { call, json } = createClassRequest(base, fetcher);
+  const shared = createClassApi(base, fetcher);
+  const id = (value: string) => encodeURIComponent(value);
+  return {
+    /** The signed-in teacher, or null. */
+    me: async () => {
+      const response = await call('GET', 'teacher/me');
+      if (response.status === 401) return null;
+      return (await json<{ teacher: TeacherInfo }>(response)).teacher;
+    },
+    /** A top-level navigation: Google sign-in, then back to `returnTo` on the teacher page. */
+    loginUrl: (returnTo: string) => `${base}teacher/login?return=${encodeURIComponent(returnTo)}`,
+    logout: async () => { await json(await call('POST', 'teacher/logout', { json: {} })); },
+    classes: async () => (await json<{ classes: ClassSummary[] }>(await call('GET', 'teacher/classes'))).classes,
+    createClass: async (name: string) => (await json<{ class: ClassSummary }>(await call('POST', 'teacher/classes', { json: { name } }))).class,
+    classDetail: async (classId: string) => json<ClassDetailResponse>(await call('GET', `teacher/classes/${id(classId)}`)),
+    patchClass: async (classId: string, patch: ClassPatch) =>
+      (await json<{ class: ClassSummary }>(await call('PATCH', `teacher/classes/${id(classId)}`, { json: patch }))).class,
+    deleteClass: async (classId: string) => { await json(await call('DELETE', `teacher/classes/${id(classId)}`)); },
+    addGroup: async (classId: string, name: string) =>
+      (await json<{ group: IssuedGroup }>(await call('POST', `teacher/classes/${id(classId)}/groups`, { json: { name } }))).group,
+    renameGroup: async (groupId: string, name: string) => { await json(await call('PATCH', `teacher/groups/${id(groupId)}`, { json: { name } })); },
+    deleteGroup: async (groupId: string) => { await json(await call('DELETE', `teacher/groups/${id(groupId)}`)); },
+    newCard: async (groupId: string) => (await json<{ group: IssuedGroup }>(await call('POST', `teacher/groups/${id(groupId)}/card`, { json: {} }))).group,
+    signOutClass: async (classId: string) => (await json<{ ended: number }>(await call('POST', `teacher/classes/${id(classId)}/sign-out`, { json: {} }))).ended,
+    /** Makes a copy of an earlier version the new head; ClassApiError 409 when the group saved since `baseRev`. */
+    restore: async (projectId: string, versionId: string, baseRev: number) =>
+      (await json<ProjectResponse>(await call('POST', `teacher/projects/${id(projectId)}/restore`, { json: { versionId, baseRev } }))).project,
+    revokeShare: async (shareId: string) => { await json(await call('DELETE', `teacher/shares/${id(shareId)}`)); },
+    versions: async (projectId: string) => (await json<VersionListResponse>(await call('GET', `projects/${id(projectId)}/versions`))).versions,
+    version: shared.version,
+    snapshot: shared.snapshot,
+    asset: shared.asset,
+  };
+};
+
+export type TeacherApi = ReturnType<typeof createTeacherApi>;
