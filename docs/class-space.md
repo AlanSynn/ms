@@ -280,7 +280,10 @@ Owner setup, once. Run every command from the repository root with Wrangler 4.11
   - Google sign-in cannot finish locally, so seed a teacher row and a teacher session (the SHA-256 of a 43-character token) with `wrangler d1 execute --local`, and send the token as the `mc_teacher` cookie;
   - send `Host: 127.0.0.1:4173` (as the app's preview proxy does): the Worker builds the Google redirect URI from its own origin and refuses origins outside `ALLOWED_ORIGINS`;
   - `GET http://127.0.0.1:8799/__scheduled?cron=17+*+*+*+*` runs the hourly cleanup.
-- `scripts/class-dev-server.ts` serves the Worker through the same adapters for browser tests. `tests/browser/class-space.spec.ts` drives two browser contexts as two devices against the production preview.
+- `scripts/class-dev-server.ts` serves the real Worker code through the same adapters. To try the app locally:
+  - `bun scripts/class-dev-server.ts --port 8788 --origin http://127.0.0.1:4173 --seed <file>` writes a teacher session, a class, and two groups with their card codes to `<file>`;
+  - build with `VITE_CLASS_SPACE=1 bun run build`, then run `MOTIONCRAFT_CLASS_API=http://127.0.0.1:8788 bun run preview` and open `/app/`.
+- `bun run test:browser:class` builds a class space build, starts the local Worker, and runs `tests/browser/class-space.spec.ts`: two browser contexts are two devices of one group. Each run creates its own group through the teacher API, so runs can repeat in parallel. The default browser suite runs the same file's absence check against a build without the flag.
 
 ## Verification record
 
@@ -289,10 +292,11 @@ Filled in as checks run; see the commit trailers for exact commands and results.
 - 2026-12-18, Worker suite (in-memory D1 and R2): guards, Google sign-in with a fake token endpoint (state, nonce, PKCE, audience, issuer, expiry, verified email, allowlist), classes, groups, cards, joins, access between groups and teachers, images, compare-and-swap saves (two concurrent saves from one head: exactly one wins), forks, leases, restore, share scopes, revocation and expiry, new cards, sign-out, archive, a rotated secret, limits, thinning, and deletion. Passed.
 - 2026-12-18, workerd (Wrangler 4.112.0 `dev --local`, local D1 and R2): the same flow end to end over HTTP, including multipart commits, `json_each`, the compare-and-swap batch under a real race, the card box, and the hourly cleanup purging a deleted class to zero rows and zero objects in three runs. Passed. Wall time per request was 2 to 16 ms on an M1 Pro, which is not Cloudflare CPU time.
 - 2026-12-18, app sync engine (`tests/class-sync.test.ts`: the real Worker over in-memory D1 and R2, several simulated devices): join, Save to group, leases, a race with a fork and both choices, resume, offline retries, a new card, images, step and hidden saves, share links, closing a project (last change first, then the lease), a declined open, copies, and leave. Passed.
+- 2026-12-18, two devices in Chromium (`bun run test:browser:class`: production preview of a class space build and the local Worker): Group card from Getting Started, a wrong code kept in the field, Save to group, a `#join=` link that fills the card and leaves the address, the editing lease (View only, then Edit anyway), a race (Decide later, Choose, Keep mine), a share link refused without the card and opened with it (Make a copy), no connection (`Saved on this computer`, then `Saved to class`), and Leave group with no class request after a reload. Passed, and passed four times in parallel.
 
 Not yet verified:
+- Safari, Firefox, and a real iPad;
 - a deployed Worker;
 - Google sign-in with a real client;
 - CPU time on the Free plan;
-- a real iPad;
 - a real class.

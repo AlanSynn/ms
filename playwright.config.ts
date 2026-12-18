@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
-import { availableParallelism } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 // Some shells set both FORCE_COLOR and NO_COLOR. Node warns before every Playwright
 // worker when both are inherited, so prefer the explicit force-color request for tests.
@@ -25,6 +26,14 @@ if (!Number.isInteger(serverPort) || serverPort < 1 || serverPort > 65535) {
 const siteBasePath = process.env.VITE_BASE_PATH ?? '/';
 process.env.PLAYWRIGHT_SITE_PATH ??= siteBasePath.endsWith('/') ? siteBasePath : `${siteBasePath}/`;
 process.env.PLAYWRIGHT_BASE_PATH ??= serverMode === 'preview' ? `${process.env.PLAYWRIGHT_SITE_PATH}app/` : process.env.PLAYWRIGHT_SITE_PATH;
+// CLASS_SPACE_E2E=1 (test:browser:class) adds a local class Worker beside a class
+// space build; the preview proxies <site base>api/ to it (vite.config.ts).
+const classSpaceE2e = process.env.CLASS_SPACE_E2E === '1';
+const classApiPort = serverPort + 1000;
+if (classSpaceE2e) {
+  process.env.CLASS_SPACE_SEED ??= join(tmpdir(), `motioncraft-class-seed-${serverPort}.json`);
+  process.env.MOTIONCRAFT_CLASS_API = `http://127.0.0.1:${classApiPort}`;
+}
 const cleanColorEnv = 'env -u NO_COLOR ';
 const webServerCommand = serverMode === 'preview'
   ? `${cleanColorEnv}${auditEnabled ? 'MOTIONSMITH_AUDIT_ISOLATION=1 ' : ''}bun run preview -- --host 127.0.0.1 --port ${serverPort} --strictPort`
@@ -51,12 +60,20 @@ export default defineConfig({
       launchOptions: { args: ['--enable-precise-memory-info'] },
     } : {}),
   },
-  webServer: {
-    command: webServerCommand,
-    url: `http://127.0.0.1:${serverPort}`,
-    reuseExistingServer: false,
-    timeout: 120_000
-  },
+  webServer: [
+    ...(classSpaceE2e ? [{
+      command: `bun scripts/class-dev-server.ts --port ${classApiPort} --origin http://127.0.0.1:${serverPort} --seed ${process.env.CLASS_SPACE_SEED}`,
+      port: classApiPort,
+      reuseExistingServer: false,
+      timeout: 120_000,
+    }] : []),
+    {
+      command: webServerCommand,
+      url: `http://127.0.0.1:${serverPort}`,
+      reuseExistingServer: false,
+      timeout: 120_000
+    },
+  ],
   projects: [
     { name: auditEnabled ? 'chrome-audit' : 'chromium' }
   ]
