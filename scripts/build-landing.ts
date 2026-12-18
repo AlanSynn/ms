@@ -65,9 +65,12 @@ for (const lesson of enabledLessons()) {
 for (const file of LANDING_KIT_GROUPS.flatMap(group => group.files)) copy(file.source, `${KIT_DIR}${file.file}`);
 
 const css = readFileSync(join(root, 'landing', 'landing.css'), 'utf8');
+// The same rule as vite.config.ts: only a web build with VITE_CLASS_SPACE=1 has the class space.
+const classSpace = process.env.VITE_CLASS_SPACE === '1' && process.env.TAURI_PLATFORM === undefined;
 writeFileSync(join(dist, 'index.html'), renderLandingPage({
   version,
   css,
+  classSpace,
   tokens: landingTokens(readFileSync(join(root, 'index.html'), 'utf8'), css),
   content: {
     examples,

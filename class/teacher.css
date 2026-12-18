@@ -1,0 +1,126 @@
+/* The class space teacher page (DESIGN.md "Teacher page"): the chrome layer only.
+   One column of flat sections with hairline-divided rows, one primary per
+   section, and deletes in Error text. Colors, radii, motion, and the font are the
+   app's --ms-* tokens, which vite.class.config.ts copies from index.html; the one
+   literal is the dialog scrim DESIGN.md names. */
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; background: var(--ms-bg); color: var(--ms-text); font: 400 1rem/1.5 var(--ms-font-sans); }
+img { display: block; }
+a { color: var(--ms-accent-strong); text-underline-offset: .18em; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 2px solid var(--ms-accent); outline-offset: 2px; }
+h1, h2 { margin: 0; color: var(--ms-ink); text-wrap: balance; }
+h1 { font-size: var(--ms-text-xl); line-height: 1.2; font-weight: 800; }
+h2 { font-size: var(--ms-text-lg); line-height: 1.25; font-weight: 750; }
+p, ul { margin: 0; }
+ul { padding: 0; list-style: none; }
+button, input { font: inherit; }
+
+.skip-link { position: absolute; left: 1rem; top: -4rem; z-index: 10; padding: .75rem 1rem; border-radius: var(--ms-radius-md); background: var(--ms-bg); color: var(--ms-text); font-weight: 650; }
+/* The shadow only while shown: off screen it would still reach into the top of the page. */
+.skip-link:focus { top: 1rem; box-shadow: var(--ms-shadow-float); }
+.inner { max-width: 56rem; margin: 0 auto; padding: 0 clamp(1rem, 4vw, 2rem); }
+
+.site-header { border-bottom: 1px solid var(--ms-line); background: var(--ms-bg); }
+.header-inner { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding-top: .5rem; padding-bottom: .5rem; }
+.brand { display: inline-flex; align-items: center; gap: .625rem; min-height: 44px; margin-right: auto; color: var(--ms-ink); font-size: 1.125rem; font-weight: 800; text-decoration: none; }
+.brand img { border-radius: var(--ms-radius-sm); }
+.site-nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .75rem; border-radius: var(--ms-radius-md); color: var(--ms-text); font-weight: 650; text-decoration: none; }
+.site-nav a:hover { background: var(--ms-bg-soft); }
+.teacher { display: flex; align-items: center; gap: .75rem; min-width: 0; }
+.teacher-name { overflow: hidden; color: var(--ms-text-soft); font-size: var(--ms-text-base); font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+
+.page { padding-top: 1.5rem; padding-bottom: 3rem; }
+.page:focus { outline: none; }
+.loading, .empty { color: var(--ms-muted); }
+.lead { max-width: 36rem; color: var(--ms-text-soft); font-size: 1.125rem; }
+.hint { color: var(--ms-muted); font-size: var(--ms-text-sm); }
+.meta { color: var(--ms-text-soft); font-size: var(--ms-text-base); }
+.notice { margin-bottom: 1rem; padding: .75rem 1rem; border-radius: var(--ms-radius-md); background: var(--ms-bg-soft); color: var(--ms-text); font-weight: 650; }
+.back { display: inline-flex; align-items: center; min-height: 44px; font-weight: 650; }
+.back::before { content: '‹'; display: inline-block; margin-right: .375rem; font-size: 1.25em; line-height: 1; }
+
+.sign-in { display: grid; justify-items: start; gap: 1rem; padding-top: 2rem; }
+.class-head { display: grid; gap: .375rem; padding: .5rem 0 1.5rem; }
+.title-row { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; }
+.section-block { display: grid; gap: 1rem; padding: 1.5rem 0; border-top: 1px solid var(--ms-line-strong); }
+.class-head + .section-block, .page > .section-block:first-child, .notice + .section-block { border-top: 0; }
+.section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
+.section-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+/* Buttons: one solid Action Blue primary per section, secondary elsewhere, deletes in Error text. */
+.button { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-height: 44px; padding: 0 1rem; border: 1px solid var(--ms-line-control); border-radius: var(--ms-radius-md); background: var(--ms-bg); color: var(--ms-text); font-size: var(--ms-text-base); font-weight: 650; line-height: 1.15; text-decoration: none; white-space: nowrap; cursor: pointer; transition: background-color var(--ms-duration) var(--ms-ease), border-color var(--ms-duration) var(--ms-ease); }
+.button:hover { background: var(--ms-bg-soft); }
+.button:disabled { cursor: not-allowed; opacity: .55; }
+.button.primary { border-color: var(--ms-accent); background: var(--ms-accent); color: var(--ms-bg); }
+.button.primary:hover:not(:disabled) { border-color: var(--ms-accent-hover); background: var(--ms-accent-hover); }
+.button.primary:active:not(:disabled) { border-color: var(--ms-accent-press); background: var(--ms-accent-press); }
+.button.quiet { border-color: transparent; color: var(--ms-accent-strong); }
+.button.danger-text { border-color: transparent; color: var(--ms-danger); }
+.button.danger-text:hover:not(:disabled) { background: var(--ms-danger-soft); }
+.button.danger { border-color: var(--ms-danger); background: var(--ms-bg); color: var(--ms-danger); }
+.button.danger:hover:not(:disabled) { background: var(--ms-danger-soft); }
+
+.inline-form { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .5rem .75rem; }
+.inline-form .button { margin-top: 1.5rem; }
+.field { display: grid; gap: .25rem; flex: 1 1 16rem; max-width: 24rem; font-size: var(--ms-text-sm); font-weight: 650; color: var(--ms-text-soft); }
+.field input { min-height: 44px; padding: 0 .75rem; border: 1px solid var(--ms-line-control); border-radius: var(--ms-radius-md); background: var(--ms-bg); color: var(--ms-text); font-size: var(--ms-text-md); font-weight: 400; }
+.field input:disabled { background: var(--ms-bg-soft); cursor: not-allowed; }
+.toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .75rem 1rem; border-radius: var(--ms-radius-md); background: var(--ms-bg-soft); cursor: pointer; }
+.toggle-row > span { display: grid; gap: .125rem; }
+.toggle-row strong { color: var(--ms-ink); font-weight: 650; }
+.toggle-row input { flex: none; width: 1.375rem; height: 1.375rem; margin: 0; accent-color: var(--ms-accent); cursor: pointer; }
+
+/* Rows: hairline-divided, the label and its detail on the left, actions on the right. */
+.rows { border-top: 1px solid var(--ms-line); }
+.row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding: .625rem 0; border-bottom: 1px solid var(--ms-line); }
+.section-block > .row:last-of-type { border-bottom: 0; }
+.row-main { display: grid; gap: .125rem; min-width: 0; flex: 1 1 18rem; }
+.row-main strong, .row-title { color: var(--ms-ink); font-weight: 750; overflow-wrap: anywhere; }
+.row-title { width: fit-content; font-size: var(--ms-text-md); }
+.row-meta { color: var(--ms-text-soft); font-size: var(--ms-text-sm); }
+.row-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.tag { display: inline-flex; align-items: center; margin-left: .5rem; padding: .05rem .5rem; border-radius: 999px; background: var(--ms-bg-strong); color: var(--ms-text-soft); font-size: var(--ms-text-xs); font-weight: 650; vertical-align: .1em; }
+
+.groups { border-top: 1px solid var(--ms-line); }
+.group { border-bottom: 1px solid var(--ms-line); }
+.group summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'name code' 'devices devices' 'saved saved'; align-items: baseline; gap: .125rem 1rem; padding: .75rem 0 .75rem 1.5rem; position: relative; cursor: pointer; list-style: none; }
+.group summary::-webkit-details-marker { display: none; }
+.group summary::before { content: '›'; position: absolute; left: .25rem; top: .7rem; color: var(--ms-muted); font-size: 1.25rem; line-height: 1; transition: transform var(--ms-duration) var(--ms-ease); }
+.group details[open] > summary::before { transform: rotate(90deg); }
+@media (min-width: 44rem) {
+  .group summary { grid-template-columns: minmax(0, 1.2fr) auto minmax(0, 1fr) minmax(0, 1.4fr); grid-template-areas: 'name code devices saved'; }
+}
+.group-name { grid-area: name; color: var(--ms-ink); font-weight: 750; overflow-wrap: anywhere; }
+.group-code { grid-area: code; color: var(--ms-ink); font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: .06em; white-space: nowrap; }
+.group summary .row-meta:nth-of-type(1) { grid-area: devices; }
+.group summary .row-meta:nth-of-type(2) { grid-area: saved; }
+.group-body { display: grid; gap: .75rem; padding: 0 0 1rem 1.5rem; }
+.group-actions { padding-top: .25rem; }
+.project > .row { border-bottom: 1px solid var(--ms-line); }
+.versions { display: grid; gap: .5rem; margin: .25rem 0 .75rem 1rem; padding-left: 1rem; border-left: 2px solid var(--ms-line-strong); }
+.versions .rows { border-top: 0; }
+.version-row:last-child { border-bottom: 0; }
+
+.action-line { color: var(--ms-text-soft); font-size: var(--ms-text-base); font-weight: 650; }
+.action-line:empty { display: none; }
+.action-line[data-tone='ok'] { color: var(--ms-ok); }
+.action-line[data-tone='error'] { color: var(--ms-danger); }
+
+/* The confirmation floats above the page, so it is the one surface with a shadow, over the app's flat ink scrim (DESIGN.md, Dialog). */
+.dialog-backdrop { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 1rem; background: rgba(27,35,47,.45); }
+.dialog { display: grid; gap: 1rem; width: min(30rem, 100%); max-height: calc(100dvh - 2rem); overflow: auto; padding: 1.5rem; border-radius: var(--ms-radius-lg); background: var(--ms-bg); box-shadow: var(--ms-shadow-dialog); }
+.dialog:focus { outline: none; }
+.dialog h2 { font-size: var(--ms-text-lg); }
+.dialog-body { color: var(--ms-text-soft); }
+.dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
+
+.site-footer { border-top: 1px solid var(--ms-line); color: var(--ms-muted); font-size: var(--ms-text-sm); }
+.footer-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1.5rem; padding-top: .75rem; padding-bottom: .75rem; }
+.site-footer a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ms-text-soft); }
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}

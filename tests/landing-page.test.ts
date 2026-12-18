@@ -21,20 +21,16 @@ const css = read('landing/landing.css');
 const indexHtml = read('index.html');
 const tokens = landingTokens(indexHtml, css);
 const examples = landingExamples();
-const html = renderLandingPage({
-  version: '9.8.7',
-  css,
-  tokens,
-  content: {
-    examples,
-    mechanisms: landingMechanisms(),
-    journal: landingJournal(),
-    kitGroups: LANDING_KIT_GROUPS,
-    steps: LANDING_STEPS,
-    images: LANDING_IMAGES,
-    stageIcons: Object.fromEntries(LANDING_STEPS.map(step => [step.stage, stageIconSvg(step.stage)])),
-  },
-});
+const content = {
+  examples,
+  mechanisms: landingMechanisms(),
+  journal: landingJournal(),
+  kitGroups: LANDING_KIT_GROUPS,
+  steps: LANDING_STEPS,
+  images: LANDING_IMAGES,
+  stageIcons: Object.fromEntries(LANDING_STEPS.map(step => [step.stage, stageIconSvg(step.stage)])),
+};
+const html = renderLandingPage({ version: '9.8.7', css, tokens, content });
 const main = html.slice(html.indexOf('<main id="main">'), html.indexOf('</main>'));
 
 // The page is one plain document: English, one h1, a skip link to main.
@@ -201,6 +197,19 @@ assert.equal(svgText(kit('Large sheet')).match(/^Spacer$/gm)?.length, 24);
 
 assert.equal(keepUnitsTogether('a 4 mm hole, 12 × 12 in, 56 tooth'), 'a 4&nbsp;mm hole, 12&nbsp;×&nbsp;12&nbsp;in, 56&nbsp;tooth');
 
+// A class space build (VITE_CLASS_SPACE=1) links the teacher page and says what a class
+// stores; any other build never mentions a class space and says nothing is uploaded.
+const classHtml = renderLandingPage({ version: '9.8.7', css, tokens, content, classSpace: true });
+assert.doesNotMatch(html, /href="class\/"|class space/i, 'a build without the class space never mentions it');
+assert.match(html, /<strong>No accounts\.<\/strong>/);
+assert.match(html, /and are never uploaded\./, 'a build without the class space says nothing is uploaded');
+assert.equal(classHtml.match(/href="class\/"/g)?.length, 2, 'the header and the footer link the teacher page, each a full-size control');
+assert.doesNotMatch(classHtml, /never uploaded|No accounts or installs|<strong>No accounts\.<\/strong>/, 'a class space build claims no account-free, upload-free flow');
+assert.match(classHtml, /<strong>No student accounts\.<\/strong>/);
+assert.match(classHtml, /saves its project to the class, where its teacher can export and delete it\./);
+assert.match(classHtml, /deleted 30 days after it is archived, and 13 months after it was made at the latest\./);
+assert.equal(classHtml.match(/class="button primary"/g)?.length, 1, 'a class space build keeps one solid primary action');
+
 // Pull-request CI and the tag release both exercise the landing page and the
 // app address on the production preview.
 for (const workflow of ['.github/workflows/ci.yml', '.github/workflows/deploy.yml']) {
@@ -217,6 +226,8 @@ if (existsSync(join(dist, 'app', 'index.html'))) {
   const built = readFileSync(join(dist, 'index.html'), 'utf8');
   assert.match(built, /data-motioncraft-landing="\d+\.\d+\.\d+"/, 'dist/index.html is the landing page');
   assert.match(readFileSync(join(dist, 'app', 'index.html'), 'utf8'), /class="boot-version"/, 'dist/app/index.html is the app');
+  assert.equal(built.includes('href="class/"'), existsSync(join(dist, 'class', 'index.html')),
+    'the built landing page links the teacher page exactly when the build has one');
   assert.deepEqual(JSON.parse(readFileSync(join(dist, 'version.json'), 'utf8')), JSON.parse(readFileSync(join(dist, 'app', 'version.json'), 'utf8')),
     'the root version.json names the same release as the app');
   const addresses = [...built.matchAll(/\s(?:href|src)="([^"#?]+)[^"]*"/g)].map(([, value]) => value)

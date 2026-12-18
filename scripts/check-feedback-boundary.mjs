@@ -5,7 +5,7 @@ import { collectStaticImportClosure } from './browser-bundle-graph.mjs';
 
 const filesIn = directory => existsSync(directory) ? readdirSync(directory, { withFileTypes: true })
   .flatMap(entry => entry.isDirectory() ? filesIn(join(directory, entry.name)) : [join(directory, entry.name)]) : [];
-const browserRoots = ['components', 'hooks', 'utils', 'runtime', 'shared'];
+const browserRoots = ['components', 'hooks', 'utils', 'runtime', 'shared', 'class'];
 const errors = [];
 for (const file of browserRoots.flatMap(filesIn).filter(file => /\.[jt]sx?$/.test(file))) {
   const source = readFileSync(file, 'utf8');
@@ -37,6 +37,7 @@ const classSpaceBuild = process.env.VITE_CLASS_SPACE === '1' && process.env.TAUR
 const classMarkers = /X-MotionCraft-Class|motionsmith\.classSpace|getting-started-group-card/;
 const appDist = existsSync(join('dist', 'app', 'index.html')) ? join('dist', 'app') : 'dist';
 if (!classSpaceBuild) {
+  if (existsSync(join('dist', 'class'))) errors.push('A build without VITE_CLASS_SPACE=1 has a teacher page: dist/class');
   for (const file of filesIn('dist')) {
     if (/classSpace|ClassSpace/.test(file)) errors.push(`Class space file in a build without VITE_CLASS_SPACE=1: ${file}`);
     else if (/\.(?:js|map|html|json|css)$/.test(file) && classMarkers.test(readFileSync(file, 'utf8'))) {
@@ -54,6 +55,14 @@ if (!classSpaceBuild) {
   }
   if (!assets.some(name => /^classSpaceEntry-[\w-]+\.js$/.test(name))) errors.push('A class space build emitted no class entry chunk.');
   if (/classSpace/.test(readFileSync(join(appDist, 'index.html'), 'utf8'))) errors.push('index.html preloads class space code.');
+  // A site build carries the teacher page (vite.class.config.ts); like the landing page, it loads nothing from another site.
+  if (appDist !== 'dist') {
+    const teacherPage = join('dist', 'class', 'index.html');
+    if (!existsSync(teacherPage)) errors.push('A class space site build has no teacher page: dist/class/index.html');
+    else if (/<(?:script|link|img)\b[^>]*\b(?:src|href)=["']?(?:https?:)?\/\//i.test(readFileSync(teacherPage, 'utf8'))) {
+      errors.push('The teacher page loads something from another site.');
+    }
+  }
 }
 if (errors.length) throw new Error(errors.join('\n'));
-console.log(`Feedback and class space browser/Worker boundaries passed (class space ${classSpaceBuild ? 'lazy only' : 'absent'}).`);
+console.log(`Feedback and class space browser/Worker boundaries passed (class space ${classSpaceBuild ? `lazy only${existsSync(join('dist', 'class')) ? ', teacher page' : ''}` : 'absent'}).`);

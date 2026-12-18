@@ -60,9 +60,12 @@ export type LandingPageInput = {
   /** landingTokens(index.html, css). */
   tokens: string;
   content: LandingContent;
+  /** A class space build (VITE_CLASS_SPACE=1, docs/class-space.md): the page links the teacher page and says what a class stores. */
+  classSpace?: boolean;
 };
 
 const text = escapeHtml;
+const TEACHER_HREF = 'class/';
 
 // Keeps a number with its unit ("4 mm", "56 tooth", "12 × 12 in") on one line.
 // Runs over the rendered sections, which hold no script or style.
@@ -73,19 +76,19 @@ export const keepUnitsTogether = (html: string) => html
 const img = (image: LandingImage, className: string, eager = false) =>
   `<img class="${className}" src="${IMAGE_DIR}${image.file}" width="${image.width}" height="${image.height}" alt="${text(image.alt)}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">`;
 
-const renderHeader = () => `<header class="site-header">
+const renderHeader = (classSpace: boolean) => `<header class="site-header">
 <div class="inner header-inner">
 <a class="brand" href="./"><img src="landing/icon.png" alt="" width="32" height="32"><span>MotionCraft</span></a>
 <nav class="site-nav" aria-label="Sections">
 <a href="#examples">Examples</a>
 <a href="#build">Cut and build</a>
-<a href="#teaching">Teaching</a>
+<a href="#teaching">Teaching</a>${classSpace ? `\n<a href="${TEACHER_HREF}">Class space</a>` : ''}
 </nav>
 <a class="button" href="${APP_HREF}">Open MotionCraft</a>
 </div>
 </header>`;
 
-const renderHero = (content: LandingContent) => `<section class="hero" aria-labelledby="hero-title">
+const renderHero = (content: LandingContent, classSpace: boolean) => `<section class="hero" aria-labelledby="hero-title">
 <div class="inner hero-inner">
 <div class="hero-copy">
 <h1 id="hero-title">Make a character move, then build it</h1>
@@ -95,8 +98,9 @@ const renderHero = (content: LandingContent) => `<section class="hero" aria-labe
 <a class="button" href="#examples">See examples</a>
 </div>
 <ul class="facts">
-<li>No accounts or installs</li>
-<li>Work stays on each computer</li>
+${classSpace
+    ? '<li>No student accounts or installs</li>\n<li>Group cards continue work on any device</li>'
+    : '<li>No accounts or installs</li>\n<li>Work stays on each computer</li>'}
 <li>Parts print on Letter paper</li>
 </ul>
 </div>
@@ -220,32 +224,41 @@ ${mechanism.video ? `<p><a href="${text(mechanism.video)}" rel="noopener">${text
 </div>
 </section>`;
 
-const renderPrivacy = () => `<section class="section band" id="privacy" aria-labelledby="privacy-title">
+// A class space build says what the class space stores and for how long; any
+// other build makes no upload at all, and says so.
+const PRIVACY_STORAGE = {
+  local: `<li><strong>No accounts.</strong> Students never sign in, and MotionCraft has no analytics.</li>
+<li><strong>Work stays on the computer.</strong> Projects live in the browser backup and in the files students save, and are never uploaded.</li>`,
+  classSpace: `<li><strong>No student accounts.</strong> Students never sign in, and MotionCraft has no analytics. Teachers who open a class space sign in with Google.</li>
+<li><strong>Work stays on the computer unless a group joins a class space.</strong> Projects live in the browser backup and in the files students save. A group that joins with its printed card also saves its project to the class, where its teacher can export and delete it.</li>
+<li><strong>No student details.</strong> A class space asks for no student names, emails, or birthdays; teachers name the groups and leave out student names. A class is deleted 30 days after it is archived, and 13 months after it was made at the latest.</li>`,
+};
+
+const renderPrivacy = (classSpace: boolean) => `<section class="section band" id="privacy" aria-labelledby="privacy-title">
 <div class="inner">
 <h2 id="privacy-title">Privacy</h2>
 <ul class="privacy">
-<li><strong>No accounts.</strong> Students never sign in, and MotionCraft has no analytics.</li>
-<li><strong>Work stays on the computer.</strong> Projects live in the browser backup and in the files students save, and are never uploaded.</li>
+${classSpace ? PRIVACY_STORAGE.classSpace : PRIVACY_STORAGE.local}
 <li><strong>Feedback is public.</strong> The Feedback form sends only when a student presses Send, and it is posted publicly on GitHub, so leave out names.</li>
 <li><strong>Videos load on request.</strong> Watch video plays a YouTube clip in privacy-enhanced mode only when pressed.</li>
 </ul>
 </div>
 </section>`;
 
-const renderFooter = (version: string) => `<footer class="site-footer">
+const renderFooter = (version: string, classSpace: boolean) => `<footer class="site-footer">
 <div class="inner footer-inner">
 <p>MotionCraft v${text(version)}</p>
 <nav aria-label="Footer">
 <a href="${APP_HREF}">Open MotionCraft</a>
 <a href="#examples">Examples</a>
 <a href="#build">Cut and build</a>
-<a href="#teaching">Teaching</a>
+<a href="#teaching">Teaching</a>${classSpace ? `\n<a href="${TEACHER_HREF}">Class space</a>` : ''}
 <a href="#privacy">Privacy</a>
 </nav>
 </div>
 </footer>`;
 
-export const renderLandingPage = ({ version, css, tokens, content }: LandingPageInput) => `<!DOCTYPE html>
+export const renderLandingPage = ({ version, css, tokens, content, classSpace = false }: LandingPageInput) => `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -259,11 +272,11 @@ export const renderLandingPage = ({ version, css, tokens, content }: LandingPage
 </head>
 <body data-motioncraft-landing="${text(version)}">
 <a class="skip-link" href="#main">Skip to content</a>
-${renderHeader()}
+${renderHeader(classSpace)}
 <main id="main">
-${keepUnitsTogether([renderHero(content), renderSteps(content), renderExamples(content), renderBuild(content), renderTeaching(content), renderPrivacy()].join('\n'))}
+${keepUnitsTogether([renderHero(content, classSpace), renderSteps(content), renderExamples(content), renderBuild(content), renderTeaching(content), renderPrivacy(classSpace)].join('\n'))}
 </main>
-${renderFooter(version)}
+${renderFooter(version, classSpace)}
 <script>${landingInteractionScript()}</script>
 </body>
 </html>
