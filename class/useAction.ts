@@ -11,7 +11,8 @@ export const useAction = (onError: OnError) => {
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<ActionMessage | null>(null);
   const running = useRef(false);
-  const run = useCallback(async (key: string, task: () => Promise<string | void>) => {
+  /** `failed` names the action in its error line ("Could not download Robot arm."), where the button alone would not. */
+  const run = useCallback(async (key: string, task: () => Promise<string | void>, failed?: string) => {
     if (running.current) return;
     running.current = true;
     setBusy(key);
@@ -21,7 +22,7 @@ export const useAction = (onError: OnError) => {
       if (done) setMessage({ tone: 'ok', text: done });
     } catch (error) {
       onError(error);
-      setMessage({ tone: 'error', text: errorText(error) });
+      setMessage({ tone: 'error', text: failed ? `${failed} ${errorText(error)}` : errorText(error) });
     } finally {
       running.current = false;
       setBusy(null);

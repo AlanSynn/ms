@@ -28,6 +28,18 @@ export const VERSION_KIND_LABELS: Record<VersionKind, string> = {
 
 export const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
-/** The Worker writes its error messages for people; anything else gets a plain retry line. */
-export const errorText = (error: unknown) =>
-  error instanceof ClassApiError ? error.message : error instanceof Error && error.message ? error.message : 'Something went wrong. Try again.';
+/**
+ * The Worker writes its error messages for people, mostly for students in the app; the two that tell a
+ * student their work is safe on this computer get a teacher's next step here instead.
+ */
+export const errorText = (error: unknown) => {
+  if (error instanceof ClassApiError) {
+    if (error.code === 'offline') return 'No connection. Check the network, then try again.';
+    if (error.code === 'unavailable') return 'The class space is not answering. Try again in a minute.';
+    return error.message;
+  }
+  return error instanceof Error && error.message ? error.message : 'Something went wrong. Try again.';
+};
+
+/** A Worker 404: the class, group, or project is gone or belongs to another teacher. */
+export const isNotFound = (error: unknown) => error instanceof ClassApiError && error.status === 404;
