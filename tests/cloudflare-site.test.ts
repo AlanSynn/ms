@@ -187,6 +187,13 @@ assert.equal((await appendFeedbackOrigin(feedbackApi)).changed, true);
 assert.equal(feedbackSettings.bindings[0].text, 'https://alansynn.com,https://existing.example,https://motionsmith.org');
 assert.equal((await appendFeedbackOrigin(feedbackApi)).changed, false);
 assert.equal(feedbackPatches, 1, 'repeat setup makes no extra relay mutation');
+// The class space site (docs/class-space.md, Operations) is added the same way, keeping every origin.
+assert.equal((await appendFeedbackOrigin(feedbackApi, 'https://motioncraft.org')).changed, true);
+assert.equal(feedbackSettings.bindings[0].text, 'https://alansynn.com,https://existing.example,https://motionsmith.org,https://motioncraft.org');
+assert.equal((await appendFeedbackOrigin(feedbackApi, 'https://motioncraft.org')).changed, false);
+assert.equal(feedbackPatches, 2, 'the class space site origin is one more patch, and only once');
+await assert.rejects(() => appendFeedbackOrigin(feedbackApi, 'https://evil.example'), /listed MotionCraft site origin/);
+assert.equal(feedbackPatches, 2, 'an unlisted origin is refused before any request');
 await assert.rejects(() => appendFeedbackOrigin(async () => ({ bindings: [] })), /existing plain-text/);
 await assert.rejects(() => appendFeedbackOrigin(async () => ({ bindings: [
   { name: 'ALLOWED_ORIGINS', type: 'plain_text', text: '*' },

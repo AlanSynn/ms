@@ -18,7 +18,7 @@ Tinkercad solves the same problem with classrooms that need no student email: a 
 1. **Scope.** Server scope reopens for the class space only: one Cloudflare Worker, one D1 database, and one R2 bucket. Student personal-data fields, analytics, a public gallery, and realtime co-editing stay excluded.
 2. **Student sign-in.** Students sign in with group cards. The teacher prints one card per group with a QR code and an 8-character code. Codes use 31 characters (no 0, O, 1, I, or L), about 8.5 × 10^11 codes. No student name reaches the server.
 3. **Teacher sign-in.** Teachers sign in with Google, requesting the `openid email profile` scopes only, and must be on the owner's allowlist.
-4. **Address.** The API shares the app's origin: `alansynn.com/ms/api/`, with `motionsmith.org/api/` added later on the same Worker. This allows HttpOnly first-party session cookies with no CORS.
+4. **Address.** The API shares the app's origin: `alansynn.com/ms/api/`, with `motionsmith.org/api/` added later on the same Worker. This allows HttpOnly first-party session cookies with no CORS. (Amended 2026-12-19: the class space site is `motioncraft.org`, with the API at `/api/`; see [Public class space](2026-12-19-public-class-space.md), decision 10.)
 5. **Jurisdiction and retention.** Check the pilot school's law before use (COPPA and FERPA in the United States, PIPA in Korea). A class is deleted 30 days after the teacher archives it and at most 13 months after it was created.
 6. **Cost.** Start on the Workers Free plan. Move to Workers Paid ($5/month) only if measured CPU time exceeds the 10 ms per request limit.
 7. **Research.** Check with the IRB before a pilot that is part of research, because storing student work on a server may change the data management plan.

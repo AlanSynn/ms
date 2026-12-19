@@ -841,9 +841,10 @@ assert(!deployWorkflowText.includes('git lfs') && !deployWorkflowText.includes('
 assert(deployWorkflowText.includes('tags:') && deployWorkflowText.includes('v*.*.*') && !deployWorkflowText.includes('branches:') && !deployWorkflowText.includes('workflow_dispatch:'), 'classroom release deploys only from version tags');
 assert(deployWorkflowText.includes('test "v${VERSION}" = "${GITHUB_REF_NAME}"'), 'classroom release requires the tag to match package.json version');
 assert(deployWorkflowText.includes('VITE_BASE_PATH: /ms/'), 'classroom release builds the GitHub Pages project artifact at /ms/');
-// An unset repository variable reads as an empty string, which the build refuses, so the release passes 0 instead.
-assert.equal(deployWorkflowText.match(/VITE_CLASS_SPACE: \$\{\{ vars\.VITE_CLASS_SPACE \|\| '0' \}\}/g)?.length, 1,
-  'the classroom release ships the class space only when the owner sets the VITE_CLASS_SPACE repository variable to 1 (docs/class-space.md, Operations)');
+// The class space has its own site at motioncraft.org (2026-12-19), so the Pages release has no class API to call.
+assert.equal(deployWorkflowText.match(/VITE_CLASS_SPACE: '0'/g)?.length, 1,
+  'the GitHub Pages release at alansynn.com/ms/ is built without the class space (docs/class-space.md, Operations)');
+assert(!deployWorkflowText.includes('vars.VITE_CLASS_SPACE'), 'no repository variable can turn the class space on for the Pages release');
 assert(deployWorkflowText.includes('actions/upload-pages-artifact@v5') && deployWorkflowText.includes('actions/deploy-pages@v5'), 'classroom release uploads and deploys only through GitHub Pages');
 assert(!deployWorkflowText.includes('cloudflare') && !deployWorkflowText.includes('wrangler') && !deployWorkflowText.includes('motionsmith.org'), 'classroom release has no second hosted deployment path');
 assert(!packageJson.scripts['test:cloudflare-live'], 'package commands do not retain a Cloudflare deployment-only gate');
@@ -909,6 +910,25 @@ const appToastSource = readFileSync(join(process.cwd(), 'components', 'AppToast.
 assert(viteConfigText.includes("const classSpaceEnabled = profileFlag('VITE_CLASS_SPACE') && !isTauri;") && viteConfigText.includes('__MOTIONCRAFT_CLASS_SPACE__: JSON.stringify(classSpaceEnabled)') && viteConfigText.includes('classSpaceGate(classSpaceEnabled)'), 'the class space client compiles only into web builds with VITE_CLASS_SPACE=1, and its startup module loads empty otherwise');
 assert(classBoundarySource.includes("process.env.VITE_CLASS_SPACE === '1' && process.env.TAURI_PLATFORM === undefined") && classBoundarySource.includes('Class space code in a build without VITE_CLASS_SPACE=1') && classBoundarySource.includes('Class space code entered the startup bundle'), 'every build checks that the class space is absent without the flag and lazy with it');
 assert(packageJson.scripts['build:tauri-frontend'].endsWith('bun scripts/check-feedback-boundary.mjs'), 'the Tauri frontend build runs the class space and feedback boundary check');
+// The class space site (docs/class-space.md, Operations): one Worker serves the root site build and the API at motioncraft.org.
+const classWorkerConfig = readFileSync(join(process.cwd(), 'workers', 'class', 'wrangler.toml'), 'utf8');
+const classProductionConfig = classWorkerConfig.slice(0, classWorkerConfig.indexOf('[env.development]'));
+assert(classProductionConfig.includes('{ pattern = "motioncraft.org", custom_domain = true }') && classProductionConfig.includes('workers_dev = false')
+  && classProductionConfig.includes('directory = "../../dist"') && classProductionConfig.includes('run_worker_first = ["/api/*"]')
+  && classProductionConfig.includes('ALLOWED_ORIGINS = "https://motioncraft.org"') && classProductionConfig.includes('API_PREFIXES = "/api"'),
+  'the class Worker serves the class space site at motioncraft.org and runs its code only for /api/*');
+assert(classProductionConfig.match(/^\[\[d1_databases\]\]$/gm)?.length === 1 && classProductionConfig.match(/^\[\[r2_buckets\]\]$/gm)?.length === 1
+  && !/kv_namespaces|queues|durable_objects|\[\[services\]\]|workflows/.test(classWorkerConfig), 'the class Worker binds one D1 database and one R2 bucket, and no KV, queue, Durable Object, or other Worker');
+assert.equal(packageJson.scripts['build:class-site'], 'bun --no-env-file scripts/build-class-site.mjs', 'the class space site has one build command');
+const classSiteBuildSource = readFileSync(join(process.cwd(), 'scripts', 'build-class-site.mjs'), 'utf8');
+assert(classSiteBuildSource.includes("VITE_BASE_PATH: '/'") && classSiteBuildSource.includes("VITE_CLASS_SPACE: '1'") && classSiteBuildSource.includes("['run', 'test:bundle-budget']")
+  && classSiteBuildSource.includes("copyFileSync('deploy/class/headers', 'dist/_headers')"), 'the class space site build is the root site build with the class space, its bundle budget, and its cache headers');
+// _headers joins the values of every rule that matches, so no rule may overlap another.
+const classHeaderRules = readFileSync(join(process.cwd(), 'deploy', 'class', 'headers'), 'utf8').split('\n').filter(line => line.startsWith('/'));
+assert.equal(new Set(classHeaderRules).size, classHeaderRules.length, 'each class site header rule appears once');
+for (const rule of classHeaderRules.filter(item => item.endsWith('*'))) {
+  assert(!classHeaderRules.some(other => other !== rule && other.startsWith(rule.slice(0, -1))), `the class site header rule ${rule} overlaps no other rule`);
+}
 const toastEventName = /const TOAST_EVENT = "([^"]+)"/.exec(appToastSource)?.[1];
 assert(toastEventName && classEntrySource.includes(`new CustomEvent('${toastEventName}'`), 'the class entry sends the app toast event without importing the toast into its chunk');
 assert.equal(packageJson.scripts['test:browser:class'], 'VITE_CLASS_SPACE=1 VITE_FEEDBACK_ENDPOINT="${VITE_FEEDBACK_ENDPOINT:-https://feedback-relay.invalid/feedback}" bun run build:e2e && env -u NO_COLOR CLASS_SPACE_E2E=1 PLAYWRIGHT_SERVER=preview PLAYWRIGHT_PORT=5176 playwright test tests/browser/class-space.spec.ts tests/browser/class-teacher.spec.ts', 'the two-device class space flow and the teacher page run against a class space production preview and a local class Worker');

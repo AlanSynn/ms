@@ -27,10 +27,17 @@ export const POLICY_TITLES: Record<PolicyPage, string> = { terms: 'Teacher terms
 
 /** Where the questions about either page go; the issues are public. */
 export const POLICY_QUESTIONS_URL = 'https://github.com/AlanSynn/ms/issues';
+/** Who makes and runs MotionCraft and its class space, and decides what the class space keeps. */
+export const POLICY_OPERATOR = 'Alan Synn';
+/** The private address for requests that should not go to the public issues. */
+export const POLICY_CONTACT_EMAIL = 'hello@motioncraft.org';
+const privateRequest = `<a href="mailto:${POLICY_CONTACT_EMAIL}">${POLICY_CONTACT_EMAIL}</a>`;
 
 const retention = `${days(CLASS_TIMES.archiveGraceMs)} after it is archived, or ${CLASS_LIFETIME_MONTHS} months after it was made, whichever comes first`;
 
 const termsBody = () => `<p class="lead">These terms apply when you sign in on the Class space page. By signing in, you agree to them. The <a href="../privacy/">privacy notice</a> says what a class space keeps.</p>
+<h2>Who runs the class space</h2>
+<p>${POLICY_OPERATOR} makes and runs MotionCraft and its class space at the Georgia Institute of Technology, as a free, non-commercial project: it has no ads and no paid plans, and nothing it keeps is sold.</p>
 <h2>Who can sign in</h2>
 <p>Teachers and other adults who lead a class, at a school, a club, a library, a camp, or at home. You must be an adult where you live, and at least 18. Use a class space only to teach with MotionCraft.</p>
 <h2>Your students</h2>
@@ -55,13 +62,19 @@ const termsBody = () => `<p class="lead">These terms apply when you sign in on t
 <li>The class space is a second copy beside each browser’s own saves. For work you cannot lose, also choose Save Project.</li>
 </ul>
 <h2>When the terms are broken</h2>
-<p>MotionCraft’s maintainer may revoke share links, delete a class, or suspend an account that breaks these terms, without notice when students or the service are at risk. A suspended account cannot sign in, and its group cards and share links stop working.</p>
+<p>${POLICY_OPERATOR} may revoke share links, delete a class, or suspend an account that breaks these terms, without notice when students or the service are at risk. A suspended account cannot sign in, and its group cards and share links stop working.</p>
+<h2>If the class space ends</h2>
+<p>If the class space is going to end, the Class space page and the MotionCraft home page will say so at least ${days(CLASS_TIMES.archiveGraceMs)} before, so you can export your classes. MotionCraft itself keeps working: projects saved with Save Project open as before.</p>
 <h2>No warranty</h2>
-<p>MotionCraft and its class space are free and provided as they are, without any warranty. The class space may be unavailable at times, and it may change or end.</p>
+<p>MotionCraft and its class space are free and provided as they are, without any warranty. The class space may be unavailable at times, and it may change. To the fullest extent the law allows, ${POLICY_OPERATOR} is not liable for lost work or data, or for any other loss, that comes from using the class space.</p>
+<h2>Governing law</h2>
+<p>The laws of the State of Georgia, USA, govern these terms.</p>
 <h2>Changes and questions</h2>
-<p>When these terms change, the date at the top changes, and you agree to the new terms when you next sign in. Ask questions in the <a href="${POLICY_QUESTIONS_URL}" rel="noopener">MotionCraft issues on GitHub</a>. Issues are public, so leave out personal details.</p>`;
+<p>When these terms change, the date at the top changes, and you agree to the new terms when you next sign in. Ask questions in the <a href="${POLICY_QUESTIONS_URL}" rel="noopener">MotionCraft issues on GitHub</a>. Issues are public, so leave out personal details. For a private request, such as deleting an account you can no longer sign in to, email ${privateRequest}.</p>`;
 
 const privacyBody = () => `<p class="lead">What a class space keeps, who can see it, and how long it is kept. This notice covers the class space only; the Privacy section of the <a href="../../#privacy">MotionCraft home page</a> covers the rest of MotionCraft.</p>
+<h2>Who is responsible</h2>
+<p>${POLICY_OPERATOR} runs the class space at the Georgia Institute of Technology, as a free, non-commercial project, and decides what it keeps and why.</p>
 <h2>What a class space keeps</h2>
 <ul>
 <li><strong>Teachers.</strong> The Google account ID, email address, and name from Google sign-in; when the account was made and last signed in; which teacher terms were accepted, and when; how many class saves were made today; and whether the account is suspended or deleted, and when.</li>
@@ -82,8 +95,8 @@ const privacyBody = () => `<p class="lead">What a class space keeps, who can see
 <li>A teacher sees their own classes: groups, cards, saved versions, and the kind of device that saved each one.</li>
 <li>A group sees only its own projects.</li>
 <li>A share link opens one version, read-only. It works only for the class unless the teacher allows links outside the class. Links expire after ${days(CLASS_TIMES.shareMs)}, and the teacher can revoke them.</li>
-<li>Cloudflare runs the class space and stores what it keeps, and Google handles teacher sign-in, each under its own privacy policy. Cloudflare sees the network address of each request, and Google sees it when a teacher signs in.</li>
-<li>MotionCraft’s maintainer looks at stored data only to keep the service running, to fix a problem, or to act on a report of misuse.</li>
+<li>Cloudflare hosts the class space and stores what it keeps, and Google handles teacher sign-in, each under its own privacy policy. Cloudflare sees the network address of each request, and Google sees it when a teacher signs in.</li>
+<li>${POLICY_OPERATOR} looks at stored data only to keep the service running, to fix a problem, or to act on a report of misuse.</li>
 </ul>
 <h2>How long it is kept</h2>
 <ul>
@@ -93,6 +106,7 @@ const privacyBody = () => `<p class="lead">What a class space keeps, who can see
 <li>Group sign-ins end after ${CLASS_TIMES.groupSessionMs / HOUR} hours, or ${days(CLASS_TIMES.rememberedGroupSessionMs)} with Stay signed in on this device. Teacher sign-ins end after ${CLASS_TIMES.teacherSessionMs / HOUR} hours. Share links are erased ${days(CLASS_TIMES.shareKeepMs)} after they expire or are revoked.</li>
 <li>Database backups keep deleted and erased data for up to 30 days.</li>
 <li>Copies already on student devices or in downloaded files stay: deleting a class does not reach them.</li>
+<li>If the class space ends, everything it keeps is erased once the ${days(CLASS_TIMES.archiveGraceMs)} of notice in the teacher terms have passed.</li>
 </ul>
 <h2>Cookies</h2>
 <p>The class space sets only sign-in cookies, which page scripts cannot read: a teacher sign-in (${CLASS_TIMES.teacherSessionMs / HOUR} hours), a group sign-in (until the browser closes, and at most ${CLASS_TIMES.groupSessionMs / HOUR} hours; ${days(CLASS_TIMES.rememberedGroupSessionMs)} with Stay signed in on this device), and a check that lasts ${CLASS_TIMES.oauthStateMs / 60_000} minutes while a teacher signs in with Google. It sets no advertising or analytics cookies.</p>
@@ -107,7 +121,7 @@ const privacyBody = () => `<p class="lead">What a class space keeps, who can see
 <h2>Security</h2>
 <p>The class space uses HTTPS, keeps sign-ins in cookies that page scripts cannot read, stores only hashes of sign-ins and share links, and keeps card codes encrypted.</p>
 <h2>Changes and questions</h2>
-<p>When this notice changes, the date at the top changes, and teachers agree to the new notice when they next sign in. Ask questions in the <a href="${POLICY_QUESTIONS_URL}" rel="noopener">MotionCraft issues on GitHub</a>. Issues are public, so leave out personal details.</p>`;
+<p>When this notice changes, the date at the top changes, and teachers agree to the new notice when they next sign in. Ask questions in the <a href="${POLICY_QUESTIONS_URL}" rel="noopener">MotionCraft issues on GitHub</a>. Issues are public, so leave out personal details. For a private request about data the class space keeps, email ${privateRequest}.</p>`;
 
 export type PolicyPageInput = { page: PolicyPage; version: string; head: string };
 

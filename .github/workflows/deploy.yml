@@ -84,8 +84,9 @@ jobs:
         env:
           VITE_BASE_PATH: /ms/
           VITE_FEEDBACK_ENDPOINT: ${{ vars.VITE_FEEDBACK_ENDPOINT }}
-          # The class space (docs/class-space.md) ships only when the repository variable is 1.
-          VITE_CLASS_SPACE: ${{ vars.VITE_CLASS_SPACE || '0' }}
+          # This release stays file-first. The class space site is https://motioncraft.org/, where
+          # the class Worker serves its own build (docs/class-space.md, Operations).
+          VITE_CLASS_SPACE: '0'
         run: bun run build
 
       - name: Check production bundle budget

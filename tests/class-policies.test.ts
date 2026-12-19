@@ -9,7 +9,8 @@ import {
   CLASS_LIFETIME_MONTHS, CLASS_LIMITS, CLASS_TIMES, classApiBase, TEACHER_IDLE_MONTHS, TEACHER_TERMS_VERSION,
 } from '../shared/classProtocol';
 import {
-  POLICY_PAGES, POLICY_QUESTIONS_URL, POLICY_TITLES, policyDate, policyHead, renderPolicyPage, type PolicyPage,
+  POLICY_CONTACT_EMAIL, POLICY_OPERATOR, POLICY_PAGES, POLICY_QUESTIONS_URL, POLICY_TITLES, policyDate, policyHead, renderPolicyPage,
+  type PolicyPage,
 } from '../class/policies';
 import { createTeacherApi } from '../class/teacherApi';
 
@@ -58,11 +59,11 @@ for (const page of POLICY_PAGES) {
   assert.doesNotMatch(html, /<script\b/i, `${page}: no script`);
   assert.doesNotMatch(html, /NaN|undefined|\$\{|\d+\.\d+ (?:days|hours|MB|GB)/, `${page}: every number renders whole`);
   assert(!html.includes('noindex'), `${page}: public, so search engines and Google's sign-in review can read it`);
-  // Every link and picture stays on the site, except the questions link to the public issues.
+  // Every link and picture stays on the site, except the questions link to the public issues and the private address.
   const addresses = [...html.matchAll(/\b(?:href|src)="([^"]*)"/g)].map(([, address]) => address);
   assert(addresses.length > 5, `${page}: links found`);
   for (const address of addresses) {
-    if (address === POLICY_QUESTIONS_URL) continue;
+    if (address === POLICY_QUESTIONS_URL || address === `mailto:${POLICY_CONTACT_EMAIL}`) continue;
     assert.doesNotMatch(address, /^(?:[a-z][\w+.-]*:|\/)/i, `${page}: ${address} is relative`);
     if (address.startsWith('#')) {
       assert(html.includes(`id="${address.slice(1)}"`), `${page}: ${address} names a part of the page`);
@@ -72,6 +73,10 @@ for (const page of POLICY_PAGES) {
     assert(served.has(target.pathname), `${page}: ${address} opens ${target.pathname}, which a site build serves`);
   }
   assert.equal([...html.matchAll(/<a href="([^"]+)"[^>]*>MotionCraft issues on GitHub<\/a>/g)].length, 1, `${page}: one questions link`);
+  assert.equal([...html.matchAll(new RegExp(`<a href="mailto:${POLICY_CONTACT_EMAIL}">${POLICY_CONTACT_EMAIL}</a>`, 'g'))].length, 1, `${page}: one private contact`);
+  // The pages name the person who runs the class space, at Georgia Tech, as a non-commercial project.
+  assert(html.includes(`${POLICY_OPERATOR} `) && html.includes('at the Georgia Institute of Technology, as a free, non-commercial project'), `${page}: names who runs it`);
+  assert(!/maintainer|\b(?:he|his|him|she|her)\b/i.test(html.slice(html.indexOf('<article'))), `${page}: names the operator, without pronouns`);
   // The footer marks the page itself.
   assert.equal([...html.matchAll(/aria-current="page"/g)].length, 1, `${page}: one current page`);
   assert(html.includes(`<a href="../${page}/" aria-current="page">`), `${page}: the footer marks this page`);
@@ -92,6 +97,10 @@ const termsFacts = [
   `A class is deleted ${retention}`,
   'You must be an adult where you live, and at least 18.',
   'A suspended account cannot sign in, and its group cards and share links stop working.',
+  `will say so at least ${days(CLASS_TIMES.archiveGraceMs)} before, so you can export your classes.`,
+  `To the fullest extent the law allows, ${POLICY_OPERATOR} is not liable for lost work or data`,
+  'The laws of the State of Georgia, USA, govern these terms.',
+  'no ads and no paid plans, and nothing it keeps is sold',
   'href="../privacy/"',
 ];
 for (const fact of termsFacts) assert(pages.terms.includes(fact), `terms: ${fact}`);
@@ -109,6 +118,9 @@ const privacyFacts = [
   'It keeps only the ID, email address, and name',
   'Copies already on student devices or in downloaded files stay',
   'a cleanup that runs every ten minutes',
+  `${POLICY_OPERATOR} runs the class space at the Georgia Institute of Technology`,
+  'Cloudflare hosts the class space',
+  `everything it keeps is erased once the ${days(CLASS_TIMES.archiveGraceMs)} of notice in the teacher terms have passed`,
   'href="../terms/"',
 ];
 for (const fact of privacyFacts) assert(pages.privacy.includes(fact), `privacy: ${fact}`);
@@ -138,7 +150,7 @@ assert.equal([...teacherApp.matchAll(/href="privacy\/"/g)].length, 2, 'the teach
 // ---- Teachers accept the text they were shown, so changing either page's words needs a new terms
 // version (the day of the change), which every teacher accepts at the next sign-in.
 const ACCEPTED_TEXT: Record<string, Record<PolicyPage, string>> = {
-  '2026-12-19': { terms: 'f21e4c92dcbbd2ebe2d474c41bc7cbc8341d9a645e01de02a91631a066db5c3d', privacy: 'b41611bc42b05c5051761011a34e87a3ef5ec7e7691f1fba410d43a9b234c3e6' },
+  '2026-12-19': { terms: '69c4dbc700e6bfc9f4756bbaa9996879e18ba170af3b8ca1a7a976e98055fa9a', privacy: 'bfc20111ca6b5daa41fa26831a4fe90ebf86fab92efbee00e8b47f6c024bb4b5' },
 };
 const textOf = (html: string) => createHash('sha256').update(html.slice(html.indexOf('<article'), html.indexOf('</article>'))).digest('hex');
 assert.deepEqual({ terms: textOf(pages.terms), privacy: textOf(pages.privacy) }, ACCEPTED_TEXT[TEACHER_TERMS_VERSION],
