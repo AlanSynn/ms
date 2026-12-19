@@ -8,9 +8,12 @@ import { isShareToken, normalizeGroupCode, type CommitKind, type ProjectSummary,
 import { ClassApiError, type CommitResult } from './classApi';
 import type { ClassLink } from './classLinks';
 import {
-  ASSET_CONCURRENCY, CLASS_RETRY_MS, CLASS_SAVE_IDLE_MS, CLASS_SAVE_MAX_WAIT_MS, KEEPALIVE_BYTES, fetchAssets, joinMessage,
+  ASSET_CONCURRENCY, CLASS_RETRY_MS, CLASS_SAVE_IDLE_MS, CLASS_SAVE_MAX_WAIT_MS, KEEPALIVE_BYTES, fetchAssets, joinMessage, retryAfterMs,
   type ClassSyncDeps, type ClassSyncState, type ClassSyncStatus, type EncodedClassVersion,
 } from './classSyncModel';
+
+/** Saves the engine starts by itself. They wait while the Worker asked saves to wait; a student's own Save now does not. */
+const AUTOMATIC_SAVES = new Set(['idle', 'interval', 'hidden', 'online', 'stage', 'again', 'resume']);
 
 export const createClassSync = (deps: ClassSyncDeps) => {
   let state: ClassSyncState = {
@@ -33,6 +36,8 @@ export const createClassSync = (deps: ClassSyncDeps) => {
   let maxTimer: unknown;
   let retryTimer: unknown;
   let retries = 0;
+  /** Until when the Worker asked saves to wait (the daily save limit); automatic saves start again then. */
+  let pausedUntil = 0;
   let saving: Promise<void> | null = null;
   let again = false;
   /** Every async flow this engine starts, so idle() can wait for all of them. */
@@ -81,7 +86,9 @@ export const createClassSync = (deps: ClassSyncDeps) => {
     const retryable = error instanceof ClassApiError && (error.code === 'offline' || error.status >= 500 || error.status === 429);
     set({ status: currentLink() ? 'offline' : 'none', busy: null, notice: retryable ? null : (error instanceof Error ? error.message : String(error)) });
     if (!retryable) return;
-    const delay = CLASS_RETRY_MS[Math.min(retries, CLASS_RETRY_MS.length - 1)];
+    const wait = retryAfterMs(error);
+    if (wait) pausedUntil = deps.now() + wait;
+    const delay = Math.max(CLASS_RETRY_MS[Math.min(retries, CLASS_RETRY_MS.length - 1)], wait);
     retries++;
     retryTimer = deps.timers.set(() => { retryTimer = undefined; void save('retry'); }, delay);
   };
@@ -173,12 +180,14 @@ export const createClassSync = (deps: ClassSyncDeps) => {
 
   const save = (reason: string, keepalive = false): Promise<void> => {
     if (state.race && reason !== 'keep') return Promise.resolve();
+    if (AUTOMATIC_SAVES.has(reason) && deps.now() < pausedUntil) return Promise.resolve();
     if (saving) { again = true; return saving; }
     clearTimers();
     saving = track((async () => {
       try {
         await saveOnce(keepalive);
         retries = 0;
+        pausedUntil = 0;
       } catch (error) {
         fail(error);
       } finally {

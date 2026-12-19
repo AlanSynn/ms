@@ -13,7 +13,7 @@ for (const file of browserRoots.flatMap(filesIn).filter(file => /\.[jt]sx?$/.tes
     errors.push(`Worker-only code entered browser source: ${file}`);
   }
   // The class space Worker's secrets and code stay on the Worker (docs/class-space.md).
-  if (/CLASS_SECRET|GOOGLE_CLIENT_SECRET|TEACHER_ALLOWLIST|workers\/class\//.test(source)) {
+  if (/CLASS_SECRET|GOOGLE_CLIENT_SECRET|workers\/class\//.test(source)) {
     errors.push(`Class space Worker code or secret name entered browser source: ${file}`);
   }
 }
@@ -25,7 +25,7 @@ for (const file of filesIn('dist').filter(file => /\.(?:js|map|html|json)$/.test
   if (/GITHUB_FEEDBACK_TOKEN|FEEDBACK_RECEIPT_SECRET|uploads\.github\.com|github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{20,}/.test(built)) {
     errors.push(`Feedback credential/Worker boundary failed: ${file}`);
   }
-  if (/CLASS_SECRET|GOOGLE_CLIENT_SECRET|TEACHER_ALLOWLIST|GOCSPX-[A-Za-z0-9_-]{10,}/.test(built)) {
+  if (/CLASS_SECRET|GOOGLE_CLIENT_SECRET|GOCSPX-[A-Za-z0-9_-]{10,}/.test(built)) {
     errors.push(`Class space credential/Worker boundary failed: ${file}`);
   }
 }
@@ -55,14 +55,18 @@ if (!classSpaceBuild) {
   }
   if (!assets.some(name => /^classSpaceEntry-[\w-]+\.js$/.test(name))) errors.push('A class space build emitted no class entry chunk.');
   if (/classSpace/.test(readFileSync(join(appDist, 'index.html'), 'utf8'))) errors.push('index.html preloads class space code.');
-  // A site build carries the teacher page (vite.class.config.ts); like the landing page, it loads nothing from another site.
+  // A site build carries the teacher page (vite.class.config.ts) and the teacher terms and privacy notice beside it
+  // (class/policies.ts); like the landing page, they load nothing from another site, and the policy pages run no script.
   if (appDist !== 'dist') {
-    const teacherPage = join('dist', 'class', 'index.html');
-    if (!existsSync(teacherPage)) errors.push('A class space site build has no teacher page: dist/class/index.html');
-    else if (/<(?:script|link|img)\b[^>]*\b(?:src|href)=["']?(?:https?:)?\/\//i.test(readFileSync(teacherPage, 'utf8'))) {
-      errors.push('The teacher page loads something from another site.');
+    const outside = /<(?:script|link|img|iframe|source|video|audio)\b[^>]*\b(?:src|href)=["']?(?:https?:)?\/\//i;
+    for (const [file, name] of [['index.html', 'teacher page'], ['terms/index.html', 'teacher terms page'], ['privacy/index.html', 'privacy notice page']]) {
+      const page = join('dist', 'class', file);
+      if (!existsSync(page)) { errors.push(`A class space site build has no ${name}: ${page}`); continue; }
+      const html = readFileSync(page, 'utf8');
+      if (outside.test(html) || /url\(\s*["']?(?:https?:)?\/\//i.test(html)) errors.push(`The ${name} loads something from another site.`);
+      if (file !== 'index.html' && /<script\b/i.test(html)) errors.push(`The ${name} runs a script.`);
     }
   }
 }
 if (errors.length) throw new Error(errors.join('\n'));
-console.log(`Feedback and class space browser/Worker boundaries passed (class space ${classSpaceBuild ? `lazy only${existsSync(join('dist', 'class')) ? ', teacher page' : ''}` : 'absent'}).`);
+console.log(`Feedback and class space browser/Worker boundaries passed (class space ${classSpaceBuild ? `lazy only${existsSync(join('dist', 'class')) ? ', teacher page and policies' : ''}` : 'absent'}).`);

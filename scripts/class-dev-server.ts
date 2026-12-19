@@ -7,10 +7,12 @@
 //
 // Google sign-in cannot finish locally. With --seed, the server adds a teacher
 // session, a class, and two groups, and writes their codes and the teacher
-// cookie value to the seed file for tests.
+// cookie value to the seed file for tests. `POST /__dev/teacher` (this server
+// only, never the Worker) makes another signed-in teacher and returns its cookie
+// value, for a test that deletes its own account.
 import { writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { CLASS_API_HEADER, type IssuedGroup } from '../shared/classProtocol';
+import { CLASS_API_HEADER, TEACHER_TERMS_VERSION, type IssuedGroup } from '../shared/classProtocol';
 import { handleClass, type ClassEnv } from '../workers/class';
 import { allowAll, createMemoryR2, createSqliteD1 } from './class-dev-adapters';
 
@@ -30,7 +32,6 @@ const env: ClassEnv = {
   CLASS_SECRET: `local-class-secret-${crypto.randomUUID()}`,
   GOOGLE_CLIENT_ID: 'local-client',
   GOOGLE_CLIENT_SECRET: 'local-secret',
-  TEACHER_ALLOWLIST: 'teacher@example.org',
   ALLOWED_ORIGINS: values.origin.join(','),
   API_PREFIXES: '/ms/api,/api',
   JOIN_RATE_LIMITER: allowAll(), AUTH_RATE_LIMITER: allowAll(), API_RATE_LIMITER: allowAll(),
@@ -44,15 +45,21 @@ const deps = () => ({
   waitUntil: (promise: Promise<unknown>) => { void promise.catch(error => console.error(error)); },
 });
 
-// The seed is written before the server listens, so a test that waits for the port can read it.
-if (values.seed) {
+// A teacher account with a one-day session, as a first Google sign-in would make it; returns the cookie value.
+const addTeacher = async (id: string, name: string) => {
   const token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
   const hash = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))).toString('hex');
   const now = Date.now();
-  db.sqlite.query('INSERT INTO teachers (id, google_sub, email, name, created_at, last_login_at) VALUES (?, ?, ?, ?, ?, ?)')
-    .run('local-teacher', 'local-sub', 'teacher@example.org', 'Local teacher', now, now);
+  db.sqlite.query(`INSERT INTO teachers (id, google_sub, email, name, created_at, last_login_at, terms_version, terms_accepted_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(id, `local-sub-${id}`, `${id}@example.org`, name, now, now, TEACHER_TERMS_VERSION, now);
   db.sqlite.query(`INSERT INTO sessions (token_hash, kind, subject_id, class_id, card_round, device_kind, created_at, expires_at)
-    VALUES (?, 'teacher', 'local-teacher', NULL, NULL, 'browser', ?, ?)`).run(hash, now, now + 86_400_000);
+    VALUES (?, 'teacher', ?, NULL, NULL, 'browser', ?, ?)`).run(hash, id, now, now + 86_400_000);
+  return token;
+};
+
+// The seed is written before the server listens, so a test that waits for the port can read it.
+if (values.seed) {
+  const token = await addTeacher('local-teacher', 'Local teacher');
   const teacher = async <T,>(path: string, json: unknown): Promise<T> => {
     const response = await handleClass(new Request(`http://127.0.0.1:${values.port}/api${path}`, {
       method: 'POST',
@@ -74,7 +81,11 @@ const { serve } = (globalThis as unknown as { Bun: { serve: BunServe } }).Bun;
 const server = serve({
   hostname: '127.0.0.1',
   port: Number(values.port),
-  fetch: request => handleClass(request, env, deps()),
+  fetch: async request => {
+    if (request.method !== 'POST' || !new URL(request.url).pathname.endsWith('/__dev/teacher')) return handleClass(request, env, deps());
+    const id = `local-teacher-${crypto.randomUUID()}`;
+    return Response.json({ teacherToken: await addTeacher(id, 'Spare teacher'), email: `${id}@example.org` });
+  },
 });
 
 console.log(`Class space Worker listening on http://127.0.0.1:${server.port} for ${env.ALLOWED_ORIGINS}`);

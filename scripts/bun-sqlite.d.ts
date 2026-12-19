@@ -7,11 +7,14 @@ declare module 'bun:sqlite' {
     all(...params: SQLQueryBindings[]): Row[];
     get(...params: SQLQueryBindings[]): Row | null;
     run(...params: SQLQueryBindings[]): { changes: number; lastInsertRowid: number | bigint };
+    finalize(): void;
   }
   export class Database {
     constructor(filename?: string);
     exec(sql: string): void;
     query<Row = any>(sql: string): Statement<Row>;
+    /** An uncached statement, finalized by the caller. */
+    prepare<Row = any>(sql: string): Statement<Row>;
     transaction<Args extends unknown[], Result>(fn: (...args: Args) => Result): (...args: Args) => Result;
     close(): void;
   }

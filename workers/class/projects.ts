@@ -6,12 +6,13 @@ import {
   type CommitResponse, type ConflictBody, type LeaseResponse, type MissingAssetsResponse, type ProjectListResponse,
   type ProjectResponse, type ShareCreateResponse, type VersionListResponse, type VersionResponse,
 } from '../../shared/classProtocol';
-import { randomToken, sha256Hex } from './crypto';
+import { randomHex, randomToken, sha256Hex } from './crypto';
 import { fail, immutable, json, readBytes, readJson, type Ctx } from './http';
+import { thinDue, thinSoon } from './retention';
 import { readGroupSession, readTeacherSession, type GroupSession } from './sessions';
 import {
-  assetKey, groupProjects, loadProject, loadVersion, projectSummary, snapshotKey, VERSION_COLUMNS, versionSummary,
-  type ProjectRow, type VersionRow,
+  addStoredBytes, assetKey, assetRecorded, countSave, groupProjects, loadProject, loadVersion, projectSummary, savesLeftToday,
+  secondsToNextSaveDay, snapshotKey, storedAssetKey, VERSION_COLUMNS, versionRecorded, versionSummary, type ProjectRow, type VersionRow,
 } from './store';
 
 type Access = { row: ProjectRow; group: GroupSession | null };
@@ -44,16 +45,17 @@ export const createProject = async (ctx: Ctx) => {
   const group = await readGroupSession(ctx);
   if (!group) return unauthorized();
   const name = parseNameRequest(await readJson(ctx.request, CLASS_LIMITS.jsonBodyBytes), CLASS_LIMITS.projectNameLength, 'project');
-  const count = await ctx.env.DB.prepare('SELECT COUNT(*) AS n FROM projects WHERE group_id = ? AND deleted_at IS NULL')
-    .bind(group.groupId).first<{ n: number }>();
-  if (Number(count?.n ?? 0) >= CLASS_LIMITS.projectsPerGroup) {
-    return fail('quota_exceeded', `A group can keep ${CLASS_LIMITS.projectsPerGroup} projects. Ask your teacher to remove one.`, 409);
-  }
   const id = ctx.deps.uuid();
-  await ctx.env.DB.prepare(`INSERT INTO projects (id, class_id, group_id, name, rev, created_at, updated_at) VALUES (?, ?, ?, ?, 0, ?, ?)`)
-    .bind(id, group.classId, group.groupId, name, ctx.deps.now, ctx.deps.now).run();
-  const row = await loadProject(ctx.env.DB, id);
-  const body: ProjectResponse = { project: projectSummary(row!, ctx.deps.now) };
+  // The limit and the group are checked in the insert itself, so two devices adding at once cannot pass the limit.
+  const inserted = await ctx.env.DB.prepare(`INSERT INTO projects (id, class_id, group_id, name, rev, created_at, updated_at)
+      SELECT ?, ?, ?, ?, 0, ?, ? WHERE EXISTS (SELECT 1 FROM groups WHERE id = ?)
+        AND (SELECT COUNT(*) FROM projects WHERE group_id = ? AND deleted_at IS NULL) < ?`)
+    .bind(id, group.classId, group.groupId, name, ctx.deps.now, ctx.deps.now, group.groupId, group.groupId, CLASS_LIMITS.projectsPerGroup).run();
+  const row = inserted.meta.changes === 1 ? await loadProject(ctx.env.DB, id) : null;
+  if (!row) {
+    return fail('quota_exceeded', `A group can keep ${CLASS_LIMITS.projectsPerGroup} projects. Open one of them to keep working.`, 409);
+  }
+  const body: ProjectResponse = { project: projectSummary(row, ctx.deps.now) };
   return json(body, 201);
 };
 
@@ -78,7 +80,15 @@ export const missingAssets = async (ctx: Ctx, projectId: string) => {
   return json(body);
 };
 
-const quotaFailure = (row: ProjectRow, adding: number) => {
+/**
+ * One account's classes cannot use up the class space for everyone (docs/class-space.md, Limits).
+ * Checked before a body is read, so a save past the limit costs almost nothing.
+ */
+const dailyLimitFailure = (row: Pick<ProjectRow, 'teacher_save_day' | 'teacher_saves_today'>, now: number) =>
+  savesLeftToday(row, now, CLASS_LIMITS.savesPerTeacherPerDay) > 0 ? null
+    : fail('rate_limited', 'This class reached its save limit for today. Your work is saved on this computer.', 429, {}, secondsToNextSaveDay(now));
+
+const storageFailure = (row: ProjectRow, adding: number) => {
   if (Number(row.stored_bytes) + adding > CLASS_LIMITS.projectBytes) return fail('quota_exceeded', 'This project is full. Save Project, then ask your teacher.', 413);
   if (Number(row.class_stored_bytes) + adding > CLASS_LIMITS.classBytes) return fail('quota_exceeded', 'The class space is full. Ask your teacher.', 413);
   return null;
@@ -91,6 +101,8 @@ export const putAsset = async (ctx: Ctx, projectId: string, sha256: string) => {
   const { row } = found;
   // A repeated upload is answered before the body is read or hashed.
   if ((await existingAssets(ctx, projectId, [sha256])).has(sha256)) return json({}, 200);
+  const limited = dailyLimitFailure(row, ctx.deps.now);
+  if (limited) return limited;
   const bytes = await readBytes(ctx.request, CLASS_LIMITS.assetBytes);
   // The data URL header is ASCII, so its first bytes decide whether this is an image.
   if (!/^data:image\/[a-z0-9.+-]+(?:;[a-z0-9=.+-]+)*,/i.test(new TextDecoder().decode(bytes.subarray(0, 256)))) {
@@ -99,25 +111,38 @@ export const putAsset = async (ctx: Ctx, projectId: string, sha256: string) => {
   // The hash is the image's address. The app hashes the data URL's UTF-8 bytes, which are exactly this body,
   // so the Worker hashes the body as it arrived (no decode, which also keeps CPU time down for large images).
   if (await sha256Hex(bytes) !== sha256) return fail('bad_request', 'The image did not arrive intact. Try again.', 400);
-  const failure = quotaFailure(row, bytes.byteLength);
-  if (failure) return failure;
-  await ctx.env.BUCKET.put(assetKey(row.class_id, projectId, sha256), bytes, { httpMetadata: { contentType: 'text/plain; charset=utf-8' } });
-  const inserted = await ctx.env.DB.prepare('INSERT OR IGNORE INTO assets (project_id, sha256, bytes, created_at) VALUES (?, ?, ?, ?)')
-    .bind(projectId, sha256, bytes.byteLength, ctx.deps.now).run();
-  if (inserted.meta.changes === 1) {
-    await ctx.env.DB.batch([
-      ctx.env.DB.prepare('UPDATE projects SET stored_bytes = stored_bytes + ? WHERE id = ?').bind(bytes.byteLength, projectId),
-      ctx.env.DB.prepare('UPDATE classes SET stored_bytes = stored_bytes + ? WHERE id = ?').bind(bytes.byteLength, row.class_id),
+  const full = storageFailure(row, bytes.byteLength);
+  if (full) return full;
+  const db = ctx.env.DB;
+  const uploadId = randomHex(ctx.deps.random, 8);
+  const key = assetKey(row.class_id, projectId, sha256, uploadId);
+  await ctx.env.BUCKET.put(key, bytes, { httpMetadata: { contentType: 'text/plain; charset=utf-8' } });
+  // The image is recorded only while the project is live, and its bytes and the save count only if it was.
+  const recorded = assetRecorded(projectId, sha256, uploadId);
+  let inserted;
+  try {
+    [inserted] = await db.batch([
+      db.prepare(`INSERT OR IGNORE INTO assets (project_id, sha256, bytes, created_at, upload_id)
+        SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM projects WHERE id = ? AND deleted_at IS NULL)`)
+        .bind(projectId, sha256, bytes.byteLength, ctx.deps.now, uploadId, projectId),
+      ...addStoredBytes(db, projectId, row.class_id, bytes.byteLength, recorded),
+      countSave(db, row.class_id, ctx.deps.now, recorded),
     ]);
+  } catch (error) {
+    await ctx.env.BUCKET.delete(key).catch(() => undefined);
+    throw error;
   }
-  return json({}, 201);
+  if (inserted.meta.changes === 1) return json({}, 201);
+  // Another device stored the same image first, or the project was deleted meanwhile: this upload's object goes.
+  await ctx.env.BUCKET.delete(key).catch(() => undefined);
+  return (await existingAssets(ctx, projectId, [sha256])).has(sha256) ? json({}, 200) : notFound();
 };
 
 export const getAsset = async (ctx: Ctx, projectId: string, sha256: string) => {
   const found = await access(ctx, projectId, true);
   if (found instanceof Response) return found;
-  if (!isSha256(sha256) || !(await existingAssets(ctx, projectId, [sha256])).has(sha256)) return fail('not_found', 'Image not found.', 404);
-  const object = await ctx.env.BUCKET.get(assetKey(found.row.class_id, projectId, sha256));
+  const key = isSha256(sha256) ? await storedAssetKey(ctx.env.DB, found.row.class_id, projectId, sha256) : null;
+  const object = key ? await ctx.env.BUCKET.get(key) : null;
   if (!object) return fail('not_found', 'Image not found.', 404);
   return immutable(object.body, 'text/plain; charset=utf-8');
 };
@@ -127,6 +152,8 @@ const GZIP_MAGIC = [0x1f, 0x8b];
 export const commitVersion = async (ctx: Ctx, projectId: string) => {
   const found = await access(ctx, projectId, false);
   if (found instanceof Response) return found;
+  const limited = dailyLimitFailure(found.row, ctx.deps.now);
+  if (limited) return limited;
   const contentType = ctx.request.headers.get('Content-Type') ?? '';
   if (!contentType.toLowerCase().startsWith('multipart/form-data')) throw new ClassInputError('bad_request', 'Invalid version.');
   const body = await readBytes(ctx.request, CLASS_LIMITS.gzipSnapshotBytes + 128 * 1024);
@@ -150,8 +177,8 @@ export const commitVersion = async (ctx: Ctx, projectId: string) => {
   const present = meta.assetIds.length ? await existingAssets(ctx, projectId, meta.assetIds) : new Set<string>();
   const missing = meta.assetIds.filter(id => !present.has(id));
   if (missing.length) return fail('missing_assets', 'Upload the images first.', 409, { missing });
-  const failure = quotaFailure(row, snapshot.byteLength);
-  if (failure) return failure;
+  const full = storageFailure(row, snapshot.byteLength);
+  if (full) return full;
   if (meta.parentVersionId && !(await loadVersion(ctx.env.DB, projectId, meta.parentVersionId))) {
     throw new ClassInputError('bad_request', 'The version this work started from is gone.');
   }
@@ -162,6 +189,9 @@ export const commitVersion = async (ctx: Ctx, projectId: string) => {
   const assetIds = JSON.stringify(meta.assetIds);
   const assetSet = await sha256Hex(meta.assetIds.join(','));
   const fork = meta.kind === 'fork';
+  // The cleanup removes an image no version names, so the insert checks again that every image is stored.
+  const imagesStored = `(SELECT COUNT(*) FROM assets WHERE project_id = ? AND sha256 IN (SELECT value FROM json_each(?))) = ?`;
+  const imageValues = [projectId, assetIds, new Set(meta.assetIds).size];
   await ctx.env.BUCKET.put(key, snapshot, { httpMetadata: { contentType: 'application/gzip' } });
   const values = [versionId, projectId, fork ? null : meta.baseRev + 1, meta.parentVersionId, meta.kind, key, meta.snapshotId,
     meta.snapshotBytes, snapshot.byteLength, assetIds, assetSet, meta.deviceKind, meta.appVersion, meta.name ?? null, ctx.deps.now];
@@ -169,22 +199,27 @@ export const commitVersion = async (ctx: Ctx, projectId: string) => {
     // A fork is the losing side of a race: kept as history, never the head.
     db.prepare(`INSERT INTO versions (id, project_id, rev, parent_id, kind, snapshot_key, snapshot_id, snapshot_bytes, gzip_bytes,
         asset_ids, asset_set, device_kind, app_version, name, created_at)
-      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM projects WHERE id = ? AND deleted_at IS NULL)`)
-      .bind(...values, projectId),
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM projects WHERE id = ? AND deleted_at IS NULL)
+        AND ${imagesStored}`)
+      .bind(...values, projectId, ...imageValues),
     db.prepare('UPDATE projects SET stored_bytes = stored_bytes + ?, updated_at = ? WHERE id = ? AND EXISTS (SELECT 1 FROM versions WHERE id = ?)')
       .bind(snapshot.byteLength, ctx.deps.now, projectId, versionId),
   ] : [
     // Compare-and-swap: both statements hold only while the head is still baseRev.
     db.prepare(`INSERT INTO versions (id, project_id, rev, parent_id, kind, snapshot_key, snapshot_id, snapshot_bytes, gzip_bytes,
         asset_ids, asset_set, device_kind, app_version, name, created_at)
-      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM projects WHERE id = ? AND rev = ? AND deleted_at IS NULL)`)
-      .bind(...values, projectId, meta.baseRev),
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM projects WHERE id = ? AND rev = ? AND deleted_at IS NULL)
+        AND ${imagesStored}`)
+      .bind(...values, projectId, meta.baseRev, ...imageValues),
+    // The head moves only to the version just recorded. An automatic version can be thinned seven days after it was saved (retention.ts).
     db.prepare(`UPDATE projects SET rev = rev + 1, head_version_id = ?, updated_at = ?, stored_bytes = stored_bytes + ?,
-        lease_device = ?, lease_kind = ?, lease_until = ? WHERE id = ? AND rev = ? AND deleted_at IS NULL`)
-      .bind(versionId, ctx.deps.now, snapshot.byteLength, meta.deviceId, meta.deviceKind, ctx.deps.now + CLASS_TIMES.leaseMs, projectId, meta.baseRev),
+        lease_device = ?, lease_kind = ?, lease_until = ?, thin_after = CASE WHEN ? = 1 THEN COALESCE(thin_after, ?) ELSE thin_after END
+      WHERE id = ? AND rev = ? AND deleted_at IS NULL AND EXISTS (SELECT 1 FROM versions WHERE id = ?)`)
+      .bind(versionId, ctx.deps.now, snapshot.byteLength, meta.deviceId, meta.deviceKind, ctx.deps.now + CLASS_TIMES.leaseMs,
+        meta.kind === 'auto' ? 1 : 0, ctx.deps.now + CLASS_TIMES.versionKeepAllMs, projectId, meta.baseRev, versionId),
   ];
-  statements.push(db.prepare('UPDATE classes SET stored_bytes = stored_bytes + ? WHERE id = ? AND EXISTS (SELECT 1 FROM versions WHERE id = ?)')
-    .bind(snapshot.byteLength, row.class_id, versionId));
+  statements.push(addStoredBytes(db, projectId, row.class_id, snapshot.byteLength, versionRecorded(versionId))[1]);
+  statements.push(countSave(db, row.class_id, ctx.deps.now, versionRecorded(versionId)));
   let results;
   try {
     results = await db.batch(statements);
@@ -196,12 +231,19 @@ export const commitVersion = async (ctx: Ctx, projectId: string) => {
   if (results[0].meta.changes !== 1 || !updated) {
     await ctx.env.BUCKET.delete(key).catch(() => undefined);
     if (!updated) return notFound();
+    // An image the cleanup removed after the check above: the app uploads it again and retries.
+    const stored = meta.assetIds.length ? await existingAssets(ctx, projectId, meta.assetIds) : new Set<string>();
+    const gone = meta.assetIds.filter(id => !stored.has(id));
+    if (gone.length) return fail('missing_assets', 'Upload the images first.', 409, { missing: gone });
     const conflict: ConflictBody = {
       error: { code: 'conflict', message: 'Your group saved a newer version.' }, project: projectSummary(updated, ctx.deps.now),
     };
     return json(conflict, 409);
   }
   const version = await loadVersion(db, projectId, versionId);
+  // Old automatic versions are thinned while a project is in use, so thinning keeps pace with saving
+  // however many classes there are; the scheduled cleanup covers projects that went quiet.
+  if (thinDue(updated, ctx.deps.now)) ctx.deps.waitUntil(thinSoon(ctx.env, updated, ctx.deps.now));
   const response: CommitResponse = { version: versionSummary(version!), project: projectSummary(updated, ctx.deps.now) };
   return json(response, 201);
 };

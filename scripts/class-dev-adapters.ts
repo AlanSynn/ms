@@ -11,9 +11,17 @@ const MIGRATIONS = fileURLToPath(new URL('../workers/class/migrations/', import.
 
 export type SqliteD1 = D1Database & { sqlite: Database; queries: number };
 
+/**
+ * The query plan of every statement the Worker ran, across every adapter in the process, so a test
+ * can check that no query reads a whole table (D1 bills rows read, and tables grow with every class).
+ */
+export const queryPlans = new Map<string, string[]>();
+
 export const createSqliteD1 = (path = ':memory:'): SqliteD1 => {
   const sqlite = new Database(path);
   sqlite.exec('PRAGMA journal_mode = WAL;');
+  // D1 enforces foreign keys by default; so does the adapter, so a purge order D1 would refuse fails here too.
+  sqlite.exec('PRAGMA foreign_keys = ON;');
   sqlite.exec('CREATE TABLE IF NOT EXISTS local_migrations (name TEXT PRIMARY KEY)');
   for (const file of readdirSync(MIGRATIONS).filter(name => name.endsWith('.sql')).sort()) {
     if (sqlite.query('SELECT 1 FROM local_migrations WHERE name = ?').get(file)) continue;
@@ -28,14 +36,25 @@ export const createSqliteD1 = (path = ':memory:'): SqliteD1 => {
       return values as SQLQueryBindings[];
     };
     const isRead = /^\s*(?:SELECT|WITH)\b/i.test(sql);
+    const plan = () => {
+      if (queryPlans.has(sql)) return;
+      // A statement of its own, finalized at once: a cached one left open would block the batch's commit.
+      const explain = sqlite.prepare(`EXPLAIN QUERY PLAN ${sql}`);
+      try {
+        queryPlans.set(sql, (explain.all(...params()) as { detail: string }[]).map(row => row.detail));
+      } finally {
+        explain.finalize();
+      }
+    };
     const execute = (): D1Result => {
+      plan();
       if (isRead) return { results: sqlite.query(sql).all(...params()) as Record<string, unknown>[], meta: { changes: 0 } };
       const result = sqlite.query(sql).run(...params());
       return { results: [], meta: { changes: result.changes } };
     };
     return {
       bind: (...next: unknown[]) => statement(sql, next),
-      first: async <T>() => { adapter.queries++; return (sqlite.query(sql).get(...params()) as T | null) ?? null; },
+      first: async <T>() => { adapter.queries++; plan(); return (sqlite.query(sql).get(...params()) as T | null) ?? null; },
       all: async <T>() => { adapter.queries++; return execute() as D1Result<T>; },
       run: async () => { adapter.queries++; return execute(); },
       execute,

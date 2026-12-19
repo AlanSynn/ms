@@ -2,17 +2,21 @@
 // dialect) and R2: guards, teacher sign-in, cards, sessions, compare-and-swap
 // saves, leases, restore, sharing, archive, deletion, and retention.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import {
-  CLASS_API_HEADER, CLASS_CODE_ALPHABET, CLASS_LIMITS, CLASS_TIMES, classApiBase, classDeleteAfter, classJoinUrl, classLinkFromHash,
-  cleanName, formatGroupCode, normalizeGroupCode, parseVersionCommitMeta,
+  addCalendarMonths, CLASS_API_HEADER, CLASS_CODE_ALPHABET, CLASS_LIMITS, CLASS_TIMES, classApiBase, classDeleteAfter, classJoinUrl,
+  classLinkFromHash, cleanName, formatGroupCode, normalizeGroupCode, parseVersionCommitMeta, TEACHER_IDLE_MONTHS, TEACHER_TERMS_VERSION,
   type ClassDetailResponse, type CommitResponse, type IssuedGroup, type ConflictBody, type JoinResponse, type LeaseResponse,
   type ProjectSummary, type SessionResponse, type ShareCreateResponse, type ShareInfo, type VersionCommitMeta, type VersionSummary,
 } from '../shared/classProtocol';
-import { handleClass, type ClassEnv } from '../workers/class';
-import { runRetention, versionsToThin } from '../workers/class/retention';
+import { cleanupCalls, handleClass, rateAddress, type ClassEnv } from '../workers/class';
+import {
+  ASSET_GRACE_MS, PURGE_DELAY_MS, runRetention, THIN_CALLS, THIN_INTERVAL_MS, thinSoon, versionsToThin,
+} from '../workers/class/retention';
+import { countSave, versionRecorded } from '../workers/class/store';
 import { newGroupCode } from '../workers/class/teacher';
-import { allowAll, createMemoryR2, createSqliteD1 } from '../scripts/class-dev-adapters';
+import { allowAll, createMemoryR2, createSqliteD1, queryPlans } from '../scripts/class-dev-adapters';
 import { decodeVersion, encodeVersion } from '../runtime/versions/versionCodec';
 import { createLessonProject } from '../utils/project';
 
@@ -67,7 +71,7 @@ const createWorld = () => {
   const pending: Promise<unknown>[] = [];
   const env: ClassEnv = {
     DB: db, BUCKET: bucket, CLASS_SECRET: 'unit-test-class-secret-with-at-least-32-chars', GOOGLE_CLIENT_ID: CLIENT_ID,
-    GOOGLE_CLIENT_SECRET: 'unit-google-secret', TEACHER_ALLOWLIST: 'teacher@school.org, @district.org',
+    GOOGLE_CLIENT_SECRET: 'unit-google-secret',
     ALLOWED_ORIGINS: `${SITE},https://motionsmith.org`, API_PREFIXES: '/ms/api,/api',
     JOIN_RATE_LIMITER: limiters.join, AUTH_RATE_LIMITER: limiters.auth, API_RATE_LIMITER: limiters.api,
   };
@@ -115,8 +119,16 @@ class Browser {
   }
 }
 
-const signIn = async (world: World, browser: Browser, email = 'teacher@school.org', claims: Record<string, unknown> = {}, returnTo?: string) => {
-  const start = await browser.call('GET', `/teacher/login${returnTo ? `?return=${encodeURIComponent(returnTo)}` : ''}`, { header: false, originHeader: null });
+/** The teacher page's Sign in link: the page to come back to and the teacher terms it shows. */
+const loginPath = (returnTo?: string, terms: string | null = TEACHER_TERMS_VERSION) => {
+  const query = new URLSearchParams();
+  if (returnTo) query.set('return', returnTo);
+  if (terms !== null) query.set('terms', terms);
+  return `/teacher/login?${query}`;
+};
+const signIn = async (world: World, browser: Browser, email = 'teacher@school.org', claims: Record<string, unknown> = {}, returnTo?: string,
+  terms: string = TEACHER_TERMS_VERSION) => {
+  const start = await browser.call('GET', loginPath(returnTo, terms), { header: false, originHeader: null });
   assert.equal(start.status, 302, 'sign-in starts with a redirect to Google');
   const location = new URL(start.headers.get('Location')!);
   world.google.claims = {
@@ -145,14 +157,20 @@ const commit = async (browser: Browser, projectId: string, label: string, meta: 
   return browser.call<CommitResponse & ConflictBody>('POST', `/projects/${projectId}/versions`, { body: await commitForm(full, snapshot.gz) });
 };
 
-/** Runs one cleanup and checks it stayed within the Free plan's 50 D1 queries per invocation, R2 calls included. */
-const budgeted = async (world: World, at: number) => {
+/**
+ * Runs one cleanup and checks it kept to its budget of D1 queries and R2 calls together: 40 by
+ * default, under the Free plan's 50 per invocation.
+ */
+const budgeted = async (world: World, at: number, calls = 40) => {
   const before = world.db.queries + world.bucket.calls;
-  await runRetention(world.env, at);
+  await runRetention(world.env, at, calls);
   const used = world.db.queries + world.bucket.calls - before;
-  assert(used <= 50, `one cleanup run used ${used} D1 queries and R2 calls`);
+  assert(used <= calls, `one cleanup run used ${used} D1 queries and R2 calls, over its budget of ${calls}`);
   return used;
 };
+assert.equal(cleanupCalls({}), 40, 'the cleanup budget is 40 calls unless the Worker is told otherwise');
+assert.equal(cleanupCalls({ CLEANUP_CALLS: '400' }), 400, 'Workers Paid can raise it');
+for (const value of ['5', '1000', 'many', '40.5']) assert.equal(cleanupCalls({ CLEANUP_CALLS: value }), 40, `${value} falls back to 40`);
 
 // ---- request guards ---------------------------------------------------------
 {
@@ -178,6 +196,20 @@ const budgeted = async (world: World, at: number) => {
   assert.equal(limited.status, 429);
   assert.equal(limited.headers.get('Retry-After'), '60');
   assert(world.limiters.api.calls.every(key => /^[a-f0-9]{64}$/.test(key) && !key.includes('198.51.100.7')), 'rate keys are HMACs, never addresses');
+  // One IPv6 client holds a whole /64, so a limit counts the network, not each address in it.
+  assert.equal(rateAddress('203.0.113.9'), '203.0.113.9');
+  assert.equal(rateAddress('::ffff:203.0.113.9'), '203.0.113.9', 'an IPv4-mapped address counts as its IPv4 address');
+  assert.equal(rateAddress('2001:db8:1:2:3:4:5:6'), '2001:db8:1:2::/64');
+  assert.equal(rateAddress('2001:DB8:0001:0002:aaaa::1'), '2001:db8:1:2::/64', 'case and leading zeros do not matter');
+  assert.equal(rateAddress('2001:db8::1'), '2001:db8:0:0::/64', 'a shortened address is expanded first');
+  assert.equal(rateAddress('::1'), '0:0:0:0::/64');
+  assert.equal(rateAddress('not-an-address'), 'not-an-address');
+  world.limiters.api.deny = false;
+  world.limiters.api.calls.length = 0;
+  for (const ip of ['2001:db8:1:2::a', '2001:db8:1:2:ffff:ffff:ffff:fffe', '2001:db8:1:3::a']) await browser.call('GET', '/session', { ip });
+  const [one, two, three] = world.limiters.api.calls;
+  assert.equal(one, two, 'addresses in one /64 share a rate limit');
+  assert.notEqual(one, three, 'another /64 has its own');
 }
 
 // ---- teacher sign-in ----------------------------------------------------------
@@ -215,19 +247,48 @@ const budgeted = async (world: World, at: number) => {
     assert.equal(result.done.headers.get('Location'), `/ms/class/?signin=${reason}`, `${label} does not sign in`);
     assert(!browser.cookies.has('mc_teacher'), `${label} sets no teacher cookie`);
   }
-  const outsider = new Browser(world);
-  assert.equal((await signIn(world, outsider, 'stranger@gmail.com')).done.headers.get('Location'), '/ms/class/?signin=not-allowed', 'the allowlist admits only listed teachers');
-  const domainTeacher = new Browser(world);
-  assert.equal((await signIn(world, domainTeacher, 'kim@district.org')).done.headers.get('Location'), '/ms/class/', '@domain entries admit that domain');
+  // Public sign-up: any verified Google account becomes a teacher account at its first sign-in.
+  const newcomer = new Browser(world);
+  assert.equal((await signIn(world, newcomer, 'Stranger@Gmail.com')).done.headers.get('Location'), '/ms/class/', 'any teacher with a Google account signs up by signing in');
+  const newcomerMe = await newcomer.call('GET', '/teacher/me');
+  assert.equal(newcomerMe.body.teacher.email, 'stranger@gmail.com', 'emails are kept in lower case');
+  assert.notEqual(newcomerMe.body.teacher.id, me.body.teacher.id, 'each Google account gets its own teacher account');
+  assert.deepEqual((await newcomer.call('GET', '/teacher/classes')).body.classes, [], 'a new account starts with no classes');
+  const accepted = world.db.sqlite.query('SELECT terms_version, terms_accepted_at FROM teachers WHERE email = ?').get('stranger@gmail.com') as { terms_version: string; terms_accepted_at: number };
+  assert.deepEqual(accepted, { terms_version: TEACHER_TERMS_VERSION, terms_accepted_at: START }, 'signing in records the teacher terms the page showed');
+  assert.equal((world.db.sqlite.query('SELECT COUNT(*) AS n FROM teachers').get() as { n: number }).n, 2, 'signing in again keeps one account per Google account');
+  for (const [label, terms] of [['no terms', null], ['older terms', '2026-01-01']] as const) {
+    const stale = new Browser(world);
+    const sent = await stale.call('GET', loginPath(undefined, terms), { header: false, originHeader: null });
+    assert.equal(sent.headers.get('Location'), '/ms/class/?signin=terms', `a page that shows ${label} is sent back to read the current terms`);
+    assert(!sent.headers.getSetCookie().some(cookie => cookie.startsWith('mc_oauth=') && !/Max-Age=0/.test(cookie)), `${label} starts no Google sign-in`);
+  }
+  for (const [label, terms] of [['a date that does not exist', '2026-02-30'], ['a month that does not exist', '2026-13-01'], ['a word', 'latest']] as const) {
+    const sent = await new Browser(world).call('GET', loginPath(undefined, terms), { header: false, originHeader: null });
+    assert.equal(sent.headers.get('Location'), '/ms/class/?signin=terms', `terms named by ${label} are refused`);
+  }
+  // New pages go live before the Worker that knows their terms (docs/class-space.md, Operations): a
+  // newer version is accepted from the day before its date, and recorded as the terms the teacher read.
+  const termsDay = Date.parse(`${TEACHER_TERMS_VERSION}T00:00:00Z`);
+  const newer = new Date(termsDay + 30 * DAY).toISOString().slice(0, 10);
+  world.clock.now = termsDay + 29 * DAY - 1;
+  const ahead = await new Browser(world).call('GET', loginPath(undefined, newer), { header: false, originHeader: null });
+  assert.equal(ahead.headers.get('Location'), '/ms/class/?signin=terms', 'terms dated more than a day ahead are refused');
+  world.clock.now = termsDay + 29 * DAY + 3_600_000;
+  assert.equal((await signIn(world, new Browser(world), 'early@school.org', {}, undefined, newer)).done.headers.get('Location'), '/ms/class/', 'newer terms from pages released first are accepted');
+  assert.equal((world.db.sqlite.query('SELECT terms_version FROM teachers WHERE email = ?').get('early@school.org') as { terms_version: string }).terms_version, newer, 'and recorded as the terms the teacher read');
+  world.clock.now = START;
+  const placed = await signIn(world, new Browser(world), 'teacher@school.org', { aud: 'someone-else' }, '/ms/class/#class=abc');
+  assert.equal(placed.done.headers.get('Location'), '/ms/class/?signin=rejected#class=abc', 'a refused sign-in keeps the place on the teacher page');
   const evilReturn = new Browser(world);
   assert.equal((await signIn(world, evilReturn, 'teacher@school.org', {}, '//evil.example/ms/class/')).done.headers.get('Location'), '/ms/class/', 'only the teacher page can receive the browser');
   const mixUp = new Browser(world);
-  const begun = await mixUp.call('GET', '/teacher/login', { header: false, originHeader: null });
+  const begun = await mixUp.call('GET', loginPath(), { header: false, originHeader: null });
   assert.equal(begun.status, 302);
   assert.equal((await mixUp.call('GET', '/teacher/callback?state=forged&code=x', { header: false, originHeader: null })).headers.get('Location'), '/ms/class/?signin=expired', 'a forged state is refused');
   world.clock.now += CLASS_TIMES.oauthStateMs + 1;
   const late = new Browser(world);
-  const lateStart = await late.call('GET', '/teacher/login', { header: false, originHeader: null });
+  const lateStart = await late.call('GET', loginPath(), { header: false, originHeader: null });
   world.clock.now += CLASS_TIMES.oauthStateMs + 1;
   const lateState = new URL(lateStart.headers.get('Location')!).searchParams.get('state');
   assert.equal((await late.call('GET', `/teacher/callback?state=${lateState}&code=x`, { header: false, originHeader: null })).headers.get('Location'), '/ms/class/?signin=expired', 'state expires after ten minutes');
@@ -238,9 +299,12 @@ const budgeted = async (world: World, at: number) => {
   world.google.throws = true;
   assert.equal((await signIn(world, new Browser(world))).done.headers.get('Location'), '/ms/class/?signin=unavailable');
   world.google.throws = false;
-  world.env.TEACHER_ALLOWLIST = '@district.org';
-  assert.equal((await teacher.call('GET', '/teacher/me')).status, 401, 'removing a teacher from the allowlist ends their session');
-  world.env.TEACHER_ALLOWLIST = 'teacher@school.org';
+  // The owner suspends an account that breaks the teacher terms (docs/class-space.md, Operations).
+  world.db.sqlite.query('UPDATE teachers SET suspended_at = ? WHERE email = ?').run(START, 'teacher@school.org');
+  assert.equal((await teacher.call('GET', '/teacher/me')).status, 401, 'a suspended account’s sessions end at once');
+  assert.equal((await signIn(world, new Browser(world))).done.headers.get('Location'), '/ms/class/?signin=suspended', 'a suspended account cannot sign in again');
+  world.db.sqlite.query('UPDATE teachers SET suspended_at = NULL WHERE email = ?').run('teacher@school.org');
+  assert.equal((await teacher.call('GET', '/teacher/me')).status, 200, 'lifting the suspension lets the account back in');
   world.clock.now += CLASS_TIMES.teacherSessionMs + 1;
   assert.equal((await teacher.call('GET', '/teacher/me')).status, 401, 'teacher sessions expire after 12 hours');
   const logout = new Browser(world);
@@ -388,7 +452,6 @@ const strangerTeacher = new Browser(world);
 await signIn(world, strangerTeacher, 'kim@district.org');
 assert.equal((await strangerTeacher.call('GET', `/projects/${project.id}`)).status, 404, 'another teacher cannot read the class');
 assert.equal((await strangerTeacher.call('GET', `/teacher/classes/${classId}`)).status, 404);
-world.env.TEACHER_ALLOWLIST = 'teacher@school.org, @district.org';
 
 // Sharing.
 const share = await deviceA.call<ShareCreateResponse>('POST', `/projects/${project.id}/shares`, { json: { versionId: first.body.version.id } });
@@ -466,8 +529,11 @@ const back = new Browser(world);
 assert.equal((await back.call('POST', '/join', { json: { code: card.body.group.code, remember: false, deviceKind: 'chromebook' } })).status, 200, 'unarchiving reopens the class');
 
 // Limits.
-for (let index = 1; index < CLASS_LIMITS.projectsPerGroup; index++) await back.call('POST', '/projects', { json: { name: `Project ${index}` } });
+for (let index = 1; index < CLASS_LIMITS.projectsPerGroup - 1; index++) await back.call('POST', '/projects', { json: { name: `Project ${index}` } });
+const racing = await Promise.all([1, 2].map(index => back.call('POST', '/projects', { json: { name: `Racing ${index}` } })));
+assert.deepEqual(racing.map(reply => reply.status).sort(), [201, 409], 'two devices adding the last project at once cannot pass the limit');
 assert.equal((await back.call('POST', '/projects', { json: { name: 'One too many' } })).status, 409, 'a group keeps at most 12 projects');
+assert.match((await back.call('POST', '/projects', { json: { name: 'One too many' } })).body.error.message, /Open one of them/, 'the limit says what the group can do');
 
 // ---- retention ------------------------------------------------------------------
 {
@@ -506,7 +572,15 @@ assert.equal((await back.call('POST', '/projects', { json: { name: 'One too many
   await member.call('POST', '/join', { json: { code: group.code, remember: true, deviceKind: 'chromebook' } });
   const kept2 = await commit(member, kept.id, 'today', { baseRev: rev });
   assert.equal(kept2.status, 201);
+  // The first automatic save made the project due seven days later; the save on day 9 thins it at once.
+  await retentionWorld.settle();
+  const thinnedOnSave = retentionWorld.db.sqlite.query(`SELECT COUNT(*) AS n FROM versions WHERE project_id = ? AND kind = 'auto'`).get(kept.id) as { n: number };
+  assert(thinnedOnSave.n < 13, 'a project in use is thinned right after it saves');
+  const due = retentionWorld.db.sqlite.query('SELECT thin_after FROM projects WHERE id = ?').get(kept.id) as { thin_after: number };
+  assert.equal(due.thin_after, retentionWorld.clock.now + CLASS_TIMES.versionKeepAllMs, 'the project is next due when its newest automatic save turns seven days old');
+  const scheduledCalls = retentionWorld.db.queries + retentionWorld.bucket.calls;
   await runRetention(retentionWorld.env, retentionWorld.clock.now + 6 * 3_600_000);
+  assert(retentionWorld.db.queries + retentionWorld.bucket.calls - scheduledCalls <= 5, 'a scheduled run with nothing due reads no project');
   const left = retentionWorld.db.sqlite.query('SELECT id, kind FROM versions WHERE project_id = ? ORDER BY created_at').all(kept.id) as { id: string; kind: string }[];
   assert(left.some(row => row.kind === 'manual'), 'named versions are never thinned');
   assert(left.some(row => row.id === kept2.body.version.id), 'the head is never thinned');
@@ -517,7 +591,7 @@ assert.equal((await back.call('POST', '/projects', { json: { name: 'One too many
   assert.equal(automaticOld, windows, 'old automatic versions thin to the newest one per six-hour window');
   const remainingKeys = [...retentionWorld.bucket.objects.keys()].filter(key => key.includes('/versions/'));
   assert.equal(remainingKeys.length, left.length, 'thinned versions’ objects are deleted');
-  assert(![...retentionWorld.bucket.objects.keys()].some(key => key.endsWith(`/assets/${photoId}`)), 'an image no remaining version names is deleted');
+  assert(![...retentionWorld.bucket.objects.keys()].some(key => key.includes(`/assets/${photoId}`)), 'an image no remaining version names is deleted');
   assert.equal(retentionWorld.db.sqlite.query('SELECT COUNT(*) AS n FROM assets WHERE project_id = ?').get(kept.id)!.n, 0, 'its row goes too');
   const storedObjects = [...retentionWorld.bucket.objects.entries()].filter(([key]) => key.includes(`/projects/${kept.id}/`)).reduce((sum, [, item]) => sum + item.bytes.byteLength, 0);
   assert.equal((retentionWorld.db.sqlite.query('SELECT stored_bytes FROM projects WHERE id = ?').get(kept.id) as { stored_bytes: number }).stored_bytes, storedObjects, 'the project counter matches the bytes left in storage');
@@ -530,7 +604,9 @@ assert.equal((await back.call('POST', '/projects', { json: { name: 'One too many
   assert.equal((await member.call('GET', '/projects')).status, 401, 'a deleted class ends its sessions');
   assert.deepEqual((await owner.call('GET', '/teacher/classes')).body.classes, [], 'a deleted class leaves the teacher page');
   const budgetedRun = (at: number) => budgeted(retentionWorld, at);
-  for (let run = 0; run < 10; run++) await budgetedRun(retentionWorld.clock.now);
+  await budgetedRun(retentionWorld.clock.now + PURGE_DELAY_MS - 1);
+  assert([...retentionWorld.bucket.objects.keys()].some(key => key.startsWith(`classes/${room}/`)), 'a deleted class waits five minutes, so saves already under way finish first');
+  await budgetedRun(retentionWorld.clock.now + PURGE_DELAY_MS);
   assert.equal([...retentionWorld.bucket.objects.keys()].filter(key => key.startsWith(`classes/${room}/`)).length, 0, 'every object under the class is deleted');
   for (const table of ['classes', 'groups', 'projects', 'versions', 'assets', 'shares', 'sessions']) {
     const where = table === 'classes' ? 'id' : table === 'versions' || table === 'assets' ? 'project_id' : 'class_id';
@@ -538,15 +614,15 @@ assert.equal((await back.call('POST', '/projects', { json: { name: 'One too many
     assert.equal((retentionWorld.db.sqlite.query(`SELECT COUNT(*) AS n FROM ${table} WHERE ${where} = ?`).get(value) as { n: number }).n, 0, `${table} rows of a deleted class are removed`);
   }
 
-  // A class past its 13-month date is deleted by the hourly job.
+  // A class past its 13-month date is deleted by the scheduled cleanup.
   const aging = (await owner.call('POST', '/teacher/classes', { json: { name: 'Old class' } })).body.class;
   await budgetedRun(aging.deleteAfter - 1);
   assert.equal((retentionWorld.db.sqlite.query('SELECT deleted_at FROM classes WHERE id = ?').get(aging.id) as { deleted_at: number | null }).deleted_at, null, 'a class before its deletion date stays');
   await budgetedRun(aging.deleteAfter);
   const aged = retentionWorld.db.sqlite.query('SELECT deleted_at FROM classes WHERE id = ?').get(aging.id) as { deleted_at: number | null } | null;
-  assert(aged === null || aged.deleted_at !== null, 'a class on its deletion date is deleted by the hourly job');
-  for (let run = 0; run < 3; run++) await budgetedRun(aging.deleteAfter);
-  assert.equal(retentionWorld.db.sqlite.query('SELECT id FROM classes WHERE id = ?').get(aging.id), null, 'its rows are gone after a few runs');
+  assert(aged === null || aged.deleted_at !== null, 'a class on its deletion date is deleted by the scheduled cleanup');
+  await budgetedRun(aging.deleteAfter + PURGE_DELAY_MS);
+  assert.equal(retentionWorld.db.sqlite.query('SELECT id FROM classes WHERE id = ?').get(aging.id), null, 'its rows are gone at the next run');
 }
 
 // ---- teacher limits and deletion of groups --------------------------------------
@@ -564,10 +640,13 @@ assert.equal((await back.call('POST', '/projects', { json: { name: 'One too many
   await member.call('POST', '/join', { json: { code: gone.code, remember: false, deviceKind: 'chromebook' } });
   const doomed = (await member.call<{ project: ProjectSummary }>('POST', '/projects', { json: { name: 'Doomed' } })).body.project;
   await commit(member, doomed.id, 'only');
+  const classBytes = () => (limitsWorld.db.sqlite.query('SELECT stored_bytes FROM classes WHERE id = ?').get(room) as { stored_bytes: number }).stored_bytes;
+  assert(classBytes() > 0, 'a saved project counts toward its class’s storage');
   assert.equal((await owner.call('DELETE', `/teacher/groups/${gone.id}`)).status, 200);
+  assert.equal(classBytes(), 0, 'deleting a group frees its projects’ share of the class’s storage at once');
   await limitsWorld.settle();
   assert.equal((await member.call('GET', '/projects')).status, 401, 'deleting a group ends its sessions');
-  for (let run = 0; run < 5; run++) await runRetention(limitsWorld.env, limitsWorld.clock.now);
+  for (let run = 0; run < 5; run++) await runRetention(limitsWorld.env, limitsWorld.clock.now + PURGE_DELAY_MS);
   assert.equal([...limitsWorld.bucket.objects.keys()].filter(key => key.includes(doomed.id)).length, 0, 'a deleted group’s objects are removed');
   const events = limitsWorld.db.sqlite.query('SELECT action FROM teacher_events').all() as { action: string }[];
   assert(events.some(event => event.action === 'group.delete') && events.some(event => event.action === 'class.create'), 'teacher actions are recorded for incident review');
@@ -591,15 +670,187 @@ assert.equal((await back.call('POST', '/projects', { json: { name: 'One too many
   await limitsWorld.settle();
   let runs = 0;
   while (limitsWorld.db.sqlite.query('SELECT id FROM classes WHERE id = ?').get(room) && runs < 20) {
-    await budgeted(limitsWorld, limitsWorld.clock.now);
+    await budgeted(limitsWorld, limitsWorld.clock.now + PURGE_DELAY_MS);
     runs++;
   }
-  assert(runs < 20, 'a deleted class is purged within a few hourly runs');
+  assert.equal(runs, 1, 'a deleted class with twelve projects is purged in one scheduled run');
   assert.equal([...limitsWorld.bucket.objects.keys()].filter(key => key.startsWith(`classes/${room}/`)).length, 0, 'none of its objects remain');
   assert.equal((limitsWorld.db.sqlite.query('SELECT COUNT(*) AS n FROM versions').get() as { n: number }).n, 0, 'none of its versions remain');
   assert.equal((limitsWorld.db.sqlite.query('SELECT COUNT(*) AS n FROM teacher_events WHERE class_id = ?').get(room) as { n: number }).n, 0, 'its teacher events are deleted with it');
   const columns = limitsWorld.db.sqlite.query("SELECT name FROM pragma_table_info('sessions')").all().map((row: any) => row.name);
   assert(!columns.some((name: string) => /ip|address|agent|email|name/.test(name)), 'sessions keep no address, user agent, or name');
+}
+
+// ---- public sign-up: suspension, account deletion, idle accounts, daily limits ---
+{
+  const open = createWorld();
+  const owner = new Browser(open);
+  await signIn(open, owner, 'owner@school.org');
+  const room = (await owner.call('POST', '/teacher/classes', { json: { name: 'Open room' } })).body.class.id as string;
+  await owner.call('PATCH', `/teacher/classes/${room}`, { json: { shareOutside: true } });
+  const group = (await owner.call<{ group: IssuedGroup }>('POST', `/teacher/classes/${room}/groups`, { json: { name: 'G' } })).body.group;
+  const device = new Browser(open);
+  await device.call('POST', '/join', { json: { code: group.code, remember: true, deviceKind: 'chromebook' } });
+  const item = (await device.call<{ project: ProjectSummary }>('POST', '/projects', { json: { name: 'Shared' } })).body.project;
+  const first = await commit(device, item.id, 'v1');
+  const link = (await device.call<ShareCreateResponse>('POST', `/projects/${item.id}/shares`, { json: { versionId: first.body.version.id } })).body.share;
+  assert.equal(link.scope, 'link');
+  assert.equal((await new Browser(open).call('GET', `/shares/${link.token}`)).status, 200);
+
+  // A suspended teacher's classes stop answering: devices, new joins, and outside links.
+  open.db.sqlite.query('UPDATE teachers SET suspended_at = ? WHERE email = ?').run(open.clock.now, 'owner@school.org');
+  assert.equal((await device.call('GET', '/projects')).status, 401, 'a suspended teacher’s groups are signed out');
+  assert.equal((await new Browser(open).call('POST', '/join', { json: { code: group.code, remember: false, deviceKind: 'ipad' } })).status, 404, 'its cards stop working');
+  assert.equal((await new Browser(open).call('GET', `/shares/${link.token}`)).status, 404, 'its share links stop working');
+  assert.equal((await owner.call('GET', '/teacher/classes')).status, 401, 'and the teacher is signed out');
+  open.db.sqlite.query('UPDATE teachers SET suspended_at = NULL WHERE email = ?').run('owner@school.org');
+  assert.equal((await device.call('GET', '/projects')).status, 200, 'lifting the suspension brings the class back');
+
+  // The daily save limit counts the teacher's saves across classes, and starts over at 00:00 UTC.
+  const today = Math.floor(open.clock.now / DAY);
+  open.db.sqlite.query('UPDATE teachers SET save_day = ?, saves_today = ? WHERE email = ?').run(today, CLASS_LIMITS.savesPerTeacherPerDay - 1, 'owner@school.org');
+  let rev = first.body.project.rev;
+  const last = await commit(device, item.id, 'v2', { baseRev: rev });
+  assert.equal(last.status, 201, 'saves within the limit go through');
+  rev = last.body.project.rev;
+  const lost = await commit(device, item.id, 'stale', { baseRev: rev - 1 });
+  assert.equal(lost.status, 429, 'a save over the limit is refused before anything is stored');
+  const counted = () => (open.db.sqlite.query('SELECT save_day, saves_today FROM teachers WHERE email = ?').get('owner@school.org') as { save_day: number; saves_today: number });
+  assert.deepEqual(counted(), { save_day: today, saves_today: CLASS_LIMITS.savesPerTeacherPerDay });
+  const refused = await commit(device, item.id, 'v3', { baseRev: rev });
+  assert.equal(refused.status, 429, 'the limit refuses further saves today');
+  assert.equal(refused.body.error.code, 'rate_limited');
+  assert.equal(Number(refused.headers.get('Retry-After')), ((today + 1) * DAY - open.clock.now) / 1000, 'it says when saving starts again');
+  const picture = dataUrl('limit');
+  assert.equal((await device.call('PUT', `/projects/${item.id}/assets/${await sha256(picture)}`, { body: picture, contentType: 'text/plain' })).status, 429, 'images count toward the limit too');
+  assert.equal([...open.bucket.objects.keys()].filter(key => key.includes(item.id)).length, 2, 'refused saves store nothing');
+  let pulled = false;
+  const unread = new ReadableStream({ pull(controller) { pulled = true; controller.enqueue(new Uint8Array(1024)); controller.close(); } }, { highWaterMark: 0 });
+  const early = await handleClass(new Request(`${SITE}/ms/api/projects/${item.id}/versions`, {
+    method: 'POST', body: unread, duplex: 'half',
+    headers: {
+      [CLASS_API_HEADER]: '1', Origin: SITE, 'CF-Connecting-IP': '198.51.100.7', 'Content-Type': 'multipart/form-data; boundary=x',
+      Cookie: [...device.cookies].map(([name, value]) => `${name}=${value}`).join('; '),
+    },
+  } as RequestInit), open.env, open.deps());
+  assert.equal(early.status, 429);
+  assert(!pulled, 'a save past the limit is refused before its body is read');
+  const eventCount = () => (open.db.sqlite.query(`SELECT COUNT(*) AS n FROM teacher_events WHERE action = 'project.restore'`).get() as { n: number }).n;
+  const overRestore = await owner.call('POST', `/teacher/projects/${item.id}/restore`, { json: { versionId: first.body.version.id, baseRev: rev } });
+  assert.equal(overRestore.status, 429, 'a restore adds a version, so the limit refuses it too');
+  assert.match(overRestore.body.error.message, /00:00 UTC/, 'and says when restoring works again');
+  open.clock.now = (today + 1) * DAY + 60_000;
+  await device.call('POST', '/join', { json: { code: group.code, remember: true, deviceKind: 'chromebook' } });
+  assert.equal((await commit(device, item.id, 'v3', { baseRev: rev })).status, 201, 'the next UTC day saves again');
+  assert.deepEqual(counted(), { save_day: today + 1, saves_today: 1 });
+  const conflict = await commit(device, item.id, 'v4', { baseRev: rev });
+  assert.equal(conflict.status, 409);
+  assert.equal(counted().saves_today, 1, 'a save that lost a race counts nothing');
+  const restoredNow = await owner.call('POST', `/teacher/projects/${item.id}/restore`, { json: { versionId: first.body.version.id, baseRev: rev + 1 } });
+  assert.equal(restoredNow.status, 200);
+  assert.equal(counted().saves_today, 2, 'a restore counts as a save');
+  assert.equal(eventCount(), 1, 'and is recorded');
+  const staleRestore = await owner.call('POST', `/teacher/projects/${item.id}/restore`, { json: { versionId: first.body.version.id, baseRev: rev } });
+  assert.equal(staleRestore.status, 409);
+  assert.deepEqual([counted().saves_today, eventCount()], [2, 1], 'a restore that lost a race counts and records nothing');
+  // A save that began before 00:00 UTC and lands after a save of the new day counts in the new day.
+  await open.db.batch([countSave(open.db, room, (today + 1) * DAY - 1, versionRecorded(first.body.version.id))]);
+  assert.deepEqual(counted(), { save_day: today + 1, saves_today: 3 }, 'a late save from the day before counts in the new day');
+
+  // Deleting the account deletes every class in it now and erases the account's details.
+  const otherTab = new Browser(open);
+  await signIn(open, otherTab, 'owner@school.org');
+  const second = (await owner.call('POST', '/teacher/classes', { json: { name: 'Second room' } })).body.class.id as string;
+  const ownerId = (await owner.call('GET', '/teacher/me')).body.teacher.id as string;
+  const removed = await owner.call('DELETE', '/teacher/me');
+  assert.equal(removed.status, 200);
+  assert(removed.headers.getSetCookie().some(cookie => cookie.startsWith('mc_teacher=;') && /Max-Age=0/.test(cookie)), 'deleting the account signs this browser out');
+  assert.equal((await otherTab.call('GET', '/teacher/me')).status, 401, 'and every other browser of the account');
+  assert.equal((await device.call('GET', '/projects')).status, 401, 'its groups are signed out');
+  assert.equal((await new Browser(open).call('POST', '/join', { json: { code: group.code, remember: false, deviceKind: 'ipad' } })).status, 404, 'its cards stop working');
+  const erased = open.db.sqlite.query('SELECT google_sub, email, name, terms_version, deleted_at FROM teachers WHERE id = ?').get(ownerId) as Record<string, unknown>;
+  assert.deepEqual(erased, { google_sub: `deleted:${ownerId}`, email: '', name: '', terms_version: null, deleted_at: open.clock.now }, 'the account’s Google ID, email, and name are erased at once');
+  assert.equal((open.db.sqlite.query('SELECT COUNT(*) AS n FROM classes WHERE teacher_id = ? AND deleted_at IS NULL').get(ownerId) as { n: number }).n, 0, 'both classes are deleted');
+  const again = new Browser(open);
+  await signIn(open, again, 'owner@school.org');
+  const fresh = (await again.call('GET', '/teacher/me')).body.teacher;
+  assert.notEqual(fresh.id, ownerId, 'the same Google account can sign up again as a new teacher');
+  assert.deepEqual((await again.call('GET', '/teacher/classes')).body.classes, [], 'with none of the deleted classes');
+  for (let run = 0; run < 3; run++) await budgeted(open, open.clock.now + PURGE_DELAY_MS);
+  for (const id of [room, second]) assert.equal(open.db.sqlite.query('SELECT id FROM classes WHERE id = ?').get(id), null, 'the deleted account’s classes are purged');
+  assert.equal([...open.bucket.objects.keys()].filter(key => key.startsWith(`classes/${room}/`)).length, 0, 'with their objects');
+  assert.equal(open.db.sqlite.query('SELECT id FROM teachers WHERE id = ?').get(ownerId), null, 'then the account row goes');
+  assert.equal((await again.call('DELETE', '/teacher/me', { header: false })).status, 403, 'deleting an account needs the class header');
+
+  // An account with no classes is deleted 13 months after its last sign-in; a suspended one stays closed.
+  const idleAt = open.clock.now;
+  for (const email of ['idle@school.org', 'busy@school.org', 'closed@school.org']) await signIn(open, new Browser(open), email);
+  const busy = new Browser(open);
+  await signIn(open, busy, 'busy@school.org');
+  await busy.call('POST', '/teacher/classes', { json: { name: 'Kept' } });
+  open.db.sqlite.query('UPDATE teachers SET suspended_at = ? WHERE email = ?').run(idleAt, 'closed@school.org');
+  const emails = () => (open.db.sqlite.query('SELECT email FROM teachers ORDER BY email').all() as { email: string }[]).map(row => row.email);
+  await runRetention(open.env, addCalendarMonths(idleAt, TEACHER_IDLE_MONTHS) - 1);
+  assert(emails().includes('idle@school.org'), 'an account stays until 13 months after its last sign-in');
+  await runRetention(open.env, addCalendarMonths(idleAt, TEACHER_IDLE_MONTHS) + 1);
+  assert(!emails().includes('idle@school.org'), 'an idle account with no classes is deleted');
+  assert(emails().includes('closed@school.org'), 'a suspended account stays, so it stays closed');
+  assert(emails().includes('busy@school.org'), 'an account with a class stays until the class is deleted');
+}
+
+// ---- thinning keeps pace with saving, one pass at a time --------------------------
+{
+  const pace = createWorld();
+  const owner = new Browser(pace);
+  await signIn(pace, owner);
+  const room = (await owner.call('POST', '/teacher/classes', { json: { name: 'Pace' } })).body.class.id as string;
+  const group = (await owner.call<{ group: IssuedGroup }>('POST', `/teacher/classes/${room}/groups`, { json: { name: 'G' } })).body.group;
+  const device = new Browser(pace);
+  await device.call('POST', '/join', { json: { code: group.code, remember: true, deviceKind: 'chromebook' } });
+  const item = (await device.call<{ project: ProjectSummary }>('POST', '/projects', { json: { name: 'Busy' } })).body.project;
+  const thinAfter = () => (pace.db.sqlite.query('SELECT thin_after FROM projects WHERE id = ?').get(item.id) as { thin_after: number | null }).thin_after;
+  assert.equal(thinAfter(), null, 'a project with no automatic save is never due');
+  let rev = (await commit(device, item.id, 'named', { kind: 'manual', name: 'Start' })).body.project.rev;
+  assert.equal(thinAfter(), null, 'named versions are never thinned, so they make nothing due');
+  for (let index = 0; index < 8; index++) {
+    pace.clock.now = START + index * 30 * 60_000;
+    rev = (await commit(device, item.id, `a${index}`, { baseRev: rev })).body.project.rev;
+  }
+  assert.equal(thinAfter(), START + CLASS_TIMES.versionKeepAllMs, 'the first automatic save makes the project due seven days later');
+  // Two cleanups at once: only one claims the pass, so the stored-bytes counters stay true.
+  const at = START + CLASS_TIMES.versionKeepAllMs + 5 * 3_600_000;
+  await Promise.all([runRetention(pace.env, at), runRetention(pace.env, at)]);
+  const storedObjects = [...pace.bucket.objects.entries()].filter(([key]) => key.includes(`/projects/${item.id}/`)).reduce((sum, [, entry]) => sum + entry.bytes.byteLength, 0);
+  assert.equal((pace.db.sqlite.query('SELECT stored_bytes FROM projects WHERE id = ?').get(item.id) as { stored_bytes: number }).stored_bytes, storedObjects, 'concurrent cleanups free each byte once');
+  assert.equal((pace.db.sqlite.query('SELECT stored_bytes FROM classes WHERE id = ?').get(room) as { stored_bytes: number }).stored_bytes, storedObjects);
+  assert.equal(thinAfter(), null, 'with every automatic version thinned or the head, nothing is due until the next save');
+  pace.clock.now = at + 60_000;
+  await device.call('POST', '/join', { json: { code: group.code, remember: true, deviceKind: 'chromebook' } });
+  await commit(device, item.id, 'later', { baseRev: rev });
+  assert.equal(thinAfter(), pace.clock.now + CLASS_TIMES.versionKeepAllMs, 'the next automatic save makes it due again');
+  assert.equal(THIN_INTERVAL_MS, 24 * 3_600_000, 'a project is thinned at most once a day');
+
+  // One pass with old versions and an unused image to remove keeps to its budget and finishes.
+  const unused = dataUrl('unused');
+  await device.call('PUT', `/projects/${item.id}/assets/${await sha256(unused)}`, { body: unused, contentType: 'text/plain' });
+  for (let index = 0; index < 6; index++) {
+    pace.clock.now += 20 * 60_000;
+    rev = (await commit(device, item.id, `b${index}`, { baseRev: rev })).body.project.rev;
+  }
+  const passAt = pace.clock.now + CLASS_TIMES.versionKeepAllMs + DAY;
+  const automatic = () => (pace.db.sqlite.query(`SELECT COUNT(*) AS n FROM versions WHERE project_id = ? AND kind = 'auto'`).get(item.id) as { n: number }).n;
+  const autoBefore = automatic();
+  const head = (pace.db.sqlite.query('SELECT head_version_id FROM projects WHERE id = ?').get(item.id) as { head_version_id: string }).head_version_id;
+  const callsBefore = pace.db.queries + pace.bucket.calls;
+  await thinSoon(pace.env, { id: item.id, class_id: room, head_version_id: head }, passAt);
+  const passCalls = pace.db.queries + pace.bucket.calls - callsBefore;
+  assert(passCalls <= THIN_CALLS, `a thinning pass made ${passCalls} calls, more than its ${THIN_CALLS}`);
+  assert(automatic() < autoBefore, 'the pass thinned old automatic versions');
+  assert.equal((pace.db.sqlite.query('SELECT COUNT(*) AS n FROM assets WHERE project_id = ?').get(item.id) as { n: number }).n, 0, 'and deleted the image no version names');
+  assert(thinAfter() === null || thinAfter()! > passAt, 'and set when the project is next due');
+  const leftObjects = [...pace.bucket.objects.entries()].filter(([key]) => key.includes(`/projects/${item.id}/`)).reduce((sum, [, entry]) => sum + entry.bytes.byteLength, 0);
+  assert.equal((pace.db.sqlite.query('SELECT stored_bytes FROM projects WHERE id = ?').get(item.id) as { stored_bytes: number }).stored_bytes, leftObjects, 'the project counter matches what is left in storage');
+  assert.equal((pace.db.sqlite.query('SELECT stored_bytes FROM classes WHERE id = ?').get(room) as { stored_bytes: number }).stored_bytes, leftObjects, 'and so does the class counter');
 }
 
 // ---- a rotated CLASS_SECRET ----------------------------------------------------
@@ -621,4 +872,208 @@ assert.equal((await back.call('POST', '/projects', { json: { name: 'One too many
   assert.equal((await new Browser(rotated).call('POST', '/join', { json: { code: fresh.code!, remember: false, deviceKind: 'chromebook' } })).status, 200, 'a new card works');
 }
 
-console.log('Class space Worker passed: guards, sign-in, cards, sessions, compare-and-swap saves, leases, restore, sharing, archive, retention, and deletion.');
+// ---- the owner's moderation statements, as written in docs/class-space.md -------
+{
+  const docs = readFileSync(new URL('../docs/class-space.md', import.meta.url), 'utf8');
+  const moderation = docs.slice(docs.indexOf('**Moderation.**'), docs.indexOf('**Incidents.**'));
+  const blocks = new Map([...moderation.matchAll(/```sql\n-- ([^:\n]+):[^\n]*\n([\s\S]*?)```/g)].map(([, name, sql]) => [name, sql]));
+  assert.deepEqual([...blocks.keys()], ['Suspend an account', 'Lift a suspension', 'Take one class down'], 'the moderation steps are SQL blocks');
+  const mod = createWorld();
+  const run = (name: string, values: Record<string, string>) =>
+    mod.db.sqlite.exec(Object.entries(values).reduce((sql, [placeholder, value]) => sql.replaceAll(placeholder, value), blocks.get(name)!));
+  const owner = new Browser(mod);
+  await signIn(mod, owner, 'reported@school.org');
+  const room = (await owner.call('POST', '/teacher/classes', { json: { name: 'Reported' } })).body.class.id as string;
+  await owner.call('PATCH', `/teacher/classes/${room}`, { json: { shareOutside: true } });
+  const group = (await owner.call<{ group: IssuedGroup }>('POST', `/teacher/classes/${room}/groups`, { json: { name: 'G' } })).body.group;
+  const device = new Browser(mod);
+  await device.call('POST', '/join', { json: { code: group.code, remember: true, deviceKind: 'chromebook' } });
+  const item = (await device.call<{ project: ProjectSummary }>('POST', '/projects', { json: { name: 'Work' } })).body.project;
+  const saved = await commit(device, item.id, 'v1');
+  const link = (await device.call<ShareCreateResponse>('POST', `/projects/${item.id}/shares`, { json: { versionId: saved.body.version.id } })).body.share;
+
+  run('Suspend an account', { '<address>': 'reported@school.org' });
+  assert.equal((mod.db.sqlite.query('SELECT COUNT(*) AS n FROM sessions').get() as { n: number }).n, 0, 'suspending ends the account’s sessions and its groups’');
+  assert.equal((await owner.call('GET', '/teacher/me')).status, 401, 'a suspended teacher is signed out');
+  assert.equal((await device.call('GET', '/projects')).status, 401, 'and so are its groups');
+  assert.equal((await new Browser(mod).call('POST', '/join', { json: { code: group.code, remember: false, deviceKind: 'ipad' } })).status, 404, 'its cards stop working');
+  assert.equal((await new Browser(mod).call('GET', `/shares/${link.token}`)).status, 404, 'its share links stop working');
+  assert.equal((await signIn(mod, new Browser(mod), 'reported@school.org')).done.headers.get('Location'), '/ms/class/?signin=suspended', 'it cannot sign in');
+  run('Lift a suspension', { '<address>': 'reported@school.org' });
+  assert.equal((await owner.call('GET', '/teacher/me')).status, 401, 'lifting a suspension brings back no session that was open before it');
+  assert.equal((await device.call('GET', '/projects')).status, 401, 'not even a group’s');
+  assert.equal((await signIn(mod, owner, 'reported@school.org')).done.headers.get('Location'), '/ms/class/', 'the teacher signs in again');
+  assert.equal((await device.call('POST', '/join', { json: { code: group.code, remember: true, deviceKind: 'chromebook' } })).status, 200, 'and the group joins again with its card');
+  assert.equal((await new Browser(mod).call('GET', `/shares/${link.token}`)).status, 200, 'its links work again');
+
+  run('Take one class down', { '<class id>': room });
+  assert.equal((await device.call('GET', '/projects')).status, 401, 'a class taken down signs its groups out');
+  assert.equal((await new Browser(mod).call('POST', '/join', { json: { code: group.code, remember: false, deviceKind: 'ipad' } })).status, 404, 'its cards stop working');
+  assert.equal((await new Browser(mod).call('GET', `/shares/${link.token}`)).status, 404, 'its links stop working');
+  assert.deepEqual((await owner.call('GET', '/teacher/classes')).body.classes, [], 'it leaves the teacher page');
+  const takenDown = (mod.db.sqlite.query('SELECT deleted_at FROM classes WHERE id = ?').get(room) as { deleted_at: number }).deleted_at;
+  await runRetention(mod.env, takenDown + PURGE_DELAY_MS);
+  assert.equal(mod.db.sqlite.query('SELECT id FROM classes WHERE id = ?').get(room), null, 'the cleanup erases it five minutes later');
+  assert.equal([...mod.bucket.objects.keys()].filter(key => key.startsWith(`classes/${room}/`)).length, 0, 'with its objects');
+}
+
+// ---- saves racing a deletion or the cleanup ----------------------------------------
+{
+  const race = createWorld();
+  const owner = new Browser(race);
+  await signIn(race, owner);
+  const room = (await owner.call('POST', '/teacher/classes', { json: { name: 'Races' } })).body.class.id as string;
+  const group = (await owner.call<{ group: IssuedGroup }>('POST', `/teacher/classes/${room}/groups`, { json: { name: 'G' } })).body.group;
+  const device = new Browser(race);
+  await device.call('POST', '/join', { json: { code: group.code, remember: true, deviceKind: 'chromebook' } });
+  const item = (await device.call<{ project: ProjectSummary }>('POST', '/projects', { json: { name: 'Race' } })).body.project;
+  const keys = (part: string) => [...race.bucket.objects.keys()].filter(key => key.includes(part));
+  const realPut = race.bucket.put;
+  const realDelete = race.bucket.delete;
+
+  // An image that reaches a project deleted while it was uploading leaves nothing behind.
+  const doomed = (await device.call<{ project: ProjectSummary }>('POST', '/projects', { json: { name: 'Doomed' } })).body.project;
+  const late = dataUrl('late');
+  race.bucket.put = async (key, value, options) => {
+    await realPut(key, value, options);
+    race.db.sqlite.query('UPDATE projects SET deleted_at = ? WHERE id = ?').run(race.clock.now, doomed.id);
+  };
+  const lateReply = await device.call('PUT', `/projects/${doomed.id}/assets/${await sha256(late)}`, { body: late, contentType: 'text/plain' });
+  race.bucket.put = realPut;
+  assert.equal(lateReply.status, 404, 'an image for a project deleted during its upload is refused');
+  assert.deepEqual(keys(doomed.id), [], 'and its object is removed');
+  assert.equal((race.db.sqlite.query('SELECT COUNT(*) AS n FROM assets WHERE project_id = ?').get(doomed.id) as { n: number }).n, 0);
+
+  // A save naming an image that went after the check is refused with the image named, and the head stays.
+  const photo = dataUrl('photo');
+  const photoId = await sha256(photo);
+  assert.equal((await device.call('PUT', `/projects/${item.id}/assets/${photoId}`, { body: photo, contentType: 'text/plain' })).status, 201);
+  race.bucket.put = async (key, value, options) => {
+    await realPut(key, value, options);
+    if (key.includes('/versions/')) race.db.sqlite.query('DELETE FROM assets WHERE project_id = ?').run(item.id);
+  };
+  const vanished = await commit(device, item.id, 'with photo', { baseRev: 0 }, [photoId]);
+  race.bucket.put = realPut;
+  assert.equal(vanished.status, 409);
+  assert.equal(vanished.body.error.code, 'missing_assets', 'a save whose image went meanwhile asks for the image again');
+  assert.deepEqual((vanished.body as unknown as { missing: string[] }).missing, [photoId]);
+  assert.deepEqual(race.db.sqlite.query('SELECT rev, head_version_id FROM projects WHERE id = ?').get(item.id), { rev: 0, head_version_id: null }, 'the head never moves to a version that was not recorded');
+  assert.deepEqual(keys(`/projects/${item.id}/versions/`), [], 'the refused snapshot is removed');
+  assert.equal((await device.call('PUT', `/projects/${item.id}/assets/${photoId}`, { body: photo, contentType: 'text/plain' })).status, 201, 'the app uploads the image again');
+  assert.equal((await commit(device, item.id, 'with photo', { baseRev: 0 }, [photoId])).status, 201, 'and the save goes through');
+  const photoRow = race.db.sqlite.query('SELECT upload_id FROM assets WHERE project_id = ? AND sha256 = ?').get(item.id, photoId) as { upload_id: string };
+  assert.match(photoRow.upload_id, /^[0-9a-f]{16}$/, 'each upload has its own random ID');
+  assert.equal((await device.call('GET', `/projects/${item.id}/assets/${photoId}`)).body, photo, 'the saved image reads back from its own object');
+
+  // The cleanup removes an unused image while the app uploads the same picture again: the new upload survives.
+  const sticker = dataUrl('sticker');
+  const stickerId = await sha256(sticker);
+  await device.call('PUT', `/projects/${item.id}/assets/${stickerId}`, { body: sticker, contentType: 'text/plain' });
+  const [unusedKey] = keys(`/assets/${stickerId}`);
+  race.clock.now += ASSET_GRACE_MS - 1;
+  race.db.sqlite.query('UPDATE projects SET thin_after = ? WHERE id = ?').run(race.clock.now, item.id);
+  await runRetention(race.env, race.clock.now);
+  assert(race.bucket.objects.has(unusedKey), 'an image uploaded within the hour stays, since its save may still be on the way');
+  race.clock.now += 1;
+  race.db.sqlite.query('UPDATE projects SET thin_after = ? WHERE id = ?').run(race.clock.now, item.id);
+  let again: number | null = null;
+  race.bucket.delete = async keysToDelete => {
+    if (again === null && [keysToDelete].flat().includes(unusedKey)) {
+      again = (await device.call('PUT', `/projects/${item.id}/assets/${stickerId}`, { body: sticker, contentType: 'text/plain' })).status;
+    }
+    await realDelete(keysToDelete);
+  };
+  await runRetention(race.env, race.clock.now);
+  race.bucket.delete = realDelete;
+  assert.equal(again, 201, 'an upload that lands while the cleanup removes the unused image is stored');
+  assert(!race.bucket.objects.has(unusedKey), 'the unused object goes');
+  const stickerRow = race.db.sqlite.query('SELECT upload_id FROM assets WHERE project_id = ? AND sha256 = ?').get(item.id, stickerId) as { upload_id: string } | null;
+  assert(stickerRow, 'the new upload’s row stays');
+  assert.equal((await device.call('GET', `/projects/${item.id}/assets/${stickerId}`)).body, sticker, 'and so does its object');
+  assert.equal((await commit(device, item.id, 'with sticker', { baseRev: 1 }, [photoId, stickerId].sort())).status, 201, 'a save can name it');
+}
+
+// ---- a class that keeps failing to purge does not hold up the rest -------------------
+{
+  const stuck = createWorld();
+  const owner = new Browser(stuck);
+  await signIn(stuck, owner);
+  const rooms: string[] = [];
+  for (const name of ['Stuck', 'Fine']) {
+    const room = (await owner.call('POST', '/teacher/classes', { json: { name } })).body.class.id as string;
+    rooms.push(room);
+    for (let groupIndex = 0; groupIndex < 2; groupIndex++) {
+      const group = (await owner.call<{ group: IssuedGroup }>('POST', `/teacher/classes/${room}/groups`, { json: { name: `G${groupIndex}` } })).body.group;
+      const device = new Browser(stuck);
+      await device.call('POST', '/join', { json: { code: group.code, remember: false, deviceKind: 'chromebook' } });
+      for (let projectIndex = 0; projectIndex < 2; projectIndex++) {
+        const item = (await device.call<{ project: ProjectSummary }>('POST', '/projects', { json: { name: `P${projectIndex}` } })).body.project;
+        const art = dataUrl(`${name}-${groupIndex}-${projectIndex}`);
+        const artId = await sha256(art);
+        await device.call('PUT', `/projects/${item.id}/assets/${artId}`, { body: art, contentType: 'text/plain' });
+        let baseRev = 0;
+        for (let save = 0; save < 3; save++) baseRev = (await commit(device, item.id, `s${save}`, { baseRev }, [artId])).body.project.rev;
+      }
+    }
+  }
+  const [stuckRoom, fineRoom] = rooms;
+  for (const room of rooms) assert.equal((await owner.call('DELETE', `/teacher/classes/${room}`)).status, 200);
+  const realList = stuck.bucket.list;
+  stuck.bucket.list = async options => {
+    if (options.prefix.startsWith(`classes/${stuckRoom}/`)) throw new Error('storage unavailable');
+    return realList(options);
+  };
+  const quiet = console.error;
+  console.error = () => undefined;
+  const at = stuck.clock.now + PURGE_DELAY_MS;
+  await budgeted(stuck, at);
+  console.error = quiet;
+  stuck.bucket.list = realList;
+  assert.equal(stuck.db.sqlite.query('SELECT id FROM classes WHERE id = ?').get(fineRoom), null, 'the class behind a failing one is purged in the same run');
+  assert.equal((stuck.db.sqlite.query('SELECT deleted_at FROM classes WHERE id = ?').get(stuckRoom) as { deleted_at: number }).deleted_at, at, 'the failing class goes to the back of the queue');
+  // With storage back, a small budget still finishes the purge over several runs.
+  let runs = 0;
+  let later = at;
+  while (stuck.db.sqlite.query('SELECT id FROM classes WHERE id = ?').get(stuckRoom) && runs < 20) {
+    later += 10 * 60_000;
+    await budgeted(stuck, later, 6);
+    runs++;
+  }
+  assert(runs > 1 && runs < 20, `a class purges across runs on a budget of 6 calls (${runs} runs)`);
+  assert.equal([...stuck.bucket.objects.keys()].filter(key => key.startsWith('classes/')).length, 0, 'every object is gone');
+  for (const table of ['classes', 'groups', 'projects', 'versions', 'assets', 'shares', 'sessions', 'teacher_events']) {
+    const left = (stuck.db.sqlite.query(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
+    assert.equal(left, table === 'sessions' ? (stuck.db.sqlite.query(`SELECT COUNT(*) AS n FROM sessions WHERE kind = 'teacher'`).get() as { n: number }).n : 0, `no ${table} rows are left`);
+  }
+}
+
+// ---- every query finds its rows through an index -------------------------------------
+{
+  const scans = [...queryPlans].flatMap(([sql, plan]) => plan.filter(line => {
+    const scanned = /^SCAN (\S+)/.exec(line)?.[1];
+    return scanned && !/VIRTUAL TABLE|CONSTANT ROW/.test(line) && !plan.includes(`CO-ROUTINE ${scanned}`) && !plan.includes(`MATERIALIZE ${scanned}`);
+  }).map(line => `${line}: ${sql.replace(/\s+/g, ' ').slice(0, 140)}`));
+  assert.deepEqual(scans, [], 'no Worker query reads a whole table');
+  const planOf = (start: string) => {
+    const found = [...queryPlans].find(([sql]) => sql.replace(/\s+/g, ' ').startsWith(start));
+    assert(found, `the tests ran ${start}`);
+    return found[1];
+  };
+  for (const [start, term] of [
+    ['DELETE FROM sessions WHERE rowid IN', 'expires_at<?'],
+    ['DELETE FROM shares WHERE rowid IN (SELECT rowid FROM shares WHERE expires_at', 'expires_at<?'],
+    ['DELETE FROM shares WHERE rowid IN (SELECT rowid FROM shares WHERE revoked_at', 'revoked_at<?'],
+    ['UPDATE classes SET deleted_at = ? WHERE rowid IN', 'delete_after<?'],
+    ['DELETE FROM teachers WHERE rowid IN (SELECT t.rowid FROM teachers t WHERE t.deleted_at > 0', 'deleted_at>?'],
+    ['DELETE FROM teachers WHERE rowid IN (SELECT t.rowid FROM teachers t WHERE t.last_login_at', 'last_login_at<?'],
+    ['SELECT id FROM classes WHERE deleted_at <= ?', 'deleted_at<?'],
+    ['SELECT p.id, p.class_id FROM projects p WHERE p.deleted_at <= ?', 'deleted_at<?'],
+    ['SELECT id, class_id, head_version_id FROM projects WHERE deleted_at IS NULL AND thin_after', 'thin_after<?'],
+  ] as const) {
+    const plan = planOf(start);
+    assert(plan.some(line => line.startsWith('SEARCH') && line.includes(term)), `the cleanup reads due rows by their time: ${start} (${plan.join('; ')})`);
+    assert(!plan.some(line => line.includes('TEMP B-TREE')), `and takes them in index order: ${start}`);
+  }
+}
+
+console.log('Class space Worker passed: guards, sign-in, cards, sessions, compare-and-swap saves, leases, restore, sharing, archive, limits, moderation, races with the cleanup, retention, deletion, and query plans.');

@@ -3,7 +3,7 @@
 // choices, offline retries, a new card, images, leases, share links, and leaving.
 import assert from 'node:assert/strict';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { CLASS_API_HEADER, type IssuedGroup, type ProjectSummary } from '../shared/classProtocol';
+import { CLASS_API_HEADER, CLASS_LIMITS, type IssuedGroup, type ProjectSummary } from '../shared/classProtocol';
 import { handleClass, type ClassEnv } from '../workers/class';
 import { allowAll, createMemoryR2, createSqliteD1 } from '../scripts/class-dev-adapters';
 import { createClassApi } from '../runtime/classSpace/classApi';
@@ -50,7 +50,7 @@ const db = createSqliteD1();
 const bucket = createMemoryR2();
 const env: ClassEnv = {
   DB: db, BUCKET: bucket, CLASS_SECRET: 'sync-test-class-secret-with-at-least-32-characters', GOOGLE_CLIENT_ID: 'client',
-  GOOGLE_CLIENT_SECRET: 'secret', TEACHER_ALLOWLIST: 'teacher@school.org', ALLOWED_ORIGINS: SITE, API_PREFIXES: '/ms/api',
+  GOOGLE_CLIENT_SECRET: 'secret', ALLOWED_ORIGINS: SITE, API_PREFIXES: '/ms/api',
   JOIN_RATE_LIMITER: allowAll(), AUTH_RATE_LIMITER: allowAll(), API_RATE_LIMITER: allowAll(),
 };
 const workerDeps = () => ({
@@ -466,4 +466,30 @@ await a.edit('After leaving');
 await advance(CLASS_SAVE_MAX_WAIT_MS * 2);
 assert.equal(a.net.state.calls.length, afterLeave, 'after Leave group the device makes no class request');
 
-console.log('Class space sync passed: join, save to group, lease, race with fork, both choices, resume, offline retry, new card, images, step and hidden saves, share links, closing a project, a declined open, copies, and leave.');
+// ---- the daily save limit: the device waits until it starts over, then saves ------------
+const f = createDevice('chromebook', createLessonProject('waving-arm'));
+f.sync.start();
+await f.sync.join(group.code, false);
+await f.sync.saveCurrentToGroup();
+await f.render();
+assert.equal(f.sync.getState().status, 'saved');
+const today = Math.floor(clock.now / 86_400_000);
+db.sqlite.query('UPDATE teachers SET save_day = ?, saves_today = ? WHERE id = ?').run(today, CLASS_LIMITS.savesPerTeacherPerDay, 'teacher-1');
+await f.edit('Over the limit');
+await advance(CLASS_SAVE_IDLE_MS);
+await f.settle();
+assert.equal(f.sync.getState().status, 'offline', 'past the daily limit the work is saved on this computer');
+const pausedCalls = f.net.state.calls.length;
+await f.edit('Still over the limit');
+f.sync.retryNow();
+f.sync.hidden();
+await advance(CLASS_SAVE_MAX_WAIT_MS * 2 + CLASS_RETRY_MS[CLASS_RETRY_MS.length - 1]);
+await f.settle();
+assert.equal(f.net.state.calls.length, pausedCalls, 'automatic saves wait for the limit to start over instead of asking again and again');
+await advance((today + 1) * 86_400_000 - clock.now + 1000);
+await f.settle();
+assert.equal(f.sync.getState().status, 'saved', 'after 00:00 UTC the waiting work reaches the class');
+const waited = f.sync.getState().projects.find(item => item.id === f.sync.getState().link?.projectId);
+assert.equal(waited?.rev, f.sync.getState().link?.rev, 'as the group’s newest version');
+
+console.log('Class space sync passed: join, save to group, lease, race with fork, both choices, resume, offline retry, new card, images, step and hidden saves, share links, closing a project, a declined open, copies, leave, and waiting out the daily save limit.');

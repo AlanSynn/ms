@@ -6,6 +6,7 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { PDFDocument } from 'pdf-lib';
+import { CLASS_LIMITS, TEACHER_TERMS_VERSION } from '../../shared/classProtocol';
 import { dismissStartupAnnouncement } from './startupHarness';
 
 const SITE_PATH = process.env.PLAYWRIGHT_SITE_PATH ?? '/';
@@ -69,9 +70,10 @@ test.describe('teacher page', () => {
     await expect(page.getByTestId('teacher-sign-in')).toBeVisible();
   });
 
-  test('signed out, the page offers Google sign-in and says why an earlier sign-in did not finish', async ({ page }) => {
-    await page.goto(`${TEACHER_PATH}?signin=not-allowed`);
-    await expect(page.getByTestId('teacher-notice')).toHaveText('This Google account is not on the teacher list.');
+  test('signed out, the page offers Google sign-in under the teacher terms and says why an earlier sign-in did not finish', async ({ page }) => {
+    await page.goto(`${TEACHER_PATH}?signin=terms`);
+    const notice = page.getByTestId('teacher-notice');
+    await expect(notice).toHaveText('The teacher terms changed. Read them, then sign in again.');
     expect(new URL(page.url()).search, 'the sign-in result leaves the address once shown').toBe('');
     const signInLink = page.getByTestId('teacher-sign-in');
     await expect(signInLink).toHaveText('Sign in with Google');
@@ -79,6 +81,8 @@ test.describe('teacher page', () => {
     const href = new URL((await signInLink.getAttribute('href'))!, page.url());
     expect(href.pathname).toBe(`${SITE_PATH}api/teacher/login`);
     expect(href.searchParams.get('return')).toBe(TEACHER_PATH);
+    expect(href.searchParams.get('terms'), 'signing in accepts the terms version the pages show').toBe(TEACHER_TERMS_VERSION);
+    await expect(page.getByTestId('teacher-sign-in-terms')).toHaveText('Your first sign-in makes your teacher account. By signing in, you agree to the teacher terms. The privacy notice says what a class space keeps.');
     await expect(page.getByTestId('teacher-signed-in')).toHaveCount(0);
     // Nothing on the page comes from another site.
     const external: string[] = [];
@@ -86,6 +90,83 @@ test.describe('teacher page', () => {
     await page.reload();
     await expect(signInLink).toBeVisible();
     expect(external).toEqual([]);
+    await page.goto(`${TEACHER_PATH}?signin=suspended`);
+    await expect(notice).toHaveText('This teacher account is suspended: it cannot sign in, and its group cards and share links do not work.');
+    await expect(notice).toHaveAttribute('data-tone', 'blocker');
+  });
+
+  test('the teacher terms and privacy notice open from sign-in, load nothing from another site, fit a phone, and lead back', async ({ page, baseURL }) => {
+    const origin = new URL(baseURL!).origin;
+    const external: string[] = [];
+    const failed: string[] = [];
+    page.on('request', request => { if (new URL(request.url()).origin !== origin) external.push(request.url()); });
+    // Signed out, the teacher page's own session check answers 401; every page file must load.
+    page.on('response', response => {
+      if (response.status() >= 400 && !new URL(response.url()).pathname.startsWith(`${SITE_PATH}api/`)) failed.push(`${response.status()} ${response.url()}`);
+    });
+    await page.goto(TEACHER_PATH);
+    await page.getByTestId('teacher-sign-in-terms').getByRole('link', { name: 'teacher terms' }).click();
+    await expect(page).toHaveURL(`${origin}${TEACHER_PATH}terms/`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Teacher terms');
+    await expect(page.getByText(/^Last changed [A-Z][a-z]+ \d{1,2}, \d{4}$/)).toBeVisible();
+    await expect(page.getByRole('main')).toContainText(`can save ${CLASS_LIMITS.savesPerTeacherPerDay.toLocaleString('en-US')} versions and new pictures a day`);
+    const footer = page.getByRole('navigation', { name: 'Terms and privacy' });
+    await expect(footer.getByRole('link', { name: 'Teacher terms' })).toHaveAttribute('aria-current', 'page');
+    expect(await page.evaluate(() => document.fonts.check('16px "Atkinson Hyperlegible Next"')), 'the app font loads from the app').toBe(true);
+    await page.getByRole('main').getByRole('link', { name: 'privacy notice' }).click();
+    await expect(page).toHaveURL(`${origin}${TEACHER_PATH}privacy/`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Class space privacy notice');
+    await expect(page.getByRole('heading', { level: 2, name: 'Google user data' })).toBeVisible();
+    await expect(footer.getByRole('link', { name: 'Privacy notice' })).toHaveAttribute('aria-current', 'page');
+    await page.getByRole('banner').getByRole('link', { name: 'Class space' }).click();
+    await expect(page.getByTestId('teacher-sign-in')).toBeVisible();
+    // On a phone and a portrait tablet nothing scrolls sideways, and the header and footer links stay full-size.
+    for (const width of [390, 820]) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const policy of ['terms', 'privacy']) {
+        await page.goto(`${TEACHER_PATH}${policy}/`);
+        const layout = await page.evaluate(() => ({
+          scrollWidth: document.documentElement.scrollWidth,
+          small: Array.from(document.querySelectorAll<HTMLElement>('header a, footer a'))
+            .filter(link => link.getBoundingClientRect().height < 44).map(link => link.textContent?.trim()),
+        }));
+        expect(layout.scrollWidth, `${policy} fits ${width}px`).toBeLessThanOrEqual(width);
+        expect(layout.small, `${policy}: header and footer links are at least 44px tall`).toEqual([]);
+      }
+    }
+    expect(external).toEqual([]);
+    expect(failed).toEqual([]);
+  });
+
+  test('a teacher deletes the account with its classes, behind a confirmation, and is signed out for good', async ({ page, context, baseURL, request }) => {
+    // A teacher of its own, so the other tests keep the seeded one.
+    const made = await request.post(`${process.env.MOTIONCRAFT_CLASS_API}/__dev/teacher`);
+    expect(made.ok()).toBe(true);
+    const { teacherToken, email } = await made.json() as { teacherToken: string; email: string };
+    await context.addCookies([{ name: 'mc_teacher', value: teacherToken, url: baseURL! }]);
+    const className = runName('Spare');
+    await createClass(page, className);
+    await page.getByRole('link', { name: 'All classes' }).click();
+    const account = page.getByTestId('teacher-account');
+    await expect(account.getByRole('heading', { level: 2 })).toHaveText('Teacher account');
+    const remove = account.getByRole('button', { name: 'Delete account' });
+    await expect(remove).toHaveClass(/danger-text/);
+    await remove.click();
+    await expect(confirmDialog(page).getByRole('heading')).toHaveText('Delete your teacher account now?');
+    await expect(confirmDialog(page)).toContainText(`The account ${email} and its class, with every group, project, and saved version, are deleted for good`);
+    await expect(confirmDialog(page).getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(confirmDialog(page)).toHaveCount(0);
+    await expect(page.getByTestId('teacher-class').filter({ hasText: className }), 'Escape changes nothing').toHaveCount(1);
+    await remove.click();
+    await confirmDialog(page).getByRole('button', { name: 'Delete account' }).click();
+    await expect(page.getByTestId('teacher-notice')).toHaveText('Your teacher account was deleted.');
+    await expect(page.getByTestId('teacher-sign-in')).toBeVisible();
+    await expect(page.getByTestId('teacher-signed-in')).toHaveCount(0);
+    // The old sign-in opens nothing, even sent again.
+    await context.addCookies([{ name: 'mc_teacher', value: teacherToken, url: baseURL! }]);
+    await page.reload();
+    await expect(page.getByTestId('teacher-sign-in')).toBeVisible();
   });
 
   test('a teacher creates a class, adds groups, prints cards, replaces a card, and deletes the class', async ({ page, context, baseURL }) => {

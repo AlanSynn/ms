@@ -1,6 +1,7 @@
 # Class space Worker (docs/class-space.md). Owner setup creates the database and
-# bucket and fills database_id; secrets (CLASS_SECRET, GOOGLE_CLIENT_SECRET,
-# TEACHER_ALLOWLIST) are set with `wrangler secret put`, never in this file.
+# bucket and fills database_id; secrets (CLASS_SECRET, GOOGLE_CLIENT_SECRET) are
+# set with `wrangler secret put`, never in this file. Any teacher with a Google
+# account signs up by signing in (docs/adr/2026-12-19-public-class-space.md).
 name = "motioncraft-class"
 main = "index.ts"
 compatibility_date = "2026-07-21"
@@ -13,12 +14,16 @@ routes = [
 GOOGLE_CLIENT_ID = ""
 ALLOWED_ORIGINS = "https://alansynn.com"
 API_PREFIXES = "/ms/api"
+# Calls one cleanup run may make: 40 fits the Workers Free plan's 50 per run;
+# on Workers Paid it can rise to 900 (docs/class-space.md, Cost).
+CLEANUP_CALLS = "40"
 
 [observability]
 enabled = false
 
+# The bounded cleanup (workers/class/retention.ts) runs every ten minutes.
 [triggers]
-crons = ["17 * * * *"]
+crons = ["*/10 * * * *"]
 
 [[d1_databases]]
 binding = "DB"

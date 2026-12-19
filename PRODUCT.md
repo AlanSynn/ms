@@ -22,11 +22,11 @@ Every view (Path, Foundry, Design, Blueprint, Assembly) runs on one project stat
 
 ## Operating Context
 
-Teachers first meet MotionCraft on a static landing page at the site root, which shows the examples, cut sheets, class steps, and privacy notes and opens the app at `app/`. Class sessions with a teacher, shared or personal Chromebooks or iPads, no student accounts. Work is saved to a portable `.motioncraft` project file and reopened at the next class; browser backup is a secondary recovery path. A teacher may instead open a class space (`docs/class-space.md`): the teacher signs in with Google and prints a group card for each student group, and any member continues the group's project on any device with that card, so an absent member, work at home, and a tablet do not lose the thread. Students build with cardboard, a pegboard base, spacers, pins, and clips.
+Teachers first meet MotionCraft on a static landing page at the site root, which shows the examples, cut sheets, class steps, and privacy notes and opens the app at `app/`. Class sessions with a teacher, shared or personal Chromebooks or iPads, no student accounts. Work is saved to a portable `.motioncraft` project file and reopened at the next class; browser backup is a secondary recovery path. A teacher may instead open a class space (`docs/class-space.md`): any teacher signs up by signing in with Google, then prints a group card for each student group, and any member continues the group's project on any device with that card, so an absent member, work at home, and a tablet do not lose the thread. Students build with cardboard, a pegboard base, spacers, pins, and clips.
 
 ## Capabilities and Constraints
 
-Local-first static web app (also packaged with Tauri, and installable to the iPad Home Screen without a service worker). No backend, accounts, cloud sync, analytics, or image recognition, with two narrow exceptions: an explicit feedback form that posts to public GitHub issues, and the opt-in class space (one Worker with D1 and R2, teacher Google sign-in, group cards with no student personal data, class saves beside browser autosave). Runtime UI is English-only. See AGENTS.md sections 1 to 6 for the binding scope.
+Local-first static web app (also packaged with Tauri, and installable to the iPad Home Screen without a service worker). No backend, accounts, cloud sync, analytics, or image recognition, with two narrow exceptions: an explicit feedback form that posts to public GitHub issues, and the opt-in class space (one Worker with D1 and R2, open teacher sign-up with Google, group cards with no student personal data, class saves beside browser autosave). Runtime UI is English-only. See AGENTS.md sections 1 to 6 for the binding scope.
 
 ## Brand Commitments
 

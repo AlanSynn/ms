@@ -24,6 +24,8 @@ export const CLASS_LIMITS = Object.freeze({
   projectNameLength: 80,
   versionNameLength: 80,
   jsonBodyBytes: 64 * 1024,
+  /** Versions and images one teacher's classes may save per UTC day: twice a full day of 40-group classes. */
+  savesPerTeacherPerDay: 20_000,
 });
 
 const HOUR = 3_600_000;
@@ -34,6 +36,8 @@ export const CLASS_TIMES = Object.freeze({
   teacherSessionMs: 12 * HOUR,
   leaseMs: 5 * 60_000,
   shareMs: 14 * DAY,
+  /** An expired or revoked share link's row is erased this long after it ended. */
+  shareKeepMs: 7 * DAY,
   archiveGraceMs: 30 * DAY,
   versionKeepAllMs: 7 * DAY,
   versionThinWindowMs: 6 * HOUR,
@@ -41,6 +45,13 @@ export const CLASS_TIMES = Object.freeze({
 });
 /** A class lives at most 13 calendar months after it was created. */
 export const CLASS_LIFETIME_MONTHS = 13;
+/** A teacher account with no classes is deleted this many calendar months after its last sign-in. */
+export const TEACHER_IDLE_MONTHS = 13;
+/**
+ * The date of the teacher terms (`class/terms/`). The teacher page sends it with sign-in, and the Worker
+ * records it; a page that still shows older terms is sent back to read the new ones.
+ */
+export const TEACHER_TERMS_VERSION = '2026-12-19';
 
 export const DEVICE_KINDS = ['chromebook', 'ipad', 'android-tablet', 'phone', 'windows', 'mac', 'linux', 'other'] as const;
 export type DeviceKind = typeof DEVICE_KINDS[number];
@@ -152,11 +163,16 @@ export const cleanName = (input: unknown, maxLength: number): string | null => {
   return name;
 };
 
+/** The same time of day `months` calendar months later (negative counts back). */
+export const addCalendarMonths = (time: number, months: number) => {
+  const date = new Date(time);
+  date.setUTCMonth(date.getUTCMonth() + months);
+  return date.getTime();
+};
+
 /** The calendar date 13 months after creation, or 30 days after archiving if sooner. */
 export const classDeleteAfter = (createdAt: number, archivedAt: number | null) => {
-  const end = new Date(createdAt);
-  end.setUTCMonth(end.getUTCMonth() + CLASS_LIFETIME_MONTHS);
-  const lifetime = end.getTime();
+  const lifetime = addCalendarMonths(createdAt, CLASS_LIFETIME_MONTHS);
   return archivedAt === null ? lifetime : Math.min(lifetime, archivedAt + CLASS_TIMES.archiveGraceMs);
 };
 

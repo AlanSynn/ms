@@ -1,5 +1,5 @@
 // The class space Worker (docs/class-space.md): same-origin API under
-// `<site base>api/`, one D1 database, one R2 bucket, and an hourly cleanup.
+// `<site base>api/`, one D1 database, one R2 bucket, and a cleanup every ten minutes.
 import { CLASS_API_HEADER, CLASS_LIMITS, CLASS_TIMES, ClassInputError, parseJoinRequest, type JoinResponse, type SessionResponse } from '../../shared/classProtocol';
 import { hmacHex } from './crypto';
 import { finishTeacherLogin, startTeacherLogin } from './google';
@@ -12,9 +12,9 @@ import {
 import { runRetention } from './retention';
 import { createSession, endSession, GROUP_COOKIE, readGroupSession, readTeacherSession } from './sessions';
 import { readShare, readShareAsset, readShareSnapshot } from './shares';
-import { groupProjects, projectSummary } from './store';
+import { groupProjects, OPEN_CLASS_TEACHER, projectSummary, utcDay } from './store';
 import {
-  addGroup, classDetail, codeHash, createClass, deleteClass, deleteGroup, listClasses, newCard, patchClass, renameGroup,
+  addGroup, classDetail, codeHash, createClass, deleteClass, deleteGroup, deleteTeacher, listClasses, newCard, patchClass, renameGroup,
   restoreVersion, revokeShare, signOutClass, teacherLogout, teacherMe,
 } from './teacher';
 
@@ -30,6 +30,7 @@ const join = async (ctx: Ctx) => {
   const request = parseJoinRequest(await readJson(ctx.request, CLASS_LIMITS.jsonBodyBytes));
   const group = await ctx.env.DB.prepare(`SELECT g.id, g.name, g.card_round, c.id AS class_id, c.name AS class_name, c.share_outside
     FROM groups g JOIN classes c ON c.id = g.class_id AND c.archived_at IS NULL AND c.deleted_at IS NULL AND c.delete_after > ?
+    ${OPEN_CLASS_TEACHER}
     WHERE g.code_hash = ?`).bind(ctx.deps.now, await codeHash(ctx.env.CLASS_SECRET, request.code))
     .first<{ id: string; name: string; card_round: number; class_id: string; class_name: string; share_outside: number }>();
   if (!group) return fail('code_not_found', 'Check the code on your group card.', 404);
@@ -91,6 +92,7 @@ const ROUTES: [method: string, pattern: string, route: Route][] = [
   ['GET', '/teacher/callback', finishTeacherLogin],
   ['POST', '/teacher/logout', teacherLogout],
   ['GET', '/teacher/me', teacherMe],
+  ['DELETE', '/teacher/me', deleteTeacher],
   ['GET', '/teacher/classes', listClasses],
   ['POST', '/teacher/classes', createClass],
   ['GET', '/teacher/classes/:id', classDetail],
@@ -144,8 +146,8 @@ export async function handleClass(request: Request, env: ClassEnv, deps: ClassDe
   if (!route) return fail('bad_request', 'Not available.', 405);
   try {
     // An HMAC of the address and the UTC day: a rate key, never stored or logged.
-    const address = request.headers.get('CF-Connecting-IP') || 'local-development';
-    const key = await hmacHex(env.CLASS_SECRET, 'rate', `${Math.floor(deps.now / 86_400_000)}:${address}`);
+    const address = rateAddress(request.headers.get('CF-Connecting-IP') || 'local-development');
+    const key = await hmacHex(env.CLASS_SECRET, 'rate', `${utcDay(deps.now)}:${address}`);
     const limiter = ctx.path === '/join' ? env.JOIN_RATE_LIMITER : navigation ? env.AUTH_RATE_LIMITER : env.API_RATE_LIMITER;
     if (!(await limiter.limit({ key })).success) return fail('rate_limited', 'Wait a minute, then try again.', 429, {}, 60);
     return await route.route(ctx, ...route.params!);
@@ -155,10 +157,34 @@ export async function handleClass(request: Request, env: ClassEnv, deps: ClassDe
   }
 }
 
+/** D1 queries and R2 calls per cleanup run: 40 by default, under the Free plan's 50 per invocation (docs/class-space.md, Cost). */
+export const cleanupCalls = (env: Pick<ClassEnv, 'CLEANUP_CALLS'>) => {
+  const calls = Number(env.CLEANUP_CALLS);
+  return Number.isInteger(calls) && calls >= 20 && calls <= 900 ? calls : 40;
+};
+
+/**
+ * The address a rate limit counts under: an IPv4 address whole, and an IPv6 address by its /64
+ * network, which one client holds whole, so changing addresses inside it changes nothing.
+ */
+export const rateAddress = (address: string) => {
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(address);
+  if (mapped) return mapped[1];
+  if (!address.includes(':')) return address;
+  const halves = address.toLowerCase().split('::');
+  if (halves.length > 2) return address;
+  const groups = (half: string | undefined) => (half ? half.split(':') : []);
+  const head = groups(halves[0]);
+  const tail = groups(halves[1]);
+  const full = halves.length === 2 ? [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail] : head;
+  if (full.length < 4 || full.slice(0, 4).some(group => !/^[0-9a-f]{1,4}$/.test(group))) return address;
+  return `${full.slice(0, 4).map(group => group.replace(/^0+(?=.)/, '')).join(':')}::/64`;
+};
+
 export default {
   fetch: (request: Request, env: ClassEnv, context: { waitUntil(promise: Promise<unknown>): void }) =>
     handleClass(request, env, defaultDeps(promise => context.waitUntil(promise))),
   scheduled: (_controller: unknown, env: ClassEnv, context: { waitUntil(promise: Promise<unknown>): void }) => {
-    context.waitUntil(runRetention(env, Date.now()));
+    context.waitUntil(runRetention(env, Date.now(), cleanupCalls(env)));
   },
 };

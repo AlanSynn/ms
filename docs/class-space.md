@@ -1,17 +1,17 @@
 # Class space
 
-Status: active, implemented locally; not deployed. Owner decision 2026-12-18 ([ADR](adr/2026-12-18-class-space.md)).
+Status: active, implemented locally; not deployed. Owner decisions 2026-12-18 ([ADR](adr/2026-12-18-class-space.md)) and 2026-12-19, public sign-up ([ADR](adr/2026-12-19-public-class-space.md)).
 
-A teacher opens a class space so that a student group can continue one project on any device: when a member is absent, at home, or on a tablet. The class space is opt-in. A build without `VITE_CLASS_SPACE=1` contains none of it. A device that never joined a group or signed in as a teacher makes no class request. A teacher who never opens a class space keeps the account-free, file-first flow in [Classroom return](classroom-return-ux.md).
+A teacher opens a class space so that a student group can continue one project on any device: when a member is absent, at home, or on a tablet. The class space is opt-in. A build without `VITE_CLASS_SPACE=1` contains none of it. A device that never joined a group or signed in as a teacher makes no class request. A teacher who never opens a class space keeps the account-free, file-first flow in [Classroom return](classroom-return-ux.md). The class space is a public service: any teacher signs up by signing in with Google, which accepts the teacher terms and privacy notice.
 
 ## How a class uses it
 
 **Teacher**
-1. On the teacher page (`<site base>class/`), sign in with Google, create a class, and add groups.
+1. On the teacher page (`<site base>class/`), sign in with Google (the first sign-in makes the teacher account), create a class, and add groups.
 2. Print the group cards PDF: one card per group, with its QR code and 8-character code.
 3. During class, see each group's last save time and device. Download any saved version to open it in MotionCraft, or restore an earlier one as the group's newest version.
 4. If a card leaks, issue a new card for that group; every device signed in with the old code is signed out. "Sign out all devices" ends every group session in the class.
-5. At the end of the term, export every group's project as `.motioncraft` files, then archive or delete the class.
+5. At the end of the term, export every group's project as `.motioncraft` files, then archive or delete the class. Delete account deletes every class and the account at once.
 
 **Students**
 - **Absent member.** Any member opens Getting Started, chooses **Group card**, and types the code (or scans the QR code). The group's latest save opens, and work saves to the class.
@@ -29,7 +29,7 @@ A teacher opens a class space so that a student group can continue one project o
 | Database | D1 `motioncraft-class` | Teachers, classes, groups, sessions, projects, versions, assets, shares, and teacher events (schema in `workers/class/migrations/`). |
 | Objects | R2 `motioncraft-class` | `classes/<class>/projects/<project>/versions/<version>.json.gz` and `classes/<class>/projects/<project>/assets/<sha256>`. |
 | App runtime | `runtime/classSpace/`, `components/classSpace/` | Session, sync engine, views, and the class link of each local project, loaded on demand (see App). `workers/classSpaceWorker.ts` encodes, gzips, and decodes off the main thread. |
-| Teacher page | `class/` (`vite.class.config.ts`) | A small separate page built into `dist/class/` by `scripts/build-class-page.ts`, only for a class space site build (see Teacher page). |
+| Teacher page | `class/` (`vite.class.config.ts`) | A small separate page built into `dist/class/` by `scripts/build-class-page.ts`, only for a class space site build, with the static teacher terms and privacy notice beside it (`class/policies.ts`; see Teacher page). |
 
 The API shares the app's origin, so sessions are first-party HttpOnly cookies and there is no CORS. In development, `vite preview` and the dev server proxy `<site base>api/` to a local Worker when `MOTIONCRAFT_CLASS_API` names it.
 
@@ -37,7 +37,7 @@ The Worker never interprets project content. It checks sizes, formats, and image
 
 ## Identity and sessions
 
-**Teachers.** The teacher page links to `GET <api>/teacher/login`. The Worker redirects to Google's authorization endpoint with:
+**Teachers.** The teacher page links to `GET <api>/teacher/login?return=<page>&terms=<TEACHER_TERMS_VERSION>`. A link without the current terms version goes back to the page with `?signin=terms` (before any `#` place on the page). A newer version is accepted from the day before its date, so pages released before the Worker that knows their terms still sign teachers in, and the version the page showed is the one recorded (Operations). Otherwise the Worker redirects to Google's authorization endpoint with:
 - the `openid email profile` scopes;
 - a random `state` and `nonce`, held in a signed 10-minute cookie;
 - PKCE (S256).
@@ -47,10 +47,14 @@ The callback exchanges the code at Google's token endpoint, using the client sec
 - the audience is the configured client;
 - the token is unexpired;
 - the nonce matches;
-- the email is verified;
-- the email matches `TEACHER_ALLOWLIST` (exact addresses, or `@domain` entries).
+- the email is verified.
 
-The ID token comes straight from Google's token endpoint over TLS, so its signature is not checked separately (OpenID Connect Core 3.1.3.7). The Worker stores the Google account ID, email, and display name.
+The ID token comes straight from Google's token endpoint over TLS, so its signature is not checked separately (OpenID Connect Core 3.1.3.7). Any account that passes these checks signs in, and the first sign-in makes the teacher account. Every sign-in stores the Google account ID, the email in lowercase, the display name, and the terms version accepted with its time (`terms_version`, `terms_accepted_at`). A suspended account goes back to the page with `?signin=suspended`.
+
+**Teacher accounts.**
+- **Delete account** (`DELETE /teacher/me`) runs one batch: it ends every session of the account's classes and of the account, revokes their share links, marks their projects and the classes deleted, and erases the account's Google account ID (replaced by `deleted:<id>`), email, name, and terms. The cleanup then purges the classes, and the account row once they are gone. Signing in again later makes a new account.
+- **Suspension** (`teachers.suspended_at`, set by the owner with the Moderation statements in Operations, which also end the account's sessions and its groups'). Teacher sessions, group sessions, joins, share links, project reads, and new classes all check the teacher row for `suspended_at IS NULL` and `deleted_at IS NULL`, so everything of the account stops at its next request, and sign-in is refused. The idle cleanup keeps a suspended row, so the account stays closed. Lifting a suspension lets the teacher sign in again and groups join again with their cards; no session from before the suspension comes back.
+- **Idle accounts.** An account with no classes is erased 13 months after its last sign-in (`TEACHER_IDLE_MONTHS`).
 
 **Group cards.**
 - A code has 8 characters from `23456789ABCDEFGHJKMNPQRSTUVWXYZ`, 31 characters with no 0, O, 1, I, or L. That gives 31^8 ≈ 8.5 × 10^11 codes.
@@ -74,10 +78,12 @@ The ID token comes straight from Google's token endpoint over TLS, so its signat
 - Every API request except the two OAuth redirects must carry `X-MotionCraft-Class: 1`. A cross-site page cannot send that header without a CORS preflight, and the Worker answers no preflight.
 - An `Origin` header, when present, must be one of `ALLOWED_ORIGINS`.
 - GET requests change nothing.
-- Built-in rate limits key on an HMAC of the client address and the UTC day. The address itself is never stored or logged:
+- Built-in rate limits key on an HMAC of the client network and the UTC day: an IPv4 address whole, and an IPv6 address by its /64, which one client holds whole. The address itself is never stored or logged:
   - group-code tries: 60 per minute per network, enough for a class of 30 behind one school address;
   - teacher sign-in: 20 per minute;
   - everything else: 600 per minute.
+- Each save (a version, a new image, or a teacher's restore) is counted against its teacher's day in the same D1 batch that records it, and only if it was recorded (`teachers.save_day`, `saves_today`). Past `CLASS_LIMITS.savesPerTeacherPerDay` (20,000) saves by one teacher's classes on one UTC day, a save gets 429 `rate_limited` with `retryAfter` up to 00:00 UTC before its body is read. The app keeps saving on the computer and starts no automatic class save until that time; a student's own Save now still tries.
+- Limits on classes, groups, and projects are checked inside the insert itself, so two requests at once cannot pass them.
 
 ## Protocol
 
@@ -92,7 +98,7 @@ The API base is `<site base>api` (`/ms/api` on alansynn.com). Bodies are JSON un
 | `POST /projects` `{name}` | group | Creates an empty group project (revision 0). |
 | `GET /projects/{id}` | group, teacher | Returns one project summary. |
 | `POST /projects/{id}/assets/missing` `{ids}` | group | Returns which image hashes the server does not have. |
-| `PUT /projects/{id}/assets/{sha256}` (text body: `data:image/…`) | group | Stores an image after checking its hash and size. |
+| `PUT /projects/{id}/assets/{sha256}` (text body: `data:image/…`) | group | Stores an image after checking its hash and size, as an object of its own upload (`assets/<sha256>.<upload id>`). |
 | `GET /projects/{id}/assets/{sha256}` | group, teacher | Returns an image (immutable, cacheable). |
 | `POST /projects/{id}/versions` (multipart: `meta`, `snapshot`) | group | Commits a version. Returns 201, or 409 with the current head. |
 | `GET /projects/{id}/versions` | group, teacher | Lists versions, newest first. |
@@ -102,12 +108,13 @@ The API base is `<site base>api` (`/ms/api` on alansynn.com). Bodies are JSON un
 | `DELETE /projects/{id}/lease` `{deviceId}` | group | Releases this device's lease. |
 | `POST /projects/{id}/shares` `{versionId}` | group | Creates a read-only share link for a version. |
 | `GET /shares/{token}`, `…/snapshot`, `…/assets/{sha256}` | per share scope | Read a shared version. |
-| `GET /teacher/login`, `GET /teacher/callback` | anyone | Google sign-in redirects. |
+| `GET /teacher/login?return=&terms=`, `GET /teacher/callback` | anyone | Google sign-in redirects. Login needs the current terms version. |
 | `POST /teacher/logout`, `GET /teacher/me` | teacher | End or read the teacher session. |
+| `DELETE /teacher/me` | teacher | Deletes the account: every class now, every session, and the Google account ID, email, and name. |
 | `GET /teacher/classes`, `POST /teacher/classes` `{name}` | teacher | List or create classes. |
 | `GET /teacher/classes/{id}` | teacher | Returns the class, its groups with card codes, their projects, and its share links. |
 | `PATCH /teacher/classes/{id}` `{name?, archived?, shareOutside?}` | teacher | Renames, archives or unarchives, or allows outside sharing. |
-| `DELETE /teacher/classes/{id}` | teacher | Deletes the class and every object under it now. |
+| `DELETE /teacher/classes/{id}` | teacher | Deletes the class now: its sessions and links end, and the cleanup erases its rows and objects (Retention). |
 | `POST /teacher/classes/{id}/groups` `{name}` | teacher | Adds a group with a new card. |
 | `PATCH /teacher/groups/{id}` `{name}`, `DELETE /teacher/groups/{id}` | teacher | Renames a group, or deletes it with its projects. |
 | `POST /teacher/groups/{id}/card` | teacher | Issues a new card and ends the group's sessions. |
@@ -129,9 +136,11 @@ The API base is `<site base>api` (`/ms/api` on alansynn.com). Bodies are JSON un
   - `snapshotId`: the SHA-256 of the uncompressed snapshot;
   - `snapshotBytes`, `assetIds`, `parentVersionId`, `deviceId`, `deviceKind`, `appVersion`, and an optional `name`.
 - The `snapshot` field is the gzip of the snapshot that `encodeVersion` writes, with images replaced by `motionsmith-asset:<sha256>`.
-- Every listed image must already belong to the project.
-- The Worker writes the gzip object first. It then runs one D1 batch: insert the version only if the project revision still equals `baseRev`, and advance the head under the same condition. If the condition fails, the version is not recorded, the object is deleted, and the response is 409 with the head.
-- A `fork` is the losing side of a race. It is recorded without the condition and never becomes the head.
+- Every listed image must already belong to the project; otherwise the answer is 409 `missing_assets` with the `missing` list, and the app uploads those images and commits again.
+- The Worker writes the gzip object first. It then runs one D1 batch: insert the version only if the project revision still equals `baseRev` and every listed image is still stored, then advance the head only to that recorded version. If the revision moved, the version is not recorded, the object is deleted, and the response is 409 with the head. If an image went between the check and the batch (the cleanup removes images no version names), the response is 409 `missing_assets`.
+- A `fork` is the losing side of a race. It is recorded without the revision condition and never becomes the head.
+
+**Images.** Each upload writes its own object, and records it in the same batch that adds its bytes and counts the save, only while the project is live. An upload that lost to another upload of the same picture, or that reached a project deleted meanwhile, deletes its own object. So the cleanup, which deletes an image's row and then its object, can never remove the object of a later upload of the same picture.
 
 **Limits.**
 
@@ -146,6 +155,7 @@ The API base is `<site base>api` (`/ms/api` on alansynn.com). Bodies are JSON un
 | Projects per group | 12 |
 | Stored bytes per project | 200 MiB |
 | Stored bytes per class | 1 GiB |
+| Saves (versions and images) per teacher per UTC day | 20,000 |
 | Class, group, and project names | 60, 60, and 80 characters |
 
 ## App
@@ -162,8 +172,8 @@ The API base is `<site base>api` (`/ms/api` on alansynn.com). Bodies are JSON un
 
 `<site base>class/` (`class/`). The look is DESIGN.md "Teacher page". The page loads nothing from another site, has no analytics, and shares the protocol, the request client (`createClassRequest` in `runtime/classSpace/classApi.ts`), and the encoding worker's decoding with the app.
 
-- **Build.** `scripts/build-class-page.ts` runs after the landing page (which clears `dist` of everything but the app) and builds the page only when `VITE_CLASS_SPACE=1`, the build is not Tauri, and the app sits under `dist/app`. `scripts/check-feedback-boundary.mjs` fails a build without the flag that has `dist/class`, and a class space site build without `dist/class/index.html` or whose page loads from another site. A class space build's landing page links the teacher page and says what a class stores ([Teacher landing page](landing-page.md)).
-- **Sign-in.** Sign in with Google is a link to `<api>teacher/login?return=<this page>`. When sign-in does not finish, the Worker returns `?signin=` with `cancelled`, `expired`, `rejected`, `unavailable`, or `not-allowed`. The page says why once and removes it from the address. A 401 from any request returns to sign-in with "Your sign-in ended."
+- **Build.** `scripts/build-class-page.ts` runs after the landing page (which clears `dist` of everything but the app) and builds the page only when `VITE_CLASS_SPACE=1`, the build is not Tauri, and the app sits under `dist/app`. After the Vite build it writes the teacher terms and privacy notice to `dist/class/terms/` and `dist/class/privacy/` (`class/policies.ts`). `scripts/check-feedback-boundary.mjs` fails a build without the flag that has `dist/class`, and a class space site build that lacks the teacher page or either policy page, whose pages load from another site, or whose policy pages run a script. A class space build's landing page links the teacher page and says what a class stores ([Teacher landing page](landing-page.md)).
+- **Sign-in.** Sign in with Google is a link to `<api>teacher/login?return=<this page>&terms=<TEACHER_TERMS_VERSION>`. Below it: "Any teacher can sign in. The first sign-in makes your teacher account. By signing in, you agree to the teacher terms and the privacy notice", with both linked; the footer links them too. When sign-in does not finish, the Worker returns `?signin=` with `cancelled`, `expired`, `rejected`, `unavailable`, `terms`, or `suspended`. The page says why once and removes it from the address. A 401 from any request returns to sign-in with "Your sign-in ended."
 - **Classes.** The list, Create class (30 per teacher), Rename, and both deletion dates: 13 months after creation at the latest, or 30 days after archiving.
 - **Groups and cards.**
   - Add group (40 per class): the field says "Leave out student names", and the new code shows on screen.
@@ -182,6 +192,8 @@ The API base is `<site base>api` (`/ms/api` on alansynn.com). Bodies are JSON un
   - Export projects saves every group's newest version as `<group>/<project>.motioncraft` in one stored zip (`class/zip.ts`, UTF-8 names, no zip64).
   - Archive (asks first) and Unarchive.
   - Delete class asks first, naming what is deleted.
+- **Teacher account.** Below the class list, Delete account asks first, naming how many classes go with it, then signs out.
+- **Teacher terms and privacy notice.** Two static pages (`class/policies.ts`) in the teacher page's chrome, with no script. Every number on them comes from `shared/classProtocol.ts`, and the date at the top is `TEACHER_TERMS_VERSION`. To change either page, edit `class/policies.ts` and set `TEACHER_TERMS_VERSION` to the day of the change: every teacher then accepts the new text at the next sign-in, and a teacher page still open sends the old version and is asked to sign in again. `tests/class-policies.test.ts` checks the numbers, the date, the links, and the controls the pages name. The privacy notice names exactly what the database keeps; update it with any schema change.
 
 ## Saving and syncing in the app
 
@@ -210,42 +222,49 @@ The API base is `<site base>api` (`/ms/api` on alansynn.com). Bodies are JSON un
 
 ## Retention and deletion
 
-- An hourly Cron Trigger does bounded work, staying within the Free plan's 10 ms CPU and 50 queries per invocation:
-  - deletes expired sessions;
-  - deletes share links that expired or were revoked more than 7 days ago;
-  - deletes classes past their deletion date;
-  - thins versions.
+- A Cron Trigger every ten minutes does bounded work: at most `CLEANUP_CALLS` D1 queries and R2 calls a run, 40 by default (the Free plan allows 50 per invocation), on rows found through indexes, a page at a time:
+  - deletes expired sessions, and share links 7 days after they expired or were revoked (`CLASS_TIMES.shareKeepMs`), up to 5,000 of each a run;
+  - marks classes past their deletion date deleted;
+  - deletes the row of a deleted account once its classes are gone, and an account with no classes 13 months after its last sign-in, unless it is suspended;
+  - purges classes and projects deleted at least five minutes earlier, so a save that was already running when the class was deleted cannot leave an object behind; a deleted class goes as one R2 prefix, then its rows, over as many runs as a big class needs;
+  - thins the projects that are due.
+  - A class or project whose purge fails (a storage error, say) goes to the back of the queue, so it never holds up the rest, and is tried again at a later run.
 - **Thinning.**
   - Versions younger than seven days stay.
   - Older automatic versions keep the newest one per six-hour window.
   - The head, manual, fork, and restored versions, and versions that a live share link names, are never thinned.
-  - Images no longer named by any version of the project are deleted.
+  - Images no longer named by any version of the project are deleted, once they are an hour old (`ASSET_GRACE_MS`): a save naming a new image may still be on its way.
+  - The check and the delete run in one D1 batch, for versions and for images, so a restore, a new share link, or a save naming an image either lands first and keeps it, or finds it gone. Objects are deleted after their rows.
+  - A project records when it next has automatic versions old enough to thin (`projects.thin_after`, indexed with `deleted_at`), so a run reads only due projects, however many there are. A save that finds its project due thins it right after answering (`waitUntil`). A pass first claims the project with one conditional update that moves `thin_after` a day ahead, so two passes never count the same bytes. A pass makes at most 7 calls (`THIN_CALLS`) and removes at most 1,000 versions and 1,000 images; a project with more is due again a day later.
+- `tests/class-worker.test.ts` checks the query plan of every statement the Worker runs: none reads a whole table, and the cleanup reads due rows by their due time, in index order.
 - **Deletion dates.**
   - A class is deleted 30 days after the teacher archives it, and at most 13 months after it was created; the teacher page shows both dates.
   - Archiving ends the class's sessions, and unarchiving within the 30 days restores the class.
-  - Deleting a class removes its R2 prefix and every row, immediately.
-- **Backups.** D1 Time Travel keeps 7 days on the Free plan. R2 objects are immutable until deleted.
+  - Deleting a class or group, or the account, ends its sessions and links at once; the cleanup erases its objects and rows from five minutes later.
+- **Backups.** D1 Time Travel keeps 7 days on the Free plan and 30 days on Workers Paid. R2 objects are immutable until deleted and are not versioned, so an erased object is gone.
 
 ## Privacy
 
 | Stored | Not stored |
 | --- | --- |
-| Teacher Google account ID, email, and display name; class and group names; project content including drawings and imported images; version times and device kinds; SHA-256 hashes of session tokens | Student names, emails, birthdays, photos, accounts, analytics, advertising identifiers, location, and client addresses (Cloudflare's rate limiter sees an address only transiently) |
+| Teacher Google account ID, email, and display name, account and last sign-in times, accepted terms version and time, and the day's save count; class and group names and settings; project and version names and content, including drawings and imported images; version times, device kinds, and app versions; the random device ID of the editing lease; SHA-256 hashes of session and share tokens; teacher actions (`teacher_events`) | Student names, emails, birthdays, photos, accounts, analytics, advertising identifiers, location, and client addresses (Cloudflare's rate limiter counts under a daily keyed hash and sees an address only transiently) |
 
 - Drawings and imported images can be personal data: a photo of a face, for example. The teacher page reminds teachers.
 - Group names are written by the teacher, and the field says to leave out student names.
-- **Before a pilot:** this list is not legal advice.
-  - Write a privacy notice (landing page), a deletion request procedure, and an incident procedure, and have them reviewed.
+- The privacy notice at `<site base>class/privacy/` says this to teachers, and the teacher terms at `class/terms/` set the rules (Teacher page).
+- **Before launch:** this list is not legal advice.
+  - Have the teacher terms and privacy notice reviewed. Both send questions to the public GitHub issues; a private contact address for privacy requests is worth adding.
   - In the United States, the amended COPPA Rule took effect on 2025-06-23, with compliance required by 2026-04-22. School authorization was not codified; the FTC continues its existing guidance for educational use only.
   - Under FERPA, the class space acts as a school official, and a district may ask for a data protection agreement.
   - In Korea, PIPA requires a legal guardian's consent for children under 14.
-  - Check with the IRB when the pilot is part of research.
+  - The terms ask teachers to follow their school's rules for student work and to get any permission those rules require.
+  - Teachers anywhere can sign up. D1 and R2 are created with Cloudflare's Eastern North America location hint (`--location enam`, a hint rather than a guarantee), which the privacy notice does not yet name; a district outside North America may ask about transfers.
 
 ## Threat model
 
 | Threat | Mitigation |
 | --- | --- |
-| Guessing a group code | 31^8 codes. Rate limits of 60 tries per minute per network. Codes are stored only as an HMAC. A leaked card is replaced by issuing a new one. |
+| Guessing a group code | 31^8 codes. Rate limits of 60 tries per minute per network (an IPv6 network counts as its /64). Codes are stored only as an HMAC. A leaked card is replaced by issuing a new one. Many networks at once (a botnet) are not limited together; a global failed-join budget or longer codes would be the next step. |
 | A stolen session cookie | HttpOnly, path-scoped, SameSite=Lax cookies, with only a hash stored. Session lifetimes are short. Teachers can end every session. |
 | Cross-site request forgery | A required custom header, the Origin check, SameSite=Lax cookies, and GET requests that change nothing. |
 | A group reading another group's work | Every project route checks that the session's group owns the project, or that the teacher owns its class. Objects sit under class and project prefixes. |
@@ -253,62 +272,98 @@ The API base is `<site base>api` (`/ms/api` on alansynn.com). Bodies are JSON un
 | Poisoned images | The Worker recomputes each image's SHA-256 before storing it. Images are scoped per project. |
 | Oversized or flooding uploads | Size limits on bodies and per-project and per-class storage. Rate limits. Free-tier usage alerts. |
 | Leaking content in logs | Observability is off, the Worker logs no bodies or codes, and responses carry `Cache-Control: no-store`, except immutable images. |
-| Sign-in mix-up | The OAuth state, nonce, and PKCE checks, the audience and issuer checks, verified email, and the allowlist. |
+| Sign-in mix-up | The OAuth state, nonce, and PKCE checks, the audience and issuer checks, and verified email. |
+| Abuse by a signed-up account (illegal content, file hosting, spam links) | The terms forbid it. Per-teacher limits on classes, groups, projects, bytes, and saves a day bound what it can store and cost. Share links open only in the class unless the teacher allows outside links, and expire after 14 days. The owner suspends the account or deletes a class (Operations), which stops its sessions, cards, links, and reads at the next request. |
+| Mass sign-ups | The sign-in rate limit (20 a minute per network). A new account is one database row until it makes a class, and an account with no classes is erased 13 months after its last sign-in. |
+| One account exhausting the service | The daily save limit per teacher, and Workers Paid for public use, where the limit caps one account's extra cost (Cost). |
 
 ## Cost
 
-| Resource (Free plan) | Pilot estimate per day | Allowance |
-| --- | --- | --- |
-| Worker requests | about 4,100 | 100,000 per day |
-| D1 rows written | about 8,200 (including indexes) | 100,000 per day |
-| D1 rows read | well under 1% | 5,000,000 per day |
-| R2 writes | about 17,600 per month | 1,000,000 per month |
-| R2 storage | about 0.25 GB | 10 GB-month |
+Estimates, not measurements. A **busy lesson** is 8 groups saving once a minute for 45 minutes: 360 saves.
 
-The estimate assumes 5 classes of 8 groups, two 45-minute lessons a week, 30 open devices, at most one save per minute, and all five classes on the same day.
+- Each automatic save writes about 6 D1 rows: the version with its two indexes, the project, the class's byte count, and the teacher's day count. D1 counts index writes as rows written. Thinning later deletes most automatic versions, about 3 rows each, so a save costs about 9 rows over its life: about 3,300 rows per busy lesson, plus joins, leases, and images.
+- Each save is one R2 write, and about two Worker requests.
 
-- The 10 ms CPU limit per invocation is the risk to watch. Measure it on a staging deployment before a pilot. Moving to Workers Paid ($5/month) is the owner's decision. The heaviest request hashes an image of up to 8 MiB; SHA-256 of 8 MiB took 3.7 ms in Bun on an Apple M1 Pro (measured 2026-12-18), so the Worker hashes the body as it arrived and answers a repeated upload before reading it.
-- Since 2026-09-01, D1 queries on the Free plan fail for the rest of the day once the account passes the daily row limits. The app then keeps saving on the computer and shows `Saved on this computer`.
-- One cleanup run makes at most 50 D1 queries and R2 calls together, the Free plan's D1 limit per invocation; the tests check this on a full class.
-- The account already has an R2 subscription, so usage beyond the free allowance is billed. Set a budget alert before deployment.
+| Resource | Per busy lesson | Workers Free (per day, all teachers) | Workers Paid ($5/month, included per month) |
+| --- | --- | --- | --- |
+| D1 rows written | about 3,300 | 100,000: about 30 lessons | 50 million: about 15,000 lessons, then $1 per million rows |
+| Worker requests | about 720 | 100,000: about 130 lessons | 10 million: about 13,000 lessons |
+| R2 writes | 360 | 1 million a month: about 2,700 lessons | the same, then $4.50 per million |
+| CPU per request | | 10 ms | 30 s by default |
+
+- **Free is for testing only.** About 30 busy lessons a day across all teachers fit, and one teacher at the daily save limit writes about 180,000 rows, more than the whole day's allowance. Since 2026-09-01, D1 queries on the Free plan fail for the rest of the day once the account passes the daily row limits; the app then keeps saving on the computer and shows `Saved on this computer`.
+- **Paid for public use.** The included rows cover about 500 busy lessons a day. One teacher at the daily limit adds at most about $0.27 a day: about 180,000 rows ($0.18) and 20,000 R2 writes ($0.09). Paid also lifts the 10 ms CPU limit, which the heaviest request (hashing an 8 MiB image: 3.7 ms in Bun on an Apple M1 Pro, measured 2026-12-18) comes close to.
+- One cleanup run makes at most `CLEANUP_CALLS` D1 queries and R2 calls together: 40 by default, under the Free plan's 50 per invocation. On Workers Paid (1,000 per invocation) it can rise to 900 in `wrangler.toml`. The tests check the budget on a full class, on a run with nothing due (5 calls or fewer), and on a class that takes several runs with a budget of 6.
+- The account already has an R2 subscription, so usage beyond the free allowance is billed. Set budget alerts before launch.
 
 ## Operations
 
 Owner setup, once. Run every command from the repository root with Wrangler 4.112 or newer. Each step changes the account, so do it deliberately.
 
-1. Create a Google OAuth client (Web application). Add the redirect URI `https://alansynn.com/ms/api/teacher/callback`, and later `https://motionsmith.org/api/teacher/callback`.
-2. Create the database and the bucket:
-   - `bunx wrangler@4.112.0 d1 create motioncraft-class`. Put the database ID in `workers/class/wrangler.toml`.
-   - `bunx wrangler@4.112.0 r2 bucket create motioncraft-class`. Choose the location hint for the pilot's jurisdiction.
-3. Apply the schema: `bunx wrangler@4.112.0 d1 migrations apply motioncraft-class --remote --config workers/class/wrangler.toml`.
+1. Set up Google sign-in in the Google Cloud console (Google Auth Platform):
+   - **Branding:** app name MotionCraft, a support email, the home page `https://alansynn.com/ms/`, the privacy policy `https://alansynn.com/ms/class/privacy/`, the terms of service `https://alansynn.com/ms/class/terms/`, and the authorized domain `alansynn.com`, verified in Google Search Console by an owner or editor of the project. The home page links the privacy notice in a class space build.
+   - **Audience:** user type External, then Publish app, so the status is In production.
+   - **Data access:** only `openid`, `email`, and `profile`. They are not sensitive, so no scope review or security assessment applies.
+   - **Brand verification:** without it, the consent screen shows only the domain; submit it to show the app name and logo.
+   - **Clients:** a Web application client with the redirect URI `https://alansynn.com/ms/api/teacher/callback`, and later `https://motionsmith.org/api/teacher/callback`.
+2. Create the database and the bucket in Eastern North America:
+   - `bunx wrangler@4.112.0 d1 create motioncraft-class --location enam`. Put the database ID in `workers/class/wrangler.toml`.
+   - `bunx wrangler@4.112.0 r2 bucket create motioncraft-class --location enam`.
+3. Apply the schema (every file in `workers/class/migrations/`, in order): `bunx wrangler@4.112.0 d1 migrations apply motioncraft-class --remote --config workers/class/wrangler.toml`.
 4. Set the secrets through Wrangler's prompt, never in chat or files:
-   - `CLASS_SECRET` (at least 32 random bytes), `GOOGLE_CLIENT_SECRET`, and `TEACHER_ALLOWLIST`;
+   - `CLASS_SECRET` (at least 32 random bytes) and `GOOGLE_CLIENT_SECRET`;
    - each with `bunx wrangler@4.112.0 secret put <NAME> --config workers/class/wrangler.toml`.
    - `GOOGLE_CLIENT_ID` and `ALLOWED_ORIGINS` are plain variables in `wrangler.toml`.
-5. Deploy: run `bunx wrangler@4.112.0 deploy --config workers/class/wrangler.toml` once with `--dry-run`, then without it. Check that the route `alansynn.com/ms/api/*` is attached.
-6. Set the repository variable `VITE_CLASS_SPACE` to `1`. The tag workflow passes it to the release build; an unset variable builds without the class space. Then smoke-check the release: sign in, create a class, add a group, print its card, join from two browsers, save, conflict, and restore.
-7. Set a Cloudflare budget alert, and check usage weekly during a pilot.
+5. Deploy: run `bunx wrangler@4.112.0 deploy --config workers/class/wrangler.toml` once with `--dry-run`, then without it. Check that the route `alansynn.com/ms/api/*` is attached. When the teacher terms change, release the pages (the tag build) before the Worker: the Worker accepts a newer terms version from the day before its date, but an older page against a newer Worker sends every teacher back to read terms the page does not show.
+6. Move the account to Workers Paid before the class space is announced (Cost), and raise `CLEANUP_CALLS` in `wrangler.toml` if the cleanup falls behind.
+7. Set the repository variable `VITE_CLASS_SPACE` to `1`. The tag workflow passes it to the release build; an unset variable builds without the class space. Then smoke-check the release: open the teacher terms and privacy notice, sign in, create a class, add a group, print its card, join from two browsers, save, conflict, restore, and Delete account with a test Google account.
+8. Set Cloudflare budget alerts, and check D1, Worker, and R2 usage weekly.
+
+**Moderation.** Reports arrive through the public GitHub issues. After checking a report, copy the block, fill in the address (in lower case, as the class space keeps it) or the class ID, save it to a file, and run it with `bunx wrangler@4.112.0 d1 execute motioncraft-class --remote --config workers/class/wrangler.toml --file <file>`. `tests/class-worker.test.ts` runs these blocks as written here.
+
+```sql
+-- Suspend an account: it cannot sign in, its sessions end now, and its cards, share links, and reads stop.
+UPDATE teachers SET suspended_at = CAST(strftime('%s', 'now') AS INTEGER) * 1000 WHERE email = '<address>' AND suspended_at IS NULL;
+DELETE FROM sessions WHERE kind = 'teacher' AND subject_id IN (SELECT id FROM teachers WHERE email = '<address>');
+DELETE FROM sessions WHERE class_id IN (SELECT c.id FROM classes c JOIN teachers t ON t.id = c.teacher_id WHERE t.email = '<address>');
+```
+
+```sql
+-- Lift a suspension: the teacher signs in again, and groups join again with their cards.
+UPDATE teachers SET suspended_at = NULL WHERE email = '<address>';
+```
+
+```sql
+-- Take one class down: its sessions, cards, and links stop now, and the cleanup erases it five minutes later.
+UPDATE classes SET deleted_at = CAST(strftime('%s', 'now') AS INTEGER) * 1000 WHERE id = '<class id>' AND deleted_at IS NULL;
+UPDATE projects SET deleted_at = CAST(strftime('%s', 'now') AS INTEGER) * 1000 WHERE class_id = '<class id>' AND deleted_at IS NULL;
+UPDATE shares SET revoked_at = CAST(strftime('%s', 'now') AS INTEGER) * 1000 WHERE class_id = '<class id>' AND revoked_at IS NULL;
+DELETE FROM sessions WHERE class_id = '<class id>';
+```
+
+Suspension ends the account's sessions, so lifting it never brings back a session that was open before (for a compromised account, the intruder's).
 
 **Incidents.**
 - A leaked card: issue a new card.
-- A compromised teacher account: remove the address from `TEACHER_ALLOWLIST`; its sessions stop working at their next request. The account could read its classes' card codes, so issue new cards for those groups.
+- A compromised teacher account: suspend it (Moderation); its sessions stop at their next request. The account could read its classes' card codes, so issue new cards for those groups once the teacher has secured the Google account and the suspension is lifted.
 - A leaked `CLASS_SECRET`: set a new one. Sessions are stored as plain hashes and continue, but every card stops working (its lookup hash and box use the secret), so every group needs a new card; the class page shows no code until then.
-- Lost data: restore D1 with Time Travel (7 days); R2 objects are immutable.
-- A deletion request: the teacher deletes the class, or the owner deletes the rows and prefix.
+- Lost data: restore D1 with Time Travel (7 days on Free, 30 on Paid); R2 objects are immutable and not versioned.
+- A deletion request: the teacher chooses Delete class or Delete account. A teacher who cannot sign in: after confirming the request came from the account's address, the owner runs the statements of `deleteTeacher` (`workers/class/teacher.ts`). A student or parent: the teacher deletes the group or the class; the class space holds no student identity to look up.
 
 ## Local development and tests
 
 - `bun run test:class` (part of `bun run test`) runs the Worker against an in-memory D1 adapter (`bun:sqlite`, the same SQLite dialect) and an in-memory R2 bucket (`scripts/class-dev-adapters.ts`).
 - To run it in workerd with local D1 and R2, from `workers/class/`:
   - `bunx wrangler@4.112.0 d1 migrations apply DB --local --env development --persist-to <state dir>`;
-  - `bunx wrangler@4.112.0 dev --local --env development --port 8799 --persist-to <state dir> --test-scheduled --var CLASS_SECRET:<32+ characters> --var GOOGLE_CLIENT_SECRET:local --var TEACHER_ALLOWLIST:<address>`;
+  - `bunx wrangler@4.112.0 dev --local --env development --port 8799 --persist-to <state dir> --test-scheduled --var CLASS_SECRET:<32+ characters> --var GOOGLE_CLIENT_SECRET:local`;
   - Google sign-in cannot finish locally, so seed a teacher row and a teacher session (the SHA-256 of a 43-character token) with `wrangler d1 execute --local`, and send the token as the `mc_teacher` cookie;
   - send `Host: 127.0.0.1:4173` (as the app's preview proxy does): the Worker builds the Google redirect URI from its own origin and refuses origins outside `ALLOWED_ORIGINS`;
-  - `GET http://127.0.0.1:8799/__scheduled?cron=17+*+*+*+*` runs the hourly cleanup.
+  - `GET http://127.0.0.1:8799/__scheduled?cron=*/10+*+*+*+*` runs the cleanup.
 - `scripts/class-dev-server.ts` serves the real Worker code through the same adapters. To try the app locally:
   - `bun scripts/class-dev-server.ts --port 8788 --origin http://127.0.0.1:4173 --seed <file>` writes a teacher session, a class, and two groups with their card codes to `<file>`;
   - build with `VITE_CLASS_SPACE=1 bun run build`, then run `MOTIONCRAFT_CLASS_API=http://127.0.0.1:8788 bun run preview` and open `/app/`.
-- To try the teacher page locally, add the seed's `teacherToken` as the `mc_teacher` cookie for the preview origin and open `/class/`. `vite --config vite.class.config.ts` serves the page alone (port 1422), proxying `<site base>api/` to `MOTIONCRAFT_CLASS_API`.
+- To try the teacher page locally, add the seed's `teacherToken` as the `mc_teacher` cookie for the preview origin and open `/class/`. `vite --config vite.class.config.ts` serves the page alone (port 1422), with the terms and privacy notice at `terms/` and `privacy/`, proxying `<site base>api/` to `MOTIONCRAFT_CLASS_API`.
+- `POST /__dev/teacher` on the dev server (never on the Worker) makes another teacher with a one-day session and returns `{ teacherToken, email }`; the browser test of Delete account uses it so the seeded teacher stays.
 - `bun run test:browser:class` builds a class space build, starts the local Worker, and runs two files:
   - `tests/browser/class-space.spec.ts`: two browser contexts are two devices of one group;
   - `tests/browser/class-teacher.spec.ts`: the teacher page, signed in with the seed's session.
@@ -330,6 +385,21 @@ Filled in as checks run; see the commit trailers for exact commands and results.
   - a group's work: an iPad's save shown with its device, Download of the newest version as a project file, Versions and Restore, Export projects as a zip, Revoke for a share link, and Sign out all devices;
   - the landing page's Class space link.
   - Passed; the teacher and two-device flows also passed three times in parallel. At 390 px and 820 px wide the page does not scroll sideways (screenshots checked by eye).
+- 2026-12-19, Worker suite after public sign-up (same in-memory D1 and R2):
+  - sign-in terms (the current version, a newer one from the day before, malformed dates refused, the `#class=` place kept), Delete account, and suspension and its lifting with the Moderation SQL as written above;
+  - the daily save limit: refused before the body is read, restores counted, a stale restore or a lost race counted nothing, a late save counted in the new day;
+  - the project, group, and class limits under concurrent requests, group deletion freeing class bytes, per-upload image objects, and saves racing a deletion or the cleanup;
+  - the cleanup budget (a full class, a run with nothing due in 5 calls or fewer, a budget of 6 over several runs, a purge that keeps failing set aside), IPv6 rate keys by /64, and the query plan of every statement (no full table scan).
+  - Passed. Each of nine deliberate Worker faults (among them dropping the head's image check, one object per image, and counting the limit after the body) and two app faults made a suite fail.
+- 2026-12-19, app sync engine: after a 429 with `retryAfter`, automatic class saves waited until 00:00 UTC while Save now still tried, and the next save landed. Passed.
+- 2026-12-19, workerd (Wrangler 4.112.0 `dev --local`, local D1 and R2), with migrations 0001 and 0002 applied:
+  - a sign-in without the terms, or with a malformed date, went back with `?signin=terms`;
+  - images were stored as per-upload objects and read back through the project and a share link; a version naming an image not stored got `missing_assets`; one of two concurrent saves won;
+  - the day's count was exactly the 7 recorded saves, and an account at 19,999 took one image and was then refused with `retryAfter` for an image and a version; deleting a group took its bytes off the class;
+  - Delete account erased the Google ID, email, and name; the Moderation SQL run with `d1 execute --file` ended the teacher's and the group's sessions and refused the card, and lifting it brought no session back;
+  - four cleanup runs purged a deleted class and a deleted account to zero rows and zero objects.
+  - Passed.
+- 2026-12-19, Chromium (`bun run test:browser:class`): sign-in under the teacher terms, the terms and privacy notice (nothing from another site, fit at 390 px, lead back), Delete account, and the teacher and two-device flows: 7 passed, and the 2 absence checks skip by design in a class space build. `tests/browser/landing.spec.ts`: 23 passed on `/ms/` builds with and without the class space. Bundle budgets passed: core JS 204,571 bytes gzip without the class space and 204,909 with it, of 205,000.
 
 Not yet verified:
 - Safari, Firefox, and a real iPad, for the app and the teacher page;

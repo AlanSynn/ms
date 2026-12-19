@@ -1,17 +1,19 @@
-// The teacher's classes, newest first, archived ones last, and Create class.
+// The teacher's classes, newest first, archived ones last, Create class, and the
+// teacher account itself, which the teacher can delete with every class in it.
 import { useCallback, useEffect, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
-import { CLASS_LIMITS, type ClassSummary } from '../shared/classProtocol';
+import { CLASS_LIMITS, type ClassSummary, type TeacherInfo } from '../shared/classProtocol';
 import { errorText, formatDate, plural } from './format';
 import { ActionLine, NameForm, type PageTools } from './ui';
 import { useAction } from './useAction';
 
-export const ClassList = ({ tools }: { tools: PageTools }) => {
+export const ClassList = ({ tools, teacher }: { tools: PageTools; teacher: TeacherInfo }) => {
   const { api, onError } = tools;
   const [classes, setClasses] = useState<ClassSummary[] | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [name, setName] = useState('');
   const { busy, message, run } = useAction(onError);
+  const account = useAction(onError);
 
   const load = useCallback(async () => {
     try {
@@ -31,6 +33,24 @@ export const ClassList = ({ tools }: { tools: PageTools }) => {
       const created = await api.createClass(className);
       setName('');
       location.hash = `class=${created.id}`;
+    });
+  };
+
+  const deleteAccount = () => {
+    const count = classes?.length ?? 0;
+    tools.confirm({
+      title: 'Delete your teacher account now?',
+      // The header shows only the name, and two Google accounts can share one; the email says which account goes.
+      body: <p>{count
+        ? `The account ${teacher.email} and ${count === 1 ? 'its class' : `its ${count} classes`}, with every group, project, and saved version, are deleted for good, and cards and share links stop working. Choose Export projects in each class first to keep a copy.`
+        : `The account ${teacher.email} is deleted for good.`} You can sign in again later to make a new account.</p>,
+      action: 'Delete account',
+      working: 'Deleting…',
+      danger: true,
+      run: () => account.run('delete', async () => {
+        await api.deleteAccount();
+        tools.signedOut('Your teacher account was deleted.');
+      }),
     });
   };
 
@@ -67,6 +87,19 @@ export const ClassList = ({ tools }: { tools: PageTools }) => {
         canSubmit={busy === null && !full && Boolean(name.trim())} submit={busy === 'create' ? 'Creating…' : 'Create class'}
         hint={full ? `A teacher can have ${CLASS_LIMITS.classesPerTeacher} classes. Delete one to make another.` : undefined} />
       <ActionLine message={message} />
+    </section>
+    <section className="section-block" aria-labelledby="account-title" data-testid="teacher-account">
+      <h2 id="account-title">Teacher account</h2>
+      <div className="row">
+        <div className="row-main">
+          <strong>Delete account</strong>
+          <span className="row-meta">Deletes your account and every class in it now.</span>
+        </div>
+        <div className="row-actions">
+          <button type="button" className="button danger-text" disabled={account.busy !== null || !classes} onClick={deleteAccount}>Delete account</button>
+        </div>
+      </div>
+      <ActionLine message={account.message} testId="teacher-account-status" />
     </section>
   </>;
 };

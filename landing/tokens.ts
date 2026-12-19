@@ -19,3 +19,7 @@ export const chromeTokens = (indexHtml: string, css: string, source = 'landing/l
   visit(css);
   return `:root{${[...used].sort().map(name => `${name}:${declarations.get(name)};`).join('')}}`;
 };
+
+/** The app's font (index.html) for a static page beside the app; `href` is the font file, relative to that page. */
+export const appFontFace = (href: string) => "@font-face{font-family:'Atkinson Hyperlegible Next';font-style:normal;font-weight:200 800;font-display:swap;"
+  + `src:url('${href}') format('woff2')}`;

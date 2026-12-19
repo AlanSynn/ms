@@ -4,7 +4,7 @@ import { isSha256, isShareToken, type ShareInfo, type ShareScope } from '../../s
 import { sha256Hex } from './crypto';
 import { fail, immutable, json, type Ctx } from './http';
 import { readGroupSession, readTeacherSession } from './sessions';
-import { assetKey, VERSION_COLUMNS, versionSummary, type VersionRow } from './store';
+import { OPEN_CLASS_TEACHER, storedAssetKey, VERSION_COLUMNS, versionSummary, type VersionRow } from './store';
 
 type ShareRow = {
   class_id: string; project_id: string; version_id: string; scope: ShareScope; expires_at: number; share_outside: number;
@@ -18,6 +18,7 @@ const openShare = async (ctx: Ctx, token: string): Promise<{ share: ShareRow; sc
   const share = await ctx.env.DB.prepare(`SELECT s.class_id, s.project_id, s.version_id, s.scope, s.expires_at, c.share_outside,
       c.name AS class_name, p.name AS project_name, g.name AS group_name, c.teacher_id
     FROM shares s JOIN classes c ON c.id = s.class_id AND c.deleted_at IS NULL AND c.archived_at IS NULL
+    ${OPEN_CLASS_TEACHER}
     JOIN projects p ON p.id = s.project_id AND p.deleted_at IS NULL JOIN groups g ON g.id = p.group_id
     WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ?`).bind(await sha256Hex(token), ctx.deps.now).first<ShareRow>();
   if (!share) return gone();
@@ -59,6 +60,7 @@ export const readShareAsset = async (ctx: Ctx, token: string, sha256: string) =>
   if (opened instanceof Response) return opened;
   const ids = JSON.parse(opened.version.asset_ids) as string[];
   if (!isSha256(sha256) || !ids.includes(sha256)) return fail('not_found', 'Image not found.', 404);
-  const object = await ctx.env.BUCKET.get(assetKey(opened.share.class_id, opened.share.project_id, sha256));
+  const key = await storedAssetKey(ctx.env.DB, opened.share.class_id, opened.share.project_id, sha256);
+  const object = key ? await ctx.env.BUCKET.get(key) : null;
   return object ? immutable(object.body, 'text/plain; charset=utf-8') : fail('not_found', 'Image not found.', 404);
 };

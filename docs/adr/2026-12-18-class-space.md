@@ -1,6 +1,6 @@
 # Class space: group cards, teacher sign-in, and class saves
 
-Status: accepted by the owner on 2026-12-18 (all eight recommendations adopted).
+Status: accepted by the owner on 2026-12-18 (all eight recommendations adopted). On 2026-12-19, [Public class space](2026-12-19-public-class-space.md) superseded decisions 3 and 7 (the allowlist and the research check) and amended 5 and 6.
 Protocol, data, and operations: [Class space](../class-space.md).
 
 ## Context

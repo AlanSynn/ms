@@ -149,6 +149,8 @@ figcaption { max-width: 15rem; margin-top: .625rem; color: var(--ms-muted); font
 .mechanism a { display: inline-flex; align-items: center; min-height: 44px; }
 .privacy { display: grid; gap: 1rem; margin-top: 1.5rem; list-style: none; color: var(--ms-text-soft); }
 .privacy strong { color: var(--ms-ink); }
+.privacy-links { display: flex; flex-wrap: wrap; gap: 0 1.5rem; margin-top: 1rem; }
+.privacy-links a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 650; }
 
 .site-footer { border-top: 1px solid var(--ms-line); color: var(--ms-muted); font-size: .9375rem; }
 .footer-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1.5rem; padding-top: 1rem; padding-bottom: 1rem; }

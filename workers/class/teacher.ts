@@ -7,9 +7,11 @@ import {
 } from '../../shared/classProtocol';
 import { hmacHex, openText, sealText } from './crypto';
 import { clearCookie, fail, json, readJson, type Ctx } from './http';
-import { purgeSoon } from './retention';
 import { endSession, readTeacherSession, TEACHER_COOKIE, type TeacherSession } from './sessions';
-import { loadProject, loadVersion, PROJECT_SELECT, projectSummary, teacherEvent, type ProjectRow } from './store';
+import {
+  countSave, loadProject, loadVersion, PROJECT_SELECT, projectSummary, savesLeftToday, secondsToNextSaveDay, teacherEvent, versionRecorded,
+  type ProjectRow, type Recorded,
+} from './store';
 
 type ClassRow = {
   id: string; name: string; created_at: number; archived_at: number | null; delete_after: number; share_outside: number;
@@ -54,6 +56,28 @@ export const teacherLogout = async (ctx: Ctx) => {
   return json({}, 200, {}, [clearCookie(ctx, TEACHER_COOKIE)]);
 };
 
+/**
+ * Deletes the teacher account and every class in it now: their sessions, cards, and links end,
+ * and the account's Google account ID, email, and name are erased at once. The cleanup then
+ * purges the classes' rows and objects, and the account row once no class is left.
+ */
+export const deleteTeacher = (ctx: Ctx) => withTeacher(ctx, async teacher => {
+  const db = ctx.env.DB;
+  const now = ctx.deps.now;
+  const owned = 'SELECT id FROM classes WHERE teacher_id = ?';
+  await db.batch([
+    db.prepare(`DELETE FROM sessions WHERE class_id IN (${owned})`).bind(teacher.id),
+    db.prepare(`UPDATE shares SET revoked_at = ? WHERE revoked_at IS NULL AND class_id IN (${owned})`).bind(now, teacher.id),
+    db.prepare(`UPDATE projects SET deleted_at = ? WHERE deleted_at IS NULL AND class_id IN (${owned})`).bind(now, teacher.id),
+    db.prepare('UPDATE classes SET deleted_at = ? WHERE teacher_id = ? AND deleted_at IS NULL').bind(now, teacher.id),
+    db.prepare(`DELETE FROM sessions WHERE kind = 'teacher' AND subject_id = ?`).bind(teacher.id),
+    // The Google ID gives way, so the same Google account can sign up again as a new teacher.
+    db.prepare(`UPDATE teachers SET google_sub = 'deleted:' || id, email = '', name = '', terms_version = NULL,
+      terms_accepted_at = NULL, deleted_at = ? WHERE id = ?`).bind(now, teacher.id),
+  ]);
+  return json({ deleted: true }, 200, {}, [clearCookie(ctx, TEACHER_COOKIE)]);
+});
+
 export const listClasses = (ctx: Ctx) => withTeacher(ctx, async teacher => {
   const rows = (await ctx.env.DB.prepare(`SELECT c.id, c.name, c.created_at, c.archived_at, c.delete_after, c.share_outside,
       (SELECT COUNT(*) FROM groups g WHERE g.class_id = c.id) AS group_count
@@ -61,17 +85,25 @@ export const listClasses = (ctx: Ctx) => withTeacher(ctx, async teacher => {
   return json({ classes: rows.map(classSummary) });
 });
 
+const classRecorded = (classId: string): Recorded => ({ sql: 'EXISTS (SELECT 1 FROM classes WHERE id = ?)', values: [classId] });
+
 export const createClass = (ctx: Ctx) => withTeacher(ctx, async teacher => {
   const name = parseNameRequest(await readJson(ctx.request, CLASS_LIMITS.jsonBodyBytes), CLASS_LIMITS.classNameLength, 'class');
-  const count = await ctx.env.DB.prepare('SELECT COUNT(*) AS n FROM classes WHERE teacher_id = ? AND deleted_at IS NULL').bind(teacher.id).first<{ n: number }>();
-  if (Number(count?.n ?? 0) >= CLASS_LIMITS.classesPerTeacher) return fail('quota_exceeded', `You can keep ${CLASS_LIMITS.classesPerTeacher} classes. Delete one first.`, 409);
   const id = ctx.deps.uuid();
   const now = ctx.deps.now;
-  await ctx.env.DB.batch([
-    ctx.env.DB.prepare(`INSERT INTO classes (id, teacher_id, name, created_at, delete_after) VALUES (?, ?, ?, ?, ?)`)
-      .bind(id, teacher.id, name, now, classDeleteAfter(now, null)),
-    teacherEvent(ctx.env.DB, teacher.id, id, 'class.create', null, now),
+  const db = ctx.env.DB;
+  // The insert itself checks that the account is still open and under the limit, so two requests at once cannot pass it.
+  const [inserted] = await db.batch([
+    db.prepare(`INSERT INTO classes (id, teacher_id, name, created_at, delete_after)
+        SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM teachers WHERE id = ? AND suspended_at IS NULL AND deleted_at IS NULL)
+          AND (SELECT COUNT(*) FROM classes WHERE teacher_id = ? AND deleted_at IS NULL) < ?`)
+      .bind(id, teacher.id, name, now, classDeleteAfter(now, null), teacher.id, teacher.id, CLASS_LIMITS.classesPerTeacher),
+    teacherEvent(db, teacher.id, id, 'class.create', null, now, classRecorded(id)),
   ]);
+  if (inserted.meta.changes !== 1) {
+    const open = await db.prepare('SELECT 1 AS open FROM teachers WHERE id = ? AND suspended_at IS NULL AND deleted_at IS NULL').bind(teacher.id).first();
+    return open ? fail('quota_exceeded', `You can keep ${CLASS_LIMITS.classesPerTeacher} classes. Delete one first.`, 409) : signedOut();
+  }
   return json({ class: classSummary({ id, name, created_at: now, archived_at: null, delete_after: classDeleteAfter(now, null), share_outside: 0, group_count: 0 }) }, 201);
 });
 
@@ -143,15 +175,14 @@ export const deleteClass = (ctx: Ctx, classId: string) => withTeacher(ctx, async
   if (!row) return noClass();
   const db = ctx.env.DB;
   const now = ctx.deps.now;
-  // The class disappears and its sessions and links end now; the hourly job
-  // then removes its rows and objects in bounded steps.
+  // The class disappears and its sessions and links end now; the scheduled cleanup
+  // then removes its rows and objects in bounded steps (retention.ts).
   await db.batch([
     db.prepare('UPDATE classes SET deleted_at = ? WHERE id = ?').bind(now, classId),
     db.prepare('DELETE FROM sessions WHERE class_id = ?').bind(classId),
     db.prepare('UPDATE projects SET deleted_at = ? WHERE class_id = ? AND deleted_at IS NULL').bind(now, classId),
     db.prepare('UPDATE shares SET revoked_at = ? WHERE class_id = ? AND revoked_at IS NULL').bind(now, classId),
   ]);
-  ctx.deps.waitUntil(purgeSoon(ctx.env, now));
   return json({ deleted: true });
 });
 
@@ -172,18 +203,23 @@ export const addGroup = (ctx: Ctx, classId: string) => withTeacher(ctx, async te
   const row = await ownedClass(ctx, teacher, classId);
   if (!row) return noClass();
   const name = parseNameRequest(await readJson(ctx.request, CLASS_LIMITS.jsonBodyBytes), CLASS_LIMITS.groupNameLength, 'group');
+  const full = () => fail('quota_exceeded', `A class can have ${CLASS_LIMITS.groupsPerClass} groups.`, 409);
   const count = await ctx.env.DB.prepare('SELECT COUNT(*) AS n FROM groups WHERE class_id = ?').bind(classId).first<{ n: number }>();
-  if (Number(count?.n ?? 0) >= CLASS_LIMITS.groupsPerClass) return fail('quota_exceeded', `A class can have ${CLASS_LIMITS.groupsPerClass} groups.`, 409);
+  if (Number(count?.n ?? 0) >= CLASS_LIMITS.groupsPerClass) return full();
   const id = ctx.deps.uuid();
   const now = ctx.deps.now;
   for (let attempt = 0; attempt < 3; attempt++) {
     const card = await issueCode(ctx);
     try {
-      await ctx.env.DB.batch([
-        ctx.env.DB.prepare('INSERT INTO groups (id, class_id, name, code_hash, code_box, card_round, created_at) VALUES (?, ?, ?, ?, ?, 1, ?)')
-          .bind(id, classId, name, card.hash, card.box, now),
-        teacherEvent(ctx.env.DB, teacher.id, classId, 'group.create', id, now),
+      // The insert checks the limit again, so two teachers' tabs adding at once cannot pass it.
+      const [inserted] = await ctx.env.DB.batch([
+        ctx.env.DB.prepare(`INSERT INTO groups (id, class_id, name, code_hash, code_box, card_round, created_at)
+            SELECT ?, ?, ?, ?, ?, 1, ? WHERE EXISTS (SELECT 1 FROM classes WHERE id = ? AND deleted_at IS NULL)
+              AND (SELECT COUNT(*) FROM groups WHERE class_id = ?) < ?`)
+          .bind(id, classId, name, card.hash, card.box, now, classId, classId, CLASS_LIMITS.groupsPerClass),
+        teacherEvent(ctx.env.DB, teacher.id, classId, 'group.create', id, now, { sql: 'EXISTS (SELECT 1 FROM groups WHERE id = ?)', values: [id] }),
       ]);
+      if (inserted.meta.changes !== 1) return (await ownedClass(ctx, teacher, classId)) ? full() : noClass();
       const group: GroupDetail = { id, name, code: card.code, cardRound: 1, createdAt: now, activeSessions: 0, projects: [] };
       return json({ group }, 201);
     } catch (error) {
@@ -207,13 +243,15 @@ export const deleteGroup = (ctx: Ctx, groupId: string) => withTeacher(ctx, async
   const db = ctx.env.DB;
   const now = ctx.deps.now;
   await db.batch([
+    // The group's projects stop counting toward the class's storage at once.
+    db.prepare(`UPDATE classes SET stored_bytes = MAX(0, stored_bytes - (SELECT COALESCE(SUM(stored_bytes), 0) FROM projects
+      WHERE group_id = ? AND deleted_at IS NULL)) WHERE id = ?`).bind(groupId, group.class_id),
     db.prepare('DELETE FROM sessions WHERE subject_id = ?').bind(groupId),
     db.prepare('UPDATE shares SET revoked_at = ? WHERE revoked_at IS NULL AND project_id IN (SELECT id FROM projects WHERE group_id = ?)').bind(now, groupId),
     db.prepare('UPDATE projects SET deleted_at = ? WHERE group_id = ? AND deleted_at IS NULL').bind(now, groupId),
     db.prepare('DELETE FROM groups WHERE id = ?').bind(groupId),
     teacherEvent(db, teacher.id, group.class_id, 'group.delete', groupId, now),
   ]);
-  ctx.deps.waitUntil(purgeSoon(ctx.env, now));
   return json({ deleted: true });
 });
 
@@ -254,6 +292,10 @@ export const signOutClass = (ctx: Ctx, classId: string) => withTeacher(ctx, asyn
 export const restoreVersion = (ctx: Ctx, projectId: string) => withTeacher(ctx, async teacher => {
   const row = isUuid(projectId) ? await loadProject(ctx.env.DB, projectId) : null;
   if (!row || row.teacher_id !== teacher.id) return fail('not_found', 'That project is not in your classes.', 404);
+  // A restore adds a version, so it counts toward the daily save limit like any other save.
+  if (savesLeftToday(row, ctx.deps.now, CLASS_LIMITS.savesPerTeacherPerDay) <= 0) {
+    return fail('rate_limited', 'Your classes reached today’s save limit. Restore again after 00:00 UTC.', 429, {}, secondsToNextSaveDay(ctx.deps.now));
+  }
   const request = parseRestoreRequest(await readJson(ctx.request, CLASS_LIMITS.jsonBodyBytes));
   const source = await loadVersion(ctx.env.DB, projectId, request.versionId);
   if (!source) return fail('not_found', 'Version not found.', 404);
@@ -266,9 +308,11 @@ export const restoreVersion = (ctx: Ctx, projectId: string) => withTeacher(ctx, 
       SELECT ?, ?, ?, ?, 'restored', snapshot_key, snapshot_id, snapshot_bytes, gzip_bytes, asset_ids, asset_set, device_kind, app_version, NULL, ?
       FROM versions WHERE id = ? AND EXISTS (SELECT 1 FROM projects WHERE id = ? AND rev = ? AND deleted_at IS NULL)`)
       .bind(versionId, projectId, request.baseRev + 1, source.id, now, source.id, projectId, request.baseRev),
-    db.prepare('UPDATE projects SET rev = rev + 1, head_version_id = ?, updated_at = ? WHERE id = ? AND rev = ? AND deleted_at IS NULL')
-      .bind(versionId, now, projectId, request.baseRev),
-    teacherEvent(db, teacher.id, row.class_id, 'project.restore', `${projectId}:${source.id}`, now),
+    db.prepare(`UPDATE projects SET rev = rev + 1, head_version_id = ?, updated_at = ? WHERE id = ? AND rev = ? AND deleted_at IS NULL
+        AND EXISTS (SELECT 1 FROM versions WHERE id = ?)`)
+      .bind(versionId, now, projectId, request.baseRev, versionId),
+    countSave(db, row.class_id, now, versionRecorded(versionId)),
+    teacherEvent(db, teacher.id, row.class_id, 'project.restore', `${projectId}:${source.id}`, now, versionRecorded(versionId)),
   ]);
   const updated = await loadProject(db, projectId);
   if (!updated) return fail('not_found', 'That project is not in your classes.', 404);

@@ -1,8 +1,8 @@
 // The teacher page's requests to the class space Worker (docs/class-space.md,
 // Protocol). Same origin: the browser sends the HttpOnly teacher cookie itself.
 import {
-  type ClassDetailResponse, type ClassPatch, type ClassSummary, type IssuedGroup, type ProjectResponse, type TeacherInfo,
-  type VersionListResponse,
+  TEACHER_TERMS_VERSION, type ClassDetailResponse, type ClassPatch, type ClassSummary, type IssuedGroup, type ProjectResponse,
+  type TeacherInfo, type VersionListResponse,
 } from '../shared/classProtocol';
 import { ClassApiError, createClassApi, createClassRequest, type ClassFetch } from '../runtime/classSpace/classApi';
 
@@ -19,9 +19,14 @@ export const createTeacherApi = (base: string, fetcher?: ClassFetch) => {
       if (response.status === 401) return null;
       return (await json<{ teacher: TeacherInfo }>(response)).teacher;
     },
-    /** A top-level navigation: Google sign-in, then back to `returnTo` on the teacher page. */
-    loginUrl: (returnTo: string) => `${base}teacher/login?return=${encodeURIComponent(returnTo)}`,
+    /**
+     * A top-level navigation: Google sign-in, then back to `returnTo` on the teacher page. It names the
+     * teacher terms this page shows beside the button, which signing in accepts.
+     */
+    loginUrl: (returnTo: string) => `${base}teacher/login?return=${encodeURIComponent(returnTo)}&terms=${TEACHER_TERMS_VERSION}`,
     logout: async () => { await json(await call('POST', 'teacher/logout', { json: {} })); },
+    /** Deletes the teacher account and every class in it now; the Worker also ends this session. */
+    deleteAccount: async () => { await json(await call('DELETE', 'teacher/me')); },
     classes: async () => (await json<{ classes: ClassSummary[] }>(await call('GET', 'teacher/classes'))).classes,
     createClass: async (name: string) => (await json<{ class: ClassSummary }>(await call('POST', 'teacher/classes', { json: { name } }))).class,
     classDetail: async (classId: string) => json<ClassDetailResponse>(await call('GET', `teacher/classes/${id(classId)}`)),

@@ -19,7 +19,7 @@ CREATE TABLE classes (
   created_at INTEGER NOT NULL,
   archived_at INTEGER,
   delete_after INTEGER NOT NULL,
-  -- Set when the class is deleted; the hourly job then purges its rows and objects.
+  -- Set when the class is deleted; the scheduled cleanup then purges its rows and objects.
   deleted_at INTEGER
 );
 CREATE INDEX classes_teacher ON classes(teacher_id);
@@ -66,7 +66,7 @@ CREATE TABLE projects (
   thinned_through INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
-  -- Set when the project's group or class is deleted; the hourly job purges it.
+  -- Set when the project's group or class is deleted; the scheduled cleanup purges it.
   deleted_at INTEGER
 );
 CREATE INDEX projects_group ON projects(group_id);

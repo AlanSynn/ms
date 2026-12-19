@@ -8,7 +8,8 @@ import path from 'path';
 import { readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
-import { chromeTokens } from './landing/tokens';
+import { appFontFace, chromeTokens } from './landing/tokens';
+import { POLICY_PAGES, policyHead, renderPolicyPage } from './class/policies';
 
 const packageVersion = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version;
 const root = path.resolve(__dirname, 'class');
@@ -22,12 +23,25 @@ const teacherHead = (): Plugin => ({
     handler: (html) => {
       const tokens = chromeTokens(readFileSync(path.resolve(__dirname, 'index.html'), 'utf8'),
         readFileSync(path.join(root, 'teacher.css'), 'utf8'), 'class/teacher.css');
-      const font = "@font-face{font-family:'Atkinson Hyperlegible Next';font-style:normal;font-weight:200 800;font-display:swap;"
-        + "src:url('../app/fonts/atkinson-hyperlegible-next-latin.woff2') format('woff2')}";
+      const font = appFontFace('../app/fonts/atkinson-hyperlegible-next-latin.woff2');
       const head = `<link rel="icon" type="image/png" href="../landing/icon.png" />\n    <style>${tokens}${font}</style>`;
       if (!html.includes('<!-- motioncraft-teacher-tokens -->')) throw new Error('class/index.html lost its token marker.');
       return html.replace('<!-- motioncraft-teacher-tokens -->', head);
     },
+  },
+});
+
+// The dev server answers <site base>class/terms/ and class/privacy/ the way scripts/build-class-page.ts writes them.
+const policyPages = (): Plugin => ({
+  name: 'motioncraft-policy-pages',
+  configureServer: server => {
+    server.middlewares.use((request, response, next) => {
+      const page = POLICY_PAGES.find(name => request.url?.split('?')[0] === `${server.config.base}${name}/`);
+      if (!page) return next();
+      const head = policyHead(readFileSync(path.resolve(__dirname, 'index.html'), 'utf8'), readFileSync(path.join(root, 'teacher.css'), 'utf8'));
+      response.setHeader('Content-Type', 'text/html; charset=utf-8');
+      response.end(renderPolicyPage({ page, version: packageVersion, head }));
+    });
   },
 });
 
@@ -51,7 +65,7 @@ export default defineConfig(() => {
       __APP_VERSION__: JSON.stringify(packageVersion),
       __MOTIONCRAFT_CLASS_SPACE__: 'true',
     },
-    plugins: [teacherHead(), react()],
+    plugins: [teacherHead(), policyPages(), react()],
     worker: { format: 'es' as const },
     resolve: { alias: { '@': path.resolve(__dirname, '.') } },
     build: {

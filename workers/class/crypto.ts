@@ -82,3 +82,6 @@ export const verifyJson = async <T>(secret: string, purpose: string, token: stri
 };
 
 export const randomToken = (random: (bytes: number) => Uint8Array, bytes: number) => base64url(random(bytes));
+/** Random lowercase hex, for names that must be unique but need not be secret. */
+export const randomHex = (random: (bytes: number) => Uint8Array, bytes: number) =>
+  Array.from(random(bytes), byte => byte.toString(16).padStart(2, '0')).join('');

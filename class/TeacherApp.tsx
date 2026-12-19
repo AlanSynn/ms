@@ -21,7 +21,8 @@ const SIGNIN_NOTICES: Record<string, Notice> = {
   expired: { text: 'Sign-in took too long. Try again.', tone: 'blocker' },
   rejected: { text: 'Google did not confirm the sign-in. Try again.', tone: 'blocker' },
   unavailable: { text: 'Google could not be reached. Try again in a minute.', tone: 'blocker' },
-  'not-allowed': { text: 'This Google account is not on the teacher list.', tone: 'blocker' },
+  terms: { text: 'The teacher terms changed. Read them, then sign in again.', tone: 'blocker' },
+  suspended: { text: 'This teacher account is suspended: it cannot sign in, and its group cards and share links do not work.', tone: 'blocker' },
 };
 
 const pageBase = import.meta.env.BASE_URL;
@@ -40,6 +41,8 @@ export const TeacherApp = () => {
   const [request, setRequest] = useState<ConfirmRequest | null>(null);
   const [confirming, setConfirming] = useState(false);
   const confirmFrom = useRef<HTMLElement | null>(null);
+  const noticeRef = useRef<HTMLParagraphElement | null>(null);
+  const [focusNotice, setFocusNotice] = useState(false);
 
   useEffect(() => {
     // Show a sign-in result once; a reload or a shared address must not repeat it.
@@ -69,6 +72,7 @@ export const TeacherApp = () => {
     if (error instanceof ClassApiError && error.status === 401) {
       setTeacher(null);
       setNotice({ text: 'Your sign-in ended. Sign in again.', tone: 'blocker' });
+      setFocusNotice(true);
     }
   }, []);
   const askConfirm = useCallback((next: ConfirmRequest) => {
@@ -76,7 +80,21 @@ export const TeacherApp = () => {
     confirmFrom.current = active instanceof HTMLElement ? active.closest('section') : null;
     setRequest(next);
   }, []);
-  const tools = useMemo<PageTools>(() => ({ api, siteUrl, onError, confirm: askConfirm }), [api, siteUrl, onError, askConfirm]);
+  const signedOut = useCallback((text: string) => {
+    setTeacher(null);
+    setNotice({ text, tone: 'neutral' });
+    setFocusNotice(true);
+    if (location.hash) history.replaceState(history.state, '', location.pathname);
+  }, []);
+  const tools = useMemo<PageTools>(() => ({ api, siteUrl, onError, confirm: askConfirm, signedOut }), [api, siteUrl, onError, askConfirm, signedOut]);
+
+  // Signing out removes the button that did it; focus moves to the notice that says what happened,
+  // so a screen reader reads it and the next Tab reaches Sign in with Google.
+  useEffect(() => {
+    if (!focusNotice || teacher !== null) return;
+    setFocusNotice(false);
+    noticeRef.current?.focus({ preventScroll: true });
+  }, [focusNotice, teacher]);
 
   useEffect(() => {
     if (request) return;
@@ -97,8 +115,7 @@ export const TeacherApp = () => {
   const signOut = async () => {
     try {
       await api.logout();
-      setTeacher(null);
-      setNotice({ text: 'Signed out.', tone: 'neutral' });
+      signedOut('Signed out.');
     } catch (error) {
       setNotice({ text: `Could not sign out. ${errorText(error)}`, tone: 'error' });
     }
@@ -115,7 +132,7 @@ export const TeacherApp = () => {
   };
 
   // Signed out, a sign-in result sits beside the Sign in button it is about; otherwise it heads the page.
-  const noticeLine = notice && <p className="notice" role="status" data-tone={notice.tone} data-testid="teacher-notice">{notice.text}</p>;
+  const noticeLine = notice && <p className="notice" role="status" tabIndex={-1} ref={noticeRef} data-tone={notice.tone} data-testid="teacher-notice">{notice.text}</p>;
 
   return <>
     <a className="skip-link" href="#main">Skip to content</a>
@@ -147,16 +164,20 @@ export const TeacherApp = () => {
             <p className="lead">Make a group card for each table, so a group can continue one project on any device.</p>
             {noticeLine}
             <a className="button primary" href={api.loginUrl(`${location.pathname}${location.hash}`)} data-testid="teacher-sign-in">Sign in with Google</a>
-            <p className="hint">Use the Google account on the teacher list.</p>
+            <p className="hint" data-testid="teacher-sign-in-terms">Your first sign-in makes your teacher account. By signing in, you agree to
+              the <a href="terms/">teacher terms</a>. The <a href="privacy/">privacy notice</a> says what a class space keeps.</p>
           </section>
           : classId
             ? <ClassPage key={classId} classId={classId} tools={tools} />
-            : <ClassList tools={tools} />}
+            : <ClassList tools={tools} teacher={teacher} />}
     </main>
     <footer className="site-footer">
       <div className="inner footer-inner">
         <p>Projects can hold drawings and photos of students. Export and delete a class when the term ends.</p>
-        <a href="../#privacy">Privacy</a>
+        <nav className="footer-links" aria-label="Terms and privacy">
+          <a href="terms/">Teacher terms</a>
+          <a href="privacy/">Privacy notice</a>
+        </nav>
       </div>
     </footer>
     <ConfirmDialog request={request} busy={confirming} onCancel={() => setRequest(null)} onConfirm={() => void confirm()} />

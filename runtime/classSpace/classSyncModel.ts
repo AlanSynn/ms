@@ -2,7 +2,7 @@
 // docs/class-space.md): the state the views read, the effects the engine takes,
 // its timing constants, and pure helpers. The engine is classSync.ts.
 import type { ProjectState } from '../../types';
-import type { DeviceKind, GroupSessionInfo, LeaseInfo, ProjectSummary, ShareScope, VersionSummary } from '../../shared/classProtocol';
+import type { ClassErrorBody, DeviceKind, GroupSessionInfo, LeaseInfo, ProjectSummary, ShareScope, VersionSummary } from '../../shared/classProtocol';
 import { ClassApiError, type ClassApi } from './classApi';
 import type { ClassLink, LinkStore } from './classLinks';
 
@@ -67,6 +67,16 @@ export const CLASS_RETRY_MS = [5_000, 15_000, 30_000, 60_000] as const;
 /** keepalive requests may carry 64 KB in flight. */
 export const KEEPALIVE_BYTES = 60 * 1024;
 export const ASSET_CONCURRENCY = 3;
+
+/**
+ * How long the Worker asked saves to wait: a 429's `retryAfter` (the daily save limit answers with the
+ * time to 00:00 UTC), at most a day; 0 when it named no time.
+ */
+export const retryAfterMs = (error: unknown) => {
+  if (!(error instanceof ClassApiError) || error.status !== 429) return 0;
+  const seconds = Number((error.body as ClassErrorBody | null | undefined)?.error?.retryAfter);
+  return Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds, 86_400) * 1000 : 0;
+};
 
 export const joinMessage = (error: unknown) => {
   if (!(error instanceof ClassApiError)) return 'Try again.';

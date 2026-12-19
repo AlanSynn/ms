@@ -38,12 +38,12 @@ export interface ClassEnv {
   CLASS_SECRET: string;
   GOOGLE_CLIENT_ID: string;
   GOOGLE_CLIENT_SECRET: string;
-  /** Comma-separated exact addresses and `@domain` entries. */
-  TEACHER_ALLOWLIST: string;
   /** Comma-separated exact origins the pages are served from. */
   ALLOWED_ORIGINS: string;
   /** Comma-separated API path prefixes; defaults to `/ms/api,/api`. */
   API_PREFIXES?: string;
+  /** D1 queries and R2 calls one cleanup run may make; defaults to 40, under the Free plan's 50 (docs/class-space.md, Cost). */
+  CLEANUP_CALLS?: string;
   JOIN_RATE_LIMITER: RateLimiter;
   AUTH_RATE_LIMITER: RateLimiter;
   API_RATE_LIMITER: RateLimiter;

@@ -4,12 +4,16 @@ import type { ConfirmRequest } from './ConfirmDialog';
 import type { TeacherApi } from './teacherApi';
 import type { ActionMessage, OnError } from './useAction';
 
-/** What the page hands each section: the API, the site address for cards and links, errors, and the confirmation. */
+/**
+ * What the page hands each section: the API, the site address for cards and links, errors, the
+ * confirmation, and the way back to sign-in once the account is gone.
+ */
 export type PageTools = {
   api: TeacherApi;
   siteUrl: string;
   onError: OnError;
   confirm: (request: ConfirmRequest) => void;
+  signedOut: (text: string) => void;
 };
 
 /** A section's result line: always in the page, so screen readers announce each new result. */

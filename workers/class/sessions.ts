@@ -1,6 +1,7 @@
 import type { DeviceKind, GroupSessionInfo, TeacherInfo } from '../../shared/classProtocol';
 import { randomToken, sha256Hex } from './crypto';
-import { parseCookies, splitList, type Ctx } from './http';
+import { parseCookies, type Ctx } from './http';
+import { OPEN_CLASS_TEACHER } from './store';
 
 export const GROUP_COOKIE = 'mc_group';
 export const TEACHER_COOKIE = 'mc_teacher';
@@ -27,7 +28,8 @@ export const createSession = async (ctx: Ctx, session: {
   return token;
 };
 
-/** A group session counts only while its card is current and its class is open. */
+
+/** A group session counts only while its card is current, its class is open, and its teacher is not suspended. */
 export const readGroupSession = async (ctx: Ctx): Promise<GroupSession | null> => {
   const token = tokenFrom(ctx, GROUP_COOKIE);
   if (!token) return null;
@@ -36,6 +38,7 @@ export const readGroupSession = async (ctx: Ctx): Promise<GroupSession | null> =
       c.name AS class_name, c.share_outside
     FROM sessions s JOIN groups g ON g.id = s.subject_id AND g.card_round = s.card_round
     JOIN classes c ON c.id = g.class_id AND c.archived_at IS NULL AND c.deleted_at IS NULL AND c.delete_after > ?
+    ${OPEN_CLASS_TEACHER}
     WHERE s.token_hash = ? AND s.kind = 'group' AND s.expires_at > ?`)
     .bind(ctx.deps.now, tokenHash, ctx.deps.now).first<Record<string, string | number>>();
   if (!row) return null;
@@ -45,23 +48,15 @@ export const readGroupSession = async (ctx: Ctx): Promise<GroupSession | null> =
   };
 };
 
-/** Exact addresses or `@domain` entries; an empty list admits nobody. */
-export const teacherAllowed = (allowlist: string, email: string) => {
-  const address = email.trim().toLowerCase();
-  const at = address.lastIndexOf('@');
-  if (at < 1) return false;
-  const domain = address.slice(at);
-  return splitList(allowlist).map(entry => entry.toLowerCase()).some(entry => entry === address || (entry.startsWith('@') && entry === domain));
-};
-
-/** A teacher session also ends as soon as the owner removes the address from the allowlist. */
+/** A teacher session ends as soon as the owner suspends the account or the teacher deletes it. */
 export const readTeacherSession = async (ctx: Ctx): Promise<TeacherSession | null> => {
   const token = tokenFrom(ctx, TEACHER_COOKIE);
   if (!token) return null;
   const tokenHash = await sha256Hex(token);
-  const row = await ctx.env.DB.prepare(`SELECT t.id, t.name, t.email FROM sessions s JOIN teachers t ON t.id = s.subject_id
+  const row = await ctx.env.DB.prepare(`SELECT t.id, t.name, t.email FROM sessions s
+    JOIN teachers t ON t.id = s.subject_id AND t.suspended_at IS NULL AND t.deleted_at IS NULL
     WHERE s.token_hash = ? AND s.kind = 'teacher' AND s.expires_at > ?`).bind(tokenHash, ctx.deps.now).first<Record<string, string>>();
-  if (!row || !teacherAllowed(ctx.env.TEACHER_ALLOWLIST, row.email)) return null;
+  if (!row) return null;
   return { tokenHash, id: row.id, name: row.name, email: row.email };
 };
 
