@@ -1,7 +1,7 @@
 // Builds the class space site that the class Worker serves at https://motioncraft.org/
-// (workers/class/wrangler.toml; docs/class-space.md, Operations): the site build with
+// (workers/class/cloudflare.config.ts; docs/class-space.md, Operations): the site build with
 // VITE_BASE_PATH=/ and VITE_CLASS_SPACE=1, its bundle budget, and its cache headers.
-// Deploy only what this script checked: `bunx wrangler@4.112.0 deploy --env="" --config workers/class/wrangler.toml`.
+// Deploy only what this script checked: `bunx cf deploy` in workers/class/, which reads it from dist/.
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';

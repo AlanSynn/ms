@@ -154,7 +154,7 @@ The app must always trend toward real buildable artifacts, not illustration-only
 
 ## 8. Subsystem / package governance
 
-- Keep one app package until `docs/subsystem-governance-and-mechanism-contracts.md` says a measured ADR justifies a real package/workspace split.
+- Keep one app package until `docs/subsystem-governance-and-mechanism-contracts.md` says a measured ADR justifies a real package/workspace split. The Workers under `workers/` are workspace packages only so that the cf CLI finds their build tools; they hold no app code.
 - Treat source modules as package seams now: mechanism registry, snapshots, scene projection, physics session, fabrication/export, and UI stage adapters must not duplicate each other’s rules.
 - Mechanism Foundry, Mechanism Design, Blueprint, Assembly Guide, 2D canvas, and 3D viewport must consume the same fabrication and physics contracts for a mechanism.
 - Stage components may compose controls, but mechanism defaults, required parts, drag handles, z-stacks, and fabrication validation belong behind shared registry/facade helpers.
@@ -205,7 +205,7 @@ Before claiming completion, run the smallest checks that prove the changed contr
 ## 10. Release and deployment contract
 
 - GitHub Pages remains the classroom release at `https://alansynn.com/ms/` (landing page) and `https://alansynn.com/ms/app/` (app) with `VITE_BASE_PATH=/ms/`. The independent additional static site at `https://motionsmith.org/` uses `VITE_BASE_PATH=/` and Cloudflare-native Git integration from `main`, subject to verified zero additional cost. Keep its resource, DNS, build configuration, and deployment independent.
-- The class space site at `https://motioncraft.org/` is the class Worker (`workers/class/wrangler.toml`) with the site build (`VITE_BASE_PATH=/`, `VITE_CLASS_SPACE=1`, from `bun run build:class-site`) as its static assets, so the pages and the API deploy together. Deploy it with Wrangler from a tree whose tests passed, never from GitHub Actions. The Pages release pins `VITE_CLASS_SPACE` to `0`.
+- The class space site at `https://motioncraft.org/` is the class Worker (`workers/class/cloudflare.config.ts`) with the site build (`VITE_BASE_PATH=/`, `VITE_CLASS_SPACE=1`, from `bun run build:class-site`) as its static assets, so the pages and the API deploy together. Deploy it with the cf CLI (`bunx cf deploy` in `workers/class/`) from a tree whose tests passed, never from GitHub Actions. The Pages release pins `VITE_CLASS_SPACE` to `0`.
 - Deploy GitHub Pages only from version tags matching `v<package.json version>`; do not restore branch-push or manual workflow deploys or add Cloudflare deployment jobs to GitHub Actions.
 - Keep release versions aligned across `package.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, and `src-tauri/tauri.conf.json` before tagging.
 - The `github-pages` environment must allow `v*.*.*` tags only. Do not re-enable `main` branch deployment unless the release policy is explicitly changed.

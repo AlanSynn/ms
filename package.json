@@ -3,6 +3,10 @@
   "private": true,
   "version": "0.0.20",
   "type": "module",
+  "workspaces": [
+    "workers/class",
+    "workers/feedback"
+  ],
   "scripts": {
     "dev": "vite",
     "build": "tsc && bun scripts/check-no-image-recognition.mjs --source && vite build && bun scripts/build-landing.ts && bun scripts/build-class-page.ts && bun scripts/check-no-image-recognition.mjs --dist && bun scripts/check-feedback-boundary.mjs",

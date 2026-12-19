@@ -24,7 +24,7 @@ A teacher opens a class space so that a student group can continue one project o
 
 | Part | Where | Notes |
 | --- | --- | --- |
-| Worker | `workers/class/` (`wrangler.toml`) | Serves the class space site at `https://motioncraft.org/` (its custom domain): the site build is the Worker's static assets, and only `/api/*` runs the Worker code (Operations). Stateless; time and outbound fetch are injectable for tests. |
+| Worker | `workers/class/` (`cloudflare.config.ts`) | Serves the class space site at `https://motioncraft.org/` (its custom domain): the site build is the Worker's static assets, and only `/api/*` runs the Worker code (Operations). Stateless; time and outbound fetch are injectable for tests. |
 | Protocol | `shared/classProtocol.ts` | Request and response types, limits, code alphabet, and validators shared by the Worker, the app, and the teacher page. |
 | Database | D1 `motioncraft-class` | Teachers, classes, groups, sessions, projects, versions, assets, shares, and teacher events (schema in `workers/class/migrations/`). |
 | Objects | R2 `motioncraft-class` | `classes/<class>/projects/<project>/versions/<version>.json.gz` and `classes/<class>/projects/<project>/assets/<sha256>.<upload id>`. |
@@ -222,7 +222,7 @@ The API base is `<site base>api` (`/api` on motioncraft.org). Bodies are JSON un
 
 ## Retention and deletion
 
-- A Cron Trigger every ten minutes does bounded work: at most `CLEANUP_CALLS` D1 queries and R2 calls a run (400 in `wrangler.toml`, under Workers Paid's 1,000 per invocation; 40 when unset, under the Free plan's 50), on rows found through indexes, a page at a time:
+- A Cron Trigger every ten minutes does bounded work: at most `CLEANUP_CALLS` D1 queries and R2 calls a run (400 in `cloudflare.config.ts`, under Workers Paid's 1,000 per invocation; 40 when unset, under the Free plan's 50), on rows found through indexes, a page at a time:
   - deletes expired sessions, and share links 7 days after they expired or were revoked (`CLASS_TIMES.shareKeepMs`), up to 5,000 of each a run;
   - marks classes past their deletion date deleted;
   - deletes the row of a deleted account once its classes are gone, and an account with no classes 13 months after its last sign-in, unless it is suspended;
@@ -295,41 +295,42 @@ Estimates, not measurements. A **busy lesson** is 8 groups saving once a minute 
 
 - **Free is for testing only.** About 30 busy lessons a day across all teachers fit, and one teacher at the daily save limit writes about 180,000 rows, more than the whole day's allowance. Since 2026-09-01, D1 queries on the Free plan fail for the rest of the day once the account passes the daily row limits; the app then keeps saving on the computer and shows `Saved on this computer`.
 - **Paid for public use.** The account is on Workers Paid (owner, 2026-12-19). The included rows cover about 500 busy lessons a day. One teacher at the daily limit adds at most about $0.27 a day: about 180,000 rows ($0.18) and 20,000 R2 writes ($0.09). Paid also lifts the 10 ms CPU limit, which the heaviest request (hashing an 8 MiB image: 3.7 ms in Bun on an Apple M1 Pro, measured 2026-12-18) comes close to.
-- One cleanup run makes at most `CLEANUP_CALLS` D1 queries and R2 calls together: 400 in `wrangler.toml`, under Workers Paid's 1,000 per invocation, and 40 when the variable is unset, under the Free plan's 50. It can rise to 900 if the cleanup falls behind. The tests check the budget on a full class, on a run with nothing due (5 calls or fewer), and on a class that takes several runs with a budget of 6.
+- One cleanup run makes at most `CLEANUP_CALLS` D1 queries and R2 calls together: 400 in `cloudflare.config.ts`, under Workers Paid's 1,000 per invocation, and 40 when the variable is unset, under the Free plan's 50. It can rise to 900 if the cleanup falls behind. The tests check the budget on a full class, on a run with nothing due (5 calls or fewer), and on a class that takes several runs with a budget of 6.
 - The account already has an R2 subscription, so usage beyond the free allowance is billed. Set budget alerts before launch.
 - One D1 database holds at most 10 GB, and Cloudflare does not raise that limit; it also runs one query at a time. Thinning leaves about one automatic version per six hours of a group project's work once it is a week old, so this is far off, but the weekly usage check watches the database size and how often it returns `overloaded`. Past about 5 GB, or when the database is busy most of a school day, plan to spread classes over several D1 databases, which changes the one-database rule (AGENTS.md).
 
 ## Operations
 
-The class space site is `https://motioncraft.org/`. One Worker, `motioncraft-class` (`workers/class/wrangler.toml`), serves all of it. The site build (`VITE_BASE_PATH=/` with `VITE_CLASS_SPACE=1`) is the Worker's static assets, and only `/api/*` runs the Worker code. So the landing page, the app, the teacher page, the teacher terms and privacy notice, and the API always deploy together, as one Worker version. The GitHub Pages release at `https://alansynn.com/ms/` stays file-first: its tag build pins `VITE_CLASS_SPACE` to `0`.
+The class space site is `https://motioncraft.org/`. One Worker, `motioncraft-class` (`workers/class/cloudflare.config.ts`), serves all of it. The site build (`VITE_BASE_PATH=/` with `VITE_CLASS_SPACE=1`) is the Worker's static assets, and only `/api/*` runs the Worker code. So the landing page, the app, the teacher page, the teacher terms and privacy notice, and the API always deploy together, as one Worker version. The GitHub Pages release at `https://alansynn.com/ms/` stays file-first: its tag build pins `VITE_CLASS_SPACE` to `0`.
 
-Owner setup, once. Run every command from the repository root with Wrangler 4.112 or newer; `--env=""` picks the production Worker, not the development environment in the same file. Each step changes the account, so do it deliberately.
+Owner setup, once. Run every command from `workers/class/` with the cf CLI the repository pins (`bunx cf`, the version in `workers/class/package.json`), signed in with `cf auth login`. `cf deploy` uses the production configuration in `cloudflare.config.ts`, and `cf dev` the development one. Each step changes the account, so do it deliberately.
 
 1. Register `motioncraft.org` in the same Cloudflare account (Cloudflare Registrar), so its zone and the Worker's custom domain sit together.
 2. Create the database and the bucket in Eastern North America:
-   - `bunx wrangler@4.112.0 d1 create motioncraft-class --location enam`. Put the database ID in `workers/class/wrangler.toml`.
-   - `bunx wrangler@4.112.0 r2 bucket create motioncraft-class --location enam`.
-3. Apply the schema (every file in `workers/class/migrations/`, in order): `bunx wrangler@4.112.0 d1 migrations apply motioncraft-class --remote --env="" --config workers/class/wrangler.toml`. `cf d1 migrations apply <database id> --dir workers/class/migrations` records the same `d1_migrations` table.
+   - `bunx cf d1 create --name motioncraft-class --primary-location-hint enam`. Put the database ID in `cloudflare.config.ts`.
+   - `bunx cf r2 buckets create --name motioncraft-class --location-hint enam`.
+3. Apply the schema (every file in `migrations/`, in order): `bunx cf d1 migrations apply <database id>`, with the database ID from `cloudflare.config.ts`. It records the applied files in the `d1_migrations` table.
 4. Set up Google sign-in in the Google Cloud console (Google Auth Platform), in a project of its own:
    - **Branding:** app name MotionCraft, a support email, the home page `https://motioncraft.org/`, the privacy policy `https://motioncraft.org/class/privacy/`, the terms of service `https://motioncraft.org/class/terms/`, and the authorized domain `motioncraft.org`, verified in Google Search Console (a DNS TXT record) by an owner or editor of the project. The home page links the privacy notice.
    - **Audience:** user type External, then Publish app, so the status is In production.
    - **Data access:** only `openid`, `email`, and `profile`. They are not sensitive, so no scope review or security assessment applies.
    - **Brand verification:** without it, the consent screen shows only the domain; submit it to show the app name and logo.
-   - **Clients:** a Web application client with the redirect URI `https://motioncraft.org/api/teacher/callback`. Put its client ID in `GOOGLE_CLIENT_ID` in `wrangler.toml`.
-5. Set the secrets through Wrangler's prompt or a pipe, never in chat or files that stay:
-   - `CLASS_SECRET` (at least 32 random bytes) and `GOOGLE_CLIENT_SECRET`;
-   - each with `bunx wrangler@4.112.0 secret put <NAME> --env="" --config workers/class/wrangler.toml`.
-   - `GOOGLE_CLIENT_ID`, `ALLOWED_ORIGINS`, `API_PREFIXES`, and `CLEANUP_CALLS` are plain variables in `wrangler.toml`.
+   - **Clients:** a Web application client with the redirect URI `https://motioncraft.org/api/teacher/callback`. Put its client ID in `GOOGLE_CLIENT_ID` in `cloudflare.config.ts`.
+5. Prepare the two secrets, never in chat or in files that stay: `CLASS_SECRET` (at least 32 random bytes) and `GOOGLE_CLIENT_SECRET`.
+   - The first deploy creates the Worker, so it takes both from a file in `.env` format outside the repository (`--secrets-file`, step 6); delete the file afterward.
+   - Later, change one with `bunx cf workers secrets update <NAME> --worker motioncraft-class`, which asks for the value without showing it (in a script, add `--type secret_text` and pipe the value in).
+   - `GOOGLE_CLIENT_ID`, `ALLOWED_ORIGINS`, `API_PREFIXES`, and `CLEANUP_CALLS` are plain variables in `cloudflare.config.ts`.
 6. Build and deploy, from a tree whose `bun run test` passed:
    - `bun run build:class-site` builds the site with the repository's Bun, checks its bundle budget, adds the cache headers (`deploy/class/headers`), and checks that the app sits at `/app/`, the landing page links the privacy notice, and the teacher page and both policy pages are there.
-   - `bunx wrangler@4.112.0 deploy --env="" --config workers/class/wrangler.toml`, once with `--dry-run`, then without it. The first deploy attaches the custom domain `motioncraft.org` and its certificate.
+   - `bunx cf deploy --dry-run`, then `bunx cf deploy` (the first time with `--secrets-file <file>`). The first deploy attaches the custom domain `motioncraft.org` and its certificate.
+   - `domains` in `cloudflare.config.ts` is the Worker's whole list of custom domains: a deploy removes any custom domain the list does not name.
    - A change to the teacher terms ships with its Worker, so the two never disagree; a teacher page still open from before sends the old version and is asked to sign in again.
 7. Make `hello@motioncraft.org`, the private contact address on both policy pages, reach the operator with Cloudflare Email Routing, and send `www.motioncraft.org` to `https://motioncraft.org/` with a redirect rule.
-8. Allow `https://motioncraft.org` in the live feedback Worker's `ALLOWED_ORIGINS` (`workers/feedback/wrangler.toml` already lists it) with `bun scripts/cloudflare-feedback-origin.mjs https://motioncraft.org`, the same guarded settings change as for `motionsmith.org` ([Cloudflare site](cloudflare-site.md)), so Send works from the class space site.
+8. Allow `https://motioncraft.org` in the live feedback Worker's `ALLOWED_ORIGINS` (`workers/feedback/cloudflare.config.ts` already lists it) with `bun scripts/cloudflare-feedback-origin.mjs https://motioncraft.org`, the same guarded settings change as for `motionsmith.org` ([Cloudflare site](cloudflare-site.md)), so Send works from the class space site.
 9. Smoke-check the site: open the teacher terms and privacy notice, sign in, create a class, add a group, print its card, join from two browsers, save, conflict, restore, and Delete account with a test Google account.
-10. The account is on Workers Paid (Cost). Raise `CLEANUP_CALLS` in `wrangler.toml` toward 900 if the cleanup falls behind. Set Cloudflare budget alerts, and check D1, Worker, and R2 usage weekly.
+10. The account is on Workers Paid (Cost). Raise `CLEANUP_CALLS` in `cloudflare.config.ts` toward 900 if the cleanup falls behind. Set Cloudflare budget alerts, and check D1, Worker, and R2 usage weekly.
 
-**Moderation.** Reports arrive through the public GitHub issues and `hello@motioncraft.org`. After checking a report, copy the block, fill in the address (in lower case, as the class space keeps it) or the class ID, save it to a file, and run it with `bunx wrangler@4.112.0 d1 execute motioncraft-class --remote --env="" --config workers/class/wrangler.toml --file <file>`. `tests/class-worker.test.ts` runs these blocks as written here.
+**Moderation.** Reports arrive through the public GitHub issues and `hello@motioncraft.org`. After checking a report, copy the block, fill in the address (in lower case, as the class space keeps it) or the class ID, save it to a file, and run it from `workers/class/` with `bunx cf d1 query <database id> --sql="$(cat <file>)"`. Keep the equals sign after `--sql`: each block starts with a `--` comment, which cf would otherwise read as an option. `tests/class-worker.test.ts` runs these blocks as written here.
 
 ```sql
 -- Suspend an account: it cannot sign in, its sessions end now, and its cards, share links, and reads stop.
@@ -363,12 +364,13 @@ Suspension ends the account's sessions, so lifting it never brings back a sessio
 ## Local development and tests
 
 - `bun run test:class` (part of `bun run test`) runs the Worker against an in-memory D1 adapter (`bun:sqlite`, the same SQLite dialect) and an in-memory R2 bucket (`scripts/class-dev-adapters.ts`).
-- To run it in workerd with local D1 and R2, from `workers/class/` (the development environment's static assets are `public/`, so it needs no site build, and both `/ms/api/*` and `/api/*` run the Worker):
-  - `bunx wrangler@4.112.0 d1 migrations apply DB --local --env development --persist-to <state dir>`;
-  - `bunx wrangler@4.112.0 dev --local --env development --port 8799 --persist-to <state dir> --test-scheduled --var CLASS_SECRET:<32+ characters> --var GOOGLE_CLIENT_SECRET:local`;
-  - Google sign-in cannot finish locally, so seed a teacher row and a teacher session (the SHA-256 of a 43-character token) with `wrangler d1 execute --local`, and send the token as the `mc_teacher` cookie;
+- To run it in workerd with local D1 and R2, from `workers/class/` (the development configuration's static assets are `public/`, so it needs no site build, and both `/ms/api/*` and `/api/*` run the Worker); local state stays in the ignored `.cloudflare/state`:
+  - `bunx cf d1 migrations apply <development database id> --local`, with the development ID from `cloudflare.config.ts`;
+  - put `CLASS_SECRET=<32+ characters>` and `GOOGLE_CLIENT_SECRET=local` in the ignored `.dev.vars`, then `bunx cf dev --port 8799 --host 127.0.0.1`;
+  - Google sign-in cannot finish locally, so seed a teacher row and a teacher session (the SHA-256 of a 43-character token) with `bunx cf d1 raw <development database id> --local --sql="<statements>"`, and send the token as the `mc_teacher` cookie;
   - send `Host: 127.0.0.1:4173` (as the app's preview proxy does): the Worker builds the Google redirect URI from its own origin and refuses origins outside `ALLOWED_ORIGINS`;
-  - `GET http://127.0.0.1:8799/__scheduled?cron=*/10+*+*+*+*` runs the cleanup.
+  - Local Explorer at `/cdn-cgi/local/explorer` runs the cleanup with the cron `*/10 * * * *` and shows the local D1 and R2 data.
+- To try the production configuration with the site build: after `bun run build:class-site`, run `bunx cf build`, then `bunx vite preview --port 8800` in `workers/class/`, which serves the built Worker and its static assets, with their `_headers`, in workerd.
 - `scripts/class-dev-server.ts` serves the real Worker code through the same adapters. To try the app locally:
   - `bun scripts/class-dev-server.ts --port 8788 --origin http://127.0.0.1:4173 --seed <file>` writes a teacher session, a class, and two groups with their card codes to `<file>`;
   - build with `VITE_CLASS_SPACE=1 bun run build`, then run `MOTIONCRAFT_CLASS_API=http://127.0.0.1:8788 bun run preview` and open `/app/`.
@@ -417,6 +419,12 @@ Filled in as checks run; see the commit trailers for exact commands and results.
   - the production configuration in workerd (Wrangler 4.112.0 `dev --local`, local D1 with both migrations): the landing page, the app, the teacher page, and both policy pages answered with their cache headers, `_headers` was not served, `/api/*` ran the Worker and `/ms/api/*` did not, and sign-in redirected to Google with the redirect URI `https://motioncraft.org/api/teacher/callback`;
   - `bun run test:browser:class` with the operator and contact address on the policy pages: 7 passed, 2 skipped by design.
   - Passed. Four deliberate faults in the new contracts (the Worker first for every path, an overlapping header rule, a repository variable for the Pages release, a KV binding) each made `tests/project-contract.test.ts` fail.
+- 2026-12-19, the cf CLI 1.2.0 with the Cloudflare Vite plugin 2.2.0, in place of Wrangler (`dist/` held a `/ms/` class space build, which has the same files as the root site build):
+  - `cf deploy --dry-run` in `workers/class/` built the Worker (85.86 KiB, 22.23 KiB gzip) and read all 192 files of `dist/` as its static assets; it listed the D1, R2, rate-limit, and variable bindings, and its Build Output named the ten-minute cron and the custom domain `motioncraft.org`;
+  - the development configuration under `cf dev`, with both migrations applied by `cf d1 migrations apply --local`: the session API answered on both prefixes, sign-in redirected to Google with the local redirect URI, a teacher session seeded with `cf d1 raw --local` was read back, the suspension block of Moderation run with `cf d1 raw --local --sql=` ended it, and the cleanup ran from Local Explorer;
+  - the built production configuration in workerd (`vite preview`, with the 14 rules of `deploy/class/headers` as `_headers`): the landing page, the app, the teacher page, and both policy pages answered with their cache headers, `/_headers` was not served, and `/api/*` ran the Worker while `/ms/api/*` did not;
+  - `cf d1 query` ran a read-only block that starts with a `--` comment against the live database: two statements, two results;
+  - Passed.
 
 Not yet verified:
 - Safari, Firefox, and a real iPad, for the app and the teacher page;

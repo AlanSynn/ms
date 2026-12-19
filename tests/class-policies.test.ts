@@ -13,6 +13,7 @@ import {
   type PolicyPage,
 } from '../class/policies';
 import { createTeacherApi } from '../class/teacherApi';
+import classWorkerConfig from '../workers/class/cloudflare.config';
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -125,7 +126,8 @@ const privacyFacts = [
 ];
 for (const fact of privacyFacts) assert(pages.privacy.includes(fact), `privacy: ${fact}`);
 // The Worker's schedule and retention match what the notice says.
-assert(read('workers/class/wrangler.toml').includes('crons = ["*/10 * * * *"]'), 'the cleanup runs every ten minutes');
+const classWorker = (await classWorkerConfig({ mode: 'production', isPreview: false })).worker;
+assert(classWorker.triggers?.some(trigger => trigger.type === 'scheduled' && trigger.schedule === '*/10 * * * *'), 'the cleanup runs every ten minutes');
 assert(read('workers/class/retention.ts').includes('CLASS_TIMES.shareKeepMs'), 'share links are erased on the protocol schedule');
 assert.equal(CLASS_TIMES.shareKeepMs, 7 * DAY);
 

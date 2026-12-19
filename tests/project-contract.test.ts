@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } 
 import { tmpdir } from 'node:os';
 import { extname, join, relative } from 'node:path';
 import * as THREE from 'three';
+import classWorkerConfig from '../workers/class/cloudflare.config';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { boardGridLines, boardToScene, bodyPartPivotScene, physicalKitPreset, placeBodyPartPivotAt, SCENE_PX_PER_MM, SCENE_VIEW, sceneToBoard, sceneToBoardRaw, sceneToSheetMm, sceneToSvg, sheetMmToScene } from '../utils/coordinates';
@@ -911,14 +912,31 @@ assert(viteConfigText.includes("const classSpaceEnabled = profileFlag('VITE_CLAS
 assert(classBoundarySource.includes("process.env.VITE_CLASS_SPACE === '1' && process.env.TAURI_PLATFORM === undefined") && classBoundarySource.includes('Class space code in a build without VITE_CLASS_SPACE=1') && classBoundarySource.includes('Class space code entered the startup bundle'), 'every build checks that the class space is absent without the flag and lazy with it');
 assert(packageJson.scripts['build:tauri-frontend'].endsWith('bun scripts/check-feedback-boundary.mjs'), 'the Tauri frontend build runs the class space and feedback boundary check');
 // The class space site (docs/class-space.md, Operations): one Worker serves the root site build and the API at motioncraft.org.
-const classWorkerConfig = readFileSync(join(process.cwd(), 'workers', 'class', 'wrangler.toml'), 'utf8');
-const classProductionConfig = classWorkerConfig.slice(0, classWorkerConfig.indexOf('[env.development]'));
-assert(classProductionConfig.includes('{ pattern = "motioncraft.org", custom_domain = true }') && classProductionConfig.includes('workers_dev = false')
-  && classProductionConfig.includes('directory = "../../dist"') && classProductionConfig.includes('run_worker_first = ["/api/*"]')
-  && classProductionConfig.includes('ALLOWED_ORIGINS = "https://motioncraft.org"') && classProductionConfig.includes('API_PREFIXES = "/api"'),
+// Both Workers are cf CLI projects (cloudflare.config.ts, built by the Cloudflare Vite plugin) and workspace
+// members whose build tools the root installs. Only motionsmith.org's Git-connected build keeps its pinned
+// Wrangler deploy (docs/cloudflare-site.md), because its deploy command lives in the Workers Builds trigger.
+const classWorker = (await classWorkerConfig({ mode: 'production', isPreview: false })).worker;
+const classDevelopmentWorker = (await classWorkerConfig({ mode: 'development', isPreview: false })).worker;
+const classProductionEnv: Record<string, { type: string; value?: unknown }> = classWorker.env;
+assert(JSON.stringify(classWorker.domains) === '["motioncraft.org"]' && classWorker.workersDev === false && classWorker.previewUrls === false
+  && JSON.stringify(classWorker.assets.runWorkerFirst) === '["/api/*"]' && classWorker.assets.notFoundHandling === 'none'
+  && classProductionEnv.ALLOWED_ORIGINS.value === 'https://motioncraft.org' && classProductionEnv.API_PREFIXES.value === '/api',
   'the class Worker serves the class space site at motioncraft.org and runs its code only for /api/*');
-assert(classProductionConfig.match(/^\[\[d1_databases\]\]$/gm)?.length === 1 && classProductionConfig.match(/^\[\[r2_buckets\]\]$/gm)?.length === 1
-  && !/kv_namespaces|queues|durable_objects|\[\[services\]\]|workflows/.test(classWorkerConfig), 'the class Worker binds one D1 database and one R2 bucket, and no KV, queue, Durable Object, or other Worker');
+const classBindingTypes = [...Object.values(classProductionEnv), ...Object.values(classDevelopmentWorker.env)].map(binding => binding.type);
+assert(Object.values(classProductionEnv).filter(binding => binding.type === 'd1').length === 1
+  && Object.values(classProductionEnv).filter(binding => binding.type === 'r2').length === 1
+  && classBindingTypes.every(type => ['text', 'secret', 'd1', 'r2', 'rate-limit'].includes(type)),
+  'the class Worker binds one D1 database and one R2 bucket, and no KV, queue, Durable Object, or other Worker');
+assert(readFileSync(join(process.cwd(), 'workers', 'class', 'vite.config.ts'), 'utf8').includes("publicDir: mode === 'development' ? '../../public' : '../../dist'"),
+  'the class Worker deploys the site build in dist/ as its static assets');
+const workerPackages = ['class', 'feedback'].map(name => JSON.parse(readFileSync(join(process.cwd(), 'workers', name, 'package.json'), 'utf8')));
+assert(JSON.stringify(packageJson.workspaces) === '["workers/class","workers/feedback"]' && !('cf' in packageJson.devDependencies)
+  && workerPackages.every(worker => worker.private === true && worker.devDependencies.cf === '1.2.0' && worker.devDependencies['@cloudflare/vite-plugin'] === '2.2.0'),
+  'each Worker package pins the cf CLI and the Cloudflare Vite plugin, and the root installs them');
+const trackedFiles = execFileSync('git', ['ls-files'], { encoding: 'utf8' }).split('\n');
+assert.deepEqual(trackedFiles.filter(file => /(?:^|\/)wrangler\.(?:toml|json|jsonc|config\.ts)$/.test(file)), ['deploy/cloudflare/wrangler.jsonc'],
+  'no Worker keeps a Wrangler configuration; only the motionsmith.org Git build does');
+assert(!/wrangler/i.test(classSpaceDoc.slice(0, classSpaceDoc.indexOf('## Verification record'))), 'the class space operations name cf commands, not Wrangler');
 assert.equal(packageJson.scripts['build:class-site'], 'bun --no-env-file scripts/build-class-site.mjs', 'the class space site has one build command');
 const classSiteBuildSource = readFileSync(join(process.cwd(), 'scripts', 'build-class-site.mjs'), 'utf8');
 assert(classSiteBuildSource.includes("VITE_BASE_PATH: '/'") && classSiteBuildSource.includes("VITE_CLASS_SPACE: '1'") && classSiteBuildSource.includes("['run', 'test:bundle-budget']")
