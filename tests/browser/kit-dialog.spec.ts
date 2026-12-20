@@ -3,6 +3,7 @@
 // VITE_KIT_PILOT=0 has no Build with field, which kit-pilot.spec.ts checks.
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { BUILT_IN_KITS } from '../../utils/kitCatalog';
 import { dismissStartupAnnouncement } from './startupHarness';
 
 const APP_PATH = process.env.PLAYWRIGHT_BASE_PATH ?? '/';
@@ -38,7 +39,7 @@ test.describe('teacher kits', () => {
     const fix = page.getByTestId('kit-dialog-fix');
     await expect(dialog.getByRole('heading', { name: 'New kit' })).toBeVisible();
     await expect(fix).toHaveText('Fix: name the kit');
-    await expect(status).toHaveCount(0);
+    await expect(status).toBeEmpty();
     await expect(dialog.getByRole('button', { name: 'Save kit' })).toBeDisabled();
     await expect(dialog.getByRole('button', { name: 'Print test sheet' })).toBeDisabled();
     await dialog.getByLabel('Name', { exact: true }).fill('Room 12 sticks');
@@ -53,8 +54,9 @@ test.describe('teacher kits', () => {
     await expect(dialog.getByLabel('First to last hole')).toHaveValue('254');
     await expect(status).toHaveText('Holes 25.4 mm (1 in) apart, 127% scale');
 
-    // Craft sticks: punched every 12 mm on 114 mm sticks; the name stays.
+    // Craft sticks: punched every 12 mm on 114 mm sticks; the name stays, the measurement goes once confirmed.
     await dialog.getByRole('button', { name: 'Craft sticks' }).click();
+    await dialog.getByTestId('kit-dialog-discard').getByRole('button', { name: 'Discard' }).click();
     await expect(dialog.getByLabel('Hole spacing (mm)')).toHaveValue('12');
     await expect(dialog.getByLabel('Name', { exact: true })).toHaveValue('Room 12 sticks');
     await expect(status).toHaveText('Holes 12 mm (0.47 in) apart, 60% scale');
@@ -141,5 +143,69 @@ test.describe('teacher kits', () => {
 
     expect(errors).toEqual([]);
     expect(otherErrors).toEqual([]);
+  });
+
+  test('the kit form survives a stray tap, asks before discarding, and marks the field its Fix line is about', async ({ page }) => {
+    const errors = pageErrors(page);
+    await page.goto(`${APP_PATH}?lesson=waving-arm`);
+    await dismissStartupAnnouncement(page);
+    await expect(page.getByTestId('character-make-it-yours')).toBeVisible();
+    await goOptions(page);
+    // A teacher picks New kit from the focused list (selectOption alone does not focus it).
+    await buildWith(page).focus();
+    await buildWith(page).selectOption('new-kit');
+    const dialog = page.getByTestId('kit-dialog');
+    const discard = dialog.getByTestId('kit-dialog-discard');
+    const name = dialog.getByLabel('Name', { exact: true });
+    const distance = dialog.getByLabel('First to last hole');
+
+    // Start from lists every built-in kit between Blank and Craft sticks.
+    await expect(dialog.getByRole('group', { name: 'Start from' }).getByRole('button')).toHaveText([
+      'Blank', ...BUILT_IN_KITS.map(entry => entry.kit.name), 'Craft sticks',
+    ]);
+    // One status line is always there; the Fix line names the field it is about.
+    await expect(dialog.getByTestId('kit-dialog-status')).toBeEmpty();
+    await expect(dialog.getByTestId('kit-dialog-status')).toHaveAttribute('role', 'status');
+    await expect(name).toHaveAttribute('aria-invalid', 'true');
+    await expect(name).toHaveAttribute('aria-describedby', 'kit-dialog-fix');
+    await name.fill('Room 7');
+    await expect(name).not.toHaveAttribute('aria-invalid', /.*/);
+    await expect(distance).toHaveAttribute('aria-invalid', 'true');
+    await expect(dialog.getByTestId('kit-dialog-fix')).toHaveClass(/\bwarning\b/);
+
+    // A tap outside the form does nothing.
+    await page.mouse.click(4, 4);
+    await expect(dialog).toBeVisible();
+    await expect(name).toHaveValue('Room 7');
+
+    // Escape asks first; Escape again keeps editing.
+    await page.keyboard.press('Escape');
+    await expect(discard).toContainText('Discard your changes?');
+    await expect(discard.getByRole('button', { name: 'Keep editing' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(discard).toHaveCount(0);
+    await expect(dialog).toBeVisible();
+
+    // Start from keeps the name without asking; past the name, it asks.
+    await dialog.getByRole('button', { name: 'Craft sticks' }).click();
+    await expect(discard).toHaveCount(0);
+    await expect(dialog.getByLabel('Hole spacing (mm)')).toHaveValue('12');
+    await dialog.getByLabel('Longest strip (mm)').fill('100');
+    await dialog.getByRole('button', { name: 'Blank' }).click();
+    await discard.getByRole('button', { name: 'Keep editing' }).click();
+    await expect(dialog.getByLabel('Longest strip (mm)')).toHaveValue('100');
+    await expect(dialog.getByRole('button', { name: 'Blank' })).toBeFocused();
+    await dialog.getByRole('button', { name: 'Blank' }).click();
+    await discard.getByRole('button', { name: 'Discard' }).click();
+    await expect(distance).toBeVisible();
+    await expect(name).toHaveValue('Room 7');
+
+    // Close asks too, and Discard closes.
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await discard.getByRole('button', { name: 'Discard' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(buildWith(page)).toHaveValue('motioncraft-parts');
+    await expect(buildWith(page)).toBeFocused();
+    expect(errors).toEqual([]);
   });
 });
