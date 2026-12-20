@@ -275,14 +275,18 @@ export const BlueprintControlPanel = ({
             >
               {characterTemplateStatus === "running" ? "Cancel" : "Character outlines PDF"}
             </button>
-            <button
-              className="btn-secondary justify-start"
-              aria-label="Download Character SVG"
-              disabled={!hasCharacter || packageStatus === "running" || stlStatus === "running" || characterTemplateStatus === "running"}
-              onClick={() => createCharacterTemplate("svg")}
-            >
-              Download Character SVG
-            </button>
+            {/* The character SVG is drawn at MotionCraft's size with its board holes; a kit build's cut
+                pieces are in Other cut files, at the kit's scale with its pin holes. */}
+            {!kitBuild && (
+              <button
+                className="btn-secondary justify-start"
+                aria-label="Download Character SVG"
+                disabled={!hasCharacter || packageStatus === "running" || stlStatus === "running" || characterTemplateStatus === "running"}
+                onClick={() => createCharacterTemplate("svg")}
+              >
+                Download Character SVG
+              </button>
+            )}
             {characterTemplateError && <div className="error">{characterTemplateError}</div>}
           </div>
           {pkg && (

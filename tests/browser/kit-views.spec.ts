@@ -1,10 +1,10 @@
-// Blueprint and Assembly with a kit (docs/kit-pilot.md): blocked builds, builds with no
-// mechanism yet, board kits, the Character steps beside the kit steps, and Play. Kits are on
-// by default, so the default browser suite runs it.
+// Blueprint, Assembly and Design with a kit (docs/kit-pilot.md): blocked builds, builds with no
+// mechanism yet, board kits, the Character steps beside the kit steps, Play, and the downloads a
+// kit build leaves out. Kits are on by default, so the default browser suite runs it.
 import { expect, test, type Page } from '@playwright/test';
 import { LEGO_TECHNIC } from '../../utils/kitCatalog';
 import { createDefaultMechanism, createLessonProject, createSampleProject } from '../../utils/project';
-import { KIT_PILOT, openProjectFile, pageErrors, teacherKit, withKit } from './kitHarness';
+import { KIT_PILOT, buildWith, goOptions, openLesson, openProjectFile, pageErrors, teacherKit, withKit } from './kitHarness';
 
 const consoleErrors = (page: Page) => {
   const errors: string[] = [];
@@ -149,5 +149,26 @@ test.describe('kit views', () => {
     expect(errors).toEqual([]);
   });
 
+  test('a kit project offers no download drawn at MotionCraft size', async ({ page }) => {
+    const errors = pageErrors(page);
+    await openLesson(page);
+    await goStage(page, 'design');
+    const inspector = page.getByTestId('stage-right-inspector');
+    await expect(inspector.getByRole('button', { name: 'SVG', exact: true })).toBeVisible();
+    await expect(inspector.getByRole('button', { name: 'DXF', exact: true })).toBeVisible();
+    await goStage(page, 'blueprint');
+    await expect(page.getByRole('button', { name: 'Download Character SVG' })).toBeVisible();
+
+    await goOptions(page);
+    await buildWith(page).selectOption('lego-technic');
+    await goStage(page, 'design');
+    await expect(inspector.getByRole('button', { name: 'Blueprint' })).toBeVisible();
+    await expect(inspector.getByRole('button', { name: 'SVG', exact: true })).toHaveCount(0);
+    await expect(inspector.getByRole('button', { name: 'DXF', exact: true })).toHaveCount(0);
+    await goStage(page, 'blueprint');
+    await expect(page.getByRole('button', { name: 'Download Character SVG' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Download Character Outlines PDF' })).toBeVisible();
+    expect(errors).toEqual([]);
+  });
 });
 

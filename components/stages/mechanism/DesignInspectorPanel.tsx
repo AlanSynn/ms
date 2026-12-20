@@ -406,12 +406,17 @@ export const DesignInspectorPanel = ({
             </button>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button className="btn-secondary" onClick={exportSvg}>
-              SVG
-            </button>
-            <button className="btn-secondary" onClick={exportDxf}>
-              DXF
-            </button>
+            {/* Both draw MotionCraft's parts at its own size; a kit build's files are in Blueprint. */}
+            {!(__MOTIONCRAFT_KIT_PILOT__ && project.settings.physicalKit.buildKit) && (
+              <>
+                <button className="btn-secondary" onClick={exportSvg}>
+                  SVG
+                </button>
+                <button className="btn-secondary" onClick={exportDxf}>
+                  DXF
+                </button>
+              </>
+            )}
             <button
               className="btn-secondary"
               aria-label="Blueprint"
