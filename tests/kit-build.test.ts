@@ -6,6 +6,7 @@ import { buildPlanCharacterPrintLayout } from '../utils/fabricationCustomParts';
 import { KIT_PIN_MATERIAL_MM, kitBuildForPlan, type KitBuildV1 } from '../utils/kitBuild';
 import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
 import type { KitDefinition } from '../utils/kitDefinition';
+import { kitPrintedGearShape } from '../utils/kitPrintedGears';
 import { buildMechanismRecommendations } from '../utils/mechanismRecommendations';
 import { applyProjectAction, createLessonProject } from '../utils/project';
 
@@ -147,6 +148,10 @@ close(crankLego.joints.find(joint => joint.id === 'R')!.xMm, point(crankPlan, 'O
 const crankDazzlinks = kitBuildForPlan(crankPlan, DAZZLINKS);
 assert.equal(crankDazzlinks.support, 'hybrid');
 assert(crankDazzlinks.printed.every(part => part.crankHoleRadiusMm === 25.4), 'printed crank gears carry a pin hole one hole from the axle');
+for (const part of crankDazzlinks.printed) {
+    const shape = kitPrintedGearShape(part, 25.4);
+    assert(shape.pinHolesMm.some(hole => Math.abs(Math.hypot(hole.x, hole.y) - part.crankHoleRadiusMm!) < 1e-6), `the printed ${part.teeth}-tooth gear has its crank hole`);
+}
 
 // Kit blockers, each with its own line.
 const g7Plan = createBuildPlanV1(withMechanism(createLessonProject('spin-gears'), { crankLength: 140, rockerLength: 20, gearTrainRadii: undefined }));
@@ -154,6 +159,11 @@ assert(kitBuildForPlan(g7Plan, LEGO_TECHNIC).blockers.includes('Fix: no 56-tooth
 const g7Dazzlinks = kitBuildForPlan(g7Plan, DAZZLINKS);
 assert.equal(g7Dazzlinks.support, 'hybrid');
 assert.deepEqual(g7Dazzlinks.printed.map(part => part.teeth), [56, 8]);
+assert.deepEqual(g7Dazzlinks.blockers, [], 'a printed 56-tooth gear at 1 in spacing fits a Letter page');
+// A printing kit at 30 mm spacing would need a 56-tooth gear about 214 mm across: wider than a Letter page.
+const wideKit: KitDefinition = { ...DAZZLINKS, id: 'wide-strips', name: 'Wide strips', holes: { ...DAZZLINKS.holes, pitchMm: 30 } };
+assert.deepEqual(kitBuildForPlan(g7Plan, wideKit).blockers, ['Fix: a printed 56-tooth gear is larger than a Letter page']);
+assert.deepEqual(kitBuildForPlan(spinPlan, wideKit).blockers, [], 'its 24- and 8-tooth gears still fit');
 
 const longGround = createBuildPlanV1(withMechanism(createLessonProject('waving-arm'), { groundLength: 440 }));
 assert.deepEqual(kitBuildForPlan(longGround, DAZZLINKS).blockers, ['Fix: ground needs a 12-hole strip'], 'DazzLinks cannot hold fixed pivots more than 10 holes apart');

@@ -1,6 +1,13 @@
 import type { Point } from '../types';
 import type { BuildPlanV1 } from './buildPlanTypes';
 import { kitLayoutForPlan, type KitLayoutV1 } from './kitLayout';
+import { KIT_GEAR_LABEL_MM, kitGearSheetPlacements, type KitGearPlacementV1 } from './kitPrintedGears';
+import {
+    KIT_SHEET_CHECK_BAR_MM,
+    KIT_SHEET_HEADER_MM,
+    KIT_SHEET_MARGIN_MM,
+    KIT_SHEET_TILE_AREA_MM
+} from './kitSheetPage';
 import { HINGE_COLORS, PATH_COLORS } from './sceneColors';
 import {
     LETTER_PDF_PAGE,
@@ -15,23 +22,17 @@ import {
 
 /**
  * The kit sheet of a kit build: the parts to gather, what to print, the steps,
- * then the layout sheet at actual size, tiled over Letter pages with a 50 mm
- * check bar on each. Layout millimetres are y down like the screen; PDF points
- * are y up, so every point goes through `kitSheetPagePoint`.
+ * then the layout sheet at actual size, tiled over Letter pages, then any
+ * printed gears at actual size, with a 50 mm check bar on each of those pages.
+ * Layout millimetres are y down like the screen; PDF points are y up, so every
+ * point goes through `kitSheetPagePoint` or `gearPagePoint`.
  */
 
 const K = PDF_POINTS_PER_MM;
 const PAGE_HEIGHT = LETTER_PDF_PAGE.height;
-const PAGE_MM = { width: LETTER_PDF_PAGE.width / K, height: LETTER_PDF_PAGE.height / K };
-const MARGIN_MM = 12;
-const HEADER_MM = 12;
-const FOOTER_MM = 16;
-export const KIT_SHEET_CHECK_BAR_MM = 50;
-/** The printable area one tile may fill on a portrait Letter page. */
-export const KIT_SHEET_TILE_AREA_MM = {
-    width: PAGE_MM.width - MARGIN_MM * 2,
-    height: PAGE_MM.height - MARGIN_MM * 2 - HEADER_MM - FOOTER_MM
-};
+const MARGIN_MM = KIT_SHEET_MARGIN_MM;
+const HEADER_MM = KIT_SHEET_HEADER_MM;
+export { KIT_SHEET_CHECK_BAR_MM, KIT_SHEET_TILE_AREA_MM };
 
 /** The PDF writer's Helvetica takes ASCII only: spell out the symbols kit names and steps use. */
 export const kitPdfText = (value: unknown) => String(value)
@@ -76,12 +77,19 @@ export const kitSheetPagePoint = (tile: KitSheetTileV1, point: Point): Point => 
     y: PAGE_HEIGHT - (tile.pageTopMm + point.y - tile.yMm) * K
 });
 
+/** The gear pages of a kit build: one placement per printed gear to cut. */
+export const kitSheetGearPlacements = (plan: BuildPlanV1) => plan.kitBuild
+    ? kitGearSheetPlacements(plan.kitBuild.printed, plan.kitBuild.pitchMm)
+    : [];
+const pageCount = (placements: readonly KitGearPlacementV1[]) => Math.max(0, ...placements.map(placement => placement.page));
+
 /** The first pages: build size, the kit parts, what to print, and the steps. */
 export const kitSheetLines = (plan: BuildPlanV1, tileCount: number): string[] => {
     const build = plan.kitBuild;
     if (!build) return [];
     const pieces = plan.character.parts.length + (plan.objects?.parts.length ?? 0);
     const percent = Math.round(build.scale * 100);
+    const gearPages = pageCount(kitSheetGearPlacements(plan));
     return [
         `Build size ${build.buildSizeMm.width} x ${build.buildSizeMm.height} mm`,
         '',
@@ -90,13 +98,14 @@ export const kitSheetLines = (plan: BuildPlanV1, tileCount: number): string[] =>
         '',
         'Print',
         ...(pieces ? [`  ${pieces} cut pieces at ${percent}%, with ${build.pinHoleMm} mm pin holes`] : []),
-        ...build.printed.map(part => `  ${part.quantity} x ${part.name}, ${part.centerHoleMm} mm center hole`),
+        ...build.printed.map(part => `  ${part.quantity} x ${part.name}`),
         `  Layout sheet: ${tileCount === 1 ? '1 page' : `${tileCount} pages to tape together`}`,
+        ...(gearPages ? [`  Gear sheet: ${gearPages === 1 ? '1 page' : `${gearPages} pages`}, every hole ${build.pinHoleMm} mm across`] : []),
         '',
         'Steps',
         ...build.steps.map(step => `  ${step.order}. ${step.label}: ${step.instruction}`),
         '',
-        `Print at 100% (actual size). The bar on each layout page must measure ${KIT_SHEET_CHECK_BAR_MM} mm.`
+        `Print at 100% (actual size). The bar on each ${gearPages ? 'layout and gear page' : 'layout page'} must measure ${KIT_SHEET_CHECK_BAR_MM} mm.`
     ];
 };
 
@@ -187,19 +196,34 @@ const markCommands = (layout: KitLayoutV1, at: (point: Point) => Point) => {
     ];
 };
 
+const LEFT = MARGIN_MM * K;
+const BAR_Y = MARGIN_MM * K + 6;
+const pageHeader = (heading: string, instruction: string) => [
+    `${INK} rg`,
+    text(LEFT, PAGE_HEIGHT - MARGIN_MM * K - 12, 12, heading),
+    text(LEFT, PAGE_HEIGHT - MARGIN_MM * K - 24, 8, instruction)
+];
+/** The 50 mm check bar with 10 mm ticks, at the foot of every page drawn at actual size. */
+const checkBar = () => {
+    const bar = KIT_SHEET_CHECK_BAR_MM * K;
+    const ticks = Array.from({ length: KIT_SHEET_CHECK_BAR_MM / 10 + 1 }, (_, index) => LEFT + index * 10 * K);
+    return [
+        `${INK} RG 1 w ${num(LEFT)} ${num(BAR_Y)} m ${num(LEFT + bar)} ${num(BAR_Y)} l S`,
+        ...ticks.map(x => `${num(x)} ${num(BAR_Y)} m ${num(x)} ${num(BAR_Y + 5)} l S`),
+        `${INK} rg`,
+        text(LEFT + bar + 8, BAR_Y - 2, 8, `${KIT_SHEET_CHECK_BAR_MM} mm. If this bar is not ${KIT_SHEET_CHECK_BAR_MM} mm, print again at 100% (actual size).`)
+    ];
+};
+
 const tilePage = (layout: KitLayoutV1, tile: KitSheetTileV1, title: string) => {
     const at = (point: Point) => kitSheetPagePoint(tile, point);
     const corner = at({ x: tile.xMm, y: tile.yMm });
     const width = tile.widthMm * K;
     const height = tile.heightMm * K;
-    const left = MARGIN_MM * K;
-    const barY = MARGIN_MM * K + 6;
-    const bar = KIT_SHEET_CHECK_BAR_MM * K;
-    const ticks = Array.from({ length: KIT_SHEET_CHECK_BAR_MM / 10 + 1 }, (_, index) => left + index * 10 * K);
+    const left = LEFT;
+    const barY = BAR_Y;
     return [
-        `${INK} rg`,
-        text(left, PAGE_HEIGHT - MARGIN_MM * K - 12, 12, `${title} / layout sheet`),
-        text(left, PAGE_HEIGHT - MARGIN_MM * K - 24, 8, tile.count === 1
+        ...pageHeader(`${title} / layout sheet`, tile.count === 1
             ? 'Lay the ground beam on its outline. Yellow holes take pins.'
             : `Page ${tile.index} of ${tile.count}: row ${tile.row}, column ${tile.column}. Cut on the dashed line and tape pages edge to edge.`),
         'q',
@@ -208,10 +232,7 @@ const tilePage = (layout: KitLayoutV1, tile: KitSheetTileV1, title: string) => {
         ...markCommands(layout, at),
         'Q',
         `${INK} RG 0.5 w ${tile.count === 1 ? '' : '[4 3] 0 d '}${num(corner.x)} ${num(corner.y - height)} ${num(width)} ${num(height)} re S [] 0 d`,
-        `${INK} RG 1 w ${num(left)} ${num(barY)} m ${num(left + bar)} ${num(barY)} l S`,
-        ...ticks.map(x => `${num(x)} ${num(barY)} m ${num(x)} ${num(barY + 5)} l S`),
-        `${INK} rg`,
-        text(left + bar + 8, barY - 2, 8, `${KIT_SHEET_CHECK_BAR_MM} mm. If this bar is not ${KIT_SHEET_CHECK_BAR_MM} mm, print again at 100% (actual size).`),
+        ...checkBar(),
         // The key: a sample of each path line and its name, above the check bar.
         ...layout.paths.flatMap((path, index) => {
             const y = barY + 18 + index * 10;
@@ -224,12 +245,45 @@ const tilePage = (layout: KitLayoutV1, tile: KitSheetTileV1, title: string) => {
     ].join('\n');
 };
 
+/** A gear's millimetres (y down, centred on its axle) to PDF points on its gear page, at actual size. */
+export const kitGearPagePoint = (placement: KitGearPlacementV1, point: Point): Point => ({
+    x: (MARGIN_MM + placement.centreMm.x + point.x) * K,
+    y: PAGE_HEIGHT - (MARGIN_MM + HEADER_MM + placement.centreMm.y + point.y) * K
+});
+
+const gearPage = (placements: readonly KitGearPlacementV1[], page: number, pages: number, title: string) => {
+    const holeMm = placements[0]?.shape.holeDiameterMm ?? 0;
+    return [
+        ...pageHeader(`${title} / printed gears`, `${pages > 1 ? `Page ${page} of ${pages}. ` : ''}Cut on the outline. Every hole is ${holeMm} mm across.`),
+        ...placements.flatMap(placement => {
+            const at = (point: Point) => kitGearPagePoint(placement, point);
+            const { shape } = placement;
+            const outline = shape.outlineMm.map(at);
+            const radius = (shape.holeDiameterMm / 2) * K;
+            const holes = [{ x: 0, y: 0 }, ...shape.pinHolesMm].map(at);
+            return [
+                `${INK} RG 0.6 w ${outline.map((point, index) => `${num(point.x)} ${num(point.y)} ${index ? 'l' : 'm'}`).join(' ')} h S`,
+                ...holes.map(centre => `${circlePath(centre.x, centre.y, radius)} S`),
+                `${INK} rg`,
+                centredText(at({ x: 0, y: shape.outerRadiusMm + KIT_GEAR_LABEL_MM / 2 }), 8, shape.name)
+            ];
+        }),
+        ...checkBar()
+    ].join('\n');
+};
+
 /** The kit sheet PDF, or nothing when the plan has no buildable kit build. */
 export const makeKitSheetPdf = (plan: BuildPlanV1): string | undefined => {
     const layout = kitLayoutForPlan(plan);
     if (!layout || !plan.kitBuild) return undefined;
     const title = `${plan.projectName} / ${plan.kitBuild.kit.name}`;
     const tiles = kitSheetTiles(layout);
+    const gears = kitSheetGearPlacements(plan);
+    const gearPages = pageCount(gears);
     const summary = makeSimplePdfPageContents(kitPdfText(title), kitSheetLines(plan, tiles.length).map(kitPdfText));
-    return makePdfDocument([...summary, ...tiles.map(tile => tilePage(layout, tile, title))], LETTER_PDF_PAGE, { title: kitPdfText(`${title} kit sheet`) });
+    return makePdfDocument([
+        ...summary,
+        ...tiles.map(tile => tilePage(layout, tile, title)),
+        ...Array.from({ length: gearPages }, (_, index) => gearPage(gears.filter(gear => gear.page === index + 1), index + 1, gearPages, title))
+    ], LETTER_PDF_PAGE, { title: kitPdfText(`${title} kit sheet`) });
 };

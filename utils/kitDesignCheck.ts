@@ -20,6 +20,7 @@ import {
 import type { KitStepTarget } from './kitBuildSteps';
 import { resolvedMechanismOutputBindings } from './mechanismBindings';
 import { MECHANISM_TEMPLATE_LIBRARY } from './mechanismTemplates';
+import { kitPrintedGearFits } from './kitPrintedGears';
 
 /**
  * Whether a design can be built with a kit, and why not: the design read from its
@@ -41,6 +42,7 @@ export const kitWholeHolesFix = 'Fix: lengths must be whole holes';
 export const kitStripFix = (holes: number) => `Fix: needs a ${holes}-hole strip`;
 export const kitGroundFix = (holes: number) => `Fix: ground needs a ${holes}-hole strip`;
 export const kitGearFix = (teeth: number, kit: Pick<KitDefinition, 'name'>) => `Fix: no ${teeth}-tooth gear in ${kit.name}`;
+export const kitPrintedGearSizeFix = (teeth: number) => `Fix: a printed ${teeth}-tooth gear is larger than a Letter page`;
 export const kitPinFix = (parts: number, max: number) => `Fix: ${parts} parts on one pin; pins hold ${max}`;
 export const kitUnavailableFix = (type: MechanismType, kit: Pick<KitDefinition, 'name'>) =>
     `Fix: ${MECHANISM_TEMPLATE_LIBRARY[type]?.label ?? 'this mechanism'} is not available with ${kit.name}`;
@@ -159,13 +161,21 @@ export const kitPinName = (kit: KitDefinition, parts: number) => {
     return sized?.name ?? GENERIC_JOINT_NAMES[kit.joint.kind];
 };
 
+/** Printed card gears: each must fit a kit sheet page at the kit's hole spacing. */
+const printedGears = (kit: KitDefinition, model: DesignModel, blockers: string[]) => {
+    if (kit.printing) [...new Set(model.gears.map(gear => gear.designTeeth))]
+        .filter(teeth => !kitPrintedGearFits(teeth, kit.holes.pitchMm))
+        .forEach(teeth => blockers.push(kitPrintedGearSizeFix(teeth)));
+    return { printed: true };
+};
+
 /** Gear plan: kit gears when every design gear has a kit match, printed card gears when the kit has none. */
 const resolveGears = (kit: KitDefinition, model: DesignModel, blockers: string[]) => {
     if (!model.gears.length) return { printed: false };
     const hasKitGears = kitGearMatches(kit).some(match => match.designKey);
     if (!hasKitGears) {
         if (!kit.printing) blockers.push(kitNoGearsLine(kit));
-        return { printed: true };
+        return printedGears(kit, model, blockers);
     }
     const missing = model.gears.filter(gear => kitGearTeethForRadius(kit, gear.radiusHoles) === undefined);
     missing.forEach(gear => blockers.push(kitGearFix(gear.designTeeth, kit)));
@@ -173,7 +183,7 @@ const resolveGears = (kit: KitDefinition, model: DesignModel, blockers: string[]
         const cranked = [model.gears[0], model.gears.at(-1)!].map(gear => kitGearTeethForRadius(kit, gear.radiusHoles)!);
         if (!kitCanCrankGear(kit, cranked, model.crankRadiusHoles)) {
             if (!kit.printing) blockers.push('Fix: no way to fix a crank on a gear');
-            return { printed: true };
+            return printedGears(kit, model, blockers);
         }
     }
     return { printed: false };

@@ -33,7 +33,8 @@ The kit gates mechanism families before fitting (`kitTypeBlocker`) and checks fi
 - Character pieces print at the kit's scale with holes the width of the kit's pins (`buildPlanCharacterPrintLayout`).
 - A part the design fixes in place is pinned to the two free ground-beam holes farthest apart under it, each with a pin radius plus `KIT_PIN_MATERIAL_MM` (2 mm) of card around it; its printed piece gets holes there. Without two such holes the part is fixed at its marks on the layout sheet.
 - `utils/kitLayout.ts` gives the layout sheet in kit millimetres, y down like the screen: the ground beam with numbered holes (used holes in hinge yellow), gears, fixed pivots, character pins and the motion path in path violet. Moving joints are left off: the sheet shows what is placed on the ground, and a moving joint drawn at its start pose can sit beside a free hole and read as a pin there.
-- `utils/kitSheetPdf.ts` writes the kit sheet: build size, the kit parts, what to print, the steps, then the layout sheet at actual size, tiled over Letter pages with a 50 mm check bar on each and a key naming each path above it. Its text is ASCII (`LEGO(R)`, `1x3`) because the PDF writer's Helvetica takes nothing else.
+- `utils/kitPrintedGears.ts` gives each printed gear: MotionCraft's gear for the same tooth count scaled by s, so two printed gears mesh at whole kit holes, with the axle hole and the pin holes (whole kit holes from the axle, where a gear crank pins its link) all as wide as the kit's pin or dowel. A printing kit whose gear would not fit the printable area of a Letter page is blocked with `Fix: a printed 56-tooth gear is larger than a Letter page` (`kitDesignCheck`).
+- `utils/kitSheetPdf.ts` writes the kit sheet: build size, the kit parts, what to print, the steps, then the layout sheet at actual size, tiled over Letter pages, then the printed gears at actual size, largest first; every layout and gear page has a 50 mm check bar, and layout pages a key naming each path above it. `utils/kitSheetPage.ts` holds the page geometry both the writer and the design check read. Its text is ASCII (`LEGO(R)`, `1x3`) because the PDF writer's Helvetica takes nothing else.
 - A kit project's Build PDF is the kit sheet, then the cut pieces; its assembly PDF is the kit sheet. MotionCraft mechanism pages and guide are never in it.
 
 ## Screens
@@ -51,6 +52,7 @@ Nothing here has been built on a bench. Before a class uses the pilot, someone m
 
 - the DazzLinks hole spacing (about 1 in, from photos) and dowel width; the preset refuses to build until both are measured;
 - that a LEGO pin through a card piece and a liftarm holds, and how the 8-tooth gear attaches;
+- that a card gear cut to its outline turns on a dowel through a hole exactly the dowel's width and stays in mesh;
 - the gear crank (`gear_linkage`) family, which puts two gears six cells apart with no idler while its kinematics assumes they mesh; a kit build copies this, so do not bench-test gear cranks until it is fixed;
 - that DazzLinks character pieces at 1.27× fit on Letter, and that the layout sheet tiles line up when taped.
 
