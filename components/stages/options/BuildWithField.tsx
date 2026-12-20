@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
 import type { ProjectAction, ProjectState } from "../../../types";
 import { BUILT_IN_KITS, MOTIONCRAFT_KIT_ID } from "../../../utils/kitCatalog";
@@ -10,17 +10,39 @@ import {
   type KitLengthUnit,
 } from "../../../utils/kitDefinition";
 import {
+  KIT_LIBRARY_KEY,
   KIT_LIBRARY_PROJECT_ONLY,
-  newerDeviceKit,
   readDeviceKits,
   saveDeviceKit,
 } from "../../../utils/kitLibrary";
 import { SelectField } from "./OptionsSettingsControls";
 
 const NEW_KIT = "new-kit";
-// The dialog, with its form checks, guide builds and test sheet, loads when a teacher opens it,
-// so Options in a build without the pilot imports none of it.
-const KitDialog = /* @__PURE__ */ lazy(async () => ({ default: (await import("./KitDialog")).KitDialog }));
+type KitDialogComponent = (typeof import("./KitDialog"))["KitDialog"];
+// The dialog, with its form checks, guide builds and test sheet, loads when a teacher opens it, so
+// Options in a build without kits imports none of it. A failed load is forgotten, so Retry loads it
+// again (the DeferredThreeFoundryPreview pattern); the dialog renders only once it has loaded.
+let kitDialogLoad: Promise<{ default: KitDialogComponent }> | undefined;
+let kitDialogLoaded = false;
+let kitDialogAttempts = 0;
+// A browser keeps a module that failed to load as failed at its address for the rest of the page,
+// so Retry asks again at the address the build preloaded the dialog from, with a retry query.
+const kitDialogRetryUrl = () => document.querySelector<HTMLLinkElement>('link[href*="/KitDialog-"][href$=".js"]')?.href;
+const loadKitDialog = () => {
+  const retryUrl = kitDialogAttempts++ > 0 ? kitDialogRetryUrl() : undefined;
+  kitDialogLoad ??= (retryUrl
+    ? (import(/* @vite-ignore */ `${retryUrl}?retry=${kitDialogAttempts}`) as Promise<typeof import("./KitDialog")>)
+    : import("./KitDialog")
+  ).then((module) => {
+    kitDialogLoaded = true;
+    return { default: module.KitDialog };
+  }).catch((error: unknown) => {
+    kitDialogLoad = undefined;
+    throw error;
+  });
+  return kitDialogLoad;
+};
+const KitDialog = /* @__PURE__ */ lazy(loadKitDialog);
 /** This browser's storage for device kits, or undefined where the browser refuses it. */
 const deviceStorage = () => {
   try {
@@ -28,6 +50,29 @@ const deviceStorage = () => {
   } catch {
     return undefined;
   }
+};
+const needsRuler = (kit: KitDefinition) => !parseKitDefinition(kit).ok;
+/** Kits the project has had this session, by id, so Build with keeps listing them after another kit is chosen. */
+const sessionKits = new Map<string, KitDefinition>();
+/**
+ * One choice per kit id (kits are matched by id and revision, never by name): the highest revision
+ * the catalog, this device, this session or the project holds. On a tie the project's own copy wins,
+ * so a project kit with a built-in id but other content is not shown as the preset.
+ */
+const buildWithKits = (current: KitDefinition | undefined, deviceKits: readonly KitDefinition[]) => {
+  const builtInIds = new Set(BUILT_IN_KITS.map((entry) => entry.kit.id));
+  const byId = new Map<string, KitDefinition>();
+  const candidates = [
+    ...BUILT_IN_KITS.map((entry) => entry.kit),
+    ...deviceKits.filter((kit) => !builtInIds.has(kit.id)),
+    ...sessionKits.values(),
+    ...(current ? [current] : []),
+  ];
+  for (const kit of candidates) {
+    const held = byId.get(kit.id);
+    if (!held || kit.revision >= held.revision) byId.set(kit.id, kit);
+  }
+  return [...byId.values()];
 };
 
 const holesOn = (kit: KitDefinition) =>
@@ -147,33 +192,81 @@ export const BuildWithField = ({
   project: ProjectState;
   dispatch: (action: ProjectAction) => void;
 }) => {
-  const current = project.settings.physicalKit.buildKit;
+  const current = project.settings.physicalKit.buildKit ?? undefined;
   const [measuring, setMeasuring] = useState<KitDefinition | undefined>();
   const [deviceKits, setDeviceKits] = useState(() => readDeviceKits(deviceStorage()));
   const [editing, setEditing] = useState<{ kit?: KitDefinition } | undefined>();
+  const [dialogLoad, setDialogLoad] = useState<"loading" | "failed" | "ready">("loading");
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [projectOnly, setProjectOnly] = useState(false);
-  const builtInIds = new Set(BUILT_IN_KITS.map((entry) => entry.kit.id));
-  const catalogKit = current && BUILT_IN_KITS.find((entry) => entry.kit.id === current.id)?.kit;
-  const savedKits = deviceKits.filter((kit) => !builtInIds.has(kit.id));
-  // A kit that is neither built in nor saved on this device came with the project file.
-  const projectKits = current && !catalogKit && !savedKits.some((kit) => kit.id === current.id) ? [current] : [];
-  const newer = newerDeviceKit(current, savedKits);
-  const needsRuler = (kit: KitDefinition) => !parseKitDefinition(kit).ok;
-  const use = (kit: KitDefinition | null) => {
+  const [focusNext, setFocusNext] = useState<"select" | "edit">();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const editRef = useRef<HTMLButtonElement>(null);
+  const kits = buildWithKits(current, deviceKits);
+  const preset = current && BUILT_IN_KITS.find((entry) => entry.kit.id === current.id)?.kit;
+  // A newer revision of the project's kit is offered with Kit changed, never applied by itself.
+  const newer = current && kits.find((kit) => kit.id === current.id && kit.revision > current.revision);
+
+  useEffect(() => {
+    const held = current && sessionKits.get(current.id);
+    if (current && (!held || current.revision >= held.revision)) sessionKits.set(current.id, current);
+  }, [current]);
+  // Another tab may save a kit while Options is open; Kit changed then shows here.
+  useEffect(() => {
+    const reread = (event: StorageEvent) => {
+      if (event.key === KIT_LIBRARY_KEY || event.key === null) setDeviceKits(readDeviceKits(deviceStorage()));
+    };
+    window.addEventListener("storage", reread);
+    return () => window.removeEventListener("storage", reread);
+  }, []);
+  useEffect(() => {
+    if (!editing || kitDialogLoaded) return;
+    let active = true;
+    setDialogLoad("loading");
+    loadKitDialog().then(
+      () => active && setDialogLoad("ready"),
+      () => active && setDialogLoad("failed"),
+    );
+    return () => {
+      active = false;
+    };
+  }, [editing, loadAttempt]);
+  // A control that disappears when pressed hands focus back to Build with, or to Edit kit.
+  useEffect(() => {
+    if (!focusNext) return;
+    const select = rootRef.current?.querySelector("select");
+    (focusNext === "edit" ? (editRef.current ?? select) : select)?.focus();
+    setFocusNext(undefined);
+  }, [focusNext]);
+
+  const use = (kit: KitDefinition | null, savedHereOnly = false) => {
     setMeasuring(undefined);
+    setProjectOnly(savedHereOnly);
     dispatch({ type: "set_build_kit", kit });
   };
+  const measure = (kit: KitDefinition) => {
+    setMeasuring(kit);
+    setFocusNext("select");
+  };
+  const openDialog = (kit?: KitDefinition) => {
+    setMeasuring(undefined);
+    setDialogLoad("loading");
+    setEditing({ kit });
+  };
+  const closeDialog = () => {
+    setEditing(undefined);
+    if (dialogLoad === "failed") setFocusNext(editing?.kit ? "edit" : "select");
+  };
+  const retry = () => {
+    // The dialog returns focus to whatever had it when it opened; Retry is gone by then.
+    (editing?.kit ? editRef.current : rootRef.current?.querySelector("select"))?.focus();
+    setDialogLoad("loading");
+    setLoadAttempt((attempt) => attempt + 1);
+  };
   const choose = (id: string) => {
-    setProjectOnly(false);
-    if (id === NEW_KIT) {
-      setMeasuring(undefined);
-      setEditing({});
-      return;
-    }
+    if (id === NEW_KIT) return openDialog();
     if (id === MOTIONCRAFT_KIT_ID) return use(null);
-    const kit =
-      BUILT_IN_KITS.find((entry) => entry.kit.id === id)?.kit ??
-      [...savedKits, ...projectKits].find((item) => item.id === id);
+    const kit = kits.find((item) => item.id === id);
     if (!kit) return;
     if (needsRuler(kit)) setMeasuring(kit);
     else use(kit);
@@ -181,20 +274,20 @@ export const BuildWithField = ({
   const save = (kit: KitDefinition) => {
     const saved = saveDeviceKit(deviceStorage(), kit);
     if (saved.ok) setDeviceKits(saved.kits);
-    setProjectOnly(!saved.ok);
     setEditing(undefined);
     // Another tab may have saved this kit meanwhile; the project takes the revision the device holds.
-    use(saved.ok ? saved.kit : kit);
+    use(saved.ok ? saved.kit : kit, !saved.ok);
   };
+  const dialogOpen = editing && (kitDialogLoaded || dialogLoad === "ready");
   return (
-    <div className="grid gap-3" data-kit-pilot="build-with" data-testid="build-with">
+    <div ref={rootRef} className="grid gap-3" data-kit-pilot="build-with" data-testid="build-with">
       <SelectField
         label="Build with"
-        value={measuring?.id ?? current?.id ?? MOTIONCRAFT_KIT_ID}
+        value={measuring?.id ?? (editing && !editing.kit ? NEW_KIT : current?.id) ?? MOTIONCRAFT_KIT_ID}
         onChange={choose}
       >
         <option value={MOTIONCRAFT_KIT_ID}>MotionCraft parts</option>
-        {[...BUILT_IN_KITS.map((entry) => entry.kit), ...savedKits, ...projectKits].map((kit) => (
+        {kits.map((kit) => (
           <option key={kit.id} value={kit.id}>
             {needsRuler(kit) ? `${kit.name}…` : kit.name}
           </option>
@@ -205,19 +298,25 @@ export const BuildWithField = ({
         <KitMeasure
           kit={measuring}
           measured={current?.id === measuring.id ? current : undefined}
-          onUse={use}
-          onCancel={() => setMeasuring(undefined)}
+          onUse={(kit) => {
+            use(kit);
+            setFocusNext("select");
+          }}
+          onCancel={() => {
+            setMeasuring(undefined);
+            setFocusNext("select");
+          }}
         />
       ) : current ? (
         <div className="settings-note" data-testid="build-with-readout">
           <span>{`Holes ${current.holes.pitchMm} mm apart`}</span>
-          {catalogKit && needsRuler(catalogKit) && (
-            <button type="button" className="btn-secondary" onClick={() => setMeasuring(catalogKit)}>
+          {preset && needsRuler(preset) && (
+            <button type="button" className="btn-secondary" onClick={() => measure(preset)}>
               Measure again
             </button>
           )}
-          {!catalogKit && !newer && (
-            <button type="button" className="btn-secondary" onClick={() => setEditing({ kit: current })}>
+          {!preset && !newer && (
+            <button ref={editRef} type="button" className="btn-secondary" onClick={() => openDialog(current)}>
               Edit kit
             </button>
           )}
@@ -226,7 +325,15 @@ export const BuildWithField = ({
       {!measuring && newer && (
         <div className="flex flex-wrap items-center gap-2" data-testid="build-with-kit-changed">
           <span className="status-chip">Kit changed</span>
-          <button type="button" className="btn-secondary" onClick={() => use(newer)}>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => {
+              if (needsRuler(newer)) return measure(newer);
+              use(newer);
+              setFocusNext("edit");
+            }}
+          >
             Use new kit
           </button>
         </div>
@@ -236,13 +343,28 @@ export const BuildWithField = ({
           {KIT_LIBRARY_PROJECT_ONLY}
         </p>
       )}
-      {editing && (
+      {editing && !dialogOpen && (dialogLoad === "failed" ? (
+        <div className="warning flex flex-wrap items-center gap-2" role="alert" data-testid="build-with-retry">
+          <span className="flex-1">{`${editing.kit ? "Edit kit" : "New kit"} did not open`}</span>
+          <button type="button" className="btn-secondary" onClick={retry}>
+            Retry
+          </button>
+          <button type="button" className="btn-secondary" onClick={closeDialog}>
+            Cancel
+          </button>
+        </div>
+      ) : (
+        <p className="settings-note" role="status" data-testid="build-with-opening">
+          Opening…
+        </p>
+      ))}
+      {editing && dialogOpen && (
         <Suspense fallback={null}>
           <KitDialog
             kit={editing.kit}
             deviceKits={deviceKits}
             onSave={save}
-            onClose={() => setEditing(undefined)}
+            onClose={closeDialog}
           />
         </Suspense>
       )}
