@@ -16,6 +16,7 @@ import { downloadPdf } from "../../../utils/pdfDownload";
 import { makeKitSheetPdf } from "../../../utils/kitSheetPdf";
 import { KitBuildSummary } from "./KitBuildSummary";
 import { kitSpotLine } from "./kitSpot";
+import { kitFileSlug } from "../kitFileName";
 import { StageLeftSummary } from "../stageLayout";
 import { ContextHelp } from "../../ui/ContextHelp";
 import { kitBuildMechanismId, type BuildPlanV1 } from "../../../utils/buildPlan";
@@ -74,7 +75,7 @@ export const BlueprintControlPanel = ({
   const kitSheetReady = Boolean(kitBuild && !kitBuild.blockers.length && kitMechanismId);
   const downloadKitSheet = () => {
     const pdf = makeKitSheetPdf(buildPlan);
-    if (kitBuild && pdf) downloadPdf(`${kitBuild.kit.id}-kit-sheet.pdf`, pdf);
+    if (kitBuild && pdf) downloadPdf(`${kitFileSlug(kitBuild.kit.name)}-kit-sheet.pdf`, pdf);
   };
   const recipeTitle = (recipe: FabricationRecipe) =>
     referenceRecipeForType(recipe.type).title;

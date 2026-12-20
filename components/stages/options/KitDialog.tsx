@@ -32,6 +32,7 @@ import { makeKitTestSheetPdf } from "../../../utils/kitTestSheetPdf";
 import { downloadPdf } from "../../../utils/pdfDownload";
 import { FABRICATION_DEFAULT_GRID_PITCH_MM } from "../../../utils/fabricationContract";
 import { Toggle } from "../../ui/InspectorControls";
+import { kitFileSlug } from "../kitFileName";
 
 type StartChoice = { id: string; label: string; form: () => KitFormV1 };
 /**
@@ -255,8 +256,7 @@ export const KitDialog = ({
   };
   const printTestSheet = () => {
     if (!result.ok) return;
-    const slug = result.kit.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "kit";
-    downloadPdf(`${slug}-test-sheet.pdf`, makeKitTestSheetPdf(result.kit));
+    downloadPdf(`${kitFileSlug(result.kit.name)}-test-sheet.pdf`, makeKitTestSheetPdf(result.kit));
   };
   // Above the whole app, like the other dialogs that open from a pane. A tap outside does nothing,
   // so a stray tap on a tablet never loses a half-measured kit.
