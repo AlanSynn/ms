@@ -8,7 +8,7 @@ import {
     KIT_SHEET_MARGIN_MM,
     KIT_SHEET_TILE_AREA_MM
 } from './kitSheetPage';
-import { HINGE_COLORS, PATH_COLORS } from './sceneColors';
+import { HINGE_COLORS, KIT_BEAM_COLOR, PATH_COLORS } from './sceneColors';
 import {
     LETTER_PDF_PAGE,
     PDF_POINTS_PER_MM,
@@ -110,7 +110,7 @@ export const kitSheetLines = (plan: BuildPlanV1, tileCount: number): string[] =>
 const INK = hexRgb(HINGE_COLORS.ring);
 const HINGE = hexRgb(HINGE_COLORS.core);
 const PATH = hexRgb(PATH_COLORS.core);
-const BEAM = '0.86 0.87 0.89';
+const BEAM = hexRgb(KIT_BEAM_COLOR);
 /** Helvetica text at a page point, in ASCII. Shared with the kit test sheet. */
 export const kitSheetText = (x: number, y: number, size: number, value: unknown) =>
     `BT /F1 ${size} Tf ${num(x)} ${num(y)} Td (${pdfText(kitPdfText(value))}) Tj ET`;

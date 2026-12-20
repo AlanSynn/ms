@@ -5,7 +5,7 @@
 // WCAG 2 contrast ratios. Do not lower a floor to admit a new color.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ACTION_COLORS, DIAGRAM_DRIVER_COLOR, HINGE_COLORS, PATH_COLORS, SCENE_BACKGROUND, STARTER_PART_COLORS } from '../utils/sceneColors';
+import { ACTION_COLORS, DIAGRAM_DRIVER_COLOR, HINGE_COLORS, KIT_BEAM_COLOR, PATH_COLORS, SCENE_BACKGROUND, STARTER_PART_COLORS } from '../utils/sceneColors';
 
 type Triple = readonly [number, number, number];
 type Matrix = readonly [Triple, Triple, Triple];
@@ -145,6 +145,7 @@ for (const [name, value] of [
   ['part-head', STARTER_PART_COLORS.head], ['part-torso', STARTER_PART_COLORS.torso], ['part-arm', STARTER_PART_COLORS.arm],
   ['part-hand', STARTER_PART_COLORS.hand], ['part-leg', STARTER_PART_COLORS.leg], ['part-foot', STARTER_PART_COLORS.foot],
   ['scene', SCENE_BACKGROUND], ['action', ACTION_COLORS.base], ['action-hover', ACTION_COLORS.hover], ['action-press', ACTION_COLORS.press],
+  ['kit-beam', KIT_BEAM_COLOR],
 ] as const) {
   assert.equal(designColor(name), value, `DESIGN.md ${name} matches utils/sceneColors.ts`);
 }
@@ -187,5 +188,10 @@ for (const role of ['mechanism-driver', 'mechanism-hole', 'mechanism-slot', 'mec
 assert.equal(designColor('diagram-driver'), DIAGRAM_DRIVER_COLOR, 'DESIGN.md diagram-driver matches utils/sceneColors.ts');
 assert(worstDelta(DIAGRAM_DRIVER_COLOR, PATH_COLORS.core) >= 5.5,
   `the 2D diagram driver stays apart from the violet output link under simulated CVD (${worstDelta(DIAGRAM_DRIVER_COLOR, PATH_COLORS.core).toFixed(1)})`);
+
+// The kit layout sheet draws ink holes and hole numbers on the ground beam (DESIGN.md, Kit layout sheet).
+assert(contrast(HINGE_COLORS.ring, KIT_BEAM_COLOR) >= 4.5,
+  `hole numbers and hole rings read on the kit beam (${contrast(HINGE_COLORS.ring, KIT_BEAM_COLOR).toFixed(2)})`);
+assert(contrast(ACTION_COLORS.base, KIT_BEAM_COLOR) >= 3, 'the current step\'s Action Blue hole ring reads on the kit beam');
 
 console.log('Scene palette floors, CVD, projector, and DESIGN.md sync passed.');

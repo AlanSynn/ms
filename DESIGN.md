@@ -80,6 +80,7 @@ colors:
   material-wood-edge: "#8b5a2b"
   material-wood-shadow: "#6f3f1c"
   diagram-driver: "#225ebf"
+  kit-beam: "#dcdee3"
 typography:
   dialog-title:
     fontFamily: "Atkinson Hyperlegible Next, ui-sans-serif, system-ui, sans-serif"
@@ -268,6 +269,7 @@ Canvas colors describe physical things on the canvas and in the 3D viewport. The
 - **Fabrication roles** (`STACK_COLORS` in `utils/fabricationStackModel.ts`, shared by Foundry, Design, Assembly, and the build stack): base #e2e8f0, clips and pins #334155, links #60a5fa, spacers #f59e0b, gears #8b5cf6, guides #10b981, cams #f97316, racks #14b8a6, followers #f472b6.
 - **2D linkage diagrams** (Foundry 2D, mechanism cards, the classroom loop): cardboard faces #d8b077 and #e7c48a with #8b5a2b and #6f3f1c edges, a Cobalt driver (#225ebf, also the stroke of holes, slots, gears, and cams), a green coupler, and a violet output link that ends in the violet effector. Cobalt is the earlier action blue; the diagrams keep it because it stays 5.7 from Path Violet under simulated color-vision deficiency, where Action Blue measures 3.3.
 - **Assembly peg board** (the Foundry assembly overlay): cobalt holes (#124ca9) on a pale plate (#e9f2ff), with floating reference pins in #9ab9eb.
+- **Kit layout sheet** (Blueprint and Assembly with a kit, and the printed kit sheet): the ground beam is Kit Beam (#dcdee3), a light neutral that keeps its Ink holes and hole numbers at 12.5:1. Used holes are hinges, the current step's holes take an Action Blue ring, and paths keep their casing.
 - **Blueprint sheet:** the character outline and cam fills use Kraft (#e0a45a, Kraft Deep #b76b1c, Kraft Soft #fceedb), the color of the cardboard they are cut from. Kraft also marks a cut outline while it is being drawn.
 - Physics overlays on the canvas (force, velocity, friction) are scene data drawn in red, green, and amber strokes with token-colored labels; they never appear as UI chrome.
 - Known overlaps:
@@ -282,6 +284,7 @@ Canvas colors describe physical things on the canvas and in the 3D viewport. The
 - Neighboring parts (head and torso, torso and arm, arm and hand, torso and leg, leg and foot) stay at least 18 apart, also under the projector model.
 - One casing band (white or ink) reaches 3:1 on every starter part, the two bands of a path or hinge are at least 9:1 apart, and part edges reach 3:1 on every starter part.
 - Under the projector model, Path Violet keeps 3:1 against its white band and Hinge Yellow keeps 3:1 against its ink ring.
+- On Kit Beam, Ink holes and hole numbers keep 4.5:1 and the Action Blue ring of the current step keeps 3:1.
 
 ### Named Rules
 **The Two Layer Rule.** The chrome is quiet: neutrals, one action blue, yellow notes, status colors, and the step tiles. The canvas may be kitsch: candy parts, highlighter hinges, and cased paths. Candy colors never enter the chrome, and step tiles stay beside their step names.

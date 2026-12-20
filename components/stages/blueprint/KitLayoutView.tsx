@@ -1,6 +1,6 @@
 import type { BuildPlanV1 } from "../../../utils/buildPlan";
 import { kitLayoutForPlan } from "../../../utils/kitLayout";
-import { ACTION_COLORS, HINGE_COLORS, PATH_COLORS, SCENE_BACKGROUND } from "../../../utils/sceneColors";
+import { ACTION_COLORS, HINGE_COLORS, KIT_BEAM_COLOR, PATH_COLORS, SCENE_BACKGROUND } from "../../../utils/sceneColors";
 
 /**
  * The kit layout sheet on screen (docs/kit-pilot.md): the same data as the
@@ -54,7 +54,7 @@ export const KitLayoutView = ({
             y1={beam.startMm.y - direction.y * reach}
             x2={beam.endMm.x + direction.x * reach}
             y2={beam.endMm.y + direction.y * reach}
-            stroke="#dcdee3"
+            stroke={KIT_BEAM_COLOR}
             strokeWidth={beam.widthMm}
             strokeLinecap="round"
           />
