@@ -12,6 +12,7 @@ import {
   openLesson,
   openProjectFile,
   pageErrors,
+  recoverBrowserBackup,
   reopenOptions,
   setDeviceKits,
   teacherKit,
@@ -141,6 +142,25 @@ test.describe('Build with', () => {
     await expect(buildWith(page).locator('option:checked')).toHaveText('Room B, spring');
     await expect(page.getByTestId('build-with-project-only')).toHaveCount(0);
     await expect(page.getByTestId('build-with-readout').getByRole('button', { name: 'Edit kit' })).toBeFocused();
+    expect(errors).toEqual([]);
+  });
+
+  test('a recovered kit that the kit reader refuses shows its Fix line and leaves Options working', async ({ page }) => {
+    const errors = pageErrors(page);
+    // Browser recovery checks only the kit's envelope, so a kit without its strip list gets through.
+    const kit = teacherKit('kit-d0d0d0d0d0d0', 1, 'Room D', { pitchMm: 12, longestStripMm: 114 });
+    const broken = { ...kit, holes: { made: 'ready', pitchMm: 8 } } as unknown as typeof kit;
+    await recoverBrowserBackup(page, withKit(createLessonProject('waving-arm'), broken));
+    await goOptions(page);
+    await expect(buildWith(page).locator('option:checked')).toHaveText('Room D');
+    await expect(page.getByTestId('build-with-kit-fix')).toHaveText('Fix: add at least one strip length');
+    await expect(page.getByTestId('build-with').getByRole('button', { name: 'Edit kit' })).toHaveCount(0);
+
+    await buildWith(page).selectOption('lego-technic');
+    await expect(page.getByTestId('build-with-readout')).toContainText('Holes 8 mm apart');
+    await buildWith(page).selectOption('kit-d0d0d0d0d0d0');
+    await expect(page.getByTestId('build-with-kit-fix')).toHaveText('Fix: add at least one strip length');
+    await expect(page.getByTestId('kit-measure')).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 

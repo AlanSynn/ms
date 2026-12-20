@@ -8,6 +8,7 @@ import {
   parseKitDefinition,
   type KitDefinition,
   type KitLengthUnit,
+  type KitParseResult,
 } from "../../../utils/kitDefinition";
 import {
   KIT_LIBRARY_KEY,
@@ -51,7 +52,21 @@ const deviceStorage = () => {
     return undefined;
   }
 };
-const needsRuler = (kit: KitDefinition) => !parseKitDefinition(kit).ok;
+/**
+ * Every kit Build with lists, read in full once. A project kit recovered from browser autosave has had
+ * only its envelope checked (utils/kitEnvelope.ts), so its other fields may be missing.
+ */
+const kitChecks = new WeakMap<KitDefinition, KitParseResult>();
+const checkKit = (kit: KitDefinition) => {
+  let checked = kitChecks.get(kit);
+  if (!checked) kitChecks.set(kit, (checked = parseKitDefinition(kit)));
+  return checked;
+};
+/** A built-in kit the catalog cannot size until a teacher measures it with a ruler (DazzLinks). */
+const needsRuler = (kit: KitDefinition) =>
+  BUILT_IN_KITS.some((entry) => entry.kit === kit) && !checkKit(kit).ok;
+const kitLabel = (kit: KitDefinition) =>
+  typeof kit.name === "string" && kit.name.trim() ? kit.name : "Unnamed kit";
 /** Kits the project has had this session, by id, so Build with keeps listing them after another kit is chosen. */
 const sessionKits = new Map<string, KitDefinition>();
 /**
@@ -203,9 +218,11 @@ export const BuildWithField = ({
   const rootRef = useRef<HTMLDivElement>(null);
   const editRef = useRef<HTMLButtonElement>(null);
   const kits = buildWithKits(current, deviceKits);
+  const currentCheck = current && checkKit(current);
   const preset = current && BUILT_IN_KITS.find((entry) => entry.kit.id === current.id)?.kit;
   // A newer revision of the project's kit is offered with Kit changed, never applied by itself.
-  const newer = current && kits.find((kit) => kit.id === current.id && kit.revision > current.revision);
+  const newer = current && kits.find((kit) =>
+    kit.id === current.id && kit.revision > current.revision && (checkKit(kit).ok || needsRuler(kit)));
 
   useEffect(() => {
     const held = current && sessionKits.get(current.id);
@@ -289,7 +306,7 @@ export const BuildWithField = ({
         <option value={MOTIONCRAFT_KIT_ID}>MotionCraft parts</option>
         {kits.map((kit) => (
           <option key={kit.id} value={kit.id}>
-            {needsRuler(kit) ? `${kit.name}…` : kit.name}
+            {needsRuler(kit) ? `${kitLabel(kit)}…` : kitLabel(kit)}
           </option>
         ))}
         <option value={NEW_KIT}>New kit…</option>
@@ -297,7 +314,7 @@ export const BuildWithField = ({
       {measuring ? (
         <KitMeasure
           kit={measuring}
-          measured={current?.id === measuring.id ? current : undefined}
+          measured={currentCheck?.ok && currentCheck.kit.id === measuring.id ? currentCheck.kit : undefined}
           onUse={(kit) => {
             use(kit);
             setFocusNext("select");
@@ -307,16 +324,21 @@ export const BuildWithField = ({
             setFocusNext("select");
           }}
         />
-      ) : current ? (
+      ) : currentCheck && !currentCheck.ok ? (
+        // The kit form and the ruler read every field, so a kit that fails the reader opens neither.
+        <div className="warning" data-testid="build-with-kit-fix">
+          {currentCheck.error}
+        </div>
+      ) : currentCheck?.ok ? (
         <div className="settings-note" data-testid="build-with-readout">
-          <span>{`Holes ${current.holes.pitchMm} mm apart`}</span>
+          <span>{`Holes ${currentCheck.kit.holes.pitchMm} mm apart`}</span>
           {preset && needsRuler(preset) && (
             <button type="button" className="btn-secondary" onClick={() => measure(preset)}>
               Measure again
             </button>
           )}
           {!preset && !newer && (
-            <button ref={editRef} type="button" className="btn-secondary" onClick={() => openDialog(current)}>
+            <button ref={editRef} type="button" className="btn-secondary" onClick={() => openDialog(currentCheck.kit)}>
               Edit kit
             </button>
           )}

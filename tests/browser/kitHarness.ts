@@ -5,6 +5,7 @@ import { writeFile } from 'node:fs/promises';
 import type { ProjectState } from '../../types';
 import type { KitDefinition } from '../../utils/kitDefinition';
 import { applyProjectAction, serializeProject } from '../../utils/project';
+import { writeAutosaveSnapshot } from '../../utils/projectAutosaveTransactions';
 import { dismissStartupAnnouncement } from './startupHarness';
 
 export const APP_PATH = process.env.PLAYWRIGHT_BASE_PATH ?? '/';
@@ -33,6 +34,29 @@ export const openProjectFile = async (page: Page, testInfo: TestInfo, name: stri
   await page.getByTestId('getting-started-dialog').getByRole('button', { name: 'Open Project', exact: true }).click();
   await (await chooser).setFiles(file);
   await expect(page.getByTestId('status-bar')).toContainText('Loaded project');
+};
+
+/**
+ * Leaves the project as this browser's autosave and recovers it from Getting Started. Recovery checks
+ * a kit's envelope only (utils/kitEnvelope.ts), unlike Open Project, which reads every field.
+ */
+export const recoverBrowserBackup = async (page: Page, project: ProjectState) => {
+  const values = new Map<string, string>();
+  const result = writeAutosaveSnapshot(project, {
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => { values.set(key, value); },
+    removeItem: key => { values.delete(key); },
+  });
+  expect(result.status).toBe('saved');
+  await page.addInitScript(entries => {
+    if (sessionStorage.getItem('kit-backup-seeded')) return;
+    for (const [key, value] of entries) localStorage.setItem(key, value);
+    sessionStorage.setItem('kit-backup-seeded', 'yes');
+  }, [...values]);
+  await page.goto(APP_PATH);
+  await dismissStartupAnnouncement(page);
+  await page.getByTestId('recover-browser-backup').click();
+  await expect(page.getByTestId('status-bar')).toHaveText('Recovered browser backup');
 };
 
 export const withKit = (project: ProjectState, kit: KitDefinition) => applyProjectAction(project, { type: 'set_build_kit', kit });
