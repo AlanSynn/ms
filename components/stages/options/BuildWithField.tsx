@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { ProjectAction, ProjectState } from "../../../types";
 import { BUILT_IN_KITS, MOTIONCRAFT_KIT_ID } from "../../../utils/kitCatalog";
 import {
+  kitHoleSpacing,
   kitPitchFromMeasurement,
   kitWithMeasurement,
   parseKitDefinition,
@@ -171,7 +172,7 @@ const KitMeasure = ({
         />
       </label>
       <p className="settings-note" data-testid="kit-measure-status" role="status">
-        {result?.ok ? `Holes ${result.kit.holes.pitchMm} mm apart` : result?.error}
+        {result?.ok ? kitHoleSpacing(result.kit.holes.pitchMm) : result?.error}
       </p>
       <div className="flex gap-2">
         <button
@@ -329,7 +330,7 @@ export const BuildWithField = ({
         // The spacing shows beside the control that changes it: Measure again for a measured preset,
         // Edit kit for a teacher kit. A ready-made preset such as LEGO has neither.
         <div className="settings-note" data-testid="build-with-readout">
-          <span>{`Holes ${currentCheck.kit.holes.pitchMm} mm apart`}</span>
+          <span>{kitHoleSpacing(currentCheck.kit.holes.pitchMm)}</span>
           {preset ? (
             <button type="button" className="btn-secondary" onClick={() => measure(preset)}>
               Measure again

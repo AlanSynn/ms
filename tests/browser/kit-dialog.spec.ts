@@ -48,11 +48,11 @@ test.describe('teacher kits', () => {
     // A ready-made measurement near a common spacing offers it.
     await dialog.getByLabel('First to last hole').fill('250');
     await dialog.getByLabel('Holes', { exact: true }).fill('11');
-    await expect(status).toHaveText('Holes 25 mm (0.98 in) apart, 125% scale');
+    await expect(status).toHaveText('Holes 25 mm apart');
     await expect(fix).toHaveCount(0);
     await dialog.getByRole('button', { name: 'Use 25.4 mm' }).click();
     await expect(dialog.getByLabel('First to last hole')).toHaveValue('254');
-    await expect(status).toHaveText('Holes 25.4 mm (1 in) apart, 127% scale');
+    await expect(status).toHaveText('Holes 25.4 mm apart');
     // The measured strip is always one of the kit's lengths; once 12 lengths are chosen the other chips stay up.
     const strips = dialog.getByRole('group', { name: 'Strip lengths (holes)' });
     await expect(strips.getByRole('button', { name: '11', exact: true })).toBeDisabled();
@@ -65,10 +65,11 @@ test.describe('teacher kits', () => {
     await dialog.getByTestId('kit-dialog-discard').getByRole('button', { name: 'Discard' }).click();
     await expect(dialog.getByLabel('Hole spacing (mm)')).toHaveValue('12');
     await expect(dialog.getByLabel('Name', { exact: true })).toHaveValue('Room 12 sticks');
-    await expect(status).toHaveText('Holes 12 mm (0.47 in) apart, 60% scale');
+    await expect(status).toBeEmpty();
     const builds = page.getByTestId('kit-dialog-builds');
     await expect(builds.locator('[data-guide="waving-arm"]')).toContainText('Your kit');
-    await expect(builds.locator('[data-guide="waving-arm"]')).toContainText('Needs 3-, 5- and 9-hole strips, plus a 9-hole ground strip');
+    // Each guide says only whether the kit builds it, never what it takes.
+    await expect(builds).not.toContainText('Needs');
     await expect(builds.locator('[data-guide="spin-gears"]')).toContainText('Printed gears');
     await dialog.getByLabel('Print card parts').uncheck();
     await expect(builds.locator('[data-guide="spin-gears"]')).toContainText('No gears in Room 12 sticks');

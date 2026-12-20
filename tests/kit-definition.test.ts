@@ -5,6 +5,7 @@ import {
     kitCapabilities,
     kitGearMatches,
     kitGearRadiusPerTooth,
+    kitHoleSpacing,
     kitLongestStripHoles,
     kitPitchFromMeasurement,
     kitStandardPitchHint,
@@ -122,6 +123,8 @@ assert.equal(kitStandardPitchHint(8.1), 8);
 assert.equal(kitStandardPitchHint(25.6), 25.4);
 assert.equal(kitStandardPitchHint(12.9), 12.7);
 assert.equal(kitStandardPitchHint(19.5), 20);
+assert.equal(kitHoleSpacing(25.4), 'Holes 25.4 mm apart');
+assert.equal(kitHoleSpacing(7.98765), 'Holes 7.99 mm apart', 'a spacing read from a file shows to 0.01 mm');
 assert.equal(kitStandardPitchHint(21), undefined, 'a spacing more than 3% from every standard one gets no hint');
 
 // Strips: ready-made lengths, or punched strips up to floor(length / spacing) holes.

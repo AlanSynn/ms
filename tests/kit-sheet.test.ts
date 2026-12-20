@@ -14,7 +14,6 @@ import {
     KIT_SHEET_CHECK_BAR_MM,
     KIT_SHEET_TILE_AREA_MM,
     kitGearPagePoint,
-    kitPdfText,
     kitSheetGearPlacements,
     kitSheetLines,
     kitSheetPagePoint,
@@ -91,14 +90,14 @@ assert.equal(kitLayoutForPlan(characterAlonePlan), undefined, 'a path alone is n
 const pathless = applyProjectAction({ ...createLessonProject('waving-arm'), mechanisms: [], paths: {} }, { type: 'set_build_kit', kit: LEGO_TECHNIC });
 assert.equal(kitLayoutForPlan(createBuildPlanV1(pathless)), undefined, 'no marks at all, no layout sheet');
 assert.deepEqual(kitSheetLines(characterAlonePlan, 0), [
-    'Build size 112 x 112 mm', '', 'LEGO® Technic parts', '  13 x Pin without Friction Ridges (3673)', '', 'Print', '  14 cut pieces at 40%, with 4.8 mm pin holes'
+    'LEGO® Technic parts', '  13 x Pin without Friction Ridges (3673)', '', 'Print', '  14 cut pieces at 40%'
 ], 'its joints take kit pins');
 const characterAlonePdf = makeKitSheetPdf(characterAlonePlan);
 assert.match(characterAlonePdf ?? '', /\/Count 1 /, 'the kit sheet is its summary page');
 assert(!/NaN|Infinity/.test(characterAlonePdf ?? ''), 'no page with numbers that are not numbers');
 // A board kit lays no ground beam, so its layout page does not ask for one.
 const boardPdf = makeKitSheetPdf(planFor('waving-arm', MOTIONCRAFT_PARTS)) ?? '';
-assert(boardPdf.includes('layout sheet') && !boardPdf.includes('Lay the ground beam'), 'a board kit\'s layout page asks for no ground beam');
+assert(boardPdf.includes('layout sheet') && !boardPdf.includes('ground beam'), 'a board kit\'s layout page asks for no ground beam');
 
 // Tiles: LEGO fits one page; DazzLinks takes equal tiles that cover the frame and fit the printable area.
 const legoTiles = kitSheetTiles(layout);
@@ -125,7 +124,8 @@ close(lowerRight.x - origin.x, 10 * PDF_POINTS_PER_MM, '10 mm right is 10 mm on 
 close(origin.y - lowerRight.y, 10 * PDF_POINTS_PER_MM, '10 mm down the layout is 10 mm down the page');
 
 // The PDF: ASCII for its Helvetica, the parts, print list and steps first, then one page per tile with the check bar.
-assert.equal(kitPdfText('LEGO® Technic Liftarm 1×3 – Café'), 'LEGO(R) Technic Liftarm 1x3 - Cafe');
+assert.equal(pdfText('LEGO® Technic Liftarm 1×3 – Café'), 'LEGO\\(R\\) Technic Liftarm 1x3 - Cafe', 'symbols spelled out, accents dropped');
+assert.equal(pdfText('Star ★ arm'), 'Star ? arm', 'anything else prints ?');
 // PDF strings are cut at whole characters, at most 120 with escapes: a cut never leaves a lone backslash that would
 // escape the closing parenthesis and turn the rest of the page into text (a 109-character project name did, with
 // "LEGO(R)" after it).
@@ -150,21 +150,22 @@ const pdf = makeKitSheetPdf(lego);
 assert(pdf && /^[\x00-\x7f]*$/.test(pdf), 'the kit sheet is plain ASCII');
 assert.match(pdf, /\/Type \/Pages \/Kids \[[^\]]+\] \/Count 2 /, 'one summary page and one layout page');
 for (const text of [
-    'Build size 112 x 112 mm',
     'LEGO\\(R\\) Technic parts',
     '1 x Liftarm 1x3 \\(32523\\)',
     '18 x Pin without Friction Ridges \\(3673\\)',
-    '14 cut pieces at 40%, with 4.8 mm pin holes',
-    'Layout sheet: 1 page',
+    '(14 cut pieces at 40%) Tj',
+    '(Layout sheet: 1 page) Tj',
     "(3. Join the character: Pin the character's parts together at its 13 joints. Each should) Tj",
     '(turn freely.) Tj',
     '9. Fix Torso: Pin Torso to ground-beam holes 8 and 11.',
-    'Waving arm / LEGO\\(R\\) Technic / layout sheet'
+    'Waving arm / LEGO\\(R\\) Technic / layout sheet',
+    '(Yellow marks take pins.) Tj'
 ]) assert(pdf.includes(text), `the kit sheet says ${text}`);
+for (const text of ['Build size', 'Page 1 of 1', 'Print at 100% \\(actual size\\). The bar']) assert(!pdf.includes(text), `the kit sheet says ${text} nowhere`);
 const left = 12 * PDF_POINTS_PER_MM;
 const barY = left + 6;
 assert(pdf.includes(`${num(left)} ${num(barY)} m ${num(left + KIT_SHEET_CHECK_BAR_MM * PDF_POINTS_PER_MM)} ${num(barY)} l S`), 'the check bar is 50 mm long');
-assert(kitSheetLines(dazzlinks, tiles.length).includes(`  Layout sheet: ${tiles.length} pages to tape together`));
+assert(kitSheetLines(dazzlinks, tiles.length).includes(`  Layout sheet: ${tiles.length} pages`), 'each tile says how to tape it');
 // The path is named once per layout page, in the key above the check bar, never on the drawing itself.
 const pathLabels = [...pdf.matchAll(/BT \/F1 \d+ Tf (\S+) (\S+) Td \(Right hand path\) Tj ET/g)];
 assert.equal(pathLabels.length, 1, 'the layout page names the path once');
@@ -174,8 +175,7 @@ const printedGears = planFor('spin-gears', DAZZLINKS);
 const printedLines = kitSheetLines(printedGears, 1);
 assert(printedGears.kitBuild?.printed.length, 'DazzLinks prints the lesson gears');
 for (const part of printedGears.kitBuild.printed) assert(printedLines.includes(`  ${part.quantity} x ${part.name}`));
-assert(printedLines.includes('  Gear sheet: 1 page, every hole 6.35 mm across'));
-assert(printedLines.includes('Print at 100% (actual size). The bar on each layout and gear page must measure 50 mm.'));
+assert(printedLines.includes('  Gear sheet: 1 page'), 'the gear page gives the hole width');
 assert.match(makeKitSheetPdf(dazzlinks) ?? '', new RegExp(`/Count ${1 + tiles.length} `), 'DazzLinks adds a page per tile, and no gear page without gears');
 
 // Printed gears: MotionCraft's gear for the tooth count scaled by s = 25.4 / 20, every hole the dowel width.

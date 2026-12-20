@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 
 import { BUILT_IN_KITS, DAZZLINKS_BEAMS, LEGO_TECHNIC, builtInKit } from '../utils/kitCatalog';
 import {
-    kitGearUseLines,
     kitLongestStripHoles,
     kitUsesBoard,
     kitWithMeasurement,
@@ -200,19 +199,15 @@ assert.deepEqual(kitFormPitch({ ...kitFormFor(fineSpacing), distance: '112' }), 
 assert.deepEqual(Object.keys(kitOf({ ...kitFormFor(fineSpacing), strips: [3, 15] }).names?.strip ?? {}), ['3', '7', '9', '15'],
     'a length taken off loses its name; names for lengths the kit never listed stay');
 
-// Gears: None and Not sure both plan printed gears; I know them needs the tooth counts and one spacing test.
-const unsure = kitOf(named({ ...blank, holes: '11', distance: '200', strips: [3, 5, 9], gears: 'unsure' }));
-assert.equal(unsure.gears, null, 'Not sure never guesses tooth counts');
+// Gears: off plans printed gears; on, it needs the tooth counts and one spacing test.
+assert.equal(kitOf(named({ ...blank, holes: '11', distance: '200', strips: [3, 5, 9], gears: 'none' })).gears, null, 'gears off never guesses tooth counts');
 const knownForm = named({ ...blank, holes: '11', distance: '200', strips: [3, 5, 9], gears: 'known' as const, teeth: '40 8, 16,24', teethA: '24', teethB: '8', holesApart: '2' });
 const known = kitOf(knownForm);
 assert.deepEqual(known.gears, { teeth: [8, 16, 24, 40], meshCheck: { teethA: 24, teethB: 8, holesApart: 2 } });
-assert.deepEqual(kitGearUseLines(known), ['Used: 8, 24, 40 teeth.', 'Not used: 16 teeth.']);
 assert.equal(errorOf({ ...knownForm, teeth: '' }), 'Fix: add at least one tooth count');
 assert.equal(errorOf({ ...knownForm, teethA: '' }), 'Fix: test two gears from the list');
 assert.equal(errorOf({ ...knownForm, teethB: '12' }), 'Fix: test two gears from the list');
 assert.equal(errorOf({ ...knownForm, holesApart: '1.3' }), 'Fix: holes apart must be whole or half holes');
-assert.deepEqual(kitGearUseLines(kitOf({ ...knownForm, teeth: '10, 30', teethA: '10', teethB: '30', holesApart: '3' })),
-    ['Used: none. MotionCraft gears are 0.5, 1.5, 2.5 or 3.5 holes in radius.', 'Not used: 10, 30 teeth.']);
 
 // A board replaces the ground strip only at the strip spacing and 15 x 15 holes or more.
 const board = kitOf(named({ ...blank, holes: '11', distance: '200', strips: [3, 5, 9], board: true }));
@@ -228,19 +223,17 @@ assert.deepEqual(plans.map(plan => plan.id), CLASSROOM_LESSONS.filter(lesson => 
 assert.deepEqual(plans.map(plan => plan.id), ['waving-arm', 'walking-leg', 'spin-gears'], 'the enabled guides today');
 const builds = (kit: KitDefinition) => Object.fromEntries(kitGuideBuilds(kit, plans).map(({ id, ...build }) => [id, build]));
 assert.deepEqual(builds(sticks), {
-    'waving-arm': { label: 'Waving arm', support: 'kit', needs: 'Needs 3-, 5- and 9-hole strips, plus a 9-hole ground strip' },
-    'walking-leg': { label: 'Walking leg', support: 'kit', needs: 'Needs 3-, 5- and 9-hole strips, plus a 9-hole ground strip' },
-    'spin-gears': { label: 'Spin gears', support: 'hybrid', needs: 'Needs a 6-hole ground strip, plus printed 24- and 8-tooth gears' }
+    'waving-arm': { label: 'Waving arm', support: 'kit' },
+    'walking-leg': { label: 'Walking leg', support: 'kit' },
+    'spin-gears': { label: 'Spin gears', support: 'hybrid' }
 });
 assert.deepEqual(builds(kitOf(named({ ...kitFormStart('craft-sticks'), longestStripMm: '80' })))['waving-arm'],
     { label: 'Waving arm', support: 'none', fix: 'Fix: ground needs a 9-hole strip' }, '80 mm sticks hold 6 holes');
 assert.deepEqual(builds(kitOf(named({ ...kitFormStart('craft-sticks'), printing: false }), ID))['spin-gears'],
     { label: 'Spin gears', support: 'none', fix: 'No gears in Room 12 strips' });
-assert.equal(builds(board)['waving-arm'].needs, 'Needs 3-, 5- and 9-hole strips, plus the board');
-assert.equal(builds(known)['spin-gears'].needs, 'Needs an 11-hole ground strip, plus 24- and 8-tooth gears');
+assert.equal(builds(board)['waving-arm'].support, 'kit');
 assert.equal(builds(known)['spin-gears'].support, 'kit');
-assert.equal(builds(measured)['waving-arm'].needs, 'Needs three 11-hole strips, plus an 11-hole ground strip', 'one length stands in for every link');
-assert.equal(builds(measuredDazzLinks)['waving-arm'].needs, 'Needs two 5-hole strips and an 11-hole strip, plus an 11-hole ground strip');
+assert.equal(builds(measured)['waving-arm'].support, 'kit', 'one length stands in for every link');
 
 // Device kits: browser storage outside the project, one entry per id at its newest revision, matched by id only.
 const memoryStorage = (initial?: string) => {
@@ -302,17 +295,15 @@ assert.equal(kitTestSheetHoleCount(measuredDazzLinks), 7, 'seven 1 in holes fit 
 const lastHole = kitTestSheetHoleMm(measuredDazzLinks, kitTestSheetHoleCount(measuredDazzLinks) - 1);
 assert(lastHole.x + 25.4 / 2 <= KIT_SHEET_TILE_AREA_MM.width, 'the last hole and its half spacing stay on the page');
 assert.deepEqual(kitTestSheetLines(LEGO_TECHNIC), {
-    spacing: 'Holes 8 mm (0.31 in) apart. Lay a strip on the circles: every hole should line up.',
-    span: 'First to last circle: 112 mm over 15 holes.',
+    spacing: 'Holes 8 mm apart. Lay a strip on the circles: every hole should line up.',
     joint: 'Joint: put one 4.8 mm pin through 3 strips. They should turn freely and stay on.',
     gears: [
         'Gears: put a 24-tooth and an 8-tooth gear on the two axle marks, 2 holes apart.',
-        'Their teeth should just mesh, as the dashed circles touch.',
-        'Used: 8, 24, 40 teeth.'
+        'Their teeth should just mesh, as the dashed circles touch.'
     ]
 });
-assert.equal(kitTestSheetLines(sticks).spacing, 'Holes 12 mm (0.47 in) apart. Punch a strip at the center of each circle.');
-assert.equal(kitTestSheetLines(measuredDazzLinks).span, 'First to last circle: 152.4 mm over 7 holes.');
+assert.equal(kitTestSheetLines(sticks).spacing, 'Holes 12 mm apart. Punch a strip at the center of each circle.');
+assert.equal(kitTestSheetLines(measuredDazzLinks).spacing, 'Holes 25.4 mm apart. Lay a strip on the circles: every hole should line up.');
 assert.deepEqual(kitTestSheetLines(sticks).gears, []);
 
 const gearTest = kitTestSheetGearTest(LEGO_TECHNIC);

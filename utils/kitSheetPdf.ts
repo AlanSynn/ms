@@ -34,18 +34,6 @@ const MARGIN_MM = KIT_SHEET_MARGIN_MM;
 const HEADER_MM = KIT_SHEET_HEADER_MM;
 export { KIT_SHEET_CHECK_BAR_MM, KIT_SHEET_TILE_AREA_MM };
 
-/** The PDF writer's Helvetica takes ASCII only: spell out the symbols kit names and steps use. */
-export const kitPdfText = (value: unknown) => String(value)
-    .replace(/®/g, '(R)')
-    .replace(/™/g, '(TM)')
-    .replace(/×/g, 'x')
-    .replace(/[–—]/g, '-')
-    .replace(/[‘’]/g, "'")
-    .replace(/[“”]/g, '"')
-    .replace(/…/g, '...')
-    .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '');
-
 export type KitSheetTileV1 = {
     index: number; count: number; row: number; column: number; rows: number; columns: number;
     /** The tile's share of the layout frame, in layout millimetres. */
@@ -83,26 +71,26 @@ export const kitSheetGearPlacements = (plan: BuildPlanV1) => plan.kitBuild
     : [];
 const pageCount = (placements: readonly KitGearPlacementV1[]) => Math.max(0, ...placements.map(placement => placement.page));
 
-/** The first pages: build size, the kit parts, what to print, and the steps; a section with nothing in it is left out. */
+/**
+ * The first pages: the kit parts, what to print, and the steps; a section with nothing in it is left out.
+ * How to print at actual size is said once, beside the check bar on each page drawn at actual size.
+ */
 export const kitSheetLines = (plan: BuildPlanV1, tileCount: number): string[] => {
     const build = plan.kitBuild;
     if (!build) return [];
     const pieces = plan.character.parts.length + (plan.objects?.parts.length ?? 0);
-    const percent = Math.round(build.scale * 100);
+    const pages = (count: number) => (count === 1 ? '1 page' : `${count} pages`);
     const gearPages = pageCount(kitSheetGearPlacements(plan));
     const print = [
-        ...(pieces ? [`  ${pieces} cut pieces at ${percent}%, with ${build.pinHoleMm} mm pin holes`] : []),
+        ...(pieces ? [`  ${pieces} cut pieces at ${Math.round(build.scale * 100)}%`] : []),
         ...build.printed.map(part => `  ${part.quantity} x ${part.name}`),
-        ...(tileCount ? [`  Layout sheet: ${tileCount === 1 ? '1 page' : `${tileCount} pages to tape together`}`] : []),
-        ...(gearPages ? [`  Gear sheet: ${gearPages === 1 ? '1 page' : `${gearPages} pages`}, every hole ${build.pinHoleMm} mm across`] : [])
+        ...(tileCount ? [`  Layout sheet: ${pages(tileCount)}`] : []),
+        ...(gearPages ? [`  Gear sheet: ${pages(gearPages)}`] : [])
     ];
-    const scaledPages = [...(tileCount ? ['layout'] : []), ...(gearPages ? ['gear'] : [])].join(' and ');
     const sections = [
-        [`Build size ${build.buildSizeMm.width} x ${build.buildSizeMm.height} mm`],
         build.parts.length ? [`${build.kit.name} parts`, ...build.parts.map(part => `  ${part.quantity} x ${part.name}`)] : [],
         print.length ? ['Print', ...print] : [],
-        build.steps.length ? ['Steps', ...build.steps.map(step => `  ${step.order}. ${step.label}: ${step.instruction}`)] : [],
-        scaledPages ? [`Print at 100% (actual size). The bar on each ${scaledPages} page must measure ${KIT_SHEET_CHECK_BAR_MM} mm.`] : []
+        build.steps.length ? ['Steps', ...build.steps.map(step => `  ${step.order}. ${step.label}: ${step.instruction}`)] : []
     ].filter(section => section.length);
     return sections.flatMap((section, index) => (index ? ['', ...section] : section));
 };
@@ -113,7 +101,7 @@ const PATH = hexRgb(PATH_COLORS.core);
 const BEAM = hexRgb(KIT_BEAM_COLOR);
 /** Helvetica text at a page point, in ASCII. Shared with the kit test sheet. */
 export const kitSheetText = (x: number, y: number, size: number, value: unknown) =>
-    `BT /F1 ${size} Tf ${num(x)} ${num(y)} Td (${pdfText(kitPdfText(value))}) Tj ET`;
+    `BT /F1 ${size} Tf ${num(x)} ${num(y)} Td (${pdfText(value)}) Tj ET`;
 // Helvetica averages a little over half an em per character: enough to place short labels.
 const textWidth = (size: number, value: string) => value.length * size * 0.56;
 export const kitSheetCentredText = (point: Point, size: number, value: string) => kitSheetText(point.x - textWidth(size, value) / 2, point.y - size * 0.35, size, value);
@@ -199,10 +187,10 @@ const markCommands = (layout: KitLayoutV1, at: (point: Point) => Point) => {
 
 const LEFT = MARGIN_MM * K;
 const BAR_Y = MARGIN_MM * K + 6;
-export const kitSheetPageHeader = (heading: string, instruction: string) => [
+export const kitSheetPageHeader = (heading: string, instruction?: string) => [
     `${INK} rg`,
     text(LEFT, PAGE_HEIGHT - MARGIN_MM * K - 12, 12, heading),
-    text(LEFT, PAGE_HEIGHT - MARGIN_MM * K - 24, 8, instruction)
+    ...(instruction ? [text(LEFT, PAGE_HEIGHT - MARGIN_MM * K - 24, 8, instruction)] : [])
 ];
 /** The 50 mm check bar with 10 mm ticks, at the foot of every page drawn at actual size. */
 export const kitSheetCheckBar = () => {
@@ -226,7 +214,7 @@ const tilePage = (layout: KitLayoutV1, tile: KitSheetTileV1, title: string) => {
     return [
         ...kitSheetPageHeader(`${title} / layout sheet`, tile.count > 1
             ? `Page ${tile.index} of ${tile.count}: row ${tile.row}, column ${tile.column}. Cut on the dashed line and tape pages edge to edge.`
-            : layout.beam ? 'Lay the ground beam on its outline. Yellow holes take pins.' : 'Yellow marks take pins.'),
+            : 'Yellow marks take pins.'),
         'q',
         `${num(corner.x)} ${num(corner.y - height)} ${num(width)} ${num(height)} re W n`,
         ...beamCommands(layout, at),
@@ -281,10 +269,10 @@ export const makeKitSheetPdf = (plan: BuildPlanV1): string | undefined => {
     const tiles = layout ? kitSheetTiles(layout) : [];
     const gears = kitSheetGearPlacements(plan);
     const gearPages = pageCount(gears);
-    const summary = makeSimplePdfPageContents(kitPdfText(title), kitSheetLines(plan, tiles.length).map(kitPdfText));
+    const summary = makeSimplePdfPageContents(title, kitSheetLines(plan, tiles.length));
     return makePdfDocument([
         ...summary,
         ...(layout ? tiles.map(tile => tilePage(layout, tile, title)) : []),
         ...Array.from({ length: gearPages }, (_, index) => gearPage(gears.filter(gear => gear.page === index + 1), index + 1, gearPages, title))
-    ], LETTER_PDF_PAGE, { title: kitPdfText(`${title} kit sheet`) });
+    ], LETTER_PDF_PAGE, { title: `${title} kit sheet` });
 };

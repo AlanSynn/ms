@@ -1,13 +1,7 @@
 import type { Point } from '../types';
-import {
-    kitGearRadiusPerTooth,
-    kitGearUseLines,
-    kitLongestStripHoles,
-    kitSpacingLabel,
-    type KitDefinition
-} from './kitDefinition';
+import { kitGearRadiusPerTooth, kitHoleSpacing, kitLongestStripHoles, type KitDefinition } from './kitDefinition';
 import { KIT_SHEET_HEADER_MM, KIT_SHEET_MARGIN_MM, KIT_SHEET_TILE_AREA_MM } from './kitSheetPage';
-import { kitPdfText, kitSheetCentredText, kitSheetCheckBar, kitSheetPageHeader, kitSheetText } from './kitSheetPdf';
+import { kitSheetCentredText, kitSheetCheckBar, kitSheetPageHeader, kitSheetText } from './kitSheetPdf';
 import { HINGE_COLORS } from './sceneColors';
 import { LETTER_PDF_PAGE, PDF_POINTS_PER_MM, circlePath, hexRgb, makePdfDocument, num } from './simplePdf';
 
@@ -48,12 +42,11 @@ export const kitTestSheetHoleMm = (kit: KitDefinition, index: number): Point =>
     ({ x: kit.holes.pitchMm / 2 + index * kit.holes.pitchMm, y: KIT_TEST_SHEET_ROWS_MM.holes });
 
 export const kitTestSheetLines = (kit: KitDefinition) => {
-    const holes = kitTestSheetHoleCount(kit);
+    const spacing = `${kitHoleSpacing(kit.holes.pitchMm)}.`;
     const lines = {
         spacing: kit.holes.made === 'ready'
-            ? `Holes ${kitSpacingLabel(kit.holes.pitchMm)} apart. Lay a strip on the circles: every hole should line up.`
-            : `Holes ${kitSpacingLabel(kit.holes.pitchMm)} apart. Punch a strip at the center of each circle.`,
-        span: `First to last circle: ${Math.round(kit.holes.pitchMm * (holes - 1) * 10) / 10} mm over ${holes} holes.`,
+            ? `${spacing} Lay a strip on the circles: every hole should line up.`
+            : `${spacing} Punch a strip at the center of each circle.`,
         joint: `Joint: put one ${kit.joint.widthMm} mm ${kit.joint.kind} through ${plural(kit.joint.partsPerPin, 'strip')}. They should turn freely and stay on.`,
         gears: [] as string[]
     };
@@ -61,8 +54,7 @@ export const kitTestSheetLines = (kit: KitDefinition) => {
         const { teethA, teethB, holesApart } = kit.gears.meshCheck;
         lines.gears = [
             `Gears: put ${toothed(teethA)} and ${toothed(teethB)} gear on the two axle marks, ${holesApart} ${holesApart === 1 ? 'hole' : 'holes'} apart.`,
-            'Their teeth should just mesh, as the dashed circles touch.',
-            ...kitGearUseLines(kit)
+            'Their teeth should just mesh, as the dashed circles touch.'
         ];
     }
     return lines;
@@ -108,10 +100,9 @@ export const makeKitTestSheetPdf = (kit: KitDefinition): string => {
     const radius = kit.joint.widthMm / 2;
     const hole = (index: number) => kitTestSheetHoleMm(kit, index);
     const commands: string[] = [
-        ...kitSheetPageHeader(`${kit.name} / test sheet`, 'Print at 100%. Check the kit here before a class builds with it.'),
+        ...kitSheetPageHeader(`${kit.name} / test sheet`),
         `${ink()} rg`,
         label(0, 6, 9, lines.spacing),
-        label(0, 11, 8, lines.span),
         `${ink()} RG 0.6 w`,
         ...Array.from({ length: holes }, (_, index) => {
             const centre = at(hole(index).x, rows.holes);
@@ -123,8 +114,8 @@ export const makeKitTestSheetPdf = (kit: KitDefinition): string => {
         label(0, rows.joint, 9, lines.joint)
     ];
     const jointCentre = at(radius + 1, rows.joint + 8);
-    commands.push(`${ink()} RG 0.6 w ${circlePath(jointCentre.x, jointCentre.y, radius * K)} S`, label(radius * 2 + 4, rows.joint + 9.5, 8, `${kit.joint.widthMm} mm`));
-    commands.push(...lines.gears.map((text, index) => label(0, rows.gears + index * rows.line, index > 1 ? 8 : 9, text)));
+    commands.push(`${ink()} RG 0.6 w ${circlePath(jointCentre.x, jointCentre.y, radius * K)} S`);
+    commands.push(...lines.gears.map((text, index) => label(0, rows.gears + index * rows.line, 9, text)));
     const test = kitTestSheetGearTest(kit);
     if (test) {
         const circles = [[test.axleAMm, test.radiusAMm, test.teethA], [test.axleBMm, test.radiusBMm, test.teethB]] as const;
@@ -148,5 +139,5 @@ export const makeKitTestSheetPdf = (kit: KitDefinition): string => {
         commands.push(label(0, rows.gears + lines.gears.length * rows.line, 8, 'The gear test is larger than a page: check it on a strip.'));
     }
     commands.push(...kitSheetCheckBar());
-    return makePdfDocument([commands.join('\n')], LETTER_PDF_PAGE, { title: kitPdfText(`${kit.name} test sheet`) });
+    return makePdfDocument([commands.join('\n')], LETTER_PDF_PAGE, { title: `${kit.name} test sheet` });
 };

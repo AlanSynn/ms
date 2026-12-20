@@ -1,6 +1,6 @@
 import type { BuildPlanV1 } from './buildPlanTypes';
 import { createBuildPlanV1 } from './buildPlan';
-import { kitBuildForPlan, type KitBuildV1 } from './kitBuild';
+import { kitBuildForPlan } from './kitBuild';
 import { BUILT_IN_KITS, builtInKit } from './kitCatalog';
 import {
     KIT_FORMAT,
@@ -37,7 +37,7 @@ export const kitFormStartChoices = (): ReadonlyArray<{ id: string; label: string
     ...BUILT_IN_KITS.map(({ kit }) => ({ id: kit.id, label: kit.name })),
     { id: 'craft-sticks', label: 'Craft sticks' }
 ];
-export type KitFormGears = 'none' | 'unsure' | 'known';
+export type KitFormGears = 'none' | 'known';
 export type KitFormV1 = {
     name: string;
     made: 'ready' | 'punch';
@@ -271,45 +271,8 @@ export const kitFromForm = (form: KitFormV1, identity: { id: string; revision: n
     });
 };
 
-/** "an 8-hole strip", "a 9-hole strip": the article English reads before a number or word. */
-const withArticle = (phrase: string) => {
-    const leading = /^\d+/.exec(phrase)?.[0];
-    const an = leading ? leading.startsWith('8') || leading === '11' || leading === '18' : /^[aeiou]/i.test(phrase);
-    return `${an ? 'an' : 'a'} ${phrase}`;
-};
-const COUNT_WORDS = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
-const andList = (items: readonly string[]) => items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
-
-/**
- * Sizes of one kind of part, with how many of each: "3-, 5- and 9-hole strips"
- * when there is one of each, else "two 5-hole strips and an 11-hole strip".
- */
-const sizes = (values: readonly number[], noun: string, adjective = '') => {
-    const counts = new Map<number, number>();
-    for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
-    const groups = [...counts.entries()];
-    if (groups.length > 1 && groups.every(([, count]) => count === 1)) {
-        return `${adjective}${andList(groups.map(([value], index) => index < groups.length - 1 ? `${value}-` : `${value}-${noun}s`))}`;
-    }
-    return andList(groups.map(([value, count]) => count === 1
-        ? withArticle(`${adjective}${value}-${noun}`)
-        : `${COUNT_WORDS[count] ?? count} ${adjective}${value}-${noun}s`));
-};
-
-/** The strips, ground and gears a kit build takes, in one line. */
-export const kitBuildNeedsLine = (build: KitBuildV1): string | undefined => {
-    const items: string[] = [];
-    if (build.strips.length) items.push(sizes(build.strips.map(strip => strip.holes).sort((a, b) => a - b), 'hole strip'));
-    if (build.ground?.kind === 'beam') items.push(withArticle(`${build.ground.holes}-hole ground strip`));
-    if (build.ground?.kind === 'board') items.push('the board');
-    const gearTeeth = (printed: boolean) => build.gears.filter(gear => gear.printed === printed).map(gear => gear.teeth).sort((a, b) => b - a);
-    if (gearTeeth(false).length) items.push(sizes(gearTeeth(false), 'tooth gear'));
-    if (gearTeeth(true).length) items.push(sizes(gearTeeth(true), 'tooth gear', 'printed '));
-    return items.length ? `Needs ${items[0]}${items.slice(1).map(item => `, plus ${item}`).join('')}` : undefined;
-};
-
 export type KitGuidePlan = { id: ClassroomLessonId; label: string; plan: BuildPlanV1 };
-export type KitGuideBuild = { id: ClassroomLessonId; label: string; support: KitSupport; fix?: string; needs?: string };
+export type KitGuideBuild = { id: ClassroomLessonId; label: string; support: KitSupport; fix?: string };
 
 /** Build plans of the guided lessons students can open, made once and checked against each kit the form makes. */
 export const kitGuidePlans = (): KitGuidePlan[] => CLASSROOM_LESSONS
@@ -321,7 +284,5 @@ export const kitGuideBuilds = (kit: KitDefinition, plans: readonly KitGuidePlan[
     plans.map(({ id, label, plan }) => {
         const build = kitBuildForPlan(plan, kit);
         const fix = build.blockers[0];
-        if (fix) return { id, label, support: 'none', fix };
-        const needs = kitBuildNeedsLine(build);
-        return { id, label, support: build.support, ...(needs ? { needs } : {}) };
+        return fix ? { id, label, support: 'none', fix } : { id, label, support: build.support };
     });

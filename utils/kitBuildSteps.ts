@@ -185,11 +185,6 @@ export const kitBuildSteps = (
                 : `Lay ${counted(ground.holes, 'hole beam')} on its outline on the layout sheet.`,
             partNames: [ground.name, ...standParts],
             groundHoles: ground.usedHoles
-        }] : ground?.kind === 'board' ? [{
-            label: 'Use the board',
-            instruction: `Use the ${ground.cols} × ${ground.rows} board.`,
-            partNames: [],
-            groundHoles: []
         }] : []),
         // The character is joined first, so the mechanism steps attach and fix it whole.
         ...joinCharacterSteps(characterJointPins),

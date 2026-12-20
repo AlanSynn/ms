@@ -4,8 +4,7 @@ import { createPortal } from "react-dom";
 import { useModalDialog } from "../../../hooks/useModalDialog";
 import {
   KIT_LIMITS,
-  kitGearUseLines,
-  kitSpacingLabel,
+  kitHoleSpacing,
   type KitDefinition,
   type KitJointKind,
   type KitLengthUnit,
@@ -25,13 +24,11 @@ import {
   kitFromForm,
   kitGuideBuilds,
   kitGuidePlans,
-  type KitFormGears,
   type KitFormV1,
 } from "../../../utils/kitForm";
 import { newKitId, nextKitRevision } from "../../../utils/kitLibrary";
 import { makeKitTestSheetPdf } from "../../../utils/kitTestSheetPdf";
 import { downloadPdf } from "../../../utils/pdfDownload";
-import { FABRICATION_DEFAULT_GRID_PITCH_MM } from "../../../utils/fabricationContract";
 import { Toggle } from "../../ui/InspectorControls";
 import { kitFileSlug } from "../kitFileName";
 
@@ -60,11 +57,6 @@ const fixFieldFor = (form: KitFormV1, identity: { id: string; revision: number }
     return trial.ok || trial.error !== error;
   })?.[0];
 };
-const GEAR_CHOICES: ReadonlyArray<[KitFormGears, string]> = [
-  ["none", "None"],
-  ["unsure", "Not sure"],
-  ["known", "I know them"],
-];
 const JOINT_KINDS: readonly KitJointKind[] = ["fastener", "pin", "dowel", "bolt"];
 
 /** A row of pressable choices, one pressed. */
@@ -304,7 +296,7 @@ export const KitDialog = ({
                 </label>
                 <Field label="Holes" step={1} value={form.holes} onChange={(holes) => set({ holes })} invalid={fixField === "measure"} />
               </div>
-              <Note>Center to center. Count holes, not gaps.</Note>
+              <Note>Count holes, not gaps.</Note>
             </>
           ) : (
             <div className="flex gap-2">
@@ -312,11 +304,12 @@ export const KitDialog = ({
               <Field label="Longest strip (mm)" step={1} value={form.longestStripMm} onChange={(longestStripMm) => set({ longestStripMm })} invalid={fixField === "longest"} />
             </div>
           )}
-          {/* One status line that is always there, so a screen reader announces each new spacing. */}
+          {/* One status line that is always there, so a screen reader announces each new spacing. A
+              punched spacing is typed, so the line says nothing more for it. */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="settings-note" data-testid="kit-dialog-status" role="status">
-              {pitchMm !== undefined && (
-                <strong>{`Holes ${kitSpacingLabel(pitchMm)} apart, ${Math.round((pitchMm / FABRICATION_DEFAULT_GRID_PITCH_MM) * 100)}% scale`}</strong>
+              {pitchMm !== undefined && form.made === "ready" && (
+                <strong>{kitHoleSpacing(pitchMm)}</strong>
               )}
             </p>
             {pitchMm !== undefined && standardMm !== undefined && (
@@ -354,27 +347,20 @@ export const KitDialog = ({
           </label>
           <Field label="Width (mm)" step={0.05} value={form.jointWidthMm} onChange={(jointWidthMm) => set({ jointWidthMm })} invalid={fixField === "joint"} />
         </div>
-        <Chips label="Gears" id="kit-gears" choices={GEAR_CHOICES} pressed={(value) => value === form.gears} onPress={(gears) => set({ gears })} />
-        {form.gears === "known" && (
-          <div className="grid gap-2">
-            <Field label="Teeth" type="text" placeholder="8, 24, 40" value={form.teeth} onChange={(teeth) => set({ teeth })} invalid={fixField === "gears"} />
-            <Note>Mark one tooth and count around.</Note>
-            <div className="flex gap-2" role="group" aria-label="Gear spacing test">
-              <Field label="Gear A teeth" step={1} value={form.teethA} onChange={(teethA) => set({ teethA })} invalid={fixField === "gears"} />
-              <Field label="Gear B teeth" step={1} value={form.teethB} onChange={(teethB) => set({ teethB })} invalid={fixField === "gears"} />
-              <Field label="Holes apart" step={0.5} value={form.holesApart} onChange={(holesApart) => set({ holesApart })} invalid={fixField === "gears"} />
-            </div>
-            <Note>Put two gears on a strip so they mesh.</Note>
-            {result.ok && result.kit.gears && (
-              <Note>
-                <span data-testid="kit-dialog-gears">{kitGearUseLines(result.kit).join(" ")}</span>
-              </Note>
-            )}
-          </div>
-        )}
         <div className="grid gap-2">
+          <Toggle label="Gears" checked={form.gears === "known"} onChange={(known) => set({ gears: known ? "known" : "none" })} />
+          {form.gears === "known" && (
+            <>
+              <Field label="Teeth" type="text" placeholder="8, 24, 40" value={form.teeth} onChange={(teeth) => set({ teeth })} invalid={fixField === "gears"} />
+              <div className="flex gap-2" role="group" aria-label="Gear spacing test">
+                <Field label="Gear A teeth" step={1} value={form.teethA} onChange={(teethA) => set({ teethA })} invalid={fixField === "gears"} />
+                <Field label="Gear B teeth" step={1} value={form.teethB} onChange={(teethB) => set({ teethB })} invalid={fixField === "gears"} />
+                <Field label="Holes apart" step={0.5} value={form.holesApart} onChange={(holesApart) => set({ holesApart })} invalid={fixField === "gears"} />
+              </div>
+              <Note>Put two gears on a strip so they mesh.</Note>
+            </>
+          )}
           <Toggle label="Board with holes" checked={form.board} onChange={(board) => set({ board })} />
-          <Note>Same spacing, at least 15 × 15.</Note>
           {form.board && (
             <div className="flex gap-2">
               <Field label="Holes across" step={1} value={form.boardCols} onChange={(boardCols) => set({ boardCols })} invalid={fixField === "board"} />
@@ -397,7 +383,6 @@ export const KitDialog = ({
                       )}
                     </span>
                     {build.fix && <span className="warning">{build.fix}</span>}
-                    {build.needs && <span>{build.needs}</span>}
                   </li>
                 ))}
               </ul>
