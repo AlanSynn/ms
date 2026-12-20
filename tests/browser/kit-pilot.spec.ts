@@ -45,7 +45,7 @@ test.describe('kit pilot', () => {
     await expect(page.getByTestId('blueprint-kit-size')).toHaveText('Build size 112 × 112 mm');
     const parts = page.getByTestId('blueprint-kit-parts');
     await expect(parts).toContainText('1 × Liftarm 1×3 (32523)');
-    await expect(parts).toContainText('5 × Pin without Friction Ridges (3673)');
+    await expect(parts).toContainText('18 × Pin without Friction Ridges (3673)');
     await expect(page.getByTestId('blueprint-kit-print')).toContainText('14 cut pieces at 40%');
     await expect(page.getByTestId('blueprint-kit-layout')).toBeVisible();
     await expect(page.getByTestId('blueprint-kit-layout').locator('[data-hole]')).toHaveCount(15);
