@@ -303,6 +303,10 @@ export const kitWithMeasurement = (kit: KitDefinition, measured: { pitchMm: numb
         joint: { ...kit.joint, widthMm: Math.round(measured.jointWidthMm * 100) / 100 }
     });
 
+/** "25.4 mm (1 in)": a hole spacing in both units, as a ruler shows it. */
+export const kitSpacingLabel = (pitchMm: number) =>
+    `${Math.round(pitchMm * 100) / 100} mm (${Math.round((pitchMm / KIT_MM_PER_INCH) * 100) / 100} in)`;
+
 /** A common spacing within 3% of the measured one, offered instead of the raw measurement. */
 export const kitStandardPitchHint = (pitchMm: number) =>
     KIT_STANDARD_PITCHES_MM.find(standard => Math.abs(pitchMm - standard) / standard <= KIT_STANDARD_PITCH_TOLERANCE);
@@ -340,6 +344,17 @@ export const kitGearMatches = (kit: KitDefinition): KitGearMatch[] => {
         const design = KIT_DESIGN_GEAR_RADII_HOLES.find(item => Math.abs(item.radiusHoles - radiusHoles) <= GEAR_RADIUS_TOLERANCE_HOLES);
         return design ? { teeth, radiusHoles, designKey: design.key } : { teeth, radiusHoles };
     });
+};
+
+/** What the gear spacing test makes of the kit's gears: the tooth counts used, then any left unused. */
+export const kitGearUseLines = (kit: KitDefinition): string[] => {
+    const matches = kitGearMatches(kit);
+    const used = matches.filter(match => match.designKey).map(match => match.teeth);
+    const unused = matches.filter(match => !match.designKey).map(match => match.teeth);
+    return [
+        used.length ? `Used: ${used.join(', ')} teeth.` : 'Used: none. MotionCraft gears are 0.5, 1.5, 2.5 or 3.5 holes in radius.',
+        ...(unused.length ? [`Not used: ${unused.join(', ')} teeth.`] : [])
+    ];
 };
 
 /** The kit gear (tooth count) that stands in for a MotionCraft gear of this radius in holes. */

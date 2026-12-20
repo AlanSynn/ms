@@ -152,13 +152,14 @@ export const groundHolePoint = (frame: GroundFrame, hole: number, designPitchMm:
 
 export const stripName = (kit: KitDefinition, holes: number) => kit.names?.strip?.[String(holes)] ?? `${holes}-hole beam`;
 export const gearName = (kit: KitDefinition, teeth: number) => kit.names?.gear?.[String(teeth)] ?? `${teeth}-tooth gear`;
-const GENERIC_JOINT_NAMES: Record<KitDefinition['joint']['kind'], string> = { fastener: 'Paper fastener', pin: 'Pin', dowel: 'Dowel', bolt: 'Bolt and nut' };
+/** What a joint of each kind is called when the kit names no part for it. */
+export const KIT_GENERIC_JOINT_NAMES: Record<KitDefinition['joint']['kind'], string> = { fastener: 'Paper fastener', pin: 'Pin', dowel: 'Dowel', bolt: 'Bolt and nut' };
 export const kitPinName = (kit: KitDefinition, parts: number) => {
     const sized = Object.entries(kit.names?.joint ?? {})
         .map(([held, name]) => ({ held: Number(held), name }))
         .filter(item => item.held >= parts)
         .sort((a, b) => a.held - b.held)[0];
-    return sized?.name ?? GENERIC_JOINT_NAMES[kit.joint.kind];
+    return sized?.name ?? KIT_GENERIC_JOINT_NAMES[kit.joint.kind];
 };
 
 /** Printed card gears: each must fit a kit sheet page at the kit's hole spacing. */

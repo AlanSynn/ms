@@ -1,0 +1,61 @@
+import { parseKitDefinition, type KitDefinition } from './kitDefinition';
+
+/**
+ * Kits saved on this device (docs/kit-pilot.md): the teacher's own kits, in
+ * browser storage beside other device settings and outside ProjectState and
+ * undo. A project keeps its own copy of its kit. When this device holds a newer
+ * revision of that kit, Options offers it; nothing changes a project by itself.
+ * Every stored kit is read through parseKitDefinition; anything else is dropped.
+ */
+
+export const KIT_LIBRARY_KEY = 'motionsmith.kits.v1';
+/** The most kits one device keeps; saving another drops the oldest saved. */
+export const KIT_LIBRARY_LIMIT = 24;
+/** Shown when browser storage refuses a kit: the project still keeps its own copy. */
+export const KIT_LIBRARY_PROJECT_ONLY = 'Kit saved in this project only';
+
+export type KitLibraryStorage = Pick<Storage, 'getItem' | 'setItem'>;
+
+/** The saved kits, one per id at its highest revision, in the order they were saved. */
+export const readDeviceKits = (storage: KitLibraryStorage | undefined): KitDefinition[] => {
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(storage?.getItem(KIT_LIBRARY_KEY) ?? '[]');
+    } catch {
+        return [];
+    }
+    if (!Array.isArray(parsed)) return [];
+    const byId = new Map<string, KitDefinition>();
+    for (const item of parsed) {
+        const result = parseKitDefinition(item);
+        if (!result.ok) continue;
+        const current = byId.get(result.kit.id);
+        if (!current || current.revision < result.kit.revision) byId.set(result.kit.id, result.kit);
+    }
+    return [...byId.values()];
+};
+
+/** Saves a kit, replacing any saved kit with its id; the list as saved, or a status line when storage refuses. */
+export const saveDeviceKit = (storage: KitLibraryStorage | undefined, kit: KitDefinition):
+    { ok: true; kits: KitDefinition[] } | { ok: false; error: string } => {
+    const kits = [...readDeviceKits(storage).filter(item => item.id !== kit.id), kit].slice(-KIT_LIBRARY_LIMIT);
+    try {
+        if (!storage) return { ok: false, error: KIT_LIBRARY_PROJECT_ONLY };
+        storage.setItem(KIT_LIBRARY_KEY, JSON.stringify(kits));
+        return { ok: true, kits };
+    } catch {
+        return { ok: false, error: KIT_LIBRARY_PROJECT_ONLY };
+    }
+};
+
+/** The revision a kit gets when saved again: one past the newest this device or the project has seen. */
+export const nextKitRevision = (kits: readonly KitDefinition[], kit: Pick<KitDefinition, 'id' | 'revision'>) =>
+    Math.max(kit.revision, ...kits.filter(item => item.id === kit.id).map(item => item.revision)) + 1;
+
+/** The device's newer revision of a project's kit, matched by id and never by name. */
+export const newerDeviceKit = (projectKit: KitDefinition | null | undefined, kits: readonly KitDefinition[]) =>
+    projectKit ? kits.find(item => item.id === projectKit.id && item.revision > projectKit.revision) : undefined;
+
+/** A fresh kit id from random bytes the caller draws, such as crypto.getRandomValues. */
+export const newKitId = (bytes: Uint8Array) =>
+    `kit-${[...bytes.slice(0, 6)].map(byte => byte.toString(16).padStart(2, '0')).join('')}`;

@@ -113,11 +113,14 @@ const INK = hexRgb(HINGE_COLORS.ring);
 const HINGE = hexRgb(HINGE_COLORS.core);
 const PATH = hexRgb(PATH_COLORS.core);
 const BEAM = '0.86 0.87 0.89';
-const text = (x: number, y: number, size: number, value: unknown) =>
+/** Helvetica text at a page point, in ASCII. Shared with the kit test sheet. */
+export const kitSheetText = (x: number, y: number, size: number, value: unknown) =>
     `BT /F1 ${size} Tf ${num(x)} ${num(y)} Td (${pdfText(kitPdfText(value))}) Tj ET`;
 // Helvetica averages a little over half an em per character: enough to place short labels.
 const textWidth = (size: number, value: string) => value.length * size * 0.56;
-const centredText = (point: Point, size: number, value: string) => text(point.x - textWidth(size, value) / 2, point.y - size * 0.35, size, value);
+export const kitSheetCentredText = (point: Point, size: number, value: string) => kitSheetText(point.x - textWidth(size, value) / 2, point.y - size * 0.35, size, value);
+const text = kitSheetText;
+const centredText = kitSheetCentredText;
 /** A label beside a page point, on the side the page direction points to. */
 const besideText = (point: Point, direction: Point, size: number, value: string) => Math.abs(direction.x) >= Math.abs(direction.y)
     ? text(direction.x >= 0 ? point.x : point.x - textWidth(size, value), point.y - size * 0.35, size, value)
@@ -198,13 +201,13 @@ const markCommands = (layout: KitLayoutV1, at: (point: Point) => Point) => {
 
 const LEFT = MARGIN_MM * K;
 const BAR_Y = MARGIN_MM * K + 6;
-const pageHeader = (heading: string, instruction: string) => [
+export const kitSheetPageHeader = (heading: string, instruction: string) => [
     `${INK} rg`,
     text(LEFT, PAGE_HEIGHT - MARGIN_MM * K - 12, 12, heading),
     text(LEFT, PAGE_HEIGHT - MARGIN_MM * K - 24, 8, instruction)
 ];
 /** The 50 mm check bar with 10 mm ticks, at the foot of every page drawn at actual size. */
-const checkBar = () => {
+export const kitSheetCheckBar = () => {
     const bar = KIT_SHEET_CHECK_BAR_MM * K;
     const ticks = Array.from({ length: KIT_SHEET_CHECK_BAR_MM / 10 + 1 }, (_, index) => LEFT + index * 10 * K);
     return [
@@ -223,7 +226,7 @@ const tilePage = (layout: KitLayoutV1, tile: KitSheetTileV1, title: string) => {
     const left = LEFT;
     const barY = BAR_Y;
     return [
-        ...pageHeader(`${title} / layout sheet`, tile.count === 1
+        ...kitSheetPageHeader(`${title} / layout sheet`, tile.count === 1
             ? 'Lay the ground beam on its outline. Yellow holes take pins.'
             : `Page ${tile.index} of ${tile.count}: row ${tile.row}, column ${tile.column}. Cut on the dashed line and tape pages edge to edge.`),
         'q',
@@ -232,7 +235,7 @@ const tilePage = (layout: KitLayoutV1, tile: KitSheetTileV1, title: string) => {
         ...markCommands(layout, at),
         'Q',
         `${INK} RG 0.5 w ${tile.count === 1 ? '' : '[4 3] 0 d '}${num(corner.x)} ${num(corner.y - height)} ${num(width)} ${num(height)} re S [] 0 d`,
-        ...checkBar(),
+        ...kitSheetCheckBar(),
         // The key: a sample of each path line and its name, above the check bar.
         ...layout.paths.flatMap((path, index) => {
             const y = barY + 18 + index * 10;
@@ -254,7 +257,7 @@ export const kitGearPagePoint = (placement: KitGearPlacementV1, point: Point): P
 const gearPage = (placements: readonly KitGearPlacementV1[], page: number, pages: number, title: string) => {
     const holeMm = placements[0]?.shape.holeDiameterMm ?? 0;
     return [
-        ...pageHeader(`${title} / printed gears`, `${pages > 1 ? `Page ${page} of ${pages}. ` : ''}Cut on the outline. Every hole is ${holeMm} mm across.`),
+        ...kitSheetPageHeader(`${title} / printed gears`, `${pages > 1 ? `Page ${page} of ${pages}. ` : ''}Cut on the outline. Every hole is ${holeMm} mm across.`),
         ...placements.flatMap(placement => {
             const at = (point: Point) => kitGearPagePoint(placement, point);
             const { shape } = placement;
@@ -268,7 +271,7 @@ const gearPage = (placements: readonly KitGearPlacementV1[], page: number, pages
                 centredText(at({ x: 0, y: shape.outerRadiusMm + KIT_GEAR_LABEL_MM / 2 }), 8, shape.name)
             ];
         }),
-        ...checkBar()
+        ...kitSheetCheckBar()
     ].join('\n');
 };
 

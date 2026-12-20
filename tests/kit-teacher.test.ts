@@ -1,0 +1,275 @@
+import assert from 'node:assert/strict';
+
+import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
+import {
+    kitGearUseLines,
+    kitLongestStripHoles,
+    kitUsesBoard,
+    kitWithMeasurement,
+    parseKitDefinition,
+    type KitDefinition
+} from '../utils/kitDefinition';
+import {
+    KIT_FORM_PARTS_PER_PIN,
+    KIT_FORM_STRIP_CHOICES,
+    kitFormFor,
+    kitFormMeasurementFix,
+    kitFormPitch,
+    kitFormStart,
+    kitFormStripChoices,
+    kitFormStrips,
+    kitFormToggleStrip,
+    kitFormWithPitch,
+    kitFromForm,
+    kitGuideBuilds,
+    kitGuidePlans,
+    type KitFormV1
+} from '../utils/kitForm';
+import {
+    KIT_LIBRARY_KEY,
+    KIT_LIBRARY_LIMIT,
+    KIT_LIBRARY_PROJECT_ONLY,
+    newKitId,
+    newerDeviceKit,
+    nextKitRevision,
+    readDeviceKits,
+    saveDeviceKit,
+    type KitLibraryStorage
+} from '../utils/kitLibrary';
+import { KIT_SHEET_CHECK_BAR_MM, KIT_SHEET_TILE_AREA_MM } from '../utils/kitSheetPage';
+import {
+    kitTestSheetGearTest,
+    kitTestSheetHoleCount,
+    kitTestSheetHoleMm,
+    kitTestSheetLines,
+    kitTestSheetPoint,
+    makeKitTestSheetPdf
+} from '../utils/kitTestSheetPdf';
+import { isMechanismTypeEnabled } from '../utils/mechanismTemplates';
+import { CLASSROOM_LESSONS } from '../utils/project';
+import { PDF_POINTS_PER_MM, circlePath } from '../utils/simplePdf';
+
+const ID = { id: 'kit-0a1b2c3d4e5f', revision: 1 };
+const kitOf = (form: KitFormV1, identity = ID) => {
+    const result = kitFromForm(form, identity);
+    assert(result.ok, `expected the form to make a kit: ${result.ok ? '' : result.error}`);
+    return result.kit;
+};
+const errorOf = (form: KitFormV1) => {
+    const result = kitFromForm(form, ID);
+    assert.equal(result.ok, false, 'expected the form to be refused');
+    return result.ok ? '' : result.error;
+};
+const named = (form: KitFormV1, name = 'Room 12 strips') => ({ ...form, name });
+const close = (actual: number, expected: number, message: string) =>
+    assert(Math.abs(actual - expected) < 1e-6, `${message}: ${actual} != ${expected}`);
+const measuredDazzLinks = (() => {
+    const result = kitWithMeasurement(DAZZLINKS_BEAMS, { pitchMm: 25.4, jointWidthMm: 6.35 });
+    assert(result.ok);
+    return result.kit;
+})();
+
+// The form only needs a name, one measured strip, and the strip lengths; everything else starts from a default.
+const blank = kitFormStart('blank');
+assert.equal(errorOf(blank), 'Fix: name the kit', 'the name comes first, as in the dialog');
+assert.equal(errorOf(named(blank)), 'Fix: measure one strip');
+assert.equal(kitFormMeasurementFix(blank), 'Fix: measure one strip');
+const measured = kitOf(named({ ...blank, holes: '11', distance: '250' }));
+assert.deepEqual(measured.holes, { made: 'ready', pitchMm: 25, strips: [11] }, 'the measured strip is a strip the kit has');
+assert.deepEqual(measured.joint, { kind: 'fastener', widthMm: 3, partsPerPin: KIT_FORM_PARTS_PER_PIN.fastener }, 'a paper fastener by default');
+assert.equal(measured.gears, null);
+assert.equal(measured.board, null);
+assert.equal(measured.printing, true, 'card parts print by default');
+assert.equal(measured.fixedOnAxle, false);
+assert.equal(measured.names, undefined, 'a blank kit uses plain part names');
+assert.deepEqual(parseKitDefinition(measured), { ok: true, kit: measured }, 'the form makes kits the strict reader accepts unchanged');
+
+// Measuring: centre to centre over the holes of one strip, in mm or inches, offering a common spacing within 3%.
+assert.deepEqual(kitFormPitch({ ...blank, holes: '15', distance: '112' }), { pitchMm: 8 });
+assert.deepEqual(kitFormPitch({ ...blank, holes: '11', distance: '10', unit: 'in' }), { pitchMm: 25.4 });
+assert.deepEqual(kitFormPitch({ ...blank, holes: '11', distance: '250' }), { pitchMm: 25, standardMm: 25.4 });
+const snapped = kitFormWithPitch({ ...blank, holes: '11', distance: '9.84', unit: 'in' }, 25.4);
+assert.equal(snapped.unit, 'mm', 'the common spacing is written in millimetres');
+assert.equal(snapped.distance, '254');
+assert.deepEqual(kitFormPitch(snapped), { pitchMm: 25.4 });
+assert.deepEqual(kitFormPitch({ ...blank, holes: '11', distance: '30' }), {}, 'a 3 mm spacing is outside 5-50 mm');
+assert.equal(kitFormMeasurementFix({ ...blank, holes: '11', distance: '30' }), 'Fix: check the measurement');
+assert.equal(kitFormMeasurementFix({ ...blank, holes: '1', distance: '30' }), 'Fix: measure one strip', 'one hole has no spacing');
+assert.equal(kitFormMeasurementFix({ ...blank, holes: '7.5', distance: '30' }), 'Fix: measure one strip', 'holes are counted, not measured');
+assert.equal(kitFormMeasurementFix({ ...blank, made: 'punch' }), 'Fix: enter the hole spacing');
+assert.deepEqual(kitFormPitch({ ...blank, made: 'punch', pitchMm: '12.5' }), { pitchMm: 12.5, standardMm: 12.7 });
+assert.equal(kitFormWithPitch({ ...blank, made: 'punch', pitchMm: '12.5' }, 12.7).pitchMm, '12.7');
+
+// Strip lengths: chips for 2-15 holes, the measured strip always included, longer strips offered once measured.
+assert.deepEqual(KIT_FORM_STRIP_CHOICES, [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+const stripForm = kitFormToggleStrip(kitFormToggleStrip({ ...blank, holes: '11', distance: '250' }, 5), 3);
+assert.deepEqual(stripForm.strips, [3, 5]);
+assert.deepEqual(kitFormStrips(stripForm), [3, 5, 11]);
+assert.deepEqual(kitFormToggleStrip(stripForm, 5).strips, [3], 'a second press takes the length off');
+assert.deepEqual(kitFormStripChoices({ ...stripForm, holes: '25', distance: '600' }).slice(-2), [15, 25], 'a measured 25-hole strip gets a chip');
+assert.deepEqual(kitOf(named(stripForm)).holes, { made: 'ready', pitchMm: 25, strips: [3, 5, 11] });
+
+// Starting points: craft sticks punched every 12 mm, and copies of the built-in kits without their names.
+const sticks = kitOf(named(kitFormStart('craft-sticks')));
+assert.deepEqual(sticks.holes, { made: 'punch', pitchMm: 12, longestStripMm: 114 });
+assert.equal(kitLongestStripHoles(sticks), 9, '114 mm sticks hold 9 holes 12 mm apart');
+assert.equal(kitFormStart('lego-technic').name, '', 'a copy of a built-in kit gets its own name');
+const legoCopy = kitOf(named(kitFormStart('lego-technic'), 'LEGO box 3'));
+assert.deepEqual({ ...legoCopy, id: LEGO_TECHNIC.id, revision: LEGO_TECHNIC.revision, name: LEGO_TECHNIC.name }, LEGO_TECHNIC,
+    'a copy of LEGO Technic keeps every part, name, stand and the axle lock');
+assert.equal(errorOf(named(kitFormStart('dazzlinks-beams'))), 'Fix: measure one strip', 'the DazzLinks copy waits for a ruler');
+const dazzCopy = kitOf(named({ ...kitFormStart('dazzlinks-beams'), distance: '254', jointWidthMm: '6.35' }, 'DazzLinks, room 4'));
+assert.deepEqual({ ...dazzCopy, id: DAZZLINKS_BEAMS.id, revision: 1, name: DAZZLINKS_BEAMS.name }, measuredDazzLinks);
+for (const kit of [LEGO_TECHNIC, measuredDazzLinks, sticks, measured]) {
+    assert.deepEqual(kitOf(kitFormFor(kit), { id: kit.id, revision: kit.revision }), kit, `editing ${kit.name} without changes keeps the kit`);
+}
+
+// Names follow the parts they name: lengths still listed, the same pin, gears still listed.
+const fewerLiftarms = kitOf({ ...kitFormFor(LEGO_TECHNIC), strips: [3, 5] });
+assert.deepEqual(fewerLiftarms.holes, { made: 'ready', pitchMm: 8, strips: [3, 5, 15] }, 'the 15-hole liftarm was the one measured');
+assert.deepEqual(Object.keys(fewerLiftarms.names?.strip ?? {}), ['3', '5', '15']);
+const otherPin = kitOf({ ...kitFormFor(LEGO_TECHNIC), jointWidthMm: '5' });
+assert.equal(otherPin.names?.joint, undefined, 'a different pin width drops the LEGO pin names');
+assert.equal(otherPin.names?.axle, undefined, 'and the axles and bushes that go with those pins');
+assert.equal(otherPin.names?.axleKeeper, undefined);
+assert.equal(otherPin.joint.partsPerPin, LEGO_TECHNIC.joint.partsPerPin, 'the same kind of joint keeps its parts per pin');
+const dowels = kitOf({ ...kitFormFor(LEGO_TECHNIC), jointKind: 'dowel' });
+assert.equal(dowels.joint.partsPerPin, KIT_FORM_PARTS_PER_PIN.dowel);
+const noGears = kitOf({ ...kitFormFor(LEGO_TECHNIC), gears: 'none' });
+assert.equal(noGears.gears, null);
+assert.equal(noGears.names?.gear, undefined, 'gear names leave with the gears');
+assert.equal(noGears.names?.axle, LEGO_TECHNIC.names?.axle, 'printed gears still turn on the kit axles');
+
+// Gears: None and Not sure both plan printed gears; I know them needs the tooth counts and one spacing test.
+const unsure = kitOf(named({ ...blank, holes: '11', distance: '200', strips: [3, 5, 9], gears: 'unsure' }));
+assert.equal(unsure.gears, null, 'Not sure never guesses tooth counts');
+const knownForm = named({ ...blank, holes: '11', distance: '200', strips: [3, 5, 9], gears: 'known' as const, teeth: '40 8, 16,24', teethA: '24', teethB: '8', holesApart: '2' });
+const known = kitOf(knownForm);
+assert.deepEqual(known.gears, { teeth: [8, 16, 24, 40], meshCheck: { teethA: 24, teethB: 8, holesApart: 2 } });
+assert.deepEqual(kitGearUseLines(known), ['Used: 8, 24, 40 teeth.', 'Not used: 16 teeth.']);
+assert.equal(errorOf({ ...knownForm, teeth: '' }), 'Fix: add at least one tooth count');
+assert.equal(errorOf({ ...knownForm, teethA: '' }), 'Fix: test two gears from the list');
+assert.equal(errorOf({ ...knownForm, teethB: '12' }), 'Fix: test two gears from the list');
+assert.equal(errorOf({ ...knownForm, holesApart: '1.3' }), 'Fix: holes apart must be whole or half holes');
+assert.deepEqual(kitGearUseLines(kitOf({ ...knownForm, teeth: '10, 30', teethA: '10', teethB: '30', holesApart: '3' })),
+    ['Used: none. MotionCraft gears are 0.5, 1.5, 2.5 or 3.5 holes in radius.', 'Not used: 10, 30 teeth.']);
+
+// A board replaces the ground strip only at the strip spacing and 15 x 15 holes or more.
+const board = kitOf(named({ ...blank, holes: '11', distance: '200', strips: [3, 5, 9], board: true }));
+assert.deepEqual(board.board, { cols: 15, rows: 15, pitchMm: 20 });
+assert(kitUsesBoard(board));
+assert.equal(errorOf(named({ ...blank, holes: '11', distance: '200', board: true, boardCols: '' })), 'Fix: board holes must be 2–60 a side');
+
+// Builds: the guided lessons students can open, each with kit parts alone, with printed gears, or its first fix.
+const plans = kitGuidePlans();
+assert.deepEqual(plans.map(plan => plan.id), CLASSROOM_LESSONS.filter(lesson => isMechanismTypeEnabled(lesson.mechanismType)).map(lesson => lesson.id));
+assert.deepEqual(plans.map(plan => plan.id), ['waving-arm', 'walking-leg', 'spin-gears'], 'the enabled guides today');
+const builds = (kit: KitDefinition) => Object.fromEntries(kitGuideBuilds(kit, plans).map(({ id, ...build }) => [id, build]));
+assert.deepEqual(builds(sticks), {
+    'waving-arm': { label: 'Waving arm', support: 'kit', needs: 'Needs 3-, 5- and 9-hole strips, plus a 9-hole ground strip' },
+    'walking-leg': { label: 'Walking leg', support: 'kit', needs: 'Needs 3-, 5- and 9-hole strips, plus a 9-hole ground strip' },
+    'spin-gears': { label: 'Spin gears', support: 'hybrid', needs: 'Needs a 9-hole ground strip, plus printed 24- and 8-tooth gears' }
+});
+assert.deepEqual(builds(kitOf(named({ ...kitFormStart('craft-sticks'), longestStripMm: '80' })))['waving-arm'],
+    { label: 'Waving arm', support: 'none', fix: 'Fix: ground needs a 9-hole strip' }, '80 mm sticks hold 6 holes');
+assert.deepEqual(builds(kitOf(named({ ...kitFormStart('craft-sticks'), printing: false }), ID))['spin-gears'],
+    { label: 'Spin gears', support: 'none', fix: 'No gears in Room 12 strips' });
+assert.equal(builds(board)['waving-arm'].needs, 'Needs 3-, 5- and 9-hole strips, plus the board');
+assert.equal(builds(known)['spin-gears'].needs, 'Needs an 11-hole ground strip, plus 24- and 8-tooth gears');
+assert.equal(builds(known)['spin-gears'].support, 'kit');
+assert.equal(builds(measured)['waving-arm'].needs, 'Needs three 11-hole strips, plus an 11-hole ground strip', 'one length stands in for every link');
+assert.equal(builds(measuredDazzLinks)['waving-arm'].needs, 'Needs two 5-hole strips and an 11-hole strip, plus an 11-hole ground strip');
+
+// Device kits: browser storage outside the project, one entry per id at its newest revision, matched by id only.
+const memoryStorage = (initial?: string) => {
+    const items = new Map<string, string>(initial === undefined ? [] : [[KIT_LIBRARY_KEY, initial]]);
+    const storage: KitLibraryStorage & { items: Map<string, string> } = {
+        items,
+        getItem: key => items.get(key) ?? null,
+        setItem: (key, value) => void items.set(key, value)
+    };
+    return storage;
+};
+assert.deepEqual(readDeviceKits(undefined), []);
+assert.deepEqual(readDeviceKits(memoryStorage('{not json')), [], 'a damaged list reads as empty');
+assert.deepEqual(readDeviceKits(memoryStorage('{"kits":[]}')), []);
+const storage = memoryStorage(JSON.stringify([sticks, { ...sticks, revision: 3, name: 'Sticks, newer' }, { ...sticks, id: 'kit-bad', holes: { made: 'punch', pitchMm: 0, longestStripMm: 114 } }, 'text']));
+assert.deepEqual(readDeviceKits(storage).map(kit => [kit.id, kit.revision]), [[sticks.id, 3]], 'the newest revision, and nothing the strict reader refuses');
+const edited = { ...sticks, revision: nextKitRevision(readDeviceKits(storage), sticks), name: 'Sticks, fixed' };
+assert.equal(edited.revision, 4, 'saving again goes past every revision this device has seen');
+const saved = saveDeviceKit(storage, edited);
+assert(saved.ok);
+assert.deepEqual(saved.kits, [edited]);
+assert.deepEqual(JSON.parse(storage.items.get(KIT_LIBRARY_KEY) ?? '[]'), [edited]);
+const second = { ...known, id: 'kit-222222222222' };
+assert(saveDeviceKit(storage, second).ok);
+assert.deepEqual(readDeviceKits(storage).map(kit => kit.id), [sticks.id, second.id], 'in the order they were saved');
+const full = memoryStorage();
+for (let index = 0; index <= KIT_LIBRARY_LIMIT; index += 1) {
+    assert(saveDeviceKit(full, { ...sticks, id: `kit-${String(index).padStart(12, '0')}` }).ok);
+}
+const kept = readDeviceKits(full);
+assert.equal(kept.length, KIT_LIBRARY_LIMIT);
+assert.equal(kept[0].id, 'kit-000000000001', 'the oldest saved kit leaves first');
+const refusing: KitLibraryStorage = { getItem: () => null, setItem: () => { throw new Error('QuotaExceededError'); } };
+assert.deepEqual(saveDeviceKit(refusing, sticks), { ok: false, error: KIT_LIBRARY_PROJECT_ONLY });
+assert.deepEqual(saveDeviceKit(undefined, sticks), { ok: false, error: KIT_LIBRARY_PROJECT_ONLY });
+assert.equal(KIT_LIBRARY_PROJECT_ONLY, 'Kit saved in this project only');
+assert.equal(newerDeviceKit(sticks, [edited]), edited, 'the same id at a newer revision');
+assert.equal(newerDeviceKit(edited, [sticks]), undefined, 'an older device copy is not offered');
+assert.equal(newerDeviceKit(sticks, [{ ...edited, id: 'kit-999999999999', name: sticks.name }]), undefined, 'never matched by name');
+assert.equal(newerDeviceKit(null, [edited]), undefined);
+const id = newKitId(new Uint8Array([0, 1, 0xab, 0xcd, 0xef, 0xff, 7]));
+assert.equal(id, 'kit-0001abcdefff', 'six random bytes, as hex');
+assert(kitFromForm(named({ ...blank, holes: '11', distance: '250' }), { id, revision: 1 }).ok, 'the strict reader accepts new ids');
+
+// The test sheet: one actual-size page with the strip row, the joint, the gear spacing test and the check bar.
+assert.equal(kitTestSheetHoleCount(LEGO_TECHNIC), 15);
+assert.equal(kitTestSheetHoleCount(sticks), 9);
+assert.equal(kitTestSheetHoleCount(measuredDazzLinks), 7, 'seven 1 in holes fit across Letter; the line says so');
+const lastHole = kitTestSheetHoleMm(measuredDazzLinks, kitTestSheetHoleCount(measuredDazzLinks) - 1);
+assert(lastHole.x + 25.4 / 2 <= KIT_SHEET_TILE_AREA_MM.width, 'the last hole and its half spacing stay on the page');
+assert.deepEqual(kitTestSheetLines(LEGO_TECHNIC), {
+    spacing: 'Holes 8 mm (0.31 in) apart. Lay a strip on the circles: every hole should line up.',
+    span: 'First to last circle: 112 mm over 15 holes.',
+    joint: 'Joint: put one 4.8 mm pin through 3 strips. They should turn freely and stay on.',
+    gears: [
+        'Gears: put a 24-tooth and an 8-tooth gear on the two axle marks, 2 holes apart.',
+        'Their teeth should just mesh, as the dashed circles touch.',
+        'Used: 8, 24, 40 teeth.'
+    ]
+});
+assert.equal(kitTestSheetLines(sticks).spacing, 'Holes 12 mm (0.47 in) apart. Punch a strip at the center of each circle.');
+assert.equal(kitTestSheetLines(measuredDazzLinks).span, 'First to last circle: 152.4 mm over 7 holes.');
+assert.deepEqual(kitTestSheetLines(sticks).gears, []);
+
+const gearTest = kitTestSheetGearTest(LEGO_TECHNIC);
+assert(gearTest, 'the LEGO gear test fits the page');
+close(gearTest.radiusAMm, 12, '24 teeth at 1.5 holes of 8 mm');
+close(gearTest.radiusBMm, 4, '8 teeth at 0.5 holes of 8 mm');
+close(gearTest.axleBMm.x - gearTest.axleAMm.x, 16, 'axles 2 holes apart');
+close(gearTest.axleBMm.x - gearTest.axleAMm.x, gearTest.radiusAMm + gearTest.radiusBMm, 'the pitch circles touch');
+assert.equal(kitTestSheetGearTest(sticks), undefined, 'no gears, no test');
+const wide = kitOf(named({ ...blank, holes: '5', distance: '120', gears: 'known', teeth: '120, 200', teethA: '120', teethB: '200', holesApart: '7' }));
+assert.equal(kitTestSheetGearTest(wide), undefined, 'a test wider than the page is checked on a strip');
+
+const pdf = makeKitTestSheetPdf(LEGO_TECHNIC);
+const K = PDF_POINTS_PER_MM;
+assert.match(pdf, /\/Type \/Pages \/Kids \[[^\]]+\] \/Count 1 /, 'one page');
+assert(pdf.includes('(LEGO\\(R\\) Technic / test sheet) Tj'), 'the kit name heads the page, in the PDF font');
+for (let index = 0; index < 15; index += 1) {
+    const hole = kitTestSheetHoleMm(LEGO_TECHNIC, index);
+    const centre = kitTestSheetPoint(hole.x, hole.y);
+    assert(pdf.includes(circlePath(centre.x, centre.y, (4.8 / 2) * K)), `hole ${index + 1} is a pin-width circle 8 mm from the last`);
+}
+for (const [axle, radius] of [[gearTest.axleAMm, gearTest.radiusAMm], [gearTest.axleBMm, gearTest.radiusBMm]] as const) {
+    const centre = kitTestSheetPoint(axle.x, axle.y);
+    assert(pdf.includes(circlePath(centre.x, centre.y, radius * K)), 'each pitch circle is drawn at actual size on its axle');
+}
+assert(pdf.includes(`(${KIT_SHEET_CHECK_BAR_MM} mm. If this bar is not ${KIT_SHEET_CHECK_BAR_MM} mm, print again at 100% \\(actual size\\).) Tj`), 'the check bar');
+assert(makeKitTestSheetPdf(wide).includes('(The gear test is wider than a page: check it on a strip.) Tj'));
+const before = JSON.stringify(sticks);
+makeKitTestSheetPdf(sticks);
+assert.equal(JSON.stringify(sticks), before, 'the sheet describes the kit and changes nothing');
+
+console.log('kit teacher ok: New kit form, measuring, strips, names, gears, board, guide builds, device kits and the test sheet');
