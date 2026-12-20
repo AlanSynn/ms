@@ -373,6 +373,11 @@ export type KitMechanismSupport = { support: KitSupport; fix?: string };
 export const KIT_MECHANISM_TYPES = ['4bar', 'gear', 'gear_linkage'] as const;
 export type KitMechanismType = typeof KIT_MECHANISM_TYPES[number];
 
+/** The default of a switch that handles every case: a new case fails to compile, and an unknown value throws. */
+export const kitUnhandled = (value: never, what: string): never => {
+    throw new Error(`Unhandled ${what}: ${String(value)}`);
+};
+
 /** Crank pins of MotionCraft gear cranks sit one hole from the gear axle. */
 export const KIT_CRANK_RADIUS_HOLES = 1;
 

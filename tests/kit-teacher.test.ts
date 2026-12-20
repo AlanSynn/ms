@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
+import { DAZZLINKS_BEAMS, LEGO_TECHNIC, builtInKit } from '../utils/kitCatalog';
 import {
     kitGearUseLines,
     kitLongestStripHoles,
@@ -11,6 +11,7 @@ import {
 } from '../utils/kitDefinition';
 import {
     KIT_FORM_PARTS_PER_PIN,
+    KIT_FORM_STARTS,
     KIT_FORM_STRIP_CHOICES,
     kitFormFor,
     kitFormMeasurementFix,
@@ -24,6 +25,7 @@ import {
     kitFromForm,
     kitGuideBuilds,
     kitGuidePlans,
+    type KitFormStart,
     type KitFormV1
 } from '../utils/kitForm';
 import {
@@ -136,6 +138,11 @@ const sticks = kitOf(named(kitFormStart('craft-sticks')));
 assert.deepEqual(sticks.holes, { made: 'punch', pitchMm: 12, longestStripMm: 114 });
 assert.equal(kitLongestStripHoles(sticks), 9, '114 mm sticks hold 9 holes 12 mm apart');
 assert.equal(kitFormStart('lego-technic').name, '', 'a copy of a built-in kit gets its own name');
+// Each start is handled by name: an unknown one throws instead of becoming a DazzLinks copy. Copies are named by the
+// built-in kit's id, so the dialog can list them from the catalog.
+assert.deepEqual(KIT_FORM_STARTS, ['blank', 'lego-technic', 'dazzlinks-beams', 'craft-sticks']);
+assert.deepEqual(KIT_FORM_STARTS.filter(start => builtInKit(start)).map(start => kitFormStart(start).base?.id), ['lego-technic', 'dazzlinks-beams']);
+assert.throws(() => kitFormStart('vex-iq' as KitFormStart), /Unhandled kit form start: vex-iq/);
 const legoCopy = kitOf(named(kitFormStart('lego-technic'), 'LEGO box 3'));
 assert.deepEqual({ ...legoCopy, id: LEGO_TECHNIC.id, revision: LEGO_TECHNIC.revision, name: LEGO_TECHNIC.name }, LEGO_TECHNIC,
     'a copy of LEGO Technic keeps every part, name, stand and the axle lock');

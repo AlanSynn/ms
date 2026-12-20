@@ -6,8 +6,9 @@ import { SCENE_PX_PER_MM } from '../utils/coordinates';
 import { buildPlanCharacterPrintLayout } from '../utils/fabricationCustomParts';
 import { validateMechanismPreviewReadiness } from '../utils/fabricationValidationRules';
 import { KIT_PIN_MATERIAL_MM, kitBuildForPlan, type KitBuildV1 } from '../utils/kitBuild';
+import { kitBuildSteps } from '../utils/kitBuildSteps';
 import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
-import type { KitDefinition } from '../utils/kitDefinition';
+import type { KitDefinition, KitMechanismType } from '../utils/kitDefinition';
 import { kitCheckForMechanism, kitTypeBlocker } from '../utils/kitDesignCheck';
 import { kitPrintedGearShape } from '../utils/kitPrintedGears';
 import { buildMechanismRecommendations } from '../utils/mechanismRecommendations';
@@ -106,6 +107,9 @@ const beamPair = printedTorso.holeMm.flatMap((a, index) => printedTorso.holeMm.s
     .find(([a, b]) => Math.abs(Math.hypot(a.x - b.x, a.y - b.y) - 3 * LEGO_TECHNIC.holes.pitchMm) < 1e-3);
 assert(beamPair, 'two printed torso holes are three LEGO holes apart, like beam holes 8 and 11');
 beamPair.forEach(hole => assert(edgeDistance(hole, printedTorso.outlineMm) >= LEGO_TECHNIC.joint.widthMm / 2 + KIT_PIN_MATERIAL_MM - 1e-6, 'card around each beam hole'));
+// Steps are written for each kit mechanism type by name: a type without its own steps throws instead of getting a
+// gear crank's (and a new type fails to compile first).
+assert.throws(() => kitBuildSteps(waving, 'piston' as KitMechanismType, [], true), /Unhandled kit mechanism type: piston/);
 const walking = kitBuildForPlan(createBuildPlanV1(createLessonProject('walking-leg')), LEGO_TECHNIC);
 assert(walking.characterPins.every(pin => pin.groundHole === undefined), 'a torso beside the ground beam is fixed at its layout marks');
 assert(walking.steps.some(step => step.instruction === 'Fix Torso in place at its marks on the layout sheet.'));

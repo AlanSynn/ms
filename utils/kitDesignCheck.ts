@@ -12,6 +12,7 @@ import {
     kitLongestStripHoles,
     kitNoGearsLine,
     kitStripForHoles,
+    kitUnhandled,
     kitUsesBoard,
     parseKitDefinition,
     type KitDefinition,
@@ -84,10 +85,6 @@ const designGears = (mechanism: MechanismConfig, designPitchMm: number): DesignG
     }));
 };
 
-const assertNever = (value: never, what: string): never => {
-    throw new Error(`Unhandled ${what}: ${String(value)}`);
-};
-
 /**
  * The design's fixed points, links and gears in design millimetres, as MotionCraft builds them:
  * links of its link set, gears of its gear set, a gear crank's pin on a hole both gears have.
@@ -141,7 +138,7 @@ export const designModel = (mechanism: MechanismConfig, designPitchMm: number): 
         };
     }
     default:
-        return assertNever(type, 'kit mechanism type');
+        return kitUnhandled(type, 'kit mechanism type');
     }
 };
 
@@ -291,22 +288,30 @@ export const checkDesign = (
     const targetsAt = (portId: string) => targets.filter(target => target.portId === portId).map(target => target.name);
     const ground = usesBoard ? 'Board' : 'Ground beam';
     const crankPart = model.gears.length && kit.fixedOnAxle && !printed ? (kit.names?.crank ?? 'Crank beam') : undefined;
-    const joints: JointSpec[] = model.type === '4bar'
-        ? [
-            { id: 'A', label: 'Input pivot', role: 'ground', point: model.fixed[0].point, parts: [ground, 'Input beam', ...targetsAt('A')] },
-            { id: 'B', label: 'Input joint', role: 'moving', point: pointOf('B'), parts: ['Input beam', 'Coupler beam', ...targetsAt('B')] },
-            { id: 'C', label: 'Output joint', role: 'moving', point: pointOf('C'), parts: ['Coupler beam', 'Output beam', ...targetsAt('C')] },
-            { id: 'D', label: 'Output pivot', role: 'ground', point: model.fixed[1].point, parts: [ground, 'Output beam', ...targetsAt('D')] }
-        ]
-        : model.type === 'gear_linkage'
-            ? [
+    const jointsOf = (type: KitMechanismType): JointSpec[] => {
+        switch (type) {
+        case '4bar':
+            return [
+                { id: 'A', label: 'Input pivot', role: 'ground', point: model.fixed[0].point, parts: [ground, 'Input beam', ...targetsAt('A')] },
+                { id: 'B', label: 'Input joint', role: 'moving', point: pointOf('B'), parts: ['Input beam', 'Coupler beam', ...targetsAt('B')] },
+                { id: 'C', label: 'Output joint', role: 'moving', point: pointOf('C'), parts: ['Coupler beam', 'Output beam', ...targetsAt('C')] },
+                { id: 'D', label: 'Output pivot', role: 'ground', point: model.fixed[1].point, parts: [ground, 'Output beam', ...targetsAt('D')] }
+            ];
+        case 'gear_linkage':
+            return [
                 { id: 'B', label: 'Drive crank pin', role: 'moving', point: pointOf('B'), parts: [crankPart ?? 'Drive gear', 'Drive link', ...targetsAt('B')] },
                 { id: 'C', label: 'Output crank pin', role: 'moving', point: pointOf('C'), parts: [crankPart ?? 'Output gear', 'Output link', ...targetsAt('C')] },
                 { id: 'R', label: 'Shared joint', role: 'moving', point: pointOf('OUT'), parts: ['Drive link', 'Output link', ...targetsAt('R')] }
-            ]
-            : targetsAt('C').length && crankPart
+            ];
+        case 'gear':
+            return targetsAt('C').length && crankPart
                 ? [{ id: 'C', label: 'Output point', role: 'moving', point: pointOf('C'), parts: [crankPart, ...targetsAt('C')] }]
                 : [];
+        default:
+            return kitUnhandled(type, 'kit mechanism type');
+        }
+    };
+    const joints = jointsOf(model.type);
     joints.forEach(spec => { if (spec.parts.length > kit.joint.partsPerPin) blockers.push(kitPinFix(spec.parts.length, kit.joint.partsPerPin)); });
     return { usesBoard, frame, strips, printed, crankPart, joints, blockers: [...new Set(blockers)] };
 };

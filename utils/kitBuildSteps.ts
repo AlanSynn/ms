@@ -1,5 +1,5 @@
 import type { KitBuildV1, KitCharacterPinV1, KitGearUseV1, KitJointV1, KitStepV1 } from './kitBuild';
-import type { KitMechanismType } from './kitDefinition';
+import { kitUnhandled, type KitMechanismType } from './kitDefinition';
 
 /**
  * Assembly steps for a kit build, written from the kit build itself so part
@@ -116,6 +116,16 @@ const characterSteps = (pins: readonly KitCharacterPinV1[]): StepDraft[] => {
     });
 };
 
+/** The steps that build the mechanism, and the part a student turns to test it. */
+const mechanismSteps = (build: KitBuildV1, type: KitMechanismType, targets: readonly KitStepTarget[], crankRadiusHoles: number) => {
+    switch (type) {
+    case '4bar': return { steps: fourBarSteps(build, targets), drive: 'the input beam' };
+    case 'gear': return { steps: gearTrainSteps(build, targets), drive: 'the drive gear' };
+    case 'gear_linkage': return { steps: gearCrankSteps(build, targets, crankRadiusHoles), drive: 'the drive gear' };
+    default: return kitUnhandled(type, 'kit mechanism type');
+    }
+};
+
 export const kitBuildSteps = (
     build: KitBuildV1,
     type: KitMechanismType,
@@ -124,6 +134,7 @@ export const kitBuildSteps = (
     crankRadiusHoles = 1
 ): KitStepV1[] => {
     const ground = build.ground;
+    const mechanism = mechanismSteps(build, type, targets, crankRadiusHoles);
     const stand = build.parts.filter(part => part.kind === 'stand').map(part => part.name);
     const drafts: StepDraft[] = [
         {
@@ -145,11 +156,11 @@ export const kitBuildSteps = (
             partNames: [],
             groundHoles: []
         }] : []),
-        ...(type === '4bar' ? fourBarSteps(build, targets) : type === 'gear' ? gearTrainSteps(build, targets) : gearCrankSteps(build, targets, crankRadiusHoles)),
+        ...mechanism.steps,
         ...characterSteps(build.characterPins),
         {
             label: 'Test motion',
-            instruction: `Turn ${type === '4bar' ? 'the input beam' : 'the drive gear'} slowly.${hasPath && targets[0] ? ` ${targets[0].name} should follow the path line on the layout sheet.` : ''}`,
+            instruction: `Turn ${mechanism.drive} slowly.${hasPath && targets[0] ? ` ${targets[0].name} should follow the path line on the layout sheet.` : ''}`,
             partNames: [],
             groundHoles: []
         }

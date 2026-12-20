@@ -8,6 +8,7 @@ import {
     KIT_VERSION,
     kitPitchFromMeasurement,
     kitStandardPitchHint,
+    kitUnhandled,
     parseKitDefinition,
     type KitDefinition,
     type KitJointKind,
@@ -27,7 +28,9 @@ import { CLASSROOM_LESSONS, createLessonProject, type ClassroomLessonId } from '
  * parseKitDefinition. Pure: the caller supplies the id and revision.
  */
 
-export type KitFormStart = 'blank' | 'lego-technic' | 'dazzlinks-beams' | 'craft-sticks';
+/** Where a new kit can start: blank, a copy of a built-in kit (by its id), or craft sticks. */
+export const KIT_FORM_STARTS = ['blank', 'lego-technic', 'dazzlinks-beams', 'craft-sticks'] as const;
+export type KitFormStart = typeof KIT_FORM_STARTS[number];
 export type KitFormGears = 'none' | 'unsure' | 'known';
 export type KitFormV1 = {
     name: string;
@@ -116,10 +119,14 @@ export const kitFormFor = (kit: KitDefinition): KitFormV1 => ({
 
 /** Where a new kit starts: blank, a copy of a built-in kit without its name, or craft sticks punched every 12 mm. */
 export const kitFormStart = (start: KitFormStart): KitFormV1 => {
-    if (start === 'blank') return { ...BLANK };
+    switch (start) {
+    case 'blank': return { ...BLANK };
     // 114 mm sticks punched every 12 mm hold 9 holes: enough for the four-bar lessons.
-    if (start === 'craft-sticks') return { ...BLANK, made: 'punch', pitchMm: '12', longestStripMm: '114' };
-    return { ...kitFormFor(start === 'lego-technic' ? LEGO_TECHNIC : DAZZLINKS_BEAMS), name: '' };
+    case 'craft-sticks': return { ...BLANK, made: 'punch', pitchMm: '12', longestStripMm: '114' };
+    case 'lego-technic': return { ...kitFormFor(LEGO_TECHNIC), name: '' };
+    case 'dazzlinks-beams': return { ...kitFormFor(DAZZLINKS_BEAMS), name: '' };
+    default: return kitUnhandled(start, 'kit form start');
+    }
 };
 
 /** Holes on the measured strip, when they are a whole count the kit format accepts. */
