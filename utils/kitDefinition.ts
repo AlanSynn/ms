@@ -295,6 +295,14 @@ export const kitPitchFromMeasurement = (distance: number, holes: number, unit: K
     return (unit === 'in' ? distance * KIT_MM_PER_INCH : distance) / (holes - 1);
 };
 
+/** A ready-made kit with a ruler's hole spacing and pin width, checked like any other kit. */
+export const kitWithMeasurement = (kit: KitDefinition, measured: { pitchMm: number; jointWidthMm: number }): KitParseResult =>
+    parseKitDefinition({
+        ...kit,
+        holes: { ...kit.holes, pitchMm: Math.round(measured.pitchMm * 100) / 100 },
+        joint: { ...kit.joint, widthMm: Math.round(measured.jointWidthMm * 100) / 100 }
+    });
+
 /** A common spacing within 3% of the measured one, offered instead of the raw measurement. */
 export const kitStandardPitchHint = (pitchMm: number) =>
     KIT_STANDARD_PITCHES_MM.find(standard => Math.abs(pitchMm - standard) / standard <= KIT_STANDARD_PITCH_TOLERANCE);

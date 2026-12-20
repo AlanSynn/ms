@@ -10,6 +10,7 @@ import {
     kitStandardPitchHint,
     kitStripForHoles,
     kitUsesBoard,
+    kitWithMeasurement,
     parseKitDefinition,
     type KitDefinition
 } from '../utils/kitDefinition';
@@ -107,6 +108,15 @@ assert.equal(kitPitchFromMeasurement(10, 11, 'in'), 25.4, '10 in over 11 holes i
 assert.equal(kitPitchFromMeasurement(0, 15), undefined);
 assert.equal(kitPitchFromMeasurement(100, 1), undefined);
 assert.equal(kitPitchFromMeasurement(100, 2.5), undefined);
+// A ready-made kit the catalog cannot size takes the ruler's numbers and is checked like any other kit.
+assert.equal(parseKitDefinition(DAZZLINKS_BEAMS).ok, false, 'DazzLinks beams need a ruler before use');
+const measuredDazzLinks = kitWithMeasurement(DAZZLINKS_BEAMS, { pitchMm: kitPitchFromMeasurement(10, 11, 'in') ?? 0, jointWidthMm: 6.351 });
+assert(measuredDazzLinks.ok, 'a 10 in strip of 11 holes and a 1/4 in dowel make a usable kit');
+assert.equal(measuredDazzLinks.kit.holes.pitchMm, 25.4);
+assert.equal(measuredDazzLinks.kit.joint.widthMm, 6.35, 'measurements keep two decimals');
+assert.deepEqual(measuredDazzLinks.kit.names, DAZZLINKS_BEAMS.names, 'measuring changes only the two numbers');
+assert.equal(DAZZLINKS_BEAMS.holes.pitchMm, 0, 'measuring leaves the catalog kit unmeasured');
+assert.equal(kitWithMeasurement(DAZZLINKS_BEAMS, { pitchMm: 25.4, jointWidthMm: 0 }).ok, false, 'a zero dowel width is still rejected');
 assert.equal(kitStandardPitchHint(8.1), 8);
 assert.equal(kitStandardPitchHint(25.6), 25.4);
 assert.equal(kitStandardPitchHint(12.9), 12.7);

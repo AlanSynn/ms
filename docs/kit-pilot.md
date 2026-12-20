@@ -9,7 +9,7 @@ The kit pilot lets a teacher build a MotionCraft design with a classroom kit ins
 
 The pilot exists only in builds with `VITE_KIT_PILOT=1` (`vite.config.ts` defines `__MOTIONCRAFT_KIT_PILOT__`). The GitHub Pages release (`deploy.yml`) and the class space site (`scripts/build-class-site.mjs`) pin it to `0`. `scripts/check-feedback-boundary.mjs` fails a build without the flag that contains kit views or the kit catalog, and any build in which the define survived.
 
-- Views must test `__MOTIONCRAFT_KIT_PILOT__` itself, so a build without the pilot drops them. Domain code reads `KIT_PILOT_ENABLED` (`utils/kitPilot.ts`), which unit tests and scripts see as on.
+- Views test `__MOTIONCRAFT_KIT_PILOT__` itself, so a build without the pilot drops them. Domain code reads `KIT_PILOT_ENABLED` (`utils/kitPilot.ts`), which unit tests and scripts see as on.
 - A build without the pilot refuses kit projects: project files, autosave recovery, earlier versions and class saves all go through `assertReadableProjectKit`, which throws `KIT_PROJECT_UNAVAILABLE`. It never prints MotionCraft parts for a kit design.
 
 ## Model
@@ -25,7 +25,7 @@ A project chooses a kit with the undoable `set_build_kit` action; the project ke
 
 ## Recommendations and blockers
 
-The kit gates mechanism families before fitting (`kitTypeBlocker`) and checks fitted candidates after (`kitCheckForProjectMechanism`). Cards built only from kit parts come first, then cards that need printed gears (`kitSupport: 'hybrid'`), each group by path score. When the kit removed candidates, the set carries one line (`kitNotice`), such as `No gears in DazzLinks beams`. The same checks reach `validateForFabrication`, so Blueprint shows a kit blocker as `Fix: …` and blocks the download.
+The kit gates mechanism families before fitting (`kitTypeBlocker`) and checks fitted candidates after (`kitCheckForProjectMechanism`). Cards built only from kit parts come first, then cards that need printed gears (`kitSupport: 'hybrid'`, shown with a Printed gears chip), each group by path score. When the kit removed candidates, the sheet shows one line (`kitNotice`), such as `No gears in DazzLinks beams`, in place of the empty-list text when nothing is left. The same checks reach `validateForFabrication`, so Blueprint shows a kit blocker as `Fix: …` and blocks the download.
 
 ## Outputs
 
@@ -35,6 +35,13 @@ The kit gates mechanism families before fitting (`kitTypeBlocker`) and checks fi
 - `utils/kitLayout.ts` gives the layout sheet in kit millimetres, y down like the screen: the ground beam with numbered holes (used holes in hinge yellow), gears, pins and the motion path in path violet.
 - `utils/kitSheetPdf.ts` writes the kit sheet: build size, the kit parts, what to print, the steps, then the layout sheet at actual size, tiled over Letter pages with a 50 mm check bar on each. Its text is ASCII (`LEGO(R)`, `1x3`) because the PDF writer's Helvetica takes nothing else.
 - A kit project's Build PDF is the kit sheet, then the cut pieces; its assembly PDF is the kit sheet. MotionCraft mechanism pages and guide are never in it.
+
+## Screens
+
+- Options › Fabrication: Build with (MotionCraft parts, LEGO® Technic, DazzLinks beams…). A kit that needs a ruler opens three fields under the select: holes on one strip, first to last hole (mm or in), and the pin or dowel width; Use kit stores the measured copy, and Measure again reopens them. With a kit, the Parts choice is hidden.
+- Design › Recommend: a card that needs printed gears carries a Printed gears chip, and the kit's notice sits above the cards.
+
+`bun run test:browser:kit` builds with the pilot and runs `tests/browser/kit-pilot.spec.ts` against the production preview; the default browser suite runs the same file against a build without the pilot and checks that nothing of it shows.
 
 ## Not verified
 

@@ -16,6 +16,7 @@ import {
   resolveClassroomAssessmentBundle,
 } from "../../../utils/classroomContent";
 import { formatGridReadout } from "../../../utils/units";
+import { BuildWithField } from "./BuildWithField";
 import {
   AdvancedSettingsSection,
   OPTIONS_SECTION_MANIFEST,
@@ -156,6 +157,9 @@ export const Options = ({
                 />
               </SettingsSection>
               <SettingsSection section={optionSection("fabrication")}>
+                {__MOTIONCRAFT_KIT_PILOT__ && (
+                  <BuildWithField project={project} dispatch={dispatch} />
+                )}
                 <SelectField
                   label="Board"
                   value={kit.profileKey}
@@ -183,21 +187,24 @@ export const Options = ({
                 <p className="settings-note" data-testid="grid-cell-readout">
                   {formatGridReadout(kit, project.settings.gridUnit)}
                 </p>
-                <SelectField
-                  label="Parts"
-                  helpId="options.fabricationExport"
-                  value={kit.exportMode}
-                  onChange={(exportMode) =>
-                    updateKit({
-                      exportMode:
-                        exportMode as ProjectState["settings"]["physicalKit"]["exportMode"],
-                    })
-                  }
-                >
-                  <option value="both">Kit and custom</option>
-                  <option value="prefab-board">Kit only</option>
-                  <option value="custom-parts">Custom only</option>
-                </SelectField>
+                {/* A kit build uses the kit's own parts, so MotionCraft's kit-or-custom choice does not apply. */}
+                {!(__MOTIONCRAFT_KIT_PILOT__ && kit.buildKit) && (
+                  <SelectField
+                    label="Parts"
+                    helpId="options.fabricationExport"
+                    value={kit.exportMode}
+                    onChange={(exportMode) =>
+                      updateKit({
+                        exportMode:
+                          exportMode as ProjectState["settings"]["physicalKit"]["exportMode"],
+                      })
+                    }
+                  >
+                    <option value="both">Kit and custom</option>
+                    <option value="prefab-board">Kit only</option>
+                    <option value="custom-parts">Custom only</option>
+                  </SelectField>
+                )}
                 <Toggle
                   label="Strict checks"
                   helpId="options.strictChecks"

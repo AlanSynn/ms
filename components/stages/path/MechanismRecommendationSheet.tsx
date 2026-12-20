@@ -176,6 +176,8 @@ type RecommendationLoadState = {
   requestFingerprint: string;
   status: "loading" | "ready" | "error";
   recommendations: MechanismRecommendation[];
+  /** With an outside kit: one line on what the kit took off the list (docs/kit-pilot.md). */
+  kitNotice?: string;
   error?: string;
 };
 
@@ -230,7 +232,7 @@ const OpenMechanismRecommendationSheet = ({
           sheetRef.current.dataset.recommendationWorkerRequest = "active";
         }
         workerClient.request(input, {
-          complete: (recommendations) => {
+          complete: (recommendations, kitNotice) => {
             if (sheetRef.current) {
               sheetRef.current.dataset.recommendationWorkerRequest = "settled";
             }
@@ -239,6 +241,7 @@ const OpenMechanismRecommendationSheet = ({
                 requestFingerprint: input.requestFingerprint,
                 status: "ready",
                 recommendations,
+                ...(kitNotice ? { kitNotice } : {}),
               });
             });
           },
@@ -276,6 +279,7 @@ const OpenMechanismRecommendationSheet = ({
           recommendations: [],
         };
   const recommendations = currentState.recommendations;
+  const kitNotice = __MOTIONCRAFT_KIT_PILOT__ && "kitNotice" in currentState ? currentState.kitNotice : undefined;
   const firstUsableIndex = recommendations.findIndex(option => !option.fabricationErrors.length);
   const [visibleRecommendationStep, setVisibleRecommendationStep] = useState(0);
   const visibleRecommendationCount = Math.min(
@@ -366,9 +370,15 @@ const OpenMechanismRecommendationSheet = ({
             className="recommendation-empty"
             data-testid="recommendation-empty"
           >
-            Draw more path.
+            {kitNotice ?? "Draw more path."}
           </div>
         ) : (
+          <>
+          {kitNotice && (
+            <p className="settings-note mt-3" data-testid="recommendation-kit-notice" data-kit-pilot="notice">
+              {kitNotice}
+            </p>
+          )}
           <div className="recommendation-grid mt-5">
             {recommendations
               .slice(0, visibleRecommendationCount)
@@ -389,6 +399,11 @@ const OpenMechanismRecommendationSheet = ({
                       <span data-testid="recommendation-score">Recommendation score {option.score}</span>
                       <ContextHelp helpId="path.recommendationScore" />
                     </div>
+                    {__MOTIONCRAFT_KIT_PILOT__ && option.kitSupport === "hybrid" && (
+                      <span className="status-chip mt-2" data-testid="recommendation-printed-gears" data-kit-pilot="printed-gears">
+                        Printed gears
+                      </span>
+                    )}
                   </div>
                   {index < visiblePreviewCount ? (
                     <RecommendationFitPreview
@@ -419,6 +434,7 @@ const OpenMechanismRecommendationSheet = ({
                 </article>
               ))}
           </div>
+          </>
         )}
       </section>
     </div>
