@@ -2,10 +2,13 @@ import assert from 'node:assert/strict';
 
 import type { MechanismConfig, ProjectState } from '../types';
 import { createBuildPlanV1, type BuildPlanV1 } from '../utils/buildPlan';
+import { SCENE_PX_PER_MM } from '../utils/coordinates';
 import { buildPlanCharacterPrintLayout } from '../utils/fabricationCustomParts';
+import { validateMechanismPreviewReadiness } from '../utils/fabricationValidationRules';
 import { KIT_PIN_MATERIAL_MM, kitBuildForPlan, type KitBuildV1 } from '../utils/kitBuild';
 import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
 import type { KitDefinition } from '../utils/kitDefinition';
+import { kitCheckForMechanism } from '../utils/kitDesignCheck';
 import { kitPrintedGearShape } from '../utils/kitPrintedGears';
 import { buildMechanismRecommendations } from '../utils/mechanismRecommendations';
 import { applyProjectAction, createLessonProject } from '../utils/project';
@@ -209,5 +212,22 @@ assert(kitBuildForPlan(createBuildPlanV1(lessonWave), twoPartPins).blockers.incl
 const offGrid = createBuildPlanV1(withMechanism(lessonWave, { crankLength: 90 }));
 assert(kitBuildForPlan(offGrid, LEGO_TECHNIC).blockers.includes('Fix: lengths must be whole holes'));
 assert.deepEqual(kitBuildForPlan(offGrid, LEGO_TECHNIC).steps, [], 'a blocked build has no steps');
+
+// The kit check reads the mechanism as MotionCraft builds it (normalizeMechanismToFabricationSet), with
+// MotionCraft's fabrication tolerance: a 161.6 mm coupler is the 8-hole link, as MotionCraft validation says.
+const longCoupler = withMechanism(lessonWave, { couplerLength: 161.6 * SCENE_PX_PER_MM });
+assert.deepEqual(validateMechanismPreviewReadiness(longCoupler.mechanisms[0]), [], 'MotionCraft builds the 161.6 mm coupler as its 8-hole link');
+assert.deepEqual(kitCheckForMechanism(longCoupler.mechanisms[0], LEGO_TECHNIC).blockers, []);
+const longCouplerLego = kitBuildForPlan(createBuildPlanV1(longCoupler), LEGO_TECHNIC);
+assert.deepEqual(longCouplerLego.blockers, []);
+assert.deepEqual(longCouplerLego.strips.map(strip => strip.holes), [3, 9, 5]);
+// A gear crank typed as a 70 mm coupler and an 18 mm crank pin moves, and is built, as 80 mm and one hole.
+const roughCrank = { ...gearCrank.mechanism, couplerLength: 70 * SCENE_PX_PER_MM, couplerPointDist: 18 * SCENE_PX_PER_MM };
+assert.deepEqual(kitCheckForMechanism(roughCrank, LEGO_TECHNIC).blockers, []);
+const roughCrankLego = kitBuildForPlan(createBuildPlanV1({ ...bare, mechanisms: [roughCrank] }), LEGO_TECHNIC);
+assert.deepEqual([roughCrankLego.blockers, roughCrankLego.support, roughCrankLego.strips.map(strip => strip.holes)], [[], 'kit', [5, 5]]);
+// Beyond the tolerance a four-bar still moves as typed, so the kit still refuses it.
+const offGround = createBuildPlanV1(withMechanism(lessonWave, { groundLength: 165 * SCENE_PX_PER_MM }));
+assert.deepEqual(kitBuildForPlan(offGround, LEGO_TECHNIC).blockers, ['Fix: fixed pivots must be whole holes apart']);
 
 console.log('kit build ok: lesson parts lists, scale, layout, ground-beam holes, printed gears, gear cranks and blockers');

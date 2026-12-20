@@ -1,6 +1,7 @@
 import type { MechanismConfig, MechanismType, Point, ProjectState } from '../types';
 import { SCENE_PX_PER_MM } from './coordinates';
 import { FABRICATION_DEFAULT_GRID_PITCH_MM, fabricationGearSpecForPitchRadius } from './fabricationContract';
+import { closePhysicalValue } from './fabricationReadiness';
 import { gearTrainCenters, gearTrainPitchRadii } from './kinematics';
 import {
     KIT_MECHANISM_TYPES,
@@ -19,26 +20,32 @@ import {
 } from './kitDefinition';
 import type { KitStepTarget } from './kitBuildSteps';
 import { resolvedMechanismOutputBindings } from './mechanismBindings';
+import { normalizeMechanismToFabricationSet } from './mechanismReference';
 import { MECHANISM_TEMPLATE_LIBRARY } from './mechanismTemplates';
 import { kitPrintedGearFits, kitPrintedGearHoldsAxle, kitPrintedGearShape } from './kitPrintedGears';
 
 /**
- * Whether a design can be built with a kit, and why not: the design read from its
- * mechanism config in design millimetres, whole-hole lengths, one ground beam for
- * the fixed pivots, strips, kit or printed gears, and the parts on every pin.
- * The kit build (kitBuild.ts), fabrication validation and recommendations all use
- * these rules. Pure: no clock, storage or DOM.
+ * Whether a design can be built with a kit, and why not: the design read as
+ * MotionCraft builds it (normalizeMechanismToFabricationSet) in design millimetres,
+ * whole-hole lengths, one ground beam for the fixed pivots, strips, kit or printed
+ * gears, and the parts on every pin. Lengths are compared with MotionCraft's
+ * fabrication tolerance (closePhysicalValue). The kit build (kitBuild.ts),
+ * fabrication validation and recommendations all use these rules. Pure: no clock,
+ * storage or DOM.
  */
 
 export type KitStripUseV1 = { id: string; label: string; holes: number; usedHoles: number; spareHoles: number; name: string };
 export type KitJointRole = 'ground' | 'moving';
 
-const HOLE_TOLERANCE = 0.02;
-const isWhole = (value: number) => Math.abs(value - Math.round(value)) <= HOLE_TOLERANCE;
+/** MotionCraft's fabrication tolerance (3%, at least one scene pixel), on design millimetres. */
+const closeMm = (actualMm: number, expectedMm: number) => closePhysicalValue(actualMm * SCENE_PX_PER_MM, expectedMm * SCENE_PX_PER_MM);
+/** A distance in holes that is a whole number of holes within that tolerance. */
+const isWholeHoles = (holes: number, pitchMm: number) => Number.isFinite(holes) && closeMm(holes * pitchMm, Math.round(holes) * pitchMm);
 export const kitSceneToMm = (point: Point): Point => ({ x: point.x / SCENE_PX_PER_MM, y: point.y / SCENE_PX_PER_MM });
 
 export { kitOneMechanismFix } from './fabricationValidationRules';
 export const kitWholeHolesFix = 'Fix: lengths must be whole holes';
+export const kitGroundSpacingFix = 'Fix: fixed pivots must be whole holes apart';
 export const kitStripFix = (holes: number) => `Fix: needs a ${holes}-hole strip`;
 export const kitGroundFix = (holes: number) => `Fix: ground needs a ${holes}-hole strip`;
 export const kitGearFix = (teeth: number, kit: Pick<KitDefinition, 'name'>) => `Fix: no ${teeth}-tooth gear in ${kit.name}`;
@@ -59,6 +66,8 @@ export type DesignModel = {
     links: DesignLink[];
     gears: DesignGear[];
     crankRadiusHoles?: number;
+    /** Where the mechanism as it moves is not the one MotionCraft builds: a four-bar moves with its lengths as typed. */
+    blockers: string[];
 };
 
 const designGears = (mechanism: MechanismConfig, designPitchMm: number): DesignGear[] => {
@@ -74,39 +83,65 @@ const designGears = (mechanism: MechanismConfig, designPitchMm: number): DesignG
     }));
 };
 
-/** The design's fixed points, links and gears in design millimetres, read from the mechanism config. */
+const assertNever = (value: never, what: string): never => {
+    throw new Error(`Unhandled ${what}: ${String(value)}`);
+};
+
+/**
+ * The design's fixed points, links and gears in design millimetres, as MotionCraft builds them:
+ * links of its link set, gears of its gear set, a gear crank's pin on a hole both gears have.
+ */
 export const designModel = (mechanism: MechanismConfig, designPitchMm: number): DesignModel | undefined => {
-    if (!isKitMechanismType(mechanism.type)) return undefined;
+    const { type } = mechanism;
+    if (!isKitMechanismType(type)) return undefined;
+    const built = normalizeMechanismToFabricationSet(mechanism);
     const cells = (scene: number) => Math.abs(scene) / SCENE_PX_PER_MM / designPitchMm;
-    if (mechanism.type === '4bar') {
-        const a = kitSceneToMm({ x: mechanism.anchorX ?? 0, y: mechanism.anchorY ?? 0 });
-        const angle = (mechanism.groundAngle ?? 0) * Math.PI / 180;
-        const groundMm = Math.abs(mechanism.groundLength) / SCENE_PX_PER_MM;
+    switch (type) {
+    case '4bar': {
+        const a = kitSceneToMm({ x: built.anchorX ?? 0, y: built.anchorY ?? 0 });
+        const angle = (built.groundAngle ?? 0) * Math.PI / 180;
+        const groundMm = Math.abs(built.groundLength) / SCENE_PX_PER_MM;
         const d = { x: a.x + groundMm * Math.cos(angle), y: a.y + groundMm * Math.sin(angle) };
+        // A four-bar moves with its lengths as typed; the kit builds them only when MotionCraft would.
+        const asBuilt = (key: 'crankLength' | 'couplerLength' | 'rockerLength' | 'groundLength') =>
+            closePhysicalValue(Math.abs(mechanism[key]), Math.abs(built[key]));
         return {
-            type: '4bar',
+            type,
             fixed: [{ id: 'A', label: 'Input pivot', point: a }, { id: 'D', label: 'Output pivot', point: d }],
             links: [
-                { id: 'input', label: 'Input beam', cells: cells(mechanism.crankLength), from: 'A', to: 'B' },
-                { id: 'coupler', label: 'Coupler beam', cells: cells(mechanism.couplerLength), from: 'B', to: 'C' },
-                { id: 'output', label: 'Output beam', cells: cells(mechanism.rockerLength), from: 'D', to: 'C' }
+                { id: 'input', label: 'Input beam', cells: cells(built.crankLength), from: 'A', to: 'B' },
+                { id: 'coupler', label: 'Coupler beam', cells: cells(built.couplerLength), from: 'B', to: 'C' },
+                { id: 'output', label: 'Output beam', cells: cells(built.rockerLength), from: 'D', to: 'C' }
             ],
-            gears: []
+            gears: [],
+            blockers: [
+                ...(['crankLength', 'couplerLength', 'rockerLength'] as const).every(asBuilt) ? [] : [kitWholeHolesFix],
+                ...asBuilt('groundLength') ? [] : [kitGroundSpacingFix]
+            ]
         };
     }
-    const gears = designGears(mechanism, designPitchMm);
-    const fixed = gears.map(gear => ({ id: gear.id, label: gear.label, point: gear.center }));
-    if (mechanism.type === 'gear') return { type: 'gear', fixed, links: [], gears };
-    return {
-        type: 'gear_linkage',
-        fixed,
-        links: [
-            { id: 'link-1', label: 'Drive link', cells: cells(mechanism.couplerLength), from: 'B', to: 'R' },
-            { id: 'link-2', label: 'Output link', cells: cells(mechanism.couplerLength), from: 'C', to: 'R' }
-        ],
-        gears,
-        crankRadiusHoles: cells(mechanism.couplerPointDist)
-    };
+    case 'gear': {
+        const gears = designGears(built, designPitchMm);
+        return { type, fixed: gears.map(gear => ({ id: gear.id, label: gear.label, point: gear.center })), links: [], gears, blockers: [] };
+    }
+    case 'gear_linkage': {
+        // Its kinematics move the built mechanism (normalizeGearLinkageToReference), so the two agree.
+        const gears = designGears(built, designPitchMm);
+        return {
+            type,
+            fixed: gears.map(gear => ({ id: gear.id, label: gear.label, point: gear.center })),
+            links: [
+                { id: 'link-1', label: 'Drive link', cells: cells(built.couplerLength), from: 'B', to: 'R' },
+                { id: 'link-2', label: 'Output link', cells: cells(built.couplerLength), from: 'C', to: 'R' }
+            ],
+            gears,
+            crankRadiusHoles: cells(built.couplerPointDist),
+            blockers: []
+        };
+    }
+    default:
+        return assertNever(type, 'kit mechanism type');
+    }
 };
 
 export type GroundFrame = { origin: Point; axis: Point; offset: number; holes: number; span: number };
@@ -120,12 +155,9 @@ const groundFrame = (fixed: DesignModel['fixed'], designPitchMm: number, beamHol
     const axis = length > 1e-6 ? { x: (far.x - origin.x) / length, y: (far.y - origin.y) / length } : { x: 0, y: 1 };
     let span = 0;
     for (const item of fixed) {
-        const dx = item.point.x - origin.x;
-        const dy = item.point.y - origin.y;
-        const along = (dx * axis.x + dy * axis.y) / designPitchMm;
-        const across = (dx * axis.y - dy * axis.x) / designPitchMm;
-        if (Math.abs(across) > HOLE_TOLERANCE) blockers.push('Fix: fixed pivots must lie on one line');
-        else if (!isWhole(along) || along < -HOLE_TOLERANCE) blockers.push('Fix: fixed pivots must be whole holes apart');
+        const { along, across } = beamOffset({ origin, axis }, item.point, designPitchMm);
+        if (!closeMm(across * designPitchMm, 0)) blockers.push('Fix: fixed pivots must lie on one line');
+        else if (!isWholeHoles(along, designPitchMm) || Math.round(along) < 0) blockers.push(kitGroundSpacingFix);
         span = Math.max(span, Math.round(along));
     }
     if (span + 1 > beamHoles) {
@@ -135,15 +167,19 @@ const groundFrame = (fixed: DesignModel['fixed'], designPitchMm: number, beamHol
     return { origin, axis, offset: Math.floor((beamHoles - (span + 1)) / 2), holes: beamHoles, span };
 };
 
-/** Ground-beam hole (1-based) nearest to a design point, when it sits on the beam. */
-export const groundHoleFor = (frame: GroundFrame | undefined, point: Point, designPitchMm: number, within = HOLE_TOLERANCE) => {
-    if (!frame) return undefined;
+/** A design point in holes along the ground beam's line from its origin, and across it. */
+const beamOffset = (frame: Pick<GroundFrame, 'origin' | 'axis'>, point: Point, designPitchMm: number) => {
     const dx = point.x - frame.origin.x;
     const dy = point.y - frame.origin.y;
-    const along = (dx * frame.axis.x + dy * frame.axis.y) / designPitchMm;
-    const across = (dx * frame.axis.y - dy * frame.axis.x) / designPitchMm;
+    return { along: (dx * frame.axis.x + dy * frame.axis.y) / designPitchMm, across: (dx * frame.axis.y - dy * frame.axis.x) / designPitchMm };
+};
+
+/** Ground-beam hole (1-based) at a design point, when it sits on a beam hole within the tolerance groundFrame accepts. */
+export const groundHoleFor = (frame: GroundFrame | undefined, point: Point, designPitchMm: number) => {
+    if (!frame) return undefined;
+    const { along, across } = beamOffset(frame, point, designPitchMm);
     const hole = frame.offset + 1 + Math.round(along);
-    return Math.abs(across) <= within && Math.abs(along - Math.round(along)) <= within && hole >= 1 && hole <= frame.holes ? hole : undefined;
+    return closeMm(across * designPitchMm, 0) && isWholeHoles(along, designPitchMm) && hole >= 1 && hole <= frame.holes ? hole : undefined;
 };
 
 /** Design point of a ground-beam hole (1-based): the inverse of `groundHoleFor`. */
@@ -231,9 +267,9 @@ export const checkDesign = (
     targets: readonly KitStepTarget[],
     pointOf: (label: string) => Point | undefined = () => undefined
 ): KitDesignCheck => {
-    const blockers: string[] = [];
-    model.links.forEach(link => { if (!isWhole(link.cells)) blockers.push(kitWholeHolesFix); });
-    if (model.crankRadiusHoles !== undefined && !isWhole(model.crankRadiusHoles)) blockers.push(kitWholeHolesFix);
+    const blockers: string[] = [...model.blockers];
+    model.links.forEach(link => { if (!isWholeHoles(link.cells, designPitchMm)) blockers.push(kitWholeHolesFix); });
+    if (model.crankRadiusHoles !== undefined && !isWholeHoles(model.crankRadiusHoles, designPitchMm)) blockers.push(kitWholeHolesFix);
 
     const usesBoard = kitUsesBoard(kit);
     const frame = usesBoard ? undefined : groundFrame(model.fixed, designPitchMm, kitLongestStripHoles(kit), blockers);

@@ -152,7 +152,8 @@ export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition): Kit
         return {
             id: gear.id, label: gear.label, designTeeth: gear.designTeeth, teeth, printed,
             name: printed ? `Printed ${gear.designTeeth}-tooth gear` : gearName(kit, teeth),
-            ...scaled(pointFrom(mechanismPlan, gear.id) ?? gear.center, scale),
+            // Where the check put it: the built gear train, whose axles sit on the ground-beam holes.
+            ...scaled(gear.center, scale),
             pitchRadiusMm: round(gear.radiusHoles * kit.holes.pitchMm),
             groundHole: groundHoleFor(frame, gear.center, designPitchMm),
             boardHole: usesBoard ? boardLabel(gear.id) : undefined,
