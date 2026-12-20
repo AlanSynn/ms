@@ -28,7 +28,7 @@ import { normalizeArtworkDocument } from './artwork';
 import { validatePhysicalOutline } from './shapeEditing';
 import { DEFAULT_CLASSROOM_ASSESSMENT_KEY, normalizeClassroomAssessmentKey } from './classroomContent';
 import { DEFAULT_RENDER_PERFORMANCE_PRESET } from './sessionSettings';
-import { APP_STATE_VERSION, projectStateFromPortableDocument, serializeProject } from './projectSerialization';
+import { APP_STATE_VERSION, assertReadableProjectKit, projectStateFromPortableDocument, serializeProject } from './projectSerialization';
 import { kitEnvelopeError } from './kitEnvelope';
 import type { KitDefinition } from './kitDefinition';
 import { STARTER_PART_COLORS } from './sceneColors';
@@ -2213,7 +2213,12 @@ export const migrateProjectSnapshot = (raw: unknown): ProjectState => {
     };
 };
 
-export const loadProjectSnapshot = (raw: unknown): ProjectState => migrateProjectSnapshot(projectStateFromPortableDocument(raw));
+/** A kit the app cannot read refuses the project here too; migration alone would drop it silently. */
+export const loadProjectSnapshot = (raw: unknown): ProjectState => {
+    const state = projectStateFromPortableDocument(raw);
+    assertReadableProjectKit(state);
+    return migrateProjectSnapshot(state);
+};
 
 export const downloadBlob = (filename: string, blob: Blob) => {
     const url = URL.createObjectURL(blob);

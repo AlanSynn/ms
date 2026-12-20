@@ -11,6 +11,7 @@ Kits are on in every build unless it sets `VITE_KIT_PILOT=0` (`vite.config.ts` d
 
 - Views test `__MOTIONCRAFT_KIT_PILOT__` itself, so a build with kits off drops them. Domain code reads `KIT_PILOT_ENABLED` (`utils/kitPilot.ts`), which unit tests and scripts see as on.
 - A build with kits off refuses kit projects: project files, autosave recovery, earlier versions and class saves all go through `assertReadableProjectKit`, which throws `KIT_PROJECT_UNAVAILABLE`. It never prints MotionCraft parts for a kit design.
+- The switch is for pulling kits from a build quickly, not for running without them, because refusing is all such a build does: autosave recovery reports a kit autosave as a damaged backup (`Fix: Update project`) and the next autosave writes over it; a project file is refused if any earlier version in it used a kit, even when the current state has none; and a share link to a kit version says the class space is not answering. Turning kits back on is the fix.
 
 ## Model
 
@@ -34,7 +35,9 @@ A teacher describes a classroom kit with New kit… in Build with. Two things ar
 
 ## Saving
 
-A project chooses a kit with the undoable `set_build_kit` action; the project keeps its own copy of the kit in `settings.physicalKit.buildKit`, and choosing the kit it already has changes nothing. Kit projects save as portable schema 3, so apps from before kits refuse them as newer; projects without a kit stay schema 2 and byte-identical. A file whose version disagrees with its content, or whose kit does not parse, is refused and the original is unchanged.
+A project chooses a kit with the undoable `set_build_kit` action; the project keeps its own copy of the kit in `settings.physicalKit.buildKit`, and choosing the kit it already has changes nothing. Kit projects save as portable schema 3, and their stored state says version 3 wherever it is kept (browser autosave, earlier versions, class saves, share links), so apps from before kits, which read only versions 1 and 2, refuse them instead of dropping the kit; in memory every project is version 2. Projects without a kit stay schema 2 and byte-identical. A file whose version disagrees with its content, or whose kit does not parse, is refused and the original is unchanged.
+
+Opening a guide keeps the current project's settings, the kit among them, so a guide opened from a LEGO project builds with LEGO; New project and Starter rig start with MotionCraft parts.
 
 The startup bundle holds no kit code (`bun run test:bundle-budget` fails a build whose startup files contain the kit reader, the kit check or the kit catalog):
 

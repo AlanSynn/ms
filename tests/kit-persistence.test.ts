@@ -13,6 +13,7 @@ import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
 import type { KitDefinition } from '../utils/kitDefinition';
 import { KIT_PILOT_ENABLED } from '../utils/kitPilot';
 import { applyProjectAction, createLessonProject, loadProjectSnapshot } from '../utils/project';
+import { loadedSnapshot } from '../utils/projectAutosaveFormat';
 import {
     APP_STATE_VERSION,
     KIT_PROJECT_SCHEMA_VERSION,
@@ -109,6 +110,24 @@ const bundle = await readPortableProjectBundle(versioned);
 assert.deepEqual(bundle.project.settings.physicalKit.buildKit, LEGO_TECHNIC);
 assert.equal(bundle.history?.entries.length, 1, 'earlier versions survive a kit save');
 
+// Stored state says version 3 as well (browser autosave, earlier versions, class saves, share links):
+// apps from before kits read only versions 1 and 2, so they refuse it instead of dropping the kit.
+const compactKit = JSON.parse(serializeProjectCompact(legoProject));
+assert.equal(compactKit.version, KIT_PROJECT_SCHEMA_VERSION, 'a kit autosave says version 3');
+assert.equal(kitDocument.project.version, KIT_PROJECT_SCHEMA_VERSION, "a kit file's project says version 3, like its envelope");
+assert.equal(JSON.parse(serializeProjectCompact(lesson)).version, APP_STATE_VERSION, 'other autosaves stay version 2');
+assert.equal(loadProjectSnapshot(compactKit).version, APP_STATE_VERSION, 'in memory a kit project is version 2');
+const recovered = loadedSnapshot(serializeProjectCompact(legoProject), lesson);
+assert(recovered.status === 'loaded' && recovered.sourceVersion === 2, 'autosave recovery opens a kit autosave');
+assert.deepEqual(recovered.project.settings.physicalKit.buildKit, LEGO_TECHNIC);
+const kitVersion = await encodeVersion(legoProject);
+assert.equal(JSON.parse(kitVersion.snapshot).version, KIT_PROJECT_SCHEMA_VERSION, 'a kit version or class save says version 3');
+assert.deepEqual((await decodeVersion(kitVersion.snapshot, kitVersion.snapshotId, kitVersion.assets)).settings.physicalKit.buildKit, LEGO_TECHNIC);
+assert.equal(JSON.parse(earlier.snapshot).version, APP_STATE_VERSION, 'versions without a kit stay version 2');
+const kitPreserved = await encodeVersion(legoProject, true);
+assert.equal(JSON.parse(kitPreserved.snapshot).version, KIT_PROJECT_SCHEMA_VERSION, 'a current-state version says version 3 too');
+assert.throws(() => readProjectFileCandidate({ ...JSON.parse(serializeProjectCompact(lesson)), version: KIT_PROJECT_SCHEMA_VERSION }), /version disagrees with its content/);
+
 // The version must agree with the content, and a kit must be usable, or the file is refused.
 assert.throws(() => readProjectFileCandidate({ ...clone(kitDocument), schemaVersion: APP_STATE_VERSION }), /version disagrees with its content/);
 assert.throws(() => readProjectFileCandidate({ ...JSON.parse(serializeProject(lesson)), schemaVersion: KIT_PROJECT_SCHEMA_VERSION }), /version disagrees with its content/);
@@ -132,6 +151,7 @@ assert.throws(() => readProjectFileCandidate(reseal(newerKit)), /kit cannot be u
 const rawUnmeasured = JSON.parse(serializeProjectCompact(legoProject));
 rawUnmeasured.settings.physicalKit.buildKit.holes.pitchMm = 0;
 assert.throws(() => readProjectFileCandidate(rawUnmeasured), /kit cannot be used/, 'a raw project file is checked too');
+assert.throws(() => loadProjectSnapshot(rawUnmeasured), /kit cannot be used/, 'loading a raw snapshot refuses an unusable kit instead of dropping it');
 
 // A build without the kit pilot refuses kit projects, files and autosaves alike; other projects open as before.
 assert(KIT_PILOT_ENABLED, 'unit tests run with the kit pilot on');
@@ -147,4 +167,4 @@ assert(plan.kitBuild?.steps.length, 'a buildable kit project has kit steps');
 assert.equal(createBuildPlanV1(legoProject, { scope: 'character' }).kitBuild?.scale, 0.4, 'character cut sheets carry the kit scale');
 assert.equal(stableBuildPlanJson(createBuildPlanV1(legoProject)), stableBuildPlanJson(plan), 'the kit build is deterministic');
 
-console.log('kit persistence ok: schema 2 files unchanged, kit projects save as schema 3, mismatched or unusable kits refused');
+console.log('kit persistence ok: schema 2 files unchanged, kit projects save and store as version 3, mismatched or unusable kits refused');

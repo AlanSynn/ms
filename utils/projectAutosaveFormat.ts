@@ -351,7 +351,8 @@ export const loadedSnapshot = (
     return {
       status: "loaded",
       project: readProjectFileCandidate(raw),
-      sourceVersion: raw && typeof raw === "object" && "version" in raw && raw.version === 2 ? 2 : 1,
+      // Kit projects are stored as version 3 and read into the version 2 state.
+      sourceVersion: raw && typeof raw === "object" && "version" in raw && (raw.version === 2 || raw.version === 3) ? 2 : 1,
     };
   } catch {
     return {

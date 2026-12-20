@@ -15,9 +15,13 @@ export const APP_STATE_VERSION = 2 as const;
 export const KIT_PROJECT_SCHEMA_VERSION = 3 as const;
 export const PORTABLE_PROJECT_FORMAT = "motionsmith-project" as const;
 
+export type StoredProjectVersion = typeof APP_STATE_VERSION | typeof KIT_PROJECT_SCHEMA_VERSION;
+/** A project as stored in a file, a browser autosave, a version or a class save. */
+export type StoredProjectState = Omit<ProjectState, "version"> & { version: StoredProjectVersion };
+
 export type PortableProjectDocument = {
   format: typeof PORTABLE_PROJECT_FORMAT;
-  schemaVersion: typeof APP_STATE_VERSION | typeof KIT_PROJECT_SCHEMA_VERSION;
+  schemaVersion: StoredProjectVersion;
   savedAt: string;
   manifest: {
     projectId: string;
@@ -30,7 +34,7 @@ export type PortableProjectDocument = {
     algorithm: "fnv1a32";
     contentFingerprint: string;
   };
-  project: ProjectState;
+  project: StoredProjectState;
 };
 
 export const projectForPersistence = ({
@@ -48,6 +52,14 @@ const persistedMetadata = (metadata: ProjectState["metadata"]) => {
   return next;
 };
 
+/**
+ * Kit projects are stored as version 3 everywhere (portable files, browser autosave, earlier
+ * versions, class saves), so apps from before kits, which read only 1 and 2, refuse them instead
+ * of dropping the kit and printing MotionCraft parts. In memory every project is version 2.
+ */
+export const portableSchemaVersion = (project: Pick<ProjectState, "settings">): StoredProjectVersion =>
+  project.settings.physicalKit.buildKit ? KIT_PROJECT_SCHEMA_VERSION : APP_STATE_VERSION;
+
 const versionedProject = (project: ProjectState) => ({
   ...projectForPersistence(project),
   metadata: persistedMetadata(project.metadata),
@@ -63,7 +75,7 @@ const versionedProject = (project: ProjectState) => ({
       },
     ]),
   ),
-  version: APP_STATE_VERSION,
+  version: portableSchemaVersion(project),
   revision: project.revision ?? 0,
   paths: Object.fromEntries(
     Object.entries(project.paths).map(([id, path]) => [
@@ -97,9 +109,6 @@ const serializedProjectContent = (project: ProjectState) =>
 
 export const projectContentFingerprint = (project: ProjectState) =>
   fingerprintText(serializedProjectContent(project));
-
-export const portableSchemaVersion = (project: Pick<ProjectState, "settings">) =>
-  project.settings.physicalKit.buildKit ? KIT_PROJECT_SCHEMA_VERSION : APP_STATE_VERSION;
 
 const portableDocument = (project: ProjectState): PortableProjectDocument => {
   const persisted = versionedProject(project);
