@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { useModalDialog } from "../../../hooks/useModalDialog";
-import { BUILT_IN_KITS } from "../../../utils/kitCatalog";
 import {
   KIT_LIMITS,
   kitGearUseLines,
@@ -17,7 +16,9 @@ import {
   kitFormMeasurementFix,
   kitFormPitch,
   kitFormStart,
+  kitFormStartChoices,
   kitFormStripChoices,
+  kitFormStripLocked,
   kitFormStrips,
   kitFormToggleStrip,
   kitFormWithPitch,
@@ -34,17 +35,6 @@ import { FABRICATION_DEFAULT_GRID_PITCH_MM } from "../../../utils/fabricationCon
 import { Toggle } from "../../ui/InspectorControls";
 import { kitFileSlug } from "../kitFileName";
 
-type StartChoice = { id: string; label: string; form: () => KitFormV1 };
-/**
- * Start from: Blank, every built-in kit (so a new one cannot fall back to another kit's form), and
- * Craft sticks. A function, not a constant: reading the catalog when the module loads would keep it
- * in builds without the pilot.
- */
-const startChoices = (): StartChoice[] => [
-  { id: "blank", label: "Blank", form: () => kitFormStart("blank") },
-  ...BUILT_IN_KITS.map(({ kit }) => ({ id: kit.id, label: kit.name, form: () => ({ ...kitFormFor(kit), name: "" }) })),
-  { id: "craft-sticks", label: "Craft sticks", form: () => kitFormStart("craft-sticks") },
-];
 const sameForm = (a: KitFormV1, b: KitFormV1) => JSON.stringify(a) === JSON.stringify(b);
 
 /** The fields of the form a Fix line is about. */
@@ -242,11 +232,10 @@ export const KitDialog = ({
     if (discard) keepRef.current?.focus();
   }, [discard]);
   const choose = (next: string) => {
-    const choice = startChoices().find((item) => item.id === next);
-    if (!choice) return;
+    if (!kitFormStartChoices().some((item) => item.id === next)) return;
     // The name stays; it may have changed while Discard waited.
     const apply = () => {
-      const fresh = { ...choice.form(), name: formRef.current.name };
+      const fresh = { ...kitFormStart(next), name: formRef.current.name };
       setStart(next);
       setStarted(fresh);
       setForm(fresh);
@@ -282,7 +271,7 @@ export const KitDialog = ({
           <Chips
             label="Start from"
             id="kit-start"
-            choices={startChoices().map((choice) => [choice.id, choice.label] as const)}
+            choices={kitFormStartChoices().map((choice) => [choice.id, choice.label] as const)}
             pressed={(value) => value === start}
             onPress={choose}
           />
@@ -343,8 +332,8 @@ export const KitDialog = ({
             id="kit-strips"
             choices={kitFormStripChoices(form).map((holes) => [holes, String(holes)] as const)}
             pressed={(holes) => measuredStrips.includes(holes)}
-            // The measured strip is one the kit has.
-            disabled={(holes) => String(holes) === form.holes.trim()}
+            // The measured strip is one the kit has, and a kit lists at most KIT_LIMITS.strips lengths.
+            disabled={(holes) => kitFormStripLocked(form, holes)}
             onPress={(holes) => setForm((current) => kitFormToggleStrip(current, holes))}
           />
         )}

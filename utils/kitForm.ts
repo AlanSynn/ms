@@ -1,14 +1,13 @@
 import type { BuildPlanV1 } from './buildPlanTypes';
 import { createBuildPlanV1 } from './buildPlan';
 import { kitBuildForPlan, type KitBuildV1 } from './kitBuild';
-import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from './kitCatalog';
+import { BUILT_IN_KITS, builtInKit } from './kitCatalog';
 import {
     KIT_FORMAT,
     KIT_LIMITS,
     KIT_VERSION,
     kitPitchFromMeasurement,
     kitStandardPitchHint,
-    kitUnhandled,
     parseKitDefinition,
     type KitDefinition,
     type KitJointKind,
@@ -28,9 +27,16 @@ import { CLASSROOM_LESSONS, createLessonProject, type ClassroomLessonId } from '
  * parseKitDefinition. Pure: the caller supplies the id and revision.
  */
 
-/** Where a new kit can start: blank, a copy of a built-in kit (by its id), or craft sticks. */
-export const KIT_FORM_STARTS = ['blank', 'lego-technic', 'dazzlinks-beams', 'craft-sticks'] as const;
-export type KitFormStart = typeof KIT_FORM_STARTS[number];
+/**
+ * Where a new kit can start: blank, a copy of every built-in kit (by its id, so a kit added to the
+ * catalog is listed and never opens another kit's form), or craft sticks. A function, not a
+ * constant, so loading this module reads nothing from the catalog.
+ */
+export const kitFormStartChoices = (): ReadonlyArray<{ id: string; label: string }> => [
+    { id: 'blank', label: 'Blank' },
+    ...BUILT_IN_KITS.map(({ kit }) => ({ id: kit.id, label: kit.name })),
+    { id: 'craft-sticks', label: 'Craft sticks' }
+];
 export type KitFormGears = 'none' | 'unsure' | 'known';
 export type KitFormV1 = {
     name: string;
@@ -117,16 +123,14 @@ export const kitFormFor = (kit: KitDefinition): KitFormV1 => ({
     base: kit
 });
 
-/** Where a new kit starts: blank, a copy of a built-in kit without its name, or craft sticks punched every 12 mm. */
-export const kitFormStart = (start: KitFormStart): KitFormV1 => {
-    switch (start) {
-    case 'blank': return { ...BLANK };
+/** The form a Start from choice opens: blank, a copy of a built-in kit without its name, or craft sticks punched every 12 mm. An unknown start throws. */
+export const kitFormStart = (start: string): KitFormV1 => {
+    if (start === 'blank') return { ...BLANK };
     // 114 mm sticks punched every 12 mm hold 9 holes: enough for the four-bar lessons.
-    case 'craft-sticks': return { ...BLANK, made: 'punch', pitchMm: '12', longestStripMm: '114' };
-    case 'lego-technic': return { ...kitFormFor(LEGO_TECHNIC), name: '' };
-    case 'dazzlinks-beams': return { ...kitFormFor(DAZZLINKS_BEAMS), name: '' };
-    default: return kitUnhandled(start, 'kit form start');
-    }
+    if (start === 'craft-sticks') return { ...BLANK, made: 'punch', pitchMm: '12', longestStripMm: '114' };
+    const kit = builtInKit(start);
+    if (!kit) throw new Error(`Unhandled kit form start: ${start}`);
+    return { ...kitFormFor(kit), name: '' };
 };
 
 /** Holes on the measured strip, when they are a whole count the kit format accepts. */

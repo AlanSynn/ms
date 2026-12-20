@@ -53,6 +53,12 @@ test.describe('teacher kits', () => {
     await dialog.getByRole('button', { name: 'Use 25.4 mm' }).click();
     await expect(dialog.getByLabel('First to last hole')).toHaveValue('254');
     await expect(status).toHaveText('Holes 25.4 mm (1 in) apart, 127% scale');
+    // The measured strip is always one of the kit's lengths; once 12 lengths are chosen the other chips stay up.
+    const strips = dialog.getByRole('group', { name: 'Strip lengths (holes)' });
+    await expect(strips.getByRole('button', { name: '11', exact: true })).toBeDisabled();
+    for (const holes of [2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13]) await strips.getByRole('button', { name: String(holes), exact: true }).click();
+    await expect(strips.getByRole('button', { name: '14', exact: true })).toBeDisabled();
+    await expect(strips.getByRole('button', { name: '13', exact: true })).toBeEnabled();
 
     // Craft sticks: punched every 12 mm on 114 mm sticks; the name stays, the measurement goes once confirmed.
     await dialog.getByRole('button', { name: 'Craft sticks' }).click();
