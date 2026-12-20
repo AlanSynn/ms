@@ -151,14 +151,10 @@ const markCommands = (layout: KitLayoutV1, at: (point: Point) => Point) => {
     const away = side ? { x: -side.x, y: side.y } : { x: -1, y: 0 };
     const pinOffset = (layout.beam?.widthMm ?? 0) / 2 + 2.2;
     return [
-    ...layout.paths.flatMap(path => {
+    // Paths are named in the footer key: a label on the sheet ran into gear labels on small builds.
+    ...layout.paths.map(path => {
         const points = path.pointsMm.map(at);
-        const middle = points[Math.floor(points.length / 2)];
-        return [
-            `${PATH} RG 1.2 w 1 j ${points.map((point, index) => `${num(point.x)} ${num(point.y)} ${index ? 'l' : 'm'}`).join(' ')}${path.closed ? ' h' : ''} S 0 j`,
-            `${PATH} rg`,
-            text(middle.x + 5, middle.y + 3, 7, `${path.label} path`)
-        ];
+        return `${PATH} RG 1.2 w 1 j ${points.map((point, index) => `${num(point.x)} ${num(point.y)} ${index ? 'l' : 'm'}`).join(' ')}${path.closed ? ' h' : ''} S 0 j`;
     }),
     ...layout.gears.flatMap(gear => {
         const centre = at({ x: gear.xMm, y: gear.yMm });
@@ -170,9 +166,9 @@ const markCommands = (layout: KitLayoutV1, at: (point: Point) => Point) => {
             centredText({ x: centre.x, y: centre.y - radius - 6 }, 7, gear.printed ? `${gear.label} (printed)` : gear.label)
         ];
     }),
-    // Joints show where pins sit at the start; the steps name them by beam and hole.
-    ...layout.joints.map(joint => {
-        const centre = at({ x: joint.xMm, y: joint.yMm });
+    // Fixed pivots take pins into the ground; the steps name moving joints by beam and hole.
+    ...layout.pivots.map(pivot => {
+        const centre = at({ x: pivot.xMm, y: pivot.yMm });
         return `${HINGE} rg ${INK} RG 0.8 w ${circlePath(centre.x, centre.y, 1.8 * K)} B`;
     }),
     ...layout.characterPins.flatMap(pin => {
@@ -215,7 +211,16 @@ const tilePage = (layout: KitLayoutV1, tile: KitSheetTileV1, title: string) => {
         `${INK} RG 1 w ${num(left)} ${num(barY)} m ${num(left + bar)} ${num(barY)} l S`,
         ...ticks.map(x => `${num(x)} ${num(barY)} m ${num(x)} ${num(barY + 5)} l S`),
         `${INK} rg`,
-        text(left + bar + 8, barY - 2, 8, `${KIT_SHEET_CHECK_BAR_MM} mm. If this bar is not ${KIT_SHEET_CHECK_BAR_MM} mm, print again at 100% (actual size).`)
+        text(left + bar + 8, barY - 2, 8, `${KIT_SHEET_CHECK_BAR_MM} mm. If this bar is not ${KIT_SHEET_CHECK_BAR_MM} mm, print again at 100% (actual size).`),
+        // The key: a sample of each path line and its name, above the check bar.
+        ...layout.paths.flatMap((path, index) => {
+            const y = barY + 18 + index * 10;
+            return [
+                `${PATH} RG 1.2 w ${num(left)} ${num(y + 2.5)} m ${num(left + 8 * K)} ${num(y + 2.5)} l S`,
+                `${INK} rg`,
+                text(left + 8 * K + 6, y, 8, `${path.label} path`)
+            ];
+        })
     ].join('\n');
 };
 

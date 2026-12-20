@@ -32,8 +32,8 @@ The kit gates mechanism families before fitting (`kitTypeBlocker`) and checks fi
 - The build plan carries `kitBuild` for every scope of a kit project.
 - Character pieces print at the kit's scale with holes the width of the kit's pins (`buildPlanCharacterPrintLayout`).
 - A part the design fixes in place is pinned to the two free ground-beam holes farthest apart under it, each with a pin radius plus `KIT_PIN_MATERIAL_MM` (2 mm) of card around it; its printed piece gets holes there. Without two such holes the part is fixed at its marks on the layout sheet.
-- `utils/kitLayout.ts` gives the layout sheet in kit millimetres, y down like the screen: the ground beam with numbered holes (used holes in hinge yellow), gears, pins and the motion path in path violet.
-- `utils/kitSheetPdf.ts` writes the kit sheet: build size, the kit parts, what to print, the steps, then the layout sheet at actual size, tiled over Letter pages with a 50 mm check bar on each. Its text is ASCII (`LEGO(R)`, `1x3`) because the PDF writer's Helvetica takes nothing else.
+- `utils/kitLayout.ts` gives the layout sheet in kit millimetres, y down like the screen: the ground beam with numbered holes (used holes in hinge yellow), gears, fixed pivots, character pins and the motion path in path violet. Moving joints are left off: the sheet shows what is placed on the ground, and a moving joint drawn at its start pose can sit beside a free hole and read as a pin there.
+- `utils/kitSheetPdf.ts` writes the kit sheet: build size, the kit parts, what to print, the steps, then the layout sheet at actual size, tiled over Letter pages with a 50 mm check bar on each and a key naming each path above it. Its text is ASCII (`LEGO(R)`, `1x3`) because the PDF writer's Helvetica takes nothing else.
 - A kit project's Build PDF is the kit sheet, then the cut pieces; its assembly PDF is the kit sheet. MotionCraft mechanism pages and guide are never in it.
 
 ## Screens

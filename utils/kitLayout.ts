@@ -3,8 +3,12 @@ import type { BuildPlanV1 } from './buildPlanTypes';
 
 /**
  * The layout sheet of a kit build in kit millimetres, y down like the screen:
- * the ground beam with numbered holes, gears, joints, character pins and the
- * motion path to check against. Pure data for the SVG view and the 1:1 PDF.
+ * the ground beam with numbered holes, gears, fixed pivots, character pins and
+ * the motion path to check against. Pure data for the SVG view and the 1:1 PDF.
+ *
+ * Moving joints are left off: the sheet shows only what is placed on the ground,
+ * and a moving joint drawn at its start pose can sit over a beam hole and read
+ * as a pin there. The steps name moving joints by beam and hole.
  */
 
 export type KitLayoutHoleV1 = { number: number; xMm: number; yMm: number; used: boolean };
@@ -16,7 +20,8 @@ export type KitLayoutV1 = {
     frame: { xMm: number; yMm: number; widthMm: number; heightMm: number };
     beam?: { name: string; startMm: Point; endMm: Point; widthMm: number; lengthMm: number; holes: KitLayoutHoleV1[] };
     gears: Array<{ id: string; label: string; xMm: number; yMm: number; pitchRadiusMm: number; printed: boolean }>;
-    joints: Array<{ id: string; label: string; xMm: number; yMm: number; role: 'ground' | 'moving' }>;
+    /** Where the mechanism pins to the ground: on a beam they are its used holes, on a board its board holes. */
+    pivots: Array<{ id: string; label: string; xMm: number; yMm: number }>;
     characterPins: Array<{ id: string; partName: string; xMm: number; yMm: number; groundHole?: number }>;
     paths: Array<{ id: string; label: string; closed: boolean; pointsMm: Point[] }>;
 };
@@ -67,13 +72,15 @@ export const kitLayoutForPlan = (plan: BuildPlanV1): KitLayoutV1 | undefined => 
             pointsMm: motion.pointsMm.map(point => ({ x: round(point.x * scale), y: round(point.y * scale) }))
         }));
     const gears = build.gears.map(gear => ({ id: gear.id, label: gear.label, xMm: gear.xMm, yMm: gear.yMm, pitchRadiusMm: gear.pitchRadiusMm, printed: gear.printed }));
-    const joints = build.joints.map(joint => ({ id: joint.id, label: joint.label, xMm: joint.xMm, yMm: joint.yMm, role: joint.role }));
+    const pivots = build.joints
+        .filter(joint => joint.role === 'ground')
+        .map(joint => ({ id: joint.id, label: joint.label, xMm: joint.xMm, yMm: joint.yMm }));
     const characterPins = build.characterPins.map(pin => ({ id: pin.id, partName: pin.partName, xMm: pin.xMm, yMm: pin.yMm, groundHole: pin.groundHole }));
     // The character is cut, not drawn, so the frame holds the marks and not the whole design area.
     const extents: Array<{ x: number; y: number; r: number }> = [
         ...(beam ? [beam.startMm, beam.endMm].map(point => ({ ...point, r: pitch / 2 + (beam?.widthMm ?? 0) / 2 })) : []),
         ...gears.map(gear => ({ x: gear.xMm, y: gear.yMm, r: gear.pitchRadiusMm })),
-        ...[...joints, ...characterPins].map(mark => ({ x: mark.xMm, y: mark.yMm, r: 0 })),
+        ...[...pivots, ...characterPins].map(mark => ({ x: mark.xMm, y: mark.yMm, r: 0 })),
         ...paths.flatMap(path => path.pointsMm.map(point => ({ ...point, r: 0 })))
     ];
     const room = Math.max(pitch, KIT_LAYOUT_LABEL_ROOM_MM);
@@ -88,7 +95,7 @@ export const kitLayoutForPlan = (plan: BuildPlanV1): KitLayoutV1 | undefined => 
         frame: { xMm: round(left), yMm: round(top), widthMm: round(right - left), heightMm: round(bottom - top) },
         beam,
         gears,
-        joints,
+        pivots,
         characterPins,
         paths
     };

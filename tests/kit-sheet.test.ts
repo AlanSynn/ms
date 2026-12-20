@@ -56,7 +56,14 @@ const { frame } = layout;
 const inFrame = (point: Point, reach = 0) => point.x - reach >= frame.xMm && point.x + reach <= frame.xMm + frame.widthMm
     && point.y - reach >= frame.yMm && point.y + reach <= frame.yMm + frame.heightMm;
 assert(layout.beam.holes.every(hole => inFrame({ x: hole.xMm, y: hole.yMm }, layout.pitchMm / 2)), 'the frame holds the whole beam');
-assert([...layout.joints, ...layout.characterPins].every(mark => inFrame({ x: mark.xMm, y: mark.yMm })), 'the frame holds every pin');
+assert([...layout.pivots, ...layout.characterPins].every(mark => inFrame({ x: mark.xMm, y: mark.yMm })), 'the frame holds every pin');
+// Only ground placements are drawn: each fixed pivot sits on a used beam hole, and moving joints are left off,
+// so no hinge mark lands beside a free hole (the waving-arm crank joint rests next to hole 6).
+assert.equal(layout.pivots.length, lego.kitBuild?.joints.filter(joint => joint.role === 'ground').length);
+assert(lego.kitBuild?.joints.some(joint => joint.role === 'moving'), 'the four-bar has moving joints to leave off');
+for (const pivot of layout.pivots) {
+    assert(layout.beam.holes.some(hole => hole.used && distance(hole, pivot) < 1e-3), `${pivot.id} sits on a used beam hole`);
+}
 assert(layout.paths.every(path => path.pointsMm.every(point => inFrame(point))), 'the frame holds the path');
 const spin = kitLayoutForPlan(planFor('spin-gears', LEGO_TECHNIC));
 assert.equal(spin?.gears.length, 2, 'spin gears draws its two gears');
@@ -112,6 +119,11 @@ const left = 12 * PDF_POINTS_PER_MM;
 const barY = left + 6;
 assert(pdf.includes(`${num(left)} ${num(barY)} m ${num(left + KIT_SHEET_CHECK_BAR_MM * PDF_POINTS_PER_MM)} ${num(barY)} l S`), 'the check bar is 50 mm long');
 assert(kitSheetLines(dazzlinks, tiles.length).includes(`  Layout sheet: ${tiles.length} pages to tape together`));
+// The path is named once per layout page, in the key above the check bar, never on the drawing itself.
+const pathLabels = [...pdf.matchAll(/BT \/F1 \d+ Tf (\S+) (\S+) Td \(Right hand path\) Tj ET/g)];
+assert.equal(pathLabels.length, 1, 'the layout page names the path once');
+assert.equal(pathLabels[0][2], num(barY + 18), 'in the key above the check bar');
+assert(pdf.includes(`${num(left)} ${num(barY + 20.5)} m ${num(left + 8 * PDF_POINTS_PER_MM)} ${num(barY + 20.5)} l S`), 'the key draws an 8 mm sample of the path line');
 const printedGears = planFor('spin-gears', DAZZLINKS);
 const printedLines = kitSheetLines(printedGears, 1);
 assert(printedGears.kitBuild?.printed.length, 'DazzLinks prints the lesson gears');

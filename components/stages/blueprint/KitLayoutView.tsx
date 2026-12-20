@@ -105,12 +105,12 @@ export const KitLayoutView = ({
           </text>
         </g>
       ))}
-      {layout.joints.map((joint) => (
+      {layout.pivots.map((pivot) => (
         <circle
-          key={joint.id}
-          data-joint={joint.id}
-          cx={joint.xMm}
-          cy={joint.yMm}
+          key={pivot.id}
+          data-pivot={pivot.id}
+          cx={pivot.xMm}
+          cy={pivot.yMm}
           r={text * 0.45}
           fill={HINGE_COLORS.core}
           stroke={ink}
