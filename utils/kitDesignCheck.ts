@@ -1,6 +1,6 @@
 import type { MechanismConfig, MechanismType, Point, ProjectState } from '../types';
 import { SCENE_PX_PER_MM } from './coordinates';
-import { FABRICATION_DEFAULT_GRID_PITCH_MM, fabricationGearSpecForPitchRadius } from './fabricationContract';
+import { FABRICATION_BOARD_COLUMNS, FABRICATION_DEFAULT_GRID_PITCH_MM, fabricationGearSpecForPitchRadius } from './fabricationContract';
 import { closePhysicalValue } from './fabricationReadiness';
 import { gearTrainCenters, gearTrainPitchRadii } from './kinematics';
 import {
@@ -53,6 +53,7 @@ export const kitPrintedGearSizeFix = (teeth: number) => `Fix: a printed ${teeth}
 export const kitPrintedGearHoleFix = (teeth: number, holeMm: number) => `Fix: a printed ${teeth}-tooth gear is too small for a ${holeMm} mm hole`;
 export const kitPrintedGearCrankFix = (teeth: number) => `Fix: no crank hole in a printed ${teeth}-tooth gear`;
 export const kitPinFix = (parts: number, max: number) => `Fix: ${parts} parts on one pin; pins hold ${max}`;
+export const kitBoardSizeFix = (cells: number) => `Fix: the board must be ${cells} × ${cells} holes`;
 export const kitUnavailableFix = (type: MechanismType, kit: Pick<KitDefinition, 'name'>) =>
     `Fix: ${MECHANISM_TEMPLATE_LIBRARY[type]?.label ?? 'this mechanism'} is not available with ${kit.name}`;
 
@@ -255,23 +256,29 @@ type KitDesignCheck = {
     blockers: string[];
 };
 
+/** The design's hole spacing and the side of its square board, in holes. */
+export type KitDesignGrid = { pitchMm: number; boardCells: number };
+
 /**
  * Everything that decides whether one design can be built with the kit: whole-hole
- * lengths, the ground beam, strips, gears and the parts on every pin. Layout
+ * lengths, the ground beam or board, strips, gears and the parts on every pin. Layout
  * positions are left to the caller; `pointOf` only places moving joints.
  */
 export const checkDesign = (
     model: DesignModel,
     kit: KitDefinition,
-    designPitchMm: number,
+    design: KitDesignGrid,
     targets: readonly KitStepTarget[],
     pointOf: (label: string) => Point | undefined = () => undefined
 ): KitDesignCheck => {
+    const designPitchMm = design.pitchMm;
     const blockers: string[] = [...model.blockers];
     model.links.forEach(link => { if (!isWholeHoles(link.cells, designPitchMm)) blockers.push(kitWholeHolesFix); });
     if (model.crankRadiusHoles !== undefined && !isWholeHoles(model.crankRadiusHoles, designPitchMm)) blockers.push(kitWholeHolesFix);
 
     const usesBoard = kitUsesBoard(kit);
+    // Its pins go in MotionCraft's board holes (A1 to O15): until a kit board has its own labels and origin, same size only.
+    if (usesBoard && (kit.board?.cols !== design.boardCells || kit.board?.rows !== design.boardCells)) blockers.push(kitBoardSizeFix(design.boardCells));
     const frame = usesBoard ? undefined : groundFrame(model.fixed, designPitchMm, kitLongestStripHoles(kit), blockers);
     const strips: KitStripUseV1[] = model.links.map(link => {
         const used = Math.round(link.cells) + 1;
@@ -317,14 +324,14 @@ export type KitMechanismCheckV1 = { support: KitSupport; blockers: string[] };
 export const kitCheckForMechanism = (
     mechanism: MechanismConfig,
     kitInput: KitDefinition,
-    options: { designPitchMm?: number; targets?: readonly KitStepTarget[] } = {}
+    options: { designPitchMm?: number; designBoardCells?: number; targets?: readonly KitStepTarget[] } = {}
 ): KitMechanismCheckV1 => {
     const parsed = parseKitDefinition(kitInput);
     if (!parsed.ok) return { support: 'none', blockers: [parsed.error] };
-    const designPitchMm = options.designPitchMm || FABRICATION_DEFAULT_GRID_PITCH_MM;
-    const model = designModel(mechanism, designPitchMm);
+    const design = { pitchMm: options.designPitchMm || FABRICATION_DEFAULT_GRID_PITCH_MM, boardCells: options.designBoardCells || FABRICATION_BOARD_COLUMNS };
+    const model = designModel(mechanism, design.pitchMm);
     if (!model) return { support: 'none', blockers: [kitUnavailableFix(mechanism.type, parsed.kit)] };
-    const check = checkDesign(model, parsed.kit, designPitchMm, options.targets ?? []);
+    const check = checkDesign(model, parsed.kit, design, options.targets ?? []);
     return { support: supportOf(check), blockers: check.blockers };
 };
 
@@ -332,6 +339,7 @@ export const kitCheckForMechanism = (
 export const kitCheckForProjectMechanism = (project: ProjectState, mechanism: MechanismConfig, kit: KitDefinition): KitMechanismCheckV1 =>
     kitCheckForMechanism(mechanism, kit, {
         designPitchMm: project.settings.physicalKit.gridPitchMm,
+        designBoardCells: project.settings.physicalKit.boardCells,
         targets: resolvedMechanismOutputBindings(project, mechanism)
             .filter(binding => binding.enabled !== false)
             .map(binding => ({

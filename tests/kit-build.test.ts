@@ -212,6 +212,15 @@ assert.equal(kitBuildForPlan(twoMechanisms, LEGO_TECHNIC).support, 'none');
 assert.deepEqual(kitBuildForPlan(createBuildPlanV1(createLessonProject('head-bob')), LEGO_TECHNIC).blockers, ['Fix: Cam follower is not available with LEGO® Technic']);
 assert.deepEqual(kitBuildForPlan(createBuildPlanV1(lessonWave), DAZZLINKS_BEAMS).blockers, ['Fix: measure the hole spacing']);
 
+// A board kit pins the design to MotionCraft's board holes (A1 to O15), so until a kit board has its own labels
+// and origin it must be the design board's size.
+const board24: KitDefinition = { ...LEGO_TECHNIC, id: 'lego-board', name: 'LEGO on a board', board: { cols: 24, rows: 24, pitchMm: 8 } };
+assert.deepEqual(kitBuildForPlan(createBuildPlanV1(lessonWave), board24).blockers, ['Fix: the board must be 15 × 15 holes']);
+assert.deepEqual(kitCheckForMechanism(lessonWave.mechanisms[0], board24).blockers, ['Fix: the board must be 15 × 15 holes']);
+const board15: KitDefinition = { ...board24, board: { cols: 15, rows: 15, pitchMm: 8 } };
+const board15Build = kitBuildForPlan(createBuildPlanV1(lessonWave), board15);
+assert.deepEqual([board15Build.blockers, board15Build.ground], [[], { kind: 'board', cols: 15, rows: 15 }], 'a board the design\'s size replaces the ground beam');
+
 const twoPartPins: KitDefinition = { ...LEGO_TECHNIC, joint: { ...LEGO_TECHNIC.joint, partsPerPin: 2 } };
 assert(kitBuildForPlan(createBuildPlanV1(lessonWave), twoPartPins).blockers.includes('Fix: 3 parts on one pin; pins hold 2'));
 

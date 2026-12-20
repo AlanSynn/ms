@@ -137,7 +137,7 @@ export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition): Kit
 
     const { scale, designPitchMm } = build;
     const targets: KitStepTarget[] = mechanismPlan.recipe.outputBindings.map(binding => ({ portId: binding.portId, name: binding.targetName ?? 'the part' }));
-    const check = checkDesign(model, kit, designPitchMm, targets, label => pointFrom(mechanismPlan, label));
+    const check = checkDesign(model, kit, { pitchMm: designPitchMm, boardCells: plan.profile.boardCells }, targets, label => pointFrom(mechanismPlan, label));
     const { frame, usesBoard, printed, crankPart } = check;
     const boardLabel = (label: string) => mechanismPlan.geometry.points.find(point => point.label === label)?.boardCoordinate;
 
