@@ -98,7 +98,7 @@ export const kitSheetLines = (plan: BuildPlanV1, tileCount: number): string[] =>
     ];
     const scaledPages = [...(tileCount ? ['layout'] : []), ...(gearPages ? ['gear'] : [])].join(' and ');
     const sections = [
-        [`Build size ${build.buildSizeMm.width} x ${build.buildSizeMm.height} mm`],
+        build.buildSizeMm ? [`Build size ${build.buildSizeMm.width} x ${build.buildSizeMm.height} mm`] : [],
         build.parts.length ? [`${build.kit.name} parts`, ...build.parts.map(part => `  ${part.quantity} x ${part.name}`)] : [],
         print.length ? ['Print', ...print] : [],
         build.steps.length ? ['Steps', ...build.steps.map(step => `  ${step.order}. ${step.label}: ${step.instruction}`)] : [],

@@ -351,7 +351,11 @@ export const kitCheckForProjectMechanism = (project: ProjectState, mechanism: Me
     });
 
 /** Before any fitting: the line that says why this kit cannot make this kind of mechanism, if it cannot. */
-export const kitTypeBlocker = (kit: KitDefinition, type: MechanismType): string | undefined => {
+export const kitTypeBlocker = (kitInput: KitDefinition, type: MechanismType): string | undefined => {
+    // A project's kit passed only the envelope check, so it is read in full before anything uses it.
+    const parsed = parseKitDefinition(kitInput);
+    if (!parsed.ok) return parsed.error;
+    const kit = parsed.kit;
     if (!isKitMechanismType(type)) return kitUnavailableFix(type, kit);
     const capability = kitCapabilities(kit)[type];
     return capability.support === 'none' ? capability.fix ?? kitUnavailableFix(type, kit) : undefined;

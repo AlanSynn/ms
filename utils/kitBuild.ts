@@ -51,12 +51,13 @@ export type KitStepV1 = { id: string; order: number; label: string; instruction:
 
 export type KitBuildV1 = {
     kit: { id: string; revision: number; name: string };
-    pitchMm: number;
+    /** The kit's hole spacing. It, the scale, the pin holes and the build size are left out when the kit cannot be read. */
+    pitchMm?: number;
     designPitchMm: number;
-    scale: number;
+    scale?: number;
     /** Holes for the kit's pins in printed parts (character pieces, printed gears): the pin width. */
-    pinHoleMm: number;
-    buildSizeMm: { width: number; height: number };
+    pinHoleMm?: number;
+    buildSizeMm?: { width: number; height: number };
     support: KitSupport;
     mechanismRef?: string;
     mechanismType?: MechanismType;
@@ -81,8 +82,26 @@ const pointFrom = (plan: BuildPlanV1['mechanisms'][number] | undefined, label: s
     return point ? { x: point.xMm, y: point.yMm } : undefined;
 };
 
+const designPitchOf = (plan: BuildPlanV1) => plan.profile.gridPitchMm || FABRICATION_DEFAULT_GRID_PITCH_MM;
+
+/** A kit that cannot be read is not trusted: its blocker, its name if it has one, and no numbers read from it. */
+const unreadableBuild = (kitInput: unknown, plan: BuildPlanV1, error: string): KitBuildV1 => {
+    const raw = (kitInput !== null && typeof kitInput === 'object' ? kitInput : {}) as Record<string, unknown>;
+    return {
+        kit: {
+            id: typeof raw.id === 'string' ? raw.id : '',
+            revision: typeof raw.revision === 'number' && Number.isFinite(raw.revision) ? raw.revision : 0,
+            name: typeof raw.name === 'string' ? raw.name : ''
+        },
+        designPitchMm: designPitchOf(plan),
+        support: 'none',
+        strips: [], gears: [], joints: [], characterPins: [], parts: [], printed: [], steps: [],
+        blockers: [error]
+    };
+};
+
 const emptyBuild = (kit: KitDefinition, plan: BuildPlanV1, blockers: string[]): KitBuildV1 => {
-    const designPitchMm = plan.profile.gridPitchMm || FABRICATION_DEFAULT_GRID_PITCH_MM;
+    const designPitchMm = designPitchOf(plan);
     const pitchMm = kit.holes.pitchMm;
     const span = Math.max(0, plan.profile.boardCells - 1) * pitchMm;
     return {
@@ -117,8 +136,9 @@ const characterPivotPins = (plan: BuildPlanV1) => plan.character.freePivots.map(
  * pin, character pins, the parts list, steps, and blockers. One mechanism per build.
  */
 export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition): KitBuildV1 => {
+    // Startup code checks only a kit's envelope, so the whole kit is read here and only the copy it returns is used.
     const parsed = parseKitDefinition(kitInput);
-    if (!parsed.ok) return emptyBuild(kitInput, plan, [parsed.error]);
+    if (!parsed.ok) return unreadableBuild(kitInput, plan, parsed.error);
     const kit = parsed.kit;
     if (plan.mechanisms.length > 1) return emptyBuild(kit, plan, [kitOneMechanismFix]);
     const build = emptyBuild(kit, plan, []);
