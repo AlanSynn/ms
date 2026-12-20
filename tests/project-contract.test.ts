@@ -917,7 +917,8 @@ assert(packageJson.scripts['build:tauri-frontend'].endsWith('bun scripts/check-f
 // Wrangler deploy (docs/cloudflare-site.md), because its deploy command lives in the Workers Builds trigger.
 const classWorker = (await classWorkerConfig({ mode: 'production', isPreview: false })).worker;
 const classDevelopmentWorker = (await classWorkerConfig({ mode: 'development', isPreview: false })).worker;
-const classProductionEnv: Record<string, { type: string; value?: unknown }> = classWorker.env;
+// The config returns the production or the development env, so its type is a union; this test reads the production one.
+const classProductionEnv = classWorker.env as Record<string, { type: string; value?: unknown }>;
 assert(JSON.stringify(classWorker.domains) === '["motioncraft.org"]' && classWorker.workersDev === false && classWorker.previewUrls === false
   && JSON.stringify(classWorker.assets.runWorkerFirst) === '["/api/*"]' && classWorker.assets.notFoundHandling === 'none'
   && classProductionEnv.ALLOWED_ORIGINS.value === 'https://motioncraft.org' && classProductionEnv.API_PREFIXES.value === '/api',
