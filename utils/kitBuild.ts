@@ -142,7 +142,7 @@ const cutGroundStrip = (frame: GroundFrame, usedHoles: readonly number[]): Groun
     return { ...frame, offset: frame.offset - (first - 1), holes: Math.max(KIT_LIMITS.holes.min, Math.max(...usedHoles) - first + 1) };
 };
 
-/** Parts on each pin between character parts: the Character steps pin those joints with the kit's pins too. */
+/** Parts on each pin between character parts: the kit steps join the character with the kit's pins too. */
 const characterPivotPins = (plan: BuildPlanV1) => plan.character.freePivots.map(pin => Math.max(2, pin.partIds.length));
 
 /**
@@ -303,6 +303,7 @@ export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition): Kit
     build.strips = check.strips;
     build.blockers = check.blockers;
     build.support = supportOf(check);
-    build.steps = build.blockers.length ? [] : kitBuildSteps(build, model.type, targets, plan.motions.length > 0, Math.round(model.crankRadiusHoles ?? 1));
+    build.steps = build.blockers.length ? [] : kitBuildSteps(build, model.type, targets, plan.motions.length > 0, Math.round(model.crankRadiusHoles ?? 1),
+        characterPivotPins(plan).map(held => kitPinName(kit, held)));
     return build;
 };

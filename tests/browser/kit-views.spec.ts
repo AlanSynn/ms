@@ -1,5 +1,5 @@
 // Blueprint, Assembly and Design with a kit (docs/kit-pilot.md): blocked builds, builds with no
-// mechanism yet, board kits, the Character steps beside the kit steps, Play, and the downloads a
+// mechanism yet, board kits, the kit steps that join the character, Play, and the downloads a
 // kit build leaves out. Kits are on by default, so the default browser suite runs it.
 import { expect, test, type Page } from '@playwright/test';
 import { LEGO_TECHNIC } from '../../utils/kitCatalog';
@@ -71,35 +71,29 @@ test.describe('kit views', () => {
 
     await goStage(page, 'assembly');
     await expect(page.getByTestId('assembly-kit-no-mechanism')).toContainText('Add a mechanism.');
-    const modes = page.getByTestId('assembly-mode-switch');
-    await expect(modes.getByRole('button', { name: 'Mechanism' })).toBeDisabled();
-    await expect(modes.getByRole('button', { name: 'Character' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('assembly-step-list')).toContainText('Fixed pins');
+    // No steps until there is a mechanism, and never MotionCraft's board steps.
+    await expect(page.getByTestId('assembly-step-list')).toHaveCount(0);
+    await expect(page.getByTestId('assembly-mode-switch')).toHaveCount(0);
     await page.getByTestId('assembly-kit-no-mechanism').getByRole('button', { name: 'Add mechanism' }).click();
     await expect(page.getByTestId('workflow-stage-foundry')).toHaveAttribute('aria-current', 'step');
     expect(errors).toEqual([]);
     expect(console.filter(text => /viewBox|Infinity|NaN/.test(text))).toEqual([]);
   });
 
-  test("kit Assembly keeps MotionCraft's Character steps beside the kit steps", async ({ page }, testInfo) => {
+  test("kit Assembly joins the character with the kit's pins, without MotionCraft's board steps", async ({ page }, testInfo) => {
     const errors = pageErrors(page);
     await openProjectFile(page, testInfo, 'arm-lego', withKit(createLessonProject('waving-arm'), LEGO_TECHNIC));
     await goStage(page, 'assembly');
-    const modes = page.getByTestId('assembly-mode-switch');
     const steps = page.getByTestId('assembly-step-list');
-    await expect(modes.getByRole('button', { name: 'Mechanism' })).toHaveAttribute('aria-pressed', 'true');
     await expect(steps).toContainText('Steps with LEGO® Technic');
+    await expect(page.getByTestId('assembly-mode-switch')).toHaveCount(0);
+    await expect(page.getByTestId('character-assembly-inspector')).toHaveCount(0);
+    await expect(steps).not.toContainText('Fixed pins');
 
-    await modes.getByRole('button', { name: 'Character' }).click();
-    await expect(modes.getByRole('button', { name: 'Character' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(steps).toContainText('Fixed pins');
-    await expect(steps).not.toContainText('Steps with LEGO® Technic');
-    await expect(page.getByTestId('character-assembly-inspector')).toBeVisible();
-    await expect(page.getByTestId('assembly-character-simulation-stack')).toBeVisible();
-    await expect(page.getByTestId('assembly-kit-layout')).toHaveCount(0);
-
-    await modes.getByRole('button', { name: 'Mechanism' }).click();
-    await expect(steps).toContainText('Steps with LEGO® Technic');
+    await steps.getByRole('button', { name: /Join the character/ }).click();
+    await expect(page.getByTestId('assembly-kit-step')).toContainText('Step 3: Join the character');
+    await expect(page.getByTestId('assembly-kit-instruction')).toHaveText("Pin the character's parts together at its 13 joints. Each should turn freely.");
+    await expect(page.getByTestId('assembly-kit-parts')).toHaveText('13 × Pin without Friction Ridges (3673)');
     await expect(page.getByTestId('assembly-kit-layout')).toBeVisible();
     expect(errors).toEqual([]);
   });

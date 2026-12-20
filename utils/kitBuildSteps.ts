@@ -101,6 +101,17 @@ const gearCrankSteps = (build: KitBuildV1, targets: readonly KitStepTarget[], cr
     ];
 };
 
+/** The character's own joints take the kit's pins, which are on the parts list: one step joins them. */
+const joinCharacterSteps = (jointPins: readonly string[]): StepDraft[] => jointPins.length ? [{
+    label: 'Join the character',
+    instruction: jointPins.length === 1
+        ? "Pin the character's parts together at its joint. It should turn freely."
+        : `Pin the character's parts together at its ${jointPins.length} joints. Each should turn freely.`,
+    // One name per pin, so the step reads "13 × Pin…".
+    partNames: [...jointPins],
+    groundHoles: []
+}] : [];
+
 const characterSteps = (pins: readonly KitCharacterPinV1[]): StepDraft[] => {
     const byPart = new Map<string, KitCharacterPinV1[]>();
     pins.forEach(pin => byPart.set(pin.partName, [...(byPart.get(pin.partName) ?? []), pin]));
@@ -126,12 +137,14 @@ const mechanismSteps = (build: KitBuildV1, type: KitMechanismType, targets: read
     }
 };
 
+/** `characterJointPins`: the kit pin for each joint between character parts, as the parts list counts them. */
 export const kitBuildSteps = (
     build: KitBuildV1,
     type: KitMechanismType,
     targets: readonly KitStepTarget[],
     hasPath: boolean,
-    crankRadiusHoles = 1
+    crankRadiusHoles = 1,
+    characterJointPins: readonly string[] = []
 ): KitStepV1[] => {
     const ground = build.ground;
     const mechanism = mechanismSteps(build, type, targets, crankRadiusHoles);
@@ -156,6 +169,8 @@ export const kitBuildSteps = (
             partNames: [],
             groundHoles: []
         }] : []),
+        // The character is joined first, so the mechanism steps attach and fix it whole.
+        ...joinCharacterSteps(characterJointPins),
         ...mechanism.steps,
         ...characterSteps(build.characterPins),
         {

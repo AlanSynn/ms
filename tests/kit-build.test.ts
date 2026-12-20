@@ -95,6 +95,13 @@ for (const lesson of ['waving-arm', 'walking-leg'] as const) {
 const waving = kitBuildForPlan(createBuildPlanV1(createLessonProject('waving-arm')), LEGO_TECHNIC);
 assert.deepEqual(waving.characterPins.map(pin => [pin.partName, pin.groundHole]), [['Torso', 8], ['Torso', 11]], 'the torso pins to the ground beam when it runs under it');
 assert(waving.steps.some(step => step.instruction === 'Pin Torso to ground-beam holes 8 and 11.'));
+// The character's own joints take the kit's pins, so a kit step joins them, one pin named per joint, before the
+// mechanism steps attach the character; nothing in the kit steps names MotionCraft's board, spacers or clips.
+const joinStep = waving.steps.find(step => step.label === 'Join the character');
+assert.equal(joinStep?.instruction, "Pin the character's parts together at its 13 joints. Each should turn freely.");
+assert.deepEqual(joinStep?.partNames, Array(13).fill('Pin without Friction Ridges (3673)'));
+assert(waving.steps.indexOf(joinStep!) < waving.steps.findIndex(step => step.label === 'Add input link'), 'the character is joined first');
+assert(waving.steps.every(step => !/spacer|clip|board/i.test(step.instruction)), 'kit steps name only the kit');
 const wavingKitPlan = createBuildPlanV1(applyProjectAction(createLessonProject('waving-arm'), { type: 'set_build_kit', kit: LEGO_TECHNIC }));
 const printedTorso = buildPlanCharacterPrintLayout(wavingKitPlan).parts.find(part => part.part.name === 'Torso');
 assert(printedTorso, 'the torso prints');

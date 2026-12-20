@@ -81,8 +81,8 @@ const mechanismPlaybackStepsFromBuildPlan = (
   stack: step.stack.map(({ ref: _ref, partRef: _partRef, ...item }) => item),
 }));
 
-/** The Character (or Objects) steps of a build plan: what MotionCraft's Character mode shows. */
-export const characterAssemblyForBuildPlan = (buildPlan: BuildPlanV1) => {
+/** The Character (or Objects) steps of a build plan: what the Character mode shows. */
+const characterAssemblyForBuildPlan = (buildPlan: BuildPlanV1) => {
   const characterBuildSteps = [
     ...buildPlanSectionSteps(buildPlan, buildPlan.character.id),
     ...buildPlanSectionSteps(buildPlan, buildPlan.objects.id),
