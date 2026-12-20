@@ -99,6 +99,7 @@ assert.equal(errorOf(withChange(kit => { kit.board = { cols: 61, rows: 15, pitch
 assert.equal(errorOf(withChange(kit => { kit.stand = []; })), 'Fix: list 1–6 stand parts');
 assert.equal(errorOf(withChange(kit => { kit.names.axle = 'x'.repeat(61); })), 'Fix: axle name is longer than 60 characters');
 assert.equal(errorOf(withChange(kit => { kit.holes = { made: 'punch', pitchMm: 12, longestStripMm: 20 }; })), 'Fix: the longest strip must hold at least 2 holes');
+assert.equal(errorOf(withChange(kit => { kit.holes = { made: 'punch', pitchMm: 12, longestStripMm: 2500 }; })), 'Fix: the longest strip must be at most 2000 mm');
 assert.equal(errorOf(withChange(kit => { kit.holes = { made: 'drill', pitchMm: 12 }; })), 'Fix: choose ready-made or punched holes');
 
 // Measuring: first-to-last hole distance over (holes - 1), in mm or inches.

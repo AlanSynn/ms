@@ -60,15 +60,21 @@ export type KitFormV1 = {
 
 /** Parts one pin holds, by joint kind, when the starting kit says nothing else. */
 export const KIT_FORM_PARTS_PER_PIN: Record<KitJointKind, 2 | 3 | 4> = { fastener: 4, pin: 3, dowel: 3, bolt: 4 };
-/** Strip lengths offered as chips: every count from 2 to 15 holes. */
+/** Strip lengths offered as chips: every count from 2 to 15 holes, of which a kit lists at most `KIT_LIMITS.strips`. */
 export const KIT_FORM_STRIP_CHOICES: readonly number[] = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
 
 /** A value the form works out, such as a measured distance, shown to 0.01. */
 const text = (value: number) => (Number.isFinite(value) && value > 0 ? String(Math.round(value * 100) / 100) : '');
 /** A kit's own value, as it is: editing a kit without changing a field keeps that value. */
 const exact = (value: number) => (Number.isFinite(value) && value > 0 ? String(value) : '');
-const numberOf = (value: string) => (value.trim() === '' ? Number.NaN : Number(value));
-const listOf = (value: string) => value.split(/[\s,]+/).filter(Boolean).map(Number);
+/** A plain decimal number as typed ("12", "12.5", ".5"); anything else, such as "0x18", "1e1" or "2,5", is not a number. */
+const DECIMAL = /^(?:\d+(?:\.\d*)?|\.\d+)$/;
+const numberOf = (value: string) => {
+    const typed = value.trim();
+    return DECIMAL.test(typed) ? Number(typed) : Number.NaN;
+};
+/** Numbers in a list typed with commas, semicolons or spaces between them. */
+const listOf = (value: string) => value.split(/[\s,;]+/).filter(Boolean).map(numberOf);
 const round2 = (value: number) => Math.round(value * 100) / 100;
 const ascending = (values: Iterable<number>) => [...new Set(values)].sort((a, b) => a - b);
 
@@ -131,15 +137,21 @@ export const kitFormStrips = (form: KitFormV1) => {
 /** Chips to offer: 2 to 15 holes, and any longer strip that is measured or listed. */
 export const kitFormStripChoices = (form: KitFormV1) => ascending([...KIT_FORM_STRIP_CHOICES, ...kitFormStrips(form)]);
 
-export const kitFormToggleStrip = (form: KitFormV1, holes: number): KitFormV1 => ({
-    ...form,
-    strips: form.strips.includes(holes) ? form.strips.filter(item => item !== holes) : ascending([...form.strips, holes])
-});
+/** A chip that cannot be pressed: the measured strip, which the kit always has, or one more length than a kit lists. */
+export const kitFormStripLocked = (form: KitFormV1, holes: number) => {
+    const strips = kitFormStrips(form);
+    return holes === measuredHoles(form) || (!strips.includes(holes) && strips.length >= KIT_LIMITS.strips);
+};
+
+export const kitFormToggleStrip = (form: KitFormV1, holes: number): KitFormV1 => {
+    if (form.strips.includes(holes)) return { ...form, strips: form.strips.filter(item => item !== holes) };
+    return kitFormStripLocked(form, holes) ? form : { ...form, strips: ascending([...form.strips, holes]) };
+};
 
 /** The spacing the form measures, and a common spacing within 3% of it to offer instead. */
 export const kitFormPitch = (form: KitFormV1): { pitchMm?: number; standardMm?: number } => {
     const raw = form.made === 'ready'
-        ? kitPitchFromMeasurement(numberOf(form.distance), numberOf(form.holes), form.unit)
+        ? kitPitchFromMeasurement(numberOf(form.distance), measuredHoles(form) ?? Number.NaN, form.unit)
         : numberOf(form.pitchMm);
     if (raw === undefined || !Number.isFinite(raw) || raw < KIT_LIMITS.pitchMm.min || raw > KIT_LIMITS.pitchMm.max) return {};
     // A kit edited without measuring again keeps its exact spacing; a new measurement is kept to 0.01 mm.
@@ -156,6 +168,8 @@ export const kitFormPitch = (form: KitFormV1): { pitchMm?: number; standardMm?: 
 /** The first thing missing from the measurement, or undefined once the spacing is known. */
 export const kitFormMeasurementFix = (form: KitFormV1) => {
     if (kitFormPitch(form).pitchMm !== undefined) return undefined;
+    // The measured strip is one of the kit's lengths, so it holds no more holes than a kit strip can.
+    if (form.made === 'ready' && numberOf(form.holes) > KIT_LIMITS.holes.max) return `Fix: measure a strip of at most ${KIT_LIMITS.holes.max} holes`;
     if (form.made === 'ready' && (measuredHoles(form) === undefined || !(numberOf(form.distance) > 0))) return 'Fix: measure one strip';
     if (form.made === 'punch' && form.pitchMm.trim() === '') return 'Fix: enter the hole spacing';
     return 'Fix: check the measurement';

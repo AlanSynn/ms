@@ -17,6 +17,7 @@ import {
     kitFormPitch,
     kitFormStart,
     kitFormStripChoices,
+    kitFormStripLocked,
     kitFormStrips,
     kitFormToggleStrip,
     kitFormWithPitch,
@@ -108,6 +109,27 @@ assert.deepEqual(kitFormStrips(stripForm), [3, 5, 11]);
 assert.deepEqual(kitFormToggleStrip(stripForm, 5).strips, [3], 'a second press takes the length off');
 assert.deepEqual(kitFormStripChoices({ ...stripForm, holes: '25', distance: '600' }).slice(-2), [15, 25], 'a measured 25-hole strip gets a chip');
 assert.deepEqual(kitOf(named(stripForm)).holes, { made: 'ready', pitchMm: 25, strips: [3, 5, 11] });
+// A kit lists at most 12 lengths, so once 12 are chosen the other chips stay up; the measured strip is always one.
+const allChips = KIT_FORM_STRIP_CHOICES.reduce((form, holes) => kitFormToggleStrip(form, holes), named({ ...blank, holes: '11', distance: '250' }));
+assert.deepEqual(kitFormStrips(allChips), [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], 'chips stop at 12 lengths');
+assert.deepEqual(kitOf(allChips).holes, { made: 'ready', pitchMm: 25, strips: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13] });
+assert.deepEqual(KIT_FORM_STRIP_CHOICES.filter(holes => kitFormStripLocked(allChips, holes)), [11, 14, 15], 'the measured strip and the chips past 12');
+assert.deepEqual(kitFormStrips(kitFormToggleStrip(allChips, 13)).length, 11, 'a chosen length still comes off');
+assert.equal(kitFormStripLocked(stripForm, 11), true, 'the measured strip cannot be taken off');
+assert.equal(kitFormStripLocked(stripForm, 7), false);
+
+// Numbers are read as typed, in plain decimals: nothing else is read as a number.
+const knownTeethForm = (): KitFormV1 => ({ ...blank, holes: '15', distance: '112', strips: [3, 5], gears: 'known', teeth: '8, 24', teethA: '24', teethB: '8', holesApart: '2' });
+assert.equal(errorOf(named({ ...knownTeethForm(), teeth: '0x18, 8' })), 'Fix: each tooth count must be 4–200', '0x18 is not 24 teeth');
+assert.equal(errorOf(named({ ...knownTeethForm(), teeth: '8, 24, 1e1' })), 'Fix: each tooth count must be 4–200');
+assert.deepEqual(kitOf(named({ ...knownTeethForm(), teeth: '8; 24' })).gears?.teeth, [8, 24], 'semicolons separate counts too');
+assert.equal(errorOf(named({ ...blank, holes: '0b1111', distance: '112' })), 'Fix: measure one strip');
+assert.equal(errorOf(named({ ...blank, holes: '15', distance: '1.12e2' })), 'Fix: measure one strip');
+assert.deepEqual(kitOf(named({ ...blank, holes: ' 15 ', distance: '112.0 ' })).holes, { made: 'ready', pitchMm: 8, strips: [15] });
+// The measured strip is one of the kit's lengths, so it has at most 40 holes, and punched strips are at most 2 m long.
+assert.deepEqual(kitFormPitch(named({ ...blank, holes: '41', distance: '400', strips: [3, 5] })), {});
+assert.equal(errorOf(named({ ...blank, holes: '41', distance: '400', strips: [3, 5] })), 'Fix: measure a strip of at most 40 holes');
+assert.equal(errorOf(named({ ...kitFormStart('craft-sticks'), longestStripMm: '2500' })), 'Fix: the longest strip must be at most 2000 mm');
 
 // Starting points: craft sticks punched every 12 mm, and copies of the built-in kits without their names.
 const sticks = kitOf(named(kitFormStart('craft-sticks')));

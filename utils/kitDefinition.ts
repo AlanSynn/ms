@@ -14,6 +14,7 @@ export const KIT_MM_PER_INCH = 25.4;
 export const KIT_LIMITS = {
     pitchMm: KIT_PITCH_RANGE_MM,
     holes: { min: 2, max: 40 },
+    longestStripMm: 2000,
     strips: 12,
     gears: 12,
     teeth: { min: 4, max: 200 },
@@ -169,7 +170,8 @@ const parseHoles = (value: unknown): KitHoles => {
     if (raw.made === 'punch') {
         onlyKeys(raw, ['made', 'pitchMm', 'longestStripMm'], 'holes');
         const pitchMm = parsePitch(raw.pitchMm);
-        const longestStripMm = finiteIn(raw.longestStripMm, pitchMm * KIT_LIMITS.holes.min, 2000, 'Fix: the longest strip must hold at least 2 holes');
+        const longestStripMm = finiteIn(raw.longestStripMm, pitchMm * KIT_LIMITS.holes.min, Number.MAX_VALUE, 'Fix: the longest strip must hold at least 2 holes');
+        if (longestStripMm > KIT_LIMITS.longestStripMm) fail(`Fix: the longest strip must be at most ${KIT_LIMITS.longestStripMm} mm`);
         return { made: 'punch', pitchMm, longestStripMm };
     }
     return fail('Fix: choose ready-made or punched holes');
