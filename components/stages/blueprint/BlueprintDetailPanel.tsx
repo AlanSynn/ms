@@ -5,7 +5,7 @@ import {
 } from "../../../utils/fabrication";
 import { referenceRecipeForType } from "../../../utils/mechanismReference";
 import { MECHANISM_TEMPLATE_LIBRARY } from "../../../utils/mechanismTemplates";
-import type { BuildPlanV1 } from "../../../utils/buildPlan";
+import { kitBuildMechanismId, type BuildPlanV1 } from "../../../utils/buildPlan";
 
 export const BlueprintDetailPanel = ({
   project,
@@ -40,6 +40,21 @@ export const BlueprintDetailPanel = ({
   const selectedMotions = selectedBuildMechanism
     ? buildPlan.motions.filter(motion => motion.mechanismRefs.includes(selectedBuildMechanism.ref))
     : [];
+  // With an outside kit the spot is the kit's: ground holes, kit parts and the kit-scale size (docs/kit-pilot.md).
+  const kitBuild = __MOTIONCRAFT_KIT_PILOT__ && buildPlan.kitBuild && !buildPlan.kitBuild.blockers.length &&
+    selectedRecipe && kitBuildMechanismId(buildPlan) === selectedRecipe.mechanismId
+    ? buildPlan.kitBuild
+    : undefined;
+  const kitGround = kitBuild?.ground?.kind === "beam"
+    ? `Ground-beam ${kitBuild.ground.usedHoles.length === 1 ? "hole" : "holes"} ${kitBuild.ground.usedHoles.join(", ")}`
+    : `Board ${kitBuild?.joints.filter(joint => joint.role === "ground").map(joint => joint.boardHole).filter(Boolean).join(", ")}`;
+  const kitMechanismParts = kitBuild?.parts.filter(part => part.kind === "strip" || part.kind === "gear") ?? [];
+  const pills = kitBuild
+    ? kitMechanismParts.map(part => ({ key: part.ref, label: `${part.name} × ${part.quantity}` }))
+    : (selectedRecipe?.requiredParts ?? []).map(part => ({
+        key: `${selectedRecipe?.mechanismId}-${part.name}`,
+        label: `${fabricationPartDisplayLabel(part.name)} × ${part.quantity}`,
+      }));
 
   return (
     <section
@@ -55,7 +70,11 @@ export const BlueprintDetailPanel = ({
           className="assembly-recipe-card"
           data-testid={`blueprint-recipe-${selectedRecipe.mechanismId}`}
         >
-          <div className="font-bold text-slate-800">Board {boardLabel}</div>
+          {kitBuild ? (
+            <div className="font-bold text-slate-800" data-kit-pilot="spot">{kitGround}</div>
+          ) : (
+            <div className="font-bold text-slate-800">Board {boardLabel}</div>
+          )}
           <div className="mt-1 text-sm text-slate-600">
             {selectedMotions.map(motion => motion.label).join(", ") || "No motion assigned"}
           </div>
@@ -73,27 +92,28 @@ export const BlueprintDetailPanel = ({
             </div>
           )}
           <div className="mt-3 flex flex-wrap gap-2">
-            {selectedRecipe.requiredParts.slice(0, 4).map((part) => (
-              <span
-                className="blueprint-pill"
-                key={`${selectedRecipe.mechanismId}-${part.name}`}
-              >
-                {fabricationPartDisplayLabel(part.name)} × {part.quantity}
+            {pills.slice(0, 4).map((pill) => (
+              <span className="blueprint-pill" key={pill.key}>
+                {pill.label}
               </span>
             ))}
-            {selectedRecipe.requiredParts.length > 4 && (
-              <span className="blueprint-pill">+{selectedRecipe.requiredParts.length - 4}</span>
+            {pills.length > 4 && (
+              <span className="blueprint-pill">+{pills.length - 4}</span>
             )}
           </div>
           <div
             className="mt-3 rounded-2xl bg-slate-100 p-3 text-sm font-bold text-slate-700"
             data-testid="blueprint-stack-summary"
           >
-            {requiredPartCount} parts · Board {boardLabel}
+            {kitBuild
+              ? `${kitBuild.parts.reduce((sum, part) => sum + part.quantity, 0)} parts · ${kitBuild.kit.name}`
+              : `${requiredPartCount} parts · Board ${boardLabel}`}
           </div>
           {selectedBuildMechanism && (
             <div className="mt-3 text-xs font-bold text-slate-500" data-testid="blueprint-geometry-summary" data-geometry-signature={selectedBuildMechanism.geometry.signature}>
-              12 x 12 in / 100% scale / {selectedBuildMechanism.geometry.points.length} pivots
+              {kitBuild
+                ? `${kitBuild.buildSizeMm.width} × ${kitBuild.buildSizeMm.height} mm / ${Math.round(kitBuild.scale * 100)}% scale / ${selectedBuildMechanism.geometry.points.length} pivots`
+                : `12 x 12 in / 100% scale / ${selectedBuildMechanism.geometry.points.length} pivots`}
             </div>
           )}
           {selectedRecipe.warnings.length ? (

@@ -33,6 +33,46 @@ test.describe('kit pilot absent', () => {
 test.describe('kit pilot', () => {
   test.skip(!KIT_PILOT, 'needs a VITE_KIT_PILOT=1 build (bun run test:browser:kit)');
 
+  test('LEGO Technic: Blueprint lists kit parts and Assembly points at ground-beam holes', async ({ page }) => {
+    const errors = pageErrors(page);
+    await openWavingArm(page);
+    await page.getByTestId('workflow-stage-options').click();
+    await page.getByLabel('Build with').selectOption('lego-technic');
+    await expect(page.getByTestId('build-with-readout')).toHaveText('Holes 8 mm apart');
+    await expect(page.getByLabel('Parts', { exact: true })).toHaveCount(0);
+
+    await page.getByTestId('workflow-stage-blueprint').click();
+    await expect(page.getByTestId('blueprint-kit-size')).toHaveText('Build size 112 × 112 mm');
+    const parts = page.getByTestId('blueprint-kit-parts');
+    await expect(parts).toContainText('1 × Liftarm 1×3 (32523)');
+    await expect(parts).toContainText('5 × Pin without Friction Ridges (3673)');
+    await expect(page.getByTestId('blueprint-kit-print')).toContainText('14 cut pieces at 40%');
+    await expect(page.getByTestId('blueprint-kit-layout')).toBeVisible();
+    await expect(page.getByTestId('blueprint-kit-layout').locator('[data-hole]')).toHaveCount(15);
+    await expect(page.getByTestId('blueprint-legend')).toHaveCount(0);
+    const spot = page.getByTestId('blueprint-detail-preview');
+    await expect(spot).toContainText('Ground-beam holes 4, 12');
+    await expect(spot).toContainText('Liftarm 1×3 (32523) × 1');
+    await expect(page.getByTestId('blueprint-geometry-summary')).toHaveText(/^112 × 112 mm \/ 40% scale \/ \d+ pivots$/);
+    await expect(spot).not.toContainText('Board H13');
+    await expect(spot).not.toContainText('Spacer');
+    const download = page.waitForEvent('download');
+    await page.getByTestId('blueprint-kit-sheet').click();
+    expect((await download).suggestedFilename()).toBe('lego-technic-kit-sheet.pdf');
+
+    await page.getByTestId('workflow-stage-assembly').click();
+    const steps = page.getByTestId('assembly-step-list');
+    await expect(steps).toContainText('Steps with LEGO® Technic');
+    await expect(page.getByTestId('assembly-lane-switch')).toHaveCount(0);
+    await steps.getByRole('button', { name: /Add input link/ }).click();
+    await expect(page.getByTestId('assembly-kit-instruction')).toHaveText('Pin hole 1 of a 3-hole beam to ground-beam hole 4.');
+    await expect(page.getByTestId('assembly-kit-holes')).toHaveText('Ground-beam hole 4');
+    await expect(page.getByTestId('assembly-kit-layout')).toHaveAttribute('data-highlight-holes', '4');
+    await steps.getByRole('button', { name: /Fix the character/ }).click();
+    await expect(page.getByTestId('assembly-kit-layout')).toHaveAttribute('data-highlight-holes', '8 11');
+    expect(errors).toEqual([]);
+  });
+
   test('DazzLinks beams: a ruler measurement, then gear cards say Printed gears', async ({ page }) => {
     const errors = pageErrors(page);
     await openWavingArm(page);

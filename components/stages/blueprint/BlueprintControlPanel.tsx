@@ -12,9 +12,12 @@ import { mechanismTemplateLabel } from "../../../utils/mechanismTemplates";
 import { resolvedMechanismOutputBindings } from "../../../utils/mechanismBindings";
 import { playableMotionPaths } from "../../../utils/motion";
 import { downloadText } from "../../../utils/project";
+import { downloadPdf } from "../../../utils/pdfDownload";
+import { makeKitSheetPdf } from "../../../utils/kitSheetPdf";
+import { KitBuildSummary } from "./KitBuildSummary";
 import { StageLeftSummary } from "../stageLayout";
 import { ContextHelp } from "../../ui/ContextHelp";
-import type { BuildPlanV1 } from "../../../utils/buildPlan";
+import { kitBuildMechanismId, type BuildPlanV1 } from "../../../utils/buildPlan";
 
 type BlueprintValidation = {
   issues: FabricationIssue[];
@@ -63,6 +66,13 @@ export const BlueprintControlPanel = ({
   onRecoverIssue: (issue: FabricationIssue) => void;
   onRecoverMechanism: (mechanismId: string) => void;
 }) => {
+  // With an outside kit the kit sheet replaces MotionCraft's mechanism drawing and STL (docs/kit-pilot.md).
+  const kitBuild = __MOTIONCRAFT_KIT_PILOT__ ? buildPlan.kitBuild : undefined;
+  const kitMechanismId = kitBuild ? kitBuildMechanismId(buildPlan) : undefined;
+  const downloadKitSheet = () => {
+    const pdf = makeKitSheetPdf(buildPlan);
+    if (kitBuild && pdf) downloadPdf(`${kitBuild.kit.id}-kit-sheet.pdf`, pdf);
+  };
   const recipeTitle = (recipe: FabricationRecipe) =>
     referenceRecipeForType(recipe.type).title;
   const downloadSvg = () =>
@@ -205,6 +215,7 @@ export const BlueprintControlPanel = ({
             <div className="ok">Ready.</div>
           )}
         </div>
+        {kitBuild && <KitBuildSummary plan={buildPlan} />}
         <div className="mt-5 grid gap-2">
           {piecesOnly && (
             <button
@@ -233,6 +244,18 @@ export const BlueprintControlPanel = ({
             {packageStatus === "running" ? "Cancel" : "Download Build PDF"}
           </button>
           {packageError && <div className="error">{packageError}</div>}
+          {kitBuild && (
+            <button
+              type="button"
+              className="btn-secondary justify-start"
+              data-testid="blueprint-kit-sheet"
+              data-kit-pilot="kit-sheet"
+              disabled={!!validation.errors.length || packageStatus === "running"}
+              onClick={downloadKitSheet}
+            >
+              Kit sheet PDF
+            </button>
+          )}
           <div className="grid gap-1">
             <button
               className="btn-secondary justify-start"
@@ -263,18 +286,20 @@ export const BlueprintControlPanel = ({
             <details className="advanced-panel rounded-2xl border bg-white p-3 text-sm text-slate-600">
               <summary className="font-bold text-slate-800">Other cut files</summary>
               <div className="mt-3 grid gap-3">
-                <div data-testid="prefab-board-export-lane">
-                  <div className="font-bold text-slate-800">Mechanism drawing</div>
-                  <div className="mt-2 grid gap-2">
-                    <button
-                      className="btn-secondary justify-start"
-                      aria-label="Download SVG default"
-                      onClick={downloadSvg}
-                    >
-                      Mechanism SVG
-                    </button>
+                {!kitBuild && (
+                  <div data-testid="prefab-board-export-lane">
+                    <div className="font-bold text-slate-800">Mechanism drawing</div>
+                    <div className="mt-2 grid gap-2">
+                      <button
+                        className="btn-secondary justify-start"
+                        aria-label="Download SVG default"
+                        onClick={downloadSvg}
+                      >
+                        Mechanism SVG
+                      </button>
+                    </div>
                   </div>
-                </div>
+                )}
                 <div data-testid="custom-parts-export-lane">
                   <button
                     className="btn-secondary justify-start mb-3"
@@ -282,25 +307,30 @@ export const BlueprintControlPanel = ({
                   >
                     Cut pieces SVG
                   </button>
-                  <div className="font-bold text-slate-800">3D file</div>
-                  <div className="mt-2 grid gap-2">
-                    <button
-                      className="btn-secondary justify-start"
-                      aria-label="Download character STL"
-                      aria-busy={stlStatus === "running"}
-                      disabled={
-                        !hasCharacter ||
-                        packageStatus === "running" ||
-                        characterTemplateStatus === "running" ||
-                        (!!validation.errors.length && stlStatus !== "running")
-                      }
-                      onClick={createStl}
-                      data-blueprint-stl-worker="on-demand"
-                    >
-                      {stlStatus === "running" ? "Cancel STL" : "Character STL"}
-                    </button>
-                  </div>
-                  {stlError && <div className="error mt-2">{stlError}</div>}
+                  {/* The STL is not scaled to a kit yet, so a kit build does not offer it. */}
+                  {!kitBuild && (
+                    <>
+                      <div className="font-bold text-slate-800">3D file</div>
+                      <div className="mt-2 grid gap-2">
+                        <button
+                          className="btn-secondary justify-start"
+                          aria-label="Download character STL"
+                          aria-busy={stlStatus === "running"}
+                          disabled={
+                            !hasCharacter ||
+                            packageStatus === "running" ||
+                            characterTemplateStatus === "running" ||
+                            (!!validation.errors.length && stlStatus !== "running")
+                          }
+                          onClick={createStl}
+                          data-blueprint-stl-worker="on-demand"
+                        >
+                          {stlStatus === "running" ? "Cancel STL" : "Character STL"}
+                        </button>
+                      </div>
+                      {stlError && <div className="error mt-2">{stlError}</div>}
+                    </>
+                  )}
                 </div>
               </div>
             </details>
@@ -324,7 +354,9 @@ export const BlueprintControlPanel = ({
                   {recipeTitle(recipe)}
                 </div>
                 <div className="text-sm text-slate-600">
-                  {(recipe.outputBindings.map(binding => binding.targetName).filter(Boolean).join(", ") || recipe.targetPartName || recipe.targetSceneObjectName || "No target")} / Board {fabricationBoardCoordinateCallout(recipe.boardCoordinate, recipe.board).split(" · ")[0]}
+                  {(recipe.outputBindings.map(binding => binding.targetName).filter(Boolean).join(", ") || recipe.targetPartName || recipe.targetSceneObjectName || "No target")} / {kitBuild && kitMechanismId === recipe.mechanismId && kitBuild.ground?.kind === "beam"
+                    ? `Ground holes ${kitBuild.ground.usedHoles.join(", ")}`
+                    : `Board ${fabricationBoardCoordinateCallout(recipe.boardCoordinate, recipe.board).split(" · ")[0]}`}
                 </div>
               </button>
             ))}

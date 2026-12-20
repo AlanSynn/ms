@@ -40,6 +40,8 @@ The kit gates mechanism families before fitting (`kitTypeBlocker`) and checks fi
 
 - Options › Fabrication: Build with (MotionCraft parts, LEGO® Technic, DazzLinks beams…). A kit that needs a ruler opens three fields under the select: holes on one strip, first to last hole (mm or in), and the pin or dowel width; Use kit stores the measured copy, and Measure again reopens them. With a kit, the Parts choice is hidden.
 - Design › Recommend: a card that needs printed gears carries a Printed gears chip, and the kit's notice sits above the cards.
+- Blueprint: build size, the kit parts and what to print under the status; Download Build PDF gives the kit packet, and Kit sheet PDF the kit sheet alone. The canvas shows the layout sheet. Mechanism SVG and Character STL are not offered, and the motion card and the inspector name ground-beam holes, kit parts and the kit scale instead of board holes and MotionCraft parts.
+- Assembly: the kit build's steps, the layout sheet with the current step's ground-beam holes ringed, and the step on the right; a kit blocker replaces the steps.
 
 `bun run test:browser:kit` builds with the pilot and runs `tests/browser/kit-pilot.spec.ts` against the production preview; the default browser suite runs the same file against a build without the pilot and checks that nothing of it shows.
 
@@ -52,4 +54,4 @@ Nothing here has been built on a bench. Before a class uses the pilot, someone m
 - the gear crank (`gear_linkage`) family, which puts two gears six cells apart with no idler while its kinematics assumes they mesh; a kit build copies this, so do not bench-test gear cranks until it is fixed;
 - that DazzLinks character pieces at 1.27× fit on Letter, and that the layout sheet tiles line up when taped.
 
-The Character STL is not scaled to the kit, and the 3D preview still shows MotionCraft parts.
+The Character STL is not scaled to a kit, so a kit build does not offer it, and the 3D previews in Foundry and Design still show MotionCraft parts.

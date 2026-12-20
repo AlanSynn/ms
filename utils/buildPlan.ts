@@ -264,3 +264,9 @@ export const buildPlanSectionSteps = (plan: BuildPlanV1, sectionId: string) => {
     const stepIds = new Set(plan.sections.find(section => section.id === sectionId)?.stepIds ?? []);
     return plan.steps.filter(step => stepIds.has(step.id));
 };
+
+/** The design mechanism a kit build copies, as its project mechanism id (docs/kit-pilot.md). */
+export const kitBuildMechanismId = (plan: BuildPlanV1) => {
+    const ref = plan.kitBuild?.mechanismRef;
+    return ref ? plan.mechanisms.find(mechanism => mechanism.ref === ref)?.sourceMechanismId : undefined;
+};
