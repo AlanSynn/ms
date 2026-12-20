@@ -1,12 +1,12 @@
-// New kit and device kits in the production preview (docs/kit-pilot.md). Runs with
-// `bun run test:browser:kit`, which builds with VITE_KIT_PILOT=1; a build without the
-// pilot has no Build with field, which kit-pilot.spec.ts checks.
+// New kit and device kits in the production preview (docs/kit-pilot.md). Kits are on by
+// default, so the default browser suite and `bun run test:browser:kit` run it; a build with
+// VITE_KIT_PILOT=0 has no Build with field, which kit-pilot.spec.ts checks.
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { dismissStartupAnnouncement } from './startupHarness';
 
 const APP_PATH = process.env.PLAYWRIGHT_BASE_PATH ?? '/';
-const KIT_PILOT = process.env.KIT_PILOT_E2E === '1';
+const KIT_PILOT = process.env.KIT_PILOT_E2E !== '0';
 const DEVICE_KITS_KEY = 'motionsmith.kits.v1';
 
 const pageErrors = (page: Page) => {
@@ -23,7 +23,7 @@ const goOptions = async (page: Page) => {
 };
 
 test.describe('teacher kits', () => {
-  test.skip(!KIT_PILOT, 'needs a VITE_KIT_PILOT=1 build (bun run test:browser:kit)');
+  test.skip(!KIT_PILOT, 'kits are off in this build (VITE_KIT_PILOT=0)');
 
   test('New kit: craft sticks build the guides, print a test sheet, and stay with this device and the project file', async ({ page, browser }, testInfo) => {
     const errors = pageErrors(page);

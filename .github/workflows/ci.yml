@@ -37,6 +37,11 @@ jobs:
       - name: Check production bundle budget
         run: bun run test:bundle-budget
 
+      - name: Build with kits off
+        env:
+          VITE_KIT_PILOT: '0'
+        run: bun run build
+
       - name: Build browser diagnostics profile
         run: bun run build:e2e
 

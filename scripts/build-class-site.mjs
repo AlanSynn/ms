@@ -14,7 +14,7 @@ if (process.versions.bun !== bunVersion) {
 // The public feedback endpoint is the one every site build uses.
 const feedback = JSON.parse(readFileSync('deploy/cloudflare/builds.json', 'utf8')).environment_variables.VITE_FEEDBACK_ENDPOINT.value;
 const env = { ...process.env, PATH: `${dirname(process.execPath)}:${process.env.PATH}`, VITE_BASE_PATH: '/',
-  VITE_CLASS_SPACE: '1', VITE_KIT_PILOT: '0', VITE_FEEDBACK_ENDPOINT: feedback };
+  VITE_CLASS_SPACE: '1', VITE_KIT_PILOT: '1', VITE_FEEDBACK_ENDPOINT: feedback };
 // A hosting build never inherits a desktop or diagnostics profile, or a credential.
 for (const key of ['TAURI_PLATFORM', 'TAURI_DEBUG', 'MOTIONSMITH_SUMMARY', 'MOTIONSMITH_E2E_DIAGNOSTICS',
   'MOTIONSMITH_AUDIT_ISOLATION', 'CF_TOKEN', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_API_KEY', 'CLOUDFLARE_EMAIL',

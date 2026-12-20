@@ -1,11 +1,11 @@
-// The kit pilot in the production preview (docs/kit-pilot.md). `bun run test:browser:kit`
-// builds with VITE_KIT_PILOT=1; the default browser suite runs a build without the pilot
-// and checks that nothing of it is there.
+// Kits in the production preview (docs/kit-pilot.md). Kits are on by default, so the default
+// browser suite and `bun run test:browser:kit` run the kit flows; `bun run test:browser:kit-off`
+// builds with VITE_KIT_PILOT=0 and checks that nothing of it is there.
 import { expect, test, type Page } from '@playwright/test';
 import { dismissStartupAnnouncement } from './startupHarness';
 
 const APP_PATH = process.env.PLAYWRIGHT_BASE_PATH ?? '/';
-const KIT_PILOT = process.env.KIT_PILOT_E2E === '1';
+const KIT_PILOT = process.env.KIT_PILOT_E2E !== '0';
 
 const openWavingArm = async (page: Page) => {
   await page.goto(`${APP_PATH}?lesson=waving-arm`);
@@ -18,10 +18,10 @@ const pageErrors = (page: Page) => {
   return errors;
 };
 
-test.describe('kit pilot absent', () => {
-  test.skip(KIT_PILOT, 'the kit pilot build runs the kit flows instead');
+test.describe('kits off', () => {
+  test.skip(KIT_PILOT, 'needs a VITE_KIT_PILOT=0 build (bun run test:browser:kit-off)');
 
-  test('a build without the kit pilot offers no kit and keeps the Parts choice', async ({ page }) => {
+  test('a build with kits off offers no kit and keeps the Parts choice', async ({ page }) => {
     await openWavingArm(page);
     await page.getByTestId('workflow-stage-options').click();
     await expect(page.getByLabel('Parts', { exact: true })).toBeVisible();
@@ -31,7 +31,7 @@ test.describe('kit pilot absent', () => {
 });
 
 test.describe('kit pilot', () => {
-  test.skip(!KIT_PILOT, 'needs a VITE_KIT_PILOT=1 build (bun run test:browser:kit)');
+  test.skip(!KIT_PILOT, 'kits are off in this build (VITE_KIT_PILOT=0)');
 
   test('LEGO Technic: Blueprint lists kit parts and Assembly points at ground-beam holes', async ({ page }) => {
     const errors = pageErrors(page);

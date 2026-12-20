@@ -64,7 +64,7 @@ export default defineConfig(() => {
       // The project file validation the page shares with the app reads these.
       __APP_VERSION__: JSON.stringify(packageVersion),
       __MOTIONCRAFT_CLASS_SPACE__: 'true',
-      __MOTIONCRAFT_KIT_PILOT__: JSON.stringify(process.env.VITE_KIT_PILOT === '1'),
+      __MOTIONCRAFT_KIT_PILOT__: JSON.stringify(process.env.VITE_KIT_PILOT !== '0'),
     },
     plugins: [teacherHead(), policyPages(), react()],
     worker: { format: 'es' as const },

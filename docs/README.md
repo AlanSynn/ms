@@ -15,7 +15,7 @@ For current tab, pane, button, and tooltip UX, use `workbench-flow-ux-contract.m
 - [`student-support.md`](student-support.md) — student support maintenance, baseline, and verification evidence; the UX contract remains in the workbench flow contract.
 - [`feedback-relay.md`](feedback-relay.md) — approved one-Worker/native-attachment deployment and recovery limits.
 - [`class-space.md`](class-space.md) — the opt-in class space (owner decisions 2026-12-18 and 2026-12-19): group cards, open teacher sign-up with Google, teacher terms and privacy notice, class saves, protocol, retention, privacy, threat model, operations.
-- [`kit-pilot.md`](kit-pilot.md) — the kit pilot behind `VITE_KIT_PILOT=1` (owner decision 2026-12-20): building a design with LEGO Technic or DazzLinks beams, kit projects as schema 3, the kit sheet, and what is not yet bench-tested.
+- [`kit-pilot.md`](kit-pilot.md) — the kit pilot, on by default with `VITE_KIT_PILOT=0` as the off switch (owner decisions 2026-12-20): building a design with LEGO Technic or DazzLinks beams, kit projects as schema 3, the kit sheet, and what is not yet bench-tested.
 - [`app-command-shortcuts.md`](app-command-shortcuts.md) — app commands, menu items, keyboard shortcuts.
 - [`mechanism-reference/`](mechanism-reference/) — physical mechanism, spacer, z-stack, schema, and assembly rules.
 - [`mechanism-blueprint-manual.md`](mechanism-blueprint-manual.md) — blueprint/export behavior.

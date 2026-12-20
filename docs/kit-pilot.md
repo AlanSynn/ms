@@ -1,16 +1,16 @@
 # Kit pilot
 
-Status: pilot, off in every release
+Status: pilot, on by default; not bench-tested
 Last refreshed: 2026-12-20
 
-The kit pilot lets a teacher build a MotionCraft design with a classroom kit instead of MotionCraft's printed card parts. The first kits are LEGO® Technic and DazzLinks cardboard beams. The owner chose this pilot on 2026-12-20. Its plan, with the nine decisions and the bench test, is a private planning page; this file records what the code does.
+The kit pilot lets a teacher build a MotionCraft design with a classroom kit instead of MotionCraft's printed card parts. The first kits are LEGO® Technic and DazzLinks cardboard beams. The owner chose this pilot on 2026-12-20 and, the same day, made it on by default. Its plan, with the nine decisions and the bench test, is a private planning page; this file records what the code does.
 
 ## The flag
 
-The pilot exists only in builds with `VITE_KIT_PILOT=1` (`vite.config.ts` defines `__MOTIONCRAFT_KIT_PILOT__`). The GitHub Pages release (`deploy.yml`) and the class space site (`scripts/build-class-site.mjs`) pin it to `0`. `scripts/check-feedback-boundary.mjs` fails a build without the flag that contains kit views or the kit catalog, and any build in which the define survived.
+Kits are on in every build unless it sets `VITE_KIT_PILOT=0` (`vite.config.ts` defines `__MOTIONCRAFT_KIT_PILOT__`; unset or `1` is on). The GitHub Pages release (`deploy.yml`) and the class space site (`scripts/build-class-site.mjs`) pin it to `1`, so a stray `0` in a shell cannot ship a release without kits. `scripts/check-feedback-boundary.mjs` fails a build with kits on that has no kit views, a build with `VITE_KIT_PILOT=0` that contains kit views or the kit catalog, and any build in which the define survived; CI builds once with kits off to keep the switch working.
 
-- Views test `__MOTIONCRAFT_KIT_PILOT__` itself, so a build without the pilot drops them. Domain code reads `KIT_PILOT_ENABLED` (`utils/kitPilot.ts`), which unit tests and scripts see as on.
-- A build without the pilot refuses kit projects: project files, autosave recovery, earlier versions and class saves all go through `assertReadableProjectKit`, which throws `KIT_PROJECT_UNAVAILABLE`. It never prints MotionCraft parts for a kit design.
+- Views test `__MOTIONCRAFT_KIT_PILOT__` itself, so a build with kits off drops them. Domain code reads `KIT_PILOT_ENABLED` (`utils/kitPilot.ts`), which unit tests and scripts see as on.
+- A build with kits off refuses kit projects: project files, autosave recovery, earlier versions and class saves all go through `assertReadableProjectKit`, which throws `KIT_PROJECT_UNAVAILABLE`. It never prints MotionCraft parts for a kit design.
 
 ## Model
 
@@ -57,7 +57,7 @@ The kit gates mechanism families before fitting (`kitTypeBlocker`) and checks fi
 - Blueprint: build size, the kit parts and what to print under the status; Download Build PDF gives the kit packet, and Kit sheet PDF the kit sheet alone. The canvas shows the layout sheet. Mechanism SVG and Character STL are not offered, and the motion card and the inspector name ground-beam holes, kit parts and the kit scale instead of board holes and MotionCraft parts.
 - Assembly: the kit build's steps, the layout sheet with the current step's ground-beam holes ringed, and the step on the right; a kit blocker replaces the steps.
 
-`bun run test:browser:kit` builds with the pilot and runs `tests/browser/kit-pilot.spec.ts` and `tests/browser/kit-dialog.spec.ts` against the production preview; the default browser suite runs both against a build without the pilot, where the first checks that nothing of it shows and the second is skipped.
+The default browser suite runs `tests/browser/kit-pilot.spec.ts` and `tests/browser/kit-dialog.spec.ts` with kits on, and `bun run test:browser:kit` runs only those two. `bun run test:browser:kit-off` builds with `VITE_KIT_PILOT=0` and runs them again: the first checks that nothing of it shows, and the kit flows are skipped.
 
 ## Not verified
 

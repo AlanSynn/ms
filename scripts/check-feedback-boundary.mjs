@@ -68,14 +68,18 @@ if (!classSpaceBuild) {
     }
   }
 }
-// The kit pilot (docs/kit-pilot.md): a build without VITE_KIT_PILOT=1 has no kit views or kit catalog,
-// and every build replaced the pilot define.
-const kitPilotBuild = process.env.VITE_KIT_PILOT === '1';
+// Kits (docs/kit-pilot.md) are on by default: a build with them has the kit views, a build with
+// VITE_KIT_PILOT=0 has no kit views or kit catalog, and every build replaced the define.
+const kitPilotBuild = process.env.VITE_KIT_PILOT !== '0';
 const kitMarkers = /LEGO(?:®|\\xAE|\\u00AE|\\u00ae) Technic|DazzLinks beams|data-kit-pilot/;
+let kitViews = 0;
 for (const file of filesIn('dist').filter(file => /\.(?:js|html|css)$/.test(file))) {
   const built = readFileSync(file, 'utf8');
   if (built.includes('__MOTIONCRAFT_KIT_PILOT__')) errors.push(`The kit pilot define survived the build: ${file}`);
-  if (!kitPilotBuild && kitMarkers.test(built)) errors.push(`Kit pilot code in a build without VITE_KIT_PILOT=1: ${file}`);
+  if (!kitMarkers.test(built)) continue;
+  kitViews += 1;
+  if (!kitPilotBuild) errors.push(`Kit code in a build with VITE_KIT_PILOT=0: ${file}`);
 }
+if (kitPilotBuild && !kitViews) errors.push('A build with kits on has no kit views; kits are on unless VITE_KIT_PILOT=0.');
 if (errors.length) throw new Error(errors.join('\n'));
-console.log(`Feedback and class space browser/Worker boundaries passed (class space ${classSpaceBuild ? `lazy only${existsSync(join('dist', 'class')) ? ', teacher page and policies' : ''}` : 'absent'}; kit pilot ${kitPilotBuild ? 'on' : 'absent'}).`);
+console.log(`Feedback and class space browser/Worker boundaries passed (class space ${classSpaceBuild ? `lazy only${existsSync(join('dist', 'class')) ? ', teacher page and policies' : ''}` : 'absent'}; kits ${kitPilotBuild ? 'on' : 'absent'}).`);

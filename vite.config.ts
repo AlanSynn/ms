@@ -15,12 +15,12 @@ const localGitSha = () => {
 // A clock-based fallback would make every offline rebuild look like a new
 // release; the package version stays stable so open tabs never nag falsely.
 const buildId = process.env.GITHUB_SHA?.slice(0, 8) || localGitSha() || packageVersion;
-const profileFlag = (name: string) => {
+const profileFlag = (name: string, unset = false) => {
   const value = process.env[name];
   if (value !== undefined && value !== '0' && value !== '1') {
     throw new Error(`${name} must be 0, 1, or unset`);
   }
-  return value === '1';
+  return value === undefined ? unset : value === '1';
 };
 const studySummaryEnabled = profileFlag('MOTIONSMITH_SUMMARY');
 const e2eDiagnosticsEnabled = profileFlag('MOTIONSMITH_E2E_DIAGNOSTICS');
@@ -85,9 +85,9 @@ export default defineConfig(() => {
   // The opt-in class space (docs/class-space.md) exists only in web builds with
   // VITE_CLASS_SPACE=1; every other build compiles it away.
   const classSpaceEnabled = profileFlag('VITE_CLASS_SPACE') && !isTauri;
-  // The kit pilot (docs/kit-pilot.md), building a design with LEGO Technic, DazzLinks
-  // or another kit, exists only in builds with VITE_KIT_PILOT=1.
-  const kitPilotEnabled = profileFlag('VITE_KIT_PILOT');
+  // Building a design with LEGO Technic, DazzLinks or another kit (docs/kit-pilot.md) is on
+  // by default; a build with VITE_KIT_PILOT=0 compiles it away.
+  const kitPilotEnabled = profileFlag('VITE_KIT_PILOT', true);
   // A local class Worker (scripts/class-dev-server.ts) answers <base>api/ in dev and preview.
   const classApi = process.env.MOTIONCRAFT_CLASS_API;
   const classApiProxy = classApi ? { [`${webBase.endsWith('/') ? webBase : `${webBase}/`}api/`]: { target: classApi, changeOrigin: false } } : undefined;
