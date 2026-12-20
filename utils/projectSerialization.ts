@@ -1,15 +1,22 @@
 import type { ProjectState } from "../types";
+import { parseKitDefinition } from "./kitDefinition";
 import {
   mechanismOutputBindings,
   mechanismWithOutputBindings,
 } from "./mechanismBindings";
 
 export const APP_STATE_VERSION = 2 as const;
+/**
+ * Portable files of projects built with an outside kit. Apps from before kits
+ * refuse them ("newer MotionCraft version") instead of opening the project and
+ * printing MotionCraft parts for it; every other project stays version 2.
+ */
+export const KIT_PROJECT_SCHEMA_VERSION = 3 as const;
 export const PORTABLE_PROJECT_FORMAT = "motionsmith-project" as const;
 
 export type PortableProjectDocument = {
   format: typeof PORTABLE_PROJECT_FORMAT;
-  schemaVersion: typeof APP_STATE_VERSION;
+  schemaVersion: typeof APP_STATE_VERSION | typeof KIT_PROJECT_SCHEMA_VERSION;
   savedAt: string;
   manifest: {
     projectId: string;
@@ -90,11 +97,14 @@ const serializedProjectContent = (project: ProjectState) =>
 export const projectContentFingerprint = (project: ProjectState) =>
   fingerprintText(serializedProjectContent(project));
 
+export const portableSchemaVersion = (project: Pick<ProjectState, "settings">) =>
+  project.settings.physicalKit.buildKit ? KIT_PROJECT_SCHEMA_VERSION : APP_STATE_VERSION;
+
 const portableDocument = (project: ProjectState): PortableProjectDocument => {
   const persisted = versionedProject(project);
   return {
     format: PORTABLE_PROJECT_FORMAT,
-    schemaVersion: APP_STATE_VERSION,
+    schemaVersion: portableSchemaVersion(persisted),
     savedAt: new Date().toISOString(),
     manifest: {
       projectId: persisted.metadata.id,
@@ -114,12 +124,25 @@ const portableDocument = (project: ProjectState): PortableProjectDocument => {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
+const projectBuildKit = (project: unknown): unknown => {
+  const settings = isRecord(project) && isRecord(project.settings) ? project.settings : {};
+  return isRecord(settings.physicalKit) ? settings.physicalKit.buildKit : undefined;
+};
+
+/** A file whose kit this app cannot build with is refused, never opened with MotionCraft parts in its place. */
+export const assertReadableProjectKit = (project: unknown) => {
+  const buildKit = projectBuildKit(project);
+  if (buildKit === undefined) return;
+  const kit = parseKitDefinition(buildKit);
+  if (!kit.ok) throw new Error(`This project's kit cannot be used. ${kit.error}. The original project is unchanged.`);
+};
+
 export const projectStateFromPortableDocument = (value: unknown): unknown => {
   if (!isRecord(value) || value.format === undefined) return value;
   if (value.format !== PORTABLE_PROJECT_FORMAT) {
     throw new Error("Unsupported project file format.");
   }
-  if (value.schemaVersion !== APP_STATE_VERSION || !isRecord(value.project)) {
+  if ((value.schemaVersion !== APP_STATE_VERSION && value.schemaVersion !== KIT_PROJECT_SCHEMA_VERSION) || !isRecord(value.project)) {
     throw new Error("This project was created by a newer MotionCraft version.");
   }
   const integrity = isRecord(value.integrity) ? value.integrity : {};
@@ -137,6 +160,10 @@ export const projectStateFromPortableDocument = (value: unknown): unknown => {
     JSON.stringify(manifest.mechanismIds) !== JSON.stringify(mechanisms.map(item => isRecord(item) ? item.id : undefined))) {
     throw new Error('Project file manifest disagrees with its content.');
   }
+  if ((projectBuildKit(value.project) !== undefined) !== (value.schemaVersion === KIT_PROJECT_SCHEMA_VERSION)) {
+    throw new Error('Project file version disagrees with its content.');
+  }
+  assertReadableProjectKit(value.project);
   return value.project;
 };
 

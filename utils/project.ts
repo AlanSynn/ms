@@ -29,6 +29,7 @@ import { validatePhysicalOutline } from './shapeEditing';
 import { DEFAULT_CLASSROOM_ASSESSMENT_KEY, normalizeClassroomAssessmentKey } from './classroomContent';
 import { DEFAULT_RENDER_PERFORMANCE_PRESET } from './sessionSettings';
 import { APP_STATE_VERSION, projectStateFromPortableDocument, serializeProject } from './projectSerialization';
+import { parseKitDefinition } from './kitDefinition';
 import { STARTER_PART_COLORS } from './sceneColors';
 import {
     mechanismOutputBindings,
@@ -73,10 +74,24 @@ export const defaultSettings = (): AppSettings => ({
 const pickOne = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T =>
     typeof value === 'string' && (allowed as readonly string[]).includes(value) ? value as T : fallback;
 
+/**
+ * A kit copy that fails the strict kit reader is dropped here; file import rejects it with a reason first.
+ * An already-normal kit keeps its identity, so settings edits do not read as a kit change.
+ */
+const normalizeBuildKit = (value: unknown) => {
+    if (value === undefined) return undefined;
+    const parsed = parseKitDefinition(value);
+    if (!parsed.ok) return undefined;
+    return JSON.stringify(parsed.kit) === JSON.stringify(value) ? value as typeof parsed.kit : parsed.kit;
+};
+
 const normalizePhysicalKitSettings = (value: unknown, fallback = defaultPhysicalKit()): AppSettings['physicalKit'] => {
     const raw = asRecord(value);
+    const { buildKit: _fallbackKit, ...base } = fallback;
+    const buildKit = normalizeBuildKit(raw.buildKit);
     return {
-        ...fallback,
+        ...base,
+        ...(buildKit ? { buildKit } : {}),
         profileKey: typeof raw.profileKey === 'string' && raw.profileKey.trim() ? raw.profileKey : fallback.profileKey,
         gridPitchMm: clampNumber(raw.gridPitchMm, fallback.gridPitchMm, 5, 50),
         sheetWidthMm: clampNumber(raw.sheetWidthMm, fallback.sheetWidthMm, 80, 1200),
@@ -1723,6 +1738,16 @@ export const applyProjectAction = (project: ProjectState, action: ProjectAction)
                 ? project.mechanisms.map(invalidateMechanismPathFit)
                 : project.mechanisms;
             return invalidatesExport ? touch({ ...project, settings, mechanisms }) : { ...project, settings, mechanisms };
+        }
+        case 'set_build_kit': {
+            // A kit changes the parts, not the design: path fits stay valid, exports do not.
+            const { buildKit: _previous, ...physicalKit } = project.settings.physicalKit;
+            const parsed = action.kit ? parseKitDefinition(action.kit) : undefined;
+            if (parsed && !parsed.ok) return project;
+            return touch({
+                ...project,
+                settings: { ...project.settings, physicalKit: parsed?.ok ? { ...physicalKit, buildKit: parsed.kit } : physicalKit }
+            });
         }
         case 'set_export':
             return { ...project, lastExport: action.fabricationPackage };

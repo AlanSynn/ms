@@ -1,3 +1,5 @@
+import type { KitDefinition } from './utils/kitDefinition';
+
 export type MechanismType = 'crank' | '4bar' | 'piston' | 'yoke' | 'quick-return' | '5bar' | '6bar' | 'cam' | 'rack-pinion' | 'gear' | 'gear_linkage' | 'planetary_gear';
 export type AppStage = 'project' | 'character' | 'path' | 'foundry' | 'design' | 'blueprint' | 'assembly' | 'options';
 
@@ -270,6 +272,8 @@ export interface PhysicalKitSettings {
     exportMode: 'custom-parts' | 'prefab-board' | 'both';
     defaultExportFormat: 'svg' | 'json' | 'both';
     cutSheetFileType: 'pdf' | 'svg';
+    /** The outside kit this project is built with, copied in; absent means MotionCraft parts. */
+    buildKit?: KitDefinition;
 }
 
 export interface AppSettings {
@@ -495,6 +499,7 @@ export type ProjectAction =
     | { type: 'upsert_mechanism'; mechanism: MechanismConfig }
     | { type: 'delete_mechanism'; mechanismId: string }
     | { type: 'update_settings'; settings: Partial<AppSettings> }
+    | { type: 'set_build_kit'; kit: KitDefinition | null }
     | { type: 'set_export'; fabricationPackage: FabricationPackage }
     | { type: 'set_foundry_export'; foundryExport: FoundryExportPackage };
 

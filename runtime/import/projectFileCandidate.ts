@@ -1,6 +1,6 @@
 import type { ProjectState } from "../../types";
 import { loadProjectSnapshot } from "../../utils/project";
-import { APP_STATE_VERSION, projectStateFromPortableDocument } from "../../utils/projectSerialization";
+import { APP_STATE_VERSION, assertReadableProjectKit, projectStateFromPortableDocument } from "../../utils/projectSerialization";
 import { validateProjectImportShape } from "./projectImportPolicy";
 import { validateProjectRasterSources } from "./projectRasterImportPolicy";
 import { characterFabricationHoles } from '../../utils/characterFabricationHoles';
@@ -42,6 +42,8 @@ export const readProjectFileCandidate = (document: unknown): ProjectState => {
   if (!data.metadata || !data.settings) {
     throw new Error("Choose a full MotionCraft project file.");
   }
+  // Raw project files skip the portable envelope check; normalization would drop a bad kit silently.
+  assertReadableProjectKit(raw);
   validateRequiredArtwork(data);
   // Validate before migration as well: normalization can discard unsafe sources.
   validateProjectRasterSources(raw);

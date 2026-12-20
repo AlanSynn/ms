@@ -6,6 +6,7 @@ import { buildMechanismBuildStepsV1, buildPlanLaneForExportMode } from './buildP
 import { buildMechanismGeometryV1, buildPlanMotionPathsV1 } from './buildPlanGeometry';
 import { buildPlanArtworkSourceDigest } from './buildPlanArtwork';
 import { buildObjectBuildSectionV1 } from './buildPlanObjects';
+import { kitBuildForPlan } from './kitBuild';
 import {
     BUILD_PLAN_SCHEMA_V1,
     type BuildPlanLaneV1,
@@ -245,6 +246,8 @@ export const createBuildPlanV1 = (
         ],
         steps: allSteps
     };
+    const buildKit = project.settings.physicalKit.buildKit;
+    if (buildKit && scope === 'complete') plan.kitBuild = kitBuildForPlan(plan, buildKit);
     return cloneSerializable(plan);
 };
 

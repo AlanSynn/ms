@@ -7,6 +7,7 @@ import type {
     Point,
     Transform
 } from '../types';
+import type { KitBuildV1 } from './kitBuild';
 
 export const BUILD_PLAN_SCHEMA_V1 = 'motionsmith.build-plan.v1' as const;
 
@@ -235,4 +236,6 @@ export type BuildPlanV1 = {
     mechanisms: BuildPlanMechanismV1[];
     sections: BuildPlanSectionV1[];
     steps: BuildPlanStepV1[];
+    /** Only for a project built with an outside kit: the same design as that kit's parts. */
+    kitBuild?: KitBuildV1;
 };
