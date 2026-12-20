@@ -910,6 +910,14 @@ const classEntrySource = readFileSync(join(process.cwd(), 'runtime', 'classSpace
 const classBoundarySource = readFileSync(join(process.cwd(), 'scripts', 'check-feedback-boundary.mjs'), 'utf8');
 const appToastSource = readFileSync(join(process.cwd(), 'components', 'AppToast.tsx'), 'utf8');
 assert(viteConfigText.includes("const classSpaceEnabled = profileFlag('VITE_CLASS_SPACE') && !isTauri;") && viteConfigText.includes('__MOTIONCRAFT_CLASS_SPACE__: JSON.stringify(classSpaceEnabled)') && viteConfigText.includes('classSpaceGate(classSpaceEnabled)'), 'the class space client compiles only into web builds with VITE_CLASS_SPACE=1, and its startup module loads empty otherwise');
+// The kit pilot (docs/kit-pilot.md) is a compile-time flag: off in the Pages release and the class space site, and a
+// build without it refuses kit projects and carries no kit views.
+const kitPilotSource = readFileSync(join(process.cwd(), 'utils', 'kitPilot.ts'), 'utf8');
+assert(viteConfigText.includes("const kitPilotEnabled = profileFlag('VITE_KIT_PILOT');") && viteConfigText.includes('__MOTIONCRAFT_KIT_PILOT__: JSON.stringify(kitPilotEnabled)')
+  && kitPilotSource.includes("typeof __MOTIONCRAFT_KIT_PILOT__ === 'boolean' ? __MOTIONCRAFT_KIT_PILOT__ : true"), 'the kit pilot compiles in only with VITE_KIT_PILOT=1');
+assert.equal(deployWorkflowText.match(/VITE_KIT_PILOT: '0'/g)?.length, 1, 'the GitHub Pages release builds without the kit pilot');
+assert(readFileSync(join(process.cwd(), 'scripts', 'build-class-site.mjs'), 'utf8').includes("VITE_KIT_PILOT: '0'"), 'the class space site builds without the kit pilot');
+assert(classBoundarySource.includes('Kit pilot code in a build without VITE_KIT_PILOT=1') && classBoundarySource.includes('The kit pilot define survived the build'), 'every build checks that the kit pilot is absent without the flag');
 assert(classBoundarySource.includes("process.env.VITE_CLASS_SPACE === '1' && process.env.TAURI_PLATFORM === undefined") && classBoundarySource.includes('Class space code in a build without VITE_CLASS_SPACE=1') && classBoundarySource.includes('Class space code entered the startup bundle'), 'every build checks that the class space is absent without the flag and lazy with it');
 assert(packageJson.scripts['build:tauri-frontend'].endsWith('bun scripts/check-feedback-boundary.mjs'), 'the Tauri frontend build runs the class space and feedback boundary check');
 // The class space site (docs/class-space.md, Operations): one Worker serves the root site build and the API at motioncraft.org.

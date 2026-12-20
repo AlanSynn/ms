@@ -11,11 +11,14 @@ import { buildPlanSourceDigest, createBuildPlanV1, stableBuildPlanJson } from '.
 import { createFabricationPackage } from '../utils/fabrication';
 import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
 import type { KitDefinition } from '../utils/kitDefinition';
+import { KIT_PILOT_ENABLED } from '../utils/kitPilot';
 import { applyProjectAction, createLessonProject, loadProjectSnapshot } from '../utils/project';
 import {
     APP_STATE_VERSION,
     KIT_PROJECT_SCHEMA_VERSION,
+    KIT_PROJECT_UNAVAILABLE,
     assertProjectRoundTrip,
+    assertReadableProjectKit,
     serializeProject,
     serializeProjectCompact
 } from '../utils/projectSerialization';
@@ -119,6 +122,12 @@ assert.throws(() => readProjectFileCandidate(reseal(unknownField)), /kit cannot 
 const rawUnmeasured = JSON.parse(serializeProjectCompact(legoProject));
 rawUnmeasured.settings.physicalKit.buildKit.holes.pitchMm = 0;
 assert.throws(() => readProjectFileCandidate(rawUnmeasured), /kit cannot be used/, 'a raw project file is checked too');
+
+// A build without the kit pilot refuses kit projects, files and autosaves alike; other projects open as before.
+assert(KIT_PILOT_ENABLED, 'unit tests run with the kit pilot on');
+assert.throws(() => assertReadableProjectKit(kitDocument.project, false), (error: Error) => error.message === KIT_PROJECT_UNAVAILABLE);
+assert.throws(() => assertReadableProjectKit(JSON.parse(serializeProjectCompact(legoProject)), false), (error: Error) => error.message === KIT_PROJECT_UNAVAILABLE);
+assert.doesNotThrow(() => assertReadableProjectKit(JSON.parse(serializeProject(lesson)).project, false), 'a project without a kit opens without the pilot');
 
 // The build plan carries the kit build only for complete plans of kit projects.
 const plan = createBuildPlanV1(legoProject);

@@ -87,6 +87,8 @@ jobs:
           # This release stays file-first. The class space site is https://motioncraft.org/, where
           # the class Worker serves its own build (docs/class-space.md, Operations).
           VITE_CLASS_SPACE: '0'
+          # Building with a kit stays a pilot (docs/kit-pilot.md) until the owner releases it.
+          VITE_KIT_PILOT: '0'
         run: bun run build
 
       - name: Check production bundle budget

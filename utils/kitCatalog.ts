@@ -129,4 +129,5 @@ export const motionCraftKitDefinition = (
     };
 };
 
-export const MOTIONCRAFT_PARTS = motionCraftKitDefinition();
+// Pure, so a build without the kit pilot drops the catalog with the views that import it.
+export const MOTIONCRAFT_PARTS = /* @__PURE__ */ motionCraftKitDefinition();

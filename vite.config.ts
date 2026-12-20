@@ -85,6 +85,9 @@ export default defineConfig(() => {
   // The opt-in class space (docs/class-space.md) exists only in web builds with
   // VITE_CLASS_SPACE=1; every other build compiles it away.
   const classSpaceEnabled = profileFlag('VITE_CLASS_SPACE') && !isTauri;
+  // The kit pilot (docs/kit-pilot.md), building a design with LEGO Technic, DazzLinks
+  // or another kit, exists only in builds with VITE_KIT_PILOT=1.
+  const kitPilotEnabled = profileFlag('VITE_KIT_PILOT');
   // A local class Worker (scripts/class-dev-server.ts) answers <base>api/ in dev and preview.
   const classApi = process.env.MOTIONCRAFT_CLASS_API;
   const classApiProxy = classApi ? { [`${webBase.endsWith('/') ? webBase : `${webBase}/`}api/`]: { target: classApi, changeOrigin: false } } : undefined;
@@ -111,6 +114,7 @@ export default defineConfig(() => {
       __MOTIONSMITH_E2E_DIAGNOSTICS__: JSON.stringify(e2eDiagnosticsEnabled),
       __MOTIONSMITH_STUDY_SUMMARY_ENABLED__: JSON.stringify(studySummaryEnabled),
       __MOTIONCRAFT_CLASS_SPACE__: JSON.stringify(classSpaceEnabled),
+      __MOTIONCRAFT_KIT_PILOT__: JSON.stringify(kitPilotEnabled),
     },
     plugins: [
       {

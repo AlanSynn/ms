@@ -1,5 +1,6 @@
 import type { ProjectState } from "../types";
 import { parseKitDefinition } from "./kitDefinition";
+import { KIT_PILOT_ENABLED } from "./kitPilot";
 import {
   mechanismOutputBindings,
   mechanismWithOutputBindings,
@@ -130,9 +131,12 @@ const projectBuildKit = (project: unknown): unknown => {
 };
 
 /** A file whose kit this app cannot build with is refused, never opened with MotionCraft parts in its place. */
-export const assertReadableProjectKit = (project: unknown) => {
+export const KIT_PROJECT_UNAVAILABLE = "This project builds with a kit, which this MotionCraft cannot open. The original project is unchanged.";
+// A build without the kit pilot refuses kit projects instead of printing MotionCraft parts for a kit design.
+export const assertReadableProjectKit = (project: unknown, kitPilot = KIT_PILOT_ENABLED) => {
   const buildKit = projectBuildKit(project);
   if (buildKit === undefined) return;
+  if (!kitPilot) throw new Error(KIT_PROJECT_UNAVAILABLE);
   const kit = parseKitDefinition(buildKit);
   if (!kit.ok) throw new Error(`This project's kit cannot be used. ${kit.error}. The original project is unchanged.`);
 };
