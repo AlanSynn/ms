@@ -144,10 +144,13 @@ export const designModel = (mechanism: MechanismConfig, designPitchMm: number): 
 
 export type GroundFrame = { origin: Point; axis: Point; offset: number; holes: number; span: number };
 
-/** Fixed points must lie on one line at whole-hole spacing so one ground beam can hold them. */
-const groundFrame = (fixed: DesignModel['fixed'], designPitchMm: number, beamHoles: number, blockers: string[]): GroundFrame | undefined => {
+/**
+ * Fixed points must lie on one line at whole-hole spacing so one ground beam can hold them. A beam too
+ * short for them gives no frame, only the holes the ground needs.
+ */
+const groundFrame = (fixed: DesignModel['fixed'], designPitchMm: number, beamHoles: number, blockers: string[]): { frame?: GroundFrame; needsHoles?: number } => {
     const origin = fixed[0]?.point;
-    if (!origin) return undefined;
+    if (!origin) return {};
     const far = fixed.reduce((best, item) => Math.hypot(item.point.x - origin.x, item.point.y - origin.y) > Math.hypot(best.x - origin.x, best.y - origin.y) ? item.point : best, origin);
     const length = Math.hypot(far.x - origin.x, far.y - origin.y);
     const axis = length > 1e-6 ? { x: (far.x - origin.x) / length, y: (far.y - origin.y) / length } : { x: 0, y: 1 };
@@ -158,11 +161,8 @@ const groundFrame = (fixed: DesignModel['fixed'], designPitchMm: number, beamHol
         else if (!isWholeHoles(along, designPitchMm) || Math.round(along) < 0) blockers.push(kitGroundSpacingFix);
         span = Math.max(span, Math.round(along));
     }
-    if (span + 1 > beamHoles) {
-        blockers.push(kitGroundFix(span + 1));
-        return undefined;
-    }
-    return { origin, axis, offset: Math.floor((beamHoles - (span + 1)) / 2), holes: beamHoles, span };
+    if (span + 1 > beamHoles) return { needsHoles: span + 1 };
+    return { frame: { origin, axis, offset: Math.floor((beamHoles - (span + 1)) / 2), holes: beamHoles, span } };
 };
 
 /** A design point in holes along the ground beam's line from its origin, and across it. */
@@ -276,13 +276,19 @@ export const checkDesign = (
     const usesBoard = kitUsesBoard(kit);
     // Its pins go in MotionCraft's board holes (A1 to O15): until a kit board has its own labels and origin, same size only.
     if (usesBoard && (kit.board?.cols !== design.boardCells || kit.board?.rows !== design.boardCells)) blockers.push(kitBoardSizeFix(design.boardCells));
-    const frame = usesBoard ? undefined : groundFrame(model.fixed, designPitchMm, kitLongestStripHoles(kit), blockers);
+    const beam = usesBoard ? {} : groundFrame(model.fixed, designPitchMm, kitLongestStripHoles(kit), blockers);
+    if (beam.needsHoles) blockers.push(kitGroundFix(beam.needsHoles));
+    const frame = beam.frame;
+    // A link longer than the kit's longest strip needs a longer strip, which settles every such link and
+    // the ground: one fix, and none when the ground already asks for a strip at least as long.
+    let longestLink = 0;
     const strips: KitStripUseV1[] = model.links.map(link => {
         const used = Math.round(link.cells) + 1;
         const holes = kitStripForHoles(kit, used);
-        if (holes === undefined) blockers.push(kitStripFix(used));
+        if (holes === undefined) longestLink = Math.max(longestLink, used);
         return { id: link.id, label: link.label, holes: holes ?? used, usedHoles: used, spareHoles: Math.max(0, (holes ?? used) - used), name: stripName(kit, holes ?? used) };
     });
+    if (longestLink > (beam.needsHoles ?? 0)) blockers.push(kitStripFix(longestLink));
     const { printed } = resolveGears(kit, model, blockers);
 
     const targetsAt = (portId: string) => targets.filter(target => target.portId === portId).map(target => target.name);

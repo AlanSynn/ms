@@ -238,12 +238,16 @@ assert.deepEqual(kitBuildForPlan(longGround, LEGO_TECHNIC).blockers, [], 'LEGO h
 
 // Punched strips are cut to length: the ground strip runs from the first hole the build uses to the last (the
 // mechanism's pivots and the character's pins found on the longest strip), not as long as the longest strip.
+const wavingPlanForShortStrips = () => createBuildPlanV1(createLessonProject('waving-arm'));
 const cardStrips = (longestStripMm: number): KitDefinition => ({
     format: LEGO_TECHNIC.format, version: LEGO_TECHNIC.version, id: 'kit-0a1b2c3d4e5f', revision: 1, name: 'Card strips',
     holes: { made: 'punch', pitchMm: 10, longestStripMm },
     joint: { kind: 'fastener', widthMm: 3, partsPerPin: 4 },
     fixedOnAxle: false, gears: null, board: null, printing: true
 });
+// Strips too short for the ground and for the coupler ask once, for the longer strip both need.
+assert.deepEqual(kitBuildForPlan(wavingPlanForShortStrips(), cardStrips(70)).blockers, ['Fix: ground needs a 9-hole strip'],
+    'a coupler that needs no more holes than the ground adds no second fix');
 const groundOf = (build: KitBuildV1) => {
     assert(build.ground?.kind === 'beam', 'a ground strip');
     return build.ground;
