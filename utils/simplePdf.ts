@@ -31,11 +31,23 @@ export const makePdfDocument = (content: string | string[], pageSize: PdfPageSiz
     return pdf;
 };
 
-export const pdfText = (value: unknown) => String(value)
-    .replace(/·/g, '/')
-    .replace(/[^\x20-\x7E]/g, '?')
-    .replace(/[()\\]/g, '\\$&')
-    .slice(0, 120);
+/** At most this many characters in one PDF string, escapes included. */
+const PDF_TEXT_LIMIT = 120;
+
+/**
+ * Text for a PDF string: printable ASCII with (, ) and \ escaped, cut at whole
+ * characters so a cut never leaves a lone backslash that would escape the
+ * string's closing parenthesis.
+ */
+export const pdfText = (value: unknown) => {
+    let text = '';
+    for (const character of String(value).replace(/·/g, '/').replace(/[^\x20-\x7E]/g, '?')) {
+        const escaped = character === '(' || character === ')' || character === '\\' ? `\\${character}` : character;
+        if (text.length + escaped.length > PDF_TEXT_LIMIT) break;
+        text += escaped;
+    }
+    return text;
+};
 
 export const num = (value: number) => Number.isFinite(value) ? value.toFixed(2) : '0';
 

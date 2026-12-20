@@ -24,7 +24,7 @@ import {
 import { createFabricationPackage } from '../utils/fabrication';
 import { pdfBytes } from '../utils/pdfDownload';
 import { applyProjectAction, createLessonProject } from '../utils/project';
-import { LETTER_PDF_PAGE, PDF_POINTS_PER_MM, circlePath, num } from '../utils/simplePdf';
+import { LETTER_PDF_PAGE, PDF_POINTS_PER_MM, circlePath, num, pdfText } from '../utils/simplePdf';
 
 // Measured stand-ins: the DazzLinks preset stays unmeasured until a ruler check.
 const DAZZLINKS: KitDefinition = {
@@ -126,6 +126,26 @@ close(origin.y - lowerRight.y, 10 * PDF_POINTS_PER_MM, '10 mm down the layout is
 
 // The PDF: ASCII for its Helvetica, the parts, print list and steps first, then one page per tile with the check bar.
 assert.equal(kitPdfText('LEGO® Technic Liftarm 1×3 – Café'), 'LEGO(R) Technic Liftarm 1x3 - Cafe');
+// PDF strings are cut at whole characters, at most 120 with escapes: a cut never leaves a lone backslash that would
+// escape the closing parenthesis and turn the rest of the page into text (a 109-character project name did, with
+// "LEGO(R)" after it).
+const endsInEscape = (text: string) => (/\\*$/.exec(text)?.[0].length ?? 0) % 2 === 1;
+for (let length = 100; length <= 125; length += 1) {
+    for (const tail of [' / LEGO(R) Technic', ')', '\\', '((']) {
+        const text = pdfText(`${'x'.repeat(length)}${tail}`);
+        assert(text.length <= 120 && !endsInEscape(text), `${length} characters and ${JSON.stringify(tail)}: a whole PDF string`);
+    }
+}
+assert.equal(pdfText(`${'x'.repeat(119)}(`), 'x'.repeat(119), 'an escape that does not fit is left out whole');
+assert.equal(pdfText('Arm (left) \\ 2'), 'Arm \\(left\\) \\\\ 2', 'shorter text is escaped as before');
+assert.equal(pdfText('x'.repeat(130)), 'x'.repeat(120));
+const longName = (() => {
+    const project = applyProjectAction(createLessonProject('waving-arm'), { type: 'set_build_kit', kit: LEGO_TECHNIC });
+    return createBuildPlanV1({ ...project, metadata: { ...project.metadata, name: 'n'.repeat(109) } });
+})();
+const longNamePdf = makeKitSheetPdf(longName) ?? '';
+assert.equal(/(?<!\\)(?:\\\\)*\\\) Tj/.test(longNamePdf), false, 'no string on the kit sheet ends in an escaped parenthesis');
+assert.equal(await (async () => (await PDFDocument.load(pdfBytes(longNamePdf))).getPageCount())(), 2);
 const pdf = makeKitSheetPdf(lego);
 assert(pdf && /^[\x00-\x7f]*$/.test(pdf), 'the kit sheet is plain ASCII');
 assert.match(pdf, /\/Type \/Pages \/Kids \[[^\]]+\] \/Count 2 /, 'one summary page and one layout page');
