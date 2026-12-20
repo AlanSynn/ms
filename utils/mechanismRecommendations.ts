@@ -20,7 +20,7 @@ import {
 import { isReferenceFoundryVisible, normalizeGearMeshMechanism, normalizeMechanismToReference } from "./mechanismReference";
 import { offBoardFixedAssemblyCoordinatesForMechanism } from "./boardHoleConstraints";
 import { fitPathToBox } from "./mechanismPreview";
-import type { KitSupport } from "./kitDefinition";
+import type { KitDefinition, KitSupport } from "./kitDefinition";
 import { kitCheckForProjectMechanism, kitOneMechanismFix, kitTypeBlocker } from "./kitDesignCheck";
 import {
   fitFourBarKitMechanismToPath,
@@ -766,6 +766,24 @@ export const buildMechanismRecommendations = (
   options: MechanismRecommendationBuildOptions = {},
 ): MechanismRecommendation[] => buildMechanismRecommendationSet(project, selectedPart, selectedPath, options).recommendations;
 
+/**
+ * Why a kit leaves no four-bar for a path when its fit found only a closest one: the path fitted
+ * without the kit, and what that four-bar needs from the kit (`Fix: ground needs a 9-hole strip`).
+ * Undefined when the path has no four-bar fit even without the kit, or that fit suits the kit.
+ */
+const fourBarKitFitBlocker = (
+  project: ProjectState,
+  mechanism: MechanismConfig,
+  pathId: string,
+  buildKit: KitDefinition,
+) => {
+  const { buildKit: _kit, ...physicalKit } = project.settings.physicalKit;
+  const withoutKit = { ...project, settings: { ...project.settings, physicalKit } };
+  const fitted = fitMechanismToTargetPath(withoutKit, mechanism, pathId);
+  if (fitted.fabricationMetadata?.pathFit?.status !== "fit") return undefined;
+  return kitCheckForProjectMechanism(project, fitted, buildKit).blockers[0];
+};
+
 export const buildMechanismRecommendationSet = (
   project: ProjectState,
   selectedPart?: BodyPartLayer,
@@ -869,7 +887,7 @@ export const buildMechanismRecommendationSet = (
       );
       const kitCheck = buildKit ? kitCheckForProjectMechanism(project, mechanism, buildKit) : undefined;
       const kitBlocker = kitCheck?.blockers[0] ?? (fabricationErrors.includes(kitOneMechanismFix) ? kitOneMechanismFix : undefined);
-      return { candidateScore: candidate.score, kitBlocker, option: {
+      return { candidateScore: candidate.score, kitBlocker, fitInput: candidate.type === "4bar" ? initialMechanism : undefined, option: {
         type: candidate.type,
         label: MECHANISM_LIBRARY[candidate.type].label,
         score: Math.max(
@@ -893,14 +911,20 @@ export const buildMechanismRecommendationSet = (
         ...(kitCheck && kitCheck.support !== "none" ? { kitSupport: kitCheck.support } : {}),
       } satisfies MechanismRecommendation };
     })
-    .filter(({ option, kitBlocker, candidateScore }) => {
+    .filter(({ option, kitBlocker, fitInput, candidateScore }) => {
       if (option.fabricationErrors.length === 0) return true;
       const rejectedFourBarPathOnly =
         option.type === "4bar" &&
         option.mechanism.fabricationMetadata?.pathFit?.status === "rejected" &&
         option.fabricationErrors.every((error) => /: No fabrication-valid path fit\.$/.test(error));
-      if (!rejectedFourBarPathOnly && kitBlocker) kitRemoved.push({ score: candidateScore, reason: kitBlocker });
-      return rejectedFourBarPathOnly;
+      if (rejectedFourBarPathOnly) return true;
+      // A kit whose strips are too short leaves the four-bar only a closest fit, which passes the
+      // kit check; the notice still says what the kit lacks.
+      const reason = kitBlocker ?? (buildKit && fitInput && option.mechanism.fabricationMetadata?.pathFit?.status === "closest"
+        ? fourBarKitFitBlocker(project, fitInput, selectedPath.id, buildKit)
+        : undefined);
+      if (reason) kitRemoved.push({ score: candidateScore, reason });
+      return false;
     })
     .map(({ option }) => option)
     .sort(compareMechanismRecommendations);

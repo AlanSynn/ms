@@ -4,6 +4,7 @@ import type { MechanismConfig, ProjectState } from '../types';
 import { validateForFabrication } from '../utils/fabricationValidation';
 import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
 import type { KitDefinition } from '../utils/kitDefinition';
+import { kitFormStart, kitFromForm } from '../utils/kitForm';
 import {
     buildMechanismRecommendationSet,
     compareMechanismRecommendations,
@@ -115,4 +116,13 @@ const gearBeside = fitMechanismToTargetPath(twoLego, gearCard.mechanism, 'path-r
 assert(!(gearBeside.warnings ?? []).includes('Fix: build one mechanism at a time'), 'a second mechanism is not a fit failure');
 assert.deepEqual(gearBeside.warnings ?? [], gearAlone.warnings ?? [], 'a gear fit beside a second mechanism matches the fit alone');
 
-console.log('kit recommendations ok: unchanged without a kit, kit gating and order, Printed gears, one-line notice, kit blockers in validation');
+// A kit whose strips are too short for the walking leg leaves its four-bar only a closest fit, which is not offered;
+// the notice says what the four-bar fitted without the kit needs, instead of the card going without a word.
+const shortStrips = kitFromForm({ ...kitFormStart('blank'), name: 'Short strips', holes: '7', distance: '72', strips: [3, 5] }, { id: 'kit-0a1b2c3d4e5f', revision: 1 });
+assert(shortStrips.ok);
+const shortWalking = recommend(withKit(walking.project, shortStrips.kit), walking.pathId);
+assert(!shortWalking.recommendations.some(card => card.type === '4bar'), 'no four-bar card from 3-, 5- and 7-hole strips');
+assert.equal(shortWalking.kitNotice, 'Fix: ground needs a 9-hole strip');
+assert.equal(recommend(withKit(walking.project, LEGO_TECHNIC), walking.pathId).kitNotice, undefined, 'LEGO strips fit it');
+
+console.log('kit recommendations ok: unchanged without a kit, kit gating and order, Printed gears, one-line notice, kit blockers in validation, short strips');
