@@ -1,0 +1,145 @@
+// New kit and device kits in the production preview (docs/kit-pilot.md). Runs with
+// `bun run test:browser:kit`, which builds with VITE_KIT_PILOT=1; a build without the
+// pilot has no Build with field, which kit-pilot.spec.ts checks.
+import { expect, test, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { dismissStartupAnnouncement } from './startupHarness';
+
+const APP_PATH = process.env.PLAYWRIGHT_BASE_PATH ?? '/';
+const KIT_PILOT = process.env.KIT_PILOT_E2E === '1';
+const DEVICE_KITS_KEY = 'motionsmith.kits.v1';
+
+const pageErrors = (page: Page) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  return errors;
+};
+const deviceKits = (page: Page) =>
+  page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? '[]') as Array<{ id: string; revision: number; name: string }>, DEVICE_KITS_KEY);
+const buildWith = (page: Page) => page.getByLabel('Build with');
+const goOptions = async (page: Page) => {
+  await page.getByTestId('workflow-stage-options').click();
+  await expect(page.getByTestId('build-with')).toBeVisible();
+};
+
+test.describe('teacher kits', () => {
+  test.skip(!KIT_PILOT, 'needs a VITE_KIT_PILOT=1 build (bun run test:browser:kit)');
+
+  test('New kit: craft sticks build the guides, print a test sheet, and stay with this device and the project file', async ({ page, browser }, testInfo) => {
+    const errors = pageErrors(page);
+    await page.goto(`${APP_PATH}?lesson=waving-arm`);
+    await dismissStartupAnnouncement(page);
+    await expect(page.getByTestId('character-make-it-yours')).toBeVisible();
+    await goOptions(page);
+
+    await buildWith(page).selectOption('new-kit');
+    const dialog = page.getByTestId('kit-dialog');
+    const status = page.getByTestId('kit-dialog-status');
+    const fix = page.getByTestId('kit-dialog-fix');
+    await expect(dialog.getByRole('heading', { name: 'New kit' })).toBeVisible();
+    await expect(fix).toHaveText('Fix: name the kit');
+    await expect(status).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: 'Save kit' })).toBeDisabled();
+    await expect(dialog.getByRole('button', { name: 'Print test sheet' })).toBeDisabled();
+    await dialog.getByLabel('Name', { exact: true }).fill('Room 12 sticks');
+    await expect(fix).toHaveText('Fix: measure one strip');
+
+    // A ready-made measurement near a common spacing offers it.
+    await dialog.getByLabel('First to last hole').fill('250');
+    await dialog.getByLabel('Holes', { exact: true }).fill('11');
+    await expect(status).toHaveText('Holes 25 mm (0.98 in) apart, 125% scale');
+    await expect(fix).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Use 25.4 mm' }).click();
+    await expect(dialog.getByLabel('First to last hole')).toHaveValue('254');
+    await expect(status).toHaveText('Holes 25.4 mm (1 in) apart, 127% scale');
+
+    // Craft sticks: punched every 12 mm on 114 mm sticks; the name stays.
+    await dialog.getByRole('button', { name: 'Craft sticks' }).click();
+    await expect(dialog.getByLabel('Hole spacing (mm)')).toHaveValue('12');
+    await expect(dialog.getByLabel('Name', { exact: true })).toHaveValue('Room 12 sticks');
+    await expect(status).toHaveText('Holes 12 mm (0.47 in) apart, 60% scale');
+    const builds = page.getByTestId('kit-dialog-builds');
+    await expect(builds.locator('[data-guide="waving-arm"]')).toContainText('Your kit');
+    await expect(builds.locator('[data-guide="waving-arm"]')).toContainText('Needs 3-, 5- and 9-hole strips, plus a 9-hole ground strip');
+    await expect(builds.locator('[data-guide="spin-gears"]')).toContainText('Printed gears');
+    await dialog.getByLabel('Print card parts').uncheck();
+    await expect(builds.locator('[data-guide="spin-gears"]')).toContainText('No gears in Room 12 sticks');
+    await dialog.getByLabel('Print card parts').check();
+    await dialog.getByLabel('Longest strip (mm)').fill('80');
+    await expect(builds.locator('[data-guide="waving-arm"]')).toContainText('Fix: ground needs a 9-hole strip');
+    await dialog.getByLabel('Longest strip (mm)').fill('114');
+
+    const sheet = page.waitForEvent('download');
+    await dialog.getByRole('button', { name: 'Print test sheet' }).click();
+    const download = await sheet;
+    expect(download.suggestedFilename()).toBe('room-12-sticks-test-sheet.pdf');
+    const sheetText = await readFile(await download.path(), 'latin1');
+    expect(sheetText).toContain('(Room 12 sticks / test sheet) Tj');
+
+    await dialog.getByRole('button', { name: 'Save kit' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(buildWith(page)).toHaveValue(/^kit-[0-9a-f]{12}$/);
+    await expect(buildWith(page).locator('option:checked')).toHaveText('Room 12 sticks');
+    await expect(page.getByTestId('build-with-readout')).toContainText('Holes 12 mm apart');
+    const [saved] = await deviceKits(page);
+    expect(saved).toMatchObject({ name: 'Room 12 sticks', revision: 1 });
+    expect(saved.id).toBe(await buildWith(page).inputValue());
+
+    await page.getByTestId('workflow-stage-blueprint').click();
+    await expect(page.getByTestId('blueprint-kit-size')).toHaveText('Build size 168 × 168 mm');
+    await expect(page.getByTestId('blueprint-kit-parts')).toContainText('2 × 9-hole beam');
+
+    // Editing keeps the id and goes to the next revision, on this device and in the project.
+    await goOptions(page);
+    await page.getByTestId('build-with-readout').getByRole('button', { name: 'Edit kit' }).click();
+    await expect(dialog.getByRole('heading', { name: 'Edit kit' })).toBeVisible();
+    await expect(dialog.getByRole('group', { name: 'Start from' })).toHaveCount(0);
+    await expect(dialog.getByLabel('Name', { exact: true })).toHaveValue('Room 12 sticks');
+    await dialog.getByLabel('Name', { exact: true }).fill('Room 12 sticks, round holes');
+    await dialog.getByRole('button', { name: 'Save kit' }).click();
+    await expect(buildWith(page).locator('option:checked')).toHaveText('Room 12 sticks, round holes');
+    expect((await deviceKits(page)).map(kit => [kit.id, kit.revision])).toEqual([[saved.id, 2]]);
+
+    // A newer revision on this device is offered, never applied by itself; matched by id, not name.
+    await page.evaluate(([key, id]) => {
+      const kits = JSON.parse(localStorage.getItem(key) ?? '[]');
+      localStorage.setItem(key, JSON.stringify([{ ...kits[0], revision: 3, name: 'Room 12 sticks, spring' },
+        { ...kits[0], id: 'kit-000000000000', revision: 9 }]));
+    }, [DEVICE_KITS_KEY, saved.id]);
+    await page.getByTestId('workflow-stage-project').click();
+    await goOptions(page);
+    await expect(buildWith(page).locator('option:checked')).toHaveText('Room 12 sticks, spring');
+    const changed = page.getByTestId('build-with-kit-changed');
+    await expect(changed).toContainText('Kit changed');
+    await expect(page.getByTestId('build-with-readout').getByRole('button', { name: 'Edit kit' })).toHaveCount(0);
+    await changed.getByRole('button', { name: 'Use new kit' }).click();
+    await expect(changed).toHaveCount(0);
+    await expect(page.getByTestId('build-with-readout').getByRole('button', { name: 'Edit kit' })).toBeVisible();
+
+    // The project file keeps its own copy of the kit; another browser opens it without the device list.
+    await page.getByTestId('workflow-stage-project').click();
+    const pending = page.waitForEvent('download');
+    await page.getByTestId('project-lifecycle-panel').getByRole('button', { name: 'Save Project', exact: true }).click();
+    const projectFile = testInfo.outputPath('kit-project.motioncraft');
+    await (await pending).saveAs(projectFile);
+    const nextClass = await browser.newContext({ baseURL: testInfo.project.use.baseURL, acceptDownloads: true });
+    const other = await nextClass.newPage();
+    const otherErrors = pageErrors(other);
+    await other.goto(APP_PATH);
+    await dismissStartupAnnouncement(other);
+    const chooser = other.waitForEvent('filechooser');
+    await other.getByTestId('getting-started-dialog').getByRole('button', { name: 'Open Project', exact: true }).click();
+    await (await chooser).setFiles(projectFile);
+    await expect(other.getByTestId('status-bar')).toContainText('Loaded project');
+    expect(await deviceKits(other)).toEqual([]);
+    await goOptions(other);
+    await expect(buildWith(other)).toHaveValue(saved.id);
+    await expect(buildWith(other).locator('option:checked')).toHaveText('Room 12 sticks, spring');
+    await expect(other.getByTestId('build-with-readout')).toContainText('Holes 12 mm apart');
+    await expect(other.getByTestId('build-with-kit-changed')).toHaveCount(0);
+    await nextClass.close();
+
+    expect(errors).toEqual([]);
+    expect(otherErrors).toEqual([]);
+  });
+});

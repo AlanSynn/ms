@@ -19,6 +19,19 @@ The pilot exists only in builds with `VITE_KIT_PILOT=1` (`vite.config.ts` define
 - `utils/kitDesignCheck.ts`: checks one mechanism against a kit: whole-hole lengths, strip lengths, one ground beam with collinear fixed pivots, gears the kit has, pins that hold enough parts.
 - `utils/kitBuild.ts`: the kit build, a scaled copy of the 20 mm-grid design: every distance times kit spacing / design spacing (0.4 for LEGO), while widths, holes and pins are the kit's own. One mechanism per kit build, on one ground beam centred on its pivots.
 
+## Teacher kits
+
+A teacher describes a classroom kit with New kit… in Build with. Two things are required besides a name: the hole spacing and the strip lengths. Everything else starts from a default the teacher can change.
+
+- `utils/kitForm.ts` holds the form as typed and turns it into a kit with `kitFromForm`, checked by `parseKitDefinition` like any other kit. Ready-made strips are measured center to center over one strip (first to last hole, in mm or in, and the holes counted); the measured strip is always one of the kit's lengths, and chips add others. Punched strips take a spacing and the longest strip. A spacing within 3% of 8, 12.7, 20 or 25.4 mm is offered as `Use … mm`.
+- The joint defaults to a 3 mm paper fastener; a pin, dowel or bolt can be chosen, with its width. Parts per pin come from the starting kit for the same kind of joint, else from `KIT_FORM_PARTS_PER_PIN`.
+- Gears: None and Not sure make no kit gears, so gear lessons use printed gears when printing is on. I know them takes the tooth counts and one gear spacing test (two gears that mesh on a strip, and how many holes apart their axles are); the dialog says which counts are used.
+- Starting points: Blank, a copy of LEGO® Technic or DazzLinks beams (without its name; part names stay only for lengths, gears and pins the copy still has), and Craft sticks (12 mm on 114 mm sticks, 9 holes).
+- Builds: each enabled guide is built with the kit through `kitBuildForPlan`. A line says Your kit, Printed gears, or the first fix, and which strips, ground and gears it takes (`kitBuildNeedsLine`). It checks the guides only; a student's own design is checked when it is built.
+- Print test sheet (`utils/kitTestSheetPdf.ts`) is one Letter page at actual size: the row of holes to lay a strip on (or punch from), the joint to try, the gear spacing test with each gear's pitch circle, which touch when the test was read right, and the 50 mm check bar.
+- Save kit stores the kit on this device and gives it to the project. `utils/kitLibrary.ts` keeps device kits in browser storage under `motionsmith.kits.v1`, outside the project and undo, at most `KIT_LIBRARY_LIMIT` (24), one entry per id at its newest revision. Kits are matched by id and revision, never by name. Edit kit keeps the id and saves the next revision. When this device has a newer revision of the project's kit, Build with shows Kit changed and Use new kit; nothing changes a project by itself. If the browser refuses storage, the kit still goes to the project and Build with says `Kit saved in this project only`.
+- There is no kit link (`#kit=`): a kit travels in the project file.
+
 ## Saving
 
 A project chooses a kit with the undoable `set_build_kit` action; the project keeps its own copy of the kit in `settings.physicalKit.buildKit`. Kit projects save as portable schema 3, so apps from before kits refuse them as newer; projects without a kit stay schema 2 and byte-identical. A file whose version disagrees with its content, or whose kit does not parse, is refused and the original is unchanged.
@@ -39,12 +52,12 @@ The kit gates mechanism families before fitting (`kitTypeBlocker`) and checks fi
 
 ## Screens
 
-- Options › Fabrication: Build with (MotionCraft parts, LEGO® Technic, DazzLinks beams…). A kit that needs a ruler opens three fields under the select: holes on one strip, first to last hole (mm or in), and the pin or dowel width; Use kit stores the measured copy, and Measure again reopens them. With a kit, the Parts choice is hidden.
+- Options › Build: Build with (MotionCraft parts, LEGO® Technic, DazzLinks beams…, the kits saved on this device, the project's kit, New kit…). A kit that needs a ruler opens three fields under the select: holes on one strip, first to last hole (mm or in), and the pin or dowel width; Use kit stores the measured copy, and Measure again reopens them. A teacher kit has Edit kit. With a kit, the Parts choice is hidden.
 - Design › Recommend: a card that needs printed gears carries a Printed gears chip, and the kit's notice sits above the cards.
 - Blueprint: build size, the kit parts and what to print under the status; Download Build PDF gives the kit packet, and Kit sheet PDF the kit sheet alone. The canvas shows the layout sheet. Mechanism SVG and Character STL are not offered, and the motion card and the inspector name ground-beam holes, kit parts and the kit scale instead of board holes and MotionCraft parts.
 - Assembly: the kit build's steps, the layout sheet with the current step's ground-beam holes ringed, and the step on the right; a kit blocker replaces the steps.
 
-`bun run test:browser:kit` builds with the pilot and runs `tests/browser/kit-pilot.spec.ts` against the production preview; the default browser suite runs the same file against a build without the pilot and checks that nothing of it shows.
+`bun run test:browser:kit` builds with the pilot and runs `tests/browser/kit-pilot.spec.ts` and `tests/browser/kit-dialog.spec.ts` against the production preview; the default browser suite runs both against a build without the pilot, where the first checks that nothing of it shows and the second is skipped.
 
 ## Not verified
 
@@ -55,5 +68,6 @@ Nothing here has been built on a bench. Before a class uses the pilot, someone m
 - that a card gear cut to its outline turns on a dowel through a hole exactly the dowel's width and stays in mesh;
 - the gear crank (`gear_linkage`) family, which puts two gears six cells apart with no idler while its kinematics assumes they mesh; a kit build copies this, so do not bench-test gear cranks until it is fixed;
 - that DazzLinks character pieces at 1.27× fit on Letter, and that the layout sheet tiles line up when taped.
+- that a teacher who has not used MotionCraft can define a kit with New kit… in about five minutes, that the test sheet's holes line up with real strips, and that a guide Builds calls Your kit goes together as computed.
 
 The Character STL is not scaled to a kit, so a kit build does not offer it, and the 3D previews in Foundry and Design still show MotionCraft parts.

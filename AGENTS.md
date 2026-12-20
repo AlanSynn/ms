@@ -136,7 +136,7 @@ The app must always trend toward real buildable artifacts, not illustration-only
 - Use simple solid colors/materials that distinguish cardboard, wood/acrylic, hardware, spacers, and clips; realism means readable construction, not visual noise.
 - Blueprint and assembly guide exports must be derived from `ProjectState` plus the same fabrication stack used by the viewport.
 - If a mechanism cannot be fabricated with current templates, surface a blocker and create or document the missing template instead of pretending it works.
-- Kit pilot (owner decision 2026-12-20, `docs/kit-pilot.md`): a design can be built with LEGO Technic or DazzLinks beams as a scaled copy, only in builds with `VITE_KIT_PILOT=1`. The Pages release and the class space site pin it to `0`, and a build without it refuses kit projects. A kit build never prints MotionCraft mechanism parts, and a kit stays unverified until a dated bench test records its measurements.
+- Kit pilot (owner decision 2026-12-20, `docs/kit-pilot.md`): a design can be built with LEGO Technic, DazzLinks beams, or a kit a teacher defines with New kit… as a scaled copy, only in builds with `VITE_KIT_PILOT=1`. The Pages release and the class space site pin it to `0`, and a build without it refuses kit projects. A kit build never prints MotionCraft mechanism parts, and a kit stays unverified until a dated bench test records its measurements. Teacher kits are saved on the device (`motionsmith.kits.v1`, outside `ProjectState` and undo) and copied into the project that uses them; kits are matched by id and revision, never by name, and a newer revision is offered with Kit changed, never applied by itself.
 
 ## 6. Image-recognition exclusion contract
 
