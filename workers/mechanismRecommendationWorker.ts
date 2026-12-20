@@ -23,6 +23,7 @@ worker.onmessage = async ({ data }) => {
       requestFingerprint: data.input.requestFingerprint,
       inputFingerprint: result.inputFingerprint,
       recommendations: result.recommendations,
+      ...(result.kitNotice ? { kitNotice: result.kitNotice } : {}),
     });
   } catch (error) {
     worker.postMessage({

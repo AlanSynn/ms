@@ -46,6 +46,7 @@ const UNIT_TEST_FILES = [
   'kit-catalog.test.ts',
   'kit-definition.test.ts',
   'kit-persistence.test.ts',
+  'kit-recommendations.test.ts',
   'landing-page.test.ts',
   'mechanism-bindings.test.ts',
   'mechanism-fit-worker.test.ts',

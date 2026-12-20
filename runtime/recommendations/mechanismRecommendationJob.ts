@@ -4,7 +4,7 @@ import type {
   SceneObject,
 } from "../../types";
 import {
-  buildMechanismRecommendations,
+  buildMechanismRecommendationSet,
   type MechanismRecommendation,
 } from "../../utils/mechanismRecommendations";
 
@@ -31,6 +31,8 @@ export type MechanismRecommendationWorkerResponse =
       requestFingerprint: string;
       inputFingerprint: string;
       recommendations: MechanismRecommendation[];
+      /** Only when the project's kit removed candidates. */
+      kitNotice?: string;
     }
   | {
       type: "error";
@@ -244,7 +246,7 @@ export const createMechanismRecommendationJobInput = (
 
 export const runMechanismRecommendationJob = (
   input: MechanismRecommendationJobInput,
-): { inputFingerprint: string; recommendations: MechanismRecommendation[] } => {
+): { inputFingerprint: string; recommendations: MechanismRecommendation[]; kitNotice?: string } => {
   const { inputFingerprint, seed } = recommendationFingerprint(input);
   const selectedPart = input.selectedPartId
     ? input.project.parts[input.selectedPartId]
@@ -254,7 +256,7 @@ export const runMechanismRecommendationJob = (
     : undefined;
   return {
     inputFingerprint,
-    recommendations: buildMechanismRecommendations(
+    ...buildMechanismRecommendationSet(
       input.project,
       selectedPart,
       selectedPath,

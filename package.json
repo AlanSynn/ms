@@ -34,7 +34,7 @@
     "test:support": "bun tests/feature-search.test.ts && bun tests/app-capture.test.ts && bun tests/feedback-worker.test.ts && bun tests/student-support.test.ts",
     "test:classroom-return": "bun tests/startup-flow.test.ts && bun tests/project-file-authority.test.ts && bun tests/project-working-preview.test.ts",
     "test:class": "bun tests/class-worker.test.ts && bun tests/class-sync.test.ts && bun tests/class-cards.test.ts && bun tests/class-policies.test.ts",
-    "test:kits": "bun tests/kit-definition.test.ts && bun tests/kit-catalog.test.ts && bun tests/kit-build.test.ts && bun tests/kit-persistence.test.ts",
+    "test:kits": "bun tests/kit-definition.test.ts && bun tests/kit-catalog.test.ts && bun tests/kit-build.test.ts && bun tests/kit-persistence.test.ts && bun tests/kit-recommendations.test.ts",
     "test:versions": "bun tests/version-policy.test.ts && bun tests/version-codec.test.ts && bun tests/version-portable.test.ts && bun tests/version-worker.test.ts"
   },
   "dependencies": {

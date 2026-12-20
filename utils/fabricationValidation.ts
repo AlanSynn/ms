@@ -10,6 +10,7 @@ import { FABRICATION_LINKAGE_ROLE_MIN_HOLES, planetaryRingPitchRadius } from './
 import { closePhysicalValue, closeToBoardPitch, closeToFabricationLinkage, fabricationPitchMmForMechanism, physicalTolerance, sampleFeasibleRange } from './fabricationReadiness';
 import { validateFabricationStack } from './fabricationRenderPlan';
 import { characterFabricationOutlineIssues, cuttableObjectHasOutline } from './fabricationOutlineIssues';
+import { kitCheckForProjectMechanism, kitOneMechanismFix } from './kitDesignCheck';
 
 export const validateMechanismPreviewReadiness = (mechanism: MechanismConfig): string[] => {
     const errors = [...validateFabricationStack(mechanism)];
@@ -175,6 +176,9 @@ export const validateForFabrication = (project: ProjectState) => {
     }
     const activeMechanisms = project.mechanisms.filter(m => m.visible && m.enabled !== false);
     const bindingWarnings = mechanismBindingWarnings(project, activeMechanisms);
+    // An outside kit builds one mechanism on one ground beam (kitBuildForPlan); more needs a frame the pilot does not design.
+    const buildKit = project.settings.physicalKit.buildKit;
+    if (buildKit && activeMechanisms.length > 1) add('error', kitOneMechanismFix, { recoveryStage: 'design', recoveryAction: 'Review item' });
     for (const issue of characterFabricationOutlineIssues(project)) {
         add('error', issue.message, { partId: issue.partId, recoveryStage: 'character', recoveryAction: 'Change shape' });
     }
@@ -208,6 +212,10 @@ export const validateForFabrication = (project: ProjectState) => {
         (bindingWarnings[m.id] ?? []).forEach(message => add('error', `${m.id}: ${message}`, { mechanismId: m.id, recoveryStage: 'design', recoveryAction: 'Rebind mechanism target' }));
         if (!m.id) add('error', 'Mechanism missing per-instance id.', { recoveryStage: 'design', recoveryAction: 'Select or recreate mechanism' });
         if (!outputBindings.length) add('error', `${m.id}: choose target + path.`, { mechanismId: m.id, recoveryStage: 'design', recoveryAction: 'Choose target + path' });
+        if (buildKit) {
+            kitCheckForProjectMechanism(project, m, buildKit)
+                .blockers.forEach(blocker => add('error', `${m.id}: ${blocker}`, { mechanismId: m.id, recoveryStage: 'design', recoveryAction: 'Review item' }));
+        }
         outputBindings.forEach(binding => {
             if (binding.targetPartId && !project.parts[binding.targetPartId]) add('error', `${m.id}: missing target part ${binding.targetPartId}.`, { mechanismId: m.id, partId: binding.targetPartId, recoveryStage: 'design', recoveryAction: 'Choose existing part' });
             if (binding.targetSceneObjectId && !project.sceneObjects[binding.targetSceneObjectId]) add('error', `${m.id}: missing target object ${binding.targetSceneObjectId}.`, { mechanismId: m.id, recoveryStage: 'design', recoveryAction: 'Choose existing object' });
