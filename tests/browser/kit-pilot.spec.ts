@@ -68,7 +68,7 @@ test.describe('kit pilot', () => {
     await expect(page.getByTestId('assembly-kit-instruction')).toHaveText('Pin hole 1 of a 3-hole beam to ground-beam hole 4.');
     await expect(page.getByTestId('assembly-kit-holes')).toHaveText('Ground-beam hole 4');
     await expect(page.getByTestId('assembly-kit-layout')).toHaveAttribute('data-highlight-holes', '4');
-    await steps.getByRole('button', { name: /Fix the character/ }).click();
+    await steps.getByRole('button', { name: /Fix Torso/ }).click();
     await expect(page.getByTestId('assembly-kit-layout')).toHaveAttribute('data-highlight-holes', '8 11');
     expect(errors).toEqual([]);
   });

@@ -158,7 +158,7 @@ for (const text of [
     'Layout sheet: 1 page',
     "(3. Join the character: Pin the character's parts together at its 13 joints. Each should) Tj",
     '(turn freely.) Tj',
-    '9. Fix the character: Pin Torso to ground-beam holes 8 and 11.',
+    '9. Fix Torso: Pin Torso to ground-beam holes 8 and 11.',
     'Waving arm / LEGO\\(R\\) Technic / layout sheet'
 ]) assert(pdf.includes(text), `the kit sheet says ${text}`);
 const left = 12 * PDF_POINTS_PER_MM;

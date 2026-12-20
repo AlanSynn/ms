@@ -116,7 +116,7 @@ assert(beamPair, 'two printed torso holes are three LEGO holes apart, like beam 
 beamPair.forEach(hole => assert(edgeDistance(hole, printedTorso.outlineMm) >= LEGO_TECHNIC.joint.widthMm / 2 + KIT_PIN_MATERIAL_MM - 1e-6, 'card around each beam hole'));
 // Steps are written for each kit mechanism type by name: a type without its own steps throws instead of getting a
 // gear crank's (and a new type fails to compile first).
-assert.throws(() => kitBuildSteps(waving, 'piston' as KitMechanismType, [], true), /Unhandled kit mechanism type: piston/);
+assert.throws(() => kitBuildSteps(waving, 'piston' as KitMechanismType, [], { hasPath: true }), /Unhandled kit mechanism type: piston/);
 const walking = kitBuildForPlan(createBuildPlanV1(createLessonProject('walking-leg')), LEGO_TECHNIC);
 assert(walking.characterPins.every(pin => pin.groundHole === undefined), 'a torso beside the ground beam is fixed at its layout marks');
 assert(walking.steps.some(step => step.instruction === 'Fix Torso in place at its marks on the layout sheet.'));
@@ -179,6 +179,27 @@ const legoPrinting: KitDefinition = { ...LEGO_TECHNIC, id: 'lego-printing', name
 assert.deepEqual(kitBuildForPlan(spinPlan, legoPrinting).blockers, ['Fix: a printed 8-tooth gear is too small for a 4.8 mm hole']);
 assert.deepEqual(kitBuildForPlan(crankPlan, legoPrinting).blockers, ['Fix: no crank hole in a printed 24-tooth gear']);
 assert.deepEqual(kitBuildForPlan(crankPlan, legoPrinting).steps, [], 'a gear crank without its crank hole has no steps');
+// A target on a crank pin is put "on the drive crank pin", never "pin pin".
+assert.deepEqual(kitBuildSteps(crankLego, 'gear_linkage', [{ portId: 'B', name: 'Right hand' }], { hasPath: true })
+    .filter(step => step.label.startsWith('Attach')).map(step => step.instruction), ['Put Right hand on the drive crank pin.']);
+// Every part on the parts list is named in the steps as often as the list counts it (Gather parts aside), so a class
+// that follows the steps uses the whole list: the fixed part's pins, both crank beams and links, a keeper on each side
+// of a gear, and a stand whose beams share a strip's name (DazzLinks).
+const namedInSteps = (build: KitBuildV1) => {
+    const named = new Map<string, number>();
+    build.steps.filter(step => step.label !== 'Gather parts')
+        .forEach(step => step.partNames.forEach(name => named.set(name, (named.get(name) ?? 0) + 1)));
+    return build.parts.map(part => [part.name, named.get(part.name) ?? 0]);
+};
+const wavingDazzlinks = kitBuildForPlan(createBuildPlanV1(createLessonProject('waving-arm')), DAZZLINKS);
+for (const build of [waving, wavingDazzlinks, kitBuildForPlan(spinPlan, LEGO_TECHNIC), kitBuildForPlan(spinPlan, DAZZLINKS), crankLego, crankDazzlinks]) {
+    assert(build.steps.length, `${build.kit.name}: steps`);
+    assert.deepEqual(namedInSteps(build), build.parts.map(part => [part.name, part.quantity]), `${build.kit.name}: the steps use the whole parts list`);
+}
+assert.deepEqual(wavingDazzlinks.steps.find(step => step.label === 'Set up ground beam')?.partNames,
+    ['11-hole beam', '11-hole beam', '11-hole beam', '9-in dowel'], 'the ground beam and its stand of two beams and a dowel');
+assert.deepEqual(waving.steps.find(step => step.label === 'Fix Torso')?.partNames,
+    ['Torso', 'Pin without Friction Ridges (3673)', 'Pin without Friction Ridges (3673)'], 'a fixed part is named, with a pin for each hole');
 
 // On a 10 mm design grid the printed gears are still the design's 24- and 8-tooth gears, scaled by s = 2.54,
 // so they mesh at the layout's axles and their pin holes sit on whole kit holes.

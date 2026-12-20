@@ -121,8 +121,9 @@ test.describe('kit views', () => {
     await openProjectFile(page, testInfo, 'crank-lego', gearCrankArm());
     await goStage(page, 'assembly');
     await page.getByTestId('assembly-step-list').getByRole('button', { name: /Add links/ }).click();
+    // Both links and both crank pins, as the parts list counts them.
     await expect(page.getByTestId('assembly-kit-parts').locator('.blueprint-pill')).toHaveText([
-      'Liftarm 1×5 (32316)',
+      '2 × Liftarm 1×5 (32316)',
       '2 × Pin without Friction Ridges (3673)',
     ]);
     expect(errors).toEqual([]);

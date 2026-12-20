@@ -303,7 +303,13 @@ export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition): Kit
     build.strips = check.strips;
     build.blockers = check.blockers;
     build.support = supportOf(check);
-    build.steps = build.blockers.length ? [] : kitBuildSteps(build, model.type, targets, plan.motions.length > 0, Math.round(model.crankRadiusHoles ?? 1),
-        characterPivotPins(plan).map(held => kitPinName(kit, held)));
+    build.steps = build.blockers.length ? [] : kitBuildSteps(build, model.type, targets, {
+        hasPath: plan.motions.length > 0,
+        crankRadiusHoles: Math.round(model.crankRadiusHoles ?? 1),
+        characterJointPins: characterPivotPins(plan).map(held => kitPinName(kit, held)),
+        // A fixed character pin holds its piece and the ground beam or board.
+        characterFixPin: kitPinName(kit, 2),
+        stand: usesBoard ? [] : kit.stand ?? []
+    });
     return build;
 };
