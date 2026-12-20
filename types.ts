@@ -385,6 +385,8 @@ export interface FabricationPackage {
     assemblyGuidePdf: string;
     blueprintPdf?: string;
     buildPacketPdf?: string;
+    /** Only for a project built with an outside kit: its parts, print list, steps and layout sheet. */
+    kitSheetPdf?: string;
     characterTemplatePdf?: string;
     buildPlanSourceDigest?: string;
     buildPlanArtworkSourceDigest?: string;

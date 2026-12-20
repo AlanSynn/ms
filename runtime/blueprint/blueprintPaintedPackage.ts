@@ -5,6 +5,7 @@ import { makePaintedPartsPdfFromBuildPlan, type PrintArtworkRasterizer } from '.
 import { mergeBuildPacketPdfs } from '../../utils/fabricationBuildPacketPdf';
 import { projectContentFingerprint } from '../../utils/projectSerialization';
 import { makeBuildPlanCutSvg } from '../../utils/buildPlanCutSvg';
+import { makeKitSheetPdf } from '../../utils/kitSheetPdf';
 
 export const restoreBuildPlanArtwork = (plan: BuildPlanV1, source: ProjectState): BuildPlanV1 => {
     if (plan.sourceDigest !== buildPlanSourceDigest(source, plan.scope, plan.lane)) {
@@ -46,17 +47,20 @@ export const createPaintedBlueprintPackage = async (
     const metadata = JSON.parse(geometry.metadataJson);
     const characterPlan = metadata.characterBuildPlan
         ? restoreBuildPlanArtwork(metadata.characterBuildPlan as BuildPlanV1, source) : undefined;
+    // A kit build replaces the MotionCraft mechanism pages and guide with its kit sheet: never print both.
+    const kitSheetPdf = plan.kitBuild ? makeKitSheetPdf(plan) : undefined;
+    if (plan.kitBuild && !kitSheetPdf) throw new Error(plan.kitBuild.blockers[0] ?? 'Fix the kit build first.');
     const painted = await makePaintedPartsPdfFromBuildPlan(plan, source, fingerprint, options);
     const pdfOptions = { signal: options.signal, subject: JSON.stringify({
         sourceDigest: plan.sourceDigest, artworkSourceDigest: plan.artworkSourceDigest,
         sourceProjectFingerprint: fingerprint, ppi: 300, frontSide: true,
     }) };
-    const buildPacketPdf = await mergeBuildPacketPdfs([
+    const buildPacketPdf = await mergeBuildPacketPdfs(kitSheetPdf ? [kitSheetPdf, painted.pdf] : [
         painted.pdf,
         plan.mechanisms.length ? geometry.blueprintPdf ?? geometry.cutSheetPdf : '',
         geometry.assemblyGuidePdf,
     ], `${source.metadata.name} / build packet`, pdfOptions);
-    const assemblyGuidePdf = await mergeBuildPacketPdfs([
+    const assemblyGuidePdf = await mergeBuildPacketPdfs(kitSheetPdf ? [kitSheetPdf] : [
         painted.pdf, geometry.assemblyGuidePdf,
     ], `${source.metadata.name} / assembly`, pdfOptions);
     if (options.signal?.aborted) throw new DOMException('Build canceled.', 'AbortError');
@@ -71,6 +75,7 @@ export const createPaintedBlueprintPackage = async (
         customPartsSvg: makeBuildPlanCutSvg(plan),
         buildPacketPdf,
         assemblyGuidePdf,
+        ...(kitSheetPdf ? { kitSheetPdf } : {}),
         metadataJson: JSON.stringify({
             ...metadata,
             buildPlan: plan,

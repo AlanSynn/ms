@@ -1,0 +1,230 @@
+import type { Point } from '../types';
+import type { BuildPlanV1 } from './buildPlanTypes';
+import { kitLayoutForPlan, type KitLayoutV1 } from './kitLayout';
+import { HINGE_COLORS, PATH_COLORS } from './sceneColors';
+import {
+    LETTER_PDF_PAGE,
+    PDF_POINTS_PER_MM,
+    circlePath,
+    hexRgb,
+    makePdfDocument,
+    makeSimplePdfPageContents,
+    num,
+    pdfText
+} from './simplePdf';
+
+/**
+ * The kit sheet of a kit build: the parts to gather, what to print, the steps,
+ * then the layout sheet at actual size, tiled over Letter pages with a 50 mm
+ * check bar on each. Layout millimetres are y down like the screen; PDF points
+ * are y up, so every point goes through `kitSheetPagePoint`.
+ */
+
+const K = PDF_POINTS_PER_MM;
+const PAGE_HEIGHT = LETTER_PDF_PAGE.height;
+const PAGE_MM = { width: LETTER_PDF_PAGE.width / K, height: LETTER_PDF_PAGE.height / K };
+const MARGIN_MM = 12;
+const HEADER_MM = 12;
+const FOOTER_MM = 16;
+export const KIT_SHEET_CHECK_BAR_MM = 50;
+/** The printable area one tile may fill on a portrait Letter page. */
+export const KIT_SHEET_TILE_AREA_MM = {
+    width: PAGE_MM.width - MARGIN_MM * 2,
+    height: PAGE_MM.height - MARGIN_MM * 2 - HEADER_MM - FOOTER_MM
+};
+
+/** The PDF writer's Helvetica takes ASCII only: spell out the symbols kit names and steps use. */
+export const kitPdfText = (value: unknown) => String(value)
+    .replace(/®/g, '(R)')
+    .replace(/™/g, '(TM)')
+    .replace(/×/g, 'x')
+    .replace(/[–—]/g, '-')
+    .replace(/[‘’]/g, "'")
+    .replace(/[“”]/g, '"')
+    .replace(/…/g, '...')
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '');
+
+export type KitSheetTileV1 = {
+    index: number; count: number; row: number; column: number; rows: number; columns: number;
+    /** The tile's share of the layout frame, in layout millimetres. */
+    xMm: number; yMm: number; widthMm: number; heightMm: number;
+    /** Where the tile's top-left corner sits on its page, in millimetres from the page's top-left. */
+    pageLeftMm: number; pageTopMm: number;
+};
+
+/** Equal tiles over the frame, as few as fit the printable area; a frame that fits is centred on one page. */
+export const kitSheetTiles = (layout: KitLayoutV1): KitSheetTileV1[] => {
+    const { frame } = layout;
+    const columns = Math.max(1, Math.ceil(frame.widthMm / KIT_SHEET_TILE_AREA_MM.width - 1e-6));
+    const rows = Math.max(1, Math.ceil(frame.heightMm / KIT_SHEET_TILE_AREA_MM.height - 1e-6));
+    const widthMm = frame.widthMm / columns;
+    const heightMm = frame.heightMm / rows;
+    const pageLeftMm = MARGIN_MM + (KIT_SHEET_TILE_AREA_MM.width - widthMm) / 2;
+    const pageTopMm = MARGIN_MM + HEADER_MM + (KIT_SHEET_TILE_AREA_MM.height - heightMm) / 2;
+    return Array.from({ length: rows * columns }, (_, index) => ({
+        index: index + 1, count: rows * columns,
+        row: Math.floor(index / columns) + 1, column: (index % columns) + 1, rows, columns,
+        xMm: frame.xMm + (index % columns) * widthMm, yMm: frame.yMm + Math.floor(index / columns) * heightMm,
+        widthMm, heightMm, pageLeftMm, pageTopMm
+    }));
+};
+
+/** Layout millimetres (y down) to PDF points (y up) on a tile's page, at actual size. */
+export const kitSheetPagePoint = (tile: KitSheetTileV1, point: Point): Point => ({
+    x: (tile.pageLeftMm + point.x - tile.xMm) * K,
+    y: PAGE_HEIGHT - (tile.pageTopMm + point.y - tile.yMm) * K
+});
+
+/** The first pages: build size, the kit parts, what to print, and the steps. */
+export const kitSheetLines = (plan: BuildPlanV1, tileCount: number): string[] => {
+    const build = plan.kitBuild;
+    if (!build) return [];
+    const pieces = plan.character.parts.length + (plan.objects?.parts.length ?? 0);
+    const percent = Math.round(build.scale * 100);
+    return [
+        `Build size ${build.buildSizeMm.width} x ${build.buildSizeMm.height} mm`,
+        '',
+        `${build.kit.name} parts`,
+        ...build.parts.map(part => `  ${part.quantity} x ${part.name}`),
+        '',
+        'Print',
+        ...(pieces ? [`  ${pieces} cut pieces at ${percent}%, with ${build.pinHoleMm} mm pin holes`] : []),
+        ...build.printed.map(part => `  ${part.quantity} x ${part.name}, ${part.centerHoleMm} mm center hole`),
+        `  Layout sheet: ${tileCount === 1 ? '1 page' : `${tileCount} pages to tape together`}`,
+        '',
+        'Steps',
+        ...build.steps.map(step => `  ${step.order}. ${step.label}: ${step.instruction}`),
+        '',
+        `Print at 100% (actual size). The bar on each layout page must measure ${KIT_SHEET_CHECK_BAR_MM} mm.`
+    ];
+};
+
+const INK = hexRgb(HINGE_COLORS.ring);
+const HINGE = hexRgb(HINGE_COLORS.core);
+const PATH = hexRgb(PATH_COLORS.core);
+const BEAM = '0.86 0.87 0.89';
+const text = (x: number, y: number, size: number, value: unknown) =>
+    `BT /F1 ${size} Tf ${num(x)} ${num(y)} Td (${pdfText(kitPdfText(value))}) Tj ET`;
+// Helvetica averages a little over half an em per character: enough to place short labels.
+const textWidth = (size: number, value: string) => value.length * size * 0.56;
+const centredText = (point: Point, size: number, value: string) => text(point.x - textWidth(size, value) / 2, point.y - size * 0.35, size, value);
+/** A label beside a page point, on the side the page direction points to. */
+const besideText = (point: Point, direction: Point, size: number, value: string) => Math.abs(direction.x) >= Math.abs(direction.y)
+    ? text(direction.x >= 0 ? point.x : point.x - textWidth(size, value), point.y - size * 0.35, size, value)
+    : text(point.x - textWidth(size, value) / 2, direction.y >= 0 ? point.y : point.y - size * 0.7, size, value);
+const beamSide = (layout: KitLayoutV1): Point | undefined => {
+    const beam = layout.beam;
+    if (!beam) return undefined;
+    const length = Math.hypot(beam.endMm.x - beam.startMm.x, beam.endMm.y - beam.startMm.y) || 1;
+    return { x: -(beam.endMm.y - beam.startMm.y) / length, y: (beam.endMm.x - beam.startMm.x) / length };
+};
+
+const beamCommands = (layout: KitLayoutV1, at: (point: Point) => Point) => {
+    const beam = layout.beam;
+    if (!beam) return [];
+    const length = Math.hypot(beam.endMm.x - beam.startMm.x, beam.endMm.y - beam.startMm.y) || 1;
+    const direction = { x: (beam.endMm.x - beam.startMm.x) / length, y: (beam.endMm.y - beam.startMm.y) / length };
+    // Round caps add half the strip width, so the strip ends half a hole spacing past its end holes.
+    const reach = layout.pitchMm / 2 - beam.widthMm / 2;
+    const from = at({ x: beam.startMm.x - direction.x * reach, y: beam.startMm.y - direction.y * reach });
+    const to = at({ x: beam.endMm.x + direction.x * reach, y: beam.endMm.y + direction.y * reach });
+    const side = beamSide(layout) ?? { x: -direction.y, y: direction.x };
+    const labelOffset = beam.widthMm / 2 + 2.2;
+    return [
+        `${BEAM} RG ${num(beam.widthMm * K)} w 1 J ${num(from.x)} ${num(from.y)} m ${num(to.x)} ${num(to.y)} l S 0 J`,
+        ...beam.holes.flatMap(hole => {
+            const centre = at({ x: hole.xMm, y: hole.yMm });
+            const label = at({ x: hole.xMm + side.x * labelOffset, y: hole.yMm + side.y * labelOffset });
+            return [
+                `${hole.used ? HINGE : '1 1 1'} rg ${INK} RG 0.6 w ${circlePath(centre.x, centre.y, (layout.holeDiameterMm / 2) * K)} B`,
+                `${INK} rg`,
+                centredText(label, 6, String(hole.number))
+            ];
+        })
+    ];
+};
+
+const markCommands = (layout: KitLayoutV1, at: (point: Point) => Point) => {
+    // Hole numbers sit on one side of the beam; labels of pins in beam holes go on the other.
+    const side = beamSide(layout);
+    const away = side ? { x: -side.x, y: side.y } : { x: -1, y: 0 };
+    const pinOffset = (layout.beam?.widthMm ?? 0) / 2 + 2.2;
+    return [
+    ...layout.paths.flatMap(path => {
+        const points = path.pointsMm.map(at);
+        const middle = points[Math.floor(points.length / 2)];
+        return [
+            `${PATH} RG 1.2 w 1 j ${points.map((point, index) => `${num(point.x)} ${num(point.y)} ${index ? 'l' : 'm'}`).join(' ')}${path.closed ? ' h' : ''} S 0 j`,
+            `${PATH} rg`,
+            text(middle.x + 5, middle.y + 3, 7, `${path.label} path`)
+        ];
+    }),
+    ...layout.gears.flatMap(gear => {
+        const centre = at({ x: gear.xMm, y: gear.yMm });
+        const radius = gear.pitchRadiusMm * K;
+        return [
+            `${INK} RG 0.6 w [3 2] 0 d ${circlePath(centre.x, centre.y, radius)} S [] 0 d`,
+            `${num(centre.x - 3)} ${num(centre.y)} m ${num(centre.x + 3)} ${num(centre.y)} l ${num(centre.x)} ${num(centre.y - 3)} m ${num(centre.x)} ${num(centre.y + 3)} l S`,
+            `${INK} rg`,
+            centredText({ x: centre.x, y: centre.y - radius - 6 }, 7, gear.printed ? `${gear.label} (printed)` : gear.label)
+        ];
+    }),
+    // Joints show where pins sit at the start; the steps name them by beam and hole.
+    ...layout.joints.map(joint => {
+        const centre = at({ x: joint.xMm, y: joint.yMm });
+        return `${HINGE} rg ${INK} RG 0.8 w ${circlePath(centre.x, centre.y, 1.8 * K)} B`;
+    }),
+    ...layout.characterPins.flatMap(pin => {
+        const centre = at({ x: pin.xMm, y: pin.yMm });
+        const arm = 2.6 * K;
+        const onBeam = pin.groundHole !== undefined;
+        const direction = onBeam ? away : { x: -1, y: 0 };
+        const offset = (onBeam ? pinOffset : 4) * K;
+        return [
+            `${INK} RG 0.8 w ${circlePath(centre.x, centre.y, 2 * K)} S`,
+            `${num(centre.x - arm)} ${num(centre.y)} m ${num(centre.x + arm)} ${num(centre.y)} l ${num(centre.x)} ${num(centre.y - arm)} m ${num(centre.x)} ${num(centre.y + arm)} l S`,
+            `${INK} rg`,
+            besideText({ x: centre.x + direction.x * offset, y: centre.y + direction.y * offset }, direction, 7, `${pin.partName} pin`)
+        ];
+    })
+    ];
+};
+
+const tilePage = (layout: KitLayoutV1, tile: KitSheetTileV1, title: string) => {
+    const at = (point: Point) => kitSheetPagePoint(tile, point);
+    const corner = at({ x: tile.xMm, y: tile.yMm });
+    const width = tile.widthMm * K;
+    const height = tile.heightMm * K;
+    const left = MARGIN_MM * K;
+    const barY = MARGIN_MM * K + 6;
+    const bar = KIT_SHEET_CHECK_BAR_MM * K;
+    const ticks = Array.from({ length: KIT_SHEET_CHECK_BAR_MM / 10 + 1 }, (_, index) => left + index * 10 * K);
+    return [
+        `${INK} rg`,
+        text(left, PAGE_HEIGHT - MARGIN_MM * K - 12, 12, `${title} / layout sheet`),
+        text(left, PAGE_HEIGHT - MARGIN_MM * K - 24, 8, tile.count === 1
+            ? 'Lay the ground beam on its outline. Yellow holes take pins.'
+            : `Page ${tile.index} of ${tile.count}: row ${tile.row}, column ${tile.column}. Cut on the dashed line and tape pages edge to edge.`),
+        'q',
+        `${num(corner.x)} ${num(corner.y - height)} ${num(width)} ${num(height)} re W n`,
+        ...beamCommands(layout, at),
+        ...markCommands(layout, at),
+        'Q',
+        `${INK} RG 0.5 w ${tile.count === 1 ? '' : '[4 3] 0 d '}${num(corner.x)} ${num(corner.y - height)} ${num(width)} ${num(height)} re S [] 0 d`,
+        `${INK} RG 1 w ${num(left)} ${num(barY)} m ${num(left + bar)} ${num(barY)} l S`,
+        ...ticks.map(x => `${num(x)} ${num(barY)} m ${num(x)} ${num(barY + 5)} l S`),
+        `${INK} rg`,
+        text(left + bar + 8, barY - 2, 8, `${KIT_SHEET_CHECK_BAR_MM} mm. If this bar is not ${KIT_SHEET_CHECK_BAR_MM} mm, print again at 100% (actual size).`)
+    ].join('\n');
+};
+
+/** The kit sheet PDF, or nothing when the plan has no buildable kit build. */
+export const makeKitSheetPdf = (plan: BuildPlanV1): string | undefined => {
+    const layout = kitLayoutForPlan(plan);
+    if (!layout || !plan.kitBuild) return undefined;
+    const title = `${plan.projectName} / ${plan.kitBuild.kit.name}`;
+    const tiles = kitSheetTiles(layout);
+    const summary = makeSimplePdfPageContents(kitPdfText(title), kitSheetLines(plan, tiles.length).map(kitPdfText));
+    return makePdfDocument([...summary, ...tiles.map(tile => tilePage(layout, tile, title))], LETTER_PDF_PAGE, { title: kitPdfText(`${title} kit sheet`) });
+};

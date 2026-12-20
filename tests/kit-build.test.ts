@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 
 import type { MechanismConfig, ProjectState } from '../types';
 import { createBuildPlanV1, type BuildPlanV1 } from '../utils/buildPlan';
-import { kitBuildForPlan, type KitBuildV1 } from '../utils/kitBuild';
+import { buildPlanCharacterPrintLayout } from '../utils/fabricationCustomParts';
+import { KIT_PIN_MATERIAL_MM, kitBuildForPlan, type KitBuildV1 } from '../utils/kitBuild';
 import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
 import type { KitDefinition } from '../utils/kitDefinition';
 import { buildMechanismRecommendations } from '../utils/mechanismRecommendations';
-import { createLessonProject } from '../utils/project';
+import { applyProjectAction, createLessonProject } from '../utils/project';
 
 const DAZZLINKS: KitDefinition = {
     ...DAZZLINKS_BEAMS,
@@ -80,9 +81,23 @@ for (const lesson of ['waving-arm', 'walking-leg'] as const) {
     }
 }
 
+// A fixed part pins to the two free beam holes farthest apart under it. Its printed piece gets holes there,
+// as far apart as the beam's, each with a pin's radius plus 2 mm of card around it.
 const waving = kitBuildForPlan(createBuildPlanV1(createLessonProject('waving-arm')), LEGO_TECHNIC);
-assert.deepEqual(waving.characterPins.map(pin => pin.groundHole), [7, 10], 'the torso pins to the ground beam when it runs under them');
-assert(waving.steps.some(step => step.instruction === 'Pin Torso to ground-beam holes 7 and 10.'));
+assert.deepEqual(waving.characterPins.map(pin => [pin.partName, pin.groundHole]), [['Torso', 8], ['Torso', 11]], 'the torso pins to the ground beam when it runs under it');
+assert(waving.steps.some(step => step.instruction === 'Pin Torso to ground-beam holes 8 and 11.'));
+const wavingKitPlan = createBuildPlanV1(applyProjectAction(createLessonProject('waving-arm'), { type: 'set_build_kit', kit: LEGO_TECHNIC }));
+const printedTorso = buildPlanCharacterPrintLayout(wavingKitPlan).parts.find(part => part.part.name === 'Torso');
+assert(printedTorso, 'the torso prints');
+const edgeDistance = (at: { x: number; y: number }, outline: Array<{ x: number; y: number }>) => Math.min(...outline.map((a, index) => {
+    const b = outline[(index + 1) % outline.length];
+    const t = Math.max(0, Math.min(1, ((at.x - a.x) * (b.x - a.x) + (at.y - a.y) * (b.y - a.y)) / ((b.x - a.x) ** 2 + (b.y - a.y) ** 2 || 1)));
+    return Math.hypot(at.x - a.x - t * (b.x - a.x), at.y - a.y - t * (b.y - a.y));
+}));
+const beamPair = printedTorso.holeMm.flatMap((a, index) => printedTorso.holeMm.slice(index + 1).map(b => [a, b] as const))
+    .find(([a, b]) => Math.abs(Math.hypot(a.x - b.x, a.y - b.y) - 3 * LEGO_TECHNIC.holes.pitchMm) < 1e-3);
+assert(beamPair, 'two printed torso holes are three LEGO holes apart, like beam holes 8 and 11');
+beamPair.forEach(hole => assert(edgeDistance(hole, printedTorso.outlineMm) >= LEGO_TECHNIC.joint.widthMm / 2 + KIT_PIN_MATERIAL_MM - 1e-6, 'card around each beam hole'));
 const walking = kitBuildForPlan(createBuildPlanV1(createLessonProject('walking-leg')), LEGO_TECHNIC);
 assert(walking.characterPins.every(pin => pin.groundHole === undefined), 'a torso beside the ground beam is fixed at its layout marks');
 assert(walking.steps.some(step => step.instruction === 'Fix Torso in place at its marks on the layout sheet.'));

@@ -129,12 +129,12 @@ assert.throws(() => assertReadableProjectKit(kitDocument.project, false), (error
 assert.throws(() => assertReadableProjectKit(JSON.parse(serializeProjectCompact(legoProject)), false), (error: Error) => error.message === KIT_PROJECT_UNAVAILABLE);
 assert.doesNotThrow(() => assertReadableProjectKit(JSON.parse(serializeProject(lesson)).project, false), 'a project without a kit opens without the pilot');
 
-// The build plan carries the kit build only for complete plans of kit projects.
+// The build plan carries the kit build for kit projects, character cut sheets included.
 const plan = createBuildPlanV1(legoProject);
 assert.equal(plan.kitBuild?.kit.id, LEGO_TECHNIC.id);
 assert.deepEqual(plan.kitBuild?.blockers, []);
 assert(plan.kitBuild?.steps.length, 'a buildable kit project has kit steps');
-assert.equal(createBuildPlanV1(legoProject, { scope: 'character' }).kitBuild, undefined, 'character cut sheets have no kit build');
+assert.equal(createBuildPlanV1(legoProject, { scope: 'character' }).kitBuild?.scale, 0.4, 'character cut sheets carry the kit scale');
 assert.equal(stableBuildPlanJson(createBuildPlanV1(legoProject)), stableBuildPlanJson(plan), 'the kit build is deterministic');
 
 console.log('kit persistence ok: schema 2 files unchanged, kit projects save as schema 3, mismatched or unusable kits refused');

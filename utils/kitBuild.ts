@@ -3,11 +3,14 @@ import type { BuildPlanV1 } from './buildPlanTypes';
 import { FABRICATION_DEFAULT_GRID_PITCH_MM, fabricationGearRadiusForTeeth } from './fabricationContract';
 import { kitGearTeethForRadius, parseKitDefinition, type KitDefinition, type KitSupport } from './kitDefinition';
 import { kitBuildSteps, type KitStepTarget } from './kitBuildSteps';
+import { SCENE_PX_PER_MM } from './coordinates';
+import { pointInsideOutline } from './partGeometry';
 import {
     checkDesign,
     designModel,
     gearName,
     groundHoleFor,
+    groundHolePoint,
     kitOneMechanismFix,
     kitPinName,
     kitSceneToMm,
@@ -38,7 +41,8 @@ export type KitJointV1 = {
 export type KitGroundV1 =
     | { kind: 'beam'; name: string; holes: number; usedHoles: number[]; spareHoles: number; startMm: Point; endMm: Point }
     | { kind: 'board'; cols: number; rows: number };
-export type KitCharacterPinV1 = { id: string; label: string; partName: string; xMm: number; yMm: number; groundHole?: number; boardHole?: string };
+/** Where a fixed character part is pinned: two ground-beam holes under it, or its design pins as marks or board holes. */
+export type KitCharacterPinV1 = { id: string; label: string; partId: string; partName: string; xMm: number; yMm: number; groundHole?: number; boardHole?: string };
 export type KitPartLineV1 = { ref: string; kind: 'strip' | 'pin' | 'gear' | 'axle' | 'axle-keeper' | 'crank' | 'stand'; name: string; quantity: number };
 export type KitPrintedPartV1 = { ref: string; kind: 'gear'; name: string; teeth: number; quantity: number; pitchRadiusMm: number; centerHoleMm: number; crankHoleRadiusMm?: number };
 export type KitStepV1 = { id: string; order: number; label: string; instruction: string; partNames: string[]; groundHoles: number[] };
@@ -48,6 +52,8 @@ export type KitBuildV1 = {
     pitchMm: number;
     designPitchMm: number;
     scale: number;
+    /** Holes for the kit's pins in printed parts (character pieces, printed gears): the pin width. */
+    pinHoleMm: number;
     buildSizeMm: { width: number; height: number };
     support: KitSupport;
     mechanismRef?: string;
@@ -66,6 +72,8 @@ export type KitBuildV1 = {
 };
 
 const round = (value: number) => Number(value.toFixed(4));
+/** Printed material between a pin hole and the edge of its piece. */
+export const KIT_PIN_MATERIAL_MM = 2;
 
 const scaled = (point: Point, scale: number) => ({ xMm: round(point.x * scale), yMm: round(point.y * scale) });
 const pointFrom = (plan: BuildPlanV1['mechanisms'][number] | undefined, label: string) => {
@@ -82,6 +90,7 @@ const emptyBuild = (kit: KitDefinition, plan: BuildPlanV1, blockers: string[]): 
         pitchMm,
         designPitchMm,
         scale: round(pitchMm / designPitchMm),
+        pinHoleMm: kit.joint.widthMm,
         buildSizeMm: { width: round(span), height: round(span) },
         support: blockers.length ? 'none' : 'kit',
         strips: [], gears: [], joints: [], characterPins: [], parts: [], printed: [], steps: [],
@@ -162,16 +171,39 @@ export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition): Kit
         pin: kitPinName(kit, spec.parts.length)
     }));
 
+    // A part the design fixes in place is pinned to the two free ground-beam holes farthest apart under it, each
+    // with material around it; its printed piece gets holes there. Without two such holes it is fixed at its marks.
     const pivotHoles = new Set([...build.joints, ...build.gears].map(item => item.groundHole).filter(hole => hole !== undefined));
-    build.characterPins = plan.character.fixedPins.map(pin => {
-        const point = kitSceneToMm(pin.scene);
-        const hole = groundHoleFor(frame, point, designPitchMm, 0.5);
-        return {
-            id: pin.id, label: pin.label, partName: pin.partNames[0] ?? pin.label,
-            ...scaled(point, scale),
-            groundHole: hole !== undefined && !pivotHoles.has(hole) ? hole : undefined,
+    const outlines = new Map(plan.character.parts.map(part => [part.sourcePartId, part.outline]));
+    const materialPx = ((kit.joint.widthMm / 2 + KIT_PIN_MATERIAL_MM) / scale) * SCENE_PX_PER_MM;
+    const underPart = (partId: string, at: Point) => {
+        const outline = outlines.get(partId);
+        const centre = { x: at.x * SCENE_PX_PER_MM, y: at.y * SCENE_PX_PER_MM };
+        return Boolean(outline) && Array.from({ length: 8 }, (_, step) => step * Math.PI / 4)
+            .every(angle => pointInsideOutline({ x: centre.x + Math.cos(angle) * materialPx, y: centre.y + Math.sin(angle) * materialPx }, outline!));
+    };
+    const freeHoles = frame && !usesBoard
+        ? Array.from({ length: frame.holes }, (_, index) => index + 1).filter(hole => !pivotHoles.has(hole))
+            .map(hole => ({ hole, at: groundHolePoint(frame, hole, designPitchMm) }))
+        : [];
+    const fixedParts = new Map<string, { name: string; pins: typeof plan.character.fixedPins }>();
+    plan.character.fixedPins.forEach(pin => {
+        const partId = pin.partIds[0] ?? pin.id;
+        const entry = fixedParts.get(partId) ?? { name: pin.partNames[0] ?? pin.label, pins: [] };
+        entry.pins.push(pin);
+        fixedParts.set(partId, entry);
+    });
+    build.characterPins = [...fixedParts.entries()].flatMap(([partId, { name, pins }]): KitCharacterPinV1[] => {
+        const under = freeHoles.filter(item => underPart(partId, item.at));
+        if (under.length >= 2) return [under[0], under[under.length - 1]].map(({ hole, at }) => ({
+            id: `${partId}:beam-hole-${hole}`, label: `${name} pin`, partId, partName: name,
+            ...scaled(at, scale), groundHole: hole
+        }));
+        return pins.map(pin => ({
+            id: pin.id, label: pin.label, partId, partName: name,
+            ...scaled(kitSceneToMm(pin.scene), scale),
             boardHole: usesBoard ? pin.boardCoordinate : undefined
-        };
+        }));
     });
 
     const parts = new Map<string, KitPartLineV1>();

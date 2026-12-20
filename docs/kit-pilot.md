@@ -1,0 +1,48 @@
+# Kit pilot
+
+Status: pilot, off in every release
+Last refreshed: 2026-12-20
+
+The kit pilot lets a teacher build a MotionCraft design with a classroom kit instead of MotionCraft's printed card parts. The first kits are LEGO® Technic and DazzLinks cardboard beams. The owner chose this pilot on 2026-12-20. Its plan, with the nine decisions and the bench test, is a private planning page; this file records what the code does.
+
+## The flag
+
+The pilot exists only in builds with `VITE_KIT_PILOT=1` (`vite.config.ts` defines `__MOTIONCRAFT_KIT_PILOT__`). The GitHub Pages release (`deploy.yml`) and the class space site (`scripts/build-class-site.mjs`) pin it to `0`. `scripts/check-feedback-boundary.mjs` fails a build without the flag that contains kit views or the kit catalog, and any build in which the define survived.
+
+- Views must test `__MOTIONCRAFT_KIT_PILOT__` itself, so a build without the pilot drops them. Domain code reads `KIT_PILOT_ENABLED` (`utils/kitPilot.ts`), which unit tests and scripts see as on.
+- A build without the pilot refuses kit projects: project files, autosave recovery, earlier versions and class saves all go through `assertReadableProjectKit`, which throws `KIT_PROJECT_UNAVAILABLE`. It never prints MotionCraft parts for a kit design.
+
+## Model
+
+- `utils/kitDefinition.ts`: one `KitDefinition` shape for built-in and teacher kits: hole spacing and strip lengths, the joint (pin, dowel, fastener or bolt; its width and how many parts it holds), gears, an optional board, whether printing is allowed, and part names. `parseKitDefinition` is strict and returns `Fix: …` lines. Capabilities (which mechanisms a kit can build) are derived from its parts, never declared.
+- `utils/kitCatalog.ts`: LEGO Technic (8 mm, liftarms 3 to 15 holes, gears 8/24/40, a pin holds 3 parts) and DazzLinks (unmeasured: hole spacing and dowel width stay 0 until someone measures 10 spaces of a real 11-hole beam). `MotionCraft parts` is derived from the fabrication contract, so there is no second registry.
+- `utils/kitDesignCheck.ts`: checks one mechanism against a kit: whole-hole lengths, strip lengths, one ground beam with collinear fixed pivots, gears the kit has, pins that hold enough parts.
+- `utils/kitBuild.ts`: the kit build, a scaled copy of the 20 mm-grid design: every distance times kit spacing / design spacing (0.4 for LEGO), while widths, holes and pins are the kit's own. One mechanism per kit build, on one ground beam centred on its pivots.
+
+## Saving
+
+A project chooses a kit with the undoable `set_build_kit` action; the project keeps its own copy of the kit in `settings.physicalKit.buildKit`. Kit projects save as portable schema 3, so apps from before kits refuse them as newer; projects without a kit stay schema 2 and byte-identical. A file whose version disagrees with its content, or whose kit does not parse, is refused and the original is unchanged.
+
+## Recommendations and blockers
+
+The kit gates mechanism families before fitting (`kitTypeBlocker`) and checks fitted candidates after (`kitCheckForProjectMechanism`). Cards built only from kit parts come first, then cards that need printed gears (`kitSupport: 'hybrid'`), each group by path score. When the kit removed candidates, the set carries one line (`kitNotice`), such as `No gears in DazzLinks beams`. The same checks reach `validateForFabrication`, so Blueprint shows a kit blocker as `Fix: …` and blocks the download.
+
+## Outputs
+
+- The build plan carries `kitBuild` for every scope of a kit project.
+- Character pieces print at the kit's scale with holes the width of the kit's pins (`buildPlanCharacterPrintLayout`).
+- A part the design fixes in place is pinned to the two free ground-beam holes farthest apart under it, each with a pin radius plus `KIT_PIN_MATERIAL_MM` (2 mm) of card around it; its printed piece gets holes there. Without two such holes the part is fixed at its marks on the layout sheet.
+- `utils/kitLayout.ts` gives the layout sheet in kit millimetres, y down like the screen: the ground beam with numbered holes (used holes in hinge yellow), gears, pins and the motion path in path violet.
+- `utils/kitSheetPdf.ts` writes the kit sheet: build size, the kit parts, what to print, the steps, then the layout sheet at actual size, tiled over Letter pages with a 50 mm check bar on each. Its text is ASCII (`LEGO(R)`, `1x3`) because the PDF writer's Helvetica takes nothing else.
+- A kit project's Build PDF is the kit sheet, then the cut pieces; its assembly PDF is the kit sheet. MotionCraft mechanism pages and guide are never in it.
+
+## Not verified
+
+Nothing here has been built on a bench. Before a class uses the pilot, someone must check, with real parts:
+
+- the DazzLinks hole spacing (about 1 in, from photos) and dowel width; the preset refuses to build until both are measured;
+- that a LEGO pin through a card piece and a liftarm holds, and how the 8-tooth gear attaches;
+- the gear crank (`gear_linkage`) family, which puts two gears six cells apart with no idler while its kinematics assumes they mesh; a kit build copies this, so do not bench-test gear cranks until it is fixed;
+- that DazzLinks character pieces at 1.27× fit on Letter, and that the layout sheet tiles line up when taped.
+
+The Character STL is not scaled to the kit, and the 3D preview still shows MotionCraft parts.

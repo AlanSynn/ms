@@ -247,7 +247,8 @@ export const createBuildPlanV1 = (
         steps: allSteps
     };
     const buildKit = project.settings.physicalKit.buildKit;
-    if (buildKit && scope === 'complete') plan.kitBuild = kitBuildForPlan(plan, buildKit);
+    // Character cut sheets carry it too: their pieces print at the kit's scale with holes for its pins.
+    if (buildKit) plan.kitBuild = kitBuildForPlan(plan, buildKit);
     return cloneSerializable(plan);
 };
 

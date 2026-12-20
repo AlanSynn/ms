@@ -232,6 +232,17 @@ export const buildPlanCharacterPrintLayout = (plan: BuildPlanV1) => {
     const partPaddingMm = 4;
     const kit = plan.profile;
     const pins = [...plan.character.fixedPins, ...plan.character.freePivots];
+    // A kit build is the whole design at the kit's scale, so its character pieces are too, with holes for its pins;
+    // a part pinned to the ground beam also gets holes over its beam holes (kitBuild.characterPins).
+    const kitBuild = plan.kitBuild && plan.kitBuild.scale > 0 && plan.kitBuild.pinHoleMm > 0 ? plan.kitBuild : undefined;
+    const beamHolesOf = (partId: string): Point[] => (kitBuild?.characterPins ?? [])
+        .filter(pin => pin.partId === partId && pin.groundHole !== undefined)
+        .map(pin => ({ x: (pin.xMm / kitBuild!.scale) * SCENE_PX_PER_MM, y: (pin.yMm / kitBuild!.scale) * SCENE_PX_PER_MM }));
+    const withBeamHoles = (partId: string, design: Point[]) => {
+        // A beam hole on a design hole is that hole: one hole, not two overlapping ones.
+        const sameHole = ((kitBuild?.pinHoleMm ?? 0) / (kitBuild?.scale || 1)) * SCENE_PX_PER_MM;
+        return [...design, ...beamHolesOf(partId).filter(hole => design.every(point => Math.hypot(point.x - hole.x, point.y - hole.y) >= sameHole))];
+    };
     const rawParts = [...plan.character.parts, ...(plan.objects?.parts ?? [])].flatMap(part => {
         if (part.outline.length < 3) return [];
         const toRawMm = (point: Point) => ({
@@ -242,9 +253,9 @@ export const buildPlanCharacterPrintLayout = (plan: BuildPlanV1) => {
         return [{
             part,
             outlineRawMm,
-            holeRawMm: pins
+            holeRawMm: withBeamHoles('sourcePartId' in part ? part.sourcePartId : '', pins
                 .filter(pin => 'sourcePartId' in part && pin.partIds.includes(part.sourcePartId))
-                .map(pin => toRawMm(pin.scene)),
+                .map(pin => pin.scene)).map(toRawMm),
             bounds: buildPlanPrintBounds(outlineRawMm)
         }];
     });
@@ -302,15 +313,15 @@ export const buildPlanCharacterPrintLayout = (plan: BuildPlanV1) => {
         }
         return packed;
     };
-    const scale = 1;
+    const scale = kitBuild?.scale ?? 1;
     const parts = packAtScale(scale);
-    if (!parts) throw new Error('Character part exceeds the printable Letter area at 100% scale.');
+    if (!parts) throw new Error(`Character part exceeds the printable Letter area at ${Math.round(scale * 100)}% scale.`);
     return {
         parts,
         pageCount: Math.max(1, parts.reduce((count, part) => Math.max(count, part.pageIndex + 1), 1)),
         scale,
         partPaddingMm,
-        holeRadiusMm: Math.max(0.5, (kit.holeDiameterMm / 2) * scale)
+        holeRadiusMm: kitBuild ? kitBuild.pinHoleMm / 2 : Math.max(0.5, (kit.holeDiameterMm / 2) * scale)
     };
 };
 

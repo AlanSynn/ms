@@ -1,0 +1,135 @@
+import assert from 'node:assert/strict';
+import { PDFDocument } from 'pdf-lib';
+
+import { createPaintedBlueprintPackage } from '../runtime/blueprint/blueprintPaintedPackage';
+import type { Point } from '../types';
+import { createBuildPlanV1 } from '../utils/buildPlan';
+import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
+import type { KitDefinition } from '../utils/kitDefinition';
+import { kitLayoutForPlan } from '../utils/kitLayout';
+import {
+    KIT_SHEET_CHECK_BAR_MM,
+    KIT_SHEET_TILE_AREA_MM,
+    kitPdfText,
+    kitSheetLines,
+    kitSheetPagePoint,
+    kitSheetTiles,
+    makeKitSheetPdf
+} from '../utils/kitSheetPdf';
+import { createFabricationPackage } from '../utils/fabrication';
+import { pdfBytes } from '../utils/pdfDownload';
+import { applyProjectAction, createLessonProject } from '../utils/project';
+import { LETTER_PDF_PAGE, PDF_POINTS_PER_MM, num } from '../utils/simplePdf';
+
+// Measured stand-ins: the DazzLinks preset stays unmeasured until a ruler check.
+const DAZZLINKS: KitDefinition = {
+    ...DAZZLINKS_BEAMS,
+    holes: { made: 'ready', pitchMm: 25.4, strips: [5, 11] },
+    joint: { ...DAZZLINKS_BEAMS.joint, widthMm: 6.35 }
+};
+const planFor = (lesson: 'waving-arm' | 'spin-gears' | 'head-bob', kit: KitDefinition) =>
+    createBuildPlanV1(applyProjectAction(createLessonProject(lesson), { type: 'set_build_kit', kit }));
+const close = (actual: number, expected: number, message: string) =>
+    assert(Math.abs(actual - expected) < 1e-3, `${message}: ${actual} != ${expected}`);
+const distance = (a: { xMm: number; yMm: number }, b: { xMm: number; yMm: number }) => Math.hypot(a.xMm - b.xMm, a.yMm - b.yMm);
+
+// The layout sheet is the kit build in kit millimetres: beam holes a hole spacing apart, used holes marked.
+const lego = planFor('waving-arm', LEGO_TECHNIC);
+const layout = kitLayoutForPlan(lego);
+assert(layout?.beam, 'a buildable LEGO project has a layout with its ground beam');
+assert.equal(layout.pitchMm, 8);
+assert.equal(layout.holeDiameterMm, LEGO_TECHNIC.joint.widthMm, 'holes are drawn the size of the kit pins');
+assert.equal(layout.beam.holes.length, 15);
+assert.deepEqual(layout.beam.holes.filter(hole => hole.used).map(hole => hole.number), [4, 12], 'the pivots use holes 4 and 12');
+layout.beam.holes.slice(1).forEach((hole, index) => close(distance(hole, layout.beam!.holes[index]), 8, `hole ${hole.number} spacing`));
+close(layout.beam.lengthMm, 14 * 8 + 8, 'the strip reaches half a hole spacing past its end holes');
+assert.deepEqual(layout.characterPins.map(pin => [pin.partName, pin.groundHole]), [['Torso', 8], ['Torso', 11]]);
+for (const pin of layout.characterPins) {
+    const hole = layout.beam.holes[(pin.groundHole ?? 0) - 1];
+    close(distance(pin, hole), 0, `${pin.id} sits on its beam hole`);
+}
+const motion = lego.motions.find(item => item.id === layout.paths[0]?.id);
+assert(motion, 'the path drawn is the plan motion of the built mechanism');
+close(layout.paths[0].pointsMm[5].x, motion.pointsMm[5].x * 0.4, 'path x at kit scale');
+close(layout.paths[0].pointsMm[5].y, motion.pointsMm[5].y * 0.4, 'path y at kit scale');
+const { frame } = layout;
+const inFrame = (point: Point, reach = 0) => point.x - reach >= frame.xMm && point.x + reach <= frame.xMm + frame.widthMm
+    && point.y - reach >= frame.yMm && point.y + reach <= frame.yMm + frame.heightMm;
+assert(layout.beam.holes.every(hole => inFrame({ x: hole.xMm, y: hole.yMm }, layout.pitchMm / 2)), 'the frame holds the whole beam');
+assert([...layout.joints, ...layout.characterPins].every(mark => inFrame({ x: mark.xMm, y: mark.yMm })), 'the frame holds every pin');
+assert(layout.paths.every(path => path.pointsMm.every(point => inFrame(point))), 'the frame holds the path');
+const spin = kitLayoutForPlan(planFor('spin-gears', LEGO_TECHNIC));
+assert.equal(spin?.gears.length, 2, 'spin gears draws its two gears');
+assert(spin.gears.every(gear => gear.xMm - gear.pitchRadiusMm >= spin.frame.xMm && gear.xMm + gear.pitchRadiusMm <= spin.frame.xMm + spin.frame.widthMm), 'the frame holds the gears');
+
+// Only a buildable kit build has a layout sheet.
+assert.equal(kitLayoutForPlan(createBuildPlanV1(createLessonProject('waving-arm'))), undefined, 'no kit, no layout');
+const blocked = planFor('head-bob', LEGO_TECHNIC);
+assert(blocked.kitBuild?.blockers.length, 'the cam lesson is blocked with LEGO');
+assert.equal(kitLayoutForPlan(blocked), undefined);
+assert.equal(makeKitSheetPdf(blocked), undefined, 'a blocked kit build has no kit sheet');
+
+// Tiles: LEGO fits one page; DazzLinks takes equal tiles that cover the frame and fit the printable area.
+const legoTiles = kitSheetTiles(layout);
+assert.equal(legoTiles.length, 1);
+const dazzlinks = planFor('waving-arm', DAZZLINKS);
+const dazzlinksLayout = kitLayoutForPlan(dazzlinks);
+assert(dazzlinksLayout);
+const tiles = kitSheetTiles(dazzlinksLayout);
+assert(tiles.length > 1, 'the DazzLinks layout is larger than a page');
+for (const tile of tiles) {
+    assert(tile.widthMm <= KIT_SHEET_TILE_AREA_MM.width + 1e-9 && tile.heightMm <= KIT_SHEET_TILE_AREA_MM.height + 1e-9, 'a tile fits the printable area');
+    const corners = [kitSheetPagePoint(tile, { x: tile.xMm, y: tile.yMm }), kitSheetPagePoint(tile, { x: tile.xMm + tile.widthMm, y: tile.yMm + tile.heightMm })];
+    assert(corners.every(corner => corner.x >= 0 && corner.x <= LETTER_PDF_PAGE.width && corner.y >= 0 && corner.y <= LETTER_PDF_PAGE.height), 'a tile stays on its page');
+}
+close(tiles.reduce((sum, tile) => sum + tile.widthMm * tile.heightMm, 0), dazzlinksLayout.frame.widthMm * dazzlinksLayout.frame.heightMm, 'tiles cover the frame');
+const last = tiles[tiles.length - 1];
+close(last.xMm + last.widthMm, dazzlinksLayout.frame.xMm + dazzlinksLayout.frame.widthMm, 'the last tile ends at the frame edge');
+close(last.yMm + last.heightMm, dazzlinksLayout.frame.yMm + dazzlinksLayout.frame.heightMm, 'the last tile ends at the frame bottom');
+
+// Actual size, flipped once: layout y runs down like the screen, PDF y runs up.
+const origin = kitSheetPagePoint(legoTiles[0], { x: 0, y: 0 });
+const lowerRight = kitSheetPagePoint(legoTiles[0], { x: 10, y: 10 });
+close(lowerRight.x - origin.x, 10 * PDF_POINTS_PER_MM, '10 mm right is 10 mm on paper');
+close(origin.y - lowerRight.y, 10 * PDF_POINTS_PER_MM, '10 mm down the layout is 10 mm down the page');
+
+// The PDF: ASCII for its Helvetica, the parts, print list and steps first, then one page per tile with the check bar.
+assert.equal(kitPdfText('LEGO® Technic Liftarm 1×3 – Café'), 'LEGO(R) Technic Liftarm 1x3 - Cafe');
+const pdf = makeKitSheetPdf(lego);
+assert(pdf && /^[\x00-\x7f]*$/.test(pdf), 'the kit sheet is plain ASCII');
+assert.match(pdf, /\/Type \/Pages \/Kids \[[^\]]+\] \/Count 2 /, 'one summary page and one layout page');
+for (const text of [
+    'Build size 112 x 112 mm',
+    'LEGO\\(R\\) Technic parts',
+    '1 x Liftarm 1x3 \\(32523\\)',
+    '5 x Pin without Friction Ridges \\(3673\\)',
+    '14 cut pieces at 40%, with 4.8 mm pin holes',
+    'Layout sheet: 1 page',
+    '8. Fix the character: Pin Torso to ground-beam holes 8 and 11.',
+    'Waving arm / LEGO\\(R\\) Technic / layout sheet'
+]) assert(pdf.includes(text), `the kit sheet says ${text}`);
+const left = 12 * PDF_POINTS_PER_MM;
+const barY = left + 6;
+assert(pdf.includes(`${num(left)} ${num(barY)} m ${num(left + KIT_SHEET_CHECK_BAR_MM * PDF_POINTS_PER_MM)} ${num(barY)} l S`), 'the check bar is 50 mm long');
+assert(kitSheetLines(dazzlinks, tiles.length).includes(`  Layout sheet: ${tiles.length} pages to tape together`));
+const printedGears = planFor('spin-gears', DAZZLINKS);
+const printedLines = kitSheetLines(printedGears, 1);
+assert(printedGears.kitBuild?.printed.length, 'DazzLinks prints the lesson gears');
+for (const part of printedGears.kitBuild.printed) assert(printedLines.includes(`  ${part.quantity} x ${part.name}, ${part.centerHoleMm} mm center hole`));
+assert.match(makeKitSheetPdf(dazzlinks) ?? '', new RegExp(`/Count ${1 + tiles.length} `), 'DazzLinks adds a page per tile');
+
+// The Build PDF of a kit project is the kit sheet and the cut pieces, never MotionCraft mechanism pages or guide.
+const rgbaPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR4nGP4z8DwHwyBNBAwMAAARssH+dQXp8kAAAAASUVORK5CYII=';
+const pageCount = async (pdf: string | undefined) => (await PDFDocument.load(pdfBytes(pdf ?? ''))).getPageCount();
+const legoProject = applyProjectAction(createLessonProject('waving-arm'), { type: 'set_build_kit', kit: LEGO_TECHNIC });
+const legoPackage = await createPaintedBlueprintPackage(createFabricationPackage(legoProject), legoProject, { rasterize: async () => rgbaPng });
+assert(legoPackage.kitSheetPdf?.includes('LEGO\\(R\\) Technic parts'), 'a kit package carries its kit sheet');
+const kitSheetPages = await pageCount(legoPackage.kitSheetPdf);
+assert.equal(await pageCount(legoPackage.buildPacketPdf), kitSheetPages + await pageCount(legoPackage.customPartsPdf), 'Build PDF: kit sheet, then cut pieces');
+assert.equal(await pageCount(legoPackage.assemblyGuidePdf), kitSheetPages, 'the assembly PDF is the kit sheet');
+const plainProject = createLessonProject('waving-arm');
+const plainPackage = await createPaintedBlueprintPackage(createFabricationPackage(plainProject), plainProject, { rasterize: async () => rgbaPng });
+assert(!('kitSheetPdf' in plainPackage), 'a project without a kit has no kit sheet');
+assert(await pageCount(plainPackage.buildPacketPdf) > await pageCount(plainPackage.customPartsPdf), 'without a kit the Build PDF keeps its mechanism pages');
+
+console.log('kit sheet ok: layout in kit millimetres, frame, tiles, actual size, y flip, ASCII text, parts, steps, check bar and the kit Build PDF');

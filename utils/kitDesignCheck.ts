@@ -142,6 +142,12 @@ export const groundHoleFor = (frame: GroundFrame | undefined, point: Point, desi
     return Math.abs(across) <= within && Math.abs(along - Math.round(along)) <= within && hole >= 1 && hole <= frame.holes ? hole : undefined;
 };
 
+/** Design point of a ground-beam hole (1-based): the inverse of `groundHoleFor`. */
+export const groundHolePoint = (frame: GroundFrame, hole: number, designPitchMm: number): Point => {
+    const along = (hole - 1 - frame.offset) * designPitchMm;
+    return { x: frame.origin.x + frame.axis.x * along, y: frame.origin.y + frame.axis.y * along };
+};
+
 export const stripName = (kit: KitDefinition, holes: number) => kit.names?.strip?.[String(holes)] ?? `${holes}-hole beam`;
 export const gearName = (kit: KitDefinition, teeth: number) => kit.names?.gear?.[String(teeth)] ?? `${teeth}-tooth gear`;
 const GENERIC_JOINT_NAMES: Record<KitDefinition['joint']['kind'], string> = { fastener: 'Paper fastener', pin: 'Pin', dowel: 'Dowel', bolt: 'Bolt and nut' };
