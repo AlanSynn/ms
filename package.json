@@ -24,7 +24,7 @@
     "test:bundle-budget": "bun scripts/check-browser-bundle.mjs",
     "build:class-site": "bun --no-env-file scripts/build-class-site.mjs",
     "test:browser:class": "VITE_CLASS_SPACE=1 VITE_FEEDBACK_ENDPOINT=\"${VITE_FEEDBACK_ENDPOINT:-https://feedback-relay.invalid/feedback}\" bun run build:e2e && env -u NO_COLOR CLASS_SPACE_E2E=1 PLAYWRIGHT_SERVER=preview PLAYWRIGHT_PORT=5176 playwright test tests/browser/class-space.spec.ts tests/browser/class-teacher.spec.ts",
-    "test:browser:kit": "VITE_FEEDBACK_ENDPOINT=\"${VITE_FEEDBACK_ENDPOINT:-https://feedback-relay.invalid/feedback}\" bun run build:e2e && env -u NO_COLOR PLAYWRIGHT_SERVER=preview PLAYWRIGHT_PORT=5177 playwright test tests/browser/kit-pilot.spec.ts tests/browser/kit-dialog.spec.ts",
+    "test:browser:kit": "VITE_FEEDBACK_ENDPOINT=\"${VITE_FEEDBACK_ENDPOINT:-https://feedback-relay.invalid/feedback}\" bun run build:e2e && env -u NO_COLOR PLAYWRIGHT_SERVER=preview PLAYWRIGHT_PORT=5177 playwright test tests/browser/kit-pilot.spec.ts tests/browser/kit-dialog.spec.ts tests/browser/kit-build-with.spec.ts tests/browser/kit-views.spec.ts tests/browser/modal-shortcuts.spec.ts",
     "test:browser:kit-off": "VITE_KIT_PILOT=0 VITE_FEEDBACK_ENDPOINT=\"${VITE_FEEDBACK_ENDPOINT:-https://feedback-relay.invalid/feedback}\" bun run build:e2e && env -u NO_COLOR KIT_PILOT_E2E=0 PLAYWRIGHT_SERVER=preview PLAYWRIGHT_PORT=5177 playwright test tests/browser/kit-pilot.spec.ts tests/browser/kit-dialog.spec.ts",
     "test:no-image-recognition": "bun scripts/check-no-image-recognition.mjs --all",
     "build:dmg": "bun scripts/with-rustup-cargo.mjs tauri build --bundles dmg",
