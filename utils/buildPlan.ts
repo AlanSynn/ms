@@ -90,7 +90,8 @@ const buildSourceProjection = (
             return [[id, buildObject]];
         }))
         : {};
-    const mechanisms = scope === 'complete'
+    // A kit project's character pieces take ground-beam holes from its mechanism, so its character digest covers them.
+    const mechanisms = scope === 'complete' || project.settings.physicalKit.buildKit
         ? activeMechanismsForBuild(project).map(mechanism => {
             const { foundryExport: _foundryExport, ...buildMechanism } = mechanism;
             return buildMechanism;
@@ -247,8 +248,15 @@ export const createBuildPlanV1 = (
         steps: allSteps
     };
     const buildKit = project.settings.physicalKit.buildKit;
-    // Character cut sheets carry it too: their pieces print at the kit's scale with holes for its pins.
-    if (buildKit) plan.kitBuild = kitBuildForPlan(plan, buildKit);
+    // Character cut sheets carry it too: their pieces print at the kit's scale with holes for its pins, the
+    // ground-beam pins taken from the complete plan, so Character outlines match the Build PDF.
+    if (buildKit) {
+        const kitBuild = kitBuildForPlan(plan, buildKit);
+        plan.kitBuild = scope === 'complete' ? kitBuild : {
+            ...kitBuild,
+            characterPins: createBuildPlanV1(project, { ...options, scope: 'complete' }).kitBuild?.characterPins ?? []
+        };
+    }
     return cloneSerializable(plan);
 };
 

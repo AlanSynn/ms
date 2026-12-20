@@ -4,7 +4,7 @@ import { PDFDocument } from 'pdf-lib';
 import { createPaintedBlueprintPackage } from '../runtime/blueprint/blueprintPaintedPackage';
 import type { Point } from '../types';
 import { createBuildPlanV1 } from '../utils/buildPlan';
-import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
+import { DAZZLINKS_BEAMS, LEGO_TECHNIC, MOTIONCRAFT_PARTS } from '../utils/kitCatalog';
 import type { KitDefinition } from '../utils/kitDefinition';
 import { kitLayoutForPlan } from '../utils/kitLayout';
 import { FABRICATION_GEAR_SPECS } from '../utils/fabricationContract';
@@ -80,6 +80,23 @@ const blocked = planFor('head-bob', LEGO_TECHNIC);
 assert(blocked.kitBuild?.blockers.length, 'the cam lesson is blocked with LEGO');
 assert.equal(kitLayoutForPlan(blocked), undefined);
 assert.equal(makeKitSheetPdf(blocked), undefined, 'a blocked kit build has no kit sheet');
+
+// A kit project without a mechanism builds its character alone: it is not blocked, there is nothing to place,
+// so there is no layout sheet, and the kit sheet is its summary page with no empty sections.
+const characterAlone = applyProjectAction({ ...createLessonProject('waving-arm'), mechanisms: [] }, { type: 'set_build_kit', kit: LEGO_TECHNIC });
+const characterAlonePlan = createBuildPlanV1(characterAlone);
+assert.deepEqual(characterAlonePlan.kitBuild?.blockers, [], 'a character alone is not blocked');
+assert(characterAlonePlan.motions.length, 'the fixture keeps its drawn path');
+assert.equal(kitLayoutForPlan(characterAlonePlan), undefined, 'a path alone is nothing to place');
+const pathless = applyProjectAction({ ...createLessonProject('waving-arm'), mechanisms: [], paths: {} }, { type: 'set_build_kit', kit: LEGO_TECHNIC });
+assert.equal(kitLayoutForPlan(createBuildPlanV1(pathless)), undefined, 'no marks at all, no layout sheet');
+assert.deepEqual(kitSheetLines(characterAlonePlan, 0), ['Build size 112 x 112 mm', '', 'Print', '  14 cut pieces at 40%, with 4.8 mm pin holes']);
+const characterAlonePdf = makeKitSheetPdf(characterAlonePlan);
+assert.match(characterAlonePdf ?? '', /\/Count 1 /, 'the kit sheet is its summary page');
+assert(!/NaN|Infinity/.test(characterAlonePdf ?? ''), 'no page with numbers that are not numbers');
+// A board kit lays no ground beam, so its layout page does not ask for one.
+const boardPdf = makeKitSheetPdf(planFor('waving-arm', MOTIONCRAFT_PARTS)) ?? '';
+assert(boardPdf.includes('layout sheet') && !boardPdf.includes('Lay the ground beam'), 'a board kit\'s layout page asks for no ground beam');
 
 // Tiles: LEGO fits one page; DazzLinks takes equal tiles that cover the frame and fit the printable area.
 const legoTiles = kitSheetTiles(layout);
@@ -211,5 +228,9 @@ const plainProject = createLessonProject('waving-arm');
 const plainPackage = await createPaintedBlueprintPackage(createFabricationPackage(plainProject), plainProject, { rasterize: async () => rgbaPng });
 assert(!('kitSheetPdf' in plainPackage), 'a project without a kit has no kit sheet');
 assert(await pageCount(plainPackage.buildPacketPdf) > await pageCount(plainPackage.customPartsPdf), 'without a kit the Build PDF keeps its mechanism pages');
+// A character alone packages too: the kit sheet's summary page, then the cut pieces.
+const alonePackage = await createPaintedBlueprintPackage(createFabricationPackage(characterAlone), characterAlone, { rasterize: async () => rgbaPng });
+assert.equal(await pageCount(alonePackage.kitSheetPdf), 1);
+assert.equal(await pageCount(alonePackage.buildPacketPdf), 1 + await pageCount(alonePackage.customPartsPdf), 'Build PDF: the summary, then cut pieces');
 
 console.log('kit sheet ok: layout in kit millimetres, frame, tiles, actual size, y flip, ASCII text, parts, steps, check bar, printed gear pages and the kit Build PDF');

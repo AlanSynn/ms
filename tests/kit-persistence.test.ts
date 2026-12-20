@@ -9,6 +9,7 @@ import { createVersionedProjectBlob, readPortableProjectBundle } from '../runtim
 import type { VersionArchive } from '../runtime/versions/versionTypes';
 import { buildPlanSourceDigest, createBuildPlanV1, stableBuildPlanJson } from '../utils/buildPlan';
 import { createFabricationPackage } from '../utils/fabrication';
+import { buildPlanCharacterPrintLayout } from '../utils/fabricationCustomParts';
 import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
 import type { KitDefinition } from '../utils/kitDefinition';
 import { KIT_PILOT_ENABLED } from '../utils/kitPilot';
@@ -165,6 +166,18 @@ assert.equal(plan.kitBuild?.kit.id, LEGO_TECHNIC.id);
 assert.deepEqual(plan.kitBuild?.blockers, []);
 assert(plan.kitBuild?.steps.length, 'a buildable kit project has kit steps');
 assert.equal(createBuildPlanV1(legoProject, { scope: 'character' }).kitBuild?.scale, 0.4, 'character cut sheets carry the kit scale');
+// Character outlines match the Build PDF: the character plan pins the torso to the same ground-beam holes.
+const characterPlan = createBuildPlanV1(legoProject, { scope: 'character' });
+const pinsOf = (build: typeof plan.kitBuild) => (build?.characterPins ?? []).map(pin => [pin.partName, pin.groundHole, pin.xMm, pin.yMm]);
+assert.deepEqual(pinsOf(characterPlan.kitBuild), pinsOf(plan.kitBuild), 'the character plan carries the ground-beam pins');
+assert.deepEqual(pinsOf(characterPlan.kitBuild).map(pin => pin.slice(0, 2)), [['Torso', 8], ['Torso', 11]]);
+const holesOf = (buildPlan: typeof plan) => buildPlanCharacterPrintLayout(buildPlan).parts.find(part => part.part.name === 'Torso')?.holeMm.length;
+assert.equal(holesOf(characterPlan), holesOf(plan), 'the character outlines punch the torso where the Build PDF does');
+// Its digest follows the mechanism the pins come from, for kit projects only.
+const movedGround = withKit({ ...lesson, mechanisms: lesson.mechanisms.map(mechanism => ({ ...mechanism, anchorY: (mechanism.anchorY ?? 0) + 40 })) }, LEGO_TECHNIC);
+assert.notEqual(buildPlanSourceDigest(movedGround, 'character'), buildPlanSourceDigest(legoProject, 'character'), 'a kit project\'s character digest covers its mechanism');
+const movedPlain = { ...lesson, mechanisms: lesson.mechanisms.map(mechanism => ({ ...mechanism, anchorY: (mechanism.anchorY ?? 0) + 40 })) };
+assert.equal(buildPlanSourceDigest(movedPlain, 'character'), buildPlanSourceDigest(lesson, 'character'), 'without a kit the character digest ignores mechanisms');
 assert.equal(stableBuildPlanJson(createBuildPlanV1(legoProject)), stableBuildPlanJson(plan), 'the kit build is deterministic');
 
 console.log('kit persistence ok: schema 2 files unchanged, kit projects save and store as version 3, mismatched or unusable kits refused');

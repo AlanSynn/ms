@@ -83,30 +83,28 @@ export const kitSheetGearPlacements = (plan: BuildPlanV1) => plan.kitBuild
     : [];
 const pageCount = (placements: readonly KitGearPlacementV1[]) => Math.max(0, ...placements.map(placement => placement.page));
 
-/** The first pages: build size, the kit parts, what to print, and the steps. */
+/** The first pages: build size, the kit parts, what to print, and the steps; a section with nothing in it is left out. */
 export const kitSheetLines = (plan: BuildPlanV1, tileCount: number): string[] => {
     const build = plan.kitBuild;
     if (!build) return [];
     const pieces = plan.character.parts.length + (plan.objects?.parts.length ?? 0);
     const percent = Math.round(build.scale * 100);
     const gearPages = pageCount(kitSheetGearPlacements(plan));
-    return [
-        `Build size ${build.buildSizeMm.width} x ${build.buildSizeMm.height} mm`,
-        '',
-        `${build.kit.name} parts`,
-        ...build.parts.map(part => `  ${part.quantity} x ${part.name}`),
-        '',
-        'Print',
+    const print = [
         ...(pieces ? [`  ${pieces} cut pieces at ${percent}%, with ${build.pinHoleMm} mm pin holes`] : []),
         ...build.printed.map(part => `  ${part.quantity} x ${part.name}`),
-        `  Layout sheet: ${tileCount === 1 ? '1 page' : `${tileCount} pages to tape together`}`,
-        ...(gearPages ? [`  Gear sheet: ${gearPages === 1 ? '1 page' : `${gearPages} pages`}, every hole ${build.pinHoleMm} mm across`] : []),
-        '',
-        'Steps',
-        ...build.steps.map(step => `  ${step.order}. ${step.label}: ${step.instruction}`),
-        '',
-        `Print at 100% (actual size). The bar on each ${gearPages ? 'layout and gear page' : 'layout page'} must measure ${KIT_SHEET_CHECK_BAR_MM} mm.`
+        ...(tileCount ? [`  Layout sheet: ${tileCount === 1 ? '1 page' : `${tileCount} pages to tape together`}`] : []),
+        ...(gearPages ? [`  Gear sheet: ${gearPages === 1 ? '1 page' : `${gearPages} pages`}, every hole ${build.pinHoleMm} mm across`] : [])
     ];
+    const scaledPages = [...(tileCount ? ['layout'] : []), ...(gearPages ? ['gear'] : [])].join(' and ');
+    const sections = [
+        [`Build size ${build.buildSizeMm.width} x ${build.buildSizeMm.height} mm`],
+        build.parts.length ? [`${build.kit.name} parts`, ...build.parts.map(part => `  ${part.quantity} x ${part.name}`)] : [],
+        print.length ? ['Print', ...print] : [],
+        build.steps.length ? ['Steps', ...build.steps.map(step => `  ${step.order}. ${step.label}: ${step.instruction}`)] : [],
+        scaledPages ? [`Print at 100% (actual size). The bar on each ${scaledPages} page must measure ${KIT_SHEET_CHECK_BAR_MM} mm.`] : []
+    ].filter(section => section.length);
+    return sections.flatMap((section, index) => (index ? ['', ...section] : section));
 };
 
 const INK = hexRgb(HINGE_COLORS.ring);
@@ -226,9 +224,9 @@ const tilePage = (layout: KitLayoutV1, tile: KitSheetTileV1, title: string) => {
     const left = LEFT;
     const barY = BAR_Y;
     return [
-        ...kitSheetPageHeader(`${title} / layout sheet`, tile.count === 1
-            ? 'Lay the ground beam on its outline. Yellow holes take pins.'
-            : `Page ${tile.index} of ${tile.count}: row ${tile.row}, column ${tile.column}. Cut on the dashed line and tape pages edge to edge.`),
+        ...kitSheetPageHeader(`${title} / layout sheet`, tile.count > 1
+            ? `Page ${tile.index} of ${tile.count}: row ${tile.row}, column ${tile.column}. Cut on the dashed line and tape pages edge to edge.`
+            : layout.beam ? 'Lay the ground beam on its outline. Yellow holes take pins.' : 'Yellow marks take pins.'),
         'q',
         `${num(corner.x)} ${num(corner.y - height)} ${num(width)} ${num(height)} re W n`,
         ...beamCommands(layout, at),
@@ -275,18 +273,18 @@ const gearPage = (placements: readonly KitGearPlacementV1[], page: number, pages
     ].join('\n');
 };
 
-/** The kit sheet PDF, or nothing when the plan has no buildable kit build. */
+/** The kit sheet PDF, or nothing when the plan has no buildable kit build. Without a layout it is the summary alone. */
 export const makeKitSheetPdf = (plan: BuildPlanV1): string | undefined => {
+    if (!plan.kitBuild || plan.kitBuild.blockers.length) return undefined;
     const layout = kitLayoutForPlan(plan);
-    if (!layout || !plan.kitBuild) return undefined;
     const title = `${plan.projectName} / ${plan.kitBuild.kit.name}`;
-    const tiles = kitSheetTiles(layout);
+    const tiles = layout ? kitSheetTiles(layout) : [];
     const gears = kitSheetGearPlacements(plan);
     const gearPages = pageCount(gears);
     const summary = makeSimplePdfPageContents(kitPdfText(title), kitSheetLines(plan, tiles.length).map(kitPdfText));
     return makePdfDocument([
         ...summary,
-        ...tiles.map(tile => tilePage(layout, tile, title)),
+        ...(layout ? tiles.map(tile => tilePage(layout, tile, title)) : []),
         ...Array.from({ length: gearPages }, (_, index) => gearPage(gears.filter(gear => gear.page === index + 1), index + 1, gearPages, title))
     ], LETTER_PDF_PAGE, { title: kitPdfText(`${title} kit sheet`) });
 };

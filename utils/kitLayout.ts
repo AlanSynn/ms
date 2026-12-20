@@ -33,7 +33,7 @@ export const KIT_LAYOUT_LABEL_ROOM_MM = 24;
 
 const round = (value: number) => Number(value.toFixed(3));
 
-/** Only a buildable kit build has a layout sheet. */
+/** Only a buildable kit build with something to place on the ground has a layout sheet; a path alone is not. */
 export const kitLayoutForPlan = (plan: BuildPlanV1): KitLayoutV1 | undefined => {
     const build = plan.kitBuild;
     if (!build || build.blockers.length || !(build.pitchMm > 0)) return undefined;
@@ -76,6 +76,7 @@ export const kitLayoutForPlan = (plan: BuildPlanV1): KitLayoutV1 | undefined => 
         .filter(joint => joint.role === 'ground')
         .map(joint => ({ id: joint.id, label: joint.label, xMm: joint.xMm, yMm: joint.yMm }));
     const characterPins = build.characterPins.map(pin => ({ id: pin.id, partName: pin.partName, xMm: pin.xMm, yMm: pin.yMm, groundHole: pin.groundHole }));
+    if (!beam && !gears.length && !pivots.length && !characterPins.length) return undefined;
     // The character is cut, not drawn, so the frame holds the marks and not the whole design area.
     const extents: Array<{ x: number; y: number; r: number }> = [
         ...(beam ? [beam.startMm, beam.endMm].map(point => ({ ...point, r: pitch / 2 + (beam?.widthMm ?? 0) / 2 })) : []),
@@ -88,6 +89,7 @@ export const kitLayoutForPlan = (plan: BuildPlanV1): KitLayoutV1 | undefined => 
     const top = Math.min(...extents.map(item => item.y - item.r)) - room;
     const right = Math.max(...extents.map(item => item.x + item.r)) + room;
     const bottom = Math.max(...extents.map(item => item.y + item.r)) + room;
+    if (![left, top, right, bottom].every(Number.isFinite)) return undefined;
     return {
         kitName: build.kit.name,
         pitchMm: pitch,
