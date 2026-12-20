@@ -290,8 +290,9 @@ export const BlueprintExport = ({
             data-testid="blueprint-canvas-preview"
             data-visual-level="canonical-build-plan"
           >
-            {__MOTIONCRAFT_KIT_PILOT__ && buildPlan.kitBuild && !buildPlan.kitBuild.blockers.length ? (
-              // A kit build shows its layout sheet: what the kit sheet PDF prints at actual size.
+            {__MOTIONCRAFT_KIT_PILOT__ && buildPlan.kitBuild ? (
+              // A kit build shows its layout sheet, what the kit sheet PDF prints at actual size, or its
+              // blockers; never MotionCraft's own board build in its place.
               <KitLayoutView plan={buildPlan} testId="blueprint-kit-layout" />
             ) : (
               <>

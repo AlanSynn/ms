@@ -15,6 +15,7 @@ import { downloadText } from "../../../utils/project";
 import { downloadPdf } from "../../../utils/pdfDownload";
 import { makeKitSheetPdf } from "../../../utils/kitSheetPdf";
 import { KitBuildSummary } from "./KitBuildSummary";
+import { kitSpotLine } from "./kitSpot";
 import { StageLeftSummary } from "../stageLayout";
 import { ContextHelp } from "../../ui/ContextHelp";
 import { kitBuildMechanismId, type BuildPlanV1 } from "../../../utils/buildPlan";
@@ -69,6 +70,8 @@ export const BlueprintControlPanel = ({
   // With an outside kit the kit sheet replaces MotionCraft's mechanism drawing and STL (docs/kit-pilot.md).
   const kitBuild = __MOTIONCRAFT_KIT_PILOT__ ? buildPlan.kitBuild : undefined;
   const kitMechanismId = kitBuild ? kitBuildMechanismId(buildPlan) : undefined;
+  // The sheet prints the layout, so a kit build that is blocked or has no mechanism has none to print.
+  const kitSheetReady = Boolean(kitBuild && !kitBuild.blockers.length && kitMechanismId);
   const downloadKitSheet = () => {
     const pdf = makeKitSheetPdf(buildPlan);
     if (kitBuild && pdf) downloadPdf(`${kitBuild.kit.id}-kit-sheet.pdf`, pdf);
@@ -215,7 +218,7 @@ export const BlueprintControlPanel = ({
             <div className="ok">Ready.</div>
           )}
         </div>
-        {kitBuild && <KitBuildSummary plan={buildPlan} />}
+        {kitBuild && <KitBuildSummary plan={buildPlan} onAddMechanism={() => goStage("foundry")} />}
         <div className="mt-5 grid gap-2">
           {piecesOnly && (
             <button
@@ -250,7 +253,7 @@ export const BlueprintControlPanel = ({
               className="btn-secondary justify-start"
               data-testid="blueprint-kit-sheet"
               data-kit-pilot="kit-sheet"
-              disabled={!!validation.errors.length || packageStatus === "running"}
+              disabled={!kitSheetReady || !!validation.errors.length || packageStatus === "running"}
               onClick={downloadKitSheet}
             >
               Kit sheet PDF
@@ -354,8 +357,8 @@ export const BlueprintControlPanel = ({
                   {recipeTitle(recipe)}
                 </div>
                 <div className="text-sm text-slate-600">
-                  {(recipe.outputBindings.map(binding => binding.targetName).filter(Boolean).join(", ") || recipe.targetPartName || recipe.targetSceneObjectName || "No target")} / {kitBuild && kitMechanismId === recipe.mechanismId && kitBuild.ground?.kind === "beam"
-                    ? `Ground holes ${kitBuild.ground.usedHoles.join(", ")}`
+                  {(recipe.outputBindings.map(binding => binding.targetName).filter(Boolean).join(", ") || recipe.targetPartName || recipe.targetSceneObjectName || "No target")} / {kitBuild && (kitBuild.blockers.length || kitMechanismId === recipe.mechanismId)
+                    ? kitSpotLine(kitBuild)
                     : `Board ${fabricationBoardCoordinateCallout(recipe.boardCoordinate, recipe.board).split(" · ")[0]}`}
                 </div>
               </button>

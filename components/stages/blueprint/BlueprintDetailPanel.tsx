@@ -6,6 +6,8 @@ import {
 import { referenceRecipeForType } from "../../../utils/mechanismReference";
 import { MECHANISM_TEMPLATE_LIBRARY } from "../../../utils/mechanismTemplates";
 import { kitBuildMechanismId, type BuildPlanV1 } from "../../../utils/buildPlan";
+import { KitBlockedState } from "./KitBlockedState";
+import { kitSpotLine } from "./kitSpot";
 
 export const BlueprintDetailPanel = ({
   project,
@@ -40,14 +42,14 @@ export const BlueprintDetailPanel = ({
   const selectedMotions = selectedBuildMechanism
     ? buildPlan.motions.filter(motion => motion.mechanismRefs.includes(selectedBuildMechanism.ref))
     : [];
-  // With an outside kit the spot is the kit's: ground holes, kit parts and the kit-scale size (docs/kit-pilot.md).
-  const kitBuild = __MOTIONCRAFT_KIT_PILOT__ && buildPlan.kitBuild && !buildPlan.kitBuild.blockers.length &&
+  // With an outside kit the spot is the kit's: ground holes, kit parts and the kit-scale size, or the
+  // kit's blockers; never MotionCraft's board spot, spacers or sheet size (docs/kit-pilot.md).
+  const kitProject = __MOTIONCRAFT_KIT_PILOT__ ? buildPlan.kitBuild : undefined;
+  const kitBlocked = kitProject?.blockers.length ? kitProject : undefined;
+  const kitBuild = kitProject && !kitBlocked &&
     selectedRecipe && kitBuildMechanismId(buildPlan) === selectedRecipe.mechanismId
-    ? buildPlan.kitBuild
+    ? kitProject
     : undefined;
-  const kitGround = kitBuild?.ground?.kind === "beam"
-    ? `Ground-beam ${kitBuild.ground.usedHoles.length === 1 ? "hole" : "holes"} ${kitBuild.ground.usedHoles.join(", ")}`
-    : `Board ${kitBuild?.joints.filter(joint => joint.role === "ground").map(joint => joint.boardHole).filter(Boolean).join(", ")}`;
   const kitMechanismParts = kitBuild?.parts.filter(part => part.kind === "strip" || part.kind === "gear") ?? [];
   const pills = kitBuild
     ? kitMechanismParts.map(part => ({ key: part.ref, label: `${part.name} × ${part.quantity}` }))
@@ -63,15 +65,19 @@ export const BlueprintDetailPanel = ({
     >
       <div>
         <div className="section-title">Build spot</div>
-        <h3>{selectedRecipe ? recipeTitle(selectedRecipe) : "Board"}</h3>
+        <h3>{selectedRecipe ? recipeTitle(selectedRecipe) : kitProject ? kitProject.kit.name : "Board"}</h3>
       </div>
-      {selectedRecipe ? (
+      {kitBlocked ? (
+        <article className="assembly-recipe-card" data-testid="blueprint-detail-kit-blocked">
+          <KitBlockedState build={kitBlocked} testId="blueprint-detail-kit-fix" />
+        </article>
+      ) : selectedRecipe ? (
         <article
           className="assembly-recipe-card"
           data-testid={`blueprint-recipe-${selectedRecipe.mechanismId}`}
         >
           {kitBuild ? (
-            <div className="font-bold text-slate-800" data-kit-pilot="spot">{kitGround}</div>
+            <div className="font-bold text-slate-800" data-kit-pilot="spot">{kitSpotLine(kitBuild)}</div>
           ) : (
             <div className="font-bold text-slate-800">Board {boardLabel}</div>
           )}
