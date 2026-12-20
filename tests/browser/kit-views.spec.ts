@@ -30,17 +30,18 @@ const gearCrankArm = () => {
 test.describe('kit views', () => {
   test.skip(!KIT_PILOT, 'kits are off in this build (VITE_KIT_PILOT=0)');
 
-  test("a blocked kit build shows the kit and its blockers, never MotionCraft's board build", async ({ page }, testInfo) => {
+  test("a blocked kit build shows its fixes once, never MotionCraft's board build", async ({ page }, testInfo) => {
     const errors = pageErrors(page);
     await openProjectFile(page, testInfo, 'short-sticks', withKit(createLessonProject('waving-arm'), shortSticks));
     await goStage(page, 'blueprint');
-    const canvas = page.getByTestId('blueprint-kit-layout-blocked');
-    await expect(canvas).toContainText('Short sticks');
-    await expect(canvas).toContainText('Fix: ground needs a 9-hole strip');
+    // The fixes show once, in the left pane; the canvas and the Build spot draw no board build.
+    await expect(page.getByTestId('blueprint-control-panel')).toContainText('Fix: ground needs a 9-hole strip');
+    // The coupler needs no longer strip than the ground, so it adds no second fix.
+    await expect(page.getByTestId('blueprint-control-panel')).not.toContainText('Fix: needs a 9-hole strip');
+    await expect(page.getByTestId('blueprint-kit-layout-blocked')).toBeEmpty();
     await expect(page.getByTestId('blueprint-legend')).toHaveCount(0);
     const spot = page.getByTestId('blueprint-detail-preview');
-    await expect(spot.getByTestId('blueprint-detail-kit-fix')).toContainText('Short sticks');
-    await expect(spot.getByTestId('blueprint-detail-kit-fix')).toContainText('Fix: ground needs a 9-hole strip');
+    await expect(spot).not.toContainText('Fix:');
     await expect(spot).not.toContainText('Board H');
     await expect(spot).not.toContainText('12 x 12 in');
     await expect(spot.locator('.ok')).toHaveCount(0);
@@ -64,13 +65,11 @@ test.describe('kit views', () => {
     await goStage(page, 'blueprint');
     await expect(page.getByTestId('blueprint-kit-layout-empty')).toHaveText('Add a mechanism.');
     await expect(page.getByTestId('blueprint-kit-layout')).toHaveCount(0);
-    const ask = page.getByTestId('blueprint-kit-no-mechanism');
-    await expect(ask).toContainText('Add a mechanism to build with LEGO® Technic.');
-    await expect(page.getByTestId('blueprint-kit-parts')).toHaveCount(0);
+    await expect(page.getByTestId('blueprint-kit')).toHaveCount(0);
     await expect(page.getByTestId('blueprint-kit-sheet')).toBeDisabled();
 
     await goStage(page, 'assembly');
-    await expect(page.getByTestId('assembly-kit-no-mechanism')).toContainText('Add a mechanism.');
+    await expect(page.getByTestId('assembly-kit-layout-empty')).toHaveText('Add a mechanism.');
     // No steps until there is a mechanism, and never MotionCraft's board steps.
     await expect(page.getByTestId('assembly-step-list')).toHaveCount(0);
     await expect(page.getByTestId('assembly-mode-switch')).toHaveCount(0);

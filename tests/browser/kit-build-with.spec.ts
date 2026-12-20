@@ -68,7 +68,8 @@ test.describe('Build with', () => {
     await expect(buildWith(page).locator('option:checked')).toHaveText('Room C');
 
     await buildWith(page).selectOption('lego-technic');
-    await expect(page.getByTestId('build-with-readout')).toContainText('Holes 8 mm apart');
+    await expect(buildWith(page)).toHaveValue('lego-technic');
+    await expect(page.getByTestId('build-with-readout')).toHaveCount(0);
     await expect(buildWith(page).locator(`option[value="${roomC.id}"]`)).toHaveText('Room C');
     await reopenOptions(page);
     await expect(buildWith(page).locator(`option[value="${roomC.id}"]`)).toHaveText('Room C');
@@ -99,11 +100,10 @@ test.describe('Build with', () => {
     await openProjectFile(page, testInfo, 'lego-ten', withKit(createLessonProject('waving-arm'), legoTen));
     await goOptions(page);
     await expect(buildWith(page).locator('option:checked')).toHaveText('LEGO® Technic, 10 mm');
-    await expect(page.getByTestId('build-with-readout')).toContainText('Holes 10 mm apart');
 
     await buildWith(page).selectOption('motioncraft-parts');
     await buildWith(page).selectOption('lego-technic');
-    await expect(page.getByTestId('build-with-readout')).toContainText('Holes 10 mm apart');
+    await expect(buildWith(page).locator('option:checked')).toHaveText('LEGO® Technic, 10 mm');
     expect(errors).toEqual([]);
   });
 
@@ -157,7 +157,8 @@ test.describe('Build with', () => {
     await expect(page.getByTestId('build-with').getByRole('button', { name: 'Edit kit' })).toHaveCount(0);
 
     await buildWith(page).selectOption('lego-technic');
-    await expect(page.getByTestId('build-with-readout')).toContainText('Holes 8 mm apart');
+    await expect(buildWith(page)).toHaveValue('lego-technic');
+    await expect(page.getByTestId('build-with-kit-fix')).toHaveCount(0);
     await buildWith(page).selectOption('kit-d0d0d0d0d0d0');
     await expect(page.getByTestId('build-with-kit-fix')).toHaveText('Fix: add at least one strip length');
     await expect(page.getByTestId('kit-measure')).toHaveCount(0);

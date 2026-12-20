@@ -94,7 +94,7 @@ test.describe('teacher kits', () => {
     expect(saved.id).toBe(await buildWith(page).inputValue());
 
     await page.getByTestId('workflow-stage-blueprint').click();
-    await expect(page.getByTestId('blueprint-kit-size')).toHaveText('Build size 168 × 168 mm');
+    await expect(page.getByTestId('blueprint-geometry-summary')).toHaveText(/^168 × 168 mm \/ 60% scale \/ \d+ pivots$/);
     await expect(page.getByTestId('blueprint-kit-parts')).toContainText('2 × 9-hole beam');
     // The kit sheet is named after the kit, like the test sheet, not after its id.
     const kitSheet = page.waitForEvent('download');

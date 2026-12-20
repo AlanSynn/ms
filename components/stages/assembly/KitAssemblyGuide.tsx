@@ -26,8 +26,9 @@ const clampIndex = (index: number, count: number) => Math.max(0, Math.min(index,
 
 /**
  * Assembly with an outside kit (docs/kit-pilot.md): the kit build's steps on the
- * left, the layout sheet with the step's ground-beam holes in the middle, and the
- * step itself on the right. The kit steps join the character with the kit's pins,
+ * left, the layout sheet with the step's ground-beam holes ringed in the middle (the
+ * step names them, so the right pane does not list them again), and the step itself
+ * on the right. The kit steps join the character with the kit's pins,
  * so MotionCraft's Character steps, written for its board, spacers and clips, are
  * not shown. The player dock steps through them, and Play pulses the step's holes.
  */
@@ -88,13 +89,10 @@ export const KitAssemblyGuide = ({
                 </div>
               )}
               {build && !blocked && !steps.length && (
-                <div className="warning mt-4" data-testid="assembly-kit-no-mechanism">
-                  Add a mechanism.
-                  <div>
-                    <button type="button" className="mt-2 underline" onClick={() => goStage("foundry")}>
-                      Add mechanism
-                    </button>
-                  </div>
+                <div className="mt-4" data-testid="assembly-kit-no-mechanism">
+                  <button type="button" className="btn-primary" onClick={() => goStage("foundry")}>
+                    Add mechanism
+                  </button>
                 </div>
               )}
               {steps.length > 0 && (
@@ -152,11 +150,6 @@ export const KitAssemblyGuide = ({
                         {part.label}
                       </span>
                     ))}
-                  </div>
-                )}
-                {current.groundHoles.length > 0 && (
-                  <div className="mt-3 text-sm font-bold text-slate-700" data-testid="assembly-kit-holes">
-                    {`Ground-beam ${current.groundHoles.length === 1 ? "hole" : "holes"} ${current.groundHoles.join(", ")}`}
                   </div>
                 )}
               </div>

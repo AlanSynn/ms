@@ -170,12 +170,8 @@ const KitMeasure = ({
           onChange={(event) => setPinWidth(event.currentTarget.value)}
         />
       </label>
-      <p className="settings-note" data-testid="kit-measure-status">
-        {result?.ok
-          ? `Holes ${result.kit.holes.pitchMm} mm apart`
-          : result
-            ? result.error
-            : "Measure with a ruler"}
+      <p className="settings-note" data-testid="kit-measure-status" role="status">
+        {result?.ok ? `Holes ${result.kit.holes.pitchMm} mm apart` : result?.error}
       </p>
       <div className="flex gap-2">
         <button
@@ -329,15 +325,16 @@ export const BuildWithField = ({
         <div className="warning" data-testid="build-with-kit-fix">
           {currentCheck.error}
         </div>
-      ) : currentCheck?.ok ? (
+      ) : currentCheck?.ok && (preset ? needsRuler(preset) : !newer) ? (
+        // The spacing shows beside the control that changes it: Measure again for a measured preset,
+        // Edit kit for a teacher kit. A ready-made preset such as LEGO has neither.
         <div className="settings-note" data-testid="build-with-readout">
           <span>{`Holes ${currentCheck.kit.holes.pitchMm} mm apart`}</span>
-          {preset && needsRuler(preset) && (
+          {preset ? (
             <button type="button" className="btn-secondary" onClick={() => measure(preset)}>
               Measure again
             </button>
-          )}
-          {!preset && !newer && (
+          ) : (
             <button ref={editRef} type="button" className="btn-secondary" onClick={() => openDialog(currentCheck.kit)}>
               Edit kit
             </button>

@@ -4,7 +4,6 @@ import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackCl
 import type { BuildPlanV1 } from "../../../utils/buildPlan";
 import { kitLayoutForPlan, type KitLayoutV1 } from "../../../utils/kitLayout";
 import { ACTION_COLORS, HINGE_COLORS, KIT_BEAM_COLOR, PATH_COLORS, SCENE_BACKGROUND } from "../../../utils/sceneColors";
-import { KitBlockedState } from "./KitBlockedState";
 
 const finiteFrame = ({ frame }: KitLayoutV1) =>
   [frame.xMm, frame.yMm, frame.widthMm, frame.heightMm].every(Number.isFinite) && frame.widthMm > 0 && frame.heightMm > 0;
@@ -32,8 +31,8 @@ const boardGrid = (layout: KitLayoutV1, cells: number, text: number) => {
  * The kit layout sheet on screen (docs/kit-pilot.md): the same data as the
  * printed sheet, in kit millimetres, y down like SVG. Blueprint shows it whole;
  * Assembly highlights the ground-beam holes of the current step, and the
- * highlight pulses while Play runs. A blocked build shows the kit and its
- * blockers instead, and a build with nothing to place asks for a mechanism.
+ * highlight pulses while Play runs. A blocked build shows nothing, and a
+ * build with nothing to place asks for a mechanism.
  */
 export const KitLayoutView = ({
   plan,
@@ -68,12 +67,9 @@ export const KitLayoutView = ({
   }, [layout, playbackClock, playing]);
 
   const build = plan.kitBuild;
+  // A blocked build has nothing to lay out; its fixes are in the left pane and the status bar.
   if (build?.blockers.length) {
-    return (
-      <div className="blueprint-empty-state">
-        <KitBlockedState build={build} testId={`${testId}-blocked`} />
-      </div>
-    );
+    return <div className="blueprint-empty-state" data-testid={`${testId}-blocked`} data-kit-pilot="layout" />;
   }
   if (!layout || !finiteFrame(layout)) {
     return (

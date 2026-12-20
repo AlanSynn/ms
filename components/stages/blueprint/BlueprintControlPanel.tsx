@@ -219,7 +219,7 @@ export const BlueprintControlPanel = ({
             <div className="ok">Ready.</div>
           )}
         </div>
-        {kitBuild && <KitBuildSummary plan={buildPlan} onAddMechanism={() => goStage("foundry")} />}
+        {kitBuild && <KitBuildSummary plan={buildPlan} />}
         <div className="mt-5 grid gap-2">
           {piecesOnly && (
             <button
