@@ -139,7 +139,7 @@ assert.match(makeKitSheetPdf(dazzlinks) ?? '', new RegExp(`/Count ${1 + tiles.le
 
 // Printed gears: MotionCraft's gear for the tooth count scaled by s = 25.4 / 20, every hole the dowel width.
 const s = 25.4 / 20;
-const shapes = printedGears.kitBuild.printed.map(part => kitPrintedGearShape(part, 25.4));
+const shapes = printedGears.kitBuild.printed.map(part => kitPrintedGearShape(part));
 assert.deepEqual(shapes.map(shape => [shape.teeth, shape.outlineMm.length]), [[24, 96], [8, 32]], 'one MotionCraft tooth outline per tooth');
 for (const shape of shapes) {
     const spec = FABRICATION_GEAR_SPECS.find(item => item.teeth === shape.teeth)!;
@@ -158,6 +158,20 @@ for (const shape of shapes) {
     }
 }
 assert.deepEqual(shapes.map(shape => shape.pinHolesMm.length), [4, 0], 'the 24-tooth gear has four pin holes one hole out; the 8-tooth gear only its axle');
+// At LEGO scale (8 mm, 4.8 mm pins) a pin hole is cut only where 2 mm of card stays around it.
+const legoShapes = FABRICATION_GEAR_SPECS.map(spec => kitPrintedGearShape({
+    ref: spec.key, name: spec.label, teeth: spec.teeth, quantity: 1, pitchRadiusMm: spec.pitchRadiusMm * 0.4, centerHoleMm: 4.8
+}));
+for (const shape of legoShapes) {
+    for (const [index, hole] of shape.pinHolesMm.entries()) {
+        assert(shape.rootRadiusMm - Math.hypot(hole.x, hole.y) - 2.4 >= KIT_PIN_MATERIAL_MM, `${shape.teeth}-tooth pin hole ${index} keeps card to the teeth`);
+        assert(Math.hypot(hole.x, hole.y) - 4.8 >= KIT_PIN_MATERIAL_MM, 'and to the axle hole');
+        for (const other of shape.pinHolesMm.slice(index + 1)) assert(Math.hypot(hole.x - other.x, hole.y - other.y) - 4.8 >= KIT_PIN_MATERIAL_MM, 'and to the other pin holes');
+    }
+}
+assert.deepEqual(legoShapes.map(shape => [shape.teeth, [...new Set(shape.pinHolesMm.map(hole => Number((Math.hypot(hole.x, hole.y) / 8).toFixed(3))))]]), [
+    [8, []], [24, []], [40, [1, 1.414]], [56, [1, 1.414, 2, 2.236, 2.828]]
+], 'the outer ring of pin holes, 0.42 holes inside the tooth roots, is left out at LEGO scale');
 const [drive, driven] = printedGears.kitBuild.gears;
 close(distance(drive, driven), shapes[0].pitchRadiusMm + shapes[1].pitchRadiusMm, 'printed gears mesh at their ground-beam holes');
 

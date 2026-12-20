@@ -1,8 +1,9 @@
 import type { MechanismType, Point } from '../types';
 import type { BuildPlanV1 } from './buildPlanTypes';
-import { FABRICATION_DEFAULT_GRID_PITCH_MM, fabricationGearRadiusForTeeth } from './fabricationContract';
+import { FABRICATION_DEFAULT_GRID_PITCH_MM } from './fabricationContract';
 import { kitGearTeethForRadius, parseKitDefinition, type KitDefinition, type KitSupport } from './kitDefinition';
 import { kitBuildSteps, type KitStepTarget } from './kitBuildSteps';
+import { KIT_PIN_MATERIAL_MM } from './kitPrintedGears';
 import { SCENE_PX_PER_MM } from './coordinates';
 import { pointInsideOutline } from './outlineContainment';
 import {
@@ -22,6 +23,7 @@ import {
 } from './kitDesignCheck';
 
 export type { KitStripUseV1 } from './kitDesignCheck';
+export { KIT_PIN_MATERIAL_MM } from './kitPrintedGears';
 
 /**
  * A kit build is a scaled copy of the 20 mm-grid design: every distance is
@@ -72,8 +74,6 @@ export type KitBuildV1 = {
 };
 
 const round = (value: number) => Number(value.toFixed(4));
-/** Printed material between a pin hole and the edge of its piece. */
-export const KIT_PIN_MATERIAL_MM = 2;
 
 const scaled = (point: Point, scale: number) => ({ xMm: round(point.x * scale), yMm: round(point.y * scale) });
 const pointFrom = (plan: BuildPlanV1['mechanisms'][number] | undefined, label: string) => {
@@ -226,7 +226,8 @@ export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition): Kit
             if (current) { current.quantity += 1; return; }
             byTeeth.set(gear.designTeeth, {
                 ref: `kit-print:gear:${gear.designTeeth}`, kind: 'gear', name: gear.name, teeth: gear.designTeeth, quantity: 1,
-                pitchRadiusMm: round(fabricationGearRadiusForTeeth(gear.designTeeth, kit.holes.pitchMm)),
+                // The design's gear scaled by s, so printed gears mesh at the layout's axles.
+                pitchRadiusMm: gear.pitchRadiusMm,
                 centerHoleMm: kit.joint.widthMm,
                 ...(model.type === 'gear_linkage' && model.crankRadiusHoles !== undefined ? { crankHoleRadiusMm: round(model.crankRadiusHoles * kit.holes.pitchMm) } : {})
             });

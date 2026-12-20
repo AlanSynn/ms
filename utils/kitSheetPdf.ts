@@ -79,7 +79,7 @@ export const kitSheetPagePoint = (tile: KitSheetTileV1, point: Point): Point => 
 
 /** The gear pages of a kit build: one placement per printed gear to cut. */
 export const kitSheetGearPlacements = (plan: BuildPlanV1) => plan.kitBuild
-    ? kitGearSheetPlacements(plan.kitBuild.printed, plan.kitBuild.pitchMm)
+    ? kitGearSheetPlacements(plan.kitBuild.printed)
     : [];
 const pageCount = (placements: readonly KitGearPlacementV1[]) => Math.max(0, ...placements.map(placement => placement.page));
 

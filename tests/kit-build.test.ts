@@ -149,9 +149,35 @@ const crankDazzlinks = kitBuildForPlan(crankPlan, DAZZLINKS);
 assert.equal(crankDazzlinks.support, 'hybrid');
 assert(crankDazzlinks.printed.every(part => part.crankHoleRadiusMm === 25.4), 'printed crank gears carry a pin hole one hole from the axle');
 for (const part of crankDazzlinks.printed) {
-    const shape = kitPrintedGearShape(part, 25.4);
+    const shape = kitPrintedGearShape(part);
     assert(shape.pinHolesMm.some(hole => Math.abs(Math.hypot(hole.x, hole.y) - part.crankHoleRadiusMm!) < 1e-6), `the printed ${part.teeth}-tooth gear has its crank hole`);
 }
+
+// Printed gears keep card around every hole. At LEGO scale an 8-tooth gear has under 1 mm between a 4.8 mm
+// axle hole and its teeth, and a 24-tooth gear has no room for a pin hole one hole out: no crank hole.
+const legoPrinting: KitDefinition = { ...LEGO_TECHNIC, id: 'lego-printing', name: 'LEGO, printed gears', gears: null };
+assert.deepEqual(kitBuildForPlan(spinPlan, legoPrinting).blockers, ['Fix: a printed 8-tooth gear is too small for a 4.8 mm hole']);
+assert.deepEqual(kitBuildForPlan(crankPlan, legoPrinting).blockers, ['Fix: no crank hole in a printed 24-tooth gear']);
+assert.deepEqual(kitBuildForPlan(crankPlan, legoPrinting).steps, [], 'a gear crank without its crank hole has no steps');
+
+// On a 10 mm design grid the printed gears are still the design's 24- and 8-tooth gears, scaled by s = 2.54,
+// so they mesh at the layout's axles and their pin holes sit on whole kit holes.
+const spinProject = createLessonProject('spin-gears');
+const fineGrid = createBuildPlanV1({
+    ...spinProject,
+    settings: { ...spinProject.settings, physicalKit: { ...spinProject.settings.physicalKit, gridPitchMm: 10 } }
+});
+const fineDazzlinks = kitBuildForPlan(fineGrid, DAZZLINKS);
+assert.deepEqual(fineDazzlinks.blockers, []);
+assert.equal(fineDazzlinks.scale, 2.54);
+assert.deepEqual(fineDazzlinks.printed.map(part => [part.teeth, part.pitchRadiusMm]), [[24, 76.2], [8, 25.4]], 'tooth counts from the MotionCraft gear, radii from the design');
+for (const part of fineDazzlinks.printed) {
+    const shape = kitPrintedGearShape(part);
+    assert.equal(shape.teeth, part.teeth, `the printed ${part.teeth}-tooth gear is drawn with ${part.teeth} teeth`);
+    shape.pinHolesMm.forEach(hole => close(Math.hypot(hole.x, hole.y) / 25.4, Math.round(Math.hypot(hole.x, hole.y) / 25.4), 'pin holes sit whole kit holes from the axle'));
+}
+const [fineDrive, fineDriven] = fineDazzlinks.gears;
+close(Math.hypot(fineDrive.xMm - fineDriven.xMm, fineDrive.yMm - fineDriven.yMm), fineDazzlinks.printed[0].pitchRadiusMm + fineDazzlinks.printed[1].pitchRadiusMm, 'the printed gears mesh at their axles');
 
 // Kit blockers, each with its own line.
 const g7Plan = createBuildPlanV1(withMechanism(createLessonProject('spin-gears'), { crankLength: 140, rockerLength: 20, gearTrainRadii: undefined }));

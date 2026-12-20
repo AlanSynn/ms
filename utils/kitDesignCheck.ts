@@ -1,6 +1,6 @@
 import type { MechanismConfig, MechanismType, Point, ProjectState } from '../types';
 import { SCENE_PX_PER_MM } from './coordinates';
-import { FABRICATION_GEAR_RADIUS_PER_TOOTH_MM, FABRICATION_DEFAULT_GRID_PITCH_MM } from './fabricationContract';
+import { FABRICATION_DEFAULT_GRID_PITCH_MM, fabricationGearSpecForPitchRadius } from './fabricationContract';
 import { gearTrainCenters, gearTrainPitchRadii } from './kinematics';
 import {
     KIT_MECHANISM_TYPES,
@@ -20,7 +20,7 @@ import {
 import type { KitStepTarget } from './kitBuildSteps';
 import { resolvedMechanismOutputBindings } from './mechanismBindings';
 import { MECHANISM_TEMPLATE_LIBRARY } from './mechanismTemplates';
-import { kitPrintedGearFits } from './kitPrintedGears';
+import { kitPrintedGearFits, kitPrintedGearHoldsAxle, kitPrintedGearShape } from './kitPrintedGears';
 
 /**
  * Whether a design can be built with a kit, and why not: the design read from its
@@ -43,6 +43,8 @@ export const kitStripFix = (holes: number) => `Fix: needs a ${holes}-hole strip`
 export const kitGroundFix = (holes: number) => `Fix: ground needs a ${holes}-hole strip`;
 export const kitGearFix = (teeth: number, kit: Pick<KitDefinition, 'name'>) => `Fix: no ${teeth}-tooth gear in ${kit.name}`;
 export const kitPrintedGearSizeFix = (teeth: number) => `Fix: a printed ${teeth}-tooth gear is larger than a Letter page`;
+export const kitPrintedGearHoleFix = (teeth: number, holeMm: number) => `Fix: a printed ${teeth}-tooth gear is too small for a ${holeMm} mm hole`;
+export const kitPrintedGearCrankFix = (teeth: number) => `Fix: no crank hole in a printed ${teeth}-tooth gear`;
 export const kitPinFix = (parts: number, max: number) => `Fix: ${parts} parts on one pin; pins hold ${max}`;
 export const kitUnavailableFix = (type: MechanismType, kit: Pick<KitDefinition, 'name'>) =>
     `Fix: ${MECHANISM_TEMPLATE_LIBRARY[type]?.label ?? 'this mechanism'} is not available with ${kit.name}`;
@@ -62,11 +64,11 @@ export type DesignModel = {
 const designGears = (mechanism: MechanismConfig, designPitchMm: number): DesignGear[] => {
     const centers = gearTrainCenters(mechanism).map(kitSceneToMm);
     const radii = gearTrainPitchRadii(mechanism).map(radius => Math.abs(radius) / SCENE_PX_PER_MM);
-    const toothMm = FABRICATION_GEAR_RADIUS_PER_TOOTH_MM * designPitchMm / FABRICATION_DEFAULT_GRID_PITCH_MM;
     return radii.map((radiusMm, index) => ({
         id: `G${index + 1}`,
         label: index === 0 ? 'Drive gear' : index === radii.length - 1 ? 'Output gear' : 'Idler gear',
-        designTeeth: Math.round(radiusMm / toothMm),
+        // The MotionCraft gear of this size, whatever the design's hole spacing.
+        designTeeth: fabricationGearSpecForPitchRadius(radiusMm).teeth,
         radiusHoles: radiusMm / designPitchMm,
         center: centers[index]
     }));
@@ -162,11 +164,26 @@ export const kitPinName = (kit: KitDefinition, parts: number) => {
     return sized?.name ?? KIT_GENERIC_JOINT_NAMES[kit.joint.kind];
 };
 
-/** Printed card gears: each must fit a kit sheet page at the kit's hole spacing. */
+/** A design gear printed in card: its MotionCraft gear scaled by s, every hole the kit's pin width. */
+const printedGearShape = (kit: KitDefinition, gear: DesignGear) => kitPrintedGearShape({
+    ref: gear.id, name: gear.label, teeth: gear.designTeeth, quantity: 1,
+    pitchRadiusMm: gear.radiusHoles * kit.holes.pitchMm, centerHoleMm: kit.joint.widthMm
+});
+
+/**
+ * Printed card gears: each must fit a kit sheet page and keep card around its axle hole, and
+ * the two gears of a gear crank need a pin hole at the crank radius.
+ */
 const printedGears = (kit: KitDefinition, model: DesignModel, blockers: string[]) => {
-    if (kit.printing) [...new Set(model.gears.map(gear => gear.designTeeth))]
-        .filter(teeth => !kitPrintedGearFits(teeth, kit.holes.pitchMm))
-        .forEach(teeth => blockers.push(kitPrintedGearSizeFix(teeth)));
+    if (!kit.printing) return { printed: true };
+    const crankMm = model.type === 'gear_linkage' && model.crankRadiusHoles !== undefined ? model.crankRadiusHoles * kit.holes.pitchMm : undefined;
+    model.gears.forEach((gear, index) => {
+        const shape = printedGearShape(kit, gear);
+        const cranked = crankMm !== undefined && (index === 0 || index === model.gears.length - 1);
+        if (!kitPrintedGearFits(shape)) blockers.push(kitPrintedGearSizeFix(gear.designTeeth));
+        else if (!kitPrintedGearHoldsAxle(shape)) blockers.push(kitPrintedGearHoleFix(gear.designTeeth, kit.joint.widthMm));
+        else if (cranked && !shape.pinHolesMm.some(hole => Math.abs(Math.hypot(hole.x, hole.y) - crankMm) < 1e-3)) blockers.push(kitPrintedGearCrankFix(gear.designTeeth));
+    });
     return { printed: true };
 };
 
