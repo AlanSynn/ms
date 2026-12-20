@@ -108,6 +108,9 @@ const addPart = (parts: Map<string, KitPartLineV1>, kind: KitPartLineV1['kind'],
 
 const PART_ORDER: KitPartLineV1['kind'][] = ['strip', 'pin', 'gear', 'axle', 'axle-keeper', 'crank', 'stand'];
 
+/** Parts on each pin between character parts: the Character steps pin those joints with the kit's pins too. */
+const characterPivotPins = (plan: BuildPlanV1) => plan.character.freePivots.map(pin => Math.max(2, pin.partIds.length));
+
 /**
  * Turn a build plan into a build with a kit: the scale, ground beam (or board) with
  * hole numbers, strips and spare holes, gears (kit or printed), the parts on every
@@ -121,7 +124,12 @@ export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition): Kit
     const build = emptyBuild(kit, plan, []);
     const mechanismPlan = plan.mechanisms[0];
     const mechanism = mechanismPlan?.mechanism;
-    if (!mechanismPlan || !mechanism) return build;
+    if (!mechanismPlan || !mechanism) {
+        // A character alone: its pieces print at the kit's scale, and its joints take the kit's pins.
+        const parts = new Map<string, KitPartLineV1>();
+        characterPivotPins(plan).forEach(held => addPart(parts, 'pin', kitPinName(kit, held), 1));
+        return { ...build, parts: [...parts.values()] };
+    }
     build.mechanismRef = mechanismPlan.ref;
     build.mechanismType = mechanism.type;
     const model = designModel(mechanism, build.designPitchMm);
@@ -211,8 +219,13 @@ export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition): Kit
     [...check.strips.map(strip => strip.holes), ...(build.ground?.kind === 'beam' ? [build.ground.holes] : [])]
         .sort((a, b) => a - b)
         .forEach(holes => addPart(parts, 'strip', stripName(kit, holes), 1));
-    [...build.joints.map(joint => joint.parts.length), ...build.characterPins.map(() => 2)]
-        .forEach(held => addPart(parts, 'pin', kitPinName(kit, held), 1));
+    // A pin for every mechanism joint, for every character pin in a ground-beam or board hole (a part fixed at its
+    // marks takes none), and for every joint between character parts.
+    [
+        ...build.joints.map(joint => joint.parts.length),
+        ...build.characterPins.filter(pin => pin.groundHole !== undefined || pin.boardHole !== undefined).map(() => 2),
+        ...characterPivotPins(plan)
+    ].forEach(held => addPart(parts, 'pin', kitPinName(kit, held), 1));
     if (!printed) build.gears.forEach(gear => addPart(parts, 'gear', gear.name, 1));
     addPart(parts, 'axle', kit.names?.axle ?? 'Axle', build.gears.length);
     if (kit.names?.axleKeeper) addPart(parts, 'axle-keeper', kit.names.axleKeeper, build.gears.length * 2);

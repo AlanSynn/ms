@@ -90,7 +90,9 @@ assert(characterAlonePlan.motions.length, 'the fixture keeps its drawn path');
 assert.equal(kitLayoutForPlan(characterAlonePlan), undefined, 'a path alone is nothing to place');
 const pathless = applyProjectAction({ ...createLessonProject('waving-arm'), mechanisms: [], paths: {} }, { type: 'set_build_kit', kit: LEGO_TECHNIC });
 assert.equal(kitLayoutForPlan(createBuildPlanV1(pathless)), undefined, 'no marks at all, no layout sheet');
-assert.deepEqual(kitSheetLines(characterAlonePlan, 0), ['Build size 112 x 112 mm', '', 'Print', '  14 cut pieces at 40%, with 4.8 mm pin holes']);
+assert.deepEqual(kitSheetLines(characterAlonePlan, 0), [
+    'Build size 112 x 112 mm', '', 'LEGO® Technic parts', '  13 x Pin without Friction Ridges (3673)', '', 'Print', '  14 cut pieces at 40%, with 4.8 mm pin holes'
+], 'its joints take kit pins');
 const characterAlonePdf = makeKitSheetPdf(characterAlonePlan);
 assert.match(characterAlonePdf ?? '', /\/Count 1 /, 'the kit sheet is its summary page');
 assert(!/NaN|Infinity/.test(characterAlonePdf ?? ''), 'no page with numbers that are not numbers');
@@ -131,7 +133,7 @@ for (const text of [
     'Build size 112 x 112 mm',
     'LEGO\\(R\\) Technic parts',
     '1 x Liftarm 1x3 \\(32523\\)',
-    '5 x Pin without Friction Ridges \\(3673\\)',
+    '18 x Pin without Friction Ridges \\(3673\\)',
     '14 cut pieces at 40%, with 4.8 mm pin holes',
     'Layout sheet: 1 page',
     '8. Fix the character: Pin Torso to ground-beam holes 8 and 11.',
