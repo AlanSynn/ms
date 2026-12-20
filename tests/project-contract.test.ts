@@ -32,7 +32,8 @@ import { buildCutBaseViewport, clientPointToCutPoint, panCutViewport, zoomCutVie
 import { addDrawSamplePoint, normalizeDrawTimedPoints } from '../utils/pathDrawing';
 import { buildToonSceneProjection } from '../utils/sceneProjection';
 import { buildFoundryPhysicsOverlay, buildKinematicPhysicsSession, mechanismPhysicsRule } from '../utils/physicsSession';
-import { contourPathD, fabricablePartOutlinePoints, partLandmarkJointIds, partLandmarkLocalPoints, partOutlineBounds, partWorldPointToLocal, pointInsideOutline, scaleContour } from '../utils/partGeometry';
+import { contourPathD, fabricablePartOutlinePoints, partLandmarkJointIds, partLandmarkLocalPoints, partOutlineBounds, partWorldPointToLocal, scaleContour } from '../utils/partGeometry';
+import { pointInsideOutline } from '../utils/outlineContainment';
 import { characterFabricationHoles } from '../utils/characterFabricationHoles';
 import { ownerLocalToScene } from '../utils/artwork';
 import { preparePuppetPartTopology } from '../runtime/render/puppetPartTopology';
@@ -2354,7 +2355,7 @@ assert.deepEqual(
 });
 assert.deepEqual(
   staticImportModules(fabricationCustomPartsText),
-  ['../types', './buildPlan', './characterFabricationHoles', './coordinates', './fabricationCharacterPrintLayout', './fabricationOutlineIssues', './numberFormat', './partGeometry', './projectSerialization', './simplePdf'].sort(),
+  ['../types', './buildPlan', './characterFabricationHoles', './coordinates', './fabricationCharacterPrintLayout', './fabricationOutlineIssues', './numberFormat', './outlineContainment', './partGeometry', './projectSerialization', './simplePdf'].sort(),
   'fabricationCustomParts owns custom character cut-sheet artifacts with an exact focused import set'
 );
 [

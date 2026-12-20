@@ -8,7 +8,8 @@ import {
 import { SCENE_PX_PER_MM } from './coordinates';
 import { buildCharacterPrintLayout } from './fabricationCharacterPrintLayout';
 import { svgNumber } from './numberFormat';
-import { fabricablePartOutlinePoints, partLandmarkLocalPoints, partOutlineBounds, pointInsideOutline } from './partGeometry';
+import { fabricablePartOutlinePoints, partLandmarkLocalPoints, partOutlineBounds } from './partGeometry';
+import { pointInsideOutline } from './outlineContainment';
 import { projectContentFingerprint } from './projectSerialization';
 import { characterFabricationHoles } from './characterFabricationHoles';
 import { characterFabricationOutlineIssues } from './fabricationOutlineIssues';

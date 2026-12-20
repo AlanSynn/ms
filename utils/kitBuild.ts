@@ -4,7 +4,7 @@ import { FABRICATION_DEFAULT_GRID_PITCH_MM, fabricationGearRadiusForTeeth } from
 import { kitGearTeethForRadius, parseKitDefinition, type KitDefinition, type KitSupport } from './kitDefinition';
 import { kitBuildSteps, type KitStepTarget } from './kitBuildSteps';
 import { SCENE_PX_PER_MM } from './coordinates';
-import { pointInsideOutline } from './partGeometry';
+import { pointInsideOutline } from './outlineContainment';
 import {
     checkDesign,
     designModel,
