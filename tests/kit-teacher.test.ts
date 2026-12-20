@@ -222,7 +222,7 @@ const builds = (kit: KitDefinition) => Object.fromEntries(kitGuideBuilds(kit, pl
 assert.deepEqual(builds(sticks), {
     'waving-arm': { label: 'Waving arm', support: 'kit', needs: 'Needs 3-, 5- and 9-hole strips, plus a 9-hole ground strip' },
     'walking-leg': { label: 'Walking leg', support: 'kit', needs: 'Needs 3-, 5- and 9-hole strips, plus a 9-hole ground strip' },
-    'spin-gears': { label: 'Spin gears', support: 'hybrid', needs: 'Needs a 9-hole ground strip, plus printed 24- and 8-tooth gears' }
+    'spin-gears': { label: 'Spin gears', support: 'hybrid', needs: 'Needs a 6-hole ground strip, plus printed 24- and 8-tooth gears' }
 });
 assert.deepEqual(builds(kitOf(named({ ...kitFormStart('craft-sticks'), longestStripMm: '80' })))['waving-arm'],
     { label: 'Waving arm', support: 'none', fix: 'Fix: ground needs a 9-hole strip' }, '80 mm sticks hold 6 holes');

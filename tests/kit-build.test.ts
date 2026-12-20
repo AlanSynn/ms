@@ -204,6 +204,32 @@ const longGround = createBuildPlanV1(withMechanism(createLessonProject('waving-a
 assert.deepEqual(kitBuildForPlan(longGround, DAZZLINKS).blockers, ['Fix: ground needs a 12-hole strip'], 'DazzLinks cannot hold fixed pivots more than 10 holes apart');
 assert.deepEqual(kitBuildForPlan(longGround, LEGO_TECHNIC).blockers, [], 'LEGO holds them on its 15-hole beam');
 
+// Punched strips are cut to length: the ground strip runs from the first hole the build uses to the last (the
+// mechanism's pivots and the character's pins found on the longest strip), not as long as the longest strip.
+const cardStrips = (longestStripMm: number): KitDefinition => ({
+    format: LEGO_TECHNIC.format, version: LEGO_TECHNIC.version, id: 'kit-0a1b2c3d4e5f', revision: 1, name: 'Card strips',
+    holes: { made: 'punch', pitchMm: 10, longestStripMm },
+    joint: { kind: 'fastener', widthMm: 3, partsPerPin: 4 },
+    fixedOnAxle: false, gears: null, board: null, printing: true
+});
+const groundOf = (build: KitBuildV1) => {
+    assert(build.ground?.kind === 'beam', 'a ground strip');
+    return build.ground;
+};
+for (const [lesson, holes, used, torso] of [['waving-arm', 9, [1, 9], [5, 8]], ['spin-gears', 7, [1, 3], [5, 7]]] as const) {
+    const plan = createBuildPlanV1(createLessonProject(lesson));
+    const card = kitBuildForPlan(plan, cardStrips(300));
+    const ground = groundOf(card);
+    assert.deepEqual([card.blockers, ground.holes, ground.name, ground.usedHoles], [[], holes, `${holes}-hole beam`, used], `${lesson}: a ${holes}-hole ground strip, not 30`);
+    assert.deepEqual(card.characterPins.map(pin => pin.groundHole), torso, `${lesson}: the torso keeps its pins on the cut strip`);
+    close(Math.hypot(ground.endMm.x - ground.startMm.x, ground.endMm.y - ground.startMm.y), (holes - 1) * 10, `${lesson}: strip length`);
+    assert.deepEqual(kitBuildForPlan(plan, cardStrips(600)), card, `${lesson}: a longer card changes nothing once it holds the design`);
+}
+const shortCard = kitBuildForPlan(createBuildPlanV1(createLessonProject('spin-gears')), cardStrips(90));
+assert.deepEqual([groundOf(shortCard).holes, shortCard.characterPins.map(pin => pin.groundHole)], [6, [5, 6]],
+    'a 9-hole card has fewer holes under the torso; the strip is cut to the ones it uses');
+assert.equal(groundOf(kitBuildForPlan(createBuildPlanV1(createLessonProject('spin-gears')), LEGO_TECHNIC)).holes, 15, 'ready-made kits use their longest strip');
+
 const lessonWave = createLessonProject('waving-arm');
 const twoMechanisms = createBuildPlanV1({ ...lessonWave, mechanisms: [...lessonWave.mechanisms, { ...lessonWave.mechanisms[0], id: 'mech-2', outputs: [] }] });
 assert.deepEqual(kitBuildForPlan(twoMechanisms, LEGO_TECHNIC).blockers, ['Fix: build one mechanism at a time']);
