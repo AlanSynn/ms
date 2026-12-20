@@ -319,6 +319,9 @@ export const fitRecommendedMechanismToSheet = (
 const fabricationErrorsForCandidate = (
   project: ProjectState,
   mechanism: MechanismConfig,
+  // A fit judges the mechanism: the kit's one-mechanism limit blocks the project, not the fit
+  // (as in fourBarPathFit.ts). Cards keep the limit, so Recommend withholds them with that line.
+  forFit = false,
 ) => {
   const readinessErrors = validateMechanismPreviewReadiness(mechanism).map(
     (error) => `${mechanism.id}: ${error}`,
@@ -350,7 +353,7 @@ const fabricationErrorsForCandidate = (
     ...new Set([
       ...readinessErrors,
       ...validateForFabrication(candidateProject).errors.filter(
-        (error) => !baseline.has(error),
+        (error) => !baseline.has(error) && !(forFit && error === kitOneMechanismFix),
       ),
     ]),
   ];
@@ -717,7 +720,7 @@ export const fitMechanismToTargetPath = (
             : undefined,
         );
       })();
-  const fittedErrors = fabricationErrorsForCandidate(project, fittedCandidate);
+  const fittedErrors = fabricationErrorsForCandidate(project, fittedCandidate, true);
   if (!fittedErrors.length) {
     return fittedCandidate;
   }
@@ -725,7 +728,7 @@ export const fitMechanismToTargetPath = (
     project,
     readyMechanismFallbackForPath(project, mechanism, path),
   );
-  const fallbackErrors = fabricationErrorsForCandidate(project, fallback);
+  const fallbackErrors = fabricationErrorsForCandidate(project, fallback, true);
   if (!fallbackErrors.length) return fallback;
   const unchanged = mechanismWithGeneratedPath(
     snapMechanismAnchor(
@@ -733,7 +736,7 @@ export const fitMechanismToTargetPath = (
       project,
     ),
   );
-  const unchangedErrors = fabricationErrorsForCandidate(project, unchanged);
+  const unchangedErrors = fabricationErrorsForCandidate(project, unchanged, true);
   if (!unchangedErrors.length) return unchanged;
   return mechanismWithGeneratedPath({
     ...unchanged,
@@ -845,6 +848,7 @@ export const buildMechanismRecommendationSet = (
       const initialErrors = fabricationErrorsForCandidate(
         project,
         initialMechanism,
+        true,
       );
       const mechanism = candidate.type === "4bar"
         ? fitMechanismToTargetPath(project, initialMechanism, selectedPath.id)

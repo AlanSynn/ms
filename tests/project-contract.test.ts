@@ -4019,8 +4019,8 @@ assert(
     mechanismRecommendationsText.includes('mechanisms: [...siblingMechanisms, mechanism]'),
   'fabrication candidate validation replaces the matching target/path/anchor driver instead of appending duplicate target drivers during refit',
 );
-assert(mechanismRecommendationsText.includes('const fittedErrors = fabricationErrorsForCandidate(project, fittedCandidate)') && mechanismRecommendationsText.includes('const fallbackErrors = fabricationErrorsForCandidate(project, fallback)'), 'path fitting gates fitted mechanisms through full fabrication validation, not preview-only geometry');
-assert(mechanismRecommendationsText.includes('const unchanged = mechanismWithGeneratedPath(') && mechanismRecommendationsText.includes('const unchangedErrors = fabricationErrorsForCandidate(project, unchanged)'), 'path fitting falls back to the previous/snapped mechanism instead of returning an invalid fit candidate');
+assert(mechanismRecommendationsText.includes('const fittedErrors = fabricationErrorsForCandidate(project, fittedCandidate, true)') && mechanismRecommendationsText.includes('const fallbackErrors = fabricationErrorsForCandidate(project, fallback, true)'), 'path fitting gates fitted mechanisms through full fabrication validation, not preview-only geometry (less the kit one-mechanism limit, which blocks the project, not the fit)');
+assert(mechanismRecommendationsText.includes('const unchanged = mechanismWithGeneratedPath(') && mechanismRecommendationsText.includes('const unchangedErrors = fabricationErrorsForCandidate(project, unchanged, true)'), 'path fitting falls back to the previous/snapped mechanism instead of returning an invalid fit candidate');
 assert(
   mechanismRecommendationsText.includes('nearestValidDistance') &&
     mechanismRecommendationsText.includes('mechanismBoardPlacementErrors(project, candidate)') &&

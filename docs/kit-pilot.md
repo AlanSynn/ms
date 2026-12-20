@@ -49,6 +49,8 @@ The startup bundle holds no kit code (`bun run test:bundle-budget` fails a build
 
 The kit gates mechanism families before fitting (`kitTypeBlocker`) and checks fitted candidates after (`kitCheckForProjectMechanism`). Cards built only from kit parts come first, then cards that need printed gears (`kitSupport: 'hybrid'`, shown with a Printed gears chip), each group by path score. When the kit removed candidates, the sheet shows one line (`kitNotice`), such as `No gears in DazzLinks beams`, in place of the empty-list text when nothing is left. The same checks reach `validateForFabrication`, so Blueprint shows a kit blocker as `Fix: …` and blocks the download.
 
+A kit build holds one mechanism, so a kit project with two is blocked (`kitOneMechanismFix`) and Recommend withholds new cards with that line. A path fit ignores this limit, since it blocks the project, not the fit. The status strip prints `Fix` before a blocker itself and leaves out the mechanism's id.
+
 ## Outputs
 
 - The build plan carries `kitBuild` for every scope of a kit project.

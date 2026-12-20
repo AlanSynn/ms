@@ -10,6 +10,7 @@ import { kitEnvelopeError, kitNewerFix, kitNotKitFix, kitPitchError } from '../u
 import { createFabricationPackage } from '../utils/fabrication';
 import { applyProjectAction, createLessonProject } from '../utils/project';
 import { projectWithReadKit } from '../utils/projectKitReader';
+import { workflowStatusFor } from '../utils/workflowStatus';
 
 // The startup bundle holds no kit reader or kit check (scripts/check-browser-bundle.mjs, kitCode):
 // it checks a kit's envelope, loads the kit check on demand, and the readers of files, versions and
@@ -70,6 +71,12 @@ assert(!validateForFabrication(lego).errors.includes(kitCheckPendingFix));
 const blocking: KitMechanismCheck = () => ({ blockers: ['Fix: needs a 9-hole strip'] });
 assert(validateForFabricationWith(lego, blocking).errors.some(error => error.endsWith('Fix: needs a 9-hole strip')), 'the check passed in is the one used');
 assert.deepEqual(validateForFabricationWith(lesson, undefined), validateForFabrication(lesson), 'a project without a kit needs no kit check');
+// The status strip prints "Fix" itself and never a mechanism id.
+const status = (stage: 'blueprint' | 'assembly', check?: KitMechanismCheck) => workflowStatusFor(stage, stage, lego, undefined, undefined, undefined, check).blocker;
+assert.equal(status('blueprint', blocking), 'needs a 9-hole strip');
+assert.equal(status('assembly', blocking), 'needs a 9-hole strip');
+assert.equal(status('blueprint'), kitCheckPendingFix, 'the strip waits for the kit check');
+assert.equal(status('blueprint', kitCheckForProjectMechanism), 'OK', 'the waving-arm lesson builds with LEGO');
 const noMechanism = { ...lego, mechanisms: [] };
 assert(!validateForFabricationWith(noMechanism, undefined).errors.includes(kitCheckPendingFix), 'nothing to check, nothing pending');
 

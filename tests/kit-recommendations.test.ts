@@ -107,5 +107,12 @@ const fitAlone = fitMechanismToTargetPath(oneLego, oneLego.mechanisms[0], 'path-
 const fitBeside = fitMechanismToTargetPath(twoLego, twoLego.mechanisms[0], 'path-right-arm');
 assert.equal(fitBeside.fabricationMetadata?.pathFit?.status, 'fit');
 assert.deepEqual(fitBeside.fabricationMetadata?.pathFit, fitAlone.fabricationMetadata?.pathFit, 'a second mechanism does not reject a path fit');
+// The same holds for the other types, which Fit to path checks through the recommendation fitter.
+const gearCard = recommend(twoMechanisms, 'path-right-arm').recommendations.find(card => card.type !== '4bar');
+assert(gearCard, 'a gear card to fit');
+const gearAlone = fitMechanismToTargetPath(oneLego, gearCard.mechanism, 'path-right-arm');
+const gearBeside = fitMechanismToTargetPath(twoLego, gearCard.mechanism, 'path-right-arm');
+assert(!(gearBeside.warnings ?? []).includes('Fix: build one mechanism at a time'), 'a second mechanism is not a fit failure');
+assert.deepEqual(gearBeside.warnings ?? [], gearAlone.warnings ?? [], 'a gear fit beside a second mechanism matches the fit alone');
 
 console.log('kit recommendations ok: unchanged without a kit, kit gating and order, Printed gears, one-line notice, kit blockers in validation');

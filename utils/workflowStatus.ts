@@ -14,6 +14,14 @@ export type WorkflowStatus = {
   nextAction: string;
 };
 
+// The strip prints "Fix" before the line itself, and a student never sees a mechanism's id.
+const stripLine = (project: ProjectState, line: string | undefined) => {
+  if (line === undefined) return undefined;
+  const id = project.mechanisms.find((mechanism) => line.startsWith(`${mechanism.id}: `))?.id;
+  const text = id === undefined ? line : line.slice(id.length + 2);
+  return text.startsWith("Fix: ") ? text.slice(5) : text;
+};
+
 export const workflowStatusFor = (
   stage: AppStage,
   stageLabel: string,
@@ -97,11 +105,11 @@ export const workflowStatusFor = (
       ),
     );
     const hasUnboundPath = Object.keys(project.paths).some((pathId) => !boundPathIds.has(pathId));
-    blocker = validation.errors[0] ?? validation.warnings[0] ?? (hasUnboundPath ? "No mechanism" : "OK");
+    blocker = stripLine(project, validation.errors[0] ?? validation.warnings[0]) ?? (hasUnboundPath ? "No mechanism" : "OK");
     nextAction = validation.errors.length ? "Fix" : hasUnboundPath ? "Add mechanism" : "Download PDF";
   } else if (stage === "assembly") {
     const validation = validateForFabricationWith(project, kitCheck);
-    blocker = validation.errors[0] ?? validation.warnings[0] ?? "OK";
+    blocker = stripLine(project, validation.errors[0] ?? validation.warnings[0]) ?? "OK";
     nextAction = validation.errors.length ? "Fix blueprint" : "Build";
   } else if (stage === "options") {
     nextAction = "Tune settings";
