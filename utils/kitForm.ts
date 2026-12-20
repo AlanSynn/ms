@@ -51,8 +51,11 @@ export type KitFormV1 = {
     boardCols: string;
     boardRows: string;
     printing: boolean;
-    /** Carried over from the kit the form started from and not shown: part names, stand, axle locking, gear face holes. */
-    base?: Pick<KitDefinition, 'names' | 'stand' | 'fixedOnAxle' | 'joint'> & { faceHoleRadii?: Record<string, number[]> };
+    /**
+     * The kit the form started from, not shown. What the teacher leaves alone stays as it was: its exact spacing,
+     * the board's own spacing, part names, stand, axle locking and gear face holes.
+     */
+    base?: KitDefinition;
 };
 
 /** Parts one pin holds, by joint kind, when the starting kit says nothing else. */
@@ -60,7 +63,10 @@ export const KIT_FORM_PARTS_PER_PIN: Record<KitJointKind, 2 | 3 | 4> = { fastene
 /** Strip lengths offered as chips: every count from 2 to 15 holes. */
 export const KIT_FORM_STRIP_CHOICES: readonly number[] = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
 
+/** A value the form works out, such as a measured distance, shown to 0.01. */
 const text = (value: number) => (Number.isFinite(value) && value > 0 ? String(Math.round(value * 100) / 100) : '');
+/** A kit's own value, as it is: editing a kit without changing a field keeps that value. */
+const exact = (value: number) => (Number.isFinite(value) && value > 0 ? String(value) : '');
 const numberOf = (value: string) => (value.trim() === '' ? Number.NaN : Number(value));
 const listOf = (value: string) => value.split(/[\s,]+/).filter(Boolean).map(Number);
 const round2 = (value: number) => Math.round(value * 100) / 100;
@@ -73,39 +79,34 @@ const BLANK: KitFormV1 = {
     board: false, boardCols: '15', boardRows: '15', printing: true
 };
 
-/** The form for an existing kit, to edit it or to start a new one from it. */
-export const kitFormFor = (kit: KitDefinition): KitFormV1 => {
-    const ready = kit.holes.made === 'ready' ? kit.holes : undefined;
-    const measured = ready ? Math.max(...ready.strips) : undefined;
-    return {
-        ...BLANK,
-        name: kit.name,
-        made: kit.holes.made,
-        holes: measured ? String(measured) : '',
-        distance: measured ? text(kit.holes.pitchMm * (measured - 1)) : '',
-        strips: ready ? [...ready.strips] : [],
-        pitchMm: kit.holes.made === 'punch' ? text(kit.holes.pitchMm) : '',
-        longestStripMm: kit.holes.made === 'punch' ? text(kit.holes.longestStripMm) : '',
-        jointKind: kit.joint.kind,
-        jointWidthMm: text(kit.joint.widthMm),
-        gears: kit.gears ? 'known' : 'none',
-        teeth: kit.gears?.teeth.join(', ') ?? '',
-        teethA: kit.gears ? String(kit.gears.meshCheck.teethA) : '',
-        teethB: kit.gears ? String(kit.gears.meshCheck.teethB) : '',
-        holesApart: kit.gears ? String(kit.gears.meshCheck.holesApart) : '',
-        board: Boolean(kit.board),
-        boardCols: String(kit.board?.cols ?? 15),
-        boardRows: String(kit.board?.rows ?? 15),
-        printing: kit.printing,
-        base: {
-            joint: kit.joint,
-            fixedOnAxle: kit.fixedOnAxle,
-            ...(kit.names ? { names: kit.names } : {}),
-            ...(kit.stand ? { stand: kit.stand } : {}),
-            ...(kit.gears?.faceHoleRadii ? { faceHoleRadii: kit.gears.faceHoleRadii } : {})
-        }
-    };
+/** A kit's spacing as the form shows it: its longest strip measured in millimetres, or the punched spacing. */
+const measurementOf = (kit: KitDefinition): Pick<KitFormV1, 'made' | 'holes' | 'distance' | 'unit' | 'pitchMm' | 'longestStripMm'> => {
+    if (kit.holes.made === 'punch') {
+        return { made: 'punch', holes: '', distance: '', unit: 'mm', pitchMm: exact(kit.holes.pitchMm), longestStripMm: exact(kit.holes.longestStripMm) };
+    }
+    const measured = Math.max(...kit.holes.strips);
+    return { made: 'ready', holes: String(measured), distance: text(kit.holes.pitchMm * (measured - 1)), unit: 'mm', pitchMm: '', longestStripMm: '' };
 };
+
+/** The form for an existing kit, to edit it or to start a new one from it. */
+export const kitFormFor = (kit: KitDefinition): KitFormV1 => ({
+    ...BLANK,
+    ...measurementOf(kit),
+    name: kit.name,
+    strips: kit.holes.made === 'ready' ? [...kit.holes.strips] : [],
+    jointKind: kit.joint.kind,
+    jointWidthMm: exact(kit.joint.widthMm),
+    gears: kit.gears ? 'known' : 'none',
+    teeth: kit.gears?.teeth.join(', ') ?? '',
+    teethA: kit.gears ? String(kit.gears.meshCheck.teethA) : '',
+    teethB: kit.gears ? String(kit.gears.meshCheck.teethB) : '',
+    holesApart: kit.gears ? String(kit.gears.meshCheck.holesApart) : '',
+    board: Boolean(kit.board),
+    boardCols: String(kit.board?.cols ?? 15),
+    boardRows: String(kit.board?.rows ?? 15),
+    printing: kit.printing,
+    base: kit
+});
 
 /** Where a new kit starts: blank, a copy of a built-in kit without its name, or craft sticks punched every 12 mm. */
 export const kitFormStart = (start: KitFormStart): KitFormV1 => {
@@ -141,7 +142,13 @@ export const kitFormPitch = (form: KitFormV1): { pitchMm?: number; standardMm?: 
         ? kitPitchFromMeasurement(numberOf(form.distance), numberOf(form.holes), form.unit)
         : numberOf(form.pitchMm);
     if (raw === undefined || !Number.isFinite(raw) || raw < KIT_LIMITS.pitchMm.min || raw > KIT_LIMITS.pitchMm.max) return {};
-    const pitchMm = round2(raw);
+    // A kit edited without measuring again keeps its exact spacing; a new measurement is kept to 0.01 mm.
+    const base = form.base;
+    const shown = base && base.holes.pitchMm > 0 ? measurementOf(base) : undefined;
+    const unmeasured = shown !== undefined && form.made === shown.made && (form.made === 'ready'
+        ? form.holes.trim() === shown.holes && form.distance.trim() === shown.distance && form.unit === shown.unit
+        : form.pitchMm.trim() === shown.pitchMm);
+    const pitchMm = unmeasured && base ? base.holes.pitchMm : round2(raw);
     const standardMm = kitStandardPitchHint(pitchMm);
     return standardMm !== undefined && standardMm !== pitchMm ? { pitchMm, standardMm } : { pitchMm };
 };
@@ -159,23 +166,33 @@ export const kitFormWithPitch = (form: KitFormV1, pitchMm: number): KitFormV1 =>
     ? { ...form, unit: 'mm', distance: text(pitchMm * (numberOf(form.holes) - 1)) }
     : { ...form, pitchMm: text(pitchMm) };
 
+/** Widths the form shows to 0.01 mm: within this, a typed pin width is the starting kit's pin. */
+const SAME_PIN_WIDTH_MM = 0.005;
+
 /**
- * Part names from the starting kit that still name parts of this kit: the strip
- * lengths and gears it lists, and its pins, axles and axle keepers while the
- * joint is the same kind and width (or the starting kit had not measured it).
+ * Part names from the starting kit, less those of parts the form took out: strip
+ * lengths and gears it listed that the form no longer lists, every strip name
+ * when strips change between ready-made and punched, and the pin, axle and axle
+ * keeper names when the joint changes kind or width (unless the starting kit had
+ * not measured it). Names for lengths and gears the starting kit did not list
+ * stay, as the kit format allows.
  */
 const keptNames = (form: KitFormV1, strips: readonly number[], teeth: readonly number[], jointWidthMm: number): KitNames | undefined => {
-    const names = form.base?.names;
-    if (!names) return undefined;
-    const pick = (record: Record<string, string> | undefined, keep: (count: number) => boolean) => {
-        const entries = Object.entries(record ?? {}).filter(([count]) => keep(Number(count)));
+    const base = form.base;
+    const names = base?.names;
+    if (!base || !names) return undefined;
+    const without = (record: Record<string, string> | undefined, removed: (count: number) => boolean) => {
+        const entries = Object.entries(record ?? {}).filter(([count]) => !removed(Number(count)));
         return entries.length ? Object.fromEntries(entries) : undefined;
     };
-    const baseJoint = form.base?.joint;
-    const samePin = baseJoint?.kind === form.jointKind && (baseJoint.widthMm === 0 || baseJoint.widthMm === jointWidthMm);
+    const listedStrips: readonly number[] = base.holes.made === 'ready' ? base.holes.strips : [];
+    const listedTeeth = base.gears?.teeth ?? [];
+    const formTeeth = form.gears === 'known' ? teeth : [];
+    const samePin = base.joint.kind === form.jointKind
+        && (base.joint.widthMm === 0 || Math.abs(base.joint.widthMm - jointWidthMm) <= SAME_PIN_WIDTH_MM + 1e-9);
     const kept = Object.entries({
-        strip: form.made === 'ready' ? pick(names.strip, holes => strips.includes(holes)) : undefined,
-        gear: form.gears === 'known' ? pick(names.gear, count => teeth.includes(count)) : undefined,
+        strip: base.holes.made === form.made ? without(names.strip, holes => listedStrips.includes(holes) && !strips.includes(holes)) : undefined,
+        gear: without(names.gear, count => listedTeeth.includes(count) && !formTeeth.includes(count)),
         joint: samePin ? names.joint : undefined,
         axle: samePin ? names.axle : undefined,
         axleKeeper: samePin ? names.axleKeeper : undefined,
@@ -196,8 +213,10 @@ export const kitFromForm = (form: KitFormV1, identity: { id: string; revision: n
     const base = form.base;
     const jointWidthMm = numberOf(form.jointWidthMm);
     const names = keptNames(form, strips, teeth, jointWidthMm);
-    const faceHoleRadii = base?.faceHoleRadii
-        && Object.fromEntries(Object.entries(base.faceHoleRadii).filter(([count]) => teeth.includes(Number(count))));
+    const baseFaceHoles = base?.gears?.faceHoleRadii;
+    const faceHoleRadii = baseFaceHoles && Object.fromEntries(Object.entries(baseFaceHoles).filter(([count]) => teeth.includes(Number(count))));
+    // A board keeps its own spacing; one at the starting kit's strip spacing, as the form makes them, follows the strips.
+    const boardPitchMm = base?.board && base.board.pitchMm !== base.holes.pitchMm ? base.board.pitchMm : pitchMm;
     return parseKitDefinition({
         format: KIT_FORMAT,
         version: KIT_VERSION,
@@ -220,7 +239,7 @@ export const kitFromForm = (form: KitFormV1, identity: { id: string; revision: n
                 ...(faceHoleRadii && Object.keys(faceHoleRadii).length ? { faceHoleRadii } : {})
             }
             : null,
-        board: form.board ? { cols: numberOf(form.boardCols), rows: numberOf(form.boardRows), pitchMm } : null,
+        board: form.board ? { cols: numberOf(form.boardCols), rows: numberOf(form.boardRows), pitchMm: boardPitchMm } : null,
         ...(base?.stand ? { stand: base.stand } : {}),
         printing: form.printing,
         ...(names ? { names } : {})

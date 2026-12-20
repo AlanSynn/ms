@@ -139,6 +139,36 @@ const noGears = kitOf({ ...kitFormFor(LEGO_TECHNIC), gears: 'none' });
 assert.equal(noGears.gears, null);
 assert.equal(noGears.names?.gear, undefined, 'gear names leave with the gears');
 assert.equal(noGears.names?.axle, LEGO_TECHNIC.names?.axle, 'printed gears still turn on the kit axles');
+assert.deepEqual(kitOf({ ...kitFormFor(LEGO_TECHNIC), jointWidthMm: '4.803' }).names?.joint, LEGO_TECHNIC.names?.joint,
+    'a width within the 0.01 mm the form shows is the same pin');
+assert.equal(kitOf({ ...kitFormFor(LEGO_TECHNIC), made: 'punch', pitchMm: '8', longestStripMm: '200' }).names?.strip, undefined,
+    'liftarm names do not name punched strips');
+
+// Edit kit, then Save kit without changes, keeps any kit the reader accepts: a board at its own spacing, spacings,
+// widths and lengths finer than 0.01 mm, and names for lengths and gears the kit does not list.
+const fileKit = (kit: KitDefinition) => {
+    const parsed = parseKitDefinition(kit);
+    assert(parsed.ok, parsed.ok ? '' : parsed.error);
+    return parsed.kit;
+};
+const backingBoard = fileKit({ ...LEGO_TECHNIC, board: { cols: 20, rows: 20, pitchMm: 10 } });
+assert.equal(kitUsesBoard(backingBoard), false, 'a board at another spacing backs the build; the ground stays a strip');
+const fineSpacing = fileKit({ ...LEGO_TECHNIC, holes: { made: 'ready', pitchMm: 7.938, strips: [3, 5, 15] } });
+for (const kit of [
+    backingBoard,
+    fileKit({ ...LEGO_TECHNIC, board: { cols: 20, rows: 20, pitchMm: 8.05 } }),
+    fineSpacing,
+    fileKit({ ...LEGO_TECHNIC, joint: { ...LEGO_TECHNIC.joint, widthMm: 4.875 } }),
+    fileKit({ ...LEGO_TECHNIC, joint: { ...LEGO_TECHNIC.joint, widthMm: 4.7625 } }),
+    fileKit({ ...LEGO_TECHNIC, gears: null, holes: { made: 'punch', pitchMm: 12.345, longestStripMm: 114.375 }, names: { strip: { 3: 'Short card strip', 30: 'Long card strip' } } }),
+    fileKit({ ...LEGO_TECHNIC, names: { ...LEGO_TECHNIC.names, strip: { ...LEGO_TECHNIC.names?.strip, 40: 'Liftarm 1×40' }, gear: { ...LEGO_TECHNIC.names?.gear, 36: 'Gear 36 Tooth' } } })
+]) {
+    assert.deepEqual(kitOf(kitFormFor(kit), { id: kit.id, revision: kit.revision }), kit, `editing without changes keeps ${JSON.stringify(kit.holes)}`);
+}
+assert.deepEqual(kitFormPitch(kitFormFor(fineSpacing)), { pitchMm: 7.938, standardMm: 8 }, 'the spacing as the kit has it');
+assert.deepEqual(kitFormPitch({ ...kitFormFor(fineSpacing), distance: '112' }), { pitchMm: 8 }, 'a new measurement is kept to 0.01 mm');
+assert.deepEqual(Object.keys(kitOf({ ...kitFormFor(fineSpacing), strips: [3, 15] }).names?.strip ?? {}), ['3', '7', '9', '15'],
+    'a length taken off loses its name; names for lengths the kit never listed stay');
 
 // Gears: None and Not sure both plan printed gears; I know them needs the tooth counts and one spacing test.
 const unsure = kitOf(named({ ...blank, holes: '11', distance: '200', strips: [3, 5, 9], gears: 'unsure' }));
@@ -158,6 +188,8 @@ assert.deepEqual(kitGearUseLines(kitOf({ ...knownForm, teeth: '10, 30', teethA: 
 const board = kitOf(named({ ...blank, holes: '11', distance: '200', strips: [3, 5, 9], board: true }));
 assert.deepEqual(board.board, { cols: 15, rows: 15, pitchMm: 20 });
 assert(kitUsesBoard(board));
+assert.deepEqual(kitOf({ ...kitFormFor(board), distance: '220' }).board, { cols: 15, rows: 15, pitchMm: 22 }, 'a board at the strip spacing follows a new measurement');
+assert.deepEqual(kitOf({ ...kitFormFor(backingBoard), distance: '120' }).board, backingBoard.board, 'a board at its own spacing keeps it');
 assert.equal(errorOf(named({ ...blank, holes: '11', distance: '200', board: true, boardCols: '' })), 'Fix: board holes must be 2–60 a side');
 
 // Builds: the guided lessons students can open, each with kit parts alone, with printed gears, or its first fix.
