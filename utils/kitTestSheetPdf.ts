@@ -68,13 +68,23 @@ export const kitTestSheetLines = (kit: KitDefinition) => {
     return lines;
 };
 
-export type KitTestSheetGearTestV1 = { teethA: number; teethB: number; radiusAMm: number; radiusBMm: number; axleAMm: Point; axleBMm: Point };
+export type KitTestSheetGearTestV1 = {
+    teethA: number;
+    teethB: number;
+    radiusAMm: number;
+    radiusBMm: number;
+    axleAMm: Point;
+    axleBMm: Point;
+    /** Rows of the two gear names, under the larger circle. */
+    namesMm: [number, number];
+};
 
 /**
  * The gear spacing test at actual size: two axle marks the tested number of
  * holes apart, and each gear's pitch circle (teeth x k x hole spacing), which
- * touch when the test was read right. Undefined without gears, or when the
- * test is wider than the page.
+ * touch when the test was read right, with the gear names under them.
+ * Undefined without gears, or when the test does not fit the page area, across
+ * or down.
  */
 export const kitTestSheetGearTest = (kit: KitDefinition): KitTestSheetGearTestV1 | undefined => {
     if (!kit.gears) return undefined;
@@ -82,10 +92,12 @@ export const kitTestSheetGearTest = (kit: KitDefinition): KitTestSheetGearTestV1
     const perTooth = kitGearRadiusPerTooth(kit.gears) * kit.holes.pitchMm;
     const radiusAMm = teethA * perTooth;
     const radiusBMm = teethB * perTooth;
-    if (radiusAMm + holesApart * kit.holes.pitchMm + radiusBMm > AREA.width) return undefined;
     const rows = KIT_TEST_SHEET_ROWS_MM;
-    const y = rows.gears + kitTestSheetLines(kit).gears.length * rows.line + 6 + Math.max(radiusAMm, radiusBMm);
-    return { teethA, teethB, radiusAMm, radiusBMm, axleAMm: { x: radiusAMm, y }, axleBMm: { x: radiusAMm + holesApart * kit.holes.pitchMm, y } };
+    const largest = Math.max(radiusAMm, radiusBMm);
+    const y = rows.gears + kitTestSheetLines(kit).gears.length * rows.line + 6 + largest;
+    const namesMm: [number, number] = [y + largest + 5, y + largest + 5 + rows.line];
+    if (radiusAMm + holesApart * kit.holes.pitchMm + radiusBMm > AREA.width || namesMm[1] > AREA.height) return undefined;
+    return { teethA, teethB, radiusAMm, radiusBMm, axleAMm: { x: radiusAMm, y }, axleBMm: { x: radiusAMm + holesApart * kit.holes.pitchMm, y }, namesMm };
 };
 
 /** The test sheet PDF for a kit that parses. */
@@ -123,18 +135,17 @@ export const makeKitTestSheetPdf = (kit: KitDefinition): string => {
         }
         commands.push('[] 0 d 0.6 w');
         // Names sit on two rows under the circles, so close axles keep them apart.
-        const below = test.axleAMm.y + Math.max(test.radiusAMm, test.radiusBMm) + 5;
         for (const [index, [axle, , teeth]] of circles.entries()) {
             const centre = at(axle.x, axle.y);
             commands.push(
                 `${circlePath(centre.x, centre.y, radius * K)} S`,
                 line({ x: centre.x - (radius + 2) * K, y: centre.y }, { x: centre.x + (radius + 2) * K, y: centre.y }),
                 line({ x: centre.x, y: centre.y - (radius + 2) * K }, { x: centre.x, y: centre.y + (radius + 2) * K }),
-                kitSheetCentredText(at(axle.x, below + index * rows.line), 8, `${teeth} teeth`)
+                kitSheetCentredText(at(axle.x, test.namesMm[index]), 8, `${teeth} teeth`)
             );
         }
     } else if (kit.gears) {
-        commands.push(label(0, rows.gears + lines.gears.length * rows.line, 8, 'The gear test is wider than a page: check it on a strip.'));
+        commands.push(label(0, rows.gears + lines.gears.length * rows.line, 8, 'The gear test is larger than a page: check it on a strip.'));
     }
     commands.push(...kitSheetCheckBar());
     return makePdfDocument([commands.join('\n')], LETTER_PDF_PAGE, { title: kitPdfText(`${kit.name} test sheet`) });

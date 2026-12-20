@@ -316,6 +316,12 @@ close(gearTest.axleBMm.x - gearTest.axleAMm.x, gearTest.radiusAMm + gearTest.rad
 assert.equal(kitTestSheetGearTest(sticks), undefined, 'no gears, no test');
 const wide = kitOf(named({ ...blank, holes: '5', distance: '120', gears: 'known', teeth: '120, 200', teethA: '120', teethB: '200', holesApart: '7' }));
 assert.equal(kitTestSheetGearTest(wide), undefined, 'a test wider than the page is checked on a strip');
+// 8 and 40 teeth 7 holes apart at 12.7 mm fit across the page, but the 74 mm circle and the names under it would run
+// past the page area into the check bar.
+const tall = kitOf(named({ ...blank, holes: '11', distance: '127', gears: 'known', teeth: '8, 40', teethA: '8', teethB: '40', holesApart: '7' }));
+assert.equal(kitTestSheetGearTest(tall), undefined, 'a test taller than the page is checked on a strip');
+assert(makeKitTestSheetPdf(tall).includes('(The gear test is larger than a page: check it on a strip.) Tj'));
+assert(gearTest.namesMm[1] <= KIT_SHEET_TILE_AREA_MM.height && gearTest.axleAMm.y + gearTest.radiusAMm <= KIT_SHEET_TILE_AREA_MM.height, 'the LEGO test and its names stay in the page area');
 
 const pdf = makeKitTestSheetPdf(LEGO_TECHNIC);
 const K = PDF_POINTS_PER_MM;
@@ -331,7 +337,7 @@ for (const [axle, radius] of [[gearTest.axleAMm, gearTest.radiusAMm], [gearTest.
     assert(pdf.includes(circlePath(centre.x, centre.y, radius * K)), 'each pitch circle is drawn at actual size on its axle');
 }
 assert(pdf.includes(`(${KIT_SHEET_CHECK_BAR_MM} mm. If this bar is not ${KIT_SHEET_CHECK_BAR_MM} mm, print again at 100% \\(actual size\\).) Tj`), 'the check bar');
-assert(makeKitTestSheetPdf(wide).includes('(The gear test is wider than a page: check it on a strip.) Tj'));
+assert(makeKitTestSheetPdf(wide).includes('(The gear test is larger than a page: check it on a strip.) Tj'));
 const before = JSON.stringify(sticks);
 makeKitTestSheetPdf(sticks);
 assert.equal(JSON.stringify(sticks), before, 'the sheet describes the kit and changes nothing');
