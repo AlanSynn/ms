@@ -60,6 +60,16 @@ for (const file of coreFiles) {
     releaseCatalogCoreFiles.push(file.slice(DIST.length + 1));
   }
 }
+// Kit code (docs/kit-pilot.md) loads with the kit screens, the Blueprint and Assembly stages, the
+// workers and the status dock's on-demand check; startup checks only a kit's envelope
+// (utils/kitEnvelope.ts). The kit reader's, kit check's or kit catalog's text in a core file
+// means kit code leaked into the startup bundle.
+const KIT_CODE_MARKERS = ['Fix: unknown kit field', 'Fix: lengths must be whole holes', 'DazzLinks beams'];
+const kitCodeCoreFiles = [];
+for (const file of coreFiles) {
+  const text = await readFile(file, 'utf8');
+  if (KIT_CODE_MARKERS.some((marker) => text.includes(marker))) kitCodeCoreFiles.push(file.slice(DIST.length + 1));
+}
 
 const htmlPath = join(DIST, 'index.html');
 const html = await readFile(htmlPath, 'utf8');
@@ -165,6 +175,11 @@ const report = {
     coreFiles: releaseCatalogCoreFiles,
     passed: releaseCatalogCoreFiles.length === 0,
   },
+  kitCode: {
+    basis: 'core files that contain the kit reader, kit check or kit catalog',
+    coreFiles: kitCodeCoreFiles,
+    passed: kitCodeCoreFiles.length === 0,
+  },
   optionalJs: {
     basis: 'emitted JavaScript outside the recursive static-import closure',
     files: optionalJs,
@@ -181,6 +196,7 @@ if (
   !report.coreJs.passed ||
   !report.initialShell.passed ||
   !report.releaseCatalog.passed ||
+  !report.kitCode.passed ||
   !report.optionalJs.passed ||
   !report.landingPage.passed
 ) process.exit(1);

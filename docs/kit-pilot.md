@@ -34,7 +34,13 @@ A teacher describes a classroom kit with New kit… in Build with. Two things ar
 
 ## Saving
 
-A project chooses a kit with the undoable `set_build_kit` action; the project keeps its own copy of the kit in `settings.physicalKit.buildKit`. Kit projects save as portable schema 3, so apps from before kits refuse them as newer; projects without a kit stay schema 2 and byte-identical. A file whose version disagrees with its content, or whose kit does not parse, is refused and the original is unchanged.
+A project chooses a kit with the undoable `set_build_kit` action; the project keeps its own copy of the kit in `settings.physicalKit.buildKit`, and choosing the kit it already has changes nothing. Kit projects save as portable schema 3, so apps from before kits refuse them as newer; projects without a kit stay schema 2 and byte-identical. A file whose version disagrees with its content, or whose kit does not parse, is refused and the original is unchanged.
+
+The startup bundle holds no kit code (`bun run test:bundle-budget` fails a build whose startup files contain the kit reader, the kit check or the kit catalog):
+
+- On load and in `set_build_kit`, the app checks only a kit's envelope (`utils/kitEnvelope.ts`): format, version, id, revision and hole spacing. A kit from a later kit format says `Fix: this kit was made by a newer MotionCraft`.
+- Opening a file, an earlier version or a class save reads the kit in full (`utils/projectKitReader.ts`, from `runtime/versions/versionPortable.ts` and `versionCodec.ts`); a kit the reader refuses refuses the project. Autosave recovery and the save round trip check the envelope, since the app wrote those kits itself. Build with dispatches only kits the reader accepted, and the built-in kits are written in the reader's own form.
+- Fabrication validation takes the kit check as an argument (`utils/fabricationValidationRules.ts`); `utils/fabricationValidation.ts` passes it for Blueprint, exports and the workers, and the status dock loads it on demand (`hooks/useKitMechanismCheck.ts`). Until it arrives, a kit project's Blueprint and Assembly status read `Checking kit` instead of skipping the check.
 
 ## Recommendations and blockers
 

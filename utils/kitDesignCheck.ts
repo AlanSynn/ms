@@ -37,7 +37,7 @@ const HOLE_TOLERANCE = 0.02;
 const isWhole = (value: number) => Math.abs(value - Math.round(value)) <= HOLE_TOLERANCE;
 export const kitSceneToMm = (point: Point): Point => ({ x: point.x / SCENE_PX_PER_MM, y: point.y / SCENE_PX_PER_MM });
 
-export const kitOneMechanismFix = 'Fix: build one mechanism at a time';
+export { kitOneMechanismFix } from './fabricationValidationRules';
 export const kitWholeHolesFix = 'Fix: lengths must be whole holes';
 export const kitStripFix = (holes: number) => `Fix: needs a ${holes}-hole strip`;
 export const kitGroundFix = (holes: number) => `Fix: ground needs a ${holes}-hole strip`;

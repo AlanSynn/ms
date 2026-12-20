@@ -5,7 +5,7 @@ import type {
   ProjectMotionPath,
   ProjectState,
 } from "../types";
-import { validateForFabrication } from "./fabricationValidation";
+import { validateForFabricationWith, type KitMechanismCheck } from "./fabricationValidationRules";
 import { resolvedMechanismOutputBindings } from "./mechanismBindings";
 
 export type WorkflowStatus = {
@@ -21,6 +21,8 @@ export const workflowStatusFor = (
   selectedTarget?: Pick<BodyPartLayer, "name" | "locked">,
   selectedPath?: ProjectMotionPath,
   foundryDraft?: Pick<MechanismConfig, "type" | "fabricationMetadata">,
+  // A kit project's check, loaded on demand (hooks/useKitMechanismCheck.ts); until then its Blueprint waits.
+  kitCheck?: KitMechanismCheck,
 ): WorkflowStatus => {
   const enabledMechanisms = project.mechanisms.filter(
     (mechanism) => mechanism.visible && mechanism.enabled !== false,
@@ -87,7 +89,7 @@ export const workflowStatusFor = (
       nextAction = "Tune motion";
     }
   } else if (stage === "blueprint") {
-    const validation = validateForFabrication(project);
+    const validation = validateForFabricationWith(project, kitCheck);
     // A drawn motion with no mechanism prints pieces that cannot make that motion.
     const boundPathIds = new Set(
       enabledMechanisms.flatMap((mechanism) =>
@@ -98,7 +100,7 @@ export const workflowStatusFor = (
     blocker = validation.errors[0] ?? validation.warnings[0] ?? (hasUnboundPath ? "No mechanism" : "OK");
     nextAction = validation.errors.length ? "Fix" : hasUnboundPath ? "Add mechanism" : "Download PDF";
   } else if (stage === "assembly") {
-    const validation = validateForFabrication(project);
+    const validation = validateForFabricationWith(project, kitCheck);
     blocker = validation.errors[0] ?? validation.warnings[0] ?? "OK";
     nextAction = validation.errors.length ? "Fix blueprint" : "Build";
   } else if (stage === "options") {

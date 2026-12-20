@@ -4,7 +4,7 @@ import type {
   MechanismRecommendationWorkerRequest,
   MechanismRecommendationWorkerResponse,
 } from "./mechanismRecommendationJob";
-import { recommendationProjectSnapshotChunked } from "./mechanismRecommendationJob";
+import { recommendationProjectSnapshotChunked } from "./recommendationProjectSnapshot";
 
 export interface MechanismRecommendationWorkerPort {
   onmessage:

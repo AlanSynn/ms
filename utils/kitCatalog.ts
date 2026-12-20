@@ -32,8 +32,8 @@ export const LEGO_TECHNIC: KitDefinition = {
     // Module 1: 8, 24 and 40 teeth are 0.5, 1.5 and 2.5 holes in radius. No 56-tooth gear.
     gears: { teeth: [8, 24, 40], meshCheck: { teethA: 24, teethB: 8, holesApart: 2 } },
     board: null,
-    stand: [{ name: 'Open frame 5×11 (64178)', quantity: 1 }],
     printing: true,
+    stand: [{ name: 'Open frame 5×11 (64178)', quantity: 1 }],
     names: {
         strip: {
             3: 'Liftarm 1×3 (32523)',
@@ -64,9 +64,9 @@ export const DAZZLINKS_BEAMS: KitDefinition = {
     fixedOnAxle: false,
     gears: null,
     board: null,
+    printing: true,
     // Quick Start: two beams laid as legs, held up by a dowel crossbar.
     stand: [{ name: '11-hole beam', quantity: 2 }, { name: '9-in dowel', quantity: 1 }],
-    printing: true,
     names: {
         strip: { 5: '5-hole beam', 11: '11-hole beam' },
         joint: { 3: '3-in dowel' },

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { ProjectState } from '../types';
 import { isUndoableProjectAction } from '../hooks/useProjectHistory';
 import { readProjectFileCandidate } from '../runtime/import/projectFileCandidate';
-import { encodeVersion } from '../runtime/versions/versionCodec';
+import { decodeVersion, encodeVersion, versionHash } from '../runtime/versions/versionCodec';
 import { versionContentChanged } from '../runtime/versions/versionPolicy';
 import { createVersionedProjectBlob, readPortableProjectBundle } from '../runtime/versions/versionPortable';
 import type { VersionArchive } from '../runtime/versions/versionTypes';
@@ -116,9 +116,19 @@ assert.throws(() => readProjectFileCandidate({ ...clone(kitDocument), schemaVers
 const unmeasured = clone(kitDocument);
 unmeasured.project.settings.physicalKit.buildKit.holes.pitchMm = 0;
 assert.throws(() => readProjectFileCandidate(reseal(unmeasured)), /kit cannot be used\. Fix: measure the hole spacing\. The original project is unchanged\./);
+// Opening a file, an earlier version or a class save reads the kit in full (projectKitReader.ts); the
+// startup reader above checks the kit's envelope and hole spacing only, so the startup bundle holds no kit reader.
 const unknownField = clone(kitDocument);
 unknownField.project.settings.physicalKit.buildKit.motor = true;
-assert.throws(() => readProjectFileCandidate(reseal(unknownField)), /kit cannot be used\. Fix: unknown kit field motor/);
+await assert.rejects(readPortableProjectBundle(reseal(unknownField)), /kit cannot be used\. Fix: unknown kit field motor/);
+const rawUnknownField = JSON.parse(serializeProjectCompact(legoProject));
+rawUnknownField.settings.physicalKit.buildKit.motor = true;
+await assert.rejects(readPortableProjectBundle(rawUnknownField), /kit cannot be used\. Fix: unknown kit field motor/, 'a raw project file is read in full too');
+const classSave = JSON.stringify(rawUnknownField);
+await assert.rejects(decodeVersion(classSave, await versionHash(classSave), {}), /kit cannot be used\. Fix: unknown kit field motor/, 'a version or class save is read in full');
+const newerKit = clone(kitDocument);
+newerKit.project.settings.physicalKit.buildKit.version = 2;
+assert.throws(() => readProjectFileCandidate(reseal(newerKit)), /kit cannot be used\. Fix: this kit was made by a newer MotionCraft/);
 const rawUnmeasured = JSON.parse(serializeProjectCompact(legoProject));
 rawUnmeasured.settings.physicalKit.buildKit.holes.pitchMm = 0;
 assert.throws(() => readProjectFileCandidate(rawUnmeasured), /kit cannot be used/, 'a raw project file is checked too');

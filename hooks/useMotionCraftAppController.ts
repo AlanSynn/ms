@@ -14,6 +14,7 @@ import { isMechanismTypeEnabled } from "../utils/mechanismTemplates";
 import { DEFAULT_CANVAS_VIEWPORT } from "../utils/viewport";
 import { classroomAssessmentKeyFromSearch } from "../utils/classroomContent";
 import { workflowStatusFor } from "../utils/workflowStatus";
+import { useKitMechanismCheck } from "./useKitMechanismCheck";
 import { createStageNavigator } from "../utils/appStageNavigation";
 import { buildAppStageRouterProps } from "../utils/appStageRouterProps";
 import { useAppCharacterImportActions } from "./useAppCharacterImportActions";
@@ -324,6 +325,7 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
 
   const stageLabel =
     STAGES.find((item) => item.id === editorStage)?.label ?? editorStage;
+  const kitCheck = useKitMechanismCheck(Boolean(project.settings.physicalKit.buildKit));
   const workflowStatus = workflowStatusFor(
     editorStage,
     stageLabel,
@@ -331,6 +333,7 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
     selectedSceneObject ?? selectedPart,
     selectedPath,
     foundry,
+    kitCheck,
   );
 
   const stageRouterProps: AppStageRouterProps = buildAppStageRouterProps({

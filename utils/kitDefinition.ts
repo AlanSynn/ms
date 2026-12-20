@@ -1,4 +1,5 @@
 import { FABRICATION_DEFAULT_GRID_PITCH_MM, FABRICATION_GEAR_SPECS, type FabricationGearKey } from './fabricationContract';
+import { KIT_FORMAT, KIT_ID_LENGTH, KIT_PITCH_RANGE_MM, KIT_REVISION_RANGE, KIT_VERSION, kitEnvelopeError, kitPitchError } from './kitEnvelope';
 
 /**
  * One shape for every construction kit a student can build with: the built-in
@@ -7,22 +8,21 @@ import { FABRICATION_DEFAULT_GRID_PITCH_MM, FABRICATION_GEAR_SPECS, type Fabrica
  * mechanisms on or off. Pure data and pure functions only.
  */
 
-export const KIT_FORMAT = 'motioncraft-kit' as const;
-export const KIT_VERSION = 1 as const;
+export { KIT_FORMAT, KIT_VERSION } from './kitEnvelope';
 export const KIT_MM_PER_INCH = 25.4;
 
 export const KIT_LIMITS = {
-    pitchMm: { min: 5, max: 50 },
+    pitchMm: KIT_PITCH_RANGE_MM,
     holes: { min: 2, max: 40 },
     strips: 12,
     gears: 12,
     teeth: { min: 4, max: 200 },
     nameLength: 40,
     partNameLength: 60,
-    idLength: 64,
+    idLength: KIT_ID_LENGTH,
     jointWidthMm: { min: 1, max: 20 },
     boardHoles: { min: 2, max: 60 },
-    revision: { min: 1, max: 1_000_000 },
+    revision: KIT_REVISION_RANGE,
     standParts: 6,
     standQuantity: 20,
     faceHoles: 12
@@ -152,8 +152,8 @@ const integerKey = (min: number, max: number) => (key: string) =>
     /^[1-9][0-9]*$/.test(key) && Number(key) >= min && Number(key) <= max;
 
 const parsePitch = (value: unknown) => {
-    if (value === 0) return fail('Fix: measure the hole spacing');
-    return finiteIn(value, KIT_LIMITS.pitchMm.min, KIT_LIMITS.pitchMm.max, `Fix: hole spacing must be ${KIT_LIMITS.pitchMm.min}–${KIT_LIMITS.pitchMm.max} mm`);
+    const error = kitPitchError(value);
+    return error ? fail(error) : value as number;
 };
 
 const parseHoles = (value: unknown): KitHoles => {
@@ -261,16 +261,15 @@ const parseNames = (value: unknown): KitNames => {
 export const parseKitDefinition = (value: unknown): KitParseResult => {
     try {
         const raw = record(value, 'kit');
+        // The envelope first: a kit from a newer MotionCraft says so instead of naming its new fields.
+        const envelope = kitEnvelopeError(raw);
+        if (envelope) fail(envelope);
         onlyKeys(raw, ['format', 'version', 'id', 'revision', 'name', 'holes', 'joint', 'fixedOnAxle', 'gears', 'board', 'stand', 'printing', 'names'], '');
-        if (raw.format !== KIT_FORMAT || raw.version !== KIT_VERSION) fail('Fix: this is not a MotionCraft kit');
-        const id = typeof raw.id === 'string' && raw.id.length <= KIT_LIMITS.idLength && /^[a-z0-9][a-z0-9-]*$/.test(raw.id)
-            ? raw.id
-            : fail('Fix: kit id is not valid');
         const kit: KitDefinition = {
             format: KIT_FORMAT,
             version: KIT_VERSION,
-            id,
-            revision: integerIn(raw.revision, KIT_LIMITS.revision.min, KIT_LIMITS.revision.max, 'Fix: kit revision is not valid'),
+            id: raw.id as string,
+            revision: raw.revision as number,
             name: text(raw.name, KIT_LIMITS.nameLength, 'kit name'),
             holes: parseHoles(raw.holes),
             joint: parseJoint(raw.joint),

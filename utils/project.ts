@@ -29,7 +29,8 @@ import { validatePhysicalOutline } from './shapeEditing';
 import { DEFAULT_CLASSROOM_ASSESSMENT_KEY, normalizeClassroomAssessmentKey } from './classroomContent';
 import { DEFAULT_RENDER_PERFORMANCE_PRESET } from './sessionSettings';
 import { APP_STATE_VERSION, projectStateFromPortableDocument, serializeProject } from './projectSerialization';
-import { parseKitDefinition } from './kitDefinition';
+import { kitEnvelopeError } from './kitEnvelope';
+import type { KitDefinition } from './kitDefinition';
 import { STARTER_PART_COLORS } from './sceneColors';
 import {
     mechanismOutputBindings,
@@ -75,15 +76,12 @@ const pickOne = <T extends string>(value: unknown, allowed: readonly T[], fallba
     typeof value === 'string' && (allowed as readonly string[]).includes(value) ? value as T : fallback;
 
 /**
- * A kit copy that fails the strict kit reader is dropped here; file import rejects it with a reason first.
- * An already-normal kit keeps its identity, so settings edits do not read as a kit change.
+ * A kit whose envelope this app cannot read (kitEnvelope.ts) is dropped here; readers of files,
+ * versions and class saves refuse it with a reason first and read the rest of it in full
+ * (projectKitReader.ts). A kept kit keeps its identity, so settings edits do not read as a kit change.
  */
-const normalizeBuildKit = (value: unknown) => {
-    if (value === undefined) return undefined;
-    const parsed = parseKitDefinition(value);
-    if (!parsed.ok) return undefined;
-    return JSON.stringify(parsed.kit) === JSON.stringify(value) ? value as typeof parsed.kit : parsed.kit;
-};
+const normalizeBuildKit = (value: unknown): KitDefinition | undefined =>
+    value === undefined || kitEnvelopeError(value) ? undefined : value as KitDefinition;
 
 const normalizePhysicalKitSettings = (value: unknown, fallback = defaultPhysicalKit()): AppSettings['physicalKit'] => {
     const raw = asRecord(value);
@@ -1741,12 +1739,15 @@ export const applyProjectAction = (project: ProjectState, action: ProjectAction)
         }
         case 'set_build_kit': {
             // A kit changes the parts, not the design: path fits stay valid, exports do not.
-            const { buildKit: _previous, ...physicalKit } = project.settings.physicalKit;
-            const parsed = action.kit ? parseKitDefinition(action.kit) : undefined;
-            if (parsed && !parsed.ok) return project;
+            // Build with passes kits its reader accepted; the envelope check keeps any other value out.
+            const { buildKit: previous, ...physicalKit } = project.settings.physicalKit;
+            if (action.kit && kitEnvelopeError(action.kit)) return project;
+            // Choosing the kit the project already has changes nothing: no new revision, the export stays.
+            if (JSON.stringify(action.kit ?? null) === JSON.stringify(previous ?? null)) return project;
             return touch({
                 ...project,
-                settings: { ...project.settings, physicalKit: parsed?.ok ? { ...physicalKit, buildKit: parsed.kit } : physicalKit }
+                // The project keeps its own copy, never the catalog's or the device list's object.
+                settings: { ...project.settings, physicalKit: action.kit ? { ...physicalKit, buildKit: structuredClone(action.kit) } : physicalKit }
             });
         }
         case 'set_export':

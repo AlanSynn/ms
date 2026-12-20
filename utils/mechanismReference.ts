@@ -759,3 +759,8 @@ export const normalizeMechanismToFabricationSet = <T extends Partial<MechanismCo
     if (mechanism.type === 'piston') return normalizeMechanismToReference(mechanism);
     return mechanism;
 };
+
+/** A whole mechanism snapped to the fabrication set: what the Foundry, the app and the workers store. */
+export const normalizeGearMeshMechanism = (
+    mechanism: MechanismConfig,
+): MechanismConfig => normalizeMechanismToFabricationSet(mechanism);

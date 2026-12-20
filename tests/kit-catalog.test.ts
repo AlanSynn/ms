@@ -47,6 +47,12 @@ const dazzlinksMeasured: KitDefinition = {
     joint: { ...DAZZLINKS_BEAMS.joint, widthMm: 6.35 }
 };
 assert(parseKitDefinition(dazzlinksMeasured).ok);
+// Built-in kits are written in the reader's own form, key order included: Build with stores them as
+// they are, and an opened file's kit is read into that form, so a chosen kit is not rewritten on open.
+for (const kit of [LEGO_TECHNIC, dazzlinksMeasured]) {
+    const parsed = parseKitDefinition(kit);
+    assert(parsed.ok && JSON.stringify(parsed.kit) === JSON.stringify(kit), `${kit.name} is in the reader's form`);
+}
 
 // Every MotionCraft link length has a real part in each kit, and LEGO names every part a lesson uses.
 for (const kit of [LEGO_TECHNIC, dazzlinksMeasured, MOTIONCRAFT_PARTS]) {

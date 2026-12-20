@@ -17,7 +17,7 @@ import {
   MECHANISM_TEMPLATE_LIBRARY as MECHANISM_LIBRARY,
   isMechanismTypeEnabled,
 } from "./mechanismTemplates";
-import { isReferenceFoundryVisible, normalizeMechanismToFabricationSet, normalizeMechanismToReference } from "./mechanismReference";
+import { isReferenceFoundryVisible, normalizeGearMeshMechanism, normalizeMechanismToReference } from "./mechanismReference";
 import { offBoardFixedAssemblyCoordinatesForMechanism } from "./boardHoleConstraints";
 import { fitPathToBox } from "./mechanismPreview";
 import type { KitSupport } from "./kitDefinition";
@@ -356,11 +356,8 @@ const fabricationErrorsForCandidate = (
   ];
 };
 
-export const normalizeGearMeshMechanism = (
-  mechanism: MechanismConfig,
-): MechanismConfig => {
-  return normalizeMechanismToFabricationSet(mechanism);
-};
+// Kept here for its other importers; the startup bundle imports it from mechanismReference.
+export { normalizeGearMeshMechanism };
 
 const createRecommendedMechanism = (
   project: ProjectState,
