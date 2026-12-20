@@ -51,13 +51,13 @@ export type KitStepV1 = { id: string; order: number; label: string; instruction:
 
 export type KitBuildV1 = {
     kit: { id: string; revision: number; name: string };
-    /** The kit's hole spacing. It, the scale, the pin holes and the build size are left out when the kit cannot be read. */
-    pitchMm?: number;
+    /** The kit's hole spacing; 0, like the scale, pin holes and build size, when the kit cannot be read. */
+    pitchMm: number;
     designPitchMm: number;
-    scale?: number;
+    scale: number;
     /** Holes for the kit's pins in printed parts (character pieces, printed gears): the pin width. */
-    pinHoleMm?: number;
-    buildSizeMm?: { width: number; height: number };
+    pinHoleMm: number;
+    buildSizeMm: { width: number; height: number };
     support: KitSupport;
     mechanismRef?: string;
     mechanismType?: MechanismType;
@@ -84,7 +84,10 @@ const pointFrom = (plan: BuildPlanV1['mechanisms'][number] | undefined, label: s
 
 const designPitchOf = (plan: BuildPlanV1) => plan.profile.gridPitchMm || FABRICATION_DEFAULT_GRID_PITCH_MM;
 
-/** A kit that cannot be read is not trusted: its blocker, its name if it has one, and no numbers read from it. */
+/**
+ * A kit that cannot be read is not trusted: its blocker, its name if it has one, and no number read from it
+ * (views show a blocked build's blocker, never its numbers).
+ */
 const unreadableBuild = (kitInput: unknown, plan: BuildPlanV1, error: string): KitBuildV1 => {
     const raw = (kitInput !== null && typeof kitInput === 'object' ? kitInput : {}) as Record<string, unknown>;
     return {
@@ -93,7 +96,11 @@ const unreadableBuild = (kitInput: unknown, plan: BuildPlanV1, error: string): K
             revision: typeof raw.revision === 'number' && Number.isFinite(raw.revision) ? raw.revision : 0,
             name: typeof raw.name === 'string' ? raw.name : ''
         },
+        pitchMm: 0,
         designPitchMm: designPitchOf(plan),
+        scale: 0,
+        pinHoleMm: 0,
+        buildSizeMm: { width: 0, height: 0 },
         support: 'none',
         strips: [], gears: [], joints: [], characterPins: [], parts: [], printed: [], steps: [],
         blockers: [error]

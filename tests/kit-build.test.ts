@@ -211,12 +211,12 @@ assert.equal(kitBuildForPlan(twoMechanisms, LEGO_TECHNIC).support, 'none');
 
 assert.deepEqual(kitBuildForPlan(createBuildPlanV1(createLessonProject('head-bob')), LEGO_TECHNIC).blockers, ['Fix: Cam follower is not available with LEGO® Technic']);
 assert.deepEqual(kitBuildForPlan(createBuildPlanV1(lessonWave), DAZZLINKS_BEAMS).blockers, ['Fix: measure the hole spacing']);
-// A kit that cannot be read is not trusted: the build reads nothing else from it, reports its blocker, and leaves
-// out the size, scale and pin-hole numbers instead of 0 x 0 mm at 0%.
+// A kit that cannot be read is not trusted: the build reads no number from it (a LEGO copy with a bad joint does
+// not get LEGO's 0.4 scale), never throws, and reports its blocker.
 for (const unreadable of [DAZZLINKS_BEAMS, null, {}, { ...LEGO_TECHNIC, holes: undefined }, { ...LEGO_TECHNIC, joint: 'pin' }]) {
     const build = kitBuildForPlan(createBuildPlanV1(lessonWave), unreadable as unknown as KitDefinition);
     assert.deepEqual([build.support, build.blockers.length, build.parts, build.steps], ['none', 1, [], []], `${JSON.stringify(unreadable)?.slice(0, 40)}: blocked`);
-    for (const key of ['pitchMm', 'scale', 'pinHoleMm', 'buildSizeMm']) assert(!(key in build), `an unreadable kit reports no ${key}`);
+    assert.deepEqual([build.pitchMm, build.scale, build.pinHoleMm, build.buildSizeMm], [0, 0, 0, { width: 0, height: 0 }], 'no number from an unreadable kit');
 }
 assert.deepEqual(kitBuildForPlan(createBuildPlanV1(lessonWave), DAZZLINKS_BEAMS).kit, { id: 'dazzlinks-beams', revision: 1, name: 'DazzLinks beams' }, 'it still names the kit');
 assert.equal(kitTypeBlocker({ ...LEGO_TECHNIC, holes: undefined } as unknown as KitDefinition, '4bar'), 'Fix: holes is missing', 'the family gate reads the kit in full too');
