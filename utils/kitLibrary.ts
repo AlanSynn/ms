@@ -5,7 +5,8 @@ import { parseKitDefinition, type KitDefinition } from './kitDefinition';
  * browser storage beside other device settings and outside ProjectState and
  * undo. A project keeps its own copy of its kit. When this device holds a newer
  * revision of that kit, Options offers it; nothing changes a project by itself.
- * Every stored kit is read through parseKitDefinition; anything else is dropped.
+ * Every stored kit is read through parseKitDefinition; anything else is left out of
+ * the list but kept in storage, so a newer MotionCraft's kits survive this one's saves.
  */
 
 export const KIT_LIBRARY_KEY = 'motionsmith.kits.v1';
@@ -16,17 +17,28 @@ export const KIT_LIBRARY_PROJECT_ONLY = 'Kit saved in this project only';
 
 export type KitLibraryStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
-/** The saved kits, one per id at its highest revision, in the order they were saved. */
-export const readDeviceKits = (storage: KitLibraryStorage | undefined): KitDefinition[] => {
-    let parsed: unknown;
+/** Every stored entry, readable or not, in the order saved. */
+const storedEntries = (storage: KitLibraryStorage | undefined): unknown[] => {
     try {
-        parsed = JSON.parse(storage?.getItem(KIT_LIBRARY_KEY) ?? '[]');
+        const parsed: unknown = JSON.parse(storage?.getItem(KIT_LIBRARY_KEY) ?? '[]');
+        return Array.isArray(parsed) ? parsed : [];
     } catch {
         return [];
     }
-    if (!Array.isArray(parsed)) return [];
+};
+
+const entryId = (entry: unknown) =>
+    entry && typeof entry === 'object' && typeof (entry as { id?: unknown }).id === 'string' ? (entry as { id: string }).id : undefined;
+
+const entryRevision = (entry: unknown) => {
+    const revision = entry && typeof entry === 'object' ? (entry as { revision?: unknown }).revision : undefined;
+    return typeof revision === 'number' && Number.isInteger(revision) ? revision : 0;
+};
+
+/** The saved kits, one per id at its highest revision, in the order they were saved. */
+export const readDeviceKits = (storage: KitLibraryStorage | undefined): KitDefinition[] => {
     const byId = new Map<string, KitDefinition>();
-    for (const item of parsed) {
+    for (const item of storedEntries(storage)) {
         const result = parseKitDefinition(item);
         if (!result.ok) continue;
         const current = byId.get(result.kit.id);
@@ -35,14 +47,23 @@ export const readDeviceKits = (storage: KitLibraryStorage | undefined): KitDefin
     return [...byId.values()];
 };
 
-/** Saves a kit, replacing any saved kit with its id; the list as saved, or a status line when storage refuses. */
+/**
+ * Saves a kit in place of any saved kit with its id, reading storage again first: if another tab or
+ * MotionCraft saved this id at the same or a later revision meanwhile, this kit goes in one revision
+ * above it, so two edits never share a revision and storage never goes back to an older one. Entries
+ * this app cannot read stay as they are. Returns the list and the kit as saved (use that kit), or a
+ * status line when storage refuses.
+ */
 export const saveDeviceKit = (storage: KitLibraryStorage | undefined, kit: KitDefinition):
-    { ok: true; kits: KitDefinition[] } | { ok: false; error: string } => {
-    const kits = [...readDeviceKits(storage).filter(item => item.id !== kit.id), kit].slice(-KIT_LIBRARY_LIMIT);
+    { ok: true; kits: KitDefinition[]; kit: KitDefinition } | { ok: false; error: string } => {
+    if (!storage) return { ok: false, error: KIT_LIBRARY_PROJECT_ONLY };
+    const entries = storedEntries(storage);
+    const stored = Math.max(0, ...entries.filter(entry => entryId(entry) === kit.id).map(entryRevision));
+    const saved = stored >= kit.revision ? { ...kit, revision: stored + 1 } : kit;
+    const next = [...entries.filter(entry => entryId(entry) !== kit.id), saved].slice(-KIT_LIBRARY_LIMIT);
     try {
-        if (!storage) return { ok: false, error: KIT_LIBRARY_PROJECT_ONLY };
-        storage.setItem(KIT_LIBRARY_KEY, JSON.stringify(kits));
-        return { ok: true, kits };
+        storage.setItem(KIT_LIBRARY_KEY, JSON.stringify(next));
+        return { ok: true, kits: readDeviceKits(storage), kit: saved };
     } catch {
         return { ok: false, error: KIT_LIBRARY_PROJECT_ONLY };
     }

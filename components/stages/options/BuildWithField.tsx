@@ -183,7 +183,8 @@ export const BuildWithField = ({
     if (saved.ok) setDeviceKits(saved.kits);
     setProjectOnly(!saved.ok);
     setEditing(undefined);
-    use(kit);
+    // Another tab may have saved this kit meanwhile; the project takes the revision the device holds.
+    use(saved.ok ? saved.kit : kit);
   };
   return (
     <div className="grid gap-3" data-kit-pilot="build-with" data-testid="build-with">

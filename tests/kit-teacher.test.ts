@@ -197,10 +197,20 @@ const storage = memoryStorage(JSON.stringify([sticks, { ...sticks, revision: 3, 
 assert.deepEqual(readDeviceKits(storage).map(kit => [kit.id, kit.revision]), [[sticks.id, 3]], 'the newest revision, and nothing the strict reader refuses');
 const edited = { ...sticks, revision: nextKitRevision(readDeviceKits(storage), sticks), name: 'Sticks, fixed' };
 assert.equal(edited.revision, 4, 'saving again goes past every revision this device has seen');
+const unreadable = JSON.parse(storage.items.get(KIT_LIBRARY_KEY) ?? '[]').slice(2);
 const saved = saveDeviceKit(storage, edited);
 assert(saved.ok);
 assert.deepEqual(saved.kits, [edited]);
-assert.deepEqual(JSON.parse(storage.items.get(KIT_LIBRARY_KEY) ?? '[]'), [edited]);
+assert.equal(saved.kit, edited, 'nothing newer was stored, so the kit is saved as it is');
+assert.deepEqual(JSON.parse(storage.items.get(KIT_LIBRARY_KEY) ?? '[]'), [...unreadable, edited],
+    'entries this app cannot read stay in storage; a newer MotionCraft may read them');
+// Another tab saved this kit at a later revision after this tab worked out its revision.
+const otherTab = { ...edited, revision: 6, name: 'Sticks, other tab' };
+assert(saveDeviceKit(storage, otherTab).ok);
+const late = saveDeviceKit(storage, { ...edited, name: 'Sticks, this tab' });
+assert(late.ok);
+assert.equal(late.kit.revision, 7, 'a save never reuses or goes below a revision already stored');
+assert.deepEqual(readDeviceKits(storage).map(kit => [kit.id, kit.revision, kit.name]), [[sticks.id, 7, 'Sticks, this tab']]);
 const second = { ...known, id: 'kit-222222222222' };
 assert(saveDeviceKit(storage, second).ok);
 assert.deepEqual(readDeviceKits(storage).map(kit => kit.id), [sticks.id, second.id], 'in the order they were saved');
