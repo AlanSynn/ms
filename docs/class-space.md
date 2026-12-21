@@ -1,6 +1,6 @@
 # Class space
 
-Status: active, implemented locally; not deployed. Owner decisions 2026-12-18 ([ADR](adr/2026-12-18-class-space.md)) and 2026-12-19, public sign-up and the site at `https://motioncraft.org/` ([ADR](adr/2026-12-19-public-class-space.md)).
+Status: active, deployed at `https://motioncraft.org/` since 2026-12-21. Google sign-in is not set up yet, so the class API answers `not_configured` (Operations, steps 4 and 5). Owner decisions 2026-12-18 ([ADR](adr/2026-12-18-class-space.md)) and 2026-12-19, public sign-up and the site at `https://motioncraft.org/` ([ADR](adr/2026-12-19-public-class-space.md)).
 
 A teacher opens a class space so that a student group can continue one project on any device: when a member is absent, at home, or on a tablet. The class space is opt-in. A build without `VITE_CLASS_SPACE=1` contains none of it. A device that never joined a group or signed in as a teacher makes no class request. A teacher who never opens a class space keeps the account-free, file-first flow in [Classroom return](classroom-return-ux.md). The class space is a public service: any teacher signs up by signing in with Google, which accepts the teacher terms and privacy notice.
 
@@ -426,11 +426,23 @@ Filled in as checks run; see the commit trailers for exact commands and results.
   - the built production configuration in workerd (`vite preview`, with the 14 rules of `deploy/class/headers` as `_headers`): the landing page, the app, the teacher page, and both policy pages answered with their cache headers, `/_headers` was not served, and `/api/*` ran the Worker while `/ms/api/*` did not;
   - `cf d1 query` ran a read-only block that starts with a `--` comment against the live database: two statements, two results;
   - Passed.
+- 2026-12-20 and 2026-12-21, Cloudflare setup for `motioncraft.org`:
+  - the domain registered through Cloudflare Registrar in the same account (2026-12-20, auto-renew on);
+  - Email Routing on, with one rule forwarding `hello@motioncraft.org` to the operator's verified address and the catch-all off;
+  - `www.motioncraft.org` as a proxied redirect-only record, with a redirect rule to `https://motioncraft.org/` that keeps the path and query, and Always Use HTTPS on;
+  - the feedback relay's `ALLOWED_ORIGINS` gained `https://motioncraft.org` (`bun scripts/cloudflare-feedback-origin.mjs https://motioncraft.org`); a preflight from it got 204 with its exact origin, and a look-alike origin got 403;
+  - a Workers spend alert at $5, beside the account's default budget alert.
+- 2026-12-21, first deploy, from main at e0dabf5:
+  - `bun run build:class-site` with Bun 1.3.14: 169 files, startup core JS 191,761 of 205,000 bytes gzip;
+  - `bunx cf deploy --dry-run`, then `bunx cf deploy --secrets-file` with a new `CLASS_SECRET` and a placeholder `GOOGLE_CLIENT_SECRET` (step 5); the file was deleted afterward. The deploy uploaded the site, attached the custom domain `motioncraft.org`, and registered the ten-minute cron;
+  - over HTTPS: the landing page, `/app/`, the teacher page, and both policy pages answered 200 with their cache headers; `/app/version.json` reported build `e0dabf5c` with `no-store`; `/_headers` and `/ms/api/session` answered 404; `/api/session` answered 503 `not_configured` with `no-store`, `nosniff`, and `noindex`; plain HTTP and `www` answered 301 to the same path on `https://motioncraft.org`;
+  - in Chromium: the landing page loaded nothing from another site, had no sideways scroll at 390 px, and its Open MotionCraft link led to `app/`; the app opened What's new for 0.0.20 and made no class request; the teacher page said "The class space is not set up yet." with no Sign in button; both policy pages opened; `/?lesson=waving-arm` forwarded to `/app/?lesson=waving-arm`.
+  - Passed.
 
 Not yet verified:
 - Safari, Firefox, and a real iPad, for the app and the teacher page;
 - a printed group card scanned with a phone or iPad camera;
-- a deployed Worker;
+- the deployed class API past `not_configured`, which waits for the Google client;
 - Google sign-in with a real client;
 - CPU time on the Free plan;
 - a real class.
