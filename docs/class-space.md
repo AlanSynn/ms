@@ -320,6 +320,7 @@ Owner setup, once. Run every command from `workers/class/` with the cf CLI the r
    - The first deploy creates the Worker, so it takes both from a file in `.env` format outside the repository (`--secrets-file`, step 6); delete the file afterward.
    - Later, change one with `bunx cf workers secrets update <NAME> --worker motioncraft-class`, which asks for the value without showing it (in a script, add `--type secret_text` and pipe the value in).
    - `GOOGLE_CLIENT_ID`, `ALLOWED_ORIGINS`, `API_PREFIXES`, and `CLEANUP_CALLS` are plain variables in `cloudflare.config.ts`.
+   - Until step 4 gives a client, `GOOGLE_CLIENT_ID` stays empty and the API answers `not_configured`: the teacher page says the class space is not set up yet, and no sign-in reaches Google. A deploy before then takes a placeholder `GOOGLE_CLIENT_SECRET`, replaced with `cf workers secrets update` once the client exists.
 6. Build and deploy, from a tree whose `bun run test` passed:
    - `bun run build:class-site` builds the site with the repository's Bun, checks its bundle budget, adds the cache headers (`deploy/class/headers`), and checks that the app sits at `/app/`, the landing page links the privacy notice, and the teacher page and both policy pages are there.
    - `bunx cf deploy --dry-run`, then `bunx cf deploy` (the first time with `--secrets-file <file>`). The first deploy attaches the custom domain `motioncraft.org` and its certificate.

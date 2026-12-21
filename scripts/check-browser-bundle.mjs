@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 import { existsSync } from 'node:fs';
 import { readFile, readdir, stat, writeFile, mkdir } from 'node:fs/promises';
-import { basename, dirname, extname, join } from 'node:path';
+import { basename, dirname, extname, join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
-import { collectStaticImportClosure } from './browser-bundle-graph.mjs';
+import { collectStaticImportClosure, staticImportSpecifiers } from './browser-bundle-graph.mjs';
 
 // A site build puts the app under dist/app beside the teacher landing page; a
 // relative-base (Tauri) build keeps it at dist. The budgets measure the app.
@@ -69,6 +69,34 @@ const kitCodeCoreFiles = [];
 for (const file of coreFiles) {
   const text = await readFile(file, 'utf8');
   if (KIT_CODE_MARKERS.some((marker) => text.includes(marker))) kitCodeCoreFiles.push(file.slice(DIST.length + 1));
+}
+
+// The startup chunks import each other in one direction (vite.config.ts, startupChunk). In a cycle,
+// one of them would run before code it might read while it loads.
+const coreImports = new Map();
+for (const file of coreFiles) {
+  if (!file.endsWith('.js')) continue;
+  const source = await readFile(file, 'utf8');
+  coreImports.set(file, staticImportSpecifiers(source).map((specifier) => resolve(dirname(file), specifier)));
+}
+const visiting = [];
+const finished = new Set();
+const cycleFrom = (file) => {
+  if (finished.has(file)) return undefined;
+  if (visiting.includes(file)) return [...visiting.slice(visiting.indexOf(file)), file];
+  visiting.push(file);
+  for (const next of coreImports.get(file) ?? []) {
+    const cycle = cycleFrom(next);
+    if (cycle) return cycle;
+  }
+  visiting.pop();
+  finished.add(file);
+  return undefined;
+};
+let coreImportCycle = [];
+for (const file of coreImports.keys()) {
+  coreImportCycle = cycleFrom(file) ?? [];
+  if (coreImportCycle.length) break;
 }
 
 const htmlPath = join(DIST, 'index.html');
@@ -180,6 +208,11 @@ const report = {
     coreFiles: kitCodeCoreFiles,
     passed: kitCodeCoreFiles.length === 0,
   },
+  startupOrder: {
+    basis: 'core files that import each other in a cycle',
+    cycle: coreImportCycle.map((file) => file.slice(DIST.length + 1)),
+    passed: coreImportCycle.length === 0,
+  },
   optionalJs: {
     basis: 'emitted JavaScript outside the recursive static-import closure',
     files: optionalJs,
@@ -197,6 +230,7 @@ if (
   !report.initialShell.passed ||
   !report.releaseCatalog.passed ||
   !report.kitCode.passed ||
+  !report.startupOrder.passed ||
   !report.optionalJs.passed ||
   !report.landingPage.passed
 ) process.exit(1);

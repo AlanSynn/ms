@@ -27,7 +27,11 @@ export const readToken = (env = process.env) => {
 export const assertSiteEnvironment = (env = process.env) => {
   if (env.CLOUDFLARE_ACCOUNT_ID && env.CLOUDFLARE_ACCOUNT_ID !== SITE.account) throw new Error('Unexpected selected Cloudflare account.');
   if (env.WRANGLER_CI_OVERRIDE_NAME && env.WRANGLER_CI_OVERRIDE_NAME !== SITE.name) throw new Error('Unexpected Wrangler Worker name override.');
-  if (env.CLOUDFLARE_API_BASE_URL) throw new Error('Cloudflare API endpoint override is not allowed for this site.');
+  // Workers Builds sets CLOUDFLARE_API_BASE_URL to Cloudflare's own API in its build container
+  // (every main build failed on it from 2026-12-13); any other endpoint is still refused.
+  if (env.CLOUDFLARE_API_BASE_URL && !/^https:\/\/api\.cloudflare\.com\/client\/v4\/?$/.test(env.CLOUDFLARE_API_BASE_URL)) {
+    throw new Error(`Cloudflare API endpoint override is not allowed for this site: ${env.CLOUDFLARE_API_BASE_URL}`);
+  }
 };
 
 export const assertStaticSiteConfig = config => {

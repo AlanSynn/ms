@@ -804,6 +804,7 @@ assert.equal(packageJson.scripts['test:class'], 'bun tests/class-worker.test.ts 
 assert.equal(packageJson.scripts['test:all'], 'bun scripts/run-unit-tests.mjs', 'release verification uses the checked deterministic unit-test manifest');
 assert(appMechanismActionsHookText.includes('await import("../utils/exporter")') && !appMechanismActionsHookText.includes('from "../utils/exporter"'), 'mechanism SVG/DXF serializers load only for the explicit export command');
 assert.equal(packageJson.scripts['test:bundle-budget'], 'bun scripts/check-browser-bundle.mjs', 'bundle budget runs from the checked production dist');
+assert(viteConfigText.includes('groups: [{ name: startupChunk(), includeDependenciesRecursively: false }]') && bundleBudgetSource.includes('!report.startupOrder.passed'), 'startup code App shares with lazy stages loads as one chunk, outside the boot entry, and the bundle budget fails if startup chunks import each other in a cycle');
 assert(bundleBudgetSource.includes('CORE_JS_GZIP_LIMIT_BYTES = 205_000'), 'core JavaScript gzip budget stays within the tightened 205 KB classroom envelope');
 assert(bundleBudgetSource.includes('SHELL_COMPRESSED_LIMIT_BYTES = 300_000'), 'initial shell compressed budget stays within the tightened 300 KB classroom envelope');
 assert(bundleBudgetSource.includes('OPTIONAL_JS_GZIP_LIMIT_BYTES = 200_000') && bundleBudgetSource.includes('RAPIER_JS_GZIP_LIMIT_BYTES = 900_000'), 'optional JavaScript chunks are bounded while the explicit lazy Rapier payload keeps its separate measured allowance');

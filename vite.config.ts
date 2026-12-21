@@ -1,7 +1,7 @@
 import path from 'path';
 import { execSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, normalizePath, type Plugin, type Rolldown } from 'vite';
 import react from '@vitejs/plugin-react';
 
 const packageVersion = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version;
@@ -78,6 +78,60 @@ const versionJson = (): Plugin => {
   };
 };
 
+// The modules App shares with the stages it opens later, in one chunk. Left alone, the bundler gives
+// each set of modules shared by App and some lazy stage its own small file, and every file adds a gzip
+// frame plus import and export lines to the startup budget (scripts/check-browser-bundle.mjs). Code
+// only App uses stays in App's chunk, and what index.tsx imports stays in its chunk, so the boot
+// loader never waits for this one. Shared code cannot import App-only code, so the chunks form no
+// cycle. Packages keep their own chunks: following a barrel such as lucide-react would pull in every
+// icon the lazy stages use.
+const startupChunk = () => {
+  // Module ids use forward slashes on every platform.
+  const appEntry = normalizePath(path.resolve(__dirname, 'App.tsx'));
+  const bootEntry = normalizePath(path.resolve(__dirname, 'index.tsx'));
+  const isSource = (id: string) => !id.startsWith('\0') && !id.includes('?') && !/[\\/]node_modules[\\/]/.test(id);
+  const staticSources = (ctx: Rolldown.ChunkingContext, entries: Iterable<string>) => {
+    const found = new Set<string>();
+    const pending = [...entries];
+    while (pending.length) {
+      const id = pending.pop()!;
+      if (found.has(id) || !isSource(id)) continue;
+      found.add(id);
+      pending.push(...(ctx.getModuleInfo(id)?.importedIds ?? []));
+    }
+    return found;
+  };
+  // Every module the app loads with import(), App itself excepted.
+  const lazyEntries = (ctx: Rolldown.ChunkingContext) => {
+    const lazy = new Set<string>();
+    const seen = new Set<string>();
+    const pending = [bootEntry];
+    while (pending.length) {
+      const id = pending.pop()!;
+      if (seen.has(id) || !isSource(id)) continue;
+      seen.add(id);
+      const info = ctx.getModuleInfo(id);
+      for (const target of info?.dynamicallyImportedIds ?? []) lazy.add(target);
+      pending.push(...(info?.importedIds ?? []), ...(info?.dynamicallyImportedIds ?? []));
+    }
+    lazy.delete(appEntry);
+    return lazy;
+  };
+  // Each call gets a new context, but one getModuleInfo serves the whole build: key the set on it.
+  const builds = new WeakMap<Rolldown.ChunkingContext['getModuleInfo'], Set<string>>();
+  return (id: string, ctx: Rolldown.ChunkingContext) => {
+    let shared = builds.get(ctx.getModuleInfo);
+    if (!shared) {
+      const boot = staticSources(ctx, [bootEntry]);
+      const later = staticSources(ctx, lazyEntries(ctx));
+      shared = new Set([...staticSources(ctx, [appEntry])]
+        .filter(module => module !== appEntry && !boot.has(module) && later.has(module) && /\.[cm]?[jt]sx?$/.test(module)));
+      builds.set(ctx.getModuleInfo, shared);
+    }
+    return shared.has(id) ? 'startup' : null;
+  };
+};
+
 export default defineConfig(() => {
   // Use relative paths for Tauri; allow GitHub Pages project paths for web builds.
   const isTauri = process.env.TAURI_PLATFORM !== undefined;
@@ -141,15 +195,14 @@ export default defineConfig(() => {
       target: process.env.TAURI_PLATFORM == 'windows' ? 'chrome105' : 'es2022',
       minify: process.env.TAURI_DEBUG ? false : 'esbuild' as const,
       sourcemap: !!process.env.TAURI_DEBUG,
-      // Group startup copy catalogs so shared words compress together. The release
-      // note catalog is excluded: it loads with the What's new panel, not at startup.
+      // One chunk for the startup code App shares with lazy stages (startupChunk). It
+      // keeps the startup copy catalogs together, so shared words compress together; the
+      // release note catalog loads with the What's new panel, not at startup, so it stays
+      // out. The group takes no dependencies: they include React, which index.tsx loads.
       rolldownOptions: {
         output: {
           codeSplitting: {
-            groups: [{
-              name: 'app-copy',
-              test: /[\\/]utils[\\/](?:appCommands|classroomContent|contextHelp)\.ts$/,
-            }],
+            groups: [{ name: startupChunk(), includeDependenciesRecursively: false }],
           },
         },
       },
