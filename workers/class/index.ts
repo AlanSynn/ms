@@ -20,8 +20,8 @@ import {
 
 export type { ClassEnv } from './platform';
 
-// Until the Google client exists (docs/class-space.md, Operations), GOOGLE_CLIENT_ID is empty and a
-// sign-in would reach Google with no client, so the whole API answers not_configured instead.
+// Without a Google client (docs/class-space.md, Operations), GOOGLE_CLIENT_ID is empty and a sign-in
+// would reach Google with no client, so the whole API answers not_configured instead.
 const configured = (env: ClassEnv) =>
   typeof env.CLASS_SECRET === 'string' && env.CLASS_SECRET.length >= 32 && !!env.DB && !!env.BUCKET &&
   typeof env.GOOGLE_CLIENT_ID === 'string' && env.GOOGLE_CLIENT_ID !== '' &&
