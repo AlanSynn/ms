@@ -7,7 +7,7 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import {
   addCalendarMonths, CLASS_API_HEADER, CLASS_CODE_ALPHABET, CLASS_LIMITS, CLASS_TIMES, classApiBase, classDeleteAfter, classJoinUrl,
   classLinkFromHash, cleanName, formatGroupCode, normalizeGroupCode, parseVersionCommitMeta, TEACHER_IDLE_MONTHS, TEACHER_TERMS_VERSION,
-  type ClassDetailResponse, type CommitResponse, type IssuedGroup, type ConflictBody, type JoinResponse, type LeaseResponse,
+  type ClassDetailResponse, type ClassErrorBody, type CommitResponse, type IssuedGroup, type ConflictBody, type JoinResponse, type LeaseResponse,
   type ProjectSummary, type SessionResponse, type ShareCreateResponse, type ShareInfo, type VersionCommitMeta, type VersionSummary,
 } from '../shared/classProtocol';
 import { cleanupCalls, handleClass, rateAddress, type ClassEnv } from '../workers/class';
@@ -191,6 +191,16 @@ for (const value of ['5', '1000', 'many', '40.5']) assert.equal(cleanupCalls({ C
   assert.equal((await root.call('GET', '/session')).status, 200, 'the root site prefix is served too');
   const unconfigured = await handleClass(new Request(`${SITE}/ms/api/session`, { headers: { [CLASS_API_HEADER]: '1' } }), { ...world.env, CLASS_SECRET: 'short' }, world.deps());
   assert.equal(unconfigured.status, 503, 'a Worker without its secret fails closed');
+  // A Worker deployed before its Google client exists has an empty client ID: nobody is sent to Google without one.
+  for (const [label, change] of [['client ID', { GOOGLE_CLIENT_ID: '' }], ['client secret', { GOOGLE_CLIENT_SECRET: '' }]] as const) {
+    const env = { ...world.env, ...change };
+    const api = await handleClass(new Request(`${SITE}/ms/api/session`, { headers: { [CLASS_API_HEADER]: '1' } }), env, world.deps());
+    assert.equal(api.status, 503, `a Worker with an empty Google ${label} fails closed`);
+    assert.equal(((await api.json()) as ClassErrorBody).error.code, 'not_configured', `an empty Google ${label} reads as not set up`);
+    const login = await handleClass(new Request(`${SITE}/ms/api${loginPath()}`), env, world.deps());
+    assert.equal(login.status, 503, `sign-in with an empty Google ${label} is refused`);
+    assert.equal(login.headers.get('Location'), null, `sign-in with an empty Google ${label} goes nowhere`);
+  }
   world.limiters.api.deny = true;
   const limited = await browser.call('GET', '/session');
   assert.equal(limited.status, 429);
