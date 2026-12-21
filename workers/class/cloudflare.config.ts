@@ -57,7 +57,7 @@ export default defineConfig(({ mode }) => {
       domains: ['motioncraft.org'],
       triggers: [triggers.scheduled({ schedule: CLEANUP_SCHEDULE })],
       env: {
-        GOOGLE_CLIENT_ID: bindings.text(''),
+        GOOGLE_CLIENT_ID: bindings.text('415854468029-tbiccvnkd7ub2skuac9l1u2qmfshr4jm.apps.googleusercontent.com'),
         ALLOWED_ORIGINS: bindings.text('https://motioncraft.org'),
         API_PREFIXES: bindings.text('/api'),
         // Calls one cleanup run may make (D1 queries and R2 calls together). The account is on
