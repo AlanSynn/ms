@@ -62,8 +62,13 @@ ul, ol { padding: 0; }
 @media (max-width: 59.99rem) {
   .site-nav:has(> :nth-child(4)) { order: 3; width: 100%; margin-left: -.75rem; }
 }
+/* On a phone the gaps, the brand and the button tighten so the button keeps its
+   place beside the brand at 360px, and with wider text rendering at 390px. */
 @media (max-width: 31.99rem) {
   .site-nav:has(> :nth-child(4)) { display: grid; grid-template-columns: repeat(2, max-content); }
+  .header-inner { column-gap: .75rem; }
+  .brand { gap: .5rem; font-size: 1.0625rem; }
+  .header-inner > .button { padding: 0 .875rem; }
 }
 
 .hero-inner { display: grid; gap: 2.5rem 3.5rem; align-items: center; padding-top: clamp(2.5rem, 6vw, 4.5rem); padding-bottom: clamp(3rem, 7vw, 5rem); }
