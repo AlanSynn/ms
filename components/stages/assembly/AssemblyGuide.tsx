@@ -4,6 +4,7 @@ import type { Dispatch, SetStateAction } from "react";
 import { AssemblyCanvasPane } from "./AssemblyCanvasPane";
 import { AssemblyControlPanel } from "./AssemblyControlPanel";
 import { AssemblyInspectorPanel } from "./AssemblyInspectorPanel";
+import { KitAssemblyGuide } from "./KitAssemblyGuide";
 import {
   prepareAssemblyGuideModel,
   selectAssemblyGuideStep,
@@ -18,25 +19,14 @@ import {
   workflowPane,
 } from "../stageLayout";
 import type { AppStage, ProjectState } from "../../../types";
-import { buildPlanSourceDigest } from "../../../utils/buildPlan";
+import { buildPlanSourceDigest, createBuildPlanV1 } from "../../../utils/buildPlan";
 import { projectContentFingerprint } from "../../../utils/projectSerialization";
 import {
   assemblyLaneForExportMode,
   type AssemblyLane,
 } from "../../../utils/assemblyPlayback";
 
-export const AssemblyGuide = ({
-  project,
-  goStage,
-  stepIndex,
-  setStepIndex,
-  stepProgress,
-  setStepProgress,
-  playing,
-  setPlaying,
-  setStepCount,
-  playbackClock,
-}: {
+type AssemblyGuideProps = {
   project: ProjectState;
   goStage: (stage: AppStage) => void;
   stepIndex: number;
@@ -47,7 +37,33 @@ export const AssemblyGuide = ({
   setPlaying: Dispatch<SetStateAction<boolean>>;
   setStepCount: Dispatch<SetStateAction<number>>;
   playbackClock: PlaybackClock;
-}) => {
+};
+
+/** A project built with an outside kit gets the kit's steps (docs/kit-pilot.md); every other one, MotionCraft's. */
+export const AssemblyGuide = (props: AssemblyGuideProps) => {
+  const kitPlan = useMemo(
+    () => __MOTIONCRAFT_KIT_PILOT__ && props.project.settings.physicalKit.buildKit
+      ? createBuildPlanV1(props.project)
+      : undefined,
+    [props.project],
+  );
+  // The define itself guards the kit view, so a build without the pilot drops it.
+  if (__MOTIONCRAFT_KIT_PILOT__ && kitPlan?.kitBuild) return <KitAssemblyGuide {...props} plan={kitPlan} />;
+  return <MotionCraftAssemblyGuide {...props} />;
+};
+
+const MotionCraftAssemblyGuide = ({
+  project,
+  goStage,
+  stepIndex,
+  setStepIndex,
+  stepProgress,
+  setStepProgress,
+  playing,
+  setPlaying,
+  setStepCount,
+  playbackClock,
+}: AssemblyGuideProps) => {
   const [selectedRecipeId, setSelectedRecipeId] = useState<string | null>(null);
   const [assemblyMode, setAssemblyMode] =
     useState<AssemblyGuideMode>("mechanism");

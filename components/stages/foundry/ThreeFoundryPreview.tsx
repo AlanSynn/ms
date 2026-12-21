@@ -120,6 +120,8 @@ import {
 import { FoundryThreeObjectPool } from "./foundryThreeObjectPool";
 import { renderFoundryDynamicLayers } from "./foundryThreeRenderLayers";
 import { foundryRenderedInventory } from "./foundryRenderInventory";
+import { PATH_COLORS, SCENE_BACKGROUND } from "../../../utils/sceneColors";
+import { createPathBandMaterial, createPathRibbons } from "../../../runtime/render/pathCasing";
 import {
   foundryAssemblyPinContract,
   foundryAssemblyPinPoints,
@@ -429,6 +431,30 @@ const foundryAutomataMaterial = (
   return material;
 };
 
+/**
+ * Path ribbon widths are screen px at the front view's nominal scale (about
+ * 50px per scene unit); the bands sit a small z lift apart so the depth test
+ * stacks them under the path line.
+ */
+const FOUNDRY_PATH_WORLD_PER_PX = 1 / 50;
+const FOUNDRY_PATH_BAND_Z_LIFT = 0.004;
+const FOUNDRY_PATH_BAND_COLORS = {
+  edge: PATH_COLORS.edge,
+  casing: PATH_COLORS.casing,
+  core: PATH_COLORS.core,
+  dim: PATH_COLORS.dim,
+} as const;
+
+const foundryPathBandMaterial = (
+  band: keyof typeof FOUNDRY_PATH_BAND_COLORS,
+  materialCache: Map<string, THREE.Material>,
+) => cachedThreeResource(
+  materialCache,
+  `automata-path-band:${band}`,
+  () => createPathBandMaterial(FOUNDRY_PATH_BAND_COLORS[band], { depthTest: true }),
+  FOUNDRY_CACHE_MARKER,
+);
+
 const foundryArtworkOptions = (owner: ArtworkSurfaceOwner, outline: Point[], holes: readonly CharacterFabricationHole[] = []) => ({
   targetFrame: artworkSurfaceFrame(owner, outline),
   clip: outline.length >= 3 ? { kind: "contour" as const, points: outline,
@@ -530,7 +556,7 @@ const renderFoundryAutomataContext = ({
   const edge = partTopology.edgeGeometryEnabled
     ? foundryAutomataMaterial("#334155", 0.58, materialCache)
     : null;
-  const selected = foundryAutomataMaterial("#a78bfa", 0.56, materialCache);
+  const selected = foundryAutomataMaterial("#8aace4", 0.56, materialCache);
   let topologyChanged = false;
   if (!topologyMatches) {
     if (!automataRoot) {
@@ -720,7 +746,10 @@ const renderFoundryAutomataContext = ({
 
     if (topologyRefs?.pathTopologyKey !== pathTopologyKey) {
       [...automataRoot.children].forEach(child => {
-        if (!child.name.startsWith("foundry-automata-path-")) return;
+        if (
+          !child.name.startsWith("foundry-automata-path-") &&
+          !child.name.startsWith("foundry-automata-casing-")
+        ) return;
         child.removeFromParent();
         disposeFoundryThreeObject(child);
       });
@@ -735,10 +764,25 @@ const renderFoundryAutomataContext = ({
             : points;
         const line = new THREE.Line(
           new THREE.BufferGeometry().setFromPoints(linePoints),
-          foundryAutomataMaterial("#8b5cf6", 0.62, materialCache),
+          foundryAutomataMaterial(PATH_COLORS.dim, 0.62, materialCache),
         );
         line.name = `foundry-automata-path-${path.id}`;
         automataRoot?.add(line);
+        // The cased road under the line (DESIGN.md, Paths): ink edge, white band, violet core.
+        const casing = new THREE.Group();
+        casing.name = `foundry-automata-casing-${path.id}`;
+        casing.add(...createPathRibbons({
+          name: casing.name,
+          points: linePoints,
+          worldPerPx: FOUNDRY_PATH_WORLD_PER_PX,
+          materials: {
+            edge: foundryPathBandMaterial("edge", materialCache),
+            casing: foundryPathBandMaterial("casing", materialCache),
+            core: foundryPathBandMaterial("dim", materialCache),
+          },
+          zLift: FOUNDRY_PATH_BAND_Z_LIFT,
+        }));
+        automataRoot?.add(casing);
       });
     }
   }
@@ -810,13 +854,20 @@ const renderFoundryAutomataContext = ({
       `foundry-automata-path-${path.id}`,
     ) as THREE.Line | undefined;
     if (!line) return;
+    const selectedPath = path.id === context.selectedPathId;
     line.visible = path.visible !== false;
     line.position.z = baseZ + 0.36;
     line.material = foundryAutomataMaterial(
-        path.id === context.selectedPathId ? "#7c3aed" : "#8b5cf6",
-        path.id === context.selectedPathId ? 0.94 : 0.62,
+      selectedPath ? PATH_COLORS.core : PATH_COLORS.dim,
+      selectedPath ? 0.94 : 0.62,
       materialCache,
     );
+    const casing = automataRoot?.getObjectByName(`foundry-automata-casing-${path.id}`);
+    if (!casing) return;
+    casing.visible = line.visible;
+    casing.position.z = line.position.z - 3 * FOUNDRY_PATH_BAND_Z_LIFT;
+    const core = casing.children[2] as THREE.Mesh | undefined;
+    if (core) core.material = foundryPathBandMaterial(selectedPath ? "core" : "dim", materialCache);
   });
   if (automataRoot) automataRoot.visible = true;
   return topologyChanged;
@@ -1834,7 +1885,7 @@ export const ThreeFoundryPreview = ({
     renderer.domElement.addEventListener("webglcontextrestored", handleContextRestored);
     host.appendChild(renderer.domElement);
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#f8f9ff");
+    scene.background = new THREE.Color(SCENE_BACKGROUND);
     const cam = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
     scene.add(new THREE.AmbientLight(0xffffff, 1.8));
     const key = new THREE.DirectionalLight(0xffffff, 2.2);
@@ -2316,9 +2367,11 @@ export const ThreeFoundryPreview = ({
     pruneFoundryResourceCaches(root);
 
     const requestedFit = cameraFitRef.current;
+    // Foundry has no character context: its Fit frames the mechanism and its path lines.
+    const fitsMechanism = requestedFit?.scope === "mechanism";
     if (requestedFit && requestedFit !== completedCameraFitRef.current &&
-        includeCanonicalSceneContexts && activeAutomataContext?.showCharacter) {
-      const content = root.getObjectByName("foundry-automata-context");
+        includeCanonicalSceneContexts && (fitsMechanism || activeAutomataContext?.showCharacter)) {
+      const content = fitsMechanism ? root : root.getObjectByName("foundry-automata-context");
       const contentBounds = content ? visibleObjectBounds(content) : new THREE.Box3();
       const bounds = requestedFit.scope === "scene" || contentBounds.isEmpty()
         ? visibleObjectBounds(scene) : contentBounds;

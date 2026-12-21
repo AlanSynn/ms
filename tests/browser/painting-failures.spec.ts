@@ -92,7 +92,7 @@ test('a refused project download preserves retained paint and releases temporary
   const before = await committedPainting(page, info);
   let downloads = 0;
   page.on('download', () => { downloads += 1; });
-  await refuseDownload(page, '.motionsmith');
+  await refuseDownload(page, '.motioncraft');
   try {
     await fileMenu(page);
     await page.getByTestId('command-download-snapshot').click();
@@ -207,7 +207,7 @@ test('future or corrupt artwork and canceled imports preserve the committed pain
 
   // Accepting replacement still cannot discard paint if the required recovery
   // copy cannot be downloaded. The importer reports its existing cancellation.
-  await refuseDownload(page, '.motionsmith');
+  await refuseDownload(page, '.motioncraft');
   try {
     page.once('dialog', dialog => dialog.accept());
     await chooseFile(page, serializeProject(replacement));

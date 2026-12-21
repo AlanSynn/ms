@@ -22,9 +22,9 @@ import type { BodyPartLayer, Point, ProjectState } from '../types';
 import { LETTER_SHEET, SCENE_PX_PER_MM } from '../utils/coordinates';
 import {
     fabricablePartOutlinePoints,
-    partLandmarkLocalPoints,
-    pointInsideOutline
+    partLandmarkLocalPoints
 } from '../utils/partGeometry';
+import { pointInsideOutline } from '../utils/outlineContainment';
 import { createSampleProject } from '../utils/project';
 import { convexOutline as convexHull } from '../utils/shapeEditing';
 import { circlePath, makePdfDocument, num, pdfText } from '../utils/simplePdf';

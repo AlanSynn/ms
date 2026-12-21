@@ -20,7 +20,8 @@ import {
   WorkflowStatusStrip,
   type GuidedLessonTile,
 } from "./AppShell";
-import motionSmithIconUrl from "../src-tauri/icons/icon.png?url";
+import appIconUrl from "../src-tauri/icons/icon.png?url";
+import { ClassSlot } from "./classSpace/ClassSpaceSlot";
 import type { AppStage, Point, ProjectState } from "../types";
 import type { AppCommandHandlerMap } from "../utils/appCommands";
 import type { WorkflowStatus } from "../utils/workflowStatus";
@@ -33,10 +34,14 @@ const loadTrackingModal = () => import("./TrackingModal");
 const TrackingModal = lazy(async () => ({
   default: (await loadTrackingModal()).TrackingModal,
 }));
+// Mounted only while High is selected; the notice and the adaptive controller it
+// listens to stay out of the startup bundle.
+const SlowPreviewNotice = lazy(async () => ({
+  default: (await import("./shell/SlowPreviewNotice")).SlowPreviewNotice,
+}));
 
 export type AppWorkspaceShellProps = {
   support: StudentSupport;
-  themeClass: string;
   appShellRef: RefObject<HTMLDivElement | null>;
   projectInputRef: RefObject<HTMLInputElement | null>;
   project: ProjectState;
@@ -49,6 +54,8 @@ export type AppWorkspaceShellProps = {
   workflowStatus: WorkflowStatus;
   commandStatus: string;
   updateCheck: UpdateCheckState | null;
+  onUseFastPreview: () => void;
+  onCommandStatus: (message: string) => void;
   booting: boolean;
   recoveryCandidate?: BrowserRecoveryCandidate;
   showGettingStarted: boolean;
@@ -70,7 +77,6 @@ export type AppWorkspaceShellProps = {
 
 export const AppWorkspaceShell = ({
   support,
-  themeClass,
   appShellRef,
   projectInputRef,
   project,
@@ -83,6 +89,8 @@ export const AppWorkspaceShell = ({
   workflowStatus,
   commandStatus,
   updateCheck,
+  onUseFastPreview,
+  onCommandStatus,
   booting,
   recoveryCandidate,
   showGettingStarted,
@@ -125,39 +133,45 @@ export const AppWorkspaceShell = ({
   }, [showTracking, stage]);
 
   return (
-    <main
-      className={`min-h-screen overflow-hidden ${themeClass}`}
-      data-theme={project.settings.theme}
-    >
-      <div
-        className="pointer-events-none fixed inset-0 opacity-70"
-        style={{
-          background:
-            "radial-gradient(circle at 15% 10%, rgba(90,108,255,.12), transparent 28%), radial-gradient(circle at 85% 20%, rgba(90,108,255,.08), transparent 24%), linear-gradient(120deg, rgba(8,10,18,.04), transparent)",
-        }}
-      />
+    // The stored theme is no longer applied: Options stopped offering it, so an
+    // older project saved as Dark must not be stuck with a look it cannot undo.
+    <main className="min-h-screen overflow-hidden bg-slate-50 text-slate-950">
       <div ref={appShellRef} className="relative grid min-h-screen app-shell">
+        {/* First Tab stop: jump past the rail and header menus straight to the stage panes. */}
+        <a
+          className="skip-link"
+          href="#workspace"
+          onClick={(event) => {
+            event.preventDefault();
+            document.getElementById("workspace")?.focus();
+          }}
+        >
+          Skip to workspace
+        </a>
         <WorkflowRail stage={stage} goStage={goStage} onHome={onHome} />
         <section className="relative flex min-w-0 flex-col">
-          <header className="app-header border-b border-slate-300/70 bg-white/50 backdrop-blur-xl">
-            <button
-              type="button"
-              className="app-header-home"
-              data-testid="header-home"
-              onClick={onHome}
-              aria-label="Home"
-            >
-              <img
-                className="brand-kicker app-header-icon"
-                src={motionSmithIconUrl}
-                alt=""
-                aria-hidden="true"
-                decoding="async"
-                draggable={false}
-              />
-              <h1 className="brand-title">MotionSmith</h1>
+          <header className="app-header">
+            {/* The stage chip sits beside the Home button, not inside it, so it stays a heading and the button's name matches its visible text. */}
+            <div className="app-header-brand">
+              <button
+                type="button"
+                className="app-header-home"
+                data-testid="header-home"
+                onClick={onHome}
+                aria-label="MotionCraft home"
+              >
+                <img
+                  className="brand-kicker app-header-icon"
+                  src={appIconUrl}
+                  alt=""
+                  aria-hidden="true"
+                  decoding="async"
+                  draggable={false}
+                />
+                <h1 className="brand-title">MotionCraft</h1>
+              </button>
               <h2 className="current-stage-title">{stageMeta?.label}</h2>
-            </button>
+            </div>
             <div className="app-header-actions">
               <TopCommandBar commandHandlers={commandHandlers} menuRequest={support.menuRequest} hasNew={support.notes.hasNew} />
               {project.settings.toolbarVisible && (
@@ -186,16 +200,24 @@ export const AppWorkspaceShell = ({
             playerDock={playerDock}
             suspendStageContent={booting || showGettingStarted || support.startupAnnouncement}
           />
-          <WorkflowStatusStrip {...workflowStatus} />
-          <footer className="status-bar" data-testid="status-bar">
-            <span>{commandStatus}</span>
-            {updateCheck?.updateAvailable && (
-              <UpdateBanner
-                onReload={updateCheck.reloadWithCacheBust}
-                onDismiss={updateCheck.dismissUpdate}
-              />
-            )}
-          </footer>
+          <div className="app-bottom-bar">
+            <WorkflowStatusStrip {...workflowStatus} />
+            <footer className="status-bar" data-testid="status-bar">
+              <span role="status">{commandStatus}</span>
+              {__MOTIONCRAFT_CLASS_SPACE__ && <ClassSlot name="status" />}
+              {project.settings.performancePreset === "high" && (
+                <Suspense fallback={null}>
+                  <SlowPreviewNotice onUseFast={onUseFastPreview} onStatus={onCommandStatus} />
+                </Suspense>
+              )}
+              {updateCheck?.updateAvailable && (
+                <UpdateBanner
+                  onReload={updateCheck.reloadWithCacheBust}
+                  onDismiss={updateCheck.dismissUpdate}
+                />
+              )}
+            </footer>
+          </div>
         </section>
       </div>
       <input
@@ -203,7 +225,7 @@ export const AppWorkspaceShell = ({
         data-testid="project-file-input"
         hidden
         type="file"
-        accept="application/json,.motionsmith,.motionsmith.json,.json"
+        accept="application/json,.motioncraft,.motioncraft.json,.motionsmith,.motionsmith.json,.json"
         onChange={(event) => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';

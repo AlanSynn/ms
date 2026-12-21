@@ -79,6 +79,7 @@ import {
   type FoundryOverlaySize,
   type FoundryViewPreset,
 } from "../../../utils/foundryCamera";
+import type { WorkingPreviewFit } from "../../../utils/workingPreviewCamera";
 import {
   FOUNDRY_PRESETS,
   MECHANISM_TEMPLATE_LIBRARY as MECHANISM_LIBRARY,
@@ -206,6 +207,17 @@ export const MechanismFoundry = ({
     () => foundryGestureDraft.subscribe(setGestureFoundry),
     [foundryGestureDraft],
   );
+  // A handle drag holds High at its floor like any other drag (see
+  // INTERACTION_SHARPEN_DELAY_MS); the resolution returns after release.
+  const foundryHandleGestureOwnerRef = useRef<object>({});
+  const handleGestureActive = Boolean(gestureFoundry);
+  useEffect(() => {
+    if (!handleGestureActive) return;
+    const owner = foundryHandleGestureOwnerRef.current;
+    highResolutionSessionController.resetSubmissionWindow();
+    highResolutionSessionController.setGestureActive(owner, true);
+    return () => highResolutionSessionController.setGestureActive(owner, false);
+  }, [handleGestureActive]);
   useEffect(
     () => () => {
       foundryGestureCommit.dispose();
@@ -865,6 +877,10 @@ export const MechanismFoundry = ({
       preset,
       pan: { x: 0, y: 0 },
     });
+  // Presets keep the reference views; Fit frames the mechanism and its path inside the free canvas area.
+  const [foundryCameraFit, setFoundryCameraFit] = useState<WorkingPreviewFit>();
+  const fitFoundryView = () =>
+    setFoundryCameraFit((previous) => ({ id: (previous?.id ?? 0) + 1, scope: "mechanism" }));
   const handleFoundryPointerDown = (
     event: React.PointerEvent<HTMLDivElement>,
   ) => {
@@ -873,6 +889,18 @@ export const MechanismFoundry = ({
       (event.button !== 0 && event.button !== 1 && event.button !== 2)
     )
       return;
+    const active = foundryOrbitStartRef.current;
+    const activeDrag = foundryParamDragRef.current;
+    // One gesture at a time: a second finger neither restarts the camera nor turns it while a handle moves.
+    if (
+      (activeDrag && activeDrag.pointerId !== event.pointerId) ||
+      (active &&
+        active.pointerId !== event.pointerId &&
+        event.currentTarget.hasPointerCapture(active.pointerId))
+    ) {
+      event.preventDefault();
+      return;
+    }
     const mode = event.altKey
       ? "zoom"
       : event.shiftKey || event.button === 1 || event.button === 2
@@ -1101,6 +1129,11 @@ export const MechanismFoundry = ({
     (event: React.PointerEvent<SVGCircleElement>) => {
       event.preventDefault();
       event.stopPropagation();
+      // One gesture at a time: a second finger or a resting palm leaves a handle drag or a camera turn alone.
+      const activeDrag = foundryParamDragRef.current;
+      if (activeDrag && activeDrag.pointerId !== event.pointerId) return;
+      const activeOrbit = foundryOrbitStartRef.current;
+      if (activeOrbit && activeOrbit.pointerId !== event.pointerId) return;
       const gestureMechanism = pathFitBusy
         ? createPathFitCandidate(landedFoundry)
         : foundry;
@@ -1487,6 +1520,9 @@ export const MechanismFoundry = ({
             gestureActive={Boolean(gestureFoundry)}
             gestureEmissionCount={foundryGestureDraft.getEmissionCount()}
             onSetCameraPreset={setCameraPreset}
+            foundryCameraFit={foundryCameraFit}
+            onFitView={fitFoundryView}
+            onCameraFit={setFoundryCamera}
             onToggleGrid={() => setShowFoundryGrid((value) => !value)}
             onToggleUserPathPreview={() =>
               setShowUserPathPreview((value) => !value)

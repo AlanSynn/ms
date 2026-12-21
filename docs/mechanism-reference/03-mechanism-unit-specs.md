@@ -434,7 +434,7 @@ r_ring_pitch = r_s + 2r_p = 70 mm
 
 ### Planetary render / spacer plane contract
 
-The default authoring type is the common sun–ring–planet gearset: fixed ring, sun input, carrier output. The [Benchtop Hybrid planetary gearset reference](http://www.benchtophybrid.com/PG_Types.html) shows the same basic family and notes that one displayed planet is enough for clarity while extra planets are optional for balance/torque. MotionSmith therefore keeps the current single-planet fabrication recipe until a multi-planet carrier part exists.
+The default authoring type is the common sun–ring–planet gearset: fixed ring, sun input, carrier output. The [Benchtop Hybrid planetary gearset reference](http://www.benchtophybrid.com/PG_Types.html) shows the same basic family and notes that one displayed planet is enough for clarity while extra planets are optional for balance/torque. MotionCraft therefore keeps the current single-planet fabrication recipe until a multi-planet carrier part exists.
 
 For every assembled preview and simulation:
 

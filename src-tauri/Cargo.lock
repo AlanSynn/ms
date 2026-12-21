@@ -1812,8 +1812,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "motionsmith"
-version = "0.0.18"
+name = "motioncraft"
+version = "0.0.20"
 dependencies = [
  "log",
  "serde",

@@ -77,6 +77,37 @@ export const createPostPaintFoundryGestureCommit = <Snapshot>(
   };
 };
 
+/**
+ * Draggable Foundry pivots are hinges (DESIGN.md, Hinges), in overlay px: a
+ * yellow core of radius 10 with a 2.5px ink ring, inside a white halo of
+ * radius 13. The halo is also the press target, 26px across.
+ */
+export const FOUNDRY_HINGE_HANDLE = {
+  coreRadius: 10,
+  ringWidth: 2.5,
+  haloRadius: 13,
+} as const;
+
+/**
+ * The draggable handle whose press target holds the pointer. Where neighboring
+ * targets overlap, the handle center nearest the pointer wins.
+ */
+export const nearestFoundryHandle = <Id extends string>(
+  handles: readonly { id: Id; screen: Point; draggable: boolean }[],
+  pointer: Point,
+  hitRadius: number = FOUNDRY_HINGE_HANDLE.haloRadius,
+): Id | undefined => {
+  let nearest: { id: Id; distance: number } | undefined;
+  for (const handle of handles) {
+    if (!handle.draggable) continue;
+    const distance = Math.hypot(handle.screen.x - pointer.x, handle.screen.y - pointer.y);
+    if (distance <= hitRadius && (!nearest || distance < nearest.distance)) {
+      nearest = { id: handle.id, distance };
+    }
+  }
+  return nearest?.id;
+};
+
 export const shouldCommitFoundryGesture = (
   eventType: string,
   dirty: boolean,

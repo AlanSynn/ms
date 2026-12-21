@@ -1,0 +1,334 @@
+// The class space teacher page (docs/class-space.md, "Teacher page") in the
+// production preview. `bun run test:browser:class` builds with VITE_CLASS_SPACE=1
+// and starts a local class Worker whose seed holds a signed-in teacher session;
+// Google sign-in itself cannot finish locally. The default browser suite runs
+// against a build without the class space and checks that there is no teacher page.
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { PDFDocument } from 'pdf-lib';
+import { CLASS_LIMITS, TEACHER_TERMS_VERSION } from '../../shared/classProtocol';
+import { dismissStartupAnnouncement } from './startupHarness';
+
+const SITE_PATH = process.env.PLAYWRIGHT_SITE_PATH ?? '/';
+const APP_PATH = process.env.PLAYWRIGHT_BASE_PATH ?? `${SITE_PATH}app/`;
+const TEACHER_PATH = `${SITE_PATH}class/`;
+const CLASS_SPACE = process.env.CLASS_SPACE_E2E === '1';
+const IPAD_UA = 'Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
+
+test.describe('teacher page absent', () => {
+  test.skip(CLASS_SPACE, 'the class space build runs the teacher page flows instead');
+
+  test('a build without the class space has no teacher page, and the landing page names none', async ({ page, request }) => {
+    expect((await request.get(TEACHER_PATH)).status()).toBe(404);
+    await page.goto(SITE_PATH);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Class space' })).toHaveCount(0);
+  });
+});
+
+test.describe('teacher page', () => {
+  test.skip(!CLASS_SPACE, 'needs a VITE_CLASS_SPACE=1 build and the local class Worker (bun run test:browser:class)');
+
+  const signIn = async (context: BrowserContext, baseURL: string | undefined) => {
+    const { teacherToken } = JSON.parse(readFileSync(process.env.CLASS_SPACE_SEED!, 'utf8')) as { teacherToken: string };
+    await context.addCookies([{ name: 'mc_teacher', value: teacherToken, url: baseURL! }]);
+  };
+  const runName = (prefix: string) => {
+    const run = test.info();
+    return `${prefix} ${run.parallelIndex + 1}-${run.repeatEachIndex + 1}-${run.retry + 1}`;
+  };
+  const createClass = async (page: Page, name: string) => {
+    await page.goto(TEACHER_PATH);
+    await expect(page.getByTestId('teacher-classes')).toBeVisible();
+    await page.getByLabel('Class name').fill(name);
+    await page.getByRole('button', { name: 'Create class' }).click();
+    await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+    expect(new URL(page.url()).hash).toMatch(/^#class=[0-9a-f-]{36}$/);
+  };
+  const addGroup = async (page: Page, name: string) => {
+    const groups = page.getByTestId('teacher-groups');
+    await groups.getByLabel('Group name').fill(name);
+    await groups.getByRole('button', { name: 'Add group' }).click();
+    const status = page.getByTestId('teacher-groups-status');
+    await expect(status).toHaveText(new RegExp(`^Added ${name}\\. Code: [2-9A-Z]{4}-[2-9A-Z]{4}\\.$`));
+    return (await status.textContent())!.match(/([2-9A-Z]{4})-([2-9A-Z]{4})/)!.slice(1).join('');
+  };
+  const confirmDialog = (page: Page) => page.getByTestId('teacher-confirm');
+  const deleteClass = async (page: Page, name: string) => {
+    await page.getByTestId('teacher-end-of-term').getByRole('button', { name: 'Delete class' }).click();
+    await expect(confirmDialog(page).getByRole('heading')).toHaveText(`Delete ${name} now?`);
+    await confirmDialog(page).getByRole('button', { name: 'Delete class' }).click();
+    await expect(page.getByTestId('teacher-classes')).toBeVisible();
+    await expect(page.getByTestId('teacher-class').filter({ hasText: name })).toHaveCount(0);
+  };
+
+  test('the landing page of a class space build leads to the teacher page', async ({ page }) => {
+    await page.goto(SITE_PATH);
+    const link = page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: 'Class space' });
+    await expect(link).toHaveAttribute('href', 'class/');
+    await link.click();
+    await expect(page.getByTestId('teacher-sign-in')).toBeVisible();
+  });
+
+  test('signed out, the page offers Google sign-in under the teacher terms and says why an earlier sign-in did not finish', async ({ page }) => {
+    await page.goto(`${TEACHER_PATH}?signin=terms`);
+    const notice = page.getByTestId('teacher-notice');
+    await expect(notice).toHaveText('The teacher terms changed. Read them, then sign in again.');
+    expect(new URL(page.url()).search, 'the sign-in result leaves the address once shown').toBe('');
+    const signInLink = page.getByTestId('teacher-sign-in');
+    await expect(signInLink).toHaveText('Sign in with Google');
+    await expect(signInLink).toHaveClass(/primary/);
+    const href = new URL((await signInLink.getAttribute('href'))!, page.url());
+    expect(href.pathname).toBe(`${SITE_PATH}api/teacher/login`);
+    expect(href.searchParams.get('return')).toBe(TEACHER_PATH);
+    expect(href.searchParams.get('terms'), 'signing in accepts the terms version the pages show').toBe(TEACHER_TERMS_VERSION);
+    await expect(page.getByTestId('teacher-sign-in-terms')).toHaveText('Your first sign-in makes your teacher account. By signing in, you agree to the teacher terms. The privacy notice says what a class space keeps.');
+    await expect(page.getByTestId('teacher-signed-in')).toHaveCount(0);
+    // Nothing on the page comes from another site.
+    const external: string[] = [];
+    page.on('request', request => { if (new URL(request.url()).origin !== new URL(page.url()).origin) external.push(request.url()); });
+    await page.reload();
+    await expect(signInLink).toBeVisible();
+    expect(external).toEqual([]);
+    await page.goto(`${TEACHER_PATH}?signin=suspended`);
+    await expect(notice).toHaveText('This teacher account is suspended: it cannot sign in, and its group cards and share links do not work.');
+    await expect(notice).toHaveAttribute('data-tone', 'blocker');
+  });
+
+  test('the teacher terms and privacy notice open from sign-in, load nothing from another site, fit a phone, and lead back', async ({ page, baseURL }) => {
+    const origin = new URL(baseURL!).origin;
+    const external: string[] = [];
+    const failed: string[] = [];
+    page.on('request', request => { if (new URL(request.url()).origin !== origin) external.push(request.url()); });
+    // Signed out, the teacher page's own session check answers 401; every page file must load.
+    page.on('response', response => {
+      if (response.status() >= 400 && !new URL(response.url()).pathname.startsWith(`${SITE_PATH}api/`)) failed.push(`${response.status()} ${response.url()}`);
+    });
+    await page.goto(TEACHER_PATH);
+    await page.getByTestId('teacher-sign-in-terms').getByRole('link', { name: 'teacher terms' }).click();
+    await expect(page).toHaveURL(`${origin}${TEACHER_PATH}terms/`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Teacher terms');
+    await expect(page.getByText(/^Last changed [A-Z][a-z]+ \d{1,2}, \d{4}$/)).toBeVisible();
+    await expect(page.getByRole('main')).toContainText(`can save ${CLASS_LIMITS.savesPerTeacherPerDay.toLocaleString('en-US')} versions and new pictures a day`);
+    const footer = page.getByRole('navigation', { name: 'Terms and privacy' });
+    await expect(footer.getByRole('link', { name: 'Teacher terms' })).toHaveAttribute('aria-current', 'page');
+    expect(await page.evaluate(() => document.fonts.check('16px "Atkinson Hyperlegible Next"')), 'the app font loads from the app').toBe(true);
+    await page.getByRole('main').getByRole('link', { name: 'privacy notice' }).click();
+    await expect(page).toHaveURL(`${origin}${TEACHER_PATH}privacy/`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Class space privacy notice');
+    await expect(page.getByRole('heading', { level: 2, name: 'Google user data' })).toBeVisible();
+    await expect(footer.getByRole('link', { name: 'Privacy notice' })).toHaveAttribute('aria-current', 'page');
+    await page.getByRole('banner').getByRole('link', { name: 'Class space' }).click();
+    await expect(page.getByTestId('teacher-sign-in')).toBeVisible();
+    // On a phone and a portrait tablet nothing scrolls sideways, and the header and footer links stay full-size.
+    for (const width of [390, 820]) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const policy of ['terms', 'privacy']) {
+        await page.goto(`${TEACHER_PATH}${policy}/`);
+        const layout = await page.evaluate(() => ({
+          scrollWidth: document.documentElement.scrollWidth,
+          small: Array.from(document.querySelectorAll<HTMLElement>('header a, footer a'))
+            .filter(link => link.getBoundingClientRect().height < 44).map(link => link.textContent?.trim()),
+        }));
+        expect(layout.scrollWidth, `${policy} fits ${width}px`).toBeLessThanOrEqual(width);
+        expect(layout.small, `${policy}: header and footer links are at least 44px tall`).toEqual([]);
+      }
+    }
+    expect(external).toEqual([]);
+    expect(failed).toEqual([]);
+  });
+
+  test('a teacher deletes the account with its classes, behind a confirmation, and is signed out for good', async ({ page, context, baseURL, request }) => {
+    // A teacher of its own, so the other tests keep the seeded one.
+    const made = await request.post(`${process.env.MOTIONCRAFT_CLASS_API}/__dev/teacher`);
+    expect(made.ok()).toBe(true);
+    const { teacherToken, email } = await made.json() as { teacherToken: string; email: string };
+    await context.addCookies([{ name: 'mc_teacher', value: teacherToken, url: baseURL! }]);
+    const className = runName('Spare');
+    await createClass(page, className);
+    await page.getByRole('link', { name: 'All classes' }).click();
+    const account = page.getByTestId('teacher-account');
+    await expect(account.getByRole('heading', { level: 2 })).toHaveText('Teacher account');
+    const remove = account.getByRole('button', { name: 'Delete account' });
+    await expect(remove).toHaveClass(/danger-text/);
+    await remove.click();
+    await expect(confirmDialog(page).getByRole('heading')).toHaveText('Delete your teacher account now?');
+    await expect(confirmDialog(page)).toContainText(`The account ${email} and its class, with every group, project, and saved version, are deleted for good`);
+    await expect(confirmDialog(page).getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(confirmDialog(page)).toHaveCount(0);
+    await expect(page.getByTestId('teacher-class').filter({ hasText: className }), 'Escape changes nothing').toHaveCount(1);
+    await remove.click();
+    await confirmDialog(page).getByRole('button', { name: 'Delete account' }).click();
+    await expect(page.getByTestId('teacher-notice')).toHaveText('Your teacher account was deleted.');
+    await expect(page.getByTestId('teacher-sign-in')).toBeVisible();
+    await expect(page.getByTestId('teacher-signed-in')).toHaveCount(0);
+    // The old sign-in opens nothing, even sent again.
+    await context.addCookies([{ name: 'mc_teacher', value: teacherToken, url: baseURL! }]);
+    await page.reload();
+    await expect(page.getByTestId('teacher-sign-in')).toBeVisible();
+  });
+
+  test('a teacher creates a class, adds groups, prints cards, replaces a card, and deletes the class', async ({ page, context, baseURL }) => {
+    await signIn(context, baseURL);
+    const className = runName('Period');
+    await createClass(page, className);
+    await expect(page.getByTestId('teacher-signed-in')).toContainText('Local teacher');
+    await expect(page.getByTestId('teacher-class-dates')).toHaveText(/^Deleted on [A-Z][a-z]+ \d{1,2}, \d{4} at the latest, or 30 days after you archive it\.$/);
+
+    const groups = page.getByTestId('teacher-groups');
+    // One primary per section: Add group until there is a card to print, then Print cards.
+    await expect(groups.getByRole('button', { name: 'Add group' })).toHaveClass(/primary/);
+    await expect(groups.getByText('Leave out student names.')).toBeVisible();
+    const firstCode = await addGroup(page, 'Table 1');
+    await addGroup(page, 'Table 2');
+    await expect(groups.getByRole('button', { name: 'Print cards' })).toHaveClass(/primary/);
+    await expect(groups.getByRole('button', { name: 'Add group' })).not.toHaveClass(/primary/);
+    await expect(groups.getByTestId('teacher-group')).toHaveCount(2);
+
+    const [cards] = await Promise.all([page.waitForEvent('download'), groups.getByRole('button', { name: 'Print cards' }).click()]);
+    expect(cards.suggestedFilename()).toBe(`${className} cards.pdf`);
+    const pdf = await PDFDocument.load(readFileSync(await cards.path()));
+    expect(pdf.getPageCount()).toBe(1);
+    expect(pdf.getTitle()).toBe(`${className} group cards`);
+
+    // A new card replaces the code, behind a confirmation that names the group.
+    const table1 = groups.getByTestId('teacher-group').filter({ hasText: 'Table 1' });
+    await expect(table1.getByTestId('teacher-group-code')).toHaveText(`${firstCode.slice(0, 4)}-${firstCode.slice(4)}`);
+    await table1.locator('summary').click();
+    await table1.getByRole('button', { name: 'New card' }).click();
+    await expect(confirmDialog(page).getByRole('heading')).toHaveText('Make a new card for Table 1?');
+    await expect(confirmDialog(page).getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(confirmDialog(page)).toHaveCount(0);
+    await expect(table1.getByTestId('teacher-group-code'), 'Escape changes nothing').toHaveText(`${firstCode.slice(0, 4)}-${firstCode.slice(4)}`);
+    await table1.getByRole('button', { name: 'New card' }).click();
+    await confirmDialog(page).getByRole('button', { name: 'Make new card' }).click();
+    await expect(table1.getByText(/^New code: [2-9A-Z]{4}-[2-9A-Z]{4}\. Print the new card\.$/)).toBeVisible();
+    await expect(table1.getByTestId('teacher-group-code')).not.toHaveText(`${firstCode.slice(0, 4)}-${firstCode.slice(4)}`);
+
+    // Rename, then delete with Error text behind a confirmation.
+    await table1.getByRole('button', { name: 'Rename' }).click();
+    await table1.getByLabel('Group name').fill('Table 1A');
+    await table1.getByRole('button', { name: 'Save' }).click();
+    await expect(groups.getByTestId('teacher-group').filter({ hasText: 'Table 1A' })).toHaveCount(1);
+    const table2 = groups.getByTestId('teacher-group').filter({ hasText: 'Table 2' });
+    await table2.locator('summary').click();
+    const deleteGroup = table2.getByRole('button', { name: 'Delete group' });
+    await expect(deleteGroup).toHaveClass(/danger-text/);
+    await deleteGroup.click();
+    await expect(confirmDialog(page).getByRole('heading')).toHaveText('Delete Table 2?');
+    await confirmDialog(page).getByRole('button', { name: 'Delete group' }).click();
+    await expect(groups.getByTestId('teacher-group')).toHaveCount(1);
+
+    // Archive: the dates change, group editing stops, and unarchive restores both.
+    await page.getByTestId('teacher-end-of-term').getByRole('button', { name: 'Archive', exact: true }).click();
+    await expect(confirmDialog(page).getByRole('heading')).toHaveText(`Archive ${className}?`);
+    await confirmDialog(page).getByRole('button', { name: 'Archive class' }).click();
+    await expect(page.getByTestId('teacher-class-dates')).toHaveText(/^Archived .+\. Deleted on .+ unless you unarchive it\.$/);
+    await expect(groups.getByRole('button', { name: 'Add group' })).toHaveCount(0);
+    await page.getByTestId('teacher-end-of-term').getByRole('button', { name: 'Unarchive', exact: true }).click();
+    await expect(page.getByTestId('teacher-term-status')).toHaveText('Unarchived. Cards work again.');
+    await expect(groups.getByRole('button', { name: 'Add group' })).toBeVisible();
+
+    await deleteClass(page, className);
+  });
+
+  test('a teacher sees a group save from an iPad, downloads and restores versions, exports, revokes a link, and signs devices out', async ({ browser, page, context, baseURL }) => {
+    await signIn(context, baseURL);
+    const className = runName('Room');
+    await createClass(page, className);
+    const groupName = runName('Table');
+    const code = await addGroup(page, groupName);
+
+    // ---- A student iPad joins with the card, saves the guide to the group, edits, and makes a share link.
+    const student = await browser.newContext({ baseURL, userAgent: IPAD_UA, viewport: { width: 1366, height: 768 }, permissions: ['clipboard-read', 'clipboard-write'] });
+    const studentPage = await student.newPage();
+    studentPage.on('dialog', dialog => void dialog.accept());
+    await studentPage.goto(APP_PATH);
+    await dismissStartupAnnouncement(studentPage);
+    const entry = studentPage.getByTestId('getting-started-dialog');
+    await entry.getByTestId('getting-started-card-guided').click();
+    await entry.getByTestId('guided-project-card-waving-arm').click();
+    await studentPage.getByTestId('header-home').click();
+    await entry.getByTestId('getting-started-group-card').click();
+    const join = studentPage.getByTestId('class-group-dialog');
+    await join.getByTestId('class-code-input').fill(code);
+    await join.getByTestId('class-join').click();
+    await expect(join.getByRole('heading', { name: groupName })).toBeVisible();
+    await join.getByRole('button', { name: 'Close', exact: true }).click();
+    await entry.getByRole('button', { name: 'Close', exact: true }).click();
+    const chip = studentPage.getByTestId('status-bar').getByTestId('class-status');
+    await chip.getByTestId('class-save-to-group').click();
+    await expect(chip).toHaveAttribute('data-class-status', 'saved');
+    await studentPage.getByTestId('workflow-stage-character').click();
+    await studentPage.getByTestId('character-part-item-head').click();
+    await studentPage.getByTestId('stage-right-inspector').getByLabel('Rotation number', { exact: true }).fill('23');
+    await expect(chip).toHaveAttribute('data-class-status', 'saving');
+    await studentPage.getByTestId('workflow-stage-project').click();
+    await expect(chip).toHaveAttribute('data-class-status', 'saved');
+    await studentPage.getByTestId('class-share-link').click();
+    await expect(studentPage.getByTestId('class-notice')).toHaveText('Link copied. It opens in this class for 14 days.');
+
+    // ---- The teacher sees the save, the device, and the project.
+    await page.getByTestId('teacher-groups').getByRole('button', { name: 'Refresh' }).click();
+    const row = page.getByTestId('teacher-group').filter({ hasText: groupName });
+    await expect(row.locator('summary')).toContainText('1 device signed in');
+    await expect(row.locator('summary')).toContainText(/Saved Today, \d{1,2}:\d{2} [AP]M on iPad/);
+    await row.locator('summary').click();
+    const project = row.getByTestId('teacher-project');
+    await expect(project).toHaveCount(1);
+    const projectName = (await project.locator('strong').first().textContent())!;
+
+    // Download: the newest version as a project file that MotionCraft opens.
+    const [file] = await Promise.all([page.waitForEvent('download'), project.getByRole('button', { name: 'Download' }).first().click()]);
+    expect(file.suggestedFilename()).toBe(`${groupName} - ${projectName}.motioncraft`);
+    const saved = JSON.parse(readFileSync(await file.path(), 'utf8')) as { format: string; manifest: { projectName: string } };
+    expect(saved.format).toBe('motionsmith-project');
+    expect(saved.manifest.projectName).toBe(projectName);
+
+    // Versions: two saves; restore the first as the newest version.
+    await project.getByRole('button', { name: 'Versions' }).click();
+    const versions = project.getByTestId('teacher-versions');
+    await expect(versions.locator('li')).toHaveCount(2);
+    await expect(versions.locator('li').first()).toContainText('Newest');
+    await versions.locator('li').last().getByRole('button', { name: 'Restore' }).click();
+    await expect(confirmDialog(page)).toContainText(`It becomes the newest version of ${projectName} for ${groupName}. Nothing is deleted.`);
+    await confirmDialog(page).getByRole('button', { name: 'Restore' }).click();
+    await expect(versions.getByText('Restored as the newest version.')).toBeVisible();
+    await expect(versions.locator('li')).toHaveCount(3);
+    await expect(versions.locator('li').first()).toHaveAttribute('data-version-kind', 'restored');
+    await expect(versions.locator('li').first()).toContainText('Newest');
+
+    // Export: every group's newest version in one zip.
+    const term = page.getByTestId('teacher-end-of-term');
+    const [archive] = await Promise.all([page.waitForEvent('download'), term.getByRole('button', { name: 'Export projects' }).click()]);
+    expect(archive.suggestedFilename()).toBe(`${className} projects.zip`);
+    await expect(page.getByTestId('teacher-term-status')).toHaveText('Exported 1 project.');
+    const zip = readFileSync(await archive.path());
+    const centralAt = zip.readUInt32LE(zip.length - 22 + 16);
+    const nameLength = zip.readUInt16LE(centralAt + 28);
+    expect(zip.readUInt16LE(zip.length - 22 + 10)).toBe(1);
+    expect(zip.subarray(centralAt + 46, centralAt + 46 + nameLength).toString('utf8')).toBe(`${groupName}/${projectName}.motioncraft`);
+
+    // Share link: listed for the class, revoked behind a confirmation.
+    const share = page.getByTestId('teacher-sharing').getByTestId('teacher-share');
+    await expect(share).toHaveCount(1);
+    await expect(share).toHaveAttribute('data-share-live', 'true');
+    await expect(share).toContainText('Class only');
+    await share.getByRole('button', { name: 'Revoke' }).click();
+    await expect(confirmDialog(page).getByRole('heading')).toHaveText(`Revoke the link to ${projectName}?`);
+    await confirmDialog(page).getByRole('button', { name: 'Revoke link' }).click();
+    await expect(share).toHaveAttribute('data-share-live', 'false');
+    await expect(share).toContainText('Revoked.');
+
+    // Sign out all devices: the iPad needs its card again.
+    await page.getByRole('button', { name: 'Sign out all devices' }).click();
+    await confirmDialog(page).getByRole('button', { name: 'Sign out all' }).click();
+    await expect(page.getByText('Signed out 1 device.')).toBeVisible();
+    await expect(row.locator('summary')).toContainText('No devices signed in');
+
+    await deleteClass(page, className);
+    await student.close();
+  });
+});

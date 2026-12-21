@@ -1,4 +1,5 @@
 import { startTransition, useEffect, useMemo, useRef, useState } from "react";
+import { useModalDialog } from "../../../hooks/useModalDialog";
 import type {
   BodyPartLayer,
   MechanismConfig,
@@ -104,7 +105,7 @@ const RecommendationFitPreview = ({
       data-ghost-preview={showGhostFrames ? "shown" : "hidden"}
       data-trace-samples={previewTraceSamples}
     >
-      <text x="10" y="18" fill="#64748b" fontSize="10" fontWeight="900">
+      <text x="10" y="18" fill="#5f6771" fontSize="10" fontWeight="700">
         {project.settings.physicalKit.boardCells}×
         {project.settings.physicalKit.boardCells} board
       </text>
@@ -112,7 +113,7 @@ const RecommendationFitPreview = ({
         <path
           d={userPathD}
           fill="none"
-          stroke="#10b981"
+          stroke="#7c3aed"
           strokeWidth="3"
           strokeDasharray="7 6"
           strokeLinecap="round"
@@ -163,7 +164,7 @@ const RecommendationFitPreview = ({
         cx={current.state.effector.x}
         cy={current.state.effector.y}
         r="4"
-        fill="#2563eb"
+        fill="#7c3aed"
         stroke="white"
         strokeWidth="1.5"
       />
@@ -175,6 +176,8 @@ type RecommendationLoadState = {
   requestFingerprint: string;
   status: "loading" | "ready" | "error";
   recommendations: MechanismRecommendation[];
+  /** With an outside kit: one line on what the kit took off the list (docs/kit-pilot.md). */
+  kitNotice?: string;
   error?: string;
 };
 
@@ -188,6 +191,8 @@ const OpenMechanismRecommendationSheet = ({
   workerClient,
 }: MechanismRecommendationSheetProps) => {
   const sheetRef = useRef<HTMLElement>(null);
+  // Keyboard users land on Close inside the sheet and stay inside it, the same as every other dialog.
+  useModalDialog(isOpen, sheetRef, onClose);
   const input = useMemo(
     () =>
       createMechanismRecommendationJobInput(
@@ -227,7 +232,7 @@ const OpenMechanismRecommendationSheet = ({
           sheetRef.current.dataset.recommendationWorkerRequest = "active";
         }
         workerClient.request(input, {
-          complete: (recommendations) => {
+          complete: (recommendations, kitNotice) => {
             if (sheetRef.current) {
               sheetRef.current.dataset.recommendationWorkerRequest = "settled";
             }
@@ -236,6 +241,7 @@ const OpenMechanismRecommendationSheet = ({
                 requestFingerprint: input.requestFingerprint,
                 status: "ready",
                 recommendations,
+                ...(kitNotice ? { kitNotice } : {}),
               });
             });
           },
@@ -273,6 +279,8 @@ const OpenMechanismRecommendationSheet = ({
           recommendations: [],
         };
   const recommendations = currentState.recommendations;
+  const kitNotice = __MOTIONCRAFT_KIT_PILOT__ && "kitNotice" in currentState ? currentState.kitNotice : undefined;
+  const firstUsableIndex = recommendations.findIndex(option => !option.fabricationErrors.length);
   const [visibleRecommendationStep, setVisibleRecommendationStep] = useState(0);
   const visibleRecommendationCount = Math.min(
     visibleRecommendationStep,
@@ -330,17 +338,15 @@ const OpenMechanismRecommendationSheet = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="recommendation-dialog-title"
+        tabIndex={-1}
         data-testid="recommendation-sheet"
         data-recommendation-state={currentState.status}
         data-recommendation-worker-request="idle"
         data-visible-recommendations={visibleRecommendationCount}
       >
         <div className="flex items-center justify-between gap-3">
-          <div>
-            <div className="section-title">Recommendations</div>
-            <h3 id="recommendation-dialog-title">Recommended mechanisms</h3>
-          </div>
-          <button className="btn-secondary" onClick={onClose}>
+          <h3 id="recommendation-dialog-title">Recommended mechanisms</h3>
+          <button type="button" className="btn-secondary" onClick={onClose}>
             Close
           </button>
         </div>
@@ -364,9 +370,15 @@ const OpenMechanismRecommendationSheet = ({
             className="recommendation-empty"
             data-testid="recommendation-empty"
           >
-            Draw more path.
+            {kitNotice ?? "Draw more path."}
           </div>
         ) : (
+          <>
+          {kitNotice && (
+            <p className="settings-note mt-3" data-testid="recommendation-kit-notice" data-kit-pilot="notice">
+              {kitNotice}
+            </p>
+          )}
           <div className="recommendation-grid mt-5">
             {recommendations
               .slice(0, visibleRecommendationCount)
@@ -387,6 +399,11 @@ const OpenMechanismRecommendationSheet = ({
                       <span data-testid="recommendation-score">Recommendation score {option.score}</span>
                       <ContextHelp helpId="path.recommendationScore" />
                     </div>
+                    {__MOTIONCRAFT_KIT_PILOT__ && option.kitSupport === "hybrid" && (
+                      <span className="status-chip mt-2" data-testid="recommendation-printed-gears" data-kit-pilot="printed-gears">
+                        Printed gears
+                      </span>
+                    )}
                   </div>
                   {index < visiblePreviewCount ? (
                     <RecommendationFitPreview
@@ -407,7 +424,8 @@ const OpenMechanismRecommendationSheet = ({
                     {option.feasibility}
                   </p>
                   <button
-                    className="btn-primary mt-4"
+                    // Options arrive best-first: only the best usable fit is the solid primary.
+                    className={`${index === firstUsableIndex ? "btn-primary" : "btn-secondary"} mt-4`}
                     disabled={!!option.fabricationErrors.length}
                     onClick={() => apply(option)}
                   >
@@ -416,6 +434,7 @@ const OpenMechanismRecommendationSheet = ({
                 </article>
               ))}
           </div>
+          </>
         )}
       </section>
     </div>

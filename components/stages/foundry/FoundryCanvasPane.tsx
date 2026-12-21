@@ -17,7 +17,6 @@ import { pointsToSvgPath, type MechanismPreviewSimulation } from "../../../utils
 import {
   FoundryCameraControls,
   FoundryPlaybackPanel,
-  FoundrySimBadge,
 } from "./FoundryCanvasChrome";
 import {
   FoundryOverlayLayer,
@@ -29,6 +28,9 @@ import { DeferredThreeFoundryPreview } from "./DeferredThreeFoundryPreview";
 import type { FoundryPlaybackFrame } from "./ThreeFoundryPreview";
 import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
 import type { TransientValueController } from "../../../runtime/render/transientValueController";
+import type { WorkingPreviewFit } from "../../../utils/workingPreviewCamera";
+import { PATH_COLORS } from "../../../utils/sceneColors";
+import { PATH_RIBBON_HALF_WIDTH_PX } from "../../../runtime/render/pathCasing";
 
 type FoundryCanvasPaneProps = {
   foundry: MechanismConfig;
@@ -93,6 +95,9 @@ type FoundryCanvasPaneProps = {
   gestureActive: boolean;
   gestureEmissionCount: number;
   onSetCameraPreset: (preset: Exclude<FoundryViewPreset, "custom">) => void;
+  foundryCameraFit?: WorkingPreviewFit;
+  onFitView: () => void;
+  onCameraFit: (camera: FoundryCamera) => void;
   onToggleGrid: () => void;
   onToggleUserPathPreview: () => void;
   onTogglePathPreview: () => void;
@@ -180,6 +185,9 @@ export const FoundryCanvasPane = ({
   gestureActive,
   gestureEmissionCount,
   onSetCameraPreset,
+  foundryCameraFit,
+  onFitView,
+  onCameraFit,
   onToggleGrid,
   onToggleUserPathPreview,
   onTogglePathPreview,
@@ -277,7 +285,6 @@ export const FoundryCanvasPane = ({
         pathFitError === undefined ? "missing" : pathFitError.toFixed(2)
       }
     >
-    <FoundrySimBadge foundryPlaying={foundryPlaying} />
     <FoundryCameraControls
       foundryCamera={foundryCamera}
       foundryCameraLabel={foundryCameraLabel}
@@ -288,6 +295,7 @@ export const FoundryCanvasPane = ({
       showVelocity={showVelocity}
       showTrail={showTrail}
       onSetCameraPreset={onSetCameraPreset}
+      onFitView={onFitView}
       onToggleGrid={onToggleGrid}
       onToggleUserPathPreview={onToggleUserPathPreview}
       onTogglePathPreview={onTogglePathPreview}
@@ -321,6 +329,8 @@ export const FoundryCanvasPane = ({
       } : undefined}
       kit={kit}
       camera={foundryCamera}
+      cameraFit={foundryCameraFit}
+      onCameraFit={onCameraFit}
       transientCamera={transientCamera}
       transientFrame={transientFrame}
       rigOpacity={foundryRigOpacity / 100}
@@ -360,14 +370,16 @@ export const FoundryCanvasPane = ({
           className="foundry-preview-overlay"
           aria-hidden="true"
         >
+          {/* Cased like every student path (DESIGN.md, Two Band Rule): ink edge, white band, violet core. */}
+          <path d={userPathD} fill="none" stroke={PATH_COLORS.edge} strokeWidth={PATH_RIBBON_HALF_WIDTH_PX.edge * 2} strokeLinecap="round" strokeLinejoin="round" />
+          <path d={userPathD} fill="none" stroke={PATH_COLORS.casing} strokeWidth={PATH_RIBBON_HALF_WIDTH_PX.casing * 2} strokeLinecap="round" strokeLinejoin="round" />
           <path
             d={userPathD}
             fill="none"
-            stroke="#10b981"
-            strokeWidth="2.5"
+            stroke={PATH_COLORS.core}
+            strokeWidth={PATH_RIBBON_HALF_WIDTH_PX.core * 2}
             strokeLinecap="round"
             strokeDasharray="10 8"
-            opacity="0.85"
           />
         </svg>
       )}

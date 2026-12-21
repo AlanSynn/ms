@@ -33,6 +33,9 @@ export type AppCaptureResult =
   | { status: 'ready'; blob: Blob; width: number; height: number }
   | { status: 'failed'; reason: string };
 
+/** FontFaceSet.check accepts one weight; a variable face declares a range such as "200 800". */
+export const fontCheckWeight = (descriptor: string) => descriptor.trim().split(/\s+/)[0] || 'normal';
+
 export const boundedCaptureSize = (width: number, height: number) => {
   if (!Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1) {
     throw new Error('Empty capture area');
@@ -120,7 +123,7 @@ const freezeFonts = (document: Document, families: Set<string>, app: HTMLElement
         const face = rule as CSSFontFaceRule;
         const family = face.style.fontFamily.replace(/["']/g, '').toLowerCase();
         if (![...families].some(value => value.includes(family))) continue;
-        if (!document.fonts.check(`${face.style.fontWeight || 'normal'} 16px "${family}"`)) continue;
+        if (!document.fonts.check(`${fontCheckWeight(face.style.fontWeight)} 16px "${family}"`)) continue;
         fonts.push(face.cssText.replace(/url\((['"]?)([^)'"\s]+)\1\)/g, (_, _quote, url: string) => `url("${new URL(url, base).href}")`));
       } else if (rule.type === CSSRule.STYLE_RULE) {
         const styleRule = rule as CSSStyleRule;

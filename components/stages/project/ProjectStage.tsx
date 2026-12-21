@@ -1,5 +1,5 @@
 import { lazy, Suspense, useLayoutEffect, useRef, type Dispatch, type SetStateAction } from 'react';
-import { FolderOpen, Save, Sparkles } from 'lucide-react';
+import { FilePlus, FolderOpen, Save } from 'lucide-react';
 import type { AppStage, CanvasViewport, ProjectState } from '../../../types';
 import type { AppCommandHandlerMap } from '../../../utils/appCommands';
 import type { FoundryCamera } from '../../../utils/foundryCamera';
@@ -8,6 +8,7 @@ import type { BrowserRecoveryCandidate, ProjectBackupStatus } from '../../../run
 import type { ProjectVersionsView } from '../../../runtime/versions/versionTypes';
 import { BrowserRecoveryAction } from '../../shell/BrowserRecoveryAction';
 import { ContextHelp } from '../../ui/ContextHelp';
+import { ClassSlot } from '../../classSpace/ClassSpaceSlot';
 import { EditorStageFrame, canvasPane, inspectorPane, workflowPane } from '../stageLayout';
 const EarlierVersionPreview = lazy(async () => ({ default: (await import('./EarlierVersionPreview')).EarlierVersionPreview }));
 const EarlierVersionsPanel = lazy(async () => ({ default: (await import('./EarlierVersionsPanel')).EarlierVersionsPanel }));
@@ -67,7 +68,7 @@ export const ProjectStage = ({ project, commandHandlers, goStage, angle, isPlayi
             {!hasWork && <button className="btn-primary justify-start" onClick={commandHandlers['project.open']}><FolderOpen size={16} /> Open Project</button>}
             <button className={`${hasWork ? 'btn-primary' : 'btn-secondary'} justify-start`} onClick={commandHandlers['project.save']}><Save size={16} /> Save Project</button>
             {hasWork && <button className="btn-secondary justify-start" onClick={commandHandlers['project.open']}><FolderOpen size={16} /> Open Project</button>}
-            <button className="btn-secondary justify-start" onClick={commandHandlers['project.new']}><Sparkles size={16} /> New Project</button>
+            <button className="btn-secondary justify-start" onClick={commandHandlers['project.new']}><FilePlus size={16} /> New Project</button>
             {versions && <button
               ref={earlierVersionsButtonRef}
               className="btn-secondary justify-start"
@@ -90,6 +91,7 @@ export const ProjectStage = ({ project, commandHandlers, goStage, angle, isPlayi
             <button className="btn-secondary justify-start" onClick={() => goStage('path')}>Edit paths</button>
             <button className="btn-secondary justify-start" onClick={() => goStage('blueprint')}>Build / Print</button>
           </div>}
+          {__MOTIONCRAFT_CLASS_SPACE__ && <ClassSlot name="project" />}
           {recoveryCandidate && <BrowserRecoveryAction candidate={recoveryCandidate} onRecover={commandHandlers['project.recoverAutosave']} />}
         </section>,
       ),
@@ -115,9 +117,9 @@ export const ProjectStage = ({ project, commandHandlers, goStage, angle, isPlayi
           {hasWork && <>
             <h3 data-capture-mask>{project.metadata.name}</h3>
             <div className="assembly-recipe-card">
-              <strong>{project.partOrder.length} parts</strong>
-              <div>{pathCount} paths</div>
-              <div>{project.mechanisms.length} mechanisms</div>
+              <strong>{project.partOrder.length} part{project.partOrder.length === 1 ? "" : "s"}</strong>
+              <div>{pathCount} path{pathCount === 1 ? "" : "s"}</div>
+              <div>{project.mechanisms.length} mechanism{project.mechanisms.length === 1 ? "" : "s"}</div>
             </div>
           </>}
           <div className={backup.state === 'failed' ? 'warn' : 'status-chip'}
@@ -125,7 +127,7 @@ export const ProjectStage = ({ project, commandHandlers, goStage, angle, isPlayi
             Browser backup: {BACKUP_LABELS[backup.state]}
           </div>
           {backup.state === 'failed' && <div className="text-xs">Use Save Project</div>}
-          <div className="text-xs font-bold text-slate-500">Project file: .motionsmith <ContextHelp helpId="project.moveBetweenSites" /></div>
+          <div className="text-xs font-bold text-slate-500">Project file: .motioncraft <ContextHelp helpId="project.moveBetweenSites" /></div>
         </section>,
       ),
     }}

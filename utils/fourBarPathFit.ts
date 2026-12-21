@@ -7,6 +7,7 @@ import type {
 import { boardToScene, sceneToBoardRaw, SCENE_PX_PER_MM } from './coordinates';
 import { FABRICATION_DEFAULT_GRID_PITCH_MM, FABRICATION_LINKAGE_SPECS } from './fabricationContract';
 import { validateMechanismPreviewReadiness, validateForFabrication } from './fabricationValidation';
+import { kitOneMechanismFix } from './kitDesignCheck';
 import { generateMechanismPointTraces } from './kinematics';
 import { replacePrimaryMechanismOutputBinding } from './mechanismBindings';
 import { normalizeMechanismToFabricationSet } from './mechanismReference';
@@ -149,8 +150,9 @@ const fabricationErrorsForCandidate = (
     ...new Set([
       ...placementErrors,
       ...readinessErrors,
+      // The kit's one-mechanism limit blocks the project, not this fit.
       ...validateForFabrication(candidateProject).errors.filter(
-        (error) => !baseline.has(error),
+        (error) => !baseline.has(error) && error !== kitOneMechanismFix,
       ),
     ]),
   ];

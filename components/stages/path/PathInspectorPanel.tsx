@@ -73,11 +73,10 @@ export const PathInspectorPanel = ({
         </div>
       )}
       <div className="rig-helper" data-testid="quick-rig-helper">
-        <h4 className="section-title">Motion</h4>
         <h3>{selectedSceneObjectId ? "Move object" : "Move part"}</h3>
         {selectedSceneObjectId && (
           <div
-            className="rounded-2xl border border-violet-100 bg-violet-50/70 p-3 text-sm text-slate-600"
+            className="rounded-2xl border p-3 text-sm text-slate-600"
             data-testid="object-path-summary"
           >
             <div className="font-bold text-slate-800">Object path</div>
@@ -87,7 +86,7 @@ export const PathInspectorPanel = ({
         {selectedPartId && (
           <>
             <div
-              className="rounded-2xl border border-violet-100 bg-violet-50/70 p-3 text-sm text-slate-600"
+              className="rounded-2xl border p-3 text-sm text-slate-600"
               data-testid="ik-chain-summary"
               data-chain-root={rootJointId ?? ""}
               data-chain-handle={targetJointId ?? ""}
@@ -120,7 +119,7 @@ export const PathInspectorPanel = ({
                     Automatic
                   </button>
                 )}
-                <label className="block text-xs font-black uppercase tracking-wider text-slate-500">
+                <label className="field-label">
                   Start
                   <select
                     aria-label="Motion start"
@@ -149,7 +148,7 @@ export const PathInspectorPanel = ({
                     ))}
                   </div>
                 )}
-                <label className="block text-xs font-black uppercase tracking-wider text-slate-500">
+                <label className="field-label">
                   Handle
                   <select
                     aria-label="Motion handle"
@@ -172,16 +171,18 @@ export const PathInspectorPanel = ({
         {!selectedSceneObjectId && ikDescriptor?.canFold && bendJoint && (
           <div className="fold-picker" data-testid="fold-direction-control">
             <div>
-              <div className="text-xs font-black uppercase tracking-wider text-slate-500">
+              <div className="field-label">
                 Fold
               </div>
               <div className="text-sm text-slate-600">
                 {jointLabel(bendJoint.id)} · {bendJoint.bendDirection < 0 ? "left" : "right"}
               </div>
             </div>
-            <div className="flex gap-2">
+            <div className="flex gap-2" role="group" aria-label="Fold">
               <button
+                type="button"
                 aria-label="Fold left"
+                aria-pressed={bendJoint.bendDirection < 0}
                 className={`btn-secondary ${bendJoint.bendDirection < 0 ? "active" : ""}`}
                 disabled={pathLocked || bendJoint.locked}
                 onClick={() => setBendDirection(-1)}
@@ -189,7 +190,9 @@ export const PathInspectorPanel = ({
                 Left
               </button>
               <button
+                type="button"
                 aria-label="Fold right"
+                aria-pressed={bendJoint.bendDirection >= 0}
                 className={`btn-secondary ${bendJoint.bendDirection >= 0 ? "active" : ""}`}
                 disabled={pathLocked || bendJoint.locked}
                 onClick={() => setBendDirection(1)}

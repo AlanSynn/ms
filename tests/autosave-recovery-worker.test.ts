@@ -854,7 +854,7 @@ for (const readOnly of [true, false]) {
 }
 
 const controllerSource = readFileSync(
-  join(process.cwd(), "hooks/useMotionSmithAppController.ts"),
+  join(process.cwd(), "hooks/useMotionCraftAppController.ts"),
   "utf8",
 );
 const recoveryHookSource = readFileSync(

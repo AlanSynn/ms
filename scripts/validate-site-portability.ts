@@ -18,7 +18,7 @@ const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif',
   '.woff': 'font/woff', '.woff2': 'font/woff2', '.mp4': 'video/mp4', '.ico': 'image/x-icon' };
-type Site = { label: string; directory: string; base: string; origin: string; server: Server;
+type Site = { label: string; directory: string; base: string; appPath: string; origin: string; server: Server;
   build: Record<string, unknown>; served: Array<{ path: string; status: number; mime: string }> };
 type Bundle = Awaited<ReturnType<typeof readPortableProjectBundle>>;
 type Session = { page: Page; context: BrowserContext; errors: string[]; warnings: string[];
@@ -39,20 +39,26 @@ const specs = [
   { label: 'candidate-root', base: '/', directory: args.get('--candidate-root-dist') ?? process.env.MS_CANDIDATE_ROOT_DIST ?? 'artifacts/site-validation/candidate-root' },
 ];
 
+const exists = (file: string) => stat(file).then(() => true, () => false);
+
 const serve = async (spec: typeof specs[number]): Promise<Site> => {
   const directory = await realpath(resolve(spec.directory));
-  const index = await readFile(join(directory, 'index.html'), 'utf8');
+  // A site build serves the app under app/ beside the teacher landing page; a
+  // release from before the landing page serves the app at the base itself.
+  const appFolder = await exists(join(directory, 'app', 'index.html')) ? 'app/' : '';
+  const index = await readFile(join(directory, appFolder, 'index.html'), 'utf8');
   const version = /class="boot-version"[^>]*>v?([^<]+)/.exec(index)?.[1]?.trim();
   let build: Record<string, unknown> = { version, manifest: 'absent',
     ...(spec.label === 'existing-release' ? { deployedCommit: process.env.MS_EXISTING_COMMIT ?? 'not supplied' } : {}) };
-  try { build = { ...build, ...JSON.parse(await readFile(join(directory, 'version.json'), 'utf8')), manifest: 'version.json' }; }
+  try { build = { ...build, ...JSON.parse(await readFile(join(directory, appFolder, 'version.json'), 'utf8')), manifest: `${appFolder}version.json` }; }
   catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
   const served: Site['served'] = [];
   const server = createServer((request, response) => {
     void (async () => {
       const pathname = decodeURIComponent(new URL(request.url ?? '/', 'http://localhost').pathname);
       if (!pathname.startsWith(spec.base)) throw Object.assign(new Error('Wrong build base'), { status: 404 });
-      const local = pathname.slice(spec.base.length) || 'index.html';
+      const rest = pathname.slice(spec.base.length);
+      const local = rest === '' || rest.endsWith('/') ? `${rest}index.html` : rest;
       if (local.split('/').some(part => part === '..' || part === '.') || local.includes('\0')) throw new Error('Invalid asset path');
       const file = await realpath(resolve(directory, local));
       const contained = relative(directory, file);
@@ -73,7 +79,7 @@ const serve = async (spec: typeof specs[number]): Promise<Site> => {
   await new Promise<void>((done, failed) => { server.once('error', failed); server.listen(0, '127.0.0.1', done); });
   const address = server.address();
   assert(address && typeof address === 'object');
-  return { ...spec, directory, build, served, server, origin: `http://127.0.0.1:${address.port}` };
+  return { ...spec, appPath: `${spec.base}${appFolder}`, directory, build, served, server, origin: `http://127.0.0.1:${address.port}` };
 };
 
 const fresh = async (browser: Browser, site: Site): Promise<Session> => {
@@ -112,7 +118,7 @@ const fresh = async (browser: Browser, site: Site): Promise<Session> => {
       session.responses.push({ url: response.url(), status: response.status(), mime: headers['content-type'] ?? '' });
     })());
   });
-  await page.goto(`${site.origin}${site.base}`, { waitUntil: 'load' });
+  await page.goto(`${site.origin}${site.appPath}`, { waitUntil: 'load' });
   await dismissStartupAnnouncement(page);
   await expect(page.getByTestId('getting-started-dialog')).toBeVisible({ timeout: 60_000 });
   assert.equal(await page.evaluate(() => Object.keys(localStorage).some(key => key.startsWith('motionsmith.autosave'))), false,
@@ -136,7 +142,7 @@ const save = async (page: Page, name: string): Promise<{ file: string; bundle: B
   const pending = page.waitForEvent('download', { timeout: 120_000 });
   await page.getByTestId('project-lifecycle-panel').getByRole('button', { name: 'Save Project', exact: true }).click();
   const download = await pending;
-  assert.match(download.suggestedFilename(), /\.motionsmith$/);
+  assert.match(download.suggestedFilename(), /\.motioncraft$/);
   await download.saveAs(file);
   assert.equal(await download.failure(), null);
   await expect(page.getByTestId('status-bar')).toContainText('Download started');
@@ -232,7 +238,7 @@ try {
   const [existing, candidateMs, candidateRoot] = sites;
   assert.equal(candidateMs.build.version, candidateRoot.build.version, 'Candidate builds must use the same version');
   assert.equal(candidateMs.build.buildId, candidateRoot.build.buildId, 'Candidate builds must use the same commit');
-  report.builds = sites.map(({ label, directory, origin, base, build }) => ({ label, directory, origin, base, build }));
+  report.builds = sites.map(({ label, directory, origin, base, appPath, build }) => ({ label, directory, origin, base, appPath, build }));
   const fixture = await sitePortabilityFixture();
   const fixtureFile = join(output, 'synthetic-fixture.motionsmith');
   await writeFile(fixtureFile, Buffer.from(await fixture.blob.arrayBuffer()));

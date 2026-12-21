@@ -1,4 +1,5 @@
 import type { FeatureId } from './featureDestinations';
+import { releasesUpTo, type ReleaseNoteRef } from './releaseNoteIndex';
 
 export type ReleaseHighlight = {
   title: string;
@@ -8,16 +9,52 @@ export type ReleaseHighlight = {
   // four archived text-only exceptions pinned by the support contract test.
   image?: { path: string; alt: string };
 };
-export type ReleaseNote = {
-  id: string;
-  version: string;
+export type ReleaseNote = ReleaseNoteRef & {
   highlights: readonly ReleaseHighlight[];
 };
 
-// Append new entries; preserve published IDs, content, and assets unless the
-// owner explicitly requests removal. Older releases remain bundled and readable.
+// Append new entries here and add each ID and version to utils/releaseNoteIndex.ts.
+// Preserve published IDs, content, and assets unless the owner explicitly requests
+// removal. Older releases remain bundled and readable.
 // Versions record when an update shipped, not which build may display it.
 export const RELEASE_NOTES: readonly ReleaseNote[] = [{
+  id: 'colorful-canvas-v1',
+  version: '0.0.20',
+  highlights: [{
+    title: 'A colorful starter character',
+    text: "New starters give each body part its own bright color, and Draw & paint changes any part's color.",
+    destination: 'character.drawPaint',
+    image: { path: 'release-notes/starter-colors-v1.png', alt: 'The starter character with a red head, aqua body, orange arms, pink hands, green legs, and blue feet.' },
+  }, {
+    title: 'Bigger joints you can spot',
+    text: 'Joints are now big yellow dots with a dark ring, so you can spot them on every body part.',
+    image: { path: 'release-notes/bigger-joints-v1.png', alt: 'Yellow joint dots with dark rings at the neck, shoulders, chest, and elbows.' },
+  }, {
+    title: 'Paths you can see on any color',
+    text: 'Motion paths now have a white band and a dark edge around the purple line, so they stand out on every part.',
+    destination: 'path.draw',
+    image: { path: 'release-notes/cased-path-v1.png', alt: 'A purple motion path with a white band and a dark edge beside the raised orange arm and pink hand.' },
+  }],
+}, {
+  id: 'motioncraft-v1',
+  version: '0.0.19',
+  highlights: [{
+    title: 'MotionSmith is now MotionCraft',
+    text: 'The app has a new name. Open Project still opens the .motionsmith files you saved before.',
+    destination: 'project.open',
+    image: { path: 'release-notes/motioncraft-name-v1.png', alt: 'The MotionCraft logo and name on the loading screen.' },
+  }, {
+    title: 'Sharper preview, with a Fast choice',
+    text: 'Preview quality now starts on High. If the 3D preview stays slow, the bottom bar offers Use Fast or Keep High.',
+    destination: 'options.preferences',
+    image: { path: 'release-notes/slow-preview-notice-v1.png', alt: 'Bottom bar: Preview is slow, with Use Fast and Keep High buttons.' },
+  }, {
+    title: 'Simpler Options',
+    text: 'Options now shows three short groups: Workspace, Saving, and Build. Motion, teacher, and diagnostic settings wait under Advanced.',
+    destination: 'options.preferences',
+    image: { path: 'release-notes/simpler-options-v1.png', alt: 'The Options list: Workspace, Saving, Build, and Advanced.' },
+  }],
+}, {
   id: 'classroom-motion-cues-v1',
   version: '0.0.17',
   highlights: [{
@@ -95,29 +132,11 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [{
   }],
 }];
 
-const versionParts = (version: string) => {
-  if (!/^[0-9]+[.][0-9]+[.][0-9]+$/.test(version)) return undefined;
-  const parts = version.split('.').map(Number);
-  return parts.every(Number.isSafeInteger) ? parts : undefined;
-};
-
-const compareVersions = (left: number[], right: number[]) =>
-  left[0] - right[0] || left[1] - right[1] || left[2] - right[2];
-
 /** All bundled stable releases available in this build, newest first. */
 export const releaseNotesForVersion = (
   version: string,
   entries: readonly ReleaseNote[] = RELEASE_NOTES,
-): readonly ReleaseNote[] => {
-  const current = versionParts(version);
-  if (!current) return [];
-  return entries
-    .map(entry => ({ entry, parts: versionParts(entry.version) }))
-    .filter((item): item is { entry: ReleaseNote; parts: number[] } =>
-      !!item.parts && compareVersions(item.parts, current) <= 0)
-    .sort((left, right) => compareVersions(right.parts, left.parts))
-    .map(({ entry }) => entry);
-};
+): readonly ReleaseNote[] => releasesUpTo(version, entries);
 
 export const releaseNoteForVersion = (
   version: string,

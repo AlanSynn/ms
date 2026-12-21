@@ -130,16 +130,14 @@ export const FoundryInspectorPanel = ({
       className="stage-pane-stack foundry-sensemaking-panel"
       data-testid="foundry-sensemaking-panel"
     >
-      <button
-        type="button"
+      {/* The question is read as text; only Hint is a control. A click anywhere on the card is a mouse shortcut for Hint. */}
+      <div
         className={`foundry-question-card ${showSensemaking ? "active" : ""}`}
         data-testid="foundry-visible-sensemaking"
         data-sensemaking-check={classroomSensemaking.studentCheck}
         data-sensemaking-answer={classroomSensemaking.expectedAnswer}
         data-sensemaking-evidence={classroomSensemaking.evidenceCue}
         data-sensemaking-clip={classroomSensemaking.clipSlot}
-        aria-expanded={showSensemaking}
-        aria-label={showSensemaking ? "Hide hint" : "Hint"}
         onClick={onToggleSensemaking}
       >
         <span className="foundry-question-label">Question</span>
@@ -154,14 +152,19 @@ export const FoundryInspectorPanel = ({
         <small className="foundry-motion-line">
           Motion: {classroomSensemaking.directTranslation}
         </small>
-        <span className="foundry-question-chips" aria-hidden="true">
+        <span className="foundry-question-chips">
           <span>Try: {classroomSensemaking.tryThis}</span>
           <span>Look: {classroomSensemaking.evidenceCue}</span>
         </span>
-        <span className="blueprint-pill sensemaking-action-pill foundry-hint-pill">
+        <button
+          type="button"
+          className="blueprint-pill sensemaking-action-pill foundry-hint-pill"
+          aria-expanded={showSensemaking}
+          onClick={(event) => { event.stopPropagation(); onToggleSensemaking(); }}
+        >
           {showSensemaking ? "Hide hint" : "Hint"}
-        </span>
-      </button>
+        </button>
+      </div>
       {showSensemaking && (
         <div
           className="recommendation-card foundry-hint-card"
@@ -201,10 +204,7 @@ export const FoundryInspectorPanel = ({
       data-testid="foundry-fabrication-stack"
     >
       <strong>Stack</strong>
-      <span
-        title={stackSummary.raw}
-        data-stack-raw={stackSummary.raw}
-      >
+      <span data-stack-raw={stackSummary.raw}>
         {stackSummary.readable}
       </span>
     </div>
@@ -300,6 +300,7 @@ export const FoundryInspectorPanel = ({
             <React.Fragment key={String(param.key)}>
               <MiniNumber
                 label={param.label}
+                unit={param.unit}
                 value={Number(foundry[param.key] ?? 0)}
                 min={param.min}
                 max={param.max}

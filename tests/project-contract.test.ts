@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } 
 import { tmpdir } from 'node:os';
 import { extname, join, relative } from 'node:path';
 import * as THREE from 'three';
+import classWorkerConfig from '../workers/class/cloudflare.config';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { boardGridLines, boardToScene, bodyPartPivotScene, physicalKitPreset, placeBodyPartPivotAt, SCENE_PX_PER_MM, SCENE_VIEW, sceneToBoard, sceneToBoardRaw, sceneToSheetMm, sceneToSvg, sheetMmToScene } from '../utils/coordinates';
@@ -31,7 +32,8 @@ import { buildCutBaseViewport, clientPointToCutPoint, panCutViewport, zoomCutVie
 import { addDrawSamplePoint, normalizeDrawTimedPoints } from '../utils/pathDrawing';
 import { buildToonSceneProjection } from '../utils/sceneProjection';
 import { buildFoundryPhysicsOverlay, buildKinematicPhysicsSession, mechanismPhysicsRule } from '../utils/physicsSession';
-import { contourPathD, fabricablePartOutlinePoints, partLandmarkJointIds, partLandmarkLocalPoints, partOutlineBounds, partWorldPointToLocal, pointInsideOutline, scaleContour } from '../utils/partGeometry';
+import { contourPathD, fabricablePartOutlinePoints, partLandmarkJointIds, partLandmarkLocalPoints, partOutlineBounds, partWorldPointToLocal, scaleContour } from '../utils/partGeometry';
+import { pointInsideOutline } from '../utils/outlineContainment';
 import { characterFabricationHoles } from '../utils/characterFabricationHoles';
 import { ownerLocalToScene } from '../utils/artwork';
 import { preparePuppetPartTopology } from '../runtime/render/puppetPartTopology';
@@ -68,6 +70,7 @@ import { generateSmartConfig, mutateConfig, OPTIMIZER_MECHANISM_TYPES } from '..
 import { isBoardFixedCoordRole, normalizeGearLinkageToReference, normalizeGearTrainToFabrication, normalizeMechanismToFabricationSet, normalizeMechanismToReference, REFERENCE_DEFAULTS, REFERENCE_EXPORT_READY_TYPES, REFERENCE_FOUNDRY_TYPES, REFERENCE_MECHANISM_RECIPES, referenceRecipeForType } from '../utils/mechanismReference';
 import type { AppStage, BodyPartLayer, FoundryExportPackage, MechanismConfig, MechanismType, Point, ProjectAction, ProjectState, SceneObject } from '../types';
 import { projectStateFromPortableDocument, serializeProjectCompact } from '../utils/projectSerialization';
+import { STARTER_PART_COLORS } from '../utils/sceneColors';
 
 const deserializePortableProject = (project: ProjectState) =>
   projectStateFromPortableDocument(JSON.parse(serializeProject(project))) as ProjectState;
@@ -329,15 +332,17 @@ const legacyBrand = ['Mech', 'Anim'].join('');
 const legacySlug = ['mech', 'anim'].join('');
 assert(!brandStaticText.includes(legacyBrand), 'legacy product name is absent from static project files');
 assert(!brandStaticText.includes(legacySlug), 'legacy package/storage slug is absent from static project files');
-assert(brandStaticText.includes('MotionSmith'), 'MotionSmith appears across static project files');
-assert.equal(JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8')).name, 'motionsmith-character-motion-designer', 'package name uses the MotionSmith slug');
-assert.equal(JSON.parse(readFileSync(join(process.cwd(), 'metadata.json'), 'utf8')).name, 'MotionSmith: Character Motion Designer', 'metadata product name uses MotionSmith');
-assert(readFileSync(join(process.cwd(), 'index.html'), 'utf8').includes('<title>MotionSmith - Mechanical Character Designer</title>'), 'HTML title uses MotionSmith');
+const previousBrand = ['Motion', 'Smith'].join('');
+assert(!brandStaticText.includes(previousBrand), 'previous MotionSmith product name is absent from static project files; lowercase motionsmith identifiers remain only for storage, file-format, and deployment compatibility');
+assert(brandStaticText.includes('MotionCraft'), 'MotionCraft appears across static project files');
+assert.equal(JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8')).name, 'motioncraft-character-motion-designer', 'package name uses the MotionCraft slug');
+assert.equal(JSON.parse(readFileSync(join(process.cwd(), 'metadata.json'), 'utf8')).name, 'MotionCraft: Character Motion Designer', 'metadata product name uses MotionCraft');
+assert(readFileSync(join(process.cwd(), 'index.html'), 'utf8').includes('<title>MotionCraft - Mechanical Character Designer</title>'), 'HTML title uses MotionCraft');
 const appCommandBindingsHookText = readFileSync(join(process.cwd(), 'hooks', 'useAppCommandBindings.ts'), 'utf8');
 const appCommandsSource = readFileSync(join(process.cwd(), 'utils/appCommands.ts'), 'utf8');
 const appCommandHandlerSource = readFileSync(join(process.cwd(), 'utils/appCommandHandlers.ts'), 'utf8');
 const appEntrySource = readFileSync(join(process.cwd(), 'App.tsx'), 'utf8');
-const appControllerSource = readFileSync(join(process.cwd(), 'hooks', 'useMotionSmithAppController.ts'), 'utf8');
+const appControllerSource = readFileSync(join(process.cwd(), 'hooks', 'useMotionCraftAppController.ts'), 'utf8');
 const appCommandSource = `${appEntrySource}
 ${appControllerSource}`;
 const appProjectCommandsHookText = readFileSync(join(process.cwd(), 'hooks', 'useAppProjectCommands.ts'), 'utf8');
@@ -355,7 +360,7 @@ assert(viteConfigText.includes("format: 'es' as const"), 'module workers keep ex
 assert(viteConfigText.includes('chunkSizeWarningLimit: 2400'), 'Vite chunk warning budget is explicit for the lazy Rapier browser chunk');
 assert(normalizedCodebaseCleanupPlan.includes('Button and command audit lock') && normalizedCodebaseCleanupPlan.includes('utils/appCommands.ts'), 'cleanup plan records the executable button/menu audit lock');
 assert(normalizedCodebaseCleanupPlan.includes('Warning fixes locked') && normalizedCodebaseCleanupPlan.includes('Rapier warning boundary'), 'cleanup plan records scoped warning fixes instead of broad suppression');
-assert(normalizedCodebaseCleanupPlan.includes('`App.tsx` is now a tiny composition entry') && normalizedCodebaseCleanupPlan.includes('`hooks/useMotionSmithAppController.ts`') && normalizedCodebaseCleanupPlan.includes('`components/AppWorkspaceShell.tsx`') && normalizedCodebaseCleanupPlan.includes('`components/AppStageRouter.tsx`') && normalizedCodebaseCleanupPlan.includes('`hooks/useAppCharacterImportActions.ts`') && normalizedCodebaseCleanupPlan.includes('`hooks/useAppMechanismActions.ts`') && normalizedCodebaseCleanupPlan.includes('Image recognition removed'), 'cleanup plan records the current composition seams and the separate image-recognition removal milestone');
+assert(normalizedCodebaseCleanupPlan.includes('`App.tsx` is now a tiny composition entry') && normalizedCodebaseCleanupPlan.includes('`hooks/useMotionCraftAppController.ts`') && normalizedCodebaseCleanupPlan.includes('`components/AppWorkspaceShell.tsx`') && normalizedCodebaseCleanupPlan.includes('`components/AppStageRouter.tsx`') && normalizedCodebaseCleanupPlan.includes('`hooks/useAppCharacterImportActions.ts`') && normalizedCodebaseCleanupPlan.includes('`hooks/useAppMechanismActions.ts`') && normalizedCodebaseCleanupPlan.includes('Image recognition removed'), 'cleanup plan records the current composition seams and the separate image-recognition removal milestone');
 assert(normalizedCodebaseCleanupPlan.includes('`utils/appStageNavigation.ts`') && normalizedCodebaseCleanupPlan.includes('stage handoff gate, recovery dispatch, stage-open status, and `goStage` wiring'), 'cleanup plan records the extracted stage navigation seam');
 assert(normalizedCodebaseCleanupPlan.includes('`utils/appStageRouterProps.ts`') && normalizedCodebaseCleanupPlan.includes('stage-router prop grouping'), 'cleanup plan records the extracted App stage-router prop grouping seam');
 assert(normalizedCodebaseCleanupPlan.includes('`hooks/useAppCommandBindings.ts` | 36') && normalizedCodebaseCleanupPlan.includes('application keyboard shortcut binding owns latest-handler ref'), 'cleanup plan records the extracted keyboard command binding hook seam');
@@ -433,8 +438,9 @@ assert(
   'cleanup plan records the extracted fabrication profile, number formatting, stack model, readiness, render-plan, recipe, Blueprint SVG, sizing, PDF primitive, character print layout, custom-parts artifact, assembly-guide artifact, and cut-sheet artifact seams'
 );
 assert(normalizedCodebaseCleanupPlan.includes('`components/stages/blueprint/BlueprintExport.tsx` | 88') && normalizedCodebaseCleanupPlan.includes('`components/stages/blueprint/BlueprintControlPanel.tsx` | 269') && normalizedCodebaseCleanupPlan.includes('`components/stages/blueprint/BlueprintDetailPanel.tsx` | 100') && normalizedCodebaseCleanupPlan.includes('Blueprint left workflow controls, package generation, download buttons, character sheet downloads, and recipe list live outside the stage wrapper') && normalizedCodebaseCleanupPlan.includes('Blueprint right inspector recipe title, board callout, sensemaking cue, required-part chips, stack summary, and export grid status live outside the stage wrapper'), 'cleanup plan records the extracted Blueprint control/detail panel seams');
-assert.equal(JSON.parse(readFileSync(join(process.cwd(), 'src-tauri/tauri.conf.json'), 'utf8')).productName, 'MotionSmith', 'Tauri product name uses MotionSmith');
-assert(readFileSync(join(process.cwd(), 'utils', 'projectPersistence.ts'), 'utf8').includes('motionsmith.workspace') && readFileSync(join(process.cwd(), 'utils', 'projectAutosaveFormat.ts'), 'utf8').includes('motionsmith.autosave'), 'local storage namespace uses the MotionSmith slug for persistent state');
+assert.equal(JSON.parse(readFileSync(join(process.cwd(), 'src-tauri/tauri.conf.json'), 'utf8')).productName, 'MotionCraft', 'Tauri product name uses MotionCraft');
+assert.equal(JSON.parse(readFileSync(join(process.cwd(), 'src-tauri/tauri.conf.json'), 'utf8')).identifier, 'com.motionsmith.app', 'Tauri identifier keeps the legacy value so desktop WebView storage and autosaves survive the MotionCraft rename');
+assert(readFileSync(join(process.cwd(), 'utils', 'projectPersistence.ts'), 'utf8').includes('motionsmith.workspace') && readFileSync(join(process.cwd(), 'utils', 'projectAutosaveFormat.ts'), 'utf8').includes('motionsmith.autosave'), 'local storage namespace keeps the legacy motionsmith slug for persistent state');
 assert.deepEqual(validateAppCommandRegistry(), [], 'application command registry is internally consistent');
 assert(
   appControllerSource.includes('useAppCommandBindings({ commandHandlers, disabled: modalOpen || !!support.surface || Boolean(versions.view.preview) })') &&
@@ -542,8 +548,8 @@ assert.deepEqual(
 );
 assert(appProjectCommandsHookText.includes('setShowAbout(true)'), 'About command opens a real modal instead of only writing status text');
 assert(!appCommandSource.includes('showDirectoryPicker'), 'browser UI omits fake output-folder selection until downloads can write there');
-assert(appEntrySource.includes('<AppWorkspaceShell {...workspaceProps} />') && appControllerSource.includes('useMotionSmithAppController') && appCommandSource.includes('workflowStatus,') && appCommandSource.includes('stageRouterProps,') && appCommandSource.includes('buildAppStageRouterProps') && appStageRouterPropsText.includes('export type AppStageRouterPropGroups') && appStageRouterPropsText.includes(': AppStageRouterProps =>') && appStageRouterPropsText.includes('foundryStage') && appStageRouterPropsText.includes('...assembly') && !appStageRouterPropsText.includes('return (') && !appStageRouterPropsText.includes('useState') && !appStageRouterPropsText.includes('React') && !appEntrySource.includes('app-header') && !appEntrySource.includes('quick-toolbar') && !appEntrySource.includes('WorkflowStatusStrip'), 'App delegates workspace shell markup and pure stage-router prop grouping while preserving status and stage-router props');
-assert(appEntrySource.includes('useMotionSmithAppController') && appEntrySource.includes('<AppWorkspaceShell {...workspaceProps} />') && !appEntrySource.includes('useState') && !appEntrySource.includes('useRef') && !appEntrySource.includes('buildAppStageRouterProps'), 'App.tsx is a tiny composition entry while useMotionSmithAppController owns app orchestration');
+assert(appEntrySource.includes('<AppWorkspaceShell {...workspaceProps} />') && appControllerSource.includes('useMotionCraftAppController') && appCommandSource.includes('workflowStatus,') && appCommandSource.includes('stageRouterProps,') && appCommandSource.includes('buildAppStageRouterProps') && appStageRouterPropsText.includes('export type AppStageRouterPropGroups') && appStageRouterPropsText.includes(': AppStageRouterProps =>') && appStageRouterPropsText.includes('foundryStage') && appStageRouterPropsText.includes('...assembly') && !appStageRouterPropsText.includes('return (') && !appStageRouterPropsText.includes('useState') && !appStageRouterPropsText.includes('React') && !appEntrySource.includes('app-header') && !appEntrySource.includes('quick-toolbar') && !appEntrySource.includes('WorkflowStatusStrip'), 'App delegates workspace shell markup and pure stage-router prop grouping while preserving status and stage-router props');
+assert(appEntrySource.includes('useMotionCraftAppController') && appEntrySource.includes('<AppWorkspaceShell {...workspaceProps} />') && !appEntrySource.includes('useState') && !appEntrySource.includes('useRef') && !appEntrySource.includes('buildAppStageRouterProps'), 'App.tsx is a tiny composition entry while useMotionCraftAppController owns app orchestration');
 assert(appWorkspaceShellCommandSource.includes('<AppStageRouter') && appWorkspaceShellCommandSource.includes('<TopCommandBar') && appWorkspaceShellCommandSource.includes('commandHandlers={commandHandlers}') && appWorkspaceShellCommandSource.includes('<WorkflowRail') && appWorkspaceShellCommandSource.includes('<WorkflowStatusStrip {...workflowStatus}') && appWorkspaceShellCommandSource.includes('<GettingStartedDialog') && appWorkspaceShellCommandSource.includes('<ShortcutHelpDialog') && appWorkspaceShellCommandSource.includes('<AboutDialog') && !appWorkspaceShellCommandSource.includes('<MechanismRecommendationSheet') && appWorkspaceShellCommandSource.includes('<TrackingModal') && appWorkspaceShellCommandSource.includes('onTransfer={onTransferTracking}'), 'AppWorkspaceShell preserves command, status, global modal, and tracking wiring without owning Design-local recommendation state');
 assert(!indexEntrySource.includes('flushSync') && indexEntrySource.includes('window.requestAnimationFrame(releaseBootLoader)'), 'startup yields the first React commit instead of synchronously flushing the entire workspace');
 assert(appWorkspaceShellCommandSource.includes('suspendStageContent={booting || showGettingStarted || support.startupAnnouncement}') && !classroomStageModulesSource.includes('lazy(') && classroomStageModulesSource.includes('if (!pathModule) throw loadPath()') && classroomStageModulesSource.includes('return <Component {...props} />') && !classroomStageModulesSource.includes('loadCharacterStage') && classroomStageModulesSource.includes('preloadNextClassroomStage') && classroomStageModulesSource.includes('case "character"') && classroomStageModulesSource.includes('foundryPromise = undefined') && classroomStageModulesSource.includes('pathPromise = undefined') && appStageRouterCommandSource.includes('import { CharacterSelection }'), 'Getting Started keeps hidden WebGL unmounted while the small Character shell is immediately available and retryable Suspense adapters warm only the next classroom stage');
@@ -667,12 +673,13 @@ assert(!visibleUiSource.includes('Capture Camera'), 'browser hardware camera cap
 assert(!visibleUiSource.includes('Choose Save Folder'), 'browser output-folder picker is removed from visible UI because downloads use the browser default location');
 assert(!visibleUiSource.includes('CameraCaptureDialog'), 'browser hardware camera dialog component is removed');
 assert(!visibleUiSource.includes('getUserMedia'), 'browser hardware camera capture API is not used by the app UI');
-assert(existsSync(join(process.cwd(), 'public', 'fonts', 'manrope-800-latin.woff2')), 'Manrope splash font is self-hosted instead of loaded from a runtime CDN');
-assert(existsSync(join(process.cwd(), 'resources', 'icons', 'AppIcon.png')) && existsSync(join(process.cwd(), 'resources', 'icons', 'AppIcon.icns')), 'canonical MotionSmith icon assets live under resources/icons');
-assert(readFileSync(join(process.cwd(), 'components', 'shell', 'WorkflowRail.tsx'), 'utf8').includes("../../src-tauri/icons/icon.png?url"), 'workflow rail uses the 256px MotionSmith delivery icon');
-assert(readFileSync(join(process.cwd(), 'components', 'AppWorkspaceShell.tsx'), 'utf8').includes("../src-tauri/icons/icon.png?url"), 'top app bar uses the 256px MotionSmith delivery icon');
+assert(existsSync(join(process.cwd(), 'public', 'fonts', 'atkinson-hyperlegible-next-latin.woff2')) && existsSync(join(process.cwd(), 'public', 'fonts', 'atkinson-hyperlegible-next-OFL.txt')), 'Atkinson Hyperlegible Next UI font is self-hosted with its OFL license instead of loaded from a runtime CDN');
+assert(!existsSync(join(process.cwd(), 'public', 'fonts', 'manrope-800-latin.woff2')), 'the retired Manrope wordmark font is not shipped beside the UI font');
+assert(existsSync(join(process.cwd(), 'resources', 'icons', 'AppIcon.png')) && existsSync(join(process.cwd(), 'resources', 'icons', 'AppIcon.icns')), 'canonical MotionCraft icon assets live under resources/icons');
+assert(readFileSync(join(process.cwd(), 'components', 'shell', 'WorkflowRail.tsx'), 'utf8').includes("../../src-tauri/icons/icon.png?url"), 'workflow rail uses the 256px MotionCraft delivery icon');
+assert(readFileSync(join(process.cwd(), 'components', 'AppWorkspaceShell.tsx'), 'utf8').includes("../src-tauri/icons/icon.png?url"), 'top app bar uses the 256px MotionCraft delivery icon');
 assert(!readFileSync(join(process.cwd(), 'components', 'AppShell.tsx'), 'utf8').includes('<svg className="motionsmith-logo-mark"'), 'welcome splash does not keep an inline dummy logo SVG');
-assert(readFileSync(join(process.cwd(), 'index.html'), 'utf8').includes("font-family: 'Manrope'") && readFileSync(join(process.cwd(), 'index.html'), 'utf8').includes("%BASE_URL%fonts/manrope-800-latin.woff2"), 'welcome splash uses a base-aware local Manrope wordmark font');
+assert(readFileSync(join(process.cwd(), 'index.html'), 'utf8').includes("font-family: 'Atkinson Hyperlegible Next'") && readFileSync(join(process.cwd(), 'index.html'), 'utf8').includes("%BASE_URL%fonts/atkinson-hyperlegible-next-latin.woff2"), 'boot loader and UI use a base-aware local Atkinson Hyperlegible Next font');
 [
   'Add body part',
   'placeholder plates',
@@ -784,14 +791,16 @@ assert(playwrightConfigText.includes('Number.isInteger'), 'browser worker overri
 assert(playwrightConfigText.includes('PLAYWRIGHT_SERVER') && playwrightConfigText.includes('preview'), 'browser tests can run against production preview without Vite HMR noise');
 assert(playwrightConfigText.includes('reuseExistingServer: false'), 'browser tests never reuse an unrelated process occupying the preview port');
 assert(playwrightConfigText.includes('delete process.env.NO_COLOR') && playwrightConfigText.includes('env -u NO_COLOR'), 'Playwright normalizes conflicting FORCE_COLOR/NO_COLOR env to avoid worker/webserver warning spam');
-assert.equal(packageJson.version, '0.0.18', 'classroom motion copy release advances without moving existing release tags');
+assert.equal(packageJson.version, '0.0.20', 'the colorful canvas release advances without moving existing release tags');
 assert.equal(tauriConfig.version, packageJson.version, 'Tauri config version stays aligned with package.json');
 assert(viteConfigText.includes('__APP_VERSION__') && viteConfigText.includes('packageVersion'), 'Vite exposes package.json version to the browser UI');
-assert.deepEqual(tauriConfig.bundle.icon, ['icons/icon.png', 'icons/icon.ico', 'icons/icon.icns'], 'Tauri bundle references the tracked MotionSmith png, ico, and icns icons');
+assert.deepEqual(tauriConfig.bundle.icon, ['icons/icon.png', 'icons/icon.ico', 'icons/icon.icns'], 'Tauri bundle references the tracked MotionCraft png, ico, and icns icons');
 assert(cargoTomlText.includes(`version = "${packageJson.version}"`), 'Cargo.toml version stays aligned with package.json');
-assert(cargoLockText.includes('name = "motionsmith"') && cargoLockText.includes(`version = "${packageJson.version}"`), 'Cargo.lock MotionSmith package version stays aligned with package.json');
+assert(cargoLockText.includes('name = "motioncraft"') && cargoLockText.includes(`version = "${packageJson.version}"`), 'Cargo.lock MotionCraft package version stays aligned with package.json');
 assert.equal(packageJson.packageManager, 'bun@1.3.14', 'Bun is the canonical package manager');
-assert.equal(packageJson.scripts['test:contracts'], 'bun tests/project-contract.test.ts && bun tests/classroom-persistence.test.ts && bun tests/session-performance-persistence.test.ts && bun tests/import-state-safety.test.ts && bun tests/build-plan.test.ts && bun tests/mechanism-bindings.test.ts && bun tests/orphan-mechanism-migration.test.ts && bun tests/motion-chains.test.ts && bun tests/motion-pose.test.ts && bun tests/motion-solver.test.ts && bun tests/multiple-motion-paths.test.ts && bun tests/adaptive-high-resolution-controller.test.ts && bun tests/assembly-guide-model.test.ts && bun tests/no-image-recognition-runtime.test.ts && bun tests/b695-blueprint.test.ts && bun tests/b695-fit.test.ts && bun tests/blueprint-package-worker.test.ts && bun tests/autosave-recovery-worker.test.ts && bun tests/four-bar-fit-retention.test.ts && bun tests/foundry-handle-gesture.test.ts && bun tests/foundry-workflow-progressive-mount.test.ts && bun tests/mechanism-fit-worker.test.ts && bun tests/mechanism-recommendation-worker.test.ts && bun tests/mechanism-optimizer-worker.test.ts && bun tests/project-import-worker.test.ts && bun tests/scene-object-image-worker.test.ts && bun tests/tracking-media-policy.test.ts && bun tests/chromebook-audit-contract.test.ts && bun tests/render-performance-policy.test.ts && bun tests/renderer-interaction-seams.test.ts && bun tests/interactive-sampling.test.ts && bun tests/path-gesture-draft.test.ts && bun tests/automata-scene-runtime.test.ts && bun tests/three-resource-retention.test.ts && bun tests/cadenced-playback-sampler.test.ts && bun tests/transient-value-controller.test.ts && bun tests/update-check.test.ts && bun run test:support && bun run test:classroom-return && bun tests/artwork-domain.test.ts && bun tests/artwork-compositor.test.ts && bun tests/artwork-three.test.ts && bun tests/painted-build-packet.test.ts && bun tests/shape-editing.test.ts && bun tests/character-pin-plan.test.ts && bun tests/fabrication-validation.test.ts && bun run test:versions', 'contract tests include classroom persistence, build planning, mechanism bindings, multiple motion paths, adaptive resolution, cold autosave recovery, image-recognition exclusion, deterministic Assembly, Blueprint/export, fit, worker, bounded import and artwork, media-memory, Chromebook, render-policy, direct renderer interaction, Path/Foundry gesture-draft and progressive mount, sampling, retention, transient-value, and update-check gates');
+assert.equal(packageJson.scripts['test:contracts'], 'bun tests/project-contract.test.ts && bun tests/classroom-persistence.test.ts && bun tests/session-performance-persistence.test.ts && bun tests/import-state-safety.test.ts && bun tests/build-plan.test.ts && bun tests/mechanism-bindings.test.ts && bun tests/orphan-mechanism-migration.test.ts && bun tests/motion-chains.test.ts && bun tests/motion-pose.test.ts && bun tests/motion-solver.test.ts && bun tests/multiple-motion-paths.test.ts && bun tests/adaptive-high-resolution-controller.test.ts && bun tests/assembly-guide-model.test.ts && bun tests/no-image-recognition-runtime.test.ts && bun tests/b695-blueprint.test.ts && bun tests/b695-fit.test.ts && bun tests/blueprint-package-worker.test.ts && bun tests/autosave-recovery-worker.test.ts && bun tests/four-bar-fit-retention.test.ts && bun tests/foundry-handle-gesture.test.ts && bun tests/foundry-workflow-progressive-mount.test.ts && bun tests/mechanism-fit-worker.test.ts && bun tests/mechanism-recommendation-worker.test.ts && bun tests/mechanism-optimizer-worker.test.ts && bun tests/project-import-worker.test.ts && bun tests/scene-object-image-worker.test.ts && bun tests/tracking-media-policy.test.ts && bun tests/chromebook-audit-contract.test.ts && bun tests/render-performance-policy.test.ts && bun tests/renderer-interaction-seams.test.ts && bun tests/interactive-sampling.test.ts && bun tests/path-gesture-draft.test.ts && bun tests/automata-scene-runtime.test.ts && bun tests/three-resource-retention.test.ts && bun tests/scene-palette.test.ts && bun tests/cadenced-playback-sampler.test.ts && bun tests/transient-value-controller.test.ts && bun tests/update-check.test.ts && bun tests/landing-page.test.ts && bun tests/tablet-support.test.ts && bun run test:support && bun run test:classroom-return && bun tests/artwork-domain.test.ts && bun tests/artwork-compositor.test.ts && bun tests/artwork-three.test.ts && bun tests/painted-build-packet.test.ts && bun tests/shape-editing.test.ts && bun tests/character-pin-plan.test.ts && bun tests/fabrication-validation.test.ts && bun run test:kits && bun run test:versions && bun run test:class', 'contract tests include classroom persistence, build planning, mechanism bindings, multiple motion paths, adaptive resolution, cold autosave recovery, image-recognition exclusion, deterministic Assembly, Blueprint/export, fit, worker, bounded import and artwork, media-memory, Chromebook, render-policy, direct renderer interaction, Path/Foundry gesture-draft and progressive mount, sampling, retention, scene palette, transient-value, update-check, landing-page, tablet-support, kit, and class space Worker gates');
+assert.equal(packageJson.scripts['test:kits'], 'bun tests/kit-definition.test.ts && bun tests/kit-catalog.test.ts && bun tests/kit-build.test.ts && bun tests/kit-persistence.test.ts && bun tests/kit-recommendations.test.ts && bun tests/kit-sheet.test.ts && bun tests/kit-startup.test.ts && bun tests/kit-teacher.test.ts', 'the kit definition, catalog, kit build, kit persistence, kit recommendation, kit sheet, kit startup split, and teacher kit suites run with the contracts');
+assert.equal(packageJson.scripts['test:class'], 'bun tests/class-worker.test.ts && bun tests/class-sync.test.ts && bun tests/class-cards.test.ts && bun tests/class-policies.test.ts', 'the class space Worker, sync engine, teacher page file, and teacher terms and privacy notice suites run with the contracts');
 assert.equal(packageJson.scripts['test:all'], 'bun scripts/run-unit-tests.mjs', 'release verification uses the checked deterministic unit-test manifest');
 assert(appMechanismActionsHookText.includes('await import("../utils/exporter")') && !appMechanismActionsHookText.includes('from "../utils/exporter"'), 'mechanism SVG/DXF serializers load only for the explicit export command');
 assert.equal(packageJson.scripts['test:bundle-budget'], 'bun scripts/check-browser-bundle.mjs', 'bundle budget runs from the checked production dist');
@@ -802,7 +811,7 @@ assert(bundleBudgetSource.includes("class: rapier ? 'lazy-physics' : 'optional'"
 assert(bundleBudgetSource.includes("imageRecognitionRuntime: 'absent'"), 'bundle evidence states that the image-recognition runtime is absent');
 assert.equal(packageJson.dependencies[PHYSICS_KERNEL_IMPORT], '^0.19.3', 'Rapier 3D compatibility WASM kernel is installed behind the physics subsystem boundary');
 assert(!packageJson.dependencies['@react-three/fiber'] && !packageJson.dependencies['@react-three/rapier'] && !packageJson.dependencies['babylonjs'], 'renderer stack avoids extra scene frameworks while the imperative Three boundary is sufficient');
-assert.equal(packageJson.scripts.build, 'tsc && bun scripts/check-no-image-recognition.mjs --source && vite build && bun scripts/check-no-image-recognition.mjs --dist && bun scripts/check-feedback-boundary.mjs', 'browser build keeps Vite for Rapier and hard-fails if image recognition returns');
+assert.equal(packageJson.scripts.build, 'tsc && bun scripts/check-no-image-recognition.mjs --source && vite build && bun scripts/build-landing.ts && bun scripts/build-class-page.ts && bun scripts/check-no-image-recognition.mjs --dist && bun scripts/check-feedback-boundary.mjs', 'browser build keeps Vite for Rapier, adds the class space teacher page only to class space site builds, and hard-fails if image recognition returns');
 assert(!Object.values(packageJson.scripts).some(script => String(script).includes('bun build')), 'browser scripts do not use Bun JS bundling for the Rapier runtime');
 assert(physicsKernelSource.includes("import('@dimforge/rapier3d-compat')"), 'Rapier kernel uses a literal dynamic import so Vite emits a lazy Rapier chunk');
 assert(!physicsKernelSource.includes('import(PHYSICS_KERNEL_IMPORT)'), 'Rapier kernel does not use a variable dynamic import that browsers cannot resolve after build');
@@ -835,6 +844,10 @@ assert(!deployWorkflowText.includes('git lfs') && !deployWorkflowText.includes('
 assert(deployWorkflowText.includes('tags:') && deployWorkflowText.includes('v*.*.*') && !deployWorkflowText.includes('branches:') && !deployWorkflowText.includes('workflow_dispatch:'), 'classroom release deploys only from version tags');
 assert(deployWorkflowText.includes('test "v${VERSION}" = "${GITHUB_REF_NAME}"'), 'classroom release requires the tag to match package.json version');
 assert(deployWorkflowText.includes('VITE_BASE_PATH: /ms/'), 'classroom release builds the GitHub Pages project artifact at /ms/');
+// The class space has its own site at motioncraft.org (2026-12-19), so the Pages release has no class API to call.
+assert.equal(deployWorkflowText.match(/VITE_CLASS_SPACE: '0'/g)?.length, 1,
+  'the GitHub Pages release at alansynn.com/ms/ is built without the class space (docs/class-space.md, Operations)');
+assert(!deployWorkflowText.includes('vars.VITE_CLASS_SPACE'), 'no repository variable can turn the class space on for the Pages release');
 assert(deployWorkflowText.includes('actions/upload-pages-artifact@v5') && deployWorkflowText.includes('actions/deploy-pages@v5'), 'classroom release uploads and deploys only through GitHub Pages');
 assert(!deployWorkflowText.includes('cloudflare') && !deployWorkflowText.includes('wrangler') && !deployWorkflowText.includes('motionsmith.org'), 'classroom release has no second hosted deployment path');
 assert(!packageJson.scripts['test:cloudflare-live'], 'package commands do not retain a Cloudflare deployment-only gate');
@@ -851,7 +864,8 @@ assert(chromebookAuditDoc.includes('Actual Chromebook tested: no') && chromebook
 assert(chromebookAuditDoc.includes('Full emulation audits are local-only') && chromebookAuditDoc.includes('GitHub-hosted timing is not release evidence'), 'Chromebook documentation keeps slow host-variable audits out of CI without weakening local evidence');
 assert(chromebookAuditDoc.includes('does not establish ten-minute heap stabilization') && chromebookAuditDoc.includes('No physical Chromebook was tested'), 'short memory evidence keeps the physical-device and ten-minute boundaries explicit');
 assert(chromebookAuditDoc.includes('156,137 gzip bytes') && chromebookAuditDoc.includes('217,411 compressed bytes'), 'audit document records the checked production bundle evidence');
-assert(chromebookAuditDoc.includes('webgl-clear-submission') && chromebookAuditDoc.includes('High is not claimed safe') && chromebookAuditDoc.includes('remains opt-in'), 'audit documentation distinguishes actual renderer telemetry and the opt-in High-resolution boundary');
+// v0.0.19 made adaptive High the default (owner decision); the audit must still refuse a blanket High claim and document the suggestion-only fallback.
+assert(chromebookAuditDoc.includes('webgl-clear-submission') && chromebookAuditDoc.includes('High is not claimed safe') && chromebookAuditDoc.includes('The app never switches presets on its own') && chromebookAuditDoc.includes('slow.` with Use Fast and Keep High'), 'audit documentation distinguishes actual renderer telemetry, the adaptive High default, and its suggestion-only slow-preview fallback');
 assert.equal(tauriConfig.build.beforeDevCommand, 'bun run dev', 'Tauri dev hook uses Bun');
 assert.equal(tauriConfig.build.beforeBuildCommand, 'bun run build:tauri-frontend', 'Tauri build hook uses Bun');
 assert(deploymentDocs.includes('bun install --frozen-lockfile') && !deploymentDocs.includes('npm '), 'deployment docs use Bun commands');
@@ -859,6 +873,7 @@ assert(deploymentDocs.includes('Classroom release checklist') && deploymentDocs.
 assert(deploymentDocs.includes('GitHub Pages release deploy') && deploymentDocs.includes('https://alansynn.com/ms/'), 'deployment docs identify GitHub Pages as the classroom release path');
 assert(deploymentDocs.includes('one Cloudflare Worker') && deploymentDocs.includes('Other required-server features remain excluded') && deploymentDocs.includes('independent additional `motionsmith.org` site uses Cloudflare-native Git builds from `main`'), 'the additional static frontend preserves the one-Worker feedback boundary and excluded server scope');
 assert(deploymentDocs.includes('no `/api/` requests') && deploymentDocs.includes('Teacher pack workflow') && deploymentDocs.includes('no account, no project upload') && deploymentDocs.includes('Only explicit Feedback Send/status/retry'), 'deployment docs lock classroom release to static local-first teacher-pack flow');
+assert(deploymentDocs.includes('In a class space build, `/api/` requests start only after a student joins with a group card') && deploymentDocs.includes('roster, analytics, and dashboard calls stay absent') && deploymentDocs.includes('it is built only with `VITE_CLASS_SPACE=1` and deployed separately from Pages'), 'deployment docs keep class space requests opt-in and its deployment separate from the Pages tag release');
 assert(macosDocs.includes('bun run build:exe') && !macosDocs.includes('npm '), 'macOS distribution docs use Bun commands');
 assert(agentsContract.includes('three` + Rapier WASM'), 'AGENTS.md records the selected high-performance 3D physics stack');
 assert(agentsContract.includes('Viser-style transform tree'), 'AGENTS.md records the Viser-inspired batching rule for large scenes');
@@ -871,6 +886,96 @@ assert(agentsContract.includes('https://motionsmith.org/') && agentsContract.inc
 assert(agentsContract.includes('package.json') && agentsContract.includes('src-tauri/Cargo.toml') && agentsContract.includes('src-tauri/tauri.conf.json'), 'AGENTS.md requires browser and Tauri version alignment before release');
 assert(agentsContract.includes('local-first browser/Tauri'), 'AGENTS.md excludes server scope and locks the app as local-first');
 assert(agentsContract.includes('Do not add backend/API server'), 'AGENTS.md explicitly excludes backend/API/auth/cloud work unless reopened');
+// The owner reopened server scope for the class space only (2026-12-18). These lock its limits.
+const classSpaceDoc = readFileSync(join(process.cwd(), 'docs', 'class-space.md'), 'utf8');
+const classSpaceAdr = readFileSync(join(process.cwd(), 'docs', 'adr', '2026-12-18-class-space.md'), 'utf8');
+const productContract = readFileSync(join(process.cwd(), 'PRODUCT.md'), 'utf8');
+assert(agentsContract.includes('The owner reopened it on 2026-12-18 for the class space only') && agentsContract.includes('everything outside the class space stays excluded'), 'AGENTS.md records the narrow reopening of server scope');
+assert(agentsContract.includes('Approved class space exception') && agentsContract.includes('a build without `VITE_CLASS_SPACE=1` contains none of it') && agentsContract.includes('a device that never joined a group or signed in as a teacher makes no class request'), 'the class space is opt-in per build and per device');
+assert(agentsContract.includes('One Cloudflare Worker (`workers/class/`)') && agentsContract.includes('one D1 database and one R2 bucket') && agentsContract.includes('No KV, queue, Durable Object, cache service, or further Worker'), 'the class space is one Worker with one D1 database and one R2 bucket');
+assert(agentsContract.includes('`openid email profile` only') && agentsContract.includes('any teacher signs up by signing in with Google') && agentsContract.includes('The server stores no student name, email, birthday, photo, or other personal field'), 'any teacher signs up with minimal Google scopes and students give no personal data');
+assert(!agentsContract.includes('allowlist') && agentsContract.includes('a public service, not a research pilot') && agentsContract.includes('changing either page changes `TEACHER_TERMS_VERSION`') && agentsContract.includes('the owner can suspend an account that breaks the terms') && agentsContract.includes('`CLASS_LIMITS.savesPerTeacherPerDay`'), 'public sign-up: terms accepted at sign-in, versioned with the pages, suspension, and a daily save limit');
+assert(agentsContract.includes('Browser autosave still saves first') && agentsContract.includes('compare-and-swap') && agentsContract.includes('versions are never merged automatically'), 'class saves are local-first, compare-and-swap, and never merged');
+assert(agentsContract.includes('no roster, grades, analytics, progress tracking, or public gallery') && agentsContract.includes('No realtime co-editing, server inference, or server export jobs'), 'the class space excludes rosters, grades, analytics, galleries, and realtime co-editing');
+assert(agentsContract.includes('expire after 14 days, and can be revoked') && agentsContract.includes('deleted 30 days after it is archived and at most 13 months after it was created') && agentsContract.includes('a teacher account with no classes 13 months after its last sign-in'), 'share links, class retention, and idle accounts keep their adopted limits');
+assert(agentsContract.includes('`Saved to class`') && agentsContract.includes('`Saved on this computer`') && agentsContract.includes("never `cloud`"), 'class saves are named honestly');
+assert(agentsContract.includes('Group card is a secondary Getting Started action beside Character file') && agentsContract.includes('A `#join=<code>` link') && agentsContract.includes('the app removes the fragment from the address as soon as it reads it'), 'group cards stay secondary at entry and join links leave no code in the address');
+assert(docsMap.includes('class-space.md') && classSpaceDoc.includes('# Class space') && classSpaceDoc.includes('## Threat model') && classSpaceDoc.includes('## Retention and deletion') && classSpaceDoc.includes('## Operations') && classSpaceDoc.includes('this list is not legal advice'), 'docs map registers the class space record with its threat model, retention, operations, and privacy caveat');
+assert(classSpaceAdr.includes('accepted by the owner on 2026-12-18') && classSpaceAdr.includes('## Rejected alternatives') && classSpaceAdr.includes('Automatic merge of concurrent edits'), 'the class space ADR records the decision and rejected alternatives');
+const publicClassSpaceAdr = readFileSync(join(process.cwd(), 'docs', 'adr', '2026-12-19-public-class-space.md'), 'utf8');
+assert(publicClassSpaceAdr.includes('accepted by the owner on 2026-12-19') && publicClassSpaceAdr.includes('Supersedes decisions 3 and 7') && publicClassSpaceAdr.includes('## Rejected alternatives') && classSpaceAdr.includes('2026-12-19-public-class-space.md'), 'the public class space ADR supersedes the allowlist and research decisions, and the first ADR points to it');
+assert(!/\bIRB\b|allowlist|pilot/i.test(classSpaceDoc.slice(0, classSpaceDoc.indexOf('## Verification record'))), 'the class space record has no research, allowlist, or pilot framing outside its dated verification history');
+assert(productContract.includes('opt-in class space') && productContract.includes('that group\'s project, which its teacher can export and delete'), 'PRODUCT.md names the class space as the second narrow network exception');
+// The class space client is opt-in per build: a compile-time flag, one gated startup module, lazy chunks, and a build check.
+const classEntrySource = readFileSync(join(process.cwd(), 'runtime', 'classSpace', 'classSpaceEntry.tsx'), 'utf8');
+const classBoundarySource = readFileSync(join(process.cwd(), 'scripts', 'check-feedback-boundary.mjs'), 'utf8');
+const appToastSource = readFileSync(join(process.cwd(), 'components', 'AppToast.tsx'), 'utf8');
+assert(viteConfigText.includes("const classSpaceEnabled = profileFlag('VITE_CLASS_SPACE') && !isTauri;") && viteConfigText.includes('__MOTIONCRAFT_CLASS_SPACE__: JSON.stringify(classSpaceEnabled)') && viteConfigText.includes('classSpaceGate(classSpaceEnabled)'), 'the class space client compiles only into web builds with VITE_CLASS_SPACE=1, and its startup module loads empty otherwise');
+// Kits (docs/kit-pilot.md) are a compile-time flag that is on by default: the Pages release and the class space site
+// pin it on, and a build with VITE_KIT_PILOT=0 refuses kit projects and carries no kit views.
+const kitPilotSource = readFileSync(join(process.cwd(), 'utils', 'kitPilot.ts'), 'utf8');
+assert(viteConfigText.includes("const kitPilotEnabled = profileFlag('VITE_KIT_PILOT', true);") && viteConfigText.includes('__MOTIONCRAFT_KIT_PILOT__: JSON.stringify(kitPilotEnabled)')
+  && viteConfigText.includes("return value === undefined ? unset : value === '1';")
+  && kitPilotSource.includes("typeof __MOTIONCRAFT_KIT_PILOT__ === 'boolean' ? __MOTIONCRAFT_KIT_PILOT__ : true"), 'kits compile in unless VITE_KIT_PILOT=0');
+assert(readFileSync(join(process.cwd(), 'vite.class.config.ts'), 'utf8').includes("__MOTIONCRAFT_KIT_PILOT__: JSON.stringify(process.env.VITE_KIT_PILOT !== '0')"), 'the class teacher page reads kits as on unless VITE_KIT_PILOT=0');
+assert.equal(deployWorkflowText.match(/VITE_KIT_PILOT: '1'/g)?.length, 1, 'the GitHub Pages release builds with kits');
+assert(!deployWorkflowText.includes("VITE_KIT_PILOT: '0'"), 'the GitHub Pages release does not turn kits off');
+assert(ciWorkflowText.includes("VITE_KIT_PILOT: '0'") && ciWorkflowText.indexOf("VITE_KIT_PILOT: '0'") < ciWorkflowText.indexOf('bun run build:e2e'), 'CI builds once with kits off, before the diagnostics build, so the off switch keeps compiling them away');
+assert.equal(packageJson.scripts['test:browser:kit'], 'VITE_FEEDBACK_ENDPOINT="${VITE_FEEDBACK_ENDPOINT:-https://feedback-relay.invalid/feedback}" bun run build:e2e && env -u NO_COLOR PLAYWRIGHT_SERVER=preview PLAYWRIGHT_PORT=5177 playwright test tests/browser/kit-pilot.spec.ts tests/browser/kit-dialog.spec.ts tests/browser/kit-build-with.spec.ts tests/browser/kit-views.spec.ts tests/browser/modal-shortcuts.spec.ts', 'the kit flows, the New kit dialog and shortcuts behind it have their own production-preview browser run on the default build');
+assert.equal(packageJson.scripts['test:browser:kit-off'], 'VITE_KIT_PILOT=0 VITE_FEEDBACK_ENDPOINT="${VITE_FEEDBACK_ENDPOINT:-https://feedback-relay.invalid/feedback}" bun run build:e2e && env -u NO_COLOR KIT_PILOT_E2E=0 PLAYWRIGHT_SERVER=preview PLAYWRIGHT_PORT=5177 playwright test tests/browser/kit-pilot.spec.ts tests/browser/kit-dialog.spec.ts', 'a build with kits off has its own production-preview browser run that finds no kit');
+assert(readFileSync(join(process.cwd(), 'scripts', 'build-class-site.mjs'), 'utf8').includes("VITE_KIT_PILOT: '1'"), 'the class space site builds with kits');
+assert(agentsContract.includes('Kits are on by default in every build') && agentsContract.includes('a build with `VITE_KIT_PILOT=0` contains none of it and refuses kit projects') && agentsContract.includes('A kit build never prints MotionCraft mechanism parts') && agentsContract.includes('a kit stays unverified until a dated bench test records its measurements'), 'AGENTS.md records kits on by default, the off switch, the printing limit, and the bench-test rule');
+assert(agentsContract.includes('Teacher kits are saved on the device (`motionsmith.kits.v1`, outside `ProjectState` and undo)') && agentsContract.includes('kits are matched by id and revision, never by name'), 'teacher kits stay outside the project state and are never matched by name');
+assert(classBoundarySource.includes("const kitPilotBuild = process.env.VITE_KIT_PILOT !== '0';") && classBoundarySource.includes('Kit code in a build with VITE_KIT_PILOT=0') && classBoundarySource.includes('A build with kits on has no kit views') && classBoundarySource.includes('The kit pilot define survived the build'), 'every build checks that kits are there by default and absent with VITE_KIT_PILOT=0');
+assert(classBoundarySource.includes("process.env.VITE_CLASS_SPACE === '1' && process.env.TAURI_PLATFORM === undefined") && classBoundarySource.includes('Class space code in a build without VITE_CLASS_SPACE=1') && classBoundarySource.includes('Class space code entered the startup bundle'), 'every build checks that the class space is absent without the flag and lazy with it');
+assert(packageJson.scripts['build:tauri-frontend'].endsWith('bun scripts/check-feedback-boundary.mjs'), 'the Tauri frontend build runs the class space and feedback boundary check');
+// The class space site (docs/class-space.md, Operations): one Worker serves the root site build and the API at motioncraft.org.
+// Both Workers are cf CLI projects (cloudflare.config.ts, built by the Cloudflare Vite plugin) and workspace
+// members whose build tools the root installs. Only motionsmith.org's Git-connected build keeps its pinned
+// Wrangler deploy (docs/cloudflare-site.md), because its deploy command lives in the Workers Builds trigger.
+const classWorker = (await classWorkerConfig({ mode: 'production', isPreview: false })).worker;
+const classDevelopmentWorker = (await classWorkerConfig({ mode: 'development', isPreview: false })).worker;
+// The config returns the production or the development env, so its type is a union; this test reads the production one.
+const classProductionEnv = classWorker.env as Record<string, { type: string; value?: unknown }>;
+assert(JSON.stringify(classWorker.domains) === '["motioncraft.org"]' && classWorker.workersDev === false && classWorker.previewUrls === false
+  && JSON.stringify(classWorker.assets.runWorkerFirst) === '["/api/*"]' && classWorker.assets.notFoundHandling === 'none'
+  && classProductionEnv.ALLOWED_ORIGINS.value === 'https://motioncraft.org' && classProductionEnv.API_PREFIXES.value === '/api',
+  'the class Worker serves the class space site at motioncraft.org and runs its code only for /api/*');
+const classBindingTypes = [...Object.values(classProductionEnv), ...Object.values(classDevelopmentWorker.env)].map(binding => binding.type);
+assert(Object.values(classProductionEnv).filter(binding => binding.type === 'd1').length === 1
+  && Object.values(classProductionEnv).filter(binding => binding.type === 'r2').length === 1
+  && classBindingTypes.every(type => ['text', 'secret', 'd1', 'r2', 'rate-limit'].includes(type)),
+  'the class Worker binds one D1 database and one R2 bucket, and no KV, queue, Durable Object, or other Worker');
+assert(readFileSync(join(process.cwd(), 'workers', 'class', 'vite.config.ts'), 'utf8').includes("publicDir: mode === 'development' ? '../../public' : '../../dist'"),
+  'the class Worker deploys the site build in dist/ as its static assets');
+const workerPackages = ['class', 'feedback'].map(name => JSON.parse(readFileSync(join(process.cwd(), 'workers', name, 'package.json'), 'utf8')));
+assert(JSON.stringify(packageJson.workspaces) === '["workers/class","workers/feedback"]' && !('cf' in packageJson.devDependencies)
+  && workerPackages.every(worker => worker.private === true && worker.devDependencies.cf === '1.2.0' && worker.devDependencies['@cloudflare/vite-plugin'] === '2.2.0'),
+  'each Worker package pins the cf CLI and the Cloudflare Vite plugin, and the root installs them');
+const trackedFiles = execFileSync('git', ['ls-files'], { encoding: 'utf8' }).split('\n');
+assert.deepEqual(trackedFiles.filter(file => /(?:^|\/)wrangler\.(?:toml|json|jsonc|config\.ts)$/.test(file)), ['deploy/cloudflare/wrangler.jsonc'],
+  'no Worker keeps a Wrangler configuration; only the motionsmith.org Git build does');
+assert(!/wrangler/i.test(classSpaceDoc.slice(0, classSpaceDoc.indexOf('## Verification record'))), 'the class space operations name cf commands, not Wrangler');
+assert.equal(packageJson.scripts['build:class-site'], 'bun --no-env-file scripts/build-class-site.mjs', 'the class space site has one build command');
+const classSiteBuildSource = readFileSync(join(process.cwd(), 'scripts', 'build-class-site.mjs'), 'utf8');
+assert(classSiteBuildSource.includes("VITE_BASE_PATH: '/'") && classSiteBuildSource.includes("VITE_CLASS_SPACE: '1'") && classSiteBuildSource.includes("['run', 'test:bundle-budget']")
+  && classSiteBuildSource.includes("copyFileSync('deploy/class/headers', 'dist/_headers')"), 'the class space site build is the root site build with the class space, its bundle budget, and its cache headers');
+// _headers joins the values of every rule that matches, so no rule may overlap another.
+const classHeaderRules = readFileSync(join(process.cwd(), 'deploy', 'class', 'headers'), 'utf8').split('\n').filter(line => line.startsWith('/'));
+assert.equal(new Set(classHeaderRules).size, classHeaderRules.length, 'each class site header rule appears once');
+for (const rule of classHeaderRules.filter(item => item.endsWith('*'))) {
+  assert(!classHeaderRules.some(other => other !== rule && other.startsWith(rule.slice(0, -1))), `the class site header rule ${rule} overlaps no other rule`);
+}
+const toastEventName = /const TOAST_EVENT = "([^"]+)"/.exec(appToastSource)?.[1];
+assert(toastEventName && classEntrySource.includes(`new CustomEvent('${toastEventName}'`), 'the class entry sends the app toast event without importing the toast into its chunk');
+assert.equal(packageJson.scripts['test:browser:class'], 'VITE_CLASS_SPACE=1 VITE_FEEDBACK_ENDPOINT="${VITE_FEEDBACK_ENDPOINT:-https://feedback-relay.invalid/feedback}" bun run build:e2e && env -u NO_COLOR CLASS_SPACE_E2E=1 PLAYWRIGHT_SERVER=preview PLAYWRIGHT_PORT=5176 playwright test tests/browser/class-space.spec.ts tests/browser/class-teacher.spec.ts', 'the two-device class space flow and the teacher page run against a class space production preview and a local class Worker');
+// The teacher page: a separate small Vite page, built only into class space site builds, and kept there by the boundary check.
+const classPageConfigSource = readFileSync(join(process.cwd(), 'vite.class.config.ts'), 'utf8');
+const classPageBuildSource = readFileSync(join(process.cwd(), 'scripts', 'build-class-page.ts'), 'utf8');
+assert(classPageConfigSource.includes('base: `${siteBase}class/`') && classPageConfigSource.includes("outDir: path.resolve(__dirname, 'dist', 'class')") && classPageConfigSource.includes('chromeTokens('), 'the teacher page builds at <site base>class/ into dist/class with the app chrome tokens');
+assert(classPageBuildSource.includes("flag !== '1' || process.env.TAURI_PLATFORM !== undefined") && classPageBuildSource.includes("join(process.cwd(), 'dist', 'app', 'index.html')"), 'only a class space site build gets the teacher page');
+assert(classBoundarySource.includes('A build without VITE_CLASS_SPACE=1 has a teacher page') && classBoundarySource.includes('A class space site build has no ${name}') && classBoundarySource.includes('The ${name} loads something from another site.') && classBoundarySource.includes("['index.html', 'teacher page'], ['terms/index.html', 'teacher terms page'], ['privacy/index.html', 'privacy notice page']") && classBoundarySource.includes('The ${name} runs a script.'), 'the boundary check keeps the teacher page and its policy pages out of other builds, and local and script-free policy pages in class space builds');
+assert(classBoundarySource.includes("const browserRoots = ['components', 'hooks', 'utils', 'runtime', 'shared', 'class'];"), 'the teacher page source is checked for Worker secrets like the app');
 assert(agentsContract.includes('Guided classroom lesson templates must create real serializable `ProjectState` data') && agentsContract.includes('Blank starters stay mechanism-free'), 'AGENTS.md locks lesson templates to real state and keeps blank starters clean');
 assert(agentsContract.includes('Classroom return is file-first') && agentsContract.includes('Browser backups are explicit secondary recovery candidates'), 'AGENTS.md locks portable file return and explicit browser recovery');
 assert(agentsContract.includes('`Reset Lesson` must restore a known-good lesson baseline') && agentsContract.includes('preserving app settings'), 'AGENTS.md locks stable lesson reset semantics');
@@ -923,13 +1028,13 @@ assert(classroomFieldPlan.includes('Vocabulary must be English-only'), 'classroo
 assert(classroomFieldPlan.includes('Details must be visible at the moment of action') && classroomFieldPlan.includes('Details'), 'classroom plan requires compact details without center-canvas teaching panels');
 assert(classroomFieldPlan.includes('Stable reset and recovery') && classroomFieldPlan.includes('No rotation possible'), 'classroom plan requires stable reset for mechanism failure recovery');
 assert(classroomFieldPlan.includes('Blueprint as build-file screen') && classroomFieldPlan.includes('Assembly as animated build screen'), 'classroom plan preserves Blueprint/Assembly ownership split');
-assert(classroomFieldPlan.includes('No backend, auth, roster, analytics, cloud DB, teacher dashboard') && classroomFieldPlan.includes('Teacher pack workflow'), 'classroom plan excludes server scope while defining local teacher pack workflow');
+assert(classroomFieldPlan.includes('No backend, auth, roster, analytics, cloud DB, teacher dashboard, realtime collaboration, or server-side inference outside the opt-in class space') && classroomFieldPlan.includes('still has no roster, analytics, dashboard, or realtime collaboration') && classroomFieldPlan.includes('Teacher pack workflow'), 'classroom plan excludes server scope outside the opt-in class space while defining local teacher pack workflow');
 assert(docsMap.includes('prd/classroom-guided-entry-plan.md'), 'docs map registers the classroom guided entry plan');
 assert(classroomGuidedEntryPlan.includes('# Classroom Guided Entry Plan'), 'classroom guided entry PRD exists');
 assert(classroomGuidedEntryPlan.includes('Guided theme entry is primary') && classroomGuidedEntryPlan.includes('open exploration is secondary'), 'guided entry plan records the field-driven guided-first decision');
 assert(classroomGuidedEntryPlan.includes('No required upload') && classroomGuidedEntryPlan.includes('starter humanoid'), 'guided entry plan requires a built-in humanoid workflow without upload');
 assert(classroomGuidedEntryPlan.includes('Digital action -> physical artifact') && classroomGuidedEntryPlan.includes('Make a hand wave'), 'guided entry plan requires direct digital-to-physical theme cards');
-assert(classroomGuidedEntryPlan.includes('No full-screen tutorial') && classroomGuidedEntryPlan.includes('No backend, auth, roster, analytics, cloud DB, teacher dashboard'), 'guided entry plan keeps tutorial and server scope excluded');
+assert(classroomGuidedEntryPlan.includes('No full-screen tutorial') && classroomGuidedEntryPlan.includes('No backend, auth, roster, analytics, cloud DB, teacher dashboard outside the opt-in class space') && classroomGuidedEntryPlan.includes('but no roster, analytics, or dashboard'), 'guided entry plan keeps tutorial scope excluded and server scope limited to the class space');
 assert(classroomGuidedEntryPlan.includes('GuidedEntryDescriptor') && classroomGuidedEntryPlan.includes('Persist ids in `ProjectState.metadata`'), 'guided entry plan defines a shared descriptor seam instead of duplicated UI state');
 assert(docsMap.includes('prd/classroom-sensemaking-discoverability-plan.md'), 'docs map registers the classroom sensemaking discoverability plan');
 assert(docsMap.includes('prd/assembly-step-player-redesign-plan.md'), 'docs map registers the active Assembly step player redesign plan');
@@ -944,7 +1049,7 @@ assert(classroomSensemakingPlan.includes('Cause/action hints') && classroomSense
 assert(classroomSensemakingPlan.includes('Clip as a spark, not a dependency') && classroomSensemakingPlan.includes('Generated loop') && classroomSensemakingPlan.includes('optional external URL'), 'sensemaking plan keeps clips optional and local-first');
 assert(classroomSensemakingPlan.includes('Four-bar linkage') && classroomSensemakingPlan.includes('Cam follower') && classroomSensemakingPlan.includes('Gear train') && classroomSensemakingPlan.includes('Planetary gear'), 'sensemaking plan covers core mechanism families');
 assert(classroomSensemakingPlan.includes('Assessment is local, formative, and one-tap') && classroomSensemakingPlan.includes('Teacher pack output') && classroomSensemakingPlan.includes('visual evidence cue'), 'sensemaking plan defines local assessment, evidence cues, and teacher-pack outputs');
-assert(classroomSensemakingPlan.includes('No teacher dashboard') && classroomSensemakingPlan.includes('No required YouTube dependency'), 'sensemaking plan excludes server and mandatory streaming scope');
+assert(classroomSensemakingPlan.includes('No teacher dashboard') && classroomSensemakingPlan.includes('No required YouTube dependency') && classroomSensemakingPlan.includes('saves a group\'s project under a group card, not a student account, and adds no roster or analytics'), 'sensemaking plan excludes dashboards, rosters, analytics, and mandatory streaming even with the class space');
 assert(CLASSROOM_LESSONS.some(lesson => lesson.id === 'waving-arm' && lesson.label === 'Waving arm' && lesson.actionLabel === 'Open lesson'), 'guided classroom lesson catalog exposes the waving-arm lesson as an English-only entry point');
 const guidedLessonIds = ['waving-arm', 'head-bob', 'walking-leg', 'spin-gears'] as const;
 assert.deepEqual(CLASSROOM_LESSONS.map(lesson => lesson.id), guidedLessonIds, 'Guide shows exactly four collision-free motion templates');
@@ -1252,7 +1357,26 @@ assert(Object.keys(sample.skeleton?.joints ?? {}).length >= 17, 'sample placehol
 for (const requiredPartId of ['left_arm_upper', 'left_arm_lower', 'left_hand_part', 'right_arm_upper', 'right_arm_lower', 'right_hand_part', 'left_leg_upper', 'left_leg_lower', 'left_foot_part', 'right_leg_upper', 'right_leg_lower', 'right_foot_part']) {
   assert(requiredPartId in sample.parts, `humanoid starter includes ${requiredPartId}`);
 }
-assert(sample.partOrder.every(id => ['#cbd5e1', '#e2e8f0', '#b6c2d2', '#d1d5db', '#94a3b8'].includes(sample.parts[id].fillColor)), 'sample character uses muted placeholder part colors');
+// New starters color parts by body role in the rainbow-pop palette (DESIGN.md, Character parts).
+const STARTER_PART_ROLES: Record<string, keyof typeof STARTER_PART_COLORS> = {
+  torso: 'torso',
+  head: 'head',
+  left_arm_upper: 'arm', left_arm_lower: 'arm', right_arm_upper: 'arm', right_arm_lower: 'arm',
+  left_hand_part: 'hand', right_hand_part: 'hand',
+  left_leg_upper: 'leg', left_leg_lower: 'leg', right_leg_upper: 'leg', right_leg_lower: 'leg',
+  left_foot_part: 'foot', right_foot_part: 'foot',
+};
+for (const [label, starter] of [
+  ['sample', sample],
+  ['sample without mechanism', createSampleProject()],
+  ...CLASSROOM_LESSONS.map(lesson => [`lesson ${lesson.id}`, createLessonProject(lesson.id)] as const),
+] as const) {
+  assert.deepEqual([...starter.partOrder].sort(), Object.keys(STARTER_PART_ROLES).sort(), `${label} starter has exactly the fourteen role-colored parts`);
+  for (const partId of starter.partOrder) {
+    const role = STARTER_PART_ROLES[partId];
+    assert.equal(starter.parts[partId].fillColor, STARTER_PART_COLORS[role], `${label} ${partId} uses the rainbow-pop ${role} color`);
+  }
+}
 assert.equal(sample.mechanisms[0].targetAnchorJointId, 'right_hand', 'sample waving arm drives the hand, not the shoulder root');
 assert.deepEqual(motionAnchorJointIds(sample, 'right_arm_lower'), ['right_elbow', 'right_hand'], 'IK handle choices stay inside the selected lower-limb part');
 assert.deepEqual(motionChainRootJointIds(sample, 'right_arm_lower', 'right_hand'), ['right_shoulder', 'right_elbow', 'right_hand'], 'IK chain root choices expose every ancestor from part root to handle');
@@ -1725,14 +1849,19 @@ assert.deepEqual(
     // Fabrication-derived hashes recomputed after explicit closed target
     // tangents: i/count sampling, phase (0), linkage geometry, and generated
     // trace stay unchanged; only tangent fit metadata uses the wraparound seam.
-    project: '899f95efc392974dc7b2d11421f6ff40c73320cbe75cae09298ce5decb93b51c',
-    lesson: '64f1a77763cfa023e190a1037e72d2a35e29b0ed160a1b1cb6ccc495675659d9',
+    // Intentional: new starters color parts by body role (rainbow pop, DESIGN.md Character parts).
+    // Only part fillColor and the fill inside each generated texture changed; putting the old colors
+    // back reproduces the previous hashes d58816fe… and 9691144…, and every other hash is unchanged.
+    project: 'ecf71771e391f0f85be8c121603e734d64fbb77c408b6e462b83d86fb8fad59d',
+    lesson: 'dc595b9553a47e816fea7b9b2d841f67af8eaacf0e39b67caacafb1b3e3dee59',
     mechanismSnapshot: '37f4345d7cdae9eb3d0eae8e3f6cba55765ab431dae7a5e54db63bb4f114c138',
     allMechanismSnapshots: '16a8a3b3c54f3352926b56a69ce65da46a027d993eb44556ba3705ab5ee18f09',
     sceneProjection: '8fa994be010363338cfdb6260a1edd9ee3ead5140b6309204eae084af4985d55',
     svg: '840e644a12f9cbbcc20d2c6c9c0cd044ec2a14ebd0ed5a734c4d4add087fdafd',
     dxf: '0aa90b55eb929d03ca40d9d88a17c569a78dde1366d12813508931de83a56a9f',
-    fabricationRecipes: 'bbdcde3ce4d2ac34e4254448d36c3f7065da9f59354da2e8471fa8648fa9b06f',
+    // Intentional: four-bar steps no longer double the role word ("Place Input Input L2 linkage" -> "Place Input L2 linkage",
+    // same for Output). Only these two instruction strings changed; every other golden hash is unchanged.
+    fabricationRecipes: 'b3f1e656843be03e6066ebc3e8503d9ea520f8f6771152afab82d84c2c3791e8',
     foundryRenderPlans: '089b7d2e9163cc070923923f9e1e56382ab7c1d14aa8157a8c85eebc801d72c6',
     stacks: '3a9c1c1f04ac57594d0263410d733d0e508afdb993a55bd2bdcdd0cb7e906f6d'
   },
@@ -2226,7 +2355,7 @@ assert.deepEqual(
 });
 assert.deepEqual(
   staticImportModules(fabricationCustomPartsText),
-  ['../types', './buildPlan', './characterFabricationHoles', './coordinates', './fabricationCharacterPrintLayout', './fabricationOutlineIssues', './numberFormat', './partGeometry', './projectSerialization', './simplePdf'].sort(),
+  ['../types', './buildPlan', './characterFabricationHoles', './coordinates', './fabricationCharacterPrintLayout', './fabricationOutlineIssues', './numberFormat', './outlineContainment', './partGeometry', './projectSerialization', './simplePdf'].sort(),
   'fabricationCustomParts owns custom character cut-sheet artifacts with an exact focused import set'
 );
 [
@@ -3136,9 +3265,13 @@ const indexText = readFileSync(join(process.cwd(), 'index.html'), 'utf8');
 assert(appText.includes('<AppWorkspaceShell') && !appText.includes('<AppStageRouter') && appWorkspaceShellText.includes('<AppStageRouter') && appStageRouterText.includes('<MechanismFoundry') && !appText.includes('<MechanismFoundry') && !appStageRouterText.includes('const MechanismFoundry = ({') && mechanismFoundryText.includes('export const MechanismFoundry'), 'App.tsx delegates workspace chrome to AppWorkspaceShell, which delegates stage routing to AppStageRouter');
 assert(appStageRouterText.includes('<MechanismDesign') && !appText.includes('<MechanismDesign') && !appStageRouterText.includes('const MechanismDesign = ({') && mechanismDesignText.includes('export const MechanismDesign'), 'AppStageRouter delegates Mechanism Design to an extracted stage seam');
 assert(appStageRouterText.includes('<Options') && !appText.includes('<Options') && !appStageRouterText.includes('const Options = ({') && optionsText.includes('export const Options') && optionsText.includes('OPTIONS_SECTION_MANIFEST'), 'AppStageRouter delegates the Options stage to an extracted stage seam');
-assert(optionsText.includes('data-testid="options-settings-workspace"') && optionsText.includes('canvas: canvasPane(') && optionsText.includes('inspector: inspectorPane(null)') && !optionsText.includes('OptionsPreviewCanvas') && !existsSync(join(process.cwd(), 'components', 'stages', 'options', 'OptionsPreviewCanvas.tsx')) && indexText.includes('.options-stage-frame { grid-template-columns: minmax(245px, var(--ms-left-pane-width)) minmax(0, 1fr); grid-template-areas: "left canvas"; }') && indexText.includes('.options-stage-frame .stage-right-inspector { display: none; }') && indexText.includes('.options-settings-grid { columns: 16rem 3;'), 'Options removes the decorative preview and gives its horizontally arranged settings the full center workspace');
-assert(indexText.includes('.options-workspace { height: 100%; min-height: 0; overflow-x: hidden; overflow-y: auto;') && indexText.includes('.options-stage-frame .stage-canvas-pane { min-height: 0; }') && indexText.includes('.options-workspace { height: auto; overflow: visible; }') && indexText.includes('.options-settings-grid { columns: 1; }'), 'Options owns bounded vertical scrolling on desktop, blocks horizontal leakage, and removes the generic canvas minimum in its one-column <=900px fallback');
-assert(workflowSpecText.includes('1366px Options settings use three horizontal columns') && workflowSpecText.includes('hidden Options inspector reserves no phantom width') && workflowSpecText.includes('Options creates no page-level horizontal overflow') && workflowSpecText.includes('Units anchor scrolls the Options-owned settings surface') && workflowSpecText.includes('the lower Units section is fully reachable inside Options') && workflowSpecText.includes('Options uses one reachable column at the 900px fallback without phantom panes') && workflowSpecText.includes("await page.getByLabel('Theme').selectOption('dark')") && workflowSpecText.includes("await page.getByLabel('Performance preset').selectOption('high')") && workflowSpecText.includes("await page.getByLabel('Grid units').selectOption('inch')"), 'browser coverage locks Options full-width geometry, scroll ownership, lower-section reachability, inclusive mobile fallback, and existing settings interactions');
+assert(optionsText.includes('data-testid="options-settings-workspace"') && optionsText.includes('canvas: canvasPane(') && optionsText.includes('inspector: inspectorPane(null)') && !optionsText.includes('OptionsPreviewCanvas') && !existsSync(join(process.cwd(), 'components', 'stages', 'options', 'OptionsPreviewCanvas.tsx')) && indexText.includes('.options-stage-frame { grid-template-columns: minmax(245px, var(--ms-left-pane-width)) minmax(0, 1fr); grid-template-areas: "left canvas"; }') && indexText.includes('.options-stage-frame .stage-right-inspector { display: none; }') && indexText.includes('.options-settings-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));'), 'Options removes the decorative preview and gives its horizontally arranged settings the full center workspace');
+assert(indexText.includes('.options-workspace { height: 100%; min-height: 0; overflow-x: hidden; overflow-y: auto;') && indexText.includes('.options-stage-frame .stage-canvas-pane { min-height: 0; }') && indexText.includes('.options-workspace { height: auto; overflow: visible; }') && indexText.includes('.options-settings-grid { grid-template-columns: minmax(0, 1fr); }'), 'Options owns bounded vertical scrolling on desktop, blocks horizontal leakage, and removes the generic canvas minimum in its one-column <=900px fallback');
+assert(workflowSpecText.includes('1366px Options settings use three horizontal columns') && workflowSpecText.includes('hidden Options inspector reserves no phantom width') && workflowSpecText.includes('Options creates no page-level horizontal overflow') && workflowSpecText.includes('Advanced anchor scrolls the Options-owned settings surface') && workflowSpecText.includes('the lower Advanced section is fully reachable inside Options') && workflowSpecText.includes('Options uses one reachable column at the 900px fallback without phantom panes') && workflowSpecText.includes('every student setting fits one 1366x768 screen without scrolling') && workflowSpecText.includes("await page.getByLabel('Preview quality').selectOption('fast')") && workflowSpecText.includes("await page.getByLabel('Hole spacing number').fill('25')"), 'browser coverage locks Options full-width geometry, one-screen student settings, scroll ownership, lower-section reachability, inclusive mobile fallback, and existing settings interactions');
+// Distilled Options: three student groups plus a closed Advanced section; controls that changed nothing outside Options stay removed.
+assert(['label="Theme"', 'label="Part panel"', 'label="Snap quality"', 'label="Format"', 'label="Download file"', 'label="Grid units"'].every(label => !optionsText.includes(label)) && optionsText.includes('label="Preview quality"') && optionsText.includes('<AdvancedSettingsSection') && optionsSettingsControlsText.includes('<details') && optionsText.includes('{customBoard && (') && optionsSettingsControlsText.includes('options-section-${id}') && !optionsSettingsControlsText.includes('id={section.id}'), 'Options shows only settings that change the app, keeps teacher and diagnostic settings in a closed Advanced section, and edits hole spacing only for a custom board');
+// Theme left Options, so the shell must not keep applying a stored Dark theme that no control can undo; the value still round-trips in project files.
+assert(!appWorkspaceShellCommandSource.includes('data-theme') && !appWorkspaceShellCommandSource.includes('themeClass') && !appControllerSource.includes('settings.theme') && loadProjectSnapshot(JSON.parse(serializeProject({ ...createEmptyProject(), settings: { ...createEmptyProject().settings, theme: 'dark' } }))).settings.theme === 'dark', 'a stored theme is preserved in the file but no longer changes the workbench');
 assert(optionsText.includes('from "./OptionsSettingsControls"') && !optionsText.includes('const OPTIONS_SECTION_MANIFEST =') && optionsSettingsControlsText.includes('export const OPTIONS_SECTION_MANIFEST') && optionsSettingsControlsText.includes('export const SettingsSection') && optionsSettingsControlsText.includes('export const SelectField') && optionsSettingsControlsText.includes('ContextHelp helpId={helpId}'), 'Options stage delegates section metadata and field wrappers to a UI-only controls leaf');
 [
   'dispatch(',
@@ -3886,8 +4019,8 @@ assert(
     mechanismRecommendationsText.includes('mechanisms: [...siblingMechanisms, mechanism]'),
   'fabrication candidate validation replaces the matching target/path/anchor driver instead of appending duplicate target drivers during refit',
 );
-assert(mechanismRecommendationsText.includes('const fittedErrors = fabricationErrorsForCandidate(project, fittedCandidate)') && mechanismRecommendationsText.includes('const fallbackErrors = fabricationErrorsForCandidate(project, fallback)'), 'path fitting gates fitted mechanisms through full fabrication validation, not preview-only geometry');
-assert(mechanismRecommendationsText.includes('const unchanged = mechanismWithGeneratedPath(') && mechanismRecommendationsText.includes('const unchangedErrors = fabricationErrorsForCandidate(project, unchanged)'), 'path fitting falls back to the previous/snapped mechanism instead of returning an invalid fit candidate');
+assert(mechanismRecommendationsText.includes('const fittedErrors = fabricationErrorsForCandidate(project, fittedCandidate, true)') && mechanismRecommendationsText.includes('const fallbackErrors = fabricationErrorsForCandidate(project, fallback, true)'), 'path fitting gates fitted mechanisms through full fabrication validation, not preview-only geometry (less the kit one-mechanism limit, which blocks the project, not the fit)');
+assert(mechanismRecommendationsText.includes('const unchanged = mechanismWithGeneratedPath(') && mechanismRecommendationsText.includes('const unchangedErrors = fabricationErrorsForCandidate(project, unchanged, true)'), 'path fitting falls back to the previous/snapped mechanism instead of returning an invalid fit candidate');
 assert(
   mechanismRecommendationsText.includes('nearestValidDistance') &&
     mechanismRecommendationsText.includes('mechanismBoardPlacementErrors(project, candidate)') &&
@@ -4068,7 +4201,7 @@ assert(
   renderPerformancePolicyText.includes("preset: 'high'") &&
   renderPerformancePolicyText.includes('pixelRatioCap: 2') &&
   !renderPerformancePolicyText.includes('navigator') &&
-  optionsText.includes('<option value="high">High resolution</option>') &&
+  optionsText.includes('<option value="high">High</option>') &&
   threePreviewText.includes('resolveRenderPerformancePolicy') &&
   threePreviewText.includes('resizeRendererToPerformancePolicy(') &&
   threePreviewText.includes('highResolutionSessionController.snapshot().requestedCap') &&
@@ -4086,7 +4219,7 @@ assert(!threePreviewText.includes('loadRapierPhysicsKernel') && threePreviewText
 assert(threePreviewText.includes("const PUPPET_CAMERA_PRESETS: Viewer3DCameraPreset[] = ['front', 'iso']"), 'puppet viewer toolbar exposes only the fixed 2D and orbitable 3D modes');
 assert(threePreviewText.includes('onWheel={handleViewerWheel}') && threePreviewText.includes('data-camera-yaw'), 'puppet 3D canvas exposes direct wheel zoom and orbit state for browser verification');
 assert(appStageRouterText.includes('<PathEditor') && !appText.includes('<PathEditor'), 'AppStageRouter delegates Path Editor stage to the extracted PathEditor seam');
-assert(designWorkflowPanelText.includes('const DesignRecommendationControl') && designWorkflowPanelText.includes('useState(false)') && designWorkflowPanelText.includes('<MechanismRecommendationSheet') && designWorkflowPanelText.includes('onApply(mechanism)') && designWorkflowPanelText.includes('createMechanismRecommendationWorkerClient') && designWorkflowPanelText.includes('data-recommendation-worker="on-demand"') && !designWorkflowPanelText.includes('prepareMechanismRecommendationWorker') && !mechanismDesignText.includes('useState(false)') && !appWorkspaceShellText.includes('<MechanismRecommendationSheet') && !mechanismRecommendationSheetText.includes('createMechanismRecommendationWorkerClient') && mechanismRecommendationSheetText.includes('workerClient: MechanismRecommendationWorkerClient') && mechanismRecommendationSheetText.includes('mechanismWithGeneratedPath') && mechanismRecommendationJobText.includes('buildMechanismRecommendations') && mechanismRecommendationWorkerClientText.includes('generationId') && mechanismRecommendationWorkerClientText.includes('releaseWorker(worker)') && !mechanismRecommendationWorkerClientText.includes('preparedWorker') && mechanismRecommendationWorkerText.includes('runMechanismRecommendationJob'), 'the Design recommendation control owns modal visibility while each explicit request creates and releases one generation-checked recommendation worker');
+assert(designWorkflowPanelText.includes('const DesignRecommendationControl') && designWorkflowPanelText.includes('useState(false)') && designWorkflowPanelText.includes('<MechanismRecommendationSheet') && designWorkflowPanelText.includes('onApply(mechanism)') && designWorkflowPanelText.includes('createMechanismRecommendationWorkerClient') && designWorkflowPanelText.includes('data-recommendation-worker="on-demand"') && !designWorkflowPanelText.includes('prepareMechanismRecommendationWorker') && !mechanismDesignText.includes('useState(false)') && !appWorkspaceShellText.includes('<MechanismRecommendationSheet') && !mechanismRecommendationSheetText.includes('createMechanismRecommendationWorkerClient') && mechanismRecommendationSheetText.includes('workerClient: MechanismRecommendationWorkerClient') && mechanismRecommendationSheetText.includes('mechanismWithGeneratedPath') && mechanismRecommendationJobText.includes('buildMechanismRecommendationSet') && mechanismRecommendationWorkerClientText.includes('generationId') && mechanismRecommendationWorkerClientText.includes('releaseWorker(worker)') && !mechanismRecommendationWorkerClientText.includes('preparedWorker') && mechanismRecommendationWorkerText.includes('runMechanismRecommendationJob'), 'the Design recommendation control owns modal visibility while each explicit request creates and releases one generation-checked recommendation worker');
 assert(appMechanismActionsHookText.includes('createMechanismOptimizerWorkerClient') && appMechanismActionsHookText.includes('cancelMechanismOptimization') && mechanismOptimizerJobText.includes('runMechanismOptimizerSearch') && mechanismOptimizerJobText.includes('fitMechanismInWorkerJob') && mechanismOptimizerWorkerClientText.includes('generationId') && mechanismOptimizerWorkerClientText.includes('releaseWorker(worker)') && !mechanismOptimizerWorkerClientText.includes('preparedWorker') && mechanismOptimizerWorkerText.includes('runMechanismOptimizerJob(data.input') && designInspectorPanelText.includes('data-optimizer-worker="on-demand"') && !designInspectorPanelText.includes('prepareMechanismOptimizerWorker') && designInspectorPanelText.includes('optimizerBusy ? onCancelOptimize : onOptimize') && !appMechanismActionsHookText.includes('for (let i = 0; i < iterations; i++)'), 'Design fitting creates one on-demand worker, runs deterministic search and final path fitting there, then releases the worker on every terminal path');
 assert(mechanismFitJobText.includes('fitMechanismInWorkerJob') && mechanismFitJobText.includes("mode === 'path'") && mechanismFitJobText.includes('fitRecommendedMechanismToSheet'), 'path and sheet placement share one serializable fit job authority');
 assert(mechanismFitWorkerClientText.includes('active.firstFrame') && mechanismFitWorkerClientText.includes('active.secondFrame') && mechanismFitWorkerClientText.includes('releaseWorker(worker)') && mechanismFitWorkerText.includes('runMechanismFitJob(data.input)') && workflowSpecText.includes('Every visible path-fit trigger owns and releases the shared fit worker'), 'fit jobs wait for two paints, reject stale generations, terminate their heavy worker after completion, and expose production lifecycle evidence');
@@ -4129,7 +4262,7 @@ assert(!packageJson.dependencies['onnxruntime-web'] && !packageJson.devDependenc
 assert(projectText.includes('local-package://${input.sourceImageName}') && !projectText.includes('web-onnx://'), 'new character packages use an honest local-package provenance');
 assert(packageJson.scripts.build.includes('check-no-image-recognition.mjs --source') && packageJson.scripts.build.includes('check-no-image-recognition.mjs --dist'), 'the production build fails if image-recognition source or output returns');
 assert(!appUiText.includes('onnx-cache-status') && !appUiText.includes('Create from image') && !appUiText.includes('Get AI'), 'runtime UI has no image-recognition entry or download status');
-assert(indexText.includes('id="boot-loader"') && indexText.includes('Loading MotionSmith') && indexText.includes('boot-version') && indexText.includes('data-boot-status') && indexText.includes('data-boot-progress'), 'static boot loader covers normal workspace startup with logo, wordmark, version, and progress');
+assert(indexText.includes('id="boot-loader"') && indexText.includes('Loading MotionCraft') && indexText.includes('boot-version') && indexText.includes('data-boot-status') && indexText.includes('data-boot-progress'), 'static boot loader covers normal workspace startup with logo, wordmark, version, and progress');
 assert(viewer3dText.includes('VIEWER3D_CAMERA_PRESETS') && threePreviewText.includes('three-puppet-view-toolbar') && foundryCameraText.includes('foundryPreset'), '3D puppet and foundry previews share one viewer camera preset contract');
 assert(viewer3dText.includes('type Viewer3DContract') && viewer3dText.includes('createViewer3DContract'), '3D viewers expose one shared OOP-style contract object for tab adapters');
 assert(threePreviewText.includes('DEFAULT_PUPPET_VIEWER_LAYERS') && threePreviewText.includes('data-testid={`${testId}-toggle-${layer}`}') && foundry3dText.includes('foundry-toggle-grid'), '3D viewer top overlay toolbar wires shared layer toggles instead of decorative buttons');
@@ -4168,16 +4301,16 @@ assert(
   '3D Puppet unmount disposes owned decals and private geometry in one graph traversal before cache pruning, material-kit disposal, and renderer release',
 );
 assert(agentsContract.includes('Path Editor must render only character, skeleton, editable path') && agentsContract.includes('Project overview and Mechanism Design overlay character + authored paths + mechanism'), 'AGENTS.md locks tab-scoped rendering ownership for Path vs Mechanism Design');
-assert(indexText.includes('id="boot-loader"') && indexText.includes('aria-label="Loading MotionSmith"') && indexText.includes('boot-word') && indexText.includes('boot-version') && indexText.includes('Opening workspace'), 'startup uses one static logo/wordmark/version boot loader before the async workspace mounts');
-assert(indexText.includes('src-tauri/icons/icon.png'), 'startup boot loader uses the 256px MotionSmith delivery icon');
+assert(indexText.includes('id="boot-loader"') && indexText.includes('aria-label="Loading MotionCraft"') && indexText.includes('boot-word') && indexText.includes('boot-version') && indexText.includes('Opening workspace'), 'startup uses one static logo/wordmark/version boot loader before the async workspace mounts');
+assert(indexText.includes('src-tauri/icons/icon.png'), 'startup boot loader uses the 256px MotionCraft delivery icon');
 assert(indexText.includes('#boot-loader .boot-word') && indexText.includes('max-width: calc(100vw - 2rem)') && indexText.includes('white-space: nowrap'), 'startup wordmark is viewport-constrained instead of clipped');
 assert(!appText.includes('useAppOnnxBootstrap') && indexTsxText.includes("void import('./App')") && indexTsxText.includes('releaseBootLoader'), 'the workspace releases the static boot loader without mounting an image-recognition bootstrap');
 assert(shellUiText.includes('const APP_VERSION = __APP_VERSION__') && shellUiText.includes('workflow-rail-version') && indexText.includes('v%APP_VERSION%'), 'startup boot loader and editor rail show the package version subtly');
 assert(indexText.includes('.boot-version') && indexText.includes('.workflow-rail-version'), 'version labels use low-emphasis styling');
-assert(appWorkspaceShellText.includes('../src-tauri/icons/icon.png?url') && indexText.includes('.app-header-icon'), 'top bar renders the right-sized MotionSmith delivery icon with dedicated sizing');
-assert(indexText.includes("font-family: 'Manrope'") && indexText.includes('fonts/manrope-800-latin.woff2'), 'startup boot loader uses self-hosted Manrope wordmark styling');
+assert(appWorkspaceShellText.includes('../src-tauri/icons/icon.png?url') && indexText.includes('.app-header-icon'), 'top bar renders the right-sized MotionCraft delivery icon with dedicated sizing');
+assert(indexText.includes("font-family: 'Atkinson Hyperlegible Next'") && indexText.includes('fonts/atkinson-hyperlegible-next-latin.woff2') && indexText.includes("--ms-font-sans: 'Atkinson Hyperlegible Next'"), 'startup boot loader and workbench share the self-hosted Atkinson Hyperlegible Next type family');
 assert(!appShellText.includes('welcome-dialog') && !appShellText.includes('Skip forever') && !appShellText.includes('>Start<'), 'startup has no second React welcome modal or persistence/start controls');
-assert(indexText.includes('--ms-font-sans') && indexText.includes('font-family: var(--ms-font-sans)') && indexText.includes('.brand-title'), 'global typography uses the shared modern MotionSmith font stack');
+assert(indexText.includes('--ms-font-sans') && indexText.includes('font-family: var(--ms-font-sans)') && indexText.includes('.brand-title'), 'global typography uses the shared modern MotionCraft font stack');
 assert(appWorkspaceShellText.includes('app-header-home') && appWorkspaceShellText.includes('app-header-actions') && appWorkspaceShellText.includes('quick-toolbar'), 'top app bar separates home, menus, and quick actions into compact zones');
 assert(indexText.includes('.app-header-home') && indexText.includes('.app-header-actions') && indexText.includes('border-radius: 999px'), 'top app bar keeps the home control and current stage in one slick editor row');
 assert(!appWorkspaceShellText.includes('flex flex-col items-end gap-2'), 'top app bar does not stack menu and quick actions vertically');
@@ -4254,7 +4387,60 @@ assert(characterSelectionText.includes('disabled={partPanelDisabled}') && charac
 assert(characterSelectionText.includes('disabled={partPanelDisabled}') && characterSelectionText.includes('onClick={onSaveSkeleton}'), 'Pending package review disables active skeleton save controls');
 assert(appStageRouterText.includes('stage-body editor-workbench relative min-h-0 flex-1 overflow-hidden'), 'shared workbench prevents right-pane scroll from moving the center canvas');
 assert(indexText.includes('.stage-left-pane, .stage-right-inspector { min-height: 0; height: 100%; max-height: 100%; overflow-x: hidden; overflow-y: auto;') && indexText.includes('.character-setup-panel { min-height: 0; overflow: visible;') && indexText.includes('.character-inspector { min-height: 0; overflow: visible; }'), 'right inspector owns the single vertical scroll container for all stages, including Character');
-assert(indexText.includes('.workspace { border: 1px solid var(--ms-line); border-radius: 2rem; background: #fff; box-shadow: var(--ms-shadow); }') && !indexText.includes('.workspace { border: 1px solid var(--ms-line); border-radius: 2rem; background: rgba(255,255,255,.92);'), 'large classroom work surfaces use an opaque background without a full-pane backdrop blur');
+{
+  // Design language change (DESIGN.md): panes are flat docked surfaces, so the radius and shadow
+  // values changed. The locked intent is unchanged: work surfaces stay opaque with no backdrop blur.
+  const workspaceRule = indexText.match(/\n\s*\.workspace \{[^}]*\}/)?.[0] ?? '';
+  assert(workspaceRule.includes('background: var(--ms-bg);') && /--ms-bg: #ffffff;/.test(indexText) && !workspaceRule.includes('rgba(') && !workspaceRule.includes('backdrop-filter'), 'large classroom work surfaces use an opaque background without a full-pane backdrop blur');
+  assert(!/backdrop-filter:\s*blur/.test(indexText), 'shell styles use opaque surfaces instead of glass blur layers');
+}
+{
+  // DESIGN.md is the visual contract: its frontmatter palette must match the shipped --ms-* tokens,
+  // and AGENTS.md must point future agents at it.
+  const designDoc = readFileSync(join(process.cwd(), 'DESIGN.md'), 'utf8');
+  assert(existsSync(join(process.cwd(), 'PRODUCT.md')) && agentsContract.includes('### Design language contract') && agentsContract.includes('`DESIGN.md` is the visual contract'), 'AGENTS.md points future agents at the DESIGN.md visual contract and PRODUCT.md summary');
+  const tokenToDesignColor: Array<[string, string]> = [
+    ['--ms-bg', 'paper'], ['--ms-bg-soft', 'ground'], ['--ms-bg-strong', 'ground-strong'], ['--ms-scene-bg', 'scene'],
+    ['--ms-line', 'line'], ['--ms-line-strong', 'line-strong'], ['--ms-line-control', 'line-control'],
+    ['--ms-text', 'ink'], ['--ms-ink', 'ink'], ['--ms-text-soft', 'ink-soft'], ['--ms-muted', 'muted'],
+    ['--ms-rail', 'rail'], ['--ms-rail-raised', 'rail-raised'], ['--ms-rail-active', 'rail-active'], ['--ms-rail-line', 'rail-line'], ['--ms-rail-text', 'rail-text'], ['--ms-rail-muted', 'rail-muted'],
+    ['--ms-accent', 'action'], ['--ms-accent-hover', 'action-hover'], ['--ms-accent-press', 'action-press'], ['--ms-accent-strong', 'action-strong'],
+    ['--ms-accent-soft', 'action-tint'], ['--ms-accent-soft-strong', 'action-tint-strong'], ['--ms-accent-line', 'action-line'],
+    ['--ms-note', 'note'], ['--ms-note-deep', 'note-deep'], ['--ms-note-soft', 'note-soft'], ['--ms-note-line', 'note-line'], ['--ms-note-ink', 'note-ink'],
+    ['--ms-tile-project', 'tile-project'], ['--ms-tile-character', 'tile-character'], ['--ms-tile-path', 'tile-path'], ['--ms-tile-foundry', 'tile-foundry'],
+    ['--ms-tile-design', 'tile-design'], ['--ms-tile-blueprint', 'tile-blueprint'], ['--ms-tile-assembly', 'tile-assembly'], ['--ms-tile-options', 'tile-options'],
+    ['--ms-ok', 'ok'], ['--ms-ok-soft', 'ok-soft'], ['--ms-ok-line', 'ok-line'], ['--ms-warn', 'warn'], ['--ms-warn-soft', 'warn-soft'], ['--ms-warn-line', 'warn-line'],
+    ['--ms-danger', 'danger'], ['--ms-danger-soft', 'danger-soft'], ['--ms-danger-line', 'danger-line'], ['--ms-path', 'path-violet'],
+    ['--ms-kraft', 'kraft'], ['--ms-kraft-deep', 'kraft-deep'], ['--ms-kraft-soft', 'kraft-soft'],
+  ];
+  // Every color token in :root is a documented DESIGN.md role; a new token cannot skip the contract.
+  const rootBlock = indexText.match(/\n\s*:root \{[^}]*\}/)?.[0] ?? '';
+  const declaredColorTokens = [...rootBlock.matchAll(/\n\s*(--ms-[a-z0-9-]+): #[0-9a-f]{6};/g)].map(([, token]) => token);
+  assert(declaredColorTokens.length >= tokenToDesignColor.length, 'the :root block declares the documented color tokens');
+  for (const token of declaredColorTokens) {
+    assert(tokenToDesignColor.some(([mapped]) => mapped === token), `${token} is mapped to a DESIGN.md color`);
+  }
+  // Each workflow step has its rail tile color, and only the rail tile and stacked step list paint it.
+  const workflowStagesSource = readFileSync(join(process.cwd(), 'components', 'shell', 'workflowStages.ts'), 'utf8');
+  const stageIds = [...workflowStagesSource.matchAll(/\{ id: '([a-z]+)', label:/g)].map(([, id]) => id);
+  assert.deepEqual(stageIds, ['project', 'character', 'path', 'foundry', 'design', 'blueprint', 'assembly', 'options'], 'workflow stages are read from the shell stage list');
+  for (const id of stageIds) assert(declaredColorTokens.includes(`--ms-tile-${id}`), `workflow step ${id} has a tile color token`);
+  const tileUsers = ['components/shell/WorkflowRail.tsx', 'components/stages/stageLayout.tsx'];
+  assert(readFileSync(join(process.cwd(), tileUsers[0]), 'utf8').includes('style={{ background: `var(--ms-tile-${item.id})` }}')
+    && readFileSync(join(process.cwd(), tileUsers[1]), 'utf8').includes('style={{ background: `var(--ms-tile-${item.target})` }}'),
+    'the rail and the stacked step list paint each step tile from its token');
+  const tilePainters = collectComponentSourceFiles(join(process.cwd(), 'components'))
+    .filter(path => readFileSync(path, 'utf8').includes('--ms-tile-'))
+    .map(path => relative(process.cwd(), path)).sort();
+  assert.deepEqual(tilePainters, [...tileUsers].sort(), 'no pane, button, or heading borrows a step tile color');
+  for (const [token, designName] of tokenToDesignColor) {
+    const shipped = indexText.match(new RegExp(`\\n\\s*${token}: (#[0-9a-f]{6});`))?.[1];
+    const documented = designDoc.match(new RegExp(`\\n  ${designName}: "(#[0-9a-f]{6})"`))?.[1];
+    assert(shipped && shipped === documented, `DESIGN.md color ${designName} matches the shipped ${token} token (${shipped} vs ${documented})`);
+  }
+  const sectionTitleRule = indexText.match(/\n\s*\.section-title \{[^}]*\}/)?.[0] ?? '';
+  assert(sectionTitleRule.includes('text-transform: none;') && sectionTitleRule.includes('letter-spacing: 0;'), 'section titles stay sentence case without letter-spaced kickers (DESIGN.md No Kicker Rule)');
+}
 assert(indexText.includes('.editor-stage-frame[data-stage="foundry"] { contain: layout paint; }') && indexText.includes('.editor-stage-frame[data-stage="foundry"] .stage-left-pane, .editor-stage-frame[data-stage="foundry"] .stage-right-inspector { box-shadow: none; }'), 'Foundry isolates its fixed stage layout and avoids large pane shadows on the cold mount path');
 assert(stageLayoutText.includes('progressivePanes = false') && stageLayoutText.includes('setInspectorReady(true)') && stageLayoutText.includes('setWorkflowReady(true)') && stageLayoutText.indexOf('setInspectorReady(true)') < stageLayoutText.indexOf('setWorkflowReady(true)') && stageLayoutText.includes('data-pane-content-ready={workflowReady') && stageLayoutText.includes('data-pane-content-ready={inspectorReady'), 'heavy stages can split inspector and workflow DOM into separate frame commits with explicit readiness');
 assert(pathEditorText.includes('className="path-stage-frame"\n      progressivePanes') && mechanismFoundryText.includes('className="foundry-stage-frame"\n      progressivePanes'), 'Path and Foundry use the progressive pane mount boundary on their cold stage path');
@@ -4632,7 +4818,7 @@ assert.equal(simplePdfEscapeText('A · B (C) \\ D'), 'A / B \\(C\\) \\\\ D', 'si
 assert.equal(simplePdfNum(Number.NaN), '0', 'simplePdf number helper clamps non-finite values');
 assert(simplePdfCirclePath(1, 2, 3).endsWith(' c h'), 'simplePdf circle helper emits a closed Bezier path');
 assert.equal(simplePdfHexRgb('#336699'), '0.20 0.40 0.60', 'simplePdf converts safe hex colors to PDF RGB');
-assert.equal(simplePdfHexRgb('bad'), '0.35 0.42 1.00', 'simplePdf falls back to MotionSmith blue for invalid PDF colors');
+assert.equal(simplePdfHexRgb('bad'), '0.35 0.42 1.00', 'simplePdf falls back to the legacy PDF accent blue for invalid PDF colors');
 assert.equal(pkg.recipes.length, 2, 'duplicate same-type mechanisms create separate recipes');
 assert(pkg.sceneSnapshot.skeleton, 'fabrication snapshot includes skeleton');
 assert(pkg.blueprintPdf?.startsWith('%PDF-') && pkg.blueprintPdf.includes('Blueprint') && pkg.cutSheetPdf === '' && pkg.buildPacketPdf === undefined, 'fabrication package carries one canonical true-scale Blueprint PDF without duplicate legacy payloads');
@@ -5553,7 +5739,7 @@ assert.notDeepEqual(
 );
 assert.equal(sample.settings.timingProfile, 'linear', 'options include a persisted timing profile');
 assert.equal(sample.settings.theme, 'light', 'settings default to the light novice UI theme');
-assert.equal(sample.settings.performancePreset, 'balanced', 'settings default includes performance preset');
+assert.equal(sample.settings.performancePreset, 'high', 'settings default to the High preset; its adaptive ladder and slow-preview notice cover slower hardware');
 assert.equal(sample.settings.physicsSnapMode, 'balanced', 'settings default includes physics snap mode');
 assert.equal(sample.settings.simulationFriction, 0.18, 'settings default includes physical friction coefficient');
 assert.equal(sample.settings.simulationMassKg, 1, 'settings default includes mechanism mass');
@@ -5590,7 +5776,7 @@ const legacySettingsProject = loadProjectSnapshot({
     physicalKit: { ...sample.settings.physicalKit, cutSheetFileType: undefined }
   }
 });
-assert.equal(legacySettingsProject.settings.performancePreset, 'balanced', 'legacy snapshots receive M3 performance default');
+assert.equal(legacySettingsProject.settings.performancePreset, 'high', 'legacy snapshots receive the High performance default');
 assert.equal(legacySettingsProject.settings.simulationFriction, 0.18, 'legacy snapshots receive simulation friction default');
 assert.equal(legacySettingsProject.settings.simulationMassKg, 1, 'legacy snapshots receive simulation mass default');
 assert.equal(legacySettingsProject.settings.autosaveIntervalSeconds, 60, 'legacy snapshots receive M3 autosave interval default');
@@ -5600,7 +5786,7 @@ const optionsRoundTrip = loadProjectSnapshot(JSON.parse(serializeProject({
   ...sample,
   settings: {
     ...sample.settings,
-    performancePreset: 'high',
+    performancePreset: 'fast',
     physicsSnapMode: 'fast',
     simulationFriction: 0.42,
     simulationMassKg: 1.75,
@@ -5613,7 +5799,7 @@ const optionsRoundTrip = loadProjectSnapshot(JSON.parse(serializeProject({
     physicalKit: { ...sample.settings.physicalKit, exportMode: 'prefab-board', cutSheetFileType: 'svg' }
   }
 })));
-assert.equal(optionsRoundTrip.settings.performancePreset, 'high', 'M3 performance setting serializes and reloads');
+assert.equal(optionsRoundTrip.settings.performancePreset, 'fast', 'a non-default performance preset serializes and reloads');
 assert.equal(optionsRoundTrip.settings.physicsSnapMode, 'fast', 'physics snap mode round-trips');
 assert.equal(optionsRoundTrip.settings.simulationFriction, 0.42, 'simulation friction round-trips');
 assert.equal(optionsRoundTrip.settings.simulationMassKg, 1.75, 'simulation mass round-trips');
@@ -5937,10 +6123,11 @@ assert.equal(handoffGate(sample, 'assembly').ok, true, 'stage handoff permits as
   });
   assert.equal(gate.ok, false, 'stage navigation surfaces blocked handoff gates');
   assert.equal(navigatedStage, 'character', 'stage navigation sends blocked flows to recovery stage');
-  assert.equal(status, 'Load a character package before entering this workflow.', 'stage navigation preserves blocked handoff status');
+  // Result-first copy policy: a blocker names the next action ("Fix: ...") instead of internal terms.
+  assert.equal(status, 'Fix: Pick a character first.', 'stage navigation preserves blocked handoff status');
   assert.equal(stageDispatches[0]?.type, 'set_processing', 'stage navigation dispatches processing error on blocked handoff');
   if (stageDispatches[0]?.type === 'set_processing') {
-    assert.equal(stageDispatches[0].processing.error, 'Load a character package before entering this workflow.', 'stage navigation preserves processing error copy');
+    assert.equal(stageDispatches[0].processing.error, 'Fix: Pick a character first.', 'stage navigation preserves processing error copy');
   }
 }
 const reassignedElbowPivot = bodyPartPivotScene({ ...sample.parts.right_arm_lower, anchorJointId: 'right_elbow' }, sample.skeleton);
@@ -6154,7 +6341,7 @@ if (existsSync(join(process.cwd(), 'dist'))) {
 const staleExport = loadProjectSnapshot({ ...sample, lastExport: { id: 'stale-export' } });
 assert.equal(staleExport.lastExport, undefined, 'imported project snapshots clear stale fabrication exports');
 assert(existsSync(join(process.cwd(), 'src-tauri/icons/icon.png')) && existsSync(join(process.cwd(), 'src-tauri/icons/icon.ico')) && existsSync(join(process.cwd(), 'src-tauri/icons/icon.icns')), 'Tauri package icon files exist for png, ico, and macOS icns targets');
-assert(statSync(join(process.cwd(), 'src-tauri/icons/icon.png')).size > 20_000 && statSync(join(process.cwd(), 'src-tauri/icons/icon.ico')).size > 20_000 && statSync(join(process.cwd(), 'src-tauri/icons/icon.icns')).size > 100_000, 'Tauri package icons use real MotionSmith artwork bytes, not tiny dummy grid placeholders');
+assert(statSync(join(process.cwd(), 'src-tauri/icons/icon.png')).size > 20_000 && statSync(join(process.cwd(), 'src-tauri/icons/icon.ico')).size > 20_000 && statSync(join(process.cwd(), 'src-tauri/icons/icon.icns')).size > 100_000, 'Tauri package icons use real MotionCraft artwork bytes, not tiny dummy grid placeholders');
 assert.throws(
   () => createProjectFromPackageData({ parts: { p: { roi: [0, 0, 10, 10] } } }, parseCharConfig('width: 1\nheight: 1\nskeleton: []')),
   /missing skeleton\/joints|no valid joints/,

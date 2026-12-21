@@ -68,7 +68,7 @@ An example of the required content shape:
 - Screenshot: the actual Open Project control and only the local context needed to recognize it.
 - Show me: `project.open`, which locates the control without opening the picker.
 
-1. Add a typed entry in `utils/releaseNotes.ts` for the version in `package.json`. Preserve all published entries, stable IDs, and assets unless the owner explicitly requests removal. Never overwrite the previous release or cap the archive length. Keep at most three highlights per entry, each with a short title and sentence about a feature present in that build.
+1. Add a typed entry in `utils/releaseNotes.ts` for the version in `package.json`, and add the same ID and version to `utils/releaseNoteIndex.ts`. Startup reads only that index; titles, sentences, and screenshots load with the What's new panel, and `bun run test:bundle-budget` fails if catalog image paths reach the startup bundle. Preserve all published entries, stable IDs, and assets unless the owner explicitly requests removal. Never overwrite the previous release or cap the archive length. Keep at most three highlights per entry, each with a short title and sentence about a feature present in that build.
 2. Every new highlight needs a genuine screenshot of its implemented control or visible result. Use a synthetic project through Orca and capture only the relevant region. If Orca capture is unavailable, record the exact failure and use a real production-preview browser capture. Exclude unrelated navigation, blank canvas, desktop/terminal chrome, and private student work. Do not use generated/mock images, a full-app screenshot for a small change, or retouched pixels that imply a different version.
 3. Inspect the crop at its actual rendered note size, including a narrow viewport. The changed control/result must remain readable, and the sentence, alt text, and pictured state must match. Save the focused PNG under `public/release-notes/` and retain its capture route, build version, and source region in the verification record.
 4. Choose an existing `FeatureId` for each useful Show me action. It uses the same safe reveal flow as search.
@@ -102,6 +102,30 @@ The `Your working view` highlight now uses `public/release-notes/project-working
 The support contract test now locks the authoring-policy text, title/description bounds, PNG asset presence and alt text, the four explicit text-only archive exceptions, and rendering without highlight truncation. It cannot judge whether a screenshot or claim is relevant; authors must still inspect the actual UI and rendered note as described above.
 
 After the policy and version correction, `bun tests/student-support.test.ts`, `bun run test`, and the production `/ms/` build passed. The same focused production browser command above passed all 22 cases in 28.8 seconds. The new note captures were visually inspected at 1280 x 720 and 390 x 844: the single v0.0.15 group, focused working-view image, and scroll hint are present. Capture provenance and these final images are retained locally under `artifacts/release-note-policy/`. No version tag or deployment was created.
+
+## v0.0.19 release-note captures
+
+The `motioncraft-v1` entry has three highlights. Each image is a real crop from the local v0.0.19 production preview in Chromium 149.0.7827.55 at 1366 × 768. The Waving arm guide supplied the project where one was needed.
+
+- `motioncraft-name-v1.png` (454 × 242, DPR 1): the static loading screen's logo, wordmark, and `v0.0.19`, from CSS (456, 236). Orca could not capture this screen: after a reload, the loader was gone before Orca's first screenshot returned, about half a second later. Playwright therefore held only the app entry script request, which kept the static loader on screen.
+- `slow-preview-notice-v1.png` (582 × 70, DPR 2): the status-bar notice during Foundry playback under CDP CPU throttling at 60×. High had already lowered itself to its 0.5 floor, and the notice appeared after about 2.2 seconds. The crop starts at CSS (1071, 733) and is 291 × 35. Orca has no CPU-throttling control, so it cannot produce the slow state. At 12× throttling, this M1 Pro still kept Foundry at 40 fps.
+- `simpler-options-v1.png` (552 × 456, DPR 2): the Options pane title and section list, CSS (86, 62), 276 × 228. Orca captured the same region, but its screenshots are in CSS pixels. Stretched to the note column, that 1× crop looked soft, so the retained image is a DPR 2 production-preview capture of the same region.
+
+Each crop was inspected in What's new at 1366 × 768, in both the startup announcement and the reopened panel, and at 390 × 844. The startup announcement shows the three images at 500 × 160, 500 × 62, and 500 × 160 CSS pixels. The reopened panel shows them 404 pixels wide. Text stays readable, and each sentence, alt text, and pictured state agree. Show me uses the existing `project.open` and `options.preferences` destinations. Before the images existed, the same build showed each alt text in place of the missing image, which is the image-failure path.
+
+## v0.0.20 release-note captures
+
+The `colorful-canvas-v1` entry has three highlights. Each image is a real crop from the local v0.0.20 `/ms/` production preview in Chromium 149.0.7827.55 at 1366 × 768 and DPR 2, after Guide -> Waving arm. The capture script found each region from the rendered pixels, not from fixed coordinates: the colored figure, the yellow hinge cores, and the violet path core.
+
+- `starter-colors-v1.png` (720 × 1040): the whole starter figure on Character at 83% zoom, the first zoom-out step at which the whole figure fits inside the canvas. The crop starts at CSS (523, 174) and is 360 × 520.
+- `bigger-joints-v1.png` (642 × 344): the neck, shoulder, chest, and elbow hinges on Character at 100%, CSS (542, 212), 321 × 172.
+- `cased-path-v1.png` (418 × 564): the cased path beside the raised arm and hand on Path at 100%, CSS (755, 130), 209 × 282. The head stays out of the crop.
+
+Orca 1.4.308 reported a device pixel ratio of 2 after its viewport was set to 1366 × 768 at scale 2, but its screenshot of the same preview was still 1366 × 768 pixels. A crop from it would be a 1× image, so, as for v0.0.19, the retained images are DPR 2 Playwright captures.
+
+Each crop was inspected in What's new at 1366 × 768, in both the startup announcement and the reopened panel, and at 390 × 844. The startup announcement fits each image in a 500 × 160 box. The reopened panel shows them at 404 × 582, 404 × 217, and 404 × 544, and the narrow layout uses 314 × 160 boxes with Continue still visible. The colors, hinge rings, and path bands stay readable, and each sentence, alt text, and pictured state agree. Show me uses the existing `character.drawPaint` destination, which opens Character with Draw & paint focused, and `path.draw`, which opens Path with Draw focused. No destination exists for joints, so that highlight has none. With the three image requests aborted, the panel showed each alt text in place of its image.
+
+The light workflow rail has no highlight. The rail is a tall column, and no crop that fits the note's landscape box shows it without the header and panes around it. It also gives students no new action.
 
 ## Capture implementation and limits
 
@@ -150,6 +174,6 @@ Production preview uses `VITE_BASE_PATH=/ms/` and a test-only public endpoint `h
 - Relevant existing workflow tests retain menu coverage, <1px context-help layout checks, Foundry/Design/Assembly renderer equality, and actual PDF/STL/SVG exports. Their baseline-stale labels, hidden export controls, and fixture counts were corrected in tests; the product was not changed to restore obsolete copy.
 - `bun run test:bundle-budget` passed on the final `/ms/` build: core JavaScript 187,114 compressed bytes against a 200,000-byte limit; initial shell 248,917 against 300,000. The capture encoder remains a lazy chunk; no new dependency was added.
 - `bun run build:tauri-frontend` checks the desktop frontend and its secret boundary. The two `notes stay read through` browser cases also passed with `VITE_BASE_PATH=./` and `PLAYWRIGHT_BASE_PATH=/` against this relative build.
-- `bunx wrangler@4.112.0 deploy --dry-run --env="" --config workers/feedback/wrangler.toml` validates the production Worker bundle and resource inventory without deploying it.
+- `bunx cf deploy --dry-run` in `workers/feedback/` validates the production Worker bundle and resource inventory without deploying it.
 
 Local artifacts and detailed execution logs are ignored under `artifacts/student-support/`; browser trace directories are temporary QA outputs. Release-note source, final cropped asset, tests, and the one-Worker configuration are repository changes. The existing frontend and public repository are reused; no paid resource, extra repository, storage service, queue, or per-report workflow was provisioned.

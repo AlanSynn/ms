@@ -27,7 +27,7 @@ const runtimeSurface = [
   read("components/shell/GettingStartedDialog.tsx"),
   read("components/stages/character/CharacterImportControls.tsx"),
   read("components/AppWorkspaceShell.tsx"),
-  read("hooks/useMotionSmithAppController.ts"),
+  read("hooks/useMotionCraftAppController.ts"),
 ].join("\n");
 
 assert.doesNotMatch(runtimeSurface, /Create from image|Get AI|onnx-input|onnx-cache-status/);

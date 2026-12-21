@@ -33,8 +33,11 @@ for (const file of assets) {
     throw new Error(`Unexpected deployment artifact: ${file}`);
   }
 }
-const html = readFileSync('dist/index.html', 'utf8');
-if (!html.includes('src="/assets/') || html.includes('src="/ms/assets/')) {
-  throw new Error('Cloudflare artifact must use the / base path.');
+const html = readFileSync('dist/app/index.html', 'utf8');
+if (!html.includes('src="/app/assets/') || html.includes('src="/ms/')) {
+  throw new Error('Cloudflare artifact must serve the app at /app/ under the / base path.');
+}
+if (!readFileSync('dist/index.html', 'utf8').includes('data-motioncraft-landing=')) {
+  throw new Error('Cloudflare artifact must serve the teacher landing page at /.');
 }
 console.log(`Cloudflare static artifact: ${assets.length} files; ${packageJson.version}; Bun ${bunVersion}.`);

@@ -1,8 +1,8 @@
-# MotionSmith
+# MotionCraft
 
-MotionSmith is a local-first browser/Tauri workbench for classroom automata projects. Students start from a working character or guided template, draw one visible motion path, fit a buildable mechanism, preview the automata, then export blueprint files and a step-by-step assembly guide.
+MotionCraft is a local-first browser/Tauri workbench for classroom automata projects. Students start from a working character or guided template, draw one visible motion path, fit a buildable mechanism, preview the automata, then export blueprint files and a step-by-step assembly guide.
 
-Live classroom web build: <https://alansynn.com/ms/>
+Classroom web build: <https://alansynn.com/ms/> is the teacher landing page, and the app opens at <https://alansynn.com/ms/app/>.
 
 ## Classroom flow
 
@@ -15,7 +15,7 @@ Live classroom web build: <https://alansynn.com/ms/>
 7. Generate local build files in **Blueprint**.
 8. Assemble from the Three-backed step view in **Assembly**.
 
-MotionSmith is static and local-first: no account, backend, cloud save, roster, dashboard, server inference, or server export job is required. Browser autosave, portable project snapshots, blueprint downloads, and assembly guidance stay on the device. The classroom build contains no image-recognition model or runtime, so school networks never download one.
+MotionCraft is static and local-first: no account, backend, cloud save, roster, dashboard, server inference, or server export job is required. Browser autosave, portable project snapshots, blueprint downloads, and assembly guidance stay on the device. The classroom build contains no image-recognition model or runtime, so school networks never download one.
 
 ## Current capabilities
 

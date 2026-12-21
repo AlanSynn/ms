@@ -52,7 +52,7 @@ Use **storybook robotics lab** rather than CAD:
 - paper/acrylic/toy-metal material presets;
 - glossy colored pinheads;
 - friendly labels and warning chips;
-- light MotionSmith background, not a dark grey 3D viewport.
+- light MotionCraft background, not a dark grey 3D viewport.
 
 ## 3. 3D as camera unlock
 
@@ -90,7 +90,7 @@ Viser is useful as a structural reference, not as a runtime to embed. Its public
 
 ### Copy these concepts
 
-| Viser concept | Evidence | MotionSmith adaptation |
+| Viser concept | Evidence | MotionCraft adaptation |
 | --- | --- | --- |
 | Hierarchical scene tree | Viser scene names like `/base_link/shoulder/wrist` define parent/child nodes; parent transforms affect children. | Use stable node paths such as `/character/right_arm/lower`, `/mechanism/m1/output`, `/labels/m1/warning`. |
 | Node handles | Viser handles expose position/orientation/visibility/remove/callback semantics. | Make a local `SceneNodeHandle`-like adapter for selection, visibility, transforms, labels, and undoable commands. |
@@ -105,10 +105,10 @@ Viser is useful as a structural reference, not as a runtime to embed. Its public
 - Python server model.
 - WebSocket/messagepack transport.
 - share URL/tunnel system.
-- Viser's OpenCV/robotics camera convention unless it is explicitly mapped to MotionSmith coordinates.
+- Viser's OpenCV/robotics camera convention unless it is explicitly mapped to MotionCraft coordinates.
 - R3F/Mantine/Zustand dependency stack as a package bundle.
 
-MotionSmith is a client-side React/Vite editor. Copy **scene graph discipline**, not Viser's deployment architecture.
+MotionCraft is a client-side React/Vite editor. Copy **scene graph discipline**, not Viser's deployment architecture.
 
 ## 5. Minimal dependency direction
 

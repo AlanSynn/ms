@@ -1,6 +1,6 @@
 # Novice Canva-Style UI Plan
 
-Goal: make MotionSmith feel like a guided design tool, not an engineering console.
+Goal: make MotionCraft feel like a guided design tool, not an engineering console.
 The user should understand the next action in 5 seconds: pick a template or
 character, draw a free path, choose a mechanism, export a blueprint.
 
@@ -10,7 +10,7 @@ paths, mechanisms, and blueprint output; no mock screens.
 
 ## Visual thesis
 
-A calm MotionSmith-style canvas studio: one large working canvas, one blue-violet primary action, plain-language helpers, and advanced controls hidden until needed.
+A calm MotionCraft-style canvas studio: one large working canvas, one blue-violet primary action, plain-language helpers, and advanced controls hidden until needed.
 
 - Reference: `https://alansynn.com/motionsmith/` for the light CHI/project-page palette and restrained editorial spacing.
 - Surface: white canvas, `#f7f8fb` soft background, `#e5e8f0` / `#d6dbe8` lines, restrained shadows.
@@ -251,7 +251,7 @@ become another screen, another canvas, or another source of project truth.
 
 **Job:** brand pause only.
 
-- Keep only MotionSmith mark, `Start`, and `Do not show again`.
+- Keep only MotionCraft mark, `Start`, and `Do not show again`.
 - If the splash auto-dismisses, it may open Getting Started; it must never skip
   straight into a fake tutorial or fake project.
 - Hide choice is local browser preference only.

@@ -95,6 +95,16 @@ const useAssemblyFoundryCamera = () => {
     event,
   ) => {
     if (event.button !== 0 && event.button !== 1 && event.button !== 2) return;
+    const active = orbitStartRef.current;
+    // One pointer moves the camera at a time; a second finger never restarts the gesture.
+    if (
+      active &&
+      active.pointerId !== event.pointerId &&
+      event.currentTarget.hasPointerCapture(active.pointerId)
+    ) {
+      event.preventDefault();
+      return;
+    }
     const mode: "orbit" | "zoom" | "pan" =
       event.shiftKey || event.button === 1
         ? "pan"

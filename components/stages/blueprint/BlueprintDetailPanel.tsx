@@ -5,7 +5,8 @@ import {
 } from "../../../utils/fabrication";
 import { referenceRecipeForType } from "../../../utils/mechanismReference";
 import { MECHANISM_TEMPLATE_LIBRARY } from "../../../utils/mechanismTemplates";
-import type { BuildPlanV1 } from "../../../utils/buildPlan";
+import { kitBuildMechanismId, type BuildPlanV1 } from "../../../utils/buildPlan";
+import { kitSpotLine } from "./kitSpot";
 
 export const BlueprintDetailPanel = ({
   project,
@@ -40,6 +41,19 @@ export const BlueprintDetailPanel = ({
   const selectedMotions = selectedBuildMechanism
     ? buildPlan.motions.filter(motion => motion.mechanismRefs.includes(selectedBuildMechanism.ref))
     : [];
+  // With an outside kit the spot is the kit's ground holes and kit-scale size; the kit parts are listed
+  // once, in the left pane, and a blocked kit build's fixes there too. Never MotionCraft's board spot,
+  // spacers or sheet size (docs/kit-pilot.md).
+  const kitProject = __MOTIONCRAFT_KIT_PILOT__ ? buildPlan.kitBuild : undefined;
+  const kitBlocked = Boolean(kitProject?.blockers.length);
+  const kitBuild = kitProject && !kitBlocked &&
+    selectedRecipe && kitBuildMechanismId(buildPlan) === selectedRecipe.mechanismId
+    ? kitProject
+    : undefined;
+  const pills = (selectedRecipe?.requiredParts ?? []).map(part => ({
+    key: `${selectedRecipe?.mechanismId}-${part.name}`,
+    label: `${fabricationPartDisplayLabel(part.name)} × ${part.quantity}`,
+  }));
 
   return (
     <section
@@ -48,16 +62,20 @@ export const BlueprintDetailPanel = ({
     >
       <div>
         <div className="section-title">Build spot</div>
-        <h3>{selectedRecipe ? recipeTitle(selectedRecipe) : "Board"}</h3>
+        <h3>{selectedRecipe ? recipeTitle(selectedRecipe) : kitProject ? kitProject.kit.name : "Board"}</h3>
       </div>
-      {selectedRecipe ? (
+      {kitBlocked ? null : selectedRecipe ? (
         <article
           className="assembly-recipe-card"
           data-testid={`blueprint-recipe-${selectedRecipe.mechanismId}`}
         >
-          <div className="font-bold text-slate-800">Board {boardLabel}</div>
+          {kitBuild ? (
+            <div className="font-bold text-slate-800" data-kit-pilot="spot">{kitSpotLine(kitBuild)}</div>
+          ) : (
+            <div className="font-bold text-slate-800">Board {boardLabel}</div>
+          )}
           <div className="mt-1 text-sm text-slate-600">
-            {selectedMotions.map(motion => `${motion.label} / ${motion.id}`).join(", ") || "No motion assigned"}
+            {selectedMotions.map(motion => motion.label).join(", ") || "No motion assigned"}
           </div>
           {selectedSensemaking && (
             <div
@@ -72,28 +90,31 @@ export const BlueprintDetailPanel = ({
               <strong>{selectedSensemaking.directTranslation}</strong>
             </div>
           )}
-          <div className="mt-3 flex flex-wrap gap-2">
-            {selectedRecipe.requiredParts.slice(0, 4).map((part) => (
-              <span
-                className="blueprint-pill"
-                key={`${selectedRecipe.mechanismId}-${part.name}`}
+          {!kitBuild && (
+            <>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {pills.slice(0, 4).map((pill) => (
+                  <span className="blueprint-pill" key={pill.key}>
+                    {pill.label}
+                  </span>
+                ))}
+                {pills.length > 4 && (
+                  <span className="blueprint-pill">+{pills.length - 4}</span>
+                )}
+              </div>
+              <div
+                className="mt-3 rounded-2xl bg-slate-100 p-3 text-sm font-bold text-slate-700"
+                data-testid="blueprint-stack-summary"
               >
-                {fabricationPartDisplayLabel(part.name)} × {part.quantity}
-              </span>
-            ))}
-            {selectedRecipe.requiredParts.length > 4 && (
-              <span className="blueprint-pill">+{selectedRecipe.requiredParts.length - 4}</span>
-            )}
-          </div>
-          <div
-            className="mt-3 rounded-2xl bg-slate-100 p-3 text-sm font-bold text-slate-700"
-            data-testid="blueprint-stack-summary"
-          >
-            {requiredPartCount} parts · Board {boardLabel}
-          </div>
+                {`${requiredPartCount} parts · Board ${boardLabel}`}
+              </div>
+            </>
+          )}
           {selectedBuildMechanism && (
-            <div className="mt-3 text-xs font-bold text-slate-500" data-testid="blueprint-geometry-summary">
-              12 x 12 in / 100% scale / {selectedBuildMechanism.geometry.points.length} pivots / {selectedBuildMechanism.geometry.signature}
+            <div className="mt-3 text-xs font-bold text-slate-500" data-testid="blueprint-geometry-summary" data-geometry-signature={selectedBuildMechanism.geometry.signature}>
+              {kitBuild
+                ? `${kitBuild.buildSizeMm.width} × ${kitBuild.buildSizeMm.height} mm / ${Math.round(kitBuild.scale * 100)}% scale / ${selectedBuildMechanism.geometry.points.length} pivots`
+                : `12 x 12 in / 100% scale / ${selectedBuildMechanism.geometry.points.length} pivots`}
             </div>
           )}
           {selectedRecipe.warnings.length ? (
@@ -108,7 +129,7 @@ export const BlueprintDetailPanel = ({
         <div className="warning">Add a mechanism.</div>
       )}
       {packageReady && (
-        <div className="rounded-2xl bg-white p-3 text-sm text-slate-600 shadow-sm">
+        <div className="rounded-2xl border bg-white p-3 text-sm text-slate-600">
           Blueprint PDF ready · {recipes.length} mechanism
           {recipes.length === 1 ? "" : "s"}
         </div>

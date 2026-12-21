@@ -14,6 +14,7 @@ import { isMechanismTypeEnabled } from "../utils/mechanismTemplates";
 import { DEFAULT_CANVAS_VIEWPORT } from "../utils/viewport";
 import { classroomAssessmentKeyFromSearch } from "../utils/classroomContent";
 import { workflowStatusFor } from "../utils/workflowStatus";
+import { useKitMechanismCheck } from "./useKitMechanismCheck";
 import { createStageNavigator } from "../utils/appStageNavigation";
 import { buildAppStageRouterProps } from "../utils/appStageRouterProps";
 import { useAppCharacterImportActions } from "./useAppCharacterImportActions";
@@ -27,12 +28,14 @@ import { useStudentSupport } from "./useStudentSupport";
 import { useReleaseNotes } from "./useReleaseNotes";
 import { useUpdateCheck } from "./useUpdateCheck";
 import { useStartupFlow } from "./useStartupFlow";
+import { startupLessonFromSearch } from "../utils/startupFlow";
 import { playableMotionPaths } from "../utils/motion";
 import type { FoundryCamera } from "../utils/foundryCamera";
 import { useProjectAutosave } from "./useProjectAutosave";
 import { useColdAutosaveRecovery } from "./useColdAutosaveRecovery";
 import { useProjectHistory } from "./useProjectHistory";
 import { useProjectVersions } from './useProjectVersions';
+import { useClassSpace } from "../components/classSpace/ClassSpaceSlot";
 import { useWorkspacePlaybackLoop } from "./useWorkspacePlaybackLoop";
 import { useWorkspacePlayerDock } from "./useWorkspacePlayerDock";
 import {
@@ -50,7 +53,7 @@ const ENABLED_GUIDED_LESSONS = CLASSROOM_LESSONS.filter((lesson) =>
 
 type FoundryState = MechanismConfig;
 
-export const useMotionSmithAppController = (): AppWorkspaceShellProps => {
+export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
   const {
     project,
     setProject,
@@ -62,7 +65,12 @@ export const useMotionSmithAppController = (): AppWorkspaceShellProps => {
   const notes = useReleaseNotes();
   const updateCheck = useUpdateCheck();
   const startup = useStartupFlow(notes.hasNew);
-  const { showGettingStarted, setShowGettingStarted } = startup;
+  // A `?lesson=` link (the landing page's example cards) opens that guide in
+  // place of Getting Started; Getting Started waits until the link is decided.
+  const [linkedLesson, setLinkedLesson] = useState(() => typeof window === "undefined" ? undefined
+    : startupLessonFromSearch(window.location.search, ENABLED_GUIDED_LESSONS.map((lesson) => lesson.id)));
+  const showGettingStarted = startup.showGettingStarted && !linkedLesson;
+  const { setShowGettingStarted } = startup;
   const [stage, setStage] = useState<AppStage>("project");
   const [angle, setAngle] = useState(0);
   const playbackClockRef = useRef<PlaybackClock | null>(null);
@@ -75,7 +83,6 @@ export const useMotionSmithAppController = (): AppWorkspaceShellProps => {
   const [showTrace, setShowTrace] = useState(true);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
-  const modalOpen = startup.booting || startup.showAnnouncement || showGettingStarted || showShortcuts || showAbout;
   const [foundry, setFoundry] = useState<FoundryState>(() =>
     createDefaultMechanism("4bar", "foundry-preview"),
   );
@@ -198,6 +205,10 @@ export const useMotionSmithAppController = (): AppWorkspaceShellProps => {
     characterImportProgress,
     projectDecision: autosaveRecovery.decision,
   });
+  // The opt-in class space (docs/class-space.md); builds without it compile all of this away.
+  const classSpace = __MOTIONCRAFT_CLASS_SPACE__ ? useClassSpace({ project, stage, versions, startup, importProject }) : undefined;
+  let modalOpen = startup.booting || startup.showAnnouncement || showGettingStarted || showShortcuts || showAbout;
+  if (__MOTIONCRAFT_CLASS_SPACE__) modalOpen ||= Boolean(classSpace?.modal);
   const activeClassroomLesson = classroomLessonById(
     project.metadata.classroomLessonId,
   );
@@ -271,11 +282,16 @@ export const useMotionSmithAppController = (): AppWorkspaceShellProps => {
       openWhatsNew: () => support.open('whatsNew'),
     });
   currentOnlySaveRef.current = commandHandlers['project.saveCurrentOnly'];
+  const lessonLinkStarted = useRef(false);
+  useEffect(() => {
+    if (!linkedLesson || lessonLinkStarted.current || startup.booting || startup.showAnnouncement || autosaveRecovery.pending) return;
+    lessonLinkStarted.current = true;
+    const settle = () => setLinkedLesson(undefined);
+    // A browser backup stays the student's choice: Getting Started offers it beside Guide.
+    if (!recoveryCandidate && !autosaveRecovery.decision.isAuthorized()) void openClassroomLesson(linkedLesson).finally(settle);
+    else settle();
+  }, [linkedLesson, startup.booting, startup.showAnnouncement, autosaveRecovery.pending, recoveryCandidate]);
   useAppCommandBindings({ commandHandlers, disabled: modalOpen || !!support.surface || Boolean(versions.view.preview) });
-  const themeClass =
-    project.settings.theme === "dark"
-      ? "bg-slate-950 text-slate-100"
-      : "bg-slate-50 text-slate-950";
   const editorStage: AppStage = stage;
   const closeGettingStarted = () => {
     setShowGettingStarted(false);
@@ -309,12 +325,15 @@ export const useMotionSmithAppController = (): AppWorkspaceShellProps => {
 
   const stageLabel =
     STAGES.find((item) => item.id === editorStage)?.label ?? editorStage;
+  const kitCheck = useKitMechanismCheck(Boolean(project.settings.physicalKit.buildKit));
   const workflowStatus = workflowStatusFor(
     editorStage,
     stageLabel,
     project,
     selectedSceneObject ?? selectedPart,
     selectedPath,
+    foundry,
+    kitCheck,
   );
 
   const stageRouterProps: AppStageRouterProps = buildAppStageRouterProps({
@@ -393,7 +412,6 @@ export const useMotionSmithAppController = (): AppWorkspaceShellProps => {
 
   return {
     support,
-    themeClass,
     appShellRef,
     projectInputRef,
     project,
@@ -406,6 +424,9 @@ export const useMotionSmithAppController = (): AppWorkspaceShellProps => {
     workflowStatus,
     commandStatus,
     updateCheck,
+    onUseFastPreview: () =>
+      dispatch({ type: "update_settings", settings: { performancePreset: "fast" } }),
+    onCommandStatus: setCommandStatus,
     booting: startup.booting,
     recoveryCandidate,
     showGettingStarted,

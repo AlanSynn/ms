@@ -8,10 +8,12 @@ const LazyClassroomExampleVideo = lazy(async () => ({
 
 export const DeferredClassroomExampleVideo = ({
   example,
+  showQuestion,
 }: {
   example?: ClassroomMechanismUseExample;
+  showQuestion?: boolean;
 }) => (
   <Suspense fallback={null}>
-    <LazyClassroomExampleVideo example={example} />
+    <LazyClassroomExampleVideo example={example} showQuestion={showQuestion} />
   </Suspense>
 );

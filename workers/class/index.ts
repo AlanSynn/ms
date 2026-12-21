@@ -1,0 +1,190 @@
+// The class space Worker (docs/class-space.md): same-origin API under
+// `<site base>api/`, one D1 database, one R2 bucket, and a cleanup every ten minutes.
+import { CLASS_API_HEADER, CLASS_LIMITS, CLASS_TIMES, ClassInputError, parseJoinRequest, type JoinResponse, type SessionResponse } from '../../shared/classProtocol';
+import { hmacHex } from './crypto';
+import { finishTeacherLogin, startTeacherLogin } from './google';
+import { clearCookie, fail, isLocalHost, json, readJson, setCookie, splitList, type Ctx } from './http';
+import { defaultDeps, type ClassDeps, type ClassEnv } from './platform';
+import {
+  commitVersion, createProject, createShare, getAsset, getProject, getSnapshot, getVersion, listProjects, listVersions,
+  missingAssets, putAsset, releaseLease, takeLease,
+} from './projects';
+import { runRetention } from './retention';
+import { createSession, endSession, GROUP_COOKIE, readGroupSession, readTeacherSession } from './sessions';
+import { readShare, readShareAsset, readShareSnapshot } from './shares';
+import { groupProjects, OPEN_CLASS_TEACHER, projectSummary, utcDay } from './store';
+import {
+  addGroup, classDetail, codeHash, createClass, deleteClass, deleteGroup, deleteTeacher, listClasses, newCard, patchClass, renameGroup,
+  restoreVersion, revokeShare, signOutClass, teacherLogout, teacherMe,
+} from './teacher';
+
+export type { ClassEnv } from './platform';
+
+const configured = (env: ClassEnv) =>
+  typeof env.CLASS_SECRET === 'string' && env.CLASS_SECRET.length >= 32 && !!env.DB && !!env.BUCKET &&
+  typeof env.GOOGLE_CLIENT_ID === 'string' && typeof env.GOOGLE_CLIENT_SECRET === 'string' &&
+  typeof env.JOIN_RATE_LIMITER?.limit === 'function' && typeof env.AUTH_RATE_LIMITER?.limit === 'function' &&
+  typeof env.API_RATE_LIMITER?.limit === 'function';
+
+const join = async (ctx: Ctx) => {
+  const request = parseJoinRequest(await readJson(ctx.request, CLASS_LIMITS.jsonBodyBytes));
+  const group = await ctx.env.DB.prepare(`SELECT g.id, g.name, g.card_round, c.id AS class_id, c.name AS class_name, c.share_outside
+    FROM groups g JOIN classes c ON c.id = g.class_id AND c.archived_at IS NULL AND c.deleted_at IS NULL AND c.delete_after > ?
+    ${OPEN_CLASS_TEACHER}
+    WHERE g.code_hash = ?`).bind(ctx.deps.now, await codeHash(ctx.env.CLASS_SECRET, request.code))
+    .first<{ id: string; name: string; card_round: number; class_id: string; class_name: string; share_outside: number }>();
+  if (!group) return fail('code_not_found', 'Check the code on your group card.', 404);
+  // Joining replaces this browser's earlier group session.
+  const previous = await readGroupSession(ctx);
+  if (previous) await endSession(ctx, previous.tokenHash);
+  const lifetimeMs = request.remember ? CLASS_TIMES.rememberedGroupSessionMs : CLASS_TIMES.groupSessionMs;
+  const token = await createSession(ctx, {
+    kind: 'group', subjectId: group.id, classId: group.class_id, cardRound: Number(group.card_round), deviceKind: request.deviceKind, lifetimeMs,
+  });
+  const body: JoinResponse = {
+    group: {
+      classId: group.class_id, className: group.class_name, groupId: group.id, groupName: group.name,
+      shareOutside: Number(group.share_outside) === 1, expiresAt: ctx.deps.now + lifetimeMs,
+    },
+    projects: (await groupProjects(ctx.env.DB, group.id)).map(row => projectSummary(row, ctx.deps.now)),
+  };
+  // Without Stay signed in, the cookie also ends when the browser closes.
+  return json(body, 200, {}, [setCookie(ctx, GROUP_COOKIE, token, request.remember ? lifetimeMs / 1000 : undefined)]);
+};
+
+const session = async (ctx: Ctx) => {
+  const [group, teacher] = await Promise.all([readGroupSession(ctx), readTeacherSession(ctx)]);
+  const body: SessionResponse = {
+    group: group ? { classId: group.classId, className: group.className, groupId: group.groupId, groupName: group.groupName, shareOutside: group.shareOutside, expiresAt: group.expiresAt } : null,
+    teacher: teacher ? { id: teacher.id, name: teacher.name, email: teacher.email } : null,
+  };
+  return json(body);
+};
+
+const leave = async (ctx: Ctx) => {
+  const group = await readGroupSession(ctx);
+  if (group) await endSession(ctx, group.tokenHash);
+  return json({}, 200, {}, [clearCookie(ctx, GROUP_COOKIE)]);
+};
+
+type Route = (ctx: Ctx, ...params: string[]) => Promise<Response>;
+const ROUTES: [method: string, pattern: string, route: Route][] = [
+  ['POST', '/join', join],
+  ['GET', '/session', session],
+  ['POST', '/leave', leave],
+  ['GET', '/projects', listProjects],
+  ['POST', '/projects', createProject],
+  ['GET', '/projects/:id', getProject],
+  ['POST', '/projects/:id/assets/missing', missingAssets],
+  ['PUT', '/projects/:id/assets/:sha', putAsset],
+  ['GET', '/projects/:id/assets/:sha', getAsset],
+  ['POST', '/projects/:id/versions', commitVersion],
+  ['GET', '/projects/:id/versions', listVersions],
+  ['GET', '/projects/:id/versions/:vid', getVersion],
+  ['GET', '/projects/:id/versions/:vid/snapshot', getSnapshot],
+  ['POST', '/projects/:id/lease', takeLease],
+  ['DELETE', '/projects/:id/lease', releaseLease],
+  ['POST', '/projects/:id/shares', createShare],
+  ['GET', '/shares/:token', readShare],
+  ['GET', '/shares/:token/snapshot', readShareSnapshot],
+  ['GET', '/shares/:token/assets/:sha', readShareAsset],
+  ['GET', '/teacher/login', startTeacherLogin],
+  ['GET', '/teacher/callback', finishTeacherLogin],
+  ['POST', '/teacher/logout', teacherLogout],
+  ['GET', '/teacher/me', teacherMe],
+  ['DELETE', '/teacher/me', deleteTeacher],
+  ['GET', '/teacher/classes', listClasses],
+  ['POST', '/teacher/classes', createClass],
+  ['GET', '/teacher/classes/:id', classDetail],
+  ['PATCH', '/teacher/classes/:id', patchClass],
+  ['DELETE', '/teacher/classes/:id', deleteClass],
+  ['POST', '/teacher/classes/:id/groups', addGroup],
+  ['POST', '/teacher/classes/:id/sign-out', signOutClass],
+  ['PATCH', '/teacher/groups/:id', renameGroup],
+  ['DELETE', '/teacher/groups/:id', deleteGroup],
+  ['POST', '/teacher/groups/:id/card', newCard],
+  ['POST', '/teacher/projects/:id/restore', restoreVersion],
+  ['DELETE', '/teacher/shares/:id', revokeShare],
+];
+
+const match = (pattern: string, path: string): string[] | null => {
+  const expected = pattern.split('/');
+  const actual = path.split('/');
+  if (expected.length !== actual.length) return null;
+  const params: string[] = [];
+  for (let index = 0; index < expected.length; index++) {
+    if (expected[index].startsWith(':')) {
+      if (!actual[index] || actual[index].length > 128) return null;
+      params.push(actual[index]);
+    } else if (expected[index] !== actual[index]) return null;
+  }
+  return params;
+};
+
+/** The two OAuth redirects are top-level navigations; every other route needs the class header. */
+const NAVIGATIONS = new Set(['/teacher/login', '/teacher/callback']);
+
+export async function handleClass(request: Request, env: ClassEnv, deps: ClassDeps = defaultDeps()): Promise<Response> {
+  const url = new URL(request.url);
+  const prefix = splitList(env.API_PREFIXES || '/ms/api,/api').find(item => url.pathname.startsWith(`${item}/`));
+  if (!prefix) return fail('not_found', 'Not found.', 404);
+  const ctx: Ctx = {
+    env, deps, request, url, prefix, siteBase: prefix.replace(/api$/, ''), path: url.pathname.slice(prefix.length),
+    secure: url.protocol === 'https:' || !isLocalHost(url.hostname),
+  };
+  if (!configured(env)) return fail('not_configured', 'The class space is not set up yet.', 503);
+  const navigation = request.method === 'GET' && NAVIGATIONS.has(ctx.path);
+  if (!navigation) {
+    if (request.headers.get(CLASS_API_HEADER) !== '1') return fail('forbidden', 'Open this from MotionCraft.', 403);
+    const origin = request.headers.get('Origin');
+    if (origin !== null && !splitList(env.ALLOWED_ORIGINS).includes(origin)) return fail('origin_denied', 'Open this from MotionCraft.', 403);
+  }
+  const found = ROUTES.map(([method, pattern, route]) => ({ method, route, params: match(pattern, ctx.path) }))
+    .filter(item => item.params);
+  if (!found.length) return fail('not_found', 'Not found.', 404);
+  const route = found.find(item => item.method === request.method);
+  if (!route) return fail('bad_request', 'Not available.', 405);
+  try {
+    // An HMAC of the address and the UTC day: a rate key, never stored or logged.
+    const address = rateAddress(request.headers.get('CF-Connecting-IP') || 'local-development');
+    const key = await hmacHex(env.CLASS_SECRET, 'rate', `${utcDay(deps.now)}:${address}`);
+    const limiter = ctx.path === '/join' ? env.JOIN_RATE_LIMITER : navigation ? env.AUTH_RATE_LIMITER : env.API_RATE_LIMITER;
+    if (!(await limiter.limit({ key })).success) return fail('rate_limited', 'Wait a minute, then try again.', 429, {}, 60);
+    return await route.route(ctx, ...route.params!);
+  } catch (error) {
+    if (error instanceof ClassInputError) return fail(error.code, error.message, error.status);
+    return fail('unavailable', 'The class space is not answering. Your work is kept on this computer.', 503);
+  }
+}
+
+/** D1 queries and R2 calls per cleanup run: 40 by default, under the Free plan's 50 per invocation (docs/class-space.md, Cost). */
+export const cleanupCalls = (env: Pick<ClassEnv, 'CLEANUP_CALLS'>) => {
+  const calls = Number(env.CLEANUP_CALLS);
+  return Number.isInteger(calls) && calls >= 20 && calls <= 900 ? calls : 40;
+};
+
+/**
+ * The address a rate limit counts under: an IPv4 address whole, and an IPv6 address by its /64
+ * network, which one client holds whole, so changing addresses inside it changes nothing.
+ */
+export const rateAddress = (address: string) => {
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(address);
+  if (mapped) return mapped[1];
+  if (!address.includes(':')) return address;
+  const halves = address.toLowerCase().split('::');
+  if (halves.length > 2) return address;
+  const groups = (half: string | undefined) => (half ? half.split(':') : []);
+  const head = groups(halves[0]);
+  const tail = groups(halves[1]);
+  const full = halves.length === 2 ? [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail] : head;
+  if (full.length < 4 || full.slice(0, 4).some(group => !/^[0-9a-f]{1,4}$/.test(group))) return address;
+  return `${full.slice(0, 4).map(group => group.replace(/^0+(?=.)/, '')).join(':')}::/64`;
+};
+
+export default {
+  fetch: (request: Request, env: ClassEnv, context: { waitUntil(promise: Promise<unknown>): void }) =>
+    handleClass(request, env, defaultDeps(promise => context.waitUntil(promise))),
+  scheduled: (_controller: unknown, env: ClassEnv, context: { waitUntil(promise: Promise<unknown>): void }) => {
+    context.waitUntil(runRetention(env, Date.now(), cleanupCalls(env)));
+  },
+};

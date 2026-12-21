@@ -81,6 +81,22 @@ const mechanismPlaybackStepsFromBuildPlan = (
   stack: step.stack.map(({ ref: _ref, partRef: _partRef, ...item }) => item),
 }));
 
+/** The Character (or Objects) steps of a build plan: what the Character mode shows. */
+const characterAssemblyForBuildPlan = (buildPlan: BuildPlanV1) => {
+  const characterBuildSteps = [
+    ...buildPlanSectionSteps(buildPlan, buildPlan.character.id),
+    ...buildPlanSectionSteps(buildPlan, buildPlan.objects.id),
+  ].map((step, index) => ({ ...step, index: index + 1 }));
+  const characterAssemblyPlan = characterAssemblyPlanFromBuildPlan(
+    buildPlan,
+    characterBuildSteps,
+  );
+  const hasCharacterAssembly =
+    characterAssemblyPlan.parts.length > 0 &&
+    characterAssemblyPlan.steps.length > 0;
+  return { characterBuildSteps, characterAssemblyPlan, hasCharacterAssembly };
+};
+
 export type AssemblyGuideStepSelection = {
   currentStep?: AssemblyPlaybackStep;
   currentCharacterStep?: CharacterAssemblyStep;
@@ -119,17 +135,8 @@ export const prepareAssemblyGuideModel = ({
         (mechanism) => mechanism.sourceMechanismId === selectedRecipe.mechanismId,
       )
     : undefined;
-  const characterBuildSteps = [
-    ...buildPlanSectionSteps(buildPlan, buildPlan.character.id),
-    ...buildPlanSectionSteps(buildPlan, buildPlan.objects.id),
-  ].map((step, index) => ({ ...step, index: index + 1 }));
-  const characterAssemblyPlan = characterAssemblyPlanFromBuildPlan(
-    buildPlan,
-    characterBuildSteps,
-  );
-  const hasCharacterAssembly =
-    characterAssemblyPlan.parts.length > 0 &&
-    characterAssemblyPlan.steps.length > 0;
+  const { characterBuildSteps, characterAssemblyPlan, hasCharacterAssembly } =
+    characterAssemblyForBuildPlan(buildPlan);
   const activeAssemblyMode: AssemblyGuideMode =
     assemblyMode === "character" && hasCharacterAssembly
       ? "character"

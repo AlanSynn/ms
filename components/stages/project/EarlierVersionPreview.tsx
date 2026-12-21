@@ -1,5 +1,5 @@
 import { Pause, Play, RotateCcw } from 'lucide-react';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CanvasViewport, ProjectState } from '../../../types';
 import type { PlaybackClock } from '../../../runtime/playback/externalPlaybackClock';
 import { createPlaybackClock } from '../../../runtime/playback/externalPlaybackClock';
@@ -17,9 +17,11 @@ const ProjectWorkingPreview = lazy(async () => ({
 const TWO_PI = Math.PI * 2;
 
 export type EarlierVersionPreviewProps = {
-  preview: NonNullable<ProjectVersionsView['preview']>;
+  preview: { project: ProjectState; entry: Pick<NonNullable<ProjectVersionsView['preview']>['entry'], 'id' | 'createdAt' | 'name' | 'description'> };
   onRestore: () => void;
   onBack: () => void;
+  /** A class share link reuses this read-only view with its own words. */
+  labels?: { heading: string; action: string; actionTitle: string; actionIcon: ReactNode; back: string };
 };
 
 const initialPreviewCamera = (): FoundryCamera => ({
@@ -43,7 +45,7 @@ const previewAdvance = (
   previousPhase,
 )) % TWO_PI;
 
-export const EarlierVersionPreview = ({ preview, onRestore, onBack }: EarlierVersionPreviewProps) => {
+export const EarlierVersionPreview = ({ preview, onRestore, onBack, labels }: EarlierVersionPreviewProps) => {
   // Archived snapshots carry the preset saved at capture time; the preview
   // renders with the session's presentation preset instead.
   const project = withSessionPerformance(preview.project);
@@ -190,7 +192,7 @@ export const EarlierVersionPreview = ({ preview, onRestore, onBack }: EarlierVer
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
-          <strong className="block text-sm text-slate-800" data-testid="earlier-version-viewing">Viewing earlier version</strong>
+          <strong className="block text-sm text-slate-800" data-testid="earlier-version-viewing">{labels?.heading ?? 'Viewing earlier version'}</strong>
           <span className="block text-xs text-slate-500" title={timestamp}>{previewName}</span>
         </div>
         <span className="status-chip">Read-only</span>
@@ -222,17 +224,17 @@ export const EarlierVersionPreview = ({ preview, onRestore, onBack }: EarlierVer
       </div>
       <div className="mt-2 flex flex-wrap justify-end gap-2">
         <button type="button" className="btn-secondary" onClick={backToCurrent} data-testid="earlier-version-back">
-          Back to current
+          {labels?.back ?? 'Back to current'}
         </button>
         <button
           type="button"
           className="btn-primary"
           onClick={restore}
-          title="Restore this version. Your current work will be kept."
-          aria-label="Restore this version. Your current work will be kept."
+          title={labels?.actionTitle ?? 'Restore this version. Your current work will be kept.'}
+          aria-label={labels?.actionTitle ?? 'Restore this version. Your current work will be kept.'}
           data-testid="earlier-version-restore"
         >
-          <RotateCcw size={14} aria-hidden="true" /> Restore
+          {labels ? <>{labels.actionIcon} {labels.action}</> : <><RotateCcw size={14} aria-hidden="true" /> Restore</>}
         </button>
       </div>
     </div>

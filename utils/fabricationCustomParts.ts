@@ -8,7 +8,8 @@ import {
 import { SCENE_PX_PER_MM } from './coordinates';
 import { buildCharacterPrintLayout } from './fabricationCharacterPrintLayout';
 import { svgNumber } from './numberFormat';
-import { fabricablePartOutlinePoints, partLandmarkLocalPoints, partOutlineBounds, pointInsideOutline } from './partGeometry';
+import { fabricablePartOutlinePoints, partLandmarkLocalPoints, partOutlineBounds } from './partGeometry';
+import { pointInsideOutline } from './outlineContainment';
 import { projectContentFingerprint } from './projectSerialization';
 import { characterFabricationHoles } from './characterFabricationHoles';
 import { characterFabricationOutlineIssues } from './fabricationOutlineIssues';
@@ -27,7 +28,7 @@ export const makeCustomPartsSvg = (project: ProjectState) => {
         const y = pageY(pageIndex);
         return `<g data-character-sheet-page="${pageIndex + 1}">
 <rect x="6" y="${svgNumber(y + 6)}" width="${svgNumber(kit.sheetWidthMm - 12)}" height="${svgNumber(kit.sheetHeightMm - 12)}" rx="6" fill="none" stroke="#dbe3f0" stroke-width="0.5"/>
-<text x="10" y="${svgNumber(y + 12)}" font-family="Inter,Arial" font-size="5" font-weight="900" fill="#172033">MotionSmith character cut sheet</text>
+<text x="10" y="${svgNumber(y + 12)}" font-family="Inter,Arial" font-size="5" font-weight="900" fill="#172033">MotionCraft character cut sheet</text>
 <text x="${svgNumber(kit.sheetWidthMm - 38)}" y="${svgNumber(y + 12)}" font-family="Inter,Arial" font-size="3.4" font-weight="800" fill="#64748b">Page ${pageIndex + 1}/${layout.pageCount}</text>
 <text x="10" y="${svgNumber(y + kit.sheetHeightMm - 8)}" font-family="Inter,Arial" font-size="3.4" font-weight="700" fill="#64748b">${layout.parts.filter(part => part.pageIndex === pageIndex).length} parts · ${kit.holeDiameterMm}mm holes · ${layout.partPaddingMm}mm spacing</text>
 </g>`;
@@ -232,6 +233,17 @@ export const buildPlanCharacterPrintLayout = (plan: BuildPlanV1) => {
     const partPaddingMm = 4;
     const kit = plan.profile;
     const pins = [...plan.character.fixedPins, ...plan.character.freePivots];
+    // A kit build is the whole design at the kit's scale, so its character pieces are too, with holes for its pins;
+    // a part pinned to the ground beam also gets holes over its beam holes (kitBuild.characterPins).
+    const kitBuild = plan.kitBuild && plan.kitBuild.scale > 0 && plan.kitBuild.pinHoleMm > 0 ? plan.kitBuild : undefined;
+    const beamHolesOf = (partId: string): Point[] => (kitBuild?.characterPins ?? [])
+        .filter(pin => pin.partId === partId && pin.groundHole !== undefined)
+        .map(pin => ({ x: (pin.xMm / kitBuild!.scale) * SCENE_PX_PER_MM, y: (pin.yMm / kitBuild!.scale) * SCENE_PX_PER_MM }));
+    const withBeamHoles = (partId: string, design: Point[]) => {
+        // A beam hole on a design hole is that hole: one hole, not two overlapping ones.
+        const sameHole = ((kitBuild?.pinHoleMm ?? 0) / (kitBuild?.scale || 1)) * SCENE_PX_PER_MM;
+        return [...design, ...beamHolesOf(partId).filter(hole => design.every(point => Math.hypot(point.x - hole.x, point.y - hole.y) >= sameHole))];
+    };
     const rawParts = [...plan.character.parts, ...(plan.objects?.parts ?? [])].flatMap(part => {
         if (part.outline.length < 3) return [];
         const toRawMm = (point: Point) => ({
@@ -242,9 +254,9 @@ export const buildPlanCharacterPrintLayout = (plan: BuildPlanV1) => {
         return [{
             part,
             outlineRawMm,
-            holeRawMm: pins
+            holeRawMm: withBeamHoles('sourcePartId' in part ? part.sourcePartId : '', pins
                 .filter(pin => 'sourcePartId' in part && pin.partIds.includes(part.sourcePartId))
-                .map(pin => toRawMm(pin.scene)),
+                .map(pin => pin.scene)).map(toRawMm),
             bounds: buildPlanPrintBounds(outlineRawMm)
         }];
     });
@@ -302,15 +314,15 @@ export const buildPlanCharacterPrintLayout = (plan: BuildPlanV1) => {
         }
         return packed;
     };
-    const scale = 1;
+    const scale = kitBuild?.scale ?? 1;
     const parts = packAtScale(scale);
-    if (!parts) throw new Error('Character part exceeds the printable Letter area at 100% scale.');
+    if (!parts) throw new Error(`Character part exceeds the printable Letter area at ${Math.round(scale * 100)}% scale.`);
     return {
         parts,
         pageCount: Math.max(1, parts.reduce((count, part) => Math.max(count, part.pageIndex + 1), 1)),
         scale,
         partPaddingMm,
-        holeRadiusMm: Math.max(0.5, (kit.holeDiameterMm / 2) * scale)
+        holeRadiusMm: kitBuild ? kitBuild.pinHoleMm / 2 : Math.max(0.5, (kit.holeDiameterMm / 2) * scale)
     };
 };
 
@@ -334,7 +346,7 @@ export const makeCharacterTemplatePdfPageContentsFromBuildPlan = (
         const sheetParts = layout.parts.filter(item => item.pageIndex === pageIndex);
         const holeLabel = sheetParts.some(item => item.holeMm.length) ? ` / ${kit.holeDiameterMm} mm holes` : '';
         const commands: string[] = [
-            `BT /F1 14 Tf ${num(page.margin)} ${num(page.height - 32)} Td (${pdfText(options.painted ? 'MotionSmith painted cut sheets' : 'MotionSmith character cut sheet')}) Tj ET`,
+            `BT /F1 14 Tf ${num(page.margin)} ${num(page.height - 32)} Td (${pdfText(options.painted ? 'MotionCraft painted cut sheets' : 'MotionCraft character cut sheet')}) Tj ET`,
             `BT /F1 8 Tf ${num(page.margin)} ${num(page.height - 48)} Td (${pdfText(plan.projectName)}) Tj ET`,
             `BT /F1 7 Tf ${num(page.margin)} ${num(page.height - 61)} Td (${pdfText(`Sheet ${pageIndex + 1} of ${layout.pageCount} / Print at 100% scale${holeLabel}`)}) Tj ET`,
             `0.86 0.89 0.94 RG 0.5 w ${num(border.x)} ${num(border.y)} ${num(border.width)} ${num(border.height)} re S`

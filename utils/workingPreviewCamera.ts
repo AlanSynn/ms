@@ -3,7 +3,8 @@ import type { FoundryCamera } from './foundryCamera';
 import type { CanvasViewport } from '../types';
 import { MIN_CANVAS_ZOOM, MAX_CANVAS_ZOOM } from './viewport';
 
-export type WorkingPreviewFit = { id: number; scope: 'content' | 'scene' };
+/** content: the character and paths; scene: everything plus the board; mechanism: Foundry's mechanism and its path lines. */
+export type WorkingPreviewFit = { id: number; scope: 'content' | 'scene' | 'mechanism' };
 export type WorkingPreviewFrame = { left: number; right: number; top: number; bottom: number };
 
 // Camera framing is the only reader of these rectangles; no observer or frame loop.
@@ -11,8 +12,9 @@ export const workingPreviewFrame = (host: HTMLElement): WorkingPreviewFrame => {
   const rect = host.getBoundingClientRect();
   let top = rect.top + 12, bottom = rect.bottom - 12;
   const root = host.closest('.canvas-workspace');
+  // Every control that floats over the canvas: Fit frames the scene in the space they leave free.
   const overlays = Array.from(root?.querySelectorAll<HTMLElement>(
-    '.foundry-camera-hud, .three-puppet-view-toolbar, [aria-label="Project framing"]',
+    '.foundry-camera-hud, .three-puppet-view-toolbar, [aria-label="Project framing"], .foundry-sim-badge, .foundry-playback-hud, .foundry-motion-warning',
   ) ?? []);
   const player = host.ownerDocument.querySelector<HTMLElement>('[data-testid="workspace-player-dock"]');
   if (player) overlays.push(player);

@@ -4,7 +4,7 @@ import type {
   MechanismRecommendationWorkerRequest,
   MechanismRecommendationWorkerResponse,
 } from "./mechanismRecommendationJob";
-import { recommendationProjectSnapshotChunked } from "./mechanismRecommendationJob";
+import { recommendationProjectSnapshotChunked } from "./recommendationProjectSnapshot";
 
 export interface MechanismRecommendationWorkerPort {
   onmessage:
@@ -19,7 +19,7 @@ export type MechanismRecommendationWorkerFactory =
   () => MechanismRecommendationWorkerPort;
 
 export type MechanismRecommendationWorkerCallbacks = {
-  complete: (recommendations: MechanismRecommendation[]) => void;
+  complete: (recommendations: MechanismRecommendation[], kitNotice?: string) => void;
   failed: (error: Error) => void;
 };
 
@@ -106,7 +106,7 @@ export const createMechanismRecommendationWorkerClient = (
         ) return;
         active = undefined;
         releaseWorker(worker);
-        if (data.type === "result") callbacks.complete(data.recommendations);
+        if (data.type === "result") callbacks.complete(data.recommendations, data.kitNotice);
         else callbacks.failed(new Error(data.message));
       };
       worker.onerror = (event) => {

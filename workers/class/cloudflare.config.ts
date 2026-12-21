@@ -1,0 +1,76 @@
+// Class space Worker (docs/class-space.md, Operations), configured for the cf CLI. It is the whole
+// class space site at https://motioncraft.org/: the site build (`bun run build:class-site`,
+// VITE_BASE_PATH=/ with VITE_CLASS_SPACE=1) is its static assets (vite.config.ts), and only /api/*
+// runs the Worker code, so the app, the teacher page, the policy pages, and the API always deploy
+// together. `cf deploy` uses the production configuration below; `cf dev` uses the development one,
+// a local Worker whose static assets are public/. Secret values (CLASS_SECRET, GOOGLE_CLIENT_SECRET)
+// never go in this file: deploy them with `cf deploy --secrets-file` or `cf workers secrets update`.
+// D1 migrations are in migrations/ (`cf d1 migrations apply <database id> --dir migrations`).
+// Any teacher with a Google account signs up by signing in (docs/adr/2026-12-19-public-class-space.md).
+import { bindings, defineConfig, triggers } from 'cf/config';
+import * as entrypoint from './index.ts' with { type: 'cf-worker' };
+
+const ACCOUNT_ID = '5af02c4a8b7da8e437893615cdb42b87';
+const COMPATIBILITY_DATE = '2026-07-21';
+// The bounded cleanup (retention.ts) runs every ten minutes.
+const CLEANUP_SCHEDULE = '*/10 * * * *';
+
+export default defineConfig(({ mode }) => {
+  if (mode === 'development') {
+    // Local development only (`cf dev`): local D1, R2, and rate limits; both API prefixes run the Worker.
+    return {
+      accountId: ACCOUNT_ID,
+      worker: {
+        name: 'motioncraft-class-development',
+        compatibilityDate: COMPATIBILITY_DATE,
+        entrypoint,
+        workersDev: false,
+        previewUrls: false,
+        observability: { enabled: false },
+        assets: { notFoundHandling: 'none', runWorkerFirst: ['/ms/api/*', '/api/*'] },
+        triggers: [triggers.scheduled({ schedule: CLEANUP_SCHEDULE })],
+        env: {
+          GOOGLE_CLIENT_ID: bindings.text('local-development-client'),
+          ALLOWED_ORIGINS: bindings.text('http://127.0.0.1:4173,http://localhost:4173,http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:5320,http://localhost:5320'),
+          API_PREFIXES: bindings.text('/ms/api,/api'),
+          CLASS_SECRET: bindings.secret(),
+          GOOGLE_CLIENT_SECRET: bindings.secret(),
+          DB: bindings.d1({ name: 'motioncraft-class-dev', id: '00000000-0000-4000-8000-000000000001' }),
+          BUCKET: bindings.r2({ name: 'motioncraft-class-dev' }),
+          JOIN_RATE_LIMITER: bindings.rateLimit({ namespace: '128328767614', simple: { limit: 60, period: 60 } }),
+          AUTH_RATE_LIMITER: bindings.rateLimit({ namespace: '128328767615', simple: { limit: 20, period: 60 } }),
+          API_RATE_LIMITER: bindings.rateLimit({ namespace: '128328767616', simple: { limit: 600, period: 60 } }),
+        },
+      },
+    };
+  }
+  return {
+    accountId: ACCOUNT_ID,
+    worker: {
+      name: 'motioncraft-class',
+      compatibilityDate: COMPATIBILITY_DATE,
+      entrypoint,
+      workersDev: false,
+      previewUrls: false,
+      observability: { enabled: false },
+      assets: { htmlHandling: 'auto-trailing-slash', notFoundHandling: 'none', runWorkerFirst: ['/api/*'] },
+      domains: ['motioncraft.org'],
+      triggers: [triggers.scheduled({ schedule: CLEANUP_SCHEDULE })],
+      env: {
+        GOOGLE_CLIENT_ID: bindings.text(''),
+        ALLOWED_ORIGINS: bindings.text('https://motioncraft.org'),
+        API_PREFIXES: bindings.text('/api'),
+        // Calls one cleanup run may make (D1 queries and R2 calls together). The account is on
+        // Workers Paid (1,000 per run); the code falls back to 40, which fits the Free plan's 50.
+        CLEANUP_CALLS: bindings.text('400'),
+        CLASS_SECRET: bindings.secret(),
+        GOOGLE_CLIENT_SECRET: bindings.secret(),
+        DB: bindings.d1({ name: 'motioncraft-class', id: 'e6f28537-201f-4c41-a929-0db005560fdd' }),
+        BUCKET: bindings.r2({ name: 'motioncraft-class' }),
+        JOIN_RATE_LIMITER: bindings.rateLimit({ namespace: '128328767611', simple: { limit: 60, period: 60 } }),
+        AUTH_RATE_LIMITER: bindings.rateLimit({ namespace: '128328767612', simple: { limit: 20, period: 60 } }),
+        API_RATE_LIMITER: bindings.rateLimit({ namespace: '128328767613', simple: { limit: 600, period: 60 } }),
+      },
+    },
+  };
+});

@@ -93,6 +93,7 @@ for (const unseen of [false, true]) for (const hidden of [false, true]) for (con
     }
     await expect(page.getByTestId('project-empty-state')).toBeVisible();
     await expect(page.getByTestId('project-lifecycle-panel').getByRole('button', { name: 'Open Project', exact: true })).toHaveClass(/btn-primary/);
+    expect(await page.getByTestId('project-file-input').getAttribute('accept')).toContain('.motioncraft');
     expect(await page.getByTestId('project-file-input').getAttribute('accept')).toContain('.motionsmith');
     await expect(page.getByTestId('project-backup-status')).toHaveAttribute('data-backup-state', 'waiting');
     if (backup) await expect(page.getByTestId('recover-browser-backup')).toContainText('Previous class backup');
@@ -305,7 +306,7 @@ for (const viewport of [
     await boot(page);
     const panel = notesPanel(page);
     await expect(panel).toBeVisible();
-    await expect(panel).toContainText('MotionSmith v' + version);
+    await expect(panel).toContainText('MotionCraft v' + version);
     const versions = [...new Set(notes.map(entry => entry.version))];
     expect(await panel.locator('[data-release-version]').evaluateAll(elements =>
       elements.map(element => element.getAttribute('data-release-version')))).toEqual(versions);

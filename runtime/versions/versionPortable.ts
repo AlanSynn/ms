@@ -1,13 +1,15 @@
 import type { ProjectState } from '../../types';
 import { assertProjectRoundTrip, projectStateFromPortableDocument, serializeProject } from '../../utils/projectSerialization';
 import { readProjectFileCandidate } from '../import/projectFileCandidate';
+import { projectWithReadKit } from '../../utils/projectKitReader';
 import { PORTABLE_PROJECT_MIME_TYPE } from '../persistence/projectDownloadJob';
 import { decodeVersion, encodeVersion, retainedArchive, validateVersionArchive, versionBytes, versionHash } from './versionCodec';
 import { VERSION_POLICY } from './versionPolicy';
 import type { VersionArchive } from './versionTypes';
 
 export const readPortableProjectBundle = async (document: unknown): Promise<{ project: ProjectState; history?: VersionArchive }> => {
-  if (!document || typeof document !== 'object' || !('history' in document)) return { project: readProjectFileCandidate(document) };
+  // A file is untrusted, so its kit is read in full (bundles are read by decodeVersion).
+  if (!document || typeof document !== 'object' || !('history' in document)) return { project: projectWithReadKit(readProjectFileCandidate(document)) };
   const raw = document as Record<string, unknown>;
   const history = raw.history as VersionArchive & { currentSnapshotId?: unknown; currentAssetIds?: unknown };
   if (!history || typeof history.currentSnapshotId !== 'string' || !Array.isArray(history.currentAssetIds) ||

@@ -5,7 +5,7 @@ Date: 2026-07-05
 
 ## Target result
 
-MotionSmith should keep the classroom flow stable while letting students add multiple same-kind mechanisms, attach them to character parts or Character-tab scene objects, and see/export the same board-ready assembly data.
+MotionCraft should keep the classroom flow stable while letting students add multiple same-kind mechanisms, attach them to character parts or Character-tab scene objects, and see/export the same board-ready assembly data.
 
 ## Decisions
 

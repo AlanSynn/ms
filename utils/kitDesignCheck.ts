@@ -1,0 +1,373 @@
+import type { MechanismConfig, MechanismType, Point, ProjectState } from '../types';
+import { SCENE_PX_PER_MM } from './coordinates';
+import { FABRICATION_BOARD_COLUMNS, FABRICATION_DEFAULT_GRID_PITCH_MM, fabricationGearSpecForPitchRadius } from './fabricationContract';
+import { closePhysicalValue } from './fabricationReadiness';
+import { gearTrainCenters, gearTrainPitchRadii } from './kinematics';
+import {
+    KIT_MECHANISM_TYPES,
+    kitCapabilities,
+    kitCanCrankGear,
+    kitGearMatches,
+    kitGearTeethForRadius,
+    kitLongestStripHoles,
+    kitNoGearsLine,
+    kitStripForHoles,
+    kitUnhandled,
+    kitUsesBoard,
+    parseKitDefinition,
+    type KitDefinition,
+    type KitMechanismType,
+    type KitSupport
+} from './kitDefinition';
+import type { KitStepTarget } from './kitBuildSteps';
+import { resolvedMechanismOutputBindings } from './mechanismBindings';
+import { normalizeMechanismToFabricationSet } from './mechanismReference';
+import { MECHANISM_TEMPLATE_LIBRARY } from './mechanismTemplates';
+import { kitPrintedGearFits, kitPrintedGearHoldsAxle, kitPrintedGearShape } from './kitPrintedGears';
+
+/**
+ * Whether a design can be built with a kit, and why not: the design read as
+ * MotionCraft builds it (normalizeMechanismToFabricationSet) in design millimetres,
+ * whole-hole lengths, one ground beam for the fixed pivots, strips, kit or printed
+ * gears, and the parts on every pin. Lengths are compared with MotionCraft's
+ * fabrication tolerance (closePhysicalValue). The kit build (kitBuild.ts),
+ * fabrication validation and recommendations all use these rules. Pure: no clock,
+ * storage or DOM.
+ */
+
+export type KitStripUseV1 = { id: string; label: string; holes: number; usedHoles: number; spareHoles: number; name: string };
+export type KitJointRole = 'ground' | 'moving';
+
+/** MotionCraft's fabrication tolerance (3%, at least one scene pixel), on design millimetres. */
+const closeMm = (actualMm: number, expectedMm: number) => closePhysicalValue(actualMm * SCENE_PX_PER_MM, expectedMm * SCENE_PX_PER_MM);
+/** A distance in holes that is a whole number of holes within that tolerance. */
+const isWholeHoles = (holes: number, pitchMm: number) => Number.isFinite(holes) && closeMm(holes * pitchMm, Math.round(holes) * pitchMm);
+export const kitSceneToMm = (point: Point): Point => ({ x: point.x / SCENE_PX_PER_MM, y: point.y / SCENE_PX_PER_MM });
+
+export { kitOneMechanismFix } from './fabricationValidationRules';
+export const kitWholeHolesFix = 'Fix: lengths must be whole holes';
+export const kitGroundSpacingFix = 'Fix: fixed pivots must be whole holes apart';
+export const kitStripFix = (holes: number) => `Fix: needs a ${holes}-hole strip`;
+export const kitGroundFix = (holes: number) => `Fix: ground needs a ${holes}-hole strip`;
+export const kitGearFix = (teeth: number, kit: Pick<KitDefinition, 'name'>) => `Fix: no ${teeth}-tooth gear in ${kit.name}`;
+export const kitPrintedGearSizeFix = (teeth: number) => `Fix: a printed ${teeth}-tooth gear is larger than a Letter page`;
+export const kitPrintedGearHoleFix = (teeth: number, holeMm: number) => `Fix: a printed ${teeth}-tooth gear is too small for a ${holeMm} mm hole`;
+export const kitPrintedGearCrankFix = (teeth: number) => `Fix: no crank hole in a printed ${teeth}-tooth gear`;
+export const kitPinFix = (parts: number, max: number) => `Fix: ${parts} parts on one pin; pins hold ${max}`;
+export const kitBoardSizeFix = (cells: number) => `Fix: the board must be ${cells} × ${cells} holes`;
+export const kitUnavailableFix = (type: MechanismType, kit: Pick<KitDefinition, 'name'>) =>
+    `Fix: ${MECHANISM_TEMPLATE_LIBRARY[type]?.label ?? 'this mechanism'} is not available with ${kit.name}`;
+
+const isKitMechanismType = (type: MechanismType): type is KitMechanismType => (KIT_MECHANISM_TYPES as readonly string[]).includes(type);
+
+type DesignLink = { id: string; label: string; cells: number; from: string; to: string };
+type DesignGear = { id: string; label: string; designTeeth: number; radiusHoles: number; center: Point };
+export type DesignModel = {
+    type: KitMechanismType;
+    fixed: Array<{ id: string; label: string; point: Point }>;
+    links: DesignLink[];
+    gears: DesignGear[];
+    crankRadiusHoles?: number;
+    /** Where the mechanism as it moves is not the one MotionCraft builds: a four-bar moves with its lengths as typed. */
+    blockers: string[];
+};
+
+const designGears = (mechanism: MechanismConfig, designPitchMm: number): DesignGear[] => {
+    const centers = gearTrainCenters(mechanism).map(kitSceneToMm);
+    const radii = gearTrainPitchRadii(mechanism).map(radius => Math.abs(radius) / SCENE_PX_PER_MM);
+    return radii.map((radiusMm, index) => ({
+        id: `G${index + 1}`,
+        label: index === 0 ? 'Drive gear' : index === radii.length - 1 ? 'Output gear' : 'Idler gear',
+        // The MotionCraft gear of this size, whatever the design's hole spacing.
+        designTeeth: fabricationGearSpecForPitchRadius(radiusMm).teeth,
+        radiusHoles: radiusMm / designPitchMm,
+        center: centers[index]
+    }));
+};
+
+/**
+ * The design's fixed points, links and gears in design millimetres, as MotionCraft builds them:
+ * links of its link set, gears of its gear set, a gear crank's pin on a hole both gears have.
+ */
+export const designModel = (mechanism: MechanismConfig, designPitchMm: number): DesignModel | undefined => {
+    const { type } = mechanism;
+    if (!isKitMechanismType(type)) return undefined;
+    const built = normalizeMechanismToFabricationSet(mechanism);
+    const cells = (scene: number) => Math.abs(scene) / SCENE_PX_PER_MM / designPitchMm;
+    switch (type) {
+    case '4bar': {
+        const a = kitSceneToMm({ x: built.anchorX ?? 0, y: built.anchorY ?? 0 });
+        const angle = (built.groundAngle ?? 0) * Math.PI / 180;
+        const groundMm = Math.abs(built.groundLength) / SCENE_PX_PER_MM;
+        const d = { x: a.x + groundMm * Math.cos(angle), y: a.y + groundMm * Math.sin(angle) };
+        // A four-bar moves with its lengths as typed; the kit builds them only when MotionCraft would.
+        const asBuilt = (key: 'crankLength' | 'couplerLength' | 'rockerLength' | 'groundLength') =>
+            closePhysicalValue(Math.abs(mechanism[key]), Math.abs(built[key]));
+        return {
+            type,
+            fixed: [{ id: 'A', label: 'Input pivot', point: a }, { id: 'D', label: 'Output pivot', point: d }],
+            links: [
+                { id: 'input', label: 'Input beam', cells: cells(built.crankLength), from: 'A', to: 'B' },
+                { id: 'coupler', label: 'Coupler beam', cells: cells(built.couplerLength), from: 'B', to: 'C' },
+                { id: 'output', label: 'Output beam', cells: cells(built.rockerLength), from: 'D', to: 'C' }
+            ],
+            gears: [],
+            blockers: [
+                ...(['crankLength', 'couplerLength', 'rockerLength'] as const).every(asBuilt) ? [] : [kitWholeHolesFix],
+                ...asBuilt('groundLength') ? [] : [kitGroundSpacingFix]
+            ]
+        };
+    }
+    case 'gear': {
+        const gears = designGears(built, designPitchMm);
+        return { type, fixed: gears.map(gear => ({ id: gear.id, label: gear.label, point: gear.center })), links: [], gears, blockers: [] };
+    }
+    case 'gear_linkage': {
+        // Its kinematics move the built mechanism (normalizeGearLinkageToReference), so the two agree.
+        const gears = designGears(built, designPitchMm);
+        return {
+            type,
+            fixed: gears.map(gear => ({ id: gear.id, label: gear.label, point: gear.center })),
+            links: [
+                { id: 'link-1', label: 'Drive link', cells: cells(built.couplerLength), from: 'B', to: 'R' },
+                { id: 'link-2', label: 'Output link', cells: cells(built.couplerLength), from: 'C', to: 'R' }
+            ],
+            gears,
+            crankRadiusHoles: cells(built.couplerPointDist),
+            blockers: []
+        };
+    }
+    default:
+        return kitUnhandled(type, 'kit mechanism type');
+    }
+};
+
+export type GroundFrame = { origin: Point; axis: Point; offset: number; holes: number; span: number };
+
+/**
+ * Fixed points must lie on one line at whole-hole spacing so one ground beam can hold them. A beam too
+ * short for them gives no frame, only the holes the ground needs.
+ */
+const groundFrame = (fixed: DesignModel['fixed'], designPitchMm: number, beamHoles: number, blockers: string[]): { frame?: GroundFrame; needsHoles?: number } => {
+    const origin = fixed[0]?.point;
+    if (!origin) return {};
+    const far = fixed.reduce((best, item) => Math.hypot(item.point.x - origin.x, item.point.y - origin.y) > Math.hypot(best.x - origin.x, best.y - origin.y) ? item.point : best, origin);
+    const length = Math.hypot(far.x - origin.x, far.y - origin.y);
+    const axis = length > 1e-6 ? { x: (far.x - origin.x) / length, y: (far.y - origin.y) / length } : { x: 0, y: 1 };
+    let span = 0;
+    for (const item of fixed) {
+        const { along, across } = beamOffset({ origin, axis }, item.point, designPitchMm);
+        if (!closeMm(across * designPitchMm, 0)) blockers.push('Fix: fixed pivots must lie on one line');
+        else if (!isWholeHoles(along, designPitchMm) || Math.round(along) < 0) blockers.push(kitGroundSpacingFix);
+        span = Math.max(span, Math.round(along));
+    }
+    if (span + 1 > beamHoles) return { needsHoles: span + 1 };
+    return { frame: { origin, axis, offset: Math.floor((beamHoles - (span + 1)) / 2), holes: beamHoles, span } };
+};
+
+/** A design point in holes along the ground beam's line from its origin, and across it. */
+const beamOffset = (frame: Pick<GroundFrame, 'origin' | 'axis'>, point: Point, designPitchMm: number) => {
+    const dx = point.x - frame.origin.x;
+    const dy = point.y - frame.origin.y;
+    return { along: (dx * frame.axis.x + dy * frame.axis.y) / designPitchMm, across: (dx * frame.axis.y - dy * frame.axis.x) / designPitchMm };
+};
+
+/** Ground-beam hole (1-based) at a design point, when it sits on a beam hole within the tolerance groundFrame accepts. */
+export const groundHoleFor = (frame: GroundFrame | undefined, point: Point, designPitchMm: number) => {
+    if (!frame) return undefined;
+    const { along, across } = beamOffset(frame, point, designPitchMm);
+    const hole = frame.offset + 1 + Math.round(along);
+    return closeMm(across * designPitchMm, 0) && isWholeHoles(along, designPitchMm) && hole >= 1 && hole <= frame.holes ? hole : undefined;
+};
+
+/** Design point of a ground-beam hole (1-based): the inverse of `groundHoleFor`. */
+export const groundHolePoint = (frame: GroundFrame, hole: number, designPitchMm: number): Point => {
+    const along = (hole - 1 - frame.offset) * designPitchMm;
+    return { x: frame.origin.x + frame.axis.x * along, y: frame.origin.y + frame.axis.y * along };
+};
+
+export const stripName = (kit: KitDefinition, holes: number) => kit.names?.strip?.[String(holes)] ?? `${holes}-hole beam`;
+export const gearName = (kit: KitDefinition, teeth: number) => kit.names?.gear?.[String(teeth)] ?? `${teeth}-tooth gear`;
+/** What a joint of each kind is called when the kit names no part for it. */
+export const KIT_GENERIC_JOINT_NAMES: Record<KitDefinition['joint']['kind'], string> = { fastener: 'Paper fastener', pin: 'Pin', dowel: 'Dowel', bolt: 'Bolt and nut' };
+export const kitPinName = (kit: KitDefinition, parts: number) => {
+    const sized = Object.entries(kit.names?.joint ?? {})
+        .map(([held, name]) => ({ held: Number(held), name }))
+        .filter(item => item.held >= parts)
+        .sort((a, b) => a.held - b.held)[0];
+    return sized?.name ?? KIT_GENERIC_JOINT_NAMES[kit.joint.kind];
+};
+
+/** A design gear printed in card: its MotionCraft gear scaled by s, every hole the kit's pin width. */
+const printedGearShape = (kit: KitDefinition, gear: DesignGear) => kitPrintedGearShape({
+    ref: gear.id, name: gear.label, teeth: gear.designTeeth, quantity: 1,
+    pitchRadiusMm: gear.radiusHoles * kit.holes.pitchMm, centerHoleMm: kit.joint.widthMm
+});
+
+/**
+ * Printed card gears: each must fit a kit sheet page and keep card around its axle hole, and
+ * the two gears of a gear crank need a pin hole at the crank radius.
+ */
+const printedGears = (kit: KitDefinition, model: DesignModel, blockers: string[]) => {
+    if (!kit.printing) return { printed: true };
+    const crankMm = model.type === 'gear_linkage' && model.crankRadiusHoles !== undefined ? model.crankRadiusHoles * kit.holes.pitchMm : undefined;
+    model.gears.forEach((gear, index) => {
+        const shape = printedGearShape(kit, gear);
+        const cranked = crankMm !== undefined && (index === 0 || index === model.gears.length - 1);
+        if (!kitPrintedGearFits(shape)) blockers.push(kitPrintedGearSizeFix(gear.designTeeth));
+        else if (!kitPrintedGearHoldsAxle(shape)) blockers.push(kitPrintedGearHoleFix(gear.designTeeth, kit.joint.widthMm));
+        else if (cranked && !shape.pinHolesMm.some(hole => Math.abs(Math.hypot(hole.x, hole.y) - crankMm) < 1e-3)) blockers.push(kitPrintedGearCrankFix(gear.designTeeth));
+    });
+    return { printed: true };
+};
+
+/** Gear plan: kit gears when every design gear has a kit match, printed card gears when the kit has none. */
+const resolveGears = (kit: KitDefinition, model: DesignModel, blockers: string[]) => {
+    if (!model.gears.length) return { printed: false };
+    const hasKitGears = kitGearMatches(kit).some(match => match.designKey);
+    if (!hasKitGears) {
+        if (!kit.printing) blockers.push(kitNoGearsLine(kit));
+        return printedGears(kit, model, blockers);
+    }
+    const missing = model.gears.filter(gear => kitGearTeethForRadius(kit, gear.radiusHoles) === undefined);
+    missing.forEach(gear => blockers.push(kitGearFix(gear.designTeeth, kit)));
+    if (model.type === 'gear_linkage' && !missing.length) {
+        const cranked = [model.gears[0], model.gears.at(-1)!].map(gear => kitGearTeethForRadius(kit, gear.radiusHoles)!);
+        if (!kitCanCrankGear(kit, cranked, model.crankRadiusHoles)) {
+            if (!kit.printing) blockers.push('Fix: no way to fix a crank on a gear');
+            return printedGears(kit, model, blockers);
+        }
+    }
+    return { printed: false };
+};
+
+type JointSpec = { id: string; label: string; role: KitJointRole; point?: Point; parts: string[] };
+
+type KitDesignCheck = {
+    usesBoard: boolean;
+    frame?: GroundFrame;
+    strips: KitStripUseV1[];
+    printed: boolean;
+    crankPart?: string;
+    joints: JointSpec[];
+    blockers: string[];
+};
+
+/** The design's hole spacing and the side of its square board, in holes. */
+export type KitDesignGrid = { pitchMm: number; boardCells: number };
+
+/**
+ * Everything that decides whether one design can be built with the kit: whole-hole
+ * lengths, the ground beam or board, strips, gears and the parts on every pin. Layout
+ * positions are left to the caller; `pointOf` only places moving joints.
+ */
+export const checkDesign = (
+    model: DesignModel,
+    kit: KitDefinition,
+    design: KitDesignGrid,
+    targets: readonly KitStepTarget[],
+    pointOf: (label: string) => Point | undefined = () => undefined
+): KitDesignCheck => {
+    const designPitchMm = design.pitchMm;
+    const blockers: string[] = [...model.blockers];
+    model.links.forEach(link => { if (!isWholeHoles(link.cells, designPitchMm)) blockers.push(kitWholeHolesFix); });
+    if (model.crankRadiusHoles !== undefined && !isWholeHoles(model.crankRadiusHoles, designPitchMm)) blockers.push(kitWholeHolesFix);
+
+    const usesBoard = kitUsesBoard(kit);
+    // Its pins go in MotionCraft's board holes (A1 to O15): until a kit board has its own labels and origin, same size only.
+    if (usesBoard && (kit.board?.cols !== design.boardCells || kit.board?.rows !== design.boardCells)) blockers.push(kitBoardSizeFix(design.boardCells));
+    const beam = usesBoard ? {} : groundFrame(model.fixed, designPitchMm, kitLongestStripHoles(kit), blockers);
+    if (beam.needsHoles) blockers.push(kitGroundFix(beam.needsHoles));
+    const frame = beam.frame;
+    // A link longer than the kit's longest strip needs a longer strip, which settles every such link and
+    // the ground: one fix, and none when the ground already asks for a strip at least as long.
+    let longestLink = 0;
+    const strips: KitStripUseV1[] = model.links.map(link => {
+        const used = Math.round(link.cells) + 1;
+        const holes = kitStripForHoles(kit, used);
+        if (holes === undefined) longestLink = Math.max(longestLink, used);
+        return { id: link.id, label: link.label, holes: holes ?? used, usedHoles: used, spareHoles: Math.max(0, (holes ?? used) - used), name: stripName(kit, holes ?? used) };
+    });
+    if (longestLink > (beam.needsHoles ?? 0)) blockers.push(kitStripFix(longestLink));
+    const { printed } = resolveGears(kit, model, blockers);
+
+    const targetsAt = (portId: string) => targets.filter(target => target.portId === portId).map(target => target.name);
+    const ground = usesBoard ? 'Board' : 'Ground beam';
+    const crankPart = model.gears.length && kit.fixedOnAxle && !printed ? (kit.names?.crank ?? 'Crank beam') : undefined;
+    const jointsOf = (type: KitMechanismType): JointSpec[] => {
+        switch (type) {
+        case '4bar':
+            return [
+                { id: 'A', label: 'Input pivot', role: 'ground', point: model.fixed[0].point, parts: [ground, 'Input beam', ...targetsAt('A')] },
+                { id: 'B', label: 'Input joint', role: 'moving', point: pointOf('B'), parts: ['Input beam', 'Coupler beam', ...targetsAt('B')] },
+                { id: 'C', label: 'Output joint', role: 'moving', point: pointOf('C'), parts: ['Coupler beam', 'Output beam', ...targetsAt('C')] },
+                { id: 'D', label: 'Output pivot', role: 'ground', point: model.fixed[1].point, parts: [ground, 'Output beam', ...targetsAt('D')] }
+            ];
+        case 'gear_linkage':
+            return [
+                { id: 'B', label: 'Drive crank pin', role: 'moving', point: pointOf('B'), parts: [crankPart ?? 'Drive gear', 'Drive link', ...targetsAt('B')] },
+                { id: 'C', label: 'Output crank pin', role: 'moving', point: pointOf('C'), parts: [crankPart ?? 'Output gear', 'Output link', ...targetsAt('C')] },
+                { id: 'R', label: 'Shared joint', role: 'moving', point: pointOf('OUT'), parts: ['Drive link', 'Output link', ...targetsAt('R')] }
+            ];
+        case 'gear':
+            return targetsAt('C').length && crankPart
+                ? [{ id: 'C', label: 'Output point', role: 'moving', point: pointOf('C'), parts: [crankPart, ...targetsAt('C')] }]
+                : [];
+        default:
+            return kitUnhandled(type, 'kit mechanism type');
+        }
+    };
+    const joints = jointsOf(model.type);
+    joints.forEach(spec => { if (spec.parts.length > kit.joint.partsPerPin) blockers.push(kitPinFix(spec.parts.length, kit.joint.partsPerPin)); });
+    return { usesBoard, frame, strips, printed, crankPart, joints, blockers: [...new Set(blockers)] };
+};
+
+export const supportOf = (check: Pick<KitDesignCheck, 'blockers' | 'printed'>): KitSupport =>
+    check.blockers.length ? 'none' : check.printed ? 'hybrid' : 'kit';
+
+export type KitMechanismCheckV1 = { support: KitSupport; blockers: string[] };
+
+/**
+ * Whether one mechanism can be built with the kit, with kit parts alone or with
+ * printed gears, and every reason it cannot. The same rules as kitBuildForPlan,
+ * without a build plan, for validation and recommendations.
+ */
+export const kitCheckForMechanism = (
+    mechanism: MechanismConfig,
+    kitInput: KitDefinition,
+    options: { designPitchMm?: number; designBoardCells?: number; targets?: readonly KitStepTarget[] } = {}
+): KitMechanismCheckV1 => {
+    const parsed = parseKitDefinition(kitInput);
+    if (!parsed.ok) return { support: 'none', blockers: [parsed.error] };
+    const design = { pitchMm: options.designPitchMm || FABRICATION_DEFAULT_GRID_PITCH_MM, boardCells: options.designBoardCells || FABRICATION_BOARD_COLUMNS };
+    const model = designModel(mechanism, design.pitchMm);
+    if (!model) return { support: 'none', blockers: [kitUnavailableFix(mechanism.type, parsed.kit)] };
+    const check = checkDesign(model, parsed.kit, design, options.targets ?? []);
+    return { support: supportOf(check), blockers: check.blockers };
+};
+
+/** The kit check for a mechanism in a project: the project's design pitch and the parts on each output. */
+export const kitCheckForProjectMechanism = (project: ProjectState, mechanism: MechanismConfig, kit: KitDefinition): KitMechanismCheckV1 =>
+    kitCheckForMechanism(mechanism, kit, {
+        designPitchMm: project.settings.physicalKit.gridPitchMm,
+        designBoardCells: project.settings.physicalKit.boardCells,
+        targets: resolvedMechanismOutputBindings(project, mechanism)
+            .filter(binding => binding.enabled !== false)
+            .map(binding => ({
+                portId: binding.portId,
+                name: (binding.targetPartId ? project.parts[binding.targetPartId]?.name : undefined)
+                    ?? (binding.targetSceneObjectId ? project.sceneObjects[binding.targetSceneObjectId]?.name : undefined)
+                    ?? 'the part'
+            }))
+    });
+
+/** Before any fitting: the line that says why this kit cannot make this kind of mechanism, if it cannot. */
+export const kitTypeBlocker = (kitInput: KitDefinition, type: MechanismType): string | undefined => {
+    // A project's kit passed only the envelope check, so it is read in full before anything uses it.
+    const parsed = parseKitDefinition(kitInput);
+    if (!parsed.ok) return parsed.error;
+    const kit = parsed.kit;
+    if (!isKitMechanismType(type)) return kitUnavailableFix(type, kit);
+    const capability = kitCapabilities(kit)[type];
+    return capability.support === 'none' ? capability.fix ?? kitUnavailableFix(type, kit) : undefined;
+};

@@ -54,6 +54,12 @@ jobs:
           --grep
           'WebGL unavailable|Foundry restores the same scene|Foundry defers Rapier|Getting Started guided project|Load package review|Legacy storage namespace|Trace lazily streams|School build has no image-recognition'
 
+      - name: Check the teacher landing page and the app address
+        env:
+          PLAYWRIGHT_SERVER: preview
+          PLAYWRIGHT_WORKERS: 3
+        run: env -u NO_COLOR bunx playwright test tests/browser/landing.spec.ts
+
       - name: Run isolated interaction checks
         env:
           PLAYWRIGHT_SERVER: preview
@@ -78,6 +84,11 @@ jobs:
         env:
           VITE_BASE_PATH: /ms/
           VITE_FEEDBACK_ENDPOINT: ${{ vars.VITE_FEEDBACK_ENDPOINT }}
+          # This release stays file-first. The class space site is https://motioncraft.org/, where
+          # the class Worker serves its own build (docs/class-space.md, Operations).
+          VITE_CLASS_SPACE: '0'
+          # Building with a kit is on (docs/kit-pilot.md); '0' would compile it away.
+          VITE_KIT_PILOT: '1'
         run: bun run build
 
       - name: Check production bundle budget

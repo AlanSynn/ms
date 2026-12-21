@@ -115,11 +115,7 @@ export const PathWorkflowPanel = ({
               <button
                 type="button"
                 key={path.id}
-                className={`w-full rounded-xl border px-3 py-2 text-left transition-colors ${
-                  selected
-                    ? "border-violet-400 bg-violet-50"
-                    : "border-slate-200 bg-white hover:border-slate-300"
-                }`}
+                className={`motion-item ${selected ? "active" : ""}`.trim()}
                 aria-pressed={selected}
                 data-testid={`motion-item-${path.id}`}
                 data-motion-status={status.toLowerCase()}
@@ -129,11 +125,11 @@ export const PathWorkflowPanel = ({
                   <span className="min-w-0 truncate text-sm font-bold text-slate-800">
                     {motionLabel(path)}
                   </span>
-                  <span className="shrink-0 text-[10px] font-black uppercase tracking-wide text-slate-500">
+                  <span className="shrink-0 text-xs font-bold text-slate-500">
                     {status}
                   </span>
                 </span>
-                <span className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                <span className="text-xs text-slate-500">
                   {path.sceneObjectId ? "Object" : "Body part"}
                 </span>
               </button>
@@ -147,7 +143,7 @@ export const PathWorkflowPanel = ({
         </div>
 
         <label className="mt-3 block text-xs font-bold text-slate-500">
-          Selected target
+          Motion target
           <select
             aria-label="Motion target"
             data-testid="selected-motion-target"
@@ -220,7 +216,8 @@ export const PathWorkflowPanel = ({
             onClick={togglePathDrawing}
           >
             <Route size={16} />
-            {drawMode ? "Drawing" : selectedPath && pointCount ? "Redraw" : "Draw"}
+            {/* The accessible name ("Draw free path") must contain the visible word (WCAG 2.5.3). */}
+            {drawMode ? "Drawing" : "Draw"}
           </button>
           {drawMode && (
             <p id="path-draw-cue" data-testid="path-draw-cue" className="text-xs leading-5 text-slate-600" role="status">
@@ -257,7 +254,7 @@ export const PathWorkflowPanel = ({
           </div>
         </div>
         <div
-          className="free-draw-status"
+          className={`free-draw-status ${selectedPath && readiness?.playable && !pathLocked ? "is-ready" : ""}`.trim()}
           data-testid="free-draw-status"
           data-point-count={pointCount}
           data-draw-mode={drawMode ? "drawing" : "idle"}
@@ -270,10 +267,11 @@ export const PathWorkflowPanel = ({
         </div>
         {selectedPath && (
           <div className="mt-3 space-y-3" data-testid="path-shape-controls">
-            <div className="flex gap-2">
+            <div className="flex gap-2" role="group" aria-label="Path shape">
               <button
                 type="button"
                 className={`btn-secondary ${!selectedPath.closed ? "active" : ""}`}
+                aria-pressed={!selectedPath.closed}
                 disabled={pathLocked}
                 onClick={() => updatePath({ closed: false })}
               >
@@ -282,6 +280,7 @@ export const PathWorkflowPanel = ({
               <button
                 type="button"
                 className={`btn-secondary ${selectedPath.closed ? "active" : ""}`}
+                aria-pressed={selectedPath.closed}
                 disabled={pathLocked}
                 onClick={() => updatePath({ closed: true })}
               >

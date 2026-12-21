@@ -329,6 +329,9 @@ test('a delayed restore read cannot replace a newly opened file', async ({ page 
 
   await editHead(page, 88);
   await expect(page.getByTestId('stage-right-inspector').getByLabel('Rotation number', { exact: true })).toHaveValue('88');
+  // The opened file's branch reaches the backup metadata only when autosave
+  // commits, an idle moment after the edit; an earlier read sees the starter's.
+  await waitForBackup(page);
   expect((await readVersionManifest(page)).manifest.authority.projectId).toBe(later.metadata.id);
 });
 

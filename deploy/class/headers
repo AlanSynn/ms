@@ -1,0 +1,41 @@
+/app/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/class/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/
+  Cache-Control: public, no-cache, no-transform
+
+/index.html
+  Cache-Control: public, no-cache, no-transform
+
+/app/
+  Cache-Control: public, no-cache, no-transform
+
+/app/index.html
+  Cache-Control: public, no-cache, no-transform
+
+/class/
+  Cache-Control: public, no-cache, no-transform
+
+/class/index.html
+  Cache-Control: public, no-cache, no-transform
+
+/class/terms/
+  Cache-Control: public, no-cache, no-transform
+
+/class/terms/index.html
+  Cache-Control: public, no-cache, no-transform
+
+/class/privacy/
+  Cache-Control: public, no-cache, no-transform
+
+/class/privacy/index.html
+  Cache-Control: public, no-cache, no-transform
+
+/version.json
+  Cache-Control: no-store
+
+/app/version.json
+  Cache-Control: no-store

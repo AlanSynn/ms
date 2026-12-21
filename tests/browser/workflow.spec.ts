@@ -858,6 +858,7 @@ test('classroom assessment slug and mechanism example video work end-to-end', as
 
   await page.getByRole('button', { name: /Options/i }).click();
   await expect(page.getByRole('heading', { name: 'Options' })).toBeVisible();
+  await page.getByTestId('stage-left-pane').getByRole('link', { name: 'Advanced' }).click();
   const assessmentKeyInput = page.getByLabel('Assessment key');
   await assessmentKeyInput.fill('school-a-2026');
   await assessmentKeyInput.press('Enter');
@@ -1190,6 +1191,64 @@ const expectProjectCounts = async (page: Page, parts: number, paths: number, mec
   await expect(page.getByTestId('stage-project-card')).not.toBeVisible();
 };
 
+test('A press beside a hinge, past its drawn halo, picks that joint', async ({ page }) => {
+  await page.goto(process.env.PLAYWRIGHT_BASE_PATH || '/');
+  await dismissStartupAnnouncement(page);
+  await openWavingArmTemplate(page);
+  const chain = page.getByTestId('ik-chain-summary');
+  await expect(chain).toHaveAttribute('data-chain-handle', /.+/);
+  const chainJoints = async () => [await chain.getAttribute('data-chain-root'), await chain.getAttribute('data-chain-handle')];
+  expect(await chainJoints(), 'the lesson chain starts away from the elbow').not.toContain('right_elbow');
+  type JointTarget = { id: string; x: number; y: number; radius: number };
+  const state = page.getByTestId('path-three-puppet-state');
+  let elbow: JointTarget | undefined;
+  await expect.poll(async () => {
+    const targets = JSON.parse(await state.getAttribute('data-three-joint-screen-targets') ?? '[]') as JointTarget[];
+    elbow = targets.find(target => target.id === 'right_elbow');
+    return Boolean(elbow);
+  }, { message: 'the elbow hinge is drawn on screen' }).toBe(true);
+  // DESIGN.md, Hinges: the halo ends at 0.265 scene units and the target at 0.35, never under 12px.
+  const haloRadius = elbow!.radius * (0.265 / 0.35);
+  const targetRadius = Math.max(12, elbow!.radius);
+  const offset = (haloRadius + targetRadius) / 2;
+  expect(offset, 'the press lands outside the drawn hinge').toBeGreaterThan(haloRadius + 0.5);
+  await page.mouse.click(elbow!.x, elbow!.y + offset);
+  await expect.poll(chainJoints, { message: 'the press past the halo still picks the elbow' }).toContain('right_elbow');
+});
+
+test('A press beside a joint the path cannot use selects the part and keeps the path joints', async ({ page }) => {
+  await page.goto(process.env.PLAYWRIGHT_BASE_PATH || '/');
+  await dismissStartupAnnouncement(page);
+  await openWavingArmTemplate(page);
+  const chain = page.getByTestId('ik-chain-summary');
+  await expect(chain).toHaveAttribute('data-chain-handle', /.+/);
+  const chainJoints = async () => [await chain.getAttribute('data-chain-root'), await chain.getAttribute('data-chain-handle')];
+  const lessonChain = await chainJoints();
+  const motionTarget = page.getByTestId('selected-motion-target');
+  const lessonPart = await motionTarget.inputValue();
+  expect(lessonPart, 'the lesson path moves a right arm part').toMatch(/^right_/);
+  type JointTarget = { id: string; x: number; y: number; radius: number };
+  const state = page.getByTestId('path-three-puppet-state');
+  // Parts finish building over several frames; wait until the left arm can take a press.
+  await expect.poll(async () => (JSON.parse(await state.getAttribute('data-three-part-screen-targets') ?? '[]') as Array<{ id: string }>)
+    .map(target => target.id).filter(id => id.startsWith('left_arm_')).sort(), { message: 'the left arm parts are built' })
+    .toEqual(['left_arm_lower', 'left_arm_upper']);
+  let elbow: JointTarget | undefined;
+  await expect.poll(async () => {
+    const targets = JSON.parse(await state.getAttribute('data-three-joint-screen-targets') ?? '[]') as JointTarget[];
+    elbow = targets.find(target => target.id === 'left_elbow');
+    return Boolean(elbow);
+  }, { message: 'the left elbow hinge is drawn on screen' }).toBe(true);
+  // The same press that picks a usable joint (the test above) lands inside this hinge's target but outside its drawing.
+  const haloRadius = elbow!.radius * (0.265 / 0.35);
+  const targetRadius = Math.max(12, elbow!.radius);
+  await page.mouse.click(elbow!.x, elbow!.y + (haloRadius + targetRadius) / 2);
+  await expect.poll(() => motionTarget.inputValue(), { message: 'the press selects the left arm part under the hinge' }).toMatch(/^left_arm_/);
+  await page.locator('[data-testid^="motion-item-"]').first().click();
+  await expect(motionTarget).toHaveValue(lessonPart);
+  await expect.poll(chainJoints, { message: 'the lesson path keeps its joints' }).toEqual(lessonChain);
+});
+
 test('Header and rail Home reopen Getting Started without resetting the project', async ({ page }) => {
   await page.goto(process.env.PLAYWRIGHT_BASE_PATH || '/');
   await dismissStartupAnnouncement(page);
@@ -1355,7 +1414,9 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await expect(page.getByTestId('path-three-puppet-canvas')).toBeVisible();
   const pathPuppet = page.getByTestId('path-three-puppet-state');
   await expect(pathPuppet).toHaveAttribute('data-three-renderer', 'webgl');
-  await expect(pathPuppet).toHaveAttribute('data-camera-preset', 'iso');
+  // AGENTS.md section 4: Path opens in the locked 2.5D authoring view; 3D is an explicit inspection switch.
+  await expect(pathPuppet).toHaveAttribute('data-camera-preset', 'front');
+  await expect(page.getByTestId('path-view-2d')).toHaveAttribute('aria-pressed', 'true');
   await expect(pathPuppet).toHaveAttribute('data-layer-paths', 'shown');
   await expect(pathPuppet).toHaveAttribute('data-three-path-count', '1');
   await expect(pathPuppet).toHaveAttribute('data-three-selected-path-id', 'path-right-arm');
@@ -1424,7 +1485,7 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await page.getByTestId('command-menu-file').click();
   await page.getByTestId('command-download-snapshot').click();
   const projectDownload = await projectDownloadPromise;
-  expect(projectDownload.suggestedFilename()).toMatch(/\.motionsmith$/);
+  expect(projectDownload.suggestedFilename()).toMatch(/\.motioncraft$/);
   const projectDownloadPath = await projectDownload.path();
   expect(projectDownloadPath, 'project download path').toBeTruthy();
   const projectSnapshot = JSON.parse(await readFile(projectDownloadPath!, 'utf8'));
@@ -1595,7 +1656,7 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   const playback = page.getByRole('button', { name: /Play|Pause/ }).first();
   await expect(playback).toBeVisible();
   const sharedTransport = page.getByTestId('workspace-player-dock').getByRole('button', { name: /Pause|Play/ });
-  if ((await sharedTransport.textContent())?.includes('Ⅱ')) await sharedTransport.click();
+  if ((await sharedTransport.getAttribute('aria-label')) === 'Pause') await sharedTransport.click();
   const scrubber = page.getByLabel('Workspace scrubber');
   const rotationSamples: number[] = [];
   for (const frame of ['0', '25', '50', '75']) {
@@ -1788,8 +1849,8 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await page.getByTestId('workspace-steps').getByRole('button', { name: 'Options' }).click();
   await expect(page.getByRole('heading', { name: 'Options' })).toBeVisible();
   await expect(page.getByTestId('options-fabrication')).toBeVisible();
-  await expect(page.getByRole('combobox', { name: 'Export', exact: true })).toHaveValue('both');
-  await expect(page.getByRole('combobox', { name: 'Format', exact: true })).toHaveValue('both');
+  await expect(page.getByRole('combobox', { name: 'Parts', exact: true })).toHaveValue('both');
+  await expect(page.getByRole('combobox', { name: 'Format', exact: true })).toHaveCount(0);
 
   expectCleanPage(pageErrors, consoleErrors);
 });
@@ -1905,6 +1966,9 @@ test('Character tab processing controls route to real browser workflows', async 
   await expect(page.getByTestId('stage-right-inspector').getByTestId('character-setup-panel')).toContainText('Part');
   await expect(page.getByTestId('stage-right-inspector').getByTestId('part-art-controls')).toBeVisible();
   await expect(page.getByTestId('character-motion-preset-summary')).toBeVisible();
+  // Edit rig now opens the skeleton tools itself instead of only switching stage.
+  await expect(page.getByLabel('Edit joint')).toBeVisible();
+  await page.getByText('Edit skeleton').click();
   await expect(page.getByLabel('Edit joint')).toBeHidden();
   await page.getByText('Edit skeleton').click();
   await expect(page.getByLabel('Edit joint')).toBeVisible();
@@ -1939,10 +2003,10 @@ test('animation performance: Foundry playback stays responsive without runaway T
   await expect(foundryRig).toHaveAttribute('data-three-static-grid-mode', 'persistent-scene-layer');
   await expect(foundryRig).toHaveAttribute('data-three-fit-bounds', 'phase-invariant-sweep');
   await expect(foundryRig).toHaveAttribute('data-three-animation-commit-ms', '25.0');
-  await expect(foundryRig).toHaveAttribute('data-render-performance-preset', 'balanced');
+  await expect(foundryRig, 'new browsers start on the adaptive High preset').toHaveAttribute('data-render-performance-preset', 'high');
   await expect(foundryRig).toHaveAttribute('data-render-antialias', 'off');
   await expect(foundryRig).toHaveAttribute('data-repeated-geometry-policy', 'pool-and-instance');
-  await expect(foundryRig).toHaveAttribute('data-three-pixel-ratio-cap', '0.50');
+  await expect(foundryRig).toHaveAttribute('data-three-pixel-ratio-cap', '2.00');
   await expect(
     foundryRig,
     'capture the retained-scene baseline only after its first deferred topology build',
@@ -2102,10 +2166,9 @@ test('Options and validation gates update browser blueprint output', async ({ pa
   await applyFourBarFromFoundry(page);
   await page.getByRole('button', { name: /Options/i }).click();
   await expect(page.getByRole('heading', { name: 'Options' })).toBeVisible();
-  await page.getByLabel('Grid pitch mm number').fill('25');
-  await page.getByLabel('Grid pitch mm number').press('Enter');
-  await page.getByLabel('Format').selectOption('json');
-  await expect(page.getByLabel('Format')).toHaveValue('json');
+  await page.getByLabel('Board').selectOption('custom');
+  await page.getByLabel('Hole spacing number').fill('25');
+  await page.getByLabel('Hole spacing number').press('Enter');
 
   await page.getByRole('button', { name: /Path Editor/i }).click();
   await page.getByRole('button', { name: 'Draw free path', exact: true }).click();
@@ -2186,8 +2249,11 @@ test('Options parity updates the full-width settings workspace and blueprint def
     const leftBox = left?.getBoundingClientRect();
     const inspectorBox = inspector?.getBoundingClientRect();
     const sections = [...element.querySelectorAll<HTMLElement>('.settings-section')];
+    const groupTops = ['workspace', 'saving', 'fabrication'].map(id =>
+      element.querySelector<HTMLElement>(`[data-testid="options-${id}"]`)?.getBoundingClientRect().top ?? -1);
     return {
-      columnCount: grid ? getComputedStyle(grid).columnCount : '',
+      columnCount: grid ? String(getComputedStyle(grid).gridTemplateColumns.split(' ').length) : '',
+      groupsShareRow: groupTops.every(top => top >= 0 && Math.abs(top - groupTops[0]) < 2),
       workspaceWidth: element.getBoundingClientRect().width,
       centerWidth: centerBox?.width ?? 0,
       leftWidth: leftBox?.width ?? 0,
@@ -2210,6 +2276,7 @@ test('Options parity updates the full-width settings workspace and blueprint def
     };
   });
   expect(optionsLayout.columnCount, '1366px Options settings use three horizontal columns').toBe('3');
+  expect(optionsLayout.groupsShareRow, 'Workspace, Saving and Build sit side by side at 1366px').toBe(true);
   expect(Math.abs(optionsLayout.workspaceWidth - optionsLayout.centerWidth), 'settings surface fills the center workspace').toBeLessThan(2);
   expect(optionsLayout.centerWidth, 'Options center consumes the former center and inspector width').toBeGreaterThan(optionsLayout.leftWidth * 2);
   expect(optionsLayout.centerRightGap, 'Options center reaches the stage frame right edge').toBeLessThan(2);
@@ -2220,57 +2287,60 @@ test('Options parity updates the full-width settings workspace and blueprint def
   expect(optionsLayout.workspaceScrollWidth, 'Options cards fit their full-width surface').toBeLessThanOrEqual(optionsLayout.workspaceClientWidth + 1);
   expect(optionsLayout.sectionsFitHorizontally, 'each Options section fits its column').toBe(true);
   expect(optionsLayout.documentScrollWidth, 'Options creates no page-level horizontal overflow').toBeLessThanOrEqual(optionsLayout.documentClientWidth + 1);
-  expect(optionsLayout.workspaceScrollHeight, 'lower Options sections require the owned scroll surface').toBeGreaterThan(optionsLayout.workspaceClientHeight);
+  expect(optionsLayout.workspaceScrollHeight, 'every student setting fits one 1366x768 screen without scrolling').toBeLessThanOrEqual(optionsLayout.workspaceClientHeight + 1);
   await expect(optionsCenter.getByTestId('options-settings-workspace')).toBeVisible();
-  for (const section of ['appearance', 'simulation', 'performance', 'debugging', 'workflow', 'fabrication', 'units']) {
+  for (const section of ['workspace', 'saving', 'fabrication', 'advanced']) {
     await expect(optionsWorkspace.getByTestId(`options-${section}`)).toHaveCount(1);
   }
+  // Settings that changed nothing outside Options are gone from the page.
+  for (const removed of ['Theme', 'Part panel', 'Snap quality', 'Format', 'Download file', 'Grid units']) {
+    await expect(optionsWorkspace.getByLabel(removed, { exact: true }), `${removed} is no longer shown`).toHaveCount(0);
+  }
+  expect(await page.evaluate(() => {
+    const ids = [...document.querySelectorAll('[id]')].map(element => element.id);
+    return ids.filter((id, index) => ids.indexOf(id) !== index);
+  }), 'Options section anchors never reuse an id such as the skip link target').toEqual([]);
+  const advanced = optionsWorkspace.getByTestId('options-advanced');
+  await expect(advanced, 'Advanced starts closed').not.toHaveAttribute('open', '');
+  await expect(optionsWorkspace.getByLabel('Assessment key')).toBeHidden();
 
   await optionsWorkspace.evaluate(element => { element.scrollTop = 0; });
   const optionsScrollBaseline = await page.evaluate(() => ({
     documentY: window.scrollY,
     workflowY: document.querySelector<HTMLElement>('[data-testid="stage-left-pane"]')?.scrollTop ?? 0,
   }));
-  await optionsLeft.getByRole('link', { name: 'Units' }).click();
+  await optionsLeft.getByRole('link', { name: 'Advanced' }).click();
+  await expect(advanced, 'the Advanced link opens the section').toHaveAttribute('open', '');
   await expect.poll(() => optionsWorkspace.evaluate(element => element.scrollTop), {
-    message: 'Units anchor scrolls the Options-owned settings surface',
+    message: 'Advanced anchor scrolls the Options-owned settings surface',
   }).toBeGreaterThan(0);
   await expect.poll(() => optionsWorkspace.evaluate(element => {
-    const target = element.querySelector<HTMLElement>('[data-testid="options-units"]');
+    const target = element.querySelector<HTMLElement>('[data-testid="options-advanced-diagnostics"]');
     if (!target) return false;
     const ownerBox = element.getBoundingClientRect();
     const targetBox = target.getBoundingClientRect();
     return targetBox.top >= ownerBox.top - 1 && targetBox.bottom <= ownerBox.bottom + 1;
-  }), { message: 'the lower Units section is fully reachable inside Options' }).toBe(true);
+  }), { message: 'the lower Advanced section is fully reachable inside Options' }).toBe(true);
   expect(await page.evaluate(() => window.scrollY), 'desktop anchor does not scroll the page').toBe(optionsScrollBaseline.documentY);
   expect(await optionsLeft.evaluate(element => element.scrollTop), 'desktop anchor does not scroll the workflow pane').toBe(optionsScrollBaseline.workflowY);
-  await optionsLeft.getByRole('link', { name: 'Appearance' }).click();
+  await optionsLeft.getByRole('link', { name: 'Workspace' }).click();
   await expect.poll(() => optionsWorkspace.evaluate(element => element.scrollTop), {
-    message: 'Appearance anchor returns the Options surface to its top',
+    message: 'Workspace anchor returns the Options surface to its top',
   }).toBeLessThan(2);
 
-  await page.getByLabel('Theme').selectOption('dark');
-  await expect(page.locator('main[data-theme="dark"]')).toBeVisible();
   await expect(page.getByTestId('quick-toolbar')).toHaveCount(0);
   await page.getByLabel('Show toolbar').check();
   await expect(page.getByTestId('quick-toolbar')).toBeVisible();
   await page.getByLabel('Show toolbar').uncheck();
   await expect(page.getByTestId('quick-toolbar')).toHaveCount(0);
 
-  await page.getByLabel('Part panel').uncheck();
   await page.getByRole('button', { name: /Path Editor/i }).click();
   await expect(page.getByTestId('novice-path-panel')).toBeVisible();
-  await expect(page.getByTestId('rig-structure-drawer')).toHaveCount(0);
-  await expect(page.getByTestId('rig-structure-hidden')).toHaveCount(0);
-  await expect(page.getByTestId('stage-left-pane')).not.toContainText('Rig setup');
-  await expect(page.getByTestId('path-three-puppet-canvas')).toBeVisible();
-  await page.getByRole('button', { name: /Options/i }).click();
-  await page.getByLabel('Part panel').check();
-  await page.getByRole('button', { name: /Path Editor/i }).click();
   await expect(page.getByTestId('rig-structure-drawer')).toHaveCount(0);
   await expect(page.getByTestId('stage-left-pane')).not.toContainText('Rig setup');
   await page.getByRole('button', { name: /Options/i }).click();
 
+  await expect(advanced, 'Advanced stays open after a stage round trip').toHaveAttribute('open', '');
   await page.locator('label').filter({ hasText: 'Dev mode' }).locator('input[type="checkbox"]').check();
   await page.getByRole('button', { name: /Path Editor/i }).click();
   await expect(page.getByTestId('canvas-debug-visuals')).toBeVisible();
@@ -2286,16 +2356,15 @@ test('Options parity updates the full-width settings workspace and blueprint def
   await page.getByLabel('Friction number').press('Enter');
   await page.getByLabel('Mass number').fill('1.75');
   await page.getByLabel('Mass number').press('Enter');
-  await page.getByLabel('Performance preset').selectOption('high');
-  await page.getByLabel('Snap quality').selectOption('high');
+  await expect(page.getByLabel('Preview quality'), 'new browsers start on High').toHaveValue('high');
+  await page.getByLabel('Preview quality').selectOption('fast');
   await page.getByLabel('Import details').check();
-  await page.getByLabel('Download file').selectOption('svg');
-  await page.getByLabel('Grid units').selectOption('inch');
   await page.getByLabel('Board').selectOption('letter-12x12-2cm');
-  await page.getByLabel('Grid pitch mm number').fill('25');
-  await page.getByLabel('Grid pitch mm number').press('Enter');
-  await page.getByLabel('Format').selectOption('json');
-  await expect(page.getByTestId('grid-cell-readout')).toContainText('0.98 in');
+  await expect(page.getByLabel('Hole spacing number'), 'preset boards fix their hole spacing').toHaveCount(0);
+  await page.getByLabel('Board').selectOption('custom');
+  await page.getByLabel('Hole spacing number').fill('25');
+  await page.getByLabel('Hole spacing number').press('Enter');
+  await expect(page.getByTestId('grid-cell-readout')).toContainText('2.5cm between board holes');
 
   await expect.poll(async () => {
     const saved = await readBrowserAutosaveProject(page);
@@ -2307,12 +2376,10 @@ test('Options parity updates the full-width settings workspace and blueprint def
       friction: saved?.settings?.simulationFriction,
       mass: saved?.settings?.simulationMassKg,
       performance: saved?.settings?.performancePreset,
-      snap: saved?.settings?.physicsSnapMode,
       detailed: saved?.settings?.detailedProcessingSteps,
-      unit: saved?.settings?.gridUnit,
       profile: saved?.settings?.physicalKit?.profileKey,
-      pitch: saved?.settings?.physicalKit?.gridPitchMm,
-      cutSheet: saved?.settings?.physicalKit?.cutSheetFileType
+      cells: saved?.settings?.physicalKit?.boardCells,
+      pitch: saved?.settings?.physicalKit?.gridPitchMm
     };
   }, { timeout: 15000 }).toEqual({
     autosave: true,
@@ -2321,14 +2388,13 @@ test('Options parity updates the full-width settings workspace and blueprint def
     timing: 'ease-in-out',
     friction: 0.42,
     mass: 1.75,
-    performance: 'high',
-    snap: 'high',
+    performance: 'fast',
     detailed: true,
-    unit: 'inch',
-    profile: 'letter-12x12-2cm',
-    pitch: 25,
-    cutSheet: 'svg'
+    profile: 'custom',
+    cells: 12,
+    pitch: 25
   });
+  await page.getByLabel('Preview quality').selectOption('high');
 
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setDeviceMetricsOverride', {
@@ -2573,7 +2639,7 @@ test('Autosave keeps cold boot idle and bounds 1/3/5MB writes at 6x CPU', async 
   expect(after.lifecycle.workers.active).toBe(baseline.lifecycle.workers.active);
 
   await page.getByRole('button', { name: /Options/i }).click();
-  await page.getByLabel('Theme').selectOption('dark');
+  await page.getByLabel('Show toolbar').check();
   const pagehideMs = await page.evaluate(() => {
     const startedAt = performance.now();
     window.dispatchEvent(new PageTransitionEvent('pagehide'));
@@ -2631,7 +2697,7 @@ test('Autosave quota failure is visible in the status dock', async ({ page, cont
   );
 });
 
-test('Legacy storage namespace migrates to MotionSmith keys without losing autosave or workspace layout', async ({ page }) => {
+test('Legacy storage namespace migrates to motionsmith storage keys without losing autosave or workspace layout', async ({ page }) => {
   const pageErrors: string[] = [];
   const consoleErrors: string[] = [];
   page.on('pageerror', error => pageErrors.push(error.message));
@@ -3083,14 +3149,24 @@ test('Foundry sensemaking shows library, partial range, and exported metadata', 
   expect(handleZ.D, 'D handle is projected from its own board-pivot stack and may share the top z when output is the top layer').toBeLessThanOrEqual(handleZ.C);
   await expect(page.getByTestId('foundry-param-handle-A')).toHaveAttribute('data-draggable', 'false');
   await expect(page.getByTestId('foundry-param-handle-D')).toHaveAttribute('data-draggable', 'true');
-  const groundBeforeHandleDrag = Number(await page.getByLabel('ground number', { exact: true }).inputValue());
+  const groundBeforeHandleDrag = Number(await page.getByLabel('Ground number', { exact: true }).inputValue());
   const groundHandleBox = await page.getByTestId('foundry-param-handle-D').boundingBox();
   expect(groundHandleBox, 'ground handle is visible for direct parametric editing').toBeTruthy();
   await page.mouse.move(groundHandleBox!.x + groundHandleBox!.width / 2, groundHandleBox!.y + groundHandleBox!.height / 2);
   await page.mouse.down();
   await page.mouse.move(groundHandleBox!.x + groundHandleBox!.width / 2 + 72, groundHandleBox!.y + groundHandleBox!.height / 2 + 18);
   await page.mouse.up();
-  await expect.poll(async () => Number(await page.getByLabel('ground number', { exact: true }).inputValue()), { message: 'dragging the D handle updates the physical ground length parameter' }).not.toBe(groundBeforeHandleDrag);
+  await expect.poll(async () => Number(await page.getByLabel('Ground number', { exact: true }).inputValue()), { message: 'dragging the D handle updates the physical ground length parameter' }).not.toBe(groundBeforeHandleDrag);
+  // The white halo is part of the pivot's press target (DESIGN.md, Hinges): a press outside the drawn core still drags D.
+  const groundBeforeHaloDrag = Number(await page.getByLabel('Ground number', { exact: true }).inputValue());
+  const groundCoreBox = await page.getByTestId('foundry-param-handle-D').boundingBox();
+  expect(groundCoreBox, 'ground handle stays visible after the drag').toBeTruthy();
+  const groundCenter = { x: groundCoreBox!.x + groundCoreBox!.width / 2, y: groundCoreBox!.y + groundCoreBox!.height / 2 };
+  await page.mouse.move(groundCenter.x, groundCenter.y - 12.2);
+  await page.mouse.down();
+  await page.mouse.move(groundCenter.x - 64, groundCenter.y - 28, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => Number(await page.getByLabel('Ground number', { exact: true }).inputValue()), { message: 'a press on the D halo, outside its core, drags the ground pivot' }).not.toBe(groundBeforeHaloDrag);
 
   await page.getByLabel('Foundry mechanism type').selectOption('gear');
   await expect(page.getByTestId('foundry-parametric-editor'), 'Foundry exposes fabrication-backed gear selectors').toBeVisible();
@@ -3305,7 +3381,7 @@ test('Foundry sensemaking shows library, partial range, and exported metadata', 
   await expect(page.getByLabel('ground number')).toHaveValue('160');
   await page.getByLabel('Foundry preset').selectOption('compact');
 
-  await page.getByLabel('ground number', { exact: true }).fill('120');
+  await page.getByLabel('Ground number', { exact: true }).fill('120');
   const linkOptionLabels = await page.getByLabel('Input link length').locator('option').allTextContents();
   expect(linkOptionLabels.join(' '), 'visible 4bar link-size labels name holes, not cells').toMatch(/3-hole/);
   expect(linkOptionLabels.join(' '), 'visible 4bar link-size labels avoid cell wording').not.toMatch(/\bcell\b/i);
@@ -3355,12 +3431,12 @@ test('Slider edits expose immediate feasibility without auto-fitting link choice
   await expect(page.getByRole('heading', { name: 'Foundry' })).toBeVisible();
   await page.getByText('Mechanism options', { exact: true }).click();
 
-  await page.getByLabel('ground number', { exact: true }).fill('120');
+  await page.getByLabel('Ground number', { exact: true }).fill('120');
   await page.getByLabel('Input link length').selectOption('2');
   await page.getByLabel('Coupler link length').selectOption('4');
   await page.getByLabel('Output link length').selectOption('2');
 
-  await expect(page.getByLabel('ground number', { exact: true })).toHaveValue('120');
+  await expect(page.getByLabel('Ground number', { exact: true })).toHaveValue('120');
   await expect(page.getByLabel('Input link length')).toHaveValue('2');
   await expect(page.getByLabel('Coupler link length')).toHaveValue('4');
   await expect(page.getByLabel('Output link length')).toHaveValue('2');
@@ -3370,7 +3446,7 @@ test('Slider edits expose immediate feasibility without auto-fitting link choice
   await clickStage(page, 'Design');
   await expect(page.getByRole('heading', { name: 'Mechanism Design' })).toBeVisible();
   await expect(page.getByTestId('design-feasibility-status')).toBeVisible();
-  await page.getByLabel('ground number', { exact: true }).fill('120');
+  await page.getByLabel('Ground number', { exact: true }).fill('120');
   await page.getByLabel('Input link length').selectOption('2');
   await page.getByLabel('Coupler link length').selectOption('4');
   await page.getByLabel('Output link length').selectOption('2');
@@ -3899,6 +3975,31 @@ test('Foundry defers Rapier until physics diagnostics are requested', async ({ p
 
 test('Every visible path-fit trigger owns and releases the shared fit worker', async ({ page, context }) => {
   await installChromebookAuditInstrumentation(context);
+  await context.addInitScript(() => {
+    const counts = { started: 0, ended: 0 };
+    (window as typeof window & { __FIT_WORKER_LIFECYCLE__?: typeof counts }).__FIT_WORKER_LIFECYCLE__ = counts;
+    const AuditedWorker = window.Worker;
+    window.Worker = new Proxy(AuditedWorker, {
+      construct(target, args) {
+        const instance = Reflect.construct(target, args) as Worker;
+        if ((args[1] as WorkerOptions | undefined)?.name !== 'motionsmith-mechanism-fit') return instance;
+        counts.started += 1;
+        let ended = false;
+        const terminate = instance.terminate.bind(instance);
+        Object.defineProperty(instance, 'terminate', {
+          configurable: true,
+          value: () => {
+            if (!ended) { ended = true; counts.ended += 1; }
+            terminate();
+          },
+        });
+        return instance;
+      },
+    });
+  });
+  const fitWorkerLifecycle = () => page.evaluate(() =>
+    (window as typeof window & { __FIT_WORKER_LIFECYCLE__?: { started: number; ended: number } })
+      .__FIT_WORKER_LIFECYCLE__ ?? { started: 0, ended: 0 });
   await page.goto(process.env.PLAYWRIGHT_BASE_PATH || '/');
   await dismissStartupAnnouncement(page);
   await openFabricationReadyFourBar(page);
@@ -3939,6 +4040,7 @@ test('Every visible path-fit trigger owns and releases the shared fit worker', a
   await expect(page.getByRole('button', { name: /Recommend/i }))
     .toHaveAttribute('data-recommendation-worker', 'on-demand');
   const designBaseline = await readFeatureRuntimeProbe(page);
+  const designFitWorkers = await fitWorkerLifecycle();
   const pathOwnerMechanismId = await page.getByLabel('Mechanism instance').inputValue();
   expect(await requestedFits(), 'Use validates the fabrication sheet before committing').toEqual(['fit', 'fit']);
 
@@ -3948,14 +4050,10 @@ test('Every visible path-fit trigger owns and releases the shared fit worker', a
   await expect(page.getByLabel('Mechanism instance')).toHaveValue(pathOwnerMechanismId);
   await expect(page.getByLabel('Mechanism motion path')).toHaveValue('fabrication-fit-path');
   await waitForLifecycleBaseline(page, designBaseline.lifecycle);
-  const afterFamilyFit = await readFeatureRuntimeProbe(page);
-  const familyAcquiredDelta = afterFamilyFit.lifecycle.workers.acquired - designBaseline.lifecycle.workers.acquired;
-  const familyReleasedDelta = afterFamilyFit.lifecycle.workers.released - designBaseline.lifecycle.workers.released;
-  expect(familyAcquiredDelta, 'changing the owned template requests a real fit worker').toBeGreaterThan(0);
-  expect(familyAcquiredDelta).toBe(familyReleasedDelta);
-  expect(afterFamilyFit.lifecycle.workers.active).toBeLessThanOrEqual(
-    designBaseline.lifecycle.workers.active,
-  );
+  // Whole-page worker totals also move with autosave's short-lived workers and the version worker's idle exit, so
+  // they cannot show whether the fit worker itself was released; its own start and end counts can.
+  await expect.poll(fitWorkerLifecycle, { message: 'changing the owned template starts and releases a real fit worker' })
+    .toEqual({ started: designFitWorkers.started + 1, ended: designFitWorkers.started + 1 });
   expect(await requestedFits(), 'changing the template refits its existing path owner').toEqual(['fit', 'fit', 'fit']);
 
   await page.getByLabel('Mechanism instance').selectOption(pathOwnerMechanismId);
@@ -4463,7 +4561,7 @@ test('School build has no image-recognition surface or network request', async (
   await dismissStartupAnnouncement(page);
   const bootText = await page.evaluate(() => document.getElementById('boot-loader')?.textContent ?? '');
   if (bootText) {
-    expect(bootText).toMatch(/MotionSmith/);
+    expect(bootText).toMatch(/MotionCraft/);
     expect(bootText).toMatch(/workspace/i);
   }
   await expect(page.locator('#boot-loader')).toHaveCount(0, { timeout: 180_000 });
@@ -4550,6 +4648,8 @@ test('Options settings scroll inside the center workspace without moving its pan
   await dismissStartupAnnouncement(page);
   await openWavingArmTemplate(page);
   await page.getByRole('button', { name: /Options/i }).click();
+  // The student groups fit one screen; opening Advanced makes the settings taller than the pane.
+  await page.getByTestId('options-advanced').locator('summary').click();
 
   const center = page.getByTestId('stage-canvas-pane');
   const workflow = page.getByTestId('stage-left-pane');
@@ -4590,7 +4690,7 @@ test('Options uses one reachable column at the 900px fallback without phantom pa
     const centerBox = centerElement?.getBoundingClientRect();
     const workspaceBox = element.getBoundingClientRect();
     return {
-      columnCount: grid ? getComputedStyle(grid).columnCount : '',
+      columnCount: grid ? String(getComputedStyle(grid).gridTemplateColumns.split(' ').length) : '',
       workspaceOverflowY: getComputedStyle(element).overflowY,
       centerMinHeight: centerElement ? getComputedStyle(centerElement).minHeight : '',
       centerHeight: centerBox?.height ?? 0,
@@ -4612,13 +4712,15 @@ test('Options uses one reachable column at the 900px fallback without phantom pa
   await expect(center.getByRole('img', { name: 'Options preview canvas' })).toHaveCount(0);
 
   const documentScrollBefore = await page.evaluate(() => window.scrollY);
-  await frame.getByTestId('stage-left-pane').getByRole('link', { name: 'Units' }).click();
+  await frame.getByTestId('stage-left-pane').getByRole('link', { name: 'Advanced' }).click();
+  await expect(frame.getByTestId('options-advanced')).toHaveAttribute('open', '');
   await expect.poll(() => page.evaluate(() => window.scrollY), {
-    message: 'mobile Units anchor scrolls the document-owned fallback',
+    message: 'mobile Advanced anchor scrolls the document-owned fallback',
   }).toBeGreaterThan(documentScrollBefore);
   expect(await workspace.evaluate(element => element.scrollTop), 'mobile workspace does not create nested scrolling').toBe(0);
-  await expectInsideViewport(page, frame.getByTestId('options-units'), 'mobile Options Units section');
-  await expectInsideViewport(page, page.getByLabel('Grid units'), 'mobile Options Grid units control');
+  await expectInsideViewport(page, frame.getByTestId('options-advanced').locator('summary'), 'mobile Options Advanced section');
+  await page.getByLabel('Assessment key').scrollIntoViewIfNeeded();
+  await expectInsideViewport(page, page.getByLabel('Assessment key'), 'mobile Options Assessment key control');
 });
 
 test('Narrow character right inspector remains independently scrollable', async ({ page }) => {
@@ -4767,13 +4869,14 @@ test('Workflow tabs keep their stage-owned pane roles', async ({ page }) => {
   const optionsCenter = page.getByTestId('stage-canvas-pane');
   const optionsInspector = page.getByTestId('stage-right-inspector');
   const optionsWorkspace = page.getByTestId('options-settings-workspace');
-  await expect(optionsLeft).toContainText('Settings');
-  await expect(optionsCenter).toContainText('Appearance');
+  await expect(optionsLeft).toContainText('Workspace');
+  await expect(optionsCenter).toContainText('Preview quality');
   await expect(optionsInspector).toBeHidden();
   await optionsWorkspace.evaluate(element => { element.scrollTop = 0; });
-  await page.getByTestId('stage-left-pane').getByRole('link', { name: 'Units' }).click();
+  await page.getByTestId('stage-left-pane').getByRole('link', { name: 'Advanced' }).click();
+  await expect(page.getByTestId('options-advanced')).toHaveAttribute('open', '');
   await expect.poll(() => optionsWorkspace.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
-  await expect(page.getByTestId('options-units')).toBeVisible();
+  await expect(page.getByTestId('options-advanced-diagnostics')).toBeVisible();
 });
 
 test('Fullscreen desktop layouts keep every workflow pane inside the viewport', async ({ page }) => {
@@ -4990,6 +5093,8 @@ test('Command menu and shared canvas zoom persist across workflow stages', async
 
   await page.getByRole('button', { name: /Options/i }).click();
   await expect(page.getByRole('heading', { name: 'Options' })).toBeVisible();
+  await page.getByTestId('stage-left-pane').getByRole('link', { name: 'Advanced' }).click();
+  await expect(page.getByTestId('options-advanced')).toHaveAttribute('open', '');
   const durationField = page.getByLabel('Duration number', { exact: true });
   const durationBefore = await durationField.inputValue();
   const durationAfter = durationBefore === '6' ? '7' : '6';
@@ -5033,7 +5138,7 @@ test('Command menu and shared canvas zoom persist across workflow stages', async
   await expect(page.getByTestId('shortcut-help-dialog')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Mechanism Design' })).toBeVisible();
   await page.getByTestId('top-command-bar').getByText('Help', { exact: true }).click();
-  await page.getByRole('button', { name: 'About MotionSmith…' }).click();
+  await page.getByRole('button', { name: 'About MotionCraft…' }).click();
   await expect(page.getByTestId('about-dialog')).toBeVisible();
   await expect(page.getByTestId('about-dialog')).toContainText('Projects stay local.');
   await expect(page.getByTestId('about-dialog')).toContainText('classroom static web');
@@ -5154,6 +5259,7 @@ test('Every top menu command is wired to a visible result', async ({ page }) => 
   await expect(page.getByTestId('status-bar')).toContainText('Workspace layout reset');
 
   await run('options.preferences');
+  await page.getByTestId('stage-left-pane').getByRole('link', { name: 'Advanced' }).click();
   const friction = page.getByLabel('Friction number', { exact: true });
   const originalFriction = await friction.inputValue();
   await friction.fill('0.87');
@@ -5173,7 +5279,7 @@ test('Every top menu command is wired to a visible result', async ({ page }) => 
       page.waitForEvent('download'),
       runCommand(id),
     ]);
-    expect(download.suggestedFilename(), `${id} downloads a snapshot file`).toMatch(/\.motionsmith$/);
+    expect(download.suggestedFilename(), `${id} downloads a snapshot file`).toMatch(/\.motioncraft$/);
     const downloadedPath = await download.path();
     expect(downloadedPath, `${id} keeps a readable local artifact`).toBeTruthy();
     const snapshot = JSON.parse(await readFile(downloadedPath!, 'utf8'));
@@ -5648,6 +5754,10 @@ test('Shared path view supports 2D zoom and 3D direct orbit', async ({ page }) =
   await page.goto(process.env.PLAYWRIGHT_BASE_PATH || '/');
   await dismissStartupAnnouncement(page);
   await openWavingArmTemplate(page);
+  // Path opens in the locked 2D view; the orbit half of this test starts from the explicit 3D switch.
+  await expect(page.getByTestId('path-view-2d')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('path-view-3d').click();
+  await expect(page.getByTestId('path-three-puppet-state')).toHaveAttribute('data-camera-preset', 'iso');
 
   await expect(page.getByTestId('path-three-puppet-canvas')).toBeVisible();
   const canvas = page.getByTestId('path-three-puppet-canvas');
@@ -5745,6 +5855,40 @@ test('Draw mode forces the front Path view and accepts free path strokes on Thre
   await expect.poll(readFreeDrawPointCount, {
     message: 'one undo restores the entire prior stroke because the gesture commits once',
   }).toBe(firstDrawCount);
+});
+
+test('A press on a path point\'s white band or ink edge drags that point', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto(process.env.PLAYWRIGHT_BASE_PATH || '/');
+  await dismissStartupAnnouncement(page);
+  await openWavingArmTemplate(page);
+  await page.getByTestId('path-view-2d').click();
+  const state = page.getByTestId('path-three-puppet-state');
+  type PathPointTarget = { id: string; x: number; y: number; visible: boolean };
+  const readTargets = async () => JSON.parse(
+    await state.getAttribute('data-three-path-point-screen-targets') ?? '[]',
+  ) as PathPointTarget[];
+  await expect.poll(async () => (await readTargets()).filter((target) => target.visible).length).toBeGreaterThan(2);
+  // A middle point, away from the start marker and its hinge.
+  const pointIndex = (target: PathPointTarget) => Number(target.id.split(':').pop());
+  const visible = (await readTargets()).filter((target) => target.visible && pointIndex(target) > 0)
+    .sort((a, b) => pointIndex(a) - pointIndex(b));
+  const middle = Math.floor(visible.length / 2);
+  const [previous, before, next] = visible.slice(middle - 1, middle + 2);
+  // Press across the path, so this point stays the nearest one. DESIGN.md, Paths: at 100% zoom on
+  // 1366x768 the violet dot ends about 3px from its center and the ink edge about 8px.
+  const along = Math.hypot(next.x - previous.x, next.y - previous.y);
+  const press = { x: before.x - ((next.y - previous.y) / along) * 6, y: before.y + ((next.x - previous.x) / along) * 6 };
+  await page.mouse.move(press.x, press.y);
+  await page.mouse.down();
+  await page.mouse.move(press.x + 42, press.y + 24, { steps: 8 });
+  await expect(state, 'the press on the band starts a point drag, not a pan').toHaveAttribute('data-path-gesture-draft', 'active');
+  await page.mouse.up();
+  await expect(state).toHaveAttribute('data-path-gesture-draft', 'idle');
+  await expect.poll(async () => {
+    const moved = (await readTargets()).find((target) => target.id === before.id);
+    return moved ? Math.hypot(moved.x - before.x, moved.y - before.y) : 0;
+  }, { message: 'the pressed point follows the drag' }).toBeGreaterThan(10);
 });
 
 test('Path point drag stays transient and commits one undo entry', async ({ page }) => {

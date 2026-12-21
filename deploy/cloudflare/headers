@@ -1,4 +1,4 @@
-/assets/*
+/app/assets/*
   Cache-Control: public, max-age=31536000, immutable
 
 /
@@ -7,5 +7,14 @@
 /index.html
   Cache-Control: public, no-cache, no-transform
 
+/app/
+  Cache-Control: public, no-cache, no-transform
+
+/app/index.html
+  Cache-Control: public, no-cache, no-transform
+
 /version.json
+  Cache-Control: no-store
+
+/app/version.json
   Cache-Control: no-store

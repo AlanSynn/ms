@@ -33,7 +33,7 @@ export const SceneObjectInspector = ({
       <div className="section-title">Scene object</div>
       <h3>{object.name}</h3>
       <div className="mt-4 space-y-3">
-        <label className="block text-xs font-black uppercase tracking-wider text-slate-500">
+        <label className="field-label">
           Name
           <input
             className="field mt-1"
@@ -48,7 +48,7 @@ export const SceneObjectInspector = ({
             Image object{object.sourceImageName ? ` · ${object.sourceImageName}` : ""}
           </div>
         ) : !object.contourPoints?.length ? (
-          <label className="block text-xs font-black uppercase tracking-wider text-slate-500">
+          <label className="field-label">
             Type
             <select
               className="field mt-1"
@@ -150,7 +150,7 @@ export const SceneObjectInspector = ({
             </>
           )}
         </div>
-        <label className="block text-xs font-black uppercase tracking-wider text-slate-500">
+        <label className="field-label">
           Base color
           <input
             className="mt-1 h-10 w-full rounded-2xl border border-slate-200 bg-white p-1"

@@ -1,0 +1,55 @@
+# Kit pilot
+
+Status: pilot, on by default; not bench-tested
+Last refreshed: 2026-12-21
+
+A design can be built with a classroom kit instead of MotionCraft's printed card parts: LEGO® Technic, DazzLinks cardboard beams, or a kit a teacher describes with New kit…. This file says what the code does; the plan and its decisions are on the owner's private planning page.
+
+## Switch
+
+Kits are on unless a build sets `VITE_KIT_PILOT=0` (`vite.config.ts`); the Pages release and the class space site pin `1`. A build with kits off contains no kit code (`scripts/check-feedback-boundary.mjs` checks both ways, and CI builds once with kits off) and refuses kit projects with `KIT_PROJECT_UNAVAILABLE`. The switch is for pulling kits quickly.
+
+## Model
+
+- `utils/kitDefinition.ts`: one `KitDefinition` shape for every kit (hole spacing, strips, joint, gears, board, printing, part names), read strictly by `parseKitDefinition`, which returns `Fix: …` lines. What a kit can build is derived from its parts.
+- `utils/kitCatalog.ts`: LEGO Technic (8 mm) and DazzLinks (unmeasured, so the preset asks for a ruler measurement). MotionCraft parts come from the fabrication contract.
+- `utils/kitDesignCheck.ts`: whether one mechanism can be built with a kit: whole-hole lengths, strips, one ground beam (or a board the design board's size), gears, parts per pin. Lengths compare within MotionCraft's 3% fabrication tolerance.
+- `utils/kitBuild.ts`: the kit build, a scaled copy of the 20 mm-grid design (×0.4 for LEGO), one mechanism on one ground beam. Its parts list has a pin for every joint, every character pin in a ground-beam or board hole, and every joint between character parts.
+- `utils/kitBuildSteps.ts`: the steps, which name every listed part as often as the list counts it. Each kit mechanism type has its own case here and in the check; the default, `kitUnhandled`, makes a new type fail to compile until it has one.
+- `utils/kitLayout.ts`, `kitPrintedGears.ts`, `kitSheetPdf.ts`, `kitTestSheetPdf.ts`: the layout sheet, printed card gears, the kit sheet and the test sheet.
+
+## Teacher kits
+
+New kit… (in Build with) asks for a name, the hole spacing (one strip measured from its first hole to its last, or a punched spacing) and the strip lengths; the joint, gears, a board and printing start from defaults. Start from offers Blank, every built-in kit and Craft sticks. Builds lists each guide with Your kit, Printed gears or its first fix, and Print test sheet gives one actual-size page to check the spacing, the joint and the gear test.
+
+Save kit keeps the kit on this device (`motionsmith.kits.v1`, outside the project and undo, at most 24) and copies it into the project. Kits are matched by id and revision, never by name: Edit kit saves the next revision, and a newer revision on this device shows Kit changed with Use new kit, never applied by itself. Entries this app cannot read stay in storage. A kit travels in the project file; there is no kit link.
+
+## Saving
+
+`set_build_kit` (undoable) puts a copy of the kit in `settings.physicalKit.buildKit`. A kit project stores version 3 wherever it is kept (file, autosave, earlier versions, class saves), so apps from before kits refuse it instead of dropping the kit; a project without a kit stays version 2 and byte-identical. A file whose kit does not parse is refused.
+
+The startup bundle holds no kit code (`bun run test:bundle-budget` fails otherwise): startup checks only a kit's envelope (`utils/kitEnvelope.ts`), opening a file reads the kit in full (`utils/projectKitReader.ts`), and the status dock loads the kit check on demand.
+
+## Screens
+
+- Options › Build with: MotionCraft parts, the built-in kits, this device's kits, the project's kit, and New kit…. DazzLinks asks for a ruler measurement; a teacher kit has Edit kit.
+- Design › Recommend: cards built from kit parts come first, then cards that need printed gears (Printed gears chip); one line says what the kit removed.
+- Blueprint: the kit parts and what to print on the left, the layout sheet on the canvas, and the ground-beam holes and kit-scale size in the Build spot. Download Build PDF gives the kit sheet and the cut pieces, Kit sheet PDF the kit sheet alone. A blocked build shows its fixes only in the left pane and the status bar.
+- Assembly: the kit steps on the left, the layout sheet with the step's holes ringed (Play pulses them), and the step with its parts counted on the right. A blocked build shows its fixes there with Review.
+- A kit project offers no download drawn at MotionCraft size: no Mechanism SVG, Character SVG or STL, or Design SVG or DXF.
+- Foundry and Design's 3D previews still show MotionCraft parts.
+
+## Tests
+
+`bun run test:kits` runs the unit suites, `bun run test:browser:kit` the five kit browser specs (also in the default browser suite), and `bun run test:browser:kit-off` a build with kits off.
+
+## Not verified
+
+Nothing has been built on a bench: each built-in kit stays `verified: false` until a dated bench test sets its `measuredOn` (`utils/kitCatalog.ts`). Before a class uses the pilot, check with real parts:
+
+- the DazzLinks hole spacing (about 1 in, from photos) and dowel width;
+- that a LEGO pin holds a card piece and a liftarm, and how the 8-tooth gear attaches;
+- that a card gear turns on a dowel through a hole the dowel's width and stays in mesh;
+- gear cranks (`gear_linkage`): MotionCraft sets the two gears apart with no gear between them while its motion assumes they turn together, so do not bench-test them until that is fixed;
+- that DazzLinks pieces at 1.27× fit Letter and taped layout pages line up;
+- that a teacher new to MotionCraft can describe a kit in about five minutes.

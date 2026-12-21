@@ -14,6 +14,9 @@ import {
 } from '../runtime/media/trackingMediaPolicy';
 import { smoothTrackingPoints, trackingPointsToWorldPath } from '../utils/trackingPath';
 import { resolveRenderPerformancePolicy } from '../utils/renderPerformancePolicy';
+import { useModalDialog } from '../hooks/useModalDialog';
+import { ACTION_COLORS } from '../utils/sceneColors';
+import { pressTargetRadius } from '../runtime/interactions/touchInput';
 
 interface TrackingModalProps {
     isOpen: boolean;
@@ -69,6 +72,7 @@ export const TrackingModal: React.FC<TrackingModalProps> = ({ isOpen, onClose, o
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const videoRef = useRef<HTMLVideoElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const dialogRef = useRef<HTMLDivElement>(null);
     const gifSessionRef = useRef<GifFrameSession | null>(null);
     const gifBitmapRef = useRef<ImageBitmap | null>(null);
     const gifPlanRef = useRef<TrackingGifPlan | null>(null);
@@ -381,8 +385,8 @@ export const TrackingModal: React.FC<TrackingModalProps> = ({ isOpen, onClose, o
         };
     }, [isOpen, isPlaying, updateTimeline, videoState.fps, videoState.isGif, videoState.totalFrames]);
 
-    // Helper to convert mouse event to canvas coordinates
-    const getCanvasCoordinates = (event: React.MouseEvent<HTMLCanvasElement>) => {
+    // Helper to convert a pointer position to canvas coordinates
+    const getCanvasCoordinates = (event: Pick<React.PointerEvent<HTMLCanvasElement>, 'clientX' | 'clientY'>) => {
         const canvas = canvasRef.current;
         if (!canvas) return null;
 
@@ -412,34 +416,39 @@ export const TrackingModal: React.FC<TrackingModalProps> = ({ isOpen, onClose, o
 
         return {
             x: (clickX / renderWidth) * canvas.width,
-            y: (clickY / renderHeight) * canvas.height
+            y: (clickY / renderHeight) * canvas.height,
+            /** Canvas pixels per screen pixel, so a finger target can be sized on screen. */
+            scale: canvas.width / renderWidth,
         };
     };
 
     // Helper: Find if a point is at the given coordinates (within hit radius)
-    const getManualPointAtPosition = (coords: { x: number; y: number }): number | null => {
-        const HIT_RADIUS = 15;  // Pixels tolerance for clicking on a point
+    const getManualPointAtPosition = (coords: { x: number; y: number; scale: number }, pointerType?: string): number | null => {
+        const HIT_RADIUS = 15;  // Canvas pixels of tolerance for a mouse or pen; a finger gets 44 screen pixels
+        const hitRadius = Math.max(HIT_RADIUS, pressTargetRadius(pointerType, 0) * coords.scale);
         for (let i = 0; i < manualPoints.length; i++) {
             const pt = manualPoints[i];
             const dist = Math.hypot(pt.x - coords.x, pt.y - coords.y);
-            if (dist <= HIT_RADIUS) {
+            if (dist <= hitRadius) {
                 return i;
             }
         }
         return null;
     };
 
-    // Handle mouse DOWN - manual mode: drag point or add new
-    const handleCanvasMouseDown = (event: React.MouseEvent<HTMLCanvasElement>) => {
-        if (event.button !== 0 || !videoState.url) return; // Left click only
+    // Pointer DOWN - drag a point or add a new one with a mouse, pen, or finger
+    const handleCanvasPointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
+        if (event.button !== 0 || !videoState.url) return; // Primary button, pen tip, or finger only
+        if (!event.isPrimary) return; // A second finger or a resting palm adds nothing
 
         const coords = getCanvasCoordinates(event);
         if (!coords) return;
 
-        // MANUAL MODE: Check if clicking on existing point to drag, or add new
-        const pointIndex = getManualPointAtPosition(coords);
+        // MANUAL MODE: Check if pressing an existing point to drag, or add new
+        const pointIndex = getManualPointAtPosition(coords, event.pointerType);
         if (pointIndex !== null) {
-            // Start dragging existing point
+            // Start dragging existing point; a pen or finger keeps it until lifted
+            if (event.pointerType !== 'mouse') event.currentTarget.setPointerCapture(event.pointerId);
             setDraggingManualPoint(pointIndex);
         } else {
             if (manualPoints.length >= TRACKING_MANUAL_MAX_POINTS) {
@@ -451,8 +460,9 @@ export const TrackingModal: React.FC<TrackingModalProps> = ({ isOpen, onClose, o
         }
     };
 
-    // Handle mouse MOVE - drag manual point, update rectangle, or track hover
-    const handleCanvasMouseMove = (event: React.MouseEvent<HTMLCanvasElement>) => {
+    // Pointer MOVE - drag a manual point or track hover
+    const handleCanvasPointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
+        if (!event.isPrimary) return;
         const coords = getCanvasCoordinates(event);
         if (!coords) return;
 
@@ -464,18 +474,24 @@ export const TrackingModal: React.FC<TrackingModalProps> = ({ isOpen, onClose, o
             ));
         } else {
             // Check for hover over points
-            const pointIndex = getManualPointAtPosition(coords);
+            const pointIndex = getManualPointAtPosition(coords, event.pointerType);
             setHoveredManualPoint(pointIndex);
         }
     };
 
-    // Handle mouse UP - finish rectangle selection or stop dragging
-    const handleCanvasMouseUp = (event: React.MouseEvent<HTMLCanvasElement>) => {
+    // Pointer UP or CANCEL - stop dragging
+    const handleCanvasPointerUp = (event: React.PointerEvent<HTMLCanvasElement>) => {
+        if (!event.isPrimary) return;
         // Stop any manual point dragging
         if (draggingManualPoint !== null) {
             setDraggingManualPoint(null);
             return;
         }
+    };
+
+    // A mouse leaving the canvas ends its drag; a captured pen or finger keeps dragging
+    const handleCanvasPointerLeave = (event: React.PointerEvent<HTMLCanvasElement>) => {
+        if (event.pointerType === 'mouse') handleCanvasPointerUp(event);
     };
 
     // Handle canvas RIGHT click - delete single point in manual mode
@@ -525,7 +541,7 @@ export const TrackingModal: React.FC<TrackingModalProps> = ({ isOpen, onClose, o
             if (connectEndPoints) {
                 ctx.lineTo(displayPoints[0].x * scaleX, displayPoints[0].y * scaleY);
             }
-            ctx.strokeStyle = enableSmoothing ? 'rgba(150, 100, 255, 0.9)' : 'rgba(100, 200, 255, 0.9)';
+            ctx.strokeStyle = enableSmoothing ? 'rgba(124, 58, 237, 0.95)' : 'rgba(124, 58, 237, 0.7)';
             ctx.lineWidth = 3;
             ctx.setLineDash([]);
             ctx.stroke();
@@ -537,18 +553,16 @@ export const TrackingModal: React.FC<TrackingModalProps> = ({ isOpen, onClose, o
             ctx.beginPath();
             ctx.arc(pt.x * scaleX, pt.y * scaleY, radius, 0, Math.PI * 2);
             ctx.fillStyle = isDragging
-                ? '#ff6600'
+                ? ACTION_COLORS.press
                 : isHovered
-                    ? '#ffff00'
-                    : idx === 0
-                        ? '#00ff00'
-                        : '#00aaff';
+                    ? ACTION_COLORS.hover
+                    : ACTION_COLORS.base;
             ctx.fill();
             ctx.strokeStyle = '#fff';
             ctx.lineWidth = 2;
             ctx.stroke();
-            ctx.fillStyle = '#000';
-            ctx.font = 'bold 10px Arial';
+            ctx.fillStyle = '#fff';
+            ctx.font = "bold 10px 'Atkinson Hyperlegible Next', sans-serif";
             ctx.textAlign = 'center';
             ctx.fillText(`${idx + 1}`, pt.x * scaleX, pt.y * scaleY + 3);
         });
@@ -577,56 +591,50 @@ export const TrackingModal: React.FC<TrackingModalProps> = ({ isOpen, onClose, o
         releaseMedia();
         onClose();
     };
+    useModalDialog(isOpen, dialogRef, closeModal);
 
     if (!isOpen) return null;
 
     const modal = (
-        <div
-            className="fixed inset-0 bg-black/80 flex items-center justify-center p-4"
-            style={{ zIndex: 1000, background: 'rgba(0, 0, 0, 0.8)' }}
-        >
+        <div className="trace-backdrop" style={{ zIndex: 1000 }}>
             <div
-                className="bg-slate-800 rounded-xl shadow-2xl w-[95vw] h-[95vh] overflow-hidden flex flex-col"
-                style={{ width: '95vw', height: '95vh', background: '#1e293b' }}
+                ref={dialogRef}
+                className="trace-dialog"
+                role="dialog"
+                aria-modal="true"
+                tabIndex={-1}
+                aria-labelledby="trace-dialog-title"
                 data-testid="tracking-modal"
                 data-media-policy={`max-${mediaLimits.maxEdgePx}px-${mediaLimits.maxFramesPerSecond}fps-${mediaLimits.maxFrames}-samples-one-bitmap`}
             >
-                {/* Header */}
-                <div className="flex items-center justify-between px-4 py-3 border-b border-slate-700">
-                    <div className="flex items-center gap-3">
-                        <Crosshair className="w-5 h-5 text-blue-400" />
-                        <h2 className="text-lg font-semibold text-white">Trace</h2>
+                <div className="trace-head">
+                    <div className="trace-title">
+                        <Crosshair size={20} aria-hidden="true" />
+                        <h2 id="trace-dialog-title">Trace</h2>
                     </div>
-
-                    <button onClick={closeModal} className="p-1 hover:bg-slate-700 rounded" aria-label="Close trace">
-                        <X className="w-5 h-5 text-slate-400" />
+                    <button type="button" onClick={closeModal} className="btn-secondary trace-icon-button" aria-label="Close trace">
+                        <X size={18} aria-hidden="true" />
                     </button>
                 </div>
 
-                {/* Main Content */}
-                <div className="flex-1 flex flex-col p-4 gap-4 overflow-auto">
-                    {/* Video Canvas */}
+                <div className="trace-body">
                     <div
-                        className="relative bg-slate-900 rounded-lg overflow-hidden flex-1"
-                        style={{ minHeight: '500px' }}
+                        className="trace-stage"
                         onDragOver={handleDragOver}
                         onDragLeave={handleDragLeave}
                         onDrop={handleDrop}
                     >
                         {!videoState.url ? (
                             <div
-                                className={`absolute inset-0 flex flex-col items-center justify-center cursor-pointer border-2 border-dashed rounded-lg transition-all duration-200 ${isDraggingFile
-                                    ? 'border-blue-400 bg-blue-500/10 text-blue-400'
-                                    : 'border-slate-700 text-slate-500 hover:border-slate-500 hover:text-slate-400'
-                                    }`}
+                                className={`trace-drop ${isDraggingFile ? 'is-dragging' : ''}`}
                                 onClick={() => fileInputRef.current?.click()}
                             >
-                                <Upload className={`w-16 h-16 mb-4 ${isDraggingFile ? 'animate-bounce' : ''}`} />
-                                <p className="text-lg font-medium mb-2">
+                                <Upload size={40} aria-hidden="true" />
+                                <p className="trace-drop-title">
                                     {isDraggingFile ? 'Drop' : 'Drop media'}
                                 </p>
-                                <p className="text-sm opacity-70">Browse</p>
-                                <p className="text-xs mt-3 opacity-50">MP4 · WebM · GIF</p>
+                                <p className="trace-drop-action">Browse</p>
+                                <p className="trace-drop-hint">MP4 · WebM · GIF</p>
                             </div>
                         ) : (
                             <>
@@ -650,39 +658,38 @@ export const TrackingModal: React.FC<TrackingModalProps> = ({ isOpen, onClose, o
                                     ref={canvasRef}
                                     width={videoState.width}
                                     height={videoState.height}
-                                    onMouseDown={handleCanvasMouseDown}
-                                    onMouseMove={handleCanvasMouseMove}
-                                    onMouseUp={handleCanvasMouseUp}
-                                    onMouseLeave={handleCanvasMouseUp}
+                                    onPointerDown={handleCanvasPointerDown}
+                                    onPointerMove={handleCanvasPointerMove}
+                                    onPointerUp={handleCanvasPointerUp}
+                                    onPointerCancel={handleCanvasPointerUp}
+                                    onPointerLeave={handleCanvasPointerLeave}
                                     onContextMenu={handleCanvasRightClick}
-                                    className="w-full h-full cursor-crosshair object-contain"
+                                    className="trace-canvas"
                                 />
                             </>
                         )}
 
                         {videoState.isLoading && (
-                            <div className="absolute inset-0 flex items-center justify-center bg-black/50">
-                                <Loader2 className="w-8 h-8 animate-spin text-blue-400" />
+                            <div className="trace-loading" role="status" aria-label="Loading media">
+                                <Loader2 size={32} className="animate-spin" aria-hidden="true" />
                             </div>
                         )}
                     </div>
 
-                    {/* Timeline Slider */}
+                    {/* Timeline: the frame label must stay the first span beside the range input. */}
                     {videoState.url && !videoState.isLoading && (
-                        <div className="flex items-center gap-3 px-2">
-                            {/* Play/Stop Button */}
+                        <div className="trace-timeline">
                             <button
+                                type="button"
                                 onClick={() => setIsPlaying(!isPlaying)}
-                                className={`p-2 rounded-lg transition-colors ${isPlaying
-                                    ? 'bg-red-600 hover:bg-red-500 text-white'
-                                    : 'bg-green-600 hover:bg-green-500 text-white'
-                                    }`}
+                                className="btn-secondary trace-icon-button"
                                 title={isPlaying ? 'Stop' : 'Play'}
+                                aria-label={isPlaying ? 'Stop' : 'Play'}
                             >
-                                {isPlaying ? <Square className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+                                {isPlaying ? <Square size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
                             </button>
 
-                            <span ref={timelineLabelRef} className="text-xs text-slate-400 w-20">
+                            <span ref={timelineLabelRef} className="trace-frame">
                                 Frame {videoState.currentFrame + 1} / {videoState.totalFrames}
                             </span>
                             <input
@@ -695,26 +702,25 @@ export const TrackingModal: React.FC<TrackingModalProps> = ({ isOpen, onClose, o
                                 onChange={(e) => {
                                     seekToFrame(parseInt(e.target.value));
                                 }}
-                                className="flex-1 accent-blue-500 cursor-pointer"
+                                className="trace-range"
+                                aria-label="Trace frame"
                             />
-                            <span ref={timelineTimeRef} className="text-xs text-slate-400 w-16 text-right">
+                            <span ref={timelineTimeRef} className="trace-time">
                                 {(videoState.currentFrame / videoState.fps).toFixed(2)}s
                             </span>
                         </div>
                     )}
 
-                    {/* Error Display */}
                     {error && (
-                        <div className="bg-red-900/30 border border-red-500/50 rounded-lg px-4 py-2 text-red-300 text-sm flex items-center gap-2">
-                            <AlertCircle className="w-4 h-4" />
+                        <div className="error trace-error" role="alert">
+                            <AlertCircle size={16} aria-hidden="true" />
                             {error}
                         </div>
                     )}
                 </div>
 
-                {/* Controls Footer */}
-                <div className="flex items-center justify-between px-4 py-3 border-t border-slate-700 bg-slate-800/50">
-                    <div className="flex gap-2 items-center">
+                <div className="trace-foot">
+                    <div className="trace-foot-group">
                         <input
                             ref={fileInputRef}
                             type="file"
@@ -723,53 +729,43 @@ export const TrackingModal: React.FC<TrackingModalProps> = ({ isOpen, onClose, o
                             className="hidden"
                         />
                         <button
+                            type="button"
                             onClick={() => fileInputRef.current?.click()}
-                            className="flex items-center gap-2 px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-lg transition-colors"
+                            className="btn-secondary"
+                            data-autofocus
                         >
-                            <Upload className="w-4 h-4" />
+                            <Upload size={16} aria-hidden="true" />
                             Load Media
                         </button>
-
-
-
-                        {/* Path Info - show simple trace readiness */}
-
                         {manualPoints.length > 0 && (
-                            <span className="text-cyan-400 text-sm px-3">
-                                ✓ Path ready
-                            </span>
+                            <span className="trace-ready">Path ready</span>
                         )}
                     </div>
 
-                    <div className="flex gap-2">
-                        {/* Smoothing checkbox for manual mode - next to Transfer button */}
-                        <label className="flex items-center gap-2 px-3 cursor-pointer">
+                    <div className="trace-foot-group">
+                        <label className="trace-check">
                             <input
                                 type="checkbox"
                                 checked={enableSmoothing}
                                 onChange={(e) => setEnableSmoothing(e.target.checked)}
-                                className="w-4 h-4 rounded border-slate-600 bg-slate-700 text-blue-500 focus:ring-blue-500 accent-blue-500"
                             />
-                            <span className="text-sm text-slate-300">Smooth</span>
+                            <span>Smooth</span>
                         </label>
-
-                        {/* Connect end points checkbox */}
-                        <label className="flex items-center gap-2 px-3 cursor-pointer">
+                        <label className="trace-check">
                             <input
                                 type="checkbox"
                                 checked={connectEndPoints}
                                 onChange={(e) => setConnectEndPoints(e.target.checked)}
-                                className="w-4 h-4 rounded border-slate-600 bg-slate-700 text-blue-500 focus:ring-blue-500 accent-blue-500"
                             />
-                            <span className="text-sm text-slate-300">Close loop</span>
+                            <span>Close loop</span>
                         </label>
-
                         <button
+                            type="button"
                             onClick={handleTransfer}
                             disabled={manualPoints.length < 2}
-                            className="flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-500 disabled:bg-slate-600 disabled:cursor-not-allowed text-white rounded-lg transition-colors"
+                            className="btn-primary"
                         >
-                            <ArrowRight className="w-4 h-4" />
+                            <ArrowRight size={16} aria-hidden="true" />
                             Use path
                         </button>
                     </div>

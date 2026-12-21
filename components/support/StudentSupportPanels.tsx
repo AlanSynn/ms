@@ -4,7 +4,11 @@ import type { StudentSupport } from '../../hooks/useStudentSupport';
 import { SupportDialog } from './SupportDialog';
 import { FeedbackPanel } from './FeedbackPanel';
 import { WhatsNewPanel } from './WhatsNewPanel';
+import { releaseNotesForVersion } from '../../utils/releaseNotes';
 import './support.css';
+
+// The full catalog loads with this panel chunk; startup reads only utils/releaseNoteIndex.ts.
+const RELEASE_HISTORY = releaseNotesForVersion(__APP_VERSION__);
 
 const FeatureSearchPanel = lazy(async () => ({
   default: (await import('./FeatureSearchPanel')).FeatureSearchPanel,
@@ -24,7 +28,7 @@ export const StudentSupportPanels = ({ support, stage }: { support: StudentSuppo
     </Suspense>}
     {support.surface === 'feedback' && <FeedbackPanel feedback={support.feedback}
       onClose={support.close} onDiscard={support.discard} />}
-    {support.surface === 'whatsNew' && <WhatsNewPanel entries={support.notes.entries}
+    {support.surface === 'whatsNew' && <WhatsNewPanel entries={RELEASE_HISTORY}
       startup={support.startupAnnouncement} onRendered={support.noteRendered}
       onReveal={support.reveal} onClose={support.close} />}
   </SupportDialog>;

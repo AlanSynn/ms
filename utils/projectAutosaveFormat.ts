@@ -144,6 +144,16 @@ export const readStorageWithLegacy = (
 export const errorMessage = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
+// A write that lost to a newer generation while saving a project the student
+// has already replaced (Open Project, Reset Lesson) is not a backup problem:
+// the current project gets its own autosave. Reporting it would overwrite a
+// fresh "Loaded project" status with a false "Browser backup unavailable".
+export const isSupersededAutosaveFailure = <T>(
+  reason: AutosaveFailureReason,
+  savedProject: T,
+  latestProject: T,
+) => reason === "stale-write" && savedProject !== latestProject;
+
 export const failureReason = (error: unknown): AutosaveFailureReason => {
   if (error && typeof error === "object") {
     const named = error as { name?: unknown; autosaveReason?: unknown };
@@ -341,7 +351,8 @@ export const loadedSnapshot = (
     return {
       status: "loaded",
       project: readProjectFileCandidate(raw),
-      sourceVersion: raw && typeof raw === "object" && "version" in raw && raw.version === 2 ? 2 : 1,
+      // Kit projects are stored as version 3 and read into the version 2 state.
+      sourceVersion: raw && typeof raw === "object" && "version" in raw && (raw.version === 2 || raw.version === 3) ? 2 : 1,
     };
   } catch {
     return {

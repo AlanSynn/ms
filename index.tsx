@@ -29,6 +29,6 @@ void import('./App')
     window.requestAnimationFrame(releaseBootLoader);
   })
   .catch((error: unknown) => {
-    rootElement.textContent = 'MotionSmith could not open. Reload to try again.';
+    rootElement.textContent = 'MotionCraft could not open. Reload to try again.';
     console.error(error);
   });

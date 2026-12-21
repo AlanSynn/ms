@@ -1,4 +1,4 @@
-# MotionSmith Subsystem Governance and Mechanism Contract Plan
+# MotionCraft Subsystem Governance and Mechanism Contract Plan
 
 Status: proposed architecture contract
 Date: 2026-06-26
@@ -6,7 +6,7 @@ Scope: interface/interaction governance, mechanism convention ownership, 2D/3D/p
 
 ## 0. Executive decision
 
-MotionSmith should **not** become a broad npm-workspace/plugin architecture yet. The current app is still a single Vite/React/Three product and already has the correct spine:
+MotionCraft should **not** become a broad npm-workspace/plugin architecture yet. The current app is still a single Vite/React/Three product and already has the correct spine:
 
 ```text
 ProjectState -> derived contracts -> renderer / simulator / exporter
@@ -35,7 +35,7 @@ For the current repo structure, use **module slice**, **subsystem**, **registry*
 
 ### Designer lane
 
-MotionSmith must behave like a novice-friendly CAD/Canva workbench:
+MotionCraft must behave like a novice-friendly CAD/Canva workbench:
 
 - direct manipulation first;
 - one shared canvas-feeling viewport;
@@ -444,7 +444,7 @@ No hidden writeback from renderer, physics, or camera.
 
 ### 7.0 3D engine decision — 2026-06-27
 
-The selected stack is **imperative Three.js/WebGL2 + Rapier 3D WASM (`@dimforge/rapier3d-compat`)**, with MotionSmith's kinematic/fabrication contracts kept authoritative. Rapier is a contact/friction validation kernel, not a replacement for mechanism equations or fabrication geometry. The seam is `utils/physicsKernel.ts`; UI components expose the selected stack through telemetry attributes so browser tests can fail if a stage drifts.
+The selected stack is **imperative Three.js/WebGL2 + Rapier 3D WASM (`@dimforge/rapier3d-compat`)**, with MotionCraft's kinematic/fabrication contracts kept authoritative. Rapier is a contact/friction validation kernel, not a replacement for mechanism equations or fabrication geometry. The seam is `utils/physicsKernel.ts`; UI components expose the selected stack through telemetry attributes so browser tests can fail if a stage drifts.
 
 Why not switch the whole renderer now:
 
@@ -528,7 +528,7 @@ Allowed only as another adapter over `ToonSceneProjection` and `PhysicsSession`.
 
 ### New physics engine
 
-Allowed only behind `PhysicsSession`, `utils/physicsKernel.ts`, or a versioned replacement contract. Rapier is currently the installed contact/friction kernel; any replacement must pass the same deterministic contract probe, keep MotionSmith kinematics authoritative, and cannot write `ProjectState` except through explicit commands.
+Allowed only behind `PhysicsSession`, `utils/physicsKernel.ts`, or a versioned replacement contract. Rapier is currently the installed contact/friction kernel; any replacement must pass the same deterministic contract probe, keep MotionCraft kinematics authoritative, and cannot write `ProjectState` except through explicit commands.
 
 ### Image recognition
 
@@ -592,7 +592,7 @@ The current M3 implementation work treats UI stages as adapters over the shared 
 - These UI corrections are still a transitional adapter layer. The remaining M3/M4 goal is to make Foundry, Design, Blueprint, physics overlays, and exporters consume one `MechanismSnapshot` / fabrication-plan facade instead of stage-local mechanism semantics.
 - Current risk: `components/stages/foundry/ThreeFoundryPreview.tsx` and `components/stages/foundry/foundryPreviewStacks.ts` still contain mechanism-type branches for renderer glue, pin points, z planes, and gear/planetary presentation. Those branches are temporary debt unless they only project already-derived shared contracts into DOM/Three objects.
 - Current M3 slice 3 correction: Foundry fitted preview/sweep sampling is centralized in `utils/mechanismPreview.ts`, and physics overlay derivation is centralized in `PhysicsSession` via `buildFoundryPhysicsOverlay`; stage code may project/display those vectors but must not reimplement fitting, velocity, force, friction, or constraint math.
-- Current renderer correction: `utils/renderPerformancePolicy.ts` is the sole DPR authority. Effective DPR is bounded by device DPR, the selected preset cap, a 4,000,000-pixel drawing-buffer budget, and `MAX_RENDERBUFFER_SIZE`; both shared WebGL previews recompute it on host and window resize. `Balanced` remains capped at 0.5. Opt-in `High resolution` raises only that cap to 2 while retaining the Balanced rendering-detail and cadence envelope.
+- Current renderer correction: `utils/renderPerformancePolicy.ts` is the sole DPR authority. Effective DPR is bounded by device DPR, the selected preset cap, a 4,000,000-pixel drawing-buffer budget, and `MAX_RENDERBUFFER_SIZE`; both shared WebGL previews recompute it on host and window resize. `Balanced` remains capped at 0.5. `High`, the default for a browser that has not chosen a preset since v0.0.19, raises that cap to 2 and adds the full overlay tier while retaining the Balanced rendering-detail and cadence envelope. Its adaptive ladder (`runtime/render/adaptiveHighResolutionController.ts`) lowers the requested cap to 0.5 on slow hardware, and when playback stays slow at that floor it raises a one-time signal that the lazily loaded status-bar notice turns into a Use Fast suggestion; no code path switches presets on its own. Because the ladder measures only continuous playback, every drag registered with `setGestureActive` (camera, path, part, and Foundry handle drags) holds High at the 0.5 floor until `INTERACTION_SHARPEN_DELAY_MS` after the last release.
 
 ## 10. Migration plan
 

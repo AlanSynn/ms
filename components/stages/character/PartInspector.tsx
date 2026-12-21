@@ -130,7 +130,7 @@ export const PartInspector = ({
           <div>
             <div className="section-title">Shape</div>
             <div
-              className="mt-1 text-xs font-black uppercase tracking-wider text-slate-500"
+              className="field-label mt-1"
               data-testid="part-cut-summary"
             >
               {cutSource}

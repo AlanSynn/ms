@@ -30,7 +30,7 @@ const saveFile = async (page: Page, testInfo: TestInfo, label: string) => {
   const pending = page.waitForEvent('download');
   await lifecycle(page).getByRole('button', { name: 'Save Project', exact: true }).click();
   const download = await pending;
-  expect(download.suggestedFilename()).toMatch(/\.motionsmith$/);
+  expect(download.suggestedFilename()).toMatch(/\.motioncraft$/);
   const file = testInfo.outputPath(`${label}-${download.suggestedFilename()}`);
   await download.saveAs(file);
   await expect(page.getByTestId('status-bar')).toContainText('Download started');

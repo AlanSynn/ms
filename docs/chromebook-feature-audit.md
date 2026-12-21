@@ -137,13 +137,67 @@ Evidence is regenerated on demand by `bun run test:chromebook-audit` under the g
 
 ## High-resolution boundary
 
-`High resolution` is an explicit capable-hardware option, not the classroom
-default. It raises the DPR cap from 0.5 to 2 while retaining `Balanced` cadence,
-antialiasing, overlays, topology detail, media, and cache limits. The effective
-DPR is also bounded by device DPR, `MAX_RENDERBUFFER_SIZE`, and a 4,000,000
+Since v0.0.19, `High` is the default for a browser that has not chosen a
+preset; `Balanced` and `Fast` stay one choice away under Options → Preview
+quality, and an explicit choice persists per browser. High raises the DPR cap
+from 0.5 to 2 and adds the full overlay tier while retaining `Balanced` cadence,
+antialiasing, topology detail, media, and cache limits. The effective DPR is
+also bounded by device DPR, `MAX_RENDERBUFFER_SIZE`, and a 4,000,000
 drawing-buffer-pixel budget. Cold character topology is phased in with smaller
 work slices under High so raising resolution does not add a larger synchronous
 construction task.
+
+The default rests on the adaptive ladder, not on a claim that DPR 2 is safe
+everywhere. High starts at DPR 1. During continuous playback, one bad 60-frame
+window (p95 over 42 ms, more than 5% of frames over 50 ms, or p99 over 75 ms)
+lowers it one rung, and any interval over 200 ms drops it straight to 0.5,
+Balanced's cap. If playback stays slow at 0.5 for two consecutive
+measurements, each a bad 60-frame window or a stall between 200 ms and one
+second, the status bar shows `Preview is slow.` with Use Fast and Keep High.
+A good window resets that count, and cold topology construction does not
+add to it. The app never switches presets on its own, and Keep High is
+remembered for the browser outside the project. At the floor, High still
+differs from Balanced in its full overlay tier and in Fit motion's 520
+instead of 260 iterations. Frames slower than one second are treated as
+suspended-tab gaps and never raise the suggestion.
+
+The ladder only measures continuous playback, so it cannot protect direct
+manipulation. While any drag owns the session (camera orbit or pan, path
+drawing, path point, part, or Foundry handle drags), High therefore renders at
+the ladder floor, Balanced's 0.5 cap, and returns to its ladder resolution
+250 ms after the last release. A plain click never changes the resolution.
+Without this floor, the first High-default build failed the Path gesture gate
+in 2 of 4 regression-4x runs (direct-interaction p95 45, 84, 42, and 97 ms
+against 50 ms) while the Balanced baseline passed 3 of 3 (42, 50, and 37 ms).
+
+### v0.0.19 regression-4x comparison (2026-12-14)
+
+Both builds ran the same six audit specs alone, at `regression-4x` in local
+Chrome on an Apple M1 Pro host, with no physical Chromebook. The baseline is
+`ed92244` with its Balanced default. The candidate is v0.0.19 with the High
+default, the slow-preview suggestion, and the drag floor. These are single runs
+unless noted, so treat differences of a few tens of milliseconds as noise.
+
+| Audit | Balanced baseline | v0.0.19 High default |
+| --- | --- | --- |
+| Foundry playback | Fail (interaction 115 ms > 100) | Pass |
+| Path, Design, Assembly simulation | Pass | Pass |
+| Path gestures | Pass; direct p95 42, 50, 37 ms | Pass; 35, 38, 32 ms (3 repeats) |
+| Foundry handles and orbit | Fail; next paint 149, 138, 195 ms | Fail; 115, 119, 125 ms (3 repeats), then 126 ms |
+| Design sliders and timeline | Fail | Pass |
+| Character parts and joints | Fail (946 ms) | Pass in the final run; failed 2 of 3 earlier repeats (133, 147 ms, main-thread long tasks) |
+| Options and history | Fail (long task 51 ms > 50) | Pass |
+| Stage switch | Fail (`data-three-topology-ready` element missing) | Same failure |
+| Classroom entry | Fail (starter ready p95 1,912 ms > 500) | Fail (1,621 ms) |
+| High resolution, DPR 2 | Fail (Foundry settles at DPR 1, not 2) | Same failure |
+
+The candidate fails nothing that the baseline passes. The remaining failures
+come from main-thread long tasks or from harness expectations, and both builds
+show them. `chromebook-features-audit.spec.ts` never finishes on either build:
+its Recommend workload waits for `recommendation-sheet` before the click, but
+the sheet mounts only once it is open. `chromebook-export-audit.spec.ts` expects
+"Download Blueprint PDF" while the button reads "Download Build PDF". Both were
+left out of the comparison.
 
 The enforcing DPR2 audit keeps memory measurement outside active playback.
 Its Path timing starts only after the guided Character viewport reaches WebGL,
@@ -206,9 +260,11 @@ next-paint 381 ms, and the DPR 2 sample included one interval over 200 ms.
 Metal M1 Pro is optimistic and SwiftShader is a software-renderer stress test;
 neither is a physical Chromebook GPU. The comparison is not a soak or a
 same-SHA acceptance artifact, and first Path playback lazily allocated the same
-six GPU resources in every preset. Therefore High is not claimed safe on all
-Chromebooks and remains opt-in; `Balanced` is the only Chromebook-default
-acceptance claim.
+six GPU resources in every preset. Therefore High is not claimed safe on every
+Chromebook at full resolution. The v0.0.19 default relies on the ladder
+reaching Balanced's 0.5 cap and on the slow-preview suggestion when even that
+floor cannot keep up; the Balanced tables above remain the measured evidence
+for that floor.
 
 The raw supplementary reports are regenerated by `bun run test:chromebook-audit:high-resolution` under the gitignored `artifacts/chromebook-audit/high-resolution/` directory; they are no longer committed.
 

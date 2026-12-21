@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ProjectState } from "../types";
 import type { VersionAuthority } from '../runtime/versions/versionTypes';
-import type { AutosaveFailureReason } from "../utils/projectAutosaveFormat";
+import { isSupersededAutosaveFailure, type AutosaveFailureReason } from "../utils/projectAutosaveFormat";
 import {
   commitAutosaveStorageSnapshot,
   completeAutosaveStorageSnapshot,
@@ -100,6 +100,10 @@ export const useProjectAutosave = (
     setBackupStatus((previous) => ({ ...previous, state: "failed", message }));
     failureCallbackRef.current?.(message);
   };
+  const reportFailureFor = (project: ProjectState, reason: AutosaveFailureReason) => {
+    if (isSupersededAutosaveFailure(reason, project, latestProjectRef.current)) return;
+    reportFailure(reason);
+  };
 
   const transactionRef = useRef<ProjectAutosaveTransaction | null>(null);
   const lifecycleDisposalRef = useRef<AutosaveLifecycleDisposal | null>(null);
@@ -119,7 +123,7 @@ export const useProjectAutosave = (
           ).then((base) => {
             if (baseRequest !== baseRequestGeneration) return;
             if (base.status !== "base-prepared") {
-              reportFailure(base.reason);
+              reportFailureFor(nextProject, base.reason);
               callbacks.failed(base.error);
               return;
             }
@@ -165,7 +169,7 @@ export const useProjectAutosave = (
           plan,
           (snapshot) => commitIndexedDbAutosaveSnapshot(snapshot, backend),
         );
-        if (result.status === "failed") reportFailure(result.reason);
+        if (result.status === "failed") reportFailureFor(nextProject, result.reason);
         if (result.status === "saved") {
           const savedAt = result.committedAt;
           setBackupStatus({

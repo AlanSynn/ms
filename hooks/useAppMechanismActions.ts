@@ -19,9 +19,9 @@ import type {
   SceneObject,
   ProjectState,
 } from "../types";
-import { createMechanismOptimizerJobInput } from "../runtime/optimizer/mechanismOptimizerJob";
+import { createMechanismOptimizerJobInput } from "../runtime/optimizer/mechanismOptimizerJobInput";
 import { createMechanismOptimizerWorkerClient } from "../runtime/optimizer/mechanismOptimizerWorkerClient";
-import { createMechanismFitJobInput } from "../runtime/fitting/mechanismFitJob";
+import { createMechanismFitJobInput } from "../runtime/fitting/mechanismFitJobInput";
 import { showAppToast } from "../components/AppToast";
 import {
   createMechanismFitWorkerClient,
@@ -34,9 +34,7 @@ import {
   invalidateMechanismPathFit,
   mechanismWithGeneratedPath,
 } from "../utils/project";
-import {
-  normalizeGearMeshMechanism,
-} from "../utils/mechanismRecommendations";
+import { normalizeGearMeshMechanism } from "../utils/mechanismReference";
 import {
   allocateMechanismOutput,
   assignMechanismOutputBinding,

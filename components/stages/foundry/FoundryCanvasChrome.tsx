@@ -9,7 +9,8 @@ import { VIEWER3D_CONTRACT_VERSION } from "../../../utils/viewer3d";
 import { ContextHelp } from "../../ui/ContextHelp";
 import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
 
-export const FoundrySimBadge = ({ foundryPlaying }: { foundryPlaying: boolean }) => (
+// The play state sits inside the playback bar, so one floating bar carries all playback chrome.
+const FoundrySimBadge = ({ foundryPlaying }: { foundryPlaying: boolean }) => (
   <div className="foundry-sim-badge" data-testid="foundry-sim-badge">
     <span className={foundryPlaying ? "status-pulse" : ""} />
     {foundryPlaying ? "Playing" : "Paused"}
@@ -26,6 +27,7 @@ type FoundryCameraControlsProps = {
   showVelocity: boolean;
   showTrail: boolean;
   onSetCameraPreset: (preset: Exclude<FoundryViewPreset, "custom">) => void;
+  onFitView: () => void;
   onToggleGrid: () => void;
   onToggleUserPathPreview: () => void;
   onTogglePathPreview: () => void;
@@ -47,6 +49,7 @@ export const FoundryCameraControls = ({
   showVelocity,
   showTrail,
   onSetCameraPreset,
+  onFitView,
   onToggleGrid,
   onToggleUserPathPreview,
   onTogglePathPreview,
@@ -63,6 +66,7 @@ export const FoundryCameraControls = ({
     aria-label="Shared 3D viewer toolbar"
     data-viewer-contract={VIEWER3D_CONTRACT_VERSION}
   >
+    <div className="viewer-toolbar-group" role="group" aria-label="View">
     <span
       className="foundry-camera-readout"
       data-testid="foundry-camera-readout"
@@ -86,7 +90,12 @@ export const FoundryCameraControls = ({
         {view.label}
       </button>
     ))}
-    <span className="viewer-toolbar-divider" aria-hidden="true" />
+    <button type="button" data-testid="foundry-camera-fit" onClick={onFitView}>
+      Fit
+    </button>
+    </div>
+    <div className="viewer-toolbar-row">
+    <div className="viewer-toolbar-group" role="group" aria-label="Layers">
     <button
       type="button"
       data-testid="foundry-toggle-grid"
@@ -111,7 +120,7 @@ export const FoundryCameraControls = ({
       type="button"
       data-testid="foundry-toggle-paths"
       className={showPathPreview ? "active" : ""}
-      aria-label="Mechanism path layer"
+      aria-label="Mech path layer"
       aria-pressed={showPathPreview}
       onClick={onTogglePathPreview}
     >
@@ -120,12 +129,14 @@ export const FoundryCameraControls = ({
     <button
       type="button"
       data-testid="foundry-cycle-output-trace"
-      aria-label="Motion target point"
+      title="Switch the traced point"
       disabled={!canCycleOutputTrace}
       onClick={onCycleOutputTrace}
     >
-      Target {outputTraceLabel}
+      Point {outputTraceLabel}
     </button>
+    </div>
+    <div className="viewer-toolbar-group" role="group" aria-label="Motion">
     <button
       type="button"
       data-testid="foundry-toggle-forces"
@@ -150,12 +161,14 @@ export const FoundryCameraControls = ({
       type="button"
       data-testid="foundry-toggle-trail"
       className={showTrail ? "active" : ""}
-      aria-label="Motion trace layer"
+      aria-label="Motion trail layer"
       aria-pressed={showTrail}
       onClick={onToggleTrail}
     >
-      Trace
+      Trail
     </button>
+    </div>
+    </div>
   </div>
 );
 
@@ -197,6 +210,7 @@ export const FoundryPlaybackPanel = ({
     data-testid="foundry-toolbar"
     aria-label="Foundry playback"
   >
+    <FoundrySimBadge foundryPlaying={foundryPlaying} />
     <button
       className={`btn-secondary ${foundryPlaying ? "active" : ""}`}
       data-feature-id="playback.play"

@@ -44,7 +44,11 @@ try {
         mime: headers['content-type'] ?? '', cache: headers['cache-control'] ?? '' });
     })());
   });
+  // The site root is the teacher landing page; its primary action opens the app.
   await page.goto(url.href);
+  await expect(page.locator('body')).toHaveAttribute('data-motioncraft-landing', /\d+\.\d+\.\d+/);
+  await page.getByRole('link', { name: 'Open MotionCraft' }).first().click();
+  await expect(page).toHaveURL(new URL('app/', url).href);
   await dismissStartupAnnouncement(page);
   const fixture = await sitePortabilityFixture();
   const input = `${output}/input.motionsmith`;
@@ -66,7 +70,7 @@ try {
   await page.locator('[data-help-id="project.moveBetweenSites"]').getByRole('button').press('Escape');
   await page.getByTestId('workflow-stage-foundry').click();
   await expect(page.getByTestId('foundry-preview')).toHaveAttribute('data-three-renderer-status', 'webgl');
-  const rapier = page.waitForResponse(response => /\/assets\/rapier-[^/]+\.js/.test(response.url()));
+  const rapier = page.waitForResponse(response => /\/app\/assets\/rapier-[^/]+\.js/.test(response.url()));
   await page.getByTestId('foundry-toggle-forces').click();
   assert.equal((await rapier).status(), 200);
   await expect.poll(() => page.evaluate(() => (window as typeof window & { __smokeWasm: number }).__smokeWasm),
@@ -77,12 +81,16 @@ try {
   await page.getByTestId('foundry-toolbar').getByRole('button', { name: 'Play', exact: true }).click();
   await expect.poll(() => phase.inputValue()).not.toBe('180');
   await page.getByTestId('foundry-toolbar').getByRole('button', { name: 'Pause', exact: true }).click();
-  const versionResponse = await context.request.get(new URL('version.json', url).href);
+  const versionResponse = await context.request.get(new URL('app/version.json', url).href);
   assert.equal(versionResponse.status(), 200);
   assert.match(versionResponse.headers()['content-type'], /application\/json/);
   assert.match(versionResponse.headers()['cache-control'], /no-store/);
   const version = await versionResponse.json();
-  const missing = await context.request.get(new URL('assets/missing-required-chunk.js', url).href);
+  // Tabs opened before the landing page took the root still poll the root copy.
+  const rootVersionResponse = await context.request.get(new URL('version.json', url).href);
+  assert.match(rootVersionResponse.headers()['cache-control'], /no-store/);
+  assert.deepEqual(await rootVersionResponse.json(), version, 'the root copy names the same release');
+  const missing = await context.request.get(new URL('app/assets/missing-required-chunk.js', url).href);
   assert.equal(missing.status(), 404, 'missing chunks must not receive index.html');
   await Promise.all(pending);
   assert.deepEqual(errors, []);
@@ -90,9 +98,11 @@ try {
     assert.match(response.mime, /(?:text|application)\/javascript/);
     assert.match(response.cache, /immutable/);
   }
-  const main = responses.find(response => response.path === '/');
-  assert(main && /no-cache/.test(main.cache));
-  assert.match(main.cache, /no-transform/, 'Cloudflare must serve authored HTML without automatic beacon injection');
+  for (const path of ['/', '/app/']) {
+    const html = responses.find(response => response.path === path);
+    assert(html && /no-cache/.test(html.cache), `${path} stays fresh`);
+    assert.match(html.cache, /no-transform/, 'Cloudflare must serve authored HTML without automatic beacon injection');
+  }
   assert(responses.some(response => /projectImportWorker-[^/]+\.js/.test(response.path)));
   await page.screenshot({ path: `${output}/app.png` });
   const report = { passed: true, url: url.href, version, responses, errors, retainedVersions: saved.history?.entries.length,

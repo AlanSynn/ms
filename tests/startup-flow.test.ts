@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { afterStartupAnnouncement, GETTING_STARTED_SESSION_KEY, initialStartupStep } from '../utils/startupFlow';
+import { afterStartupAnnouncement, GETTING_STARTED_SESSION_KEY, initialStartupStep, startupLessonFromSearch } from '../utils/startupFlow';
 import { createReleaseReadState, RELEASE_READ_KEY } from '../utils/releaseReadState';
 
 const data = new Map<string, string>();
@@ -18,10 +18,24 @@ assert.notEqual(GETTING_STARTED_SESSION_KEY, RELEASE_READ_KEY);
 assert(createReleaseReadState(() => storage, () => undefined).read().has('stable-update'));
 assert.equal(initialStartupStep(false, false), 'entry', 'new session entry preference is independent of persistent acknowledgement');
 
+// A landing-page example link names one enabled guide; anything else is ignored.
+const enabledLessons = ['waving-arm', 'walking-leg', 'spin-gears'];
+assert.equal(startupLessonFromSearch('?lesson=waving-arm', enabledLessons), 'waving-arm');
+assert.equal(startupLessonFromSearch('?assessment=motion-journal&lesson=spin-gears', enabledLessons), 'spin-gears');
+assert.equal(startupLessonFromSearch('?lesson=head-bob', enabledLessons), undefined, 'a guide whose mechanism is disabled stays closed');
+assert.equal(startupLessonFromSearch('?lesson=', enabledLessons), undefined);
+assert.equal(startupLessonFromSearch('?lesson=WAVING-ARM', enabledLessons), undefined);
+assert.equal(startupLessonFromSearch('', enabledLessons), undefined);
+assert.equal(startupLessonFromSearch('?lesson=constructor', enabledLessons), undefined);
+const controller = readFileSync(new URL('../hooks/useMotionCraftAppController.ts', import.meta.url), 'utf8');
+assert.match(controller, /startupLessonFromSearch\(window\.location\.search, ENABLED_GUIDED_LESSONS\.map/, 'only enabled guides open from a link');
+assert.match(controller, /if \(!recoveryCandidate && !autosaveRecovery\.decision\.isAuthorized\(\)\) void openClassroomLesson\(linkedLesson\)\.finally\(settle\)/,
+  'a link never replaces a chosen project or hides a browser backup');
+
 const startupHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const head = startupHtml.match(/<head>([\s\S]*?)<\/head>/)?.[1] ?? '';
 const icons = [...head.matchAll(/<link\b[^>]*>/g)].filter(([tag]) => /\brel=["']icon["']/.test(tag));
-assert.equal(icons.length, 1, 'startup HTML declares the MotionSmith browser icon');
+assert.equal(icons.length, 1, 'startup HTML declares the MotionCraft browser icon');
 const iconAttributes = Object.fromEntries([...icons[0][0].matchAll(/([\w-]+)=["']([^"']*)["']/g)]
   .map(([, name, value]) => [name, value]));
 assert.equal(iconAttributes.href, 'src-tauri/icons/icon.png', 'favicon reuses the existing logo through Vite asset rewriting for web and Tauri bases');

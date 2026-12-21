@@ -112,7 +112,7 @@ const open = async (page: Page, project: ProjectState, name = "classroom.motions
 };
 const savedProject = async (page: Page): Promise<ProjectState> => {
   await menu(page);
-  const download = page.waitForEvent("download", item => !/-recovery-\d+\.motionsmith$/.test(item.suggestedFilename()));
+  const download = page.waitForEvent("download", item => !/-recovery-\d+\.motioncraft$/.test(item.suggestedFilename()));
   await page.getByTestId("command-download-snapshot").click();
   const file = await (await download).path();
   await expect(page.getByTestId("status-bar")).toContainText("Download started:");
@@ -149,7 +149,7 @@ test("entry settings, interval, pagehide, and reload preserve an unchosen browse
   const beforeJournal = await journal(page);
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await page.getByTestId("workflow-stage-options").click();
-  await page.getByRole("spinbutton", { name: "Grid pitch mm number", exact: true }).fill("21");
+  await page.getByRole("combobox", { name: "Board", exact: true }).selectOption("letter-12x12-2cm");
   await page.getByTestId("workflow-stage-project").click();
   await expect(page.getByTestId("project-backup-status")).toHaveAttribute("data-backup-state", "waiting");
   await page.clock.fastForward(61_000);
@@ -314,7 +314,9 @@ test("failed download never claims a saved file or changes authoring", async ({ 
   expect(downloads).toBe(0);
   await page.getByTestId("workflow-stage-project").click();
   await expect(page.getByTestId("project-lifecycle-panel")).toContainText(project.metadata.name);
-  await expect(page.getByTestId("project-summary")).toContainText(`${Object.keys(project.paths).length} paths`);
+  // The summary pluralizes counts ("1 path", "2 paths").
+  const pathCount = Object.keys(project.paths).length;
+  await expect(page.getByTestId("project-summary")).toContainText(`${pathCount} ${pathCount === 1 ? "path" : "paths"}`);
   await page.evaluate(() => window.__restoreDownloadClick?.());
   assertProjectRoundTrip(project, await savedProject(page));
 });

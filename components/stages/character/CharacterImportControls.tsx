@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import { FileJson, PackagePlus, Pencil, Sparkles, Upload } from "lucide-react";
+import { FileJson, LayoutGrid, PackagePlus, Pencil, Upload } from "lucide-react";
 
 import { ContextHelp } from "../../ui/ContextHelp";
 
@@ -26,12 +26,12 @@ export const CharacterImportControls = ({
 }) => (
   <div className="mt-4 grid gap-2" data-testid="character-import-controls">
     <button
-      className="btn-primary"
+      className="btn-secondary"
       aria-label="Open Getting Started"
       data-feature-id="character.gettingStarted"
       onClick={onOpenGettingStarted}
     >
-      <Sparkles size={16} /> Getting Started
+      <LayoutGrid size={16} /> Getting Started
     </button>
     <div className="grid gap-2" role="group" aria-label="Character files">
       <div className="flex items-center gap-2">
@@ -104,7 +104,7 @@ export const CharacterImportControls = ({
       data-testid="onboarding-import-input"
       hidden
       type="file"
-      accept="application/json,.motionsmith,.motionsmith.json,.json"
+      accept="application/json,.motioncraft,.motioncraft.json,.motionsmith,.motionsmith.json,.json"
       onChange={(e) => {
         const file = e.currentTarget.files?.[0];
         e.currentTarget.value = "";

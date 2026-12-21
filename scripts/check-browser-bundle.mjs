@@ -1,22 +1,31 @@
 #!/usr/bin/env node
+import { existsSync } from 'node:fs';
 import { readFile, readdir, stat, writeFile, mkdir } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
 import { collectStaticImportClosure } from './browser-bundle-graph.mjs';
 
-const DIST = join(process.cwd(), 'dist');
+// A site build puts the app under dist/app beside the teacher landing page; a
+// relative-base (Tauri) build keeps it at dist. The budgets measure the app.
+const DIST = existsSync(join(process.cwd(), 'dist', 'app', 'index.html'))
+  ? join(process.cwd(), 'dist', 'app')
+  : join(process.cwd(), 'dist');
 const OUTPUT = process.env.BUNDLE_BUDGET_OUTPUT
   ?? join(process.cwd(), 'artifacts/chromebook-audit/bundle-budget.json');
 const CORE_JS_GZIP_LIMIT_BYTES = 205_000;
 const SHELL_COMPRESSED_LIMIT_BYTES = 300_000;
 const OPTIONAL_JS_GZIP_LIMIT_BYTES = 200_000;
 const RAPIER_JS_GZIP_LIMIT_BYTES = 900_000;
+// The teacher landing page at the site root: what the first screen loads, and
+// everything the page shows once scrolled (downloads excluded).
+const LANDING_FIRST_VIEW_LIMIT_BYTES = 180_000;
+const LANDING_PAGE_LIMIT_BYTES = 450_000;
 
 const oneMatching = (files, pattern, label) => {
   const matches = files.filter((file) => pattern.test(file));
   if (matches.length !== 1) {
-    throw new Error(`Expected one ${label} in dist/assets, found ${matches.length}`);
+    throw new Error(`Expected one ${label} in ${join(DIST, 'assets')}, found ${matches.length}`);
   }
   return matches[0];
 };
@@ -42,6 +51,25 @@ const coreJsGzipBytes = (await Promise.all(coreFiles.map(compressedBytes)))
 const entryJsGzipBytes = (
   await Promise.all(entryCoreFiles.map(compressedBytes))
 ).reduce((sum, bytes) => sum + bytes, 0);
+// Release-note titles, sentences, and screenshots load with the What's new
+// panel; startup carries only utils/releaseNoteIndex.ts. Catalog image paths
+// in a core file mean the catalog leaked into the startup bundle.
+const releaseCatalogCoreFiles = [];
+for (const file of coreFiles) {
+  if ((await readFile(file, 'utf8')).includes('release-notes/')) {
+    releaseCatalogCoreFiles.push(file.slice(DIST.length + 1));
+  }
+}
+// Kit code (docs/kit-pilot.md) loads with the kit screens, the Blueprint and Assembly stages, the
+// workers and the status dock's on-demand check; startup checks only a kit's envelope
+// (utils/kitEnvelope.ts). The kit reader's, kit check's or kit catalog's text in a core file
+// means kit code leaked into the startup bundle.
+const KIT_CODE_MARKERS = ['Fix: unknown kit field', 'Fix: lengths must be whole holes', 'DazzLinks beams'];
+const kitCodeCoreFiles = [];
+for (const file of coreFiles) {
+  const text = await readFile(file, 'utf8');
+  if (KIT_CODE_MARKERS.some((marker) => text.includes(marker))) kitCodeCoreFiles.push(file.slice(DIST.length + 1));
+}
 
 const htmlPath = join(DIST, 'index.html');
 const html = await readFile(htmlPath, 'utf8');
@@ -85,6 +113,41 @@ const optionalJs = await Promise.all(
 );
 optionalJs.sort((left, right) => left.file.localeCompare(right.file));
 
+// scripts/build-landing.ts writes the landing page beside the app in a site
+// build: its HTML carries the CSS inline, and it loads its pictures, the app
+// icon, and the app font.
+const measureLandingPage = async () => {
+  const site = join(process.cwd(), 'dist');
+  const landingPath = join(site, 'index.html');
+  if (DIST === site || !existsSync(landingPath)) return { basis: 'no landing page in this build', passed: true };
+  const landingHtml = await readFile(landingPath, 'utf8');
+  const images = [...landingHtml.matchAll(/<img\s[^>]*>/g)].map(([tag]) => ({
+    file: tag.match(/\ssrc="([^"]+)"/)[1],
+    lazy: /\sloading="lazy"/.test(tag),
+  }));
+  const shared = [
+    ...[...landingHtml.matchAll(/<link rel="icon"[^>]*href="([^"]+)"/g)].map(([, file]) => file),
+    ...[...landingHtml.matchAll(/url\('([^']+\.woff2)'\)/g)].map(([, file]) => file),
+  ];
+  const htmlBytes = await compressedBytes(landingPath);
+  const measure = async (files, limitBytes) => {
+    const unique = [...new Set(files)];
+    const sizes = await Promise.all(unique.map(async (file) => ({ file, compressedBytes: await compressedBytes(join(site, file)) })));
+    const compressed = htmlBytes + sizes.reduce((sum, item) => sum + item.compressedBytes, 0);
+    return { files: sizes, compressedBytes: compressed, limitBytes, passed: compressed <= limitBytes };
+  };
+  const firstView = await measure([...images.filter((image) => !image.lazy).map((image) => image.file), ...shared], LANDING_FIRST_VIEW_LIMIT_BYTES);
+  const wholePage = await measure([...images.map((image) => image.file), ...shared], LANDING_PAGE_LIMIT_BYTES);
+  return {
+    basis: 'landing HTML with inline CSS (gzip) plus the pictures, icon, and font it loads',
+    htmlGzipBytes: htmlBytes,
+    firstView,
+    wholePage,
+    passed: firstView.passed && wholePage.passed,
+  };
+};
+const landingPage = await measureLandingPage();
+
 const report = {
   schemaVersion: 2,
   generatedAt: new Date().toISOString(),
@@ -107,11 +170,22 @@ const report = {
     limitBytes: SHELL_COMPRESSED_LIMIT_BYTES,
     passed: shellCompressedBytes <= SHELL_COMPRESSED_LIMIT_BYTES,
   },
+  releaseCatalog: {
+    basis: 'core files that contain release-note image paths',
+    coreFiles: releaseCatalogCoreFiles,
+    passed: releaseCatalogCoreFiles.length === 0,
+  },
+  kitCode: {
+    basis: 'core files that contain the kit reader, kit check or kit catalog',
+    coreFiles: kitCodeCoreFiles,
+    passed: kitCodeCoreFiles.length === 0,
+  },
   optionalJs: {
     basis: 'emitted JavaScript outside the recursive static-import closure',
     files: optionalJs,
     passed: optionalJs.every((chunk) => chunk.passed),
   },
+  landingPage,
 };
 
 await mkdir(dirname(OUTPUT), { recursive: true });
@@ -121,5 +195,8 @@ console.log(JSON.stringify(report, null, 2));
 if (
   !report.coreJs.passed ||
   !report.initialShell.passed ||
-  !report.optionalJs.passed
+  !report.releaseCatalog.passed ||
+  !report.kitCode.passed ||
+  !report.optionalJs.passed ||
+  !report.landingPage.passed
 ) process.exit(1);

@@ -91,7 +91,7 @@ export type AppProjectCommands = {
   openClassroomLesson: (
     lessonId: string,
     preparedProject?: ProjectState,
-  ) => void;
+  ) => Promise<void>;
   openSampleProject: (preparedProject?: ProjectState) => void;
 };
 

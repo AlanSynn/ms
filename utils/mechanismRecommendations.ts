@@ -17,9 +17,11 @@ import {
   MECHANISM_TEMPLATE_LIBRARY as MECHANISM_LIBRARY,
   isMechanismTypeEnabled,
 } from "./mechanismTemplates";
-import { isReferenceFoundryVisible, normalizeMechanismToFabricationSet, normalizeMechanismToReference } from "./mechanismReference";
+import { isReferenceFoundryVisible, normalizeGearMeshMechanism, normalizeMechanismToReference } from "./mechanismReference";
 import { offBoardFixedAssemblyCoordinatesForMechanism } from "./boardHoleConstraints";
 import { fitPathToBox } from "./mechanismPreview";
+import type { KitDefinition, KitSupport } from "./kitDefinition";
+import { kitCheckForProjectMechanism, kitOneMechanismFix, kitTypeBlocker } from "./kitDesignCheck";
 import {
   fitFourBarKitMechanismToPath,
   rejectedFourBarPathFit,
@@ -36,6 +38,14 @@ export type MechanismRecommendation = {
   previewPath: string;
   feasibility: string;
   fabricationErrors: string[];
+  /** Only with an outside kit: built from kit parts alone, or with printed gears (the "Printed gears" chip). */
+  kitSupport?: Exclude<KitSupport, "none">;
+};
+
+export type MechanismRecommendationSet = {
+  recommendations: MechanismRecommendation[];
+  /** Only when the project's kit removed candidates: one line, such as "No gears in DazzLinks beams". */
+  kitNotice?: string;
 };
 
 export type MechanismRecommendationBuildOptions = {
@@ -309,6 +319,9 @@ export const fitRecommendedMechanismToSheet = (
 const fabricationErrorsForCandidate = (
   project: ProjectState,
   mechanism: MechanismConfig,
+  // A fit judges the mechanism: the kit's one-mechanism limit blocks the project, not the fit
+  // (as in fourBarPathFit.ts). Cards keep the limit, so Recommend withholds them with that line.
+  forFit = false,
 ) => {
   const readinessErrors = validateMechanismPreviewReadiness(mechanism).map(
     (error) => `${mechanism.id}: ${error}`,
@@ -340,17 +353,14 @@ const fabricationErrorsForCandidate = (
     ...new Set([
       ...readinessErrors,
       ...validateForFabrication(candidateProject).errors.filter(
-        (error) => !baseline.has(error),
+        (error) => !baseline.has(error) && !(forFit && error === kitOneMechanismFix),
       ),
     ]),
   ];
 };
 
-export const normalizeGearMeshMechanism = (
-  mechanism: MechanismConfig,
-): MechanismConfig => {
-  return normalizeMechanismToFabricationSet(mechanism);
-};
+// Kept here for its other importers; the startup bundle imports it from mechanismReference.
+export { normalizeGearMeshMechanism };
 
 const createRecommendedMechanism = (
   project: ProjectState,
@@ -710,7 +720,7 @@ export const fitMechanismToTargetPath = (
             : undefined,
         );
       })();
-  const fittedErrors = fabricationErrorsForCandidate(project, fittedCandidate);
+  const fittedErrors = fabricationErrorsForCandidate(project, fittedCandidate, true);
   if (!fittedErrors.length) {
     return fittedCandidate;
   }
@@ -718,7 +728,7 @@ export const fitMechanismToTargetPath = (
     project,
     readyMechanismFallbackForPath(project, mechanism, path),
   );
-  const fallbackErrors = fabricationErrorsForCandidate(project, fallback);
+  const fallbackErrors = fabricationErrorsForCandidate(project, fallback, true);
   if (!fallbackErrors.length) return fallback;
   const unchanged = mechanismWithGeneratedPath(
     snapMechanismAnchor(
@@ -726,7 +736,7 @@ export const fitMechanismToTargetPath = (
       project,
     ),
   );
-  const unchangedErrors = fabricationErrorsForCandidate(project, unchanged);
+  const unchangedErrors = fabricationErrorsForCandidate(project, unchanged, true);
   if (!unchangedErrors.length) return unchanged;
   return mechanismWithGeneratedPath({
     ...unchanged,
@@ -741,14 +751,50 @@ export const fitMechanismToTargetPath = (
   });
 };
 
+// With a kit, cards built from kit parts come before cards that need printed gears; score order within each.
+const KIT_GROUP_ORDER: Record<KitSupport, number> = { kit: 0, hybrid: 1, none: 2 };
+const kitGroup = (option: Pick<MechanismRecommendation, "kitSupport">) => KIT_GROUP_ORDER[option.kitSupport ?? "kit"];
+export const compareMechanismRecommendations = (
+  a: Pick<MechanismRecommendation, "kitSupport" | "score">,
+  b: Pick<MechanismRecommendation, "kitSupport" | "score">,
+) => kitGroup(a) - kitGroup(b) || b.score - a.score;
+
 export const buildMechanismRecommendations = (
   project: ProjectState,
   selectedPart?: BodyPartLayer,
   selectedPath?: ProjectMotionPath,
   options: MechanismRecommendationBuildOptions = {},
-): MechanismRecommendation[] => {
+): MechanismRecommendation[] => buildMechanismRecommendationSet(project, selectedPart, selectedPath, options).recommendations;
+
+/**
+ * Why a kit leaves no four-bar for a path when its fit found only a closest one: the path fitted
+ * without the kit, and what that four-bar needs from the kit (`Fix: ground needs a 9-hole strip`).
+ * Undefined when the path has no four-bar fit even without the kit, or that fit suits the kit.
+ */
+const fourBarKitFitBlocker = (
+  project: ProjectState,
+  mechanism: MechanismConfig,
+  pathId: string,
+  buildKit: KitDefinition,
+) => {
+  const { buildKit: _kit, ...physicalKit } = project.settings.physicalKit;
+  const withoutKit = { ...project, settings: { ...project.settings, physicalKit } };
+  const fitted = fitMechanismToTargetPath(withoutKit, mechanism, pathId);
+  if (fitted.fabricationMetadata?.pathFit?.status !== "fit") return undefined;
+  return kitCheckForProjectMechanism(project, fitted, buildKit).blockers[0];
+};
+
+export const buildMechanismRecommendationSet = (
+  project: ProjectState,
+  selectedPart?: BodyPartLayer,
+  selectedPath?: ProjectMotionPath,
+  options: MechanismRecommendationBuildOptions = {},
+): MechanismRecommendationSet => {
   if (!selectedPath || (!selectedPart && !selectedPath.sceneObjectId) || !motionPathReadiness(project, selectedPath).playable)
-    return [];
+    return { recommendations: [] };
+  const buildKit = project.settings.physicalKit.buildKit;
+  // Candidates the kit removed, with their path score, so the notice explains the best one missing.
+  const kitRemoved: Array<{ score: number; reason: string }> = [];
   const occupiedFamilies = new Set(project.mechanisms.filter(mechanism =>
     mechanism.enabled !== false && resolvedMechanismOutputBindings(project, mechanism).some(binding =>
       binding.enabled !== false && binding.pathId === selectedPath.id,
@@ -799,9 +845,14 @@ export const buildMechanismRecommendations = (
       reason: "Compact loop",
     },
   ];
-  return candidates
+  const recommendations = candidates
     .filter((candidate) => isMechanismTypeEnabled(candidate.type))
     .filter((candidate) => !occupiedFamilies.has(candidate.type))
+    .filter((candidate) => {
+      const reason = buildKit ? kitTypeBlocker(buildKit, candidate.type) : undefined;
+      if (reason) kitRemoved.push({ score: candidate.score, reason });
+      return !reason;
+    })
     .map((candidate) => {
       const initialMechanism = createRecommendedMechanism(
         project,
@@ -815,6 +866,7 @@ export const buildMechanismRecommendations = (
       const initialErrors = fabricationErrorsForCandidate(
         project,
         initialMechanism,
+        true,
       );
       const mechanism = candidate.type === "4bar"
         ? fitMechanismToTargetPath(project, initialMechanism, selectedPath.id)
@@ -833,7 +885,9 @@ export const buildMechanismRecommendations = (
         project,
         mechanism,
       );
-      return {
+      const kitCheck = buildKit ? kitCheckForProjectMechanism(project, mechanism, buildKit) : undefined;
+      const kitBlocker = kitCheck?.blockers[0] ?? (fabricationErrors.includes(kitOneMechanismFix) ? kitOneMechanismFix : undefined);
+      return { candidateScore: candidate.score, kitBlocker, fitInput: candidate.type === "4bar" ? initialMechanism : undefined, option: {
         type: candidate.type,
         label: MECHANISM_LIBRARY[candidate.type].label,
         score: Math.max(
@@ -854,15 +908,26 @@ export const buildMechanismRecommendations = (
           ? `Blocked: ${fabricationErrors[0]}`
           : (range.warning ?? "360°"),
         fabricationErrors,
-      };
+        ...(kitCheck && kitCheck.support !== "none" ? { kitSupport: kitCheck.support } : {}),
+      } satisfies MechanismRecommendation };
     })
-    .filter((option) => {
+    .filter(({ option, kitBlocker, fitInput, candidateScore }) => {
       if (option.fabricationErrors.length === 0) return true;
       const rejectedFourBarPathOnly =
         option.type === "4bar" &&
         option.mechanism.fabricationMetadata?.pathFit?.status === "rejected" &&
         option.fabricationErrors.every((error) => /: No fabrication-valid path fit\.$/.test(error));
-      return rejectedFourBarPathOnly;
+      if (rejectedFourBarPathOnly) return true;
+      // A kit whose strips are too short leaves the four-bar only a closest fit, which passes the
+      // kit check; the notice still says what the kit lacks.
+      const reason = kitBlocker ?? (buildKit && fitInput && option.mechanism.fabricationMetadata?.pathFit?.status === "closest"
+        ? fourBarKitFitBlocker(project, fitInput, selectedPath.id, buildKit)
+        : undefined);
+      if (reason) kitRemoved.push({ score: candidateScore, reason });
+      return false;
     })
-    .sort((a, b) => b.score - a.score);
+    .map(({ option }) => option)
+    .sort(compareMechanismRecommendations);
+  const kitNotice = kitRemoved.sort((a, b) => b.score - a.score)[0]?.reason;
+  return kitNotice ? { recommendations, kitNotice } : { recommendations };
 };

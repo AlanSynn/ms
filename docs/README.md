@@ -1,7 +1,7 @@
-# MotionSmith Docs Map
+# MotionCraft Docs Map
 
 Status: active docs index
-Last refreshed: 2026-08-31
+Last refreshed: 2026-12-18
 
 Use this file before adding new docs. If a doc does not fit below, update an existing doc first.
 
@@ -14,10 +14,14 @@ For current tab, pane, button, and tooltip UX, use `workbench-flow-ux-contract.m
 - [`workbench-flow-ux-contract.md`](workbench-flow-ux-contract.md) — canonical tab/pane/button/tooltip flow contract and UX drift ledger.
 - [`student-support.md`](student-support.md) — student support maintenance, baseline, and verification evidence; the UX contract remains in the workbench flow contract.
 - [`feedback-relay.md`](feedback-relay.md) — approved one-Worker/native-attachment deployment and recovery limits.
+- [`class-space.md`](class-space.md) — the opt-in class space (owner decisions 2026-12-18 and 2026-12-19): group cards, open teacher sign-up with Google, teacher terms and privacy notice, class saves, protocol, retention, privacy, threat model, operations.
+- [`kit-pilot.md`](kit-pilot.md) — the kit pilot, on by default with `VITE_KIT_PILOT=0` as the off switch (owner decisions 2026-12-20): building a design with LEGO Technic or DazzLinks beams, kit projects as schema 3, the kit sheet, and what is not yet bench-tested.
 - [`app-command-shortcuts.md`](app-command-shortcuts.md) — app commands, menu items, keyboard shortcuts.
 - [`mechanism-reference/`](mechanism-reference/) — physical mechanism, spacer, z-stack, schema, and assembly rules.
 - [`mechanism-blueprint-manual.md`](mechanism-blueprint-manual.md) — blueprint/export behavior.
 - [`deployment.md`](deployment.md), [`macos-distribution.md`](macos-distribution.md) — distribution notes.
+- [`landing-page.md`](landing-page.md) — the teacher landing page at the site root: content sources, shareable links, adding an example, recapturing pictures.
+- [`tablet-support.md`](tablet-support.md) — iPad and touch: what a finger and a pencil do, Home Screen install without a service worker, `bun run test:tablet`, and what only a real iPad can confirm.
 
 ## Active product evidence / remaining-risk PRDs
 

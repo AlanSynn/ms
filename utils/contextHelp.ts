@@ -101,7 +101,7 @@ export const CONTEXT_HELP: Record<
   },
   "foundry.fitPath": {
     en: {
-      title: "Fit path",
+      title: "Fit motion",
       body: "Snap the mechanism to the 15×15 board and match the drawn path with kit parts.",
     },
   },
@@ -143,8 +143,8 @@ export const CONTEXT_HELP: Record<
   },
   "options.fabricationExport": {
     en: {
-      title: "Export",
-      body: "Choose custom cut files, prefab board files, or both.",
+      title: "Parts",
+      body: "Build with kit board parts, custom cut parts, or both. Assembly and Blueprint follow this choice.",
     },
   },
   "options.strictChecks": {

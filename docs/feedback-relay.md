@@ -1,8 +1,8 @@
-# MotionSmith feedback relay
+# MotionCraft feedback relay
 
-The only feedback destination is public issues in **AlanSynn/ms** (numeric repository ID `1283287676`). A student sends a problem or idea from MotionSmith without an account. GitHub posts the issue under the configured relay credential's identity. The message and included screenshot are public; the form says `Posted publicly. Leave out names.`
+The only feedback destination is public issues in **AlanSynn/ms** (numeric repository ID `1283287676`). A student sends a problem or idea from MotionCraft without an account. GitHub posts the issue under the configured relay credential's identity. The message and included screenshot are public; the form says `Posted publicly. Leave out names.`
 
-The resource inventory is the existing static MotionSmith app, one Cloudflare Worker with two secrets and built-in rate-limit bindings, and the existing GitHub repository with native GitHub attachments. There is no R2 bucket, database, KV, queue, Durable Object, attachment-serving route, container, extra repository, or per-report Actions workflow. The feedback exception does not add project storage, accounts, analytics, or another backend feature.
+The resource inventory is the existing static MotionCraft app, one Cloudflare Worker with two secrets and built-in rate-limit bindings, and the existing GitHub repository with native GitHub attachments. There is no R2 bucket, database, KV, queue, Durable Object, attachment-serving route, container, extra repository, or per-report Actions workflow. The feedback exception does not add project storage, accounts, analytics, or another backend feature.
 
 ## Request boundary
 
@@ -67,18 +67,18 @@ Issue creation and upload require separate verification. [The issue API](https:/
 
 Prefer a dedicated fine-grained PAT restricted to AlanSynn/ms, owned by an account with repository write access. Configure Issues: write and prove a small synthetic direct upload with that credential before relying on it. Record any additional permission actually needed; do not silently broaden to an account-wide classic token, Contents write, Actions, or Administration. The exact minimum fine-grained upload permission remains a setup verification item. GitHub Actions' short-lived `GITHUB_TOKEN` is not the Worker's credential.
 
-From the repository root, the owner can validate and deploy the one Worker using Wrangler 4.112 or newer. The configuration pins compatibility date `2026-07-21`, which the local Wrangler 4.112 runtime successfully launched. A newer calendar date is not needed by this code; it must not be raised beyond the tested runtime's support merely to match the release date.
+The Worker is a cf CLI project (`workers/feedback/cloudflare.config.ts`, built by the Cloudflare Vite plugin). From `workers/feedback/`, the owner validates and deploys it with the cf version the repository pins (`bunx cf`, signed in with `cf auth login`). The configuration pins compatibility date `2026-07-21`, which the local runtime launched under Wrangler 4.112 and again under cf 1.2.0. A newer calendar date is not needed by this code; it must not be raised beyond the tested runtime's support merely to match the release date.
 
 ```sh
-bunx wrangler@4.112.0 deploy --dry-run --env="" --config workers/feedback/wrangler.toml
-bunx wrangler@4.112.0 deploy --env="" --config workers/feedback/wrangler.toml
-bunx wrangler@4.112.0 secret put GITHUB_FEEDBACK_TOKEN --env="" --config workers/feedback/wrangler.toml
-bunx wrangler@4.112.0 secret put FEEDBACK_RECEIPT_SECRET --env="" --config workers/feedback/wrangler.toml
+bunx cf deploy --dry-run
+bunx cf deploy
+bunx cf workers secrets update GITHUB_FEEDBACK_TOKEN --worker motionsmith-feedback
+bunx cf workers secrets update FEEDBACK_RECEIPT_SECRET --worker motionsmith-feedback
 ```
 
-Enter secrets through Wrangler's secure prompt or the Cloudflare dashboard, never chat or source files. Generate the receipt secret with a password manager or cryptographic random generator. The first deployment fails closed for feedback requests until both secrets are installed. `wrangler secret put` publishes a new Worker version immediately; `wrangler versions secret put` can stage a version when a separate deployment step is wanted. See [Cloudflare secrets](https://developers.cloudflare.com/workers/configuration/secrets/).
+`cf workers secrets update` asks for the value without showing it; never put a secret in chat or source files. Generate the receipt secret with a password manager or cryptographic random generator. The configuration declares both secrets, so `cf deploy` keeps the values the live Worker has and refuses a deploy while either is missing. A deploy that would create the Worker anew needs both values from `--secrets-file <file>`, a `.env`-format file outside the repository that is deleted afterward. `cf workers secrets update` publishes a new Worker version immediately. See [Cloudflare secrets](https://developers.cloudflare.com/workers/configuration/secrets/).
 
-For local development only, put temporary diagnostic credentials for synthetic work in the ignored `workers/feedback/.dev.vars.development` file, restrict its permissions, and run `bunx wrangler@4 dev --local --env development --config workers/feedback/wrangler.toml`. The example file contains names with empty values. The development configuration allows explicit localhost/127.0.0.1 ports 4175, 5173, 5174, and 5177. Do not deploy the development environment as another Worker. Remove temporary diagnostic credentials after testing.
+For local development only, put temporary diagnostic credentials for synthetic work in the ignored `workers/feedback/.dev.vars.development` file, restrict its permissions, and run `bunx cf dev --port 8789 --host 127.0.0.1` in `workers/feedback/`; `cf dev` uses the development configuration. The example file contains names with empty values. The development configuration allows explicit localhost/127.0.0.1 ports 4175, 5173, 5174, and 5177. Vite's own CORS handling is off (`workers/feedback/vite.config.ts`), so local preflight requests reach the Worker's origin check as in production. Do not deploy the development configuration as another Worker. Remove temporary diagnostic credentials after testing.
 
 If desktop submission is enabled, add only the exact Tauri origin observed for that distribution to the trusted origin list, such as `tauri://localhost` or `http://tauri.localhost`; do not allow `null` or wildcard origins. The static/browser and desktop editor still load and edit without a reachable relay. Set the public frontend endpoint when building the approved release; this document does not claim that a Worker has been deployed or that production configuration is complete.
 

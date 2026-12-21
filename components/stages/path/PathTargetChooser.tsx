@@ -18,7 +18,7 @@ export const PathTargetChooser = ({ project, paths, initialTarget, onAdd, onSele
   const [selected, setSelected] = useState(initialTarget || (targets[0] ? key(targets[0]) : ""));
   const target = targets.find(candidate => key(candidate) === selected);
   const existing = target ? paths.filter(path => pathHasExactOwner(path, target.kind, target.id)) : [];
-  return <div className="mt-2 space-y-2 rounded-xl border border-violet-200 bg-violet-50 p-3" role="region" aria-label="Add path" data-testid="add-path-chooser" onKeyDown={event => {
+  return <div className="mt-2 space-y-2 rounded-xl border p-3" role="region" aria-label="Add path" data-testid="add-path-chooser" onKeyDown={event => {
     if (event.key === "Escape") { event.stopPropagation(); onCancel(); }
   }}>
     <label className="block text-xs font-bold text-slate-600">

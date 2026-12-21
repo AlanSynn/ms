@@ -1,15 +1,27 @@
 import type { ProjectState } from "../types";
+import { kitEnvelopeError } from "./kitEnvelope";
+import { KIT_PILOT_ENABLED } from "./kitPilot";
 import {
   mechanismOutputBindings,
   mechanismWithOutputBindings,
 } from "./mechanismBindings";
 
 export const APP_STATE_VERSION = 2 as const;
+/**
+ * Portable files of projects built with an outside kit. Apps from before kits
+ * refuse them ("newer MotionCraft version") instead of opening the project and
+ * printing MotionCraft parts for it; every other project stays version 2.
+ */
+export const KIT_PROJECT_SCHEMA_VERSION = 3 as const;
 export const PORTABLE_PROJECT_FORMAT = "motionsmith-project" as const;
+
+export type StoredProjectVersion = typeof APP_STATE_VERSION | typeof KIT_PROJECT_SCHEMA_VERSION;
+/** A project as stored in a file, a browser autosave, a version or a class save. */
+export type StoredProjectState = Omit<ProjectState, "version"> & { version: StoredProjectVersion };
 
 export type PortableProjectDocument = {
   format: typeof PORTABLE_PROJECT_FORMAT;
-  schemaVersion: typeof APP_STATE_VERSION;
+  schemaVersion: StoredProjectVersion;
   savedAt: string;
   manifest: {
     projectId: string;
@@ -22,7 +34,7 @@ export type PortableProjectDocument = {
     algorithm: "fnv1a32";
     contentFingerprint: string;
   };
-  project: ProjectState;
+  project: StoredProjectState;
 };
 
 export const projectForPersistence = ({
@@ -40,6 +52,14 @@ const persistedMetadata = (metadata: ProjectState["metadata"]) => {
   return next;
 };
 
+/**
+ * Kit projects are stored as version 3 everywhere (portable files, browser autosave, earlier
+ * versions, class saves), so apps from before kits, which read only 1 and 2, refuse them instead
+ * of dropping the kit and printing MotionCraft parts. In memory every project is version 2.
+ */
+export const portableSchemaVersion = (project: Pick<ProjectState, "settings">): StoredProjectVersion =>
+  project.settings.physicalKit.buildKit ? KIT_PROJECT_SCHEMA_VERSION : APP_STATE_VERSION;
+
 const versionedProject = (project: ProjectState) => ({
   ...projectForPersistence(project),
   metadata: persistedMetadata(project.metadata),
@@ -55,7 +75,7 @@ const versionedProject = (project: ProjectState) => ({
       },
     ]),
   ),
-  version: APP_STATE_VERSION,
+  version: portableSchemaVersion(project),
   revision: project.revision ?? 0,
   paths: Object.fromEntries(
     Object.entries(project.paths).map(([id, path]) => [
@@ -94,7 +114,7 @@ const portableDocument = (project: ProjectState): PortableProjectDocument => {
   const persisted = versionedProject(project);
   return {
     format: PORTABLE_PROJECT_FORMAT,
-    schemaVersion: APP_STATE_VERSION,
+    schemaVersion: portableSchemaVersion(persisted),
     savedAt: new Date().toISOString(),
     manifest: {
       projectId: persisted.metadata.id,
@@ -114,13 +134,34 @@ const portableDocument = (project: ProjectState): PortableProjectDocument => {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
+const projectBuildKit = (project: unknown): unknown => {
+  const settings = isRecord(project) && isRecord(project.settings) ? project.settings : {};
+  return isRecord(settings.physicalKit) ? settings.physicalKit.buildKit : undefined;
+};
+
+/** A file whose kit this app cannot build with is refused, never opened with MotionCraft parts in its place. */
+export const KIT_PROJECT_UNAVAILABLE = "This project builds with a kit, which this MotionCraft cannot open. The original project is unchanged.";
+export const projectKitError = (error: string) => `This project's kit cannot be used. ${error}. The original project is unchanged.`;
+/**
+ * A build without kits refuses kit projects instead of printing MotionCraft parts for a kit design.
+ * This checks the kit's envelope only (kitEnvelope.ts), so the startup bundle holds no kit reader;
+ * readers of files, versions and class saves also run the full reader (projectKitReader.projectWithReadKit).
+ */
+export const assertReadableProjectKit = (project: unknown, kitPilot = KIT_PILOT_ENABLED) => {
+  const buildKit = projectBuildKit(project);
+  if (buildKit === undefined) return;
+  if (!kitPilot) throw new Error(KIT_PROJECT_UNAVAILABLE);
+  const error = kitEnvelopeError(buildKit);
+  if (error) throw new Error(projectKitError(error));
+};
+
 export const projectStateFromPortableDocument = (value: unknown): unknown => {
   if (!isRecord(value) || value.format === undefined) return value;
   if (value.format !== PORTABLE_PROJECT_FORMAT) {
     throw new Error("Unsupported project file format.");
   }
-  if (value.schemaVersion !== APP_STATE_VERSION || !isRecord(value.project)) {
-    throw new Error("This project was created by a newer MotionSmith version.");
+  if ((value.schemaVersion !== APP_STATE_VERSION && value.schemaVersion !== KIT_PROJECT_SCHEMA_VERSION) || !isRecord(value.project)) {
+    throw new Error("This project was created by a newer MotionCraft version.");
   }
   const integrity = isRecord(value.integrity) ? value.integrity : {};
   const expected = integrity.contentFingerprint;
@@ -137,6 +178,10 @@ export const projectStateFromPortableDocument = (value: unknown): unknown => {
     JSON.stringify(manifest.mechanismIds) !== JSON.stringify(mechanisms.map(item => isRecord(item) ? item.id : undefined))) {
     throw new Error('Project file manifest disagrees with its content.');
   }
+  if ((projectBuildKit(value.project) !== undefined) !== (value.schemaVersion === KIT_PROJECT_SCHEMA_VERSION)) {
+    throw new Error('Project file version disagrees with its content.');
+  }
+  assertReadableProjectKit(value.project);
   return value.project;
 };
 

@@ -1,6 +1,6 @@
 {
-    "productName": "MotionSmith",
-    "version": "0.0.18",
+    "productName": "MotionCraft",
+    "version": "0.0.20",
     "identifier": "com.motionsmith.app",
     "build": {
         "beforeDevCommand": "bun run dev",
@@ -11,7 +11,7 @@
     "app": {
         "windows": [
             {
-                "title": "MotionSmith",
+                "title": "MotionCraft",
                 "width": 1200,
                 "height": 800
             }

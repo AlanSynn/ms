@@ -14,7 +14,7 @@ Second synthesis: the entry needs motion-editing scaffolds, not only starter cha
 
 ## Decision
 
-MotionSmith should begin classroom use with a small set of project themes that create real editable projects. The first decision should answer:
+MotionCraft should begin classroom use with a small set of project themes that create real editable projects. The first decision should answer:
 
 > What do you want to make move?
 
@@ -39,7 +39,7 @@ Each guided option must create real `ProjectState` data: character parts, joints
 
 Job: brand/loading only.
 
-- Show MotionSmith mark, version, and loading state.
+- Show MotionCraft mark, version, and loading state.
 - Auto-dismiss into the editor shell.
 - No tutorial text, no videos, no template cards, except the session-only Getting Started opt-out.
 
@@ -147,7 +147,7 @@ Forbidden:
 - No center-canvas lesson cards.
 - No separate tutorial state store.
 - No fake scene, fake project, fake AI result, or fake export.
-- No backend, auth, roster, analytics, cloud DB, teacher dashboard.
+- No backend, auth, roster, analytics, cloud DB, teacher dashboard outside the opt-in class space ([`../class-space.md`](../class-space.md)), which adds teacher sign-in, group cards, and class saves but no roster, analytics, or dashboard.
 - No mandatory YouTube, mandatory upload, or required network dependency.
 
 ## Shared data model plan
@@ -267,4 +267,4 @@ Remaining expansion:
 
 ## Stop condition
 
-This plan is implemented when a teacher can open MotionSmith, choose a project theme, hand it to students, and students can personalize the starter, understand the digital-to-physical connection, export a buildable blueprint, and follow animated assembly without needing an upload, account, server, or long instructions.
+This plan is implemented when a teacher can open MotionCraft, choose a project theme, hand it to students, and students can personalize the starter, understand the digital-to-physical connection, export a buildable blueprint, and follow animated assembly without needing an upload, account, server, or long instructions.

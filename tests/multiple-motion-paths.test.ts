@@ -71,7 +71,18 @@ for (const feature of ['path.draw', 'blueprint.pdf', 'assembly.steps'] as const)
 }
 assert.equal(workflowStatusFor('blueprint', 'Blueprint', objectOnly, singleFigure).blocker, 'OK');
 assert.equal(workflowStatusFor('assembly', 'Assembly', objectOnly, singleFigure).nextAction, 'Build');
+assert.notEqual(workflowStatusFor('character', 'Character', objectOnly, singleFigure).nextAction, 'Choose starter', 'a loaded character points at the motion path, not another starter');
 assert.equal(workflowStatusFor('path', 'Path', objectOnly, { ...singleFigure, locked: true }).blocker, 'My object locked');
+{
+  // Foundry's Next follows the pane's primary: a four-bar draft fits first; a fitted or fit-free draft is used.
+  const drawn = path('foundry-next', singleFigure.id, [{ x: 0, y: 0 }, { x: 20, y: 10 }, { x: 40, y: 0 }], 1000);
+  const unfitted = createDefaultMechanism('4bar', 'foundry-preview');
+  const fitted = { ...unfitted, fabricationMetadata: { ...unfitted.fabricationMetadata, pathFit: { status: 'fit' as const } } };
+  assert.equal(workflowStatusFor('foundry', 'Foundry', objectOnly, singleFigure, drawn, unfitted).nextAction, 'Fit motion');
+  assert.equal(workflowStatusFor('foundry', 'Foundry', objectOnly, singleFigure, drawn, fitted).nextAction, 'Use mechanism');
+  assert.equal(workflowStatusFor('foundry', 'Foundry', objectOnly, singleFigure, drawn, createDefaultMechanism('crank', 'foundry-preview')).nextAction, 'Use mechanism');
+  assert.equal(workflowStatusFor('foundry', 'Foundry', objectOnly, singleFigure, undefined, fitted).nextAction, 'Draw path');
+}
 const missingObject = { ...base, sceneObjectOrder: ['missing'] };
 assert.equal(handoffGate(missingObject, 'path').ok, false, 'an order entry without an actual object is not a target');
 assert.equal(workflowStatusFor('path', 'Path', missingObject).blocker, 'No character');

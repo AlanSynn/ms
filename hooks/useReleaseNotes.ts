@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { releaseNotesForVersion } from '../utils/releaseNotes';
+import { RELEASE_NOTE_INDEX, releasesUpTo } from '../utils/releaseNoteIndex';
 import { RELEASE_READ_KEY, releaseReadState } from '../utils/releaseReadState';
 
 const READ_EVENT = 'motionsmith-release-viewed';
 
 export const useReleaseNotes = () => {
-  const entries = useMemo(() => releaseNotesForVersion(__APP_VERSION__), []);
+  const entries = useMemo(() => releasesUpTo(__APP_VERSION__, RELEASE_NOTE_INDEX), []);
   const entry = entries[0];
   const [viewed, setViewed] = useState(() => releaseReadState.read());
   useEffect(() => {

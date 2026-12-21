@@ -4,19 +4,14 @@ import {
   fitRecommendedMechanismToSheet,
 } from '../../utils/mechanismRecommendations';
 import { mechanismBoardPlacementErrors } from '../../utils/fabricationValidation';
-import { recommendationProjectSnapshot } from '../recommendations/mechanismRecommendationJob';
 
-const MECHANISM_FIT_JOB_VERSION = 1;
+import type { MechanismFitJobInput, MechanismFitMode } from './mechanismFitJobInput';
 
-export type MechanismFitMode = 'path' | 'sheet';
-
-export type MechanismFitJobInput = {
-  project: ProjectState;
-  mechanism: MechanismConfig;
-  mode: MechanismFitMode;
-  pathId?: string;
-  inputFingerprint: string;
-};
+export {
+  createMechanismFitJobInput,
+  type MechanismFitJobInput,
+  type MechanismFitMode,
+} from './mechanismFitJobInput';
 
 export type MechanismFitJobResult = {
   mechanism: MechanismConfig;
@@ -41,25 +36,6 @@ export type MechanismFitWorkerResponse =
       inputFingerprint: string;
       message: string;
     };
-
-export const createMechanismFitJobInput = (
-  project: ProjectState,
-  mechanism: MechanismConfig,
-  mode: MechanismFitMode,
-  pathId?: string,
-): MechanismFitJobInput => ({
-  project: recommendationProjectSnapshot(project),
-  mechanism,
-  mode,
-  pathId,
-  inputFingerprint: [
-    `mechanism-fit-v${MECHANISM_FIT_JOB_VERSION}`,
-    mode,
-    mechanism.id,
-    pathId ?? 'sheet',
-    project.metadata.updatedAt,
-  ].join(':'),
-});
 
 export const fitMechanismInWorkerJob = (
   project: ProjectState,

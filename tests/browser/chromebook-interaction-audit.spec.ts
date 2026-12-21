@@ -377,7 +377,7 @@ const auditOptionsHistory = async (
   const visualBaseline = await readVisualProbe(page);
   const actions: FeatureActionAudit[] = [];
 
-  const performancePreset = page.getByLabel("Performance preset");
+  const performancePreset = page.getByLabel("Preview quality");
   actions.push(await finishAction(page, "performance-fast", 1, () =>
     measureSelectUpdate(performancePreset, "fast"),
     () => expect(performancePreset).toHaveValue("fast"),

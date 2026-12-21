@@ -1,6 +1,6 @@
 @echo off
 echo ============================================
-echo   MotionSmith - Character Motion Designer
+echo   MotionCraft - Character Motion Designer
 echo   Manual Tracking Mode Only
 echo ============================================
 echo.

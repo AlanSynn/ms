@@ -63,7 +63,8 @@ const goToStage = async (
   if (name === "Design") {
     await expect(page.getByRole("button", { name: /Recommend/i }))
       .toHaveAttribute("data-recommendation-worker", "on-demand");
-    await expect(page.getByRole("button", { name: "Fit", exact: true }))
+    // Design's optimizer reads "Fit motion" like Foundry's; the toolbar "Fit" only frames the camera.
+    await expect(page.getByRole("button", { name: "Fit motion", exact: true }))
       .toHaveAttribute("data-optimizer-worker", "on-demand");
   }
 };

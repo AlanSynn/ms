@@ -11,7 +11,7 @@ function headers(token: string): HeadersInit {
     Authorization: `token ${token}`,
     Accept: 'application/vnd.github+json',
     'X-GitHub-Api-Version': '2026-03-10',
-    'User-Agent': 'MotionSmith-Feedback',
+    'User-Agent': 'MotionCraft-Feedback',
   };
 }
 
@@ -110,10 +110,10 @@ export function formatFeedbackIssue(payload: FeedbackPayload, marker: string, at
   const longestFence = Math.max(2, ...Array.from(payload.message.matchAll(/`+/g), match => match[0].length));
   const fence = '`'.repeat(longestFence + 1);
   const { version, stage, viewport } = payload.context;
-  const context = `MotionSmith ${version} · ${stage} · ${viewport.width} × ${viewport.height}`;
+  const context = `MotionCraft ${version} · ${stage} · ${viewport.width} × ${viewport.height}`;
   const body = `${category}\n\n${fence}text\n${payload.message}\n${fence}\n\n${context}`
     + (attachment ? `\n\n![Screenshot](${attachment})` : '') + `\n\n${marker}`;
-  return { title: `[MotionSmith ${category.toLowerCase()}] ${titleText}`, body };
+  return { title: `[MotionCraft ${category.toLowerCase()}] ${titleText}`, body };
 }
 
 export async function createGithubIssue(

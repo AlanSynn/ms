@@ -29,6 +29,8 @@ interface PathCanvasPaneProps {
   onPathPointMove: (point: Point) => void;
   onPathPointEnd: () => void;
   onJointPick: (jointId: string) => void;
+  /** Joints the selected path can use; presses near other hinges select the part underneath. */
+  pickableJointIds: readonly string[];
   dispatch: (action: ProjectAction) => void;
   drawMode: boolean;
   pathLocked: boolean;
@@ -56,6 +58,7 @@ export const PathCanvasPane = ({
   onPathPointMove,
   onPathPointEnd,
   onJointPick,
+  pickableJointIds,
   dispatch,
   drawMode,
   pathLocked,
@@ -74,15 +77,19 @@ export const PathCanvasPane = ({
     () => motionPaths.filter((path) => path.visible),
     [motionPaths],
   );
+  const [toolbarHost, setToolbarHost] = React.useState<HTMLDivElement | null>(null);
+  const [viewFitRequest, setViewFitRequest] = React.useState(0);
 
   return <div
     className="path-canvas-shell canvas-workspace overflow-hidden p-0"
     data-path-held-phase={E2E_DIAGNOSTICS && !isPlaying ? angle : undefined}
   >
-    <CanvasZoomToolbar viewport={viewport} setViewport={setViewport} />
+    {/* One wrapping row: view mode, then layers, then zoom, so no control covers another at any width. */}
+    <div className="canvas-toolbar-row">
     <div
       className="path-view-switch"
       data-testid="path-view-switch"
+      role="group"
       aria-label="Path view mode"
       onMouseDown={(event) => event.stopPropagation()}
       onPointerDown={(event) => event.stopPropagation()}
@@ -106,7 +113,12 @@ export const PathCanvasPane = ({
         3D
       </button>
     </div>
+    <div ref={setToolbarHost} className="canvas-toolbar-slot" />
+    <CanvasZoomToolbar viewport={viewport} setViewport={setViewport} onFit={() => setViewFitRequest((count) => count + 1)} />
+    </div>
     <DeferredThreePuppetPreview
+      toolbarHost={toolbarHost}
+      viewFitRequest={viewFitRequest}
       project={project}
       animatedParts={pathPreview?.parts ?? {}}
       animatedSceneObjects={pathPreview?.sceneObjects ?? {}}
@@ -141,6 +153,7 @@ export const PathCanvasPane = ({
         dispatch({ type: "select_scene_object", objectId })
       }
       onSelectJoint={pathLocked ? undefined : onJointPick}
+      selectableJointIds={pickableJointIds}
     />
   </div>;
 };

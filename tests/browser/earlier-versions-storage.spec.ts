@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { readdir, stat } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { dismissStartupAnnouncement } from './startupHarness';
 import { createSampleProject } from '../../utils/project';
@@ -116,7 +117,9 @@ const snapshotKey = (branchId: string, id: string) => `versions:${branchId}:snap
 const assetKey = (branchId: string, id: string) => `versions:${branchId}:asset:${id}`;
 
 const findWorkerAsset = async () => {
-  const assetDir = join(process.cwd(), 'dist', 'assets');
+  // A site build puts the app under dist/app; a relative-base build keeps it at dist.
+  const appDir = existsSync(join(process.cwd(), 'dist', 'app', 'index.html')) ? join(process.cwd(), 'dist', 'app') : join(process.cwd(), 'dist');
+  const assetDir = join(appDir, 'assets');
   const files = (await readdir(assetDir)).filter(file => /^projectVersionsWorker-[^/]+\.js$/.test(file));
   if (!files.length) throw new Error(`Production versions Worker is missing from ${assetDir}`);
   const withTimes = await Promise.all(files.map(async file => ({ file, mtime: (await stat(join(assetDir, file))).mtimeMs })));

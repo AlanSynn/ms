@@ -1,4 +1,4 @@
-# Independent MotionSmith site
+# Independent MotionCraft site
 
 Remote setup record, 2026-10-02 UTC: Workers/Builds Free was verified with the restricted user token. The dedicated static Worker, `motionsmith.org` Custom Domain and main-only Git trigger are connected. Both workers.dev and domain HTTPS passed real Save/Open/history and WASM smoke checks. The existing feedback relay now accepts both exact site origins; its script fingerprint and other settings were preserved. The owner merged PR #20 at `471503194f061199071387d61d31eb62da6657e2`. Live checks then required the two corrections documented below; their owner-reviewed merge supplies a real main push for automatic deployment verification. Check current build outcomes and commit identifiers with the status command before claiming a new push is deployed.
 
@@ -71,6 +71,8 @@ bun scripts/cloudflare-site.mjs dry-run
 ```
 
 `prepare-site-validation.mjs` identifies the last successful GitHub Pages deployment through deployment/status APIs, reads live HTML, builds that exact commit in a disposable archive, and requires its main bundle to equal the live bundle byte for byte. It builds candidate `/ms/` and `/` output separately. The repository build, exclusion guards and bundle budget are reused. Evidence and all three builds stay under ignored `artifacts/site-validation`; production `dist` ends as the root Cloudflare build. The build copies Cloudflare-specific cache rules into `dist/_headers` without adding them to the shared public assets.
+
+The site root `/` is the teacher landing page and `/app/` is the app (see [Deployment](deployment.md#site-layout)). `deploy/cloudflare/headers` keeps both HTML pages `no-cache, no-transform`, both `version.json` files `no-store`, and `/app/assets/*` immutable; unhashed landing images and downloads keep the default revalidation. The smoke check opens the landing page, follows Open MotionCraft to `/app/`, and expects a missing `/app/assets/` chunk to return 404. The validation records below predate the landing page; rerun them before claiming the new layout passed on Cloudflare.
 
 ```sh
 WRANGLER_SEND_METRICS=false wrangler dev --local --config deploy/cloudflare/wrangler.jsonc --port 8792 --ip 127.0.0.1 --no-live-reload --show-interactive-dev-session=false

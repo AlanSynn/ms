@@ -1,8 +1,8 @@
 import { AppWorkspaceShell } from "./components/AppWorkspaceShell";
-import { useMotionSmithAppController } from "./hooks/useMotionSmithAppController";
+import { useMotionCraftAppController } from "./hooks/useMotionCraftAppController";
 
 const App = () => {
-  const workspaceProps = useMotionSmithAppController();
+  const workspaceProps = useMotionCraftAppController();
 
   return <AppWorkspaceShell {...workspaceProps} />;
 };

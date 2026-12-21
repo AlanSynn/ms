@@ -1,10 +1,34 @@
+import { useLayoutEffect, useState } from 'react';
 import type { BuildPlanMechanismV1, BuildPlanV1 } from '../../../utils/buildPlan';
 import type { ProjectState } from '../../../types';
 import { buildPlanPreviewFrame } from '../../../utils/buildPlanPreviewFrame';
+import { mechanismTypeLabel } from '../../../utils/fabricationRecipes';
 import { BlueprintPieceArtwork } from './BlueprintPieceArtwork';
 
 const pointList = (points: Array<{ x: number; y: number }>) =>
   points.map(point => `${point.x},${-point.y}`).join(' ');
+
+/** Pivot letters stay at least this many screen pixels tall however small the drawing is shown. */
+const MIN_LABEL_PX = 13;
+const BASE_LABEL_MM = 7;
+
+/** Screen pixels per drawing millimetre for an SVG drawn with preserveAspectRatio "meet". */
+const useSvgPixelsPerUnit = (frameWidth: number, frameHeight: number) => {
+  const [svg, setSvg] = useState<SVGSVGElement | null>(null);
+  const [pixelsPerUnit, setPixelsPerUnit] = useState(1);
+  useLayoutEffect(() => {
+    if (!svg) return;
+    const measure = () => {
+      const { width, height } = svg.getBoundingClientRect();
+      if (width > 0 && height > 0) setPixelsPerUnit(Math.min(width / frameWidth, height / frameHeight));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(svg);
+    return () => observer.disconnect();
+  }, [svg, frameWidth, frameHeight]);
+  return [setSvg, pixelsPerUnit] as const;
+};
 
 export const BlueprintBuildPreview = ({
   buildPlan,
@@ -18,11 +42,15 @@ export const BlueprintBuildPreview = ({
   onSelectMechanism: (mechanismId: string) => void;
 }) => {
   const mechanism = selectedMechanism ?? buildPlan.mechanisms[0];
+  const frame = buildPlanPreviewFrame(buildPlan, mechanism);
+  const [svgRef, pixelsPerUnit] = useSvgPixelsPerUnit(frame.width, frame.height);
   if (!mechanism && !buildPlan.character.parts.length && !buildPlan.objects.parts.length) return <div className="blueprint-empty-state">Draw a piece.</div>;
   const boardSize = buildPlan.profile.boardCells * buildPlan.profile.gridPitchMm;
   const half = boardSize / 2;
-  const frame = buildPlanPreviewFrame(buildPlan, mechanism);
+  const labelMm = Math.max(BASE_LABEL_MM, MIN_LABEL_PX / pixelsPerUnit);
   const motions = buildPlan.motions.filter(motion => !mechanism || motion.mechanismRefs.includes(mechanism.ref));
+  // The build-plan label carries the internal mechanism id for exports; students see the mechanism name.
+  const drawingName = mechanism ? mechanismTypeLabel(mechanism.recipe.type) : 'Painted pieces';
   return (
     <div
       className="blueprint-build-preview"
@@ -32,13 +60,14 @@ export const BlueprintBuildPreview = ({
       data-build-artwork-digest={buildPlan.artworkSourceDigest}
     >
       <div className="blueprint-sheet-bar">
-        <span>{mechanism?.label ?? 'Painted pieces'}</span>
+        <span>{drawingName}</span>
         <span>{mechanism ? '12 x 12 in / 100% physical model' : 'Front side / 100% print scale'}</span>
       </div>
       <svg
+        ref={svgRef}
         viewBox={`${frame.x} ${frame.y} ${frame.width} ${frame.height}`}
         role="img"
-        aria-label={`${mechanism?.label ?? 'Painted pieces'} build drawing`}
+        aria-label={`${drawingName} build drawing`}
         preserveAspectRatio="xMidYMid meet"
       >
         <defs>
@@ -64,7 +93,14 @@ export const BlueprintBuildPreview = ({
         {mechanism?.geometry.points.map(point => (
           <g key={point.id} transform={`translate(${point.xMm} ${-point.yMm})`}>
             <circle r={buildPlan.profile.holeDiameterMm / 2} className="blueprint-pivot-hole" />
-            <text x="4" y="-4" className="blueprint-point-label">{point.label}</text>
+            <text
+              x={labelMm * 4 / BASE_LABEL_MM}
+              y={-labelMm * 4 / BASE_LABEL_MM}
+              className="blueprint-point-label"
+              style={{ fontSize: labelMm, strokeWidth: labelMm * 2 / BASE_LABEL_MM }}
+            >
+              {point.label}
+            </text>
           </g>
         ))}
       </svg>

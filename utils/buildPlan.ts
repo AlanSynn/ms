@@ -6,6 +6,7 @@ import { buildMechanismBuildStepsV1, buildPlanLaneForExportMode } from './buildP
 import { buildMechanismGeometryV1, buildPlanMotionPathsV1 } from './buildPlanGeometry';
 import { buildPlanArtworkSourceDigest } from './buildPlanArtwork';
 import { buildObjectBuildSectionV1 } from './buildPlanObjects';
+import { kitBuildForPlan } from './kitBuild';
 import {
     BUILD_PLAN_SCHEMA_V1,
     type BuildPlanLaneV1,
@@ -89,7 +90,8 @@ const buildSourceProjection = (
             return [[id, buildObject]];
         }))
         : {};
-    const mechanisms = scope === 'complete'
+    // A kit project's character pieces take ground-beam holes from its mechanism, so its character digest covers them.
+    const mechanisms = scope === 'complete' || project.settings.physicalKit.buildKit
         ? activeMechanismsForBuild(project).map(mechanism => {
             const { foundryExport: _foundryExport, ...buildMechanism } = mechanism;
             return buildMechanism;
@@ -245,6 +247,16 @@ export const createBuildPlanV1 = (
         ],
         steps: allSteps
     };
+    const buildKit = project.settings.physicalKit.buildKit;
+    // Character cut sheets carry it too: their pieces print at the kit's scale with holes for its pins, the
+    // ground-beam pins taken from the complete plan, so Character outlines match the Build PDF.
+    if (buildKit) {
+        const kitBuild = kitBuildForPlan(plan, buildKit);
+        plan.kitBuild = scope === 'complete' ? kitBuild : {
+            ...kitBuild,
+            characterPins: createBuildPlanV1(project, { ...options, scope: 'complete' }).kitBuild?.characterPins ?? []
+        };
+    }
     return cloneSerializable(plan);
 };
 
@@ -259,4 +271,10 @@ export const createBuildPlan = createBuildPlanV1;
 export const buildPlanSectionSteps = (plan: BuildPlanV1, sectionId: string) => {
     const stepIds = new Set(plan.sections.find(section => section.id === sectionId)?.stepIds ?? []);
     return plan.steps.filter(step => stepIds.has(step.id));
+};
+
+/** The design mechanism a kit build copies, as its project mechanism id (docs/kit-pilot.md). */
+export const kitBuildMechanismId = (plan: BuildPlanV1) => {
+    const ref = plan.kitBuild?.mechanismRef;
+    return ref ? plan.mechanisms.find(mechanism => mechanism.ref === ref)?.sourceMechanismId : undefined;
 };

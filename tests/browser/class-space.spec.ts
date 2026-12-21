@@ -1,0 +1,201 @@
+// The opt-in class space in the production preview (docs/class-space.md).
+// `bun run test:browser:class` builds with VITE_CLASS_SPACE=1 and starts a local
+// class Worker (scripts/class-dev-server.ts); two browser contexts are two
+// devices of one group. The default browser suite runs against a build without
+// the class space and checks that nothing of it is there.
+import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { dismissStartupAnnouncement } from './startupHarness';
+
+const APP_PATH = process.env.PLAYWRIGHT_BASE_PATH ?? '/';
+const CLASS_SPACE = process.env.CLASS_SPACE_E2E === '1';
+const WINDOWS_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const IPAD_UA = 'Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
+
+const chip = (page: Page) => page.getByTestId('status-bar').getByTestId('class-status');
+const entry = (page: Page) => page.getByTestId('getting-started-dialog');
+const classRequests = (page: Page) => {
+  const seen: string[] = [];
+  page.on('request', request => { if (new URL(request.url()).pathname.includes('/api/')) seen.push(request.url()); });
+  return seen;
+};
+
+test.describe('class space absent', () => {
+  test.skip(CLASS_SPACE, 'the class space build runs the two-device flow instead');
+
+  test('a build without the class space shows no Group card and makes no class request', async ({ page }) => {
+    const requests = classRequests(page);
+    await page.goto(`${APP_PATH}#join=ABCD-EFGH`);
+    await dismissStartupAnnouncement(page);
+    await expect(entry(page)).toBeVisible();
+    await expect(page.getByTestId('getting-started-group-card')).toHaveCount(0);
+    await expect(page.getByTestId('class-group-dialog')).toHaveCount(0);
+    await entry(page).getByTestId('getting-started-card-guided').click();
+    await entry(page).getByTestId('guided-project-card-waving-arm').click();
+    await page.getByTestId('workflow-stage-project').click();
+    await expect(page.getByTestId('class-space-card')).toHaveCount(0);
+    await expect(page.getByTestId('class-status')).toHaveCount(0);
+    expect(requests).toEqual([]);
+  });
+});
+
+test.describe('class space', () => {
+  test.skip(!CLASS_SPACE, 'needs a VITE_CLASS_SPACE=1 build and the local class Worker (bun run test:browser:class)');
+
+  type Seed = { classId: string; teacherToken: string };
+  /**
+   * A new group in the seeded class for each run, so parallel runs and repeats never
+   * see each other's projects (a class holds at most 40 groups).
+   */
+  const newGroup = async (request: APIRequestContext) => {
+    const { classId, teacherToken } = JSON.parse(readFileSync(process.env.CLASS_SPACE_SEED!, 'utf8')) as Seed;
+    const run = test.info();
+    const response = await request.post(`${process.env.MOTIONCRAFT_CLASS_API}/api/teacher/classes/${classId}/groups`, {
+      headers: { 'X-MotionCraft-Class': '1', Cookie: `mc_teacher=${teacherToken}` },
+      data: { name: `Table ${run.parallelIndex + 1}-${run.repeatEachIndex + 1}-${run.retry + 1}` },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+    return (await response.json() as { group: { id: string; name: string; code: string } }).group;
+  };
+
+  const device = async (browser: Browser, baseURL: string | undefined, userAgent?: string) => {
+    const context: BrowserContext = await browser.newContext({
+      baseURL, userAgent, acceptDownloads: true, viewport: { width: 1366, height: 768 },
+      permissions: ['clipboard-read', 'clipboard-write'],
+    });
+    const page = await context.newPage();
+    // The replacement safeguard asks before current work is replaced; the student agrees.
+    page.on('dialog', dialog => void dialog.accept());
+    return { context, page, requests: classRequests(page) };
+  };
+
+  const editHead = async (page: Page, rotation: number) => {
+    await page.getByTestId('workflow-stage-character').click();
+    await page.getByTestId('character-part-item-head').click();
+    await page.getByTestId('stage-right-inspector').getByLabel('Rotation number', { exact: true }).fill(String(rotation));
+    // The autosave hands the change to the class space, which waits for a quiet moment or a step change.
+    await expect(chip(page)).toHaveAttribute('data-class-status', 'saving');
+  };
+
+  test('two devices continue one group project through group cards, a race, a share link, and no connection', async ({ browser, baseURL, request }) => {
+    const group = await newGroup(request);
+
+    // ---- Device A (a Windows laptop): Group card from Getting Started, then Save to group.
+    const a = await device(browser, baseURL, WINDOWS_UA);
+    await a.page.goto(APP_PATH);
+    await dismissStartupAnnouncement(a.page);
+    expect(a.requests, 'a device that never joined makes no class request').toEqual([]);
+    await entry(a.page).getByTestId('getting-started-card-guided').click();
+    await entry(a.page).getByTestId('guided-project-card-waving-arm').click();
+    expect(a.requests).toEqual([]);
+    await a.page.getByTestId('header-home').click();
+    await entry(a.page).getByTestId('getting-started-group-card').click();
+    const join = a.page.getByTestId('class-group-dialog');
+    await expect(join).toBeVisible();
+    await join.getByTestId('class-code-input').fill('zzzz zzzz');
+    await expect(join.getByTestId('class-code-input')).toHaveValue('ZZZZ-ZZZZ');
+    await join.getByTestId('class-remember').check();
+    await join.getByTestId('class-join').click();
+    await expect(join.getByTestId('class-code-error')).toHaveText('Check the code on your group card.');
+    await expect(join.getByTestId('class-code-input'), 'a failed join keeps what was typed').toHaveValue('ZZZZ-ZZZZ');
+    await expect(join.getByTestId('class-remember')).toBeChecked();
+    await join.getByTestId('class-code-input').fill(group.code.toLowerCase());
+    await join.getByTestId('class-join').click();
+    await expect(join.getByRole('heading', { name: group.name })).toBeVisible();
+    await join.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(join).toHaveCount(0);
+    await entry(a.page).getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(entry(a.page)).toHaveCount(0);
+    await expect(chip(a.page)).toHaveAttribute('data-class-status', 'unlinked');
+    await chip(a.page).getByTestId('class-save-to-group').click();
+    await expect(chip(a.page)).toHaveAttribute('data-class-status', 'saved');
+    await expect(chip(a.page)).toHaveText('Saved to class');
+
+    // ---- Device B (an iPad): the QR code's link fills the Group card.
+    const b = await device(browser, baseURL, IPAD_UA);
+    await b.page.goto(`${APP_PATH}#join=${group.code}`);
+    await dismissStartupAnnouncement(b.page);
+    const card = b.page.getByTestId('class-group-dialog');
+    await expect(card.getByTestId('class-code-input')).toHaveValue(`${group.code.slice(0, 4)}-${group.code.slice(4)}`);
+    expect(new URL(b.page.url()).hash, 'the code leaves the address as soon as it is read').toBe('');
+    await card.getByTestId('class-join').click();
+    const option = card.getByTestId('class-project-option');
+    await expect(option).toHaveCount(1);
+    await expect(option).toContainText('Windows computer');
+    await option.click();
+
+    // A still holds the editing lease: view only first, then edit anyway.
+    const lease = b.page.getByTestId('class-lease-dialog');
+    await expect(lease.getByRole('heading')).toHaveText('Editing on Windows computer');
+    await lease.getByTestId('class-view-only').click();
+    const viewer = b.page.getByTestId('class-view-dialog');
+    await expect(viewer.getByTestId('earlier-version-preview')).toBeVisible();
+    await expect(viewer.getByTestId('earlier-version-preview')).toHaveAttribute('data-preview-read-only', 'true');
+    await viewer.getByTestId('earlier-version-back').click();
+    await expect(viewer).toHaveCount(0);
+    // Getting Started is still open beneath: B has not chosen a project yet.
+    await entry(b.page).getByTestId('getting-started-group-card').click();
+    await b.page.getByTestId('class-project-option').click();
+    await b.page.getByTestId('class-lease-dialog').getByTestId('class-edit-anyway').click();
+    await expect(entry(b.page)).toHaveCount(0);
+    await expect(chip(b.page)).toHaveAttribute('data-class-status', 'saved');
+    // The group's project opens like a project file and lands where Open Project lands.
+    await expect(b.page.getByTestId('workflow-stage-path')).toHaveAttribute('aria-current', 'step');
+    await b.page.getByTestId('workflow-stage-project').click();
+    await expect(b.page.getByTestId('class-space-card')).toContainText(group.name);
+
+    // ---- B saves first; A's later save loses the race and is kept as its own version.
+    await editHead(b.page, 31);
+    await b.page.getByTestId('workflow-stage-project').click();
+    await expect(chip(b.page)).toHaveAttribute('data-class-status', 'saved');
+    await editHead(a.page, -12);
+    await a.page.getByTestId('workflow-stage-project').click();
+    const race = a.page.getByTestId('class-race-dialog');
+    await expect(race.getByRole('heading')).toHaveText(`${group.name} saved on iPad`);
+    await expect(race).toContainText('Nothing was lost.');
+    await race.getByRole('button', { name: 'Decide later', exact: true }).click();
+    await expect(chip(a.page)).toHaveAttribute('data-class-status', 'choose');
+    await chip(a.page).getByRole('button', { name: 'Choose', exact: true }).click();
+    await race.getByTestId('class-keep-mine').click();
+    await expect(chip(a.page)).toHaveAttribute('data-class-status', 'saved');
+
+    // ---- Share link: read-only for the class; a device without the card is asked for it.
+    await a.page.getByTestId('class-share-link').click();
+    await expect(a.page.getByTestId('class-notice')).toHaveText('Link copied. It opens in this class for 14 days.');
+    const shared = await a.page.evaluate(() => navigator.clipboard.readText());
+    expect(shared).toMatch(/\/app\/#view=[A-Za-z0-9_-]{32}$/);
+    const outsider = await device(browser, baseURL);
+    await outsider.page.goto(shared);
+    await dismissStartupAnnouncement(outsider.page);
+    await expect(outsider.page.getByTestId('class-view-error')).toHaveText('Open this link on a device signed in with your class group card.');
+    // Pasted into the iPad's open app, the link arrives as a fragment change.
+    await b.page.goto(shared);
+    const view = b.page.getByTestId('class-view-dialog');
+    await expect(view.getByTestId('earlier-version-preview')).toBeVisible();
+    await view.getByTestId('earlier-version-restore').click();
+    await expect(view).toHaveCount(0);
+    expect(new URL(b.page.url()).hash).toBe('');
+    await expect(chip(b.page), 'Make a copy starts a project the group does not have yet').toHaveAttribute('data-class-status', 'unlinked');
+
+    // ---- No connection: saved on this computer, then saved to class when it returns.
+    await a.context.setOffline(true);
+    await editHead(a.page, 7);
+    await a.page.getByTestId('workflow-stage-project').click();
+    await expect(chip(a.page)).toHaveAttribute('data-class-status', 'offline');
+    await expect(chip(a.page)).toHaveText('Saved on this computer');
+    await a.context.setOffline(false);
+    await expect(chip(a.page)).toHaveAttribute('data-class-status', 'saved');
+
+    // ---- Leave group on this device: no class request afterwards, even after a reload.
+    await a.page.getByTestId('class-open-group-card').click();
+    await a.page.getByTestId('class-leave').click();
+    await expect(chip(a.page)).toHaveCount(0);
+    await a.page.reload();
+    await dismissStartupAnnouncement(a.page);
+    const afterLeave = a.requests.length;
+    await a.page.waitForTimeout(1_000);
+    expect(a.requests.length, 'a device that left makes no class request').toBe(afterLeave);
+
+    await Promise.all([a.context.close(), b.context.close(), outsider.context.close()]);
+  });
+});

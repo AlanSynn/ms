@@ -11,8 +11,8 @@ import {
   fabricablePartOutlinePoints,
   partLandmarkLocalPoints,
   partOutlineBounds,
-  pointInsideOutline,
 } from '../utils/partGeometry';
+import { pointInsideOutline } from '../utils/outlineContainment';
 
 const project = createFabricationReadyFourBarProject();
 const firstModel = buildBlueprintModel(project);

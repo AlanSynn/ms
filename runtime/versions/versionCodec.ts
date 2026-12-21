@@ -1,6 +1,7 @@
 import type { ProjectState } from '../../types';
-import { serializeProjectCompact } from '../../utils/projectSerialization';
+import { portableSchemaVersion, serializeProjectCompact } from '../../utils/projectSerialization';
 import { readProjectFileCandidate } from '../import/projectFileCandidate';
+import { projectWithReadKit } from '../../utils/projectKitReader';
 import { AUTHORED_SETTINGS, VERSION_POLICY } from './versionPolicy';
 import type { VersionArchive, VersionEntry } from './versionTypes';
 import { validVersionEntry } from './versionManifest';
@@ -34,7 +35,8 @@ export const encodeVersion = async (source: ProjectState | string, preservePrese
   if (versionBytes(serialized) > VERSION_POLICY.snapshotBytes) throw new Error('Version exceeds the 12 MB state limit. Save current only.');
   const project = readProjectFileCandidate(JSON.parse(serialized));
   const neutral = preservePresentation ? JSON.parse(serialized) : {
-    ...project, revision: 0,
+    // A kit project is stored as version 3 (projectSerialization.portableSchemaVersion).
+    ...project, version: portableSchemaVersion(project), revision: 0,
     metadata: { ...project.metadata, updatedAt: project.metadata.createdAt },
     selectedPartId: undefined, selectedPathId: undefined, selectedMechanismId: undefined, selectedSceneObjectId: undefined,
     processing: { stage: 'ready', progress: 100, message: '' },
@@ -73,8 +75,9 @@ export const decodeVersion = async (snapshot: string, snapshotId: string, assets
   });
   if (!record(raw) || raw.history !== undefined || raw.versions !== undefined) throw new Error('Recursive version history is invalid.');
   if (versionBytes(JSON.stringify(raw)) > VERSION_POLICY.snapshotBytes) throw new Error('Expanded version exceeds the 12 MB state limit.');
-  // The standard import validator supplies absent presentation defaults.
-  return readProjectFileCandidate(raw);
+  // The standard import validator supplies absent presentation defaults; a version, a class save
+  // or a share link may come from another app version, so its kit is read in full.
+  return projectWithReadKit(readProjectFileCandidate(raw));
 };
 
 export const archiveBytes = (archive: Pick<VersionArchive, 'snapshots' | 'assets' | 'entries'>) =>

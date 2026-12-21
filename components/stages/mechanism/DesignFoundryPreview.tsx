@@ -172,10 +172,10 @@ export const DesignFoundryPreview = React.memo(({
     >
       <div
         className="foundry-camera-hud design-foundry-camera-hud"
-        style={{ width: "max-content" }}
         data-testid="design-foundry-camera-controls"
         aria-label="Automata viewer controls"
       >
+        <div className="viewer-toolbar-group" role="group" aria-label="View">
         <span className="foundry-camera-readout" data-testid="design-foundry-camera-readout">
           3D {cameraLabel(camera)} · {Math.round(camera.zoom * 100)}%
         </span>
@@ -192,7 +192,8 @@ export const DesignFoundryPreview = React.memo(({
         ))}
         <button type="button" onClick={() => requestFit("content")}>Fit</button>
         <button type="button" onClick={() => requestFit("scene")}>Full scene</button>
-        <span className="viewer-toolbar-divider" aria-hidden="true" />
+        </div>
+        <div className="viewer-toolbar-group" role="group" aria-label="Layers">
         <button
           type="button"
           className={showGrid ? "active" : ""}
@@ -221,6 +222,7 @@ export const DesignFoundryPreview = React.memo(({
         >
           Mech path
         </button>
+        </div>
       </div>
       <DeferredThreeFoundryPreview
         mechanism={sceneModel.foundryPreview.mechanism}
@@ -270,7 +272,7 @@ export const DesignFoundryPreview = React.memo(({
         children={null}
       />
       {Object.values(sceneModel.warnings).some(messages => messages.includes("Move target within reach")) && (
-        <div className="absolute bottom-3 left-3 z-10 rounded-lg bg-amber-100 px-3 py-2 text-xs font-bold text-amber-900" role="status" data-testid="mechanism-reach-warning">
+        <div className="canvas-floating-warning" role="status" data-testid="mechanism-reach-warning">
           Move mechanism within reach
         </div>
       )}

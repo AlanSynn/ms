@@ -1,10 +1,11 @@
 import type {
   AppStage,
   BodyPartLayer,
+  MechanismConfig,
   ProjectMotionPath,
   ProjectState,
 } from "../types";
-import { validateForFabrication } from "./fabricationValidation";
+import { validateForFabricationWith, type KitMechanismCheck } from "./fabricationValidationRules";
 import { resolvedMechanismOutputBindings } from "./mechanismBindings";
 
 export type WorkflowStatus = {
@@ -13,12 +14,23 @@ export type WorkflowStatus = {
   nextAction: string;
 };
 
+// The strip prints "Fix" before the line itself, and a student never sees a mechanism's id.
+const stripLine = (project: ProjectState, line: string | undefined) => {
+  if (line === undefined) return undefined;
+  const id = project.mechanisms.find((mechanism) => line.startsWith(`${mechanism.id}: `))?.id;
+  const text = id === undefined ? line : line.slice(id.length + 2);
+  return text.startsWith("Fix: ") ? text.slice(5) : text;
+};
+
 export const workflowStatusFor = (
   stage: AppStage,
   stageLabel: string,
   project: ProjectState,
   selectedTarget?: Pick<BodyPartLayer, "name" | "locked">,
   selectedPath?: ProjectMotionPath,
+  foundryDraft?: Pick<MechanismConfig, "type" | "fabricationMetadata">,
+  // A kit project's check, loaded on demand (hooks/useKitMechanismCheck.ts); until then its Blueprint waits.
+  kitCheck?: KitMechanismCheck,
 ): WorkflowStatus => {
   const enabledMechanisms = project.mechanisms.filter(
     (mechanism) => mechanism.visible && mechanism.enabled !== false,
@@ -30,6 +42,11 @@ export const workflowStatusFor = (
   } else if (!project.partOrder.length && !project.sceneObjectOrder.some(id => project.sceneObjects[id])) {
     blocker = "No character";
     nextAction = "Load character";
+  } else if (stage === "character") {
+    // A loaded character's next step is the motion path, not another starter.
+    nextAction = Object.values(project.paths).some((path) => path.points.length >= 3)
+      ? "Open Path"
+      : "Draw path";
   } else if (stage === "path") {
     blocker = selectedTarget?.locked
       ? `${selectedTarget.name} locked`
@@ -43,9 +60,13 @@ export const workflowStatusFor = (
   } else if (stage === "foundry") {
     blocker =
       selectedPath && selectedPath.points.length >= 3 ? "OK" : "No path";
+    // Follow the pane's primary: a four-bar draft fits first (the same check as the pane's
+    // "Fit motion first." warning); a fitted or fit-free draft is ready to use.
+    const fitStatus = foundryDraft?.fabricationMetadata?.pathFit?.status;
+    const needsFit = !foundryDraft || (foundryDraft.type === "4bar" && fitStatus !== "fit" && fitStatus !== "closest");
     nextAction =
       selectedPath && selectedPath.points.length >= 3
-        ? "Pick one"
+        ? needsFit ? "Fit motion" : "Use mechanism"
         : "Draw path";
   } else if (stage === "design") {
     const bindingIssue = enabledMechanisms
@@ -76,12 +97,19 @@ export const workflowStatusFor = (
       nextAction = "Tune motion";
     }
   } else if (stage === "blueprint") {
-    const validation = validateForFabrication(project);
-    blocker = validation.errors[0] ?? validation.warnings[0] ?? "OK";
-    nextAction = validation.errors.length ? "Fix" : "Download PDF";
+    const validation = validateForFabricationWith(project, kitCheck);
+    // A drawn motion with no mechanism prints pieces that cannot make that motion.
+    const boundPathIds = new Set(
+      enabledMechanisms.flatMap((mechanism) =>
+        resolvedMechanismOutputBindings(project, mechanism).map((binding) => binding.pathId),
+      ),
+    );
+    const hasUnboundPath = Object.keys(project.paths).some((pathId) => !boundPathIds.has(pathId));
+    blocker = stripLine(project, validation.errors[0] ?? validation.warnings[0]) ?? (hasUnboundPath ? "No mechanism" : "OK");
+    nextAction = validation.errors.length ? "Fix" : hasUnboundPath ? "Add mechanism" : "Download PDF";
   } else if (stage === "assembly") {
-    const validation = validateForFabrication(project);
-    blocker = validation.errors[0] ?? validation.warnings[0] ?? "OK";
+    const validation = validateForFabricationWith(project, kitCheck);
+    blocker = stripLine(project, validation.errors[0] ?? validation.warnings[0]) ?? "OK";
     nextAction = validation.errors.length ? "Fix blueprint" : "Build";
   } else if (stage === "options") {
     nextAction = "Tune settings";

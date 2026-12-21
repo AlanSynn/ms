@@ -26,6 +26,7 @@ import {
 import { BlueprintControlPanel } from "./BlueprintControlPanel";
 import { BlueprintDetailPanel } from "./BlueprintDetailPanel";
 import { BlueprintBuildPreview } from "./BlueprintBuildPreview";
+import { KitLayoutView } from "./KitLayoutView";
 
 export const selectBlueprintRecipe = (
   recipes: FabricationRecipe[],
@@ -142,7 +143,7 @@ export const BlueprintExport = ({
           return;
         }
         downloadText(
-          `${project.metadata.name || "motionsmith"}-character.${format}`,
+          `${project.metadata.name || "motioncraft"}-character.${format}`,
           format === "pdf" ? characterTemplatePdf : characterTemplateSvg,
           format === "pdf" ? "application/pdf" : "image/svg+xml",
         );
@@ -289,18 +290,26 @@ export const BlueprintExport = ({
             data-testid="blueprint-canvas-preview"
             data-visual-level="canonical-build-plan"
           >
-            <div className="blueprint-legend" data-testid="blueprint-legend" aria-label="Blueprint legend">
-              <span><i className="blueprint-legend-swatch character" aria-hidden="true" />Character</span>
-              <span><i className="blueprint-legend-swatch mechanism" aria-hidden="true" />Mechanism</span>
-              <span><i className="blueprint-legend-swatch board" aria-hidden="true" />Board</span>
-              <span><i className="blueprint-legend-swatch path" aria-hidden="true" />Motion path</span>
-            </div>
-            <BlueprintBuildPreview
-              buildPlan={buildPlan}
-              project={project}
-              selectedMechanism={selectedBuildMechanism}
-              onSelectMechanism={setSelectedRecipeId}
-            />
+            {__MOTIONCRAFT_KIT_PILOT__ && buildPlan.kitBuild ? (
+              // A kit build shows its layout sheet, what the kit sheet PDF prints at actual size, or its
+              // blockers; never MotionCraft's own board build in its place.
+              <KitLayoutView plan={buildPlan} testId="blueprint-kit-layout" />
+            ) : (
+              <>
+                <div className="blueprint-legend" data-testid="blueprint-legend" aria-label="Blueprint legend">
+                  <span><i className="blueprint-legend-swatch character" aria-hidden="true" />Character</span>
+                  <span><i className="blueprint-legend-swatch mechanism" aria-hidden="true" />Mechanism</span>
+                  <span><i className="blueprint-legend-swatch board" aria-hidden="true" />Board</span>
+                  <span><i className="blueprint-legend-swatch path" aria-hidden="true" />Motion path</span>
+                </div>
+                <BlueprintBuildPreview
+                  buildPlan={buildPlan}
+                  project={project}
+                  selectedMechanism={selectedBuildMechanism}
+                  onSelectMechanism={setSelectedRecipeId}
+                />
+              </>
+            )}
             {currentPackage && exposePackageDiagnostics && (
               <pre hidden data-testid="blueprint-export-package-json">
                 {JSON.stringify(currentPackage)}

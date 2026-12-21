@@ -125,7 +125,7 @@ export const normalizeArtworkDocument = (
   if (value === undefined) return undefined;
   const label = options.label ?? 'Artwork';
   const raw = record(value, label);
-  if (raw.version !== 1) fail(label, 'unsupported artwork version; open this file with a compatible MotionSmith version');
+  if (raw.version !== 1) fail(label, 'unsupported artwork version; open this file with a compatible MotionCraft version');
   onlyKeys(raw, ['version', 'frame', 'sourceImage', 'operations', 'revision'], label);
   if (!Array.isArray(raw.operations) || raw.operations.length > ARTWORK_LIMITS.operations) {
     fail(label, `artwork exceeds the ${ARTWORK_LIMITS.operations} operation limit`);

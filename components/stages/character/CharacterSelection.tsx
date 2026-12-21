@@ -77,7 +77,7 @@ export const CharacterSelection = ({
   onDiscard,
   onPackage,
   onImport,
-  onEditCharacter,
+  onEditCharacter: onEditCharacterCommand,
   onSaveSkeleton,
   activeClassroomLesson,
   resetLesson,
@@ -111,6 +111,14 @@ export const CharacterSelection = ({
   const [toolsReady, setToolsReady] = useState(false);
   const [painting, setPainting] = useState(false);
   const [draftObject, setDraftObject] = useState<SceneObject>();
+  // Edit rig opens the skeleton tools in the inspector instead of only switching stage.
+  const [rigEditRequest, setRigEditRequest] = useState(0);
+  const [toolbarHost, setToolbarHost] = useState<HTMLDivElement | null>(null);
+  const [viewFitRequest, setViewFitRequest] = useState(0);
+  const onEditCharacter = () => {
+    setRigEditRequest((request) => request + 1);
+    onEditCharacterCommand();
+  };
   useEffect(() => { setPainting(false); setDraftObject(undefined); }, [project.metadata.id]);
   const objectImageClient = useMemo(
     () => createSceneObjectImageWorkerClient(),
@@ -226,13 +234,6 @@ export const CharacterSelection = ({
                   <span>
                     {Object.keys(project.skeleton?.joints ?? {}).length} joints
                   </span>
-                  <span>
-                    {project.partOrder.some((id) =>
-                      Boolean(project.parts[id]?.textureUrl || project.parts[id]?.artwork?.operations.length),
-                    )
-                      ? "art on plates"
-                      : "gray plates"}
-                  </span>
                   <span>{sceneObjects.length} objects</span>
                 </div>
                 <CharacterLessonOwnership
@@ -241,50 +242,11 @@ export const CharacterSelection = ({
                   onEditCharacter={onEditCharacter}
                   onResetLesson={resetLesson}
                 />
-                <CharacterImportControls
-                  packageInputRef={packageInputRef}
-                  objectInputRef={objectInputRef}
-                  importInputRef={importInputRef}
-                  onOpenGettingStarted={onOpenGettingStarted}
-                  onAddSceneObject={addSceneObject}
-                  onDrawObject={() => { onPause(); setDraftObject(createDrawableObject(uid("object"))); setPainting(true); }}
-                  sceneObjectDisabled={partPanelDisabled}
-                  onPackage={onPackage}
-                  onImport={onImport}
-                />
-                {paintOwner && <button className="btn-primary w-full mt-3" data-testid="character-draw-paint"
+                {paintOwner && <button className="btn-primary w-full mt-4" data-testid="character-draw-paint"
                   data-feature-id="character.drawPaint" disabled={paintOwner.locked} data-feature-blocker={paintOwner.locked ? "Unlock the selected piece." : undefined}
                   onClick={() => { onPause(); setPainting(true); }}>
                   <Paintbrush size={16} /> Draw &amp; paint
                 </button>}
-                <details
-                  className="advanced-panel mt-4"
-                  data-testid="character-processing-panel"
-                >
-                  <summary>Tools</summary>
-                  {partPanelDisabled && (
-                    <p className="mt-2 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-800">
-                      Choose new character.
-                    </p>
-                  )}
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <button
-                      className="btn-secondary"
-                      aria-label="Edit rig"
-                      disabled={partPanelDisabled}
-                      onClick={onEditCharacter}
-                    >
-                      Edit rig
-                    </button>
-                    <button
-                      className="btn-secondary"
-                      disabled={partPanelDisabled}
-                      onClick={onSaveSkeleton}
-                    >
-                      Save Skeleton
-                    </button>
-                  </div>
-                </details>
                 <section
                   className="character-part-list mt-4"
                   data-testid="character-part-list"
@@ -316,10 +278,10 @@ export const CharacterSelection = ({
                           />
                           <span className="min-w-0">
                             <strong>{part.name}</strong>
-                            <small>{part.locked ? "Locked part" : "Editable part"}</small>
                           </span>
                           <span className="part-list-badges">
-                            {part.textureUrl || part.artwork?.operations.length ? <b>art</b> : <b>plate</b>}
+                            {/* Only unpainted parts are marked, so the list shows what is left to paint. */}
+                            {!(part.textureUrl || part.artwork?.operations.length) && <b>plain</b>}
                             {part.locked && <b>lock</b>}
                           </span>
                         </button>
@@ -374,6 +336,45 @@ export const CharacterSelection = ({
                     })}
                   </div>
                 </section>
+                <CharacterImportControls
+                  packageInputRef={packageInputRef}
+                  objectInputRef={objectInputRef}
+                  importInputRef={importInputRef}
+                  onOpenGettingStarted={onOpenGettingStarted}
+                  onAddSceneObject={addSceneObject}
+                  onDrawObject={() => { onPause(); setDraftObject(createDrawableObject(uid("object"))); setPainting(true); }}
+                  sceneObjectDisabled={partPanelDisabled}
+                  onPackage={onPackage}
+                  onImport={onImport}
+                />
+                <details
+                  className="advanced-panel mt-4"
+                  data-testid="character-processing-panel"
+                >
+                  <summary>Tools</summary>
+                  {partPanelDisabled && (
+                    <p className="mt-2 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-800">
+                      Choose new character.
+                    </p>
+                  )}
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button
+                      className="btn-secondary"
+                      aria-label="Edit rig"
+                      disabled={partPanelDisabled}
+                      onClick={onEditCharacter}
+                    >
+                      Edit rig
+                    </button>
+                    <button
+                      className="btn-secondary"
+                      disabled={partPanelDisabled}
+                      onClick={onSaveSkeleton}
+                    >
+                      Save Skeleton
+                    </button>
+                  </div>
+                </details>
               </StageLeftSummary>,
             ),
             canvas: canvasPane(
@@ -382,11 +383,18 @@ export const CharacterSelection = ({
                 data-testid="character-preview-pane"
               >
                 <div style={{ position: "absolute", inset: 0, visibility: creativeOpen ? "hidden" : "visible" }} inert={creativeOpen}>
-                <CanvasZoomToolbar
-                  viewport={viewport}
-                  setViewport={setViewport}
-                />
+                {/* One wrapping row: view and layers, then zoom, so no control covers another at any width. */}
+                <div className="canvas-toolbar-row">
+                  <div ref={setToolbarHost} className="canvas-toolbar-slot" />
+                  <CanvasZoomToolbar
+                    viewport={viewport}
+                    setViewport={setViewport}
+                    onFit={() => setViewFitRequest((count) => count + 1)}
+                  />
+                </div>
                 <DeferredThreePuppetPreview
+                  toolbarHost={toolbarHost}
+                  viewFitRequest={viewFitRequest}
                   project={project}
                   skeleton={project.skeleton}
                   mechanisms={[]}
@@ -432,6 +440,7 @@ export const CharacterSelection = ({
                         partPanelDisabled={partPanelDisabled}
                         project={project}
                         dispatch={dispatch}
+                        rigEditRequest={rigEditRequest}
                       />
                     )}
                   </Suspense>

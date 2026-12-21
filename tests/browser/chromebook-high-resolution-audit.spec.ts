@@ -157,7 +157,7 @@ const configurePreset = async (
 ) => {
   await page.getByTestId("workflow-stage-options").click();
   await expect(page.locator('[data-stage="options"]')).toBeVisible();
-  const control = page.getByLabel("Performance preset");
+  const control = page.getByLabel("Preview quality");
   await control.selectOption(preset);
   await expect(control).toHaveValue(preset);
   await afterTwoPaints(page);

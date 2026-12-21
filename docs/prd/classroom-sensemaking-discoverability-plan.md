@@ -6,7 +6,7 @@ Scope: mechanism meaning, classroom takeaways, short clips, direct hints, and as
 
 ## Field signal
 
-Teachers missed the existing sensemaking entry point. That means the feature was not discoverable enough for a classroom where users do not open optional exploration panels. MotionSmith must make mechanism meaning visible at the moment of choosing, fitting, testing, and assembling a mechanism.
+Teachers missed the existing sensemaking entry point. That means the feature was not discoverable enough for a classroom where users do not open optional exploration panels. MotionCraft must make mechanism meaning visible at the moment of choosing, fitting, testing, and assembling a mechanism.
 
 The product change is not to add more tutorial text. The change is to make the mechanism itself explainable through the workbench: motion preview, one-line meaning, direct cause/action hints, tiny application cues, and quick checks.
 
@@ -22,10 +22,10 @@ The product change is not to add more tutorial text. The change is to make the m
 
 ## Research anchors
 
-- Short educational video should control cognitive load and keep students active. MotionSmith should use compact 15-90 second clips or generated loops next to a manipulable mechanism, not long passive videos. Sources: https://www.vanderbilt.edu/brightspace/2016/04/04/considerations-for-effectively-creating-educational-videos/ and https://up.csail.mit.edu/other-pubs/las2014-pguo-engagement.pdf
-- UDL guidance supports multiple ways to perceive, act, and communicate. MotionSmith should pair visual motion, short labels, direct handles, and one-tap checks. Source: https://udlguidelines.cast.org/
-- Formative feedback should be timely, specific, supportive, and tied to learner action. MotionSmith blocker chips should use `Cause -> Action` phrasing tied to the object being edited. Source: https://journals.sagepub.com/doi/10.3102/0034654307313795
-- Classroom learning benefits from formative assessment and feedback loops. MotionSmith teacher-pack checks should be local, low-stakes, and focused on the visible mechanism. Sources: https://www.nationalacademies.org/read/24783/chapter/9 and https://pdf.retrievalpractice.org/guide/McDaniel_Agarwal_etal_2011_JEP.pdf
+- Short educational video should control cognitive load and keep students active. MotionCraft should use compact 15-90 second clips or generated loops next to a manipulable mechanism, not long passive videos. Sources: https://www.vanderbilt.edu/brightspace/2016/04/04/considerations-for-effectively-creating-educational-videos/ and https://up.csail.mit.edu/other-pubs/las2014-pguo-engagement.pdf
+- UDL guidance supports multiple ways to perceive, act, and communicate. MotionCraft should pair visual motion, short labels, direct handles, and one-tap checks. Source: https://udlguidelines.cast.org/
+- Formative feedback should be timely, specific, supportive, and tied to learner action. MotionCraft blocker chips should use `Cause -> Action` phrasing tied to the object being edited. Source: https://journals.sagepub.com/doi/10.3102/0034654307313795
+- Classroom learning benefits from formative assessment and feedback loops. MotionCraft teacher-pack checks should be local, low-stakes, and focused on the visible mechanism. Sources: https://www.nationalacademies.org/read/24783/chapter/9 and https://pdf.retrievalpractice.org/guide/McDaniel_Agarwal_etal_2011_JEP.pdf
 
 ## Product model
 
@@ -272,7 +272,7 @@ Remaining expansion:
 ## Non-goals
 
 - No teacher dashboard.
-- No student account, classroom roster, analytics, cloud save, or LMS integration.
+- No student account, classroom roster, analytics, cloud save, or LMS integration. The opt-in class space ([`../class-space.md`](../class-space.md)) saves a group's project under a group card, not a student account, and adds no roster or analytics.
 - No required YouTube dependency.
 - No center-canvas tutorial panel.
 - No fake mechanism clips.

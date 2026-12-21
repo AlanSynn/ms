@@ -55,7 +55,7 @@ export const RecommendationMechanismSketch = ({
       strokeLinejoin="round"
     >
       {showGears && (
-        <g fill="rgba(245, 158, 11, 0.18)" stroke="#b45309" strokeWidth="2.5">
+        <g fill="#e7c48a" stroke="#6f3f1c" strokeWidth="2.5">
           <circle
             cx={state.p1.x}
             cy={state.p1.y}
@@ -73,7 +73,7 @@ export const RecommendationMechanismSketch = ({
           <line key={index} x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
         ))}
       </g>
-      <g fill="#f8fafc" stroke="#334155" strokeWidth="2">
+      <g fill="#ffffff" stroke="#334155" strokeWidth="2">
         {pins.map((point, index) => (
           <circle key={index} cx={point.x} cy={point.y} r="3" />
         ))}
@@ -82,7 +82,7 @@ export const RecommendationMechanismSketch = ({
         cx={state.effector.x}
         cy={state.effector.y}
         r="5"
-        fill="#2563eb"
+        fill="#7c3aed"
         stroke="#ffffff"
         strokeWidth="1.5"
       />

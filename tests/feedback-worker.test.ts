@@ -111,14 +111,14 @@ await check('text-only idea contains no image bytes or image request', async () 
   const upstream = github(); const value = { ...textPayload(), category: 'idea' as const };
   const response = await result(await handleFeedback(request(submit(value)), env(), upstream.fetcher, now));
   assert.equal(response.status, 'sent'); assert.equal(upstream.state.uploads, 0);
-  assert.match(upstream.state.issues[0].title, /^\[MotionSmith idea\]/);
+  assert.match(upstream.state.issues[0].title, /^\[MotionCraft idea\]/);
   assert.ok(!upstream.state.issues[0].body.includes('![Screenshot]'));
 });
 await check('plain text prevents fences, Markdown images, HTML and title mentions escaping', () => {
   const message = '@everyone\n```\n![x](https://evil.example/pixel)\n<img src="https://evil.example">\n````';
   const formatted = formatFeedbackIssue({ ...textPayload(), message }, 'marker', null);
   assert.ok(formatted.title.includes('＠everyone')); assert.ok(!formatted.title.includes('@everyone'));
-  assert.ok(formatted.body.includes(`\n\n\`\`\`\`\`text\n${message}\n\`\`\`\`\`\n\nMotionSmith`));
+  assert.ok(formatted.body.includes(`\n\n\`\`\`\`\`text\n${message}\n\`\`\`\`\`\n\nMotionCraft`));
 });
 await check('public digest normalizes message but binds authoring context and exact image', async () => {
   assert.equal(await feedbackPayloadDigest(payload), await feedbackPayloadDigest({ ...payload, message: '  The arm stops here.\r\n  '.trim() }));
