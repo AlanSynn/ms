@@ -3,7 +3,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { stageNavLabel } from '../components/shell/workflowStages';
 import {
-  APP_HREF, EXAMPLE_IMAGES, JOURNAL_KEY, LANDING_IMAGES, LANDING_KIT_GROUPS, LANDING_STEPS,
+  APP_HREF, CLASSROOM_STUDY, EXAMPLE_IMAGES, JOURNAL_KEY, LANDING_IMAGES, LANDING_KIT_GROUPS, LANDING_STEPS,
   enabledLessons, landingExamples, landingJournal, landingMechanisms, type LandingImage,
 } from '../landing/content';
 import { stageIconSvg } from '../landing/icons';
@@ -28,6 +28,7 @@ const content = {
   kitGroups: LANDING_KIT_GROUPS,
   steps: LANDING_STEPS,
   images: LANDING_IMAGES,
+  classroom: CLASSROOM_STUDY,
   stageIcons: Object.fromEntries(LANDING_STEPS.map(step => [step.stage, stageIconSvg(step.stage)])),
 };
 const html = renderLandingPage({ version: '9.8.7', css, tokens, content });
@@ -143,7 +144,7 @@ const webpSize = (bytes: Buffer) => {
   }
   throw new Error(`Unknown WebP chunk ${chunk}`);
 };
-const images: LandingImage[] = [...Object.values(LANDING_IMAGES), ...examples.map(example => example.image)];
+const images: LandingImage[] = [...Object.values(LANDING_IMAGES), ...examples.map(example => example.image), ...CLASSROOM_STUDY.photos];
 for (const image of images) {
   const file = join(root, 'landing', 'images', image.file);
   assert.ok(existsSync(file), `${image.file} exists (scripts/capture-landing-images.ts)`);
@@ -153,6 +154,35 @@ for (const image of images) {
 }
 assert.equal(main.match(/fetchpriority="high"/g)?.length, 1, 'only the first screenshot loads eagerly');
 assert.equal(main.match(/<img /g)?.length, images.length, 'every picture appears once');
+
+// Sections alternate Paper and Ground bands, starting from the Paper hero.
+const bands = [...main.matchAll(/<section class="([^"]+)"/g)].map(([, classes]) => classes.split(' ').includes('band'));
+assert.equal(bands[0], false, 'the hero is Paper');
+bands.forEach((band, index) => index > 0 && assert.notEqual(band, bands[index - 1], `section ${index + 1} alternates with the one before it`));
+
+// Real classes follow the hero: the classroom study's numbers, its photos with
+// captions, and the teachers' words, each from that study (landing/content.ts).
+assert.ok(main.indexOf('id="classrooms"') > main.indexOf('id="hero-title"') && main.indexOf('id="classrooms"') < main.indexOf('id="steps-title"'), 'the classroom section follows the hero');
+assert.match(main, /<h2 id="classrooms-title">Used in real classrooms<\/h2>/);
+assert.deepEqual(CLASSROOM_STUDY.stats.map(stat => `${stat.value} ${stat.label}`), [
+  '129 students, in groups of two or three', '4 classes, in grades 6 and 8', '2 schools', '3–4 class periods for a project',
+], 'the study counts: 58 + 35 + 36 students in four classes at two schools');
+for (const stat of CLASSROOM_STUDY.stats) assert.ok(main.includes(`<li><strong>${shown(stat.value)}</strong> ${shown(stat.label)}</li>`));
+assert.equal(CLASSROOM_STUDY.photos.length, 9);
+assert.equal(new Set(CLASSROOM_STUDY.photos.map(photo => photo.file)).size, 9);
+for (const photo of CLASSROOM_STUDY.photos) {
+  assert.match(photo.file, /^classroom-[a-z-]+\.webp$/);
+  assert.ok(photo.caption.length <= 40, `${photo.file} has a short caption`);
+  assert.ok(main.includes(`<figcaption>${shown(photo.caption)}</figcaption>`), `${photo.file} shows its caption`);
+}
+assert.match(main, /<div class="photo-strip" data-photo-strip role="region" aria-label="Photos from the classes" tabindex="0">/, 'without script the strip is a row to scroll, from the keyboard too');
+assert.match(main, /<button class="button" type="button" hidden data-strip-toggle>Pause photos<\/button>/, 'Pause photos needs script, so it starts hidden');
+assert.ok(landingInteractionScript().includes("matchMedia('(prefers-reduced-motion: reduce)')"), 'with reduced motion the strip stays a row to scroll');
+assert.match(css, /\.photo-strip\.is-moving:hover \.photos, \.photo-strip\.is-moving:focus-within \.photos, \.photo-strip\.is-paused \.photos, \.photo-strip\.is-away \.photos \{ animation-play-state: paused; \}/, 'the strip stops on hover, on focus, with Pause photos, and out of view');
+assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{[^@]*\.photo-strip\.is-moving \.photos \{ animation: none; \}/, 'reduced motion stops the strip');
+assert.deepEqual(CLASSROOM_STUDY.quotes.map(quote => quote.by), ['Grade 6 STEAM teacher', 'Grade 6 STEAM teacher', 'Grade 8 engineering teacher']);
+assert.match(main, /<p class="quote">Students <q>really like the simulation\.<\/q><\/p>/, 'the quotation marks hold only the teacher\'s words');
+assert.match(main, /<p class="strip-note">Photos from these classes, with faces and names hidden\. The screens show the earlier version\.<\/p>/);
 
 // The step strip names the app's steps in rail order, with the rail's icons and
 // each step's tile color.

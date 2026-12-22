@@ -6,7 +6,7 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import {
-  DOWNLOAD_DIR, IMAGE_DIR, KIT_DIR, LANDING_IMAGES, LANDING_KIT_GROUPS, LANDING_STEPS,
+  CLASSROOM_STUDY, DOWNLOAD_DIR, IMAGE_DIR, KIT_DIR, LANDING_IMAGES, LANDING_KIT_GROUPS, LANDING_STEPS,
   enabledLessons, landingExamples, landingJournal, landingMechanisms,
 } from '../landing/content';
 import { stageIconSvg } from '../landing/icons';
@@ -50,7 +50,7 @@ copyFileSync(join(app, 'version.json'), join(dist, 'version.json'));
 copy('src-tauri/icons/icon.png', 'landing/icon.png');
 
 const examples = landingExamples();
-for (const image of [...Object.values(LANDING_IMAGES), ...examples.map(example => example.image)]) {
+for (const image of [...Object.values(LANDING_IMAGES), ...examples.map(example => example.image), ...CLASSROOM_STUDY.photos]) {
   copy(`landing/images/${image.file}`, `${IMAGE_DIR}${image.file}`);
 }
 
@@ -79,6 +79,7 @@ writeFileSync(join(dist, 'index.html'), renderLandingPage({
     kitGroups: LANDING_KIT_GROUPS,
     steps: LANDING_STEPS,
     images: LANDING_IMAGES,
+    classroom: CLASSROOM_STUDY,
     stageIcons: Object.fromEntries(LANDING_STEPS.map(step => [step.stage, stageIconSvg(step.stage)])),
   },
 }));

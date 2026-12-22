@@ -117,7 +117,7 @@ test('a lesson link leaves a browser backup for the student to choose', async ({
 // The landing page's own content: examples, cut sheets, and class steps.
 test('the landing page shows each example with its cut sheet and teacher notes', async ({ page }) => {
   await page.goto(SITE_PATH);
-  for (const name of ['Examples', 'Cut and build', 'Teaching with MotionCraft', 'Privacy']) {
+  for (const name of ['Used in real classrooms', 'Examples', 'Cut and build', 'Teaching with MotionCraft', 'Privacy']) {
     await expect(page.getByRole('heading', { level: 2, name })).toBeVisible();
   }
   const examples = page.locator('li.example');
@@ -137,6 +137,46 @@ test('the landing page shows each example with its cut sheet and teacher notes',
     }
   });
   await expect.poll(() => page.evaluate(() => Array.from(document.images).every(image => image.complete && image.naturalWidth > 0))).toBe(true);
+});
+
+// Photos from real classes run past slowly below the hero; Pause photos stops
+// them, and with reduced motion they stand still as a row to scroll.
+test('the classroom photos move, and Pause photos stops them', async ({ page }) => {
+  await page.goto(SITE_PATH);
+  await expect(page.getByRole('heading', { level: 2, name: 'Used in real classrooms' })).toBeVisible();
+  const strip = page.getByRole('region', { name: 'Photos from the classes' });
+  const list = strip.locator('.photos');
+  await expect(list.locator('li:not([aria-hidden="true"])')).toHaveCount(9);
+  await expect(list.locator('li[aria-hidden="true"] img[alt=""]'), 'the copies that close the loop are hidden from screen readers').toHaveCount(9);
+  await strip.scrollIntoViewIfNeeded();
+  const offset = () => list.evaluate(element => new DOMMatrix(getComputedStyle(element).transform).m41);
+  const start = await offset();
+  await expect.poll(offset, { message: 'the strip moves to the left' }).toBeLessThan(start);
+  // Every photo, and every copy, loads once the strip comes near.
+  await expect.poll(() => list.locator('img').evaluateAll(images => images.every(image => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0))).toBe(true);
+
+  await page.getByRole('button', { name: 'Pause photos' }).click();
+  await expect(page.getByRole('button', { name: 'Play photos' })).toBeVisible();
+  await expect.poll(() => list.evaluate(element => getComputedStyle(element).animationPlayState)).toBe('paused');
+  await page.getByRole('button', { name: 'Play photos' }).click();
+  await expect.poll(() => list.evaluate(element => getComputedStyle(element).animationPlayState)).toBe('running');
+  await strip.hover();
+  await expect.poll(() => list.evaluate(element => getComputedStyle(element).animationPlayState), { message: 'hovering stops the strip' }).toBe('paused');
+});
+
+test('with reduced motion the classroom photos are a row to scroll', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, reducedMotion: 'reduce' });
+  const page = await context.newPage();
+  await page.goto(SITE_PATH);
+  const strip = page.getByRole('region', { name: 'Photos from the classes' });
+  await expect(strip.locator('li')).toHaveCount(9);
+  await expect(strip).not.toHaveClass(/is-moving/);
+  await expect(page.getByRole('button', { name: 'Pause photos' })).toBeHidden();
+  expect(await strip.locator('.photos').evaluate(element => getComputedStyle(element).animationName)).toBe('none');
+  await strip.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => strip.evaluate(element => element.scrollLeft), { message: 'the arrow keys scroll the photos' }).toBeGreaterThan(0);
+  await context.close();
 });
 
 test('every landing download is the file its link names', async ({ page, request }) => {
