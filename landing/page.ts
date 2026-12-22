@@ -3,7 +3,7 @@
 // scripts/build-landing.ts writes it to dist/index.html. Links are relative so
 // the same page works at https://alansynn.com/ms/ and at the root of another site.
 import { APP_HREF, IMAGE_DIR, JOURNAL_KEY, KIT_DIR, type LandingImage } from './content';
-import type { LANDING_IMAGES, LANDING_KIT_GROUPS, LANDING_STEPS, landingExamples, landingJournal, landingMechanisms } from './content';
+import type { CLASSROOM_STUDY, LANDING_IMAGES, LANDING_KIT_GROUPS, LANDING_STEPS, landingExamples, landingJournal, landingMechanisms } from './content';
 import { chromeTokens } from './tokens';
 
 export { APP_HREF };
@@ -41,6 +41,20 @@ function fail(){status.textContent='Copy this link: '+url;}
 if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(url).then(done,fail);else fail();
 });
 })(buttons[j]);
+var strip=document.querySelector('[data-photo-strip]');
+var pause=document.querySelector('[data-strip-toggle]');
+if(strip&&pause){
+var load=function(){var photos=strip.querySelectorAll('img');for(var k=0;k<photos.length;k++)photos[k].loading='eager';};
+if('IntersectionObserver' in window){new IntersectionObserver(function(entries){var near=entries[entries.length-1].isIntersecting;if(near)load();strip.classList.toggle('is-away',!near);},{rootMargin:'400px 0px'}).observe(strip);}else load();
+if(!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)){
+var list=strip.querySelector('.photos');
+var originals=Array.prototype.slice.call(list.children);
+for(var m=0;m<originals.length;m++){var copy=originals[m].cloneNode(true);copy.setAttribute('aria-hidden','true');copy.querySelector('img').alt='';list.appendChild(copy);}
+strip.classList.add('is-moving');
+pause.hidden=false;
+pause.addEventListener('click',function(){var paused=strip.classList.toggle('is-paused');pause.textContent=paused?'Play photos':'Pause photos';});
+}
+}
 })();`;
 
 export type LandingContent = {
@@ -50,6 +64,7 @@ export type LandingContent = {
   kitGroups: typeof LANDING_KIT_GROUPS;
   steps: typeof LANDING_STEPS;
   images: typeof LANDING_IMAGES;
+  classroom: typeof CLASSROOM_STUDY;
   /** Inline SVG for each step tile, from landing/icons.ts. */
   stageIcons: Record<string, string>;
 };
@@ -104,7 +119,38 @@ const renderHero = (content: LandingContent) => `<section class="hero" aria-labe
 </div>
 </section>`;
 
-const renderSteps = (content: LandingContent) => `<section class="section band" aria-labelledby="steps-title">
+// Real classes, right after the hero: the study's numbers, a strip of photos
+// from the classes, and what the teachers said (CLASSROOM_STUDY). With script the
+// strip moves slowly and Pause photos stops it; without script, or with reduced
+// motion, it is a row to scroll. The pause button needs script, so it starts hidden.
+const renderClassrooms = (content: LandingContent) => {
+  const study = content.classroom;
+  return `<section class="section band" id="classrooms" aria-labelledby="classrooms-title">
+<div class="inner">
+<h2 id="classrooms-title">Used in real classrooms</h2>
+<p class="section-lead">${text(study.lead)}</p>
+<ul class="stats">
+${study.stats.map(stat => `<li><strong>${text(stat.value)}</strong> ${text(stat.label)}</li>`).join('\n')}
+</ul>
+</div>
+<div class="photo-strip" data-photo-strip role="region" aria-label="Photos from the classes" tabindex="0">
+<ul class="photos">
+${study.photos.map(photo => `<li><figure>${img(photo, 'photo')}<figcaption>${text(photo.caption)}</figcaption></figure></li>`).join('\n')}
+</ul>
+</div>
+<div class="inner">
+<div class="strip-foot">
+<p class="strip-note">${text(study.note)}</p>
+<button class="button" type="button" hidden data-strip-toggle>Pause photos</button>
+</div>
+<ul class="quotes" aria-label="What the teachers said">
+${study.quotes.map(quote => `<li><p class="quote">${quote.lead ? `${text(quote.lead)} ` : ''}<q>${text(quote.quote)}</q></p><p class="quote-by">${text(quote.by)}</p></li>`).join('\n')}
+</ul>
+</div>
+</section>`;
+};
+
+const renderSteps = (content: LandingContent) => `<section class="section" aria-labelledby="steps-title">
 <div class="inner">
 <h2 id="steps-title">How a project goes</h2>
 <ol class="steps">
@@ -141,7 +187,7 @@ ${example.notes.map(([term, detail]) => `<div><dt>${text(term)}</dt><dd>${text(d
 </li>`;
 };
 
-const renderExamples = (content: LandingContent) => `<section class="section" id="examples" aria-labelledby="examples-title">
+const renderExamples = (content: LandingContent) => `<section class="section band" id="examples" aria-labelledby="examples-title">
 <div class="inner">
 <h2 id="examples-title">Examples</h2>
 <p class="section-lead">Each example opens in MotionCraft as a ready project with a character, a motion, and a mechanism. Students change it to make it their own, then print the parts.</p>
@@ -155,7 +201,7 @@ ${content.examples.map(renderExample).join('\n')}
 </div>
 </section>`;
 
-const renderBuild = (content: LandingContent) => `<section class="section band" id="build" aria-labelledby="build-title">
+const renderBuild = (content: LandingContent) => `<section class="section" id="build" aria-labelledby="build-title">
 <div class="inner">
 <h2 id="build-title">Cut and build</h2>
 <div class="build-grid">
@@ -193,7 +239,7 @@ ${group.files.map(file => `<li class="file"><span class="file-name"><strong>${te
 const BACKUP_ASIDE = 'MotionCraft also keeps a browser backup, but another computer or browser cannot open it, so students bring the saved file to the next class.';
 const GROUP_CARD_ASIDE = ' With a class space, each group gets a printed card instead. Joining with the card on any computer or iPad opens the project as the group last saved it. To open a class space, sign in with Google on the Class space page.';
 
-const renderTeaching = (content: LandingContent, classSpace: boolean) => `<section class="section" id="teaching" aria-labelledby="teaching-title">
+const renderTeaching = (content: LandingContent, classSpace: boolean) => `<section class="section band" id="teaching" aria-labelledby="teaching-title">
 <div class="inner">
 <h2 id="teaching-title">Teaching with MotionCraft</h2>
 <div class="teach-grid">
@@ -237,7 +283,7 @@ const PRIVACY_STORAGE = {
 <li><strong>Classes are deleted automatically.</strong> A class is deleted 30 days after it is archived, or 13 months after it was made, whichever comes first. A teacher can also delete a class, or the whole account, at any time.</li>`,
 };
 
-const renderPrivacy = (classSpace: boolean) => `<section class="section band" id="privacy" aria-labelledby="privacy-title">
+const renderPrivacy = (classSpace: boolean) => `<section class="section" id="privacy" aria-labelledby="privacy-title">
 <div class="inner">
 <h2 id="privacy-title">Privacy</h2>
 <ul class="privacy">
@@ -277,7 +323,7 @@ export const renderLandingPage = ({ version, css, tokens, content, classSpace = 
 <a class="skip-link" href="#main">Skip to content</a>
 ${renderHeader(classSpace)}
 <main id="main">
-${keepUnitsTogether([renderHero(content), renderSteps(content), renderExamples(content), renderBuild(content), renderTeaching(content, classSpace), renderPrivacy(classSpace)].join('\n'))}
+${keepUnitsTogether([renderHero(content), renderClassrooms(content), renderSteps(content), renderExamples(content), renderBuild(content), renderTeaching(content, classSpace), renderPrivacy(classSpace)].join('\n'))}
 </main>
 ${renderFooter(version, classSpace)}
 <script>${landingInteractionScript()}</script>

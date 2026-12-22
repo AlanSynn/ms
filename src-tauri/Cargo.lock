@@ -1813,7 +1813,7 @@ dependencies = [
 
 [[package]]
 name = "motioncraft"
-version = "0.0.20"
+version = "0.0.21"
 dependencies = [
  "log",
  "serde",

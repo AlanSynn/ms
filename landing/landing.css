@@ -77,6 +77,36 @@ ul, ol { padding: 0; }
 .actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.75rem; }
 .shot { width: 100%; border: 1px solid var(--ms-line-strong); border-radius: var(--ms-radius-lg); background: var(--ms-bg); }
 
+/* Used in real classrooms: the numbers (two by two on a phone, one row of four
+   from a tablet up), photos from the classes, and what the teachers said. */
+.stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem 1.5rem; margin-top: 2rem; list-style: none; }
+@media (min-width: 48rem) { .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.25rem 2rem; } }
+.stats li { padding-top: .875rem; border-top: 1px solid var(--ms-line-strong); color: var(--ms-text-soft); }
+.stats strong { display: block; margin-bottom: .375rem; color: var(--ms-ink); font-size: clamp(2.125rem, 4vw, 2.75rem); font-weight: 800; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+/* The one row that runs the page's full width. With script it moves slowly to
+   the left, and it stops on hover, on focus, out of view, and with Pause photos;
+   without script or with reduced motion it is a row to scroll. Each photo keeps
+   a margin, not a gap, so half the doubled row is exactly one turn. The first
+   photo starts at the column's left edge, in line with the text above it. */
+.photo-strip { --strip-start: calc(max(0px, (100% - 72rem) / 2) + clamp(1rem, 4vw, 3rem)); margin-top: 2.5rem; padding: 0 clamp(1rem, 4vw, 3rem) .75rem var(--strip-start); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding: 0 clamp(1rem, 4vw, 3rem) 0 var(--strip-start); }
+.photos { display: flex; width: max-content; list-style: none; }
+.photos li { flex: none; width: 18rem; margin-right: 1rem; scroll-snap-align: start; }
+@media (max-width: 31.99rem) { .photos li { width: 15rem; } }
+.photo { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border: 1px solid var(--ms-line-strong); border-radius: var(--ms-radius-lg); background: var(--ms-bg-strong); }
+.photos figcaption { max-width: none; margin-top: .5rem; color: var(--ms-text-soft); }
+.photo-strip.is-moving { overflow: hidden; }
+.photo-strip.is-moving .photos { animation: photo-strip 90s linear infinite; }
+.photo-strip.is-moving:hover .photos, .photo-strip.is-moving:focus-within .photos, .photo-strip.is-paused .photos, .photo-strip.is-away .photos { animation-play-state: paused; }
+@keyframes photo-strip { to { transform: translateX(-50%); } }
+.strip-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; margin-top: 1rem; }
+.strip-note { max-width: 36rem; color: var(--ms-muted); font-size: .9375rem; }
+.quotes { display: grid; gap: 1.5rem 2.5rem; margin-top: 2.5rem; list-style: none; }
+@media (min-width: 60rem) { .quotes { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* Stacked below 60rem, a quote keeps the running-text width. */
+.quotes li { max-width: 36rem; padding-top: .875rem; border-top: 1px solid var(--ms-line-strong); }
+.quote { color: var(--ms-ink); font-size: 1.1875rem; font-weight: 650; line-height: 1.4; }
+.quote-by { margin-top: .5rem; color: var(--ms-muted); font-size: .9375rem; }
+
 .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 1.5rem 2.5rem; margin-top: 2rem; list-style: none; }
 .step { display: flex; align-items: flex-start; gap: .875rem; }
 .step-tile { flex: none; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: var(--ms-radius-sm); color: var(--ms-bg); }
@@ -165,4 +195,7 @@ figcaption { max-width: 15rem; margin-top: .625rem; color: var(--ms-muted); font
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   * { transition: none !important; }
+  /* If the setting changes after the page loads, the strip stops and scrolls. */
+  .photo-strip.is-moving { overflow-x: auto; }
+  .photo-strip.is-moving .photos { animation: none; }
 }

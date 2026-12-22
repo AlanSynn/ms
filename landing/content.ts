@@ -49,6 +49,76 @@ export const EXAMPLE_IMAGES: Record<string, LandingImage> = {
   },
 };
 
+export type ClassroomPhoto = LandingImage & { caption: string };
+export type ClassroomStudy = {
+  lead: string;
+  stats: ReadonlyArray<{ value: string; label: string }>;
+  photos: readonly ClassroomPhoto[];
+  note: string;
+  quotes: ReadonlyArray<{ lead: string; quote: string; by: string }>;
+};
+
+// The classroom study MotionCraft grew from (docs/landing-page.md, "Classroom
+// study"): four K-8 STEM teachers helped design it, then three of them taught
+// with an earlier version. Every number and quote comes from that study; change
+// one only from it. The photos are the study's classroom photos with faces,
+// names, and class documents hidden, so they are never recaptured.
+export const CLASSROOM_STUDY: ClassroomStudy = {
+  lead: 'Four K–8 STEM teachers helped design MotionCraft. Three of them then taught with an earlier version, and all three said they would use it again.',
+  stats: [
+    { value: '129', label: 'students, in groups of two or three' },
+    { value: '4', label: 'classes, in grades 6 and 8' },
+    { value: '2', label: 'schools' },
+    { value: '3–4', label: 'class periods for a project' },
+  ],
+  photos: [
+    {
+      file: 'classroom-drawing.webp', width: 432, height: 324, caption: 'Drawing the character',
+      alt: 'A student\'s pencil drawing of a jointed character on paper, beside a Chromebook open to the same character in an earlier version of MotionCraft.',
+    },
+    {
+      file: 'classroom-path.webp', width: 432, height: 324, caption: 'Drawing the arm\'s path',
+      alt: 'Two students, seen from behind, at a classroom computer drawing the path a character\'s raised arm will follow in an earlier version of MotionCraft.',
+    },
+    {
+      file: 'classroom-links.webp', width: 432, height: 324, caption: 'Matching links to the screen',
+      alt: 'A student holds two wooden links pinned together beside a keyboard, checking them against the linkage on the computer screen.',
+    },
+    {
+      file: 'classroom-activity-sheet.webp', width: 432, height: 324, caption: 'With the teacher\'s activity sheet',
+      alt: 'Three students at a computer lab desk, a mechanism on the monitor and the teacher\'s activity sheet on a Chromebook, with faces and the sheet blurred.',
+    },
+    {
+      file: 'classroom-cutting.webp', width: 432, height: 324, caption: 'Cutting parts, joining links',
+      alt: 'Students work together in a computer lab: one cuts out the paper character\'s parts while another sets wooden links on the hole board. Faces are blurred.',
+    },
+    {
+      file: 'classroom-board.webp', width: 432, height: 324, caption: 'Starting the build',
+      alt: 'Two students start a build on the wooden hole board, with a science folder, notebooks, and a Chromebook on the table.',
+    },
+    {
+      file: 'classroom-fastening.webp', width: 432, height: 324, caption: 'Pinning the character to its links',
+      alt: 'Hands fasten a white paper character to wooden links on the hole board with brass paper fasteners.',
+    },
+    {
+      file: 'classroom-parts.webp', width: 432, height: 324, caption: 'Laying out the character\'s parts',
+      alt: 'Students arrange the colored paper parts of their character on the hole board, with more cut-out parts spread across the table.',
+    },
+    {
+      file: 'classroom-automaton.webp', width: 432, height: 324, caption: 'A finished automaton',
+      alt: 'A finished automaton: a student\'s colored paper character pinned to the hole board, its raised arm joined to wooden links.',
+    },
+  ],
+  note: 'Photos from these classes, with faces and names hidden. The screens show the earlier version.',
+  // Verbatim from the teachers' messages and interviews; the words outside the
+  // quotation marks are the study's, not the teacher's.
+  quotes: [
+    { lead: 'Students', quote: 'really like the simulation.', by: 'Grade 6 STEAM teacher' },
+    { lead: '', quote: 'We split the class into roles, computer scientists and graphic designers.', by: 'Grade 6 STEAM teacher' },
+    { lead: 'Students', quote: 'stayed on it.', by: 'Grade 8 engineering teacher' },
+  ],
+};
+
 // The workflow as the app's rail names it, in order (Project and Options are
 // files and settings, not steps of a build).
 export const LANDING_STEPS: ReadonlyArray<{ stage: StageIconName; title: string; text: string }> = [
