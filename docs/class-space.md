@@ -1,6 +1,6 @@
 # Class space
 
-Status: active, deployed at `https://motioncraft.org/` since 2026-12-21. The Google client exists (Operations, step 4), but the deployed Worker does not carry its client ID yet, so the class API answers `not_configured`. Owner decisions 2026-12-18 ([ADR](adr/2026-12-18-class-space.md)) and 2026-12-19, public sign-up and the site at `https://motioncraft.org/` ([ADR](adr/2026-12-19-public-class-space.md)).
+Status: active, deployed at `https://motioncraft.org/` since 2026-12-21, with Google sign-in since 2026-12-22. Owner decisions 2026-12-18 ([ADR](adr/2026-12-18-class-space.md)) and 2026-12-19, public sign-up and the site at `https://motioncraft.org/` ([ADR](adr/2026-12-19-public-class-space.md)).
 
 A teacher opens a class space so that a student group can continue one project on any device: when a member is absent, at home, or on a tablet. The class space is opt-in. A build without `VITE_CLASS_SPACE=1` contains none of it. A device that never joined a group or signed in as a teacher makes no class request. A teacher who never opens a class space keeps the account-free, file-first flow in [Classroom return](classroom-return-ux.md). The class space is a public service: any teacher signs up by signing in with Google, which accepts the teacher terms and privacy notice.
 
@@ -312,10 +312,10 @@ Owner setup, once. Run every command from `workers/class/` with the cf CLI the r
 3. Apply the schema (every file in `migrations/`, in order): `bunx cf d1 migrations apply <database id>`, with the database ID from `cloudflare.config.ts`. It records the applied files in the `d1_migrations` table.
 4. Set up Google sign-in in the Google Cloud console (Google Auth Platform), in a project of its own:
    - **Branding:** app name MotionCraft, the user support email `hello@motioncraft.org`, the developer contact `admin@motioncraft.org`, the home page `https://motioncraft.org/`, the privacy policy `https://motioncraft.org/class/privacy/`, the terms of service `https://motioncraft.org/class/terms/`, and the authorized domain `motioncraft.org`, verified in Google Search Console (a DNS TXT record) by an owner or editor of the project. The home page links the privacy notice.
-   - The support email list offers only the signed-in account's own address and Google Groups it manages. So `hello@motioncraft.org` is a Google account of its own (Create account, then Use your existing email), with a role in the project, and it sets the support email while signed in. Google may check a new account with a phone, which only the operator can do.
+   - The support email list offers only the signed-in account's own address and Google Groups it manages. So `hello@motioncraft.org` is a Google account of its own (Create account, then Use your existing email), with the Writer role in the project, and it sets the support email while signed in. Google may check a new account with a phone, which only the operator can do.
    - **Audience:** user type External, then Publish app, so the status is In production.
    - **Data access:** only `openid`, `email`, and `profile`. They are not sensitive, so no scope review or security assessment applies.
-   - **Brand verification:** without it, the consent screen shows only the domain; submit it to show the app name and logo.
+   - **Brand verification:** without it, the consent screen shows only the domain. Verify branding on the Branding page, then Publish branding: with the domain verified and no logo, the check passes at once. A logo needs Google's review.
    - **Clients:** a Web application client with the redirect URI `https://motioncraft.org/api/teacher/callback`. Put its client ID in `GOOGLE_CLIENT_ID` in `cloudflare.config.ts`.
 5. Prepare the two secrets, never in chat or in files that stay: `CLASS_SECRET` (at least 32 random bytes) and `GOOGLE_CLIENT_SECRET`.
    - The first deploy creates the Worker, so it takes both from a file in `.env` format outside the repository (`--secrets-file`, step 6); delete the file afterward.
@@ -444,11 +444,17 @@ Filled in as checks run; see the commit trailers for exact commands and results.
   - Branding: the app name, the home page, both policy pages, the authorized domain `motioncraft.org` (verified in Search Console), and the developer contact `admin@motioncraft.org`. The support email is the operator's own address until the `hello@motioncraft.org` Google account passes Google's phone check, so no deploy carries the client ID before then;
   - Audience: External, In production; Data access: `openid`, `userinfo.email`, and `userinfo.profile`, which the console lists as non-sensitive;
   - Clients: a Web application client, MotionCraft class space, with the one redirect URI `https://motioncraft.org/api/teacher/callback`. Its client ID is in `cloudflare.config.ts`; its secret went from the downloaded JSON straight into `bunx cf workers secrets update GOOGLE_CLIENT_SECRET --worker motioncraft-class --type secret_text`, and the Worker's secrets now list `CLASS_SECRET` and `GOOGLE_CLIENT_SECRET`. `/api/session` still answered 503, as the deployed configuration has no client ID.
+- 2026-12-22, Google sign-in, deployed from main at 9cb4605:
+  - the `hello@motioncraft.org` Google account (Use your existing email; the operator did Google's phone check) got the Writer role in `motioncraft-org` and set itself as the user support email. Verify branding passed at once, and Publish branding put the name on the consent screen: Google's account chooser says "to continue to MotionCraft", and its developer info gives the app name MotionCraft and the support email `hello@motioncraft.org`;
+  - `bun run build:class-site` with Bun 1.3.14: 169 files, startup core JS 191,782 of 205,000 bytes gzip. `bunx cf deploy --dry-run` listed `GOOGLE_CLIENT_ID`, then `bunx cf deploy`, with no secrets file, kept both secrets;
+  - over HTTPS: `/app/version.json` reported build `9cb4605b`; `/api/session` answered 200 with no group and no teacher; a login without the current terms went back with `?signin=terms`, and with them it redirected to Google's authorization endpoint with the client ID, the redirect URI `https://motioncraft.org/api/teacher/callback`, the scopes `openid email profile`, an S256 code challenge, a state, a nonce, and `prompt=select_account`;
+  - step 9, signed in as `hello@motioncraft.org` in Chrome: Google's consent screen led back to the teacher page; a class and a group were created; Print cards downloaded a one-card PDF whose QR code decodes to `https://motioncraft.org/app/#join=<code>`;
+  - two devices in Chromium, with a Windows and an iPad user agent: the first joined with the typed code and saved to class. The second joined through the `#join` link, which left the address at once, saw the first device's lease, chose Edit anyway, and saved first. The first device's next save got 409; its dialog said "Table 1 saved on iPad" and "Nothing was lost.", and Keep mine kept its work as a separate version;
+  - the teacher page then showed 2 devices and the last save. Versions listed four, and Restore of the oldest added a fifth, Restored, as the newest. Delete account said "Your teacher account was deleted." and erased the account's email at once. By 02:58 UTC the scheduled cleanup had purged the account, the class, and its 12 stored objects: the database and the bucket were empty again;
+  - Passed.
 
 Not yet verified:
 - Safari, Firefox, and a real iPad, for the app and the teacher page;
 - a printed group card scanned with a phone or iPad camera;
-- the deployed class API past `not_configured`, which waits for a deploy with the client ID;
-- Google sign-in with a real client;
 - CPU time on the Free plan;
 - a real class.
