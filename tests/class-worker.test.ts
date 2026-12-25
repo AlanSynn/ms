@@ -496,6 +496,8 @@ assert.equal((await new Browser(world).call('GET', `/shares/${token}`)).status, 
 const viaOtherGroup = await otherGroup.call<ShareInfo>('GET', `/shares/${token}`);
 assert.equal(viaOtherGroup.status, 200, 'another group in the class can open the link');
 assert.equal(viaOtherGroup.body.className, 'Room 12 Automata');
+assert.equal((await teacher.call('GET', `/shares/${token}`)).status, 200, 'the teacher of the class can open the link');
+assert.equal((await strangerTeacher.call('GET', `/shares/${token}`)).status, 403, 'another teacher cannot');
 assert.equal((await otherGroup.call('GET', `/shares/${token}/assets/${imageId}`)).body, image);
 assert.equal((await otherGroup.call('GET', `/shares/${token}/assets/${'e'.repeat(64)}`)).status, 404, 'a link reaches only its version’s images');
 assert.equal((await otherGroup.call('GET', `/projects/${project.id}`)).status, 404, 'a link opens one version, not the project');
