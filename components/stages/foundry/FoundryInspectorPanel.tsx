@@ -130,7 +130,8 @@ export const FoundryInspectorPanel = ({
       className="stage-pane-stack foundry-sensemaking-panel"
       data-testid="foundry-sensemaking-panel"
     >
-      {/* The question is read as text; only Hint is a control. A click anywhere on the card is a mouse shortcut for Hint. */}
+      {/* The question is read as text; only Hint is a control. A click anywhere on the card is a mouse shortcut for Hint.
+          Neither the card nor the hint answers it: Look says where to look, and the answers stay with the teacher notes. */}
       <div
         className={`foundry-question-card ${showSensemaking ? "active" : ""}`}
         data-testid="foundry-visible-sensemaking"
@@ -154,7 +155,7 @@ export const FoundryInspectorPanel = ({
         </small>
         <span className="foundry-question-chips">
           <span>Try: {classroomSensemaking.tryThis}</span>
-          <span>Look: {classroomSensemaking.evidenceCue}</span>
+          <span>Look: {useExample.lookAt}</span>
         </span>
         <button
           type="button"
@@ -183,14 +184,7 @@ export const FoundryInspectorPanel = ({
               <dt>Check</dt>
               <dd>{classroomSensemaking.studentCheck}</dd>
             </div>
-            <div>
-              <dt>Watch</dt>
-              <dd>{classroomSensemaking.evidenceCue}</dd>
-            </div>
           </dl>
-          <p className="foundry-answer-line">
-            Answer: {classroomSensemaking.expectedAnswer}
-          </p>
         </div>
       )}
       {showSensemaking && (

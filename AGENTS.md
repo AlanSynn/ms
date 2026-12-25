@@ -71,6 +71,7 @@ Visible runtime copy should be labels, status chips, direct actions, or blockers
 - Remove explanatory paragraphs from visible stage panes. Move rare necessary detail into tooltips, docs, or collapsed diagnostics.
 - Use `utils/contextHelp.ts` and `components/ui/ContextHelp.tsx` for any visible `?` help affordance; keep entries short, locale-ready, and centralized instead of inlining explanations in stages.
 - Warnings must be direct blockers or next actions such as `Fix: ...`, `No path`, or `Unlock part`; do not write theory or tutorial prose.
+- A question card asks and points, and never answers itself: `Look` says where to look, not what happens there. Expected answers and evidence stay in the teacher notes and data attributes.
 - Getting Started shows creation and file-opening choices. Project owns Save/Open and the live working overview; browser recovery is secondary. Character shows parts/joints. Path shows draw/edit controls. Foundry shows template, stack, status, and Use. Design shows target and parameters. Blueprint shows cut sheets/downloads. Assembly shows steps, parts, and board coordinates. Options shows setting names.
 - Keep all runtime UI English-only and novice-readable; avoid jargon unless it names a physical part the user can see or fabricate.
 - This policy also covers generated UI/export strings from utility modules such as `utils/fabrication.ts`, `utils/assemblyPlayback.ts`, `utils/mechanismTemplates.ts`, and `utils/appCommands.ts`.
