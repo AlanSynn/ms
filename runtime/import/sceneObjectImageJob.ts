@@ -1,8 +1,10 @@
 import type { Point, ProjectState, SceneObject } from "../../types";
 import { createPortableProjectBlob } from "../persistence/projectDownloadJob";
+import { importedPictureUrl } from "./importedPicture";
 import {
   assertLocalSceneObjectSvg,
   fitSceneObjectImageDimensions,
+  importedObjectName,
   rasterImageDimensions,
   SCENE_OBJECT_IMAGE_LIMITS,
   sceneObjectSvgDimensions,
@@ -80,16 +82,6 @@ const decodeImage = async (
   return { image: bitmap, close: () => bitmap.close() };
 };
 
-/** Preserve validated file bytes; preview/contour resolution never becomes source. */
-const originalImageDataUrl = async (file: File, mimeType: string) => {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  let binary = "";
-  for (let offset = 0; offset < bytes.length; offset += 32_768) {
-    binary += String.fromCharCode(...bytes.subarray(offset, offset + 32_768));
-  }
-  return `data:${mimeType};base64,${btoa(binary)}`;
-};
-
 const fallbackContour = (width: number, height: number): Point[] => [
   { x: -width / 2, y: -height / 2 },
   { x: width / 2, y: -height / 2 },
@@ -162,6 +154,7 @@ const imageContour = (
 
 const buildSceneObject = (
   file: File,
+  mimeType: string,
   objectId: string,
   sourceDimensions: ImageDimensions,
   textureUrl: string,
@@ -174,13 +167,12 @@ const buildSceneObject = (
     : { width: size * ratio, height: size };
   return {
     id: objectId,
-    name: file.name.replace(/\.[^.]+$/, "").slice(0, 40) || "Object",
+    ...importedObjectName(file.name, mimeType),
     shape: "block",
     fabrication: "decoration",
     textureUrl,
     contourPoints: contourPoints ?? fallbackContour(bounds.width, bounds.height),
     contourSource: "imported",
-    sourceImageName: file.name,
     transform: { x: 112, y: 142, rotation: 0, scale: 1 },
     bounds,
     fillColor: "#c4b5fd",
@@ -217,9 +209,10 @@ export const runSceneObjectImageJob = async (
     );
     return finish(buildSceneObject(
       file,
+      mimeType,
       objectId,
       sourceDimensions,
-      await originalImageDataUrl(file, mimeType),
+      await importedPictureUrl(file, mimeType),
     ));
   }
   const sourceDimensions = await readDimensions(file, mimeType);
@@ -230,7 +223,8 @@ export const runSceneObjectImageJob = async (
   const decoded = await decodeImage(file, mimeType, textureDimensions);
   let contourCanvas: OffscreenCanvas | undefined;
   try {
-    const textureUrl = await originalImageDataUrl(file, mimeType);
+    // The source at its own size; preview and contour resolution never become it.
+    const textureUrl = await importedPictureUrl(file, mimeType);
 
     const size = 118;
     const ratio = sourceDimensions.width / sourceDimensions.height;
@@ -273,6 +267,7 @@ export const runSceneObjectImageJob = async (
     }
     return finish(buildSceneObject(
       file,
+      mimeType,
       objectId,
       sourceDimensions,
       textureUrl,

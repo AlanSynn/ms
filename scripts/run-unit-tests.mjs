@@ -42,6 +42,7 @@ const UNIT_TEST_FILES = [
   'four-bar-path-fit-adversarial.test.ts',
   'four-bar-path-fit-geometry.test.ts',
   'import-state-safety.test.ts',
+  'imported-picture.test.ts',
   'interactive-sampling.test.ts',
   'kit-build.test.ts',
   'kit-catalog.test.ts',

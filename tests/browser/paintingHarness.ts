@@ -1,5 +1,6 @@
 import { expect, type Page, type TestInfo } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { readPortableProjectBundle } from '../../runtime/versions/versionPortable';
 import type { Point, ProjectState } from '../../types';
 
 export const APP_PATH = process.env.PLAYWRIGHT_BASE_PATH ?? '/';
@@ -13,7 +14,9 @@ export const saveFile = async (page: Page, testInfo: TestInfo, name: string) => 
   await download.saveAs(file);
   const packet = JSON.parse(await readFile(file, 'utf8'));
   expect(packet.format).toBe('motionsmith-project');
-  return { file, project: packet.project as ProjectState };
+  // A file with earlier versions keeps its pictures once, beside the project, so read it as the app does.
+  const { project } = await readPortableProjectBundle(packet);
+  return { file, project };
 };
 
 export const paintHead = async (page: Page) => {
