@@ -42,6 +42,7 @@ export const createTeacherApi = (base: string, fetcher?: ClassFetch) => {
     /** Makes a copy of an earlier version the new head; ClassApiError 409 when the group saved since `baseRev`. */
     restore: async (projectId: string, versionId: string, baseRev: number) =>
       (await json<ProjectResponse>(await call('POST', `teacher/projects/${id(projectId)}/restore`, { json: { versionId, baseRev } }))).project,
+    deleteProject: async (projectId: string) => { await json(await call('DELETE', `teacher/projects/${id(projectId)}`)); },
     revokeShare: async (shareId: string) => { await json(await call('DELETE', `teacher/shares/${id(shareId)}`)); },
     versions: async (projectId: string) => (await json<VersionListResponse>(await call('GET', `projects/${id(projectId)}/versions`))).versions,
     version: shared.version,

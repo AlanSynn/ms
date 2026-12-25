@@ -1,10 +1,13 @@
 // Groups and cards (DESIGN.md "Teacher page"): add groups, print their cards,
 // and open a group to see its projects, versions, and card actions. A group name
 // is the only thing the teacher writes, and its field says to leave out student names.
+// Codes stay hidden until the teacher shows them: this page is often on the classroom screen.
 import { useState } from 'react';
 import { ChevronRight } from 'lucide-react';
-import { CLASS_LIMITS, formatGroupCode, type ClassDetailResponse, type GroupDetail, type HeadInfo } from '../shared/classProtocol';
-import { groupCardsPdf, type CardGroup } from './cardsPdf';
+import {
+  CLASS_LIMITS, classVersionUrl, formatGroupCode, type ClassDetailResponse, type GroupDetail, type HeadInfo, type ProjectSummary,
+} from '../shared/classProtocol';
+import { groupCardsFile, printableCards } from './cardsPdf';
 import { downloadBlob } from './download';
 import { deviceLabel, formatTime, plural } from './format';
 import { projectFileName, versionFile } from './projectFiles';
@@ -18,21 +21,27 @@ type Reload = () => Promise<void>;
 const lastSave = (group: GroupDetail) => group.projects.reduce<HeadInfo | null>(
   (latest, project) => (project.head && (!latest || project.head.savedAt > latest.savedAt) ? project.head : latest), null);
 
-const signedIn = (count: number) => (count ? `${plural(count, 'device')} signed in` : 'No devices signed in');
-
-const cardsFile = async (className: string, siteUrl: string, groups: CardGroup[]) => {
-  const bytes = await groupCardsPdf({ className, siteUrl, groups, title: `${className} group cards` });
-  return new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'application/pdf' });
+/** The next name in a row of numbered groups, "Table 8" after "Table 7", so a class of tables is one press each. */
+export const nextGroupName = (names: readonly string[]) => {
+  let next = names.at(-1) ?? 'Table 0';
+  do {
+    const last = next;
+    next = last.replace(/\d+(?=\D*$)/, digits => String(Number(digits) + 1));
+    if (next === last) return '';
+  } while (names.includes(next));
+  return next;
 };
+
+const signedIn = (count: number) => (count ? `${plural(count, 'device')} signed in` : 'No devices signed in');
 
 export const GroupsSection = ({ detail, tools, reload }: { detail: ClassDetailResponse; tools: PageTools; reload: Reload }) => {
   const { api, onError, siteUrl } = tools;
   const { busy, message, run } = useAction(onError);
-  const [name, setName] = useState('');
+  const [name, setName] = useState(() => nextGroupName(detail.groups.map(group => group.name)));
+  const [showCodes, setShowCodes] = useState(false);
   const archived = detail.class.archivedAt !== null;
   const full = detail.groups.length >= CLASS_LIMITS.groupsPerClass;
-  const cards = detail.groups.flatMap(group => (group.code ? [{ name: group.name, code: group.code }] : []));
-  const missing = detail.groups.length - cards.length;
+  const { cards, missing } = printableCards(detail.groups);
   // One primary: Add group until there is a card to print, then Print cards.
   const printIsNext = cards.length > 0;
 
@@ -41,13 +50,14 @@ export const GroupsSection = ({ detail, tools, reload }: { detail: ClassDetailRe
     if (!groupName) return;
     void run('add', async () => {
       const group = await api.addGroup(detail.class.id, groupName);
-      setName('');
+      setName(nextGroupName([...detail.groups.map(other => other.name), group.name]));
       await reload();
-      return `Added ${group.name}. Code: ${formatGroupCode(group.code)}.`;
+      return `Added ${group.name}.`;
     });
   };
   const printAll = () => run('print', async () => {
-    downloadBlob(await cardsFile(detail.class.name, siteUrl, cards), `${safeFileName(detail.class.name, 'Class')} cards.pdf`);
+    const { name: className } = detail.class;
+    downloadBlob(await groupCardsFile({ className, siteUrl, groups: cards, title: `${className} group cards` }), `${safeFileName(className, 'Class')} cards.pdf`);
     return missing ? `Printed ${plural(cards.length, 'card')}. ${plural(missing, 'group')} need a new card first.` : undefined;
   }, 'Could not make the cards.');
 
@@ -55,6 +65,9 @@ export const GroupsSection = ({ detail, tools, reload }: { detail: ClassDetailRe
     <div className="section-head">
       <h2 id="groups-title">Groups</h2>
       <div className="section-actions">
+        {cards.length > 0 && <button type="button" className="button" onClick={() => setShowCodes(!showCodes)}>
+          {showCodes ? 'Hide codes' : 'Show codes'}
+        </button>}
         <button type="button" className="button" disabled={busy !== null} onClick={() => void reload()}>Refresh</button>
         {!archived && cards.length > 0 && <button type="button" className="button primary" disabled={busy !== null}
           aria-busy={busy === 'print' || undefined} onClick={() => void printAll()}>
@@ -65,18 +78,18 @@ export const GroupsSection = ({ detail, tools, reload }: { detail: ClassDetailRe
     {detail.groups.length === 0
       ? <p className="empty">No groups yet. Each group gets a card with a QR code and an 8-character code.</p>
       : <ul className="groups">
-        {detail.groups.map(group => <GroupRow key={group.id} group={group} detail={detail} tools={tools} reload={reload} archived={archived} />)}
+        {detail.groups.map(group => <GroupRow key={group.id} group={group} detail={detail} tools={tools} reload={reload} archived={archived} showCode={showCodes} />)}
       </ul>}
     {!archived && <NameForm label="Group name" value={name} onChange={setName} onSubmit={add} maxLength={CLASS_LIMITS.groupNameLength}
-      placeholder="Table 1" inputDisabled={full} primary={!printIsNext} busy={busy === 'add'}
+      placeholder="Table 1" selectOnFocus inputDisabled={full} primary={!printIsNext} busy={busy === 'add'}
       canSubmit={busy === null && !full && Boolean(name.trim())} submit={busy === 'add' ? 'Adding…' : 'Add group'}
       hint={full ? `A class can have ${CLASS_LIMITS.groupsPerClass} groups.` : 'Leave out student names.'} />}
     <ActionLine message={message} testId="teacher-groups-status" />
   </section>;
 };
 
-const GroupRow = ({ group, detail, tools, reload, archived }: {
-  group: GroupDetail; detail: ClassDetailResponse; tools: PageTools; reload: Reload; archived: boolean;
+const GroupRow = ({ group, detail, tools, reload, archived, showCode }: {
+  group: GroupDetail; detail: ClassDetailResponse; tools: PageTools; reload: Reload; archived: boolean; showCode: boolean;
 }) => {
   const { api, confirm, onError, siteUrl } = tools;
   const { busy, message, run } = useAction(onError);
@@ -97,8 +110,8 @@ const GroupRow = ({ group, detail, tools, reload, archived }: {
     });
   };
   const printCard = () => run('print', async () => {
-    if (!group.code) return;
-    downloadBlob(await cardsFile(detail.class.name, siteUrl, [{ name: group.name, code: group.code }]),
+    const { name: className } = detail.class;
+    downloadBlob(await groupCardsFile({ className, siteUrl, groups: printableCards([group]).cards, title: `${className} group cards` }),
       `${safeFileName(group.name, 'Group')} card.pdf`);
   }, 'Could not make the card.');
   const newCard = () => confirm({
@@ -109,9 +122,9 @@ const GroupRow = ({ group, detail, tools, reload, archived }: {
     action: 'Make new card',
     working: 'Making card…',
     run: () => run('card', async () => {
-      const issued = await api.newCard(group.id);
+      await api.newCard(group.id);
       await reload();
-      return `New code: ${formatGroupCode(issued.code)}. Print the new card.`;
+      return 'The code changed. Print the new card.';
     }),
   });
   const remove = () => confirm({
@@ -125,6 +138,19 @@ const GroupRow = ({ group, detail, tools, reload, archived }: {
       await reload();
     }),
   });
+  const removeProject = (project: ProjectSummary, openOn: string | null) => confirm({
+    title: `Delete ${project.name}?`,
+    body: <p>Every saved version of it and its share links are deleted for good. Download it first to keep a copy.{
+      openOn && ` It is open on ${openOn} now, and that device keeps its own copy.`}</p>,
+    action: 'Delete project',
+    working: 'Deleting…',
+    danger: true,
+    run: () => run(`delete:${project.id}`, async () => {
+      await api.deleteProject(project.id);
+      await reload();
+      return `Deleted ${project.name}.`;
+    }),
+  });
   const download = (projectId: string, projectName: string, versionId: string) => run(`download:${projectId}`, async () => {
     downloadBlob(await versionFile(api, projectId, versionId), projectFileName(group.name, projectName));
   }, `Could not download ${projectName}.`);
@@ -135,7 +161,9 @@ const GroupRow = ({ group, detail, tools, reload, archived }: {
         <ChevronRight className="icon group-chevron" aria-hidden="true" />
         <span className="group-name">{group.name}</span>
         {group.code
-          ? <span className="group-code" data-testid="teacher-group-code">{formatGroupCode(group.code)}</span>
+          ? showCode
+            ? <span className="group-code" data-testid="teacher-group-code">{formatGroupCode(group.code)}</span>
+            : <span className="row-meta group-code-hidden" data-testid="teacher-group-code">Code hidden</span>
           : <span className="group-code needs-card" data-testid="teacher-group-code">New card needed</span>}
         <span className="row-meta group-devices">{signedIn(group.activeSessions)}</span>
         <span className="row-meta group-saved">{latest ? `Saved ${formatTime(latest.savedAt, now)} on ${deviceLabel(latest.deviceKind)}` : 'Nothing saved yet'}</span>
@@ -156,6 +184,7 @@ const GroupRow = ({ group, detail, tools, reload, archived }: {
                   </span>
                 </div>
                 <div className="row-actions">
+                  {project.head && <a className="button" href={classVersionUrl(siteUrl, project.id, project.head.versionId)} target="_blank" rel="noopener">View</a>}
                   {project.head && <button type="button" className="button" disabled={busy !== null}
                     aria-busy={busy === `download:${project.id}` || undefined}
                     onClick={() => void download(project.id, project.name, project.head!.versionId)}>
@@ -163,6 +192,8 @@ const GroupRow = ({ group, detail, tools, reload, archived }: {
                   </button>}
                   {project.head && <button type="button" className="button" aria-expanded={showing}
                     onClick={() => setVersionsOf(showing ? null : project.id)}>Versions</button>}
+                  {!archived && <button type="button" className="button danger-text" disabled={busy !== null}
+                    onClick={() => removeProject(project, open && deviceLabel(open.deviceKind))}>Delete</button>}
                 </div>
               </div>
               {showing && <VersionsList group={group} project={project} tools={tools} reload={reload} readOnly={archived} />}

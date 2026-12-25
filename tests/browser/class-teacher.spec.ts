@@ -49,9 +49,15 @@ test.describe('teacher page', () => {
     const groups = page.getByTestId('teacher-groups');
     await groups.getByLabel('Group name').fill(name);
     await groups.getByRole('button', { name: 'Add group' }).click();
-    const status = page.getByTestId('teacher-groups-status');
-    await expect(status).toHaveText(new RegExp(`^Added ${name}\\. Code: [2-9A-Z]{4}-[2-9A-Z]{4}\\.$`));
-    return (await status.textContent())!.match(/([2-9A-Z]{4})-([2-9A-Z]{4})/)!.slice(1).join('');
+    await expect(page.getByTestId('teacher-groups-status')).toHaveText(`Added ${name}.`);
+    // Codes stay hidden until asked, because this page is often on the classroom screen.
+    const code = groups.locator(`[data-group-name="${name}"]`).getByTestId('teacher-group-code');
+    await expect(code).toHaveText('Code hidden');
+    await groups.getByRole('button', { name: 'Show codes' }).click();
+    await expect(code).toHaveText(/^[2-9A-Z]{4}-[2-9A-Z]{4}$/);
+    const shown = (await code.textContent())!;
+    await groups.getByRole('button', { name: 'Hide codes' }).click();
+    return shown.replace('-', '');
   };
   const confirmDialog = (page: Page) => page.getByTestId('teacher-confirm');
   const deleteClass = async (page: Page, name: string) => {
@@ -180,7 +186,10 @@ test.describe('teacher page', () => {
     // One primary per section: Add group until there is a card to print, then Print cards.
     await expect(groups.getByRole('button', { name: 'Add group' })).toHaveClass(/primary/);
     await expect(groups.getByText('Leave out student names.')).toBeVisible();
+    // The field suggests the first name, then the next one, so a row of tables is one press each.
+    await expect(groups.getByLabel('Group name')).toHaveValue('Table 1');
     const firstCode = await addGroup(page, 'Table 1');
+    await expect(groups.getByLabel('Group name')).toHaveValue('Table 2');
     await addGroup(page, 'Table 2');
     await expect(groups.getByRole('button', { name: 'Print cards' })).toHaveClass(/primary/);
     await expect(groups.getByRole('button', { name: 'Add group' })).not.toHaveClass(/primary/);
@@ -194,6 +203,7 @@ test.describe('teacher page', () => {
 
     // A new card replaces the code, behind a confirmation that names the group.
     const table1 = groups.getByTestId('teacher-group').filter({ hasText: 'Table 1' });
+    await groups.getByRole('button', { name: 'Show codes' }).click();
     await expect(table1.getByTestId('teacher-group-code')).toHaveText(`${firstCode.slice(0, 4)}-${firstCode.slice(4)}`);
     await table1.locator('summary').click();
     await table1.getByRole('button', { name: 'New card' }).click();
@@ -204,7 +214,7 @@ test.describe('teacher page', () => {
     await expect(table1.getByTestId('teacher-group-code'), 'Escape changes nothing').toHaveText(`${firstCode.slice(0, 4)}-${firstCode.slice(4)}`);
     await table1.getByRole('button', { name: 'New card' }).click();
     await confirmDialog(page).getByRole('button', { name: 'Make new card' }).click();
-    await expect(table1.getByText(/^New code: [2-9A-Z]{4}-[2-9A-Z]{4}\. Print the new card\.$/)).toBeVisible();
+    await expect(table1.getByText('The code changed. Print the new card.')).toBeVisible();
     await expect(table1.getByTestId('teacher-group-code')).not.toHaveText(`${firstCode.slice(0, 4)}-${firstCode.slice(4)}`);
 
     // Rename, then delete with Error text behind a confirmation.
@@ -234,7 +244,73 @@ test.describe('teacher page', () => {
     await deleteClass(page, className);
   });
 
-  test('a teacher sees a group save from an iPad, downloads and restores versions, exports, revokes a link, and signs devices out', async ({ browser, page, context, baseURL }) => {
+  test("today's link carries the guide and the questions, and a group's card starts them", async ({ browser, page, context, baseURL }) => {
+    await signIn(context, baseURL);
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const className = runName('Today');
+    await createClass(page, className);
+    const today = page.getByTestId('teacher-today');
+    const link = today.getByTestId('teacher-today-link');
+    const app = new URL(APP_PATH, baseURL).href;
+    // Without a guide the link still asks for the card; without a card there are no start cards to print.
+    await expect(link).toHaveValue(`${app}#join=card`);
+    await today.getByLabel('Guide').selectOption({ label: 'Walking leg' });
+    await expect(link).toHaveValue(`${app}?lesson=walking-leg#join=card`);
+    await expect(today.getByRole('button', { name: 'Print start cards' })).toHaveCount(0);
+    const groupName = runName('Table');
+    const code = await addGroup(page, groupName);
+
+    await today.getByLabel('Journal questions').check();
+    const address = `${app}?lesson=walking-leg&assessment=motion-journal#join=card`;
+    await expect(link).toHaveValue(address);
+    await today.getByRole('button', { name: 'Copy link' }).click();
+    await expect(page.getByTestId('teacher-today-status')).toHaveText('Link copied.');
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(address);
+    await expect(today.getByRole('link', { name: 'Share to Google Classroom' }))
+      .toHaveAttribute('href', `https://classroom.google.com/share?url=${encodeURIComponent(address)}`);
+    // Another choice makes another link, so the old result goes.
+    await today.getByLabel('Journal questions').uncheck();
+    await expect(page.getByTestId('teacher-today-status')).toHaveText('');
+    await today.getByLabel('Journal questions').check();
+
+    const [cards] = await Promise.all([page.waitForEvent('download'), today.getByRole('button', { name: 'Print start cards' }).click()]);
+    expect(cards.suggestedFilename()).toBe(`${className} Walking leg start cards.pdf`);
+    expect((await PDFDocument.load(readFileSync(await cards.path()))).getTitle()).toBe(`${className} start cards: Walking leg`);
+
+    // The code for the classroom screen: the whole dialog fits, and Escape leads back.
+    const showQr = today.getByRole('button', { name: 'Show QR code' });
+    await showQr.click();
+    const screen = page.getByTestId('teacher-qr');
+    await expect(screen.getByRole('heading')).toHaveText('Walking leg');
+    await expect(screen.getByRole('button', { name: 'Close' })).toBeInViewport({ ratio: 1 });
+    expect((await screen.getByRole('img').boundingBox())!.width).toBeGreaterThan(300);
+    await page.keyboard.press('Escape');
+    await expect(screen).toHaveCount(0);
+    await expect(showQr).toBeFocused();
+
+    // A student opens the link, types the card's code, and starts the guide with its questions.
+    const student = await browser.newContext({ baseURL, viewport: { width: 1366, height: 768 } });
+    const studentPage = await student.newPage();
+    await studentPage.goto(address);
+    await dismissStartupAnnouncement(studentPage);
+    const join = studentPage.getByTestId('class-group-dialog');
+    await join.getByTestId('class-code-input').fill(code);
+    await join.getByTestId('class-join').click();
+    await join.getByRole('button', { name: 'Start Walking leg' }).click();
+    const chip = studentPage.getByTestId('status-bar').getByTestId('class-status');
+    await expect(chip).toHaveAttribute('data-class-status', 'saved');
+    await studentPage.getByTestId('workflow-stage-foundry').click();
+    await expect(studentPage.getByTestId('classroom-assessment-prompt').first()).toHaveAttribute('data-assessment-key', 'motion-journal');
+    await student.close();
+
+    // An archived class has no lesson today: its cards do not work.
+    await page.getByTestId('teacher-end-of-term').getByRole('button', { name: 'Archive', exact: true }).click();
+    await confirmDialog(page).getByRole('button', { name: 'Archive class' }).click();
+    await expect(today).toHaveCount(0);
+    await deleteClass(page, className);
+  });
+
+  test('a teacher sees a group save from an iPad, views, downloads, restores, and deletes its work, exports, revokes a link, and signs devices out', async ({ browser, page, context, baseURL }) => {
     await signIn(context, baseURL);
     const className = runName('Room');
     await createClass(page, className);
@@ -287,10 +363,21 @@ test.describe('teacher page', () => {
     expect(saved.format).toBe('motionsmith-project');
     expect(saved.manifest.projectName).toBe(projectName);
 
+    // View: the newest version opens in the app, read-only, in a tab of its own.
+    const [viewed] = await Promise.all([context.waitForEvent('page'), project.getByRole('link', { name: 'View' }).click()]);
+    await dismissStartupAnnouncement(viewed);
+    const viewer = viewed.getByTestId('class-view-dialog');
+    await expect(viewer.getByTestId('earlier-version-preview')).toHaveAttribute('data-preview-read-only', 'true');
+    await expect(viewer).toContainText(projectName);
+    await expect(viewer).toContainText(groupName);
+    expect(new URL(viewed.url()).hash, 'the address keeps no version').toBe('');
+    await viewed.close();
+
     // Versions: two saves; restore the first as the newest version.
     await project.getByRole('button', { name: 'Versions' }).click();
     const versions = project.getByTestId('teacher-versions');
     await expect(versions.locator('li')).toHaveCount(2);
+    await expect(versions.getByRole('link', { name: 'View' })).toHaveCount(2);
     await expect(versions.locator('li').first()).toContainText('Newest');
     await versions.locator('li').last().getByRole('button', { name: 'Restore' }).click();
     await expect(confirmDialog(page)).toContainText(`It becomes the newest version of ${projectName} for ${groupName}. Nothing is deleted.`);
@@ -327,6 +414,18 @@ test.describe('teacher page', () => {
     await confirmDialog(page).getByRole('button', { name: 'Sign out all' }).click();
     await expect(page.getByText('Signed out 1 device.')).toBeVisible();
     await expect(row.locator('summary')).toContainText('No devices signed in');
+
+    // Delete one project: the group and its card stay.
+    const remove = project.getByRole('button', { name: 'Delete' });
+    await expect(remove).toHaveClass(/danger-text/);
+    await remove.click();
+    await expect(confirmDialog(page).getByRole('heading')).toHaveText(`Delete ${projectName}?`);
+    await expect(confirmDialog(page)).toContainText('Every saved version of it and its share links are deleted for good.');
+    await confirmDialog(page).getByRole('button', { name: 'Delete project' }).click();
+    await expect(row.getByText(`Deleted ${projectName}.`)).toBeVisible();
+    await expect(project).toHaveCount(0);
+    await expect(row.getByText('No projects yet.')).toBeVisible();
+    await expect(row.getByRole('button', { name: 'Print card' })).toBeEnabled();
 
     await deleteClass(page, className);
     await student.close();

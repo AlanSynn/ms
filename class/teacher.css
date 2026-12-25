@@ -20,7 +20,7 @@ h1 { font-size: var(--ms-text-xl); line-height: 1.2; font-weight: 800; }
 h2 { font-size: var(--ms-text-lg); line-height: 1.25; font-weight: 750; }
 p, ul { margin: 0; }
 ul { padding: 0; list-style: none; }
-button, input { font: inherit; }
+button, input, select { font: inherit; }
 .icon { flex: none; width: 1.125rem; height: 1.125rem; }
 
 .skip-link { position: absolute; left: 1rem; top: -4rem; z-index: 10; padding: .75rem 1rem; border-radius: var(--ms-radius-md); background: var(--ms-bg); color: var(--ms-text); font-weight: 650; }
@@ -88,14 +88,22 @@ button, input { font: inherit; }
 /* Name fields: the label 6px above, the field and its buttons on one row that wraps, the hint below. */
 .name-form { display: grid; gap: .375rem; max-width: 34rem; }
 .field-label { justify-self: start; color: var(--ms-text-soft); font-size: var(--ms-text-sm); font-weight: 650; }
+.field { display: grid; gap: .375rem; }
 .field-row { display: flex; flex-wrap: wrap; gap: .5rem; }
-.field-row input { flex: 1 1 14rem; min-width: 0; min-height: 44px; padding: 0 .75rem; border: 1px solid var(--ms-line-control); border-radius: var(--ms-radius-md); background: var(--ms-bg); color: var(--ms-text); font-size: var(--ms-text-md); }
+.field-row input, .field select { min-width: 0; min-height: 44px; padding: 0 .75rem; border: 1px solid var(--ms-line-control); border-radius: var(--ms-radius-md); background: var(--ms-bg); color: var(--ms-text); font-size: var(--ms-text-md); }
+.field-row input { flex: 1 1 14rem; }
 .field-row input:disabled { background: var(--ms-bg-soft); cursor: not-allowed; }
 .field-actions { display: flex; gap: .5rem; }
 .toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .75rem 1rem; border-radius: var(--ms-radius-md); background: var(--ms-bg-soft); cursor: pointer; }
 .toggle-row > span { display: grid; gap: .125rem; }
 .toggle-row strong { color: var(--ms-ink); font-weight: 650; }
 .toggle-row input { flex: none; width: 1.375rem; height: 1.375rem; margin: 0; accent-color: var(--ms-accent); cursor: pointer; }
+
+/* Today's lesson: the guide and the questions side by side, then the link they make, whole on a wide screen. */
+.today-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: 1rem; align-items: end; }
+.today-choices .toggle-row { padding: .375rem 1rem; }
+.link-row { max-width: 44rem; }
+.link-row input { font-size: var(--ms-text-base); text-overflow: ellipsis; }
 
 /* Rows: hairline-divided, the label and its detail on the left, actions on the right. */
 .rows { border-top: 1px solid var(--ms-line); }
@@ -133,6 +141,7 @@ button, input { font: inherit; }
 .group-code { grid-area: code; color: var(--ms-ink); font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: .06em; white-space: nowrap; }
 /* A group without a readable code needs a new card: a blocker, not a code. */
 .group-code.needs-card { justify-self: start; padding: .0625rem .5rem; border-radius: 999px; background: var(--ms-warn-soft); color: var(--ms-warn); font-size: var(--ms-text-xs); font-weight: 650; letter-spacing: 0; }
+.group-code-hidden { grid-area: code; }
 .group-devices { grid-area: devices; }
 .group-saved { grid-area: saved; }
 .group-body { display: grid; gap: .75rem; padding: 0 0 1rem 2rem; }
@@ -159,6 +168,11 @@ button, input { font: inherit; }
 .dialog h2 { font-size: var(--ms-text-lg); }
 .dialog-body { color: var(--ms-text-soft); }
 .dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
+
+/* Today's link for the classroom screen: as large as the window allows, ink on white. */
+.qr-dialog { justify-items: center; width: min(44rem, 100%); text-align: center; }
+.qr-code { width: min(100%, 100dvh - 17rem); min-width: 12rem; }
+.qr-code path { fill: var(--ms-ink); }
 
 /* Teacher terms and privacy notice (class/policies.ts): running text in one 36rem column, with plain disc lists. */
 .policy { display: grid; gap: .75rem; max-width: 36rem; }

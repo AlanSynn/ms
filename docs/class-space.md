@@ -9,9 +9,10 @@ A teacher opens a class space so that a student group can continue one project o
 **Teacher**
 1. On the teacher page (`<site base>class/`), sign in with Google (the first sign-in makes the teacher account), create a class, and add groups.
 2. Print the group cards PDF: one card per group, with its QR code and 8-character code.
-3. During class, see each group's last save time and device. Download any saved version to open it in MotionCraft, or restore an earlier one as the group's newest version.
-4. If a card leaks, issue a new card for that group; every device signed in with the old code is signed out. "Sign out all devices" ends every group session in the class.
-5. At the end of the term, export every group's project as `.motioncraft` files, then archive or delete the class. Delete account deletes every class and the account at once.
+3. For each lesson, choose the guide under Today's lesson and give the class the link it makes: copy it, show its QR code on the classroom screen, or share it to Google Classroom. Start cards put the group and the guide in one code instead.
+4. During class, see each group's last save time and device. View any saved version read-only, download it, or restore an earlier one as the group's newest version.
+5. If a card leaks, issue a new card for that group; every device signed in with the old code is signed out. "Sign out all devices" ends every group session in the class.
+6. At the end of the term, export every group's project as `.motioncraft` files, then archive or delete the class. Delete account deletes every class and the account at once.
 
 **Students**
 - **First class.** Each device scans the group's card and chooses **Start** and the guide. Two devices that start at once get one project.
@@ -206,15 +207,22 @@ A group card names the group; a link names today's lesson ([ADR](adr/2026-12-25-
 - **Build.** `scripts/build-class-page.ts` runs after the landing page (which clears `dist` of everything but the app) and builds the page only when `VITE_CLASS_SPACE=1`, the build is not Tauri, and the app sits under `dist/app`. After the Vite build it writes the teacher terms and privacy notice to `dist/class/terms/` and `dist/class/privacy/` (`class/policies.ts`). `scripts/check-feedback-boundary.mjs` fails a build without the flag that has `dist/class`, and a class space site build that lacks the teacher page or either policy page, whose pages load from another site, or whose policy pages run a script. A class space build's landing page links the teacher page and says what a class stores ([Teacher landing page](landing-page.md)).
 - **Sign-in.** Sign in with Google is a link to `<api>teacher/login?return=<this page>&terms=<TEACHER_TERMS_VERSION>`. Below it: "Any teacher can sign in. The first sign-in makes your teacher account. By signing in, you agree to the teacher terms and the privacy notice", with both linked; the footer links them too. When sign-in does not finish, the Worker returns `?signin=` with `cancelled`, `expired`, `rejected`, `unavailable`, `terms`, or `suspended`. The page says why once and removes it from the address. A 401 from any request returns to sign-in with "Your sign-in ended."
 - **Classes.** The list, Create class (30 per teacher), Rename, and both deletion dates: 13 months after creation at the latest, or 30 days after archiving.
+- **Today's lesson.** One link for the whole class, `class/TodaySection.tsx`; the class it belongs to is not in the link, because each group's card says that (Lesson links).
+  - Guide lists the enabled guides from the app's registry, after "Students choose". Journal questions adds `&assessment=motion-journal`, the set the landing page offers.
+  - Copy link; Show QR code, a dialog sized for the classroom screen; and Share to Google Classroom, a link to `https://classroom.google.com/share?url=<link>` ([Google's share button guide](https://developers.google.com/classroom/guides/sharebutton)). The page itself loads nothing from Google.
+  - Print start cards appears once a guide is chosen and a group has a code: the group cards PDF, with the guide in each QR code and in the line below it.
+  - The choice is not stored. An archived class has no such section, because its cards do not work.
 - **Groups and cards.**
-  - Add group (40 per class): the field says "Leave out student names", and the new code shows on screen.
+  - Add group (40 per class): the field says "Leave out student names" and suggests the next name, "Table 1", then "Table 2".
+  - Codes are hidden until Show codes, because the page is often on the classroom screen.
   - Print cards: a Letter PDF of eight cards (`class/cardsPdf.ts`, pdf-lib loaded on demand). Each card is ink on white, with the class and group names, the code, one line on how to join, and a QR code over 30 mm across of `<site>app/#join=<code>`. The QR encoder (`class/qr.ts`: byte mode, level M, versions 1 to 10) matches libqrencode 4.1.1 module for module (`tests/class-cards.test.ts`).
   - A group row opens to Print card, New card (a confirmation; it signs out the devices that used the old code), Rename, and Delete group.
 - **Projects.**
   - Each project shows its last save time and device, and the device editing it now.
   - Download decodes a version in the class space worker with the app's file validation, and saves it as a `.motioncraft` file that Open Project opens.
+  - View opens a version read-only in the app, in a new tab (`#version=`, Lesson links): the newest one from the project's row, any other from Versions.
   - Versions lists every version, newest first. Restore asks first, then sends the project revision the page last read; when the group saved since then, the Worker refuses, the page says so, and it lists again.
-  - The page has no read-only viewer: a teacher downloads a version and opens it with Open Project.
+  - Delete asks first, then deletes one project with its versions and share links. A device that has it open keeps its own copy: its chip turns to `Not in class`, and the Project step says why.
 - **Share links.**
   - Allow links outside the class. Turning it off closes the existing outside links for good, so the page asks first when there are any.
   - Revoke ends one link now.
