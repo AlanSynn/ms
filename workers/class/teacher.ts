@@ -288,10 +288,33 @@ export const signOutClass = (ctx: Ctx, classId: string) => withTeacher(ctx, asyn
   return json({ ended: result.meta.changes });
 });
 
+const ownedProject = async (ctx: Ctx, teacher: TeacherSession, projectId: string) => {
+  const row = isUuid(projectId) ? await loadProject(ctx.env.DB, projectId) : null;
+  return row?.teacher_id === teacher.id ? row : null;
+};
+const noProject = () => fail('not_found', 'That project is not in your classes.', 404);
+
+/** Deletes one project with its versions and links; the group and its other projects stay. */
+export const deleteProject = (ctx: Ctx, projectId: string) => withTeacher(ctx, async teacher => {
+  const row = await ownedProject(ctx, teacher, projectId);
+  if (!row) return noProject();
+  const db = ctx.env.DB;
+  const now = ctx.deps.now;
+  await db.batch([
+    // The project stops counting toward the class's storage at once; the cleanup removes its rows and objects.
+    db.prepare(`UPDATE classes SET stored_bytes = MAX(0, stored_bytes - (SELECT COALESCE(SUM(stored_bytes), 0) FROM projects
+      WHERE id = ? AND deleted_at IS NULL)) WHERE id = ?`).bind(projectId, row.class_id),
+    db.prepare('UPDATE shares SET revoked_at = ? WHERE revoked_at IS NULL AND project_id = ?').bind(now, projectId),
+    db.prepare('UPDATE projects SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL').bind(now, projectId),
+    teacherEvent(db, teacher.id, row.class_id, 'project.delete', projectId, now),
+  ]);
+  return json({ deleted: true });
+});
+
 /** Restore makes a copy of an earlier version the new head; nothing is deleted. */
 export const restoreVersion = (ctx: Ctx, projectId: string) => withTeacher(ctx, async teacher => {
-  const row = isUuid(projectId) ? await loadProject(ctx.env.DB, projectId) : null;
-  if (!row || row.teacher_id !== teacher.id) return fail('not_found', 'That project is not in your classes.', 404);
+  const row = await ownedProject(ctx, teacher, projectId);
+  if (!row) return noProject();
   // A restore adds a version, so it counts toward the daily save limit like any other save.
   if (savesLeftToday(row, ctx.deps.now, CLASS_LIMITS.savesPerTeacherPerDay) <= 0) {
     return fail('rate_limited', 'Your classes reached today’s save limit. Restore again after 00:00 UTC.', 429, {}, secondsToNextSaveDay(ctx.deps.now));
@@ -315,7 +338,7 @@ export const restoreVersion = (ctx: Ctx, projectId: string) => withTeacher(ctx, 
     teacherEvent(db, teacher.id, row.class_id, 'project.restore', `${projectId}:${source.id}`, now, versionRecorded(versionId)),
   ]);
   const updated = await loadProject(db, projectId);
-  if (!updated) return fail('not_found', 'That project is not in your classes.', 404);
+  if (!updated) return noProject();
   if (inserted.meta.changes !== 1) {
     const conflict: ConflictBody = { error: { code: 'conflict', message: 'The group saved a newer version. Look again, then restore.' }, project: projectSummary(updated, now) };
     return json(conflict, 409);

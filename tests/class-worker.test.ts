@@ -6,9 +6,11 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import {
   addCalendarMonths, CLASS_API_HEADER, CLASS_CODE_ALPHABET, CLASS_LIMITS, CLASS_TIMES, classApiBase, classDeleteAfter, classJoinUrl,
-  classLinkFromHash, cleanName, formatGroupCode, normalizeGroupCode, parseVersionCommitMeta, TEACHER_IDLE_MONTHS, TEACHER_TERMS_VERSION,
+  classLinkFromHash, classVersionUrl, cleanName, formatGroupCode, normalizeGroupCode, parseProjectCreate, parseVersionCommitMeta,
+  TEACHER_IDLE_MONTHS, TEACHER_TERMS_VERSION,
   type ClassDetailResponse, type ClassErrorBody, type CommitResponse, type IssuedGroup, type ConflictBody, type JoinResponse, type LeaseResponse,
-  type ProjectSummary, type SessionResponse, type ShareCreateResponse, type ShareInfo, type VersionCommitMeta, type VersionSummary,
+  type ProjectReadResponse, type ProjectResponse, type ProjectSummary, type SessionResponse, type ShareCreateResponse, type ShareInfo,
+  type VersionCommitMeta, type VersionSummary,
 } from '../shared/classProtocol';
 import { cleanupCalls, handleClass, rateAddress, type ClassEnv } from '../workers/class';
 import {
@@ -40,10 +42,28 @@ assert.equal(classApiBase('/ms/app/'), '/ms/api/');
 assert.equal(classApiBase('/ms/class/'), '/ms/api/');
 assert.equal(classApiBase('/'), '/api/');
 assert.equal(classJoinUrl('https://alansynn.com/ms/', 'ABCDEFGH'), 'https://alansynn.com/ms/app/#join=ABCDEFGH');
-assert.deepEqual(classLinkFromHash('#join=abcd-efgh'), { join: 'ABCDEFGH' });
-assert.deepEqual(classLinkFromHash('#view=' + 'A'.repeat(32)), { view: 'A'.repeat(32) });
-assert.equal(classLinkFromHash('#join=nope'), null);
+assert.equal(classJoinUrl('https://alansynn.com/ms/', null, { lesson: 'waving-arm', assessment: 'motion-journal' }),
+  'https://alansynn.com/ms/app/?lesson=waving-arm&assessment=motion-journal#join=card', 'a lesson link names its start and leaves the card open');
+assert.equal(classJoinUrl('https://motioncraft.org', 'ABCDEFGH', { lesson: 'spin-gears' }), 'https://motioncraft.org/app/?lesson=spin-gears#join=ABCDEFGH',
+  'a start card names one group too');
+assert.deepEqual(classLinkFromHash('#join=abcd-efgh'), { kind: 'join', code: 'ABCDEFGH' });
+for (const hash of ['#join=', '#join=card', '#join=nope', '#join=%E0%A4%A']) {
+  assert.deepEqual(classLinkFromHash(hash), { kind: 'join', code: null }, `${hash} asks for the card`);
+}
+assert.deepEqual(classLinkFromHash('#view=' + 'A'.repeat(32)), { kind: 'view', token: 'A'.repeat(32) });
+assert.equal(classLinkFromHash('#view=nope'), null);
+{
+  const ref = { projectId: crypto.randomUUID(), versionId: crypto.randomUUID() };
+  const link = classVersionUrl('https://motioncraft.org/', ref.projectId, ref.versionId);
+  assert.deepEqual(classLinkFromHash(new URL(link).hash), { kind: 'version', ...ref }, 'a version link names the project and the version');
+  for (const hash of [`#version=${ref.projectId}`, `#version=${ref.projectId}.x`, `#version=${ref.projectId}.${ref.versionId}.1`]) {
+    assert.equal(classLinkFromHash(hash), null, `${hash} is no version link`);
+  }
+}
 assert.equal(classLinkFromHash('#lesson=waving-arm'), null);
+assert.deepEqual(parseProjectCreate({ name: ' Waving  arm ' }), { name: 'Waving arm' });
+assert.throws(() => parseProjectCreate({ name: 'Waving arm', seen: ['nope'] }), /project ids/);
+assert.throws(() => parseProjectCreate({ name: 'Waving arm', extra: 1 }), /Name the project/, 'unknown fields are refused');
 assert.equal(classDeleteAfter(Date.UTC(2026, 0, 15), null), Date.UTC(2027, 1, 15), 'a class lives 13 calendar months');
 assert.equal(classDeleteAfter(Date.UTC(2026, 0, 15), Date.UTC(2026, 2, 1)), Date.UTC(2026, 2, 31), 'archiving deletes 30 days later');
 for (let index = 0; index < 50; index++) {
@@ -363,6 +383,9 @@ assert.equal(project.rev, 0);
 assert.equal(project.head, null);
 assert.equal((await deviceB.call<{ projects: ProjectSummary[] }>('GET', '/projects')).body.projects[0].id, project.id, 'every member of the group sees the project');
 assert.equal((await otherGroup.call('GET', `/projects/${project.id}`)).status, 404, 'another group cannot see the project');
+for (const [label, browser] of [['its group', deviceA], ['the class’s teacher', teacher]] as const) {
+  assert.equal((await browser.call<ProjectReadResponse>('GET', `/projects/${project.id}`)).body.groupName, 'Group 1', `${label} reads which group a project belongs to`);
+}
 assert.equal((await otherGroup.call('GET', `/projects/${project.id}/versions`)).status, 404);
 
 // Images: content-addressed and checked.
@@ -544,6 +567,77 @@ const racing = await Promise.all([1, 2].map(index => back.call('POST', '/project
 assert.deepEqual(racing.map(reply => reply.status).sort(), [201, 409], 'two devices adding the last project at once cannot pass the limit');
 assert.equal((await back.call('POST', '/projects', { json: { name: 'One too many' } })).status, 409, 'a group keeps at most 12 projects');
 assert.match((await back.call('POST', '/projects', { json: { name: 'One too many' } })).body.error.message, /Open one of them/, 'the limit says what the group can do');
+
+// ---- starting a guide, and deleting one project -----------------------------------
+{
+  const starts = createWorld();
+  const owner = new Browser(starts);
+  await signIn(starts, owner);
+  const room = (await owner.call('POST', '/teacher/classes', { json: { name: 'Starts' } })).body.class.id as string;
+  const devices: Browser[] = [];
+  for (const name of ['Table 1', 'Table 1', 'Table 2']) {
+    const known = (await owner.call<ClassDetailResponse>('GET', `/teacher/classes/${room}`)).body.groups.find(group => group.name === name);
+    const code = known?.code ?? (await owner.call<{ group: IssuedGroup }>('POST', `/teacher/classes/${room}/groups`, { json: { name } })).body.group.code;
+    const device = new Browser(starts);
+    await device.call('POST', '/join', { json: { code, remember: false, deviceKind: 'chromebook' } });
+    devices.push(device);
+  }
+  const [first, second, elsewhere] = devices;
+  const start = (device: Browser, seen: string[], name = 'Waving arm') => device.call<ProjectResponse & ClassErrorBody>('POST', '/projects', { json: { name, seen } });
+  const names = async (device: Browser) => (await device.call<{ projects: ProjectSummary[] }>('GET', '/projects')).body.projects.map(item => item.name);
+
+  // Two devices of one group open the same lesson link and press Start: both get one project.
+  const both = await Promise.all([start(first, []), start(second, [])]);
+  assert.deepEqual(both.map(reply => reply.status).sort(), [200, 201], 'the second start gets the first one’s project');
+  assert.equal(both[0].body.project.id, both[1].body.project.id, 'one group’s two starts are one project');
+  assert.deepEqual(await names(first), ['Waving arm']);
+  assert.equal((await start(elsewhere, [])).status, 201, 'another group starts its own');
+  // The next lesson with the same guide starts a new project, again one for both devices.
+  const lesson1 = both[0].body.project.id;
+  const again = await Promise.all([start(first, [lesson1]), start(second, [lesson1])]);
+  assert.deepEqual(again.map(reply => reply.status).sort(), [200, 201]);
+  assert.notEqual(again[0].body.project.id, lesson1, 'a start never opens a project the student was shown and passed over');
+  assert.equal((await start(first, [lesson1], 'Spin gears')).status, 201, 'another guide is another project');
+  assert.equal((await first.call('POST', '/projects', { json: { name: 'Waving arm' } })).status, 201, 'saving own work always adds a project');
+  assert.equal((await start(first, ['nope'])).status, 400);
+  // At the limit, a start still finds the project the other device just made.
+  while ((await names(first)).length < CLASS_LIMITS.projectsPerGroup) await first.call('POST', '/projects', { json: { name: `Filler ${(await names(first)).length}` } });
+  const known = (await first.call<{ projects: ProjectSummary[] }>('GET', '/projects')).body.projects.filter(item => item.name === 'Spin gears').map(item => item.id);
+  assert.equal((await start(second, [], 'Spin gears')).body.project.id, known[0], 'a full group’s second device still joins the start');
+  const refused = await start(second, known, 'Spin gears');
+  assert.equal(refused.status, 409);
+  assert.match(refused.body.error.message, /ask your teacher to delete one/, 'the limit says who can make room');
+
+  // The teacher makes room: one project goes, with its links, and the group's others stay.
+  const spare = known[0];
+  await commit(second, spare, 'spare');
+  const kept = lesson1;
+  await commit(second, kept, 'kept');
+  const versionId = (await second.call<ProjectReadResponse>('GET', `/projects/${spare}`)).body.project.head!.versionId;
+  const link = (await second.call<ShareCreateResponse>('POST', `/projects/${spare}/shares`, { json: { versionId } })).body.share.token;
+  assert.equal((await second.call('GET', `/shares/${link}`)).status, 200);
+  const storedBytes = () => (starts.db.sqlite.query('SELECT stored_bytes FROM classes WHERE id = ?').get(room) as { stored_bytes: number }).stored_bytes;
+  const bytesOf = (id: string) => (starts.db.sqlite.query('SELECT stored_bytes FROM projects WHERE id = ?').get(id) as { stored_bytes: number }).stored_bytes;
+  const before = storedBytes();
+  const stranger = new Browser(starts);
+  await signIn(starts, stranger, 'stranger@school.org');
+  assert.equal((await stranger.call('DELETE', `/teacher/projects/${spare}`)).status, 404, 'only the class’s teacher deletes a project');
+  assert.equal((await second.call('DELETE', `/teacher/projects/${spare}`)).status, 401, 'a group cannot delete a project');
+  assert.equal((await owner.call('DELETE', `/teacher/projects/${spare}`)).status, 200);
+  assert.equal(storedBytes(), before - bytesOf(spare), 'its storage is free at once');
+  assert.equal((await second.call('GET', `/shares/${link}`)).status, 404, 'its links stop working');
+  assert.equal((await second.call('GET', `/projects/${spare}`)).status, 404, 'its group no longer has it');
+  assert.equal((await commit(second, spare, 'late', { baseRev: 1 })).status, 404, 'a device that still has it open cannot save into it');
+  assert.equal((await owner.call('DELETE', `/teacher/projects/${spare}`)).status, 404, 'deleting twice changes nothing');
+  assert.equal((await names(second)).length, CLASS_LIMITS.projectsPerGroup - 1);
+  assert.equal((await second.call('GET', `/projects/${kept}/versions`)).body.versions.length, 1, 'the group’s other projects stay');
+  assert.equal((await start(second, [], 'Head bob')).status, 201, 'and the group can start another');
+  await starts.settle();
+  for (let run = 0; run < 3; run++) await budgeted(starts, starts.clock.now + PURGE_DELAY_MS);
+  assert.equal([...starts.bucket.objects.keys()].filter(key => key.includes(spare)).length, 0, 'the cleanup removes its saved versions');
+  assert.equal([...starts.bucket.objects.keys()].filter(key => key.includes(kept)).length, 1, 'and nothing else');
+  assert((starts.db.sqlite.query('SELECT action FROM teacher_events').all() as { action: string }[]).some(event => event.action === 'project.delete'), 'the deletion is recorded');
+}
 
 // ---- retention ------------------------------------------------------------------
 {

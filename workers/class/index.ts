@@ -14,7 +14,7 @@ import { createSession, endSession, GROUP_COOKIE, readGroupSession, readTeacherS
 import { readShare, readShareAsset, readShareSnapshot } from './shares';
 import { groupProjects, OPEN_CLASS_TEACHER, projectSummary, utcDay } from './store';
 import {
-  addGroup, classDetail, codeHash, createClass, deleteClass, deleteGroup, deleteTeacher, listClasses, newCard, patchClass, renameGroup,
+  addGroup, classDetail, codeHash, createClass, deleteClass, deleteGroup, deleteProject, deleteTeacher, listClasses, newCard, patchClass, renameGroup,
   restoreVersion, revokeShare, signOutClass, teacherLogout, teacherMe,
 } from './teacher';
 
@@ -106,6 +106,7 @@ const ROUTES: [method: string, pattern: string, route: Route][] = [
   ['PATCH', '/teacher/groups/:id', renameGroup],
   ['DELETE', '/teacher/groups/:id', deleteGroup],
   ['POST', '/teacher/groups/:id/card', newCard],
+  ['DELETE', '/teacher/projects/:id', deleteProject],
   ['POST', '/teacher/projects/:id/restore', restoreVersion],
   ['DELETE', '/teacher/shares/:id', revokeShare],
 ];

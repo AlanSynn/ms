@@ -2,9 +2,9 @@
 // the editing lease, and share links. Teachers may read their classes' projects.
 import {
   CLASS_LIMITS, CLASS_TIMES, ClassInputError, isSha256, isUuid, parseAssetIds, parseLeaseRelease, parseLeaseRequest,
-  parseNameRequest, parseVersionCommitMeta, parseVersionRef,
+  parseProjectCreate, parseVersionCommitMeta, parseVersionRef,
   type CommitResponse, type ConflictBody, type LeaseResponse, type MissingAssetsResponse, type ProjectListResponse,
-  type ProjectResponse, type ShareCreateResponse, type VersionListResponse, type VersionResponse,
+  type ProjectReadResponse, type ProjectResponse, type ShareCreateResponse, type VersionListResponse, type VersionResponse,
 } from '../../shared/classProtocol';
 import { randomHex, randomToken, sha256Hex } from './crypto';
 import { fail, immutable, json, readBytes, readJson, type Ctx } from './http';
@@ -44,16 +44,24 @@ export const listProjects = async (ctx: Ctx) => {
 export const createProject = async (ctx: Ctx) => {
   const group = await readGroupSession(ctx);
   if (!group) return unauthorized();
-  const name = parseNameRequest(await readJson(ctx.request, CLASS_LIMITS.jsonBodyBytes), CLASS_LIMITS.projectNameLength, 'project');
+  const { name, seen } = parseProjectCreate(await readJson(ctx.request, CLASS_LIMITS.jsonBodyBytes));
   const id = ctx.deps.uuid();
-  // The limit and the group are checked in the insert itself, so two devices adding at once cannot pass the limit.
+  // The limit, the group, and a start another device just made are checked in the insert itself, so two devices
+  // adding at once cannot pass the limit or start the same guide twice.
+  const unseen = seen ? { sql: `AND NOT EXISTS (SELECT 1 FROM projects WHERE group_id = ? AND deleted_at IS NULL AND name = ?
+        AND id NOT IN (SELECT value FROM json_each(?)))`, values: [group.groupId, name, JSON.stringify(seen)] } : { sql: '', values: [] };
   const inserted = await ctx.env.DB.prepare(`INSERT INTO projects (id, class_id, group_id, name, rev, created_at, updated_at)
       SELECT ?, ?, ?, ?, 0, ?, ? WHERE EXISTS (SELECT 1 FROM groups WHERE id = ?)
-        AND (SELECT COUNT(*) FROM projects WHERE group_id = ? AND deleted_at IS NULL) < ?`)
-    .bind(id, group.classId, group.groupId, name, ctx.deps.now, ctx.deps.now, group.groupId, group.groupId, CLASS_LIMITS.projectsPerGroup).run();
+        AND (SELECT COUNT(*) FROM projects WHERE group_id = ? AND deleted_at IS NULL) < ? ${unseen.sql}`)
+    .bind(id, group.classId, group.groupId, name, ctx.deps.now, ctx.deps.now, group.groupId, group.groupId, CLASS_LIMITS.projectsPerGroup,
+      ...unseen.values).run();
+  if (inserted.meta.changes !== 1 && seen) {
+    const started = (await groupProjects(ctx.env.DB, group.groupId)).find(row => row.name === name && !seen.includes(row.id));
+    if (started) return json({ project: projectSummary(started, ctx.deps.now) } satisfies ProjectResponse);
+  }
   const row = inserted.meta.changes === 1 ? await loadProject(ctx.env.DB, id) : null;
   if (!row) {
-    return fail('quota_exceeded', `A group can keep ${CLASS_LIMITS.projectsPerGroup} projects. Open one of them to keep working.`, 409);
+    return fail('quota_exceeded', `A group can keep ${CLASS_LIMITS.projectsPerGroup} projects. Open one of them to keep working, or ask your teacher to delete one.`, 409);
   }
   const body: ProjectResponse = { project: projectSummary(row, ctx.deps.now) };
   return json(body, 201);
@@ -62,7 +70,9 @@ export const createProject = async (ctx: Ctx) => {
 export const getProject = async (ctx: Ctx, projectId: string) => {
   const found = await access(ctx, projectId, true);
   if (found instanceof Response) return found;
-  const body: ProjectResponse = { project: projectSummary(found.row, ctx.deps.now) };
+  const groupName = found.group?.groupName
+    ?? (await ctx.env.DB.prepare('SELECT name FROM groups WHERE id = ?').bind(found.row.group_id).first<{ name: string }>())?.name ?? '';
+  const body: ProjectReadResponse = { project: projectSummary(found.row, ctx.deps.now), groupName };
   return json(body);
 };
 

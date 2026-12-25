@@ -59,7 +59,7 @@ The ID token comes straight from Google's token endpoint over TLS, so its signat
 **Group cards.**
 - A code has 8 characters from `23456789ABCDEFGHJKMNPQRSTUVWXYZ`, 31 characters with no 0, O, 1, I, or L. That gives 31^8 ≈ 8.5 × 10^11 codes.
 - Cards print the code as `ABCD-EFGH`. Input ignores case, spaces, and hyphens.
-- The QR code holds `<site>/app/#join=<code>`. The text after `#` never reaches a server log or a referrer, and the app removes it from the address as soon as it reads it.
+- The QR code holds `<site>/app/#join=<code>`. The text after `#` never reaches a server log or a referrer, and the app removes the code from the address as soon as it reads it.
 - The database keeps an HMAC-SHA-256 of the code for lookup, and an AES-GCM box so the teacher can reprint the card. Both use keys derived from `CLASS_SECRET`.
 - Issuing a new card replaces both values and ends the group's sessions.
 
@@ -95,8 +95,8 @@ The API base is `<site base>api` (`/api` on motioncraft.org). Bodies are JSON un
 | `GET /session` | anyone | Returns the current group and teacher (each may be null). Never 401. |
 | `POST /leave` | group | Ends this device's group session. |
 | `GET /projects` | group | Lists the group's projects with their heads and leases. |
-| `POST /projects` `{name}` | group | Creates an empty group project (revision 0). |
-| `GET /projects/{id}` | group, teacher | Returns one project summary. |
+| `POST /projects` `{name, seen?}` | group | Creates an empty group project (revision 0) and returns 201. With `seen`, the project ids this device showed the student, a project of the same name that is not among them comes back instead with 200: another device of the group started the same guide a moment ago. |
+| `GET /projects/{id}` | group, teacher | Returns one project summary and its group's name. |
 | `POST /projects/{id}/assets/missing` `{ids}` | group | Returns which image hashes the server does not have. |
 | `PUT /projects/{id}/assets/{sha256}` (text body: `data:image/…`) | group | Stores an image after checking its hash and size, as an object of its own upload (`assets/<sha256>.<upload id>`). |
 | `GET /projects/{id}/assets/{sha256}` | group, teacher | Returns an image (immutable, cacheable). |
@@ -120,7 +120,10 @@ The API base is `<site base>api` (`/api` on motioncraft.org). Bodies are JSON un
 | `POST /teacher/groups/{id}/card` | teacher | Issues a new card and ends the group's sessions. |
 | `POST /teacher/classes/{id}/sign-out` | teacher | Ends every group session in the class. |
 | `POST /teacher/projects/{id}/restore` `{versionId, baseRev}` | teacher | Makes a copy of an earlier version the new head. |
+| `DELETE /teacher/projects/{id}` | teacher | Deletes one project now: its links end, its storage is free, and the cleanup erases its rows and objects (Retention). |
 | `DELETE /teacher/shares/{id}` | teacher | Revokes a share link. |
+
+**Starting a guide.** The insert checks `seen` in the same statement that checks the project limit, so two devices that press Start at once get one project. Own work never sends `seen`: saving it always adds a project.
 
 **Share links.**
 - A link is 24 random bytes in the fragment of `<site>/app/#view=<token>`; the database keeps only its SHA-256.
@@ -361,7 +364,7 @@ Suspension ends the account's sessions, so lifting it never brings back a sessio
 - A compromised teacher account: suspend it (Moderation); its sessions stop at their next request. The account could read its classes' card codes, so issue new cards for those groups once the teacher has secured the Google account and the suspension is lifted.
 - A leaked `CLASS_SECRET`: set a new one. Sessions are stored as plain hashes and continue, but every card stops working (its lookup hash and box use the secret), so every group needs a new card; the class page shows no code until then.
 - Lost data: restore D1 with Time Travel (7 days on Free, 30 on Paid); R2 objects are immutable and not versioned.
-- A deletion request: the teacher chooses Delete class or Delete account. A teacher who cannot sign in: after confirming the request came from the account's address, the owner runs the statements of `deleteTeacher` (`workers/class/teacher.ts`). A student or parent: the teacher deletes the group or the class; the class space holds no student identity to look up.
+- A deletion request: the teacher chooses Delete class or Delete account. A teacher who cannot sign in: after confirming the request came from the account's address, the owner runs the statements of `deleteTeacher` (`workers/class/teacher.ts`). A student or parent: the teacher deletes the project, the group, or the class; the class space holds no student identity to look up.
 
 ## Local development and tests
 

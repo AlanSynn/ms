@@ -94,9 +94,9 @@ export const startClassSpace = (app: () => ClassAppView, refresh: () => void): C
     // A malformed share link shows the expired message; a malformed card code leaves the field empty.
     openLink: hash => {
       const link = classLinkFromHash(hash);
-      if (link && 'view' in link) void sync.openShare(link.view);
+      if (link?.kind === 'view') void sync.openShare(link.token);
       else if (hash.startsWith('#view=')) void sync.openShare('');
-      else sync.openGroupCard(link?.join ?? '');
+      else sync.openGroupCard(link?.kind === 'join' ? link.code ?? '' : '');
     },
     openGroupCard: () => sync.openGroupCard(),
     update: () => {
