@@ -2,6 +2,7 @@
 // visit opens shows it, a card's set only its guide, and Options has the last word.
 import assert from 'node:assert/strict';
 import { CLASSROOM_ASSESSMENT_KEYS } from '../utils/classroomContent';
+import { encodeVersion } from '../runtime/versions/versionCodec';
 import { createEmptyProject, createLessonProject } from '../utils/project';
 import { limitVisitQuestions, rememberVisitQuestions, startVisitForTests, visitQuestionsFromSearch, withVisitQuestions } from '../utils/visitQuestions';
 
@@ -23,6 +24,7 @@ for (const project of [own, other, createEmptyProject()]) assert.equal(questions
 const shown = withVisitQuestions(own);
 assert.equal(withVisitQuestions(shown), shown, 'a project that has them stays the same object');
 assert.equal(shown.revision, own.revision, 'showing questions is not an edit');
+assert.equal((await encodeVersion(shown)).snapshotId, (await encodeVersion(own)).snapshotId, 'a class save does not hold the question set, so showing another one adds no version');
 
 rememberVisitQuestions(usual);
 assert.equal(questions(shown), usual, 'a set chosen in Options stays for the visit');

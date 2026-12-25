@@ -26,7 +26,7 @@ Putting the guide on the printed card was the other way to start a class. A card
 
 - A guide that a link names must be enabled in the app that opens it. Unknown and disabled ids are ignored, so an old link still opens the group.
 - After the class space page reads a card's code, the address keeps `#join=card` when it names a lesson. A reload asks for the group again; the code itself is never in the address or the browser history.
-- The question set is part of a project's settings, so a group project opened with another set is saved once more with it.
+- A class save does not hold the question set, so a link's questions add no version, and a member who opens the project without the link sees the usual ones.
 - A device that never joined a group still makes no class request, also with today's link: the code field asks nothing of the server until Join.
 
 ## Rejected alternatives
