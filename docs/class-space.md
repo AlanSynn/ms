@@ -1,6 +1,6 @@
 # Class space
 
-Status: active, deployed at `https://motioncraft.org/` since 2026-12-21, with Google sign-in since 2026-12-22. Owner decisions 2026-12-18 ([ADR](adr/2026-12-18-class-space.md)) and 2026-12-19, public sign-up and the site at `https://motioncraft.org/` ([ADR](adr/2026-12-19-public-class-space.md)).
+Status: active, deployed at `https://motioncraft.org/` since 2026-12-21, with Google sign-in since 2026-12-22. Owner decisions 2026-12-18 ([ADR](adr/2026-12-18-class-space.md)), 2026-12-19, public sign-up and the site at `https://motioncraft.org/` ([ADR](adr/2026-12-19-public-class-space.md)), and 2026-12-25, lesson links ([ADR](adr/2026-12-25-lesson-links.md)).
 
 A teacher opens a class space so that a student group can continue one project on any device: when a member is absent, at home, or on a tablet. The class space is opt-in. A build without `VITE_CLASS_SPACE=1` contains none of it. A device that never joined a group or signed in as a teacher makes no class request. A teacher who never opens a class space keeps the account-free, file-first flow in [Classroom return](classroom-return-ux.md). The class space is a public service: any teacher signs up by signing in with Google, which accepts the teacher terms and privacy notice.
 
@@ -14,7 +14,9 @@ A teacher opens a class space so that a student group can continue one project o
 5. At the end of the term, export every group's project as `.motioncraft` files, then archive or delete the class. Delete account deletes every class and the account at once.
 
 **Students**
-- **Absent member.** Any member opens Getting Started, chooses **Group card**, and types the code (or scans the QR code). The group's latest save opens, and work saves to the class.
+- **First class.** Each device scans the group's card and chooses **Start** and the guide. Two devices that start at once get one project.
+- **Next class.** Scan the card or open today's link, then choose **Continue** and the project.
+- **Absent member.** Any member opens Getting Started, chooses **Group card**, and types the code (or scans the QR code). **Continue** opens the group's latest save, and work saves to the class.
 - **At home.** The same code works on a home computer. With **Stay signed in on this device**, the session lasts 90 days instead of 12 hours.
 - **iPad.** The Camera app reads the QR code and opens `…/app/#join=<code>` in Safari. Adding MotionCraft to the Home Screen gives it storage that Safari's seven-day deletion rule does not touch (see [Tablet support](tablet-support.md)).
 - **Two devices at once.** The second device sees "Editing on Chromebook" and can view only, make a copy, or edit anyway. If both save, the later save is kept as a separate version, and the group chooses which one to continue. Nothing is merged and nothing is lost.
@@ -166,10 +168,36 @@ The API base is `<site base>api` (`/api` on motioncraft.org). Bodies are JSON un
 - **Only in class space builds.** `VITE_CLASS_SPACE=1` turns on `__MOTIONCRAFT_CLASS_SPACE__` in web builds, never in Tauri. Without it, Vite loads `components/classSpace/ClassSpaceSlot.tsx` as empty exports (`classSpaceGate` in `vite.config.ts`). The build then holds no class code, no class worker, and makes no class request. `scripts/check-feedback-boundary.mjs` fails such a build if any class file or string is in `dist`.
 - **Three loads.**
   - Startup carries only `ClassSpaceSlot.tsx`: the hook the controller calls and the slots the class space draws into. The same check fails a class space build whose startup bundle holds more of it.
-  - After startup, the class entry (`runtime/classSpace/classSpaceEntry.tsx`) adds the Group card action and reads `#join=` and `#view=` links. It makes no request.
+  - After startup, the class entry (`runtime/classSpace/classSpaceEntry.tsx`) adds the Group card action and reads `#join=`, `#view=`, and `#version=` links. It makes no request.
   - The class space (`classSpaceHost.tsx`: sync engine, API client, views, encoding worker) loads only for a device that joined a group, a Group card click, or a class link.
 - **Slots.** `entry` in Getting Started beside Character file, `project` in the Project pane above browser recovery, and `status` in the status bar. Class dialogs render into the page body from the status slot, outside the part of the app that turns inert while a dialog is open.
-- **What it reads.** The open project, the step, the browser branch, the startup state, and Open Project's file path (`importProject`). It notices edits by itself: after each render it compares the project's revision (every edit advances it; selecting does not) and its settings.
+- **What it reads.** The open project, the step, the browser branch, the startup state, the enabled guides, the browser backup nobody opened, and the app's own ways to open something: Open Project's file path (`importProject`), a guide, and the backup. It notices edits by itself: after each render it compares the project's revision (every edit advances it; selecting does not) and its settings.
+
+## Lesson links
+
+A group card names the group; a link names today's lesson ([ADR](adr/2026-12-25-lesson-links.md)). AGENTS.md holds the rule; this section says how the app keeps it.
+
+| Address | Opens |
+| --- | --- |
+| `app/#join=<code>` | The Group card dialog with the code filled in. |
+| `app/?lesson=<guide id>&assessment=<set>#join=<code>` | The same, and the dialog offers that guide. A start card holds this address. |
+| `app/?lesson=<guide id>&assessment=<set>#join=card` | The same with an empty code field: today's link, one for the whole class. `#join=` alone also works, but a site that carries links may drop an empty value. |
+| `app/#view=<token>` | A shared version, read-only. |
+| `app/#version=<project id>.<version id>` | A saved version, read-only, for the signed-in teacher of its class. |
+
+- **The link comes first.** While a class link waits for its answer (`useClassLinkHeld` in `ClassSpaceSlot.tsx`), neither the guide nor Getting Started opens. If the class space does not load, a toast says so and the link works as a plain lesson link.
+- **The address.** The app removes a code, token, or version as soon as it reads it. When the link names a lesson, `#join=card` takes its place, so a reload asks for the group again.
+- **Steps** (`ClassDialog` in `classSyncModel.ts`): `checking` asks the class which group this device is in, `card` asks whether the link means that group, `code` takes a card's code, and `choose` offers what the group does next. When the class cannot be reached, a link asks nothing and works as a plain lesson link; the Group card button says so and offers Try again.
+- **Choices** (`classChoices` in `classSyncModel.ts`), in order:
+  1. Save current work: the open project belongs to no group and holds a student's work.
+  2. Continue: the project with the latest save. Others are listed below the choices.
+  3. Start: the link's guide, else the untouched guide that is already open, else Choose a start, which opens Getting Started; the untouched guide or starter rig picked there becomes the group's project, and a file does not.
+  4. Recover: an unopened browser backup that belongs to no group, or to this one with changes it has not received.
+- **What is work.** `projectHoldsWork` in `runtime/persistence/projectDecisionBoundary.ts`: a project with something in it, except a guide or starter rig at revision 0. Every edit advances the revision. A version from the class, and a file a teacher downloads, is at revision 1 or more (`asSavedWork`), so it always counts.
+- **Before something else opens,** the app sends the open group project's last change, then asks only if the class still lacks something: the open work or the unopened backup. The comparison is by content (`snapshotId`), so nothing is asked about work the class has.
+- **Two devices start at once.** Each adds the guide's project with `seen` (Protocol). The second gets the first one's project, and its first commit finds a newer head. If it still holds only the untouched guide, it opens the group's version instead of keeping a separate one, after the usual editing notice.
+- **Switching groups** sends waiting changes, including those of a project just closed, and releases the lease before joining. The work of the old group stays on the device and keeps its class link: the chip then says `Another group's work`, nothing of it is sent, and it goes on saving when the device joins that group again.
+- **Questions** (`utils/visitQuestions.ts`): `&assessment=<set>` shows that set on every project the visit opens, in every build, with no edit recorded; a link with a card's own code limits it to the guide it names. A set chosen in Options replaces it. A group project opened with another set is saved once more with it, since the set is part of the project's settings.
 
 ## Teacher page
 
@@ -209,11 +237,12 @@ The API base is `<site base>api` (`/api` on motioncraft.org). Bodies are JSON un
   - Identical content (same `snapshotId` as the last saved version) is not saved again.
 - **Encoding.** `workers/classSpaceWorker.ts` runs `encodeVersion` on the autosave's prepared serialization and gzips the snapshot with `CompressionStream`. The app asks which images are missing, uploads only those, then commits.
 - **After a 409.**
-  - If this device has no unsaved change, it opens the group's latest version.
+  - If this device has no unsaved change, or only an untouched guide, it opens the group's latest version.
   - If both sides changed, it commits its work as a `fork` and offers the choice: **Use the group's latest** (this device's work stays in the class history and the browser's Earlier versions), or **Keep mine** (a new head made from this device's work; the other version stays in history).
 - **Opening.** The app downloads the head's snapshot and images and decodes them in the worker with the file validator. It then opens the result the way Open Project opens a file (`importProject`): the same validation, the same replacement safeguard, and the same landing step. Like any project file, the version brings its own settings. The new branch joins the group project only if the project that opens is that project, so a declined safeguard links nothing.
 - **Closing a group project.** Opening another project, a file, or a guide first sends the closing branch's unsaved change, then releases the lease, in that order, so another device can continue at once. A branch the student replaced with the group's latest sends nothing more.
-- **The class link.** Each local project branch remembers its group project, head revision, and last saved snapshot (`runtime/classSpace/classLinks.ts`, browser storage outside `ProjectState`). Recovering a browser backup resumes syncing for that branch. Opening a file or a guide starts an unlinked branch.
+- **The class link.** Each local project branch remembers its group project, head revision, and last saved snapshot (`runtime/classSpace/classLinks.ts`, browser storage outside `ProjectState`). Recovering a browser backup resumes syncing for that branch. Opening a file or a guide starts an unlinked branch. The link stays when the device leaves the group or joins another one, so no other group is offered that work.
+- **A full group.** When a group already keeps 12 projects, Save current work and Start return to the choices and say so: open one of them, or ask the teacher to delete one.
 - **Offline and errors.** A failed save keeps a pending flag, then retries:
   - after 5, 15, 30, and 60 seconds, then every 60 seconds;
   - when the browser reports it is online again;
@@ -221,7 +250,7 @@ The API base is `<site base>api` (`/api` on motioncraft.org). Bodies are JSON un
 
   Only the latest state uploads, as one version; the intermediate states stay in this browser's Earlier versions.
 - **Leases.** Opening a group project takes the five-minute lease. Each save renews it, and leaving the group or closing the project releases it.
-- **Status chip.** `Saved to class`, `Saving to class…`, `Saved on this computer` (no connection), `Group card needed` (session ended), `Choose a version` (after a race), or `Not in class` with **Save to group** (a device in a group whose open project is not in the class).
+- **Status chip.** `Saved to class`, `Saving to class…`, `Saved on this computer` (no connection), `Group card needed` (session ended), `Choose a version` (after a race), `Not in class` with **Save to <group>** (a device in a group whose open project is not in the class), `Another group's work` (a project of a group this device has left), the group's name (nothing open), or `Working on this computer` (a device in a group that cannot reach the class).
 
 ## Retention and deletion
 
@@ -368,7 +397,7 @@ Suspension ends the account's sessions, so lifting it never brings back a sessio
 
 ## Local development and tests
 
-- `bun run test:class` (part of `bun run test`) runs the Worker against an in-memory D1 adapter (`bun:sqlite`, the same SQLite dialect) and an in-memory R2 bucket (`scripts/class-dev-adapters.ts`).
+- `bun run test:class` (part of `bun run test`) runs the Worker against an in-memory D1 adapter (`bun:sqlite`, the same SQLite dialect) and an in-memory R2 bucket (`scripts/class-dev-adapters.ts`). `tests/class-sync.test.ts` (saving) and `tests/class-links.test.ts` (Lesson links) run simulated devices against that Worker (`tests/fixtures/classDevices.ts`).
 - To run it in workerd with local D1 and R2, from `workers/class/` (the development configuration's static assets are `public/`, so it needs no site build, and both `/ms/api/*` and `/api/*` run the Worker); local state stays in the ignored `.cloudflare/state`:
   - `bunx cf d1 migrations apply <development database id> --local`, with the development ID from `cloudflare.config.ts`;
   - put `CLASS_SECRET=<32+ characters>` and `GOOGLE_CLIENT_SECRET=local` in the ignored `.dev.vars`, then `bunx cf dev --port 8799 --host 127.0.0.1`;
@@ -382,7 +411,7 @@ Suspension ends the account's sessions, so lifting it never brings back a sessio
 - To try the teacher page locally, add the seed's `teacherToken` as the `mc_teacher` cookie for the preview origin and open `/class/`. `vite --config vite.class.config.ts` serves the page alone (port 1422), with the terms and privacy notice at `terms/` and `privacy/`, proxying `<site base>api/` to `MOTIONCRAFT_CLASS_API`.
 - `POST /__dev/teacher` on the dev server (never on the Worker) makes another teacher with a one-day session and returns `{ teacherToken, email }`; the browser test of Delete account uses it so the seeded teacher stays.
 - `bun run test:browser:class` builds a class space build, starts the local Worker, and runs two files:
-  - `tests/browser/class-space.spec.ts`: two browser contexts are two devices of one group;
+  - `tests/browser/class-space.spec.ts`: two browser contexts are two devices of one group, first with a plain card, then with start cards and today's link;
   - `tests/browser/class-teacher.spec.ts`: the teacher page, signed in with the seed's session.
   - Each run creates its own group or class, so runs can repeat in parallel. The default browser suite runs both files' absence checks against a build without the flag.
 

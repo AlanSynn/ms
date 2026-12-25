@@ -29,7 +29,7 @@ assert.equal(startupLessonFromSearch('', enabledLessons), undefined);
 assert.equal(startupLessonFromSearch('?lesson=constructor', enabledLessons), undefined);
 const controller = readFileSync(new URL('../hooks/useMotionCraftAppController.ts', import.meta.url), 'utf8');
 assert.match(controller, /startupLessonFromSearch\(window\.location\.search, ENABLED_GUIDED_LESSONS\.map/, 'only enabled guides open from a link');
-assert.match(controller, /if \(!recoveryCandidate && !autosaveRecovery\.decision\.isAuthorized\(\)\) void openClassroomLesson\(linkedLesson\)\.finally\(settle\)/,
+assert.match(controller, /if \(decision\.isAuthorized\(\)\) settle\(\);[\s\S]*?else if \(backup && projectHoldsWork\(backup\.project\)\) \{\s*setOfferedLesson\([\s\S]*?\} else void openClassroomLesson\(linkedLesson\)\.finally\(settle\);/,
   'a link never replaces a chosen project or hides a browser backup');
 
 const startupHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');

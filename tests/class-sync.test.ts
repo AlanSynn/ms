@@ -2,20 +2,11 @@
 // code (in-memory D1 and R2): joining, saving, a race with its fork and both
 // choices, offline retries, a new card, images, leases, share links, and leaving.
 import assert from 'node:assert/strict';
-import { gunzipSync, gzipSync } from 'node:zlib';
-import { CLASS_API_HEADER, CLASS_LIMITS, type IssuedGroup, type ProjectSummary } from '../shared/classProtocol';
-import { handleClass, type ClassEnv } from '../workers/class';
-import { allowAll, createMemoryR2, createSqliteD1 } from '../scripts/class-dev-adapters';
-import { createClassApi } from '../runtime/classSpace/classApi';
+import { CLASS_LIMITS, type IssuedGroup, type ProjectSummary } from '../shared/classProtocol';
 import { createLinkStore, detectDeviceKind } from '../runtime/classSpace/classLinks';
-import { createClassSync } from '../runtime/classSpace/classSync';
-import { CLASS_RETRY_MS, CLASS_SAVE_IDLE_MS, CLASS_SAVE_MAX_WAIT_MS, type EncodedClassVersion } from '../runtime/classSpace/classSyncModel';
-import { decodeVersion, encodeVersion } from '../runtime/versions/versionCodec';
+import { CLASS_RETRY_MS, CLASS_SAVE_IDLE_MS, CLASS_SAVE_MAX_WAIT_MS } from '../runtime/classSpace/classSyncModel';
 import { createLessonProject } from '../utils/project';
-import type { ProjectState } from '../types';
-
-const SITE = 'https://alansynn.com';
-const START = Date.UTC(2026, 11, 18, 15, 0, 0);
+import { createClassWorld, encode, memoryStorage } from './fixtures/classDevices';
 
 // ---- device detection -------------------------------------------------------
 assert.equal(detectDeviceKind('Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36'), 'chromebook');
@@ -27,10 +18,6 @@ assert.equal(detectDeviceKind('Mozilla/5.0 (Linux; Android 14; Pixel 8) Mobile S
 assert.equal(detectDeviceKind('Mozilla/5.0 (Windows NT 10.0; Win64; x64)'), 'windows');
 
 // ---- link store ---------------------------------------------------------------
-const memoryStorage = () => {
-  const map = new Map<string, string>();
-  return { getItem: (key: string) => map.get(key) ?? null, setItem: (key: string, value: string) => { map.set(key, value); }, removeItem: (key: string) => { map.delete(key); }, map };
-};
 {
   const storage = memoryStorage();
   const links = createLinkStore(storage);
@@ -39,139 +26,14 @@ const memoryStorage = () => {
   assert.deepEqual(links.get('branch-1'), link);
   storage.setItem('motionsmith.classSpace.links', JSON.stringify({ 'branch-1': link, broken: { projectId: 'x' } }));
   assert.equal(links.get('broken'), undefined, 'malformed links are ignored');
-  links.removeGroup(link.groupId);
+  links.remove('branch-1');
   assert.equal(links.get('branch-1'), undefined);
   assert.equal(storage.map.size, 0, 'an empty link list leaves no storage key');
 }
 
-// ---- world --------------------------------------------------------------------
-const clock = { now: START };
-const db = createSqliteD1();
-const bucket = createMemoryR2();
-const env: ClassEnv = {
-  DB: db, BUCKET: bucket, CLASS_SECRET: 'sync-test-class-secret-with-at-least-32-characters', GOOGLE_CLIENT_ID: 'client',
-  GOOGLE_CLIENT_SECRET: 'secret', ALLOWED_ORIGINS: SITE, API_PREFIXES: '/ms/api',
-  JOIN_RATE_LIMITER: allowAll(), AUTH_RATE_LIMITER: allowAll(), API_RATE_LIMITER: allowAll(),
-};
-const workerDeps = () => ({
-  now: clock.now, fetch: async () => new Response(null, { status: 500 }), random: (bytes: number) => crypto.getRandomValues(new Uint8Array(bytes)),
-  uuid: () => crypto.randomUUID(), waitUntil: () => undefined,
-});
-
-/** A browser: its own cookies, and a switch that drops the network. */
-const createFetch = () => {
-  const cookies = new Map<string, string>();
-  const state = { offline: false, calls: [] as string[] };
-  const fetcher = async (url: string, init: RequestInit) => {
-    state.calls.push(`${init.method} ${new URL(url).pathname}`);
-    if (state.offline) throw new TypeError('Failed to fetch');
-    const headers = new Headers(init.headers);
-    if (cookies.size) headers.set('Cookie', [...cookies].map(([name, value]) => `${name}=${value}`).join('; '));
-    const response = await handleClass(new Request(url, { method: init.method, headers, body: init.body }), env, workerDeps());
-    for (const cookie of response.headers.getSetCookie()) {
-      const [pair] = cookie.split(';');
-      const [name, value] = pair.split('=');
-      if (/Max-Age=0/.test(cookie)) cookies.delete(name); else cookies.set(name, value);
-    }
-    return response;
-  };
-  return { fetcher, state, cookies };
-};
-
-// A teacher session seeded directly, as the workerd smoke run does.
-const teacherToken = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
-const teacherHash = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(teacherToken))).toString('hex');
-db.sqlite.query('INSERT INTO teachers (id, google_sub, email, name, created_at, last_login_at) VALUES (?, ?, ?, ?, ?, ?)').run('teacher-1', 'sub-1', 'teacher@school.org', 'T', START, START);
-db.sqlite.query(`INSERT INTO sessions (token_hash, kind, subject_id, class_id, card_round, device_kind, created_at, expires_at) VALUES (?, 'teacher', 'teacher-1', NULL, NULL, 'browser', ?, ?)`).run(teacherHash, START, START + 400 * 86_400_000);
-const teacher = async <T = any>(method: string, path: string, json?: unknown): Promise<T> => {
-  const response = await handleClass(new Request(`${SITE}/ms/api${path}`, {
-    method, headers: { [CLASS_API_HEADER]: '1', Cookie: `mc_teacher=${teacherToken}`, ...(json ? { 'Content-Type': 'application/json' } : {}) },
-    body: json ? JSON.stringify(json) : undefined,
-  }), env, workerDeps());
-  return await response.json() as T;
-};
-const room = (await teacher('POST', '/teacher/classes', { name: 'Room 12' })).class.id as string;
-let group = (await teacher<{ group: IssuedGroup }>('POST', `/teacher/classes/${room}/groups`, { name: 'Group 3' })).group;
-
-const encode = async (source: ProjectState | string): Promise<EncodedClassVersion> => {
-  const encoded = await encodeVersion(source);
-  return { snapshotId: encoded.snapshotId, snapshotBytes: encoded.bytes, gz: new Uint8Array(gzipSync(encoded.snapshot)), assetIds: encoded.assetIds, assets: encoded.assets };
-};
-const decode = async (gz: Uint8Array, snapshotId: string, assets: Record<string, string>) => decodeVersion(gunzipSync(gz).toString(), snapshotId, assets);
-
-type Timer = { at: number; callback: () => void; id: number };
-const timers: Timer[] = [];
-let timerId = 0;
-const devices: { quiet: () => Promise<void> }[] = [];
-const quiet = async () => { for (const device of devices) await device.quiet(); };
-/** Moves the clock, firing each due timer and letting every device finish what it started. */
-const advance = async (ms: number) => {
-  const end = clock.now + ms;
-  for (;;) {
-    timers.sort((left, right) => left.at - right.at || left.id - right.id);
-    const next = timers[0];
-    if (!next || next.at > end) break;
-    timers.shift();
-    clock.now = next.at;
-    next.callback();
-    await quiet();
-  }
-  clock.now = end;
-};
-
-const createDevice = (kind: 'chromebook' | 'ipad' | 'windows', project: ProjectState) => {
-  const net = createFetch();
-  const storage = memoryStorage();
-  // `declinesLater`: the browser app answers before its replacement safeguard asks (classSpaceHost.tsx), and the student says no.
-  const app = { project, branchId: crypto.randomUUID() as string | undefined, stage: 'project', accept: true, declinesLater: false, copyOk: true, opened: [] as string[] };
-  let joined = false;
-  const deviceId = crypto.randomUUID();
-  const makeSync = () => createClassSync({
-    api: createClassApi(`${SITE}/ms/api/`, net.fetcher),
-    links: createLinkStore(storage),
-    encode, decode,
-    app: {
-      branchId: () => app.branchId, project: () => app.project, stage: () => app.stage,
-      openVersion: async (next, label) => {
-        if (app.declinesLater) return true;
-        if (!app.accept) return false;
-        app.opened.push(label);
-        app.project = next;
-        app.branchId = crypto.randomUUID();
-        return true;
-      },
-    },
-    device: { id: deviceId, kind, appVersion: '0.0.20' },
-    joined: { get: () => joined, set: value => { joined = value; } },
-    timers: {
-      set: (callback, ms) => { const timer = { at: clock.now + ms, callback, id: ++timerId }; timers.push(timer); return timer.id; },
-      clear: handle => { const index = timers.findIndex(timer => timer.id === handle); if (index >= 0) timers.splice(index, 1); },
-    },
-    now: () => clock.now,
-    uuid: () => crypto.randomUUID(),
-    shareUrl: token => `${SITE}/ms/app/#view=${token}`,
-    copy: async () => { if (!app.copyOk) throw new Error('Clipboard blocked'); },
-  });
-  let sync = makeSync();
-  const settle = () => sync.idle();
-  /** What the app does after each render. */
-  const render = async () => { sync.update(); await settle(); };
-  const edit = async (name: string) => {
-    app.project = { ...app.project, metadata: { ...app.project.metadata, name } };
-    sync.changed(app.project);
-    await render();
-  };
-  const device = {
-    get sync() { return sync; }, app, net, storage, render, settle, edit, isJoined: () => joined,
-    /** A page reload: a new engine over the same browser storage, cookies, and branch. */
-    reload: () => { sync.dispose(); sync = makeSync(); sync.start(); return settle(); },
-    quiet: () => sync.idle(),
-  };
-  devices.push(device);
-  return device;
-};
-
-const versionCount = (projectId: string) => (db.sqlite.query('SELECT COUNT(*) AS n FROM versions WHERE project_id = ?').get(projectId) as { n: number }).n;
+// ---- two devices of one group ---------------------------------------------------
+const { clock, db, teacher, addGroup, advance, createDevice, versionCount, leaseOf } = await createClassWorld();
+let group = await addGroup('Group 3');
 
 // ---- a device that never joined makes no class request ----------------------------
 const a = createDevice('chromebook', createLessonProject('waving-arm'));
@@ -183,7 +45,7 @@ assert.deepEqual(a.net.state.calls, [], 'no class request before a group card is
 assert.equal(a.sync.getState().status, 'none');
 
 // ---- join, then save current work to the group ------------------------------------
-a.sync.openGroupCard();
+await a.sync.openGroupCard();
 await a.sync.join('nope', false);
 assert.equal((a.sync.getState().dialog as { error?: string }).error, 'Check the code on your group card.', 'a malformed code never reaches the Worker');
 assert.deepEqual(a.net.state.calls, []);
@@ -201,11 +63,12 @@ assert.equal(state.link?.rev, 1);
 const projectId = state.link!.projectId;
 assert.equal(versionCount(projectId), 1);
 assert.equal(state.dialog, null);
+assert.deepEqual(a.app.outcomes, ['done'], 'the dialog is answered');
 
 // ---- a second device: someone else is editing, then Edit anyway --------------------
 const b = createDevice('ipad', createLessonProject('head-bob'));
 b.sync.start();
-b.sync.openGroupCard();
+await b.sync.openGroupCard();
 await b.sync.join(group.code, false);
 const summary = b.sync.getState().projects.find(item => item.id === projectId)!;
 assert.equal(summary.head?.deviceKind, 'chromebook', 'the group sees which device saved last');
@@ -217,10 +80,12 @@ await b.sync.viewProject(summary);
 assert.equal(b.sync.getState().view?.state, 'ready', 'View only opens the latest read-only');
 assert.equal(b.app.opened.length, 0, 'viewing replaces nothing');
 b.sync.closeDialog();
+await b.settle();
+assert.deepEqual(b.sync.getState().dialog, { kind: 'group', step: 'choose', code: '' }, "closing it returns to the group's choices");
 await b.sync.openProject(summary, true);
 await b.render();
 state = b.sync.getState();
-assert.deepEqual(b.app.opened, [`Open ${summary.name}`], 'Edit anyway opens the group project through the replacement safeguard');
+assert.deepEqual(b.app.opened, [{ label: `Continue ${summary.name}`, asked: false }], 'Edit anyway opens the group project; an untouched guide is not work to ask about');
 assert.deepEqual(Object.keys(b.app.project.parts).sort(), Object.keys(createLessonProject('waving-arm').parts).sort(), 'the group project opens on the second device');
 assert.equal(state.link?.projectId, projectId, 'the new branch continues the group project');
 assert.equal(state.status, 'saved');
@@ -258,6 +123,7 @@ const branchBefore = a.app.branchId!;
 await a.sync.useLatest();
 await a.render();
 state = a.sync.getState();
+assert.deepEqual(a.app.opened, [{ label: "Use the group's latest", asked: true }], 'the work after the fork is only on this device, so the app asks and keeps a copy');
 assert.equal(a.app.project.metadata.name, 'Waving arm, iPad edit', "Use the group's latest opens the head");
 assert.equal(state.link?.rev, 2);
 assert.equal(state.status, 'saved');
@@ -291,7 +157,7 @@ clock.now += 6 * 60_000; // the Chromebook's five-minute lease has lapsed
 const openedBefore = b.app.opened.length;
 await b.reload();
 await b.render();
-assert.equal(b.app.opened.length, openedBefore + 1, 'reloading opens the newer head');
+assert.deepEqual(b.app.opened.slice(openedBefore), [{ label: 'Open Waving arm', asked: false }], 'reloading opens the newer head without a question: the class has what this device had');
 assert.equal(b.app.project.metadata.name, 'Chromebook keeps this', 'the iPad now has the Chromebook work');
 assert.equal(b.sync.getState().link?.rev, 4);
 assert.equal(b.sync.getState().status, 'saved');
@@ -321,7 +187,8 @@ await advance(CLASS_SAVE_IDLE_MS);
 await a.settle();
 assert.equal(a.sync.getState().status, 'signed-out', 'Group card needed');
 assert.equal(createLinkStore(a.storage).get(a.app.branchId)?.pendingSince !== null, true, 'the work stays pending');
-a.sync.openGroupCard();
+await a.sync.openGroupCard();
+assert.deepEqual(a.sync.getState().dialog, { kind: 'group', step: 'code', code: '', error: undefined }, 'the class no longer knows this device, so it asks for the card');
 await a.sync.join(group.code, false);
 await a.settle();
 assert.equal(a.sync.getState().status, 'saved', 'joining with the new card sends the pending work');
@@ -332,7 +199,7 @@ const putsBefore = puts();
 // A real 1x1 PNG: the project validator reads image dimensions.
 const image = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 const partId = a.app.project.partOrder[0];
-a.app.project = { ...a.app.project, parts: { ...a.app.project.parts, [partId]: { ...a.app.project.parts[partId], textureUrl: image } } };
+a.app.project = { ...a.app.project, revision: a.app.project.revision! + 1, parts: { ...a.app.project.parts, [partId]: { ...a.app.project.parts[partId], textureUrl: image } } };
 a.sync.changed(a.app.project);
 await advance(CLASS_SAVE_IDLE_MS);
 await a.settle();
@@ -369,9 +236,9 @@ const token = state.share!.url.split('#view=')[1];
 const outsider = createDevice('windows', createLessonProject('spin-gears'));
 outsider.sync.start();
 await outsider.sync.openShare(token);
-assert.deepEqual(outsider.sync.getState().view, { state: 'failed', needsCard: true, message: 'Open this link on a device signed in with your class group card.' });
+assert.deepEqual(outsider.sync.getState().view, { state: 'failed', action: 'card', message: 'Open this link on a device signed in with your class group card.' });
 await b.sync.openShare(token);
-assert.equal((b.sync.getState().view as { needsCard?: boolean }).needsCard, true, 'the new card also signed the iPad out');
+assert.equal((b.sync.getState().view as { action?: string }).action, 'card', 'the new card also signed the iPad out');
 await b.sync.join(group.code, false);
 await b.settle();
 await b.sync.openShare(token);
@@ -384,63 +251,47 @@ assert.notEqual(b.app.branchId, bBranch);
 assert.equal(b.sync.getState().status, 'none', 'Make a copy starts an unlinked project');
 await outsider.sync.openShare('A'.repeat(32));
 assert.equal((outsider.sync.getState().view as { message: string }).message, 'This link has expired or was turned off.');
+await outsider.sync.openShare(null);
+assert.equal((outsider.sync.getState().view as { message: string }).message, 'This link has expired or was turned off.', 'so does a malformed one');
 
 // ---- closing a group project sends its last change, then releases the lease ----------
-const leaseOf = () => (db.sqlite.query('SELECT lease_device FROM projects WHERE id = ?').get(projectId) as { lease_device: string | null }).lease_device;
-assert.notEqual(leaseOf(), null, 'the Chromebook holds the lease while the project is open');
+assert.notEqual(leaseOf(projectId), null, 'the Chromebook holds the lease while the project is open');
 await a.edit('Last change before opening a guide');
 const versionsBeforeClose = versionCount(projectId);
 const closing = a.app.project;
 // Opening a guide: the project has no branch until its browser storage is ready.
-a.app.project = createLessonProject('head-bob');
-a.app.branchId = undefined;
-await a.render();
-a.app.branchId = crypto.randomUUID();
+a.open(createLessonProject('head-bob'));
 await a.render();
 assert.equal(versionCount(projectId), versionsBeforeClose + 1, 'the last change reaches the class without waiting 20 seconds');
 const closedHead = (db.sqlite.query('SELECT v.snapshot_id FROM projects p JOIN versions v ON v.id = p.head_version_id WHERE p.id = ?').get(projectId) as { snapshot_id: string }).snapshot_id;
 assert.equal(closedHead, (await encode(closing)).snapshotId);
-assert.equal(leaseOf(), null, 'after sending it, the lease is released so another device can edit');
+assert.equal(leaseOf(projectId), null, 'after sending it, the lease is released so another device can edit');
 state = a.sync.getState();
 assert.equal(state.link, undefined);
 assert.equal(state.status, 'none', 'the guide is not in the class until Save to group');
 assert.notEqual(state.session, null);
 
-// ---- a declined open: the student keeps working, then opens something else ----------
+// ---- a declined open: the student keeps working, and something else opens first ------
+const groupProject = (device: typeof a) => device.sync.getState().projects.find(item => item.id === projectId) as ProjectSummary;
 const d = createDevice('chromebook', createLessonProject('spin-gears'));
+await d.edit('Gears, my own');
 d.sync.start();
 await d.sync.join(group.code, false);
-await d.sync.openProject(d.sync.getState().projects.find(item => item.id === projectId) as ProjectSummary);
+const own = d.app.project;
+d.app.accept = false;
+await d.sync.openProject(groupProject(d));
 await d.render();
-assert.equal(d.sync.getState().link?.projectId, projectId);
-const kept = d.app.project.metadata.id;
-// Another device continues the project once this lease lapses, so this device's link falls behind.
-clock.now += 6 * 60_000;
-const e = createDevice('ipad', createLessonProject('spin-gears'));
-e.sync.start();
-await e.sync.join(group.code, false);
-await e.sync.openProject(e.sync.getState().projects.find(item => item.id === projectId) as ProjectSummary);
-await e.render();
-await e.edit('Moved on from another iPad');
-await e.sync.saveNow();
-await e.settle();
-e.app.project = createLessonProject('head-bob');
-e.app.branchId = crypto.randomUUID();
-await e.render();
-// The reload offers the newer head; the app answers, then the student says no and keeps working.
-d.app.declinesLater = true;
-await d.reload();
+assert.deepEqual(d.app.opened, [{ label: 'Continue Waving arm', asked: true }], "a student's own work asks before a group project replaces it");
+assert.equal(d.app.project, own, 'saying no keeps the current work open');
+assert.equal(d.sync.getState().busy, null);
+assert.equal(d.sync.getState().dialog?.kind, 'group', 'and the choices stay open');
+assert.equal(d.sync.getState().status, 'none');
+d.app.accept = true;
+await d.sync.openProject(groupProject(d));
+// The student opens a guide before the group project has its branch.
+d.open(createLessonProject('head-bob'));
 await d.render();
-d.app.declinesLater = false;
-assert.equal(d.app.project.metadata.id, kept, 'saying no keeps the current work open');
-assert.equal(d.sync.getState().dialog, null);
-await d.edit('Kept working after saying no');
-const versionsBeforeOther = versionCount(projectId);
-d.app.project = createLessonProject('head-bob');
-d.app.branchId = crypto.randomUUID();
-await d.render();
-assert.equal(versionCount(projectId), versionsBeforeOther + 1, 'the kept work still reaches the class when the project closes, as its own version');
-assert.equal(d.sync.getState().link, undefined, 'the project opened next is not linked to the group');
+assert.equal(d.sync.getState().link, undefined, 'the project opened instead is not linked to the group');
 
 // ---- an unlinked copy of the group project, then leaving -----------------------------
 const c = createDevice('windows', createLessonProject('spin-gears'));
@@ -455,12 +306,20 @@ await advance(CLASS_SAVE_MAX_WAIT_MS);
 await c.settle();
 assert(!c.net.state.calls.some(call => call.startsWith('POST') && call.endsWith('/versions')), 'the copy never commits');
 
+await a.sync.openProject(groupProject(a), true);
+await a.render();
+const bookmarked = a.app.branchId!;
+await a.edit('Before leaving');
+const versionsBeforeLeaving = versionCount(projectId);
 await a.sync.leave();
+assert.equal(versionCount(projectId), versionsBeforeLeaving + 1, 'the last change reaches the group before the device leaves it');
+assert.equal(leaseOf(projectId), null, 'and the lease is released');
 state = a.sync.getState();
 assert.equal(state.session, null);
 assert.equal(state.status, 'none');
+assert.equal(state.link, undefined, 'the open work is this computer\'s alone now');
 assert.equal(a.isJoined(), false);
-assert.equal(a.storage.getItem('motionsmith.classSpace.links'), null, 'leaving forgets this group on this device');
+assert.notEqual(a.links().get(bookmarked), undefined, 'the device still knows whose work this was, so no other group is offered it');
 const afterLeave = a.net.state.calls.length;
 await a.edit('After leaving');
 await advance(CLASS_SAVE_MAX_WAIT_MS * 2);

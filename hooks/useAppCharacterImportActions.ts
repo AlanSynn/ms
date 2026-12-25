@@ -21,6 +21,7 @@ import {
 } from "../runtime/import/characterImportProgressStore";
 import { createProjectImportWorkerClient } from "../runtime/import/projectImportWorkerClient";
 import type { ProjectVersionsController } from './useProjectVersions';
+import type { ReplacementOptions } from '../runtime/versions/versionActions';
 
 type SetProjectOptions = {
   history?: boolean;
@@ -97,8 +98,11 @@ export const useAppCharacterImportActions = ({
   const importClient = useMemo(() => createProjectImportWorkerClient(), []);
   const latestProjectRef = useRef(project);
   latestProjectRef.current = project;
+  // Answers whoever asked for the running project import; a newer import answers it with "not opened".
+  const settleImport = useRef<(opened: boolean) => void>(() => undefined);
 
   useEffect(() => () => {
+    settleImport.current(false);
     importClient.dispose();
     progressStore.publishProgress(null);
     progressStore.publishPending(null);
@@ -122,6 +126,7 @@ export const useAppCharacterImportActions = ({
 
 
   const importCharacterPackage = (files: FileList | File[]) => {
+    settleImport.current(false);
     const sourceProject = latestProjectRef.current;
     const decisionToken = projectDecision.begin();
     const guard = createProjectImportGuard(sourceProject, "loading-model", "Loading character…");
@@ -151,34 +156,43 @@ export const useAppCharacterImportActions = ({
     });
   };
 
-  const importProject = (file: File) => {
+  /** Resolves true once the file's project replaced the open one; false when it did not. */
+  const importProject = (file: File, options: { label?: string } & Pick<ReplacementOptions, 'inClass'> = {}) => new Promise<boolean>((resolve) => {
+    settleImport.current(false);
+    settleImport.current = resolve;
     const sourceProject = latestProjectRef.current;
     const decisionToken = projectDecision.begin();
     const guard = createProjectImportGuard(sourceProject, "loading-model", "Loading project…");
     const isCurrent = (current: ProjectState) => projectDecision.isCurrent(decisionToken) &&
       projectImportGuardAllows(guard, current);
+    const label = options.label ?? `Open ${file.name}`;
     setCommandStatus(`Opening ${file.name}…`);
     importClient.requestProject(file, {
       complete: async ({ project: next, history }) => {
         if (!isCurrent(latestProjectRef.current)) {
           setCommandStatus("Project changed while opening. Open it again.");
+          resolve(false);
           return;
         }
         try {
-          const accepted = versions ? await versions.protectReplacement(sourceProject, `Open ${file.name}`)
-            : confirmProjectReplacement(sourceProject, `Open ${file.name}`);
+          const accepted = versions ? await versions.protectReplacement(sourceProject, label, { next, inClass: options.inClass })
+            : options.inClass || confirmProjectReplacement(sourceProject, label);
           if (!accepted) {
             setCommandStatus("Project unchanged");
+            resolve(false);
             return;
           }
         } catch (error) {
+          resolve(false);
           if (!isCurrent(latestProjectRef.current)) return;
-          versions?.reportFailure(error, () => importProject(file));
+          versions?.reportFailure(error, () => void importProject(file, options));
           setCommandStatus(`Open cancelled: ${error instanceof Error ? error.message : String(error)}`);
           return;
         }
-        if (!isCurrent(latestProjectRef.current)) return;
-        if (!projectDecision.complete(decisionToken)) return;
+        if (!isCurrent(latestProjectRef.current) || !projectDecision.complete(decisionToken)) {
+          resolve(false);
+          return;
+        }
         versions?.choose(next, { history });
         setProject((current) => isCurrent(current) ? next : current, { resetHistory: true });
         progressStore.publishPending(null);
@@ -197,13 +211,15 @@ export const useAppCharacterImportActions = ({
         }
         setShowGettingStarted(false);
         setStage("path");
+        resolve(true);
       },
       failed: (error) => {
+        resolve(false);
         if (!isCurrent(latestProjectRef.current)) return;
         setCommandStatus(`Project import failed: ${error.message}`);
       },
     });
-  };
+  });
 
   const editCharacterParts = () => {
     setCommandStatus("Opened skeleton tools");
@@ -236,7 +252,7 @@ export const useAppCharacterImportActions = ({
     const decisionToken = projectDecision.begin();
     try {
       const label = `Replace the character and keep ${Object.keys(replacement.paths).length} paths`;
-      const accepted = versions ? await versions.protectReplacement(sourceProject, label) : confirmProjectReplacement(sourceProject, label);
+      const accepted = versions ? await versions.protectReplacement(sourceProject, label, { next: replacement }) : confirmProjectReplacement(sourceProject, label);
       if (!accepted) {
         setCommandStatus("Character unchanged");
         return;

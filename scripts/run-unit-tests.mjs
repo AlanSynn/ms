@@ -26,6 +26,7 @@ const UNIT_TEST_FILES = [
   'character-pin-plan.test.ts',
   'chromebook-audit-contract.test.ts',
   'class-cards.test.ts',
+  'class-links.test.ts',
   'class-policies.test.ts',
   'class-sync.test.ts',
   'class-worker.test.ts',
@@ -69,6 +70,7 @@ const UNIT_TEST_FILES = [
   'project-working-preview.test.ts',
   'render-performance-policy.test.ts',
   'renderer-interaction-seams.test.ts',
+  'replacement-safeguard.test.ts',
   'scene-object-image-worker.test.ts',
   'scene-palette.test.ts',
   'session-performance-persistence.test.ts',
@@ -84,6 +86,7 @@ const UNIT_TEST_FILES = [
   'version-policy.test.ts',
   'version-portable.test.ts',
   'version-worker.test.ts',
+  'visit-questions.test.ts',
 ];
 
 const discoveredUnitTests = readdirSync(TEST_DIRECTORY)

@@ -139,7 +139,7 @@ for (const label of ['New card', 'Sign out all devices', 'Export projects', 'Del
 }
 assert(teacherUi.includes("'Revoke link'") && pages.privacy.includes('the teacher can revoke them'), 'the privacy notice calls ending a link what the teacher page calls it');
 assert(teacherUi.includes('<h1 id="sign-in-title">Class space</h1>'), 'the page the policies call the Class space page has that heading');
-const appUi = read('components/classSpace/ClassSpaceViews.tsx');
+const appUi = read('components/classSpace/GroupCardDialog.tsx');
 for (const label of ['Stay signed in on this device', 'Leave group on this device']) {
   assert(appUi.includes(label), `the app has ${label}`);
   assert(pages.privacy.includes(label), `the privacy notice names ${label}`);

@@ -59,7 +59,7 @@ export type AppStageRouterProps = {
   onAcceptPendingCharacter: () => void;
   onDiscardPendingCharacter: () => void;
   onPackageCharacter: (files: FileList | File[]) => void | Promise<void>;
-  onImportProject: (file: File) => void | Promise<void>;
+  onImportProject: (file: File) => void;
   onEditCharacter: () => void;
   onSaveSkeleton: () => void;
   activeClassroomLesson?: ClassroomLessonTemplate;

@@ -19,6 +19,29 @@ export const projectHasStudentWork = (project: ProjectState) =>
   project.mechanisms.length > 0 || project.sceneObjectOrder.length > 0 ||
   Object.keys(project.sceneObjects).length > 0;
 
+/**
+ * A guide or the starter rig as the app makes it: every edit advances `revision` (utils/project.ts),
+ * so nothing of a student's is in it yet and opening it again brings back the same thing.
+ */
+export const projectIsUntouchedStarter = (project: ProjectState) =>
+  !project.revision && (Boolean(project.metadata.classroomLessonId) || project.metadata.status === "sample");
+
+/** Whether replacing this project would lose something a student made. */
+export const projectHoldsWork = (project: ProjectState) =>
+  projectHasStudentWork(project) && !projectIsUntouchedStarter(project);
+
+/** A version from the class is somebody's work even where it still looks like a guide; its revision says so. */
+export const asSavedWork = (project: ProjectState): ProjectState =>
+  ({ ...project, revision: Math.max(1, project.revision ?? 0) });
+
+/** A browser backup that nobody opened in this visit. The next project's autosave takes its place. */
+export type UnopenedBackup = {
+  project: ProjectState;
+  backedUpAt?: number;
+  /** The backup's Earlier versions branch; absent for older records. */
+  branchId?: string;
+};
+
 /** Selection, settings, processing and preview state do not choose a document. */
 export const projectAuthoringChanged = (before: ProjectState, after: ProjectState) =>
   before.parts !== after.parts || before.partOrder !== after.partOrder ||

@@ -1,7 +1,9 @@
 // Which group project each local project branch continues ("The class link" in
 // docs/class-space.md). Kept in browser storage, outside ProjectState and undo
 // history. A branch is the Earlier versions branch of one local project, so
-// opening a file or a guide starts an unlinked branch.
+// opening a file or a guide starts an unlinked branch. A link stays when the
+// device leaves the group or joins another one: it says whose work this is, so
+// no other group is offered it.
 import { DEVICE_KINDS, isUuid, isSha256, type DeviceKind } from '../../shared/classProtocol';
 
 export type ClassLink = {
@@ -64,7 +66,6 @@ export const createLinkStore = (storage: KeyValueStorage | undefined) => {
       delete links[branchId];
       write(links);
     },
-    removeGroup: (groupId: string) => write(Object.fromEntries(Object.entries(read()).filter(([, link]) => link.groupId !== groupId))),
   };
 };
 

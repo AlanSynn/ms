@@ -47,15 +47,25 @@ test.describe('class space', () => {
    * A new group in the seeded class for each run, so parallel runs and repeats never
    * see each other's projects (a class holds at most 40 groups).
    */
-  const newGroup = async (request: APIRequestContext) => {
-    const { classId, teacherToken } = JSON.parse(readFileSync(process.env.CLASS_SPACE_SEED!, 'utf8')) as Seed;
+  const readSeed = () => JSON.parse(readFileSync(process.env.CLASS_SPACE_SEED!, 'utf8')) as Seed;
+  const newGroup = async (request: APIRequestContext, name = 'Table') => {
+    const { classId, teacherToken } = readSeed();
     const run = test.info();
     const response = await request.post(`${process.env.MOTIONCRAFT_CLASS_API}/api/teacher/classes/${classId}/groups`, {
       headers: { 'X-MotionCraft-Class': '1', Cookie: `mc_teacher=${teacherToken}` },
-      data: { name: `Table ${run.parallelIndex + 1}-${run.repeatEachIndex + 1}-${run.retry + 1}` },
+      data: { name: `${name} ${run.parallelIndex + 1}-${run.repeatEachIndex + 1}-${run.retry + 1}` },
     });
     expect(response.ok(), await response.text()).toBe(true);
     return (await response.json() as { group: { id: string; name: string; code: string } }).group;
+  };
+  /** The group's projects, as the teacher page reads them. */
+  const projectsOf = async (request: APIRequestContext, groupId: string) => {
+    const { classId, teacherToken } = readSeed();
+    const response = await request.get(`${process.env.MOTIONCRAFT_CLASS_API}/api/teacher/classes/${classId}`, {
+      headers: { 'X-MotionCraft-Class': '1', Cookie: `mc_teacher=${teacherToken}` },
+    });
+    const { groups } = await response.json() as { groups: { id: string; projects: { id: string; name: string; rev: number; head: { versionId: string } | null }[] }[] };
+    return groups.find(group => group.id === groupId)!.projects;
   };
 
   const device = async (browser: Browser, baseURL: string | undefined, userAgent?: string) => {
@@ -65,8 +75,9 @@ test.describe('class space', () => {
     });
     const page = await context.newPage();
     // The replacement safeguard asks before current work is replaced; the student agrees.
-    page.on('dialog', dialog => void dialog.accept());
-    return { context, page, requests: classRequests(page) };
+    const asked: string[] = [];
+    page.on('dialog', dialog => { asked.push(dialog.message()); void dialog.accept(); });
+    return { context, page, asked, requests: classRequests(page) };
   };
 
   const editHead = async (page: Page, rotation: number) => {
@@ -102,6 +113,8 @@ test.describe('class space', () => {
     await join.getByTestId('class-code-input').fill(group.code.toLowerCase());
     await join.getByTestId('class-join').click();
     await expect(join.getByRole('heading', { name: group.name })).toBeVisible();
+    // The guide that is open and untouched is a start, not work to save.
+    await expect(join.getByTestId('class-choices').getByRole('button')).toHaveText(['Start Waving arm']);
     await join.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(join).toHaveCount(0);
     await entry(a.page).getByRole('button', { name: 'Close', exact: true }).click();
@@ -116,12 +129,15 @@ test.describe('class space', () => {
     await b.page.goto(`${APP_PATH}#join=${group.code}`);
     await dismissStartupAnnouncement(b.page);
     const card = b.page.getByTestId('class-group-dialog');
+    await expect(entry(b.page), 'Getting Started waits for the link').toHaveCount(0);
     await expect(card.getByTestId('class-code-input')).toHaveValue(`${group.code.slice(0, 4)}-${group.code.slice(4)}`);
     expect(new URL(b.page.url()).hash, 'the code leaves the address as soon as it is read').toBe('');
     await card.getByTestId('class-join').click();
     const option = card.getByTestId('class-project-option');
     await expect(option).toHaveCount(1);
+    await expect(option).toContainText('Continue Waving arm');
     await expect(option).toContainText('Windows computer');
+    await expect(card.getByTestId('class-start')).toHaveText('Choose a start');
     await option.click();
 
     // A still holds the editing lease: view only first, then edit anyway.
@@ -133,9 +149,8 @@ test.describe('class space', () => {
     await expect(viewer.getByTestId('earlier-version-preview')).toHaveAttribute('data-preview-read-only', 'true');
     await viewer.getByTestId('earlier-version-back').click();
     await expect(viewer).toHaveCount(0);
-    // Getting Started is still open beneath: B has not chosen a project yet.
-    await entry(b.page).getByTestId('getting-started-group-card').click();
-    await b.page.getByTestId('class-project-option').click();
+    // B has not chosen yet: closing the view returns to the group's choices.
+    await card.getByTestId('class-project-option').click();
     await b.page.getByTestId('class-lease-dialog').getByTestId('class-edit-anyway').click();
     await expect(entry(b.page)).toHaveCount(0);
     await expect(chip(b.page)).toHaveAttribute('data-class-status', 'saved');
@@ -186,6 +201,24 @@ test.describe('class space', () => {
     await a.context.setOffline(false);
     await expect(chip(a.page)).toHaveAttribute('data-class-status', 'saved');
 
+    // ---- A saved version for the teacher: read-only, for the signed-in teacher of the class.
+    const [{ id, head }] = await projectsOf(request, group.id);
+    const teacher = await device(browser, baseURL);
+    const versionLink = `${APP_PATH}#version=${id}.${head!.versionId}`;
+    await teacher.page.goto(versionLink);
+    await dismissStartupAnnouncement(teacher.page);
+    await expect(teacher.page.getByTestId('class-view-error')).toHaveText('Sign in on the Class space page, then open this again.');
+    await expect(teacher.page.getByRole('link', { name: 'Class space page' })).toHaveAttribute('href', '../class/');
+    await teacher.context.addCookies([{ name: 'mc_teacher', value: readSeed().teacherToken, url: new URL('/', baseURL).href }]);
+    await teacher.page.goto('about:blank');
+    await teacher.page.goto(versionLink);
+    const saved = teacher.page.getByTestId('class-view-dialog');
+    await expect(saved.getByTestId('earlier-version-preview')).toHaveAttribute('data-preview-read-only', 'true');
+    await expect(saved).toContainText(group.name);
+    await saved.getByTestId('earlier-version-back').click();
+    await expect(entry(teacher.page), 'closing it leaves an ordinary app').toBeVisible();
+    await expect(chip(teacher.page)).toHaveCount(0);
+
     // ---- Leave group on this device: no class request afterwards, even after a reload.
     await a.page.getByTestId('class-open-group-card').click();
     await a.page.getByTestId('class-leave').click();
@@ -196,6 +229,81 @@ test.describe('class space', () => {
     await a.page.waitForTimeout(1_000);
     expect(a.requests.length, 'a device that left makes no class request').toBe(afterLeave);
 
-    await Promise.all([a.context.close(), b.context.close(), outsider.context.close()]);
+    await Promise.all([a, b, outsider, teacher].map(({ context }) => context.close()));
+  });
+
+  test("today's link: one project from two starts, the next class, a shared computer, and another group", async ({ browser, baseURL, request }) => {
+    const [red, blue] = [await newGroup(request, 'Red'), await newGroup(request, 'Blue')];
+    const choices = (page: Page) => page.getByTestId('class-choices').getByRole('button');
+
+    // ---- First class: two devices scan one start card and press Start together.
+    const a = await device(browser, baseURL);
+    const b = await device(browser, baseURL, IPAD_UA);
+    const card = `${APP_PATH}?lesson=waving-arm&assessment=motion-journal#join=${red.code}`;
+    for (const { page } of [a, b]) {
+      await page.goto(card);
+      await dismissStartupAnnouncement(page);
+      await expect(page.getByTestId('class-code-input')).toHaveValue(`${red.code.slice(0, 4)}-${red.code.slice(4)}`);
+      await expect(page.getByTestId('character-make-it-yours'), 'the guide waits for the dialog').toHaveCount(0);
+      expect(new URL(page.url()).hash, 'only the code leaves the address, so a reload asks again').toBe('#join=card');
+      await page.getByTestId('class-remember').check();
+      await page.getByTestId('class-join').click();
+      await expect(choices(page)).toHaveText(['Start Waving arm']);
+      await expect(page.getByRole('heading', { name: red.name }), 'no choice has focus').toBeFocused();
+    }
+    await Promise.all([a, b].map(({ page }) => page.getByTestId('class-start').click()));
+    // One of them is editing first; the other is told so.
+    await expect.poll(async () => await a.page.getByTestId('class-lease-dialog').count() + await b.page.getByTestId('class-lease-dialog').count()).toBe(1);
+    const [first, second] = await a.page.getByTestId('class-lease-dialog').count() ? [b, a] : [a, b];
+    await second.page.getByTestId('class-edit-anyway').click();
+    for (const { page } of [first, second]) await expect(chip(page)).toHaveAttribute('data-class-status', 'saved');
+    expect((await projectsOf(request, red.id)).map(({ name, rev }) => [name, rev])).toEqual([['Waving arm', 1]]);
+    expect([...a.asked, ...b.asked], 'nothing was lost, so nothing was asked').toEqual([]);
+
+    // ---- The next class on the same computer, with today's link and another guide.
+    await editHead(first.page, 21);
+    await first.page.getByTestId('workflow-stage-project').click();
+    await expect(chip(first.page)).toHaveAttribute('data-class-status', 'saved');
+    await expect(first.page.getByTestId('project-backup-status')).toHaveAttribute('data-backup-state', 'saved');
+    const today = `${APP_PATH}?lesson=spin-gears#join=card`;
+    await first.page.goto('about:blank');
+    await first.page.goto(today);
+    await dismissStartupAnnouncement(first.page);
+    await expect(first.page.getByRole('heading', { name: `This device is in ${red.name}` })).toBeFocused();
+    await first.page.getByTestId('class-continue-group').click();
+    await expect(choices(first.page).first()).toContainText('Continue Waving arm');
+    await expect(choices(first.page)).toHaveCount(2);
+    await choices(first.page).first().click();
+    await expect(chip(first.page)).toHaveAttribute('data-class-status', 'saved');
+    expect(first.asked, 'the class has the backup, so opening asks nothing').toEqual([]);
+
+    // ---- Changes the group never got stay on this computer, and only its own group sees them.
+    await first.page.route('**/api/**', route => route.abort());
+    await editHead(first.page, -9);
+    await first.page.getByTestId('workflow-stage-project').click();
+    await expect(chip(first.page)).toHaveText('Saved on this computer');
+    await expect(first.page.getByTestId('project-backup-status')).toHaveAttribute('data-backup-state', 'saved');
+    await first.page.goto('about:blank');
+    await first.page.goto(today);
+    await dismissStartupAnnouncement(first.page);
+    // Unreachable, the link works as a plain lesson link, and the backup keeps its place beside the guide.
+    await expect(first.page.getByTestId('getting-started-linked-lesson').getByRole('button')).toHaveCount(2);
+    await expect(first.page.getByTestId('getting-started-start-lesson')).toContainText('Start Spin gears');
+    await first.page.unroute('**/api/**');
+    await first.page.getByTestId('getting-started-group-card').click();
+    await expect(choices(first.page).last()).toContainText('Recover Waving arm');
+    await first.page.getByTestId('class-switch-card').click();
+    await first.page.getByTestId('class-code-input').fill(blue.code);
+    await first.page.getByTestId('class-join').click();
+    await expect(choices(first.page), "another group's work is never offered").toHaveText(['Start Spin gears']);
+    const kept = first.page.waitForEvent('download');
+    await first.page.getByTestId('class-start').click();
+    expect((await kept).suggestedFilename()).toMatch(/^Waving-arm-recovery-\d+\.motioncraft$/);
+    expect(first.asked).toEqual(['Open this guide? The browser backup of Waving arm will be kept as a recovery copy.']);
+    await expect(chip(first.page)).toHaveAttribute('data-class-status', 'saved');
+    expect((await projectsOf(request, blue.id)).map(({ name, rev }) => [name, rev])).toEqual([['Spin gears', 1]]);
+    expect((await projectsOf(request, red.id)).map(({ name, rev }) => [name, rev])).toEqual([['Waving arm', 2]]);
+
+    await Promise.all([a, b].map(({ context }) => context.close()));
   });
 });

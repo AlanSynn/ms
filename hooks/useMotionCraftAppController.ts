@@ -12,7 +12,6 @@ import {
 } from "../utils/project";
 import { isMechanismTypeEnabled } from "../utils/mechanismTemplates";
 import { DEFAULT_CANVAS_VIEWPORT } from "../utils/viewport";
-import { classroomAssessmentKeyFromSearch } from "../utils/classroomContent";
 import { workflowStatusFor } from "../utils/workflowStatus";
 import { useKitMechanismCheck } from "./useKitMechanismCheck";
 import { createStageNavigator } from "../utils/appStageNavigation";
@@ -35,7 +34,8 @@ import { useProjectAutosave } from "./useProjectAutosave";
 import { useColdAutosaveRecovery } from "./useColdAutosaveRecovery";
 import { useProjectHistory } from "./useProjectHistory";
 import { useProjectVersions } from './useProjectVersions';
-import { useClassSpace } from "../components/classSpace/ClassSpaceSlot";
+import { backupInClass, useClassLinkHeld, useClassSpace, type ClassAppView } from "../components/classSpace/ClassSpaceSlot";
+import { projectHoldsWork, type UnopenedBackup } from "../runtime/persistence/projectDecisionBoundary";
 import { useWorkspacePlaybackLoop } from "./useWorkspacePlaybackLoop";
 import { useWorkspacePlayerDock } from "./useWorkspacePlayerDock";
 import {
@@ -61,15 +61,19 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
     undoProject: undoProjectHistory,
     redoProject: redoProjectHistory,
   } = useProjectHistory(createEmptyProject);
-  const autosaveRecovery = useColdAutosaveRecovery({ project });
+  const keepReplacedBackupRef = useRef<(backup: UnopenedBackup) => void>(() => undefined);
+  const autosaveRecovery = useColdAutosaveRecovery({ project, onReplaced: backup => keepReplacedBackupRef.current(backup) });
   const notes = useReleaseNotes();
   const updateCheck = useUpdateCheck();
   const startup = useStartupFlow(notes.hasNew);
   // A `?lesson=` link (the landing page's example cards) opens that guide in
-  // place of Getting Started; Getting Started waits until the link is decided.
+  // place of Getting Started; Getting Started waits until the link is decided. A
+  // class link (a group card, today's lesson, a share link) is answered first.
   const [linkedLesson, setLinkedLesson] = useState(() => typeof window === "undefined" ? undefined
     : startupLessonFromSearch(window.location.search, ENABLED_GUIDED_LESSONS.map((lesson) => lesson.id)));
-  const showGettingStarted = startup.showGettingStarted && !linkedLesson;
+  const [offeredLesson, setOfferedLesson] = useState<typeof ENABLED_GUIDED_LESSONS[number]>();
+  const classLinkHeld = __MOTIONCRAFT_CLASS_SPACE__ ? useClassLinkHeld() : false;
+  const showGettingStarted = startup.showGettingStarted && !linkedLesson && !classLinkHeld;
   const { setShowGettingStarted } = startup;
   const [stage, setStage] = useState<AppStage>("project");
   const [angle, setAngle] = useState(0);
@@ -94,12 +98,13 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
   const [commandStatus, setCommandStatus] = useState("Ready");
   const projectInputRef = useRef<HTMLInputElement>(null);
   const appShellRef = useRef<HTMLDivElement>(null);
-  const assessmentQueryApplied = useRef(false);
   const currentOnlySaveRef = useRef<() => void>(() => undefined);
   const versions = useProjectVersions({
     project, decision: autosaveRecovery.decision, setProject, onStatus: setCommandStatus,
     showProject: () => setStage('project'),
     saveCurrentOnly: () => currentOnlySaveRef.current(),
+    findBackup: autosaveRecovery.findBackup,
+    backupInClass: __MOTIONCRAFT_CLASS_SPACE__ ? backupInClass : undefined,
     onRestored: restored => {
       setIsPlaying(false);
       playbackClock.setPhase(0);
@@ -109,6 +114,8 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
       setFoundry(restored.mechanisms[0] ? { ...restored.mechanisms[0], id: 'foundry-preview' } : createDefaultMechanism('4bar', 'foundry-preview'));
     },
   });
+  keepReplacedBackupRef.current = backup => void versions.keepReplacedBackup(backup)
+    .catch(error => setCommandStatus(`Browser backup not kept: ${error instanceof Error ? error.message : String(error)}`));
   useEffect(() => { if (stage !== 'project') versions.view.close(); }, [stage]);
   const projectBackup = useProjectAutosave(project, {
     projectDecision: autosaveRecovery.decision,
@@ -122,31 +129,6 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
   useEffect(() => {
     if (playbackClock.getPhase() !== angle) playbackClock.setPhase(angle);
   }, [angle, playbackClock]);
-
-  useEffect(() => {
-    if (
-      autosaveRecovery.pending ||
-      assessmentQueryApplied.current ||
-      typeof window === "undefined"
-    ) return;
-    assessmentQueryApplied.current = true;
-    const assessmentKey = classroomAssessmentKeyFromSearch(
-      window.location.search,
-    );
-    if (
-      assessmentKey &&
-      assessmentKey !== project.settings.classroomAssessmentKey
-    ) {
-      dispatch({
-        type: "update_settings",
-        settings: { classroomAssessmentKey: assessmentKey },
-      });
-    }
-  }, [
-    autosaveRecovery.pending,
-    dispatch,
-    project.settings.classroomAssessmentKey,
-  ]);
 
   const goStage = createStageNavigator({
     project,
@@ -205,8 +187,52 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
     characterImportProgress,
     projectDecision: autosaveRecovery.decision,
   });
+  const { commandHandlers, openClassroomLesson, openSampleProject } =
+    useAppProjectCommands({
+      versions,
+      project,
+      projectDecision: autosaveRecovery.decision,
+      stage,
+      canvasViewport,
+      setProject,
+      dispatch,
+      undoProjectHistory,
+      redoProjectHistory,
+      setStage,
+      setFoundry,
+      setAngle: next => {
+        const phase = typeof next === 'function' ? next(playbackClock.getPhase()) : next;
+        playbackClock.setPhase(phase);
+        setAngle(phase);
+      },
+      setIsPlaying,
+      setCanvasViewport,
+      setPendingCharacter,
+      setShowGettingStarted,
+      setShowAbout,
+      setShowShortcuts,
+      setCommandStatus,
+      openProjectPicker: () => projectInputRef.current?.click(),
+      goStage,
+      openFindFeature: () => support.open('search'),
+      openFeedback: () => support.open('feedback'),
+      openWhatsNew: () => support.open('whatsNew'),
+    });
+  currentOnlySaveRef.current = commandHandlers['project.saveCurrentOnly'];
+  // A project opened or was saved from the Group card dialog, or the student picks a start: the linked
+  // guide does not open by itself as well. Closed without a choice, the link works as it does without a group.
+  const finishLink: ClassAppView['finishLink'] = (outcome) => {
+    if (outcome === 'plain') return;
+    setLinkedLesson(undefined);
+    setShowGettingStarted(outcome === 'choose');
+  };
   // The opt-in class space (docs/class-space.md); builds without it compile all of this away.
-  const classSpace = __MOTIONCRAFT_CLASS_SPACE__ ? useClassSpace({ project, stage, versions, startup, importProject }) : undefined;
+  const classSpace = __MOTIONCRAFT_CLASS_SPACE__ ? useClassSpace({
+    project, stage, versions, importProject, finishLink,
+    startup: { ...startup, showGettingStarted },
+    lessons: ENABLED_GUIDED_LESSONS, openLesson: openClassroomLesson,
+    findBackup: autosaveRecovery.findBackup, recoverBackup: commandHandlers['project.recoverAutosave'],
+  }) : undefined;
   let modalOpen = startup.booting || startup.showAnnouncement || showGettingStarted || showShortcuts || showAbout;
   if (__MOTIONCRAFT_CLASS_SPACE__) modalOpen ||= Boolean(classSpace?.modal);
   const activeClassroomLesson = classroomLessonById(
@@ -250,47 +276,20 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
     setDrawMode,
   });
 
-  const { commandHandlers, openClassroomLesson, openSampleProject } =
-    useAppProjectCommands({
-      versions,
-      project,
-      projectDecision: autosaveRecovery.decision,
-      stage,
-      canvasViewport,
-      setProject,
-      dispatch,
-      undoProjectHistory,
-      redoProjectHistory,
-      setStage,
-      setFoundry,
-      setAngle: next => {
-        const phase = typeof next === 'function' ? next(playbackClock.getPhase()) : next;
-        playbackClock.setPhase(phase);
-        setAngle(phase);
-      },
-      setIsPlaying,
-      setCanvasViewport,
-      setPendingCharacter,
-      setShowGettingStarted,
-      setShowAbout,
-      setShowShortcuts,
-      setCommandStatus,
-      openProjectPicker: () => projectInputRef.current?.click(),
-      goStage,
-      openFindFeature: () => support.open('search'),
-      openFeedback: () => support.open('feedback'),
-      openWhatsNew: () => support.open('whatsNew'),
-    });
-  currentOnlySaveRef.current = commandHandlers['project.saveCurrentOnly'];
   const lessonLinkStarted = useRef(false);
   useEffect(() => {
-    if (!linkedLesson || lessonLinkStarted.current || startup.booting || startup.showAnnouncement || autosaveRecovery.pending) return;
+    if (!linkedLesson || classLinkHeld || lessonLinkStarted.current || startup.booting || startup.showAnnouncement || autosaveRecovery.pending) return;
     lessonLinkStarted.current = true;
     const settle = () => setLinkedLesson(undefined);
-    // A browser backup stays the student's choice: Getting Started offers it beside Guide.
-    if (!recoveryCandidate && !autosaveRecovery.decision.isAuthorized()) void openClassroomLesson(linkedLesson).finally(settle);
-    else settle();
-  }, [linkedLesson, startup.booting, startup.showAnnouncement, autosaveRecovery.pending, recoveryCandidate]);
+    const { backup, decision } = autosaveRecovery;
+    if (decision.isAuthorized()) settle();
+    // Work in a browser backup stays the student's choice: Getting Started offers the guide beside it.
+    else if (backup && projectHoldsWork(backup.project)) {
+      setOfferedLesson(ENABLED_GUIDED_LESSONS.find((lesson) => lesson.id === linkedLesson));
+      setShowGettingStarted(true);
+      settle();
+    } else void openClassroomLesson(linkedLesson).finally(settle);
+  }, [linkedLesson, classLinkHeld, startup.booting, startup.showAnnouncement, autosaveRecovery.pending]);
   useAppCommandBindings({ commandHandlers, disabled: modalOpen || !!support.surface || Boolean(versions.view.preview) });
   const editorStage: AppStage = stage;
   const closeGettingStarted = () => {
@@ -432,6 +431,7 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
     showGettingStarted,
     hideGettingStartedThisSession: startup.hideForSession,
     guidedLessons: ENABLED_GUIDED_LESSONS,
+    linkedLesson: autosaveRecovery.hasChosenProject ? undefined : offeredLesson,
     onLesson: openClassroomLesson,
     onSample: openSampleProject,
     onPackage: startFromPackage,

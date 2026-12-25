@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ProjectState } from '../types';
-import { projectHasStudentWork } from '../runtime/persistence/projectDecisionBoundary';
+import { projectHasStudentWork, type UnopenedBackup } from '../runtime/persistence/projectDecisionBoundary';
 import { browserAutosaveIdleBoundary, type AutosaveSerializedSnapshot } from '../runtime/persistence/autosaveTransaction';
 import { createVersionWorkerClient } from '../runtime/versions/versionWorkerClient';
 import { describeVersionChange, VERSION_POLICY, versionContentChanged } from '../runtime/versions/versionPolicy';
 import type { ProjectVersionsView, VersionArchive, VersionAuthority, VersionBranchInfo, VersionEntry, VersionReason } from '../runtime/versions/versionTypes';
 
-import type { VersionActionContext, VersionScope as Scope, VersionOptions as Options } from '../runtime/versions/versionActions';
+import type { ReplacementOptions, VersionActionContext, VersionScope as Scope, VersionOptions as Options } from '../runtime/versions/versionActions';
 
 export const useProjectVersions = (options: Options) => {
   const latest = useRef(options);
@@ -75,9 +75,13 @@ export const useProjectVersions = (options: Options) => {
     const request = context();
     return import('../runtime/versions/versionActions').then(actions => actions.download(request, source));
   };
-  const protectReplacement = (source: ProjectState, label: string, reason: 'before-reset' | 'before-replace' = 'before-replace') => {
+  const protectReplacement = (source: ProjectState, label: string, replacement?: ReplacementOptions) => {
     const request = context();
-    return import('../runtime/versions/versionActions').then(actions => actions.protectReplacement(request, source, label, reason));
+    return import('../runtime/versions/versionActions').then(actions => actions.protectReplacement(request, source, label, replacement));
+  };
+  const keepReplacedBackup = (backup: UnopenedBackup) => {
+    const request = context();
+    return import('../runtime/versions/versionActions').then(actions => actions.keepReplacedBackup(request, backup));
   };
   const select = (id: string) => {
     previewGeneration.current++;
@@ -207,7 +211,7 @@ export const useProjectVersions = (options: Options) => {
     }, saveCurrentOnly: options.saveCurrentOnly,
   };
   return {
-    view: publicView, authority, storageReady, choose, download, protectReplacement,
+    view: publicView, authority, storageReady, choose, download, protectReplacement, keepReplacedBackup,
     downloadStarted: (blob: Blob) => {
       const receipt = downloads.current.get(blob);
       if (receipt && receipt.scope === scopeRef.current) setView(previous => previous.entries === receipt.entries ? { ...previous, includedInFile: true } : previous);
