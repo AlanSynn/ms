@@ -31,7 +31,7 @@ const teacherHead = (): Plugin => ({
   },
 });
 
-// The dev server answers <site base>class/terms/ and class/privacy/ the way scripts/build-class-page.ts writes them.
+// The dev server answers <site base>class/terms/, class/privacy/, and class/schools/ the way scripts/build-class-page.ts writes them.
 const policyPages = (): Plugin => ({
   name: 'motioncraft-policy-pages',
   configureServer: server => {

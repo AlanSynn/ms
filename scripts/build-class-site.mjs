@@ -41,7 +41,7 @@ const landing = read('dist/index.html');
 if (!landing.includes('data-motioncraft-landing=') || !landing.includes('href="class/privacy/"')) {
   throw new Error('The home page is the landing page of a class space build, and links the class space privacy notice.');
 }
-for (const page of ['dist/class/index.html', 'dist/class/terms/index.html', 'dist/class/privacy/index.html']) {
+for (const page of ['dist/class/index.html', 'dist/class/terms/index.html', 'dist/class/privacy/index.html', 'dist/class/schools/index.html']) {
   if (!existsSync(page)) throw new Error(`Missing ${page}: the teacher page and its policies are part of the site.`);
 }
 console.log(`Class space site: ${assets.length} files; MotionCraft ${packageJson.version}; Bun ${bunVersion}.`);

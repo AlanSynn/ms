@@ -101,7 +101,7 @@ test.describe('teacher page', () => {
     await expect(notice).toHaveAttribute('data-tone', 'blocker');
   });
 
-  test('the teacher terms and privacy notice open from sign-in, load nothing from another site, fit a phone, and lead back', async ({ page, baseURL }) => {
+  test('the teacher terms, privacy notice, and page for schools open from sign-in, load nothing from another site, fit a phone, and lead back', async ({ page, baseURL }) => {
     const origin = new URL(baseURL!).origin;
     const external: string[] = [];
     const failed: string[] = [];
@@ -124,12 +124,24 @@ test.describe('teacher page', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Class space privacy notice');
     await expect(page.getByRole('heading', { level: 2, name: 'Google user data' })).toBeVisible();
     await expect(footer.getByRole('link', { name: 'Privacy notice' })).toHaveAttribute('aria-current', 'page');
+    await page.getByRole('main').getByRole('link', { name: 'Privacy and security for schools' }).click();
+    await expect(page).toHaveURL(`${origin}${TEACHER_PATH}schools/`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Privacy and security for schools');
+    await expect(page.getByRole('table', { name: 'What a class space keeps' }).getByRole('row')).toHaveCount(8);
+    await expect(page.getByRole('table', { name: 'Addresses MotionCraft uses' }).getByRole('cell', { name: 'motioncraft.org', exact: true })).toBeVisible();
+    await expect(footer.getByRole('link', { name: 'For schools' })).toHaveAttribute('aria-current', 'page');
+    // A teacher prints it: the text alone, with the part for the network on a sheet of its own.
+    await page.emulateMedia({ media: 'print' });
+    await expect(page.getByRole('banner')).toBeHidden();
+    await expect(page.getByRole('contentinfo')).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'For the school network' })).toHaveCSS('break-before', 'page');
+    await page.emulateMedia({ media: null });
     await page.getByRole('banner').getByRole('link', { name: 'Class space' }).click();
     await expect(page.getByTestId('teacher-sign-in')).toBeVisible();
     // On a phone and a portrait tablet nothing scrolls sideways, and the header and footer links stay full-size.
     for (const width of [390, 820]) {
       await page.setViewportSize({ width, height: 844 });
-      for (const policy of ['terms', 'privacy']) {
+      for (const policy of ['terms', 'privacy', 'schools']) {
         await page.goto(`${TEACHER_PATH}${policy}/`);
         const layout = await page.evaluate(() => ({
           scrollWidth: document.documentElement.scrollWidth,

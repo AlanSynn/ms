@@ -55,11 +55,12 @@ if (!classSpaceBuild) {
   }
   if (!assets.some(name => /^classSpaceEntry-[\w-]+\.js$/.test(name))) errors.push('A class space build emitted no class entry chunk.');
   if (/classSpace/.test(readFileSync(join(appDist, 'index.html'), 'utf8'))) errors.push('index.html preloads class space code.');
-  // A site build carries the teacher page (vite.class.config.ts) and the teacher terms and privacy notice beside it
-  // (class/policies.ts); like the landing page, they load nothing from another site, and the policy pages run no script.
+  // A site build carries the teacher page (vite.class.config.ts) and, beside it, the teacher terms, the privacy notice,
+  // and the page for schools (class/policies.ts); like the landing page, they load nothing from another site, and the
+  // three static pages run no script.
   if (appDist !== 'dist') {
     const outside = /<(?:script|link|img|iframe|source|video|audio)\b[^>]*\b(?:src|href)=["']?(?:https?:)?\/\//i;
-    for (const [file, name] of [['index.html', 'teacher page'], ['terms/index.html', 'teacher terms page'], ['privacy/index.html', 'privacy notice page']]) {
+    for (const [file, name] of [['index.html', 'teacher page'], ['terms/index.html', 'teacher terms page'], ['privacy/index.html', 'privacy notice page'], ['schools/index.html', 'page for schools']]) {
       const page = join('dist', 'class', file);
       if (!existsSync(page)) { errors.push(`A class space site build has no ${name}: ${page}`); continue; }
       const html = readFileSync(page, 'utf8');

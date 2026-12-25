@@ -51,7 +51,7 @@ export const TEACHER_IDLE_MONTHS = 13;
  * The date of the teacher terms (`class/terms/`). The teacher page sends it with sign-in, and the Worker
  * records it; a page that still shows older terms is sent back to read the new ones.
  */
-export const TEACHER_TERMS_VERSION = '2026-12-19';
+export const TEACHER_TERMS_VERSION = '2026-12-25';
 
 export const DEVICE_KINDS = ['chromebook', 'ipad', 'android-tablet', 'phone', 'windows', 'mac', 'linux', 'other'] as const;
 export type DeviceKind = typeof DEVICE_KINDS[number];

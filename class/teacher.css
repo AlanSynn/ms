@@ -174,13 +174,41 @@ button, input, select { font: inherit; }
 .qr-code { width: min(100%, 100dvh - 17rem); min-width: 12rem; }
 .qr-code path { fill: var(--ms-ink); }
 
-/* Teacher terms and privacy notice (class/policies.ts): running text in one 36rem column, with plain disc lists. */
+/* Teacher terms, privacy notice, and the page for schools (class/policies.ts, class/schools.ts): running text in one
+   36rem column, with plain disc lists and hairline tables. */
 .policy { display: grid; gap: .75rem; max-width: 36rem; }
 .policy .meta { margin-bottom: .5rem; }
 .policy h2 { margin-top: 1rem; }
 .policy ul { display: grid; gap: .5rem; padding-left: 1.25rem; list-style: disc; }
 .policy li::marker { color: var(--ms-muted); }
 .policy strong { color: var(--ms-ink); font-weight: 650; }
+.policy table { width: 100%; border-collapse: collapse; font-size: var(--ms-text-base); }
+.policy caption { padding-bottom: .25rem; color: var(--ms-ink); font-size: 1rem; font-weight: 650; text-align: left; }
+.policy th, .policy td { width: 50%; padding: .5rem 1rem .5rem 0; border-bottom: 1px solid var(--ms-line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.policy th { border-bottom-color: var(--ms-line-strong); color: var(--ms-text-soft); font-weight: 650; }
+.policy th:last-child, .policy td:last-child { padding-right: 0; }
+.policy blockquote { margin: 0; padding: .75rem 1rem; border-radius: var(--ms-radius-md); background: var(--ms-bg-soft); }
+.policy .address { overflow-wrap: anywhere; }
+/* On paper: the text alone, in ink, with the network's part on a sheet of its own. Blocks instead of a grid, because a
+   table that a page breaks runs over what follows it in a grid. */
+@media print {
+  @page { margin: .6in .7in; }
+  body { font-size: 9.5pt; line-height: 1.4; }
+  .skip-link, .site-header, .site-footer { display: none; }
+  #root, .policy, .policy ul { display: block; }
+  .page, .inner { max-width: none; padding: 0; }
+  .policy { max-width: none; }
+  .policy > * { margin-bottom: 4pt; }
+  .policy li { margin-bottom: 2pt; }
+  .policy h1 { font-size: 16pt; }
+  .policy h2 { margin: 9pt 0 2pt; font-size: 11pt; break-after: avoid; }
+  .policy #network { margin-top: 0; break-before: page; }
+  .policy .lead, .policy table, .policy caption { max-width: none; font-size: inherit; }
+  .policy th, .policy td { padding-top: 2.5pt; padding-bottom: 2.5pt; }
+  .policy tr, .policy li, .policy blockquote { break-inside: avoid; }
+  .policy blockquote { padding: 0 0 0 1rem; }
+  .policy a { color: inherit; text-decoration: none; }
+}
 
 .site-footer { border-top: 1px solid var(--ms-line); color: var(--ms-muted); font-size: var(--ms-text-sm); }
 .footer-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1.5rem; padding-top: .75rem; padding-bottom: .75rem; }
