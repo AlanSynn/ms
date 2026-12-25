@@ -18,6 +18,25 @@ export type ReleaseNote = ReleaseNoteRef & {
 // removal. Older releases remain bundled and readable.
 // Versions record when an update shipped, not which build may display it.
 export const RELEASE_NOTES: readonly ReleaseNote[] = [{
+  id: 'lesson-start-v1',
+  version: '0.0.22',
+  highlights: [{
+    title: 'Start the lesson or recover your work',
+    text: 'A lesson link now shows work this browser still holds. Start the guide, or recover your backup. Starting saves the backup as a file.',
+    destination: 'project.recoverAutosave',
+    image: { path: 'release-notes/lesson-start-v1.png', alt: 'Two choices: Start Spin gears, and Recover browser backup, Waving arm, Dec 25, 5:56 AM.' },
+  }, {
+    title: 'Photos keep only the picture',
+    text: 'Import object leaves out where and when a photo was taken, and the camera. A photo named by its date is now called Photo.',
+    destination: 'character.loadObjectFile',
+    image: { path: 'release-notes/photo-picture-only-v1.png', alt: 'An imported picture of a kite beside its name, Photo, and the label Image object.' },
+  }, {
+    title: 'Look first, then answer',
+    text: 'The Question in Foundry now says where to look, and its Hint no longer gives the answer.',
+    destination: 'stage.foundry',
+    image: { path: 'release-notes/question-look-v1.png', alt: 'Question card: Which gear turns the other way? Try: Add an idler gear. Look: where the teeth touch. Hint button.' },
+  }],
+}, {
   id: 'colorful-canvas-v1',
   version: '0.0.20',
   highlights: [{

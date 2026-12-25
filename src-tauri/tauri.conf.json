@@ -1,6 +1,6 @@
 {
     "productName": "MotionCraft",
-    "version": "0.0.21",
+    "version": "0.0.22",
     "identifier": "com.motionsmith.app",
     "build": {
         "beforeDevCommand": "bun run dev",

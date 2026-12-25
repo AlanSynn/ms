@@ -494,9 +494,19 @@ Filled in as checks run; see the commit trailers for exact commands and results.
   - two devices in Chromium, with a Windows and an iPad user agent: the first joined with the typed code and saved to class. The second joined through the `#join` link, which left the address at once, saw the first device's lease, chose Edit anyway, and saved first. The first device's next save got 409; its dialog said "Table 1 saved on iPad" and "Nothing was lost.", and Keep mine kept its work as a separate version;
   - the teacher page then showed 2 devices and the last save. Versions listed four, and Restore of the oldest added a fifth, Restored, as the newest. Delete account said "Your teacher account was deleted." and erased the account's email at once. By 02:58 UTC the scheduled cleanup had purged the account, the class, and its 12 stored objects: the database and the bucket were empty again;
   - Passed.
+- 2026-12-25, lesson links, View, Delete project, imported pictures, and the page for schools (MotionCraft 0.0.22, not deployed yet):
+  - all 84 unit test files. New among them: two devices that start one guide at once get one project, a teacher deletes one project with its links and storage, a class save leaves out a link's question set, and an imported PNG, JPEG, or WebP keeps its picture and loses its place, date, and camera;
+  - `bun run build:class-site` with Bun 1.3.14: 182 files, startup core JS 192,887 of 205,000 bytes gzip, and the landing page with its pictures 440,204 of 450,000 bytes;
+  - `bun run test:browser:class`: 9 passed, 2 skipped by design. New among them: a teacher's link opens the group's card and starts one project from two devices; the next class continues it; a shared computer asks before it replaces a backup and never offers another group's work; View, Delete project, the QR dialog, and start cards;
+  - the default browser suite on the production preview without the class space, just before the version number and the What's new entry were added: 240 passed, 34 skipped, and 6 failed as they did before this work (the never-ending "classroom assessment slug" test was left out). With them, the support, landing, and picture specs passed again (56), and `bun run test:tablet` passed (7);
+  - the QR codes in the printed cards PDFs and in the QR dialog, read back with macOS Vision from the rendered files (not a camera);
+  - the terms, the privacy notice, and the page for schools at 1280 and 390 px, and printed on Letter; the built landing page, teacher page, and page for schools asked nothing of another site.
+- 2026-12-25, the live sites (read-only): eight pages on `motioncraft.org`, `alansynn.com/ms/`, and `motionsmith.org` asked nothing of another site and set no cookie, and plain HTTP answered 301 to HTTPS on all three. Cloudflare Web Analytics had been turned off for `alansynn.com/ms/`, and Always Use HTTPS turned on for `motionsmith.org`, earlier that day.
 
 Not yet verified:
 - Safari, Firefox, and a real iPad, for the app and the teacher page;
 - a printed group card scanned with a phone or iPad camera;
+- whether Google Classroom keeps `#join=card` at the end of a shared link;
+- a photo straight from a phone or iPad;
 - CPU time on the Free plan;
 - a real class.
