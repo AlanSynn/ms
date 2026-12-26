@@ -93,7 +93,7 @@ for (const [how, lose] of [
   assert.equal(await file(), 'here');
   assert.equal(loads, 2, 'and one that came is not');
 }
-// The rule in AGENTS.md: what the app loads later, or hands to a worker, has a way on without it.
+// The rule in ARCHITECTURE.md: what the app loads later, or hands to a worker, has a way on without it.
 {
   const files = ['components', 'hooks', 'runtime', 'utils'].flatMap(root => (readdirSync(root, { recursive: true }) as string[])
     .filter(name => /\.tsx?$/.test(name)).map(name => [`${root}/${name}`, readFileSync(`${root}/${name}`, 'utf8')] as const));

@@ -78,44 +78,8 @@ tolerance controls the visible warning, not the preserved segment length.
   rendered mesh attachment/rotation during playback, and manual starts through
   Save/Open and Automatic reset.
 
-The pure helper extractions were checked against fixed ProjectState fixtures,
-motion previews, scene projections, fabrication plans, and PDF bytes before
-behavior changed. The later pose golden changes were independently compared with
-the original motion implementation. Detailed local evidence is under
-`artifacts/anchor-fix/`; those generated artifacts are not bundled with the app.
-
 The legacy cam-based head-bob lesson remains excluded from the student starter
 list by the existing mechanism availability rule. Its straight lifting output
 cannot follow the fixed-length neck-to-head arc. Imported legacy content now
 reports that reach mismatch instead of stretching the head; this change does
 not re-enable or certify the cam lesson.
-
-## Verified run — 2026-09-07
-
-- `bun run test:all` passed all 54 unit/contract files, including the six pre-commit
-  regression suites. `bun run test` also passed after adding the available-lesson
-  reach gate: 40 connected-chain cases and 4,851 fixed-length solver cases.
-- Production-preview browser verification passed 26 distinct cases across
-  connected motion, two-path authoring, painted motion, standalone artwork,
-  Project/Design playback, control discovery, mechanism ownership and feedback.
-  Repair reruns are recorded per case in the ignored
-  `artifacts/anchor-fix/browser-verification-summary.json`.
-- The paused Project check now waits for the committed held phase before comparing
-  the final submitted mesh pose. Its coordinate tolerance remains unchanged.
-  The two-driver export fixture uses separate arms; the overlap rejection tests remain.
-- E2E and Tauri frontend production builds passed TypeScript, the image-recognition
-  exclusion guard and the browser/Worker boundary guard.
-- The final normal GitHub Pages build uses `/ms/`. Its compressed core JavaScript
-  is 199,928 bytes against the unchanged 200,000-byte limit; the initial shell is
-  261,947 bytes against 300,000. Every optional chunk also passes its limit.
-  All four control-discovery browser cases passed on this exact non-diagnostic
-  build at 1024 and 1366 pixels. Preview and browser both used `/ms/`
-  (`VITE_BASE_PATH` and `PLAYWRIGHT_BASE_PATH`); an earlier run with a root-based
-  preview server served HTML for the entry JavaScript and was stopped and corrected.
-- The existing Search panel and feedback transport load on use to retain the
-  unchanged browser bundle limits. Feedback browser checks used a local test
-  endpoint intercepted by Playwright; no feedback was sent externally.
-
-The original user's browser project was preserved. The isolated Orca check
-inspected all 14 part defaults and created a shoulder-to-hand path through the
-ordinary controls, then closed its QA tab. No release tag or deployment was made.

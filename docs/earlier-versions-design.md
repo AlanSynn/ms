@@ -1,6 +1,6 @@
 # Earlier versions and safe restoration
 
-Implemented locally on `feature/earlier-project-versions`, based on `d8c95f54f7cfb86d2f004cc9d64e3719227da1dd`. Verification and baseline failures are recorded in [earlier-versions-verification.md](earlier-versions-verification.md). The classroom scenario is a design requirement, not evidence about past failure causes or learning outcomes.
+A student can go back to an earlier state of a project without losing the one that is open.
 
 ## Student workflow
 
@@ -60,7 +60,3 @@ Restore revalidates the selected snapshot and assets, checks document/request id
 Current presentation preferences and camera are preserved. Authored settings restored are duration, timing profile, physics snap mode, friction, mass, fabrication-ready mode, and physical kit. Restoration clears derived exports, invalidates unusable mechanism fits, pauses playback, resets phase and Foundry draft state, and recomputes previews through existing domain contracts. Session Undo/Redo also preserves presentation preferences.
 
 The client starts one lazy Worker, permits three outstanding requests, tracks each requested state through completion, and terminates after five idle seconds. It does not use a latest-value autosave queue for historical requests. Matching prepared autosave serialization can be reused. Encoding, hashing, validation, body reads, and retention scans run off-thread. No new serialization or persistence occurs in rendering, React updaters, pointer movement, or playback frames. UI chunks and explicit history action code load on demand to preserve existing bundle limits.
-
-## Scope
-
-Local files and browser storage only: no dependency additions, backend, account, analytics, image recognition, or thumbnail capture. No release note, version bump, push, or deployment is part of this feature. The separate robot hotfix was already merged and deployed at version `0.0.16`.

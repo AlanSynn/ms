@@ -12,7 +12,7 @@ import {
 } from '../runtime/interactions/touchInput';
 import { VIEWER_CLICK_MAX_DISTANCE_PX } from '../runtime/render/viewerDragDistance';
 
-// Tablet support contract (docs/tablet-support.md, DESIGN.md "Touch and tablets"): finger and pen
+// Tablet support contract (docs/tablet-support.md, docs/DESIGN.md "Touch and tablets"): finger and pen
 // input on drawing surfaces, 44px press targets on coarse pointers, and Home Screen install
 // without a service worker. Browser coverage runs with `bun run test:tablet`.
 
@@ -221,12 +221,5 @@ const playwrightConfig = read('playwright.config.ts');
 assert(playwrightConfig.includes("process.env.PLAYWRIGHT_TABLET === '1'"), 'tablet projects are opt-in');
 assert(playwrightConfig.includes('testIgnore: TABLET_SPECS'), 'the default project skips tablet specs');
 assert(read('package.json').includes('PLAYWRIGHT_TABLET=1 playwright test'), 'bun run test:tablet runs the tablet projects');
-
-// The project contract names tablets as a supported classroom device and says how to check touch changes.
-const agents = read('AGENTS.md');
-const product = read('PRODUCT.md');
-assert(agents.includes('Tablets are a supported classroom device: iPad Safari and its Home Screen app, with a finger or Apple Pencil') && agents.includes('a second finger never takes over a drag in progress') && agents.includes('Home Screen install is a relative `manifest.webmanifest` with no service worker'), 'AGENTS.md section 1 makes tablets a supported device with its touch rules');
-assert(agents.includes('Touch or tablet changes: keep `tests/tablet-support.test.ts` green and run `bun run test:tablet` against the production preview'), 'AGENTS.md section 9 names the tablet checks');
-assert(product.includes('or iPads in landscape with a finger or Apple Pencil') && product.includes('installable to the iPad Home Screen without a service worker') && product.includes('handled directly with a mouse, a finger, or Apple Pencil'), 'PRODUCT.md names iPads as a classroom device');
 
 console.log('Tablet support contract passed.');

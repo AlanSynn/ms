@@ -2,7 +2,7 @@
 
 <!-- impeccable:product-schema 1 -->
 
-<!-- Derived from AGENTS.md (the binding product contract) and the shipped app; not yet confirmed in an owner interview. When the two disagree, AGENTS.md wins. -->
+<!-- The summary that the design tool impeccable reads, derived from AGENTS.md, RULES.md and the app. When they disagree, RULES.md wins. -->
 
 ## Platform
 
@@ -10,7 +10,7 @@ web
 
 ## Users
 
-Primary: elementary and middle-school students in a classroom (see `docs/prd/classroom-field-support-plan.md` and `docs/classroom-return-ux.md`), usually on school Chromebooks (1366×768 is the baseline screen) or iPads in landscape with a finger or Apple Pencil, who draw a motion for a character and turn it into a buildable cardboard mechanism. Secondary: the teacher, who projects the same screen, guides the class through lesson starters, and checks the build steps.
+Primary: elementary and middle-school students in a classroom (see `docs/classroom-return-ux.md`), usually on school Chromebooks (1366×768 is the baseline screen) or iPads in landscape with a finger or Apple Pencil, who draw a motion for a character and turn it into a buildable cardboard mechanism. Secondary: the teacher, who projects the same screen, guides the class through lesson starters, and checks the build steps.
 
 ## Product Purpose
 
@@ -26,7 +26,7 @@ Teachers first meet MotionCraft on a static landing page at the site root, which
 
 ## Capabilities and Constraints
 
-Local-first static web app (also packaged with Tauri, and installable to the iPad Home Screen without a service worker). No backend, accounts, cloud sync, analytics, or image recognition, with two narrow exceptions: an explicit feedback form that posts to public GitHub issues, and the opt-in class space (one Worker with D1 and R2, open teacher sign-up with Google, group cards with no student personal data, class saves beside browser autosave). Runtime UI is English-only. See AGENTS.md sections 1 to 6 for the binding scope.
+Local-first static web app (also packaged with Tauri, and installable to the iPad Home Screen without a service worker). No backend, accounts, cloud sync, analytics, or image recognition, with two narrow exceptions: an explicit feedback form that posts to public GitHub issues, and the opt-in class space (one Worker with D1 and R2, open teacher sign-up with Google, group cards with no student personal data, class saves beside browser autosave). Runtime UI is English-only. `RULES.md` is binding.
 
 ## Brand Commitments
 

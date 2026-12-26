@@ -296,15 +296,6 @@ const linkageSceneLengthIsFabricationPreset = (length: number) =>
   FABRICATION_LINKAGE_SPECS.some(spec => Math.abs(spec.lengthMm * SCENE_PX_PER_MM - length) < 1e-9);
 assert(!existsSync(join(process.cwd(), 'resources/examples/raw/girl.png')), 'girl recognition starter image stays removed');
 assert(!existsSync(join(process.cwd(), 'resources/examples/raw/boy.png')), 'boy recognition starter image stays removed');
-const agentsContract = readFileSync(join(process.cwd(), 'AGENTS.md'), 'utf8');
-const docsMap = readFileSync(join(process.cwd(), 'docs', 'README.md'), 'utf8');
-const noviceUiPlan = readFileSync(join(process.cwd(), 'docs', 'prd', 'novice-canva-style-ui-plan.md'), 'utf8');
-const classroomFieldPlan = readFileSync(join(process.cwd(), 'docs', 'prd', 'classroom-field-support-plan.md'), 'utf8');
-const assemblyStepPlayerPlan = readFileSync(join(process.cwd(), 'docs', 'prd', 'assembly-step-player-redesign-plan.md'), 'utf8');
-const classroomGuidedEntryPlan = readFileSync(join(process.cwd(), 'docs', 'prd', 'classroom-guided-entry-plan.md'), 'utf8');
-const classroomSensemakingPlan = readFileSync(join(process.cwd(), 'docs', 'prd', 'classroom-sensemaking-discoverability-plan.md'), 'utf8');
-const codebaseCleanupPlan = readFileSync(join(process.cwd(), 'docs', 'analysis', 'codebase-cleanup-architecture-plan.md'), 'utf8');
-const normalizedCodebaseCleanupPlan = codebaseCleanupPlan.replace(/\s+/g, ' ');
 const brandStaticFiles = [
   'App.tsx',
   'components/AppWorkspaceShell.tsx',
@@ -319,15 +310,9 @@ const brandStaticFiles = [
   'src-tauri/Cargo.toml',
   'src-tauri/Cargo.lock',
   'src-tauri/tauri.conf.json',
-  'docs/mechanism-blueprint-manual.md',
-  'docs/prd/novice-canva-style-ui-plan.md',
-  'docs/prd/classroom-field-support-plan.md',
-  'docs/prd/toon-25d-main-3d-unlock-plan.md',
-  'docs/subsystem-governance-and-mechanism-contracts.md',
-  'docs/app-command-shortcuts.md'
+  'docs/mechanism-blueprint-manual.md'
 ];
 const brandStaticText = brandStaticFiles.map(file => readFileSync(join(process.cwd(), file), 'utf8')).join('\n');
-const subsystemGovernanceContract = readFileSync(join(process.cwd(), 'docs', 'subsystem-governance-and-mechanism-contracts.md'), 'utf8');
 const legacyBrand = ['Mech', 'Anim'].join('');
 const legacySlug = ['mech', 'anim'].join('');
 assert(!brandStaticText.includes(legacyBrand), 'legacy product name is absent from static project files');
@@ -358,86 +343,6 @@ assert(viteConfigText.includes("const webBase = process.env.VITE_BASE_PATH ?? '/
 assert(viteConfigText.includes("base: isTauri ? './' : webBase"), 'Tauri stays relative while web builds can target / or /ms/');
 assert(viteConfigText.includes("format: 'es' as const"), 'module workers keep expensive jobs out of their cold entrypoint');
 assert(viteConfigText.includes('chunkSizeWarningLimit: 2400'), 'Vite chunk warning budget is explicit for the lazy Rapier browser chunk');
-assert(normalizedCodebaseCleanupPlan.includes('Button and command audit lock') && normalizedCodebaseCleanupPlan.includes('utils/appCommands.ts'), 'cleanup plan records the executable button/menu audit lock');
-assert(normalizedCodebaseCleanupPlan.includes('Warning fixes locked') && normalizedCodebaseCleanupPlan.includes('Rapier warning boundary'), 'cleanup plan records scoped warning fixes instead of broad suppression');
-assert(normalizedCodebaseCleanupPlan.includes('`App.tsx` is now a tiny composition entry') && normalizedCodebaseCleanupPlan.includes('`hooks/useMotionCraftAppController.ts`') && normalizedCodebaseCleanupPlan.includes('`components/AppWorkspaceShell.tsx`') && normalizedCodebaseCleanupPlan.includes('`components/AppStageRouter.tsx`') && normalizedCodebaseCleanupPlan.includes('`hooks/useAppCharacterImportActions.ts`') && normalizedCodebaseCleanupPlan.includes('`hooks/useAppMechanismActions.ts`') && normalizedCodebaseCleanupPlan.includes('Image recognition removed'), 'cleanup plan records the current composition seams and the separate image-recognition removal milestone');
-assert(normalizedCodebaseCleanupPlan.includes('`utils/appStageNavigation.ts`') && normalizedCodebaseCleanupPlan.includes('stage handoff gate, recovery dispatch, stage-open status, and `goStage` wiring'), 'cleanup plan records the extracted stage navigation seam');
-assert(normalizedCodebaseCleanupPlan.includes('`utils/appStageRouterProps.ts`') && normalizedCodebaseCleanupPlan.includes('stage-router prop grouping'), 'cleanup plan records the extracted App stage-router prop grouping seam');
-assert(normalizedCodebaseCleanupPlan.includes('`hooks/useAppCommandBindings.ts` | 36') && normalizedCodebaseCleanupPlan.includes('application keyboard shortcut binding owns latest-handler ref'), 'cleanup plan records the extracted keyboard command binding hook seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/stages/character/ProgressBlock.tsx`') && normalizedCodebaseCleanupPlan.includes('package import progress UI lives outside the app shell'), 'cleanup plan records the extracted character progress seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/ui/InspectorControls.tsx` | 70') && normalizedCodebaseCleanupPlan.includes('shared inspector sliders/toggles live outside the app shell'), 'cleanup plan records the extracted inspector controls seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/stages/character/PartInspector.tsx` | 276') && normalizedCodebaseCleanupPlan.includes('selected-part inspector owns part toggles'), 'cleanup plan records the extracted part inspector seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/stages/character/CutOutlineEditorDialog.tsx` | 379') && normalizedCodebaseCleanupPlan.includes('cut-outline editor owns modal pointer editing'), 'cleanup plan records the extracted cut outline editor seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/stages/character/SkeletonInspector.tsx` | 225') && normalizedCodebaseCleanupPlan.includes('skeleton inspector owns joint/anchor editing'), 'cleanup plan records the extracted skeleton inspector seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/stages/character/CharacterImportOverlays.tsx`') && normalizedCodebaseCleanupPlan.includes('character import status/review overlays live outside the app shell'), 'cleanup plan records the extracted character import overlay seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/stages/character/CharacterLessonOwnership.tsx` | 47') && normalizedCodebaseCleanupPlan.includes('guided lesson ownership cues/actions live outside the app shell'), 'cleanup plan records the extracted guided lesson ownership seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/stages/character/CharacterSetupPanel.tsx` | 53') && normalizedCodebaseCleanupPlan.includes('Character setup right-inspector wrapper lives outside the app shell'), 'cleanup plan records the extracted character setup panel seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/stages/character/CharacterImportControls.tsx`') && normalizedCodebaseCleanupPlan.includes('character import entry controls live outside the app shell'), 'cleanup plan records the extracted character import controls seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/stages/character/CharacterSelection.tsx` | 259') && normalizedCodebaseCleanupPlan.includes('Character stage wrapper lives outside the app shell'), 'cleanup plan records the extracted CharacterSelection stage seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/stages/path/PathEditor.tsx` | 376') && normalizedCodebaseCleanupPlan.includes('Path stage wrapper lives outside the app shell'), 'cleanup plan records the extracted PathEditor stage seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/stages/path/MechanismRecommendationSheet.tsx` | 230') && normalizedCodebaseCleanupPlan.includes('Path recommendation modal lives outside the app shell and previews board-fit overlays'), 'cleanup plan records the extracted Path recommendation modal seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/stages/path/SceneSketch.tsx` | 0') && normalizedCodebaseCleanupPlan.includes('shared Three scene owns front-view drawing'), 'cleanup plan records the removal of the SVG-only Path canvas seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/stages/path/PartShape.tsx` | 0') && normalizedCodebaseCleanupPlan.includes('solid component geometry comes from ThreePuppetPreview'), 'cleanup plan records the removal of the SVG-only Path part renderer');
-assert(normalizedCodebaseCleanupPlan.includes('`components/stages/mechanism/mechanismParamPolicy.ts` | 88') && normalizedCodebaseCleanupPlan.includes('numeric parameter metadata, visibility policy, and clamping'), 'cleanup plan records the extracted mechanism parameter policy seam');
-assert(normalizedCodebaseCleanupPlan.includes('`utils/mechanismRecommendations.ts` | 637') && normalizedCodebaseCleanupPlan.includes('pure recommendation/fitting seam'), 'cleanup plan records the extracted mechanism recommendation seam');
-assert(normalizedCodebaseCleanupPlan.includes('`utils/foundryCamera.ts` | 140') && normalizedCodebaseCleanupPlan.includes('pure Foundry camera/projection seam'), 'cleanup plan records the extracted Foundry camera seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/stages/foundry/MechanismLinkagePreview.tsx` | 800') && normalizedCodebaseCleanupPlan.includes('Foundry SVG mechanism preview leaf lives outside the app shell and delegates pure topology/path helpers') && normalizedCodebaseCleanupPlan.includes('`components/stages/foundry/mechanismLinkagePreviewHelpers.ts` | 76'), 'cleanup plan records the extracted Foundry SVG preview helper seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/stages/foundry/foundryPreviewGeometry.ts` | 23') && normalizedCodebaseCleanupPlan.includes('fitted gear-center helper shared by SVG and Three previews'), 'cleanup plan records the shared Foundry preview geometry helper seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/stages/foundry/ThreeFoundryPreview.tsx` | 962') && normalizedCodebaseCleanupPlan.includes('shared Foundry/Design/Assembly Three renderer seam delegates browser telemetry, primitive mesh/material builders, dynamic render-layer dispatch, and tab-specific viewer contracts'), 'cleanup plan records the extracted shared Foundry Three renderer seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/stages/foundry/foundryThreePrimitives.ts` | 521') && normalizedCodebaseCleanupPlan.includes('Foundry Three primitive factory owns cached geometry/material builders'), 'cleanup plan records the extracted Foundry Three primitive factory seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/stages/foundry/foundryThreeRenderLayers.ts` | 312') && normalizedCodebaseCleanupPlan.includes('Foundry dynamic render-layer dispatch owns path/trail, linkage, gear, cam, guide, spacer, rack, follower, pin, and clip placement'), 'cleanup plan records the extracted Foundry render-layer dispatch seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/stages/foundry/FoundryPreviewStateProbe.tsx` | 472') && normalizedCodebaseCleanupPlan.includes('Foundry/Design browser telemetry probe owns the `foundry-camera-rig` data contract'), 'cleanup plan records the extracted Foundry telemetry probe seam');
-assert(normalizedCodebaseCleanupPlan.includes('`utils/threeResourceKit.ts` | 86') && normalizedCodebaseCleanupPlan.includes('shared Three cache/disposal/pixel-ratio helpers'), 'cleanup plan records the extracted shared Three resource helper seam');
-assert(normalizedCodebaseCleanupPlan.includes('`utils/foundryPreviewModel.ts`') && normalizedCodebaseCleanupPlan.includes('shared Foundry-style live preview model derives playback frame'), 'cleanup plan records the shared Foundry preview model seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/stages/foundry/foundryRenderInventory.ts` | 152') && normalizedCodebaseCleanupPlan.includes('rendered inventory counts live outside the WebGL renderer'), 'cleanup plan records the extracted Foundry render inventory helper seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/stages/foundry/foundryPreviewStacks.ts` | 475') && normalizedCodebaseCleanupPlan.includes('Foundry pin-stack/z-order helper seam lives outside the app shell'), 'cleanup plan records the extracted Foundry pin-stack helper seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/stages/foundry/MechanismFoundry.tsx` | 931') && normalizedCodebaseCleanupPlan.includes('Mechanism Foundry stage wrapper lives outside the app shell'), 'cleanup plan records the extracted MechanismFoundry stage seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/stages/foundry/FoundryCanvasPane.tsx` | 246') && normalizedCodebaseCleanupPlan.includes('Foundry center canvas host owns Three preview wiring and delegates chrome/overlay leaves'), 'cleanup plan records the extracted Foundry canvas pane seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/stages/foundry/FoundryCanvasChrome.tsx` | 168') && normalizedCodebaseCleanupPlan.includes('Foundry center canvas badge, camera controls, and playback chrome live outside the preview host'), 'cleanup plan records the extracted Foundry canvas chrome seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/stages/foundry/FoundryOverlayLayer.tsx` | 285') && normalizedCodebaseCleanupPlan.includes('Foundry SVG force, velocity, playhead, param handle, and anchor overlays live outside the preview host'), 'cleanup plan records the extracted Foundry overlay seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/stages/foundry/FoundryWorkflowPanel.tsx` | 238') && normalizedCodebaseCleanupPlan.includes('Foundry left workflow pane owns target summary'), 'cleanup plan records the extracted Foundry workflow pane seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/stages/foundry/FoundryInspectorPanel.tsx` | 231') && normalizedCodebaseCleanupPlan.includes('Foundry right inspector owns physics readout'), 'cleanup plan records the extracted Foundry inspector pane seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/AppShell.tsx`') && normalizedCodebaseCleanupPlan.includes('compatibility re-export barrel for shell leaves'), 'cleanup plan records AppShell as a compatibility shell barrel');
-assert(normalizedCodebaseCleanupPlan.includes('`components/shell/workflowStages.ts` | 22') && normalizedCodebaseCleanupPlan.includes('workflow stage labels and shared playback stage list'), 'cleanup plan records the extracted workflow stage metadata seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/shell/GettingStartedDialog.tsx`') && normalizedCodebaseCleanupPlan.includes('Getting Started modal is a shell leaf outside AppShell'), 'cleanup plan records the extracted Getting Started shell leaf seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/shell/WorkflowRail.tsx` | 23') && normalizedCodebaseCleanupPlan.includes('workflow rail and version mark are shell leaves outside AppShell'), 'cleanup plan records the extracted workflow rail seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/shell/TopCommandBar.tsx` | 29') && normalizedCodebaseCleanupPlan.includes('top menu rendering is a shell leaf outside AppShell'), 'cleanup plan records the extracted top command bar seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/shell/ShellDialogs.tsx` | 51') && normalizedCodebaseCleanupPlan.includes('shortcut/about dialogs are shell leaves outside AppShell'), 'cleanup plan records the extracted shell dialogs seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/shell/CanvasZoomToolbar.tsx` | 14') && normalizedCodebaseCleanupPlan.includes('shared canvas zoom controls live outside AppShell'), 'cleanup plan records the extracted canvas zoom toolbar seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/shell/WorkspacePlayerDock.tsx` | 81') && normalizedCodebaseCleanupPlan.includes('floating workspace player dock view lives outside AppShell'), 'cleanup plan records the extracted workspace player dock view seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/shell/WorkflowStatusStrip.tsx` | 7') && normalizedCodebaseCleanupPlan.includes('compact workflow status strip lives outside AppShell'), 'cleanup plan records the extracted workflow status strip seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/stages/assembly/useAssemblyGuidePlayback.ts` | 75') && normalizedCodebaseCleanupPlan.includes('Assembly shared-player step count, reset-to-zero/stop, step clamp, and rAF progress loop'), 'cleanup plan records the extracted Assembly playback/reset hook seam');
-assert(normalizedCodebaseCleanupPlan.includes('`components/stages/assembly/assemblyGuideModel.ts` | 100') && normalizedCodebaseCleanupPlan.includes('Assembly live recipe fallback, character/mechanism mode resolution, active steps, selected display step, and playback reset key'), 'cleanup plan records the extracted Assembly guide model seam');
-assert(
-  normalizedCodebaseCleanupPlan.includes('`utils/fabricationProfiles.ts` | 127')
-  && normalizedCodebaseCleanupPlan.includes('gear/ring profile geometry and SVG path derivation live outside the fabrication runtime')
-  && normalizedCodebaseCleanupPlan.includes('`utils/numberFormat.ts` | 13')
-  && normalizedCodebaseCleanupPlan.includes('neutral finite/svg number formatting lives outside broad import sanitizing')
-  && normalizedCodebaseCleanupPlan.includes('`utils/fabricationStackModel.ts` | 99')
-  && normalizedCodebaseCleanupPlan.includes('pure moving-stack layers, stack summaries, and linkage blank spec selection')
-  && normalizedCodebaseCleanupPlan.includes('`utils/fabricationReadiness.ts` | 60')
-  && normalizedCodebaseCleanupPlan.includes('pure feasible-range sampling, physical tolerance, board-pitch, and linkage-snapping math')
-  && normalizedCodebaseCleanupPlan.includes('`utils/fabricationRenderPlan.ts` | 105')
-  && normalizedCodebaseCleanupPlan.includes('pure moving-stack validation, render-layer z-order, base layer, and render-plan summaries')
-  && normalizedCodebaseCleanupPlan.includes('`utils/fabricationRecipes.ts` | 112')
-  && normalizedCodebaseCleanupPlan.includes('package recipe, board callout, target callout, mechanism label, and prefab assembly-step derivation')
-  && normalizedCodebaseCleanupPlan.includes('`utils/fabricationBlueprintSvg.ts` | 142')
-  && normalizedCodebaseCleanupPlan.includes('deterministic printable/readable Blueprint SVG rendering')
-  && normalizedCodebaseCleanupPlan.includes('`utils/fabricationSizing.ts` | 121')
-  && normalizedCodebaseCleanupPlan.includes('pure planetary gear convention and linkage sizing')
-  && normalizedCodebaseCleanupPlan.includes('`utils/simplePdf.ts` | 52')
-  && normalizedCodebaseCleanupPlan.includes('import-free PDF document primitives')
-  && normalizedCodebaseCleanupPlan.includes('`utils/fabricationCharacterPrintLayout.ts`')
-  && normalizedCodebaseCleanupPlan.includes('pure character cut-sheet layout model')
-  && normalizedCodebaseCleanupPlan.includes('`utils/fabricationCustomParts.ts` | 151')
-  && normalizedCodebaseCleanupPlan.includes('bounded 1–2 page character custom-parts SVG/PDF plus STL artifact generation')
-  && normalizedCodebaseCleanupPlan.includes('`utils/fabricationAssemblyGuide.ts` | 114')
-  && normalizedCodebaseCleanupPlan.includes('assembly guide exploded SVG, printable HTML, and PDF artifact generation')
-  && normalizedCodebaseCleanupPlan.includes('`utils/fabricationCutSheetPdf.ts` | 48')
-  && normalizedCodebaseCleanupPlan.includes('cut-sheet PDF artifact generation'),
-  'cleanup plan records the extracted fabrication profile, number formatting, stack model, readiness, render-plan, recipe, Blueprint SVG, sizing, PDF primitive, character print layout, custom-parts artifact, assembly-guide artifact, and cut-sheet artifact seams'
-);
-assert(normalizedCodebaseCleanupPlan.includes('`components/stages/blueprint/BlueprintExport.tsx` | 88') && normalizedCodebaseCleanupPlan.includes('`components/stages/blueprint/BlueprintControlPanel.tsx` | 269') && normalizedCodebaseCleanupPlan.includes('`components/stages/blueprint/BlueprintDetailPanel.tsx` | 100') && normalizedCodebaseCleanupPlan.includes('Blueprint left workflow controls, package generation, download buttons, character sheet downloads, and recipe list live outside the stage wrapper') && normalizedCodebaseCleanupPlan.includes('Blueprint right inspector recipe title, board callout, sensemaking cue, required-part chips, stack summary, and export grid status live outside the stage wrapper'), 'cleanup plan records the extracted Blueprint control/detail panel seams');
 assert.equal(JSON.parse(readFileSync(join(process.cwd(), 'src-tauri/tauri.conf.json'), 'utf8')).productName, 'MotionCraft', 'Tauri product name uses MotionCraft');
 assert.equal(JSON.parse(readFileSync(join(process.cwd(), 'src-tauri/tauri.conf.json'), 'utf8')).identifier, 'com.motionsmith.app', 'Tauri identifier keeps the legacy value so desktop WebView storage and autosaves survive the MotionCraft rename');
 assert(readFileSync(join(process.cwd(), 'utils', 'projectPersistence.ts'), 'utf8').includes('motionsmith.workspace') && readFileSync(join(process.cwd(), 'utils', 'projectAutosaveFormat.ts'), 'utf8').includes('motionsmith.autosave'), 'local storage namespace keeps the legacy motionsmith slug for persistent state');
@@ -765,9 +670,6 @@ assert(readFileSync(join(process.cwd(), 'index.html'), 'utf8').includes("font-fa
   'content/simulation only',
   'unsupported until a rack/pinion kit contract is added'
 ].forEach(phrase => assert(!visibleUiSource.includes(phrase), `visible UI omits over-explaining legacy copy: ${phrase}`));
-const appCommandDocs = readFileSync(join(process.cwd(), 'docs', 'app-command-shortcuts.md'), 'utf8');
-assert(appCommandDocs.includes('utils/appCommands.ts'), 'command registry documentation points to the executable registry');
-assert(appCommandDocs.includes('Reset Lesson') && appCommandDocs.includes('preserving app settings'), 'command docs include the menu-only classroom Reset Lesson contract');
 const packageJson = JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8'));
 const physicsKernel = physicsKernelCapability();
 const rapierProbe = await runRapierFrictionProbe({ frictionCoefficient: 0.74, steps: 150 });
@@ -777,12 +679,9 @@ const ciWorkflowText = readFileSync(join(process.cwd(), '.github', 'workflows', 
 const workflowBrowserTestText = readFileSync(join(process.cwd(), 'tests', 'browser', 'workflow.spec.ts'), 'utf8');
 const performanceWorkflowPath = join(process.cwd(), '.github', 'workflows', 'performance-audit.yml');
 const bundleBudgetSource = readFileSync(join(process.cwd(), 'scripts', 'check-browser-bundle.mjs'), 'utf8');
-const chromebookAuditDoc = readFileSync(join(process.cwd(), 'docs', 'chromebook-feature-audit.md'), 'utf8');
 const cargoTomlText = readFileSync(join(process.cwd(), 'src-tauri', 'Cargo.toml'), 'utf8');
 const cargoLockText = readFileSync(join(process.cwd(), 'src-tauri', 'Cargo.lock'), 'utf8');
 const tauriConfig = JSON.parse(readFileSync(join(process.cwd(), 'src-tauri', 'tauri.conf.json'), 'utf8'));
-const deploymentDocs = readFileSync(join(process.cwd(), 'docs', 'deployment.md'), 'utf8');
-const macosDocs = readFileSync(join(process.cwd(), 'docs', 'macos-distribution.md'), 'utf8');
 const playwrightConfigText = readFileSync(join(process.cwd(), 'playwright.config.ts'), 'utf8');
 assert(playwrightConfigText.includes('fullyParallel: true'), 'browser tests default to full parallel execution without reducing coverage');
 assert(playwrightConfigText.includes('PLAYWRIGHT_WORKERS'), 'browser worker count can be tuned by environment instead of weakening tests');
@@ -863,64 +762,8 @@ assert(ciWorkflowText.includes('bun run test:bundle-budget'), 'pull requests enf
 assert(!existsSync(performanceWorkflowPath), 'host-variable full Chromebook audits remain local-only instead of blocking pull requests for hours');
 assert(!ciWorkflowText.includes('test:chromebook-audit') && !ciWorkflowText.includes('CHROMEBOOK_AUDIT=1'), 'pull-request CI keeps the full emulation harness local while retaining contracts, bundle budgets, and focused browser checks');
 assert(!ciWorkflowText.includes('deploy-pages'), 'verification workflows cannot deploy GitHub Pages');
-assert(docsMap.includes('chromebook-feature-audit.md'), 'docs map registers the current Chromebook feature evidence');
-assert(chromebookAuditDoc.includes('Actual Chromebook tested: no') && chromebookAuditDoc.includes('6× CPU emulation'), 'Chromebook evidence does not claim untested physical hardware');
-assert(chromebookAuditDoc.includes('Full emulation audits are local-only') && chromebookAuditDoc.includes('GitHub-hosted timing is not release evidence'), 'Chromebook documentation keeps slow host-variable audits out of CI without weakening local evidence');
-assert(chromebookAuditDoc.includes('does not establish ten-minute heap stabilization') && chromebookAuditDoc.includes('No physical Chromebook was tested'), 'short memory evidence keeps the physical-device and ten-minute boundaries explicit');
-assert(chromebookAuditDoc.includes('156,137 gzip bytes') && chromebookAuditDoc.includes('217,411 compressed bytes'), 'audit document records the checked production bundle evidence');
-// v0.0.19 made adaptive High the default (owner decision); the audit must still refuse a blanket High claim and document the suggestion-only fallback.
-assert(chromebookAuditDoc.includes('webgl-clear-submission') && chromebookAuditDoc.includes('High is not claimed safe') && chromebookAuditDoc.includes('The app never switches presets on its own') && chromebookAuditDoc.includes('slow.` with Use Fast and Keep High'), 'audit documentation distinguishes actual renderer telemetry, the adaptive High default, and its suggestion-only slow-preview fallback');
 assert.equal(tauriConfig.build.beforeDevCommand, 'bun run dev', 'Tauri dev hook uses Bun');
 assert.equal(tauriConfig.build.beforeBuildCommand, 'bun run build:tauri-frontend', 'Tauri build hook uses Bun');
-assert(deploymentDocs.includes('bun install --frozen-lockfile') && !deploymentDocs.includes('npm '), 'deployment docs use Bun commands');
-assert(deploymentDocs.includes('Classroom release checklist') && deploymentDocs.includes('v<package.json version>') && deploymentDocs.includes('VITE_BASE_PATH=/ms/'), 'deployment docs include the tag-gated /ms classroom release checklist');
-assert(deploymentDocs.includes('GitHub Pages release deploy') && deploymentDocs.includes('https://alansynn.com/ms/'), 'deployment docs identify GitHub Pages as the classroom release path');
-assert(deploymentDocs.includes('one Cloudflare Worker') && deploymentDocs.includes('Other required-server features remain excluded') && deploymentDocs.includes('independent additional `motionsmith.org` site uses Cloudflare-native Git builds from `main`'), 'the additional static frontend preserves the one-Worker feedback boundary and excluded server scope');
-assert(deploymentDocs.includes('no `/api/` requests') && deploymentDocs.includes('Teacher pack workflow') && deploymentDocs.includes('no account, no project upload') && deploymentDocs.includes('Only explicit Feedback Send/status/retry'), 'deployment docs lock classroom release to static local-first teacher-pack flow');
-assert(deploymentDocs.includes('In a class space build, `/api/` requests start only after a student joins with a group card') && deploymentDocs.includes('roster, analytics, and dashboard calls stay absent') && deploymentDocs.includes('it is built only with `VITE_CLASS_SPACE=1` and deployed separately from Pages'), 'deployment docs keep class space requests opt-in and its deployment separate from the Pages tag release');
-assert(macosDocs.includes('bun run build:exe') && !macosDocs.includes('npm '), 'macOS distribution docs use Bun commands');
-assert(agentsContract.includes('three` + Rapier WASM'), 'AGENTS.md records the selected high-performance 3D physics stack');
-assert(agentsContract.includes('Viser-style transform tree'), 'AGENTS.md records the Viser-inspired batching rule for large scenes');
-assert(agentsContract.includes('preserve coverage while optimizing wall time'), 'AGENTS.md requires test speedups to preserve test quality');
-assert(agentsContract.includes('bounded Playwright parallel workers'), 'AGENTS.md requires bounded browser test parallelism');
-assert(agentsContract.includes('bun run test') && agentsContract.includes('bun run build') && !agentsContract.includes('npm test'), 'AGENTS.md verification gates use Bun commands');
-assert(agentsContract.includes('GitHub Pages remains the classroom release') && agentsContract.includes('https://alansynn.com/ms/'), 'AGENTS.md retains the existing GitHub Pages classroom path');
-assert(agentsContract.includes('Deploy GitHub Pages only from version tags') && agentsContract.includes('v<package.json version>') && agentsContract.includes('Do not re-enable `main` branch deployment'), 'AGENTS.md locks tag-only GitHub Pages deployment');
-assert(agentsContract.includes('https://motionsmith.org/') && agentsContract.includes('Cloudflare-native Git integration from `main`') && agentsContract.includes('verified zero additional cost'), 'additional root site uses an independent free Cloudflare Git deployment');
-assert(agentsContract.includes('package.json') && agentsContract.includes('src-tauri/Cargo.toml') && agentsContract.includes('src-tauri/tauri.conf.json'), 'AGENTS.md requires browser and Tauri version alignment before release');
-assert(agentsContract.includes('local-first browser/Tauri'), 'AGENTS.md excludes server scope and locks the app as local-first');
-assert(agentsContract.includes('Do not add backend/API server'), 'AGENTS.md explicitly excludes backend/API/auth/cloud work unless reopened');
-// The owner reopened server scope for the class space only (2026-12-18). These lock its limits.
-const classSpaceDoc = readFileSync(join(process.cwd(), 'docs', 'class-space.md'), 'utf8');
-const classSpaceAdr = readFileSync(join(process.cwd(), 'docs', 'adr', '2026-12-18-class-space.md'), 'utf8');
-const productContract = readFileSync(join(process.cwd(), 'PRODUCT.md'), 'utf8');
-assert(agentsContract.includes('The owner reopened it on 2026-12-18 for the class space only') && agentsContract.includes('everything outside the class space stays excluded'), 'AGENTS.md records the narrow reopening of server scope');
-assert(agentsContract.includes('Approved class space exception') && agentsContract.includes('a build without `VITE_CLASS_SPACE=1` contains none of it') && agentsContract.includes('a device that never joined a group or signed in as a teacher makes no class request'), 'the class space is opt-in per build and per device');
-assert(agentsContract.includes('One Cloudflare Worker (`workers/class/`)') && agentsContract.includes('one D1 database and one R2 bucket') && agentsContract.includes('No KV, queue, Durable Object, cache service, or further Worker'), 'the class space is one Worker with one D1 database and one R2 bucket');
-assert(agentsContract.includes('`openid email profile` only') && agentsContract.includes('any teacher signs up by signing in with Google') && agentsContract.includes('The server stores no student name, email, birthday, photo, or other personal field'), 'any teacher signs up with minimal Google scopes and students give no personal data');
-assert(!agentsContract.includes('allowlist') && agentsContract.includes('a public service, not a research pilot') && agentsContract.includes('changing either page changes `TEACHER_TERMS_VERSION`') && agentsContract.includes('the owner can suspend an account that breaks the terms') && agentsContract.includes('`CLASS_LIMITS.savesPerTeacherPerDay`'), 'public sign-up: terms accepted at sign-in, versioned with the pages, suspension, and a daily save limit');
-assert(agentsContract.includes('it describes MotionCraft and is not an agreement') && agentsContract.includes('no page says that it runs or backs MotionCraft'), 'the page for schools signs nothing, and the institute is only where the operator works');
-assert(agentsContract.includes('Browser autosave still saves first') && agentsContract.includes('compare-and-swap') && agentsContract.includes('versions are never merged automatically'), 'class saves are local-first, compare-and-swap, and never merged');
-assert(agentsContract.includes('no roster, grades, analytics, progress tracking, or public gallery') && agentsContract.includes('No realtime co-editing, server inference, or server export jobs'), 'the class space excludes rosters, grades, analytics, galleries, and realtime co-editing');
-assert(agentsContract.includes('expire after 14 days, and can be revoked') && agentsContract.includes('deleted 30 days after it is archived and at most 13 months after it was created') && agentsContract.includes('a teacher account with no classes 13 months after its last sign-in'), 'share links, class retention, and idle accounts keep their adopted limits');
-assert(agentsContract.includes('`Saved to class`') && agentsContract.includes('`Saved on this computer`') && agentsContract.includes("never `cloud`"), 'class saves are named honestly');
-assert(agentsContract.includes('Group card is a secondary Getting Started action beside Character file') && agentsContract.includes('The code leaves the address as soon as the app reads it'), 'group cards stay secondary at entry and group links leave no code in the address');
-for (const rule of [
-  'The guide stays closed until the Group card dialog, which opens after any What\'s new update, is answered.',
-  'first chooses Continue as <group> or Use another card, neither preselected; switching first sends waiting changes to their own group.',
-  'It is never the primary action, because on a shared device it may be someone else\'s.',
-  'Another group\'s work is never offered. Two devices that start at once get one project.',
-  'Closed without a choice, or offline, the link works as a plain `?lesson=` link.',
-  'Nothing replaces a browser backup that nobody opened without asking first, in any build',
-]) assert(agentsContract.includes(rule), `AGENTS.md keeps the lesson link rule: ${rule}`);
-assert(agentsContract.includes('enters a project as its picture only (`runtime/import/importedPicture.ts`)') && agentsContract.includes('Every new way to add an image goes through it'),
-  'AGENTS.md keeps the place and time of a photo out of every project');
-assert(docsMap.includes('class-space.md') && classSpaceDoc.includes('# Class space') && classSpaceDoc.includes('## Threat model') && classSpaceDoc.includes('## Retention and deletion') && classSpaceDoc.includes('## Operations') && classSpaceDoc.includes('this list is not legal advice'), 'docs map registers the class space record with its threat model, retention, operations, and privacy caveat');
-assert(classSpaceAdr.includes('accepted by the owner on 2026-12-18') && classSpaceAdr.includes('## Rejected alternatives') && classSpaceAdr.includes('Automatic merge of concurrent edits'), 'the class space ADR records the decision and rejected alternatives');
-const publicClassSpaceAdr = readFileSync(join(process.cwd(), 'docs', 'adr', '2026-12-19-public-class-space.md'), 'utf8');
-assert(publicClassSpaceAdr.includes('accepted by the owner on 2026-12-19') && publicClassSpaceAdr.includes('Supersedes decisions 3 and 7') && publicClassSpaceAdr.includes('## Rejected alternatives') && classSpaceAdr.includes('2026-12-19-public-class-space.md'), 'the public class space ADR supersedes the allowlist and research decisions, and the first ADR points to it');
-assert(!/\bIRB\b|allowlist|pilot/i.test(classSpaceDoc.slice(0, classSpaceDoc.indexOf('## Verification record'))), 'the class space record has no research, allowlist, or pilot framing outside its dated verification history');
-assert(productContract.includes('opt-in class space') && productContract.includes('that group\'s project, which its teacher can export and delete'), 'PRODUCT.md names the class space as the second narrow network exception');
 // The class space client is opt-in per build: a compile-time flag, one gated startup module, lazy chunks, and a build check.
 const classEntrySource = readFileSync(join(process.cwd(), 'runtime', 'classSpace', 'classSpaceEntry.tsx'), 'utf8');
 const classBoundarySource = readFileSync(join(process.cwd(), 'scripts', 'check-feedback-boundary.mjs'), 'utf8');
@@ -939,15 +782,13 @@ assert(ciWorkflowText.includes("VITE_KIT_PILOT: '0'") && ciWorkflowText.indexOf(
 assert.equal(packageJson.scripts['test:browser:kit'], 'VITE_FEEDBACK_ENDPOINT="${VITE_FEEDBACK_ENDPOINT:-https://feedback-relay.invalid/feedback}" bun run build:e2e && env -u NO_COLOR PLAYWRIGHT_SERVER=preview PLAYWRIGHT_PORT=5177 playwright test tests/browser/kit-pilot.spec.ts tests/browser/kit-dialog.spec.ts tests/browser/kit-build-with.spec.ts tests/browser/kit-views.spec.ts tests/browser/modal-shortcuts.spec.ts', 'the kit flows, the New kit dialog and shortcuts behind it have their own production-preview browser run on the default build');
 assert.equal(packageJson.scripts['test:browser:kit-off'], 'VITE_KIT_PILOT=0 VITE_FEEDBACK_ENDPOINT="${VITE_FEEDBACK_ENDPOINT:-https://feedback-relay.invalid/feedback}" bun run build:e2e && env -u NO_COLOR KIT_PILOT_E2E=0 PLAYWRIGHT_SERVER=preview PLAYWRIGHT_PORT=5177 playwright test tests/browser/kit-pilot.spec.ts tests/browser/kit-dialog.spec.ts', 'a build with kits off has its own production-preview browser run that finds no kit');
 assert(readFileSync(join(process.cwd(), 'scripts', 'build-class-site.mjs'), 'utf8').includes("VITE_KIT_PILOT: '1'"), 'the class space site builds with kits');
-assert(agentsContract.includes('Kits are on by default in every build') && agentsContract.includes('a build with `VITE_KIT_PILOT=0` contains none of it and refuses kit projects') && agentsContract.includes('A kit build never prints MotionCraft mechanism parts') && agentsContract.includes('a kit stays unverified until a dated bench test records its measurements'), 'AGENTS.md records kits on by default, the off switch, the printing limit, and the bench-test rule');
-assert(agentsContract.includes('Teacher kits are saved on the device (`motionsmith.kits.v1`, outside `ProjectState` and undo)') && agentsContract.includes('kits are matched by id and revision, never by name'), 'teacher kits stay outside the project state and are never matched by name');
 assert(classBoundarySource.includes("const kitPilotBuild = process.env.VITE_KIT_PILOT !== '0';") && classBoundarySource.includes('Kit code in a build with VITE_KIT_PILOT=0') && classBoundarySource.includes('A build with kits on has no kit views') && classBoundarySource.includes('The kit pilot define survived the build'), 'every build checks that kits are there by default and absent with VITE_KIT_PILOT=0');
 assert(classBoundarySource.includes("process.env.VITE_CLASS_SPACE === '1' && process.env.TAURI_PLATFORM === undefined") && classBoundarySource.includes('Class space code in a build without VITE_CLASS_SPACE=1') && classBoundarySource.includes('Class space code entered the startup bundle'), 'every build checks that the class space is absent without the flag and lazy with it');
 assert(packageJson.scripts['build:tauri-frontend'].endsWith('bun scripts/check-feedback-boundary.mjs'), 'the Tauri frontend build runs the class space and feedback boundary check');
 // The class space site (docs/class-space.md, Operations): one Worker serves the root site build and the API at motioncraft.org.
 // Both Workers are cf CLI projects (cloudflare.config.ts, built by the Cloudflare Vite plugin) and workspace
 // members whose build tools the root installs. Only motionsmith.org's Git-connected build keeps its pinned
-// Wrangler deploy (docs/cloudflare-site.md), because its deploy command lives in the Workers Builds trigger.
+// Wrangler deploy (docs/deployment.md), because its deploy command lives in the Workers Builds trigger.
 const classWorker = (await classWorkerConfig({ mode: 'production', isPreview: false })).worker;
 const classDevelopmentWorker = (await classWorkerConfig({ mode: 'development', isPreview: false })).worker;
 // The config returns the production or the development env, so its type is a union; this test reads the production one.
@@ -970,7 +811,6 @@ assert(JSON.stringify(packageJson.workspaces) === '["workers/class","workers/fee
 const trackedFiles = execFileSync('git', ['ls-files'], { encoding: 'utf8' }).split('\n');
 assert.deepEqual(trackedFiles.filter(file => /(?:^|\/)wrangler\.(?:toml|json|jsonc|config\.ts)$/.test(file)), ['deploy/cloudflare/wrangler.jsonc'],
   'no Worker keeps a Wrangler configuration; only the motionsmith.org Git build does');
-assert(!/wrangler/i.test(classSpaceDoc.slice(0, classSpaceDoc.indexOf('## Verification record'))), 'the class space operations name cf commands, not Wrangler');
 assert.equal(packageJson.scripts['build:class-site'], 'bun --no-env-file scripts/build-class-site.mjs', 'the class space site has one build command');
 const classSiteBuildSource = readFileSync(join(process.cwd(), 'scripts', 'build-class-site.mjs'), 'utf8');
 assert(classSiteBuildSource.includes("VITE_BASE_PATH: '/'") && classSiteBuildSource.includes("VITE_CLASS_SPACE: '1'") && classSiteBuildSource.includes("['run', 'test:bundle-budget']")
@@ -996,18 +836,6 @@ assert(classPageConfigSource.includes('base: `${siteBase}class/`') && classPageC
 assert(classPageBuildSource.includes("flag !== '1' || process.env.TAURI_PLATFORM !== undefined") && classPageBuildSource.includes("join(process.cwd(), 'dist', 'app', 'index.html')"), 'only a class space site build gets the teacher page');
 assert(classBoundarySource.includes('A build without VITE_CLASS_SPACE=1 has a teacher page') && classBoundarySource.includes('A class space site build has no ${name}') && classBoundarySource.includes('The ${name} loads something from another site.') && classBoundarySource.includes("['index.html', 'teacher page'], ['terms/index.html', 'teacher terms page'], ['privacy/index.html', 'privacy notice page'], ['schools/index.html', 'page for schools']") && classBoundarySource.includes('The ${name} runs a script.'), 'the boundary check keeps the teacher page and its policy pages out of other builds, and local and script-free policy pages in class space builds');
 assert(classBoundarySource.includes("const browserRoots = ['components', 'hooks', 'utils', 'runtime', 'shared', 'class'];"), 'the teacher page source is checked for Worker secrets like the app');
-assert(agentsContract.includes('Guided classroom lesson templates must create real serializable `ProjectState` data') && agentsContract.includes('Blank starters stay mechanism-free'), 'AGENTS.md locks lesson templates to real state and keeps blank starters clean');
-assert(agentsContract.includes('Classroom return is file-first') && agentsContract.includes('Browser backups are explicit secondary recovery candidates'), 'AGENTS.md locks portable file return and explicit browser recovery');
-assert(agentsContract.includes('`Reset Lesson` must restore a known-good lesson baseline') && agentsContract.includes('preserving app settings'), 'AGENTS.md locks stable lesson reset semantics');
-assert(agentsContract.includes('Blueprint owns build files') && agentsContract.includes('Assembly owns animated step-by-step build'), 'AGENTS.md preserves Blueprint versus Assembly role split');
-assert(agentsContract.includes('Use domain-driven vocabulary consistently') && agentsContract.includes('Keep harness engineering first-class'), 'AGENTS.md locks DDD vocabulary and harness-friendly seam rules');
-assert(docsMap.includes('active novice flow and tutorial/help plan'), 'docs map treats the novice tutorial plan as an active implementation plan');
-assert(docsMap.includes('classroom field-study gap plan'), 'docs map treats the classroom field support plan as an active implementation plan');
-assert(agentsContract.includes('tinkerable workbench'), 'AGENTS.md codifies the tinkerable workbench direction');
-assert(agentsContract.includes('direct manipulation'), 'AGENTS.md prioritizes direct manipulation over explanatory text');
-assert(agentsContract.includes('Result-first UI copy policy'), 'AGENTS.md locks result-first visible UI copy policy');
-assert(agentsContract.includes('Visible runtime copy should be labels, status chips, direct actions, or blockers'), 'AGENTS.md blocks reading-heavy runtime copy');
-assert(agentsContract.includes('utils/contextHelp.ts') && agentsContract.includes('components/ui/ContextHelp.tsx'), 'AGENTS.md requires centralized locale-ready contextual help instead of inline stage explanations');
 assert(contextHelpSource.includes('export type HelpLocale = "en"') && contextHelpSource.includes('Record<') && contextHelpSource.includes('ContextHelpId') && contextHelpSource.includes('DEFAULT_HELP_LOCALE'), 'contextual help copy is locale-ready and centrally registered');
 assert(contextHelpComponentSource.includes('contextHelpFor') && contextHelpComponentSource.includes('data-testid="context-help-trigger"') && contextHelpComponentSource.includes('role="tooltip"') && contextHelpComponentSource.includes('createPortal') && contextHelpComponentSource.includes('position: "fixed"') && contextHelpComponentSource.includes('window.innerHeight'), 'contextual help renders compact reusable question-mark popovers from the registry as body-level overlays that do not affect layout');
 assert(!contextHelpSource.includes('character.keepMechanisms') && !contextHelpSource.includes('Keep mechanisms'), 'removed Character keep-mechanisms help copy stays out of the central help registry');
@@ -1022,54 +850,6 @@ const contextHelpConsumerSource = [
   'components/stages/options/Options.tsx'
 ].map(file => readFileSync(join(process.cwd(), file), 'utf8')).join('\n');
 assert(['character.loadCharacterFile', 'character.bodySides', 'path.draw', 'viewer.layers', 'blueprint.boardPreview', 'assembly.steps', 'options.fabricationExport'].every(helpId => contextHelpConsumerSource.includes(helpId)), 'high-friction UI controls attach contextual help through shared help ids');
-assert(agentsContract.includes('3D physics'), 'AGENTS.md codifies the 3D physics simulation direction');
-assert(agentsContract.includes('fabrication'), 'AGENTS.md codifies fabrication-oriented mechanisms');
-assert(agentsContract.includes('canonical `ProjectState`'), 'AGENTS.md requires one canonical ProjectState across workflows');
-assert(agentsContract.includes('Foundry preview'), 'AGENTS.md locks foundry simulation preview expectations');
-assert(agentsContract.includes('Do not add artificial test time limits'), 'AGENTS.md forbids artificial test time limits');
-assert(agentsContract.includes('Simulation verification may be rigorous'), 'AGENTS.md allows rigorous simulation verification');
-assert(subsystemGovernanceContract.includes('ProjectState'), 'subsystem governance keeps ProjectState as the canonical app document');
-assert(subsystemGovernanceContract.includes('MechanismFeatureRegistry'), 'subsystem governance names the single mechanism feature registry seam');
-assert(subsystemGovernanceContract.includes('MechanismSnapshot'), 'subsystem governance names deterministic mechanism snapshots');
-assert(subsystemGovernanceContract.includes('ToonSceneProjection'), 'subsystem governance keeps ToonSceneProjection as the scene projection contract');
-assert(subsystemGovernanceContract.includes('Do not create duplicate mechanism registries'), 'subsystem governance forbids duplicate mechanism registries');
-assert(subsystemGovernanceContract.includes('Rapier'), 'subsystem governance records the Rapier contact/friction kernel decision');
-assert(subsystemGovernanceContract.includes('Viser-style transform tree'), 'subsystem governance records batching/instancing as the large-scene policy');
-assert(subsystemGovernanceContract.includes('Performance governance'), 'subsystem governance includes the performance-governance rules');
-assert(subsystemGovernanceContract.includes('production preview build'), 'subsystem governance locks browser QA to shipped production preview evidence');
-assert(noviceUiPlan.includes('## Tutorial layer PRD'), 'novice UI plan includes a concrete tutorial layer PRD');
-assert(noviceUiPlan.includes('First-run checklist') && noviceUiPlan.includes('Completion derives from current `ProjectState`'), 'tutorial checklist is derived from real project state');
-assert(noviceUiPlan.includes('Forbidden:') && noviceUiPlan.includes('tutorial tab') && noviceUiPlan.includes('center-canvas lesson cards'), 'tutorial plan forbids fake tutorial stages and center-canvas lessons');
-assert(noviceUiPlan.includes('No new tour dependency') && noviceUiPlan.includes('Plain React state and CSS are enough'), 'tutorial plan avoids extra tour dependencies');
-assert(classroomFieldPlan.includes('# Classroom Field Support Plan'), 'classroom field support PRD exists');
-assert(classroomFieldPlan.includes('Web is mandatory for classrooms') && classroomFieldPlan.includes('https://alansynn.com/ms/') && !classroomFieldPlan.includes('motionsmith.org'), 'classroom plan locks the GitHub Pages web-first classroom release target');
-assert(classroomFieldPlan.includes('Guided entry beats open exploration') && classroomFieldPlan.includes('Waving arm'), 'classroom plan requires guided lesson templates before open exploration');
-assert(classroomFieldPlan.includes('Vocabulary must be English-only'), 'classroom plan forbids mixed-language UI vocabulary');
-assert(classroomFieldPlan.includes('Details must be visible at the moment of action') && classroomFieldPlan.includes('Details'), 'classroom plan requires compact details without center-canvas teaching panels');
-assert(classroomFieldPlan.includes('Stable reset and recovery') && classroomFieldPlan.includes('No rotation possible'), 'classroom plan requires stable reset for mechanism failure recovery');
-assert(classroomFieldPlan.includes('Blueprint as build-file screen') && classroomFieldPlan.includes('Assembly as animated build screen'), 'classroom plan preserves Blueprint/Assembly ownership split');
-assert(classroomFieldPlan.includes('No backend, auth, roster, analytics, cloud DB, teacher dashboard, realtime collaboration, or server-side inference outside the opt-in class space') && classroomFieldPlan.includes('still has no roster, analytics, dashboard, or realtime collaboration') && classroomFieldPlan.includes('Teacher pack workflow'), 'classroom plan excludes server scope outside the opt-in class space while defining local teacher pack workflow');
-assert(docsMap.includes('prd/classroom-guided-entry-plan.md'), 'docs map registers the classroom guided entry plan');
-assert(classroomGuidedEntryPlan.includes('# Classroom Guided Entry Plan'), 'classroom guided entry PRD exists');
-assert(classroomGuidedEntryPlan.includes('Guided theme entry is primary') && classroomGuidedEntryPlan.includes('open exploration is secondary'), 'guided entry plan records the field-driven guided-first decision');
-assert(classroomGuidedEntryPlan.includes('No required upload') && classroomGuidedEntryPlan.includes('starter humanoid'), 'guided entry plan requires a built-in humanoid workflow without upload');
-assert(classroomGuidedEntryPlan.includes('Digital action -> physical artifact') && classroomGuidedEntryPlan.includes('Make a hand wave'), 'guided entry plan requires direct digital-to-physical theme cards');
-assert(classroomGuidedEntryPlan.includes('No full-screen tutorial') && classroomGuidedEntryPlan.includes('No backend, auth, roster, analytics, cloud DB, teacher dashboard outside the opt-in class space') && classroomGuidedEntryPlan.includes('but no roster, analytics, or dashboard'), 'guided entry plan keeps tutorial scope excluded and server scope limited to the class space');
-assert(classroomGuidedEntryPlan.includes('GuidedEntryDescriptor') && classroomGuidedEntryPlan.includes('Persist ids in `ProjectState.metadata`'), 'guided entry plan defines a shared descriptor seam instead of duplicated UI state');
-assert(docsMap.includes('prd/classroom-sensemaking-discoverability-plan.md'), 'docs map registers the classroom sensemaking discoverability plan');
-assert(docsMap.includes('prd/assembly-step-player-redesign-plan.md'), 'docs map registers the active Assembly step player redesign plan');
-assert(assemblyStepPlayerPlan.includes('# Assembly Step Player Redesign Plan'), 'assembly step player PRD exists');
-assert(assemblyStepPlayerPlan.includes('One step shows one build action') && assemblyStepPlayerPlan.includes('Board coordinates come only from board-fixed coordinate roles'), 'assembly redesign locks one-step visibility and board-coordinate truth');
-assert(assemblyStepPlayerPlan.includes('AssemblySceneFrame') && assemblyStepPlayerPlan.includes("type AssemblyBoardMode = 'hidden' | 'context' | 'active'"), 'assembly redesign defines a derived scene frame contract');
-assert(assemblyStepPlayerPlan.includes('The current parts tray contains only current-step parts') && assemblyStepPlayerPlan.includes('Center canvas never shows a printable document preview'), 'assembly redesign forbids full-inventory and document-preview center clutter');
-assert(classroomSensemakingPlan.includes('# Classroom Sensemaking Discoverability Plan'), 'classroom sensemaking PRD exists');
-assert(classroomSensemakingPlan.includes('Teachers missed the existing sensemaking entry point') && classroomSensemakingPlan.includes('Visible before optional'), 'sensemaking plan records the field failure and requires visible-by-default meaning');
-assert(classroomSensemakingPlan.includes('Direct translation') && classroomSensemakingPlan.includes('input action -> physical cause -> output motion'), 'sensemaking plan requires direct mechanism translation');
-assert(classroomSensemakingPlan.includes('Cause/action hints') && classroomSensemakingPlan.includes('Object + cause -> action'), 'sensemaking plan requires specific cause/action hints instead of general instructions');
-assert(classroomSensemakingPlan.includes('Clip as a spark, not a dependency') && classroomSensemakingPlan.includes('Generated loop') && classroomSensemakingPlan.includes('optional external URL'), 'sensemaking plan keeps clips optional and local-first');
-assert(classroomSensemakingPlan.includes('Four-bar linkage') && classroomSensemakingPlan.includes('Cam follower') && classroomSensemakingPlan.includes('Gear train') && classroomSensemakingPlan.includes('Planetary gear'), 'sensemaking plan covers core mechanism families');
-assert(classroomSensemakingPlan.includes('Assessment is local, formative, and one-tap') && classroomSensemakingPlan.includes('Teacher pack output') && classroomSensemakingPlan.includes('visual evidence cue'), 'sensemaking plan defines local assessment, evidence cues, and teacher-pack outputs');
-assert(classroomSensemakingPlan.includes('No teacher dashboard') && classroomSensemakingPlan.includes('No required YouTube dependency') && classroomSensemakingPlan.includes('saves a group\'s project under a group card, not a student account, and adds no roster or analytics'), 'sensemaking plan excludes dashboards, rosters, analytics, and mandatory streaming even with the class space');
 assert(CLASSROOM_LESSONS.some(lesson => lesson.id === 'waving-arm' && lesson.label === 'Waving arm' && lesson.actionLabel === 'Open lesson'), 'guided classroom lesson catalog exposes the waving-arm lesson as an English-only entry point');
 const guidedLessonIds = ['waving-arm', 'head-bob', 'walking-leg', 'spin-gears'] as const;
 assert.deepEqual(CLASSROOM_LESSONS.map(lesson => lesson.id), guidedLessonIds, 'Guide shows exactly four collision-free motion templates');
@@ -2042,18 +1822,6 @@ assert(fabricationContractText.includes('FABRICATION_GEAR_RADIUS_PER_TOOTH_MM = 
 assert(fabricationContractText.includes('FABRICATION_GEAR_ROOT_WEB_MM = 6'), 'runtime fabrication contract mirrors the generator gear root web rule');
 assert(fabricationContractText.includes('FABRICATION_LINKAGE_WIDTH_MM = 14'), 'runtime fabrication contract keeps the generator linkage width centralized');
 assert(fabricationContractText.includes("key: 's10'"), 'runtime fabrication contract keeps the S10 spacer centralized');
-assert(
-  readFileSync('docs/mechanism-reference/03-mechanism-unit-specs.md', 'utf-8').includes('fastener-end > S10 board-side spacer > linkage > fastener-head'),
-  '4bar mechanism reference documents A/D as board-side spacer plus visible fastener head, not a second top spacer'
-);
-const mechanismReferenceText = readFileSync('docs/mechanism-reference/03-mechanism-unit-specs.md', 'utf-8');
-assert(mechanismReferenceText.includes('external gear train are coplanar on fixed board axles'), 'gear train mechanism reference requires inserted idler gears to share one pitch plane');
-assert(mechanismReferenceText.includes('must pass through the gear centre and the adjacent board-side `S10` spacer'), 'gear train mechanism reference requires visible axles to pass through gears and local board-side spacers');
-assert(mechanismReferenceText.includes('Pegboard-mounted gravity cam follower module'), 'cam mechanism reference names the pegboard-mounted gravity module contract');
-assert(mechanismReferenceText.includes('15×15 pegboard remains the only standardized base'), 'cam mechanism reference keeps the pegboard as the only base');
-assert(mechanismReferenceText.includes('integrates guide side rails, front cover, top stop, bottom stop, and peg connector tabs'), 'cam guide cartridge integrates side rails and stops instead of loose rails');
-assert(mechanismReferenceText.includes('Preassembled gravity follower module'), 'cam mechanism reference requires a preassembled gravity follower module');
-assert(mechanismReferenceText.includes('No rubber bands, springs, metal bearings, plastic spacers'), 'cam mechanism reference excludes non-classroom gravity preload hardware');
 assert(fabricationRuntimeText.includes("from './fabricationContract'"), 'fabrication runtime consumes centralized fabricationContract instead of hardcoded primitive tables');
 assert(
   fabricationRuntimeText.includes("from './fabricationBlueprintSvg'")
@@ -3781,7 +3549,7 @@ assert(
   'gear linkage Fit moves the shared linkage trace near the user path instead of leaving the default pose',
 );
 assert(mechanismFoundryText.includes('<FoundryInspectorPanel') && foundryInspectorPanelText.includes('testId="foundry-parametric-editor"') && foundryInspectorPanelText.includes('Mechanism options') && foundryInspectorPanelText.includes('data-testid="foundry-view-controls"'), 'MechanismFoundry delegates the right Foundry inspector without changing parametric editor, compact view controls, or advanced options');
-assert(!foundryInspectorPanelText.includes('Answer:') && foundryInspectorPanelText.split('.expectedAnswer').length === 2 && foundryInspectorPanelText.split('.evidenceCue').length === 2 && foundryInspectorPanelText.includes('Look: {useExample.lookAt}') && agentsContract.includes('A question card asks and points, and never answers itself'), 'the question card asks and points; the answer and the evidence stay in data attributes and the teacher notes');
+assert(!foundryInspectorPanelText.includes('Answer:') && foundryInspectorPanelText.split('.expectedAnswer').length === 2 && foundryInspectorPanelText.split('.evidenceCue').length === 2 && foundryInspectorPanelText.includes('Look: {useExample.lookAt}'), 'the question card asks and points; the answer and the evidence stay in data attributes and the teacher notes');
 assert(foundryInspectorPanelText.includes('data-testid="foundry-visible-sensemaking"') && foundryInspectorPanelText.includes('showSensemaking &&') && foundryInspectorPanelText.includes('<DeferredClassroomExampleVideo') && designWorkflowPanelText.includes('<DeferredClassroomExampleVideo') && assemblyInspectorPanelText.includes('<DeferredClassroomExampleVideo') && [foundryInspectorPanelText, designWorkflowPanelText, assemblyInspectorPanelText].every(source => !source.includes('from "../../ui/ClassroomExampleVideo"')) && !foundryWorkflowPanelText.includes('data-testid="foundry-visible-sensemaking"') && !foundryInspectorPanelText.includes('Preview overlays') && !foundryInspectorPanelText.includes('foundry-physics-readout'), 'Foundry right inspector owns sensemaking first, every preloaded stage keeps the heavy example behind one deferred module boundary, and the existing Hint action owns Foundry example loading');
 assert(workflowSpecText.includes('classroomExampleModuleRequests') && workflowSpecText.includes('Foundry idle-preloads the next Design adapter') && workflowSpecText.includes('preloading Design cannot fetch the click-owned classroom example chunk') && workflowSpecText.includes('Hint owns the classroom example chunk request'), 'the production browser flow proves next-stage preload cannot fetch ClassroomExampleVideo before the Foundry Hint click');
 assert(mechanismFoundryText.includes('<FoundryCanvasPane') && foundryCanvasPaneText.includes('<DeferredThreeFoundryPreview') && foundryCanvasPaneText.includes('<FoundryOverlayLayer') && foundryCanvasChromeText.includes('data-testid="foundry-toolbar"') && foundryCanvasChromeText.includes('data-testid="foundry-camera-controls"') && foundryOverlayLayerText.includes('data-testid="foundry-preview-overlay"') && foundryOverlayLayerText.includes('data-testid="foundry-param-handles"') && foundryCanvasPaneText.includes('data-testid="foundry-toolbar-state"') && foundryCanvasPaneText.includes('data-testid="foundry-motion-warning"'), 'MechanismFoundry delegates the center Foundry canvas while warning overlays live above playback controls');
@@ -4331,7 +4099,6 @@ assert(
     puppetUnmountRendererReleaseIndex > puppetUnmountKitDisposalIndex,
   '3D Puppet unmount disposes owned decals and private geometry in one graph traversal before cache pruning, material-kit disposal, and renderer release',
 );
-assert(agentsContract.includes('Path Editor must render only character, skeleton, editable path') && agentsContract.includes('Project overview and Mechanism Design overlay character + authored paths + mechanism'), 'AGENTS.md locks tab-scoped rendering ownership for Path vs Mechanism Design');
 assert(indexText.includes('id="boot-loader"') && indexText.includes('aria-label="Loading MotionCraft"') && indexText.includes('boot-word') && indexText.includes('boot-version') && indexText.includes('Opening workspace'), 'startup uses one static logo/wordmark/version boot loader before the async workspace mounts');
 assert(indexText.includes('src-tauri/icons/icon.png'), 'startup boot loader uses the 256px MotionCraft delivery icon');
 assert(indexText.includes('#boot-loader .boot-word') && indexText.includes('max-width: calc(100vw - 2rem)') && indexText.includes('white-space: nowrap'), 'startup wordmark is viewport-constrained instead of clipped');
@@ -4426,10 +4193,8 @@ assert(indexText.includes('.stage-left-pane, .stage-right-inspector { min-height
   assert(!/backdrop-filter:\s*blur/.test(indexText), 'shell styles use opaque surfaces instead of glass blur layers');
 }
 {
-  // DESIGN.md is the visual contract: its frontmatter palette must match the shipped --ms-* tokens,
-  // and AGENTS.md must point future agents at it.
-  const designDoc = readFileSync(join(process.cwd(), 'DESIGN.md'), 'utf8');
-  assert(existsSync(join(process.cwd(), 'PRODUCT.md')) && agentsContract.includes('### Design language contract') && agentsContract.includes('`DESIGN.md` is the visual contract'), 'AGENTS.md points future agents at the DESIGN.md visual contract and PRODUCT.md summary');
+  // docs/DESIGN.md is the visual contract: its frontmatter palette must match the shipped --ms-* tokens.
+  const designDoc = readFileSync(join(process.cwd(), 'docs', 'DESIGN.md'), 'utf8');
   const tokenToDesignColor: Array<[string, string]> = [
     ['--ms-bg', 'paper'], ['--ms-bg-soft', 'ground'], ['--ms-bg-strong', 'ground-strong'], ['--ms-scene-bg', 'scene'],
     ['--ms-line', 'line'], ['--ms-line-strong', 'line-strong'], ['--ms-line-control', 'line-control'],

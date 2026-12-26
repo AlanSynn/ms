@@ -130,15 +130,6 @@ for (const entry of RELEASE_NOTES) {
       `${key} image holds its own place, so the history does not move while it loads`);
   }
 }
-const releaseNotePolicy = [
-  'Each highlight must describe one explicit student/user-visible change.',
-  'Use the current format: short title, one concrete sentence, relevant screenshot, and a safe Show me action when a destination exists.',
-  'Each screenshot must show only the relevant UI area for that change.',
-];
-for (const path of ['AGENTS.md', 'docs/student-support.md']) {
-  const source = readFileSync(path, 'utf8');
-  for (const policy of releaseNotePolicy) assert(source.includes(policy), `${path} keeps release-note policy: ${policy}`);
-}
 const whatsNewPanelSource = readFileSync('components/support/WhatsNewPanel.tsx', 'utf8');
 assert(whatsNewPanelSource.includes('{entry.highlights.map(highlight => <article key={highlight.title}>'),
   'each release entry renders every highlight');

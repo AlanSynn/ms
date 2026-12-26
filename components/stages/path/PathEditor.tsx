@@ -90,7 +90,7 @@ export const PathEditor = ({
   const [selectedPoint, setSelectedPoint] = useState<number | null>(null);
   const [isFreeDrawing, setIsFreeDrawing] = useState(false);
   const [clearedPath, setClearedPath] = useState<ProjectMotionPath | null>(null);
-  // Path opens in the locked 2.5D view (AGENTS.md section 4); 3D is an explicit inspection switch.
+  // Path opens in the locked 2.5D view (UI.md); 3D is an explicit inspection switch.
   const [pathViewMode, setPathViewMode] = useState<"2d" | "3d">("2d");
   const pathLocked = Boolean(selectedSceneObject?.locked ?? selectedPart?.locked);
   const targetKind: PathTargetKind = selectedSceneObject ? "scene-object" : "part";
