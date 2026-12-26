@@ -159,6 +159,7 @@ export const useAppMechanismActions = ({
   mechanismConfig,
   angle,
   setStage,
+  setFoundry,
   setCommandStatus,
   mechanismFitClient: providedMechanismFitClient,
 }: {
@@ -172,6 +173,7 @@ export const useAppMechanismActions = ({
   mechanismConfig: GlobalConfig;
   angle: number;
   setStage: (stage: AppStage) => void;
+  setFoundry?: (mechanism: MechanismConfig) => void;
   setCommandStatus: (status: string) => void;
   mechanismFitClient?: MechanismFitWorkerClient;
 }) => {
@@ -198,6 +200,13 @@ export const useAppMechanismActions = ({
   const optimizerScheduleRef = useRef<{
     generation: number;
     firstFrame?: number;
+  // Foundry edits a copy. When the project's own mechanism changes some other way (Undo, Design,
+  // an earlier version), the copy follows it, so the next change here never puts an old size back.
+  const followedOwnerRef = useRef(foundryOwner);
+  useEffect(() => {
+    if (foundryOwner && foundryOwner !== followedOwnerRef.current) setFoundry?.({ ...foundryOwner, id: foundry.id });
+    followedOwnerRef.current = foundryOwner;
+  }, [foundry.id, foundryOwner, setFoundry]);
     secondFrame?: number;
   }>({ generation: 0 });
   const cancelScheduledOptimizer = useCallback(() => {

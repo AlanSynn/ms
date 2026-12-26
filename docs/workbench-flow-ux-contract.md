@@ -166,6 +166,7 @@ Guardrails:
 - User path and mechanism path are independently toggleable.
 - Mechanism thumbnails must reuse Foundry/front-view preview rules.
 - Foundry draft tuning is ephemeral until `Use mechanism` or another explicit commit writes a real `ProjectState.mechanisms[]` instance. Reload recovery restores committed project state, not every uncommitted Foundry draft knob.
+- Once the project has the mechanism, the draft is a copy of it: a change in Foundry changes the project, and the draft follows Undo, Design, and an opened version. Reset brings back the sizes the guide started with; on a path the student drew it keeps the sizes, and Undo and Fit motion change them (`tests/browser/foundry-project-copy.spec.ts`).
 
 ### 5. Design automata flow
 

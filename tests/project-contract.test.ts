@@ -9,7 +9,7 @@ import classWorkerConfig from '../workers/class/cloudflare.config';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { boardGridLines, boardToScene, bodyPartPivotScene, physicalKitPreset, placeBodyPartPivotAt, SCENE_PX_PER_MM, SCENE_VIEW, sceneToBoard, sceneToBoardRaw, sceneToSheetMm, sceneToSvg, sheetMmToScene } from '../utils/coordinates';
-import { CLASSROOM_LESSONS, classroomLessonById, createDefaultMechanism, createDefaultSceneObject, createEmptyProject, createLessonProject, createSampleProject, handoffGate, loadProjectSnapshot, serializeProject, applyProjectAction, projectSelfCheck, mechanismRequiredParts, mechanismWithGeneratedPath, replaceCharacterProject, resetProjectToLessonBaseline } from '../utils/project';
+import { CLASSROOM_LESSONS, classroomLessonById, createDefaultMechanism, createDefaultSceneObject, createEmptyProject, createLessonProject, lessonStartMechanism, createSampleProject, handoffGate, loadProjectSnapshot, serializeProject, applyProjectAction, projectSelfCheck, mechanismRequiredParts, mechanismWithGeneratedPath, replaceCharacterProject, resetProjectToLessonBaseline } from '../utils/project';
 import { boardFixedAssemblyCoordinatesForMechanism, createFabricationPackage, FABRICATION_GEAR_SPECS, FABRICATION_HOLE_RADIUS_MM, FABRICATION_LINKAGE_ROLE_MIN_HOLES, FABRICATION_LINKAGE_SPECS, FABRICATION_LINKAGE_WIDTH_MM, FABRICATION_RENDER_LAYER_Z_STEP, FABRICATION_RENDER_MIN_CLEARANCE, FABRICATION_RENDER_PART_DEPTH, FABRICATION_RING_GEAR_SPEC, FABRICATION_SOURCE_SSOT, FABRICATION_SPACER_SPEC, isBoardCoordinateWithin, mechanismBoardPlacementErrors, offBoardFixedAssemblyCoordinatesForMechanism, PLANETARY_GEAR_PLANET_COUNT, fabricationBoardColumnLabel, fabricationBoardCoordinateCallout, fabricationBoardRowLabel, fabricationGearPathD, fabricationGearProfileForPitchRadius, fabricationGearSpecForPitchRadius, fabricationLinkageHoleCountsForMechanism, fabricationLinkageSceneLengthsForMechanism, fabricationLinkageSpecForSceneLength, fabricationPartDisplayLabel, makeBlueprintPreviewSvg, makeBlueprintSvg, fabricationRingGearPathD, fabricationRingGearProfileForPitchRadius, fabricationRenderPlanForMechanism, fabricationStackForMechanism, fabricationStackSummary, planetaryGearConventionForMechanism, planetaryPlanetCenters, prefabAssemblySteps, readableFabricationStackSummary, sampleFeasibleRange, validateFabricationStack, validateForFabrication, validateMechanismPreviewReadiness } from '../utils/fabrication';
 import { FABRICATION_GEAR_ROOT_WEB_MM, fabricationGearEngravingLabel, fabricationLinkageEngravingLabel, fabricationRingGearEngravingLabel, fabricationSpacerEngravingLabel } from '../utils/fabricationContract';
 import { makeAssemblyGuideHtml as directMakeAssemblyGuideHtml, makeAssemblyGuidePdf as directMakeAssemblyGuidePdf } from '../utils/fabricationAssemblyGuide';
@@ -1350,6 +1350,14 @@ assert(resetLessonState, 'classroom lesson can reset to a durable baseline');
 assert.equal(resetLessonState?.settings.animationSpeed, 1.7, 'lesson reset preserves app settings while restoring lesson content');
 assert.equal(resetLessonState?.mechanisms.length, 1, 'lesson reset restores the fitted mechanism');
 assert.equal(resetLessonState?.selectedPartId, 'right_hand_part', 'lesson reset restores the lesson selection baseline');
+for (const { id } of CLASSROOM_LESSONS) {
+  const guide = createLessonProject(id), [start] = guide.mechanisms;
+  const changed = { ...guide, mechanisms: [{ ...start, crankLength: start.crankLength + 24, gearTrainRadii: [24, 24] }] };
+  assert.deepEqual(lessonStartMechanism(changed, start.type), start, `Foundry Reset has the sizes ${id} starts with, whatever a student changed`);
+  assert.equal(lessonStartMechanism(changed, start.type === 'cam' ? 'gear' : 'cam'), undefined, 'another kind of mechanism is not the guide\'s own');
+  assert.equal(lessonStartMechanism({ ...changed, paths: {} }, start.type), undefined, 'and neither is one whose path the student deleted');
+}
+assert.equal(lessonStartMechanism(starterSample, 'gear'), undefined, 'a project of a student\'s own has no guide to go back to');
 assert.equal(emptyProject.partOrder.length, 0, 'empty project starts with no preloaded character parts');
 assert.equal(emptyProject.mechanisms.length, 0, 'empty project starts with no hidden mechanism');
 assert.equal(emptyProject.selectedMechanismId, undefined, 'empty project starts with no selected mechanism');
