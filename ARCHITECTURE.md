@@ -66,6 +66,11 @@ projects.
   that did not change. School computers are slow.
 - **The start is full.** It is within 3% of its limit in `scripts/check-browser-bundle.mjs`, so a new feature loads later.
 
-Hard to change today, so take a piece out whenever you work there: the branches on the mechanism type,
-`components/stages/foundry/ThreeFoundryPreview.tsx` (2,800 lines), `utils/project.ts` (2,260),
-`components/stages/foundry/MechanismFoundry.tsx` (1,590) and `tests/project-contract.test.ts`.
+Hard to change today, so take a piece out whenever you work there:
+
+- the branches on the mechanism type;
+- `components/stages/foundry/ThreeFoundryPreview.tsx` (2,800 lines), `utils/project.ts` (2,260),
+  `components/stages/foundry/MechanismFoundry.tsx` (1,590) and `tests/project-contract.test.ts`;
+- the browser tests as a whole. A full run never ends, because one test in `tests/browser/workflow.spec.ts` waits for a button
+  that has another name now. Leave it out with `--grep-invert "classroom assessment slug"`. Five others were already failing
+  on 2026-12-26.
