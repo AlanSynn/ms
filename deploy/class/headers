@@ -34,6 +34,12 @@
 /class/privacy/index.html
   Cache-Control: public, no-cache, no-transform
 
+/class/schools/
+  Cache-Control: public, no-cache, no-transform
+
+/class/schools/index.html
+  Cache-Control: public, no-cache, no-transform
+
 /version.json
   Cache-Control: no-store
 
