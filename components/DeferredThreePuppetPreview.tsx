@@ -1,3 +1,4 @@
+import { ahead } from "../runtime/onDemand";
 import {
   Suspense,
   lazy,
@@ -11,19 +12,9 @@ type ThreePuppetPreviewComponent =
   (typeof import("./ThreePuppetPreview"))["ThreePuppetPreview"];
 type DeferredThreePuppetPreviewProps = ComponentProps<ThreePuppetPreviewComponent>;
 
-let previewModulePromise:
-  | Promise<{ default: ThreePuppetPreviewComponent }>
-  | undefined;
-
-export const preloadThreePuppetPreview = () => {
-  previewModulePromise ??= import("./ThreePuppetPreview").then((module) => {
-    return { default: module.ThreePuppetPreview };
-  }).catch((error) => {
-    previewModulePromise = undefined;
-    throw error;
-  });
-  return previewModulePromise;
-};
+export const preloadThreePuppetPreview = ahead(async () => ({
+  default: (await import("./ThreePuppetPreview")).ThreePuppetPreview,
+}));
 
 const LazyThreePuppetPreview = lazy(preloadThreePuppetPreview);
 

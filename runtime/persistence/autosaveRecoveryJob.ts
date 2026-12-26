@@ -12,6 +12,8 @@ import {
   type AutosaveRecovery,
   type ProjectSnapshotLoadResult,
 } from "../../utils/projectAutosaveFormat";
+import type { Job } from "../workerOrHere";
+import type { AutosaveRecoveryWorkerRequest, AutosaveRecoveryWorkerResponse } from "./autosaveRecoveryWorkerClient";
 
 export type AutosaveRecoveryStorageSnapshot = {
   currentRaw: string | null;
@@ -392,5 +394,22 @@ export const runAutosaveRecoveryJob = ({
         error: errorMessage(error),
       }),
     };
+  }
+};
+
+/** Answers one request, in the worker or in the app itself (`runtime/workerOrHere.ts`). */
+export const answerAutosaveRecovery: Job<AutosaveRecoveryWorkerRequest, AutosaveRecoveryWorkerResponse> = (data, post) => {
+  try {
+    post({
+      type: "result",
+      generationId: data.generationId,
+      output: runAutosaveRecoveryJob(data.input),
+    });
+  } catch (error) {
+    post({
+      type: "error",
+      generationId: data.generationId,
+      message: error instanceof Error ? error.message : String(error),
+    });
   }
 };

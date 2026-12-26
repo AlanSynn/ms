@@ -1,5 +1,6 @@
 import type { Point, ProjectState, SceneObject } from "../../types";
 import { createPortableProjectBlob } from "../persistence/projectDownloadJob";
+import type { Job } from "../workerOrHere";
 import { dataUrl, importedPictureUrl, pictureOnly, pictureOrientation } from "./importedPicture";
 import {
   assertLocalSceneObjectSvg,
@@ -313,5 +314,22 @@ export const runSceneObjectImageJob = async (
   } finally {
     decoded.close();
     if (contourCanvas) { contourCanvas.width = 0; contourCanvas.height = 0; }
+  }
+};
+
+/** Answers one request, in the worker or in the app itself (`runtime/workerOrHere.ts`). */
+export const answerSceneObjectImage: Job<SceneObjectImageWorkerRequest, SceneObjectImageWorkerResponse> = async (data, post) => {
+  try {
+    post({
+      type: "result",
+      generationId: data.generationId,
+      object: await runSceneObjectImageJob(data.file, data.objectId, data.project),
+    });
+  } catch (error) {
+    post({
+      type: "error",
+      generationId: data.generationId,
+      message: error instanceof Error ? error.message : String(error),
+    });
   }
 };

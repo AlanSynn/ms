@@ -7,7 +7,10 @@ import { useState } from 'react';
 import { Users } from 'lucide-react';
 import { ANY_CARD } from '../../shared/classProtocol';
 import { CLASS_LINK, releaseClassLink, type ClassAppView, type ClassEntry } from '../../components/classSpace/ClassSpaceSlot';
+import { onDemand } from '../onDemand';
 import type { ClassHost } from './classSpaceHost';
+
+const classSpaceHost = onDemand(() => import('./classSpaceHost'));
 
 /** Set while this device belongs to a group. */
 export const CLASS_JOINED_KEY = 'motionsmith.classSpace.joined';
@@ -36,7 +39,7 @@ export const startClassEntry = (app: () => ClassAppView, refresh: () => void): C
   let failed = false;
   let link = takeLink();
 
-  const load = () => loading ??= import('./classSpaceHost').then(module => {
+  const load = () => loading ??= classSpaceHost().then(module => {
     host = module.startClassSpace(app, refresh);
     failed = false;
     refresh();

@@ -100,6 +100,7 @@ The editor follows a Canva/CAD-like shell with one shared scene state.
 - Do not let right-pane scrolling move the center canvas.
 - Do not reset viewport, selection, path, mechanism, or animation state when switching tabs.
 - All tabs and exports operate on canonical `ProjectState`; no tab may keep a separate mock scene.
+- The app keeps working when the connection drops or a new release replaces its files (`docs/classroom-return-ux.md`). Whatever a student can open after startup is a `part` (`components/ui/part.tsx`), any other code that loads later goes through `runtime/onDemand.ts`, and every worker has the same job in the app (`runtime/workerOrHere.ts`); never use a bare `lazy()`, `import()`, or `new Worker()`. Later code loads ahead while the student works, and a part that cannot load says so in its own place while the menus, Save Project, and the other steps go on. Do not add a service worker for this.
 - Blueprint owns build files and printable/export artifacts. Assembly owns animated step-by-step build/teacher-pack guidance. Do not merge these roles into one reading-heavy panel.
 
 ## 3. Interaction contract

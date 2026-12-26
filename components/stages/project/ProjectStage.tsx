@@ -1,4 +1,5 @@
-import { lazy, Suspense, useLayoutEffect, useRef, type Dispatch, type SetStateAction } from 'react';
+import { part } from "../../ui/part";
+import { Suspense, useLayoutEffect, useRef, type Dispatch, type SetStateAction } from 'react';
 import { FilePlus, FolderOpen, Save } from 'lucide-react';
 import type { AppStage, CanvasViewport, ProjectState } from '../../../types';
 import type { AppCommandHandlerMap } from '../../../utils/appCommands';
@@ -10,12 +11,10 @@ import { BrowserRecoveryAction } from '../../shell/BrowserRecoveryAction';
 import { ContextHelp } from '../../ui/ContextHelp';
 import { ClassSlot } from '../../classSpace/ClassSpaceSlot';
 import { EditorStageFrame, canvasPane, inspectorPane, workflowPane } from '../stageLayout';
-const EarlierVersionPreview = lazy(async () => ({ default: (await import('./EarlierVersionPreview')).EarlierVersionPreview }));
-const EarlierVersionsPanel = lazy(async () => ({ default: (await import('./EarlierVersionsPanel')).EarlierVersionsPanel }));
+const EarlierVersionPreview = part(async () => (await import('./EarlierVersionPreview')).EarlierVersionPreview);
+const EarlierVersionsPanel = part(async () => (await import('./EarlierVersionsPanel')).EarlierVersionsPanel);
 
-const ProjectWorkingPreview = lazy(async () => ({
-  default: (await import('./ProjectWorkingPreview')).ProjectWorkingPreview,
-}));
+const ProjectWorkingPreview = part(async () => (await import('./ProjectWorkingPreview')).ProjectWorkingPreview);
 const BACKUP_LABELS = { waiting: 'Waiting', off: 'Off', saving: 'Writing', saved: 'Written', failed: 'Failed' } as const;
 
 export const ProjectStage = ({ project, commandHandlers, goStage, angle, isPlaying,

@@ -1,3 +1,4 @@
+import { ahead } from "../../../runtime/onDemand";
 import {
   Suspense,
   lazy,
@@ -13,19 +14,9 @@ import type {
 type ThreeFoundryPreviewComponent =
   (typeof import("./ThreeFoundryPreview"))["ThreeFoundryPreview"];
 
-let previewModulePromise:
-  | Promise<{ default: ThreeFoundryPreviewComponent }>
-  | undefined;
-
-export const preloadThreeFoundryPreview = () => {
-  previewModulePromise ??= import("./ThreeFoundryPreview").then((module) => {
-    return { default: module.ThreeFoundryPreview };
-  }).catch((error) => {
-    previewModulePromise = undefined;
-    throw error;
-  });
-  return previewModulePromise;
-};
+export const preloadThreeFoundryPreview = ahead(async () => ({
+  default: (await import("./ThreeFoundryPreview")).ThreeFoundryPreview,
+}));
 
 const LazyThreeFoundryPreview = lazy(preloadThreeFoundryPreview);
 

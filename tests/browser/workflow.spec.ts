@@ -3550,15 +3550,11 @@ test('Character tab owns body layer and skeleton edits used by design controls',
   expectCleanPage(pageErrors, consoleErrors);
 });
 
-test('Recommendation worker and job stay unloaded until explicit request', async ({ page }) => {
+test('Recommendation worker stays unloaded until explicit request', async ({ page }) => {
   const recommendationWorkerRequests: string[] = [];
-  const recommendationJobRequests: string[] = [];
   page.on('request', request => {
     if (request.url().includes('mechanismRecommendationWorker')) {
       recommendationWorkerRequests.push(request.url());
-    }
-    if (request.url().includes('mechanismRecommendationJob')) {
-      recommendationJobRequests.push(request.url());
     }
   });
 
@@ -3569,7 +3565,6 @@ test('Recommendation worker and job stay unloaded until explicit request', async
   const recommend = page.getByRole('button', { name: /Recommend/i });
   await expect(recommend).toHaveAttribute('data-recommendation-worker', 'on-demand');
   expect(recommendationWorkerRequests, 'Design entry starts no recommendation worker').toEqual([]);
-  expect(recommendationJobRequests, 'closed recommendation sheet starts no fit job').toEqual([]);
 
   const nextPaintMs = await recommend.evaluate((button: HTMLButtonElement) =>
     new Promise<number>((resolve) => {
@@ -3584,10 +3579,9 @@ test('Recommendation worker and job stay unloaded until explicit request', async
   const sheet = page.getByTestId('recommendation-sheet');
   await expect(sheet).toBeVisible();
   await expect.poll(
-    () => recommendationJobRequests.length,
-    { message: 'opening recommendations loads the heavy fit job in its dedicated worker' },
+    () => recommendationWorkerRequests.length,
+    { message: 'Recommend starts the heavy fit job in its dedicated worker only after the click' },
   ).toBeGreaterThan(0);
-  expect(recommendationWorkerRequests.length, 'Recommend owns its worker only after the click').toBeGreaterThan(0);
   await expect(page.getByTestId('recommendation-card-gear_linkage')).toBeVisible({ timeout: 60_000 });
   await sheet.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(sheet).toBeHidden();
@@ -4733,9 +4727,10 @@ test('Narrow character right inspector remains independently scrollable', async 
 
   const inspector = page.getByTestId('stage-right-inspector');
   const center = page.getByTestId('stage-canvas-pane');
+  // The panel loads after the step. Scrolled to before it has its full height, hover() would move the page again.
+  await expect(page.getByTestId('part-art-controls')).toBeVisible();
   await inspector.scrollIntoViewIfNeeded();
   await expect(inspector).toBeVisible();
-  await expect(page.getByTestId('part-art-controls')).toBeVisible();
   const metrics = await inspector.evaluate(element => ({
     overflowY: getComputedStyle(element).overflowY,
     overflowX: getComputedStyle(element).overflowX,

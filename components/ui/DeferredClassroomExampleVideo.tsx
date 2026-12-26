@@ -1,10 +1,10 @@
-import { lazy, Suspense } from "react";
+import { part } from "./part";
+import { Suspense } from "react";
 
 import type { ClassroomMechanismUseExample } from "../../utils/classroomContent";
 
-const LazyClassroomExampleVideo = lazy(async () => ({
-  default: (await import("./ClassroomExampleVideo")).ClassroomExampleVideo,
-}));
+const LazyClassroomExampleVideo = part(async () => (await import("./ClassroomExampleVideo")).ClassroomExampleVideo,
+  { appears: () => true });
 
 export const DeferredClassroomExampleVideo = ({
   example,

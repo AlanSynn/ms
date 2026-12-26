@@ -50,6 +50,7 @@ import {
   loadRapierPhysicsKernel,
   physicsKernelErrorMessage,
 } from "../../../utils/physicsKernel";
+import { onDemand } from "../../../runtime/onDemand";
 import {
   VIEWER3D_CONTRACT_VERSION,
   createViewer3DContract,
@@ -136,6 +137,7 @@ import {
 } from "./foundryPreviewStacks";
 
 const E2E_DIAGNOSTICS = __MOTIONSMITH_E2E_DIAGNOSTICS__;
+const physicsKernel = onDemand(loadRapierPhysicsKernel);
 type FoundryRendererStatus = "pending" | "webgl" | "restoring" | "unavailable";
 
 const sharedFoundryGeometryCache = new Map<string, THREE.BufferGeometry>();
@@ -1556,7 +1558,7 @@ export const ThreeFoundryPreview = ({
     if (!showForces) return;
     let active = true;
     setPhysicsKernelRuntime("loading");
-    loadRapierPhysicsKernel()
+    physicsKernel()
       .then((kernel) => {
         if (!active) return;
         setPhysicsKernelRuntime("ready");

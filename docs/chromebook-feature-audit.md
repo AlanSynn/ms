@@ -214,9 +214,15 @@ readiness only after initial topology/resources and the restored canonical GL
 submission; Foundry-backed stages publish completed topology. WebGL-unavailable
 and explicit empty-stage views use a one-second quiet fallback before the same
 idle scheduler. Stage changes cancel observers, fallback timers, and idle work.
-Only the next adapter is warmed; Path may additionally warm that same adjacent
-Foundry adapter's renderer dependency. Workers, media payloads, physics, and
-export jobs remain on demand.
+The next adapter is warmed first; Path additionally warms that same adjacent
+Foundry adapter's renderer dependency. Then, since 0.0.23, everything else a
+student can open follows, one file per idle callback, so a lost connection or a
+new release changes nothing on a device that has been open for a while
+([Lost connection and new releases](classroom-return-ux.md#lost-connection-and-new-releases)).
+While the site does not answer, nothing is asked for, and it is asked again
+every 15 seconds. The workers' jobs load ahead too, for the app to do itself
+when a worker's file does not come; the workers start on demand. The PDF
+library, physics, and media payloads remain on demand.
 
 Before each baseline it drives the surface until topology, React commits, and
 identity-aware WebGL ownership are unchanged across three actual submissions.

@@ -3,6 +3,9 @@ import type {
   ProjectImportWorkerRequest,
   ProjectImportWorkerResponse,
 } from "./projectImportJob";
+import { ahead } from "../onDemand";
+import { whyWorkerStopped } from "../siteAnswers";
+import { workerOrHere } from "../workerOrHere";
 
 export interface ProjectImportWorkerPort {
   onmessage: ((event: MessageEvent<ProjectImportWorkerResponse>) => void) | null;
@@ -18,11 +21,12 @@ export type ProjectImportFrameScheduler = {
   cancelFrame(handle: number): void;
 };
 
-const browserWorkerFactory: ProjectImportWorkerFactory = () =>
+const job = ahead(() => import("./projectImportJob"));
+const browserWorkerFactory: ProjectImportWorkerFactory = () => workerOrHere(
   new Worker(new URL("../../workers/projectImportWorker.ts", import.meta.url), {
     type: "module",
     name: "motionsmith-project-import",
-  }) as unknown as ProjectImportWorkerPort;
+  }), async () => (await job()).answerProjectImport);
 
 const browserFrameScheduler: ProjectImportFrameScheduler = {
   requestFrame: (callback) => requestAnimationFrame(callback),
@@ -106,7 +110,7 @@ export const createProjectImportWorkerClient = (
         else callbacks.failed(new Error(data.message));
       };
       worker.onmessageerror = () => fail("Import worker returned unreadable data.");
-      worker.onerror = (event) => fail(event.message || "Import worker failed.");
+      worker.onerror = async (event) => fail(await whyWorkerStopped(event, "Import worker failed."));
       try {
         worker.postMessage({ type: "import", generationId, input });
       } catch (error) {

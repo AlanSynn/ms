@@ -22,6 +22,7 @@ import type {
 import { createMechanismOptimizerJobInput } from "../runtime/optimizer/mechanismOptimizerJobInput";
 import { createMechanismOptimizerWorkerClient } from "../runtime/optimizer/mechanismOptimizerWorkerClient";
 import { createMechanismFitJobInput } from "../runtime/fitting/mechanismFitJobInput";
+import { ahead } from "../runtime/onDemand";
 import { showAppToast } from "../components/AppToast";
 import {
   createMechanismFitWorkerClient,
@@ -47,6 +48,8 @@ import {
   replacedMechanismPathIds,
   resolvedMechanismOutputBindings,
 } from "../utils/mechanismBindings";
+
+const exporter = ahead(() => import("../utils/exporter"));
 
 const GENERATED_PATH_GEOMETRY_KEYS = new Set<keyof MechanismConfig>([
   "anchorX",
@@ -156,10 +159,10 @@ export const useAppMechanismActions = ({
   selectedPath,
   selectedMechanism,
   foundry,
+  setFoundry,
   mechanismConfig,
   angle,
   setStage,
-  setFoundry,
   setCommandStatus,
   mechanismFitClient: providedMechanismFitClient,
 }: {
@@ -170,10 +173,10 @@ export const useAppMechanismActions = ({
   selectedPath?: ProjectMotionPath;
   selectedMechanism?: MechanismConfig;
   foundry: MechanismConfig;
+  setFoundry?: (mechanism: MechanismConfig) => void;
   mechanismConfig: GlobalConfig;
   angle: number;
   setStage: (stage: AppStage) => void;
-  setFoundry?: (mechanism: MechanismConfig) => void;
   setCommandStatus: (status: string) => void;
   mechanismFitClient?: MechanismFitWorkerClient;
 }) => {
@@ -197,9 +200,6 @@ export const useAppMechanismActions = ({
   const foundryOwner = mechanismOwnerForDraft(project, foundry);
   if (foundryOwner) foundryOwnerIdRef.current = foundryOwner.id;
   else if (!project.mechanisms.some(mechanism => mechanism.id === foundryOwnerIdRef.current)) foundryOwnerIdRef.current = undefined;
-  const optimizerScheduleRef = useRef<{
-    generation: number;
-    firstFrame?: number;
   // Foundry edits a copy. When the project's own mechanism changes some other way (Undo, Design,
   // an earlier version), the copy follows it, so the next change here never puts an old size back.
   const followedOwnerRef = useRef(foundryOwner);
@@ -207,6 +207,9 @@ export const useAppMechanismActions = ({
     if (foundryOwner && foundryOwner !== followedOwnerRef.current) setFoundry?.({ ...foundryOwner, id: foundry.id });
     followedOwnerRef.current = foundryOwner;
   }, [foundry.id, foundryOwner, setFoundry]);
+  const optimizerScheduleRef = useRef<{
+    generation: number;
+    firstFrame?: number;
     secondFrame?: number;
   }>({ generation: 0 });
   const cancelScheduledOptimizer = useCallback(() => {
@@ -626,7 +629,7 @@ export const useAppMechanismActions = ({
 
   const exportMechanismSvg = useCallback(async () => {
     try {
-      const { generateSVG } = await import("../utils/exporter");
+      const { generateSVG } = await exporter();
       downloadText(
         `mechanisms-${Date.now()}.svg`,
         generateSVG(mechanismConfig, angle),
@@ -640,7 +643,7 @@ export const useAppMechanismActions = ({
 
   const exportMechanismDxf = useCallback(async () => {
     try {
-      const { generateDXF } = await import("../utils/exporter");
+      const { generateDXF } = await exporter();
       downloadText(
         `mechanisms-${Date.now()}.dxf`,
         generateDXF(mechanismConfig, angle),

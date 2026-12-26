@@ -32,6 +32,7 @@ import {
 } from "../../../runtime/recommendations/mechanismRecommendationWorkerClient";
 import { createMechanismFitJobInput } from "../../../runtime/fitting/mechanismFitJob";
 import { createMechanismFitWorkerClient } from "../../../runtime/fitting/mechanismFitWorkerClient";
+import { NO_CONNECTION } from "../../../runtime/siteAnswers";
 import { designFamilyFitAuthorityChanged } from "../../../runtime/fitting/designFamilyFitAuthority";
 import {
   mechanismOutputBindings,
@@ -162,9 +163,9 @@ export const DesignWorkflowPanel = ({
             dispatch({ type: "upsert_mechanism", mechanism }),
           );
         },
-        failed: () => {
+        failed: ({ message }) => {
           setActiveFamilyFit(undefined);
-          setFamilyFitError("Fit failed. Try another template.");
+          setFamilyFitError(message === NO_CONNECTION ? NO_CONNECTION : "Fit failed. Try another template.");
         },
       },
     );

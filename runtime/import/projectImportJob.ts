@@ -19,6 +19,7 @@ import {
   validateProjectRasterSources,
 } from "./projectRasterImportPolicy";
 import { fitMechanismInWorkerJob } from "../fitting/mechanismFitJob";
+import type { Job } from "../workerOrHere";
 import { mechanismBoardPlacementErrors } from "../../utils/fabricationValidation";
 
 export type ProjectImportInput =
@@ -146,4 +147,22 @@ export const runProjectImportJob = async (input: ProjectImportInput) => {
     history,
     sourceName: input.file.name,
   };
+};
+
+/** Answers one request, in the worker or in the app itself (`runtime/workerOrHere.ts`). */
+export const answerProjectImport: Job<ProjectImportWorkerRequest, ProjectImportWorkerResponse> = async (data, post) => {
+  try {
+    const result = await runProjectImportJob(data.input);
+    post({
+      type: "result",
+      generationId: data.generationId,
+      ...result,
+    });
+  } catch (error) {
+    post({
+      type: "error",
+      generationId: data.generationId,
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
 };

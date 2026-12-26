@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { FeatureId } from '../utils/featureDestinations';
 import type { FeatureRevealOptions } from '../utils/featureReveal';
+import { ahead } from '../runtime/onDemand';
 export type { FeatureRevealOptions } from '../utils/featureReveal';
+
+const featureReveal = ahead(() => import('../utils/featureReveal'));
 
 export const useFeatureReveal = (options: FeatureRevealOptions) => {
   const optionsRef = useRef(options);
@@ -17,7 +20,7 @@ export const useFeatureReveal = (options: FeatureRevealOptions) => {
     cancelReveal();
     const token = generation.current, requested = optionsRef.current;
     try {
-      const { beginFeatureReveal } = await import('../utils/featureReveal');
+      const { beginFeatureReveal } = await featureReveal();
       if (generation.current !== token || optionsRef.current.project !== requested.project) return false;
       const result = beginFeatureReveal(optionsRef.current, id);
       cleanupRef.current = result.cancel;

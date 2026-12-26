@@ -3,6 +3,7 @@ import {
   buildMechanismRecommendationSet,
   type MechanismRecommendation,
 } from "../../utils/mechanismRecommendations";
+import type { Job } from "../workerOrHere";
 
 const RECOMMENDATION_JOB_VERSION = 1;
 const FALLBACK_SEED = 0x6d2b79f5;
@@ -155,4 +156,26 @@ export const runMechanismRecommendationJob = (
       { random: createRecommendationRandom(seed) },
     ),
   };
+};
+
+/** Answers one request, in the worker or in the app itself (`runtime/workerOrHere.ts`). */
+export const answerMechanismRecommendation: Job<MechanismRecommendationWorkerRequest, MechanismRecommendationWorkerResponse> = (data, post) => {
+  try {
+    const result = runMechanismRecommendationJob(data.input);
+    post({
+      type: "result",
+      generationId: data.generationId,
+      requestFingerprint: data.input.requestFingerprint,
+      inputFingerprint: result.inputFingerprint,
+      recommendations: result.recommendations,
+      ...(result.kitNotice ? { kitNotice: result.kitNotice } : {}),
+    });
+  } catch (error) {
+    post({
+      type: "error",
+      generationId: data.generationId,
+      requestFingerprint: data.input.requestFingerprint,
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
 };

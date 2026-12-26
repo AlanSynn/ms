@@ -1,5 +1,5 @@
+import { part } from "./ui/part";
 import {
-  lazy,
   Suspense,
   useEffect,
   type ReactNode,
@@ -27,18 +27,20 @@ import type { AppCommandHandlerMap } from "../utils/appCommands";
 import type { WorkflowStatus } from "../utils/workflowStatus";
 import type { StudentSupport } from "../hooks/useStudentSupport";
 import type { UpdateCheckState } from "../hooks/useUpdateCheck";
-const StudentSupportPanels = lazy(async () => ({ default: (await import('./support/StudentSupportPanels')).StudentSupportPanels }));
+const leaveSupport = ({ support }: { support: StudentSupport }) => () => {
+  support.close();
+  // The shell is inert until the panel is gone from the same commit (SupportDialog does the same).
+  if (support.returnFocus.restore) queueMicrotask(() => support.returnFocus.target?.focus());
+};
+// At startup What's new comes by itself: when it cannot, Getting Started follows and the note stays new.
+const StudentSupportPanels = part(async () => (await import('./support/StudentSupportPanels')).StudentSupportPanels,
+  { close: leaveSupport, appears: ({ support }) => support.startupAnnouncement });
 import type { BrowserRecoveryCandidate } from "../hooks/useColdAutosaveRecovery";
 
-const loadTrackingModal = () => import("./TrackingModal");
-const TrackingModal = lazy(async () => ({
-  default: (await loadTrackingModal()).TrackingModal,
-}));
+const TrackingModal = part(async () => (await import("./TrackingModal")).TrackingModal, { close: ({ onClose }) => onClose });
 // Mounted only while High is selected; the notice and the adaptive controller it
 // listens to stay out of the startup bundle.
-const SlowPreviewNotice = lazy(async () => ({
-  default: (await import("./shell/SlowPreviewNotice")).SlowPreviewNotice,
-}));
+const SlowPreviewNotice = part(async () => (await import("./shell/SlowPreviewNotice")).SlowPreviewNotice, { appears: () => true });
 
 export type AppWorkspaceShellProps = {
   support: StudentSupport;
@@ -125,12 +127,12 @@ export const AppWorkspaceShell = ({
     };
     if (host.requestIdleCallback) {
       const handle = host.requestIdleCallback(
-        () => void loadTrackingModal(),
+        () => void TrackingModal.preload(),
         { timeout: 2_000 },
       );
       return () => host.cancelIdleCallback?.(handle);
     }
-    const handle = window.setTimeout(() => void loadTrackingModal(), 500);
+    const handle = window.setTimeout(() => void TrackingModal.preload(), 500);
     return () => window.clearTimeout(handle);
   }, [showTracking, stage]);
 

@@ -1,8 +1,4 @@
-import {
-  autosaveByteLength,
-  autosaveFingerprint,
-} from "../../utils/autosaveFingerprint";
-import { serializeProjectCompact } from "../../utils/projectSerialization";
+import { preparedAutosave } from "./preparedAutosave";
 import type { ProjectState } from "../../types";
 
 type AutosaveWorkerRequest = {
@@ -24,14 +20,11 @@ type AutosaveWorkerResponse =
 self.onmessage = ({ data }: MessageEvent<AutosaveWorkerRequest>) => {
   const post = (message: AutosaveWorkerResponse) => self.postMessage(message);
   try {
-    const serialized = serializeProjectCompact(data.project);
     post({
       id: data.id,
       generation: data.generation,
       type: "prepared",
-      serialized,
-      bytes: autosaveByteLength(serialized),
-      fingerprint: autosaveFingerprint(serialized),
+      ...preparedAutosave(data.project),
     });
   } catch (error) {
     post({

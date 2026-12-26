@@ -93,7 +93,10 @@ export const download = async (context: VersionActionContext, source: ProjectSta
   if (!scope) throw new Error('Earlier versions are unavailable. Save current only.');
   await scope.ready.catch(error => { if (!scope.archive) throw error; });
   const entries = view.entries;
-  const blob = await client.request('download', { branchId: scope.authority.branchId, project: source, archive: scope.archive });
+  const blob = await client.request('download', { branchId: scope.authority.branchId, project: source, archive: scope.archive }).catch(error => {
+    if (scope.archive?.entries.length !== 0) throw error;
+    return createPortableProjectBlob(source); // No version was kept yet, so the project is the whole file.
+  });
   downloads.current.set(blob, { scope, entries });
   return blob;
 };

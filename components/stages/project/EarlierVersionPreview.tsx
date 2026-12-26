@@ -1,5 +1,6 @@
+import { part } from "../../ui/part";
 import { Pause, Play, RotateCcw } from 'lucide-react';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CanvasViewport, ProjectState } from '../../../types';
 import type { PlaybackClock } from '../../../runtime/playback/externalPlaybackClock';
 import { createPlaybackClock } from '../../../runtime/playback/externalPlaybackClock';
@@ -10,9 +11,7 @@ import { DEFAULT_CANVAS_VIEWPORT } from '../../../utils/viewport';
 import { FOUNDRY_VIEW_PRESETS, type FoundryCamera } from '../../../utils/foundryCamera';
 import { withSessionPerformance } from '../../../utils/sessionSettings';
 
-const ProjectWorkingPreview = lazy(async () => ({
-  default: (await import('./ProjectWorkingPreview')).ProjectWorkingPreview,
-}));
+const ProjectWorkingPreview = part(async () => (await import('./ProjectWorkingPreview')).ProjectWorkingPreview);
 
 const TWO_PI = Math.PI * 2;
 

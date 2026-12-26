@@ -1,15 +1,14 @@
 // What the class space tells a group about other devices (DESIGN.md "Class
 // space"): a save that lost the race, someone else editing, and a project opened
 // read-only. The safest action comes first and none is primary.
-import { lazy, Suspense } from 'react';
+import { part } from "../ui/part";
+import { Suspense } from 'react';
 import { Copy, Users } from 'lucide-react';
 import { DEVICE_KIND_LABELS, type LeaseInfo, type ProjectSummary } from '../../shared/classProtocol';
 import type { ClassSync } from '../../runtime/classSpace/classSync';
 import type { ClassView } from '../../runtime/classSpace/classSyncModel';
 
-const EarlierVersionPreview = lazy(async () => ({
-  default: (await import('../stages/project/EarlierVersionPreview')).EarlierVersionPreview,
-}));
+const EarlierVersionPreview = part(async () => (await import('../stages/project/EarlierVersionPreview')).EarlierVersionPreview);
 
 export const RaceNotice = ({ sync, group, head }: { sync: ClassSync; group: string; head: ProjectSummary }) => <div className="class-dialog-body">
   <h3 id="class-race-title" tabIndex={-1} data-autofocus>{group} saved on {head.head ? DEVICE_KIND_LABELS[head.head.deviceKind] : 'another device'}</h3>

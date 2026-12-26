@@ -5,7 +5,8 @@ import { browserAutosaveIdleBoundary, type AutosaveSerializedSnapshot } from '..
 import { createVersionWorkerClient } from '../runtime/versions/versionWorkerClient';
 import { describeVersionChange, VERSION_POLICY, versionContentChanged } from '../runtime/versions/versionPolicy';
 import type { ProjectVersionsView, VersionArchive, VersionAuthority, VersionBranchInfo, VersionEntry, VersionReason } from '../runtime/versions/versionTypes';
-
+import { NO_CONNECTION, watchSite } from '../runtime/siteAnswers';
+import * as versionActions from '../runtime/versions/versionActions';
 import type { ReplacementOptions, VersionActionContext, VersionScope as Scope, VersionOptions as Options } from '../runtime/versions/versionActions';
 
 export const useProjectVersions = (options: Options) => {
@@ -62,36 +63,36 @@ export const useProjectVersions = (options: Options) => {
       setStorageReady(true);
       setView(previous => ({ ...previous, entries, state: 'idle', message: undefined }));
     };
-    scope.ready = scope.initialize();
-    void scope.ready.catch(error => { scope.initializationError = error; if (scopeRef.current === scope) fail(error, true); });
+    const start = () => {
+      scope.ready = scope.initialize();
+      void scope.ready.catch(error => {
+        scope.initializationError = error;
+        if (scopeRef.current !== scope) return;
+        if (error instanceof Error && error.message === NO_CONNECTION) {
+          // The student stays where they work, and this starts once the site answers.
+          fail(error);
+          const stop = watchSite(() => {
+            stop();
+            if (scopeRef.current === scope && scope.initializationError) start();
+          });
+        } else fail(error, true);
+      });
+    };
+    start();
   };
 
   const context = (description = scopeRef.current?.description): VersionActionContext => ({ scope: scopeRef.current, source: latest.current.project, generation: previewGeneration.current, requestedAt: Date.now(), description, scopeRef, latest, view, client, prepared, setView, downloads, previewGeneration, pendingRestore, fail, cancelPreview });
-  const capture = (source: ProjectState, reason: VersionReason, name?: string, scope = scopeRef.current, description = scope?.description) => {
-    const request = context(description);
-    return import('../runtime/versions/versionActions').then(actions => actions.capture(request, source, reason, name, scope));
-  };
-  const download = (source: ProjectState) => {
-    const request = context();
-    return import('../runtime/versions/versionActions').then(actions => actions.download(request, source));
-  };
-  const protectReplacement = (source: ProjectState, label: string, replacement?: ReplacementOptions) => {
-    const request = context();
-    return import('../runtime/versions/versionActions').then(actions => actions.protectReplacement(request, source, label, replacement));
-  };
-  const keepReplacedBackup = (backup: UnopenedBackup) => {
-    const request = context();
-    return import('../runtime/versions/versionActions').then(actions => actions.keepReplacedBackup(request, backup));
-  };
+  const capture = (source: ProjectState, reason: VersionReason, name?: string, scope = scopeRef.current, description = scope?.description) =>
+    versionActions.capture(context(description), source, reason, name, scope);
+  const download = (source: ProjectState) => versionActions.download(context(), source);
+  const protectReplacement = (source: ProjectState, label: string, replacement?: ReplacementOptions) =>
+    versionActions.protectReplacement(context(), source, label, replacement);
+  const keepReplacedBackup = (backup: UnopenedBackup) => versionActions.keepReplacedBackup(context(), backup);
   const select = (id: string) => {
     previewGeneration.current++;
-    const request = context();
-    return import('../runtime/versions/versionActions').then(actions => actions.select(request, id));
+    return versionActions.select(context(), id);
   };
-  const restore = () => {
-    const request = context();
-    return import('../runtime/versions/versionActions').then(actions => actions.restore(request));
-  };
+  const restore = () => versionActions.restore(context());
 
   const cancelPreview = () => {
     previewGeneration.current++;

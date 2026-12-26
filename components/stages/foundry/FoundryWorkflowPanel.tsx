@@ -221,7 +221,7 @@ export const FoundryWorkflowPanel = ({
   fitRequired,
   fitState,
   fitBusy = false,
-  fitJobError = false,
+  fitJobError,
   isPickingAnchor,
   hardBlocked,
   onToggleAnchorPick,
@@ -243,7 +243,7 @@ export const FoundryWorkflowPanel = ({
   fitError?: number;
   fitMaxError?: number;
   fitBusy?: boolean;
-  fitJobError?: boolean;
+  fitJobError?: string;
   isPickingAnchor: boolean;
   hardBlocked: boolean;
   onToggleAnchorPick: () => void;
@@ -329,7 +329,7 @@ export const FoundryWorkflowPanel = ({
         {reuseMechanismId ? "Use existing mechanism" : "Use this mechanism"}
       </button>
       {!targetReady && <div className="warning">{targetBlocker ?? "Draw path first"}</div>}
-      {fitJobError && <div className="warning">Fit failed. Try again.</div>}
+      {fitJobError && <div className="warning">{fitJobError}</div>}
       {fitRequired && targetReady && (!fitState || fitState === "unfitted") && (
         <div className="warning">Fit motion first.</div>
       )}

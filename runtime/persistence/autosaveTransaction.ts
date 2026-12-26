@@ -1,3 +1,4 @@
+import { preparedAutosave } from "./preparedAutosave";
 import type { ProjectState } from "../../types";
 import { projectForPersistence } from "../../utils/projectSerialization";
 
@@ -179,7 +180,13 @@ export const createBrowserAutosavePreparationDriver = (
     worker.onerror = () => {
       const current = active;
       terminate();
-      current?.callbacks.failed(new Error("Autosave preparation worker failed."));
+      // The worker's file can be out of reach: no connection, or a new release replaced it. The
+      // backup matters most then, so this idle moment prepares it here instead.
+      try {
+        current?.callbacks.ready(preparedAutosave(projectForPersistence(project)));
+      } catch (error) {
+        current?.callbacks.failed(error);
+      }
     };
     try {
       worker.postMessage({

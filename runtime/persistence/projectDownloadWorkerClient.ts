@@ -1,5 +1,7 @@
 import type { ProjectState } from "../../types";
 import { projectForPersistence } from "../../utils/projectSerialization";
+import { workerOrHere } from "../workerOrHere";
+import { answerProjectDownload } from "./projectDownloadJob";
 
 export type ProjectDownloadWorkerRequest = {
   type: "serialize-portable-project";
@@ -29,11 +31,11 @@ export type ProjectDownloadFrameScheduler = {
   cancelFrame: (handle: number) => void;
 };
 
-const browserWorkerFactory: ProjectDownloadWorkerFactory = () =>
+const browserWorkerFactory: ProjectDownloadWorkerFactory = () => workerOrHere(
   new Worker(new URL("../../workers/projectDownloadWorker.ts", import.meta.url), {
     type: "module",
     name: "motionsmith-project-download",
-  }) as unknown as ProjectDownloadWorkerPort;
+  }), async () => answerProjectDownload);
 
 const browserFrameScheduler: ProjectDownloadFrameScheduler = {
   requestFrame: (callback) => requestAnimationFrame(callback),

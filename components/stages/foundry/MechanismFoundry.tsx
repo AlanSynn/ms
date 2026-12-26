@@ -115,6 +115,7 @@ import {
 } from "./foundryHandleGesture";
 import { createMechanismFitJobInput } from "../../../runtime/fitting/mechanismFitJob";
 import { createMechanismFitWorkerClient } from "../../../runtime/fitting/mechanismFitWorkerClient";
+import { NO_CONNECTION } from "../../../runtime/siteAnswers";
 import { highResolutionSessionController } from "../../../runtime/render/adaptiveHighResolutionController";
 import { createTransientValueController } from "../../../runtime/render/transientValueController";
 import { compatibleMechanismsForBinding } from "../../../utils/mechanismBindings";
@@ -243,7 +244,7 @@ export const MechanismFoundry = ({
   const [showFoundryGrid, setShowFoundryGrid] = useState(true);
   const [showSensemaking, setShowSensemaking] = useState(false);
   const [pathFitBusy, setPathFitBusy] = useState(false);
-  const [pathFitJobError, setPathFitJobError] = useState(false);
+  const [pathFitJobError, setPathFitJobError] = useState<string>();
   const [boardPlacementWarning, setBoardPlacementWarning] = useState<string | null>(null);
   const pathFitClient = useMemo(() => createMechanismFitWorkerClient(), []);
   const pathFitProjectRef = useRef(project);
@@ -1256,7 +1257,6 @@ export const MechanismFoundry = ({
       recommendation: mechanism.recommendation ?? "Fit path",
     });
   };
-  const setFoundryPhaseAndClock = (phase: number) => {
   /** A guide's own sizes and place, on the path it drives, so the project changes too and Undo takes it back. */
   const restartFromGuide = () => {
     const start = lessonStartMechanism(project, foundry.type);
@@ -1278,6 +1278,7 @@ export const MechanismFoundry = ({
       outputs: foundry.outputs,
     });
   };
+  const setFoundryPhaseAndClock = (phase: number) => {
     playbackClock.setPhase(phase);
     setFoundryPhase(phase);
   };
@@ -1302,7 +1303,7 @@ export const MechanismFoundry = ({
       setFoundryDraft(candidate);
       return;
     }
-    setPathFitJobError(false);
+    setPathFitJobError(undefined);
     setPathFitBusy(true);
     pathFitClient.request(
       createMechanismFitJobInput(project, candidate, "path", selectedPath.id),
@@ -1321,9 +1322,9 @@ export const MechanismFoundry = ({
             }
           });
         },
-        failed: () => {
+        failed: ({ message }) => {
           setPathFitBusy(false);
-          setPathFitJobError(true);
+          setPathFitJobError(message === NO_CONNECTION ? NO_CONNECTION : "Fit failed. Try again.");
         },
       },
     );
@@ -1419,8 +1420,8 @@ export const MechanismFoundry = ({
   };
   const selectFoundryPreset = (presetId: string) => {
     setSelectedOutputTraceId(null);
-    const preset = FOUNDRY_PRESETS[presetId];
     if (presetId === "balanced") { if (!restartFromGuide()) useDefaultSizes(); return; }
+    const preset = FOUNDRY_PRESETS[presetId];
     const { label: _label, ...updates } = preset;
     const next = {
       ...foundry,

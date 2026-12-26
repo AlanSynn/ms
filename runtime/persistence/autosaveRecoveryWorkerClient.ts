@@ -7,7 +7,9 @@ import {
   nextTransactionId,
   type AutosaveStorage,
 } from "../../utils/projectAutosaveFormat";
+import { workerOrHere } from "../workerOrHere";
 import {
+  answerAutosaveRecovery,
   recoveryAfterMutationFailure,
   recoveryFromStorageReadError,
   type AutosaveProjectReadResult,
@@ -56,11 +58,11 @@ export type AutosaveRecoveryFrameScheduler = {
   cancelFrame: (handle: number) => void;
 };
 
-const browserWorkerFactory: AutosaveRecoveryWorkerFactory = () =>
+const browserWorkerFactory: AutosaveRecoveryWorkerFactory = () => workerOrHere(
   new Worker(new URL("../../workers/autosaveRecoveryWorker.ts", import.meta.url), {
     type: "module",
     name: "motionsmith-autosave-recovery",
-  }) as unknown as AutosaveRecoveryWorkerPort;
+  }), async () => answerAutosaveRecovery);
 
 const browserFrameScheduler: AutosaveRecoveryFrameScheduler = {
   requestFrame: (callback) => requestAnimationFrame(callback),

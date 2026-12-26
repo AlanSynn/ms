@@ -12,6 +12,7 @@ import {
 } from '../../utils/optimizer';
 import { createRecommendationRandom } from '../recommendations/mechanismRecommendationJob';
 import { fitMechanismInWorkerJob } from '../fitting/mechanismFitJob';
+import type { Job } from '../workerOrHere';
 import type { MechanismOptimizerJobInput } from './mechanismOptimizerJobInput';
 
 export {
@@ -123,4 +124,31 @@ export const runMechanismOptimizerJob = (
     ),
     score: bestScore,
   };
+};
+
+/** Answers one request, in the worker or in the app itself (`runtime/workerOrHere.ts`). */
+export const answerMechanismOptimizer: Job<MechanismOptimizerWorkerRequest, MechanismOptimizerWorkerResponse> = (data, post) => {
+  try {
+    const result = runMechanismOptimizerJob(data.input, (progress) => {
+      post({
+        type: 'progress',
+        generationId: data.generationId,
+        inputFingerprint: data.input.inputFingerprint,
+        progress,
+      });
+    });
+    post({
+      type: 'result',
+      generationId: data.generationId,
+      inputFingerprint: data.input.inputFingerprint,
+      result,
+    });
+  } catch (error) {
+    post({
+      type: 'error',
+      generationId: data.generationId,
+      inputFingerprint: data.input.inputFingerprint,
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
 };
