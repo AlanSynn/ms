@@ -139,6 +139,18 @@ Each crop was inspected in What's new at 1366 × 768 and at 390 × 844. The star
 
 The class space gained more (today's link, the read-only View, deleting one project), but What's new is one archive for every build, and a build without the class space contains none of it, so the entry leaves those out.
 
+## v0.0.23 release-note captures
+
+The `keep-working-v1` entry has three highlights. Each image is a real crop from the local v0.0.23 production preview in Chromium 149.0.7827.55 at 1366 × 768 and DPR 2, captured with Playwright, which cut the connection and imported the photo first.
+
+- `no-connection-v1.png` (800 × 400): the notice in the place of Find a feature, CSS (483, 288), 400 × 200. The Waving arm guide was open, and the site stopped answering before the panel had loaded.
+- `large-photo-v1.png` (600 × 352): an imported photo beside the head on the canvas, CSS (640, 118), 300 × 176. The paper owl was drawn for the capture as a 4032 × 3024 JPEG stored on its side, the way a phone stores a portrait photo, and imported as `IMG_20261226_140312.jpg`.
+- `guide-sizes-v1.png` (1000 × 128): Play and Reset under the Foundry canvas of the Spin gears guide, CSS (453, 666), 500 × 64.
+
+Each crop was inspected in What's new at 1366 × 768 and at 390 × 844. The startup announcement shows them at 500 × 160, 500 × 160, and 500 × 66 CSS pixels, and the narrow layout at 314 × 158, 314 × 160, and 314 × 42. Text stays readable, and each sentence, alt text, and pictured state agree. Show me led to Import object on Character and to the mechanism gallery in Foundry. The first highlight has no destination: it tells what happens by itself.
+
+Every image in the archive now states its size (`size` in `utils/releaseNotes.ts`), so the page holds its place while it loads. Without it the images above grew late, and End stopped short of the last note.
+
 ## Capture implementation and limits
 
 The synchronous freeze copies the visible app before the panel mounts or a transient warning disappears. The raster encoder loads on demand. Existing renderer callbacks redraw their current scene/camera into the same WebGL canvas before copying its pixels; they do not change camera, playback, selection, paths, or mechanism parameters. DOM/SVG controls, clipped panes, visible warnings, and designated masked fields are captured without changing live values. A final scene-integrity check rejects missing/displaced scene evidence.

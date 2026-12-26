@@ -64,6 +64,9 @@ assert.deepEqual(releaseNotesForVersion('0.0.21'), releaseNotesForVersion('0.0.2
 assert.equal(releaseNoteForVersion('0.0.22')?.id, 'lesson-start-v1');
 assert.deepEqual(releaseNotesForVersion('0.0.22').slice(1), releaseNotesForVersion('0.0.21'),
   'the lesson start release adds to the archive and keeps every published entry');
+assert.equal(releaseNoteForVersion('0.0.23')?.id, 'keep-working-v1');
+assert.deepEqual(releaseNotesForVersion('0.0.23').slice(1), releaseNotesForVersion('0.0.22'),
+  'the lost connection release adds to the archive and keeps every published entry');
 assert.deepEqual(releaseNotesForVersion('0.0.13'), [], 'future updates are not shown in older builds');
 assert.deepEqual(releaseNotesForVersion('invalid'), []);
 const fixture = (id: string, version: string): ReleaseNote => ({
@@ -121,6 +124,8 @@ for (const entry of RELEASE_NOTES) {
     assert(imageBytes.byteLength > 0, `${key} image file is not empty`);
     assert.deepEqual([...imageBytes.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10],
       `${key} image is a PNG`);
+    assert.deepEqual([imageBytes.readUInt32BE(16), imageBytes.readUInt32BE(20)], highlight.image.size,
+      `${key} image holds its own place, so the history does not move while it loads`);
   }
 }
 const releaseNotePolicy = [
