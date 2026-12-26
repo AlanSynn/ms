@@ -791,7 +791,7 @@ assert(playwrightConfigText.includes('Number.isInteger'), 'browser worker overri
 assert(playwrightConfigText.includes('PLAYWRIGHT_SERVER') && playwrightConfigText.includes('preview'), 'browser tests can run against production preview without Vite HMR noise');
 assert(playwrightConfigText.includes('reuseExistingServer: false'), 'browser tests never reuse an unrelated process occupying the preview port');
 assert(playwrightConfigText.includes('delete process.env.NO_COLOR') && playwrightConfigText.includes('env -u NO_COLOR'), 'Playwright normalizes conflicting FORCE_COLOR/NO_COLOR env to avoid worker/webserver warning spam');
-assert.equal(packageJson.version, '0.0.23', 'the lost connection release advances without moving existing release tags');
+assert.equal(packageJson.version, '0.0.24', 'the release that repairs the unit test list advances without moving existing release tags');
 assert.equal(tauriConfig.version, packageJson.version, 'Tauri config version stays aligned with package.json');
 assert(viteConfigText.includes('__APP_VERSION__') && viteConfigText.includes('packageVersion'), 'Vite exposes package.json version to the browser UI');
 assert.deepEqual(tauriConfig.bundle.icon, ['icons/icon.png', 'icons/icon.ico', 'icons/icon.icns'], 'Tauri bundle references the tracked MotionCraft png, ico, and icns icons');
@@ -802,6 +802,9 @@ assert.equal(packageJson.scripts['test:contracts'], 'bun tests/project-contract.
 assert.equal(packageJson.scripts['test:kits'], 'bun tests/kit-definition.test.ts && bun tests/kit-catalog.test.ts && bun tests/kit-build.test.ts && bun tests/kit-persistence.test.ts && bun tests/kit-recommendations.test.ts && bun tests/kit-sheet.test.ts && bun tests/kit-startup.test.ts && bun tests/kit-teacher.test.ts', 'the kit definition, catalog, kit build, kit persistence, kit recommendation, kit sheet, kit startup split, and teacher kit suites run with the contracts');
 assert.equal(packageJson.scripts['test:class'], 'bun tests/class-worker.test.ts && bun tests/class-sync.test.ts && bun tests/class-links.test.ts && bun tests/class-cards.test.ts && bun tests/class-policies.test.ts', 'the class space Worker, sync engine, group cards and lesson links, teacher page file, and teacher terms and privacy notice suites run with the contracts');
 assert.equal(packageJson.scripts['test:all'], 'bun scripts/run-unit-tests.mjs', 'release verification uses the checked deterministic unit-test manifest');
+assert.deepEqual([...readFileSync(join(process.cwd(), 'scripts', 'run-unit-tests.mjs'), 'utf8').matchAll(/^ {2}'([\w.-]+\.test\.ts)',$/gm)].map(match => match[1]),
+  readdirSync(join(process.cwd(), 'tests')).filter(name => name.endsWith('.test.ts')).sort(),
+  'the unit-test manifest names every file in order; only the tag workflow runs it, so a pull request must find a stale one');
 assert(appMechanismActionsHookText.includes('ahead(() => import("../utils/exporter"))') && !appMechanismActionsHookText.includes('from "../utils/exporter"'), 'mechanism SVG/DXF serializers stay out of startup and load ahead, so an export needs no connection');
 assert.equal(packageJson.scripts['test:bundle-budget'], 'bun scripts/check-browser-bundle.mjs', 'bundle budget runs from the checked production dist');
 assert(viteConfigText.includes('groups: [{ name: startupChunk(), includeDependenciesRecursively: false }]') && bundleBudgetSource.includes('!report.startupOrder.passed'), 'startup code App shares with lazy stages loads as one chunk, outside the boot entry, and the bundle budget fails if startup chunks import each other in a cycle');

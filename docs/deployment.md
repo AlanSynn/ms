@@ -41,6 +41,7 @@ The workflow verifies `v$VERSION == package.json.version`, runs the complete che
 Before a teacher-facing web release:
 
 - Tag must be `v<package.json version>`; the workflow must reject mismatched tags.
+- `bun run test:all` must pass on the commit before it gets the tag. Pull requests run only the contracts, and the tag workflow stops at the first failing test. A tag whose workflow failed stays where it is; the repair gets the next version.
 - Build must use `VITE_BASE_PATH=/ms/` for `https://alansynn.com/ms/` (landing page) and `https://alansynn.com/ms/app/` (app).
 - `bun run test:no-image-recognition` must pass; no ONNX model, ORT/WASM recognition runtime, inference worker, or cache worker may exist in `dist/`.
 - Opening Foundry must not request the optional Rapier chunk; only the explicit `Push` diagnostic may load it.
