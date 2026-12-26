@@ -245,3 +245,19 @@ test('missing character and missing path reveal prerequisites without manufactur
   await expect(page.getByTestId('status-bar')).toContainText('Draw path first');
   expect((await snapshot(page)).project).toEqual(withoutPath.project);
 });
+
+test('the header looks the same on a later visit, before any support panel has opened', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await openApp(page);
+  const look = () => page.locator('.support-entry').evaluateAll(entries => entries.map(entry => {
+    const { width, height } = entry.getBoundingClientRect(), style = getComputedStyle(entry);
+    return [Math.round(height), entry.textContent?.startsWith("What's new") ? 'may lose its New mark' : Math.round(width), style.backgroundColor, style.borderTopStyle, style.fontWeight, style.color];
+  }));
+  // The first visit announced What's new, whose panel brings its own styles.
+  const first = await look();
+  expect(first).toHaveLength(3);
+  await page.reload();
+  await expect(page.locator('#boot-loader')).toHaveCount(0, { timeout: 180_000 });
+  await expect(page.locator('.support-entry')).toHaveCount(3);
+  expect(await look()).toEqual(first);
+});

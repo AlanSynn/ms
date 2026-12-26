@@ -530,6 +530,25 @@
       .command-bar summary { list-style: none; border-radius: var(--ms-radius-md); padding: .4rem .6rem; cursor: pointer; transition: background-color var(--ms-duration) var(--ms-ease), color var(--ms-duration) var(--ms-ease); }
       .command-bar summary::-webkit-details-marker { display: none; }
       .command-bar details[open] summary, .command-bar summary:hover { background: var(--ms-bg-strong); color: var(--ms-text); }
+      .support-entries { display: flex; align-items: center; gap: .125rem; border-left: 1px solid var(--ms-line); padding-left: .5rem; margin-left: .375rem; }
+      .support-entry { display: inline-flex; align-items: center; gap: .35rem; border: 1px solid transparent; border-radius: var(--ms-radius-md); padding: .4rem .6rem; background: transparent; color: var(--ms-text-soft); font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background-color var(--ms-duration) var(--ms-ease), color var(--ms-duration) var(--ms-ease), border-color var(--ms-duration) var(--ms-ease); }
+      .support-entry:hover { color: var(--ms-text); background: var(--ms-bg-strong); }
+      .support-find { border-color: var(--ms-line-control); background: var(--ms-bg); color: var(--ms-text); }
+      .support-find:hover { border-color: var(--ms-text-soft); background: var(--ms-bg-soft); }
+      .support-new { border-radius: 999px; padding: .1rem .4rem; background: var(--ms-accent); color: #fff; font-size: var(--ms-text-xs); font-weight: 700; line-height: 1.2; }
+      .support-entry:focus-visible { outline: 2px solid var(--ms-accent); outline-offset: 2px; }
+      @media (min-width: 901px) and (max-width: 1180px) {
+        /* No room for the stage chip beside the menus: it is hidden from sight only (the .sr-only pattern), so it stays the
+           page's stage heading for screen readers. */
+        .app-header .current-stage-title { position: absolute; width: 1px; height: 1px; min-height: 0; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+        .command-bar { gap: .1rem; }
+        .command-bar summary, .support-entry { padding-inline: .42rem; }
+      }
+      @media (max-width: 900px) {
+        .command-bar { flex-wrap: wrap; justify-content: flex-start; }
+        .support-entries { margin-left: 0; }
+      }
+      @media (prefers-reduced-motion: reduce) { .support-entry { transition: none; } }
       .command-menu { position: absolute; right: 0; top: calc(100% + .375rem); z-index: 20; min-width: 15rem; border: 1px solid var(--ms-line); border-radius: var(--ms-radius-lg); background: var(--ms-bg); box-shadow: var(--ms-shadow-float); padding: .3rem; display: grid; gap: .125rem; }
       .command-menu button { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.25rem; border-radius: var(--ms-radius-sm); background: transparent; color: var(--ms-text); padding: .4rem .6rem; text-align: left; font-size: var(--ms-text-base); font-weight: 500; }
       .command-menu button:hover { background: var(--ms-bg-strong); }
