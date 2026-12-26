@@ -443,3 +443,12 @@ The opt-in class space (`docs/class-space.md`) adds no colors and no tokens: it 
 - **Don't** show internal ids, hashes, or file paths in student-facing panes (keep them in data attributes and exports).
 - **Don't** introduce a second action color, color a pane, button, or heading with a step tile, or let candy part colors into the chrome. Canvas colors stay on the canvas; the one exception is a part's own color as the small swatch beside its name in the part list, so students can match the list to the canvas.
 - **Don't** give Hinge Yellow or Path Violet another job; besides paths, violet marks only what traces a path (the 2D output link, the end effector, and the playhead) and the Path step tile.
+
+### Five website studies
+
+The optional entrances at `studies/` share MotionCraft's type, action color, touch targets and print files.
+Their opening illustration is a canvas. It can fill the screen, use the part colors and respond to touch.
+Paper cutouts use the actual print outlines. The tiger is a character illustration, and the strobe drawing is a
+figure made from guide samples. The contact sheet uses only the approved study photographs. Ink can serve as the
+background of a figure with white labels. Keep an equivalent button or slider for a drag and stop motion when
+the figure leaves view. The comparison page can switch designs without storing a preference.

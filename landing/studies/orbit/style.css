@@ -1,0 +1,23 @@
+.orbit {display:grid;min-height:calc(100svh - var(--header)); grid-template-columns:41% 59%;align-items:center;position:relative;overflow:hidden;background:var(--ms-accent-soft);padding:0 0 0 6vw}
+.sun-copy {padding-block:2rem;position:relative;z-index:1}
+.orbit h1 {font: bold clamp(3rem,7.5vw,11rem)/.96 Georgia,serif; letter-spacing:-.085em; margin:0 0 1.5rem -.04em}
+.sun-copy p {font-size:clamp(1.25rem,1.9vw,2.5rem);max-width:26ch;line-height:1.24;margin:0}
+.sun-input {display:grid;align-items:center;max-width:min(90%,24rem);padding-block:1.5rem; font-variant-numeric:tabular-nums}
+.sun-input input {width:100%;accent-color:var(--ms-accent);height:44px;cursor:pointer;margin:0}
+.sun-input output {font-size:1.05rem}
+.sun-input select {appearance:auto; background:transparent; border:none; font:inherit; color:var(--ms-accent-strong);min-height:44px; cursor:pointer}
+.sun-input label {font-size:1.25rem;font-weight:700}
+.sun-art {width:100%; align-self:end}
+.garden {display:block; width:100%; overflow:visible; user-select:none}
+.garden g:has(>#sun),.garden g:has(>#flower),#flower {cursor:grab;touch-action:none}
+.orbit::after {content:"";position:absolute;bottom:0;left:0;width:50%;height:4vw;background:currentColor;clip-path:polygon(0 50%,100% 100%,0 100%)}
+@media (max-width:48rem) {
+  .orbit {grid-template-columns:100%;padding:0;align-content:space-between}
+  .sun-copy {padding:2rem 6vw 1rem}
+  .orbit h1 {font-size:15.2vw;margin-bottom:1rem}
+  .sun-copy p {font-size:1.14rem; max-width:34ch}
+  .sun-input {padding-block:.5rem 1rem; max-width:none}
+  .sun-input label,.sun-input output {font-size:1rem}
+  .sun-art {width:min(111%,60svh); justify-self:center}
+  .orbit::after {display:none}
+}

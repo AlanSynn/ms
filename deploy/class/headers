@@ -45,3 +45,9 @@
 
 /app/version.json
   Cache-Control: no-store
+
+/studies/*
+  Cache-Control: public, no-cache, no-transform
+
+/class/studies/*
+  Cache-Control: public, no-cache, no-transform
