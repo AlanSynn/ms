@@ -1,0 +1,71 @@
+# Architecture
+
+What a student sees moving, what the printer cuts and what the build steps show all come from the same data, so they
+cannot disagree:
+
+`ProjectState` → computed models → canvas, print files, build steps
+
+- **`ProjectState` is the only saved truth** (`types.ts`, `utils/project.ts`). Camera, hover, playback and open panels are
+  not in it. Views, physics and exports only read it. It changes through commands that Undo can take back.
+- **Computing lives in `utils/`,** in plain functions without React. A component shows and asks, and has no rule of its
+  own about mechanisms, sizes or fabrication.
+- **Foundry, Design, Blueprint and Assembly share** the sizes (`utils/fabricationContract.ts`), the layers
+  (`utils/fabricationStackModel.ts`) and the motion (`utils/kinematics.ts`). The kinematics decide how a mechanism moves.
+  The physics engine only checks contact, and it is fetched when someone presses Push. Foundry works on a copy of the
+  project's mechanism, and the two never show different sizes: that would be a wrong cut sheet.
+- **Code that opens after the start can fail to arrive,** because the connection dropped or a release replaced the file.
+  `components/ui/part.tsx`, `runtime/onDemand.ts` and `runtime/workerOrHere.ts` handle that, so never use a bare
+  `lazy()`, `import()` or `new Worker()`. `docs/classroom-return-ux.md` says what a student sees then. There is no service
+  worker: a new release announces itself through `version.json`.
+
+| Folder | What is in it |
+|---|---|
+| `utils/` | the computing: project, mechanisms, fabrication, kits, commands, help |
+| `runtime/` | the browser's side: storage, versions, connection, gestures, and the jobs of the workers |
+| `workers/*.ts` | one small file for each browser worker, which runs its job from `runtime/` |
+| `components/stages/` | one folder for each step, with `shell/`, `ui/`, `support/` and `classSpace/` beside them |
+| `hooks/`, `App.tsx` | the wiring: `useMotionCraftAppController.ts` connects state, commands and steps |
+| `landing/`, `class/` | the pages for teachers: the home page, and the class space with its policies |
+| `workers/class/`, `workers/feedback/` | the two Cloudflare Workers, which share their protocols with the app in `shared/` |
+| `fabrication/` | the generator of the printable parts. Its output is never edited by hand |
+
+## Adding something
+
+| What | Where |
+|---|---|
+| a guide | `CLASSROOM_LESSONS` in `utils/project.ts` and its picture in `EXAMPLE_IMAGES` in `landing/content.ts`. The home page, the lesson link and the teacher page follow |
+| a question set | `CLASSROOM_ASSESSMENT_BUNDLES` in `utils/classroomContent.ts` |
+| a kit | `utils/kitCatalog.ts`; `docs/kit-pilot.md` says when it counts as tested |
+| a command, menu entry or shortcut | `utils/appCommands.ts` and `utils/appCommandHandlers.ts`. `utils/featureDestinations.ts` makes it findable |
+| help | `utils/contextHelp.ts` |
+| a field in the project | `types.ts`, and a default for old files in `migrateProjectSnapshot`, which drops every field it does not read. A setting that changes the design also goes into `AUTHORED_SETTINGS` in `runtime/versions/versionPolicy.ts` |
+| a change that Undo takes back | an action in `applyProjectAction` in `utils/project.ts` |
+| a way to bring in a picture | through `runtime/import/importedPicture.ts`, which removes place, date and camera |
+| something in the class space | `shared/classProtocol.ts`, `workers/class/` with a new migration, and `docs/class-space.md`. If it keeps something new: `class/policies.ts`, `class/schools.ts` and `TEACHER_TERMS_VERSION` |
+| a page of the class site | also its rule in `deploy/class/headers` |
+| a note in What's new | `docs/student-support.md` |
+| a unit test | its name in `scripts/run-unit-tests.mjs`, and in `test:contracts` in `package.json` if every pull request should run it |
+| a mechanism | see below |
+
+**A mechanism** starts with its name in `MechanismType` in `types.ts`. The compiler then points to the tables that need
+it: words, recipe, outputs, classroom examples and the count of its parts. It does not find the rest. About 28 more files
+for motion, sizes, physics and drawing branch on the type by hand, and `rg -l gear_linkage` lists them. Students see it
+once it is in `ENABLED_MECHANISM_TYPES` in `utils/mechanismTemplates.ts`; a type that is not there still opens in old
+projects.
+
+## Keeping it easy to change
+
+- **Extend what is there before you add a second one.** Every kind of thing has one place, and the table above names it.
+- **Add no layer for a single use:** no interface, factory or option before the second use exists. A new package has to be
+  worth its download in a school.
+- **Move code and change behavior in separate commits,** so that a move can be checked by its unchanged output.
+- **Test what the code does.** `tests/project-contract.test.ts` still has hundreds of checks that a file contains a certain
+  text. They fail on harmless changes and pass on broken ones. When one is in your way, replace it with a test that runs
+  the code.
+- **Do nothing heavy in a frame, a drag or a render:** no copy of the project, no new scene, no new geometry for parts
+  that did not change. School computers are slow.
+- **The start is full.** It is within 3% of its limit in `scripts/check-browser-bundle.mjs`, so a new feature loads later.
+
+Hard to change today, so take a piece out whenever you work there: the branches on the mechanism type,
+`components/stages/foundry/ThreeFoundryPreview.tsx` (2,800 lines), `utils/project.ts` (2,260),
+`components/stages/foundry/MechanismFoundry.tsx` (1,590) and `tests/project-contract.test.ts`.

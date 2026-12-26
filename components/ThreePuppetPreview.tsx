@@ -887,7 +887,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   const physicsKernelRuntime = 'deferred-to-foundry';
   const physicsKernelVersion = 'pending';
   const physicsKernelError = 'none';
-  // AGENTS.md section 4: the locked 2.5D camera is the main authoring view; 3D only unlocks orbit and inspection.
+  // UI.md: the locked 2.5D camera is the main authoring view; 3D only unlocks orbit and inspection.
   const [cameraPreset, setCameraPreset] = useState<Viewer3DCameraPreset>(() => initialCameraPreset ?? 'front');
   const [cameraOrbit, setCameraOrbit] = useState(() => cameraOrbitFromPreset(initialCameraPreset ?? 'front'));
   const cameraPresetRef = useRef(cameraPreset);

@@ -1,9 +1,8 @@
 # Kit pilot
 
-Status: pilot, on by default; not bench-tested
-Last refreshed: 2026-12-21
+A pilot: on by default, and not tested on a bench.
 
-A design can be built with a classroom kit instead of MotionCraft's printed card parts: LEGO® Technic, DazzLinks cardboard beams, or a kit a teacher describes with New kit…. This file says what the code does; the plan and its decisions are on the owner's private planning page.
+A design can be built with a classroom kit instead of MotionCraft's printed card parts: LEGO® Technic, DazzLinks cardboard beams, or a kit a teacher describes with New kit….
 
 ## Switch
 

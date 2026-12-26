@@ -126,8 +126,8 @@ const projectorLuminanceRatio = (a: string, b: string) => {
   return Math.max(ya, yb) / Math.min(ya, yb);
 };
 
-// DESIGN.md and index.html carry the same values as utils/sceneColors.ts.
-const design = readFileSync('DESIGN.md', 'utf8');
+// docs/DESIGN.md and index.html carry the same values as utils/sceneColors.ts.
+const design = readFileSync('docs/DESIGN.md', 'utf8');
 const designColor = (name: string) => {
   const value = design.match(new RegExp(`\\n  ${name}: "(#[0-9a-f]{6})"`))?.[1];
   assert(value, `DESIGN.md documents the ${name} color`);

@@ -48,5 +48,5 @@ Tinkercad solves the same problem with classrooms that need no student email: a 
 ## Consequences
 
 - The owner becomes an operator: Google OAuth client, allowlist, secrets, routes, free-tier watch, and incident response ([operations](../class-space.md#operations)).
-- AGENTS.md carries the exception and its limits, and tests lock them: no roster, analytics, dashboard, gallery, or realtime co-editing.
+- `RULES.md` carries the exception and its limits: no roster, analytics, dashboard, gallery, or realtime co-editing.
 - Builds without `VITE_CLASS_SPACE=1`, including Tauri and the default CI build, contain none of the class space, so their behaviour and bundle budgets stay as they were.

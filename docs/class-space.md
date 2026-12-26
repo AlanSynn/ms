@@ -1,6 +1,6 @@
 # Class space
 
-Status: active, deployed at `https://motioncraft.org/` since 2026-12-21, with Google sign-in since 2026-12-22. Owner decisions 2026-12-18 ([ADR](adr/2026-12-18-class-space.md)), 2026-12-19, public sign-up and the site at `https://motioncraft.org/` ([ADR](adr/2026-12-19-public-class-space.md)), and 2026-12-25, lesson links ([ADR](adr/2026-12-25-lesson-links.md)).
+Live at `https://motioncraft.org/` since 2026-12-21, with Google sign-in since 2026-12-22. The decisions behind it: [the class space](adr/2026-12-18-class-space.md), [public sign-up](adr/2026-12-19-public-class-space.md) and [lesson links](adr/2026-12-25-lesson-links.md). What is not yet tried on real devices is in `HYPOTHESIS.md`.
 
 A teacher opens a class space so that a student group can continue one project on any device: when a member is absent, at home, or on a tablet. The class space is opt-in. A build without `VITE_CLASS_SPACE=1` contains none of it. A device that never joined a group or signed in as a teacher makes no class request. A teacher who never opens a class space keeps the account-free, file-first flow in [Classroom return](classroom-return-ux.md). The class space is a public service: any teacher signs up by signing in with Google, which accepts the teacher terms and privacy notice.
 
@@ -176,7 +176,7 @@ The API base is `<site base>api` (`/api` on motioncraft.org). Bodies are JSON un
 
 ## Lesson links
 
-A group card names the group; a link names today's lesson ([ADR](adr/2026-12-25-lesson-links.md)). AGENTS.md holds the rule; this section says how the app keeps it.
+A group card names the group; a link names today's lesson ([ADR](adr/2026-12-25-lesson-links.md)). Nothing replaces a student's work without asking (`RULES.md`); this section says how the app keeps that.
 
 | Address | Opens |
 | --- | --- |
@@ -339,7 +339,7 @@ Estimates, not measurements. A **busy lesson** is 8 groups saving once a minute 
 - **Paid for public use.** The account is on Workers Paid (owner, 2026-12-19). The included rows cover about 500 busy lessons a day. One teacher at the daily limit adds at most about $0.27 a day: about 180,000 rows ($0.18) and 20,000 R2 writes ($0.09). Paid also lifts the 10 ms CPU limit, which the heaviest request (hashing an 8 MiB image: 3.7 ms in Bun on an Apple M1 Pro, measured 2026-12-18) comes close to.
 - One cleanup run makes at most `CLEANUP_CALLS` D1 queries and R2 calls together: 400 in `cloudflare.config.ts`, under Workers Paid's 1,000 per invocation, and 40 when the variable is unset, under the Free plan's 50. It can rise to 900 if the cleanup falls behind. The tests check the budget on a full class, on a run with nothing due (5 calls or fewer), and on a class that takes several runs with a budget of 6.
 - The account already has an R2 subscription, so usage beyond the free allowance is billed. Set budget alerts before launch.
-- One D1 database holds at most 10 GB, and Cloudflare does not raise that limit; it also runs one query at a time. Thinning leaves about one automatic version per six hours of a group project's work once it is a week old, so this is far off, but the weekly usage check watches the database size and how often it returns `overloaded`. Past about 5 GB, or when the database is busy most of a school day, plan to spread classes over several D1 databases, which changes the one-database rule (AGENTS.md).
+- One D1 database holds at most 10 GB, and Cloudflare does not raise that limit; it also runs one query at a time. Thinning leaves about one automatic version per six hours of a group project's work once it is a week old, so this is far off, but the weekly usage check watches the database size and how often it returns `overloaded`. Past about 5 GB, or when the database is busy most of a school day, plan to spread classes over several D1 databases, which changes the decision for one database ([ADR](adr/2026-12-18-class-space.md)).
 
 ## Operations
 
@@ -370,7 +370,7 @@ Owner setup, once. Run every command from `workers/class/` with the cf CLI the r
    - `domains` in `cloudflare.config.ts` is the Worker's whole list of custom domains: a deploy removes any custom domain the list does not name.
    - A change to the teacher terms ships with its Worker, so the two never disagree; a teacher page still open from before sends the old version and is asked to sign in again.
 7. Make `hello@motioncraft.org`, the private contact address on the static pages, and `admin@motioncraft.org`, the developer contact in Google Auth Platform, reach the operator with Cloudflare Email Routing, and send `www.motioncraft.org` to `https://motioncraft.org/` with a redirect rule.
-8. Allow `https://motioncraft.org` in the live feedback Worker's `ALLOWED_ORIGINS` (`workers/feedback/cloudflare.config.ts` already lists it) with `bun scripts/cloudflare-feedback-origin.mjs https://motioncraft.org`, the same guarded settings change as for `motionsmith.org` ([Cloudflare site](cloudflare-site.md)), so Send works from the class space site.
+8. Allow `https://motioncraft.org` in the live feedback Worker's `ALLOWED_ORIGINS` (`workers/feedback/cloudflare.config.ts` already lists it) with `bun scripts/cloudflare-feedback-origin.mjs https://motioncraft.org`, the same guarded settings change as for `motionsmith.org`, so Send works from the class space site.
 9. Smoke-check the site: open the teacher terms and privacy notice, sign in, create a class, add a group, print its card, join from two browsers, save, conflict, restore, and Delete account with a test Google account.
 10. The account is on Workers Paid (Cost). Raise `CLEANUP_CALLS` in `cloudflare.config.ts` toward 900 if the cleanup falls behind. Set Cloudflare budget alerts, and check D1, Worker, and R2 usage weekly.
 
@@ -424,107 +424,3 @@ Suspension ends the account's sessions, so lifting it never brings back a sessio
   - `tests/browser/class-space.spec.ts`: two browser contexts are two devices of one group, first with a plain card, then with start cards and today's link;
   - `tests/browser/class-teacher.spec.ts`: the teacher page, signed in with the seed's session.
   - Each run creates its own group or class, so runs can repeat in parallel. The default browser suite runs both files' absence checks against a build without the flag.
-
-## Verification record
-
-Filled in as checks run; see the commit trailers for exact commands and results.
-
-- 2026-12-18, Worker suite (in-memory D1 and R2): guards, Google sign-in with a fake token endpoint (state, nonce, PKCE, audience, issuer, expiry, verified email, allowlist), classes, groups, cards, joins, access between groups and teachers, images, compare-and-swap saves (two concurrent saves from one head: exactly one wins), forks, leases, restore, share scopes, revocation and expiry, new cards, sign-out, archive, a rotated secret, limits, thinning, and deletion. Passed.
-- 2026-12-18, workerd (Wrangler 4.112.0 `dev --local`, local D1 and R2): the same flow end to end over HTTP, including multipart commits, `json_each`, the compare-and-swap batch under a real race, the card box, and the hourly cleanup purging a deleted class to zero rows and zero objects in three runs. Passed. Wall time per request was 2 to 16 ms on an M1 Pro, which is not Cloudflare CPU time.
-- 2026-12-18, app sync engine (`tests/class-sync.test.ts`: the real Worker over in-memory D1 and R2, several simulated devices): join, Save to group, leases, a race with a fork and both choices, resume, offline retries, a new card, images, step and hidden saves, share links, closing a project (last change first, then the lease), a declined open, copies, and leave. Passed.
-- 2026-12-18, two devices in Chromium (`bun run test:browser:class`: production preview of a class space build and the local Worker): Group card from Getting Started, a wrong code kept in the field, Save to group, a `#join=` link that fills the card and leaves the address, the editing lease (View only, then Edit anyway), a race (Decide later, Choose, Keep mine), a share link refused without the card and opened with it (Make a copy), no connection (`Saved on this computer`, then `Saved to class`), and Leave group with no class request after a reload. Passed, and passed four times in parallel.
-- 2026-12-18, group card files (`tests/class-cards.test.ts`): seven QR symbols, versions 3 to 10, match libqrencode 4.1.1 module for module; the zip reads back with its CRCs, times, and UTF-8 names; the cards PDF has one card per group on Letter pages, in black only. Passed.
-- 2026-12-18, a cards PDF rendered at 2400 px by macOS Quick Look: both QR codes decode to their exact join addresses with Chromium's BarcodeDetector (a one-off software scan of the printed layout, not a camera).
-- 2026-12-18, teacher page in Chromium (`tests/browser/class-teacher.spec.ts`, same setup):
-  - signed out: the Google sign-in link and a `?signin=` result shown once, with no request to another site;
-  - classes and groups: Create class, Add group with its code, Print cards (a one-page PDF), New card behind a confirmation (Escape changes nothing), Rename, Delete group, Archive and Unarchive, and Delete class;
-  - a group's work: an iPad's save shown with its device, Download of the newest version as a project file, Versions and Restore, Export projects as a zip, Revoke for a share link, and Sign out all devices;
-  - the landing page's Class space link.
-  - Passed; the teacher and two-device flows also passed three times in parallel. At 390 px and 820 px wide the page does not scroll sideways (screenshots checked by eye).
-- 2026-12-19, Worker suite after public sign-up (same in-memory D1 and R2):
-  - sign-in terms (the current version, a newer one from the day before, malformed dates refused, the `#class=` place kept), Delete account, and suspension and its lifting with the Moderation SQL as written above;
-  - the daily save limit: refused before the body is read, restores counted, a stale restore or a lost race counted nothing, a late save counted in the new day;
-  - the project, group, and class limits under concurrent requests, group deletion freeing class bytes, per-upload image objects, and saves racing a deletion or the cleanup;
-  - the cleanup budget (a full class, a run with nothing due in 5 calls or fewer, a budget of 6 over several runs, a purge that keeps failing set aside), IPv6 rate keys by /64, and the query plan of every statement (no full table scan).
-  - Passed. Each of nine deliberate Worker faults (among them dropping the head's image check, one object per image, and counting the limit after the body) and two app faults made a suite fail.
-- 2026-12-19, app sync engine: after a 429 with `retryAfter`, automatic class saves waited until 00:00 UTC while Save now still tried, and the next save landed. Passed.
-- 2026-12-19, workerd (Wrangler 4.112.0 `dev --local`, local D1 and R2), with migrations 0001 and 0002 applied:
-  - a sign-in without the terms, or with a malformed date, went back with `?signin=terms`;
-  - images were stored as per-upload objects and read back through the project and a share link; a version naming an image not stored got `missing_assets`; one of two concurrent saves won;
-  - the day's count was exactly the 7 recorded saves, and an account at 19,999 took one image and was then refused with `retryAfter` for an image and a version; deleting a group took its bytes off the class;
-  - Delete account erased the Google ID, email, and name; the Moderation SQL run with `d1 execute --file` ended the teacher's and the group's sessions and refused the card, and lifting it brought no session back;
-  - four cleanup runs purged a deleted class and a deleted account to zero rows and zero objects.
-  - Passed.
-- 2026-12-19, Chromium (`bun run test:browser:class`): sign-in under the teacher terms, the terms and privacy notice (nothing from another site, fit at 390 px, lead back), Delete account, and the teacher and two-device flows: 7 passed, and the 2 absence checks skip by design in a class space build. `tests/browser/landing.spec.ts`: 23 passed on `/ms/` builds with and without the class space. Bundle budgets passed: core JS 204,571 bytes gzip without the class space and 204,909 with it, of 205,000.
-- 2026-12-19, Cloudflare: D1 `motioncraft-class` created with the Eastern North America hint, and migrations 0001 and 0002 applied remotely (`cf d1 migrations apply`); the remote schema lists the ten tables and sixteen indexes. Nothing else is deployed.
-- 2026-12-19, the class space site for `motioncraft.org`:
-  - `bun run build:class-site` with Bun 1.3.14: 193 files, core JS 204,923 of 205,000 bytes gzip;
-  - `wrangler deploy --dry-run` of `workers/class/wrangler.toml` read the site as its static assets and listed the D1, R2, rate-limit, and variable bindings;
-  - the production configuration in workerd (Wrangler 4.112.0 `dev --local`, local D1 with both migrations): the landing page, the app, the teacher page, and both policy pages answered with their cache headers, `_headers` was not served, `/api/*` ran the Worker and `/ms/api/*` did not, and sign-in redirected to Google with the redirect URI `https://motioncraft.org/api/teacher/callback`;
-  - `bun run test:browser:class` with the operator and contact address on the policy pages: 7 passed, 2 skipped by design.
-  - Passed. Four deliberate faults in the new contracts (the Worker first for every path, an overlapping header rule, a repository variable for the Pages release, a KV binding) each made `tests/project-contract.test.ts` fail.
-- 2026-12-19, the cf CLI 1.2.0 with the Cloudflare Vite plugin 2.2.0, in place of Wrangler (`dist/` held a `/ms/` class space build, which has the same files as the root site build):
-  - `cf deploy --dry-run` in `workers/class/` built the Worker (85.86 KiB, 22.23 KiB gzip) and read all 192 files of `dist/` as its static assets; it listed the D1, R2, rate-limit, and variable bindings, and its Build Output named the ten-minute cron and the custom domain `motioncraft.org`;
-  - the development configuration under `cf dev`, with both migrations applied by `cf d1 migrations apply --local`: the session API answered on both prefixes, sign-in redirected to Google with the local redirect URI, a teacher session seeded with `cf d1 raw --local` was read back, the suspension block of Moderation run with `cf d1 raw --local --sql=` ended it, and the cleanup ran from Local Explorer;
-  - the built production configuration in workerd (`vite preview`, with the 14 rules of `deploy/class/headers` as `_headers`): the landing page, the app, the teacher page, and both policy pages answered with their cache headers, `/_headers` was not served, and `/api/*` ran the Worker while `/ms/api/*` did not;
-  - `cf d1 query` ran a read-only block that starts with a `--` comment against the live database: two statements, two results;
-  - Passed.
-- 2026-12-20 and 2026-12-21, Cloudflare setup for `motioncraft.org`:
-  - the domain registered through Cloudflare Registrar in the same account (2026-12-20, auto-renew on);
-  - Email Routing on, with rules forwarding `hello@motioncraft.org` and `admin@motioncraft.org` to the operator's verified address and the catch-all off; Google's verification codes sent to `hello@motioncraft.org` arrived there;
-  - a DNS TXT record from Google Search Console, which then verified the domain;
-  - `www.motioncraft.org` as a proxied redirect-only record, with a redirect rule to `https://motioncraft.org/` that keeps the path and query, and Always Use HTTPS on;
-  - the feedback relay's `ALLOWED_ORIGINS` gained `https://motioncraft.org` (`bun scripts/cloudflare-feedback-origin.mjs https://motioncraft.org`); a preflight from it got 204 with its exact origin, and a look-alike origin got 403;
-  - a Workers spend alert at $5, beside the account's default budget alert.
-- 2026-12-21, first deploy, from main at e0dabf5:
-  - `bun run build:class-site` with Bun 1.3.14: 169 files, startup core JS 191,761 of 205,000 bytes gzip;
-  - `bunx cf deploy --dry-run`, then `bunx cf deploy --secrets-file` with a new `CLASS_SECRET` and a placeholder `GOOGLE_CLIENT_SECRET` (step 5); the file was deleted afterward. The deploy uploaded the site, attached the custom domain `motioncraft.org`, and registered the ten-minute cron;
-  - over HTTPS: the landing page, `/app/`, the teacher page, and both policy pages answered 200 with their cache headers; `/app/version.json` reported build `e0dabf5c` with `no-store`; `/_headers` and `/ms/api/session` answered 404; `/api/session` answered 503 `not_configured` with `no-store`, `nosniff`, and `noindex`; plain HTTP and `www` answered 301 to the same path on `https://motioncraft.org`;
-  - in Chromium: the landing page loaded nothing from another site, had no sideways scroll at 390 px, and its Open MotionCraft link led to `app/`; the app opened What's new for 0.0.20 and made no class request; the teacher page said "The class space is not set up yet." with no Sign in button; both policy pages opened; `/?lesson=waving-arm` forwarded to `/app/?lesson=waving-arm`.
-  - Passed.
-- 2026-12-21, Google Auth Platform, in the Google Cloud project `motioncraft-org` (step 4):
-  - Branding: the app name, the home page, both policy pages, the authorized domain `motioncraft.org` (verified in Search Console), and the developer contact `admin@motioncraft.org`. The support email is the operator's own address until the `hello@motioncraft.org` Google account passes Google's phone check, so no deploy carries the client ID before then;
-  - Audience: External, In production; Data access: `openid`, `userinfo.email`, and `userinfo.profile`, which the console lists as non-sensitive;
-  - Clients: a Web application client, MotionCraft class space, with the one redirect URI `https://motioncraft.org/api/teacher/callback`. Its client ID is in `cloudflare.config.ts`; its secret went from the downloaded JSON straight into `bunx cf workers secrets update GOOGLE_CLIENT_SECRET --worker motioncraft-class --type secret_text`, and the Worker's secrets now list `CLASS_SECRET` and `GOOGLE_CLIENT_SECRET`. The downloaded JSON stayed on the operator's computer until 2026-12-23, when it was deleted. `/api/session` still answered 503, as the deployed configuration has no client ID.
-- 2026-12-22, Google sign-in, deployed from main at 9cb4605:
-  - the `hello@motioncraft.org` Google account (Use your existing email; the operator did Google's phone check) got the Writer role in `motioncraft-org` and set itself as the user support email. Verify branding passed at once, and Publish branding put the name on the consent screen: Google's account chooser says "to continue to MotionCraft", and its developer info gives the app name MotionCraft and the support email `hello@motioncraft.org`;
-  - `bun run build:class-site` with Bun 1.3.14: 169 files, startup core JS 191,782 of 205,000 bytes gzip. `bunx cf deploy --dry-run` listed `GOOGLE_CLIENT_ID`, then `bunx cf deploy`, with no secrets file, kept both secrets;
-  - over HTTPS: `/app/version.json` reported build `9cb4605b`; `/api/session` answered 200 with no group and no teacher; a login without the current terms went back with `?signin=terms`, and with them it redirected to Google's authorization endpoint with the client ID, the redirect URI `https://motioncraft.org/api/teacher/callback`, the scopes `openid email profile`, an S256 code challenge, a state, a nonce, and `prompt=select_account`;
-  - step 9, signed in as `hello@motioncraft.org` in Chrome: Google's consent screen led back to the teacher page; a class and a group were created; Print cards downloaded a one-card PDF whose QR code decodes to `https://motioncraft.org/app/#join=<code>`;
-  - two devices in Chromium, with a Windows and an iPad user agent: the first joined with the typed code and saved to class. The second joined through the `#join` link, which left the address at once, saw the first device's lease, chose Edit anyway, and saved first. The first device's next save got 409; its dialog said "Table 1 saved on iPad" and "Nothing was lost.", and Keep mine kept its work as a separate version;
-  - the teacher page then showed 2 devices and the last save. Versions listed four, and Restore of the oldest added a fifth, Restored, as the newest. Delete account said "Your teacher account was deleted." and erased the account's email at once. By 02:58 UTC the scheduled cleanup had purged the account, the class, and its 12 stored objects: the database and the bucket were empty again;
-  - Passed.
-- 2026-12-25, lesson links, View, Delete project, imported pictures, and the page for schools (MotionCraft 0.0.22), before the deploy:
-  - all 84 unit test files. New among them: two devices that start one guide at once get one project, a teacher deletes one project with its links and storage, a class save leaves out a link's question set, and an imported PNG, JPEG, or WebP keeps its picture and loses its place, date, and camera;
-  - `bun run build:class-site` with Bun 1.3.14: 182 files, startup core JS 192,887 of 205,000 bytes gzip, and the landing page with its pictures 440,204 of 450,000 bytes;
-  - `bun run test:browser:class`: 9 passed, 2 skipped by design. New among them: a teacher's link opens the group's card and starts one project from two devices; the next class continues it; a shared computer asks before it replaces a backup and never offers another group's work; View, Delete project, the QR dialog, and start cards;
-  - the default browser suite on the production preview without the class space, just before the version number and the What's new entry were added: 240 passed, 34 skipped, and 6 failed as they did before this work (the never-ending "classroom assessment slug" test was left out). With them, the support, landing, and picture specs passed again (56), and `bun run test:tablet` passed (7);
-  - the QR codes in the printed cards PDFs and in the QR dialog, read back with macOS Vision from the rendered files (not a camera);
-  - the terms, the privacy notice, and the page for schools at 1280 and 390 px, and printed on Letter; the built landing page, teacher page, and page for schools asked nothing of another site.
-- 2026-12-25, the live sites (read-only): eight pages on `motioncraft.org`, `alansynn.com/ms/`, and `motionsmith.org` asked nothing of another site and set no cookie, and plain HTTP answered 301 to HTTPS on all three. Cloudflare Web Analytics had been turned off for `alansynn.com/ms/`, and Always Use HTTPS turned on for `motionsmith.org`, earlier that day.
-- 2026-12-26, MotionCraft 0.0.22, deployed from main at b4a87a0 and again at fb28c3c:
-  - `bun run build:class-site` with Bun 1.3.14, `bunx cf deploy --dry-run`, then `bunx cf deploy` with no secrets file: Worker versions `4881e925-3a9d-4a35-b87f-df5a19670afc` and `a29d2894-2fa1-4a77-b098-d7301d021fdc`;
-  - after the first deploy, the new page for schools asked `static.cloudflareinsights.com`: Cloudflare adds its analytics script to a page whose header does not say `no-transform`, and the page had no rule in `deploy/class/headers`. The second deploy added the rules. Since then the site build stops when a page has none, and a contract test names every page;
-  - in Chromium, read-only, on `motioncraft.org`, `motionsmith.org`, and `alansynn.com/ms/`: version 0.0.22, every page, What's new, a lesson link, and every step, with no error and no request to another site. The teacher page offered Google sign-in, and it asks every teacher to accept the terms again (`TEACHER_TERMS_VERSION`);
-  - Passed.
-- 2026-12-26, MotionCraft 0.0.23, lost connection, phone photos, Foundry sizes, and names (no migration, and the terms and the privacy notice unchanged), before the deploy:
-  - all 85 unit test files, and the class site build with Bun 1.3.14: startup core JS 200,425 of 205,000 bytes gzip (192,870 for 0.0.22);
-  - `bun run test:browser:class`: 9 passed, 2 skipped by design; `bun run test:tablet`: 7 passed; a build with kits off: 1 passed, 4 skipped by design;
-  - the default browser suite on the production preview without the class space: 247 passed, 34 skipped, 5 failed as they did before this work (the never-ending "classroom assessment slug" test was left out), and 2 failed because their steps no longer fit: one expected the recommendation code to stay unloaded, one scrolled to a panel that had not loaded. Both were corrected and passed 8 of 8;
-  - every feature used with the site switched off and nothing cached, in Chromium and WebKit: all of them worked except Build PDF, which said `No connection. Try again.` and worked once the site was back;
-  - a 14.6 MB photo of 48 megapixels stored on its side came in upright in about a second in both.
-- 2026-12-26, MotionCraft 0.0.23, deployed from main at e1c6db4, and 0.0.24, deployed from main at 5ad1530:
-  - on the merged 0.0.23 tree, the class space specs and the lost connection test: 12 passed, 2 skipped by design;
-  - `bun run build:class-site` with Bun 1.3.14 (195 files), `bunx cf deploy --dry-run`, then `bunx cf deploy` with no secrets file: Worker versions `7ecac21d-b6c1-486d-b0e3-38750ca90944` and `1b9c588b-d9ce-4ba5-8da1-8794df882c65`;
-  - `alansynn.com/ms/` never served 0.0.23. The workflow of the `v0.0.23` tag stopped before it built anything, because the list of unit tests was out of order. 0.0.24 is the same app with the list in order, and a contract test that pull requests run now reads the list;
-  - in Chromium, read-only, on `motioncraft.org`, `motionsmith.org`, and `alansynn.com/ms/`: version 0.0.24 from one build, every page, What's new, a lesson link, and every step, with no error, no cookie, and no request to another site. The teacher page offered Google sign-in;
-  - `tests/browser/lost-connection.spec.ts` against the three live sites in Chromium: 3 of 3 on each. In WebKit the test cannot run as written: Playwright's offline mode there also stops the page from reading a chosen file, and a clicked button does not take the focus. A local server whose files changed to another build under an open page showed the release case in both browsers: Reload brought the project back, and Foundry opened;
-  - Passed.
-
-Not yet verified:
-- Safari, Firefox, and a real iPad, for the app and the teacher page;
-- a printed group card scanned with a phone or iPad camera;
-- whether Google Classroom keeps `#join=card` at the end of a shared link;
-- a photo straight from a phone or iPad;
-- CPU time on the Free plan;
-- a real class.

@@ -1,9 +1,6 @@
 # Tablet support
 
-Status: active
-Last refreshed: 2026-12-18
-
-Students can use MotionCraft on an iPad in Safari, or from its Home Screen icon, with a finger or an Apple Pencil. It is the same local-first app: saving, Open Project, and the class flow do not change, and nothing is uploaded. This page says what touch does, how it is tested, and what only a real iPad can confirm. `DESIGN.md` ("Touch and tablets") covers sizes and looks; `tests/tablet-support.test.ts` locks the rules below.
+Students can use MotionCraft on an iPad in Safari, or from its Home Screen icon, with a finger or an Apple Pencil. It is the same local-first app: saving, Open Project, and the class flow do not change, and nothing is uploaded. This page says what touch does, how it is tested, and what only a real iPad can confirm. `docs/DESIGN.md` ("Touch and tablets") covers sizes and looks; `tests/tablet-support.test.ts` locks the rules below.
 
 ## What a finger and a pencil do
 

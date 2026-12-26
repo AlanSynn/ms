@@ -1,5 +1,5 @@
 // Foundry edits a copy of the project's mechanism. The two must never disagree: a size put back
-// without a word is a wrong cut sheet (docs/workbench-flow-ux-contract.md).
+// without a word is a wrong cut sheet (ARCHITECTURE.md).
 import { expect, test, type Page } from '@playwright/test';
 
 import { APP_PATH } from './paintingHarness';

@@ -38,7 +38,7 @@ test('retained Three scenes batch the grid and submit one render per camera move
   await openWavingArm(page);
 
   const characterState = page.getByTestId('character-three-puppet-state');
-  // Character opens in the locked 2D view (AGENTS.md section 4); orbit needs the explicit 3D switch.
+  // Character opens in the locked 2D view (UI.md); orbit needs the explicit 3D switch.
   await expect(characterState).toHaveAttribute('data-camera-preset', 'front');
   await page.getByTestId('character-three-puppet-view-3d').click();
   await expect(characterState).toHaveAttribute('data-camera-preset', 'iso');

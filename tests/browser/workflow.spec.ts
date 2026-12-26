@@ -1414,7 +1414,7 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await expect(page.getByTestId('path-three-puppet-canvas')).toBeVisible();
   const pathPuppet = page.getByTestId('path-three-puppet-state');
   await expect(pathPuppet).toHaveAttribute('data-three-renderer', 'webgl');
-  // AGENTS.md section 4: Path opens in the locked 2.5D authoring view; 3D is an explicit inspection switch.
+  // UI.md: Path opens in the locked 2.5D authoring view; 3D is an explicit inspection switch.
   await expect(pathPuppet).toHaveAttribute('data-camera-preset', 'front');
   await expect(page.getByTestId('path-view-2d')).toHaveAttribute('aria-pressed', 'true');
   await expect(pathPuppet).toHaveAttribute('data-layer-paths', 'shown');
