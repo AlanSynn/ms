@@ -18,3 +18,6 @@
 
 /app/version.json
   Cache-Control: no-store
+
+/studies/*
+  Cache-Control: public, no-cache, no-transform

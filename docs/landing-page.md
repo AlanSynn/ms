@@ -61,3 +61,30 @@ The script opens each guide in a fresh browser profile with the current release 
 - `tests/landing-page.test.ts` (in `bun run test` and `test:all`): one primary action, relative addresses and no outside loads, the app's tokens only, sections that alternate Paper and Ground, the classroom study's counts, captions, and quotes, cards that match the offered guides, pictures at their declared sizes with descriptions, kit files whose rows match their contents, the forwarder, and, after a site build, that every address exists and each cut sheet is a one-page Letter PDF.
 - `tests/browser/landing.spec.ts` (CI and the tag release): the landing page opens the app, the classroom photos move and Pause photos, hover, and reduced motion stop them, every download answers with its file type, Open example lands on the guide, journal questions and Copy link reach the app, the page fits 390px with 44px controls, and from 390px to 1440px every row stays whole (example cards in even rows, no header link alone on a row, Open MotionCraft beside the brand) and no line of running text is wider than 36rem. Run it on builds with and without the class space: the class space adds a fourth header link.
 - `bun run test:bundle-budget` reports `landingPage`: the first screen (HTML, icon, font, hero picture) within 180 kB and the whole page within 450 kB.
+
+## Compare five entrances
+
+A site build also serves `studies/`. The selector loads one site at a time. Switching designs keeps the public
+page being compared. Open site takes you to its standalone URL. The production homepage, old links and editor
+stay where they are. A class build adds the corresponding teacher space and policies under
+`class/studies/<design>/`, sharing the existing sign-in and API.
+
+| URL under `studies/` | First action | Question to investigate |
+|---|---|---|
+| `kinetic/` | Turn the tiger's crank, then shorten it | Can students predict the limits of a different wave? |
+| `field/` | Move between photographs of a classroom build | Can teachers anticipate missing materials and roles? |
+| `instrument/` | Scrub the crank with the foot trail visible | Can students locate a slow interval after the marks disappear? |
+| `press/` | Bring the actual print outlines together | Can students match holes on a new pair of pieces? |
+| `orbit/` | Exchange the driving and driven gears | Can students predict direction and speed separately? |
+
+The questions are proposals. Each Research page has its own printable comparison, the record from
+`CLASSROOM_STUDY` and the same reproducible simulation. It exports the two four-bar outputs at 360 input angles
+each, with millimeters measured from the input pivot. No classroom records go into the CSV.
+
+`scripts/build-studies.ts` generates the pages. The guide registry, print layout, gear profiles and solver run at
+build time. The browser gets samples and drawing commands. The tiger uses the guide's proportions with a second
+crank position for comparison. Switching to the editor opens the original guide. The decorated paper and gear
+illustrations also leave the actual downloads unchanged.
+
+Run `bun run test:browser tests/browser/website-studies.spec.ts` to check the controls, class links, and CSV.
+Use the same physical device for any comparison of lesson start time. No event tracking is included.

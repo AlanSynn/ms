@@ -1,0 +1,61 @@
+// Each entrance proposes a different first classroom activity. Keep proposed
+// comparisons separate from evidence recorded in CLASSROOM_STUDY.
+export const studies = {
+  kinetic: {
+    name: 'Paper tiger', guide: 'waving-arm',
+    invitation: 'Turn the crank and change the wave.',
+    question: 'How high will the paw go?',
+    activity: 'Mark the highest point with a finger. Try the other pin position and turn the crank again.',
+    teach: 'Have one partner point to the top of the next wave while the other turns the crank. Swap roles after a pin change.',
+    research: 'Does changing one pivot help students predict motion on a new character?',
+    compare: 'Compare turning the crank at one setting with changing the pin between two turns. Give both groups the same time and the same starting view.',
+    transfer: 'Show a different arm with a marked pivot. Ask for the limits of its sweep before anyone turns it.',
+    measure: 'Compare the distance from each predicted endpoint to its actual position, divided by arm length. A smaller error on the tiger alone would leave the transfer question open.',
+  },
+  field: {
+    name: 'Field notes', guide: 'waving-arm',
+    invitation: 'Follow a classroom build, frame by frame.',
+    question: 'What would you put on the table next?',
+    activity: 'Pick a photograph. Point to one piece you can find on the finished model, then find it in an earlier frame.',
+    teach: 'Show the last photograph first. Ask each table to list the parts it needs before you show how the pieces were joined.',
+    research: 'Can teachers plan a build from a sequence of photographs?',
+    compare: 'Give teachers either the finished model photograph or the sequence from the same study. Keep the guide, planning time and available materials the same.',
+    transfer: 'Ask each teacher to prepare a table for a second guide and explain how the group will divide the work.',
+    measure: 'Compare missing materials against the second guide’s build sheet and count tasks without an assigned role. Check preparation time separately.',
+  },
+  instrument: {
+    name: 'Motion atlas', guide: 'walking-leg',
+    invitation: 'Scrub a turn and compare two paths.',
+    question: 'Where does the foot slow down?',
+    activity: 'Pick two marks close together. Turn the crank by equal steps and follow the foot between them.',
+    teach: 'Pause at a tight cluster of marks. Ask for a prediction, then show the same crank interval on the other linkage.',
+    research: 'Can evenly spaced crank samples make changing output speed visible?',
+    compare: 'Show the same crank cycle with and without the previous positions marked. Keep the crank speed and viewing time fixed.',
+    transfer: 'Give each group a new linkage. Ask them to mark the crank intervals where its output travels the least and the most.',
+    measure: 'Compare the selected intervals with distances calculated from equal input steps. Score both directions of travel. Check whether a correct prediction survives removing the marks.',
+  },
+  press: {
+    name: 'Print shop', guide: 'waving-arm',
+    invitation: 'Slide a cut sheet into a character.',
+    question: 'Which two holes become an elbow?',
+    activity: 'Find an upper arm and a forearm on the sheet. Watch what happens to their holes as you bring the parts together.',
+    teach: 'Pause halfway through assembly. Ask each table to trace the two pieces that meet at an elbow before handing out fasteners.',
+    research: 'Can students carry a joint from a drawing to the right pair of cut pieces?',
+    compare: 'Give one group the sheet and the assembled pose side by side. Let another group move the same pieces between those two views. Use identical printed sheets.',
+    transfer: 'Switch from the elbow to a knee and rotate the loose pieces. Ask each group to align the two holes before inserting a fastener.',
+    measure: 'Count first attempts with both the correct pieces and the correct holes. Record a reversed part separately from a misplaced pin to distinguish the two difficulties.',
+  },
+  orbit: {
+    name: 'Sun gears', guide: 'spin-gears',
+    invitation: 'Turn the sun to spin a flower.',
+    question: 'How often does the flower turn?',
+    activity: 'Follow the marked petal for one full turn of the sun. Exchange the gears and predict what will change.',
+    teach: 'Ask one partner to count a marked tooth passing the top while another turns the driver once. Exchange gears, then exchange roles.',
+    research: 'Can following one tooth separate direction from speed?',
+    compare: 'Use the same gear pair with and without a marked tooth. Ask for separate predictions of the output direction and the number of rotations.',
+    transfer: 'Swap driver and follower. Ask for a sketch of the output after one input turn, then try a different tooth count on paper.',
+    measure: 'Score direction and absolute rotation error separately. An improvement in counting during playback alone would leave the prediction question open.',
+  },
+};
+export type Study = keyof typeof studies;
+export const names = Object.keys(studies) as Study[];

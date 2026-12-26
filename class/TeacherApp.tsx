@@ -26,6 +26,10 @@ const SIGNIN_NOTICES: Record<string, Notice> = {
 };
 
 const pageBase = import.meta.env.BASE_URL;
+// A study reuses this same bundle and API base. Only its navigation and lesson preview differ.
+const { study, photo, description, prompt } = document.body.dataset;
+const root = study ? '../../../' : '../';
+const home = study ? `${root}studies/${study}/` : root;
 const readClassId = () => new URLSearchParams(location.hash.slice(1)).get('class');
 
 export const TeacherApp = () => {
@@ -138,9 +142,10 @@ export const TeacherApp = () => {
     <a className="skip-link" href="#main">Skip to content</a>
     <header className="site-header">
       <div className="inner header-inner">
-        <a className="brand" href="../"><img src="../landing/icon.png" alt="" width="32" height="32" />MotionCraft</a>
+        <a className="brand" href={home}><img src={`${root}landing/icon.png`} alt="" width="32" height="32" />MotionCraft</a>
         <nav className="site-nav" aria-label="MotionCraft">
-          <a href="../app/">Open MotionCraft</a>
+          {study && <a href={`${home}teachers.html`}>Plan a lesson</a>}
+          <a href={`${root}app/`}>Open MotionCraft</a>
         </nav>
         {teacher && <div className="teacher" data-testid="teacher-signed-in">
           <span className="teacher-name" title={teacher.email}>{teacher.name || teacher.email}</span>
@@ -159,7 +164,7 @@ export const TeacherApp = () => {
           </section>
           : <p className="loading" role="status">Loading…</p>
         : teacher === null
-          ? <section className="section-block sign-in" aria-labelledby="sign-in-title">
+          ? <><section className="section-block sign-in" aria-labelledby="sign-in-title">
             <h1 id="sign-in-title">Class space</h1>
             <p className="lead">Make a group card for each table, so a group can continue one project on any device.</p>
             {noticeLine}
@@ -167,6 +172,13 @@ export const TeacherApp = () => {
             <p className="hint" data-testid="teacher-sign-in-terms">Your first sign-in makes your teacher account. By signing in, you agree to
               the <a href="terms/">teacher terms</a>. The <a href="privacy/">privacy notice</a> says what a class space keeps.</p>
           </section>
+          {study && <aside className="lesson-preview">
+            <a href={`${home}teachers.html`}>
+              <img src={`${root}landing/images/${photo}`} alt={description} />
+              <strong>{prompt}</strong>
+              <span>Plan a lesson →</span>
+            </a>
+          </aside>}</>
           : classId
             ? <ClassPage key={classId} classId={classId} tools={tools} />
             : <ClassList tools={tools} teacher={teacher} />}
