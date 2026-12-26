@@ -1,6 +1,6 @@
-# Automataii fabrication templates
+# MotionCraft fabrication templates
 
-This directory contains fabrication-ready SVG masters for the physical Automataii pegboard kit.
+This directory contains fabrication-ready SVG masters for the physical MotionCraft pegboard kit.
 
 ## Two supported workflows
 

@@ -4,6 +4,9 @@ import type { BuildPlanCharacterPartV1, BuildPlanCharacterV1, BuildPlanObjectPar
 import { sceneToOwnerLocal } from '../../../utils/artwork';
 import { partOutlineBounds } from '../../../utils/partGeometry';
 import { SCENE_PX_PER_MM } from '../../../utils/coordinates';
+import { ahead } from '../../../runtime/onDemand';
+
+const artworkRaster = ahead(() => import('../../../runtime/artwork/artworkRaster'));
 
 export const BlueprintPieceArtwork = ({ piece, owner, character, holeDiameterMm }: {
     piece: BuildPlanCharacterPartV1 | BuildPlanObjectPartV1;
@@ -22,7 +25,7 @@ export const BlueprintPieceArtwork = ({ piece, owner, character, holeDiameterMm 
     useEffect(() => {
         const controller = new AbortController();
         void (async () => {
-            const { rasterizeOwnerArtwork, artworkCanvasPng, disposeArtworkCanvas } = await import('../../../runtime/artwork/artworkRaster');
+            const { rasterizeOwnerArtwork, artworkCanvasPng, disposeArtworkCanvas } = await artworkRaster();
             if (controller.signal.aborted) return;
             // This is an editing/inspection derivative. Export separately replays at 300 ppi.
             const scale = Math.min(3, 1024 / Math.max(bounds.width, bounds.height));

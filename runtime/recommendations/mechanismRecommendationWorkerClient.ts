@@ -5,6 +5,9 @@ import type {
   MechanismRecommendationWorkerResponse,
 } from "./mechanismRecommendationJob";
 import { recommendationProjectSnapshotChunked } from "./recommendationProjectSnapshot";
+import { ahead } from "../onDemand";
+import { whyWorkerStopped } from "../siteAnswers";
+import { workerOrHere } from "../workerOrHere";
 
 export interface MechanismRecommendationWorkerPort {
   onmessage:
@@ -38,11 +41,12 @@ const defaultProjector: MechanismRecommendationProjector = async (
   }),
 });
 
-const browserWorkerFactory: MechanismRecommendationWorkerFactory = () =>
+const job = ahead(() => import("./mechanismRecommendationJob"));
+const browserWorkerFactory: MechanismRecommendationWorkerFactory = () => workerOrHere(
   new Worker(
     new URL("../../workers/mechanismRecommendationWorker.ts", import.meta.url),
     { type: "module", name: "motionsmith-mechanism-recommendations" },
-  ) as unknown as MechanismRecommendationWorkerPort;
+  ), async () => (await job()).answerMechanismRecommendation);
 
 const releaseWorker = (worker: MechanismRecommendationWorkerPort) => {
   worker.onmessage = null;
@@ -109,13 +113,12 @@ export const createMechanismRecommendationWorkerClient = (
         if (data.type === "result") callbacks.complete(data.recommendations, data.kitNotice);
         else callbacks.failed(new Error(data.message));
       };
-      worker.onerror = (event) => {
+      worker.onerror = async (event) => {
+        const why = await whyWorkerStopped(event, "Recommendation worker failed.");
         if (!isCurrent() || requestState.worker !== worker) return;
         active = undefined;
         releaseWorker(worker);
-        callbacks.failed(
-          new Error(event.message || "Recommendation worker failed."),
-        );
+        callbacks.failed(new Error(why));
       };
       try {
         worker.postMessage({ type: "build", generationId, input: workerInput });

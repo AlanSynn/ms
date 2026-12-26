@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
+import { ahead } from "../runtime/onDemand";
 import type { KitMechanismCheck } from "../utils/fabricationValidationRules";
+
+// Without a use it must go: a build with kits off holds no kit code.
+const kitDesignCheck = /* @__PURE__ */ ahead(() => import("../utils/kitDesignCheck"));
 
 /**
  * A kit project's mechanism check (utils/kitDesignCheck.ts), loaded when the project first has a
@@ -11,7 +15,7 @@ export const useKitMechanismCheck = (projectHasKit: boolean): KitMechanismCheck 
   useEffect(() => {
     if (!__MOTIONCRAFT_KIT_PILOT__ || !projectHasKit || check) return;
     let live = true;
-    import("../utils/kitDesignCheck").then(
+    kitDesignCheck().then(
       (module) => {
         if (live) setCheck(() => module.kitCheckForProjectMechanism);
       },

@@ -111,7 +111,7 @@ const workerSource = readFileSync(
 );
 assert(hookSource.includes('createMechanismOptimizerWorkerClient'));
 assert(!hookSource.includes('for (let i = 0; i < iterations; i++)'));
-assert(workerSource.includes('runMechanismOptimizerJob(data.input'));
+assert(workerSource.includes('.answerMechanismOptimizer') && readFileSync(join(process.cwd(), 'runtime/optimizer/mechanismOptimizerJob.ts'), 'utf8').includes('runMechanismOptimizerJob(data.input'));
 assert(!workerSource.includes("type === 'warm'"));
 assert(!workerSource.includes("type: 'ready'"));
 assert(

@@ -3,6 +3,7 @@ import type { VersionArchive, VersionAuthority, VersionBranchInfo, VersionEntry,
 import { appendVersion, claimVersionBranch, exportVersionArchive, installVersionBranch, inspectVersionBranch, listBrowserVersionBranches, listVersions, readStoredVersion, removeBrowserVersionBranch, updateStoredVersion } from './versionStore';
 import { decodeVersion, encodeVersion, validateVersionArchive, versionHash } from './versionCodec';
 import { createVersionedProjectBlob } from './versionPortable';
+import type { Job } from '../workerOrHere';
 
 export type VersionJobs = {
   install: { input: { authority: VersionAuthority; archive?: VersionArchive; projectName?: string }; output: VersionEntry[] };
@@ -63,4 +64,20 @@ export const runVersionJob = async (job: VersionJobRequest): Promise<VersionJobs
       return createVersionedProjectBlob(job.input.project, archive);
     }
   }
+};
+
+// Retention has a FIFO job queue. Autosave's latest-value cancellation cannot discard it.
+let tail = Promise.resolve();
+/** Answers one request, in the worker or in the app itself (`runtime/workerOrHere.ts`). */
+export const answerVersionJob: Job<VersionJobRequest, VersionJobResponse> = (data, post) => {
+  tail = tail.then(async () => {
+    const start = performance.now();
+    try {
+      const result = await runVersionJob(data);
+      post({ id: data.id, result, durationMs: performance.now() - start });
+    } catch (error) {
+      post({ id: data.id, error: error instanceof Error ? error.message : String(error), durationMs: performance.now() - start });
+    }
+  });
+  return tail;
 };

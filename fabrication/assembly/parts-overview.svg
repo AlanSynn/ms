@@ -5,7 +5,7 @@
      data-profile-key="motionsmith-ms4n"
      data-grid-pitch-mm="20"
      data-hole-diameter-mm="4">
-  <title>Automataii assembly printable part checklist</title>
+  <title>MotionCraft assembly printable part checklist</title>
   <desc>Compact visual checklist for parts used by the board assembly guides.</desc>
   <defs>
     <style>

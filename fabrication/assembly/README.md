@@ -1,4 +1,4 @@
-# Automataii board assembly guides
+# MotionCraft board assembly guides
 
 Use this folder when you already have the fabricated kit parts and want to build on
 the 15x15 hole board (15 rows x 15 columns = 225 board holes).

@@ -1,4 +1,5 @@
-import { lazy, Suspense } from 'react';
+import { part } from "../ui/part";
+import { Suspense } from 'react';
 import type { AppStage } from '../../types';
 import type { StudentSupport } from '../../hooks/useStudentSupport';
 import { SupportDialog } from './SupportDialog';
@@ -10,9 +11,7 @@ import './support.css';
 // The full catalog loads with this panel chunk; startup reads only utils/releaseNoteIndex.ts.
 const RELEASE_HISTORY = releaseNotesForVersion(__APP_VERSION__);
 
-const FeatureSearchPanel = lazy(async () => ({
-  default: (await import('./FeatureSearchPanel')).FeatureSearchPanel,
-}));
+const FeatureSearchPanel = part(async () => (await import('./FeatureSearchPanel')).FeatureSearchPanel);
 
 export const StudentSupportPanels = ({ support, stage }: { support: StudentSupport; stage: AppStage }) => {
   if (!support.surface) return null;

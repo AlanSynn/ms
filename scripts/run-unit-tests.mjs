@@ -87,6 +87,7 @@ const UNIT_TEST_FILES = [
   'version-policy.test.ts',
   'version-portable.test.ts',
   'version-worker.test.ts',
+  'worker-or-here.test.ts',
   'visit-questions.test.ts',
 ];
 

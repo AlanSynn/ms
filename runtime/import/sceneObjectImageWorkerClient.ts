@@ -3,6 +3,9 @@ import type {
   SceneObjectImageWorkerResponse,
 } from "./sceneObjectImageJob";
 import type { ProjectState } from "../../types";
+import { ahead } from "../onDemand";
+import { whyWorkerStopped } from "../siteAnswers";
+import { workerOrHere } from "../workerOrHere";
 
 export interface SceneObjectImageWorkerPort {
   onmessage: ((event: MessageEvent<SceneObjectImageWorkerResponse>) => void) | null;
@@ -18,11 +21,12 @@ export type SceneObjectImageFrameScheduler = {
   cancelFrame(handle: number): void;
 };
 
-const browserWorkerFactory: SceneObjectImageWorkerFactory = () =>
+const job = ahead(() => import("./sceneObjectImageJob"));
+const browserWorkerFactory: SceneObjectImageWorkerFactory = () => workerOrHere(
   new Worker(new URL("../../workers/sceneObjectImageWorker.ts", import.meta.url), {
     type: "module",
     name: "motionsmith-scene-object-image",
-  }) as unknown as SceneObjectImageWorkerPort;
+  }), async () => (await job()).answerSceneObjectImage);
 
 const browserFrameScheduler: SceneObjectImageFrameScheduler = {
   requestFrame: (callback) => requestAnimationFrame(callback),
@@ -114,7 +118,7 @@ export const createSceneObjectImageWorkerClient = (
         else callbacks.failed(new Error(data.message));
       };
       worker.onmessageerror = () => fail("Object image worker returned unreadable data.");
-      worker.onerror = (event) => fail(event.message || "Object image worker failed.");
+      worker.onerror = async (event) => fail(await whyWorkerStopped(event, "Object image worker failed."));
       try {
         worker.postMessage({
           type: "create-object",

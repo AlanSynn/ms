@@ -1,7 +1,12 @@
 import type { VersionJobRequest, VersionJobResponse, VersionJobs } from './versionJobs';
+import { ahead } from '../onDemand';
+import { whyWorkerStopped } from '../siteAnswers';
+import { workerOrHere, type JobPort } from '../workerOrHere';
+
+const versionJobs = ahead(() => import('./versionJobs'));
 
 export const createVersionWorkerClient = () => {
-  let worker: Worker | undefined;
+  let worker: JobPort<VersionJobRequest, VersionJobResponse> | undefined;
   let sequence = 0;
   let idle: ReturnType<typeof setTimeout> | undefined;
   const pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
@@ -17,7 +22,9 @@ export const createVersionWorkerClient = () => {
     return new Promise((resolve, reject) => {
       try {
         if (!worker) {
-          worker = new Worker(new URL('../../workers/projectVersionsWorker.ts', import.meta.url), { type: 'module', name: 'motionsmith-versions' });
+          worker = workerOrHere(
+            new Worker(new URL('../../workers/projectVersionsWorker.ts', import.meta.url), { type: 'module', name: 'motionsmith-versions' }),
+            async () => (await versionJobs()).answerVersionJob);
           worker.onmessage = ({ data }: MessageEvent<VersionJobResponse>) => {
             const job = pending.get(data.id);
             if (!job) return;
@@ -26,7 +33,7 @@ export const createVersionWorkerClient = () => {
             else job.resolve(data.result);
             if (!pending.size) idle = setTimeout(release, 5_000);
           };
-          worker.onerror = event => fail(new Error(event.message || 'Earlier versions worker failed.'));
+          worker.onerror = async event => fail(new Error(await whyWorkerStopped(event, 'Earlier versions worker failed.')));
           worker.onmessageerror = () => fail(new Error('Earlier versions returned unreadable data.'));
         }
         const id = ++sequence;

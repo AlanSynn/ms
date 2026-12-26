@@ -296,15 +296,16 @@ const workerSource = readFileSync(
   join(process.cwd(), "workers/mechanismRecommendationWorker.ts"),
   "utf8",
 );
-assert(workerSource.includes("runMechanismRecommendationJob(data.input)"));
+const jobSource = readFileSync(join(process.cwd(), "runtime/recommendations/mechanismRecommendationJob.ts"), "utf8");
+assert(workerSource.includes(".answerMechanismRecommendation") && jobSource.includes("runMechanismRecommendationJob(data.input)"));
 assert(!workerSource.includes('type === "warm"'));
 assert(!workerSource.includes('type: "ready"'));
 assert(
   workerSource.includes("await import("),
   "the worker entry stays small and loads the recommendation job after it owns the request",
 );
-assert(workerSource.includes("generationId: data.generationId"));
-assert(workerSource.includes("requestFingerprint: data.input.requestFingerprint"));
-assert(workerSource.includes("inputFingerprint: result.inputFingerprint"));
+assert(jobSource.includes("generationId: data.generationId"));
+assert(jobSource.includes("requestFingerprint: data.input.requestFingerprint"));
+assert(jobSource.includes("inputFingerprint: result.inputFingerprint"));
 
 console.log("mechanism recommendation worker contract ok");

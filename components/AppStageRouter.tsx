@@ -1,6 +1,6 @@
+import { PartBoundary } from "./ui/part";
 import {
   startTransition,
-  lazy,
   Suspense,
   useEffect,
   useState,
@@ -25,6 +25,7 @@ import type { PlaybackClock } from "../runtime/playback/externalPlaybackClock";
 import type { CharacterImportProgressStore } from "../runtime/import/characterImportProgressStore";
 import type { MechanismUpdateCallbacks } from "../hooks/useAppMechanismActions";
 import {
+  ProjectStage,
   resolveAssemblyStage,
   resolveBlueprintStage,
   resolveDesignStage,
@@ -34,7 +35,6 @@ import {
   useAdjacentClassroomStagePreload,
 } from "./classroomStageModules";
 import { CharacterSelection } from "./stages/character/CharacterSelection";
-const ProjectStage = lazy(async () => ({ default: (await import('./stages/project/ProjectStage')).ProjectStage }));
 import type { AppCommandHandlerMap } from "../utils/appCommands";
 import type { FoundryCamera } from "../utils/foundryCamera";
 import type { BrowserRecoveryCandidate, ProjectBackupStatus } from "../runtime/persistence/projectDecisionBoundary";
@@ -236,7 +236,7 @@ export const AppStageRouter = ({
     {mountedStage === null && (
       <StageTransitionFrame />
     )}
-    <Suspense fallback={mountedStage === null ? null : <StageTransitionFrame />}>
+    <PartBoundary of={mountedStage}><Suspense fallback={mountedStage === null ? null : <StageTransitionFrame />}>
     {mountedStage === "project" && (
       <ProjectStage project={project} commandHandlers={commandHandlers} goStage={goStage}
         angle={angle} isPlaying={isPlaying} playbackClock={playbackClock}
@@ -346,7 +346,7 @@ export const AppStageRouter = ({
     {mountedStage === "options" && (
       <Options project={project} dispatch={dispatch} goStage={goStage} />
     )}
-    </Suspense>
+    </Suspense></PartBoundary>
     {playerDock && (
       <div
         className="stage-player-row"

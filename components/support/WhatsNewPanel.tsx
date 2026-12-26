@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { releaseImageUrl, type ReleaseNote } from '../../utils/releaseNotes';
+import { releaseImageUrl, type ReleaseHighlight, type ReleaseNote } from '../../utils/releaseNotes';
 import type { FeatureId } from '../../utils/featureDestinations';
 
-const NoteImage = ({ path, alt }: { path: string; alt: string }) => {
+const NoteImage = ({ path, size: [width, height], alt }: NonNullable<ReleaseHighlight['image']>) => {
   const [failed, setFailed] = useState(false);
   return failed ? <p className="support-muted" role="img" aria-label={alt}>{alt}</p>
-    : <img className="release-note-image" loading="lazy" decoding="async" src={releaseImageUrl(path, import.meta.env.BASE_URL)}
+    : <img className="release-note-image" loading="lazy" decoding="async" width={width} height={height} src={releaseImageUrl(path, import.meta.env.BASE_URL)}
       alt={alt} onError={() => setFailed(true)} />;
 };
 

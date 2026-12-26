@@ -6,6 +6,10 @@ import {
   type FeedbackPayload, type FeedbackResponse,
 } from '../shared/feedbackProtocol';
 import { freezeAppView, type FrozenAppView } from '../utils/appCapture';
+import { onDemand } from '../runtime/onDemand';
+
+const appCaptureRaster = onDemand(() => import('../utils/appCaptureRaster'));
+const feedbackClient = onDemand(() => import('../utils/feedbackClient'));
 
 export type FeedbackDraft = {
   submissionId: string;
@@ -59,7 +63,7 @@ export const useFeedbackDraft = ({ rootRef, stage }: {
       if (!rootRef.current) throw new Error('No app view');
       const frozen = freezeAppView(rootRef.current);
       pendingCapture.current = frozen;
-      void import('../utils/appCaptureRaster').then(module => {
+      void appCaptureRaster().then(module => {
         if (pendingCapture.current !== frozen) return { status: 'failed' as const, reason: 'Capture discarded.' };
         return module.rasterizeAppView(frozen);
       })
@@ -123,7 +127,7 @@ export const useFeedbackDraft = ({ rootRef, stage }: {
     update({ ...current, phase: 'sending', notice: undefined });
     let transportStarted = false;
     try {
-      const { postFeedback, screenshotBase64 } = await import('../utils/feedbackClient');
+      const { postFeedback, screenshotBase64 } = await feedbackClient();
       const included = current.includeScreenshot && !!current.screenshot;
       const payload: FeedbackPayload = {
         submissionId: current.submissionId, category: current.category, message, context: current.context,
@@ -148,7 +152,7 @@ export const useFeedbackDraft = ({ rootRef, stage }: {
     busy.current = true;
     update({ ...current, phase: 'checking' });
     try {
-      const { postFeedback } = await import('../utils/feedbackClient');
+      const { postFeedback } = await feedbackClient();
       const reply = await postFeedback(import.meta.env.VITE_FEEDBACK_ENDPOINT ?? '', {
         action: 'status', submissionId: current.submissionId, payloadDigest: current.payloadDigest,
         ...(current.receipt ? { receipt: current.receipt } : {}),

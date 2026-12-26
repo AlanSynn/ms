@@ -1,5 +1,5 @@
+import { part } from "../../ui/part";
 import {
-  lazy,
   Suspense,
   useEffect,
   useMemo,
@@ -35,23 +35,13 @@ import type { AppCommandHandlerMap } from "../../../utils/appCommands";
 import { createDrawableObject } from "../../../utils/artworkTargets";
 import { Paintbrush } from "lucide-react";
 
-const CharacterArtworkWorkspace = lazy(async () => ({
-  default: (await import("./CharacterArtworkWorkspace")).CharacterArtworkWorkspace,
-}));
+const CharacterArtworkWorkspace = part(async () => (await import("./CharacterArtworkWorkspace")).CharacterArtworkWorkspace,
+  { close: ({ onClose }) => onClose });
 
-const loadCharacterImportOverlays = () => import("./CharacterImportOverlays");
-const CharacterImportReviewBoundary = lazy(async () => ({
-  default: (await loadCharacterImportOverlays()).CharacterImportReviewBoundary,
-}));
-const CharacterImportStatusDock = lazy(async () => ({
-  default: (await loadCharacterImportOverlays()).CharacterImportStatusDock,
-}));
-const CharacterSetupPanel = lazy(async () => ({
-  default: (await import("./CharacterSetupPanel")).CharacterSetupPanel,
-}));
-const SceneObjectInspector = lazy(async () => ({
-  default: (await import("./SceneObjectInspector")).SceneObjectInspector,
-}));
+const CharacterImportReviewBoundary = part(async () => (await import("./CharacterImportOverlays")).CharacterImportReviewBoundary, { appears: () => true });
+const CharacterImportStatusDock = part(async () => (await import("./CharacterImportOverlays")).CharacterImportStatusDock, { appears: () => true });
+const CharacterSetupPanel = part(async () => (await import("./CharacterSetupPanel")).CharacterSetupPanel);
+const SceneObjectInspector = part(async () => (await import("./SceneObjectInspector")).SceneObjectInspector);
 
 const CharacterInspectorPlaceholder = ({
   name,

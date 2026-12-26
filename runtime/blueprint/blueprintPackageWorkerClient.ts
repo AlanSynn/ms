@@ -1,6 +1,9 @@
 import type { FabricationPackage, ProjectState } from "../../types";
 import type { BuildPlanLaneV1 } from "../../utils/buildPlan";
 import { projectContentFingerprint } from "../../utils/projectSerialization";
+import { ahead, onDemand } from "../onDemand";
+import { whyWorkerStopped } from "../siteAnswers";
+import { workerOrHere } from "../workerOrHere";
 import type {
   BlueprintPackageWorkerRequest,
   BlueprintPackageWorkerResponse,
@@ -30,16 +33,19 @@ export type BlueprintPackageFinalizer = (
   options: { signal: AbortSignal },
 ) => Promise<FabricationPackage>;
 
+/** Every Build PDF needs the PDF library (180 KB gzip), too much to load ahead for everyone. */
+const paintedPackage = onDemand(async () => (await Promise.all([import('./blueprintPaintedPackage'), import('pdf-lib')]))[0]);
 const finalizePaintedPackage: BlueprintPackageFinalizer = async (fabricationPackage, source, options) => {
-  const { createPaintedBlueprintPackage } = await import('./blueprintPaintedPackage');
+  const { createPaintedBlueprintPackage } = await paintedPackage();
   return createPaintedBlueprintPackage(fabricationPackage, source, options);
 };
 
-const browserWorkerFactory: BlueprintPackageWorkerFactory = () =>
+const job = ahead(() => import("./blueprintPackageJob"));
+const browserWorkerFactory: BlueprintPackageWorkerFactory = () => workerOrHere(
   new Worker(new URL("../../workers/blueprintPackageWorker.ts", import.meta.url), {
     type: "module",
     name: "motionsmith-blueprint-package",
-  }) as unknown as BlueprintPackageWorkerPort;
+  }), async () => (await job()).answerBlueprintPackage);
 
 const browserFrameScheduler: BlueprintPackageFrameScheduler = {
   requestFrame: (callback) => requestAnimationFrame(callback),
@@ -171,7 +177,7 @@ export const createBlueprintPackageWorkerClient = (
         }
       };
       worker.onmessageerror = () => fail("Blueprint worker returned unreadable data.");
-      worker.onerror = (event) => fail(event.message || "Blueprint worker failed.");
+      worker.onerror = async (event) => fail(await whyWorkerStopped(event, "Blueprint worker failed."));
       try {
         const request: BlueprintPackageWorkerRequest = requestType === "create-package"
           ? {

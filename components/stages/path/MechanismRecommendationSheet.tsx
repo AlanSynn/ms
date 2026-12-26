@@ -22,6 +22,7 @@ import {
 import { MechanismLinkagePreview } from "../foundry/MechanismLinkagePreview";
 import { resolveRenderPerformancePolicy } from "../../../utils/renderPerformancePolicy";
 import { sampleIndexedValues } from "../../../utils/interactiveSampling";
+import { NO_CONNECTION } from "../../../runtime/siteAnswers";
 import { RecommendationMechanismSketch } from "./RecommendationMechanismSketch";
 
 type MechanismRecommendationSheetProps = {
@@ -363,7 +364,7 @@ const OpenMechanismRecommendationSheet = ({
             data-testid="recommendation-error"
             title={currentState.error}
           >
-            Recommendations unavailable.
+            {currentState.error === NO_CONNECTION ? NO_CONNECTION : "Recommendations unavailable."}
           </div>
         ) : !recommendations.length ? (
           <div

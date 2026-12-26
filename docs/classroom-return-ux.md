@@ -53,6 +53,18 @@ Discover recovery without committing it or rotating its storage. Authorize recov
 
 A backup nobody opened is still somebody's work, and on a shared computer often not the work of the student who opens the next project. So whatever would take its place, a guide, the starter rig, a new project, a file, or a group's project, asks first ("The browser backup of <name> will be kept as a recovery copy") and downloads the backup with its Earlier versions when the answer is yes (`protectReplacement` in `runtime/versions/versionActions.ts`). It waits for the search for a backup, so a quick first click on a slow computer asks too. A student who closes entry and starts on the empty canvas has already made the edit, so the app asks nothing and downloads the copy (`keepReplacedBackup`). Nothing is asked when the backup is an untouched guide or starter rig (`projectHoldsWork`), when the class has it as it is, or when the project that opens has autosave off and so leaves the backup alone.
 
+### Lost connection and new releases
+
+The app opens once and then works by itself, but its later steps, panels, and workers are files the site hands out when they are first needed. A classroom connection drops, and a new release removes the old files, so each of these has an answer:
+
+- **It is already here.** After the next step, everything a student can open loads ahead during idle time, and so does the job of every worker (`ahead` in `runtime/onDemand.ts`). Steps, editing, painting, Earlier versions, Save Project, Open Project, Import object, Fit motion, Recommend, and the SVG and DXF exports then need no connection. A device that opens a guide fetches about 165 KB (gzip) more code for this, once per release.
+- **A worker's file does not come.** The app does the same job itself (`runtime/workerOrHere.ts`). The page waits meanwhile, but the student gets the result.
+- **It is not here, and the site does not answer.** The part says `No connection` in its own place, with Try again, and opens by itself when the site answers. Chromium and WebKit remember a code file that did not arrive and refuse it until the page reloads, also once the connection is back, so a file is asked for only while the site answers (`runtime/siteAnswers.ts`, one `HEAD` request for the app's own code). When the connection drops right after startup, a guide still opens and Save Project works; What's new steps aside and stays new, and the browser backup and Earlier versions start once the site answers.
+- **It is not here, and the file is gone.** After a new release the part says `This did not load` with Reload. The browser backup has the last change, and Reload waits until the site answers.
+- **It needs the connection.** Build PDF asks for its PDF library when it is pressed (180 KB gzip, too much to load ahead for everyone) and says `No connection. Try again.` Feedback and the class space talk to a server.
+
+`tests/browser/lost-connection.spec.ts` holds these cases, and `tests/worker-or-here.test.ts` keeps every later file and every worker inside them.
+
 ### Working Project overview
 
 Reuse the Design preview boundary and Foundry scene for configured mechanism context, with all visible authored paths supplied to the native scene. Highlight the selected path and keep other paths subdued; distinguish authored targets from fitted traces. Do not alter domain transforms, visibility, bindings, or geometry to frame the overview.

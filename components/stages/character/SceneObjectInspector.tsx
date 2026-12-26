@@ -1,9 +1,10 @@
-import { lazy, Suspense, useState } from "react";
+import { part } from "../../ui/part";
+import { Suspense, useState } from "react";
 import type { ProjectAction, SceneObject } from "../../../types";
 import { artworkForOwner } from "../../../utils/artwork";
 import { sceneObjectOutline } from "../../../utils/artworkTargets";
 import { MiniNumber, Toggle } from "../../ui/InspectorControls";
-const ShapeEditor = lazy(async () => ({ default: (await import("./ShapeEditor")).ShapeEditor }));
+const ShapeEditor = part(async () => (await import("./ShapeEditor")).ShapeEditor, { close: ({ onClose }) => onClose });
 
 const SHAPE_LABELS: Record<SceneObject["shape"], string> = {
   "piggy-bank": "Piggy bank",

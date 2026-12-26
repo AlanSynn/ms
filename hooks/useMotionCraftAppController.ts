@@ -256,6 +256,7 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
     selectedPath,
     selectedMechanism,
     foundry,
+    setFoundry,
     mechanismConfig,
     angle,
     setStage,

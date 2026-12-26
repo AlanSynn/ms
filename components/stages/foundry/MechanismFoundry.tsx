@@ -94,7 +94,7 @@ import {
   fitRecommendedMechanismToSheet,
   normalizeGearMeshMechanism,
 } from "../../../utils/mechanismRecommendations";
-import { createDefaultMechanism, mechanismWithGeneratedPath, uid } from "../../../utils/project";
+import { createDefaultMechanism, lessonStartMechanism, mechanismWithGeneratedPath, uid } from "../../../utils/project";
 import {
   mechanismPathFitIsUsable,
   motionPathReadiness,
@@ -115,6 +115,7 @@ import {
 } from "./foundryHandleGesture";
 import { createMechanismFitJobInput } from "../../../runtime/fitting/mechanismFitJob";
 import { createMechanismFitWorkerClient } from "../../../runtime/fitting/mechanismFitWorkerClient";
+import { NO_CONNECTION } from "../../../runtime/siteAnswers";
 import { highResolutionSessionController } from "../../../runtime/render/adaptiveHighResolutionController";
 import { createTransientValueController } from "../../../runtime/render/transientValueController";
 import { compatibleMechanismsForBinding } from "../../../utils/mechanismBindings";
@@ -243,7 +244,7 @@ export const MechanismFoundry = ({
   const [showFoundryGrid, setShowFoundryGrid] = useState(true);
   const [showSensemaking, setShowSensemaking] = useState(false);
   const [pathFitBusy, setPathFitBusy] = useState(false);
-  const [pathFitJobError, setPathFitJobError] = useState(false);
+  const [pathFitJobError, setPathFitJobError] = useState<string>();
   const [boardPlacementWarning, setBoardPlacementWarning] = useState<string | null>(null);
   const pathFitClient = useMemo(() => createMechanismFitWorkerClient(), []);
   const pathFitProjectRef = useRef(project);
@@ -1256,6 +1257,27 @@ export const MechanismFoundry = ({
       recommendation: mechanism.recommendation ?? "Fit path",
     });
   };
+  /** A guide's own sizes and place, on the path it drives, so the project changes too and Undo takes it back. */
+  const restartFromGuide = () => {
+    const start = lessonStartMechanism(project, foundry.type);
+    if (start) setFoundryDraft(normalizeGearMeshMechanism({ ...start, id: "foundry-preview", color: foundry.color }));
+    return Boolean(start);
+  };
+  /** This kind's default sizes where it stands, still driving the same path. */
+  const useDefaultSizes = () => {
+    setAnchoredFoundry({
+      ...createDefaultMechanism(foundry.type, "foundry-preview"),
+      color: foundry.color,
+      presetId: "balanced",
+      recommendation: FOUNDRY_PRESETS.balanced.recommendation,
+      targetPartId: foundry.targetPartId,
+      targetSceneObjectId: foundry.targetSceneObjectId,
+      targetPathId: foundry.targetPathId,
+      targetAnchorJointId: foundry.targetAnchorJointId,
+      activeVisualPartIds: foundry.activeVisualPartIds,
+      outputs: foundry.outputs,
+    });
+  };
   const setFoundryPhaseAndClock = (phase: number) => {
     playbackClock.setPhase(phase);
     setFoundryPhase(phase);
@@ -1281,7 +1303,7 @@ export const MechanismFoundry = ({
       setFoundryDraft(candidate);
       return;
     }
-    setPathFitJobError(false);
+    setPathFitJobError(undefined);
     setPathFitBusy(true);
     pathFitClient.request(
       createMechanismFitJobInput(project, candidate, "path", selectedPath.id),
@@ -1300,9 +1322,9 @@ export const MechanismFoundry = ({
             }
           });
         },
-        failed: () => {
+        failed: ({ message }) => {
           setPathFitBusy(false);
-          setPathFitJobError(true);
+          setPathFitJobError(message === NO_CONNECTION ? NO_CONNECTION : "Fit failed. Try again.");
         },
       },
     );
@@ -1324,12 +1346,8 @@ export const MechanismFoundry = ({
       preset: "iso",
       pan: { x: 0, y: 0 },
     });
-    setAnchoredFoundry({
-      ...createDefaultMechanism(foundry.type, "foundry-preview"),
-      color: foundry.color,
-      presetId: "balanced",
-      recommendation: FOUNDRY_PRESETS.balanced.recommendation,
-    });
+    // Sizes a student fitted or chose for a path of their own stay; Undo and Fit path change those.
+    if (!restartFromGuide() && !foundry.targetPathId) useDefaultSizes();
   };
   const makePackage = (): FoundryExportPackage => {
     const mechanismId = uid("mech");
@@ -1402,14 +1420,11 @@ export const MechanismFoundry = ({
   };
   const selectFoundryPreset = (presetId: string) => {
     setSelectedOutputTraceId(null);
+    if (presetId === "balanced") { if (!restartFromGuide()) useDefaultSizes(); return; }
     const preset = FOUNDRY_PRESETS[presetId];
     const { label: _label, ...updates } = preset;
-    const base =
-      presetId === "balanced"
-        ? createDefaultMechanism(foundry.type, "foundry-preview")
-        : foundry;
     const next = {
-      ...base,
+      ...foundry,
       color: foundry.color,
       ...updates,
       presetId,

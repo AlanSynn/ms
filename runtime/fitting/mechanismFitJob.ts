@@ -4,6 +4,7 @@ import {
   fitRecommendedMechanismToSheet,
 } from '../../utils/mechanismRecommendations';
 import { mechanismBoardPlacementErrors } from '../../utils/fabricationValidation';
+import type { Job } from '../workerOrHere';
 
 import type { MechanismFitJobInput, MechanismFitMode } from './mechanismFitJobInput';
 
@@ -66,4 +67,23 @@ export const runMechanismFitJob = (
     );
   }
   return { mechanism };
+};
+
+/** Answers one request, in the worker or in the app itself (`runtime/workerOrHere.ts`). */
+export const answerMechanismFit: Job<MechanismFitWorkerRequest, MechanismFitWorkerResponse> = (data, post) => {
+  try {
+    post({
+      type: 'result',
+      generationId: data.generationId,
+      inputFingerprint: data.input.inputFingerprint,
+      result: runMechanismFitJob(data.input),
+    });
+  } catch (error) {
+    post({
+      type: 'error',
+      generationId: data.generationId,
+      inputFingerprint: data.input.inputFingerprint,
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
 };

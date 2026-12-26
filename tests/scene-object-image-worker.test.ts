@@ -33,9 +33,14 @@ assert.throws(
   () => validateSceneObjectImageFile({
     name: "huge.png",
     type: "image/png",
-    size: SCENE_OBJECT_IMAGE_LIMITS.compressedBytes + 1,
+    size: SCENE_OBJECT_IMAGE_LIMITS.photoBytes + 1,
   }),
-  /12 MB classroom limit/,
+  /Photo is too large/,
+);
+assert.equal(
+  validateSceneObjectImageFile({ name: "camera.jpg", type: "image/jpeg", size: SCENE_OBJECT_IMAGE_LIMITS.compressedBytes + 1 }),
+  "image/jpeg",
+  "a camera file larger than a project keeps is read, then drawn again at a size that fits",
 );
 assert.throws(
   () => validateSceneObjectImageFile({
@@ -124,7 +129,7 @@ const crowdedProject = { ...empty, sceneObjects: {
   first: { ...createDefaultSceneObject('block', 'first'), textureUrl: largeSource('#ff0000') },
   second: { ...createDefaultSceneObject('block', 'second'), textureUrl: largeSource('#0000ff') },
 }, sceneObjectOrder: ['first', 'second'] };
-await assert.rejects(() => runSceneObjectImageJob(originalFile, 'over-budget', crowdedProject), /8 megapixel|8 MP|combined|aggregate/i,
+await assert.rejects(() => runSceneObjectImageJob(originalFile, 'over-budget', crowdedProject), /^Error: Too many pictures\. Remove one\.$/,
   'keeping native originals cannot commit a project that exceeds the existing aggregate source budget');
 const fixturePng = readFileSync(join(
   process.cwd(),

@@ -1,14 +1,11 @@
-import { useEffect, type ComponentProps } from "react";
+import { useEffect } from "react";
+
+import { somethingWaits, takeWaiting } from "../runtime/onDemand";
+import { siteAnswers } from "../runtime/siteAnswers";
+import { ANSWER_LASTS_MS, part } from "./ui/part";
 
 import type { AppStage } from "../types";
 import { preloadThreeFoundryPreview } from "./stages/foundry/DeferredThreeFoundryPreview";
-
-type AssemblyModule = typeof import("./stages/assembly/AssemblyGuide");
-type BlueprintModule = typeof import("./stages/blueprint/BlueprintExport");
-type FoundryModule = typeof import("./stages/foundry/MechanismFoundry");
-type DesignModule = typeof import("./stages/mechanism/MechanismDesign");
-type OptionsModule = typeof import("./stages/options/Options");
-type PathModule = typeof import("./stages/path/PathEditor");
 
 export type ClassroomStagePreloadReadiness =
   | "waiting"
@@ -52,6 +49,8 @@ const PUPPET_PREVIEW_BY_STAGE: Partial<Record<AppStage, string>> = {
 };
 
 const SAFE_FALLBACK_DELAY_MS = 1_000;
+/** While the site does not answer, nothing is loaded ahead, and it is asked again only this often. */
+const NO_ANSWER_PAUSE_MS = 15_000;
 
 const readActiveStagePreloadReadiness = (
   stage: AppStage,
@@ -108,7 +107,7 @@ export const useAdjacentClassroomStagePreload = (
     let safeFallbackHandle: number | undefined;
     let idleHandle: number | undefined;
     let idleTimeoutHandle: number | undefined;
-    const tasks: Array<() => Promise<unknown>> = [
+    const tasks: Array<(within?: number) => Promise<unknown>> = [
       () => preloadNextClassroomStage(mountedStage),
     ];
     if (mountedStage === "path") {
@@ -117,13 +116,20 @@ export const useAdjacentClassroomStagePreload = (
       tasks.push(preloadThreeFoundryPreview);
     }
     const scheduleNext = () => {
-      if (!active || tasks.length === 0) return;
-      const runOne = () => {
+      if (!active || (tasks.length === 0 && !somethingWaits())) return;
+      const runOne = async () => {
         idleHandle = undefined;
         idleTimeoutHandle = undefined;
-        const task = tasks.shift();
-        if (!active || !task) return;
-        void task().catch(() => undefined).finally(scheduleNext);
+        const answers = await siteAnswers(ANSWER_LASTS_MS);
+        if (!active) return;
+        if (!answers) {
+          idleTimeoutHandle = window.setTimeout(scheduleNext, NO_ANSWER_PAUSE_MS);
+          return;
+        }
+        // After the next step, everything else a student can open, so a lost connection
+        // or a new release during class changes nothing on this device.
+        const task = tasks.shift() ?? takeWaiting();
+        void task?.(ANSWER_LASTS_MS).catch(() => undefined).finally(scheduleNext);
       };
       if (host.requestIdleCallback) {
         idleHandle = host.requestIdleCallback(runOne, { timeout: 1_000 });
@@ -198,138 +204,30 @@ export const useAdjacentClassroomStagePreload = (
   }, [mountedStage, suspendStageContent]);
 };
 
-let assemblyPromise: Promise<AssemblyModule> | undefined;
-let blueprintPromise: Promise<BlueprintModule> | undefined;
-let foundryPromise: Promise<FoundryModule> | undefined;
-let designPromise: Promise<DesignModule> | undefined;
-let optionsPromise: Promise<OptionsModule> | undefined;
-let pathPromise: Promise<PathModule> | undefined;
-let assemblyModule: AssemblyModule | undefined;
-let blueprintModule: BlueprintModule | undefined;
-let foundryModule: FoundryModule | undefined;
-let designModule: DesignModule | undefined;
-let optionsModule: OptionsModule | undefined;
-let pathModule: PathModule | undefined;
-
-const loadAssembly = () => {
-  assemblyPromise ??= import("./stages/assembly/AssemblyGuide")
-    .then((module) => assemblyModule = module)
-    .catch((error) => {
-      assemblyPromise = undefined;
-      throw error;
-    });
-  return assemblyPromise;
-};
-const loadBlueprint = () => {
-  blueprintPromise ??= import("./stages/blueprint/BlueprintExport")
-    .then((module) => blueprintModule = module)
-    .catch((error) => {
-      blueprintPromise = undefined;
-      throw error;
-    });
-  return blueprintPromise;
-};
-const loadFoundry = () => {
-  foundryPromise ??= import("./stages/foundry/MechanismFoundry")
-    .then((module) => foundryModule = module)
-    .catch((error) => {
-      foundryPromise = undefined;
-      throw error;
-    });
-  return foundryPromise;
-};
-const loadDesign = () => {
-  designPromise ??= import("./stages/mechanism/MechanismDesign")
-    .then((module) => designModule = module)
-    .catch((error) => {
-      designPromise = undefined;
-      throw error;
-    });
-  return designPromise;
-};
-const loadOptions = () => {
-  optionsPromise ??= import("./stages/options/Options")
-    .then((module) => optionsModule = module)
-    .catch((error) => {
-      optionsPromise = undefined;
-      throw error;
-    });
-  return optionsPromise;
-};
-const loadPath = () => {
-  pathPromise ??= import("./stages/path/PathEditor")
-    .then((module) => pathModule = module)
-    .catch((error) => {
-      pathPromise = undefined;
-      throw error;
-    });
-  return pathPromise;
-};
-
-const AssemblyStage = (
-  props: ComponentProps<AssemblyModule["AssemblyGuide"]>,
-) => {
-  if (!assemblyModule) throw loadAssembly();
-  const Component = assemblyModule.AssemblyGuide;
-  return <Component {...props} />;
-};
-
-const BlueprintStage = (
-  props: ComponentProps<BlueprintModule["BlueprintExport"]>,
-) => {
-  if (!blueprintModule) throw loadBlueprint();
-  const Component = blueprintModule.BlueprintExport;
-  return <Component {...props} />;
-};
-
-const FoundryStage = (
-  props: ComponentProps<FoundryModule["MechanismFoundry"]>,
-) => {
-  if (!foundryModule) throw loadFoundry();
-  const Component = foundryModule.MechanismFoundry;
-  return <Component {...props} />;
-};
-
-const DesignStage = (
-  props: ComponentProps<DesignModule["MechanismDesign"]>,
-) => {
-  if (!designModule) throw loadDesign();
-  const Component = designModule.MechanismDesign;
-  return <Component {...props} />;
-};
-
-const OptionsStage = (
-  props: ComponentProps<OptionsModule["Options"]>,
-) => {
-  if (!optionsModule) throw loadOptions();
-  const Component = optionsModule.Options;
-  return <Component {...props} />;
-};
-
-const PathStage = (
-  props: ComponentProps<PathModule["PathEditor"]>,
-) => {
-  if (!pathModule) throw loadPath();
-  const Component = pathModule.PathEditor;
-  return <Component {...props} />;
-};
+const AssemblyStage = part(async () => (await import("./stages/assembly/AssemblyGuide")).AssemblyGuide);
+const BlueprintStage = part(async () => (await import("./stages/blueprint/BlueprintExport")).BlueprintExport);
+const FoundryStage = part(async () => (await import("./stages/foundry/MechanismFoundry")).MechanismFoundry);
+const DesignStage = part(async () => (await import("./stages/mechanism/MechanismDesign")).MechanismDesign);
+const OptionsStage = part(async () => (await import("./stages/options/Options")).Options);
+const PathStage = part(async () => (await import("./stages/path/PathEditor")).PathEditor);
+export const ProjectStage = part(async () => (await import("./stages/project/ProjectStage")).ProjectStage);
 
 export const preloadNextClassroomStage = (stage: AppStage) => {
   switch (stage) {
     case "project":
       return Promise.resolve();
     case "character":
-      return loadPath();
+      return PathStage.preload();
     case "path":
-      return loadFoundry();
+      return FoundryStage.preload();
     case "foundry":
-      return loadDesign();
+      return DesignStage.preload();
     case "design":
-      return loadBlueprint();
+      return BlueprintStage.preload();
     case "blueprint":
-      return loadAssembly();
+      return AssemblyStage.preload();
     case "assembly":
-      return loadOptions();
+      return OptionsStage.preload();
     case "options":
       return Promise.resolve();
   }

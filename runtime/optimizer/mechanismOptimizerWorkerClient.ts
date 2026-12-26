@@ -4,6 +4,9 @@ import type {
   MechanismOptimizerWorkerRequest,
   MechanismOptimizerWorkerResponse,
 } from './mechanismOptimizerJob';
+import { ahead } from '../onDemand';
+import { whyWorkerStopped } from '../siteAnswers';
+import { workerOrHere } from '../workerOrHere';
 
 export interface MechanismOptimizerWorkerPort {
   onmessage: ((event: MessageEvent<MechanismOptimizerWorkerResponse>) => void) | null;
@@ -14,11 +17,12 @@ export interface MechanismOptimizerWorkerPort {
 
 export type MechanismOptimizerWorkerFactory = () => MechanismOptimizerWorkerPort;
 
-const browserWorkerFactory: MechanismOptimizerWorkerFactory = () =>
+const job = ahead(() => import('./mechanismOptimizerJob'));
+const browserWorkerFactory: MechanismOptimizerWorkerFactory = () => workerOrHere(
   new Worker(
     new URL('../../workers/mechanismOptimizerWorker.ts', import.meta.url),
     { type: 'module', name: 'motionsmith-mechanism-optimizer' },
-  ) as unknown as MechanismOptimizerWorkerPort;
+  ), async () => (await job()).answerMechanismOptimizer);
 
 const releaseWorker = (worker: MechanismOptimizerWorkerPort) => {
   worker.onmessage = null;
@@ -81,11 +85,12 @@ export const createMechanismOptimizerWorkerClient = (
       if (data.type === 'result') callbacks.complete(data.result);
       else callbacks.failed(new Error(data.message));
     };
-    worker.onerror = (event) => {
+    worker.onerror = async (event) => {
+      const why = await whyWorkerStopped(event, 'Optimizer worker failed.');
       if (!active || active.worker !== worker) return;
       active = undefined;
       releaseWorker(worker);
-      callbacks.failed(new Error(event.message || 'Optimizer worker failed.'));
+      callbacks.failed(new Error(why));
     };
     try {
       worker.postMessage({ type: 'optimize', generationId, input });

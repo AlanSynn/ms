@@ -5,6 +5,8 @@ import {
   createCustomPartsStlArtifact,
   createFabricationPackage,
 } from "../../utils/fabrication";
+import type { Job } from "../workerOrHere";
+import { blueprintPackageWithoutSceneArtwork } from "./blueprintPackageTransfer";
 
 export type BlueprintPackageWorkerRequest =
   | {
@@ -60,3 +62,42 @@ export const runBlueprintCharacterTemplateJob = (
   project: ProjectState,
   sourceProjectFingerprint?: string,
 ) => createCharacterTemplateArtifact(project, sourceProjectFingerprint);
+
+/** Answers one request, in the worker or in the app itself (`runtime/workerOrHere.ts`). */
+export const answerBlueprintPackage: Job<BlueprintPackageWorkerRequest, BlueprintPackageWorkerResponse> = (data, post) => {
+  try {
+    if (data.type === "create-character-template") {
+      post({
+        type: "character-template-result",
+        generationId: data.generationId,
+        ...runBlueprintCharacterTemplateJob(
+          data.project,
+          data.sourceProjectFingerprint,
+        ),
+      });
+    } else if (data.type === "create-custom-parts-stl") {
+      post({
+        type: "stl-result",
+        generationId: data.generationId,
+        customPartsStl: runBlueprintCustomPartsStlJob(data.project),
+      });
+    } else {
+      post({
+        type: "result",
+        generationId: data.generationId,
+        fabricationPackage: blueprintPackageWithoutSceneArtwork(
+          runBlueprintPackageJob(data.project, {
+            lane: data.lane,
+            sourceProjectFingerprint: data.sourceProjectFingerprint,
+          }),
+        ),
+      });
+    }
+  } catch (error) {
+    post({
+      type: "error",
+      generationId: data.generationId,
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
+};

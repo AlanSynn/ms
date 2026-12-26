@@ -7,7 +7,8 @@ export type ReleaseHighlight = {
   destination?: FeatureId;
   // New highlights require focused runtime screenshots. Optional only for the
   // four archived text-only exceptions pinned by the support contract test.
-  image?: { path: string; alt: string };
+  // `size` is the file's own, in pixels: it holds the picture's place until the file arrives.
+  image?: { path: string; size: readonly [number, number]; alt: string };
 };
 export type ReleaseNote = ReleaseNoteRef & {
   highlights: readonly ReleaseHighlight[];
@@ -18,23 +19,41 @@ export type ReleaseNote = ReleaseNoteRef & {
 // removal. Older releases remain bundled and readable.
 // Versions record when an update shipped, not which build may display it.
 export const RELEASE_NOTES: readonly ReleaseNote[] = [{
+  id: 'keep-working-v1',
+  version: '0.0.23',
+  highlights: [{
+    title: 'Keep working without a connection',
+    text: 'When the connection drops, you can still open every step, edit, and save your project. What needs the connection tells you to try again.',
+    image: { path: 'release-notes/no-connection-v1.png', size: [800, 400], alt: 'A notice that says No connection, with the buttons Close and Try again.' },
+  }, {
+    title: 'Import a large photo',
+    text: 'Import object makes a large photo smaller so it fits, and stands a sideways photo upright.',
+    destination: 'character.loadObjectFile',
+    image: { path: 'release-notes/large-photo-v1.png', size: [600, 352], alt: "An imported picture of an owl, upright beside the character's head." },
+  }, {
+    title: "Reset brings back the guide's sizes",
+    text: 'Changed a gear or a link in Foundry? Reset brings back the sizes your guide started with, and Design shows the same sizes.',
+    destination: 'stage.foundry',
+    image: { path: 'release-notes/guide-sizes-v1.png', size: [1000, 128], alt: 'The bar at the bottom of the Foundry view: Paused, Play, Reset, and the slider at 0%.' },
+  }],
+}, {
   id: 'lesson-start-v1',
   version: '0.0.22',
   highlights: [{
     title: 'Start the lesson or recover your work',
     text: 'A lesson link now shows work this browser still holds. Start the guide, or recover your backup. Starting saves the backup as a file.',
     destination: 'project.recoverAutosave',
-    image: { path: 'release-notes/lesson-start-v1.png', alt: 'Two choices: Start Spin gears, and Recover browser backup, Waving arm, Dec 25, 5:56 AM.' },
+    image: { path: 'release-notes/lesson-start-v1.png', size: [838, 238], alt: 'Two choices: Start Spin gears, and Recover browser backup, Waving arm, Dec 25, 5:56 AM.' },
   }, {
     title: 'Photos keep only the picture',
     text: 'Import object leaves out where and when a photo was taken, and the camera. A photo named by its date is now called Photo.',
     destination: 'character.loadObjectFile',
-    image: { path: 'release-notes/photo-picture-only-v1.png', alt: 'An imported picture of a kite beside its name, Photo, and the label Image object.' },
+    image: { path: 'release-notes/photo-picture-only-v1.png', size: [1164, 304], alt: 'An imported picture of a kite beside its name, Photo, and the label Image object.' },
   }, {
     title: 'Look first, then answer',
     text: 'The Question in Foundry now says where to look, and its Hint no longer gives the answer.',
     destination: 'stage.foundry',
-    image: { path: 'release-notes/question-look-v1.png', alt: 'Question card: Which gear turns the other way? Try: Add an idler gear. Look: where the teeth touch. Hint button.' },
+    image: { path: 'release-notes/question-look-v1.png', size: [610, 384], alt: 'Question card: Which gear turns the other way? Try: Add an idler gear. Look: where the teeth touch. Hint button.' },
   }],
 }, {
   id: 'colorful-canvas-v1',
@@ -43,16 +62,16 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [{
     title: 'A colorful starter character',
     text: "New starters give each body part its own bright color, and Draw & paint changes any part's color.",
     destination: 'character.drawPaint',
-    image: { path: 'release-notes/starter-colors-v1.png', alt: 'The starter character with a red head, aqua body, orange arms, pink hands, green legs, and blue feet.' },
+    image: { path: 'release-notes/starter-colors-v1.png', size: [720, 1040], alt: 'The starter character with a red head, aqua body, orange arms, pink hands, green legs, and blue feet.' },
   }, {
     title: 'Bigger joints you can spot',
     text: 'Joints are now big yellow dots with a dark ring, so you can spot them on every body part.',
-    image: { path: 'release-notes/bigger-joints-v1.png', alt: 'Yellow joint dots with dark rings at the neck, shoulders, chest, and elbows.' },
+    image: { path: 'release-notes/bigger-joints-v1.png', size: [642, 344], alt: 'Yellow joint dots with dark rings at the neck, shoulders, chest, and elbows.' },
   }, {
     title: 'Paths you can see on any color',
     text: 'Motion paths now have a white band and a dark edge around the purple line, so they stand out on every part.',
     destination: 'path.draw',
-    image: { path: 'release-notes/cased-path-v1.png', alt: 'A purple motion path with a white band and a dark edge beside the raised orange arm and pink hand.' },
+    image: { path: 'release-notes/cased-path-v1.png', size: [418, 564], alt: 'A purple motion path with a white band and a dark edge beside the raised orange arm and pink hand.' },
   }],
 }, {
   id: 'motioncraft-v1',
@@ -61,17 +80,17 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [{
     title: 'MotionSmith is now MotionCraft',
     text: 'The app has a new name. Open Project still opens the .motionsmith files you saved before.',
     destination: 'project.open',
-    image: { path: 'release-notes/motioncraft-name-v1.png', alt: 'The MotionCraft logo and name on the loading screen.' },
+    image: { path: 'release-notes/motioncraft-name-v1.png', size: [454, 242], alt: 'The MotionCraft logo and name on the loading screen.' },
   }, {
     title: 'Sharper preview, with a Fast choice',
     text: 'Preview quality now starts on High. If the 3D preview stays slow, the bottom bar offers Use Fast or Keep High.',
     destination: 'options.preferences',
-    image: { path: 'release-notes/slow-preview-notice-v1.png', alt: 'Bottom bar: Preview is slow, with Use Fast and Keep High buttons.' },
+    image: { path: 'release-notes/slow-preview-notice-v1.png', size: [582, 70], alt: 'Bottom bar: Preview is slow, with Use Fast and Keep High buttons.' },
   }, {
     title: 'Simpler Options',
     text: 'Options now shows three short groups: Workspace, Saving, and Build. Motion, teacher, and diagnostic settings wait under Advanced.',
     destination: 'options.preferences',
-    image: { path: 'release-notes/simpler-options-v1.png', alt: 'The Options list: Workspace, Saving, Build, and Advanced.' },
+    image: { path: 'release-notes/simpler-options-v1.png', size: [552, 456], alt: 'The Options list: Workspace, Saving, Build, and Advanced.' },
   }],
 }, {
   id: 'classroom-motion-cues-v1',
@@ -80,17 +99,17 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [{
     title: 'Compare recommendation scores',
     text: 'Open ? beside Recommendation score to see how to compare motions without treating the number as a grade.',
     destination: 'stage.design',
-    image: { path: 'release-notes/recommendation-score-v1.png', alt: 'Recommendation score 81 beside its question-mark help control.' },
+    image: { path: 'release-notes/recommendation-score-v1.png', size: [394, 74], alt: 'Recommendation score 81 beside its question-mark help control.' },
   }, {
     title: 'Draw a motion path',
     text: 'In Draw mode, a cue reminds you to draw where the selected part should move.',
     destination: 'path.draw',
-    image: { path: 'release-notes/path-drawing-cue-v1.png', alt: 'The Drawing control with the cue: Draw where the selected part should move, not the shape of the part.' },
+    image: { path: 'release-notes/path-drawing-cue-v1.png', size: [506, 260], alt: 'The Drawing control with the cue: Draw where the selected part should move, not the shape of the part.' },
   }, {
     title: 'Read the motion',
     text: 'Each recommended mechanism now names its input and output motion directly beneath its name.',
     destination: 'stage.design',
-    image: { path: 'release-notes/recommendation-motion-v1.png', alt: 'Gear linkage recommendation with Two driven gears -> linked point moves beneath its name.' },
+    image: { path: 'release-notes/recommendation-motion-v1.png', size: [486, 116], alt: 'Gear linkage recommendation with Two driven gears -> linked point moves beneath its name.' },
   }],
 }, {
   id: 'paint-and-draw-v1',
@@ -99,12 +118,12 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [{
     title: 'Paint your character',
     text: 'Use Draw & paint to add faces and details that appear in Assembly and Download Build PDF.',
     destination: 'character.drawPaint',
-    image: { path: 'release-notes/paint-character-v1.png', alt: 'A painted face with a red band, green center, dark eyes and smile, and one attachment hole.' },
+    image: { path: 'release-notes/paint-character-v1.png', size: [269, 303], alt: 'A painted face with a red band, green center, dark eyes and smile, and one attachment hole.' },
   }, {
     title: 'Draw your own prop',
     text: 'Choose Draw object, paint a prop, and use Change shape to edit its cut outline.',
     destination: 'character.drawObject',
-    image: { path: 'release-notes/draw-object-v1.png', alt: 'A blue rocket with a yellow window, red stripe, and a custom physical outline.' },
+    image: { path: 'release-notes/draw-object-v1.png', size: [278, 325], alt: 'A blue rocket with a yellow window, red stripe, and a custom physical outline.' },
   }],
 }, {
   id: 'release-history-v1',
@@ -125,7 +144,7 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [{
     text: 'See your character, paths, and mechanism together in Project.',
     destination: 'stage.project',
     image: {
-      path: 'release-notes/project-working-view-v1.png',
+      path: 'release-notes/project-working-view-v1.png', size: [624, 600],
       alt: 'Project view showing the character, its motion path, and the mechanism together.',
     },
   }, {
@@ -141,7 +160,7 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [{
     text: 'Search in your own words and jump to the control you need.',
     destination: 'path.target',
     image: {
-      path: 'release-notes/find-feature-v1.png',
+      path: 'release-notes/find-feature-v1.png', size: [672, 373],
       alt: 'Find a feature showing motion controls for another arm.',
     },
   }, {

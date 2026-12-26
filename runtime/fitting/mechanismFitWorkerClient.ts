@@ -4,6 +4,9 @@ import type {
   MechanismFitWorkerRequest,
   MechanismFitWorkerResponse,
 } from './mechanismFitJob';
+import { ahead } from '../onDemand';
+import { whyWorkerStopped } from '../siteAnswers';
+import { workerOrHere } from '../workerOrHere';
 
 export interface MechanismFitWorkerPort {
   onmessage: ((event: MessageEvent<MechanismFitWorkerResponse>) => void) | null;
@@ -20,11 +23,12 @@ export type MechanismFitFrameScheduler = {
   cancelFrame(handle: number): void;
 };
 
-const browserWorkerFactory: MechanismFitWorkerFactory = () =>
+const job = ahead(() => import('./mechanismFitJob'));
+const browserWorkerFactory: MechanismFitWorkerFactory = () => workerOrHere(
   new Worker(new URL('../../workers/mechanismFitWorker.ts', import.meta.url), {
     type: 'module',
     name: 'motionsmith-mechanism-fit',
-  }) as unknown as MechanismFitWorkerPort;
+  }), async () => (await job()).answerMechanismFit);
 
 const browserFrameScheduler: MechanismFitFrameScheduler = {
   requestFrame: (callback) => requestAnimationFrame(callback),
@@ -111,7 +115,7 @@ export const createMechanismFitWorkerClient = (
         else callbacks.failed(new Error(data.message));
       };
       worker.onmessageerror = () => fail('Fit worker returned unreadable data.');
-      worker.onerror = (event) => fail(event.message || 'Fit worker failed.');
+      worker.onerror = async (event) => fail(await whyWorkerStopped(event, 'Fit worker failed.'));
       try {
         worker.postMessage({ type: 'fit', generationId, input });
       } catch (error) {

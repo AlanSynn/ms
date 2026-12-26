@@ -495,6 +495,16 @@ const projectB = createEmptyProject();
   flushFrame();
   flushFrame();
   assert.equal(unavailable, 1, "no-worker fallback begins after two paints");
+
+  // The worker's file may not come: no connection, or a new release replaced it. Such a worker gives no reason.
+  let prepared: string | undefined;
+  const lostBackup: AutosaveWorkerPort = { onmessage: null, onerror: null, postMessage: () => {}, terminate: () => {} };
+  createBrowserAutosavePreparationDriver(() => lostBackup).start(project, 1, {
+    ready: (snapshot) => { prepared = snapshot.serialized; },
+    failed: (error) => assert.fail(String(error)),
+  });
+  lostBackup.onerror?.({} as ErrorEvent);
+  assert.equal(loadProjectSnapshot(JSON.parse(prepared!)).metadata.id, project.metadata.id, "the browser backup is prepared without its worker");
 }
 
 {

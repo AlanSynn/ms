@@ -1184,6 +1184,11 @@ export const resetProjectToLessonBaseline = (project: ProjectState): ProjectStat
     return { ...baseline, settings: project.settings };
 };
 
+/** The mechanism this project's guide starts with, while the project still has the path it drives. */
+export const lessonStartMechanism = (project: ProjectState, type: MechanismConfig['type']): MechanismConfig | undefined =>
+    resetProjectToLessonBaseline(project)?.mechanisms.find(mechanism =>
+        mechanism.type === type && (!mechanism.targetPathId || Boolean(project.paths[mechanism.targetPathId])));
+
 const jointScenePoint = (project: ProjectState, jointId?: string): Point | undefined =>
     jointId ? project.skeleton?.joints[jointId]?.position : undefined;
 
