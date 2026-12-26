@@ -513,6 +513,13 @@ Filled in as checks run; see the commit trailers for exact commands and results.
   - the default browser suite on the production preview without the class space: 247 passed, 34 skipped, 5 failed as they did before this work (the never-ending "classroom assessment slug" test was left out), and 2 failed because their steps no longer fit: one expected the recommendation code to stay unloaded, one scrolled to a panel that had not loaded. Both were corrected and passed 8 of 8;
   - every feature used with the site switched off and nothing cached, in Chromium and WebKit: all of them worked except Build PDF, which said `No connection. Try again.` and worked once the site was back;
   - a 14.6 MB photo of 48 megapixels stored on its side came in upright in about a second in both.
+- 2026-12-26, MotionCraft 0.0.23, deployed from main at e1c6db4, and 0.0.24, deployed from main at 5ad1530:
+  - on the merged 0.0.23 tree, the class space specs and the lost connection test: 12 passed, 2 skipped by design;
+  - `bun run build:class-site` with Bun 1.3.14 (195 files), `bunx cf deploy --dry-run`, then `bunx cf deploy` with no secrets file: Worker versions `7ecac21d-b6c1-486d-b0e3-38750ca90944` and `1b9c588b-d9ce-4ba5-8da1-8794df882c65`;
+  - `alansynn.com/ms/` never served 0.0.23. The workflow of the `v0.0.23` tag stopped before it built anything, because the list of unit tests was out of order. 0.0.24 is the same app with the list in order, and a contract test that pull requests run now reads the list;
+  - in Chromium, read-only, on `motioncraft.org`, `motionsmith.org`, and `alansynn.com/ms/`: version 0.0.24 from one build, every page, What's new, a lesson link, and every step, with no error, no cookie, and no request to another site. The teacher page offered Google sign-in;
+  - `tests/browser/lost-connection.spec.ts` against the three live sites in Chromium: 3 of 3 on each. In WebKit the test cannot run as written: Playwright's offline mode there also stops the page from reading a chosen file, and a clicked button does not take the focus. A local server whose files changed to another build under an open page showed the release case in both browsers: Reload brought the project back, and Foundry opened;
+  - Passed.
 
 Not yet verified:
 - Safari, Firefox, and a real iPad, for the app and the teacher page;
