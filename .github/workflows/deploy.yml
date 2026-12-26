@@ -68,7 +68,7 @@ jobs:
           env -u NO_COLOR bunx playwright test
           tests/browser/workflow.spec.ts
           --grep
-          'Recommendation worker and job stay unloaded|Design Fit runs'
+          'Recommendation worker stays unloaded|Design Fit runs'
 
       - name: Verify project restoration and mechanism recovery
         env:
