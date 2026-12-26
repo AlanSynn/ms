@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { names } from '../../landing/studies/studies';
 
 const root = (process.env.PLAYWRIGHT_SITE_PATH ?? '/') + 'studies/';
-test.use({ reducedMotion: 'reduce', viewport: {width:1366, height:768} });
+test.use({ contextOptions: { reducedMotion: 'reduce' }, viewport: {width:1366, height:768} });
 
 test('the five entrances respond without downloading the editor or leaving the site', async ({ page, baseURL }) => {
   const unexpected: string[] = [];
