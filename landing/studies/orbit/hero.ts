@@ -10,7 +10,7 @@ const ratio = gearTrainOutputRatio([sun.pitchRadius, flower.pitchRadius]);
 const pitch = 8;
 const points = (g: typeof sun) => g.outlinePoints.map(p => [p.x, p.y].map(n => +(n * pitch).toFixed(2)).join(',')).join(' ');
 const center = 335 + (sun.pitchRadius + flower.pitchRadius) * pitch;
-const pin = '<circle r="15" fill="white"/><circle r="11" fill="#e4ff1a" stroke="currentColor" stroke-width="4"/>';
+const pin = '<g pointer-events="none"><circle r="15" fill="white"/><circle r="11" fill="#e4ff1a" stroke="currentColor" stroke-width="4"/></g>';
 
 function garden() {
   return `<svg viewBox="0 0 900 680" class="garden" aria-label="Turn the sun gear to move the small flower in the opposite direction" role="img">

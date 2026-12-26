@@ -37,6 +37,8 @@ test('the five entrances respond without downloading the editor or leaving the s
         await expect(page.locator('.print-range input')).toHaveValue('100');
         break;
       case 'orbit':
+        await page.locator('#flower').click();
+        await expect(page.locator('output')).toHaveText('Sun 30° · Flower -90°');
         await page.locator('#turns').press('End');
         await expect(page.locator('output')).toHaveText('Sun 360° · Flower -1080°');
         await page.locator('#driver').selectOption('Flower');
