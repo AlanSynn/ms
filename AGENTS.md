@@ -105,7 +105,7 @@ The editor follows a Canva/CAD-like shell with one shared scene state.
 ## 3. Interaction contract
 
 - Character import/selection must create editable body parts, skeleton joints, bend directions, and anchors in `ProjectState`.
-- An imported PNG, JPEG, or WebP enters a project as its picture only (`runtime/import/importedPicture.ts`): never where or when it was taken, the camera, an editing history, or anything else in the file. The picture is copied, not encoded again; a file that cannot be followed is refused; SVG artwork stays as it is. Every new way to add an image goes through it.
+- An imported PNG, JPEG, or WebP enters a project as its picture only (`runtime/import/importedPicture.ts`): never where or when it was taken, the camera, an editing history, or anything else in the file. The picture is copied, not encoded again, unless it is larger than a project keeps or stored on its side: then it is drawn once, upright and at most 1,600 pixels long. A file that cannot be followed is refused; SVG artwork stays as it is. Every new way to add an image goes through it.
 - Free path drawing must be canvas-native and continuous; users should not need to type coordinates first.
 - Path Editor must render only character, skeleton, editable path, and path handles; it must not render mechanism geometry, mechanism pins, or mechanism overlays.
 - Project overview and Mechanism Design overlay character + authored paths + mechanism using the shared Foundry scene, playback, fabrication, and physics contracts. Project emphasizes visible paths with inspection controls and no editing handles. Without a mechanism, it uses the existing Path preview pipeline; never invent a mechanism to display incomplete work.

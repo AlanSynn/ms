@@ -1,10 +1,11 @@
 import type { Point, ProjectState, SceneObject } from "../../types";
 import { createPortableProjectBlob } from "../persistence/projectDownloadJob";
-import { importedPictureUrl } from "./importedPicture";
+import { dataUrl, importedPictureUrl, pictureOnly, pictureOrientation } from "./importedPicture";
 import {
   assertLocalSceneObjectSvg,
   fitSceneObjectImageDimensions,
   importedObjectName,
+  PHOTO_TOO_LARGE,
   rasterImageDimensions,
   SCENE_OBJECT_IMAGE_LIMITS,
   sceneObjectSvgDimensions,
@@ -40,7 +41,35 @@ const readDimensions = async (file: File, mimeType: string) => {
   );
   const dimensions = rasterImageDimensions(header, mimeType);
   if (!dimensions) throw new Error("Object image dimensions could not be read.");
-  return validateSceneObjectImageDimensions(dimensions);
+  return dimensions;
+};
+
+/**
+ * A phone photo: larger than a project keeps, or stored lying on its side. It is drawn once, upright
+ * and at a size that fits, and the drawing has nothing else of the file in it.
+ */
+const redrawnPhoto = async (file: File, mimeType: string, stored: ImageDimensions) => {
+  const orientation = await pictureOrientation(file);
+  const upright = orientation >= 5 ? { width: stored.height, height: stored.width } : stored;
+  const { compressedBytes, maxSourceEdge, maxSourcePixels, maxDecodedPixels, redrawnEdge } = SCENE_OBJECT_IMAGE_LIMITS;
+  const pixels = upright.width * upright.height;
+  const tooLarge = file.size > compressedBytes || Math.max(upright.width, upright.height) > maxSourceEdge || pixels > maxSourcePixels;
+  if (!tooLarge && orientation === 1) return undefined;
+  if (pixels > maxDecodedPixels) throw new Error(PHOTO_TOO_LARGE);
+  const size = tooLarge ? fitSceneObjectImageDimensions(upright, redrawnEdge) : upright;
+  const image = await createImageBitmap(file, { resizeWidth: size.width, resizeHeight: size.height, resizeQuality: "high" });
+  const canvas = new OffscreenCanvas(size.width, size.height);
+  try {
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Photo could not be drawn.");
+    context.drawImage(image, 0, 0, size.width, size.height);
+    const type = mimeType === "image/jpeg" ? "image/jpeg" : "image/png";
+    const blob = await canvas.convertToBlob({ type, quality: 0.9 });
+    return { file: new File([blob], file.name, { type }), mimeType: type, size, url: dataUrl(pictureOnly(new Uint8Array(await blob.arrayBuffer())), type) };
+  } finally {
+    image.close();
+    canvas.width = 0; canvas.height = 0;
+  }
 };
 
 const decodeImage = async (
@@ -193,11 +222,17 @@ export const runSceneObjectImageJob = async (
     if (project) {
       // A preserved original may be larger than a preview. Reuse the Save/Open
       // byte, aggregate-image and round-trip gates before committing the owner.
-      createPortableProjectBlob({ ...project,
-        sceneObjects: { ...project.sceneObjects, [object.id]: object },
-        sceneObjectOrder: project.sceneObjectOrder.includes(object.id)
-          ? project.sceneObjectOrder : [...project.sceneObjectOrder, object.id],
-      });
+      try {
+        createPortableProjectBlob({ ...project,
+          sceneObjects: { ...project.sceneObjects, [object.id]: object },
+          sceneObjectOrder: project.sceneObjectOrder.includes(object.id)
+            ? project.sceneObjectOrder : [...project.sceneObjectOrder, object.id],
+        });
+      } catch (error) {
+        // The project was fine until this picture came, so a full project is what the student can act on.
+        const full = error instanceof Error && /combined 8 megapixel|classroom file limit/.test(error.message);
+        throw full ? new Error("Too many pictures. Remove one.") : error;
+      }
     }
     return object;
   };
@@ -215,16 +250,18 @@ export const runSceneObjectImageJob = async (
       await importedPictureUrl(file, mimeType),
     ));
   }
-  const sourceDimensions = await readDimensions(file, mimeType);
+  const stored = await readDimensions(file, mimeType);
+  const photo = await redrawnPhoto(file, mimeType, stored);
+  const sourceDimensions = validateSceneObjectImageDimensions(photo?.size ?? stored);
   const textureDimensions = fitSceneObjectImageDimensions(
     sourceDimensions,
     SCENE_OBJECT_IMAGE_LIMITS.textureEdge,
   );
-  const decoded = await decodeImage(file, mimeType, textureDimensions);
+  const decoded = await decodeImage(photo?.file ?? file, photo?.mimeType ?? mimeType, textureDimensions);
   let contourCanvas: OffscreenCanvas | undefined;
   try {
     // The source at its own size; preview and contour resolution never become it.
-    const textureUrl = await importedPictureUrl(file, mimeType);
+    const textureUrl = photo?.url ?? await importedPictureUrl(file, mimeType);
 
     const size = 118;
     const ratio = sourceDimensions.width / sourceDimensions.height;

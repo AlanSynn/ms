@@ -208,3 +208,47 @@ test('late object import cannot cross same-project edits lesson reset or New Pro
   expect(afterNew.project.sceneObjectOrder).toHaveLength(0);
   expect(afterNew.project.metadata.id).not.toBe(before.project.metadata.id);
 });
+
+/** What a camera adds to a JPEG that lies on its side: Exif with an orientation, and the place it was taken. */
+const cameraFile = (jpeg: Buffer, orientation: number) => {
+  const exif = Buffer.concat([Buffer.from('Exif\0\0MM\0*\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0', 'latin1'), Buffer.from([orientation, 0, 0, 0, 0, 0, 0]), Buffer.from('GPS 33.7756')]);
+  const length = Buffer.alloc(2); length.writeUInt16BE(exif.length + 2);
+  return Buffer.concat([jpeg.subarray(0, 2), Buffer.from([0xff, 0xe1]), length, exif, jpeg.subarray(2)]);
+};
+
+test('Import object takes a phone photo and a tablet screen capture, upright and at a size a project keeps', async ({ page }, info) => {
+  await page.goto(APP_PATH);
+  await dismissStartupAnnouncement(page);
+  await page.getByTestId('getting-started-dialog').getByRole('button', { name: 'Open starter rig', exact: true }).click();
+  // The left half of the stored picture is red. Held sideways (6), that half is the top.
+  const drawn = await page.evaluate(() => [[4032, 3024, 'image/jpeg'], [2360, 1640, 'image/png']].map(([width, height, type]) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = width as number; canvas.height = height as number;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = '#0000ff'; context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = '#ff0000'; context.fillRect(0, 0, canvas.width / 2, canvas.height);
+    return canvas.toDataURL(type as string, 0.9).split(',')[1];
+  }));
+  const [photo, capture] = drawn.map(data => Buffer.from(data, 'base64'));
+  await importObject(page, { name: 'Sideways.jpg', mimeType: 'image/jpeg', buffer: cameraFile(photo, 6) });
+  await expect(objectNamed(page, 'Sideways')).toHaveCount(1);
+  await importObject(page, { name: 'Capture.png', mimeType: 'image/png', buffer: capture });
+  await expect(objectNamed(page, 'Capture')).toHaveCount(1);
+
+  const { project } = await saveFile(page, info, 'phone-photo');
+  const kept = await Promise.all(project.sceneObjectOrder.map(async id => {
+    const object = project.sceneObjects[id];
+    const picture = await page.evaluate(async url => {
+      const image = await createImageBitmap(await (await fetch(url)).blob());
+      const canvas = new OffscreenCanvas(image.width, image.height), context = canvas.getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      const at = (x: number, y: number) => { const [red, , blue] = context.getImageData(x, y, 1, 1).data; return red > blue ? 'red' : 'blue'; };
+      return { width: image.width, height: image.height, topRight: at(image.width - 9, 9), bottomLeft: at(9, image.height - 9) };
+    }, object.textureUrl!);
+    return { name: object.name, ...picture, shape: object.bounds.width / object.bounds.height, type: object.textureUrl!.slice(5, 15), clean: !Buffer.from(object.textureUrl!.split(',')[1], 'base64').includes('GPS') };
+  }));
+  expect(kept).toEqual([
+    { name: 'Sideways', width: 1200, height: 1600, topRight: 'red', bottomLeft: 'blue', shape: expect.closeTo(3 / 4, 2), type: 'image/jpeg', clean: true },
+    { name: 'Capture', width: 1600, height: 1112, topRight: 'blue', bottomLeft: 'red', shape: expect.closeTo(2360 / 1640, 2), type: 'image/png;', clean: true },
+  ]);
+});

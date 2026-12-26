@@ -2,14 +2,22 @@ const MEBIBYTE = 1024 * 1024;
 
 export const SCENE_OBJECT_IMAGE_LIMITS = Object.freeze({
   compressedBytes: 12 * MEBIBYTE,
+  /** The largest camera file worth reading on a classroom device. */
+  photoBytes: 40 * MEBIBYTE,
   svgBytes: 512 * 1024,
   maxSourcePixels: 4_000_000,
   maxSourceEdge: 2_048,
+  /** A picture over the limits above is drawn again, no wider or taller than this. */
+  redrawnEdge: 1_600,
+  /** The largest camera picture worth decoding on a classroom device. */
+  maxDecodedPixels: 50_000_000,
   textureEdge: 512,
   contourEdge: 160,
 });
 
 export type ImageDimensions = { width: number; height: number };
+
+export const PHOTO_TOO_LARGE = "Photo is too large. Take it again at a smaller size.";
 
 const supportedType = /^(?:image\/(?:png|jpeg|webp|svg\+xml))$/i;
 const extensionType: Record<string, string> = {
@@ -44,9 +52,7 @@ export const validateSceneObjectImageFile = (
 ) => {
   const mimeType = sceneObjectImageMimeType(file);
   if (!mimeType) throw new Error("Use a PNG, JPEG, WebP, or SVG object image.");
-  if (file.size > SCENE_OBJECT_IMAGE_LIMITS.compressedBytes) {
-    throw new Error("Object image is larger than the 12 MB classroom limit.");
-  }
+  if (file.size > SCENE_OBJECT_IMAGE_LIMITS.photoBytes) throw new Error(PHOTO_TOO_LARGE);
   if (
     mimeType === "image/svg+xml" &&
     file.size > SCENE_OBJECT_IMAGE_LIMITS.svgBytes

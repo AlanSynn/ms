@@ -116,7 +116,7 @@ const jpegPicture = (bytes: Uint8Array) => {
     }
   }
   if (!scans) return unreadable();
-  return joined([...parts, new Uint8Array([0xff, 0xd9])]);
+  return { picture: joined([...parts, new Uint8Array([0xff, 0xd9])]), orientation };
 };
 
 /** The picture, its colors, its transparency, its pixel shape, and its animation. */
@@ -142,6 +142,7 @@ const pngOrientation = (orientation: number) => {
 
 const pngPicture = (bytes: Uint8Array) => {
   const view = viewOf(bytes);
+  let turned = 1;
   const parts = [bytes.subarray(0, 8)];
   for (let offset = 8; offset + 12 <= bytes.length;) {
     const end = offset + 12 + view.getUint32(offset);
@@ -149,10 +150,10 @@ const pngPicture = (bytes: Uint8Array) => {
     const name = text(bytes, offset + 4, 4);
     if (PNG_PICTURE_CHUNKS.has(name)) {
       parts.push(bytes.subarray(offset, end));
-      if (name === "IEND") return joined(parts);
+      if (name === "IEND") return { picture: joined(parts), orientation: turned };
     } else if (name === "eXIf") {
       const orientation = orientationIn(bytes.subarray(offset + 8, end - 4));
-      if (orientation > 1) parts.push(pngOrientation(orientation));
+      if (orientation > 1) { turned = orientation; parts.push(pngOrientation(orientation)); }
     } else if (/^[A-Z]/.test(name)) {
       break; // The format says a reader that does not know this chunk cannot show the picture.
     }
@@ -200,20 +201,26 @@ const webpPicture = (bytes: Uint8Array) => {
   }
   const picture = joined(parts);
   viewOf(picture).setUint32(4, picture.length - 8, true);
-  return picture;
+  return { picture, orientation: features ? orientation : 1 };
 };
 
 /** Bytes that are not a PNG, JPEG, or WebP, such as SVG artwork, come back as they are. */
-export const pictureOnly = (bytes: Uint8Array) => {
+const readPicture = (bytes: Uint8Array): { picture: Uint8Array; orientation: number } => {
   if (bytes[0] === 0xff && bytes[1] === 0xd8) return jpegPicture(bytes);
   if (text(bytes, 0, 8) === "\x89PNG\r\n\x1a\n") return pngPicture(bytes);
   if (text(bytes, 0, 4) === "RIFF" && text(bytes, 8, 4) === "WEBP") return webpPicture(bytes);
-  return bytes;
+  return { picture: bytes, orientation: 1 };
 };
+export const pictureOnly = (bytes: Uint8Array) => readPicture(bytes).picture;
+
+/** Which way up the file says its picture goes; 5 to 8 lie on their side. */
+export const pictureOrientation = async (file: File) => readPicture(new Uint8Array(await file.arrayBuffer())).orientation;
 
 /** An imported image as a project keeps it: full size, the picture only. */
-export const importedPictureUrl = async (file: File, mimeType: string) => {
-  const bytes = pictureOnly(new Uint8Array(await file.arrayBuffer()));
+export const importedPictureUrl = async (file: File, mimeType: string) =>
+  dataUrl(pictureOnly(new Uint8Array(await file.arrayBuffer())), mimeType);
+
+export const dataUrl = (bytes: Uint8Array, mimeType: string) => {
   let binary = "";
   for (let offset = 0; offset < bytes.length; offset += 32_768) {
     binary += String.fromCharCode(...bytes.subarray(offset, offset + 32_768));

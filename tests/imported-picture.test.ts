@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { crc32 } from '../class/zip';
-import { importedPictureUrl, pictureOnly } from '../runtime/import/importedPicture';
+import { importedPictureUrl, pictureOnly, pictureOrientation } from '../runtime/import/importedPicture';
 import { runProjectImportJob } from '../runtime/import/projectImportJob';
 import { importedObjectName } from '../runtime/import/sceneObjectImagePolicy';
 
@@ -155,6 +155,18 @@ const plainUrl = `data:image/jpeg;base64,${Buffer.from(JPEGS.baseline).toString(
 const taken = bytes([0xff, 0xd8], JPEGS.baseline.subarray(2, 20), segment(0xe1, bytes('Exif\0\0', exif('II'))), JPEGS.baseline.subarray(20));
 assert.equal(await importedPictureUrl(new File([taken], 'x.jpg'), 'image/jpeg'), plainUrl, 'a project stores the picture only');
 
+// ---- Which way up a photo goes: 5 to 8 lie on their side and are drawn again, so they are never squeezed.
+{
+  const orientationOf = (...parts: Parameters<typeof bytes>) => pictureOrientation(new File([bytes(...parts)], 'x'));
+  assert.equal(await orientationOf(JPEGS.baseline), 1, 'a picture that says nothing is upright');
+  for (const turned of [1, 3, 6, 8]) {
+    assert.equal(await orientationOf([0xff, 0xd8], segment(0xe1, bytes('Exif\0\0', exif('MM', turned))), JPEGS.baseline.subarray(20)), turned, `a JPEG turned ${turned}`);
+    assert.equal(await orientationOf(PNG.subarray(0, 33), chunk('eXIf', exif('II', turned)), PNG.subarray(33)), turned, `a PNG turned ${turned}`);
+  }
+  assert.equal(await orientationOf(webp(riffChunk('VP8X', bytes([0x08, 0, 0, 0, 15, 0, 0, 11, 0, 0])), WEBPS.lossy.subarray(12), riffChunk('EXIF', exif('II', 6)))), 6, 'a WebP turned 6');
+  assert.equal(await orientationOf(svg), 1, 'SVG artwork is upright');
+}
+
 // ---- Both ways an image enters a project: the pictures of a character file, and
 // an imported object (its worker needs a canvas, so `painting-object-import.spec.ts` drives it).
 {
@@ -171,6 +183,7 @@ assert.equal(await importedPictureUrl(new File([taken], 'x.jpg'), 'image/jpeg'),
 }
 const importer = readFileSync('runtime/import/sceneObjectImageJob.ts', 'utf8');
 assert.equal(importer.match(/importedPictureUrl\(file, mimeType\)/g)?.length, 2, 'an imported object stores the picture only');
+assert.match(importer, /url: dataUrl\(pictureOnly\(new Uint8Array\(await blob\.arrayBuffer\(\)\)\), type\)/, 'a photo that is drawn again is stored as its picture only, too');
 assert.doesNotMatch(importer, /btoa|readAsDataURL/, 'an imported object has no other way to store a file');
 
 // ---- A camera names a photo by its moment, which a project does not keep either.
