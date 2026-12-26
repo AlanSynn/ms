@@ -9,8 +9,12 @@ import { PDFDocument } from 'pdf-lib';
 import { classJoinUrl, formatGroupCode } from '../shared/classProtocol';
 import { CARD_QR, groupCardsPdf } from '../class/cardsPdf';
 import { projectFileName } from '../class/projectFiles';
-import { encodeQr } from '../class/qr';
+import { nextGroupName } from '../class/GroupsSection';
+import { encodeQr, qrPath } from '../class/qr';
+import { JOURNAL_QUESTIONS } from '../class/TodaySection';
 import { crc32, safeFileName, zipStored } from '../class/zip';
+import { JOURNAL_KEY } from '../landing/content';
+import { CLASSROOM_ASSESSMENT_KEYS } from '../utils/classroomContent';
 
 // ---- QR: `qrencode -t ASCII -l M -m 0 -8 <text>` (libqrencode 4.1.1), as SHA-256 of the
 // row-major modules ('1' dark), with the mask libqrencode chose.
@@ -38,10 +42,30 @@ assert.throws(() => encodeQr('w'.repeat(300)), /too long/i, 'a text beyond versi
 
 // A card's QR code stays over 30 mm (85 pt) across for a long site address.
 for (const site of ['https://alansynn.com/ms/', 'https://motionsmith.org/', 'https://a-longer-school-domain.example.org/ms/']) {
-  const symbol = encodeQr(classJoinUrl(site, 'ABCDEFGH'));
-  const module = CARD_QR.box / (symbol.size + CARD_QR.quiet * 2);
-  assert(module * symbol.size >= 85.04, `${site}: the printed symbol is at least 30 mm across (${(module * symbol.size).toFixed(1)} pt)`);
+  // A start card's address is longer, so its modules are smaller; the symbol stays as large.
+  for (const start of [{}, { lesson: 'walking-leg', assessment: JOURNAL_QUESTIONS }]) {
+    const symbol = encodeQr(classJoinUrl(site, 'ABCDEFGH', start));
+    const module = CARD_QR.box / (symbol.size + CARD_QR.quiet * 2);
+    assert(module * symbol.size >= 85.04, `${site}: the printed symbol is at least 30 mm across (${(module * symbol.size).toFixed(1)} pt)`);
+    // 0.7 mm is 16 dots of a 600 dpi printer, so toner spread cannot close a gap.
+    assert(module >= 1.98, `${site}: a printed module is at least 0.7 mm (${(module / 72 * 25.4).toFixed(2)} mm)`);
+  }
 }
+// The path a card and the classroom screen draw covers each dark module once and no light one.
+{
+  const symbol = encodeQr('https://motioncraft.org/app/#join=card');
+  const drawn = new Uint8Array(symbol.size * symbol.size);
+  for (const [, x, y, width] of qrPath(symbol).matchAll(/M(\d+) (\d+)h(\d+)v1h-\d+z/g)) {
+    for (let column = 0; column < Number(width); column++) drawn[Number(y) * symbol.size + Number(x) + column] += 1;
+  }
+  assert.deepEqual(drawn, symbol.modules);
+}
+
+// ---- What today's link offers is what the app has, and a row of groups names itself.
+assert(CLASSROOM_ASSESSMENT_KEYS.includes(JOURNAL_QUESTIONS), "the journal questions are one of the app's question sets");
+assert.equal(JOURNAL_QUESTIONS, JOURNAL_KEY, 'and the set the landing page offers');
+assert.deepEqual([[], ['Table 1'], ['Table 9'], ['Table 2', 'Table 1'], ['Period 3 Table 4'], ['Blue team']].map(nextGroupName),
+  ['Table 1', 'Table 2', 'Table 10', 'Table 3', 'Period 3 Table 5', ''], 'the next name counts up, skips a name in use, and guesses nothing else');
 
 // ---- Zip: stored entries, UTF-8 names, CRC-32, DOS times, and a consistent central directory.
 assert.equal(crc32(new TextEncoder().encode('123456789')), 0xcbf43926, 'CRC-32 matches the standard check value');
@@ -128,6 +152,12 @@ const alike = pdfText(await groupCardsPdf({ className: 'Period 3 science', siteU
   { name: 'Table by the window', code: 'ABCDEFGH' }, { name: 'Table by the wall', code: 'ABCDEFGJ' },
 ] }));
 for (const line of ['Table by the', 'window', 'wall']) assert(alike.includes(`<${hex(line)}>`), `"${line}" prints as a whole line of a group name`);
+// A start card is a group card for one lesson: the same layout, and a line that says what it starts.
+const startCards = pdfText(await groupCardsPdf({ className: 'Period 3 science', siteUrl: 'https://motioncraft.org/', title: 'Start', groups: groups.slice(0, 2),
+  start: { lesson: 'waving-arm', label: 'Waving arm' } }));
+for (const line of ['Table 1', 'ABCD-E22Z', 'Period 3 science']) assert(startCards.includes(`<${hex(line)}>`), `a start card still shows ${line}`);
+assert(startCards.includes(`<${hex('Scan to start Waving arm. Or open motioncraft.org/app,')}`), 'and names the guide it starts');
+assert(!startCards.includes(hex('Or scan the QR code')), 'and does not say to scan twice');
 const empty = await PDFDocument.load(await groupCardsPdf({ className: 'Empty', siteUrl: 'https://alansynn.com/ms/', groups: [], title: 'Empty' }));
 assert.equal(empty.getPageCount(), 1, 'a class without readable cards still gets a valid PDF');
 

@@ -39,6 +39,7 @@ import { createProjectDownloadWorkerClient } from "../runtime/persistence/projec
 import { createAutosaveRecoveryWorkerClient } from "../runtime/persistence/autosaveRecoveryWorkerClient";
 import { projectHasStudentWork, type ProjectDecisionBoundary } from "../runtime/persistence/projectDecisionBoundary";
 import type { ProjectVersionsController } from './useProjectVersions';
+import type { ReplacementOptions } from '../runtime/versions/versionActions';
 
 const APP_STAGE_IDS: AppStage[] = [
   "project",
@@ -88,10 +89,12 @@ type UseAppProjectCommandsOptions = {
 
 export type AppProjectCommands = {
   commandHandlers: AppCommandHandlerMap;
+  /** Resolves true once the guide opened; false when it did not, for example when the student kept their work. */
   openClassroomLesson: (
     lessonId: string,
     preparedProject?: ProjectState,
-  ) => Promise<void>;
+    options?: Pick<ReplacementOptions, 'inClass'>,
+  ) => Promise<boolean>;
   openSampleProject: (preparedProject?: ProjectState) => void;
 };
 
@@ -180,10 +183,10 @@ export const useAppProjectCommands = ({
     });
   };
 
-  const confirmReplacement = async (label: string, retry: () => void, source = latestProjectRef.current, reason: 'before-reset' | 'before-replace' = 'before-replace') => {
+  const confirmReplacement = async (label: string, retry: () => void, replacement: ReplacementOptions = {}, source = latestProjectRef.current) => {
     try {
-      const accepted = versions ? await versions.protectReplacement(source, label, reason)
-        : confirmProjectReplacement(source, label);
+      const accepted = versions ? await versions.protectReplacement(source, label, replacement)
+        : replacement.inClass || confirmProjectReplacement(source, label);
       if (!accepted) setCommandStatus("Project unchanged");
       return accepted;
     } catch (error) {
@@ -209,7 +212,7 @@ export const useAppProjectCommands = ({
     decisionToken: number,
     keepVersions = false,
   ) => {
-    if (!projectDecision.complete(decisionToken)) return;
+    if (!projectDecision.complete(decisionToken)) return false;
     if (!keepVersions) versions?.choose(lessonProject);
     setPendingCharacter(null);
     setProject((current) => projectDecision.isCurrent(decisionToken) ? lessonProject : current, { resetHistory: true });
@@ -219,6 +222,7 @@ export const useAppProjectCommands = ({
     setCanvasViewport(DEFAULT_CANVAS_VIEWPORT);
     setShowGettingStarted(false);
     setStage(startStage);
+    return true;
   };
 
   const saveProject = () => downloadProjectSnapshot("", "Download started");
@@ -229,10 +233,10 @@ export const useAppProjectCommands = ({
 
   const newProject = async () => {
     const token = projectDecision.begin();
-    if (!await confirmReplacement("Start a new project", newProject)) return;
+    const next = createEmptyProject();
+    if (!await confirmReplacement("Start a new project", newProject, { next })) return;
     if (!projectDecision.complete(token)) return;
     setCommandStatus("New project");
-    const next = createEmptyProject();
     versions?.choose(next);
     startTransition(() => {
       setPendingCharacter(null);
@@ -243,15 +247,12 @@ export const useAppProjectCommands = ({
     });
   };
 
-  const openClassroomLesson = async (
-    lessonId: string,
-    preparedProject?: ProjectState,
-  ) => {
+  const openClassroomLesson: AppProjectCommands['openClassroomLesson'] = async (lessonId, preparedProject, options = {}) => {
     const token = projectDecision.begin();
     const lesson = classroomLessonById(lessonId);
     if (!lesson || !isMechanismTypeEnabled(lesson.mechanismType)) {
       setCommandStatus("Lesson unavailable");
-      return;
+      return false;
     }
     const lessonProjectBase = preparedProject ?? createLessonProject(lesson.id);
     const lessonProject = {
@@ -263,15 +264,16 @@ export const useAppProjectCommands = ({
         ...project.settings,
       },
     };
-    if (!await confirmReplacement("Open this guide", () => openClassroomLesson(lessonId, preparedProject))) return;
-    openLessonProject(lessonProject, lesson.startStage, token);
+    if (!await confirmReplacement("Open this guide", () => void openClassroomLesson(lessonId, preparedProject, options), { next: lessonProject, inClass: options.inClass })) return false;
+    const opened = openLessonProject(lessonProject, lesson.startStage, token);
     setCommandStatus(`${lesson.outcome ?? lessonProject.metadata.name} ready`);
+    return opened;
   };
 
   const openSampleProject = async (preparedProject?: ProjectState) => {
     const token = projectDecision.begin();
     const next = preparedProject ?? unpaintedStarter(createSampleProject());
-    if (!await confirmReplacement("Open the starter rig", () => openSampleProject(preparedProject))) return;
+    if (!await confirmReplacement("Open the starter rig", () => openSampleProject(preparedProject), { next })) return;
     if (!projectDecision.complete(token)) return;
     versions?.choose(next);
     setPendingCharacter(null);
@@ -288,7 +290,7 @@ export const useAppProjectCommands = ({
       setCommandStatus("No lesson");
       return;
     }
-    if (!await confirmReplacement("Reset this lesson to its original start", resetLesson, project, 'before-reset')) {
+    if (!await confirmReplacement("Reset this lesson to its original start", resetLesson, { reason: 'before-reset' }, project)) {
       return;
     }
     openLessonProject({ ...resetProject, metadata: { ...resetProject.metadata, id: project.metadata.id } }, lesson.startStage, token, true);
@@ -346,7 +348,7 @@ export const useAppProjectCommands = ({
           return false;
         }
         if (historyBranchId && versions) await versions.validateRecovery(historyBranchId, candidate.metadata.id);
-        return confirmReplacement("Recover browser backup", recoverAutosave, requestedProject);
+        return confirmReplacement("Recover browser backup", recoverAutosave, {}, requestedProject);
       },
     });
   };

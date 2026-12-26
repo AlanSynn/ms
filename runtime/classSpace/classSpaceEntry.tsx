@@ -5,7 +5,8 @@
 // link, and only the class space talks to the Worker.
 import { useState } from 'react';
 import { Users } from 'lucide-react';
-import type { ClassAppView, ClassEntry } from '../../components/classSpace/ClassSpaceSlot';
+import { ANY_CARD } from '../../shared/classProtocol';
+import { CLASS_LINK, releaseClassLink, type ClassAppView, type ClassEntry } from '../../components/classSpace/ClassSpaceSlot';
 import type { ClassHost } from './classSpaceHost';
 
 /** Set while this device belongs to a group. */
@@ -13,11 +14,15 @@ export const CLASS_JOINED_KEY = 'motionsmith.classSpace.joined';
 /** The app's toast event (components/AppToast.tsx), sent without importing the toast into this chunk. */
 const toast = (message: string) => window.dispatchEvent(new CustomEvent('motionsmith:toast', { detail: { message } }));
 
-/** Takes `#join=<code>` or `#view=<token>` out of the address as soon as it is read. */
+/**
+ * Takes a class link out of the address as soon as it is read, so that no code or token stays there.
+ * A lesson link keeps asking for a card, so that a reload opens it as a group link again.
+ */
 const takeLink = () => {
   const { hash, pathname, search } = window.location;
-  if (!/^#(?:join|view)=/.test(hash)) return '';
-  window.history.replaceState(window.history.state, '', pathname + search);
+  if (!CLASS_LINK.test(hash)) return '';
+  const lessonLink = hash.startsWith('#join=') && new URLSearchParams(search).has('lesson');
+  window.history.replaceState(window.history.state, '', `${pathname}${search}${lessonLink ? `#join=${ANY_CARD}` : ''}`);
   return hash;
 };
 
@@ -50,7 +55,12 @@ export const startClassEntry = (app: () => ClassAppView, refresh: () => void): C
     link = '';
     host.openLink(hash);
   };
-  const follow = () => void load().then(openLink, () => toast('The class space did not load. Check the connection.'));
+  const follow = () => void load().then(openLink, () => {
+    link = '';
+    toast('The class space did not load. Check the connection.');
+    // The link works as it does without a class space.
+    releaseClassLink();
+  });
 
   // A link opened in a running app arrives as a fragment change.
   window.addEventListener('hashchange', () => {
@@ -58,7 +68,10 @@ export const startClassEntry = (app: () => ClassAppView, refresh: () => void): C
     if (hash) { link = hash; follow(); }
   });
   if (link) follow();
-  else if (joined()) void load().catch(() => undefined);
+  else {
+    releaseClassLink();
+    if (joined()) void load().catch(() => undefined);
+  }
 
   const GroupCardButton = () => {
     const [busy, setBusy] = useState(false);
@@ -76,7 +89,9 @@ export const startClassEntry = (app: () => ClassAppView, refresh: () => void): C
 
   return {
     get modal() { return host?.modal() ?? false; },
-    render: slot => slot === 'entry' ? <GroupCardButton /> : host?.render(slot) ?? null,
+    render: slot => slot === 'entry' ? <GroupCardButton />
+      : host?.render(slot) ?? (slot === 'status' && link ? <span role="status">Opening group card…</span> : null),
     update: () => { host?.update(); openLink(); },
+    backupInClass: async backup => host?.backupInClass(backup) ?? false,
   };
 };

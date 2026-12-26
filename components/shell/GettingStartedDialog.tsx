@@ -190,8 +190,10 @@ const GuidedLessonMotionPreview = ({ lessonId, project }: { lessonId: string; pr
     </span>;
 };
 
-export const GettingStartedDialog = ({ guidedLessons, hideForSession, onLesson, onSample, onPackage, onOpenProject, recoveryCandidate, onRecover, status, onHideForSessionChange, onClose }: {
+export const GettingStartedDialog = ({ guidedLessons, linkedLesson, hideForSession, onLesson, onSample, onPackage, onOpenProject, recoveryCandidate, onRecover, status, onHideForSessionChange, onClose }: {
     guidedLessons: readonly GuidedLessonTile[];
+    /** The guide a link names, offered beside the browser backup that kept it from opening by itself. */
+    linkedLesson?: GuidedLessonTile;
     hideForSession: boolean;
     onLesson: (lessonId: string, preparedProject?: ProjectState) => void;
     onSample: (preparedProject?: ProjectState) => void;
@@ -299,6 +301,13 @@ export const GettingStartedDialog = ({ guidedLessons, hideForSession, onLesson, 
                     <b>Open <ArrowRight size={16} aria-hidden="true"/></b>
                 </button>)}
             </div> : <>
+                {linkedLesson && <div className="getting-started-linked" data-testid="getting-started-linked-lesson">
+                    <button type="button" className="btn-secondary browser-recovery-action" data-testid="getting-started-start-lesson" onClick={() => onLesson(linkedLesson.id)}>
+                        <ArrowRight size={16} aria-hidden="true" />
+                        <span><strong>Start {linkedLesson.label}</strong><small>{linkedLesson.outcome}</small></span>
+                    </button>
+                    {recoveryCandidate && <BrowserRecoveryAction candidate={recoveryCandidate} onRecover={onRecover} />}
+                </div>}
                 <div className="template-gallery" data-testid="getting-started-gallery">
                     <button type="button" className="template-tile primary" data-testid="getting-started-card-guided" aria-label="Open Guide" onClick={() => setShowGuided(true)}>
                         <span className="template-icon-slot guide-preview-slot" data-testid="getting-started-guide-preview">
@@ -329,7 +338,7 @@ export const GettingStartedDialog = ({ guidedLessons, hideForSession, onLesson, 
                             if (files.length) onPackage(files);
                         }}/>
                         {__MOTIONCRAFT_CLASS_SPACE__ && <ClassSlot name="entry" />}
-                        {recoveryCandidate && <BrowserRecoveryAction candidate={recoveryCandidate} onRecover={onRecover} />}
+                        {recoveryCandidate && !linkedLesson && <BrowserRecoveryAction candidate={recoveryCandidate} onRecover={onRecover} />}
                     </div>
                     <label className="flex items-center gap-2 text-sm font-bold text-slate-600" data-testid="getting-started-hide-session">
                         <input type="checkbox" checked={hideForSession} onChange={event => onHideForSessionChange(event.currentTarget.checked)}/>

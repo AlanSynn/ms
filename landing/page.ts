@@ -278,7 +278,7 @@ const PRIVACY_STORAGE = {
   local: `<li><strong>No accounts.</strong> Students never sign in, and MotionCraft has no analytics.</li>
 <li><strong>Projects are never uploaded.</strong> They are kept in the browser backup and in the files students save.</li>`,
   classSpace: `<li><strong>No student accounts.</strong> Groups use their printed cards instead. MotionCraft has no analytics, and teachers who open a class space sign in with Google.</li>
-<li><strong>Projects are uploaded only when a group joins with its printed card.</strong> From then on, the group's project is saved to its class, where the teacher can export it, or delete it with its group or class. Other projects are kept only in the browser backup and in the files students save.</li>
+<li><strong>Projects are uploaded only when a group joins with its printed card.</strong> From then on, the group's project is saved to its class, where the teacher can export or delete it. Other projects are kept only in the browser backup and in the files students save.</li>
 <li><strong>No student details.</strong> A class space asks for no student names, emails, or birthdays. Teachers name the groups and leave out student names.</li>
 <li><strong>Classes are deleted automatically.</strong> A class is deleted 30 days after it is archived, or 13 months after it was made, whichever comes first. A teacher can also delete a class, or the whole account, at any time.</li>`,
 };
@@ -288,9 +288,10 @@ const renderPrivacy = (classSpace: boolean) => `<section class="section" id="pri
 <h2 id="privacy-title">Privacy</h2>
 <ul class="privacy">
 ${classSpace ? PRIVACY_STORAGE.classSpace : PRIVACY_STORAGE.local}
+<li><strong>Photos keep only the picture.</strong> When a student imports a photo, MotionCraft removes where and when it was taken, and the camera, before the project is saved.</li>
 <li><strong>Feedback is public.</strong> The Feedback form sends a report only when a student presses Send, and anyone can read it on GitHub, so leave out names.</li>
 <li><strong>Videos load on request.</strong> Watch video in MotionCraft plays a YouTube clip in privacy-enhanced mode only when pressed. The video links on this page open youtube.com.</li>
-</ul>${classSpace ? `\n<p class="privacy-links"><a href="${TEACHER_HREF}privacy/">Class space privacy notice</a><a href="${TEACHER_HREF}terms/">Teacher terms</a></p>` : ''}
+</ul>${classSpace ? `\n<p class="privacy-links"><a href="${TEACHER_HREF}privacy/">Class space privacy notice</a><a href="${TEACHER_HREF}terms/">Teacher terms</a><a href="${TEACHER_HREF}schools/">Privacy and security for schools</a></p>` : ''}
 </div>
 </section>`;
 

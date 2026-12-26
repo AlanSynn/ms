@@ -177,6 +177,7 @@ export const TeacherApp = () => {
         <nav className="footer-links" aria-label="Terms and privacy">
           <a href="terms/">Teacher terms</a>
           <a href="privacy/">Privacy notice</a>
+          <a href="schools/">For schools</a>
         </nav>
       </div>
     </footer>

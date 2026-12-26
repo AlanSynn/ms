@@ -13,6 +13,9 @@ export type QrCode = {
   modules: Uint8Array;
 };
 
+/** Light modules a scanner needs on every side. */
+export const QR_QUIET_ZONE = 4;
+
 const EC_PER_BLOCK = [10, 16, 26, 18, 24, 16, 18, 22, 22, 26];
 const BLOCKS = [1, 1, 1, 2, 2, 4, 4, 4, 5, 5];
 const MAX_VERSION = EC_PER_BLOCK.length;
@@ -270,4 +273,19 @@ export const encodeQr = (text: string, mask?: number): QrCode => {
     if (score < bestScore) { best = { version, size, mask: chosen, modules }; bestScore = score; }
   }
   return best!;
+};
+
+/** The dark modules as one filled path in module units, so viewers and printers leave no seams between modules. */
+export const qrPath = ({ size, modules }: QrCode) => {
+  let path = '';
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      if (!modules[y * size + x]) continue;
+      let end = x;
+      while (end + 1 < size && modules[y * size + end + 1]) end++;
+      path += `M${x} ${y}h${end - x + 1}v1h${x - end - 1}z`;
+      x = end;
+    }
+  }
+  return path;
 };

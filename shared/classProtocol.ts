@@ -51,7 +51,7 @@ export const TEACHER_IDLE_MONTHS = 13;
  * The date of the teacher terms (`class/terms/`). The teacher page sends it with sign-in, and the Worker
  * records it; a page that still shows older terms is sent back to read the new ones.
  */
-export const TEACHER_TERMS_VERSION = '2026-12-19';
+export const TEACHER_TERMS_VERSION = '2026-12-25';
 
 export const DEVICE_KINDS = ['chromebook', 'ipad', 'android-tablet', 'phone', 'windows', 'mac', 'linux', 'other'] as const;
 export type DeviceKind = typeof DEVICE_KINDS[number];
@@ -95,7 +95,14 @@ export type JoinRequest = { code: string; remember: boolean; deviceKind: DeviceK
 export type JoinResponse = { group: GroupSessionInfo; projects: ProjectSummary[] };
 export type SessionResponse = { group: GroupSessionInfo | null; teacher: TeacherInfo | null };
 export type ProjectListResponse = { projects: ProjectSummary[] };
+/**
+ * `seen` starts a guide: the group's projects this device knows. A project of the same name that is not
+ * among them was started by another device a moment ago, and comes back instead of a second one.
+ */
+export type ProjectCreateRequest = { name: string; seen?: string[] };
 export type ProjectResponse = { project: ProjectSummary };
+/** One project with its group's name: a group's projects share the guides' names with every other group's. */
+export type ProjectReadResponse = ProjectResponse & { groupName: string };
 export type MissingAssetsResponse = { missing: string[] };
 export type CommitResponse = { version: VersionSummary; project: ProjectSummary };
 export type ConflictBody = ClassErrorBody & { project: ProjectSummary };
@@ -182,23 +189,41 @@ export const classApiBase = (pageBase: string) => {
   const site = base.replace(/(?:app|class)\/$/, '');
   return `${site}api/`;
 };
-/** The address a group card's QR code holds. */
-export const classJoinUrl = (siteUrl: string, code: string) =>
-  `${siteUrl.endsWith('/') ? siteUrl : `${siteUrl}/`}app/#join=${code}`;
-export const classShareUrl = (siteUrl: string, token: string) =>
-  `${siteUrl.endsWith('/') ? siteUrl : `${siteUrl}/`}app/#view=${token}`;
+const appUrl = (siteUrl: string) => `${siteUrl.endsWith('/') ? siteUrl : `${siteUrl}/`}app/`;
 
-/** Reads `#join=<code>` or `#view=<token>` from a location hash. */
-export const classLinkFromHash = (hash: string): { join: string } | { view: string } | null => {
-  const match = /^#(join|view)=([^&]*)$/.exec(hash);
+/** What a class link starts: an enabled guide and a question set, both by id. */
+export type ClassStart = { lesson?: string; assessment?: string };
+/**
+ * A lesson link for every group has this in place of a code: the Group card dialog opens with an
+ * empty code field. (`#join=` works too, but a site that carries links may drop an empty value.)
+ */
+export const ANY_CARD = 'card';
+/** The address a group card's QR code holds; with a start, one lesson's link (docs/class-space.md, Lesson links). */
+export const classJoinUrl = (siteUrl: string, code: string | null, start: ClassStart = {}) => {
+  const query = new URLSearchParams();
+  if (start.lesson) query.set('lesson', start.lesson);
+  if (start.assessment) query.set('assessment', start.assessment);
+  return `${appUrl(siteUrl)}${query.size ? `?${query}` : ''}#join=${code ?? ANY_CARD}`;
+};
+export const classShareUrl = (siteUrl: string, token: string) => `${appUrl(siteUrl)}#view=${token}`;
+/** One saved version, for the signed-in teacher of its class. */
+export const classVersionUrl = (siteUrl: string, projectId: string, versionId: string) =>
+  `${appUrl(siteUrl)}#version=${projectId}.${versionId}`;
+
+export type VersionRef = { projectId: string; versionId: string };
+/** `code` is null when the link holds none, or one that cannot be a card's: the dialog asks for it. */
+export type ClassLinkTarget = { kind: 'join'; code: string | null } | { kind: 'view'; token: string } | ({ kind: 'version' } & VersionRef);
+
+/** Reads `#join=<code>`, `#view=<token>`, or `#version=<project>.<version>` from a location hash. */
+export const classLinkFromHash = (hash: string): ClassLinkTarget | null => {
+  const match = /^#(join|view|version)=([^&]*)$/.exec(hash);
   if (!match) return null;
-  let value = match[2];
-  try { value = decodeURIComponent(value); } catch { return null; }
-  if (match[1] === 'join') {
-    const code = normalizeGroupCode(value);
-    return code ? { join: code } : null;
-  }
-  return isShareToken(value) ? { view: value } : null;
+  let value: string | null = match[2];
+  try { value = decodeURIComponent(value); } catch { value = null; }
+  if (match[1] === 'join') return { kind: 'join', code: normalizeGroupCode(value) };
+  if (match[1] === 'view') return isShareToken(value) ? { kind: 'view', token: value } : null;
+  const [projectId, versionId, ...rest] = (value ?? '').split('.');
+  return isUuid(projectId) && isUuid(versionId) && !rest.length ? { kind: 'version', projectId, versionId } : null;
 };
 
 const record = (value: unknown): value is Record<string, unknown> =>
@@ -220,6 +245,14 @@ export const parseNameRequest = (raw: unknown, maxLength: number, label: string)
   const name = cleanName(raw.name, maxLength);
   if (!name) throw bad(`Name the ${label} in ${maxLength} characters or fewer.`);
   return name;
+};
+
+export const parseProjectCreate = (raw: unknown): ProjectCreateRequest => {
+  if (!record(raw) || !onlyKeys(raw, ['name', 'seen'])) throw bad('Name the project.');
+  const name = parseNameRequest({ name: raw.name }, CLASS_LIMITS.projectNameLength, 'project');
+  if (raw.seen === undefined) return { name };
+  if (!Array.isArray(raw.seen) || raw.seen.length > CLASS_LIMITS.projectsPerGroup * 4 || !raw.seen.every(isUuid)) throw bad('Send project ids.');
+  return { name, seen: raw.seen as string[] };
 };
 
 export const parseAssetIds = (raw: unknown): string[] => {

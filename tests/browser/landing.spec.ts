@@ -109,9 +109,59 @@ test('a lesson link leaves a browser backup for the student to choose', async ({
 
   await page.goto(`${APP_PATH}?lesson=waving-arm`);
   await dismissStartupAnnouncement(page);
-  await expect(page.getByTestId('getting-started-dialog')).toBeVisible();
-  await expect(page.getByTestId('recover-browser-backup')).toBeVisible();
+  const offer = page.getByTestId('getting-started-linked-lesson');
+  await expect(offer.getByRole('button')).toHaveCount(2);
+  await expect(offer.getByTestId('recover-browser-backup')).toBeVisible();
+  await expect(page.getByTestId('recover-browser-backup')).toHaveCount(1);
   await expect(page.getByTestId('character-make-it-yours')).toHaveCount(0);
+
+  // The guide would take the backup's place: the student is asked, and a yes keeps it as a file.
+  const asked: string[] = [];
+  let answer = false;
+  page.on('dialog', dialog => { asked.push(dialog.message()); void (answer ? dialog.accept() : dialog.dismiss()); });
+  await offer.getByRole('button', { name: /^Start Waving arm/ }).click();
+  await expect.poll(() => asked).toEqual(['Open this guide? The browser backup of Humanoid starter character will be kept as a recovery copy.']);
+  await expect(offer).toBeVisible();
+  answer = true;
+  const kept = page.waitForEvent('download');
+  await offer.getByRole('button', { name: /^Start Waving arm/ }).click();
+  const file = await kept;
+  expect(file.suggestedFilename()).toMatch(/-recovery-\d+\.motioncraft$/);
+  expect(JSON.stringify(JSON.parse(await readFile((await file.path())!, 'utf8')))).toContain('"rotation":33');
+  await expect(page.getByTestId('character-make-it-yours')).toBeVisible();
+  await expect(page.getByTestId('getting-started-dialog')).toHaveCount(0);
+});
+
+test('starting on the empty canvas keeps the browser backup as a file', async ({ page }) => {
+  await page.goto(`${APP_PATH}?lesson=waving-arm`);
+  await dismissStartupAnnouncement(page);
+  await page.getByTestId('character-part-item-head').click();
+  await page.getByTestId('stage-right-inspector').getByLabel('Rotation number', { exact: true }).fill('33');
+  await page.getByTestId('workflow-stage-project').click();
+  await expect(page.getByTestId('project-backup-status')).toHaveAttribute('data-backup-state', 'saved');
+  await page.goto(APP_PATH);
+  await dismissStartupAnnouncement(page);
+  await expect(page.getByTestId('recover-browser-backup')).toBeVisible();
+  await page.getByTestId('getting-started-dialog').getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByTestId('workflow-stage-character').click();
+  const kept = page.waitForEvent('download');
+  await page.getByTestId('character-rig-actions').getByRole('button', { name: 'Add layer', exact: true }).click();
+  expect((await kept).suggestedFilename()).toMatch(/^Waving-arm-recovery-\d+\.motioncraft$/);
+  await expect(page.getByTestId('status-bar')).toContainText('Kept the browser backup of Waving arm as a recovery copy');
+});
+
+test('an untouched guide in the browser backup does not hold up a lesson link', async ({ page }) => {
+  await page.goto(`${APP_PATH}?lesson=waving-arm`);
+  await dismissStartupAnnouncement(page);
+  await expect(page.getByTestId('character-make-it-yours')).toBeVisible();
+  await page.getByTestId('workflow-stage-project').click();
+  await expect(page.getByTestId('project-backup-status')).toHaveAttribute('data-backup-state', 'saved');
+  page.on('dialog', dialog => { throw new Error(`Unexpected question: ${dialog.message()}`); });
+  await page.goto(`${APP_PATH}?lesson=spin-gears&assessment=motion-journal`);
+  await dismissStartupAnnouncement(page);
+  await expect(page.getByTestId('status-bar')).toContainText('Make gears spin ready');
+  await page.getByTestId('workflow-stage-options').click();
+  await expect(page.getByTestId('options-assessment-status')).toHaveAttribute('data-active-assessment-key', 'motion-journal');
 });
 
 // The landing page's own content: examples, cut sheets, and class steps.

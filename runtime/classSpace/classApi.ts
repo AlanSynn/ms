@@ -3,7 +3,7 @@
 // CSRF header. Only a class space build loads this module.
 import {
   CLASS_API_HEADER, type ClassErrorBody, type ClassErrorCode, type CommitResponse, type ConflictBody, type JoinRequest,
-  type JoinResponse, type LeaseResponse, type MissingAssetsResponse, type ProjectListResponse, type ProjectResponse,
+  type JoinResponse, type LeaseResponse, type MissingAssetsResponse, type ProjectListResponse, type ProjectReadResponse, type ProjectResponse,
   type SessionResponse, type ShareCreateResponse, type ShareInfo, type VersionCommitMeta, type VersionResponse, type DeviceKind,
 } from '../../shared/classProtocol';
 
@@ -66,8 +66,9 @@ export const createClassApi = (base: string, fetcher?: ClassFetch) => {
     join: async (request: JoinRequest) => json<JoinResponse>(await call('POST', 'join', { json: request })),
     leave: async () => { await json(await call('POST', 'leave', { json: {} })); },
     projects: async () => json<ProjectListResponse>(await call('GET', 'projects')),
-    createProject: async (name: string) => json<ProjectResponse>(await call('POST', 'projects', { json: { name } })),
-    project: async (id: string) => json<ProjectResponse>(await call('GET', project(id))),
+    /** `seen` starts a guide: the project another device of the group just started comes back instead of a second one. */
+    createProject: async (name: string, seen?: string[]) => json<ProjectResponse>(await call('POST', 'projects', { json: { name, seen } })),
+    project: async (id: string) => json<ProjectReadResponse>(await call('GET', project(id))),
     missingAssets: async (id: string, ids: string[]) =>
       ids.length ? json<MissingAssetsResponse>(await call('POST', `${project(id)}/assets/missing`, { json: { ids } })) : { missing: [] },
     putAsset: async (id: string, sha256: string, dataUrl: string) => {

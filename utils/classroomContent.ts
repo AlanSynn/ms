@@ -33,7 +33,10 @@ export interface ClassroomMechanismUseExample {
     mechanismType: MechanismType;
     label: string;
     useCase: string;
+    /** What a teacher should see happen (landing page). It can answer the question, so students never see it. */
     watchFor: string;
+    /** Where a student should look. It never says what happens there. */
+    lookAt: string;
     studentQuestion: string;
     generatedSummary: string;
     clipSlot: 'generated-loop';
@@ -158,6 +161,7 @@ export const MECHANISM_USE_EXAMPLES: Record<MechanismType, ClassroomMechanismUse
         label: 'Crank',
         useCase: 'hand-crank toy',
         watchFor: 'one pin stays fixed while the handle turns around it',
+        lookAt: 'each part, for one full turn',
         studentQuestion: 'What would the character do if the crank were longer?',
         generatedSummary: 'A crank is the simple handle that starts a repeating motion.',
         clipSlot: 'generated-loop',
@@ -170,6 +174,7 @@ export const MECHANISM_USE_EXAMPLES: Record<MechanismType, ClassroomMechanismUse
         label: 'Four-bar linkage',
         useCase: 'waving hand',
         watchFor: 'two board pivots stay still while the end swings',
+        lookAt: 'each pivot, for one full turn',
         studentQuestion: 'Which two pivots are the anchors?',
         generatedSummary: 'Two fixed pivots guide a moving link through a smooth swing.',
         clipSlot: 'generated-loop',
@@ -182,6 +187,7 @@ export const MECHANISM_USE_EXAMPLES: Record<MechanismType, ClassroomMechanismUse
         label: 'Slider crank',
         useCase: 'bicycle pump',
         watchFor: 'the slider cannot wander; it stays on one line',
+        lookAt: 'each part, for one full turn',
         studentQuestion: 'Where does the circular motion become straight motion?',
         generatedSummary: 'A rotating crank pushes a slider back and forth in a guide.',
         clipSlot: 'generated-loop',
@@ -194,6 +200,7 @@ export const MECHANISM_USE_EXAMPLES: Record<MechanismType, ClassroomMechanismUse
         label: 'Scotch yoke',
         useCase: 'side-to-side shaker',
         watchFor: 'the pin slides inside the slot instead of pulling a link',
+        lookAt: 'where the parts touch',
         studentQuestion: 'Which part forces the motion to stay side-to-side?',
         generatedSummary: 'A pin in a slot turns rotation into a short back-and-forth slide.',
         clipSlot: 'generated-loop',
@@ -206,6 +213,7 @@ export const MECHANISM_USE_EXAMPLES: Record<MechanismType, ClassroomMechanismUse
         label: 'Quick return',
         useCase: 'shaping tool',
         watchFor: 'one direction takes more time than the return direction',
+        lookAt: 'the output, going and coming back',
         studentQuestion: 'Which stroke is the slow working stroke?',
         generatedSummary: 'The link placement makes one stroke slow and the return stroke fast.',
         clipSlot: 'generated-loop',
@@ -218,6 +226,7 @@ export const MECHANISM_USE_EXAMPLES: Record<MechanismType, ClassroomMechanismUse
         label: 'Five-bar linkage',
         useCase: 'drawing robot',
         watchFor: 'two driver arms meet at one moving point',
+        lookAt: 'each arm, for one full turn',
         studentQuestion: 'What happens if only one driver moves?',
         generatedSummary: 'Two arms cooperate to place one point on a larger path.',
         clipSlot: 'generated-loop',
@@ -230,6 +239,7 @@ export const MECHANISM_USE_EXAMPLES: Record<MechanismType, ClassroomMechanismUse
         label: 'Six-bar linkage',
         useCase: 'folding lift',
         watchFor: 'the extra link changes the shape of the final path',
+        lookAt: 'the links near the moving point',
         studentQuestion: 'Which added link changes the motion most?',
         generatedSummary: 'A second linkage layer reshapes a simple swing into a richer path.',
         clipSlot: 'generated-loop',
@@ -242,6 +252,7 @@ export const MECHANISM_USE_EXAMPLES: Record<MechanismType, ClassroomMechanismUse
         label: 'Cam follower',
         useCase: 'bobbing head',
         watchFor: 'the follower rises where the cam edge bulges out',
+        lookAt: 'the follower, for one full turn',
         studentQuestion: 'How would a taller cam bump change the motion?',
         generatedSummary: 'The shape of the cam edge decides when the follower lifts.',
         clipSlot: 'generated-loop',
@@ -254,6 +265,7 @@ export const MECHANISM_USE_EXAMPLES: Record<MechanismType, ClassroomMechanismUse
         label: 'Rack and pinion',
         useCase: 'sliding door',
         watchFor: 'gear teeth push a straight rack instead of another wheel',
+        lookAt: 'where the teeth touch',
         studentQuestion: 'Which part moves straight?',
         generatedSummary: 'A gear turns, and its teeth push a straight rail forward or back.',
         clipSlot: 'generated-loop',
@@ -266,6 +278,7 @@ export const MECHANISM_USE_EXAMPLES: Record<MechanismType, ClassroomMechanismUse
         label: 'Gear train',
         useCase: 'toy gearbox',
         watchFor: 'touching gears spin in opposite directions',
+        lookAt: 'where the teeth touch',
         studentQuestion: 'What changes when the output gear is bigger?',
         generatedSummary: 'Meshed teeth pass rotation from one gear to the next.',
         clipSlot: 'generated-loop',
@@ -278,6 +291,7 @@ export const MECHANISM_USE_EXAMPLES: Record<MechanismType, ClassroomMechanismUse
         label: 'Gear linkage',
         useCase: 'timed waving pair',
         watchFor: 'gear timing moves the linkage point at the right moment',
+        lookAt: 'the pins that join the links to the gears',
         studentQuestion: 'Which moving point is controlled by both gears?',
         generatedSummary: 'Gears keep timing while links turn that timing into a path.',
         clipSlot: 'generated-loop',
@@ -290,6 +304,7 @@ export const MECHANISM_USE_EXAMPLES: Record<MechanismType, ClassroomMechanismUse
         label: 'Planetary gear',
         useCase: 'drill gearbox',
         watchFor: 'planet gears orbit around the center while they spin',
+        lookAt: 'the middle of each planet gear',
         studentQuestion: 'Which gear is fixed in this model?',
         generatedSummary: 'Several gears share one small space to change speed or direction.',
         clipSlot: 'generated-loop',

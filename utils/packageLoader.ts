@@ -6,6 +6,8 @@ import {
     PROJECT_IMPORT_LIMITS,
     validateCharacterPackageFiles,
 } from '../runtime/import/projectImportPolicy';
+import { importedPictureUrl } from '../runtime/import/importedPicture';
+import { sceneObjectImageMimeType } from '../runtime/import/sceneObjectImagePolicy';
 
 type Dict = Record<string, unknown>;
 
@@ -263,13 +265,6 @@ export const createProjectFromPackageData = (
     });
 };
 
-const dataUrl = (file: File) => new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-});
-
 export const loadCharacterPackage = async (files: File[] | FileList) => {
     const list = Array.from(files);
     const { assets: assetFiles } = validateCharacterPackageFiles(list);
@@ -286,7 +281,7 @@ export const loadCharacterPackage = async (files: File[] | FileList) => {
     const assets: Record<string, string> = {};
     for (const file of assetFiles) {
         const key = normPath((file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name);
-        const url = await dataUrl(file);
+        const url = await importedPictureUrl(file, sceneObjectImageMimeType(file) ?? file.type);
         assets[key] = url;
         assets[basename(key)] = url;
     }

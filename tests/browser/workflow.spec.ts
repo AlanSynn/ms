@@ -823,7 +823,7 @@ test('classroom assessment slug and mechanism example video work end-to-end', as
     () => classroomExampleModuleRequests.length,
     { message: 'Hint owns the classroom example chunk request' },
   ).toBeGreaterThan(0);
-  await expect(example).toContainText('Watch for: two board pivots stay still');
+  await expect(example).toContainText('Look: each pivot, for one full turn');
   await expect(example).toContainText('Think: Which two pivots are the anchors?');
   const generatedLoop = example.getByTestId('classroom-generated-loop');
   await expect(generatedLoop).toHaveAttribute('data-clip-slot', 'generated-loop');
@@ -1588,10 +1588,10 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await page.getByRole('button', { name: 'Hint' }).click();
   await expect(page.getByTestId('foundry-mechanism-library')).toContainText('Four-bar linkage');
   await expect(page.getByTestId('foundry-mechanism-library')).not.toContainText('pin reactions');
-  await expect(page.getByTestId('foundry-mechanism-library')).toContainText('driver crank turns and rocker swings');
+  await expect(page.getByTestId('foundry-mechanism-library')).toContainText('Which pivot stays fixed?');
   await expect(page.getByTestId('foundry-mechanism-library')).not.toContainText('Back Clip');
   await expect(page.getByTestId('foundry-mechanism-library')).not.toContainText('Spacer 10mm');
-  await expect(page.getByTestId('foundry-mechanism-library')).toContainText('Answer: The board pivots stay fixed');
+  await expect(page.getByTestId('foundry-sensemaking-panel'), 'neither the question card nor its hint answers the question').not.toContainText(/Answer|board pivots|stay still/);
   await page.getByRole('button', { name: 'Hide hint' }).click();
   await expect(page.getByTestId('foundry-anchor-marker'), 'Default sandbox shows only path and mechanism').toHaveCount(0);
   await page.getByTestId('foundry-pick-anchor').click();
@@ -3122,10 +3122,10 @@ test('Foundry sensemaking shows library, partial range, and exported metadata', 
   await page.getByRole('button', { name: 'Hint' }).click();
   await expect(page.getByTestId('foundry-mechanism-library')).toContainText('Four-bar linkage');
   await expect(page.getByTestId('foundry-mechanism-library')).not.toContainText('pin reactions');
-  await expect(page.getByTestId('foundry-mechanism-library')).toContainText('driver crank turns and rocker swings');
+  await expect(page.getByTestId('foundry-mechanism-library')).toContainText('Which pivot stays fixed?');
   await expect(page.getByTestId('foundry-mechanism-library')).not.toContainText('Back Clip');
   await expect(page.getByTestId('foundry-mechanism-library')).not.toContainText('Spacer 10mm');
-  await expect(page.getByTestId('foundry-mechanism-library')).toContainText('Answer: The board pivots stay fixed');
+  await expect(page.getByTestId('foundry-sensemaking-panel'), 'neither the question card nor its hint answers the question').not.toContainText(/Answer|board pivots|stay still/);
   await page.getByRole('button', { name: 'Hide hint' }).click();
   await expect(page.getByTestId('foundry-target-summary')).toHaveCount(0);
   await expect(page.getByTestId('foundry-anchor-marker'), 'Default sandbox keeps non-mechanism markers hidden').toHaveCount(0);
@@ -3322,7 +3322,9 @@ test('Foundry sensemaking shows library, partial range, and exported metadata', 
   await page.getByLabel('Foundry mechanism type').selectOption('gear');
   await page.getByRole('button', { name: 'Hint' }).click();
   await expect(page.getByTestId('foundry-mechanism-library')).toContainText('Gear train');
-  await expect(page.getByTestId('foundry-mechanism-library')).toContainText('mesh');
+  await expect(page.getByTestId('foundry-mechanism-library')).toContainText('Teeth overlap');
+  await expect(page.getByTestId('foundry-visible-sensemaking')).toContainText('Look: where the teeth touch');
+  await expect(page.getByTestId('foundry-sensemaking-panel'), 'with an idler gear the output turns with the driver, so no text may say otherwise').not.toContainText(/Answer|reverse spin|opposite directions|turns opposite(?!\?)/);
   await page.getByRole('button', { name: 'Hide hint' }).click();
   expect(Number(await threeScene.getAttribute('data-three-gear-count')), 'Gear preview uses toothed 3D fabrication geometry').toBeGreaterThanOrEqual(2);
   await expect(threeScene, 'Gear train renders endpoint gears only, without fake linkage rods').toHaveAttribute('data-three-gear-train-linkage-mode', 'gear-only-train');

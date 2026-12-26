@@ -181,7 +181,7 @@ export const ClassroomExampleVideo = ({
       </div>
       <p className="mt-2 text-sm text-slate-600">{example.generatedSummary}</p>
       <div className="classroom-cue">
-        Watch for: {example.watchFor}
+        Look: {example.lookAt}
       </div>
       {showQuestion && (
         <p className="classroom-cue">

@@ -25,7 +25,7 @@ export const ActionLine = ({ message, testId }: { message: ActionMessage | null;
  * field and buttons on one row that wraps on a phone, and the hint below.
  */
 export const NameForm = ({ label, value, onChange, onSubmit, maxLength, submit, canSubmit, primary = false, busy = false,
-  inputDisabled = false, placeholder, hint, autoFocus = false, onCancel }: {
+  inputDisabled = false, placeholder, hint, autoFocus = false, selectOnFocus = false, onCancel }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
@@ -39,6 +39,8 @@ export const NameForm = ({ label, value, onChange, onSubmit, maxLength, submit, 
   placeholder?: string;
   hint?: string;
   autoFocus?: boolean;
+  /** For a name the field suggests: typing replaces it. */
+  selectOnFocus?: boolean;
   onCancel?: () => void;
 }) => {
   const id = useId();
@@ -47,6 +49,7 @@ export const NameForm = ({ label, value, onChange, onSubmit, maxLength, submit, 
     <div className="field-row">
       <input id={`${id}-name`} value={value} maxLength={maxLength} placeholder={placeholder} disabled={inputDisabled}
         autoFocus={autoFocus} aria-describedby={hint ? `${id}-hint` : undefined} onChange={event => onChange(event.target.value)}
+        onFocus={selectOnFocus ? event => event.target.select() : undefined}
         onKeyDown={event => { if (event.key === 'Escape' && onCancel) { event.preventDefault(); onCancel(); } }} />
       {/* Save and Cancel wrap together, so Cancel never sits alone on a line. */}
       <span className="field-actions">

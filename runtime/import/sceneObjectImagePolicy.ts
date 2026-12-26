@@ -26,6 +26,19 @@ export const sceneObjectImageMimeType = (file: Pick<File, "name" | "type">) => {
   return extensionType[extension];
 };
 
+/**
+ * What to call an imported image. A name a person chose names the object. A
+ * camera, a phone, or a chat app names a photo by the moment it was taken
+ * (`IMG_20261225_103015`), which a project does not keep.
+ */
+export const importedObjectName = (fileName: string, mimeType: string) => {
+  const name = fileName.replace(/\.[^.]+$/, "").trim().slice(0, 40);
+  const saysWhen = /(?:19|20)\d\d[-_. ]?[01]\d[-_. ]?[0-3]\d|\d{10}/.test(fileName);
+  return saysWhen && mimeType !== "image/svg+xml"
+    ? { name: "Photo" }
+    : { name: name || "Object", sourceImageName: fileName };
+};
+
 export const validateSceneObjectImageFile = (
   file: Pick<File, "name" | "size" | "type">,
 ) => {

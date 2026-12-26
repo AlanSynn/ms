@@ -49,7 +49,7 @@ export type AppWorkspaceShellProps = {
   goStage: (stage: AppStage) => void;
   onHome: () => void;
   commandHandlers: AppCommandHandlerMap;
-  importProject: (file: File) => void | Promise<void>;
+  importProject: (file: File) => void;
   stageRouterProps: AppStageRouterProps;
   workflowStatus: WorkflowStatus;
   commandStatus: string;
@@ -61,6 +61,7 @@ export type AppWorkspaceShellProps = {
   showGettingStarted: boolean;
   hideGettingStartedThisSession: boolean;
   guidedLessons: readonly GuidedLessonTile[];
+  linkedLesson?: GuidedLessonTile;
   onLesson: (lessonId: string, preparedProject?: ProjectState) => void;
   onSample: (preparedProject?: ProjectState) => void;
   onPackage: (files: FileList | File[]) => void | Promise<void>;
@@ -96,6 +97,7 @@ export const AppWorkspaceShell = ({
   showGettingStarted,
   hideGettingStartedThisSession,
   guidedLessons,
+  linkedLesson,
   onLesson,
   onSample,
   onPackage,
@@ -229,12 +231,13 @@ export const AppWorkspaceShell = ({
         onChange={(event) => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';
-          if (file) void importProject(file);
+          if (file) importProject(file);
         }}
       />
       {showGettingStarted && (
         <GettingStartedDialog
           guidedLessons={guidedLessons}
+          linkedLesson={linkedLesson}
           hideForSession={hideGettingStartedThisSession}
           onLesson={onLesson}
           onSample={onSample}

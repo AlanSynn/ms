@@ -37,7 +37,7 @@ Interaction thesis: replace startup dialogs in one sequence; synchronize path ro
 
 Boot → one eligible unseen update → Getting Started unless session-suppressed → chosen work/editor. Persist a stable update ID only after its content rendered and Continue, Close, or Escape dismisses it. Manual What's new returns to the current editor. Getting Started suppression and update acknowledgement use separate preferences outside project/history.
 
-A `?lesson=<guide id>` link from the landing page opens that enabled guide in place of Getting Started, whether or not entry is suppressed, once recovery finds no browser backup and nothing was chosen. With a backup candidate, Getting Started shows as usual so the student chooses between the guide and the backup; an unknown or disabled guide id is ignored.
+A `?lesson=<guide id>` link from the landing page opens that enabled guide in place of Getting Started, whether or not entry is suppressed, once recovery finds no browser backup with work in it and nothing was chosen. With such a backup, Getting Started offers Start <guide> beside Recover browser backup, so the student chooses between them; an unknown or disabled guide id is ignored. `&assessment=<set>` shows that question set on every project opened in the visit. In a class space build, a link that also carries `#join=` opens the Group card dialog first (see [Class space](class-space.md#lesson-links)).
 
 If entry is suppressed without active work, show Project with Open Project primary. Closing or reopening entry does not load, recover, reset, or replace anything. Guide and Starter rig remain the two creation choices. Open Project is always prominent beneath them; its one accessible button invokes the same file picker/import command as the menu and Project tab. Character file stays separate. Recovery appears only for a validated candidate, with its actual project name and known backup time; unknown legacy times are identified honestly.
 
@@ -50,6 +50,8 @@ Keep the current portable format and embedded assets. Share safe candidate valid
 The current artwork extension also preserves each part/object's versioned paint commands, stable owner-local frame, original embedded raster, base color, and separate physical cut contour. Save Project must reopen these as editable source, including a second edit/save/open cycle; a flattened preview is insufficient. Raster/Three/PDF caches stay transient. Unknown artwork versions and unsafe or missing referenced assets fail candidate validation while keeping current work. The [retained artwork ADR](adr/2026-09-07-retained-artwork-printing.md) defines the frame, clipping, and print contract.
 
 Discover recovery without committing it or rotating its storage. Authorize recovery writes only after a successful open/new/recover choice or an authored edit; presentation, startup previews, import progress, errors, and delayed callbacks do not authorize writes. Preserve the existing newest/previous rotation policy once a project is chosen. Report actual backup state instead of a constant success chip.
+
+A backup nobody opened is still somebody's work, and on a shared computer often not the work of the student who opens the next project. So whatever would take its place, a guide, the starter rig, a new project, a file, or a group's project, asks first ("The browser backup of <name> will be kept as a recovery copy") and downloads the backup with its Earlier versions when the answer is yes (`protectReplacement` in `runtime/versions/versionActions.ts`). It waits for the search for a backup, so a quick first click on a slow computer asks too. A student who closes entry and starts on the empty canvas has already made the edit, so the app asks nothing and downloads the copy (`keepReplacedBackup`). Nothing is asked when the backup is an untouched guide or starter rig (`projectHoldsWork`), when the class has it as it is, or when the project that opens has autosave off and so leaves the backup alone.
 
 ### Working Project overview
 
@@ -69,7 +71,7 @@ Use one readiness definition for inventory, playback, and fitting. The existing 
 
 ## Verification gates
 
-- Startup: unseen/acknowledged update × Getting Started shown/suppressed × backup absent/present; ordering, one dialog, dismissal/focus, storage fallbacks, manual reopen, and no recovery overwrite.
+- Startup: unseen/acknowledged update × Getting Started shown/suppressed × backup absent/untouched guide/work; ordering, one dialog, dismissal/focus, storage fallbacks, manual reopen, and no recovery overwrite.
 - Files: real UI Save bytes → clean profile Open → edit → Save → another clean Open, with embedded artwork, two paths, and a supported mechanism; repeat character-only/path-only.
 - Artwork return: partial erase/repaint ordering, shape shrink/grow clipping, original raster detail, stable owner frame, and cuttable prop identity survive file-only continuation. Compare actual shared-renderer pixels and downloaded PDF pages as well as serialized fields.
 - Safety: file wins over newer same-ID backup; delayed recovery/import loses authority after another choice/edit; canceled/invalid files, missing assets, failed writes, repeated selection, and replacement cancel preserve work/backup.

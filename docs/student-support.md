@@ -127,6 +127,18 @@ Each crop was inspected in What's new at 1366 × 768, in both the startup announ
 
 The light workflow rail has no highlight. The rail is a tall column, and no crop that fits the note's landscape box shows it without the header and panes around it. It also gives students no new action.
 
+## v0.0.22 release-note captures
+
+The `lesson-start-v1` entry has three highlights. Each image is a real crop from the local v0.0.22 production preview in Chromium 149.0.7827.55 at DPR 2, captured with Playwright, which had to set up the browser backup and import the picture first.
+
+- `lesson-start-v1.png` (838 × 238): the two choices that Getting Started offers when a lesson link meets a browser backup nobody has opened, CSS (36, 98), 419 × 119, in a window 480 pixels wide, where they stack. At 1366 × 768 they sit side by side, and a crop that wide would shrink their text in the note. The backup was the Waving arm guide with one changed rotation; the link was `?lesson=spin-gears`.
+- `photo-picture-only-v1.png` (1164 × 304): an imported picture on the canvas beside its name in the inspector, at 1366 × 768, CSS (771, 111.5), 582 × 152. The picture was drawn for the capture and imported as `IMG_20261225_103015.jpg`, so the name Photo is the change at work.
+- `question-look-v1.png` (610 × 384): the question card of the Spin gears guide in Foundry at 1366 × 768, CSS (1053, 66), 305 × 192.
+
+Each crop was inspected in What's new at 1366 × 768 and at 390 × 844. The startup announcement shows them at 500 × 143, 500 × 132, and 500 × 160 CSS pixels, and the narrow layout at 314 × 91, 314 × 83, and 314 × 160. Text stays readable, and each sentence, alt text, and pictured state agree. Show me uses the existing `project.recoverAutosave`, `character.loadObjectFile`, and `stage.foundry` destinations; the last one needs a character, as every Foundry destination does, and with none the status bar says "Load a character first."
+
+The class space gained more (today's link, the read-only View, deleting one project), but What's new is one archive for every build, and a build without the class space contains none of it, so the entry leaves those out.
+
 ## Capture implementation and limits
 
 The synchronous freeze copies the visible app before the panel mounts or a transient warning disappears. The raster encoder loads on demand. Existing renderer callbacks redraw their current scene/camera into the same WebGL canvas before copying its pixels; they do not change camera, playback, selection, paths, or mechanism parameters. DOM/SVG controls, clipped panes, visible warnings, and designated masked fields are captured without changing live values. A final scene-integrity check rejects missing/displaced scene evidence.

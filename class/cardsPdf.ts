@@ -2,10 +2,18 @@
 // ink on white only, so they print on any school printer. Each card has the
 // class and group names, a QR code over 30 mm across with its quiet zone, the
 // code in large type, and one line on how to join.
-import { classJoinUrl, formatGroupCode } from '../shared/classProtocol';
-import { encodeQr } from './qr';
+import { classJoinUrl, formatGroupCode, type ClassStart, type GroupDetail } from '../shared/classProtocol';
+import { encodeQr, qrPath, QR_QUIET_ZONE } from './qr';
 
 export type CardGroup = { name: string; code: string };
+/** What to print. With `start`, the cards are one lesson's start cards: their QR code also opens that guide. */
+export type CardsRequest = {
+  className: string;
+  siteUrl: string;
+  groups: readonly CardGroup[];
+  title: string;
+  start?: ClassStart & { label: string };
+};
 
 const PAGE = { width: 612, height: 792 };
 const MARGIN = 36;
@@ -14,9 +22,18 @@ const ROWS = 4;
 const CARD = { width: (PAGE.width - MARGIN * 2) / COLUMNS, height: (PAGE.height - MARGIN * 2) / ROWS };
 const PADDING = 12;
 /** The QR code's box in points, with a four-module quiet zone; the symbol itself stays over 30 mm (85 pt). */
-export const CARD_QR = Object.freeze({ box: 112, quiet: 4 });
+export const CARD_QR = Object.freeze({ box: 112, quiet: QR_QUIET_ZONE });
 const QR_BOX = CARD_QR.box;
 const QUIET = CARD_QR.quiet;
+
+/** The site as people type it: "motioncraft.org". */
+export const siteName = (siteUrl: string) => siteUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
+
+/** The groups a card can be printed for, and how many need a new card first. */
+export const printableCards = (groups: readonly GroupDetail[]) => {
+  const cards = groups.flatMap<CardGroup>(group => (group.code ? [{ name: group.name, code: group.code }] : []));
+  return { cards, missing: groups.length - cards.length };
+};
 
 // The standard PDF fonts cover Windows-1252 only; any other character prints as "?".
 const WIN_ANSI_EXTRA = '€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ';
@@ -24,7 +41,7 @@ const printable = (text: string) => [...text.normalize('NFC')]
   .map(character => (/[ -~ -ÿ]/.test(character) || WIN_ANSI_EXTRA.includes(character) ? character : '?'))
   .join('');
 
-export const groupCardsPdf = async (options: { className: string; siteUrl: string; groups: readonly CardGroup[]; title: string }) => {
+export const groupCardsPdf = async (options: CardsRequest) => {
   const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib');
   const pdf = await PDFDocument.create();
   pdf.setTitle(options.title);
@@ -32,7 +49,8 @@ export const groupCardsPdf = async (options: { className: string; siteUrl: strin
   const regular = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
   const ink = rgb(0, 0, 0);
-  const site = options.siteUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
+  const howTo = `${options.start ? `Scan to start ${options.start.label}. Or open` : 'Open'} ${siteName(options.siteUrl)}/app, choose Group card, and type the code.${
+    options.start ? '' : ' Or scan the QR code with a camera.'}`;
   const fit = (text: string, size: number, width: number, font = bold) => {
     let line = printable(text);
     while (line.length > 1 && font.widthOfTextAtSize(line, size) > width) line = `${line.slice(0, -2)}…`;
@@ -63,20 +81,9 @@ export const groupCardsPdf = async (options: { className: string; siteUrl: strin
     // Cut lines: a light dashed outline around every card.
     page.drawRectangle({ x: left, y: top - CARD.height, width: CARD.width, height: CARD.height, borderColor: ink, borderWidth: 0.5, borderDashArray: [3, 3] });
 
-    const qr = encodeQr(classJoinUrl(options.siteUrl, group.code));
+    const qr = encodeQr(classJoinUrl(options.siteUrl, group.code, options.start));
     const module = QR_BOX / (qr.size + QUIET * 2);
-    // One filled path in module units, so viewers and printers leave no seams between modules.
-    let path = '';
-    for (let y = 0; y < qr.size; y++) {
-      for (let x = 0; x < qr.size; x++) {
-        if (!qr.modules[y * qr.size + x]) continue;
-        let end = x;
-        while (end + 1 < qr.size && qr.modules[y * qr.size + end + 1]) end++;
-        path += `M${x} ${y}h${end - x + 1}v1h${x - end - 1}z`;
-        x = end;
-      }
-    }
-    page.drawSvgPath(path, { x: left + PADDING + QUIET * module, y: top - PADDING - QUIET * module, scale: module, color: ink, borderWidth: 0 });
+    page.drawSvgPath(qrPath(qr), { x: left + PADDING + QUIET * module, y: top - PADDING - QUIET * module, scale: module, color: ink, borderWidth: 0 });
 
     const textLeft = left + PADDING + QR_BOX + 8;
     const textWidth = left + CARD.width - PADDING - textLeft;
@@ -87,10 +94,13 @@ export const groupCardsPdf = async (options: { className: string; siteUrl: strin
     const codeSize = Math.min(22, textWidth / bold.widthOfTextAtSize(code, 1));
     // A second name line moves the code down, still beside the QR code.
     page.drawText(code, { x: textLeft, y: top - PADDING - 78 - (names.length - 1) * 18, size: codeSize, font: bold, color: ink });
-    wrap(`Open ${site}/app, choose Group card, and type the code. Or scan the QR code with a camera.`, 9, CARD.width - PADDING * 2)
+    wrap(howTo, 9, CARD.width - PADDING * 2)
       .slice(0, 2)
       .forEach((line, row) => page.drawText(line, { x: left + PADDING, y: top - PADDING - QR_BOX - 14 - row * 11, size: 9, font: regular, color: ink }));
   });
   if (!pdf.getPageCount()) pdf.addPage([PAGE.width, PAGE.height]);
   return pdf.save();
 };
+
+export const groupCardsFile = async (request: CardsRequest) =>
+  new Blob([await groupCardsPdf(request) as Uint8Array<ArrayBuffer>], { type: 'application/pdf' });

@@ -2,8 +2,9 @@ import type { SetStateAction } from 'react';
 import type { ProjectState } from '../../types';
 import { downloadBlob } from '../../utils/project';
 import { projectSnapshotFileName } from '../../utils/projectPersistence';
-import type { ProjectDecisionBoundary } from '../persistence/projectDecisionBoundary';
-import { projectHasStudentWork } from '../persistence/projectDecisionBoundary';
+import type { ProjectDecisionBoundary, UnopenedBackup } from '../persistence/projectDecisionBoundary';
+import { projectHasStudentWork, projectHoldsWork } from '../persistence/projectDecisionBoundary';
+import { createPortableProjectBlob } from '../persistence/projectDownloadJob';
 import type { AutosaveSerializedSnapshot } from '../persistence/autosaveTransaction';
 import type { createVersionWorkerClient } from './versionWorkerClient';
 import { restoredProjectState } from './versionRestoration';
@@ -29,6 +30,17 @@ export type VersionOptions = {
   showProject: () => void;
   onRestored: (project: ProjectState) => void;
   saveCurrentOnly: () => void;
+  /** The browser backup nobody opened yet, once the search for it is done (hooks/useColdAutosaveRecovery.ts). */
+  findBackup?: () => Promise<UnopenedBackup | undefined>;
+  /** Whether the class already has that backup as it is (docs/class-space.md). */
+  backupInClass?: (backup: UnopenedBackup) => Promise<boolean>;
+};
+export type ReplacementOptions = {
+  reason?: 'before-reset' | 'before-replace';
+  /** The project that opens. Its autosave takes the browser backup's place, unless that autosave is off. */
+  next?: ProjectState;
+  /** The class already has every work this replaces (docs/class-space.md), so there is nothing to ask. */
+  inClass?: boolean;
 };
 export type VersionViewState = Pick<ProjectVersionsView, 'open' | 'entries' | 'state' | 'message' | 'preview' | 'selectedId' | 'includedInFile'>;
 export type VersionRestoration = { source: ProjectState; next: ProjectState; scope: VersionScope };
@@ -86,13 +98,48 @@ export const download = async (context: VersionActionContext, source: ProjectSta
   return blob;
 };
 
-export const protectReplacement = async (context: VersionActionContext, source: ProjectState, label: string, reason: 'before-reset' | 'before-replace' = 'before-replace') => {
+/** Someone's work that only this browser has: the next project's autosave would overwrite it. */
+const backupNeedsKeeping = async ({ latest }: Pick<VersionActionContext, 'latest'>, backup: UnopenedBackup | undefined): Promise<boolean> =>
+  Boolean(backup && projectHoldsWork(backup.project)) && !(await latest.current.backupInClass?.(backup!));
+/** The backup as a file, with its Earlier versions when the browser still has them. */
+const backupFile = async ({ client }: Pick<VersionActionContext, 'client'>, { project, branchId }: UnopenedBackup) =>
+  await (branchId ? client.request('download', { branchId, project }).catch(() => undefined) : undefined) ?? createPortableProjectBlob(project);
+const saveBackupFile = ({ project }: UnopenedBackup, file: Blob) =>
+  downloadBlob(projectSnapshotFileName(project.metadata.name, `-recovery-${Date.now()}`), file);
+
+/**
+ * Nothing is open, and a browser backup waits unopened (docs/classroom-return-ux.md). Its student may
+ * not be the one asked, so a yes keeps the copy.
+ */
+const protectUnopenedBackup = async (context: VersionActionContext, source: ProjectState, label: string) => {
+  const current = () => context.latest.current.project === source;
+  const backup = await context.latest.current.findBackup?.();
+  if (!backup || !(await backupNeedsKeeping(context, backup))) return current();
+  if (!current() || !window.confirm(`${label}? The browser backup of ${backup.project.metadata.name} will be kept as a recovery copy.`)) return false;
+  const file = await backupFile(context, backup);
+  if (!current()) return false;
+  saveBackupFile(backup, file);
+  return true;
+};
+
+/** A student started on the empty canvas while a backup waited. The edit is made; the backup it replaces is kept as a file. */
+export const keepReplacedBackup = async (context: VersionActionContext, backup: UnopenedBackup) => {
+  const { latest } = context;
+  if (!latest.current.project.settings.autosave || !(await backupNeedsKeeping(context, backup))) return;
+  saveBackupFile(backup, await backupFile(context, backup));
+  latest.current.onStatus(`Kept the browser backup of ${backup.project.metadata.name} as a recovery copy`);
+};
+
+export const protectReplacement = async (context: VersionActionContext, source: ProjectState, label: string, options: ReplacementOptions = {}) => {
   const { scopeRef, latest, view } = context;
   if (scopeRef.current !== context.scope || latest.current.project !== source) return false;
-  if (!projectHasStudentWork(source) && !scopeRef.current?.dirty && !view.entries.length) return true;
+  if (options.inClass) return true;
+  if (!projectHasStudentWork(source) && !scopeRef.current?.dirty && !view.entries.length) {
+    return !options.next?.settings.autosave || protectUnopenedBackup(context, source, label);
+  }
   if (!window.confirm(`${label}? Current work will be kept in Earlier versions and a recovery copy.`)) return false;
   const scope = scopeRef.current;
-  await capture(context, source, reason, undefined, scope);
+  await capture(context, source, options.reason ?? 'before-replace', undefined, scope);
   if (latest.current.project !== source || scopeRef.current !== scope) return false;
   const blob = await download(context, source);
   if (latest.current.project !== source || scopeRef.current !== scope) return false;

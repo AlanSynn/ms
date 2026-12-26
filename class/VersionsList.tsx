@@ -1,8 +1,8 @@
-// Every saved version of one group project, newest first. Download any of them,
-// or Restore an earlier one: the Worker copies it as the group's newest version
-// and deletes nothing.
+// Every saved version of one group project, newest first. View opens one
+// read-only in the app, Download keeps it as a file, and Restore makes an earlier
+// one the group's newest version: the Worker copies it and deletes nothing.
 import { useCallback, useEffect, useState } from 'react';
-import type { GroupDetail, ProjectSummary, VersionSummary } from '../shared/classProtocol';
+import { classVersionUrl, type GroupDetail, type ProjectSummary, type VersionSummary } from '../shared/classProtocol';
 import { downloadBlob } from './download';
 import { deviceLabel, errorText, formatTime, VERSION_KIND_LABELS } from './format';
 import { projectFileName, versionFile } from './projectFiles';
@@ -72,6 +72,7 @@ export const VersionsList = ({ group, project, tools, reload, readOnly }: {
             </span>
           </div>
           <div className="row-actions">
+            <a className="button" href={classVersionUrl(tools.siteUrl, project.id, version.id)} target="_blank" rel="noopener">View</a>
             <button type="button" className="button" disabled={busy !== null} aria-busy={busy === `download:${version.id}` || undefined}
               onClick={() => void download(version)}>
               {busy === `download:${version.id}` ? 'Preparing…' : 'Download'}

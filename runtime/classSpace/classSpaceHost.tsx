@@ -5,10 +5,11 @@
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ClassLayer, ClassProjectCard, ClassStatusChip } from '../../components/classSpace/ClassSpaceViews';
-import type { ClassAppView, ClassSlotName } from '../../components/classSpace/ClassSpaceSlot';
+import { releaseClassLink, type ClassAppView, type ClassEntry, type ClassSlotName } from '../../components/classSpace/ClassSpaceSlot';
 import { classApiBase, classLinkFromHash } from '../../shared/classProtocol';
 import type { ProjectState } from '../../types';
 import { serializeProject } from '../../utils/projectSerialization';
+import { startupLessonFromSearch } from '../../utils/startupFlow';
 import { createClassApi } from './classApi';
 import { classDeviceId, createLinkStore, detectDeviceKind } from './classLinks';
 import { CLASS_JOINED_KEY } from './classSpaceEntry';
@@ -17,17 +18,18 @@ import { createClassWorkerClient } from './classSpaceWorkerClient';
 
 export type ClassHost = {
   render: (slot: Exclude<ClassSlotName, 'entry'>) => ReactNode;
-  /** A `#join=` or `#view=` address fragment. */
+  /** A class link's address fragment: `#join=`, `#view=`, or `#version=`. */
   openLink: (hash: string) => void;
-  openGroupCard: () => void;
+  openGroupCard: () => Promise<unknown>;
   update: () => void;
   modal: () => boolean;
+  backupInClass: ClassEntry['backupInClass'];
 };
 
 const browserStorage = () => {
   try { return window.localStorage; } catch { return undefined; }
 };
-/** A file name for the replacement safeguard's question, like a saved project file. */
+/** A file name for the import's messages, like a saved project file. */
 const fileName = (project: ProjectState) => `${project.metadata.name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Group project'}.motioncraft`;
 
 export const startClassSpace = (app: () => ClassAppView, refresh: () => void): ClassHost => {
@@ -45,9 +47,22 @@ export const startClassSpace = (app: () => ClassAppView, refresh: () => void): C
       stage: () => app().stage,
       // A group version opens like a project file: the same validation and the same replacement safeguard.
       // The engine links the next branch only if it is this project.
-      openVersion: async next => {
-        app().importProject(new File([serializeProject(next)], fileName(next), { type: 'application/json' }));
-        return true;
+      openVersion: (next, label, inClass) => app().importProject(
+        new File([serializeProject(next)], fileName(next), { type: 'application/json' }), { label, inClass },
+      ),
+      openLesson: (lessonId, inClass) => app().openLesson(lessonId, undefined, { inClass }),
+      lesson: () => {
+        const { lessons } = app();
+        const id = startupLessonFromSearch(window.location.search, lessons.map(lesson => lesson.id));
+        const lesson = lessons.find(item => item.id === id);
+        return lesson ? { id: lesson.id, label: lesson.label } : null;
+      },
+      findBackup: () => app().findBackup(),
+      recoverBackup: () => app().recoverBackup(),
+      choosing: () => app().startup.showGettingStarted,
+      finishLink: outcome => {
+        app().finishLink(outcome);
+        releaseClassLink();
       },
     },
     device: { id: classDeviceId(storage, () => crypto.randomUUID()), kind: detectDeviceKind(navigator.userAgent, navigator.maxTouchPoints), appVersion: __APP_VERSION__ },
@@ -91,12 +106,12 @@ export const startClassSpace = (app: () => ClassAppView, refresh: () => void): C
   };
   return {
     render: slot => views[slot],
-    // A malformed share link shows the expired message; a malformed card code leaves the field empty.
+    // A malformed share or version link says why nothing opened; a malformed card code leaves the field empty.
     openLink: hash => {
       const link = classLinkFromHash(hash);
-      if (link && 'view' in link) void sync.openShare(link.view);
-      else if (hash.startsWith('#view=')) void sync.openShare('');
-      else sync.openGroupCard(link?.join ?? '');
+      if (hash.startsWith('#view=')) void sync.openShare(link?.kind === 'view' ? link.token : null);
+      else if (hash.startsWith('#version=')) void sync.openVersion(link?.kind === 'version' ? link : null);
+      else void sync.openLink(link?.kind === 'join' ? link.code : null);
     },
     openGroupCard: () => sync.openGroupCard(),
     update: () => {
@@ -109,5 +124,6 @@ export const startClassSpace = (app: () => ClassAppView, refresh: () => void): C
       if (changed) sync.changed(project);
     },
     modal: () => modal,
+    backupInClass: backup => sync.backupInClass(backup),
   };
 };

@@ -6,6 +6,7 @@ import {
   rememberSessionPerformance,
   withSessionPerformance,
 } from "../utils/sessionSettings";
+import { rememberVisitQuestions, withVisitQuestions } from "../utils/visitQuestions";
 import { AUTHORED_SETTINGS, restoreAuthoredSettings } from '../runtime/versions/versionPolicy';
 import {
   boundProjectHistory,
@@ -40,7 +41,7 @@ export const useProjectHistory = (createInitialProject: () => ProjectState) => {
   const [projectHistory, setProjectHistory] = useState<ProjectHistoryState>(
     () => {
       if (import.meta.env.DEV) projectSelfCheck();
-      return { present: withSessionPerformance(createInitialProject()), past: [], future: [] };
+      return { present: withVisitQuestions(withSessionPerformance(createInitialProject())), past: [], future: [] };
     },
   );
 
@@ -49,11 +50,11 @@ export const useProjectHistory = (createInitialProject: () => ProjectState) => {
     options: SetProjectOptions = {},
   ) => {
     setProjectHistory((prev) => {
-      const next = withSessionPerformance(
+      const next = withVisitQuestions(withSessionPerformance(
         typeof update === "function"
           ? (update as (previous: ProjectState) => ProjectState)(prev.present)
           : update,
-      );
+      ));
       if (next === prev.present) return prev;
       if (options.resetHistory) return { present: next, past: [], future: [] };
       if (options.history) {
@@ -74,10 +75,14 @@ export const useProjectHistory = (createInitialProject: () => ProjectState) => {
 
   const dispatch = (action: ProjectAction) => {
     recordProjectAction(action.type);
-    // A deliberate settings change updates the session preset first so the
-    // setProject overlay treats it as current instead of overwriting it.
+    // A deliberate settings change updates the session preset and the visit's
+    // questions first, so the setProject overlays treat it as current instead of
+    // overwriting it.
     if (action.type === 'update_settings' && action.settings.performancePreset) {
       rememberSessionPerformance(action.settings.performancePreset);
+    }
+    if (action.type === 'update_settings' && action.settings.classroomAssessmentKey !== undefined) {
+      rememberVisitQuestions(action.settings.classroomAssessmentKey);
     }
     setProject((prev) => applyProjectAction(prev, action), {
       history: isUndoableProjectAction(action),

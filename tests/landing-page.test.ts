@@ -236,12 +236,13 @@ assert.match(html, /<strong>Projects are never uploaded\.<\/strong>/, 'a build w
 assert.equal(classHtml.match(/href="class\/"/g)?.length, 2, 'the header and the footer link the teacher page, each a full-size control');
 assert.doesNotMatch(classHtml, /never uploaded|<strong>No accounts\.<\/strong>/, 'a class space build claims no account-free, upload-free flow');
 assert.match(classHtml, /<strong>No student accounts\.<\/strong>/);
-assert.match(classHtml, /<strong>Projects are uploaded only when a group joins with its printed card\.<\/strong> From then on, the group's project is saved to its class, where the teacher can export it, or delete it with its group or class\./);
+assert.match(classHtml, /<strong>Projects are uploaded only when a group joins with its printed card\.<\/strong> From then on, the group's project is saved to its class, where the teacher can export or delete it\./);
+for (const page of [html, classHtml]) assert.match(page, /<strong>Photos keep only the picture\.<\/strong>/, 'every build drops where and when a photo was taken (runtime/import/importedPicture.ts)');
 assert.match(classHtml, /deleted 30 days after it is archived, or 13 months after it was made, whichever comes first\. A teacher can also delete a class, or the whole account, at any time\./);
 assert.match(classHtml, /To open a class space, sign in with Google on the Class space page\./, 'the class flow says how a teacher gets a class space');
 // Google's sign-in review asks the homepage to link the privacy notice that the consent screen names.
-assert.match(classHtml, /<p class="privacy-links"><a href="class\/privacy\/">Class space privacy notice<\/a><a href="class\/terms\/">Teacher terms<\/a><\/p>/, 'the privacy section links the class space privacy notice and teacher terms');
-assert.doesNotMatch(html, /<p class="privacy-links"|href="class\/(?:privacy|terms)\/"/, 'a build without the class space links no class space policy');
+assert.match(classHtml, /<p class="privacy-links"><a href="class\/privacy\/">Class space privacy notice<\/a><a href="class\/terms\/">Teacher terms<\/a><a href="class\/schools\/">Privacy and security for schools<\/a><\/p>/, 'the privacy section links the class space privacy notice, the teacher terms, and the page for schools');
+assert.doesNotMatch(html, /<p class="privacy-links"|href="class\/(?:privacy|terms|schools)\/"/, 'a build without the class space links no class space policy');
 assert.match(classHtml, /Joining with the card on any computer or iPad opens the project as the group last saved it\./, 'the class flow says how a group card brings a project back');
 // The owner rejected reassurance lists such as "No accounts or installs" and the
 // claim that work "stays on the computer", which the saved file contradicts (2026-12-19).

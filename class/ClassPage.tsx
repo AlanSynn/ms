@@ -1,5 +1,6 @@
-// One class on the teacher page: its name and deletion dates, groups and cards,
-// share links, signed-in devices, and the end of term (export, archive, delete).
+// One class on the teacher page: its name and deletion dates, today's lesson,
+// groups and cards, share links, signed-in devices, and the end of term (export,
+// archive, delete).
 import { useCallback, useEffect, useState } from 'react';
 import { ChevronLeft } from 'lucide-react';
 import { CLASS_LIMITS, classDeleteAfter, type ClassDetailResponse } from '../shared/classProtocol';
@@ -8,6 +9,7 @@ import { errorText, formatDate, isNotFound, plural } from './format';
 import { GroupsSection } from './GroupsSection';
 import { exportClassProjects } from './projectFiles';
 import { SharingSection } from './SharingSection';
+import { TodaySection } from './TodaySection';
 import { ActionLine, NameForm, useFocusOnClose, type PageTools } from './ui';
 import { useAction } from './useAction';
 import { safeFileName } from './zip';
@@ -58,6 +60,7 @@ export const ClassPage = ({ classId, tools }: { classId: string; tools: PageTool
   return <>
     <BackLink />
     <ClassHeader detail={detail} tools={tools} reload={load} />
+    <TodaySection detail={detail} tools={tools} />
     <GroupsSection detail={detail} tools={tools} reload={load} />
     <SharingSection detail={detail} tools={tools} reload={load} />
     <DevicesSection detail={detail} tools={tools} reload={load} />

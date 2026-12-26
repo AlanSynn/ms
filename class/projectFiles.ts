@@ -6,6 +6,7 @@ import type { ProjectState } from '../types';
 import { createClassWorkerClient } from '../runtime/classSpace/classSpaceWorkerClient';
 import { PORTABLE_PROJECT_MIME_TYPE } from '../runtime/persistence/projectDownloadJob';
 import { fetchAssets } from '../runtime/classSpace/classSyncModel';
+import { asSavedWork } from '../runtime/persistence/projectDecisionBoundary';
 import { serializeProject } from '../utils/projectSerialization';
 import type { TeacherApi } from './teacherApi';
 import { safeFileName, zipStored, type ZipEntry } from './zip';
@@ -20,7 +21,8 @@ export const versionFileBytes = async (api: TeacherApi, projectId: string, versi
   const { version } = await api.version(projectId, versionId);
   const gz = await api.snapshot(projectId, version.id);
   const assets = await fetchAssets(version.assetIds ?? [], id => api.asset(projectId, id));
-  return new TextEncoder().encode(serializeProject(await decode(gz, version.snapshotId, assets)));
+  // The app asks before it replaces the opened file, also where a group saved a guide as it was.
+  return new TextEncoder().encode(serializeProject(asSavedWork(await decode(gz, version.snapshotId, assets))));
 };
 
 /** One version as a `.motioncraft` file, ready to download. */

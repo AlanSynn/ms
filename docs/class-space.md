@@ -1,6 +1,6 @@
 # Class space
 
-Status: active, deployed at `https://motioncraft.org/` since 2026-12-21, with Google sign-in since 2026-12-22. Owner decisions 2026-12-18 ([ADR](adr/2026-12-18-class-space.md)) and 2026-12-19, public sign-up and the site at `https://motioncraft.org/` ([ADR](adr/2026-12-19-public-class-space.md)).
+Status: active, deployed at `https://motioncraft.org/` since 2026-12-21, with Google sign-in since 2026-12-22. Owner decisions 2026-12-18 ([ADR](adr/2026-12-18-class-space.md)), 2026-12-19, public sign-up and the site at `https://motioncraft.org/` ([ADR](adr/2026-12-19-public-class-space.md)), and 2026-12-25, lesson links ([ADR](adr/2026-12-25-lesson-links.md)).
 
 A teacher opens a class space so that a student group can continue one project on any device: when a member is absent, at home, or on a tablet. The class space is opt-in. A build without `VITE_CLASS_SPACE=1` contains none of it. A device that never joined a group or signed in as a teacher makes no class request. A teacher who never opens a class space keeps the account-free, file-first flow in [Classroom return](classroom-return-ux.md). The class space is a public service: any teacher signs up by signing in with Google, which accepts the teacher terms and privacy notice.
 
@@ -9,12 +9,15 @@ A teacher opens a class space so that a student group can continue one project o
 **Teacher**
 1. On the teacher page (`<site base>class/`), sign in with Google (the first sign-in makes the teacher account), create a class, and add groups.
 2. Print the group cards PDF: one card per group, with its QR code and 8-character code.
-3. During class, see each group's last save time and device. Download any saved version to open it in MotionCraft, or restore an earlier one as the group's newest version.
-4. If a card leaks, issue a new card for that group; every device signed in with the old code is signed out. "Sign out all devices" ends every group session in the class.
-5. At the end of the term, export every group's project as `.motioncraft` files, then archive or delete the class. Delete account deletes every class and the account at once.
+3. For each lesson, choose the guide under Today's lesson and give the class the link it makes: copy it, show its QR code on the classroom screen, or share it to Google Classroom. Start cards put the group and the guide in one code instead.
+4. During class, see each group's last save time and device. View any saved version read-only, download it, or restore an earlier one as the group's newest version.
+5. If a card leaks, issue a new card for that group; every device signed in with the old code is signed out. "Sign out all devices" ends every group session in the class.
+6. At the end of the term, export every group's project as `.motioncraft` files, then archive or delete the class. Delete account deletes every class and the account at once.
 
 **Students**
-- **Absent member.** Any member opens Getting Started, chooses **Group card**, and types the code (or scans the QR code). The group's latest save opens, and work saves to the class.
+- **First class.** Each device scans the group's card and chooses **Start** and the guide. Two devices that start at once get one project.
+- **Next class.** Scan the card or open today's link, then choose **Continue** and the project.
+- **Absent member.** Any member opens Getting Started, chooses **Group card**, and types the code (or scans the QR code). **Continue** opens the group's latest save, and work saves to the class.
 - **At home.** The same code works on a home computer. With **Stay signed in on this device**, the session lasts 90 days instead of 12 hours.
 - **iPad.** The Camera app reads the QR code and opens `…/app/#join=<code>` in Safari. Adding MotionCraft to the Home Screen gives it storage that Safari's seven-day deletion rule does not touch (see [Tablet support](tablet-support.md)).
 - **Two devices at once.** The second device sees "Editing on Chromebook" and can view only, make a copy, or edit anyway. If both save, the later save is kept as a separate version, and the group chooses which one to continue. Nothing is merged and nothing is lost.
@@ -29,7 +32,7 @@ A teacher opens a class space so that a student group can continue one project o
 | Database | D1 `motioncraft-class` | Teachers, classes, groups, sessions, projects, versions, assets, shares, and teacher events (schema in `workers/class/migrations/`). |
 | Objects | R2 `motioncraft-class` | `classes/<class>/projects/<project>/versions/<version>.json.gz` and `classes/<class>/projects/<project>/assets/<sha256>.<upload id>`. |
 | App runtime | `runtime/classSpace/`, `components/classSpace/` | Session, sync engine, views, and the class link of each local project, loaded on demand (see App). `workers/classSpaceWorker.ts` encodes, gzips, and decodes off the main thread. |
-| Teacher page | `class/` (`vite.class.config.ts`) | A small separate page built into `dist/class/` by `scripts/build-class-page.ts`, only for a class space site build, with the static teacher terms and privacy notice beside it (`class/policies.ts`; see Teacher page). |
+| Teacher page | `class/` (`vite.class.config.ts`) | A small separate page built into `dist/class/` by `scripts/build-class-page.ts`, only for a class space site build, with the static teacher terms, privacy notice, and page for schools beside it (`class/policies.ts`, `class/schools.ts`; see Teacher page). |
 
 The API shares the app's origin, so sessions are first-party HttpOnly cookies and there is no CORS. In development, `vite preview` and the dev server proxy `<site base>api/` to a local Worker when `MOTIONCRAFT_CLASS_API` names it.
 
@@ -59,7 +62,7 @@ The ID token comes straight from Google's token endpoint over TLS, so its signat
 **Group cards.**
 - A code has 8 characters from `23456789ABCDEFGHJKMNPQRSTUVWXYZ`, 31 characters with no 0, O, 1, I, or L. That gives 31^8 ≈ 8.5 × 10^11 codes.
 - Cards print the code as `ABCD-EFGH`. Input ignores case, spaces, and hyphens.
-- The QR code holds `<site>/app/#join=<code>`. The text after `#` never reaches a server log or a referrer, and the app removes it from the address as soon as it reads it.
+- The QR code holds `<site>/app/#join=<code>`. The text after `#` never reaches a server log or a referrer, and the app removes the code from the address as soon as it reads it.
 - The database keeps an HMAC-SHA-256 of the code for lookup, and an AES-GCM box so the teacher can reprint the card. Both use keys derived from `CLASS_SECRET`.
 - Issuing a new card replaces both values and ends the group's sessions.
 
@@ -95,8 +98,8 @@ The API base is `<site base>api` (`/api` on motioncraft.org). Bodies are JSON un
 | `GET /session` | anyone | Returns the current group and teacher (each may be null). Never 401. |
 | `POST /leave` | group | Ends this device's group session. |
 | `GET /projects` | group | Lists the group's projects with their heads and leases. |
-| `POST /projects` `{name}` | group | Creates an empty group project (revision 0). |
-| `GET /projects/{id}` | group, teacher | Returns one project summary. |
+| `POST /projects` `{name, seen?}` | group | Creates an empty group project (revision 0) and returns 201. With `seen`, the project ids this device showed the student, a project of the same name that is not among them comes back instead with 200: another device of the group started the same guide a moment ago. |
+| `GET /projects/{id}` | group, teacher | Returns one project summary and its group's name. |
 | `POST /projects/{id}/assets/missing` `{ids}` | group | Returns which image hashes the server does not have. |
 | `PUT /projects/{id}/assets/{sha256}` (text body: `data:image/…`) | group | Stores an image after checking its hash and size, as an object of its own upload (`assets/<sha256>.<upload id>`). |
 | `GET /projects/{id}/assets/{sha256}` | group, teacher | Returns an image (immutable, cacheable). |
@@ -120,7 +123,10 @@ The API base is `<site base>api` (`/api` on motioncraft.org). Bodies are JSON un
 | `POST /teacher/groups/{id}/card` | teacher | Issues a new card and ends the group's sessions. |
 | `POST /teacher/classes/{id}/sign-out` | teacher | Ends every group session in the class. |
 | `POST /teacher/projects/{id}/restore` `{versionId, baseRev}` | teacher | Makes a copy of an earlier version the new head. |
+| `DELETE /teacher/projects/{id}` | teacher | Deletes one project now: its links end, its storage is free, and the cleanup erases its rows and objects (Retention). |
 | `DELETE /teacher/shares/{id}` | teacher | Revokes a share link. |
+
+**Starting a guide.** The insert checks `seen` in the same statement that checks the project limit, so two devices that press Start at once get one project. Own work never sends `seen`: saving it always adds a project.
 
 **Share links.**
 - A link is 24 random bytes in the fragment of `<site>/app/#view=<token>`; the database keeps only its SHA-256.
@@ -163,27 +169,60 @@ The API base is `<site base>api` (`/api` on motioncraft.org). Bodies are JSON un
 - **Only in class space builds.** `VITE_CLASS_SPACE=1` turns on `__MOTIONCRAFT_CLASS_SPACE__` in web builds, never in Tauri. Without it, Vite loads `components/classSpace/ClassSpaceSlot.tsx` as empty exports (`classSpaceGate` in `vite.config.ts`). The build then holds no class code, no class worker, and makes no class request. `scripts/check-feedback-boundary.mjs` fails such a build if any class file or string is in `dist`.
 - **Three loads.**
   - Startup carries only `ClassSpaceSlot.tsx`: the hook the controller calls and the slots the class space draws into. The same check fails a class space build whose startup bundle holds more of it.
-  - After startup, the class entry (`runtime/classSpace/classSpaceEntry.tsx`) adds the Group card action and reads `#join=` and `#view=` links. It makes no request.
+  - After startup, the class entry (`runtime/classSpace/classSpaceEntry.tsx`) adds the Group card action and reads `#join=`, `#view=`, and `#version=` links. It makes no request.
   - The class space (`classSpaceHost.tsx`: sync engine, API client, views, encoding worker) loads only for a device that joined a group, a Group card click, or a class link.
 - **Slots.** `entry` in Getting Started beside Character file, `project` in the Project pane above browser recovery, and `status` in the status bar. Class dialogs render into the page body from the status slot, outside the part of the app that turns inert while a dialog is open.
-- **What it reads.** The open project, the step, the browser branch, the startup state, and Open Project's file path (`importProject`). It notices edits by itself: after each render it compares the project's revision (every edit advances it; selecting does not) and its settings.
+- **What it reads.** The open project, the step, the browser branch, the startup state, the enabled guides, the browser backup nobody opened, and the app's own ways to open something: Open Project's file path (`importProject`), a guide, and the backup. It notices edits by itself: after each render it compares the project's revision (every edit advances it; selecting does not) and its settings.
+
+## Lesson links
+
+A group card names the group; a link names today's lesson ([ADR](adr/2026-12-25-lesson-links.md)). AGENTS.md holds the rule; this section says how the app keeps it.
+
+| Address | Opens |
+| --- | --- |
+| `app/#join=<code>` | The Group card dialog with the code filled in. |
+| `app/?lesson=<guide id>&assessment=<set>#join=<code>` | The same, and the dialog offers that guide. A start card holds this address. |
+| `app/?lesson=<guide id>&assessment=<set>#join=card` | The same with an empty code field: today's link, one for the whole class. `#join=` alone also works, but a site that carries links may drop an empty value. |
+| `app/#view=<token>` | A shared version, read-only. |
+| `app/#version=<project id>.<version id>` | A saved version, read-only, for the signed-in teacher of its class. |
+
+- **The link comes first.** While a class link waits for its answer (`useClassLinkHeld` in `ClassSpaceSlot.tsx`), neither the guide nor Getting Started opens. If the class space does not load, a toast says so and the link works as a plain lesson link.
+- **The address.** The app removes a code, token, or version as soon as it reads it. When the link names a lesson, `#join=card` takes its place, so a reload asks for the group again.
+- **Steps** (`ClassDialog` in `classSyncModel.ts`): `checking` asks the class which group this device is in, `card` asks whether the link means that group, `code` takes a card's code, and `choose` offers what the group does next. When the class cannot be reached, a link asks nothing and works as a plain lesson link; the Group card button says so and offers Try again.
+- **Choices** (`classChoices` in `classSyncModel.ts`), in order:
+  1. Save current work: the open project belongs to no group and holds a student's work.
+  2. Continue: the project with the latest save. Others are listed below the choices.
+  3. Start: the link's guide, else the untouched guide that is already open, else Choose a start, which opens Getting Started; the untouched guide or starter rig picked there becomes the group's project, and a file does not.
+  4. Recover: an unopened browser backup that belongs to no group, or to this one with changes it has not received.
+- **What is work.** `projectHoldsWork` in `runtime/persistence/projectDecisionBoundary.ts`: a project with something in it, except a guide or starter rig at revision 0. Every edit advances the revision. A version from the class, and a file a teacher downloads, is at revision 1 or more (`asSavedWork`), so it always counts.
+- **Before something else opens,** the app sends the open group project's last change, then asks only if the class still lacks something: the open work or the unopened backup. The comparison is by content (`snapshotId`), so nothing is asked about work the class has.
+- **Two devices start at once.** Each adds the guide's project with `seen` (Protocol). The second gets the first one's project, and its first commit finds a newer head. If it still holds only the untouched guide, it opens the group's version instead of keeping a separate one, after the usual editing notice.
+- **Switching groups** sends waiting changes, including those of a project just closed, and releases the lease before joining. The work of the old group stays on the device and keeps its class link: the chip then says `Another group's work`, nothing of it is sent, and it goes on saving when the device joins that group again.
+- **Questions** (`utils/visitQuestions.ts`): `&assessment=<set>` shows that set on every project the visit opens, in every build, with no edit recorded; a link with a card's own code limits it to the guide it names. A set chosen in Options replaces it. A class save does not hold the set (`AUTHORED_SETTINGS` in `runtime/versions/versionPolicy.ts`), so showing another one adds no version, and a member who opens the project without the link sees the usual questions.
 
 ## Teacher page
 
 `<site base>class/` (`class/`). The look is DESIGN.md "Teacher page". The page loads nothing from another site, has no analytics, and shares the protocol, the request client (`createClassRequest` in `runtime/classSpace/classApi.ts`), and the encoding worker's decoding with the app.
 
-- **Build.** `scripts/build-class-page.ts` runs after the landing page (which clears `dist` of everything but the app) and builds the page only when `VITE_CLASS_SPACE=1`, the build is not Tauri, and the app sits under `dist/app`. After the Vite build it writes the teacher terms and privacy notice to `dist/class/terms/` and `dist/class/privacy/` (`class/policies.ts`). `scripts/check-feedback-boundary.mjs` fails a build without the flag that has `dist/class`, and a class space site build that lacks the teacher page or either policy page, whose pages load from another site, or whose policy pages run a script. A class space build's landing page links the teacher page and says what a class stores ([Teacher landing page](landing-page.md)).
-- **Sign-in.** Sign in with Google is a link to `<api>teacher/login?return=<this page>&terms=<TEACHER_TERMS_VERSION>`. Below it: "Any teacher can sign in. The first sign-in makes your teacher account. By signing in, you agree to the teacher terms and the privacy notice", with both linked; the footer links them too. When sign-in does not finish, the Worker returns `?signin=` with `cancelled`, `expired`, `rejected`, `unavailable`, `terms`, or `suspended`. The page says why once and removes it from the address. A 401 from any request returns to sign-in with "Your sign-in ended."
+- **Build.** `scripts/build-class-page.ts` runs after the landing page (which clears `dist` of everything but the app) and builds the page only when `VITE_CLASS_SPACE=1`, the build is not Tauri, and the app sits under `dist/app`. After the Vite build it writes the teacher terms, the privacy notice, and the page for schools to `dist/class/terms/`, `dist/class/privacy/`, and `dist/class/schools/` (`class/policies.ts`). `scripts/check-feedback-boundary.mjs` fails a build without the flag that has `dist/class`, and a class space site build that lacks the teacher page or one of those three, whose pages load from another site, or whose static pages run a script. A class space build's landing page links the teacher page and says what a class stores ([Teacher landing page](landing-page.md)).
+- **Sign-in.** Sign in with Google is a link to `<api>teacher/login?return=<this page>&terms=<TEACHER_TERMS_VERSION>`. Below it: "Your first sign-in makes your teacher account. By signing in, you agree to the teacher terms. The privacy notice says what a class space keeps.", with both linked; one version, `TEACHER_TERMS_VERSION`, covers both pages. The footer links them too, and the page for schools as "For schools". When sign-in does not finish, the Worker returns `?signin=` with `cancelled`, `expired`, `rejected`, `unavailable`, `terms`, or `suspended`. The page says why once and removes it from the address. A 401 from any request returns to sign-in with "Your sign-in ended."
 - **Classes.** The list, Create class (30 per teacher), Rename, and both deletion dates: 13 months after creation at the latest, or 30 days after archiving.
+- **Today's lesson.** One link for the whole class, `class/TodaySection.tsx`; the class it belongs to is not in the link, because each group's card says that (Lesson links).
+  - Guide lists the enabled guides from the app's registry, after "Students choose". Journal questions adds `&assessment=motion-journal`, the set the landing page offers.
+  - Copy link; Show QR code, a dialog sized for the classroom screen; and Share to Google Classroom, a link to `https://classroom.google.com/share?url=<link>` ([Google's share button guide](https://developers.google.com/classroom/guides/sharebutton)). The page itself loads nothing from Google.
+  - Print start cards appears once a guide is chosen and a group has a code: the group cards PDF, with the guide in each QR code and in the line below it.
+  - The choice is not stored. An archived class has no such section, because its cards do not work.
 - **Groups and cards.**
-  - Add group (40 per class): the field says "Leave out student names", and the new code shows on screen.
+  - Add group (40 per class): the field says "Leave out student names" and suggests the next name, "Table 1", then "Table 2".
+  - Codes are hidden until Show codes, because the page is often on the classroom screen.
   - Print cards: a Letter PDF of eight cards (`class/cardsPdf.ts`, pdf-lib loaded on demand). Each card is ink on white, with the class and group names, the code, one line on how to join, and a QR code over 30 mm across of `<site>app/#join=<code>`. The QR encoder (`class/qr.ts`: byte mode, level M, versions 1 to 10) matches libqrencode 4.1.1 module for module (`tests/class-cards.test.ts`).
   - A group row opens to Print card, New card (a confirmation; it signs out the devices that used the old code), Rename, and Delete group.
 - **Projects.**
   - Each project shows its last save time and device, and the device editing it now.
   - Download decodes a version in the class space worker with the app's file validation, and saves it as a `.motioncraft` file that Open Project opens.
+  - View opens a version read-only in the app, in a new tab (`#version=`, Lesson links): the newest one from the project's row, any other from Versions.
   - Versions lists every version, newest first. Restore asks first, then sends the project revision the page last read; when the group saved since then, the Worker refuses, the page says so, and it lists again.
-  - The page has no read-only viewer: a teacher downloads a version and opens it with Open Project.
+  - Delete asks first, then deletes one project with its versions and share links. A device that has it open keeps its own copy: its chip turns to `Not in class`, and the Project step says why.
 - **Share links.**
   - Allow links outside the class. Turning it off closes the existing outside links for good, so the page asks first when there are any.
   - Revoke ends one link now.
@@ -193,7 +232,8 @@ The API base is `<site base>api` (`/api` on motioncraft.org). Bodies are JSON un
   - Archive (asks first) and Unarchive.
   - Delete class asks first, naming what is deleted.
 - **Teacher account.** Below the class list, Delete account asks first, naming how many classes go with it, then signs out.
-- **Teacher terms and privacy notice.** Two static pages (`class/policies.ts`) in the teacher page's chrome, with no script. Every number on them comes from `shared/classProtocol.ts`, and the date at the top is `TEACHER_TERMS_VERSION`. To change either page, edit `class/policies.ts` and set `TEACHER_TERMS_VERSION` to the day of the change: every teacher then accepts the new text at the next sign-in, and a teacher page still open sends the old version and is asked to sign in again. `tests/class-policies.test.ts` checks the numbers, the date, the links, and the controls the pages name. The privacy notice names exactly what the database keeps; update it with any schema change.
+- **Page for schools** (`class/schools/`, `class/schools.ts`). One page a teacher can send or print for whoever approves classroom software: what MotionCraft does with files only and with a class space, what is kept and until when, who can see it, how it is protected, a paragraph for families, and on a sheet of its own what the school's network sees (addresses, cookies, storage names, and the Google client ID). It describes MotionCraft and is not an agreement; it says that MotionCraft does not sign data privacy agreements at this time (owner decision 2026-12-25: send unsigned material first). Nobody accepts it, so it has its own date, `SCHOOLS_PAGE_DATE`. `tests/class-policies.test.ts` checks its numbers, addresses, cookies, and client ID against the code and the Worker's configuration.
+- **Teacher terms and privacy notice.** Two static pages (`class/policies.ts`, with what all three pages share in `class/policyFacts.ts`) in the teacher page's chrome, with no script. Every number on them comes from `shared/classProtocol.ts`, and the date at the top is `TEACHER_TERMS_VERSION`. To change either page, edit `class/policies.ts` and set `TEACHER_TERMS_VERSION` to the day of the change: every teacher then accepts the new text at the next sign-in, and a teacher page still open sends the old version and is asked to sign in again. `tests/class-policies.test.ts` checks the numbers, the date, the links, and the controls the pages name. The privacy notice names exactly what the database keeps; update it with any schema change.
 
 ## Saving and syncing in the app
 
@@ -206,11 +246,12 @@ The API base is `<site base>api` (`/api` on motioncraft.org). Bodies are JSON un
   - Identical content (same `snapshotId` as the last saved version) is not saved again.
 - **Encoding.** `workers/classSpaceWorker.ts` runs `encodeVersion` on the autosave's prepared serialization and gzips the snapshot with `CompressionStream`. The app asks which images are missing, uploads only those, then commits.
 - **After a 409.**
-  - If this device has no unsaved change, it opens the group's latest version.
+  - If this device has no unsaved change, or only an untouched guide, it opens the group's latest version.
   - If both sides changed, it commits its work as a `fork` and offers the choice: **Use the group's latest** (this device's work stays in the class history and the browser's Earlier versions), or **Keep mine** (a new head made from this device's work; the other version stays in history).
 - **Opening.** The app downloads the head's snapshot and images and decodes them in the worker with the file validator. It then opens the result the way Open Project opens a file (`importProject`): the same validation, the same replacement safeguard, and the same landing step. Like any project file, the version brings its own settings. The new branch joins the group project only if the project that opens is that project, so a declined safeguard links nothing.
 - **Closing a group project.** Opening another project, a file, or a guide first sends the closing branch's unsaved change, then releases the lease, in that order, so another device can continue at once. A branch the student replaced with the group's latest sends nothing more.
-- **The class link.** Each local project branch remembers its group project, head revision, and last saved snapshot (`runtime/classSpace/classLinks.ts`, browser storage outside `ProjectState`). Recovering a browser backup resumes syncing for that branch. Opening a file or a guide starts an unlinked branch.
+- **The class link.** Each local project branch remembers its group project, head revision, and last saved snapshot (`runtime/classSpace/classLinks.ts`, browser storage outside `ProjectState`). Recovering a browser backup resumes syncing for that branch. Opening a file or a guide starts an unlinked branch. The link stays when the device leaves the group or joins another one, so no other group is offered that work.
+- **A full group.** When a group already keeps 12 projects, Save current work and Start return to the choices and say so: open one of them, or ask the teacher to delete one.
 - **Offline and errors.** A failed save keeps a pending flag, then retries:
   - after 5, 15, 30, and 60 seconds, then every 60 seconds;
   - when the browser reports it is online again;
@@ -218,7 +259,7 @@ The API base is `<site base>api` (`/api` on motioncraft.org). Bodies are JSON un
 
   Only the latest state uploads, as one version; the intermediate states stay in this browser's Earlier versions.
 - **Leases.** Opening a group project takes the five-minute lease. Each save renews it, and leaving the group or closing the project releases it.
-- **Status chip.** `Saved to class`, `Saving to class…`, `Saved on this computer` (no connection), `Group card needed` (session ended), `Choose a version` (after a race), or `Not in class` with **Save to group** (a device in a group whose open project is not in the class).
+- **Status chip.** `Saved to class`, `Saving to class…`, `Saved on this computer` (no connection), `Group card needed` (session ended), `Choose a version` (after a race), `Not in class` with **Save to <group>** (a device in a group whose open project is not in the class), `Another group's work` (a project of a group this device has left), the group's name (nothing open), or `Working on this computer` (a device in a group that cannot reach the class).
 
 ## Retention and deletion
 
@@ -250,17 +291,18 @@ The API base is `<site base>api` (`/api` on motioncraft.org). Bodies are JSON un
 | Teacher Google account ID, email, and display name, account and last sign-in times, accepted terms version and time, and the day's save count; class and group names and settings; project and version names and content, including drawings and imported images; version times, device kinds, and app versions; the random device ID of the editing lease; SHA-256 hashes of session and share tokens; teacher actions (`teacher_events`) | Student names, emails, birthdays, photos, accounts, analytics, advertising identifiers, location, and client addresses (Cloudflare's rate limiter counts under a daily keyed hash and sees an address only transiently) |
 
 - Drawings and imported images can be personal data: a photo of a face, for example. The teacher page reminds teachers.
+- The app keeps the picture of an imported PNG, JPEG, or WebP and drops the rest of the file before the project is first saved: where and when it was taken, the camera, an editing history, embedded previews, and anything after the image (`runtime/import/importedPicture.ts`, checked by `tests/imported-picture.test.ts`). A file name that holds the date is replaced by `Photo`. Releases up to 0.0.21 kept the whole file, and opening an older project keeps its bytes exactly, so a photo imported then still carries what it carried, in earlier versions too: importing it into a new project and deleting the old one drops it.
 - Group names are written by the teacher, and the field says to leave out student names.
 - The privacy notice at `<site base>class/privacy/` says this to teachers, and the teacher terms at `class/terms/` set the rules (Teacher page).
-- Both pages name the operator, Alan Synn, who runs the class space at the Georgia Institute of Technology as a free, non-commercial project (`POLICY_OPERATOR` in `class/policies.ts`). They send questions to the public GitHub issues and private requests to `hello@motioncraft.org` (`POLICY_CONTACT_EMAIL`). The terms also say that an end of the class space is announced at least 30 days ahead so teachers can export, limit liability, and choose the laws of the State of Georgia, USA.
+- The pages name the operator, Alan Synn, a researcher at the Georgia Institute of Technology, who runs the class space as a free, non-commercial project (`POLICY_OPERATOR` and `POLICY_OPERATOR_ROLE` in `class/policyFacts.ts`). The institute is a fact about the person: no page says that it runs or backs MotionCraft. They send questions to the public GitHub issues and private requests to `hello@motioncraft.org` (`POLICY_CONTACT_EMAIL`). The terms also say that an end of the class space is announced at least 30 days ahead so teachers can export, limit liability, and choose the laws of the State of Georgia, USA.
 - **Before launch:** this list is not legal advice.
-  - Have the teacher terms and privacy notice reviewed. Georgia Tech's rules on the use of its name may apply to naming it on the pages.
+  - Have the teacher terms, the privacy notice, and the page for schools reviewed. Georgia Tech's rules on the use of its name may apply to naming it on the pages.
   - Make `hello@motioncraft.org` reach the operator before the pages go live (Operations).
   - In the United States, the amended COPPA Rule took effect on 2025-06-23, with compliance required by 2026-04-22. School authorization was not codified; the FTC continues its existing guidance for educational use only.
-  - Under FERPA, the class space acts as a school official, and a district may ask for a data protection agreement.
+  - Under FERPA, the class space acts as a school official, and a district may ask for a data protection agreement. MotionCraft does not sign one at this time; the page for schools says so and points to files only.
   - In Korea, PIPA requires a legal guardian's consent for children under 14.
   - The terms ask teachers to follow their school's rules for student work and to get any permission those rules require.
-  - Teachers anywhere can sign up. D1 and R2 are created with Cloudflare's Eastern North America location hint (`--location enam`, a hint rather than a guarantee), which the privacy notice does not yet name; a district outside North America may ask about transfers.
+  - Teachers anywhere can sign up. D1 and R2 are created with Cloudflare's Eastern North America location hint (`--location enam`). The privacy notice and the page for schools say so, and that it is a preference rather than a guarantee; a district outside North America may ask about transfers.
 
 ## Threat model
 
@@ -323,11 +365,11 @@ Owner setup, once. Run every command from `workers/class/` with the cf CLI the r
    - `GOOGLE_CLIENT_ID`, `ALLOWED_ORIGINS`, `API_PREFIXES`, and `CLEANUP_CALLS` are plain variables in `cloudflare.config.ts`.
    - Until step 4 gives a client, `GOOGLE_CLIENT_ID` stays empty and the API answers `not_configured`: the teacher page says the class space is not set up yet, and no sign-in reaches Google. A deploy before then takes a placeholder `GOOGLE_CLIENT_SECRET`, replaced with `cf workers secrets update` once the client exists.
 6. Build and deploy, from a tree whose `bun run test` passed:
-   - `bun run build:class-site` builds the site with the repository's Bun, checks its bundle budget, adds the cache headers (`deploy/class/headers`), and checks that the app sits at `/app/`, the landing page links the privacy notice, and the teacher page and both policy pages are there.
+   - `bun run build:class-site` builds the site with the repository's Bun, checks its bundle budget, adds the cache headers (`deploy/class/headers`), and checks that the app sits at `/app/`, the landing page links the privacy notice, and the teacher page and its three static pages are there.
    - `bunx cf deploy --dry-run`, then `bunx cf deploy` (the first time with `--secrets-file <file>`). The first deploy attaches the custom domain `motioncraft.org` and its certificate.
    - `domains` in `cloudflare.config.ts` is the Worker's whole list of custom domains: a deploy removes any custom domain the list does not name.
    - A change to the teacher terms ships with its Worker, so the two never disagree; a teacher page still open from before sends the old version and is asked to sign in again.
-7. Make `hello@motioncraft.org`, the private contact address on both policy pages, and `admin@motioncraft.org`, the developer contact in Google Auth Platform, reach the operator with Cloudflare Email Routing, and send `www.motioncraft.org` to `https://motioncraft.org/` with a redirect rule.
+7. Make `hello@motioncraft.org`, the private contact address on the static pages, and `admin@motioncraft.org`, the developer contact in Google Auth Platform, reach the operator with Cloudflare Email Routing, and send `www.motioncraft.org` to `https://motioncraft.org/` with a redirect rule.
 8. Allow `https://motioncraft.org` in the live feedback Worker's `ALLOWED_ORIGINS` (`workers/feedback/cloudflare.config.ts` already lists it) with `bun scripts/cloudflare-feedback-origin.mjs https://motioncraft.org`, the same guarded settings change as for `motionsmith.org` ([Cloudflare site](cloudflare-site.md)), so Send works from the class space site.
 9. Smoke-check the site: open the teacher terms and privacy notice, sign in, create a class, add a group, print its card, join from two browsers, save, conflict, restore, and Delete account with a test Google account.
 10. The account is on Workers Paid (Cost). Raise `CLEANUP_CALLS` in `cloudflare.config.ts` toward 900 if the cleanup falls behind. Set Cloudflare budget alerts, and check D1, Worker, and R2 usage weekly.
@@ -361,11 +403,11 @@ Suspension ends the account's sessions, so lifting it never brings back a sessio
 - A compromised teacher account: suspend it (Moderation); its sessions stop at their next request. The account could read its classes' card codes, so issue new cards for those groups once the teacher has secured the Google account and the suspension is lifted.
 - A leaked `CLASS_SECRET`: set a new one. Sessions are stored as plain hashes and continue, but every card stops working (its lookup hash and box use the secret), so every group needs a new card; the class page shows no code until then.
 - Lost data: restore D1 with Time Travel (7 days on Free, 30 on Paid); R2 objects are immutable and not versioned.
-- A deletion request: the teacher chooses Delete class or Delete account. A teacher who cannot sign in: after confirming the request came from the account's address, the owner runs the statements of `deleteTeacher` (`workers/class/teacher.ts`). A student or parent: the teacher deletes the group or the class; the class space holds no student identity to look up.
+- A deletion request: the teacher chooses Delete class or Delete account. A teacher who cannot sign in: after confirming the request came from the account's address, the owner runs the statements of `deleteTeacher` (`workers/class/teacher.ts`). A student or parent: the teacher deletes the project, the group, or the class; the class space holds no student identity to look up.
 
 ## Local development and tests
 
-- `bun run test:class` (part of `bun run test`) runs the Worker against an in-memory D1 adapter (`bun:sqlite`, the same SQLite dialect) and an in-memory R2 bucket (`scripts/class-dev-adapters.ts`).
+- `bun run test:class` (part of `bun run test`) runs the Worker against an in-memory D1 adapter (`bun:sqlite`, the same SQLite dialect) and an in-memory R2 bucket (`scripts/class-dev-adapters.ts`). `tests/class-sync.test.ts` (saving) and `tests/class-links.test.ts` (Lesson links) run simulated devices against that Worker (`tests/fixtures/classDevices.ts`).
 - To run it in workerd with local D1 and R2, from `workers/class/` (the development configuration's static assets are `public/`, so it needs no site build, and both `/ms/api/*` and `/api/*` run the Worker); local state stays in the ignored `.cloudflare/state`:
   - `bunx cf d1 migrations apply <development database id> --local`, with the development ID from `cloudflare.config.ts`;
   - put `CLASS_SECRET=<32+ characters>` and `GOOGLE_CLIENT_SECRET=local` in the ignored `.dev.vars`, then `bunx cf dev --port 8799 --host 127.0.0.1`;
@@ -379,7 +421,7 @@ Suspension ends the account's sessions, so lifting it never brings back a sessio
 - To try the teacher page locally, add the seed's `teacherToken` as the `mc_teacher` cookie for the preview origin and open `/class/`. `vite --config vite.class.config.ts` serves the page alone (port 1422), with the terms and privacy notice at `terms/` and `privacy/`, proxying `<site base>api/` to `MOTIONCRAFT_CLASS_API`.
 - `POST /__dev/teacher` on the dev server (never on the Worker) makes another teacher with a one-day session and returns `{ teacherToken, email }`; the browser test of Delete account uses it so the seeded teacher stays.
 - `bun run test:browser:class` builds a class space build, starts the local Worker, and runs two files:
-  - `tests/browser/class-space.spec.ts`: two browser contexts are two devices of one group;
+  - `tests/browser/class-space.spec.ts`: two browser contexts are two devices of one group, first with a plain card, then with start cards and today's link;
   - `tests/browser/class-teacher.spec.ts`: the teacher page, signed in with the seed's session.
   - Each run creates its own group or class, so runs can repeat in parallel. The default browser suite runs both files' absence checks against a build without the flag.
 
@@ -452,9 +494,19 @@ Filled in as checks run; see the commit trailers for exact commands and results.
   - two devices in Chromium, with a Windows and an iPad user agent: the first joined with the typed code and saved to class. The second joined through the `#join` link, which left the address at once, saw the first device's lease, chose Edit anyway, and saved first. The first device's next save got 409; its dialog said "Table 1 saved on iPad" and "Nothing was lost.", and Keep mine kept its work as a separate version;
   - the teacher page then showed 2 devices and the last save. Versions listed four, and Restore of the oldest added a fifth, Restored, as the newest. Delete account said "Your teacher account was deleted." and erased the account's email at once. By 02:58 UTC the scheduled cleanup had purged the account, the class, and its 12 stored objects: the database and the bucket were empty again;
   - Passed.
+- 2026-12-25, lesson links, View, Delete project, imported pictures, and the page for schools (MotionCraft 0.0.22, not deployed yet):
+  - all 84 unit test files. New among them: two devices that start one guide at once get one project, a teacher deletes one project with its links and storage, a class save leaves out a link's question set, and an imported PNG, JPEG, or WebP keeps its picture and loses its place, date, and camera;
+  - `bun run build:class-site` with Bun 1.3.14: 182 files, startup core JS 192,887 of 205,000 bytes gzip, and the landing page with its pictures 440,204 of 450,000 bytes;
+  - `bun run test:browser:class`: 9 passed, 2 skipped by design. New among them: a teacher's link opens the group's card and starts one project from two devices; the next class continues it; a shared computer asks before it replaces a backup and never offers another group's work; View, Delete project, the QR dialog, and start cards;
+  - the default browser suite on the production preview without the class space, just before the version number and the What's new entry were added: 240 passed, 34 skipped, and 6 failed as they did before this work (the never-ending "classroom assessment slug" test was left out). With them, the support, landing, and picture specs passed again (56), and `bun run test:tablet` passed (7);
+  - the QR codes in the printed cards PDFs and in the QR dialog, read back with macOS Vision from the rendered files (not a camera);
+  - the terms, the privacy notice, and the page for schools at 1280 and 390 px, and printed on Letter; the built landing page, teacher page, and page for schools asked nothing of another site.
+- 2026-12-25, the live sites (read-only): eight pages on `motioncraft.org`, `alansynn.com/ms/`, and `motionsmith.org` asked nothing of another site and set no cookie, and plain HTTP answered 301 to HTTPS on all three. Cloudflare Web Analytics had been turned off for `alansynn.com/ms/`, and Always Use HTTPS turned on for `motionsmith.org`, earlier that day.
 
 Not yet verified:
 - Safari, Firefox, and a real iPad, for the app and the teacher page;
 - a printed group card scanned with a phone or iPad camera;
+- whether Google Classroom keeps `#join=card` at the end of a shared link;
+- a photo straight from a phone or iPad;
 - CPU time on the Free plan;
 - a real class.

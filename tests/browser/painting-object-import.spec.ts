@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { assertProjectRoundTrip } from '../../utils/projectSerialization';
 import { dismissStartupAnnouncement } from './startupHarness';
@@ -99,6 +100,31 @@ test('Import object keeps original PNG JPEG and SVG bytes through painting and f
     expect(continued.project.sceneObjects[id].artwork!.operations).toHaveLength(3);
     expect(continued.project.sceneObjects[id].artwork!.frame).toEqual(painted.project.sceneObjects[id].artwork!.frame);
   } finally { await clean.close(); }
+});
+
+test('Import object keeps the picture of a photo and drops where and when it was taken', async ({ page }, info) => {
+  await page.goto(APP_PATH);
+  await dismissStartupAnnouncement(page);
+  await page.getByTestId('getting-started-dialog').getByRole('button', { name: 'Open starter rig', exact: true }).click();
+  const picture = Buffer.from(await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 96; canvas.height = 64;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = '#2389da'; context.fillRect(0, 0, 96, 64);
+    return canvas.toDataURL('image/jpeg', 0.9).split(',')[1];
+  }), 'base64');
+  // The Exif block a phone adds: a date and a place. Only its text matters here;
+  // `tests/imported-picture.test.ts` covers real blocks in every format.
+  const taken = Buffer.from('Exif\0\0MM\0*\0\0\0\x08\0\0\0\0\0\x002026:12:25 10:30:15 GPS 33.7756 N', 'latin1');
+  const photo = Buffer.concat([picture.subarray(0, 2), Buffer.from([0xff, 0xe1, 0, taken.length + 2]), taken, picture.subarray(2),
+    Buffer.from('ftypmp42 motion video')]);
+  await importObject(page, { name: 'IMG_20261225_103015.jpg', mimeType: 'image/jpeg', buffer: photo });
+  await expect(objectNamed(page, 'Photo')).toHaveCount(1);
+  const { file, project } = await saveFile(page, info, 'photo');
+  const [object] = Object.values(project.sceneObjects);
+  expect(object.name).toBe('Photo');
+  expect(object.textureUrl).toBe(`data:image/jpeg;base64,${picture.toString('base64')}`);
+  expect(await readFile(file, 'utf8')).not.toMatch(/IMG_|20261225|103015/);
 });
 
 test('late object import cannot cross same-project edits lesson reset or New Project', async ({ page }, info) => {
