@@ -44,4 +44,11 @@ if (!landing.includes('data-motioncraft-landing=') || !landing.includes('href="c
 for (const page of ['dist/class/index.html', 'dist/class/terms/index.html', 'dist/class/privacy/index.html', 'dist/class/schools/index.html']) {
   if (!existsSync(page)) throw new Error(`Missing ${page}: the teacher page and its policies are part of the site.`);
 }
+// Cloudflare adds its analytics script to a page unless the page's own header says no-transform.
+const headers = read('dist/_headers');
+for (const page of assets.filter(file => file.endsWith('.html')).map(file => file.slice('dist'.length))) {
+  for (const address of [page.replace(/index\.html$/, ''), page]) {
+    if (!headers.includes(`\n${address}\n  Cache-Control: public, no-cache, no-transform\n`)) throw new Error(`No rule for ${address} in deploy/class/headers.`);
+  }
+}
 console.log(`Class space site: ${assets.length} files; MotionCraft ${packageJson.version}; Bun ${bunVersion}.`);

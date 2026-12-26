@@ -973,7 +973,12 @@ const classSiteBuildSource = readFileSync(join(process.cwd(), 'scripts', 'build-
 assert(classSiteBuildSource.includes("VITE_BASE_PATH: '/'") && classSiteBuildSource.includes("VITE_CLASS_SPACE: '1'") && classSiteBuildSource.includes("['run', 'test:bundle-budget']")
   && classSiteBuildSource.includes("copyFileSync('deploy/class/headers', 'dist/_headers')"), 'the class space site build is the root site build with the class space, its bundle budget, and its cache headers');
 // _headers joins the values of every rule that matches, so no rule may overlap another.
-const classHeaderRules = readFileSync(join(process.cwd(), 'deploy', 'class', 'headers'), 'utf8').split('\n').filter(line => line.startsWith('/'));
+const classHeaders = readFileSync(join(process.cwd(), 'deploy', 'class', 'headers'), 'utf8');
+const classHeaderRules = classHeaders.split('\n').filter(line => line.startsWith('/'));
+for (const page of ['/', '/app/', '/class/', '/class/terms/', '/class/privacy/', '/class/schools/']) for (const address of [page, `${page}index.html`]) {
+  assert(classHeaders.includes(`${address}\n  Cache-Control: public, no-cache, no-transform\n`), `${address} keeps Cloudflare from adding its analytics script`);
+}
+assert(classSiteBuildSource.includes('No rule for ${address} in deploy/class/headers.'), 'the class space site build stops when a page has no header rule');
 assert.equal(new Set(classHeaderRules).size, classHeaderRules.length, 'each class site header rule appears once');
 for (const rule of classHeaderRules.filter(item => item.endsWith('*'))) {
   assert(!classHeaderRules.some(other => other !== rule && other.startsWith(rule.slice(0, -1))), `the class site header rule ${rule} overlaps no other rule`);
