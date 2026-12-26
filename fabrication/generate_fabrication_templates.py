@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate fabrication-ready SVG templates for the physical Automataii kit.
+"""Generate fabrication-ready SVG templates for the physical MotionCraft kit.
 
 The committed ``fabrication/`` package is the default physical board pitch
 (20.0 mm).  The generator can also be used with alternate board pitches for
@@ -915,7 +915,7 @@ def _gear_template(preset: GearPreset, spec: FabricationSpec) -> SvgTemplate:
     metadata["path"] = path
     return SvgTemplate(
         path=path,
-        title=f"Automataii fabrication gear {preset.label} ({preset.teeth} teeth)",
+        title=f"MotionCraft fabrication gear {preset.label} ({preset.teeth} teeth)",
         desc=(
             f"{preset.label} with {_fmt(spec.hole_diameter_mm)} mm axle. "
             "Attachment holes, when present, sit on the board grid."
@@ -1049,7 +1049,7 @@ def _ring_gear_template(sun: GearPreset, planet: GearPreset, spec: FabricationSp
     height = width
     return SvgTemplate(
         path=path,
-        title=f"Automataii fabrication planetary ring gear R{ring_teeth}",
+        title=f"MotionCraft fabrication planetary ring gear R{ring_teeth}",
         desc=(
             f"Fixed internal ring gear for G{sun.teeth} sun and G{planet.teeth} planet gears, "
             f"with {_fmt(spec.hole_diameter_mm)} mm board-mount holes."
@@ -1124,7 +1124,7 @@ def _linkage_template(cells: int, spec: FabricationSpec) -> SvgTemplate:
     metadata["path"] = path
     return SvgTemplate(
         path=path,
-        title=f"Automataii fabrication linkage {cells} cells",
+        title=f"MotionCraft fabrication linkage {cells} cells",
         desc=(
             f"{cells}-cell linkage bar with {_fmt(spec.hole_diameter_mm)} mm holes at "
             f"{pitch_mm:.1f} mm board-pitch spacing."
@@ -1328,7 +1328,7 @@ def _follower_template(preset: FollowerPreset, spec: FabricationSpec) -> SvgTemp
     metadata["path"] = path
     return SvgTemplate(
         path=path,
-        title=f"Automataii fabrication follower {preset.key}",
+        title=f"MotionCraft fabrication follower {preset.key}",
         desc=(
             f"{preset.label} with {_fmt(spec.hole_diameter_mm)} mm output/guide geometry. "
             "Guide slots slide on fixed pegboard pins or bracket hardware."
@@ -1431,7 +1431,7 @@ def _bracket_template(preset: BracketPreset, spec: FabricationSpec) -> SvgTempla
     elements, metadata, width, height = _bracket_elements(preset, spec)
     return SvgTemplate(
         path=preset.path,
-        title=f"Automataii fabrication bracket {preset.key}",
+        title=f"MotionCraft fabrication bracket {preset.key}",
         desc=(
             f"{preset.label} with {_fmt(spec.hole_diameter_mm)} mm holes on "
             f"{spec.pitch_mm:.1f} mm centers."
@@ -1512,7 +1512,7 @@ def _spacer_template(preset: SpacerPreset, spec: FabricationSpec) -> SvgTemplate
     elements, metadata, width, height = _spacer_elements(preset, spec)
     return SvgTemplate(
         path=preset.path,
-        title=f"Automataii fabrication spacer {preset.key}",
+        title=f"MotionCraft fabrication spacer {preset.key}",
         desc=(
             f"{preset.label} washer spacer with {_fmt(spec.hole_diameter_mm)} mm center hole "
             "for axle/linkage/bracket clearance stacks."
@@ -1756,7 +1756,7 @@ def _handle_template(preset: HandlePreset, spec: FabricationSpec) -> SvgTemplate
     elements, metadata, width, height = _handle_elements(preset, spec)
     return SvgTemplate(
         path=preset.path,
-        title=f"Automataii fabrication handle {preset.key}",
+        title=f"MotionCraft fabrication handle {preset.key}",
         desc=(
             f"{preset.label}. Cut the simple rectangle and two visible left-side slits, "
             "fold each resulting tab strip into four layers, pass through a "
@@ -1885,7 +1885,7 @@ def _cam_module_template(preset: CamModulePreset, spec: FabricationSpec) -> SvgT
     elements, metadata, width, height = _cam_module_elements(preset, spec)
     return SvgTemplate(
         path=preset.path,
-        title=f"Automataii fabrication cam module {preset.key}",
+        title=f"MotionCraft fabrication cam module {preset.key}",
         desc=(
             f"{preset.label} for the pegboard-mounted gravity cam follower module. "
             "The 15x15 pegboard remains the structural base."
@@ -2117,7 +2117,7 @@ def _cam_template(preset: CamPreset, spec: FabricationSpec) -> SvgTemplate:
     metadata["path"] = path
     return SvgTemplate(
         path=path,
-        title=f"Automataii fabrication cam {preset.key}",
+        title=f"MotionCraft fabrication cam {preset.key}",
         desc=(
             f"{preset.label} cam profile with {_fmt(spec.hole_diameter_mm)} mm axle and "
             "linkage/bracket/crank/handle holes."
@@ -2139,7 +2139,7 @@ def _sheet_template(
     width_mm: float = PRINTABLE_LANDSCAPE_MM[0],
     height_mm: float = PRINTABLE_LANDSCAPE_MM[1],
 ) -> SvgTemplate:
-    title = f"Automataii fabrication sheet {key}: {label}"
+    title = f"MotionCraft fabrication sheet {key}: {label}"
     desc = (
         f"Workshop sheet containing: {', '.join(contains)}. "
         f"Nominal holes are {_fmt(spec.hole_diameter_mm)} mm."
@@ -2351,7 +2351,7 @@ def _complete_kit_cut_sheet(spec: FabricationSpec) -> SvgTemplate:
     ]
     return SvgTemplate(
         path=COMPLETE_KIT_CUT_SHEET_PATH,
-        title="Automataii complete kit cut sheet",
+        title="MotionCraft complete kit cut sheet",
         desc=(
             "One-page actual-size cutter-bed sheet containing the current gear, linkage, "
             "and spacer starter kit."
@@ -2955,8 +2955,8 @@ def _assembly_board_template(spec: FabricationSpec) -> SvgTemplate:
     ]
     return SvgTemplate(
         path="assembly/board-15x15.svg",
-        title="Automataii 15x15 hole assembly board map",
-        desc="225-hole coordinate board used by Automataii fabrication assembly guides.",
+        title="MotionCraft 15x15 hole assembly board map",
+        desc="225-hole coordinate board used by MotionCraft fabrication assembly guides.",
         width_mm=width_mm,
         height_mm=height_mm,
         elements=tuple(elements),
@@ -3466,7 +3466,7 @@ def _assembly_recipe_template(recipe: dict[str, object], spec: FabricationSpec) 
         elements.append("  </g>")
     return SvgTemplate(
         path=str(recipe["guide_svg"]),
-        title=f"Automataii assembly guide {recipe['key']}",
+        title=f"MotionCraft assembly guide {recipe['key']}",
         desc=(
             f"Printable source SVG preview for {recipe['title']}; "
             "the app export composes full PDF step cards."
@@ -3588,7 +3588,7 @@ def _assembly_parts_overview_template(assembly_package: dict[str, object]) -> Sv
         )
     return SvgTemplate(
         path="assembly/parts-overview.svg",
-        title="Automataii assembly printable part checklist",
+        title="MotionCraft assembly printable part checklist",
         desc="Compact visual checklist for parts used by the board assembly guides.",
         width_mm=width_mm,
         height_mm=height_mm,
@@ -3629,7 +3629,7 @@ def _assembly_readme_text(assembly_package: dict[str, object]) -> str:
                 recipe_rows.append(
                     f"- `{recipe['key']}` — {recipe['title']} ({len(recipe.get('steps', []))} steps)"
                 )
-    return f"""# Automataii board assembly guides
+    return f"""# MotionCraft board assembly guides
 
 Use this folder when you already have the fabricated kit parts and want to build on
 the 15x15 hole board (15 rows x 15 columns = 225 board holes).
@@ -3761,7 +3761,7 @@ def _assembly_index_html(
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Automataii board assembly guide</title>
+  <title>MotionCraft board assembly guide</title>
   <style>
     body {{ font-family: Arial, Helvetica, sans-serif; margin: 24px; color: #111827; }}
     header {{ border-bottom: 3px solid #111827; margin-bottom: 24px; padding-bottom: 12px; }}
@@ -3779,7 +3779,7 @@ def _assembly_index_html(
 </head>
 <body>
   <header>
-    <h1>Automataii board assembly</h1>
+    <h1>MotionCraft board assembly</h1>
     <p>
       15 x 15 means 225 board holes. This is the board-coordinate assembly guide,
       not the cut sheet. Make the character/mechanism parts first, then use row
@@ -3828,9 +3828,9 @@ def _readme_text(spec: FabricationSpec, manifest: dict[str, object]) -> str:
     cam_names = ", ".join(preset.key for preset in spec.profile.cam_presets)
     sheet_count = len(manifest["sheets"]) if isinstance(manifest["sheets"], list) else 0
 
-    return f"""# Automataii fabrication templates
+    return f"""# MotionCraft fabrication templates
 
-This directory contains fabrication-ready SVG masters for the physical Automataii pegboard kit.
+This directory contains fabrication-ready SVG masters for the physical MotionCraft pegboard kit.
 
 ## Two supported workflows
 

@@ -5,8 +5,8 @@
      data-profile-key="motionsmith-ms4n"
      data-grid-pitch-mm="20"
      data-hole-diameter-mm="4">
-  <title>Automataii 15x15 hole assembly board map</title>
-  <desc>225-hole coordinate board used by Automataii fabrication assembly guides.</desc>
+  <title>MotionCraft 15x15 hole assembly board map</title>
+  <desc>225-hole coordinate board used by MotionCraft fabrication assembly guides.</desc>
   <defs>
     <style>
       .cut { fill: none; stroke: #ed1c24; stroke-width: 0.25; stroke-miterlimit: 10; }
