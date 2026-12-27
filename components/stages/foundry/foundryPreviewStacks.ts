@@ -4,6 +4,7 @@ import {
   FABRICATION_RENDER_LAYER_Z_STEP,
   FABRICATION_RENDER_MIN_CLEARANCE,
   FABRICATION_RENDER_PART_DEPTH,
+  type FabricationRenderPlan,
 } from "../../../utils/fabrication";
 
 export const foundryLayerGeometryContract = (
@@ -489,4 +490,86 @@ export const foundryLocalSpacerZForPin = (
     return spacerZs[Math.max(0, spacerOrdinal)] ?? spacerZs[0];
   }
   return spacerZs[0];
+};
+
+/** The points that carry a pin, in the order of the stack. */
+export const foundryStackPinPoints = (
+  type: MechanismType,
+  state: ReturnType<typeof calculateLinkage>,
+  gearCenters: Point[],
+): Point[] => {
+  if (type === "gear") return gearCenters;
+  if (type === "gear_linkage")
+    return [...gearCenters, state.j1, state.j2, state.effector].filter(
+      (point): point is Point => Boolean(point),
+    );
+  return foundryAssemblyPinPoints(type, state);
+};
+
+export type FoundryStackLayout = {
+  type: MechanismType;
+  layers: FabricationRenderPlan["layers"];
+  explode: number;
+  /** The layers' heights in the plan, and where they are drawn: gears that mesh share one plane. */
+  stackLayerZ: number[];
+  renderedLayerZ: number[];
+  gearMeshPlaneZ: number | undefined;
+  movingLayerIndexes: number[];
+  spacerLayerIndexes: number[];
+  pins: FoundryPinStack[];
+  bottomZ: number;
+  topZ: number;
+  spacerZs: (pin: FoundryPinStackPoint) => number[];
+  spacerZ: (pin: FoundryPinStackPoint, spacerLayerIndex?: number) => number | undefined;
+};
+
+/**
+ * Where every layer, pin and spacer sits along z. It follows from the mechanism and from how far Explode
+ * pulls it apart. The phase only moves the pins' points, so playback works this out once.
+ */
+export const foundryStackLayout = (
+  type: MechanismType,
+  layers: FabricationRenderPlan["layers"],
+  explode: number,
+  pinPoints: Point[],
+): FoundryStackLayout => {
+  const indexesWhere = (matches: (item: FabricationRenderPlan["layers"][number]) => boolean) =>
+    layers.flatMap((item, index) => (matches(item) ? [index] : []));
+  const isGearSet = type === "gear" || type === "gear_linkage" || type === "planetary_gear";
+  const stackLayerZ = layers.map(
+    (item) => item.z + explode * item.stackIndex * FABRICATION_RENDER_LAYER_Z_STEP * 1.5,
+  );
+  const firstGear = layers.findIndex((item) => item.renderKind === "gear");
+  const gearMeshPlaneZ = isGearSet && explode <= 0 && firstGear >= 0 ? stackLayerZ[firstGear] : undefined;
+  const renderedLayerZ = foundryRenderedLayerZForMechanism(type, layers, stackLayerZ, gearMeshPlaneZ);
+  const movingLayerIndexes = indexesWhere((item) => isMovingRenderKind(item.renderKind));
+  const spacerLayerIndexes = indexesWhere((item) => item.role === "spacer");
+  const spacerZs = (pin: FoundryPinStackPoint) =>
+    foundryLocalSpacerZsForPin(type, pin, renderedLayerZ, layers);
+  const pins = foundryPinStacks(
+    foundryPinStackPoints(type, pinPoints, movingLayerIndexes, spacerLayerIndexes),
+    renderedLayerZ,
+    { includeSpacerZ: type === "4bar" || isGearSet, spacerZForPin: spacerZs },
+  );
+  const known = new Map<string, number | undefined>();
+  return {
+    type,
+    layers,
+    explode,
+    stackLayerZ,
+    renderedLayerZ,
+    gearMeshPlaneZ,
+    movingLayerIndexes,
+    spacerLayerIndexes,
+    pins,
+    bottomZ: pins.length ? Math.min(...pins.map((pin) => pin.bottomZ)) : (renderedLayerZ[0] ?? 0.22) - 0.08,
+    topZ: pins.length ? Math.max(...pins.map((pin) => pin.topZ)) : (renderedLayerZ.at(-1) ?? 0.22) + 0.18,
+    spacerZs,
+    spacerZ: (pin, spacerLayerIndex) => {
+      const key = `${pin.id}:${spacerLayerIndex}`;
+      if (!known.has(key))
+        known.set(key, foundryLocalSpacerZForPin(type, pin, renderedLayerZ, layers, spacerLayerIndex));
+      return known.get(key);
+    },
+  };
 };

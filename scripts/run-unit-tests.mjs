@@ -37,6 +37,7 @@ const UNIT_TEST_FILES = [
   'feature-search.test.ts',
   'feedback-worker.test.ts',
   'foundry-handle-gesture.test.ts',
+  'foundry-stack-layout.test.ts',
   'foundry-workflow-progressive-mount.test.ts',
   'four-bar-fit-retention.test.ts',
   'four-bar-path-fit-adversarial.test.ts',

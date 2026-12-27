@@ -25,17 +25,12 @@ import type {
 } from "../../../types";
 import {
   gearPairOutputRatio,
-  gearTrainMeshPhaseDegAt,
   gearTrainOutputRatio,
   gearTrainPitchRadii,
   planetaryCarrierOutputRatio,
 } from "../../../utils/kinematics";
 import {
-  FABRICATION_RENDER_LAYER_Z_STEP,
-  FABRICATION_RENDER_MIN_CLEARANCE,
-  FABRICATION_RENDER_PART_DEPTH,
   fabricationRenderPlanForMechanism,
-  planetaryGearConventionForMechanism,
   planetaryGearRadii,
   validateMechanismPreviewReadiness,
 } from "../../../utils/fabrication";
@@ -58,7 +53,6 @@ import {
   type Viewer3DTabKey,
 } from "../../../utils/viewer3d";
 import {
-  degToRad,
   foundryPreviewToScenePoint,
   foundryCameraPosition,
   foundryCameraTarget,
@@ -107,7 +101,6 @@ import { fittedGearTrainCenters } from "./foundryPreviewGeometry";
 import { FoundryPreviewStateProbe } from "./FoundryPreviewStateProbe";
 import {
   disposeFoundryAssemblyOverlayRuntime,
-  foundryAssemblyLayerFocusSummary,
   renderFoundryAssemblySceneOverlay,
   type FoundryAssemblySceneFrame,
 } from "./foundryAssemblySceneOverlay";
@@ -118,21 +111,14 @@ import {
 } from "./foundryThreePrimitives";
 import { FoundryThreeObjectPool } from "./foundryThreeObjectPool";
 import { renderFoundryDynamicLayers } from "./foundryThreeRenderLayers";
-import { foundryRenderedInventory } from "./foundryRenderInventory";
 import { PATH_COLORS, SCENE_BACKGROUND } from "../../../utils/sceneColors";
 import { createPathBandMaterial, createPathRibbons } from "../../../runtime/render/pathCasing";
 import {
-  foundryAssemblyPinContract,
-  foundryAssemblyPinPoints,
-  foundryLocalSpacerZForPin,
-  foundryLocalSpacerZsForPin,
-  foundryPinStackPoints,
-  foundryPinStacks,
-  foundryRenderedLayerZForMechanism,
-  foundrySpacerTouchesPin,
-  isMovingRenderKind,
-  type FoundryPinStackPoint,
+  foundryStackLayout,
+  foundryStackPinPoints,
+  type FoundryStackLayout,
 } from "./foundryPreviewStacks";
+import { foundryStackDiagnostics } from "./foundryStackDiagnostics";
 
 const E2E_DIAGNOSTICS = __MOTIONSMITH_E2E_DIAGNOSTICS__;
 const physicsKernel = onDemand(loadRapierPhysicsKernel);
@@ -960,6 +946,7 @@ export const ThreeFoundryPreview = ({
   const initialShaderSettlementActiveRef = useRef(false);
   const initialTopologyCompleteRef = useRef(false);
   const completedInitialTopologyKeyRef = useRef<string | null>(null);
+  const stackLayoutRef = useRef<FoundryStackLayout | null>(null);
   const topologyInputsRef = useRef<{ inputs: readonly unknown[]; key: string } | null>(null);
   const initialTopologySettlementRef = useRef<
     KeyedInitialTopologySettlement<
@@ -1080,7 +1067,6 @@ export const ThreeFoundryPreview = ({
   const [physicsKernelError, setPhysicsKernelError] = useState("none");
   const isGearTrain =
     mechanism.type === "gear" || mechanism.type === "gear_linkage";
-  const isPlanetaryGear = mechanism.type === "planetary_gear";
   const gearRadii = useMemo(
     () =>
       isGearTrain
@@ -1090,36 +1076,6 @@ export const ThreeFoundryPreview = ({
           : [mechanism.crankLength, mechanism.rockerLength],
     [isGearTrain, mechanism],
   );
-  const gearCenters = useMemo(
-    () =>
-      isGearTrain
-        ? fittedGearTrainCenters(
-            gearRadii,
-            simulation.state.p1,
-            simulation.state.p2,
-          )
-        : [],
-    [gearRadii, isGearTrain, simulation.state.p1, simulation.state.p2],
-  );
-  const planetaryConvention =
-    mechanism.type === "planetary_gear"
-      ? planetaryGearConventionForMechanism(mechanism)
-      : null;
-  const baseInv = foundryRenderedInventory(mechanism.type);
-  const inv = isGearTrain
-    ? {
-        ...baseInv,
-        gears: gearRadii.length,
-        parts: Math.max(baseInv.parts, gearRadii.length + 4),
-      }
-    : mechanism.type === "planetary_gear"
-      ? {
-          ...baseInv,
-          gears: gearRadii.length,
-          parts: Math.max(baseInv.parts, gearRadii.length + 4),
-        }
-      : baseInv;
-  const pinionRotation = simulation.driveAngleDeg;
   const renderPlan = useMemo(
     () =>
       retainFoundryGestureAnalysis(
@@ -1139,51 +1095,6 @@ export const ThreeFoundryPreview = ({
     [deferMechanismTopology, mechanism],
   );
   const physicalValidationSummary = physicalValidationErrors.join(" | ");
-  const stackLayerZ = useMemo(
-    () =>
-      renderPlan.layers.map(
-        (item) =>
-          item.z +
-          explode * item.stackIndex * FABRICATION_RENDER_LAYER_Z_STEP * 1.5,
-      ),
-    [explode, renderPlan],
-  );
-  const gearLayerIndexes = useMemo(
-    () =>
-      renderPlan.layers.flatMap((item, index) =>
-        item.renderKind === "gear" ? [index] : [],
-      ),
-    [renderPlan.layers],
-  );
-  const gearMeshPlaneZ =
-    (isGearTrain || isPlanetaryGear) && explode <= 0 && gearLayerIndexes.length
-      ? stackLayerZ[gearLayerIndexes[0]]
-      : undefined;
-  const renderedLayerZ = useMemo(
-    () =>
-      foundryRenderedLayerZForMechanism(
-        mechanism.type,
-        renderPlan.layers,
-        stackLayerZ,
-        gearMeshPlaneZ,
-      ),
-    [gearMeshPlaneZ, mechanism.type, renderPlan.layers, stackLayerZ],
-  );
-  const activeGearPlaneZ =
-    typeof gearMeshPlaneZ === "number"
-      ? gearMeshPlaneZ
-      : isPlanetaryGear && gearLayerIndexes.length
-        ? renderedLayerZ[gearLayerIndexes[0]]
-        : undefined;
-  const gearPlaneMode = isGearTrain
-    ? typeof gearMeshPlaneZ === "number"
-      ? "coplanar-fixed-axles"
-      : "exploded-stack"
-    : isPlanetaryGear
-      ? typeof gearMeshPlaneZ === "number"
-        ? "planetary-coplanar-ring-sun-planet"
-        : "exploded-stack"
-      : "not-gear-train";
   const viewerContract = useMemo(
     () =>
       createViewer3DContract(viewerTab, camera.preset, {
@@ -1208,255 +1119,8 @@ export const ThreeFoundryPreview = ({
       showVelocity,
     ],
   );
-  const spacerLayerCount = renderPlan.layers.filter(
-    (item) => item.role === "spacer",
-  ).length;
-  const assemblyPinPoints = useMemo(
-    () =>
-      isGearTrain
-        ? mechanism.type === "gear_linkage"
-          ? [
-              ...gearCenters,
-              simulation.state.j1,
-              simulation.state.j2,
-              simulation.state.effector,
-            ].filter((point): point is Point => Boolean(point))
-          : gearCenters
-        : foundryAssemblyPinPoints(mechanism.type, simulation.state),
-    [gearCenters, isGearTrain, mechanism.type, simulation.state],
-  );
-  const assemblyPinContract = foundryAssemblyPinContract(mechanism.type);
-  const movingLayerIndexes = useMemo(
-    () =>
-      renderPlan.layers.flatMap((item, index) =>
-        isMovingRenderKind(item.renderKind) ? [index] : [],
-      ),
-    [renderPlan.layers],
-  );
-  const spacerLayerIndexes = useMemo(
-    () =>
-      renderPlan.layers.flatMap((item, index) =>
-        item.role === "spacer" ? [index] : [],
-      ),
-    [renderPlan.layers],
-  );
-  const pinStackPoints = useMemo(
-    () =>
-      foundryPinStackPoints(
-        mechanism.type,
-        assemblyPinPoints,
-        movingLayerIndexes,
-        spacerLayerIndexes,
-      ),
-    [assemblyPinPoints, mechanism.type, movingLayerIndexes, spacerLayerIndexes],
-  );
-  const localSpacerZsForPin = useMemo(
-    () => (pin: FoundryPinStackPoint) =>
-      foundryLocalSpacerZsForPin(
-        mechanism.type,
-        pin,
-        renderedLayerZ,
-        renderPlan.layers,
-      ),
-    [mechanism.type, renderPlan.layers, renderedLayerZ],
-  );
-  const localSpacerZForPin = useMemo(
-    () => (pin: FoundryPinStackPoint, spacerLayerIndex?: number) =>
-      foundryLocalSpacerZForPin(
-        mechanism.type,
-        pin,
-        renderedLayerZ,
-        renderPlan.layers,
-        spacerLayerIndex,
-      ),
-    [mechanism.type, renderPlan.layers, renderedLayerZ],
-  );
-  const usesLocalSpacerPins =
-    mechanism.type === "4bar" || isGearTrain || isPlanetaryGear;
-  const pinStacks = useMemo(
-    () =>
-      foundryPinStacks(pinStackPoints, renderedLayerZ, {
-        includeSpacerZ: usesLocalSpacerPins,
-        spacerZForPin: localSpacerZsForPin,
-      }),
-    [localSpacerZsForPin, pinStackPoints, renderedLayerZ, usesLocalSpacerPins],
-  );
-  const spacerRenderCount = spacerLayerIndexes.reduce(
-    (count, spacerIndex) =>
-      count +
-      pinStackPoints.filter((pin) => foundrySpacerTouchesPin(pin, spacerIndex))
-        .length,
-    0,
-  );
-  const boardPivotPinStacks =
-    mechanism.type === "4bar"
-      ? pinStacks.filter((pin) => pin.id === "A" || pin.id === "D")
-      : [];
-  const boardPivotSpacerZ = (pin: FoundryPinStackPoint) =>
-    localSpacerZForPin(pin);
-  const boardPivotSpacerSummary = boardPivotPinStacks
-    .map((pin) => `${pin.id}:${boardPivotSpacerZ(pin)?.toFixed(2) ?? "n/a"}`)
-    .join(",");
-  const gearBoardSpacerSummary = isGearTrain
-    ? pinStackPoints
-        .slice(0, gearCenters.length)
-        .map(
-          (pin) => `${pin.id}:${localSpacerZForPin(pin)?.toFixed(2) ?? "n/a"}`,
-        )
-        .join(",")
-    : "";
-  const gearAxleZOrderSummary = isGearTrain
-    ? pinStackPoints
-        .slice(0, gearCenters.length)
-        .map((pin) => {
-          const gearLayerIndex = pin.movingLayerIndexes.find(
-            (index) => renderPlan.layers[index]?.renderKind === "gear",
-          );
-          const gearZ =
-            typeof gearLayerIndex === "number"
-              ? renderedLayerZ[gearLayerIndex]
-              : undefined;
-          const spacerZ = localSpacerZForPin(pin);
-          const fastenerZ = pinStacks.find(
-            (stack) => stack.id === pin.id,
-          )?.topZ;
-          const ordered =
-            typeof spacerZ === "number" &&
-            typeof gearZ === "number" &&
-            typeof fastenerZ === "number" &&
-            spacerZ < gearZ &&
-            gearZ < fastenerZ;
-          return `${pin.id}:${ordered ? "S10<gear<fastener" : "invalid"}`;
-        })
-        .join(",")
-    : "";
-  const gearLinkagePinZOrderSummary =
-    mechanism.type === "gear_linkage"
-      ? pinStackPoints
-          .slice(gearCenters.length)
-          .map((pin) => {
-            const movingEntries = pin.movingLayerIndexes
-              .map((index) => ({
-                z: renderedLayerZ[index],
-                label:
-                  renderPlan.layers[index]?.renderKind === "gear"
-                    ? "gear"
-                    : renderPlan.layers[index]?.renderKind === "guide"
-                      ? "bracket"
-                      : (renderPlan.layers[index]?.renderKind ?? "part"),
-              }))
-              .filter(
-                (entry): entry is { z: number; label: string } =>
-                  typeof entry.z === "number",
-              );
-            const spacerEntries = localSpacerZsForPin(pin).map((z) => ({
-              z,
-              label: "S10",
-            }));
-            const ordered = [...movingEntries, ...spacerEntries]
-              .sort((a, b) => a.z - b.z)
-              .map((entry) => entry.label)
-              .join("<");
-            const validCrank =
-              pin.id === "B"
-                ? /gear<.*S10<.*linkage/.test(ordered)
-                : pin.id === "C"
-                  ? /gear<.*S10<.*S10<.*linkage/.test(ordered)
-                  : pin.id === "R"
-                    ? /linkage<.*S10<.*linkage/.test(ordered)
-                    : true;
-            return `${pin.id}:${validCrank ? ordered : "invalid"}`;
-          })
-          .join(",")
-      : "";
-  const stackZGap =
-    renderPlan.layers.length > 1
-      ? renderPlan.layers[1].z - renderPlan.layers[0].z
-      : 0;
-  const pinBottomZ = pinStacks.length
-    ? Math.min(...pinStacks.map((pin) => pin.bottomZ))
-    : (renderedLayerZ[0] ?? 0.22) - 0.08;
-  const pinTopZ = pinStacks.length
-    ? Math.max(...pinStacks.map((pin) => pin.topZ))
-    : (renderedLayerZ.at(-1) ?? 0.22) + 0.18;
-  const pinLengthZ = pinStacks.length
-    ? Math.max(...pinStacks.map((pin) => pin.lengthZ))
-    : Math.max(0.55, pinTopZ - pinBottomZ);
-  const pinSpanSummary = pinStacks
-    .map((pin) => `${pin.id}:${pin.lengthZ.toFixed(2)}`)
-    .join(",");
-  const pinStackLayerSummary = pinStackPoints
-    .map((pin) => `${pin.id}:${pin.movingLayerIndexes.join("+") || "none"}`)
-    .join(",");
-  const spacerPinIdSummary = spacerLayerIndexes
-    .map(
-      (spacerIndex) =>
-        `${spacerIndex}:${pinStackPoints
-          .filter((pin) => foundrySpacerTouchesPin(pin, spacerIndex))
-          .map((pin) => pin.id)
-          .join("+")}`,
-    )
-    .join(",");
-  const gearAxleCenters = isGearTrain
-    ? pinStackPoints.slice(0, gearCenters.length).map((pin) => pin.point)
-    : [];
-  const gearCenterSummary = gearCenters
-    .map((point) => `${point.x.toFixed(2)}:${point.y.toFixed(2)}`)
-    .join(",");
-  const gearAxleCenterSummary = gearAxleCenters
-    .map((point) => `${point.x.toFixed(2)}:${point.y.toFixed(2)}`)
-    .join(",");
-  const gearEndpointMode = isGearTrain
-    ? gearRadii.length > 2
-      ? "idler-connected-pitch-chain"
-      : mechanism.type === "gear"
-        ? "direct-pitch-mesh"
-        : "separated-endpoints-dual-drivers"
-    : "not-gear-train";
-  const gearUsesMeshPhases =
-    gearEndpointMode === "direct-pitch-mesh" ||
-    gearEndpointMode === "idler-connected-pitch-chain";
-  const gearCouplingMode = isGearTrain
-    ? gearEndpointMode === "idler-connected-pitch-chain"
-      ? "idler-coupled"
-      : gearEndpointMode === "direct-pitch-mesh"
-        ? "direct-mesh"
-        : "dual-driven-endpoints"
-    : "not-gear-train";
-  const gearMeshPhaseSummary = isGearTrain
-    ? gearRadii
-        .map((_, index) =>
-          gearUsesMeshPhases
-            ? gearTrainMeshPhaseDegAt(gearRadii, index).toFixed(2)
-            : "0.00",
-        )
-        .join(",")
-    : "";
-  const gearCenterSource = isGearTrain
-    ? gearUsesMeshPhases
-      ? "fitted-simulation-pitch-centers"
-      : "separated-dual-driver-endpoints"
-    : "not-gear-train";
-  const gearLinkageSpacingContract =
-    mechanism.type === "gear_linkage"
-      ? gearEndpointMode === "idler-connected-pitch-chain"
-        ? "idler-connected-pitch-chain"
-        : "separated-endpoints-await-idlers"
-      : "not-gear-linkage";
-  const gearCenterMaxError =
-    isGearTrain && gearUsesMeshPhases && gearCenters.length > 1
-      ? Math.max(
-          ...gearCenters.slice(1).map((center, index) => {
-            const previous = gearCenters[index];
-            const expected =
-              (gearRadii[index] + gearRadii[index + 1]) * simulation.scale;
-            return Math.abs(
-              Math.hypot(center.x - previous.x, center.y - previous.y) -
-                expected,
-            );
-          }),
-        )
-      : 0;
+  // Gears that mesh, directly or through idlers, turn each other; two separate end gears are driven apart.
+  const gearUsesMeshPhases = isGearTrain && (gearRadii.length > 2 || mechanism.type === "gear");
   const gearOutputRatioForDisplay = isGearTrain
     ? mechanism.type === "gear_linkage" && gearRadii.length <= 2
       ? Number.isFinite(mechanism.speed2)
@@ -1471,43 +1135,6 @@ export const ThreeFoundryPreview = ({
           mechanism.rockerLength,
         )
       : gearPairOutputRatio(mechanism.crankLength, mechanism.rockerLength);
-  const localSpacerViolationCount = usesLocalSpacerPins
-    ? pinStackPoints.reduce((count, pin) => {
-        const movingZ = pin.movingLayerIndexes
-          .map((index) => renderedLayerZ[index])
-          .filter((z): z is number => typeof z === "number")
-          .sort((a, b) => a - b);
-        const uniqueMovingZ = movingZ.filter(
-          (z, index) => index === 0 || Math.abs(z - movingZ[index - 1]) > 0.001,
-        );
-        if (!uniqueMovingZ.length) return count;
-        const spacerZs = localSpacerZsForPin(pin);
-        const expectsLocalSpacer =
-          mechanism.type === "4bar"
-            ? pin.id === "A" ||
-              pin.id === "D" ||
-              ((pin.id === "B" || pin.id === "C") && uniqueMovingZ.length >= 2)
-            : isGearTrain || isPlanetaryGear;
-        if (!expectsLocalSpacer) return count;
-        if (!spacerZs.length) return count + 1;
-        const minZ = uniqueMovingZ[0];
-        const maxZ = uniqueMovingZ.at(-1) ?? minZ;
-        const invalid = spacerZs.some((z) =>
-          uniqueMovingZ.length === 1
-            ? !(
-                z < minZ &&
-                z >= minZ - FABRICATION_RENDER_LAYER_Z_STEP &&
-                z + FABRICATION_RENDER_MIN_CLEARANCE / 2 <=
-                  minZ - FABRICATION_RENDER_PART_DEPTH / 2 + 0.001
-              )
-            : !(z > minZ && z < maxZ),
-        );
-        return count + (invalid ? 1 : 0);
-      }, 0)
-    : 0;
-  const zCollisionCount =
-    pinStacks.filter((pin) => pin.topZ <= pin.bottomZ || pin.lengthZ <= 0)
-      .length + localSpacerViolationCount;
   const visiblePathTraces = useMemo(
     () => {
       const traces = pathTraces.length
@@ -1531,39 +1158,6 @@ export const ThreeFoundryPreview = ({
       }));
     },
     [pathPoints, pathTraces, renderPolicy.interactiveDetail.overlayPointStride],
-  );
-  const primaryPathId =
-    visiblePathTraces.find((trace) => trace.primary)?.id ??
-    visiblePathTraces[0]?.id ??
-    "";
-  const pathLayerZ = pinTopZ + 0.08;
-  const camContactErrorForData =
-    mechanism.type === "cam"
-      ? (() => {
-          const s = simulation.state;
-          const guideDx = s.j2.x - s.p1.x;
-          const guideDy = s.j2.y - s.p1.y;
-          const guideLength = Math.hypot(guideDx, guideDy);
-          const guide =
-            guideLength > 0.001
-              ? { x: guideDx / guideLength, y: guideDy / guideLength }
-              : {
-                  x: Math.cos(degToRad(mechanism.groundAngle ?? 90)),
-                  y: -Math.sin(degToRad(mechanism.groundAngle ?? 90)),
-                };
-          const contactGap = Math.abs(
-            Math.hypot(s.j2.x - s.j1.x, s.j2.y - s.j1.y) -
-              Math.max(0, mechanism.sliderOffset) * simulation.scale,
-          );
-          const axisError = Math.abs(
-            (s.j1.x - s.p1.x) * guide.y - (s.j1.y - s.p1.y) * guide.x,
-          );
-          return Math.max(contactGap, axisError);
-        })()
-    : 0;
-  const assemblyLayerFocusSummary = useMemo(
-    () => foundryAssemblyLayerFocusSummary(assemblySceneFrame, renderPlan.layers),
-    [assemblySceneFrame, renderPlan.layers],
   );
   useEffect(() => {
     if (!showForces) return;
@@ -2137,44 +1731,6 @@ export const ThreeFoundryPreview = ({
     const activeAssemblySceneFrame =
       frame.assemblySceneFrame ?? assemblySceneFrameRef.current;
     const activeExplode = frame.explode ?? explode;
-    const frameStackLayerZ = renderPlan.layers.map(
-      (item) =>
-        item.z +
-        activeExplode *
-          item.stackIndex *
-          FABRICATION_RENDER_LAYER_Z_STEP *
-          1.5,
-    );
-    const frameGearMeshPlaneZ =
-      (isGearTrain || isPlanetaryGear) &&
-      activeExplode <= 0 &&
-      gearLayerIndexes.length
-        ? frameStackLayerZ[gearLayerIndexes[0]]
-        : undefined;
-    const frameRenderedLayerZ = foundryRenderedLayerZForMechanism(
-      activeMechanism.type,
-      renderPlan.layers,
-      frameStackLayerZ,
-      frameGearMeshPlaneZ,
-    );
-    const frameLocalSpacerZsForPin = (pin: FoundryPinStackPoint) =>
-      foundryLocalSpacerZsForPin(
-        activeMechanism.type,
-        pin,
-        frameRenderedLayerZ,
-        renderPlan.layers,
-      );
-    const frameLocalSpacerZForPin = (
-      pin: FoundryPinStackPoint,
-      spacerLayerIndex?: number,
-    ) =>
-      foundryLocalSpacerZForPin(
-        activeMechanism.type,
-        pin,
-        frameRenderedLayerZ,
-        renderPlan.layers,
-        spacerLayerIndex,
-      );
     const frameGearCenters = isGearTrain
       ? fittedGearTrainCenters(
           gearRadii,
@@ -2182,37 +1738,17 @@ export const ThreeFoundryPreview = ({
           simulation.state.p2,
         )
       : [];
-    const frameAssemblyPinPoints = isGearTrain
-      ? activeMechanism.type === "gear_linkage"
-        ? [
-            ...frameGearCenters,
-            simulation.state.j1,
-            simulation.state.j2,
-            simulation.state.effector,
-          ].filter((point): point is Point => Boolean(point))
-        : frameGearCenters
-      : foundryAssemblyPinPoints(activeMechanism.type, simulation.state);
-    const framePinStackPoints = foundryPinStackPoints(
-      activeMechanism.type,
-      frameAssemblyPinPoints,
-      movingLayerIndexes,
-      spacerLayerIndexes,
-    );
-    const framePinStacks = foundryPinStacks(
-      framePinStackPoints,
-      frameRenderedLayerZ,
-      {
-        includeSpacerZ: usesLocalSpacerPins,
-        spacerZForPin: frameLocalSpacerZsForPin,
-      },
-    );
-    const framePinBottomZ = framePinStacks.length
-      ? Math.min(...framePinStacks.map((pin) => pin.bottomZ))
-      : (frameRenderedLayerZ[0] ?? 0.22) - 0.08;
-    const framePinTopZ = framePinStacks.length
-      ? Math.max(...framePinStacks.map((pin) => pin.topZ))
-      : (frameRenderedLayerZ.at(-1) ?? 0.22) + 0.18;
-    const framePathLayerZ = framePinTopZ + 0.08;
+    const pinPoints = foundryStackPinPoints(activeMechanism.type, simulation.state, frameGearCenters);
+    // The pins move with every frame, but the heights in the stack only change with the mechanism and Explode.
+    const lastStack = stackLayoutRef.current;
+    const stack =
+      lastStack?.type === activeMechanism.type && lastStack.layers === renderPlan.layers &&
+      lastStack.explode === activeExplode && lastStack.pins.length === pinPoints.length
+        ? lastStack
+        : foundryStackLayout(activeMechanism.type, renderPlan.layers, activeExplode, pinPoints);
+    stackLayoutRef.current = stack;
+    pinPoints.forEach((point, index) => { stack.pins[index].point = point; });
+    const framePathLayerZ = stack.topZ + 0.08;
     const framePinionRotation = simulation.driveAngleDeg;
     const scene = sceneRef.current;
     const renderer = rendererRef.current;
@@ -2246,7 +1782,7 @@ export const ThreeFoundryPreview = ({
     const objectPool = primitivePoolRef.current;
     const topologyInputs = [
       activeMechanism, renderPlan, kit, renderPolicy.partTopology, activeAssemblySceneFrame,
-      framePinStacks.length, physicalValidationSummary, activeAutomataContext?.project,
+      stack.pins.length, physicalValidationSummary, activeAutomataContext?.project,
       activeAutomataContext?.showCharacter, activeAutomataContext?.showSkeleton,
     ];
     if (!topologyInputsRef.current || topologyInputs.some((input, index) => input !== topologyInputsRef.current?.inputs[index]))
@@ -2259,7 +1795,7 @@ export const ThreeFoundryPreview = ({
           partTopology: renderPolicy.partTopology,
           automataContext: activeAutomataContext,
           assemblySceneFrame: activeAssemblySceneFrame,
-          pinStackCount: framePinStacks.length,
+          pinStackCount: stack.pins.length,
           physicalValidationSummary,
         }),
       };
@@ -2280,7 +1816,7 @@ export const ThreeFoundryPreview = ({
         frame,
         foundryInitialTopologySettlementSteps(
           renderPlan.layers.length,
-          framePinStacks.length,
+          stack.pins.length,
         ),
       );
       publishInitialTopologyTransitionDiagnostics();
@@ -2334,9 +1870,9 @@ export const ThreeFoundryPreview = ({
       simulation,
       primitives,
       renderPlan,
-      renderedLayerZ: frameRenderedLayerZ,
-      pinStacks: framePinStacks,
-      localSpacerZForPin: frameLocalSpacerZForPin,
+      renderedLayerZ: stack.renderedLayerZ,
+      pinStacks: stack.pins,
+      localSpacerZForPin: stack.spacerZ,
       visiblePathTraces,
       pathLayerZ: framePathLayerZ,
       showPathPreview,
@@ -2361,8 +1897,8 @@ export const ThreeFoundryPreview = ({
       mechanism: activeMechanism,
       simulation,
       kit,
-      pinBottomZ: framePinBottomZ,
-      pinTopZ: framePinTopZ,
+      pinBottomZ: stack.bottomZ,
+      pinTopZ: stack.topZ,
       pathLayerZ: framePathLayerZ,
       pathPoints,
       resourcePolicy: renderPolicy.repeatedGeometry,
@@ -2384,7 +1920,7 @@ export const ThreeFoundryPreview = ({
           renderCameraRef.current?.(cameraStateRef.current);
         });
       },
-      baseZ: framePinTopZ + 0.16,
+      baseZ: stack.topZ + 0.16,
       maxPathLinePoints: renderPolicy.interactiveDetail.maxPathLinePoints,
       partTopology: renderPolicy.partTopology,
     });
@@ -2519,7 +2055,7 @@ export const ThreeFoundryPreview = ({
         const cam = cameraRef.current;
         if (!renderer || !cam) return null;
         const rect = renderer.domElement.getBoundingClientRect();
-        const projected = sceneTo3(point, framePinTopZ + 0.16).project(cam);
+        const projected = sceneTo3(point, stack.topZ + 0.16).project(cam);
         const x = rect.left + ((projected.x + 1) / 2) * rect.width;
         const y = rect.top + ((1 - projected.y) / 2) * rect.height;
         const radius = 24;
@@ -2647,20 +2183,14 @@ export const ThreeFoundryPreview = ({
     kit,
     color,
     visiblePathTraces,
-    pathLayerZ,
     showPathPreview,
     showTrail,
-    pinionRotation,
+    explode,
     renderPlan,
-    renderedLayerZ,
-    pinStacks,
     rigOpacity,
     physicalValidationErrors,
     assemblySceneFrame,
-    pinBottomZ,
-    pinTopZ,
     pathPoints,
-    localSpacerZForPin,
     automataContext,
     renderPolicy,
     rendererStatus,
@@ -2758,41 +2288,15 @@ export const ThreeFoundryPreview = ({
         physicsKernelVersion={physicsKernelVersion}
         physicsKernelError={physicsKernelError}
         mechanism={mechanism}
-        inv={inv}
+        {...foundryStackDiagnostics({
+          mechanism, simulation, renderPlan, explode, gearRadii, gearUsesMeshPhases, visiblePathTraces, assemblySceneFrame,
+        })}
         gearRadii={gearRadii}
-        gearCenters={gearCenters}
-        planetaryConvention={planetaryConvention}
         gearOutputRatioForDisplay={gearOutputRatioForDisplay}
-        gearCenterSource={gearCenterSource}
-        gearCouplingMode={gearCouplingMode}
-        gearCenterSummary={gearCenterSummary}
-        gearAxleCenterSummary={gearAxleCenterSummary}
-        gearCenterMaxError={gearCenterMaxError}
-        gearEndpointMode={gearEndpointMode}
         gearUsesMeshPhases={gearUsesMeshPhases}
-        gearMeshPhaseSummary={gearMeshPhaseSummary}
-        gearPlaneMode={gearPlaneMode}
-        activeGearPlaneZ={activeGearPlaneZ}
-        gearBoardSpacerSummary={gearBoardSpacerSummary}
-        gearAxleZOrderSummary={gearAxleZOrderSummary}
-        gearLinkageSpacingContract={gearLinkageSpacingContract}
-        gearLinkagePinZOrderSummary={gearLinkagePinZOrderSummary}
-        spacerLayerCount={spacerLayerCount}
-        spacerRenderCount={spacerRenderCount}
-        spacerPinIdSummary={spacerPinIdSummary}
-        boardPivotPinStacks={boardPivotPinStacks}
-        boardPivotSpacerSummary={boardPivotSpacerSummary}
-        assemblyPinPoints={assemblyPinPoints}
-        assemblyPinContract={assemblyPinContract}
-        pinStackLayerSummary={pinStackLayerSummary}
-        pinSpanSummary={pinSpanSummary}
-        zCollisionCount={zCollisionCount}
-        camContactErrorForData={camContactErrorForData}
         simulationScale={simulation.scale}
-        pinionRotation={pinionRotation}
+        pinionRotation={simulation.driveAngleDeg}
         visiblePathTraces={visiblePathTraces}
-        primaryPathId={primaryPathId}
-        pathLayerZ={pathLayerZ}
         physicsRule={physicsRule}
         velocityMagnitude={velocityMagnitude}
         forceMagnitude={forceMagnitude}
@@ -2807,16 +2311,10 @@ export const ThreeFoundryPreview = ({
         effectiveDpr={effectiveDprRef.current}
         requestedDprCap={requestedDprCapRef.current}
         explode={explode}
-        pinBottomZ={pinBottomZ}
-        pinTopZ={pinTopZ}
-        pinLengthZ={pinLengthZ}
-        stackZGap={stackZGap}
         renderPlan={renderPlan}
-        renderedLayerZ={renderedLayerZ}
         physicalValidationErrors={physicalValidationErrors}
         physicalValidationSummary={physicalValidationSummary}
         assemblySceneFrame={assemblySceneFrame}
-        assemblyLayerFocusSummary={assemblyLayerFocusSummary}
       />}
       {children}
     </div>
