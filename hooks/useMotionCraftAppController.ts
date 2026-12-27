@@ -134,7 +134,8 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
     project,
     dispatch,
     setStage: (nextStage) => startTransition(() => setStage(nextStage)),
-    setCommandStatus,
+    // With the step: on its own, it would draw the whole old step once more first.
+    setCommandStatus: (status) => startTransition(() => setCommandStatus(status)),
     stageLabel: (item) =>
       STAGES.find((stageItem) => stageItem.id === item)?.label ?? item,
   });
