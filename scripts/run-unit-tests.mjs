@@ -30,6 +30,7 @@ const UNIT_TEST_FILES = [
   'class-policies.test.ts',
   'class-sync.test.ts',
   'class-worker.test.ts',
+  'classroom-loop-motion.test.ts',
   'classroom-persistence.test.ts',
   'closest-fit-fallback.test.ts',
   'cloudflare-site.test.ts',

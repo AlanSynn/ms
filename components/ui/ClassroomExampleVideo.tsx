@@ -7,10 +7,19 @@ import {
   youtubeNoCookieEmbedUrl,
 } from "../../utils/classroomContent";
 import { defaultPhysicalKit } from "../../utils/coordinates";
-import { fitMechanismSimulation } from "../../utils/mechanismPreview";
+import {
+  createMechanismFitContext,
+  fitMechanismSimulationWithContext,
+} from "../../utils/mechanismPreview";
 import { createDefaultMechanism } from "../../utils/project";
 import { MechanismLinkagePreview } from "../stages/foundry/MechanismLinkagePreview";
-import { updateClassroomGeneratedLoop } from "./classroomGeneratedLoopPlayback";
+import { MOVING_MARKS, turnKeyframes } from "./classroomLoopMotion";
+
+const TURN_MS = 1200 * Math.PI * 2;
+/** The still picture, for reduced motion and as the start of the loop. */
+const DRAWN_PHASE = Math.PI / 5;
+/** The loop moves while at least this part of it can be seen. */
+const SEEN_PART = 0.5;
 
 const usePrefersReducedMotion = () => {
   const [reducedMotion, setReducedMotion] = useState(false);
@@ -35,41 +44,52 @@ const ClassroomGeneratedLoop = ({
   const reducedMotion = usePrefersReducedMotion();
   // Moving content that starts by itself can be paused (WCAG 2.2.2); the loop resumes where it stopped.
   const [paused, setPaused] = useState(false);
-  const elapsedRef = useRef(0);
-  const phase = Math.PI / 5;
+  const [seen, setSeen] = useState(false);
   const loopRef = useRef<SVGSVGElement>(null);
-  const mechanism = useMemo(
-    () => createDefaultMechanism(example.mechanismType, `classroom-${example.mechanismType}-loop`),
-    [example.mechanismType],
-  );
-  const kit = useMemo(() => defaultPhysicalKit(), []);
+  const motionRef = useRef<Animation[]>([]);
+  const { pathD, drawingAt, drawing } = useMemo(() => {
+    const mechanism = createDefaultMechanism(example.mechanismType, `classroom-${example.mechanismType}-loop`);
+    const kit = defaultPhysicalKit();
+    const context = createMechanismFitContext(mechanism, 160, 96, 56);
+    const drawingAt = (phase: number) => MechanismLinkagePreview({
+      mechanism,
+      simulation: fitMechanismSimulationWithContext(mechanism, phase, context),
+      kit,
+      testId: "classroom-generated-loop-linkage",
+      compact: true,
+    });
+    return { pathD: context.pathD, drawingAt, drawing: drawingAt(DRAWN_PHASE) };
+  }, [example.mechanismType]);
 
   useEffect(() => {
-    if (reducedMotion) return;
-    if (paused) return;
-    let frameId = 0;
-    let previous = performance.now();
-    const tick = (time: number) => {
-      elapsedRef.current += Math.max(0, time - previous);
-      previous = time;
-      if (loopRef.current) {
-        updateClassroomGeneratedLoop(
-          loopRef.current,
-          mechanism,
-          kit,
-          (elapsedRef.current / 1200) % (Math.PI * 2),
-        );
-      }
-      frameId = window.requestAnimationFrame(tick);
-    };
-    frameId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(frameId);
-  }, [kit, mechanism, paused, reducedMotion]);
+    const observer = new IntersectionObserver(
+      (entries) => setSeen(entries[entries.length - 1].intersectionRatio >= SEEN_PART),
+      { threshold: SEEN_PART },
+    );
+    observer.observe(loopRef.current!);
+    return () => observer.disconnect();
+  }, []);
 
-  const simulation = useMemo(
-    () => fitMechanismSimulation(mechanism, phase, 160, 96, 56),
-    [mechanism, phase],
-  );
+  // The browser plays the turn by itself: no script runs for a frame, and a hidden page stops it.
+  const moving = seen && !paused && !reducedMotion;
+  useEffect(() => () => {
+    motionRef.current.forEach((motion) => motion.cancel());
+    motionRef.current = [];
+  }, [drawingAt, reducedMotion]);
+  useEffect(() => {
+    if (moving && !motionRef.current.length) {
+      const marks = loopRef.current!.querySelectorAll(MOVING_MARKS);
+      motionRef.current = turnKeyframes(drawingAt, DRAWN_PHASE).flatMap((frames, index) =>
+        frames.some((frame) => frame.transform !== frames[0].transform)
+          ? marks[index].animate(frames, {
+              duration: TURN_MS,
+              iterations: Infinity,
+              iterationStart: DRAWN_PHASE / (Math.PI * 2),
+            })
+          : []);
+    }
+    motionRef.current.forEach((motion) => (moving ? motion.play() : motion.pause()));
+  }, [drawingAt, moving]);
 
   return (
     <div className="classroom-loop">
@@ -87,20 +107,14 @@ const ClassroomGeneratedLoop = ({
         data-loop-paused={paused ? "true" : "false"}
       >
         <path
-          d={simulation.pathD}
+          d={pathD}
           fill="none"
           stroke="#7c3aed"
           strokeWidth="3"
           strokeLinecap="round"
           opacity="0.65"
         />
-        <MechanismLinkagePreview
-          mechanism={mechanism}
-          simulation={simulation}
-          kit={kit}
-          testId="classroom-generated-loop-linkage"
-          compact
-        />
+        {drawing}
         <text x="10" y="89" fill="#5f6771" fontSize="9" fontWeight="700">
           {CLASSROOM_COPY.generatedLoopLabel}
         </text>

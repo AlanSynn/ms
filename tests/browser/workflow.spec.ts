@@ -3952,6 +3952,45 @@ test('Foundry toolbar toggles preview, forces, velocity, trail, and sensemaking'
   await expect(page.getByTestId('foundry-velocity-overlay')).toHaveCount(0);
 });
 
+test('The example loop moves only while it can be seen, and holds for Pause and reduced motion', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto(process.env.PLAYWRIGHT_BASE_PATH || '/');
+  await dismissStartupAnnouncement(page);
+  await openWavingArmTemplate(page);
+  await page.getByRole('button', { name: /Foundry/i }).click();
+  await page.getByRole('button', { name: 'Hint' }).click();
+  const loop = page.getByTestId('classroom-generated-loop');
+  await loop.scrollIntoViewIfNeeded();
+  const running = () => loop.evaluate((svg) =>
+    svg.getAnimations({ subtree: true }).filter((motion) => motion.playState === 'running').length);
+  const crankPlace = () => loop.locator('.mechanism-driver').evaluate((crank) => getComputedStyle(crank).transform);
+  await expect.poll(running, { message: 'the loop starts by itself' }).toBeGreaterThan(0);
+  const first = await crankPlace();
+  await expect.poll(crankPlace, { message: 'its crank turns' }).not.toBe(first);
+
+  await page.getByRole('button', { name: 'Pause example' }).click();
+  await expect.poll(running, { message: 'Pause stops every part' }).toBe(0);
+  const held = await crankPlace();
+  await page.waitForTimeout(250);
+  expect(await crankPlace(), 'a paused loop holds its picture').toBe(held);
+  await page.getByRole('button', { name: 'Play example' }).click();
+  await expect.poll(running, { message: 'Play goes on' }).toBeGreaterThan(0);
+
+  await loop.evaluate((svg) => {
+    let pane = svg.parentElement!;
+    while (getComputedStyle(pane).overflowY === 'visible' || pane.scrollHeight <= pane.clientHeight) pane = pane.parentElement!;
+    pane.scrollTop = pane.scrollHeight;
+  });
+  await expect.poll(running, { message: 'a loop out of sight costs nothing' }).toBe(0);
+  await loop.scrollIntoViewIfNeeded();
+  await expect.poll(running, { message: 'it goes on when it is seen again' }).toBeGreaterThan(0);
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(loop).toHaveAttribute('data-reduced-motion', 'true');
+  expect(await running(), 'reduced motion shows a still picture').toBe(0);
+  await expect(page.getByTestId('classroom-generated-loop-toggle')).toHaveCount(0);
+});
+
 test('Foundry defers Rapier until physics diagnostics are requested', async ({ page }) => {
   const rapierRequests: string[] = [];
   page.on('request', (request) => {
