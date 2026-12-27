@@ -29,16 +29,20 @@ export const camProfileSmoothnessWarning = (samples?: number[]) => {
     return steepEdge ? 'Cam edge too steep. Smooth the profile.' : null;
 };
 
-export const sampledCamProfileScale = (angleRad: number, samples?: number[]) => {
-    if (!samples || samples.length < 4) return camProfileScale(angleRad);
+const camProfileSampler = (samples?: number[]): ((angleRad: number) => number) => {
+    if (!samples || samples.length < 4) return camProfileScale;
     const profile = normalizeCamProfileSamples(samples);
-    const turns = (((angleRad / (Math.PI * 2)) % 1) + 1) % 1;
-    const scaled = turns * profile.length;
-    const i0 = Math.floor(scaled) % profile.length;
-    const i1 = (i0 + 1) % profile.length;
-    const t = scaled - Math.floor(scaled);
-    return profile[i0] + (profile[i1] - profile[i0]) * t;
+    return angleRad => {
+        const turns = (((angleRad / (Math.PI * 2)) % 1) + 1) % 1;
+        const scaled = turns * profile.length;
+        const i0 = Math.floor(scaled) % profile.length;
+        const i1 = (i0 + 1) % profile.length;
+        const t = scaled - Math.floor(scaled);
+        return profile[i0] + (profile[i1] - profile[i0]) * t;
+    };
 };
+
+export const sampledCamProfileScale = (angleRad: number, samples?: number[]) => camProfileSampler(samples)(angleRad);
 
 export const camFollowerRise = (liftLength: number, angleRad: number, samples?: number[]) => {
     const lift = Math.max(1, liftLength);
@@ -184,7 +188,7 @@ export const animationDeltaRadians = (
 /**
  * Calculates the intersection of two circles with safety epsilon. 
  */
-function getCircleIntersection(p0: Point, r0: number, p1: Point, r1: number, flip: boolean = false): Point | null {
+export function getCircleIntersection(p0: Point, r0: number, p1: Point, r1: number, flip: boolean = false): Point | null {
     const dx = p1.x - p0.x;
     const dy = p1.y - p0.y;
     const d = Math.sqrt(dx * dx + dy * dy);
@@ -214,372 +218,350 @@ function getCircleIntersection(p0: Point, r0: number, p1: Point, r1: number, fli
     }
 }
 
-export const calculateLinkage = (config: MechanismConfig, crankAngleRad: number): JointState => {
+/**
+ * One mechanism's joints as a function of the crank angle. What the angle does not change (gear radii,
+ * fixed pivots, slide directions) is worked out once, so code that samples a turn makes one solver for it.
+ */
+export const linkageSolver = (config: MechanismConfig): ((crankAngleRad: number) => JointState) => {
     // P1: Anchor Point (Main Crank Pivot)
-    const p1: Point = { 
-        x: config.anchorX ?? 0, 
-        y: config.anchorY ?? 0 
-    };
-    
-    // J1: Crank Tip
-    // Rotates around P1 based on speed1
+    const p1: Point = { x: config.anchorX ?? 0, y: config.anchorY ?? 0 };
     const s1 = config.speed1 ?? 1;
     const driverPhaseOffset = config.driverPhaseOffset ?? 0;
-    const angle1 = crankAngleRad * s1 + driverPhaseOffset;
-
-    const j1: Point = {
+    // J1: Crank Tip. Rotates around P1 based on speed1.
+    const crankAngle = (crankAngleRad: number) => crankAngleRad * s1 + driverPhaseOffset;
+    const crankTip = (angle1: number): Point => ({
         x: p1.x + config.crankLength * Math.cos(angle1),
         y: p1.y + config.crankLength * Math.sin(angle1),
+    });
+    const flip = config.assemblyMode !== 'crossed';
+    // P2 of the bar linkages: the second ground pivot, from groundLength and groundAngle.
+    const groundPivot = (): Point => {
+        const gAngle = toRad(config.groundAngle ?? 0);
+        return { x: p1.x + config.groundLength * Math.cos(gAngle), y: p1.y + config.groundLength * Math.sin(gAngle) };
     };
 
-    // --- BASIC CRANK ---
-    if (config.type === 'crank') {
-        return { p1, p2: p1, j1, j2: j1, effector: j1, isValid: true };
-    }
-
-    // --- CAM FOLLOWER ---
-    else if (config.type === 'cam') {
-        const trackAngle = toRad(config.groundAngle ?? 90);
-        const radius = Math.max(1, config.crankLength);
-        const followerRadius = Math.max(0, config.sliderOffset || 0);
-        const axis = { x: Math.cos(trackAngle), y: Math.sin(trackAngle) };
-        const contactProfileAngle = trackAngle - angle1;
-        const contactRadius = radius * sampledCamProfileScale(contactProfileAngle, config.camProfileSamples);
-        const contactPoint: Point = {
-            x: p1.x + axis.x * contactRadius,
-            y: p1.y + axis.y * contactRadius
-        };
-        const followerCenter: Point = {
-            x: p1.x + axis.x * (contactRadius + followerRadius),
-            y: p1.y + axis.y * (contactRadius + followerRadius)
-        };
-        const driveReference: Point = {
-            x: p1.x + radius * Math.cos(angle1),
-            y: p1.y + radius * Math.sin(angle1)
-        };
-        return { p1, p2: followerCenter, j1: contactPoint, j2: followerCenter, aux: driveReference, effector: followerCenter, isValid: true };
-    }
-
-    // --- RACK AND PINION ---
-    else if (config.type === 'rack-pinion') {
-        const trackAngle = toRad(config.groundAngle ?? 90);
-        const radius = Math.max(1, config.crankLength);
-        const rackLength = Math.max(radius * 2, config.rockerLength || radius * 3);
-        const rackOffset = Number.isFinite(config.sliderOffset) && config.sliderOffset !== 0
-            ? config.sliderOffset
-            : radius + 12;
-        const travel = radius * (angle1 - Math.PI);
-        const axis = { x: Math.cos(trackAngle), y: Math.sin(trackAngle) };
-        const normal = { x: -Math.sin(trackAngle), y: Math.cos(trackAngle) };
-        const rackCenter: Point = {
-            x: p1.x + axis.x * travel + normal.x * rackOffset,
-            y: p1.y + axis.y * travel + normal.y * rackOffset
-        };
-        const pinionIndex: Point = {
-            x: p1.x + radius * Math.cos(angle1),
-            y: p1.y + radius * Math.sin(angle1)
-        };
-        const effector: Point = {
-            x: rackCenter.x + axis.x * Math.min(config.couplerPointDist || rackLength * 0.35, rackLength * 0.5),
-            y: rackCenter.y + axis.y * Math.min(config.couplerPointDist || rackLength * 0.35, rackLength * 0.5)
-        };
-        const maxTravel = Math.max(0, (rackLength - radius * 2) / 2);
-        return { p1, p2: rackCenter, j1: pinionIndex, j2: rackCenter, effector, isValid: Math.abs(travel) <= maxTravel + 1e-6 };
-    }
-
-    // --- SIMPLE GEAR OUTPUT ---
-    else if (config.type === 'gear') {
-        const radii = gearTrainPitchRadii(config);
-        const centers = gearTrainCenters(config);
-        const inputRadius = radii[0];
-        const outputRadius = radii.at(-1) ?? config.rockerLength;
-        const p2 = centers.at(-1) ?? p1;
-        const drivePoint: Point = {
-            x: p1.x + inputRadius * Math.cos(angle1),
-            y: p1.y + inputRadius * Math.sin(angle1)
-        };
-        const ratio = gearTrainOutputRatio(radii);
-        const outAngle = angle1 * ratio + gearTrainMeshPhaseRadAt(radii, radii.length - 1) + (config.phase ?? 0);
-        const j2: Point = {
-            x: p2.x + outputRadius * Math.cos(outAngle),
-            y: p2.y + outputRadius * Math.sin(outAngle)
-        };
-        const effector: Point = {
-            x: j2.x + config.couplerPointDist * Math.cos(outAngle + toRad(config.couplerPointAngle)),
-            y: j2.y + config.couplerPointDist * Math.sin(outAngle + toRad(config.couplerPointAngle))
-        };
-        return { p1, p2, j1: drivePoint, j2, aux: centers.length > 2 ? centers[1] : undefined, effector, isValid: true };
-    }
-
-    // --- GEAR-DRIVEN TWO-LINK COUPLER ---
-    else if (config.type === 'gear_linkage') {
-        // Paper-style gear linkage: separated endpoint gear crank pins drive two
-        // fabricated rods; inserted idlers are the only gear-coupling path. Both
-        // crank pins are real off-center attachment holes.
-        const referencePair = normalizeGearLinkageToReference(config);
-        const radii = gearTrainPitchRadii(referencePair);
-        const centers = gearTrainCenters(referencePair);
-        const p2 = centers.at(-1) ?? p1;
-        const hasInsertedIdlers = radii.length > 2;
-        const directOutputRatio = Number.isFinite(referencePair.speed2)
-            ? (referencePair.speed2 ?? 1)
-            : Number.isFinite(referencePair.gearRatio)
-                ? (referencePair.gearRatio ?? 1)
-                : gearTrainOutputRatio(radii);
-        const ratio = hasInsertedIdlers ? gearTrainOutputRatio(radii) : directOutputRatio;
-        const meshPhase = hasInsertedIdlers ? gearTrainMeshPhaseRadAt(radii, radii.length - 1) : 0;
-        const outAngle = angle1 * ratio + meshPhase + (config.phase ?? 0);
-        const handleRadius = Math.max(1, Math.abs(referencePair.couplerPointDist));
-        const drivePin: Point = {
-            x: p1.x + handleRadius * Math.cos(angle1),
-            y: p1.y + handleRadius * Math.sin(angle1)
-        };
-        const outputPin: Point = {
-            x: p2.x + handleRadius * Math.cos(outAngle),
-            y: p2.y + handleRadius * Math.sin(outAngle)
-        };
-        const linkLength = Math.max(1, Math.abs(referencePair.couplerLength));
-        const effector = getCircleIntersection(drivePin, linkLength, outputPin, linkLength, config.assemblyMode !== 'crossed');
-        const fallbackEffector = { x: (drivePin.x + outputPin.x) / 2, y: (drivePin.y + outputPin.y) / 2 };
-        return {
-            p1,
-            p2,
-            j1: drivePin,
-            j2: outputPin,
-            aux: centers.length > 2 ? centers[1] : undefined,
-            effector: effector ?? fallbackEffector,
-            isValid: Boolean(effector)
-        };
-    }
-
-    // --- PLANETARY GEAR / EPITROCHOID OUTPUT ---
-    else if (config.type === 'planetary_gear') {
-        const planet = Math.max(1, config.rockerLength || 36);
-        const carrier = Math.max(1, config.groundLength || positiveRadius(config.crankLength) + planet);
-        const arm = config.couplerPointDist || 65;
-        const carrierAngle = angle1 * planetaryCarrierOutputRatio(config.crankLength, planet);
-        const spin = angle1 * planetaryPlanetSpinRatio(config.crankLength, planet) + (config.phase ?? 0);
-        const center: Point = {
-            x: p1.x + carrier * Math.cos(carrierAngle),
-            y: p1.y + carrier * Math.sin(carrierAngle)
-        };
-        const j2: Point = {
-            x: center.x + planet * Math.cos(spin),
-            y: center.y + planet * Math.sin(spin)
-        };
-        const effector: Point = {
-            x: p1.x + arm * Math.cos(carrierAngle + toRad(config.couplerPointAngle)),
-            y: p1.y + arm * Math.sin(carrierAngle + toRad(config.couplerPointAngle))
-        };
-        return { p1, p2: center, j1, j2, aux: center, effector, isValid: true };
-    }
-
-    // --- 4-BAR LINKAGE ---
-    else if (config.type === '4bar') {
-        // P2: Ground Pivot
-        // Relative to P1 based on groundLength and groundAngle
-        const gAngle = toRad(config.groundAngle ?? 0);
-        const p2: Point = { 
-            x: p1.x + config.groundLength * Math.cos(gAngle), 
-            y: p1.y + config.groundLength * Math.sin(gAngle) 
+    switch (config.type) {
+        // --- BASIC CRANK ---
+        case 'crank': return crankAngleRad => {
+            const j1 = crankTip(crankAngle(crankAngleRad));
+            return { p1, p2: p1, j1, j2: j1, effector: j1, isValid: true };
         };
 
-        const j2 = getCircleIntersection(j1, config.couplerLength, p2, config.rockerLength, config.assemblyMode !== 'crossed');
-
-        if (!j2) {
-            return { p1, p2, j1, j2: p1, effector: p1, isValid: false };
+        // --- CAM FOLLOWER ---
+        case 'cam': {
+            const trackAngle = toRad(config.groundAngle ?? 90);
+            const radius = Math.max(1, config.crankLength);
+            const followerRadius = Math.max(0, config.sliderOffset || 0);
+            const axis = { x: Math.cos(trackAngle), y: Math.sin(trackAngle) };
+            const profileScale = camProfileSampler(config.camProfileSamples);
+            return crankAngleRad => {
+                const angle1 = crankAngle(crankAngleRad);
+                const contactRadius = radius * profileScale(trackAngle - angle1);
+                const contactPoint: Point = {
+                    x: p1.x + axis.x * contactRadius,
+                    y: p1.y + axis.y * contactRadius
+                };
+                const followerCenter: Point = {
+                    x: p1.x + axis.x * (contactRadius + followerRadius),
+                    y: p1.y + axis.y * (contactRadius + followerRadius)
+                };
+                const driveReference: Point = {
+                    x: p1.x + radius * Math.cos(angle1),
+                    y: p1.y + radius * Math.sin(angle1)
+                };
+                return { p1, p2: followerCenter, j1: contactPoint, j2: followerCenter, aux: driveReference, effector: followerCenter, isValid: true };
+            };
         }
 
-        const couplerAngle = Math.atan2(j2.y - j1.y, j2.x - j1.x);
-        const effectorAngle = couplerAngle + toRad(config.couplerPointAngle);
-        
-        const effector: Point = {
-            x: j1.x + config.couplerPointDist * Math.cos(effectorAngle),
-            y: j1.y + config.couplerPointDist * Math.sin(effectorAngle),
-        };
-
-        return { p1, p2, j1, j2, effector, isValid: true };
-    }
-
-    // --- 6-BAR LINKAGE ---
-    else if (config.type === '6bar') {
-        // Watt-style novice contract:
-        // A=P1 and D=P2 are fixed ground pivots. A-B, B-C, C-D form the
-        // base four-bar; C-E and D-E add the second dyad/follower.
-        const gAngle = toRad(config.groundAngle ?? 0);
-        const p2: Point = {
-            x: p1.x + config.groundLength * Math.cos(gAngle),
-            y: p1.y + config.groundLength * Math.sin(gAngle)
-        };
-
-        const j2 = getCircleIntersection(j1, config.couplerLength, p2, config.rockerLength, config.assemblyMode !== 'crossed');
-        if (!j2) return { p1, p2, j1, j2: p1, effector: p1, isValid: false };
-
-        const dyadLength = config.rodLength || 95;
-        const followerLength = config.couplerPointDist || 95;
-        const aux = getCircleIntersection(j2, dyadLength, p2, followerLength, config.assemblyMode !== 'crossed');
-        if (!aux) return { p1, p2, j1, j2, effector: p1, isValid: false };
-
-        return { p1, p2, j1, j2, aux, effector: aux, isValid: true };
-    }
-
-    // --- 5-BAR LINKAGE ---
-    else if (config.type === '5bar') {
-        // A=p1 and E=p2 are fixed ground pivots. A-B-C-D-E closes with A-E as
-        // the ground link. D is stored in `aux`; C is stored in `j2`.
-        const gAngle = toRad(config.groundAngle ?? 0);
-        const p2: Point = { 
-            x: p1.x + config.groundLength * Math.cos(gAngle), 
-            y: p1.y + config.groundLength * Math.sin(gAngle) 
-        };
-
-        // D: tip of the right crank, driven by the second input.
-        const s2 = config.speed2 ?? (config.gearRatio ?? 1);
-        const ph = config.phase ?? 0;
-        const angle2 = (crankAngleRad * s2) + ph + driverPhaseOffset;
-
-        const aux: Point = {
-            x: p2.x + config.rockerLength * Math.cos(angle2),
-            y: p2.y + config.rockerLength * Math.sin(angle2)
-        };
-
-        // C: intersection of B-C and D-C.
-        const r1 = config.couplerLength;
-        const r2 = config.rodLength || 100;
-
-        const intersect = getCircleIntersection(j1, r1, aux, r2, config.assemblyMode !== 'crossed');
-
-        if (!intersect) {
-             return { p1, p2, j1, j2: p1, aux, effector: p1, isValid: false };
-        }
-        
-        const j2 = intersect; // Connectivity point
-
-        // Effector extends from J1 through J2
-        const dx = j2.x - j1.x;
-        const dy = j2.y - j1.y;
-        const angle = Math.atan2(dy, dx);
-        
-        const extension = config.couplerPointDist;
-        const effector: Point = {
-            x: j2.x + extension * Math.cos(angle),
-            y: j2.y + extension * Math.sin(angle)
-        };
-
-        return { p1, p2, j1, j2, aux, effector, isValid: true };
-    }
-
-    // --- SLIDER CRANK (PISTON) ---
-    else if (config.type === 'piston') {
-        const trackAngle = toRad(config.groundAngle ?? 0);
-        const offset = config.sliderOffset || 0;
-        const rodLength = Math.max(1, Number.isFinite(config.rodLength) ? (config.rodLength ?? config.couplerLength) : config.couplerLength);
-
-        // Transform J1 to local space where P1 is 0,0 and track is horizontal y = offset
-        const dx = j1.x - p1.x;
-        const dy = j1.y - p1.y;
-        
-        const localJ1x = dx * Math.cos(-trackAngle) - dy * Math.sin(-trackAngle);
-        const localJ1y = dx * Math.sin(-trackAngle) + dy * Math.cos(-trackAngle);
-        
-        const localTrackY = offset;
-        const dy_link = localTrackY - localJ1y;
-        
-        if (Math.abs(dy_link) > rodLength) {
-             const p2x = p1.x + (localJ1x) * Math.cos(trackAngle) - localTrackY * Math.sin(trackAngle);
-             const p2y = p1.y + (localJ1x) * Math.sin(trackAngle) + localTrackY * Math.cos(trackAngle);
-             return { p1, p2: {x: p2x, y: p2y}, j1, j2: p1, effector: p1, isValid: false };
+        // --- RACK AND PINION ---
+        case 'rack-pinion': {
+            const trackAngle = toRad(config.groundAngle ?? 90);
+            const radius = Math.max(1, config.crankLength);
+            const rackLength = Math.max(radius * 2, config.rockerLength || radius * 3);
+            const rackOffset = Number.isFinite(config.sliderOffset) && config.sliderOffset !== 0
+                ? config.sliderOffset
+                : radius + 12;
+            const axis = { x: Math.cos(trackAngle), y: Math.sin(trackAngle) };
+            const normal = { x: -Math.sin(trackAngle), y: Math.cos(trackAngle) };
+            const effectorReach = Math.min(config.couplerPointDist || rackLength * 0.35, rackLength * 0.5);
+            const maxTravel = Math.max(0, (rackLength - radius * 2) / 2);
+            return crankAngleRad => {
+                const angle1 = crankAngle(crankAngleRad);
+                const travel = radius * (angle1 - Math.PI);
+                const rackCenter: Point = {
+                    x: p1.x + axis.x * travel + normal.x * rackOffset,
+                    y: p1.y + axis.y * travel + normal.y * rackOffset
+                };
+                const pinionIndex: Point = {
+                    x: p1.x + radius * Math.cos(angle1),
+                    y: p1.y + radius * Math.sin(angle1)
+                };
+                const effector: Point = {
+                    x: rackCenter.x + axis.x * effectorReach,
+                    y: rackCenter.y + axis.y * effectorReach
+                };
+                return { p1, p2: rackCenter, j1: pinionIndex, j2: rackCenter, effector, isValid: Math.abs(travel) <= maxTravel + 1e-6 };
+            };
         }
 
-        const dx_link = Math.sqrt(rodLength * rodLength - dy_link * dy_link);
-        const localJ2x = localJ1x + dx_link;
-        const localJ2y = localTrackY;
-        
-        const j2: Point = {
-            x: p1.x + localJ2x * Math.cos(trackAngle) - localJ2y * Math.sin(trackAngle),
-            y: p1.y + localJ2x * Math.sin(trackAngle) + localJ2y * Math.cos(trackAngle)
-        };
+        // --- SIMPLE GEAR OUTPUT ---
+        case 'gear': {
+            const radii = gearTrainPitchRadii(config);
+            const centers = gearTrainCenters(config);
+            const inputRadius = radii[0];
+            const outputRadius = radii.at(-1) ?? config.rockerLength;
+            const p2 = centers.at(-1) ?? p1;
+            const aux = centers.length > 2 ? centers[1] : undefined;
+            const ratio = gearTrainOutputRatio(radii);
+            const meshPhase = gearTrainMeshPhaseRadAt(radii, radii.length - 1);
+            const phase = config.phase ?? 0;
+            const effectorOffset = toRad(config.couplerPointAngle);
+            return crankAngleRad => {
+                const angle1 = crankAngle(crankAngleRad);
+                const drivePoint: Point = {
+                    x: p1.x + inputRadius * Math.cos(angle1),
+                    y: p1.y + inputRadius * Math.sin(angle1)
+                };
+                const outAngle = angle1 * ratio + meshPhase + phase;
+                const j2: Point = {
+                    x: p2.x + outputRadius * Math.cos(outAngle),
+                    y: p2.y + outputRadius * Math.sin(outAngle)
+                };
+                const effector: Point = {
+                    x: j2.x + config.couplerPointDist * Math.cos(outAngle + effectorOffset),
+                    y: j2.y + config.couplerPointDist * Math.sin(outAngle + effectorOffset)
+                };
+                return { p1, p2, j1: drivePoint, j2, aux, effector, isValid: true };
+            };
+        }
 
-        const couplerAngle = Math.atan2(j2.y - j1.y, j2.x - j1.x);
-        const effectorAngle = couplerAngle + toRad(config.couplerPointAngle);
+        // --- GEAR-DRIVEN TWO-LINK COUPLER ---
+        case 'gear_linkage': {
+            // Paper-style gear linkage: separated endpoint gear crank pins drive two
+            // fabricated rods; inserted idlers are the only gear-coupling path. Both
+            // crank pins are real off-center attachment holes.
+            const referencePair = normalizeGearLinkageToReference(config);
+            const radii = gearTrainPitchRadii(referencePair);
+            const centers = gearTrainCenters(referencePair);
+            const p2 = centers.at(-1) ?? p1;
+            const aux = centers.length > 2 ? centers[1] : undefined;
+            const hasInsertedIdlers = radii.length > 2;
+            const directOutputRatio = Number.isFinite(referencePair.speed2)
+                ? (referencePair.speed2 ?? 1)
+                : Number.isFinite(referencePair.gearRatio)
+                    ? (referencePair.gearRatio ?? 1)
+                    : gearTrainOutputRatio(radii);
+            const ratio = hasInsertedIdlers ? gearTrainOutputRatio(radii) : directOutputRatio;
+            const meshPhase = hasInsertedIdlers ? gearTrainMeshPhaseRadAt(radii, radii.length - 1) : 0;
+            const phase = config.phase ?? 0;
+            const handleRadius = Math.max(1, Math.abs(referencePair.couplerPointDist));
+            const linkLength = Math.max(1, Math.abs(referencePair.couplerLength));
+            return crankAngleRad => {
+                const angle1 = crankAngle(crankAngleRad);
+                const outAngle = angle1 * ratio + meshPhase + phase;
+                const drivePin: Point = {
+                    x: p1.x + handleRadius * Math.cos(angle1),
+                    y: p1.y + handleRadius * Math.sin(angle1)
+                };
+                const outputPin: Point = {
+                    x: p2.x + handleRadius * Math.cos(outAngle),
+                    y: p2.y + handleRadius * Math.sin(outAngle)
+                };
+                const effector = getCircleIntersection(drivePin, linkLength, outputPin, linkLength, flip);
+                const fallbackEffector = { x: (drivePin.x + outputPin.x) / 2, y: (drivePin.y + outputPin.y) / 2 };
+                return { p1, p2, j1: drivePin, j2: outputPin, aux, effector: effector ?? fallbackEffector, isValid: Boolean(effector) };
+            };
+        }
 
-        const effector: Point = {
-            x: j1.x + config.couplerPointDist * Math.cos(effectorAngle),
-            y: j1.y + config.couplerPointDist * Math.sin(effectorAngle),
-        };
-        
-        return { p1, p2: j2, j1, j2, effector, isValid: true };
+        // --- PLANETARY GEAR / EPITROCHOID OUTPUT ---
+        case 'planetary_gear': {
+            const planet = Math.max(1, config.rockerLength || 36);
+            const carrier = Math.max(1, config.groundLength || positiveRadius(config.crankLength) + planet);
+            const arm = config.couplerPointDist || 65;
+            const carrierRatio = planetaryCarrierOutputRatio(config.crankLength, planet);
+            const spinRatio = planetaryPlanetSpinRatio(config.crankLength, planet);
+            const phase = config.phase ?? 0;
+            const effectorOffset = toRad(config.couplerPointAngle);
+            return crankAngleRad => {
+                const angle1 = crankAngle(crankAngleRad);
+                const carrierAngle = angle1 * carrierRatio;
+                const spin = angle1 * spinRatio + phase;
+                const center: Point = {
+                    x: p1.x + carrier * Math.cos(carrierAngle),
+                    y: p1.y + carrier * Math.sin(carrierAngle)
+                };
+                const j2: Point = {
+                    x: center.x + planet * Math.cos(spin),
+                    y: center.y + planet * Math.sin(spin)
+                };
+                const effector: Point = {
+                    x: p1.x + arm * Math.cos(carrierAngle + effectorOffset),
+                    y: p1.y + arm * Math.sin(carrierAngle + effectorOffset)
+                };
+                return { p1, p2: center, j1: crankTip(angle1), j2, aux: center, effector, isValid: true };
+            };
+        }
+
+        // --- 4-BAR LINKAGE ---
+        case '4bar': {
+            const p2 = groundPivot();
+            const effectorOffset = toRad(config.couplerPointAngle);
+            return crankAngleRad => {
+                const j1 = crankTip(crankAngle(crankAngleRad));
+                const j2 = getCircleIntersection(j1, config.couplerLength, p2, config.rockerLength, flip);
+                if (!j2) return { p1, p2, j1, j2: p1, effector: p1, isValid: false };
+                const effectorAngle = Math.atan2(j2.y - j1.y, j2.x - j1.x) + effectorOffset;
+                const effector: Point = {
+                    x: j1.x + config.couplerPointDist * Math.cos(effectorAngle),
+                    y: j1.y + config.couplerPointDist * Math.sin(effectorAngle),
+                };
+                return { p1, p2, j1, j2, effector, isValid: true };
+            };
+        }
+
+        // --- 6-BAR LINKAGE ---
+        case '6bar': {
+            // Watt-style novice contract:
+            // A=P1 and D=P2 are fixed ground pivots. A-B, B-C, C-D form the
+            // base four-bar; C-E and D-E add the second dyad/follower.
+            const p2 = groundPivot();
+            const dyadLength = config.rodLength || 95;
+            const followerLength = config.couplerPointDist || 95;
+            return crankAngleRad => {
+                const j1 = crankTip(crankAngle(crankAngleRad));
+                const j2 = getCircleIntersection(j1, config.couplerLength, p2, config.rockerLength, flip);
+                if (!j2) return { p1, p2, j1, j2: p1, effector: p1, isValid: false };
+                const aux = getCircleIntersection(j2, dyadLength, p2, followerLength, flip);
+                if (!aux) return { p1, p2, j1, j2, effector: p1, isValid: false };
+                return { p1, p2, j1, j2, aux, effector: aux, isValid: true };
+            };
+        }
+
+        // --- 5-BAR LINKAGE ---
+        case '5bar': {
+            // A=p1 and E=p2 are fixed ground pivots. A-B-C-D-E closes with A-E as
+            // the ground link. D is stored in `aux`; C is stored in `j2`.
+            const p2 = groundPivot();
+            const s2 = config.speed2 ?? (config.gearRatio ?? 1);
+            const phase = config.phase ?? 0;
+            const rodLength = config.rodLength || 100;
+            return crankAngleRad => {
+                const j1 = crankTip(crankAngle(crankAngleRad));
+                // D: tip of the right crank, driven by the second input.
+                const angle2 = (crankAngleRad * s2) + phase + driverPhaseOffset;
+                const aux: Point = {
+                    x: p2.x + config.rockerLength * Math.cos(angle2),
+                    y: p2.y + config.rockerLength * Math.sin(angle2)
+                };
+                // C: intersection of B-C and D-C.
+                const j2 = getCircleIntersection(j1, config.couplerLength, aux, rodLength, flip);
+                if (!j2) return { p1, p2, j1, j2: p1, aux, effector: p1, isValid: false };
+                // Effector extends from J1 through J2
+                const angle = Math.atan2(j2.y - j1.y, j2.x - j1.x);
+                const effector: Point = {
+                    x: j2.x + config.couplerPointDist * Math.cos(angle),
+                    y: j2.y + config.couplerPointDist * Math.sin(angle)
+                };
+                return { p1, p2, j1, j2, aux, effector, isValid: true };
+            };
+        }
+
+        // --- SLIDER CRANK (PISTON) ---
+        case 'piston': {
+            const trackAngle = toRad(config.groundAngle ?? 0);
+            const toLocal = { cos: Math.cos(-trackAngle), sin: Math.sin(-trackAngle) };
+            const toScene = { cos: Math.cos(trackAngle), sin: Math.sin(trackAngle) };
+            // The track is the local line y = offset, with P1 at 0,0.
+            const localTrackY = config.sliderOffset || 0;
+            const rodLength = Math.max(1, Number.isFinite(config.rodLength) ? (config.rodLength ?? config.couplerLength) : config.couplerLength);
+            const effectorOffset = toRad(config.couplerPointAngle);
+            const onTrack = (localX: number): Point => ({
+                x: p1.x + localX * toScene.cos - localTrackY * toScene.sin,
+                y: p1.y + localX * toScene.sin + localTrackY * toScene.cos
+            });
+            return crankAngleRad => {
+                const j1 = crankTip(crankAngle(crankAngleRad));
+                const dx = j1.x - p1.x;
+                const dy = j1.y - p1.y;
+                const localJ1x = dx * toLocal.cos - dy * toLocal.sin;
+                const localJ1y = dx * toLocal.sin + dy * toLocal.cos;
+                const dy_link = localTrackY - localJ1y;
+                if (Math.abs(dy_link) > rodLength) return { p1, p2: onTrack(localJ1x), j1, j2: p1, effector: p1, isValid: false };
+                const j2 = onTrack(localJ1x + Math.sqrt(rodLength * rodLength - dy_link * dy_link));
+                const effectorAngle = Math.atan2(j2.y - j1.y, j2.x - j1.x) + effectorOffset;
+                const effector: Point = {
+                    x: j1.x + config.couplerPointDist * Math.cos(effectorAngle),
+                    y: j1.y + config.couplerPointDist * Math.sin(effectorAngle),
+                };
+                return { p1, p2: j2, j1, j2, effector, isValid: true };
+            };
+        }
+
+        // --- SCOTCH YOKE ---
+        case 'yoke': {
+            const trackAngle = toRad(config.groundAngle ?? 0);
+            const toLocal = { cos: Math.cos(-trackAngle), sin: Math.sin(-trackAngle) };
+            const toScene = { cos: Math.cos(trackAngle), sin: Math.sin(trackAngle) };
+            const localJ2y = config.sliderOffset || 0;
+            const effectorAngle = trackAngle + toRad(config.couplerPointAngle);
+            const effectorReach: Point = {
+                x: config.couplerPointDist * Math.cos(effectorAngle),
+                y: config.couplerPointDist * Math.sin(effectorAngle)
+            };
+            return crankAngleRad => {
+                const j1 = crankTip(crankAngle(crankAngleRad));
+                const localJ2x = (j1.x - p1.x) * toLocal.cos - (j1.y - p1.y) * toLocal.sin;
+                const j2: Point = {
+                    x: p1.x + localJ2x * toScene.cos - localJ2y * toScene.sin,
+                    y: p1.y + localJ2x * toScene.sin + localJ2y * toScene.cos
+                };
+                const effector: Point = { x: j2.x + effectorReach.x, y: j2.y + effectorReach.y };
+                return { p1, p2: j2, j1, j2, effector, isValid: true };
+            };
+        }
+
+        // --- QUICK RETURN (Slotted Crank) ---
+        case 'quick-return': {
+            const gAngle = toRad(config.groundAngle ?? 0);
+            const p2: Point = {
+                x: p1.x + config.groundLength * Math.cos(gAngle) - config.sliderOffset * Math.sin(gAngle),
+                y: p1.y + config.groundLength * Math.sin(gAngle) + config.sliderOffset * Math.cos(gAngle)
+            };
+            const effectorOffset = toRad(config.couplerPointAngle);
+            return crankAngleRad => {
+                const j1 = crankTip(crankAngle(crankAngleRad));
+                const armAngle = Math.atan2(j1.y - p2.y, j1.x - p2.x);
+                const j2: Point = {
+                    x: p2.x + config.rockerLength * Math.cos(armAngle),
+                    y: p2.y + config.rockerLength * Math.sin(armAngle)
+                };
+                const effAngle = armAngle + effectorOffset;
+                const effector: Point = {
+                    x: j2.x + config.couplerPointDist * Math.cos(effAngle),
+                    y: j2.y + config.couplerPointDist * Math.sin(effAngle)
+                };
+                return { p1, p2, j1, j2, effector, isValid: true };
+            };
+        }
+
+        default: return crankAngleRad => ({ p1, p2: p1, j1: crankTip(crankAngle(crankAngleRad)), j2: p1, effector: p1, isValid: false });
     }
-
-    // --- SCOTCH YOKE ---
-    else if (config.type === 'yoke') {
-        const trackAngle = toRad(config.groundAngle ?? 0);
-        const offset = config.sliderOffset || 0;
-        
-        const dx = j1.x - p1.x;
-        const dy = j1.y - p1.y;
-        const localJ1x = dx * Math.cos(-trackAngle) - dy * Math.sin(-trackAngle);
-        
-        const localJ2x = localJ1x;
-        const localJ2y = offset;
-        
-        const j2: Point = {
-            x: p1.x + localJ2x * Math.cos(trackAngle) - localJ2y * Math.sin(trackAngle),
-            y: p1.y + localJ2x * Math.sin(trackAngle) + localJ2y * Math.cos(trackAngle)
-        };
-        
-        const effectorAngle = trackAngle + toRad(config.couplerPointAngle);
-        const effector: Point = {
-            x: j2.x + config.couplerPointDist * Math.cos(effectorAngle),
-            y: j2.y + config.couplerPointDist * Math.sin(effectorAngle)
-        };
-
-        return { p1, p2: j2, j1, j2, effector, isValid: true };
-    }
-
-    // --- QUICK RETURN (Slotted Crank) ---
-    else if (config.type === 'quick-return') {
-        const gAngle = toRad(config.groundAngle ?? 0);
-        const localP2x = config.groundLength;
-        const localP2y = config.sliderOffset;
-        
-        const p2: Point = {
-            x: p1.x + localP2x * Math.cos(gAngle) - localP2y * Math.sin(gAngle),
-            y: p1.y + localP2x * Math.sin(gAngle) + localP2y * Math.cos(gAngle)
-        };
-        
-        const armAngle = Math.atan2(j1.y - p2.y, j1.x - p2.x);
-        
-        const j2: Point = {
-            x: p2.x + config.rockerLength * Math.cos(armAngle),
-            y: p2.y + config.rockerLength * Math.sin(armAngle)
-        };
-        
-        const effAngle = armAngle + toRad(config.couplerPointAngle);
-        const effector: Point = {
-            x: j2.x + config.couplerPointDist * Math.cos(effAngle),
-            y: j2.y + config.couplerPointDist * Math.sin(effAngle)
-        };
-
-        return { p1, p2, j1, j2, effector, isValid: true };
-    }
-
-    return { p1, p2: p1, j1, j2: p1, effector: p1, isValid: false };
 };
+
+export const calculateLinkage = (config: MechanismConfig, crankAngleRad: number): JointState =>
+    linkageSolver(config)(crankAngleRad);
+
+// Mechanisms whose output repeats only after several turns of the crank are sampled over eight turns.
+const sampledTurns = (type: MechanismConfig['type']) => type === '5bar' || type === '6bar' || type === 'planetary_gear' ? 8 : 1;
 
 export const generateCurvePoints = (config: MechanismConfig, resolution: number = 36): { points: Point[], percentValid: number } => {
     const points: Point[] = [];
     let validCount = 0;
-    
-    // For 5-bar, use more loops to ensure closure for complex ratios
-    let loops = 1;
-    if (config.type === '5bar' || config.type === '6bar' || config.type === 'planetary_gear') loops = 8;
-
-    const res = resolution * loops;
+    const res = resolution * sampledTurns(config.type);
+    const solve = linkageSolver(config);
 
     for (let i = 0; i < res; i++) {
-        const angle = (i / resolution) * 2 * Math.PI;
-        const state = calculateLinkage(config, angle);
+        const state = solve((i / resolution) * 2 * Math.PI);
         if (state.isValid) {
             points.push(state.effector);
             validCount++;
@@ -596,59 +578,64 @@ export interface MechanismPointTrace {
     primary: boolean;
 }
 
+type TraceDefinition = { id: string; label: string; joint: 'p2' | 'j1' | 'j2' | 'aux' | 'effector'; primary?: boolean };
+
+const DRIVE_AND_OUTPUT_TRACES: readonly TraceDefinition[] = [
+    { id: 'B', label: 'B drive point', joint: 'j1' },
+    { id: 'C', label: 'C output point', joint: 'j2', primary: true }
+];
+
+const TRACE_DEFINITIONS: Partial<Record<MechanismConfig['type'], readonly TraceDefinition[]>> = {
+    '4bar': [
+        { id: 'B', label: 'B crank joint', joint: 'j1' },
+        { id: 'C', label: 'C output joint', joint: 'j2', primary: true }
+    ],
+    '5bar': [
+        { id: 'B', label: 'B left crank joint', joint: 'j1' },
+        { id: 'C', label: 'C coupler joint', joint: 'j2', primary: true },
+        { id: 'D', label: 'D right crank joint', joint: 'aux' }
+    ],
+    '6bar': [
+        { id: 'B', label: 'B input crank joint', joint: 'j1' },
+        { id: 'C', label: 'C four-bar joint', joint: 'j2' },
+        { id: 'E', label: 'E follower joint', joint: 'aux', primary: true }
+    ],
+    cam: [
+        { id: 'B', label: 'B cam contact', joint: 'j1' },
+        { id: 'C', label: 'C follower', joint: 'j2', primary: true }
+    ],
+    planetary_gear: [
+        { id: 'B', label: 'B drive point', joint: 'j1' },
+        { id: 'C', label: 'C carrier', joint: 'p2', primary: true },
+        { id: 'D', label: 'D planet pitch trace', joint: 'j2' }
+    ],
+    crank: [
+        { id: 'B', label: 'B crank pin', joint: 'j1', primary: true }
+    ],
+    gear_linkage: [
+        { id: 'B', label: 'B drive crank pin', joint: 'j1' },
+        { id: 'C', label: 'C output crank pin', joint: 'j2' },
+        { id: 'R', label: 'R shared link output', joint: 'effector', primary: true }
+    ]
+};
+
+const traceDefinitions = (type: MechanismConfig['type']) => TRACE_DEFINITIONS[type] ?? DRIVE_AND_OUTPUT_TRACES;
+
 export const mechanismTraceDefinitionsForState = (
     type: MechanismConfig['type'],
     state: JointState
-): Array<{ id: string; label: string; point?: Point; primary?: boolean }> => {
-    if (type === '4bar') return [
-        { id: 'B', label: 'B crank joint', point: state.j1 },
-        { id: 'C', label: 'C output joint', point: state.j2, primary: true }
-    ];
-    if (type === '5bar') return [
-        { id: 'B', label: 'B left crank joint', point: state.j1 },
-        { id: 'C', label: 'C coupler joint', point: state.j2, primary: true },
-        { id: 'D', label: 'D right crank joint', point: state.aux }
-    ];
-    if (type === '6bar') return [
-        { id: 'B', label: 'B input crank joint', point: state.j1 },
-        { id: 'C', label: 'C four-bar joint', point: state.j2 },
-        { id: 'E', label: 'E follower joint', point: state.aux, primary: true }
-    ];
-    if (type === 'cam') return [
-        { id: 'B', label: 'B cam contact', point: state.j1 },
-        { id: 'C', label: 'C follower', point: state.j2, primary: true }
-    ];
-    if (type === 'planetary_gear') return [
-        { id: 'B', label: 'B drive point', point: state.j1 },
-        { id: 'C', label: 'C carrier', point: state.p2, primary: true },
-        { id: 'D', label: 'D planet pitch trace', point: state.j2 }
-    ];
-    if (type === 'crank') return [
-        { id: 'B', label: 'B crank pin', point: state.j1, primary: true }
-    ];
-    if (type === 'gear_linkage') return [
-        { id: 'B', label: 'B drive crank pin', point: state.j1 },
-        { id: 'C', label: 'C output crank pin', point: state.j2 },
-        { id: 'R', label: 'R shared link output', point: state.effector, primary: true }
-    ];
-    if (type === 'gear') return [
-        { id: 'B', label: 'B drive point', point: state.j1 },
-        { id: 'C', label: 'C output point', point: state.j2, primary: true }
-    ];
-    return [
-        { id: 'B', label: 'B drive point', point: state.j1 },
-        { id: 'C', label: 'C output point', point: state.j2, primary: true }
-    ];
-};
+): Array<{ id: string; label: string; point?: Point; primary?: boolean }> =>
+    traceDefinitions(type).map(({ id, label, joint, primary }) => ({ id, label, point: state[joint], ...(primary ? { primary } : {}) }));
 
 export const mechanismTracePointForState = (
     type: MechanismConfig['type'],
     state: JointState,
     traceId?: string,
 ): Point => {
-    const traces = mechanismTraceDefinitionsForState(type, state);
-    return traces.find((trace) => trace.id === traceId)?.point
-        ?? traces.find((trace) => trace.primary)?.point
+    const traces = traceDefinitions(type);
+    const pointOf = (trace: TraceDefinition | undefined) => trace && state[trace.joint];
+    return pointOf(traces.find((trace) => trace.id === traceId))
+        ?? pointOf(traces.find((trace) => trace.primary))
         ?? state.effector;
 };
 
@@ -662,33 +649,36 @@ export const mechanismTracePointAt = (
     traceId,
 );
 
+/** What the moving joints draw at `count` crank angles; an angle where the mechanism cannot close adds nothing. */
+export const collectPointTraces = (
+    config: MechanismConfig,
+    count: number,
+    angleAt: (index: number) => number,
+): { traces: MechanismPointTrace[], percentValid: number } => {
+    const definitions = traceDefinitions(config.type);
+    const traces = definitions.map(({ id, label, primary }): MechanismPointTrace => ({ id, label, points: [], primary: Boolean(primary) }));
+    const solve = linkageSolver(config);
+    let validCount = 0;
+
+    for (let i = 0; i < count; i++) {
+        const state = solve(angleAt(i));
+        if (!state.isValid) continue;
+        validCount++;
+        definitions.forEach(({ joint }, index) => {
+            const point = state[joint];
+            if (point && Number.isFinite(point.x) && Number.isFinite(point.y)) traces[index].points.push(point);
+        });
+    }
+
+    const allTraces = traces.filter(trace => trace.points.length > 1);
+    if (allTraces.length && !allTraces.some(trace => trace.primary)) allTraces[allTraces.length - 1].primary = true;
+    return { traces: allTraces, percentValid: validCount / count };
+};
+
 /**
  * Physical traces shown in Foundry: moving joints/pins, not an arbitrary
  * coupler-effector curve. Keep generateCurvePoints as the optimizer/exporter
  * effector trace; use this helper for point-specific mechanism previews.
  */
-export const generateMechanismPointTraces = (config: MechanismConfig, resolution: number = 36): { traces: MechanismPointTrace[], percentValid: number } => {
-    const traces = new Map<string, MechanismPointTrace>();
-    let validCount = 0;
-    let loops = 1;
-    if (config.type === '5bar' || config.type === '6bar' || config.type === 'planetary_gear') loops = 8;
-    const res = resolution * loops;
-
-    for (let i = 0; i < res; i++) {
-        const angle = (i / resolution) * 2 * Math.PI;
-        const state = calculateLinkage(config, angle);
-        if (!state.isValid) continue;
-        validCount++;
-        mechanismTraceDefinitionsForState(config.type, state).forEach(def => {
-            if (!def.point || !Number.isFinite(def.point.x) || !Number.isFinite(def.point.y)) return;
-            const trace = traces.get(def.id) ?? { id: def.id, label: def.label, points: [], primary: Boolean(def.primary) };
-            trace.primary = trace.primary || Boolean(def.primary);
-            trace.points.push(def.point);
-            traces.set(def.id, trace);
-        });
-    }
-
-    const allTraces = [...traces.values()].filter(trace => trace.points.length > 1);
-    if (allTraces.length && !allTraces.some(trace => trace.primary)) allTraces[allTraces.length - 1].primary = true;
-    return { traces: allTraces, percentValid: validCount / res };
-};
+export const generateMechanismPointTraces = (config: MechanismConfig, resolution: number = 36): { traces: MechanismPointTrace[], percentValid: number } =>
+    collectPointTraces(config, resolution * sampledTurns(config.type), index => (index / resolution) * 2 * Math.PI);

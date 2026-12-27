@@ -1,7 +1,7 @@
 import type { MechanismConfig } from '../types';
 import { SCENE_PX_PER_MM } from './coordinates';
 import { fabricationLinkageSpecForSceneLength } from './fabricationStackModel';
-import { calculateLinkage, camProfileSmoothnessWarning } from './kinematics';
+import { camProfileSmoothnessWarning, linkageSolver } from './kinematics';
 import { REFERENCE_DEFAULTS } from './mechanismReference';
 
 export type FabricationFeasibleRange = {
@@ -41,9 +41,10 @@ export const sampleFeasibleRange = (mechanism: MechanismConfig, samples = 96): F
     const loops = mechanism.type === '5bar' || mechanism.type === '6bar' || mechanism.type === 'planetary_gear' ? 8 : 1;
     const baseSamples = Math.max(1, Math.round(samples));
     const totalSamples = baseSamples * loops;
+    const solve = linkageSolver(mechanism);
     for (let i = 0; i <= totalSamples; i++) {
         const angle = (i / totalSamples) * Math.PI * 2;
-        validSamples[i] = calculateLinkage(mechanism, angle).isValid;
+        validSamples[i] = solve(angle).isValid;
         if (validSamples[i]) valid++;
     }
     const intervals: Array<{ startDeg: number; endDeg: number }> = [];

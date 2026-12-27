@@ -1,7 +1,6 @@
 import type { MechanismConfig } from '../types';
 import {
-  calculateLinkage,
-  mechanismTraceDefinitionsForState,
+  collectPointTraces,
   planetaryCarrierOutputRatio,
   planetaryPlanetSpinRatio,
   type MechanismPointTrace,
@@ -90,45 +89,15 @@ export const generateFoundryPlaybackPointTraces = (
   resolution = 36,
 ): { traces: MechanismPointTrace[]; percentValid: number } => {
   const samplesPerCycle = Math.max(1, Math.floor(resolution));
-  const loops = foundryPlaybackTraceLoops(mechanism);
-  const totalSamples = samplesPerCycle * loops;
-  const traces = new Map<string, MechanismPointTrace>();
-  let validCount = 0;
-
-  for (let i = 0; i < totalSamples; i += 1) {
-    const playbackPhaseRad = (i / samplesPerCycle) * Math.PI * 2;
-    const inputAngleRad = foundryPlaybackPhaseToInputAngle(
-      mechanism,
-      playbackPhaseRad,
-    );
-    const state = calculateLinkage(mechanism, inputAngleRad);
-    if (!state.isValid) continue;
-    validCount += 1;
-    mechanismTraceDefinitionsForState(mechanism.type, state).forEach((def) => {
-      if (
-        !def.point ||
-        !Number.isFinite(def.point.x) ||
-        !Number.isFinite(def.point.y)
-      )
-        return;
-      const trace = traces.get(def.id) ?? {
-        id: def.id,
-        label: def.label,
-        points: [],
-        primary: Boolean(def.primary),
-      };
-      trace.primary = trace.primary || Boolean(def.primary);
-      trace.points.push(def.point);
-      traces.set(def.id, trace);
-    });
-  }
-
-  const allTraces = [...traces.values()].filter(
-    (trace) => trace.points.length > 1,
+  return collectPointTraces(
+    mechanism,
+    samplesPerCycle * foundryPlaybackTraceLoops(mechanism),
+    (index) =>
+      foundryPlaybackPhaseToInputAngle(
+        mechanism,
+        (index / samplesPerCycle) * Math.PI * 2,
+      ),
   );
-  if (allTraces.length && !allTraces.some((trace) => trace.primary))
-    allTraces[allTraces.length - 1].primary = true;
-  return { traces: allTraces, percentValid: validCount / totalSamples };
 };
 
 export const primaryFoundryPlaybackPath = (
