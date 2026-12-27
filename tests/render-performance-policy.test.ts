@@ -31,7 +31,7 @@ assert.deepEqual(
   {
     pixelRatioCap: 0.5,
     antialias: false,
-    targetFramesPerSecond: 40,
+    targetFramesPerSecond: 60,
     overlayQuality: 'balanced',
     partTopology: {
       bevelEnabled: false,
@@ -72,6 +72,9 @@ assert.deepEqual(
   },
   'High raises resolution and unlocks the full overlay tier; cadence, MSAA, scene detail, media, and cache budgets stay at balanced levels',
 );
+
+assert.deepEqual(policies.map(policy => policy.stillPixelRatioCap), [1, 1, 2],
+  'every preset draws a picture that stands still at the resolution of a school screen or better');
 
 const effectiveRatio = (
   policy: typeof balanced,

@@ -189,9 +189,7 @@ export const rendererEffectivePixelRatio = (
   viewport: { width: number; height: number },
   requestedPixelRatioCap = policy.pixelRatioCap,
 ) => effectiveRenderPixelRatio({
-  policy: {
-    pixelRatioCap: Math.min(policy.pixelRatioCap, requestedPixelRatioCap),
-  },
+  policy: { pixelRatioCap: requestedPixelRatioCap },
   devicePixelRatio:
     typeof window === "undefined" ? 1 : window.devicePixelRatio || 1,
   viewportWidth: viewport.width,

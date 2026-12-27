@@ -8,8 +8,10 @@ import {
   SLOW_PREVIEW_WINDOWS_AT_LOWEST,
   acquireAdaptiveTopologyBuildLease,
   createAdaptiveHighResolutionController,
+  currentPixelRatioCap,
   shouldRecordAdaptiveSubmission,
 } from "../runtime/render/adaptiveHighResolutionController";
+import { resolveRenderPerformancePolicy } from "../utils/renderPerformancePolicy";
 
 const submitIntervals = (
   controller: ReturnType<typeof createAdaptiveHighResolutionController>,
@@ -170,6 +172,29 @@ sharedTimers.flush();
 assert.equal(sharedOwners.snapshot().requestedCap, 1.25, "after the delay the ladder resolution returns");
 assert.equal(sharedOwners.snapshot().interactionFloor, false, "the drag floor is cleared");
 assert.equal(sharedNotifications.at(-1), 1.25, "renderers are told to sharpen again");
+
+// A picture that stands still is drawn once, so it gets every pixel; motion gets what the computer can move.
+const restTimers = manualTimers();
+const rest = createAdaptiveHighResolutionController(restTimers.timers);
+rest.setAvailableCap(1.5);
+const high = resolveRenderPerformancePolicy('high');
+const fast = resolveRenderPerformancePolicy('fast');
+const caps = () => [currentPixelRatioCap(high, rest.snapshot()), currentPixelRatioCap(fast, rest.snapshot())];
+let restResizes = 0;
+rest.subscribe(() => { restResizes += 1; });
+assert.deepEqual(caps(), [1.5, 1], 'a still picture uses the whole screen resolution, in Fast at most 1');
+const player = {};
+rest.setPlaybackActive(player, true);
+assert.deepEqual(caps(), [1, fast.pixelRatioCap], 'playback starts at the preset resolution');
+rest.setGestureActive(player, true);
+rest.setGestureActive(player, false);
+restTimers.flush();
+assert.deepEqual(caps(), [1, fast.pixelRatioCap], 'the end of a drag does not sharpen a scene that still plays');
+rest.setPlaybackActive(player, false);
+assert.deepEqual(caps(), [1, fast.pixelRatioCap], 'Pause keeps the resolution for a moment');
+restTimers.flush();
+assert.deepEqual(caps(), [1.5, 1], 'and then the picture gets sharp');
+assert.equal(restResizes, 4, 'each change tells the renderers once: play, drag, end of the drag, rest');
 
 const slowGesture = createAdaptiveHighResolutionController();
 const slowGestureOwner = {};

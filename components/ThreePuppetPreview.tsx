@@ -20,7 +20,6 @@ import {
   type ThreePathGestureDraftVisual,
 } from './stages/path/threePathGestureDraftVisual';
 import {
-  HIGH_RESOLUTION_CADENCE_EARLY_TOLERANCE_MS,
   subscribeCadencedPlaybackSampler,
 } from '../runtime/playback/cadencedPlaybackSampler';
 import { scheduleIncrementalTopologyBuild } from '../runtime/render/incrementalTopologyBuild';
@@ -35,6 +34,7 @@ import {
 } from '../runtime/render/initialSceneResourceUpload';
 import {
   acquireAdaptiveTopologyBuildLease,
+  currentPixelRatioCap,
   highResolutionSessionController,
 } from '../runtime/render/adaptiveHighResolutionController';
 import {
@@ -1365,14 +1365,10 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       const width = Math.max(1, host.clientWidth);
       const height = Math.max(1, host.clientHeight);
       const viewportSize = { width, height };
-      if (renderPolicy.preset === 'high') {
-        highResolutionSessionController.setAvailableCap(
-          rendererEffectivePixelRatio(renderer, renderPolicy, viewportSize),
-        );
-      }
-      const requestedCap = renderPolicy.preset === 'high'
-        ? highResolutionSessionController.snapshot().requestedCap
-        : renderPolicy.pixelRatioCap;
+      highResolutionSessionController.setAvailableCap(
+        rendererEffectivePixelRatio(renderer, renderPolicy, viewportSize, renderPolicy.stillPixelRatioCap),
+      );
+      const requestedCap = currentPixelRatioCap(renderPolicy, highResolutionSessionController.snapshot());
       const effectiveDpr = resizeRendererToPerformancePolicy(
         renderer,
         renderPolicy,
@@ -1400,17 +1396,16 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     ro.observe(host);
     window.addEventListener('resize', resize);
     resize();
-    const unsubscribeAdaptive = renderPolicy.preset === 'high'
-      ? highResolutionSessionController.subscribe(() => {
-          if (!renderer.getContext().isContextLost()) resize();
-        })
-      : undefined;
+    const unsubscribeAdaptive = highResolutionSessionController.subscribe(() => {
+      if (!renderer.getContext().isContextLost()) resize();
+    });
 
     return () => {
+      rendererLease.keepPrograms();
       publishInitialSceneReady(false);
       unregisterCapture();
       ro.disconnect();
-      unsubscribeAdaptive?.();
+      unsubscribeAdaptive();
       rendererResizeRef.current = null;
       window.removeEventListener('resize', resize);
       if (renderFrameRef.current !== undefined) {
@@ -2545,18 +2540,18 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     if (renderPolicy.preset === 'high') {
       highResolutionSessionController.resetSubmissionWindow();
     }
+    const playbackOwner = {};
+    highResolutionSessionController.setPlaybackActive(playbackOwner, true);
     const unsubscribe = subscribeCadencedPlaybackSampler({
       clock: playbackClock,
       sample: (phase) => playbackSampleRef.current?.(phase),
       minFrameIntervalMs: renderPolicy.minRenderIntervalMs,
-      earlyToleranceMs: renderPolicy.preset === 'high'
-        ? HIGH_RESOLUTION_CADENCE_EARLY_TOLERANCE_MS
-        : 0,
       sampleInitial: false,
       apply: applyPreview,
     });
     return () => {
       unsubscribe();
+      highResolutionSessionController.setPlaybackActive(playbackOwner, false);
       if (renderPolicy.preset === 'high') {
         highResolutionSessionController.resetSubmissionWindow();
       }

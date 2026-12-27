@@ -69,10 +69,7 @@ import {
 } from "../../../utils/foundryCamera";
 import type { MechanismPreviewSimulation } from "../../../utils/mechanismPreview";
 import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
-import {
-  HIGH_RESOLUTION_CADENCE_EARLY_TOLERANCE_MS,
-  subscribeCadencedPlaybackSampler,
-} from "../../../runtime/playback/cadencedPlaybackSampler";
+import { subscribeCadencedPlaybackSampler } from "../../../runtime/playback/cadencedPlaybackSampler";
 import { scheduleIncrementalTopologyBuild } from "../../../runtime/render/incrementalTopologyBuild";
 import {
   createKeyedInitialTopologySettlement,
@@ -83,6 +80,7 @@ import {
   type KeyedInitialTopologySettlement,
 } from "../../../runtime/render/initialSceneSettlement";
 import {
+  currentPixelRatioCap,
   highResolutionSessionController,
   shouldRecordAdaptiveSubmission,
 } from "../../../runtime/render/adaptiveHighResolutionController";
@@ -1948,14 +1946,10 @@ export const ThreeFoundryPreview = ({
         onProjectionSizeChange({ width, height });
       }
       const viewportSize = { width, height };
-      if (renderPolicy.preset === "high") {
-        highResolutionSessionController.setAvailableCap(
-          rendererEffectivePixelRatio(renderer, renderPolicy, viewportSize),
-        );
-      }
-      const requestedCap = renderPolicy.preset === "high"
-        ? highResolutionSessionController.snapshot().requestedCap
-        : renderPolicy.pixelRatioCap;
+      highResolutionSessionController.setAvailableCap(
+        rendererEffectivePixelRatio(renderer, renderPolicy, viewportSize, renderPolicy.stillPixelRatioCap),
+      );
+      const requestedCap = currentPixelRatioCap(renderPolicy, highResolutionSessionController.snapshot());
       const effectiveDpr = resizeRendererToPerformancePolicy(
         renderer,
         renderPolicy,
@@ -1980,11 +1974,9 @@ export const ThreeFoundryPreview = ({
     };
     rendererResizeRef.current = resize;
     resize();
-    const unsubscribeAdaptive = renderPolicy.preset === "high"
-      ? highResolutionSessionController.subscribe(() => {
-          if (!renderer.getContext().isContextLost()) resize();
-        })
-      : undefined;
+    const unsubscribeAdaptive = highResolutionSessionController.subscribe(() => {
+      if (!renderer.getContext().isContextLost()) resize();
+    });
     const ro = new ResizeObserver(resize);
     ro.observe(host);
     window.addEventListener("resize", resize);
@@ -2029,7 +2021,7 @@ export const ThreeFoundryPreview = ({
       unregisterCapture();
       initialShaderSettlementActiveRef.current = false;
       ro.disconnect();
-      unsubscribeAdaptive?.();
+      unsubscribeAdaptive();
       cancelInitialTopologySettlement();
       publishInitialTopologyReady(false);
       rendererResizeRef.current = null;
@@ -2690,13 +2682,12 @@ export const ThreeFoundryPreview = ({
     if (renderPolicy.preset === "high") {
       highResolutionSessionController.resetSubmissionWindow();
     }
+    const playbackOwner = {};
+    highResolutionSessionController.setPlaybackActive(playbackOwner, true);
     const unsubscribe = subscribeCadencedPlaybackSampler({
       clock: playbackClock,
       sample: (phase) => playbackSampleRef.current?.(phase),
       minFrameIntervalMs: playbackMinFrameIntervalMs,
-      earlyToleranceMs: renderPolicy.preset === "high"
-        ? HIGH_RESOLUTION_CADENCE_EARLY_TOLERANCE_MS
-        : 0,
       sampleInitial: false,
       apply: (frame) =>
         renderDynamicRef.current?.({
@@ -2706,6 +2697,7 @@ export const ThreeFoundryPreview = ({
     });
     return () => {
       unsubscribe();
+      highResolutionSessionController.setPlaybackActive(playbackOwner, false);
       if (renderPolicy.preset === "high") {
         highResolutionSessionController.resetSubmissionWindow();
       }

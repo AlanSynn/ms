@@ -1,10 +1,7 @@
 import { strict as assert } from 'node:assert';
 
 import type { PlaybackClockFrame } from '../runtime/playback/externalPlaybackClock';
-import {
-  HIGH_RESOLUTION_CADENCE_EARLY_TOLERANCE_MS,
-  subscribeCadencedPlaybackSampler,
-} from '../runtime/playback/cadencedPlaybackSampler';
+import { subscribeCadencedPlaybackSampler } from '../runtime/playback/cadencedPlaybackSampler';
 
 let phase = 0;
 let listener: ((frame: PlaybackClockFrame) => void) | undefined;
@@ -125,7 +122,6 @@ const toleranceSamples: number[] = [];
 const unsubscribeTolerance = subscribeCadencedPlaybackSampler({
   clock,
   minFrameIntervalMs: 25,
-  earlyToleranceMs: HIGH_RESOLUTION_CADENCE_EARLY_TOLERANCE_MS,
   sampleInitial: false,
   sample: (nextPhase) => nextPhase,
   apply: (nextPhase) => toleranceSamples.push(nextPhase),
@@ -141,7 +137,7 @@ toleranceListener({
 assert.deepEqual(
   toleranceSamples,
   [3],
-  'High probation accepts a clock tick no more than 1ms before its 25ms cadence boundary',
+  'the sampler accepts a clock tick no more than 1ms before its 25ms cadence boundary',
 );
 toleranceListener({
   elapsedMs: 23,
@@ -167,5 +163,38 @@ assert.deepEqual(
 );
 unsubscribeTolerance();
 assert.equal(listener, undefined, 'tolerant sampler releases its clock listener');
+
+// A computer that needs more than half of the interval for a frame draws every second one, evenly.
+let frameCostMs = 3;
+let clockMs = 0;
+let drawn: number[] = [];
+const unsubscribeLoad = subscribeCadencedPlaybackSampler({
+  clock,
+  minFrameIntervalMs: 1000 / 60,
+  sampleInitial: false,
+  now: () => clockMs,
+  sample: (nextPhase) => nextPhase,
+  apply: (_phase, time) => { drawn.push(time); clockMs += frameCostMs; },
+});
+const loadListener = listener as unknown as (frame: PlaybackClockFrame) => void;
+let displayTime = 0;
+const play = (frames: number) => {
+  drawn = [];
+  for (let index = 0; index < frames; index += 1) {
+    displayTime += 1000 / 60 + (index % 2 ? 0.3 : -0.3);
+    phase += 0.01;
+    loadListener({ elapsedMs: 16, phase, time: displayTime, phaseChanged: true });
+  }
+  return drawn.length;
+};
+assert.equal(play(60), 60, 'a fast computer draws every frame of a 60 Hz display, although they arrive unevenly');
+frameCostMs = 12;
+play(30);
+assert.equal(play(60), 30, 'a slow one draws every second frame');
+assert(drawn.slice(1).every((time, index) => Math.abs(time - drawn[index] - 1000 / 30) < 1), 'and never skips two');
+frameCostMs = 3;
+play(60);
+assert.equal(play(60), 60, 'the full rate comes back when frames are cheap again');
+unsubscribeLoad();
 
 console.log('cadenced playback sampler contract ok');

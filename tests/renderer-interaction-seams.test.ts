@@ -161,17 +161,6 @@ assert(
     puppet.includes("disposeObject(runtime.mesh, false);"),
   "Puppet cold topology splits the first retained part and disposes a cancelled partial generation without publishing its identity",
 );
-for (const [name, text] of [
-  ["Puppet", puppet],
-  ["Foundry", foundry],
-] as const) {
-  assert(
-    text.includes("earlyToleranceMs: renderPolicy.preset ===") &&
-      text.includes("HIGH_RESOLUTION_CADENCE_EARLY_TOLERANCE_MS"),
-    `${name} opts only High playback into the bounded cadence-boundary tolerance`,
-  );
-}
-
 assert(
   puppet.includes("transientCamera.update") && !puppet.includes("setCameraOrbit({ yaw: start.yaw"),
   "Puppet pointermove no longer commits orbit state through React",

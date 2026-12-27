@@ -4003,12 +4003,12 @@ assert(
   optionsText.includes('<option value="high">High</option>') &&
   threePreviewText.includes('resolveRenderPerformancePolicy') &&
   threePreviewText.includes('resizeRendererToPerformancePolicy(') &&
-  threePreviewText.includes('highResolutionSessionController.snapshot().requestedCap') &&
+  threePreviewText.includes('currentPixelRatioCap(renderPolicy, highResolutionSessionController.snapshot())') &&
   threePreviewText.includes("window.addEventListener('resize', resize)") &&
   threePreviewText.includes("window.removeEventListener('resize', resize)") &&
   threeFoundryPreviewText.includes('resolveRenderPerformancePolicy') &&
   threeFoundryPreviewText.includes('resizeRendererToPerformancePolicy(') &&
-  threeFoundryPreviewText.includes('highResolutionSessionController.snapshot().requestedCap') &&
+  threeFoundryPreviewText.includes('currentPixelRatioCap(renderPolicy, highResolutionSessionController.snapshot())') &&
   threeFoundryPreviewText.includes('window.addEventListener("resize", resize)') &&
   threeFoundryPreviewText.includes('window.removeEventListener("resize", resize)'),
   'Options exposes the persisted adaptive High resolution preset and both Three viewer engines apply its bounded DPR without User-Agent branching',
