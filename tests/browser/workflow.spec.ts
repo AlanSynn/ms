@@ -3608,17 +3608,21 @@ test('Design Fit runs in a disposable worker without blocking its next paint', a
   await expect(fit).toHaveAttribute('data-optimizer-worker', 'on-demand');
   expect(optimizerWorkerRequests, 'Design entry starts no optimizer worker').toEqual([]);
   expect(optimizerJobRequests, 'Design starts no optimizer job before explicit Fit').toEqual([]);
-  const nextPaintMs = await fit.evaluate((button: HTMLButtonElement) =>
-    new Promise<number>((resolve) => {
+  // The page itself reads the busy state: a short fit is over before a check from outside arrives.
+  const nextPaint = await fit.evaluate((button: HTMLButtonElement) =>
+    new Promise<{ ms: number; busy: string | null }>((resolve) => {
       const started = performance.now();
       button.addEventListener('click', () => {
-        requestAnimationFrame(() => resolve(performance.now() - started));
+        requestAnimationFrame(() => resolve({
+          ms: performance.now() - started,
+          busy: button.getAttribute('aria-busy'),
+        }));
       }, { once: true });
       button.click();
     }),
   );
-  expect(nextPaintMs, 'Fit click yields a painted busy state promptly').toBeLessThan(100);
-  await expect(fit).toHaveAttribute('aria-busy', 'true');
+  expect(nextPaint.ms, 'Fit click yields a painted busy state promptly').toBeLessThan(100);
+  expect(nextPaint.busy).toBe('true');
   await expect.poll(() => optimizerJobRequests.length, {
     message: 'explicit Fit loads the heavy optimizer job in its dedicated worker',
   }).toBeGreaterThan(0);
