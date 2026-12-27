@@ -2242,7 +2242,7 @@ assert(entrySpec.includes("CHROMEBOOK_ENTRY_SAMPLES") && entrySpec.includes("val
 assert(
   entrySpec.includes("interactiveReadyMs") &&
     entrySpec.includes("character-part-list") &&
-    entrySpec.includes("waitForCharacterRendererBoundary") &&
+    entrySpec.includes("CHARACTER_READY") &&
     entrySpec.includes("data-three-renderer-status") &&
     entrySpec.includes("data-three-topology-ready") &&
     entrySpec.includes("data-three-pending-initial-scene-resources") &&
