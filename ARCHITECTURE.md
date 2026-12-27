@@ -44,6 +44,7 @@ cannot disagree:
 | a way to bring in a picture | through `runtime/import/importedPicture.ts`, which removes place, date and camera |
 | something in the class space | `shared/classProtocol.ts`, `workers/class/` with a new migration, and `docs/class-space.md`. If it keeps something new: `class/policies.ts`, `class/schools.ts` and `TEACHER_TERMS_VERSION` |
 | a page of the class site | also its rule in `deploy/class/headers` |
+| a material, or shadows, reflections and the like in 3D | `leanThree` in `vite.config.ts`. The build leaves out the parts of three.js that the app does not use, and stops at a material without a shader |
 | a note in What's new | `docs/student-support.md` |
 | a unit test | its name in `scripts/run-unit-tests.mjs`, and in `test:contracts` in `package.json` if every pull request should run it |
 | a mechanism | see below |

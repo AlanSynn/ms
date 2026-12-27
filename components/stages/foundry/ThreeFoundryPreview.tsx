@@ -1954,7 +1954,7 @@ export const ThreeFoundryPreview = ({
       stateRef.current.dataset.threeAutomataPaths = JSON.stringify(
         automataRoot?.children.filter(object => object.visible && object.name.startsWith("foundry-automata-path-"))
           .map(object => {
-            const line = object as THREE.Line<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+            const line = object as THREE.Line<THREE.BufferGeometry, THREE.LineBasicMaterial>;
             const points = line.geometry.getAttribute("position");
             return { id: line.name.slice("foundry-automata-path-".length), points: points.count,
               color: line.material.color.getHexString(), opacity: line.material.opacity };

@@ -1,6 +1,6 @@
 import path from 'path';
 import { execSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { defineConfig, normalizePath, type Plugin, type Rolldown } from 'vite';
 import react from '@vitejs/plugin-react';
 import { transform } from 'esbuild';
@@ -167,6 +167,70 @@ const compileAhead = (): Plugin => ({
   },
 });
 
+// three.js can do far more than we ask of it, and every student downloads it before the first guide. We draw flat and
+// matt plates and lines, without shadows, reflections or virtual reality. Without those parts, and without the shaders of
+// all other materials, it is 111 KB instead of 142. Using more than that ends in an error, from the build for a material and
+// from the part itself otherwise.
+const leanThree = (): Plugin => {
+  const SHADERS: Record<string, string> = {
+    MeshBasicMaterial: 'meshbasic', LineBasicMaterial: 'meshbasic', MeshLambertMaterial: 'meshlambert', LineDashedMaterial: 'linedashed',
+  };
+  // The renderer makes one of each and asks it for every picture, so something has to stand there.
+  const missing = `() => { throw new Error('The build leaves this part of three.js out (leanThree in vite.config.ts).'); }`;
+  const LEFT_OUT: Record<string, string> = {
+    'renderers/webxr/WebXRManager.js': `export function WebXRManager() {
+      return { enabled: false, isPresenting: false, addEventListener() {}, removeEventListener() {}, setAnimationLoop() {}, getEnvironmentBlendMode() {}, dispose() {} };
+    }`,
+    'renderers/webgl/WebGLShadowMap.js': `const missing = ${missing}; export function WebGLShadowMap() { return { enabled: false, render() { if (this.enabled) missing(); } }; }`,
+    'renderers/webgl/WebGLEnvironments.js': `const missing = ${missing}; export function WebGLEnvironments() { return { get: (texture) => texture ? missing() : null, dispose() {} }; }`,
+    'renderers/webgl/WebGLUniformsGroups.js': `const missing = ${missing}; export function WebGLUniformsGroups() { return { bind: missing, update: missing, dispose() {} }; }`,
+    'renderers/webgl/WebGLOutput.js': `const missing = ${missing}; export function WebGLOutput() { missing(); }`,
+    // Every lit material gets this table, and only the physically based ones read it.
+    'renderers/shaders/DFGLUTData.js': 'export const getDFGLUT = () => null;',
+  };
+  const source = normalizePath(realpathSync(path.resolve(__dirname, 'node_modules/three/src')));
+  const read = (file: string) => readFileSync(`${source}/${file}`, 'utf8');
+  const chunk = (name: string) => `renderers/shaders/ShaderChunk/${name}.glsl.js`;
+  const shaders = new Set<string>();
+  const need = (file: string) => {
+    if (shaders.has(file)) return;
+    shaders.add(file);
+    for (const [, name] of read(file).matchAll(/#include <(\w+)>/g)) need(chunk(name));
+  };
+  const replaced = new Set<string>();
+  return {
+    name: 'motioncraft-lean-three',
+    apply: 'build',
+    enforce: 'pre',
+    buildStart() {
+      for (const name of Object.values(SHADERS)) need(`renderers/shaders/ShaderLib/${name}.glsl.js`);
+      for (const [, name] of read('renderers/webgl/WebGLProgram.js').matchAll(/ShaderChunk\[ '(\w+)' \]/g)) need(chunk(name));
+    },
+    resolveId: (id) => id === 'three' ? `${source}/Three.js` : undefined,
+    load(id) {
+      if (!id.startsWith(`${source}/`)) return;
+      const file = id.slice(source.length + 1);
+      if (file in LEFT_OUT) {
+        replaced.add(file);
+        return LEFT_OUT[file];
+      }
+      if (!file.endsWith('.glsl.js')) return;
+      return read(file).replace(/\/\* glsl \*\/\s*`([\s\S]*?)`/g, (_match, shader: string) => JSON.stringify(shaders.has(file)
+        ? shader.replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '').replace(/^\s+/gm, '') : ''));
+    },
+    transform(code, id) {
+      if (/[\\/]node_modules[\\/]/.test(id)) return;
+      for (const [, material] of code.matchAll(/\bTHREE\.(\w+Material)\b/g)) {
+        if (!(material in SHADERS)) this.error(`The build has no shader for ${material}. Add it to SHADERS in vite.config.ts (leanThree).`);
+      }
+    },
+    buildEnd(error) {
+      const lost = Object.keys(LEFT_OUT).filter(file => !replaced.has(file));
+      if (!error && lost.length) this.error(`three.js no longer loads ${lost.join(', ')}. Look at leanThree in vite.config.ts.`);
+    },
+  };
+};
+
 // Which file a module goes into. Left alone, the bundler gives each set of modules that the same parts share
 // its own small file: 15 for the start and 27 more for the first guide. Every file costs a request, and behind a
 // school proxy that speaks only HTTP/1.1 every six cost a round trip.
@@ -286,6 +350,7 @@ export default defineConfig(() => {
       react(),
       siteLayout(),
       arriveFirst(),
+      leanThree(),
       startPage(),
       compileAhead(),
     ],
