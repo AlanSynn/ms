@@ -1766,6 +1766,11 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await expect.poll(async () => Number(await assemblyWorkbench.getAttribute('data-progress')), { message: 'shared player animates the active assembly step' }).toBeGreaterThan(0);
   const pauseAssembly = sharedAssemblyPlayer.getByRole('button', { name: 'Pause' });
   await clickOptionalButton(pauseAssembly, 'Assembly Pause');
+  await expect.poll(() => page.getByTestId('assembly-visual-progress').evaluate(track => {
+    const { left, width } = track.getBoundingClientRect();
+    const filled = 100 * (track.firstElementChild!.getBoundingClientRect().right - left) / width;
+    return Math.abs(filled - Number(track.closest('section')!.dataset.progress));
+  }), { message: 'the progress bar stands where the step was paused' }).toBeLessThan(1);
   await sharedAssemblyPlayer.getByRole('button', { name: 'Start over' }).click();
   await expect(page.getByLabel('Assembly scrubber')).toHaveValue('0');
   await expect.poll(async () => Number(await assemblyWorkbench.getAttribute('data-progress')), { message: 'shared player start-over resets assembly progress' }).toBe(0);

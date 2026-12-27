@@ -16,6 +16,12 @@ const frameBoardText = (frame: AssemblySceneFrameModel) =>
 /** The fill is as wide as its track and slides in: a move then needs no new layout of the page. */
 const fillPlace = (progress: number) => `translateX(${(progress - 1) * 100}%)`;
 
+/**
+ * How often playback sends the fill on. It glides there by a transition (index.html): moved by script in every
+ * frame, it makes the browser list the layers of the whole page again each time.
+ */
+const FILL_INTERVAL_MS = 100;
+
 export const AssemblySceneFrame = ({
   frame,
   playbackClock,
@@ -27,15 +33,23 @@ export const AssemblySceneFrame = ({
   const fillRef = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (!playbackClock) return;
-    const update = (phase: number) => {
-      const progress = (((phase / (Math.PI * 2)) % 1) + 1) % 1;
+    let sentAt = -Infinity;
+    let sentFrom = 0;
+    const sendFill = (playing: boolean) => {
+      const progress = playbackClock.getPhase() / (Math.PI * 2);
+      // It goes on as far as in the last interval, so it arrives together with the step.
+      const next = playing && progress > sentFrom ? Math.min(1, 2 * progress - sentFrom) : progress;
+      sentFrom = progress;
       rootRef.current?.setAttribute("data-progress", String(Math.round(progress * 100)));
-      if (fillRef.current) fillRef.current.style.transform = fillPlace(progress);
+      if (fillRef.current) fillRef.current.style.transform = fillPlace(next);
     };
-    update(playbackClock.getPhase());
-    const stopFollowing = playbackClock.subscribe((clockFrame) => update(clockFrame.phase));
-    const stopWatching = playbackClock.subscribeRunning((running) =>
-      fillRef.current?.classList.toggle("is-playing", running));
+    const stopFollowing = playbackClock.subscribe(({ elapsedMs, time }) => {
+      const playing = elapsedMs > 0;
+      if (playing && time - sentAt < FILL_INTERVAL_MS) return;
+      sentAt = time;
+      sendFill(playing);
+    });
+    const stopWatching = playbackClock.subscribeRunning(() => sendFill(false));
     return () => {
       stopFollowing();
       stopWatching();
