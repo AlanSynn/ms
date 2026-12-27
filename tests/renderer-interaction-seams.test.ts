@@ -23,7 +23,7 @@ const foundryRenderLayers = source("components/stages/foundry/foundryThreeRender
 const rendererPerformanceBrowser = source("tests/browser/renderer-performance.spec.ts");
 
 assert(
-  router.includes('import { CharacterSelection } from "./stages/character/CharacterSelection"'),
+  /^import \{[^}]*\bCharacterSelection\b[^}]*\} from "\.\/stages\/character\/CharacterSelection"/m.test(router),
   "the mandatory Character shell is available without a first-click chunk parse",
 );
 assert(

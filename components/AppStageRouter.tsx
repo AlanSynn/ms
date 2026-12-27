@@ -22,6 +22,7 @@ import type {
 } from "../types";
 import type { ClassroomLessonTemplate } from "../utils/project";
 import type { PlaybackClock } from "../runtime/playback/externalPlaybackClock";
+import { loadQuietly } from "../runtime/onDemand";
 import type { CharacterImportProgressStore } from "../runtime/import/characterImportProgressStore";
 import type { MechanismUpdateCallbacks } from "../hooks/useAppMechanismActions";
 import {
@@ -34,7 +35,8 @@ import {
   resolvePathStage,
   useAdjacentClassroomStagePreload,
 } from "./classroomStageModules";
-import { CharacterSelection } from "./stages/character/CharacterSelection";
+import { preloadThreePuppetPreview } from "./DeferredThreePuppetPreview";
+import { CharacterSelection, preloadCharacterStage } from "./stages/character/CharacterSelection";
 import type { AppCommandHandlerMap } from "../utils/appCommands";
 import type { FoundryCamera } from "../utils/foundryCamera";
 import type { BrowserRecoveryCandidate, ProjectBackupStatus } from "../runtime/persistence/projectDecisionBoundary";
@@ -226,6 +228,9 @@ export const AppStageRouter = ({
     suspendStageContent,
   );
   useAdjacentClassroomStagePreload(mountedStage, suspendStageContent);
+  // While the first dialogs are open, the student reads and the connection rests. Whatever is chosen there opens the
+  // character in 3D, which is more code than the whole start.
+  useEffect(() => suspendStageContent ? loadQuietly([preloadThreePuppetPreview, preloadCharacterStage]) : undefined, [suspendStageContent]);
 
   return <div
     id="workspace"

@@ -42,6 +42,8 @@ const CharacterImportReviewBoundary = part(async () => (await import("./Characte
 const CharacterImportStatusDock = part(async () => (await import("./CharacterImportOverlays")).CharacterImportStatusDock, { appears: () => true });
 const CharacterSetupPanel = part(async () => (await import("./CharacterSetupPanel")).CharacterSetupPanel);
 const SceneObjectInspector = part(async () => (await import("./SceneObjectInspector")).SceneObjectInspector);
+/** What this step shows as soon as it opens. */
+export const preloadCharacterStage = () => Promise.all([CharacterSetupPanel, CharacterImportReviewBoundary, CharacterImportStatusDock].map((each) => each.preload()));
 
 const CharacterInspectorPlaceholder = ({
   name,

@@ -115,6 +115,7 @@ export const AppWorkspaceShell = ({
 }: AppWorkspaceShellProps) => {
   const stageMeta = STAGES.find((item) => item.id === stage);
   const playerDock: ReactNode = stageRouterProps.playerDock;
+  const beforeFirstStage = booting || showGettingStarted || support.startupAnnouncement;
 
   useEffect(() => {
     if (stage !== "path" || showTracking) return;
@@ -202,14 +203,14 @@ export const AppWorkspaceShell = ({
           <AppStageRouter
             {...stageRouterProps}
             playerDock={playerDock}
-            suspendStageContent={booting || showGettingStarted || support.startupAnnouncement}
+            suspendStageContent={beforeFirstStage}
           />
           <div className="app-bottom-bar">
             <WorkflowStatusStrip {...workflowStatus} />
             <footer className="status-bar" data-testid="status-bar">
               <span role="status">{commandStatus}</span>
               {__MOTIONCRAFT_CLASS_SPACE__ && <ClassSlot name="status" />}
-              {project.settings.performancePreset === "high" && (
+              {project.settings.performancePreset === "high" && !beforeFirstStage && (
                 <Suspense fallback={null}>
                   <SlowPreviewNotice onUseFast={onUseFastPreview} onStatus={onCommandStatus} />
                 </Suspense>
