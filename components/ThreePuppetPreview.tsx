@@ -1122,10 +1122,11 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     const camera = cameraRef.current;
     const renderer = rendererRef.current;
     if (!scene || !camera || !renderer) return;
-    renderer.render(scene, camera);
+    // This can lower the resolution of a slow computer, which empties the canvas. So it comes before the picture.
     if (trackSubmissionInterval && renderPolicy.preset === 'high') {
       highResolutionSessionController.recordSubmission(performance.now());
     }
+    renderer.render(scene, camera);
     if (E2E_DIAGNOSTICS && stateRef.current) {
       renderSubmissionCountRef.current += 1;
       const screenTargets = roundedScreenTargets(collectViewerScreenTargets(true));
