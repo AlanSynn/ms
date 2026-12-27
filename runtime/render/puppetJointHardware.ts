@@ -55,7 +55,7 @@ export const createHingeCoreGeometry = () => {
 };
 
 /** The ink ring and white halo around the core, as one flat vertex-colored annulus. */
-export const createHingeRingGeometry = (segments = 48) => {
+export const createHingeRingGeometry = (segments = 32) => {
   const positions: number[] = [];
   const colors: number[] = [];
   const indices: number[] = [];
@@ -261,13 +261,13 @@ export const puppetJointIdForInstance = (
  * The white ring that marks a cut hole, `tube` thick around `radius`. A ring never turns on screen even when its part
  * does, so its light can be part of its vertex colors.
  */
-export const createCutRingGeometry = (radius: number, tube: number, segments = 28) => {
+export const createCutRingGeometry = (radius: number, tube: number, segments = 20) => {
   const paper = new THREE.Color('#f8fafc');
   const positions: number[] = [];
   const colors: number[] = [];
   const indices: number[] = [];
-  // Four loops make a square bar on its edge: the outer rim, the crest, the inner rim, and the underside.
-  for (const [out, height] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+  // The outer rim, the crest and the inner rim. The underside faces the plate, and a character has 50 to 100 rings.
+  for (const [out, height] of [[1, 0], [0, 1], [-1, 0]]) {
     for (let index = 0; index <= segments; index += 1) {
       const angle = (index / segments) * Math.PI * 2;
       const normal = new THREE.Vector3(Math.cos(angle) * out, Math.sin(angle) * out, height);
@@ -275,12 +275,10 @@ export const createCutRingGeometry = (radius: number, tube: number, segments = 2
       colors.push(...colorInPuppetLight(paper, normal).toArray());
     }
   }
-  for (let loop = 0; loop < 4; loop += 1) {
-    for (let index = 0; index < segments; index += 1) {
-      const from = loop * (segments + 1) + index;
-      const to = ((loop + 1) % 4) * (segments + 1) + index;
-      indices.push(from, from + 1, to, from + 1, to + 1, to);
-    }
+  for (let from = 0; from < 2 * (segments + 1); from += 1) {
+    if (from % (segments + 1) === segments) continue;
+    const to = from + segments + 1;
+    indices.push(from, from + 1, to, from + 1, to + 1, to);
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
