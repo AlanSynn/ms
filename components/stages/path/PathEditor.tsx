@@ -171,23 +171,19 @@ export const PathEditor = ({
       force,
     );
   };
-  const appendFreePoint = (point: Point, seed = false) => {
+  const appendFreePoint = (point: Point, time: number, seed = false) => {
     if (seed) setClearedPath(null);
     const next = addDrawSamplePoint(
       freeDraftRef.current,
       point,
-      performance.now(),
+      time,
       seed,
     );
     if (next === freeDraftRef.current) return;
     freeDraftRef.current = next;
-    publishPathDraft(
-      next.map(({ x, y }) => ({ x, y })),
-      null,
-      seed,
-    );
+    publishPathDraft(next, null, seed);
   };
-  const onDrawPoint = (point: Point) => {
+  const onDrawPoint = (point: Point, time: number) => {
     if (!drawMode || pathLocked || gestureCancelledRef.current) return;
     if (!gestureIdentityRef.current) {
       gestureIdentityRef.current = capturePathGestureIdentity(project, targetKind, targetId, selectedPath);
@@ -197,7 +193,7 @@ export const PathEditor = ({
     if (seed) {
       setIsFreeDrawing(true);
     }
-    appendFreePoint(point, seed);
+    appendFreePoint(point, time, seed);
   };
   const updatePath = (updates: Partial<ProjectMotionPath>) =>
     selectedPath &&
@@ -251,7 +247,7 @@ export const PathEditor = ({
   const movePoint = (point: Point) => {
     if (!gestureMatches()) return;
     if (isFreeDrawing && !pathLocked) {
-      appendFreePoint(point);
+      appendFreePoint(point, performance.now());
       return;
     }
     if (dragPoint === null || !selectedPath || pathLocked)

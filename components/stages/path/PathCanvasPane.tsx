@@ -22,7 +22,7 @@ interface PathCanvasPaneProps {
   motionPaths: ProjectMotionPath[];
   selectedPath?: ProjectMotionPath;
   selectedPoint: number | null;
-  onDrawPoint: (point: Point) => void;
+  onDrawPoint: (point: Point, time: number) => void;
   onDrawEnd: () => void;
   onGestureCancel: () => void;
   onPathPointPick: (pathId: string, pointIndex: number) => void;

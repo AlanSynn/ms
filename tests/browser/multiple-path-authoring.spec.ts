@@ -176,6 +176,39 @@ for (const size of [{ width: 1366, height: 768 }, { width: 1280, height: 720 }])
   });
 }
 
+test('a quick curve keeps its shape when pictures take long', async ({ page }) => {
+  await start(page);
+  await openFile(page, projectFile(twoPaths()));
+  await enterPath(page);
+  await panel(page).getByRole('button', { name: 'Draw free path', exact: true }).click();
+  await expect(pathState(page)).toHaveAttribute('data-camera-preset', 'front');
+  const box = (await page.getByTestId('path-three-puppet-canvas').boundingBox())!;
+  const at = (turn: number) => [box.x + box.width / 2 + 90 * Math.cos(turn), box.y + box.height * 0.45 + 90 * Math.sin(turn)] as const;
+  await page.mouse.move(...at(0));
+  await page.mouse.down();
+  // While each picture takes 100 ms, the browser hands over a whole circle in a few events.
+  const slowPage = await page.evaluateHandle(() => {
+    let on = true;
+    const frame = () => {
+      for (const end = performance.now() + 100; performance.now() < end;);
+      if (on) requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+    return { stop: () => { on = false; } };
+  });
+  await Promise.all(Array.from({ length: 72 }, (_, index) => page.mouse.move(...at(((index + 1) / 72) * 2 * Math.PI))));
+  await page.mouse.up();
+  await slowPage.evaluate((slow) => slow.stop());
+  await expect(page.getByTestId('free-draw-status')).toContainText('Path ready');
+  const { project } = await save(page);
+  const { points } = project.paths[project.selectedPathId!];
+  const middle = (values: number[]) => (Math.min(...values) + Math.max(...values)) / 2;
+  const center = { x: middle(points.map(({ x }) => x)), y: middle(points.map(({ y }) => y)) };
+  const sides = points.slice(1).map((point, index) =>
+    Math.hypot((point.x + points[index].x) / 2 - center.x, (point.y + points[index].y) / 2 - center.y));
+  expect(Math.min(...sides) / Math.max(...sides), 'no side of the drawn circle cuts a corner').toBeGreaterThan(0.95);
+});
+
 test('unequal path durations retain the continuous timeline when paused after a full cycle', async ({ page }) => {
   await start(page);
   const fixture = twoPaths();

@@ -766,7 +766,8 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   initialLayers?: Partial<typeof DEFAULT_PUPPET_VIEWER_LAYERS>;
   assemblyOverlay?: PuppetAssemblyOverlay;
   drawMode?: boolean;
-  onDrawPoint?: (point: Point) => void;
+  /** `time` is when the finger was there, in the time of `performance.now()`. */
+  onDrawPoint?: (point: Point, time: number) => void;
   onDrawEnd?: () => void;
   onDrawCancel?: () => void;
   onSelectPathPoint?: (pathId: string, pointIndex: number) => void;
@@ -2786,7 +2787,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       setIsViewerDragging(true);
       event.preventDefault();
       event.currentTarget.setPointerCapture(event.pointerId);
-      onDrawPoint(point);
+      onDrawPoint(point, event.timeStamp);
       return;
     }
     if (event.button === 0 && inputMode !== 'none' && !drawMode && onSelectPathPoint) {
@@ -2866,8 +2867,12 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       return;
     }
     if (start.mode === 'draw') {
-      const point = scenePointAtPointer(event);
-      if (point) onDrawPoint?.(point);
+      // One slow frame covers several positions of the finger. Each counts, or a quick curve gets corners.
+      const passed = event.nativeEvent.getCoalescedEvents?.() ?? [];
+      for (const each of passed.length ? passed : [event.nativeEvent]) {
+        const point = scenePointAtPointer(each);
+        if (point) onDrawPoint?.(point, each.timeStamp);
+      }
       event.preventDefault();
       return;
     }

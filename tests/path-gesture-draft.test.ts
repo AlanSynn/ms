@@ -52,6 +52,16 @@ assert.equal(draft.getSnapshot(), null, 'clear releases the transient gesture sn
 assert.equal(emissions.at(-1), null, 'subscribers restore the canonical path after the gesture');
 draft.dispose();
 
+const live = createPathGestureDraft({ scheduler });
+const painted: number[] = [];
+live.subscribe((snapshot) => { if (snapshot) painted.push(snapshot.points[0].x); });
+[100, 116.6, 133.3, 149.9].forEach((time, x) => {
+  live.publish({ pathId: 'path-arm', points: [{ x, y: 0 }], closed: false });
+  advance(time);
+});
+assert.deepEqual(painted, [0, 1, 2, 3], 'a drawn line follows every frame of a 60 Hz display, also one that comes a little early');
+live.dispose();
+
 console.log('path gesture draft contract ok');
 
 import { capturePathGestureIdentity, pathGestureIdentityMatches } from '../runtime/path/pathGestureIdentity';
