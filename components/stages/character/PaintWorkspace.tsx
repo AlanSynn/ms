@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { Brush, Circle, Eraser, Minus, Redo2, Square, Trash2, Undo2 } from "lucide-react";
 import type { ArtworkDocument, ArtworkOperation, BodyPartLayer, Bounds, Point, SceneObject } from "../../../types";
 import { appendArtworkOperation, artworkForOwner, clearArtwork } from "../../../utils/artwork";
-import { ARTWORK_RASTER_LIMITS, compositeArtwork } from "../../../runtime/artwork/artworkCompositor";
-import { disposeArtworkCanvas, loadArtworkImage } from "../../../runtime/artwork/artworkRaster";
+import { ARTWORK_RASTER_LIMITS, createInkLayer, cutOutInk } from "../../../runtime/artwork/artworkCompositor";
+import { loadArtworkImage } from "../../../runtime/artwork/artworkRaster";
 import { clientPointToCutPoint } from "../../../utils/cutEditorViewport";
 import { partOutlineBounds } from "../../../utils/partGeometry";
 import { uid } from "../../../utils/project";
@@ -12,7 +12,7 @@ import "./paintWorkspace.css";
 
 type PaintTool = "brush" | "erase" | "line" | "rectangle" | "ellipse";
 type Owner = BodyPartLayer | SceneObject;
-type Gesture = { pointerId: number; document: ArtworkDocument; ownerId: string; operation: ArtworkOperation };
+type Gesture = { pointerId: number; document: ArtworkDocument; ownerId: string; operation: ArtworkOperation; lastPointAt: number };
 const SWATCHES = ["#172033", "#ffffff", "#ef476f", "#ff9f1c", "#ffd166", "#06a77d", "#2389da", "#8559da"];
 
 /** A front-facing editing projection. Only a completed gesture writes ProjectState. */
@@ -57,6 +57,8 @@ export const PaintWorkspace = ({ owner, outline, holes, onArtwork, onBaseColor, 
     minY: -(frame.y + frame.height / 2) - size.height / scale / 2,
     width: size.width / scale, height: size.height / scale };
 
+  const inkLayer = useMemo(createInkLayer, []);
+  useEffect(() => inkLayer.dispose, [inkLayer]);
   const draw = () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -65,23 +67,23 @@ export const PaintWorkspace = ({ owner, outline, holes, onArtwork, onBaseColor, 
     const ratio = Math.min(window.devicePixelRatio || 1, 2,
       ARTWORK_RASTER_LIMITS.edge / Math.max(size.width, size.height),
       Math.sqrt(ARTWORK_RASTER_LIMITS.pixels / (size.width * size.height)));
-    canvas.width = Math.round(size.width * ratio);
-    canvas.height = Math.round(size.height * ratio);
-    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    const resolution = { width: Math.round(size.width * ratio), height: Math.round(size.height * ratio) };
+    // To set the size of a canvas lays the page out again, also when the size stays the same.
+    if (canvas.width !== resolution.width || canvas.height !== resolution.height) Object.assign(canvas, resolution);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, resolution.width, resolution.height);
     const gesture = gestureRef.current;
-    const preview = gesture && gesture.ownerId === owner.id && gesture.document === document
-      ? { ...document, operations: [...document.operations, gesture.operation] } : document;
+    const strokeInProgress = gesture && gesture.ownerId === owner.id && gesture.document === document
+      ? gesture.operation : undefined;
     const targetFrame = { x: view.minX, y: -view.minY - view.height, width: view.width, height: view.height };
     try {
-      if (preview.sourceImage && !imageRef.current) return;
-      const composite = compositeArtwork({ document: preview, assets: { texture: imageRef.current },
-        targetFrame, clip: { kind: "contour", points: outline, holes },
-        resolution: { width: canvas.width, height: canvas.height }, baseColor: owner.fillColor });
-      ctx.drawImage(composite, 0, 0, size.width, size.height);
-      disposeArtworkCanvas(composite);
+      if (document.sourceImage && !imageRef.current) return;
+      const ink = inkLayer.of({ document, assets: { texture: imageRef.current }, targetFrame, resolution }, strokeInProgress);
+      cutOutInk(ctx, ink, { targetFrame, clip: { kind: "contour", points: outline, holes }, resolution, baseColor: owner.fillColor });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Paint preview unavailable. Try reopening Draw & paint.");
     }
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     const toScreen = (point: Point) => ({ x: (point.x - view.minX) * scale, y: (-point.y - view.minY) * scale });
     ctx.strokeStyle = "#475569";
     ctx.lineWidth = 1;
@@ -137,21 +139,33 @@ export const PaintWorkspace = ({ owner, outline, holes, onArtwork, onBaseColor, 
     const cursor = cursorRef.current;
     if (!cursor) return;
     const rect = event.currentTarget.getBoundingClientRect();
-    cursor.style.left = `${event.clientX - rect.left}px`;
-    cursor.style.top = `${event.clientY - rect.top}px`;
+    cursor.style.transform = `translate(${event.clientX - rect.left}px, ${event.clientY - rect.top}px) translate(-50%, -50%)`;
     cursor.style.display = "block";
   };
   const appendPoint = (event: PointerEvent<HTMLCanvasElement>) => {
     const gesture = gestureRef.current;
     if (!gesture || gesture.pointerId !== event.pointerId) return;
-    const p = pointerPoint(event);
-    if (!p) return;
-    if (!("points" in gesture.operation)) { gesture.operation = { ...gesture.operation, to: p }; return; }
-    const points = gesture.operation.points;
-    const last = points[points.length - 1];
-    if (Math.hypot(p.x - last.x, p.y - last.y) < 0.15) return;
-    if (points.length >= 4096) { setError("Stroke limit. Draw a shorter mark."); cancelGesture(); return; }
-    gesture.operation = { ...gesture.operation, points: [...points, p] };
+    if (!("points" in gesture.operation)) {
+      const to = pointerPoint(event);
+      if (to) gesture.operation = { ...gesture.operation, to };
+      return;
+    }
+    // One slow frame covers several positions of the finger. Without them a quick curve gets corners.
+    const passed = event.nativeEvent.getCoalescedEvents?.() ?? [];
+    const moves = passed.length ? passed : [event.nativeEvent];
+    const svgRect = event.currentTarget.getBoundingClientRect();
+    const points = [...gesture.operation.points];
+    for (const move of moves) {
+      // But no more than 60 in a second: a pen reports 240, and a mark has a limit.
+      if (move !== moves[moves.length - 1] && move.timeStamp - gesture.lastPointAt < 1000 / 60 - 1) continue;
+      const p = clientPointToCutPoint({ viewport: view, svgRect, clientX: move.clientX, clientY: move.clientY });
+      const last = points[points.length - 1];
+      if (!p || Math.hypot(p.x - last.x, p.y - last.y) < 0.15) continue;
+      if (points.length >= 4096) { setError("Stroke limit. Draw a shorter mark."); cancelGesture(); return; }
+      points.push(p);
+      gesture.lastPointAt = move.timeStamp;
+    }
+    gesture.operation = { ...gesture.operation, points };
   };
   const commit = (event: PointerEvent<HTMLCanvasElement>) => {
     appendPoint(event);
@@ -206,7 +220,7 @@ export const PaintWorkspace = ({ owner, outline, holes, onArtwork, onBaseColor, 
           if (event.button !== 0 || owner.locked || gestureRef.current) return;
           const p = pointerPoint(event); if (!p) return;
           event.preventDefault(); event.currentTarget.focus(); setError("");
-          gestureRef.current = { pointerId: event.pointerId, ownerId: owner.id, document,
+          gestureRef.current = { pointerId: event.pointerId, ownerId: owner.id, document, lastPointAt: event.timeStamp,
             operation: tool === "brush" ? { id: uid("ink"), kind: "brush", points: [p], color, width }
               : tool === "erase" ? { id: uid("ink"), kind: "erase", points: [p], width }
               : tool === "line" ? { id: uid("ink"), kind: "line", from: p, to: p, color, width }
