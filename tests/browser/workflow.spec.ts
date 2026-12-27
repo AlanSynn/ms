@@ -4223,6 +4223,9 @@ test('Foundry M B C D drags stay local until one pointerup commit', async ({ pag
   const outputBox = await outputHandle.boundingBox();
   const grabbed = { x: outputBox!.x + outputBox!.width / 2, y: outputBox!.y + outputBox!.height / 2 };
   const drawnByReact = async () => Number(await pane.getAttribute('data-foundry-gesture-emissions'));
+  const cardPictures = () => page.getByTestId('foundry-mechanism-gallery').locator('.mechanism-choice-sim')
+    .evaluateAll((pictures) => pictures.map((picture) => picture.outerHTML));
+  const cardsBefore = await cardPictures();
   await page.mouse.move(grabbed.x, grabbed.y);
   await page.mouse.down();
   const reactBefore = await drawnByReact();
@@ -4240,10 +4243,14 @@ test('Foundry M B C D drags stay local until one pointerup commit', async ({ pag
   }
   expect(await drawnByReact() - reactBefore, 'a drag does not draw the whole step for each picture')
     .toBeLessThanOrEqual(Math.ceil((Date.now() - draggedFrom) / 100) + 1);
+  expect(await cardPictures(), 'the cards wait for the release').toEqual(cardsBefore);
   const upsertsBeforeRelease = await upsertCount();
   await page.mouse.up();
   await expect(pane).toHaveAttribute('data-foundry-gesture-draft', 'idle');
   await expect.poll(upsertCount, { message: 'the release commits once' }).toBe(upsertsBeforeRelease + 1);
+  await expect.poll(async () => (await cardPictures()).filter((picture, index) => picture !== cardsBefore[index]).length, {
+    message: 'then the card of this mechanism shows it',
+  }).toBe(1);
 
   const cancelHandle = page.getByTestId('foundry-param-handle-B');
   const cancelBox = await cancelHandle.boundingBox();

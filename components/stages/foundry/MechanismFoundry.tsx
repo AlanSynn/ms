@@ -1375,6 +1375,7 @@ export const MechanismFoundry = ({
             project={project}
             goStage={goStage}
             foundry={foundry}
+            committedFoundry={committedFoundry}
             foundryPhase={foundryPhase}
             targetReady={targetReady}
             targetBlocker={targetReadiness?.reason ?? "Draw path first"}
