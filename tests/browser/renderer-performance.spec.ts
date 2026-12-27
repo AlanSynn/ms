@@ -257,26 +257,32 @@ test('a step that nothing prepared shows as soon as its files are here', async (
   // The computer never has a free moment, so nothing loads ahead and every step gets its files after the click.
   await page.addInitScript(() => {
     window.requestIdleCallback = () => 0;
-    const counts = { frames: 0 };
-    Object.assign(window, { waiting: counts });
+    const empty: number[] = [];
+    Object.assign(window, { emptyFrames: empty });
     const watch = () => {
-      if (document.querySelector('[data-testid="stage-transition-frame"], .project-preview-empty, [data-preview-load-state="loading"]')) counts.frames += 1;
+      if (document.querySelector('[data-testid="stage-transition-frame"], .project-preview-empty, [data-preview-load-state="loading"]')) empty.push(performance.now());
       requestAnimationFrame(watch);
     };
     requestAnimationFrame(watch);
   });
-  const waited = () => page.evaluate(() => (window as unknown as { waiting: { frames: number } }).waiting.frames);
+  // How long the files take depends on the computer that runs this test. What the app adds is what comes after the last of them.
+  const emptySinceFiles = (clicked: number) => page.evaluate((clicked) => {
+    const empty = (window as unknown as { emptyFrames: number[] }).emptyFrames.filter(at => at > clicked);
+    const files = performance.getEntriesByType('resource').filter(file => file.startTime >= clicked)
+      .map(file => (file as PerformanceResourceTiming).responseEnd).filter(at => at < (empty.at(-1) ?? 0));
+    return { files: files.length, frames: empty.filter(at => at > Math.max(clicked, ...files)).length };
+  }, clicked);
   await page.goto(process.env.PLAYWRIGHT_BASE_PATH ?? '/');
   await dismissStartupAnnouncement(page);
   await page.getByTestId('getting-started-card-humanoid').click();
   await expect(page.getByTestId('character-three-puppet')).toHaveAttribute('data-three-initial-scene-ready', 'true');
   for (const [step, shown] of [['project', 'project-working-preview'], ['path', 'path-three-puppet'], ['foundry', 'foundry-preview'],
     ['blueprint', 'blueprint-canvas-preview'], ['assembly', 'assembly-canvas-preview'], ['options', 'options-settings-workspace']] as const) {
-    const before = await waited();
+    const clicked = await page.evaluate(() => performance.now());
     await page.getByTestId(`workflow-stage-${step}`).click();
     await expect(page.getByTestId(shown)).toBeVisible();
     await page.waitForTimeout(400);
     // React keeps what Suspense puts in a part's place for 300 ms, which is 18 frames.
-    expect(await waited() - before, `${step}: frames with an empty place`).toBeLessThan(15);
+    expect((await emptySinceFiles(clicked)).frames, `${step}: frames with an empty place`).toBeLessThan(15);
   }
 });

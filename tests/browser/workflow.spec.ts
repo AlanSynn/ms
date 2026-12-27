@@ -5789,6 +5789,7 @@ test('Simplified shared canvas stays non-destructive and exports blueprint', asy
 
   await page.setViewportSize({ width: 899, height: 720 });
   await page.getByTestId('stage-left-pane').locator('.stage-nav-compact').getByRole('button', { name: 'Path' }).click();
+  await expect(page.getByTestId('path-three-puppet-canvas')).toBeVisible();
   const leftBox = await page.getByTestId('stage-left-pane').boundingBox();
   const centerBox = await page.getByTestId('stage-canvas-pane').boundingBox();
   const rightBox = await page.getByTestId('stage-right-inspector').boundingBox();
