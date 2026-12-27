@@ -66,6 +66,9 @@ projects.
 - **Do nothing heavy in a frame, a drag or a render:** no copy of the project, no new scene, no new geometry for parts
   that did not change. School computers are slow.
 - **The start is full.** It is within 5% of its limit in `scripts/check-browser-bundle.mjs`, so a new feature loads later.
+- **Schools have old browsers,** and the app opens in Chrome 80 and Safari 15 (`OLDEST_BROWSERS` in `vite.config.ts`). The
+  build translates newer syntax. A newer call needs its place in `runtime/olderBrowserCalls.ts`, and `lib` in
+  `tsconfig.json` refuses it until then.
 
 Hard to change today, so take a piece out whenever you work there:
 

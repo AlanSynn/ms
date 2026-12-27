@@ -30,6 +30,15 @@ In Safari, a student taps Share, then Add to Home Screen. The MotionCraft icon t
   - `tablet-chromium-touch` (`tests/browser/tablet-touch.spec.ts`): Chromium with touch, sending real touch, multi-touch, and pen input through the DevTools protocol, so the browser applies `touch-action` and pointer capture itself: finger and pen strokes, a two-finger pinch that zooms the Path view but not the page, Trace points by finger, pen, and mouse, and a second finger during a Foundry drag.
 - To run one project against an existing build: `PLAYWRIGHT_TABLET=1 PLAYWRIGHT_PORT=<port> npx playwright test --project=tablet-webkit-1180`.
 
+## Older tablets
+
+An iPad that stays on iPadOS 15 (Air 2, mini 4) and a tablet whose browser is no longer updated open the app too, from Safari 15 and Chrome 80 on. Before Safari 15 there is no WebGL2, so no 3D view. A browser that does not know the syntax of 2020 says `This browser is too old for MotionCraft. Open it in a newer one.`
+
+- `OLDEST_BROWSERS` in `vite.config.ts` sets what the build writes. The calls these browsers lack are in `runtime/olderBrowserCalls.ts`, which only they load; `tests/older-browsers.test.ts` compares them with the browser's own.
+- Looks differ a little: before Chrome 84 some buttons and labels in a row stand close together (`gap`), and rules with `:has()` or container queries do nothing before Safari 16 and Chrome 105.
+- The class space saves and opens group projects from Safari 16.4 on (`CompressionStream`).
+- On 2026-12-27 every step opened with its 3D view in Chromium 80 and in Playwright's WebKit 15.4, both on a Mac. No such tablet and no Firefox was tried.
+
 ## Decisions and known gaps
 
 - **Path at 1024×768.** Fit keeps 100% and the 2D Path view stays cut off at this size. This is an open owner decision locked by the Reset View tests; the tablet test records it as an annotation instead of changing it.

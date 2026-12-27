@@ -675,7 +675,7 @@
       /* Canvas toolbar row: view mode, layers and zoom flow in one row that wraps on a narrow canvas (125% zoom, 1024px projectors), so no control covers another. */
       .canvas-toolbar-row { position: absolute; top: .75rem; left: .75rem; right: .75rem; z-index: 31; display: flex; flex-wrap: wrap; align-items: flex-start; gap: .5rem; pointer-events: none; }
       .canvas-toolbar-slot { display: flex; flex: 1 1 auto; justify-content: center; }
-      .canvas-toolbar-row :is(.canvas-zoom-toolbar, .path-view-switch, .three-puppet-view-toolbar) { position: static; transform: none; pointer-events: auto; }
+      .canvas-toolbar-row .canvas-zoom-toolbar, .canvas-toolbar-row .path-view-switch, .canvas-toolbar-row .three-puppet-view-toolbar { position: static; transform: none; pointer-events: auto; }
       /* On a narrow canvas (both panes open at 125-150% zoom) the view toolbar wraps instead of running under the inspector. */
       .canvas-toolbar-row .three-puppet-view-toolbar { flex-wrap: wrap; justify-content: center; max-width: 100%; }
       .three-puppet-debug-overlay { position: absolute; right: .75rem; top: 4.5rem; z-index: 32; display: flex; flex-direction: column; gap: .12rem; padding: .55rem .7rem; border: 1px solid var(--ms-ink); border-radius: var(--ms-radius-md); background: var(--ms-ink); color: #fff; box-shadow: var(--ms-shadow-float); font-size: var(--ms-text-xs); font-weight: 500; pointer-events: none; }
@@ -830,7 +830,7 @@
       .workspace-side-link:hover { color: var(--ms-text); background: var(--ms-bg-soft); }
       .workspace-side-link.active { color: var(--ms-accent-strong); background: var(--ms-accent-soft); }
       /* Selected state never relies on color alone (WCAG 1.4.1): Cobalt Tint plus a 2px cobalt edge and a heavier label. */
-      :is(.btn-secondary, .chip, .assembly-step-button, .character-part-list-item, .motion-item, .path-view-switch button, .three-puppet-view-toolbar button, .foundry-camera-hud button).active { box-shadow: inset 0 0 0 1px var(--ms-accent); font-weight: 750; }
+      .btn-secondary.active, .chip.active, .assembly-step-button.active, .character-part-list-item.active, .motion-item.active, .path-view-switch button.active, .three-puppet-view-toolbar button.active, .foundry-camera-hud button.active { box-shadow: inset 0 0 0 1px var(--ms-accent); font-weight: 750; }
       .player-dock { position: relative; z-index: 5; width: min(100%, 26rem); display: grid; grid-template-columns: auto auto minmax(5rem, 1fr); align-items: center; gap: .5rem; border: 1px solid var(--ms-line); border-radius: var(--ms-radius-lg); background: var(--ms-bg); box-shadow: var(--ms-shadow-float); padding: .375rem .625rem .375rem .375rem; pointer-events: auto; transform: translate(var(--player-x, 0), var(--player-y, 0)); touch-action: none; transition: opacity var(--ms-duration) var(--ms-ease); }
       .player-drag-handle { display: grid; place-items: center; width: 1.5rem; height: 2.25rem; border-radius: var(--ms-radius-sm); background: transparent; color: var(--ms-muted); padding: 0; cursor: grab; }
       .player-drag-handle:hover { background: var(--ms-bg-strong); color: var(--ms-text); }
@@ -980,8 +980,11 @@
         <div class="boot-progress" aria-hidden="true"><span data-boot-progress></span></div>
       </div>
     </div>
+    <!-- The newest syntax in the app's files (`target` in vite.config.ts). A browser that does not know it skips this line. -->
+    <script>window.knowsTheSyntax = (any) => any?.length ?? 0;</script>
     <script>
-      // When the start fails: reload once, then say so in the loader instead of waiting forever.
+      // When the start fails: reload once, then say so in the loader instead of waiting forever. The syntax here is old
+      // enough for a browser that is too old for the app.
       (function () {
         var RETRY_KEY = 'motionsmith-boot-retry';
         // Keep the retry marker separate from _rs. _rs is also used by the
@@ -994,6 +997,7 @@
           document.querySelector('[data-boot-status]').textContent = text;
           bar.outerHTML = reload ? '<button type="button" onclick="location.reload()">Reload</button>' : '';
         };
+        if (!window.knowsTheSyntax) return stop('This browser is too old for MotionCraft. Open it in a newer one.');
         var retryMarkerPresent = false;
         var retried = false;
         var leaving = false;
@@ -1041,6 +1045,13 @@
           if (target && (target.tagName === 'SCRIPT' || target.tagName === 'LINK')) bust();
         }, true);
         window.addEventListener('vite:preloadError', bust);
+        // Safari before 17 knows only the older kind of preload.
+        if (!document.createElement('link').relList.supports('modulepreload')) {
+          document.querySelectorAll('link[rel=modulepreload]').forEach(function (link) {
+            link.as = 'script';
+            link.rel = 'preload';
+          });
+        }
       })();
     </script>
     <div id="root"></div>

@@ -374,7 +374,7 @@ export const CharacterSelection = ({
                 className="character-preview-pane canvas-workspace"
                 data-testid="character-preview-pane"
               >
-                <div style={{ position: "absolute", inset: 0, visibility: creativeOpen ? "hidden" : "visible" }} inert={creativeOpen}>
+                <div className="inset-0" style={{ position: "absolute", visibility: creativeOpen ? "hidden" : "visible" }} inert={creativeOpen}>
                 {/* One wrapping row: view and layers, then zoom, so no control covers another at any width. */}
                 <div className="canvas-toolbar-row">
                   <div ref={setToolbarHost} className="canvas-toolbar-slot" />

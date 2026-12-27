@@ -93,6 +93,16 @@ const arriveFirst = (): Plugin => ({
     : undefined,
 });
 
+// iPads that stay on iPadOS 15, and school computers and tablets whose browser is no longer updated.
+// What JavaScript they lack is in runtime/olderBrowserCalls.ts.
+const OLDEST_BROWSERS = ['safari15', 'chrome80', 'firefox80'];
+// Without `dvh`, a dialog's `max-height` in it is dropped and its buttons end up below the screen.
+const vhBeforeDvh = {
+  postcssPlugin: 'motioncraft-vh-before-dvh',
+  Once: (sheet: { walkDecls: (visit: (rule: { value: string; variable: boolean; cloneBefore: (change: { value: string }) => void }) => void) => void }) =>
+    sheet.walkDecls((rule) => { if (/\ddvh/.test(rule.value) && !rule.variable) rule.cloneBefore({ value: rule.value.replace(/dvh/g, 'vh') }); }),
+};
+
 // The page is all a student has until the first files arrive, and Cloudflare sends it uncompressed
 // (`no-transform`, deploy/class/headers). So it holds only the loader with its few styles and its script, without
 // comments and spaces. The rest of the stylesheet, index.html's `<style data-app-sheet>`, becomes a file that is
@@ -108,7 +118,7 @@ const startPage = (): Plugin => {
     async generateBundle(_options, bundle) {
       const page = bundle['index.html'];
       if (page?.type !== 'asset') this.error('The build has no index.html.');
-      const styles = async (rules: string) => (await transform(rules, { loader: 'css', minify: true })).code.trim();
+      const styles = async (rules: string) => (await transform(rules, { loader: 'css', minify: true, target: OLDEST_BROWSERS })).code.trim();
       let html = String(page.source).replace(/\s*<!--[\s\S]*?-->/g, '');
       const [sheet, rules] = html.match(/<style data-app-sheet>([\s\S]*?)<\/style>/) ?? this.error('index.html has no <style data-app-sheet>.');
       const file = this.getFileName(this.emitFile({ type: 'asset', name: 'app.css', source: await styles(rules) }));
@@ -117,6 +127,7 @@ const startPage = (): Plugin => {
         // After the loader, which shows without it, and before the app, which waits for it.
         .replace('<div id="root">', `<link rel="stylesheet" href="${base}${file}">\n    <div id="root">`);
       for (const [script, code] of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
+        // Shorter names, but the same syntax: a browser that is too old for the app has to read it.
         const short = await transform(code, { minifyWhitespace: true, minifyIdentifiers: true });
         html = html.replace(script, () => `<script>${short.code.trim()}</script>`);
       }
@@ -236,6 +247,7 @@ export default defineConfig(() => {
       } : undefined,
     },
     envPrefix: ['VITE_', 'TAURI_'],
+    css: { postcss: { plugins: [vhBeforeDvh] } },
     define: {
       __APP_VERSION__: JSON.stringify(packageVersion),
       __BUILD_ID__: JSON.stringify(buildId),
@@ -269,7 +281,8 @@ export default defineConfig(() => {
       }
     },
     build: {
-      target: process.env.TAURI_PLATFORM == 'windows' ? 'chrome105' : 'es2022',
+      // The syntax that OLDEST_BROWSERS know. Newer syntax would save nothing: es2020 adds 70 bytes to the start.
+      target: process.env.TAURI_PLATFORM == 'windows' ? 'chrome105' : 'es2020',
       minify: process.env.TAURI_DEBUG ? false : 'oxc' as const,
       sourcemap: !!process.env.TAURI_DEBUG,
       // The release note catalog loads with the What's new panel, not at startup, so it stays out of

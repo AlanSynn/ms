@@ -185,3 +185,17 @@ for (const keeps of [true, false]) test(`a step whose file a new release replace
   await expectStep(page, 'foundry');
   line.close();
 });
+
+test('a browser that first needs the calls it lacks says so when they do not arrive, and starts after Reload', async ({ page, baseURL }) => {
+  const line = await openLine(baseURL!, true);
+  line.cut = ({ url }) => url!.includes('/olderBrowserCalls-');
+  await page.addInitScript(() => Reflect.deleteProperty(AbortSignal, 'timeout'));
+  await page.goto(`${line.address}${APP_PATH}?lesson=waving-arm`);
+  const loader = page.getByRole('status', { name: 'Loading MotionCraft' });
+  await expect(loader).toContainText('MotionCraft did not load');
+  line.cut = () => false;
+  await loader.getByRole('button', { name: 'Reload', exact: true }).click();
+  await dismissStartupAnnouncement(page);
+  await expect(page.getByTestId('character-part-item-head')).toBeVisible();
+  line.close();
+});

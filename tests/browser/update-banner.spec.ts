@@ -129,7 +129,7 @@ test('persistent stale boot stops after one retry when session storage is unavai
   await waitForEditor(page);
 });
 
-test('a start without a connection says so and opens with Reload', async ({ page }) => {
+test('a start without a connection says so and opens with Reload, and a browser that is too old is told to use another', async ({ page, context }) => {
   const appPath = process.env.PLAYWRIGHT_BASE_PATH ?? '/';
   const loader = page.getByRole('status', { name: 'Loading MotionCraft' });
   await page.addInitScript(() => Object.defineProperty(navigator, 'onLine', { get: () => location.hash !== '#offline' }));
@@ -141,6 +141,15 @@ test('a start without a connection says so and opens with Reload', async ({ page
   await page.evaluate(() => { location.hash = ''; });
   await loader.getByRole('button', { name: 'Reload', exact: true }).click();
   await waitForEditor(page);
+
+  // Such a browser cannot read the first line of the page's script (`?.`), and none of the app's files.
+  const old = await context.newPage();
+  await old.route(`**${appPath}`, async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: (await response.text()).replace('?.length', '?!length') });
+  });
+  await old.goto(appPath);
+  await expect(old.getByRole('status', { name: 'Loading MotionCraft' })).toContainText('This browser is too old for MotionCraft. Open it in a newer one.');
 });
 
 test('app-ready disarms boot recovery for later lazy failures', async ({ page }) => {

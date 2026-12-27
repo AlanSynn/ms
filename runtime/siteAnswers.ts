@@ -10,12 +10,16 @@
  */
 export const siteAnswers = async () => {
   if (typeof window === "undefined" || "__TAURI_INTERNALS__" in window) return true;
+  const late = new AbortController(); // A browser without AbortSignal.timeout() gets it through here (runtime/olderBrowsers.ts).
+  const timer = window.setTimeout(() => late.abort(), 6_000);
   try {
-    const answer = await fetch(import.meta.url, { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(6_000) });
+    const answer = await fetch(import.meta.url, { method: "HEAD", cache: "no-store", signal: late.signal });
     await answer.arrayBuffer(); // An answer left unread counts as an aborted request.
     return true;
   } catch {
     return false;
+  } finally {
+    window.clearTimeout(timer);
   }
 };
 

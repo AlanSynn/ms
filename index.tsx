@@ -1,5 +1,6 @@
 import React, { useEffect, type ReactNode } from 'react';
 import ReactDOM from 'react-dom/client';
+import { helpOlderBrowser } from './runtime/olderBrowsers';
 import { BOOT_READY_EVENT } from './utils/startupFlow';
 
 const rootElement = document.getElementById('root');
@@ -26,6 +27,7 @@ const Started = ({ children }: { children: ReactNode }) => {
 };
 
 const start = async () => {
+  await helpOlderBrowser();
   const { default: App } = await import('./App');
   root.render(
     <React.StrictMode>
