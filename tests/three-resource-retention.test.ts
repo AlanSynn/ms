@@ -1350,6 +1350,24 @@ assert.deepEqual(
   'the replacement scene can publish readiness after its own validation frame',
 );
 
+const pathMaterial = new THREE.LineDashedMaterial();
+const drawPath = (points: { x: number; y: number }[]) => {
+  gesturePool.beginFrame();
+  createGesturePrimitives(false).addPath(points, 0, pathMaterial);
+  gesturePool.endFrame();
+  return gesturePoolRoot.children.find(({ visible, type }) => visible && type === 'Line') as THREE.Line;
+};
+const pathPoints = [{ x: 0, y: 0 }, { x: 18, y: 0 }, { x: 18, y: 36 }];
+const drawnPath = drawPath(pathPoints);
+const firstPathGeometry = drawnPath.geometry;
+let freedPathGeometries = 0;
+firstPathGeometry.addEventListener('dispose', () => { freedPathGeometries += 1; });
+assert.equal(drawPath(pathPoints).geometry, firstPathGeometry, 'a path that stays as it is keeps its buffers');
+assert.equal(freedPathGeometries, 0);
+assert.equal(drawPath([{ x: 0, y: 0 }, { x: 36, y: 0 }, { x: 36, y: 36 }]), drawnPath, 'a changed path keeps its line');
+assert.equal(freedPathGeometries, 1, 'the buffers of the path before a change are freed, with those of its dashes');
+assert.deepEqual([...drawnPath.geometry.getAttribute('lineDistance').array], [0, 2, 4], 'the dashes follow the new path');
+
 let bitmapLoad: ((bitmap: ImageBitmap) => void) | undefined;
 let bitmapLoaderAborts = 0;
 let artLoads = 0;

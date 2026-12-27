@@ -701,13 +701,10 @@ export const createFoundryThreePrimitiveFactory = ({
       !created &&
       (line.userData.sourcePoints !== points || line.userData.sourceZ !== z)
     ) {
-      const position = line.geometry.getAttribute("position");
-      points.forEach((point, index) => {
-        const value = to3(point, z);
-        position.setXYZ(index, value.x, value.y, value.z);
-      });
-      position.needsUpdate = true;
-      line.geometry.computeBoundingSphere();
+      // A geometry of its own each time: three gives new line distances a new buffer and frees the old one only with
+      // the geometry that has it.
+      line.geometry.dispose();
+      line.geometry = new THREE.BufferGeometry().setFromPoints(points.map((point) => to3(point, z)));
       line.computeLineDistances();
       line.userData.sourcePoints = points;
       line.userData.sourceZ = z;
