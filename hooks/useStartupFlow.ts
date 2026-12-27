@@ -4,13 +4,15 @@ import {
   writeGettingStartedHiddenForSession, BOOT_READY_EVENT, type StartupStep,
 } from '../utils/startupFlow';
 
+const booted = () => typeof document === 'undefined' || document.body.classList.contains('app-ready');
+
 /** One startup surface, chosen before the first render. Never loads a project. */
 export const useStartupFlow = (hasUnseenUpdate: boolean) => {
-  const [bootReady, setBootReady] = useState(() => typeof document === 'undefined' || !document.getElementById('boot-loader'));
+  const [bootReady, setBootReady] = useState(booted);
   useEffect(() => {
     const ready = () => setBootReady(true);
     window.addEventListener(BOOT_READY_EVENT, ready);
-    if (!document.getElementById('boot-loader')) ready();
+    if (booted()) ready();
     return () => window.removeEventListener(BOOT_READY_EVENT, ready);
   }, []);
   const [hideForSession, setHideForSession] = useState(readGettingStartedHiddenForSession);

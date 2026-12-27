@@ -119,9 +119,13 @@
       #boot-loader .boot-status { min-height: 1.25rem; color: var(--ms-text-soft); font-size: clamp(.875rem, 1.6vw, 1rem); font-weight: 600; }
       #boot-loader .boot-progress { width: min(20rem, calc(100vw - 4rem)); height: .375rem; overflow: hidden; border-radius: 999px; background: var(--ms-line); }
       #boot-loader .boot-progress > span { display: block; width: 8%; height: 100%; border-radius: inherit; background: var(--ms-accent); transition: width .18s ease-out; }
+      #boot-loader button { min-height: 2.75rem; border-radius: var(--ms-radius-md); padding: 0 1.25rem; background: var(--ms-accent); color: #fff; font-weight: 650; }
       body.app-ready #boot-loader { opacity: 0; pointer-events: none; transition: opacity .2s ease-out; }
       html, body, #root { height: 100%; }
       body { margin: 0; overflow: hidden; overscroll-behavior: none; font-family: var(--ms-font-sans); font-size: var(--ms-text-base); font-weight: 400; line-height: 1.4; background-color: var(--ms-bg-soft); color: var(--ms-text); -webkit-font-smoothing: antialiased; }
+    </style>
+    <style data-app-sheet>
+      /* The build moves this part into a file of its own (startPage in vite.config.ts). Above is what the loader needs. */
       /* The passing notice (AppToast): a paper card with one floating shadow above the bottom bar. */
       .app-toast { position: fixed; left: 0; right: 0; bottom: calc(var(--ms-bottom-bars-height) + .75rem); z-index: 50; display: flex; justify-content: center; padding: 0 1rem; pointer-events: none; }
       .app-toast-card { display: flex; max-width: 28rem; align-items: flex-start; gap: .5rem; border: 1px solid var(--ms-line); border-radius: var(--ms-radius-lg); background: var(--ms-bg); color: var(--ms-text); box-shadow: var(--ms-shadow-float); padding: .65rem .9rem; font-size: var(--ms-text-base); font-weight: 600; }
@@ -969,35 +973,45 @@
   <body>
     <div id="boot-loader" role="status" aria-live="polite" aria-label="Loading MotionCraft">
       <div class="boot-brand">
-        <img class="boot-logo" src="resources/icons/web-icon.png" alt="" />
+        <img class="boot-logo" src="resources/icons/web-icon.png" alt="" fetchpriority="high" />
         <div class="boot-word">MotionCraft</div>
         <div class="boot-version">v%APP_VERSION%</div>
         <div class="boot-status" data-boot-status>Opening workspace</div>
         <div class="boot-progress" aria-hidden="true"><span data-boot-progress></span></div>
       </div>
     </div>
-    <div id="root"></div>
     <script>
-      // One-shot boot recovery: a stale cached index.html can reference deleted
-      // hashed assets. Reload once with a cache-busting query, never loop.
+      // When the start fails: reload once, then say so in the loader instead of waiting forever.
       (function () {
         var RETRY_KEY = 'motionsmith-boot-retry';
         // Keep the retry marker separate from _rs. _rs is also used by the
         // deliberate update-banner reload and must not consume this guard.
         var RETRY_PARAM = '_ms_boot_retry';
+        var ready = function () { return document.body.classList.contains('app-ready'); };
+        var stop = function (text, reload) {
+          var bar = document.querySelector('#boot-loader .boot-progress');
+          if (!bar || ready()) return;
+          document.querySelector('[data-boot-status]').textContent = text;
+          bar.outerHTML = reload ? '<button type="button" onclick="location.reload()">Reload</button>' : '';
+        };
         var retryMarkerPresent = false;
         var retried = false;
+        var leaving = false;
         try {
           var currentUrl = new URL(window.location.href);
           retryMarkerPresent = currentUrl.searchParams.get(RETRY_PARAM) === '1';
         } catch (error) {}
         try { retried = window.sessionStorage.getItem(RETRY_KEY) === '1'; } catch (error) {}
         retried = retried || retryMarkerPresent;
+        // A stale cached index.html can reference deleted hashed assets. Reload
+        // once with a cache-busting query, never loop.
         var bust = function () {
           // The guard covers only the entry-asset load: once the app is ready,
           // a lazy-chunk failure must not force-reload away in-memory work.
-          if (retried || document.body.classList.contains('app-ready')) return;
-          retried = true;
+          if (ready() || leaving) return;
+          if (!navigator.onLine) return stop('No connection', true);
+          if (retried) return stop('MotionCraft did not load', true);
+          leaving = true;
           try { window.sessionStorage.setItem(RETRY_KEY, '1'); } catch (error) {}
           var url = new URL(window.location.href);
           url.searchParams.set('_rs', Date.now().toString(36));
@@ -1005,7 +1019,7 @@
           window.location.replace(url.href);
         };
         var disarm = function () {
-          if (!document.body.classList.contains('app-ready')) return;
+          if (!ready()) return;
           // A successful retry should be able to recover again after a later
           // manual reload. Keep _rs for cache diagnostics, but remove only the
           // storage-independent automatic-retry marker.
@@ -1029,6 +1043,7 @@
         window.addEventListener('vite:preloadError', bust);
       })();
     </script>
+    <div id="root"></div>
     <script type="module" src="/index.tsx"></script>
   </body>
 </html>

@@ -3,6 +3,7 @@ import { execSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { defineConfig, normalizePath, type Plugin, type Rolldown } from 'vite';
 import react from '@vitejs/plugin-react';
+import { transform } from 'esbuild';
 
 const packageVersion = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version;
 const localGitSha = () => {
@@ -78,18 +79,65 @@ const versionJson = (): Plugin => {
   };
 };
 
-// The modules App shares with the stages it opens later, in one chunk. Left alone, the bundler gives
-// each set of modules shared by App and some lazy stage its own small file, and every file adds a gzip
-// frame plus import and export lines to the startup budget (scripts/check-browser-bundle.mjs). Code
-// only App uses stays in App's chunk, and what index.tsx imports stays in its chunk, so the boot
-// loader never waits for this one. Shared code cannot import App-only code, so the chunks form no
-// cycle. Packages keep their own chunks: following a barrel such as lucide-react would pull in every
-// icon the lazy stages use.
-const startupChunk = () => {
+// The page is all a student has until the first files arrive, and Cloudflare sends it uncompressed
+// (`no-transform`, deploy/class/headers). So it holds only the loader with its few styles and its script, without
+// comments and spaces. The rest of the stylesheet, index.html's `<style data-app-sheet>`, becomes a file that is
+// compressed and kept for good. The page names every file of the start: without that, App and what it imports are
+// asked for only once index.js has arrived and run.
+const startPage = (): Plugin => {
+  let base = '/';
+  return {
+    name: 'motioncraft-start-page',
+    apply: 'build',
+    enforce: 'post',
+    configResolved: (config) => { base = config.base; },
+    async generateBundle(_options, bundle) {
+      const page = bundle['index.html'];
+      if (page?.type !== 'asset') this.error('The build has no index.html.');
+      const styles = async (rules: string) => (await transform(rules, { loader: 'css', minify: true })).code.trim();
+      let html = String(page.source).replace(/\s*<!--[\s\S]*?-->/g, '');
+      const [sheet, rules] = html.match(/<style data-app-sheet>([\s\S]*?)<\/style>/) ?? this.error('index.html has no <style data-app-sheet>.');
+      const file = this.getFileName(this.emitFile({ type: 'asset', name: 'app.css', source: await styles(rules) }));
+      const [loader, loaderRules] = html.match(/<style>([\s\S]*?)<\/style>/) ?? this.error('index.html has no style for the loader.');
+      html = html.replace(sheet, '').replace(loader, `<style>${await styles(loaderRules)}</style>`)
+        // After the loader, which shows without it, and before the app, which waits for it.
+        .replace('<div id="root">', `<link rel="stylesheet" href="${base}${file}">\n    <div id="root">`);
+      for (const [script, code] of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
+        const short = await transform(code, { minifyWhitespace: true, minifyIdentifiers: true });
+        html = html.replace(script, () => `<script>${short.code.trim()}</script>`);
+      }
+      const start = new Set<string>();
+      const add = (name: string) => {
+        const chunk = bundle[name];
+        if (chunk?.type !== 'chunk' || start.has(name)) return;
+        start.add(name);
+        chunk.imports.forEach(add);
+      };
+      for (const chunk of Object.values(bundle)) if (chunk.type === 'chunk' && chunk.facadeModuleId?.endsWith('/App.tsx')) add(chunk.fileName);
+      const links = [...start].filter(name => !html.includes(name)).map(name => `  <link rel="modulepreload" crossorigin href="${base}${name}">\n`);
+      page.source = html.replace('</head>', `${links.join('')}</head>`);
+    },
+  };
+};
+
+// Which file a module goes into. Left alone, the bundler gives each set of modules that the same parts share
+// its own small file: 15 for the start and 27 more for the first guide. Every file costs a request, and behind a
+// school proxy that speaks only HTTP/1.1 every six cost a round trip.
+// - react and three never import our code, so these files stay the same from one release to the next and a
+//   browser keeps them.
+// - startup has what App shares with the parts that open later, and every icon the app uses. Code only App
+//   uses stays in App's chunk, and what index.tsx imports stays in its chunk, so the boot loader never
+//   waits for this one.
+// - preview has what the character's 3D view needs besides that: the first thing that every guide opens.
+// Shared code cannot import code that only one part uses, so the chunks form no cycle.
+const chunkNames = () => {
   // Module ids use forward slashes on every platform.
-  const appEntry = normalizePath(path.resolve(__dirname, 'App.tsx'));
-  const bootEntry = normalizePath(path.resolve(__dirname, 'index.tsx'));
-  const isSource = (id: string) => !id.startsWith('\0') && !id.includes('?') && !/[\\/]node_modules[\\/]/.test(id);
+  const entry = (file: string) => normalizePath(path.resolve(__dirname, file));
+  const appEntry = entry('App.tsx');
+  const bootEntry = entry('index.tsx');
+  const firstView = entry('components/ThreePuppetPreview.tsx');
+  // Our own files, and the pictures of which they only take the address.
+  const isSource = (id: string) => !id.startsWith('\0') && !/\?(?!url$)/.test(id) && !/[\\/]node_modules[\\/]/.test(id);
   const staticSources = (ctx: Rolldown.ChunkingContext, entries: Iterable<string>) => {
     const found = new Set<string>();
     const pending = [...entries];
@@ -117,18 +165,26 @@ const startupChunk = () => {
     lazy.delete(appEntry);
     return lazy;
   };
-  // Each call gets a new context, but one getModuleInfo serves the whole build: key the set on it.
-  const builds = new WeakMap<Rolldown.ChunkingContext['getModuleInfo'], Set<string>>();
+  const nameOurs = (ctx: Rolldown.ChunkingContext) => {
+    const names = new Map<string, string>();
+    const boot = staticSources(ctx, [bootEntry]);
+    const app = staticSources(ctx, [appEntry]);
+    const lazy = lazyEntries(ctx);
+    const later = staticSources(ctx, lazy);
+    const isCode = (id: string) => /(?:\.[cm]?[jt]sx?|\?url)$/.test(id) && !boot.has(id);
+    for (const id of app) if (id !== appEntry && later.has(id) && isCode(id)) names.set(id, 'startup');
+    for (const id of staticSources(ctx, [firstView])) if (!app.has(id) && !lazy.has(id) && isCode(id)) names.set(id, 'preview');
+    return names;
+  };
+  // Each call gets a new context, but one getModuleInfo serves the whole build: key the names on it.
+  const builds = new WeakMap<Rolldown.ChunkingContext['getModuleInfo'], Map<string, string>>();
   return (id: string, ctx: Rolldown.ChunkingContext) => {
-    let shared = builds.get(ctx.getModuleInfo);
-    if (!shared) {
-      const boot = staticSources(ctx, [bootEntry]);
-      const later = staticSources(ctx, lazyEntries(ctx));
-      shared = new Set([...staticSources(ctx, [appEntry])]
-        .filter(module => module !== appEntry && !boot.has(module) && later.has(module) && /\.[cm]?[jt]sx?$/.test(module)));
-      builds.set(ctx.getModuleInfo, shared);
-    }
-    return shared.has(id) ? 'startup' : null;
+    const [, packageName] = id.match(/[\\/]node_modules[\\/](react|react-dom|scheduler|three|lucide-react)[\\/]/) ?? [];
+    if (packageName) return packageName === 'three' ? 'three' : packageName === 'lucide-react' ? 'startup' : 'react';
+    if (id === '\0rolldown/runtime.js') return 'react';
+    const names = builds.get(ctx.getModuleInfo) ?? nameOurs(ctx);
+    builds.set(ctx.getModuleInfo, names);
+    return names.get(id) ?? null;
   };
 };
 
@@ -179,6 +235,7 @@ export default defineConfig(() => {
       classSpaceGate(classSpaceEnabled),
       react(),
       siteLayout(),
+      startPage(),
     ],
     worker: {
       // Keep worker entrypoints small: expensive recommendation/optimizer
@@ -193,16 +250,14 @@ export default defineConfig(() => {
     },
     build: {
       target: process.env.TAURI_PLATFORM == 'windows' ? 'chrome105' : 'es2022',
-      minify: process.env.TAURI_DEBUG ? false : 'esbuild' as const,
+      minify: process.env.TAURI_DEBUG ? false : 'oxc' as const,
       sourcemap: !!process.env.TAURI_DEBUG,
-      // One chunk for the startup code App shares with lazy stages (startupChunk). It
-      // keeps the startup copy catalogs together, so shared words compress together; the
-      // release note catalog loads with the What's new panel, not at startup, so it stays
-      // out. The group takes no dependencies: they include React, which index.tsx loads.
+      // The release note catalog loads with the What's new panel, not at startup, so it stays out of
+      // the startup chunk. The groups take no dependencies: chunkNames has a name for each of them.
       rolldownOptions: {
         output: {
           codeSplitting: {
-            groups: [{ name: startupChunk(), includeDependenciesRecursively: false }],
+            groups: [{ name: chunkNames(), includeDependenciesRecursively: false }],
           },
         },
       },

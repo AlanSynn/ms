@@ -64,7 +64,7 @@ projects.
   the code.
 - **Do nothing heavy in a frame, a drag or a render:** no copy of the project, no new scene, no new geometry for parts
   that did not change. School computers are slow.
-- **The start is full.** It is within 3% of its limit in `scripts/check-browser-bundle.mjs`, so a new feature loads later.
+- **The start is full.** It is within 5% of its limit in `scripts/check-browser-bundle.mjs`, so a new feature loads later.
 
 Hard to change today, so take a piece out whenever you work there:
 

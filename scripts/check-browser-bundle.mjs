@@ -71,7 +71,7 @@ for (const file of coreFiles) {
   if (KIT_CODE_MARKERS.some((marker) => text.includes(marker))) kitCodeCoreFiles.push(file.slice(DIST.length + 1));
 }
 
-// The startup chunks import each other in one direction (vite.config.ts, startupChunk). In a cycle,
+// The startup chunks import each other in one direction (vite.config.ts, chunkNames). In a cycle,
 // one of them would run before code it might read while it loads.
 const coreImports = new Map();
 for (const file of coreFiles) {
@@ -101,6 +101,8 @@ for (const file of coreImports.keys()) {
 
 const htmlPath = join(DIST, 'index.html');
 const html = await readFile(htmlPath, 'utf8');
+// The page names every core file (vite.config.ts, startPage). The browser asks for any other one a round trip later.
+const unnamedCoreFiles = coreFiles.filter((file) => !html.includes(basename(file))).map((file) => file.slice(DIST.length + 1));
 const shellReferences = [...new Set(
   [...html.matchAll(/(?:assets|fonts)\/[A-Za-z0-9._-]+/g)]
     .map(([reference]) => reference),
@@ -213,6 +215,11 @@ const report = {
     cycle: coreImportCycle.map((file) => file.slice(DIST.length + 1)),
     passed: coreImportCycle.length === 0,
   },
+  startPage: {
+    basis: 'core files that index.html does not name',
+    files: unnamedCoreFiles,
+    passed: unnamedCoreFiles.length === 0,
+  },
   optionalJs: {
     basis: 'emitted JavaScript outside the recursive static-import closure',
     files: optionalJs,
@@ -231,6 +238,7 @@ if (
   !report.releaseCatalog.passed ||
   !report.kitCode.passed ||
   !report.startupOrder.passed ||
+  !report.startPage.passed ||
   !report.optionalJs.passed ||
   !report.landingPage.passed
 ) process.exit(1);

@@ -70,10 +70,10 @@ test('probe failures stay silent', async ({ page }) => {
 
 test('stale boot asset recovers with one cache-bust reload', async ({ page }) => {
   let staleMisses = 0;
-  let retryLoads = 0;
+  let pageLoads = 0;
+  page.on('request', request => { if (request.isNavigationRequest()) pageLoads += 1; });
   await page.route(/\/assets\/index-[^/]+\.js$/, async (route) => {
     if (new URL(page.url()).searchParams.has('_ms_boot_retry')) {
-      retryLoads += 1;
       const response = await route.fetch();
       await route.fulfill({ response });
       return;
@@ -86,8 +86,9 @@ test('stale boot asset recovers with one cache-bust reload', async ({ page }) =>
   const appPath = process.env.PLAYWRIGHT_BASE_PATH ?? '/';
   await page.goto(`${appPath}${appPath.includes('?') ? '&' : '?'}_rs=manual-reload`);
   await waitForEditor(page);
-  expect(staleMisses).toBe(1);
-  expect(retryLoads).toBe(1);
+  // Every file of the start imports the entry, so a browser may ask for it more than once.
+  expect(staleMisses).toBeGreaterThan(0);
+  expect(pageLoads, 'the first load and one retry').toBe(2);
   expect(new URL(page.url()).searchParams.has('_rs')).toBe(true);
   expect(new URL(page.url()).searchParams.has('_ms_boot_retry')).toBe(false);
   await expect(page.getByTestId('status-bar')).toBeVisible();
@@ -109,18 +110,37 @@ test('persistent stale boot stops after one retry when session storage is unavai
       },
     });
   });
-  let entryLoads = 0;
-  await page.route(/\/assets\/index-[^/]+\.js$/, async (route) => {
-    entryLoads += 1;
-    await route.fulfill({ status: 404, contentType: 'application/javascript', body: '' });
-  });
+  let pageLoads = 0;
+  page.on('request', request => { if (request.isNavigationRequest()) pageLoads += 1; });
+  const entry = /\/assets\/index-[^/]+\.js$/;
+  await page.route(entry, route => route.fulfill({ status: 404, contentType: 'application/javascript', body: '' }));
   await page.goto(process.env.PLAYWRIGHT_BASE_PATH ?? '/');
-  await expect.poll(() => entryLoads).toBe(2);
+  await expect.poll(() => pageLoads).toBe(2);
   // The URL marker survives storage failures and prevents a persistent 404
   // from turning the tab into an automatic reload loop.
-  await page.waitForTimeout(300);
-  expect(entryLoads).toBe(2);
+  await page.waitForTimeout(1_000);
+  expect(pageLoads).toBe(2);
   expect(new URL(page.url()).searchParams.get('_ms_boot_retry')).toBe('1');
+  // The loader says so instead of waiting forever, and its button works once the file is there.
+  const loader = page.getByRole('status', { name: 'Loading MotionCraft' });
+  await expect(loader).toContainText('MotionCraft did not load');
+  await page.unroute(entry);
+  await loader.getByRole('button', { name: 'Reload', exact: true }).click();
+  await waitForEditor(page);
+});
+
+test('a start without a connection says so and opens with Reload', async ({ page }) => {
+  const appPath = process.env.PLAYWRIGHT_BASE_PATH ?? '/';
+  const loader = page.getByRole('status', { name: 'Loading MotionCraft' });
+  await page.addInitScript(() => Object.defineProperty(navigator, 'onLine', { get: () => location.hash !== '#offline' }));
+  await page.route(/\/assets\/startup-[^/]+\.js$/, route => route.abort('internetdisconnected'));
+  await page.goto(`${appPath}#offline`);
+  await expect(loader).toContainText('No connection');
+  expect(new URL(page.url()).search, 'without a connection the page does not reload into the browser\'s own error page').toBe('');
+  await page.unrouteAll();
+  await page.evaluate(() => { location.hash = ''; });
+  await loader.getByRole('button', { name: 'Reload', exact: true }).click();
+  await waitForEditor(page);
 });
 
 test('app-ready disarms boot recovery for later lazy failures', async ({ page }) => {
