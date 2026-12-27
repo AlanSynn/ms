@@ -1,58 +1,82 @@
 import * as THREE from 'three';
 
-import { HINGE_COLORS, PATH_COLORS } from '../../utils/sceneColors';
-import { createPathBandMaterial } from './pathCasing';
+import { PATH_COLORS } from '../../utils/sceneColors';
+import { createPathBandMaterial, createPathMarkerMaterial } from './pathCasing';
 
-export type PuppetMaterialKit = {
-  sheet: THREE.MeshStandardMaterial;
-  part: THREE.MeshStandardMaterial;
-  selected: THREE.MeshStandardMaterial;
-  edge: THREE.LineBasicMaterial;
-  grid: THREE.LineBasicMaterial;
-  cutRing: THREE.MeshStandardMaterial;
-  hingeRing: THREE.MeshBasicMaterial;
-  pin: THREE.MeshBasicMaterial;
-  bone: THREE.MeshStandardMaterial;
-  mechBase: THREE.MeshStandardMaterial;
-  mechDrive: THREE.MeshStandardMaterial;
-  mechCoupler: THREE.MeshStandardMaterial;
-  mechOutput: THREE.MeshStandardMaterial;
-  mechPin: THREE.MeshStandardMaterial;
-  path: THREE.LineBasicMaterial;
-  pathSelected: THREE.LineBasicMaterial;
-  pathPoint: THREE.MeshBasicMaterial;
-  pathCasing: THREE.MeshBasicMaterial;
-  pathEdge: THREE.MeshBasicMaterial;
-  pathRibbon: THREE.MeshBasicMaterial;
-  pathRibbonSelected: THREE.MeshBasicMaterial;
-  objectDetail: THREE.MeshBasicMaterial;
-};
+// Compiling a shader program is the slowest part of opening a step on a weak GPU, and three compiles one for every
+// combination of material type, side, vertex colors and "opaque" that it meets. This scene keeps to four: lit, flat,
+// flat with a picture (the part art), and flat instanced hardware. So a solid material turns blending off, which draws
+// the same as an opaque one, and everything flat is double-sided but drawn in one pass.
+const lit = (color: string, opacity = 1) => new THREE.MeshLambertMaterial({
+  color,
+  opacity,
+  transparent: opacity < 1,
+  blending: opacity < 1 ? THREE.NormalBlending : THREE.NoBlending,
+});
 
-export const createPuppetMaterials = (): PuppetMaterialKit => ({
-  sheet: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, transparent: true, opacity: 0.34 }),
-  part: new THREE.MeshStandardMaterial({ color: '#d7dee8', roughness: 0.66, metalness: 0.015, transparent: false, opacity: 1 }),
-  selected: new THREE.MeshStandardMaterial({ color: '#8aace4', roughness: 0.56, metalness: 0.035, transparent: false, opacity: 1 }),
-  edge: new THREE.LineBasicMaterial({ color: '#334155', transparent: true, opacity: 0.95 }),
-  grid: new THREE.LineBasicMaterial({ color: '#dbe4f0', transparent: true, opacity: 0.2 }),
-  cutRing: new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.38, metalness: 0.02 }),
-  // Hinges are flat highlighter color so they read the same in every light (DESIGN.md, Hinges).
-  hingeRing: new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }),
-  pin: new THREE.MeshBasicMaterial({ color: HINGE_COLORS.core }),
-  bone: new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.6, transparent: true, opacity: 0.42 }),
-  mechBase: new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.62, metalness: 0.03 }),
-  mechDrive: new THREE.MeshStandardMaterial({ color: '#60a5fa', roughness: 0.48, metalness: 0.05, transparent: true, opacity: 0.82 }),
-  mechCoupler: new THREE.MeshStandardMaterial({ color: '#60a5fa', roughness: 0.68, metalness: 0.02, transparent: true, opacity: 0.82 }),
-  mechOutput: new THREE.MeshStandardMaterial({ color: '#60a5fa', roughness: 0.62, metalness: 0.03, transparent: true, opacity: 0.82 }),
-  mechPin: new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.45, metalness: 0.08 }),
-  path: new THREE.LineBasicMaterial({ color: PATH_COLORS.dim, transparent: true, opacity: 0.65, depthTest: false }),
-  pathSelected: new THREE.LineBasicMaterial({ color: PATH_COLORS.core, transparent: true, opacity: 0.95, depthTest: false }),
-  pathPoint: new THREE.MeshBasicMaterial({ color: PATH_COLORS.core, transparent: true, opacity: 1, depthTest: false }),
-  pathCasing: createPathBandMaterial(PATH_COLORS.casing),
+const flat = (color: string, opacity: number, depthTest = true) => new THREE.MeshBasicMaterial({
+  color,
+  opacity,
+  transparent: true,
+  depthTest,
+  side: THREE.DoubleSide,
+  forceSinglePass: true,
+});
+
+export const createPuppetMaterials = () => ({
+  sheet: flat('#ffffff', 0.34),
+  part: lit('#d7dee8'),
+  selected: lit('#8aace4'),
+  bone: lit('#94a3b8', 0.42),
+  edge: flat('#334155', 0.95),
+  grid: flat('#dbe4f0', 0.2),
+  objectDetail: flat('#334155', 0.82, false),
+  /** Hinges and cut rings: the color is in the geometry, so they read the same in every light (DESIGN.md, Hinges). */
+  hardware: new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, blending: THREE.NoBlending }),
+  mechBase: lit('#334155'),
+  mechDrive: lit('#60a5fa', 0.82),
+  mechCoupler: lit('#60a5fa', 0.82),
+  mechOutput: lit('#60a5fa', 0.82),
+  mechPin: lit('#334155'),
+  path: flat(PATH_COLORS.dim, 0.65, false),
+  pathSelected: flat(PATH_COLORS.core, 0.95, false),
   pathEdge: createPathBandMaterial(PATH_COLORS.edge),
+  pathCasing: createPathBandMaterial(PATH_COLORS.casing),
   pathRibbon: createPathBandMaterial(PATH_COLORS.dim),
   pathRibbonSelected: createPathBandMaterial(PATH_COLORS.core),
-  objectDetail: new THREE.MeshBasicMaterial({ color: '#334155', transparent: true, opacity: 0.82, depthTest: false })
+  pathPointEdge: createPathMarkerMaterial(PATH_COLORS.edge),
+  pathPointCasing: createPathMarkerMaterial(PATH_COLORS.casing),
+  pathPoint: createPathMarkerMaterial(PATH_COLORS.core),
 });
+
+export type PuppetMaterialKit = ReturnType<typeof createPuppetMaterials>;
+
+const KEY_LIGHT = { intensity: 2.1, position: new THREE.Vector3(4, 6, 9) };
+const AMBIENT_INTENSITY = 1.7;
+
+/** The light that `lit` materials see. */
+export const createPuppetLights = () => {
+  const key = new THREE.DirectionalLight(0xffffff, KEY_LIGHT.intensity);
+  key.position.copy(KEY_LIGHT.position);
+  return [new THREE.AmbientLight(0xffffff, AMBIENT_INTENSITY), key];
+};
+
+const keyDirection = KEY_LIGHT.position.clone().normalize();
+
+/** What that light makes of a matte color on a face with this normal, for marks that carry their shading in their geometry. */
+export const colorInPuppetLight = (color: THREE.Color, normal: THREE.Vector3) => color.clone().multiplyScalar(
+  (AMBIENT_INTENSITY + KEY_LIGHT.intensity * Math.max(0, normal.dot(keyDirection))) / Math.PI,
+);
+
+/** A scene object's plate has its own color and opacity, so it has its own material. */
+export const createSceneObjectMaterial = (color: string, opacity: number) => {
+  const material = lit(color);
+  material.transparent = true;
+  material.blending = THREE.NormalBlending;
+  material.opacity = Math.max(0, Math.min(1, opacity));
+  material.userData.ownedBySceneObject = true;
+  return material;
+};
 
 export const disposePuppetMaterials = (materials: PuppetMaterialKit | null) => {
   if (!materials) return;

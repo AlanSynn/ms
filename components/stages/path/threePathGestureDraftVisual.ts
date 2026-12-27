@@ -15,9 +15,9 @@ type ThreePathGestureDraftVisualOptions = {
   parent: THREE.Group;
   lineMaterial: THREE.Material;
   markerGeometry: THREE.BufferGeometry;
-  markerMaterial: THREE.Material;
   /** The cased-road bands, so a path keeps its casing while it is drawn or dragged. */
-  bandMaterials: Record<PathBand, THREE.Material>;
+  markerMaterials: Record<PathBand, THREE.Material>;
+  ribbonMaterials: Record<PathBand, THREE.Material>;
   maxLinePoints: number;
   maxHandles: number;
   viewScale: number;
@@ -30,8 +30,8 @@ export const createThreePathGestureDraftVisual = ({
   parent,
   lineMaterial,
   markerGeometry,
-  markerMaterial,
-  bandMaterials,
+  markerMaterials,
+  ribbonMaterials,
   maxLinePoints,
   maxHandles,
   viewScale,
@@ -52,7 +52,7 @@ export const createThreePathGestureDraftVisual = ({
   const ribbons = PATH_BANDS.map((band) => {
     const ribbon = new THREE.Mesh(
       createPathRibbonGeometry(Math.max(3, maxLinePoints + 1)),
-      bandMaterials[band],
+      ribbonMaterials[band],
     );
     ribbon.name = `path-gesture-draft-ribbon-${band}`;
     ribbon.renderOrder = DRAFT_RENDER_ORDER[band];
@@ -62,7 +62,7 @@ export const createThreePathGestureDraftVisual = ({
 
   const markers = new THREE.InstancedMesh(
     markerGeometry,
-    markerMaterial,
+    markerMaterials.core,
     Math.max(1, maxHandles),
   );
   markers.name = 'path-gesture-draft-points';
@@ -74,7 +74,7 @@ export const createThreePathGestureDraftVisual = ({
   const markerBands = (['edge', 'casing'] as const).map((band) => {
     const instances = new THREE.InstancedMesh(
       markerGeometry,
-      bandMaterials[band],
+      markerMaterials[band],
       Math.max(1, maxHandles),
     );
     instances.name = `path-gesture-draft-points-${band}`;

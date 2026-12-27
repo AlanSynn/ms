@@ -21,18 +21,68 @@ export const PATH_BANDS: readonly PathBand[] = ['edge', 'casing', 'core'];
 
 export type PathMarkerPlacement = { position: THREE.Vector3; scale: number };
 
+// Bands are solid, so blending stays off; that and the single pass keep them on the shader program that the
+// rest of a flat scene already uses (see puppetMaterials.ts).
+const pathBandParameters = (color: string, depthTest: boolean): THREE.MeshBasicMaterialParameters => ({
+  color,
+  side: THREE.DoubleSide,
+  forceSinglePass: true,
+  blending: THREE.NoBlending,
+  transparent: !depthTest,
+  depthTest,
+  depthWrite: depthTest,
+});
+
 /**
  * A material for one path band. The overlay form skips the depth test and is
  * ordered by render order; the depth-tested form is ordered by small z lifts.
  */
-export const createPathBandMaterial = (color: string, { depthTest = false } = {}) => new THREE.MeshBasicMaterial({
-  color,
-  side: THREE.DoubleSide,
-  transparent: !depthTest,
-  opacity: 1,
-  depthTest,
-  depthWrite: depthTest,
-});
+export const createPathBandMaterial = (color: string, { depthTest = false } = {}) =>
+  new THREE.MeshBasicMaterial(pathBandParameters(color, depthTest));
+
+/** The overlay material for one size of the instanced point markers. Three swaps the shader each time instanced and plain meshes share a material. */
+export const createPathMarkerMaterial = (color: string) =>
+  new THREE.MeshBasicMaterial({ ...pathBandParameters(color, false), vertexColors: true });
+
+/** A violet point marker's radius in scene units, before its own scale. */
+export const PATH_MARKER_RADIUS = 0.075;
+const MARKER_SEGMENTS = 24;
+
+/** The disc that every point marker of one scene shares. It is flat, so `facePathMarkers` turns it to the camera. */
+export const createPathMarkerGeometry = () => {
+  const geometry = new THREE.CircleGeometry(PATH_MARKER_RADIUS, MARKER_SEGMENTS);
+  geometry.deleteAttribute('normal');
+  geometry.deleteAttribute('uv');
+  const positions = geometry.getAttribute('position');
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(positions.count * 3).fill(1), 3));
+  geometry.computeBoundingSphere();
+  return geometry;
+};
+
+const cameraRight = new THREE.Vector3();
+const cameraUp = new THREE.Vector3();
+
+/** Turns the shared marker disc to the camera, so that a point marker looks round in every view. */
+export const facePathMarkers = (geometry: THREE.BufferGeometry, camera: THREE.Camera) => {
+  const facing = geometry.userData.facing as THREE.Quaternion | undefined;
+  if (facing?.equals(camera.quaternion)) return;
+  geometry.userData.facing = camera.quaternion.clone();
+  camera.updateMatrixWorld();
+  cameraRight.setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(PATH_MARKER_RADIUS);
+  cameraUp.setFromMatrixColumn(camera.matrixWorld, 1).multiplyScalar(PATH_MARKER_RADIUS);
+  const positions = geometry.getAttribute('position') as THREE.BufferAttribute;
+  // Vertex 0 is the center; the rim starts and ends to the right of it.
+  for (let index = 1; index < positions.count; index += 1) {
+    const angle = ((index - 1) / MARKER_SEGMENTS) * Math.PI * 2;
+    const right = Math.cos(angle);
+    const up = Math.sin(angle);
+    positions.setXYZ(index,
+      cameraRight.x * right + cameraUp.x * up,
+      cameraRight.y * right + cameraUp.y * up,
+      cameraRight.z * right + cameraUp.z * up);
+  }
+  positions.needsUpdate = true;
+};
 
 // Each path point owns one ribbon slot: a round join (center plus rim) and the
 // quad to the next point. The last point's quad collapses to nothing.

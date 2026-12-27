@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 import type { Point } from '../../types';
 import { HINGE_COLORS } from '../../utils/sceneColors';
+import { colorInPuppetLight } from './puppetMaterials';
 
 type PuppetJointPose = {
   id: string;
@@ -38,12 +39,20 @@ const pinRotation = new THREE.Quaternion().setFromAxisAngle(
 const washerRotation = new THREE.Quaternion();
 
 /** The yellow hinge core: a short cylinder whose round face looks at the 2.5D camera. */
-export const createHingeCoreGeometry = () => new THREE.CylinderGeometry(
-  HINGE_DIMENSIONS.coreRadius,
-  HINGE_DIMENSIONS.coreRadius,
-  HINGE_DIMENSIONS.coreDepth,
-  32,
-);
+export const createHingeCoreGeometry = () => {
+  const geometry = new THREE.CylinderGeometry(
+    HINGE_DIMENSIONS.coreRadius,
+    HINGE_DIMENSIONS.coreRadius,
+    HINGE_DIMENSIONS.coreDepth,
+    32,
+  );
+  geometry.deleteAttribute('normal');
+  geometry.deleteAttribute('uv');
+  const { r, g, b } = new THREE.Color(HINGE_COLORS.core);
+  const colors = Array.from({ length: geometry.getAttribute('position').count }, () => [r, g, b]).flat();
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  return geometry;
+};
 
 /** The ink ring and white halo around the core, as one flat vertex-colored annulus. */
 export const createHingeRingGeometry = (segments = 48) => {
@@ -246,6 +255,38 @@ export const puppetJointIdForInstance = (
   if (!Array.isArray(jointIds)) return undefined;
   const jointId = jointIds[instanceId];
   return typeof jointId === 'string' ? jointId : undefined;
+};
+
+/**
+ * The white ring that marks a cut hole, `tube` thick around `radius`. A ring never turns on screen even when its part
+ * does, so its light can be part of its vertex colors.
+ */
+export const createCutRingGeometry = (radius: number, tube: number, segments = 28) => {
+  const paper = new THREE.Color('#f8fafc');
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+  // Four loops make a square bar on its edge: the outer rim, the crest, the inner rim, and the underside.
+  for (const [out, height] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+    for (let index = 0; index <= segments; index += 1) {
+      const angle = (index / segments) * Math.PI * 2;
+      const normal = new THREE.Vector3(Math.cos(angle) * out, Math.sin(angle) * out, height);
+      positions.push(Math.cos(angle) * (radius + tube * out), Math.sin(angle) * (radius + tube * out), tube * height);
+      colors.push(...colorInPuppetLight(paper, normal).toArray());
+    }
+  }
+  for (let loop = 0; loop < 4; loop += 1) {
+    for (let index = 0; index < segments; index += 1) {
+      const from = loop * (segments + 1) + index;
+      const to = ((loop + 1) % 4) * (segments + 1) + index;
+      indices.push(from, from + 1, to, from + 1, to + 1, to);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(indices);
+  return geometry;
 };
 
 export const createPuppetCutHoleRingInstances = ({

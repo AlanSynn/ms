@@ -72,6 +72,7 @@ import {
   type PuppetPartTopologyIdentity,
 } from '../runtime/render/puppetPartTopology';
 import {
+  createCutRingGeometry,
   createHingeCoreGeometry,
   createHingeRingGeometry,
   createPuppetCutHoleRingInstances,
@@ -86,13 +87,21 @@ import {
 } from '../runtime/render/puppetJointHardware';
 import {
   createPathCasingInstances,
+  createPathMarkerGeometry,
   createPathRibbons,
+  facePathMarkers,
   nearestPathMarkerOnScreen,
   PATH_MARKER_MIN_TARGET_RADIUS_PX,
   PATH_RENDER_ORDER,
   type PathMarkerPlacement,
 } from '../runtime/render/pathCasing';
-import { createPuppetMaterials, disposePuppetMaterials, type PuppetMaterialKit } from '../runtime/render/puppetMaterials';
+import {
+  createPuppetLights,
+  createPuppetMaterials,
+  createSceneObjectMaterial,
+  disposePuppetMaterials,
+  type PuppetMaterialKit,
+} from '../runtime/render/puppetMaterials';
 import { recordViewerDragDistance } from '../runtime/render/viewerDragDistance';
 import {
   beginTouchPinch,
@@ -106,6 +115,7 @@ const VIEW_SCALE = 35;
 const FABRICATION_LINKAGE_WIDTH_3D = Math.max(0.16, (FABRICATION_LINKAGE_WIDTH_MM * SCENE_PX_PER_MM) / VIEW_SCALE);
 const FABRICATION_HOLE_RADIUS_3D = Math.max(0.04, (FABRICATION_HOLE_RADIUS_MM * SCENE_PX_PER_MM) / VIEW_SCALE);
 const THICKNESS = 0.22;
+const SHEET_Z = -0.18;
 const SUPPORTED_MECHANISM_TYPES: MechanismType[] = [...REFERENCE_AUTHORABLE_TYPES];
 const PUPPET_CAMERA_PRESETS: Viewer3DCameraPreset[] = ['front', 'iso'];
 // Visible toggle words; each accessible name starts with the same word (WCAG 2.5.3).
@@ -244,6 +254,13 @@ const cachedGeometry = <T extends THREE.BufferGeometry>(key: string, factory: ()
 
 const geometryKeyNumber = (value: number) => Number.isFinite(value) ? value.toFixed(3) : 'nan';
 
+// Flat materials use neither normals nor texture coordinates, so nothing uploads them.
+const flatGeometry = <T extends THREE.BufferGeometry>(geometry: T): T => {
+  geometry.deleteAttribute('normal');
+  geometry.deleteAttribute('uv');
+  return geometry;
+};
+
 const attachCachedEdges = (mesh: THREE.Mesh, geometry: THREE.BufferGeometry, edgeMaterial: THREE.Material, key: string) => {
   const edgeGeometry = cachedGeometry(`edges:${key}`, () => new THREE.EdgesGeometry(geometry));
   mesh.add(new THREE.LineSegments(edgeGeometry, edgeMaterial));
@@ -361,18 +378,6 @@ const shapeFromLocalOutline = (points: Point[]) => {
 
 const sceneObjectShape = (object: SceneObject) => shapeFromLocalOutline(sceneObjectOutline(object));
 
-const createSceneObjectMaterial = (object: SceneObject, selected: boolean) => {
-  const material = new THREE.MeshStandardMaterial({
-    color: selected ? '#8aace4' : object.fillColor,
-    roughness: 0.58,
-    metalness: 0.02,
-    transparent: true,
-    opacity: Math.max(0, Math.min(1, object.opacity))
-  });
-  material.userData.ownedBySceneObject = true;
-  return material;
-};
-
 const sceneObjectArtOptions = (object: SceneObject) => {
   const outline = sceneObjectOutline(object);
   return {
@@ -395,7 +400,7 @@ const createSceneObjectVisual = (object: SceneObject, materials: PuppetMaterialK
   group.name = `scene-object-${object.id}`;
   group.userData.geometryKey = sceneObjectGeometryKey(object);
   const shape = sceneObjectShape(object);
-  const fill = createSceneObjectMaterial(object, selected);
+  const fill = createSceneObjectMaterial(selected ? '#8aace4' : object.fillColor, object.opacity);
   const contourKey = object.contourPoints?.map(point => `${geometryKeyNumber(point.x)}:${geometryKeyNumber(point.y)}`).join(';') ?? '';
   const key = `scene-object:${object.shape}:${geometryKeyNumber(object.bounds.width)}:${geometryKeyNumber(object.bounds.height)}:${contourKey}`;
   group.add(createExtrudedMesh(shape, fill, materials.edge, 0.12, key));
@@ -415,13 +420,13 @@ const createSceneObjectVisual = (object: SceneObject, materials: PuppetMaterialK
   }
   if (object.shape === 'piggy-bank') {
     const slot = new THREE.Mesh(
-      cachedGeometry('scene-object-piggy-slot:0.36:0.035', () => new THREE.PlaneGeometry(0.36, 0.035)),
+      cachedGeometry('scene-object-piggy-slot:0.36:0.035', () => flatGeometry(new THREE.PlaneGeometry(0.36, 0.035))),
       materials.objectDetail
     );
     slot.position.set(0, 0.22, 0.09);
     group.add(slot);
     const snout = new THREE.Mesh(
-      cachedGeometry('scene-object-piggy-snout:0.11:18', () => new THREE.CircleGeometry(0.11, 18)),
+      cachedGeometry('scene-object-piggy-snout:0.11:18', () => flatGeometry(new THREE.CircleGeometry(0.11, 18))),
       materials.objectDetail
     );
     snout.position.set(Math.max(0.18, object.bounds.width / VIEW_SCALE / 2 - 0.18), 0.03, 0.09);
@@ -803,6 +808,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   const boneRefs = useRef<Map<string, THREE.Mesh>>(new Map());
   const mechanismRefs = useRef<Map<string, MechanismVisual>>(new Map());
   const pathGestureDraftVisualRef = useRef<ThreePathGestureDraftVisual | null>(null);
+  const pathMarkerGeometryRef = useRef<THREE.BufferGeometry | null>(null);
   const prunedGeometryRevisionRef = useRef(-1);
   const renderFrameRef = useRef<number | undefined>(undefined);
   const renderContinuousRef = useRef(false);
@@ -1284,11 +1290,12 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     const mechanismsLayer = new THREE.Group();
     root.add(staticLayer, partsLayer, objectsLayer, skeletonLayer, pathsLayer, mechanismsLayer);
     scene.add(root);
-    scene.add(new THREE.AmbientLight(0xffffff, 1.7));
-    const key = new THREE.DirectionalLight(0xffffff, 2.1);
-    key.position.set(4, 6, 9);
-    scene.add(key);
+    scene.add(...createPuppetLights());
 
+    // It turns with this viewer's camera, so it cannot come from the cache that viewers share.
+    const pathMarkerGeometry = createPathMarkerGeometry();
+    pathMarkerGeometry.userData.sharedFabricationGeometry = true;
+    pathMarkerGeometryRef.current = pathMarkerGeometry;
     materialsRef.current = materials;
     rendererRef.current = renderer;
     sceneRef.current = scene;
@@ -1360,6 +1367,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       pruneSharedGeometryCache(
         renderPolicy.repeatedGeometry.maxGeometryCacheEntries,
       );
+      pathMarkerGeometry.dispose();
       disposePuppetMaterials(materialsRef.current);
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
@@ -1378,6 +1386,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       boneRefs.current.clear();
       mechanismRefs.current.clear();
       pathGestureDraftVisualRef.current = null;
+      pathMarkerGeometryRef.current = null;
     };
   }, [renderPolicy, testId]);
 
@@ -1388,8 +1397,8 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     if (!roots || !materials || rendererStatus !== 'webgl') return;
     clearGroup(roots.staticLayer);
     const sheet = sceneBoundsForSheet(kit);
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(sheet.width / VIEW_SCALE, sheet.height / VIEW_SCALE), materials.sheet);
-    plane.position.set((sheet.x + sheet.width / 2) / VIEW_SCALE, (sheet.y + sheet.height / 2) / VIEW_SCALE, -0.18);
+    const plane = new THREE.Mesh(flatGeometry(new THREE.PlaneGeometry(sheet.width / VIEW_SCALE, sheet.height / VIEW_SCALE)), materials.sheet);
+    plane.position.set((sheet.x + sheet.width / 2) / VIEW_SCALE, (sheet.y + sheet.height / 2) / VIEW_SCALE, SHEET_Z);
     roots.staticLayer.add(plane);
     const gridLines = boardGridLines(kit);
     const gridGeometry = new THREE.BufferGeometry().setFromPoints(
@@ -1599,8 +1608,6 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       );
       const mesh = new THREE.Mesh(geometry, materials.part);
       mesh.userData.partId = base.id;
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
       const runtime: PartBuildRuntime = {
         topology,
         shape,
@@ -1699,10 +1706,10 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
             viewScale: VIEW_SCALE,
             z: THICKNESS + 0.04,
             geometry: cachedGeometry(
-              `cut-hole-ring:${topology.holeRadius / VIEW_SCALE + 0.014}:0.014:8:28`,
-              () => new THREE.TorusGeometry(topology.holeRadius / VIEW_SCALE + 0.014, 0.014, 8, 28),
+              `cut-hole-ring:${topology.holeRadius / VIEW_SCALE + 0.014}:0.014`,
+              () => createCutRingGeometry(topology.holeRadius / VIEW_SCALE + 0.014, 0.014),
             ),
-            material: materials.cutRing,
+            material: materials.hardware,
           }));
         }
       });
@@ -1847,7 +1854,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
         object, materials, object.id === project?.selectedSceneObjectId, onLoaded,
       );
       else {
-        const fill = (group.children[0] as THREE.Mesh).material as THREE.MeshStandardMaterial;
+        const fill = (group.children[0] as THREE.Mesh).material as THREE.MeshLambertMaterial;
         fill.color.set(object.id === project?.selectedSceneObjectId ? '#8aace4' : object.fillColor);
         fill.opacity = Math.max(0, Math.min(1, object.opacity));
         const art = group.getObjectByName(`scene-object-art-${object.id}`) as THREE.Mesh | undefined;
@@ -1898,8 +1905,8 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
           `hinge-ring:${HINGE_DIMENSIONS.ringInnerRadius}:${HINGE_DIMENSIONS.ringOuterRadius}:${HINGE_DIMENSIONS.haloOuterRadius}`,
           () => createHingeRingGeometry(),
         ),
-        pinMaterial: materials.pin,
-        washerMaterial: materials.hingeRing,
+        pinMaterial: materials.hardware,
+        washerMaterial: materials.hardware,
       });
       roots.skeletonLayer.add(hardware.pins, hardware.washers);
       jointHardwareRef.current = hardware;
@@ -1944,7 +1951,8 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   useEffect(() => {
     const roots = rootsRef.current;
     const materials = materialsRef.current;
-    if (!roots || !materials || rendererStatus !== 'webgl') return;
+    const pathMarkerGeometry = pathMarkerGeometryRef.current;
+    if (!roots || !materials || !pathMarkerGeometry || rendererStatus !== 'webgl') return;
     const draftGroup = pathGestureDraftVisualRef.current?.group;
     roots.pathsLayer.children
       .filter(child => child !== draftGroup)
@@ -1983,7 +1991,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       });
       if (!handleSamples.length) return;
       const markers = new THREE.InstancedMesh(
-        cachedGeometry('path-point:node', () => new THREE.SphereGeometry(0.075, 12, 6)),
+        pathMarkerGeometry,
         materials.pathPoint,
         handleSamples.length,
       );
@@ -2011,9 +2019,9 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       // The ink edge and white band sit under the violet markers so the path reads on any part color.
       const casing = createPathCasingInstances({
         name: `path-points-${path.id}`,
-        geometry: cachedGeometry('path-point:node', () => new THREE.SphereGeometry(0.075, 12, 6)),
+        geometry: pathMarkerGeometry,
         placements,
-        materials: { casing: materials.pathCasing, edge: materials.pathEdge },
+        materials: { casing: materials.pathPointCasing, edge: materials.pathPointEdge },
       });
       casing.forEach(band => {
         band.userData.pathId = path.id;
@@ -2028,18 +2036,20 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   useEffect(() => {
     const roots = rootsRef.current;
     const materials = materialsRef.current;
-    if (!pathGestureDraft || !roots || !materials || rendererStatus !== 'webgl') return;
+    const pathMarkerGeometry = pathMarkerGeometryRef.current;
+    if (!pathGestureDraft || !roots || !materials || !pathMarkerGeometry || rendererStatus !== 'webgl') return;
     let visual = pathGestureDraftVisualRef.current;
     if (!visual) {
       visual = createThreePathGestureDraftVisual({
         parent: roots.pathsLayer,
         lineMaterial: materials.pathSelected,
-        markerGeometry: cachedGeometry(
-          'path-point:node',
-          () => new THREE.SphereGeometry(0.075, 12, 6),
-        ),
-        markerMaterial: materials.pathPoint,
-        bandMaterials: {
+        markerGeometry: pathMarkerGeometry,
+        markerMaterials: {
+          edge: materials.pathPointEdge,
+          casing: materials.pathPointCasing,
+          core: materials.pathPoint,
+        },
+        ribbonMaterials: {
           edge: materials.pathEdge,
           casing: materials.pathCasing,
           core: materials.pathRibbonSelected,
@@ -2541,6 +2551,9 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     camera.up.set(ux, uy, uz);
     camera.position.set(px * distance, py * distance, pz * distance);
     camera.lookAt(new THREE.Vector3(0, 0, 0.1));
+    // The sheet shows its face only, so a view from under the board looks past it.
+    if (materialsRef.current) materialsRef.current.sheet.visible = camera.position.z > SHEET_Z;
+    if (pathMarkerGeometryRef.current) facePathMarkers(pathMarkerGeometryRef.current, camera);
     roots.root.position.set(view.offset.x / VIEW_SCALE, view.offset.y / VIEW_SCALE, 0);
     appliedCameraRef.current = {
       ...view,
