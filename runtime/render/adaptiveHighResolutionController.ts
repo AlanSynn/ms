@@ -11,6 +11,8 @@ export const HIGH_RESOLUTION_SCALE_LADDER = Object.freeze([
 
 export const HIGH_RESOLUTION_ADAPTATION_RULES = Object.freeze({
   badWindowSize: 60,
+  /** A window that is already certain to be bad ends after this, so a slow computer does not wait for 60 pictures. */
+  certainlyBadAfterMs: 500,
   goodWindowSize: 120,
   goodWindowsPerUpshift: 2,
   upshiftCooldownMs: 5_000,
@@ -36,6 +38,10 @@ export const SLOW_PREVIEW_MAX_STALL_MS = 1000;
 export const INTERACTION_SHARPEN_DELAY_MS = 250;
 
 const BAD_WINDOW_SIZE = HIGH_RESOLUTION_ADAPTATION_RULES.badWindowSize;
+/** Whether more than 5% of a window takes over 42 ms, or one picture over 75. True for a part of it is true for all. */
+const isBadWindow = (intervals: readonly number[]) =>
+  intervals.filter((ms) => ms > 42).length > BAD_WINDOW_SIZE * 0.05 ||
+  intervals.some((ms) => ms > 75);
 const GOOD_WINDOW_SIZE = HIGH_RESOLUTION_ADAPTATION_RULES.goodWindowSize;
 const UPSHIFT_COOLDOWN_MS =
   HIGH_RESOLUTION_ADAPTATION_RULES.upshiftCooldownMs;
@@ -243,13 +249,11 @@ export const createAdaptiveHighResolutionController = (
       }
       badWindow.push(interval);
       goodWindow.push(interval);
-      if (badWindow.length === BAD_WINDOW_SIZE) {
-        const sorted = [...badWindow].sort((a, b) => a - b);
-        const over50 = badWindow.filter((value) => value > 50).length;
-        const isBad =
-          percentile(sorted, 0.95) > 42 ||
-          over50 / badWindow.length > 0.05 ||
-          percentile(sorted, 0.99) > 75;
+      const isBad = isBadWindow(badWindow);
+      // Not at the lowest rung: a window there tells lasting slowness from a hitch, and that takes its time.
+      const isCertain = isBad && ladderIndex > 0 &&
+        badWindow.reduce((sum, ms) => sum + ms, 0) >= HIGH_RESOLUTION_ADAPTATION_RULES.certainlyBadAfterMs;
+      if (isCertain || badWindow.length === BAD_WINDOW_SIZE) {
         badWindow = [];
         noteLowestRungWindow(isBad);
         if (isBad) {
@@ -287,9 +291,7 @@ export const createAdaptiveHighResolutionController = (
     },
     resetSubmissionWindow() {
       previousSubmissionAt = undefined;
-      badWindow = [];
-      goodWindow = [];
-      consecutiveGoodWindows = 0;
+      clearWindows();
       slowWindowsAtLowest = 0;
     },
     recordContextLoss() {

@@ -36,6 +36,7 @@ assert.deepEqual(
   HIGH_RESOLUTION_ADAPTATION_RULES,
   {
     badWindowSize: 60,
+    certainlyBadAfterMs: 500,
     goodWindowSize: 120,
     goodWindowsPerUpshift: 2,
     upshiftCooldownMs: 5_000,
@@ -77,17 +78,18 @@ submitIntervals(hardwareBound, Array(240).fill(25));
 hardwareBound.setAvailableCap(2);
 assert.equal(hardwareBound.snapshot().requestedCap, 1, "good samples cannot bank hidden upshifts above the hardware cap");
 
-const p95Bad = createAdaptiveHighResolutionController();
-submitIntervals(p95Bad, Array(60).fill(43));
-assert.equal(p95Bad.snapshot().requestedCap, 0.75, "a bad 60-submit p95 steps down one level");
-
-const over50Bad = createAdaptiveHighResolutionController();
-submitIntervals(over50Bad, [...Array(56).fill(25), ...Array(4).fill(51)]);
-assert.equal(over50Bad.snapshot().requestedCap, 0.75, "more than 5% over 50ms steps down");
-
-const p99Bad = createAdaptiveHighResolutionController();
-submitIntervals(p99Bad, [...Array(59).fill(25), 76]);
-assert.equal(p99Bad.snapshot().requestedCap, 0.75, "the p99 limit catches a sparse slow submission");
+const capAfter = (intervals: readonly number[]) => {
+  const controller = createAdaptiveHighResolutionController();
+  submitIntervals(controller, intervals);
+  return controller.snapshot().requestedCap;
+};
+assert.equal(capAfter([...Array(57).fill(25), ...Array(3).fill(43)]), 1, "5% of a window over 42 ms is still smooth");
+assert.equal(capAfter([...Array(56).fill(25), ...Array(4).fill(43)]), 0.75, "more than 5% steps down one level");
+assert.equal(capAfter([...Array(59).fill(25), 76]), 0.75, "and so does a single picture that takes over 75 ms");
+assert.equal(capAfter(Array(7).fill(66)), 1, "nothing is decided within the first half second");
+assert.equal(capAfter(Array(8).fill(66)), 0.75, "a computer with 15 pictures a second does not wait for 60 of them");
+assert.equal(capAfter(Array(16).fill(66)), 0.5, "and is at the lowest resolution after a second");
+assert.equal(capAfter([...Array(10).fill(16), ...Array(4).fill(66), ...Array(60).fill(16)]), 0.75, "a hitch costs one level");
 
 const severe = createAdaptiveHighResolutionController();
 const severeNotifications: number[] = [];
@@ -199,7 +201,7 @@ assert.equal(restResizes, 4, 'each change tells the renderers once: play, drag, 
 const slowGesture = createAdaptiveHighResolutionController();
 const slowGestureOwner = {};
 slowGesture.setGestureActive(slowGestureOwner, true);
-submitIntervals(slowGesture, Array(60).fill(43));
+submitIntervals(slowGesture, Array(12).fill(43));
 assert.equal(
   slowGesture.snapshot().ladderCap,
   0.75,

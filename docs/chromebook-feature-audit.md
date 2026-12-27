@@ -29,11 +29,17 @@ the Recommend sheet before it opens one.
 
 ## How the preview adapts
 
-High is the default. It starts at a pixel ratio of 1 and may go up to 2. During playback, a window of 60 slow frames lowers it
-one step, and a stop of more than 200 ms drops it to 0.5, which is all that Balanced uses. While someone drags, High also draws
-at 0.5 and goes back 250 ms after the last release. When it stays slow at 0.5, the status bar says `Preview is slow.` with Use
-Fast and Keep High. The app never changes the choice by itself. The numbers are in
-`runtime/render/adaptiveHighResolutionController.ts` and `utils/renderPerformancePolicy.ts`.
+A picture that stands still is drawn once, so it gets every pixel of the screen, up to a pixel ratio of 2 (Fast and Balanced:
+1). Playback follows the display, up to 60 pictures a second (Fast: 30). When a computer spends more than half of that time on a
+picture, every second one is left out, which looks smoother than missing some at random, until a picture takes less than a third.
+
+High is the default. It moves at a pixel ratio of 1 and may go up to 2. During playback, a window of 60 pictures lowers it one step
+when more than 5% of them take over 42 ms. The window ends after half a second when that is already certain, so a computer with 15
+pictures a second is at its resolution after one second, not eight. A stop of more than 200 ms drops it to 0.5 at once, which is
+all that Balanced uses. While someone drags, High also draws at 0.5. The sharp picture comes back 250 ms after the last release or
+the end of playback. When it stays slow at 0.5, the status bar says `Preview is slow.` with Use Fast and Keep High. The app never
+changes the choice by itself. The numbers are in `runtime/render/adaptiveHighResolutionController.ts`,
+`runtime/playback/cadencedPlaybackSampler.ts` and `utils/renderPerformancePolicy.ts`.
 
 ## What was measured
 
