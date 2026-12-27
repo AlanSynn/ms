@@ -88,3 +88,40 @@ illustrations also leave the actual downloads unchanged.
 
 Run `bun run test:browser tests/browser/website-studies.spec.ts` to check the controls, class links, and CSV.
 Use the same physical device for any comparison of lesson start time. No event tracking is included.
+
+## One lesson across the site
+
+Open `studio/` in a site build. Turn the wheel, move the star, switch holes and take the resulting pose to Build,
+Teach or Research. Links encode only a crank radius and an angle. The research figure can also specify a scale.
+Predictions, paper measurements and test scores stay in the current document. Download **Offline tiger** for a
+self-contained prediction activity and the two cut sheets. It starts at the outer hole, 0°. Print the lesson from
+Teach for the starting pose you selected and its QR code. The app guides still open their own original projects.
+
+The waving tiger uses the Waving arm solver branch with a different illustration and a marked point on the paw.
+At build time, `landing/studio/model.ts` checks a turn at each radius. The four-bar samples use the wheel center as
+the origin with y up. The paper model is half scale, with its detachable ruler zeroed at the shoulder. For the same
+pose, the ruler reading in millimeters is `(paw_y_mm - 160) / 2`. The support pin spacing on paper is 80 mm. Check
+the 50 mm bars on both sheets before comparing readings. A browser print preview cannot establish clearance,
+strength or wear in card. This is an untested paper pattern.
+
+### Proposed transfer test
+
+Does changing the crank radius help a group predict both endpoints on a different character? Within each class,
+randomize pairs to two turns at a fixed hole or one at each. Balance first holes, keep time and prompts equal
+and use the two projection links in Research with one pair at a time. Those links suppress the unstructured
+practice controls, cap playback at one six-second turn per trial, and use the same prompts. Switching tabs during
+playback aborts the session. Use the printable bird sheet before anyone sees the key.
+It changes both the crank radius (30 model mm) and the pivot-to-marker vector. This tests near transfer within
+one mechanism family. Two endpoints on one item cannot establish general understanding of mechanisms.
+
+Keep group assignment separate from the student drawings. Align the four registration crosses on the key and
+the task sheet. Have a scorer blind to assignment measure Euclidean distances from H and L to the corresponding
+crosshairs. The pair's outcome is their mean divided by the printed pivot-to-dot length. Report missing pairs by
+condition separately. Estimate the difference in mean errors (changed minus fixed) within each class. Report
+each class contrast and their equal-weight mean, with a randomization interval or permutation test preserving
+class and starting-hole blocks. A nonnegative contrast counts against the proposed benefit. Earlier classroom
+observations in `CLASSROOM_STUDY` did not test this activity.
+
+Run `bun run build` and `env -u NO_COLOR PLAYWRIGHT_SERVER=preview bunx playwright test tests/browser/studio.spec.ts`.
+The checks follow the shared pose, validate the CSV against the geometry, check print size and visit every route
+at phone width. The separate class build adds the teacher sign-in and policy pages at `class/studies/studio/`.

@@ -1,0 +1,23 @@
+.flight {display:grid;grid-template-columns:42% 54%;gap:4%;align-items:center;min-height:calc(100svh - var(--header));padding:2rem var(--gutter);background:var(--paper)}
+.flight h1 {font-size:clamp(3rem,min(6.2vw,10svh),6.5rem);letter-spacing:-.055em;line-height:1;margin:0;text-wrap:balance}
+.flight p {font-size:clamp(1.1rem,1.5vw,1.5rem);max-width:39ch}
+.flight .action {margin:.3rem .3rem 0 0}
+.flight .no-print p {font-size:1.05rem;max-width:46ch}
+.flight a,.wing-score + details summary {display:inline-flex;align-items:center;min-height:44px;font-weight:bold}
+.flight .bird {width:100%;max-height:calc(100svh - var(--header) - 5rem)}
+.flight:not(.scoring) :is(.key-marks,.only-key) {display:none}
+.scoring .feathers {opacity:.18}
+.wing-score label {display:grid;grid-template-columns:1fr 6rem auto;gap:.75rem;align-items:center;margin:.5rem 0}
+.wing-score input {font:inherit;min-width:0;height:46px}
+.wing-score output {min-height:2em;display:block;font-weight:700}
+.wing-score + details {margin-top:1rem}
+@media(max-width:50rem){.flight{grid-template-columns:100%;gap:2rem}.flight .bird{max-height:55svh}}
+@page {size:Letter;margin:0}
+@media print {
+ .flight {display:block;background:white;padding:12mm 0 0;margin:auto;width:188mm;min-height:0}
+ .flight>div {height:58mm}
+ .flight h1 {font-size:21pt}
+ .flight p {max-width:100%;font-size:13pt}
+ .flight .bird {width:188mm;height:186mm;max-height:none;display:block}
+ .scoring .feathers {visibility:hidden}
+}
