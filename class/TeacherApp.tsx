@@ -29,7 +29,8 @@ const pageBase = import.meta.env.BASE_URL;
 // A study reuses this same bundle and API base. Only its navigation and lesson preview differ.
 const { study, photo, description, prompt } = document.body.dataset;
 const root = study ? '../../../' : '../';
-const home = study ? `${root}studies/${study}/` : root;
+const lessonPage = study === 'studio' ? 'teach.html' : 'teachers.html';
+const home = study === 'studio' ? root + 'studio/' : study ? `${root}studies/${study}/` : root;
 const readClassId = () => new URLSearchParams(location.hash.slice(1)).get('class');
 
 export const TeacherApp = () => {
@@ -144,7 +145,7 @@ export const TeacherApp = () => {
       <div className="inner header-inner">
         <a className="brand" href={home}><img src={`${root}landing/icon.png`} alt="" width="32" height="32" />MotionCraft</a>
         <nav className="site-nav" aria-label="MotionCraft">
-          {study && <a href={`${home}teachers.html`}>Plan a lesson</a>}
+          {study && <a href={`${home}${lessonPage}`}>Plan a lesson</a>}
           <a href={`${root}app/`}>Open MotionCraft</a>
         </nav>
         {teacher && <div className="teacher" data-testid="teacher-signed-in">
@@ -173,7 +174,7 @@ export const TeacherApp = () => {
               the <a href="terms/">teacher terms</a>. The <a href="privacy/">privacy notice</a> says what a class space keeps.</p>
           </section>
           {study && <aside className="lesson-preview">
-            <a href={`${home}teachers.html`}>
+            <a href={`${home}${lessonPage}`}>
               <img src={`${root}landing/images/${photo}`} alt={description} />
               <strong>{prompt}</strong>
               <span>Plan a lesson →</span>

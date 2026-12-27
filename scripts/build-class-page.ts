@@ -37,12 +37,13 @@ console.log('Teacher page, teacher terms, privacy notice, and page for schools w
 // Nested class pages share Vite's absolute asset URLs, API base and OAuth flow.
 // Only the local icon, font and public links need two more levels of depth.
 const previews = {
+  studio: [{ file: 'studio-tiger.svg', width: 800, height: 740, alt: 'Waving tiger with a crank and a swinging paw.' }, 'How high will the dot go?'],
   kinetic: [EXAMPLE_IMAGES['waving-arm'], 'Where does the hand reach the top of its wave?'],
   field: [CLASSROOM_STUDY.photos.find(photo => photo.file === 'classroom-automaton.webp')!, studies.field.question],
   instrument: [EXAMPLE_IMAGES['walking-leg'], studies.instrument.question],
   press: [LANDING_IMAGES.cutSheet, studies.press.question],
   orbit: [EXAMPLE_IMAGES['spin-gears'], 'Which way will the second gear turn?'],
-} as const satisfies Record<Study, readonly [LandingImage, string]>;
+} as const satisfies Record<Study | 'studio', readonly [LandingImage, string]>;
 const classFolder = join(process.cwd(), 'dist', 'class');
 const teacher = readFileSync(join(classFolder, 'index.html'), 'utf8')
   .replace('href="../landing/icon.png"', 'href="../../../landing/icon.png"')
@@ -50,7 +51,8 @@ const teacher = readFileSync(join(classFolder, 'index.html'), 'utf8')
 const css = readFileSync('landing/studies/class.css', 'utf8');
 const theme = `<style media="screen">${chromeTokens(readFileSync('index.html', 'utf8'), css)}${css}</style>`;
 const attribute = (value: string) => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
-for (const slug of names) {
+for (const slug of [...names, 'studio'] as const) {
+  const home = slug === 'studio' ? 'studio/' : `studies/${slug}/`;
   const folder = join(classFolder, 'studies', slug);
   mkdirSync(folder, { recursive: true });
   const [image, prompt] = previews[slug];
@@ -63,7 +65,7 @@ for (const slug of names) {
     const html = renderPolicyPage({ page, version, head: head + theme })
       .replace('<body ', `<body data-study="${slug}" `)
       .replaceAll('../../', '../../../../')
-      .replace('class="brand" href="../../../../"', `class="brand" href="../../../../studies/${slug}/"`);
+      .replace('class="brand" href="../../../../"', `class="brand" href="../../../../${home}"`);
     writeFileSync(join(folder, page, 'index.html'), html);
   }
 }

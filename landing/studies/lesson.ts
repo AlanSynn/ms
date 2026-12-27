@@ -9,7 +9,7 @@ let selected = choices[0];
 function sync() {
   for (const choice of choices) choice.setAttribute('aria-pressed', String(choice === selected));
   for (const panel of document.querySelectorAll<HTMLElement>('[data-panel]')) panel.hidden = panel.dataset.panel !== selected.dataset.pick;
-  const url = new URL('../../app/', location.href);
+  const url = new URL('./', link.href);
   url.searchParams.set('lesson', selected.dataset.pick!);
   if (journal.checked) url.searchParams.set('assessment', journal.value);
   link.href = url.href;

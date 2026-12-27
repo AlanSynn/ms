@@ -48,7 +48,7 @@ for (const page of ['dist/class/index.html', 'dist/class/terms/index.html', 'dis
 const headers = read('dist/_headers');
 for (const page of assets.filter(file => file.endsWith('.html')).map(file => file.slice('dist'.length))) {
   for (const address of [page.replace(/index\.html$/, ''), page]) {
-    const study = address.match(/^\/(?:class\/)?studies\//)?.[0];
+    const study = address.match(/^\/(?:class\/)?(?:studies|studio)\//)?.[0];
     const rules = study ? [address, study + '*'] : [address];
     if (!rules.some(rule => headers.includes(`\n${rule}\n  Cache-Control: public, no-cache, no-transform\n`))) throw new Error(`No rule for ${address} in deploy/class/headers.`);
   }
