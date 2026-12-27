@@ -66,6 +66,10 @@ export const rasterizeOwnerArtwork = async ({ owner, signal, ...input }: Rasteri
   }
 };
 
+export const artworkCanvasPixels = (canvas: ArtworkCanvas): ImageData =>
+  (canvas.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D)
+    .getImageData(0, 0, canvas.width, canvas.height);
+
 export const artworkCanvasPng = async (canvas: ArtworkCanvas): Promise<string> => {
   if ('toDataURL' in canvas) {
     const result = canvas.toDataURL('image/png');

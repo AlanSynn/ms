@@ -240,20 +240,20 @@ assert.equal(gearPdf.split(checkBarLine).length - 1, gearTiles + 1, 'every layou
 assert.deepEqual(kitSheetGearPlacements(planFor('spin-gears', LEGO_TECHNIC)), [], 'LEGO uses its own gears, so it prints none');
 
 // The Build PDF of a kit project is the kit sheet and the cut pieces, never MotionCraft mechanism pages or guide.
-const rgbaPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR4nGP4z8DwHwyBNBAwMAAARssH+dQXp8kAAAAASUVORK5CYII=';
+const onePixel = { width: 1, height: 1, data: Uint8ClampedArray.of(207, 36, 89, 255) };
 const pageCount = async (pdf: string | undefined) => (await PDFDocument.load(pdfBytes(pdf ?? ''))).getPageCount();
 const legoProject = applyProjectAction(createLessonProject('waving-arm'), { type: 'set_build_kit', kit: LEGO_TECHNIC });
-const legoPackage = await createPaintedBlueprintPackage(createFabricationPackage(legoProject), legoProject, { rasterize: async () => rgbaPng });
+const legoPackage = await createPaintedBlueprintPackage(createFabricationPackage(legoProject), legoProject, { rasterize: async () => onePixel });
 assert(legoPackage.kitSheetPdf?.includes('LEGO\\(R\\) Technic parts'), 'a kit package carries its kit sheet');
 const kitSheetPages = await pageCount(legoPackage.kitSheetPdf);
 assert.equal(await pageCount(legoPackage.buildPacketPdf), kitSheetPages + await pageCount(legoPackage.customPartsPdf), 'Build PDF: kit sheet, then cut pieces');
 assert.equal(await pageCount(legoPackage.assemblyGuidePdf), kitSheetPages, 'the assembly PDF is the kit sheet');
 const plainProject = createLessonProject('waving-arm');
-const plainPackage = await createPaintedBlueprintPackage(createFabricationPackage(plainProject), plainProject, { rasterize: async () => rgbaPng });
+const plainPackage = await createPaintedBlueprintPackage(createFabricationPackage(plainProject), plainProject, { rasterize: async () => onePixel });
 assert(!('kitSheetPdf' in plainPackage), 'a project without a kit has no kit sheet');
 assert(await pageCount(plainPackage.buildPacketPdf) > await pageCount(plainPackage.customPartsPdf), 'without a kit the Build PDF keeps its mechanism pages');
 // A character alone packages too: the kit sheet's summary page, then the cut pieces.
-const alonePackage = await createPaintedBlueprintPackage(createFabricationPackage(characterAlone), characterAlone, { rasterize: async () => rgbaPng });
+const alonePackage = await createPaintedBlueprintPackage(createFabricationPackage(characterAlone), characterAlone, { rasterize: async () => onePixel });
 assert.equal(await pageCount(alonePackage.kitSheetPdf), 1);
 assert.equal(await pageCount(alonePackage.buildPacketPdf), 1 + await pageCount(alonePackage.customPartsPdf), 'Build PDF: the summary, then cut pieces');
 
