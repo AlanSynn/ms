@@ -1046,6 +1046,15 @@ assert.deepEqual(
   'the next frame finishes the bounded topology batch',
 );
 assert.equal(batchedCompletionCount, 1, 'the final bounded batch completes once');
+scheduleIncrementalTopologyBuild(
+  ['f', 'g', 'h'],
+  () => { virtualFrameTime += 4; },
+  { scheduler, maxItemsPerFrame: 3, frameBudgetMs: 9, now: () => virtualFrameTime, onComplete: () => { batchedCompletionCount += 1; } },
+);
+runNextFrame();
+assert.equal(batchedCompletionCount, 1, 'parts that used up their frame leave what follows to the next one');
+runNextFrame();
+assert.equal(batchedCompletionCount, 2);
 
 const foundrySettlement = foundryInitialTopologySettlementSteps(3, 2);
 assert.deepEqual(

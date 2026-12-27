@@ -66,7 +66,8 @@ export const scheduleIncrementalTopologyBuild = <Item>(
       remaining: items.length - nextIndex,
       complete,
     });
-    if (nextIndex < items.length) {
+    // When the parts took up the frame, what follows the last one, such as the first picture, gets the next.
+    if (nextIndex < items.length || now() - startedAt >= frameBudgetMs) {
       scheduleStep();
     } else {
       options.onComplete?.();
