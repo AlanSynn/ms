@@ -107,8 +107,14 @@ const fingerprintText = (value: string) => {
 const serializedProjectContent = (project: ProjectState) =>
   JSON.stringify(versionedProject(project));
 
-export const projectContentFingerprint = (project: ProjectState) =>
-  fingerprintText(serializedProjectContent(project));
+const contentFingerprints = new WeakMap<ProjectState, string>();
+
+/** Reads every picture in the project. A project state never changes, so each one is read once. */
+export const projectContentFingerprint = (project: ProjectState) => {
+  const fingerprint = contentFingerprints.get(project) ?? fingerprintText(serializedProjectContent(project));
+  contentFingerprints.set(project, fingerprint);
+  return fingerprint;
+};
 
 const portableDocument = (project: ProjectState): PortableProjectDocument => {
   const persisted = versionedProject(project);
