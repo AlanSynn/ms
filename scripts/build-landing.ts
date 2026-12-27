@@ -14,6 +14,7 @@ import { landingTokens, renderLandingPage } from '../landing/page';
 import { createCharacterTemplateArtifact } from '../utils/fabrication';
 import { createLessonProject } from '../utils/project';
 import { buildStudies } from './build-studies';
+import { buildStudio } from './build-studio';
 
 const root = process.cwd();
 const dist = join(root, 'dist');
@@ -86,3 +87,4 @@ writeFileSync(join(dist, 'index.html'), renderLandingPage({
 }));
 console.log(`Landing page written beside the app (v${version}): ${examples.length} examples, downloads in ${DOWNLOAD_DIR}.`);
 await buildStudies(version, classSpace);
+await buildStudio(version, classSpace);

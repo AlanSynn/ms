@@ -21,3 +21,6 @@
 
 /studies/*
   Cache-Control: public, no-cache, no-transform
+
+/studio/*
+  Cache-Control: public, no-cache, no-transform

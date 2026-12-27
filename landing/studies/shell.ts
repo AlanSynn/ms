@@ -4,11 +4,11 @@ import { escapeHtml } from '../page';
 const links = { students: 'Students', teachers: 'Teachers', kits: 'Cut and build', research: 'Research' };
 export type Page = keyof typeof links | 'index' | 'privacy';
 const heading = (page: Page) => page === 'index' ? '' : page === 'privacy' ? 'Privacy' : links[page];
-const brand = `<svg width="36" height="36" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+export const brand = `<svg width="36" height="36" viewBox="0 0 40 40" fill="none" aria-hidden="true">
   <path d="M7 30L19 9L33 27" stroke="currentColor" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
   <g fill="var(--ms-bg)"><circle cx="7" cy="30" r="2.5"/><circle cx="19" cy="9" r="2.5"/><circle cx="33" cy="27" r="2.5"/></g>
   </svg>MotionCraft`;
-const arrow = '<svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><path d="M3 17L17 3M4 3H17V16"/></svg>';
+export const arrow = '<svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><path d="M3 17L17 3M4 3H17V16"/></svg>';
 const head = (title: string) => `<!doctype html><html lang="en"><head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex"><meta name="referrer" content="same-origin">
