@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { afterStartupAnnouncement, GETTING_STARTED_SESSION_KEY, initialStartupStep, startupLessonFromSearch } from '../utils/startupFlow';
 import { createReleaseReadState, RELEASE_READ_KEY } from '../utils/releaseReadState';
+import { backupTimeLabel } from '../components/shell/BrowserRecoveryAction';
 
 const data = new Map<string, string>();
 const storage = { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => { data.set(key, value); } };
@@ -31,6 +32,12 @@ const controller = readFileSync(new URL('../hooks/useMotionCraftAppController.ts
 assert.match(controller, /startupLessonFromSearch\(window\.location\.search, ENABLED_GUIDED_LESSONS\.map/, 'only enabled guides open from a link');
 assert.match(controller, /if \(decision\.isAuthorized\(\)\) settle\(\);[\s\S]*?else if \(backup && projectHoldsWork\(backup\.project\)\) \{\s*setOfferedLesson\([\s\S]*?\} else void openClassroomLesson\(linkedLesson\)\.finally\(settle\);/,
   'a link never replaces a chosen project or hides a browser backup');
+
+// The recovery button writes its time by hand, in the words of the browsers' en-US format.
+assert.deepEqual(
+  [new Date(2026, 11, 27, 9, 56), new Date(2026, 4, 1, 0, 5), new Date(2026, 8, 30, 12, 0), new Date(2026, 1, 3, 23, 9)].map(backupTimeLabel),
+  ['Dec 27, 9:56 AM', 'May 1, 12:05 AM', 'Sep 30, 12:00 PM', 'Feb 3, 11:09 PM'],
+);
 
 const startupHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const head = startupHtml.match(/<head>([\s\S]*?)<\/head>/)?.[1] ?? '';

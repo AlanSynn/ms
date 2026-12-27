@@ -6,12 +6,9 @@ export type EarlierVersionsPanelProps = {
   versions: ProjectVersionsView;
 };
 
-const SHORT_TIME_FORMAT = {
-  year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
-} as const;
-const EXACT_TIME_FORMAT = {
-  dateStyle: 'full', timeStyle: 'long',
-} as const;
+// The list writes two times for every version whenever it draws, so each format is made once, when it is first needed.
+let shortTime: Intl.DateTimeFormat | undefined;
+let exactTime: Intl.DateTimeFormat | undefined;
 
 const dateFor = (timestamp: number) => {
   if (!Number.isFinite(timestamp)) return undefined;
@@ -21,12 +18,14 @@ const dateFor = (timestamp: number) => {
 
 export const formatVersionTimestamp = (timestamp: number) => {
   const date = dateFor(timestamp);
-  return date ? new Intl.DateTimeFormat(undefined, SHORT_TIME_FORMAT).format(date) : 'Time unavailable';
+  shortTime ??= new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return date ? shortTime.format(date) : 'Time unavailable';
 };
 
 export const versionTimestampTitle = (timestamp: number) => {
   const date = dateFor(timestamp);
-  return date ? new Intl.DateTimeFormat(undefined, EXACT_TIME_FORMAT).format(date) : 'Time unavailable';
+  exactTime ??= new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeStyle: 'long' });
+  return date ? exactTime.format(date) : 'Time unavailable';
 };
 
 // Plain words for students; the stored reason and status stay in data attributes.
