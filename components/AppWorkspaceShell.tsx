@@ -20,7 +20,7 @@ import {
   WorkflowStatusStrip,
   type GuidedLessonTile,
 } from "./AppShell";
-import appIconUrl from "../src-tauri/icons/icon.png?url";
+import appIconUrl from "../resources/icons/web-icon.png?url";
 import { ClassSlot } from "./classSpace/ClassSpaceSlot";
 import type { AppStage, Point, ProjectState } from "../types";
 import type { AppCommandHandlerMap } from "../utils/appCommands";

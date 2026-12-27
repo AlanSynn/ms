@@ -581,8 +581,8 @@ assert(!visibleUiSource.includes('getUserMedia'), 'browser hardware camera captu
 assert(existsSync(join(process.cwd(), 'public', 'fonts', 'atkinson-hyperlegible-next-latin.woff2')) && existsSync(join(process.cwd(), 'public', 'fonts', 'atkinson-hyperlegible-next-OFL.txt')), 'Atkinson Hyperlegible Next UI font is self-hosted with its OFL license instead of loaded from a runtime CDN');
 assert(!existsSync(join(process.cwd(), 'public', 'fonts', 'manrope-800-latin.woff2')), 'the retired Manrope wordmark font is not shipped beside the UI font');
 assert(existsSync(join(process.cwd(), 'resources', 'icons', 'AppIcon.png')) && existsSync(join(process.cwd(), 'resources', 'icons', 'AppIcon.icns')), 'canonical MotionCraft icon assets live under resources/icons');
-assert(readFileSync(join(process.cwd(), 'components', 'shell', 'WorkflowRail.tsx'), 'utf8').includes("../../src-tauri/icons/icon.png?url"), 'workflow rail uses the 256px MotionCraft delivery icon');
-assert(readFileSync(join(process.cwd(), 'components', 'AppWorkspaceShell.tsx'), 'utf8').includes("../src-tauri/icons/icon.png?url"), 'top app bar uses the 256px MotionCraft delivery icon');
+assert(readFileSync(join(process.cwd(), 'components', 'shell', 'WorkflowRail.tsx'), 'utf8').includes("../../resources/icons/web-icon.png?url"), 'workflow rail uses the web icon');
+assert(readFileSync(join(process.cwd(), 'components', 'AppWorkspaceShell.tsx'), 'utf8').includes("../resources/icons/web-icon.png?url"), 'top app bar uses the web icon');
 assert(!readFileSync(join(process.cwd(), 'components', 'AppShell.tsx'), 'utf8').includes('<svg className="motionsmith-logo-mark"'), 'welcome splash does not keep an inline dummy logo SVG');
 assert(readFileSync(join(process.cwd(), 'index.html'), 'utf8').includes("font-family: 'Atkinson Hyperlegible Next'") && readFileSync(join(process.cwd(), 'index.html'), 'utf8').includes("%BASE_URL%fonts/atkinson-hyperlegible-next-latin.woff2"), 'boot loader and UI use a base-aware local Atkinson Hyperlegible Next font');
 [
@@ -4073,12 +4073,12 @@ assert(threePreviewText.includes('new THREE.ShapeGeometry(shape)'), '3D puppet a
 assert(threePreviewText.includes('part-art-decal'), '3D puppet preview names surface decal meshes for browser inspection');
 assert(threePreviewText.includes('cut-hole-ring'), '3D puppet preview draws raised joint-hole rings on part surfaces');
 assert(indexText.includes('id="boot-loader"') && indexText.includes('aria-label="Loading MotionCraft"') && indexText.includes('boot-word') && indexText.includes('boot-version') && indexText.includes('Opening workspace'), 'startup uses one static logo/wordmark/version boot loader before the async workspace mounts');
-assert(indexText.includes('src-tauri/icons/icon.png'), 'startup boot loader uses the 256px MotionCraft delivery icon');
+assert(indexText.includes('src="resources/icons/web-icon.png"'), 'startup boot loader uses the web icon');
 assert(indexText.includes('#boot-loader .boot-word') && indexText.includes('max-width: calc(100vw - 2rem)') && indexText.includes('white-space: nowrap'), 'startup wordmark is viewport-constrained instead of clipped');
 assert(!appText.includes('useAppOnnxBootstrap') && indexTsxText.includes("void import('./App')") && indexTsxText.includes('releaseBootLoader'), 'the workspace releases the static boot loader without mounting an image-recognition bootstrap');
 assert(shellUiText.includes('const APP_VERSION = __APP_VERSION__') && shellUiText.includes('workflow-rail-version') && indexText.includes('v%APP_VERSION%'), 'startup boot loader and editor rail show the package version subtly');
 assert(indexText.includes('.boot-version') && indexText.includes('.workflow-rail-version'), 'version labels use low-emphasis styling');
-assert(appWorkspaceShellText.includes('../src-tauri/icons/icon.png?url') && indexText.includes('.app-header-icon'), 'top bar renders the right-sized MotionCraft delivery icon with dedicated sizing');
+assert(appWorkspaceShellText.includes('../resources/icons/web-icon.png?url') && indexText.includes('.app-header-icon'), 'top bar renders the web icon with dedicated sizing');
 assert(indexText.includes("font-family: 'Atkinson Hyperlegible Next'") && indexText.includes('fonts/atkinson-hyperlegible-next-latin.woff2') && indexText.includes("--ms-font-sans: 'Atkinson Hyperlegible Next'"), 'startup boot loader and workbench share the self-hosted Atkinson Hyperlegible Next type family');
 assert(!appShellText.includes('welcome-dialog') && !appShellText.includes('Skip forever') && !appShellText.includes('>Start<'), 'startup has no second React welcome modal or persistence/start controls');
 assert(indexText.includes('--ms-font-sans') && indexText.includes('font-family: var(--ms-font-sans)') && indexText.includes('.brand-title'), 'global typography uses the shared modern MotionCraft font stack');

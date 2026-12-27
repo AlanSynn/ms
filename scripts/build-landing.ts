@@ -49,7 +49,7 @@ const copy = (source: string, path: string) => {
 // Tabs still open on the old root address poll version.json there; the copy
 // lets them see the new release, and their reload is forwarded to app/.
 copyFileSync(join(app, 'version.json'), join(dist, 'version.json'));
-copy('src-tauri/icons/icon.png', 'landing/icon.png');
+copy('resources/icons/web-icon.png', 'landing/icon.png');
 
 const examples = landingExamples();
 for (const image of [...Object.values(LANDING_IMAGES), ...examples.map(example => example.image), ...CLASSROOM_STUDY.photos]) {

@@ -78,5 +78,6 @@ and go on.
 ## Desktop app
 
 `bun run build:exe` makes a macOS app and `bun run build:dmg` a disk image. `build_portable_exe.bat` makes the Windows one. The
-original icon is in `resources/icons/`, and the files in `src-tauri/icons/` are made from it. Before you hand one out, open it
-without a network and download a file from Blueprint.
+original icon is `resources/icons/AppIcon.png`, and the files in `src-tauri/icons/` are made from it. So is
+`resources/icons/web-icon.png` for the pages, with 256 colors and a quarter of the bytes; a desktop icon needs full RGBA.
+Before you hand an app out, open it without a network and download a file from Blueprint.

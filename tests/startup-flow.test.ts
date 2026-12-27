@@ -45,11 +45,13 @@ const icons = [...head.matchAll(/<link\b[^>]*>/g)].filter(([tag]) => /\brel=["']
 assert.equal(icons.length, 1, 'startup HTML declares the MotionCraft browser icon');
 const iconAttributes = Object.fromEntries([...icons[0][0].matchAll(/([\w-]+)=["']([^"']*)["']/g)]
   .map(([, name, value]) => [name, value]));
-assert.equal(iconAttributes.href, 'src-tauri/icons/icon.png', 'favicon reuses the existing logo through Vite asset rewriting for web and Tauri bases');
+assert.equal(iconAttributes.href, 'resources/icons/web-icon.png', 'favicon reuses the loader\'s logo through Vite asset rewriting for web and Tauri bases');
+assert(startupHtml.includes(`<img class="boot-logo" src="${iconAttributes.href}"`), 'one file for the loader and the favicon');
 assert.equal(iconAttributes.type, 'image/png');
 assert.equal(iconAttributes.sizes, '256x256');
 const icon = readFileSync(new URL(`../${iconAttributes.href}`, import.meta.url));
 assert.deepEqual([...icon.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10], 'favicon source is a genuine PNG');
 assert.equal(icon.readUInt32BE(16), 256, 'declared favicon width agrees with the retained asset');
 assert.equal(icon.readUInt32BE(20), 256, 'declared favicon height agrees with the retained asset');
+assert(icon.length < 10_000, 'the first picture of the page stays small: a third of a second at 256 kbit/s');
 console.log('Startup transition and preference isolation contracts passed.');
