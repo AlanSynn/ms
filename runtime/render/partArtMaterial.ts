@@ -32,17 +32,12 @@ type QueuedInstall = { active: boolean; run: () => void };
 const queuedInstalls: QueuedInstall[] = [];
 let installFrame: number | undefined;
 
+// An install only hands the picture to Three, which uploads it with the next draw; so all that wait go in together.
 const scheduleNextInstall = () => {
   if (installFrame !== undefined || queuedInstalls.length === 0) return;
   installFrame = requestAnimationFrame(() => {
     installFrame = undefined;
-    let next: QueuedInstall | undefined;
-    while (!next && queuedInstalls.length) {
-      const candidate = queuedInstalls.shift();
-      if (candidate?.active) next = candidate;
-    }
-    next?.run();
-    scheduleNextInstall();
+    queuedInstalls.splice(0).forEach((install) => { if (install.active) install.run(); });
   });
 };
 
@@ -109,6 +104,7 @@ const settlePartArtMaterial = (
     !isInitialSceneMaterialResourcePending(material)
   ) return;
   material.userData.initialSceneResourcePending = false;
+  material.visible = true;
   onSettled();
 };
 
@@ -200,7 +196,9 @@ export const updatePartArtMaterial = (
   material.userData.partArtRevision = part.artwork?.revision ?? "legacy";
   material.userData.partArtInstalledRevision = undefined;
   material.userData.partArtError = undefined;
+  // Without its picture the decal would only hide the plate, and draw it with one more shader program.
   material.userData.initialSceneResourcePending = Boolean(part.artwork || part.textureUrl);
+  material.visible = !material.userData.initialSceneResourcePending;
   if (part.artwork) {
     const controller = new AbortController();
     material.userData.partArtAbort = controller;
@@ -240,8 +238,10 @@ export const updatePartArtMaterial = (
   }
   if (!part.textureUrl) return true;
 
+  // createImageBitmap cannot decode an SVG, which is what the starter characters are made of.
   const bitmapSupported = options.bitmapSupported ?? (
-    typeof createImageBitmap === "function" && typeof fetch === "function"
+    typeof createImageBitmap === "function" && typeof fetch === "function" &&
+    !part.textureUrl.startsWith("data:image/svg+xml")
   );
   if (!bitmapSupported) {
     loadFallbackTexture(material, part.textureUrl, onLoaded, current);

@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 
 import * as THREE from 'three';
 
-import { createPartArtMaterial } from '../runtime/render/partArtMaterial';
+import { createPartArtMaterial, disposePartArtMaterial } from '../runtime/render/partArtMaterial';
 import {
   createPathBandMaterial,
   createPathMarkerGeometry,
@@ -98,6 +98,30 @@ const uploaded = markerPositions.version;
 facePathMarkers(marker, camera);
 assert.equal(markerPositions.version, uploaded, 'panning and zooming upload nothing');
 marker.dispose();
+
+// Part art: pictures that are ready together go in together, and a decal without its picture leaves the plate in sight.
+const artFrames: Array<() => void> = [];
+const browserFrame = globalThis.requestAnimationFrame;
+globalThis.requestAnimationFrame = ((callback: FrameRequestCallback) => artFrames.push(() => callback(0))) as typeof requestAnimationFrame;
+const opened: string[] = [];
+const decals = ['arm', 'hand'].map(id => createPartArtMaterial(
+  { id, fillColor: '#ff9500', opacity: 1, textureUrl: `${id}.png` } as Parameters<typeof createPartArtMaterial>[0],
+  () => { opened.push(id); },
+  {
+    bitmapSupported: true,
+    createBitmapLoader: () => ({
+      load: (_url, onLoad) => onLoad({ width: 1, height: 1, close: () => {} } as ImageBitmap),
+      abort: () => {},
+    }),
+  },
+));
+assert(decals.every(decal => !decal.visible && !decal.map), 'nothing hides the plate while its picture opens');
+assert.equal(artFrames.length, 1, 'one frame for both');
+artFrames.shift()!();
+assert.deepEqual(opened, ['arm', 'hand']);
+assert(decals.every(decal => decal.visible && decal.map), 'and then both pictures are there');
+globalThis.requestAnimationFrame = browserFrame;
+decals.forEach(disposePartArtMaterial);
 
 // Cached geometry: a scene never loses what it is about to draw, and a step hands its character to the next one.
 const cachedScene = (count: number, name: string) => {
