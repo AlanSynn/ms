@@ -2213,7 +2213,8 @@ export const ThreeFoundryPreview = ({
       highResolutionSessionController.resetSubmissionWindow();
     }
     const playbackOwner = {};
-    highResolutionSessionController.setPlaybackActive(playbackOwner, true);
+    const unsubscribeRunning = playbackClock.subscribeRunning((running) =>
+      highResolutionSessionController.setPlaybackActive(playbackOwner, running));
     const unsubscribe = subscribeCadencedPlaybackSampler({
       clock: playbackClock,
       sample: (phase) => playbackSampleRef.current?.(phase),
@@ -2227,6 +2228,7 @@ export const ThreeFoundryPreview = ({
     });
     return () => {
       unsubscribe();
+      unsubscribeRunning();
       highResolutionSessionController.setPlaybackActive(playbackOwner, false);
       if (renderPolicy.preset === "high") {
         highResolutionSessionController.resetSubmissionWindow();

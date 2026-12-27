@@ -2002,7 +2002,7 @@ test('animation performance: Foundry playback stays responsive without runaway T
   await expect(foundryRig).toHaveAttribute('data-physics-authority', 'motionsmith-kinematics');
   await expect(foundryRig).toHaveAttribute('data-three-static-grid-mode', 'persistent-scene-layer');
   await expect(foundryRig).toHaveAttribute('data-three-fit-bounds', 'phase-invariant-sweep');
-  await expect(foundryRig).toHaveAttribute('data-three-animation-commit-ms', '25.0');
+  await expect(foundryRig, 'playback follows a 60 Hz display').toHaveAttribute('data-three-animation-commit-ms', '16.7');
   await expect(foundryRig, 'new browsers start on the adaptive High preset').toHaveAttribute('data-render-performance-preset', 'high');
   await expect(foundryRig).toHaveAttribute('data-render-antialias', 'off');
   await expect(foundryRig).toHaveAttribute('data-repeated-geometry-policy', 'pool-and-instance');
@@ -2410,12 +2410,10 @@ test('Options parity updates the full-width settings workspace and blueprint def
   await page.getByRole('button', { name: /Path Editor/i }).click();
   await page.getByRole('button', { name: 'Draw free path', exact: true }).click();
   await expect(page.getByTestId('path-three-puppet-state')).toHaveAttribute('data-layer-grid', 'shown');
-  await expect(page.getByTestId('path-three-puppet-state')).toHaveAttribute('data-three-requested-dpr-cap', '1.00');
-  await expect(page.getByTestId('path-three-puppet-state')).toHaveAttribute('data-three-effective-dpr', '1.000');
   await expect.poll(
     () => canvasBackingPixelRatio(page.getByTestId('path-three-puppet-canvas')),
-    { message: 'adaptive High starts the shared puppet renderer at safe DPR 1' },
-  ).toBeCloseTo(1, 1);
+    { message: 'a Path picture at rest uses every pixel of a sharp screen' },
+  ).toBeCloseTo(2, 1);
   await expect(page.getByTestId('stage-project-card')).toHaveAttribute('aria-label', /25 millimeter grid/);
   await page.getByRole('button', { name: 'Drawing free path', exact: true }).click();
   await page.getByRole('button', { name: /Mechanism Design/i }).click();
@@ -2425,14 +2423,12 @@ test('Options parity updates the full-width settings workspace and blueprint def
   await expect(highPerformanceRig).toHaveAttribute('data-render-performance-preset', 'high');
   await expect(highPerformanceRig).toHaveAttribute('data-render-antialias', 'off');
   await expect(highPerformanceRig).toHaveAttribute('data-render-overlay-quality', 'full');
-  await expect(highPerformanceRig).toHaveAttribute('data-three-animation-commit-ms', '25.0');
+  await expect(highPerformanceRig).toHaveAttribute('data-three-animation-commit-ms', '16.7');
   await expect(highPerformanceRig).toHaveAttribute('data-three-pixel-ratio-cap', '2.00');
-  await expect(highPerformanceRig).toHaveAttribute('data-three-requested-dpr-cap', '1.00');
-  await expect(highPerformanceRig).toHaveAttribute('data-three-effective-dpr', '1.000');
   await expect.poll(
     () => canvasBackingPixelRatio(page.getByTestId('design-shared-foundry-preview').getByTestId('foundry-three-canvas')),
-    { message: 'adaptive High starts the shared Foundry renderer at safe DPR 1' },
-  ).toBeCloseTo(1, 1);
+    { message: 'a Foundry picture at rest uses every pixel of a sharp screen' },
+  ).toBeCloseTo(2, 1);
   await page.locator('label').filter({ hasText: 'anchor X' }).locator('input[type="number"]').fill('0');
   await page.locator('label').filter({ hasText: 'anchor X' }).locator('input[type="number"]').press('Enter');
   await page.locator('label').filter({ hasText: 'anchor Y' }).locator('input[type="number"]').fill('100');

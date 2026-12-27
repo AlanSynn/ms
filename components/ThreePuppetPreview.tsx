@@ -2541,7 +2541,9 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       highResolutionSessionController.resetSubmissionWindow();
     }
     const playbackOwner = {};
-    highResolutionSessionController.setPlaybackActive(playbackOwner, true);
+    // Path stays subscribed while it is paused, so only the clock knows whether the picture moves.
+    const unsubscribeRunning = playbackClock.subscribeRunning((running) =>
+      highResolutionSessionController.setPlaybackActive(playbackOwner, running));
     const unsubscribe = subscribeCadencedPlaybackSampler({
       clock: playbackClock,
       sample: (phase) => playbackSampleRef.current?.(phase),
@@ -2551,6 +2553,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     });
     return () => {
       unsubscribe();
+      unsubscribeRunning();
       highResolutionSessionController.setPlaybackActive(playbackOwner, false);
       if (renderPolicy.preset === 'high') {
         highResolutionSessionController.resetSubmissionWindow();

@@ -42,6 +42,22 @@ clock.setPhase(-Math.PI / 2);
 assert(Math.abs(clock.getPhase() - (Math.PI * 1.5)) < 1e-12, "manual phase writes wrap into one turn");
 clock.stop();
 assert.equal(pending.size, 0, "stopping the clock cancels its pending RAF");
+const runningStates: boolean[] = [];
+const holdPhase = { advancePhase: (_elapsedMs: number, phase: number) => phase };
+const unsubscribeRunning = clock.subscribeRunning((running) => runningStates.push(running));
+clock.setPhase(1);
+clock.start(holdPhase);
+clock.start(holdPhase);
+clock.stop();
+clock.stop();
+unsubscribeRunning();
+clock.start(holdPhase);
+clock.stop();
+assert.deepEqual(
+  runningStates,
+  [false, true, false],
+  "a listener hears the present state and each change once, and a scrub is not playback",
+);
 
 const pathProject = createLessonProject("waving-arm");
 const path = pathProject.paths[pathProject.selectedPathId ?? ""];
