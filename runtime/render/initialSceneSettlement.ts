@@ -8,6 +8,9 @@ const browserFrames: SettlementFrameScheduler = {
   cancel: (handle) => window.cancelAnimationFrame(handle),
 };
 
+// A draw waits for its programs in any case, so this only ends the wait for a driver that never says it is done.
+const LONGEST_PROGRAM_WAIT_FRAMES = 120;
+
 /**
  * What a character scene under construction may show. On a weak computer every
  * draw is slow, and each one makes the next shader program wait longer, so
@@ -32,13 +35,15 @@ export const createPuppetSceneSettlement = ({
   let built = false;
   let cancelled = false;
   let platesShown = false;
+  let framesWaited = 0;
   let frame: number | undefined;
 
   const check = () => {
     if (cancelled || !built) return;
-    if (!programsReady()) {
+    if (framesWaited < LONGEST_PROGRAM_WAIT_FRAMES && !programsReady()) {
       frame ??= frames.request(() => {
         frame = undefined;
+        framesWaited += 1;
         check();
       });
       return;

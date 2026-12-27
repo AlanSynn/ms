@@ -326,6 +326,10 @@ cold.programs = true;
 leftScene.nextFrame();
 leftScene.settlement.check();
 assert.deepEqual(leftScene.events, [], 'a scene that was left draws nothing');
+const silentDriver = settle({ programs: false, artwork: 0 });
+silentDriver.settlement.partsBuilt();
+for (let frame = 0; frame < 1000 && silentDriver.events.length === 0; frame += 1) silentDriver.nextFrame();
+assert.deepEqual(silentDriver.events, ['complete'], 'a driver that never says it is done does not keep the scene empty');
 
 // When nothing is hidden, the first real frame uploads everything, so no warm-up frame goes before it.
 const shownRoot = new THREE.Group();
