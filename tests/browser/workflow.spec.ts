@@ -4179,6 +4179,33 @@ test('Foundry M B C D drags stay local until one pointerup commit', async ({ pag
     }).toBe(beforeCount + 1);
   }
 
+  // The picture and its handle follow every move; the panels, which React draws, follow about ten times a second.
+  const outputHandle = page.getByTestId('foundry-param-handle-C');
+  const outputBox = await outputHandle.boundingBox();
+  const grabbed = { x: outputBox!.x + outputBox!.width / 2, y: outputBox!.y + outputBox!.height / 2 };
+  const drawnByReact = async () => Number(await pane.getAttribute('data-foundry-gesture-emissions'));
+  await page.mouse.move(grabbed.x, grabbed.y);
+  await page.mouse.down();
+  const reactBefore = await drawnByReact();
+  const draggedFrom = Date.now();
+  for (let step = 1; step <= 16; step += 1) {
+    const pointer = { x: grabbed.x + step * 2, y: grabbed.y + step };
+    await page.mouse.move(pointer.x, pointer.y);
+    const away = await outputHandle.evaluate((handle, at) => new Promise<number>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        const box = handle.getBoundingClientRect();
+        resolve(Math.hypot(box.x + box.width / 2 - at.x, box.y + box.height / 2 - at.y));
+      }));
+    }), pointer);
+    expect(away, `the handle is under the pointer after move ${step}`).toBeLessThan(2);
+  }
+  expect(await drawnByReact() - reactBefore, 'a drag does not draw the whole step for each picture')
+    .toBeLessThanOrEqual(Math.ceil((Date.now() - draggedFrom) / 100) + 1);
+  const upsertsBeforeRelease = await upsertCount();
+  await page.mouse.up();
+  await expect(pane).toHaveAttribute('data-foundry-gesture-draft', 'idle');
+  await expect.poll(upsertCount, { message: 'the release commits once' }).toBe(upsertsBeforeRelease + 1);
+
   const cancelHandle = page.getByTestId('foundry-param-handle-B');
   const cancelBox = await cancelHandle.boundingBox();
   expect(cancelBox, 'B remains available for cancellation').toBeTruthy();

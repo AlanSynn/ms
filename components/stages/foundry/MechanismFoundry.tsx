@@ -89,7 +89,6 @@ import {
 import {
   createMechanismFitContext,
   fitPointsToBox,
-  pointsToSvgPath,
   type MechanismPreviewSimulation,
 } from "../../../utils/mechanismPreview";
 import {
@@ -141,6 +140,9 @@ const traceDistanceToGeneratedPath = (
   }).reduce((sum, distance) => sum + distance, 0);
 };
 
+/** A handle drag draws its pictures outside React. The numbers in the panels follow at this pace. */
+const DRAG_NUMBERS_INTERVAL_MS = 100;
+
 export const MechanismFoundry = ({
   project,
   foundry: committedFoundry,
@@ -169,9 +171,9 @@ export const MechanismFoundry = ({
   );
   const foundryGestureDraft = useMemo(
     () => createCadencedGestureDraft<MechanismConfig>({
-      minFrameIntervalMs: renderPolicy.minRenderIntervalMs,
+      minFrameIntervalMs: DRAG_NUMBERS_INTERVAL_MS,
     }),
-    [renderPolicy.minRenderIntervalMs],
+    [],
   );
   const foundryGestureCommit = useMemo(
     () => createPostPaintFoundryGestureCommit<MechanismConfig>(),
@@ -187,6 +189,8 @@ export const MechanismFoundry = ({
     simulation: ReturnType<typeof createFoundryPlaybackFrame>["simulation"];
     landing: Point;
     restoreFrame: ThreeFoundryPlaybackFrame;
+    /** The marks on screen. They are ahead of the state, so a render in the middle of the drag keeps them. */
+    overlay?: FoundryOverlayFrame;
   } | null>(null);
   const [gestureFoundry, setGestureFoundry] =
     useState<MechanismConfig | null>(null);
@@ -495,11 +499,7 @@ export const MechanismFoundry = ({
     ],
   );
   const selectedPhysicalSimulation = useMemo(
-    () => ({
-      ...selectedSimulation,
-      pathPoints: previewPoints,
-      pathD: pointsToSvgPath(previewPoints),
-    }),
+    () => ({ ...selectedSimulation, pathPoints: previewPoints }),
     [previewPoints, selectedSimulation],
   );
   useLayoutEffect(() => {
@@ -1046,18 +1046,19 @@ export const MechanismFoundry = ({
       drag.phase,
       foundryFitContext,
     );
+    const overlay = overlayFrameAt(transientPlaybackFrame);
     transientFoundryFrame.update(
       {
         mechanism: next,
-        simulation: {
-          ...transientPlaybackFrame.simulation,
-          pathPoints: previewPoints,
-          pathD: pointsToSvgPath(previewPoints),
-        },
+        simulation: { ...transientPlaybackFrame.simulation, pathPoints: previewPoints },
         deferMechanismTopology: true,
         measureSubmissionInterval: false,
       },
-      () => foundryGestureDraft.publish(next, forceVisualSample),
+      () => {
+        drag.overlay = overlay;
+        drawOverlayRef.current?.(overlay);
+        foundryGestureDraft.publish(next, forceVisualSample);
+      },
     );
     drag.draft = next;
     drag.dirty = true;
@@ -1098,11 +1099,7 @@ export const MechanismFoundry = ({
           ).simulation;
       const restoreFrame: ThreeFoundryPlaybackFrame = {
         mechanism: landedFoundry,
-        simulation: {
-          ...playback.simulation,
-          pathPoints: previewPoints,
-          pathD: pointsToSvgPath(previewPoints),
-        },
+        simulation: { ...playback.simulation, pathPoints: previewPoints },
         deferMechanismTopology: true,
         measureSubmissionInterval: false,
       };
@@ -1441,7 +1438,7 @@ export const MechanismFoundry = ({
             motionWarning={motionWarning}
             physics={physicsOverlay}
             frictionCoefficient={project.settings.simulationFriction}
-            overlayFrame={overlayFrameAt(
+            overlayFrame={foundryParamDragRef.current?.overlay ?? overlayFrameAt(
               foundryPlaying ? playbackFrameAt(playbackClock.getPhase()) : foundryPlaybackFrame,
             )}
             drawOverlayRef={drawOverlayRef}
