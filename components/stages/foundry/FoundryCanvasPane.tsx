@@ -354,6 +354,7 @@ export const FoundryCanvasPane = ({
         onParamPointerMove={onParamPointerMove}
         onParamPointerUp={onParamPointerUp}
         drawRef={drawOverlayRef}
+        moving={foundryPlaying || gestureActive}
       />
     </DeferredThreeFoundryPreview>
     <div hidden data-testid="foundry-toolbar-state">

@@ -739,6 +739,9 @@
       .foundry-three-host, .foundry-three-canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; }
       .foundry-three-canvas { display: block; }
       .foundry-preview-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+      .foundry-mark { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; }
+      /* A layer of its own makes a moving mark cheap, and a resting mark soft. */
+      .is-moving > .foundry-mark, .is-moving > div > .foundry-mark { will-change: transform; }
       .design-context-ghost { position: absolute; inset: 0; z-index: 2; pointer-events: auto; opacity: .38; }
       .design-context-ghost .three-puppet-overlay { z-index: 0; pointer-events: auto; }
       .design-context-ghost .three-puppet-host, .design-context-ghost .three-puppet-canvas { pointer-events: auto; }

@@ -33,7 +33,7 @@ export type FoundryOverlayFrame = {
  * elements, and playback moves them in the same frame as the parts under them.
  */
 export const drawFoundryOverlay = (
-  svg: Pick<SVGSVGElement, "querySelectorAll">,
+  overlay: Pick<HTMLElement, "querySelectorAll">,
   frame: FoundryOverlayFrame,
 ) => {
   const places: Record<string, Point | undefined> = {
@@ -44,11 +44,11 @@ export const drawFoundryOverlay = (
     speed: frame.speed?.to,
   };
   for (const handle of frame.handles) places[handle.id] = handle.screen;
-  svg.querySelectorAll<SVGElement>("[data-at]").forEach((node) => {
+  overlay.querySelectorAll<SVGElement>("[data-at]").forEach((node) => {
     const place = places[node.dataset.at!];
     if (place) node.style.transform = `translate(${place.x}px, ${place.y}px)`;
   });
-  svg.querySelectorAll<SVGLineElement>("[data-arrow]").forEach((line) => {
+  overlay.querySelectorAll<SVGLineElement>("[data-arrow]").forEach((line) => {
     const arrow = frame[line.dataset.arrow as "push" | "turn" | "rub" | "speed"];
     if (!arrow) return;
     line.setAttribute("x1", String(arrow.from.x));
@@ -57,6 +57,11 @@ export const drawFoundryOverlay = (
     line.setAttribute("y2", String(arrow.to.y));
   });
 };
+
+/** A mark with a small box of its own. Playback moves it like a picture, without a new layout or paint. */
+const Mark = (props: React.SVGProps<SVGSVGElement> & { "data-at": string }) => (
+  <svg className="foundry-mark" {...props} />
+);
 
 type FoundryOverlayLayerProps = {
   foundryProjectionSize: FoundryOverlaySize;
@@ -73,8 +78,9 @@ type FoundryOverlayLayerProps = {
   ) => React.PointerEventHandler<SVGCircleElement>;
   onParamPointerMove: React.PointerEventHandler<SVGCircleElement>;
   onParamPointerUp: React.PointerEventHandler<SVGCircleElement>;
-  /** Playback draws its frames through this, without a render. */
+  /** Playback and a handle drag draw their frames through this, without a render. */
   drawRef: React.Ref<(frame: FoundryOverlayFrame) => void>;
+  moving: boolean;
 };
 
 export const FoundryOverlayLayer = ({
@@ -91,8 +97,9 @@ export const FoundryOverlayLayer = ({
   onParamPointerMove,
   onParamPointerUp,
   drawRef,
+  moving,
 }: FoundryOverlayLayerProps) => {
-  const overlayRef = useRef<SVGSVGElement>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
   const handlesOnScreen = useRef(frame.handles);
   const draw = (next: FoundryOverlayFrame) => {
     handlesOnScreen.current = next.handles;
@@ -102,10 +109,11 @@ export const FoundryOverlayLayer = ({
   useLayoutEffect(() => draw(frame));
 
   const pressNearestParamHandle: React.PointerEventHandler<SVGCircleElement> = (event) => {
-    const matrix = event.currentTarget.ownerSVGElement?.getScreenCTM();
-    const pointer = matrix
-      ? new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse())
-      : undefined;
+    const box = overlayRef.current?.getBoundingClientRect();
+    const pointer = box && {
+      x: (event.clientX - box.left) * (foundryProjectionSize.width / box.width),
+      y: (event.clientY - box.top) * (foundryProjectionSize.height / box.height),
+    };
     const pressed = event.currentTarget.dataset.paramHandle ?? event.currentTarget.dataset.paramHit;
     const hitRadius = pressTargetRadius(event.pointerType, FOUNDRY_HINGE_HANDLE.haloRadius);
     const handleId = (pointer && nearestFoundryHandle(handlesOnScreen.current, pointer, hitRadius))
@@ -120,11 +128,12 @@ export const FoundryOverlayLayer = ({
     onLostPointerCapture: onParamPointerUp,
   };
 
+  const viewBox = `0 0 ${foundryProjectionSize.width} ${foundryProjectionSize.height}`;
   return (
+  <div ref={overlayRef} className={`foundry-preview-overlay ${moving ? "is-moving" : ""}`}>
   <svg
-    ref={overlayRef}
     data-testid="foundry-preview-overlay"
-    viewBox={`0 0 ${foundryProjectionSize.width} ${foundryProjectionSize.height}`}
+    viewBox={viewBox}
     className="foundry-preview-overlay"
     aria-label="Foundry physical joint overlay"
     data-projection-aspect={(
@@ -241,20 +250,22 @@ export const FoundryOverlayLayer = ({
         </text>
       </g>
     )}
+  </svg>
     {frame.playhead && (
-      <circle
-        data-testid="foundry-playhead"
-        data-projection="three-camera"
-        data-origin-source={physics.playheadSource}
-        data-at="playhead"
-        r="7"
-        fill={PATH_COLORS.core}
-        stroke="white"
-        strokeWidth="3"
-      />
+      <Mark data-at="playhead">
+        <circle
+          data-testid="foundry-playhead"
+          data-projection="three-camera"
+          data-origin-source={physics.playheadSource}
+          r="7"
+          fill={PATH_COLORS.core}
+          stroke="white"
+          strokeWidth="3"
+        />
+      </Mark>
     )}
     {frame.handles.length > 0 && (
-      <g
+      <div
         data-testid="foundry-param-handles"
         data-handle-contract="move-anchor-plus-shape-handles"
         data-handle-ids={frame.handles.map((handle) => handle.id).join(",")}
@@ -263,21 +274,19 @@ export const FoundryOverlayLayer = ({
         data-handle-z-map={frame.handles.map((handle) => `${handle.id}:${handle.z.toFixed(2)}`).join(",")}
       >
         {/* Every halo sits under every core, so no halo hides a neighbor's hinge. */}
-        <g aria-hidden="true">
-          {frame.handles.filter((handle) => handle.draggable).map((handle) => (
+        {frame.handles.filter((handle) => handle.draggable).map((handle) => (
+          <Mark key={`${handle.id} halo`} data-at={handle.id} aria-hidden="true">
             <circle
-              key={handle.id}
               className="foundry-param-hit"
               data-param-hit={handle.id}
-              data-at={handle.id}
               r={FOUNDRY_HINGE_HANDLE.haloRadius}
               fill={HINGE_COLORS.halo}
               {...draggableHandleEvents}
             />
-          ))}
-        </g>
+          </Mark>
+        ))}
         {frame.handles.map((handle) => (
-          <g
+          <Mark
             key={handle.id}
             data-at={handle.id}
             data-testid={`foundry-param-handle-group-${handle.id}`}
@@ -298,11 +307,12 @@ export const FoundryOverlayLayer = ({
             <text className="foundry-param-label" x="14" y="-12">
               {handle.id}
             </text>
-          </g>
+          </Mark>
         ))}
-      </g>
+      </div>
     )}
     {(isPickingAnchor || hasManualAnchor) && projectedAnchorMarker && (
+      <svg viewBox={viewBox} className="foundry-preview-overlay">
       <g
         data-testid="foundry-anchor-marker"
         data-projection="three-camera"
@@ -319,7 +329,8 @@ export const FoundryOverlayLayer = ({
           {landingBoardLabel}
         </text>
       </g>
+      </svg>
     )}
-  </svg>
+  </div>
   );
 };

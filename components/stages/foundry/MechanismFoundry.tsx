@@ -1008,10 +1008,8 @@ export const MechanismFoundry = ({
     event: React.PointerEvent<SVGCircleElement>,
     handleId?: string,
   ) => {
-    const svg = event.currentTarget.ownerSVGElement;
-    if (!svg) return undefined;
-    const rect = svg.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return undefined;
+    const rect = event.currentTarget.closest(".foundry-preview-overlay")?.getBoundingClientRect();
+    if (!rect || rect.width <= 0 || rect.height <= 0) return undefined;
     return unprojectFoundryOverlayPoint(
       {
         x:
