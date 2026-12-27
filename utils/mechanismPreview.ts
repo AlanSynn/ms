@@ -1,6 +1,6 @@
 import type { JointState, MechanismConfig, Point } from '../types';
 import { SCENE_VIEW } from './coordinates';
-import { calculateLinkage, generateCurvePoints, planetaryRingPitchRadius } from './kinematics';
+import { calculateLinkage, generateCurvePoints, linkageSolver, planetaryRingPitchRadius } from './kinematics';
 
 export const pointsToSvgPath = (points: Point[]) => points.length ? `M ${points.map(p => `${p.x.toFixed(2)} ${p.y.toFixed(2)}`).join(' L ')}` : '';
 
@@ -45,8 +45,9 @@ export const createMechanismFitContext = (mechanism: MechanismConfig, width: num
       { x: center.x + radius, y: center.y + radius }
     );
   };
+  const stateAt = linkageSolver(mechanism);
   for (let i = 0; i < Math.max(12, resolution); i += 1) {
-    const sampleState = calculateLinkage(mechanism, (i / Math.max(12, resolution)) * Math.PI * 2);
+    const sampleState = stateAt((i / Math.max(12, resolution)) * Math.PI * 2);
     sweepBounds.push(...[sampleState.p1, sampleState.p2, sampleState.j1, sampleState.j2, sampleState.aux, sampleState.effector].filter((point): point is Point => Boolean(point)));
     if (mechanism.type === 'cam') addRadiusBounds(sampleState.p1, mechanism.crankLength * 1.35);
     if (mechanism.type === 'gear' || mechanism.type === 'gear_linkage' || mechanism.type === '5bar' || mechanism.type === 'rack-pinion') {
@@ -108,8 +109,15 @@ export const fitMechanismSimulationWithContext = (mechanism: MechanismConfig, an
   };
 };
 
-export const fitMechanismSimulation = (mechanism: MechanismConfig, angle: number, width: number, height: number, resolution = 72) => fitMechanismSimulationWithContext(
-  mechanism,
-  angle,
-  createMechanismFitContext(mechanism, width, height, resolution)
-);
+const fitContexts = new WeakMap<MechanismConfig, { size: string; context: MechanismFitContext }>();
+
+/** The context holds for every angle, so an animated mechanism keeps the one from its first frame. */
+export const fitMechanismSimulation = (mechanism: MechanismConfig, angle: number, width: number, height: number, resolution = 72) => {
+  const size = `${width} ${height} ${resolution}`;
+  let fit = fitContexts.get(mechanism);
+  if (fit?.size !== size) {
+    fit = { size, context: createMechanismFitContext(mechanism, width, height, resolution) };
+    fitContexts.set(mechanism, fit);
+  }
+  return fitMechanismSimulationWithContext(mechanism, angle, fit.context);
+};

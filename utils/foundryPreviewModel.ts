@@ -9,7 +9,7 @@ import {
   type MechanismFitContext,
   type MechanismPreviewSimulation,
 } from './mechanismPreview';
-import { normalizeGearMeshMechanism } from './mechanismRecommendations';
+import { normalizeGearMeshMechanism } from './mechanismReference';
 import { resolveRenderPerformancePolicy } from './renderPerformancePolicy';
 import { sampleIndexedValues } from './interactiveSampling';
 
@@ -28,6 +28,7 @@ export type FoundryMechanismPreviewRuntime = {
   context: MechanismFitContext;
   pointTraces: FoundryMechanismPreviewModel['pointTraces'];
   previewPoints: Point[];
+  previewPathD: string;
   userPathPoints: Point[];
 };
 
@@ -77,6 +78,7 @@ export const createFoundryMechanismPreviewRuntime = (
     context,
     pointTraces,
     previewPoints,
+    previewPathD: pointsToSvgPath(previewPoints),
     userPathPoints: interactiveUserPathPoints.map(context.map),
   };
 };
@@ -93,7 +95,7 @@ export const sampleFoundryMechanismPreviewRuntime = (
   const physicalSimulation = {
     ...playbackFrame.simulation,
     pathPoints: runtime.previewPoints,
-    pathD: pointsToSvgPath(runtime.previewPoints),
+    pathD: runtime.previewPathD,
   };
   return {
     mechanism: runtime.mechanism,
