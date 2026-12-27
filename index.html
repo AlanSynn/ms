@@ -628,7 +628,9 @@
       .assembly-scene-frame-head h3 { margin: .15rem 0 0; color: var(--ms-text); font-size: var(--ms-text-lg); line-height: 1.2; letter-spacing: -.01em; font-weight: 750; }
       .assembly-scene-instruction, .assembly-scene-check { margin: 0; color: var(--ms-text-soft); font-size: var(--ms-text-base); font-weight: 600; }
       .assembly-visual-progress { height: .375rem; overflow: hidden; border-radius: 999px; background: var(--ms-line); }
-      .assembly-visual-progress span { display: block; height: 100%; border-radius: inherit; background: var(--ms-accent); transition: width .18s ease-out; }
+      .assembly-visual-progress span { display: block; height: 100%; border-radius: inherit; background: var(--ms-accent); transition: transform .18s ease-out; }
+      /* It follows playback in every frame, and slides only to a place that is chosen. */
+      .assembly-visual-progress .is-playing { transition: none; will-change: transform; }
       .assembly-scene-sensemaking { margin-right: .15rem; color: var(--ms-text-soft); font-size: var(--ms-text-sm); font-weight: 700; }
       .assembly-scene-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
       .assembly-scene-meta span { border: 1px solid var(--ms-line); border-radius: 999px; background: var(--ms-bg-soft); color: var(--ms-text-soft); padding: .2rem .5rem; font-size: var(--ms-text-xs); font-weight: 600; }
