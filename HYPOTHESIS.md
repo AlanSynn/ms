@@ -23,9 +23,10 @@ own testing.
   together.
 - **Children like a loud canvas.** We chose the rainbow colors for them and computed contrast and color blindness, but no
   student has seen them. Wrong if they find it childish, or look at the colors instead of the motion.
-- **School computers are fast enough.** Measured only in a browser slowed down six times: clicks answer in time, but a
-  starter takes two seconds to be ready, and we want half a second. Wrong if drawing or playing stutters on a real
-  Chromebook even after the preview has lowered its resolution.
+- **School computers are fast enough,** and so are old tablets. Measured only in browsers on a Mac that we slowed down: at a
+  sixth of its speed a guide is ready after 0.4 seconds, at a twelfth after 0.8, and playback keeps up. Wrong if drawing or
+  playing stutters on a real Chromebook, tablet or old computer even after the preview has lowered its resolution, or if
+  one of them cannot open the app at all.
 - **A lesson survives a lost connection.** Tests switch the site off in Chromium and WebKit. Wrong if a school's network
   or filter breaks it in a way that we did not think of.
 

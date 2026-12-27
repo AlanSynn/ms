@@ -37,7 +37,7 @@ An iPad that stays on iPadOS 15 (Air 2, mini 4) and a tablet whose browser is no
 - `OLDEST_BROWSERS` in `vite.config.ts` sets what the build writes. The calls these browsers lack are in `runtime/olderBrowserCalls.ts`, which only they load; `tests/older-browsers.test.ts` compares them with the browser's own.
 - Looks differ a little: before Chrome 84 some buttons and labels in a row stand close together (`gap`), and rules with `:has()` or container queries do nothing before Safari 16 and Chrome 105.
 - The class space saves and opens group projects from Safari 16.4 on (`CompressionStream`).
-- On 2026-12-27 every step opened with its 3D view in Chromium 80 and in Playwright's WebKit 15.4, both on a Mac. No such tablet and no Firefox was tried.
+- On 2026-12-27 every step opened with its 3D view in Chromium 80 and in Playwright's WebKit 15.4, both on a Mac. No such tablet was tried.
 
 ## Decisions and known gaps
 
@@ -54,5 +54,5 @@ Emulation cannot show these; check them on a class iPad before relying on them:
 - Strokes on Path, Character, Foundry, Trace, and Paint never scroll or zoom the page, a long press there selects no text and opens no callout, and a palm resting on the screen while drawing with Apple Pencil does not start a stroke or move the view.
 - Open Project shows saved `.motioncraft` files as selectable in the Files picker, and Save Project lands a file in Files, both in Safari and from the Home Screen icon.
 - Select menus, the player scrubber inside the player dock, and the 44px sizes look and respond as intended.
-- WebGL and the physics engine stay responsive and within memory on the oldest iPads in use.
+- WebGL and the physics engine stay responsive and within memory on the oldest iPads in use. [Speed on school computers](chromebook-feature-audit.md#what-was-measured) says how fast Playwright's WebKit is with an iPad's screen.
 - Browser autosave and backups behave as described above in Safari and in the Home Screen app.
