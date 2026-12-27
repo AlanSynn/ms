@@ -79,6 +79,20 @@ const versionJson = (): Plugin => {
   };
 };
 
+// Every import() of the app goes through runtime/arriveFirst.ts, which stands in for Vite's own helper: it gets
+// the files that the build names for a part (laterFiles), and the start can be left out of them.
+const START_FILES = /^assets\/(?:index|App|startup|react|rolldown-runtime)-[\w-]+\.js$/;
+const laterFiles = (file: string, needs: string[]) =>
+  [...new Set([file, ...needs])].filter(name => !START_FILES.test(name));
+const arriveFirst = (): Plugin => ({
+  name: 'motioncraft-arrive-first',
+  apply: 'build',
+  enforce: 'pre',
+  load: (id) => id === '\0vite/preload-helper.js'
+    ? `export { arriveFirst as __vitePreload } from ${JSON.stringify(normalizePath(path.resolve(__dirname, 'runtime/arriveFirst.ts')))};`
+    : undefined,
+});
+
 // The page is all a student has until the first files arrive, and Cloudflare sends it uncompressed
 // (`no-transform`, deploy/class/headers). So it holds only the loader with its few styles and its script, without
 // comments and spaces. The rest of the stylesheet, index.html's `<style data-app-sheet>`, becomes a file that is
@@ -105,6 +119,9 @@ const startPage = (): Plugin => {
       for (const [script, code] of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
         const short = await transform(code, { minifyWhitespace: true, minifyIdentifiers: true });
         html = html.replace(script, () => `<script>${short.code.trim()}</script>`);
+      }
+      if (!Object.values(bundle).some(chunk => chunk.type === 'chunk' && chunk.isEntry && chunk.moduleIds.some(id => id.endsWith('/runtime/arriveFirst.ts')))) {
+        this.error('Vite no longer loads later files through runtime/arriveFirst.ts.');
       }
       const start = new Set<string>();
       const add = (name: string) => {
@@ -135,6 +152,7 @@ const chunkNames = () => {
   const entry = (file: string) => normalizePath(path.resolve(__dirname, file));
   const appEntry = entry('App.tsx');
   const bootEntry = entry('index.tsx');
+  const bootLoader = entry('runtime/arriveFirst.ts'); // The build puts it into index.tsx (arriveFirst).
   const firstView = entry('components/ThreePuppetPreview.tsx');
   // Our own files, and the pictures of which they only take the address.
   const isSource = (id: string) => !id.startsWith('\0') && !/\?(?!url$)/.test(id) && !/[\\/]node_modules[\\/]/.test(id);
@@ -167,7 +185,7 @@ const chunkNames = () => {
   };
   const nameOurs = (ctx: Rolldown.ChunkingContext) => {
     const names = new Map<string, string>();
-    const boot = staticSources(ctx, [bootEntry]);
+    const boot = staticSources(ctx, [bootEntry, bootLoader]);
     const app = staticSources(ctx, [appEntry]);
     const lazy = lazyEntries(ctx);
     const later = staticSources(ctx, lazy);
@@ -211,6 +229,7 @@ export default defineConfig(() => {
     },
     preview: {
       proxy: classApiProxy,
+      cors: false, // It adds `Vary: Origin`, which no site sends: a browser then cannot reuse a file (runtime/arriveFirst.ts).
       headers: auditIsolationEnabled ? {
         'Cross-Origin-Opener-Policy': 'same-origin',
         'Cross-Origin-Embedder-Policy': 'require-corp',
@@ -235,6 +254,7 @@ export default defineConfig(() => {
       classSpaceGate(classSpaceEnabled),
       react(),
       siteLayout(),
+      arriveFirst(),
       startPage(),
     ],
     worker: {
@@ -261,11 +281,8 @@ export default defineConfig(() => {
           },
         },
       },
-      // The class entry imports only modules the startup bundle already loaded, so
-      // listing them for preload would only add bytes to the startup bundle.
-      modulePreload: {
-        resolveDependencies: (filename: string, deps: string[]) => (/classSpaceEntry-/.test(filename) ? [] : deps),
-      },
+      // arriveFirst fetches the files, so neither preload links nor their polyfill are needed.
+      modulePreload: { polyfill: false, resolveDependencies: laterFiles },
       // Rapier is intentionally lazy; keep this explicit budget small enough to
       // flag accidental bloat while avoiding false alarms.
       chunkSizeWarningLimit: 2400,

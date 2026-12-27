@@ -15,8 +15,9 @@ cannot disagree:
   project's mechanism, and the two never show different sizes: that would be a wrong cut sheet.
 - **Code that opens after the start can fail to arrive,** because the connection dropped or a release replaced the file.
   `components/ui/part.tsx`, `runtime/onDemand.ts` and `runtime/workerOrHere.ts` handle that, so never use a bare
-  `lazy()`, `import()` or `new Worker()`. `docs/classroom-return-ux.md` says what a student sees then. There is no service
-  worker: a new release announces itself through `version.json`.
+  `lazy()`, `import()` or `new Worker()`. The build puts `runtime/arriveFirst.ts` around every import.
+  `docs/classroom-return-ux.md` says what a student sees then. There is no service worker: a new release announces itself
+  through `version.json`.
 
 | Folder | What is in it |
 |---|---|

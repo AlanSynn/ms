@@ -33,8 +33,7 @@ assert(
 assert(!stageModules.includes("characterPromise"), "Character is no longer a rejected/retried stage chunk");
 assert(
   !stageModules.includes("Promise.all([loadPath(), loadFoundry()])") &&
-    stageModules.includes("const task = tasks.shift()") &&
-    stageModules.includes("finally(scheduleNext)") &&
+    stageModules.includes("stopLoading = loadQuietly(tasks, true)") &&
     stageModules.includes("classifyClassroomStagePreloadReadiness") &&
     stageModules.includes("mayStartAdjacentStagePreload") &&
     stageModules.includes("data-three-initial-scene-ready") &&
@@ -44,13 +43,13 @@ assert(
     stageModules.includes("previewLoadFailed") &&
     stageModules.includes("new MutationObserver(evaluateReadiness)") &&
     stageModules.includes("readinessObserver?.disconnect()") &&
-    stageModules.includes("cancelIdleCallback") &&
+    stageModules.includes("stopLoading();") &&
     stageModules.includes('mountedStage === "path"') &&
     !stageModules.includes(
       'mountedStage === "character" || mountedStage === "path"',
     ) &&
     router.includes("useAdjacentClassroomStagePreload"),
-  "one adjacent stage waits for authoritative renderer readiness, then runs one cancellable idle preload at a time",
+  "one adjacent stage waits for authoritative renderer readiness, then loads quietly (later-files.test.ts: one at a time, when idle, until called off)",
 );
 assert(
   deferredPuppet.includes('data-preview-load-state={failed ? "failed" : "loading"}') &&
@@ -64,13 +63,13 @@ const adjacentPreloadGate = stageModules.slice(
   stageModules.indexOf("let assemblyPromise"),
 );
 assert.equal(
-  adjacentPreloadGate.match(/scheduleNext\(\)/g)?.length,
+  adjacentPreloadGate.match(/loadQuietly\(/g)?.length,
   1,
   "the first adjacent-stage request has no path around the readiness gate",
 );
 assert(
   adjacentPreloadGate.indexOf("mayStartAdjacentStagePreload") <
-    adjacentPreloadGate.indexOf("scheduleNext();"),
+    adjacentPreloadGate.indexOf("loadQuietly("),
   "authoritative readiness or the bounded explicit fallback is checked before the first idle request",
 );
 
