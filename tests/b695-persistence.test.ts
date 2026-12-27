@@ -320,6 +320,8 @@ const projectB = createEmptyProject();
 {
   const unicode = "ASCII · café · \uD55C\uAE00 · 🤖";
   assert.equal(byteLength(unicode), Buffer.byteLength(unicode, "utf8"));
+  const long = `x${"🤖".repeat(20_000)}\uD55C\uD83E`;
+  assert.equal(byteLength(long), Buffer.byteLength(long, "utf8"), "a long text is counted in pieces that split no character");
   assert.equal(fingerprint(unicode), fingerprint(unicode));
   assert(
     serializeProjectCompact(projectA).length < serializeProject(projectA).length,
