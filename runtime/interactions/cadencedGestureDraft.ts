@@ -17,24 +17,27 @@ const browserScheduler = (): GestureDraftScheduler => ({
   cancelFrame: (handle) => cancelAnimationFrame(handle),
 });
 
+/** `frameTime` is the time of the animation frame that hands the state over, if one does. */
+type GestureDraftListener<Snapshot> = (snapshot: Snapshot | null, frameTime?: number) => void;
+
 /** Hands the newest state of a gesture to its listeners once per frame, and at most once per interval. */
 export const createCadencedGestureDraft = <Snapshot>({
   minFrameIntervalMs = 1000 / 60,
   scheduler = browserScheduler(),
 }: CadencedGestureDraftOptions = {}) => {
-  const listeners = new Set<(snapshot: Snapshot | null) => void>();
+  const listeners = new Set<GestureDraftListener<Snapshot>>();
   let current: Snapshot | null = null;
   let pending: Snapshot | null = null;
   let frameHandle: number | null = null;
   let lastEmitTime = Number.NEGATIVE_INFINITY;
   let emissionCount = 0;
 
-  const emit = (snapshot: Snapshot | null, time: number) => {
+  const emit = (snapshot: Snapshot | null, time: number, frameTime?: number) => {
     current = snapshot;
     pending = null;
     lastEmitTime = time;
     emissionCount += 1;
-    listeners.forEach((listener) => listener(snapshot));
+    listeners.forEach((listener) => listener(snapshot, frameTime));
   };
 
   const cancelPendingFrame = () => {
@@ -52,7 +55,7 @@ export const createCadencedGestureDraft = <Snapshot>({
         schedulePending();
         return;
       }
-      emit(pending, time);
+      emit(pending, time, time);
     });
   };
 
@@ -77,7 +80,7 @@ export const createCadencedGestureDraft = <Snapshot>({
     lastEmitTime = Number.NEGATIVE_INFINITY;
   };
 
-  const subscribe = (listener: (snapshot: Snapshot | null) => void) => {
+  const subscribe = (listener: GestureDraftListener<Snapshot>) => {
     listeners.add(listener);
     listener(current);
     return () => {

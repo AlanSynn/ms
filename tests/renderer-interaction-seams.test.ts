@@ -184,8 +184,7 @@ assert(
   "screen-space Foundry overlays cannot drift against an imperatively moving camera",
 );
 assert(
-  puppet.includes("applyPuppetCameraRef.current(view);") &&
-    foundry.includes("renderCameraRef.current?.(view);") &&
+  foundry.includes("renderCameraRef.current?.(view);") &&
     !/renderCameraRef\.current\?\.\(view, true\)/.test(foundry),
   "a paused pointer gesture cannot be misclassified as a >200ms playback submission gap",
 );

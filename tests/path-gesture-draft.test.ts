@@ -53,13 +53,22 @@ assert.equal(emissions.at(-1), null, 'subscribers restore the canonical path aft
 draft.dispose();
 
 const live = createPathGestureDraft({ scheduler });
-const painted: number[] = [];
-live.subscribe((snapshot) => { if (snapshot) painted.push(snapshot.points[0].x); });
+const painted: Array<[number | undefined, number | undefined]> = [];
+live.subscribe((snapshot, frameTime) => painted.push([snapshot?.points[0].x, frameTime]));
+const drawTo = (x: number, force = false) =>
+  live.publish({ pathId: 'path-arm', points: [{ x, y: 0 }], closed: false }, force);
+assert.deepEqual(painted.splice(0), [[undefined, undefined]], 'a new listener is told outside of any frame');
 [100, 116.6, 133.3, 149.9].forEach((time, x) => {
-  live.publish({ pathId: 'path-arm', points: [{ x, y: 0 }], closed: false });
+  drawTo(x);
   advance(time);
 });
-assert.deepEqual(painted, [0, 1, 2, 3], 'a drawn line follows every frame of a 60 Hz display, also one that comes a little early');
+assert.deepEqual(painted.splice(0), [[0, 100], [1, 116.6], [2, 133.3], [3, 149.9]],
+  'a drawn line follows every frame of a 60 Hz display, also one that comes a little early, and its listener can draw in that frame');
+drawTo(4, true);
+drawTo(5);
+live.flush();
+live.clear();
+assert.deepEqual(painted, [[4, undefined], [5, undefined], [undefined, undefined]], 'the first point, the release and the end come from events, not from a frame');
 live.dispose();
 
 console.log('path gesture draft contract ok');

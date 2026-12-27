@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert';
 
 import * as THREE from 'three';
 
+import { createFramePainter } from '../runtime/render/framePainter';
 import { createPuppetSceneSettlement } from '../runtime/render/initialSceneSettlement';
 import { realizeInitialSceneResources } from '../runtime/render/initialSceneResourceUpload';
 import { createMergedShapes } from '../runtime/render/mergedShapes';
@@ -342,6 +343,42 @@ realizeInitialSceneResources({
 });
 assert.deepEqual(submissions, [false], 'one frame, which also uploads what is outside the view');
 assert.equal(offScreen.frustumCulled, true);
+
+// One picture per frame of the display: in the frame that changed the scene if there is one, else in the next.
+const pictures: Array<{ frame: number; continuous: boolean }> = [];
+const displayFrames = new Map<number, (time: number) => void>();
+let runningFrame = 0;
+let frameHandles = 0;
+const painter = createFramePainter(
+  continuous => { pictures.push({ frame: runningFrame, continuous }); },
+  { request: callback => { displayFrames.set(++frameHandles, callback); return frameHandles; }, cancel: handle => { displayFrames.delete(handle); } },
+);
+// Runs one frame: first the scene changes of `inside`, each in a callback of its own, then what had asked for this frame.
+const displayFrame = (time: number, ...inside: Array<() => void>) => {
+  runningFrame = time;
+  const asked = [...displayFrames.keys()];
+  inside.forEach(change => change());
+  asked.forEach(handle => {
+    const callback = displayFrames.get(handle);
+    displayFrames.delete(handle);
+    callback?.(time);
+  });
+  return pictures.splice(0);
+};
+painter.request();
+painter.request();
+assert.deepEqual(displayFrame(1), [{ frame: 1, continuous: false }], 'events and React effects share one picture in the next frame');
+assert.deepEqual(displayFrame(2, () => painter.request(true, 2)), [{ frame: 2, continuous: true }], 'playback is drawn in its own frame');
+painter.request();
+assert.deepEqual(displayFrame(3, () => painter.request(false, 3)), [{ frame: 3, continuous: false }],
+  'and takes along what was waiting; a camera or a drawn line is no continuous picture');
+assert.deepEqual(displayFrame(4, () => painter.request(true, 4), () => painter.request(false, 4)), [{ frame: 4, continuous: true }],
+  'a second change in the same frame does not draw it again');
+assert.deepEqual(displayFrame(5), [{ frame: 5, continuous: false }], 'but it is drawn in the next one');
+assert.deepEqual(displayFrame(6), [], 'nothing changed, nothing is drawn');
+painter.request();
+painter.cancel();
+assert.deepEqual(displayFrame(7), [], 'a scene that was left draws nothing more');
 
 // Leaving a scene: its own pictures, geometry and materials go; what the next step needs stays; the renderer comes last.
 const leaving: string[] = [];

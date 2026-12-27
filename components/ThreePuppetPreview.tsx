@@ -22,6 +22,7 @@ import {
 import {
   subscribeCadencedPlaybackSampler,
 } from '../runtime/playback/cadencedPlaybackSampler';
+import { createFramePainter, type FramePainter } from '../runtime/render/framePainter';
 import { scheduleIncrementalTopologyBuild } from '../runtime/render/incrementalTopologyBuild';
 import { createPuppetSceneSettlement } from '../runtime/render/initialSceneSettlement';
 import {
@@ -757,8 +758,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   const mechanismRefs = useRef<Map<string, MechanismVisual>>(new Map());
   const pathGestureDraftVisualRef = useRef<ThreePathGestureDraftVisual | null>(null);
   const pathMarkerGeometryRef = useRef<THREE.BufferGeometry | null>(null);
-  const renderFrameRef = useRef<number | undefined>(undefined);
-  const renderContinuousRef = useRef(false);
+  const framePainterRef = useRef<FramePainter | null>(null);
   const renderSubmissionCountRef = useRef(0);
   const effectiveDprRef = useRef(renderPolicy.pixelRatioCap);
   const requestedDprCapRef = useRef(renderPolicy.pixelRatioCap);
@@ -1168,22 +1168,12 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     }
   };
 
-  const cancelScheduledRender = () => {
-    if (renderFrameRef.current === undefined) return;
-    window.cancelAnimationFrame(renderFrameRef.current);
-    renderFrameRef.current = undefined;
-  };
-
-  const render = (continuous = false) => {
-    if (!sceneBuiltRef.current) return;
-    renderContinuousRef.current ||= continuous;
-    if (renderFrameRef.current !== undefined) return;
-    renderFrameRef.current = window.requestAnimationFrame(() => {
-      renderFrameRef.current = undefined;
-      const trackSubmissionInterval = renderContinuousRef.current;
-      renderContinuousRef.current = false;
-      submitScene(trackSubmissionInterval);
-    });
+  const submitSceneRef = useRef(submitScene);
+  submitSceneRef.current = submitScene;
+  const framePainter = framePainterRef.current ??= createFramePainter(continuous => submitSceneRef.current(continuous));
+  /** Whoever runs inside an animation frame passes its time, and the picture is drawn in that frame. */
+  const render = (continuous = false, frameTime?: number) => {
+    if (sceneBuiltRef.current) framePainter.request(continuous, frameTime);
   };
 
   useEffect(() => {
@@ -1301,7 +1291,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       unsubscribeAdaptive();
       rendererResizeRef.current = null;
       window.removeEventListener('resize', resize);
-      cancelScheduledRender();
+      framePainter.cancel();
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
       if (renderer.domElement.parentElement === host) host.removeChild(renderer.domElement);
@@ -1439,7 +1429,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       const renderer = rendererRef.current;
       if (!renderer || readinessGeneration.hasScheduledPublication()) return;
       sceneBuiltRef.current = true;
-      cancelScheduledRender();
+      framePainter.cancel();
       // Force-upload every retained Puppet draw object, including initially
       // culled/hidden plates and art, then restore and submit the exact
       // canonical frame before publishing readiness. Mechanisms remain
@@ -1860,7 +1850,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
         if (child.userData.pathId === pathId) child.visible = visible;
       });
     };
-    return pathGestureDraft.subscribe((snapshot) => {
+    return pathGestureDraft.subscribe((snapshot, frameTime) => {
       roots.pathsLayer.visible = Boolean(snapshot) || pathsToRender.length > 0;
       if (activePathId && activePathId !== snapshot?.pathId) {
         setCanonicalPathVisibility(activePathId, true);
@@ -1886,7 +1876,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
           pathGestureDraft.getEmissionCount(),
         );
       }
-      render();
+      render(false, frameTime);
     });
   }, [pathGestureDraft, pathsToRender.length, renderPolicy.interactiveDetail.maxPathHandles, renderPolicy.interactiveDetail.maxPathLinePoints, rendererStatus]);
 
@@ -2218,7 +2208,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   useEffect(() => {
     const playbackClock = playback?.clock;
     if (!playbackClock || rendererStatus !== 'webgl') return;
-    const applyPreview = (preview: MotionPreview | undefined) => {
+    const applyPreview = (preview: MotionPreview | undefined, time: number, forced: boolean) => {
       if (project) {
         poseParts(project.partOrder.flatMap(id => preview?.parts[id] ?? project.parts[id] ?? []));
       }
@@ -2256,7 +2246,8 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
           });
         }
       }
-      render(true);
+      // The clock forces a sample when its slider moves, which is an event and not a frame.
+      render(true, forced ? undefined : time);
     };
 
     if (renderPolicy.preset === 'high') {
@@ -2302,10 +2293,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     render();
   }, [pathsToRender.length, rendererStatus, visibleLayers.grid, visibleLayers.character, visibleLayers.skeleton, visibleLayers.mechanisms]);
 
-  const applyPuppetCamera = (
-    view: PuppetTransientCamera,
-    continuous = false,
-  ) => {
+  const applyPuppetCamera = (view: PuppetTransientCamera, frameTime?: number) => {
     const roots = rootsRef.current;
     const camera = cameraRef.current;
     if (!roots || !camera || rendererStatus !== 'webgl') return;
@@ -2333,17 +2321,16 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       preset: activePreset,
       zoom,
     };
-    render(continuous);
+    // Pointer events are sparse when a hand pauses, so a camera's picture is never a continuous one.
+    render(false, frameTime);
   };
   const applyPuppetCameraRef = useRef(applyPuppetCamera);
   applyPuppetCameraRef.current = applyPuppetCamera;
 
   useEffect(
-    () => transientCamera.subscribe((view) => {
+    () => transientCamera.subscribe((view, frameTime) => {
       cameraOrbitRef.current = view.orbit;
-      // Pointer events are sparse when a hand pauses. They render directly but
-      // must not masquerade as a continuously expected playback interval.
-      applyPuppetCameraRef.current(view);
+      applyPuppetCameraRef.current(view, frameTime);
     }),
     [transientCamera],
   );
