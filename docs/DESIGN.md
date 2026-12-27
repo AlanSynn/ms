@@ -301,7 +301,7 @@ Canvas colors describe physical things on the canvas and in the 3D viewport. The
 
 ## Typography
 
-**UI font:** Atkinson Hyperlegible Next (variable, weights 200 to 800), self-hosted as a Latin subset at `public/fonts/atkinson-hyperlegible-next-latin.woff2`, with a `ui-sans-serif, system-ui` fallback. The Braille Institute designed it for letterform distinctiveness (I, l, and 1 never collide), which matters for students reading joint names and numbers off a projector.
+**UI font:** Atkinson Hyperlegible Next (variable, weights 400 to 800), self-hosted as a Latin subset at `public/fonts/atkinson-hyperlegible-next-latin.woff2`, with a `ui-sans-serif, system-ui` fallback. The Braille Institute designed it for letterform distinctiveness (I, l, and 1 never collide), which matters for students reading joint names and numbers off a projector.
 
 **Numbers:** values in labels and readouts use `font-variant-numeric: tabular-nums` so sliders do not jitter.
 
