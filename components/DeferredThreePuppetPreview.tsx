@@ -12,9 +12,10 @@ type ThreePuppetPreviewComponent =
   (typeof import("./ThreePuppetPreview"))["ThreePuppetPreview"];
 type DeferredThreePuppetPreviewProps = ComponentProps<ThreePuppetPreviewComponent>;
 
-export const preloadThreePuppetPreview = ahead(async () => ({
-  default: (await import("./ThreePuppetPreview")).ThreePuppetPreview,
-}));
+const previewFile = ahead(() => import("./ThreePuppetPreview"));
+export const preloadThreePuppetPreview = async () => ({ default: (await previewFile()).ThreePuppetPreview });
+/** What the first 3D view waits for once its file is here. */
+export const warmThreePreviews = async () => (await previewFile()).warmRenderer();
 
 const LazyThreePuppetPreview = lazy(preloadThreePuppetPreview);
 

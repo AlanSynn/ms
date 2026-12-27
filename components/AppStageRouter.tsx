@@ -35,7 +35,7 @@ import {
   resolvePathStage,
   useAdjacentClassroomStagePreload,
 } from "./classroomStageModules";
-import { preloadThreePuppetPreview } from "./DeferredThreePuppetPreview";
+import { preloadThreePuppetPreview, warmThreePreviews } from "./DeferredThreePuppetPreview";
 import { CharacterSelection, preloadCharacterStage } from "./stages/character/CharacterSelection";
 import type { AppCommandHandlerMap } from "../utils/appCommands";
 import type { FoundryCamera } from "../utils/foundryCamera";
@@ -228,9 +228,11 @@ export const AppStageRouter = ({
     suspendStageContent,
   );
   useAdjacentClassroomStagePreload(mountedStage, suspendStageContent);
-  // While the first dialogs are open, the student reads and the connection rests. Whatever is chosen there opens the
-  // character in 3D, which is more code than the whole start.
-  useEffect(() => suspendStageContent ? loadQuietly([preloadThreePuppetPreview, preloadCharacterStage]) : undefined, [suspendStageContent]);
+  // While the first dialogs are open, the student reads, and the connection and the processor rest. Whatever is chosen
+  // there opens the character in 3D, which is more code than the whole start and then waits for the graphics driver.
+  useEffect(() => suspendStageContent
+    ? loadQuietly([preloadThreePuppetPreview, preloadCharacterStage, warmThreePreviews])
+    : undefined, [suspendStageContent]);
 
   return <div
     id="workspace"

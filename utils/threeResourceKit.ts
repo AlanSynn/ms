@@ -161,6 +161,9 @@ export const acquireSharedWebGLRenderer = ({
   };
 };
 
+/** Whether a view draws with one of the shared renderers now. */
+export const sharedRendererInUse = () => [...sharedRendererSlots.values()].some((slots) => slots.some((slot) => slot.leased));
+
 const rendererLogicalSize = new THREE.Vector2();
 
 const rendererRenderbufferLimit = (renderer: THREE.WebGLRenderer) => {

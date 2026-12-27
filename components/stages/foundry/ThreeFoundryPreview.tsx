@@ -760,7 +760,7 @@ const renderFoundryAutomataContext = ({
             : points;
         const line = new THREE.Line(
           new THREE.BufferGeometry().setFromPoints(linePoints),
-          foundryAutomataMaterial(PATH_COLORS.dim, 0.62, materialCache),
+          foundryPathBandMaterial("dim", materialCache),
         );
         line.name = `foundry-automata-path-${path.id}`;
         automataRoot?.add(line);
@@ -849,20 +849,16 @@ const renderFoundryAutomataContext = ({
   paths.forEach((path) => {
     const line = childrenByName.get(`foundry-automata-path-${path.id}`) as THREE.Line | undefined;
     if (!line) return;
-    const selectedPath = path.id === context.selectedPathId;
+    const color = foundryPathBandMaterial(path.id === context.selectedPathId ? "core" : "dim", materialCache);
     line.visible = path.visible !== false;
     line.position.z = baseZ + 0.36;
-    line.material = foundryAutomataMaterial(
-      selectedPath ? PATH_COLORS.core : PATH_COLORS.dim,
-      selectedPath ? 0.94 : 0.62,
-      materialCache,
-    );
+    line.material = color;
     const casing = childrenByName.get(`foundry-automata-casing-${path.id}`);
     if (!casing) return;
     casing.visible = line.visible;
     casing.position.z = line.position.z - 3 * FOUNDRY_PATH_BAND_Z_LIFT;
     const core = casing.children[2] as THREE.Mesh | undefined;
-    if (core) core.material = foundryPathBandMaterial(selectedPath ? "core" : "dim", materialCache);
+    if (core) core.material = color;
   });
   automataRoot.visible = true;
   return topologyChanged;
@@ -1472,7 +1468,6 @@ export const ThreeFoundryPreview = ({
       return;
     }
     const renderer = rendererLease.renderer;
-    renderer.shadowMap.enabled = false;
     renderer.domElement.className = "foundry-three-canvas";
     if (E2E_DIAGNOSTICS) renderer.domElement.dataset.testid = "foundry-three-canvas";
     const handleContextLost = (event: Event) => {
@@ -1497,7 +1492,6 @@ export const ThreeFoundryPreview = ({
     scene.add(new THREE.AmbientLight(0xffffff, 1.8));
     const key = new THREE.DirectionalLight(0xffffff, 2.2);
     key.position.set(6, 8, 10);
-    key.castShadow = true;
     scene.add(key);
     const staticRoot = new THREE.Group();
     staticRoot.name = "foundry-static";
@@ -1515,7 +1509,6 @@ export const ThreeFoundryPreview = ({
         opacity: 0.72,
       }),
     );
-    plane.receiveShadow = true;
     plane.position.z = -0.94;
     plane.visible = false;
     staticRoot.add(plane);

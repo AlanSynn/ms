@@ -102,6 +102,8 @@ import {
   createSceneObjectMaterial,
   type PuppetMaterialKit,
 } from '../runtime/render/puppetMaterials';
+/** It comes with this file, because the first dialogs prepare both (components/AppStageRouter.tsx). */
+export { warmRenderer } from '../runtime/render/warmRenderer';
 import { recordViewerDragDistance } from '../runtime/render/viewerDragDistance';
 import {
   beginTouchPinch,
