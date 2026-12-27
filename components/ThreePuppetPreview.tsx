@@ -88,14 +88,13 @@ import {
   type PuppetJointHardwareInstances,
 } from '../runtime/render/puppetJointHardware';
 import {
-  createPathCasingInstances,
-  createPathMarkerGeometry,
+  createPathMarkers,
   createPathRibbons,
-  facePathMarkers,
   nearestPathMarkerOnScreen,
   PATH_MARKER_MIN_TARGET_RADIUS_PX,
   PATH_RENDER_ORDER,
-  type PathMarkerPlacement,
+  pathMarkerScale,
+  type PathMarkers,
 } from '../runtime/render/pathCasing';
 import {
   createPuppetLights,
@@ -757,7 +756,8 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   const bonesRef = useRef<PuppetBones | null>(null);
   const mechanismRefs = useRef<Map<string, MechanismVisual>>(new Map());
   const pathGestureDraftVisualRef = useRef<ThreePathGestureDraftVisual | null>(null);
-  const pathMarkerGeometryRef = useRef<THREE.BufferGeometry | null>(null);
+  /** The point markers of the saved paths; the path that is being drawn has its own. */
+  const pathMarkersRef = useRef<PathMarkers[]>([]);
   const framePainterRef = useRef<FramePainter | null>(null);
   const renderSubmissionCountRef = useRef(0);
   const effectiveDprRef = useRef(renderPolicy.pixelRatioCap);
@@ -992,6 +992,11 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   );
   const estimatedObjectCount = 2 + geometryParts.length * 4 + sceneObjects.length * 4 + holeRingDrawObjectCount + (joints.length ? 2 : 0) + bones.length + pathsToRender.length * 4 + mechanismLinkCount * 2 + mechanismsToRender.length * 8 + mechanismInventory.holes + mechanismInventory.gears * 2;
 
+  const everyPathMarkers = () => {
+    const draft = pathGestureDraftVisualRef.current?.markers;
+    return draft ? [...pathMarkersRef.current, draft] : pathMarkersRef.current;
+  };
+
   const collectViewerScreenTargets = (includePathPoints = false) => {
     const renderer = rendererRef.current;
     const camera = cameraRef.current;
@@ -1061,45 +1066,23 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       })
       .filter((target): target is ViewerScreenTarget => Boolean(target));
     const pathPointTargets: ViewerScreenTarget[] = [];
-    if (includePathPoints && roots.pathsLayer.visible) {
-      const instanceMatrix = new THREE.Matrix4();
-      const worldPoint = new THREE.Vector3();
-      roots.pathsLayer.traverse((object) => {
-        if (!(object instanceof THREE.InstancedMesh) || !object.visible) return;
-        let ancestor: THREE.Object3D | null = object.parent;
-        while (ancestor) {
-          if (!ancestor.visible) return;
-          ancestor = ancestor.parent;
-        }
-        const pathId = typeof object.userData.pathId === 'string'
-          ? object.userData.pathId
-          : '';
-        const pointIndexes = Array.isArray(object.userData.pathPointIndices)
-          ? object.userData.pathPointIndices
-          : [];
-        if (!pathId || pointIndexes.length === 0) return;
-        object.updateWorldMatrix(true, false);
-        for (let instanceIndex = 0; instanceIndex < object.count; instanceIndex += 1) {
-          const pointIndex = pointIndexes[instanceIndex];
-          if (typeof pointIndex !== 'number') continue;
-          object.getMatrixAt(instanceIndex, instanceMatrix);
-          worldPoint.setFromMatrixPosition(instanceMatrix).applyMatrix4(object.matrixWorld);
-          const screen = projectWorld(worldPoint);
-          const radius = 12;
-          pathPointTargets.push({
-            kind: 'path-point',
-            id: `${pathId}:${pointIndex}`,
-            x: screen.x,
-            y: screen.y,
-            left: screen.x - radius,
-            top: screen.y - radius,
-            right: screen.x + radius,
-            bottom: screen.y + radius,
-            radius,
-            visible: screen.z >= -1 && screen.z <= 1,
-          });
-        }
-      });
+    if (includePathPoints) {
+      for (const { pathId, pointIndex, position } of everyPathMarkers().flatMap(markers => markers.shown())) {
+        const screen = projectWorld(position);
+        const radius = 12;
+        pathPointTargets.push({
+          kind: 'path-point',
+          id: `${pathId}:${pointIndex}`,
+          x: screen.x,
+          y: screen.y,
+          left: screen.x - radius,
+          top: screen.y - radius,
+          right: screen.x + radius,
+          bottom: screen.y + radius,
+          radius,
+          visible: screen.z >= -1 && screen.z <= 1,
+        });
+      }
     }
     return [...objectTargets, ...partTargets, ...mechanismTargets, ...pathPointTargets];
   };
@@ -1230,10 +1213,6 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     scene.add(...createPuppetLights());
     requestPuppetPrograms(renderer, scene, camera, materials);
 
-    // It turns with this viewer's camera, so it cannot come from the cache that viewers share.
-    const pathMarkerGeometry = createPathMarkerGeometry();
-    pathMarkerGeometry.userData.sharedFabricationGeometry = true;
-    pathMarkerGeometryRef.current = pathMarkerGeometry;
     materialsRef.current = materials;
     rendererRef.current = renderer;
     sceneRef.current = scene;
@@ -1296,7 +1275,6 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
       if (renderer.domElement.parentElement === host) host.removeChild(renderer.domElement);
-      pathMarkerGeometry.dispose();
       releasePuppetScene({ scene, materials, lease: rendererLease });
       materialsRef.current = null;
       rendererRef.current = null;
@@ -1313,7 +1291,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       sceneBuiltRef.current = false;
       mechanismRefs.current.clear();
       pathGestureDraftVisualRef.current = null;
-      pathMarkerGeometryRef.current = null;
+      pathMarkersRef.current = [];
     };
   }, [renderPolicy, testId]);
 
@@ -1737,8 +1715,8 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   useEffect(() => {
     const roots = rootsRef.current;
     const materials = materialsRef.current;
-    const pathMarkerGeometry = pathMarkerGeometryRef.current;
-    if (!roots || !materials || !pathMarkerGeometry || rendererStatus !== 'webgl') return;
+    const camera = cameraRef.current;
+    if (!roots || !materials || !camera || rendererStatus !== 'webgl') return;
     const draftGroup = pathGestureDraftVisualRef.current?.group;
     roots.pathsLayer.children
       .filter(child => child !== draftGroup)
@@ -1746,6 +1724,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
         roots.pathsLayer.remove(child);
         disposeObject(child, false);
       });
+    pathMarkersRef.current = [];
     const activeDraftPathId = pathGestureDraft?.getSnapshot()?.pathId;
     pathsToRender.forEach(path => {
       const z = path.id === selectedPathId ? 0.88 : 0.82;
@@ -1776,45 +1755,24 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
         roots.pathsLayer.add(ribbon);
       });
       if (!handleSamples.length) return;
-      const markers = new THREE.InstancedMesh(
-        pathMarkerGeometry,
-        materials.pathPoint,
-        handleSamples.length,
-      );
-      markers.name = `path-points-${path.id}-instanced`;
-      markers.userData.pathId = path.id;
-      markers.userData.pathPointIndices = handleSamples.map(({ index }) => index);
-      markers.visible = path.id !== activeDraftPathId;
-      markers.instanceMatrix.setUsage(THREE.StaticDrawUsage);
-      markers.renderOrder = PATH_RENDER_ORDER.marker;
-      const markerTransform = new THREE.Object3D();
-      const placements: PathMarkerPlacement[] = handleSamples.map(({ value: point, index }) => {
-        const startScale = index === 0 ? 0.115 / 0.075 : 1;
-        const selectedScale = path.id === selectedPathId && index === selectedPathPointIndex
-          ? 1.45
-          : 1;
-        return { position: to3(point, z + 0.04), scale: startScale * selectedScale };
-      });
-      placements.forEach(({ position, scale }, instanceIndex) => {
-        markerTransform.position.copy(position);
-        markerTransform.scale.setScalar(scale);
-        markerTransform.updateMatrix();
-        markers.setMatrixAt(instanceIndex, markerTransform.matrix);
-      });
-      markers.instanceMatrix.needsUpdate = true;
-      // The ink edge and white band sit under the violet markers so the path reads on any part color.
-      const casing = createPathCasingInstances({
+      const markers = createPathMarkers({
         name: `path-points-${path.id}`,
-        geometry: pathMarkerGeometry,
-        placements,
-        materials: { casing: materials.pathPointCasing, edge: materials.pathPointEdge },
+        capacity: handleSamples.length,
+        camera,
+        materials: { edge: materials.pathEdge, casing: materials.pathCasing, core: materials.pathRibbonSelected },
       });
-      casing.forEach(band => {
-        band.userData.pathId = path.id;
-        band.visible = markers.visible;
-        roots.pathsLayer.add(band);
+      markers.place(handleSamples.map(({ value: point, index }) => ({
+        pathId: path.id,
+        pointIndex: index,
+        position: to3(point, z + 0.04),
+        scale: pathMarkerScale(index, path.id === selectedPathId ? selectedPathPointIndex : undefined),
+      })));
+      markers.layers.forEach(layer => {
+        layer.userData.pathId = path.id;
+        layer.visible = line.visible;
+        roots.pathsLayer.add(layer);
       });
-      roots.pathsLayer.add(markers);
+      pathMarkersRef.current.push(markers);
     });
     render();
   }, [pathGestureDraft, pathHandleSamples, pathLineSamples, pathSignature, rendererStatus, selectedPathId, selectedPathPointIndex]);
@@ -1822,18 +1780,13 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   useEffect(() => {
     const roots = rootsRef.current;
     const materials = materialsRef.current;
-    const pathMarkerGeometry = pathMarkerGeometryRef.current;
-    if (!pathGestureDraft || !roots || !materials || !pathMarkerGeometry || rendererStatus !== 'webgl') return;
+    const camera = cameraRef.current;
+    if (!pathGestureDraft || !roots || !materials || !camera || rendererStatus !== 'webgl') return;
     const draftVisual = () => pathGestureDraftVisualRef.current ??= createThreePathGestureDraftVisual({
       parent: roots.pathsLayer,
+      camera,
       lineMaterial: materials.pathSelected,
-      markerGeometry: pathMarkerGeometry,
-      markerMaterials: {
-        edge: materials.pathPointEdge,
-        casing: materials.pathPointCasing,
-        core: materials.pathPoint,
-      },
-      ribbonMaterials: {
+      bandMaterials: {
         edge: materials.pathEdge,
         casing: materials.pathCasing,
         core: materials.pathRibbonSelected,
@@ -2315,7 +2268,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     camera.updateProjectionMatrix();
     // The sheet shows its face only, so a view from under the board looks past it.
     if (materialsRef.current) materialsRef.current.sheet.visible = camera.position.z > SHEET_Z;
-    if (pathMarkerGeometryRef.current) facePathMarkers(pathMarkerGeometryRef.current, camera);
+    everyPathMarkers().forEach(markers => markers.face());
     roots.root.position.set(view.offset.x / VIEW_SCALE, view.offset.y / VIEW_SCALE, 0);
     appliedCameraRef.current = {
       ...view,
@@ -2428,56 +2381,21 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     } satisfies Point;
   };
 
+  // A point's press target covers its white band and ink edge and is at least 24px across,
+  // 44px for a finger; where targets overlap, the nearest point wins (DESIGN.md, Paths).
   const pathPointAtPointer = (event: Pick<React.PointerEvent<HTMLDivElement>, 'clientX' | 'clientY' | 'pointerType'>) => {
     const renderer = rendererRef.current;
     const camera = cameraRef.current;
-    const roots = rootsRef.current;
-    if (!renderer || !camera || !roots || !onSelectPathPoint) return null;
+    if (!renderer || !camera) return undefined;
     const rect = renderer.domElement.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return null;
-    const pointer = new THREE.Vector2(
-      ((event.clientX - rect.left) / rect.width) * 2 - 1,
-      -(((event.clientY - rect.top) / rect.height) * 2 - 1),
-    );
-    const pointObjects = roots.pathsLayer.children.filter(object => (
-      typeof object.userData.pathId === 'string' &&
-      (
-        typeof object.userData.pathPointIndex === 'number' ||
-        Array.isArray(object.userData.pathPointIndices)
-      )
-    ));
-    // A point's press target covers its white band and ink edge and is at least 24px across,
-    // 44px for a finger; where targets overlap, the nearest point wins (DESIGN.md, Paths).
-    const markerHit = nearestPathMarkerOnScreen({
-      markers: pointObjects.filter((object): object is THREE.InstancedMesh => object instanceof THREE.InstancedMesh),
+    if (rect.width <= 0 || rect.height <= 0) return undefined;
+    return nearestPathMarkerOnScreen({
+      markers: pathMarkersRef.current.flatMap(markers => markers.shown()),
       camera,
       pointer: { x: event.clientX - rect.left, y: event.clientY - rect.top },
       size: { width: rect.width, height: rect.height },
       minRadiusPx: pressTargetRadius(event.pointerType, PATH_MARKER_MIN_TARGET_RADIUS_PX),
     });
-    if (markerHit) return markerHit;
-    const raycaster = new THREE.Raycaster();
-    raycaster.setFromCamera(pointer, camera);
-    for (const hit of raycaster.intersectObjects(pointObjects, true)) {
-      if (
-        hit.instanceId !== undefined &&
-        typeof hit.object.userData.pathId === 'string' &&
-        Array.isArray(hit.object.userData.pathPointIndices)
-      ) {
-        const pointIndex = hit.object.userData.pathPointIndices[hit.instanceId];
-        if (typeof pointIndex === 'number') {
-          return { pathId: hit.object.userData.pathId, pointIndex };
-        }
-      }
-      let node: THREE.Object3D | null = hit.object;
-      while (node) {
-        const pathId = typeof node.userData.pathId === 'string' ? node.userData.pathId : undefined;
-        const pointIndex = typeof node.userData.pathPointIndex === 'number' ? node.userData.pathPointIndex : undefined;
-        if (pathId && pointIndex !== undefined) return { pathId, pointIndex };
-        node = node.parent;
-      }
-    }
-    return null;
   };
 
   // A second finger on a moving camera turns the gesture into a pinch that zooms about the

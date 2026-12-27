@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 import { PATH_COLORS } from '../../utils/sceneColors';
-import { createPathBandMaterial, createPathMarkerMaterial } from './pathCasing';
+import { createPathBandMaterial } from './pathCasing';
 
 // Compiling a shader program is the slowest part of opening a step on a weak GPU, and three compiles one for every
 // combination of material type, side, vertex colors and "opaque" that it meets. This scene keeps to four: lit, flat,
@@ -46,9 +46,6 @@ export const createPuppetMaterials = () => ({
   pathCasing: createPathBandMaterial(PATH_COLORS.casing),
   pathRibbon: createPathBandMaterial(PATH_COLORS.dim),
   pathRibbonSelected: createPathBandMaterial(PATH_COLORS.core),
-  pathPointEdge: createPathMarkerMaterial(PATH_COLORS.edge),
-  pathPointCasing: createPathMarkerMaterial(PATH_COLORS.casing),
-  pathPoint: createPathMarkerMaterial(PATH_COLORS.core),
 });
 
 export type PuppetMaterialKit = ReturnType<typeof createPuppetMaterials>;

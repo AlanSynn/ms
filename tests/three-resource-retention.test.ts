@@ -43,15 +43,17 @@ import {
   updatePuppetJointHardwareInstances,
 } from '../runtime/render/puppetJointHardware';
 import {
-  createPathCasingInstances,
+  createPathMarkers,
   createPathRibbonGeometry,
   createPathRibbons,
   nearestPathMarkerOnScreen,
   PATH_BANDS,
   PATH_CASING_SCALE,
   PATH_MARKER_MIN_TARGET_RADIUS_PX,
+  PATH_MARKER_RADIUS,
   PATH_RENDER_ORDER,
   PATH_RIBBON_HALF_WIDTH_PX,
+  pathMarkerScale,
   writePathRibbon,
 } from '../runtime/render/pathCasing';
 import { createThreePathGestureDraftVisual } from '../components/stages/path/threePathGestureDraftVisual';
@@ -773,52 +775,39 @@ nearHardware.pins.dispose();
 nearHardware.washers.dispose();
 
 // Path casing (DESIGN.md, Two Band Rule): an ink edge and a white band under every violet marker.
-const casingGeometry = new THREE.SphereGeometry(0.075, 6, 3);
-const [pathEdge, pathCasing] = createPathCasingInstances({
+const pointMaterial = new THREE.MeshBasicMaterial();
+const pointMarkers = createPathMarkers({
   name: 'path-points-test',
-  geometry: casingGeometry,
-  placements: [
-    { position: new THREE.Vector3(0, 0, 0.9), scale: 1 },
-    { position: new THREE.Vector3(1, 0, 0.9), scale: 1.45 },
-  ],
-  materials: { casing: new THREE.MeshBasicMaterial(), edge: new THREE.MeshBasicMaterial() },
+  capacity: 3,
+  camera: frontCamera(35),
+  materials: { edge: pointMaterial, casing: pointMaterial, core: pointMaterial },
 });
-assert.deepEqual([pathEdge.name, pathCasing.name], ['path-points-test-edge', 'path-points-test-casing']);
+pointMarkers.place([{ x: 0, index: 0 }, { x: 0.6, index: 3 }, { x: 1.2, index: 5 }].map(({ x, index }) => (
+  { pathId: 'arm-path', pointIndex: index, position: new THREE.Vector3(x, 0, 0.9), scale: pathMarkerScale(index, 5) })));
+assert.deepEqual(pointMarkers.layers.map(({ name }) => name), ['path-points-test-edge', 'path-points-test-casing', 'path-points-test']);
 assert(PATH_RENDER_ORDER.edge < PATH_RENDER_ORDER.casing && PATH_RENDER_ORDER.casing < PATH_RENDER_ORDER.line
   && PATH_RENDER_ORDER.line < PATH_RENDER_ORDER.marker, 'path overlays draw edge, band, line, then markers');
-assert.deepEqual([pathEdge.renderOrder, pathCasing.renderOrder], [PATH_RENDER_ORDER.edge, PATH_RENDER_ORDER.casing]);
-const casingMatrix = new THREE.Matrix4();
-pathCasing.getMatrixAt(1, casingMatrix);
-assert(Math.abs(new THREE.Vector3().setFromMatrixScale(casingMatrix).x - 1.45 * PATH_CASING_SCALE.casing) < 1e-6,
-  'the white band follows a selected marker\'s larger size');
-pathEdge.getMatrixAt(0, casingMatrix);
-assert(Math.abs(new THREE.Vector3().setFromMatrixScale(casingMatrix).x - PATH_CASING_SCALE.edge) < 1e-6,
-  'the ink edge is wider than the white band');
+assert.deepEqual(pointMarkers.layers.map(({ renderOrder }) => renderOrder),
+  [PATH_RENDER_ORDER.edge, PATH_RENDER_ORDER.casing, PATH_RENDER_ORDER.marker]);
+/** How far a layer reaches to the left of its first marker and to the right of its last one. */
+const layerReach = ({ geometry }: THREE.Mesh) => {
+  geometry.computeBoundingBox();
+  return [-geometry.boundingBox!.min.x, geometry.boundingBox!.max.x - 1.2];
+};
+[PATH_CASING_SCALE.edge, PATH_CASING_SCALE.casing, 1].forEach((bandScale, layer) => {
+  const [start, selected] = layerReach(pointMarkers.layers[layer]);
+  assert(Math.abs(start - 0.115 * bandScale) < 1e-6, 'the bands of a start marker follow its larger size');
+  assert(Math.abs(selected - 1.45 * PATH_MARKER_RADIUS * bandScale) < 1e-6, 'the bands of a selected marker follow its larger size');
+});
 assert(PATH_CASING_SCALE.edge > PATH_CASING_SCALE.casing && PATH_CASING_SCALE.casing > 1, 'bands nest outside the violet marker');
-pathEdge.dispose();
-pathCasing.dispose();
 
 // Path point press targets (DESIGN.md, Paths): they cover the drawn ink edge, never shrink below
 // 24px across, and the nearest point wins where they overlap.
 assert(PATH_MARKER_MIN_TARGET_RADIUS_PX * 2 >= 24, 'a path point target is at least 24px across at any zoom');
-const pointMarkers = new THREE.InstancedMesh(casingGeometry, new THREE.MeshBasicMaterial(), 3);
-pointMarkers.userData.pathId = 'arm-path';
-pointMarkers.userData.pathPointIndices = [0, 3, 5];
-[
-  { x: 0, scale: 0.115 / 0.075 },
-  { x: 0.6, scale: 1 },
-  { x: 1.2, scale: 1.45 },
-].forEach(({ x, scale }, index) => {
-  const transform = new THREE.Object3D();
-  transform.position.set(x, 0, 0.9);
-  transform.scale.setScalar(scale);
-  transform.updateMatrix();
-  pointMarkers.setMatrixAt(index, transform.matrix);
-});
 const pointParent = new THREE.Group();
-pointParent.add(pointMarkers);
+pointParent.add(...pointMarkers.layers);
 const pressPointAt = (dx: number, pxPerUnit = 35) => nearestPathMarkerOnScreen({
-  markers: [pointMarkers],
+  markers: pointMarkers.shown(),
   camera: frontCamera(pxPerUnit),
   pointer: { x: 200 + dx, y: 150 },
   size: canvasSize,
@@ -834,10 +823,12 @@ assert.equal(pressPointAt(42 + 11.5), 5, 'a selected point keeps a target of at 
 // Zoomed in to 100px per unit, the start marker's ink edge reaches 27px and the target grows with it.
 assert.equal(pressPointAt(-26.5, 100), 0, 'zoomed in, the target covers the whole drawn ink edge');
 assert.equal(pressPointAt(-27.5, 100), undefined, 'zoomed in, the target stops at the drawn ink edge');
+pointParent.position.x = 0.6;
+assert.equal(pressPointAt(21), 0, 'targets move with the scene');
 pointParent.visible = false;
-assert.equal(pressPointAt(0), undefined, 'markers under a hidden parent take no press');
-pointMarkers.dispose();
-casingGeometry.dispose();
+assert.equal(pressPointAt(21), undefined, 'markers under a hidden parent take no press');
+pointMarkers.layers.forEach(({ geometry }) => geometry.dispose());
+pointMaterial.dispose();
 
 // Path ribbons: the path itself is a cased road, three flat ribbons with round joins and caps.
 assert(PATH_RIBBON_HALF_WIDTH_PX.core < PATH_RIBBON_HALF_WIDTH_PX.casing
@@ -932,14 +923,12 @@ ribbonMaterial.dispose();
 
 // The path draft keeps the same cased road while a path is drawn or a point is dragged.
 const draftParent = new THREE.Group();
-const draftMarkerGeometry = new THREE.SphereGeometry(0.075, 6, 3);
 const draftMaterial = new THREE.MeshBasicMaterial();
 const draft = createThreePathGestureDraftVisual({
   parent: draftParent,
+  camera: frontCamera(35),
   lineMaterial: new THREE.LineBasicMaterial(),
-  markerGeometry: draftMarkerGeometry,
-  markerMaterials: { edge: draftMaterial, casing: draftMaterial, core: draftMaterial },
-  ribbonMaterials: { edge: draftMaterial, casing: draftMaterial, core: draftMaterial },
+  bandMaterials: { edge: draftMaterial, casing: draftMaterial, core: draftMaterial },
   maxLinePoints: 16,
   maxHandles: 4,
   viewScale: 35,
@@ -956,30 +945,22 @@ assert(draftRibbonNames.every((name) => {
   const ribbon = draftChild(name) as THREE.Mesh | undefined;
   return ribbon && ribbon.geometry.drawRange.count > 0;
 }), 'the draft lays all three ribbons along the stroke');
-const draftMarkers = draftChild('path-gesture-draft-points') as THREE.InstancedMesh;
-const draftMarkerEdge = draftChild('path-gesture-draft-points-edge') as THREE.InstancedMesh;
-const draftMarkerCasing = draftChild('path-gesture-draft-points-casing') as THREE.InstancedMesh;
-assert(draftMarkers.count > 0 && draftMarkerEdge.count === draftMarkers.count && draftMarkerCasing.count === draftMarkers.count,
+assert.deepEqual(draft.markers.shown().map(({ pathId, pointIndex, position, scale }) => ({ pathId, pointIndex, x: position.x, y: position.y, scale })), [
+  { pathId: 'draft-path', pointIndex: 0, x: 0, y: 0, scale: 0.115 / PATH_MARKER_RADIUS },
+  { pathId: 'draft-path', pointIndex: 1, x: 1, y: 0, scale: 1.45 },
+  { pathId: 'draft-path', pointIndex: 2, x: 2, y: 1, scale: 1 },
+], 'every point of the stroke has its marker, and the dragged one is larger');
+assert(draft.markers.layers.every((layer) => layer.parent === draft.group && layer.geometry.drawRange.count > 0),
   'every draft marker sits on its own two bands');
-assert.equal(draftMarkerEdge.userData.pathPointIndices, undefined, 'marker bands never answer a path-point press');
-const draftMatrix = new THREE.Matrix4();
-draftMarkers.getMatrixAt(1, draftMatrix);
-const draftMarkerScale = new THREE.Vector3().setFromMatrixScale(draftMatrix).x;
-draftMarkerCasing.getMatrixAt(1, draftMatrix);
-assert(Math.abs(new THREE.Vector3().setFromMatrixScale(draftMatrix).x - draftMarkerScale * PATH_CASING_SCALE.casing) < 1e-6,
-  'a dragged point\'s white band follows its selected size');
 const draftOrder = ['edge', 'casing', 'core'].map((band) => (draftChild(`path-gesture-draft-ribbon-${band}`) as THREE.Mesh).renderOrder);
-assert(draftOrder[0] < draftOrder[1] && draftOrder[1] <= draftOrder[2] && draftOrder[2] < draftMarkers.renderOrder
+assert(draftOrder[0] < draftOrder[1] && draftOrder[1] <= draftOrder[2] && draftOrder[2] < draft.markers.layers[2].renderOrder
   && draftOrder[0] > PATH_RENDER_ORDER.marker, 'the draft draws its bands, then markers, over every saved path');
 draft.apply(null);
-assert(!draft.group.visible && draftMarkerEdge.count === 0 && draftRibbonNames.every((name) =>
-  (draftChild(name) as THREE.Mesh).geometry.drawRange.count === 0), 'clearing the draft clears its bands');
+assert(!draft.group.visible && [...draft.markers.layers, ...draftRibbonNames.map((name) => draftChild(name) as THREE.Mesh)]
+  .every(({ geometry }) => geometry.drawRange.count === 0), 'clearing the draft clears its bands');
 draft.group.traverse((object) => {
-  if (object instanceof THREE.Mesh || object instanceof THREE.Line) {
-    if (object.geometry !== draftMarkerGeometry) object.geometry.dispose();
-  }
+  if (object instanceof THREE.Mesh || object instanceof THREE.Line) object.geometry.dispose();
 });
-draftMarkerGeometry.dispose();
 draftMaterial.dispose();
 
 hardwareGeometry.dispose();

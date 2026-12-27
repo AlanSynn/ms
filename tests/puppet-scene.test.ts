@@ -9,9 +9,9 @@ import { createMergedShapes } from '../runtime/render/mergedShapes';
 import { createPartArtMaterial, disposePartArtMaterial } from '../runtime/render/partArtMaterial';
 import {
   createPathBandMaterial,
-  createPathMarkerGeometry,
+  createPathMarkers,
   createPathRibbonGeometry,
-  facePathMarkers,
+  PATH_CASING_SCALE,
   PATH_MARKER_RADIUS,
 } from '../runtime/render/pathCasing';
 import { createPuppetBones } from '../runtime/render/puppetBones';
@@ -64,7 +64,7 @@ for (const material of sceneMaterials) {
     'three draws a transparent double-sided material twice unless it is told not to');
 }
 // A program also depends on whether the geometry has normals, so nothing flat may carry them.
-for (const geometry of [createHingeCoreGeometry(), createHingeRingGeometry(), createCutRingGeometry(0.128, 0.014), createPathMarkerGeometry()]) {
+for (const geometry of [createHingeCoreGeometry(), createHingeRingGeometry(), createCutRingGeometry(0.128, 0.014)]) {
   assert.deepEqual(Object.keys(geometry.attributes).sort(), ['color', 'position'], 'instanced hardware carries its color and nothing else');
   geometry.dispose();
 }
@@ -86,26 +86,46 @@ assert(Math.min(...ringVertices.map(({ light }) => light)) < 0.6, 'the side away
 cutRing.dispose();
 
 // Path markers are flat discs that face the camera, so they look round from every side.
-const marker = createPathMarkerGeometry();
-const markerCorner = (index: number) => new THREE.Vector3().fromBufferAttribute(marker.getAttribute('position'), index);
 const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
+const markers = createPathMarkers({
+  name: 'markers',
+  capacity: 3,
+  camera,
+  materials: { edge: materials.pathEdge, casing: materials.pathCasing, core: materials.pathRibbonSelected },
+});
+assert(markers.layers.every(({ geometry }) => Object.keys(geometry.attributes).join() === 'position'),
+  'markers draw with the shader program of the ribbons');
+const placed = [
+  { pathId: 'path', pointIndex: 0, position: new THREE.Vector3(1, 2, 0.9), scale: 1.5 },
+  { pathId: 'path', pointIndex: 4, position: new THREE.Vector3(-1, 0.5, 0.9), scale: 1 },
+];
+markers.place(placed);
 for (const [x, y, z] of [[0, 0, 24], [9, -13, 11], [3, -20, -12]]) {
   camera.up.set(0, z === 24 ? 1 : 0, z === 24 ? 0 : 1);
   camera.position.set(x, y, z);
   camera.lookAt(0, 0, 0);
-  facePathMarkers(marker, camera);
+  markers.face();
   const toCamera = camera.position.clone().normalize();
-  for (let index = 1; index < marker.getAttribute('position').count; index += 1) {
-    assert(Math.abs(markerCorner(index).length() - PATH_MARKER_RADIUS) < 1e-6, 'the disc keeps its size');
-    assert(Math.abs(markerCorner(index).dot(toCamera)) < 1e-6, 'the disc is square to the view');
-  }
-  assert.equal(markerCorner(0).length(), 0);
+  [PATH_CASING_SCALE.edge, PATH_CASING_SCALE.casing, 1].forEach((bandScale, layer) => {
+    const { geometry } = markers.layers[layer];
+    const drawn = new Set([...geometry.getIndex()!.array].slice(0, geometry.drawRange.count));
+    const corners = drawn.size / placed.length;
+    assert(corners >= 20, 'a marker looks round');
+    assert.equal(geometry.boundingBox, null, 'Fit measures a turned marker again');
+    geometry.computeBoundingBox();
+    for (const vertex of drawn) {
+      const { position, scale } = placed[Math.floor(vertex / corners)];
+      const corner = new THREE.Vector3().fromBufferAttribute(geometry.getAttribute('position'), vertex).sub(position);
+      assert(Math.abs(corner.length() - PATH_MARKER_RADIUS * scale * bandScale) < 1e-6, 'a disc keeps its size around its point');
+      assert(Math.abs(corner.dot(toCamera)) < 1e-6, 'a disc is square to the view');
+    }
+  });
 }
-const markerPositions = marker.getAttribute('position') as THREE.BufferAttribute;
-const uploaded = markerPositions.version;
-facePathMarkers(marker, camera);
-assert.equal(markerPositions.version, uploaded, 'panning and zooming upload nothing');
-marker.dispose();
+const uploads = () => markers.layers.map(({ geometry }) => (geometry.getAttribute('position') as THREE.BufferAttribute).version);
+const uploaded = uploads();
+markers.face();
+assert.deepEqual(uploads(), uploaded, 'panning and zooming upload nothing');
+markers.layers.forEach(({ geometry }) => geometry.dispose());
 
 const near = (actual: readonly number[], expected: readonly number[], message: string) => {
   assert.equal(actual.length, expected.length, message);

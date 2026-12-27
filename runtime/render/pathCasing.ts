@@ -19,12 +19,14 @@ export const PATH_RENDER_ORDER = { edge: 88, casing: 89, line: 90, marker: 91 } 
 export type PathBand = 'edge' | 'casing' | 'core';
 export const PATH_BANDS: readonly PathBand[] = ['edge', 'casing', 'core'];
 
-export type PathMarkerPlacement = { position: THREE.Vector3; scale: number };
-
-// Bands are solid, so blending stays off; that and the single pass keep them on the shader program that the
-// rest of a flat scene already uses (see puppetMaterials.ts).
-const pathBandParameters = (color: string, depthTest: boolean): THREE.MeshBasicMaterialParameters => ({
+/**
+ * A material for one path band. The overlay form skips the depth test and is
+ * ordered by render order; the depth-tested form is ordered by small z lifts.
+ */
+export const createPathBandMaterial = (color: string, { depthTest = false } = {}) => new THREE.MeshBasicMaterial({
   color,
+  // Bands are solid, so blending stays off; that and the single pass keep them on the shader program that the
+  // rest of a flat scene already uses (see puppetMaterials.ts).
   side: THREE.DoubleSide,
   forceSinglePass: true,
   blending: THREE.NoBlending,
@@ -32,57 +34,6 @@ const pathBandParameters = (color: string, depthTest: boolean): THREE.MeshBasicM
   depthTest,
   depthWrite: depthTest,
 });
-
-/**
- * A material for one path band. The overlay form skips the depth test and is
- * ordered by render order; the depth-tested form is ordered by small z lifts.
- */
-export const createPathBandMaterial = (color: string, { depthTest = false } = {}) =>
-  new THREE.MeshBasicMaterial(pathBandParameters(color, depthTest));
-
-/** The overlay material for one size of the instanced point markers. Three swaps the shader each time instanced and plain meshes share a material. */
-export const createPathMarkerMaterial = (color: string) =>
-  new THREE.MeshBasicMaterial({ ...pathBandParameters(color, false), vertexColors: true });
-
-/** A violet point marker's radius in scene units, before its own scale. */
-export const PATH_MARKER_RADIUS = 0.075;
-const MARKER_SEGMENTS = 24;
-
-/** The disc that every point marker of one scene shares. It is flat, so `facePathMarkers` turns it to the camera. */
-export const createPathMarkerGeometry = () => {
-  const geometry = new THREE.CircleGeometry(PATH_MARKER_RADIUS, MARKER_SEGMENTS);
-  geometry.deleteAttribute('normal');
-  geometry.deleteAttribute('uv');
-  const positions = geometry.getAttribute('position');
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(positions.count * 3).fill(1), 3));
-  geometry.computeBoundingSphere();
-  return geometry;
-};
-
-const cameraRight = new THREE.Vector3();
-const cameraUp = new THREE.Vector3();
-
-/** Turns the shared marker disc to the camera, so that a point marker looks round in every view. */
-export const facePathMarkers = (geometry: THREE.BufferGeometry, camera: THREE.Camera) => {
-  const facing = geometry.userData.facing as THREE.Quaternion | undefined;
-  if (facing?.equals(camera.quaternion)) return;
-  geometry.userData.facing = camera.quaternion.clone();
-  camera.updateMatrixWorld();
-  cameraRight.setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(PATH_MARKER_RADIUS);
-  cameraUp.setFromMatrixColumn(camera.matrixWorld, 1).multiplyScalar(PATH_MARKER_RADIUS);
-  const positions = geometry.getAttribute('position') as THREE.BufferAttribute;
-  // Vertex 0 is the center; the rim starts and ends to the right of it.
-  for (let index = 1; index < positions.count; index += 1) {
-    const angle = ((index - 1) / MARKER_SEGMENTS) * Math.PI * 2;
-    const right = Math.cos(angle);
-    const up = Math.sin(angle);
-    positions.setXYZ(index,
-      cameraRight.x * right + cameraUp.x * up,
-      cameraRight.y * right + cameraUp.y * up,
-      cameraRight.z * right + cameraUp.z * up);
-  }
-  positions.needsUpdate = true;
-};
 
 // Each path point owns one ribbon slot: a round join (center plus rim) and the
 // quad to the next point. The last point's quad collapses to nothing.
@@ -191,66 +142,110 @@ export const createPathRibbons = ({
   });
 };
 
-/** One instanced disc per marker, `bandScale` times the marker's size. */
-export const createPathBandInstances = ({
-  name,
-  geometry,
-  material,
-  placements,
-  bandScale,
-  renderOrder,
-}: {
-  name: string;
-  geometry: THREE.BufferGeometry;
-  material: THREE.Material;
-  placements: readonly PathMarkerPlacement[];
-  bandScale: number;
-  renderOrder: number;
-}) => {
-  const band = new THREE.InstancedMesh(geometry, material, placements.length);
-  band.name = name;
-  band.renderOrder = renderOrder;
-  band.instanceMatrix.setUsage(THREE.StaticDrawUsage);
-  const transform = new THREE.Object3D();
-  placements.forEach(({ position, scale }, index) => {
-    transform.position.copy(position);
-    transform.scale.setScalar(scale * bandScale);
-    transform.updateMatrix();
-    band.setMatrixAt(index, transform.matrix);
-  });
-  band.instanceMatrix.needsUpdate = true;
-  return band;
+/** A violet point marker's radius in scene units, before its own scale. */
+export const PATH_MARKER_RADIUS = 0.075;
+
+/** The first point of a path and the selected point have larger markers. */
+export const pathMarkerScale = (pointIndex: number, selectedPointIndex?: number | null) =>
+  (pointIndex === 0 ? 0.115 / PATH_MARKER_RADIUS : 1) * (pointIndex === selectedPointIndex ? 1.45 : 1);
+
+/** The marker of one path point, `scale` times the usual size. */
+export type PathMarker = { pathId: string; pointIndex: number; position: THREE.Vector3; scale: number };
+
+export type PathMarkers = {
+  /** The ink edges, the white bands and the violet cores, in draw order. */
+  layers: readonly THREE.Mesh[];
+  place: (markers: readonly PathMarker[]) => void;
+  /** Turns the markers to the camera, so that they look round in every view. */
+  face: () => void;
+  /** The markers in world space, or none while they or a parent of theirs are hidden. */
+  shown: () => PathMarker[];
 };
 
-/** The ink edge and the white band under a path's violet markers, in draw order. */
-export const createPathCasingInstances = ({
+const MARKER_CORNERS = 24;
+const MARKER_INDICES = (MARKER_CORNERS - 2) * 3;
+
+const createMarkerLayerGeometry = (capacity: number) => {
+  const indices: number[] = [];
+  for (let marker = 0; marker < capacity; marker += 1) {
+    const first = marker * MARKER_CORNERS;
+    for (let corner = 2; corner < MARKER_CORNERS; corner += 1) indices.push(first, first + corner - 1, first + corner);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(capacity * MARKER_CORNERS * 3), 3));
+  geometry.setIndex(indices);
+  geometry.setDrawRange(0, 0);
+  return geometry;
+};
+
+/**
+ * Round markers for up to `capacity` path points, each on its own ink edge and white band. The discs of a layer are one
+ * mesh and not instances: a browser that has no graphics chip draws the instances one by one.
+ */
+export const createPathMarkers = ({
   name,
-  geometry,
-  placements,
+  capacity,
+  camera,
   materials,
+  renderOrder = PATH_RENDER_ORDER,
 }: {
   name: string;
-  geometry: THREE.BufferGeometry;
-  placements: readonly PathMarkerPlacement[];
-  materials: { casing: THREE.Material; edge: THREE.Material };
-}) => [
-  createPathBandInstances({
-    name: `${name}-edge`,
-    geometry,
-    material: materials.edge,
-    placements,
-    bandScale: PATH_CASING_SCALE.edge,
-    renderOrder: PATH_RENDER_ORDER.edge,
-  }),
-  createPathBandInstances({
-    name: `${name}-casing`,
-    geometry,
-    material: materials.casing,
-    placements,
-    bandScale: PATH_CASING_SCALE.casing,
-    renderOrder: PATH_RENDER_ORDER.casing,
-  }),
-] as const;
+  capacity: number;
+  camera: THREE.Camera;
+  materials: Record<PathBand, THREE.Material>;
+  renderOrder?: Record<'edge' | 'casing' | 'marker', number>;
+}): PathMarkers => {
+  const layers = PATH_BANDS.map((band) => {
+    const layer = new THREE.Mesh(createMarkerLayerGeometry(capacity), materials[band]);
+    layer.name = band === 'core' ? name : `${name}-${band}`;
+    layer.renderOrder = renderOrder[band === 'core' ? 'marker' : band];
+    layer.frustumCulled = false;
+    return layer;
+  });
+  let markers: readonly PathMarker[] = [];
+  const facing = new THREE.Quaternion();
+  const corners = Array.from({ length: MARKER_CORNERS }, () => new THREE.Vector3());
+
+  const write = () => {
+    facing.copy(camera.quaternion);
+    corners.forEach((corner, index) => {
+      const angle = (index / MARKER_CORNERS) * Math.PI * 2;
+      corner.set(Math.cos(angle), Math.sin(angle), 0).multiplyScalar(PATH_MARKER_RADIUS).applyQuaternion(facing);
+    });
+    PATH_BANDS.forEach((band, layer) => {
+      const { geometry } = layers[layer];
+      const positions = geometry.getAttribute('position') as THREE.BufferAttribute;
+      let vertex = 0;
+      for (const { position, scale } of markers) {
+        const size = band === 'core' ? scale : scale * PATH_CASING_SCALE[band];
+        for (const { x, y, z } of corners) {
+          positions.setXYZ(vertex, position.x + x * size, position.y + y * size, position.z + z * size);
+          vertex += 1;
+        }
+      }
+      positions.needsUpdate = true;
+      geometry.setDrawRange(0, markers.length * MARKER_INDICES);
+      geometry.boundingBox = null;
+    });
+  };
+
+  return {
+    layers,
+    place: (next) => {
+      markers = next;
+      write();
+    },
+    face: () => {
+      if (!facing.equals(camera.quaternion)) write();
+    },
+    shown: () => {
+      const [layer] = layers;
+      for (let node: THREE.Object3D | null = layer; node; node = node.parent) if (!node.visible) return [];
+      layer.updateWorldMatrix(true, false);
+      return markers.map((marker) => ({ ...marker, position: marker.position.clone().applyMatrix4(layer.matrixWorld) }));
+    },
+  };
+};
 
 /** The smallest path point press target, as a radius in screen px: 24px across at any zoom (WCAG 2.5.8). */
 export const PATH_MARKER_MIN_TARGET_RADIUS_PX = 12;
@@ -259,9 +254,7 @@ export const PATH_MARKER_MIN_TARGET_RADIUS_PX = 12;
  * The path point whose press target holds the pointer, measured on screen.
  * A target covers the marker's drawn ink edge and is never less than
  * `minRadiusPx`; where targets overlap, the marker center nearest the pointer
- * wins. `markers` are instanced violet markers carrying `userData.pathId` and
- * `userData.pathPointIndices`; hidden markers, or markers under a hidden
- * parent, take no press. `pointer` is in px from the canvas's top-left corner.
+ * wins. `pointer` is in px from the canvas's top-left corner.
  */
 export const nearestPathMarkerOnScreen = ({
   markers,
@@ -270,7 +263,8 @@ export const nearestPathMarkerOnScreen = ({
   size,
   minRadiusPx = PATH_MARKER_MIN_TARGET_RADIUS_PX,
 }: {
-  markers: readonly THREE.InstancedMesh[];
+  /** Their positions are in world space. */
+  markers: readonly PathMarker[];
   camera: THREE.Camera;
   pointer: { x: number; y: number };
   size: { width: number; height: number };
@@ -279,43 +273,19 @@ export const nearestPathMarkerOnScreen = ({
   camera.updateMatrixWorld();
   // Offset across the view so the projected target stays round in every camera.
   const cameraRight = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).normalize();
-  const instance = new THREE.Matrix4();
-  const center = new THREE.Vector3();
-  const rim = new THREE.Vector3();
-  const axis = new THREE.Vector3();
   const toScreen = (point: THREE.Vector3) => {
     point.project(camera);
     return { x: ((point.x + 1) / 2) * size.width, y: ((1 - point.y) / 2) * size.height, inView: point.z >= -1 && point.z <= 1 };
   };
-  const shown = (object: THREE.Object3D) => {
-    for (let node: THREE.Object3D | null = object; node; node = node.parent) if (!node.visible) return false;
-    return true;
-  };
   let nearest: { pathId: string; pointIndex: number; distance: number } | undefined;
-  for (const mesh of markers) {
-    const pathId = mesh.userData.pathId;
-    const pointIndices = mesh.userData.pathPointIndices;
-    if (typeof pathId !== 'string' || !Array.isArray(pointIndices) || !shown(mesh)) continue;
-    if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
-    const markerRadius = mesh.geometry.boundingSphere?.radius ?? 0;
-    mesh.updateWorldMatrix(true, false);
-    const worldScale = new THREE.Vector3().setFromMatrixScale(mesh.matrixWorld).x;
-    for (let index = 0; index < mesh.count; index += 1) {
-      const pointIndex = pointIndices[index];
-      if (typeof pointIndex !== 'number') continue;
-      mesh.getMatrixAt(index, instance);
-      const instanceScale = axis.setFromMatrixColumn(instance, 0).length();
-      if (instanceScale === 0) continue;
-      center.setFromMatrixPosition(instance).applyMatrix4(mesh.matrixWorld);
-      rim.copy(center).addScaledVector(cameraRight, markerRadius * instanceScale * worldScale * PATH_CASING_SCALE.edge);
-      const centerOnScreen = toScreen(center);
-      if (!centerOnScreen.inView) continue;
-      const rimOnScreen = toScreen(rim);
-      const radiusPx = Math.hypot(rimOnScreen.x - centerOnScreen.x, rimOnScreen.y - centerOnScreen.y);
-      const distance = Math.hypot(pointer.x - centerOnScreen.x, pointer.y - centerOnScreen.y);
-      if (distance <= Math.max(minRadiusPx, radiusPx) && (!nearest || distance < nearest.distance)) {
-        nearest = { pathId, pointIndex, distance };
-      }
+  for (const { pathId, pointIndex, position, scale } of markers) {
+    const rim = toScreen(position.clone().addScaledVector(cameraRight, PATH_MARKER_RADIUS * scale * PATH_CASING_SCALE.edge));
+    const center = toScreen(position);
+    if (!center.inView) continue;
+    const radiusPx = Math.hypot(rim.x - center.x, rim.y - center.y);
+    const distance = Math.hypot(pointer.x - center.x, pointer.y - center.y);
+    if (distance <= Math.max(minRadiusPx, radiusPx) && (!nearest || distance < nearest.distance)) {
+      nearest = { pathId, pointIndex, distance };
     }
   }
   return nearest && { pathId: nearest.pathId, pointIndex: nearest.pointIndex };
