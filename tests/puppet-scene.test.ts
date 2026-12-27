@@ -4,6 +4,7 @@ import * as THREE from 'three';
 
 import { createPuppetSceneSettlement } from '../runtime/render/initialSceneSettlement';
 import { realizeInitialSceneResources } from '../runtime/render/initialSceneResourceUpload';
+import { createMergedShapes } from '../runtime/render/mergedShapes';
 import { createPartArtMaterial, disposePartArtMaterial } from '../runtime/render/partArtMaterial';
 import {
   createPathBandMaterial,
@@ -12,6 +13,7 @@ import {
   facePathMarkers,
   PATH_MARKER_RADIUS,
 } from '../runtime/render/pathCasing';
+import { createPuppetBones } from '../runtime/render/puppetBones';
 import {
   cachedPuppetGeometry,
   closePuppetGeometryScene,
@@ -29,9 +31,11 @@ import {
   createPuppetMaterials,
   createSceneObjectMaterial,
 } from '../runtime/render/puppetMaterials';
+import { createPuppetPartMarks } from '../runtime/render/puppetPartMarks';
 import { puppetProgramsReady, requestPuppetPrograms } from '../runtime/render/puppetPrograms';
 import { releasePuppetScene } from '../runtime/render/puppetSceneDisposal';
 import { STACK_COLORS } from '../utils/fabricationStackModel';
+import { visibleObjectBounds } from '../utils/workingPreviewCamera';
 
 // The character scene of Character, Path and Project: what it draws with.
 const materials = createPuppetMaterials();
@@ -101,6 +105,111 @@ const uploaded = markerPositions.version;
 facePathMarkers(marker, camera);
 assert.equal(markerPositions.version, uploaded, 'panning and zooming upload nothing');
 marker.dispose();
+
+const near = (actual: readonly number[], expected: readonly number[], message: string) => {
+  assert.equal(actual.length, expected.length, message);
+  actual.forEach((value, index) => assert(Math.abs(value - expected[index]) < 1e-5, `${message}: ${actual} instead of ${expected}`));
+};
+const vertexOf = (geometry: THREE.BufferGeometry, index: number, name = 'position') =>
+  new THREE.Vector3().fromBufferAttribute(geometry.getAttribute(name), index).toArray();
+
+// Merged shapes: each shape lies where an object of its own with the same place would lie.
+const wedge = new THREE.BufferGeometry();
+wedge.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.1, 2, 0, 0.1, 0, 1, 0.3], 3));
+wedge.setAttribute('normal', new THREE.Float32BufferAttribute([1, 0, 0, 0, 1, 0, 0, 0, 1], 3));
+wedge.setIndex([0, 1, 2]);
+const pair = createMergedShapes([wedge, wedge]);
+assert.deepEqual([...pair.geometry.getIndex()!.array], [0, 1, 2, 3, 4, 5], 'the second shape uses its own vertices');
+pair.place(0, 5, 6, 7);
+pair.place(1, 1, 2, 3, Math.PI / 3, 2);
+const alone = new THREE.Mesh(wedge);
+alone.position.set(1, 2, 3);
+alone.rotation.z = Math.PI / 3;
+alone.scale.set(2, 2, 1);
+alone.updateMatrixWorld();
+for (let index = 0; index < 3; index += 1) {
+  near(vertexOf(pair.geometry, index), new THREE.Vector3(...vertexOf(wedge, index)).add(new THREE.Vector3(5, 6, 7)).toArray(), 'a moved shape');
+  near(vertexOf(pair.geometry, 3 + index), alone.localToWorld(new THREE.Vector3(...vertexOf(wedge, index))).toArray(), 'a turned and scaled shape');
+  near(vertexOf(pair.geometry, 3 + index, 'normal'),
+    new THREE.Vector3(...vertexOf(wedge, index, 'normal')).applyAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 3).toArray(), 'its light turns with it');
+}
+pair.geometry.computeBoundingBox();
+pair.place(0, 0, 0, 0, 0, 0);
+assert.equal(pair.geometry.boundingBox, null, 'a moved shape measures again when the view is fitted');
+near([...vertexOf(pair.geometry, 0), ...vertexOf(pair.geometry, 1)], [0, 0, 0.1, 0, 0, 0.1], 'a hidden shape has no size');
+
+// Outlines and cut-hole rings ride on the plates of their parts, in one draw call each.
+const markedParts = [
+  { part: { id: 'arm' }, outline: [{ x: 0, y: 0 }, { x: 70, y: 0 }, { x: 70, y: 35 }], localHoles: [{ x: 35, y: 7 }] },
+  { part: { id: 'hand' }, outline: [{ x: 0, y: 0 }, { x: 35, y: 0 }, { x: 0, y: 35 }], localHoles: [{ x: 7, y: 7 }, { x: 14, y: 7 }] },
+] as unknown as Parameters<typeof createPuppetPartMarks>[0]['parts'];
+const marks = createPuppetPartMarks({
+  parts: markedParts, viewScale: 35, outlineZ: 0.254, ringZ: 0.26,
+  ringGeometry: createCutRingGeometry(0.128, 0.014), outlineMaterial: materials.edge, ringMaterial: materials.hardware,
+});
+const plate = (x: number, y: number, z: number, turn: number, scale: number) => {
+  const mesh = new THREE.Object3D();
+  mesh.position.set(x, y, z);
+  mesh.rotation.z = turn;
+  mesh.scale.set(scale, scale, 1);
+  mesh.updateMatrixWorld();
+  return mesh;
+};
+const plates = new Map([['arm', plate(3, -2, 0.07, 0.6, 1.5)], ['hand', plate(-1, 4, 0.105, -1.1, 1)]]);
+marks.follow(plates);
+const ringMatrix = new THREE.Matrix4();
+let outlineVertex = 0;
+let ringNumber = 0;
+for (const { part, outline, localHoles } of markedParts) {
+  for (const point of outline) {
+    near(vertexOf(marks.outlines.geometry, outlineVertex), plates.get(part.id)!.localToWorld(new THREE.Vector3(point.x / 35, point.y / 35, 0.254)).toArray(),
+      'an outline lies on its plate');
+    outlineVertex += 1;
+  }
+  for (const hole of localHoles) {
+    marks.rings.getMatrixAt(ringNumber, ringMatrix);
+    const center = plates.get(part.id)!.localToWorld(new THREE.Vector3(hole.x / 35, hole.y / 35, 0.26));
+    near(ringMatrix.elements, new THREE.Matrix4().makeTranslation(center).elements, 'a ring sits on its hole at the kit\'s size, whatever the size of the part');
+    ringNumber += 1;
+  }
+}
+assert.equal(marks.outlines.geometry.getIndex()!.count, 12, 'each outline is closed');
+const markLayer = new THREE.Group().add(marks.outlines, marks.rings);
+/** What a press picks half a unit beside the first corner of an outline, where no plate is. */
+const pressedBeside = (part: string) => {
+  const beside = plates.get(part)!.localToWorld(new THREE.Vector3(-0.5, 0, 0.254));
+  const raycaster = new THREE.Raycaster(beside.clone().setZ(24), new THREE.Vector3(0, 0, -1));
+  return raycaster.intersectObject(markLayer, true)[0]?.object;
+};
+assert.equal(pressedBeside('arm'), plates.get('arm'), 'a press beside an outline picks its part');
+assert.equal(pressedBeside('hand'), plates.get('hand'));
+const handOnly = new THREE.Box3().setFromPoints([[0, 0], [1, 0], [0, 1]].map(([x, y]) => plates.get('hand')!.localToWorld(new THREE.Vector3(x, y, 0.254))));
+plates.get('arm')!.visible = false;
+marks.follow(plates);
+assert.equal(marks.rings.count, 2, 'a hidden part takes its rings with it');
+near(vertexOf(marks.outlines.geometry, 0), vertexOf(marks.outlines.geometry, 1), 'and its outline');
+assert.equal(pressedBeside('arm'), undefined, 'and is not there for a press');
+const fitted = visibleObjectBounds(markLayer);
+near([fitted.min.x, fitted.min.y, fitted.max.x, fitted.max.y], [handOnly.min.x, handOnly.min.y, handOnly.max.x, handOnly.max.y],
+  'and does not count when the view is fitted');
+plates.delete('hand');
+marks.follow(plates);
+assert.equal(marks.rings.count, 0);
+assert(visibleObjectBounds(markLayer).isEmpty(), 'without a visible part there is nothing to fit');
+marks.dispose();
+
+// Bones run from joint to joint.
+const skeletonBones = createPuppetBones({ bones: [['hip', 'knee'], ['knee', 'foot']], viewScale: 35, z: 0.18, material: materials.bone });
+skeletonBones.place({ hip: { position: { x: 0, y: 0 } }, knee: { position: { x: 35, y: 70 } } });
+const barEnds = (bar: number) => {
+  const corners = Array.from({ length: 24 }, (_, index) => vertexOf(skeletonBones.mesh.geometry, bar * 24 + index));
+  return [Math.min(...corners.map(corner => Math.hypot(corner[0], corner[1]))), Math.max(...corners.map(corner => Math.hypot(corner[0], corner[1])))];
+};
+near([barEnds(0)[0], barEnds(0)[1]], [0.0225, Math.hypot(Math.hypot(1, 2), 0.0225)], 'a bone spans its two joints');
+near(barEnds(1), [0, 0], 'a bone without its joint is not drawn');
+skeletonBones.place();
+near(barEnds(0), [0, 0], 'without a skeleton there are no bones');
+skeletonBones.mesh.geometry.dispose();
 
 // Part art: pictures that are ready together go in together, and a decal without its picture leaves the plate in sight.
 const artFrames: Array<() => void> = [];

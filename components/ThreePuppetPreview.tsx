@@ -50,6 +50,8 @@ import {
   openPuppetGeometryScene,
   prunePuppetGeometry,
 } from '../runtime/render/puppetGeometryCache';
+import { createPuppetBones, type PuppetBones } from '../runtime/render/puppetBones';
+import { createPuppetPartMarks, type PuppetPartMarks } from '../runtime/render/puppetPartMarks';
 import { puppetProgramsReady, requestPuppetPrograms } from '../runtime/render/puppetPrograms';
 import { characterFabricationHoles } from '../utils/characterFabricationHoles';
 import { sceneObjectOutline } from '../utils/artworkTargets';
@@ -75,7 +77,6 @@ import {
   createCutRingGeometry,
   createHingeCoreGeometry,
   createHingeRingGeometry,
-  createPuppetCutHoleRingInstances,
   createPuppetJointHardwareInstances,
   HINGE_DIMENSIONS,
   HINGE_MIN_TARGET_RADIUS_PX,
@@ -117,6 +118,8 @@ const FABRICATION_LINKAGE_WIDTH_3D = Math.max(0.16, (FABRICATION_LINKAGE_WIDTH_M
 const FABRICATION_HOLE_RADIUS_3D = Math.max(0.04, (FABRICATION_HOLE_RADIUS_MM * SCENE_PX_PER_MM) / VIEW_SCALE);
 const THICKNESS = 0.22;
 const SHEET_Z = -0.18;
+// See-through layers blend with what is already there, so they are drawn from the board up in every view.
+const RENDER_ORDER = { sheet: -5, grid: -4, bones: -3, art: -2, outlines: -1 } as const;
 const SUPPORTED_MECHANISM_TYPES: MechanismType[] = [...REFERENCE_AUTHORABLE_TYPES];
 const PUPPET_CAMERA_PRESETS: Viewer3DCameraPreset[] = ['front', 'iso'];
 // Visible toggle words; each accessible name starts with the same word (WCAG 2.5.3).
@@ -395,25 +398,6 @@ const createSceneObjectVisual = (object: SceneObject, materials: PuppetMaterialK
   group.name = `scene-object-${object.id}`;
   group.renderOrder = 30 + object.zIndex;
   return group;
-};
-
-const makeUnitBar = (width: number, depth: number, material: THREE.Material) => new THREE.Mesh(
-  cachedGeometry(`unit-bar:${geometryKeyNumber(width)}:${geometryKeyNumber(depth)}`, () => new THREE.BoxGeometry(1, width, depth)),
-  material
-);
-
-const updateUnitBar = (mesh: THREE.Object3D, a?: Point, b?: Point, z = 0) => {
-  if (!a || !b) {
-    mesh.visible = false;
-    return;
-  }
-  const av = to3(a, z);
-  const bv = to3(b, z);
-  const len = av.distanceTo(bv);
-  mesh.visible = len >= 0.01;
-  mesh.position.set((av.x + bv.x) / 2, (av.y + bv.y) / 2, z);
-  mesh.rotation.z = Math.atan2(bv.y - av.y, bv.x - av.x);
-  mesh.scale.set(Math.max(0.01, len), 1, 1);
 };
 
 const createHoledLink = (length: number, width: number, material: THREE.Material, edgeMaterial: THREE.Material, holeCount = 2, pitchMm = 20) => {
@@ -761,6 +745,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   const materialsRef = useRef<PuppetMaterialKit | null>(null);
   const partMeshesRef = useRef<Map<string, THREE.Mesh>>(new Map());
   const partTopologyIdentitiesRef = useRef<Map<string, PuppetPartTopologyIdentity>>(new Map());
+  const partMarksRef = useRef<PuppetPartMarks | null>(null);
   /** False until this scene has all of its parts; nothing is drawn before that. */
   const sceneBuiltRef = useRef(false);
   const renderedPartsRef = useRef<BodyPartLayer[]>([]);
@@ -768,7 +753,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   const assemblyExplodeAmountRef = useRef(0);
   const sceneObjectRefs = useRef<Map<string, THREE.Group>>(new Map());
   const jointHardwareRef = useRef<PuppetJointHardwareInstances | null>(null);
-  const boneRefs = useRef<Map<string, THREE.Mesh>>(new Map());
+  const bonesRef = useRef<PuppetBones | null>(null);
   const mechanismRefs = useRef<Map<string, MechanismVisual>>(new Map());
   const pathGestureDraftVisualRef = useRef<ThreePathGestureDraftVisual | null>(null);
   const pathMarkerGeometryRef = useRef<THREE.BufferGeometry | null>(null);
@@ -991,10 +976,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     (sum, topology) => sum + topology.localHoles.length,
     0,
   );
-  const holeRingDrawObjectCount = preparedPartTopologies.reduce(
-    (sum, topology) => sum + (topology.localHoles.length > 0 ? 1 : 0),
-    0,
-  );
+  const holeRingDrawObjectCount = holeCount > 0 ? 1 : 0;
   const partTextureCount = preparedPartTopologies.reduce(
     (sum, topology) => sum + (topology.part.textureUrl || topology.part.artwork ? 1 : 0),
     0,
@@ -1335,7 +1317,8 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       partTopologyIdentitiesRef.current.clear();
       sceneObjectRefs.current.clear();
       jointHardwareRef.current = null;
-      boneRefs.current.clear();
+      bonesRef.current = null;
+      partMarksRef.current = null;
       sceneBuiltRef.current = false;
       mechanismRefs.current.clear();
       pathGestureDraftVisualRef.current = null;
@@ -1352,6 +1335,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     const sheet = sceneBoundsForSheet(kit);
     const plane = new THREE.Mesh(flatGeometry(new THREE.PlaneGeometry(sheet.width / VIEW_SCALE, sheet.height / VIEW_SCALE)), materials.sheet);
     plane.position.set((sheet.x + sheet.width / 2) / VIEW_SCALE, (sheet.y + sheet.height / 2) / VIEW_SCALE, SHEET_Z);
+    plane.renderOrder = RENDER_ORDER.sheet;
     roots.staticLayer.add(plane);
     const gridLines = boardGridLines(kit);
     const gridGeometry = new THREE.BufferGeometry().setFromPoints(
@@ -1359,6 +1343,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     );
     const grid = new THREE.LineSegments(gridGeometry, materials.grid);
     grid.name = 'board-grid-line-segments';
+    grid.renderOrder = RENDER_ORDER.grid;
     roots.staticLayer.add(grid);
     if (E2E_DIAGNOSTICS && stateRef.current) {
       stateRef.current.dataset.threeGridDrawObjectCount = '1';
@@ -1367,7 +1352,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     render();
   }, [kitSignature, rendererStatus]);
 
-  /** Puts every plate where its part is now. */
+  /** Puts every plate, and the marks on it, where its part is now. */
   const poseParts = (posedParts: readonly BodyPartLayer[]) => {
     const materials = materialsRef.current;
     if (!materials) return;
@@ -1384,6 +1369,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       plate.scale.set(part.transform.scale, part.transform.scale, 1);
       plate.material = part.id === selectedPartIdRef.current ? materials.selected : materials.part;
     });
+    partMarksRef.current?.follow(partMeshesRef.current);
   };
 
   useEffect(() => {
@@ -1564,36 +1550,43 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       art.name = `part-art-decal-${part.id}`;
       art.userData.partId = part.id;
       art.position.set(0, 0, THICKNESS + 0.018);
+      art.renderOrder = RENDER_ORDER.art;
       plate.add(art);
-      if (topology.outline.length > 1) {
-        const outline = new THREE.Line(cachedGeometry(`puppet-part-outline:${identity.geometry}`, () =>
-          new THREE.BufferGeometry().setFromPoints([...topology.outline, topology.outline[0]].map(point =>
-            new THREE.Vector3(point.x / VIEW_SCALE, point.y / VIEW_SCALE, THICKNESS + 0.034)))), materials.edge);
-        outline.userData.partId = part.id;
-        plate.add(outline);
-      }
-      if (topology.localHoles.length) {
-        const ringRadius = topology.holeRadius / VIEW_SCALE + 0.014;
-        plate.add(createPuppetCutHoleRingInstances({
-          partId: part.id,
-          holes: topology.localHoles,
-          viewScale: VIEW_SCALE,
-          z: THICKNESS + 0.04,
-          geometry: cachedGeometry(`cut-hole-ring:${geometryKeyNumber(ringRadius)}`, () => createCutRingGeometry(ringRadius, 0.014)),
-          material: materials.hardware,
-        }));
-      }
       removePart(part.id);
       roots.partsLayer.add(plate);
       partMeshesRef.current.set(part.id, plate);
       partTopologyIdentitiesRef.current.set(part.id, identity);
       recordPuppetTopologyBuild(performance.now() - startedAt);
     };
+    const rebuildPartMarks = () => {
+      const previous = partMarksRef.current;
+      if (previous) {
+        roots.partsLayer.remove(previous.outlines, previous.rings);
+        previous.dispose();
+      }
+      // The kit drills every hole at one size, so one ring fits them all.
+      const drilled = preparedPartTopologies.find(({ localHoles }) => localHoles.length > 0);
+      const ringRadius = drilled ? drilled.holeRadius * drilled.part.transform.scale / VIEW_SCALE + 0.014 : 0.1;
+      const marks = createPuppetPartMarks({
+        parts: preparedPartTopologies,
+        viewScale: VIEW_SCALE,
+        // Parts lie 0.035 apart. An outline just under the next plate would show through it in a slanted view.
+        outlineZ: THICKNESS + 0.025,
+        ringZ: THICKNESS + 0.04,
+        ringGeometry: cachedGeometry(`cut-hole-ring:${geometryKeyNumber(ringRadius)}`, () => createCutRingGeometry(ringRadius, 0.014)),
+        outlineMaterial: materials.edge,
+        ringMaterial: materials.hardware,
+      });
+      marks.outlines.renderOrder = RENDER_ORDER.outlines;
+      roots.partsLayer.add(marks.outlines, marks.rings);
+      partMarksRef.current = marks;
+    };
     const cancelTopologyBuild = scheduleIncrementalTopologyBuild(topologyDiff.build, buildPart, {
       maxItemsPerFrame: topologyDiff.build.length,
       frameBudgetMs: TOPOLOGY_FRAME_BUDGET_MS,
       onBatchComplete: () => poseParts(renderedPartsRef.current),
       onComplete: () => {
+        if (!partMarksRef.current || topologyDiff.build.length || topologyDiff.removeIds.length) rebuildPartMarks();
         poseParts(renderedPartsRef.current);
         publishPendingInitialSceneResources();
         settlement.partsBuilt();
@@ -1696,12 +1689,13 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     if (!roots || !materials || rendererStatus !== 'webgl') return;
     clearGroup(roots.skeletonLayer);
     jointHardwareRef.current = null;
-    boneRefs.current.clear();
-    bones.forEach(([a, b]) => {
-      const mesh = makeUnitBar(0.045, 0.07, materials.bone);
-      roots.skeletonLayer.add(mesh);
-      boneRefs.current.set(`${a}-${b}`, mesh);
-    });
+    bonesRef.current = null;
+    if (bones.length) {
+      const visual = createPuppetBones({ bones, viewScale: VIEW_SCALE, z: 0.18, material: materials.bone });
+      visual.mesh.renderOrder = RENDER_ORDER.bones;
+      roots.skeletonLayer.add(visual.mesh);
+      bonesRef.current = visual;
+    }
     if (joints.length) {
       const hardware = createPuppetJointHardwareInstances({
         jointIds: joints.map((joint) => joint.id),
@@ -1725,14 +1719,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   useEffect(() => {
     if (rendererStatus !== 'webgl') return;
     const assemblyActiveJoints = new Set(assemblyOverlay?.activeJointIds ?? []);
-    bones.forEach(([a, b]) => {
-      const mesh = boneRefs.current.get(`${a}-${b}`);
-      if (!mesh) return;
-      mesh.visible = !assemblyOverlay;
-      const ja = activeSkeleton?.joints[a];
-      const jb = activeSkeleton?.joints[b];
-      updateUnitBar(mesh, ja?.position, jb?.position, 0.18);
-    });
+    bonesRef.current?.place(assemblyOverlay ? undefined : activeSkeleton?.joints);
     const jointHardware = jointHardwareRef.current;
     if (jointHardware) {
       updatePuppetJointHardwareInstances({
@@ -2250,12 +2237,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
 
       const previewSkeleton = preview?.skeleton ?? activeSkeleton;
       if (previewSkeleton) {
-        previewSkeleton.bones.forEach(([a, b]) => {
-          const mesh = boneRefs.current.get(`${a}-${b}`);
-          const ja = previewSkeleton.joints[a];
-          const jb = previewSkeleton.joints[b];
-          if (mesh) updateUnitBar(mesh, ja?.position, jb?.position, 0.18);
-        });
+        bonesRef.current?.place(assemblyOverlay ? undefined : previewSkeleton.joints);
         const jointHardware = jointHardwareRef.current;
         if (jointHardware) {
           const assemblyActiveJoints = new Set(
@@ -2338,6 +2320,10 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     camera.up.set(ux, uy, uz);
     camera.position.set(px * distance, py * distance, pz * distance);
     camera.lookAt(new THREE.Vector3(0, 0, 0.1));
+    // Parts, their pictures and their outlines lie about 0.01 apart. From far away the depth buffer can tell them apart
+    // only when the near plane moves out with the camera.
+    camera.near = distance / 20;
+    camera.updateProjectionMatrix();
     // The sheet shows its face only, so a view from under the board looks past it.
     if (materialsRef.current) materialsRef.current.sheet.visible = camera.position.z > SHEET_Z;
     if (pathMarkerGeometryRef.current) facePathMarkers(pathMarkerGeometryRef.current, camera);

@@ -35,7 +35,6 @@ import {
 } from '../runtime/render/viewerDragDistance';
 import {
   createHingeRingGeometry,
-  createPuppetCutHoleRingInstances,
   createPuppetJointHardwareInstances,
   HINGE_DIMENSIONS,
   HINGE_MIN_TARGET_RADIUS_PX,
@@ -983,37 +982,12 @@ draft.group.traverse((object) => {
 draftMarkerGeometry.dispose();
 draftMaterial.dispose();
 
-const ringGeometry = new THREE.TorusGeometry(0.11, 0.014, 4, 8);
-const ringMaterial = new THREE.MeshBasicMaterial();
-const rings = createPuppetCutHoleRingInstances({
-  partId: 'plate-a',
-  holes: [{ x: 35, y: 70 }, { x: -35, y: 0 }],
-  viewScale: 35,
-  z: 0.26,
-  geometry: ringGeometry,
-  material: ringMaterial,
-});
-assert.equal(rings.count, 2, 'all part holes share one retained ring draw object');
-assert.equal(rings.userData.partId, 'plate-a', 'instanced rings preserve part picking ownership');
-const secondRingMatrix = new THREE.Matrix4();
-rings.getMatrixAt(1, secondRingMatrix);
-assert.deepEqual(
-  new THREE.Vector3()
-    .setFromMatrixPosition(secondRingMatrix)
-    .toArray()
-    .map((value) => Number(value.toFixed(3))),
-  [-1, 0, 0.26],
-  'each cut-hole ring keeps its fabrication-local placement',
-);
 hardwareGeometry.dispose();
 washerGeometry.dispose();
 hardwareMaterial.dispose();
 washerMaterial.dispose();
 jointHardware.pins.dispose();
 jointHardware.washers.dispose();
-ringGeometry.dispose();
-ringMaterial.dispose();
-rings.dispose();
 
 const scheduledFrames = new Map<number, () => void>();
 let nextFrameHandle = 1;

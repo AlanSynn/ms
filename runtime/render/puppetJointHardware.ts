@@ -288,31 +288,3 @@ export const createCutRingGeometry = (radius: number, tube: number, segments = 2
   geometry.setIndex(indices);
   return geometry;
 };
-
-export const createPuppetCutHoleRingInstances = ({
-  partId,
-  holes,
-  viewScale,
-  z,
-  geometry,
-  material,
-}: {
-  partId: string;
-  holes: readonly Point[];
-  viewScale: number;
-  z: number;
-  geometry: THREE.BufferGeometry;
-  material: THREE.Material;
-}) => {
-  const rings = new THREE.InstancedMesh(geometry, material, holes.length);
-  rings.name = `cut-hole-rings-${partId}-instanced`;
-  rings.userData.partId = partId;
-  rings.instanceMatrix.setUsage(THREE.StaticDrawUsage);
-  const matrix = new THREE.Matrix4();
-  holes.forEach((hole, instanceIndex) => {
-    matrix.makeTranslation(hole.x / viewScale, hole.y / viewScale, z);
-    rings.setMatrixAt(instanceIndex, matrix);
-  });
-  rings.instanceMatrix.needsUpdate = true;
-  return rings;
-};
