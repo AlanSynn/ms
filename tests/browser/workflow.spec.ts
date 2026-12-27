@@ -3997,10 +3997,11 @@ test('The example loop moves only while it can be seen, and holds for Pause and 
 });
 
 test('Foundry defers Rapier until physics diagnostics are requested', async ({ page }) => {
-  const rapierRequests: string[] = [];
-  page.on('request', (request) => {
+  // How much the site sends each time: the import finds the file in the browser's cache (runtime/arriveFirst.ts).
+  const rapierBytes: number[] = [];
+  page.on('requestfinished', async (request) => {
     if (/\/assets\/rapier-[^/]+\.js(?:\?|$)/.test(request.url())) {
-      rapierRequests.push(request.url());
+      rapierBytes.push((await request.sizes()).responseBodySize);
     }
   });
 
@@ -4011,14 +4012,14 @@ test('Foundry defers Rapier until physics diagnostics are requested', async ({ p
 
   const rig = page.getByTestId('foundry-camera-rig');
   await expect(rig).toHaveAttribute('data-physics-kernel-runtime', 'idle');
-  expect(rapierRequests).toEqual([]);
+  expect(rapierBytes).toEqual([]);
 
   await page.getByTestId('foundry-toggle-forces').click();
   await expect(rig).toHaveAttribute('data-physics-kernel-runtime', 'ready', {
     timeout: 60_000,
   });
   await expect(rig).toHaveAttribute('data-physics-kernel-version', /\d+\.\d+\.\d+/);
-  expect(rapierRequests).toHaveLength(1);
+  await expect.poll(() => rapierBytes.filter(bytes => bytes > 0).length).toBe(1);
 });
 
 test('Every visible path-fit trigger owns and releases the shared fit worker', async ({ page, context }) => {
