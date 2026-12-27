@@ -103,6 +103,11 @@ const htmlPath = join(DIST, 'index.html');
 const html = await readFile(htmlPath, 'utf8');
 // The page names every core file (vite.config.ts, startPage). The browser asks for any other one a round trip later.
 const unnamedCoreFiles = coreFiles.filter((file) => !html.includes(basename(file))).map((file) => file.slice(DIST.length + 1));
+// Without the hint on its first line (vite.config.ts, compileAhead), Chrome compiles a file on the thread that draws the page.
+const lateCoreFiles = [];
+for (const file of coreFiles) {
+  if (!(await readFile(file, 'utf8')).startsWith('//# allFunctionsCalledOnLoad\n')) lateCoreFiles.push(file.slice(DIST.length + 1));
+}
 const shellReferences = [...new Set(
   [...html.matchAll(/(?:assets|fonts)\/[A-Za-z0-9._-]+/g)]
     .map(([reference]) => reference),
@@ -220,6 +225,11 @@ const report = {
     files: unnamedCoreFiles,
     passed: unnamedCoreFiles.length === 0,
   },
+  compileAhead: {
+    basis: 'core files that do not begin with the compile hint',
+    files: lateCoreFiles,
+    passed: lateCoreFiles.length === 0,
+  },
   optionalJs: {
     basis: 'emitted JavaScript outside the recursive static-import closure',
     files: optionalJs,
@@ -239,6 +249,7 @@ if (
   !report.kitCode.passed ||
   !report.startupOrder.passed ||
   !report.startPage.passed ||
+  !report.compileAhead.passed ||
   !report.optionalJs.passed ||
   !report.landingPage.passed
 ) process.exit(1);

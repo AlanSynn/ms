@@ -148,6 +148,25 @@ const startPage = (): Plugin => {
   };
 };
 
+// Left alone, Chrome compiles a function when it is first called, on the thread that also draws the page: a quarter
+// of the start and of every first opening on a weak computer. With this comment on the first line it compiles the
+// whole file on another thread while it loads, and the work in total stays the same. Other browsers skip it. A library
+// that only an export or a simulation loads does without: most of its functions are never called.
+const compileAhead = (): Plugin => ({
+  name: 'motioncraft-compile-ahead',
+  apply: (_config, { command }) => command === 'build' && !process.env.TAURI_DEBUG, // It would shift the source map.
+  generateBundle: {
+    order: 'post', // Vite puts a line on top of some files.
+    handler(_options, bundle) {
+      for (const chunk of Object.values(bundle)) {
+        if (chunk.type !== 'chunk') continue;
+        const isLibrary = chunk.moduleIds.every(id => /[\\/]node_modules[\\/]/.test(id));
+        if (!isLibrary || ['react', 'three'].includes(chunk.name)) chunk.code = `//# allFunctionsCalledOnLoad\n${chunk.code}`;
+      }
+    },
+  },
+});
+
 // Which file a module goes into. Left alone, the bundler gives each set of modules that the same parts share
 // its own small file: 15 for the start and 27 more for the first guide. Every file costs a request, and behind a
 // school proxy that speaks only HTTP/1.1 every six cost a round trip.
@@ -268,6 +287,7 @@ export default defineConfig(() => {
       siteLayout(),
       arriveFirst(),
       startPage(),
+      compileAhead(),
     ],
     worker: {
       // Keep worker entrypoints small: expensive recommendation/optimizer
