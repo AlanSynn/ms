@@ -505,17 +505,28 @@ const localizeFittedMechanismAnchor = (
   );
 };
 
-const nearestPathError = (a: Point[], b: Point[]) => {
+/** Mean distance from each path to the nearest point of the other; Infinity once it cannot be below `limit`. */
+const nearestPathError = (a: Point[], b: Point[], limit: number) => {
   if (!a.length || !b.length) return Infinity;
-  const oneWay = (from: Point[], to: Point[]) =>
-    from.reduce((sum, point) => {
-      let best = Infinity;
-      to.forEach((other) => {
-        best = Math.min(best, Math.hypot(point.x - other.x, point.y - other.y));
-      });
-      return sum + best;
-    }, 0) / from.length;
-  return (oneWay(a, b) + oneWay(b, a)) / 2;
+  const oneWay = (from: Point[], to: Point[], other: number) => {
+    let sum = 0;
+    for (const point of from) {
+      let nearest = Infinity, nearestSquared = Infinity;
+      for (const candidate of to) {
+        const dx = point.x - candidate.x, dy = point.y - candidate.y;
+        const squared = dx * dx + dy * dy;
+        // The square rules out what is farther; only the rest needs its exact distance.
+        if (squared > nearestSquared * (1 + 1e-12)) continue;
+        nearest = Math.min(nearest, Math.hypot(dx, dy));
+        nearestSquared = Math.min(nearestSquared, squared);
+      }
+      sum += nearest;
+      if ((other + sum / from.length) / 2 * (1 - 1e-9) > limit + 1e-6) return Infinity;
+    }
+    return sum / from.length;
+  };
+  const forward = oneWay(a, b, 0);
+  return (forward + oneWay(b, a, forward)) / 2;
 };
 
 const centerOf = (points: Point[]) => {
@@ -571,7 +582,7 @@ const fitGearLinkageOutputToPath = (
   );
   let bestScore = Infinity;
   const scoreCandidate = (candidate: MechanismConfig) => {
-    const score = nearestPathError(candidate.generatedPath ?? [], path.points);
+    const score = nearestPathError(candidate.generatedPath ?? [], path.points, bestScore);
     if (!Number.isFinite(score) || score >= bestScore) return;
     best = candidate;
     bestScore = score;
