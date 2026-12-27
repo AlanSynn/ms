@@ -61,6 +61,7 @@ import {
   createPartArtMaterial,
   disposePartArtMaterial,
   isInitialSceneMaterialResourcePending,
+  updatePartArtMaterial,
 } from '../runtime/render/partArtMaterial';
 import { disposePuppetObjectGraph } from '../runtime/render/puppetSceneDisposal';
 import { resolveRenderPerformancePolicy } from '../utils/renderPerformancePolicy';
@@ -1404,6 +1405,16 @@ assert.equal(
   'the successful texture install closes the part-art readiness lease',
 );
 assert(artMaterial.map, 'part artwork installs the decoded bitmap as a Three texture');
+const reshape = { bounds: { x: 0, y: 0, width: 30, height: 60 }, textureUrl: 'data:image/png;base64,audit', fillColor: '#ffffff', opacity: 1 };
+assert.equal(
+  updatePartArtMaterial(artMaterial, reshape as never, () => {}, {
+    clip: { kind: 'contour', points: [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 60 }] },
+    bitmapSupported: true,
+    createBitmapLoader: () => { throw new Error('the picture is opened again'); },
+  }),
+  false,
+  'a part that only changes shape keeps its decoded picture',
+);
 disposePartArtMaterial(artMaterial);
 assert.equal(bitmapLoaderAborts, 1, 'part artwork disposal aborts its loader');
 assert.equal(bitmapCloses, 1, 'part artwork disposal closes its owned ImageBitmap');

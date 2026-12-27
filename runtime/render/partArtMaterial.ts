@@ -190,8 +190,10 @@ export const updatePartArtMaterial = (
   const opacity = options.opacity ?? (part.artwork
     ? Math.max(0, Math.min(1, part.opacity ?? 1))
     : part.textureUrl ? Math.max(0.35, Math.min(1, part.opacity ?? 1)) : 0.6);
-  const identity = [part.id, part.artwork?.revision, part.textureUrl, part.fillColor,
-    opacity, artworkSurfaceFrameKey(targetFrame), JSON.stringify(options.clip ?? { kind: "none" }), resolution.width, resolution.height];
+  const identity = [part.id, part.artwork?.revision, part.textureUrl, part.fillColor, opacity];
+  // Only a painted picture is drawn to fit the outline.
+  if (part.artwork) identity.push(artworkSurfaceFrameKey(targetFrame), JSON.stringify(options.clip ?? { kind: "none" }),
+    resolution.width, resolution.height);
   const previous = material.userData.partArtSourceIdentity as unknown[] | undefined;
   if (previous && identity.every((value, index) => value === previous[index])) return false;
   material.userData.partArtSourceIdentity = identity;

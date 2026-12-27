@@ -1490,14 +1490,19 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
         plate.deleteAttribute('uv');
         return plate;
       });
-    topologyDiff.updateArt.forEach(topology => {
-      const mesh = partMeshesRef.current.get(topology.part.id);
-      const art = mesh?.getObjectByName(`part-art-decal-${topology.part.id}`) as THREE.Mesh | undefined;
-      if (!art) return;
+    const decalName = (partId: string) => `part-art-decal-${partId}`;
+    const onArtLoaded = () => initialSceneSettlementCheckRef.current?.check();
+    /** The picture on a part, fitted to the outline the part has now. It is opened again only when it changed. */
+    const updateArt = (topology: PreparedPuppetPartTopology) => {
+      const art = partMeshesRef.current.get(topology.part.id)?.getObjectByName(decalName(topology.part.id)) as
+        THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | undefined;
+      if (!art) return undefined;
       art.geometry = partArtGeometry(topology);
-      updatePartArtMaterial(art.material as THREE.MeshBasicMaterial, topology.part,
-        () => initialSceneSettlementCheckRef.current?.check(), partArtOptions(topology));
-      partTopologyIdentitiesRef.current.set(topology.part.id, topology.identity);
+      updatePartArtMaterial(art.material, topology.part, onArtLoaded, partArtOptions(topology));
+      return art;
+    };
+    topologyDiff.updateArt.forEach(topology => {
+      if (updateArt(topology)) partTopologyIdentitiesRef.current.set(topology.part.id, topology.identity);
     });
     const buildPart = (topology: PreparedPuppetPartTopology) => {
       const startedAt = performance.now();
@@ -1508,10 +1513,9 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       if (renderPolicy.partTopology.edgeGeometryEnabled) {
         attachCachedEdges(plate, plateGeometry, materials.edge, `puppet-part-plate:${identity.geometry}`);
       }
-      const art = new THREE.Mesh(partArtGeometry(topology), createPartArtMaterial(part, () => {
-        initialSceneSettlementCheckRef.current?.check();
-      }, partArtOptions(topology)));
-      art.name = `part-art-decal-${part.id}`;
+      const art = updateArt(topology) ??
+        new THREE.Mesh(partArtGeometry(topology), createPartArtMaterial(part, onArtLoaded, partArtOptions(topology)));
+      art.name = decalName(part.id);
       art.userData.partId = part.id;
       art.position.set(0, 0, THICKNESS + 0.018);
       art.renderOrder = RENDER_ORDER.art;
