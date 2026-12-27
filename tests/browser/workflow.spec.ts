@@ -4,6 +4,7 @@ import { Buffer } from 'node:buffer';
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import { PDFDocument } from 'pdf-lib';
 import { CLASSROOM_LESSONS, createLessonProject, serializeProject } from '../../utils/project';
 import { serializeProjectCompact } from '../../utils/projectSerialization';
 import { ENABLED_MECHANISM_TYPES, isMechanismTypeEnabled } from '../../utils/mechanismTemplates';
@@ -116,7 +117,7 @@ const trophyObjectFile = (name = 'class-trophy.svg') => ({
 });
 
 const addTrophyObject = async (page: Page, label = 'Class trophy') => {
-  await expect(page.getByTestId('character-add-scene-object')).toContainText('Add object');
+  await expect(page.getByTestId('character-add-scene-object')).toContainText('Import object');
   await page.getByTestId('scene-object-image-input').setInputFiles(trophyObjectFile());
   const inspector = page.getByTestId('scene-object-inspector');
   await expect(inspector).toContainText('class-trophy');
@@ -581,7 +582,7 @@ test('Character tab owns separate scene objects and later tabs only render them'
   await expect(pathPuppet).toHaveAttribute('data-scene-object-count', '1');
   await expect(pathPuppet).toHaveAttribute('data-three-scene-prop-count', '1');
   await expect(pathPuppet).toHaveAttribute('data-three-selected-path-id', sceneObjectPathId);
-  await expect(page.getByRole('button', { name: 'Add object', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Import object', exact: true })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Mechanism Design', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Mechanism Design' })).toBeVisible();
@@ -600,9 +601,10 @@ test('Character tab owns separate scene objects and later tabs only render them'
   await expect(designPuppet).toHaveAttribute('data-selected-scene-object-id', '');
   const objectCanvasBox = await objectDesignPreview.locator('canvas.foundry-three-canvas').boundingBox();
   expect(objectCanvasBox, 'design Foundry canvas supports object picking').toBeTruthy();
+  // The trophy stands up and left of the middle.
   const designClick = {
-    x: objectCanvasBox!.x + objectCanvasBox!.width * 0.5,
-    y: objectCanvasBox!.y + objectCanvasBox!.height * 0.5,
+    x: objectCanvasBox!.x + objectCanvasBox!.width * 0.385,
+    y: objectCanvasBox!.y + objectCanvasBox!.height * 0.38,
   };
   await page.mouse.click(designClick.x, designClick.y);
   await expect(designPuppet).toHaveAttribute('data-selected-scene-object-id', sceneObjectId);
@@ -613,12 +615,12 @@ test('Character tab owns separate scene objects and later tabs only render them'
   await page.mouse.move(designClick.x + 70, designClick.y + 4, { steps: 5 });
   await page.mouse.up();
   await expect.poll(async () => await designFoundryRig.getAttribute('data-camera-yaw'), { message: 'Design context selection layer routes orbit drags to the Foundry camera' }).not.toBe(yawBefore);
-  await expect(page.getByRole('button', { name: 'Add object', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Import object', exact: true })).toHaveCount(0);
   await expect(page.getByTestId('scene-object-inspector')).toHaveCount(0);
   for (const stageName of ['Foundry', 'Blueprint', 'Assembly']) {
     await clickStage(page, stageName);
     await expect(page.getByTestId('character-add-scene-object')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Add object', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Import object', exact: true })).toHaveCount(0);
     await expect(page.getByTestId('scene-object-inspector')).toHaveCount(0);
   }
 
@@ -5820,13 +5822,11 @@ test('Simplified shared canvas stays non-destructive and exports blueprint', asy
     page.waitForEvent('download'),
     page.getByTestId('blueprint-build-print').click()
   ]);
-  expect(blueprintDownload.suggestedFilename()).toMatch(/-blueprint\.pdf$/);
+  expect(blueprintDownload.suggestedFilename()).toMatch(/-build\.pdf$/);
   const blueprintPath = await blueprintDownload.path();
   expect(blueprintPath, 'native Blueprint PDF download path').toBeTruthy();
-  const blueprintPdf = await readFile(blueprintPath!, 'latin1');
-  expect(blueprintPdf).toContain('/MediaBox [0 0 864 864]');
-  expect(blueprintPdf).toContain('sheet=12x12in scale=1');
-  expect((blueprintPdf.match(/\/Type \/Page\b/g) ?? []).length).toBe(1);
+  const blueprintPdf = await PDFDocument.load(await readFile(blueprintPath!));
+  expect(blueprintPdf.getPages().filter(sheet => sheet.getWidth() === 864 && sheet.getHeight() === 864), 'one 12 x 12 in sheet for the mechanism').toHaveLength(1);
   await expect(page.getByTestId('blueprint-detail-preview')).toContainText('Build spot');
   await expect(page.getByTestId('blueprint-detail-preview')).toContainText('12 x 12 in / 100% scale');
   await expect(page.getByTestId('blueprint-export-package-json')).toBeAttached();

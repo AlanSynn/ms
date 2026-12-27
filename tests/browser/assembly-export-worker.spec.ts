@@ -2,6 +2,7 @@ import { dismissStartupAnnouncement } from './startupHarness';
 import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { Buffer } from "node:buffer";
+import { decodePDFRawStream, PDFDocument, PDFName, PDFRawStream } from "pdf-lib";
 
 import { serializeProject } from "../../utils/project";
 import { readableFabricationStackSummary } from "../../utils/fabrication";
@@ -66,19 +67,23 @@ test("Blueprint owns reusable export jobs and keeps Character outputs separate",
 
   await page.getByTestId("workflow-stage-blueprint").click();
   await expect(page.getByRole("heading", { name: "Blueprint" })).toBeVisible();
-  const generate = page.getByRole("button", { name: "Download Blueprint PDF" });
+  const generate = page.getByRole("button", { name: "Download Build PDF" });
   await expect(generate).toHaveAttribute("data-blueprint-package-worker", "on-demand");
   const [packetDownload] = await Promise.all([
     page.waitForEvent("download"),
     generate.click(),
   ]);
-  expect(packetDownload.suggestedFilename()).toMatch(/-blueprint\.pdf$/);
+  expect(packetDownload.suggestedFilename()).toMatch(/-build\.pdf$/);
   const packetPath = await packetDownload.path();
   expect(packetPath).toBeTruthy();
-  const packetPdf = await readFile(packetPath!, "utf8");
-  expect(packetPdf).toContain("/MediaBox [0 0 864 864]");
-  expect(packetPdf).toContain("sheet=12x12in scale=1");
-  expect(packetPdf).toContain(project.mechanisms[0].id);
+  const packetPdf = await PDFDocument.load(await readFile(packetPath!));
+  expect(packetPdf.getPages().map((sheet) => sheet.getSize())).toContainEqual({ width: 864, height: 864 });
+  const packetText = packetPdf.context.enumerateIndirectObjects().map(([, object]) =>
+    object instanceof PDFRawStream && object.dict.get(PDFName.of("Subtype")) !== PDFName.of("Image")
+      ? Buffer.from(decodePDFRawStream(object).decode()).toString("latin1")
+      : "").join("\n");
+  expect(packetText).toContain("sheet=12x12in scale=1");
+  expect(packetText).toContain(project.mechanisms[0].id);
   await expect.poll(async () => page.evaluate(() => {
     const probe = (window as unknown as Window & {
       __MOTIONSMITH_EXPORT_WORKER_PROBE__: ExportWorkerProbe;
@@ -94,7 +99,7 @@ test("Blueprint owns reusable export jobs and keeps Character outputs separate",
 
   const [characterPdfDownload] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: "Download Character PDF" }).click(),
+    page.getByRole("button", { name: "Download Character Outlines PDF" }).click(),
   ]);
   expect(characterPdfDownload.suggestedFilename()).toMatch(/-character\.pdf$/);
   const characterPdfPath = await characterPdfDownload.path();
@@ -133,7 +138,7 @@ test("Blueprint owns reusable export jobs and keeps Character outputs separate",
   await expect(page.getByTestId("assembly-stack-summary")).toHaveText(
     readableFabricationStackSummary(project.mechanisms[0]),
   );
-  await expect(page.getByRole("button", { name: "Download Blueprint PDF" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Download Build PDF" })).toHaveCount(0);
   await expect.poll(async () => page.evaluate(() => {
     const probe = (window as unknown as Window & {
       __MOTIONSMITH_EXPORT_WORKER_PROBE__: ExportWorkerProbe;
