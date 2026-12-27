@@ -28,8 +28,6 @@ import {
   createKeyedInitialTopologySettlement,
   foundryInitialShaderSettlementSteps,
   foundryInitialTopologySettlementSteps,
-  puppetInitialTopologyBatchPolicy,
-  puppetInitialTopologySettlementSteps,
 } from '../runtime/render/initialSceneSettlement';
 import {
   recordViewerDragDistance,
@@ -65,7 +63,6 @@ import {
   isInitialSceneMaterialResourcePending,
 } from '../runtime/render/partArtMaterial';
 import { disposePuppetObjectGraph } from '../runtime/render/puppetSceneDisposal';
-import { warmPartTopologyPipeline } from '../runtime/render/warmPartTopology';
 import { resolveRenderPerformancePolicy } from '../utils/renderPerformancePolicy';
 import {
   diffPuppetPartTopologies,
@@ -1064,16 +1061,6 @@ runNextFrame();
 assert.deepEqual(builtItems, ['head', 'body', 'leg']);
 assert.equal(completionCount, 1, 'the final topology frame completes without an extra frame');
 
-scheduleIncrementalTopologyBuild(
-  ['delayed'],
-  (item) => builtItems.push(item),
-  { scheduler, initialDelayFrames: 1 },
-);
-runNextFrame();
-assert(!builtItems.includes('delayed'), 'an initial delay frame separates topology from the React commit and first render');
-runNextFrame();
-assert(builtItems.includes('delayed'), 'topology starts after its declared initial frame delay');
-
 const batchedItems: string[] = [];
 let virtualFrameTime = 0;
 let batchedCompletionCount = 0;
@@ -1105,114 +1092,6 @@ assert.deepEqual(
   'the next frame finishes the bounded topology batch',
 );
 assert.equal(batchedCompletionCount, 1, 'the final bounded batch completes once');
-
-for (const preset of ['fast', 'balanced', 'high'] as const) {
-  assert.deepEqual(
-    puppetInitialTopologyBatchPolicy(preset),
-    {
-      maxItemsPerFrame: 1,
-      frameBudgetMs: 4,
-      interBatchDelayFrames: 1,
-    },
-    `${preset} cold Puppet topology builds one exact part and leaves a submission frame before the next part`,
-  );
-}
-
-const coldPartSteps = puppetInitialTopologySettlementSteps(
-  ['torso', 'arm'],
-  { hasOutline: true, hasArt: true, hasHardware: true },
-  true,
-);
-assert.deepEqual(
-  coldPartSteps,
-  [
-    { item: 'torso', phase: 'base', finalForPart: false },
-    { item: 'torso', phase: 'outline', finalForPart: false },
-    { item: 'torso', phase: 'art', finalForPart: false },
-    { item: 'torso', phase: 'hardware', finalForPart: true },
-    { item: 'arm', phase: 'complete', finalForPart: true },
-  ],
-  'the first cold Puppet part separates every program/resource variant while later parts keep one bounded batch',
-);
-assert.deepEqual(
-  puppetInitialTopologySettlementSteps(
-    ['arm'],
-    { hasOutline: true, hasArt: true, hasHardware: true },
-    false,
-  ),
-  [{ item: 'arm', phase: 'complete', finalForPart: true }],
-  'an incremental warm topology change retains the ordinary exact one-part path',
-);
-
-const coldPartEvents: string[] = [];
-scheduleIncrementalTopologyBuild(
-  coldPartSteps,
-  (step) => coldPartEvents.push(`build:${step.item}:${step.phase}`),
-  {
-    scheduler,
-    maxItemsPerFrame: 1,
-    interBatchDelayFrames: 1,
-    onBatchComplete: ({ builtTotal }) => {
-      const phase = coldPartSteps[builtTotal - 1]?.phase;
-      scheduler.request(() => coldPartEvents.push(`submit:${phase}`));
-    },
-  },
-);
-while (scheduledFrames.size > 0) runNextFrame();
-assert.deepEqual(
-  coldPartEvents.slice(0, 8),
-  [
-    'build:torso:base',
-    'submit:base',
-    'build:torso:outline',
-    'submit:outline',
-    'build:torso:art',
-    'submit:art',
-    'build:torso:hardware',
-    'submit:hardware',
-  ],
-  'each first-part visual/resource phase reaches its own submission before the next phase is constructed',
-);
-assert(
-  coldPartEvents.indexOf('submit:hardware') <
-    coldPartEvents.indexOf('build:arm:complete'),
-  'the remaining exact parts start only after the first part has reached its final hardware submission',
-);
-
-const alternatingItems: string[] = [];
-const alternatingEvents: string[] = [];
-let alternatingComplete = 0;
-scheduleIncrementalTopologyBuild(
-  ['torso', 'arm'],
-  (item) => {
-    alternatingItems.push(item);
-    alternatingEvents.push(`build:${item}`);
-  },
-  {
-    scheduler,
-    maxItemsPerFrame: 1,
-    interBatchDelayFrames: 1,
-    onBatchComplete: ({ builtTotal, complete }) => {
-      alternatingEvents.push(`batch:${builtTotal}:${complete}`);
-      scheduler.request(() => alternatingEvents.push(`submit:${builtTotal}`));
-    },
-    onComplete: () => { alternatingComplete += 1; },
-  },
-);
-runNextFrame();
-assert.deepEqual(alternatingItems, ['torso'], 'the first cold part owns one construction frame');
-runNextFrame();
-assert.deepEqual(
-  alternatingEvents.slice(0, 3),
-  ['build:torso', 'batch:1:false', 'submit:1'],
-  'the completed slice submits before another topology item can start',
-);
-runNextFrame();
-assert.deepEqual(alternatingItems, ['torso'], 'the inter-batch yield keeps GPU submission and the next build in separate frame callbacks');
-runNextFrame();
-assert.deepEqual(alternatingItems, ['torso', 'arm'], 'the next exact part starts after the submission boundary');
-runNextFrame();
-assert.equal(alternatingComplete, 1, 'alternating topology settlement completes exactly once');
 
 const foundrySettlement = foundryInitialTopologySettlementSteps(3, 2);
 assert.deepEqual(
@@ -1611,8 +1490,6 @@ assert.equal(artLoads, 1, 'a disposed material ignores a late bitmap result');
 assert.equal(bitmapCloses, 2, 'a late bitmap is closed instead of being retained');
 
 const balancedTopology = resolveRenderPerformancePolicy('balanced').partTopology;
-assert.equal(warmPartTopologyPipeline(balancedTopology), true, 'part topology warms once before an interactive import');
-assert.equal(warmPartTopologyPipeline(balancedTopology), false, 'the same topology policy does not repeat warm-up allocations');
 
 const topologySkeleton: StandardSkeleton = {
   joints: {

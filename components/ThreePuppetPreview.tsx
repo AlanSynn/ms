@@ -23,11 +23,7 @@ import {
   subscribeCadencedPlaybackSampler,
 } from '../runtime/playback/cadencedPlaybackSampler';
 import { scheduleIncrementalTopologyBuild } from '../runtime/render/incrementalTopologyBuild';
-import {
-  puppetInitialTopologyBatchPolicy,
-  puppetInitialTopologySettlementSteps,
-  type PuppetInitialTopologyPhase,
-} from '../runtime/render/initialSceneSettlement';
+import { createPuppetSceneSettlement } from '../runtime/render/initialSceneSettlement';
 import {
   createInitialSceneReadinessGeneration,
   realizeInitialSceneResources,
@@ -54,7 +50,7 @@ import {
   openPuppetGeometryScene,
   prunePuppetGeometry,
 } from '../runtime/render/puppetGeometryCache';
-import { warmPartTopologyPipeline } from '../runtime/render/warmPartTopology';
+import { puppetProgramsReady, requestPuppetPrograms } from '../runtime/render/puppetPrograms';
 import { characterFabricationHoles } from '../utils/characterFabricationHoles';
 import { sceneObjectOutline } from '../utils/artworkTargets';
 import {
@@ -72,6 +68,7 @@ import { sampleIndexedValues } from '../utils/interactiveSampling';
 import {
   diffPuppetPartTopologies,
   preparePuppetPartTopology,
+  type PreparedPuppetPartTopology,
   type PuppetPartTopologyIdentity,
 } from '../runtime/render/puppetPartTopology';
 import {
@@ -114,6 +111,8 @@ import {
 } from '../runtime/interactions/touchInput';
 
 const VIEW_SCALE = 35;
+/** Building a character stays within this much of a frame, so that the page keeps answering. */
+const TOPOLOGY_FRAME_BUDGET_MS = 8;
 const FABRICATION_LINKAGE_WIDTH_3D = Math.max(0.16, (FABRICATION_LINKAGE_WIDTH_MM * SCENE_PX_PER_MM) / VIEW_SCALE);
 const FABRICATION_HOLE_RADIUS_3D = Math.max(0.04, (FABRICATION_HOLE_RADIUS_MM * SCENE_PX_PER_MM) / VIEW_SCALE);
 const THICKNESS = 0.22;
@@ -276,14 +275,8 @@ const assemblyExplodeAmountForPhase = (phase?: PuppetAssemblyOverlay['phase'], p
   return 1;
 };
 
-const assemblyOffsetForPart = (index: number, count: number, amount: number) => {
-  if (amount <= 0) return { x: 0, y: 0, z: 0 };
-  return {
-    x: 0,
-    y: 0,
-    z: (0.26 + index * 0.055) * amount
-  };
-};
+/** How far an exploded assembly lifts the part at this place in the stack. */
+const assemblyLift = (index: number, amount: number) => (0.26 + index * 0.055) * amount;
 
 const puppetMechanismInventory = (mechanism: MechanismConfig): MechanismInventory => {
   const fallback = ({
@@ -768,6 +761,8 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   const materialsRef = useRef<PuppetMaterialKit | null>(null);
   const partMeshesRef = useRef<Map<string, THREE.Mesh>>(new Map());
   const partTopologyIdentitiesRef = useRef<Map<string, PuppetPartTopologyIdentity>>(new Map());
+  /** False until this scene has all of its parts; nothing is drawn before that. */
+  const sceneBuiltRef = useRef(false);
   const renderedPartsRef = useRef<BodyPartLayer[]>([]);
   const selectedPartIdRef = useRef<string | undefined>(undefined);
   const assemblyExplodeAmountRef = useRef(0);
@@ -1191,7 +1186,14 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     }
   };
 
+  const cancelScheduledRender = () => {
+    if (renderFrameRef.current === undefined) return;
+    window.cancelAnimationFrame(renderFrameRef.current);
+    renderFrameRef.current = undefined;
+  };
+
   const render = (continuous = false) => {
+    if (!sceneBuiltRef.current) return;
     renderContinuousRef.current ||= continuous;
     if (renderFrameRef.current !== undefined) return;
     renderFrameRef.current = window.requestAnimationFrame(() => {
@@ -1220,7 +1222,6 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     }
     const renderer = rendererLease.renderer;
 
-    warmPartTopologyPipeline(renderPolicy.partTopology);
     if (E2E_DIAGNOSTICS) renderer.domElement.dataset.testid = `${testId}-canvas`;
     renderer.domElement.className = 'three-puppet-canvas';
     const handleContextLost = (event: Event) => {
@@ -1254,6 +1255,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     root.add(staticLayer, partsLayer, objectsLayer, skeletonLayer, pathsLayer, mechanismsLayer);
     scene.add(root);
     scene.add(...createPuppetLights());
+    requestPuppetPrograms(renderer, scene, camera, materials);
 
     // It turns with this viewer's camera, so it cannot come from the cache that viewers share.
     const pathMarkerGeometry = createPathMarkerGeometry();
@@ -1317,10 +1319,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       unsubscribeAdaptive();
       rendererResizeRef.current = null;
       window.removeEventListener('resize', resize);
-      if (renderFrameRef.current !== undefined) {
-        window.cancelAnimationFrame(renderFrameRef.current);
-        renderFrameRef.current = undefined;
-      }
+      cancelScheduledRender();
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
       if (renderer.domElement.parentElement === host) host.removeChild(renderer.domElement);
@@ -1337,6 +1336,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       sceneObjectRefs.current.clear();
       jointHardwareRef.current = null;
       boneRefs.current.clear();
+      sceneBuiltRef.current = false;
       mechanismRefs.current.clear();
       pathGestureDraftVisualRef.current = null;
       pathMarkerGeometryRef.current = null;
@@ -1367,6 +1367,25 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     render();
   }, [kitSignature, rendererStatus]);
 
+  /** Puts every plate where its part is now. */
+  const poseParts = (posedParts: readonly BodyPartLayer[]) => {
+    const materials = materialsRef.current;
+    if (!materials) return;
+    posedParts.forEach((part, index) => {
+      const plate = partMeshesRef.current.get(part.id);
+      if (!plate) return;
+      plate.visible = part.visible;
+      plate.position.set(
+        part.transform.x / VIEW_SCALE,
+        part.transform.y / VIEW_SCALE,
+        part.zIndex * 0.035 + assemblyLift(index, assemblyExplodeAmountRef.current),
+      );
+      plate.rotation.z = (part.transform.rotation * Math.PI) / 180;
+      plate.scale.set(part.transform.scale, part.transform.scale, 1);
+      plate.material = part.id === selectedPartIdRef.current ? materials.selected : materials.part;
+    });
+  };
+
   useEffect(() => {
     const roots = rootsRef.current;
     const materials = materialsRef.current;
@@ -1379,19 +1398,19 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     if (E2E_DIAGNOSTICS && stateRef.current) {
       stateRef.current.dataset.threeTopologyReady = 'false';
     }
-    const staleParts = topologyDiff.removeIds.flatMap((partId) => {
-      const part = partMeshesRef.current.get(partId);
-      if (!part) return [];
-      roots.partsLayer.remove(part);
+    const removePart = (partId: string) => {
+      const plate = partMeshesRef.current.get(partId);
+      if (!plate) return;
+      plate.removeFromParent();
       partMeshesRef.current.delete(partId);
       partTopologyIdentitiesRef.current.delete(partId);
-      return [part];
-    });
-    scheduleIncrementalTopologyBuild(staleParts, part => {
-      disposeOwnedMaterials(part);
-      disposeObject(part, false);
-    });
-    let topologyComplete = false;
+      disposeOwnedMaterials(plate);
+      disposeObject(plate, false);
+    };
+    // A part that only changes shape stays on screen until its new plate is there.
+    const rebuiltIds = new Set(topologyDiff.build.map(({ part }) => part.id));
+    topologyDiff.removeIds.filter(partId => !rebuiltIds.has(partId)).forEach(removePart);
+
     let cancelled = false;
     const pendingInitialSceneResources = () => {
       let pending = 0;
@@ -1431,11 +1450,10 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       },
     });
     const completeInitialSceneSettlement = () => {
-      publishPendingInitialSceneResources();
-      if (cancelled || !topologyComplete || pendingInitialSceneResources() > 0) return;
-      if (readinessGeneration.hasScheduledPublication()) return;
       const renderer = rendererRef.current;
-      if (!renderer) return;
+      if (!renderer || readinessGeneration.hasScheduledPublication()) return;
+      sceneBuiltRef.current = true;
+      cancelScheduledRender();
       // Force-upload every retained Puppet draw object, including initially
       // culled/hidden plates and art, then restore and submit the exact
       // canonical frame before publishing readiness. Mechanisms remain
@@ -1470,27 +1488,58 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
         return true;
       });
     };
+    const settlement = createPuppetSceneSettlement({
+      programsReady: () => Boolean(rendererRef.current && puppetProgramsReady(rendererRef.current)),
+      pendingArtwork: pendingInitialSceneResources,
+      showPlates: sceneBuiltRef.current ? undefined : () => {
+        sceneBuiltRef.current = true;
+        render();
+      },
+      complete: completeInitialSceneSettlement,
+    });
     const settlementControl = {
       invalidate: readinessGeneration.invalidate,
-      check: completeInitialSceneSettlement,
+      check: () => {
+        publishPendingInitialSceneResources();
+        settlement.check();
+      },
     };
     initialSceneSettlementCheckRef.current = settlementControl;
-    const partArtOptions = (topology: (typeof preparedPartTopologies)[number]) => ({
+
+    const partShape = (topology: PreparedPuppetPartTopology) => {
+      const shape = shapeFromLocalOutline(topology.outline);
+      topology.localHoles.forEach(local => {
+        shape.holes.push(holePath(local.x / VIEW_SCALE, local.y / VIEW_SCALE, topology.holeRadius / VIEW_SCALE));
+      });
+      return shape;
+    };
+    const partArtOptions = (topology: PreparedPuppetPartTopology) => ({
       targetFrame: artworkSurfaceFrame(topology.part, topology.outline),
       clip: { kind: 'contour' as const, points: topology.outline,
         holes: topology.localHoles.map(center => ({ center, radius: topology.holeRadius })) },
     });
-    const partArtGeometry = (topology: (typeof preparedPartTopologies)[number], preparedShape?: THREE.Shape) => {
+    const partArtGeometry = (topology: PreparedPuppetPartTopology) => {
       const frame = artworkSurfaceFrame(topology.part, topology.outline);
       return cachedGeometry(`puppet-part-art:${topology.identity.geometry}:${artworkSurfaceFrameKey(frame)}`, () => {
-        const shape = preparedShape ?? shapeFromLocalOutline(topology.outline);
-        if (!preparedShape) topology.localHoles.forEach(local => {
-          shape.holes.push(holePath(local.x / VIEW_SCALE, local.y / VIEW_SCALE, topology.holeRadius / VIEW_SCALE));
-        });
+        const shape = partShape(topology);
         return mapArtworkSurfaceUvs(new THREE.ShapeGeometry(shape), frame,
           (x, y) => ({ x: x * VIEW_SCALE, y: y * VIEW_SCALE }));
       });
     };
+    const partPlateGeometry = (topology: PreparedPuppetPartTopology) =>
+      cachedGeometry(`puppet-part-plate:${topology.identity.geometry}`, () => {
+        const plate = new THREE.ExtrudeGeometry(partShape(topology), {
+          depth: THICKNESS,
+          bevelEnabled: renderPolicy.partTopology.bevelEnabled,
+          bevelSize: 0.018,
+          bevelThickness: 0.012,
+          bevelSegments: 1,
+          curveSegments: renderPolicy.partTopology.curveSegments,
+          steps: 1,
+        });
+        plate.deleteAttribute('uv');
+        return plate;
+      });
     topologyDiff.updateArt.forEach(topology => {
       const mesh = partMeshesRef.current.get(topology.part.id);
       const art = mesh?.getObjectByName(`part-art-decal-${topology.part.id}`) as THREE.Mesh | undefined;
@@ -1500,227 +1549,54 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
         () => initialSceneSettlementCheckRef.current?.check(), partArtOptions(topology));
       partTopologyIdentitiesRef.current.set(topology.part.id, topology.identity);
     });
-    const initialTopologyPolicy = puppetInitialTopologyBatchPolicy(
-      renderPolicy.preset,
-    );
-    type PendingPartTopology = (typeof topologyDiff.build)[number];
-    type PartBuildRuntime = {
-      topology: PendingPartTopology;
-      shape: THREE.Shape;
-      geometry: THREE.BufferGeometry;
-      mesh: THREE.Mesh;
-      cpuBuildMs: number;
-      outlineAttached: boolean;
-      artAttached: boolean;
-      hardwareAttached: boolean;
-      finalized: boolean;
-      topOutline?: THREE.Line;
-    };
-    const buildRuntimes = new Map<string, PartBuildRuntime>();
-    const applyInitialPartTransform = (runtime: PartBuildRuntime) => {
-      const base = runtime.topology.part;
-      const renderedParts = renderedPartsRef.current;
-      const renderedIndex = renderedParts.findIndex(candidate => candidate.id === base.id);
-      const renderedPart = renderedIndex >= 0 ? renderedParts[renderedIndex] : base;
-      const assemblyOffset = assemblyOffsetForPart(
-        Math.max(0, renderedIndex),
-        Math.max(1, renderedParts.length),
-        assemblyExplodeAmountRef.current,
-      );
-      runtime.mesh.visible = renderedPart.visible;
-      runtime.mesh.position.set(
-        (renderedPart.transform.x + assemblyOffset.x) / VIEW_SCALE,
-        (renderedPart.transform.y + assemblyOffset.y) / VIEW_SCALE,
-        renderedPart.zIndex * 0.035 + assemblyOffset.z,
-      );
-      runtime.mesh.rotation.z = (renderedPart.transform.rotation * Math.PI) / 180;
-      runtime.mesh.scale.set(renderedPart.transform.scale, renderedPart.transform.scale, 1);
-      runtime.mesh.material = selectedPartIdRef.current === base.id
-        ? materials.selected
-        : materials.part;
-    };
-    const createBaseRuntime = (topology: PendingPartTopology) => {
-      const topologyStartedAt = performance.now();
-      const base = topology.part;
-      const { outline, localHoles } = topology;
-      const partGeometryKey = topology.identity.geometry;
-      const shape = shapeFromLocalOutline(outline);
-      localHoles.forEach(local => {
-        shape.holes.push(holePath(local.x / VIEW_SCALE, local.y / VIEW_SCALE, topology.holeRadius / VIEW_SCALE));
-      });
-      const geometry = cachedGeometry(
-        `puppet-part-plate:${partGeometryKey}`,
-        () => new THREE.ExtrudeGeometry(shape, {
-          depth: THICKNESS,
-          bevelEnabled: renderPolicy.partTopology.bevelEnabled,
-          bevelSize: 0.018,
-          bevelThickness: 0.012,
-          bevelSegments: 1,
-          curveSegments: renderPolicy.partTopology.curveSegments,
-          steps: 1,
-        }),
-      );
-      const mesh = new THREE.Mesh(geometry, materials.part);
-      mesh.userData.partId = base.id;
-      const runtime: PartBuildRuntime = {
-        topology,
-        shape,
-        geometry,
-        mesh,
-        cpuBuildMs: 0,
-        outlineAttached: false,
-        artAttached: false,
-        hardwareAttached: false,
-        finalized: false,
-      };
-      roots.partsLayer.add(mesh);
-      partMeshesRef.current.set(base.id, mesh);
-      applyInitialPartTransform(runtime);
-      buildRuntimes.set(base.id, runtime);
-      runtime.cpuBuildMs = performance.now() - topologyStartedAt;
-      return runtime;
-    };
-    const measurePartPhase = (
-      runtime: PartBuildRuntime,
-      build: () => void,
-    ) => {
+    const buildPart = (topology: PreparedPuppetPartTopology) => {
       const startedAt = performance.now();
-      build();
-      runtime.cpuBuildMs += performance.now() - startedAt;
+      const { part, identity } = topology;
+      const plateGeometry = partPlateGeometry(topology);
+      const plate = new THREE.Mesh(plateGeometry, materials.part);
+      plate.userData.partId = part.id;
+      if (renderPolicy.partTopology.edgeGeometryEnabled) {
+        attachCachedEdges(plate, plateGeometry, materials.edge, `puppet-part-plate:${identity.geometry}`);
+      }
+      const art = new THREE.Mesh(partArtGeometry(topology), createPartArtMaterial(part, () => {
+        initialSceneSettlementCheckRef.current?.check();
+      }, partArtOptions(topology)));
+      art.name = `part-art-decal-${part.id}`;
+      art.userData.partId = part.id;
+      art.position.set(0, 0, THICKNESS + 0.018);
+      plate.add(art);
+      if (topology.outline.length > 1) {
+        const outline = new THREE.Line(cachedGeometry(`puppet-part-outline:${identity.geometry}`, () =>
+          new THREE.BufferGeometry().setFromPoints([...topology.outline, topology.outline[0]].map(point =>
+            new THREE.Vector3(point.x / VIEW_SCALE, point.y / VIEW_SCALE, THICKNESS + 0.034)))), materials.edge);
+        outline.userData.partId = part.id;
+        plate.add(outline);
+      }
+      if (topology.localHoles.length) {
+        const ringRadius = topology.holeRadius / VIEW_SCALE + 0.014;
+        plate.add(createPuppetCutHoleRingInstances({
+          partId: part.id,
+          holes: topology.localHoles,
+          viewScale: VIEW_SCALE,
+          z: THICKNESS + 0.04,
+          geometry: cachedGeometry(`cut-hole-ring:${geometryKeyNumber(ringRadius)}`, () => createCutRingGeometry(ringRadius, 0.014)),
+          material: materials.hardware,
+        }));
+      }
+      removePart(part.id);
+      roots.partsLayer.add(plate);
+      partMeshesRef.current.set(part.id, plate);
+      partTopologyIdentitiesRef.current.set(part.id, identity);
+      recordPuppetTopologyBuild(performance.now() - startedAt);
     };
-    const attachPartOutline = (runtime: PartBuildRuntime) => {
-      if (runtime.outlineAttached) return;
-      measurePartPhase(runtime, () => {
-        const { topology, mesh, geometry } = runtime;
-        const { outline } = topology;
-        const partGeometryKey = topology.identity.geometry;
-        if (renderPolicy.partTopology.edgeGeometryEnabled) {
-          attachCachedEdges(
-            mesh,
-            geometry,
-            materials.edge,
-            `puppet-part-plate:${partGeometryKey}`,
-          );
-        }
-        if (outline.length > 1) {
-          const topOutline = cachedGeometry(
-            `puppet-part-outline:${partGeometryKey}`,
-            () => new THREE.BufferGeometry().setFromPoints([
-              ...outline.map(point => new THREE.Vector3(
-                point.x / VIEW_SCALE,
-                point.y / VIEW_SCALE,
-                THICKNESS + 0.034,
-              )),
-              new THREE.Vector3(
-                outline[0].x / VIEW_SCALE,
-                outline[0].y / VIEW_SCALE,
-                THICKNESS + 0.034,
-              ),
-            ]),
-          );
-          const topOutlineLine = new THREE.Line(topOutline, materials.edge);
-          runtime.topOutline = topOutlineLine;
-          mesh.add(topOutlineLine);
-        }
-      });
-      runtime.outlineAttached = true;
-    };
-    const attachPartArt = (runtime: PartBuildRuntime) => {
-      if (runtime.artAttached) return;
-      measurePartPhase(runtime, () => {
-        const { topology, mesh, shape } = runtime;
-        const base = topology.part;
-        const artGeometry = partArtGeometry(topology, shape);
-        const art = new THREE.Mesh(artGeometry, createPartArtMaterial(base, () => {
-          initialSceneSettlementCheckRef.current?.check();
-        }, partArtOptions(topology)));
-        art.name = `part-art-decal-${base.id}`;
-        art.position.set(0, 0, THICKNESS + 0.018);
-        art.userData.partId = base.id;
-        // Preserve the canonical final child order from the unsplit path:
-        // cached edge, art decal, top outline, then cut hardware.
-        if (runtime.topOutline) {
-          mesh.remove(runtime.topOutline);
-          mesh.add(art, runtime.topOutline);
-        } else {
-          mesh.add(art);
-        }
-      });
-      runtime.artAttached = true;
-    };
-    const attachPartHardware = (runtime: PartBuildRuntime) => {
-      if (runtime.hardwareAttached) return;
-      measurePartPhase(runtime, () => {
-        const { topology, mesh } = runtime;
-        const base = topology.part;
-        if (topology.localHoles.length) {
-          mesh.add(createPuppetCutHoleRingInstances({
-            partId: base.id,
-            holes: topology.localHoles,
-            viewScale: VIEW_SCALE,
-            z: THICKNESS + 0.04,
-            geometry: cachedGeometry(
-              `cut-hole-ring:${topology.holeRadius / VIEW_SCALE + 0.014}:0.014`,
-              () => createCutRingGeometry(topology.holeRadius / VIEW_SCALE + 0.014, 0.014),
-            ),
-            material: materials.hardware,
-          }));
-        }
-      });
-      runtime.hardwareAttached = true;
-    };
-    const finalizePartRuntime = (runtime: PartBuildRuntime) => {
-      if (runtime.finalized) return;
-      const startedAt = performance.now();
-      const base = runtime.topology.part;
-      runtime.mesh.traverse(child => {
-        child.userData.partId = base.id;
-      });
-      partTopologyIdentitiesRef.current.set(base.id, runtime.topology.identity);
-      runtime.finalized = true;
-      runtime.cpuBuildMs += performance.now() - startedAt;
-      recordPuppetTopologyBuild(runtime.cpuBuildMs);
-    };
-    const runPartBuildPhase = (
-      topology: PendingPartTopology,
-      phase: PuppetInitialTopologyPhase,
-      finalForPart: boolean,
-    ) => {
-      const runtime = buildRuntimes.get(topology.part.id) ??
-        createBaseRuntime(topology);
-      if (phase === 'outline' || phase === 'complete') attachPartOutline(runtime);
-      if (phase === 'art' || phase === 'complete') attachPartArt(runtime);
-      if (phase === 'hardware' || phase === 'complete') attachPartHardware(runtime);
-      if (finalForPart) finalizePartRuntime(runtime);
-    };
-    const firstTopology = topologyDiff.build[0];
-    const topologyBuildSteps = puppetInitialTopologySettlementSteps(
-      topologyDiff.build,
-      {
-        hasOutline: Boolean(
-          firstTopology && (
-            firstTopology.outline.length > 1 ||
-            renderPolicy.partTopology.edgeGeometryEnabled
-          )
-        ),
-        hasArt: Boolean(firstTopology),
-        hasHardware: Boolean(firstTopology?.localHoles.length),
-      },
-      partTopologyIdentitiesRef.current.size === 0,
-    );
-    const cancelTopologyBuild = scheduleIncrementalTopologyBuild(topologyBuildSteps, step => {
-      runPartBuildPhase(step.item, step.phase, step.finalForPart);
-    }, {
-      initialDelayFrames: 1,
-      maxItemsPerFrame: initialTopologyPolicy.maxItemsPerFrame,
-      frameBudgetMs: initialTopologyPolicy.frameBudgetMs,
-      interBatchDelayFrames: initialTopologyPolicy.interBatchDelayFrames,
-      // The first cold part's base, outline, art, and hardware each reach the
-      // GPU before the next material/program variant is constructed.
-      onBatchComplete: () => render(),
+    const cancelTopologyBuild = scheduleIncrementalTopologyBuild(topologyDiff.build, buildPart, {
+      maxItemsPerFrame: topologyDiff.build.length,
+      frameBudgetMs: TOPOLOGY_FRAME_BUDGET_MS,
+      onBatchComplete: () => poseParts(renderedPartsRef.current),
       onComplete: () => {
-        topologyComplete = true;
-        completeInitialSceneSettlement();
+        poseParts(renderedPartsRef.current);
+        publishPendingInitialSceneResources();
+        settlement.partsBuilt();
       },
     });
     return () => {
@@ -1733,37 +1609,15 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
         initialSceneSettlementCheckRef.current = null;
       }
       cancelTopologyBuild();
-      buildRuntimes.forEach((runtime, partId) => {
-        if (runtime.finalized) return;
-        roots.partsLayer.remove(runtime.mesh);
-        if (partMeshesRef.current.get(partId) === runtime.mesh) {
-          partMeshesRef.current.delete(partId);
-        }
-        disposeOwnedMaterials(runtime.mesh);
-        disposeObject(runtime.mesh, false);
-      });
+      settlement.cancel();
       readinessGeneration.cancel();
       releaseAdaptiveTopology();
     };
   }, [preparedPartTopologies, rendererStatus, renderPolicy.partTopology]);
 
   useEffect(() => {
-    const materials = materialsRef.current;
-    if (!materials || rendererStatus !== 'webgl') return;
-    parts.forEach((part, index) => {
-      const mesh = partMeshesRef.current.get(part.id);
-      if (!mesh) return;
-      const assemblyOffset = assemblyOffsetForPart(index, parts.length, assemblyExplodeAmount);
-      mesh.visible = part.visible;
-      mesh.position.set(
-        (part.transform.x + assemblyOffset.x) / VIEW_SCALE,
-        (part.transform.y + assemblyOffset.y) / VIEW_SCALE,
-        part.zIndex * 0.035 + assemblyOffset.z
-      );
-      mesh.rotation.z = (part.transform.rotation * Math.PI) / 180;
-      mesh.scale.set(part.transform.scale, part.transform.scale, 1);
-      mesh.material = project?.selectedPartId === part.id ? materials.selected : materials.part;
-    });
+    if (rendererStatus !== 'webgl') return;
+    poseParts(parts);
     render();
   }, [assemblyExplodeAmount, parts, project?.selectedPartId, rendererStatus]);
 
@@ -1992,34 +1846,30 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     const materials = materialsRef.current;
     const pathMarkerGeometry = pathMarkerGeometryRef.current;
     if (!pathGestureDraft || !roots || !materials || !pathMarkerGeometry || rendererStatus !== 'webgl') return;
-    let visual = pathGestureDraftVisualRef.current;
-    if (!visual) {
-      visual = createThreePathGestureDraftVisual({
-        parent: roots.pathsLayer,
-        lineMaterial: materials.pathSelected,
-        markerGeometry: pathMarkerGeometry,
-        markerMaterials: {
-          edge: materials.pathPointEdge,
-          casing: materials.pathPointCasing,
-          core: materials.pathPoint,
-        },
-        ribbonMaterials: {
-          edge: materials.pathEdge,
-          casing: materials.pathCasing,
-          core: materials.pathRibbonSelected,
-        },
-        maxLinePoints: renderPolicy.interactiveDetail.maxPathLinePoints,
-        maxHandles: renderPolicy.interactiveDetail.maxPathHandles,
-        viewScale: VIEW_SCALE,
-      });
-      pathGestureDraftVisualRef.current = visual;
-    }
+    const draftVisual = () => pathGestureDraftVisualRef.current ??= createThreePathGestureDraftVisual({
+      parent: roots.pathsLayer,
+      lineMaterial: materials.pathSelected,
+      markerGeometry: pathMarkerGeometry,
+      markerMaterials: {
+        edge: materials.pathPointEdge,
+        casing: materials.pathPointCasing,
+        core: materials.pathPoint,
+      },
+      ribbonMaterials: {
+        edge: materials.pathEdge,
+        casing: materials.pathCasing,
+        core: materials.pathRibbonSelected,
+      },
+      maxLinePoints: renderPolicy.interactiveDetail.maxPathLinePoints,
+      maxHandles: renderPolicy.interactiveDetail.maxPathHandles,
+      viewScale: VIEW_SCALE,
+    });
 
     let activePathId: string | null = null;
     const setCanonicalPathVisibility = (pathId: string | null, visible: boolean) => {
       if (!pathId) return;
       roots.pathsLayer.children.forEach((child) => {
-        if (child === visual?.group) return;
+        if (child === pathGestureDraftVisualRef.current?.group) return;
         if (child.userData.pathId === pathId) child.visible = visible;
       });
     };
@@ -2029,8 +1879,8 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
         setCanonicalPathVisibility(activePathId, true);
       }
       activePathId = snapshot?.pathId ?? null;
-      if (!snapshot || !visual) {
-        visual?.apply(null);
+      if (!snapshot) {
+        pathGestureDraftVisualRef.current?.apply(null);
         setCanonicalPathVisibility(activePathId, true);
         if (stateRef.current) {
           stateRef.current.dataset.pathGestureDraft = 'idle';
@@ -2041,7 +1891,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       }
 
       setCanonicalPathVisibility(snapshot.pathId, false);
-      visual.apply(snapshot);
+      draftVisual().apply(snapshot);
       if (stateRef.current) {
         stateRef.current.dataset.pathGestureDraft = 'active';
         stateRef.current.dataset.pathGestureDraftPoints = String(snapshot.points.length);
@@ -2382,26 +2232,9 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     const playbackClock = playback?.clock;
     if (!playbackClock || rendererStatus !== 'webgl') return;
     const applyPreview = (preview: MotionPreview | undefined) => {
-      const materials = materialsRef.current;
-      if (!materials) return;
-      const animated = preview?.parts ?? {};
-      const visibleParts = (project?.partOrder ?? [])
-        .map(id => animated[id] ?? project?.parts[id])
-        .filter((part): part is BodyPartLayer => Boolean(part));
-      visibleParts.forEach((part, index) => {
-        const mesh = partMeshesRef.current.get(part.id);
-        if (!mesh) return;
-        const assemblyOffset = assemblyOffsetForPart(index, visibleParts.length, assemblyExplodeAmount);
-        mesh.visible = part.visible;
-        mesh.position.set(
-          (part.transform.x + assemblyOffset.x) / VIEW_SCALE,
-          (part.transform.y + assemblyOffset.y) / VIEW_SCALE,
-          part.zIndex * 0.035 + assemblyOffset.z,
-        );
-        mesh.rotation.z = (part.transform.rotation * Math.PI) / 180;
-        mesh.scale.set(part.transform.scale, part.transform.scale, 1);
-        mesh.material = project?.selectedPartId === part.id ? materials.selected : materials.part;
-      });
+      if (project) {
+        poseParts(project.partOrder.flatMap(id => preview?.parts[id] ?? project.parts[id] ?? []));
+      }
 
       const animatedObjects = preview?.sceneObjects ?? {};
       (project?.sceneObjectOrder ?? []).forEach(id => {

@@ -19,7 +19,6 @@ const foundryGesture = source("components/stages/foundry/foundryHandleGesture.ts
 const foundryCanvas = source("components/stages/foundry/FoundryCanvasPane.tsx");
 const performanceAudit = source("utils/performanceAudit.ts");
 const transientController = source("runtime/render/transientValueController.ts");
-const incrementalTopology = source("runtime/render/incrementalTopologyBuild.ts");
 const foundryRenderLayers = source("components/stages/foundry/foundryThreeRenderLayers.ts");
 const rendererPerformanceBrowser = source("tests/browser/renderer-performance.spec.ts");
 
@@ -150,16 +149,6 @@ assert(
     rendererPerformanceBrowser.includes("characterResourcesBeforeOrbit") &&
     !rendererPerformanceBrowser.includes("toBeGreaterThanOrEqual(expectedCharacterTextures)"),
   "the browser resource gate uses exact readiness plus stable renderer counters instead of assuming one GPU texture per art reference",
-);
-assert(
-  puppet.includes("puppetInitialTopologySettlementSteps(") &&
-    puppet.includes("phase === 'outline'") &&
-    puppet.includes("phase === 'art'") &&
-    puppet.includes("phase === 'hardware'") &&
-    puppet.includes("if (runtime.finalized) return;") &&
-    puppet.includes("disposeOwnedMaterials(runtime.mesh);") &&
-    puppet.includes("disposeObject(runtime.mesh, false);"),
-  "Puppet cold topology splits the first retained part and disposes a cancelled partial generation without publishing its identity",
 );
 assert(
   puppet.includes("transientCamera.update") && !puppet.includes("setCameraOrbit({ yaw: start.yaw"),
@@ -362,14 +351,6 @@ assert(
   (foundryStage.match(/retainFoundryGestureAnalysis\(/g)?.length ?? 0) >= 5 &&
     (foundry.match(/retainFoundryGestureAnalysis\(/g)?.length ?? 0) >= 2,
   "Foundry handle drafts reuse canonical path, range, overlay, fabrication-plan, and renderer-readiness analysis until release",
-);
-assert(
-  puppet.includes("puppetInitialTopologyBatchPolicy(") &&
-    puppet.includes("onBatchComplete: () => render()") &&
-    puppet.includes("interBatchDelayFrames: initialTopologyPolicy.interBatchDelayFrames") &&
-    incrementalTopology.indexOf("options.onBatchComplete?.({") <
-      incrementalTopology.indexOf("interBatchDelayFrames = requestedInterBatchDelayFrames"),
-  "cold Puppet construction submits each one-part slice before the scheduler can advance topology",
 );
 assert(
   foundry.includes("foundryInitialTopologySettlementSteps(") &&

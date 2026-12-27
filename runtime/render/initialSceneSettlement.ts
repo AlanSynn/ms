@@ -1,85 +1,71 @@
-import type { RenderPerformancePreset } from "../../utils/renderPerformancePolicy";
-
-export type InitialTopologyBatchPolicy = {
-  readonly maxItemsPerFrame: number;
-  readonly frameBudgetMs: number;
-  readonly interBatchDelayFrames: number;
+export type SettlementFrameScheduler = {
+  request: (callback: () => void) => number;
+  cancel: (handle: number) => void;
 };
 
-const PUPPET_INITIAL_TOPOLOGY_POLICY: Readonly<
-  Record<RenderPerformancePreset, InitialTopologyBatchPolicy>
-> = Object.freeze({
-  fast: Object.freeze({
-    maxItemsPerFrame: 1,
-    frameBudgetMs: 4,
-    interBatchDelayFrames: 1,
-  }),
-  balanced: Object.freeze({
-    maxItemsPerFrame: 1,
-    frameBudgetMs: 4,
-    interBatchDelayFrames: 1,
-  }),
-  high: Object.freeze({
-    maxItemsPerFrame: 1,
-    frameBudgetMs: 4,
-    interBatchDelayFrames: 1,
-  }),
-});
-
-export const puppetInitialTopologyBatchPolicy = (
-  preset: RenderPerformancePreset,
-): InitialTopologyBatchPolicy => PUPPET_INITIAL_TOPOLOGY_POLICY[preset];
-
-export type PuppetInitialTopologyPhase =
-  | "base"
-  | "outline"
-  | "art"
-  | "hardware"
-  | "complete";
-
-export type PuppetInitialTopologySettlementStep<Item> = {
-  readonly item: Item;
-  readonly phase: PuppetInitialTopologyPhase;
-  readonly finalForPart: boolean;
+const browserFrames: SettlementFrameScheduler = {
+  request: (callback) => window.requestAnimationFrame(callback),
+  cancel: (handle) => window.cancelAnimationFrame(handle),
 };
 
 /**
- * The first cold part introduces the scene's material/program variants. Split
- * that prefix across submitted frames; later parts retain the bounded one-part
- * batch so readiness does not grow linearly with visual sublayers.
+ * What a character scene under construction may show. On a weak computer every
+ * draw is slow, and each one makes the next shader program wait longer, so
+ * nothing is drawn until all parts and all programs are there. Then the scene
+ * is complete at once, or, while artwork is still opening, it shows its plates
+ * one time and is complete when the last picture has arrived.
  */
-export const puppetInitialTopologySettlementSteps = <Item>(
-  items: readonly Item[],
-  firstPart: {
-    readonly hasOutline: boolean;
-    readonly hasArt: boolean;
-    readonly hasHardware: boolean;
-  },
-  splitFirstPart: boolean,
-): readonly PuppetInitialTopologySettlementStep<Item>[] => {
-  if (!splitFirstPart || items.length === 0) {
-    return items.map((item) => ({
-      item,
-      phase: "complete" as const,
-      finalForPart: true,
-    }));
-  }
-  const firstPhases: PuppetInitialTopologyPhase[] = ["base"];
-  if (firstPart.hasOutline) firstPhases.push("outline");
-  if (firstPart.hasArt) firstPhases.push("art");
-  if (firstPart.hasHardware) firstPhases.push("hardware");
-  return [
-    ...firstPhases.map((phase, index) => ({
-      item: items[0],
-      phase,
-      finalForPart: index === firstPhases.length - 1,
-    })),
-    ...items.slice(1).map((item) => ({
-      item,
-      phase: "complete" as const,
-      finalForPart: true,
-    })),
-  ];
+export const createPuppetSceneSettlement = ({
+  programsReady,
+  pendingArtwork,
+  showPlates,
+  complete,
+  frames = browserFrames,
+}: {
+  programsReady: () => boolean;
+  pendingArtwork: () => number;
+  /** Not given when the scene is on screen already, as after an edit. */
+  showPlates?: () => void;
+  complete: () => void;
+  frames?: SettlementFrameScheduler;
+}) => {
+  let built = false;
+  let cancelled = false;
+  let platesShown = false;
+  let frame: number | undefined;
+
+  const check = () => {
+    if (cancelled || !built) return;
+    if (!programsReady()) {
+      frame ??= frames.request(() => {
+        frame = undefined;
+        check();
+      });
+      return;
+    }
+    if (pendingArtwork() === 0) {
+      complete();
+      return;
+    }
+    if (platesShown) return;
+    platesShown = true;
+    showPlates?.();
+  };
+
+  return {
+    /** Every part has its plate, its decal and its marks. */
+    partsBuilt: () => {
+      built = true;
+      check();
+    },
+    /** Something it waits for may have arrived, or changed. */
+    check,
+    cancel: () => {
+      cancelled = true;
+      if (frame !== undefined) frames.cancel(frame);
+      frame = undefined;
+    },
+  };
 };
 
 export type FoundryInitialTopologySettlementStep = {

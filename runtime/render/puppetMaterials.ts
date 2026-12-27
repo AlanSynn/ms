@@ -33,6 +33,8 @@ export const createPuppetMaterials = () => ({
   objectDetail: flat('#334155', 0.82, false),
   /** Hinges and cut rings: the color is in the geometry, so they read the same in every light (DESIGN.md, Hinges). */
   hardware: new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, blending: THREE.NoBlending }),
+  /** Part art differs only in its picture; this one is there so that its shader program can be compiled ahead. */
+  artSample: new THREE.MeshBasicMaterial({ map: new THREE.Texture(), transparent: true }),
   mechBase: lit('#334155'),
   mechDrive: lit('#60a5fa', 0.82),
   mechCoupler: lit('#60a5fa', 0.82),

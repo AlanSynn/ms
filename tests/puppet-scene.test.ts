@@ -2,6 +2,8 @@ import { strict as assert } from 'node:assert';
 
 import * as THREE from 'three';
 
+import { createPuppetSceneSettlement } from '../runtime/render/initialSceneSettlement';
+import { realizeInitialSceneResources } from '../runtime/render/initialSceneResourceUpload';
 import { createPartArtMaterial, disposePartArtMaterial } from '../runtime/render/partArtMaterial';
 import {
   createPathBandMaterial,
@@ -27,6 +29,7 @@ import {
   createPuppetMaterials,
   createSceneObjectMaterial,
 } from '../runtime/render/puppetMaterials';
+import { puppetProgramsReady, requestPuppetPrograms } from '../runtime/render/puppetPrograms';
 import { releasePuppetScene } from '../runtime/render/puppetSceneDisposal';
 import { STACK_COLORS } from '../utils/fabricationStackModel';
 
@@ -43,14 +46,14 @@ for (const link of [materials.mechDrive, materials.mechCoupler, materials.mechOu
 
 // What three compiles a separate shader program for, among the things these materials set. LineBasic counts as its own type.
 const program = (material: THREE.Material) => [material.type, material.side, material.vertexColors,
-  material.transparent === false && material.blending === THREE.NormalBlending].join();
+  Boolean((material as THREE.MeshBasicMaterial).map), material.transparent === false && material.blending === THREE.NormalBlending].join();
 const sceneMaterials = [
   ...Object.values(materials),
   createSceneObjectMaterial('#ff9500', 1),
   createSceneObjectMaterial('#ff9500', 0.4),
   createPathBandMaterial('#7c3aed', { depthTest: true }),
 ];
-assert.equal(new Set(sceneMaterials.map(program)).size, 3, 'plates, flat shapes and hardware each need one program; part art adds the fourth');
+assert.equal(new Set(sceneMaterials.map(program)).size, 4, 'plates, flat shapes, part art and instanced hardware need one program each');
 for (const material of sceneMaterials) {
   assert(!material.transparent || material.side !== THREE.DoubleSide || material.forceSinglePass,
     'three draws a transparent double-sided material twice unless it is told not to');
@@ -148,6 +151,88 @@ assert.deepEqual(released, [], 'building a scene drops nothing');
 prunePuppetGeometry();
 assert.deepEqual(released, ['plate-1', 'plate-2', 'plate-3'], 'a complete scene drops the oldest geometry that nothing draws');
 closePuppetGeometryScene(pathScene);
+
+// Shader programs are asked for before anything is drawn, one sample of each kind.
+const compiled: THREE.Object3D[] = [];
+const shaderScene = new THREE.Scene();
+const waiting = { isReady: () => false, getUniforms: () => { lookups += 1; }, getAttributes: () => {} };
+const linked = { ...waiting, isReady: () => true };
+let lookups = 0;
+const compiler = {
+  compile: (samples: THREE.Object3D, _camera: THREE.Camera, target?: THREE.Scene | null) => {
+    assert.equal(target, shaderScene, 'the programs are made for the lights of the real scene');
+    samples.traverse(object => { if ((object as THREE.Mesh).isMesh) compiled.push(object); });
+    return new Set<THREE.Material>();
+  },
+  info: { programs: [linked, waiting] },
+} as unknown as Parameters<typeof requestPuppetPrograms>[0];
+requestPuppetPrograms(compiler, shaderScene, camera, materials);
+assert.equal(new Set(compiled.map(object => program((object as THREE.Mesh).material as THREE.Material))).size, 4);
+assert(compiled.some(object => (object as THREE.InstancedMesh).isInstancedMesh), 'instanced hardware is a program of its own');
+assert.equal(puppetProgramsReady(compiler), false);
+assert.equal(lookups, 0, 'asking a program that still compiles would block the page');
+(compiler.info as unknown as { programs: unknown[] }).programs = [linked, linked];
+assert.equal(puppetProgramsReady(compiler), true);
+assert.equal(lookups, 2, 'all lookups happen before the first draw');
+
+// A scene under construction shows nothing until its parts and programs are there.
+const settle = (ready: { programs: boolean; artwork: number }, onScreen = false) => {
+  const events: string[] = [];
+  const frames: Array<() => void> = [];
+  const settlement = createPuppetSceneSettlement({
+    programsReady: () => ready.programs,
+    pendingArtwork: () => ready.artwork,
+    showPlates: onScreen ? undefined : () => events.push('plates'),
+    complete: () => events.push('complete'),
+    frames: { request: callback => frames.push(callback), cancel: () => { frames.length = 0; } },
+  });
+  return { events, settlement, nextFrame: () => { frames.splice(0).forEach(run => run()); } };
+};
+const cold = { programs: false, artwork: 2 };
+const coldScene = settle(cold);
+coldScene.settlement.check();
+coldScene.settlement.partsBuilt();
+coldScene.nextFrame();
+assert.deepEqual(coldScene.events, [], 'nothing is drawn while a program compiles');
+cold.programs = true;
+coldScene.nextFrame();
+cold.artwork = 1;
+coldScene.settlement.check();
+assert.deepEqual(coldScene.events, ['plates'], 'the plates show once while artwork opens, not once for every picture');
+cold.artwork = 0;
+coldScene.settlement.check();
+assert.deepEqual(coldScene.events, ['plates', 'complete']);
+const warmScene = settle({ programs: true, artwork: 0 });
+warmScene.settlement.partsBuilt();
+assert.deepEqual(warmScene.events, ['complete'], 'a character that is already known is complete with one draw');
+const editedScene = settle({ programs: true, artwork: 1 }, true);
+editedScene.settlement.partsBuilt();
+assert.deepEqual(editedScene.events, [], 'an edited scene keeps its picture until the new artwork is there');
+const leftScene = settle(cold);
+cold.programs = false;
+leftScene.settlement.partsBuilt();
+leftScene.settlement.cancel();
+cold.programs = true;
+leftScene.nextFrame();
+leftScene.settlement.check();
+assert.deepEqual(leftScene.events, [], 'a scene that was left draws nothing');
+
+// When nothing is hidden, the first real frame uploads everything, so no warm-up frame goes before it.
+const shownRoot = new THREE.Group();
+const offScreen = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial());
+shownRoot.add(offScreen, new THREE.Group());
+shownRoot.children[1].visible = false;
+const submissions: boolean[] = [];
+const untouched = () => { throw new Error('the frame must cover the whole canvas'); };
+realizeInitialSceneResources({
+  renderer: {
+    getScissor: (target: THREE.Vector4) => target, getScissorTest: () => false, setScissor: untouched, setScissorTest: untouched,
+  } as unknown as THREE.WebGLRenderer,
+  roots: [shownRoot],
+  submit: () => { submissions.push(offScreen.frustumCulled); },
+});
+assert.deepEqual(submissions, [false], 'one frame, which also uploads what is outside the view');
+assert.equal(offScreen.frustumCulled, true);
 
 // Leaving a scene: its own pictures, geometry and materials go; what the next step needs stays; the renderer comes last.
 const leaving: string[] = [];
