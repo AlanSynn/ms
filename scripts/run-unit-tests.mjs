@@ -70,6 +70,7 @@ const UNIT_TEST_FILES = [
   'project-file-authority.test.ts',
   'project-import-worker.test.ts',
   'project-working-preview.test.ts',
+  'puppet-scene.test.ts',
   'render-performance-policy.test.ts',
   'renderer-interaction-seams.test.ts',
   'replacement-safeguard.test.ts',
