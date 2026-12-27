@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert';
 
 import * as THREE from 'three';
 
+import { createPartArtMaterial } from '../runtime/render/partArtMaterial';
 import {
   createPathBandMaterial,
   createPathMarkerGeometry,
@@ -9,6 +10,13 @@ import {
   facePathMarkers,
   PATH_MARKER_RADIUS,
 } from '../runtime/render/pathCasing';
+import {
+  cachedPuppetGeometry,
+  closePuppetGeometryScene,
+  isCachedPuppetGeometry,
+  openPuppetGeometryScene,
+  prunePuppetGeometry,
+} from '../runtime/render/puppetGeometryCache';
 import {
   createCutRingGeometry,
   createHingeCoreGeometry,
@@ -18,8 +26,8 @@ import {
 import {
   createPuppetMaterials,
   createSceneObjectMaterial,
-  disposePuppetMaterials,
 } from '../runtime/render/puppetMaterials';
+import { releasePuppetScene } from '../runtime/render/puppetSceneDisposal';
 import { STACK_COLORS } from '../utils/fabricationStackModel';
 
 // The character scene of Character, Path and Project: what it draws with.
@@ -91,8 +99,52 @@ facePathMarkers(marker, camera);
 assert.equal(markerPositions.version, uploaded, 'panning and zooming upload nothing');
 marker.dispose();
 
-const disposed = new Set<THREE.Material>();
-for (const material of Object.values(materials)) material.addEventListener('dispose', () => { disposed.add(material); });
-disposePuppetMaterials(materials);
-assert.equal(disposed.size, Object.values(materials).length, 'leaving the scene releases every material');
-disposePuppetMaterials(null);
+// Cached geometry: a scene never loses what it is about to draw, and a step hands its character to the next one.
+const cachedScene = (count: number, name: string) => {
+  const scene = new THREE.Scene();
+  openPuppetGeometryScene(scene, 2);
+  for (let index = 0; index < count; index += 1) {
+    scene.add(new THREE.Mesh(cachedPuppetGeometry(`${name}-${index}`, () => new THREE.BufferGeometry())));
+  }
+  return scene;
+};
+const released: string[] = [];
+const watch = (key: string) => cachedPuppetGeometry<THREE.BufferGeometry>(key, () => { throw new Error(`${key} left the cache`); })
+  .addEventListener('dispose', () => { released.push(key); });
+const characterScene = cachedScene(4, 'plate');
+for (let index = 0; index < 4; index += 1) watch(`plate-${index}`);
+prunePuppetGeometry();
+assert.deepEqual(released, [], 'more parts than the limit all stay while they are drawn');
+closePuppetGeometryScene(characterScene);
+assert.deepEqual(released, [], 'the next step finds the same character ready');
+const pathScene = cachedScene(1, 'plate');
+const added = cachedPuppetGeometry('new-part', () => new THREE.BufferGeometry());
+assert(isCachedPuppetGeometry(added) && !isCachedPuppetGeometry(new THREE.BufferGeometry()));
+assert.deepEqual(released, [], 'building a scene drops nothing');
+prunePuppetGeometry();
+assert.deepEqual(released, ['plate-1', 'plate-2', 'plate-3'], 'a complete scene drops the oldest geometry that nothing draws');
+closePuppetGeometryScene(pathScene);
+
+// Leaving a scene: its own pictures, geometry and materials go; what the next step needs stays; the renderer comes last.
+const leaving: string[] = [];
+const note = (name: string, target: { addEventListener: (type: 'dispose', listener: () => void) => void }) =>
+  target.addEventListener('dispose', () => { leaving.push(name); });
+const leftBehind = new THREE.Scene();
+openPuppetGeometryScene(leftBehind, 0);
+const decal = createPartArtMaterial({ id: 'arm', fillColor: '#ff9500', opacity: 1 } as Parameters<typeof createPartArtMaterial>[0], () => {});
+const ownGeometry = new THREE.BufferGeometry();
+const keptGeometry = cachedPuppetGeometry('kept', () => new THREE.BufferGeometry());
+leftBehind.add(new THREE.Mesh(keptGeometry, decal), new THREE.LineSegments(ownGeometry, materials.grid));
+note('decal', decal);
+note('own geometry', ownGeometry);
+note('cached geometry', keptGeometry);
+note('material kit', materials.grid);
+const kit = new Set<THREE.Material>();
+for (const material of Object.values(materials)) material.addEventListener('dispose', () => { kit.add(material); });
+releasePuppetScene({
+  scene: leftBehind,
+  materials,
+  lease: { keepPrograms: () => { leaving.push('keep programs'); }, release: () => { leaving.push('release renderer'); } },
+});
+assert.deepEqual(leaving, ['keep programs', 'decal', 'own geometry', 'material kit', 'release renderer']);
+assert.equal(kit.size, Object.values(materials).length, 'every material of the kit is released');

@@ -47,18 +47,21 @@ import {
   updatePartArtMaterial,
 } from '../runtime/render/partArtMaterial';
 import { artworkSurfaceFrame, artworkSurfaceFrameKey, collectArtworkSurfaceState, mapArtworkSurfaceUvs, retainArtworkGroup } from '../runtime/render/artworkSurface';
-import { disposePuppetObjectGraph } from '../runtime/render/puppetSceneDisposal';
+import { disposePuppetObjectGraph, releasePuppetScene } from '../runtime/render/puppetSceneDisposal';
+import {
+  cachedPuppetGeometry as cachedGeometry,
+  isCachedPuppetGeometry,
+  openPuppetGeometryScene,
+  prunePuppetGeometry,
+} from '../runtime/render/puppetGeometryCache';
 import { warmPartTopologyPipeline } from '../runtime/render/warmPartTopology';
 import { characterFabricationHoles } from '../utils/characterFabricationHoles';
 import { sceneObjectOutline } from '../utils/artworkTargets';
 import {
   acquireSharedWebGLRenderer,
-  cachedThreeResource,
   clearThreeGroup,
-  collectThreeObjectResourceUsage,
   disposeMarkedThreeMaterials,
   disposeThreeObjectGraph,
-  pruneUnusedThreeResourceCache,
   rendererEffectivePixelRatio,
   resizeRendererToPerformancePolicy,
 } from '../utils/threeResourceKit';
@@ -99,7 +102,6 @@ import {
   createPuppetLights,
   createPuppetMaterials,
   createSceneObjectMaterial,
-  disposePuppetMaterials,
   type PuppetMaterialKit,
 } from '../runtime/render/puppetMaterials';
 import { recordViewerDragDistance } from '../runtime/render/viewerDragDistance';
@@ -217,41 +219,6 @@ const orbitPosition = (yaw: number, pitch: number): [number, number, number] => 
 
 const clampOrbitPitch = (pitch: number) => Math.max(-68, Math.min(78, pitch));
 
-const sharedGeometryCache = new Map<string, THREE.BufferGeometry>();
-const activePuppetScenes = new Map<THREE.Scene, number>();
-let sharedGeometryCacheRevision = 0;
-
-const pruneSharedGeometryCache = (idleRetentionLimit = 0) => {
-  const used = new Set<THREE.BufferGeometry>();
-  activePuppetScenes.forEach((_limit, scene) => {
-    collectThreeObjectResourceUsage(scene).geometries.forEach((geometry) =>
-      used.add(geometry),
-    );
-  });
-  const configuredLimit = Math.max(
-    0,
-    ...activePuppetScenes.values(),
-  );
-  pruneUnusedThreeResourceCache(
-    sharedGeometryCache,
-    used,
-    Math.max(configuredLimit, idleRetentionLimit),
-  );
-};
-
-const cachedGeometry = <T extends THREE.BufferGeometry>(key: string, factory: () => T): T => {
-  const existing = sharedGeometryCache.get(key);
-  if (existing) return existing as T;
-  const geometry = cachedThreeResource(
-    sharedGeometryCache,
-    key,
-    factory,
-    'sharedFabricationGeometry',
-  );
-  sharedGeometryCacheRevision += 1;
-  return geometry;
-};
-
 const geometryKeyNumber = (value: number) => Number.isFinite(value) ? value.toFixed(3) : 'nan';
 
 // Flat materials use neither normals nor texture coordinates, so nothing uploads them.
@@ -269,7 +236,7 @@ const attachCachedEdges = (mesh: THREE.Mesh, geometry: THREE.BufferGeometry, edg
 const disposeObject = (object: THREE.Object3D, disposeMaterials = false) =>
   disposeThreeObjectGraph(object, {
     disposeMaterials,
-    keepGeometry: geometry => Boolean(geometry.userData?.sharedFabricationGeometry)
+    keepGeometry: isCachedPuppetGeometry
   });
 
 const disposeOwnedMaterials = (object: THREE.Object3D) =>
@@ -810,7 +777,6 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   const mechanismRefs = useRef<Map<string, MechanismVisual>>(new Map());
   const pathGestureDraftVisualRef = useRef<ThreePathGestureDraftVisual | null>(null);
   const pathMarkerGeometryRef = useRef<THREE.BufferGeometry | null>(null);
-  const prunedGeometryRevisionRef = useRef(-1);
   const renderFrameRef = useRef<number | undefined>(undefined);
   const renderContinuousRef = useRef(false);
   const renderSubmissionCountRef = useRef(0);
@@ -1179,10 +1145,6 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     const camera = cameraRef.current;
     const renderer = rendererRef.current;
     if (!scene || !camera || !renderer) return;
-    if (prunedGeometryRevisionRef.current !== sharedGeometryCacheRevision) {
-      pruneSharedGeometryCache();
-      prunedGeometryRevisionRef.current = sharedGeometryCacheRevision;
-    }
     renderer.render(scene, camera);
     if (trackSubmissionInterval && renderPolicy.preset === 'high') {
       highResolutionSessionController.recordSubmission(performance.now());
@@ -1306,10 +1268,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       renderer.render(scene, camera);
     });
     rootsRef.current = { root, staticLayer, partsLayer, objectsLayer, skeletonLayer, pathsLayer, mechanismsLayer };
-    activePuppetScenes.set(
-      scene,
-      renderPolicy.repeatedGeometry.maxGeometryCacheEntries,
-    );
+    openPuppetGeometryScene(scene, renderPolicy.repeatedGeometry.maxGeometryCacheEntries);
     setRendererStatus('webgl');
 
     const resize = () => {
@@ -1352,7 +1311,6 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     });
 
     return () => {
-      rendererLease.keepPrograms();
       publishInitialSceneReady(false);
       unregisterCapture();
       ro.disconnect();
@@ -1363,17 +1321,11 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
         window.cancelAnimationFrame(renderFrameRef.current);
         renderFrameRef.current = undefined;
       }
-      disposePuppetObjectGraph(scene);
-      activePuppetScenes.delete(scene);
-      pruneSharedGeometryCache(
-        renderPolicy.repeatedGeometry.maxGeometryCacheEntries,
-      );
-      pathMarkerGeometry.dispose();
-      disposePuppetMaterials(materialsRef.current);
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
       if (renderer.domElement.parentElement === host) host.removeChild(renderer.domElement);
-      rendererLease.release();
+      pathMarkerGeometry.dispose();
+      releasePuppetScene({ scene, materials, lease: rendererLease });
       materialsRef.current = null;
       rendererRef.current = null;
       sceneRef.current = null;
@@ -1499,6 +1451,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
         ],
         submit: () => submitScene(false),
       });
+      prunePuppetGeometry();
       if (E2E_DIAGNOSTICS && stateRef.current) {
         stateRef.current.dataset.threeInitialSceneResourceUpload = 'complete';
       }

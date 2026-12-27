@@ -2591,7 +2591,7 @@ const threeResourceKit = read("utils/threeResourceKit.ts");
 assert(threeResourceKit.includes("acquireSharedWebGLRenderer") && threeResourceKit.includes("renderer.renderLists.dispose()"));
 assert(foundry.includes("acquireSharedWebGLRenderer") && foundry.includes("rendererLease.release()"));
 const puppet = read("components/ThreePuppetPreview.tsx");
-assert(puppet.includes("acquireSharedWebGLRenderer") && puppet.includes("rendererLease.release()"));
+assert(puppet.includes("acquireSharedWebGLRenderer") && puppet.includes("releasePuppetScene({"), "the character viewer shares the renderer; puppet-scene.test.ts runs what it does when it leaves");
 assert(
   puppet.includes("data-testid={testId}") &&
     puppet.includes("data-three-renderer-status={rendererStatus}") &&

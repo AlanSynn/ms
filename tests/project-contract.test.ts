@@ -2912,7 +2912,6 @@ const blueprintDetailPanelText = readFileSync(join(process.cwd(), 'components', 
 const assemblyPlaybackText = readFileSync(join(process.cwd(), 'utils', 'assemblyPlayback.ts'), 'utf8');
 const threePreviewText = readFileSync(join(process.cwd(), 'components', 'ThreePuppetPreview.tsx'), 'utf8');
 const partArtMaterialText = readFileSync(join(process.cwd(), 'runtime', 'render', 'partArtMaterial.ts'), 'utf8');
-const puppetSceneDisposalText = readFileSync(join(process.cwd(), 'runtime', 'render', 'puppetSceneDisposal.ts'), 'utf8');
 const puppetPartTopologyText = readFileSync(join(process.cwd(), 'runtime', 'render', 'puppetPartTopology.ts'), 'utf8');
 const exporterText = readFileSync(join(process.cwd(), 'utils', 'exporter.ts'), 'utf8');
 const physicsSessionText = readFileSync(join(process.cwd(), 'utils', 'physicsSession.ts'), 'utf8');
@@ -3603,7 +3602,6 @@ assert(assemblySceneFrameComponentText.includes('data-testid="assembly-readonly-
 assert(!assemblyWorkbenchText.includes('Build module</text>') && !assemblyWorkbenchText.includes('Moving refs</text>'), 'assembly canvas avoids long overlay labels; details stay in inspector/metadata');
 assert(threePreviewText.includes('fabricationGearProfileForPitchRadius'), '3D foundry gear rendering uses shared fabrication gear geometry');
 assert(threePreviewText.includes('FABRICATION_LINKAGE_WIDTH_3D') && threePreviewText.includes('FABRICATION_HOLE_RADIUS_3D'), '3D puppet mechanism links use centralized fabrication linkage and hole dimensions');
-assert(threePreviewText.includes('sharedGeometryCache') && threePreviewText.includes('sharedFabricationGeometry'), '3D puppet preview caches fabrication geometry instead of rebuilding primitive meshes every frame');
 assert(threeResourceKitText.includes('export const cachedThreeResource') && threeResourceKitText.includes('export const disposeThreeObjectGraph') && threeResourceKitText.includes('export const resizeRendererToPerformancePolicy'), '3D previews share Three resource cache/disposal/atomic-resize helpers instead of duplicating renderer plumbing');
 assert(
   threeResourceKitText.includes('SHARED_RENDERER_IDLE_PIXEL_BUDGET = RENDER_VIEWPORT_PIXEL_BUDGET') &&
@@ -3969,7 +3967,7 @@ assert(foundryThreeObjectPoolText.includes('class FoundryThreeObjectPool') && fo
 assert(foundryThreeObjectPoolText.includes('maxRetainedEntries') && foundryThreeObjectPoolText.includes('trimUnusedEntries') && threeFoundryPreviewText.includes('renderPolicy.repeatedGeometry.maxPoolEntries') && foundryAssemblySceneOverlayText.includes('resourcePolicy.maxPoolEntries'), 'performance policy bounds retained Foundry and Assembly pool high-water entries');
 assert(foundry3dText.includes('geometryCacheRef') && foundry3dText.includes('materialCacheRef'), 'Foundry caches reusable Three geometry/material resources during playback');
 assert(foundry3dText.includes('foundryCached') && foundry3dText.includes('data-three-geometry-cache-size'), 'Foundry tags cached resources and exposes cache size for browser perf tests');
-assert(threeResourceKitText.includes('pruneUnusedThreeResourceCache') && threeFoundryPreviewText.includes('maxGeometryCacheEntries') && threeFoundryPreviewText.includes('maxMaterialCacheEntries') && foundryAssemblySceneOverlayText.includes('pruneOverlayResourceCaches') && threePreviewText.includes('pruneSharedGeometryCache'), 'Foundry, Assembly, and puppet renderers prune unused resources against the selected preset budgets');
+assert(threeResourceKitText.includes('pruneUnusedThreeResourceCache') && threeFoundryPreviewText.includes('maxGeometryCacheEntries') && threeFoundryPreviewText.includes('maxMaterialCacheEntries') && foundryAssemblySceneOverlayText.includes('pruneOverlayResourceCaches'), 'Foundry and Assembly renderers prune unused resources against the selected preset budgets');
 assert(foundryThreePrimitivesText.includes('objectPool.acquire(\n      "path"') && foundryThreePrimitivesText.includes('position.setXYZ') && foundryThreePrimitivesText.includes('position.needsUpdate = true'), 'Foundry path/trail lines retain BufferGeometry and update position attributes in place');
 assert(mechanismPreviewText.includes('sweepBounds') && foundry3dText.includes('data-three-fit-bounds=\"phase-invariant-sweep\"'), 'Foundry fitting bounds are sampled in the shared preview utility instead of jittering per animation frame');
 assert(foundry3dText.includes('data-three-static-grid-mode=\"persistent-scene-layer\"'), 'Foundry grid and plane live in a persistent scene layer, not the per-frame dynamic group');
@@ -4074,23 +4072,6 @@ assert(threePreviewText.includes('diffPuppetPartTopologies') && threePreviewText
 assert(threePreviewText.includes('new THREE.ShapeGeometry(shape)'), '3D puppet artwork decals are clipped to fabrication part outlines');
 assert(threePreviewText.includes('part-art-decal'), '3D puppet preview names surface decal meshes for browser inspection');
 assert(threePreviewText.includes('cut-hole-ring'), '3D puppet preview draws raised joint-hole rings on part surfaces');
-const puppetUnmountDisposalIndex = threePreviewText.indexOf('disposePuppetObjectGraph(scene);');
-const puppetUnmountSceneReleaseIndex = threePreviewText.indexOf('activePuppetScenes.delete(scene);', puppetUnmountDisposalIndex);
-const puppetUnmountCachePruneIndex = threePreviewText.indexOf('pruneSharedGeometryCache(', puppetUnmountSceneReleaseIndex);
-const puppetUnmountKitDisposalIndex = threePreviewText.indexOf('disposePuppetMaterials(materialsRef.current);', puppetUnmountCachePruneIndex);
-const puppetUnmountRendererReleaseIndex = threePreviewText.indexOf('rendererLease.release();', puppetUnmountKitDisposalIndex);
-assert(
-  puppetUnmountDisposalIndex >= 0 &&
-    !threePreviewText.includes('disposeOwnedMaterials(scene);') &&
-    puppetSceneDisposalText.includes('disposeThreeObjectGraph(object') &&
-    puppetSceneDisposalText.includes('geometry.userData.sharedFabricationGeometry === true') &&
-    puppetSceneDisposalText.includes('disposePartArtMaterial(material)') &&
-    puppetUnmountSceneReleaseIndex > puppetUnmountDisposalIndex &&
-    puppetUnmountCachePruneIndex > puppetUnmountSceneReleaseIndex &&
-    puppetUnmountKitDisposalIndex > puppetUnmountCachePruneIndex &&
-    puppetUnmountRendererReleaseIndex > puppetUnmountKitDisposalIndex,
-  '3D Puppet unmount disposes owned decals and private geometry in one graph traversal before cache pruning, material-kit disposal, and renderer release',
-);
 assert(indexText.includes('id="boot-loader"') && indexText.includes('aria-label="Loading MotionCraft"') && indexText.includes('boot-word') && indexText.includes('boot-version') && indexText.includes('Opening workspace'), 'startup uses one static logo/wordmark/version boot loader before the async workspace mounts');
 assert(indexText.includes('src-tauri/icons/icon.png'), 'startup boot loader uses the 256px MotionCraft delivery icon');
 assert(indexText.includes('#boot-loader .boot-word') && indexText.includes('max-width: calc(100vw - 2rem)') && indexText.includes('white-space: nowrap'), 'startup wordmark is viewport-constrained instead of clipped');

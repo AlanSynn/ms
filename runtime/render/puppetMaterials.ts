@@ -78,7 +78,5 @@ export const createSceneObjectMaterial = (color: string, opacity: number) => {
   return material;
 };
 
-export const disposePuppetMaterials = (materials: PuppetMaterialKit | null) => {
-  if (!materials) return;
+export const disposePuppetMaterials = (materials: PuppetMaterialKit) =>
   Object.values(materials).forEach(material => material.dispose());
-};
