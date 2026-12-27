@@ -2,11 +2,24 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { releaseImageUrl, type ReleaseHighlight, type ReleaseNote } from '../../utils/releaseNotes';
 import type { FeatureId } from '../../utils/featureDestinations';
 
-const NoteImage = ({ path, size: [width, height], alt }: NonNullable<ReleaseHighlight['image']>) => {
-  const [failed, setFailed] = useState(false);
-  return failed ? <p className="support-muted" role="img" aria-label={alt}>{alt}</p>
-    : <img className="release-note-image" loading="lazy" decoding="async" width={width} height={height} src={releaseImageUrl(path, import.meta.env.BASE_URL)}
-      alt={alt} onError={() => setFailed(true)} />;
+/** Asks for the picture shortly before it comes into view. On a slow connection `loading="lazy"` begins 2,500px ahead, which is most of the history. */
+const NoteImage = ({ path, size: [width, height], alt, scrollRoot }: NonNullable<ReleaseHighlight['image']> & { scrollRoot: RefObject<HTMLDivElement | null> }) => {
+  const [state, setState] = useState<'away' | 'near' | 'failed'>('away');
+  const place = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!place.current) return;
+    const observer = new IntersectionObserver(changes => {
+      if (!changes.some(change => change.isIntersecting)) return;
+      observer.disconnect();
+      setState('near');
+    }, { root: scrollRoot.current, rootMargin: '200px 0px' });
+    observer.observe(place.current);
+    return () => observer.disconnect();
+  }, [scrollRoot]);
+  if (state === 'failed') return <p className="support-muted" role="img" aria-label={alt}>{alt}</p>;
+  if (state === 'near') return <img className="release-note-image" decoding="async" width={width} height={height}
+    src={releaseImageUrl(path, import.meta.env.BASE_URL)} alt={alt} onError={() => setState('failed')} />;
+  return <div ref={place} className="release-note-image" role="img" aria-label={alt}><div style={{ aspectRatio: `${width} / ${height}` }} /></div>;
 };
 
 const ReleaseEntry = ({ entry, scrollRoot, onRendered, onReveal, startup }: {
@@ -37,7 +50,7 @@ const ReleaseEntry = ({ entry, scrollRoot, onRendered, onReveal, startup }: {
       {entry.highlights.map(highlight => <article key={highlight.title}>
         <h5>{highlight.title}</h5>
         <p>{highlight.text}</p>
-        {highlight.image && <NoteImage {...highlight.image} />}
+        {highlight.image && <NoteImage {...highlight.image} scrollRoot={scrollRoot} />}
         {!startup && highlight.destination && <button className="btn-secondary"
           onClick={() => onReveal(highlight.destination!)}
           aria-label={'Show me: ' + highlight.title}>Show me</button>}
