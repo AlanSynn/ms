@@ -6,7 +6,7 @@ import React, {
   useState,
 } from "react";
 import * as THREE from "three";
-import { createPartArtMaterial, updatePartArtMaterial } from "../../../runtime/render/partArtMaterial";
+import { countPendingArtwork, createPartArtMaterial, updatePartArtMaterial } from "../../../runtime/render/partArtMaterial";
 import {
   artworkSurfaceFrame, artworkSurfaceFrameKey, collectArtworkSurfaceState, mapArtworkSurfaceUvs,
   retainArtworkGroup, type ArtworkSurfaceOwner,
@@ -65,11 +65,11 @@ import type { MechanismPreviewSimulation } from "../../../utils/mechanismPreview
 import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
 import { subscribeCadencedPlaybackSampler } from "../../../runtime/playback/cadencedPlaybackSampler";
 import { scheduleIncrementalTopologyBuild } from "../../../runtime/render/incrementalTopologyBuild";
+import { puppetProgramsReady } from "../../../runtime/render/puppetPrograms";
 import {
   createKeyedInitialTopologySettlement,
-  foundryInitialShaderSettlementSteps,
+  createSceneSettlement,
   foundryInitialTopologySettlementSteps,
-  type FoundryInitialShaderSettlementStep,
   type FoundryInitialTopologySettlementStep,
   type KeyedInitialTopologySettlement,
 } from "../../../runtime/render/initialSceneSettlement";
@@ -929,7 +929,6 @@ export const ThreeFoundryPreview = ({
   const assemblySceneFrameRef = useRef<FoundryAssemblySceneFrame | undefined>(assemblySceneFrame);
   const renderDynamicRef = useRef<((frame: FoundryRenderFrame) => void) | null>(null);
   const renderCameraRef = useRef<((view: FoundryCamera) => void) | null>(null);
-  const loadedArtFrameRef = useRef<number | null>(null);
   const playbackSampleRef = useRef(playback?.sample);
   const renderSubmissionCountRef = useRef(0);
   const effectiveDprRef = useRef(renderPolicy.pixelRatioCap);
@@ -939,7 +938,9 @@ export const ThreeFoundryPreview = ({
   const adaptiveTopologyOwnerRef = useRef<object>({});
   const adaptiveInitialSettlementOwnerRef = useRef<object>({});
   const renderPolicyPresetRef = useRef(renderPolicy.preset);
-  const initialShaderSettlementActiveRef = useRef(false);
+  /** Nothing is drawn before the first whole scene. */
+  const sceneBuiltRef = useRef(false);
+  const sceneSettlementRef = useRef<ReturnType<typeof createSceneSettlement> | null>(null);
   const initialTopologyCompleteRef = useRef(false);
   const completedInitialTopologyKeyRef = useRef<string | null>(null);
   const stackLayoutRef = useRef<FoundryStackLayout | null>(null);
@@ -1011,7 +1012,6 @@ export const ThreeFoundryPreview = ({
         scheduleIncrementalTopologyBuild(steps, visit, {
           maxItemsPerFrame: steps.length,
           frameBudgetMs: TOPOLOGY_FRAME_BUDGET_MS,
-          onBatchComplete: () => renderCameraRef.current?.(cameraStateRef.current),
           onComplete: complete,
         }),
       onStart: () => {
@@ -1038,7 +1038,7 @@ export const ThreeFoundryPreview = ({
           adaptiveInitialSettlementOwnerRef.current,
           false,
         );
-        publishInitialTopologyReady(true);
+        if (sceneBuiltRef.current) publishInitialTopologyReady(true);
         publishInitialTopologyTransitionDiagnostics();
       },
       onCancel: () => {
@@ -1177,19 +1177,11 @@ export const ThreeFoundryPreview = ({
     };
   }, [showForces]);
 
-  const renderCamera = (
-    view: FoundryCamera,
-    continuous = false,
-    allowInitialShaderSettlement = false,
-  ) => {
-    if (
-      initialShaderSettlementActiveRef.current &&
-      !allowInitialShaderSettlement
-    ) return;
+  const renderCamera = (view: FoundryCamera, continuous = false) => {
     const scene = sceneRef.current;
     const renderer = rendererRef.current;
     const cam = cameraRef.current;
-    if (!scene || !renderer || !cam) return;
+    if (!scene || !renderer || !cam || !sceneBuiltRef.current) return;
     cam.position.copy(foundryCameraPosition(view));
     cam.lookAt(foundryCameraTarget(view));
     cam.far = Math.max(100, cam.position.distanceTo(foundryCameraTarget(view)) * 3);
@@ -1451,10 +1443,7 @@ export const ThreeFoundryPreview = ({
     if (!host) return;
     cancelInitialTopologySettlement();
     publishInitialTopologyReady(false);
-    initialShaderSettlementActiveRef.current = true;
-    setRendererStatus("pending");
-    let cancelInitialShaderSettlement: () => void = () => undefined;
-    let restartInitialShaderSettlement: () => void = () => undefined;
+    sceneBuiltRef.current = false;
     let rendererLease;
     try {
       rendererLease = acquireSharedWebGLRenderer({
@@ -1462,7 +1451,6 @@ export const ThreeFoundryPreview = ({
         alpha: true,
       });
     } catch (error) {
-      initialShaderSettlementActiveRef.current = false;
       console.warn("ThreeFoundryPreview WebGL unavailable", error);
       setRendererStatus("unavailable");
       return;
@@ -1472,16 +1460,14 @@ export const ThreeFoundryPreview = ({
     if (E2E_DIAGNOSTICS) renderer.domElement.dataset.testid = "foundry-three-canvas";
     const handleContextLost = (event: Event) => {
       event.preventDefault();
-      cancelInitialShaderSettlement();
-      initialShaderSettlementActiveRef.current = true;
       setRendererStatus("restoring");
       if (renderPolicy.preset === "high") {
         highResolutionSessionController.recordContextLoss();
       }
     };
     const handleContextRestored = () => {
+      setRendererStatus("webgl");
       rendererResizeRef.current?.();
-      restartInitialShaderSettlement();
     };
     renderer.domElement.addEventListener("webglcontextlost", handleContextLost);
     renderer.domElement.addEventListener("webglcontextrestored", handleContextRestored);
@@ -1499,18 +1485,14 @@ export const ThreeFoundryPreview = ({
     const grid = new THREE.GridHelper(24, 24, "#c7d2fe", "#e2e8f0");
     grid.rotation.x = Math.PI / 2;
     grid.position.z = -0.9;
-    grid.visible = false;
     staticRoot.add(grid);
+    // White at 72% over the background, as one solid color: this surface fills the view, and blending it takes up to a
+    // quarter of a picture's time on a computer without a graphics chip.
     const plane = new THREE.Mesh(
-      new THREE.PlaneGeometry(26, 16),
-      new THREE.MeshLambertMaterial({
-        color: "#ffffff",
-        transparent: true,
-        opacity: 0.72,
-      }),
+      new THREE.PlaneGeometry(26, 16).deleteAttribute("normal"),
+      createPathBandMaterial("#fefefe", { depthTest: true }),
     );
     plane.position.z = -0.94;
-    plane.visible = false;
     staticRoot.add(plane);
     scene.add(staticRoot);
     sceneRef.current = scene;
@@ -1520,6 +1502,21 @@ export const ThreeFoundryPreview = ({
       if (renderer.getContext().isContextLost()) throw new Error('Scene unavailable');
       renderer.render(scene, cam);
     });
+    const show = () => {
+      sceneBuiltRef.current = true;
+      renderCameraRef.current?.(cameraStateRef.current);
+    };
+    const settlement = createSceneSettlement({
+      programsReady: () => puppetProgramsReady(renderer),
+      pendingArtwork: () => countPendingArtwork(scene),
+      showPlates: show,
+      complete: () => {
+        show();
+        if (!initialTopologySettlementController.isActive()) publishInitialTopologyReady(true);
+      },
+    });
+    sceneSettlementRef.current = settlement;
+    let drawnSize = "";
     const resize = () => {
       const width = Math.max(1, host.clientWidth);
       const height = Math.max(1, host.clientHeight);
@@ -1557,6 +1554,9 @@ export const ThreeFoundryPreview = ({
       }
       cam.aspect = width / height;
       cam.updateProjectionMatrix();
+      const size = `${width}x${height}@${effectiveDpr}`;
+      if (size === drawnSize) return;
+      drawnSize = size;
       renderCamera(cameraStateRef.current);
     };
     rendererResizeRef.current = resize;
@@ -1567,46 +1567,13 @@ export const ThreeFoundryPreview = ({
     const ro = new ResizeObserver(resize);
     ro.observe(host);
     window.addEventListener("resize", resize);
-    const shaderSettlementSteps = foundryInitialShaderSettlementSteps();
-    const renderShaderSettlementStep = (
-      step: FoundryInitialShaderSettlementStep,
-    ) => {
-      grid.visible = step.gridLines;
-      plane.visible = step.workSurface;
-      renderCamera(cameraStateRef.current, false, true);
-    };
-    restartInitialShaderSettlement = () => {
-      cancelInitialShaderSettlement();
-      initialShaderSettlementActiveRef.current = true;
-      grid.visible = false;
-      plane.visible = false;
-      const [firstShaderFamily, ...remainingShaderFamilies] =
-        shaderSettlementSteps;
-      if (!firstShaderFamily) return;
-      renderShaderSettlementStep(firstShaderFamily);
-      if (renderer.getContext().isContextLost()) return;
-      cancelInitialShaderSettlement = scheduleIncrementalTopologyBuild(
-        remainingShaderFamilies,
-        renderShaderSettlementStep,
-        {
-          maxItemsPerFrame: 1,
-          frameBudgetMs: 4,
-          onComplete: () => {
-            if (renderer.getContext().isContextLost()) return;
-            initialShaderSettlementActiveRef.current = false;
-            setRendererStatus("webgl");
-          },
-        },
-      );
-    };
-    restartInitialShaderSettlement();
+    setRendererStatus("webgl");
+    renderDynamicScene({ simulation, automataContext, assemblySceneFrame });
     return () => {
       rendererLease.keepPrograms();
-      cancelInitialShaderSettlement();
-      if (loadedArtFrameRef.current !== null) cancelAnimationFrame(loadedArtFrameRef.current);
-      loadedArtFrameRef.current = null;
+      settlement.cancel();
+      sceneSettlementRef.current = null;
       unregisterCapture();
-      initialShaderSettlementActiveRef.current = false;
       ro.disconnect();
       unsubscribeAdaptive();
       cancelInitialTopologySettlement();
@@ -1620,7 +1587,6 @@ export const ThreeFoundryPreview = ({
       sceneRef.current = null;
       rendererRef.current = null;
       cameraRef.current = null;
-      renderDynamicRef.current = null;
       const dynamicRoot = scene.getObjectByName("foundry-dynamic");
       if (dynamicRoot instanceof THREE.Group)
         disposeFoundryAssemblyOverlayRuntime(dynamicRoot);
@@ -1710,7 +1676,6 @@ export const ThreeFoundryPreview = ({
   };
 
   const renderDynamicScene = (frame: FoundryRenderFrame) => {
-    if (initialShaderSettlementActiveRef.current) return;
     const { simulation } = frame;
     const initialTopologySettlement = frame.initialTopologySettlement;
     const measureSubmissionInterval = shouldRecordAdaptiveSubmission(
@@ -1801,7 +1766,6 @@ export const ThreeFoundryPreview = ({
     } else if (
       !initialTopologySettlement &&
       (initialTopologySettlementController.isActive() ||
-        !initialTopologyCompleteRef.current ||
         completedInitialTopologyKeyRef.current !== initialTopologyKey)
     ) {
       initialTopologySettlementController.update(
@@ -1826,6 +1790,7 @@ export const ThreeFoundryPreview = ({
       const automataLayer = root.getObjectByName("foundry-automata-context");
       if (automataLayer) automataLayer.visible = false;
       pruneFoundryResourceCaches(root);
+      sceneBuiltRef.current = true;
       renderCamera(cameraStateRef.current, measureSubmissionInterval);
       if (E2E_DIAGNOSTICS && stateRef.current) {
         stateRef.current.dataset.threeDynamicBuildCount = String(
@@ -1856,8 +1821,6 @@ export const ThreeFoundryPreview = ({
       curveSegments: renderPolicy.partTopology.curveSegments,
       deferBarTopologyChanges: activeDeferMechanismTopology,
     });
-    const includeCanonicalSceneContexts =
-      !initialTopologySettlement || initialTopologySettlement.complete;
     renderFoundryDynamicLayers({
       mechanism: activeMechanism,
       simulation,
@@ -1876,17 +1839,16 @@ export const ThreeFoundryPreview = ({
       gearCenters: frameGearCenters,
       gearUsesMeshPhases,
       gearOutputRatioForDisplay,
-      assemblySceneFrame: includeCanonicalSceneContexts
-        ? activeAssemblySceneFrame
-        : undefined,
+      assemblySceneFrame: activeAssemblySceneFrame,
       initialTopologySettlement,
     });
     objectPool.endFrame();
+    // While the mechanism is built over several frames, only the last step is a whole scene: the steps before it are not
+    // drawn, and leave the character as it was.
+    if (initialTopologySettlement && !initialTopologySettlement.complete) return;
     const assemblyTopologyChanged = renderFoundryAssemblySceneOverlay({
       root,
-      frame: includeCanonicalSceneContexts
-        ? activeAssemblySceneFrame
-        : undefined,
+      frame: activeAssemblySceneFrame,
       mechanism: activeMechanism,
       simulation,
       kit,
@@ -1898,21 +1860,11 @@ export const ThreeFoundryPreview = ({
     });
     const automataTopologyChanged = renderFoundryAutomataContext({
       root,
-      context: includeCanonicalSceneContexts
-        ? activeAutomataContext
-        : undefined,
-      assemblySceneFrame: includeCanonicalSceneContexts
-        ? activeAssemblySceneFrame
-        : undefined,
+      context: activeAutomataContext,
+      assemblySceneFrame: activeAssemblySceneFrame,
       geometryCache: geometryCacheRef.current,
       materialCache: materialCacheRef.current,
-      // The pictures of a character arrive together: draw once for all that came since the last frame.
-      onLoaded: () => {
-        loadedArtFrameRef.current ??= requestAnimationFrame(() => {
-          loadedArtFrameRef.current = null;
-          renderCameraRef.current?.(cameraStateRef.current);
-        });
-      },
+      onLoaded: () => sceneSettlementRef.current?.check(),
       baseZ: stack.topZ + 0.16,
       maxPathLinePoints: renderPolicy.interactiveDetail.maxPathLinePoints,
       partTopology: renderPolicy.partTopology,
@@ -1923,7 +1875,7 @@ export const ThreeFoundryPreview = ({
     // Foundry has no character context: its Fit frames the mechanism and its path lines.
     const fitsMechanism = requestedFit?.scope === "mechanism";
     if (requestedFit && requestedFit !== completedCameraFitRef.current &&
-        includeCanonicalSceneContexts && (fitsMechanism || activeAutomataContext?.showCharacter)) {
+        (fitsMechanism || activeAutomataContext?.showCharacter)) {
       const content = fitsMechanism ? root : root.getObjectByName("foundry-automata-context");
       const contentBounds = content ? visibleObjectBounds(content) : new THREE.Box3();
       const bounds = requestedFit.scope === "scene" || contentBounds.isEmpty()
@@ -1938,8 +1890,10 @@ export const ThreeFoundryPreview = ({
       }
       if (!bounds.isEmpty()) {
         completedCameraFitRef.current = requestedFit;
-        onCameraFitRef.current?.(fitWorkingPreviewCamera(cameraStateRef.current, bounds, cam.aspect,
-          hostRef.current ? workingPreviewFrame(hostRef.current) : undefined));
+        // The picture below shows it already, before the same camera comes back from the owner of the view.
+        cameraStateRef.current = fitWorkingPreviewCamera(cameraStateRef.current, bounds, cam.aspect,
+          hostRef.current ? workingPreviewFrame(hostRef.current) : undefined);
+        onCameraFitRef.current?.(cameraStateRef.current);
       }
     }
 
@@ -2126,8 +2080,8 @@ export const ThreeFoundryPreview = ({
       );
     }
     try {
-      // The settlement draws once after each batch of steps.
-      if (!initialTopologySettlement) renderCamera(cameraStateRef.current, measureSubmissionInterval);
+      if (sceneBuiltRef.current) renderCamera(cameraStateRef.current, measureSubmissionInterval);
+      else sceneSettlementRef.current?.partsBuilt();
     } finally {
       if (topologyChanged && renderPolicy.preset === "high") {
         highResolutionSessionController.setTopologyBuildActive(
@@ -2157,7 +2111,7 @@ export const ThreeFoundryPreview = ({
       automataContext,
       assemblySceneFrame,
     };
-    if (initialTopologySettlementController.isActive()) {
+    if (initialTopologySettlementController.isActive() || !sceneBuiltRef.current) {
       renderDynamicRef.current?.(nextFrame);
       return;
     }

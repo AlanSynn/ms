@@ -39,6 +39,8 @@ test('slow High preview suggests Fast, and Use Fast switches only when chosen', 
   await notice.getByRole('button', { name: 'Use Fast', exact: true }).click();
   await expect(notice).toHaveCount(0);
   await expect(rig).toHaveAttribute('data-render-performance-preset', 'fast');
+  await expect(page.locator('canvas.foundry-three-canvas'), 'the view on screen follows').toHaveAttribute('data-three-requested-dpr-cap', '0.40');
+  await expect(page.getByTestId('foundry-preview'), 'and shows the mechanism again').toHaveAttribute('data-three-topology-ready', 'true');
   await expect(page.locator('footer.status-bar')).toContainText('Preview quality: Fast. Change it in Options.');
   await expect.poll(() => page.evaluate(() => localStorage.getItem('motionsmith.session-performance')),
     { message: 'Use Fast is remembered like a choice made in Options' }).toContain('"fast"');

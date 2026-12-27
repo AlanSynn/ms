@@ -24,7 +24,7 @@ import {
 } from '../runtime/playback/cadencedPlaybackSampler';
 import { createFramePainter, type FramePainter } from '../runtime/render/framePainter';
 import { scheduleIncrementalTopologyBuild } from '../runtime/render/incrementalTopologyBuild';
-import { createPuppetSceneSettlement } from '../runtime/render/initialSceneSettlement';
+import { createSceneSettlement } from '../runtime/render/initialSceneSettlement';
 import {
   createInitialSceneReadinessGeneration,
   realizeInitialSceneResources,
@@ -38,9 +38,9 @@ import {
   createTransientValueController,
 } from '../runtime/render/transientValueController';
 import {
+  countPendingArtwork,
   createPartArtMaterial,
   disposePartArtMaterial,
-  isInitialSceneMaterialResourcePending,
   updatePartArtMaterial,
 } from '../runtime/render/partArtMaterial';
 import { artworkSurfaceFrame, artworkSurfaceFrameKey, collectArtworkSurfaceState, mapArtworkSurfaceUvs, retainArtworkGroup } from '../runtime/render/artworkSurface';
@@ -1192,8 +1192,8 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     };
     const handleContextRestored = () => {
       setRendererStatus('webgl');
-      if (rendererResizeRef.current) rendererResizeRef.current();
-      else render();
+      rendererResizeRef.current?.();
+      render();
     };
     renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
     renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored);
@@ -1227,6 +1227,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     openPuppetGeometryScene(scene, renderPolicy.repeatedGeometry.maxGeometryCacheEntries);
     setRendererStatus('webgl');
 
+    let drawnSize = '';
     const resize = () => {
       const width = Math.max(1, host.clientWidth);
       const height = Math.max(1, host.clientHeight);
@@ -1255,6 +1256,9 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       }
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
+      const size = `${width}x${height}@${effectiveDpr}`;
+      if (size === drawnSize) return;
+      drawnSize = size;
       render();
     };
     const ro = new ResizeObserver(resize);
@@ -1369,19 +1373,8 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     topologyDiff.removeIds.filter(partId => !rebuiltIds.has(partId)).forEach(removePart);
 
     let cancelled = false;
-    const pendingInitialSceneResources = () => {
-      let pending = 0;
-      [roots.partsLayer, roots.objectsLayer].forEach((layer) => {
-        layer.traverse((object) => {
-          const material = (object as THREE.Mesh).material;
-          const materials = Array.isArray(material) ? material : material ? [material] : [];
-          materials.forEach((candidate) => {
-            if (isInitialSceneMaterialResourcePending(candidate)) pending += 1;
-          });
-        });
-      });
-      return pending;
-    };
+    const pendingInitialSceneResources = () =>
+      countPendingArtwork(roots.partsLayer) + countPendingArtwork(roots.objectsLayer);
     const publishPendingInitialSceneResources = () => {
       if (E2E_DIAGNOSTICS && stateRef.current) {
         stateRef.current.dataset.threePendingInitialSceneResources = String(
@@ -1445,7 +1438,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
         return true;
       });
     };
-    const settlement = createPuppetSceneSettlement({
+    const settlement = createSceneSettlement({
       programsReady: () => Boolean(rendererRef.current && puppetProgramsReady(rendererRef.current)),
       pendingArtwork: pendingInitialSceneResources,
       showPlates: sceneBuiltRef.current ? undefined : () => {
@@ -1936,7 +1929,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   }, [mechanismSignature, project?.settings.physicalKit.gridPitchMm, rendererStatus]);
 
   useEffect(() => {
-    if (rendererStatus !== 'webgl') return;
+    if (rendererStatus !== 'webgl' || renderedMechanisms.length === 0) return;
     renderedMechanisms.forEach(mechanism => {
       const visual = mechanismRefs.current.get(mechanism.id);
       if (!visual) return;

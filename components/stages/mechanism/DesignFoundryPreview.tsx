@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import type { MechanismConfig, ProjectAction, ProjectState } from "../../../types";
 import {
   FOUNDRY_VIEW_PRESETS,
@@ -45,7 +45,6 @@ export const DesignFoundryPreview = React.memo(({
   const [showGrid, setShowGrid] = useState(true);
   const [showUserPathPreview, setShowUserPathPreview] = useState(true);
   const [showMechanismPathPreview, setShowMechanismPathPreview] = useState(true);
-  const [characterLayerReady, setCharacterLayerReady] = useState(false);
   const {
     camera, setCamera, transientCamera, fitRequest, requestFit, setCameraPreset,
     isOrbiting, isZooming, isPanning, ...cameraEvents
@@ -53,12 +52,6 @@ export const DesignFoundryPreview = React.memo(({
   const authoredPaths = useMemo(() => visibleWorkingProjectPaths(project), [project.paths, project.pathOrder]);
   const showUserPath = showTrace && showUserPathPreview;
   const showMechanismPath = showTrace && showMechanismPathPreview;
-
-  useEffect(() => {
-    setCharacterLayerReady(false);
-    const handle = window.setTimeout(() => setCharacterLayerReady(true), 120);
-    return () => window.clearTimeout(handle);
-  }, [mechanism, project]);
 
   const sceneRuntime = useMemo(
     () => reuseAutomataSceneRuntime(project, mechanism, "design-live"),
@@ -70,7 +63,7 @@ export const DesignFoundryPreview = React.memo(({
   );
   const automataContext = useMemo(
     () =>
-      characterLayerReady && sceneModel.mechanism
+      sceneModel.mechanism
         ? {
             project,
             animatedParts: sceneModel.animatedParts,
@@ -83,7 +76,7 @@ export const DesignFoundryPreview = React.memo(({
             showSkeleton: false,
           }
         : undefined,
-    [authoredPaths, characterLayerReady, project, sceneModel, showUserPath],
+    [authoredPaths, project, sceneModel, showUserPath],
   );
   const playbackSample = useMemo(
     () => (phase: number): FoundryPlaybackFrame | undefined => {
@@ -91,22 +84,20 @@ export const DesignFoundryPreview = React.memo(({
       if (!frame.foundryPreview || !frame.mechanism) return undefined;
       return {
         simulation: frame.foundryPreview.physicalSimulation,
-        automataContext: characterLayerReady
-          ? {
-              project,
-              animatedParts: frame.animatedParts,
-              animatedSceneObjects: frame.animatedSceneObjects,
-              geometrySkeleton: project.skeleton,
-              skeleton: frame.skeleton,
-              paths: showUserPath ? authoredPaths : [],
-              selectedPathId: project.selectedPathId,
-              showCharacter: true,
-              showSkeleton: false,
-            }
-          : undefined,
+        automataContext: {
+          project,
+          animatedParts: frame.animatedParts,
+          animatedSceneObjects: frame.animatedSceneObjects,
+          geometrySkeleton: project.skeleton,
+          skeleton: frame.skeleton,
+          paths: showUserPath ? authoredPaths : [],
+          selectedPathId: project.selectedPathId,
+          showCharacter: true,
+          showSkeleton: false,
+        },
       };
     },
-    [authoredPaths, characterLayerReady, project, sceneRuntime, showUserPath],
+    [authoredPaths, project, sceneRuntime, showUserPath],
   );
 
   if (!sceneModel.mechanism || !sceneModel.foundryPreview) {

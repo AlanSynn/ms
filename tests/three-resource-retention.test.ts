@@ -26,7 +26,6 @@ import {
 } from '../runtime/render/initialSceneResourceUpload';
 import {
   createKeyedInitialTopologySettlement,
-  foundryInitialShaderSettlementSteps,
   foundryInitialTopologySettlementSteps,
 } from '../runtime/render/initialSceneSettlement';
 import {
@@ -1064,45 +1063,6 @@ assert.deepEqual(
   foundryInitialTopologySettlementSteps(0, 0),
   [{ visibleLayerCount: 0, visiblePinStackCount: 0, complete: true }],
   'an empty valid Foundry scene still owns one exact completion boundary',
-);
-
-const foundryShaderSettlement = foundryInitialShaderSettlementSteps();
-assert.deepEqual(
-  foundryShaderSettlement,
-  [
-    { gridLines: true, workSurface: false, complete: false },
-    { gridLines: true, workSurface: true, complete: true },
-  ],
-  'cold Foundry settlement separates the line and lit-surface shader families while ending on the exact static scene',
-);
-const foundryShaderEvents: string[] = [];
-const [firstFoundryShaderFamily, ...remainingFoundryShaderFamilies] =
-  foundryShaderSettlement;
-assert(firstFoundryShaderFamily);
-foundryShaderEvents.push(
-  `submit:${firstFoundryShaderFamily.gridLines}:${firstFoundryShaderFamily.workSurface}`,
-);
-scheduleIncrementalTopologyBuild(
-  remainingFoundryShaderFamilies,
-  (step) =>
-    foundryShaderEvents.push(`submit:${step.gridLines}:${step.workSurface}`),
-  {
-    scheduler,
-    maxItemsPerFrame: 1,
-    frameBudgetMs: 4,
-    onComplete: () => foundryShaderEvents.push('ready'),
-  },
-);
-assert.deepEqual(
-  foundryShaderEvents,
-  ['submit:true:false'],
-  'the first line-only submission is delivered before the next frame',
-);
-runNextFrame();
-assert.deepEqual(
-  foundryShaderEvents,
-  ['submit:true:false', 'submit:true:true', 'ready'],
-  'the next frame submits the exact grid-and-surface scene before readiness',
 );
 
 type SettlementFrame = { revision: string; phase: number };

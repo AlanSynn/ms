@@ -95,6 +95,17 @@ const cancelPartArtLoad = (material: THREE.MeshBasicMaterial) => {
 export const isInitialSceneMaterialResourcePending = (material: THREE.Material) =>
   material.userData.initialSceneResourcePending === true;
 
+/** How many pictures of the parts and objects in here are still being opened. */
+export const countPendingArtwork = (root: THREE.Object3D) => {
+  let pending = 0;
+  root.traverse((object) => {
+    const { material } = object as THREE.Mesh;
+    for (const candidate of Array.isArray(material) ? material : material ? [material] : [])
+      if (isInitialSceneMaterialResourcePending(candidate)) pending += 1;
+  });
+  return pending;
+};
+
 const settlePartArtMaterial = (
   material: THREE.MeshBasicMaterial,
   onSettled: () => void,

@@ -5,8 +5,6 @@ import { join } from "node:path";
 const source = (path: string) => readFileSync(join(process.cwd(), path), "utf8");
 const router = source("components/AppStageRouter.tsx");
 const stageModules = source("components/classroomStageModules.tsx");
-const deferredPuppet = source("components/DeferredThreePuppetPreview.tsx");
-const deferredFoundry = source("components/stages/foundry/DeferredThreeFoundryPreview.tsx");
 const workflowStatus = source("utils/workflowStatus.ts");
 const puppet = source("components/ThreePuppetPreview.tsx");
 const initialSceneResourceUpload = source("runtime/render/initialSceneResourceUpload.ts");
@@ -50,13 +48,6 @@ assert(
     ) &&
     router.includes("useAdjacentClassroomStagePreload"),
   "one adjacent stage waits for authoritative renderer readiness, then loads quietly (later-files.test.ts: one at a time, when idle, until called off)",
-);
-assert(
-  deferredPuppet.includes('data-preview-load-state={failed ? "failed" : "loading"}') &&
-    deferredPuppet.includes("setLoadAttempt((attempt) => attempt + 1)") &&
-    deferredFoundry.includes('data-preview-load-state={failed ? "failed" : "loading"}') &&
-    deferredFoundry.includes("setLoadAttempt((attempt) => attempt + 1)"),
-  "both deferred Three previews expose an explicit failed state while retaining their in-session retry action",
 );
 const adjacentPreloadGate = stageModules.slice(
   stageModules.indexOf("export const useAdjacentClassroomStagePreload"),
@@ -359,35 +350,6 @@ assert(
     foundryRenderLayers.includes("pinStacks.slice(0, visiblePinStackCount)"),
   "cold Foundry grows canonical layer and pin-stack prefixes and reports readiness only after the exact final submission",
 );
-const foundryStaticShaderSettlement = foundry.slice(
-  foundry.indexOf("const shaderSettlementSteps = foundryInitialShaderSettlementSteps()"),
-  foundry.indexOf("return () => {", foundry.indexOf("const shaderSettlementSteps = foundryInitialShaderSettlementSteps()")),
-);
-assert(
-  foundryStaticShaderSettlement.includes(
-    "const [firstShaderFamily, ...remainingShaderFamilies] =",
-  ) &&
-    foundryStaticShaderSettlement.indexOf(
-      "renderShaderSettlementStep(firstShaderFamily);",
-    ) <
-      foundryStaticShaderSettlement.indexOf(
-        "scheduleIncrementalTopologyBuild(\n        remainingShaderFamilies,",
-      ) &&
-    foundryStaticShaderSettlement.indexOf(
-      "renderShaderSettlementStep(firstShaderFamily);",
-    ) < foundryStaticShaderSettlement.indexOf('setRendererStatus("webgl")') &&
-    foundryStaticShaderSettlement.indexOf(
-      "scheduleIncrementalTopologyBuild(\n        remainingShaderFamilies,",
-    ) < foundryStaticShaderSettlement.indexOf('setRendererStatus("webgl")') &&
-    foundry.includes(
-      "initialShaderSettlementActiveRef.current &&\n      !allowInitialShaderSettlement",
-    ) &&
-    foundryDynamicScene.includes(
-      "if (initialShaderSettlementActiveRef.current) return;",
-    ) &&
-    foundry.includes("if (staticRoot.visible === showGrid) return;"),
-  "Foundry submits the cold line and lit-surface shader families on separate frames, gates competing camera and dynamic renders, and reports WebGL ready only after the exact static scene",
-);
 assert(
   foundry.includes("createKeyedInitialTopologySettlement<") &&
     foundry.includes("initialTopologySettlementController.update(") &&
@@ -400,9 +362,8 @@ assert(
     foundry.includes("return () => cancelAnimationFrame(frame);") &&
     foundry.includes("element.dataset.threeInitialTopologyStarts") &&
     foundry.includes("snapshot.stepsDelivered") &&
-    (foundry.match(/cancelInitialTopologySettlement\(\);/g)?.length ?? 0) === 2 &&
-    foundry.includes("!initialTopologySettlement || initialTopologySettlement.complete"),
-  "Foundry cold settlement follows same-topology frames without effect-cleanup cancellation, restarts only for a new topology key, and exposes auxiliary scene contexts only on the canonical final slice",
+    (foundry.match(/cancelInitialTopologySettlement\(\);/g)?.length ?? 0) === 2,
+  "Foundry cold settlement follows same-topology frames without effect-cleanup cancellation and restarts only for a new topology key",
 );
 
 console.log("renderer interaction source seams ok");

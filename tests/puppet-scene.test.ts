@@ -3,7 +3,7 @@ import { strict as assert } from 'node:assert';
 import * as THREE from 'three';
 
 import { createFramePainter } from '../runtime/render/framePainter';
-import { createPuppetSceneSettlement } from '../runtime/render/initialSceneSettlement';
+import { createSceneSettlement } from '../runtime/render/initialSceneSettlement';
 import { realizeInitialSceneResources } from '../runtime/render/initialSceneResourceUpload';
 import { createMergedShapes } from '../runtime/render/mergedShapes';
 import { createPartArtMaterial, disposePartArtMaterial } from '../runtime/render/partArtMaterial';
@@ -305,18 +305,20 @@ assert.equal(lookups, 0, 'asking a program that still compiles would block the p
 assert.equal(puppetProgramsReady(compiler), true);
 assert.equal(lookups, 2, 'all lookups happen before the first draw');
 
-// A scene under construction shows nothing until its parts and programs are there.
+// A scene under construction shows nothing until its parts, its programs and its artwork are there.
 const settle = (ready: { programs: boolean; artwork: number }, onScreen = false) => {
   const events: string[] = [];
   const frames: Array<() => void> = [];
-  const settlement = createPuppetSceneSettlement({
+  const settlement = createSceneSettlement({
     programsReady: () => ready.programs,
     pendingArtwork: () => ready.artwork,
     showPlates: onScreen ? undefined : () => events.push('plates'),
     complete: () => events.push('complete'),
     frames: { request: callback => frames.push(callback), cancel: () => { frames.length = 0; } },
   });
-  return { events, settlement, nextFrame: () => { frames.splice(0).forEach(run => run()); } };
+  const nextFrame = () => { frames.splice(0).forEach(run => run()); };
+  const wait = () => { for (let frame = 0; frame < 1000 && frames.length > 0; frame += 1) nextFrame(); };
+  return { events, settlement, nextFrame, wait };
 };
 const cold = { programs: false, artwork: 2 };
 const coldScene = settle(cold);
@@ -328,18 +330,33 @@ cold.programs = true;
 coldScene.nextFrame();
 cold.artwork = 1;
 coldScene.settlement.check();
-assert.deepEqual(coldScene.events, ['plates'], 'the plates show once while artwork opens, not once for every picture');
+assert.deepEqual(coldScene.events, [], 'nor while artwork is about to come');
 cold.artwork = 0;
 coldScene.settlement.check();
-assert.deepEqual(coldScene.events, ['plates', 'complete']);
+assert.deepEqual(coldScene.events, ['complete'], 'then the scene is complete with one draw');
+coldScene.wait();
+assert.deepEqual(coldScene.events, ['complete'], 'and what still waited for a frame draws nothing');
+const slow = { programs: true, artwork: 2 };
+const slowScene = settle(slow);
+slowScene.settlement.partsBuilt();
+slowScene.wait();
+slow.artwork = 1;
+slowScene.settlement.check();
+slowScene.wait();
+assert.deepEqual(slowScene.events, ['plates'], 'artwork that takes long lets the plates show, once and not for every picture');
+slow.artwork = 0;
+slowScene.settlement.check();
+assert.deepEqual(slowScene.events, ['plates', 'complete']);
 const warmScene = settle({ programs: true, artwork: 0 });
 warmScene.settlement.partsBuilt();
-assert.deepEqual(warmScene.events, ['complete'], 'a character that is already known is complete with one draw');
+assert.deepEqual(warmScene.events, ['complete'], 'a character that is already known does not wait for a frame');
 const editedScene = settle({ programs: true, artwork: 1 }, true);
 editedScene.settlement.partsBuilt();
+editedScene.wait();
 assert.deepEqual(editedScene.events, [], 'an edited scene keeps its picture until the new artwork is there');
 const leftScene = settle(cold);
 cold.programs = false;
+cold.artwork = 0;
 leftScene.settlement.partsBuilt();
 leftScene.settlement.cancel();
 cold.programs = true;
@@ -348,7 +365,7 @@ leftScene.settlement.check();
 assert.deepEqual(leftScene.events, [], 'a scene that was left draws nothing');
 const silentDriver = settle({ programs: false, artwork: 0 });
 silentDriver.settlement.partsBuilt();
-for (let frame = 0; frame < 1000 && silentDriver.events.length === 0; frame += 1) silentDriver.nextFrame();
+silentDriver.wait();
 assert.deepEqual(silentDriver.events, ['complete'], 'a driver that never says it is done does not keep the scene empty');
 
 // When nothing is hidden, the first real frame uploads everything, so no warm-up frame goes before it.

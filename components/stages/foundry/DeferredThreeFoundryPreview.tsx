@@ -1,94 +1,31 @@
 import { ahead } from "../../../runtime/onDemand";
-import {
-  Suspense,
-  lazy,
-  startTransition,
-  useEffect,
-  useState,
-} from "react";
+import { useLaterView } from "../../ui/laterView";
+import type { ThreeFoundryPreviewProps } from "./ThreeFoundryPreview";
 
-import type {
-  ThreeFoundryPreviewProps,
-} from "./ThreeFoundryPreview";
-
-type ThreeFoundryPreviewComponent =
-  (typeof import("./ThreeFoundryPreview"))["ThreeFoundryPreview"];
-
-export const preloadThreeFoundryPreview = ahead(async () => ({
-  default: (await import("./ThreeFoundryPreview")).ThreeFoundryPreview,
-}));
-
-const LazyThreeFoundryPreview = lazy(preloadThreeFoundryPreview);
-
-const PreviewPlaceholder = ({
-  failed = false,
-  onRetry,
-}: {
-  failed?: boolean;
-  onRetry?: () => void;
-}) => (
-  <div
-    className="foundry-preview flex h-[520px] w-full items-center justify-center"
-    data-testid="foundry-preview-loading"
-    data-preview-load-state={failed ? "failed" : "loading"}
-    aria-hidden={failed ? undefined : "true"}
-  >
-    {failed && (
-      <button
-        type="button"
-        className="btn-secondary"
-        data-testid="foundry-preview-retry"
-        onClick={onRetry}
-      >
-        Retry preview
-      </button>
-    )}
-  </div>
+export const preloadThreeFoundryPreview = ahead(
+  async () => (await import("./ThreeFoundryPreview")).ThreeFoundryPreview,
 );
 
-export const DeferredThreeFoundryPreview = (
-  props: ThreeFoundryPreviewProps,
-) => {
-  const [loadState, setLoadState] = useState<"loading" | "ready" | "failed">(
-    "loading",
-  );
-  const [loadAttempt, setLoadAttempt] = useState(0);
-
-  useEffect(() => {
-    let active = true;
-    let firstFrame = 0;
-    let secondFrame = 0;
-    setLoadState("loading");
-    void preloadThreeFoundryPreview().then(() => {
-      if (!active) return;
-      firstFrame = window.requestAnimationFrame(() => {
-        secondFrame = window.requestAnimationFrame(() => {
-          if (active) startTransition(() => setLoadState("ready"));
-        });
-      });
-    }).catch(() => {
-      if (active) setLoadState("failed");
-    });
-    return () => {
-      active = false;
-      if (firstFrame) window.cancelAnimationFrame(firstFrame);
-      if (secondFrame) window.cancelAnimationFrame(secondFrame);
-    };
-  }, [loadAttempt]);
-
-  if (loadState === "failed") {
-    return (
-      <PreviewPlaceholder
-        failed
-        onRetry={() => setLoadAttempt((attempt) => attempt + 1)}
-      />
-    );
-  }
-  if (loadState !== "ready") return <PreviewPlaceholder />;
-
+export const DeferredThreeFoundryPreview = (props: ThreeFoundryPreviewProps) => {
+  const { View, failed, retry } = useLaterView(preloadThreeFoundryPreview);
+  if (View) return <View {...props} />;
   return (
-    <Suspense fallback={<PreviewPlaceholder />}>
-      <LazyThreeFoundryPreview {...props} />
-    </Suspense>
+    <div
+      className="foundry-preview flex h-[520px] w-full items-center justify-center"
+      data-testid="foundry-preview-loading"
+      data-preview-load-state={failed ? "failed" : "loading"}
+      aria-hidden={failed ? undefined : "true"}
+    >
+      {failed && (
+        <button
+          type="button"
+          className="btn-secondary"
+          data-testid="foundry-preview-retry"
+          onClick={retry}
+        >
+          Retry preview
+        </button>
+      )}
+    </div>
   );
 };

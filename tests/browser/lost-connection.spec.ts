@@ -124,6 +124,8 @@ for (const keeps of [true, false]) test(`without a connection the guide still st
   await expect(page.getByTestId('whats-new-entry'), "What's new waits for next time instead of holding the start back").toContainText('New');
   const { project } = await saveFile(page, info, 'saved-in-the-first-minute');
   expect(project.mechanisms, 'Save Project needs nothing more from the site').toHaveLength(1);
+  await page.getByTestId('character-three-puppet-retry').click();
+  await expect(page.getByTestId('character-three-puppet-retry'), 'the 3D view that did not come can be asked for again').toBeVisible();
 
   await openStep(page, 'foundry');
   await expect(notice(page)).toHaveText('No connectionTry again');
@@ -147,6 +149,8 @@ for (const keeps of [true, false]) test(`without a connection the guide still st
   await page.getByTestId('find-feature-entry').click();
   await expect(page.getByRole('dialog', { name: 'Find a feature' })).toBeVisible();
   await page.keyboard.press('Escape');
+  await openStep(page, 'character');
+  await expect(page.getByTestId('character-three-puppet'), 'and comes once the site answers').toHaveAttribute('data-three-initial-scene-ready', 'true');
   await openStep(page, 'project');
   await expect(page.getByTestId('project-backup-status'), 'the browser backup starts by itself').toContainText('Written');
   line.close();

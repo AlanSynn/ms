@@ -10,15 +10,17 @@ const browserFrames: SettlementFrameScheduler = {
 
 // A draw waits for its programs in any case, so this only ends the wait for a driver that never says it is done.
 const LONGEST_PROGRAM_WAIT_FRAMES = 120;
+// Artwork is opened on this computer and is usually here before a picture without it would be.
+const LONGEST_ARTWORK_WAIT_FRAMES = 15;
 
 /**
- * What a character scene under construction may show. On a weak computer every
- * draw is slow, and each one makes the next shader program wait longer, so
- * nothing is drawn until all parts and all programs are there. Then the scene
- * is complete at once, or, while artwork is still opening, it shows its plates
- * one time and is complete when the last picture has arrived.
+ * What a 3D scene under construction may show. On a weak computer every draw
+ * is slow and holds up everything behind it, so nothing is drawn until all
+ * parts, all programs and the artwork are there, and then the scene is
+ * complete at once. If artwork takes longer, the scene shows its plates one
+ * time and is complete when the last picture has arrived.
  */
-export const createPuppetSceneSettlement = ({
+export const createSceneSettlement = ({
   programsReady,
   pendingArtwork,
   showPlates,
@@ -38,9 +40,15 @@ export const createPuppetSceneSettlement = ({
   let framesWaited = 0;
   let frame: number | undefined;
 
+  const stopWaiting = () => {
+    if (frame !== undefined) frames.cancel(frame);
+    frame = undefined;
+  };
   const check = () => {
     if (cancelled || !built) return;
-    if (framesWaited < LONGEST_PROGRAM_WAIT_FRAMES && !programsReady()) {
+    const compiled = programsReady();
+    const opened = pendingArtwork() === 0;
+    if (!(compiled && opened) && framesWaited < (compiled ? LONGEST_ARTWORK_WAIT_FRAMES : LONGEST_PROGRAM_WAIT_FRAMES)) {
       frame ??= frames.request(() => {
         frame = undefined;
         framesWaited += 1;
@@ -48,7 +56,8 @@ export const createPuppetSceneSettlement = ({
       });
       return;
     }
-    if (pendingArtwork() === 0) {
+    stopWaiting();
+    if (opened) {
       complete();
       return;
     }
@@ -67,8 +76,7 @@ export const createPuppetSceneSettlement = ({
     check,
     cancel: () => {
       cancelled = true;
-      if (frame !== undefined) frames.cancel(frame);
-      frame = undefined;
+      stopWaiting();
     },
   };
 };
@@ -78,22 +86,6 @@ export type FoundryInitialTopologySettlementStep = {
   readonly visiblePinStackCount: number;
   readonly complete: boolean;
 };
-
-export type FoundryInitialShaderSettlementStep = {
-  readonly gridLines: boolean;
-  readonly workSurface: boolean;
-  readonly complete: boolean;
-};
-
-/**
- * Keep the cold line and lit-surface programs on separate submissions. The
- * second step is the exact static scene used after settlement.
- */
-export const foundryInitialShaderSettlementSteps = ():
-  readonly FoundryInitialShaderSettlementStep[] => [
-    { gridLines: true, workSurface: false, complete: false },
-    { gridLines: true, workSurface: true, complete: true },
-  ];
 
 /**
  * Grow one exact Foundry topology slice per submitted frame. Each step is a

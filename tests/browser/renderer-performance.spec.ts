@@ -180,3 +180,75 @@ test('retained Three scenes batch the grid and submit one render per camera move
     'playback updates retained transforms without rebuilding topology',
   ).toBe(topologyBeforePlayback);
 });
+
+type Openings = { contexts: number; programs: number; pictures: number; emptyFrames: number };
+
+test('a step opens with one picture, and nothing is left to compile or to wait for', async ({ page }) => {
+  await page.addInitScript(() => {
+    const counts: Openings = { contexts: 0, programs: 0, pictures: 0, emptyFrames: 0 };
+    Object.assign(window, { openings: counts });
+    const contexts = new Set<unknown>();
+    const { getContext } = HTMLCanvasElement.prototype;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: unknown[]) {
+      const context: unknown = Reflect.apply(getContext, this, args);
+      if (String(args[0]).includes('webgl')) counts.contexts = contexts.add(context).size;
+      return context;
+    } as typeof getContext;
+    const { linkProgram, clear } = WebGL2RenderingContext.prototype;
+    WebGL2RenderingContext.prototype.linkProgram = function (program) {
+      counts.programs += 1;
+      linkProgram.call(this, program);
+    };
+    // Three clears the canvas once for each picture.
+    WebGL2RenderingContext.prototype.clear = function (mask) {
+      counts.pictures += 1;
+      clear.call(this, mask);
+    };
+    const watch = () => {
+      if (document.querySelector('[data-preview-load-state="loading"]')) counts.emptyFrames += 1;
+      requestAnimationFrame(watch);
+    };
+    requestAnimationFrame(watch);
+  });
+  const openings = () => page.evaluate(() => ({ ...(window as unknown as { openings: Openings }).openings }));
+
+  await page.goto(process.env.PLAYWRIGHT_BASE_PATH ?? '/');
+  await dismissStartupAnnouncement(page);
+  const dialog = page.getByTestId('getting-started-dialog');
+  await expect(dialog).toBeVisible();
+  await expect.poll(async () => (await openings()).pictures,
+    { message: 'while the student reads the first dialogs, one tiny picture is drawn with every shader program', timeout: 60_000 }).toBe(1);
+  await dialog.getByTestId('getting-started-card-guided').click();
+
+  const steps = [
+    ['guide', dialog.getByTestId('guided-project-card-waving-arm'), 'character-three-puppet'],
+    ...([['path', 'path-three-puppet'], ['foundry', 'foundry-preview'], ['design', 'foundry-preview'], ['assembly', 'foundry-preview'],
+      ['project', 'foundry-preview'], ['character', 'character-three-puppet']] as const)
+      .map(([step, view]) => [step, page.getByTestId(`workflow-stage-${step}`), view] as const),
+  ] as const;
+  for (const [step, button, view] of steps) {
+    const before = await openings();
+    await button.click();
+    await expect(page.getByTestId(view)).toHaveAttribute(
+      view === 'foundry-preview' ? 'data-three-topology-ready' : 'data-three-initial-scene-ready', 'true');
+    await page.waitForTimeout(500); // A picture nobody needs would come now.
+    const after = await openings();
+    expect(after.programs - before.programs, `${step}: shader programs compiled while the student waits`).toBe(0);
+    const pictures = after.pictures - before.pictures;
+    expect(pictures, `${step}: pictures`).toBeGreaterThan(0);
+    expect(pictures, `${step}: one picture, or one more if artwork came late`).toBeLessThanOrEqual(2);
+    // React.lazy would leave the view empty for 300 ms, which is 18 frames.
+    expect(after.emptyFrames - before.emptyFrames, `${step}: frames without the view`).toBeLessThan(10);
+  }
+  expect((await openings()).contexts, 'all steps share one WebGL context').toBe(1);
+
+  await page.getByTestId('workflow-stage-design').click();
+  await expect(page.getByTestId('foundry-preview')).toHaveAttribute('data-three-topology-ready', 'true');
+  await page.waitForTimeout(500);
+  const beforeEdit = (await openings()).pictures;
+  await page.getByLabel('Anchor X slider', { exact: true }).press('ArrowRight');
+  await page.waitForTimeout(500);
+  const edited = (await openings()).pictures - beforeEdit;
+  expect(edited, 'an edit in Design shows').toBeGreaterThan(0);
+  expect(edited, 'at once, instead of building the mechanism again on the screen').toBeLessThanOrEqual(2);
+});
