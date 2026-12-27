@@ -123,11 +123,9 @@ export const PathCanvasPane = ({
       animatedParts={pathPreview?.parts ?? {}}
       animatedSceneObjects={pathPreview?.sceneObjects ?? {}}
       skeleton={pathPreview?.skeleton ?? project.skeleton}
-      mechanisms={[]}
       paths={pathsToRender}
       selectedPathId={selectedPath?.id}
       selectedPathPointIndex={selectedPoint}
-      angle={angle}
       playback={{
         clock: playbackClock,
         sample: playbackSample,

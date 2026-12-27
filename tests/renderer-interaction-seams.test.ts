@@ -102,7 +102,6 @@ assert(
     puppetInitialReadiness.includes("roots.objectsLayer") &&
     puppetInitialReadiness.includes("roots.skeletonLayer") &&
     puppetInitialReadiness.includes("roots.pathsLayer") &&
-    !puppetInitialReadiness.includes("roots.mechanismsLayer") &&
     puppetInitialReadiness.includes("submit: () => submitScene(false)") &&
     puppetInitialReadiness.indexOf("realizeInitialSceneResources({") <
       puppetInitialReadiness.indexOf("stateRef.current.dataset.threeTopologyReady = 'true'") &&

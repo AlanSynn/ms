@@ -35,7 +35,6 @@ import {
 import { createPuppetPartMarks } from '../runtime/render/puppetPartMarks';
 import { puppetProgramsReady, requestPuppetPrograms } from '../runtime/render/puppetPrograms';
 import { releasePuppetScene } from '../runtime/render/puppetSceneDisposal';
-import { STACK_COLORS } from '../utils/fabricationStackModel';
 import { visibleObjectBounds } from '../utils/workingPreviewCamera';
 
 // The character scene of Character, Path and Project: what it draws with.
@@ -44,9 +43,6 @@ const materials = createPuppetMaterials();
 for (const plate of [materials.part, materials.selected]) {
   assert.equal(plate.transparent, false, 'a cut plate is solid, not a ghost overlay');
   assert.equal(plate.opacity, 1);
-}
-for (const link of [materials.mechDrive, materials.mechCoupler, materials.mechOutput]) {
-  assert.equal(`#${link.color.getHexString()}`, STACK_COLORS.linkage, 'mechanism links keep the Foundry link color');
 }
 
 // What three compiles a separate shader program for, among the things these materials set. LineBasic counts as its own type.

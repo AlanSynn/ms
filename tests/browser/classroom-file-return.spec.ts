@@ -194,7 +194,6 @@ for (const kind of ['character-only', 'path-only'] as const) {
       expect((await saveFile(page, testInfo, `${kind}-restored`)).project).toEqual(saved.project);
       await expect(page.getByTestId('project-three-puppet')).toHaveAttribute('data-three-initial-scene-ready', 'true');
       await expect(page.getByTestId('project-three-puppet-state')).toHaveAttribute('data-three-path-count', kind === 'path-only' ? '2' : '0');
-      await expect(page.getByTestId('project-three-puppet-state')).toHaveAttribute('data-three-mechanism-count', '0');
       await page.screenshot({ path: testInfo.outputPath(`${kind}-restored.png`) });
     } finally { await classroom.close(); }
   });

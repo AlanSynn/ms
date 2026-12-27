@@ -25,7 +25,7 @@ export const AssemblyLocalPartsPreview = ({ project, step, sceneFrame, progress,
     inputMode="always"
     testId="assembly-local-parts"
     initialCameraPreset="iso"
-    initialLayers={{ character: true, skeleton: false, mechanisms: false, grid: sceneFrame.boardMode !== "hidden" }}
+    initialLayers={{ character: true, skeleton: false, grid: sceneFrame.boardMode !== "hidden" }}
     showLayerControls={false}
     showPathHandles={false}
     assemblyOverlay={assemblyPhase && (playing || progress > 0) ? {

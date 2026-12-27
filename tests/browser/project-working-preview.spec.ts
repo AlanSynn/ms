@@ -125,7 +125,6 @@ for (const content of ['path-only', 'character-only', 'empty'] as const) {
     await expect(viewer).toHaveAttribute('data-three-renderer-status', 'webgl');
     await expect(viewer).toHaveAttribute('data-three-initial-scene-ready', 'true');
     const state = page.getByTestId('project-three-puppet-state');
-    await expect(state).toHaveAttribute('data-three-mechanism-count', '0');
     await expect(state).toHaveAttribute('data-three-rendered-path-handle-count', '0');
     await expect(state).toHaveAttribute('data-three-path-count', content === 'path-only' ? '2' : '0');
     await expect(page.getByTestId('project-three-puppet-toggle-skeleton')).toHaveCount(0);

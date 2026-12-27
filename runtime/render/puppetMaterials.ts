@@ -35,11 +35,6 @@ export const createPuppetMaterials = () => ({
   hardware: new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, blending: THREE.NoBlending }),
   /** Part art differs only in its picture; this one is there so that its shader program can be compiled ahead. */
   artSample: new THREE.MeshBasicMaterial({ map: new THREE.Texture(), transparent: true }),
-  mechBase: lit('#334155'),
-  mechDrive: lit('#60a5fa', 0.82),
-  mechCoupler: lit('#60a5fa', 0.82),
-  mechOutput: lit('#60a5fa', 0.82),
-  mechPin: lit('#334155'),
   path: flat(PATH_COLORS.dim, 0.65, false),
   pathSelected: flat(PATH_COLORS.core, 0.95, false),
   pathEdge: createPathBandMaterial(PATH_COLORS.edge),

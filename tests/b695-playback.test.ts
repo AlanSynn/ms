@@ -172,10 +172,9 @@ assert(
     playbackHook.includes("!isPlaying ||") &&
     playbackHook.includes("return () => playbackClock.stop()") &&
     externalClock.includes("scheduler.cancelFrame(frameHandle)") &&
-    pathCanvasPane.includes("mechanisms={[]}") &&
     pathCanvasPane.includes("const pathsToRender = React.useMemo(") &&
     pathCanvasPane.includes("paths={pathsToRender}"),
-  "Path preserves held elapsed-time sampling while the shared clock gates idle animation and the scene excludes mechanism geometry",
+  "Path preserves held elapsed-time sampling while the shared clock gates idle animation",
 );
 
 console.log("b695 playback contract ok");

@@ -73,7 +73,8 @@ projects.
 Hard to change today, so take a piece out whenever you work there:
 
 - the branches on the mechanism type;
-- `components/stages/foundry/ThreeFoundryPreview.tsx` (2,800 lines), `utils/project.ts` (2,260),
-  `components/stages/foundry/MechanismFoundry.tsx` (1,590) and `tests/project-contract.test.ts`;
+- `components/stages/foundry/ThreeFoundryPreview.tsx` (2,270 lines), `utils/project.ts` (2,260),
+  `components/ThreePuppetPreview.tsx` (2,190), `components/stages/foundry/MechanismFoundry.tsx` (1,500) and
+  `tests/project-contract.test.ts`;
 - the browser tests as a whole. Two of them in `tests/browser/workflow.spec.ts` fail since before 0.0.24, because the app
   changed: "Recommendation sheet replaces the path owner" and "Mechanism Design library chips".

@@ -157,16 +157,6 @@ const waitForThreeSceneObjectTarget = async (locator: Locator, objectId: string)
   return target!;
 };
 
-const waitForThreeMechanismTarget = async (locator: Locator, mechanismId: string) => {
-  let target: ThreeScreenTarget | undefined;
-  await expect.poll(async () => {
-    const targets = await readThreeScreenTargets(locator, 'data-three-mechanism-screen-targets');
-    target = targets.find(item => item.id === mechanismId && item.visible);
-    return target?.id ?? '';
-  }, { message: `3D screen target is available for mechanism ${mechanismId}` }).toBe(mechanismId);
-  return target!;
-};
-
 const waitForThreePartTarget = async (locator: Locator, partId: string) => {
   let target: ThreeScreenTarget | undefined;
   await expect.poll(async () => {
@@ -729,8 +719,6 @@ test('Getting Started guided project opens a real editable lesson', async ({ pag
   await expect(makeItYours).not.toContainText('Build four-bar');
   await expect(makeItYours).not.toContainText('Crank turns -> rocker swings');
   await expect(page.getByTestId('classroom-checklist')).toHaveCount(0);
-  await expect(page.getByTestId('character-three-puppet-state')).toHaveAttribute('data-three-mechanism-count', '0');
-  await expect(page.getByTestId('character-three-puppet-toggle-mechanisms')).toHaveCount(0);
   await expect(page.getByTestId('status-bar')).toContainText('Make a hand wave ready');
   await clickStage(page, 'Foundry');
   const foundryInspector = page.getByTestId('stage-right-inspector');
@@ -1455,8 +1443,6 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await page.mouse.up();
   await expect.poll(async () => Number(await pathPuppet.getAttribute('data-camera-yaw'))).toBeGreaterThan(yawBefore + 5);
   await expect(pathPuppet).toHaveAttribute('data-viewer-contract', 'shared-viewer3d:v1');
-  await expect(pathPuppet).toHaveAttribute('data-three-mechanism-count', '0');
-  await expect(pathPuppet).toHaveAttribute('data-three-selected-mechanism-type', '');
   await expect(pathPuppet).toHaveAttribute('data-layer-skeleton', 'shown');
   await page.getByTestId('path-three-puppet-toggle-skeleton').click();
   await expect(pathPuppet).toHaveAttribute('data-layer-skeleton', 'hidden');
@@ -5425,7 +5411,6 @@ test('guided classroom lesson opens real baseline and can reset safely', async (
   await expect(makeItYours).not.toContainText('Change hand path');
   await expect(makeItYours).not.toContainText('Build four-bar');
   await expect(page.getByTestId('classroom-checklist')).toHaveCount(0);
-  await expect(page.getByTestId('character-three-puppet-state')).toHaveAttribute('data-three-mechanism-count', '0');
 
   await page.getByTestId('command-menu-file').click();
   await page.getByTestId('command-reset-lesson').click();
