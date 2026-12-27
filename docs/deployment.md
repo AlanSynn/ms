@@ -71,6 +71,8 @@ and go on.
 
 - The HTML is sent with `no-transform` (`deploy/cloudflare/headers`), so that Cloudflare does not add its analytics script to
   a page that children open. `deploy/class/headers` does the same for motioncraft.org.
+- Both header files let a browser keep the hashed files and the pictures of What's new for good, and the font for a month.
+  So a picture of What's new that changes gets a new name.
 - To go back: `wrangler rollback <version id> --config deploy/cloudflare/wrangler.jsonc`, then
   `bun scripts/smoke-cloudflare-site.ts https://motionsmith.org/`.
 - How it was set up, with its tokens and checks: `git show eb2a433:docs/cloudflare-site.md`.
