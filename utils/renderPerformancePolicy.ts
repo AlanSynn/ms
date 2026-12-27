@@ -43,7 +43,6 @@ export interface RenderPerformancePolicy {
   readonly targetFramesPerSecond: number;
   readonly minRenderIntervalMs: number;
   readonly overlayQuality: RenderOverlayQuality;
-  readonly minOverlayIntervalMs: number;
   readonly partTopology: PartTopologyPolicy;
   readonly interactiveDetail: InteractiveDetailPolicy;
   readonly repeatedGeometry: RepeatedGeometryPolicy;
@@ -100,7 +99,6 @@ const RENDER_PERFORMANCE_POLICIES: Readonly<Record<RenderPerformancePreset, Rend
     antialias: false,
     targetFramesPerSecond: 30,
     overlayQuality: 'reduced',
-    minOverlayIntervalMs: 1000 / 12,
     partTopology: {
       bevelEnabled: false,
       edgeGeometryEnabled: false,
@@ -130,7 +128,6 @@ const RENDER_PERFORMANCE_POLICIES: Readonly<Record<RenderPerformancePreset, Rend
     antialias: false,
     targetFramesPerSecond: 60,
     overlayQuality: 'balanced',
-    minOverlayIntervalMs: 1000 / 15,
     partTopology: {
       bevelEnabled: false,
       edgeGeometryEnabled: false,
@@ -164,7 +161,6 @@ const RENDER_PERFORMANCE_POLICIES: Readonly<Record<RenderPerformancePreset, Rend
     antialias: false,
     targetFramesPerSecond: 60,
     overlayQuality: 'full',
-    minOverlayIntervalMs: 1000 / 15,
     partTopology: {
       bevelEnabled: false,
       edgeGeometryEnabled: false,

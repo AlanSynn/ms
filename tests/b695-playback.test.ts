@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { drawFoundryOverlay } from "../components/stages/foundry/FoundryOverlayLayer";
 import { subscribeCadencedPlaybackSampler } from "../runtime/playback/cadencedPlaybackSampler";
 import { createPlaybackClock } from "../runtime/playback/externalPlaybackClock";
 import { motionPreviewForPath, preferredMotionJointId } from "../utils/motion";
@@ -118,6 +119,35 @@ assert(
 );
 assert.equal(pending.size, 0, "stopping Path playback releases its scheduled frame");
 
+// The marks above the Foundry picture move with the parts: a frame places the elements that are there, without a render.
+const mark = (at: string) => ({ dataset: { at }, style: { transform: "" } });
+const [handleB, handleC, playheadMark, speedLabel] = ["B", "C", "playhead", "speed"].map(mark);
+const speedArrow = {
+  dataset: { arrow: "speed" },
+  ends: {} as Record<string, string>,
+  setAttribute(name: string, value: string) { this.ends[name] = value; },
+};
+const foundryOverlayElements = {
+  querySelectorAll: (selector: string) =>
+    selector === "[data-at]" ? [handleB, handleC, playheadMark, speedLabel] : [speedArrow],
+} as unknown as SVGSVGElement;
+const foundryHandle = (id: "B" | "C", x: number, y: number) =>
+  ({ id, label: id, draggable: true, z: 0, screen: { x, y } });
+drawFoundryOverlay(foundryOverlayElements, {
+  handles: [foundryHandle("B", 10, 20), foundryHandle("C", 30, 40)],
+  playhead: { x: 30, y: 41 },
+  speed: { from: { x: 30, y: 41 }, to: { x: 50.5, y: 60 } },
+});
+assert.deepEqual(
+  [handleB, handleC, playheadMark, speedLabel].map((node) => node.style.transform),
+  ["translate(10px, 20px)", "translate(30px, 40px)", "translate(30px, 41px)", "translate(50.5px, 60px)"],
+  "a playback frame puts each handle, the playhead and the arrow label at its own point",
+);
+assert.deepEqual(speedArrow.ends, { x1: "30", y1: "41", x2: "50.5", y2: "60" }, "an arrow starts at the joint and ends at its tip");
+drawFoundryOverlay(foundryOverlayElements, { handles: [foundryHandle("B", 11, 21), foundryHandle("C", 30, 40)] });
+assert.equal(handleB.style.transform, "translate(11px, 21px)", "the next frame moves the same element");
+assert.equal(speedArrow.ends.x2, "50.5", "an arrow that is off keeps its place and does not break the frame");
+
 const source = (relativePath: string) =>
   readFileSync(join(process.cwd(), relativePath), "utf8");
 const playbackHook = source("hooks/useWorkspacePlaybackLoop.ts");
@@ -126,14 +156,12 @@ const pathCanvasPane = source("components/stages/path/PathCanvasPane.tsx");
 const pathEditor = source("components/stages/path/PathEditor.tsx");
 const externalClock = source("runtime/playback/externalPlaybackClock.ts");
 const foundryPreview = source("components/stages/foundry/ThreeFoundryPreview.tsx");
-const foundryOverlay = source("components/stages/foundry/FoundryOverlayLayer.tsx");
 const playerDock = source("components/shell/WorkspacePlayerDock.tsx");
 
 assert(playbackHook.includes("playbackClock.start") && !playbackHook.includes("requestAnimationFrame("), "the workspace hook delegates scheduling to the external clock");
 assert(!playbackHook.includes("setAngle("), "the workspace frame driver does not enqueue React phase state");
 assert(puppetPreview.includes("subscribeCadencedPlaybackSampler") && puppetPreview.includes("partMeshesRef.current"), "the 3D puppet preview updates retained transforms from the cadenced external clock");
 assert(foundryPreview.includes("subscribeCadencedPlaybackSampler") && foundryPreview.includes("renderDynamicRef"), "the shared Foundry renderer consumes cadenced playback outside React");
-assert(foundryOverlay.includes("subscribeCadencedPlaybackSampler") && foundryOverlay.includes("foundry-velocity-vector") && foundryOverlay.includes("setAttribute"), "the Foundry SVG physics overlay updates existing nodes directly from the cadenced external clock");
 assert(playerDock.includes("time - lastControlUpdate < 100"), "the playback control readout is throttled to at most 10 Hz");
 assert(
   pathCanvasPane.includes("playback={{") &&

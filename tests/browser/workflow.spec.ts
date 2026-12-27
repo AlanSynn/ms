@@ -3925,6 +3925,18 @@ test('Foundry toolbar toggles preview, forces, velocity, trail, and sensemaking'
   await expect(page.getByTestId('foundry-toolbar-state')).toContainText('playing');
   await expect(page.getByTestId('foundry-toolbar-state')).not.toBeVisible();
   await expect.poll(async () => page.getByTestId('foundry-velocity-vector').evaluate((line: SVGLineElement) => [line.getAttribute('x1'), line.getAttribute('y1'), line.getAttribute('x2'), line.getAttribute('y2')].join(',')), { message: 'live velocity vector follows the running mechanism' }).not.toBe(velocityBeforePlay);
+  const handleCenters = () => page.evaluate(() => Object.fromEntries(['B', 'C', 'D'].map((id) => {
+    const box = document.querySelector(`[data-testid="foundry-param-handle-${id}"]`)!.getBoundingClientRect();
+    return [id, { x: box.x + box.width / 2, y: box.y + box.height / 2 }];
+  })));
+  const handlesAtFirst = await handleCenters();
+  const wentFromFirst = async (id: string) => {
+    const now = await handleCenters();
+    return Math.hypot(now[id].x - handlesAtFirst[id].x, now[id].y - handlesAtFirst[id].y);
+  };
+  await expect.poll(() => wentFromFirst('B'), { message: 'the handle on the turning crank goes with it while it plays' }).toBeGreaterThan(8);
+  await expect.poll(() => wentFromFirst('C'), { message: 'the handle on the output joint goes with it while it plays' }).toBeGreaterThan(4);
+  expect(await wentFromFirst('D'), 'the handle on the fixed pivot stays').toBeLessThan(0.5);
   await page.getByRole('button', { name: 'Reset' }).click();
   await expect(page.getByTestId('foundry-toolbar-state')).toContainText('paused');
   await expect(page.getByTestId('foundry-toolbar-state')).not.toBeVisible();

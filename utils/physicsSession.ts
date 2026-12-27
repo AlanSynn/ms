@@ -144,7 +144,8 @@ const normalizedPhase = (phaseRad: number) => ((((phaseRad / (Math.PI * 2)) % 1)
 
 const fittedDistance = (a?: Point, b?: Point) => a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
 
-const foundryPhysicalPlayhead = (
+/** The joint that gives the motion: the playhead sits on it. */
+export const foundryPhysicalPlayhead = (
   mechanism: MechanismConfig,
   simulation: FoundryPhysicsSimulation,
   fallback?: Point

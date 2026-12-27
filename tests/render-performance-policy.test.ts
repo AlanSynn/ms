@@ -163,8 +163,6 @@ assert.equal(balanced.partTopology.curveSegments, high.partTopology.curveSegment
 assert(fast.pixelRatioCap <= balanced.pixelRatioCap && balanced.pixelRatioCap < high.pixelRatioCap);
 assert(fast.targetFramesPerSecond < balanced.targetFramesPerSecond);
 assert.equal(balanced.targetFramesPerSecond, high.targetFramesPerSecond);
-assert(fast.minOverlayIntervalMs > balanced.minOverlayIntervalMs);
-assert.equal(balanced.minOverlayIntervalMs, high.minOverlayIntervalMs);
 assert(fast.repeatedGeometry.maxPoolEntries < balanced.repeatedGeometry.maxPoolEntries);
 assert.equal(balanced.repeatedGeometry.maxPoolEntries, high.repeatedGeometry.maxPoolEntries);
 assert(fast.interactiveDetail.mechanismTraceSamples < balanced.interactiveDetail.mechanismTraceSamples);

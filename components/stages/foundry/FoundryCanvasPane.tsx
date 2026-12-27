@@ -5,9 +5,8 @@ import type {
   Point,
   ProjectState,
 } from "../../../types";
-import { resolveRenderPerformancePolicy } from "../../../utils/renderPerformancePolicy";
 import {
-  projectFoundryOverlayPoint,
+  foundryOverlayProjector,
   type FoundryCamera,
   type FoundryOverlaySize,
   type FoundryViewPreset,
@@ -20,12 +19,12 @@ import {
 } from "./FoundryCanvasChrome";
 import {
   FoundryOverlayLayer,
-  type FoundryOverlayPlaybackFrame,
-  type FoundryParamHandle,
+  type FoundryOverlayFrame,
   type FoundryParamHandleId,
 } from "./FoundryOverlayLayer";
 import { DeferredThreeFoundryPreview } from "./DeferredThreeFoundryPreview";
 import type { FoundryPlaybackFrame } from "./ThreeFoundryPreview";
+import type { FoundryPhysicsOverlay } from "../../../utils/physicsSession";
 import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
 import type { TransientValueController } from "../../../runtime/render/transientValueController";
 import type { WorkingPreviewFit } from "../../../utils/workingPreviewCamera";
@@ -39,7 +38,7 @@ type FoundryCanvasPaneProps = {
   foundryPhase: number;
   foundryPhaseDegrees: number;
   playbackClock: PlaybackClock;
-  playbackSample: (phase: number) => FoundryPlaybackFrame | undefined;
+  playbackSample: (phase: number) => FoundryPlaybackFrame;
   foundryCamera: FoundryCamera;
   transientCamera: TransientValueController<FoundryCamera>;
   transientFrame: TransientValueController<FoundryPlaybackFrame>;
@@ -71,25 +70,12 @@ type FoundryCanvasPaneProps = {
   isOrbitingFoundry: boolean;
   isZoomingFoundry: boolean;
   isPanningFoundry: boolean;
-  physicsRule: string;
   motionWarning?: string | null;
-  velocityMagnitude: number;
-  forceMagnitude: number;
+  physics: FoundryPhysicsOverlay;
   frictionCoefficient: number;
-  frictionMagnitude: number;
-  constraintError: number;
-  projectedPlayhead?: Point;
-  projectedVelocityTip?: Point;
-  projectedForceTip?: Point;
-  projectedFrictionTip?: Point;
-  projectedDriveOrigin?: Point;
-  projectedDriveTip?: Point;
+  overlayFrame: FoundryOverlayFrame;
+  drawOverlayRef: React.Ref<(frame: FoundryOverlayFrame) => void>;
   projectedAnchorMarker?: Point;
-  playheadSource: string;
-  velocityRaw: Point;
-  forceRaw: Point;
-  foundryParamHandles: FoundryParamHandle[];
-  foundryParamHandleZSummary: string;
   hasManualAnchor: boolean;
   landingBoardLabel: string;
   gestureActive: boolean;
@@ -120,11 +106,6 @@ type FoundryCanvasPaneProps = {
   ) => React.PointerEventHandler<SVGCircleElement>;
   onParamPointerMove: React.PointerEventHandler<SVGCircleElement>;
   onParamPointerUp: React.PointerEventHandler<SVGCircleElement>;
-  playbackOverlay: {
-    clock: PlaybackClock;
-    sample: (phase: number) => FoundryOverlayPlaybackFrame | undefined;
-    minFrameIntervalMs?: number;
-  };
 };
 
 export const FoundryCanvasPane = ({
@@ -161,25 +142,12 @@ export const FoundryCanvasPane = ({
   isOrbitingFoundry,
   isZoomingFoundry,
   isPanningFoundry,
-  physicsRule,
   motionWarning,
-  velocityMagnitude,
-  forceMagnitude,
+  physics,
   frictionCoefficient,
-  frictionMagnitude,
-  constraintError,
-  projectedPlayhead,
-  projectedVelocityTip,
-  projectedForceTip,
-  projectedFrictionTip,
-  projectedDriveOrigin,
-  projectedDriveTip,
+  overlayFrame,
+  drawOverlayRef,
   projectedAnchorMarker,
-  playheadSource,
-  velocityRaw,
-  forceRaw,
-  foundryParamHandles,
-  foundryParamHandleZSummary,
   hasManualAnchor,
   landingBoardLabel,
   gestureActive,
@@ -208,9 +176,7 @@ export const FoundryCanvasPane = ({
   onParamPointerDown,
   onParamPointerMove,
   onParamPointerUp,
-  playbackOverlay,
 }: FoundryCanvasPaneProps) => {
-  const renderPolicy = resolveRenderPerformancePolicy(performancePreset);
   const pathFitError = useMemo(() => {
     if (!userPathPoints.length || !previewPoints.length) return undefined;
     const total = userPathPoints.reduce((sum, userPoint) => {
@@ -241,17 +207,8 @@ export const FoundryCanvasPane = ({
   }, [userPathPoints]);
   const userPathD = useMemo(() => {
     if (!showUserPathPreview || userPathPoints.length < 2) return "";
-    const projected = userPathPoints
-      .map((point) =>
-        projectFoundryOverlayPoint(
-          point,
-          foundryCamera,
-          foundryProjectionSize,
-          0.08,
-        ),
-      )
-      .filter((point): point is Point => Boolean(point));
-    return projected.length >= 2 ? pointsToSvgPath(projected) : "";
+    const project = foundryOverlayProjector(foundryCamera, foundryProjectionSize);
+    return pointsToSvgPath(userPathPoints.map((point) => project(point, 0.08)));
   }, [
     foundryCamera,
     foundryProjectionSize,
@@ -343,12 +300,12 @@ export const FoundryCanvasPane = ({
       showForces={showForces}
       showVelocity={showVelocity}
       explode={foundryExplode / 100}
-      physicsRule={physicsRule}
-      velocityMagnitude={velocityMagnitude}
-      forceMagnitude={forceMagnitude}
+      physicsRule={physics.rule}
+      velocityMagnitude={physics.velocityMagnitude}
+      forceMagnitude={physics.forceMagnitude}
       frictionCoefficient={frictionCoefficient}
-      frictionMagnitude={frictionMagnitude}
-      constraintError={constraintError}
+      frictionMagnitude={physics.frictionMagnitude}
+      constraintError={physics.constraintError}
       cameraLabel={foundryCameraLabel}
       isPickingAnchor={isPickingAnchor}
       isOrbiting={isOrbitingFoundry}
@@ -388,32 +345,15 @@ export const FoundryCanvasPane = ({
         showForces={showForces}
         showVelocity={showVelocity}
         isPickingAnchor={isPickingAnchor}
-        projectedPlayhead={projectedPlayhead}
-        projectedVelocityTip={projectedVelocityTip}
-        projectedForceTip={projectedForceTip}
-        projectedFrictionTip={projectedFrictionTip}
-        projectedDriveOrigin={projectedDriveOrigin}
-        projectedDriveTip={projectedDriveTip}
+        frame={overlayFrame}
+        physics={physics}
         projectedAnchorMarker={projectedAnchorMarker}
-        playheadSource={playheadSource}
-        velocityRaw={velocityRaw}
-        forceRaw={forceRaw}
-        velocityMagnitude={velocityMagnitude}
-        forceMagnitude={forceMagnitude}
-        frictionMagnitude={frictionMagnitude}
-        constraintError={constraintError}
-        physicsRule={physicsRule}
-        foundryParamHandles={foundryParamHandles}
-        foundryParamHandleZSummary={foundryParamHandleZSummary}
         hasManualAnchor={hasManualAnchor}
         landingBoardLabel={landingBoardLabel}
         onParamPointerDown={onParamPointerDown}
         onParamPointerMove={onParamPointerMove}
         onParamPointerUp={onParamPointerUp}
-        playback={{
-          ...playbackOverlay,
-          minFrameIntervalMs: renderPolicy.minOverlayIntervalMs,
-        }}
+        drawRef={drawOverlayRef}
       />
     </DeferredThreeFoundryPreview>
     <div hidden data-testid="foundry-toolbar-state">
