@@ -12,7 +12,7 @@ test.use({ viewport: { width: 1366, height: 768 }, trace: 'on' });
 declare global {
   interface Window {
     __paintingDownloadFault: { created: string[]; revoked: string[]; failures: number; restore(): void };
-    __paintingPngFault: { surfaces: Array<{ canvas: HTMLCanvasElement; width: number; height: number }>; restore(): void };
+    __paintingPixelFault: { surfaces: Array<{ canvas: HTMLCanvasElement; width: number; height: number }>; restore(): void };
     __paintingImportGate: { hold: boolean; waiting: Array<() => void>; release(): void };
   }
 }
@@ -120,18 +120,16 @@ test('painted PDF encoding and download failures preserve source and allow real 
   )).toBe(true);
   let downloads = 0;
   page.on('download', () => { downloads += 1; });
-  // The real print compositor calls toDataURL on a detached canvas. An empty
-  // PNG result exercises its normal encoding failure; no app fault flag exists.
+  // A browser without memory for a canvas gives empty pixels and no error, and a
+  // detached canvas is one of the print compositor. No app fault flag exists.
   await page.evaluate(() => {
-    const original = HTMLCanvasElement.prototype.toDataURL;
-    const surfaces: Window['__paintingPngFault']['surfaces'] = [];
-    window.__paintingPngFault = { surfaces, restore: () => { HTMLCanvasElement.prototype.toDataURL = original; } };
-    HTMLCanvasElement.prototype.toDataURL = function (type, quality) {
-      if (type === 'image/png' && !this.isConnected) {
-        surfaces.push({ canvas: this, width: this.width, height: this.height });
-        return 'data:,';
-      }
-      return original.call(this, type, quality);
+    const original = CanvasRenderingContext2D.prototype.getImageData;
+    const surfaces: Window['__paintingPixelFault']['surfaces'] = [];
+    window.__paintingPixelFault = { surfaces, restore: () => { CanvasRenderingContext2D.prototype.getImageData = original; } };
+    CanvasRenderingContext2D.prototype.getImageData = function (x: number, y: number, width: number, height: number, settings?: ImageDataSettings) {
+      if (this.canvas.isConnected) return original.call(this, x, y, width, height, settings);
+      surfaces.push({ canvas: this.canvas, width, height });
+      return new ImageData(width, height);
     };
   });
   try {
@@ -139,10 +137,10 @@ test('painted PDF encoding and download failures preserve source and allow real 
     await expect(page.getByTestId('stage-left-pane')).toContainText('Painted image export failed. Your painting is unchanged.');
     await expect(page.getByRole('button', { name: 'Download Build PDF', exact: true })).toBeEnabled();
     expect(downloads).toBe(0);
-    expect(await page.evaluate(() => window.__paintingPngFault.surfaces.every(surface =>
+    expect(await page.evaluate(() => window.__paintingPixelFault.surfaces.every(surface =>
       surface.width > 0 && surface.height > 0 && surface.canvas.width === 0 && surface.canvas.height === 0,
-    ) && window.__paintingPngFault.surfaces.length > 0)).toBe(true);
-  } finally { await page.evaluate(() => window.__paintingPngFault.restore()); }
+    ) && window.__paintingPixelFault.surfaces.length > 0)).toBe(true);
+  } finally { await page.evaluate(() => window.__paintingPixelFault.restore()); }
   assertProjectRoundTrip(before.project, (await saveFile(page, info, 'after-encoding-failure')).project);
 
   // This time the complete PDF is produced, but the browser refuses its download.
