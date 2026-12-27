@@ -158,7 +158,7 @@ export const renderFoundryDynamicLayers = ({
     (layer) => layer.renderKind === "clip",
   );
   const clipMat = clipLayer
-    ? materialForLayer(clipLayer.color, 0.66, 0.03)
+    ? materialForLayer(clipLayer.color)
     : material.dark;
   const renderLinkageLayer = (
     label: string,
@@ -262,13 +262,7 @@ export const renderFoundryDynamicLayers = ({
       assemblySceneFrame,
       layerItem,
     );
-    const mat = materialForLayer(
-      assemblyLayerState.color,
-      layerItem.role === "spacer"
-        ? Math.min(0.72, assemblyLayerState.opacity)
-        : assemblyLayerState.opacity,
-      layerItem.role === "spacer" ? 0.06 : 0.03,
-    );
+    const mat = materialForLayer(assemblyLayerState.color);
     if (layerItem.renderKind === "clip") return;
     else if (layerItem.renderKind === "spacer")
       pinStacks

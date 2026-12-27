@@ -154,6 +154,17 @@ const foundryProjectTopologyRevision = (project: ProjectState) => {
   return revision;
 };
 
+// A path's points are replaced, never edited in place, so each array is written out once and not every frame.
+const pathPointKeys = new WeakMap<readonly Point[], string>();
+const pathPointKey = (points: readonly Point[]) => {
+  let key = pathPointKeys.get(points);
+  if (key === undefined) {
+    key = points.map((point) => `${point.x.toFixed(3)},${point.y.toFixed(3)}`).join(";");
+    pathPointKeys.set(points, key);
+  }
+  return key;
+};
+
 const foundryTopologyPointKey = (points: readonly Point[]) =>
   points.map((point) => `${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(";");
 
@@ -334,6 +345,9 @@ const foundryInitialTopologyKey = ({
     pinStackCount,
   });
 
+// A slow computer still gets an answer between two batches; a fast one builds the whole mechanism at once.
+const TOPOLOGY_FRAME_BUDGET_MS = 8;
+
 const FOUNDRY_PREVIEW_WIDTH = 360;
 const FOUNDRY_PREVIEW_HEIGHT = 240;
 const SCENE_TO_FOUNDRY_SCALE = Math.min(
@@ -421,10 +435,8 @@ const foundryAutomataMaterial = (
   const key = `automata:${color}:${opacity.toFixed(2)}`;
   const existing = materialCache.get(key);
   if (existing) return existing;
-  const material = new THREE.MeshStandardMaterial({
+  const material = new THREE.MeshLambertMaterial({
     color,
-    roughness: 0.64,
-    metalness: 0.02,
     transparent: opacity < 0.995,
     opacity,
   });
@@ -526,9 +538,7 @@ const renderFoundryAutomataContext = ({
   const pathTopologyKey = paths
     .map(
       (path) =>
-        `${path.id}:${path.closed ? 1 : 0}:${path.points
-          .map((point) => `${point.x.toFixed(3)},${point.y.toFixed(3)}`)
-          .join(";")}`,
+        `${path.id}:${path.closed ? 1 : 0}:${pathPointKey(path.points)}`,
     )
     .join("|");
   const topologyRefs = automataRoot?.userData.topologyRefs as
@@ -789,6 +799,11 @@ const renderFoundryAutomataContext = ({
     }
   }
 
+  if (!automataRoot) return topologyChanged;
+  // These objects are direct children, so one index replaces a search of the whole scene per object and frame.
+  if (topologyChanged || !automataRoot.userData.childrenByName)
+    automataRoot.userData.childrenByName = new Map(automataRoot.children.map((child) => [child.name, child]));
+  const childrenByName = automataRoot.userData.childrenByName as Map<string, THREE.Object3D>;
   const activeAssemblyPartIds = new Set(
     assemblySceneFrame?.kind === "character"
       ? assemblySceneFrame.activePartIds
@@ -801,9 +816,7 @@ const renderFoundryAutomataContext = ({
   project.partOrder.forEach((partId) => {
     const base = project.parts[partId];
     const part = animatedParts[partId] ?? base;
-    const group = automataRoot?.getObjectByName(
-      `foundry-automata-part-${partId}`,
-    ) as THREE.Group | undefined;
+    const group = childrenByName.get(`foundry-automata-part-${partId}`) as THREE.Group | undefined;
     if (!base || !part || !group) return;
     group.visible = part.visible;
     const mesh = group.children[0] as THREE.Mesh | undefined;
@@ -832,9 +845,7 @@ const renderFoundryAutomataContext = ({
   project.sceneObjectOrder.forEach((objectId) => {
     const base = project.sceneObjects[objectId];
     const object = animatedSceneObjects[objectId] ?? base;
-    const group = automataRoot?.getObjectByName(
-      `foundry-automata-object-${objectId}`,
-    ) as THREE.Group | undefined;
+    const group = childrenByName.get(`foundry-automata-object-${objectId}`) as THREE.Group | undefined;
     if (!base || !object || !group) return;
     group.visible = object.visible;
     const mesh = group.children[0] as THREE.Mesh | undefined;
@@ -852,9 +863,7 @@ const renderFoundryAutomataContext = ({
   });
 
   paths.forEach((path) => {
-    const line = automataRoot?.getObjectByName(
-      `foundry-automata-path-${path.id}`,
-    ) as THREE.Line | undefined;
+    const line = childrenByName.get(`foundry-automata-path-${path.id}`) as THREE.Line | undefined;
     if (!line) return;
     const selectedPath = path.id === context.selectedPathId;
     line.visible = path.visible !== false;
@@ -864,14 +873,14 @@ const renderFoundryAutomataContext = ({
       selectedPath ? 0.94 : 0.62,
       materialCache,
     );
-    const casing = automataRoot?.getObjectByName(`foundry-automata-casing-${path.id}`);
+    const casing = childrenByName.get(`foundry-automata-casing-${path.id}`);
     if (!casing) return;
     casing.visible = line.visible;
     casing.position.z = line.position.z - 3 * FOUNDRY_PATH_BAND_Z_LIFT;
     const core = casing.children[2] as THREE.Mesh | undefined;
     if (core) core.material = foundryPathBandMaterial(selectedPath ? "core" : "dim", materialCache);
   });
-  if (automataRoot) automataRoot.visible = true;
+  automataRoot.visible = true;
   return topologyChanged;
 };
 
@@ -939,6 +948,8 @@ export const ThreeFoundryPreview = ({
   const automataContextRef = useRef<FoundryAutomataContext | undefined>(automataContext);
   const assemblySceneFrameRef = useRef<FoundryAssemblySceneFrame | undefined>(assemblySceneFrame);
   const renderDynamicRef = useRef<((frame: FoundryRenderFrame) => void) | null>(null);
+  const renderCameraRef = useRef<((view: FoundryCamera) => void) | null>(null);
+  const loadedArtFrameRef = useRef<number | null>(null);
   const playbackSampleRef = useRef(playback?.sample);
   const renderSubmissionCountRef = useRef(0);
   const effectiveDprRef = useRef(renderPolicy.pixelRatioCap);
@@ -951,6 +962,7 @@ export const ThreeFoundryPreview = ({
   const initialShaderSettlementActiveRef = useRef(false);
   const initialTopologyCompleteRef = useRef(false);
   const completedInitialTopologyKeyRef = useRef<string | null>(null);
+  const topologyInputsRef = useRef<{ inputs: readonly unknown[]; key: string } | null>(null);
   const initialTopologySettlementRef = useRef<
     KeyedInitialTopologySettlement<
       FoundryPlaybackFrame,
@@ -1016,8 +1028,9 @@ export const ThreeFoundryPreview = ({
     >({
       schedule: (steps, visit, complete) =>
         scheduleIncrementalTopologyBuild(steps, visit, {
-          maxItemsPerFrame: 1,
-          frameBudgetMs: 4,
+          maxItemsPerFrame: steps.length,
+          frameBudgetMs: TOPOLOGY_FRAME_BUDGET_MS,
+          onBatchComplete: () => renderCameraRef.current?.(cameraStateRef.current),
           onComplete: complete,
         }),
       onStart: () => {
@@ -1904,9 +1917,8 @@ export const ThreeFoundryPreview = ({
     staticRoot.add(grid);
     const plane = new THREE.Mesh(
       new THREE.PlaneGeometry(26, 16),
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshLambertMaterial({
         color: "#ffffff",
-        roughness: 0.9,
         transparent: true,
         opacity: 0.72,
       }),
@@ -2010,7 +2022,10 @@ export const ThreeFoundryPreview = ({
     };
     restartInitialShaderSettlement();
     return () => {
+      rendererLease.keepPrograms();
       cancelInitialShaderSettlement();
+      if (loadedArtFrameRef.current !== null) cancelAnimationFrame(loadedArtFrameRef.current);
+      loadedArtFrameRef.current = null;
       unregisterCapture();
       initialShaderSettlementActiveRef.current = false;
       ro.disconnect();
@@ -2050,14 +2065,13 @@ export const ThreeFoundryPreview = ({
     };
   }, [renderPolicy]);
 
-  const renderCameraRef = useRef(renderCamera);
   renderCameraRef.current = renderCamera;
 
   useEffect(
     () => transientCamera?.subscribe((view) => {
       cameraStateRef.current = view;
       // Sparse pointer events are not a continuous playback cadence window.
-      renderCameraRef.current(view);
+      renderCameraRef.current?.(view);
     }),
     [transientCamera],
   );
@@ -2238,16 +2252,26 @@ export const ThreeFoundryPreview = ({
       );
     }
     const objectPool = primitivePoolRef.current;
-    const initialTopologyKey = foundryInitialTopologyKey({
-      mechanism: activeMechanism,
-      renderPlan,
-      kit,
-      partTopology: renderPolicy.partTopology,
-      automataContext: activeAutomataContext,
-      assemblySceneFrame: activeAssemblySceneFrame,
-      pinStackCount: framePinStacks.length,
-      physicalValidationSummary,
-    });
+    const topologyInputs = [
+      activeMechanism, renderPlan, kit, renderPolicy.partTopology, activeAssemblySceneFrame,
+      framePinStacks.length, physicalValidationSummary, activeAutomataContext?.project,
+      activeAutomataContext?.showCharacter, activeAutomataContext?.showSkeleton,
+    ];
+    if (!topologyInputsRef.current || topologyInputs.some((input, index) => input !== topologyInputsRef.current?.inputs[index]))
+      topologyInputsRef.current = {
+        inputs: topologyInputs,
+        key: foundryInitialTopologyKey({
+          mechanism: activeMechanism,
+          renderPlan,
+          kit,
+          partTopology: renderPolicy.partTopology,
+          automataContext: activeAutomataContext,
+          assemblySceneFrame: activeAssemblySceneFrame,
+          pinStackCount: framePinStacks.length,
+          physicalValidationSummary,
+        }),
+      };
+    const initialTopologyKey = topologyInputsRef.current.key;
     const initialTopologyValid =
       renderPlan.validationErrors.length === 0 &&
       physicalValidationErrors.length === 0;
@@ -2361,7 +2385,13 @@ export const ThreeFoundryPreview = ({
         : undefined,
       geometryCache: geometryCacheRef.current,
       materialCache: materialCacheRef.current,
-      onLoaded: () => renderCamera(cameraStateRef.current),
+      // The pictures of a character arrive together: draw once for all that came since the last frame.
+      onLoaded: () => {
+        loadedArtFrameRef.current ??= requestAnimationFrame(() => {
+          loadedArtFrameRef.current = null;
+          renderCameraRef.current?.(cameraStateRef.current);
+        });
+      },
       baseZ: framePinTopZ + 0.16,
       maxPathLinePoints: renderPolicy.interactiveDetail.maxPathLinePoints,
       partTopology: renderPolicy.partTopology,
@@ -2575,7 +2605,8 @@ export const ThreeFoundryPreview = ({
       );
     }
     try {
-      renderCamera(cameraStateRef.current, measureSubmissionInterval);
+      // The settlement draws once after each batch of steps.
+      if (!initialTopologySettlement) renderCamera(cameraStateRef.current, measureSubmissionInterval);
     } finally {
       if (topologyChanged && renderPolicy.preset === "high") {
         highResolutionSessionController.setTopologyBuildActive(

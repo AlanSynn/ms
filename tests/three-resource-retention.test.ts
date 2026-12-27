@@ -12,6 +12,7 @@ import {
   collectThreeObjectResourceUsage,
   configureThreeShaderDiagnostics,
   disposeThreeObjectGraph,
+  keepRendererPrograms,
   pruneUnusedThreeResourceCache,
   scheduleBoundedRendererIdleShrink,
   SHARED_RENDERER_IDLE_PIXEL_BUDGET,
@@ -238,6 +239,12 @@ const gesturePool = new FoundryThreeObjectPool(
   32,
 );
 const gestureMechanism = createDefaultMechanism('4bar', 'gesture-render-retention');
+const programs = [{ usedTimes: 1 }, { usedTimes: 3 }];
+keepRendererPrograms({ info: { programs } });
+keepRendererPrograms({ info: { programs } });
+assert.deepEqual(programs, [{ usedTimes: 2 }, { usedTimes: 4 }],
+  'a compiled shader program is held once, so it outlives the scene that used it');
+
 const gestureBarMaterial = new THREE.MeshBasicMaterial();
 const createGesturePrimitives = (deferBarTopologyChanges: boolean) =>
   createFoundryThreePrimitiveFactory({
@@ -318,9 +325,16 @@ assert.equal(
 );
 assert.equal(
   gestureGeometryCache.size,
-  gestureGeometryBeforeDraft + 1,
-  'only the committed bar adds one length-specific geometry',
+  gestureGeometryBeforeDraft + 2,
+  'only the committed bar adds geometry for its length: its outline and its hole rings',
 );
+const committedGestureBar = gesturePoolRoot.children[0];
+assert.equal(committedGestureBar.children.length, 2, 'a bar is two draw calls, however many holes it has');
+gesturePool.beginFrame();
+createGesturePrimitives(false).addBar({ x: 0, y: 0 }, { x: 0, y: 132 }, 0, gestureBarMaterial, 3);
+gesturePool.endFrame();
+assert.strictEqual(gesturePoolRoot.children[0], committedGestureBar, 'a bar that only turns keeps its geometry');
+assert.equal(committedGestureBar.rotation.z, -Math.PI / 2, 'and follows its end points');
 
 const usedGeometry = new THREE.BoxGeometry(1, 1, 1);
 const staleGeometry = new THREE.SphereGeometry(1);

@@ -13,10 +13,24 @@ type SharedRendererSlot = {
 
 export type SharedWebGLRendererLease = {
   renderer: THREE.WebGLRenderer;
+  /** Call it before the scene is disposed, so that the next step does not compile the same shaders again. */
+  keepPrograms: () => void;
   release: () => void;
 };
 
 const sharedRendererSlots = new Map<string, SharedRendererSlot[]>();
+
+// Three deletes a shader program with the last material that uses it, and every step of the app draws with
+// the same few programs. Compiling them again is the slowest part of opening a step on a weak GPU, so one
+// use is held for the renderer itself. The set stays small: it holds each kind of material once.
+const heldPrograms = new WeakSet<object>();
+export const keepRendererPrograms = (
+  renderer: { info: { programs: Array<{ usedTimes: number }> | null } },
+) => renderer.info.programs?.forEach((program) => {
+  if (heldPrograms.has(program)) return;
+  heldPrograms.add(program);
+  program.usedTimes += 1;
+});
 // A stage transition may retain one drawing buffer long enough for the next
 // preview to reuse it. All other idle slots shrink immediately, so retained
 // canvas storage is globally bounded by the shared render pixel budget.
@@ -112,6 +126,7 @@ export const acquireSharedWebGLRenderer = ({
   let released = false;
   return {
     renderer,
+    keepPrograms: () => keepRendererPrograms(renderer),
     release: () => {
       if (released) return;
       released = true;
