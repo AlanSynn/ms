@@ -1,5 +1,5 @@
 import { part } from "../../ui/part";
-import { Suspense, useLayoutEffect, useRef, type Dispatch, type SetStateAction } from 'react';
+import { useLayoutEffect, useRef, type Dispatch, type SetStateAction } from 'react';
 import { FilePlus, FolderOpen, Save } from 'lucide-react';
 import type { AppStage, CanvasViewport, ProjectState } from '../../../types';
 import type { AppCommandHandlerMap } from '../../../utils/appCommands';
@@ -11,10 +11,12 @@ import { BrowserRecoveryAction } from '../../shell/BrowserRecoveryAction';
 import { ContextHelp } from '../../ui/ContextHelp';
 import { ClassSlot } from '../../classSpace/ClassSpaceSlot';
 import { EditorStageFrame, canvasPane, inspectorPane, workflowPane } from '../stageLayout';
-const EarlierVersionPreview = part(async () => (await import('./EarlierVersionPreview')).EarlierVersionPreview);
-const EarlierVersionsPanel = part(async () => (await import('./EarlierVersionsPanel')).EarlierVersionsPanel);
-
-const ProjectWorkingPreview = part(async () => (await import('./ProjectWorkingPreview')).ProjectWorkingPreview);
+const EarlierVersionPreview = part(async () => (await import('./EarlierVersionPreview')).EarlierVersionPreview,
+  { waiting: () => <div className="project-preview-empty" role="status">Opening earlier version…</div> });
+const EarlierVersionsPanel = part(async () => (await import('./EarlierVersionsPanel')).EarlierVersionsPanel,
+  { waiting: () => <div role="status">Opening versions…</div> });
+const ProjectWorkingPreview = part(async () => (await import('./ProjectWorkingPreview')).ProjectWorkingPreview,
+  { waiting: () => <div className="project-preview-empty" role="status">Opening view…</div> });
 const BACKUP_LABELS = { waiting: 'Waiting', off: 'Off', saving: 'Writing', saved: 'Written', failed: 'Failed' } as const;
 
 export const ProjectStage = ({ project, commandHandlers, goStage, angle, isPlaying,
@@ -60,7 +62,7 @@ export const ProjectStage = ({ project, commandHandlers, goStage, angle, isPlayi
     className="project-stage-frame"
     layout={{
       workflow: workflowPane(
-        versions?.open ? <Suspense fallback={<div role="status">Opening versions…</div>}><EarlierVersionsPanel versions={versions} /></Suspense> : <section className="stage-pane-stack" data-testid="project-lifecycle-panel">
+        versions?.open ? <EarlierVersionsPanel versions={versions} /> : <section className="stage-pane-stack" data-testid="project-lifecycle-panel">
           <div className="section-title">Project</div>
           <h3 data-capture-mask>{hasWork ? project.metadata.name : 'Open your project'}</h3>
           <div className="grid gap-2">
@@ -96,15 +98,13 @@ export const ProjectStage = ({ project, commandHandlers, goStage, angle, isPlayi
       ),
       canvas: canvasPane(
         <div className="canvas-workspace" data-testid="project-canvas-preview">
-          {versions?.preview ? <Suspense fallback={<div className="project-preview-empty" role="status">Opening earlier version…</div>}><EarlierVersionPreview
+          {versions?.preview ? <EarlierVersionPreview
             preview={versions.preview}
             onRestore={versions.restore}
             onBack={returnFromEarlierPreview}
-          /></Suspense> : hasWork ? <Suspense fallback={<div className="project-preview-empty" role="status">Opening view…</div>}>
-            <ProjectWorkingPreview project={project} angle={angle} isPlaying={isPlaying}
-              playbackClock={playbackClock} viewport={viewport} setViewport={setViewport}
-              camera={camera} onCameraChange={onCameraChange} />
-          </Suspense> : <div className="project-preview-empty" data-testid="project-empty-state">
+          /> : hasWork ? <ProjectWorkingPreview project={project} angle={angle} isPlaying={isPlaying}
+            playbackClock={playbackClock} viewport={viewport} setViewport={setViewport}
+            camera={camera} onCameraChange={onCameraChange} /> : <div className="project-preview-empty" data-testid="project-empty-state">
             <FolderOpen size={36} aria-hidden="true" /><span>No project open</span>
             <button className="btn-secondary" onClick={commandHandlers['project.open']}>Choose file</button>
           </div>}

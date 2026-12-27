@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { ProjectAction, ProjectState } from "../../../types";
 import { BUILT_IN_KITS, MOTIONCRAFT_KIT_ID } from "../../../utils/kitCatalog";
@@ -24,8 +24,8 @@ type KitDialogComponent = (typeof import("./KitDialog"))["KitDialog"];
 // The dialog, with its form checks, guide builds and test sheet, loads when a teacher opens it, so
 // Options in a build without kits imports none of it. A failed load is forgotten, so Retry loads it
 // again (the DeferredThreeFoundryPreview pattern); the dialog renders only once it has loaded.
-let kitDialogLoad: Promise<{ default: KitDialogComponent }> | undefined;
-let kitDialogLoaded = false;
+let KitDialog: KitDialogComponent | undefined;
+let kitDialogLoad: Promise<void> | undefined;
 let kitDialogAttempts = 0;
 // A browser keeps a module that failed to load as failed at its address for the rest of the page,
 // so Retry asks again at the address the build preloaded the dialog from, with a retry query.
@@ -36,15 +36,13 @@ const loadKitDialog = () => {
     ? (import(/* @vite-ignore */ `${retryUrl}?retry=${kitDialogAttempts}`) as Promise<typeof import("./KitDialog")>)
     : import("./KitDialog")
   ).then((module) => {
-    kitDialogLoaded = true;
-    return { default: module.KitDialog };
+    KitDialog = module.KitDialog;
   }).catch((error: unknown) => {
     kitDialogLoad = undefined;
     throw error;
   });
   return kitDialogLoad;
 };
-const KitDialog = /* @__PURE__ */ lazy(loadKitDialog);
 /** This browser's storage for device kits, or undefined where the browser refuses it. */
 const deviceStorage = () => {
   try {
@@ -234,7 +232,7 @@ export const BuildWithField = ({
     return () => window.removeEventListener("storage", reread);
   }, []);
   useEffect(() => {
-    if (!editing || kitDialogLoaded) return;
+    if (!editing || KitDialog) return;
     let active = true;
     setDialogLoad("loading");
     loadKitDialog().then(
@@ -292,7 +290,7 @@ export const BuildWithField = ({
     // Another tab may have saved this kit meanwhile; the project takes the revision the device holds.
     use(saved.ok ? saved.kit : kit, !saved.ok);
   };
-  const dialogOpen = editing && (kitDialogLoaded || dialogLoad === "ready");
+  const dialogOpen = editing && KitDialog;
   return (
     <div ref={rootRef} className="grid gap-3" data-kit-pilot="build-with" data-testid="build-with">
       <SelectField
@@ -378,15 +376,13 @@ export const BuildWithField = ({
           Opening…
         </p>
       ))}
-      {editing && dialogOpen && (
-        <Suspense fallback={null}>
-          <KitDialog
-            kit={editing.kit}
-            deviceKits={deviceKits}
-            onSave={save}
-            onClose={closeDialog}
-          />
-        </Suspense>
+      {editing && KitDialog && (
+        <KitDialog
+          kit={editing.kit}
+          deviceKits={deviceKits}
+          onSave={save}
+          onClose={closeDialog}
+        />
       )}
     </div>
   );

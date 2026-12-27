@@ -252,3 +252,31 @@ test('a step opens with one picture, and nothing is left to compile or to wait f
   expect(edited, 'an edit in Design shows').toBeGreaterThan(0);
   expect(edited, 'at once, instead of building the mechanism again on the screen').toBeLessThanOrEqual(2);
 });
+
+test('a step that nothing prepared shows as soon as its files are here', async ({ page }) => {
+  // The computer never has a free moment, so nothing loads ahead and every step gets its files after the click.
+  await page.addInitScript(() => {
+    window.requestIdleCallback = () => 0;
+    const counts = { frames: 0 };
+    Object.assign(window, { waiting: counts });
+    const watch = () => {
+      if (document.querySelector('[data-testid="stage-transition-frame"], .project-preview-empty, [data-preview-load-state="loading"]')) counts.frames += 1;
+      requestAnimationFrame(watch);
+    };
+    requestAnimationFrame(watch);
+  });
+  const waited = () => page.evaluate(() => (window as unknown as { waiting: { frames: number } }).waiting.frames);
+  await page.goto(process.env.PLAYWRIGHT_BASE_PATH ?? '/');
+  await dismissStartupAnnouncement(page);
+  await page.getByTestId('getting-started-card-humanoid').click();
+  await expect(page.getByTestId('character-three-puppet')).toHaveAttribute('data-three-initial-scene-ready', 'true');
+  for (const [step, shown] of [['project', 'project-working-preview'], ['path', 'path-three-puppet'], ['foundry', 'foundry-preview'],
+    ['blueprint', 'blueprint-canvas-preview'], ['assembly', 'assembly-canvas-preview'], ['options', 'options-settings-workspace']] as const) {
+    const before = await waited();
+    await page.getByTestId(`workflow-stage-${step}`).click();
+    await expect(page.getByTestId(shown)).toBeVisible();
+    await page.waitForTimeout(400);
+    // React keeps what Suspense puts in a part's place for 300 ms, which is 18 frames.
+    expect(await waited() - before, `${step}: frames with an empty place`).toBeLessThan(15);
+  }
+});

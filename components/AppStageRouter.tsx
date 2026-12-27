@@ -1,7 +1,6 @@
 import { PartBoundary } from "./ui/part";
 import {
   startTransition,
-  Suspense,
   useEffect,
   useState,
   type Dispatch,
@@ -33,6 +32,7 @@ import {
   resolveFoundryStage,
   resolveOptionsStage,
   resolvePathStage,
+  StageTransitionFrame,
   useAdjacentClassroomStagePreload,
 } from "./classroomStageModules";
 import { preloadThreePuppetPreview, warmThreePreviews } from "./DeferredThreePuppetPreview";
@@ -145,18 +145,6 @@ const useDeferredStageMount = (
     : null;
 };
 
-const StageTransitionFrame = () => (
-  <div
-    className="editor-stage-frame stage-transition-frame"
-    data-testid="stage-transition-frame"
-    aria-busy="true"
-  >
-    <aside className="stage-left-pane workspace" />
-    <section className="stage-canvas-pane canvas-workspace" />
-    <aside className="stage-right-inspector workspace" />
-  </div>
-);
-
 export const AppStageRouter = ({
   editorStage,
   project,
@@ -243,7 +231,7 @@ export const AppStageRouter = ({
     {mountedStage === null && (
       <StageTransitionFrame />
     )}
-    <PartBoundary of={mountedStage}><Suspense fallback={mountedStage === null ? null : <StageTransitionFrame />}>
+    <PartBoundary of={mountedStage}>
     {mountedStage === "project" && (
       <ProjectStage project={project} commandHandlers={commandHandlers} goStage={goStage}
         angle={angle} isPlaying={isPlaying} playbackClock={playbackClock}
@@ -353,7 +341,7 @@ export const AppStageRouter = ({
     {mountedStage === "options" && (
       <Options project={project} dispatch={dispatch} goStage={goStage} />
     )}
-    </Suspense></PartBoundary>
+    </PartBoundary>
     {playerDock && (
       <div
         className="stage-player-row"

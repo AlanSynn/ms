@@ -1,6 +1,6 @@
 import { part } from "../../ui/part";
 import { Pause, Play, RotateCcw } from 'lucide-react';
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CanvasViewport, ProjectState } from '../../../types';
 import type { PlaybackClock } from '../../../runtime/playback/externalPlaybackClock';
 import { createPlaybackClock } from '../../../runtime/playback/externalPlaybackClock';
@@ -11,7 +11,8 @@ import { DEFAULT_CANVAS_VIEWPORT } from '../../../utils/viewport';
 import { FOUNDRY_VIEW_PRESETS, type FoundryCamera } from '../../../utils/foundryCamera';
 import { withSessionPerformance } from '../../../utils/sessionSettings';
 
-const ProjectWorkingPreview = part(async () => (await import('./ProjectWorkingPreview')).ProjectWorkingPreview);
+const ProjectWorkingPreview = part(async () => (await import('./ProjectWorkingPreview')).ProjectWorkingPreview,
+  { waiting: () => <div className="project-preview-empty" role="status">Opening earlier version…</div> });
 
 const TWO_PI = Math.PI * 2;
 
@@ -162,18 +163,16 @@ export const EarlierVersionPreview = ({ preview, onRestore, onBack, labels }: Ea
     style={{ height: '100%', display: 'flex', flexDirection: 'column' }}
   >
     <div style={{ minHeight: 0, flex: '1 1 0', position: 'relative', zIndex: 0 }}>
-    <Suspense fallback={<div className="project-preview-empty" role="status">Opening earlier version…</div>}>
-      <ProjectWorkingPreview
-        project={project}
-        angle={angle}
-        isPlaying={isPlaying}
-        playbackClock={playbackClock}
-        viewport={viewport}
-        setViewport={setViewport}
-        camera={camera}
-        onCameraChange={setCamera}
-      />
-    </Suspense>
+    <ProjectWorkingPreview
+      project={project}
+      angle={angle}
+      isPlaying={isPlaying}
+      playbackClock={playbackClock}
+      viewport={viewport}
+      setViewport={setViewport}
+      camera={camera}
+      onCameraChange={setCamera}
+    />
     </div>
     <div
       className="rounded-2xl border p-3 shadow-xl"

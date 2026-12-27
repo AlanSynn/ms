@@ -2218,7 +2218,7 @@ const auditHarness = read("tests/browser/chromebookAuditHarness.ts");
 const workflowRail = read("components/shell/WorkflowRail.tsx");
 assert(workflowRail.includes("workflow-stage-${item.id}"), "stage timing uses stable rail controls without accessibility-tree traversal overhead");
 const stageRouter = read("components/AppStageRouter.tsx");
-assert(stageRouter.includes("useDeferredStageMount") && stageRouter.includes("stage-transition-frame"), "stage navigation paints its response before mounting a heavy viewport");
+assert(stageRouter.includes("useDeferredStageMount") && stageRouter.includes("<StageTransitionFrame />"), "stage navigation paints its response before mounting a heavy viewport");
 for (const stage of ["Path", "Foundry", "Design", "Blueprint", "Assembly"]) {
   assert(spec.includes(`measureStage(page, actions, \"${stage}\"`), `audit measures the ${stage} transition`);
 }

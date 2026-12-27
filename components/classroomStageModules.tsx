@@ -168,13 +168,26 @@ export const useAdjacentClassroomStagePreload = (
   }, [mountedStage, suspendStageContent]);
 };
 
-const AssemblyStage = part(async () => (await import("./stages/assembly/AssemblyGuide")).AssemblyGuide);
-const BlueprintStage = part(async () => (await import("./stages/blueprint/BlueprintExport")).BlueprintExport);
-const FoundryStage = part(async () => (await import("./stages/foundry/MechanismFoundry")).MechanismFoundry);
-const DesignStage = part(async () => (await import("./stages/mechanism/MechanismDesign")).MechanismDesign);
-const OptionsStage = part(async () => (await import("./stages/options/Options")).Options);
-const PathStage = part(async () => (await import("./stages/path/PathEditor")).PathEditor);
-export const ProjectStage = part(async () => (await import("./stages/project/ProjectStage")).ProjectStage);
+export const StageTransitionFrame = () => (
+  <div
+    className="editor-stage-frame stage-transition-frame"
+    data-testid="stage-transition-frame"
+    aria-busy="true"
+  >
+    <aside className="stage-left-pane workspace" />
+    <section className="stage-canvas-pane canvas-workspace" />
+    <aside className="stage-right-inspector workspace" />
+  </div>
+);
+
+const opening = { waiting: () => <StageTransitionFrame /> };
+const AssemblyStage = part(async () => (await import("./stages/assembly/AssemblyGuide")).AssemblyGuide, opening);
+const BlueprintStage = part(async () => (await import("./stages/blueprint/BlueprintExport")).BlueprintExport, opening);
+const FoundryStage = part(async () => (await import("./stages/foundry/MechanismFoundry")).MechanismFoundry, opening);
+const DesignStage = part(async () => (await import("./stages/mechanism/MechanismDesign")).MechanismDesign, opening);
+const OptionsStage = part(async () => (await import("./stages/options/Options")).Options, opening);
+const PathStage = part(async () => (await import("./stages/path/PathEditor")).PathEditor, opening);
+export const ProjectStage = part(async () => (await import("./stages/project/ProjectStage")).ProjectStage, opening);
 
 export const preloadNextClassroomStage = (stage: AppStage) => {
   switch (stage) {

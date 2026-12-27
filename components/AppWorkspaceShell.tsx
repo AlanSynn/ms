@@ -1,6 +1,5 @@
 import { part } from "./ui/part";
 import {
-  Suspense,
   useEffect,
   type ReactNode,
   type RefObject,
@@ -34,7 +33,8 @@ const leaveSupport = ({ support }: { support: StudentSupport }) => () => {
 };
 // At startup What's new comes by itself: when it cannot, Getting Started follows and the note stays new.
 const StudentSupportPanels = part(async () => (await import('./support/StudentSupportPanels')).StudentSupportPanels,
-  { close: leaveSupport, appears: ({ support }) => support.startupAnnouncement });
+  { waiting: () => <div role="status" className="sr-only">Opening support…</div>,
+    close: leaveSupport, appears: ({ support }) => support.startupAnnouncement });
 import type { BrowserRecoveryCandidate } from "../hooks/useColdAutosaveRecovery";
 
 const TrackingModal = part(async () => (await import("./TrackingModal")).TrackingModal, { close: ({ onClose }) => onClose });
@@ -211,9 +211,7 @@ export const AppWorkspaceShell = ({
               <span role="status">{commandStatus}</span>
               {__MOTIONCRAFT_CLASS_SPACE__ && <ClassSlot name="status" />}
               {project.settings.performancePreset === "high" && !beforeFirstStage && (
-                <Suspense fallback={null}>
-                  <SlowPreviewNotice onUseFast={onUseFastPreview} onStatus={onCommandStatus} />
-                </Suspense>
+                <SlowPreviewNotice onUseFast={onUseFastPreview} onStatus={onCommandStatus} />
               )}
               {updateCheck?.updateAvailable && (
                 <UpdateBanner
@@ -255,19 +253,15 @@ export const AppWorkspaceShell = ({
       )}
       {showShortcuts && <ShortcutHelpDialog onClose={onCloseShortcuts} />}
       {showAbout && <AboutDialog onClose={onCloseAbout} />}
-      {support.surface && <Suspense fallback={<div role="status" className="sr-only">Opening support…</div>}>
-        <StudentSupportPanels support={support} stage={stage} />
-      </Suspense>}
+      {support.surface && <StudentSupportPanels support={support} stage={stage} />}
       <AppToast />
       {showTracking && (
-        <Suspense fallback={null}>
-          <TrackingModal
-            isOpen
-            onClose={onCloseTracking}
-            onTransfer={onTransferTracking}
-            performancePreset={project.settings.performancePreset}
-          />
-        </Suspense>
+        <TrackingModal
+          isOpen
+          onClose={onCloseTracking}
+          onTransfer={onTransferTracking}
+          performancePreset={project.settings.performancePreset}
+        />
       )}
     </main>
   );

@@ -26,7 +26,7 @@ const REST_MS = 15_000;
 /** Runs once the page has nothing else to do, at the latest after a second. Returns the way to call it off. */
 const whenIdle = (run: () => void) => {
   if (!window.requestIdleCallback) { // Safari
-    const timer = window.setTimeout(run, 250);
+    const timer = window.setTimeout(run, 50);
     return () => window.clearTimeout(timer);
   }
   const handle = window.requestIdleCallback(run, { timeout: 1_000 });
