@@ -1330,6 +1330,21 @@ const fittedCamForRecommendation = fitRecommendedMechanismToSheet(sample, { ...e
 const fittedCamBoard = sceneToBoardRaw({ x: fittedCamForRecommendation.anchorX ?? Number.NaN, y: fittedCamForRecommendation.anchorY ?? Number.NaN }, sample.settings.physicalKit);
 assert(fittedCamBoard.valid, 'sheet fitting keeps a recommendation anchor on a real board hole');
 assert.equal(offBoardFixedAssemblyCoordinatesForMechanism(fittedCamForRecommendation, fittedCamBoard.label, sample.settings.physicalKit.boardCells).length, 0, 'recommendation sheet fitting keeps every fixed mechanism hole on the active board');
+// Trying every hole by hand finds the same place: the nearest one where the mechanism can be built.
+for (const type of ['gear', 'gear_linkage', 'cam', 'planetary_gear', 'piston'] as const) {
+  const kit = sample.settings.physicalKit;
+  const holes = Array.from({ length: kit.boardCells ** 2 }, (_, index) => boardToScene(Math.floor(index / kit.boardCells), index % kit.boardCells, kit));
+  for (const wanted of [holes[0], holes.at(-1)!, { x: 171, y: -133 }]) {
+    const mechanism = normalizeMechanismToFabricationSet({ ...createDefaultMechanism(type, `sheet-search-${type}`), anchorX: wanted.x, anchorY: wanted.y });
+    const distance = (point: Point) => Math.hypot(point.x - wanted.x, point.y - wanted.y);
+    const buildable = holes.filter(hole => !mechanismBoardPlacementErrors(sample, { ...mechanism, anchorX: hole.x, anchorY: hole.y }).length);
+    const fitted = fitRecommendedMechanismToSheet(sample, mechanism);
+    assert(buildable.length > 0 && !mechanismBoardPlacementErrors(sample, fitted).length, `${type} is moved to a hole where it can be built`);
+    assert.equal(distance({ x: fitted.anchorX!, y: fitted.anchorY! }), Math.min(...buildable.map(distance)), `${type} is moved no further than it has to be`);
+  }
+}
+const oversizedForSheet = fitRecommendedMechanismToSheet(sample, { ...createDefaultMechanism('4bar', 'sheet-search-oversized'), couplerPointDist: 900 });
+assert(oversizedForSheet.warnings?.includes('No board-valid sheet placement.') && offBoardFixedAssemblyCoordinatesForMechanism(oversizedForSheet, sceneToBoardRaw({ x: oversizedForSheet.anchorX!, y: oversizedForSheet.anchorY! }, sample.settings.physicalKit).label, 15).length === 0, 'a mechanism whose path fits nowhere says so and still keeps its fixed holes on the board');
 const shiftedPlanetarySteps = prefabAssemblySteps(createDefaultMechanism('planetary_gear', 'prefab-planetary-shifted'), 'J9');
 assert.deepEqual(
   shiftedPlanetarySteps[1].coords,
@@ -3821,12 +3836,6 @@ assert(
 );
 assert(mechanismRecommendationsText.includes('const fittedErrors = fabricationErrorsForCandidate(project, fittedCandidate, true)') && mechanismRecommendationsText.includes('const fallbackErrors = fabricationErrorsForCandidate(project, fallback, true)'), 'path fitting gates fitted mechanisms through full fabrication validation, not preview-only geometry (less the kit one-mechanism limit, which blocks the project, not the fit)');
 assert(mechanismRecommendationsText.includes('const unchanged = mechanismWithGeneratedPath(') && mechanismRecommendationsText.includes('const unchangedErrors = fabricationErrorsForCandidate(project, unchanged, true)'), 'path fitting falls back to the previous/snapped mechanism instead of returning an invalid fit candidate');
-assert(
-  mechanismRecommendationsText.includes('nearestValidDistance') &&
-    mechanismRecommendationsText.includes('mechanismBoardPlacementErrors(project, candidate)') &&
-    mechanismRecommendationsText.includes('for (let col = 0; col < cells; col += 1)'),
-  'recommendation sheet fitting chooses the nearest validator-approved board hole with a bounded board-cell search',
-);
 assert(projectText.includes('normalizeMechanismToFabricationSet({') && projectText.includes('const reconcileMechanismTargets'), 'ProjectState reducers centrally normalize saved mechanisms to fabrication-ready reference sets');
 assert(mechanismRecommendationsText.includes('localizeFittedMechanismAnchor') && mechanismRecommendationsText.includes('maxDistance = 120'), 'Foundry export preserves the picked board anchor locality when fitting a mechanism to a path');
 assert(!appText.includes('A-D-ground-links-coplanar'), '4bar previews no longer collapse ground/output links into one impossible z plane');

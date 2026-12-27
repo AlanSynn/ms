@@ -167,10 +167,10 @@ const physicalSheetFitBounds = (mechanism: MechanismConfig) => {
   return boundsForPoints(points);
 };
 
-export const snapMechanismAnchor = (
+const mechanismOnNearestHole = (
   mechanism: MechanismConfig,
   project: ProjectState,
-) => {
+): MechanismConfig => {
   const board = sceneToBoard(
     { x: mechanism.anchorX ?? 0, y: mechanism.anchorY ?? 0 },
     project.settings.physicalKit,
@@ -180,7 +180,7 @@ export const snapMechanismAnchor = (
     board.row,
     project.settings.physicalKit,
   );
-  return mechanismWithPreservedFoundryTrace(mechanism, {
+  return {
     ...mechanism,
     anchorX: anchor.x,
     anchorY: anchor.y,
@@ -195,34 +195,54 @@ export const snapMechanismAnchor = (
       x: anchor.x,
       y: anchor.y,
     },
-  });
+  };
 };
 
+export const snapMechanismAnchor = (
+  mechanism: MechanismConfig,
+  project: ProjectState,
+) =>
+  mechanismWithPreservedFoundryTrace(
+    mechanism,
+    mechanismOnNearestHole(mechanism, project),
+  );
+
+/**
+ * Moves a mechanism to the nearest hole where its fixed holes stay on the board and its path on the
+ * sheet, or else to the hole where the least of its path leaves the sheet. Neither check reads the
+ * path that a mechanism carries, so only the chosen place gets its path drawn.
+ */
 export const fitRecommendedMechanismToSheet = (
   project: ProjectState,
   mechanism: MechanismConfig,
 ) => {
-  const sheet = sceneBoundsForSheet(project.settings.physicalKit);
-  const margin = Math.max(
-    10,
-    project.settings.physicalKit.gridPitchMm * 0.35 * SCENE_PX_PER_MM,
-  );
-  const boundsForSheet = (candidate: MechanismConfig) =>
-    physicalSheetFitBounds(candidate) ?? generatedBounds(candidate);
+  const kit = project.settings.physicalKit;
+  const sheet = sceneBoundsForSheet(kit);
+  const margin = Math.max(10, kit.gridPitchMm * 0.35 * SCENE_PX_PER_MM);
+  const at = (anchor: Point): MechanismConfig => ({
+    ...mechanism,
+    anchorX: anchor.x,
+    anchorY: anchor.y,
+    sceneAnchor: anchor,
+  });
   const boardHoleFit = (candidate: MechanismConfig) => {
     if (!Number.isFinite(candidate.anchorX) || !Number.isFinite(candidate.anchorY)) return false;
     const board = sceneToBoardRaw(
       { x: candidate.anchorX!, y: candidate.anchorY! },
-      project.settings.physicalKit,
+      kit,
     );
     return board.valid && offBoardFixedAssemblyCoordinatesForMechanism(
       candidate,
       board.label,
-      project.settings.physicalKit.boardCells,
+      kit.boardCells,
     ).length === 0;
   };
-  const sheetOverflow = (candidate: MechanismConfig) => {
-    const bounds = boundsForSheet(candidate);
+  // A place without errors has every fixed hole on the board too.
+  const fits = (requested: MechanismConfig) =>
+    mechanismBoardPlacementErrors(project, mechanismOnNearestHole(requested, project)).length === 0;
+  const sheetOverflow = (requested: MechanismConfig) => {
+    const bounds = physicalSheetFitBounds(mechanismOnNearestHole(requested, project))
+      ?? generatedBounds(snapMechanismAnchor(requested, project));
     if (!bounds) return 0;
     return (
       Math.max(0, sheet.x + margin - bounds.minX) +
@@ -235,74 +255,45 @@ export const fitRecommendedMechanismToSheet = (
     x: Number.isFinite(mechanism.anchorX) ? mechanism.anchorX! : 0,
     y: Number.isFinite(mechanism.anchorY) ? mechanism.anchorY! : 0,
   };
-  const nearestGridCandidate = snapMechanismAnchor(mechanism, project);
-  if (
-    boardHoleFit(nearestGridCandidate) &&
-    mechanismBoardPlacementErrors(project, nearestGridCandidate).length === 0
-  ) {
-    const moved = Math.hypot(
-      (nearestGridCandidate.anchorX ?? 0) - requestedAnchor.x,
-      (nearestGridCandidate.anchorY ?? 0) - requestedAnchor.y,
-    ) > 0.01;
-    return moved
-      ? {
-          ...nearestGridCandidate,
-          warnings: [
-            ...(nearestGridCandidate.warnings ?? []),
-            "Moved onto sheet. Check anchor.",
-          ],
-        }
-      : nearestGridCandidate;
-  }
-  let nearestValid: MechanismConfig | undefined;
-  let nearestValidDistance = Number.POSITIVE_INFINITY;
-  let leastOverflow: MechanismConfig | undefined;
-  let leastOverflowAmount = Number.POSITIVE_INFINITY;
-  let leastOverflowDistance = Number.POSITIVE_INFINITY;
-  const cells = project.settings.physicalKit.boardCells;
-  for (let col = 0; col < cells; col += 1) {
-    for (let row = 0; row < cells; row += 1) {
-      const anchor = boardToScene(col, row, project.settings.physicalKit);
-      const candidate = snapMechanismAnchor(
-        {
-          ...mechanism,
-          anchorX: anchor.x,
-          anchorY: anchor.y,
-          sceneAnchor: anchor,
-        },
-        project,
-      );
-      if (!boardHoleFit(candidate)) continue;
-      const distance = Math.hypot(
-        anchor.x - requestedAnchor.x,
-        anchor.y - requestedAnchor.y,
-      );
-      if (mechanismBoardPlacementErrors(project, candidate).length === 0) {
-        if (distance < nearestValidDistance) {
-          nearestValid = candidate;
-          nearestValidDistance = distance;
-        }
-      } else {
-        const overflow = sheetOverflow(candidate);
-        if (
-        overflow < leastOverflowAmount - 0.01 ||
-        (Math.abs(overflow - leastOverflowAmount) <= 0.01 &&
-          distance < leastOverflowDistance)
-        ) {
-          leastOverflow = candidate;
-          leastOverflowAmount = overflow;
-          leastOverflowDistance = distance;
-        }
-      }
+  const holes: Array<{ anchor: Point; distance: number }> = [];
+  for (let col = 0; col < kit.boardCells; col += 1) {
+    for (let row = 0; row < kit.boardCells; row += 1) {
+      const anchor = boardToScene(col, row, kit);
+      holes.push({
+        anchor,
+        distance: Math.hypot(anchor.x - requestedAnchor.x, anchor.y - requestedAnchor.y),
+      });
     }
   }
-  const fitted = nearestValid ?? leastOverflow ?? snapMechanismAnchor(mechanism, project);
+  const nearestFit = () =>
+    [...holes].sort((a, b) => a.distance - b.distance).find(({ anchor }) => fits(at(anchor)));
+  const leastOverflow = () => {
+    let best: { anchor: Point; distance: number } | undefined;
+    let bestAmount = Number.POSITIVE_INFINITY;
+    for (const hole of holes) {
+      if (!boardHoleFit(mechanismOnNearestHole(at(hole.anchor), project))) continue;
+      const amount = sheetOverflow(at(hole.anchor));
+      if (
+        amount < bestAmount - 0.01 ||
+        (Math.abs(amount - bestAmount) <= 0.01 &&
+          hole.distance < (best?.distance ?? Number.POSITIVE_INFINITY))
+      ) {
+        best = hole;
+        bestAmount = amount;
+      }
+    }
+    return best;
+  };
+  const staysHere = fits(mechanism);
+  const valid = staysHere ? undefined : nearestFit();
+  const chosen = staysHere ? undefined : valid ?? leastOverflow();
+  const fitted = snapMechanismAnchor(chosen ? at(chosen.anchor) : mechanism, project);
   const moved = Math.hypot(
     (fitted.anchorX ?? 0) - requestedAnchor.x,
     (fitted.anchorY ?? 0) - requestedAnchor.y,
   ) > 0.01;
-  const needsBoardWarning = !boardHoleFit(fitted);
-  const needsSheetWarning = !nearestValid;
+  const needsBoardWarning = !staysHere && !boardHoleFit(fitted);
+  const needsSheetWarning = !staysHere && !valid;
   return moved || needsBoardWarning || needsSheetWarning
     ? {
         ...fitted,
