@@ -778,7 +778,8 @@ test('classroom assessment slug and mechanism example video work end-to-end', as
   const consoleErrors: string[] = [];
   page.on('pageerror', error => pageErrors.push(error.message));
   page.on('console', msg => {
-    if (msg.type() === 'error') consoleErrors.push(msg.text());
+    // The route below switches the browser's cache off, and this is its answer when the app looks there (runtime/arriveFirst.ts).
+    if (msg.type() === 'error' && !msg.text().includes('net::ERR_CACHE_MISS')) consoleErrors.push(msg.text());
   });
   const designModuleRequests: string[] = [];
   const classroomExampleModuleRequests: string[] = [];
@@ -851,7 +852,7 @@ test('classroom assessment slug and mechanism example video work end-to-end', as
 
   await page.getByTestId('workflow-stage-blueprint').click();
   await expect(page.getByRole('heading', { name: 'Blueprint' })).toBeVisible();
-  await page.getByRole('button', { name: 'Download Blueprint PDF', exact: true }).click();
+  await page.getByRole('button', { name: 'Download Build PDF', exact: true }).click();
   await page.getByRole('button', { name: /Assembly/i }).click();
   await expect(page.getByRole('heading', { name: 'Assembly' })).toBeVisible();
   const assemblyPrompt = page.getByTestId('assembly-guide-preview').getByTestId('classroom-assessment-prompt');
