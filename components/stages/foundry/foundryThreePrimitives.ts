@@ -41,31 +41,40 @@ export const disposeFoundryThreeObject = (object: THREE.Object3D) =>
     },
   });
 
-/** One indexed geometry out of several, so that parts which move together are drawn together. */
-const mergedGeometry = (parts: readonly THREE.BufferGeometry[]) => {
-  const positions: number[] = [];
-  const normals: number[] = [];
-  const indices: number[] = [];
-  parts.forEach((part) => {
-    const offset = positions.length / 3;
-    const count = part.getAttribute("position").count;
-    for (const value of part.getAttribute("position").array) positions.push(value);
-    for (const value of part.getAttribute("normal").array) normals.push(value);
-    if (part.index) for (const value of part.index.array) indices.push(value + offset);
-    else for (let i = 0; i < count; i += 1) indices.push(i + offset);
-    part.dispose();
+/** One geometry out of several placed ones, so that parts which move together are drawn together. */
+const placedGeometry = (
+  parts: ReadonlyArray<{ unit: THREE.BufferGeometry; places: readonly THREE.Matrix4[] }>,
+) => {
+  const vertices = parts.reduce((sum, { unit, places }) => sum + unit.getAttribute("position").count * places.length, 0);
+  const corners = parts.reduce((sum, { unit, places }) => sum + unit.index!.count * places.length, 0);
+  const positions = new Float32Array(vertices * 3);
+  const normals = new Float32Array(vertices * 3);
+  const indices = new Uint16Array(corners);
+  let vertex = 0;
+  let corner = 0;
+  parts.forEach(({ unit, places }) => {
+    const { array: position, count } = unit.getAttribute("position");
+    const normal = unit.getAttribute("normal").array;
+    const index = unit.index!.array;
+    places.forEach(({ elements: m }) => {
+      for (let i = 0; i < index.length; i += 1) indices[corner + i] = index[i] + vertex;
+      corner += index.length;
+      for (let i = 0; i < count; i += 1, vertex += 1) {
+        for (let axis = 0; axis < 3; axis += 1) {
+          positions[vertex * 3 + axis] = m[axis] * position[i * 3] + m[4 + axis] * position[i * 3 + 1] +
+            m[8 + axis] * position[i * 3 + 2] + m[12 + axis];
+          normals[vertex * 3 + axis] = m[axis] * normal[i * 3] + m[4 + axis] * normal[i * 3 + 1] +
+            m[8 + axis] * normal[i * 3 + 2];
+        }
+      }
+    });
+    unit.dispose();
   });
-  const merged = new THREE.BufferGeometry();
-  merged.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  merged.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
-  merged.setIndex(indices);
-  return merged;
-};
-
-const repeatedGeometry = (unit: THREE.BufferGeometry, places: readonly THREE.Matrix4[]) => {
-  const merged = mergedGeometry(places.map((place) => unit.clone().applyMatrix4(place)));
-  unit.dispose();
-  return merged;
+  const placed = new THREE.BufferGeometry();
+  placed.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  placed.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
+  placed.setIndex(new THREE.BufferAttribute(indices, 1));
+  return placed;
 };
 
 type FoundryThreePrimitiveFactoryOptions = {
@@ -210,10 +219,10 @@ export const createFoundryThreePrimitiveFactory = ({
     const rings = new THREE.Mesh(
       cachedGeometry(
         `hole-rings:${holeR.toFixed(3)}:${centers.map((c) => `${c.x.toFixed(3)},${c.y.toFixed(3)}`).join(";")}`,
-        () => repeatedGeometry(
-          new THREE.TorusGeometry(holeR * 1.1, 0.025, 6, radialSegments),
-          centers.map((c) => new THREE.Matrix4().makeTranslation(c.x, c.y, 0)),
-        ),
+        () => placedGeometry([{
+          unit: new THREE.TorusGeometry(holeR * 1.1, 0.025, 6, radialSegments),
+          places: centers.map((c) => new THREE.Matrix4().makeTranslation(c.x, c.y, 0)),
+        }]),
       ),
       material.accent,
     );
@@ -628,14 +637,14 @@ export const createFoundryThreePrimitiveFactory = ({
     const { object: group } = objectPool.acquire("rack", rackKey, () => {
       const next = new THREE.Group();
       const rack = new THREE.Mesh(
-        cachedGeometry(rackKey, () => mergedGeometry([
-          new THREE.BoxGeometry(4.6, barW, thickness),
-          repeatedGeometry(
-            new THREE.BoxGeometry(0.22, 0.18, thickness),
-            Array.from({ length: 10 }, (_, i) =>
+        cachedGeometry(rackKey, () => placedGeometry([
+          { unit: new THREE.BoxGeometry(4.6, barW, thickness), places: [new THREE.Matrix4()] },
+          {
+            unit: new THREE.BoxGeometry(0.22, 0.18, thickness),
+            places: Array.from({ length: 10 }, (_, i) =>
               new THREE.Matrix4().makeRotationZ(Math.PI / 4)
                 .setPosition(-2.1 + i * 0.46, -barW * 0.65, 0.06)),
-          ),
+          },
         ])),
         mat,
       );
