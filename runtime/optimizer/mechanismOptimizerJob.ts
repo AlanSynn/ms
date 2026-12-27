@@ -6,7 +6,7 @@ import type {
 } from '../../types';
 import { normalizeGearMeshMechanism } from '../../utils/mechanismRecommendations';
 import {
-  evaluateFitness,
+  fitnessForTarget,
   generateSmartConfig,
   mutateConfig,
 } from '../../utils/optimizer';
@@ -65,13 +65,14 @@ export const runMechanismOptimizerSearch = ({
   onProgress?: (progress: number) => void;
 }) => {
   const random = createRecommendationRandom(seed);
+  const fitness = fitnessForTarget(path);
   let best = generateSmartConfig(path, type, undefined, random);
-  let bestScore = evaluateFitness(best, path);
+  let bestScore = fitness(best);
   for (let index = 0; index < iterations; index += 1) {
     const candidate = index < 80
       ? generateSmartConfig(path, type, undefined, random)
       : mutateConfig(best, 0.45, true, undefined, random);
-    const score = evaluateFitness(candidate, path);
+    const score = fitness(candidate, bestScore);
     if (score < bestScore) {
       best = candidate;
       bestScore = score;
