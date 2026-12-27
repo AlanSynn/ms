@@ -199,6 +199,8 @@ const auditProjectImport = async (
   const baseline = await collectStableFeatureProbe(page, client);
   const input = page.getByTestId("project-file-input");
   const actions: FeatureActionAudit[] = [];
+  // Opening a file over open work asks first.
+  page.once("dialog", (dialog) => dialog.accept());
 
   await armSupersedingImport(page, "project-file-input", [textSeed(
     "classroom.json",
@@ -212,7 +214,7 @@ const auditProjectImport = async (
   );
   await expect(input).toHaveAttribute("data-audit-superseded-on-dispatch", "true");
 
-  await expect(page.getByRole("heading", { name: "Path Editor" })).toBeVisible();
+  await expect(page.locator('[data-stage="path"]')).toBeVisible();
   await expect(page.getByTestId("status-bar")).toContainText(
     "Loaded project classroom.json",
   );
@@ -318,6 +320,8 @@ const auditSceneObjectImage = async (
   await expect(inspector).toContainText("body");
   await expect(inspector).toContainText("body.png");
   const jobCompletionMs = await elapsedFeatureTime(page, completedTiming);
+  // The object keeps its picture for as long as it is there.
+  await inspector.getByRole("button", { name: "Delete object", exact: true }).click();
   await waitForLifecycleBaseline(page, baseline.lifecycle);
   actions.push(await finishFeatureAction(page, {
     label: "object-artwork-supersede-raster-complete",
