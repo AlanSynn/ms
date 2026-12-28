@@ -81,16 +81,42 @@ const versionJson = (): Plugin => {
 
 // Every import() of the app goes through runtime/arriveFirst.ts, which stands in for Vite's own helper: it gets
 // the files that the build names for a part (laterFiles), and the start can be left out of them.
-const START_FILES = /^assets\/(?:index|App|startup|react|rolldown-runtime)-[\w-]+\.js$/;
+const START_FILES = /^assets\/(?:index|App|startup|model|base|react|rolldown-runtime)-[\w-]+\.js$/;
 const laterFiles = (file: string, needs: string[]) =>
   [...new Set([file, ...needs])].filter(name => !START_FILES.test(name));
-const arriveFirst = (): Plugin => ({
-  name: 'motioncraft-arrive-first',
+const arriveFirst = (): Plugin => {
+  let inUse = false;
+  return {
+    name: 'motioncraft-arrive-first',
+    apply: 'build',
+    enforce: 'pre',
+    load(id) {
+      if (id !== '\0vite/preload-helper.js') return;
+      inUse = true;
+      return `export { arriveFirst as __vitePreload } from ${JSON.stringify(normalizePath(path.resolve(__dirname, 'runtime/arriveFirst.ts')))};`;
+    },
+    buildEnd(error) {
+      if (!error && !inUse) this.error('Vite no longer loads later files through runtime/arriveFirst.ts.');
+    },
+  };
+};
+
+// Left alone, Vite builds every worker by itself, and each brings its own copy of the code that it shares with the page:
+// 390 KB for ten workers. Here the files in workers/ are parts of the page's build, so they use what the page has already.
+// The worker beside autosave needs so little that a copy is quicker.
+const workersWithThePage = (workers: Set<string>): Plugin => ({
+  name: 'motioncraft-workers-with-the-page',
   apply: 'build',
   enforce: 'pre',
-  load: (id) => id === '\0vite/preload-helper.js'
-    ? `export { arriveFirst as __vitePreload } from ${JSON.stringify(normalizePath(path.resolve(__dirname, 'runtime/arriveFirst.ts')))};`
-    : undefined,
+  async transform(code, id) {
+    const found = [...code.matchAll(/new Worker\(\s*(new URL\((["'][^"']*\/workers\/\w+\.ts["']), import\.meta\.url\))/g)];
+    if (!found.length) return;
+    for (const [, address, file] of found) {
+      workers.add((await this.resolve(file.slice(1, -1), id))?.id ?? this.error(`There is no worker ${file}.`));
+      code = code.replace(address, `fileOf(() => import(${file}))`);
+    }
+    return `${code}\nimport { fileOf } from ${JSON.stringify(normalizePath(path.resolve(__dirname, 'runtime/arriveFirst.ts')))};\n`;
+  },
 });
 
 // iPads that stay on iPadOS 15, and school computers and tablets whose browser is no longer updated.
@@ -130,9 +156,6 @@ const startPage = (): Plugin => {
         // Shorter names, but the same syntax: a browser that is too old for the app has to read it.
         const short = await transform(code, { minifyWhitespace: true, minifyIdentifiers: true });
         html = html.replace(script, () => `<script>${short.code.trim()}</script>`);
-      }
-      if (!Object.values(bundle).some(chunk => chunk.type === 'chunk' && chunk.isEntry && chunk.moduleIds.some(id => id.endsWith('/runtime/arriveFirst.ts')))) {
-        this.error('Vite no longer loads later files through runtime/arriveFirst.ts.');
       }
       const start = new Set<string>();
       const add = (name: string) => {
@@ -239,9 +262,11 @@ const leanThree = (): Plugin => {
 // - startup has what App shares with the parts that open later, and every icon the app uses. Code only App
 //   uses stays in App's chunk, and what index.tsx imports stays in its chunk, so the boot loader never
 //   waits for this one.
+// - model has what App shares with the workers: the project, the mechanisms and how they move. base has what
+//   index.tsx shares with them. A worker has no page, so whatever it needs stays out of the files above.
 // - preview has what the character's 3D view needs besides that: the first thing that every guide opens.
 // Shared code cannot import code that only one part uses, so the chunks form no cycle.
-const chunkNames = () => {
+const chunkNames = (workerFiles: Set<string>) => {
   // Module ids use forward slashes on every platform.
   const entry = (file: string) => normalizePath(path.resolve(__dirname, file));
   const appEntry = entry('App.tsx');
@@ -250,14 +275,15 @@ const chunkNames = () => {
   const firstView = entry('components/ThreePuppetPreview.tsx');
   // Our own files, and the pictures of which they only take the address.
   const isSource = (id: string) => !id.startsWith('\0') && !/\?(?!url$)/.test(id) && !/[\\/]node_modules[\\/]/.test(id);
-  const staticSources = (ctx: Rolldown.ChunkingContext, entries: Iterable<string>) => {
+  const sources = (ctx: Rolldown.ChunkingContext, entries: Iterable<string>, alsoLater = false) => {
     const found = new Set<string>();
     const pending = [...entries];
     while (pending.length) {
       const id = pending.pop()!;
       if (found.has(id) || !isSource(id)) continue;
       found.add(id);
-      pending.push(...(ctx.getModuleInfo(id)?.importedIds ?? []));
+      const info = ctx.getModuleInfo(id);
+      pending.push(...(info?.importedIds ?? []), ...(alsoLater && info?.dynamicallyImportedIds || []));
     }
     return found;
   };
@@ -279,13 +305,16 @@ const chunkNames = () => {
   };
   const nameOurs = (ctx: Rolldown.ChunkingContext) => {
     const names = new Map<string, string>();
-    const boot = staticSources(ctx, [bootEntry, bootLoader]);
-    const app = staticSources(ctx, [appEntry]);
+    const boot = sources(ctx, [bootEntry, bootLoader]);
+    const app = sources(ctx, [appEntry]);
     const lazy = lazyEntries(ctx);
-    const later = staticSources(ctx, lazy);
+    const later = sources(ctx, lazy);
+    const workers = sources(ctx, workerFiles, true);
     const isCode = (id: string) => /(?:\.[cm]?[jt]sx?|\?url)$/.test(id) && !boot.has(id);
-    for (const id of app) if (id !== appEntry && later.has(id) && isCode(id)) names.set(id, 'startup');
-    for (const id of staticSources(ctx, [firstView])) if (!app.has(id) && !lazy.has(id) && isCode(id)) names.set(id, 'preview');
+    for (const id of sources(ctx, [bootLoader])) names.set(id, 'base');
+    for (const id of boot) if (workers.has(id)) names.set(id, 'base');
+    for (const id of app) if (id !== appEntry && later.has(id) && isCode(id)) names.set(id, workers.has(id) ? 'model' : 'startup');
+    for (const id of sources(ctx, [firstView])) if (!app.has(id) && !lazy.has(id) && !workers.has(id) && isCode(id)) names.set(id, 'preview');
     return names;
   };
   // Each call gets a new context, but one getModuleInfo serves the whole build: key the names on it.
@@ -313,6 +342,8 @@ export default defineConfig(() => {
   // A local class Worker (scripts/class-dev-server.ts) answers <base>api/ in dev and preview.
   const classApi = process.env.MOTIONCRAFT_CLASS_API;
   const classApiProxy = classApi ? { [`${webBase.endsWith('/') ? webBase : `${webBase}/`}api/`]: { target: classApi, changeOrigin: false } } : undefined;
+
+  const workers = new Set<string>();
 
   return {
     base: isTauri ? './' : webBase,
@@ -350,13 +381,13 @@ export default defineConfig(() => {
       react(),
       siteLayout(),
       arriveFirst(),
+      workersWithThePage(workers),
       leanThree(),
       startPage(),
       compileAhead(),
     ],
     worker: {
-      // Keep worker entrypoints small: expensive recommendation/optimizer
-      // modules are imported only after the worker owns the request.
+      // For the worker that Vite builds by itself (workersWithThePage).
       format: 'es' as const,
     },
     publicDir: 'public',
@@ -375,7 +406,7 @@ export default defineConfig(() => {
       rolldownOptions: {
         output: {
           codeSplitting: {
-            groups: [{ name: chunkNames(), includeDependenciesRecursively: false }],
+            groups: [{ name: chunkNames(workers), includeDependenciesRecursively: false }],
           },
         },
       },

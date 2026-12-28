@@ -23,7 +23,7 @@ cannot disagree:
 |---|---|
 | `utils/` | the computing: project, mechanisms, fabrication, kits, commands, help |
 | `runtime/` | the browser's side: storage, versions, connection, gestures, and the jobs of the workers |
-| `workers/*.ts` | one small file for each browser worker, which runs its job from `runtime/` |
+| `workers/*.ts` | one small file for each browser worker, which runs its job from `runtime/`. The build lets it use the page's own files (`workersWithThePage` in `vite.config.ts`) |
 | `components/stages/` | one folder for each step, with `shell/`, `ui/`, `support/` and `classSpace/` beside them |
 | `hooks/`, `App.tsx` | the wiring: `useMotionCraftAppController.ts` connects state, commands and steps |
 | `landing/`, `class/` | the pages for teachers: the home page, and the class space with its policies |

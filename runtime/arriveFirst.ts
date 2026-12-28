@@ -97,9 +97,25 @@ const bringAll = async (addresses: string[], how?: "low") => {
   await Promise.all(addresses.map((address) => get(address, how)));
 };
 
+let tell: ((file: string) => void) | undefined;
+/** The address of a worker's file, which runs nothing here (`workersWithThePage` in vite.config.ts). */
+export const fileOf = (load: () => Promise<unknown>) => {
+  let file = "";
+  tell = (address) => { file = address; };
+  void load();
+  tell = undefined;
+  return new URL(file, document.baseURI);
+};
+
 /** `from` is the asking file's own address, where the build names the others relative to it (the desktop app). */
 export const arriveFirst = async <T>(run: () => Promise<T>, names: readonly string[] = [], from?: string): Promise<T> => {
+  // A worker lives for one job. It remembers no lost file for longer, and what it needs is what the page has.
+  if (typeof document === "undefined") return run();
   const addresses = names.map((name) => from ? new URL(name, from).href : import.meta.env.BASE_URL + name);
+  if (tell) {
+    tell(addresses[0]);
+    return undefined!;
+  }
   try {
     if (addresses.length) await bringAll(addresses, priority);
     return await run();

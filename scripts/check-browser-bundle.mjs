@@ -14,8 +14,11 @@ const DIST = existsSync(join(process.cwd(), 'dist', 'app', 'index.html'))
 const OUTPUT = process.env.BUNDLE_BUDGET_OUTPUT
   ?? join(process.cwd(), 'artifacts/chromebook-audit/bundle-budget.json');
 const CORE_JS_GZIP_LIMIT_BYTES = 205_000;
+// Every file costs a request. Left alone, the bundler makes fifteen (vite.config.ts, chunkNames).
+const CORE_JS_FILE_LIMIT = 7;
 const SHELL_COMPRESSED_LIMIT_BYTES = 300_000;
 const OPTIONAL_JS_GZIP_LIMIT_BYTES = 200_000;
+const WORKERS_GZIP_LIMIT_BYTES = 80_000;
 const RAPIER_JS_GZIP_LIMIT_BYTES = 900_000;
 // The teacher landing page at the site root: what the first screen loads, and
 // everything the page shows once scrolled (downloads excluded).
@@ -98,6 +101,15 @@ for (const file of coreImports.keys()) {
   coreImportCycle = cycleFrom(file) ?? [];
   if (coreImportCycle.length) break;
 }
+
+// A worker has no page (vite.config.ts, chunkNames): what it loads holds none of the files that draw one. The rest of the
+// start it uses, so it brings only its own job.
+const PAGE_FILE = /^(?:index|App|startup|react|preview|three)-/;
+const workerEntries = assetFiles.filter((file) => /Worker-[\w-]+\.js$/.test(file)).map((file) => join(DIST, 'assets', file));
+const workerFiles = await collectStaticImportClosure(workerEntries, { alsoLater: true });
+const pageFilesInWorkers = workerFiles.map((file) => basename(file)).filter((file) => PAGE_FILE.test(file));
+const workersGzipBytes = (await Promise.all(workerFiles.filter((file) => !coreFileSet.has(file)).map(compressedBytes)))
+  .reduce((sum, bytes) => sum + bytes, 0);
 
 const htmlPath = join(DIST, 'index.html');
 const html = await readFile(htmlPath, 'utf8');
@@ -197,7 +209,8 @@ const report = {
     files: coreFiles.map((file) => file.slice(DIST.length + 1)),
     gzipBytes: coreJsGzipBytes,
     limitBytes: CORE_JS_GZIP_LIMIT_BYTES,
-    passed: coreJsGzipBytes <= CORE_JS_GZIP_LIMIT_BYTES,
+    limitFiles: CORE_JS_FILE_LIMIT,
+    passed: coreJsGzipBytes <= CORE_JS_GZIP_LIMIT_BYTES && coreFiles.length <= CORE_JS_FILE_LIMIT,
   },
   initialShell: {
     assets: shellAssets,
@@ -230,6 +243,14 @@ const report = {
     files: lateCoreFiles,
     passed: lateCoreFiles.length === 0,
   },
+  workers: {
+    basis: 'every worker with its job, without what the start has already',
+    files: workerFiles.filter((file) => !coreFileSet.has(file)).map((file) => file.slice(DIST.length + 1)),
+    gzipBytes: workersGzipBytes,
+    limitBytes: WORKERS_GZIP_LIMIT_BYTES,
+    pageFiles: pageFilesInWorkers,
+    passed: workersGzipBytes <= WORKERS_GZIP_LIMIT_BYTES && pageFilesInWorkers.length === 0,
+  },
   optionalJs: {
     basis: 'emitted JavaScript outside the recursive static-import closure',
     files: optionalJs,
@@ -250,6 +271,7 @@ if (
   !report.startupOrder.passed ||
   !report.startPage.passed ||
   !report.compileAhead.passed ||
+  !report.workers.passed ||
   !report.optionalJs.passed ||
   !report.landingPage.passed
 ) process.exit(1);
