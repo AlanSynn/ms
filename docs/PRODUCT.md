@@ -30,7 +30,7 @@ Local-first static web app (also packaged with Tauri, and installable to the iPa
 
 ## Brand Commitments
 
-Name: MotionCraft. Voice: short, direct, result-first ("Fit motion", "Fix: Draw path first"), with no marketing tone. The app icon is the existing robot mark in `src-tauri/icons/`. Visual language: DESIGN.md.
+Name: MotionCraft. Voice: short, direct, result-first ("Fit motion", "Fix: Draw path first"), with no marketing tone. The app icon is the smiling figure with a gear for a body, `resources/icons/AppIcon.svg`. Visual language: DESIGN.md.
 
 ## Product Principles
 

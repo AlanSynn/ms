@@ -18,7 +18,7 @@ Students can use MotionCraft on an iPad in Safari, or from its Home Screen icon,
 
 In Safari, a student taps Share, then Add to Home Screen. The MotionCraft icon then opens the app (`app/`) on its own, without Safari's toolbars.
 
-- `public/manifest.webmanifest` names MotionCraft and uses relative `start_url` and `scope`, so the same file works at `/ms/app/`, at `/app/`, and in Tauri. Its icons (192px and 512px) and the 180px opaque `apple-touch-icon.png` in `public/app-icons/` come from `src-tauri/icons/`.
+- `public/manifest.webmanifest` names MotionCraft and uses relative `start_url` and `scope`, so the same file works at `/ms/app/`, at `/app/`, and in Tauri. Its icons (192px and 512px) and the 180px opaque `apple-touch-icon.png` in `public/app-icons/` are made by `scripts/build-icons.ts`.
 - There is no service worker, so the Home Screen app needs the network to open, like a browser tab, and updates reach it the same way, through `version.json`.
 - iPadOS keeps a Home Screen app's storage apart from Safari's, so browser autosave and backups made in one do not appear in the other. Safari may also delete a site's browser storage after seven days of Safari use without a visit to that site; a Home Screen app counts its own days of use ([WebKit tracking prevention](https://webkit.org/tracking-prevention/), [WebKit blog](https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/)). Weekly classes should keep the file-first flow: Save Project at the end of class, Open Project at the next.
 

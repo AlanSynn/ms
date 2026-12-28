@@ -113,7 +113,7 @@
 
       #boot-loader { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; background: var(--ms-bg-soft); color: var(--ms-text); }
       #boot-loader .boot-brand { display: grid; justify-items: center; gap: clamp(.5rem, 1.2vw, .85rem); padding: 1rem; text-align: center; }
-      #boot-loader .boot-logo { width: clamp(4rem, 10vw, 6.5rem); height: clamp(4rem, 10vw, 6.5rem); border-radius: clamp(.85rem, 1.6vw, 1.25rem); object-fit: cover; }
+      #boot-loader .boot-logo { width: clamp(4rem, 10vw, 6.5rem); height: clamp(4rem, 10vw, 6.5rem); object-fit: cover; }
       #boot-loader .boot-word { max-width: calc(100vw - 2rem); color: var(--ms-text); font-family: var(--ms-font-display); font-size: clamp(2.25rem, 7vw, 4.75rem); line-height: 1; letter-spacing: -.02em; font-weight: 800; white-space: nowrap; }
       #boot-loader .boot-version { color: var(--ms-muted); font-size: var(--ms-text-xs); font-weight: 600; letter-spacing: .02em; }
       #boot-loader .boot-status { min-height: 1.25rem; color: var(--ms-text-soft); font-size: clamp(.875rem, 1.6vw, 1rem); font-weight: 600; }
@@ -206,8 +206,8 @@
       .workflow-rail-mark, .stage-tile { display: grid; place-items: center; flex: none; width: 2rem; height: 2rem; border-radius: var(--ms-radius-sm); color: #ffffff; background: var(--ms-tile-options); }
       .workflow-rail-mark svg, .stage-tile svg { width: 1.15rem; height: 1.15rem; }
       .workflow-rail-version { margin-top: auto; padding-top: .5rem; color: var(--ms-rail-muted); font-size: var(--ms-text-xs); font-weight: 600; letter-spacing: .02em; text-align: center; }
-      .brand-kicker { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: var(--ms-radius-md); background: transparent; white-space: nowrap; }
-      .app-header-icon { width: 2rem; height: 2rem; border-radius: var(--ms-radius-md); object-fit: cover; background: transparent; padding: 0; }
+      .brand-kicker { display: grid; place-items: center; width: 2rem; height: 2rem; background: transparent; white-space: nowrap; }
+      .app-header-icon { width: 2rem; height: 2rem; object-fit: cover; background: transparent; padding: 0; }
       .brand-title { margin: 0; color: var(--ms-text); font-family: var(--ms-font-display); font-size: 1.125rem; line-height: 1; font-weight: 800; letter-spacing: -.01em; white-space: nowrap; }
       .app-header-brand { display: inline-flex; min-width: 0; align-items: center; gap: .25rem; }
       .app-header-home { display: inline-flex; min-width: 0; align-items: center; gap: .6rem; border: 0; border-radius: var(--ms-radius-md); background: transparent; color: inherit; cursor: pointer; font: inherit; padding: .25rem .375rem .25rem .25rem; text-align: left; transition: background-color var(--ms-duration) var(--ms-ease); }
@@ -464,8 +464,8 @@
         .cut-outline-mode-panel { align-items: stretch; flex-direction: column; }
         .cut-outline-actions { justify-content: flex-start; }
       }
-      .app-logo-mark { width: 2.5rem; height: 2.5rem; flex: none; border-radius: var(--ms-radius-md); object-fit: cover; }
-      .workflow-rail-app-icon { width: 2.25rem; height: 2.25rem; border-radius: var(--ms-radius-md); }
+      .app-logo-mark { width: 2.5rem; height: 2.5rem; flex: none; object-fit: cover; }
+      .workflow-rail-app-icon { width: 2.25rem; height: 2.25rem; }
       .starter-backdrop { background: rgba(27,35,47,.45); }
       .getting-started-dialog { width: min(94vw, 46rem); min-height: 0; max-height: calc(100dvh - 2rem); display: grid; grid-auto-rows: max-content; align-content: start; gap: 1rem; padding: 1.25rem; overflow: auto; overscroll-behavior: contain; }
       .getting-started-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }

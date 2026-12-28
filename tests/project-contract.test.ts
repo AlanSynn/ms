@@ -574,7 +574,7 @@ assert(!visibleUiSource.includes('CameraCaptureDialog'), 'browser hardware camer
 assert(!visibleUiSource.includes('getUserMedia'), 'browser hardware camera capture API is not used by the app UI');
 assert(existsSync(join(process.cwd(), 'public', 'fonts', 'atkinson-hyperlegible-next-latin.woff2')) && existsSync(join(process.cwd(), 'public', 'fonts', 'atkinson-hyperlegible-next-OFL.txt')), 'Atkinson Hyperlegible Next UI font is self-hosted with its OFL license instead of loaded from a runtime CDN');
 assert(!existsSync(join(process.cwd(), 'public', 'fonts', 'manrope-800-latin.woff2')), 'the retired Manrope wordmark font is not shipped beside the UI font');
-assert(existsSync(join(process.cwd(), 'resources', 'icons', 'AppIcon.png')) && existsSync(join(process.cwd(), 'resources', 'icons', 'AppIcon.icns')), 'canonical MotionCraft icon assets live under resources/icons');
+assert(existsSync(join(process.cwd(), 'resources', 'icons', 'AppIcon.svg')), 'the one drawing that every icon file is made from lives under resources/icons');
 assert(readFileSync(join(process.cwd(), 'components', 'shell', 'WorkflowRail.tsx'), 'utf8').includes("../../resources/icons/web-icon.png?url"), 'workflow rail uses the web icon');
 assert(readFileSync(join(process.cwd(), 'components', 'AppWorkspaceShell.tsx'), 'utf8').includes("../resources/icons/web-icon.png?url"), 'top app bar uses the web icon');
 assert(!readFileSync(join(process.cwd(), 'components', 'AppShell.tsx'), 'utf8').includes('<svg className="motionsmith-logo-mark"'), 'welcome splash does not keep an inline dummy logo SVG');
