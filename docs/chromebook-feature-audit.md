@@ -3,6 +3,17 @@
 Nobody has measured a real Chromebook yet. The audit slows Chrome on a desktop computer down to imitate one: a 1366×768
 screen, a processor 4 or 6 times slower, 40 ms of delay and 10 Mbit/s. Call a result "6× emulation", never "on a Chromebook".
 
+## On a real device
+
+Open the app there with `?speed` in the address, such as `https://motioncraft.org/app/?speed`. For about a minute it opens a
+guide, goes through the steps three times, changes the mechanism and plays it, all by itself. Then it shows how long each took
+beside the limits below, and Copy results takes the numbers and the device along. Run it twice: the first time, the browser
+also compiles the app.
+
+It never touches a student's work on that computer. The page keeps everything in memory and its workers use a database of
+their own, which goes away afterwards (`keepApart` in `runtime/speedCheck.ts`). It sends nothing.
+`tests/browser/speed-check.spec.ts` holds both.
+
 ## Running it
 
 ```sh
