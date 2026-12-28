@@ -144,12 +144,15 @@ test('a start without a connection says so and opens with Reload, and a browser 
 
   // Such a browser cannot read the first line of the page's script (`?.`), and none of the app's files.
   const old = await context.newPage();
+  await old.addInitScript(() => { localStorage.clear(); sessionStorage.clear(); });
+  await old.route(/\/assets\/[^/]+\.js$/, route => route.fulfill({ contentType: 'text/javascript', body: 'any?!length' }));
   await old.route(`**${appPath}`, async route => {
     const response = await route.fetch();
     await route.fulfill({ response, body: (await response.text()).replace('?.length', '?!length') });
   });
   await old.goto(appPath);
   await expect(old.getByRole('status', { name: 'Loading MotionCraft' })).toContainText('This browser is too old for MotionCraft. Open it in a newer one.');
+  await expect(old.getByRole('dialog'), 'a first visit offers no choice that leads nowhere').toHaveCount(0);
 });
 
 test('app-ready disarms boot recovery for later lazy failures', async ({ page }) => {

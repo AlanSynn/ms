@@ -190,8 +190,10 @@ const GuidedLessonMotionPreview = ({ lessonId, project }: { lessonId: string; pr
     </span>;
 };
 
-export const GettingStartedDialog = ({ guidedLessons, linkedLesson, hideForSession, onLesson, onSample, onPackage, onOpenProject, recoveryCandidate, onRecover, status, onHideForSessionChange, onClose }: {
+export const GettingStartedDialog = ({ guidedLessons, startsWithGuides = false, linkedLesson, hideForSession, onLesson, onSample, onPackage, onOpenProject, recoveryCandidate, onRecover, status, onHideForSessionChange, onClose }: {
     guidedLessons: readonly GuidedLessonTile[];
+    /** Shows its second page first, for scripts/first-screen.tsx. */
+    startsWithGuides?: boolean;
     /** The guide a link names, offered beside the browser backup that kept it from opening by itself. */
     linkedLesson?: GuidedLessonTile;
     hideForSession: boolean;
@@ -208,7 +210,7 @@ export const GettingStartedDialog = ({ guidedLessons, linkedLesson, hideForSessi
     const dialogRef = useRef<HTMLElement>(null);
     const returnFocus = useRef(typeof document === 'undefined' ? null : document.activeElement);
     const packageInputRef = useRef<HTMLInputElement>(null);
-    const [showGuided, setShowGuided] = useState(false);
+    const [showGuided, setShowGuided] = useState(startsWithGuides);
     const [previewProjects, setPreviewProjects] = useState<Record<string, ProjectState | null>>({});
     const starterRigProject = useMemo(() => unpaintedStarter(createSampleProject()), []);
     const starterRigPreview = useMemo(
@@ -288,7 +290,7 @@ export const GettingStartedDialog = ({ guidedLessons, linkedLesson, hideForSessi
         <section ref={dialogRef} className="modal-sheet getting-started-dialog animate-rise" role="dialog" aria-modal="true" aria-labelledby="getting-started-title" data-testid="getting-started-dialog" tabIndex={-1} onKeyDown={trapDialogFocus}>
             <div className="getting-started-head">
                 <h2 id="getting-started-title">{showGuided ? 'Pick a project.' : 'Start.'}</h2>
-                <button type="button" className="btn-secondary" onClick={showGuided ? () => setShowGuided(false) : onClose}>{showGuided ? 'Starters' : 'Close'}</button>
+                <button type="button" className="btn-secondary" data-testid="getting-started-close" onClick={showGuided ? () => setShowGuided(false) : onClose}>{showGuided ? 'Starters' : 'Close'}</button>
             </div>
             {showGuided ? <div className="guided-project-library" data-testid="guided-project-library">
                 {guidedLessons.map(lesson => <button key={lesson.id} type="button" className="template-tile primary guided-project-card" data-testid={`guided-project-card-${lesson.id}`} aria-label={`${lesson.actionLabel}: ${lesson.outcome}`} data-change-cue={lesson.changeCue} data-build-cue={lesson.buildCue} data-direct-translation={lesson.sensemaking?.directTranslation ?? ''} data-evidence-cue={lesson.sensemaking?.evidenceCue ?? ''} data-expected-answer={lesson.sensemaking?.expectedAnswer ?? ''} data-clip-slot={lesson.sensemaking?.clipSlot ?? ''} onClick={() => onLesson(lesson.id, previewProjects[lesson.id] ?? undefined)}>

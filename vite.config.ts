@@ -1,9 +1,9 @@
 import path from 'path';
-import { execSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
 import { readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { defineConfig, normalizePath, type Plugin, type Rolldown } from 'vite';
 import react from '@vitejs/plugin-react';
-import { build as bundle, transform } from 'esbuild';
+import { build as esbuild, transform } from 'esbuild';
 
 import { keptFiles } from './scripts/kept-files';
 
@@ -80,7 +80,7 @@ const release = (): Plugin => {
       const write = (name: string, text: string) => writeFileSync(path.join(app, name), text);
       write('version.json', `${JSON.stringify({ version: packageVersion, buildId, builtAt: new Date().toISOString() }, null, 2)}\n`);
       if (onSite) {
-        await bundle({
+        await esbuild({
           entryPoints: [path.resolve(__dirname, 'workers/keepsTheApp.ts')], outfile: path.join(app, 'sw.js'), bundle: true,
           minify: true, target: OLDEST_BROWSERS, legalComments: 'none', define: { 'import.meta.env': '{}' }, logLevel: 'warning',
         });
@@ -147,6 +147,7 @@ const vhBeforeDvh = {
 // comments and spaces. The rest of the stylesheet, index.html's `<style data-app-sheet>`, becomes a file that is
 // compressed and kept for good. The page names every file of the start: without that, App and what it imports are
 // asked for only once index.js has arrived and run.
+// On a site it also holds the first dialog, for a first visit on a slow line (runtime/firstScreen.ts).
 const startPage = (): Plugin => {
   let base = '/';
   return {
@@ -170,6 +171,13 @@ const startPage = (): Plugin => {
         const short = await transform(code, { minifyWhitespace: true, minifyIdentifiers: true });
         html = html.replace(script, () => `<script>${short.code.trim()}</script>`);
       }
+      if (base.startsWith('/')) {
+        const pages = execFileSync('bun', ['--define', '__MOTIONCRAFT_CLASS_SPACE__:false', 'scripts/first-screen.tsx'], { cwd: __dirname, encoding: 'utf8' });
+        const { outputFiles: [script] } = await esbuild({
+          entryPoints: [path.resolve(__dirname, 'runtime/firstScreen.ts')], bundle: true, minify: true, target: OLDEST_BROWSERS, write: false,
+        });
+        html = html.replace('<div id="root">', () => `<template id="first-screen">${pages}</template>\n    <script>${script.text.trim()}</script>\n    <div id="root">`);
+      }
       const start = new Set<string>();
       const add = (name: string) => {
         const chunk = bundle[name];
@@ -179,7 +187,8 @@ const startPage = (): Plugin => {
       };
       for (const chunk of Object.values(bundle)) if (chunk.type === 'chunk' && chunk.facadeModuleId?.endsWith('/App.tsx')) add(chunk.fileName);
       const links = [...start].filter(name => !html.includes(name)).map(name => `  <link rel="modulepreload" crossorigin href="${base}${name}">\n`);
-      page.source = html.replace('</head>', `${links.join('')}</head>`);
+      // First of all, or it waits for the loader's font: on a slow line that is half a second.
+      page.source = html.replace('<link ', () => `<link rel="preload" as="style" href="${base}${file}" />\n    <link `).replace('</head>', `${links.join('')}</head>`);
     },
   };
 };

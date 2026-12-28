@@ -80,8 +80,9 @@ December 2026, after 0.0.24, in Chrome on a Mac with High. "Before" is 0.0.24.
   after the second time.
 - In Playwright's WebKit with an iPad's screen, a guide is drawn after 0.10 s (before: 0.87) and playback reaches 60 pictures
   a second (40). Firefox: 0.09 s (0.75), and 60 (40).
-- Until the first guide stands, a computer downloads 490 KB (1,015), and 590 KB with what loads ahead while the student works.
-  At 400 kbit/s and 12×, the guide stands 4.2 s after the click (10.6).
+- Until the first guide stands, a computer downloads 490 KB (1,015). While the student works, the rest of the app follows, so
+  that later visits need no connection: 800 KB in all. At 400 kbit/s and 12×, the guide stands 4.2 s after the click (10.6).
+- On the same line, with 300 ms for an answer, a first visit shows Getting Started after 1.2 s, and the app is ready after 5.9.
 
 Not known: anything about a real Chromebook, tablet or old computer.
 
@@ -99,5 +100,7 @@ Not known: anything about a real Chromebook, tablet or old computer.
 - The workers use the files that the page has already (`workersWithThePage` in `vite.config.ts`). With a copy of its own for each,
   a lesson with a Build PDF downloaded 135 KB more. In return, a worker starts later: after 14 to 20 ms instead of 6 to 8 on a
   Mac, beside the page.
-- The physics engine and the PDF library load when someone uses them. Other later code loads ahead while the student works
+- The physics engine loads when someone uses it. All other later code loads ahead while the student works
   ([Lost connection](classroom-return-ux.md#lost-connection-and-new-releases)).
+- The page asks for the app's stylesheet before anything else, and holds Getting Started for a first visit
+  (`startPage` in `vite.config.ts`). Cloudflare sends the page uncompressed, so nothing large belongs in it.

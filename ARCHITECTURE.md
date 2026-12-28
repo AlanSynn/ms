@@ -21,6 +21,9 @@ cannot disagree:
   (`release` in `vite.config.ts`). A new file is in the list by itself, so a feature needs nothing for this. What only few
   students use and is large stays out (`scripts/kept-files.ts`). Every opening asks for a newer release first. Take `release()`
   out of the build, and the service workers that are out there take themselves away.
+- **A first visit shows Getting Started before the app is here.** The build renders the component into the start page
+  (`scripts/first-screen.tsx`), `runtime/firstScreen.ts` shows it and notes what is pressed, and `index.tsx` presses that in
+  the app. So a change to the dialog needs nothing for this. A new button waits for the app unless `ANSWERED` names it.
 
 | Folder | What is in it |
 |---|---|
