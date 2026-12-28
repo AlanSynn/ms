@@ -187,8 +187,11 @@ const startPage = (): Plugin => {
       };
       for (const chunk of Object.values(bundle)) if (chunk.type === 'chunk' && chunk.facadeModuleId?.endsWith('/App.tsx')) add(chunk.fileName);
       const links = [...start].filter(name => !html.includes(name)).map(name => `  <link rel="modulepreload" crossorigin href="${base}${name}">\n`);
-      // First of all, or it waits for the loader's font: on a slow line that is half a second.
-      page.source = html.replace('<link ', () => `<link rel="preload" as="style" href="${base}${file}" />\n    <link `).replace('</head>', `${links.join('')}</head>`);
+      // First of all, or the sheet waits for the loader's font, half a second on a slow line, and the loader's icon for the
+      // whole app, five seconds.
+      const [, icon] = html.match(/<img class="boot-logo" src="([^"]+)"/) ?? this.error('index.html has no icon in the loader.');
+      const early = `<link rel="preload" as="style" href="${base}${file}" />\n    <link rel="preload" as="image" fetchpriority="high" href="${icon}" />\n    `;
+      page.source = html.replace('<link ', () => `${early}<link `).replace('</head>', `${links.join('')}</head>`);
     },
   };
 };

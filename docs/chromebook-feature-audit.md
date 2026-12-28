@@ -103,5 +103,5 @@ Not known: anything about a real Chromebook, tablet or old computer.
   Mac, beside the page.
 - The physics engine loads when someone uses it. All other later code loads ahead while the student works
   ([Lost connection](classroom-return-ux.md#lost-connection-and-new-releases)).
-- The page asks for the app's stylesheet before anything else, and holds Getting Started for a first visit
+- The page asks for the app's stylesheet and the loader's icon before anything else, and holds Getting Started for a first visit
   (`startPage` in `vite.config.ts`). Cloudflare sends the page uncompressed, so nothing large belongs in it.
