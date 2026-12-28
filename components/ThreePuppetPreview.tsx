@@ -47,6 +47,7 @@ import {
   openPuppetGeometryScene,
   prunePuppetGeometry,
 } from '../runtime/render/puppetGeometryCache';
+import { DrawingNotice, type DrawingStatus } from './ui/DrawingNotice';
 import { createPuppetBones, type PuppetBones } from '../runtime/render/puppetBones';
 import { createPuppetPartMarks, type PuppetPartMarks } from '../runtime/render/puppetPartMarks';
 import { puppetProgramsReady, requestPuppetPrograms } from '../runtime/render/puppetPrograms';
@@ -124,7 +125,6 @@ const EMPTY_ANIMATED_SCENE_OBJECTS: Record<string, SceneObject> = {};
 const E2E_DIAGNOSTICS = typeof __MOTIONSMITH_E2E_DIAGNOSTICS__ === 'boolean'
   ? __MOTIONSMITH_E2E_DIAGNOSTICS__
   : false;
-type RendererStatus = 'pending' | 'webgl' | 'restoring' | 'unavailable';
 
 type SceneRoots = {
   root: THREE.Group;
@@ -427,7 +427,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   const adaptiveGestureOwnerRef = useRef<object>({});
   const playbackSampleRef = useRef(playback?.sample);
   playbackSampleRef.current = playback?.sample;
-  const [rendererStatus, setRendererStatus] = useState<RendererStatus>('pending');
+  const [rendererStatus, setRendererStatus] = useState<DrawingStatus>('pending');
   const publishInitialSceneReady = (ready: boolean) => {
     initialSceneReadyRef.current = ready;
     if (ready) applyCameraFitRef.current?.();
@@ -2043,15 +2043,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       onPointerCancel={finishViewerDrag}
       onContextMenu={event => event.preventDefault()}
     />
-    {rendererStatus !== 'pending' && rendererStatus !== 'webgl' && (
-      <div
-        className="three-renderer-status"
-        data-testid={`${testId}-renderer-status`}
-        role="status"
-      >
-        {rendererStatus === 'restoring' ? 'Restoring 3D…' : '3D unavailable'}
-      </div>
-    )}
+    <DrawingNotice status={rendererStatus} testId={`${testId}-renderer-status`} />
     {project?.settings.debugVisuals && (
       <div
         data-testid="canvas-debug-visuals"

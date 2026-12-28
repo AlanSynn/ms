@@ -46,6 +46,7 @@ import {
   physicsKernelErrorMessage,
 } from "../../../utils/physicsKernel";
 import { onDemand } from "../../../runtime/onDemand";
+import { DrawingNotice, type DrawingStatus } from "../../ui/DrawingNotice";
 import {
   VIEWER3D_CONTRACT_VERSION,
   createViewer3DContract,
@@ -122,7 +123,6 @@ import { foundryStackDiagnostics } from "./foundryStackDiagnostics";
 
 const E2E_DIAGNOSTICS = __MOTIONSMITH_E2E_DIAGNOSTICS__;
 const physicsKernel = onDemand(loadRapierPhysicsKernel);
-type FoundryRendererStatus = "pending" | "webgl" | "restoring" | "unavailable";
 
 const sharedFoundryGeometryCache = new Map<string, THREE.BufferGeometry>();
 const sharedFoundryMaterialCache = new Map<string, THREE.Material>();
@@ -1055,7 +1055,7 @@ export const ThreeFoundryPreview = ({
   playbackSampleRef.current = playback?.sample;
   const geometryCacheRef = useRef(sharedFoundryGeometryCache);
   const materialCacheRef = useRef(sharedFoundryMaterialCache);
-  const [rendererStatus, setRendererStatus] = useState<FoundryRendererStatus>("pending");
+  const [rendererStatus, setRendererStatus] = useState<DrawingStatus>("pending");
   const [physicsKernelRuntime, setPhysicsKernelRuntime] = useState<
     "idle" | "loading" | "ready" | "unavailable"
   >("idle");
@@ -2214,15 +2214,7 @@ export const ThreeFoundryPreview = ({
       data-three-requested-dpr-cap={requestedDprCapRef.current.toFixed(2)}
     >
       <div ref={hostRef} className="foundry-three-host" />
-      {rendererStatus !== "pending" && rendererStatus !== "webgl" && (
-        <div
-          className="three-renderer-status"
-          data-testid="foundry-renderer-status"
-          role="status"
-        >
-          {rendererStatus === "restoring" ? "Restoring 3D…" : "3D unavailable"}
-        </div>
-      )}
+      <DrawingNotice status={rendererStatus} testId="foundry-renderer-status" />
       {E2E_DIAGNOSTICS && <FoundryPreviewStateProbe
         stateRef={stateRef}
         viewerContract={viewerContract}

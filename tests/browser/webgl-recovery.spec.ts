@@ -57,12 +57,12 @@ test('WebGL unavailable keeps Character and Foundry controls recoverable', async
   await expect(character).toHaveAttribute('data-three-renderer-status', 'unavailable');
   await expect(
     character.getByTestId('character-three-puppet-renderer-status'),
-  ).toHaveText('3D unavailable');
+  ).toContainText('Close the browser and open it again');
 
   await openFoundry(page);
   const foundry = page.getByTestId('foundry-preview');
   await expect(foundry).toHaveAttribute('data-three-renderer-status', 'unavailable');
-  await expect(page.getByTestId('foundry-renderer-status')).toHaveText('3D unavailable');
+  await expect(page.getByTestId('foundry-renderer-status')).toContainText('Close the browser and open it again');
   await expect(
     page.getByTestId('foundry-toolbar').getByRole('button', { name: 'Play', exact: true }),
   ).toBeEnabled();
@@ -97,7 +97,9 @@ test('Foundry restores the same scene after a WebGL context loss', async ({ page
     .toBe(true);
 
   await expect(foundry).toHaveAttribute('data-three-renderer-status', 'restoring');
-  await expect(page.getByTestId('foundry-renderer-status')).toHaveText('Restoring 3D…');
+  await expect(page.getByTestId('foundry-renderer-status')).toHaveText('Restoring the view…');
+  await expect(page.getByTestId('foundry-renderer-status'), 'a browser that does not bring it back leaves the student with something to do')
+    .toContainText('Close the browser and open it again', { timeout: 12_000 });
   await page.evaluate(() => {
     (window as typeof window & { __motionsmithLoseContext?: WEBGL_lose_context })
       .__motionsmithLoseContext?.restoreContext();

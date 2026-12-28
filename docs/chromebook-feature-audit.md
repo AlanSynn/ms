@@ -67,8 +67,9 @@ December 2026, after 0.0.24, in Chrome on a Mac with High. "Before" is 0.0.24.
   screen after 0.7 s. It is there after 0.06 s now.
 - Playback passes in every 3D step. At 12× and a pixel ratio of 2, Path draws 60 pictures a second (before: 40), Foundry 50
   (40) and Assembly 45 (35).
-- Drawing needs WebGL. Chrome 159 on a Mac gives none when it may not use the graphics chip, and the 3D views then say
-  "3D unavailable". Windows was not tried.
+- Drawing needs WebGL, in 2D as in 3D. Chrome 159 on a Mac gives none when it may not use the graphics chip. Every view then
+  says what to do (`components/ui/DrawingNotice.tsx`), and so does one that the browser does not bring back within 8 seconds.
+  Windows was not tried.
 - Over 40 rounds through all steps, with four changes in each, the app stays at 17 MB of memory and 271 buffers on the
   graphics chip.
 - A student who presses Path as soon as the guide stands, on classroom Wi-Fi, sees it after 0.3 s (before: 1.6).
