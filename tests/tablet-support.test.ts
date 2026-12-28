@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { extname, join } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   PINCH_MIN_DISTANCE_PX,
   TOUCH_TARGET_RADIUS_PX,
@@ -13,8 +13,7 @@ import {
 import { VIEWER_CLICK_MAX_DISTANCE_PX } from '../runtime/render/viewerDragDistance';
 
 // Tablet support contract (docs/tablet-support.md, docs/DESIGN.md "Touch and tablets"): finger and pen
-// input on drawing surfaces, 44px press targets on coarse pointers, and Home Screen install
-// without a service worker. Browser coverage runs with `bun run test:tablet`.
+// input on drawing surfaces, 44px press targets on coarse pointers, and Home Screen install. Browser coverage runs with `bun run test:tablet`.
 
 const root = process.cwd();
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
@@ -175,7 +174,7 @@ for (const [file, block] of [['index.html', indexCoarse], ['paintWorkspace.css',
   }
 }
 
-// Home Screen install: a manifest with relative paths, opaque Apple icon, and no service worker.
+// Home Screen install: a manifest with relative paths and an opaque Apple icon.
 const manifest = JSON.parse(read('public/manifest.webmanifest')) as {
   name: string; short_name: string; display: string; start_url: string; scope: string;
   icons: Array<{ src: string; sizes: string; type: string }>;
@@ -185,7 +184,6 @@ assert.equal(manifest.short_name, 'MotionCraft', 'the Home Screen label is the p
 assert.equal(manifest.display, 'standalone', 'the installed app opens without Safari chrome');
 assert.equal(manifest.start_url, './', 'start_url is relative, so one manifest serves /ms/app/, /app/, and Tauri');
 assert.equal(manifest.scope, './', 'scope is relative to the app folder');
-assert(!('serviceworker' in manifest), 'the manifest names no service worker');
 assert.deepEqual(manifest.icons.map((icon) => icon.sizes).sort(), ['192x192', '512x512'], 'Android and install prompts get 192px and 512px icons');
 for (const icon of manifest.icons) {
   assert(!icon.src.startsWith('/') && !/^[a-z]+:/i.test(icon.src), `${icon.src} is relative to the manifest`);
@@ -200,21 +198,6 @@ assert(indexHtml.includes('<link rel="manifest" href="%BASE_URL%manifest.webmani
 assert(indexHtml.includes('<link rel="apple-touch-icon" href="%BASE_URL%app-icons/apple-touch-icon.png" />'), 'index.html links the Home Screen icon under the app base');
 assert(indexHtml.includes('<meta name="apple-mobile-web-app-capable" content="yes" />'), 'iPadOS opens the Home Screen app standalone');
 assert(indexHtml.includes('<meta name="apple-mobile-web-app-title" content="MotionCraft" />'), 'the iPad Home Screen label is MotionCraft');
-
-const sourceFiles: string[] = [];
-const collect = (path: string) => {
-  if (statSync(join(root, path)).isDirectory()) {
-    for (const name of readdirSync(join(root, path))) collect(join(path, name));
-  } else if (['.ts', '.tsx', '.js', '.mjs', '.html'].includes(extname(path))) {
-    sourceFiles.push(path);
-  }
-};
-for (const path of ['App.tsx', 'index.tsx', 'index.html', 'components', 'hooks', 'runtime', 'utils', 'landing', 'shared', 'public']) collect(path);
-assert(sourceFiles.length > 100, 'the service worker scan reads the app source');
-for (const file of sourceFiles) {
-  assert.doesNotMatch(read(file), /serviceWorker\s*\.\s*register\s*\(/, `${file} registers no service worker: updates stay with version.json`);
-}
-assert(!readdirSync(join(root, 'public')).some((name) => /service-?worker|^sw\.js$/i.test(name)), 'public/ ships no service worker script');
 
 // Tablet browser specs run only on request, so the default Chromium suite and CI stay unchanged.
 const playwrightConfig = read('playwright.config.ts');

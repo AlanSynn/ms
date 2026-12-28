@@ -25,6 +25,12 @@
 /app/version.json
   Cache-Control: no-store
 
+/app/files.json
+  Cache-Control: no-store
+
+/app/sw.js
+  Cache-Control: public, no-cache
+
 /studies/*
   Cache-Control: public, no-cache, no-transform
 
