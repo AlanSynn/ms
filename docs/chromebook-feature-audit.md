@@ -82,8 +82,11 @@ Not known: anything about a real Chromebook, tablet or old computer.
 - A step shows as soon as its file is here (`components/ui/part.tsx`). `Suspense` would keep the empty place for at least 300 ms.
 - Chrome compiles the app on another thread while it loads (`compileAhead` in `vite.config.ts`), and the build leaves out what the
   app does not use of three.js (`leanThree` there).
-- Heavy work runs in workers that can be canceled, and pictures, GIFs and videos have a size limit. The workers use the files that
-  the page has already (`workersWithThePage` in `vite.config.ts`). With a copy of its own for each, a lesson with a Build PDF
-  downloaded 135 KB more. In return, a worker starts later: after 14 to 20 ms instead of 6 to 8 on a Mac, beside the page.
+- Heavy work runs in workers that can be canceled, and pictures, GIFs and videos have a size limit. A large photo is decoded near
+  the size that a project keeps, where the browser can (`decodeSmaller`, not in Safari): one of 48 megapixels takes 97 MB for a
+  moment, not 308.
+- The workers use the files that the page has already (`workersWithThePage` in `vite.config.ts`). With a copy of its own for each,
+  a lesson with a Build PDF downloaded 135 KB more. In return, a worker starts later: after 14 to 20 ms instead of 6 to 8 on a
+  Mac, beside the page.
 - The physics engine and the PDF library load when someone uses them. Other later code loads ahead while the student works
   ([Lost connection](classroom-return-ux.md#lost-connection-and-new-releases)).
