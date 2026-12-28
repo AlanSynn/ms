@@ -80,8 +80,8 @@ December 2026, after 0.0.24, in Chrome on a Mac with High. "Before" is 0.0.24.
   after the second time.
 - In Playwright's WebKit with an iPad's screen, a guide is drawn after 0.10 s (before: 0.87) and playback reaches 60 pictures
   a second (40). Firefox: 0.09 s (0.75), and 60 (40).
-- Until the first guide stands, a computer downloads 490 KB (856), and 590 KB with what loads ahead while the student works. At
-  400 kbit/s and 12×, the guide stands 4.2 s after the click (10.6).
+- Until the first guide stands, a computer downloads 490 KB (1,015), and 590 KB with what loads ahead while the student works.
+  At 400 kbit/s and 12×, the guide stands 4.2 s after the click (10.6).
 
 Not known: anything about a real Chromebook, tablet or old computer.
 
