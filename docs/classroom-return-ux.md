@@ -50,7 +50,7 @@ switched it off for this visit, then the work.
 
 **After one visit the computer has the app.** When everything that a student can open has loaded ahead, a service worker (`workers/keepsTheApp.ts`) keeps it, with the rest of the release: 800 KB (gzip) in all, 210 of them only for this. From then on the app opens without a connection, with every step and Build PDF, also when a Wi-Fi without internet or a school's filter answers instead of the site.
 
-- **A new release is not held up.** Every opening asks for it first. It opens at once when it is here within three seconds, and otherwise at the next opening. A release that changes the project file (`utils/projectFormat.ts`) is waited for, because a file that a classmate saved with it would not open in the last one.
+- **A new release is not held up.** Every opening asks for it first. It opens at once when it is here within three seconds, and otherwise at the next opening. Mostly it is here: only what is new in it comes (`scripts/updates.ts`), 32 KB for a small release instead of 384. While the app is open, the bar with Reload shows once Reload brings the new release at once. A release that changes the project file (`utils/projectFormat.ts`) is waited for, because a file that a classmate saved with it would not open in the last one.
 - **A lesson stays in its release.** The files of the last release go away only when no window is open.
 - **A student's work goes first.** On a full disk, the app's files make room for the browser backup and stay away until the next release (`giveRoom` in `runtime/keptApp.ts`).
 - **Not kept:** the physics library (835 KB, only for Show forces) and the pictures in What's new.

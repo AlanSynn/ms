@@ -19,7 +19,7 @@ const env = { ...process.env, PATH: `${dirname(process.execPath)}:${process.env.
 for (const key of ['TAURI_PLATFORM', 'TAURI_DEBUG', 'MOTIONSMITH_SUMMARY', 'MOTIONSMITH_E2E_DIAGNOSTICS',
   'MOTIONSMITH_AUDIT_ISOLATION', 'CF_TOKEN', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_API_KEY', 'CLOUDFLARE_EMAIL',
   'MS_CLOUDFLARE_TOKEN_FILE']) delete env[key];
-for (const args of [['install', '--frozen-lockfile'], ['run', 'build'], ['run', 'test:bundle-budget']]) {
+for (const args of [['install', '--frozen-lockfile'], ['run', 'build'], ['scripts/build-updates.ts', 'https://motioncraft.org/app/'], ['run', 'test:bundle-budget']]) {
   const result = spawnSync(process.execPath, ['--no-env-file', ...args], { env, stdio: 'inherit' });
   if (result.status !== 0) process.exit(result.status ?? 1);
 }

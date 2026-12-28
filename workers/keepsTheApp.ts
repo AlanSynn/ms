@@ -1,4 +1,4 @@
-import { COMING, giveRoom, HERE, STORE, type Release } from "../runtime/keptApp";
+import { COMING, giveRoom, HERE, STORE, type Release, type Update } from "../runtime/keptApp";
 
 /**
  * The service worker. It keeps the files of the app on this computer, so that the app opens and goes on without a connection,
@@ -53,7 +53,7 @@ class Missing extends Error {}
 /** The site answers, but not with what its own list says: something in between changes the files. */
 class Changed extends Error {}
 
-const hashOf = async (bytes: ArrayBuffer) =>
+const hashOf = async (bytes: BufferSource) =>
   btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)))).slice(0, 16);
 
 /** The browser may have another file under this name from before, so one that is not right is asked for again, past its cache. */
@@ -64,18 +64,32 @@ const get = async (path: string, hash: string, cache: RequestCache = path === ST
   return get(path, hash, "reload");
 };
 
+/** A release that this computer cannot keep comes from the site, as without a service worker. */
+const siteHasToHelp = (error: Error) => error instanceof Changed || error.name === "QuotaExceededError";
+
 /** A release that is on its way. */
 let coming: { done: Promise<void>; changesTheProjectFile: boolean } | undefined;
 
+/** Makes a file from one of the last release (scripts/updates.ts). The new release's own hash says whether it is right. */
+const make = async ({ from, pieces }: Update[string], hash: string) => {
+  const old = await kept(from);
+  const text = await old?.text();
+  if (text === undefined) return;
+  const bytes = new TextEncoder().encode(pieces.map((piece) => typeof piece === "string" ? piece : text.substr(...piece)).join(""));
+  if (await hashOf(bytes) === hash) return new Response(bytes, { headers: { "content-type": old!.headers.get("content-type")!, etag: hash } });
+};
+
 /** Gets what this release has and this computer has not. */
-const bring = async (next: Release) => {
+const bring = async (next: Release, last: Release | undefined) => {
   const store = await caches.open(STORE);
   await store.put(address(COMING), new Response(JSON.stringify(next)));
   const missing: string[] = [];
   await Promise.all(Object.entries(next.files).map(async ([path, hash]) => {
     if (path !== START && (await store.match(address(path)))?.headers.get("etag") !== hash) missing.push(path);
   }));
-  const keep = async (path: string) => store.put(address(path), await get(path, next.files[path]));
+  const update: Update = last && next.updatesFrom?.includes(last.id) ? await read(`updates/${last.id}.json`).catch(() => ({})) : {};
+  const keep = async (path: string) =>
+    store.put(address(path), update[path] && await make(update[path], next.files[path]) || await get(path, next.files[path]));
   if (hurry) await Promise.all(missing.map(keep));
   else for (const path of missing) await keep(path);
   // The start page is the switch: from here on the app opens in this release.
@@ -99,7 +113,7 @@ const look = async (somebodyWaits: boolean) => {
   const last: Release | undefined = await (await kept(HERE))?.json();
   if (next.id === last?.id) return;
   if (somebodyWaits) hurry = true;
-  coming ??= { changesTheProjectFile: last !== undefined && next.format !== last.format, done: bring(next).catch(async (error) => {
+  coming ??= { changesTheProjectFile: last !== undefined && next.format !== last.format, done: bring(next, last).catch(async (error) => {
     if (error.name === "QuotaExceededError") await giveRoom(app);
     throw error;
   }).finally(() => { coming = undefined; hurry = false; }) };
@@ -131,7 +145,7 @@ const open = async (request: Request, page: Promise<Response | undefined>, news:
     if (answer.ok) await caches.delete(STORE);
     return answer;
   }
-  const changed = await Promise.race([news.then(() => false, (error) => error instanceof Changed), patience()]);
+  const changed = await Promise.race([news.then(() => false, siteHasToHelp), patience()]);
   // Somebody pressed Reload for the new release, or a classmate's file may need it: then it comes as it does without us.
   if (changed || coming && (asks.has("_rs") || coming.changesTheProjectFile)) {
     const answer = await fetch(request).catch(() => undefined);
@@ -143,7 +157,7 @@ const open = async (request: Request, page: Promise<Response | undefined>, news:
 addEventListener("install", () => void skipWaiting());
 addEventListener("activate", (event) => (event as Work).waitUntil(clients.claim()));
 addEventListener("message", (event) => (event as Work & MessageEvent).waitUntil(
-  look(false).then(() => true, () => false).then((done) => (event as MessageEvent).ports[0]?.postMessage(done)),
+  look(false).then(() => true, siteHasToHelp).then((done) => (event as MessageEvent).ports[0]?.postMessage(done)),
 ));
 addEventListener("fetch", (event) => {
   const { request } = event as Asked;

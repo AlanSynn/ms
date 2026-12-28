@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { reloadBringsNewest } from '../runtime/keptApp';
 import {
   createUpdateCheckScheduler,
   FIRST_PROBE_DELAY_MS,
@@ -80,8 +81,10 @@ export const useUpdateCheck = (): UpdateCheckState | null => {
     return parseUpdateManifest(await response.json());
   }, []);
 
-  const publishManifest = useCallback((manifest: UpdateManifest) => {
+  const publishManifest = useCallback(async (manifest: UpdateManifest) => {
     if (typeof manifest.buildId !== 'string') return;
+    // On a slow line a release takes a while, and nobody should wait for it after pressing Reload.
+    if (manifest.buildId !== __BUILD_ID__ && !await reloadBringsNewest()) return;
     remoteBuildIdRef.current = manifest.buildId;
     setSnapshot({
       remote: manifest.buildId,

@@ -55,6 +55,9 @@
 /app/files.json
   Cache-Control: public, no-cache
 
+/app/updates/*
+  Cache-Control: public, no-cache
+
 /app/sw.js
   Cache-Control: public, no-cache
 
