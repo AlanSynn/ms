@@ -62,9 +62,9 @@ const classSpaceGate = (enabled: boolean): Plugin => ({
   },
 });
 
-// What a release says of itself, beside the app's index.html. Open tabs ask version.json for a newer release, and so does the
-// service worker, which then finds in files.json what has changed. The desktop app has its files with it.
-// Without this service worker in a release (no `files` in version.json), the ones that are out there take themselves away.
+// What a release says of itself, beside the app's index.html: version.json, which open tabs ask for a newer release, and
+// files.json for the service worker. The desktop app has its files with it. Without files.json in a release, the service
+// workers that are out there take themselves away.
 const release = (): Plugin => {
   let app = '';
   let onSite = false;
@@ -78,7 +78,7 @@ const release = (): Plugin => {
     async closeBundle(error) {
       if (error) return;
       const write = (name: string, text: string) => writeFileSync(path.join(app, name), text);
-      let files: string | undefined;
+      write('version.json', `${JSON.stringify({ version: packageVersion, buildId, builtAt: new Date().toISOString() }, null, 2)}\n`);
       if (onSite) {
         await bundle({
           entryPoints: [path.resolve(__dirname, 'workers/keepsTheApp.ts')], outfile: path.join(app, 'sw.js'), bundle: true,
@@ -86,11 +86,8 @@ const release = (): Plugin => {
         });
         const names = readdirSync(app, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile())
           .map(entry => normalizePath(path.relative(app, path.join(entry.parentPath, entry.name))));
-        const list = keptFiles(names.map(name => [name, readFileSync(path.join(app, name))]));
-        write('files.json', JSON.stringify(list));
-        files = list.id;
+        write('files.json', JSON.stringify(keptFiles(names.map(name => [name, readFileSync(path.join(app, name))]))));
       }
-      write('version.json', `${JSON.stringify({ version: packageVersion, buildId, builtAt: new Date().toISOString(), files }, null, 2)}\n`);
     },
   };
 };

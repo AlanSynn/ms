@@ -21,7 +21,7 @@ const built: Files = new Map(readdirSync(BUILD, { recursive: true, withFileTypes
   const file = join(entry.parentPath, entry.name);
   return [relative(BUILD, file).replaceAll('\\', '/'), readFileSync(file)];
 }));
-const said = (files: Files) => JSON.parse(files.get('version.json')!.toString()) as { buildId: string; files?: string };
+const said = (files: Files, name: string) => JSON.parse(files.get(name)!.toString());
 
 const ASSETS = [...built.keys()].filter(path => path.startsWith('assets/')).map(path => path.slice('assets/'.length));
 const ANY_ASSET = new RegExp(ASSETS.map(name => name.replace(/\./g, '\\.')).join('|'), 'g');
@@ -32,12 +32,12 @@ const nextRelease = (mark: string, { change, format }: { change?: (path: string,
   const files: Files = new Map([...built].filter(([path]) => !/^(?:version|files)\.json$/.test(path)).map(([path, bytes]) => {
     const name = path.replace(ANY_ASSET, newName);
     if (!/\.(?:js|css|html)$/.test(path)) return [name, bytes];
-    const text = bytes.toString().replace(ANY_ASSET, newName).replaceAll(said(built).buildId, `release-${mark}`);
+    const text = bytes.toString().replace(ANY_ASSET, newName).replaceAll(said(built, 'version.json').buildId, `release-${mark}`);
     return [name, Buffer.from(change?.(path, text) ?? text)];
   }));
   const list = keptFiles(files);
   files.set('files.json', Buffer.from(JSON.stringify({ ...list, format: format ?? list.format })));
-  files.set('version.json', Buffer.from(JSON.stringify({ version: '0.0.0', buildId: `release-${mark}`, files: list.id })));
+  files.set('version.json', Buffer.from(JSON.stringify({ version: '0.0.0', buildId: `release-${mark}` })));
   return files;
 };
 
@@ -67,7 +67,7 @@ const openSite = async (files: Files) => {
     }
     const packed = /\.(?:js|css|json)$/.test(path);
     response.writeHead(200, { 'content-type': TYPES[path.split('.').pop()!] ?? '', ...packed && { 'content-encoding': 'gzip' },
-      'cache-control': /^(?:assets|release-notes)\//.test(path) ? 'public, max-age=31536000, immutable' : /^(?:version|files)\.json$/.test(path) ? 'no-store' : 'public, no-cache' });
+      'cache-control': /^(?:assets|release-notes)\//.test(path) ? 'public, max-age=31536000, immutable' : path === 'version.json' ? 'no-store' : 'public, no-cache' });
     void send(response, request.method === 'HEAD' ? Buffer.alloc(0) : packed ? gzipSync(bytes, { level: 1 }) : bytes);
   });
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -89,7 +89,7 @@ const store = (page: Page) => page.evaluate(async () => {
   const all = await caches.open('motioncraft-app'), app = new URL('.', location.href).href;
   return { id: (await (await all.match(`${app}files.json`))?.json())?.id as string | undefined, names: (await all.keys()).map(({ url }) => url.slice(app.length)) };
 });
-const expectKept = (page: Page, files: Files) => expect.poll(async () => (await store(page)).id, { message: 'the release is all here', timeout: 30_000 }).toBe(said(files).files);
+const expectKept = (page: Page, files: Files) => expect.poll(async () => (await store(page)).id, { message: 'the release is all here', timeout: 30_000 }).toBe(said(files, 'files.json').id);
 /** The browser may drop what it fetched whenever it needs the room. Here only what the service worker keeps counts. */
 const forgetFetched = async (page: Page) => { await (await page.context().newCDPSession(page)).send('Network.clearBrowserCache'); };
 const releaseOf = async (page: Page) => (await page.locator('script[type=module]').getAttribute('src'))!.slice(-5, -3);
@@ -193,9 +193,8 @@ test('a release that does not start leaves the choice to the site, and going bac
   await expectKept(guide, site.files);
   await guide.close();
 
-  // The release before this service worker: no list, no worker.
+  // A release from before this service worker: no list, no worker.
   const before = nextRelease('_4');
-  before.set('version.json', Buffer.from(JSON.stringify({ version: '0.0.24', buildId: 'before' })));
   before.delete('files.json');
   before.delete('sw.js');
   site.files = before;

@@ -34,6 +34,7 @@ const ask = async (path: string, cache: RequestCache) => {
   const watch = setInterval(() => { if (Date.now() - heardAt > SILENCE_MS) silence.abort(); }, 1_000);
   try {
     const answer = await fetch(address(path), { cache, priority: hurry ? "auto" : "low", signal: silence.signal });
+    if (answer.status === 404) throw new Missing(path);
     if (!answer.ok) throw new Error(`${path}: ${answer.status}`);
     const parts: Uint8Array<ArrayBuffer>[] = [];
     const reader = answer.body!.getReader();
@@ -46,8 +47,9 @@ const ask = async (path: string, cache: RequestCache) => {
     clearInterval(watch);
   }
 };
-const read = async (path: string) => JSON.parse(new TextDecoder().decode((await ask(path, "no-store")).bytes));
+const read = async (path: string) => JSON.parse(new TextDecoder().decode((await ask(path, "no-cache")).bytes));
 
+class Missing extends Error {}
 /** The site answers, but not with what its own list says: something in between changes the files. */
 class Changed extends Error {}
 
@@ -63,12 +65,10 @@ const get = async (path: string, hash: string, cache: RequestCache = path === ST
 };
 
 /** A release that is on its way. */
-let coming: { done: Promise<void>; changesTheProjectFile?: boolean } | undefined;
+let coming: { done: Promise<void>; changesTheProjectFile: boolean } | undefined;
 
-/** Gets what the release on the site has and this computer has not. */
-const bring = async (last: Release | undefined) => {
-  const next: Release = await read(HERE);
-  coming!.changesTheProjectFile = last !== undefined && next.format !== last.format;
+/** Gets what this release has and this computer has not. */
+const bring = async (next: Release) => {
   const store = await caches.open(STORE);
   await store.put(address(COMING), new Response(JSON.stringify(next)));
   const missing: string[] = [];
@@ -86,18 +86,20 @@ const bring = async (last: Release | undefined) => {
 
 /** Asks the site for its release, and ends when that is on this computer. */
 const look = async (somebodyWaits: boolean) => {
-  const site: { buildId: string; files?: string } = await read("version.json");
-  if (!site.buildId) throw new Error("This is not the site.");
-  if (!site.files) {
-    // It went back to a release without this service worker.
+  let next: Release;
+  try {
+    next = await read(HERE);
+  } catch (error) {
+    if (!(error instanceof Missing) || !(await read("version.json")).buildId) throw error;
+    // The site went back to a release without this service worker.
     await caches.delete(STORE);
     await registration.unregister();
     return;
   }
   const last: Release | undefined = await (await kept(HERE))?.json();
-  if (site.files === last?.id) return;
+  if (next.id === last?.id) return;
   if (somebodyWaits) hurry = true;
-  coming ??= { done: Promise.resolve().then(() => bring(last)).catch(async (error) => {
+  coming ??= { changesTheProjectFile: last !== undefined && next.format !== last.format, done: bring(next).catch(async (error) => {
     if (error.name === "QuotaExceededError") await giveRoom(app);
     throw error;
   }).finally(() => { coming = undefined; hurry = false; }) };
@@ -113,10 +115,10 @@ const tidy = async () => {
   for (const { url } of await store.keys()) if (!needed.has(url)) await store.delete(url);
 };
 
-/** How long an opening waits: one second to hear of a new release, and three until it is here. */
+/** How long an opening waits: a second and a half to hear of a new release, and as long again until it is here. */
 const patience = async () => {
-  await pause(1_000);
-  if (coming) await pause(2_000);
+  await pause(1_500);
+  if (coming) await pause(1_500);
 };
 
 /** The start page, in the newest release that is here in time. */

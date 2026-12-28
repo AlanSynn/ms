@@ -53,7 +53,7 @@
   Cache-Control: no-store
 
 /app/files.json
-  Cache-Control: no-store
+  Cache-Control: public, no-cache
 
 /app/sw.js
   Cache-Control: public, no-cache
