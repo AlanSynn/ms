@@ -40,11 +40,11 @@ export const mayStartAdjacentStagePreload = (
 ) => readiness === "ready" ||
   (readiness === "safe-fallback" && safeFallbackDelayElapsed);
 
-const PUPPET_PREVIEW_BY_STAGE: Partial<Record<AppStage, string>> = {
-  project: "project-three-puppet",
-  character: "character-three-puppet",
-  path: "path-three-puppet",
-  blueprint: "blueprint-three-puppet",
+/** What a step shows in the place of its 3D view while there is nothing to draw. */
+const EMPTY_STAGE: Partial<Record<AppStage, string>> = {
+  project: '[data-testid="project-empty-state"], [data-testid="project-working-empty"]',
+  design: '[data-testid="design-shared-foundry-empty"]',
+  assembly: '[data-testid="assembly-canvas-preview"] .blueprint-empty-state',
 };
 
 const SAFE_FALLBACK_DELAY_MS = 1_000;
@@ -55,29 +55,19 @@ const readActiveStagePreloadReadiness = (
   const stageRoot = document.querySelector<HTMLElement>(
     `[data-stage="${stage}"]`,
   );
-  const emptySelector = stage === "design"
-    ? '[data-testid="design-shared-foundry-empty"]'
-    : stage === "assembly"
-      ? '[data-testid="assembly-canvas-preview"] .blueprint-empty-state'
-      : null;
-  const emptyStage = emptySelector !== null && Boolean(
-    stageRoot?.querySelector(emptySelector),
-  );
-  const previewLoadFailed = Boolean(
-    stageRoot?.querySelector('[data-preview-load-state="failed"]'),
-  );
-  const puppetTestId = PUPPET_PREVIEW_BY_STAGE[stage];
-  const preview = puppetTestId
-    ? stageRoot?.querySelector<HTMLElement>(`[data-testid="${puppetTestId}"]`)
-    : stageRoot?.querySelector<HTMLElement>('[data-testid="foundry-preview"]');
+  const emptySelector = EMPTY_STAGE[stage];
+  // The character's view, or the mechanism's, which Project shows too once the project has one.
+  const preview = stageRoot?.querySelector<HTMLElement>("[data-three-renderer-status]");
   return classifyClassroomStagePreloadReadiness({
     rendererExpected: stage !== "options" && stage !== "blueprint",
     rendererStatus: preview?.getAttribute("data-three-renderer-status") ?? null,
-    authoritativeRendererReady: puppetTestId
-      ? preview?.getAttribute("data-three-initial-scene-ready") === "true"
-      : preview?.getAttribute("data-three-topology-ready") === "true",
-    emptyStage,
-    previewLoadFailed,
+    authoritativeRendererReady: Boolean(
+      preview?.matches('[data-three-initial-scene-ready="true"], [data-three-topology-ready="true"]'),
+    ),
+    emptyStage: Boolean(emptySelector && stageRoot?.querySelector(emptySelector)),
+    previewLoadFailed: Boolean(
+      stageRoot?.querySelector('[data-preview-load-state="failed"]'),
+    ),
   });
 };
 
