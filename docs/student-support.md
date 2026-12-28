@@ -35,8 +35,9 @@ Internal work, "improvements" and promises stay out. To add an entry:
 
 A published entry stays as it is. The history shows every entry up to the running version, newest first, and only the newest
 one that was not seen opens by itself. What was seen is remembered for the browser (`motionsmith.releaseNotes.viewed.v1`),
-not for a student. Four early highlights have no picture; `tests/student-support.test.ts` names them, and that list does not
-grow.
+not for a student. A browser that remembers nothing is here for the first time: no entry opens, no picture is downloaded,
+and the newest entry counts as seen, so the next release is the first news. Four early highlights have no picture;
+`tests/student-support.test.ts` names them, and that list does not grow.
 
 ## Feedback
 

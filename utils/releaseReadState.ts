@@ -38,11 +38,16 @@ export const createReleaseReadState = (
     return read();
   };
   const markViewed = (id: string) => { memory.add(id); return persist(); };
+  /** A browser that remembers nothing is here for the first time, and nothing is news there. The next release is. */
+  const start = (newest: string | undefined) => {
+    const viewed = read();
+    return viewed.size || !newest ? viewed : markViewed(newest);
+  };
   const merge = (raw: string | null) => {
     try { parseViewed(raw).forEach(id => memory.add(id)); } catch { /* Corrupt event. */ }
     return persist();
   };
-  return { read, markViewed, merge };
+  return { read, start, markViewed, merge };
 };
 
 export const releaseReadState = createReleaseReadState(

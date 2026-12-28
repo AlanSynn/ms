@@ -53,7 +53,7 @@ numbers. Bottom: the state, the playback and what blocks it. A pane has at most 
 
 ## The first minutes
 
-- The loader, one unseen What's new, then Getting Started with Guide, Starter rig and Open Project. A browser backup is
-  offered by name and time, never opened by itself.
+- The loader, one unseen What's new for someone who was here before, then Getting Started with Guide, Starter rig and Open
+  Project. A browser backup is offered by name and time, never opened by itself.
 - A guide is a start to change, never a locked demo. Its card shows the result with one `Change …` and one `Build …`, it
   opens on Character with `Make it yours`, and Reset brings it back.

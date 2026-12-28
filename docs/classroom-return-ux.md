@@ -11,7 +11,8 @@ A group with a card also has its project in the [class space](class-space.md).
 
 ## Entry
 
-The loader, then one unseen What's new, then Getting Started unless the student switched it off for this visit, then the work.
+The loader, then one unseen What's new unless this is the browser's first visit, then Getting Started unless the student
+switched it off for this visit, then the work.
 
 - What's new counts as seen only after its content was on the screen and the student closed it. That memory, and the choice
   about Getting Started, live outside the project and its history.

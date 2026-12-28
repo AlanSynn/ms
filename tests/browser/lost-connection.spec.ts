@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { expect, test, type Page } from '@playwright/test';
 
 import { APP_PATH, saveFile } from './paintingHarness';
-import { dismissStartupAnnouncement } from './startupHarness';
+import { dismissStartupAnnouncement, rememberEarlierVisit } from './startupHarness';
 
 /**
  * The site at the other end of a line that can be cut. `page.route` would switch the browser's cache off, so this sends
@@ -119,6 +119,7 @@ for (const keeps of [true, false]) test(`without a connection the guide still st
   const line = await openLine(baseURL!, keeps);
   const start = await (await request.get(APP_PATH)).text();
   line.cut = ({ method, url }) => method === 'HEAD' || !(url!.startsWith(`${APP_PATH}?`) || start.includes(url!));
+  await rememberEarlierVisit(page);
   await page.goto(`${line.address}${APP_PATH}?lesson=waving-arm`);
   await expect(page.getByTestId('character-part-item-head')).toBeVisible();
   await expect(page.getByTestId('whats-new-entry'), "What's new waits for next time instead of holding the start back").toContainText('New');

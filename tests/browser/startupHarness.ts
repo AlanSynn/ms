@@ -1,4 +1,10 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type BrowserContext, type Page } from '@playwright/test';
+import { RELEASE_READ_KEY } from '../../utils/releaseReadState';
+
+/** Someone who saw an earlier release here, and to whom the newest one is news. A first visit has no news. */
+export const rememberEarlierVisit = (where: Page | BrowserContext) => where.addInitScript(key => {
+  if (!localStorage.getItem(key)) localStorage.setItem(key, '["earlier-update"]');
+}, RELEASE_READ_KEY);
 
 /** Use the actual announcement action; no test-only startup suppression. */
 export const dismissStartupAnnouncement = async (page: Page) => {
