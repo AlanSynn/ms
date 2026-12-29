@@ -89,6 +89,10 @@ export const BUILT_IN_KITS: readonly KitCatalogEntry[] = [
 
 export const builtInKit = (id: string) => BUILT_IN_KITS.find(entry => entry.kit.id === id)?.kit;
 
+/** What a class needs to know before it builds with a built-in kit that has not passed its bench test. */
+export const kitUntestedLine = (id: string, kits = BUILT_IN_KITS) =>
+    kits.some(entry => entry.kit.id === id && !entry.verified) ? 'Not tested with real parts yet. Build one mechanism before a lesson.' : undefined;
+
 const roundHoles = (value: number) => Math.round(value * 1000) / 1000;
 
 /**

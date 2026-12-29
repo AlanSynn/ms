@@ -9,6 +9,7 @@ import { dismissStartupAnnouncement } from './startupHarness';
 const APP_PATH = process.env.PLAYWRIGHT_BASE_PATH ?? '/';
 const KIT_PILOT = process.env.KIT_PILOT_E2E !== '0';
 const DEVICE_KITS_KEY = 'motionsmith.kits.v1';
+const STRIP_WIDTHS_KEY = 'motionsmith.kit-strip-widths.v1';
 
 const pageErrors = (page: Page) => {
   const errors: string[] = [];
@@ -78,6 +79,18 @@ test.describe('teacher kits', () => {
     await expect(builds.locator('[data-guide="waving-arm"]')).toContainText('Fix: ground needs a 9-hole strip');
     await dialog.getByLabel('Longest strip (mm)').fill('114');
 
+    // Strip width is optional: the field shows what counts while it is empty. Wide strips can run into each other.
+    const width = dialog.getByLabel('Strip width (mm)');
+    await expect(width).toHaveValue('');
+    await expect(width).toHaveAttribute('placeholder', '10.8');
+    await width.fill('25');
+    await expect(fix).toHaveText('Fix: check the strip width');
+    await expect(width).toHaveAttribute('aria-invalid', 'true');
+    await width.fill('24');
+    await expect(builds.locator('[data-guide="walking-leg"]')).toContainText('Fix: input and output strips must not touch');
+    await width.fill('10');
+    await expect(builds.locator('[data-guide="walking-leg"]')).toContainText('Your kit');
+
     const sheet = page.waitForEvent('download');
     await dialog.getByRole('button', { name: 'Print test sheet' }).click();
     const download = await sheet;
@@ -93,6 +106,9 @@ test.describe('teacher kits', () => {
     const [saved] = await deviceKits(page);
     expect(saved).toMatchObject({ name: 'Room 12 sticks', revision: 1 });
     expect(saved.id).toBe(await buildWith(page).inputValue());
+    // The width lies beside the kit, because an earlier version leaves out a kit with a field that it does not know.
+    expect(saved).not.toHaveProperty('stripWidthMm');
+    expect(await page.evaluate(key => localStorage.getItem(key), STRIP_WIDTHS_KEY)).toBe(JSON.stringify({ [saved.id]: 10 }));
 
     await page.getByTestId('workflow-stage-blueprint').click();
     await expect(page.getByTestId('blueprint-geometry-summary')).toHaveText(/^168 × 168 mm \/ 60% scale \/ \d+ pivots$/);
@@ -108,6 +124,7 @@ test.describe('teacher kits', () => {
     await expect(dialog.getByRole('heading', { name: 'Edit kit' })).toBeVisible();
     await expect(dialog.getByRole('group', { name: 'Start from' })).toHaveCount(0);
     await expect(dialog.getByLabel('Name', { exact: true })).toHaveValue('Room 12 sticks');
+    await expect(width).toHaveValue('10');
     await dialog.getByLabel('Name', { exact: true }).fill('Room 12 sticks, round holes');
     await dialog.getByRole('button', { name: 'Save kit' }).click();
     await expect(buildWith(page).locator('option:checked')).toHaveText('Room 12 sticks, round holes');
@@ -150,6 +167,8 @@ test.describe('teacher kits', () => {
     await expect(buildWith(other).locator('option:checked')).toHaveText('Room 12 sticks, spring');
     await expect(other.getByTestId('build-with-readout')).toContainText('Holes 12 mm apart');
     await expect(other.getByTestId('build-with-kit-changed')).toHaveCount(0);
+    await other.getByTestId('build-with-readout').getByRole('button', { name: 'Edit kit' }).click();
+    await expect(other.getByTestId('kit-dialog').getByLabel('Strip width (mm)')).toHaveValue('10');
     await nextClass.close();
 
     expect(errors).toEqual([]);

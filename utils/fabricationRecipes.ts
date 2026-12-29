@@ -301,7 +301,7 @@ export const createFabricationRecipe = (project: ProjectState, mechanism: Mechan
     const targetSceneObject = primaryBinding?.targetSceneObjectId ? project.sceneObjects[primaryBinding.targetSceneObjectId] : undefined;
     const targetPath = primaryBinding ? project.paths[primaryBinding.pathId] : undefined;
     const targetAnchorJointId = targetPart ? preferredMotionJointId(project, targetPart.id, primaryBinding?.targetAnchorJointId) : undefined;
-    const range = sampleFeasibleRange(mechanism);
+    const range = sampleFeasibleRange(mechanism, project.settings.physicalKit);
     const baseAssemblySteps = prefabAssemblySteps(
         mechanism,
         board.label,

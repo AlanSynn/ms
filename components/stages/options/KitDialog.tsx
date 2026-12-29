@@ -5,7 +5,6 @@ import { useModalDialog } from "../../../hooks/useModalDialog";
 import {
   KIT_LIMITS,
   kitHoleSpacing,
-  type KitDefinition,
   type KitJointKind,
   type KitLengthUnit,
 } from "../../../utils/kitDefinition";
@@ -20,13 +19,14 @@ import {
   kitFormStripLocked,
   kitFormStrips,
   kitFormToggleStrip,
+  kitFormUsualStripWidth,
   kitFormWithPitch,
   kitFromForm,
   kitGuideBuilds,
   kitGuidePlans,
   type KitFormV1,
 } from "../../../utils/kitForm";
-import { newKitId, nextKitRevision } from "../../../utils/kitLibrary";
+import { newKitId, nextKitRevision, type MeasuredKit } from "../../../utils/kitLibrary";
 import { makeKitTestSheetPdf } from "../../../utils/kitTestSheetPdf";
 import { downloadPdf } from "../../../utils/pdfDownload";
 import { Toggle } from "../../ui/InspectorControls";
@@ -35,12 +35,12 @@ import { kitFileSlug } from "../kitFileName";
 const sameForm = (a: KitFormV1, b: KitFormV1) => JSON.stringify(a) === JSON.stringify(b);
 
 /** The fields of the form a Fix line is about. */
-type FixField = "name" | "measure" | "longest" | "joint" | "gears" | "board";
+type FixField = "name" | "measure" | "longest" | "joint" | "gears" | "board" | "stripWidth";
 const FIX_ID = "kit-dialog-fix";
 /**
  * Which fields the form's Fix line is about, found without reading its words: the name and the
  * measurement first, as the form checks them; past those, the first part of the kit (in the order
- * the kit reader checks it) that, set to a readable value, changes the Fix line.
+ * the kit reader checks it, the strip width last) that, set to a readable value, changes the Fix line.
  */
 const fixFieldFor = (form: KitFormV1, identity: { id: string; revision: number }, error: string): FixField | undefined => {
   if (!form.name.trim()) return "name";
@@ -51,6 +51,7 @@ const fixFieldFor = (form: KitFormV1, identity: { id: string; revision: number }
     ["joint", { jointWidthMm: String((KIT_LIMITS.jointWidthMm.min + KIT_LIMITS.jointWidthMm.max) / 2) }],
     ["gears", { gears: "none" }],
     ["board", { board: false }],
+    ["stripWidth", { stripWidthMm: "" }],
   ];
   return readable.find(([, change]) => {
     const trial = kitFromForm({ ...form, ...change }, identity);
@@ -167,20 +168,21 @@ const MeasureFigure = () => (
  * sheet, and saves it to this device and the project. Pilot builds only.
  */
 export const KitDialog = ({
-  kit,
+  editing,
   deviceKits,
   onSave,
   onClose,
 }: {
   /** The kit to edit; a new kit when absent. */
-  kit?: KitDefinition;
-  deviceKits: readonly KitDefinition[];
-  onSave: (kit: KitDefinition) => void;
+  editing?: MeasuredKit;
+  deviceKits: readonly MeasuredKit[];
+  onSave: (saved: MeasuredKit) => void;
   onClose: () => void;
 }) => {
+  const kit = editing?.kit;
   const dialogRef = useRef<HTMLElement>(null);
   const keepRef = useRef<HTMLButtonElement>(null);
-  const [opened] = useState<KitFormV1>(() => (kit ? kitFormFor(kit) : kitFormStart("blank")));
+  const [opened] = useState<KitFormV1>(() => (editing ? kitFormFor(editing.kit, editing.stripWidthMm) : kitFormStart("blank")));
   const [start, setStart] = useState("blank");
   // The form as the last Start from choice left it; switching again asks only if more than the name changed.
   const [started, setStarted] = useState(opened);
@@ -190,10 +192,10 @@ export const KitDialog = ({
   // A choice that would discard a changed form waits here until Discard or Keep editing.
   const [discard, setDiscard] = useState<{ then: () => void; focus: HTMLElement | null }>();
   const [id] = useState(() => kit?.id ?? newKitId(crypto.getRandomValues(new Uint8Array(6))));
-  const revision = kit ? nextKitRevision(deviceKits, kit) : 1;
+  const revision = kit ? nextKitRevision(deviceKits.map((item) => item.kit), kit) : 1;
   const plans = useMemo(() => kitGuidePlans(), []);
   const result = useMemo(() => kitFromForm(form, { id, revision }), [form, id, revision]);
-  const builds = useMemo(() => (result.ok ? kitGuideBuilds(result.kit, plans) : []), [result, plans]);
+  const builds = useMemo(() => (result.ok ? kitGuideBuilds(result, plans) : []), [result, plans]);
   const fixField = useMemo(
     () => (result.ok ? undefined : fixFieldFor(form, { id, revision }, result.error)),
     [form, id, revision, result],
@@ -330,6 +332,7 @@ export const KitDialog = ({
             onPress={(holes) => setForm((current) => kitFormToggleStrip(current, holes))}
           />
         )}
+        <Field label="Strip width (mm)" step={0.5} placeholder={kitFormUsualStripWidth(form)} value={form.stripWidthMm} onChange={(stripWidthMm) => set({ stripWidthMm })} invalid={fixField === "stripWidth"} />
         <div className="flex gap-2">
           <label className="field-label flex-1 min-w-0">
             Joint
@@ -412,7 +415,7 @@ export const KitDialog = ({
               type="button"
               className="btn-primary"
               disabled={!result.ok}
-              onClick={() => result.ok && onSave(result.kit)}
+              onClick={() => result.ok && onSave(result)}
             >
               Save kit
             </button>
