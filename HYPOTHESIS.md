@@ -43,8 +43,9 @@ own testing.
 - A saved file as the only way to continue: it does not help when a member is absent or works at home, and Safari may
   delete a site's storage after seven days without a visit. The class space came from this (December 2026).
 - A model in the browser that turns a picture into a character: 136 MB for every computer (removed in August 2026).
-- Links pinned only in their end holes: up to 0.0.24 no four-bar followed any of the 50 motions above, and Recommend never
-  offered one (December 2026).
+- Links pinned only in their end holes: four-bars for 6 of the 50 motions above on the 15×15 board and 4 on the 12×12
+  board. Up to 0.0.24 the app found not even these: it followed a swing one way, as if the mechanism never came back
+  (December 2026).
 - The two fixed pins in any two holes instead of one row or column: twelve times the search, for 5 more of the 50
   (December 2026).
 
