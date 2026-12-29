@@ -41,7 +41,7 @@ An iPad that stays on iPadOS 15 (Air 2, mini 4) and a tablet whose browser is no
 
 ## Decisions and known gaps
 
-- **Path at 1024×768.** Fit keeps 100% and the 2D Path view stays cut off at this size. This is an open owner decision locked by the Reset View tests; the tablet test records it as an annotation instead of changing it.
+- **Path on a 9.7 or 10.2-inch iPad.** At 1024×768 and 1080×810 the 2D Path view opens with the right hand and its path outside the picture, and Fit keeps 100%. From 1180 px on everything is there. This is an open owner decision locked by the Reset View tests; the tablet test records it as an annotation instead of changing it.
 - No pinch in Foundry, Design, or Assembly; after a pinch, the finger still down does nothing until it lifts.
 - Trace deletes a single point only with a right click, which a finger cannot make; loading the media again clears the points.
 - A tapped button can keep its hover look until the next tap, because hover styles are not limited to `(hover: hover)`.
