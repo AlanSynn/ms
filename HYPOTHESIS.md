@@ -23,8 +23,10 @@ own testing.
   together.
 - **The parts can follow what a student draws.** On 50 drawn motions of five body parts (swings, lines, circles, loops), a
   four-bar from our links stays within 15 mm of the line on 46 with the 15×15 board and on 43 with the 12×12 board, and
-  within 19 mm on the rest. The part sits at a joint or in a hole of the middle link. Figure eights stay hard. Wrong if
-  students often read "Up to 20 mm off your path", or if a model that they built misses the line on the screen.
+  within 19 mm on the rest. The part sits at a joint or in a hole of the middle link. Figure eights stay hard. Offering
+  two equal gears that mesh, with a link on each, as well would make it 50 and 48, with eight of the ten eights. That is a
+  rough calculation, and the app does not offer it (December 2026). Wrong if students often read "Up to 20 mm off your
+  path", or if a model that they built misses the line on the screen.
 - **Children like a loud canvas.** We chose the rainbow colors for them and computed contrast and color blindness, but no
   student has seen them. Wrong if they find it childish, or look at the colors instead of the motion.
 - **School computers are fast enough,** and so are old tablets. Measured only in browsers on a Mac that we slowed down: at a
