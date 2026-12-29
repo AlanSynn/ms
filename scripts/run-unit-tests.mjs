@@ -68,6 +68,7 @@ const UNIT_TEST_FILES = [
   'older-browsers.test.ts',
   'orphan-mechanism-migration.test.ts',
   'painted-build-packet.test.ts',
+  'part-sizes.test.ts',
   'path-gesture-draft.test.ts',
   'project-contract.test.ts',
   'project-file-authority.test.ts',

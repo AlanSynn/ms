@@ -163,6 +163,7 @@ const MotionCraftAssemblyGuide = ({
             selectedRecipe={selectedRecipe}
             selectedMechanism={selectedBuildMechanism?.mechanism}
             currentStep={currentStep}
+            physicalKit={project.settings.physicalKit}
             assessmentKey={project.settings.classroomAssessmentKey}
             goStage={goStage}
           />,

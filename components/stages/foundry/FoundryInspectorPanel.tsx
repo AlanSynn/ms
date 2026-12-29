@@ -190,7 +190,7 @@ export const FoundryInspectorPanel = ({
       )}
       {showSensemaking && (
         <div className="foundry-use-example">
-          <DeferredClassroomExampleVideo example={useExample} />
+          <DeferredClassroomExampleVideo example={useExample} kit={physicalKit} />
         </div>
       )}
     </div>

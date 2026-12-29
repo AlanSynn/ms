@@ -5,6 +5,7 @@ import { foundryRenderedInventory } from '../components/stages/foundry/foundryRe
 import { fittedGearTrainCenters } from '../components/stages/foundry/foundryPreviewGeometry';
 import { foundryStackLayout, foundryStackPinPoints } from '../components/stages/foundry/foundryPreviewStacks';
 import type { MechanismType } from '../types';
+import { defaultPhysicalKit } from '../utils/coordinates';
 import { fabricationRenderPlanForMechanism } from '../utils/fabrication';
 import { createFoundryPlaybackFrame } from '../utils/foundryPlayback';
 import { gearTrainPitchRadii } from '../utils/kinematics';
@@ -16,7 +17,7 @@ const types: MechanismType[] = ['4bar', 'gear', 'gear_linkage', 'planetary_gear'
 
 for (const type of types) {
   const mechanism = createDefaultMechanism(type, `stack-${type}`);
-  const context = createMechanismFitContext(mechanism, 380, 560);
+  const context = createMechanismFitContext(mechanism, defaultPhysicalKit(), 380, 560);
   const renderPlan = fabricationRenderPlanForMechanism(mechanism);
   const isGearTrain = type === 'gear' || type === 'gear_linkage';
   const gearRadii = isGearTrain ? gearTrainPitchRadii(mechanism) : [];

@@ -1,4 +1,5 @@
-import { FABRICATION_DEFAULT_GRID_PITCH_MM, FABRICATION_GEAR_SPECS, type FabricationGearKey } from './fabricationContract';
+import type { PhysicalKitSettings } from '../types';
+import { FABRICATION_DEFAULT_GRID_PITCH_MM, FABRICATION_GEAR_SPECS, FABRICATION_LINKAGE_WIDTH_MM, type FabricationGearKey } from './fabricationContract';
 import type { KitDefinition, KitGears } from './kitDefinition';
 
 /**
@@ -19,6 +20,12 @@ export const kitStripForHoles = (kit: KitDefinition, holes: number) => {
     if (kit.holes.made === 'punch') return needed <= kitLongestStripHoles(kit) ? needed : undefined;
     return kit.holes.strips.find(strip => strip >= needed);
 };
+
+/** A strip is this wide when nobody measured it, as a share of the hole spacing: a LEGO liftarm is 7.2 mm on 8 mm. */
+export const KIT_STRIP_WIDTH = 0.9;
+/** How wide a link is in millimetres of the design: MotionCraft's own, or a strip of the kit. */
+export const linkWidthMm = ({ gridPitchMm, buildKit, stripWidthMm }: Pick<PhysicalKitSettings, 'gridPitchMm' | 'buildKit' | 'stripWidthMm'>) =>
+    buildKit ? (stripWidthMm ? stripWidthMm / buildKit.holes.pitchMm : KIT_STRIP_WIDTH) * gridPitchMm : FABRICATION_LINKAGE_WIDTH_MM;
 
 export const kitStripName = (kit: KitDefinition, holes: number) => kit.names?.strip?.[String(holes)] ?? `${holes}-hole beam`;
 export const kitGearName = (kit: KitDefinition, teeth: number) => kit.names?.gear?.[String(teeth)] ?? `${teeth}-tooth gear`;
@@ -68,4 +75,14 @@ export const kitCanCrankGear = (kit: KitDefinition, gearTeeth: readonly number[]
     if (kit.fixedOnAxle && onStrip && kitLongestStripHoles(kit) > radiusHoles) return true;
     return gearTeeth.length > 0 && gearTeeth.every(teeth =>
         (kit.gears?.faceHoleRadii?.[String(teeth)] ?? []).some(radius => Math.abs(radius - radiusHoles) <= GEAR_RADIUS_TOLERANCE_HOLES));
+};
+
+/**
+ * Whether a mechanism's gears are printed for this kit: it has no gears, or none of them can hold a pin where the mechanism
+ * needs one. `radiiHoles` are the radii of the gears, and each pin is on one of them, so many holes from its axle.
+ */
+export const kitPrintsGears = (kit: KitDefinition, radiiHoles: readonly number[], pins: readonly { gear: number; radiusHoles: number }[]) => {
+    if (!kitGearMatches(kit).some(match => match.designKey)) return true;
+    const own = radiiHoles.map(radius => kitGearTeethForRadius(kit, radius));
+    return !own.includes(undefined) && !pins.every(({ gear, radiusHoles }) => kitCanCrankGear(kit, [own[gear]!], radiusHoles));
 };

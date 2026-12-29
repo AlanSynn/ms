@@ -1,4 +1,4 @@
-import type { AppStage, FabricationRecipe, MechanismConfig } from "../../../types";
+import type { AppStage, FabricationRecipe, MechanismConfig, PhysicalKitSettings } from "../../../types";
 import { DeferredClassroomExampleVideo } from "../../ui/DeferredClassroomExampleVideo";
 import type {
   AssemblyPlaybackStep,
@@ -32,6 +32,7 @@ export const AssemblyInspectorPanel = ({
   selectedRecipe,
   selectedMechanism,
   currentStep,
+  physicalKit,
   assessmentKey,
   goStage,
 }: {
@@ -42,6 +43,7 @@ export const AssemblyInspectorPanel = ({
   selectedRecipe?: FabricationRecipe;
   selectedMechanism?: MechanismConfig;
   currentStep?: AssemblyPlaybackStep;
+  physicalKit: PhysicalKitSettings;
   assessmentKey: string;
   goStage: (stage: AppStage) => void;
 }) => {
@@ -181,7 +183,7 @@ export const AssemblyInspectorPanel = ({
             </div>
           )}
           {selectedUseExample && (
-            <DeferredClassroomExampleVideo example={selectedUseExample} showQuestion={!selectedAssessment} />
+            <DeferredClassroomExampleVideo example={selectedUseExample} kit={physicalKit} showQuestion={!selectedAssessment} />
           )}
           <details className="blueprint-more-exports mt-3">
             <summary>Parts</summary>

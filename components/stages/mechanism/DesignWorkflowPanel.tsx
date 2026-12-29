@@ -291,7 +291,7 @@ export const DesignWorkflowPanel = ({
           </div>
         )}
         {selectedUseExample && (
-          <DeferredClassroomExampleVideo example={selectedUseExample} showQuestion={!selectedAssessment} />
+          <DeferredClassroomExampleVideo example={selectedUseExample} kit={project.settings.physicalKit} showQuestion={!selectedAssessment} />
         )}
       </StageLeftSummary>
     </div>

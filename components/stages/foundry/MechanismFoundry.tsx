@@ -421,6 +421,7 @@ export const MechanismFoundry = ({
         () =>
           createMechanismFitContext(
             landedFoundry,
+            project.settings.physicalKit,
             360,
             240,
             previewTraceSamples,
@@ -436,6 +437,7 @@ export const MechanismFoundry = ({
       gestureFoundry,
       landedFoundry,
       previewTraceSamples,
+      project.settings.physicalKit,
       renderPolicy.interactiveDetail.maxPathLinePoints,
       selectedPath,
     ],

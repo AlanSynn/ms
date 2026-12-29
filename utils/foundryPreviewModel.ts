@@ -51,6 +51,7 @@ export const createFoundryMechanismPreviewRuntime = (
     ? createSceneMechanismFitContext(normalizedMechanism, width, height, resolution)
     : createMechanismFitContext(
         normalizedMechanism,
+        settings.physicalKit,
         width,
         height,
         resolution,

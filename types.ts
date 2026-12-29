@@ -272,6 +272,8 @@ export interface PhysicalKitSettings {
     cutSheetFileType: 'pdf' | 'svg';
     /** The outside kit this project is built with, copied in; absent means MotionCraft parts. */
     buildKit?: KitDefinition;
+    /** How wide its strips are in its own millimetres, when somebody measured them. Beside the kit, because an older app refuses a kit with a field that it does not know. */
+    stripWidthMm?: number;
 }
 
 export interface AppSettings {

@@ -1,19 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import type { PhysicalKitSettings } from "../../types";
 import type { ClassroomMechanismUseExample } from "../../utils/classroomContent";
 import {
   CLASSROOM_COPY,
   formatClassroomUseExampleLabel,
   youtubeNoCookieEmbedUrl,
 } from "../../utils/classroomContent";
-import { defaultPhysicalKit } from "../../utils/coordinates";
 import {
   createMechanismFitContext,
   fitMechanismSimulationWithContext,
 } from "../../utils/mechanismPreview";
 import { createDefaultMechanism } from "../../utils/project";
-import { MechanismLinkagePreview } from "../stages/foundry/MechanismLinkagePreview";
-import { MOVING_MARKS, turnKeyframes } from "./classroomLoopMotion";
+import { turnKeyframes } from "./classroomLoopMotion";
+import { MechanismDrawing } from "./MechanismDrawing";
 
 const TURN_MS = 1200 * Math.PI * 2;
 /** The still picture, for reduced motion and as the start of the loop. */
@@ -38,8 +38,10 @@ const usePrefersReducedMotion = () => {
 
 const ClassroomGeneratedLoop = ({
   example,
+  kit,
 }: {
   example: ClassroomMechanismUseExample;
+  kit: PhysicalKitSettings;
 }) => {
   const reducedMotion = usePrefersReducedMotion();
   // Moving content that starts by itself can be paused (WCAG 2.2.2); the loop resumes where it stopped.
@@ -47,19 +49,15 @@ const ClassroomGeneratedLoop = ({
   const [seen, setSeen] = useState(false);
   const loopRef = useRef<SVGSVGElement>(null);
   const motionRef = useRef<Animation[]>([]);
-  const { pathD, drawingAt, drawing } = useMemo(() => {
+  const { mechanism, pathD, simulationAt } = useMemo(() => {
     const mechanism = createDefaultMechanism(example.mechanismType, `classroom-${example.mechanismType}-loop`);
-    const kit = defaultPhysicalKit();
-    const context = createMechanismFitContext(mechanism, 160, 96, 56);
-    const drawingAt = (phase: number) => MechanismLinkagePreview({
+    const context = createMechanismFitContext(mechanism, kit, 160, 96, 56);
+    return {
       mechanism,
-      simulation: fitMechanismSimulationWithContext(mechanism, phase, context),
-      kit,
-      testId: "classroom-generated-loop-linkage",
-      compact: true,
-    });
-    return { pathD: context.pathD, drawingAt, drawing: drawingAt(DRAWN_PHASE) };
-  }, [example.mechanismType]);
+      pathD: context.pathD,
+      simulationAt: (phase: number) => fitMechanismSimulationWithContext(mechanism, phase, context),
+    };
+  }, [example.mechanismType, kit]);
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -75,21 +73,24 @@ const ClassroomGeneratedLoop = ({
   useEffect(() => () => {
     motionRef.current.forEach((motion) => motion.cancel());
     motionRef.current = [];
-  }, [drawingAt, reducedMotion]);
+  }, [simulationAt, reducedMotion]);
   useEffect(() => {
     if (moving && !motionRef.current.length) {
-      const marks = loopRef.current!.querySelectorAll(MOVING_MARKS);
-      motionRef.current = turnKeyframes(drawingAt, DRAWN_PHASE).flatMap((frames, index) =>
-        frames.some((frame) => frame.transform !== frames[0].transform)
-          ? marks[index].animate(frames, {
+      const turn = turnKeyframes(mechanism, kit, simulationAt);
+      const marks = loopRef.current!.querySelectorAll<SVGGElement>("[data-part]");
+      motionRef.current = Array.from(marks).flatMap((mark) => {
+        const frames = turn.get(mark.dataset.part!)!;
+        return frames.some((frame) => frame.transform !== frames[0].transform)
+          ? mark.animate(frames, {
               duration: TURN_MS,
               iterations: Infinity,
               iterationStart: DRAWN_PHASE / (Math.PI * 2),
             })
-          : []);
+          : [];
+      });
     }
     motionRef.current.forEach((motion) => (moving ? motion.play() : motion.pause()));
-  }, [drawingAt, moving]);
+  }, [kit, mechanism, moving, simulationAt]);
 
   return (
     <div className="classroom-loop">
@@ -102,7 +103,6 @@ const ClassroomGeneratedLoop = ({
         data-testid="classroom-generated-loop"
         data-clip-slot={example.clipSlot}
         data-mechanism-type={example.mechanismType}
-        data-renderer-source="MechanismLinkagePreview"
         data-reduced-motion={reducedMotion ? "true" : "false"}
         data-loop-paused={paused ? "true" : "false"}
       >
@@ -114,7 +114,12 @@ const ClassroomGeneratedLoop = ({
           strokeLinecap="round"
           opacity="0.65"
         />
-        {drawing}
+        <MechanismDrawing
+          mechanism={mechanism}
+          kit={kit}
+          simulation={simulationAt(DRAWN_PHASE)}
+          testId="classroom-generated-loop-linkage"
+        />
         <text x="10" y="89" fill="#5f6771" fontSize="9" fontWeight="700">
           {CLASSROOM_COPY.generatedLoopLabel}
         </text>
@@ -136,9 +141,11 @@ const ClassroomGeneratedLoop = ({
 
 export const ClassroomExampleVideo = ({
   example,
+  kit,
   showQuestion = true,
 }: {
   example?: ClassroomMechanismUseExample;
+  kit: PhysicalKitSettings;
   /** Off where the stage already shows the lesson question, so it appears once. */
   showQuestion?: boolean;
 }) => {
@@ -202,7 +209,7 @@ export const ClassroomExampleVideo = ({
           Think: {example.studentQuestion}
         </p>
       )}
-      <ClassroomGeneratedLoop example={example} />
+      <ClassroomGeneratedLoop example={example} kit={kit} />
       {open && embedUrl && (
         <div className="mt-3 overflow-hidden rounded-2xl border border-slate-200 bg-slate-950">
           <iframe

@@ -46,23 +46,30 @@ const circlePathD = (radius: number, cx = 0, cy = 0): string => {
     return `M ${svgNumber(cx + r)} ${svgNumber(cy)} A ${svgNumber(r)} ${svgNumber(r)} 0 1 0 ${svgNumber(cx - r)} ${svgNumber(cy)} A ${svgNumber(r)} ${svgNumber(r)} 0 1 0 ${svgNumber(cx + r)} ${svgNumber(cy)} Z`;
 };
 
+/** Four points a tooth: two at the root and two at the tip. */
+const toothedOutline = (teeth: number, rootRadius: number, tipRadius: number): Point[] => {
+    const toothAngle = (Math.PI * 2) / teeth;
+    return Array.from({ length: teeth }, (_, index) => index * toothAngle).flatMap(base => [
+        { angle: base, radius: rootRadius },
+        { angle: base + toothAngle * 0.25, radius: tipRadius },
+        { angle: base + toothAngle * 0.5, radius: tipRadius },
+        { angle: base + toothAngle * 0.75, radius: rootRadius }
+    ].map(({ angle, radius }) => ({ x: Math.cos(angle) * radius, y: Math.sin(angle) * radius })));
+};
+
+/** The outline of a gear as MotionCraft cuts it, for any number of teeth. */
+export const gearToothOutline = (teeth: number, pitchRadius: number): Point[] => {
+    const toothDepth = pitchRadius / teeth;
+    return toothedOutline(teeth, pitchRadius - toothDepth * 1.25, pitchRadius + toothDepth * 1.2);
+};
+
 export const fabricationGearProfileForPitchRadius = (pitchRadius: number, presetPitchRadiusMm = pitchRadius): FabricationGearProfile => {
     const safePitchRadius = Math.max(0.001, Math.abs(pitchRadius));
     const preset = fabricationGearSpecForPitchRadius(presetPitchRadiusMm);
     const scale = safePitchRadius / preset.pitchRadiusMm;
     const rootRadius = preset.rootRadiusMm * scale;
     const outerRadius = preset.outerRadiusMm * scale;
-    const toothAngle = (Math.PI * 2) / preset.teeth;
-    const outlinePoints: Point[] = [];
-    for (let i = 0; i < preset.teeth; i += 1) {
-        const base = i * toothAngle;
-        [
-            { angle: base, radius: rootRadius },
-            { angle: base + toothAngle * 0.25, radius: outerRadius },
-            { angle: base + toothAngle * 0.5, radius: outerRadius },
-            { angle: base + toothAngle * 0.75, radius: rootRadius }
-        ].forEach(({ angle, radius }) => outlinePoints.push({ x: Math.cos(angle) * radius, y: Math.sin(angle) * radius }));
-    }
+    const outlinePoints = toothedOutline(preset.teeth, rootRadius, outerRadius);
     return {
         source: FABRICATION_SOURCE_SSOT,
         preset,
@@ -104,19 +111,8 @@ export const fabricationRingGearProfileForPitchRadius = (pitchRadius: number): F
 };
 
 export const fabricationRingInnerGearOutlinePoints = (pitchRadius: number): Point[] => {
-    const profile = fabricationRingGearProfileForPitchRadius(pitchRadius);
-    const toothAngle = (Math.PI * 2) / profile.internalTeeth;
-    const points: Point[] = [];
-    for (let i = 0; i < profile.internalTeeth; i += 1) {
-        const base = i * toothAngle;
-        [
-            { angle: base, radius: profile.rootRadius },
-            { angle: base + toothAngle * 0.25, radius: profile.tipRadius },
-            { angle: base + toothAngle * 0.5, radius: profile.tipRadius },
-            { angle: base + toothAngle * 0.75, radius: profile.rootRadius }
-        ].forEach(({ angle, radius }) => points.push({ x: Math.cos(angle) * radius, y: Math.sin(angle) * radius }));
-    }
-    return points;
+    const { internalTeeth, rootRadius, tipRadius } = fabricationRingGearProfileForPitchRadius(pitchRadius);
+    return toothedOutline(internalTeeth, rootRadius, tipRadius);
 };
 
 export const fabricationRingGearPathD = (pitchRadius: number): string => {
