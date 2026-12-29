@@ -1,5 +1,6 @@
 import type { Point } from '../types';
 import type { BuildPlanV1 } from './buildPlanTypes';
+import { kitTextWidth } from './kitSheetPage';
 
 /**
  * The layout sheet of a kit build in kit millimetres, y down like the screen:
@@ -106,4 +107,87 @@ export const kitLayoutForPlan = (plan: BuildPlanV1): KitLayoutV1 | undefined => 
         characterPins,
         paths
     };
+};
+
+export type KitLayoutLabelV1 = { id: string; text: string; xMm: number; yMm: number };
+export type LabelledKitLayoutV1 = KitLayoutV1 & { labels: KitLayoutLabelV1[] };
+
+const CIRCLE = Array.from({ length: 49 }, (_, step) => step * Math.PI / 24).map(angle => ({ x: Math.cos(angle), y: Math.sin(angle) }));
+/** Which ways a name can lie from its mark, first choice first: below, above, right, left, then below or above and to one side. */
+const NAME_WAYS = [[0, 1], [0, -1], [1, 0], [-1, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]] as const;
+/** How far it can lie from its mark, in letter sizes. */
+const NAME_GAPS = Array.from({ length: 8 }, (_, step) => 0.4 + step / 2);
+
+/**
+ * The layout with its hole numbers and names in letters of this size, and a frame that holds them. Each label lies where it
+ * covers the least of the marks, the lines and the labels before it. `others` are points that only one of the drawings has.
+ */
+export const withKitLayoutLabels = (layout: KitLayoutV1, sizeMm: number, others: readonly Point[] = []): LabelledKitLayoutV1 => {
+    const { beam, gears, pivots, characterPins, paths } = layout;
+    // Everything drawn is dots, close enough together that no label fits between two of one line.
+    const dots = (line: readonly Point[], r = sizeMm / 4) => line.flatMap((from, index) => {
+        const to = line[index + 1] ?? from;
+        const count = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / (sizeMm / 2)));
+        return Array.from({ length: count }, (_, step) => ({ x: from.x + (to.x - from.x) * step / count, y: from.y + (to.y - from.y) * step / count, r }));
+    });
+    const drawn = [
+        ...(beam ? dots([beam.startMm, beam.endMm], beam.widthMm / 2) : []),
+        ...gears.flatMap(({ xMm, yMm, pitchRadiusMm }) => dots(CIRCLE.map(({ x, y }) => ({ x: xMm + x * pitchRadiusMm, y: yMm + y * pitchRadiusMm })))),
+        ...paths.flatMap(({ pointsMm, closed }) => dots(closed ? [...pointsMm, pointsMm[0]] : pointsMm)),
+        ...[...pivots, ...characterPins].flatMap(({ xMm, yMm }) => dots([{ x: xMm, y: yMm }], sizeMm)),
+        ...others.flatMap(point => dots([point], layout.holeDiameterMm / 2))
+    ];
+    const covered = (text: string, at: Point) => drawn.filter(({ x, y, r }) => Math.hypot(
+        Math.max(0, Math.abs(x - at.x) - kitTextWidth(text, sizeMm) / 2),
+        Math.max(0, Math.abs(y - at.y) - sizeMm / 2)
+    ) <= r).length;
+    const labels: KitLayoutLabelV1[] = [];
+    const put = (id: string, text: string, at: Point) => {
+        const half = kitTextWidth(text, sizeMm) / 2;
+        labels.push({ id, text, xMm: round(at.x), yMm: round(at.y) });
+        drawn.push(...dots([{ x: at.x - half, y: at.y }, { x: at.x + half, y: at.y }], sizeMm / 2));
+    };
+
+    if (beam) {
+        const length = Math.hypot(beam.endMm.x - beam.startMm.x, beam.endMm.y - beam.startMm.y) || 1;
+        const along = { x: (beam.endMm.x - beam.startMm.x) / length, y: (beam.endMm.y - beam.startMm.y) / length };
+        const away = (beam.widthMm / 2 + sizeMm) * (along.x > along.y ? 1 : -1);
+        // The numbers stay in one row: above a flat beam, left of an upright one, or on the other side when a line runs through less there.
+        const rows = [away, -away].map(offset => beam.holes.map(({ number, xMm, yMm }) => ({ text: String(number), x: xMm + along.y * offset, y: yMm - along.x * offset })));
+        const [first, second] = rows.map(row => row.reduce((sum, { text, ...at }) => sum + covered(text, at), 0));
+        rows[second < first ? 1 : 0].forEach(({ text, ...at }) => put(`hole-${text}`, text, at));
+    }
+    const name = (id: string, text: string, at: Point, reachMm: number) => {
+        const half = kitTextWidth(text, sizeMm) / 2;
+        const places = NAME_GAPS.flatMap(gap => NAME_WAYS.map(([right, down]) => ({
+            x: at.x + right * (down ? half : half + reachMm + gap * sizeMm),
+            y: at.y + down * (sizeMm / 2 + reachMm + gap * sizeMm)
+        })));
+        const covers = places.map(place => covered(text, place));
+        put(id, text, places[covers.indexOf(Math.min(...covers))]);
+    };
+    gears.forEach(gear => name(gear.id, gear.printed ? `${gear.label} (printed)` : gear.label, { x: gear.xMm, y: gear.yMm }, gear.pitchRadiusMm));
+    // Pins of one part share a name when they lie side by side with no room for a name each.
+    const groups: Array<typeof characterPins> = [];
+    characterPins.forEach(pin => {
+        const group = groups[groups.length - 1];
+        const before = group?.[group.length - 1];
+        const together = before?.partName === pin.partName && Math.abs(before.yMm - pin.yMm) < sizeMm
+            && Math.abs(before.xMm - pin.xMm) < kitTextWidth(`${pin.partName} pin`, sizeMm) * 1.5;
+        if (together) group.push(pin);
+        else groups.push([pin]);
+    });
+    groups.forEach(group => {
+        const [first, last] = [group[0], group[group.length - 1]];
+        const at = { x: (first.xMm + last.xMm) / 2, y: (first.yMm + last.yMm) / 2 };
+        name(first.id, `${first.partName} ${group.length > 1 ? 'pins' : 'pin'}`, at, beam && first.groundHole !== undefined ? beam.widthMm / 2 : sizeMm);
+    });
+
+    const boxes = labels.map(({ text, xMm, yMm }) => ({ xMm, yMm, w: kitTextWidth(text, sizeMm) / 2 + sizeMm / 2, h: sizeMm }));
+    const { frame } = layout;
+    const left = Math.min(frame.xMm, ...boxes.map(box => box.xMm - box.w));
+    const top = Math.min(frame.yMm, ...boxes.map(box => box.yMm - box.h));
+    const right = Math.max(frame.xMm + frame.widthMm, ...boxes.map(box => box.xMm + box.w));
+    const bottom = Math.max(frame.yMm + frame.heightMm, ...boxes.map(box => box.yMm + box.h));
+    return { ...layout, frame: { xMm: round(left), yMm: round(top), widthMm: round(right - left), heightMm: round(bottom - top) }, labels };
 };

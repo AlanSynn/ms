@@ -10,14 +10,16 @@ import { createBuildPlanV1, type BuildPlanV1 } from '../utils/buildPlan';
 import { SCENE_PX_PER_MM } from '../utils/coordinates';
 import { DAZZLINKS_BEAMS, LEGO_TECHNIC, MOTIONCRAFT_PARTS } from '../utils/kitCatalog';
 import type { KitDefinition } from '../utils/kitDefinition';
-import { kitLayoutForPlan } from '../utils/kitLayout';
+import { kitLayoutForPlan, withKitLayoutLabels } from '../utils/kitLayout';
 import { FABRICATION_GEAR_SPECS } from '../utils/fabricationContract';
 import { KIT_PIN_MATERIAL_MM } from '../utils/kitBuild';
 import { KIT_GEAR_GAP_MM, KIT_GEAR_LABEL_MM, kitPrintedGearShape } from '../utils/kitPrintedGears';
+import { KIT_SHEET_LABEL_SIZE, kitTextWidth } from '../utils/kitSheetPage';
 import {
     KIT_SHEET_CHECK_BAR_MM,
     KIT_SHEET_TILE_AREA_MM,
     kitGearPagePoint,
+    kitSheetCentredText,
     kitSheetGearPlacements,
     kitSheetLines,
     kitSheetPagePoint,
@@ -34,6 +36,13 @@ const DAZZLINKS: KitDefinition = {
     ...DAZZLINKS_BEAMS,
     holes: { made: 'ready', pitchMm: 25.4, strips: [5, 11] },
     joint: { ...DAZZLINKS_BEAMS.joint, widthMm: 6.35 }
+};
+/** Card strips that a class punches: the ground strip is cut to the holes it uses, and gears are printed. */
+const CARD_STRIPS: KitDefinition = {
+    format: 'motioncraft-kit', version: 1, id: 'kit-card-strips', revision: 1, name: 'Card strips',
+    holes: { made: 'punch', pitchMm: 10, longestStripMm: 200 },
+    joint: { kind: 'fastener', widthMm: 3, partsPerPin: 4 },
+    fixedOnAxle: false, gears: null, board: null, printing: true
 };
 const planFor = (lesson: 'waving-arm' | 'walking-leg' | 'spin-gears' | 'head-bob', kit: KitDefinition) =>
     createBuildPlanV1(applyProjectAction(createLessonProject(lesson), { type: 'set_build_kit', kit }));
@@ -79,7 +88,7 @@ const drawnOnScreen = (plan: BuildPlanV1) => {
     const markup = renderToStaticMarkup(createElement(KitLayoutView, { plan }));
     const path = /data-path=[^>]+><poly\w+ points="([^"]+)"/.exec(markup)?.[1] ?? '';
     return [
-        ...points(markup.matchAll(/data-(?:pivot|gear)="[^"]+"(?:><circle)? cx="(?<x>[^"]+)" cy="(?<y>[^"]+)"/g)),
+        ...points(markup.matchAll(/data-(?:pivot|gear)="[^"]+" cx="(?<x>[^"]+)" cy="(?<y>[^"]+)"/g)),
         ...points(path.matchAll(/(?<x>\S+),(?<y>\S+)/g))
     ];
 };
@@ -146,12 +155,73 @@ for (const [lesson, flat] of [['waving-arm', false], ['walking-leg', false], ['s
 const boardPlan = planFor('spin-gears', MOTIONCRAFT_PARTS);
 const boardMarkup = renderToStaticMarkup(createElement(KitLayoutView, { plan: boardPlan }));
 for (const { id, boardHole } of boardPlan.kitBuild!.gears) {
-    const [gear, hole] = [`data-gear="${id}"><circle`, `data-board-hole="${boardHole}"`]
+    const [gear, hole] = [`data-gear="${id}"`, `data-board-hole="${boardHole}"`]
         .map(tag => new RegExp(`${tag} (cx="[^"]+" cy="[^"]+")`).exec(boardMarkup)?.[1]);
     assert(gear && gear === hole, `gear ${id} is drawn on board hole ${boardHole}`);
 }
 const rowHeights = [...boardMarkup.matchAll(/data-board-row="(\d+)" x="[^"]+" y="([^"]+)"/g)].map(([, row, y]) => [Number(row), Number(y)]);
 assert(rowHeights.length > 1 && rowHeights.every(([row, y], index) => !index || (row > rowHeights[index - 1][0] && y > rowHeights[index - 1][1])), 'board rows count downwards');
+
+// Every hole number and name can be read, on the screen and on paper: none lies on another one, on a hole, on a pin or on the path,
+// and no gear runs through a name. One may run behind a number, so labels are drawn last, each with an edge in the color of the sheet.
+const alongLine = (line: readonly Point[]) => line.slice(1).flatMap((to, index) => Array.from({ length: 200 }, (_, step) => ({
+    x: line[index].x + (to.x - line[index].x) * step / 199, y: line[index].y + (to.y - line[index].y) * step / 199
+})));
+const alongCircle = ({ xMm, yMm }: { xMm: number; yMm: number }, radius: number) => Array.from({ length: 360 }, (_, step) => step * Math.PI / 180)
+    .map(angle => ({ x: xMm + Math.cos(angle) * radius, y: yMm + Math.sin(angle) * radius }));
+const labelled = [
+    ...[LEGO_TECHNIC, DAZZLINKS, CARD_STRIPS].flatMap(kit => (['waving-arm', 'walking-leg', 'spin-gears'] as const).map(lesson => ({ name: `${lesson} with ${kit.name}`, plan: planFor(lesson, kit) }))),
+    ...(Object.keys(climbing) as Array<keyof typeof climbing>).map(type => ({ name: `a climbing ${type}`, plan: climbingPlan(type, [{ x: 20, y: -80 }, { x: 140, y: 60 }]) })),
+    { name: 'a part with a long name', plan: (() => {
+        const lesson = createLessonProject('waving-arm');
+        const parts = { ...lesson.parts, torso: { ...lesson.parts.torso, name: 'The body of my very tall robot' } };
+        return createBuildPlanV1(applyProjectAction({ ...lesson, parts }, { type: 'set_build_kit', kit: LEGO_TECHNIC }));
+    })() }
+];
+for (const { name, plan } of labelled) {
+    const marks = kitLayoutForPlan(plan)!;
+    const { gears, characterPins } = marks;
+    const beam = marks.beam!;
+    const holes = beam.holes.flatMap(hole => alongCircle(hole, marks.holeDiameterMm / 2));
+    const pins = [...marks.pivots, ...characterPins].map(({ xMm: x, yMm: y }) => ({ x, y }));
+    const path = marks.paths.flatMap(({ pointsMm, closed }) => alongLine(closed ? [...pointsMm, pointsMm[0]] : pointsMm));
+    const beamAndGears = [...alongLine([beam.startMm, beam.endMm]), ...gears.flatMap(gear => alongCircle(gear, gear.pitchRadiusMm))];
+    const markup = renderToStaticMarkup(createElement(KitLayoutView, { plan }));
+    const pdf = makeKitSheetPdf(plan)!;
+    const screenSize = Number(/font-size="([\d.]+)"[^>]*><text data-label/.exec(markup)?.[1]);
+    for (const [where, size] of [['on the screen', screenSize], ['on paper', KIT_SHEET_LABEL_SIZE / PDF_POINTS_PER_MM]] as const) {
+        const sheet = withKitLayoutLabels(marks, size);
+        const boxes = sheet.labels.map(({ text, xMm, yMm }) => ({ text, x: xMm, y: yMm, w: kitTextWidth(text, size) / 2, h: size * 0.4 }));
+        const [numbers, names] = [boxes.slice(0, beam.holes.length), boxes.slice(beam.holes.length)];
+        assert.deepEqual(numbers.map(box => box.text), beam.holes.map(hole => String(hole.number)), `${name}: every hole has its number ${where}`);
+        for (const wanted of [...gears.map(gear => gear.label), ...characterPins.map(pin => `${pin.partName} pin`)]) assert(names.some(box => box.text.startsWith(wanted)), `${name}: ${wanted} is named ${where}`);
+        for (const [index, box] of boxes.entries()) {
+            const covers = (points: readonly Point[]) => points.some(({ x, y }) => Math.abs(x - box.x) < box.w && Math.abs(y - box.y) < box.h);
+            for (const other of boxes.slice(index + 1)) assert(Math.abs(other.x - box.x) >= other.w + box.w || Math.abs(other.y - box.y) >= other.h + box.h, `${name}: ${box.text} and ${other.text} lie apart ${where}`);
+            assert(!covers(holes) && !covers(pins), `${name}: ${box.text} lies on no hole or pin ${where}`);
+            assert(!covers(path), `${name}: the path does not run through ${box.text} ${where}`);
+            assert(!names.includes(box) || !covers(beamAndGears), `${name}: ${box.text} lies beside the beam and the gears ${where}`);
+            const { xMm, yMm, widthMm, heightMm } = sheet.frame;
+            assert(box.x - box.w >= xMm && box.x + box.w <= xMm + widthMm && box.y - box.h >= yMm && box.y + box.h <= yMm + heightMm, `${name}: ${box.text} is on the sheet ${where}`);
+        }
+        const drawn = sheet.labels.flatMap(({ text, xMm, yMm }) => where === 'on the screen'
+            ? [`x="${xMm}" y="${yMm}">${text}</text>`]
+            : kitSheetTiles(sheet).map(tile => kitSheetCentredText(kitSheetPagePoint(tile, { x: xMm, y: yMm }), KIT_SHEET_LABEL_SIZE, text)));
+        for (const text of drawn) assert((where === 'on the screen' ? markup : pdf).includes(text), `${name}: ${text} is drawn ${where}`);
+    }
+    const [firstLabel, lastMark] = [markup.indexOf('data-label'), Math.max(...['<circle', '<poly', '<line'].map(tag => markup.lastIndexOf(tag)))];
+    assert(firstLabel > lastMark && markup.includes('paint-order="stroke"'), `${name}: the labels lie on top, with an edge`);
+}
+// On a board, names lie between its holes.
+const boardHoles = points(boardMarkup.matchAll(/data-board-hole="[^"]+" cx="(?<x>[^"]+)" cy="(?<y>[^"]+)"/g));
+const boardNames = [...boardMarkup.matchAll(/data-label="[^"]+" x="([^"]+)" y="([^"]+)">([^<]+)</g)];
+const boardSize = Number(/font-size="([\d.]+)"[^>]*><text data-label/.exec(boardMarkup)?.[1]);
+assert.equal(boardNames.length, 4, 'two gears and two pins have names');
+for (const [, x, y, text] of boardNames) assert(!boardHoles.some(hole => Math.abs(hole.x - Number(x)) < kitTextWidth(text, boardSize) / 2 && Math.abs(hole.y - Number(y)) < boardSize / 2), `${text} covers no hole of the board`);
+// Two pins of one part with no room for a name each share one.
+const spinNames = (size: number) => withKitLayoutLabels(spin, size).labels.map(label => label.text).filter(text => text.startsWith('Torso'));
+assert.deepEqual(spinNames(4), ['Torso pins']);
+assert.deepEqual(spinNames(1), ['Torso pin', 'Torso pin']);
 
 // Only a buildable kit build has a layout sheet.
 assert.equal(kitLayoutForPlan(createBuildPlanV1(createLessonProject('waving-arm'))), undefined, 'no kit, no layout');
@@ -296,14 +366,17 @@ assert.deepEqual(legoShapes.map(shape => [shape.teeth, [...new Set(shape.pinHole
 const [drive, driven] = printedGears.kitBuild.gears;
 close(distance(drive, driven), shapes[0].pitchRadiusMm + shapes[1].pitchRadiusMm, 'printed gears mesh at their ground-beam holes');
 
-// Gear pages: largest first, in rows inside the printable area, with room for the name under each gear.
+// Gear pages: largest first, in rows inside the printable area, with room for the name under each gear, also under one that is
+// narrower than its name.
 const placements = kitSheetGearPlacements(printedGears);
 assert.deepEqual(placements.map(placement => [placement.page, placement.shape.teeth]), [[1, 24], [1, 8]]);
-for (const [index, { centreMm, shape }] of placements.entries()) {
+const nameWidth = (name: string) => kitTextWidth(name, KIT_SHEET_LABEL_SIZE / PDF_POINTS_PER_MM);
+for (const placed of [placements, kitSheetGearPlacements(planFor('spin-gears', CARD_STRIPS))]) for (const [index, { page, centreMm, shape }] of placed.entries()) {
     assert(centreMm.x - shape.outerRadiusMm >= -1e-9 && centreMm.x + shape.outerRadiusMm <= KIT_SHEET_TILE_AREA_MM.width + 1e-9, 'a gear fits the page width');
     assert(centreMm.y - shape.outerRadiusMm >= -1e-9 && centreMm.y + shape.outerRadiusMm + KIT_GEAR_LABEL_MM <= KIT_SHEET_TILE_AREA_MM.height + 1e-9, 'a gear and its name fit the page height');
-    for (const other of placements.slice(index + 1).filter(item => item.page === placements[index].page)) {
+    for (const other of placed.slice(index + 1).filter(item => item.page === page)) {
         assert(Math.hypot(centreMm.x - other.centreMm.x, centreMm.y - other.centreMm.y) >= shape.outerRadiusMm + other.shape.outerRadiusMm + KIT_GEAR_GAP_MM - 1e-9, 'gears on a page do not overlap');
+        assert(Math.abs(centreMm.x - other.centreMm.x) >= Math.max(nameWidth(shape.name) / 2 + other.shape.outerRadiusMm, shape.outerRadiusMm + nameWidth(other.shape.name) / 2, (nameWidth(shape.name) + nameWidth(other.shape.name)) / 2), 'a name lies beside the next gear and its name');
     }
 }
 const gearPdf = makeKitSheetPdf(printedGears) ?? '';
