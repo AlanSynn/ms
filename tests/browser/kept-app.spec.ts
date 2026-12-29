@@ -9,6 +9,7 @@ import { gzipSync } from 'node:zlib';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
 import { keptFiles } from '../../scripts/kept-files';
+import { updateBetween } from '../../scripts/updates';
 import { APP_PATH } from './paintingHarness';
 import { dismissStartupAnnouncement } from './startupHarness';
 
@@ -41,13 +42,24 @@ const nextRelease = (mark: string, { change, format }: { change?: (path: string,
   return files;
 };
 
+/** Adds the small update from the release in `built`, as scripts/build-updates.ts does. */
+const withUpdate = (files: Files) => {
+  const texts = (release: Files) => Object.fromEntries([...release].filter(([path]) => /\.(?:js|css)$|^index\.html$/.test(path))
+    .map(([path, bytes]) => [path === 'index.html' ? './' : path, bytes.toString()]));
+  const { id } = said(built, 'files.json');
+  files.set(`updates/${id}.json`, Buffer.from(JSON.stringify(updateBetween(texts(built), texts(files)))));
+  files.set('files.json', Buffer.from(JSON.stringify({ ...said(files, 'files.json'), updatesFrom: [id] })));
+  return files;
+};
+
 const TYPES: Record<string, string> = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', json: 'application/json', png: 'image/png', svg: 'image/svg+xml', woff2: 'font/woff2' };
 /** `gone`: nothing arrives. `silent`: the Wi-Fi is there, but nothing answers. `filtered`: a school's filter answers in the site's place. */
 type Line = 'up' | 'gone' | 'silent' | 'filtered';
 const openSite = async (files: Files) => {
-  const site = { files, line: 'up' as Line, kbitPerSecond: Infinity, address: '', missing: [] as string[], close: () => { server.close(); server.closeAllConnections(); } };
+  const site = { files, line: 'up' as Line, kbitPerSecond: Infinity, address: '', missing: [] as string[], sent: 0, close: () => { server.close(); server.closeAllConnections(); } };
   let free = 0;
   const send = async (response: ServerResponse, bytes: Buffer) => {
+    site.sent += bytes.length;
     for (let at = 0; at < bytes.length; at += 4_096) {
       free = Math.max(free, performance.now()) + Math.min(4_096, bytes.length - at) * 8 / site.kbitPerSecond;
       if (free > performance.now()) await new Promise(resolve => setTimeout(resolve, free - performance.now()));
@@ -148,23 +160,37 @@ test('a lesson goes on in its release while the site gets the next one, and the 
   site.close();
 });
 
-test('on a slow line the app opens in the release that is here, and next time in the new one', async ({ context }) => {
+test('on a slow line a small release opens at once, because only what is new in it comes', async ({ context }) => {
+  const site = await openSite(built);
+  const visit = await openGuide(context, site);
+  await expectKept(visit, built);
+  await visit.close();
+  // Every file has a new name, and one has a new sentence.
+  site.files = withUpdate(nextRelease('_2', { change: (path, text) => path.startsWith('assets/App-') ? `/* A new sentence. */${text}` : text }));
+  site.kbitPerSecond = 400;
+  site.sent = 0;
+  const page = await openGuide(context, site);
+  expect(await releaseOf(page)).toBe('_2');
+  expect(site.sent, 'bytes for a release that has 800 KB').toBeLessThan(70_000);
+  site.close();
+});
+
+test('on a slow line a large release opens the next time, or after Reload once it is here', async ({ context }) => {
   const site = await openSite(built);
   const visit = await openGuide(context, site);
   await expectKept(visit, built);
   await visit.close();
   const next = nextRelease('_2');
   site.files = next;
-  site.kbitPerSecond = 1_500;
-  const started = Date.now();
+  site.kbitPerSecond = 800;
   const page = await openGuide(context, site);
   expect(await releaseOf(page), 'nobody waits for all of a release').not.toBe('_2');
-  console.log(`opened after ${Date.now() - started} ms while a release arrives at 1.5 Mbit/s`);
-  await expectKept(page, next);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); // The app looks for a new release now.
+  await expect(page.getByTestId('update-banner')).toBeVisible({ timeout: 30_000 });
+  expect((await store(page)).id, 'the banner waits until Reload brings it at once').toBe(said(next, 'files.json').id);
+  await page.getByTestId('update-banner-reload').click();
+  await expect.poll(() => releaseOf(page)).toBe('_2');
   await page.close();
-  const again = await openGuide(context, site);
-  expect(await releaseOf(again)).toBe('_2');
-  await again.close();
 
   // A file that a classmate saved in this release would not open in the last one.
   site.files = nextRelease('_3', { format: 99 });

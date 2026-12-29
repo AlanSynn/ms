@@ -88,6 +88,7 @@ const UNIT_TEST_FILES = [
   'tracking-media-policy.test.ts',
   'transient-value-controller.test.ts',
   'update-check.test.ts',
+  'updates.test.ts',
   'version-codec.test.ts',
   'version-policy.test.ts',
   'version-portable.test.ts',

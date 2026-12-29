@@ -92,6 +92,9 @@ jobs:
           VITE_KIT_PILOT: '1'
         run: bun run build
 
+      - name: Write the small updates from the releases before
+        run: bun scripts/build-updates.ts https://alansynn.com/ms/app/
+
       - name: Check production bundle budget
         run: bun run test:bundle-budget
 

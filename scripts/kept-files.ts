@@ -10,7 +10,7 @@ import { NEWEST_PROJECT_VERSION } from '../utils/projectFormat';
  */
 const KEPT = /^(?:index\.html$|assets\/(?!rapier-)|fonts\/.+\.woff2$)/;
 
-const hash = (bytes: string | Uint8Array) => createHash('sha256').update(bytes).digest('base64').slice(0, 16);
+export const hash = (bytes: string | Uint8Array) => createHash('sha256').update(bytes).digest('base64').slice(0, 16);
 
 /** The list of a release, from the files in the app's folder. Its id changes with any of them. */
 export const keptFiles = (app: Iterable<[path: string, bytes: Uint8Array]>): Release => {

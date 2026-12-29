@@ -30,6 +30,9 @@ A change to documents or tests alone needs no version and no deploy.
   school opens has passed its checks.
 - Cloudflare is used through the `cf` CLI, not Wrangler. motionsmith.org is the one left: its builds run a pinned Wrangler
   until the owner decides to move it.
+- **Each site is built after its last deploy.** The build asks the live site for its release, and brings what changed since that
+  one and the nine before it (`scripts/build-updates.ts`). When the site does not answer, the build goes on without: then
+  computers download the changed files whole.
 - `index.html` loads nothing from a CDN or another site. Dependencies are bundled.
 - A `VITE_*` variable ends up in the page, so it never holds a token.
 - There is no `CNAME` file. The repository lives under `/ms/` of alansynn.com.
