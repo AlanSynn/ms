@@ -43,7 +43,7 @@ const PDF_TEXT_LIMIT = 120;
  */
 export const pdfText = (value: unknown) => {
     const ascii = String(value)
-        .replace(/·/g, '/').replace(/®/g, '(R)').replace(/™/g, '(TM)').replace(/×/g, 'x')
+        .replace(/·/g, '/').replace(/®/g, '(R)').replace(/™/g, '(TM)').replace(/×/g, 'x').replace(/→/g, '->')
         .replace(/[–—]/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...')
         .normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
         .replace(/[^\x20-\x7E]/g, '?');

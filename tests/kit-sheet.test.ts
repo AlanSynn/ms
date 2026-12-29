@@ -124,7 +124,7 @@ close(lowerRight.x - origin.x, 10 * PDF_POINTS_PER_MM, '10 mm right is 10 mm on 
 close(origin.y - lowerRight.y, 10 * PDF_POINTS_PER_MM, '10 mm down the layout is 10 mm down the page');
 
 // The PDF: ASCII for its Helvetica, the parts, print list and steps first, then one page per tile with the check bar.
-assert.equal(pdfText('LEGO® Technic Liftarm 1×3 – Café'), 'LEGO\\(R\\) Technic Liftarm 1x3 - Cafe', 'symbols spelled out, accents dropped');
+assert.equal(pdfText('LEGO® Technic Liftarm 1×3 – Café → pin'), 'LEGO\\(R\\) Technic Liftarm 1x3 - Cafe -> pin', 'symbols spelled out, accents dropped');
 assert.equal(pdfText('Star ★ arm'), 'Star ? arm', 'anything else prints ?');
 // PDF strings are cut at whole characters, at most 120 with escapes: a cut never leaves a lone backslash that would
 // escape the closing parenthesis and turn the rest of the page into text (a 109-character project name did, with

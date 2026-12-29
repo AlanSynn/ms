@@ -55,6 +55,13 @@ const boardModeForMechanismStep = (step: AssemblyPlaybackStep, activeBoardCoords
     return 'hidden';
 };
 
+/** Input and output link of a four-bar lie side by side on the board, under the coupler, so the output comes after the input. */
+const layersFromTheBoard = ({ type }: MechanismConfig, layers: MechanismSceneContract['layers']) => {
+    if (type !== '4bar') return layers;
+    const [input, , output] = layers.filter(layer => layer.renderKind === 'linkage');
+    return layers.flatMap(layer => layer === input ? [input, output] : layer === output ? [] : [layer]);
+};
+
 export const buildMechanismAssemblySceneFrame = ({
     recipe,
     mechanism,
@@ -82,7 +89,7 @@ export const buildMechanismAssemblySceneFrame = ({
     }));
     const visibleParts = stackParts.length
         ? stackParts
-        : mechanismContract.layers.map((layer) => ({
+        : layersFromTheBoard(mechanism, mechanismContract.layers).map((layer) => ({
             id: layer.id,
             label: layer.label,
             role: layer.role,

@@ -13,6 +13,7 @@ import {
 import {
   fabricationLinkageSpacesForSceneLength,
   fabricationLinkageSpecForSceneLength,
+  fabricationPinnedLink,
   fabricationStackSummary,
   linkHoleCount,
   readableFabricationStackSummary,
@@ -20,6 +21,7 @@ import {
 import { sampleFeasibleRange } from "./fabricationReadiness";
 import { SCENE_PX_PER_MM } from "./coordinates";
 import { gearTrainPitchRadii } from "./kinematics";
+import { holdsPartOnCoupler, mechanismOutputBindings } from "./mechanismBindings";
 import { mechanismBindingWarnings } from "./motion";
 
 export type InspectorSemanticRevision = string;
@@ -146,6 +148,8 @@ export type InspectorParametricModel = Readonly<{
   /** How far from its center the output gear of a gear train has holes; empty for one without holes. */
   outputHolesMm: readonly number[];
   linkageControls: readonly InspectorLinkageControl[];
+  /** The holes of a four-bar's coupler that can hold its part, by the spaces between them and joint B. */
+  couplerHoles: ReadonlyArray<{ spaces: number; label: string }>;
   pairedLinkValue: number;
   pairedLinkOptions: typeof FABRICATION_LINKAGE_SPECS;
 }>;
@@ -166,6 +170,26 @@ const linkOptions = ({ buildKit }: Pick<PhysicalKitSettings, "buildKit">, curren
     const spare = holes - spaces - 1;
     return holes ? [{ spaces, label: `${holes}-hole${spare ? `, ${spare} spare` : ""}` }] : [];
   });
+
+/** The holes of the coupler from joint B to joint C, with the numbers that they have in the build steps. */
+const couplerHoles = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings) => {
+  const { spaces, holes } = fabricationPinnedLink(mechanism.couplerLength, physicalKit);
+  return holes.flatMap((hole, index) => {
+    const joint = hole === 0 ? " (B)" : hole === spaces ? " (C)" : "";
+    return hole < 0 ? [] : [{ spaces: hole, label: `Hole ${index + 1}${joint}` }];
+  });
+};
+
+/** How many spaces lie between joint B and the hole of the coupler that holds the part at this output. */
+export const couplerHoleOf = (
+  mechanism: MechanismConfig,
+  { gridPitchMm }: Pick<PhysicalKitSettings, "gridPitchMm">,
+  portId = mechanismOutputBindings(mechanism)[0]?.portId,
+) => {
+  if (portId === "B") return 0;
+  const length = holdsPartOnCoupler(mechanism) && portId !== "C" ? mechanism.couplerPointDist : mechanism.couplerLength;
+  return fabricationLinkageSpacesForSceneLength(length, gridPitchMm);
+};
 
 const parametricCache = new BoundedInspectorCache<InspectorParametricModel>();
 
@@ -224,7 +248,9 @@ export const getInspectorParametricModel = (
           ] as const
         ).map(([label, key]) => {
           const value = fabricationLinkageSpacesForSceneLength(Number(mechanism[key] ?? 0), physicalKit.gridPitchMm);
-          return { label, key, value, options: linkOptions(physicalKit, value) };
+          // A coupler that holds a part between its joints has a hole there.
+          const least = key === "couplerLength" && holdsPartOnCoupler(mechanism) ? 2 : 1;
+          return { label, key, value, options: linkOptions(physicalKit, value).filter(({ spaces }) => spaces >= least) };
         })
       : [];
   const outputHolesMm =
@@ -239,6 +265,7 @@ export const getInspectorParametricModel = (
     gearControls,
     outputHolesMm,
     linkageControls,
+    couplerHoles: mechanism.type === "4bar" ? couplerHoles(mechanism, physicalKit) : [],
     pairedLinkValue: linkageCellsForSceneLength(mechanism.couplerLength),
     pairedLinkOptions: FABRICATION_LINKAGE_SPECS,
   });

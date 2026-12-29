@@ -102,6 +102,15 @@ const expectFoundryRenderContract = async (
   }
 };
 
+/** Input and output link of a four-bar lie side by side on the board, and the coupler lies on top, as the build steps say. */
+const expectFourBarLinksAsBuilt = async (rig: Locator) => {
+  const roles = (await rig.getAttribute('data-three-rendered-layer-roles') ?? '').split('>');
+  const heights = (await rig.getAttribute('data-three-rendered-layer-z') ?? '').split(',').map(Number);
+  const [input, coupler, output] = heights.filter((_, index) => roles[index] === 'linkage');
+  expect(output, 'the output link lies on the board like the input link').toBe(input);
+  expect(coupler, 'the coupler lies on top of both').toBeGreaterThan(input);
+};
+
 const trophyObjectFile = (name = 'class-trophy.svg') => ({
   name,
   mimeType: 'image/svg+xml',
@@ -1529,8 +1538,7 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   expect(await foundryRig.getAttribute('data-three-rendered-layer-labels')).toBe(await foundryRig.getAttribute('data-three-stack-order'));
   expect(await foundryRig.getAttribute('data-three-rendered-layer-roles')).toBe(await foundryRig.getAttribute('data-three-stack-roles'));
   expect(await foundryRig.getAttribute('data-three-rendered-layer-colors')).toBe(await foundryRig.getAttribute('data-three-stack-colors'));
-  expect(await foundryRig.getAttribute('data-three-rendered-layer-z'), 'Default foundry 4bar uses fabrication stack z so side views cannot show impossible coplanar link overlap').toBe(await foundryRig.getAttribute('data-three-stack-z'));
-  await expect(foundryRig).toHaveAttribute('data-three-fourbar-ground-link-plane', 'fabrication-stack-separated');
+  await expectFourBarLinksAsBuilt(foundryRig);
   await expect(foundryRig).toHaveAttribute('data-three-physical-validation-errors', '0');
   await expect(foundryRig).toHaveAttribute('data-three-preview-renderable', 'ready');
   expect(await foundryRig.getAttribute('data-three-stack-order')).not.toContain('Base board');
@@ -1612,7 +1620,7 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await expect(designRig).toHaveAttribute('data-three-preview-renderable', 'ready');
   // The path was drawn by these links (tests/fixtures/fabricationProject.ts), and the fit finds them again.
   await expect(designRig).toHaveAttribute('data-three-stack-order', /Input L2 linkage.*Coupler L6 linkage.*Output L4 linkage/);
-  await expect(designRig).toHaveAttribute('data-three-fourbar-ground-link-plane', 'fabrication-stack-separated');
+  await expectFourBarLinksAsBuilt(designRig);
   await expectFoundryRenderContract(designRig, foundryRenderContract, 'Design consumes the fitted Foundry mechanism contract');
   const designHasWebgl = await designPreview.locator('canvas.foundry-three-canvas').evaluate((canvas: HTMLCanvasElement) => Boolean(canvas.getContext('webgl2') || canvas.getContext('webgl')));
   expect(designHasWebgl, 'design stage mounts the shared Foundry WebGL canvas').toBeTruthy();
@@ -1718,7 +1726,7 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   const assemblyPartsDetails = page.getByTestId('assembly-guide-preview').locator('details.blueprint-more-exports').first();
   if (!(await assemblyPartsDetails.evaluate((element: HTMLDetailsElement) => element.open))) await assemblyPartsDetails.locator('summary').click();
   await expect(page.getByTestId('assembly-stack-summary')).toContainText(/^Back Clip.*Spacer 10mm OD \/ 4mm hole.*Front Clip/);
-  await expect(page.getByTestId('assembly-stack-summary')).toContainText(/Input 3-hole link.*Coupler 7-hole link.*Output 5-hole link/);
+  await expect(page.getByTestId('assembly-stack-summary')).toContainText(/Input 3-hole link and Output 5-hole link.*Coupler 7-hole link/);
   await expect(page.getByTestId('stage-right-inspector')).toContainText(/row \d+, column \d+/);
   await expect(page.getByTestId('assembly-stack-summary')).not.toContainText(/Base board/);
   await expect(page.getByTestId('prefab-assembly-steps')).toContainText(/Step \d+/);
@@ -3023,8 +3031,7 @@ test('Foundry sensemaking shows library, partial range, and exported metadata', 
   expect(await threeScene.getAttribute('data-three-rendered-layer-labels')).toBe(await threeScene.getAttribute('data-three-stack-order'));
   expect(await threeScene.getAttribute('data-three-rendered-layer-roles')).toBe(await threeScene.getAttribute('data-three-stack-roles'));
   expect(await threeScene.getAttribute('data-three-rendered-layer-colors')).toBe(await threeScene.getAttribute('data-three-stack-colors'));
-  expect(await threeScene.getAttribute('data-three-rendered-layer-z'), '4bar renders the validated fabrication z stack instead of collapsing A/D ground links into an impossible side-view overlap').toBe(await threeScene.getAttribute('data-three-stack-z'));
-  await expect(threeScene).toHaveAttribute('data-three-fourbar-ground-link-plane', 'fabrication-stack-separated');
+  await expectFourBarLinksAsBuilt(threeScene);
   await expect(threeScene).toHaveAttribute('data-three-physical-validation-errors', '0');
   await expect(threeScene).toHaveAttribute('data-three-preview-renderable', 'ready');
   await expect(threeScene).toHaveAttribute('data-anchor-pick-mode', 'three-raycaster-plane');
@@ -3053,7 +3060,7 @@ test('Foundry sensemaking shows library, partial range, and exported metadata', 
   await expect(page.getByTestId('foundry-forces-overlay'), 'Four-bar force originates from C, the real coupler/output joint, not a floating coupler trace point').toHaveAttribute('data-origin-source', 'coupler-output-joint');
   await expect(page.getByTestId('foundry-playhead'), 'The live playhead is drawn at the projected physical output joint, not raw path coordinates').toHaveAttribute('data-projection', 'three-camera');
   await expect(page.getByTestId('foundry-playhead')).toHaveAttribute('data-origin-source', 'coupler-output-joint');
-  await expect(threeScene, 'Four-bar hardware pins are only A/B/C/D reference joints; the generated trace point must not get floating clips/spacers').toHaveAttribute('data-three-physical-pin-contract', 'reference-A-B-C-D-only');
+  await expect(threeScene, 'A four-bar has pins at its joints and at the hole of the coupler that holds the part; the drawn line gets none').toHaveAttribute('data-three-physical-pin-contract', 'reference-A-B-C-D-and-the-coupler-hole-in-use');
   await expect(threeScene).toHaveAttribute('data-three-physical-pin-count', '4');
   await expect(threeScene, 'Generated trace/path is hidden until explicitly requested so it does not read as a floating mechanism part').toHaveAttribute('data-path-preview', 'hidden');
   await expect(page.getByTestId('foundry-physics-readout')).toHaveCount(0);
@@ -3109,10 +3116,11 @@ test('Foundry sensemaking shows library, partial range, and exported metadata', 
   await expect(page.getByTestId('foundry-param-handles'), '4bar exposes move plus A/B/C/D handles in the WebGL overlay').toHaveAttribute('data-handle-ids', 'M,A,B,C,D');
   await expect(page.getByTestId('foundry-cycle-output-trace'), 'Foundry can switch among candidate motion target points for Mech Path').toBeEnabled();
   await page.getByTestId('foundry-toggle-paths').click();
-  await page.getByTestId('foundry-cycle-output-trace').click();
-  await expect(threeScene).toHaveAttribute('data-three-primary-path-id', 'B');
-  await page.getByTestId('foundry-cycle-output-trace').click();
-  await expect(threeScene).toHaveAttribute('data-three-primary-path-id', 'C');
+  // From joint C to joint B, along the holes of the coupler, and back to C.
+  for (const trace of ['B', 'E', 'E', 'E', 'E', 'E', 'C']) {
+    await page.getByTestId('foundry-cycle-output-trace').click();
+    await expect(threeScene).toHaveAttribute('data-three-primary-path-id', trace);
+  }
   await page.getByTestId('foundry-toggle-paths').click();
   const handleZMap = await page.getByTestId('foundry-param-handles').getAttribute('data-handle-z-map') ?? '';
   const handleZ = Object.fromEntries(handleZMap.split(',').map(item => { const [id, value] = item.split(':'); return [id, Number(value)]; }));
@@ -3224,17 +3232,16 @@ test('Foundry sensemaking shows library, partial range, and exported metadata', 
       const gearZValues = roles.flatMap((role, index) => role === 'gear' ? [zValues[index]] : []);
       expect(new Set(gearZValues.map(z => z.toFixed(2))).size, 'Planetary ring, sun, and planet share one pitch plane').toBe(1);
     } else if (type === '4bar') {
-      expect(renderedLayerZ, '4bar uses the fabrication z stack so A/D ground pivots cannot be side-view-collapsed into an impossible overlap').toBe(stackLayerZ);
+      await expectFourBarLinksAsBuilt(threeScene);
     } else {
       expect(renderedLayerZ, `${type} rendered z order matches fabrication stack z order`).toBe(stackLayerZ);
     }
     if (type === '4bar') {
       await expect(threeScene, '4bar foundry geometry keeps A-B/B-C/C-D topology from mechanism-reference instead of drawing a floating output rod').toHaveAttribute('data-three-geometry-contract', /Input L2 linkage:A-B.*Coupler L4 linkage:B-C.*Output L2 linkage:C-D/);
-      await expect(threeScene, '4bar keeps only physical A/B/C/D pin hardware in the 3D scene').toHaveAttribute('data-three-physical-pin-contract', 'reference-A-B-C-D-only');
+      await expect(threeScene, '4bar keeps only physical pin hardware in the 3D scene').toHaveAttribute('data-three-physical-pin-contract', 'reference-A-B-C-D-and-the-coupler-hole-in-use');
       await expect(threeScene).toHaveAttribute('data-three-physical-pin-count', '4');
       await expect(threeScene, '4bar renders recipe spacer sites at A/B/C/D without z-layer collisions').toHaveAttribute('data-three-spacer-render-count', '4');
       await expect(threeScene, '4bar ground pivots keep one board-side spacer and a visible fastener head instead of an outboard/top spacer').toHaveAttribute('data-three-board-pivot-fastener-contract', 'fastener-end>S10-board-side>linkage>fastener-head');
-      await expect(threeScene, '4bar ground pivots A and D keep fabrication-separated z planes').toHaveAttribute('data-three-fourbar-ground-link-plane', 'fabrication-stack-separated');
       const boardSpacerZ = Object.fromEntries((await threeScene.getAttribute('data-three-board-pivot-spacer-z') ?? '').split(',').map(item => {
         const [id, value] = item.split(':');
         return [id, Number(value)];
@@ -5455,20 +5462,22 @@ test('Mechanism Design library chips, target filters, delete, and enabled export
   await expect(page.getByTestId('design-mechanism-library')).toContainText('Four-bar linkage');
   await expect(page.getByTestId('design-visible-sensemaking')).toContainText('Crank turns');
 
+  // A chip changes what drives the path. The path and its part stay.
+  const instance = page.getByLabel('Mechanism instance').locator('option:checked');
   await page.getByRole('button', { name: 'Gear linkage', exact: true }).click();
-  await expectProjectCounts(page, 14, 1, 2);
-  const selectedMechanismText = await page.getByLabel('Mechanism instance').evaluate((select: HTMLSelectElement) => select.selectedOptions[0]?.textContent ?? '');
-  expect(selectedMechanismText).toContain('Gear linkage');
+  await expect(instance).toContainText('Gear linkage');
+  await expectProjectCounts(page, 14, 1, 1);
   await expect(page.getByTestId('design-mechanism-library')).toContainText('Gear linkage');
   await expect(page.getByTestId('design-visible-sensemaking')).toContainText('Two driven gears');
   await expect(page.getByLabel('Drive gear size')).toBeVisible();
   await expect(page.getByLabel('Paired link length')).toBeVisible();
-  await expect(page.getByLabel('Mechanism target')).toHaveValue('');
-  await expect(page.getByLabel('Mechanism motion path')).toHaveValue('');
+  await expect(page.getByLabel('Mechanism target')).toHaveValue('right_arm_lower');
+  await expect(page.getByLabel('Mechanism motion path')).toHaveValue('fabrication-fit-path');
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expectProjectCounts(page, 14, 1, 0);
+  await page.getByRole('button', { name: 'Four-bar linkage', exact: true }).click();
+  await expect(instance).toContainText('Four-bar linkage');
   await expectProjectCounts(page, 14, 1, 1);
-  const remainingOptions = await page.getByLabel('Mechanism instance').evaluate((select: HTMLSelectElement) => Array.from(select.options).map(option => option.textContent ?? ''));
-  expect(remainingOptions.join(' ')).not.toContain('Gear linkage');
 
   page.once('dialog', async dialog => {
     expect(dialog.message()).toContain('All paths will be kept.');
@@ -5665,7 +5674,7 @@ test('Mechanism Design center workspace renders the integrated Foundry automata 
       expect(Number(await designRig.getAttribute(attr)), `${type} center preview includes ${attr}`).toBeGreaterThanOrEqual(minimumCount);
     }
     if (type === '4bar') {
-      await expect(designRig).toHaveAttribute('data-three-fourbar-ground-link-plane', 'fabrication-stack-separated');
+      await expectFourBarLinksAsBuilt(designRig);
       const anchorXInput = page.locator('label').filter({ hasText: 'anchor X' }).locator('input[type="number"]');
       const anchorYInput = page.locator('label').filter({ hasText: 'anchor Y' }).locator('input[type="number"]');
       await expect(anchorXInput, 'editable Design inspector exposes anchor X after mechanism selection').toBeVisible();

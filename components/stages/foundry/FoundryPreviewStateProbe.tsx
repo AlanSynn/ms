@@ -376,9 +376,6 @@ export const FoundryPreviewStateProbe = ({
         .map((pin) => pin.id)
         .join(",")}
       data-three-board-pivot-spacer-z={boardPivotSpacerSummary}
-      data-three-fourbar-ground-link-plane={
-        mechanism.type === "4bar" ? "fabrication-stack-separated" : "not-4bar"
-      }
       data-three-board-pivot-fastener-contract={
         mechanism.type === "4bar"
           ? "fastener-end>S10-board-side>linkage>fastener-head"

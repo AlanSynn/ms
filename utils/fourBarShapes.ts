@@ -1,11 +1,13 @@
 import type { MechanismConfig, Point } from '../types';
 import { FABRICATION_LONGEST_LINKAGE_CELLS } from './fabricationContract';
+import { boardLinkDistance } from './fabricationReadiness';
 import { getCircleIntersection } from './kinematics';
-import { evenlyAlong, middleOf } from './pathAlignment';
+import { evenlyAlong, lineExtent, PATH_SAMPLES, type LineExtent } from './pathAlignment';
 
 /**
- * Every four-bar that can be built and turned by hand, and the lines that its joints draw. All lengths are spaces between
- * holes, and the input's fixed pin is at 0,0. The fitter only has to lay these lines on a path (`fourBarPathFit.ts`).
+ * Every four-bar that can be built and turned by hand, and the lines that its joints and the holes of its coupler draw. All
+ * lengths are spaces between holes, and the input's fixed pin is at 0,0. The fitter only has to lay these lines on a path
+ * (`fourBarPathFit.ts`).
  */
 
 export type FourBarLinkage = { ground: number; crank: number; coupler: number; rocker: number };
@@ -14,12 +16,14 @@ export type FourBarLine = {
   linkage: FourBarLinkage;
   groundAngle: 0 | 90 | 180 | 270;
   assemblyMode: NonNullable<MechanismConfig['assemblyMode']>;
-  traceId: 'B' | 'C';
+  traceId: 'B' | 'C' | 'E';
+  /** Where E is: the hole of the coupler that lies so many spaces from B. */
+  couplerHole?: number;
   /** The output's fixed pin. */
   outputPin: Point;
-  /** One turn, evenly spaced along the line, and the middle of it. */
+  /** One turn, evenly spaced along the line. Its extent is that of the places that an alignment passes. */
   points: Point[];
-  centre: Point;
+  extent: LineExtent;
 };
 
 const TURN = 72;
@@ -45,31 +49,13 @@ const alwaysPushes = ({ ground, crank, coupler, rocker }: FourBarLinkage) =>
   [ground - crank, ground + crank].every((span) =>
     Math.abs(coupler ** 2 + rocker ** 2 - span ** 2) / (2 * coupler * rocker) <= Math.cos((FLATTEST_ANGLE_DEG * Math.PI) / 180));
 
-const distanceToSegment = (point: Point, a: Point, b: Point) => {
-  const dx = b.x - a.x, dy = b.y - a.y;
-  const t = Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / (dx * dx + dy * dy)));
-  return Math.hypot(point.x - a.x - t * dx, point.y - a.y - t * dy);
-};
-const side = (a: Point, b: Point, point: Point) => (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x);
-const segmentDistance = (a: Point, b: Point, c: Point, d: Point) =>
-  side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0
-    ? 0
-    : Math.min(distanceToSegment(a, c, d), distanceToSegment(b, c, d), distanceToSegment(c, a, b), distanceToSegment(d, a, b));
-
 /** Input and output link both lie on the board, so they must not touch. Each reaches past its fixed pin by its spare holes. */
 const linksStayApart = (linkage: FourBarLinkage, spareHoles: (spaces: number) => number, linkWidth: number) => {
-  const inputPin = { x: 0, y: 0 };
-  const outputPin = { x: linkage.ground, y: 0 };
-  const endBehind = (pin: Point, joint: Point, spaces: number) => {
-    const spare = spareHoles(spaces) / spaces;
-    return { x: pin.x + (pin.x - joint.x) * spare, y: pin.y + (pin.y - joint.y) * spare };
-  };
+  const input = { pin: { x: 0, y: 0 }, past: spareHoles(linkage.crank) / linkage.crank };
+  const output = { pin: { x: linkage.ground, y: 0 }, past: spareHoles(linkage.rocker) / linkage.rocker };
   return crankAngles.every((angle) => {
-    const { input, output } = jointsAt(linkage, angle);
-    return segmentDistance(
-      endBehind(inputPin, input, linkage.crank), input,
-      endBehind(outputPin, output, linkage.rocker), output,
-    ) >= linkWidth;
+    const joints = jointsAt(linkage, angle);
+    return boardLinkDistance({ ...input, joint: joints.input }, { ...output, joint: joints.output }) >= linkWidth;
   });
 };
 
@@ -88,28 +74,34 @@ const quarterTurns = (point: Point, turns: number): Point =>
   turns === 0 ? point : quarterTurns({ x: -point.y, y: point.x }, turns - 1);
 
 /**
- * The line of each joint for every way to put the linkages on a board: the ground along a row or a column, the linkage
- * crossed or not. The input joint draws the same circle whatever follows it, so each circle comes with the smallest linkage.
+ * The line of each place that can hold a part, for every way to put the linkages on a board: the ground along a row or a
+ * column, the linkage crossed or not. The places are the joints B and C and the holes of the coupler between them. B draws
+ * the same circle whatever follows it, so each circle comes with the smallest linkage.
  */
 export const fourBarLines = (linkages: readonly FourBarLinkage[], pointCount: number): FourBarLine[] => {
   const circles = new Set<number>();
   return linkages.flatMap((linkage) => {
     const joints = crankAngles.map((angle) => jointsAt(linkage, angle));
-    const lines: Array<{ traceId: FourBarLine['traceId']; assemblyMode: FourBarLine['assemblyMode']; points: Point[] }> = [];
+    const lines: Array<Pick<FourBarLine, 'traceId' | 'couplerHole' | 'assemblyMode' | 'points'>> = [];
     if (!circles.has(linkage.crank)) {
       circles.add(linkage.crank);
       lines.push({ traceId: 'B', assemblyMode: 'open', points: evenlyAlong(joints.map(({ input }) => input), pointCount) });
     }
-    const output = evenlyAlong(joints.map((joint) => joint.output), pointCount);
-    lines.push({ traceId: 'C', assemblyMode: 'open', points: output });
-    lines.push({ traceId: 'C', assemblyMode: 'crossed', points: output.map(({ x, y }) => ({ x, y: -y })) });
-    return lines.flatMap(({ traceId, assemblyMode, points }) => ([0, 90, 180, 270] as const).map((groundAngle) => {
+    for (let hole = 1; hole <= linkage.coupler; hole += 1) {
+      const share = hole / linkage.coupler;
+      const place = hole < linkage.coupler ? { traceId: 'E' as const, couplerHole: hole } : { traceId: 'C' as const };
+      const points = evenlyAlong(joints.map(({ input, output }) => (
+        { x: input.x + (output.x - input.x) * share, y: input.y + (output.y - input.y) * share })), pointCount);
+      lines.push({ ...place, assemblyMode: 'open', points });
+      lines.push({ ...place, assemblyMode: 'crossed', points: points.map(({ x, y }) => ({ x, y: -y })) });
+    }
+    return lines.flatMap(({ points, ...line }) => ([0, 90, 180, 270] as const).map((groundAngle) => {
       const turned = points.map((point) => quarterTurns(point, groundAngle / 90));
       return {
-        linkage, groundAngle, assemblyMode, traceId,
+        ...line, linkage, groundAngle,
         outputPin: quarterTurns({ x: linkage.ground, y: 0 }, groundAngle / 90),
         points: turned,
-        centre: middleOf(turned),
+        extent: lineExtent(turned, PATH_SAMPLES / pointCount),
       };
     }));
   });

@@ -140,5 +140,10 @@ export const fabricationStackForMechanism = (mechanism: FabricationStackMechanis
 export const fabricationStackSummary = (mechanism: FabricationStackMechanism) =>
     fabricationStackForMechanism(mechanism).map(item => item.label).join(' → ');
 
-export const readableFabricationStackSummary = (mechanism: FabricationStackMechanism) =>
-    fabricationStackForMechanism(mechanism).map(item => fabricationPartDisplayLabel(item.label)).join(' → ');
+/** The layers from the board up. Input and output link of a four-bar lie side by side on the board, under the coupler. */
+export const readableFabricationStackSummary = (mechanism: FabricationStackMechanism) => {
+    const labels = fabricationStackForMechanism(mechanism).map(item => fabricationPartDisplayLabel(item.label));
+    if (mechanism.type !== '4bar') return labels.join(' → ');
+    const [back, input, spacer, coupler, , output, front] = labels;
+    return [back, `${input} and ${output}`, spacer, coupler, front].join(' → ');
+};

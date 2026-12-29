@@ -36,6 +36,7 @@ import { normalizeGearMeshMechanism } from "../utils/mechanismReference";
 import {
   allocateMechanismOutput,
   assignMechanismOutputBinding,
+  fourBarWithPartOnCoupler,
   mechanismBindingTargetKey,
   mechanismBindingsConflict,
   mechanismOutputBindings,
@@ -338,6 +339,8 @@ export const useAppMechanismActions = ({
           next,
           mechanismOutputBindings(mechanism),
         );
+        if (next.type === "4bar" && updates.couplerPointDist !== undefined)
+          bindingAware = fourBarWithPartOnCoupler(bindingAware, updates.couplerPointDist);
       } else if (next.targetPathId) {
         const priorPrimary = mechanismOutputBindings(mechanism)[0];
         const candidate = replacePrimaryMechanismOutputBinding(

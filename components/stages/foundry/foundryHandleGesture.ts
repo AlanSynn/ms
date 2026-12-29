@@ -8,7 +8,7 @@ import { FABRICATION_LONGEST_LINKAGE_CELLS } from '../../../utils/fabricationCon
 import type { MechanismPreviewSimulation } from '../../../utils/mechanismPreview';
 import type { PlaybackClock } from '../../../runtime/playback/externalPlaybackClock';
 
-export type FoundryGestureHandleId = 'M' | 'A' | 'B' | 'C' | 'D';
+export type FoundryGestureHandleId = 'M' | 'A' | 'B' | 'C' | 'D' | 'E';
 
 export type FoundryGestureCommitFrameScheduler = {
   requestFrame(callback: FrameRequestCallback): number;
@@ -230,6 +230,13 @@ export const foundryMechanismForHandleGesture = ({
       groundLength: Math.hypot(across, up),
       groundAngle: (Math.atan2(up, across) * 180) / Math.PI,
     };
+  }
+  if (handle === 'E') {
+    // E slides along the coupler, between its two joints.
+    const [dx, dy] = [state.j2.x - state.j1.x, state.j2.y - state.j1.y];
+    const share = ((point.x - state.j1.x) * dx + (point.y - state.j1.y) * dy) / (dx * dx + dy * dy);
+    const distance = Math.max(pitch, Math.min(mechanism.couplerLength - pitch, share * mechanism.couplerLength));
+    return { ...mechanism, couplerPointDist: distance };
   }
   return {
     ...mechanism,

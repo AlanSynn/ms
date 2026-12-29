@@ -41,20 +41,22 @@ import type {
   ProjectState,
 } from '../types';
 
-// Holes are 20 mm apart, on the board and on the links. No four-bar follows a circle of 30 mm between four holes.
+// Holes are 20 mm apart, on the board and on the links. No four-bar of these links draws an eight of this size.
 clearFourBarFitCache();
 const sample = createSampleProject();
 const kit = sample.settings.physicalKit;
 const pitchPx = kit.gridPitchMm * SCENE_PX_PER_MM;
-const circleAround = (radius: number, startDeg = 0, fromHole = 0) => {
-  const hole = boardToScene(7, 7, kit);
-  const centre = { x: hole.x + fromHole, y: hole.y + fromHole };
-  return Array.from({ length: 36 }, (_, index) => ({
-    x: centre.x + radius * Math.cos((startDeg * Math.PI) / 180 + (index / 36) * 2 * Math.PI),
-    y: centre.y + radius * Math.sin((startDeg * Math.PI) / 180 + (index / 36) * 2 * Math.PI),
-  }));
-};
-const path = { ...sample.paths['path-right-arm'], points: circleAround(1.5 * pitchPx, 0, pitchPx / 2), closed: true };
+const centre = boardToScene(7, 7, kit);
+const turn = (index: number) => (index / 36) * 2 * Math.PI;
+const circleAround = (radius: number, startDeg = 0) => Array.from({ length: 36 }, (_, index) => ({
+  x: centre.x + radius * Math.cos((startDeg * Math.PI) / 180 + turn(index)),
+  y: centre.y + radius * Math.sin((startDeg * Math.PI) / 180 + turn(index)),
+}));
+const eight = Array.from({ length: 36 }, (_, index) => ({
+  x: centre.x + 2 * pitchPx * Math.sin(turn(index)),
+  y: centre.y + pitchPx * Math.sin(2 * turn(index)),
+}));
+const path = { ...sample.paths['path-right-arm'], points: eight, closed: true };
 const project = { ...sample, paths: { [path.id]: path } };
 
 const seed = {

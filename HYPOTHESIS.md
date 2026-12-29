@@ -22,10 +22,9 @@ own testing.
   the path on the screen. Gear cranks have to wait: their two gears stand apart, and the motion assumes that they turn
   together.
 - **The parts can follow what a student draws.** On 50 drawn motions of five body parts (swings, lines, circles, loops), a
-  four-bar from our links stays within 15 mm of the line on 36 with the 15×15 board and on 27 with the 12×12 board, and
-  within 24 mm on the rest. Loops, D shapes and eights stay hard, because a joint draws only a circle or an arc. The hand
-  on a hole of the coupler would follow 44. Wrong if students often read "Up to 20 mm off your path", or if a model that
-  they built misses the line on the screen.
+  four-bar from our links stays within 15 mm of the line on 46 with the 15×15 board and on 43 with the 12×12 board, and
+  within 19 mm on the rest. The part sits at a joint or in a hole of the middle link. Figure eights stay hard. Wrong if
+  students often read "Up to 20 mm off your path", or if a model that they built misses the line on the screen.
 - **Children like a loud canvas.** We chose the rainbow colors for them and computed contrast and color blindness, but no
   student has seen them. Wrong if they find it childish, or look at the colors instead of the motion.
 - **School computers are fast enough,** and so are old tablets. Measured only in browsers on a Mac that we slowed down: at a
@@ -46,6 +45,8 @@ own testing.
 - Links pinned only in their end holes: four-bars for 6 of the 50 motions above on the 15×15 board and 4 on the 12×12
   board. Up to 0.0.24 the app found not even these: it followed a swing one way, as if the mechanism never came back
   (December 2026).
+- The part only at the two joints of the middle link: four-bars for 36 of the 50 motions on the 15×15 board and 27 on the
+  12×12 board, because a joint draws only a circle or an arc (December 2026).
 - The two fixed pins in any two holes instead of one row or column: twelve times the search, for 5 more of the 50
   (December 2026).
 

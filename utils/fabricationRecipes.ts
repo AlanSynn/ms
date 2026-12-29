@@ -179,6 +179,11 @@ const fourBarBuildSteps = (mechanism: MechanismConfig, a: string, boardCells: nu
 
 /** The place of an output, as a step names it. */
 const outputPlace = (mechanism: MechanismConfig, portId: string, portLabel: string) => {
+    if (mechanism.type === '4bar' && portId === 'E') {
+        const pitchMm = fabricationPitchMmForMechanism(mechanism);
+        const { first } = pinnedLink('Coupler', mechanism.couplerLength, pitchMm);
+        return `hole ${first + Math.round(mechanism.couplerPointDist / SCENE_PX_PER_MM / pitchMm)} of the coupler`;
+    }
     if (mechanism.type !== 'gear') return `the ${portLabel.toLowerCase()}`;
     const [gear, radius, distance] = portId === 'B' ? ['drive', mechanism.crankLength, 0] : ['output', mechanism.rockerLength, mechanism.couplerPointDist];
     const hole = fabricationGearOutputHole(gearSpecFor(radius), distance / SCENE_PX_PER_MM);
@@ -329,7 +334,7 @@ export const createFabricationRecipe = (project: ProjectState, mechanism: Mechan
         coordRoles: [],
         joint: attachment.outputTraceId,
         instruction: `Attach ${attachment.targetName ?? attachment.pathId} to ${outputPlace(mechanism, attachment.portId, attachment.portLabel)}.`,
-        check: `Move the mechanism and confirm ${attachment.pathId} follows.`,
+        check: `${attachment.targetName ?? 'The part'} follows the path.`,
         stack: [
             { order: 1, label: attachment.portLabel, role: 'mechanism-output', part: `${mechanism.id}:output:${attachment.portId}` },
             { order: 2, label: FABRICATION_SPACER_SPEC.label, role: 'spacer', part: 'spacers:s10' },

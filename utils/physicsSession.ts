@@ -1,5 +1,6 @@
 import type { MechanismConfig, MechanismType, Point, ProjectState } from '../types';
-import { calculateLinkage, gearTrainResolvedCenterDistance } from './kinematics';
+import { calculateLinkage, gearTrainResolvedCenterDistance, mechanismTracePointForState } from './kinematics';
+import { mechanismOutputBindings } from './mechanismBindings';
 import { mechanismTemplateLabel } from './mechanismTemplates';
 import type { ProjectionSourceType, ToonSceneProjection } from './sceneProjection';
 import { HIGH_THROUGHPUT_SCENE_POLICY, PHYSICS_KERNEL_ENGINE, PHYSICS_RENDER_STACK, PHYSICS_UPDATE_POLICY } from './physicsKernel';
@@ -154,7 +155,11 @@ export const foundryPhysicalPlayhead = (
   if (mechanism.type === '6bar') {
     return { point: s.aux ?? s.j2 ?? fallback, source: 'coupler-output-joint' };
   }
-  if (mechanism.type === '4bar' || mechanism.type === '5bar') {
+  if (mechanism.type === '4bar') {
+    const output = mechanismOutputBindings(mechanism)[0]?.outputTraceId;
+    return { point: mechanismTracePointForState(mechanism.type, s, output) ?? fallback, source: 'coupler-output-joint' };
+  }
+  if (mechanism.type === '5bar') {
     return { point: s.j2 ?? fallback, source: 'coupler-output-joint' };
   }
   if (mechanism.type === 'cam' || mechanism.type === 'piston' || mechanism.type === 'rack-pinion' || mechanism.type === 'yoke' || mechanism.type === 'quick-return') {

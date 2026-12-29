@@ -40,9 +40,6 @@ const stackRowsForRecipe = (recipe: FabricationRecipe | undefined): FabricationS
         });
 };
 
-const readableRecipeStackSummary = (recipe: FabricationRecipe | undefined) =>
-    recipe ? stackRowsForRecipe(recipe).map(item => fabricationPartDisplayLabel(item.label)).join(' → ') : 'pending recipe';
-
 const camProfilePathD = (samples: number[] | undefined, x: number, y: number, radius: number) => {
     if (!samples?.length) return '';
     const points = Array.from({ length: 48 }, (_, index) => {
@@ -192,7 +189,7 @@ export const makeAssemblyGuidePdfPageContentsFromBuildPlan = (plan: BuildPlanV1)
             return [
             `${recipe.mechanismId} / ${mechanismTypeLabel(recipe.type)} / anchor ${recipeBoardCallout(recipe)}`,
             `Target: ${recipeTargetCallout(recipe) || 'none'}`,
-            `Stack ${recipe.mechanismId}: ${readableRecipeStackSummary(recipe)}`,
+            ...recipe.steps.filter(step => step.startsWith('Stack: ')),
             `Required parts: ${recipe.requiredParts.map(part => `${fabricationPartDisplayLabel(part.name)} x ${part.quantity}`).join(', ')}`,
             ...buildPlanSectionSteps(plan, mechanism.sectionId).map(step => pdfStepLine(step, recipe))
             ];

@@ -38,18 +38,18 @@ type GoldenHash = string | readonly string[];
 // Recorded from the four-bar of tests/fixtures/fabricationProject.ts, which can be built since the fit counts every hole.
 // The second list leaves out the character, so it changes only with the mechanism, its physics, parts and paths.
 const expectedHashes = new Map<number, GoldenHash>([
-  [0, '688cac259925c028a151399317bfcbdae4bf67e1d8672487d0e29f0ca101b1b2'],
-  [0.37, '6dd08614ef966ed891ed51eb1d52b90a4288bda49d3235a88462e8c75dc89269'],
-  [1.2, '67e7e3757f4a971a79f2c426b35d59de612e17a6c7060a0a1cce9f7898f05b52'],
-  [3.14, '695f4a2e6d61ccdf3d661e1b2cd17ab68d4de1239f698ff545194b259c11d310'],
-  [5.9, '6872a7f749c106bc01d9ed7f3960e6cb3ab616951d26267ec500e2c8d21ae15d'],
+  [0, 'c0e37ff840c70a3f3933b2df25ef571d59e41c3048da2a7f46deeb9c92173290'],
+  [0.37, '1cbe7f7b9ab45125eb128977b50758600e1eeb8a7ff248a70b7a037a9594e406'],
+  [1.2, 'dec349bb3dd591993ac4ea2ea58e71ceeb9842236d1ec13cc1862aec06a68106'],
+  [3.14, 'a38b2bcf687da355f64b36a4a0f2a5f82e30f9f039307c454ff4436f8a88f92a'],
+  [5.9, 'da372d344f3219fd887fc3d5a94ee26328cbe0a9b95b2c4132bd349cd0e17427'],
 ]);
 const expectedMechanismHashes = new Map<number, string>([
-  [0, '1704d5eb0e3f5f7e1fa110edb700eeab1d901c4c1fdb763ba66d4e515bdb6f33'],
-  [0.37, '42f7e8be839cfc8e3680feef650a08ab2cc202e27f2cc0ef3c9e584e72e212c9'],
-  [1.2, '3e9387e00ab9911811d9be3e8ff521e38c9565bbf45cbbaf9c8fbe3762b9e652'],
-  [3.14, '05a2b78de3735f7bc857806d132ce3ff451482b257c050fb632647062d098a93'],
-  [5.9, '4ee5e06a92ae9471fdf30c7f691c9afbcecea8298ed88cf1ecaf23f0607694b7'],
+  [0, 'bf7806d06b542d3e0c848b433779097907feb169d437d3c828fb6e3b774948aa'],
+  [0.37, '00dc292cda8f9fa1baf1a9dea78081bba6c06eedff316629a3090979d134a947'],
+  [1.2, '2d9aff61713fe80ad25bd7db3b3d5d994cf46b8fd2159caa27f08a97125da054'],
+  [3.14, '284ccf61e3706c739e5ab6a078b2708d4111dc2de04fccfe44ee46a1f2744f90'],
+  [5.9, '0d7613a272e8fe85b28eaec43784ab67d7b9de4fcf272594a4540bbbdab804be'],
 ]);
 const mechanismProjection = (model: AutomataSceneModel) => {
   const { animatedParts: _parts, skeleton: _skeleton, target: _target, targetError: _targetError,

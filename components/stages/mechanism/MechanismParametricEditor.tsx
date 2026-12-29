@@ -6,7 +6,7 @@ import {
   FABRICATION_GEAR_SPECS,
   FABRICATION_LINKAGE_SPECS,
 } from "../../../utils/fabrication";
-import { getInspectorParametricModel } from "../../../utils/mechanismInspectorAnalysis";
+import { couplerHoleOf, getInspectorParametricModel } from "../../../utils/mechanismInspectorAnalysis";
 import {
   defaultCamProfileSamples,
   normalizeCamProfileSamples,
@@ -28,11 +28,15 @@ const linkageOptionLabel = (holeCount: number) => `${holeCount}-hole`;
 export const MechanismParametricEditor = ({
   mechanism,
   physicalKit,
+  outputPortId,
   onChange,
   testId,
 }: {
   mechanism: MechanismConfig;
   physicalKit: PhysicalKitSettings;
+  /** The output that a draft uses. A mechanism of the project says it itself. */
+  outputPortId?: string;
+  /** For a four-bar `couplerPointDist` says where its part goes: so far from joint B, up to joint C. */
   onChange: (updates: Partial<MechanismConfig>) => void;
   testId?: string;
 }) => {
@@ -177,6 +181,25 @@ export const MechanismParametricEditor = ({
                 </select>
               </label>
             ))}
+          {mechanism.type === "4bar" && (
+            <label className="field-label">
+              <span>Output hole</span>
+              <select
+                aria-label="Output hole"
+                className="field mt-1"
+                value={couplerHoleOf(mechanism, physicalKit, outputPortId)}
+                onChange={(event) =>
+                  onChange({ couplerPointDist: Number(event.target.value) * physicalKit.gridPitchMm * SCENE_PX_PER_MM })
+                }
+              >
+                {inspectorModel.couplerHoles.map(({ spaces, label }) => (
+                  <option key={spaces} value={spaces}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {mechanism.type === "gear_linkage" && (
             <label className="field-label">
               <span>Paired links</span>
