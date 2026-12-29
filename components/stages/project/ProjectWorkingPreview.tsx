@@ -36,10 +36,8 @@ const ProjectPathPreview = ({ project, angle, isPlaying, playbackClock, viewport
       skeleton={pose?.skeleton ?? project.skeleton}
       animatedParts={pose?.parts}
       animatedSceneObjects={pose?.sceneObjects}
-      mechanisms={[]}
       paths={preview.paths}
       selectedPathId={project.selectedPathId}
-      angle={angle}
       playback={{ clock: playbackClock, sample: phase => isPlaying ? sample(phase) : undefined }}
       viewport={viewport}
       setViewport={setViewport}

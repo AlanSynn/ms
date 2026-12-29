@@ -28,7 +28,6 @@ type FoundryAssemblyLayerLike = FabricationRenderPlan["layers"][number];
 
 type FoundryAssemblyLayerState = {
   focused: boolean;
-  opacity: number;
   color: string;
 };
 
@@ -95,7 +94,7 @@ export const foundryAssemblyLayerState = (
   layer: FoundryAssemblyLayerLike,
 ): FoundryAssemblyLayerState => {
   if (!frame || frame.kind !== "mechanism") {
-    return { focused: false, opacity: 0.66, color: layer.color };
+    return { focused: false, color: layer.color };
   }
   const activeParts = frame.visibleParts.filter((part) => part.active);
   if (
@@ -103,7 +102,7 @@ export const foundryAssemblyLayerState = (
     frame.motion === "mount_travel_xy" ||
     frame.motion === "scrub_time"
   ) {
-    return { focused: false, opacity: 0.72, color: layer.color };
+    return { focused: false, color: layer.color };
   }
   const focused = activeParts.some(
     (part) =>
@@ -113,7 +112,6 @@ export const foundryAssemblyLayerState = (
   );
   return {
     focused,
-    opacity: focused ? 0.98 : 0.24,
     color: focused ? ACTIVE_COLOR : layer.color,
   };
 };
@@ -261,16 +259,14 @@ const cachedMaterial = <T extends THREE.Material>(
     FOUNDRY_CACHE_MARKER,
   );
 
-const standardMaterial = (
+const mattMaterial = (
   runtime: FoundryAssemblyOverlayRuntime,
   color: string,
   opacity = 0.92,
 ) =>
-  cachedMaterial(runtime, `standard:${color}:${opacity.toFixed(2)}`, () =>
-    new THREE.MeshStandardMaterial({
+  cachedMaterial(runtime, `matt:${color}:${opacity.toFixed(2)}`, () =>
+    new THREE.MeshLambertMaterial({
       color,
-      roughness: 0.54,
-      metalness: 0.04,
       transparent: opacity < 1,
       opacity,
       depthWrite: opacity > 0.5,
@@ -323,7 +319,7 @@ const addAssemblyBoardSurface = (
         plateKey,
         () => new THREE.BoxGeometry((maxX - minX) / 18, (maxY - minY) / 18, 0.04),
       ),
-      standardMaterial(runtime, BOARD_SURFACE_COLOR, 0.36),
+      mattMaterial(runtime, BOARD_SURFACE_COLOR, 0.36),
     );
     plate.name = "assembly-board-z0-plate";
     plate.position.copy(previewPointToThree(center, z - 0.03));
@@ -333,7 +329,7 @@ const addAssemblyBoardSurface = (
       "board-hole:0.08:0.012:6:18",
       () => new THREE.TorusGeometry(0.08, 0.012, 6, 18),
     );
-    const holeMaterial = standardMaterial(runtime, BOARD_COLOR, 0.54);
+    const holeMaterial = mattMaterial(runtime, BOARD_COLOR, 0.54);
     if (points.length >= runtime.resourcePolicy.instancingThreshold) {
       const holes = new THREE.InstancedMesh(
         holeGeometry,
@@ -468,8 +464,8 @@ export const renderFoundryAssemblySceneOverlay = ({
   runtime.overlay.userData.assemblyMotion = frame.motion;
   runtime.overlay.userData.assemblyBoardMode = frame.boardMode;
 
-  const boardMaterial = standardMaterial(runtime, BOARD_COLOR, 0.9);
-  const floatingMaterial = standardMaterial(runtime, FLOATING_COLOR, 0.45);
+  const boardMaterial = mattMaterial(runtime, BOARD_COLOR, 0.9);
+  const floatingMaterial = mattMaterial(runtime, FLOATING_COLOR, 0.45);
   const travelMaterial = lineMaterial(runtime, 0.72);
 
   const zTop = Math.max(pinTopZ + 0.2, pathLayerZ + 0.1);

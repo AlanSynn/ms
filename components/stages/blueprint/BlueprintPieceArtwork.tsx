@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import type { BodyPartLayer, SceneObject } from '../../../types';
 import type { BuildPlanCharacterPartV1, BuildPlanCharacterV1, BuildPlanObjectPartV1 } from '../../../utils/buildPlan';
-import { sceneToOwnerLocal } from '../../../utils/artwork';
+import { artworkForOwner, sceneToOwnerLocal } from '../../../utils/artwork';
 import { partOutlineBounds } from '../../../utils/partGeometry';
 import { SCENE_PX_PER_MM } from '../../../utils/coordinates';
 import { ahead } from '../../../runtime/onDemand';
@@ -21,8 +21,14 @@ export const BlueprintPieceArtwork = ({ piece, owner, character, holeDiameterMm 
             center: sceneToOwnerLocal(pin.scene, piece.localToScene),
             radius: holeDiameterMm * SCENE_PX_PER_MM / (2 * Math.abs(piece.localToScene.scale)),
         })) : [], [character, owner.id, piece, holeDiameterMm]);
+    const { sourceImage, operations } = useMemo(() => artworkForOwner(owner), [owner]);
+    // Without paint the browser shows the original picture by itself, at any size. Only paint has to be composed.
+    const original = operations.length === 0 && owner.textureUrl?.startsWith('data:image/') ? sourceImage : undefined;
+    const composed = operations.length > 0 || (sourceImage !== undefined && !original);
+    const clipId = useId();
     const [render, setRender] = useState<{ owner: typeof owner; source?: string; failed?: boolean }>();
     useEffect(() => {
+        if (!composed) return;
         const controller = new AbortController();
         void (async () => {
             const { rasterizeOwnerArtwork, artworkCanvasPng, disposeArtworkCanvas } = await artworkRaster();
@@ -44,17 +50,22 @@ export const BlueprintPieceArtwork = ({ piece, owner, character, holeDiameterMm 
             if (!controller.signal.aborted) setRender({ owner, failed: true });
         });
         return () => controller.abort();
-    }, [owner, bounds, localOutline, holes]);
+    }, [owner, composed, bounds, localOutline, holes]);
     const current = render?.owner === owner ? render : undefined;
     const transform = piece.localToScene;
     const points = localOutline.map(point => `${point.x},${-point.y}`).join(' ');
     return <g
         data-blueprint-artwork-owner={piece.artwork.ownerId}
         data-blueprint-artwork-revision={piece.artwork.revision}
-        data-blueprint-artwork-status={current?.failed ? 'failed' : current?.source ? 'current' : 'pending'}
+        data-blueprint-artwork-status={current?.failed ? 'failed' : !composed || current?.source ? 'current' : 'pending'}
         transform={`translate(${transform.x / SCENE_PX_PER_MM} ${-transform.y / SCENE_PX_PER_MM}) rotate(${-transform.rotation}) scale(${transform.scale / SCENE_PX_PER_MM})`}
     >
         <polygon points={points} fill={owner.fillColor} />
+        {original && !current?.failed && <>
+            <clipPath id={clipId}><polygon points={points} /></clipPath>
+            <image href={owner.textureUrl} x={original.frame.x} y={-original.frame.y - original.frame.height} width={original.frame.width} height={original.frame.height}
+                preserveAspectRatio="none" clipPath={`url(#${clipId})`} onError={() => setRender({ owner, failed: true })} />
+        </>}
         {current?.source && <image href={current.source} x={bounds.minX} y={-bounds.maxY} width={bounds.width} height={bounds.height} />}
         <polygon points={points} className="blueprint-character-outline" style={{ fill: 'none' }} />
         {holes.map((hole, index) => <circle key={index} cx={hole.center.x} cy={-hole.center.y} r={hole.radius} fill="white" stroke="#172033" strokeWidth={0.8} data-blueprint-piece-hole={index} />)}

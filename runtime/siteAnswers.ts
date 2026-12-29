@@ -3,22 +3,23 @@
  * parts and its workers are files the site hands out when they are first needed.
  */
 
-let answeredAt = -Infinity;
-
 /**
- * Whether the site answers now, or answered `within` the last milliseconds. It asks for this very
- * file, so a network that lets the app's code through is never taken for no connection because it
- * blocks something else. The desktop app has its files with it.
+ * Whether the site answers now. It asks for this very file, so a network that lets the app's code
+ * through is never taken for no connection because it blocks something else. The desktop app has its
+ * files with it.
  */
-export const siteAnswers = async (within = 0) => {
-  if (typeof window === "undefined" || "__TAURI_INTERNALS__" in window || performance.now() - answeredAt < within) return true;
+export const siteAnswers = async () => {
+  if (typeof window === "undefined" || "__TAURI_INTERNALS__" in window) return true;
+  const late = new AbortController(); // A browser without AbortSignal.timeout() gets it through here (runtime/olderBrowsers.ts).
+  const timer = window.setTimeout(() => late.abort(), 6_000);
   try {
-    const answer = await fetch(import.meta.url, { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(6_000) });
+    const answer = await fetch(import.meta.url, { method: "HEAD", cache: "no-store", signal: late.signal });
     await answer.arrayBuffer(); // An answer left unread counts as an aborted request.
-    answeredAt = performance.now();
     return true;
   } catch {
     return false;
+  } finally {
+    window.clearTimeout(timer);
   }
 };
 
@@ -32,10 +33,8 @@ export const watchSite = (back: () => void) => {
   return () => { window.clearInterval(timer); window.removeEventListener("online", look); };
 };
 
-/** A file the site should have had did not come, so its last answer proves nothing about now. */
-export const doubtSite = () => { answeredAt = -Infinity; };
-
 export const NO_CONNECTION = "No connection. Try again.";
+export const isNoConnection = (error: unknown) => error instanceof Error && error.message === NO_CONNECTION;
 
 /** Why a worker stopped. A worker whose file did not come gives no reason of its own, and that is mostly the connection. */
 export const whyWorkerStopped = async (event: { message?: string }, otherwise: string) =>

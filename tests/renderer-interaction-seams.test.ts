@@ -5,8 +5,6 @@ import { join } from "node:path";
 const source = (path: string) => readFileSync(join(process.cwd(), path), "utf8");
 const router = source("components/AppStageRouter.tsx");
 const stageModules = source("components/classroomStageModules.tsx");
-const deferredPuppet = source("components/DeferredThreePuppetPreview.tsx");
-const deferredFoundry = source("components/stages/foundry/DeferredThreeFoundryPreview.tsx");
 const workflowStatus = source("utils/workflowStatus.ts");
 const puppet = source("components/ThreePuppetPreview.tsx");
 const initialSceneResourceUpload = source("runtime/render/initialSceneResourceUpload.ts");
@@ -19,12 +17,11 @@ const foundryGesture = source("components/stages/foundry/foundryHandleGesture.ts
 const foundryCanvas = source("components/stages/foundry/FoundryCanvasPane.tsx");
 const performanceAudit = source("utils/performanceAudit.ts");
 const transientController = source("runtime/render/transientValueController.ts");
-const incrementalTopology = source("runtime/render/incrementalTopologyBuild.ts");
 const foundryRenderLayers = source("components/stages/foundry/foundryThreeRenderLayers.ts");
 const rendererPerformanceBrowser = source("tests/browser/renderer-performance.spec.ts");
 
 assert(
-  router.includes('import { CharacterSelection } from "./stages/character/CharacterSelection"'),
+  /^import \{[^}]*\bCharacterSelection\b[^}]*\} from "\.\/stages\/character\/CharacterSelection"/m.test(router),
   "the mandatory Character shell is available without a first-click chunk parse",
 );
 assert(
@@ -34,8 +31,7 @@ assert(
 assert(!stageModules.includes("characterPromise"), "Character is no longer a rejected/retried stage chunk");
 assert(
   !stageModules.includes("Promise.all([loadPath(), loadFoundry()])") &&
-    stageModules.includes("const task = tasks.shift()") &&
-    stageModules.includes("finally(scheduleNext)") &&
+    stageModules.includes("stopLoading = loadQuietly(tasks, true)") &&
     stageModules.includes("classifyClassroomStagePreloadReadiness") &&
     stageModules.includes("mayStartAdjacentStagePreload") &&
     stageModules.includes("data-three-initial-scene-ready") &&
@@ -45,33 +41,26 @@ assert(
     stageModules.includes("previewLoadFailed") &&
     stageModules.includes("new MutationObserver(evaluateReadiness)") &&
     stageModules.includes("readinessObserver?.disconnect()") &&
-    stageModules.includes("cancelIdleCallback") &&
+    stageModules.includes("stopLoading();") &&
     stageModules.includes('mountedStage === "path"') &&
     !stageModules.includes(
       'mountedStage === "character" || mountedStage === "path"',
     ) &&
     router.includes("useAdjacentClassroomStagePreload"),
-  "one adjacent stage waits for authoritative renderer readiness, then runs one cancellable idle preload at a time",
-);
-assert(
-  deferredPuppet.includes('data-preview-load-state={failed ? "failed" : "loading"}') &&
-    deferredPuppet.includes("setLoadAttempt((attempt) => attempt + 1)") &&
-    deferredFoundry.includes('data-preview-load-state={failed ? "failed" : "loading"}') &&
-    deferredFoundry.includes("setLoadAttempt((attempt) => attempt + 1)"),
-  "both deferred Three previews expose an explicit failed state while retaining their in-session retry action",
+  "one adjacent stage waits for authoritative renderer readiness, then loads quietly (later-files.test.ts: one at a time, when idle, until called off)",
 );
 const adjacentPreloadGate = stageModules.slice(
   stageModules.indexOf("export const useAdjacentClassroomStagePreload"),
   stageModules.indexOf("let assemblyPromise"),
 );
 assert.equal(
-  adjacentPreloadGate.match(/scheduleNext\(\)/g)?.length,
+  adjacentPreloadGate.match(/loadQuietly\(/g)?.length,
   1,
   "the first adjacent-stage request has no path around the readiness gate",
 );
 assert(
   adjacentPreloadGate.indexOf("mayStartAdjacentStagePreload") <
-    adjacentPreloadGate.indexOf("scheduleNext();"),
+    adjacentPreloadGate.indexOf("loadQuietly("),
   "authoritative readiness or the bounded explicit fallback is checked before the first idle request",
 );
 
@@ -113,7 +102,6 @@ assert(
     puppetInitialReadiness.includes("roots.objectsLayer") &&
     puppetInitialReadiness.includes("roots.skeletonLayer") &&
     puppetInitialReadiness.includes("roots.pathsLayer") &&
-    !puppetInitialReadiness.includes("roots.mechanismsLayer") &&
     puppetInitialReadiness.includes("submit: () => submitScene(false)") &&
     puppetInitialReadiness.indexOf("realizeInitialSceneResources({") <
       puppetInitialReadiness.indexOf("stateRef.current.dataset.threeTopologyReady = 'true'") &&
@@ -152,27 +140,6 @@ assert(
   "the browser resource gate uses exact readiness plus stable renderer counters instead of assuming one GPU texture per art reference",
 );
 assert(
-  puppet.includes("puppetInitialTopologySettlementSteps(") &&
-    puppet.includes("phase === 'outline'") &&
-    puppet.includes("phase === 'art'") &&
-    puppet.includes("phase === 'hardware'") &&
-    puppet.includes("if (runtime.finalized) return;") &&
-    puppet.includes("disposeOwnedMaterials(runtime.mesh);") &&
-    puppet.includes("disposeObject(runtime.mesh, false);"),
-  "Puppet cold topology splits the first retained part and disposes a cancelled partial generation without publishing its identity",
-);
-for (const [name, text] of [
-  ["Puppet", puppet],
-  ["Foundry", foundry],
-] as const) {
-  assert(
-    text.includes("earlyToleranceMs: renderPolicy.preset ===") &&
-      text.includes("HIGH_RESOLUTION_CADENCE_EARLY_TOLERANCE_MS"),
-    `${name} opts only High playback into the bounded cadence-boundary tolerance`,
-  );
-}
-
-assert(
   puppet.includes("transientCamera.update") && !puppet.includes("setCameraOrbit({ yaw: start.yaw"),
   "Puppet pointermove no longer commits orbit state through React",
 );
@@ -206,9 +173,8 @@ assert(
   "screen-space Foundry overlays cannot drift against an imperatively moving camera",
 );
 assert(
-  puppet.includes("applyPuppetCameraRef.current(view);") &&
-    foundry.includes("renderCameraRef.current(view);") &&
-    !foundry.includes("renderCameraRef.current(view, true)"),
+  foundry.includes("renderCameraRef.current?.(view);") &&
+    !/renderCameraRef\.current\?\.\(view, true\)/.test(foundry),
   "a paused pointer gesture cannot be misclassified as a >200ms playback submission gap",
 );
 
@@ -375,14 +341,6 @@ assert(
   "Foundry handle drafts reuse canonical path, range, overlay, fabrication-plan, and renderer-readiness analysis until release",
 );
 assert(
-  puppet.includes("puppetInitialTopologyBatchPolicy(") &&
-    puppet.includes("onBatchComplete: () => render()") &&
-    puppet.includes("interBatchDelayFrames: initialTopologyPolicy.interBatchDelayFrames") &&
-    incrementalTopology.indexOf("options.onBatchComplete?.({") <
-      incrementalTopology.indexOf("interBatchDelayFrames = requestedInterBatchDelayFrames"),
-  "cold Puppet construction submits each one-part slice before the scheduler can advance topology",
-);
-assert(
   foundry.includes("foundryInitialTopologySettlementSteps(") &&
     foundry.includes("measureSubmissionInterval: false") &&
     foundry.includes("publishInitialTopologyReady(true)") &&
@@ -390,35 +348,6 @@ assert(
     foundryRenderLayers.includes("renderPlan.layers.slice(0, visibleLayerCount)") &&
     foundryRenderLayers.includes("pinStacks.slice(0, visiblePinStackCount)"),
   "cold Foundry grows canonical layer and pin-stack prefixes and reports readiness only after the exact final submission",
-);
-const foundryStaticShaderSettlement = foundry.slice(
-  foundry.indexOf("const shaderSettlementSteps = foundryInitialShaderSettlementSteps()"),
-  foundry.indexOf("return () => {", foundry.indexOf("const shaderSettlementSteps = foundryInitialShaderSettlementSteps()")),
-);
-assert(
-  foundryStaticShaderSettlement.includes(
-    "const [firstShaderFamily, ...remainingShaderFamilies] =",
-  ) &&
-    foundryStaticShaderSettlement.indexOf(
-      "renderShaderSettlementStep(firstShaderFamily);",
-    ) <
-      foundryStaticShaderSettlement.indexOf(
-        "scheduleIncrementalTopologyBuild(\n        remainingShaderFamilies,",
-      ) &&
-    foundryStaticShaderSettlement.indexOf(
-      "renderShaderSettlementStep(firstShaderFamily);",
-    ) < foundryStaticShaderSettlement.indexOf('setRendererStatus("webgl")') &&
-    foundryStaticShaderSettlement.indexOf(
-      "scheduleIncrementalTopologyBuild(\n        remainingShaderFamilies,",
-    ) < foundryStaticShaderSettlement.indexOf('setRendererStatus("webgl")') &&
-    foundry.includes(
-      "initialShaderSettlementActiveRef.current &&\n      !allowInitialShaderSettlement",
-    ) &&
-    foundryDynamicScene.includes(
-      "if (initialShaderSettlementActiveRef.current) return;",
-    ) &&
-    foundry.includes("if (staticRoot.visible === showGrid) return;"),
-  "Foundry submits the cold line and lit-surface shader families on separate frames, gates competing camera and dynamic renders, and reports WebGL ready only after the exact static scene",
 );
 assert(
   foundry.includes("createKeyedInitialTopologySettlement<") &&
@@ -432,9 +361,8 @@ assert(
     foundry.includes("return () => cancelAnimationFrame(frame);") &&
     foundry.includes("element.dataset.threeInitialTopologyStarts") &&
     foundry.includes("snapshot.stepsDelivered") &&
-    (foundry.match(/cancelInitialTopologySettlement\(\);/g)?.length ?? 0) === 2 &&
-    foundry.includes("!initialTopologySettlement || initialTopologySettlement.complete"),
-  "Foundry cold settlement follows same-topology frames without effect-cleanup cancellation, restarts only for a new topology key, and exposes auxiliary scene contexts only on the canonical final slice",
+    (foundry.match(/cancelInitialTopologySettlement\(\);/g)?.length ?? 0) === 2,
+  "Foundry cold settlement follows same-topology frames without effect-cleanup cancellation and restarts only for a new topology key",
 );
 
 console.log("renderer interaction source seams ok");

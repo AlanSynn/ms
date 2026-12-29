@@ -12,6 +12,7 @@ import {
   collectThreeObjectResourceUsage,
   configureThreeShaderDiagnostics,
   disposeThreeObjectGraph,
+  keepRendererPrograms,
   pruneUnusedThreeResourceCache,
   scheduleBoundedRendererIdleShrink,
   SHARED_RENDERER_IDLE_PIXEL_BUDGET,
@@ -25,10 +26,7 @@ import {
 } from '../runtime/render/initialSceneResourceUpload';
 import {
   createKeyedInitialTopologySettlement,
-  foundryInitialShaderSettlementSteps,
   foundryInitialTopologySettlementSteps,
-  puppetInitialTopologyBatchPolicy,
-  puppetInitialTopologySettlementSteps,
 } from '../runtime/render/initialSceneSettlement';
 import {
   recordViewerDragDistance,
@@ -36,7 +34,6 @@ import {
 } from '../runtime/render/viewerDragDistance';
 import {
   createHingeRingGeometry,
-  createPuppetCutHoleRingInstances,
   createPuppetJointHardwareInstances,
   HINGE_DIMENSIONS,
   HINGE_MIN_TARGET_RADIUS_PX,
@@ -45,15 +42,17 @@ import {
   updatePuppetJointHardwareInstances,
 } from '../runtime/render/puppetJointHardware';
 import {
-  createPathCasingInstances,
+  createPathMarkers,
   createPathRibbonGeometry,
   createPathRibbons,
   nearestPathMarkerOnScreen,
   PATH_BANDS,
   PATH_CASING_SCALE,
   PATH_MARKER_MIN_TARGET_RADIUS_PX,
+  PATH_MARKER_RADIUS,
   PATH_RENDER_ORDER,
   PATH_RIBBON_HALF_WIDTH_PX,
+  pathMarkerScale,
   writePathRibbon,
 } from '../runtime/render/pathCasing';
 import { createThreePathGestureDraftVisual } from '../components/stages/path/threePathGestureDraftVisual';
@@ -62,9 +61,9 @@ import {
   createPartArtMaterial,
   disposePartArtMaterial,
   isInitialSceneMaterialResourcePending,
+  updatePartArtMaterial,
 } from '../runtime/render/partArtMaterial';
 import { disposePuppetObjectGraph } from '../runtime/render/puppetSceneDisposal';
-import { warmPartTopologyPipeline } from '../runtime/render/warmPartTopology';
 import { resolveRenderPerformancePolicy } from '../utils/renderPerformancePolicy';
 import {
   diffPuppetPartTopologies,
@@ -238,6 +237,12 @@ const gesturePool = new FoundryThreeObjectPool(
   32,
 );
 const gestureMechanism = createDefaultMechanism('4bar', 'gesture-render-retention');
+const programs = [{ usedTimes: 1 }, { usedTimes: 3 }];
+keepRendererPrograms({ info: { programs } });
+keepRendererPrograms({ info: { programs } });
+assert.deepEqual(programs, [{ usedTimes: 2 }, { usedTimes: 4 }],
+  'a compiled shader program is held once, so it outlives the scene that used it');
+
 const gestureBarMaterial = new THREE.MeshBasicMaterial();
 const createGesturePrimitives = (deferBarTopologyChanges: boolean) =>
   createFoundryThreePrimitiveFactory({
@@ -318,9 +323,16 @@ assert.equal(
 );
 assert.equal(
   gestureGeometryCache.size,
-  gestureGeometryBeforeDraft + 1,
-  'only the committed bar adds one length-specific geometry',
+  gestureGeometryBeforeDraft + 2,
+  'only the committed bar adds geometry for its length: its outline and its hole rings',
 );
+const committedGestureBar = gesturePoolRoot.children[0];
+assert.equal(committedGestureBar.children.length, 2, 'a bar is two draw calls, however many holes it has');
+gesturePool.beginFrame();
+createGesturePrimitives(false).addBar({ x: 0, y: 0 }, { x: 0, y: 132 }, 0, gestureBarMaterial, 3);
+gesturePool.endFrame();
+assert.strictEqual(gesturePoolRoot.children[0], committedGestureBar, 'a bar that only turns keeps its geometry');
+assert.equal(committedGestureBar.rotation.z, -Math.PI / 2, 'and follows its end points');
 
 const usedGeometry = new THREE.BoxGeometry(1, 1, 1);
 const staleGeometry = new THREE.SphereGeometry(1);
@@ -763,52 +775,39 @@ nearHardware.pins.dispose();
 nearHardware.washers.dispose();
 
 // Path casing (DESIGN.md, Two Band Rule): an ink edge and a white band under every violet marker.
-const casingGeometry = new THREE.SphereGeometry(0.075, 6, 3);
-const [pathEdge, pathCasing] = createPathCasingInstances({
+const pointMaterial = new THREE.MeshBasicMaterial();
+const pointMarkers = createPathMarkers({
   name: 'path-points-test',
-  geometry: casingGeometry,
-  placements: [
-    { position: new THREE.Vector3(0, 0, 0.9), scale: 1 },
-    { position: new THREE.Vector3(1, 0, 0.9), scale: 1.45 },
-  ],
-  materials: { casing: new THREE.MeshBasicMaterial(), edge: new THREE.MeshBasicMaterial() },
+  capacity: 3,
+  camera: frontCamera(35),
+  materials: { edge: pointMaterial, casing: pointMaterial, core: pointMaterial },
 });
-assert.deepEqual([pathEdge.name, pathCasing.name], ['path-points-test-edge', 'path-points-test-casing']);
+pointMarkers.place([{ x: 0, index: 0 }, { x: 0.6, index: 3 }, { x: 1.2, index: 5 }].map(({ x, index }) => (
+  { pathId: 'arm-path', pointIndex: index, position: new THREE.Vector3(x, 0, 0.9), scale: pathMarkerScale(index, 5) })));
+assert.deepEqual(pointMarkers.layers.map(({ name }) => name), ['path-points-test-edge', 'path-points-test-casing', 'path-points-test']);
 assert(PATH_RENDER_ORDER.edge < PATH_RENDER_ORDER.casing && PATH_RENDER_ORDER.casing < PATH_RENDER_ORDER.line
   && PATH_RENDER_ORDER.line < PATH_RENDER_ORDER.marker, 'path overlays draw edge, band, line, then markers');
-assert.deepEqual([pathEdge.renderOrder, pathCasing.renderOrder], [PATH_RENDER_ORDER.edge, PATH_RENDER_ORDER.casing]);
-const casingMatrix = new THREE.Matrix4();
-pathCasing.getMatrixAt(1, casingMatrix);
-assert(Math.abs(new THREE.Vector3().setFromMatrixScale(casingMatrix).x - 1.45 * PATH_CASING_SCALE.casing) < 1e-6,
-  'the white band follows a selected marker\'s larger size');
-pathEdge.getMatrixAt(0, casingMatrix);
-assert(Math.abs(new THREE.Vector3().setFromMatrixScale(casingMatrix).x - PATH_CASING_SCALE.edge) < 1e-6,
-  'the ink edge is wider than the white band');
+assert.deepEqual(pointMarkers.layers.map(({ renderOrder }) => renderOrder),
+  [PATH_RENDER_ORDER.edge, PATH_RENDER_ORDER.casing, PATH_RENDER_ORDER.marker]);
+/** How far a layer reaches to the left of its first marker and to the right of its last one. */
+const layerReach = ({ geometry }: THREE.Mesh) => {
+  geometry.computeBoundingBox();
+  return [-geometry.boundingBox!.min.x, geometry.boundingBox!.max.x - 1.2];
+};
+[PATH_CASING_SCALE.edge, PATH_CASING_SCALE.casing, 1].forEach((bandScale, layer) => {
+  const [start, selected] = layerReach(pointMarkers.layers[layer]);
+  assert(Math.abs(start - 0.115 * bandScale) < 1e-6, 'the bands of a start marker follow its larger size');
+  assert(Math.abs(selected - 1.45 * PATH_MARKER_RADIUS * bandScale) < 1e-6, 'the bands of a selected marker follow its larger size');
+});
 assert(PATH_CASING_SCALE.edge > PATH_CASING_SCALE.casing && PATH_CASING_SCALE.casing > 1, 'bands nest outside the violet marker');
-pathEdge.dispose();
-pathCasing.dispose();
 
 // Path point press targets (DESIGN.md, Paths): they cover the drawn ink edge, never shrink below
 // 24px across, and the nearest point wins where they overlap.
 assert(PATH_MARKER_MIN_TARGET_RADIUS_PX * 2 >= 24, 'a path point target is at least 24px across at any zoom');
-const pointMarkers = new THREE.InstancedMesh(casingGeometry, new THREE.MeshBasicMaterial(), 3);
-pointMarkers.userData.pathId = 'arm-path';
-pointMarkers.userData.pathPointIndices = [0, 3, 5];
-[
-  { x: 0, scale: 0.115 / 0.075 },
-  { x: 0.6, scale: 1 },
-  { x: 1.2, scale: 1.45 },
-].forEach(({ x, scale }, index) => {
-  const transform = new THREE.Object3D();
-  transform.position.set(x, 0, 0.9);
-  transform.scale.setScalar(scale);
-  transform.updateMatrix();
-  pointMarkers.setMatrixAt(index, transform.matrix);
-});
 const pointParent = new THREE.Group();
-pointParent.add(pointMarkers);
+pointParent.add(...pointMarkers.layers);
 const pressPointAt = (dx: number, pxPerUnit = 35) => nearestPathMarkerOnScreen({
-  markers: [pointMarkers],
+  markers: pointMarkers.shown(),
   camera: frontCamera(pxPerUnit),
   pointer: { x: 200 + dx, y: 150 },
   size: canvasSize,
@@ -824,10 +823,12 @@ assert.equal(pressPointAt(42 + 11.5), 5, 'a selected point keeps a target of at 
 // Zoomed in to 100px per unit, the start marker's ink edge reaches 27px and the target grows with it.
 assert.equal(pressPointAt(-26.5, 100), 0, 'zoomed in, the target covers the whole drawn ink edge');
 assert.equal(pressPointAt(-27.5, 100), undefined, 'zoomed in, the target stops at the drawn ink edge');
+pointParent.position.x = 0.6;
+assert.equal(pressPointAt(21), 0, 'targets move with the scene');
 pointParent.visible = false;
-assert.equal(pressPointAt(0), undefined, 'markers under a hidden parent take no press');
-pointMarkers.dispose();
-casingGeometry.dispose();
+assert.equal(pressPointAt(21), undefined, 'markers under a hidden parent take no press');
+pointMarkers.layers.forEach(({ geometry }) => geometry.dispose());
+pointMaterial.dispose();
 
 // Path ribbons: the path itself is a cased road, three flat ribbons with round joins and caps.
 assert(PATH_RIBBON_HALF_WIDTH_PX.core < PATH_RIBBON_HALF_WIDTH_PX.casing
@@ -922,13 +923,11 @@ ribbonMaterial.dispose();
 
 // The path draft keeps the same cased road while a path is drawn or a point is dragged.
 const draftParent = new THREE.Group();
-const draftMarkerGeometry = new THREE.SphereGeometry(0.075, 6, 3);
 const draftMaterial = new THREE.MeshBasicMaterial();
 const draft = createThreePathGestureDraftVisual({
   parent: draftParent,
+  camera: frontCamera(35),
   lineMaterial: new THREE.LineBasicMaterial(),
-  markerGeometry: draftMarkerGeometry,
-  markerMaterial: draftMaterial,
   bandMaterials: { edge: draftMaterial, casing: draftMaterial, core: draftMaterial },
   maxLinePoints: 16,
   maxHandles: 4,
@@ -946,63 +945,30 @@ assert(draftRibbonNames.every((name) => {
   const ribbon = draftChild(name) as THREE.Mesh | undefined;
   return ribbon && ribbon.geometry.drawRange.count > 0;
 }), 'the draft lays all three ribbons along the stroke');
-const draftMarkers = draftChild('path-gesture-draft-points') as THREE.InstancedMesh;
-const draftMarkerEdge = draftChild('path-gesture-draft-points-edge') as THREE.InstancedMesh;
-const draftMarkerCasing = draftChild('path-gesture-draft-points-casing') as THREE.InstancedMesh;
-assert(draftMarkers.count > 0 && draftMarkerEdge.count === draftMarkers.count && draftMarkerCasing.count === draftMarkers.count,
+assert.deepEqual(draft.markers.shown().map(({ pathId, pointIndex, position, scale }) => ({ pathId, pointIndex, x: position.x, y: position.y, scale })), [
+  { pathId: 'draft-path', pointIndex: 0, x: 0, y: 0, scale: 0.115 / PATH_MARKER_RADIUS },
+  { pathId: 'draft-path', pointIndex: 1, x: 1, y: 0, scale: 1.45 },
+  { pathId: 'draft-path', pointIndex: 2, x: 2, y: 1, scale: 1 },
+], 'every point of the stroke has its marker, and the dragged one is larger');
+assert(draft.markers.layers.every((layer) => layer.parent === draft.group && layer.geometry.drawRange.count > 0),
   'every draft marker sits on its own two bands');
-assert.equal(draftMarkerEdge.userData.pathPointIndices, undefined, 'marker bands never answer a path-point press');
-const draftMatrix = new THREE.Matrix4();
-draftMarkers.getMatrixAt(1, draftMatrix);
-const draftMarkerScale = new THREE.Vector3().setFromMatrixScale(draftMatrix).x;
-draftMarkerCasing.getMatrixAt(1, draftMatrix);
-assert(Math.abs(new THREE.Vector3().setFromMatrixScale(draftMatrix).x - draftMarkerScale * PATH_CASING_SCALE.casing) < 1e-6,
-  'a dragged point\'s white band follows its selected size');
 const draftOrder = ['edge', 'casing', 'core'].map((band) => (draftChild(`path-gesture-draft-ribbon-${band}`) as THREE.Mesh).renderOrder);
-assert(draftOrder[0] < draftOrder[1] && draftOrder[1] <= draftOrder[2] && draftOrder[2] < draftMarkers.renderOrder
+assert(draftOrder[0] < draftOrder[1] && draftOrder[1] <= draftOrder[2] && draftOrder[2] < draft.markers.layers[2].renderOrder
   && draftOrder[0] > PATH_RENDER_ORDER.marker, 'the draft draws its bands, then markers, over every saved path');
 draft.apply(null);
-assert(!draft.group.visible && draftMarkerEdge.count === 0 && draftRibbonNames.every((name) =>
-  (draftChild(name) as THREE.Mesh).geometry.drawRange.count === 0), 'clearing the draft clears its bands');
+assert(!draft.group.visible && [...draft.markers.layers, ...draftRibbonNames.map((name) => draftChild(name) as THREE.Mesh)]
+  .every(({ geometry }) => geometry.drawRange.count === 0), 'clearing the draft clears its bands');
 draft.group.traverse((object) => {
-  if (object instanceof THREE.Mesh || object instanceof THREE.Line) {
-    if (object.geometry !== draftMarkerGeometry) object.geometry.dispose();
-  }
+  if (object instanceof THREE.Mesh || object instanceof THREE.Line) object.geometry.dispose();
 });
-draftMarkerGeometry.dispose();
 draftMaterial.dispose();
 
-const ringGeometry = new THREE.TorusGeometry(0.11, 0.014, 4, 8);
-const ringMaterial = new THREE.MeshBasicMaterial();
-const rings = createPuppetCutHoleRingInstances({
-  partId: 'plate-a',
-  holes: [{ x: 35, y: 70 }, { x: -35, y: 0 }],
-  viewScale: 35,
-  z: 0.26,
-  geometry: ringGeometry,
-  material: ringMaterial,
-});
-assert.equal(rings.count, 2, 'all part holes share one retained ring draw object');
-assert.equal(rings.userData.partId, 'plate-a', 'instanced rings preserve part picking ownership');
-const secondRingMatrix = new THREE.Matrix4();
-rings.getMatrixAt(1, secondRingMatrix);
-assert.deepEqual(
-  new THREE.Vector3()
-    .setFromMatrixPosition(secondRingMatrix)
-    .toArray()
-    .map((value) => Number(value.toFixed(3))),
-  [-1, 0, 0.26],
-  'each cut-hole ring keeps its fabrication-local placement',
-);
 hardwareGeometry.dispose();
 washerGeometry.dispose();
 hardwareMaterial.dispose();
 washerMaterial.dispose();
 jointHardware.pins.dispose();
 jointHardware.washers.dispose();
-ringGeometry.dispose();
-ringMaterial.dispose();
-rings.dispose();
 
 const scheduledFrames = new Map<number, () => void>();
 let nextFrameHandle = 1;
@@ -1050,16 +1016,6 @@ runNextFrame();
 assert.deepEqual(builtItems, ['head', 'body', 'leg']);
 assert.equal(completionCount, 1, 'the final topology frame completes without an extra frame');
 
-scheduleIncrementalTopologyBuild(
-  ['delayed'],
-  (item) => builtItems.push(item),
-  { scheduler, initialDelayFrames: 1 },
-);
-runNextFrame();
-assert(!builtItems.includes('delayed'), 'an initial delay frame separates topology from the React commit and first render');
-runNextFrame();
-assert(builtItems.includes('delayed'), 'topology starts after its declared initial frame delay');
-
 const batchedItems: string[] = [];
 let virtualFrameTime = 0;
 let batchedCompletionCount = 0;
@@ -1091,114 +1047,15 @@ assert.deepEqual(
   'the next frame finishes the bounded topology batch',
 );
 assert.equal(batchedCompletionCount, 1, 'the final bounded batch completes once');
-
-for (const preset of ['fast', 'balanced', 'high'] as const) {
-  assert.deepEqual(
-    puppetInitialTopologyBatchPolicy(preset),
-    {
-      maxItemsPerFrame: 1,
-      frameBudgetMs: 4,
-      interBatchDelayFrames: 1,
-    },
-    `${preset} cold Puppet topology builds one exact part and leaves a submission frame before the next part`,
-  );
-}
-
-const coldPartSteps = puppetInitialTopologySettlementSteps(
-  ['torso', 'arm'],
-  { hasOutline: true, hasArt: true, hasHardware: true },
-  true,
-);
-assert.deepEqual(
-  coldPartSteps,
-  [
-    { item: 'torso', phase: 'base', finalForPart: false },
-    { item: 'torso', phase: 'outline', finalForPart: false },
-    { item: 'torso', phase: 'art', finalForPart: false },
-    { item: 'torso', phase: 'hardware', finalForPart: true },
-    { item: 'arm', phase: 'complete', finalForPart: true },
-  ],
-  'the first cold Puppet part separates every program/resource variant while later parts keep one bounded batch',
-);
-assert.deepEqual(
-  puppetInitialTopologySettlementSteps(
-    ['arm'],
-    { hasOutline: true, hasArt: true, hasHardware: true },
-    false,
-  ),
-  [{ item: 'arm', phase: 'complete', finalForPart: true }],
-  'an incremental warm topology change retains the ordinary exact one-part path',
-);
-
-const coldPartEvents: string[] = [];
 scheduleIncrementalTopologyBuild(
-  coldPartSteps,
-  (step) => coldPartEvents.push(`build:${step.item}:${step.phase}`),
-  {
-    scheduler,
-    maxItemsPerFrame: 1,
-    interBatchDelayFrames: 1,
-    onBatchComplete: ({ builtTotal }) => {
-      const phase = coldPartSteps[builtTotal - 1]?.phase;
-      scheduler.request(() => coldPartEvents.push(`submit:${phase}`));
-    },
-  },
-);
-while (scheduledFrames.size > 0) runNextFrame();
-assert.deepEqual(
-  coldPartEvents.slice(0, 8),
-  [
-    'build:torso:base',
-    'submit:base',
-    'build:torso:outline',
-    'submit:outline',
-    'build:torso:art',
-    'submit:art',
-    'build:torso:hardware',
-    'submit:hardware',
-  ],
-  'each first-part visual/resource phase reaches its own submission before the next phase is constructed',
-);
-assert(
-  coldPartEvents.indexOf('submit:hardware') <
-    coldPartEvents.indexOf('build:arm:complete'),
-  'the remaining exact parts start only after the first part has reached its final hardware submission',
-);
-
-const alternatingItems: string[] = [];
-const alternatingEvents: string[] = [];
-let alternatingComplete = 0;
-scheduleIncrementalTopologyBuild(
-  ['torso', 'arm'],
-  (item) => {
-    alternatingItems.push(item);
-    alternatingEvents.push(`build:${item}`);
-  },
-  {
-    scheduler,
-    maxItemsPerFrame: 1,
-    interBatchDelayFrames: 1,
-    onBatchComplete: ({ builtTotal, complete }) => {
-      alternatingEvents.push(`batch:${builtTotal}:${complete}`);
-      scheduler.request(() => alternatingEvents.push(`submit:${builtTotal}`));
-    },
-    onComplete: () => { alternatingComplete += 1; },
-  },
+  ['f', 'g', 'h'],
+  () => { virtualFrameTime += 4; },
+  { scheduler, maxItemsPerFrame: 3, frameBudgetMs: 9, now: () => virtualFrameTime, onComplete: () => { batchedCompletionCount += 1; } },
 );
 runNextFrame();
-assert.deepEqual(alternatingItems, ['torso'], 'the first cold part owns one construction frame');
+assert.equal(batchedCompletionCount, 1, 'parts that used up their frame leave what follows to the next one');
 runNextFrame();
-assert.deepEqual(
-  alternatingEvents.slice(0, 3),
-  ['build:torso', 'batch:1:false', 'submit:1'],
-  'the completed slice submits before another topology item can start',
-);
-runNextFrame();
-assert.deepEqual(alternatingItems, ['torso'], 'the inter-batch yield keeps GPU submission and the next build in separate frame callbacks');
-runNextFrame();
-assert.deepEqual(alternatingItems, ['torso', 'arm'], 'the next exact part starts after the submission boundary');
-runNextFrame();
-assert.equal(alternatingComplete, 1, 'alternating topology settlement completes exactly once');
+assert.equal(batchedCompletionCount, 2);
 
 const foundrySettlement = foundryInitialTopologySettlementSteps(3, 2);
 assert.deepEqual(
@@ -1216,45 +1073,6 @@ assert.deepEqual(
   foundryInitialTopologySettlementSteps(0, 0),
   [{ visibleLayerCount: 0, visiblePinStackCount: 0, complete: true }],
   'an empty valid Foundry scene still owns one exact completion boundary',
-);
-
-const foundryShaderSettlement = foundryInitialShaderSettlementSteps();
-assert.deepEqual(
-  foundryShaderSettlement,
-  [
-    { gridLines: true, workSurface: false, complete: false },
-    { gridLines: true, workSurface: true, complete: true },
-  ],
-  'cold Foundry settlement separates the line and lit-surface shader families while ending on the exact static scene',
-);
-const foundryShaderEvents: string[] = [];
-const [firstFoundryShaderFamily, ...remainingFoundryShaderFamilies] =
-  foundryShaderSettlement;
-assert(firstFoundryShaderFamily);
-foundryShaderEvents.push(
-  `submit:${firstFoundryShaderFamily.gridLines}:${firstFoundryShaderFamily.workSurface}`,
-);
-scheduleIncrementalTopologyBuild(
-  remainingFoundryShaderFamilies,
-  (step) =>
-    foundryShaderEvents.push(`submit:${step.gridLines}:${step.workSurface}`),
-  {
-    scheduler,
-    maxItemsPerFrame: 1,
-    frameBudgetMs: 4,
-    onComplete: () => foundryShaderEvents.push('ready'),
-  },
-);
-assert.deepEqual(
-  foundryShaderEvents,
-  ['submit:true:false'],
-  'the first line-only submission is delivered before the next frame',
-);
-runNextFrame();
-assert.deepEqual(
-  foundryShaderEvents,
-  ['submit:true:false', 'submit:true:true', 'ready'],
-  'the next frame submits the exact grid-and-surface scene before readiness',
 );
 
 type SettlementFrame = { revision: string; phase: number };
@@ -1533,6 +1351,24 @@ assert.deepEqual(
   'the replacement scene can publish readiness after its own validation frame',
 );
 
+const pathMaterial = new THREE.LineDashedMaterial();
+const drawPath = (points: { x: number; y: number }[]) => {
+  gesturePool.beginFrame();
+  createGesturePrimitives(false).addPath(points, 0, pathMaterial);
+  gesturePool.endFrame();
+  return gesturePoolRoot.children.find(({ visible, type }) => visible && type === 'Line') as THREE.Line;
+};
+const pathPoints = [{ x: 0, y: 0 }, { x: 18, y: 0 }, { x: 18, y: 36 }];
+const drawnPath = drawPath(pathPoints);
+const firstPathGeometry = drawnPath.geometry;
+let freedPathGeometries = 0;
+firstPathGeometry.addEventListener('dispose', () => { freedPathGeometries += 1; });
+assert.equal(drawPath(pathPoints).geometry, firstPathGeometry, 'a path that stays as it is keeps its buffers');
+assert.equal(freedPathGeometries, 0);
+assert.equal(drawPath([{ x: 0, y: 0 }, { x: 36, y: 0 }, { x: 36, y: 36 }]), drawnPath, 'a changed path keeps its line');
+assert.equal(freedPathGeometries, 1, 'the buffers of the path before a change are freed, with those of its dashes');
+assert.deepEqual([...drawnPath.geometry.getAttribute('lineDistance').array], [0, 2, 4], 'the dashes follow the new path');
+
 let bitmapLoad: ((bitmap: ImageBitmap) => void) | undefined;
 let bitmapLoaderAborts = 0;
 let artLoads = 0;
@@ -1569,6 +1405,16 @@ assert.equal(
   'the successful texture install closes the part-art readiness lease',
 );
 assert(artMaterial.map, 'part artwork installs the decoded bitmap as a Three texture');
+const reshape = { bounds: { x: 0, y: 0, width: 30, height: 60 }, textureUrl: 'data:image/png;base64,audit', fillColor: '#ffffff', opacity: 1 };
+assert.equal(
+  updatePartArtMaterial(artMaterial, reshape as never, () => {}, {
+    clip: { kind: 'contour', points: [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 60 }] },
+    bitmapSupported: true,
+    createBitmapLoader: () => { throw new Error('the picture is opened again'); },
+  }),
+  false,
+  'a part that only changes shape keeps its decoded picture',
+);
 disposePartArtMaterial(artMaterial);
 assert.equal(bitmapLoaderAborts, 1, 'part artwork disposal aborts its loader');
 assert.equal(bitmapCloses, 1, 'part artwork disposal closes its owned ImageBitmap');
@@ -1597,8 +1443,6 @@ assert.equal(artLoads, 1, 'a disposed material ignores a late bitmap result');
 assert.equal(bitmapCloses, 2, 'a late bitmap is closed instead of being retained');
 
 const balancedTopology = resolveRenderPerformancePolicy('balanced').partTopology;
-assert.equal(warmPartTopologyPipeline(balancedTopology), true, 'part topology warms once before an interactive import');
-assert.equal(warmPartTopologyPipeline(balancedTopology), false, 'the same topology policy does not repeat warm-up allocations');
 
 const topologySkeleton: StandardSkeleton = {
   joints: {

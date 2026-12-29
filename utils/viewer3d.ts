@@ -58,11 +58,10 @@ export type Viewer3DContract = {
 
 export const VIEWER3D_LAYER_KEYS: Viewer3DLayerKey[] = ['grid', 'character', 'skeleton', 'mechanisms', 'paths', 'forces', 'velocity', 'trail'];
 
-export const DEFAULT_PUPPET_VIEWER_LAYERS: Required<Pick<Viewer3DLayerVisibility, 'grid' | 'character' | 'skeleton' | 'mechanisms'>> = {
+export const DEFAULT_PUPPET_VIEWER_LAYERS: Required<Pick<Viewer3DLayerVisibility, 'grid' | 'character' | 'skeleton'>> = {
   grid: true,
   character: true,
-  skeleton: true,
-  mechanisms: true
+  skeleton: true
 };
 
 export const viewer3DLayerDataValue = (

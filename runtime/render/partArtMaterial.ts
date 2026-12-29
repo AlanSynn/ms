@@ -32,17 +32,12 @@ type QueuedInstall = { active: boolean; run: () => void };
 const queuedInstalls: QueuedInstall[] = [];
 let installFrame: number | undefined;
 
+// An install only hands the picture to Three, which uploads it with the next draw; so all that wait go in together.
 const scheduleNextInstall = () => {
   if (installFrame !== undefined || queuedInstalls.length === 0) return;
   installFrame = requestAnimationFrame(() => {
     installFrame = undefined;
-    let next: QueuedInstall | undefined;
-    while (!next && queuedInstalls.length) {
-      const candidate = queuedInstalls.shift();
-      if (candidate?.active) next = candidate;
-    }
-    next?.run();
-    scheduleNextInstall();
+    queuedInstalls.splice(0).forEach((install) => { if (install.active) install.run(); });
   });
 };
 
@@ -100,6 +95,17 @@ const cancelPartArtLoad = (material: THREE.MeshBasicMaterial) => {
 export const isInitialSceneMaterialResourcePending = (material: THREE.Material) =>
   material.userData.initialSceneResourcePending === true;
 
+/** How many pictures of the parts and objects in here are still being opened. */
+export const countPendingArtwork = (root: THREE.Object3D) => {
+  let pending = 0;
+  root.traverse((object) => {
+    const { material } = object as THREE.Mesh;
+    for (const candidate of Array.isArray(material) ? material : material ? [material] : [])
+      if (isInitialSceneMaterialResourcePending(candidate)) pending += 1;
+  });
+  return pending;
+};
+
 const settlePartArtMaterial = (
   material: THREE.MeshBasicMaterial,
   onSettled: () => void,
@@ -109,6 +115,7 @@ const settlePartArtMaterial = (
     !isInitialSceneMaterialResourcePending(material)
   ) return;
   material.userData.initialSceneResourcePending = false;
+  material.visible = true;
   onSettled();
 };
 
@@ -183,8 +190,10 @@ export const updatePartArtMaterial = (
   const opacity = options.opacity ?? (part.artwork
     ? Math.max(0, Math.min(1, part.opacity ?? 1))
     : part.textureUrl ? Math.max(0.35, Math.min(1, part.opacity ?? 1)) : 0.6);
-  const identity = [part.id, part.artwork?.revision, part.textureUrl, part.fillColor,
-    opacity, artworkSurfaceFrameKey(targetFrame), JSON.stringify(options.clip ?? { kind: "none" }), resolution.width, resolution.height];
+  const identity = [part.id, part.artwork?.revision, part.textureUrl, part.fillColor, opacity];
+  // Only a painted picture is drawn to fit the outline.
+  if (part.artwork) identity.push(artworkSurfaceFrameKey(targetFrame), JSON.stringify(options.clip ?? { kind: "none" }),
+    resolution.width, resolution.height);
   const previous = material.userData.partArtSourceIdentity as unknown[] | undefined;
   if (previous && identity.every((value, index) => value === previous[index])) return false;
   material.userData.partArtSourceIdentity = identity;
@@ -200,7 +209,9 @@ export const updatePartArtMaterial = (
   material.userData.partArtRevision = part.artwork?.revision ?? "legacy";
   material.userData.partArtInstalledRevision = undefined;
   material.userData.partArtError = undefined;
+  // Without its picture the decal would only hide the plate, and draw it with one more shader program.
   material.userData.initialSceneResourcePending = Boolean(part.artwork || part.textureUrl);
+  material.visible = !material.userData.initialSceneResourcePending;
   if (part.artwork) {
     const controller = new AbortController();
     material.userData.partArtAbort = controller;
@@ -240,8 +251,10 @@ export const updatePartArtMaterial = (
   }
   if (!part.textureUrl) return true;
 
+  // createImageBitmap cannot decode an SVG, which is what the starter characters are made of.
   const bitmapSupported = options.bitmapSupported ?? (
-    typeof createImageBitmap === "function" && typeof fetch === "function"
+    typeof createImageBitmap === "function" && typeof fetch === "function" &&
+    !part.textureUrl.startsWith("data:image/svg+xml")
   );
   if (!bitmapSupported) {
     loadFallbackTexture(material, part.textureUrl, onLoaded, current);

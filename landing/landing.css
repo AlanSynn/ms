@@ -4,7 +4,7 @@
 @font-face {
   font-family: 'Atkinson Hyperlegible Next';
   font-style: normal;
-  font-weight: 200 800;
+  font-weight: 400 800;
   font-display: swap;
   src: url('app/fonts/atkinson-hyperlegible-next-latin.woff2') format('woff2');
 }
@@ -48,7 +48,6 @@ ul, ol { padding: 0; }
 .site-header { border-bottom: 1px solid var(--ms-line); background: var(--ms-bg); }
 .header-inner { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.25rem; padding-top: .625rem; padding-bottom: .625rem; }
 .brand { display: inline-flex; align-items: center; gap: .625rem; min-height: 44px; margin-right: auto; color: var(--ms-ink); font-size: 1.1875rem; font-weight: 800; text-decoration: none; }
-.brand img { border-radius: var(--ms-radius-sm); }
 .site-nav { display: flex; flex-wrap: wrap; gap: .25rem; }
 .site-nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .75rem; border-radius: var(--ms-radius-md); color: var(--ms-text); font-weight: 650; text-decoration: none; }
 .site-nav a:hover { background: var(--ms-bg-soft); }

@@ -13,9 +13,7 @@ CHROMEBOOK_AUDIT_PROFILE=acceptance-6x bun run test:chromebook-audit:full
 
 Use the first while you work on drawing or startup, and the second before a release that changed them. They run only on a quiet
 computer of your own: on GitHub's machines they took about six hours and said less. The slowdown covers the page and not its
-workers. The reports go to `artifacts/chromebook-audit/`, which git ignores. Two of its files are out of date:
-`chromebook-export-audit.spec.ts` looks for an old name of Download Build PDF, and `chromebook-features-audit.spec.ts` waits for
-the Recommend sheet before it opens one.
+workers. The reports go to `artifacts/chromebook-audit/`, which git ignores.
 
 | What | Limit |
 |---|---|
@@ -29,27 +27,61 @@ the Recommend sheet before it opens one.
 
 ## How the preview adapts
 
-High is the default. It starts at a pixel ratio of 1 and may go up to 2. During playback, a window of 60 slow frames lowers it
-one step, and a stop of more than 200 ms drops it to 0.5, which is all that Balanced uses. While someone drags, High also draws
-at 0.5 and goes back 250 ms after the last release. When it stays slow at 0.5, the status bar says `Preview is slow.` with Use
-Fast and Keep High. The app never changes the choice by itself. The numbers are in
-`runtime/render/adaptiveHighResolutionController.ts` and `utils/renderPerformancePolicy.ts`.
+A picture that stands still is drawn once, so it gets every pixel of the screen, up to a pixel ratio of 2 (Fast and Balanced:
+1). Playback follows the display, up to 60 pictures a second (Fast: 30). When a computer spends more than half of that time on a
+picture, every second one is left out, which looks smoother than missing some at random, until a picture takes less than a third.
+
+High is the default. It moves at a pixel ratio of 1 and may go up to 2. During playback, a window of 60 pictures lowers it one step
+when more than 5% of them take over 42 ms. The window ends after half a second when that is already certain, so a computer with 15
+pictures a second is at its resolution after one second, not eight. A stop of more than 200 ms drops it to 0.5 at once, which is
+all that Balanced uses. While someone drags, High also draws at 0.5. The sharp picture comes back 250 ms after the last release or
+the end of playback. When it stays slow at 0.5, the status bar says `Preview is slow.` with Use Fast and Keep High. The app never
+changes the choice by itself. The numbers are in `runtime/render/adaptiveHighResolutionController.ts`,
+`runtime/playback/cadencedPlaybackSampler.ts` and `utils/renderPerformancePolicy.ts`.
 
 ## What was measured
 
-- At 6× with Balanced (August 2026): clicks, gestures, imports, fitting, export and playback stayed under their limits. The
-  50 ms limit for blocking tasks came later.
-- At 4× with High (0.0.19, December 2026): playback in the 3D steps passes. Handles and orbit in Foundry take 115 to 126 ms
-  instead of 100, as they did before High became the default.
-- At 6×, a starter is ready after 1.9 seconds and a guide after 2.1 (September 2026). Most of that is the first 3D scene.
-- With drawing done by the processor alone, High needs 157 ms for a picture, so a computer without a working graphics
-  driver is too slow for it.
+December 2026, after 0.0.24, in Chrome on a Mac with High. "Before" is 0.0.24.
 
-Not known: anything about a real Chromebook, and memory over a whole lesson, because a sample of playback lasts a few seconds.
+| At 6× | Before | Now |
+|---|---|---|
+| the first dialog can be pressed | 0.95 s | 0.38 s |
+| a starter is ready, median of 8 | 1.39 s | 0.34 s |
+| a guide is ready, median of 8 | 1.50 s | 0.40 s |
+| a step is ready, median of three rounds through all steps | 0.66 s | 0.28 s |
+| the longest stop in those rounds | 876 ms | 79 ms |
+| Download Build PDF | 2.1 s, stops the page for 956 ms | 0.8 s, 59 ms |
+
+- An opening or a change draws one picture. Before, it took 4 to 39 of them, and a dimension changed in Design was on the
+  screen after 0.7 s. It is there after 0.06 s now.
+- Playback passes in every 3D step. At 12× and a pixel ratio of 2, Path draws 60 pictures a second (before: 40), Foundry 50
+  (40) and Assembly 45 (35).
+- Drawing needs WebGL. Chrome 159 on a Mac gives none when it may not use the graphics chip, and the 3D views then say
+  "3D unavailable". Windows was not tried.
+- Over 40 rounds through all steps, with four changes in each, the app stays at 17 MB of memory and 271 buffers on the
+  graphics chip.
+- A student who presses Path as soon as the guide stands, on classroom Wi-Fi, sees it after 0.3 s (before: 1.6).
+- Some limits are still missed. The slowest of those 8 took 0.38 s for a starter and 0.44 s for a guide, but with other programs at
+  work on the Mac, the 95th percentile of 20 was 0.59 and 0.68 s (before: 1.54 and 1.66). In the rounds through all steps, a step
+  is ready after 0.56 s (95th percentile). The audit clears the memory before it starts, and the browser throws its compiled code
+  away with it: the first step after that takes 1.6 s, and the first change of a dimension stops the page for 84 ms. Path and
+  Character keep 20 and 37 shapes on the graphics chip for the next time, where the audit allows 8. That number does not grow
+  after the second time.
+- In Playwright's WebKit with an iPad's screen, a guide is drawn after 0.10 s (before: 0.87) and playback reaches 60 pictures
+  a second (40). Firefox: 0.09 s (0.75), and 60 (40).
+- Until the first guide stands, a computer downloads 550 KB (856). At 400 kbit/s and 12×, the guide stands 4.2 s after the click
+  (10.6).
+
+Not known: anything about a real Chromebook, tablet or old computer.
 
 ## What keeps it fast
 
 - The 3D scene stays. Playback changes positions only and builds nothing.
+- An opening draws when everything in it is there, once. The whole app has seven shader programs, and they are prepared behind
+  the first dialogs.
+- A step shows as soon as its file is here (`components/ui/part.tsx`). `Suspense` would keep the empty place for at least 300 ms.
+- Chrome compiles the app on another thread while it loads (`compileAhead` in `vite.config.ts`), and the build leaves out what the
+  app does not use of three.js (`leanThree` there).
 - Heavy work runs in workers that can be canceled, and pictures, GIFs and videos have a size limit.
 - The physics engine and the PDF library load when someone uses them. Other later code loads ahead while the student works
   ([Lost connection](classroom-return-ux.md#lost-connection-and-new-releases)).

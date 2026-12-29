@@ -1,8 +1,7 @@
-import React, { useEffect, useRef } from "react";
+import React, { useImperativeHandle, useLayoutEffect, useRef } from "react";
 import type { Point } from "../../../types";
 import type { FoundryOverlaySize } from "../../../utils/foundryCamera";
-import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
-import { subscribeCadencedPlaybackSampler } from "../../../runtime/playback/cadencedPlaybackSampler";
+import type { FoundryPhysicsOverlay } from "../../../utils/physicsSession";
 import { ACTION_COLORS, HINGE_COLORS, PATH_COLORS } from "../../../utils/sceneColors";
 import { FOUNDRY_HINGE_HANDLE, nearestFoundryHandle } from "./foundryHandleGesture";
 import { pressTargetRadius } from "../../../runtime/interactions/touchInput";
@@ -12,51 +11,66 @@ export type FoundryParamHandleId = "M" | "A" | "B" | "C" | "D";
 export type FoundryParamHandle = {
   id: FoundryParamHandleId;
   label: string;
-  point: Point;
   draggable: boolean;
   z: number;
   screen: Point;
 };
 
-export type FoundryOverlayPlaybackFrame = {
-  projectedPlayhead?: Point;
-  projectedVelocityTip?: Point;
-  projectedForceTip?: Point;
-  projectedFrictionTip?: Point;
-  projectedDriveOrigin?: Point;
-  projectedDriveTip?: Point;
-  playheadSource: string;
-  velocityRaw: Point;
-  forceRaw: Point;
-  velocityMagnitude: number;
-  forceMagnitude: number;
-  frictionMagnitude: number;
-  constraintError: number;
-  physicsRule: string;
+type FoundryArrow = { from: Point; to: Point };
+
+/** Where everything on the overlay is at one moment. An arrow is there only while its layer is on. */
+export type FoundryOverlayFrame = {
+  handles: FoundryParamHandle[];
+  playhead?: Point;
+  push?: FoundryArrow;
+  turn?: FoundryArrow;
+  rub?: FoundryArrow;
+  speed?: FoundryArrow;
 };
+
+/**
+ * Puts the elements of the overlay where a frame has them. Only this writes a place: React makes the
+ * elements, and playback moves them in the same frame as the parts under them.
+ */
+export const drawFoundryOverlay = (
+  overlay: Pick<HTMLElement, "querySelectorAll">,
+  frame: FoundryOverlayFrame,
+) => {
+  const places: Record<string, Point | undefined> = {
+    playhead: frame.playhead,
+    push: frame.push?.to,
+    turn: frame.turn?.to,
+    rub: frame.rub?.to,
+    speed: frame.speed?.to,
+  };
+  for (const handle of frame.handles) places[handle.id] = handle.screen;
+  overlay.querySelectorAll<SVGElement>("[data-at]").forEach((node) => {
+    const place = places[node.dataset.at!];
+    if (place) node.style.transform = `translate(${place.x}px, ${place.y}px)`;
+  });
+  overlay.querySelectorAll<SVGLineElement>("[data-arrow]").forEach((line) => {
+    const arrow = frame[line.dataset.arrow as "push" | "turn" | "rub" | "speed"];
+    if (!arrow) return;
+    line.setAttribute("x1", String(arrow.from.x));
+    line.setAttribute("y1", String(arrow.from.y));
+    line.setAttribute("x2", String(arrow.to.x));
+    line.setAttribute("y2", String(arrow.to.y));
+  });
+};
+
+/** A mark with a small box of its own. Playback moves it like a picture, without a new layout or paint. */
+const Mark = (props: React.SVGProps<SVGSVGElement> & { "data-at": string }) => (
+  <svg className="foundry-mark" {...props} />
+);
 
 type FoundryOverlayLayerProps = {
   foundryProjectionSize: FoundryOverlaySize;
   showForces: boolean;
   showVelocity: boolean;
   isPickingAnchor: boolean;
-  projectedPlayhead?: Point;
-  projectedVelocityTip?: Point;
-  projectedForceTip?: Point;
-  projectedFrictionTip?: Point;
-  projectedDriveOrigin?: Point;
-  projectedDriveTip?: Point;
+  frame: FoundryOverlayFrame;
+  physics: FoundryPhysicsOverlay;
   projectedAnchorMarker?: Point;
-  playheadSource: string;
-  velocityRaw: Point;
-  forceRaw: Point;
-  velocityMagnitude: number;
-  forceMagnitude: number;
-  frictionMagnitude: number;
-  constraintError: number;
-  physicsRule: string;
-  foundryParamHandles: FoundryParamHandle[];
-  foundryParamHandleZSummary: string;
   hasManualAnchor: boolean;
   landingBoardLabel: string;
   onParamPointerDown: (
@@ -64,11 +78,9 @@ type FoundryOverlayLayerProps = {
   ) => React.PointerEventHandler<SVGCircleElement>;
   onParamPointerMove: React.PointerEventHandler<SVGCircleElement>;
   onParamPointerUp: React.PointerEventHandler<SVGCircleElement>;
-  playback?: {
-    clock: PlaybackClock;
-    sample: (phase: number) => FoundryOverlayPlaybackFrame | undefined;
-    minFrameIntervalMs?: number;
-  };
+  /** Playback and a handle drag draw their frames through this, without a render. */
+  drawRef: React.Ref<(frame: FoundryOverlayFrame) => void>;
+  moving: boolean;
 };
 
 export const FoundryOverlayLayer = ({
@@ -76,154 +88,36 @@ export const FoundryOverlayLayer = ({
   showForces,
   showVelocity,
   isPickingAnchor,
-  projectedPlayhead,
-  projectedVelocityTip,
-  projectedForceTip,
-  projectedFrictionTip,
-  projectedDriveOrigin,
-  projectedDriveTip,
+  frame,
+  physics,
   projectedAnchorMarker,
-  playheadSource,
-  velocityRaw,
-  forceRaw,
-  velocityMagnitude,
-  forceMagnitude,
-  frictionMagnitude,
-  constraintError,
-  physicsRule,
-  foundryParamHandles,
-  foundryParamHandleZSummary,
   hasManualAnchor,
   landingBoardLabel,
   onParamPointerDown,
   onParamPointerMove,
   onParamPointerUp,
-  playback,
+  drawRef,
+  moving,
 }: FoundryOverlayLayerProps) => {
-  const overlayRef = useRef<SVGSVGElement>(null);
-  const playbackSampleRef = useRef(playback?.sample);
-  playbackSampleRef.current = playback?.sample;
-  const playbackClock = playback?.clock;
-  const playbackMinFrameIntervalMs = playback?.minFrameIntervalMs ?? 0;
-
-  useEffect(() => {
-    if (!playbackClock) return;
-    const setAttribute = (node: Element | null, name: string, value: string) => {
-      node?.setAttribute(name, value);
-    };
-    const setPoint = (
-      node: Element | null,
-      xName: string,
-      yName: string,
-      point?: Point,
-    ) => {
-      if (!point) return;
-      setAttribute(node, xName, String(point.x));
-      setAttribute(node, yName, String(point.y));
-    };
-    const apply = (frame: FoundryOverlayPlaybackFrame) => {
-      const svg = overlayRef.current;
-      if (!svg) return;
-      const playhead = svg.querySelector('[data-testid="foundry-playhead"]');
-      const forces = svg.querySelector('[data-testid="foundry-forces-overlay"]');
-      const velocity = svg.querySelector('[data-testid="foundry-velocity-overlay"]');
-      setPoint(playhead, "cx", "cy", frame.projectedPlayhead);
-      setPoint(
-        svg.querySelector('[data-testid="foundry-force-vector"]'),
-        "x1",
-        "y1",
-        frame.projectedPlayhead,
-      );
-      setPoint(
-        svg.querySelector('[data-testid="foundry-force-vector"]'),
-        "x2",
-        "y2",
-        frame.projectedForceTip,
-      );
-      setPoint(
-        svg.querySelector('[data-testid="foundry-drive-force-vector"]'),
-        "x1",
-        "y1",
-        frame.projectedDriveOrigin,
-      );
-      setPoint(
-        svg.querySelector('[data-testid="foundry-drive-force-vector"]'),
-        "x2",
-        "y2",
-        frame.projectedDriveTip,
-      );
-      setPoint(
-        svg.querySelector('[data-testid="foundry-friction-vector"]'),
-        "x1",
-        "y1",
-        frame.projectedPlayhead,
-      );
-      setPoint(
-        svg.querySelector('[data-testid="foundry-friction-vector"]'),
-        "x2",
-        "y2",
-        frame.projectedFrictionTip,
-      );
-      setPoint(
-        svg.querySelector('[data-testid="foundry-velocity-vector"]'),
-        "x1",
-        "y1",
-        frame.projectedPlayhead,
-      );
-      setPoint(
-        svg.querySelector('[data-testid="foundry-velocity-vector"]'),
-        "x2",
-        "y2",
-        frame.projectedVelocityTip,
-      );
-      setAttribute(forces, "data-origin-source", frame.playheadSource);
-      setAttribute(forces, "data-physics-rule", frame.physicsRule);
-      setAttribute(forces, "data-fx", frame.forceRaw.x.toFixed(3));
-      setAttribute(forces, "data-fy", frame.forceRaw.y.toFixed(3));
-      setAttribute(forces, "data-force-magnitude", frame.forceMagnitude.toFixed(3));
-      setAttribute(forces, "data-friction-magnitude", frame.frictionMagnitude.toFixed(3));
-      setAttribute(forces, "data-constraint-error", frame.constraintError.toFixed(3));
-      setAttribute(velocity, "data-origin-source", frame.playheadSource);
-      setAttribute(velocity, "data-vx", frame.velocityRaw.x.toFixed(3));
-      setAttribute(velocity, "data-vy", frame.velocityRaw.y.toFixed(3));
-      setAttribute(velocity, "data-speed", frame.velocityMagnitude.toFixed(3));
-      const forceText = forces?.querySelectorAll("text") ?? [];
-      if (forceText[0]) {
-        forceText[0].setAttribute("x", String((frame.projectedForceTip?.x ?? 0) + 5));
-        forceText[0].setAttribute("y", String((frame.projectedForceTip?.y ?? 0) - 3));
-      }
-      if (forceText[1]) {
-        forceText[1].setAttribute("x", String((frame.projectedDriveTip?.x ?? 0) + 5));
-        forceText[1].setAttribute("y", String((frame.projectedDriveTip?.y ?? 0) + 9));
-      }
-      if (forceText[2]) {
-        forceText[2].setAttribute("x", String((frame.projectedFrictionTip?.x ?? 0) + 5));
-        forceText[2].setAttribute("y", String((frame.projectedFrictionTip?.y ?? 0) + 9));
-      }
-      const velocityText = velocity?.querySelector("text");
-      if (velocityText) {
-        velocityText.setAttribute("x", String((frame.projectedVelocityTip?.x ?? 0) + 5));
-        velocityText.setAttribute("y", String((frame.projectedVelocityTip?.y ?? 0) - 3));
-      }
-    };
-    return subscribeCadencedPlaybackSampler({
-      clock: playbackClock,
-      sample: (phase) => playbackSampleRef.current?.(phase),
-      minFrameIntervalMs: playbackMinFrameIntervalMs,
-      sampleInitial: false,
-      apply,
-    });
-  }, [playbackClock, playbackMinFrameIntervalMs]);
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const handlesOnScreen = useRef(frame.handles);
+  const draw = (next: FoundryOverlayFrame) => {
+    handlesOnScreen.current = next.handles;
+    if (overlayRef.current) drawFoundryOverlay(overlayRef.current, next);
+  };
+  useImperativeHandle(drawRef, () => draw, []);
+  useLayoutEffect(() => draw(frame));
 
   const pressNearestParamHandle: React.PointerEventHandler<SVGCircleElement> = (event) => {
-    const matrix = event.currentTarget.ownerSVGElement?.getScreenCTM();
-    const pointer = matrix
-      ? new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse())
-      : undefined;
+    const box = overlayRef.current?.getBoundingClientRect();
+    const pointer = box && {
+      x: (event.clientX - box.left) * (foundryProjectionSize.width / box.width),
+      y: (event.clientY - box.top) * (foundryProjectionSize.height / box.height),
+    };
     const pressed = event.currentTarget.dataset.paramHandle ?? event.currentTarget.dataset.paramHit;
     const hitRadius = pressTargetRadius(event.pointerType, FOUNDRY_HINGE_HANDLE.haloRadius);
-    const handleId = (pointer && nearestFoundryHandle(foundryParamHandles, pointer, hitRadius))
-      ?? foundryParamHandles.find((handle) => handle.draggable && handle.id === pressed)?.id;
+    const handleId = (pointer && nearestFoundryHandle(handlesOnScreen.current, pointer, hitRadius))
+      ?? handlesOnScreen.current.find((handle) => handle.draggable && handle.id === pressed)?.id;
     if (handleId) onParamPointerDown(handleId)(event);
   };
   const draggableHandleEvents = {
@@ -234,117 +128,101 @@ export const FoundryOverlayLayer = ({
     onLostPointerCapture: onParamPointerUp,
   };
 
+  const viewBox = `0 0 ${foundryProjectionSize.width} ${foundryProjectionSize.height}`;
   return (
+  <div ref={overlayRef} className={`foundry-preview-overlay ${moving ? "is-moving" : ""}`}>
   <svg
-    ref={overlayRef}
     data-testid="foundry-preview-overlay"
-    viewBox={`0 0 ${foundryProjectionSize.width} ${foundryProjectionSize.height}`}
+    viewBox={viewBox}
     className="foundry-preview-overlay"
     aria-label="Foundry physical joint overlay"
     data-projection-aspect={(
       foundryProjectionSize.width / Math.max(1, foundryProjectionSize.height)
     ).toFixed(3)}
   >
-    {showForces &&
-      projectedPlayhead &&
-      projectedForceTip &&
-      projectedDriveOrigin &&
-      projectedDriveTip && (
-        <g
-          data-testid="foundry-forces-overlay"
-          className="physics-vector physics-force"
-          data-projection="three-camera"
-          data-origin-source={playheadSource}
-          data-physics-rule={physicsRule}
-          data-fx={forceRaw.x.toFixed(3)}
-          data-fy={forceRaw.y.toFixed(3)}
-          data-force-magnitude={forceMagnitude.toFixed(3)}
-          data-friction-magnitude={frictionMagnitude.toFixed(3)}
-          data-constraint-error={constraintError.toFixed(3)}
-          stroke="#ef4444"
-          strokeWidth="3"
-          strokeLinecap="round"
-        >
-          <defs>
-            <marker
-              id="foundry-arrow-force-overlay"
-              markerWidth="7"
-              markerHeight="7"
-              refX="6"
-              refY="3.5"
-              orient="auto"
-              markerUnits="strokeWidth"
-            >
-              <path d="M 0 0 L 7 3.5 L 0 7 z" fill="#ef4444" />
-            </marker>
-          </defs>
-          <defs>
-            <marker
-              id="foundry-arrow-friction-overlay"
-              markerWidth="7"
-              markerHeight="7"
-              refX="6"
-              refY="3.5"
-              orient="auto"
-              markerUnits="strokeWidth"
-            >
-              <path d="M 0 0 L 7 3.5 L 0 7 z" fill="#f59e0b" />
-            </marker>
-          </defs>
+    {showForces && frame.push && frame.turn && (
+      <g
+        data-testid="foundry-forces-overlay"
+        className="physics-vector physics-force"
+        data-projection="three-camera"
+        data-origin-source={physics.playheadSource}
+        data-physics-rule={physics.rule}
+        data-fx={physics.forceRaw.x.toFixed(3)}
+        data-fy={physics.forceRaw.y.toFixed(3)}
+        data-force-magnitude={physics.forceMagnitude.toFixed(3)}
+        data-friction-magnitude={physics.frictionMagnitude.toFixed(3)}
+        data-constraint-error={physics.constraintError.toFixed(3)}
+        stroke="#ef4444"
+        strokeWidth="3"
+        strokeLinecap="round"
+      >
+        <defs>
+          <marker
+            id="foundry-arrow-force-overlay"
+            markerWidth="7"
+            markerHeight="7"
+            refX="6"
+            refY="3.5"
+            orient="auto"
+            markerUnits="strokeWidth"
+          >
+            <path d="M 0 0 L 7 3.5 L 0 7 z" fill="#ef4444" />
+          </marker>
+        </defs>
+        <defs>
+          <marker
+            id="foundry-arrow-friction-overlay"
+            markerWidth="7"
+            markerHeight="7"
+            refX="6"
+            refY="3.5"
+            orient="auto"
+            markerUnits="strokeWidth"
+          >
+            <path d="M 0 0 L 7 3.5 L 0 7 z" fill="#f59e0b" />
+          </marker>
+        </defs>
+        <line
+          data-testid="foundry-force-vector"
+          data-arrow="push"
+          markerEnd="url(#foundry-arrow-force-overlay)"
+        />
+        <line
+          data-testid="foundry-drive-force-vector"
+          data-arrow="turn"
+          opacity="0.68"
+          markerEnd="url(#foundry-arrow-force-overlay)"
+        />
+        {frame.rub && (
           <line
-            data-testid="foundry-force-vector"
-            x1={projectedPlayhead.x}
-            y1={projectedPlayhead.y}
-            x2={projectedForceTip.x}
-            y2={projectedForceTip.y}
-            markerEnd="url(#foundry-arrow-force-overlay)"
+            data-testid="foundry-friction-vector"
+            data-arrow="rub"
+            stroke="#f59e0b"
+            markerEnd="url(#foundry-arrow-friction-overlay)"
           />
-          <line
-            data-testid="foundry-drive-force-vector"
-            x1={projectedDriveOrigin.x}
-            y1={projectedDriveOrigin.y}
-            x2={projectedDriveTip.x}
-            y2={projectedDriveTip.y}
-            opacity="0.68"
-            markerEnd="url(#foundry-arrow-force-overlay)"
-          />
-          {projectedFrictionTip && (
-            <line
-              data-testid="foundry-friction-vector"
-              x1={projectedPlayhead.x}
-              y1={projectedPlayhead.y}
-              x2={projectedFrictionTip.x}
-              y2={projectedFrictionTip.y}
-              stroke="#f59e0b"
-              markerEnd="url(#foundry-arrow-friction-overlay)"
-            />
-          )}
-          <text x={projectedForceTip.x + 5} y={projectedForceTip.y - 3}>
-            Push
+        )}
+        <text data-at="push" x="5" y="-3">
+          Push
+        </text>
+        <text data-at="turn" x="5" y="9">
+          Turn
+        </text>
+        {frame.rub && (
+          <text data-at="rub" x="5" y="9" fill="#92400e">
+            Rub
           </text>
-          <text x={projectedDriveTip.x + 5} y={projectedDriveTip.y + 9}>
-            Turn
-          </text>
-          {projectedFrictionTip && (
-            <text
-              x={projectedFrictionTip.x + 5}
-              y={projectedFrictionTip.y + 9}
-              fill="#92400e"
-            >
-              Rub
-            </text>
-          )}
-        </g>
-      )}
-    {showVelocity && projectedPlayhead && projectedVelocityTip && (
+        )}
+      </g>
+    )}
+    {showVelocity && frame.speed && (
       <g
         data-testid="foundry-velocity-overlay"
         className="physics-vector physics-velocity"
         data-projection="three-camera"
-        data-origin-source={playheadSource}
-        data-vx={velocityRaw.x.toFixed(3)}
-        data-vy={velocityRaw.y.toFixed(3)}
-        data-speed={velocityMagnitude.toFixed(3)}
+        data-origin-source={physics.playheadSource}
+        data-vx={physics.velocityRaw.x.toFixed(3)}
+        data-vy={physics.velocityRaw.y.toFixed(3)}
+        data-speed={physics.velocityMagnitude.toFixed(3)}
         stroke="#10b981"
         strokeWidth="4"
         strokeLinecap="round"
@@ -364,58 +242,53 @@ export const FoundryOverlayLayer = ({
         </defs>
         <line
           data-testid="foundry-velocity-vector"
-          x1={projectedPlayhead.x}
-          y1={projectedPlayhead.y}
-          x2={projectedVelocityTip.x}
-          y2={projectedVelocityTip.y}
+          data-arrow="speed"
           markerEnd="url(#foundry-arrow-velocity-overlay)"
         />
-        <text x={projectedVelocityTip.x + 5} y={projectedVelocityTip.y - 3}>
+        <text data-at="speed" x="5" y="-3">
           Speed
         </text>
       </g>
     )}
-    {projectedPlayhead && (
-      <circle
-        data-testid="foundry-playhead"
-        data-projection="three-camera"
-        data-origin-source={playheadSource}
-        cx={projectedPlayhead.x}
-        cy={projectedPlayhead.y}
-        r="7"
-        fill={PATH_COLORS.core}
-        stroke="white"
-        strokeWidth="3"
-      />
+  </svg>
+    {frame.playhead && (
+      <Mark data-at="playhead">
+        <circle
+          data-testid="foundry-playhead"
+          data-projection="three-camera"
+          data-origin-source={physics.playheadSource}
+          r="7"
+          fill={PATH_COLORS.core}
+          stroke="white"
+          strokeWidth="3"
+        />
+      </Mark>
     )}
-    {foundryParamHandles.length > 0 && (
-      <g
+    {frame.handles.length > 0 && (
+      <div
         data-testid="foundry-param-handles"
         data-handle-contract="move-anchor-plus-shape-handles"
-        data-handle-ids={foundryParamHandles.map((handle) => handle.id).join(",")}
+        data-handle-ids={frame.handles.map((handle) => handle.id).join(",")}
         data-projection="three-camera"
         data-handle-z-contract="board-pivots-bottom-floating-top"
-        data-handle-z-map={foundryParamHandleZSummary}
+        data-handle-z-map={frame.handles.map((handle) => `${handle.id}:${handle.z.toFixed(2)}`).join(",")}
       >
         {/* Every halo sits under every core, so no halo hides a neighbor's hinge. */}
-        <g aria-hidden="true">
-          {foundryParamHandles.filter((handle) => handle.draggable).map((handle) => (
+        {frame.handles.filter((handle) => handle.draggable).map((handle) => (
+          <Mark key={`${handle.id} halo`} data-at={handle.id} aria-hidden="true">
             <circle
-              key={handle.id}
               className="foundry-param-hit"
               data-param-hit={handle.id}
-              cx={handle.screen.x}
-              cy={handle.screen.y}
               r={FOUNDRY_HINGE_HANDLE.haloRadius}
               fill={HINGE_COLORS.halo}
               {...draggableHandleEvents}
             />
-          ))}
-        </g>
-        {foundryParamHandles.map((handle) => (
-          <g
+          </Mark>
+        ))}
+        {frame.handles.map((handle) => (
+          <Mark
             key={handle.id}
-            transform={`translate(${handle.screen.x} ${handle.screen.y})`}
+            data-at={handle.id}
             data-testid={`foundry-param-handle-group-${handle.id}`}
           >
             <circle
@@ -434,11 +307,12 @@ export const FoundryOverlayLayer = ({
             <text className="foundry-param-label" x="14" y="-12">
               {handle.id}
             </text>
-          </g>
+          </Mark>
         ))}
-      </g>
+      </div>
     )}
     {(isPickingAnchor || hasManualAnchor) && projectedAnchorMarker && (
+      <svg viewBox={viewBox} className="foundry-preview-overlay">
       <g
         data-testid="foundry-anchor-marker"
         data-projection="three-camera"
@@ -455,7 +329,8 @@ export const FoundryOverlayLayer = ({
           {landingBoardLabel}
         </text>
       </g>
+      </svg>
     )}
-  </svg>
+  </div>
   );
 };

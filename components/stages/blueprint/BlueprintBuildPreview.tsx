@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from 'react';
+import { useCallback } from 'react';
 import type { BuildPlanMechanismV1, BuildPlanV1 } from '../../../utils/buildPlan';
 import type { ProjectState } from '../../../types';
 import { buildPlanPreviewFrame } from '../../../utils/buildPlanPreviewFrame';
@@ -8,27 +8,27 @@ import { BlueprintPieceArtwork } from './BlueprintPieceArtwork';
 const pointList = (points: Array<{ x: number; y: number }>) =>
   points.map(point => `${point.x},${-point.y}`).join(' ');
 
+/** A circle as part of a path. */
+const circlePath = (x: number, y: number, radius: number) =>
+  `M${x - radius} ${y}a${radius} ${radius} 0 1 0 ${2 * radius} 0a${radius} ${radius} 0 1 0 ${-2 * radius} 0z`;
+
 /** Pivot letters stay at least this many screen pixels tall however small the drawing is shown. */
 const MIN_LABEL_PX = 13;
 const BASE_LABEL_MM = 7;
 
-/** Screen pixels per drawing millimetre for an SVG drawn with preserveAspectRatio "meet". */
-const useSvgPixelsPerUnit = (frameWidth: number, frameHeight: number) => {
-  const [svg, setSvg] = useState<SVGSVGElement | null>(null);
-  const [pixelsPerUnit, setPixelsPerUnit] = useState(1);
-  useLayoutEffect(() => {
-    if (!svg) return;
-    const measure = () => {
-      const { width, height } = svg.getBoundingClientRect();
-      if (width > 0 && height > 0) setPixelsPerUnit(Math.min(width / frameWidth, height / frameHeight));
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(svg);
-    return () => observer.disconnect();
-  }, [svg, frameWidth, frameHeight]);
-  return [setSvg, pixelsPerUnit] as const;
-};
+/**
+ * Sets the size of the pivot letters for an SVG drawn with preserveAspectRatio "meet". The browser says how large the
+ * drawing is once it has laid it out for the screen, so nothing is laid out or rendered twice.
+ */
+const useReadableLabels = (frameWidth: number, frameHeight: number) => useCallback((svg: SVGSVGElement | null) => {
+  if (!svg) return;
+  const observer = new ResizeObserver(([{ contentRect: { width, height } }]) => {
+    const pixelsPerMm = Math.min(width / frameWidth, height / frameHeight);
+    if (pixelsPerMm > 0) svg.style.setProperty('--blueprint-label', `${Math.max(BASE_LABEL_MM, MIN_LABEL_PX / pixelsPerMm)}px`);
+  });
+  observer.observe(svg);
+  return () => observer.disconnect();
+}, [frameWidth, frameHeight]);
 
 export const BlueprintBuildPreview = ({
   buildPlan,
@@ -43,11 +43,13 @@ export const BlueprintBuildPreview = ({
 }) => {
   const mechanism = selectedMechanism ?? buildPlan.mechanisms[0];
   const frame = buildPlanPreviewFrame(buildPlan, mechanism);
-  const [svgRef, pixelsPerUnit] = useSvgPixelsPerUnit(frame.width, frame.height);
+  const svgRef = useReadableLabels(frame.width, frame.height);
   if (!mechanism && !buildPlan.character.parts.length && !buildPlan.objects.parts.length) return <div className="blueprint-empty-state">Draw a piece.</div>;
-  const boardSize = buildPlan.profile.boardCells * buildPlan.profile.gridPitchMm;
+  const { boardCells, gridPitchMm, holeDiameterMm } = buildPlan.profile;
+  const holeAt = (cell: number) => (cell - (boardCells - 1) / 2) * gridPitchMm;
+  const cells = Array.from({ length: boardCells }, (_, cell) => cell);
+  const boardSize = boardCells * gridPitchMm;
   const half = boardSize / 2;
-  const labelMm = Math.max(BASE_LABEL_MM, MIN_LABEL_PX / pixelsPerUnit);
   const motions = buildPlan.motions.filter(motion => !mechanism || motion.mechanismRefs.includes(mechanism.ref));
   // The build-plan label carries the internal mechanism id for exports; students see the mechanism name.
   const drawingName = mechanism ? mechanismTypeLabel(mechanism.recipe.type) : 'Painted pieces';
@@ -77,28 +79,20 @@ export const BlueprintBuildPreview = ({
         </defs>
         <rect x={-half} y={-half} width={boardSize} height={boardSize} className="blueprint-board-fill" />
         <rect x={-half} y={-half} width={boardSize} height={boardSize} className="blueprint-grid-fill" />
-        {Array.from({ length: buildPlan.profile.boardCells }, (_, column) =>
-          Array.from({ length: buildPlan.profile.boardCells }, (_, row) => {
-            const x = (column - (buildPlan.profile.boardCells - 1) / 2) * buildPlan.profile.gridPitchMm;
-            const y = -((buildPlan.profile.boardCells - 1) / 2 - row) * buildPlan.profile.gridPitchMm;
-            return <circle key={`${column}-${row}`} cx={x} cy={y} r={buildPlan.profile.holeDiameterMm / 2} className="blueprint-board-hole" />;
-          }),
-        )}
-        {buildPlan.character.parts.map(part => project.parts[part.sourcePartId] && <BlueprintPieceArtwork key={part.ref} piece={part} owner={project.parts[part.sourcePartId]} character={buildPlan.character} holeDiameterMm={buildPlan.profile.holeDiameterMm} />)}
-        {buildPlan.objects.parts.map(part => project.sceneObjects[part.sourceSceneObjectId] && <BlueprintPieceArtwork key={part.ref} piece={part} owner={project.sceneObjects[part.sourceSceneObjectId]} character={buildPlan.character} holeDiameterMm={buildPlan.profile.holeDiameterMm} />)}
+        <path
+          className="blueprint-board-hole"
+          d={cells.flatMap(column => cells.map(row => circlePath(holeAt(column), holeAt(row), holeDiameterMm / 2))).join('')}
+        />
+        {buildPlan.character.parts.map(part => project.parts[part.sourcePartId] && <BlueprintPieceArtwork key={part.ref} piece={part} owner={project.parts[part.sourcePartId]} character={buildPlan.character} holeDiameterMm={holeDiameterMm} />)}
+        {buildPlan.objects.parts.map(part => project.sceneObjects[part.sourceSceneObjectId] && <BlueprintPieceArtwork key={part.ref} piece={part} owner={project.sceneObjects[part.sourceSceneObjectId]} character={buildPlan.character} holeDiameterMm={holeDiameterMm} />)}
         {motions.map(motion => <polyline key={motion.ref} points={pointList(motion.pointsMm)} className="blueprint-motion-line" />)}
         {mechanism?.geometry.outlines.map(outline => (
           <polygon key={outline.id} points={pointList(outline.pointsMm)} className={`blueprint-physical-outline blueprint-${outline.kind}`} />
         ))}
         {mechanism?.geometry.points.map(point => (
           <g key={point.id} transform={`translate(${point.xMm} ${-point.yMm})`}>
-            <circle r={buildPlan.profile.holeDiameterMm / 2} className="blueprint-pivot-hole" />
-            <text
-              x={labelMm * 4 / BASE_LABEL_MM}
-              y={-labelMm * 4 / BASE_LABEL_MM}
-              className="blueprint-point-label"
-              style={{ fontSize: labelMm, strokeWidth: labelMm * 2 / BASE_LABEL_MM }}
-            >
+            <circle r={holeDiameterMm / 2} className="blueprint-pivot-hole" />
+            <text x={`${4 / BASE_LABEL_MM}em`} y={`${-4 / BASE_LABEL_MM}em`} className="blueprint-point-label">
               {point.label}
             </text>
           </g>

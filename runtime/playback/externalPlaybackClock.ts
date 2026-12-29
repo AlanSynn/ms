@@ -28,6 +28,8 @@ export type PlaybackClock = {
   }) => void;
   stop: () => void;
   isRunning: () => boolean;
+  /** Tells at once whether the clock runs, and again whenever that changes. */
+  subscribeRunning: (listener: (running: boolean) => void) => () => void;
 };
 
 const TWO_PI = Math.PI * 2;
@@ -66,6 +68,7 @@ export const createPlaybackClock = (
   const phaseRef = { current: 0 };
   const timelineMsRef = { current: 0 };
   const listeners = new Set<(frame: PlaybackClockFrame) => void>();
+  const runningListeners = new Set<(running: boolean) => void>();
   let frameHandle: number | null = null;
   let running = false;
   let lastTime = 0;
@@ -83,6 +86,12 @@ export const createPlaybackClock = (
     } satisfies PlaybackClockFrame;
     onFrame?.(frame);
     listeners.forEach((listener) => listener(frame));
+  };
+
+  const setRunning = (next: boolean) => {
+    if (running === next) return;
+    running = next;
+    runningListeners.forEach((listener) => listener(running));
   };
 
   const tick = (time: number) => {
@@ -139,17 +148,22 @@ export const createPlaybackClock = (
       }
       advancePhase = nextAdvancePhase;
       onFrame = nextOnFrame;
-      running = true;
       lastTime = scheduler.now();
       frameHandle = scheduler.requestFrame(tick);
+      setRunning(true);
     },
     stop: () => {
-      running = false;
       if (frameHandle !== null) scheduler.cancelFrame(frameHandle);
       frameHandle = null;
       onFrame = undefined;
+      setRunning(false);
     },
     isRunning: () => running,
+    subscribeRunning: (listener) => {
+      runningListeners.add(listener);
+      listener(running);
+      return () => runningListeners.delete(listener);
+    },
   };
 };
 

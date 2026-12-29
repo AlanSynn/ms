@@ -4,6 +4,7 @@ import { Buffer } from 'node:buffer';
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import { PDFDocument } from 'pdf-lib';
 import { CLASSROOM_LESSONS, createLessonProject, serializeProject } from '../../utils/project';
 import { serializeProjectCompact } from '../../utils/projectSerialization';
 import { ENABLED_MECHANISM_TYPES, isMechanismTypeEnabled } from '../../utils/mechanismTemplates';
@@ -116,7 +117,7 @@ const trophyObjectFile = (name = 'class-trophy.svg') => ({
 });
 
 const addTrophyObject = async (page: Page, label = 'Class trophy') => {
-  await expect(page.getByTestId('character-add-scene-object')).toContainText('Add object');
+  await expect(page.getByTestId('character-add-scene-object')).toContainText('Import object');
   await page.getByTestId('scene-object-image-input').setInputFiles(trophyObjectFile());
   const inspector = page.getByTestId('scene-object-inspector');
   await expect(inspector).toContainText('class-trophy');
@@ -153,16 +154,6 @@ const waitForThreeSceneObjectTarget = async (locator: Locator, objectId: string)
     target = targets.find(item => item.id === objectId && item.visible);
     return target?.id ?? '';
   }, { message: `3D screen target is available for ${objectId}` }).toBe(objectId);
-  return target!;
-};
-
-const waitForThreeMechanismTarget = async (locator: Locator, mechanismId: string) => {
-  let target: ThreeScreenTarget | undefined;
-  await expect.poll(async () => {
-    const targets = await readThreeScreenTargets(locator, 'data-three-mechanism-screen-targets');
-    target = targets.find(item => item.id === mechanismId && item.visible);
-    return target?.id ?? '';
-  }, { message: `3D screen target is available for mechanism ${mechanismId}` }).toBe(mechanismId);
   return target!;
 };
 
@@ -581,7 +572,7 @@ test('Character tab owns separate scene objects and later tabs only render them'
   await expect(pathPuppet).toHaveAttribute('data-scene-object-count', '1');
   await expect(pathPuppet).toHaveAttribute('data-three-scene-prop-count', '1');
   await expect(pathPuppet).toHaveAttribute('data-three-selected-path-id', sceneObjectPathId);
-  await expect(page.getByRole('button', { name: 'Add object', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Import object', exact: true })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Mechanism Design', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Mechanism Design' })).toBeVisible();
@@ -600,9 +591,10 @@ test('Character tab owns separate scene objects and later tabs only render them'
   await expect(designPuppet).toHaveAttribute('data-selected-scene-object-id', '');
   const objectCanvasBox = await objectDesignPreview.locator('canvas.foundry-three-canvas').boundingBox();
   expect(objectCanvasBox, 'design Foundry canvas supports object picking').toBeTruthy();
+  // The trophy stands up and left of the middle.
   const designClick = {
-    x: objectCanvasBox!.x + objectCanvasBox!.width * 0.5,
-    y: objectCanvasBox!.y + objectCanvasBox!.height * 0.5,
+    x: objectCanvasBox!.x + objectCanvasBox!.width * 0.385,
+    y: objectCanvasBox!.y + objectCanvasBox!.height * 0.38,
   };
   await page.mouse.click(designClick.x, designClick.y);
   await expect(designPuppet).toHaveAttribute('data-selected-scene-object-id', sceneObjectId);
@@ -613,12 +605,12 @@ test('Character tab owns separate scene objects and later tabs only render them'
   await page.mouse.move(designClick.x + 70, designClick.y + 4, { steps: 5 });
   await page.mouse.up();
   await expect.poll(async () => await designFoundryRig.getAttribute('data-camera-yaw'), { message: 'Design context selection layer routes orbit drags to the Foundry camera' }).not.toBe(yawBefore);
-  await expect(page.getByRole('button', { name: 'Add object', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Import object', exact: true })).toHaveCount(0);
   await expect(page.getByTestId('scene-object-inspector')).toHaveCount(0);
   for (const stageName of ['Foundry', 'Blueprint', 'Assembly']) {
     await clickStage(page, stageName);
     await expect(page.getByTestId('character-add-scene-object')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Add object', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Import object', exact: true })).toHaveCount(0);
     await expect(page.getByTestId('scene-object-inspector')).toHaveCount(0);
   }
 
@@ -727,8 +719,6 @@ test('Getting Started guided project opens a real editable lesson', async ({ pag
   await expect(makeItYours).not.toContainText('Build four-bar');
   await expect(makeItYours).not.toContainText('Crank turns -> rocker swings');
   await expect(page.getByTestId('classroom-checklist')).toHaveCount(0);
-  await expect(page.getByTestId('character-three-puppet-state')).toHaveAttribute('data-three-mechanism-count', '0');
-  await expect(page.getByTestId('character-three-puppet-toggle-mechanisms')).toHaveCount(0);
   await expect(page.getByTestId('status-bar')).toContainText('Make a hand wave ready');
   await clickStage(page, 'Foundry');
   const foundryInspector = page.getByTestId('stage-right-inspector');
@@ -776,7 +766,8 @@ test('classroom assessment slug and mechanism example video work end-to-end', as
   const consoleErrors: string[] = [];
   page.on('pageerror', error => pageErrors.push(error.message));
   page.on('console', msg => {
-    if (msg.type() === 'error') consoleErrors.push(msg.text());
+    // The route below switches the browser's cache off, and this is its answer when the app looks there (runtime/arriveFirst.ts).
+    if (msg.type() === 'error' && !msg.text().includes('net::ERR_CACHE_MISS')) consoleErrors.push(msg.text());
   });
   const designModuleRequests: string[] = [];
   const classroomExampleModuleRequests: string[] = [];
@@ -849,7 +840,7 @@ test('classroom assessment slug and mechanism example video work end-to-end', as
 
   await page.getByTestId('workflow-stage-blueprint').click();
   await expect(page.getByRole('heading', { name: 'Blueprint' })).toBeVisible();
-  await page.getByRole('button', { name: 'Download Blueprint PDF', exact: true }).click();
+  await page.getByRole('button', { name: 'Download Build PDF', exact: true }).click();
   await page.getByRole('button', { name: /Assembly/i }).click();
   await expect(page.getByRole('heading', { name: 'Assembly' })).toBeVisible();
   const assemblyPrompt = page.getByTestId('assembly-guide-preview').getByTestId('classroom-assessment-prompt');
@@ -1452,8 +1443,6 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await page.mouse.up();
   await expect.poll(async () => Number(await pathPuppet.getAttribute('data-camera-yaw'))).toBeGreaterThan(yawBefore + 5);
   await expect(pathPuppet).toHaveAttribute('data-viewer-contract', 'shared-viewer3d:v1');
-  await expect(pathPuppet).toHaveAttribute('data-three-mechanism-count', '0');
-  await expect(pathPuppet).toHaveAttribute('data-three-selected-mechanism-type', '');
   await expect(pathPuppet).toHaveAttribute('data-layer-skeleton', 'shown');
   await page.getByTestId('path-three-puppet-toggle-skeleton').click();
   await expect(pathPuppet).toHaveAttribute('data-layer-skeleton', 'hidden');
@@ -1766,6 +1755,11 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await expect.poll(async () => Number(await assemblyWorkbench.getAttribute('data-progress')), { message: 'shared player animates the active assembly step' }).toBeGreaterThan(0);
   const pauseAssembly = sharedAssemblyPlayer.getByRole('button', { name: 'Pause' });
   await clickOptionalButton(pauseAssembly, 'Assembly Pause');
+  await expect.poll(() => page.getByTestId('assembly-visual-progress').evaluate(track => {
+    const { left, width } = track.getBoundingClientRect();
+    const filled = 100 * (track.firstElementChild!.getBoundingClientRect().right - left) / width;
+    return Math.abs(filled - Number(track.closest('section')!.dataset.progress));
+  }), { message: 'the progress bar stands where the step was paused' }).toBeLessThan(1);
   await sharedAssemblyPlayer.getByRole('button', { name: 'Start over' }).click();
   await expect(page.getByLabel('Assembly scrubber')).toHaveValue('0');
   await expect.poll(async () => Number(await assemblyWorkbench.getAttribute('data-progress')), { message: 'shared player start-over resets assembly progress' }).toBe(0);
@@ -2002,7 +1996,7 @@ test('animation performance: Foundry playback stays responsive without runaway T
   await expect(foundryRig).toHaveAttribute('data-physics-authority', 'motionsmith-kinematics');
   await expect(foundryRig).toHaveAttribute('data-three-static-grid-mode', 'persistent-scene-layer');
   await expect(foundryRig).toHaveAttribute('data-three-fit-bounds', 'phase-invariant-sweep');
-  await expect(foundryRig).toHaveAttribute('data-three-animation-commit-ms', '25.0');
+  await expect(foundryRig, 'playback follows a 60 Hz display').toHaveAttribute('data-three-animation-commit-ms', '16.7');
   await expect(foundryRig, 'new browsers start on the adaptive High preset').toHaveAttribute('data-render-performance-preset', 'high');
   await expect(foundryRig).toHaveAttribute('data-render-antialias', 'off');
   await expect(foundryRig).toHaveAttribute('data-repeated-geometry-policy', 'pool-and-instance');
@@ -2410,12 +2404,10 @@ test('Options parity updates the full-width settings workspace and blueprint def
   await page.getByRole('button', { name: /Path Editor/i }).click();
   await page.getByRole('button', { name: 'Draw free path', exact: true }).click();
   await expect(page.getByTestId('path-three-puppet-state')).toHaveAttribute('data-layer-grid', 'shown');
-  await expect(page.getByTestId('path-three-puppet-state')).toHaveAttribute('data-three-requested-dpr-cap', '1.00');
-  await expect(page.getByTestId('path-three-puppet-state')).toHaveAttribute('data-three-effective-dpr', '1.000');
   await expect.poll(
     () => canvasBackingPixelRatio(page.getByTestId('path-three-puppet-canvas')),
-    { message: 'adaptive High starts the shared puppet renderer at safe DPR 1' },
-  ).toBeCloseTo(1, 1);
+    { message: 'a Path picture at rest uses every pixel of a sharp screen' },
+  ).toBeCloseTo(2, 1);
   await expect(page.getByTestId('stage-project-card')).toHaveAttribute('aria-label', /25 millimeter grid/);
   await page.getByRole('button', { name: 'Drawing free path', exact: true }).click();
   await page.getByRole('button', { name: /Mechanism Design/i }).click();
@@ -2425,14 +2417,12 @@ test('Options parity updates the full-width settings workspace and blueprint def
   await expect(highPerformanceRig).toHaveAttribute('data-render-performance-preset', 'high');
   await expect(highPerformanceRig).toHaveAttribute('data-render-antialias', 'off');
   await expect(highPerformanceRig).toHaveAttribute('data-render-overlay-quality', 'full');
-  await expect(highPerformanceRig).toHaveAttribute('data-three-animation-commit-ms', '25.0');
+  await expect(highPerformanceRig).toHaveAttribute('data-three-animation-commit-ms', '16.7');
   await expect(highPerformanceRig).toHaveAttribute('data-three-pixel-ratio-cap', '2.00');
-  await expect(highPerformanceRig).toHaveAttribute('data-three-requested-dpr-cap', '1.00');
-  await expect(highPerformanceRig).toHaveAttribute('data-three-effective-dpr', '1.000');
   await expect.poll(
     () => canvasBackingPixelRatio(page.getByTestId('design-shared-foundry-preview').getByTestId('foundry-three-canvas')),
-    { message: 'adaptive High starts the shared Foundry renderer at safe DPR 1' },
-  ).toBeCloseTo(1, 1);
+    { message: 'a Foundry picture at rest uses every pixel of a sharp screen' },
+  ).toBeCloseTo(2, 1);
   await page.locator('label').filter({ hasText: 'anchor X' }).locator('input[type="number"]').fill('0');
   await page.locator('label').filter({ hasText: 'anchor X' }).locator('input[type="number"]').press('Enter');
   await page.locator('label').filter({ hasText: 'anchor Y' }).locator('input[type="number"]').fill('100');
@@ -3607,17 +3597,21 @@ test('Design Fit runs in a disposable worker without blocking its next paint', a
   await expect(fit).toHaveAttribute('data-optimizer-worker', 'on-demand');
   expect(optimizerWorkerRequests, 'Design entry starts no optimizer worker').toEqual([]);
   expect(optimizerJobRequests, 'Design starts no optimizer job before explicit Fit').toEqual([]);
-  const nextPaintMs = await fit.evaluate((button: HTMLButtonElement) =>
-    new Promise<number>((resolve) => {
+  // The page itself reads the busy state: a short fit is over before a check from outside arrives.
+  const nextPaint = await fit.evaluate((button: HTMLButtonElement) =>
+    new Promise<{ ms: number; busy: string | null }>((resolve) => {
       const started = performance.now();
       button.addEventListener('click', () => {
-        requestAnimationFrame(() => resolve(performance.now() - started));
+        requestAnimationFrame(() => resolve({
+          ms: performance.now() - started,
+          busy: button.getAttribute('aria-busy'),
+        }));
       }, { once: true });
       button.click();
     }),
   );
-  expect(nextPaintMs, 'Fit click yields a painted busy state promptly').toBeLessThan(100);
-  await expect(fit).toHaveAttribute('aria-busy', 'true');
+  expect(nextPaint.ms, 'Fit click yields a painted busy state promptly').toBeLessThan(100);
+  expect(nextPaint.busy).toBe('true');
   await expect.poll(() => optimizerJobRequests.length, {
     message: 'explicit Fit loads the heavy optimizer job in its dedicated worker',
   }).toBeGreaterThan(0);
@@ -3929,6 +3923,18 @@ test('Foundry toolbar toggles preview, forces, velocity, trail, and sensemaking'
   await expect(page.getByTestId('foundry-toolbar-state')).toContainText('playing');
   await expect(page.getByTestId('foundry-toolbar-state')).not.toBeVisible();
   await expect.poll(async () => page.getByTestId('foundry-velocity-vector').evaluate((line: SVGLineElement) => [line.getAttribute('x1'), line.getAttribute('y1'), line.getAttribute('x2'), line.getAttribute('y2')].join(',')), { message: 'live velocity vector follows the running mechanism' }).not.toBe(velocityBeforePlay);
+  const handleCenters = () => page.evaluate(() => Object.fromEntries(['B', 'C', 'D'].map((id) => {
+    const box = document.querySelector(`[data-testid="foundry-param-handle-${id}"]`)!.getBoundingClientRect();
+    return [id, { x: box.x + box.width / 2, y: box.y + box.height / 2 }];
+  })));
+  const handlesAtFirst = await handleCenters();
+  const wentFromFirst = async (id: string) => {
+    const now = await handleCenters();
+    return Math.hypot(now[id].x - handlesAtFirst[id].x, now[id].y - handlesAtFirst[id].y);
+  };
+  await expect.poll(() => wentFromFirst('B'), { message: 'the handle on the turning crank goes with it while it plays' }).toBeGreaterThan(8);
+  await expect.poll(() => wentFromFirst('C'), { message: 'the handle on the output joint goes with it while it plays' }).toBeGreaterThan(4);
+  expect(await wentFromFirst('D'), 'the handle on the fixed pivot stays').toBeLessThan(0.5);
   await page.getByRole('button', { name: 'Reset' }).click();
   await expect(page.getByTestId('foundry-toolbar-state')).toContainText('paused');
   await expect(page.getByTestId('foundry-toolbar-state')).not.toBeVisible();
@@ -3944,11 +3950,51 @@ test('Foundry toolbar toggles preview, forces, velocity, trail, and sensemaking'
   await expect(page.getByTestId('foundry-velocity-overlay')).toHaveCount(0);
 });
 
+test('The example loop moves only while it can be seen, and holds for Pause and reduced motion', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto(process.env.PLAYWRIGHT_BASE_PATH || '/');
+  await dismissStartupAnnouncement(page);
+  await openWavingArmTemplate(page);
+  await page.getByRole('button', { name: /Foundry/i }).click();
+  await page.getByRole('button', { name: 'Hint' }).click();
+  const loop = page.getByTestId('classroom-generated-loop');
+  await loop.scrollIntoViewIfNeeded();
+  const running = () => loop.evaluate((svg) =>
+    svg.getAnimations({ subtree: true }).filter((motion) => motion.playState === 'running').length);
+  const crankPlace = () => loop.locator('.mechanism-driver').evaluate((crank) => getComputedStyle(crank).transform);
+  await expect.poll(running, { message: 'the loop starts by itself' }).toBeGreaterThan(0);
+  const first = await crankPlace();
+  await expect.poll(crankPlace, { message: 'its crank turns' }).not.toBe(first);
+
+  await page.getByRole('button', { name: 'Pause example' }).click();
+  await expect.poll(running, { message: 'Pause stops every part' }).toBe(0);
+  const held = await crankPlace();
+  await page.waitForTimeout(250);
+  expect(await crankPlace(), 'a paused loop holds its picture').toBe(held);
+  await page.getByRole('button', { name: 'Play example' }).click();
+  await expect.poll(running, { message: 'Play goes on' }).toBeGreaterThan(0);
+
+  await loop.evaluate((svg) => {
+    let pane = svg.parentElement!;
+    while (getComputedStyle(pane).overflowY === 'visible' || pane.scrollHeight <= pane.clientHeight) pane = pane.parentElement!;
+    pane.scrollTop = pane.scrollHeight;
+  });
+  await expect.poll(running, { message: 'a loop out of sight costs nothing' }).toBe(0);
+  await loop.scrollIntoViewIfNeeded();
+  await expect.poll(running, { message: 'it goes on when it is seen again' }).toBeGreaterThan(0);
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(loop).toHaveAttribute('data-reduced-motion', 'true');
+  expect(await running(), 'reduced motion shows a still picture').toBe(0);
+  await expect(page.getByTestId('classroom-generated-loop-toggle')).toHaveCount(0);
+});
+
 test('Foundry defers Rapier until physics diagnostics are requested', async ({ page }) => {
-  const rapierRequests: string[] = [];
-  page.on('request', (request) => {
+  // How much the site sends each time: the import finds the file in the browser's cache (runtime/arriveFirst.ts).
+  const rapierBytes: number[] = [];
+  page.on('requestfinished', async (request) => {
     if (/\/assets\/rapier-[^/]+\.js(?:\?|$)/.test(request.url())) {
-      rapierRequests.push(request.url());
+      rapierBytes.push((await request.sizes()).responseBodySize);
     }
   });
 
@@ -3959,14 +4005,14 @@ test('Foundry defers Rapier until physics diagnostics are requested', async ({ p
 
   const rig = page.getByTestId('foundry-camera-rig');
   await expect(rig).toHaveAttribute('data-physics-kernel-runtime', 'idle');
-  expect(rapierRequests).toEqual([]);
+  expect(rapierBytes).toEqual([]);
 
   await page.getByTestId('foundry-toggle-forces').click();
   await expect(rig).toHaveAttribute('data-physics-kernel-runtime', 'ready', {
     timeout: 60_000,
   });
   await expect(rig).toHaveAttribute('data-physics-kernel-version', /\d+\.\d+\.\d+/);
-  expect(rapierRequests).toHaveLength(1);
+  await expect.poll(() => rapierBytes.filter(bytes => bytes > 0).length).toBe(1);
 });
 
 test('Every visible path-fit trigger owns and releases the shared fit worker', async ({ page, context }) => {
@@ -4170,6 +4216,40 @@ test('Foundry M B C D drags stay local until one pointerup commit', async ({ pag
       message: `${handleId} pointerup performs one canonical commit`,
     }).toBe(beforeCount + 1);
   }
+
+  // The picture and its handle follow every move; the panels, which React draws, follow about ten times a second.
+  const outputHandle = page.getByTestId('foundry-param-handle-C');
+  const outputBox = await outputHandle.boundingBox();
+  const grabbed = { x: outputBox!.x + outputBox!.width / 2, y: outputBox!.y + outputBox!.height / 2 };
+  const drawnByReact = async () => Number(await pane.getAttribute('data-foundry-gesture-emissions'));
+  const cardPictures = () => page.getByTestId('foundry-mechanism-gallery').locator('.mechanism-choice-sim')
+    .evaluateAll((pictures) => pictures.map((picture) => picture.outerHTML));
+  const cardsBefore = await cardPictures();
+  await page.mouse.move(grabbed.x, grabbed.y);
+  await page.mouse.down();
+  const reactBefore = await drawnByReact();
+  const draggedFrom = Date.now();
+  for (let step = 1; step <= 16; step += 1) {
+    const pointer = { x: grabbed.x + step * 2, y: grabbed.y + step };
+    await page.mouse.move(pointer.x, pointer.y);
+    const away = await outputHandle.evaluate((handle, at) => new Promise<number>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        const box = handle.getBoundingClientRect();
+        resolve(Math.hypot(box.x + box.width / 2 - at.x, box.y + box.height / 2 - at.y));
+      }));
+    }), pointer);
+    expect(away, `the handle is under the pointer after move ${step}`).toBeLessThan(2);
+  }
+  expect(await drawnByReact() - reactBefore, 'a drag does not draw the whole step for each picture')
+    .toBeLessThanOrEqual(Math.ceil((Date.now() - draggedFrom) / 100) + 1);
+  expect(await cardPictures(), 'the cards wait for the release').toEqual(cardsBefore);
+  const upsertsBeforeRelease = await upsertCount();
+  await page.mouse.up();
+  await expect(pane).toHaveAttribute('data-foundry-gesture-draft', 'idle');
+  await expect.poll(upsertCount, { message: 'the release commits once' }).toBe(upsertsBeforeRelease + 1);
+  await expect.poll(async () => (await cardPictures()).filter((picture, index) => picture !== cardsBefore[index]).length, {
+    message: 'then the card of this mechanism shows it',
+  }).toBe(1);
 
   const cancelHandle = page.getByTestId('foundry-param-handle-B');
   const cancelBox = await cancelHandle.boundingBox();
@@ -5331,7 +5411,6 @@ test('guided classroom lesson opens real baseline and can reset safely', async (
   await expect(makeItYours).not.toContainText('Change hand path');
   await expect(makeItYours).not.toContainText('Build four-bar');
   await expect(page.getByTestId('classroom-checklist')).toHaveCount(0);
-  await expect(page.getByTestId('character-three-puppet-state')).toHaveAttribute('data-three-mechanism-count', '0');
 
   await page.getByTestId('command-menu-file').click();
   await page.getByTestId('command-reset-lesson').click();
@@ -5710,6 +5789,7 @@ test('Simplified shared canvas stays non-destructive and exports blueprint', asy
 
   await page.setViewportSize({ width: 899, height: 720 });
   await page.getByTestId('stage-left-pane').locator('.stage-nav-compact').getByRole('button', { name: 'Path' }).click();
+  await expect(page.getByTestId('path-three-puppet-canvas')).toBeVisible();
   const leftBox = await page.getByTestId('stage-left-pane').boundingBox();
   const centerBox = await page.getByTestId('stage-canvas-pane').boundingBox();
   const rightBox = await page.getByTestId('stage-right-inspector').boundingBox();
@@ -5729,13 +5809,11 @@ test('Simplified shared canvas stays non-destructive and exports blueprint', asy
     page.waitForEvent('download'),
     page.getByTestId('blueprint-build-print').click()
   ]);
-  expect(blueprintDownload.suggestedFilename()).toMatch(/-blueprint\.pdf$/);
+  expect(blueprintDownload.suggestedFilename()).toMatch(/-build\.pdf$/);
   const blueprintPath = await blueprintDownload.path();
   expect(blueprintPath, 'native Blueprint PDF download path').toBeTruthy();
-  const blueprintPdf = await readFile(blueprintPath!, 'latin1');
-  expect(blueprintPdf).toContain('/MediaBox [0 0 864 864]');
-  expect(blueprintPdf).toContain('sheet=12x12in scale=1');
-  expect((blueprintPdf.match(/\/Type \/Page\b/g) ?? []).length).toBe(1);
+  const blueprintPdf = await PDFDocument.load(await readFile(blueprintPath!));
+  expect(blueprintPdf.getPages().filter(sheet => sheet.getWidth() === 864 && sheet.getHeight() === 864), 'one 12 x 12 in sheet for the mechanism').toHaveLength(1);
   await expect(page.getByTestId('blueprint-detail-preview')).toContainText('Build spot');
   await expect(page.getByTestId('blueprint-detail-preview')).toContainText('12 x 12 in / 100% scale');
   await expect(page.getByTestId('blueprint-export-package-json')).toBeAttached();

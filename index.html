@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="icon" type="image/png" sizes="256x256" href="src-tauri/icons/icon.png" />
+    <link rel="icon" type="image/png" sizes="256x256" href="resources/icons/web-icon.png" />
     <!-- Home Screen install (docs/tablet-support.md). No service worker: updates stay with version.json. -->
     <link rel="manifest" href="%BASE_URL%manifest.webmanifest" />
     <link rel="apple-touch-icon" href="%BASE_URL%app-icons/apple-touch-icon.png" />
@@ -17,7 +17,7 @@
       @font-face {
         font-family: 'Atkinson Hyperlegible Next';
         font-style: normal;
-        font-weight: 200 800;
+        font-weight: 400 800;
         font-display: swap;
         src: url('%BASE_URL%fonts/atkinson-hyperlegible-next-latin.woff2') format('woff2');
         unicode-range: U+0020-007E, U+00A0-00FF, U+0131, U+0152-0153, U+02C6, U+02DC, U+2013-2014, U+2018-201E, U+2022, U+2026, U+2032-2033, U+2039-203A, U+20AC, U+2122, U+2212, U+2215;
@@ -113,15 +113,23 @@
 
       #boot-loader { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; background: var(--ms-bg-soft); color: var(--ms-text); }
       #boot-loader .boot-brand { display: grid; justify-items: center; gap: clamp(.5rem, 1.2vw, .85rem); padding: 1rem; text-align: center; }
-      #boot-loader .boot-logo { width: clamp(4rem, 10vw, 6.5rem); height: clamp(4rem, 10vw, 6.5rem); border-radius: clamp(.85rem, 1.6vw, 1.25rem); object-fit: cover; }
+      #boot-loader .boot-logo { width: clamp(4rem, 10vw, 6.5rem); height: clamp(4rem, 10vw, 6.5rem); object-fit: cover; }
       #boot-loader .boot-word { max-width: calc(100vw - 2rem); color: var(--ms-text); font-family: var(--ms-font-display); font-size: clamp(2.25rem, 7vw, 4.75rem); line-height: 1; letter-spacing: -.02em; font-weight: 800; white-space: nowrap; }
       #boot-loader .boot-version { color: var(--ms-muted); font-size: var(--ms-text-xs); font-weight: 600; letter-spacing: .02em; }
       #boot-loader .boot-status { min-height: 1.25rem; color: var(--ms-text-soft); font-size: clamp(.875rem, 1.6vw, 1rem); font-weight: 600; }
       #boot-loader .boot-progress { width: min(20rem, calc(100vw - 4rem)); height: .375rem; overflow: hidden; border-radius: 999px; background: var(--ms-line); }
       #boot-loader .boot-progress > span { display: block; width: 8%; height: 100%; border-radius: inherit; background: var(--ms-accent); transition: width .18s ease-out; }
+      #boot-loader button { min-height: 2.75rem; border-radius: var(--ms-radius-md); padding: 0 1.25rem; background: var(--ms-accent); color: #fff; font-weight: 650; }
       body.app-ready #boot-loader { opacity: 0; pointer-events: none; transition: opacity .2s ease-out; }
       html, body, #root { height: 100%; }
       body { margin: 0; overflow: hidden; overscroll-behavior: none; font-family: var(--ms-font-sans); font-size: var(--ms-text-base); font-weight: 400; line-height: 1.4; background-color: var(--ms-bg-soft); color: var(--ms-text); -webkit-font-smoothing: antialiased; }
+    </style>
+    <style data-app-sheet>
+      /* The build moves this part into a file of its own (startPage in vite.config.ts). Above is what the loader needs. */
+      /* The passing notice (AppToast): a paper card with one floating shadow above the bottom bar. */
+      .app-toast { position: fixed; left: 0; right: 0; bottom: calc(var(--ms-bottom-bars-height) + .75rem); z-index: 50; display: flex; justify-content: center; padding: 0 1rem; pointer-events: none; }
+      .app-toast-card { display: flex; max-width: 28rem; align-items: flex-start; gap: .5rem; border: 1px solid var(--ms-line); border-radius: var(--ms-radius-lg); background: var(--ms-bg); color: var(--ms-text); box-shadow: var(--ms-shadow-float); padding: .65rem .9rem; font-size: var(--ms-text-base); font-weight: 600; }
+      .app-toast-icon { margin-top: .125rem; flex-shrink: 0; color: var(--ms-accent); }
       html.welcome-modal-open, body.welcome-modal-open { height: 100%; overflow: hidden; overscroll-behavior: none; }
       body.welcome-modal-open #root { height: 100%; overflow: hidden; }
       .min-h-screen{min-height:100vh}.min-h-0{min-height:0}.min-h-\[520px\]{min-height:520px}.min-h-\[560px\]{min-height:560px}.h-2{height:.5rem}.h-full{height:100%}.h-\[520px\]{height:520px}.h-\[calc\(100vh-160px\)\]{height:calc(100vh - 160px)}.w-2{width:.5rem}.w-full{width:100%}.max-w-xl{max-width:36rem}.max-w-3xl{max-width:48rem}.max-h-32{max-height:8rem}.flex-1{flex:1 1 0%}.min-w-0{min-width:0}
@@ -198,8 +206,8 @@
       .workflow-rail-mark, .stage-tile { display: grid; place-items: center; flex: none; width: 2rem; height: 2rem; border-radius: var(--ms-radius-sm); color: #ffffff; background: var(--ms-tile-options); }
       .workflow-rail-mark svg, .stage-tile svg { width: 1.15rem; height: 1.15rem; }
       .workflow-rail-version { margin-top: auto; padding-top: .5rem; color: var(--ms-rail-muted); font-size: var(--ms-text-xs); font-weight: 600; letter-spacing: .02em; text-align: center; }
-      .brand-kicker { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: var(--ms-radius-md); background: transparent; white-space: nowrap; }
-      .app-header-icon { width: 2rem; height: 2rem; border-radius: var(--ms-radius-md); object-fit: cover; background: transparent; padding: 0; }
+      .brand-kicker { display: grid; place-items: center; width: 2rem; height: 2rem; background: transparent; white-space: nowrap; }
+      .app-header-icon { width: 2rem; height: 2rem; object-fit: cover; background: transparent; padding: 0; }
       .brand-title { margin: 0; color: var(--ms-text); font-family: var(--ms-font-display); font-size: 1.125rem; line-height: 1; font-weight: 800; letter-spacing: -.01em; white-space: nowrap; }
       .app-header-brand { display: inline-flex; min-width: 0; align-items: center; gap: .25rem; }
       .app-header-home { display: inline-flex; min-width: 0; align-items: center; gap: .6rem; border: 0; border-radius: var(--ms-radius-md); background: transparent; color: inherit; cursor: pointer; font: inherit; padding: .25rem .375rem .25rem .25rem; text-align: left; transition: background-color var(--ms-duration) var(--ms-ease); }
@@ -456,8 +464,8 @@
         .cut-outline-mode-panel { align-items: stretch; flex-direction: column; }
         .cut-outline-actions { justify-content: flex-start; }
       }
-      .app-logo-mark { width: 2.5rem; height: 2.5rem; flex: none; border-radius: var(--ms-radius-md); object-fit: cover; }
-      .workflow-rail-app-icon { width: 2.25rem; height: 2.25rem; border-radius: var(--ms-radius-md); }
+      .app-logo-mark { width: 2.5rem; height: 2.5rem; flex: none; object-fit: cover; }
+      .workflow-rail-app-icon { width: 2.25rem; height: 2.25rem; }
       .starter-backdrop { background: rgba(27,35,47,.45); }
       .getting-started-dialog { width: min(94vw, 46rem); min-height: 0; max-height: calc(100dvh - 2rem); display: grid; grid-auto-rows: max-content; align-content: start; gap: 1rem; padding: 1.25rem; overflow: auto; overscroll-behavior: contain; }
       .getting-started-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
@@ -628,7 +636,8 @@
       .assembly-scene-frame-head h3 { margin: .15rem 0 0; color: var(--ms-text); font-size: var(--ms-text-lg); line-height: 1.2; letter-spacing: -.01em; font-weight: 750; }
       .assembly-scene-instruction, .assembly-scene-check { margin: 0; color: var(--ms-text-soft); font-size: var(--ms-text-base); font-weight: 600; }
       .assembly-visual-progress { height: .375rem; overflow: hidden; border-radius: 999px; background: var(--ms-line); }
-      .assembly-visual-progress span { display: block; height: 100%; border-radius: inherit; background: var(--ms-accent); transition: width .18s ease-out; }
+      /* Playback sends the fill on ten times a second (AssemblySceneFrame). The glide is a little longer than that, so it never waits. */
+      .assembly-visual-progress span { display: block; height: 100%; border-radius: inherit; background: var(--ms-accent); transition: transform .12s linear; }
       .assembly-scene-sensemaking { margin-right: .15rem; color: var(--ms-text-soft); font-size: var(--ms-text-sm); font-weight: 700; }
       .assembly-scene-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
       .assembly-scene-meta span { border: 1px solid var(--ms-line); border-radius: 999px; background: var(--ms-bg-soft); color: var(--ms-text-soft); padding: .2rem .5rem; font-size: var(--ms-text-xs); font-weight: 600; }
@@ -666,7 +675,7 @@
       /* Canvas toolbar row: view mode, layers and zoom flow in one row that wraps on a narrow canvas (125% zoom, 1024px projectors), so no control covers another. */
       .canvas-toolbar-row { position: absolute; top: .75rem; left: .75rem; right: .75rem; z-index: 31; display: flex; flex-wrap: wrap; align-items: flex-start; gap: .5rem; pointer-events: none; }
       .canvas-toolbar-slot { display: flex; flex: 1 1 auto; justify-content: center; }
-      .canvas-toolbar-row :is(.canvas-zoom-toolbar, .path-view-switch, .three-puppet-view-toolbar) { position: static; transform: none; pointer-events: auto; }
+      .canvas-toolbar-row .canvas-zoom-toolbar, .canvas-toolbar-row .path-view-switch, .canvas-toolbar-row .three-puppet-view-toolbar { position: static; transform: none; pointer-events: auto; }
       /* On a narrow canvas (both panes open at 125-150% zoom) the view toolbar wraps instead of running under the inspector. */
       .canvas-toolbar-row .three-puppet-view-toolbar { flex-wrap: wrap; justify-content: center; max-width: 100%; }
       .three-puppet-debug-overlay { position: absolute; right: .75rem; top: 4.5rem; z-index: 32; display: flex; flex-direction: column; gap: .12rem; padding: .55rem .7rem; border: 1px solid var(--ms-ink); border-radius: var(--ms-radius-md); background: var(--ms-ink); color: #fff; box-shadow: var(--ms-shadow-float); font-size: var(--ms-text-xs); font-weight: 500; pointer-events: none; }
@@ -739,6 +748,9 @@
       .foundry-three-host, .foundry-three-canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; }
       .foundry-three-canvas { display: block; }
       .foundry-preview-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+      .foundry-mark { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; }
+      /* A layer of its own makes a moving mark cheap, and a resting mark soft. */
+      .is-moving > .foundry-mark, .is-moving > div > .foundry-mark { will-change: transform; }
       .design-context-ghost { position: absolute; inset: 0; z-index: 2; pointer-events: auto; opacity: .38; }
       .design-context-ghost .three-puppet-overlay { z-index: 0; pointer-events: auto; }
       .design-context-ghost .three-puppet-host, .design-context-ghost .three-puppet-canvas { pointer-events: auto; }
@@ -818,7 +830,7 @@
       .workspace-side-link:hover { color: var(--ms-text); background: var(--ms-bg-soft); }
       .workspace-side-link.active { color: var(--ms-accent-strong); background: var(--ms-accent-soft); }
       /* Selected state never relies on color alone (WCAG 1.4.1): Cobalt Tint plus a 2px cobalt edge and a heavier label. */
-      :is(.btn-secondary, .chip, .assembly-step-button, .character-part-list-item, .motion-item, .path-view-switch button, .three-puppet-view-toolbar button, .foundry-camera-hud button).active { box-shadow: inset 0 0 0 1px var(--ms-accent); font-weight: 750; }
+      .btn-secondary.active, .chip.active, .assembly-step-button.active, .character-part-list-item.active, .motion-item.active, .path-view-switch button.active, .three-puppet-view-toolbar button.active, .foundry-camera-hud button.active { box-shadow: inset 0 0 0 1px var(--ms-accent); font-weight: 750; }
       .player-dock { position: relative; z-index: 5; width: min(100%, 26rem); display: grid; grid-template-columns: auto auto minmax(5rem, 1fr); align-items: center; gap: .5rem; border: 1px solid var(--ms-line); border-radius: var(--ms-radius-lg); background: var(--ms-bg); box-shadow: var(--ms-shadow-float); padding: .375rem .625rem .375rem .375rem; pointer-events: auto; transform: translate(var(--player-x, 0), var(--player-y, 0)); touch-action: none; transition: opacity var(--ms-duration) var(--ms-ease); }
       .player-drag-handle { display: grid; place-items: center; width: 1.5rem; height: 2.25rem; border-radius: var(--ms-radius-sm); background: transparent; color: var(--ms-muted); padding: 0; cursor: grab; }
       .player-drag-handle:hover { background: var(--ms-bg-strong); color: var(--ms-text); }
@@ -923,7 +935,7 @@
       .blueprint-cam { fill: var(--ms-kraft-soft); }
       .blueprint-rack { fill: var(--ms-bg-strong); }
       .blueprint-pivot-hole { fill: #fff; stroke: var(--ms-accent); stroke-width: 1; vector-effect: non-scaling-stroke; }
-      .blueprint-point-label { fill: var(--ms-text); font-size: 7px; font-weight: 800; paint-order: stroke; stroke: #fff; stroke-width: 2px; }
+      .blueprint-point-label { fill: var(--ms-text); font-size: var(--blueprint-label, 7px); font-weight: 800; paint-order: stroke; stroke: #fff; stroke-width: .286em; }
       .blueprint-preview-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 9px 12px; border-top: 1px solid var(--ms-line); }
       .blueprint-preview-tabs button { border: 1px solid var(--ms-line-control); border-radius: var(--ms-radius-md); padding: 5px 10px; color: var(--ms-text-soft); background: #fff; font-size: var(--ms-text-xs); font-weight: 650; white-space: nowrap; }
       .blueprint-preview-tabs button[aria-pressed="true"] { color: var(--ms-accent-strong); background: var(--ms-accent-soft); border-color: var(--ms-accent); }
@@ -961,35 +973,49 @@
   <body>
     <div id="boot-loader" role="status" aria-live="polite" aria-label="Loading MotionCraft">
       <div class="boot-brand">
-        <img class="boot-logo" src="src-tauri/icons/icon.png" alt="" />
+        <img class="boot-logo" src="resources/icons/web-icon.png" alt="" fetchpriority="high" />
         <div class="boot-word">MotionCraft</div>
         <div class="boot-version">v%APP_VERSION%</div>
         <div class="boot-status" data-boot-status>Opening workspace</div>
         <div class="boot-progress" aria-hidden="true"><span data-boot-progress></span></div>
       </div>
     </div>
-    <div id="root"></div>
+    <!-- The newest syntax in the app's files (`target` in vite.config.ts). A browser that does not know it skips this line. -->
+    <script>window.knowsTheSyntax = (any) => any?.length ?? 0;</script>
     <script>
-      // One-shot boot recovery: a stale cached index.html can reference deleted
-      // hashed assets. Reload once with a cache-busting query, never loop.
+      // When the start fails: reload once, then say so in the loader instead of waiting forever. The syntax here is old
+      // enough for a browser that is too old for the app.
       (function () {
         var RETRY_KEY = 'motionsmith-boot-retry';
         // Keep the retry marker separate from _rs. _rs is also used by the
         // deliberate update-banner reload and must not consume this guard.
         var RETRY_PARAM = '_ms_boot_retry';
+        var ready = function () { return document.body.classList.contains('app-ready'); };
+        var stop = function (text, reload) {
+          var bar = document.querySelector('#boot-loader .boot-progress');
+          if (!bar || ready()) return;
+          document.querySelector('[data-boot-status]').textContent = text;
+          bar.outerHTML = reload ? '<button type="button" onclick="location.reload()">Reload</button>' : '';
+        };
+        if (!window.knowsTheSyntax) return stop('This browser is too old for MotionCraft. Open it in a newer one.');
         var retryMarkerPresent = false;
         var retried = false;
+        var leaving = false;
         try {
           var currentUrl = new URL(window.location.href);
           retryMarkerPresent = currentUrl.searchParams.get(RETRY_PARAM) === '1';
         } catch (error) {}
         try { retried = window.sessionStorage.getItem(RETRY_KEY) === '1'; } catch (error) {}
         retried = retried || retryMarkerPresent;
+        // A stale cached index.html can reference deleted hashed assets. Reload
+        // once with a cache-busting query, never loop.
         var bust = function () {
           // The guard covers only the entry-asset load: once the app is ready,
           // a lazy-chunk failure must not force-reload away in-memory work.
-          if (retried || document.body.classList.contains('app-ready')) return;
-          retried = true;
+          if (ready() || leaving) return;
+          if (!navigator.onLine) return stop('No connection', true);
+          if (retried) return stop('MotionCraft did not load', true);
+          leaving = true;
           try { window.sessionStorage.setItem(RETRY_KEY, '1'); } catch (error) {}
           var url = new URL(window.location.href);
           url.searchParams.set('_rs', Date.now().toString(36));
@@ -997,7 +1023,7 @@
           window.location.replace(url.href);
         };
         var disarm = function () {
-          if (!document.body.classList.contains('app-ready')) return;
+          if (!ready()) return;
           // A successful retry should be able to recover again after a later
           // manual reload. Keep _rs for cache diagnostics, but remove only the
           // storage-independent automatic-retry marker.
@@ -1019,8 +1045,16 @@
           if (target && (target.tagName === 'SCRIPT' || target.tagName === 'LINK')) bust();
         }, true);
         window.addEventListener('vite:preloadError', bust);
+        // Safari before 17 knows only the older kind of preload.
+        if (!document.createElement('link').relList.supports('modulepreload')) {
+          document.querySelectorAll('link[rel=modulepreload]').forEach(function (link) {
+            link.as = 'script';
+            link.rel = 'preload';
+          });
+        }
       })();
     </script>
+    <div id="root"></div>
     <script type="module" src="/index.tsx"></script>
   </body>
 </html>

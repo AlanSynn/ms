@@ -4,6 +4,8 @@
  * but the student gets the result.
  */
 
+import { helpOlderBrowser } from "./olderBrowsers";
+
 /** Answers one request, in a worker or here. A job that reports progress posts more than once. */
 export type Job<Request, Response> = (request: Request, post: (response: Response) => void) => void | Promise<void>;
 type LoadJob<Request, Response> = () => Promise<Job<Request, Response>>;
@@ -26,7 +28,7 @@ export const work = <Request, Response>(load: LoadJob<Request, Response>) => {
     postMessage(response: Response | typeof JOB_DID_NOT_COME): void;
   };
   worker.onmessage = async ({ data }) => {
-    const job = await load().catch(() => undefined);
+    const job = await helpOlderBrowser().then(load).catch(() => undefined);
     if (job) await job(data, (response) => worker.postMessage(response));
     else worker.postMessage(JOB_DID_NOT_COME);
   };

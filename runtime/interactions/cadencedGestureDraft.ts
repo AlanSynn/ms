@@ -1,3 +1,5 @@
+import { CADENCE_EARLY_TOLERANCE_MS } from '../playback/cadencedPlaybackSampler';
+
 export type GestureDraftScheduler = {
   now: () => number;
   requestFrame: (callback: (time: number) => void) => number;
@@ -15,23 +17,27 @@ const browserScheduler = (): GestureDraftScheduler => ({
   cancelFrame: (handle) => cancelAnimationFrame(handle),
 });
 
+/** `frameTime` is the time of the animation frame that hands the state over, if one does. */
+type GestureDraftListener<Snapshot> = (snapshot: Snapshot | null, frameTime?: number) => void;
+
+/** Hands the newest state of a gesture to its listeners once per frame, and at most once per interval. */
 export const createCadencedGestureDraft = <Snapshot>({
-  minFrameIntervalMs = 1000 / 30,
+  minFrameIntervalMs = 1000 / 60,
   scheduler = browserScheduler(),
 }: CadencedGestureDraftOptions = {}) => {
-  const listeners = new Set<(snapshot: Snapshot | null) => void>();
+  const listeners = new Set<GestureDraftListener<Snapshot>>();
   let current: Snapshot | null = null;
   let pending: Snapshot | null = null;
   let frameHandle: number | null = null;
   let lastEmitTime = Number.NEGATIVE_INFINITY;
   let emissionCount = 0;
 
-  const emit = (snapshot: Snapshot | null, time: number) => {
+  const emit = (snapshot: Snapshot | null, time: number, frameTime?: number) => {
     current = snapshot;
     pending = null;
     lastEmitTime = time;
     emissionCount += 1;
-    listeners.forEach((listener) => listener(snapshot));
+    listeners.forEach((listener) => listener(snapshot, frameTime));
   };
 
   const cancelPendingFrame = () => {
@@ -45,27 +51,19 @@ export const createCadencedGestureDraft = <Snapshot>({
     frameHandle = scheduler.requestFrame((time) => {
       frameHandle = null;
       if (!pending) return;
-      if (time - lastEmitTime + Number.EPSILON < minFrameIntervalMs) {
+      if (time - lastEmitTime < minFrameIntervalMs - CADENCE_EARLY_TOLERANCE_MS) {
         schedulePending();
         return;
       }
-      emit(pending, time);
+      emit(pending, time, time);
     });
   };
 
   const publish = (snapshot: Snapshot, force = false) => {
     pending = snapshot;
-    const now = scheduler.now();
-    if (
-      force ||
-      !Number.isFinite(lastEmitTime) ||
-      now - lastEmitTime + Number.EPSILON >= minFrameIntervalMs
-    ) {
-      cancelPendingFrame();
-      emit(snapshot, now);
-      return;
-    }
-    schedulePending();
+    if (!force) return schedulePending();
+    cancelPendingFrame();
+    emit(snapshot, scheduler.now());
   };
 
   const flush = () => {
@@ -82,7 +80,7 @@ export const createCadencedGestureDraft = <Snapshot>({
     lastEmitTime = Number.NEGATIVE_INFINITY;
   };
 
-  const subscribe = (listener: (snapshot: Snapshot | null) => void) => {
+  const subscribe = (listener: GestureDraftListener<Snapshot>) => {
     listeners.add(listener);
     listener(current);
     return () => {

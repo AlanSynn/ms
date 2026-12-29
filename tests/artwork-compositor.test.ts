@@ -39,6 +39,27 @@ try {
       outside: pixel(afterRepaint, 5, 5),
       substrate: pixel(afterRepaint, 50, 70),
     };
+    // The editor keeps the finished ink and draws the stroke under the finger on a copy of it.
+    const inkLayer = art.createInkLayer();
+    const pixels = (canvas: HTMLCanvasElement | OffscreenCanvas) =>
+      Array.from((canvas.getContext('2d') as CanvasRenderingContext2D).getImageData(0, 0, canvas.width, canvas.height).data).join();
+    const strokes: Parameters<typeof art.appendArtworkOperation>[1][] = [
+      { id: 'over', kind: 'brush', points: [{ x: -45, y: -30 }, { x: 0, y: 12 }, { x: 45, y: 30 }], width: 8, color: '#2563eb' },
+      { id: 'rub', kind: 'erase', points: [{ x: -20, y: 30 }, { x: 25, y: -20 }], width: 10 },
+      { id: 'box', kind: 'rectangle', from: { x: 5, y: 5 }, to: { x: 35, y: 25 }, color: '#123456' },
+      { id: 'egg', kind: 'ellipse', from: { x: -30, y: -30 }, to: { x: -5, y: 0 }, color: '#654321' },
+      { id: 'edge', kind: 'line', from: { x: -40, y: 39 }, to: { x: 40, y: 39 }, color: '#00ffff', width: 6 },
+    ];
+    let drawn = document;
+    const inProgress = strokes.map(operation => {
+      const kept = inkLayer.of({ document: drawn, assets: {}, targetFrame: { ...frame }, resolution });
+      const keptPixels = pixels(kept);
+      const withStroke = pixels(inkLayer.of({ document: drawn, assets: {}, targetFrame: { ...frame }, resolution }, operation));
+      const isKept = kept === inkLayer.of({ document: drawn, assets: {}, targetFrame: { ...frame }, resolution }) && pixels(kept) === keptPixels;
+      drawn = art.appendArtworkOperation(drawn, operation);
+      return { kind: operation.kind, isKept, same: withStroke === pixels(inkLayer.of({ document: drawn, assets: {}, targetFrame: frame, resolution })) };
+    });
+    inkLayer.dispose();
     const shrink = [{ x: -10, y: -40 }, { x: 10, y: -40 }, { x: 10, y: 40 }, { x: -10, y: 40 }];
     const shrunk = compose(document, shrink);
     const expanded = compose(document);
@@ -84,7 +105,7 @@ try {
     try { art.compositeArtwork({ document: owner.artwork, assets: {}, targetFrame: frame, clip: { kind: 'none' }, resolution }); } catch { missingSource = true; }
     const canvases = [before, afterErase, afterRepaint, shrunk, expanded, widerFrame, raster, roundtrip, svgCanvas, shapeCanvas];
     for (const canvas of canvases) art.disposeArtworkCanvas(canvas);
-    return { replay, clipping, imported, pngRoundtrip, svgPixels, shapePixels, oversized, canceled, missingSource,
+    return { replay, inProgress, clipping, imported, pngRoundtrip, svgPixels, shapePixels, oversized, canceled, missingSource,
       disposed: canvases.every(canvas => canvas.width === 0 && canvas.height === 0) };
   });
   assert.deepEqual(result.replay, {
@@ -92,6 +113,10 @@ try {
     repainted: [37, 99, 235, 255], erasedRing: [253, 230, 138, 255], physicalHole: [0, 0, 0, 0],
     outside: [0, 0, 0, 0], substrate: [253, 230, 138, 255],
   });
+  for (const { kind, isKept, same } of result.inProgress) {
+    assert(isKept, `a ${kind} in progress paints nothing before it again`);
+    assert(same, `a ${kind} in progress looks as it does after the release`);
+  }
   assert.deepEqual(result.clipping, { hidden: [0, 0, 0, 0], revealed: [239, 68, 68, 255], registration: [239, 68, 68, 255], sourceCount: 1 });
   assert.deepEqual(result.imported, { top: [255, 0, 0, 255], bottom: [0, 255, 0, 255], erased: [255, 255, 255, 255] });
   assert.deepEqual(result.pngRoundtrip, { top: [255, 0, 0, 255], bottom: [0, 255, 0, 255] });

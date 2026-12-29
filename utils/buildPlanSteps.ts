@@ -20,12 +20,9 @@ const normalizedPartName = (value: string) => fabricationPartDisplayLabel(value)
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 
-const referencedPart = (value: string, parts: BuildPlanPartV1[]) => {
+const referencedPart = (value: string, parts: BuildPlanPartV1[], partNames: string[]) => {
     const normalized = normalizedPartName(value);
-    return parts.find(part => {
-        const candidate = normalizedPartName(part.name);
-        return candidate === normalized || candidate.includes(normalized) || normalized.includes(candidate);
-    });
+    return parts[partNames.findIndex(candidate => candidate.includes(normalized) || normalized.includes(candidate))];
 };
 
 export const buildMechanismBuildStepsV1 = (
@@ -36,13 +33,14 @@ export const buildMechanismBuildStepsV1 = (
 ): BuildPlanStepV1[] => {
     const sectionId = mechanismRef;
     const boardCoords = uniqueRecipeCoords(recipe);
+    const partNames = parts.map(part => normalizedPartName(part.name));
     const stepId = (index: number, action: string) =>
         `${mechanismRef}:step:${index}:${encodeURIComponent(action)}`;
     const recipeSteps: BuildPlanStepV1[] = recipe.assemblySteps.map((step, sourceIndex) => {
         const index = sourceIndex + 2;
         const action = step.action ?? 'stack';
         const stack: BuildPlanStackItemV1[] = (step.stack ?? []).map((item, stackIndex) => {
-            const part = referencedPart(item.part ?? item.label, parts);
+            const part = referencedPart(item.part ?? item.label, parts, partNames);
             return {
                 ...item,
                 ref: `${stepId(index, action)}:stack:${item.order}:${stackIndex + 1}`,

@@ -1,5 +1,6 @@
 import type {
   MechanismConfig,
+  PhysicalKitSettings,
   Point,
   ProjectMotionPath,
   ProjectState,
@@ -8,7 +9,7 @@ import { boardToScene, sceneToBoardRaw, SCENE_PX_PER_MM } from './coordinates';
 import { FABRICATION_DEFAULT_GRID_PITCH_MM, FABRICATION_LINKAGE_SPECS } from './fabricationContract';
 import { validateMechanismPreviewReadiness, validateForFabrication } from './fabricationValidation';
 import { kitOneMechanismFix } from './kitDesignCheck';
-import { generateMechanismPointTraces } from './kinematics';
+import { generateMechanismPointTraces, getCircleIntersection } from './kinematics';
 import { replacePrimaryMechanismOutputBinding } from './mechanismBindings';
 import { normalizeMechanismToFabricationSet } from './mechanismReference';
 import { compareFourBarFitRanks, compareFourBarFitScores, retainFourBarFitCandidate } from './fourBarFitRanking';
@@ -130,70 +131,26 @@ const syncPathFitOutputBinding = (
   });
 };
 
-const fabricationErrorsForCandidate = (
+/** Whether a candidate adds no blocker to the project. `siblingErrors` are the blockers without it. */
+const candidateCanBeBuilt = (
   project: ProjectState,
   mechanism: MechanismConfig,
-) => {
-  const placementErrors = fabricationPlacementErrorsForCandidate(project, mechanism);
-  const readinessErrors = validateMechanismPreviewReadiness(mechanism);
-  const siblingMechanisms = project.mechanisms.filter(
-    (candidate) => candidate.id !== mechanism.id,
-  );
-  const baseline = new Set(
-    validateForFabrication({ ...project, mechanisms: siblingMechanisms }).errors,
-  );
-  const candidateProject: ProjectState = {
+  siblingErrors: ReadonlySet<string>,
+) =>
+  !validateMechanismPreviewReadiness(mechanism).length &&
+  validateForFabrication({
     ...project,
-    mechanisms: [...siblingMechanisms, mechanism],
-  };
-  return [
-    ...new Set([
-      ...placementErrors,
-      ...readinessErrors,
-      // The kit's one-mechanism limit blocks the project, not this fit.
-      ...validateForFabrication(candidateProject).errors.filter(
-        (error) => !baseline.has(error) && error !== kitOneMechanismFix,
-      ),
-    ]),
-  ];
-};
+    mechanisms: [...project.mechanisms.filter((candidate) => candidate.id !== mechanism.id), mechanism],
+  }).errors.every(
+    // The kit's one-mechanism limit blocks the project, not this fit.
+    (error) => siblingErrors.has(error) || error === kitOneMechanismFix,
+  );
 
-const fabricationPlacementErrorsForCandidate = (
-  project: ProjectState,
-  mechanism: MechanismConfig,
-) => {
-  const errors: string[] = [];
-  const kit = project.settings.physicalKit;
-  const snapTolerance = 0.01;
-  const fixedPivot = (point: Point, label: string) => {
-    const board = sceneToBoardRaw(point, kit);
-    if (!board.valid) {
-      errors.push(`${mechanism.id}: ${label} ${board.label}.`);
-      return;
-    }
-    const snapped = boardToScene(board.col, board.row, kit);
-    if (Math.hypot(snapped.x - point.x, snapped.y - point.y) > snapTolerance) {
-      errors.push(`${mechanism.id}: ${label} is not on board hole ${board.label}.`);
-    }
-  };
-
-  if (!Number.isFinite(mechanism.anchorX) || !Number.isFinite(mechanism.anchorY)) {
-    errors.push(`${mechanism.id}: missing board anchor.`);
-    return errors;
-  }
-  fixedPivot({ x: mechanism.anchorX!, y: mechanism.anchorY! }, 'main pivot');
-
-  if (mechanism.type === '4bar') {
-    const groundAngle = ((mechanism.groundAngle ?? 0) * Math.PI) / 180;
-    fixedPivot(
-      {
-        x: mechanism.anchorX! + mechanism.groundLength * Math.cos(groundAngle),
-        y: mechanism.anchorY! + mechanism.groundLength * Math.sin(groundAngle),
-      },
-      'ground pivot',
-    );
-  }
-  return errors;
+const pinIsOnHole = (point: Point, kit: PhysicalKitSettings) => {
+  const board = sceneToBoardRaw(point, kit);
+  if (!board.valid) return false;
+  const hole = boardToScene(board.col, board.row, kit);
+  return Math.hypot(hole.x - point.x, hole.y - point.y) <= 0.01;
 };
 
 const pathPointsForFit = (path: ProjectMotionPath): { points: Point[]; topology: FourBarPathTopology } => {
@@ -251,50 +208,14 @@ export const resamplePathForFourBarFit = (
   topology: FourBarPathTopology,
 ) => resamplePolyline(points, count, topology);
 
-const boardAnchorCandidatesForFit = (
-  project: ProjectState,
-  _path: ProjectMotionPath,
-  _mechanism: MechanismConfig,
-) => {
-  const anchors = new Map<string, Point>();
+const boardAnchorCandidatesForFit = (project: ProjectState) => {
+  const anchors: Point[] = [];
   for (let col = 0; col < project.settings.physicalKit.boardCells; col += 1) {
     for (let row = 0; row < project.settings.physicalKit.boardCells; row += 1) {
-      anchors.set(
-        `${col}:${row}`,
-        boardToScene(col, row, project.settings.physicalKit),
-      );
+      anchors.push(boardToScene(col, row, project.settings.physicalKit));
     }
   }
-  return [...anchors.values()];
-};
-
-/**
- * B and C are constrained to circles around their fixed pivots. The radial
- * distance is therefore a hard lower bound on point error for every possible
- * phase, assembly mode, and coupler length. Candidates outside the final
- * tolerance can be discarded before any kinematic sampling without weakening
- * the fabrication gate.
- */
-const circleTraceCouldPassTolerance = (
-  targetPoints: Point[],
-  center: Point,
-  radius: number,
-  tolerance: number,
-) => targetPoints.every((target) =>
-  Math.abs(Math.hypot(target.x - center.x, target.y - center.y) - radius)
-    <= tolerance,
-);
-
-const pointAtCyclic = (points: Point[], index: number): Point => {
-  if (!points.length) return { x: 0, y: 0 };
-  const wrapped = ((index % points.length) + points.length) % points.length;
-  const lower = Math.floor(wrapped);
-  const upper = (lower + 1) % points.length;
-  const t = wrapped - lower;
-  return {
-    x: points[lower].x + (points[upper].x - points[lower].x) * t,
-    y: points[lower].y + (points[upper].y - points[lower].y) * t,
-  };
+  return anchors;
 };
 
 const resampleCyclic = (points: Point[], count: number) => {
@@ -348,12 +269,6 @@ const unitVector = (from: Point, to: Point): Point | undefined => {
   return length > 1e-6 ? { x: dx / length, y: dy / length } : undefined;
 };
 
-const tangentAngleDegrees = (a: Point | undefined, b: Point | undefined) => {
-  if (!a || !b) return undefined;
-  const dot = Math.max(-1, Math.min(1, a.x * b.x + a.y * b.y));
-  return (Math.acos(dot) * 180) / Math.PI;
-};
-
 const polylineTangentAt = (points: Point[], index: number): Point | undefined => {
   if (points.length < 2) return undefined;
   const clamped = Math.max(0, Math.min(points.length - 1, index));
@@ -377,16 +292,191 @@ export const targetTangentForFourBarFit = (
   return polylineTangentAt(points, index);
 };
 
-const cyclicTangentAt = (
-  points: Point[],
-  parameter: number,
-  direction: 1 | -1,
-): Point | undefined => {
-  if (points.length < 2) return undefined;
-  const step = Math.max(0.5, points.length / FIT_RESOLUTION);
-  const before = pointAtCyclic(points, parameter - direction * step);
-  const after = pointAtCyclic(points, parameter + direction * step);
-  return unitVector(before, after);
+/**
+ * Every way to lay `count` target samples along a closed trace: from each trace point on, forwards and
+ * backwards. Where a sample lands and which way the trace runs there depend on the two counts only, so
+ * each place (`t` of the way from `lower` to `upper`) and each direction (from one place to another) is
+ * listed once and shared by all alignments of all traces.
+ */
+const traceAlignments = (traceLength: number, count: number) => {
+  const step = Math.max(0.5, traceLength / FIT_RESOLUTION);
+  const places = new Map<number, number>();
+  const placeAt = (parameter: number) => {
+    const wrapped = ((parameter % traceLength) + traceLength) % traceLength;
+    if (!places.has(wrapped)) places.set(wrapped, places.size);
+    return places.get(wrapped)!;
+  };
+  const directions = new Map<string, number>();
+  const directionBetween = (from: number, to: number) => {
+    const key = `${from}:${to}`;
+    if (!directions.has(key)) directions.set(key, directions.size);
+    return directions.get(key)!;
+  };
+  const place: number[] = [];
+  const direction: number[] = [];
+  for (let shift = 0; shift < traceLength; shift += 1) {
+    for (const turn of [1, -1]) {
+      for (let index = 0; index < count; index += 1) {
+        const parameter = shift + turn * (index * traceLength) / count;
+        place.push(placeAt(parameter));
+        direction.push(directionBetween(placeAt(parameter - turn * step), placeAt(parameter + turn * step)));
+      }
+    }
+  }
+  const parameters = [...places.keys()];
+  return {
+    count: traceLength * 2,
+    place: Int32Array.from(place),
+    direction: Int32Array.from(direction),
+    lower: Int32Array.from(parameters, Math.floor),
+    upper: Int32Array.from(parameters, (parameter) => (Math.floor(parameter) + 1) % traceLength),
+    t: Float64Array.from(parameters, (parameter) => parameter - Math.floor(parameter)),
+    directions: [...directions.keys()].map((key) => key.split(':').map(Number)),
+  };
+};
+
+/** Whether a score is out of reach. The margin is far wider than rounding and the 1e-9 bins of a score. */
+const cannotBeat = (lowerBound: number, score: number) => lowerBound * (1 - 1e-9) > score + 1e-6;
+
+/** The centre of a closed trace, sampled `parts` times on each segment, and how far it spreads around it. */
+const centreAndSpread = (trace: Point[], parts: number) => {
+  const count = trace.length * parts;
+  const eachSample = (visit: (x: number, y: number) => void) => trace.forEach((a, index) => {
+    const b = trace[(index + 1) % trace.length];
+    for (let part = 0; part < parts; part += 1) {
+      visit(a.x + (b.x - a.x) * (part / parts), a.y + (b.y - a.y) * (part / parts));
+    }
+  });
+  let sumX = 0;
+  let sumY = 0;
+  let squares = 0;
+  eachSample((x, y) => {
+    sumX += x;
+    sumY += y;
+  });
+  eachSample((x, y) => {
+    squares += (x - sumX / count) ** 2 + (y - sumY / count) ** 2;
+  });
+  return { x: sumX / count, y: sumY / count, spread: Math.sqrt(squares / count) };
+};
+
+const NO_ALIGNMENT = {
+  error: Number.POSITIVE_INFINITY,
+  maxError: Number.POSITIVE_INFINITY,
+  tangentError: Number.POSITIVE_INFINITY,
+  maxTangentError: Number.POSITIVE_INFINITY,
+  score: Number.POSITIVE_INFINITY,
+};
+
+/**
+ * Finds the best alignment of a trace with one target, whose points and directions are read once. It
+ * gives undefined for a trace that cannot come below `limit` with its positions and its mean tangent
+ * error. Lower bounds rule out most traces and alignments, and the rest are measured exactly.
+ */
+const orderedFitForTarget = (targetPoints: Point[], targetTopology: FourBarPathTopology) => {
+  const count = targetPoints.length;
+  const targetX = Float64Array.from(targetPoints, (point) => point.x);
+  const targetY = Float64Array.from(targetPoints, (point) => point.y);
+  const targetTangents = targetPoints.map((_, index) =>
+    targetTangentForFourBarFit(targetPoints, index, targetTopology));
+  const target = centreAndSpread(targetPoints, 1);
+  const tables = new Map<number, ReturnType<typeof traceAlignments>>();
+  return (tracePoints: Point[], resolution: number, limit = Number.POSITIVE_INFINITY): OrderedFit | undefined => {
+    const trace = resampleCyclic(tracePoints, resolution);
+    // When the trace points divide the samples evenly, every alignment passes the same places. No order
+    // of them can then come closer than their centre and their spread allow.
+    if (count % trace.length === 0) {
+      const passed = centreAndSpread(trace, count / trace.length);
+      const error = Math.hypot(passed.x - target.x, passed.y - target.y, passed.spread - target.spread);
+      if (cannotBeat(error * 1.15, limit)) return undefined;
+    }
+    const table = tables.get(trace.length) ?? traceAlignments(trace.length, count);
+    tables.set(trace.length, table);
+    const { place, direction, lower, upper, t } = table;
+    const x = new Float64Array(t.length);
+    const y = new Float64Array(t.length);
+    for (let index = 0; index < t.length; index += 1) {
+      const a = trace[lower[index]];
+      const b = trace[upper[index]];
+      x[index] = a.x + (b.x - a.x) * t[index];
+      y[index] = a.y + (b.y - a.y) * t[index];
+    }
+    const pointAt = (at: number): Point => ({ x: x[at], y: y[at] });
+    const tangents = table.directions.map(([from, to]) => unitVector(pointAt(from), pointAt(to)));
+    // The same sums as in `measure`, without a Math.hypot or an acos: an angle is never smaller than
+    // the square root of 2 - 2cos.
+    const lowerBound = (alignment: number) => {
+      let squares = 0;
+      let worst = 0;
+      let turns = 0;
+      let tangentCount = 0;
+      for (let index = 0; index < count; index += 1) {
+        const cell = alignment * count + index;
+        const dx = x[place[cell]] - targetX[index];
+        const dy = y[place[cell]] - targetY[index];
+        const square = dx * dx + dy * dy;
+        squares += square;
+        if (square > worst) worst = square;
+        const a = tangents[direction[cell]];
+        const b = targetTangents[index];
+        if (!a || !b) continue;
+        turns += Math.max(0, 2 - 2 * (a.x * b.x + a.y * b.y));
+        tangentCount += 1;
+      }
+      return Math.sqrt(squares / Math.max(1, count)) + Math.sqrt(worst) * 0.15 +
+        ((Math.sqrt(turns / Math.max(1, tangentCount)) * 180) / Math.PI) * 0.25;
+    };
+    const measure = (alignment: number) => {
+      let squared = 0;
+      let maxError = 0;
+      let tangentSquared = 0;
+      let tangentCount = 0;
+      let maxTangentError = 0;
+      for (let index = 0; index < count; index += 1) {
+        const cell = alignment * count + index;
+        const distance = Math.hypot(x[place[cell]] - targetX[index], y[place[cell]] - targetY[index]);
+        squared += distance * distance;
+        maxError = Math.max(maxError, distance);
+        const a = tangents[direction[cell]];
+        const b = targetTangents[index];
+        if (!a || !b) continue;
+        const dot = Math.max(-1, Math.min(1, a.x * b.x + a.y * b.y));
+        const tangentError = (Math.acos(dot) * 180) / Math.PI;
+        tangentSquared += tangentError * tangentError;
+        tangentCount += 1;
+        maxTangentError = Math.max(maxTangentError, tangentError);
+      }
+      const error = Math.sqrt(squared / Math.max(1, count));
+      const tangentError = Math.sqrt(tangentSquared / Math.max(1, tangentCount));
+      return {
+        error, maxError, tangentError, maxTangentError,
+        score: error + maxError * 0.15 + tangentError * 0.25 + maxTangentError * 0.1,
+      };
+    };
+    const bounds = Array.from({ length: table.count }, (_, alignment) => lowerBound(alignment));
+    const promising = bounds.reduce((best, bound, alignment) => bound < bounds[best] ? alignment : best, 0);
+    if (cannotBeat(bounds[promising], limit)) return undefined;
+    // Measured first, the most promising alignment spares most others an exact score. Equal scores
+    // still keep the first phase and the forward turn.
+    const promisingFit = table.count ? measure(promising) : NO_ALIGNMENT;
+    let best = -1;
+    let bestFit = NO_ALIGNMENT;
+    for (let alignment = 0; alignment < table.count; alignment += 1) {
+      if (cannotBeat(bounds[alignment], Math.min(promisingFit.score, bestFit.score))) continue;
+      const fit = alignment === promising ? promisingFit : measure(alignment);
+      if (compareFourBarFitScores(fit.score, bestFit.score) < 0) {
+        best = alignment;
+        bestFit = fit;
+      }
+    }
+    const { error, maxError, tangentError, maxTangentError } = bestFit;
+    return {
+      error, maxError, tangentError, maxTangentError,
+      phaseOffset: best < 0 ? 0 : ((Math.floor(best / 2) / trace.length) * Math.PI * 2) % (Math.PI * 2),
+      direction: best % 2 === 1 ? -1 : 1,
+      points: best < 0 ? [] : targetPoints.map((_, index) => pointAt(place[best * count + index])),
+    };
+  };
 };
 
 export const orderedFourBarPathFit = (
@@ -394,73 +484,7 @@ export const orderedFourBarPathFit = (
   targetPoints: Point[],
   resolution: number,
   targetTopology: FourBarPathTopology,
-): OrderedFit => {
-  const trace = resampleCyclic(tracePoints, resolution);
-  let best: OrderedFit = {
-    error: Number.POSITIVE_INFINITY,
-    maxError: Number.POSITIVE_INFINITY,
-    tangentError: Number.POSITIVE_INFINITY,
-    maxTangentError: Number.POSITIVE_INFINITY,
-    phaseOffset: 0,
-    direction: 1,
-    points: [],
-  };
-  let bestScore = Number.POSITIVE_INFINITY;
-  for (let shift = 0; shift < trace.length; shift += 1) {
-    for (const direction of [1, -1] as const) {
-      let squared = 0;
-      let maxError = 0;
-      let tangentSquared = 0;
-      let tangentCount = 0;
-      let maxTangentError = 0;
-      const alignedPoints: Point[] = [];
-      for (let index = 0; index < targetPoints.length; index += 1) {
-        const sourceIndex =
-          shift + direction * (index * trace.length) / targetPoints.length;
-        const candidate = pointAtCyclic(trace, sourceIndex);
-        alignedPoints.push(candidate);
-        const target = targetPoints[index];
-        const distance = Math.hypot(
-          candidate.x - target.x,
-          candidate.y - target.y,
-        );
-        squared += distance * distance;
-        maxError = Math.max(maxError, distance);
-        const tangentError = tangentAngleDegrees(
-          cyclicTangentAt(trace, sourceIndex, direction),
-          targetTangentForFourBarFit(targetPoints, index, targetTopology),
-        );
-        if (tangentError !== undefined) {
-          tangentSquared += tangentError * tangentError;
-          tangentCount += 1;
-          maxTangentError = Math.max(maxTangentError, tangentError);
-        }
-      }
-      const error = Math.sqrt(squared / Math.max(1, targetPoints.length));
-      const tangentError = Math.sqrt(
-        tangentSquared / Math.max(1, tangentCount),
-      );
-      const score =
-        error +
-        maxError * 0.15 +
-        tangentError * 0.25 +
-        maxTangentError * 0.1;
-      if (compareFourBarFitScores(score, bestScore) < 0) {
-        bestScore = score;
-        best = {
-          error,
-          maxError,
-          tangentError,
-          maxTangentError,
-          phaseOffset: ((shift / trace.length) * Math.PI * 2) % (Math.PI * 2),
-          direction,
-          points: alignedPoints,
-        };
-      }
-    }
-  }
-  return best;
-};
+): OrderedFit => orderedFitForTarget(targetPoints, targetTopology)(tracePoints, resolution)!;
 
 export const fourBarPathFitTolerance = (project: ProjectState) =>
   Math.max(
@@ -520,8 +544,7 @@ export const rejectedFourBarPathFit = (
 
 const boardSweepStaysWithinKit = (
   project: ProjectState,
-  mechanism: MechanismConfig,
-  resolution = OUTPUT_RESOLUTION,
+  sweep: ReturnType<typeof generateMechanismPointTraces>,
 ) => {
   const halfSpan =
     ((project.settings.physicalKit.boardCells - 1) / 2) *
@@ -532,9 +555,8 @@ const boardSweepStaysWithinKit = (
     point.x <= halfSpan + 1e-6 &&
     point.y >= -halfSpan - 1e-6 &&
     point.y <= halfSpan + 1e-6;
-  const traces = generateMechanismPointTraces(mechanism, resolution);
-  if (traces.percentValid < 0.98) return false;
-  return traces.traces.every((trace) => trace.points.every(insideBoard));
+  return sweep.percentValid >= 0.98 &&
+    sweep.traces.every((trace) => trace.points.every(insideBoard));
 };
 
 const isLikelyFullRotationFourBar = (
@@ -574,10 +596,10 @@ export const fitFourBarKitMechanismToPath = (
     writeCachedFit(cacheKey, null);
     return undefined;
   }
+  const kit = project.settings.physicalKit;
   const kitLengths = FABRICATION_LINKAGE_SPECS.map(
-    (spec) => spec.cells * project.settings.physicalKit.gridPitchMm * SCENE_PX_PER_MM,
+    (spec) => spec.cells * kit.gridPitchMm * SCENE_PX_PER_MM,
   );
-  const anchors = boardAnchorCandidatesForFit(project, path, mechanism);
   const validationProject = {
     ...project,
     mechanisms: project.mechanisms.filter(
@@ -590,20 +612,6 @@ export const fitFourBarKitMechanismToPath = (
   const angles = [0, 90, 180, 270];
   const modes: Array<MechanismConfig['assemblyMode']> = ['open', 'crossed'];
   const tolerance = fourBarPathFitTolerance(project);
-  const circleViability = new Map<string, boolean>();
-  const traceCircleCouldFit = (center: Point, radius: number) => {
-    const key = `${center.x}:${center.y}:${radius}`;
-    const cached = circleViability.get(key);
-    if (cached !== undefined) return cached;
-    const viable = circleTraceCouldPassTolerance(
-      targetPoints,
-      center,
-      radius,
-      tolerance,
-    );
-    circleViability.set(key, viable);
-    return viable;
-  };
   const linkageSets: LinkageSet[] = [];
   for (const groundLength of kitLengths) {
     for (const crankLength of kitLengths) {
@@ -626,35 +634,10 @@ export const fitFourBarKitMechanismToPath = (
       }
     }
   }
-  const top: Array<{
-    mechanism: MechanismConfig;
-    traceId: string;
-    score: number;
-    geometryOrder: readonly number[];
-  }> = [];
-  // Match the canonical search order using authored/snapped geometry only;
-  // derived fit errors and trigonometric pivot coordinates are not tie keys.
-  const geometryOrder = (candidate: MechanismConfig, traceId: string) => [
-    candidate.anchorX ?? 0, candidate.anchorY ?? 0,
-    candidate.groundLength, candidate.crankLength,
-    candidate.couplerLength, candidate.rockerLength,
-    candidate.groundAngle ?? 0,
-    candidate.assemblyMode === 'crossed' ? 1 : 0,
-    traceId === 'B' ? 0 : 1,
-  ];
+  const alignTrace = orderedFitForTarget(targetPoints, targetLoop.topology);
   const targetPartId = path.sceneObjectId
     ? undefined
     : (mechanism.targetPartId ?? path.partId);
-  const rememberCandidate = (
-    mechanismCandidate: MechanismConfig,
-    traceId: string,
-    score: number,
-  ) => {
-    retainFourBarFitCandidate(top, {
-      mechanism: mechanismCandidate, traceId, score,
-      geometryOrder: geometryOrder(mechanismCandidate, traceId),
-    }, TOP_CANDIDATE_COUNT);
-  };
   const buildCandidate = (
     anchor: Point,
     { groundLength, crankLength, couplerLength, rockerLength }: LinkageSet,
@@ -697,143 +680,194 @@ export const fitFourBarKitMechanismToPath = (
       driverPhaseOffset: 0,
     };
     return normalizeMechanismToFabricationSet(
-      project.settings.physicalKit.gridPitchMm === FABRICATION_DEFAULT_GRID_PITCH_MM && !mechanism.fabricationMetadata
+      kit.gridPitchMm === FABRICATION_DEFAULT_GRID_PITCH_MM && !mechanism.fabricationMetadata
         ? candidateInput
         : {
             ...candidateInput,
             fabricationMetadata: {
               ...(mechanism.fabricationMetadata ?? {}),
-              gridPitchMm: project.settings.physicalKit.gridPitchMm,
+              gridPitchMm: kit.gridPitchMm,
             },
           },
     );
   };
-  // When no candidate geometry can trace the path within tolerance, the
-  // fallback pool keeps the closest pin-circle candidates ranked by radial
-  // deviation so a 'closest' recommendation survives instead of a bare
-  // rejection. Radial deviation is the cheapest admissible stand-in for the
-  // ordered fit: each pin traces a circle, so a target far from every pin
-  // circle cannot be followed closely by any phase of that candidate.
-  const fallback: Array<{
-    anchor: Point;
+  // B and C are constrained to circles around their fixed pivots. The radial
+  // distance is therefore a hard lower bound on point error for every possible
+  // phase, assembly mode, and coupler length. A circle that leaves the final
+  // tolerance can be discarded before any kinematic sampling without weakening
+  // the fabrication gate. `deviation` is how far the path is from it on average.
+  type PinCircle = { reaches: boolean; deviation: number };
+  type Pin = { center: Point; nearest: number; circles: Map<number, PinCircle> };
+  const pins = new Map<string, Pin>();
+  /** The pin at a board hole, or undefined off the board. */
+  const pinAt = (center: Point) => {
+    const key = `${center.x}:${center.y}`;
+    const known = pins.get(key);
+    if (known || !pinIsOnHole(center, kit)) return known;
+    const distances = targetPoints.map((target) =>
+      Math.hypot(target.x - center.x, target.y - center.y));
+    const pin: Pin = {
+      center,
+      nearest: distances.reduce((best, distance) => Math.min(best, distance), Number.POSITIVE_INFINITY),
+      circles: new Map(kitLengths.map((radius) => [radius, {
+        reaches: distances.every((distance) => Math.abs(distance - radius) <= tolerance),
+        deviation: distances.reduce((sum, distance) => sum + Math.abs(distance - radius), 0) / distances.length,
+      }])),
+    };
+    pins.set(key, pin);
+    return pin;
+  };
+  // Each main pin with the ground pins that a linkage could have, by ground length.
+  const anchors = boardAnchorCandidatesForFit(project).flatMap((anchor) => {
+    const main = pinAt(anchor);
+    const grounds = new Map(kitLengths.map((groundLength) => [groundLength, angles.flatMap((groundAngle) => {
+      const groundAngleRad = (groundAngle * Math.PI) / 180;
+      const pin = pinAt({
+        x: anchor.x + groundLength * Math.cos(groundAngleRad),
+        y: anchor.y + groundLength * Math.sin(groundAngleRad),
+      });
+      return pin ? [{ groundAngle, pin }] : [];
+    })]));
+    return main ? [{ main, grounds }] : [];
+  });
+  type Place = {
+    main: Pin;
     linkageSet: LinkageSet;
     groundAngle: number;
-    traceId: string;
-    score: number;
-    geometryOrder: readonly number[];
-  }> = [];
-  const rememberFallback = (entry: (typeof fallback)[number]) => {
-    retainFourBarFitCandidate(fallback, entry, CLOSEST_CANDIDATE_COUNT);
+    ground: Pin;
+    crank: PinCircle;
+    rocker: PinCircle;
   };
-  const radialDeviation = (center: Point, radius: number) =>
-    targetPoints.reduce(
-      (sum, target) => sum + Math.abs(Math.hypot(target.x - center.x, target.y - center.y) - radius),
-      0,
-    ) / targetPoints.length;
-  const pivotStaysOnBoard = (pivot: Point) => {
-    const board = sceneToBoardRaw(pivot, project.settings.physicalKit);
-    return board.valid;
-  };
-
-  for (const anchor of anchors) {
-    const nearestTargetDistance = targetPoints.reduce(
-      (best, target) =>
-        Math.min(best, Math.hypot(target.x - anchor.x, target.y - anchor.y)),
-      Number.POSITIVE_INFINITY,
-    );
-    for (const linkageSet of linkageSets) {
-      if (nearestTargetDistance > linkageSet.groundLength + linkageSet.rockerLength + tolerance * 2)
-        continue;
-      const crankTraceCouldFit = traceCircleCouldFit(anchor, linkageSet.crankLength);
-      for (const groundAngle of angles) {
-        const groundAngleRad = (groundAngle * Math.PI) / 180;
-        const groundPivot = {
-          x: anchor.x + linkageSet.groundLength * Math.cos(groundAngleRad),
-          y: anchor.y + linkageSet.groundLength * Math.sin(groundAngleRad),
-        };
-        const rockerTraceCouldFit = traceCircleCouldFit(
-          groundPivot,
-          linkageSet.rockerLength,
-        );
-        if (!crankTraceCouldFit && !rockerTraceCouldFit) {
-          if (!pivotStaysOnBoard(groundPivot)) continue;
-          const crankDeviation = radialDeviation(anchor, linkageSet.crankLength);
-          const rockerDeviation = radialDeviation(groundPivot, linkageSet.rockerLength);
-          const crankWins = compareFourBarFitScores(crankDeviation, rockerDeviation) <= 0;
-          rememberFallback({
-            anchor,
-            linkageSet,
-            groundAngle,
-            traceId: crankWins ? 'B' : 'C',
-            score: crankWins ? crankDeviation : rockerDeviation,
-            geometryOrder: [anchor.x, anchor.y, linkageSet.groundLength,
-              linkageSet.crankLength, linkageSet.couplerLength,
-              linkageSet.rockerLength, groundAngle, crankWins ? 0 : 1],
-          });
-          continue;
-        }
-        for (const assemblyMode of modes) {
-          const baseCandidate = buildCandidate(anchor, linkageSet, groundAngle, assemblyMode);
-          if (fabricationPlacementErrorsForCandidate(project, baseCandidate).length)
-            continue;
-          const traces = generateMechanismPointTraces(
-            baseCandidate,
-            COARSE_FIT_RESOLUTION,
-          );
-          // Coarse samples can land exactly on a circle-intersection tangent.
-          // Keep candidates through this screening pass and enforce the real
-          // sweep-validity threshold after refinement.
-          if (traces.percentValid < 0.75) continue;
-          const movingTraces = traces.traces.filter((trace) =>
-            (trace.id === 'B' && crankTraceCouldFit) ||
-            (trace.id === 'C' && rockerTraceCouldFit),
-          );
-          for (const trace of movingTraces) {
-            const fit = orderedFourBarPathFit(
-              trace.points,
-              targetPoints,
-              COARSE_FIT_RESOLUTION,
-              targetLoop.topology,
-            );
-            rememberCandidate(
-              baseCandidate,
-              trace.id,
-              fit.error + fit.maxError * 0.15 + fit.tangentError * 0.25,
-            );
-          }
+  /** Visits every linkage set on every pair of pins near enough to the path. */
+  const forEachPlace = (visit: (
+    main: Pin,
+    linkageSet: LinkageSet,
+    groundAngle: number,
+    ground: Pin,
+    crank: PinCircle,
+    rocker: PinCircle,
+  ) => void) => {
+    for (const { main, grounds } of anchors) {
+      for (const linkageSet of linkageSets) {
+        if (main.nearest > linkageSet.groundLength + linkageSet.rockerLength + tolerance * 2) continue;
+        for (const { groundAngle, pin } of grounds.get(linkageSet.groundLength)!) {
+          visit(main, linkageSet, groundAngle, pin,
+            main.circles.get(linkageSet.crankLength)!, pin.circles.get(linkageSet.rockerLength)!);
         }
       }
     }
+  };
+  type Candidate = {
+    anchor: Point;
+    linkageSet: LinkageSet;
+    groundAngle: number;
+    assemblyMode: MechanismConfig['assemblyMode'];
+    traceId: string;
+    score: number;
+    geometryOrder: readonly number[];
+  };
+  // A kit coupler has at least four holes, so the shortest length is built as the next one.
+  const builtCouplers = new Map(kitLengths.map((couplerLength) => [couplerLength, buildCandidate(
+    { x: 0, y: 0 }, { ...linkageSets[0], couplerLength }, 0, 'open',
+  ).couplerLength]));
+  // Match the canonical search order using authored/snapped geometry only;
+  // derived fit errors and trigonometric pivot coordinates are not tie keys.
+  const geometryOrder = (
+    anchor: Point,
+    { groundLength, crankLength, couplerLength, rockerLength }: LinkageSet,
+    groundAngle: number,
+    assemblyMode: MechanismConfig['assemblyMode'],
+    traceId: string,
+  ) => [
+    anchor.x, anchor.y,
+    groundLength, crankLength, builtCouplers.get(couplerLength)!, rockerLength,
+    groundAngle, assemblyMode === 'crossed' ? 1 : 0, traceId === 'B' ? 0 : 1,
+  ];
+
+  const top: Candidate[] = [];
+  const coarseTurn = Array.from({ length: COARSE_FIT_RESOLUTION }, (_, index) => {
+    const angle = (index / COARSE_FIT_RESOLUTION) * 2 * Math.PI;
+    return { cos: Math.cos(angle), sin: Math.sin(angle) };
+  });
+  // The pool only gets better, so a trace that cannot enter it now cannot enter it later.
+  const alignCoarsely = (trace: Point[]) => alignTrace(
+    trace,
+    COARSE_FIT_RESOLUTION,
+    top.length < TOP_CANDIDATE_COUNT ? Number.POSITIVE_INFINITY : top[top.length - 1].score,
+  );
+  // B turns the whole circle of its crank, whatever the other links are.
+  const crankFits = new Map<PinCircle, OrderedFit | undefined>();
+  const reachable: Place[] = [];
+  forEachPlace((main, linkageSet, groundAngle, ground, crank, rocker) => {
+    if (crank.reaches || rocker.reaches) reachable.push({ main, linkageSet, groundAngle, ground, crank, rocker });
+  });
+  // Short cranks on circles close to the path come first: the pool then fills with good candidates,
+  // and most others need only a look.
+  const promise = ({ linkageSet, crank, rocker }: Place) =>
+    linkageSet.crankLength + Math.min(crank.reaches ? crank.deviation : tolerance, rocker.reaches ? rocker.deviation : tolerance);
+  for (const { main, linkageSet, groundAngle, ground, crank, rocker } of
+    reachable.sort((a, b) => promise(a) - promise(b))) {
+    const anchor = main.center;
+    const crankPins = coarseTurn.map(({ cos, sin }) => ({
+      x: anchor.x + linkageSet.crankLength * cos,
+      y: anchor.y + linkageSet.crankLength * sin,
+    }));
+    for (const assemblyMode of modes) {
+      const couplerPins = crankPins.map((crankPin) => getCircleIntersection(
+        crankPin, builtCouplers.get(linkageSet.couplerLength)!, ground.center, linkageSet.rockerLength, assemblyMode !== 'crossed',
+      ));
+      const valid = couplerPins.filter((couplerPin): couplerPin is Point => couplerPin !== null);
+      // Coarse samples can land exactly on a circle-intersection tangent.
+      // Keep candidates through this screening pass and enforce the real
+      // sweep-validity threshold after refinement.
+      if (valid.length < COARSE_FIT_RESOLUTION * 0.75) continue;
+      const remember = (traceId: string, fit: OrderedFit | undefined) => {
+        if (fit) retainFourBarFitCandidate(top, {
+          anchor, linkageSet, groundAngle, assemblyMode, traceId,
+          score: fit.error + fit.maxError * 0.15 + fit.tangentError * 0.25,
+          geometryOrder: geometryOrder(anchor, linkageSet, groundAngle, assemblyMode, traceId),
+        }, TOP_CANDIDATE_COUNT);
+      };
+      if (crank.reaches) {
+        if (valid.length < COARSE_FIT_RESOLUTION) {
+          remember('B', alignCoarsely(crankPins.filter((_, index) => couplerPins[index])));
+        } else {
+          if (!crankFits.has(crank)) crankFits.set(crank, alignCoarsely(crankPins));
+          remember('B', crankFits.get(crank));
+        }
+      }
+      if (rocker.reaches) remember('C', alignCoarsely(valid));
+    }
   }
-  const refineCandidate = (
-    candidate: { mechanism: MechanismConfig; traceId: string },
-    enforceTolerance: boolean,
+
+  // A candidate with its phase and direction: what it scores is known before its whole sweep is drawn.
+  const alignCandidate = (
+    { anchor, linkageSet, groundAngle, assemblyMode, traceId }: Omit<Candidate, 'score' | 'geometryOrder'>,
   ) => {
-    const traces = generateMechanismPointTraces(
-      candidate.mechanism,
-      FIT_RESOLUTION,
-    );
-    const trace = traces.traces.find((item) => item.id === candidate.traceId);
-    if (!trace) return null;
-    const fit = orderedFourBarPathFit(
-      trace.points,
-      targetPoints,
-      FIT_RESOLUTION,
-      targetLoop.topology,
-    );
+    const candidate = buildCandidate(anchor, linkageSet, groundAngle, assemblyMode);
+    const trace = generateMechanismPointTraces(candidate, FIT_RESOLUTION)
+      .traces.find((item) => item.id === traceId);
+    if (!trace) return [];
+    const fit = alignTrace(trace.points, FIT_RESOLUTION)!;
+    return [{
+      mechanism: candidate, traceId, fit,
+      score: fit.error + fit.maxError * 0.15,
+      geometryOrder: geometryOrder(anchor, linkageSet, groundAngle, assemblyMode, traceId),
+    }];
+  };
+  const finishCandidate = (
+    { mechanism: candidate, traceId, fit }: ReturnType<typeof alignCandidate>[number],
+    status: 'fit' | 'closest',
+  ) => {
     const fittedBase = normalizeMechanismToFabricationSet({
-      ...candidate.mechanism,
+      ...candidate,
       speed1: fit.direction,
       driverPhaseOffset: fit.phaseOffset,
     });
-    const outputTrace = generateMechanismPointTraces(
-      fittedBase,
-      OUTPUT_RESOLUTION,
-    ).traces.find((item) => item.id === candidate.traceId);
-    if (!outputTrace) return null;
-    if (enforceTolerance && !pathFitPassesHardTolerance(fit, tolerance)) return null;
-    if (!boardSweepStaysWithinKit(project, fittedBase)) return null;
-    const fitted = normalizeMechanismToFabricationSet({
+    const sweep = generateMechanismPointTraces(fittedBase, OUTPUT_RESOLUTION);
+    const outputTrace = sweep.traces.find((item) => item.id === traceId);
+    if (!outputTrace || !boardSweepStaysWithinKit(project, sweep)) return undefined;
+    return normalizeMechanismToFabricationSet({
       ...fittedBase,
       generatedPath: outputTrace.points,
       fabricationMetadata: {
@@ -843,15 +877,15 @@ export const fitFourBarKitMechanismToPath = (
             x: fittedBase.anchorX ?? 0,
             y: fittedBase.anchorY ?? 0,
           },
-          project.settings.physicalKit,
+          kit,
         ).label,
-        gridPitchMm: project.settings.physicalKit.gridPitchMm,
+        gridPitchMm: kit.gridPitchMm,
         sceneAnchor: fittedBase.sceneAnchor,
         targetPathId: path.id,
         pathFit: {
-          status: enforceTolerance ? 'fit' : 'closest',
+          status,
           targetPathId: path.id,
-          outputTraceId: candidate.traceId,
+          outputTraceId: traceId,
           phaseOffset: fit.phaseOffset,
           direction: fit.direction,
           error: fit.error,
@@ -859,79 +893,88 @@ export const fitFourBarKitMechanismToPath = (
           tangentError: fit.tangentError,
           maxTangentError: fit.maxTangentError,
           tolerance,
-          kitProfileKey: project.settings.physicalKit.profileKey,
+          kitProfileKey: kit.profileKey,
         },
         warnings: [],
       },
-      warnings: enforceTolerance ? [] : ['No fabrication-valid path fit.'],
+      warnings: status === 'fit' ? [] : ['No fabrication-valid path fit.'],
     });
-    return {
-      mechanism: fitted, score: fit.error + fit.maxError * 0.15,
-      geometryOrder: geometryOrder(fitted, candidate.traceId),
-    };
   };
-  const refined = top
-    .flatMap((candidate) => {
-      const result = refineCandidate(candidate, true);
-      return result ? [result] : [];
-    })
-    .sort(compareFourBarFitRanks);
+  const siblingErrors = new Set(
+    validateForFabrication({
+      ...validationProject,
+      mechanisms: validationProject.mechanisms.filter((candidate) => candidate.id !== mechanism.id),
+    }).errors,
+  );
+  const canBeBuilt = (candidate: MechanismConfig) =>
+    candidateCanBeBuilt(validationProject, candidate, siblingErrors);
+  const aligned = top.flatMap(alignCandidate);
+  const acceptedFit = () => {
+    for (const candidate of aligned
+      .filter(({ fit }) => pathFitPassesHardTolerance(fit, tolerance))
+      .sort(compareFourBarFitRanks)) {
+      const finished = finishCandidate(candidate, 'fit');
+      const synchronized = finished && syncPathFitOutputBinding(project, finished, path.id);
+      if (synchronized && canBeBuilt(synchronized)) return synchronized;
+    }
+    return undefined;
+  };
   // No candidate traced the path within hard tolerance. Fall back to the best
   // fabrication-valid approximation so students get an explicit closest
-  // recommendation instead of a bare rejection.
+  // recommendation instead of a bare rejection. Besides the best candidates,
+  // the places whose pin circles stay closest to the path take part, ranked by
+  // radial deviation: the cheapest admissible stand-in for the ordered fit.
   const closestFallbackFit = () => {
-    const pool: Array<{ mechanism: MechanismConfig; traceId: string }> = [
-      ...top.map((entry) => ({ mechanism: entry.mechanism, traceId: entry.traceId })),
-      ...fallback.flatMap((entry) =>
-        modes.flatMap((assemblyMode) => {
-          const mechanism = buildCandidate(
-            entry.anchor,
-            entry.linkageSet,
-            entry.groundAngle,
-            assemblyMode,
-          );
-          return fabricationPlacementErrorsForCandidate(project, mechanism).length
-            ? []
-            : [{ mechanism, traceId: entry.traceId }];
-        }),
-      ),
-    ];
-    return pool
-      .map((candidate) => refineCandidate(candidate, false))
-      .filter((result): result is NonNullable<ReturnType<typeof refineCandidate>> =>
-        result !== null)
-      .sort(compareFourBarFitRanks)
-      .find((result) => {
-        // Validate in the accepted form (binding synced) so a stale prior
-        // binding fit can't veto the recommendation it would receive.
-        const accepted = syncPathFitOutputBinding(
-          validationProject,
-          {
-            ...result.mechanism,
-            warnings: [],
-            fabricationMetadata: {
-              ...(result.mechanism.fabricationMetadata ?? {}),
-              pathFit: {
-                ...(result.mechanism.fabricationMetadata?.pathFit ?? {}),
-                status: 'fit' as const,
-                acceptedClosest: true,
-              },
+    const fallback: Array<Omit<Candidate, 'assemblyMode'>> = [];
+    forEachPlace((main, linkageSet, groundAngle, _ground, crank, rocker) => {
+      if (crank.reaches || rocker.reaches) return;
+      const crankDeviation = crank.deviation;
+      const rockerDeviation = rocker.deviation;
+      const crankWins = compareFourBarFitScores(crankDeviation, rockerDeviation) <= 0;
+      const score = crankWins ? crankDeviation : rockerDeviation;
+      if (fallback.length >= CLOSEST_CANDIDATE_COUNT &&
+        compareFourBarFitScores(score, fallback[fallback.length - 1].score) > 0) return;
+      retainFourBarFitCandidate(fallback, {
+        anchor: main.center,
+        linkageSet,
+        groundAngle,
+        traceId: crankWins ? 'B' : 'C',
+        score,
+        geometryOrder: [main.center.x, main.center.y, linkageSet.groundLength,
+          linkageSet.crankLength, linkageSet.couplerLength,
+          linkageSet.rockerLength, groundAngle, crankWins ? 0 : 1],
+      }, CLOSEST_CANDIDATE_COUNT);
+    });
+    const closest = [
+      ...aligned,
+      ...fallback.flatMap((entry) => modes.flatMap((assemblyMode) => alignCandidate({ ...entry, assemblyMode }))),
+    ].sort(compareFourBarFitRanks);
+    for (const candidate of closest) {
+      const finished = finishCandidate(candidate, 'closest');
+      if (!finished) continue;
+      // Validate in the accepted form (binding synced) so a stale prior
+      // binding fit can't veto the recommendation it would receive.
+      const accepted = syncPathFitOutputBinding(
+        validationProject,
+        {
+          ...finished,
+          warnings: [],
+          fabricationMetadata: {
+            ...(finished.fabricationMetadata ?? {}),
+            pathFit: {
+              ...(finished.fabricationMetadata?.pathFit ?? {}),
+              status: 'fit' as const,
+              acceptedClosest: true,
             },
           },
-          path.id,
-        );
-        return !fabricationErrorsForCandidate(validationProject, accepted).length;
-      })?.mechanism;
+        },
+        path.id,
+      );
+      if (canBeBuilt(accepted)) return finished;
+    }
+    return undefined;
   };
-  const synchronized = refined.map((candidate) => ({
-    ...candidate,
-    mechanism: syncPathFitOutputBinding(project, candidate.mechanism, path.id),
-  }));
-  const fitted =
-    synchronized.find(
-      (candidate) =>
-        !fabricationErrorsForCandidate(validationProject, candidate.mechanism).length,
-    )?.mechanism ?? closestFallbackFit();
+  const fitted = acceptedFit() ?? closestFallbackFit();
   writeCachedFit(cacheKey, fitted ? cloneFitResult(fitted, mechanism) : null);
   return fitted
     ? syncPathFitOutputBinding(project, cloneFitResult(fitted, mechanism), path.id)

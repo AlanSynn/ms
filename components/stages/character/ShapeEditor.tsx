@@ -9,7 +9,7 @@ import {
   ellipseOutline, PHYSICAL_OUTLINE_POINT_LIMIT, rectangleOutline,
   scalePhysicalOutline, validatePhysicalOutline, type OutlineAttachment,
 } from '../../../utils/shapeEditing';
-import { ARTWORK_RASTER_LIMITS, compositeArtwork, disposeArtworkCanvas } from '../../../runtime/artwork/artworkCompositor';
+import { ARTWORK_RASTER_LIMITS, createInkLayer, cutOutInk, disposeArtworkCanvas } from '../../../runtime/artwork/artworkCompositor';
 import { loadArtworkImage } from '../../../runtime/artwork/artworkRaster';
 import { nearestPointIndex, TOUCH_TARGET_RADIUS_PX } from '../../../runtime/interactions/touchInput';
 import './shapeEditor.css';
@@ -48,6 +48,7 @@ export const ShapeEditor = ({ owner, outline, attachments, sourceTextureUrl, onC
   const [size, setSize] = useState({ width: 760, height: 440 });
   const [error, setError] = useState('');
   const artwork = useMemo(() => artworkForOwner(owner), [owner]);
+  const inkLayer = useMemo(createInkLayer, []);
   const sourceImageFrame = 'sourceImageFrame' in owner ? owner.sourceImageFrame : undefined;
   const validation = useMemo(() => validatePhysicalOutline(candidate, { attachments }), [candidate, attachments]);
   const frame = useMemo((): Bounds => {
@@ -95,6 +96,7 @@ export const ShapeEditor = ({ owner, outline, attachments, sourceTextureUrl, onC
     return () => {
       observer.disconnect(); gestureRef.current = null;
       if (canvasRef.current) disposeArtworkCanvas(canvasRef.current);
+      inkLayer.dispose();
       if (previouslyFocused?.isConnected) previouslyFocused.focus();
     };
   }, []);
@@ -118,13 +120,15 @@ export const ShapeEditor = ({ owner, outline, attachments, sourceTextureUrl, onC
       if (!canvas || !context || artwork.sourceImage && !imageRef.current) return;
       const ratio = Math.min(window.devicePixelRatio || 1, 2, ARTWORK_RASTER_LIMITS.edge / Math.max(size.width, size.height),
         Math.sqrt(ARTWORK_RASTER_LIMITS.pixels / (size.width * size.height)));
-      canvas.width = Math.max(1, Math.floor(size.width * ratio)); canvas.height = Math.max(1, Math.floor(size.height * ratio));
+      const resolution = { width: Math.max(1, Math.floor(size.width * ratio)), height: Math.max(1, Math.floor(size.height * ratio)) };
+      // To set the size of a canvas lays the page out again, also when the size stays the same.
+      if (canvas.width !== resolution.width || canvas.height !== resolution.height) Object.assign(canvas, resolution);
+      context.clearRect(0, 0, resolution.width, resolution.height);
       try {
-        const composite = compositeArtwork({ document: artwork, assets: { texture: imageRef.current },
-          targetFrame: { x: view.minX, y: -view.minY - view.height, width: view.width, height: view.height },
-          clip: { kind: 'contour', points: validation.ok ? validation.points : outline, holes: attachments },
-          resolution: { width: canvas.width, height: canvas.height }, baseColor: owner.fillColor });
-        context.drawImage(composite, 0, 0); disposeArtworkCanvas(composite);
+        const targetFrame = { x: view.minX, y: -view.minY - view.height, width: view.width, height: view.height };
+        cutOutInk(context, inkLayer.of({ document: artwork, assets: { texture: imageRef.current }, targetFrame, resolution }), {
+          targetFrame, resolution, baseColor: owner.fillColor,
+          clip: { kind: 'contour', points: validation.ok ? validation.points : outline, holes: attachments } });
       } catch (cause) { setError(cause instanceof Error ? cause.message : 'Artwork preview unavailable.'); }
     });
     return () => cancelAnimationFrame(request);

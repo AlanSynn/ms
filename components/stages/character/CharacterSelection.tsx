@@ -1,6 +1,5 @@
 import { part } from "../../ui/part";
 import {
-  Suspense,
   useEffect,
   useMemo,
   useRef,
@@ -35,14 +34,6 @@ import type { AppCommandHandlerMap } from "../../../utils/appCommands";
 import { createDrawableObject } from "../../../utils/artworkTargets";
 import { Paintbrush } from "lucide-react";
 
-const CharacterArtworkWorkspace = part(async () => (await import("./CharacterArtworkWorkspace")).CharacterArtworkWorkspace,
-  { close: ({ onClose }) => onClose });
-
-const CharacterImportReviewBoundary = part(async () => (await import("./CharacterImportOverlays")).CharacterImportReviewBoundary, { appears: () => true });
-const CharacterImportStatusDock = part(async () => (await import("./CharacterImportOverlays")).CharacterImportStatusDock, { appears: () => true });
-const CharacterSetupPanel = part(async () => (await import("./CharacterSetupPanel")).CharacterSetupPanel);
-const SceneObjectInspector = part(async () => (await import("./SceneObjectInspector")).SceneObjectInspector);
-
 const CharacterInspectorPlaceholder = ({
   name,
 }: {
@@ -57,6 +48,20 @@ const CharacterInspectorPlaceholder = ({
     <div className="mt-1 text-sm font-extrabold text-slate-800">{name}</div>
   </section>
 );
+
+const CharacterArtworkWorkspace = part(async () => (await import("./CharacterArtworkWorkspace")).CharacterArtworkWorkspace, {
+  waiting: () => <div className="paint-workspace" aria-busy="true">Opening paint…</div>,
+  close: ({ onClose }) => onClose,
+});
+
+const CharacterImportReviewBoundary = part(async () => (await import("./CharacterImportOverlays")).CharacterImportReviewBoundary, { appears: () => true });
+const CharacterImportStatusDock = part(async () => (await import("./CharacterImportOverlays")).CharacterImportStatusDock, { appears: () => true });
+const CharacterSetupPanel = part(async () => (await import("./CharacterSetupPanel")).CharacterSetupPanel,
+  { waiting: ({ selectedEditablePart }) => <CharacterInspectorPlaceholder name={selectedEditablePart?.name ?? "No part"} /> });
+const SceneObjectInspector = part(async () => (await import("./SceneObjectInspector")).SceneObjectInspector,
+  { waiting: ({ object }) => <CharacterInspectorPlaceholder name={object.name} /> });
+/** What this step shows as soon as it opens. */
+export const preloadCharacterStage = () => Promise.all([CharacterSetupPanel, CharacterImportReviewBoundary, CharacterImportStatusDock].map((each) => each.preload()));
 
 export const CharacterSelection = ({
   project,
@@ -372,7 +377,7 @@ export const CharacterSelection = ({
                 className="character-preview-pane canvas-workspace"
                 data-testid="character-preview-pane"
               >
-                <div style={{ position: "absolute", inset: 0, visibility: creativeOpen ? "hidden" : "visible" }} inert={creativeOpen}>
+                <div className="inset-0" style={{ position: "absolute", visibility: creativeOpen ? "hidden" : "visible" }} inert={creativeOpen}>
                 {/* One wrapping row: view and layers, then zoom, so no control covers another at any width. */}
                 <div className="canvas-toolbar-row">
                   <div ref={setToolbarHost} className="canvas-toolbar-slot" />
@@ -387,8 +392,6 @@ export const CharacterSelection = ({
                   viewFitRequest={viewFitRequest}
                   project={project}
                   skeleton={project.skeleton}
-                  mechanisms={[]}
-                  angle={0}
                   viewport={viewport}
                   setViewport={setViewport}
                   inputMode="always"
@@ -399,11 +402,11 @@ export const CharacterSelection = ({
                   }
                 />
                 </div>
-                {creativeOpen && paintOwner && <Suspense fallback={<div className="paint-workspace" aria-busy="true">Opening paint…</div>}>
+                {creativeOpen && paintOwner && (
                   <CharacterArtworkWorkspace key={`${draftObject ? "draft" : paintKind}:${paintOwner.id}`} project={project}
                     sourceOwner={paintOwner} kind={paintKind} draft={Boolean(draftObject)} dispatch={dispatch}
                     commandHandlers={commandHandlers} onClose={closePainting} />
-                </Suspense>}
+                )}
               </div>,
             ),
             inspector: inspectorPane(
@@ -413,27 +416,21 @@ export const CharacterSelection = ({
                   <strong className="block mt-2">{paintOwner?.name}</strong>
                   <span className="block mt-2 text-xs text-slate-500">{paintKind === "part" ? "Character part" : "Flat object"}</span>
                 </section> : toolsReady ? (
-                  <Suspense fallback={
-                    <CharacterInspectorPlaceholder
-                      name={selectedSceneObject?.name ?? selectedEditablePart?.name ?? "No part"}
+                  selectedSceneObject && !partPanelDisabled ? (
+                    <SceneObjectInspector
+                      object={selectedSceneObject}
+                      dispatch={dispatch}
                     />
-                  }>
-                    {selectedSceneObject && !partPanelDisabled ? (
-                      <SceneObjectInspector
-                        object={selectedSceneObject}
-                        dispatch={dispatch}
-                      />
-                    ) : (
-                      <CharacterSetupPanel
-                        selectedEditablePart={selectedEditablePart}
-                        partPanelProject={partPanelProject}
-                        partPanelDisabled={partPanelDisabled}
-                        project={project}
-                        dispatch={dispatch}
-                        rigEditRequest={rigEditRequest}
-                      />
-                    )}
-                  </Suspense>
+                  ) : (
+                    <CharacterSetupPanel
+                      selectedEditablePart={selectedEditablePart}
+                      partPanelProject={partPanelProject}
+                      partPanelDisabled={partPanelDisabled}
+                      project={project}
+                      dispatch={dispatch}
+                      rigEditRequest={rigEditRequest}
+                    />
+                  )
                 ) : (
                   <CharacterInspectorPlaceholder
                     name={selectedSceneObject?.name ?? selectedEditablePart?.name ?? "No part"}
@@ -445,7 +442,7 @@ export const CharacterSelection = ({
         />
       </section>
       {toolsReady && (
-        <Suspense fallback={null}>
+        <>
           <CharacterImportStatusDock
             project={project}
             progressStore={characterImportProgress}
@@ -455,7 +452,7 @@ export const CharacterSelection = ({
             onAccept={onAccept}
             onDiscard={onDiscard}
           />
-        </Suspense>
+        </>
       )}
     </>
   );

@@ -148,13 +148,8 @@ const readSettledStageProbe = async (
 };
 
 const waitForStageContent = async (page: Page, stage: StageName) => {
-  if (stage === "Character" || stage === "Path" || stage === "Blueprint") {
-    const prefix = stage === "Character"
-      ? "character"
-      : stage === "Path"
-        ? "path"
-        : "blueprint";
-    const state = page.getByTestId(`${prefix}-three-puppet-state`);
+  if (stage === "Character" || stage === "Path") {
+    const state = page.getByTestId(`${stageId[stage]}-three-puppet-state`);
     await expect(state).toHaveAttribute("data-three-topology-ready", "true");
     await expect(page.locator("canvas.three-puppet-canvas")).toBeVisible();
     return;
@@ -169,6 +164,9 @@ const waitForStageContent = async (page: Page, stage: StageName) => {
       intervals: [0],
     }).toBeGreaterThan(0);
     return;
+  }
+  if (stage === "Blueprint") {
+    await expect(page.getByTestId("blueprint-build-preview")).toBeVisible();
   }
   if (stage === "Options") {
     const workspace = page.getByTestId("options-settings-workspace");

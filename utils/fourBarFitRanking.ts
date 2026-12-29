@@ -35,12 +35,14 @@ export const compareFourBarFitRanks = (a: FourBarFitRank, b: FourBarFitRank) => 
   return a.geometryOrder.length - b.geometryOrder.length;
 };
 
+/** Adds a candidate to a pool that stays sorted by rank and keeps its `limit` best. */
 export const retainFourBarFitCandidate = <T extends FourBarFitRank>(
   pool: T[], candidate: T, limit: number,
 ) => {
   if (!Number.isFinite(candidate.score) || !candidate.geometryOrder.every(Number.isFinite)) return;
-  if (pool.length >= limit && compareFourBarFitRanks(candidate, pool.at(-1)!) >= 0) return;
-  pool.push(candidate);
-  pool.sort(compareFourBarFitRanks);
+  let place = pool.length;
+  while (place > 0 && compareFourBarFitRanks(candidate, pool[place - 1]) < 0) place -= 1;
+  if (place >= limit) return;
+  pool.splice(place, 0, candidate);
   if (pool.length > limit) pool.pop();
 };

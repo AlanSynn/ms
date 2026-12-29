@@ -20,8 +20,6 @@ export const scheduleIncrementalTopologyBuild = <Item>(
       remaining: number;
       complete: boolean;
     }) => void;
-    initialDelayFrames?: number;
-    interBatchDelayFrames?: number;
     maxItemsPerFrame?: number;
     frameBudgetMs?: number;
     now?: () => number;
@@ -37,12 +35,6 @@ export const scheduleIncrementalTopologyBuild = <Item>(
   let cancelled = false;
   let frameHandle: number | undefined;
   let nextIndex = 0;
-  let initialDelayFrames = Math.max(0, Math.floor(options.initialDelayFrames ?? 0));
-  let interBatchDelayFrames = 0;
-  const requestedInterBatchDelayFrames = Math.max(
-    0,
-    Math.floor(options.interBatchDelayFrames ?? 0),
-  );
 
   const scheduleStep = () => {
     frameHandle = scheduler.request(step);
@@ -51,16 +43,6 @@ export const scheduleIncrementalTopologyBuild = <Item>(
   function step() {
     frameHandle = undefined;
     if (cancelled) return;
-    if (initialDelayFrames > 0) {
-      initialDelayFrames -= 1;
-      scheduleStep();
-      return;
-    }
-    if (interBatchDelayFrames > 0) {
-      interBatchDelayFrames -= 1;
-      scheduleStep();
-      return;
-    }
     if (nextIndex >= items.length) {
       options.onComplete?.();
       return;
@@ -84,8 +66,8 @@ export const scheduleIncrementalTopologyBuild = <Item>(
       remaining: items.length - nextIndex,
       complete,
     });
-    if (nextIndex < items.length) {
-      interBatchDelayFrames = requestedInterBatchDelayFrames;
+    // When the parts took up the frame, what follows the last one, such as the first picture, gets the next.
+    if (nextIndex < items.length || now() - startedAt >= frameBudgetMs) {
       scheduleStep();
     } else {
       options.onComplete?.();

@@ -2,20 +2,20 @@ import * as THREE from 'three';
 
 import type { PathGestureDraftSnapshot } from '../../../runtime/path/pathGestureDraft';
 import {
+  createPathMarkers,
   createPathRibbonGeometry,
   PATH_BANDS,
-  PATH_CASING_SCALE,
   PATH_RIBBON_HALF_WIDTH_PX,
   type PathBand,
+  pathMarkerScale,
   writePathRibbon,
 } from '../../../runtime/render/pathCasing';
 import { sampleIndexedValues } from '../../../utils/interactiveSampling';
 
 type ThreePathGestureDraftVisualOptions = {
   parent: THREE.Group;
+  camera: THREE.Camera;
   lineMaterial: THREE.Material;
-  markerGeometry: THREE.BufferGeometry;
-  markerMaterial: THREE.Material;
   /** The cased-road bands, so a path keeps its casing while it is drawn or dragged. */
   bandMaterials: Record<PathBand, THREE.Material>;
   maxLinePoints: number;
@@ -28,9 +28,8 @@ const DRAFT_RENDER_ORDER = { edge: 92, casing: 93, core: 94, line: 94, marker: 9
 
 export const createThreePathGestureDraftVisual = ({
   parent,
+  camera,
   lineMaterial,
-  markerGeometry,
-  markerMaterial,
   bandMaterials,
   maxLinePoints,
   maxHandles,
@@ -60,29 +59,12 @@ export const createThreePathGestureDraftVisual = ({
     return { band, ribbon };
   });
 
-  const markers = new THREE.InstancedMesh(
-    markerGeometry,
-    markerMaterial,
-    Math.max(1, maxHandles),
-  );
-  markers.name = 'path-gesture-draft-points';
-  markers.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  markers.count = 0;
-  markers.renderOrder = DRAFT_RENDER_ORDER.marker;
-  markers.frustumCulled = false;
-
-  const markerBands = (['edge', 'casing'] as const).map((band) => {
-    const instances = new THREE.InstancedMesh(
-      markerGeometry,
-      bandMaterials[band],
-      Math.max(1, maxHandles),
-    );
-    instances.name = `path-gesture-draft-points-${band}`;
-    instances.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    instances.count = 0;
-    instances.renderOrder = DRAFT_RENDER_ORDER[band];
-    instances.frustumCulled = false;
-    return { scale: PATH_CASING_SCALE[band], instances };
+  const markers = createPathMarkers({
+    name: 'path-gesture-draft-points',
+    capacity: maxHandles,
+    camera,
+    materials: bandMaterials,
+    renderOrder: DRAFT_RENDER_ORDER,
   });
 
   const group = new THREE.Group();
@@ -91,18 +73,15 @@ export const createThreePathGestureDraftVisual = ({
   group.add(
     ...ribbons.map(({ ribbon }) => ribbon),
     line,
-    ...markerBands.map(({ instances }) => instances),
-    markers,
+    ...markers.layers,
   );
   parent.add(group);
-  const markerTransform = new THREE.Object3D();
 
   const apply = (snapshot: PathGestureDraftSnapshot | null) => {
     if (!snapshot) {
       lineGeometry.setDrawRange(0, 0);
       ribbons.forEach(({ ribbon }) => ribbon.geometry.setDrawRange(0, 0));
-      markers.count = 0;
-      markerBands.forEach(({ instances }) => { instances.count = 0; });
+      markers.place([]);
       group.visible = false;
       return;
     }
@@ -146,35 +125,16 @@ export const createThreePathGestureDraftVisual = ({
       );
     });
 
-    markers.userData.pathId = snapshot.pathId;
-    markers.userData.pathPointIndices = handleSamples.map(({ index }) => index);
-    handleSamples.forEach(({ value, index }, instanceIndex) => {
-      const startScale = index === 0 ? 0.115 / 0.075 : 1;
-      const selectedScale = index === snapshot.selectedPointIndex ? 1.45 : 1;
-      markerTransform.position.set(
-        value.x / viewScale,
-        value.y / viewScale,
-        0.94,
-      );
-      markerTransform.scale.setScalar(startScale * selectedScale);
-      markerTransform.updateMatrix();
-      markers.setMatrixAt(instanceIndex, markerTransform.matrix);
-      markerBands.forEach(({ scale, instances }) => {
-        markerTransform.scale.setScalar(startScale * selectedScale * scale);
-        markerTransform.updateMatrix();
-        instances.setMatrixAt(instanceIndex, markerTransform.matrix);
-      });
-    });
-    markers.count = handleSamples.length;
-    markers.instanceMatrix.needsUpdate = true;
-    markerBands.forEach(({ instances }) => {
-      instances.count = handleSamples.length;
-      instances.instanceMatrix.needsUpdate = true;
-    });
+    markers.place(handleSamples.map(({ value, index }) => ({
+      pathId: snapshot.pathId,
+      pointIndex: index,
+      position: new THREE.Vector3(value.x / viewScale, value.y / viewScale, 0.94),
+      scale: pathMarkerScale(index, snapshot.selectedPointIndex),
+    })));
     group.visible = snapshot.points.length > 0;
   };
 
-  return { group, apply };
+  return { group, markers, apply };
 };
 
 export type ThreePathGestureDraftVisual = ReturnType<

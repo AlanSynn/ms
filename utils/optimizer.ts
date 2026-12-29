@@ -121,11 +121,8 @@ const computeFourierDescriptors = (points: Point[], numCoeffs: number = 12): num
     return descriptors.map(d => d / norm);
 };
 
-// Compute shape similarity using Fourier descriptors (0 = identical, higher = different)
-const fourierShapeError = (path1: Point[], path2: Point[]): number => {
-    const desc1 = computeFourierDescriptors(path1);
-    const desc2 = computeFourierDescriptors(path2);
-
+// Compute shape similarity of two curves' Fourier descriptors (0 = identical, higher = different)
+const fourierShapeError = (desc1: number[], desc2: number[]): number => {
     if (desc1.length === 0 || desc2.length === 0) return 1e6;
 
     let error = 0;
@@ -214,11 +211,8 @@ const computeTurningFunction = (points: Point[], numSamples: number = 64): numbe
     return turns.map(t => t - minT);
 };
 
-// Compute turning function distance between two curves
-const turningDistance = (curve1: Point[], curve2: Point[]): number => {
-    const turn1 = computeTurningFunction(curve1);
-    const turn2 = computeTurningFunction(curve2);
-
+// Compute the distance between two curves' turning functions
+const turningDistance = (turn1: number[], turn2: number[]): number => {
     if (turn1.length === 0 || turn2.length === 0) return 1e6;
 
     // Try different cyclic offsets to find best alignment
@@ -334,67 +328,74 @@ const direction = (p1: Point, p2: Point, p3: Point): number => {
     return (p3.x - p1.x) * (p2.y - p1.y) - (p2.x - p1.x) * (p3.y - p1.y);
 };
 
-export const evaluateFitness = (config: MechanismConfig, targetPath: Point[]): number => {
-    // For 5-bar, we need more points to check for loop closure and detail
-    const resolution = config.type === '5bar' || config.type === '6bar' ? 120 : 60;
-    const { points: generatedPath, percentValid } = generateCurvePoints(config, resolution);
+const describeCurve = (points: Point[]) => ({
+    descriptors: computeFourierDescriptors(points),
+    turning: computeTurningFunction(points),
+    loops: countCurveLoops(points),
+    isFigure8: detectSelfCrossing(points)
+});
 
-    // CRITICAL: Heavy penalty for any invalidity (breaking/locking)
-    if (percentValid < 1) {
-        return 1e9 + (1.0 - percentValid) * 1e9;
-    }
+/**
+ * Scores mechanisms against one target path; lower is closer. Every part of a score adds to it, so a
+ * mechanism whose first parts already pass `limit` is not measured further and scores Infinity.
+ */
+export const fitnessForTarget = (targetPath: Point[]) => {
+    let targetCurve: ReturnType<typeof describeCurve> | undefined;
+    return (config: MechanismConfig, limit = Infinity): number => {
+        const passesLimit = (partialScore: number) => partialScore * (1 - 1e-9) > limit + 1e-6;
+        // For 5-bar, we need more points to check for loop closure and detail
+        const resolution = config.type === '5bar' || config.type === '6bar' ? 120 : 60;
+        const { points: generatedPath, percentValid } = generateCurvePoints(config, resolution);
 
-    if (generatedPath.length < 10) return 1e9;
-
-    // Bidirectional Chamfer Distance
-    let forwardError = 0;
-    for (const pg of generatedPath) {
-        let minD = Infinity;
-        for (const pt of targetPath) {
-            const d = (pg.x - pt.x) ** 2 + (pg.y - pt.y) ** 2;
-            if (d < minD) minD = d;
+        // CRITICAL: Heavy penalty for any invalidity (breaking/locking)
+        if (percentValid < 1) {
+            return 1e9 + (1.0 - percentValid) * 1e9;
         }
-        forwardError += minD;
-    }
-    forwardError /= generatedPath.length;
 
-    let backwardError = 0;
-    for (const pt of targetPath) {
-        let minD = Infinity;
-        for (const pg of generatedPath) {
-            const d = (pt.x - pg.x) ** 2 + (pt.y - pg.y) ** 2;
-            if (d < minD) minD = d;
+        if (generatedPath.length < 10) return 1e9;
+
+        // Closure penalty for ALL periodic mechanisms (not just 5-bar)
+        let closurePenalty = 0;
+        if (config.type !== 'piston') {
+            const start = generatedPath[0];
+            const end = generatedPath[generatedPath.length - 1];
+            const gap = Math.hypot(start.x - end.x, start.y - end.y);
+            if (gap > 5) closurePenalty = gap * gap * 2;
         }
-        backwardError += minD;
-    }
-    backwardError /= targetPath.length;
+        // What the 5-bar score below makes of the distance and the closure.
+        const [distanceWeight, closureWeight] = config.type === '5bar' ? [0.40, 0.10] : [1, 1];
 
-    const chamferDistance = forwardError + backwardError;
+        // Bidirectional Chamfer Distance
+        const meanSquaredDistance = (from: Point[], to: Point[], before: number) => {
+            let sum = 0;
+            for (const a of from) {
+                let nearest = Infinity;
+                for (const b of to) {
+                    const d = (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
+                    if (d < nearest) nearest = d;
+                }
+                sum += nearest;
+                if (passesLimit((before + sum / from.length) * distanceWeight + closurePenalty * closureWeight)) return Infinity;
+            }
+            return sum / from.length;
+        };
+        const forwardError = meanSquaredDistance(generatedPath, targetPath, 0);
+        const chamferDistance = forwardError + meanSquaredDistance(targetPath, generatedPath, forwardError);
+        if (config.type !== '5bar') return chamferDistance + closurePenalty;
+        if (passesLimit(chamferDistance * distanceWeight)) return Infinity;
 
-    // Closure penalty for ALL periodic mechanisms (not just 5-bar)
-    let closurePenalty = 0;
-    if (generatedPath.length > 0 && config.type !== 'piston') {
-        const start = generatedPath[0];
-        const end = generatedPath[generatedPath.length - 1];
-        const gap = Math.hypot(start.x - end.x, start.y - end.y);
-        if (gap > 5) closurePenalty = gap * gap * 2;
-    }
-
-    // Enhanced 5-bar scoring with turning function distance
-    if (config.type === '5bar') {
-        const shapeError = fourierShapeError(generatedPath, targetPath);
-        const turnError = turningDistance(generatedPath, targetPath);
+        // Enhanced 5-bar scoring with turning function distance
+        targetCurve ??= describeCurve(targetPath);
+        const curve = describeCurve(generatedPath);
+        const shapeError = fourierShapeError(curve.descriptors, targetCurve.descriptors);
+        const turnError = turningDistance(curve.turning, targetCurve.turning);
         const closureQuality = computeClosureQuality(generatedPath);
 
         // Count loops to match complexity
-        const targetLoops = countCurveLoops(targetPath);
-        const generatedLoops = countCurveLoops(generatedPath);
-        const loopMismatch = Math.abs(targetLoops - generatedLoops) * 300;
+        const loopMismatch = Math.abs(targetCurve.loops - curve.loops) * 300;
 
         // Check if target is figure-8 and generated matches
-        const targetIsFigure8 = detectSelfCrossing(targetPath);
-        const generatedIsFigure8 = detectSelfCrossing(generatedPath);
-        const figure8Mismatch = (targetIsFigure8 !== generatedIsFigure8) ? 500 : 0;
+        const figure8Mismatch = (targetCurve.isFigure8 !== curve.isFigure8) ? 500 : 0;
 
         // Use best of Fourier or turning function (whichever gives lower error)
         const bestShapeError = Math.min(shapeError, turnError * 10);
@@ -402,13 +403,11 @@ export const evaluateFitness = (config: MechanismConfig, targetPath: Point[]): n
         // Weighted combination optimized for 5-bar curves
         return chamferDistance * 0.40 +      // Point proximity
             bestShapeError * 0.25 +        // Shape similarity (best method)
-            closureQuality * 0.15 +        // Loop closure quality  
+            closureQuality * 0.15 +        // Loop closure quality
             closurePenalty * 0.10 +        // Basic closure
             loopMismatch * 0.05 +          // Complexity match
             figure8Mismatch * 0.05;        // Figure-8 match
-    }
-
-    return chamferDistance + closurePenalty;
+    };
 };
 
 // Enforce 5-bar geometric constraints
@@ -770,8 +769,9 @@ export const localRefine5bar = (
 ): MechanismConfig => {
     if (config.type !== '5bar') return config;
 
+    const fitness = fitnessForTarget(targetPath);
     let best = { ...config };
-    let bestScore = evaluateFitness(best, targetPath);
+    let bestScore = fitness(best);
 
     const smallMutate = (val: number, amount: number): number => val + (Math.random() - 0.5) * amount;
 
@@ -790,7 +790,7 @@ export const localRefine5bar = (
 
         for (const variant of variants) {
             enforceFiveBarConstraints(variant);
-            const score = evaluateFitness(variant, targetPath);
+            const score = fitness(variant, bestScore);
             if (score < bestScore) {
                 best = variant;
                 bestScore = score;

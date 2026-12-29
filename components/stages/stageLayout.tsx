@@ -59,17 +59,20 @@ const keepPaneWheelOnPane = (event: React.WheelEvent<HTMLElement>) => {
 
 const COMPACT_STAGE_NAV_QUERY = '(max-width: 900px)';
 
+let compactStageNavQuery: MediaQueryList | undefined;
+/** React asks in every render, so the browser reads the query only once. */
+const compactStageNavigation = () =>
+    typeof window === 'undefined' || typeof window.matchMedia !== 'function'
+        ? undefined
+        : compactStageNavQuery ??= window.matchMedia(COMPACT_STAGE_NAV_QUERY);
+
 const subscribeCompactStageNavigation = (onChange: () => void) => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => undefined;
-    const query = window.matchMedia(COMPACT_STAGE_NAV_QUERY);
-    query.addEventListener('change', onChange);
-    return () => query.removeEventListener('change', onChange);
+    const query = compactStageNavigation();
+    query?.addEventListener('change', onChange);
+    return () => query?.removeEventListener('change', onChange);
 };
 
-const compactStageNavigationMatches = () =>
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia(COMPACT_STAGE_NAV_QUERY).matches;
+const compactStageNavigationMatches = () => compactStageNavigation()?.matches ?? false;
 
 const useCompactStageNavigation = () => useSyncExternalStore(
     subscribeCompactStageNavigation,

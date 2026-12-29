@@ -1,5 +1,5 @@
 export type TransientFrameScheduler = {
-  request: (callback: () => void) => number;
+  request: (callback: (time?: number) => void) => number;
   cancel: (handle: number) => void;
 };
 
@@ -11,7 +11,8 @@ export type TransientValueController<Value> = {
   cancel: () => Value | undefined;
   current: () => Value | undefined;
   isActive: () => boolean;
-  subscribe: (listener: (value: Value) => void) => () => void;
+  /** `frameTime` is the time of the animation frame that delivers the value; finish() delivers it outside of one. */
+  subscribe: (listener: (value: Value, frameTime?: number) => void) => () => void;
   dispose: () => void;
 };
 
@@ -32,7 +33,7 @@ export const createTransientValueController = <Value>({
   scheduler?: TransientFrameScheduler;
   onActiveChange?: (active: boolean) => void;
 } = {}): TransientValueController<Value> => {
-  const listeners = new Set<(value: Value) => void>();
+  const listeners = new Set<(value: Value, frameTime?: number) => void>();
   let active = false;
   let value: Value | undefined;
   let pending = false;
@@ -46,7 +47,7 @@ export const createTransientValueController = <Value>({
     getScheduler().cancel(frameHandle);
     frameHandle = undefined;
   };
-  const flush = () => {
+  const flush = (frameTime?: number) => {
     frameHandle = undefined;
     if (!pending || value === undefined) return;
     pending = false;
@@ -55,7 +56,7 @@ export const createTransientValueController = <Value>({
     const deliveredCallback = afterDelivery;
     releaseAfterFlush = false;
     afterDelivery = undefined;
-    listeners.forEach((listener) => listener(deliveredValue));
+    listeners.forEach((listener) => listener(deliveredValue, frameTime));
     deliveredCallback?.(deliveredValue);
     if (shouldRelease && active) {
       active = false;

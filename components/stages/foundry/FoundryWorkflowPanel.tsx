@@ -1,9 +1,10 @@
-import { startTransition, useEffect, useMemo, useState } from "react";
+import { memo, startTransition, useEffect, useMemo, useState } from "react";
 import { ContextHelp } from "../../ui/ContextHelp";
 import type {
   AppStage,
   MechanismConfig,
   MechanismType,
+  PhysicalKitSettings,
   ProjectState,
 } from "../../../types";
 import {
@@ -27,18 +28,22 @@ type MechanismPathFitState = NonNullable<
   NonNullable<MechanismConfig["fabricationMetadata"]>["pathFit"]
 >["status"];
 
-const FoundryGalleryPreview = ({
+/** A card's picture. Only the card of the current type changes with the mechanism, so only that one is worked out again. */
+const FoundryGalleryPreview = memo(({
   type,
-  foundry,
-  foundryPhase,
+  current,
+  phase,
+  color,
   previewResolution,
-  project,
+  kit,
 }: {
   type: MechanismType;
-  foundry: MechanismConfig;
-  foundryPhase: number;
+  /** The mechanism on the canvas, if it is of this type. */
+  current?: MechanismConfig;
+  phase: number;
+  color: string;
   previewResolution: number;
-  project: ProjectState;
+  kit: PhysicalKitSettings;
 }) => {
   const [ghostsReady, setGhostsReady] = useState(false);
   useEffect(() => {
@@ -53,11 +58,9 @@ const FoundryGalleryPreview = ({
   }, []);
   const preview = useMemo(() => {
     const mechanism = {
-      ...(foundry.type === type
-        ? foundry
-        : createDefaultMechanism(type, `foundry-card-${type}`)),
+      ...(current ?? createDefaultMechanism(type, `foundry-card-${type}`)),
       id: `foundry-card-${type}`,
-      color: foundry.color,
+      color,
     };
     const context = createMechanismFitContext(
       mechanism,
@@ -70,7 +73,6 @@ const FoundryGalleryPreview = ({
       previewResolution,
     ).traces;
     const trace = traces.find((candidate) => candidate.primary) ?? traces[0];
-    const phase = foundry.type === type ? foundryPhase : 0;
     return {
       mechanism,
       pathD: trace
@@ -90,7 +92,7 @@ const FoundryGalleryPreview = ({
           ).simulation,
       ),
     };
-  }, [foundry, foundryPhase, previewResolution, type]);
+  }, [color, current, phase, previewResolution, type]);
 
   return (
     <svg
@@ -102,7 +104,7 @@ const FoundryGalleryPreview = ({
       <path
         d={preview.pathD}
         fill="none"
-        stroke={foundry.color}
+        stroke={color}
         strokeWidth="2.5"
         strokeLinecap="round"
         opacity="0.45"
@@ -117,7 +119,7 @@ const FoundryGalleryPreview = ({
             <MechanismLinkagePreview
               mechanism={preview.mechanism}
               simulation={simulation}
-              kit={project.settings.physicalKit}
+              kit={kit}
               testId={`foundry-mini-ghost-${type}-${index}`}
               compact
             />
@@ -126,7 +128,7 @@ const FoundryGalleryPreview = ({
       <MechanismLinkagePreview
         mechanism={preview.mechanism}
         simulation={preview.simulation}
-        kit={project.settings.physicalKit}
+        kit={kit}
         testId={`foundry-mini-linkage-${type}`}
         compact
       />
@@ -140,7 +142,7 @@ const FoundryGalleryPreview = ({
       />
     </svg>
   );
-};
+});
 
 const FoundryMechanismGallery = ({
   project,
@@ -189,10 +191,11 @@ const FoundryMechanismGallery = ({
             {index < visiblePreviewCount ? (
               <FoundryGalleryPreview
                 type={type}
-                foundry={foundry}
-                foundryPhase={foundryPhase}
+                current={foundry.type === type ? foundry : undefined}
+                phase={foundry.type === type ? foundryPhase : 0}
+                color={foundry.color}
                 previewResolution={previewResolution}
-                project={project}
+                kit={project.settings.physicalKit}
               />
             ) : (
               <svg
@@ -215,6 +218,7 @@ export const FoundryWorkflowPanel = ({
   project,
   goStage,
   foundry,
+  committedFoundry = foundry,
   foundryPhase,
   targetReady,
   targetBlocker,
@@ -235,6 +239,8 @@ export const FoundryWorkflowPanel = ({
   project: ProjectState;
   goStage: (stage: AppStage) => void;
   foundry: MechanismConfig;
+  /** The mechanism before the drag that is going on. The cards show this one and wait for the release. */
+  committedFoundry?: MechanismConfig;
   foundryPhase: number;
   targetReady: boolean;
   targetBlocker?: string;
@@ -346,7 +352,7 @@ export const FoundryWorkflowPanel = ({
       <h4 className="section-title mt-4">Templates</h4>
       <FoundryMechanismGallery
         project={project}
-        foundry={foundry}
+        foundry={committedFoundry}
         foundryPhase={foundryPhase}
         previewResolution={previewResolution}
         onSelectMechanismType={onSelectMechanismType}

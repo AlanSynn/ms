@@ -2218,7 +2218,7 @@ const auditHarness = read("tests/browser/chromebookAuditHarness.ts");
 const workflowRail = read("components/shell/WorkflowRail.tsx");
 assert(workflowRail.includes("workflow-stage-${item.id}"), "stage timing uses stable rail controls without accessibility-tree traversal overhead");
 const stageRouter = read("components/AppStageRouter.tsx");
-assert(stageRouter.includes("useDeferredStageMount") && stageRouter.includes("stage-transition-frame"), "stage navigation paints its response before mounting a heavy viewport");
+assert(stageRouter.includes("useDeferredStageMount") && stageRouter.includes("<StageTransitionFrame />"), "stage navigation paints its response before mounting a heavy viewport");
 for (const stage of ["Path", "Foundry", "Design", "Blueprint", "Assembly"]) {
   assert(spec.includes(`measureStage(page, actions, \"${stage}\"`), `audit measures the ${stage} transition`);
 }
@@ -2242,7 +2242,7 @@ assert(entrySpec.includes("CHROMEBOOK_ENTRY_SAMPLES") && entrySpec.includes("val
 assert(
   entrySpec.includes("interactiveReadyMs") &&
     entrySpec.includes("character-part-list") &&
-    entrySpec.includes("waitForCharacterRendererBoundary") &&
+    entrySpec.includes("CHARACTER_READY") &&
     entrySpec.includes("data-three-renderer-status") &&
     entrySpec.includes("data-three-topology-ready") &&
     entrySpec.includes("data-three-pending-initial-scene-resources") &&
@@ -2591,7 +2591,7 @@ const threeResourceKit = read("utils/threeResourceKit.ts");
 assert(threeResourceKit.includes("acquireSharedWebGLRenderer") && threeResourceKit.includes("renderer.renderLists.dispose()"));
 assert(foundry.includes("acquireSharedWebGLRenderer") && foundry.includes("rendererLease.release()"));
 const puppet = read("components/ThreePuppetPreview.tsx");
-assert(puppet.includes("acquireSharedWebGLRenderer") && puppet.includes("rendererLease.release()"));
+assert(puppet.includes("acquireSharedWebGLRenderer") && puppet.includes("releasePuppetScene({"), "the character viewer shares the renderer; puppet-scene.test.ts runs what it does when it leaves");
 assert(
   puppet.includes("data-testid={testId}") &&
     puppet.includes("data-three-renderer-status={rendererStatus}") &&

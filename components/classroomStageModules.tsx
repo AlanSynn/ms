@@ -1,8 +1,7 @@
 import { useEffect } from "react";
 
-import { somethingWaits, takeWaiting } from "../runtime/onDemand";
-import { siteAnswers } from "../runtime/siteAnswers";
-import { ANSWER_LASTS_MS, part } from "./ui/part";
+import { loadQuietly } from "../runtime/onDemand";
+import { part } from "./ui/part";
 
 import type { AppStage } from "../types";
 import { preloadThreeFoundryPreview } from "./stages/foundry/DeferredThreeFoundryPreview";
@@ -49,8 +48,6 @@ const PUPPET_PREVIEW_BY_STAGE: Partial<Record<AppStage, string>> = {
 };
 
 const SAFE_FALLBACK_DELAY_MS = 1_000;
-/** While the site does not answer, nothing is loaded ahead, and it is asked again only this often. */
-const NO_ANSWER_PAUSE_MS = 15_000;
 
 const readActiveStagePreloadReadiness = (
   stage: AppStage,
@@ -94,49 +91,17 @@ export const useAdjacentClassroomStagePreload = (
       mountedStage === null ||
       mountedStage === "options"
     ) return;
-    const host = window as typeof window & {
-      requestIdleCallback?: (
-        callback: () => void,
-        options?: { timeout: number },
-      ) => number;
-      cancelIdleCallback?: (handle: number) => void;
-    };
     let active = true;
     let gateReleased = false;
     let readinessObserver: MutationObserver | undefined;
     let safeFallbackHandle: number | undefined;
-    let idleHandle: number | undefined;
-    let idleTimeoutHandle: number | undefined;
-    const tasks: Array<(within?: number) => Promise<unknown>> = [
-      () => preloadNextClassroomStage(mountedStage),
-    ];
+    let stopLoading = () => {};
+    const tasks = [() => preloadNextClassroomStage(mountedStage)];
     if (mountedStage === "path") {
       // This is the renderer dependency of the same adjacent Foundry stage,
       // not a second stage-ahead preload.
       tasks.push(preloadThreeFoundryPreview);
     }
-    const scheduleNext = () => {
-      if (!active || (tasks.length === 0 && !somethingWaits())) return;
-      const runOne = async () => {
-        idleHandle = undefined;
-        idleTimeoutHandle = undefined;
-        const answers = await siteAnswers(ANSWER_LASTS_MS);
-        if (!active) return;
-        if (!answers) {
-          idleTimeoutHandle = window.setTimeout(scheduleNext, NO_ANSWER_PAUSE_MS);
-          return;
-        }
-        // After the next step, everything else a student can open, so a lost connection
-        // or a new release during class changes nothing on this device.
-        const task = tasks.shift() ?? takeWaiting();
-        void task?.(ANSWER_LASTS_MS).catch(() => undefined).finally(scheduleNext);
-      };
-      if (host.requestIdleCallback) {
-        idleHandle = host.requestIdleCallback(runOne, { timeout: 1_000 });
-      } else {
-        idleTimeoutHandle = window.setTimeout(runOne, 250);
-      }
-    };
     const releaseGate = (
       readiness: ClassroomStagePreloadReadiness,
       safeFallbackDelayElapsed: boolean,
@@ -152,7 +117,9 @@ export const useAdjacentClassroomStagePreload = (
         window.clearTimeout(safeFallbackHandle);
         safeFallbackHandle = undefined;
       }
-      scheduleNext();
+      // After the next step, everything else a student can open, so a lost connection
+      // or a new release during class changes nothing on this device.
+      stopLoading = loadQuietly(tasks, true);
     };
     const evaluateReadiness = () => {
       if (!active || gateReleased) return;
@@ -196,21 +163,31 @@ export const useAdjacentClassroomStagePreload = (
       if (safeFallbackHandle !== undefined) {
         window.clearTimeout(safeFallbackHandle);
       }
-      if (idleHandle !== undefined) host.cancelIdleCallback?.(idleHandle);
-      if (idleTimeoutHandle !== undefined) {
-        window.clearTimeout(idleTimeoutHandle);
-      }
+      stopLoading();
     };
   }, [mountedStage, suspendStageContent]);
 };
 
-const AssemblyStage = part(async () => (await import("./stages/assembly/AssemblyGuide")).AssemblyGuide);
-const BlueprintStage = part(async () => (await import("./stages/blueprint/BlueprintExport")).BlueprintExport);
-const FoundryStage = part(async () => (await import("./stages/foundry/MechanismFoundry")).MechanismFoundry);
-const DesignStage = part(async () => (await import("./stages/mechanism/MechanismDesign")).MechanismDesign);
-const OptionsStage = part(async () => (await import("./stages/options/Options")).Options);
-const PathStage = part(async () => (await import("./stages/path/PathEditor")).PathEditor);
-export const ProjectStage = part(async () => (await import("./stages/project/ProjectStage")).ProjectStage);
+export const StageTransitionFrame = () => (
+  <div
+    className="editor-stage-frame stage-transition-frame"
+    data-testid="stage-transition-frame"
+    aria-busy="true"
+  >
+    <aside className="stage-left-pane workspace" />
+    <section className="stage-canvas-pane canvas-workspace" />
+    <aside className="stage-right-inspector workspace" />
+  </div>
+);
+
+const opening = { waiting: () => <StageTransitionFrame /> };
+const AssemblyStage = part(async () => (await import("./stages/assembly/AssemblyGuide")).AssemblyGuide, opening);
+const BlueprintStage = part(async () => (await import("./stages/blueprint/BlueprintExport")).BlueprintExport, opening);
+const FoundryStage = part(async () => (await import("./stages/foundry/MechanismFoundry")).MechanismFoundry, opening);
+const DesignStage = part(async () => (await import("./stages/mechanism/MechanismDesign")).MechanismDesign, opening);
+const OptionsStage = part(async () => (await import("./stages/options/Options")).Options, opening);
+const PathStage = part(async () => (await import("./stages/path/PathEditor")).PathEditor, opening);
+export const ProjectStage = part(async () => (await import("./stages/project/ProjectStage")).ProjectStage, opening);
 
 export const preloadNextClassroomStage = (stage: AppStage) => {
   switch (stage) {

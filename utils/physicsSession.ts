@@ -144,7 +144,8 @@ const normalizedPhase = (phaseRad: number) => ((((phaseRad / (Math.PI * 2)) % 1)
 
 const fittedDistance = (a?: Point, b?: Point) => a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
 
-const foundryPhysicalPlayhead = (
+/** The joint that gives the motion: the playhead sits on it. */
+export const foundryPhysicalPlayhead = (
   mechanism: MechanismConfig,
   simulation: FoundryPhysicsSimulation,
   fallback?: Point
@@ -233,10 +234,12 @@ export const buildFoundryPhysicsOverlay = (
   const previousPoint = pointAt(playIndex - 1) ?? motionSample ?? playhead ?? { x: 0, y: 0 };
   const nextPoint = pointAt(playIndex + 1) ?? motionSample ?? playhead ?? { x: 0, y: 0 };
   const stepMs = 16.667;
-  const centerSum = previewPoints.length
-    ? previewPoints.reduce((sum, point) => ({ x: sum.x + point.x, y: sum.y + point.y }), { x: 0, y: 0 })
-    : playhead ?? { x: 0, y: 0 };
-  const physicsCenter = previewPoints.length ? { x: centerSum.x / previewPoints.length, y: centerSum.y / previewPoints.length } : centerSum;
+  let physicsCenter = playhead ?? { x: 0, y: 0 };
+  if (previewPoints.length) {
+    let x = 0, y = 0;
+    for (const point of previewPoints) { x += point.x; y += point.y; }
+    physicsCenter = { x: x / previewPoints.length, y: y / previewPoints.length };
+  }
   const frictionCoefficient = finite(settings.simulationFriction, 0.18);
   const massKg = finite(settings.simulationMassKg, 1);
   const velocityRaw = velocityBetween(previousPoint, nextPoint, stepMs);

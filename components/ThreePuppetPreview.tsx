@@ -3,15 +3,11 @@ import { createPortal } from 'react-dom';
 import * as THREE from 'three';
 import { registerCanvasCapture } from '../utils/canvasCapture';
 import { fitPuppetViewport, visibleObjectBounds, workingPreviewFrame, type WorkingPreviewFit } from '../utils/workingPreviewCamera';
-import type { BodyPartLayer, CanvasViewport, MechanismConfig, MechanismType, Point, ProjectMotionPath, ProjectState, SceneObject, StandardSkeleton } from '../types';
-import { boardGridLines, defaultPhysicalKit, SCENE_PX_PER_MM, sceneBoundsForSheet } from '../utils/coordinates';
-import { calculateLinkage, normalizeCamProfileSamples, sampledCamProfileScale, gearPairOutputRatio, gearTrainCenters, gearTrainMeshPhaseRadAt, gearTrainOutputRatio, gearTrainPitchRadii, gearTrainRotationRatioAt, planetaryCarrierOutputRatio, planetaryPlanetSpinRatio } from '../utils/kinematics';
-import { FABRICATION_HOLE_RADIUS_MM, FABRICATION_LINKAGE_ROLE_MIN_HOLES, FABRICATION_LINKAGE_WIDTH_MM, FABRICATION_RENDER_LAYER_Z_STEP, FABRICATION_RENDER_MIN_CLEARANCE, FABRICATION_RENDER_PART_DEPTH, FABRICATION_SPACER_SPEC, fabricationGearProfileForPitchRadius, fabricationLinkageHoleCountsForMechanism, fabricationLinkageSceneLengthsForMechanism, fabricationLinkageSpecForSceneLength, fabricationRenderPlanForMechanism, fabricationRingGearProfileForPitchRadius, fabricationRingInnerGearOutlinePoints, planetaryGearConventionForMechanism, planetaryGearRadii, planetaryPlanetCenters, planetaryRingPitchRadius, validateMechanismPreviewReadiness, type FabricationLinkageRoleLengths, type FabricationRenderLayer, type FabricationRenderPlan } from '../utils/fabrication';
+import type { BodyPartLayer, CanvasViewport, Point, ProjectMotionPath, ProjectState, SceneObject, StandardSkeleton } from '../types';
+import { boardGridLines, defaultPhysicalKit, sceneBoundsForSheet } from '../utils/coordinates';
 import { clampCanvasZoom } from '../utils/viewport';
 import { HIGH_THROUGHPUT_SCENE_POLICY, PHYSICS_KERNEL_ENGINE, PHYSICS_RENDER_STACK, PHYSICS_UPDATE_POLICY } from '../utils/physicsKernel';
 import { DEFAULT_PUPPET_VIEWER_LAYERS, VIEWER3D_CAMERA_PRESETS, VIEWER3D_CONTRACT_VERSION, createViewer3DContract, viewer3DLayerDataValue, type Viewer3DCameraPreset, type Viewer3DTabKey } from '../utils/viewer3d';
-import { REFERENCE_AUTHORABLE_TYPES, referenceRequiredPartsHoleCount } from '../utils/mechanismReference';
-import { mechanismRequiredParts } from '../utils/project';
 import type { MotionPreview } from '../utils/motion';
 import type { PlaybackClock } from '../runtime/playback/externalPlaybackClock';
 import type { PathGestureDraft } from '../runtime/path/pathGestureDraft';
@@ -20,45 +16,47 @@ import {
   type ThreePathGestureDraftVisual,
 } from './stages/path/threePathGestureDraftVisual';
 import {
-  HIGH_RESOLUTION_CADENCE_EARLY_TOLERANCE_MS,
   subscribeCadencedPlaybackSampler,
 } from '../runtime/playback/cadencedPlaybackSampler';
+import { createFramePainter, type FramePainter } from '../runtime/render/framePainter';
 import { scheduleIncrementalTopologyBuild } from '../runtime/render/incrementalTopologyBuild';
-import {
-  puppetInitialTopologyBatchPolicy,
-  puppetInitialTopologySettlementSteps,
-  type PuppetInitialTopologyPhase,
-} from '../runtime/render/initialSceneSettlement';
+import { createSceneSettlement } from '../runtime/render/initialSceneSettlement';
 import {
   createInitialSceneReadinessGeneration,
   realizeInitialSceneResources,
 } from '../runtime/render/initialSceneResourceUpload';
 import {
   acquireAdaptiveTopologyBuildLease,
+  currentPixelRatioCap,
   highResolutionSessionController,
 } from '../runtime/render/adaptiveHighResolutionController';
 import {
   createTransientValueController,
 } from '../runtime/render/transientValueController';
 import {
+  countPendingArtwork,
   createPartArtMaterial,
   disposePartArtMaterial,
-  isInitialSceneMaterialResourcePending,
   updatePartArtMaterial,
 } from '../runtime/render/partArtMaterial';
 import { artworkSurfaceFrame, artworkSurfaceFrameKey, collectArtworkSurfaceState, mapArtworkSurfaceUvs, retainArtworkGroup } from '../runtime/render/artworkSurface';
-import { disposePuppetObjectGraph } from '../runtime/render/puppetSceneDisposal';
-import { warmPartTopologyPipeline } from '../runtime/render/warmPartTopology';
+import { disposePuppetObjectGraph, releasePuppetScene } from '../runtime/render/puppetSceneDisposal';
+import {
+  cachedPuppetGeometry as cachedGeometry,
+  isCachedPuppetGeometry,
+  openPuppetGeometryScene,
+  prunePuppetGeometry,
+} from '../runtime/render/puppetGeometryCache';
+import { createPuppetBones, type PuppetBones } from '../runtime/render/puppetBones';
+import { createPuppetPartMarks, type PuppetPartMarks } from '../runtime/render/puppetPartMarks';
+import { puppetProgramsReady, requestPuppetPrograms } from '../runtime/render/puppetPrograms';
 import { characterFabricationHoles } from '../utils/characterFabricationHoles';
 import { sceneObjectOutline } from '../utils/artworkTargets';
 import {
   acquireSharedWebGLRenderer,
-  cachedThreeResource,
   clearThreeGroup,
-  collectThreeObjectResourceUsage,
   disposeMarkedThreeMaterials,
   disposeThreeObjectGraph,
-  pruneUnusedThreeResourceCache,
   rendererEffectivePixelRatio,
   resizeRendererToPerformancePolicy,
 } from '../utils/threeResourceKit';
@@ -69,12 +67,13 @@ import { sampleIndexedValues } from '../utils/interactiveSampling';
 import {
   diffPuppetPartTopologies,
   preparePuppetPartTopology,
+  type PreparedPuppetPartTopology,
   type PuppetPartTopologyIdentity,
 } from '../runtime/render/puppetPartTopology';
 import {
+  createCutRingGeometry,
   createHingeCoreGeometry,
   createHingeRingGeometry,
-  createPuppetCutHoleRingInstances,
   createPuppetJointHardwareInstances,
   HINGE_DIMENSIONS,
   HINGE_MIN_TARGET_RADIUS_PX,
@@ -85,15 +84,22 @@ import {
   type PuppetJointHardwareInstances,
 } from '../runtime/render/puppetJointHardware';
 import {
-  createPathBandMaterial,
-  createPathCasingInstances,
+  createPathMarkers,
   createPathRibbons,
   nearestPathMarkerOnScreen,
   PATH_MARKER_MIN_TARGET_RADIUS_PX,
   PATH_RENDER_ORDER,
-  type PathMarkerPlacement,
+  pathMarkerScale,
+  type PathMarkers,
 } from '../runtime/render/pathCasing';
-import { HINGE_COLORS, PATH_COLORS } from '../utils/sceneColors';
+import {
+  createPuppetLights,
+  createPuppetMaterials,
+  createSceneObjectMaterial,
+  type PuppetMaterialKit,
+} from '../runtime/render/puppetMaterials';
+/** It comes with this file, because the first dialogs prepare both (components/AppStageRouter.tsx). */
+export { warmRenderer } from '../runtime/render/warmRenderer';
 import { recordViewerDragDistance } from '../runtime/render/viewerDragDistance';
 import {
   beginTouchPinch,
@@ -104,45 +110,21 @@ import {
 } from '../runtime/interactions/touchInput';
 
 const VIEW_SCALE = 35;
-const FABRICATION_LINKAGE_WIDTH_3D = Math.max(0.16, (FABRICATION_LINKAGE_WIDTH_MM * SCENE_PX_PER_MM) / VIEW_SCALE);
-const FABRICATION_HOLE_RADIUS_3D = Math.max(0.04, (FABRICATION_HOLE_RADIUS_MM * SCENE_PX_PER_MM) / VIEW_SCALE);
+/** Building a character stays within this much of a frame, so that the page keeps answering. */
+const TOPOLOGY_FRAME_BUDGET_MS = 8;
 const THICKNESS = 0.22;
-const SUPPORTED_MECHANISM_TYPES: MechanismType[] = [...REFERENCE_AUTHORABLE_TYPES];
+const SHEET_Z = -0.18;
+// See-through layers blend with what is already there, so they are drawn from the board up in every view.
+const RENDER_ORDER = { sheet: -5, grid: -4, bones: -3, art: -2, outlines: -1 } as const;
 const PUPPET_CAMERA_PRESETS: Viewer3DCameraPreset[] = ['front', 'iso'];
 // Visible toggle words; each accessible name starts with the same word (WCAG 2.5.3).
-const PUPPET_LAYER_LABELS: Record<keyof typeof DEFAULT_PUPPET_VIEWER_LAYERS, string> = { grid: 'Grid', character: 'Body', skeleton: 'Rig', mechanisms: 'Mech' };
+const PUPPET_LAYER_LABELS: Record<keyof typeof DEFAULT_PUPPET_VIEWER_LAYERS, string> = { grid: 'Grid', character: 'Body', skeleton: 'Rig' };
 const EMPTY_ANIMATED_PARTS: Record<string, BodyPartLayer> = {};
 const EMPTY_ANIMATED_SCENE_OBJECTS: Record<string, SceneObject> = {};
 const E2E_DIAGNOSTICS = typeof __MOTIONSMITH_E2E_DIAGNOSTICS__ === 'boolean'
   ? __MOTIONSMITH_E2E_DIAGNOSTICS__
   : false;
 type RendererStatus = 'pending' | 'webgl' | 'restoring' | 'unavailable';
-type LinkKey = 'base' | 'driver' | 'coupler' | 'output' | 'effector' | 'follower';
-
-type MaterialKit = {
-  sheet: THREE.MeshStandardMaterial;
-  part: THREE.MeshStandardMaterial;
-  selected: THREE.MeshStandardMaterial;
-  edge: THREE.LineBasicMaterial;
-  grid: THREE.LineBasicMaterial;
-  cutRing: THREE.MeshStandardMaterial;
-  hingeRing: THREE.MeshBasicMaterial;
-  pin: THREE.MeshBasicMaterial;
-  bone: THREE.MeshStandardMaterial;
-  mechBase: THREE.MeshStandardMaterial;
-  mechDrive: THREE.MeshStandardMaterial;
-  mechCoupler: THREE.MeshStandardMaterial;
-  mechOutput: THREE.MeshStandardMaterial;
-  mechPin: THREE.MeshStandardMaterial;
-  path: THREE.LineBasicMaterial;
-  pathSelected: THREE.LineBasicMaterial;
-  pathPoint: THREE.MeshBasicMaterial;
-  pathCasing: THREE.MeshBasicMaterial;
-  pathEdge: THREE.MeshBasicMaterial;
-  pathRibbon: THREE.MeshBasicMaterial;
-  pathRibbonSelected: THREE.MeshBasicMaterial;
-  objectDetail: THREE.MeshBasicMaterial;
-};
 
 type SceneRoots = {
   root: THREE.Group;
@@ -151,7 +133,6 @@ type SceneRoots = {
   objectsLayer: THREE.Group;
   skeletonLayer: THREE.Group;
   pathsLayer: THREE.Group;
-  mechanismsLayer: THREE.Group;
 };
 
 type PuppetAssemblyOverlay = {
@@ -161,25 +142,7 @@ type PuppetAssemblyOverlay = {
   activeJointIds?: string[];
 };
 
-type MechanismVisual = {
-  links: Record<LinkKey, THREE.Group>;
-  gears: THREE.Mesh[];
-  pins: THREE.Mesh[];
-  extras: Record<string, THREE.Object3D>;
-};
-
-type MechanismInventory = {
-  parts: number;
-  holes: number;
-  slots: number;
-  gears: number;
-  racks: number;
-  cams: number;
-  followers: number;
-  endStops: number;
-};
-
-type ViewerPickKind = 'object' | 'part' | 'mechanism' | 'path-point';
+type ViewerPickKind = 'object' | 'part' | 'path-point';
 type ViewerScreenTarget = {
   kind: ViewerPickKind;
   id: string;
@@ -233,42 +196,14 @@ const orbitPosition = (yaw: number, pitch: number): [number, number, number] => 
 
 const clampOrbitPitch = (pitch: number) => Math.max(-68, Math.min(78, pitch));
 
-const sharedGeometryCache = new Map<string, THREE.BufferGeometry>();
-const activePuppetScenes = new Map<THREE.Scene, number>();
-let sharedGeometryCacheRevision = 0;
+const geometryKeyNumber = (value: number) => Number.isFinite(value) ? value.toFixed(3) : 'nan';
 
-const pruneSharedGeometryCache = (idleRetentionLimit = 0) => {
-  const used = new Set<THREE.BufferGeometry>();
-  activePuppetScenes.forEach((_limit, scene) => {
-    collectThreeObjectResourceUsage(scene).geometries.forEach((geometry) =>
-      used.add(geometry),
-    );
-  });
-  const configuredLimit = Math.max(
-    0,
-    ...activePuppetScenes.values(),
-  );
-  pruneUnusedThreeResourceCache(
-    sharedGeometryCache,
-    used,
-    Math.max(configuredLimit, idleRetentionLimit),
-  );
-};
-
-const cachedGeometry = <T extends THREE.BufferGeometry>(key: string, factory: () => T): T => {
-  const existing = sharedGeometryCache.get(key);
-  if (existing) return existing as T;
-  const geometry = cachedThreeResource(
-    sharedGeometryCache,
-    key,
-    factory,
-    'sharedFabricationGeometry',
-  );
-  sharedGeometryCacheRevision += 1;
+// Flat materials use neither normals nor texture coordinates, so nothing uploads them.
+const flatGeometry = <T extends THREE.BufferGeometry>(geometry: T): T => {
+  geometry.deleteAttribute('normal');
+  geometry.deleteAttribute('uv');
   return geometry;
 };
-
-const geometryKeyNumber = (value: number) => Number.isFinite(value) ? value.toFixed(3) : 'nan';
 
 const attachCachedEdges = (mesh: THREE.Mesh, geometry: THREE.BufferGeometry, edgeMaterial: THREE.Material, key: string) => {
   const edgeGeometry = cachedGeometry(`edges:${key}`, () => new THREE.EdgesGeometry(geometry));
@@ -278,7 +213,7 @@ const attachCachedEdges = (mesh: THREE.Mesh, geometry: THREE.BufferGeometry, edg
 const disposeObject = (object: THREE.Object3D, disposeMaterials = false) =>
   disposeThreeObjectGraph(object, {
     disposeMaterials,
-    keepGeometry: geometry => Boolean(geometry.userData?.sharedFabricationGeometry)
+    keepGeometry: isCachedPuppetGeometry
   });
 
 const disposeOwnedMaterials = (object: THREE.Object3D) =>
@@ -308,13 +243,6 @@ const viewerTabFromTestId = (testId: string): Viewer3DTabKey => {
   return 'path';
 };
 
-const disposeMaterials = (materials: MaterialKit | null) => {
-  if (!materials) return;
-  Object.values(materials).forEach(material => material.dispose());
-};
-
-const zeroInventory = (): MechanismInventory => ({ parts: 0, holes: 0, slots: 0, gears: 0, racks: 0, cams: 0, followers: 0, endStops: 0 });
-
 const assemblyExplodeAmountForPhase = (phase?: PuppetAssemblyOverlay['phase'], progress = 0) => {
   if (!phase || phase === 'test-character') return 0;
   if (phase === 'attach-character') return Math.max(0, Math.min(1, 1 - progress));
@@ -323,87 +251,10 @@ const assemblyExplodeAmountForPhase = (phase?: PuppetAssemblyOverlay['phase'], p
   return 1;
 };
 
-const assemblyOffsetForPart = (index: number, count: number, amount: number) => {
-  if (amount <= 0) return { x: 0, y: 0, z: 0 };
-  return {
-    x: 0,
-    y: 0,
-    z: (0.26 + index * 0.055) * amount
-  };
-};
+/** How far an exploded assembly lifts the part at this place in the stack. */
+const assemblyLift = (index: number, amount: number) => (0.26 + index * 0.055) * amount;
 
-const puppetMechanismInventory = (mechanism: MechanismConfig): MechanismInventory => {
-  const fallback = ({
-    crank: { parts: 2, holes: 4, slots: 0, gears: 0, racks: 0, cams: 0, followers: 0, endStops: 0 },
-    '4bar': { parts: 5, holes: 15, slots: 0, gears: 0, racks: 0, cams: 0, followers: 0, endStops: 0 },
-    piston: { parts: 5, holes: 10, slots: 1, gears: 0, racks: 0, cams: 0, followers: 1, endStops: 0 },
-    yoke: { parts: 5, holes: 9, slots: 2, gears: 0, racks: 0, cams: 0, followers: 1, endStops: 0 },
-    'quick-return': { parts: 5, holes: 11, slots: 1, gears: 0, racks: 0, cams: 0, followers: 0, endStops: 0 },
-    '5bar': { parts: 6, holes: 18, slots: 0, gears: 0, racks: 0, cams: 0, followers: 0, endStops: 0 },
-    '6bar': { parts: 7, holes: 22, slots: 0, gears: 0, racks: 0, cams: 0, followers: 0, endStops: 0 },
-    cam: { parts: 4, holes: 6, slots: 1, gears: 0, racks: 0, cams: 1, followers: 1, endStops: 0 },
-    'rack-pinion': { parts: 5, holes: 6, slots: 1, gears: 1, racks: 1, cams: 0, followers: 1, endStops: 2 },
-    gear: { parts: Math.max(6, gearTrainPitchRadii(mechanism).length + 4), holes: Math.max(18, gearTrainPitchRadii(mechanism).length * 8 + 2), slots: 0, gears: gearTrainPitchRadii(mechanism).length, racks: 0, cams: 0, followers: 0, endStops: 0 },
-    gear_linkage: { parts: Math.max(7, gearTrainPitchRadii(mechanism).length + 5), holes: Math.max(22, gearTrainPitchRadii(mechanism).length * 8 + 6), slots: 0, gears: gearTrainPitchRadii(mechanism).length, racks: 0, cams: 0, followers: 0, endStops: 0 },
-    planetary_gear: { parts: 7, holes: 18, slots: 0, gears: 3, racks: 0, cams: 0, followers: 0, endStops: 0 }
-  }[mechanism.type]);
-  const referenceHoleCount = referenceRequiredPartsHoleCount(mechanismRequiredParts(mechanism));
-  return referenceHoleCount ? { ...fallback, holes: referenceHoleCount } : fallback;
-};
-
-const addInventory = (sum: MechanismInventory, item: MechanismInventory): MechanismInventory => ({
-  parts: sum.parts + item.parts,
-  holes: sum.holes + item.holes,
-  slots: sum.slots + item.slots,
-  gears: sum.gears + item.gears,
-  racks: sum.racks + item.racks,
-  cams: sum.cams + item.cams,
-  followers: sum.followers + item.followers,
-  endStops: sum.endStops + item.endStops
-});
-
-const createMaterials = (): MaterialKit => ({
-  sheet: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, transparent: true, opacity: 0.34 }),
-  part: new THREE.MeshStandardMaterial({ color: '#d7dee8', roughness: 0.66, metalness: 0.015, transparent: false, opacity: 1 }),
-  selected: new THREE.MeshStandardMaterial({ color: '#8aace4', roughness: 0.56, metalness: 0.035, transparent: false, opacity: 1 }),
-  edge: new THREE.LineBasicMaterial({ color: '#334155', transparent: true, opacity: 0.95 }),
-  grid: new THREE.LineBasicMaterial({ color: '#dbe4f0', transparent: true, opacity: 0.2 }),
-  cutRing: new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.38, metalness: 0.02 }),
-  // Hinges are flat highlighter color so they read the same in every light (DESIGN.md, Hinges).
-  hingeRing: new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }),
-  pin: new THREE.MeshBasicMaterial({ color: HINGE_COLORS.core }),
-  bone: new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.6, transparent: true, opacity: 0.42 }),
-  mechBase: new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.62, metalness: 0.03 }),
-  mechDrive: new THREE.MeshStandardMaterial({ color: '#60a5fa', roughness: 0.48, metalness: 0.05, transparent: true, opacity: 0.82 }),
-  mechCoupler: new THREE.MeshStandardMaterial({ color: '#60a5fa', roughness: 0.68, metalness: 0.02, transparent: true, opacity: 0.82 }),
-  mechOutput: new THREE.MeshStandardMaterial({ color: '#60a5fa', roughness: 0.62, metalness: 0.03, transparent: true, opacity: 0.82 }),
-  mechPin: new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.45, metalness: 0.08 }),
-  path: new THREE.LineBasicMaterial({ color: PATH_COLORS.dim, transparent: true, opacity: 0.65, depthTest: false }),
-  pathSelected: new THREE.LineBasicMaterial({ color: PATH_COLORS.core, transparent: true, opacity: 0.95, depthTest: false }),
-  pathPoint: new THREE.MeshBasicMaterial({ color: PATH_COLORS.core, transparent: true, opacity: 1, depthTest: false }),
-  pathCasing: createPathBandMaterial(PATH_COLORS.casing),
-  pathEdge: createPathBandMaterial(PATH_COLORS.edge),
-  pathRibbon: createPathBandMaterial(PATH_COLORS.dim),
-  pathRibbonSelected: createPathBandMaterial(PATH_COLORS.core),
-  objectDetail: new THREE.MeshBasicMaterial({ color: '#334155', transparent: true, opacity: 0.82, depthTest: false })
-});
-
-const roundedRect = (width: number, height: number, radius = Math.min(width, height) * 0.18) => {
-  const r = Math.min(radius, width / 2, height / 2);
-  const shape = new THREE.Shape();
-  shape.moveTo(-width / 2 + r, -height / 2);
-  shape.lineTo(width / 2 - r, -height / 2);
-  shape.quadraticCurveTo(width / 2, -height / 2, width / 2, -height / 2 + r);
-  shape.lineTo(width / 2, height / 2 - r);
-  shape.quadraticCurveTo(width / 2, height / 2, width / 2 - r, height / 2);
-  shape.lineTo(-width / 2 + r, height / 2);
-  shape.quadraticCurveTo(-width / 2, height / 2, -width / 2, height / 2 - r);
-  shape.lineTo(-width / 2, -height / 2 + r);
-  shape.quadraticCurveTo(-width / 2, -height / 2, -width / 2 + r, -height / 2);
-  return shape;
-};
-
-const holePath = (x: number, y: number, r = 0.09) => {
+const holePath = (x: number, y: number, r: number) => {
   const hole = new THREE.Path();
   hole.absellipse(x, y, r, r, 0, Math.PI * 2, true);
   return hole;
@@ -417,18 +268,6 @@ const shapeFromLocalOutline = (points: Point[]) => {
 };
 
 const sceneObjectShape = (object: SceneObject) => shapeFromLocalOutline(sceneObjectOutline(object));
-
-const createSceneObjectMaterial = (object: SceneObject, selected: boolean) => {
-  const material = new THREE.MeshStandardMaterial({
-    color: selected ? '#8aace4' : object.fillColor,
-    roughness: 0.58,
-    metalness: 0.02,
-    transparent: true,
-    opacity: Math.max(0, Math.min(1, object.opacity))
-  });
-  material.userData.ownedBySceneObject = true;
-  return material;
-};
 
 const sceneObjectArtOptions = (object: SceneObject) => {
   const outline = sceneObjectOutline(object);
@@ -447,12 +286,12 @@ const sceneObjectGeometryKey = (object: SceneObject) => [object.shape, object.bo
   Boolean(object.textureUrl || object.artwork),
 ].join(':');
 
-const createSceneObjectVisual = (object: SceneObject, materials: MaterialKit, selected: boolean, onLoaded: () => void) => {
+const createSceneObjectVisual = (object: SceneObject, materials: PuppetMaterialKit, selected: boolean, onLoaded: () => void) => {
   const group = new THREE.Group();
   group.name = `scene-object-${object.id}`;
   group.userData.geometryKey = sceneObjectGeometryKey(object);
   const shape = sceneObjectShape(object);
-  const fill = createSceneObjectMaterial(object, selected);
+  const fill = createSceneObjectMaterial(selected ? '#8aace4' : object.fillColor, object.opacity);
   const contourKey = object.contourPoints?.map(point => `${geometryKeyNumber(point.x)}:${geometryKeyNumber(point.y)}`).join(';') ?? '';
   const key = `scene-object:${object.shape}:${geometryKeyNumber(object.bounds.width)}:${geometryKeyNumber(object.bounds.height)}:${contourKey}`;
   group.add(createExtrudedMesh(shape, fill, materials.edge, 0.12, key));
@@ -472,13 +311,13 @@ const createSceneObjectVisual = (object: SceneObject, materials: MaterialKit, se
   }
   if (object.shape === 'piggy-bank') {
     const slot = new THREE.Mesh(
-      cachedGeometry('scene-object-piggy-slot:0.36:0.035', () => new THREE.PlaneGeometry(0.36, 0.035)),
+      cachedGeometry('scene-object-piggy-slot:0.36:0.035', () => flatGeometry(new THREE.PlaneGeometry(0.36, 0.035))),
       materials.objectDetail
     );
     slot.position.set(0, 0.22, 0.09);
     group.add(slot);
     const snout = new THREE.Mesh(
-      cachedGeometry('scene-object-piggy-snout:0.11:18', () => new THREE.CircleGeometry(0.11, 18)),
+      cachedGeometry('scene-object-piggy-snout:0.11:18', () => flatGeometry(new THREE.CircleGeometry(0.11, 18))),
       materials.objectDetail
     );
     snout.position.set(Math.max(0.18, object.bounds.width / VIEW_SCALE / 2 - 0.18), 0.03, 0.09);
@@ -486,51 +325,6 @@ const createSceneObjectVisual = (object: SceneObject, materials: MaterialKit, se
   }
   group.name = `scene-object-${object.id}`;
   group.renderOrder = 30 + object.zIndex;
-  return group;
-};
-
-const makeUnitBar = (width: number, depth: number, material: THREE.Material) => new THREE.Mesh(
-  cachedGeometry(`unit-bar:${geometryKeyNumber(width)}:${geometryKeyNumber(depth)}`, () => new THREE.BoxGeometry(1, width, depth)),
-  material
-);
-
-const updateUnitBar = (mesh: THREE.Object3D, a?: Point, b?: Point, z = 0) => {
-  if (!a || !b) {
-    mesh.visible = false;
-    return;
-  }
-  const av = to3(a, z);
-  const bv = to3(b, z);
-  const len = av.distanceTo(bv);
-  mesh.visible = len >= 0.01;
-  mesh.position.set((av.x + bv.x) / 2, (av.y + bv.y) / 2, z);
-  mesh.rotation.z = Math.atan2(bv.y - av.y, bv.x - av.x);
-  mesh.scale.set(Math.max(0.01, len), 1, 1);
-};
-
-const createHoledLink = (length: number, width: number, material: THREE.Material, edgeMaterial: THREE.Material, holeCount = 2, pitchMm = 20) => {
-  const group = new THREE.Group();
-  const safeLength = Math.max(0.08, length);
-  const sceneLength = safeLength * VIEW_SCALE;
-  const spec = fabricationLinkageSpecForSceneLength(sceneLength, pitchMm, holeCount);
-  const templateLength = Math.max(0.08, (spec.lengthMm * SCENE_PX_PER_MM) / VIEW_SCALE);
-  const outlineLength = templateLength + width;
-  const firstHoleX = spec.holeCentersMm[0]?.x ?? 0;
-  const holeXs = spec.holeCentersMm.map(point => ((point.x - firstHoleX) - spec.lengthMm / 2) * SCENE_PX_PER_MM / VIEW_SCALE);
-  group.userData.baseLength = templateLength;
-  group.userData.fabricationLocked = true;
-  group.userData.fabricationSpecKey = spec.key;
-  group.userData.fabricationHoleSpacingMm = spec.pitchMm;
-  const key = `holed-link:${spec.key}:${geometryKeyNumber(pitchMm)}:${geometryKeyNumber(outlineLength)}:${geometryKeyNumber(width)}:${geometryKeyNumber(FABRICATION_HOLE_RADIUS_3D)}`;
-  const geometry = cachedGeometry(key, () => {
-    const shape = roundedRect(outlineLength, width, width / 2);
-    holeXs.forEach(x => shape.holes.push(holePath(x, 0, Math.min(FABRICATION_HOLE_RADIUS_3D, width * 0.34))));
-    return new THREE.ExtrudeGeometry(shape, { depth: 0.11, bevelEnabled: false, steps: 1, curveSegments: 6 });
-  });
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.position.z = -0.055;
-  attachCachedEdges(mesh, geometry, edgeMaterial, key);
-  group.add(mesh);
   return group;
 };
 
@@ -546,260 +340,15 @@ const createExtrudedMesh = (shape: THREE.Shape, material: THREE.Material, edgeMa
   return mesh;
 };
 
-const createSlotPlate = (length: number, width: number, material: THREE.Material, edgeMaterial: THREE.Material) => {
-  const group = new THREE.Group();
-  const safeLength = Math.max(0.4, length);
-  const key = `slot:${geometryKeyNumber(safeLength)}:${geometryKeyNumber(width)}`;
-  const shape = roundedRect(safeLength, width, width / 2);
-  shape.holes.push(roundedRect(Math.max(0.18, safeLength * 0.68), width * 0.38, width * 0.19));
-  group.add(createExtrudedMesh(shape, material, edgeMaterial, 0.14, key));
-  return group;
-};
-
-const createFollowerBlock = (material: THREE.Material, edgeMaterial: THREE.Material) => {
-  const group = new THREE.Group();
-  const blockGeometry = cachedGeometry('follower-block:0.46:0.62:0.18', () => new THREE.BoxGeometry(0.46, 0.62, 0.18));
-  const block = new THREE.Mesh(blockGeometry, material);
-  attachCachedEdges(block, blockGeometry, edgeMaterial, 'follower-block:0.46:0.62:0.18');
-  const roller = new THREE.Mesh(cachedGeometry('follower-roller:0.13:0.24:24', () => new THREE.CylinderGeometry(0.13, 0.13, 0.24, 24)), material);
-  roller.rotation.x = Math.PI / 2;
-  roller.position.set(0, -0.42, 0.12);
-  group.add(block, roller);
-  return group;
-};
-
-const createRack = (length: number, width: number, material: THREE.Material, edgeMaterial: THREE.Material) => {
-  const group = new THREE.Group();
-  const bodyKey = `rack-body:${geometryKeyNumber(length)}:${geometryKeyNumber(width)}`;
-  const bodyGeometry = cachedGeometry(bodyKey, () => new THREE.BoxGeometry(length, width, 0.16));
-  const body = new THREE.Mesh(bodyGeometry, material);
-  attachCachedEdges(body, bodyGeometry, edgeMaterial, bodyKey);
-  group.add(body);
-  const toothCount = Math.max(6, Math.round(length / 0.34));
-  for (let i = 0; i < toothCount; i += 1) {
-    const toothGeometry = cachedGeometry('rack-tooth:0.18:0.16:0.16', () => new THREE.BoxGeometry(0.18, 0.16, 0.16));
-    const tooth = new THREE.Mesh(toothGeometry, material);
-    tooth.position.set(-length / 2 + 0.18 + i * ((length - 0.36) / Math.max(1, toothCount - 1)), -width * 0.72, 0.08);
-    tooth.rotation.z = Math.PI / 4;
-    attachCachedEdges(tooth, toothGeometry, edgeMaterial, 'rack-tooth:0.18:0.16:0.16');
-    group.add(tooth);
-  }
-  return group;
-};
-
-const createEndStop = (material: THREE.Material, edgeMaterial: THREE.Material) => {
-  const geometry = cachedGeometry('end-stop:0.2:0.72:0.22', () => new THREE.BoxGeometry(0.2, 0.72, 0.22));
-  const mesh = new THREE.Mesh(geometry, material);
-  attachCachedEdges(mesh, geometry, edgeMaterial, 'end-stop:0.2:0.72:0.22');
-  return mesh;
-};
-
-const createCamProfile = (radius: number, samples: number[] | undefined, material: THREE.Material, edgeMaterial: THREE.Material) => {
-  const shape = new THREE.Shape();
-  for (let i = 0; i < 64; i += 1) {
-    const a = (i / 64) * Math.PI * 2;
-    const r = Math.max(0.3, radius) * sampledCamProfileScale(a, samples);
-    const x = Math.cos(a) * r;
-    const y = Math.sin(a) * r;
-    if (i === 0) shape.moveTo(x, y);
-    else shape.lineTo(x, y);
-  }
-  shape.closePath();
-  shape.holes.push(holePath(0, 0, Math.max(0.08, radius * 0.15)));
-  const group = new THREE.Group();
-  group.add(createExtrudedMesh(shape, material, edgeMaterial, 0.2, `cam:${geometryKeyNumber(radius)}:${(samples ?? []).join(',')}`));
-  return group;
-};
-
-const ringGearShape = (pitchRadius: number) => {
-  const profile = fabricationRingGearProfileForPitchRadius(pitchRadius);
-  const shape = new THREE.Shape();
-  shape.absellipse(0, 0, profile.outerRadius, profile.outerRadius, 0, Math.PI * 2, false);
-  const inner = new THREE.Path();
-  fabricationRingInnerGearOutlinePoints(pitchRadius).forEach((point, index) => {
-    if (index === 0) inner.moveTo(point.x, point.y);
-    else inner.lineTo(point.x, point.y);
-  });
-  inner.closePath();
-  shape.holes.push(inner);
-  profile.mountHoleCenters.forEach(point => shape.holes.push(holePath(point.x, point.y, profile.mountHoleRadius)));
-  return shape;
-};
-
-const updateLink = (group: THREE.Object3D, a?: Point, b?: Point, z = 0) => {
-  if (!a || !b) {
-    group.visible = false;
-    return;
-  }
-  const av = to3(a, z);
-  const bv = to3(b, z);
-  const len = av.distanceTo(bv);
-  group.visible = len >= 0.03;
-  group.position.set((av.x + bv.x) / 2, (av.y + bv.y) / 2, z);
-  group.rotation.z = Math.atan2(bv.y - av.y, bv.x - av.x);
-  group.scale.x = group.userData.fabricationLocked === true ? 1 : len / Math.max(0.01, Number(group.userData.baseLength ?? len));
-};
-
-const updateObject = (object: THREE.Object3D | undefined, center?: Point, z = 0, rotation = 0) => {
-  if (!object || !center) return;
-  const p = to3(center, z);
-  object.visible = true;
-  object.position.set(p.x, p.y, p.z);
-  object.rotation.z = rotation;
-};
-
-const hideObject = (object: THREE.Object3D | undefined) => {
-  if (object) object.visible = false;
-};
-
-const midpoint = (a?: Point, b?: Point): Point | undefined => (a && b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : undefined);
-
-const shifted = (point: Point, angle: number, distance: number): Point => ({
-  x: point.x + Math.cos(angle) * distance,
-  y: point.y + Math.sin(angle) * distance
-});
-
-const toDeg = (radians: number) => (radians * 180) / Math.PI;
-const fixed3 = (value: number | undefined) => Number.isFinite(value) ? (value as number).toFixed(3) : '0.000';
-
-const rackGuideCenter = (mechanism: MechanismConfig, state: ReturnType<typeof calculateLinkage>) => {
-  const trackAngle = ((mechanism.groundAngle ?? 90) * Math.PI) / 180;
-  const radius = Math.max(1, mechanism.crankLength);
-  const rackOffset = Number.isFinite(mechanism.sliderOffset) && mechanism.sliderOffset !== 0
-    ? mechanism.sliderOffset
-    : radius + 12;
-  return {
-    center: {
-      x: state.p1.x - Math.sin(trackAngle) * rackOffset,
-      y: state.p1.y + Math.cos(trackAngle) * rackOffset
-    },
-    trackAngle
-  };
-};
-
-const mechanismGearRotations = (mechanism: MechanismConfig, angle: number) => {
-  const input = angle * (mechanism.speed1 ?? 1);
-  const phase = mechanism.phase ?? 0;
-  if (mechanism.type === '5bar') return [input, angle * (mechanism.speed2 ?? mechanism.gearRatio ?? 1) + phase];
-  if (mechanism.type === 'gear' || mechanism.type === 'gear_linkage') {
-    const radii = gearTrainPitchRadii(mechanism);
-    if (mechanism.type === 'gear_linkage' && radii.length <= 2) {
-      const outputRatio = Number.isFinite(mechanism.speed2)
-        ? (mechanism.speed2 ?? 1)
-        : Number.isFinite(mechanism.gearRatio)
-          ? (mechanism.gearRatio ?? 1)
-          : gearTrainOutputRatio(radii);
-      return [input, input * outputRatio + phase];
-    }
-    return radii.map((_, index) => input * gearTrainRotationRatioAt(radii, index) + gearTrainMeshPhaseRadAt(radii, index) + (index === radii.length - 1 ? phase : 0));
-  }
-  if (mechanism.type === 'planetary_gear') return [
-    input,
-    input * planetaryPlanetSpinRatio(mechanism.crankLength, mechanism.rockerLength) + phase
-  ];
-  return [input];
-};
-
-const mechanismTelemetry = (mechanism: MechanismConfig, angle: number) => {
-  const state = calculateLinkage(mechanism, angle);
-  const rotations = mechanismGearRotations(mechanism, angle);
-  const rack = mechanism.type === 'rack-pinion' ? rackGuideCenter(mechanism, state) : null;
-  const rackHalfLength = Math.max(1, mechanism.rockerLength / 2);
-  return {
-    type: mechanism.type,
-    primaryRotationDeg: toDeg(rotations[0] ?? 0),
-    secondaryRotationDeg: toDeg(rotations[1] ?? 0),
-    rackX: state.j2.x,
-    rackY: state.j2.y,
-    rackGuideX: rack?.center.x ?? 0,
-    rackGuideY: rack?.center.y ?? 0,
-    endStopAX: rack ? shifted(rack.center, rack.trackAngle, -rackHalfLength).x : 0,
-    endStopAY: rack ? shifted(rack.center, rack.trackAngle, -rackHalfLength).y : 0,
-    endStopBX: rack ? shifted(rack.center, rack.trackAngle, rackHalfLength).x : 0,
-    endStopBY: rack ? shifted(rack.center, rack.trackAngle, rackHalfLength).y : 0
-  };
-};
-
-const gearShape = (pitchRadius: number, physicalPitchRadiusMm: number) => {
-  const profile = fabricationGearProfileForPitchRadius(pitchRadius, physicalPitchRadiusMm);
-  const shape = new THREE.Shape();
-  profile.outlinePoints.forEach((point, index) => {
-    if (index === 0) shape.moveTo(point.x, point.y);
-    else shape.lineTo(point.x, point.y);
-  });
-  shape.closePath();
-  shape.holes.push(holePath(0, 0, profile.axleHoleRadius));
-  profile.attachmentHoleCenters.forEach(point => shape.holes.push(holePath(point.x, point.y, profile.axleHoleRadius)));
-  return shape;
-};
-
-const planetaryLayerIndexesForPlan = (layers: FabricationRenderLayer[]) => {
-  const ring = layers.findIndex(layer => layer.renderKind === 'gear' && /ring/i.test(layer.label));
-  const sun = layers.findIndex(layer => layer.renderKind === 'gear' && /G1|sun/i.test(layer.label));
-  const carrier = layers.findIndex(layer => layer.renderKind === 'linkage' && /carrier|L2|linkage/i.test(layer.label));
-  const planet = layers.findIndex(layer => layer.renderKind === 'gear' && /G3|planet/i.test(layer.label));
-  if ([ring, sun, carrier, planet].some(index => index < 0)) return null;
-  return { ring, sun, carrier, planet };
-};
-
-const gearMeshPlaneZForMechanism = (mechanism: MechanismConfig, renderPlan: FabricationRenderPlan) => {
-  if (!['gear', 'gear_linkage', 'planetary_gear'].includes(mechanism.type)) return undefined;
-  return renderPlan.layers.find(layer => layer.renderKind === 'gear')?.z;
-};
-
-const renderedLayerZForMechanism = (mechanism: MechanismConfig, renderPlan: FabricationRenderPlan) => {
-  const gearPlaneZ = gearMeshPlaneZForMechanism(mechanism, renderPlan);
-  if (typeof gearPlaneZ !== 'number') return renderPlan.layers.map(layer => layer.z);
-  if (mechanism.type === 'gear' || mechanism.type === 'gear_linkage') {
-    return renderPlan.layers.map(layer => layer.renderKind === 'gear' ? gearPlaneZ : layer.z);
-  }
-  if (mechanism.type === 'planetary_gear') {
-    const planetary = planetaryLayerIndexesForPlan(renderPlan.layers);
-    if (!planetary) return renderPlan.layers.map(layer => layer.z);
-    const carrierPlaneZ = Number((gearPlaneZ + FABRICATION_RENDER_LAYER_Z_STEP).toFixed(3));
-    return renderPlan.layers.map((layer, index) => {
-      if (index === planetary.ring || index === planetary.sun || index === planetary.planet) return gearPlaneZ;
-      if (index === planetary.carrier) return carrierPlaneZ;
-      return layer.z;
-    });
-  }
-  return renderPlan.layers.map(layer => layer.z);
-};
-
-const gearPlaneModeForMechanism = (mechanism?: MechanismConfig, gearPlaneZ?: number) => {
-  if (!mechanism || typeof gearPlaneZ !== 'number') return 'not-gear-train';
-  if (mechanism.type === 'planetary_gear') return 'planetary-coplanar-ring-sun-planet';
-  if (mechanism.type === 'gear' || mechanism.type === 'gear_linkage') return 'coplanar-fixed-axles';
-  return 'not-gear-train';
-};
-
-const mechanismGeometrySignature = (mechanisms: MechanismConfig[]) => mechanisms.map(mechanism => [
-  mechanism.id,
-  mechanism.type,
-  fabricationRenderPlanForMechanism(mechanism).zSummary,
-  mechanism.crankLength,
-  mechanism.groundLength,
-  mechanism.couplerLength,
-  mechanism.rockerLength,
-  mechanism.rodLength,
-  mechanism.couplerPointDist,
-  mechanism.camProfileSamples?.join(',') ?? '',
-  mechanism.outputGearRadius,
-  mechanism.gearTrainRadii?.join(',') ?? '',
-  mechanism.showOutputGear
-].join(':')).join('|');
-
-export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PARTS, animatedSceneObjects = EMPTY_ANIMATED_SCENE_OBJECTS, skeleton, mechanisms, paths, selectedPathId, selectedPathPointIndex, showPathHandles = true, angle = 0, playback, viewport, setViewport, fitRequest, viewFitRequest, inputMode = 'always', testId = 'three-puppet', cameraPresets = PUPPET_CAMERA_PRESETS, showToolbar = true, toolbarHost, showCameraPresets = true, showLayerControls = true, initialCameraPreset, initialLayers, assemblyOverlay, drawMode = false, onDrawPoint, onDrawEnd, onDrawCancel, onSelectPathPoint, onMovePathPoint, onEndPathPointEdit, onCancelPathPointEdit, pathGestureDraft, onSelectPart, onSelectSceneObject, onSelectMechanism, onSelectJoint, selectableJointIds, onSelectOnlyPointerDown, onSelectOnlyPointerMove, onSelectOnlyPointerUp, onSelectOnlyPointerCancel, onSelectOnlyWheel }: {
+export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PARTS, animatedSceneObjects = EMPTY_ANIMATED_SCENE_OBJECTS, skeleton, paths, selectedPathId, selectedPathPointIndex, showPathHandles = true, playback, viewport, setViewport, fitRequest, viewFitRequest, inputMode = 'always', testId = 'three-puppet', cameraPresets = PUPPET_CAMERA_PRESETS, showToolbar = true, toolbarHost, showCameraPresets = true, showLayerControls = true, initialCameraPreset, initialLayers, assemblyOverlay, drawMode = false, onDrawPoint, onDrawEnd, onDrawCancel, onSelectPathPoint, onMovePathPoint, onEndPathPointEdit, onCancelPathPointEdit, pathGestureDraft, onSelectPart, onSelectSceneObject, onSelectJoint, selectableJointIds, onSelectOnlyPointerDown, onSelectOnlyPointerMove, onSelectOnlyPointerUp, onSelectOnlyPointerCancel, onSelectOnlyWheel }: {
   project?: ProjectState;
   animatedParts?: Record<string, BodyPartLayer>;
   animatedSceneObjects?: Record<string, SceneObject>;
   skeleton?: StandardSkeleton | null;
-  mechanisms?: MechanismConfig[];
   paths?: ProjectMotionPath[];
   selectedPathId?: string;
   selectedPathPointIndex?: number | null;
   showPathHandles?: boolean;
-  angle?: number;
   playback?: PuppetPlayback;
   viewport?: CanvasViewport;
   fitRequest?: WorkingPreviewFit;
@@ -818,7 +367,8 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   initialLayers?: Partial<typeof DEFAULT_PUPPET_VIEWER_LAYERS>;
   assemblyOverlay?: PuppetAssemblyOverlay;
   drawMode?: boolean;
-  onDrawPoint?: (point: Point) => void;
+  /** `time` is when the finger was there, in the time of `performance.now()`. */
+  onDrawPoint?: (point: Point, time: number) => void;
   onDrawEnd?: () => void;
   onDrawCancel?: () => void;
   onSelectPathPoint?: (pathId: string, pointIndex: number) => void;
@@ -828,7 +378,6 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   pathGestureDraft?: PathGestureDraft;
   onSelectPart?: (partId: string) => void;
   onSelectSceneObject?: (objectId: string) => void;
-  onSelectMechanism?: (mechanismId: string) => void;
   onSelectJoint?: (jointId: string) => void;
   /** Joints whose hinges take presses; a press near any other hinge goes on to the part underneath. All joints when omitted. */
   selectableJointIds?: readonly string[];
@@ -849,20 +398,22 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   const sceneRef = useRef<THREE.Scene | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const rootsRef = useRef<SceneRoots | null>(null);
-  const materialsRef = useRef<MaterialKit | null>(null);
+  const materialsRef = useRef<PuppetMaterialKit | null>(null);
   const partMeshesRef = useRef<Map<string, THREE.Mesh>>(new Map());
   const partTopologyIdentitiesRef = useRef<Map<string, PuppetPartTopologyIdentity>>(new Map());
+  const partMarksRef = useRef<PuppetPartMarks | null>(null);
+  /** False until this scene has all of its parts; nothing is drawn before that. */
+  const sceneBuiltRef = useRef(false);
   const renderedPartsRef = useRef<BodyPartLayer[]>([]);
   const selectedPartIdRef = useRef<string | undefined>(undefined);
   const assemblyExplodeAmountRef = useRef(0);
   const sceneObjectRefs = useRef<Map<string, THREE.Group>>(new Map());
   const jointHardwareRef = useRef<PuppetJointHardwareInstances | null>(null);
-  const boneRefs = useRef<Map<string, THREE.Mesh>>(new Map());
-  const mechanismRefs = useRef<Map<string, MechanismVisual>>(new Map());
+  const bonesRef = useRef<PuppetBones | null>(null);
   const pathGestureDraftVisualRef = useRef<ThreePathGestureDraftVisual | null>(null);
-  const prunedGeometryRevisionRef = useRef(-1);
-  const renderFrameRef = useRef<number | undefined>(undefined);
-  const renderContinuousRef = useRef(false);
+  /** The point markers of the saved paths; the path that is being drawn has its own. */
+  const pathMarkersRef = useRef<PathMarkers[]>([]);
+  const framePainterRef = useRef<FramePainter | null>(null);
   const renderSubmissionCountRef = useRef(0);
   const effectiveDprRef = useRef(renderPolicy.pixelRatioCap);
   const requestedDprCapRef = useRef(renderPolicy.pixelRatioCap);
@@ -940,7 +491,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   useEffect(() => {
     if (!initialLayers) return;
     setVisibleLayers(prev => ({ ...prev, ...initialLayers }));
-  }, [initialLayers?.grid, initialLayers?.character, initialLayers?.skeleton, initialLayers?.mechanisms]);
+  }, [initialLayers?.grid, initialLayers?.character, initialLayers?.skeleton]);
   const toggleLayer = (layer: keyof typeof DEFAULT_PUPPET_VIEWER_LAYERS) => setVisibleLayers(prev => ({ ...prev, [layer]: !prev[layer] }));
 
   const activeSkeleton = skeleton ?? project?.skeleton ?? null;
@@ -966,8 +517,6 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     .filter((object): object is SceneObject => Boolean(object?.visible)), [animatedSceneObjects, project?.sceneObjectOrder, project?.sceneObjects]);
   const joints = useMemo(() => Object.values(activeSkeleton?.joints ?? {}), [activeSkeleton]);
   const bones = useMemo(() => activeSkeleton?.bones ?? [], [activeSkeleton]);
-  const mechanismsToRender = useMemo(() => (mechanisms ?? project?.mechanisms ?? [])
-    .filter(mechanism => mechanism.visible !== false && mechanism.enabled !== false), [mechanisms, project?.mechanisms]);
   const pathsToRender = useMemo(() => (paths ?? [])
     .filter(path => path.visible !== false && path.points.length > 1), [paths]);
   const pathLineSamples = useMemo(
@@ -1014,76 +563,11 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   renderedPartsRef.current = parts;
   selectedPartIdRef.current = project?.selectedPartId;
   assemblyExplodeAmountRef.current = assemblyExplodeAmount;
-  const selectedMechanism = useMemo(
-    () => mechanismsToRender.find(mechanism => mechanism.id === project?.selectedMechanismId) ?? mechanismsToRender[0],
-    [mechanismsToRender, project?.selectedMechanismId]
-  );
-  const renderedMechanisms = mechanismsToRender;
-  const selectedTelemetry = useMemo(() => selectedMechanism ? mechanismTelemetry(selectedMechanism, angle) : null, [selectedMechanism, angle]);
-  const selectedRenderPlan = useMemo(() => selectedMechanism ? fabricationRenderPlanForMechanism(selectedMechanism) : null, [selectedMechanism]);
-  const selectedCamProfile = useMemo(() => selectedMechanism?.type === 'cam'
-    ? normalizeCamProfileSamples(selectedMechanism.camProfileSamples).map(value => value.toFixed(2)).join(',')
-    : '', [selectedMechanism]);
-  const selectedGearPlaneZ = useMemo(() => {
-    if (!selectedMechanism || !selectedRenderPlan) return undefined;
-    return gearMeshPlaneZForMechanism(selectedMechanism, selectedRenderPlan);
-  }, [selectedMechanism, selectedRenderPlan]);
-  const selectedRenderedLayerZ = useMemo(() => {
-    if (!selectedMechanism || !selectedRenderPlan) return [];
-    return renderedLayerZForMechanism(selectedMechanism, selectedRenderPlan);
-  }, [selectedMechanism, selectedRenderPlan]);
-  const selectedGearPlaneMode = useMemo(
-    () => gearPlaneModeForMechanism(selectedMechanism, selectedGearPlaneZ),
-    [selectedGearPlaneZ, selectedMechanism]
-  );
-  const selectedGearOutputRatio = useMemo(() => {
-    if (!selectedMechanism) return 0;
-    if (selectedMechanism.type === 'gear' || selectedMechanism.type === 'gear_linkage') {
-      const radii = gearTrainPitchRadii(selectedMechanism);
-      if (selectedMechanism.type === 'gear_linkage' && radii.length <= 2) {
-        return Number.isFinite(selectedMechanism.speed2)
-          ? (selectedMechanism.speed2 ?? 1)
-          : Number.isFinite(selectedMechanism.gearRatio)
-            ? (selectedMechanism.gearRatio ?? 1)
-            : gearTrainOutputRatio(selectedMechanism);
-      }
-      return gearTrainOutputRatio(selectedMechanism);
-    }
-    return selectedMechanism.type === 'planetary_gear'
-      ? planetaryCarrierOutputRatio(selectedMechanism.crankLength, selectedMechanism.rockerLength)
-      : gearPairOutputRatio(selectedMechanism.crankLength, selectedMechanism.rockerLength);
-  }, [selectedMechanism]);
-  const selectedLinkageHoleCounts = useMemo(() => selectedMechanism ? fabricationLinkageHoleCountsForMechanism(selectedMechanism, kit.gridPitchMm) : null, [kit.gridPitchMm, selectedMechanism]);
-  const selectedLinkageSpecs = useMemo(() => {
-    if (!selectedMechanism) return null;
-    const lengths = fabricationLinkageSceneLengthsForMechanism(selectedMechanism);
-    return Object.fromEntries(Object.entries(lengths).map(([role, length]) => {
-      const typedRole = role as keyof FabricationLinkageRoleLengths;
-      return [role, fabricationLinkageSpecForSceneLength(length, kit.gridPitchMm, FABRICATION_LINKAGE_ROLE_MIN_HOLES[typedRole])];
-    })) as Record<keyof FabricationLinkageRoleLengths, ReturnType<typeof fabricationLinkageSpecForSceneLength>>;
-  }, [kit.gridPitchMm, selectedMechanism]);
-  const selectedStackZGap = useMemo(() => {
-    if (!selectedRenderPlan || selectedRenderPlan.layers.length < 2) return 0;
-    return selectedRenderPlan.layers[1].z - selectedRenderPlan.layers[0].z;
-  }, [selectedRenderPlan]);
-  const stackValidationErrors = useMemo(
-    () => mechanismsToRender.reduce((sum, mechanism) => sum + fabricationRenderPlanForMechanism(mechanism).validationErrors.length, 0),
-    [mechanismsToRender]
-  );
-  const physicalValidationErrors = useMemo(
-    () => mechanismsToRender.reduce((sum, mechanism) => sum + validateMechanismPreviewReadiness(mechanism).length, 0),
-    [mechanismsToRender]
-  );
-  const mechanismInventory = mechanismsToRender.reduce((sum, mechanism) => addInventory(sum, puppetMechanismInventory(mechanism)), zeroInventory());
-  const mechanismLinkCount = mechanismInventory.parts;
   const holeCount = preparedPartTopologies.reduce(
     (sum, topology) => sum + topology.localHoles.length,
     0,
   );
-  const holeRingDrawObjectCount = preparedPartTopologies.reduce(
-    (sum, topology) => sum + (topology.localHoles.length > 0 ? 1 : 0),
-    0,
-  );
+  const holeRingDrawObjectCount = holeCount > 0 ? 1 : 0;
   const partTextureCount = preparedPartTopologies.reduce(
     (sum, topology) => sum + (topology.part.textureUrl || topology.part.artwork ? 1 : 0),
     0,
@@ -1097,7 +581,12 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     (sum, samples) => sum + samples.length,
     0,
   );
-  const estimatedObjectCount = 2 + geometryParts.length * 4 + sceneObjects.length * 4 + holeRingDrawObjectCount + (joints.length ? 2 : 0) + bones.length + pathsToRender.length * 4 + mechanismLinkCount * 2 + mechanismsToRender.length * 8 + mechanismInventory.holes + mechanismInventory.gears * 2;
+  const estimatedObjectCount = 2 + geometryParts.length * 4 + sceneObjects.length * 4 + holeRingDrawObjectCount + (joints.length ? 2 : 0) + bones.length + pathsToRender.length * 4;
+
+  const everyPathMarkers = () => {
+    const draft = pathGestureDraftVisualRef.current?.markers;
+    return draft ? [...pathMarkersRef.current, draft] : pathMarkersRef.current;
+  };
 
   const collectViewerScreenTargets = (includePathPoints = false) => {
     const renderer = rendererRef.current;
@@ -1161,54 +650,26 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     const partTargets = Array.from(partMeshesRef.current.entries())
       .map(([id, object]) => targetForObject('part', id, object))
       .filter((target): target is ViewerScreenTarget => Boolean(target));
-    const mechanismTargets = roots.mechanismsLayer.children
-      .map(object => {
-        const mechanismId = typeof object.userData.mechanismId === 'string' ? object.userData.mechanismId : '';
-        return mechanismId ? targetForObject('mechanism', mechanismId, object) : null;
-      })
-      .filter((target): target is ViewerScreenTarget => Boolean(target));
     const pathPointTargets: ViewerScreenTarget[] = [];
-    if (includePathPoints && roots.pathsLayer.visible) {
-      const instanceMatrix = new THREE.Matrix4();
-      const worldPoint = new THREE.Vector3();
-      roots.pathsLayer.traverse((object) => {
-        if (!(object instanceof THREE.InstancedMesh) || !object.visible) return;
-        let ancestor: THREE.Object3D | null = object.parent;
-        while (ancestor) {
-          if (!ancestor.visible) return;
-          ancestor = ancestor.parent;
-        }
-        const pathId = typeof object.userData.pathId === 'string'
-          ? object.userData.pathId
-          : '';
-        const pointIndexes = Array.isArray(object.userData.pathPointIndices)
-          ? object.userData.pathPointIndices
-          : [];
-        if (!pathId || pointIndexes.length === 0) return;
-        object.updateWorldMatrix(true, false);
-        for (let instanceIndex = 0; instanceIndex < object.count; instanceIndex += 1) {
-          const pointIndex = pointIndexes[instanceIndex];
-          if (typeof pointIndex !== 'number') continue;
-          object.getMatrixAt(instanceIndex, instanceMatrix);
-          worldPoint.setFromMatrixPosition(instanceMatrix).applyMatrix4(object.matrixWorld);
-          const screen = projectWorld(worldPoint);
-          const radius = 12;
-          pathPointTargets.push({
-            kind: 'path-point',
-            id: `${pathId}:${pointIndex}`,
-            x: screen.x,
-            y: screen.y,
-            left: screen.x - radius,
-            top: screen.y - radius,
-            right: screen.x + radius,
-            bottom: screen.y + radius,
-            radius,
-            visible: screen.z >= -1 && screen.z <= 1,
-          });
-        }
-      });
+    if (includePathPoints) {
+      for (const { pathId, pointIndex, position } of everyPathMarkers().flatMap(markers => markers.shown())) {
+        const screen = projectWorld(position);
+        const radius = 12;
+        pathPointTargets.push({
+          kind: 'path-point',
+          id: `${pathId}:${pointIndex}`,
+          x: screen.x,
+          y: screen.y,
+          left: screen.x - radius,
+          top: screen.y - radius,
+          right: screen.x + radius,
+          bottom: screen.y + radius,
+          radius,
+          visible: screen.z >= -1 && screen.z <= 1,
+        });
+      }
     }
-    return [...objectTargets, ...partTargets, ...mechanismTargets, ...pathPointTargets];
+    return [...objectTargets, ...partTargets, ...pathPointTargets];
   };
 
   const roundedScreenTargets = (targets: ViewerScreenTarget[]) => targets.map(target => ({
@@ -1229,14 +690,11 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     const camera = cameraRef.current;
     const renderer = rendererRef.current;
     if (!scene || !camera || !renderer) return;
-    if (prunedGeometryRevisionRef.current !== sharedGeometryCacheRevision) {
-      pruneSharedGeometryCache();
-      prunedGeometryRevisionRef.current = sharedGeometryCacheRevision;
-    }
-    renderer.render(scene, camera);
+    // This can lower the resolution of a slow computer, which empties the canvas. So it comes before the picture.
     if (trackSubmissionInterval && renderPolicy.preset === 'high') {
       highResolutionSessionController.recordSubmission(performance.now());
     }
+    renderer.render(scene, camera);
     if (E2E_DIAGNOSTICS && stateRef.current) {
       renderSubmissionCountRef.current += 1;
       const screenTargets = roundedScreenTargets(collectViewerScreenTargets(true));
@@ -1258,7 +716,6 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
           rotation: mesh.rotation.z, scale: mesh.scale.x,
         }]),
       ));
-      stateRef.current.dataset.threeMechanismScreenTargets = JSON.stringify(screenTargets.filter(target => target.kind === 'mechanism'));
       stateRef.current.dataset.threePathPointScreenTargets = JSON.stringify(screenTargets.filter(target => target.kind === 'path-point'));
       const jointHardware = jointHardwareRef.current;
       const canvasRect = renderer.domElement.getBoundingClientRect();
@@ -1279,15 +736,12 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     }
   };
 
-  const render = (continuous = false) => {
-    renderContinuousRef.current ||= continuous;
-    if (renderFrameRef.current !== undefined) return;
-    renderFrameRef.current = window.requestAnimationFrame(() => {
-      renderFrameRef.current = undefined;
-      const trackSubmissionInterval = renderContinuousRef.current;
-      renderContinuousRef.current = false;
-      submitScene(trackSubmissionInterval);
-    });
+  const submitSceneRef = useRef(submitScene);
+  submitSceneRef.current = submitScene;
+  const framePainter = framePainterRef.current ??= createFramePainter(continuous => submitSceneRef.current(continuous));
+  /** Whoever runs inside an animation frame passes its time, and the picture is drawn in that frame. */
+  const render = (continuous = false, frameTime?: number) => {
+    if (sceneBuiltRef.current) framePainter.request(continuous, frameTime);
   };
 
   useEffect(() => {
@@ -1308,7 +762,6 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     }
     const renderer = rendererLease.renderer;
 
-    warmPartTopologyPipeline(renderPolicy.partTopology);
     if (E2E_DIAGNOSTICS) renderer.domElement.dataset.testid = `${testId}-canvas`;
     renderer.domElement.className = 'three-puppet-canvas';
     const handleContextLost = (event: Event) => {
@@ -1321,14 +774,14 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     };
     const handleContextRestored = () => {
       setRendererStatus('webgl');
-      if (rendererResizeRef.current) rendererResizeRef.current();
-      else render();
+      rendererResizeRef.current?.();
+      render();
     };
     renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
     renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored);
     host.appendChild(renderer.domElement);
 
-    const materials = createMaterials();
+    const materials = createPuppetMaterials();
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
     const root = new THREE.Group();
@@ -1338,13 +791,10 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     const objectsLayer = new THREE.Group();
     const skeletonLayer = new THREE.Group();
     const pathsLayer = new THREE.Group();
-    const mechanismsLayer = new THREE.Group();
-    root.add(staticLayer, partsLayer, objectsLayer, skeletonLayer, pathsLayer, mechanismsLayer);
+    root.add(staticLayer, partsLayer, objectsLayer, skeletonLayer, pathsLayer);
     scene.add(root);
-    scene.add(new THREE.AmbientLight(0xffffff, 1.7));
-    const key = new THREE.DirectionalLight(0xffffff, 2.1);
-    key.position.set(4, 6, 9);
-    scene.add(key);
+    scene.add(...createPuppetLights());
+    requestPuppetPrograms(renderer, scene, camera, materials);
 
     materialsRef.current = materials;
     rendererRef.current = renderer;
@@ -1354,25 +804,19 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       if (renderer.getContext().isContextLost()) throw new Error('Scene unavailable');
       renderer.render(scene, camera);
     });
-    rootsRef.current = { root, staticLayer, partsLayer, objectsLayer, skeletonLayer, pathsLayer, mechanismsLayer };
-    activePuppetScenes.set(
-      scene,
-      renderPolicy.repeatedGeometry.maxGeometryCacheEntries,
-    );
+    rootsRef.current = { root, staticLayer, partsLayer, objectsLayer, skeletonLayer, pathsLayer };
+    openPuppetGeometryScene(scene, renderPolicy.repeatedGeometry.maxGeometryCacheEntries);
     setRendererStatus('webgl');
 
+    let drawnSize = '';
     const resize = () => {
       const width = Math.max(1, host.clientWidth);
       const height = Math.max(1, host.clientHeight);
       const viewportSize = { width, height };
-      if (renderPolicy.preset === 'high') {
-        highResolutionSessionController.setAvailableCap(
-          rendererEffectivePixelRatio(renderer, renderPolicy, viewportSize),
-        );
-      }
-      const requestedCap = renderPolicy.preset === 'high'
-        ? highResolutionSessionController.snapshot().requestedCap
-        : renderPolicy.pixelRatioCap;
+      highResolutionSessionController.setAvailableCap(
+        rendererEffectivePixelRatio(renderer, renderPolicy, viewportSize, renderPolicy.stillPixelRatioCap),
+      );
+      const requestedCap = currentPixelRatioCap(renderPolicy, highResolutionSessionController.snapshot());
       const effectiveDpr = resizeRendererToPerformancePolicy(
         renderer,
         renderPolicy,
@@ -1393,6 +837,9 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       }
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
+      const size = `${width}x${height}@${effectiveDpr}`;
+      if (size === drawnSize) return;
+      drawnSize = size;
       render();
     };
     const ro = new ResizeObserver(resize);
@@ -1400,33 +847,22 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     ro.observe(host);
     window.addEventListener('resize', resize);
     resize();
-    const unsubscribeAdaptive = renderPolicy.preset === 'high'
-      ? highResolutionSessionController.subscribe(() => {
-          if (!renderer.getContext().isContextLost()) resize();
-        })
-      : undefined;
+    const unsubscribeAdaptive = highResolutionSessionController.subscribe(() => {
+      if (!renderer.getContext().isContextLost()) resize();
+    });
 
     return () => {
       publishInitialSceneReady(false);
       unregisterCapture();
       ro.disconnect();
-      unsubscribeAdaptive?.();
+      unsubscribeAdaptive();
       rendererResizeRef.current = null;
       window.removeEventListener('resize', resize);
-      if (renderFrameRef.current !== undefined) {
-        window.cancelAnimationFrame(renderFrameRef.current);
-        renderFrameRef.current = undefined;
-      }
-      disposePuppetObjectGraph(scene);
-      activePuppetScenes.delete(scene);
-      pruneSharedGeometryCache(
-        renderPolicy.repeatedGeometry.maxGeometryCacheEntries,
-      );
-      disposeMaterials(materialsRef.current);
+      framePainter.cancel();
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
       if (renderer.domElement.parentElement === host) host.removeChild(renderer.domElement);
-      rendererLease.release();
+      releasePuppetScene({ scene, materials, lease: rendererLease });
       materialsRef.current = null;
       rendererRef.current = null;
       sceneRef.current = null;
@@ -1437,9 +873,11 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       partTopologyIdentitiesRef.current.clear();
       sceneObjectRefs.current.clear();
       jointHardwareRef.current = null;
-      boneRefs.current.clear();
-      mechanismRefs.current.clear();
+      bonesRef.current = null;
+      partMarksRef.current = null;
+      sceneBuiltRef.current = false;
       pathGestureDraftVisualRef.current = null;
+      pathMarkersRef.current = [];
     };
   }, [renderPolicy, testId]);
 
@@ -1450,8 +888,9 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     if (!roots || !materials || rendererStatus !== 'webgl') return;
     clearGroup(roots.staticLayer);
     const sheet = sceneBoundsForSheet(kit);
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(sheet.width / VIEW_SCALE, sheet.height / VIEW_SCALE), materials.sheet);
-    plane.position.set((sheet.x + sheet.width / 2) / VIEW_SCALE, (sheet.y + sheet.height / 2) / VIEW_SCALE, -0.18);
+    const plane = new THREE.Mesh(flatGeometry(new THREE.PlaneGeometry(sheet.width / VIEW_SCALE, sheet.height / VIEW_SCALE)), materials.sheet);
+    plane.position.set((sheet.x + sheet.width / 2) / VIEW_SCALE, (sheet.y + sheet.height / 2) / VIEW_SCALE, SHEET_Z);
+    plane.renderOrder = RENDER_ORDER.sheet;
     roots.staticLayer.add(plane);
     const gridLines = boardGridLines(kit);
     const gridGeometry = new THREE.BufferGeometry().setFromPoints(
@@ -1459,6 +898,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     );
     const grid = new THREE.LineSegments(gridGeometry, materials.grid);
     grid.name = 'board-grid-line-segments';
+    grid.renderOrder = RENDER_ORDER.grid;
     roots.staticLayer.add(grid);
     if (E2E_DIAGNOSTICS && stateRef.current) {
       stateRef.current.dataset.threeGridDrawObjectCount = '1';
@@ -1466,6 +906,26 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     }
     render();
   }, [kitSignature, rendererStatus]);
+
+  /** Puts every plate, and the marks on it, where its part is now. */
+  const poseParts = (posedParts: readonly BodyPartLayer[]) => {
+    const materials = materialsRef.current;
+    if (!materials) return;
+    posedParts.forEach((part, index) => {
+      const plate = partMeshesRef.current.get(part.id);
+      if (!plate) return;
+      plate.visible = part.visible;
+      plate.position.set(
+        part.transform.x / VIEW_SCALE,
+        part.transform.y / VIEW_SCALE,
+        part.zIndex * 0.035 + assemblyLift(index, assemblyExplodeAmountRef.current),
+      );
+      plate.rotation.z = (part.transform.rotation * Math.PI) / 180;
+      plate.scale.set(part.transform.scale, part.transform.scale, 1);
+      plate.material = part.id === selectedPartIdRef.current ? materials.selected : materials.part;
+    });
+    partMarksRef.current?.follow(partMeshesRef.current);
+  };
 
   useEffect(() => {
     const roots = rootsRef.current;
@@ -1479,33 +939,22 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     if (E2E_DIAGNOSTICS && stateRef.current) {
       stateRef.current.dataset.threeTopologyReady = 'false';
     }
-    const staleParts = topologyDiff.removeIds.flatMap((partId) => {
-      const part = partMeshesRef.current.get(partId);
-      if (!part) return [];
-      roots.partsLayer.remove(part);
+    const removePart = (partId: string) => {
+      const plate = partMeshesRef.current.get(partId);
+      if (!plate) return;
+      plate.removeFromParent();
       partMeshesRef.current.delete(partId);
       partTopologyIdentitiesRef.current.delete(partId);
-      return [part];
-    });
-    scheduleIncrementalTopologyBuild(staleParts, part => {
-      disposeOwnedMaterials(part);
-      disposeObject(part, false);
-    });
-    let topologyComplete = false;
-    let cancelled = false;
-    const pendingInitialSceneResources = () => {
-      let pending = 0;
-      [roots.partsLayer, roots.objectsLayer].forEach((layer) => {
-        layer.traverse((object) => {
-          const material = (object as THREE.Mesh).material;
-          const materials = Array.isArray(material) ? material : material ? [material] : [];
-          materials.forEach((candidate) => {
-            if (isInitialSceneMaterialResourcePending(candidate)) pending += 1;
-          });
-        });
-      });
-      return pending;
+      disposeOwnedMaterials(plate);
+      disposeObject(plate, false);
     };
+    // A part that only changes shape stays on screen until its new plate is there.
+    const rebuiltIds = new Set(topologyDiff.build.map(({ part }) => part.id));
+    topologyDiff.removeIds.filter(partId => !rebuiltIds.has(partId)).forEach(removePart);
+
+    let cancelled = false;
+    const pendingInitialSceneResources = () =>
+      countPendingArtwork(roots.partsLayer) + countPendingArtwork(roots.objectsLayer);
     const publishPendingInitialSceneResources = () => {
       if (E2E_DIAGNOSTICS && stateRef.current) {
         stateRef.current.dataset.threePendingInitialSceneResources = String(
@@ -1531,15 +980,13 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       },
     });
     const completeInitialSceneSettlement = () => {
-      publishPendingInitialSceneResources();
-      if (cancelled || !topologyComplete || pendingInitialSceneResources() > 0) return;
-      if (readinessGeneration.hasScheduledPublication()) return;
       const renderer = rendererRef.current;
-      if (!renderer) return;
+      if (!renderer || readinessGeneration.hasScheduledPublication()) return;
+      sceneBuiltRef.current = true;
+      framePainter.cancel();
       // Force-upload every retained Puppet draw object, including initially
       // culled/hidden plates and art, then restore and submit the exact
-      // canonical frame before publishing readiness. Mechanisms remain
-      // excluded so Path's 2D/front-view scene contract is unchanged.
+      // canonical frame before publishing readiness.
       realizeInitialSceneResources({
         renderer,
         roots: [
@@ -1551,6 +998,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
         ],
         submit: () => submitScene(false),
       });
+      prunePuppetGeometry();
       if (E2E_DIAGNOSTICS && stateRef.current) {
         stateRef.current.dataset.threeInitialSceneResourceUpload = 'complete';
       }
@@ -1569,87 +1017,47 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
         return true;
       });
     };
+    const settlement = createSceneSettlement({
+      programsReady: () => Boolean(rendererRef.current && puppetProgramsReady(rendererRef.current)),
+      pendingArtwork: pendingInitialSceneResources,
+      showPlates: sceneBuiltRef.current ? undefined : () => {
+        sceneBuiltRef.current = true;
+        render();
+      },
+      complete: completeInitialSceneSettlement,
+    });
     const settlementControl = {
       invalidate: readinessGeneration.invalidate,
-      check: completeInitialSceneSettlement,
+      check: () => {
+        publishPendingInitialSceneResources();
+        settlement.check();
+      },
     };
     initialSceneSettlementCheckRef.current = settlementControl;
-    const partArtOptions = (topology: (typeof preparedPartTopologies)[number]) => ({
+
+    const partShape = (topology: PreparedPuppetPartTopology) => {
+      const shape = shapeFromLocalOutline(topology.outline);
+      topology.localHoles.forEach(local => {
+        shape.holes.push(holePath(local.x / VIEW_SCALE, local.y / VIEW_SCALE, topology.holeRadius / VIEW_SCALE));
+      });
+      return shape;
+    };
+    const partArtOptions = (topology: PreparedPuppetPartTopology) => ({
       targetFrame: artworkSurfaceFrame(topology.part, topology.outline),
       clip: { kind: 'contour' as const, points: topology.outline,
         holes: topology.localHoles.map(center => ({ center, radius: topology.holeRadius })) },
     });
-    const partArtGeometry = (topology: (typeof preparedPartTopologies)[number], preparedShape?: THREE.Shape) => {
+    const partArtGeometry = (topology: PreparedPuppetPartTopology) => {
       const frame = artworkSurfaceFrame(topology.part, topology.outline);
       return cachedGeometry(`puppet-part-art:${topology.identity.geometry}:${artworkSurfaceFrameKey(frame)}`, () => {
-        const shape = preparedShape ?? shapeFromLocalOutline(topology.outline);
-        if (!preparedShape) topology.localHoles.forEach(local => {
-          shape.holes.push(holePath(local.x / VIEW_SCALE, local.y / VIEW_SCALE, topology.holeRadius / VIEW_SCALE));
-        });
+        const shape = partShape(topology);
         return mapArtworkSurfaceUvs(new THREE.ShapeGeometry(shape), frame,
           (x, y) => ({ x: x * VIEW_SCALE, y: y * VIEW_SCALE }));
       });
     };
-    topologyDiff.updateArt.forEach(topology => {
-      const mesh = partMeshesRef.current.get(topology.part.id);
-      const art = mesh?.getObjectByName(`part-art-decal-${topology.part.id}`) as THREE.Mesh | undefined;
-      if (!art) return;
-      art.geometry = partArtGeometry(topology);
-      updatePartArtMaterial(art.material as THREE.MeshBasicMaterial, topology.part,
-        () => initialSceneSettlementCheckRef.current?.check(), partArtOptions(topology));
-      partTopologyIdentitiesRef.current.set(topology.part.id, topology.identity);
-    });
-    const initialTopologyPolicy = puppetInitialTopologyBatchPolicy(
-      renderPolicy.preset,
-    );
-    type PendingPartTopology = (typeof topologyDiff.build)[number];
-    type PartBuildRuntime = {
-      topology: PendingPartTopology;
-      shape: THREE.Shape;
-      geometry: THREE.BufferGeometry;
-      mesh: THREE.Mesh;
-      cpuBuildMs: number;
-      outlineAttached: boolean;
-      artAttached: boolean;
-      hardwareAttached: boolean;
-      finalized: boolean;
-      topOutline?: THREE.Line;
-    };
-    const buildRuntimes = new Map<string, PartBuildRuntime>();
-    const applyInitialPartTransform = (runtime: PartBuildRuntime) => {
-      const base = runtime.topology.part;
-      const renderedParts = renderedPartsRef.current;
-      const renderedIndex = renderedParts.findIndex(candidate => candidate.id === base.id);
-      const renderedPart = renderedIndex >= 0 ? renderedParts[renderedIndex] : base;
-      const assemblyOffset = assemblyOffsetForPart(
-        Math.max(0, renderedIndex),
-        Math.max(1, renderedParts.length),
-        assemblyExplodeAmountRef.current,
-      );
-      runtime.mesh.visible = renderedPart.visible;
-      runtime.mesh.position.set(
-        (renderedPart.transform.x + assemblyOffset.x) / VIEW_SCALE,
-        (renderedPart.transform.y + assemblyOffset.y) / VIEW_SCALE,
-        renderedPart.zIndex * 0.035 + assemblyOffset.z,
-      );
-      runtime.mesh.rotation.z = (renderedPart.transform.rotation * Math.PI) / 180;
-      runtime.mesh.scale.set(renderedPart.transform.scale, renderedPart.transform.scale, 1);
-      runtime.mesh.material = selectedPartIdRef.current === base.id
-        ? materials.selected
-        : materials.part;
-    };
-    const createBaseRuntime = (topology: PendingPartTopology) => {
-      const topologyStartedAt = performance.now();
-      const base = topology.part;
-      const { outline, localHoles } = topology;
-      const partGeometryKey = topology.identity.geometry;
-      const shape = shapeFromLocalOutline(outline);
-      localHoles.forEach(local => {
-        shape.holes.push(holePath(local.x / VIEW_SCALE, local.y / VIEW_SCALE, topology.holeRadius / VIEW_SCALE));
-      });
-      const geometry = cachedGeometry(
-        `puppet-part-plate:${partGeometryKey}`,
-        () => new THREE.ExtrudeGeometry(shape, {
+    const partPlateGeometry = (topology: PreparedPuppetPartTopology) =>
+      cachedGeometry(`puppet-part-plate:${topology.identity.geometry}`, () => {
+        const plate = new THREE.ExtrudeGeometry(partShape(topology), {
           depth: THICKNESS,
           bevelEnabled: renderPolicy.partTopology.bevelEnabled,
           bevelSize: 0.018,
@@ -1657,171 +1065,78 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
           bevelSegments: 1,
           curveSegments: renderPolicy.partTopology.curveSegments,
           steps: 1,
-        }),
-      );
-      const mesh = new THREE.Mesh(geometry, materials.part);
-      mesh.userData.partId = base.id;
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      const runtime: PartBuildRuntime = {
-        topology,
-        shape,
-        geometry,
-        mesh,
-        cpuBuildMs: 0,
-        outlineAttached: false,
-        artAttached: false,
-        hardwareAttached: false,
-        finalized: false,
-      };
-      roots.partsLayer.add(mesh);
-      partMeshesRef.current.set(base.id, mesh);
-      applyInitialPartTransform(runtime);
-      buildRuntimes.set(base.id, runtime);
-      runtime.cpuBuildMs = performance.now() - topologyStartedAt;
-      return runtime;
+        });
+        plate.deleteAttribute('uv');
+        return plate;
+      });
+    const decalName = (partId: string) => `part-art-decal-${partId}`;
+    const onArtLoaded = () => initialSceneSettlementCheckRef.current?.check();
+    /** The picture on a part, fitted to the outline the part has now. It is opened again only when it changed. */
+    const updateArt = (topology: PreparedPuppetPartTopology) => {
+      const art = partMeshesRef.current.get(topology.part.id)?.getObjectByName(decalName(topology.part.id)) as
+        THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | undefined;
+      if (!art) return undefined;
+      art.geometry = partArtGeometry(topology);
+      updatePartArtMaterial(art.material, topology.part, onArtLoaded, partArtOptions(topology));
+      return art;
     };
-    const measurePartPhase = (
-      runtime: PartBuildRuntime,
-      build: () => void,
-    ) => {
+    topologyDiff.updateArt.forEach(topology => {
+      if (updateArt(topology)) partTopologyIdentitiesRef.current.set(topology.part.id, topology.identity);
+    });
+    const buildPart = (topology: PreparedPuppetPartTopology) => {
       const startedAt = performance.now();
-      build();
-      runtime.cpuBuildMs += performance.now() - startedAt;
+      const { part, identity } = topology;
+      const plateGeometry = partPlateGeometry(topology);
+      const plate = new THREE.Mesh(plateGeometry, materials.part);
+      plate.userData.partId = part.id;
+      if (renderPolicy.partTopology.edgeGeometryEnabled) {
+        attachCachedEdges(plate, plateGeometry, materials.edge, `puppet-part-plate:${identity.geometry}`);
+      }
+      const art = updateArt(topology) ??
+        new THREE.Mesh(partArtGeometry(topology), createPartArtMaterial(part, onArtLoaded, partArtOptions(topology)));
+      art.name = decalName(part.id);
+      art.userData.partId = part.id;
+      art.position.set(0, 0, THICKNESS + 0.018);
+      art.renderOrder = RENDER_ORDER.art;
+      plate.add(art);
+      removePart(part.id);
+      roots.partsLayer.add(plate);
+      partMeshesRef.current.set(part.id, plate);
+      partTopologyIdentitiesRef.current.set(part.id, identity);
+      recordPuppetTopologyBuild(performance.now() - startedAt);
     };
-    const attachPartOutline = (runtime: PartBuildRuntime) => {
-      if (runtime.outlineAttached) return;
-      measurePartPhase(runtime, () => {
-        const { topology, mesh, geometry } = runtime;
-        const { outline } = topology;
-        const partGeometryKey = topology.identity.geometry;
-        if (renderPolicy.partTopology.edgeGeometryEnabled) {
-          attachCachedEdges(
-            mesh,
-            geometry,
-            materials.edge,
-            `puppet-part-plate:${partGeometryKey}`,
-          );
-        }
-        if (outline.length > 1) {
-          const topOutline = cachedGeometry(
-            `puppet-part-outline:${partGeometryKey}`,
-            () => new THREE.BufferGeometry().setFromPoints([
-              ...outline.map(point => new THREE.Vector3(
-                point.x / VIEW_SCALE,
-                point.y / VIEW_SCALE,
-                THICKNESS + 0.034,
-              )),
-              new THREE.Vector3(
-                outline[0].x / VIEW_SCALE,
-                outline[0].y / VIEW_SCALE,
-                THICKNESS + 0.034,
-              ),
-            ]),
-          );
-          const topOutlineLine = new THREE.Line(topOutline, materials.edge);
-          runtime.topOutline = topOutlineLine;
-          mesh.add(topOutlineLine);
-        }
+    const rebuildPartMarks = () => {
+      const previous = partMarksRef.current;
+      if (previous) {
+        roots.partsLayer.remove(previous.outlines, previous.rings);
+        previous.dispose();
+      }
+      // The kit drills every hole at one size, so one ring fits them all.
+      const drilled = preparedPartTopologies.find(({ localHoles }) => localHoles.length > 0);
+      const ringRadius = drilled ? drilled.holeRadius * drilled.part.transform.scale / VIEW_SCALE + 0.014 : 0.1;
+      const marks = createPuppetPartMarks({
+        parts: preparedPartTopologies,
+        viewScale: VIEW_SCALE,
+        // Parts lie 0.035 apart. An outline just under the next plate would show through it in a slanted view.
+        outlineZ: THICKNESS + 0.025,
+        ringZ: THICKNESS + 0.04,
+        ringGeometry: cachedGeometry(`cut-hole-ring:${geometryKeyNumber(ringRadius)}`, () => createCutRingGeometry(ringRadius, 0.014)),
+        outlineMaterial: materials.edge,
+        ringMaterial: materials.hardware,
       });
-      runtime.outlineAttached = true;
+      marks.outlines.renderOrder = RENDER_ORDER.outlines;
+      roots.partsLayer.add(marks.outlines, marks.rings);
+      partMarksRef.current = marks;
     };
-    const attachPartArt = (runtime: PartBuildRuntime) => {
-      if (runtime.artAttached) return;
-      measurePartPhase(runtime, () => {
-        const { topology, mesh, shape } = runtime;
-        const base = topology.part;
-        const artGeometry = partArtGeometry(topology, shape);
-        const art = new THREE.Mesh(artGeometry, createPartArtMaterial(base, () => {
-          initialSceneSettlementCheckRef.current?.check();
-        }, partArtOptions(topology)));
-        art.name = `part-art-decal-${base.id}`;
-        art.position.set(0, 0, THICKNESS + 0.018);
-        art.userData.partId = base.id;
-        // Preserve the canonical final child order from the unsplit path:
-        // cached edge, art decal, top outline, then cut hardware.
-        if (runtime.topOutline) {
-          mesh.remove(runtime.topOutline);
-          mesh.add(art, runtime.topOutline);
-        } else {
-          mesh.add(art);
-        }
-      });
-      runtime.artAttached = true;
-    };
-    const attachPartHardware = (runtime: PartBuildRuntime) => {
-      if (runtime.hardwareAttached) return;
-      measurePartPhase(runtime, () => {
-        const { topology, mesh } = runtime;
-        const base = topology.part;
-        if (topology.localHoles.length) {
-          mesh.add(createPuppetCutHoleRingInstances({
-            partId: base.id,
-            holes: topology.localHoles,
-            viewScale: VIEW_SCALE,
-            z: THICKNESS + 0.04,
-            geometry: cachedGeometry(
-              `cut-hole-ring:${topology.holeRadius / VIEW_SCALE + 0.014}:0.014:8:28`,
-              () => new THREE.TorusGeometry(topology.holeRadius / VIEW_SCALE + 0.014, 0.014, 8, 28),
-            ),
-            material: materials.cutRing,
-          }));
-        }
-      });
-      runtime.hardwareAttached = true;
-    };
-    const finalizePartRuntime = (runtime: PartBuildRuntime) => {
-      if (runtime.finalized) return;
-      const startedAt = performance.now();
-      const base = runtime.topology.part;
-      runtime.mesh.traverse(child => {
-        child.userData.partId = base.id;
-      });
-      partTopologyIdentitiesRef.current.set(base.id, runtime.topology.identity);
-      runtime.finalized = true;
-      runtime.cpuBuildMs += performance.now() - startedAt;
-      recordPuppetTopologyBuild(runtime.cpuBuildMs);
-    };
-    const runPartBuildPhase = (
-      topology: PendingPartTopology,
-      phase: PuppetInitialTopologyPhase,
-      finalForPart: boolean,
-    ) => {
-      const runtime = buildRuntimes.get(topology.part.id) ??
-        createBaseRuntime(topology);
-      if (phase === 'outline' || phase === 'complete') attachPartOutline(runtime);
-      if (phase === 'art' || phase === 'complete') attachPartArt(runtime);
-      if (phase === 'hardware' || phase === 'complete') attachPartHardware(runtime);
-      if (finalForPart) finalizePartRuntime(runtime);
-    };
-    const firstTopology = topologyDiff.build[0];
-    const topologyBuildSteps = puppetInitialTopologySettlementSteps(
-      topologyDiff.build,
-      {
-        hasOutline: Boolean(
-          firstTopology && (
-            firstTopology.outline.length > 1 ||
-            renderPolicy.partTopology.edgeGeometryEnabled
-          )
-        ),
-        hasArt: Boolean(firstTopology),
-        hasHardware: Boolean(firstTopology?.localHoles.length),
-      },
-      partTopologyIdentitiesRef.current.size === 0,
-    );
-    const cancelTopologyBuild = scheduleIncrementalTopologyBuild(topologyBuildSteps, step => {
-      runPartBuildPhase(step.item, step.phase, step.finalForPart);
-    }, {
-      initialDelayFrames: 1,
-      maxItemsPerFrame: initialTopologyPolicy.maxItemsPerFrame,
-      frameBudgetMs: initialTopologyPolicy.frameBudgetMs,
-      interBatchDelayFrames: initialTopologyPolicy.interBatchDelayFrames,
-      // The first cold part's base, outline, art, and hardware each reach the
-      // GPU before the next material/program variant is constructed.
-      onBatchComplete: () => render(),
+    const cancelTopologyBuild = scheduleIncrementalTopologyBuild(topologyDiff.build, buildPart, {
+      maxItemsPerFrame: topologyDiff.build.length,
+      frameBudgetMs: TOPOLOGY_FRAME_BUDGET_MS,
+      onBatchComplete: () => poseParts(renderedPartsRef.current),
       onComplete: () => {
-        topologyComplete = true;
-        completeInitialSceneSettlement();
+        if (!partMarksRef.current || topologyDiff.build.length || topologyDiff.removeIds.length) rebuildPartMarks();
+        poseParts(renderedPartsRef.current);
+        publishPendingInitialSceneResources();
+        settlement.partsBuilt();
       },
     });
     return () => {
@@ -1834,37 +1149,15 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
         initialSceneSettlementCheckRef.current = null;
       }
       cancelTopologyBuild();
-      buildRuntimes.forEach((runtime, partId) => {
-        if (runtime.finalized) return;
-        roots.partsLayer.remove(runtime.mesh);
-        if (partMeshesRef.current.get(partId) === runtime.mesh) {
-          partMeshesRef.current.delete(partId);
-        }
-        disposeOwnedMaterials(runtime.mesh);
-        disposeObject(runtime.mesh, false);
-      });
+      settlement.cancel();
       readinessGeneration.cancel();
       releaseAdaptiveTopology();
     };
   }, [preparedPartTopologies, rendererStatus, renderPolicy.partTopology]);
 
   useEffect(() => {
-    const materials = materialsRef.current;
-    if (!materials || rendererStatus !== 'webgl') return;
-    parts.forEach((part, index) => {
-      const mesh = partMeshesRef.current.get(part.id);
-      if (!mesh) return;
-      const assemblyOffset = assemblyOffsetForPart(index, parts.length, assemblyExplodeAmount);
-      mesh.visible = part.visible;
-      mesh.position.set(
-        (part.transform.x + assemblyOffset.x) / VIEW_SCALE,
-        (part.transform.y + assemblyOffset.y) / VIEW_SCALE,
-        part.zIndex * 0.035 + assemblyOffset.z
-      );
-      mesh.rotation.z = (part.transform.rotation * Math.PI) / 180;
-      mesh.scale.set(part.transform.scale, part.transform.scale, 1);
-      mesh.material = project?.selectedPartId === part.id ? materials.selected : materials.part;
-    });
+    if (rendererStatus !== 'webgl') return;
+    poseParts(parts);
     render();
   }, [assemblyExplodeAmount, parts, project?.selectedPartId, rendererStatus]);
 
@@ -1909,7 +1202,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
         object, materials, object.id === project?.selectedSceneObjectId, onLoaded,
       );
       else {
-        const fill = (group.children[0] as THREE.Mesh).material as THREE.MeshStandardMaterial;
+        const fill = (group.children[0] as THREE.Mesh).material as THREE.MeshLambertMaterial;
         fill.color.set(object.id === project?.selectedSceneObjectId ? '#8aace4' : object.fillColor);
         fill.opacity = Math.max(0, Math.min(1, object.opacity));
         const art = group.getObjectByName(`scene-object-art-${object.id}`) as THREE.Mesh | undefined;
@@ -1943,12 +1236,13 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     if (!roots || !materials || rendererStatus !== 'webgl') return;
     clearGroup(roots.skeletonLayer);
     jointHardwareRef.current = null;
-    boneRefs.current.clear();
-    bones.forEach(([a, b]) => {
-      const mesh = makeUnitBar(0.045, 0.07, materials.bone);
-      roots.skeletonLayer.add(mesh);
-      boneRefs.current.set(`${a}-${b}`, mesh);
-    });
+    bonesRef.current = null;
+    if (bones.length) {
+      const visual = createPuppetBones({ bones, viewScale: VIEW_SCALE, z: 0.18, material: materials.bone });
+      visual.mesh.renderOrder = RENDER_ORDER.bones;
+      roots.skeletonLayer.add(visual.mesh);
+      bonesRef.current = visual;
+    }
     if (joints.length) {
       const hardware = createPuppetJointHardwareInstances({
         jointIds: joints.map((joint) => joint.id),
@@ -1960,8 +1254,8 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
           `hinge-ring:${HINGE_DIMENSIONS.ringInnerRadius}:${HINGE_DIMENSIONS.ringOuterRadius}:${HINGE_DIMENSIONS.haloOuterRadius}`,
           () => createHingeRingGeometry(),
         ),
-        pinMaterial: materials.pin,
-        washerMaterial: materials.hingeRing,
+        pinMaterial: materials.hardware,
+        washerMaterial: materials.hardware,
       });
       roots.skeletonLayer.add(hardware.pins, hardware.washers);
       jointHardwareRef.current = hardware;
@@ -1972,14 +1266,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   useEffect(() => {
     if (rendererStatus !== 'webgl') return;
     const assemblyActiveJoints = new Set(assemblyOverlay?.activeJointIds ?? []);
-    bones.forEach(([a, b]) => {
-      const mesh = boneRefs.current.get(`${a}-${b}`);
-      if (!mesh) return;
-      mesh.visible = !assemblyOverlay;
-      const ja = activeSkeleton?.joints[a];
-      const jb = activeSkeleton?.joints[b];
-      updateUnitBar(mesh, ja?.position, jb?.position, 0.18);
-    });
+    bonesRef.current?.place(assemblyOverlay ? undefined : activeSkeleton?.joints);
     const jointHardware = jointHardwareRef.current;
     if (jointHardware) {
       updatePuppetJointHardwareInstances({
@@ -2006,7 +1293,8 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   useEffect(() => {
     const roots = rootsRef.current;
     const materials = materialsRef.current;
-    if (!roots || !materials || rendererStatus !== 'webgl') return;
+    const camera = cameraRef.current;
+    if (!roots || !materials || !camera || rendererStatus !== 'webgl') return;
     const draftGroup = pathGestureDraftVisualRef.current?.group;
     roots.pathsLayer.children
       .filter(child => child !== draftGroup)
@@ -2014,6 +1302,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
         roots.pathsLayer.remove(child);
         disposeObject(child, false);
       });
+    pathMarkersRef.current = [];
     const activeDraftPathId = pathGestureDraft?.getSnapshot()?.pathId;
     pathsToRender.forEach(path => {
       const z = path.id === selectedPathId ? 0.88 : 0.82;
@@ -2044,45 +1333,24 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
         roots.pathsLayer.add(ribbon);
       });
       if (!handleSamples.length) return;
-      const markers = new THREE.InstancedMesh(
-        cachedGeometry('path-point:node', () => new THREE.SphereGeometry(0.075, 12, 6)),
-        materials.pathPoint,
-        handleSamples.length,
-      );
-      markers.name = `path-points-${path.id}-instanced`;
-      markers.userData.pathId = path.id;
-      markers.userData.pathPointIndices = handleSamples.map(({ index }) => index);
-      markers.visible = path.id !== activeDraftPathId;
-      markers.instanceMatrix.setUsage(THREE.StaticDrawUsage);
-      markers.renderOrder = PATH_RENDER_ORDER.marker;
-      const markerTransform = new THREE.Object3D();
-      const placements: PathMarkerPlacement[] = handleSamples.map(({ value: point, index }) => {
-        const startScale = index === 0 ? 0.115 / 0.075 : 1;
-        const selectedScale = path.id === selectedPathId && index === selectedPathPointIndex
-          ? 1.45
-          : 1;
-        return { position: to3(point, z + 0.04), scale: startScale * selectedScale };
-      });
-      placements.forEach(({ position, scale }, instanceIndex) => {
-        markerTransform.position.copy(position);
-        markerTransform.scale.setScalar(scale);
-        markerTransform.updateMatrix();
-        markers.setMatrixAt(instanceIndex, markerTransform.matrix);
-      });
-      markers.instanceMatrix.needsUpdate = true;
-      // The ink edge and white band sit under the violet markers so the path reads on any part color.
-      const casing = createPathCasingInstances({
+      const markers = createPathMarkers({
         name: `path-points-${path.id}`,
-        geometry: cachedGeometry('path-point:node', () => new THREE.SphereGeometry(0.075, 12, 6)),
-        placements,
-        materials: { casing: materials.pathCasing, edge: materials.pathEdge },
+        capacity: handleSamples.length,
+        camera,
+        materials: { edge: materials.pathEdge, casing: materials.pathCasing, core: materials.pathRibbonSelected },
       });
-      casing.forEach(band => {
-        band.userData.pathId = path.id;
-        band.visible = markers.visible;
-        roots.pathsLayer.add(band);
+      markers.place(handleSamples.map(({ value: point, index }) => ({
+        pathId: path.id,
+        pointIndex: index,
+        position: to3(point, z + 0.04),
+        scale: pathMarkerScale(index, path.id === selectedPathId ? selectedPathPointIndex : undefined),
+      })));
+      markers.layers.forEach(layer => {
+        layer.userData.pathId = path.id;
+        layer.visible = line.visible;
+        roots.pathsLayer.add(layer);
       });
-      roots.pathsLayer.add(markers);
+      pathMarkersRef.current.push(markers);
     });
     render();
   }, [pathGestureDraft, pathHandleSamples, pathLineSamples, pathSignature, rendererStatus, selectedPathId, selectedPathPointIndex]);
@@ -2090,45 +1358,38 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   useEffect(() => {
     const roots = rootsRef.current;
     const materials = materialsRef.current;
-    if (!pathGestureDraft || !roots || !materials || rendererStatus !== 'webgl') return;
-    let visual = pathGestureDraftVisualRef.current;
-    if (!visual) {
-      visual = createThreePathGestureDraftVisual({
-        parent: roots.pathsLayer,
-        lineMaterial: materials.pathSelected,
-        markerGeometry: cachedGeometry(
-          'path-point:node',
-          () => new THREE.SphereGeometry(0.075, 12, 6),
-        ),
-        markerMaterial: materials.pathPoint,
-        bandMaterials: {
-          edge: materials.pathEdge,
-          casing: materials.pathCasing,
-          core: materials.pathRibbonSelected,
-        },
-        maxLinePoints: renderPolicy.interactiveDetail.maxPathLinePoints,
-        maxHandles: renderPolicy.interactiveDetail.maxPathHandles,
-        viewScale: VIEW_SCALE,
-      });
-      pathGestureDraftVisualRef.current = visual;
-    }
+    const camera = cameraRef.current;
+    if (!pathGestureDraft || !roots || !materials || !camera || rendererStatus !== 'webgl') return;
+    const draftVisual = () => pathGestureDraftVisualRef.current ??= createThreePathGestureDraftVisual({
+      parent: roots.pathsLayer,
+      camera,
+      lineMaterial: materials.pathSelected,
+      bandMaterials: {
+        edge: materials.pathEdge,
+        casing: materials.pathCasing,
+        core: materials.pathRibbonSelected,
+      },
+      maxLinePoints: renderPolicy.interactiveDetail.maxPathLinePoints,
+      maxHandles: renderPolicy.interactiveDetail.maxPathHandles,
+      viewScale: VIEW_SCALE,
+    });
 
     let activePathId: string | null = null;
     const setCanonicalPathVisibility = (pathId: string | null, visible: boolean) => {
       if (!pathId) return;
       roots.pathsLayer.children.forEach((child) => {
-        if (child === visual?.group) return;
+        if (child === pathGestureDraftVisualRef.current?.group) return;
         if (child.userData.pathId === pathId) child.visible = visible;
       });
     };
-    return pathGestureDraft.subscribe((snapshot) => {
+    return pathGestureDraft.subscribe((snapshot, frameTime) => {
       roots.pathsLayer.visible = Boolean(snapshot) || pathsToRender.length > 0;
       if (activePathId && activePathId !== snapshot?.pathId) {
         setCanonicalPathVisibility(activePathId, true);
       }
       activePathId = snapshot?.pathId ?? null;
-      if (!snapshot || !visual) {
-        visual?.apply(null);
+      if (!snapshot) {
+        pathGestureDraftVisualRef.current?.apply(null);
         setCanonicalPathVisibility(activePathId, true);
         if (stateRef.current) {
           stateRef.current.dataset.pathGestureDraft = 'idle';
@@ -2139,7 +1400,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       }
 
       setCanonicalPathVisibility(snapshot.pathId, false);
-      visual.apply(snapshot);
+      draftVisual().apply(snapshot);
       if (stateRef.current) {
         stateRef.current.dataset.pathGestureDraft = 'active';
         stateRef.current.dataset.pathGestureDraftPoints = String(snapshot.points.length);
@@ -2147,359 +1408,17 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
           pathGestureDraft.getEmissionCount(),
         );
       }
-      render();
+      render(false, frameTime);
     });
   }, [pathGestureDraft, pathsToRender.length, renderPolicy.interactiveDetail.maxPathHandles, renderPolicy.interactiveDetail.maxPathLinePoints, rendererStatus]);
-
-  const mechanismSignature = useMemo(() => mechanismGeometrySignature(renderedMechanisms), [renderedMechanisms]);
-  useEffect(() => {
-    const roots = rootsRef.current;
-    const materials = materialsRef.current;
-    if (!roots || !materials || rendererStatus !== 'webgl') return;
-    clearGroup(roots.mechanismsLayer);
-    mechanismRefs.current.clear();
-    renderedMechanisms.forEach(mechanism => {
-      const group = new THREE.Group();
-      group.userData.mechanismId = mechanism.id;
-      const sceneLinkLengths = fabricationLinkageSceneLengthsForMechanism(mechanism);
-      const linkLengths = Object.fromEntries(Object.entries(sceneLinkLengths).map(([role, length]) => [role, Math.max(0.08, length / VIEW_SCALE)])) as Record<LinkKey, number>;
-      const pitchMm = project?.settings.physicalKit.gridPitchMm ?? 20;
-      const links: Record<LinkKey, THREE.Group> = {
-        base: createHoledLink(linkLengths.base, FABRICATION_LINKAGE_WIDTH_3D, materials.mechBase, materials.edge, 3, pitchMm),
-        driver: createHoledLink(linkLengths.driver, FABRICATION_LINKAGE_WIDTH_3D, materials.mechDrive, materials.edge, 3, pitchMm),
-        coupler: createHoledLink(linkLengths.coupler, FABRICATION_LINKAGE_WIDTH_3D, materials.mechCoupler, materials.edge, 4, pitchMm),
-        output: createHoledLink(linkLengths.output, FABRICATION_LINKAGE_WIDTH_3D, materials.mechOutput, materials.edge, 3, pitchMm),
-        effector: createHoledLink(linkLengths.effector, FABRICATION_LINKAGE_WIDTH_3D, materials.mechOutput, materials.edge, 2, pitchMm),
-        follower: createHoledLink(linkLengths.follower, FABRICATION_LINKAGE_WIDTH_3D, materials.mechOutput, materials.edge, 2, pitchMm)
-      };
-      Object.values(links).forEach(link => group.add(link));
-      const gears: THREE.Mesh[] = [];
-      if (['gear', 'gear_linkage', 'planetary_gear', 'rack-pinion'].includes(mechanism.type)) {
-        const gearRadii = mechanism.type === 'rack-pinion'
-          ? [mechanism.crankLength]
-          : mechanism.type === 'gear' || mechanism.type === 'gear_linkage'
-            ? gearTrainPitchRadii(mechanism)
-          : mechanism.type === 'planetary_gear'
-              ? [mechanism.crankLength, mechanism.rockerLength]
-              : [mechanism.crankLength, mechanism.rockerLength];
-        gearRadii.forEach((radius, index) => {
-          const mesh = new THREE.Mesh(
-            cachedGeometry(`gear:${geometryKeyNumber(Math.max(0.38, radius / VIEW_SCALE))}:${geometryKeyNumber(radius / SCENE_PX_PER_MM)}:0.16`, () => new THREE.ExtrudeGeometry(gearShape(Math.max(0.38, radius / VIEW_SCALE), radius / SCENE_PX_PER_MM), { depth: 0.16, bevelEnabled: false, steps: 1, curveSegments: 6 })),
-            index === 0 ? materials.mechDrive : materials.mechCoupler
-          );
-          gears.push(mesh);
-          group.add(mesh);
-        });
-      }
-      const extras: Record<string, THREE.Object3D> = {};
-      const addExtra = (key: string, object: THREE.Object3D) => {
-        object.visible = false;
-        extras[key] = object;
-        group.add(object);
-      };
-      if (mechanism.type === 'piston') {
-        addExtra('sliderGuide', createSlotPlate(Math.max(2.2, mechanism.rockerLength / VIEW_SCALE), 0.28, materials.mechBase, materials.edge));
-        addExtra('sliderBlock', createFollowerBlock(materials.mechOutput, materials.edge));
-      }
-      if (mechanism.type === 'yoke') {
-        addExtra('railSlot', createSlotPlate(Math.max(2.0, (mechanism.rockerLength || 100) / VIEW_SCALE), 0.28, materials.mechBase, materials.edge));
-        addExtra('pinSlot', createSlotPlate(Math.max(1.6, (mechanism.crankLength * 2.3) / VIEW_SCALE), 0.34, materials.mechOutput, materials.edge));
-        addExtra('sliderBlock', createFollowerBlock(materials.mechOutput, materials.edge));
-      }
-      if (mechanism.type === 'quick-return') {
-        addExtra('slottedLever', createSlotPlate(Math.max(2.2, mechanism.rockerLength / VIEW_SCALE), 0.32, materials.mechOutput, materials.edge));
-      }
-      if (mechanism.type === 'cam') {
-        addExtra('camProfile', createCamProfile(Math.max(0.46, mechanism.crankLength / VIEW_SCALE), mechanism.camProfileSamples, materials.mechDrive, materials.edge));
-        addExtra('followerGuide', createSlotPlate(Math.max(2.0, (mechanism.rockerLength || 90) / VIEW_SCALE), 0.28, materials.mechBase, materials.edge));
-        addExtra('followerBlock', createFollowerBlock(materials.mechOutput, materials.edge));
-      }
-      if (mechanism.type === 'rack-pinion') {
-        addExtra('rackGuide', createSlotPlate(Math.max(3.0, mechanism.rockerLength / VIEW_SCALE), 0.34, materials.mechBase, materials.edge));
-        addExtra('rack', createRack(Math.max(2.8, mechanism.rockerLength / VIEW_SCALE), 0.22, materials.mechOutput, materials.edge));
-        addExtra('endStopA', createEndStop(materials.mechPin, materials.edge));
-        addExtra('endStopB', createEndStop(materials.mechPin, materials.edge));
-      }
-      if (mechanism.type === 'planetary_gear') {
-        {
-          const ringRadius = Math.max(0.82, planetaryRingPitchRadius(mechanism) / VIEW_SCALE);
-          addExtra('ringGear', createExtrudedMesh(
-            ringGearShape(ringRadius),
-            materials.mechBase,
-            materials.edge,
-            0.14,
-            `ring-gear:${geometryKeyNumber(ringRadius)}`
-          ));
-        }
-      }
-      const pins = Array.from({ length: 6 }, () => {
-        const pin = new THREE.Mesh(
-          cachedGeometry('mechanism-pin:0.055:0.36:20', () => new THREE.CylinderGeometry(0.055, 0.055, 0.36, 20)),
-          materials.mechPin,
-        );
-        pin.rotation.x = Math.PI / 2;
-        group.add(pin);
-        return pin;
-      });
-      group.traverse(node => {
-        node.userData.mechanismId = mechanism.id;
-      });
-      roots.mechanismsLayer.add(group);
-      mechanismRefs.current.set(mechanism.id, { links, gears, pins, extras });
-    });
-    render();
-  }, [mechanismSignature, project?.settings.physicalKit.gridPitchMm, rendererStatus]);
-
-  useEffect(() => {
-    if (rendererStatus !== 'webgl') return;
-    renderedMechanisms.forEach(mechanism => {
-      const visual = mechanismRefs.current.get(mechanism.id);
-      if (!visual) return;
-      const state = calculateLinkage(mechanism, angle);
-      const renderPlan = fabricationRenderPlanForMechanism(mechanism);
-      const renderedLayerZ = renderedLayerZForMechanism(mechanism, renderPlan);
-      const isGearTrain = mechanism.type === 'gear' || mechanism.type === 'gear_linkage';
-      const zForLayer = (layer: FabricationRenderLayer) => renderedLayerZ[renderPlan.layers.indexOf(layer)] ?? layer.z;
-      const zLayer = (labels: string[], fallback: number, occurrence = 0) => {
-        const layer = renderPlan.layers.filter(item => labels.includes(item.label))[occurrence];
-        return layer ? zForLayer(layer) : fallback;
-      };
-      const zRole = (role: string, occurrence: number, fallback: number) => {
-        const layer = renderPlan.layers.find(item => item.role === role && item.occurrence === occurrence);
-        return layer ? zForLayer(layer) : fallback;
-      };
-      const zLastRole = (role: string, fallback: number) => {
-        const layer = renderPlan.layers.filter(item => item.role === role).at(-1);
-        return layer ? zForLayer(layer) : fallback;
-      };
-      const zBackClip = zLayer(['Back Clip'], 0.22);
-      const zDriver = zRole('linkage', 0, zLayer(['Input L2 linkage', 'L2 linkage', 'Drive linkage', 'Input linkage', 'Crank linkage', 'Left crank linkage'], 0.76));
-      const zFirstGear = mechanism.type === 'cam'
-        ? zRole('cam', 0, zLayer(['Swappable cam disk', 'Cam disk'], 0.4))
-        : zRole('gear', 0, zLayer(['Drive G3 / 3-space gear', 'G1 / 1-space gear', 'R56 internal ring gear', 'Drive gear', 'Left timing gear', 'Pinion gear', 'Ring gear'], 0.4));
-      const zSecondGear = zRole('gear', 1, zFirstGear + FABRICATION_RENDER_LAYER_Z_STEP);
-      const zDriverGear = mechanism.type === 'planetary_gear' ? zSecondGear : zFirstGear;
-      const zRingGear = mechanism.type === 'planetary_gear' ? zFirstGear : zDriverGear;
-      const zCoupler = mechanism.type === 'cam'
-        ? zRole('guide', 0, zLayer(['U-channel guide cartridge', 'Follower guide'], zDriver + FABRICATION_RENDER_LAYER_Z_STEP))
-        : zRole('linkage', 1, zLayer(['Coupler L4 linkage', 'L4 linkage', 'L6 linkage', '2-hole bracket', '3-hole bracket', 'Coupler linkage', 'Center coupler', 'Carrier linkage', 'Slider guide', 'Rack guide', 'Follower guide'], zDriver + FABRICATION_RENDER_LAYER_Z_STEP));
-      const zOutput = mechanism.type === 'cam'
-        ? zRole('follower', 0, zLayer(['Preassembled gravity follower module', 'Follower linkage'], zCoupler + FABRICATION_RENDER_LAYER_Z_STEP))
-        : zRole('linkage', 2, zLayer(['Output L2 linkage', 'L4 linkage', '2-hole bracket', 'Output linkage', 'Right crank linkage', 'Follower linkage'], zCoupler + FABRICATION_RENDER_LAYER_Z_STEP));
-      const zDyad = zRole('linkage', 3, zLayer(['Dyad link'], zOutput + FABRICATION_RENDER_LAYER_Z_STEP));
-      const zFollower = zRole('linkage', 4, zLayer(['Follower link'], zDyad + FABRICATION_RENDER_LAYER_Z_STEP));
-      const zOutputMoving = isGearTrain ? zDriverGear : zLastRole('gear', zLayer(['Toothed rack', 'G3 / 3-space gear', 'Output G3 / 3-space gear', 'Planet gear', 'Sun gear', 'Output gear', 'Right timing gear'], zOutput));
-      const boardSideSpacerZ = (movingZ: number) =>
-        Number((movingZ - (FABRICATION_RENDER_PART_DEPTH + FABRICATION_RENDER_MIN_CLEARANCE) / 2).toFixed(3));
-      const uniqueSortedZ = (values: number[]) =>
-        values
-          .filter(value => Number.isFinite(value))
-          .sort((a, b) => a - b)
-          .filter((value, index, sorted) => index === 0 || Math.abs(value - sorted[index - 1]) > 0.001);
-      const betweenMovingZ = (values: number[], count = 1) => {
-        const zValues = uniqueSortedZ(values);
-        if (zValues.length < 2) return [];
-        const minZ = zValues[0];
-        const maxZ = zValues.at(-1) ?? minZ;
-        return Array.from({ length: Math.max(1, count) }, (_, index) =>
-          Number((minZ + ((maxZ - minZ) * (index + 1)) / (count + 1)).toFixed(3))
-        );
-      };
-      const boardToMovingZ = (movingZ: number) =>
-        uniqueSortedZ([zBackClip, boardSideSpacerZ(movingZ), movingZ]);
-      const adjacentMovingZ = (a: number, b: number, spacerCount = 1) =>
-        uniqueSortedZ([a, ...betweenMovingZ([a, b], spacerCount), b]);
-      const pinSpanForZ = (values: number[]) => {
-        const zValues = uniqueSortedZ(values);
-        const minZ = zValues[0] ?? zBackClip;
-        const maxZ = zValues.at(-1) ?? minZ;
-        const bottom = minZ - FABRICATION_RENDER_PART_DEPTH / 2 - 0.08;
-        const top = maxZ + FABRICATION_RENDER_PART_DEPTH / 2 + 0.18;
-        return {
-          center: (bottom + top) / 2,
-          length: Math.max(0.36, top - bottom)
-        };
-      };
-      const pinSite = (point: Point | undefined, zValues: number[]) => ({ point, zValues: uniqueSortedZ(zValues) });
-      const gearPinCenters = isGearTrain ? gearTrainCenters(mechanism) : [];
-      const carrierAngle = angle * (mechanism.speed1 ?? 1) * planetaryCarrierOutputRatio(mechanism.crankLength, mechanism.rockerLength);
-      const planetCentersForPins = mechanism.type === 'planetary_gear' ? planetaryPlanetCenters(state.p1, mechanism, carrierAngle) : [];
-      const genericPinSites = () => [
-        pinSite(state.p1, boardToMovingZ(zDriver)),
-        pinSite(state.p2, boardToMovingZ(zOutput)),
-        pinSite(state.j1, adjacentMovingZ(zDriver, zCoupler)),
-        pinSite(state.j2, adjacentMovingZ(zCoupler, zOutput)),
-        pinSite(state.aux, adjacentMovingZ(zOutput, zDyad)),
-        pinSite(state.effector, [zOutput])
-      ];
-      const pinSites = mechanism.type === 'gear'
-        ? gearPinCenters.map(center => pinSite(center, boardToMovingZ(zDriverGear)))
-        : mechanism.type === 'gear_linkage'
-          ? [
-              ...gearPinCenters.map(center => pinSite(center, boardToMovingZ(zDriverGear))),
-              pinSite(state.j1, adjacentMovingZ(zDriverGear, zDriver)),
-              pinSite(state.j2, adjacentMovingZ(zDriverGear, zOutput, 2)),
-              pinSite(state.effector, adjacentMovingZ(zDriver, zOutput))
-            ]
-          : mechanism.type === 'planetary_gear'
-            ? [
-                pinSite(state.p1, uniqueSortedZ([zRingGear, zDriverGear, zDriver])),
-                pinSite(planetCentersForPins[0], uniqueSortedZ([zRingGear, zOutputMoving, zDriver]))
-              ]
-            : genericPinSites();
-      Object.values(visual.extras).forEach(extra => hideObject(extra));
-      updateLink(visual.links.follower, undefined, undefined);
-      const groundAngle = ((mechanism.groundAngle ?? 0) * Math.PI) / 180;
-      const outputAngle = Math.atan2(state.j2.y - state.p2.y, state.j2.x - state.p2.x);
-      const standardLinks = () => {
-        updateLink(visual.links.base, state.p1, state.p2, zBackClip);
-        updateLink(visual.links.driver, state.p1, state.j1, zDriver);
-        updateLink(visual.links.coupler, state.isValid ? state.j1 : undefined, state.isValid ? state.j2 : undefined, zCoupler);
-        updateLink(visual.links.output, state.isValid ? state.p2 : undefined, state.isValid ? state.j2 : undefined, zOutput);
-        updateLink(visual.links.effector, state.isValid ? state.j2 : undefined, state.isValid ? state.effector : undefined, zOutput);
-      };
-
-      if (mechanism.type === 'piston') {
-        updateLink(visual.links.base, undefined, undefined);
-        updateLink(visual.links.driver, state.p1, state.j1, zDriver);
-        updateLink(visual.links.coupler, state.isValid ? state.j1 : undefined, state.isValid ? state.j2 : undefined, zCoupler);
-        updateLink(visual.links.output, state.isValid ? state.j2 : undefined, state.isValid ? state.effector : undefined, zOutput);
-        updateLink(visual.links.effector, undefined, undefined);
-        updateObject(visual.extras.sliderGuide, state.j2, zCoupler, groundAngle);
-        updateObject(visual.extras.sliderBlock, state.j2, zOutput, groundAngle);
-      } else if (mechanism.type === 'yoke') {
-        updateLink(visual.links.base, undefined, undefined);
-        updateLink(visual.links.driver, state.p1, state.j1, zDriver);
-        updateLink(visual.links.coupler, undefined, undefined);
-        updateLink(visual.links.output, state.isValid ? state.j2 : undefined, state.isValid ? state.effector : undefined, zOutput);
-        updateLink(visual.links.effector, undefined, undefined);
-        updateObject(visual.extras.railSlot, state.j2, zCoupler, groundAngle);
-        updateObject(visual.extras.pinSlot, state.j2, zOutput, groundAngle + Math.PI / 2);
-        updateObject(visual.extras.sliderBlock, state.j2, zOutput, groundAngle);
-      } else if (mechanism.type === 'quick-return') {
-        updateLink(visual.links.base, state.p1, state.p2, zBackClip);
-        updateLink(visual.links.driver, state.p1, state.j1, zDriver);
-        updateLink(visual.links.coupler, state.p2, state.j2, zCoupler);
-        updateLink(visual.links.output, state.isValid ? state.j2 : undefined, state.isValid ? state.effector : undefined, zOutput);
-        updateLink(visual.links.effector, undefined, undefined);
-        updateObject(visual.extras.slottedLever, midpoint(state.p2, state.j2), zOutput, outputAngle);
-      } else if (mechanism.type === '5bar') {
-        updateLink(visual.links.base, state.p1, state.p2, zBackClip);
-        updateLink(visual.links.driver, state.p1, state.j1, zDriver);
-        updateLink(visual.links.coupler, state.isValid ? state.j1 : undefined, state.isValid ? state.j2 : undefined, zCoupler);
-        updateLink(visual.links.output, state.isValid ? state.p2 : undefined, state.isValid ? state.aux : undefined, zOutput);
-        updateLink(visual.links.effector, state.isValid ? state.aux : undefined, state.isValid ? state.j2 : undefined, zOutput);
-      } else if (mechanism.type === '6bar') {
-        updateLink(visual.links.base, state.p1, state.p2, zBackClip);
-        updateLink(visual.links.driver, state.p1, state.j1, zDriver);
-        updateLink(visual.links.coupler, state.isValid ? state.j1 : undefined, state.isValid ? state.j2 : undefined, zCoupler);
-        updateLink(visual.links.output, state.isValid ? state.p2 : undefined, state.isValid ? state.j2 : undefined, zOutput);
-        updateLink(visual.links.effector, state.isValid ? state.j2 : undefined, state.isValid ? state.aux : undefined, zDyad);
-        updateLink(visual.links.follower, state.isValid ? state.p2 : undefined, state.isValid ? state.aux : undefined, zFollower);
-      } else if (mechanism.type === 'cam') {
-        updateLink(visual.links.base, undefined, undefined);
-        updateLink(visual.links.driver, undefined, undefined);
-        updateLink(visual.links.coupler, undefined, undefined);
-        updateLink(visual.links.output, undefined, undefined);
-        updateLink(visual.links.effector, undefined, undefined);
-        updateObject(visual.extras.camProfile, state.p1, zDriverGear, angle * (mechanism.speed1 ?? 1));
-        updateObject(visual.extras.followerGuide, state.j2, zCoupler, groundAngle);
-        updateObject(visual.extras.followerBlock, state.j2, zOutput, groundAngle);
-      } else if (mechanism.type === 'rack-pinion') {
-        const rackGuide = rackGuideCenter(mechanism, state);
-        updateLink(visual.links.base, undefined, undefined);
-        updateLink(visual.links.driver, state.p1, state.j1, zDriver);
-        updateLink(visual.links.coupler, undefined, undefined);
-        updateLink(visual.links.output, state.isValid ? state.j2 : undefined, state.isValid ? state.effector : undefined, zOutput);
-        updateLink(visual.links.effector, undefined, undefined);
-        updateObject(visual.extras.rackGuide, rackGuide.center, zCoupler, rackGuide.trackAngle);
-        updateObject(visual.extras.rack, state.j2, zOutputMoving, groundAngle);
-        updateObject(visual.extras.endStopA, shifted(rackGuide.center, rackGuide.trackAngle, -mechanism.rockerLength / 2), zOutputMoving + 0.08, rackGuide.trackAngle);
-        updateObject(visual.extras.endStopB, shifted(rackGuide.center, rackGuide.trackAngle, mechanism.rockerLength / 2), zOutputMoving + 0.08, rackGuide.trackAngle);
-      } else if (mechanism.type === 'gear') {
-        updateLink(visual.links.base, undefined, undefined);
-        updateLink(visual.links.driver, undefined, undefined);
-        updateLink(visual.links.coupler, undefined, undefined);
-        updateLink(visual.links.output, undefined, undefined);
-        updateLink(visual.links.effector, undefined, undefined);
-      } else if (mechanism.type === 'gear_linkage') {
-        updateLink(visual.links.base, undefined, undefined);
-        updateLink(visual.links.driver, state.isValid ? state.j1 : undefined, state.isValid ? state.effector : undefined, zDriver);
-        updateLink(visual.links.coupler, undefined, undefined);
-        updateLink(visual.links.output, state.isValid ? state.j2 : undefined, state.isValid ? state.effector : undefined, zOutput);
-        updateLink(visual.links.effector, undefined, undefined);
-      } else if (mechanism.type === 'planetary_gear') {
-        const carrierAngle = angle * (mechanism.speed1 ?? 1) * planetaryCarrierOutputRatio(mechanism.crankLength, mechanism.rockerLength);
-        const planetCenters = planetaryPlanetCenters(state.p1, mechanism, carrierAngle);
-        updateLink(visual.links.base, undefined, undefined);
-        updateLink(visual.links.driver, state.p1, planetCenters[0], zDriver);
-        updateLink(visual.links.coupler, undefined, undefined);
-        updateLink(visual.links.output, undefined, undefined);
-        updateLink(visual.links.effector, undefined, undefined);
-        updateObject(visual.extras.ringGear, state.p1, zRingGear, 0);
-      } else {
-        standardLinks();
-      }
-      visual.gears.forEach((gear, index) => {
-        const gearCenters = isGearTrain ? gearTrainCenters(mechanism) : [];
-        const planetaryCenters = mechanism.type === 'planetary_gear'
-          ? [state.p1, ...planetCentersForPins]
-          : [];
-        const point = isGearTrain ? (gearCenters[index] ?? state.p2) : mechanism.type === 'planetary_gear' ? (planetaryCenters[index] ?? state.p2) : index === 0 ? state.p1 : state.p2;
-        const gearZ = isGearTrain
-          ? zDriverGear
-          : index === 0
-          ? zDriverGear
-          : mechanism.type === 'planetary_gear'
-            ? zOutputMoving
-            : isGearTrain && index < visual.gears.length - 1
-              ? zLayer([`Idler G3 / 3-space gear ${index}`, `Idler gear ${index}`], zOutputMoving)
-              : zLayer(['Output G3 / 3-space gear', 'G3 / 3-space gear', 'Output gear', 'Right timing gear', 'Planet gear', 'Sun gear'], zOutputMoving);
-        const p = to3(point, gearZ);
-        gear.position.set(p.x, p.y, p.z);
-        gear.rotation.z = mechanismGearRotations(mechanism, angle)[index] ?? 0;
-      });
-      visual.pins.forEach((pin, index) => {
-        const site = pinSites[index];
-        const point = site?.point;
-        if (!point || !site.zValues.length) {
-          pin.visible = false;
-          return;
-        }
-        const pinSpan = pinSpanForZ(site.zValues);
-        const p = to3(point, pinSpan.center);
-        pin.visible = true;
-        pin.position.copy(p);
-        pin.scale.set(1, pinSpan.length / 0.36, 1);
-      });
-    });
-    render();
-  }, [angle, renderedMechanisms, rendererStatus]);
 
   useEffect(() => {
     const playbackClock = playback?.clock;
     if (!playbackClock || rendererStatus !== 'webgl') return;
-    const applyPreview = (preview: MotionPreview | undefined) => {
-      const materials = materialsRef.current;
-      if (!materials) return;
-      const animated = preview?.parts ?? {};
-      const visibleParts = (project?.partOrder ?? [])
-        .map(id => animated[id] ?? project?.parts[id])
-        .filter((part): part is BodyPartLayer => Boolean(part));
-      visibleParts.forEach((part, index) => {
-        const mesh = partMeshesRef.current.get(part.id);
-        if (!mesh) return;
-        const assemblyOffset = assemblyOffsetForPart(index, visibleParts.length, assemblyExplodeAmount);
-        mesh.visible = part.visible;
-        mesh.position.set(
-          (part.transform.x + assemblyOffset.x) / VIEW_SCALE,
-          (part.transform.y + assemblyOffset.y) / VIEW_SCALE,
-          part.zIndex * 0.035 + assemblyOffset.z,
-        );
-        mesh.rotation.z = (part.transform.rotation * Math.PI) / 180;
-        mesh.scale.set(part.transform.scale, part.transform.scale, 1);
-        mesh.material = project?.selectedPartId === part.id ? materials.selected : materials.part;
-      });
+    const applyPreview = (preview: MotionPreview | undefined, time: number, forced: boolean) => {
+      if (project) {
+        poseParts(project.partOrder.flatMap(id => preview?.parts[id] ?? project.parts[id] ?? []));
+      }
 
       const animatedObjects = preview?.sceneObjects ?? {};
       (project?.sceneObjectOrder ?? []).forEach(id => {
@@ -2515,12 +1434,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
 
       const previewSkeleton = preview?.skeleton ?? activeSkeleton;
       if (previewSkeleton) {
-        previewSkeleton.bones.forEach(([a, b]) => {
-          const mesh = boneRefs.current.get(`${a}-${b}`);
-          const ja = previewSkeleton.joints[a];
-          const jb = previewSkeleton.joints[b];
-          if (mesh) updateUnitBar(mesh, ja?.position, jb?.position, 0.18);
-        });
+        bonesRef.current?.place(assemblyOverlay ? undefined : previewSkeleton.joints);
         const jointHardware = jointHardwareRef.current;
         if (jointHardware) {
           const assemblyActiveJoints = new Set(
@@ -2539,24 +1453,28 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
           });
         }
       }
-      render(true);
+      // The clock forces a sample when its slider moves, which is an event and not a frame.
+      render(true, forced ? undefined : time);
     };
 
     if (renderPolicy.preset === 'high') {
       highResolutionSessionController.resetSubmissionWindow();
     }
+    const playbackOwner = {};
+    // Path stays subscribed while it is paused, so only the clock knows whether the picture moves.
+    const unsubscribeRunning = playbackClock.subscribeRunning((running) =>
+      highResolutionSessionController.setPlaybackActive(playbackOwner, running));
     const unsubscribe = subscribeCadencedPlaybackSampler({
       clock: playbackClock,
       sample: (phase) => playbackSampleRef.current?.(phase),
       minFrameIntervalMs: renderPolicy.minRenderIntervalMs,
-      earlyToleranceMs: renderPolicy.preset === 'high'
-        ? HIGH_RESOLUTION_CADENCE_EARLY_TOLERANCE_MS
-        : 0,
       sampleInitial: false,
       apply: applyPreview,
     });
     return () => {
       unsubscribe();
+      unsubscribeRunning();
+      highResolutionSessionController.setPlaybackActive(playbackOwner, false);
       if (renderPolicy.preset === 'high') {
         highResolutionSessionController.resetSubmissionWindow();
       }
@@ -2578,14 +1496,10 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     roots.objectsLayer.visible = visibleLayers.character;
     roots.skeletonLayer.visible = visibleLayers.skeleton;
     roots.pathsLayer.visible = pathsToRender.length > 0;
-    roots.mechanismsLayer.visible = visibleLayers.mechanisms;
     render();
-  }, [pathsToRender.length, rendererStatus, visibleLayers.grid, visibleLayers.character, visibleLayers.skeleton, visibleLayers.mechanisms]);
+  }, [pathsToRender.length, rendererStatus, visibleLayers.grid, visibleLayers.character, visibleLayers.skeleton]);
 
-  const applyPuppetCamera = (
-    view: PuppetTransientCamera,
-    continuous = false,
-  ) => {
+  const applyPuppetCamera = (view: PuppetTransientCamera, frameTime?: number) => {
     const roots = rootsRef.current;
     const camera = cameraRef.current;
     if (!roots || !camera || rendererStatus !== 'webgl') return;
@@ -2600,23 +1514,29 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     camera.up.set(ux, uy, uz);
     camera.position.set(px * distance, py * distance, pz * distance);
     camera.lookAt(new THREE.Vector3(0, 0, 0.1));
+    // Parts, their pictures and their outlines lie about 0.01 apart. From far away the depth buffer can tell them apart
+    // only when the near plane moves out with the camera.
+    camera.near = distance / 20;
+    camera.updateProjectionMatrix();
+    // The sheet shows its face only, so a view from under the board looks past it.
+    if (materialsRef.current) materialsRef.current.sheet.visible = camera.position.z > SHEET_Z;
+    everyPathMarkers().forEach(markers => markers.face());
     roots.root.position.set(view.offset.x / VIEW_SCALE, view.offset.y / VIEW_SCALE, 0);
     appliedCameraRef.current = {
       ...view,
       preset: activePreset,
       zoom,
     };
-    render(continuous);
+    // Pointer events are sparse when a hand pauses, so a camera's picture is never a continuous one.
+    render(false, frameTime);
   };
   const applyPuppetCameraRef = useRef(applyPuppetCamera);
   applyPuppetCameraRef.current = applyPuppetCamera;
 
   useEffect(
-    () => transientCamera.subscribe((view) => {
+    () => transientCamera.subscribe((view, frameTime) => {
       cameraOrbitRef.current = view.orbit;
-      // Pointer events are sparse when a hand pauses. They render directly but
-      // must not masquerade as a continuously expected playback interval.
-      applyPuppetCameraRef.current(view);
+      applyPuppetCameraRef.current(view, frameTime);
     }),
     [transientCamera],
   );
@@ -2713,56 +1633,21 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     } satisfies Point;
   };
 
+  // A point's press target covers its white band and ink edge and is at least 24px across,
+  // 44px for a finger; where targets overlap, the nearest point wins (DESIGN.md, Paths).
   const pathPointAtPointer = (event: Pick<React.PointerEvent<HTMLDivElement>, 'clientX' | 'clientY' | 'pointerType'>) => {
     const renderer = rendererRef.current;
     const camera = cameraRef.current;
-    const roots = rootsRef.current;
-    if (!renderer || !camera || !roots || !onSelectPathPoint) return null;
+    if (!renderer || !camera) return undefined;
     const rect = renderer.domElement.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return null;
-    const pointer = new THREE.Vector2(
-      ((event.clientX - rect.left) / rect.width) * 2 - 1,
-      -(((event.clientY - rect.top) / rect.height) * 2 - 1),
-    );
-    const pointObjects = roots.pathsLayer.children.filter(object => (
-      typeof object.userData.pathId === 'string' &&
-      (
-        typeof object.userData.pathPointIndex === 'number' ||
-        Array.isArray(object.userData.pathPointIndices)
-      )
-    ));
-    // A point's press target covers its white band and ink edge and is at least 24px across,
-    // 44px for a finger; where targets overlap, the nearest point wins (DESIGN.md, Paths).
-    const markerHit = nearestPathMarkerOnScreen({
-      markers: pointObjects.filter((object): object is THREE.InstancedMesh => object instanceof THREE.InstancedMesh),
+    if (rect.width <= 0 || rect.height <= 0) return undefined;
+    return nearestPathMarkerOnScreen({
+      markers: pathMarkersRef.current.flatMap(markers => markers.shown()),
       camera,
       pointer: { x: event.clientX - rect.left, y: event.clientY - rect.top },
       size: { width: rect.width, height: rect.height },
       minRadiusPx: pressTargetRadius(event.pointerType, PATH_MARKER_MIN_TARGET_RADIUS_PX),
     });
-    if (markerHit) return markerHit;
-    const raycaster = new THREE.Raycaster();
-    raycaster.setFromCamera(pointer, camera);
-    for (const hit of raycaster.intersectObjects(pointObjects, true)) {
-      if (
-        hit.instanceId !== undefined &&
-        typeof hit.object.userData.pathId === 'string' &&
-        Array.isArray(hit.object.userData.pathPointIndices)
-      ) {
-        const pointIndex = hit.object.userData.pathPointIndices[hit.instanceId];
-        if (typeof pointIndex === 'number') {
-          return { pathId: hit.object.userData.pathId, pointIndex };
-        }
-      }
-      let node: THREE.Object3D | null = hit.object;
-      while (node) {
-        const pathId = typeof node.userData.pathId === 'string' ? node.userData.pathId : undefined;
-        const pointIndex = typeof node.userData.pathPointIndex === 'number' ? node.userData.pathPointIndex : undefined;
-        if (pathId && pointIndex !== undefined) return { pathId, pointIndex };
-        node = node.parent;
-      }
-    }
-    return null;
   };
 
   // A second finger on a moving camera turns the gesture into a pinch that zooms about the
@@ -2832,7 +1717,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       setIsViewerDragging(true);
       event.preventDefault();
       event.currentTarget.setPointerCapture(event.pointerId);
-      onDrawPoint(point);
+      onDrawPoint(point, event.timeStamp);
       return;
     }
     if (event.button === 0 && inputMode !== 'none' && !drawMode && onSelectPathPoint) {
@@ -2912,8 +1797,12 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       return;
     }
     if (start.mode === 'draw') {
-      const point = scenePointAtPointer(event);
-      if (point) onDrawPoint?.(point);
+      // One slow frame covers several positions of the finger. Each counts, or a quick curve gets corners.
+      const passed = event.nativeEvent.getCoalescedEvents?.() ?? [];
+      for (const each of passed.length ? passed : [event.nativeEvent]) {
+        const point = scenePointAtPointer(each);
+        if (point) onDrawPoint?.(point, each.timeStamp);
+      }
       event.preventDefault();
       return;
     }
@@ -2943,7 +1832,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   };
 
   const pickViewerTarget = (event: Pick<React.PointerEvent<HTMLDivElement>, 'clientX' | 'clientY' | 'pointerType'>) => {
-    if (inputMode === 'none' || (!onSelectPart && !onSelectSceneObject && !onSelectMechanism && !onSelectJoint)) return;
+    if (inputMode === 'none' || (!onSelectPart && !onSelectSceneObject && !onSelectJoint)) return;
     const renderer = rendererRef.current;
     const camera = cameraRef.current;
     const roots = rootsRef.current;
@@ -2964,11 +1853,6 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
         const partId = typeof node.userData.partId === 'string' ? node.userData.partId : undefined;
         if (partId) {
           onSelectPart?.(partId);
-          return true;
-        }
-        const mechanismId = typeof node.userData.mechanismId === 'string' ? node.userData.mechanismId : undefined;
-        if (mechanismId) {
-          onSelectMechanism?.(mechanismId);
           return true;
         }
         node = node.parent;
@@ -3034,11 +1918,6 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       onSelectPart?.(projectedPart.id);
       return;
     }
-    const projectedMechanism = bestTarget('mechanism');
-    if (projectedMechanism) {
-      onSelectMechanism?.(projectedMechanism.id);
-      return;
-    }
 
     const objectHits = raycaster.intersectObjects([roots.objectsLayer], true);
     for (const hit of objectHits) {
@@ -3046,10 +1925,6 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     }
     const partHits = raycaster.intersectObjects([roots.partsLayer], true);
     for (const hit of partHits) {
-      if (selectFromNode(hit.object)) return;
-    }
-    const mechanismHits = raycaster.intersectObjects([roots.mechanismsLayer], true);
-    for (const hit of mechanismHits) {
       if (selectFromNode(hit.object)) return;
     }
 
@@ -3118,11 +1993,10 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     grid: visibleLayers.grid,
     character: visibleLayers.character,
     skeleton: visibleLayers.skeleton,
-    mechanisms: visibleLayers.mechanisms,
     paths: pathsToRender.length > 0,
     forces: 'absent',
     velocity: 'absent'
-  }, activeCamera.mode), [activeCamera.mode, cameraPreset, pathsToRender.length, testId, visibleLayers.character, visibleLayers.grid, visibleLayers.mechanisms, visibleLayers.skeleton]);
+  }, activeCamera.mode), [activeCamera.mode, cameraPreset, pathsToRender.length, testId, visibleLayers.character, visibleLayers.grid, visibleLayers.skeleton]);
   const portalToolbar = (toolbar: React.ReactNode) => toolbarHost ? createPortal(toolbar, toolbarHost) : toolbar;
 
   return <div
@@ -3138,7 +2012,6 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     data-layer-grid={viewer3DLayerDataValue(visibleLayers.grid)}
     data-layer-character={viewer3DLayerDataValue(visibleLayers.character)}
     data-layer-skeleton={viewer3DLayerDataValue(visibleLayers.skeleton)}
-    data-layer-mechanisms={viewer3DLayerDataValue(visibleLayers.mechanisms)}
     data-layer-paths={viewer3DLayerDataValue(pathsToRender.length > 0)}
     data-input-mode={inputMode}
     data-is-dragging={isViewerDragging ? 'true' : 'false'}
@@ -3213,9 +2086,8 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
           ))}
           <span className="viewer-toolbar-divider" aria-hidden="true" />
         </>}
-        {(['grid', 'character', 'skeleton', 'mechanisms'] as Array<keyof typeof DEFAULT_PUPPET_VIEWER_LAYERS>)
+        {(['grid', 'character', 'skeleton'] as Array<keyof typeof DEFAULT_PUPPET_VIEWER_LAYERS>)
           .filter(layer => showLayerControls || layer === 'grid')
-          .filter(layer => layer !== 'mechanisms' || mechanismsToRender.length > 0)
           .map(layer => (
             <button
               key={layer}
@@ -3241,7 +2113,6 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       data-layer-grid={viewer3DLayerDataValue(visibleLayers.grid)}
       data-layer-character={viewer3DLayerDataValue(visibleLayers.character)}
       data-layer-skeleton={viewer3DLayerDataValue(visibleLayers.skeleton)}
-      data-layer-mechanisms={viewer3DLayerDataValue(visibleLayers.mechanisms)}
       data-layer-paths={viewer3DLayerDataValue(pathsToRender.length > 0)}
       data-input-mode={inputMode}
       data-camera-zoom={(viewport?.zoom ?? 1).toFixed(3)}
@@ -3274,24 +2145,13 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       data-part-outline-mode="model-or-user-contour-with-fabrication-fallback"
       data-joint-placement="skeleton-anchors"
       data-three-rebuild-mode="static-topology-dynamic-transforms"
-      data-three-supported-mechanism-types={SUPPORTED_MECHANISM_TYPES.join(',')}
-      data-mechanism-type={selectedTelemetry?.type ?? ''}
       data-path-preview={pathsToRender.length > 0 ? 'shown' : 'hidden'}
-      data-three-selected-mechanism-type={selectedTelemetry?.type ?? ''}
-      data-three-selected-mechanism-id={selectedMechanism?.id ?? ''}
-      data-three-selectable-mechanism-count={onSelectMechanism ? mechanismsToRender.length : 0}
-      data-three-selected-mechanism-generated-path-count={selectedMechanism?.generatedPath?.length ?? 0}
       data-three-selected-path-id={selectedRenderedPath?.id ?? ''}
       data-three-selected-path-closed={selectedRenderedPath ? String(selectedRenderedPath.closed) : ''}
       data-three-selected-path-point-count={selectedRenderedPath?.points.length ?? 0}
       data-three-rendered-path-line-point-count={renderedPathLinePointCount}
       data-three-rendered-path-handle-count={renderedPathHandleCount}
       data-three-selected-path-smoothness={selectedRenderedPath?.smoothness ?? ''}
-      data-three-mechanism-ids={mechanismsToRender.map(mechanism => mechanism.id).join(',')}
-      data-three-rendered-mechanism-ids={renderedMechanisms.map(mechanism => mechanism.id).join(',')}
-      data-three-mechanism-generated-path-counts={mechanismsToRender.map(mechanism => `${mechanism.id}:${mechanism.generatedPath?.length ?? 0}`).join(',')}
-      data-three-stack-source={selectedRenderPlan ? 'fabricationStackForMechanism' : ''}
-      data-three-stack-mode="assembled-spacer-separated"
       data-three-part-surface="solid-cut-plates"
       data-three-part-art="top-texture-decal"
       data-three-part-art-count={partArtCount}
@@ -3311,81 +2171,18 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       data-assembly-active-part-ids={assemblyOverlay?.activePartIds?.join(',') ?? ''}
       data-assembly-active-joint-ids={assemblyOverlay?.activeJointIds?.join(',') ?? ''}
       data-three-exploded={assemblyExplodeAmount > 0.01 ? 'true' : 'false'}
-      data-three-base-layer={selectedRenderPlan?.base.label ?? ''}
-      data-three-stack-order={selectedRenderPlan?.stackSummary ?? ''}
-      data-three-stack-roles={selectedRenderPlan?.roleSummary ?? ''}
-      data-three-stack-colors={selectedRenderPlan?.colorSummary ?? ''}
-      data-three-stack-z={selectedRenderPlan?.zSummary ?? ''}
-      data-three-stack-occurrences={selectedRenderPlan?.occurrenceSummary ?? ''}
-      data-three-spacer-z-gap={selectedStackZGap.toFixed(2)}
-      data-three-linkage-hole-counts={selectedLinkageHoleCounts ? Object.entries(selectedLinkageHoleCounts).map(([role, count]) => `${role}:${count}`).join(',') : ''}
-      data-three-linkage-template-cells={selectedLinkageSpecs ? Object.entries(selectedLinkageSpecs).map(([role, spec]) => `${role}:${spec.cells}`).join(',') : ''}
-      data-three-linkage-hole-spacing-mm={selectedLinkageSpecs ? Object.entries(selectedLinkageSpecs).map(([role, spec]) => `${role}:${spec.pitchMm.toFixed(2)}`).join(',') : ''}
-      data-three-carrier-linkage-hole-count={selectedLinkageHoleCounts?.driver ?? 0}
-      data-three-stack-layer-count={selectedRenderPlan?.layers.length ?? 0}
-      data-three-rendered-layer-labels={selectedRenderPlan?.layers.map(item => item.label).join(' → ') ?? ''}
-      data-three-rendered-layer-roles={selectedRenderPlan?.layers.map(item => item.renderKind).join('>') ?? ''}
-      data-three-rendered-layer-colors={selectedRenderPlan?.layers.map(item => item.color).join(',') ?? ''}
-      data-three-rendered-layer-z={selectedRenderedLayerZ.map(z => z.toFixed(2)).join(',')}
-      data-three-stack-validation-errors={stackValidationErrors}
-      data-three-physical-validation-errors={physicalValidationErrors}
-      data-three-preview-renderable={selectedRenderPlan && physicalValidationErrors === 0 ? 'ready' : selectedRenderPlan ? 'blocked' : ''}
-      data-three-spacer-key={FABRICATION_SPACER_SPEC.key}
-      data-three-spacer-label={FABRICATION_SPACER_SPEC.label}
-      data-three-spacer-mm={`${FABRICATION_SPACER_SPEC.outerDiameterMm}x${FABRICATION_SPACER_SPEC.innerDiameterMm}`}
-      data-three-primary-rotation-deg={fixed3(selectedTelemetry?.primaryRotationDeg)}
-      data-pinion-rotation-deg={fixed3(selectedTelemetry?.primaryRotationDeg)}
-      data-three-secondary-rotation-deg={fixed3(selectedTelemetry?.secondaryRotationDeg)}
-      data-three-gear-radii={selectedMechanism ? ((selectedMechanism.type === 'gear' || selectedMechanism.type === 'gear_linkage') ? gearTrainPitchRadii(selectedMechanism).map(radius => radius.toFixed(2)).join(',') : selectedMechanism.type === 'planetary_gear' ? planetaryGearRadii(selectedMechanism).map(radius => radius.toFixed(2)).join(',') : `${selectedMechanism.crankLength.toFixed(2)},${selectedMechanism.rockerLength.toFixed(2)}`) : ''}
-      data-three-gear-output-ratio={selectedMechanism ? selectedGearOutputRatio.toFixed(3) : ''}
-      data-three-secondary-speed={selectedMechanism ? (selectedMechanism.speed2 ?? selectedMechanism.gearRatio ?? 1).toFixed(3) : ''}
-      data-three-planet-count={selectedMechanism?.type === 'planetary_gear' ? planetaryGearConventionForMechanism(selectedMechanism).planetCount : 0}
-      data-three-gear-linkage-mode={selectedMechanism?.type === 'gear_linkage' ? 'two-gear-two-link-coupler' : 'none'}
-      data-three-gear-train-linkage-mode={selectedMechanism?.type === 'gear' ? 'gear-only-train' : ''}
-      data-three-gear-plane-mode={selectedGearPlaneMode}
-      data-three-gear-plane-z={typeof selectedGearPlaneZ === 'number' ? selectedGearPlaneZ.toFixed(2) : ''}
-      data-three-linkage-pin-radius={selectedMechanism?.type === 'gear_linkage' ? selectedMechanism.couplerPointDist.toFixed(2) : ''}
-      data-three-planetary-syntax={selectedMechanism?.type === 'planetary_gear' ? planetaryGearConventionForMechanism(selectedMechanism).syntax : ''}
-      data-three-planetary-fixed={selectedMechanism?.type === 'planetary_gear' ? planetaryGearConventionForMechanism(selectedMechanism).fixedMember : ''}
-      data-three-planetary-input={selectedMechanism?.type === 'planetary_gear' ? planetaryGearConventionForMechanism(selectedMechanism).inputMember : ''}
-      data-three-planetary-output={selectedMechanism?.type === 'planetary_gear' ? planetaryGearConventionForMechanism(selectedMechanism).outputMember : ''}
-      data-three-planetary-ring-radius={selectedMechanism?.type === 'planetary_gear' ? planetaryGearConventionForMechanism(selectedMechanism).ringPitchRadius.toFixed(2) : ''}
-      data-three-planetary-carrier-radius={selectedMechanism?.type === 'planetary_gear' ? planetaryGearConventionForMechanism(selectedMechanism).carrierPitchRadius.toFixed(2) : ''}
-      data-three-fourbar-ground-link-plane={selectedMechanism?.type === '4bar' ? 'fabrication-stack-separated' : ''}
-      data-three-cam-contact-mode={selectedMechanism?.type === 'cam' ? 'sampled-profile-on-guide-axis' : ''}
-      data-cam-profile={selectedCamProfile}
-      data-three-rack-x={fixed3(selectedTelemetry?.rackX)}
-      data-three-rack-y={fixed3(selectedTelemetry?.rackY)}
-      data-three-rack-guide-x={fixed3(selectedTelemetry?.rackGuideX)}
-      data-three-rack-guide-y={fixed3(selectedTelemetry?.rackGuideY)}
-      data-three-end-stop-a-x={fixed3(selectedTelemetry?.endStopAX)}
-      data-three-end-stop-a-y={fixed3(selectedTelemetry?.endStopAY)}
-      data-three-end-stop-b-x={fixed3(selectedTelemetry?.endStopBX)}
-      data-three-end-stop-b-y={fixed3(selectedTelemetry?.endStopBY)}
       data-three-part-count={parts.length}
       data-three-scene-prop-count={sceneObjects.length}
       data-three-scene-prop-ids={sceneObjects.map(object => object.id).join(',')}
       data-three-scene-object-screen-targets="[]"
       data-three-part-screen-targets="[]"
-      data-three-mechanism-screen-targets="[]"
       data-three-path-point-screen-targets="[]"
       data-three-joint-count={joints.length}
       data-three-joint-ids={joints.map(joint => joint.id).join(',')}
       data-three-bone-count={bones.length}
       data-three-part-hole-count={holeCount}
-      data-three-hole-count={mechanismInventory.holes}
       data-three-path-count={pathsToRender.length}
-      data-three-mechanism-count={mechanismsToRender.length}
-      data-three-mechanism-link-count={mechanismLinkCount}
-      data-three-mechanism-hole-count={mechanismInventory.holes}
       data-three-dynamic-build-count={estimatedObjectCount}
-      data-three-slot-count={mechanismInventory.slots}
-      data-three-gear-count={mechanismInventory.gears}
-      data-three-rack-count={mechanismInventory.racks}
-      data-three-cam-count={mechanismInventory.cams}
-      data-three-follower-count={mechanismInventory.followers}
-      data-three-end-stop-count={mechanismInventory.endStops}
-      data-three-physical-template-count={mechanismsToRender.length}
       data-three-object-count={estimatedObjectCount}
       data-three-scene-object-count={estimatedObjectCount}
       data-three-scene-visible-object-count={estimatedObjectCount}

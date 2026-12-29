@@ -3,8 +3,31 @@ import { readFile } from 'node:fs/promises';
 import { PDFDocument, PDFName } from 'pdf-lib';
 import { dismissStartupAnnouncement } from './startupHarness';
 
-import { APP_PATH, saveFile, paintHead, drawMark, pixel, physicalState, installedArtwork } from './paintingHarness';
+import { APP_PATH, saveFile, paintHead, drawMark, pixel, physicalState, installedArtwork, screenPoint } from './paintingHarness';
 test.use({ viewport: { width: 1366, height: 768 }, trace: 'on' });
+
+test('a quick curve keeps the places that a busy computer took in at once', async ({ page }, testInfo) => {
+  await page.goto(APP_PATH);
+  await dismissStartupAnnouncement(page);
+  await page.getByTestId('getting-started-card-guided').click();
+  await page.getByTestId('guided-project-card-waving-arm').click();
+  await paintHead(page);
+  const curve = await Promise.all(Array.from({ length: 9 }, (_, index) =>
+    screenPoint(page, { x: 20 * Math.cos(index * Math.PI / 8), y: 20 * Math.sin(index * Math.PI / 8) - 8 })));
+  await page.mouse.move(curve[0].x, curve[0].y);
+  await page.mouse.down();
+  // The browser hands over the moves of this second as one. page.mouse.move would wait for the page before each.
+  const browser = await page.context().newCDPSession(page);
+  const arrived: Promise<unknown>[] = [page.evaluate(() => { const end = performance.now() + 1_000; while (performance.now() < end); })];
+  for (const { x, y } of curve.slice(1)) {
+    await new Promise(resolve => setTimeout(resolve, 40));
+    arrived.push(browser.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'left', buttons: 1 }));
+  }
+  await Promise.all(arrived);
+  await page.mouse.up();
+  const [stroke] = (await saveFile(page, testInfo, 'quick-curve')).project.parts.head.artwork!.operations;
+  expect('points' in stroke ? stroke.points.length : 0).toBeGreaterThan(5);
+});
 
 test('retained paint erases chronologically, returns through a file, and reaches the full PDF', async ({ page, baseURL }, testInfo) => {
   await page.goto(APP_PATH);

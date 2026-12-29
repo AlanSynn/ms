@@ -52,7 +52,7 @@ const foundryPose = (page: Page) => page.getByTestId('foundry-camera-rig').evalu
   return {
     parts: read('data-three-automata-part-transforms'),
     mechanism: read('data-three-working-mechanism-transforms'),
-    paths: read('data-three-automata-paths') as { id: string; points: number; opacity: number }[],
+    paths: read('data-three-automata-paths') as { id: string; points: number; color: string }[],
   };
 });
 
@@ -70,7 +70,7 @@ test('Project and Design share real geometry, all authored paths, camera and pha
   expect(rest.mechanism.length).toBeGreaterThan(3);
   expect(rest.paths.map(path => path.id)).toEqual(['path-right-arm', 'path-left-arm']);
   expect(rest.paths.every(path => path.points > 2)).toBe(true);
-  expect(rest.paths.find(path => path.id === 'path-left-arm')!.opacity).toBeGreaterThan(rest.paths[0].opacity);
+  expect(rest.paths.map(path => path.color), 'the selected path is the darker one').toEqual(['8b5cf6', '7c3aed']);
   await page.getByRole('slider', { name: 'Workspace scrubber' }).fill('37');
   await expect.poll(async () => JSON.stringify((await foundryPose(page)).parts)).not.toBe(JSON.stringify(rest.parts));
   const projectPose = await foundryPose(page);
@@ -125,7 +125,6 @@ for (const content of ['path-only', 'character-only', 'empty'] as const) {
     await expect(viewer).toHaveAttribute('data-three-renderer-status', 'webgl');
     await expect(viewer).toHaveAttribute('data-three-initial-scene-ready', 'true');
     const state = page.getByTestId('project-three-puppet-state');
-    await expect(state).toHaveAttribute('data-three-mechanism-count', '0');
     await expect(state).toHaveAttribute('data-three-rendered-path-handle-count', '0');
     await expect(state).toHaveAttribute('data-three-path-count', content === 'path-only' ? '2' : '0');
     await expect(page.getByTestId('project-three-puppet-toggle-skeleton')).toHaveCount(0);

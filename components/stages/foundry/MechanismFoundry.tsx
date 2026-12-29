@@ -14,7 +14,7 @@ import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackCl
 import { FoundryInspectorPanel } from "./FoundryInspectorPanel";
 import { FoundryWorkflowPanel } from "./FoundryWorkflowPanel";
 import type {
-  FoundryOverlayPlaybackFrame,
+  FoundryOverlayFrame,
   FoundryParamHandle,
   FoundryParamHandleId,
 } from "./FoundryOverlayLayer";
@@ -52,8 +52,9 @@ import {
 import {
   createFoundryPlaybackFrame,
   generateFoundryPlaybackPointTraces,
+  type FoundryPlaybackFrame,
 } from "../../../utils/foundryPlayback";
-import { buildFoundryPhysicsOverlay } from "../../../utils/physicsSession";
+import { buildFoundryPhysicsOverlay, foundryPhysicalPlayhead } from "../../../utils/physicsSession";
 import {
   FABRICATION_RENDER_LAYER_Z_STEP,
   feasibilityStatusForRange,
@@ -72,7 +73,7 @@ import {
   FOUNDRY_WORK_PLANE_Z,
   clampFoundryPitch,
   clampFoundryZoom,
-  projectFoundryOverlayPoint,
+  foundryOverlayProjector,
   sceneToFoundryPreviewPoint,
   unprojectFoundryOverlayPoint,
   type FoundryCamera,
@@ -88,7 +89,7 @@ import {
 import {
   createMechanismFitContext,
   fitPointsToBox,
-  pointsToSvgPath,
+  type MechanismPreviewSimulation,
 } from "../../../utils/mechanismPreview";
 import {
   fitRecommendedMechanismToSheet,
@@ -139,6 +140,9 @@ const traceDistanceToGeneratedPath = (
   }).reduce((sum, distance) => sum + distance, 0);
 };
 
+/** A handle drag draws its pictures outside React. The numbers in the panels follow at this pace. */
+const DRAG_NUMBERS_INTERVAL_MS = 100;
+
 export const MechanismFoundry = ({
   project,
   foundry: committedFoundry,
@@ -167,9 +171,9 @@ export const MechanismFoundry = ({
   );
   const foundryGestureDraft = useMemo(
     () => createCadencedGestureDraft<MechanismConfig>({
-      minFrameIntervalMs: renderPolicy.minRenderIntervalMs,
+      minFrameIntervalMs: DRAG_NUMBERS_INTERVAL_MS,
     }),
-    [renderPolicy.minRenderIntervalMs],
+    [],
   );
   const foundryGestureCommit = useMemo(
     () => createPostPaintFoundryGestureCommit<MechanismConfig>(),
@@ -185,6 +189,8 @@ export const MechanismFoundry = ({
     simulation: ReturnType<typeof createFoundryPlaybackFrame>["simulation"];
     landing: Point;
     restoreFrame: ThreeFoundryPlaybackFrame;
+    /** The marks on screen. They are ahead of the state, so a render in the middle of the drag keeps them. */
+    overlay?: FoundryOverlayFrame;
   } | null>(null);
   const [gestureFoundry, setGestureFoundry] =
     useState<MechanismConfig | null>(null);
@@ -493,11 +499,7 @@ export const MechanismFoundry = ({
     ],
   );
   const selectedPhysicalSimulation = useMemo(
-    () => ({
-      ...selectedSimulation,
-      pathPoints: previewPoints,
-      pathD: pointsToSvgPath(previewPoints),
-    }),
+    () => ({ ...selectedSimulation, pathPoints: previewPoints }),
     [previewPoints, selectedSimulation],
   );
   useLayoutEffect(() => {
@@ -557,21 +559,6 @@ export const MechanismFoundry = ({
       previewPoints,
     ],
   );
-  const {
-    playhead,
-    playheadSource,
-    velocityRaw,
-    forceRaw,
-    velocityTip,
-    forceTip,
-    frictionTip,
-    driveTip,
-    velocityMagnitude,
-    frictionMagnitude,
-    forceMagnitude,
-    constraintError,
-    rule: physicsRule,
-  } = physicsOverlay;
   const foundryRenderPlan = useMemo(
     () =>
       retainFoundryGestureAnalysis(
@@ -658,109 +645,59 @@ export const MechanismFoundry = ({
       return pin?.bottomZ ?? foundryOverlayZ;
     return pin?.topZ ?? foundryOverlayZ;
   };
-  const projectOverlay = (point: Point | undefined) =>
-    projectFoundryOverlayPoint(
-      point,
-      foundryCamera,
-      foundryProjectionSize,
-      foundryOverlayZ,
-    );
-  const projectedPlayhead = projectOverlay(playhead);
-  const projectedVelocityTip = projectOverlay(velocityTip);
-  const projectedForceTip = projectOverlay(forceTip);
-  const projectedFrictionTip = projectOverlay(frictionTip);
-  const projectedDriveOrigin = projectOverlay(selectedSimulation.state.j1);
-  const projectedDriveTip = projectOverlay(driveTip);
-  const projectedAnchorMarker = projectFoundryOverlayPoint(
-    anchorMarker,
-    foundryCamera,
-    foundryProjectionSize,
-    FOUNDRY_WORK_PLANE_Z,
+  const projectOverlay = useMemo(
+    () => foundryOverlayProjector(foundryCamera, foundryProjectionSize),
+    [foundryCamera, foundryProjectionSize],
   );
-  const playbackOverlaySample = (phase: number): FoundryOverlayPlaybackFrame => {
-    const frame = createFoundryPlaybackFrame(
-      landedFoundry,
-      phase,
-      foundryFitContext,
-    );
-    const physicalSimulation = {
-      ...frame.simulation,
-      pathPoints: previewPoints,
-      pathD: pointsToSvgPath(previewPoints),
+  const foundryHandlesAt = ({ p1, j1, j2, p2 }: MechanismPreviewSimulation["state"]): FoundryParamHandle[] => {
+    const joints: Array<Omit<FoundryParamHandle, "z" | "screen"> & { point: Point }> = [
+      { id: "M", label: "Move", draggable: true, point: p1 },
+    ];
+    if (landedFoundry.type === "4bar")
+      joints.push(
+        { id: "A", label: "A fixed", draggable: false, point: p1 },
+        { id: "B", label: "B crank", draggable: true, point: j1 },
+        { id: "C", label: "C output", draggable: true, point: j2 },
+        { id: "D", label: "D ground", draggable: true, point: p2 },
+      );
+    return joints.map(({ point, ...handle }) => {
+      const z = foundryOverlayZForHandle(handle.id);
+      return { ...handle, z, screen: projectOverlay(point, z) };
+    });
+  };
+  /** Where the marks above the 3D picture are at one moment of the turn. */
+  const overlayFrameAt = ({ simulation, playbackPhaseRad }: FoundryPlaybackFrame): FoundryOverlayFrame => {
+    const onOverlay = (point: Point | undefined) => point && projectOverlay(point, foundryOverlayZ);
+    const marks = {
+      handles: foundryHandlesAt(simulation.state),
+      playhead: onOverlay(foundryPhysicalPlayhead(landedFoundry, simulation).point),
     };
-    const overlay = buildFoundryPhysicsOverlay(
+    if (!showForces && !showVelocity) return marks;
+    const physics = buildFoundryPhysicsOverlay(
       landedFoundry,
-      physicalSimulation,
-      frame.playbackPhaseRad,
+      { ...simulation, pathPoints: previewPoints },
+      playbackPhaseRad,
       project.settings,
-      previewPoints,
     );
+    const arrow = (from: Point | undefined, to: Point | undefined) =>
+      from && to ? { from: projectOverlay(from, foundryOverlayZ), to: projectOverlay(to, foundryOverlayZ) } : undefined;
     return {
-      projectedPlayhead: projectOverlay(overlay.playhead),
-      projectedVelocityTip: projectOverlay(overlay.velocityTip),
-      projectedForceTip: projectOverlay(overlay.forceTip),
-      projectedFrictionTip: projectOverlay(overlay.frictionTip),
-      projectedDriveOrigin: projectOverlay(physicalSimulation.state.j1),
-      projectedDriveTip: projectOverlay(overlay.driveTip),
-      playheadSource: overlay.playheadSource,
-      velocityRaw: overlay.velocityRaw,
-      forceRaw: overlay.forceRaw,
-      velocityMagnitude: overlay.velocityMagnitude,
-      forceMagnitude: overlay.forceMagnitude,
-      frictionMagnitude: overlay.frictionMagnitude,
-      constraintError: overlay.constraintError,
-      physicsRule: overlay.rule,
+      ...marks,
+      push: arrow(physics.playhead, physics.forceTip),
+      turn: arrow(simulation.state.j1, physics.driveTip),
+      rub: arrow(physics.playhead, physics.frictionTip),
+      speed: arrow(physics.playhead, physics.velocityTip),
     };
   };
-  const rawFoundryParamHandles: Array<Omit<FoundryParamHandle, "z" | "screen">> = [
-    {
-      id: "M",
-      label: "Move",
-      point: selectedSimulation.state.p1,
-      draggable: true,
-    },
-    ...(landedFoundry.type === "4bar"
-      ? [
-          {
-            id: "A" as const,
-            label: "A fixed",
-            point: selectedSimulation.state.p1,
-            draggable: false,
-          },
-          {
-            id: "B" as const,
-            label: "B crank",
-            point: selectedSimulation.state.j1,
-            draggable: true,
-          },
-          {
-            id: "C" as const,
-            label: "C output",
-            point: selectedSimulation.state.j2,
-            draggable: true,
-          },
-          {
-            id: "D" as const,
-            label: "D ground",
-            point: selectedSimulation.state.p2,
-            draggable: true,
-          },
-        ]
-      : []),
-  ];
-  const foundryParamHandles: FoundryParamHandle[] = rawFoundryParamHandles.flatMap((handle) => {
-    const z = foundryOverlayZForHandle(handle.id);
-    const screen = projectFoundryOverlayPoint(
-      handle.point,
-      foundryCamera,
-      foundryProjectionSize,
-      z,
-    );
-    return screen ? [{ ...handle, z, screen }] : [];
-  });
-  const foundryParamHandleZSummary = foundryParamHandles
-    .map((handle) => `${handle.id}:${handle.z.toFixed(2)}`)
-    .join(",");
+  const drawOverlayRef = useRef<(frame: FoundryOverlayFrame) => void>(null);
+  const playbackFrameAt = (phase: number) =>
+    createFoundryPlaybackFrame(landedFoundry, phase, foundryFitContext);
+  // The 3D view asks once for each picture it draws, so the marks above it stay on their parts.
+  const playbackSample = (phase: number) => {
+    const frame = playbackFrameAt(phase);
+    drawOverlayRef.current?.(overlayFrameAt(frame));
+    return { simulation: frame.simulation };
+  };
   const primaryOutputTrace = rawFoundryPointTraces.find((trace) => trace.primary) ?? rawFoundryPointTraces[0];
   const outputTraceLabel = primaryOutputTrace?.id ?? "—";
   const reusableMechanisms = useMemo(
@@ -1071,10 +1008,8 @@ export const MechanismFoundry = ({
     event: React.PointerEvent<SVGCircleElement>,
     handleId?: string,
   ) => {
-    const svg = event.currentTarget.ownerSVGElement;
-    if (!svg) return undefined;
-    const rect = svg.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return undefined;
+    const rect = event.currentTarget.closest(".foundry-preview-overlay")?.getBoundingClientRect();
+    if (!rect || rect.width <= 0 || rect.height <= 0) return undefined;
     return unprojectFoundryOverlayPoint(
       {
         x:
@@ -1109,18 +1044,19 @@ export const MechanismFoundry = ({
       drag.phase,
       foundryFitContext,
     );
+    const overlay = overlayFrameAt(transientPlaybackFrame);
     transientFoundryFrame.update(
       {
         mechanism: next,
-        simulation: {
-          ...transientPlaybackFrame.simulation,
-          pathPoints: previewPoints,
-          pathD: pointsToSvgPath(previewPoints),
-        },
+        simulation: { ...transientPlaybackFrame.simulation, pathPoints: previewPoints },
         deferMechanismTopology: true,
         measureSubmissionInterval: false,
       },
-      () => foundryGestureDraft.publish(next, forceVisualSample),
+      () => {
+        drag.overlay = overlay;
+        drawOverlayRef.current?.(overlay);
+        foundryGestureDraft.publish(next, forceVisualSample);
+      },
     );
     drag.draft = next;
     drag.dirty = true;
@@ -1161,11 +1097,7 @@ export const MechanismFoundry = ({
           ).simulation;
       const restoreFrame: ThreeFoundryPlaybackFrame = {
         mechanism: landedFoundry,
-        simulation: {
-          ...playback.simulation,
-          pathPoints: previewPoints,
-          pathD: pointsToSvgPath(previewPoints),
-        },
+        simulation: { ...playback.simulation, pathPoints: previewPoints },
         deferMechanismTopology: true,
         measureSubmissionInterval: false,
       };
@@ -1443,6 +1375,7 @@ export const MechanismFoundry = ({
             project={project}
             goStage={goStage}
             foundry={foundry}
+            committedFoundry={committedFoundry}
             foundryPhase={foundryPhase}
             targetReady={targetReady}
             targetBlocker={targetReadiness?.reason ?? "Draw path first"}
@@ -1474,17 +1407,7 @@ export const MechanismFoundry = ({
             foundryPhase={foundryPhase}
             foundryPhaseDegrees={foundryPhaseDegrees}
             playbackClock={playbackClock}
-            playbackSample={(phase) => ({
-              simulation: createFoundryPlaybackFrame(
-                landedFoundry,
-                phase,
-                foundryFitContext,
-              ).simulation,
-            })}
-            playbackOverlay={{
-              clock: playbackClock,
-              sample: playbackOverlaySample,
-            }}
+            playbackSample={playbackSample}
             foundryCamera={foundryCamera}
             transientCamera={transientFoundryCamera}
             transientFrame={transientFoundryFrame}
@@ -1511,25 +1434,14 @@ export const MechanismFoundry = ({
             isOrbitingFoundry={isOrbitingFoundry}
             isZoomingFoundry={isZoomingFoundry}
             isPanningFoundry={isPanningFoundry}
-            physicsRule={physicsRule}
             motionWarning={motionWarning}
-            velocityMagnitude={velocityMagnitude}
-            forceMagnitude={forceMagnitude}
+            physics={physicsOverlay}
             frictionCoefficient={project.settings.simulationFriction}
-            frictionMagnitude={frictionMagnitude}
-            constraintError={constraintError}
-            projectedPlayhead={projectedPlayhead}
-            projectedVelocityTip={projectedVelocityTip}
-            projectedForceTip={projectedForceTip}
-            projectedFrictionTip={projectedFrictionTip}
-            projectedDriveOrigin={projectedDriveOrigin}
-            projectedDriveTip={projectedDriveTip}
-            projectedAnchorMarker={projectedAnchorMarker}
-            playheadSource={playheadSource}
-            velocityRaw={velocityRaw}
-            forceRaw={forceRaw}
-            foundryParamHandles={foundryParamHandles}
-            foundryParamHandleZSummary={foundryParamHandleZSummary}
+            overlayFrame={foundryParamDragRef.current?.overlay ?? overlayFrameAt(
+              foundryPlaying ? playbackFrameAt(playbackClock.getPhase()) : foundryPlaybackFrame,
+            )}
+            drawOverlayRef={drawOverlayRef}
+            projectedAnchorMarker={projectOverlay(anchorMarker, FOUNDRY_WORK_PLANE_Z)}
             hasManualAnchor={Boolean(manualAnchor)}
             landingBoardLabel={landingBoard.label}
             gestureActive={Boolean(gestureFoundry)}

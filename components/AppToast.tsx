@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { Info } from "lucide-react";
-import "./appToast.css";
 
 const TOAST_EVENT = "motionsmith:toast";
 const TOAST_VISIBLE_MS = 7000;

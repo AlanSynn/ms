@@ -66,10 +66,20 @@ export const rasterizeOwnerArtwork = async ({ owner, signal, ...input }: Rasteri
   }
 };
 
+const exportFailed = () => new Error('Painted image export failed. Your painting is unchanged.');
+
+/** Without memory for a canvas, the browser reports no error and gives empty pixels. A part always has its base color. */
+export const artworkCanvasPixels = (canvas: ArtworkCanvas): ImageData => {
+  const pixels = (canvas.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D)
+    .getImageData(0, 0, canvas.width, canvas.height);
+  if (!pixels.data.some(Boolean)) throw exportFailed();
+  return pixels;
+};
+
 export const artworkCanvasPng = async (canvas: ArtworkCanvas): Promise<string> => {
   if ('toDataURL' in canvas) {
     const result = canvas.toDataURL('image/png');
-    if (!result.startsWith('data:image/png')) throw new Error('Painted image export failed. Your painting is unchanged.');
+    if (!result.startsWith('data:image/png')) throw exportFailed();
     return result;
   }
   const blob = await canvas.convertToBlob({ type: 'image/png' });

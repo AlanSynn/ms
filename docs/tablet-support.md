@@ -18,7 +18,7 @@ Students can use MotionCraft on an iPad in Safari, or from its Home Screen icon,
 
 In Safari, a student taps Share, then Add to Home Screen. The MotionCraft icon then opens the app (`app/`) on its own, without Safari's toolbars.
 
-- `public/manifest.webmanifest` names MotionCraft and uses relative `start_url` and `scope`, so the same file works at `/ms/app/`, at `/app/`, and in Tauri. Its icons (192px and 512px) and the 180px opaque `apple-touch-icon.png` in `public/app-icons/` come from `src-tauri/icons/`.
+- `public/manifest.webmanifest` names MotionCraft and uses relative `start_url` and `scope`, so the same file works at `/ms/app/`, at `/app/`, and in Tauri. Its icons (192px and 512px) and the 180px opaque `apple-touch-icon.png` in `public/app-icons/` are made by `scripts/build-icons.ts`.
 - There is no service worker, so the Home Screen app needs the network to open, like a browser tab, and updates reach it the same way, through `version.json`.
 - iPadOS keeps a Home Screen app's storage apart from Safari's, so browser autosave and backups made in one do not appear in the other. Safari may also delete a site's browser storage after seven days of Safari use without a visit to that site; a Home Screen app counts its own days of use ([WebKit tracking prevention](https://webkit.org/tracking-prevention/), [WebKit blog](https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/)). Weekly classes should keep the file-first flow: Save Project at the end of class, Open Project at the next.
 
@@ -29,6 +29,15 @@ In Safari, a student taps Share, then Add to Home Screen. The MotionCraft icon t
   - `tablet-webkit-1180` and `tablet-webkit-1024` (`tests/browser/tablet-guide.spec.ts`): WebKit with the iPad Pro 11 landscape profile at 1180×820 and 1024×768. Taps are real touch input; Playwright's WebKit driver has no touch drag, so drags dispatch the pointer events Safari sends, with a pointer capture stand-in. The Waving arm guide goes from Character through Assembly with a finger and a pen, and the Home Screen test checks the manifest, icons, and that no service worker registers.
   - `tablet-chromium-touch` (`tests/browser/tablet-touch.spec.ts`): Chromium with touch, sending real touch, multi-touch, and pen input through the DevTools protocol, so the browser applies `touch-action` and pointer capture itself: finger and pen strokes, a two-finger pinch that zooms the Path view but not the page, Trace points by finger, pen, and mouse, and a second finger during a Foundry drag.
 - To run one project against an existing build: `PLAYWRIGHT_TABLET=1 PLAYWRIGHT_PORT=<port> npx playwright test --project=tablet-webkit-1180`.
+
+## Older tablets
+
+An iPad that stays on iPadOS 15 (Air 2, mini 4) and a tablet whose browser is no longer updated open the app too, from Safari 15 and Chrome 80 on. Before Safari 15 there is no WebGL2, so no 3D view. A browser that does not know the syntax of 2020 says `This browser is too old for MotionCraft. Open it in a newer one.`
+
+- `OLDEST_BROWSERS` in `vite.config.ts` sets what the build writes. The calls these browsers lack are in `runtime/olderBrowserCalls.ts`, which only they load; `tests/older-browsers.test.ts` compares them with the browser's own.
+- Looks differ a little: before Chrome 84 some buttons and labels in a row stand close together (`gap`), and rules with `:has()` or container queries do nothing before Safari 16 and Chrome 105.
+- The class space saves and opens group projects from Safari 16.4 on (`CompressionStream`).
+- On 2026-12-27 every step opened with its 3D view in Chromium 80 and in Playwright's WebKit 15.4, both on a Mac. No such tablet was tried.
 
 ## Decisions and known gaps
 
@@ -45,5 +54,5 @@ Emulation cannot show these; check them on a class iPad before relying on them:
 - Strokes on Path, Character, Foundry, Trace, and Paint never scroll or zoom the page, a long press there selects no text and opens no callout, and a palm resting on the screen while drawing with Apple Pencil does not start a stroke or move the view.
 - Open Project shows saved `.motioncraft` files as selectable in the Files picker, and Save Project lands a file in Files, both in Safari and from the Home Screen icon.
 - Select menus, the player scrubber inside the player dock, and the 44px sizes look and respond as intended.
-- WebGL and the physics engine stay responsive and within memory on the oldest iPads in use.
+- WebGL and the physics engine stay responsive and within memory on the oldest iPads in use. [Speed on school computers](chromebook-feature-audit.md#what-was-measured) says how fast Playwright's WebKit is with an iPad's screen.
 - Browser autosave and backups behave as described above in Safari and in the Home Screen app.

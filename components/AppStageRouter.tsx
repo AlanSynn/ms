@@ -1,7 +1,6 @@
 import { PartBoundary } from "./ui/part";
 import {
   startTransition,
-  Suspense,
   useEffect,
   useState,
   type Dispatch,
@@ -22,6 +21,7 @@ import type {
 } from "../types";
 import type { ClassroomLessonTemplate } from "../utils/project";
 import type { PlaybackClock } from "../runtime/playback/externalPlaybackClock";
+import { loadQuietly } from "../runtime/onDemand";
 import type { CharacterImportProgressStore } from "../runtime/import/characterImportProgressStore";
 import type { MechanismUpdateCallbacks } from "../hooks/useAppMechanismActions";
 import {
@@ -32,9 +32,11 @@ import {
   resolveFoundryStage,
   resolveOptionsStage,
   resolvePathStage,
+  StageTransitionFrame,
   useAdjacentClassroomStagePreload,
 } from "./classroomStageModules";
-import { CharacterSelection } from "./stages/character/CharacterSelection";
+import { preloadThreePuppetPreview, warmThreePreviews } from "./DeferredThreePuppetPreview";
+import { CharacterSelection, preloadCharacterStage } from "./stages/character/CharacterSelection";
 import type { AppCommandHandlerMap } from "../utils/appCommands";
 import type { FoundryCamera } from "../utils/foundryCamera";
 import type { BrowserRecoveryCandidate, ProjectBackupStatus } from "../runtime/persistence/projectDecisionBoundary";
@@ -143,18 +145,6 @@ const useDeferredStageMount = (
     : null;
 };
 
-const StageTransitionFrame = () => (
-  <div
-    className="editor-stage-frame stage-transition-frame"
-    data-testid="stage-transition-frame"
-    aria-busy="true"
-  >
-    <aside className="stage-left-pane workspace" />
-    <section className="stage-canvas-pane canvas-workspace" />
-    <aside className="stage-right-inspector workspace" />
-  </div>
-);
-
 export const AppStageRouter = ({
   editorStage,
   project,
@@ -226,6 +216,11 @@ export const AppStageRouter = ({
     suspendStageContent,
   );
   useAdjacentClassroomStagePreload(mountedStage, suspendStageContent);
+  // While the first dialogs are open, the student reads, and the connection and the processor rest. Whatever is chosen
+  // there opens the character in 3D, which is more code than the whole start and then waits for the graphics driver.
+  useEffect(() => suspendStageContent
+    ? loadQuietly([preloadThreePuppetPreview, preloadCharacterStage, warmThreePreviews])
+    : undefined, [suspendStageContent]);
 
   return <div
     id="workspace"
@@ -236,7 +231,7 @@ export const AppStageRouter = ({
     {mountedStage === null && (
       <StageTransitionFrame />
     )}
-    <PartBoundary of={mountedStage}><Suspense fallback={mountedStage === null ? null : <StageTransitionFrame />}>
+    <PartBoundary of={mountedStage}>
     {mountedStage === "project" && (
       <ProjectStage project={project} commandHandlers={commandHandlers} goStage={goStage}
         angle={angle} isPlaying={isPlaying} playbackClock={playbackClock}
@@ -346,7 +341,7 @@ export const AppStageRouter = ({
     {mountedStage === "options" && (
       <Options project={project} dispatch={dispatch} goStage={goStage} />
     )}
-    </Suspense></PartBoundary>
+    </PartBoundary>
     {playerDock && (
       <div
         className="stage-player-row"

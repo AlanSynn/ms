@@ -71,12 +71,21 @@ and go on.
 
 - The HTML is sent with `no-transform` (`deploy/cloudflare/headers`), so that Cloudflare does not add its analytics script to
   a page that children open. `deploy/class/headers` does the same for motioncraft.org.
+- Both header files let a browser keep the hashed files and the pictures of What's new for good, and the font for a month.
+  So a picture of What's new that changes gets a new name.
 - To go back: `wrangler rollback <version id> --config deploy/cloudflare/wrangler.jsonc`, then
   `bun scripts/smoke-cloudflare-site.ts https://motionsmith.org/`.
 - How it was set up, with its tokens and checks: `git show eb2a433:docs/cloudflare-site.md`.
 
 ## Desktop app
 
-`bun run build:exe` makes a macOS app and `bun run build:dmg` a disk image. `build_portable_exe.bat` makes the Windows one. The
-original icon is in `resources/icons/`, and the files in `src-tauri/icons/` are made from it. Before you hand one out, open it
-without a network and download a file from Blueprint.
+`bun run build:exe` makes a macOS app and `bun run build:dmg` a disk image. `build_portable_exe.bat` makes the Windows one.
+Before you hand an app out, open it without a network and download a file from Blueprint.
+
+## The icon
+
+`resources/icons/AppIcon.svg` is the original. After a change, `bun scripts/build-icons.ts` makes the other files from it:
+
+- the drawing alone, in 256 colors: `resources/icons/web-icon.png` for every page, and two sizes for the web app manifest
+- on white for the iPad's Home Screen: `public/app-icons/apple-touch-icon.png`
+- on a tile for the desktop app: `src-tauri/icons/`

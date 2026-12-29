@@ -15,8 +15,9 @@ cannot disagree:
   project's mechanism, and the two never show different sizes: that would be a wrong cut sheet.
 - **Code that opens after the start can fail to arrive,** because the connection dropped or a release replaced the file.
   `components/ui/part.tsx`, `runtime/onDemand.ts` and `runtime/workerOrHere.ts` handle that, so never use a bare
-  `lazy()`, `import()` or `new Worker()`. `docs/classroom-return-ux.md` says what a student sees then. There is no service
-  worker: a new release announces itself through `version.json`.
+  `lazy()`, `import()` or `new Worker()`. The build puts `runtime/arriveFirst.ts` around every import.
+  `docs/classroom-return-ux.md` says what a student sees then. There is no service worker: a new release announces itself
+  through `version.json`.
 
 | Folder | What is in it |
 |---|---|
@@ -43,6 +44,7 @@ cannot disagree:
 | a way to bring in a picture | through `runtime/import/importedPicture.ts`, which removes place, date and camera |
 | something in the class space | `shared/classProtocol.ts`, `workers/class/` with a new migration, and `docs/class-space.md`. If it keeps something new: `class/policies.ts`, `class/schools.ts` and `TEACHER_TERMS_VERSION` |
 | a page of the class site | also its rule in `deploy/class/headers` |
+| a material, or shadows, reflections and the like in 3D | `leanThree` in `vite.config.ts`. The build leaves out the parts of three.js that the app does not use, and stops at a material without a shader |
 | a note in What's new | `docs/student-support.md` |
 | a unit test | its name in `scripts/run-unit-tests.mjs`, and in `test:contracts` in `package.json` if every pull request should run it |
 | a mechanism | see below |
@@ -64,13 +66,16 @@ projects.
   the code.
 - **Do nothing heavy in a frame, a drag or a render:** no copy of the project, no new scene, no new geometry for parts
   that did not change. School computers are slow.
-- **The start is full.** It is within 3% of its limit in `scripts/check-browser-bundle.mjs`, so a new feature loads later.
+- **The start is full.** It is within 5% of its limit in `scripts/check-browser-bundle.mjs`, so a new feature loads later.
+- **Schools have old browsers,** and the app opens in Chrome 80 and Safari 15 (`OLDEST_BROWSERS` in `vite.config.ts`). The
+  build translates newer syntax. A newer call needs its place in `runtime/olderBrowserCalls.ts`, and `lib` in
+  `tsconfig.json` refuses it until then.
 
 Hard to change today, so take a piece out whenever you work there:
 
 - the branches on the mechanism type;
-- `components/stages/foundry/ThreeFoundryPreview.tsx` (2,800 lines), `utils/project.ts` (2,260),
-  `components/stages/foundry/MechanismFoundry.tsx` (1,590) and `tests/project-contract.test.ts`;
-- the browser tests as a whole. A full run never ends, because one test in `tests/browser/workflow.spec.ts` waits for a button
-  that has another name now. Leave it out with `--grep-invert "classroom assessment slug"`. Five others were already failing
-  on 2026-12-26.
+- `components/stages/foundry/ThreeFoundryPreview.tsx` (2,270 lines), `utils/project.ts` (2,260),
+  `components/ThreePuppetPreview.tsx` (2,190), `components/stages/foundry/MechanismFoundry.tsx` (1,500) and
+  `tests/project-contract.test.ts`;
+- the browser tests as a whole. Two of them in `tests/browser/workflow.spec.ts` fail since before 0.0.24, because the app
+  changed: "Recommendation sheet replaces the path owner" and "Mechanism Design library chips".

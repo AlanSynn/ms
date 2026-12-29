@@ -1,8 +1,9 @@
 import path from 'path';
 import { execSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { defineConfig, normalizePath, type Plugin, type Rolldown } from 'vite';
 import react from '@vitejs/plugin-react';
+import { transform } from 'esbuild';
 
 const packageVersion = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version;
 const localGitSha = () => {
@@ -78,18 +79,177 @@ const versionJson = (): Plugin => {
   };
 };
 
-// The modules App shares with the stages it opens later, in one chunk. Left alone, the bundler gives
-// each set of modules shared by App and some lazy stage its own small file, and every file adds a gzip
-// frame plus import and export lines to the startup budget (scripts/check-browser-bundle.mjs). Code
-// only App uses stays in App's chunk, and what index.tsx imports stays in its chunk, so the boot
-// loader never waits for this one. Shared code cannot import App-only code, so the chunks form no
-// cycle. Packages keep their own chunks: following a barrel such as lucide-react would pull in every
-// icon the lazy stages use.
-const startupChunk = () => {
+// Every import() of the app goes through runtime/arriveFirst.ts, which stands in for Vite's own helper: it gets
+// the files that the build names for a part (laterFiles), and the start can be left out of them.
+const START_FILES = /^assets\/(?:index|App|startup|react|rolldown-runtime)-[\w-]+\.js$/;
+const laterFiles = (file: string, needs: string[]) =>
+  [...new Set([file, ...needs])].filter(name => !START_FILES.test(name));
+const arriveFirst = (): Plugin => ({
+  name: 'motioncraft-arrive-first',
+  apply: 'build',
+  enforce: 'pre',
+  load: (id) => id === '\0vite/preload-helper.js'
+    ? `export { arriveFirst as __vitePreload } from ${JSON.stringify(normalizePath(path.resolve(__dirname, 'runtime/arriveFirst.ts')))};`
+    : undefined,
+});
+
+// iPads that stay on iPadOS 15, and school computers and tablets whose browser is no longer updated.
+// What JavaScript they lack is in runtime/olderBrowserCalls.ts.
+const OLDEST_BROWSERS = ['safari15', 'chrome80', 'firefox80'];
+// Without `dvh`, a dialog's `max-height` in it is dropped and its buttons end up below the screen.
+const vhBeforeDvh = {
+  postcssPlugin: 'motioncraft-vh-before-dvh',
+  Once: (sheet: { walkDecls: (visit: (rule: { value: string; variable: boolean; cloneBefore: (change: { value: string }) => void }) => void) => void }) =>
+    sheet.walkDecls((rule) => { if (/\ddvh/.test(rule.value) && !rule.variable) rule.cloneBefore({ value: rule.value.replace(/dvh/g, 'vh') }); }),
+};
+
+// The page is all a student has until the first files arrive, and Cloudflare sends it uncompressed
+// (`no-transform`, deploy/class/headers). So it holds only the loader with its few styles and its script, without
+// comments and spaces. The rest of the stylesheet, index.html's `<style data-app-sheet>`, becomes a file that is
+// compressed and kept for good. The page names every file of the start: without that, App and what it imports are
+// asked for only once index.js has arrived and run.
+const startPage = (): Plugin => {
+  let base = '/';
+  return {
+    name: 'motioncraft-start-page',
+    apply: 'build',
+    enforce: 'post',
+    configResolved: (config) => { base = config.base; },
+    async generateBundle(_options, bundle) {
+      const page = bundle['index.html'];
+      if (page?.type !== 'asset') this.error('The build has no index.html.');
+      const styles = async (rules: string) => (await transform(rules, { loader: 'css', minify: true, target: OLDEST_BROWSERS })).code.trim();
+      let html = String(page.source).replace(/\s*<!--[\s\S]*?-->/g, '');
+      const [sheet, rules] = html.match(/<style data-app-sheet>([\s\S]*?)<\/style>/) ?? this.error('index.html has no <style data-app-sheet>.');
+      const file = this.getFileName(this.emitFile({ type: 'asset', name: 'app.css', source: await styles(rules) }));
+      const [loader, loaderRules] = html.match(/<style>([\s\S]*?)<\/style>/) ?? this.error('index.html has no style for the loader.');
+      html = html.replace(sheet, '').replace(loader, `<style>${await styles(loaderRules)}</style>`)
+        // After the loader, which shows without it, and before the app, which waits for it.
+        .replace('<div id="root">', `<link rel="stylesheet" href="${base}${file}">\n    <div id="root">`);
+      for (const [script, code] of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
+        // Shorter names, but the same syntax: a browser that is too old for the app has to read it.
+        const short = await transform(code, { minifyWhitespace: true, minifyIdentifiers: true });
+        html = html.replace(script, () => `<script>${short.code.trim()}</script>`);
+      }
+      if (!Object.values(bundle).some(chunk => chunk.type === 'chunk' && chunk.isEntry && chunk.moduleIds.some(id => id.endsWith('/runtime/arriveFirst.ts')))) {
+        this.error('Vite no longer loads later files through runtime/arriveFirst.ts.');
+      }
+      const start = new Set<string>();
+      const add = (name: string) => {
+        const chunk = bundle[name];
+        if (chunk?.type !== 'chunk' || start.has(name)) return;
+        start.add(name);
+        chunk.imports.forEach(add);
+      };
+      for (const chunk of Object.values(bundle)) if (chunk.type === 'chunk' && chunk.facadeModuleId?.endsWith('/App.tsx')) add(chunk.fileName);
+      const links = [...start].filter(name => !html.includes(name)).map(name => `  <link rel="modulepreload" crossorigin href="${base}${name}">\n`);
+      page.source = html.replace('</head>', `${links.join('')}</head>`);
+    },
+  };
+};
+
+// Left alone, Chrome compiles a function when it is first called, on the thread that also draws the page: a quarter
+// of the start and of every first opening on a weak computer. With this comment on the first line it compiles the
+// whole file on another thread while it loads, and the work in total stays the same. Other browsers skip it. A library
+// that only an export or a simulation loads does without: most of its functions are never called.
+const compileAhead = (): Plugin => ({
+  name: 'motioncraft-compile-ahead',
+  apply: (_config, { command }) => command === 'build' && !process.env.TAURI_DEBUG, // It would shift the source map.
+  generateBundle: {
+    order: 'post', // Vite puts a line on top of some files.
+    handler(_options, bundle) {
+      for (const chunk of Object.values(bundle)) {
+        if (chunk.type !== 'chunk') continue;
+        const isLibrary = chunk.moduleIds.every(id => /[\\/]node_modules[\\/]/.test(id));
+        if (!isLibrary || ['react', 'three'].includes(chunk.name)) chunk.code = `//# allFunctionsCalledOnLoad\n${chunk.code}`;
+      }
+    },
+  },
+});
+
+// three.js can do far more than we ask of it, and every student downloads it before the first guide. We draw flat and
+// matt plates and lines, without shadows, reflections or virtual reality. Without those parts, and without the shaders of
+// all other materials, it is 111 KB instead of 142. Using more than that ends in an error, from the build for a material and
+// from the part itself otherwise.
+const leanThree = (): Plugin => {
+  const SHADERS: Record<string, string> = {
+    MeshBasicMaterial: 'meshbasic', LineBasicMaterial: 'meshbasic', MeshLambertMaterial: 'meshlambert', LineDashedMaterial: 'linedashed',
+  };
+  // The renderer makes one of each and asks it for every picture, so something has to stand there.
+  const missing = `() => { throw new Error('The build leaves this part of three.js out (leanThree in vite.config.ts).'); }`;
+  const LEFT_OUT: Record<string, string> = {
+    'renderers/webxr/WebXRManager.js': `export function WebXRManager() {
+      return { enabled: false, isPresenting: false, addEventListener() {}, removeEventListener() {}, setAnimationLoop() {}, getEnvironmentBlendMode() {}, dispose() {} };
+    }`,
+    'renderers/webgl/WebGLShadowMap.js': `const missing = ${missing}; export function WebGLShadowMap() { return { enabled: false, render() { if (this.enabled) missing(); } }; }`,
+    'renderers/webgl/WebGLEnvironments.js': `const missing = ${missing}; export function WebGLEnvironments() { return { get: (texture) => texture ? missing() : null, dispose() {} }; }`,
+    'renderers/webgl/WebGLUniformsGroups.js': `const missing = ${missing}; export function WebGLUniformsGroups() { return { bind: missing, update: missing, dispose() {} }; }`,
+    'renderers/webgl/WebGLOutput.js': `const missing = ${missing}; export function WebGLOutput() { missing(); }`,
+    // Every lit material gets this table, and only the physically based ones read it.
+    'renderers/shaders/DFGLUTData.js': 'export const getDFGLUT = () => null;',
+  };
+  const source = normalizePath(realpathSync(path.resolve(__dirname, 'node_modules/three/src')));
+  const read = (file: string) => readFileSync(`${source}/${file}`, 'utf8');
+  const chunk = (name: string) => `renderers/shaders/ShaderChunk/${name}.glsl.js`;
+  const shaders = new Set<string>();
+  const need = (file: string) => {
+    if (shaders.has(file)) return;
+    shaders.add(file);
+    for (const [, name] of read(file).matchAll(/#include <(\w+)>/g)) need(chunk(name));
+  };
+  const replaced = new Set<string>();
+  return {
+    name: 'motioncraft-lean-three',
+    apply: 'build',
+    enforce: 'pre',
+    buildStart() {
+      for (const name of Object.values(SHADERS)) need(`renderers/shaders/ShaderLib/${name}.glsl.js`);
+      for (const [, name] of read('renderers/webgl/WebGLProgram.js').matchAll(/ShaderChunk\[ '(\w+)' \]/g)) need(chunk(name));
+    },
+    resolveId: (id) => id === 'three' ? `${source}/Three.js` : undefined,
+    load(id) {
+      if (!id.startsWith(`${source}/`)) return;
+      const file = id.slice(source.length + 1);
+      if (file in LEFT_OUT) {
+        replaced.add(file);
+        return LEFT_OUT[file];
+      }
+      if (!file.endsWith('.glsl.js')) return;
+      return read(file).replace(/\/\* glsl \*\/\s*`([\s\S]*?)`/g, (_match, shader: string) => JSON.stringify(shaders.has(file)
+        ? shader.replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '').replace(/^\s+/gm, '') : ''));
+    },
+    transform(code, id) {
+      if (/[\\/]node_modules[\\/]/.test(id)) return;
+      for (const [, material] of code.matchAll(/\bTHREE\.(\w+Material)\b/g)) {
+        if (!(material in SHADERS)) this.error(`The build has no shader for ${material}. Add it to SHADERS in vite.config.ts (leanThree).`);
+      }
+    },
+    buildEnd(error) {
+      const lost = Object.keys(LEFT_OUT).filter(file => !replaced.has(file));
+      if (!error && lost.length) this.error(`three.js no longer loads ${lost.join(', ')}. Look at leanThree in vite.config.ts.`);
+    },
+  };
+};
+
+// Which file a module goes into. Left alone, the bundler gives each set of modules that the same parts share
+// its own small file: 15 for the start and 27 more for the first guide. Every file costs a request, and behind a
+// school proxy that speaks only HTTP/1.1 every six cost a round trip.
+// - react and three never import our code, so these files stay the same from one release to the next and a
+//   browser keeps them.
+// - startup has what App shares with the parts that open later, and every icon the app uses. Code only App
+//   uses stays in App's chunk, and what index.tsx imports stays in its chunk, so the boot loader never
+//   waits for this one.
+// - preview has what the character's 3D view needs besides that: the first thing that every guide opens.
+// Shared code cannot import code that only one part uses, so the chunks form no cycle.
+const chunkNames = () => {
   // Module ids use forward slashes on every platform.
-  const appEntry = normalizePath(path.resolve(__dirname, 'App.tsx'));
-  const bootEntry = normalizePath(path.resolve(__dirname, 'index.tsx'));
-  const isSource = (id: string) => !id.startsWith('\0') && !id.includes('?') && !/[\\/]node_modules[\\/]/.test(id);
+  const entry = (file: string) => normalizePath(path.resolve(__dirname, file));
+  const appEntry = entry('App.tsx');
+  const bootEntry = entry('index.tsx');
+  const bootLoader = entry('runtime/arriveFirst.ts'); // The build puts it into index.tsx (arriveFirst).
+  const firstView = entry('components/ThreePuppetPreview.tsx');
+  // Our own files, and the pictures of which they only take the address.
+  const isSource = (id: string) => !id.startsWith('\0') && !/\?(?!url$)/.test(id) && !/[\\/]node_modules[\\/]/.test(id);
   const staticSources = (ctx: Rolldown.ChunkingContext, entries: Iterable<string>) => {
     const found = new Set<string>();
     const pending = [...entries];
@@ -117,18 +277,26 @@ const startupChunk = () => {
     lazy.delete(appEntry);
     return lazy;
   };
-  // Each call gets a new context, but one getModuleInfo serves the whole build: key the set on it.
-  const builds = new WeakMap<Rolldown.ChunkingContext['getModuleInfo'], Set<string>>();
+  const nameOurs = (ctx: Rolldown.ChunkingContext) => {
+    const names = new Map<string, string>();
+    const boot = staticSources(ctx, [bootEntry, bootLoader]);
+    const app = staticSources(ctx, [appEntry]);
+    const lazy = lazyEntries(ctx);
+    const later = staticSources(ctx, lazy);
+    const isCode = (id: string) => /(?:\.[cm]?[jt]sx?|\?url)$/.test(id) && !boot.has(id);
+    for (const id of app) if (id !== appEntry && later.has(id) && isCode(id)) names.set(id, 'startup');
+    for (const id of staticSources(ctx, [firstView])) if (!app.has(id) && !lazy.has(id) && isCode(id)) names.set(id, 'preview');
+    return names;
+  };
+  // Each call gets a new context, but one getModuleInfo serves the whole build: key the names on it.
+  const builds = new WeakMap<Rolldown.ChunkingContext['getModuleInfo'], Map<string, string>>();
   return (id: string, ctx: Rolldown.ChunkingContext) => {
-    let shared = builds.get(ctx.getModuleInfo);
-    if (!shared) {
-      const boot = staticSources(ctx, [bootEntry]);
-      const later = staticSources(ctx, lazyEntries(ctx));
-      shared = new Set([...staticSources(ctx, [appEntry])]
-        .filter(module => module !== appEntry && !boot.has(module) && later.has(module) && /\.[cm]?[jt]sx?$/.test(module)));
-      builds.set(ctx.getModuleInfo, shared);
-    }
-    return shared.has(id) ? 'startup' : null;
+    const [, packageName] = id.match(/[\\/]node_modules[\\/](react|react-dom|scheduler|three|lucide-react)[\\/]/) ?? [];
+    if (packageName) return packageName === 'three' ? 'three' : packageName === 'lucide-react' ? 'startup' : 'react';
+    if (id === '\0rolldown/runtime.js') return 'react';
+    const names = builds.get(ctx.getModuleInfo) ?? nameOurs(ctx);
+    builds.set(ctx.getModuleInfo, names);
+    return names.get(id) ?? null;
   };
 };
 
@@ -155,12 +323,14 @@ export default defineConfig(() => {
     },
     preview: {
       proxy: classApiProxy,
+      cors: false, // It adds `Vary: Origin`, which no site sends: a browser then cannot reuse a file (runtime/arriveFirst.ts).
       headers: auditIsolationEnabled ? {
         'Cross-Origin-Opener-Policy': 'same-origin',
         'Cross-Origin-Embedder-Policy': 'require-corp',
       } : undefined,
     },
     envPrefix: ['VITE_', 'TAURI_'],
+    css: { postcss: { plugins: [vhBeforeDvh] } },
     define: {
       __APP_VERSION__: JSON.stringify(packageVersion),
       __BUILD_ID__: JSON.stringify(buildId),
@@ -179,6 +349,10 @@ export default defineConfig(() => {
       classSpaceGate(classSpaceEnabled),
       react(),
       siteLayout(),
+      arriveFirst(),
+      leanThree(),
+      startPage(),
+      compileAhead(),
     ],
     worker: {
       // Keep worker entrypoints small: expensive recommendation/optimizer
@@ -192,25 +366,21 @@ export default defineConfig(() => {
       }
     },
     build: {
-      target: process.env.TAURI_PLATFORM == 'windows' ? 'chrome105' : 'es2022',
-      minify: process.env.TAURI_DEBUG ? false : 'esbuild' as const,
+      // The syntax that OLDEST_BROWSERS know. Newer syntax would save nothing: es2020 adds 70 bytes to the start.
+      target: process.env.TAURI_PLATFORM == 'windows' ? 'chrome105' : 'es2020',
+      minify: process.env.TAURI_DEBUG ? false : 'oxc' as const,
       sourcemap: !!process.env.TAURI_DEBUG,
-      // One chunk for the startup code App shares with lazy stages (startupChunk). It
-      // keeps the startup copy catalogs together, so shared words compress together; the
-      // release note catalog loads with the What's new panel, not at startup, so it stays
-      // out. The group takes no dependencies: they include React, which index.tsx loads.
+      // The release note catalog loads with the What's new panel, not at startup, so it stays out of
+      // the startup chunk. The groups take no dependencies: chunkNames has a name for each of them.
       rolldownOptions: {
         output: {
           codeSplitting: {
-            groups: [{ name: startupChunk(), includeDependenciesRecursively: false }],
+            groups: [{ name: chunkNames(), includeDependenciesRecursively: false }],
           },
         },
       },
-      // The class entry imports only modules the startup bundle already loaded, so
-      // listing them for preload would only add bytes to the startup bundle.
-      modulePreload: {
-        resolveDependencies: (filename: string, deps: string[]) => (/classSpaceEntry-/.test(filename) ? [] : deps),
-      },
+      // arriveFirst fetches the files, so neither preload links nor their polyfill are needed.
+      modulePreload: { polyfill: false, resolveDependencies: laterFiles },
       // Rapier is intentionally lazy; keep this explicit budget small enough to
       // flag accidental bloat while avoiding false alarms.
       chunkSizeWarningLimit: 2400,

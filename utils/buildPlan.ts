@@ -30,25 +30,23 @@ export type BuildPlanOptionsV1 = {
 
 const stableJsonValue = (value: unknown): unknown => {
     if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
-    if (typeof value === 'number') return Number.isFinite(value) ? value : null;
-    if (Array.isArray(value)) return value.map(item => stableJsonValue(item));
+    if (typeof value === 'number') return Number.isFinite(value) ? value + 0 : null; // JSON knows no -0
+    if (Array.isArray(value)) return value.map(stableJsonValue);
     if (typeof value === 'object') {
-        return Object.keys(value as Record<string, unknown>)
-            .sort()
-            .reduce<Record<string, unknown>>((result, key) => {
-                const item = (value as Record<string, unknown>)[key];
-                if (item !== undefined && typeof item !== 'function' && typeof item !== 'symbol') {
-                    result[key] = stableJsonValue(item);
-                }
-                return result;
-            }, {});
+        const source = value as Record<string, unknown>, result: Record<string, unknown> = {};
+        for (const key of Object.keys(source).sort()) {
+            const item = source[key];
+            if (item !== undefined && typeof item !== 'function' && typeof item !== 'symbol') result[key] = stableJsonValue(item);
+        }
+        return result;
     }
     return String(value);
 };
 
 export const stableBuildPlanJson = (value: unknown) => JSON.stringify(stableJsonValue(value));
 
-const cloneSerializable = <T>(value: T): T => JSON.parse(stableBuildPlanJson(value)) as T;
+/** The copy that a round trip through that JSON would give. */
+const cloneSerializable = <T>(value: T): T => stableJsonValue(value) as T;
 
 const fnv1a32 = (value: string) => {
     let hash = 0x811c9dc5;
@@ -120,11 +118,21 @@ const buildSourceProjection = (
     };
 };
 
+const sourceDigests = new WeakMap<ProjectState, Map<string, string>>();
+
+/** Blueprint and Assembly ask on every render. A project state never changes, so each digest is made once. */
 export const buildPlanSourceDigest = (
     project: ProjectState,
     scope: BuildPlanScopeV1 = 'complete',
     lane: BuildPlanLaneV1 = buildPlanLaneForExportMode(project.settings.physicalKit.exportMode)
-) => `fnv1a32:${fnv1a32(stableBuildPlanJson(buildSourceProjection(project, scope, lane)))}`;
+) => {
+    const digests = sourceDigests.get(project) ?? new Map<string, string>();
+    sourceDigests.set(project, digests);
+    const key = `${scope} ${lane}`;
+    const digest = digests.get(key) ?? `fnv1a32:${fnv1a32(stableBuildPlanJson(buildSourceProjection(project, scope, lane)))}`;
+    digests.set(key, digest);
+    return digest;
+};
 
 const stableMechanismRef = (mechanismId: string) => `mechanism:${encodeURIComponent(mechanismId)}`;
 

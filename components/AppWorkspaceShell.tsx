@@ -1,6 +1,5 @@
 import { part } from "./ui/part";
 import {
-  Suspense,
   useEffect,
   type ReactNode,
   type RefObject,
@@ -20,7 +19,7 @@ import {
   WorkflowStatusStrip,
   type GuidedLessonTile,
 } from "./AppShell";
-import appIconUrl from "../src-tauri/icons/icon.png?url";
+import appIconUrl from "../resources/icons/web-icon.png?url";
 import { ClassSlot } from "./classSpace/ClassSpaceSlot";
 import type { AppStage, Point, ProjectState } from "../types";
 import type { AppCommandHandlerMap } from "../utils/appCommands";
@@ -34,7 +33,8 @@ const leaveSupport = ({ support }: { support: StudentSupport }) => () => {
 };
 // At startup What's new comes by itself: when it cannot, Getting Started follows and the note stays new.
 const StudentSupportPanels = part(async () => (await import('./support/StudentSupportPanels')).StudentSupportPanels,
-  { close: leaveSupport, appears: ({ support }) => support.startupAnnouncement });
+  { waiting: () => <div role="status" className="sr-only">Opening support…</div>,
+    close: leaveSupport, appears: ({ support }) => support.startupAnnouncement });
 import type { BrowserRecoveryCandidate } from "../hooks/useColdAutosaveRecovery";
 
 const TrackingModal = part(async () => (await import("./TrackingModal")).TrackingModal, { close: ({ onClose }) => onClose });
@@ -115,6 +115,7 @@ export const AppWorkspaceShell = ({
 }: AppWorkspaceShellProps) => {
   const stageMeta = STAGES.find((item) => item.id === stage);
   const playerDock: ReactNode = stageRouterProps.playerDock;
+  const beforeFirstStage = booting || showGettingStarted || support.startupAnnouncement;
 
   useEffect(() => {
     if (stage !== "path" || showTracking) return;
@@ -202,17 +203,15 @@ export const AppWorkspaceShell = ({
           <AppStageRouter
             {...stageRouterProps}
             playerDock={playerDock}
-            suspendStageContent={booting || showGettingStarted || support.startupAnnouncement}
+            suspendStageContent={beforeFirstStage}
           />
           <div className="app-bottom-bar">
             <WorkflowStatusStrip {...workflowStatus} />
             <footer className="status-bar" data-testid="status-bar">
               <span role="status">{commandStatus}</span>
               {__MOTIONCRAFT_CLASS_SPACE__ && <ClassSlot name="status" />}
-              {project.settings.performancePreset === "high" && (
-                <Suspense fallback={null}>
-                  <SlowPreviewNotice onUseFast={onUseFastPreview} onStatus={onCommandStatus} />
-                </Suspense>
+              {project.settings.performancePreset === "high" && !beforeFirstStage && (
+                <SlowPreviewNotice onUseFast={onUseFastPreview} onStatus={onCommandStatus} />
               )}
               {updateCheck?.updateAvailable && (
                 <UpdateBanner
@@ -254,19 +253,15 @@ export const AppWorkspaceShell = ({
       )}
       {showShortcuts && <ShortcutHelpDialog onClose={onCloseShortcuts} />}
       {showAbout && <AboutDialog onClose={onCloseAbout} />}
-      {support.surface && <Suspense fallback={<div role="status" className="sr-only">Opening support…</div>}>
-        <StudentSupportPanels support={support} stage={stage} />
-      </Suspense>}
+      {support.surface && <StudentSupportPanels support={support} stage={stage} />}
       <AppToast />
       {showTracking && (
-        <Suspense fallback={null}>
-          <TrackingModal
-            isOpen
-            onClose={onCloseTracking}
-            onTransfer={onTransferTracking}
-            performancePreset={project.settings.performancePreset}
-          />
-        </Suspense>
+        <TrackingModal
+          isOpen
+          onClose={onCloseTracking}
+          onTransfer={onTransferTracking}
+          performancePreset={project.settings.performancePreset}
+        />
       )}
     </main>
   );

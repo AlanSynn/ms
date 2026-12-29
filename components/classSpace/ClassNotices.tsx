@@ -2,13 +2,13 @@
 // space"): a save that lost the race, someone else editing, and a project opened
 // read-only. The safest action comes first and none is primary.
 import { part } from "../ui/part";
-import { Suspense } from 'react';
 import { Copy, Users } from 'lucide-react';
 import { DEVICE_KIND_LABELS, type LeaseInfo, type ProjectSummary } from '../../shared/classProtocol';
 import type { ClassSync } from '../../runtime/classSpace/classSync';
 import type { ClassView } from '../../runtime/classSpace/classSyncModel';
 
-const EarlierVersionPreview = part(async () => (await import('../stages/project/EarlierVersionPreview')).EarlierVersionPreview);
+const EarlierVersionPreview = part(async () => (await import('../stages/project/EarlierVersionPreview')).EarlierVersionPreview,
+  { waiting: () => <p role="status">Opening…</p> });
 
 export const RaceNotice = ({ sync, group, head }: { sync: ClassSync; group: string; head: ProjectSummary }) => <div className="class-dialog-body">
   <h3 id="class-race-title" tabIndex={-1} data-autofocus>{group} saved on {head.head ? DEVICE_KIND_LABELS[head.head.deviceKind] : 'another device'}</h3>
@@ -50,13 +50,11 @@ export const ReadOnlyView = ({ sync, view }: { sync: ClassSync; view: ClassView 
   }
   return <>
     <h3 id="class-view-title" className="sr-only">{view.title}</h3>
-    <Suspense fallback={<p role="status">Opening…</p>}>
-      <EarlierVersionPreview
-        preview={{ project: view.project, entry: { id: view.versionId, createdAt: view.createdAt, name: view.detail, description: '' } }}
-        onRestore={() => void sync.copyView()}
-        onBack={close}
-        labels={{ heading: view.title, action: 'Make a copy', actionTitle: 'Make a copy to edit. Current work will be kept.', actionIcon: <Copy size={14} aria-hidden="true" />, back: 'Close' }}
-      />
-    </Suspense>
+    <EarlierVersionPreview
+      preview={{ project: view.project, entry: { id: view.versionId, createdAt: view.createdAt, name: view.detail, description: '' } }}
+      onRestore={() => void sync.copyView()}
+      onBack={close}
+      labels={{ heading: view.title, action: 'Make a copy', actionTitle: 'Make a copy to edit. Current work will be kept.', actionIcon: <Copy size={14} aria-hidden="true" />, back: 'Close' }}
+    />
   </>;
 };

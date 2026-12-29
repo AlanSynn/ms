@@ -469,6 +469,17 @@ assert.throws(
   /dimensions could not be read safely/,
   "unknown raster headers are rejected before browser image decode",
 );
+const photoWithLongPreface = Buffer.concat([
+  Buffer.from([0xff, 0xd8, 0xff, 0xe1, 0xea, 0x60]), Buffer.alloc(0xea60 - 2),
+  Buffer.from([0xff, 0xc0, 0, 17, 8, 0, 120, 0, 90, 3, 1, 34, 0]),
+]);
+assert.deepEqual(
+  validateProjectRasterSources({
+    parts: { body: { textureUrl: `data:image/jpeg;base64,${photoWithLongPreface.toString("base64")}` } },
+  }),
+  { uniqueSourceCount: 1, totalSourcePixels: 120 * 90 },
+  "a photo that says its size only after 60 KB about itself still opens",
+);
 assert.equal(PROJECT_RASTER_IMPORT_LIMITS.maxSourceEdge, 2_048);
 assert.equal(PROJECT_RASTER_IMPORT_LIMITS.maxAggregateSourcePixels, 8_000_000);
 

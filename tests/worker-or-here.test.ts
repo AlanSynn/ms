@@ -102,6 +102,7 @@ for (const [how, lose] of [
   assert.deepEqual([...new Set(without(/(?<!typeof )(?<![\w.])import\((?!'[^']+'\)\.\w+[ ,)|;])/, /\b(?:part|ahead|onDemand)\(/))].sort(), [
     'components/classSpace/ClassSpaceSlot.tsx', // Asked for once, while the app starts.
     'components/stages/options/BuildWithField.tsx', // Its own Retry, with a fresh address.
+    'runtime/olderBrowsers.ts', // Before the app and before a worker's job, which both say when it does not come.
     'utils/fabricationBuildPacketPdf.ts', 'utils/paintedPartsPdf.ts', // The PDF library: here already (blueprintPackageWorkerClient.ts).
     'utils/physicsKernel.ts', // Push, through onDemand in ThreeFoundryPreview.tsx.
   ], 'a code file loads through part, ahead, or onDemand, so a lost connection is never remembered as a broken app');

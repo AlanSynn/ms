@@ -1,4 +1,4 @@
-import appIconUrl from '../../src-tauri/icons/icon.png?url';
+import appIconUrl from '../../resources/icons/web-icon.png?url';
 import type { AppStage } from '../../types';
 import { STAGE_PANE_NAV_ITEMS, StagePaneNavIcon } from '../stages/stageLayout';
 import { STAGES, stageNavLabel } from './workflowStages';

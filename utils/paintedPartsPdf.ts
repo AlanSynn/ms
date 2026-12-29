@@ -1,6 +1,6 @@
 import type { BodyPartLayer, ProjectState, SceneObject } from '../types';
 import type { PDFOperator } from 'pdf-lib';
-import { artworkCanvasPng, disposeArtworkCanvas, rasterizeOwnerArtwork } from '../runtime/artwork/artworkRaster';
+import { artworkCanvasPixels, disposeArtworkCanvas, rasterizeOwnerArtwork } from '../runtime/artwork/artworkRaster';
 import { buildPlanSourceDigest, type BuildPlanV1 } from './buildPlan';
 import { buildPlanArtworkSourceDigest, buildTargetArtworkRevision } from './buildPlanArtwork';
 import {
@@ -19,13 +19,18 @@ import {
 import { LETTER_PDF_PAGE, makePdfDocument, PDF_POINTS_PER_MM } from './simplePdf';
 
 type PaintRasterRequest = Parameters<typeof rasterizeOwnerArtwork>[0];
-export type PrintArtworkRasterizer = (request: PaintRasterRequest) => Promise<string>;
+export type PrintArtworkRasterizer = (request: PaintRasterRequest) => Promise<Pick<ImageData, 'width' | 'height' | 'data'>>;
 
 const rasterizePrintArtwork: PrintArtworkRasterizer = async request => {
     const canvas = await rasterizeOwnerArtwork(request);
-    try { return await artworkCanvasPng(canvas); }
+    try { return artworkCanvasPixels(canvas); }
     finally { disposeArtworkCanvas(canvas); }
 };
+
+/** The browser compresses faster than the PDF library, and piece by piece, so the page answers in between. */
+const deflate = async (bytes: Uint8Array<ArrayBuffer>) => new Uint8Array(await new Response(
+    new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate')),
+).arrayBuffer());
 
 const assertActive = (signal?: AbortSignal) => {
     if (signal?.aborted) throw new DOMException('Build canceled.', 'AbortError');
@@ -52,6 +57,25 @@ export const makePaintedPartsPdfFromBuildPlan = async (
     // embedPdf defaults to page 0; every packed sheet needs its own vector layer.
     const overlays = await document.embedPdf(overlayBytes, Array.from({ length: layout.pageCount }, (_, index) => index));
     const placementRecords: Array<Record<string, unknown>> = [];
+
+    /** The pixels go in as they are. The library's own way opens a PNG again and compresses all pictures at once. */
+    const embedPixels = async ({ width, height, data }: Awaited<ReturnType<PrintArtworkRasterizer>>) => {
+        const colors = new Uint8Array(width * height * 3);
+        const opacity = new Uint8Array(width * height);
+        for (let pixel = 0; pixel < opacity.length; pixel += 1) {
+            colors[pixel * 3] = data[pixel * 4];
+            colors[pixel * 3 + 1] = data[pixel * 4 + 1];
+            colors[pixel * 3 + 2] = data[pixel * 4 + 2];
+            opacity[pixel] = data[pixel * 4 + 3];
+        }
+        const register = async (bytes: Uint8Array<ArrayBuffer>, dictionary: object) => {
+            const image = { Type: 'XObject', Subtype: 'Image', Width: width, Height: height, BitsPerComponent: 8, ...dictionary };
+            return document.context.register(typeof CompressionStream === 'undefined'
+                ? document.context.flateStream(bytes, image)
+                : document.context.stream(await deflate(bytes), { ...image, Filter: 'FlateDecode' }));
+        };
+        return register(colors, { ColorSpace: 'DeviceRGB', SMask: await register(opacity, { ColorSpace: 'DeviceGray' }) });
+    };
 
     const pageClip = (item: BuildPlanPrintPart): PDFOperator[] => {
         const point = (p: { x: number; y: number }) => ({ x: p.x * PDF_POINTS_PER_MM, y: LETTER_PDF_PAGE.height - p.y * PDF_POINTS_PER_MM });
@@ -84,7 +108,7 @@ export const makePaintedPartsPdfFromBuildPlan = async (
             const targetFrame = buildPartPrintRasterFrame(item);
             const resolution = buildPartPrintResolution(item, targetFrame);
             const matrix = buildPartLocalToPdf(item);
-            const png = await (options.rasterize ?? rasterizePrintArtwork)({
+            const pixels = await (options.rasterize ?? rasterizePrintArtwork)({
                 owner, targetFrame,
                 clip: {
                     kind: 'contour',
@@ -94,11 +118,11 @@ export const makePaintedPartsPdfFromBuildPlan = async (
                 resolution, baseColor: owner.fillColor, signal: options.signal,
             });
             assertActive(options.signal);
-            const image = await document.embedPng(png);
+            const picture = page.node.newXObject('Image', await embedPixels(pixels));
             page.pushOperators(pdf.pushGraphicsState(), ...pageClip(item),
-                pdf.concatTransformationMatrix(matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f));
-            page.drawImage(image, { x: targetFrame.x, y: targetFrame.y, width: targetFrame.width, height: targetFrame.height });
-            page.pushOperators(pdf.popGraphicsState());
+                pdf.concatTransformationMatrix(matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f),
+                pdf.concatTransformationMatrix(targetFrame.width, 0, 0, targetFrame.height, targetFrame.x, targetFrame.y),
+                pdf.drawObject(picture), pdf.popGraphicsState());
             placementRecords.push({ ownerKind: reference.ownerKind, ownerId: reference.ownerId, revision: reference.revision, pageIndex, localToPage: matrix, frame: targetFrame, resolution });
         }
         // Vector strokes, true physical holes and labels follow the artwork.

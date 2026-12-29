@@ -1,3 +1,5 @@
+import type { RenderPerformancePolicy } from "../../utils/renderPerformancePolicy";
+
 export const HIGH_RESOLUTION_SCALE_LADDER = Object.freeze([
   0.5,
   0.75,
@@ -9,6 +11,8 @@ export const HIGH_RESOLUTION_SCALE_LADDER = Object.freeze([
 
 export const HIGH_RESOLUTION_ADAPTATION_RULES = Object.freeze({
   badWindowSize: 60,
+  /** A window that is already certain to be bad ends after this, so a slow computer does not wait for 60 pictures. */
+  certainlyBadAfterMs: 500,
   goodWindowSize: 120,
   goodWindowsPerUpshift: 2,
   upshiftCooldownMs: 5_000,
@@ -34,6 +38,10 @@ export const SLOW_PREVIEW_MAX_STALL_MS = 1000;
 export const INTERACTION_SHARPEN_DELAY_MS = 250;
 
 const BAD_WINDOW_SIZE = HIGH_RESOLUTION_ADAPTATION_RULES.badWindowSize;
+/** Whether more than 5% of a window takes over 42 ms, or one picture over 75. True for a part of it is true for all. */
+const isBadWindow = (intervals: readonly number[]) =>
+  intervals.filter((ms) => ms > 42).length > BAD_WINDOW_SIZE * 0.05 ||
+  intervals.some((ms) => ms > 75);
 const GOOD_WINDOW_SIZE = HIGH_RESOLUTION_ADAPTATION_RULES.goodWindowSize;
 const UPSHIFT_COOLDOWN_MS =
   HIGH_RESOLUTION_ADAPTATION_RULES.upshiftCooldownMs;
@@ -51,6 +59,8 @@ export type AdaptiveHighResolutionSnapshot = {
   slowAtLowest: boolean;
   /** True while a drag holds High at the ladder floor (and until it sharpens). */
   interactionFloor: boolean;
+  /** True while nothing plays and nobody drags: one picture, so it can afford every pixel of the screen. */
+  still: boolean;
 };
 
 export type AdaptiveControllerTimers = {
@@ -71,6 +81,7 @@ export type AdaptiveHighResolutionController = {
   resetSubmissionWindow: () => void;
   recordContextLoss: () => void;
   setGestureActive: (owner: object, active: boolean) => void;
+  setPlaybackActive: (owner: object, active: boolean) => void;
   setTopologyBuildActive: (owner: object, active: boolean) => void;
   subscribe: (listener: (snapshot: AdaptiveHighResolutionSnapshot) => void) => () => void;
   /** Called once when the preview is still slow at the lowest High resolution. */
@@ -111,6 +122,7 @@ export const createAdaptiveHighResolutionController = (
   const slowPreviewListeners = new Set<() => void>();
   const gestures = new Set<object>();
   const topologyBuilds = new Set<object>();
+  const playbacks = new Set<object>();
   let ladderIndex = HIGH_RESOLUTION_SCALE_LADDER.indexOf(1);
   let availableCap = Number.POSITIVE_INFINITY;
   let previousSubmissionAt: number | undefined;
@@ -122,6 +134,7 @@ export const createAdaptiveHighResolutionController = (
   let slowWindowsAtLowest = 0;
   let slowAtLowest = false;
   let interactionFloor = false;
+  let still = true;
   let sharpenTimer: unknown;
 
   const isSafeBoundary = () => gestures.size === 0 && topologyBuilds.size === 0;
@@ -139,6 +152,7 @@ export const createAdaptiveHighResolutionController = (
     consecutiveGoodWindows,
     slowAtLowest,
     interactionFloor,
+    still,
   });
   const emit = () => {
     const next = snapshot();
@@ -195,6 +209,18 @@ export const createAdaptiveHighResolutionController = (
     emit();
   };
 
+  const sharpenLater = () => {
+    sharpenTimer ??= timers.setTimeout(() => {
+      sharpenTimer = undefined;
+      if (gestures.size > 0) return;
+      const wasStill = still;
+      const hadFloor = interactionFloor;
+      interactionFloor = false;
+      still = playbacks.size === 0;
+      if (hadFloor || still !== wasStill) emit();
+    }, INTERACTION_SHARPEN_DELAY_MS);
+  };
+
   return {
     snapshot,
     setAvailableCap(cap) {
@@ -223,13 +249,11 @@ export const createAdaptiveHighResolutionController = (
       }
       badWindow.push(interval);
       goodWindow.push(interval);
-      if (badWindow.length === BAD_WINDOW_SIZE) {
-        const sorted = [...badWindow].sort((a, b) => a - b);
-        const over50 = badWindow.filter((value) => value > 50).length;
-        const isBad =
-          percentile(sorted, 0.95) > 42 ||
-          over50 / badWindow.length > 0.05 ||
-          percentile(sorted, 0.99) > 75;
+      const isBad = isBadWindow(badWindow);
+      // Not at the lowest rung: a window there tells lasting slowness from a hitch, and that takes its time.
+      const isCertain = isBad && ladderIndex > 0 &&
+        badWindow.reduce((sum, ms) => sum + ms, 0) >= HIGH_RESOLUTION_ADAPTATION_RULES.certainlyBadAfterMs;
+      if (isCertain || badWindow.length === BAD_WINDOW_SIZE) {
         badWindow = [];
         noteLowestRungWindow(isBad);
         if (isBad) {
@@ -267,9 +291,7 @@ export const createAdaptiveHighResolutionController = (
     },
     resetSubmissionWindow() {
       previousSubmissionAt = undefined;
-      badWindow = [];
-      goodWindow = [];
-      consecutiveGoodWindows = 0;
+      clearWindows();
       slowWindowsAtLowest = 0;
     },
     recordContextLoss() {
@@ -292,17 +314,21 @@ export const createAdaptiveHighResolutionController = (
         }
         if (!interactionFloor) {
           interactionFloor = true;
+          still = false;
           emit();
         }
         return;
       }
-      if (!interactionFloor || sharpenTimer !== undefined) return;
-      sharpenTimer = timers.setTimeout(() => {
-        sharpenTimer = undefined;
-        if (gestures.size > 0 || !interactionFloor) return;
-        interactionFloor = false;
+      if (interactionFloor) sharpenLater();
+    },
+    setPlaybackActive(owner, active) {
+      if (active) playbacks.add(owner);
+      else playbacks.delete(owner);
+      if (playbacks.size > 0) {
+        if (!still) return;
+        still = false;
         emit();
-      }, INTERACTION_SHARPEN_DELAY_MS);
+      } else if (!still && gestures.size === 0) sharpenLater();
     },
     setTopologyBuildActive(owner, active) {
       if (active) topologyBuilds.add(owner);
@@ -322,3 +348,12 @@ export const createAdaptiveHighResolutionController = (
 // One browser-session authority shared by the Puppet and Foundry engines.
 export const highResolutionSessionController =
   createAdaptiveHighResolutionController();
+
+/** The pixel ratio to draw with now: all the screen has while the picture stands still, the preset's while it moves. */
+export const currentPixelRatioCap = (
+  policy: Pick<RenderPerformancePolicy, "preset" | "pixelRatioCap" | "stillPixelRatioCap">,
+  { still, requestedCap, availableCap }: AdaptiveHighResolutionSnapshot,
+) => {
+  if (still) return Math.min(policy.stillPixelRatioCap, availableCap);
+  return policy.preset === "high" ? requestedCap : policy.pixelRatioCap;
+};

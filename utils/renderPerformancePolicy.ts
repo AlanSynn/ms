@@ -35,12 +35,14 @@ export interface InteractiveDetailPolicy {
 
 export interface RenderPerformancePolicy {
   readonly preset: RenderPerformancePreset;
+  /** The limit while something plays or is dragged. */
   readonly pixelRatioCap: number;
+  /** The limit for a picture that stands still, which is drawn once. */
+  readonly stillPixelRatioCap: number;
   readonly antialias: boolean;
   readonly targetFramesPerSecond: number;
   readonly minRenderIntervalMs: number;
   readonly overlayQuality: RenderOverlayQuality;
-  readonly minOverlayIntervalMs: number;
   readonly partTopology: PartTopologyPolicy;
   readonly interactiveDetail: InteractiveDetailPolicy;
   readonly repeatedGeometry: RepeatedGeometryPolicy;
@@ -93,10 +95,10 @@ const RENDER_PERFORMANCE_POLICIES: Readonly<Record<RenderPerformancePreset, Rend
   fast: definePolicy({
     preset: 'fast',
     pixelRatioCap: 0.4,
+    stillPixelRatioCap: 1,
     antialias: false,
-    targetFramesPerSecond: 20,
+    targetFramesPerSecond: 30,
     overlayQuality: 'reduced',
-    minOverlayIntervalMs: 1000 / 12,
     partTopology: {
       bevelEnabled: false,
       edgeGeometryEnabled: false,
@@ -122,10 +124,10 @@ const RENDER_PERFORMANCE_POLICIES: Readonly<Record<RenderPerformancePreset, Rend
   balanced: definePolicy({
     preset: 'balanced',
     pixelRatioCap: 0.5,
+    stillPixelRatioCap: 1,
     antialias: false,
-    targetFramesPerSecond: 40,
+    targetFramesPerSecond: 60,
     overlayQuality: 'balanced',
-    minOverlayIntervalMs: 1000 / 15,
     partTopology: {
       bevelEnabled: false,
       edgeGeometryEnabled: false,
@@ -151,14 +153,14 @@ const RENDER_PERFORMANCE_POLICIES: Readonly<Record<RenderPerformancePreset, Rend
   high: definePolicy({
     preset: 'high',
     pixelRatioCap: 2,
+    stillPixelRatioCap: 2,
     // High raises resolution and unlocks the full overlay tier (ghost
     // frames, dense recommendation traces) but deliberately leaves cadence,
     // MSAA, topology, media, and cache budgets at balanced levels so the
     // setting stays predictable on classroom hardware.
     antialias: false,
-    targetFramesPerSecond: 40,
+    targetFramesPerSecond: 60,
     overlayQuality: 'full',
-    minOverlayIntervalMs: 1000 / 15,
     partTopology: {
       bevelEnabled: false,
       edgeGeometryEnabled: false,

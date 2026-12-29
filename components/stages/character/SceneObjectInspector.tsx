@@ -1,5 +1,5 @@
 import { part } from "../../ui/part";
-import { Suspense, useState } from "react";
+import { useState } from "react";
 import type { ProjectAction, SceneObject } from "../../../types";
 import { artworkForOwner } from "../../../utils/artwork";
 import { sceneObjectOutline } from "../../../utils/artworkTargets";
@@ -78,9 +78,9 @@ export const SceneObjectInspector = ({
             <option value="cuttable">Cuttable prop</option><option value="decoration">Scene decoration</option>
           </select>
         </label>
-        {shaping && <Suspense fallback={null}><ShapeEditor key={object.id} owner={object} outline={sceneObjectOutline(object)} attachments={[]}
+        {shaping && <ShapeEditor key={object.id} owner={object} outline={sceneObjectOutline(object)} attachments={[]}
           onCommit={contourPoints => { update({ contourPoints, contourSource: "user", artwork: artworkForOwner(object) }); setShaping(false); }}
-          onClose={() => setShaping(false)} /></Suspense>}
+          onClose={() => setShaping(false)} />}
         <Toggle
           label="Visible"
           checked={object.visible}

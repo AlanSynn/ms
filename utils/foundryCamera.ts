@@ -115,28 +115,29 @@ export const foundryCameraPosition = (camera: FoundryCamera) => {
     );
 };
 
-export const projectFoundryOverlayPoint = (
-  point: Point | undefined,
-  camera: FoundryCamera,
-  size: FoundryOverlaySize = FOUNDRY_OVERLAY_SIZE,
-  z = 0,
-): Point | undefined => {
-  if (!point) return undefined;
-  const width = Math.max(1, size.width);
-  const height = Math.max(1, size.height);
+const foundryOverlayCamera = (camera: FoundryCamera, width: number, height: number) => {
   const cam = new THREE.PerspectiveCamera(38, width / height, 0.1, 100);
   cam.position.copy(foundryCameraPosition(camera));
   cam.lookAt(foundryCameraTarget(camera));
   cam.updateMatrixWorld();
   cam.updateProjectionMatrix();
-  const projected = new THREE.Vector3(
-    (point.x - 180) / 18,
-    (120 - point.y) / 18,
-    z,
-  ).project(cam);
-  return {
-    x: ((projected.x + 1) / 2) * width,
-    y: ((1 - projected.y) / 2) * height,
+  return cam;
+};
+
+/** Where points of the mechanism are on the overlay. Making the camera costs far more than a point, so keep the projector. */
+export const foundryOverlayProjector = (
+  camera: FoundryCamera,
+  size: FoundryOverlaySize = FOUNDRY_OVERLAY_SIZE,
+) => {
+  const { width, height } = normalizedOverlaySize(size);
+  const cam = foundryOverlayCamera(camera, width, height);
+  const projected = new THREE.Vector3();
+  return (point: Point, z = 0): Point => {
+    projected.set((point.x - 180) / 18, (120 - point.y) / 18, z).project(cam);
+    return {
+      x: ((projected.x + 1) / 2) * width,
+      y: ((1 - projected.y) / 2) * height,
+    };
   };
 };
 
@@ -146,13 +147,8 @@ export const unprojectFoundryOverlayPoint = (
   size: FoundryOverlaySize = FOUNDRY_OVERLAY_SIZE,
   z = 0,
 ): Point | undefined => {
-  const width = Math.max(1, size.width);
-  const height = Math.max(1, size.height);
-  const cam = new THREE.PerspectiveCamera(38, width / height, 0.1, 100);
-  cam.position.copy(foundryCameraPosition(camera));
-  cam.lookAt(foundryCameraTarget(camera));
-  cam.updateMatrixWorld();
-  cam.updateProjectionMatrix();
+  const { width, height } = normalizedOverlaySize(size);
+  const cam = foundryOverlayCamera(camera, width, height);
   const ndc = new THREE.Vector2(
     (point.x / width) * 2 - 1,
     1 - (point.y / height) * 2,

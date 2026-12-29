@@ -125,31 +125,28 @@ const measureTrustedClickToNextPaint = async (
   }, sequence);
 };
 
-const waitForCharacterRendererBoundary = async (page: Page) => {
-  const preview = page.getByTestId("character-three-puppet");
-  const state = page.getByTestId("character-three-puppet-state");
-  await expect(preview).toHaveAttribute("data-three-renderer-status", "webgl");
-  await expect(state).toHaveAttribute("data-three-topology-ready", "true");
-  await expect(state).toHaveAttribute(
-    "data-three-pending-initial-scene-resources",
-    "0",
-  );
-  await expect(state).toHaveAttribute(
-    "data-three-render-submissions",
-    /^[1-9]\d*$/,
-  );
-  await expect(preview.locator("canvas.three-puppet-canvas")).toBeVisible();
-};
+/** What has to be on the page before a student can go on: every selector finds something. */
+const GUIDES_READY = [
+  '[data-testid="guided-project-library"]',
+  '[data-testid="guided-project-card-waving-arm"]:enabled',
+];
+const CHARACTER_READY = [
+  '[data-testid="character-screen"] [data-testid="character-part-list"]',
+  '[data-testid="workflow-stage-path"]:enabled',
+  '[data-testid="character-three-puppet"][data-three-renderer-status="webgl"] canvas.three-puppet-canvas',
+  '[data-testid="character-three-puppet-state"][data-three-topology-ready="true"][data-three-pending-initial-scene-resources="0"]' +
+    '[data-three-render-submissions]:not([data-three-render-submissions="0"])',
+];
 
 const finishEntryAction = async (
   page: Page,
   input: Omit<EntryActionSample, "interactiveReadyMs" | "longTasks">,
-  ready: () => Promise<unknown>,
+  ready: readonly string[],
 ): Promise<EntryActionSample> => {
-  await ready();
-  const readyAt = await page.evaluate(() => new Promise<number>((resolve) => {
-    requestAnimationFrame(() => resolve(performance.now()));
-  }));
+  // The page looks in every frame. An expect() asks from outside, up to half a second later.
+  const readyAt = await (await page.waitForFunction((selectors) =>
+    selectors.every((selector) => document.querySelector(selector)) && performance.now(),
+  ready, { polling: "raf" })).jsonValue() as number;
   const longTasks = await page.evaluate(({ startedAt, readyAt }) => {
     const tasks = (window as EntryAuditWindow)
       .__MOTIONSMITH_CHROMEBOOK_AUDIT__?.longTaskEntries ?? [];
@@ -218,12 +215,7 @@ test.describe("Classroom entry performance", () => {
           sample,
           cacheScope: "fresh-browser-context",
           click,
-        }, async () => {
-          await expect(starter.page.getByTestId("character-screen")).toBeVisible();
-          await expect(starter.page.getByTestId("character-part-list")).toBeVisible();
-          await expect(starter.page.getByTestId("workflow-stage-path")).toBeEnabled();
-          await waitForCharacterRendererBoundary(starter.page);
-        }));
+        }, CHARACTER_READY));
       } finally {
         await starter.client.detach().catch(() => undefined);
         await starter.context.close().catch(() => undefined);
@@ -238,12 +230,7 @@ test.describe("Classroom entry performance", () => {
           sample,
           cacheScope: "fresh-browser-context",
           click: guideClick,
-        }, async () => {
-          await expect(guide.page.getByTestId("guided-project-library"))
-            .toBeVisible();
-          await expect(guide.page.getByTestId("guided-project-card-waving-arm"))
-            .toBeEnabled();
-        }));
+        }, GUIDES_READY));
 
         const lessonButton = guide.page.getByTestId(
           "guided-project-card-waving-arm",
@@ -254,13 +241,7 @@ test.describe("Classroom entry performance", () => {
           sample,
           cacheScope: "same-context-after-guide",
           click: lessonClick,
-        }, async () => {
-          await expect(guide.page.getByTestId("character-screen")).toBeVisible();
-          await expect(guide.page.getByTestId("character-make-it-yours"))
-            .toBeVisible();
-          await expect(guide.page.getByTestId("workflow-stage-path")).toBeEnabled();
-          await waitForCharacterRendererBoundary(guide.page);
-        }));
+        }, [...CHARACTER_READY, '[data-testid="character-make-it-yours"]']));
         runtimeEnvironment = await collectChromebookRuntimeEnvironment(
           guide.page,
           browser.version(),

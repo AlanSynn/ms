@@ -5,7 +5,7 @@ import {
   type TransientFrameScheduler,
 } from "../runtime/render/transientValueController";
 
-const callbacks = new Map<number, () => void>();
+const callbacks = new Map<number, (time?: number) => void>();
 let nextHandle = 1;
 const scheduler: TransientFrameScheduler = {
   request(callback) {
@@ -18,10 +18,10 @@ const scheduler: TransientFrameScheduler = {
     callbacks.delete(handle);
   },
 };
-const runFrame = () => {
+const runFrame = (time?: number) => {
   const queued = [...callbacks.values()];
   callbacks.clear();
-  queued.forEach((callback) => callback());
+  queued.forEach((callback) => callback(time));
 };
 
 const activity: boolean[] = [];
@@ -114,5 +114,16 @@ assert.deepEqual(
   "the retained-scene visual subscriber runs before post-frame React draft publication",
 );
 orderedController.dispose();
+
+const frameTimes: Array<number | undefined> = [];
+const timedController = createTransientValueController<number>({ scheduler });
+timedController.subscribe((_value, frameTime) => frameTimes.push(frameTime));
+timedController.begin(600);
+timedController.update(601);
+runFrame(16.7);
+timedController.update(602);
+timedController.finish();
+assert.deepEqual(frameTimes, [16.7, undefined], "a listener can draw in the frame that brings the value; the release is an event");
+timedController.dispose();
 
 console.log("transient value controller contract ok");

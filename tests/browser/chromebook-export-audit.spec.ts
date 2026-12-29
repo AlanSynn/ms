@@ -33,7 +33,7 @@ const prepareBlueprint = async (page: Page) => {
     mimeType: "application/json",
     buffer: Buffer.from(serializeProject(project)),
   });
-  await expect(page.getByRole("heading", { name: "Path Editor" })).toBeVisible();
+  await expect(page.locator('[data-stage="path"]')).toBeVisible();
   await page.getByTestId("workflow-stage-blueprint").click();
   await expect(page.getByRole("heading", { name: "Blueprint" })).toBeVisible();
   const create = page.getByTestId("blueprint-build-print");
@@ -85,7 +85,7 @@ const auditBlueprintPackage = async (
   const cancelledBefore = await readFeatureRuntimeProbe(page);
   const cancelledTiming = await measureClickToNextPaint(create);
   await expect(create).toHaveAttribute("data-audit-cancelled-on-dispatch", "true");
-  await expect(create).toContainText("Download Blueprint PDF");
+  await expect(create).toContainText("Download Build PDF");
   await waitForLifecycleBaseline(page, baseline.lifecycle);
   actions.push(await finishFeatureAction(page, {
     label: "blueprint-package-cancel",
@@ -97,12 +97,12 @@ const auditBlueprintPackage = async (
 
   const completedBefore = await readFeatureRuntimeProbe(page);
   const completedTiming = await measureClickToNextPaint(create);
-  await expect(create).toContainText("Download Blueprint PDF");
+  await expect(create).toContainText("Download Build PDF");
   await expect(
     page.getByTestId("blueprint-export-package-json"),
     "memory audit does not retain a diagnostic copy of the package JSON",
   ).toHaveCount(0);
-  await expect(create).toContainText("Download Blueprint PDF");
+  await expect(create).toContainText("Download Build PDF");
   const jobCompletionMs = await elapsedFeatureTime(page, completedTiming);
   await waitForLifecycleBaseline(page, baseline.lifecycle);
   actions.push(await finishFeatureAction(page, {

@@ -95,32 +95,31 @@ const auditRecommend = async (
   const recommend = page.getByRole("button", { name: /Recommend/i });
   const cancelledSheet = page.getByTestId("recommendation-sheet");
 
-  await cancelledSheet.evaluate((sheet) => {
-    const close = Array.from(sheet.querySelectorAll("button")).find(
-      (button) => button.textContent?.trim() === "Close",
-    );
-    if (!(close instanceof HTMLButtonElement)) {
-      throw new Error("Recommendation Close button is unavailable.");
-    }
-    const cancelWhenDispatched = () => {
-      if (sheet.getAttribute("data-recommendation-worker-request") !== "active") {
-        return;
-      }
+  await page.evaluate(() => {
+    // The sheet comes with the click, so this waits for it.
+    const observer = new MutationObserver(() => {
+      const sheet = document.querySelector(
+        '[data-testid="recommendation-sheet"][data-recommendation-worker-request="active"]',
+      );
+      const close = Array.from(sheet?.querySelectorAll("button") ?? []).find(
+        (button) => button.textContent?.trim() === "Close",
+      );
+      if (!close) return;
       observer.disconnect();
-      sheet.setAttribute("data-audit-cancelled-on-dispatch", "true");
+      document.documentElement.setAttribute("data-audit-cancelled-on-dispatch", "true");
       close.click();
-    };
-    const observer = new MutationObserver(cancelWhenDispatched);
-    observer.observe(sheet, {
+    });
+    observer.observe(document.body, {
+      subtree: true,
+      childList: true,
       attributes: true,
       attributeFilter: ["data-recommendation-worker-request"],
     });
-    cancelWhenDispatched();
   });
 
   const cancelledBefore = await readFeatureRuntimeProbe(page);
   const cancelledTiming = await measureClickToNextPaint(recommend);
-  await expect(cancelledSheet).toHaveAttribute(
+  await expect(page.locator("html")).toHaveAttribute(
     "data-audit-cancelled-on-dispatch",
     "true",
   );
@@ -146,7 +145,7 @@ const auditRecommend = async (
     { timeout: 120_000 },
   );
   const jobCompletionMs = await elapsedFeatureTime(page, completedTiming);
-  await expect(page.getByTestId("recommendation-card-4bar")).toBeVisible();
+  await expect(page.getByTestId("recommendation-card-gear_linkage")).toBeVisible();
   await completedSheet.getByRole("button", { name: "Close", exact: true }).click();
   await expect(completedSheet).toBeHidden();
   await waitForLifecycleBaseline(page, baseline.lifecycle);

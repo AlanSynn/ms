@@ -1,85 +1,84 @@
-import type { RenderPerformancePreset } from "../../utils/renderPerformancePolicy";
-
-export type InitialTopologyBatchPolicy = {
-  readonly maxItemsPerFrame: number;
-  readonly frameBudgetMs: number;
-  readonly interBatchDelayFrames: number;
+export type SettlementFrameScheduler = {
+  request: (callback: () => void) => number;
+  cancel: (handle: number) => void;
 };
 
-const PUPPET_INITIAL_TOPOLOGY_POLICY: Readonly<
-  Record<RenderPerformancePreset, InitialTopologyBatchPolicy>
-> = Object.freeze({
-  fast: Object.freeze({
-    maxItemsPerFrame: 1,
-    frameBudgetMs: 4,
-    interBatchDelayFrames: 1,
-  }),
-  balanced: Object.freeze({
-    maxItemsPerFrame: 1,
-    frameBudgetMs: 4,
-    interBatchDelayFrames: 1,
-  }),
-  high: Object.freeze({
-    maxItemsPerFrame: 1,
-    frameBudgetMs: 4,
-    interBatchDelayFrames: 1,
-  }),
-});
-
-export const puppetInitialTopologyBatchPolicy = (
-  preset: RenderPerformancePreset,
-): InitialTopologyBatchPolicy => PUPPET_INITIAL_TOPOLOGY_POLICY[preset];
-
-export type PuppetInitialTopologyPhase =
-  | "base"
-  | "outline"
-  | "art"
-  | "hardware"
-  | "complete";
-
-export type PuppetInitialTopologySettlementStep<Item> = {
-  readonly item: Item;
-  readonly phase: PuppetInitialTopologyPhase;
-  readonly finalForPart: boolean;
+const browserFrames: SettlementFrameScheduler = {
+  request: (callback) => window.requestAnimationFrame(callback),
+  cancel: (handle) => window.cancelAnimationFrame(handle),
 };
+
+// A draw waits for its programs in any case, so this only ends the wait for a driver that never says it is done.
+const LONGEST_PROGRAM_WAIT_FRAMES = 120;
+// Artwork is opened on this computer and is usually here before a picture without it would be.
+const LONGEST_ARTWORK_WAIT_FRAMES = 15;
 
 /**
- * The first cold part introduces the scene's material/program variants. Split
- * that prefix across submitted frames; later parts retain the bounded one-part
- * batch so readiness does not grow linearly with visual sublayers.
+ * What a 3D scene under construction may show. On a weak computer every draw
+ * is slow and holds up everything behind it, so nothing is drawn until all
+ * parts, all programs and the artwork are there, and then the scene is
+ * complete at once. If artwork takes longer, the scene shows its plates one
+ * time and is complete when the last picture has arrived.
  */
-export const puppetInitialTopologySettlementSteps = <Item>(
-  items: readonly Item[],
-  firstPart: {
-    readonly hasOutline: boolean;
-    readonly hasArt: boolean;
-    readonly hasHardware: boolean;
-  },
-  splitFirstPart: boolean,
-): readonly PuppetInitialTopologySettlementStep<Item>[] => {
-  if (!splitFirstPart || items.length === 0) {
-    return items.map((item) => ({
-      item,
-      phase: "complete" as const,
-      finalForPart: true,
-    }));
-  }
-  const firstPhases: PuppetInitialTopologyPhase[] = ["base"];
-  if (firstPart.hasOutline) firstPhases.push("outline");
-  if (firstPart.hasArt) firstPhases.push("art");
-  if (firstPart.hasHardware) firstPhases.push("hardware");
-  return [
-    ...firstPhases.map((phase, index) => ({
-      item: items[0],
-      phase,
-      finalForPart: index === firstPhases.length - 1,
-    })),
-    ...items.slice(1).map((item) => ({
-      item,
-      phase: "complete" as const,
-      finalForPart: true,
-    })),
-  ];
+export const createSceneSettlement = ({
+  programsReady,
+  pendingArtwork,
+  showPlates,
+  complete,
+  frames = browserFrames,
+}: {
+  programsReady: () => boolean;
+  pendingArtwork: () => number;
+  /** Not given when the scene is on screen already, as after an edit. */
+  showPlates?: () => void;
+  complete: () => void;
+  frames?: SettlementFrameScheduler;
+}) => {
+  let built = false;
+  let cancelled = false;
+  let platesShown = false;
+  let framesWaited = 0;
+  let frame: number | undefined;
+
+  const stopWaiting = () => {
+    if (frame !== undefined) frames.cancel(frame);
+    frame = undefined;
+  };
+  const check = () => {
+    if (cancelled || !built) return;
+    const compiled = programsReady();
+    const opened = pendingArtwork() === 0;
+    if (!(compiled && opened) && framesWaited < (compiled ? LONGEST_ARTWORK_WAIT_FRAMES : LONGEST_PROGRAM_WAIT_FRAMES)) {
+      frame ??= frames.request(() => {
+        frame = undefined;
+        framesWaited += 1;
+        check();
+      });
+      return;
+    }
+    stopWaiting();
+    if (opened) {
+      complete();
+      return;
+    }
+    if (platesShown) return;
+    platesShown = true;
+    showPlates?.();
+  };
+
+  return {
+    /** Every part has its plate, its decal and its marks. */
+    partsBuilt: () => {
+      built = true;
+      check();
+    },
+    /** Something it waits for may have arrived, or changed. */
+    check,
+    cancel: () => {
+      cancelled = true;
+      stopWaiting();
+    },
+  };
 };
 
 export type FoundryInitialTopologySettlementStep = {
@@ -87,22 +86,6 @@ export type FoundryInitialTopologySettlementStep = {
   readonly visiblePinStackCount: number;
   readonly complete: boolean;
 };
-
-export type FoundryInitialShaderSettlementStep = {
-  readonly gridLines: boolean;
-  readonly workSurface: boolean;
-  readonly complete: boolean;
-};
-
-/**
- * Keep the cold line and lit-surface programs on separate submissions. The
- * second step is the exact static scene used after settlement.
- */
-export const foundryInitialShaderSettlementSteps = ():
-  readonly FoundryInitialShaderSettlementStep[] => [
-    { gridLines: true, workSurface: false, complete: false },
-    { gridLines: true, workSurface: true, complete: true },
-  ];
 
 /**
  * Grow one exact Foundry topology slice per submitted frame. Each step is a

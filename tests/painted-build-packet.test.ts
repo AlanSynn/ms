@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
+import { decodePDFRawStream, PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
 import { createFabricationReadyFourBarProject } from './fixtures/fabricationProject';
 import { appendArtworkOperation, artworkForOwner, ownerLocalToScene } from '../utils/artwork';
 import { buildPlanArtworkSourceDigest, buildPlanSourceDigest, createBuildPlanV1 } from '../utils/buildPlan';
@@ -64,10 +64,12 @@ localHoles.forEach((hole, index) => {
 const plan = createBuildPlanV1(painted);
 // A tiny RGBA test input exercises binary image/resource transport. The browser
 // test separately proves compositor pixels at the requested physical resolution.
-const rgbaPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR4nGP4z8DwHwyBNBAwMAAARssH+dQXp8kAAAAASUVORK5CYII=';
+const rgbaPixels = { width: 2, height: 2, data: Uint8ClampedArray.from([
+    207, 36, 89, 255, 36, 181, 160, 255, 35, 114, 184, 128, 0, 0, 0, 0,
+]) };
 const requestedOwners: string[] = [];
 const result = await makePaintedPartsPdfFromBuildPlan(plan, painted, projectContentFingerprint(painted), {
-    rasterize: async request => { requestedOwners.push(request.owner.artwork?.revision ?? 'base'); return rgbaPng; },
+    rasterize: async request => { requestedOwners.push(request.owner.artwork?.revision ?? 'base'); return rgbaPixels; },
 });
 assert.equal(requestedOwners.length, plan.character.parts.length);
 assert(result.placements.some(record => record.ownerId === id));
@@ -76,6 +78,13 @@ const imageCount = (document: PDFDocument) => document.context.enumerateIndirect
 ).length;
 const artDocument = await PDFDocument.load(pdfBytes(result.pdf));
 assert(imageCount(artDocument) >= plan.character.parts.length, 'painted pages contain genuine image XObjects, including alpha masks');
+const pictures = artDocument.context.enumerateIndirectObjects().flatMap(([, object]) =>
+    object instanceof PDFRawStream && object.dict.has(PDFName.of('SMask')) ? [object] : []);
+assert.equal(pictures.length, plan.character.parts.length);
+for (const picture of pictures) {
+    assert.deepEqual([...decodePDFRawStream(picture).decode()], [207, 36, 89, 36, 181, 160, 35, 114, 184, 0, 0, 0], 'the colors of every pixel arrive in the file');
+    assert.deepEqual([...decodePDFRawStream(picture.dict.lookup(PDFName.of('SMask')) as PDFRawStream).decode()], [255, 255, 128, 0], 'and so does how see-through it is');
+}
 assert.equal(artDocument.getPageCount(), result.pageCount);
 assert.deepEqual(artDocument.getPages()[0].getSize(), { width: 612, height: 792 });
 const packet = await mergeBuildPacketPdfs([result.pdf, makeBlueprintPdfFromBuildPlan(plan)], 'Painted packet');
@@ -92,7 +101,7 @@ assert.throws(() => restoreBlueprintPackageSceneArtwork(geometry, recolored), /P
 const abort = new AbortController();
 await assert.rejects(() => makePaintedPartsPdfFromBuildPlan(plan, painted, projectContentFingerprint(painted), {
     signal: abort.signal,
-    rasterize: async () => { abort.abort(); return rgbaPng; },
+    rasterize: async () => { abort.abort(); return rgbaPixels; },
 }), /Build canceled/);
 assert.equal(painted.parts[id].artwork, paintedOwner.artwork, 'canceled generation preserves retained project painting');
 
@@ -165,7 +174,7 @@ assert(cutSvg.includes('data-owner-id="student-prop"'));
 assert(!cutSvg.includes('rocket-window') && !cutSvg.includes('<image') && !cutSvg.includes('<ellipse'), 'decorative artwork never becomes machine cut/engrave geometry');
 const propGeometry = createFabricationPackage(propOnly);
 assert(propGeometry.cutList.some(part => part.name === paintedObject.name), 'custom props participate in build materials');
-const completeProp = await createPaintedBlueprintPackage(propGeometry, propOnly, { rasterize: async () => rgbaPng });
+const completeProp = await createPaintedBlueprintPackage(propGeometry, propOnly, { rasterize: async () => rgbaPixels });
 const completePropPdf = await PDFDocument.load(pdfBytes(completeProp.buildPacketPdf!));
 assert.equal(completePropPdf.getPageCount(), 2, 'the object-only packet contains one painted cut sheet and its cut/place guide, without an empty character sheet');
 assert(completePropPdf.getPages().every(page => page.getWidth() === 612), 'an unbound prop packet contains no invented mechanism sheet');
@@ -191,7 +200,7 @@ const sheetContents = makeCharacterTemplatePdfPageContentsFromBuildPlan(createBu
 assert(sheetContents[1].includes('Sheet 2 of 2 / Print at 100% scale'));
 assert(!sheetContents[1].includes('mm holes'), 'a prop-only sheet does not imply nonexistent drilling');
 assert(sheetContents.every(content => !content.includes('character-sheet-page-count') && !content.includes('fnv1a32')), 'physical print headers exclude diagnostic keys and provenance hashes');
-const multiSheetPackage = await createPaintedBlueprintPackage(createFabricationPackage(multiSheetProject), multiSheetProject, { rasterize: async () => rgbaPng });
+const multiSheetPackage = await createPaintedBlueprintPackage(createFabricationPackage(multiSheetProject), multiSheetProject, { rasterize: async () => rgbaPixels });
 const multiSheetPdf = await PDFDocument.load(pdfBytes(multiSheetPackage.customPartsPdf));
 assert.equal(JSON.parse((await PDFDocument.load(pdfBytes(multiSheetPackage.buildPacketPdf!))).getSubject()!).sourceProjectFingerprint,
     projectContentFingerprint(multiSheetProject), 'the combined PDF retains captured-source provenance in metadata');

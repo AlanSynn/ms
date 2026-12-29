@@ -1,6 +1,6 @@
 import { solveChainTargets } from './motionSolver';
-import { BodyPartLayer, MechanismConfig, MechanismOutputBinding, Point, ProjectMotionPath, ProjectState, SceneObject, StandardJoint, StandardSkeleton } from '../types';
-import { calculateLinkage, mechanismTracePointForState } from './kinematics';
+import { BodyPartLayer, JointState, MechanismConfig, MechanismOutputBinding, Point, ProjectMotionPath, ProjectState, SceneObject, StandardJoint, StandardSkeleton } from '../types';
+import { linkageSolver, mechanismTracePointForState } from './kinematics';
 import { partWithAnimatedSegment, partWithTranslatedAnchor, propagateSolvedChainUpdates } from './motionPose';
 import {
     mechanismMatchesPathOwner,
@@ -41,13 +41,6 @@ export type MotionPathPreviewRuntime = {
     previewAt: (angle: number) => MotionPreview;
 };
 
-type MotionPreviewCacheEntry = {
-    angle: number;
-    mechanisms: MechanismConfig[];
-    preview: MotionPreview;
-};
-
-const motionPreviewCache = new WeakMap<ProjectState, MotionPreviewCacheEntry[]>();
 const motionPathRuntimeCache = new WeakMap<
     ProjectState,
     WeakMap<ProjectMotionPath, Map<string, MotionPathPreviewRuntime>>
@@ -267,10 +260,8 @@ const visualPartIdsForJoints = (project: ProjectState, targetPartId: string, joi
 
 const withJointUpdates = (skeleton: StandardSkeleton | null | undefined, updates: Record<string, Point>): StandardSkeleton | null => {
     if (!skeleton) return null;
-    const joints = Object.fromEntries(Object.entries(skeleton.joints).map(([id, joint]) => [
-        id,
-        updates[id] ? { ...joint, position: updates[id] } as StandardJoint : joint
-    ]));
+    const joints: Record<string, StandardJoint> = { ...skeleton.joints };
+    for (const [id, position] of Object.entries(updates)) if (joints[id]) joints[id] = { ...joints[id], position };
     return { ...skeleton, joints };
 };
 
@@ -359,21 +350,46 @@ export const motionPathReadiness = (project: ProjectState, path: ProjectMotionPa
 const firstChildJointId = (skeleton: StandardSkeleton | null | undefined, jointId: string) =>
     (skeleton?.hierarchy[jointId] ?? []).find(id => Boolean(skeleton?.joints[id]));
 
+/** What follows the target of a part. It is the same wherever the target is. */
+type PreparedMotionTarget = {
+    partId: string;
+    chain: string[];
+    locked: boolean;
+    affectedPartIds: string[];
+};
+
+const prepareMotionTarget = (
+    project: ProjectState,
+    targetPartId: string | undefined,
+    targetJointId: string | undefined,
+    rootJointId: string | undefined,
+    skeleton = project.skeleton,
+): PreparedMotionTarget | undefined => {
+    const part = targetPartId ? project.parts[targetPartId] : undefined;
+    if (!part || !skeleton) return undefined;
+    const descriptor = describeMotionChain(project, targetPartId, targetJointId, { rootJointId });
+    if (!descriptor.rootJointId || descriptor.kind === 'invalid') return undefined;
+    return {
+        partId: part.id,
+        chain: descriptor.jointIds,
+        locked: motionMovingJointIds(skeleton, descriptor.jointIds).some(id => skeleton.joints[id]?.locked),
+        affectedPartIds: visualPartIdsForJoints(project, part.id, descendantJoints(skeleton, descriptor.rootJointId)),
+    };
+};
+
 /** Both cached Path playback and mechanism output use the same pose application. */
 const applyMotionTargetPose = (
     project: ProjectState,
-    targetPartId: string,
+    prepared: PreparedMotionTarget,
     skeleton: StandardSkeleton,
-    chain: string[],
     target: Point,
     existing: MotionPreview,
-    affectedPartIds: string[],
-    warningId = targetPartId,
+    warningId = prepared.partId,
 ): MotionPreview => {
+    const { chain } = prepared;
     const rootJointId = chain[0], targetJointId = chain.at(-1);
     if (!rootJointId || !targetJointId) return existing;
-    const moving = motionMovingJointIds(skeleton, chain);
-    if (moving.some(id => skeleton.joints[id]?.locked)) return {
+    if (prepared.locked) return {
         ...existing,
         warnings: { ...existing.warnings, [warningId]: ['Unlock moving joints'] },
     };
@@ -383,7 +399,7 @@ const applyMotionTargetPose = (
     const nextSkeleton = withJointUpdates(skeleton, updates)!;
     const parts = { ...existing.parts };
     const rest = project.skeleton ?? skeleton;
-    affectedPartIds.forEach(id => {
+    prepared.affectedPartIds.forEach(id => {
         const part = project.parts[id];
         const anchor = nextSkeleton.joints[part.anchorJointId]?.position;
         parts[id] = chain.length === 1 && anchor
@@ -409,13 +425,9 @@ export const motionPreviewForTarget = (
     existing: MotionPreview = { parts: {}, sceneObjects: {}, skeleton: project.skeleton },
     options: { pinTarget?: boolean; rootJointId?: string } = {}
 ): MotionPreview => {
-    const targetPart = targetPartId ? project.parts[targetPartId] : undefined;
     const skeleton = existing.skeleton ?? project.skeleton;
-    if (!targetPart || !skeleton) return existing;
-    const descriptor = describeMotionChain(project, targetPartId, targetJointId, options);
-    if (!descriptor.rootJointId || descriptor.kind === 'invalid') return existing;
-    const affected = visualPartIdsForJoints(project, targetPart.id, descendantJoints(skeleton, descriptor.rootJointId));
-    return applyMotionTargetPose(project, targetPart.id, skeleton, descriptor.jointIds, target, existing, affected);
+    const prepared = prepareMotionTarget(project, targetPartId, targetJointId, options.rootJointId, skeleton);
+    return prepared && skeleton ? applyMotionTargetPose(project, prepared, skeleton, target, existing) : existing;
 };
 
 export const motionPreviewForSceneObject = (
@@ -443,14 +455,6 @@ export const motionPreviewForSceneObject = (
     };
 };
 
-type PreparedMotionPathTarget = {
-    skeleton: StandardSkeleton;
-    targetJointId: string;
-    rootJointId: string;
-    chain: string[];
-    affectedPartIds: string[];
-};
-
 export const createMotionPathPreviewRuntime = (
     project: ProjectState,
     path: ProjectMotionPath,
@@ -471,26 +475,9 @@ export const createMotionPathPreviewRuntime = (
     if (cached) return cached;
 
     const pointAt = pathSamplerFor(path);
-    const targetPart = path.partId ? project.parts[path.partId] : undefined;
     const skeleton = project.skeleton;
-    let prepared: PreparedMotionPathTarget | undefined;
-    if (!path.sceneObjectId && targetPart && skeleton) {
-        const descriptor = describeMotionChain(project, path.partId, targetJointId ?? path.targetAnchorJointId, { rootJointId: path.chainRootJointId });
-        const resolvedTargetJointId = descriptor.targetJointId ?? targetPart.anchorJointId;
-        const rootJointId = descriptor.rootJointId ?? targetPart.anchorJointId;
-        const rootJoint = skeleton.joints[rootJointId];
-        const targetJoint = skeleton.joints[resolvedTargetJointId];
-        if (rootJoint && targetJoint && descriptor.kind !== 'invalid') {
-            const rootDescendantSet = descendantJoints(skeleton, rootJointId);
-            prepared = {
-                skeleton,
-                targetJointId: resolvedTargetJointId,
-                rootJointId,
-                chain: descriptor.jointIds,
-                affectedPartIds: visualPartIdsForJoints(project, targetPart.id, rootDescendantSet),
-            };
-        }
-    }
+    const prepared = path.sceneObjectId ? undefined
+        : prepareMotionTarget(project, path.partId, targetJointId ?? path.targetAnchorJointId, path.chainRootJointId);
 
     const runtime: MotionPathPreviewRuntime = {
         pointAt,
@@ -504,7 +491,7 @@ export const createMotionPathPreviewRuntime = (
                     { parts: {}, sceneObjects: {}, skeleton: project.skeleton },
                 );
             }
-            if (!prepared || !targetPart) {
+            if (!prepared || !skeleton) {
                 const fallbackTargetJointId = targetJointId
                     ?? preferredMotionJointId(
                         project,
@@ -522,11 +509,7 @@ export const createMotionPathPreviewRuntime = (
                 );
             }
 
-            return applyMotionTargetPose(
-                project, targetPart.id, prepared.skeleton, prepared.chain, target,
-                { parts: {}, sceneObjects: {}, skeleton: prepared.skeleton },
-                prepared.affectedPartIds, path.id,
-            );
+            return applyMotionTargetPose(project, prepared, skeleton, target, { parts: {}, sceneObjects: {}, skeleton }, path.id);
         },
     };
 
@@ -683,66 +666,91 @@ export const mechanismBindingWarnings = (project: ProjectState, mechanisms: Mech
     return warnings;
 };
 
-export const motionPreviewForProject = (project: ProjectState, mechanisms: MechanismConfig[], angle: number): MotionPreview => {
-    const cached = motionPreviewCache.get(project)?.find(
-        (entry) => entry.angle === angle && sameMechanismSet(entry.mechanisms, mechanisms),
-    );
-    if (cached) return cached.preview;
+type MechanismDrive = {
+    binding: MechanismOutputBinding;
+    /** Earlier outputs that hold the same joints or object: this one moves only while none of them does. */
+    rivals: MechanismDrive[];
+    partId?: string;
+    poseAt?: (target: Point, existing: MotionPreview) => MotionPreview;
+};
 
-    const warnings = mechanismBindingWarnings(project, mechanisms);
-    const drivenTargets: MechanismOutputBinding[] = [];
-    let preview: MotionPreview = { parts: {}, sceneObjects: {}, skeleton: project.skeleton, warnings };
+type MechanismMotion = {
+    mechanisms: MechanismConfig[];
+    previewAt: (angle: number) => MotionPreview;
+};
+
+/** Finds out once what these mechanisms drive; `previewAt` then only moves it. */
+const createMechanismMotion = (project: ProjectState, mechanisms: MechanismConfig[]): MechanismMotion => {
+    const bindingWarnings = mechanismBindingWarnings(project, mechanisms);
+    const drives: MechanismDrive[] = [];
     // A rejected authored-path fit still has a real mechanism output. Keep the
     // fabrication/export blocker, but preview that physical output so Design
     // never disconnects a valid target binding from the moving mechanism.
-    mechanisms.filter(m => m.visible && m.enabled !== false).forEach(m => {
-        resolvedMechanismOutputBindings(project, m).filter(binding => binding.enabled !== false).forEach(binding => {
-        if (drivenTargets.some(prior => mechanismBindingsConflict(project, prior, binding))) return;
-        if (binding.targetSceneObjectId) {
-            const object = project.sceneObjects[binding.targetSceneObjectId];
-            if (!object) return;
-            const state = calculateLinkage(m, angle);
-            if (!state.isValid) {
-                warnings[m.id] = [...(warnings[m.id] ?? []), 'Current mechanism angle is outside the valid motion range.'];
+    const movers = mechanisms.filter(m => m.visible && m.enabled !== false).map(mechanism => {
+        const first = drives.length;
+        resolvedMechanismOutputBindings(project, mechanism).filter(binding => binding.enabled !== false).forEach(binding => {
+            const rivals = drives.filter(prior => mechanismBindingsConflict(project, prior.binding, binding));
+            const { targetSceneObjectId, targetPartId } = binding;
+            if (targetSceneObjectId) {
+                if (!project.sceneObjects[targetSceneObjectId]) return;
+                drives.push({ binding, rivals, poseAt: (target, existing) => motionPreviewForSceneObject(project, targetSceneObjectId, target, existing) });
                 return;
             }
-            const physicalTarget = mechanismTracePointForState(
-                m.type,
-                state,
-                binding.outputTraceId ?? binding.fit?.outputTraceId,
-            );
-            drivenTargets.push(binding);
-            preview = motionPreviewForSceneObject(project, binding.targetSceneObjectId, physicalTarget, preview);
-            return;
-        }
-        if (!binding.targetPartId || !project.parts[binding.targetPartId]) return;
-        const state = calculateLinkage(m, angle);
-        if (!state.isValid) {
-            warnings[m.id] = [...(warnings[m.id] ?? []), 'Current mechanism angle is outside the valid motion range.'];
-            return;
-        }
-        const physicalTarget = mechanismTracePointForState(
-            m.type,
-            state,
-            binding.outputTraceId ?? binding.fit?.outputTraceId,
-        );
-        const path = project.paths[binding.pathId];
-        const targetJointId = preferredMotionJointId(project, binding.targetPartId, binding.targetAnchorJointId ?? path?.targetAnchorJointId);
-        const rootOptions = motionChainRootJointIds(project, binding.targetPartId, targetJointId);
-        const rootJointId = path?.chainRootJointId ?? rootOptions[0];
-        if (binding.targetAnchorJointId && !motionAnchorJointIds(project, binding.targetPartId).includes(binding.targetAnchorJointId)) return;
-        drivenTargets.push(binding);
-        preview = motionPreviewForTarget(project, binding.targetPartId, targetJointId, physicalTarget, preview, { rootJointId });
-        const poseWarning = preview.warnings?.[binding.targetPartId];
-        if (poseWarning?.length) warnings[m.id] = [...new Set([...(warnings[m.id] ?? []), ...poseWarning])];
+            if (!targetPartId || !project.parts[targetPartId]) return;
+            const path = project.paths[binding.pathId];
+            const targetJointId = preferredMotionJointId(project, targetPartId, binding.targetAnchorJointId ?? path?.targetAnchorJointId);
+            const rootJointId = path?.chainRootJointId ?? motionChainRootJointIds(project, targetPartId, targetJointId)[0];
+            const reachable = !binding.targetAnchorJointId || motionAnchorJointIds(project, targetPartId).includes(binding.targetAnchorJointId);
+            const prepared = prepareMotionTarget(project, targetPartId, targetJointId, rootJointId);
+            drives.push({
+                binding, rivals, partId: targetPartId,
+                poseAt: reachable ? (target, existing) => prepared && existing.skeleton
+                    ? applyMotionTargetPose(project, prepared, existing.skeleton, target, existing) : existing : undefined,
+            });
         });
+        return { mechanism, stateAt: linkageSolver(mechanism), drives: drives.slice(first) };
     });
-    const result = { ...preview, warnings };
-    const entries = motionPreviewCache.get(project) ?? [];
-    entries.push({ angle, mechanisms: [...mechanisms], preview: result });
-    if (entries.length > 8) entries.splice(0, entries.length - 8);
-    motionPreviewCache.set(project, entries);
-    return result;
+
+    let last: { angle: number; preview: MotionPreview } | undefined;
+    const previewAt = (angle: number): MotionPreview => {
+        if (last?.angle === angle) return last.preview;
+        const warnings = { ...bindingWarnings };
+        const moving = new Set<MechanismDrive>();
+        let preview: MotionPreview = { parts: {}, sceneObjects: {}, skeleton: project.skeleton, warnings };
+        for (const { mechanism: { id, type }, stateAt, drives: outputs } of movers) {
+            let state: JointState | undefined;
+            for (const drive of outputs) {
+                if (drive.rivals.some(rival => moving.has(rival))) continue;
+                state ??= stateAt(angle);
+                if (!state.isValid) {
+                    warnings[id] = [...(warnings[id] ?? []), 'Current mechanism angle is outside the valid motion range.'];
+                    continue;
+                }
+                if (!drive.poseAt) continue;
+                moving.add(drive);
+                const { binding } = drive;
+                const physicalTarget = mechanismTracePointForState(type, state, binding.outputTraceId ?? binding.fit?.outputTraceId);
+                preview = drive.poseAt(physicalTarget, preview);
+                const poseWarning = drive.partId ? preview.warnings?.[drive.partId] : undefined;
+                if (poseWarning?.length) warnings[id] = [...new Set([...(warnings[id] ?? []), ...poseWarning])];
+            }
+        }
+        last = { angle, preview: { ...preview, warnings } };
+        return last.preview;
+    };
+    return { mechanisms, previewAt };
+};
+
+const mechanismMotionCache = new WeakMap<ProjectState, MechanismMotion[]>();
+
+export const motionPreviewForProject = (project: ProjectState, mechanisms: MechanismConfig[], angle: number): MotionPreview => {
+    const motions = mechanismMotionCache.get(project) ?? [];
+    let motion = motions.find(candidate => sameMechanismSet(candidate.mechanisms, mechanisms));
+    if (!motion) {
+        motion = createMechanismMotion(project, [...mechanisms]);
+        mechanismMotionCache.set(project, [...motions, motion].slice(-8));
+    }
+    return motion.previewAt(angle);
 };
 
 export const animatedPartsForProject = (project: ProjectState, mechanisms: MechanismConfig[], angle: number): Record<string, BodyPartLayer> => {

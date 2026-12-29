@@ -1,24 +1,16 @@
-/** UTF-8 byte count without allocating a second TextEncoder-sized buffer. */
+const PIECE_LENGTH = 16_384;
+const encoder = new TextEncoder();
+
+/** UTF-8 byte count without allocating a copy of the text: it is encoded piece by piece into one small buffer. */
 export const autosaveByteLength = (value: string) => {
+  const buffer = new Uint8Array(PIECE_LENGTH * 3);
   let bytes = 0;
-  for (let index = 0; index < value.length; index += 1) {
-    const code = value.charCodeAt(index);
-    if (code < 0x80) {
-      bytes += 1;
-    } else if (code < 0x800) {
-      bytes += 2;
-    } else if (
-      code >= 0xd800 &&
-      code <= 0xdbff &&
-      index + 1 < value.length &&
-      value.charCodeAt(index + 1) >= 0xdc00 &&
-      value.charCodeAt(index + 1) <= 0xdfff
-    ) {
-      bytes += 4;
-      index += 1;
-    } else {
-      bytes += 3;
-    }
+  for (let start = 0; start < value.length;) {
+    let end = Math.min(value.length, start + PIECE_LENGTH);
+    // A character of two code units stays in one piece.
+    if (end < value.length && (value.charCodeAt(end - 1) & 0xfc00) === 0xd800) end -= 1;
+    bytes += encoder.encodeInto(value.slice(start, end), buffer).written;
+    start = end;
   }
   return bytes;
 };

@@ -8,12 +8,12 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 1280, height: 720
     const notes = page.getByTestId('support-whatsNew');
     await expect(notes).toBeVisible();
     await expect(notes.getByRole('heading', { name: 'Paint your character', exact: true })).toBeVisible();
-    const images = notes.locator('img[src*="paint-character"], img[src*="draw-object"]');
-    await expect(images).toHaveCount(2);
-    for (let index = 0; index < 2; index += 1) {
-      const image = images.nth(index);
-      await image.scrollIntoViewIfNeeded();
-      await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(200);
+    const pictures = [['Paint your character', 'paint-character'], ['Draw your own prop', 'draw-object']];
+    for (const [index, [title, file]] of pictures.entries()) {
+      const image = notes.locator('article').filter({ has: page.getByRole('heading', { name: title, exact: true }) }).getByRole('img');
+      await image.scrollIntoViewIfNeeded(); // The picture is asked for when its place comes near.
+      await expect(image).toHaveAttribute('src', new RegExp(file));
+      await expect.poll(() => image.evaluate(element => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(200);
       await expect(image).toBeInViewport();
       const bounds = (await image.boundingBox())!;
       expect(bounds.height).toBeLessThanOrEqual(161);

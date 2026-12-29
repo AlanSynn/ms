@@ -4,8 +4,14 @@
     "experimentalDecorators": true,
     "useDefineForClassFields": false,
     "module": "ESNext",
+    // ES2020 is what the oldest browsers know (vite.config.ts), and runtime/olderBrowserCalls.ts adds the rest.
     "lib": [
-      "ES2022",
+      "ES2020",
+      "ES2021.String",
+      "ES2022.Array",
+      "ES2022.Error",
+      "ES2022.Object",
+      "ES2022.String",
       "DOM",
       "DOM.Iterable"
     ],

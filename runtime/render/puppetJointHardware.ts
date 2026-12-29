@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 import type { Point } from '../../types';
 import { HINGE_COLORS } from '../../utils/sceneColors';
+import { colorInPuppetLight } from './puppetMaterials';
 
 type PuppetJointPose = {
   id: string;
@@ -38,15 +39,23 @@ const pinRotation = new THREE.Quaternion().setFromAxisAngle(
 const washerRotation = new THREE.Quaternion();
 
 /** The yellow hinge core: a short cylinder whose round face looks at the 2.5D camera. */
-export const createHingeCoreGeometry = () => new THREE.CylinderGeometry(
-  HINGE_DIMENSIONS.coreRadius,
-  HINGE_DIMENSIONS.coreRadius,
-  HINGE_DIMENSIONS.coreDepth,
-  32,
-);
+export const createHingeCoreGeometry = () => {
+  const geometry = new THREE.CylinderGeometry(
+    HINGE_DIMENSIONS.coreRadius,
+    HINGE_DIMENSIONS.coreRadius,
+    HINGE_DIMENSIONS.coreDepth,
+    32,
+  );
+  geometry.deleteAttribute('normal');
+  geometry.deleteAttribute('uv');
+  const { r, g, b } = new THREE.Color(HINGE_COLORS.core);
+  const colors = Array.from({ length: geometry.getAttribute('position').count }, () => [r, g, b]).flat();
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  return geometry;
+};
 
 /** The ink ring and white halo around the core, as one flat vertex-colored annulus. */
-export const createHingeRingGeometry = (segments = 48) => {
+export const createHingeRingGeometry = (segments = 32) => {
   const positions: number[] = [];
   const colors: number[] = [];
   const indices: number[] = [];
@@ -248,30 +257,32 @@ export const puppetJointIdForInstance = (
   return typeof jointId === 'string' ? jointId : undefined;
 };
 
-export const createPuppetCutHoleRingInstances = ({
-  partId,
-  holes,
-  viewScale,
-  z,
-  geometry,
-  material,
-}: {
-  partId: string;
-  holes: readonly Point[];
-  viewScale: number;
-  z: number;
-  geometry: THREE.BufferGeometry;
-  material: THREE.Material;
-}) => {
-  const rings = new THREE.InstancedMesh(geometry, material, holes.length);
-  rings.name = `cut-hole-rings-${partId}-instanced`;
-  rings.userData.partId = partId;
-  rings.instanceMatrix.setUsage(THREE.StaticDrawUsage);
-  const matrix = new THREE.Matrix4();
-  holes.forEach((hole, instanceIndex) => {
-    matrix.makeTranslation(hole.x / viewScale, hole.y / viewScale, z);
-    rings.setMatrixAt(instanceIndex, matrix);
-  });
-  rings.instanceMatrix.needsUpdate = true;
-  return rings;
+/**
+ * The white ring that marks a cut hole, `tube` thick around `radius`. A ring never turns on screen even when its part
+ * does, so its light can be part of its vertex colors.
+ */
+export const createCutRingGeometry = (radius: number, tube: number, segments = 20) => {
+  const paper = new THREE.Color('#f8fafc');
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+  // The outer rim, the crest and the inner rim. The underside faces the plate, and a character has 50 to 100 rings.
+  for (const [out, height] of [[1, 0], [0, 1], [-1, 0]]) {
+    for (let index = 0; index <= segments; index += 1) {
+      const angle = (index / segments) * Math.PI * 2;
+      const normal = new THREE.Vector3(Math.cos(angle) * out, Math.sin(angle) * out, height);
+      positions.push(Math.cos(angle) * (radius + tube * out), Math.sin(angle) * (radius + tube * out), tube * height);
+      colors.push(...colorInPuppetLight(paper, normal).toArray());
+    }
+  }
+  for (let from = 0; from < 2 * (segments + 1); from += 1) {
+    if (from % (segments + 1) === segments) continue;
+    const to = from + segments + 1;
+    indices.push(from, from + 1, to, from + 1, to + 1, to);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(indices);
+  return geometry;
 };

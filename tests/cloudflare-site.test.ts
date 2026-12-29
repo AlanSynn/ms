@@ -38,6 +38,11 @@ for (const route of ['/version.json', '/app/version.json']) {
   assert.ok(headers.includes(`${route}\n  Cache-Control: no-store`), `${route} is never cached`);
 }
 assert.ok(headers.includes('/app/assets/*\n  Cache-Control: public, max-age=31536000, immutable'), 'hashed app assets are immutable');
+for (const site of ['cloudflare', 'class']) {
+  const rules = readFileSync(`deploy/${site}/headers`, 'utf8');
+  assert.ok(rules.includes('/app/release-notes/*\n  Cache-Control: public, max-age=31536000, immutable\n'), 'a published picture of What\'s new never changes');
+  assert.ok(rules.includes('/app/fonts/*\n  Cache-Control: public, max-age=2592000\n'), 'the font stays for a month');
+}
 assert.ok(!/^\/landing/m.test(headers), 'unhashed landing images and downloads keep revalidating');
 const build = readFileSync('scripts/build-cloudflare-site.mjs', 'utf8');
 assert.match(build, /assertStaticSiteConfig\(JSON\.parse/, 'native build checks the same dedicated static target');

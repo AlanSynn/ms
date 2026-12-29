@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { afterStartupAnnouncement, GETTING_STARTED_SESSION_KEY, initialStartupStep, startupLessonFromSearch } from '../utils/startupFlow';
 import { createReleaseReadState, RELEASE_READ_KEY } from '../utils/releaseReadState';
+import { backupTimeLabel } from '../components/shell/BrowserRecoveryAction';
 
 const data = new Map<string, string>();
 const storage = { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => { data.set(key, value); } };
@@ -32,17 +33,25 @@ assert.match(controller, /startupLessonFromSearch\(window\.location\.search, ENA
 assert.match(controller, /if \(decision\.isAuthorized\(\)\) settle\(\);[\s\S]*?else if \(backup && projectHoldsWork\(backup\.project\)\) \{\s*setOfferedLesson\([\s\S]*?\} else void openClassroomLesson\(linkedLesson\)\.finally\(settle\);/,
   'a link never replaces a chosen project or hides a browser backup');
 
+// The recovery button writes its time by hand, in the words of the browsers' en-US format.
+assert.deepEqual(
+  [new Date(2026, 11, 27, 9, 56), new Date(2026, 4, 1, 0, 5), new Date(2026, 8, 30, 12, 0), new Date(2026, 1, 3, 23, 9)].map(backupTimeLabel),
+  ['Dec 27, 9:56 AM', 'May 1, 12:05 AM', 'Sep 30, 12:00 PM', 'Feb 3, 11:09 PM'],
+);
+
 const startupHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const head = startupHtml.match(/<head>([\s\S]*?)<\/head>/)?.[1] ?? '';
 const icons = [...head.matchAll(/<link\b[^>]*>/g)].filter(([tag]) => /\brel=["']icon["']/.test(tag));
 assert.equal(icons.length, 1, 'startup HTML declares the MotionCraft browser icon');
 const iconAttributes = Object.fromEntries([...icons[0][0].matchAll(/([\w-]+)=["']([^"']*)["']/g)]
   .map(([, name, value]) => [name, value]));
-assert.equal(iconAttributes.href, 'src-tauri/icons/icon.png', 'favicon reuses the existing logo through Vite asset rewriting for web and Tauri bases');
+assert.equal(iconAttributes.href, 'resources/icons/web-icon.png', 'favicon reuses the loader\'s logo through Vite asset rewriting for web and Tauri bases');
+assert(startupHtml.includes(`<img class="boot-logo" src="${iconAttributes.href}"`), 'one file for the loader and the favicon');
 assert.equal(iconAttributes.type, 'image/png');
 assert.equal(iconAttributes.sizes, '256x256');
 const icon = readFileSync(new URL(`../${iconAttributes.href}`, import.meta.url));
 assert.deepEqual([...icon.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10], 'favicon source is a genuine PNG');
 assert.equal(icon.readUInt32BE(16), 256, 'declared favicon width agrees with the retained asset');
 assert.equal(icon.readUInt32BE(20), 256, 'declared favicon height agrees with the retained asset');
+assert(icon.length < 10_000, 'the first picture of the page stays small: a third of a second at 256 kbit/s');
 console.log('Startup transition and preference isolation contracts passed.');

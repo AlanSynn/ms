@@ -69,6 +69,14 @@ const parseDataUrl = (url: string, label: string): ParsedDataUrl => {
 
 const compactBase64 = (payload: string) => payload.replace(/\s/g, "");
 
+const bytesOf = (binary: string, length: number) => {
+  const bytes = new Uint8Array(Math.min(binary.length, length));
+  for (let index = 0; index < bytes.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return bytes;
+};
+
 const decodeBase64Prefix = (
   payload: string,
   maximumBytes: number,
@@ -80,17 +88,19 @@ const decodeBase64Prefix = (
     Math.ceil(maximumBytes / 3) * 4,
   );
   const completeCharacters = requestedCharacters - (requestedCharacters % 4);
-  const prefix = compact.slice(0, completeCharacters);
   try {
-    const binary = atob(prefix);
-    const bytes = new Uint8Array(Math.min(binary.length, maximumBytes));
-    for (let index = 0; index < bytes.length; index += 1) {
-      bytes[index] = binary.charCodeAt(index);
-    }
-    return bytes;
+    return atob(compact.slice(0, completeCharacters));
   } catch {
     throw new Error(`${label} is not a readable embedded image.`);
   }
+};
+
+/** A picture says its size in its first bytes; only a photo with much data about itself says it later. */
+const base64ImageDimensions = (source: ParsedDataUrl, label: string) => {
+  const { headerBytes } = PROJECT_RASTER_IMPORT_LIMITS;
+  const binary = decodeBase64Prefix(source.payload, headerBytes, label);
+  return rasterImageDimensions(bytesOf(binary, 4 * KIBIBYTE), source.mimeType)
+    ?? rasterImageDimensions(bytesOf(binary, headerBytes), source.mimeType);
 };
 
 const decodePercentEncodedPrefix = (
@@ -128,11 +138,8 @@ const decodeSvgText = (source: ParsedDataUrl, label: string) => {
       if (byteLength > PROJECT_RASTER_IMPORT_LIMITS.svgBytes) {
         throw new Error(`${label} SVG is larger than the 512 KB classroom limit.`);
       }
-      const bytes = decodeBase64Prefix(
-        compact,
-        PROJECT_RASTER_IMPORT_LIMITS.svgBytes + 1,
-        label,
-      );
+      const maximumBytes = PROJECT_RASTER_IMPORT_LIMITS.svgBytes + 1;
+      const bytes = bytesOf(decodeBase64Prefix(compact, maximumBytes, label), maximumBytes);
       return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
     }
     const text = decodeURIComponent(source.payload);
@@ -162,18 +169,13 @@ const dimensionsForReference = (
       `${reference.label} uses an unsupported image format. Use PNG, JPEG, WebP, or local SVG artwork.`,
     );
   }
-  const bytes = source.base64
-    ? decodeBase64Prefix(
+  const dimensions = source.base64
+    ? base64ImageDimensions(source, reference.label)
+    : rasterImageDimensions(decodePercentEncodedPrefix(
         source.payload,
         PROJECT_RASTER_IMPORT_LIMITS.headerBytes,
         reference.label,
-      )
-    : decodePercentEncodedPrefix(
-        source.payload,
-        PROJECT_RASTER_IMPORT_LIMITS.headerBytes,
-        reference.label,
-      );
-  const dimensions = rasterImageDimensions(bytes, source.mimeType);
+      ), source.mimeType);
   if (!dimensions) {
     throw new Error(`${reference.label} image dimensions could not be read safely.`);
   }

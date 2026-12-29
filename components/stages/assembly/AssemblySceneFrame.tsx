@@ -13,6 +13,15 @@ const frameBoardText = (frame: AssemblySceneFrameModel) =>
         : [],
   );
 
+/** The fill is as wide as its track and slides in: a move then needs no new layout of the page. */
+const fillPlace = (progress: number) => `translateX(${(progress - 1) * 100}%)`;
+
+/**
+ * How often playback sends the fill on. It glides there by a transition (index.html): moved by script in every
+ * frame, it makes the browser list the layers of the whole page again each time.
+ */
+const FILL_INTERVAL_MS = 100;
+
 export const AssemblySceneFrame = ({
   frame,
   playbackClock,
@@ -21,21 +30,30 @@ export const AssemblySceneFrame = ({
   playbackClock?: PlaybackClock;
 }) => {
   const rootRef = useRef<HTMLElement>(null);
-  const progressRef = useRef<HTMLDivElement>(null);
-  const progressFillRef = useRef<HTMLSpanElement>(null);
+  const fillRef = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (!playbackClock) return;
-    const update = (phase: number) => {
-      const progress = (((phase / (Math.PI * 2)) % 1) + 1) % 1;
-      const percent = Math.round(progress * 100);
-      rootRef.current?.setAttribute("data-progress", String(percent));
-      progressRef.current?.setAttribute("data-progress", String(percent));
-      if (progressFillRef.current) {
-        progressFillRef.current.style.width = `${percent}%`;
-      }
+    let sentAt = -Infinity;
+    let sentFrom = 0;
+    const sendFill = (playing: boolean) => {
+      const progress = playbackClock.getPhase() / (Math.PI * 2);
+      // It goes on as far as in the last interval, so it arrives together with the step.
+      const next = playing && progress > sentFrom ? Math.min(1, 2 * progress - sentFrom) : progress;
+      sentFrom = progress;
+      rootRef.current?.setAttribute("data-progress", String(Math.round(progress * 100)));
+      if (fillRef.current) fillRef.current.style.transform = fillPlace(next);
     };
-    update(playbackClock.getPhase());
-    return playbackClock.subscribe((clockFrame) => update(clockFrame.phase));
+    const stopFollowing = playbackClock.subscribe(({ elapsedMs, time }) => {
+      const playing = elapsedMs > 0;
+      if (playing && time - sentAt < FILL_INTERVAL_MS) return;
+      sentAt = time;
+      sendFill(playing);
+    });
+    const stopWatching = playbackClock.subscribeRunning(() => sendFill(false));
+    return () => {
+      stopFollowing();
+      stopWatching();
+    };
   }, [playbackClock]);
 
   return <section
@@ -67,17 +85,8 @@ export const AssemblySceneFrame = ({
     </div>
     <p className="assembly-scene-instruction">{frame.instruction}</p>
     {frame.check && <p className="assembly-scene-check">Check: {frame.check}</p>}
-    <div
-      ref={progressRef}
-      className="assembly-visual-progress"
-      data-testid="assembly-visual-progress"
-      data-progress={Math.round(frame.progress * 100)}
-      aria-hidden="true"
-    >
-      <span
-        ref={progressFillRef}
-        style={{ width: `${Math.round(frame.progress * 100)}%` }}
-      />
+    <div className="assembly-visual-progress" data-testid="assembly-visual-progress" aria-hidden="true">
+      <span ref={fillRef} style={{ transform: fillPlace(frame.progress) }} />
     </div>
     {/* The label shares the row with the board and part counts, so the card stays short at 125-150% zoom. */}
     <div className="assembly-scene-meta">

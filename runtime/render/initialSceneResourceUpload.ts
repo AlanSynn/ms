@@ -79,10 +79,27 @@ type ObjectVisibility = {
   readonly frustumCulled: boolean;
 };
 
+const drawnMaterials = (object: THREE.Object3D) => {
+  const material = (object as THREE.Mesh).material;
+  return Array.isArray(material) ? material : material ? [material] : [];
+};
+
+/** Whether part of what the roots hold would not be drawn: hidden itself, in a hidden group, or with a hidden material. */
+const hidesDrawObjects = (roots: readonly THREE.Object3D[]) => roots.some((root) => {
+  let held = 0;
+  let drawn = 0;
+  root.traverse((object) => { held += drawnMaterials(object).length; });
+  root.traverseVisible((object) => {
+    drawn += drawnMaterials(object).filter((material) => material.visible).length;
+  });
+  return drawn < held;
+});
+
 /**
  * Realize every retained draw object in the selected roots before an initial
- * scene reports ready. The one-pixel warm submission cannot flash hidden
- * content; the immediately following canonical submission restores the exact
+ * scene reports ready. Most scenes hide nothing, so their first frame uploads
+ * everything. Otherwise a one-pixel warm submission goes first: it cannot flash
+ * hidden content, and the canonical submission after it restores the exact
  * visible scene while retaining the uploaded buffers, VAOs, and textures.
  */
 export const realizeInitialSceneResources = ({
@@ -99,6 +116,7 @@ export const realizeInitialSceneResources = ({
   const objects: ObjectVisibility[] = [];
   const materials = new Map<THREE.Material, boolean>();
   const visited = new Set<THREE.Object3D>();
+  const warm = hidesDrawObjects(roots);
 
   roots.forEach((root) => {
     root.traverse((object) => {
@@ -111,13 +129,7 @@ export const realizeInitialSceneResources = ({
       });
       object.visible = true;
       object.frustumCulled = false;
-      const material = (object as THREE.Mesh).material;
-      const objectMaterials = Array.isArray(material)
-        ? material
-        : material
-          ? [material]
-          : [];
-      objectMaterials.forEach((candidate) => {
+      drawnMaterials(object).forEach((candidate) => {
         if (!materials.has(candidate)) materials.set(candidate, candidate.visible);
         candidate.visible = true;
       });
@@ -125,8 +137,10 @@ export const realizeInitialSceneResources = ({
   });
 
   try {
-    renderer.setScissorTest(true);
-    renderer.setScissor(0, 0, 1, 1);
+    if (warm) {
+      renderer.setScissorTest(true);
+      renderer.setScissor(0, 0, 1, 1);
+    }
     submit();
   } finally {
     objects.forEach(({ object, visible, frustumCulled }) => {
@@ -136,9 +150,11 @@ export const realizeInitialSceneResources = ({
     materials.forEach((visible, material) => {
       material.visible = visible;
     });
-    renderer.setScissor(previousScissor);
-    renderer.setScissorTest(previousScissorTest);
+    if (warm) {
+      renderer.setScissor(previousScissor);
+      renderer.setScissorTest(previousScissorTest);
+    }
   }
 
-  submit();
+  if (warm) submit();
 };

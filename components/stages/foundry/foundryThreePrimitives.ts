@@ -41,6 +41,42 @@ export const disposeFoundryThreeObject = (object: THREE.Object3D) =>
     },
   });
 
+/** One geometry out of several placed ones, so that parts which move together are drawn together. */
+const placedGeometry = (
+  parts: ReadonlyArray<{ unit: THREE.BufferGeometry; places: readonly THREE.Matrix4[] }>,
+) => {
+  const vertices = parts.reduce((sum, { unit, places }) => sum + unit.getAttribute("position").count * places.length, 0);
+  const corners = parts.reduce((sum, { unit, places }) => sum + unit.index!.count * places.length, 0);
+  const positions = new Float32Array(vertices * 3);
+  const normals = new Float32Array(vertices * 3);
+  const indices = new Uint16Array(corners);
+  let vertex = 0;
+  let corner = 0;
+  parts.forEach(({ unit, places }) => {
+    const { array: position, count } = unit.getAttribute("position");
+    const normal = unit.getAttribute("normal").array;
+    const index = unit.index!.array;
+    places.forEach(({ elements: m }) => {
+      for (let i = 0; i < index.length; i += 1) indices[corner + i] = index[i] + vertex;
+      corner += index.length;
+      for (let i = 0; i < count; i += 1, vertex += 1) {
+        for (let axis = 0; axis < 3; axis += 1) {
+          positions[vertex * 3 + axis] = m[axis] * position[i * 3] + m[4 + axis] * position[i * 3 + 1] +
+            m[8 + axis] * position[i * 3 + 2] + m[12 + axis];
+          normals[vertex * 3 + axis] = m[axis] * normal[i * 3] + m[4 + axis] * normal[i * 3 + 1] +
+            m[8 + axis] * normal[i * 3 + 2];
+        }
+      }
+    });
+    unit.dispose();
+  });
+  const placed = new THREE.BufferGeometry();
+  placed.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  placed.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
+  placed.setIndex(new THREE.BufferAttribute(indices, 1));
+  return placed;
+};
+
 type FoundryThreePrimitiveFactoryOptions = {
   geometryCache: Map<string, THREE.BufferGeometry>;
   materialCache: Map<string, THREE.Material>;
@@ -88,30 +124,22 @@ export const createFoundryThreePrimitiveFactory = ({
     key: string,
     create: () => T,
   ): T => cachedThreeResource(materialCache, key, create, FOUNDRY_CACHE_MARKER);
-  const materialForLayer = (
-    colorValue: string,
-    roughness = 0.66,
-    metalness = 0.03,
-  ) =>
+  // Card is matt, so its light is diffuse only: the physically based material looks the same here and
+  // costs a weak GPU several times as much per pixel and per compiled program.
+  const materialForLayer = (colorValue: string) =>
     cachedMaterial(
-      `standard:${colorValue}:${roughness.toFixed(2)}:${metalness.toFixed(2)}:${rigOpacity.toFixed(3)}`,
+      `matt:${colorValue}:${rigOpacity.toFixed(3)}`,
       () =>
-        new THREE.MeshStandardMaterial({
+        new THREE.MeshLambertMaterial({
           color: colorValue,
-          roughness,
-          metalness,
           transparent: rigOpacity < 0.995,
           opacity: rigOpacity,
         }),
     );
   const material = {
-    base: materialForLayer(baseColor, 0.82, 0.01),
-    accent: materialForLayer("#60a5fa", 0.45, 0.08),
-    hole: cachedMaterial(
-      "standard:#ffffff:0.25:0.00:1",
-      () => new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.25 }),
-    ),
-    dark: materialForLayer("#334155", 0.62, 0.03),
+    base: materialForLayer(baseColor),
+    accent: materialForLayer("#60a5fa"),
+    dark: materialForLayer("#334155"),
     edge: edgeGeometryEnabled
       ? cachedMaterial(
           "edge:#334155:0.72",
@@ -153,15 +181,10 @@ export const createFoundryThreePrimitiveFactory = ({
   const spacerOuterR = (FABRICATION_SPACER_SPEC.outerDiameterMm * mmToThree) / 2;
   const spacerInnerR = (FABRICATION_SPACER_SPEC.innerDiameterMm * mmToThree) / 2;
 
-  const markPrimaryMaterial = (object: THREE.Object3D) => {
-    object.userData.foundryPrimaryMaterial = true;
-    return object;
-  };
-  const updatePrimaryMaterial = (object: THREE.Object3D, mat: THREE.Material) => {
-    object.traverse((child) => {
-      if (child.userData.foundryPrimaryMaterial)
-        (child as THREE.Mesh).material = mat;
-    });
+  // A part group holds the part itself, which takes the layer's color, and then its accents.
+  const updatePrimaryMaterial = (group: THREE.Object3D, mat: THREE.Material) => {
+    (group.children[0] as THREE.Mesh).material = mat;
+    if (group.children[1]) (group.children[1] as THREE.Mesh).material = material.accent;
   };
 
   const addEdges = (mesh: THREE.Mesh, key = mesh.geometry.uuid) => {
@@ -191,16 +214,20 @@ export const createFoundryThreePrimitiveFactory = ({
     shape.quadraticCurveTo(-width / 2, -height / 2, -width / 2 + r, -height / 2);
     return shape;
   };
-  const addHoleRing = (group: THREE.Group, x: number, y: number, z: number) => {
-    const ring = new THREE.Mesh(
+  // All hole rings of a part are one mesh: a link with nine holes is one draw call, not nine.
+  const addHoleRings = (group: THREE.Group, centers: readonly Point[]) => {
+    const rings = new THREE.Mesh(
       cachedGeometry(
-        `hole-ring:${holeR.toFixed(3)}`,
-        () => new THREE.TorusGeometry(holeR * 1.1, 0.025, 6, radialSegments),
+        `hole-rings:${holeR.toFixed(3)}:${centers.map((c) => `${c.x.toFixed(3)},${c.y.toFixed(3)}`).join(";")}`,
+        () => placedGeometry([{
+          unit: new THREE.TorusGeometry(holeR * 1.1, 0.025, 6, radialSegments),
+          places: centers.map((c) => new THREE.Matrix4().makeTranslation(c.x, c.y, 0)),
+        }]),
       ),
       material.accent,
     );
-    ring.position.set(x, y, z + thickness / 2 + 0.025);
-    group.add(ring);
+    rings.position.z = thickness / 2 + 0.025;
+    group.add(rings);
   };
   const addSpacerWasher = (point: Point | undefined, z: number, mat: THREE.Material) => {
     if (!point) return;
@@ -223,7 +250,6 @@ export const createFoundryThreePrimitiveFactory = ({
         }),
         mat,
       );
-      mesh.castShadow = true;
       addEdges(mesh, geometryKey);
       return mesh;
     });
@@ -267,7 +293,18 @@ export const createFoundryThreePrimitiveFactory = ({
       dy = bv.y - av.y,
       len = Math.hypot(dx, dy);
     if (len < 0.05) return;
+    const place = (group: THREE.Object3D) => {
+      updatePrimaryMaterial(group, mat);
+      group.position.set((av.x + bv.x) / 2, (av.y + bv.y) / 2, z);
+      group.rotation.z = Math.atan2(dy, dx);
+    };
     const sceneLength = Math.hypot(b.x - a.x, b.y - a.y);
+    // A rigid link keeps its length while the mechanism turns, so its holes and outline stay too.
+    const rigid = objectPool.reuse("bar", ({ userData }) =>
+      userData.kit === kit && userData.holeCount === holeCount &&
+      userData.simulationScale === simulationScale && userData.topologyDetailKey === topologyDetailKey &&
+      Math.abs(userData.sceneLength - sceneLength) < 1e-6);
+    if (rigid) return place(rigid);
     const sourceSceneLength =
       sceneLength / Math.max(0.001, Math.abs(simulationScale));
     const linkageSpec = fabricationLinkageSpecForSceneLength(
@@ -312,13 +349,10 @@ export const createFoundryThreePrimitiveFactory = ({
           }),
           mat,
         );
-        markPrimaryMaterial(mesh);
         mesh.position.z = -thickness / 2;
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
         addEdges(mesh, geometryKey);
         next.add(mesh);
-        holeXs.forEach((x) => addHoleRing(next, x, 0, 0));
+        addHoleRings(next, holeXs.map((x) => ({ x, y: 0 })));
         return next;
       },
       { reuseOnTopologyMismatch: deferBarTopologyChanges },
@@ -333,9 +367,10 @@ export const createFoundryThreePrimitiveFactory = ({
       1,
       1,
     );
-    updatePrimaryMaterial(group, mat);
-    group.position.set((av.x + bv.x) / 2, (av.y + bv.y) / 2, z);
-    group.rotation.z = Math.atan2(dy, dx);
+    // While a drag defers topology the bar is only stretched, so the next frame has to look again.
+    Object.assign(group.userData, { kit, holeCount, simulationScale, topologyDetailKey,
+      sceneLength: deferBarTopologyChanges ? Number.NaN : sceneLength });
+    place(group);
   };
   const shapeFromPoints = (points: Point[]) => {
     const shape = new THREE.Shape();
@@ -389,17 +424,10 @@ export const createFoundryThreePrimitiveFactory = ({
         ),
         mat,
       );
-      markPrimaryMaterial(mesh);
       mesh.position.z = -thickness / 2;
-      mesh.castShadow = true;
       addEdges(mesh, geometryKey);
       next.add(mesh);
-      const holes = new THREE.Group();
-      addHoleRing(holes, 0, 0, 0);
-      profile.attachmentHoleCenters.forEach((point) =>
-        addHoleRing(holes, point.x, point.y, 0),
-      );
-      next.add(holes);
+      addHoleRings(next, [{ x: 0, y: 0 }, ...profile.attachmentHoleCenters]);
       return next;
     });
     const c = to3(center, z);
@@ -456,16 +484,10 @@ export const createFoundryThreePrimitiveFactory = ({
         ),
         mat,
       );
-      markPrimaryMaterial(mesh);
       mesh.position.z = -thickness / 2;
-      mesh.castShadow = true;
       addEdges(mesh, geometryKey);
       next.add(mesh);
-      const holes = new THREE.Group();
-      profile.mountHoleCenters.forEach((point) =>
-        addHoleRing(holes, point.x, point.y, 0),
-      );
-      next.add(holes);
+      addHoleRings(next, profile.mountHoleCenters);
       return next;
     });
     const c = to3(center, z);
@@ -506,7 +528,6 @@ export const createFoundryThreePrimitiveFactory = ({
         ),
         mat,
       );
-      next.castShadow = true;
       addEdges(next, geometryKey);
       return next;
     });
@@ -544,9 +565,7 @@ export const createFoundryThreePrimitiveFactory = ({
         }),
         mat,
       );
-      markPrimaryMaterial(mesh);
       mesh.position.z = -thickness / 2;
-      mesh.castShadow = true;
       addEdges(mesh, geometryKey);
       next.add(mesh);
       return next;
@@ -572,7 +591,6 @@ export const createFoundryThreePrimitiveFactory = ({
         ),
         mat,
       );
-      markPrimaryMaterial(block);
       addEdges(block, blockKey);
       next.add(block);
       const roller = new THREE.Mesh(
@@ -619,29 +637,19 @@ export const createFoundryThreePrimitiveFactory = ({
     const { object: group } = objectPool.acquire("rack", rackKey, () => {
       const next = new THREE.Group();
       const rack = new THREE.Mesh(
-        cachedGeometry(
-          rackKey,
-          () => new THREE.BoxGeometry(4.6, barW, thickness),
-        ),
+        cachedGeometry(rackKey, () => placedGeometry([
+          { unit: new THREE.BoxGeometry(4.6, barW, thickness), places: [new THREE.Matrix4()] },
+          {
+            unit: new THREE.BoxGeometry(0.22, 0.18, thickness),
+            places: Array.from({ length: 10 }, (_, i) =>
+              new THREE.Matrix4().makeRotationZ(Math.PI / 4)
+                .setPosition(-2.1 + i * 0.46, -barW * 0.65, 0.06)),
+          },
+        ])),
         mat,
       );
-      markPrimaryMaterial(rack);
       addEdges(rack, rackKey);
       next.add(rack);
-      for (let i = 0; i < 10; i++) {
-        const toothKey = `rack-tooth:${thickness.toFixed(3)}`;
-        const tooth = new THREE.Mesh(
-          cachedGeometry(
-            toothKey,
-            () => new THREE.BoxGeometry(0.22, 0.18, thickness),
-          ),
-          mat,
-        );
-        markPrimaryMaterial(tooth);
-        tooth.position.set(-2.1 + i * 0.46, -barW * 0.65, 0.06);
-        tooth.rotation.z = Math.PI / 4;
-        next.add(tooth);
-      }
       return next;
     });
     updatePrimaryMaterial(group, mat);
@@ -693,13 +701,10 @@ export const createFoundryThreePrimitiveFactory = ({
       !created &&
       (line.userData.sourcePoints !== points || line.userData.sourceZ !== z)
     ) {
-      const position = line.geometry.getAttribute("position");
-      points.forEach((point, index) => {
-        const value = to3(point, z);
-        position.setXYZ(index, value.x, value.y, value.z);
-      });
-      position.needsUpdate = true;
-      line.geometry.computeBoundingSphere();
+      // A geometry of its own each time: three gives new line distances a new buffer and frees the old one only with
+      // the geometry that has it.
+      line.geometry.dispose();
+      line.geometry = new THREE.BufferGeometry().setFromPoints(points.map((point) => to3(point, z)));
       line.computeLineDistances();
       line.userData.sourcePoints = points;
       line.userData.sourceZ = z;

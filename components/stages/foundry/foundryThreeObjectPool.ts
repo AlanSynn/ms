@@ -34,6 +34,16 @@ export class FoundryThreeObjectPool {
     this.cursors.clear();
   }
 
+  /** The next object of this kind when it still fits, without working out a topology key. */
+  reuse(kind: string, fits: (object: THREE.Object3D) => boolean) {
+    const index = this.cursors.get(kind) ?? 0;
+    const object = this.slots.get(kind)?.[index]?.object;
+    if (!object || !fits(object)) return undefined;
+    this.cursors.set(kind, index + 1);
+    object.visible = true;
+    return object;
+  }
+
   acquire<T extends THREE.Object3D>(
     kind: string,
     topologyKey: string,

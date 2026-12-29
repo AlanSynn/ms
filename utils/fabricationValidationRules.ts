@@ -162,8 +162,7 @@ export const mechanismBoardPlacementErrors = (
     (issue) => `${mechanism.id}: ${issue.message}`,
 );
 
-/** Every fabrication rule; a kit project's mechanisms also get kitCheck, or one pending blocker while it loads. */
-export const validateForFabricationWith = (project: ProjectState, kitCheck: KitMechanismCheck | undefined) => {
+const checkFabricationRules = (project: ProjectState, kitCheck: KitMechanismCheck | undefined) => {
     const warnings: string[] = [];
     const errors: string[] = [];
     const issues: FabricationIssue[] = [];
@@ -290,3 +289,18 @@ export const validateForFabricationWith = (project: ProjectState, kitCheck: KitM
     return { warnings, errors, issues };
 };
 
+const checkedProjects = new WeakMap<ProjectState, { kitCheck?: KitMechanismCheck; result: ReturnType<typeof checkFabricationRules> }>();
+
+/**
+ * Every fabrication rule; a kit project's mechanisms also get kitCheck, or one pending blocker while it loads.
+ * The status dock and Blueprint ask about the same project state on every render, and it never changes.
+ */
+export const validateForFabricationWith = (project: ProjectState, kitCheck: KitMechanismCheck | undefined) => {
+    const check = project.settings.physicalKit.buildKit ? kitCheck : undefined;
+    let checked = checkedProjects.get(project);
+    if (!checked || checked.kitCheck !== check) {
+        checked = { kitCheck: check, result: checkFabricationRules(project, check) };
+        checkedProjects.set(project, checked);
+    }
+    return checked.result;
+};

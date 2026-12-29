@@ -22,7 +22,7 @@ interface PathCanvasPaneProps {
   motionPaths: ProjectMotionPath[];
   selectedPath?: ProjectMotionPath;
   selectedPoint: number | null;
-  onDrawPoint: (point: Point) => void;
+  onDrawPoint: (point: Point, time: number) => void;
   onDrawEnd: () => void;
   onGestureCancel: () => void;
   onPathPointPick: (pathId: string, pointIndex: number) => void;
@@ -123,11 +123,9 @@ export const PathCanvasPane = ({
       animatedParts={pathPreview?.parts ?? {}}
       animatedSceneObjects={pathPreview?.sceneObjects ?? {}}
       skeleton={pathPreview?.skeleton ?? project.skeleton}
-      mechanisms={[]}
       paths={pathsToRender}
       selectedPathId={selectedPath?.id}
       selectedPathPointIndex={selectedPoint}
-      angle={angle}
       playback={{
         clock: playbackClock,
         sample: playbackSample,

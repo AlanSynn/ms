@@ -8,7 +8,7 @@ import type {
     StandardSkeleton
 } from '../types';
 import { mechanismFeature, type MechanismFeatureIssue } from './mechanismFeatureRegistry';
-import { normalizeGearMeshMechanism } from './mechanismRecommendations';
+import { normalizeGearMeshMechanism } from './mechanismReference';
 import { buildMechanismSceneContract, type MechanismSceneContract } from './mechanismSceneContract';
 import {
     createFoundryMechanismPreviewRuntime,
