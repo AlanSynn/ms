@@ -7,7 +7,13 @@ export const staticImportSpecifiers = (source) => [
   ...source.matchAll(emittedStaticSpecifier),
 ].map((match) => match[2]);
 
-export const collectStaticImportClosure = async (entryFiles) => {
+const emittedLaterSpecifier = /\bimport\(\s*(["'`])(\.\/[^"'`]+)\1/g;
+
+export const laterImportSpecifiers = (source) => [
+  ...source.matchAll(emittedLaterSpecifier),
+].map((match) => match[2]);
+
+export const collectStaticImportClosure = async (entryFiles, { alsoLater = false } = {}) => {
   const pending = [...entryFiles.map((file) => resolve(file))];
   const closure = new Set();
   while (pending.length) {
@@ -16,7 +22,7 @@ export const collectStaticImportClosure = async (entryFiles) => {
     closure.add(file);
     if (!file.endsWith('.js')) continue;
     const source = await readFile(file, 'utf8');
-    for (const specifier of staticImportSpecifiers(source)) {
+    for (const specifier of [...staticImportSpecifiers(source), ...(alsoLater ? laterImportSpecifiers(source) : [])]) {
       const dependency = resolve(dirname(file), specifier);
       if (!closure.has(dependency)) pending.push(dependency);
     }

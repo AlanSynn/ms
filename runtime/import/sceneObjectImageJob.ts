@@ -1,7 +1,7 @@
 import type { Point, ProjectState, SceneObject } from "../../types";
 import { createPortableProjectBlob } from "../persistence/projectDownloadJob";
 import type { Job } from "../workerOrHere";
-import { dataUrl, importedPictureUrl, pictureOnly, pictureOrientation } from "./importedPicture";
+import { dataUrl, importedPictureUrl, pictureOnly, pictureOrientation, storedJpeg } from "./importedPicture";
 import {
   assertLocalSceneObjectSvg,
   fitSceneObjectImageDimensions,
@@ -46,6 +46,25 @@ const readDimensions = async (file: File, mimeType: string) => {
 };
 
 /**
+ * A JPEG decoder can leave out pixels while it reads, in steps of an eighth. A whole photo of 48 megapixels takes 190 MB.
+ * Undefined where the browser has no such decoder (Safari), or for a photo that it does not take.
+ */
+const decodeSmaller = async (file: File, stored: ImageDimensions, scale: number) => {
+  const eighths = Math.ceil(scale * 8);
+  if (eighths > 7 || typeof ImageDecoder === "undefined") return undefined;
+  const decoder = new ImageDecoder({
+    data: await storedJpeg(file),
+    type: "image/jpeg",
+    desiredWidth: Math.ceil(stored.width * eighths / 8),
+    desiredHeight: Math.ceil(stored.height * eighths / 8),
+  });
+  return decoder.decode().then(({ image }) => image, () => undefined).finally(() => decoder.close());
+};
+
+/** Where right and down in the stored picture point once it is upright, for each orientation from 1 to 8. */
+const TURNS = [[1, 0, 0, 1], [-1, 0, 0, 1], [-1, 0, 0, -1], [1, 0, 0, -1], [0, 1, 1, 0], [0, 1, -1, 0], [0, -1, -1, 0], [0, -1, 1, 0]];
+
+/**
  * A phone photo: larger than a project keeps, or stored lying on its side. It is drawn once, upright
  * and at a size that fits, and the drawing has nothing else of the file in it.
  */
@@ -58,12 +77,19 @@ const redrawnPhoto = async (file: File, mimeType: string, stored: ImageDimension
   if (!tooLarge && orientation === 1) return undefined;
   if (pixels > maxDecodedPixels) throw new Error(PHOTO_TOO_LARGE);
   const size = tooLarge ? fitSceneObjectImageDimensions(upright, redrawnEdge) : upright;
-  const image = await createImageBitmap(file, { resizeWidth: size.width, resizeHeight: size.height, resizeQuality: "high" });
+  const smaller = mimeType === "image/jpeg" ? await decodeSmaller(file, stored, size.width / upright.width) : undefined;
+  const image = smaller ?? await createImageBitmap(file, { resizeWidth: size.width, resizeHeight: size.height, resizeQuality: "high" });
   const canvas = new OffscreenCanvas(size.width, size.height);
   try {
-    const context = canvas.getContext("2d");
+    // Drawn once and read once: on the graphics chip that would only be another copy.
+    const context = canvas.getContext("2d", { willReadFrequently: true });
     if (!context) throw new Error("Photo could not be drawn.");
-    context.drawImage(image, 0, 0, size.width, size.height);
+    if (smaller) {
+      const [a, b, c, d] = TURNS[orientation - 1];
+      context.setTransform(a, b, c, d, a + c < 0 ? size.width : 0, b + d < 0 ? size.height : 0);
+      context.imageSmoothingQuality = "high";
+    }
+    context.drawImage(image, 0, 0, ...(smaller && orientation >= 5 ? [size.height, size.width] : [size.width, size.height]) as [number, number]);
     const type = mimeType === "image/jpeg" ? "image/jpeg" : "image/png";
     const blob = await canvas.convertToBlob({ type, quality: 0.9 });
     return { file: new File([blob], file.name, { type }), mimeType: type, size, url: dataUrl(pictureOnly(new Uint8Array(await blob.arrayBuffer())), type) };

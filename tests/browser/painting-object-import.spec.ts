@@ -252,3 +252,39 @@ test('Import object takes a phone photo and a tablet screen capture, upright and
     { name: 'Capture', width: 1600, height: 1112, topRight: 'blue', bottomLeft: 'red', shape: expect.closeTo(2360 / 1640, 2), type: 'image/png;', clean: true },
   ]);
 });
+
+// A project takes four such photos.
+for (const turns of [[1, 2, 3, 4], [5, 6, 7, 8]]) {
+  test(`a large photo is the right way up, however the camera was held (${turns[0]} to ${turns[3]})`, async ({ page }, info) => {
+    await page.goto(APP_PATH);
+    await dismissStartupAnnouncement(page);
+    await page.getByTestId('getting-started-dialog').getByRole('button', { name: 'Open starter rig', exact: true }).click();
+    const taken = Buffer.from(await page.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 3000; canvas.height = 2000;
+      const context = canvas.getContext('2d')!;
+      ['#2389da', '#ffd166', '#ef476f', '#06a77d'].forEach((color, index) => {
+        context.fillStyle = color; context.fillRect(index % 2 * 1500, index > 1 ? 1000 : 0, 1500, 1000);
+      });
+      return canvas.toDataURL('image/jpeg', 0.9).split(',')[1];
+    }), 'base64');
+    for (const turn of turns) {
+      await importObject(page, { name: `Held ${turn}.jpg`, mimeType: 'image/jpeg', buffer: cameraFile(taken, turn) });
+      await expect(objectNamed(page, `Held ${turn}`)).toHaveCount(1);
+    }
+    const { project } = await saveFile(page, info, 'held');
+    const look = (address: string) => page.evaluate(async source => {
+      const picture = new Image(); picture.src = source; await picture.decode();
+      const canvas = document.createElement('canvas'); canvas.width = canvas.height = 40;
+      const context = canvas.getContext('2d')!; context.drawImage(picture, 0, 0, 40, 40);
+      return { size: [picture.naturalWidth, picture.naturalHeight], corners: [10, 30].flatMap(y => [10, 30].flatMap(x => [...context.getImageData(x, y, 1, 1).data])) };
+    }, address);
+    for (const [index, turn] of turns.entries()) {
+      const kept = await look(project.sceneObjects[project.sceneObjectOrder[index]].textureUrl!);
+      // An <img> turns the camera's own file, so it shows what is right.
+      const right = await look(`data:image/jpeg;base64,${cameraFile(taken, turn).toString('base64')}`);
+      expect(kept.size, `held ${turn}`).toEqual(turn < 5 ? [1600, 1067] : [1067, 1600]);
+      expect(Math.max(...kept.corners.map((value, at) => Math.abs(value - right.corners[at]))), `held ${turn}: ${kept.corners} for ${right.corners}`).toBeLessThan(8);
+    }
+  });
+}

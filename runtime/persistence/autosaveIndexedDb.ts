@@ -26,6 +26,7 @@ import type {
   PreparedAutosaveSnapshot,
 } from "../../utils/projectAutosaveTransactions";
 import type { AutosaveRecoveryStorageSnapshot } from "./autosaveRecoveryJob";
+import { isSpeedCheck, SPEED_CHECK_DB_NAME } from "../../utils/startupFlow";
 
 export const AUTOSAVE_INDEXED_DB_NAME = "motionsmith-persistence";
 const DATABASE_VERSION = 1;
@@ -153,7 +154,7 @@ export const openAutosaveDatabase = () => {
     );
   }
   databasePromise ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(AUTOSAVE_INDEXED_DB_NAME, DATABASE_VERSION);
+    const request = indexedDB.open(isSpeedCheck() ? SPEED_CHECK_DB_NAME : AUTOSAVE_INDEXED_DB_NAME, DATABASE_VERSION);
     let blocked = false;
     request.onupgradeneeded = () => {
       if (!request.result.objectStoreNames.contains(AUTOSAVE_INDEXED_DB_STORE)) {

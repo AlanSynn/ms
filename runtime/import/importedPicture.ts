@@ -74,7 +74,7 @@ const jpegScanEnd = (bytes: Uint8Array, start: number) => {
   }
 };
 
-const jpegPicture = (bytes: Uint8Array) => {
+const jpegPicture = (bytes: Uint8Array, saysWhichWayUp = true) => {
   const view = viewOf(bytes);
   const parts = [bytes.subarray(0, 2)];
   let orientation = 1;
@@ -110,7 +110,7 @@ const jpegPicture = (bytes: Uint8Array) => {
       parts.push(segment); // how to read the colors
     } else if (marker === 0xe1 && name.startsWith("Exif\0") && orientation === 1) {
       orientation = orientationIn(segment.subarray(10));
-      if (orientation > 1) {
+      if (orientation > 1 && saysWhichWayUp) {
         parts.push(new Uint8Array([0xff, 0xe1, 0, 34, 0x45, 0x78, 0x69, 0x66, 0, 0]), orientationTiff(orientation));
       }
     }
@@ -215,6 +215,9 @@ export const pictureOnly = (bytes: Uint8Array) => readPicture(bytes).picture;
 
 /** Which way up the file says its picture goes; 5 to 8 lie on their side. */
 export const pictureOrientation = async (file: File) => readPicture(new Uint8Array(await file.arrayBuffer())).orientation;
+
+/** The picture in a JPEG the way it is stored, for a decoder that nobody can ask whether it turns pictures. */
+export const storedJpeg = async (file: File) => jpegPicture(new Uint8Array(await file.arrayBuffer()), false).picture;
 
 /** An imported image as a project keeps it: full size, the picture only. */
 export const importedPictureUrl = async (file: File, mimeType: string) =>

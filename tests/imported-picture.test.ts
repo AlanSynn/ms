@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { crc32 } from '../class/zip';
-import { importedPictureUrl, pictureOnly, pictureOrientation } from '../runtime/import/importedPicture';
+import { importedPictureUrl, pictureOnly, pictureOrientation, storedJpeg } from '../runtime/import/importedPicture';
 import { runProjectImportJob } from '../runtime/import/projectImportJob';
 import { importedObjectName } from '../runtime/import/sceneObjectImagePolicy';
 
@@ -163,6 +163,8 @@ assert.equal(await importedPictureUrl(new File([taken], 'x.jpg'), 'image/jpeg'),
     assert.equal(await orientationOf([0xff, 0xd8], segment(0xe1, bytes('Exif\0\0', exif('MM', turned))), JPEGS.baseline.subarray(20)), turned, `a JPEG turned ${turned}`);
     assert.equal(await orientationOf(PNG.subarray(0, 33), chunk('eXIf', exif('II', turned)), PNG.subarray(33)), turned, `a PNG turned ${turned}`);
   }
+  const lying = bytes([0xff, 0xd8], segment(0xe1, bytes('Exif\0\0', exif('MM', 6))), JPEGS.baseline.subarray(20));
+  same(await storedJpeg(new File([lying], 'x.jpg')), bytes([0xff, 0xd8], JPEGS.baseline.subarray(20)), 'a photo that is turned by hand does not say which way up it goes');
   assert.equal(await orientationOf(webp(riffChunk('VP8X', bytes([0x08, 0, 0, 0, 15, 0, 0, 11, 0, 0])), WEBPS.lossy.subarray(12), riffChunk('EXIF', exif('II', 6)))), 6, 'a WebP turned 6');
   assert.equal(await orientationOf(svg), 1, 'SVG artwork is upright');
 }

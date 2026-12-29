@@ -9,7 +9,7 @@ import { createSampleProject } from '../../utils/project';
 import { serializeProjectCompact } from '../../utils/projectSerialization';
 import { AUTOSAVE_STORAGE_KEYS } from '../../utils/projectAutosaveFormat';
 import { readBrowserAutosaveProbe } from './autosaveIndexedDbProbe';
-import { dismissStartupAnnouncement } from './startupHarness';
+import { dismissStartupAnnouncement, rememberEarlierVisit } from './startupHarness';
 
 const APP_PATH = process.env.PLAYWRIGHT_BASE_PATH ?? process.env.VITE_BASE_PATH ?? '/';
 const version = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8')).version;
@@ -111,6 +111,21 @@ for (const unseen of [false, true]) for (const hidden of [false, true]) for (con
   });
 }
 
+test('a first visit starts with Getting Started and downloads no news, and the next release is news', async ({ page }) => {
+  const pictures: string[] = [];
+  page.on('request', request => { if (request.url().includes('/release-notes/')) pictures.push(request.url()); });
+  await page.goto(APP_PATH); await boot(page);
+  await expect(page.getByTestId('getting-started-dialog')).toBeVisible();
+  await expect(notesPanel(page)).toHaveCount(0);
+  await expect(page.getByTestId('whats-new-badge')).toHaveCount(0);
+  expect(await storedViewed(page)).toEqual([note.id]);
+  expect(pictures).toEqual([]);
+  // What this browser remembers when the note of a later release arrives: another one was the newest.
+  await page.evaluate(key => { for (const storage of [localStorage, sessionStorage]) storage.setItem(key, '["the-newest-then"]'); }, RELEASE_READ_KEY);
+  await page.reload(); await boot(page);
+  await expect(notesPanel(page)).toBeVisible();
+});
+
 for (const viewport of [{ width: 1366, height: 768 }, { width: 1280, height: 720 }]) {
   test(`notes and entry reopen without replacing work at ${viewport.width}`, async ({ page }) => {
     await page.setViewportSize(viewport);
@@ -170,9 +185,10 @@ test('acknowledged update persists after a browser process restart', async ({ ba
   try {
     context = await chromium.launchPersistentContext(profile, { headless: true, baseURL, viewport: { width: 1366, height: 768 } });
     const page = await context.newPage();
+    await rememberEarlierVisit(page);
     await page.goto(APP_PATH);
     await dismissStartupAnnouncement(page);
-    expect(await storedViewed(page)).toContain(note.id);
+    expect(await storedViewed(page)).toEqual(expect.arrayContaining(['earlier-update', note.id]));
     await context.close();
     context = await chromium.launchPersistentContext(profile, { headless: true, baseURL });
     const restarted = await context.newPage();
@@ -185,6 +201,7 @@ test('acknowledged update persists after a browser process restart', async ({ ba
 });
 
 test('acknowledgement merges across tabs without closing the other visible announcement', async ({ page, context }) => {
+  await rememberEarlierVisit(context);
   const other = await context.newPage();
   await page.goto(APP_PATH);
   await other.goto(APP_PATH);
@@ -220,6 +237,7 @@ test('manual update links locate controls without invoking file actions or chang
 
 test('enlarged text keeps entry actions reachable by keyboard at 1280×720', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 720 });
+  await rememberEarlierVisit(page);
   await page.goto(APP_PATH); await boot(page);
   await page.addStyleTag({ content: 'html { font-size: 32px !important; }' });
   await expect(notesPanel(page)).toBeVisible();
@@ -282,8 +300,8 @@ test('corrupt preferences and missing screenshot keep notes usable without start
   await page.addInitScript(key => localStorage.setItem(key, '{corrupt'), RELEASE_READ_KEY);
   await page.route('**/release-notes/**', route => route.abort());
   await page.goto(APP_PATH); await boot(page);
-  const panel = notesPanel(page);
-  await expect(panel).toBeVisible();
+  await page.getByTestId('getting-started-dialog').getByRole('button', { name: 'Close', exact: true }).click();
+  const panel = await openManualNotes(page);
   const image = highlights.find(highlight => highlight.image)?.image;
   if (image) {
     const fallback = panel.locator('p[role="img"]').filter({ hasText: image.alt });
@@ -291,8 +309,7 @@ test('corrupt preferences and missing screenshot keep notes usable without start
     await fallback.scrollIntoViewIfNeeded();
     await expect(fallback).toBeVisible();
   }
-  await panel.getByRole('button', { name: 'Continue', exact: true }).click();
-  await page.getByTestId('getting-started-dialog').getByRole('button', { name: 'Close', exact: true }).click();
+  await panel.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page.getByTestId('project-empty-state')).toBeVisible();
   expect(await storedViewed(page)).toContain(note.id);
 });
@@ -302,6 +319,7 @@ for (const viewport of [
 ]) {
   test('release history keeps startup actions fixed at ' + viewport.width, async ({ page }, testInfo) => {
     await page.setViewportSize(viewport);
+    await rememberEarlierVisit(page);
     await page.goto(APP_PATH);
     await boot(page);
     const panel = notesPanel(page);
@@ -370,6 +388,7 @@ test('read updates remain in history after reopen and only the latest controls s
 
 test('enlarged text keeps release history and close controls keyboard reachable', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
+  await rememberEarlierVisit(page);
   await page.goto(APP_PATH); await boot(page);
   await page.addStyleTag({ content: 'html { font-size: 32px !important; }' });
   const panel = notesPanel(page);

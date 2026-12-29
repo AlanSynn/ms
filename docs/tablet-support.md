@@ -54,5 +54,5 @@ Emulation cannot show these; check them on a class iPad before relying on them:
 - Strokes on Path, Character, Foundry, Trace, and Paint never scroll or zoom the page, a long press there selects no text and opens no callout, and a palm resting on the screen while drawing with Apple Pencil does not start a stroke or move the view.
 - Open Project shows saved `.motioncraft` files as selectable in the Files picker, and Save Project lands a file in Files, both in Safari and from the Home Screen icon.
 - Select menus, the player scrubber inside the player dock, and the 44px sizes look and respond as intended.
-- WebGL and the physics engine stay responsive and within memory on the oldest iPads in use. [Speed on school computers](chromebook-feature-audit.md#what-was-measured) says how fast Playwright's WebKit is with an iPad's screen.
+- WebGL and the physics engine stay responsive and within memory on the oldest iPads in use. Open the app with `?speed` in the address to [measure an iPad](chromebook-feature-audit.md#on-a-real-device). [Speed on school computers](chromebook-feature-audit.md#what-was-measured) says how fast Playwright's WebKit is with an iPad's screen.
 - Browser autosave and backups behave as described above in Safari and in the Home Screen app.

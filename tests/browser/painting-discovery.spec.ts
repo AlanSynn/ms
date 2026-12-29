@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { APP_PATH, saveFile } from './paintingHarness';
+import { rememberEarlierVisit } from './startupHarness';
 
 for (const viewport of [{ width: 1366, height: 768 }, { width: 1280, height: 720 }]) {
   test(`painting notes and search reveal safe controls at ${viewport.width}`, async ({ page }, info) => {
     await page.setViewportSize(viewport);
+    await rememberEarlierVisit(page);
     await page.goto(APP_PATH);
     const notes = page.getByTestId('support-whatsNew');
     await expect(notes).toBeVisible();

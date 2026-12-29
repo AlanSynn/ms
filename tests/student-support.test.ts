@@ -37,6 +37,13 @@ assert(createReleaseReadState(denied, () => fallback).read().has('session-only')
 const memoryOnly = createReleaseReadState(denied, denied);
 memoryOnly.markViewed('memory-only');
 assert(memoryOnly.read().has('memory-only'));
+const newHere = createReleaseReadState(() => local, () => memoryStorage());
+assert(!newHere.start('release-z').has('release-z'), 'an update is news to someone who was here before');
+const firstVisit = memoryStorage();
+const start = (newest?: string) => [...createReleaseReadState(() => firstVisit, () => memoryStorage()).start(newest)];
+assert.deepEqual(start(undefined), [], 'a build without notes remembers nothing');
+assert.deepEqual(start('release-a'), ['release-a'], 'nothing is news on a first visit');
+assert.deepEqual(start('release-b'), ['release-a'], 'the next release is');
 local.setItem(RELEASE_READ_KEY, 'corrupt');
 assert.doesNotThrow(() => state.read());
 state.markViewed('repaired');

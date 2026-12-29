@@ -3,6 +3,17 @@
 Nobody has measured a real Chromebook yet. The audit slows Chrome on a desktop computer down to imitate one: a 1366×768
 screen, a processor 4 or 6 times slower, 40 ms of delay and 10 Mbit/s. Call a result "6× emulation", never "on a Chromebook".
 
+## On a real device
+
+Open the app there with `?speed` in the address, such as `https://motioncraft.org/app/?speed`. For about a minute it opens a
+guide, goes through the steps three times, changes the mechanism and plays it, all by itself. Then it shows how long each took
+beside the limits below, and Copy results takes the numbers and the device along. Run it twice: the first time, the browser
+also compiles the app.
+
+It never touches a student's work on that computer. The page keeps everything in memory and its workers use a database of
+their own, which goes away afterwards (`keepApart` in `runtime/speedCheck.ts`). It sends nothing.
+`tests/browser/speed-check.spec.ts` holds both.
+
 ## Running it
 
 ```sh
@@ -69,8 +80,8 @@ December 2026, after 0.0.24, in Chrome on a Mac with High. "Before" is 0.0.24.
   after the second time.
 - In Playwright's WebKit with an iPad's screen, a guide is drawn after 0.10 s (before: 0.87) and playback reaches 60 pictures
   a second (40). Firefox: 0.09 s (0.75), and 60 (40).
-- Until the first guide stands, a computer downloads 550 KB (856). At 400 kbit/s and 12×, the guide stands 4.2 s after the click
-  (10.6).
+- Until the first guide stands, a computer downloads 490 KB (1,015), and 590 KB with what loads ahead while the student works.
+  At 400 kbit/s and 12×, the guide stands 4.2 s after the click (10.6).
 
 Not known: anything about a real Chromebook, tablet or old computer.
 
@@ -82,6 +93,11 @@ Not known: anything about a real Chromebook, tablet or old computer.
 - A step shows as soon as its file is here (`components/ui/part.tsx`). `Suspense` would keep the empty place for at least 300 ms.
 - Chrome compiles the app on another thread while it loads (`compileAhead` in `vite.config.ts`), and the build leaves out what the
   app does not use of three.js (`leanThree` there).
-- Heavy work runs in workers that can be canceled, and pictures, GIFs and videos have a size limit.
+- Heavy work runs in workers that can be canceled, and pictures, GIFs and videos have a size limit. A large photo is decoded near
+  the size that a project keeps, where the browser can (`decodeSmaller`, not in Safari): one of 48 megapixels takes 97 MB for a
+  moment, not 308.
+- The workers use the files that the page has already (`workersWithThePage` in `vite.config.ts`). With a copy of its own for each,
+  a lesson with a Build PDF downloaded 135 KB more. In return, a worker starts later: after 14 to 20 ms instead of 6 to 8 on a
+  Mac, beside the page.
 - The physics engine and the PDF library load when someone uses them. Other later code loads ahead while the student works
   ([Lost connection](classroom-return-ux.md#lost-connection-and-new-releases)).

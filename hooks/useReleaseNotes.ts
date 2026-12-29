@@ -7,7 +7,7 @@ const READ_EVENT = 'motionsmith-release-viewed';
 export const useReleaseNotes = () => {
   const entries = useMemo(() => releasesUpTo(__APP_VERSION__, RELEASE_NOTE_INDEX), []);
   const entry = entries[0];
-  const [viewed, setViewed] = useState(() => releaseReadState.read());
+  const [viewed, setViewed] = useState(() => releaseReadState.start(entry?.id));
   useEffect(() => {
     const sync = () => setViewed(releaseReadState.read());
     const storage = (event: StorageEvent) => {

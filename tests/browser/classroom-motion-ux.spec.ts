@@ -5,7 +5,7 @@ import { serializeProject } from '../../utils/project';
 import { MECHANISM_TEMPLATE_LIBRARY } from '../../utils/mechanismTemplates';
 import { contextHelpFor } from '../../utils/contextHelp';
 import { createFabricationReadyFourBarProject } from '../fixtures/fabricationProject';
-import { dismissStartupAnnouncement } from './startupHarness';
+import { dismissStartupAnnouncement, rememberEarlierVisit } from './startupHarness';
 
 test.use({ deviceScaleFactor: 2 });
 
@@ -152,6 +152,7 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 1024, height: 700
 for (const viewport of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) {
   test(`motion release screenshots load at their note size at ${viewport.width}`, async ({ page }) => {
     await page.setViewportSize(viewport);
+    await rememberEarlierVisit(page);
     await page.goto(APP_PATH);
     await expect(page.locator('#boot-loader')).toHaveCount(0, { timeout: 180_000 });
     const panel = page.getByTestId('support-whatsNew');

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-import { arriveFirst, unhurried } from '../runtime/arriveFirst';
+import { arriveFirst, fileOf, unhurried } from '../runtime/arriveFirst';
 import { loadAhead, loadQuietly } from '../runtime/onDemand';
 import { NO_CONNECTION } from '../runtime/siteAnswers';
 
@@ -58,6 +58,17 @@ for (const [how, problem] of [['cut', NO_CONNECTION], ['silence', NO_CONNECTION]
   asked.length = 0;
   assert.equal(await open(file), `runs after ${file}`, `after "${how}" the next try asks again`);
 }
+{ // The build gives a worker its file this way (workersWithThePage in vite.config.ts), and its job is the page's own file.
+  asked.length = 0;
+  const neverHere = async () => assert.fail('a worker does not run in the page');
+  assert.equal(fileOf(() => arriveFirst(neverHere, ['mechanismFitWorker.js', 'Fit.js'], from)).href, new URL('mechanismFitWorker.js', from).href);
+  assert.equal(await open('Fit.js'), 'runs after Fit.js', 'the next part opens as always');
+  const { document } = page;
+  Object.assign(page, { document: undefined });
+  assert.equal(await open('Optimize.js'), 'runs after Fit.js', 'a worker has no page to load for, and imports by itself');
+  Object.assign(page, { document });
+}
+
 events.length = 0;
 await assert.rejects(arriveFirst(async () => { throw new TypeError('Importing a module script failed.'); }), TypeError);
 assert.deepEqual(events, ['vite:preloadError'], 'a part whose files the browser refuses, too');
