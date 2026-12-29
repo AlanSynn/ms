@@ -2,7 +2,7 @@
 // tabs, where focus goes, and what a chosen kit makes the app say. Kits are on by default, so the
 // default browser suite runs it.
 import { expect, test } from '@playwright/test';
-import { LEGO_TECHNIC } from '../../utils/kitCatalog';
+import { BUILT_IN_KITS, LEGO_TECHNIC } from '../../utils/kitCatalog';
 import { createLessonProject } from '../../utils/project';
 import {
   APP_PATH,
@@ -187,6 +187,25 @@ test.describe('Build with', () => {
     await page.getByTestId('build-with-readout').getByRole('button', { name: 'Measure again' }).click();
     await expect(measure.getByLabel('First to last hole')).toHaveValue('254');
     await expect(buildWith(page)).toBeFocused();
+    expect(errors).toEqual([]);
+  });
+
+  test('a built-in kit says that nobody has built with it until its bench test', async ({ page }) => {
+    const errors = pageErrors(page);
+    await openLesson(page);
+    await setDeviceKits(page, [roomA(1, 'Room A', 12)]);
+    await goOptions(page);
+    const untested = page.getByTestId('build-with-untested');
+    await expect(untested).toHaveCount(0);
+    for (const { kit, verified } of BUILT_IN_KITS) {
+      await buildWith(page).selectOption(kit.id);
+      await expect(untested).toHaveText(verified ? [] : ['Not tested with real parts yet. Build one mechanism before a lesson.']);
+    }
+    for (const id of [ROOM_A_ID, 'motioncraft-parts']) {
+      await buildWith(page).selectOption(id);
+      await expect(buildWith(page)).toHaveValue(id);
+      await expect(untested).toHaveCount(0);
+    }
     expect(errors).toEqual([]);
   });
 

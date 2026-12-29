@@ -34,7 +34,7 @@ The startup bundle holds no kit code (`bun run test:bundle-budget` fails otherwi
 
 ## Screens
 
-- Options › Build with: MotionCraft parts, the built-in kits, this device's kits, the project's kit, and New kit…. DazzLinks asks for a ruler measurement; a teacher kit has Edit kit.
+- Options › Build with: MotionCraft parts, the built-in kits, this device's kits, the project's kit, and New kit…. DazzLinks asks for a ruler measurement; a teacher kit has Edit kit. A built-in kit says that it has not been tested with real parts, until its bench test (`kitUntestedLine`).
 - Foundry and Design: Motion counts the kit's strips. Where they touch it is not Valid and a line says what to fix. Fit motion takes only four-bars whose strips stay apart.
 - Design › Recommend: cards built from kit parts come first, then cards that need printed gears (Printed gears chip); one line says what the kit removed.
 - Blueprint: the kit parts and what to print on the left, the layout sheet on the canvas, and the ground-beam holes and kit-scale size in the Build spot. Download Build PDF gives the kit sheet and the cut pieces, Kit sheet PDF the kit sheet alone. A blocked build shows its fixes only in the left pane and the status bar; the one about strips that touch leads to Fit motion.

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { ProjectAction, ProjectState } from "../../../types";
-import { BUILT_IN_KITS, MOTIONCRAFT_KIT_ID } from "../../../utils/kitCatalog";
+import { BUILT_IN_KITS, kitUntestedLine, MOTIONCRAFT_KIT_ID } from "../../../utils/kitCatalog";
 import {
   kitHoleSpacing,
   kitPitchFromMeasurement,
@@ -219,6 +219,8 @@ export const BuildWithField = ({
   // A newer revision of the project's kit is offered with Kit changed, never applied by itself.
   const newer = current && kits.find(({ kit }) =>
     kit.id === current.id && kit.revision > current.revision && (checkKit(kit).ok || needsRuler(kit)));
+  const chosenId = measuring?.id ?? (editing && !editing.kit ? NEW_KIT : current?.id) ?? MOTIONCRAFT_KIT_ID;
+  const untested = kitUntestedLine(chosenId);
 
   useEffect(() => {
     const held = current && sessionKits.get(current.id)?.kit;
@@ -296,7 +298,7 @@ export const BuildWithField = ({
     <div ref={rootRef} className="grid gap-3" data-kit-pilot="build-with" data-testid="build-with">
       <SelectField
         label="Build with"
-        value={measuring?.id ?? (editing && !editing.kit ? NEW_KIT : current?.id) ?? MOTIONCRAFT_KIT_ID}
+        value={chosenId}
         onChange={choose}
       >
         <option value={MOTIONCRAFT_KIT_ID}>MotionCraft parts</option>
@@ -307,6 +309,11 @@ export const BuildWithField = ({
         ))}
         <option value={NEW_KIT}>New kit…</option>
       </SelectField>
+      {untested && (
+        <p className="settings-note" data-testid="build-with-untested">
+          {untested}
+        </p>
+      )}
       {measuring ? (
         <KitMeasure
           kit={measuring}
