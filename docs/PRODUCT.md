@@ -26,7 +26,7 @@ Teachers first meet MotionCraft on a static landing page at the site root, which
 
 ## Capabilities and Constraints
 
-Local-first static web app (also packaged with Tauri, and installable to the iPad Home Screen without a service worker). No backend, accounts, cloud sync, analytics, or image recognition, with two narrow exceptions: an explicit feedback form that posts to public GitHub issues, and the opt-in class space (one Worker with D1 and R2, open teacher sign-up with Google, group cards with no student personal data, class saves beside browser autosave). Runtime UI is English-only. `RULES.md` is binding.
+Local-first static web app (also packaged with Tauri, and installable to the iPad Home Screen). After one visit it opens without a connection. No backend, accounts, cloud sync, analytics, or image recognition, with two narrow exceptions: an explicit feedback form that posts to public GitHub issues, and the opt-in class space (one Worker with D1 and R2, open teacher sign-up with Google, group cards with no student personal data, class saves beside browser autosave). Runtime UI is English-only. `RULES.md` is binding.
 
 ## Brand Commitments
 

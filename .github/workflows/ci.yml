@@ -80,5 +80,6 @@ jobs:
           env -u NO_COLOR bunx playwright test
           tests/browser/earlier-versions.spec.ts
           tests/browser/lost-connection.spec.ts
+          tests/browser/kept-app.spec.ts
           tests/browser/design-template-hotfix.spec.ts
           tests/browser/blueprint-recovery.spec.ts

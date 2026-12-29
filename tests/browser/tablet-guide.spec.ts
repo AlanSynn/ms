@@ -256,7 +256,7 @@ test('A finger and a pen carry the Waving arm guide from Character to Assembly',
   }
 });
 
-test('Home Screen install names MotionCraft and adds no service worker', async ({ page }) => {
+test('Home Screen install names MotionCraft', async ({ page }) => {
   await page.goto(APP_PATH);
   await dismissStartupAnnouncement(page);
   const head = await page.evaluate(() => ({
@@ -282,7 +282,4 @@ test('Home Screen install names MotionCraft and adds no service worker', async (
     expect(response.ok(), `${icon} is served`).toBe(true);
     expect(response.headers()['content-type']).toContain('image/png');
   }
-
-  const registrations = await page.evaluate(async () => navigator.serviceWorker ? (await navigator.serviceWorker.getRegistrations()).length : 0);
-  expect(registrations, 'no service worker stands between the app and version.json').toBe(0);
 });

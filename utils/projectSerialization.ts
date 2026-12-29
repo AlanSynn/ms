@@ -1,18 +1,13 @@
 import type { ProjectState } from "../types";
 import { kitEnvelopeError } from "./kitEnvelope";
 import { KIT_PILOT_ENABLED } from "./kitPilot";
+import { APP_STATE_VERSION, KIT_PROJECT_SCHEMA_VERSION } from "./projectFormat";
 import {
   mechanismOutputBindings,
   mechanismWithOutputBindings,
 } from "./mechanismBindings";
 
-export const APP_STATE_VERSION = 2 as const;
-/**
- * Portable files of projects built with an outside kit. Apps from before kits
- * refuse them ("newer MotionCraft version") instead of opening the project and
- * printing MotionCraft parts for it; every other project stays version 2.
- */
-export const KIT_PROJECT_SCHEMA_VERSION = 3 as const;
+export { APP_STATE_VERSION, KIT_PROJECT_SCHEMA_VERSION };
 export const PORTABLE_PROJECT_FORMAT = "motionsmith-project" as const;
 
 export type StoredProjectVersion = typeof APP_STATE_VERSION | typeof KIT_PROJECT_SCHEMA_VERSION;

@@ -1,0 +1,10 @@
+/** The versions of a stored project. They have a file of their own because the build says them, too (`release` in vite.config.ts). */
+export const APP_STATE_VERSION = 2 as const;
+/**
+ * Portable files of projects built with an outside kit. Apps from before kits
+ * refuse them ("newer MotionCraft version") instead of opening the project and
+ * printing MotionCraft parts for it; every other project stays version 2.
+ */
+export const KIT_PROJECT_SCHEMA_VERSION = 3 as const;
+/** The newest project that this app opens. */
+export const NEWEST_PROJECT_VERSION = KIT_PROJECT_SCHEMA_VERSION;

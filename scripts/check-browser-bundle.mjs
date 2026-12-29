@@ -20,6 +20,8 @@ const SHELL_COMPRESSED_LIMIT_BYTES = 300_000;
 const OPTIONAL_JS_GZIP_LIMIT_BYTES = 200_000;
 const WORKERS_GZIP_LIMIT_BYTES = 80_000;
 const RAPIER_JS_GZIP_LIMIT_BYTES = 900_000;
+// Every computer downloads all of this once and keeps it (scripts/kept-files.ts).
+const KEPT_LIMIT_BYTES = 850_000;
 // The teacher landing page at the site root: what the first screen loads, and
 // everything the page shows once scrolled (downloads excluded).
 const LANDING_FIRST_VIEW_LIMIT_BYTES = 180_000;
@@ -195,6 +197,13 @@ const measureLandingPage = async () => {
 };
 const landingPage = await measureLandingPage();
 
+// The desktop app has its files with it, and no list.
+const listPath = join(DIST, 'files.json');
+const keptFiles = existsSync(listPath) ? Object.keys(JSON.parse(await readFile(listPath, 'utf8')).files) : [];
+const keptBytes = (await Promise.all(keptFiles.map((file) => compressedBytes(file === './' ? htmlPath : join(DIST, file)))))
+  .reduce((sum, bytes) => sum + bytes, 0);
+const shellNotKept = keptFiles.length ? shellPaths.filter((file) => file !== htmlPath && !keptFiles.includes(file.slice(DIST.length + 1))) : [];
+
 const report = {
   schemaVersion: 2,
   generatedAt: new Date().toISOString(),
@@ -256,6 +265,14 @@ const report = {
     files: optionalJs,
     passed: optionalJs.every((chunk) => chunk.passed),
   },
+  keptApp: {
+    basis: 'what the service worker keeps, and files of the start that it does not',
+    files: keptFiles.length,
+    compressedBytes: keptBytes,
+    limitBytes: KEPT_LIMIT_BYTES,
+    missing: shellNotKept,
+    passed: keptBytes <= KEPT_LIMIT_BYTES && shellNotKept.length === 0,
+  },
   landingPage,
 };
 
@@ -273,5 +290,6 @@ if (
   !report.compileAhead.passed ||
   !report.workers.passed ||
   !report.optionalJs.passed ||
+  !report.keptApp.passed ||
   !report.landingPage.passed
 ) process.exit(1);

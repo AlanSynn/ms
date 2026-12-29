@@ -16,8 +16,11 @@ cannot disagree:
 - **Code that opens after the start can fail to arrive,** because the connection dropped or a release replaced the file.
   `components/ui/part.tsx`, `runtime/onDemand.ts` and `runtime/workerOrHere.ts` handle that, so never use a bare
   `lazy()`, `import()` or `new Worker()`. The build puts `runtime/arriveFirst.ts` around every import.
-  `docs/classroom-return-ux.md` says what a student sees then. There is no service worker: a new release announces itself
-  through `version.json`.
+  `docs/classroom-return-ux.md` says what a student sees then.
+- **After one visit a computer has the app.** The service worker (`workers/keepsTheApp.ts`) keeps the files that a release lists
+  (`release` in `vite.config.ts`). A new file is in the list by itself, so a feature needs nothing for this. What only few
+  students use and is large stays out (`scripts/kept-files.ts`). Every opening asks for a newer release first. Take `release()`
+  out of the build, and the service workers that are out there take themselves away.
 
 | Folder | What is in it |
 |---|---|

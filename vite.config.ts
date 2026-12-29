@@ -1,9 +1,11 @@
 import path from 'path';
 import { execSync } from 'node:child_process';
-import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { defineConfig, normalizePath, type Plugin, type Rolldown } from 'vite';
 import react from '@vitejs/plugin-react';
-import { transform } from 'esbuild';
+import { build as bundle, transform } from 'esbuild';
+
+import { keptFiles } from './scripts/kept-files';
 
 const packageVersion = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version;
 const localGitSha = () => {
@@ -60,21 +62,32 @@ const classSpaceGate = (enabled: boolean): Plugin => ({
   },
 });
 
-// Emit the cache-bust probe target beside the app's index.html so open tabs can
-// detect a newer deploy.
-const versionJson = (): Plugin => {
-  let outDir = path.join(__dirname, 'dist');
+// What a release says of itself, beside the app's index.html: version.json, which open tabs ask for a newer release, and
+// files.json for the service worker. The desktop app has its files with it. Without files.json in a release, the service
+// workers that are out there take themselves away.
+const release = (): Plugin => {
+  let app = '';
+  let onSite = false;
   return {
-    name: 'motionsmith-version-json',
+    name: 'motioncraft-release',
     apply: 'build',
     configResolved: (config) => {
-      outDir = path.resolve(config.root, config.build.outDir);
+      app = path.resolve(config.root, config.build.outDir);
+      onSite = config.base.startsWith('/');
     },
-    closeBundle: () => {
-      writeFileSync(
-        path.join(outDir, 'version.json'),
-        `${JSON.stringify({ version: packageVersion, buildId, builtAt: new Date().toISOString() }, null, 2)}\n`,
-      );
+    async closeBundle(error) {
+      if (error) return;
+      const write = (name: string, text: string) => writeFileSync(path.join(app, name), text);
+      write('version.json', `${JSON.stringify({ version: packageVersion, buildId, builtAt: new Date().toISOString() }, null, 2)}\n`);
+      if (onSite) {
+        await bundle({
+          entryPoints: [path.resolve(__dirname, 'workers/keepsTheApp.ts')], outfile: path.join(app, 'sw.js'), bundle: true,
+          minify: true, target: OLDEST_BROWSERS, legalComments: 'none', define: { 'import.meta.env': '{}' }, logLevel: 'warning',
+        });
+        const names = readdirSync(app, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile())
+          .map(entry => normalizePath(path.relative(app, path.join(entry.parentPath, entry.name))));
+        write('files.json', JSON.stringify(keptFiles(names.map(name => [name, readFileSync(path.join(app, name))]))));
+      }
     },
   };
 };
@@ -376,7 +389,7 @@ export default defineConfig(() => {
         name: 'motionsmith-html-version',
         transformIndexHtml: (html: string) => html.replace(/%APP_VERSION%/g, packageVersion),
       },
-      versionJson(),
+      release(),
       classSpaceGate(classSpaceEnabled),
       react(),
       siteLayout(),

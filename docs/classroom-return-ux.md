@@ -48,13 +48,22 @@ switched it off for this visit, then the work.
 
 ## Lost connection and new releases
 
-The app opens once and then works by itself, but its later steps, panels, and workers are files the site hands out when they are first needed. A classroom connection drops, and a new release removes the old files, so each of these has an answer:
+**After one visit the computer has the app.** When everything that a student can open has loaded ahead, a service worker (`workers/keepsTheApp.ts`) keeps it, with the rest of the release: 800 KB (gzip) in all, 210 of them only for this. From then on the app opens without a connection, with every step and Build PDF, also when a Wi-Fi without internet or a school's filter answers instead of the site.
+
+- **A new release is not held up.** Every opening asks for it first. It opens at once when it is here within three seconds, and otherwise at the next opening. A release that changes the project file (`utils/projectFormat.ts`) is waited for, because a file that a classmate saved with it would not open in the last one.
+- **A lesson stays in its release.** The files of the last release go away only when no window is open.
+- **A student's work goes first.** On a full disk, the app's files make room for the browser backup and stay away until the next release (`giveRoom` in `runtime/keptApp.ts`).
+- **Not kept:** the physics library (835 KB, only for Show forces) and the pictures in What's new.
+
+`tests/browser/kept-app.spec.ts` holds this, with a site whose line fails and whose release changes.
+
+During the first visit, and in a private tab in Safari, which keeps nothing, the later steps, panels, and workers are files that the site hands out when they are first needed. (In a browser that a school set to forget everything, every visit is the first.) A classroom connection drops, and a new release removes the old files, so each of these has an answer:
 
 - **It is already here.** The 3D view and the first step arrive while the first dialogs are open. After the next step, everything a student can open loads ahead during idle time, and so does the job of every worker (`ahead` in `runtime/onDemand.ts`). Steps, editing, painting, Earlier versions, Save Project, Open Project, Import object, Fit motion, Recommend, and the SVG and DXF exports then need no connection. A device that opens a guide fetches about 150 KB (gzip) more code for this, once per release.
 - **A worker's file does not come.** The app does the same job itself (`runtime/workerOrHere.ts`). The page waits meanwhile, but the student gets the result.
 - **It is not here, and the site does not answer.** The part says `No connection` in its own place, with Try again, and opens by itself when the site answers. Chromium and WebKit remember a code file that did not arrive and refuse it until the page reloads, also once the connection is back. A fetch has no such memory, so the build puts `arriveFirst` (`runtime/arriveFirst.ts`) around every dynamic import: it fetches the files into the browser's cache, as often as it takes, and the import finds them there. A private tab in Safari keeps nothing, so there the site is asked first whether it answers (`runtime/siteAnswers.ts`, one `HEAD` request for the app's own code). When the connection drops right after startup, a guide still opens and Save Project works; What's new steps aside and stays new, and the browser backup and Earlier versions start once the site answers.
 - **It is not here, and the file is gone.** After a new release the part says `This did not load` with Reload. The browser backup has the last change, and Reload waits until the site answers. One case is left, in a private tab in Safari only: a file that was missing for a moment and is back under the same name stays refused after Reload. A release does not cause this, since its files have new names.
-- **It needs the connection.** Build PDF asks for its PDF library when it is pressed (180 KB gzip, too much to load ahead for everyone) and says `No connection. Try again.` Feedback and the class space talk to a server.
+- **It needs the connection.** Until the computer has the app, Build PDF asks for its PDF library (180 KB gzip) when it is pressed, and says `No connection. Try again.` Feedback and the class space talk to a server.
 - **The start itself does not come.** The page reloads once by itself, because an old page asks for files that a release removed. After that, or without a connection, the loader says `MotionCraft did not load` or `No connection`, with Reload.
 
 `tests/browser/lost-connection.spec.ts` and `tests/browser/update-banner.spec.ts` hold these cases, and `tests/worker-or-here.test.ts` keeps every later file and every worker inside them.

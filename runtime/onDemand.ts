@@ -1,4 +1,5 @@
 import { unhurried } from "./arriveFirst";
+import { keepTheApp } from "./keptApp";
 import { isNoConnection } from "./siteAnswers";
 
 /** A code file that loads when it is first needed. Once it is here nobody asks for it again. `runtime/arriveFirst.ts` gets it. */
@@ -20,6 +21,9 @@ export const ahead = <T>(load: CodeFile<T>): CodeFile<T> => {
   return file;
 };
 
+/** After all of them, the computer keeps the whole app. When that fails, the next step tries again. */
+const keep = onDemand(keepTheApp);
+
 /** Without a connection nothing is loaded ahead, and it is tried again only this often. */
 const REST_MS = 15_000;
 
@@ -39,7 +43,11 @@ export const loadQuietly = (files: readonly CodeFile<unknown>[], andTheRest = fa
   let stopped = false;
   let callOff = () => {};
   const next = () => {
-    if (stopped || !first.length && !(andTheRest && waiting.size)) return;
+    if (stopped) return;
+    if (!first.length && !(andTheRest && waiting.size)) {
+      if (andTheRest) keep().catch(() => undefined);
+      return;
+    }
     callOff = whenIdle(async () => {
       let file = first.shift();
       if (!file) {

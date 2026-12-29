@@ -68,9 +68,9 @@ test.describe('class space', () => {
     return groups.find(group => group.id === groupId)!.projects;
   };
 
-  const device = async (browser: Browser, baseURL: string | undefined, userAgent?: string) => {
+  const device = async (browser: Browser, baseURL: string | undefined, userAgent?: string, serviceWorkers: 'allow' | 'block' = 'block') => {
     const context: BrowserContext = await browser.newContext({
-      baseURL, userAgent, acceptDownloads: true, viewport: { width: 1366, height: 768 },
+      baseURL, userAgent, serviceWorkers, acceptDownloads: true, viewport: { width: 1366, height: 768 },
       permissions: ['clipboard-read', 'clipboard-write'],
     });
     const page = await context.newPage();
@@ -305,5 +305,42 @@ test.describe('class space', () => {
     expect((await projectsOf(request, red.id)).map(({ name, rev }) => [name, rev])).toEqual([['Waving arm', 2]]);
 
     await Promise.all([a, b].map(({ context }) => context.close()));
+  });
+
+  test('a group goes on at home without a connection, and the class gets the work once there is one', async ({ browser, baseURL, request }) => {
+    const group = await newGroup(request, 'Home');
+    const { context, page } = await device(browser, baseURL, undefined, 'allow');
+    await page.goto(`${APP_PATH}?lesson=waving-arm#join=${group.code}`);
+    await dismissStartupAnnouncement(page);
+    await page.getByTestId('class-remember').check();
+    await page.getByTestId('class-join').click();
+    await page.getByTestId('class-start').click();
+    await expect(chip(page)).toHaveAttribute('data-class-status', 'saved');
+    await editHead(page, 21);
+    await page.getByTestId('workflow-stage-project').click();
+    await expect(chip(page)).toHaveAttribute('data-class-status', 'saved');
+    await expect.poll(() => page.evaluate(async () => Boolean(await (await caches.open('motioncraft-app')).match(new URL('files.json', location.href)))), 'the computer keeps the app').toBe(true);
+    await page.close();
+
+    await context.setOffline(true);
+    const home = await context.newPage();
+    await home.goto(APP_PATH);
+    await dismissStartupAnnouncement(home);
+    await expect(chip(home)).toContainText('Working on this computer');
+    await entry(home).getByRole('button', { name: /^Recover browser backup/ }).click();
+    await expect(entry(home)).toHaveCount(0);
+    await home.getByTestId('workflow-stage-character').click();
+    await home.getByTestId('character-part-item-head').click();
+    const rotation = home.getByTestId('stage-right-inspector').getByLabel('Rotation number', { exact: true });
+    await expect(rotation).toHaveValue('21');
+    await rotation.fill('40');
+    await home.getByTestId('workflow-stage-project').click();
+    await expect(chip(home)).toHaveText('Saved on this computer');
+    const [{ rev }] = await projectsOf(request, group.id);
+
+    await context.setOffline(false);
+    await expect(chip(home)).toHaveAttribute('data-class-status', 'saved');
+    await expect.poll(async () => (await projectsOf(request, group.id)).map(project => project.rev)).toEqual([rev + 1]);
+    await context.close();
   });
 });

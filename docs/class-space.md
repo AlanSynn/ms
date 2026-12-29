@@ -252,6 +252,7 @@ A group card names the group; a link names today's lesson ([ADR](adr/2026-12-25-
 - **Closing a group project.** Opening another project, a file, or a guide first sends the closing branch's unsaved change, then releases the lease, in that order, so another device can continue at once. A branch the student replaced with the group's latest sends nothing more.
 - **The class link.** Each local project branch remembers its group project, head revision, and last saved snapshot (`runtime/classSpace/classLinks.ts`, browser storage outside `ProjectState`). Recovering a browser backup resumes syncing for that branch. Opening a file or a guide starts an unlinked branch. The link stays when the device leaves the group or joins another one, so no other group is offered that work.
 - **A full group.** When a group already keeps 12 projects, Save current work and Start return to the choices and say so: open one of them, or ask the teacher to delete one.
+- **At home without a connection.** The computer has the app after one visit ([Lost connection and new releases](classroom-return-ux.md#lost-connection-and-new-releases)). A student opens it there, recovers the browser backup and goes on, and the class gets the work once there is a connection.
 - **Offline and errors.** A failed save keeps a pending flag, then retries:
   - after 5, 15, 30, and 60 seconds, then every 60 seconds;
   - when the browser reports it is online again;

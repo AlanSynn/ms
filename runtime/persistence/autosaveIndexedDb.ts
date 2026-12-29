@@ -1,4 +1,5 @@
 import type { ProjectState } from "../../types";
+import { giveRoom } from "../keptApp";
 import { verifyVersionAuthority } from '../versions/versionAuthority';
 import {
   AUTOSAVE_JOURNAL_MAX_BYTES,
@@ -494,6 +495,7 @@ export const commitIndexedDbAutosaveSnapshot = async (
       result = await backend.commit(plan, true);
     } catch (error) {
       if (failureReason(error) !== "quota") throw error;
+      await giveRoom().catch(() => undefined);
       result = await backend.commit(plan, false);
     }
     clearOwnedDirtyMarker(plan.transactionId, storage);
