@@ -45,6 +45,10 @@ const CARD_STRIPS: KitDefinition = {
 };
 const planFor = (lesson: 'waving-arm' | 'walking-leg' | 'spin-gears' | 'head-bob', kit: KitDefinition) =>
     createBuildPlanV1(applyProjectAction(createLessonProject(lesson), { type: 'set_build_kit', kit }));
+/** Every lesson with each kit that can build it: in Walking leg the strips of DazzLinks touch. */
+const lessonBuilds = [LEGO_TECHNIC, DAZZLINKS, CARD_STRIPS].flatMap(kit => (['waving-arm', 'walking-leg', 'spin-gears'] as const)
+    .filter(lesson => lesson !== 'walking-leg' || kit !== DAZZLINKS)
+    .map(lesson => ({ lesson, name: `${lesson} with ${kit.name}`, plan: planFor(lesson, kit) })));
 const close = (actual: number, expected: number, message: string) =>
     assert(Math.abs(actual - expected) < 1e-3, `${message}: ${actual} != ${expected}`);
 const distance = (a: { xMm: number; yMm: number }, b: { xMm: number; yMm: number }) => Math.hypot(a.xMm - b.xMm, a.yMm - b.yMm);
@@ -137,17 +141,17 @@ for (const type of Object.keys(climbing) as Array<keyof typeof climbing>) {
 }
 
 // Hole 1 is at the top, or at the left on a beam that lies flat, and a hole number in the steps means the hole under its mark.
-for (const [lesson, flat] of [['waving-arm', false], ['walking-leg', false], ['spin-gears', true]] as const) for (const kit of [LEGO_TECHNIC, DAZZLINKS]) {
-    const plan = planFor(lesson, kit);
+for (const { lesson, name, plan } of lessonBuilds) {
     const { beam, gears, pivots, characterPins } = kitLayoutForPlan(plan)!;
     const [first, second] = beam!.holes;
-    assert(flat ? first.xMm < second.xMm && first.yMm === second.yMm : first.yMm < second.yMm && first.xMm === second.xMm, `${lesson}: hole 1 is at the ${flat ? 'left' : 'top'}`);
+    const flat = lesson === 'spin-gears';
+    assert(flat ? first.xMm < second.xMm && first.yMm === second.yMm : first.yMm < second.yMm && first.xMm === second.xMm, `${name}: hole 1 is at the ${flat ? 'left' : 'top'}`);
     const build = plan.kitBuild!;
     const numbered = [...build.joints, ...build.gears, ...build.characterPins].filter(item => item.groundHole !== undefined);
-    assert(numbered.length > 1, `${lesson}: the steps name beam holes`);
+    assert(numbered.length > 1, `${name}: the steps name beam holes`);
     for (const { id, groundHole } of numbered) {
         const mark = [...gears, ...pivots, ...characterPins].find(item => item.id === id)!;
-        close(distance(mark, beam!.holes[groundHole! - 1]), 0, `${lesson}: ${id} is drawn on beam hole ${groundHole}`);
+        close(distance(mark, beam!.holes[groundHole! - 1]), 0, `${name}: ${id} is drawn on beam hole ${groundHole}`);
     }
 }
 // On a board the marks lie on the holes that the steps name, and row 1 is the top one.
@@ -202,7 +206,7 @@ const labelsOnPaper = (plan: BuildPlanV1): Sheet => {
     };
 };
 const labelled = [
-    ...[LEGO_TECHNIC, DAZZLINKS, CARD_STRIPS].flatMap(kit => (['waving-arm', 'walking-leg', 'spin-gears'] as const).map(lesson => ({ name: `${lesson} with ${kit.name}`, plan: planFor(lesson, kit) }))),
+    ...lessonBuilds,
     ...(Object.keys(climbing) as Array<keyof typeof climbing>).map(type => ({ name: `a climbing ${type}`, plan: climbingPlan(type, [{ x: 20, y: -80 }, { x: 140, y: 60 }]) })),
     { name: 'a part with a long name', plan: (() => {
         const lesson = createLessonProject('waving-arm');
