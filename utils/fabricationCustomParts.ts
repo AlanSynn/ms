@@ -13,6 +13,7 @@ import { pointInsideOutline } from './outlineContainment';
 import { projectContentFingerprint } from './projectSerialization';
 import { characterFabricationHoles } from './characterFabricationHoles';
 import { characterPieceOutline } from './characterPieceOutline';
+import { isBoardPin } from './characterPinPlan';
 import { characterFabricationOutlineIssues } from './fabricationOutlineIssues';
 import { circlePath, hexRgb, LETTER_PDF_PAGE, makePdfDocument, num, PDF_POINTS_PER_MM, pdfText } from './simplePdf';
 
@@ -234,17 +235,18 @@ export const buildPlanCharacterPrintLayout = (plan: BuildPlanV1) => {
     const footerBand = 10;
     const partPaddingMm = 4;
     const kit = plan.profile;
-    const pins = [...plan.character.fixedPins, ...plan.character.freePivots];
     // A kit build is the whole design at the kit's scale, so its character pieces are too, with holes for its pins;
-    // a part pinned to the ground beam also gets holes over its beam holes (kitBuild.characterPins).
+    // a part pinned to the ground beam has its holes there (kitBuild.characterPins) and none for MotionCraft's board.
     const kitBuild = plan.kitBuild && plan.kitBuild.scale > 0 && plan.kitBuild.pinHoleMm > 0 ? plan.kitBuild : undefined;
-    const beamHolesOf = (partId: string): Point[] => (kitBuild?.characterPins ?? [])
-        .filter(pin => pin.partId === partId && pin.groundHole !== undefined)
-        .map(pin => ({ x: (pin.xMm / kitBuild!.scale) * SCENE_PX_PER_MM, y: (pin.yMm / kitBuild!.scale) * SCENE_PX_PER_MM }));
-    const withBeamHoles = (partId: string, design: Point[]) => {
-        // A beam hole on a design hole is that hole: one hole, not two overlapping ones.
-        const sameHole = ((kitBuild?.pinHoleMm ?? 0) / (kitBuild?.scale || 1)) * SCENE_PX_PER_MM;
-        return [...design, ...beamHolesOf(partId).filter(hole => design.every(point => Math.hypot(point.x - hole.x, point.y - hole.y) >= sameHole))];
+    const holesOf = (partId: string): Point[] => {
+        const beamHoles = (kitBuild?.characterPins ?? [])
+            .filter(pin => pin.partId === partId && pin.groundHole !== undefined)
+            .map(pin => ({ x: (pin.xMm / kitBuild!.scale) * SCENE_PX_PER_MM, y: (pin.yMm / kitBuild!.scale) * SCENE_PX_PER_MM }));
+        const fixedPins = plan.character.fixedPins.filter(pin => !(beamHoles.length && isBoardPin(pin)));
+        return [
+            ...[...fixedPins, ...plan.character.freePivots].filter(pin => pin.partIds.includes(partId)).map(pin => pin.scene),
+            ...beamHoles
+        ];
     };
     const rawParts = [...plan.character.parts, ...(plan.objects?.parts ?? [])].flatMap(part => {
         if (part.outline.length < 3) return [];
@@ -256,9 +258,7 @@ export const buildPlanCharacterPrintLayout = (plan: BuildPlanV1) => {
         return [{
             part,
             outlineRawMm,
-            holeRawMm: withBeamHoles('sourcePartId' in part ? part.sourcePartId : '', pins
-                .filter(pin => 'sourcePartId' in part && pin.partIds.includes(part.sourcePartId))
-                .map(pin => pin.scene)).map(toRawMm),
+            holeRawMm: ('sourcePartId' in part ? holesOf(part.sourcePartId) : []).map(toRawMm),
             bounds: buildPlanPrintBounds(outlineRawMm)
         }];
     });

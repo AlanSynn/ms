@@ -107,8 +107,11 @@ for (const lesson of CLASSROOM_LESSONS.filter(item => isMechanismTypeEnabled(ite
         assert.equal(layout.parts.length, project.partOrder.length);
         for (const { part, outlineMm, holeMm: holes, pageIndex } of layout.parts) {
             assert(holes.length > 0);
-            holes.forEach((at, index) =>
-                assert(card(at, outlineMm) - layout.holeRadiusMm >= CARD_MM - 1e-6, `${label}: ${part.name} has card around hole ${index + 1}`));
+            holes.forEach((at, index) => {
+                assert(card(at, outlineMm) - layout.holeRadiusMm >= CARD_MM - 1e-6, `${label}: ${part.name} has card around hole ${index + 1}`);
+                holes.slice(index + 1).forEach(other => assert(Math.hypot(at.x - other.x, at.y - other.y) - layout.holeRadiusMm * 2 >= CARD_MM - 1e-6,
+                    `${label}: ${part.name} has card between its holes`));
+            });
             assert(outlineMm.every(({ x, y }) => x > 0 && y > 0 && x < plan.profile.sheetWidthMm && y < plan.profile.sheetHeightMm), `${label}: ${part.name} lies on the page`);
             layout.parts.filter(other => other.pageIndex === pageIndex && other.part !== part).forEach(other =>
                 assert(outlineMm.every(point => !inside(point, other.outlineMm)), `${label}: ${part.name} lies beside ${other.part.name}`));

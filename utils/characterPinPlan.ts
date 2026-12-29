@@ -4,6 +4,9 @@ import type { BuildPlanCharacterPinV1 } from './buildPlanTypes';
 
 export type CharacterPin = Pick<BuildPlanCharacterPinV1, 'jointId' | 'scene' | 'partIds' | 'partNames'>;
 
+/** Of the fixed pins, one that holds a single part to MotionCraft's board. A kit's ground beam holds that part in its own way. */
+export const isBoardPin = (pin: Pick<CharacterPin, 'partIds'>) => pin.partIds.length < 2;
+
 /** Canonical joint-to-part pin projection shared by physical views and exports. */
 export const characterPinPlan = (project: ProjectState): {
     visibleParts: BodyPartLayer[];
