@@ -55,6 +55,7 @@ type FoundryCanvasPaneProps = {
     primary: boolean;
   }>;
   userPathPoints: Point[];
+  userPathZ: number;
   targetPathId?: string;
   kit: PhysicalKitSettings;
   performancePreset: ProjectState["settings"]["performancePreset"];
@@ -127,6 +128,7 @@ export const FoundryCanvasPane = ({
   previewPoints,
   foundryPointTraces,
   userPathPoints,
+  userPathZ,
   targetPathId,
   kit,
   performancePreset,
@@ -208,12 +210,13 @@ export const FoundryCanvasPane = ({
   const userPathD = useMemo(() => {
     if (!showUserPathPreview || userPathPoints.length < 2) return "";
     const project = foundryOverlayProjector(foundryCamera, foundryProjectionSize);
-    return pointsToSvgPath(userPathPoints.map((point) => project(point, 0.08)));
+    return pointsToSvgPath(userPathPoints.map((point) => project(point, userPathZ)));
   }, [
     foundryCamera,
     foundryProjectionSize,
     showUserPathPreview,
     userPathPoints,
+    userPathZ,
   ]);
   const anchorGrid = useMemo(() => {
     const pitch = kit.gridPitchMm * SCENE_PX_PER_MM;

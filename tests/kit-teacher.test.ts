@@ -232,7 +232,7 @@ assert.deepEqual(builds(kitOf(named({ ...kitFormStart('craft-sticks'), longestSt
 assert.deepEqual(builds(kitOf(named({ ...kitFormStart('craft-sticks'), printing: false }), ID))['spin-gears'],
     { label: 'Spin gears', support: 'none', fix: 'No gears in Room 12 strips' });
 assert.equal(builds(board)['waving-arm'].support, 'kit');
-assert.equal(builds(known)['spin-gears'].support, 'kit');
+assert.equal(builds(known)['spin-gears'].support, 'hybrid', 'gears of a kit that nothing can be fixed to are printed: one has to hold the hand');
 assert.equal(builds(measured)['waving-arm'].support, 'kit', 'one length stands in for every link');
 
 // Device kits: browser storage outside the project, one entry per id at its newest revision, matched by id only.

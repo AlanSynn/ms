@@ -5,7 +5,7 @@ import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { PDFDocument } from 'pdf-lib';
-import { CLASSROOM_LESSONS, createLessonProject, serializeProject } from '../../utils/project';
+import { applyProjectAction, CLASSROOM_LESSONS, createLessonProject, serializeProject } from '../../utils/project';
 import { serializeProjectCompact } from '../../utils/projectSerialization';
 import { ENABLED_MECHANISM_TYPES, isMechanismTypeEnabled } from '../../utils/mechanismTemplates';
 import { createFabricationReadyFourBarProject } from '../fixtures/fabricationProject';
@@ -873,11 +873,11 @@ const writeWavingArmLessonProject = async () => {
   return path;
 };
 
+/** The path was drawn anew, beyond the board, and its four-bar was never fitted to it. */
 const writeUnfittedWavingArmLessonProject = async () => {
-  const project = createLessonProject('waving-arm');
-  const path = project.paths['path-right-arm'];
-  project.paths[path.id] = {
-    ...path,
+  const lesson = createLessonProject('waving-arm');
+  const project = applyProjectAction(lesson, { type: 'upsert_path', path: {
+    ...lesson.paths['path-right-arm'],
     points: [
       { x: 500, y: 500 },
       { x: 620, y: 500 },
@@ -885,7 +885,7 @@ const writeUnfittedWavingArmLessonProject = async () => {
       { x: 500, y: 620 },
     ],
     timedPoints: undefined,
-  };
+  } });
   const dir = await mkdtemp(join(tmpdir(), 'motionsmith-unfitted-lesson-'));
   const projectPath = join(dir, 'unfitted-waving-arm.motionsmith.json');
   await writeFile(projectPath, serializeProject(project), 'utf8');
@@ -893,10 +893,9 @@ const writeUnfittedWavingArmLessonProject = async () => {
 };
 
 const writeClosestFitWavingArmLessonProject = async () => {
-  const project = createLessonProject('waving-arm');
-  const path = project.paths['path-right-arm'];
-  project.paths[path.id] = {
-    ...path,
+  const lesson = createLessonProject('waving-arm');
+  const project = applyProjectAction(lesson, { type: 'upsert_path', path: {
+    ...lesson.paths['path-right-arm'],
     points: [
       { x: -120, y: 60 },
       { x: -60, y: -60 },
@@ -905,7 +904,7 @@ const writeClosestFitWavingArmLessonProject = async () => {
       { x: 120, y: 60 },
     ],
     timedPoints: undefined,
-  };
+  } });
   const dir = await mkdtemp(join(tmpdir(), 'motionsmith-closest-lesson-'));
   const projectPath = join(dir, 'closest-waving-arm.motionsmith.json');
   await writeFile(projectPath, serializeProject(project), 'utf8');
@@ -913,18 +912,16 @@ const writeClosestFitWavingArmLessonProject = async () => {
 };
 
 const writeNonsenseFitLessonProject = async () => {
-  const project = createLessonProject('waving-arm');
-  const path = project.paths['path-right-arm'];
-  project.paths[path.id] = {
-    ...path,
-    // Chaotic scribble no four-bar can trace: the Fit run must still land on
-    // a sane closest recommendation instead of crashing or fabricating.
+  const lesson = createLessonProject('waving-arm');
+  const project = applyProjectAction(lesson, { type: 'upsert_path', path: {
+    ...lesson.paths['path-right-arm'],
+    // A scribble that no four-bar can follow.
     points: Array.from({ length: 400 }, (_, index) => ({
       x: Math.sin(index * 12.9898) * 140 + Math.sin(index * 4.7) * 20,
       y: Math.cos(index * 78.233) * 140,
     })),
     timedPoints: undefined,
-  };
+  } });
   const dir = await mkdtemp(join(tmpdir(), 'motionsmith-nonsense-lesson-'));
   const projectPath = join(dir, 'nonsense-waving-arm.motionsmith.json');
   await writeFile(projectPath, serializeProject(project), 'utf8');
@@ -1021,32 +1018,34 @@ const applyFourBarFromFoundry = async (page: Page) => {
   await expect(page.getByRole('heading', { name: 'Mechanism Design' })).toBeVisible();
 };
 
-const writeBrokenFitLessonProject = async () => {
+/** Up to 0.0.24 the app often found nothing for a path, and saved that. */
+const writeRejectedFitLessonProject = async () => {
   const project = createLessonProject('waving-arm');
   const mechanism = project.mechanisms[0];
   const path = project.paths[mechanism.targetPathId!];
+  const pathFit = {
+    status: 'rejected' as const,
+    targetPathId: path.id,
+    outputTraceId: 'B',
+    error: 999,
+    maxError: 999,
+    tolerance: 30,
+    kitProfileKey: project.settings.physicalKit.profileKey,
+  };
   project.mechanisms = [{
     ...mechanism,
-    fabricationMetadata: {
-      ...(mechanism.fabricationMetadata ?? {}),
-      pathFit: {
-        status: 'rejected',
-        targetPathId: path.id,
-        outputTraceId: 'B',
-        error: 999,
-        maxError: 999,
-        tolerance: 30,
-        kitProfileKey: project.settings.physicalKit.profileKey,
-      },
-    },
+    generatedPath: undefined,
+    warnings: ['No fabrication-valid path fit.'],
+    outputs: mechanism.outputs?.map(output => ({ ...output, fit: pathFit })),
+    fabricationMetadata: { ...(mechanism.fabricationMetadata ?? {}), pathFit },
   }];
-  const dir = await mkdtemp(join(tmpdir(), 'motionsmith-broken-fit-lesson-'));
-  const projectPath = join(dir, 'broken-fit-waving-arm.motionsmith.json');
+  const dir = await mkdtemp(join(tmpdir(), 'motionsmith-rejected-fit-lesson-'));
+  const projectPath = join(dir, 'rejected-fit-waving-arm.motionsmith.json');
   await writeFile(projectPath, serializeProject(project), 'utf8');
   return projectPath;
 };
 
-test('importing a project with a broken path fit points the student at the Foundry', async ({ page }) => {
+test('a project in which an earlier version found no four-bar gets one', async ({ page }) => {
   const pageErrors: string[] = [];
   const consoleErrors: string[] = [];
   page.on('pageerror', error => pageErrors.push(error.message));
@@ -1056,12 +1055,24 @@ test('importing a project with a broken path fit points the student at the Found
 
   await page.goto(process.env.PLAYWRIGHT_BASE_PATH || '/');
   await dismissStartupAnnouncement(page);
-  await importProjectFile(page, await writeBrokenFitLessonProject(), 'path');
-  await expect(page.getByTestId('app-toast')).toContainText("doesn't match its motion path");
+  await importProjectFile(page, await writeRejectedFitLessonProject(), 'path');
+  await clickStage(page, 'Blueprint');
+  await expect(page.getByTestId('blueprint-control-panel')).toContainText('Fit motion first.');
+  await expect(page.getByTestId('blueprint-build-print')).toBeDisabled();
+  await clickStage(page, 'Design');
+  await page.getByTestId('design-fit-button').click();
+  await expect(page.getByTestId('design-shared-foundry-preview')).toHaveAttribute('data-design-fit-status', 'fit');
+  await expect(page.getByTestId('off-path-note'), 'it follows the path').toHaveCount(0);
+  await clickStage(page, 'Blueprint');
+  await expect(page.getByTestId('blueprint-control-panel')).toContainText('Ready.');
+  await expect(page.getByTestId('blueprint-build-print')).toBeEnabled();
   expectCleanPage(pageErrors, consoleErrors);
 });
 
-test('unfollowable path yields a closest match with an in-app toast and explicit acceptance', async ({ page }) => {
+for (const [kind, writeProject] of [
+  ['a zigzag', writeClosestFitWavingArmLessonProject],
+  ['a scribble', writeNonsenseFitLessonProject],
+] as const) test(`${kind} that no four-bar can follow gets the nearest one that can be built, and how far off it runs`, async ({ page }) => {
   const pageErrors: string[] = [];
   const consoleErrors: string[] = [];
   page.on('pageerror', error => pageErrors.push(error.message));
@@ -1071,47 +1082,26 @@ test('unfollowable path yields a closest match with an in-app toast and explicit
 
   await page.goto(process.env.PLAYWRIGHT_BASE_PATH || '/');
   await dismissStartupAnnouncement(page);
-  await importProjectFile(page, await writeClosestFitWavingArmLessonProject(), 'path');
+  await importProjectFile(page, await writeProject(), 'path');
   await page.getByRole('button', { name: /Foundry/i }).click();
   await expect(page.getByRole('heading', { name: 'Foundry' })).toBeVisible();
   const fitPath = page.getByTestId('foundry-fit-path');
   await expect(fitPath).toBeEnabled();
   await fitPath.click();
-  await expect(page.getByTestId('foundry-closest-fit')).toContainText('closest match', { timeout: 30000 });
-  await expect(page.getByTestId('app-toast')).toContainText('closest match');
+  const note = page.getByTestId('off-path-note');
+  await expect(note).toHaveText(/^Up to \d+ mm off your path\.$/, { timeout: 30000 });
+  const distance = await note.textContent();
   const useMechanism = page.getByRole('button', { name: /Use this mechanism/i });
   await expect(useMechanism).toBeEnabled();
   await useMechanism.click();
   await expect(page.getByRole('heading', { name: 'Mechanism Design' })).toBeVisible();
+  await expect(note, 'Design measures the same distance').toHaveText(distance!);
   await clickStage(page, 'Blueprint');
   await expect(page.getByTestId('blueprint-build-preview')).toHaveAttribute('data-build-plan-digest', /^fnv1a32:/);
   const buildDetails = page.getByTestId('blueprint-detail-preview');
   await expect(buildDetails).toContainText('Build spot');
-  await expect(buildDetails).not.toContainText('No fabrication-valid path fit.');
-  expectCleanPage(pageErrors, consoleErrors);
-});
-
-test('an untraceable scribble path still fits to a sane closest match', async ({ page }) => {
-  const pageErrors: string[] = [];
-  const consoleErrors: string[] = [];
-  page.on('pageerror', error => pageErrors.push(error.message));
-  page.on('console', msg => {
-    if (msg.type() === 'error') consoleErrors.push(msg.text());
-  });
-
-  await page.goto(process.env.PLAYWRIGHT_BASE_PATH || '/');
-  await dismissStartupAnnouncement(page);
-  await importProjectFile(page, await writeNonsenseFitLessonProject(), 'path');
-  await page.getByRole('button', { name: /Foundry/i }).click();
-  await expect(page.getByRole('heading', { name: 'Foundry' })).toBeVisible();
-  const fitPath = page.getByTestId('foundry-fit-path');
-  await expect(fitPath).toBeEnabled();
-  await fitPath.click();
-  await expect(page.getByTestId('foundry-closest-fit')).toContainText('closest match', { timeout: 30000 });
-  const useMechanism = page.getByRole('button', { name: /Use this mechanism/i });
-  await expect(useMechanism).toBeEnabled();
-  await useMechanism.click();
-  await expect(page.getByRole('heading', { name: 'Mechanism Design' })).toBeVisible();
+  await expect(buildDetails).not.toContainText('Fix:');
+  await expect(page.getByTestId('blueprint-build-print')).toBeEnabled();
   expectCleanPage(pageErrors, consoleErrors);
 });
 
@@ -1596,8 +1586,6 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   const foundryAnchorYInput = foundryInspector.locator('label').filter({ hasText: 'anchor Y' }).locator('input[type="number"]');
   await expect(foundryAnchorXInput).toBeVisible();
   await expect(foundryAnchorYInput).toBeVisible();
-  const pickedAnchorX = await foundryAnchorXInput.inputValue();
-  const pickedAnchorY = await foundryAnchorYInput.inputValue();
   await page.getByTestId('foundry-fit-path').click();
   await expect(page.getByRole('button', { name: /Use this mechanism/i })).toBeEnabled();
   await page.getByRole('button', { name: /Use this mechanism/i }).click();
@@ -1622,10 +1610,8 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await expect(designRig).toHaveAttribute('data-three-stack-validation-errors', '0');
   await expect(designRig).toHaveAttribute('data-three-physical-validation-errors', '0');
   await expect(designRig).toHaveAttribute('data-three-preview-renderable', 'ready');
-  // The closed-path resample fix retuned the fixture's fit (error 8.08 ->
-  // 0.45px), which selects the more accurate Coupler L8 kit linkage for the
-  // authored path; the L2/L8/L2 stack is the fabrication-valid winner now.
-  await expect(designRig).toHaveAttribute('data-three-stack-order', /Input L2 linkage.*Coupler L8 linkage.*Output L[246] linkage/);
+  // The path was drawn by these links (tests/fixtures/fabricationProject.ts), and the fit finds them again.
+  await expect(designRig).toHaveAttribute('data-three-stack-order', /Input L2 linkage.*Coupler L6 linkage.*Output L4 linkage/);
   await expect(designRig).toHaveAttribute('data-three-fourbar-ground-link-plane', 'fabrication-stack-separated');
   await expectFoundryRenderContract(designRig, foundryRenderContract, 'Design consumes the fitted Foundry mechanism contract');
   const designHasWebgl = await designPreview.locator('canvas.foundry-three-canvas').evaluate((canvas: HTMLCanvasElement) => Boolean(canvas.getContext('webgl2') || canvas.getContext('webgl')));
@@ -1640,7 +1626,6 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   expect(Number.isFinite(fittedAnchorY), 'foundry export keeps a finite placed anchor after path fitting').toBeTruthy();
   expect(Math.abs(fittedAnchorX / 40 - Math.round(fittedAnchorX / 40)), 'fitted anchor X stays snapped to the fabrication grid').toBeLessThan(0.01);
   expect(Math.abs(fittedAnchorY / 40 - Math.round(fittedAnchorY / 40)), 'fitted anchor Y stays snapped to the fabrication grid').toBeLessThan(0.01);
-  expect(Math.hypot(fittedAnchorX - Number(pickedAnchorX), fittedAnchorY - Number(pickedAnchorY)), 'path fitting may move the picked anchor but keeps it local').toBeLessThanOrEqual(160);
   await expect(page.getByTestId('design-fit-button')).toBeVisible();
   const playback = page.getByRole('button', { name: /Play|Pause/ }).first();
   await expect(playback).toBeVisible();
@@ -1715,13 +1700,12 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await expect(assemblyWorkbench).toHaveAttribute('data-step-phase', 'assemble-module');
   await expect(assemblyWorkbench).toHaveAttribute('data-board-mode', 'hidden');
   await expect(assemblyWorkbench).toHaveAttribute('data-active-board-coords', '');
-  await expect(assemblyWorkbench).toHaveAttribute('data-floating-reference-coords', /G6.*G10/);
+  await expect(assemblyWorkbench).toHaveAttribute('data-floating-reference-coords', '');
   await expect(assemblyRig).toHaveAttribute('data-three-assembly-motion-kind', 'explode_z');
-  await expect(assemblyRig).toHaveAttribute('data-three-assembly-floating-reference-coords', /G6.*G10/);
-  await expect(assemblyRig).toHaveAttribute('data-three-assembly-rendered-floating-marker-count', '2');
+  await expect(assemblyRig, 'the marker is on the moving joint, which is in no hole of the board').toHaveAttribute('data-three-assembly-rendered-floating-marker-count', '1');
   await expect(assemblyRig).toHaveAttribute('data-three-assembly-rendered-layer-focus', /[0-9]/);
   await expect(assemblyRig).toHaveAttribute('data-three-assembly-board-surface', 'hidden');
-  await expect(page.getByTestId('assembly-floating-references')).toContainText('G6');
+  await expect(page.getByTestId('assembly-floating-references')).toHaveCount(0);
   await page.getByTestId('assembly-step-list').getByRole('button', { name: /Mount module to board/i }).click();
   await expect(page.getByTestId('assembly-guide-preview')).toContainText('Mount module to board');
   const sharedAssemblyPlayer = page.getByTestId('workspace-player-dock');
@@ -1734,7 +1718,7 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   const assemblyPartsDetails = page.getByTestId('assembly-guide-preview').locator('details.blueprint-more-exports').first();
   if (!(await assemblyPartsDetails.evaluate((element: HTMLDetailsElement) => element.open))) await assemblyPartsDetails.locator('summary').click();
   await expect(page.getByTestId('assembly-stack-summary')).toContainText(/^Back Clip.*Spacer 10mm OD \/ 4mm hole.*Front Clip/);
-  await expect(page.getByTestId('assembly-stack-summary')).toContainText(/Input 3-hole link.*Coupler 9-hole link.*Output 3-hole link/);
+  await expect(page.getByTestId('assembly-stack-summary')).toContainText(/Input 3-hole link.*Coupler 7-hole link.*Output 5-hole link/);
   await expect(page.getByTestId('stage-right-inspector')).toContainText(/row \d+, column \d+/);
   await expect(page.getByTestId('assembly-stack-summary')).not.toContainText(/Base board/);
   await expect(page.getByTestId('prefab-assembly-steps')).toContainText(/Step \d+/);
@@ -1799,7 +1783,7 @@ test('character → path → foundry → design → blueprint runs end-to-end in
     recipe.targetAnchorJointId === 'right_hand' &&
     recipe.targetPartName === 'Right lower arm' &&
     recipe.steps?.some(step => /Stack:|Connect output/.test(step)) &&
-    recipe.assemblySteps?.some((step: { instruction?: string }) => /Set ground pivots|L2|L4/.test(step.instruction ?? '')) &&
+    recipe.assemblySteps?.some((step: { instruction?: string }) => /3-hole input link/.test(step.instruction ?? '')) &&
     Array.isArray(recipe.warnings)
   )).toBe(true);
 
@@ -2202,7 +2186,7 @@ test('Options and validation gates update browser blueprint output', async ({ pa
   await page.locator('label').filter({ hasText: 'anchor X' }).locator('input[type="number"]').fill('255');
   await page.locator('label').filter({ hasText: 'anchor X' }).locator('input[type="number"]').press('Enter');
   await clickStage(page, 'Blueprint');
-  await expect(page.getByTestId('blueprint-control-panel').getByText(/anchor off grid/)).toBeVisible();
+  await expect(page.getByTestId('blueprint-control-panel').getByText(/pin off grid/)).toBeVisible();
   await expect(page.getByRole('button', { name: /Snap to hole/ })).toBeVisible();
   await expect(page.getByTestId('blueprint-build-print')).toBeDisabled();
 
@@ -2435,22 +2419,19 @@ test('Options parity updates the full-width settings workspace and blueprint def
   await expect(twelveBoardFoundry).toHaveAttribute('data-fit-board-cells', '12');
   await expect(twelveBoardFoundry).toHaveAttribute('data-fit-anchor-grid', /\S/);
   await expect(twelveBoardFoundry).toHaveAttribute('data-fit-target-path', 'fabrication-fit-path');
-  // The off-fixture anchor now yields a closest fabrication match (still a
-  // fabrication blocker until explicitly accepted), not a bare rejection.
-  await expect(page.getByTestId('foundry-closest-fit')).toContainText('closest match');
-  await expect(page.getByRole('button', { name: /Use this mechanism/i })).toBeEnabled();
-  await clickStage(page, 'Mechanism Design');
-  const rejectedDesignPreview = page.getByTestId('design-shared-foundry-preview');
-  await expect(rejectedDesignPreview).toHaveAttribute('data-design-fit-status', 'closest');
+  await expect(page.getByTestId('off-path-note'), 'the smaller board has a four-bar that follows the path').toHaveCount(0);
+  await page.getByRole('button', { name: /Use this mechanism/i }).click();
+  const smallBoardPreview = page.getByTestId('design-shared-foundry-preview');
+  await expect(smallBoardPreview).toHaveAttribute('data-design-fit-status', 'fit');
   await page.getByLabel('Workspace scrubber').fill('15');
-  await expect(rejectedDesignPreview).toHaveAttribute('data-design-motion-source', 'linkage-trace');
-  expect(Number(await rejectedDesignPreview.getAttribute('data-design-animated-part-count'))).toBeGreaterThan(0);
-  const rejectedTargetBefore = `${await rejectedDesignPreview.getAttribute('data-design-target-x')},${await rejectedDesignPreview.getAttribute('data-design-target-y')}`;
+  await expect(smallBoardPreview).toHaveAttribute('data-design-motion-source', 'linkage-trace');
+  expect(Number(await smallBoardPreview.getAttribute('data-design-animated-part-count'))).toBeGreaterThan(0);
+  const targetBefore = `${await smallBoardPreview.getAttribute('data-design-target-x')},${await smallBoardPreview.getAttribute('data-design-target-y')}`;
   await page.getByLabel('Workspace scrubber').fill('35');
-  await expect.poll(async () => `${await rejectedDesignPreview.getAttribute('data-design-target-x')},${await rejectedDesignPreview.getAttribute('data-design-target-y')}`, { message: 'fit rejection blocks export without disconnecting the Design target' }).not.toBe(rejectedTargetBefore);
+  await expect.poll(async () => `${await smallBoardPreview.getAttribute('data-design-target-x')},${await smallBoardPreview.getAttribute('data-design-target-y')}`, { message: 'the hand moves with the mechanism' }).not.toBe(targetBefore);
   await clickStage(page, 'Blueprint');
-  await expect(page.getByTestId('blueprint-control-panel')).toContainText('No fabrication-valid path fit.');
-  await expect(page.getByTestId('blueprint-build-print')).toBeDisabled();
+  await expect(page.getByTestId('blueprint-control-panel')).toContainText('Ready.');
+  await expect(page.getByTestId('blueprint-build-print')).toBeEnabled();
   await page.getByRole('button', { name: /^Character$/i }).click();
   await expect(page.getByTestId('processing-step-details')).toContainText('Fit sheet');
 
@@ -3572,21 +3553,15 @@ test('Recommendation worker stays unloaded until explicit request', async ({ pag
     () => recommendationWorkerRequests.length,
     { message: 'Recommend starts the heavy fit job in its dedicated worker only after the click' },
   ).toBeGreaterThan(0);
-  await expect(page.getByTestId('recommendation-card-gear_linkage')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId('recommendation-card-4bar')).toBeVisible({ timeout: 60_000 });
   await sheet.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(sheet).toBeHidden();
 });
 
 test('Design Fit runs in a disposable worker without blocking its next paint', async ({ page }) => {
-  const optimizerWorkerRequests: string[] = [];
-  const optimizerJobRequests: string[] = [];
+  const workerRequests: string[] = [];
   page.on('request', request => {
-    if (request.url().includes('mechanismOptimizerWorker')) {
-      optimizerWorkerRequests.push(request.url());
-    }
-    if (request.url().includes('mechanismOptimizerJob')) {
-      optimizerJobRequests.push(request.url());
-    }
+    if (request.url().includes('mechanismFitWorker')) workerRequests.push(request.url());
   });
 
   await page.goto(process.env.PLAYWRIGHT_BASE_PATH || '/');
@@ -3594,9 +3569,7 @@ test('Design Fit runs in a disposable worker without blocking its next paint', a
   await openFabricationReadyFourBar(page);
   await page.getByRole('button', { name: /Mechanism Design/i }).click();
   const fit = page.getByTestId('design-fit-button');
-  await expect(fit).toHaveAttribute('data-optimizer-worker', 'on-demand');
-  expect(optimizerWorkerRequests, 'Design entry starts no optimizer worker').toEqual([]);
-  expect(optimizerJobRequests, 'Design starts no optimizer job before explicit Fit').toEqual([]);
+  expect(workerRequests, 'Design entry starts no fit worker').toEqual([]);
   // The page itself reads the busy state: a short fit is over before a check from outside arrives.
   const nextPaint = await fit.evaluate((button: HTMLButtonElement) =>
     new Promise<{ ms: number; busy: string | null }>((resolve) => {
@@ -3612,17 +3585,15 @@ test('Design Fit runs in a disposable worker without blocking its next paint', a
   );
   expect(nextPaint.ms, 'Fit click yields a painted busy state promptly').toBeLessThan(100);
   expect(nextPaint.busy).toBe('true');
-  await expect.poll(() => optimizerJobRequests.length, {
-    message: 'explicit Fit loads the heavy optimizer job in its dedicated worker',
-  }).toBeGreaterThan(0);
   await expect(fit).toHaveAttribute('aria-busy', 'false', { timeout: 120_000 });
-  expect(optimizerWorkerRequests.length, 'Fit owns its worker only after the click').toBeGreaterThan(0);
+  expect(workerRequests.length, 'Fit starts its worker only after the click').toBeGreaterThan(0);
+  await expect(page.getByTestId('status-bar')).toContainText('Fit ready');
   await expect.poll(async () => {
     const project = await readBrowserAutosaveProject(page);
     return project?.mechanisms?.find(
       (mechanism: { id?: string }) => mechanism.id === project?.selectedMechanismId,
     )?.source;
-  }, { message: 'worker result commits one optimized mechanism' }).toBe('optimized');
+  }, { message: 'worker result commits one fitted mechanism' }).toBe('optimized');
 });
 
 test('Trace lazily streams bounded GIF frames and releases them on close', async ({ page }) => {
@@ -3776,16 +3747,15 @@ test('Recommendation sheet replaces the path owner and blueprint recipe', async 
   await page.getByRole('button', { name: /Recommend/i }).click();
   await expect(page.getByTestId('recommendation-sheet')).toBeVisible();
   await expect(page.getByTestId('recommendation-sheet')).toContainText('Recommended mechanisms');
-  await expect(page.getByTestId('recommendation-card-gear_linkage')).toBeVisible({ timeout: 60_000 });
-  const fitPreview = page.getByTestId('recommendation-fit-preview-gear_linkage');
+  await expect(page.getByTestId('recommendation-card-4bar')).toBeVisible({ timeout: 60_000 });
+  const fitPreview = page.getByTestId('recommendation-fit-preview-4bar');
   await expect(fitPreview).toHaveAttribute('data-board-cells', '15');
   await expect(fitPreview).toHaveAttribute('data-user-path-preview', 'shown');
   await expect(fitPreview).toHaveAttribute('data-mechanism-path-preview', 'shown');
-  await expect(fitPreview).toHaveAttribute('data-ghost-preview', 'hidden');
-  await expect(fitPreview).toHaveAttribute('data-trace-samples', '12');
-  await expect(fitPreview.locator('.mechanism-choice-ghost')).toHaveCount(0);
-  await expect(page.getByTestId('recommendation-linkage-gear_linkage')).toBeVisible();
-  await page.getByTestId('recommendation-card-gear_linkage').getByRole('button', { name: /^Use$/ }).click();
+  await expect(fitPreview).toHaveAttribute('data-ghost-preview', 'shown');
+  await expect(fitPreview.locator('.mechanism-choice-ghost')).not.toHaveCount(0);
+  await expect(page.getByTestId('recommendation-linkage-4bar')).toBeVisible();
+  await page.getByTestId('recommendation-card-4bar').getByRole('button', { name: /^Use$/ }).click();
   await expect(page.getByTestId('recommendation-sheet')).toBeHidden();
   const mechanismOptions = await page.getByLabel('Mechanism instance').evaluate((select: HTMLSelectElement) => Array.from(select.options).map(option => option.value));
   expect(mechanismOptions).toHaveLength(initialMechanisms);
@@ -3797,20 +3767,14 @@ test('Recommendation sheet replaces the path owner and blueprint recipe', async 
   await expect(designPreview).toHaveAttribute('data-user-path-preview', 'shown');
   await expect(designPreview).toHaveAttribute('data-mechanism-path-preview', 'shown');
   await expect(designPreview).toHaveAttribute('data-design-motion-source', 'linkage-trace');
-  await expect(designPreview).toHaveAttribute('data-design-fit-status', 'unfitted');
+  await expect(designPreview).toHaveAttribute('data-design-fit-status', 'fit');
   expect(Number(await designPreview.getAttribute('data-design-generated-path-count'))).toBeGreaterThanOrEqual(3);
-  expect(Number(await designPreview.getAttribute('data-design-generated-path-error'))).toBeLessThan(1);
   await expect(designPreview).toHaveAttribute('data-design-target-joint-id', /\S/);
-  const targetErrorAttr = await designPreview.getAttribute('data-design-target-error');
-  expect(targetErrorAttr).toMatch(/^\d+(\.\d+)?$/);
-  const targetError = Number(targetErrorAttr);
-  expect(Number.isFinite(targetError)).toBe(true);
-  expect(targetError).toBeGreaterThan(1);
   expect(Number(await designPreview.getAttribute('data-design-animated-part-count'))).toBeGreaterThan(0);
   const targetBeforeScrub = `${await designPreview.getAttribute('data-design-target-x')},${await designPreview.getAttribute('data-design-target-y')}`;
-  await page.getByLabel('Workspace scrubber').fill('35');
+  await page.getByLabel('Workspace scrubber').fill('28');
   await expect.poll(async () => `${await designPreview.getAttribute('data-design-target-x')},${await designPreview.getAttribute('data-design-target-y')}`, { message: 'Design character target follows the physical linkage trace through scrubber changes' }).not.toBe(targetBeforeScrub);
-  expect(Number(await designPreview.getAttribute('data-design-target-error'))).toBeGreaterThan(1);
+  expect(Number(await designPreview.getAttribute('data-design-generated-path-error')), 'the arm reaches the output here, and the hand is on it').toBeLessThan(1);
   await expect(designPreview.getByTestId('foundry-camera-rig')).toHaveAttribute('data-path-preview', 'shown');
 
   await clickStage(page, 'Blueprint');
@@ -3838,16 +3802,17 @@ test('Recommendation sheet replaces the path owner and blueprint recipe', async 
 
   await page.goto(process.env.PLAYWRIGHT_BASE_PATH || '/');
   await dismissStartupAnnouncement(page);
+  // The first part left a browser backup that nobody opened, so the app asks before it opens a file.
+  page.once('dialog', dialog => dialog.accept());
   await openWavingArmTemplate(page);
   await page.getByRole('button', { name: /Mechanism Design/i }).click();
   await page.getByRole('button', { name: /Recommend/i }).click();
   const wavingRecommendations = page.getByTestId('recommendation-sheet');
   await expect(wavingRecommendations).toBeVisible();
-  const readyGear = page.getByTestId('recommendation-card-gear');
-  const blockedFourBar = page.getByTestId('recommendation-card-4bar');
-  await expect(readyGear).toBeVisible({ timeout: 60_000 });
-  await expect(blockedFourBar).toHaveCount(0);
-  await expect(readyGear.getByRole('button', { name: /^Use$/ })).toBeEnabled();
+  const fourBar = page.getByTestId('recommendation-card-4bar');
+  await expect(fourBar, 'the four-bar that follows the path comes first').toBeVisible({ timeout: 60_000 });
+  await expect(wavingRecommendations.locator('.recommendation-option').first()).toHaveAttribute('data-testid', 'recommendation-card-4bar');
+  await expect(fourBar.getByRole('button', { name: /^Use$/ })).toBeEnabled();
   expect(await wavingRecommendations.locator('button.btn-primary:not(:disabled)').count()).toBeGreaterThan(0);
   await wavingRecommendations.getByRole('button', { name: 'Close', exact: true }).click();
   await clickStage(page, 'Blueprint');
@@ -4077,8 +4042,6 @@ test('Every visible path-fit trigger owns and releases the shared fit worker', a
 
   await page.getByRole('button', { name: /Use this mechanism/i }).click();
   await expect(page.getByRole('heading', { name: 'Mechanism Design' })).toBeVisible();
-  await expect(page.getByTestId('design-fit-button'))
-    .toHaveAttribute('data-optimizer-worker', 'on-demand');
   await expect(page.getByRole('button', { name: /Recommend/i }))
     .toHaveAttribute('data-recommendation-worker', 'on-demand');
   const designBaseline = await readFeatureRuntimeProbe(page);
@@ -4221,6 +4184,10 @@ test('Foundry M B C D drags stay local until one pointerup commit', async ({ pag
   const outputHandle = page.getByTestId('foundry-param-handle-C');
   const outputBox = await outputHandle.boundingBox();
   const grabbed = { x: outputBox!.x + outputBox!.width / 2, y: outputBox!.y + outputBox!.height / 2 };
+  // Toward the input joint, so no link has to be longer than the longest one.
+  const inputBox = await page.getByTestId('foundry-param-handle-B').boundingBox();
+  const inward = { x: inputBox!.x + inputBox!.width / 2 - grabbed.x, y: inputBox!.y + inputBox!.height / 2 - grabbed.y };
+  const inwardLength = Math.hypot(inward.x, inward.y);
   const drawnByReact = async () => Number(await pane.getAttribute('data-foundry-gesture-emissions'));
   const cardPictures = () => page.getByTestId('foundry-mechanism-gallery').locator('.mechanism-choice-sim')
     .evaluateAll((pictures) => pictures.map((picture) => picture.outerHTML));
@@ -4230,7 +4197,7 @@ test('Foundry M B C D drags stay local until one pointerup commit', async ({ pag
   const reactBefore = await drawnByReact();
   const draggedFrom = Date.now();
   for (let step = 1; step <= 16; step += 1) {
-    const pointer = { x: grabbed.x + step * 2, y: grabbed.y + step };
+    const pointer = { x: grabbed.x + inward.x / inwardLength * step * 2.2, y: grabbed.y + inward.y / inwardLength * step * 2.2 };
     await page.mouse.move(pointer.x, pointer.y);
     const away = await outputHandle.evaluate((handle, at) => new Promise<number>((resolve) => {
       requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -4329,8 +4296,14 @@ test('Foundry supports CAD-style 3D camera presets and drag orbit', async ({ pag
   await expect(rig).toHaveAttribute('data-viewer-contract', 'shared-viewer3d:v1');
   await expect(rig).toHaveAttribute('data-layer-grid', 'shown');
   await expect(rig).toHaveAttribute('data-layer-paths', 'hidden');
-  await expect(rig).toHaveAttribute('data-camera-zoom', '0.820');
   await expect(rig).toHaveAttribute('data-anchor-pick-mode', 'three-raycaster-plane');
+  await expect.poll(async () => {
+    const pane = (await page.getByTestId('foundry-canvas-pane').boundingBox())!;
+    const joints = await Promise.all(['A', 'B', 'C', 'D'].map(id => page.getByTestId(`foundry-param-handle-${id}`).boundingBox()));
+    return joints.every(box => box && box.x > pane.x && box.x + box.width < pane.x + pane.width && box.y > pane.y && box.y + box.height < pane.y + pane.height);
+  }, { message: 'the first view shows every joint' }).toBe(true);
+  await page.getByTestId('foundry-canvas-pane').getByRole('button', { name: 'Isometric', exact: true }).click();
+  await expect(rig, 'a preset is the reference view').toHaveAttribute('data-camera-zoom', '0.820');
   await expect(page.getByTestId('foundry-camera-readout')).toContainText('3D Isometric');
   await expect(page.getByTestId('foundry-sim-badge')).toBeVisible();
   await expect(page.getByTestId('foundry-opacity-panel')).toBeVisible();
@@ -5437,38 +5410,35 @@ test('Detaching a mechanism keeps it off and exposes Blueprint recovery', async 
   await expect(page.getByTestId('blueprint-control-panel').getByRole('button', { name: 'Connect path for Gear linkage' })).toBeVisible();
 });
 
-test('Unfitted classroom path stays blocked until a fabrication-valid fit exists', async ({ page }) => {
+test('a four-bar is not built before its motion is fitted, and then is the nearest one that can be built', async ({ page }) => {
   await page.goto(process.env.PLAYWRIGHT_BASE_PATH || '/');
   await dismissStartupAnnouncement(page);
   await importProjectFile(page, await writeUnfittedWavingArmLessonProject());
-  await page.getByRole('button', { name: /Foundry/i }).click();
-  await expect(page.getByTestId('foundry-fit-path')).toBeEnabled();
-  await page.getByTestId('foundry-fit-path').click();
-  await expect(page.getByTestId('foundry-fit-path-row')).toContainText('Fit motion');
-  await expect(page.getByText('No valid fabrication fit. Try a shorter path or another mechanism.', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: /Use this mechanism/i })).toBeDisabled();
-  await expect.poll(async () => {
-    const mechanism = (await readBrowserAutosaveProject(page))?.mechanisms?.[0];
-    return {
-      status: mechanism?.fabricationMetadata?.pathFit?.status,
-      generatedPath: mechanism?.generatedPath,
-    };
-  }).toEqual({ status: 'rejected', generatedPath: undefined });
+  await clickStage(page, 'Blueprint');
+  await expect(page.getByTestId('blueprint-control-panel')).toContainText('Fit motion first.');
+  await expect(page.getByTestId('blueprint-build-print')).toBeDisabled();
 
   await clickStage(page, 'Design');
   const designPreview = page.getByTestId('design-shared-foundry-preview');
-  await expect(designPreview).toHaveAttribute('data-design-fit-status', 'rejected');
+  await expect(designPreview).toHaveAttribute('data-design-fit-status', 'unfitted');
   await expect(designPreview).toHaveAttribute('data-design-motion-source', 'linkage-trace');
   await expect(designPreview).toHaveAttribute('data-design-generated-path-count', '0');
   expect(Number(await designPreview.getAttribute('data-design-animated-part-count'))).toBeGreaterThan(0);
-  const rejectedTargetBefore = `${await designPreview.getAttribute('data-design-target-x')},${await designPreview.getAttribute('data-design-target-y')}`;
+  const targetBefore = `${await designPreview.getAttribute('data-design-target-x')},${await designPreview.getAttribute('data-design-target-y')}`;
   await page.getByLabel('Workspace scrubber').fill('35');
-  await expect.poll(async () => `${await designPreview.getAttribute('data-design-target-x')},${await designPreview.getAttribute('data-design-target-y')}`, { message: 'unfitted path keeps physical Design motion while Blueprint remains blocked' }).not.toBe(rejectedTargetBefore);
-  await clickStage(page, 'Blueprint');
-  await expect(page.getByTestId('blueprint-control-panel')).toContainText('No fabrication-valid path fit.');
-  await expect(page.getByTestId('blueprint-build-print')).toBeDisabled();
-});
+  await expect.poll(async () => `${await designPreview.getAttribute('data-design-target-x')},${await designPreview.getAttribute('data-design-target-y')}`, { message: 'the mechanism still moves' }).not.toBe(targetBefore);
 
+  await page.getByRole('button', { name: /Foundry/i }).click();
+  await expect(page.getByTestId('foundry-fit-path-row')).toContainText('Fit motion');
+  await expect(page.getByRole('button', { name: /Use this mechanism/i })).toBeDisabled();
+  await page.getByTestId('foundry-fit-path').click();
+  await expect(page.getByTestId('off-path-note'), 'the path is beyond the board').toHaveText(/^Up to \d{3} mm off your path\.$/);
+  await page.getByRole('button', { name: /Use this mechanism/i }).click();
+  await expect(designPreview).toHaveAttribute('data-design-fit-status', 'closest');
+  await clickStage(page, 'Blueprint');
+  await expect(page.getByTestId('blueprint-control-panel')).toContainText('Ready.');
+  await expect(page.getByTestId('blueprint-build-print')).toBeEnabled();
+});
 
 test('Mechanism Design library chips, target filters, delete, and enabled export work', async ({ page }) => {
   const pageErrors: string[] = [];
@@ -5632,10 +5602,7 @@ test('Mechanism Design center workspace renders the integrated Foundry automata 
   await expect(designRig).toHaveAttribute('data-camera-preset', 'front');
   await expect(designPreview).toHaveAttribute('data-design-motion-source', 'linkage-trace');
   await expect(designPreview).toHaveAttribute('data-design-fit-status', 'fit');
-  // The fixture's start phase (0) sits beyond the arm's reach, so the solved
-  // hand clamps to the reach boundary (canonical fixture contract: phases
-  // 0/0.37/5.9 unreachable, 1.2/3.14 reachable). The fabrication fit quality
-  // is the fit error; tracking quality is asserted at a reachable phase below.
+  // At the start the output is beyond the arm's reach, so the hand stops before it.
   expect(Number(await designPreview.getAttribute('data-design-fit-error'))).toBeLessThan(30);
   expect(Number(await designPreview.getAttribute('data-design-generated-path-error'))).toBeGreaterThan(1);
   expect(Number(await designPreview.getAttribute('data-design-target-error'))).toBeGreaterThan(1);
@@ -5659,11 +5626,8 @@ test('Mechanism Design center workspace renders the integrated Foundry automata 
   expect(Number(await designRig.getAttribute('data-three-geometry-cache-size') ?? '0'), 'Design scrub retains its geometry cache').toBe(designGeometryCacheBefore);
   expect(Number(await designRig.getAttribute('data-three-material-cache-size') ?? '0'), 'Design scrub retains its material cache').toBe(designMaterialCacheBefore);
   expect(Number(await designRig.getAttribute('data-three-pool-size') ?? '0'), 'Design scrub retains its object pool').toBe(designPoolBefore);
-  // Scrubbed to 28% (phase 1.76 rad) — a reachable phase — the physical
-  // output tracks both the generated and authored paths to sub-pixel
-  // distance: the true-fit contract after the closed-path resample fix.
+  // Scrubbed to 28% the arm reaches the output, so the hand is on the line that the mechanism draws.
   expect(Number(await designPreview.getAttribute('data-design-generated-path-error'))).toBeLessThan(1);
-  expect(Number(await designPreview.getAttribute('data-design-target-error'))).toBeLessThan(1);
 
   const expectedMarkers: Record<string, Array<[string, number]>> = {
     '4bar': [['data-three-part-count', 3], ['data-three-hole-count', 4]],

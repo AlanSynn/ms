@@ -14,7 +14,6 @@ import { withSessionPerformance } from '../../../utils/sessionSettings';
 const ProjectWorkingPreview = part(async () => (await import('./ProjectWorkingPreview')).ProjectWorkingPreview,
   { waiting: () => <div className="project-preview-empty" role="status">Opening earlier version…</div> });
 
-const TWO_PI = Math.PI * 2;
 
 export type EarlierVersionPreviewProps = {
   preview: { project: ProjectState; entry: Pick<NonNullable<ProjectVersionsView['preview']>['entry'], 'id' | 'createdAt' | 'name' | 'description'> };
@@ -37,13 +36,13 @@ const previewAdvance = (
   previousPhase: number,
   project: ProjectState,
   durationMs: number,
-) => (previousPhase + animationDeltaRadians(
+) => previousPhase + animationDeltaRadians(
   Math.min(64, elapsedMs),
   durationMs,
   project.settings.animationSpeed,
   project.settings.timingProfile,
   previousPhase,
-)) % TWO_PI;
+);
 
 export const EarlierVersionPreview = ({ preview, onRestore, onBack, labels }: EarlierVersionPreviewProps) => {
   // Archived snapshots carry the preset saved at capture time; the preview

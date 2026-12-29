@@ -41,8 +41,6 @@ export interface MechanismPathFitMetadata {
     maxTangentError?: number;
     tolerance?: number;
     kitProfileKey?: string;
-    /** Set when a student explicitly accepted a 'closest' match whose error exceeds the hard tolerance. */
-    acceptedClosest?: boolean;
 }
 
 export interface MechanismOutputPort {
@@ -361,6 +359,8 @@ export interface FabricationRecipe {
         action?: string;
         coords?: string[];
         coordRoles?: string[];
+        /** The moving joint that the step fastens: `B`, `C` or `R` (`utils/kinematics.ts`). It has no board hole. */
+        joint?: string;
         check?: string;
         stack?: AssemblyStepStackItem[];
     }>;

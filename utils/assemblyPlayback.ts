@@ -1,6 +1,6 @@
 import type { BodyPartLayer, FabricationRecipe, MechanismConfig, PhysicalKitSettings, Point, ProjectState } from '../types';
 import { bodyPartPivotScene, sceneToBoardRaw } from './coordinates';
-import { fabricationBoardCoordinateCallout, fabricationPartDisplayLabel } from './fabricationContract';
+import { fabricationBoardCoordinateCallout } from './fabricationContract';
 import { createFabricationRecipe } from './fabricationRecipes';
 import { isBoardFixedCoordRole } from './mechanismReference';
 import { fabricablePartOutlinePoints, partLandmarkJointIds, partLandmarkLocalPoints } from './partGeometry';
@@ -16,6 +16,7 @@ export type AssemblyPlaybackStep = {
     action: string;
     coords: string[];
     coordRoles: string[];
+    joint?: string;
     zMm: number;
     instruction: string;
     check?: string;
@@ -165,7 +166,7 @@ export const pendingRecipeForMechanism = (project: ProjectState, mechanism: Mech
 export const assemblyLaneForExportMode = (mode: PhysicalKitSettings['exportMode']): AssemblyLane => mode === 'custom-parts' ? 'custom' : 'kit';
 
 export const uniqueAssemblyCoords = (recipe: FabricationRecipe, role = 'board') => [...new Set(recipe.assemblySteps.flatMap(step =>
-    ((step.coords?.length ? step.coords : [step.boardCoordinate])).filter((_, index) => {
+    (step.coords ?? [step.boardCoordinate]).filter((_, index) => {
         const coordRole = step.coordRoles?.[index] ?? step.role;
         return role === 'board' ? isBoardFixedCoordRole(coordRole) : coordRole === role;
     })
@@ -189,15 +190,16 @@ export const buildAssemblyPlaybackSteps = (recipe: FabricationRecipe, lane: Asse
         },
         ...recipe.assemblySteps.map((step, index) => ({
             index: index + 2,
-            label: fabricationPartDisplayLabel(step.label),
+            label: step.label,
             phase: 'assemble-module' as const,
             motion: 'explode_z' as const,
             action: step.action ?? 'stack',
-            coords: step.coords?.length ? step.coords : [step.boardCoordinate],
-            coordRoles: step.coordRoles?.length ? step.coordRoles : [step.role],
+            coords: step.coords ?? [step.boardCoordinate],
+            coordRoles: step.coordRoles ?? [step.role],
+            joint: step.joint,
             zMm: step.zMm,
-            instruction: fabricationPartDisplayLabel(step.instruction),
-            check: step.check ? fabricationPartDisplayLabel(step.check) : step.check,
+            instruction: step.instruction,
+            check: step.check,
             stack: step.stack ?? []
         }))
     ];

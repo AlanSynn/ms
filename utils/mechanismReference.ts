@@ -1,6 +1,6 @@
 import type { MechanismConfig, MechanismType } from '../types';
 import { SCENE_PX_PER_MM } from './coordinates';
-import { FABRICATION_DEFAULT_GRID_PITCH_MM, FABRICATION_GEAR_SPECS, FABRICATION_LINKAGE_SPECS, FABRICATION_SPACER_SPEC, type FabricationGearSpec, type FabricationLinkageSpec } from './fabricationContract';
+import { FABRICATION_DEFAULT_GRID_PITCH_MM, FABRICATION_GEAR_SPECS, FABRICATION_LINKAGE_SPECS, FABRICATION_LONGEST_LINKAGE_CELLS, FABRICATION_SPACER_SPEC, fabricationGearOutputHole, fabricationLinkageCellsForPins, type FabricationGearSpec, type FabricationLinkageSpec } from './fabricationContract';
 
 export type ReferenceSupport = 'fabrication-ready' | 'simulation-only' | 'unsupported';
 
@@ -156,6 +156,7 @@ export const readableCoordRole = (role: string) =>
     COORD_ROLE_LABELS[role] ?? role.replace(/_/g, ' ');
 
 export const referenceStepCoordinateCallout = (step: Pick<ReferenceAssemblyStep, 'boardCoordinate'> & Partial<Pick<ReferenceAssemblyStep, 'coords' | 'coordRoles'>>) => {
+    if (step.coords && !step.coords.length) return 'Moving joint';
     const coords = step.coords ?? [];
     const roles = step.coordRoles ?? [];
     const fixedIndex = roles.findIndex(isBoardFixedCoordRole);
@@ -218,19 +219,25 @@ const fabricationPitchMmForMechanism = (mechanism: Partial<MechanismConfig>) => 
         ? pitchMm
         : FABRICATION_DEFAULT_GRID_PITCH_MM;
 };
-const nearestFabricationLinkageSceneLength = (value: unknown, fallback: number, minHoleCount = 2, pitchMm = FABRICATION_DEFAULT_GRID_PITCH_MM) => {
+/** The nearest distance between two holes of a link. */
+const nearestLinkLength = (value: unknown, fallback: number, pitchMm: number) => {
     const lengthMm = sceneToMm(finiteSceneNumber(value, fallback));
-    const candidates = FABRICATION_LINKAGE_SPECS.filter(spec => spec.holeCentersMm.length >= Math.max(2, minHoleCount));
-    const available = candidates.length ? candidates : FABRICATION_LINKAGE_SPECS;
-    const spec = available.reduce((best, candidate) =>
-        Math.abs(candidate.cells * pitchMm - lengthMm) < Math.abs(best.cells * pitchMm - lengthMm) ? candidate : best
-    );
-    return mmToScene(spec.cells * pitchMm);
+    return mmToScene(Math.max(1, Math.min(FABRICATION_LONGEST_LINKAGE_CELLS, Math.round(lengthMm / pitchMm))) * pitchMm);
 };
-const nearestBoardPitchSceneLength = (value: unknown, fallback: number, pitchMm = FABRICATION_DEFAULT_GRID_PITCH_MM) => {
-    const lengthMm = sceneToMm(finiteSceneNumber(value, fallback));
-    const cells = Math.max(1, Math.round(lengthMm / pitchMm));
-    return mmToScene(cells * pitchMm);
+
+/** Both fixed pins of a four-bar take a board hole, so its ground runs from one hole to another: along a row, a column or slanted. */
+const groundBetweenHoles = (mechanism: Partial<MechanismConfig>, pitchMm: number) => {
+    const length = sceneToMm(finiteSceneNumber(mechanism.groundLength, REFERENCE_DEFAULTS.fourBar.ground)) / pitchMm;
+    const wantedAngle = finiteSceneNumber(mechanism.groundAngle, 0);
+    const [x, y] = [Math.cos(wantedAngle * Math.PI / 180), Math.sin(wantedAngle * Math.PI / 180)];
+    let [across, up] = [Math.round(length * x), Math.round(length * y)];
+    if (!across && !up) [across, up] = Math.abs(x) >= Math.abs(y) ? [Math.sign(x), 0] : [0, Math.sign(y)];
+    const angle = Math.atan2(up, across) * 180 / Math.PI;
+    const sameDirection = Math.abs(((angle - wantedAngle) % 360 + 540) % 360 - 180) < 1e-6;
+    return {
+        groundLength: mmToScene(Math.hypot(across, up) * pitchMm),
+        groundAngle: sameDirection ? wantedAngle : angle
+    };
 };
 
 const attachmentGearSpecs = FABRICATION_GEAR_SPECS.filter(spec => spec.attachmentHoleCentersMm.length > 0);
@@ -313,15 +320,18 @@ const nearestSharedAttachmentRadiusForScene = (driveGearRadius: number, outputGe
 export const normalizeGearTrainToFabrication = <T extends Partial<MechanismConfig>>(mechanism: T): T => {
     const radii = normalizeGearTrainRadii(mechanism, REFERENCE_DEFAULTS.gearTrain.driveRadius, REFERENCE_DEFAULTS.gearTrain.outputRadius);
     const ratio = outputRatioForRadii(radii);
+    const outputRadius = radii.at(-1) ?? radii[0];
+    const hole = fabricationGearOutputHole(fabricationGearSpecForSceneRadius(outputRadius), sceneToMm(mechanism.couplerPointDist ?? 0));
     return {
         ...mechanism,
         crankLength: radii[0],
-        rockerLength: radii.at(-1) ?? radii[0],
+        rockerLength: outputRadius,
         groundLength: pitchDistanceForRadii(radii),
         gearTrainRadii: radii,
         gearRatio: ratio,
         speed2: ratio,
-        couplerPointDist: mechanism.couplerPointDist ?? 0
+        // How far the output's hole is from the center of its gear; 0 for a gear without holes.
+        couplerPointDist: hole ? mmToScene(Math.hypot(hole.x, hole.y)) : 0
     };
 };
 
@@ -335,10 +345,8 @@ const gearRequirementsForMechanism = (mechanism: Partial<MechanismConfig>) =>
         .map(radius => gearRequirementForSceneRadius(radius));
 
 const linkageRequirementForSceneLength = (sceneLength: number, pitchMm = FABRICATION_DEFAULT_GRID_PITCH_MM) => {
-    const spec = FABRICATION_LINKAGE_SPECS.reduce((best, candidate) =>
-        Math.abs(candidate.cells * pitchMm * SCENE_PX_PER_MM - sceneLength) < Math.abs(best.cells * pitchMm * SCENE_PX_PER_MM - sceneLength) ? candidate : best
-    );
-    return part(`linkages:${spec.key}`, 'linkages', spec.key, `L${spec.cells} linkage`, 1);
+    const cells = fabricationLinkageCellsForPins(Math.round(sceneToMm(sceneLength) / pitchMm));
+    return part(`linkages:linkage-${cells}-cell`, 'linkages', `linkage-${cells}-cell`, `L${cells} linkage`, 1);
 };
 
 const aggregatePartRequirements = (parts: ReferencePartRequirement[]) => {
@@ -690,10 +698,10 @@ export const normalizeFourBarToFabrication = <T extends Partial<MechanismConfig>
     const pitchMm = fabricationPitchMmForMechanism(mechanism);
     return {
         ...mechanism,
-        groundLength: nearestBoardPitchSceneLength(mechanism.groundLength, REFERENCE_DEFAULTS.fourBar.ground, pitchMm),
-        crankLength: nearestFabricationLinkageSceneLength(mechanism.crankLength, REFERENCE_DEFAULTS.fourBar.input, 3, pitchMm),
-        couplerLength: nearestFabricationLinkageSceneLength(mechanism.couplerLength, REFERENCE_DEFAULTS.fourBar.coupler, 4, pitchMm),
-        rockerLength: nearestFabricationLinkageSceneLength(mechanism.rockerLength, REFERENCE_DEFAULTS.fourBar.output, 3, pitchMm),
+        ...groundBetweenHoles(mechanism, pitchMm),
+        crankLength: nearestLinkLength(mechanism.crankLength, REFERENCE_DEFAULTS.fourBar.input, pitchMm),
+        couplerLength: nearestLinkLength(mechanism.couplerLength, REFERENCE_DEFAULTS.fourBar.coupler, pitchMm),
+        rockerLength: nearestLinkLength(mechanism.rockerLength, REFERENCE_DEFAULTS.fourBar.output, pitchMm),
         assemblyMode: mechanism.assemblyMode ?? 'open'
     };
 };

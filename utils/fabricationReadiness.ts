@@ -1,6 +1,6 @@
 import type { MechanismConfig } from '../types';
 import { SCENE_PX_PER_MM } from './coordinates';
-import { fabricationLinkageSpecForSceneLength } from './fabricationStackModel';
+import { fabricationLinkageSpacesForSceneLength } from './fabricationStackModel';
 import { camProfileSmoothnessWarning, linkageSolver } from './kinematics';
 import { REFERENCE_DEFAULTS } from './mechanismReference';
 
@@ -79,15 +79,8 @@ const fabricationPitchMmFor = (mechanism?: Pick<MechanismConfig, 'fabricationMet
         : REFERENCE_DEFAULTS.pitchMm;
 };
 
-export const closeToBoardPitch = (sceneLength: number, pitchMm: number = REFERENCE_DEFAULTS.pitchMm) => {
-    const pitch = pitchMm * SCENE_PX_PER_MM;
-    const cells = Math.max(1, Math.round(Math.abs(sceneLength) / Math.max(1, pitch)));
-    return closePhysicalValue(Math.abs(sceneLength), cells * pitch);
-};
-
-export const closeToFabricationLinkage = (sceneLength: number, minHoleCount = 2, pitchMm: number = REFERENCE_DEFAULTS.pitchMm) => {
-    const spec = fabricationLinkageSpecForSceneLength(sceneLength, pitchMm, minHoleCount);
-    return closePhysicalValue(Math.abs(sceneLength), spec.lengthMm * SCENE_PX_PER_MM);
-};
+/** Whether two holes of a link are this far apart. */
+export const closeToFabricationLinkage = (sceneLength: number, pitchMm: number = REFERENCE_DEFAULTS.pitchMm) =>
+    closePhysicalValue(Math.abs(sceneLength), fabricationLinkageSpacesForSceneLength(sceneLength, pitchMm) * pitchMm * SCENE_PX_PER_MM);
 
 export const fabricationPitchMmForMechanism = fabricationPitchMmFor;

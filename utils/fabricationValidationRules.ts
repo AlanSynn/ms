@@ -1,13 +1,14 @@
-import type { FabricationIssue, MechanismConfig, ProjectState } from '../types';
-import { gearTrainPitchCenterDistance, gearTrainResolvedCenterDistance, gearTrainPitchRadii, generateCurvePoints } from './kinematics';
-import { boardToScene, sceneToBoardRaw, sceneBoundsForSheet } from './coordinates';
+import type { FabricationIssue, MechanismConfig, Point, ProjectState } from '../types';
+import { gearTrainCenters, gearTrainPitchCenterDistance, gearTrainResolvedCenterDistance, gearTrainPitchRadii } from './kinematics';
+import { boardToScene, SCENE_PX_PER_MM, sceneToBoardRaw, sceneBoundsForSheet } from './coordinates';
+import { fabricationGearOutputHole, fabricationGearSpecForPitchRadius } from './fabricationContract';
 import { referenceRecipeForType } from './mechanismReference';
 import { mechanismBindingWarnings } from './motion';
-import { mechanismWithOutputBindings, resolvedMechanismOutputBindings } from './mechanismBindings';
+import { FIT_MOTION_FIRST, NOTHING_FITS } from './pathTargets';
+import { mechanismOutputBindings, mechanismWithOutputBindings, resolvedMechanismOutputBindings } from './mechanismBindings';
 import { offBoardFixedAssemblyCoordinatesForMechanism } from './boardHoleConstraints';
-import { primaryFoundryPlaybackPath } from './foundryPlayback';
-import { FABRICATION_LINKAGE_ROLE_MIN_HOLES, planetaryRingPitchRadius } from './fabricationSizing';
-import { closePhysicalValue, closeToBoardPitch, closeToFabricationLinkage, fabricationPitchMmForMechanism, physicalTolerance, sampleFeasibleRange } from './fabricationReadiness';
+import { planetaryRingPitchRadius } from './fabricationSizing';
+import { closePhysicalValue, closeToFabricationLinkage, fabricationPitchMmForMechanism, physicalTolerance, sampleFeasibleRange } from './fabricationReadiness';
 import { validateFabricationStack } from './fabricationRenderPlan';
 import { characterFabricationOutlineIssues, cuttableObjectHasOutline } from './fabricationOutlineIssues';
 import type { KitDefinition } from './kitDefinition';
@@ -44,10 +45,9 @@ export const validateMechanismPreviewReadiness = (mechanism: MechanismConfig): s
     if (mechanism.type === '4bar') {
         const pitchMm = fabricationPitchMmForMechanism(mechanism);
         const lengthsAreFabricationSnapped =
-            closeToBoardPitch(mechanism.groundLength, pitchMm) &&
-            closeToFabricationLinkage(mechanism.crankLength, FABRICATION_LINKAGE_ROLE_MIN_HOLES.driver, pitchMm) &&
-            closeToFabricationLinkage(mechanism.couplerLength, FABRICATION_LINKAGE_ROLE_MIN_HOLES.coupler, pitchMm) &&
-            closeToFabricationLinkage(mechanism.rockerLength, FABRICATION_LINKAGE_ROLE_MIN_HOLES.output, pitchMm);
+            closeToFabricationLinkage(mechanism.crankLength, pitchMm) &&
+            closeToFabricationLinkage(mechanism.couplerLength, pitchMm) &&
+            closeToFabricationLinkage(mechanism.rockerLength, pitchMm);
         if (!lengthsAreFabricationSnapped) errors.push('snap four-bar linkage lengths.');
     }
 
@@ -84,12 +84,32 @@ export const validateMechanismPreviewReadiness = (mechanism: MechanismConfig): s
     return [...new Set(errors.filter(Boolean))];
 };
 
+/** A gear moves a part that is fastened in one of its holes, and the gear with 8 teeth has none. */
+export const gearOutputFix = (mechanism: MechanismConfig): string | undefined => {
+    if (mechanism.type !== 'gear') return undefined;
+    const [drive, output] = [mechanism.crankLength, mechanism.rockerLength].map(radius =>
+        fabricationGearOutputHole(fabricationGearSpecForPitchRadius(radius / SCENE_PX_PER_MM)));
+    const ports = mechanismOutputBindings(mechanism).filter(binding => binding.enabled).map(({ portId }) => portId);
+    if (!output && ports.includes('C')) return 'Fix: use a larger output gear.';
+    return !drive && ports.includes('B') ? 'Fix: use a larger drive gear.' : undefined;
+};
+
 export type MechanismBoardPlacementIssue = {
     message: string;
     recoveryAction: string;
 };
 
 const BOARD_GRID_EPSILON_PX = 0.01;
+
+/** Where the board holds a mechanism as it moves on the screen: both ground pivots of a four-bar, or each gear. */
+const fixedPins = (mechanism: MechanismConfig): Point[] => {
+    const anchor = { x: mechanism.anchorX!, y: mechanism.anchorY! };
+    if (mechanism.type === '4bar') {
+        const angle = (mechanism.groundAngle ?? 0) * Math.PI / 180;
+        return [anchor, { x: anchor.x + mechanism.groundLength * Math.cos(angle), y: anchor.y + mechanism.groundLength * Math.sin(angle) }];
+    }
+    return mechanism.type === 'gear' || mechanism.type === 'gear_linkage' ? gearTrainCenters(mechanism) : [anchor];
+};
 
 /**
  * Board placement is an export invariant, independent of the optional
@@ -113,14 +133,12 @@ export const mechanismBoardPlacementIssues = (
         return [{ message: `off board at ${board.label}.`, recoveryAction: 'Move onto board' }];
     }
 
-    const boardScene = boardToScene(board.col, board.row, kit);
-    if (
-        Math.hypot(
-            boardScene.x - mechanism.anchorX!,
-            boardScene.y - mechanism.anchorY!,
-        ) > BOARD_GRID_EPSILON_PX
-    ) {
-        return [{ message: `anchor off grid at ${board.label}.`, recoveryAction: 'Snap to hole' }];
+    for (const pin of fixedPins(mechanism)) {
+        const { col, row, label } = sceneToBoardRaw(pin, kit);
+        const hole = boardToScene(col, row, kit);
+        if (Math.hypot(hole.x - pin.x, hole.y - pin.y) > BOARD_GRID_EPSILON_PX) {
+            return [{ message: `pin off grid at ${label}.`, recoveryAction: 'Snap to hole' }];
+        }
     }
 
     const offBoardHoles = offBoardFixedAssemblyCoordinatesForMechanism(
@@ -138,20 +156,6 @@ export const mechanismBoardPlacementIssues = (
         }];
     }
 
-    const sheet = sceneBoundsForSheet(kit);
-    const insideSheet = (point: { x: number; y: number }) =>
-        Number.isFinite(point.x) &&
-        Number.isFinite(point.y) &&
-        point.x >= sheet.x &&
-        point.x <= sheet.x + sheet.width &&
-        point.y >= sheet.y &&
-        point.y <= sheet.y + sheet.height;
-    const path = mechanism.type === 'planetary_gear'
-        ? primaryFoundryPlaybackPath(mechanism, 72)
-        : generateCurvePoints(mechanism, 72).points;
-    if (path.some((point) => !insideSheet(point))) {
-        return [{ message: 'path outside sheet.', recoveryAction: 'Resize or move' }];
-    }
     return [];
 };
 
@@ -220,9 +224,15 @@ const checkFabricationRules = (project: ProjectState, kitCheck: KitMechanismChec
     activeMechanisms.forEach(m => {
         const outputBindings = resolvedMechanismOutputBindings(project, m).filter(binding => binding.enabled !== false);
         validateMechanismPreviewReadiness(m).forEach(message => add('error', `${m.id}: ${message}`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: 'Choose ready template' }));
-        (bindingWarnings[m.id] ?? []).forEach(message => add('error', `${m.id}: ${message}`, { mechanismId: m.id, recoveryStage: 'design', recoveryAction: 'Rebind mechanism target' }));
+        (bindingWarnings[m.id] ?? []).forEach(message => add('error', `${m.id}: ${message}`, {
+            mechanismId: m.id,
+            recoveryStage: 'design',
+            recoveryAction: message === FIT_MOTION_FIRST ? 'Fit motion' : message === NOTHING_FITS ? 'Choose mechanism' : 'Rebind mechanism target'
+        }));
         if (!m.id) add('error', 'Mechanism missing per-instance id.', { recoveryStage: 'design', recoveryAction: 'Select or recreate mechanism' });
         if (!outputBindings.length) add('error', `${m.id}: choose target + path.`, { mechanismId: m.id, recoveryStage: 'design', recoveryAction: 'Choose target + path' });
+        const gearFix = gearOutputFix(m);
+        if (gearFix) add('error', `${m.id}: ${gearFix}`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: 'Change gears' });
         if (buildKit && kitCheck) {
             kitCheck(project, m, buildKit)
                 .blockers.forEach(blocker => add('error', `${m.id}: ${blocker}`, { mechanismId: m.id, recoveryStage: 'design', recoveryAction: 'Review item' }));
@@ -270,21 +280,6 @@ const checkFabricationRules = (project: ProjectState, kitCheck: KitMechanismChec
                 recoveryAction: issue.recoveryAction,
             });
         });
-        if (Number.isFinite(m.anchorX) && Number.isFinite(m.anchorY)) {
-            const board = sceneToBoardRaw(
-                { x: m.anchorX!, y: m.anchorY! },
-                project.settings.physicalKit,
-            );
-            if (
-                board.valid &&
-                (board.col <= 0 ||
-                    board.row <= 0 ||
-                    board.col >= project.settings.physicalKit.boardCells - 1 ||
-                    board.row >= project.settings.physicalKit.boardCells - 1)
-            ) {
-                add('warning', `${m.id}: near board edge ${board.label}.`, { mechanismId: m.id, recoveryStage: 'design', recoveryAction: 'Move inward' });
-            }
-        }
     });
     return { warnings, errors, issues };
 };

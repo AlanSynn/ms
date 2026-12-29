@@ -95,6 +95,7 @@ const library = MECHANISM_TEMPLATE_LIBRARY[foundry.type];
 const initialInspectorMarkup = renderToStaticMarkup(
   createElement(FoundryInspectorPanel, {
     foundry,
+    physicalKit: project.settings.physicalKit,
     libraryLabel: library.label,
     classroomAssessmentKey: project.settings.classroomAssessmentKey,
     classroomSensemaking: library.classroomSensemaking,

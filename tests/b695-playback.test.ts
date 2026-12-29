@@ -40,7 +40,10 @@ assert.equal(frames.length, 2, "the external clock emits one frame per scheduled
 assert.equal(frames[0]?.elapsedMs, 16, "clock elapsed time is measured from the prior frame");
 assert.equal(clock.getPhase(), 0.032, "clock phase advances without React state");
 clock.setPhase(-Math.PI / 2);
-assert(Math.abs(clock.getPhase() - (Math.PI * 1.5)) < 1e-12, "manual phase writes wrap into one turn");
+assert(Math.abs(clock.getPhase() - (Math.PI * 1.5)) < 1e-12, "a phase below zero becomes the same place in the first turn");
+clock.setPhase(Math.PI * 2 * 7 / 3);
+assert(Math.abs(clock.getPhase() - Math.PI * 2 * 7 / 3) < 1e-12, "the phase goes on after a turn, because a larger gear is not back where it started");
+clock.setPhase(Math.PI * 1.5);
 clock.stop();
 assert.equal(pending.size, 0, "stopping the clock cancels its pending RAF");
 const runningStates: boolean[] = [];

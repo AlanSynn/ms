@@ -63,9 +63,8 @@ const goToStage = async (
   if (name === "Design") {
     await expect(page.getByRole("button", { name: /Recommend/i }))
       .toHaveAttribute("data-recommendation-worker", "on-demand");
-    // Design's optimizer reads "Fit motion" like Foundry's; the toolbar "Fit" only frames the camera.
-    await expect(page.getByRole("button", { name: "Fit motion", exact: true }))
-      .toHaveAttribute("data-optimizer-worker", "on-demand");
+    // The toolbar's "Fit" only frames the camera.
+    await expect(page.getByRole("button", { name: "Fit motion", exact: true })).toBeVisible();
   }
 };
 
@@ -145,7 +144,7 @@ const auditRecommend = async (
     { timeout: 120_000 },
   );
   const jobCompletionMs = await elapsedFeatureTime(page, completedTiming);
-  await expect(page.getByTestId("recommendation-card-gear_linkage")).toBeVisible();
+  await expect(page.getByTestId("recommendation-card-4bar")).toBeVisible();
   await completedSheet.getByRole("button", { name: "Close", exact: true }).click();
   await expect(completedSheet).toBeHidden();
   await waitForLifecycleBaseline(page, baseline.lifecycle);
@@ -179,8 +178,8 @@ const auditDesignFit = async (
     const cancelDispatchedFit = (event: Event) => {
       const detail = (event as CustomEvent<{ name?: string; type?: string }>).detail;
       if (
-        detail?.name !== "motionsmith-mechanism-optimizer" ||
-        detail.type !== "optimize"
+        detail?.name !== "motionsmith-mechanism-fit" ||
+        detail.type !== "fit"
       ) return;
       window.removeEventListener(
         "motionsmith:chromebook-worker-request",
@@ -228,7 +227,7 @@ const auditDesignFit = async (
     return saved?.mechanisms?.find(
       (mechanism: { id?: string }) => mechanism.id === saved?.selectedMechanismId,
     )?.source;
-  }, { message: "the completed optimizer result reaches canonical project state" })
+  }, { message: "the completed fit reaches canonical project state" })
     .toBe("optimized");
   const jobCompletionMs = await elapsedFeatureTime(page, completedTiming);
   await waitForLifecycleBaseline(page, baseline.lifecycle);

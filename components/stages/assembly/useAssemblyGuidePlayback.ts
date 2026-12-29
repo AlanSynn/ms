@@ -73,7 +73,6 @@ export const useAssemblyGuidePlayback = ({
     stage: "assembly",
     isPlaying: playing && activeStepCount >= 2,
     drawMode: false,
-    optimizerBusy: false,
     showGettingStarted: false,
     playbackDurationMs: 1400,
     animationSpeed: 1,

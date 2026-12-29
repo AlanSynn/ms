@@ -1,4 +1,5 @@
-import type { MechanismConfig, MechanismType } from "../../../types";
+import type { MechanismConfig, MechanismType, PhysicalKitSettings } from "../../../types";
+import { SCENE_PX_PER_MM } from "../../../utils/coordinates";
 
 export type MechanismParamMeta = {
   key: keyof MechanismConfig;
@@ -10,10 +11,11 @@ export type MechanismParamMeta = {
   unit?: string;
 };
 
-export const MECHANISM_PARAM_META: MechanismParamMeta[] = [
-  { key: "anchorX", label: "Anchor X", min: -260, max: 260, step: 40 },
-  { key: "anchorY", label: "Anchor Y", min: -260, max: 260, step: 40 },
-  { key: "groundAngle", label: "Ground angle", min: -180, max: 180, unit: "°" },
+const MECHANISM_PARAM_META: MechanismParamMeta[] = [
+  { key: "anchorX", label: "Anchor X", min: -260, max: 260 },
+  { key: "anchorY", label: "Anchor Y", min: -260, max: 260 },
+  // Quarter turns, so that every fixed pin stays on a board hole.
+  { key: "groundAngle", label: "Ground angle", min: -180, max: 180, step: 90, unit: "°" },
   { key: "crankLength", label: "Crank", min: 10, max: 180 },
   { key: "groundLength", label: "Ground", min: 0, max: 280 },
   { key: "couplerLength", label: "Coupler", min: 0, max: 320 },
@@ -30,8 +32,16 @@ export const MECHANISM_PARAM_META: MechanismParamMeta[] = [
 const compactParametricKeys: Partial<
   Record<MechanismType, Array<keyof MechanismConfig>>
 > = {
-  "4bar": ["crankLength", "couplerLength", "rockerLength"],
+  "4bar": [
+    "crankLength",
+    "couplerLength",
+    "rockerLength",
+    "sliderOffset",
+    "couplerPointDist",
+    "couplerPointAngle",
+  ],
   gear: [
+    "sliderOffset",
     "crankLength",
     "rockerLength",
     "gearRatio",
@@ -42,6 +52,7 @@ const compactParametricKeys: Partial<
     "speed2",
   ],
   gear_linkage: [
+    "sliderOffset",
     "crankLength",
     "rockerLength",
     "couplerLength",
@@ -54,7 +65,7 @@ const compactParametricKeys: Partial<
   ],
 };
 
-export const shouldShowMechanismParam = (
+const shouldShowMechanismParam = (
   type: MechanismType,
   key: keyof MechanismConfig,
 ) => {
@@ -83,11 +94,19 @@ export const shouldShowMechanismParam = (
   return true;
 };
 
-export const clampMechanismParam = (
-  key: keyof MechanismConfig,
-  value: number,
-) => {
-  const param = MECHANISM_PARAM_META.find((item) => item.key === key);
-  if (!param) return value;
-  return Math.max(param.min, Math.min(param.max, value));
+/** The number fields of a mechanism. Its place and its ground move from hole to hole of the board. */
+export const mechanismParams = (
+  type: MechanismType,
+  { boardCells, gridPitchMm }: Pick<PhysicalKitSettings, "boardCells" | "gridPitchMm">,
+): MechanismParamMeta[] => {
+  const pitch = gridPitchMm * SCENE_PX_PER_MM;
+  const edge = ((boardCells - 1) / 2) * pitch;
+  const holes: Partial<Record<keyof MechanismConfig, Pick<MechanismParamMeta, "min" | "max" | "step">>> = {
+    anchorX: { min: -edge, max: edge, step: pitch },
+    anchorY: { min: -edge, max: edge, step: pitch },
+    groundLength: { min: pitch, max: 2 * edge, step: pitch },
+  };
+  return MECHANISM_PARAM_META.filter(({ key }) =>
+    shouldShowMechanismParam(type, key),
+  ).map((param) => ({ ...param, ...holes[param.key] }));
 };

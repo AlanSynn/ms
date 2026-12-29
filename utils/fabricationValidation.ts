@@ -1,8 +1,9 @@
-import type { ProjectState } from '../types';
-import { validateForFabricationWith } from './fabricationValidationRules';
+import type { MechanismConfig, ProjectState } from '../types';
+import { gearOutputFix, mechanismBoardPlacementIssues, validateForFabricationWith, validateMechanismPreviewReadiness } from './fabricationValidationRules';
 import { kitCheckForProjectMechanism } from './kitDesignCheck';
 
 export {
+    gearOutputFix,
     kitOneMechanismFix,
     mechanismBoardPlacementErrors,
     mechanismBoardPlacementIssues,
@@ -16,3 +17,18 @@ export {
  */
 export const validateForFabrication = (project: ProjectState) =>
     validateForFabricationWith(project, kitCheckForProjectMechanism);
+
+/**
+ * What stands in the way of building this one mechanism where it is: its parts, its holes on the board and the kit's parts.
+ * What else is wrong in the project, such as a second mechanism on the same arm, is not a reason against it.
+ */
+export const mechanismBuildBlockers = (project: ProjectState, mechanism: MechanismConfig): string[] => {
+    const { buildKit } = project.settings.physicalKit;
+    const gearFix = gearOutputFix(mechanism);
+    return [
+        ...validateMechanismPreviewReadiness(mechanism),
+        ...(gearFix ? [gearFix] : []),
+        ...mechanismBoardPlacementIssues(project, mechanism).map(({ message }) => message),
+        ...(buildKit ? kitCheckForProjectMechanism(project, mechanism, buildKit).blockers : []),
+    ];
+};

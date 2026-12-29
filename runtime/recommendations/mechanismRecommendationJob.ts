@@ -1,19 +1,16 @@
-import type { BodyPartLayer, ProjectState } from "../../types";
 import {
   buildMechanismRecommendationSet,
   type MechanismRecommendation,
 } from "../../utils/mechanismRecommendations";
 import type { Job } from "../workerOrHere";
+import type { MechanismRecommendationJobInput } from "./mechanismRecommendationJobInput";
+
+export {
+  createMechanismRecommendationJobInput,
+  type MechanismRecommendationJobInput,
+} from "./mechanismRecommendationJobInput";
 
 const RECOMMENDATION_JOB_VERSION = 1;
-const FALLBACK_SEED = 0x6d2b79f5;
-
-export type MechanismRecommendationJobInput = {
-  project: ProjectState;
-  selectedPartId?: string;
-  selectedPathId?: string;
-  requestFingerprint: string;
-};
 
 export type MechanismRecommendationWorkerRequest = {
   type: "build";
@@ -90,57 +87,13 @@ const recommendationFingerprint = (
       selectedPathId: input.selectedPathId,
     }),
   );
-  const seed = fnv1a(fingerprintSource) || FALLBACK_SEED;
-  return {
-    inputFingerprint: `recommendation-v${RECOMMENDATION_JOB_VERSION}-${seed.toString(16).padStart(8, "0")}`,
-    seed,
-  };
-};
-
-let recommendationRequestSequence = 0;
-const recommendationProjectRequestIds = new WeakMap<ProjectState, number>();
-
-const projectRequestId = (project: ProjectState) => {
-  const existing = recommendationProjectRequestIds.get(project);
-  if (existing !== undefined) return existing;
-  const next = ++recommendationRequestSequence;
-  recommendationProjectRequestIds.set(project, next);
-  return next;
-};
-
-export const createRecommendationRandom = (seed: number) => {
-  let state = seed >>> 0 || FALLBACK_SEED;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let value = state;
-    value = Math.imul(value ^ (value >>> 15), value | 1);
-    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
-    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
-  };
-};
-
-export const createMechanismRecommendationJobInput = (
-  project: ProjectState,
-  selectedPart?: BodyPartLayer,
-  selectedPathId?: string,
-): MechanismRecommendationJobInput => {
-  return {
-    project,
-    selectedPartId: selectedPart?.id,
-    selectedPathId,
-    requestFingerprint: [
-      "recommendation-request",
-      projectRequestId(project),
-      selectedPart?.id ?? "",
-      selectedPathId ?? "",
-    ].join(":"),
-  };
+  return `recommendation-v${RECOMMENDATION_JOB_VERSION}-${fnv1a(fingerprintSource).toString(16).padStart(8, "0")}`;
 };
 
 export const runMechanismRecommendationJob = (
   input: MechanismRecommendationJobInput,
 ): { inputFingerprint: string; recommendations: MechanismRecommendation[]; kitNotice?: string } => {
-  const { inputFingerprint, seed } = recommendationFingerprint(input);
+  const inputFingerprint = recommendationFingerprint(input);
   const selectedPart = input.selectedPartId
     ? input.project.parts[input.selectedPartId]
     : undefined;
@@ -153,7 +106,6 @@ export const runMechanismRecommendationJob = (
       input.project,
       selectedPart,
       selectedPath,
-      { random: createRecommendationRandom(seed) },
     ),
   };
 };

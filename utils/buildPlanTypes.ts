@@ -64,6 +64,7 @@ export type BuildPlanStepV1 = {
     action: string;
     coords: string[];
     coordRoles: string[];
+    joint?: string;
     zMm: number;
     instruction: string;
     check?: string;
@@ -162,6 +163,8 @@ export type BuildPlanGeometryOutlineV1 = {
     kind: 'link' | 'gear' | 'cam' | 'rack' | 'guide';
     closed: boolean;
     pointsMm: Point[];
+    /** Every hole that is cut into the part, spare ones too. */
+    holesMm: Point[];
     partRef?: string;
 };
 

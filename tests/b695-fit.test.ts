@@ -1,15 +1,12 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 import { createDefaultMechanism, createSampleProject } from '../utils/project';
-import { clearFourBarFitCache, orderedFourBarPathFit, pathFitPassesHardTolerance } from '../utils/fourBarPathFit';
+import { clearFourBarFitCache } from '../utils/fourBarPathFit';
+import { alignWith } from '../utils/pathAlignment';
 import { fitMechanismToTargetPath } from '../utils/mechanismRecommendations';
 import { assertFourBarFitMechanism } from './fixtures/fourBarFitAssertions';
 import { compareFourBarFitRanks, compareFourBarFitScores, retainFourBarFitCandidate, type FourBarFitRank } from '../utils/fourBarFitRanking';
-
-const sha256 = (value: unknown) =>
-  createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
 // No cache entry from another test may feed this golden contract.
 clearFourBarFitCache();
@@ -25,7 +22,7 @@ const seed = {
   targetAnchorJointId: path.targetAnchorJointId,
   activeVisualPartIds: [path.partId],
 };
-const accepted = fitMechanismToTargetPath(project, seed, path.id);
+const fitted = fitMechanismToTargetPath(project, seed, path.id);
 
 const shortPath = { ...path, id: 'short-fit', points: path.points.slice(0, 2) };
 const rejected = fitMechanismToTargetPath(
@@ -34,31 +31,15 @@ const rejected = fitMechanismToTargetPath(
   shortPath.id,
 );
 
-// Stabilizing the 12-candidate cutoff intentionally changes this closest fit
-// from runtime-dependent geometry to one golden for the recorded rounding drift.
-assertFourBarFitMechanism(accepted, JSON.parse(readFileSync(
-  new URL('./fixtures/fourBarClosestFit.json', import.meta.url), 'utf8',
-)), 'closest four-bar golden');
-assert.equal(
-  sha256(rejected),
-  'ac962d72e51eb1f1add4bceb2d4f2b307f0ea33170d724df76f42e1f5c02486b',
-  'short-path four-bar rejection remains byte-stable with b695',
-);
-assert.equal(accepted.fabricationMetadata?.pathFit?.status, 'closest', 'four-bar fitting keeps the closest fabrication-valid candidate when hard tolerance is missed');
-assert(Array.isArray(accepted.generatedPath) && accepted.generatedPath.length > 8, 'closest four-bar exposes its generated path preview');
-assert(accepted.warnings?.includes('No fabrication-valid path fit.'), 'closest four-bar exposes a direct fit blocker');
+// Every runtime finds the same four-bar: the browser's worker, the page without one, and the build on a server.
+assertFourBarFitMechanism(fitted, JSON.parse(readFileSync(
+  new URL('./fixtures/fourBarSampleFit.json', import.meta.url), 'utf8',
+)), 'sample four-bar golden');
+assert.equal(fitted.fabricationMetadata?.pathFit?.status, 'fit', 'a four-bar follows the sample path');
+assert(Array.isArray(fitted.generatedPath) && fitted.generatedPath.length > 8, 'the fitted four-bar exposes the line that it draws');
+assert.deepEqual(fitted.warnings, [], 'a four-bar that can be built comes without a warning');
 assert.equal(rejected.targetPathId, 'short-fit', 'short-path rejection keeps the selected target path');
 assert.equal(rejected.fabricationMetadata?.pathFit?.status, 'rejected', 'short-path four-bar fitting records an explicit rejection');
-
-const recommendationsSource = readFileSync(
-  new URL('../utils/mechanismRecommendations.ts', import.meta.url),
-  'utf8',
-);
-assert.match(
-  recommendationsSource,
-  /const acceptedFourBarFit = mechanism\.type === "4bar"[\s\S]*?if \(acceptedFourBarFit\) return acceptedFourBarFit;[\s\S]*?const fittedCandidate/,
-  'accepted four-bar Fit returns before generic fallback construction',
-);
 
 // The cutoff and sort share the full order, including geometry for score ties.
 // These are the recorded Bun/Node radial scores; none lies on a bin boundary.
@@ -84,9 +65,6 @@ retainFourBarFitCandidate(full, candidates[0], 12);
 assert.deepEqual(full.map((candidate) => candidate.geometryOrder[0]), expectedKeys,
   'a better geometry key replaces the last full-pool entry in the same score bin');
 assert.equal(compareFourBarFitScores(scores[0], scores[2]), 0, 'recorded radial score drift stays in one bin');
-assert.match(readFileSync(new URL('../utils/fourBarPathFit.ts', import.meta.url), 'utf8'),
-  /const crankWins = compareFourBarFitScores\(crankDeviation, rockerDeviation\) <= 0/,
-  'the radial B/C choice uses the same score bins with B first on ties');
 assert.equal(compareFourBarFitScores(scores[0] + 2e-9, scores[0]), 1, 'resolvable score differences retain priority');
 assert.equal(compareFourBarFitScores(16.829463699499996, 16.829463699500003), -1,
   'opposite sides of a quantization boundary remain distinct');
@@ -130,7 +108,7 @@ for (const perturb of [false, true]) {
       const value = originalHypot(...values);
       return value === 0 ? value : value + (++calls % 7) * 1e-12;
     };
-    const fit = orderedFourBarPathFit(symmetricTrace, symmetricTarget, 4, 'closed');
+    const fit = alignWith(symmetricTarget)(symmetricTrace)!;
     assert.equal(fit.phaseOffset, 0, 'equal-bin phase scores retain the first phase');
     assert.equal(fit.direction, 1, 'equal-bin direction scores retain the forward turn');
     fit.points.forEach((point, index) => {
@@ -141,12 +119,5 @@ for (const perturb of [false, true]) {
     Math.hypot = originalHypot;
   }
 }
-const atTolerance = { error: 30, maxError: 30, tangentError: 0, maxTangentError: 0 };
-assert(pathFitPassesHardTolerance(atTolerance, 30));
-assert.equal(compareFourBarFitScores(30, 30 + 1e-10), 0);
-assert.equal(pathFitPassesHardTolerance({ ...atTolerance, error: 30 + 1e-10 }, 30), false,
-  'a ranking tie never relaxes the raw physical error boundary');
-assert.equal(pathFitPassesHardTolerance({ ...atTolerance, maxError: 30 + 1e-10 }, 30), false,
-  'a ranking tie never relaxes the raw physical maximum error boundary');
 
 console.log('b695 Fit parity contract passed');

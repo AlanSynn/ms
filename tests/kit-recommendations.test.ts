@@ -10,7 +10,7 @@ import {
     compareMechanismRecommendations,
     fitMechanismToTargetPath
 } from '../utils/mechanismRecommendations';
-import { applyProjectAction, createLessonProject } from '../utils/project';
+import { applyProjectAction, createDefaultMechanism, createLessonProject } from '../utils/project';
 
 // Measured stand-ins: the DazzLinks preset stays unmeasured until a ruler check.
 const DAZZLINKS: KitDefinition = {
@@ -19,7 +19,6 @@ const DAZZLINKS: KitDefinition = {
     joint: { ...DAZZLINKS_BEAMS.joint, widthMm: 6.35 }
 };
 const DAZZLINKS_NO_PRINTING: KitDefinition = { ...DAZZLINKS, printing: false };
-const seeded = () => { let seed = 1; return () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; };
 const withKit = (project: ProjectState, kit: KitDefinition) => applyProjectAction(project, { type: 'set_build_kit', kit });
 const withMechanism = (project: ProjectState, change: Partial<MechanismConfig>): ProjectState => ({
     ...project,
@@ -33,36 +32,33 @@ const lessonPath = (lesson: 'waving-arm' | 'walking-leg' | 'spin-gears') => {
 };
 const recommend = (project: ProjectState, pathId: string) => {
     const path = project.paths[pathId];
-    return buildMechanismRecommendationSet(project, path.partId ? project.parts[path.partId] : undefined, path, { random: seeded() });
+    return buildMechanismRecommendationSet(project, path.partId ? project.parts[path.partId] : undefined, path);
 };
 const cards = (set: ReturnType<typeof recommend>) => set.recommendations.map(option => [option.type, option.score, option.kitSupport ?? 'motioncraft']);
 
-// Without a kit nothing changes: the waving-arm path scores as the plan computed, with no kit fields.
+// Only what follows the path is offered. The waving arm swings, which a four-bar does and gears do not.
 const waving = lessonPath('waving-arm');
 const plain = recommend(waving.project, waving.pathId);
-assert.deepEqual(cards(plain), [['4bar', 86, 'motioncraft'], ['gear_linkage', 81, 'motioncraft'], ['gear', 68, 'motioncraft']]);
+assert.deepEqual(cards(plain), [['4bar', 100, 'motioncraft']]);
 assert(!('kitNotice' in plain), 'no notice without a kit');
 assert(plain.recommendations.every(option => !('kitSupport' in option)), 'no kit chip without a kit');
 
-// LEGO builds all three from kit parts, in the same order and with the same scores.
-assert.deepEqual(cards(recommend(withKit(waving.project, LEGO_TECHNIC), waving.pathId)),
-    [['4bar', 86, 'kit'], ['gear_linkage', 81, 'kit'], ['gear', 68, 'kit']]);
-
-// DazzLinks has no gears: with printing, gear cards say Printed gears; without, only the four-bar is left, with one line.
-assert.deepEqual(cards(recommend(withKit(waving.project, DAZZLINKS), waving.pathId)),
-    [['4bar', 86, 'kit'], ['gear_linkage', 81, 'hybrid'], ['gear', 68, 'hybrid']]);
-const noPrinting = recommend(withKit(waving.project, DAZZLINKS_NO_PRINTING), waving.pathId);
-assert.deepEqual(cards(noPrinting), [['4bar', 86, 'kit']]);
-assert.equal(noPrinting.kitNotice, 'No gears in DazzLinks beams');
-
-// The walking leg ranks the same way; the spin-gears path only suits gears, so the list empties to the one line.
+// Every kit gets the four-bar that its own strips can make: DazzLinks has only two lengths, so its walking leg runs a little
+// further from the path.
 const walking = lessonPath('walking-leg');
-assert.deepEqual(cards(recommend(withKit(walking.project, DAZZLINKS), walking.pathId)),
-    [['4bar', 94, 'kit'], ['gear_linkage', 81, 'hybrid'], ['gear', 68, 'hybrid']]);
+assert.deepEqual(cards(recommend(withKit(waving.project, LEGO_TECHNIC), waving.pathId)), [['4bar', 100, 'kit']]);
+assert.deepEqual(cards(recommend(withKit(waving.project, DAZZLINKS), waving.pathId)), [['4bar', 100, 'kit']]);
+assert.deepEqual(cards(recommend(withKit(walking.project, LEGO_TECHNIC), walking.pathId)), [['4bar', 99, 'kit']]);
+assert.deepEqual(cards(recommend(withKit(walking.project, DAZZLINKS), walking.pathId)), [['4bar', 94, 'kit']]);
+
+// A small round path suits a crank and gears alike. LEGO has the gears. DazzLinks has none: with printing the gear card
+// says Printed gears; without, only the four-bar is left, with one line.
 const spin = lessonPath('spin-gears');
-assert.deepEqual(cards(recommend(spin.project, spin.pathId)), [['gear', 68, 'motioncraft']]);
+assert.deepEqual(cards(recommend(spin.project, spin.pathId)), [['4bar', 88, 'motioncraft'], ['gear', 88, 'motioncraft']]);
+assert.deepEqual(cards(recommend(withKit(spin.project, LEGO_TECHNIC), spin.pathId)), [['4bar', 88, 'kit'], ['gear', 88, 'kit']]);
+assert.deepEqual(cards(recommend(withKit(spin.project, DAZZLINKS), spin.pathId)), [['4bar', 88, 'kit'], ['gear', 88, 'hybrid']]);
 const spinNoPrinting = recommend(withKit(spin.project, DAZZLINKS_NO_PRINTING), spin.pathId);
-assert.deepEqual(spinNoPrinting.recommendations, []);
+assert.deepEqual(cards(spinNoPrinting), [['4bar', 88, 'kit']]);
 assert.equal(spinNoPrinting.kitNotice, 'No gears in DazzLinks beams');
 
 // Kit parts come first, then printed gears; path score orders cards within each group.
@@ -77,7 +73,7 @@ assert.deepEqual([{ score: 60 }, { score: 75 }].sort(compareMechanismRecommendat
 
 // Kit blockers reach fabrication validation with their own line, and only when the kit is chosen.
 const kitLines = (project: ProjectState) => validateForFabrication(project).errors.filter(error => /^(?:[^:]+: )?Fix: /.test(error));
-const g7 = withMechanism(createLessonProject('spin-gears'), { crankLength: 140, rockerLength: 20, gearTrainRadii: undefined });
+const g7 = withMechanism(createLessonProject('spin-gears'), { crankLength: 140, gearTrainRadii: undefined });
 assert.deepEqual(kitLines(g7), [], 'MotionCraft parts include the 56-tooth gear');
 assert.deepEqual(kitLines(withKit(g7, LEGO_TECHNIC)), ['mech-spin-gears: Fix: no 56-tooth gear in LEGO® Technic']);
 assert.deepEqual(kitLines(withKit(g7, DAZZLINKS)), [], 'DazzLinks prints every gear, so no gear is missing');
@@ -102,27 +98,40 @@ assert(validateForFabrication(twoLego).errors.includes('Fix: build one mechanism
 const withheld = recommend(twoLego, 'path-right-arm');
 assert.deepEqual(withheld.recommendations, []);
 assert.equal(withheld.kitNotice, 'Fix: build one mechanism at a time');
-assert.deepEqual(cards(recommend(twoMechanisms, 'path-right-arm')), [['gear_linkage', 81, 'motioncraft'], ['gear', 68, 'motioncraft']]);
+assert.deepEqual(cards(recommend(twoMechanisms, 'path-right-arm')), [['4bar', 100, 'motioncraft']], 'a card replaces the four-bar that the path has');
 const oneLego = withKit(lesson, LEGO_TECHNIC);
 const fitAlone = fitMechanismToTargetPath(oneLego, oneLego.mechanisms[0], 'path-right-arm');
 const fitBeside = fitMechanismToTargetPath(twoLego, twoLego.mechanisms[0], 'path-right-arm');
 assert.equal(fitBeside.fabricationMetadata?.pathFit?.status, 'fit');
 assert.deepEqual(fitBeside.fabricationMetadata?.pathFit, fitAlone.fabricationMetadata?.pathFit, 'a second mechanism does not reject a path fit');
 // The same holds for the other types, which Fit to path checks through the recommendation fitter.
-const gearCard = recommend(twoMechanisms, 'path-right-arm').recommendations.find(card => card.type !== '4bar');
-assert(gearCard, 'a gear card to fit');
-const gearAlone = fitMechanismToTargetPath(oneLego, gearCard.mechanism, 'path-right-arm');
-const gearBeside = fitMechanismToTargetPath(twoLego, gearCard.mechanism, 'path-right-arm');
+const gear = createDefaultMechanism('gear', 'gear-to-fit');
+const gearAlone = fitMechanismToTargetPath(oneLego, gear, 'path-right-arm');
+const gearBeside = fitMechanismToTargetPath(twoLego, gear, 'path-right-arm');
 assert(!(gearBeside.warnings ?? []).includes('Fix: build one mechanism at a time'), 'a second mechanism is not a fit failure');
 assert.deepEqual(gearBeside.warnings ?? [], gearAlone.warnings ?? [], 'a gear fit beside a second mechanism matches the fit alone');
 
-// A kit whose strips are too short for the walking leg leaves its four-bar only a closest fit, which is not offered;
-// the notice says what the four-bar fitted without the kit needs, instead of the card going without a word.
+// A kit whose strips are too short for the lesson's own four-bar gets another one that they can make.
 const shortStrips = kitFromForm({ ...kitFormStart('blank'), name: 'Short strips', holes: '7', distance: '72', strips: [3, 5] }, { id: 'kit-0a1b2c3d4e5f', revision: 1 });
 assert(shortStrips.ok);
 const shortWalking = recommend(withKit(walking.project, shortStrips.kit), walking.pathId);
-assert(!shortWalking.recommendations.some(card => card.type === '4bar'), 'no four-bar card from 3-, 5- and 7-hole strips');
-assert.equal(shortWalking.kitNotice, 'Fix: ground needs a 9-hole strip');
-assert.equal(recommend(withKit(walking.project, LEGO_TECHNIC), walking.pathId).kitNotice, undefined, 'LEGO strips fit it');
+assert.deepEqual(cards(shortWalking), [['4bar', 94, 'kit']]);
+assert.equal(shortWalking.kitNotice, undefined, 'nothing is missing when a four-bar follows the path');
+assert.deepEqual(kitLines(withKit(createLessonProject('walking-leg'), shortStrips.kit)).length, 1, 'the lesson itself needs longer strips');
 
-console.log('kit recommendations ok: unchanged without a kit, kit gating and order, Printed gears, one-line notice, kit blockers in validation, short strips');
+// When no four-bar of these strips follows a path, the closest one is offered with its distance, and the notice says what
+// the four-bar that does follow it needs.
+const joints = waving.project.skeleton!.joints;
+const [shoulder, hand] = [joints.right_shoulder.position, joints.right_hand.position];
+const highWave = Array.from({ length: 24 }, (_, index) => {
+    const angle = Math.atan2(hand.y - shoulder.y, hand.x - shoulder.x) + (index / 23) * 110 * Math.PI / 180;
+    const arm = Math.hypot(hand.x - shoulder.x, hand.y - shoulder.y);
+    return { x: shoulder.x + arm * Math.cos(angle), y: shoulder.y + arm * Math.sin(angle) };
+});
+const high = { ...waving.project, paths: { [waving.pathId]: { ...waving.project.paths[waving.pathId], points: highWave, closed: false } } };
+assert.equal(recommend(high, waving.pathId).recommendations[0]?.offPath, undefined, 'printed links follow a high wave');
+const shortHigh = recommend(withKit(high, shortStrips.kit), waving.pathId);
+assert.match(shortHigh.recommendations[0]?.offPath ?? '', /^Up to \d+ mm off your path\.$/);
+assert.match(shortHigh.kitNotice ?? '', /^Fix: .*needs a \d+-hole strip$/);
+
+console.log('kit recommendations ok: only what follows the path, kit gating and order, Printed gears, one-line notice, kit blockers in validation, short strips');

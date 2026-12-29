@@ -7,8 +7,8 @@ import { dismissStartupAnnouncement } from './startupHarness';
 const APP_PATH = process.env.PLAYWRIGHT_BASE_PATH ?? '/';
 const KIT_PILOT = process.env.KIT_PILOT_E2E !== '0';
 
-const openWavingArm = async (page: Page) => {
-  await page.goto(`${APP_PATH}?lesson=waving-arm`);
+const openLesson = async (page: Page, lesson = 'waving-arm') => {
+  await page.goto(`${APP_PATH}?lesson=${lesson}`);
   await dismissStartupAnnouncement(page);
   await expect(page.getByTestId('character-make-it-yours')).toBeVisible();
 };
@@ -22,7 +22,7 @@ test.describe('kits off', () => {
   test.skip(KIT_PILOT, 'needs a VITE_KIT_PILOT=0 build (bun run test:browser:kit-off)');
 
   test('a build with kits off offers no kit and keeps the Parts choice', async ({ page }) => {
-    await openWavingArm(page);
+    await openLesson(page);
     await page.getByTestId('workflow-stage-options').click();
     await expect(page.getByLabel('Parts', { exact: true })).toBeVisible();
     await expect(page.getByTestId('build-with')).toHaveCount(0);
@@ -35,7 +35,7 @@ test.describe('kit pilot', () => {
 
   test('LEGO Technic: Blueprint lists kit parts and Assembly points at ground-beam holes', async ({ page }) => {
     const errors = pageErrors(page);
-    await openWavingArm(page);
+    await openLesson(page);
     await page.getByTestId('workflow-stage-options').click();
     await page.getByLabel('Build with').selectOption('lego-technic');
     // LEGO's spacing is fixed, so no readout: the spacing shows only beside Measure again or Edit kit.
@@ -75,7 +75,7 @@ test.describe('kit pilot', () => {
 
   test('DazzLinks beams: a ruler measurement, then gear cards say Printed gears', async ({ page }) => {
     const errors = pageErrors(page);
-    await openWavingArm(page);
+    await openLesson(page, 'spin-gears');
     await page.getByTestId('workflow-stage-options').click();
     await page.getByLabel('Build with').selectOption('dazzlinks-beams');
     const measure = page.getByTestId('kit-measure');
@@ -92,8 +92,9 @@ test.describe('kit pilot', () => {
     await page.getByRole('button', { name: /Recommend/i }).click();
     const sheet = page.getByTestId('recommendation-sheet');
     await expect(sheet).toHaveAttribute('data-recommendation-state', 'ready', { timeout: 60_000 });
-    await expect(sheet.getByTestId('recommendation-card-gear_linkage').getByTestId('recommendation-printed-gears')).toHaveText('Printed gears');
-    await expect(sheet.getByTestId('recommendation-card-gear').getByTestId('recommendation-printed-gears')).toBeVisible();
+    await expect(sheet.getByTestId('recommendation-card-gear').getByTestId('recommendation-printed-gears')).toHaveText('Printed gears');
+    await expect(sheet.getByTestId('recommendation-card-4bar').getByTestId('recommendation-printed-gears')).toHaveCount(0);
+    await expect(sheet.locator('.recommendation-option').first(), 'what the kit has comes first').toHaveAttribute('data-testid', 'recommendation-card-4bar');
     expect(errors).toEqual([]);
   });
 });

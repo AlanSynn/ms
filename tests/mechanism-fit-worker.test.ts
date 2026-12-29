@@ -97,7 +97,7 @@ assert.throws(
     },
     'sheet',
   )),
-  /No valid board placement/,
+  /Fix: use smaller gears or a larger board/,
   'the fit worker fails instead of publishing an unplaceable mechanism',
 );
 

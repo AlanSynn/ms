@@ -47,7 +47,7 @@ export const planetaryGearConventionForMechanism = (mechanism: Pick<MechanismCon
 export const FABRICATION_LINKAGE_ROLE_MIN_HOLES: Record<keyof FabricationLinkageRoleLengths, number> = {
     base: 3,
     driver: 3,
-    coupler: 4,
+    coupler: 3,
     output: 3,
     effector: 2,
     follower: 2

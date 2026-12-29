@@ -37,6 +37,8 @@ export type AssemblySceneFrame = {
     activePartIds: string[];
     activeBoardCoords: string[];
     floatingReferenceCoords: string[];
+    /** The moving joint that the step fastens. */
+    joint?: string;
     activeScenePoints?: Point[];
     floatingReferencePoints?: Point[];
     visibleParts: AssemblySceneVisiblePart[];
@@ -103,6 +105,7 @@ export const buildMechanismAssemblySceneFrame = ({
         activePartIds: unique(visibleParts.filter((part) => part.active).map((part) => part.id)),
         activeBoardCoords,
         floatingReferenceCoords,
+        joint: step.joint,
         visibleParts,
         kitProfileKey: kit.profileKey,
         lane,

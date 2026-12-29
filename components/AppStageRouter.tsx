@@ -99,10 +99,10 @@ export type AppStageRouterProps = {
   ) => void;
   showTrace: boolean;
   setShowTrace: (v: boolean) => void;
-  onOptimize: () => void | Promise<void>;
-  onCancelOptimize: () => void;
+  onFit: () => void | Promise<void>;
+  onCancelFit: () => void;
   onApplyRecommendation: (mechanism: MechanismConfig) => void;
-  optimizerBusy: boolean;
+  fitBusy: boolean;
   exportSvg: () => void;
   exportDxf: () => void;
 
@@ -190,10 +190,10 @@ export const AppStageRouter = ({
   updateMechanism,
   showTrace,
   setShowTrace,
-  onOptimize,
-  onCancelOptimize,
+  onFit,
+  onCancelFit,
   onApplyRecommendation,
-  optimizerBusy,
+  fitBusy,
   exportSvg,
   exportDxf,
   assemblyStepIndex,
@@ -311,10 +311,10 @@ export const AppStageRouter = ({
         isPlaying={isPlaying}
         angle={angle}
         playbackClock={playbackClock}
-        onOptimize={onOptimize}
-        onCancelOptimize={onCancelOptimize}
+        onFit={onFit}
+        onCancelFit={onCancelFit}
         onApplyRecommendation={onApplyRecommendation}
-        optimizerBusy={optimizerBusy}
+        fitBusy={fitBusy}
         exportSvg={exportSvg}
         exportDxf={exportDxf}
         onBlueprint={() => goStage("blueprint")}

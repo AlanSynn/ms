@@ -35,8 +35,8 @@ export const boardFixedAssemblyCoordinatesForMechanism = (
     boardCoordinate: string,
     boardCells = 15,
 ): BoardFixedAssemblyCoordinate[] => prefabAssemblySteps(mechanism, boardCoordinate, boardCells).flatMap(step => {
-    const coords = step.coords?.length ? step.coords : [step.boardCoordinate];
-    const roles = step.coordRoles?.length ? step.coordRoles : [step.role];
+    const coords = step.coords ?? [step.boardCoordinate];
+    const roles = step.coordRoles ?? [step.role];
     return coords.flatMap((coordinate, index) => {
         const role = roles[index] ?? step.role;
         return isBoardFixedCoordRole(role)

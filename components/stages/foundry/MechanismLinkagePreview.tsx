@@ -8,14 +8,12 @@ import {
   FABRICATION_HOLE_RADIUS_MM,
   FABRICATION_LINKAGE_WIDTH_MM,
   fabricationGearProfileForPitchRadius,
-  fabricationLinkageSpecForSceneLength,
+  fabricationPinnedLink,
   fabricationRingGearPathD,
   fabricationRingGearProfileForPitchRadius,
   planetaryRingPitchRadius,
 } from "../../../utils/fabrication";
-import {
-  gearTrainPitchRadii,
-} from "../../../utils/kinematics";
+import { gearTrainPitchRadii, gearTrainRotations } from "../../../utils/kinematics";
 import { foundryPlanetaryPlanetRotationDeg } from "../../../utils/foundryPlayback";
 import { referenceRecipeForType } from "../../../utils/mechanismReference";
 import type { MechanismPreviewSimulation } from "../../../utils/mechanismPreview";
@@ -88,6 +86,9 @@ export const MechanismLinkagePreview = ({
   const previewGearCenters = isGearTrainPreview
     ? fittedGearTrainCenters(previewGearRadii, s.p1, s.p2)
     : [];
+  const previewGearRotations = isGearTrainPreview
+    ? gearTrainRotations(mechanism, (driveAngleDeg * Math.PI) / 180)
+    : [];
   const link = (
     a: Point | undefined,
     b: Point | undefined,
@@ -98,58 +99,39 @@ export const MechanismLinkagePreview = ({
     if (!a || !b) return null;
     const dx = b.x - a.x;
     const dy = b.y - a.y;
-    const len = Math.hypot(dx, dy);
+    // Rounded, so that a link keeps exactly its size while it turns.
+    const len = Math.round(Math.hypot(dx, dy) * 1000) / 1000;
     if (!Number.isFinite(len) || len < 0.5) return null;
-    const sceneLength = len / Math.max(0.0001, simulation.scale);
-    const minHoleCount =
-      key === "coupler"
-        ? 4
-        : key.includes("carrier") ||
-            key === "frame" ||
-            key === "driver" ||
-            key === "output"
-          ? 3
-          : 2;
-    const linkageSpec = fabricationLinkageSpecForSceneLength(
-      sceneLength,
-      kit.gridPitchMm,
-      minHoleCount,
+    const { spaces, holes } = fabricationPinnedLink(
+      len / Math.max(0.0001, simulation.scale),
+      kit,
     );
-    const templateLen =
-      linkageSpec.lengthMm * SCENE_PX_PER_MM * simulation.scale;
-    const outlineLen = templateLen + barWidth;
-    const firstHoleX = linkageSpec.holeCentersMm[0]?.x ?? 0;
-    const holeXs = linkageSpec.holeCentersMm.map(
-      (point) =>
-        (point.x - firstHoleX - linkageSpec.lengthMm / 2) *
-        SCENE_PX_PER_MM *
-        simulation.scale,
-    );
-    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const holeXs = holes.map((hole) => (hole * len) / spaces);
+    const outline = {
+      x: holeXs[0] - barWidth / 2,
+      y: -barWidth / 2,
+      width: len - holeXs[0] + barWidth,
+      height: barWidth,
+      rx: barWidth / 2,
+    };
     return (
       <g
         key={key}
         data-testid={testIdName ? test(testIdName) : undefined}
         className={`mechanism-part ${className}`}
-        transform={`translate(${mid.x} ${mid.y}) rotate(${(Math.atan2(dy, dx) * 180) / Math.PI})`}
+        transform={`translate(${a.x} ${a.y}) rotate(${(Math.atan2(dy, dx) * 180) / Math.PI})`}
       >
         <rect
           data-testid={thicknessTestId}
           className="mechanism-thickness"
-          x={-outlineLen / 2 + depth}
-          y={-barWidth / 2 + depth}
-          width={outlineLen}
-          height={barWidth}
-          rx={barWidth / 2}
+          {...outline}
+          x={outline.x + depth}
+          y={outline.y + depth}
         />
         <rect
           data-testid={fabricationTest("part")}
           className="mechanism-face"
-          x={-outlineLen / 2}
-          y={-barWidth / 2}
-          width={outlineLen}
-          height={barWidth}
-          rx={barWidth / 2}
+          {...outline}
         />
         {holeXs.map((x, index) => (
           <circle
@@ -533,15 +515,8 @@ export const MechanismLinkagePreview = ({
       )}
       {isGearTrainPreview && (
         <>
-          {previewGearRadii.map((radiusValue, index) => {
-            const isCoupledGear = previewGearRadii.length > 2 || index === 0;
-            const ratio = isCoupledGear
-              ? index === 0
-                ? 1
-                : ((index % 2 === 1 ? -1 : 1) * previewGearRadii[0]) /
-                  radiusValue
-              : 0;
-            return gear(
+          {previewGearRadii.map((radiusValue, index) =>
+            gear(
               previewGearCenters[index] ?? (index === 0 ? s.p1 : s.p2),
               radiusValue,
               index === 0
@@ -552,12 +527,10 @@ export const MechanismLinkagePreview = ({
               `gear-${index}`,
               compact ? 8 : 16,
               compact ? 34 : 62,
-              driveAngleDeg * ratio +
-                (index === previewGearRadii.length - 1
-                  ? ((mechanism.phase ?? 0) * 180) / Math.PI
-                  : 0),
-            );
-          })}
+              // The drawing's y runs down, so a turn to the left is a negative angle.
+              (-previewGearRotations[index] * 180) / Math.PI,
+            ),
+          )}
         </>
       )}
       {mechanism.type === "planetary_gear" && (
@@ -789,8 +762,8 @@ export const MechanismLinkagePreview = ({
         <circle
           data-testid={test("output-point")}
           className="mechanism-effector"
-          cx={s.effector.x}
-          cy={s.effector.y}
+          cx={simulation.output.x}
+          cy={simulation.output.y}
           r={r + 2}
         />
       </g>

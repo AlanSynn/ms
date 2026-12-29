@@ -30,13 +30,14 @@ import { MechanismRecommendationSheet } from "../path/MechanismRecommendationShe
 import {
   createMechanismRecommendationWorkerClient,
 } from "../../../runtime/recommendations/mechanismRecommendationWorkerClient";
-import { createMechanismFitJobInput } from "../../../runtime/fitting/mechanismFitJob";
+import { createMechanismFitJobInput } from "../../../runtime/fitting/mechanismFitJobInput";
 import { createMechanismFitWorkerClient } from "../../../runtime/fitting/mechanismFitWorkerClient";
 import { NO_CONNECTION } from "../../../runtime/siteAnswers";
 import { designFamilyFitAuthorityChanged } from "../../../runtime/fitting/designFamilyFitAuthority";
 import {
   mechanismOutputBindings,
 } from "../../../utils/mechanismBindings";
+import { TOO_LARGE_FOR_BOARD } from "../../../utils/pathTargets";
 
 const DesignRecommendationControl = ({
   project,
@@ -165,7 +166,7 @@ export const DesignWorkflowPanel = ({
         },
         failed: ({ message }) => {
           setActiveFamilyFit(undefined);
-          setFamilyFitError(message === NO_CONNECTION ? NO_CONNECTION : "Fit failed. Try another template.");
+          setFamilyFitError([NO_CONNECTION, TOO_LARGE_FOR_BOARD].includes(message) ? message : "Fit failed. Try another template.");
         },
       },
     );

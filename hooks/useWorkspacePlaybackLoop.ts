@@ -12,7 +12,6 @@ type UseWorkspacePlaybackLoopOptions = {
   stage: AppStage;
   isPlaying: boolean;
   drawMode: boolean;
-  optimizerBusy: boolean;
   showGettingStarted: boolean;
   playbackDurationMs: number;
   animationSpeed: number;
@@ -32,21 +31,19 @@ const defaultPhaseAdvance = (
   animationSpeed: number,
   timingProfile: ProjectState["settings"]["timingProfile"],
 ) =>
-  (previousPhase +
-    animationDeltaRadians(
-      Math.min(64, elapsedMs),
-      playbackDurationMs,
-      animationSpeed,
-      timingProfile,
-      previousPhase,
-    )) %
-  (Math.PI * 2);
+  previousPhase +
+  animationDeltaRadians(
+    Math.min(64, elapsedMs),
+    playbackDurationMs,
+    animationSpeed,
+    timingProfile,
+    previousPhase,
+  );
 
 export const useWorkspacePlaybackLoop = ({
   stage,
   isPlaying,
   drawMode,
-  optimizerBusy,
   showGettingStarted,
   playbackDurationMs,
   animationSpeed,
@@ -78,7 +75,6 @@ export const useWorkspacePlaybackLoop = ({
     if (
       !isPlaying ||
       drawMode ||
-      optimizerBusy ||
       showGettingStarted ||
       (driverStage ? stage !== driverStage : sharedStageRejected)
     )
@@ -107,7 +103,6 @@ export const useWorkspacePlaybackLoop = ({
   }, [
     isPlaying,
     drawMode,
-    optimizerBusy,
     showGettingStarted,
     stage,
     driverStage,

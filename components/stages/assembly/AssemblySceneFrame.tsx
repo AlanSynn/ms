@@ -106,7 +106,8 @@ export const AssemblySceneFrame = ({
     <div className="assembly-scene-part-list" data-testid="assembly-scene-part-list">
       {frame.visibleParts.map((part) => (
         <span key={part.id} data-active={part.active ? "true" : "false"} data-part-role={part.role} data-part-code={part.label}>
-          {fabricationPartDisplayLabel(part.label)}
+          {/* A board hole such as G3 or L4 reads like the code of a gear or a link. */}
+          {part.role === "board" ? part.label : fabricationPartDisplayLabel(part.label)}
         </span>
       ))}
     </div>

@@ -1,6 +1,7 @@
 
 import { GlobalConfig, MechanismConfig, Point } from '../types';
-import { calculateLinkage, gearTrainCenters, gearTrainOutputRatio, gearTrainPitchRadii, generateCurvePoints, sampledCamProfileScale } from './kinematics';
+import { calculateLinkage, gearTrainCenters, gearTrainOutputRatio, gearTrainPitchRadii, sampledCamProfileScale } from './kinematics';
+import { mechanismOutputLine, mechanismOutputPoint } from './mechanismPreview';
 import { SCENE_PX_PER_MM, SCENE_VIEW, sceneToSvg } from './coordinates';
 import { finiteNumber, sanitizeHexColor, sanitizeMechanismRuntime, svgNumber } from './sanitize';
 import { gearPathD } from './fabricationProfiles';
@@ -48,7 +49,7 @@ export const generateDXF = (config: GlobalConfig, angle: number): string => {
     // 1. Trace Paths (Green)
     activeMechanisms(config).forEach(m => {
         if (m.type !== 'crank') {
-            const { points } = generateCurvePoints(m, 100);
+            const points = mechanismOutputLine(m, 100);
             if (points.length > 1) {
                 content += dxfPolyline(points, "TRACE_" + m.id.toUpperCase(), 3);
             }
@@ -76,9 +77,6 @@ export const generateDXF = (config: GlobalConfig, angle: number): string => {
             content += dxfLine(p1.x, p1.y, p2.x, p2.y, "GROUND", 8);
             content += dxfLine(p2.x, p2.y, j2.x, j2.y, MECH_LAYER, 1);
             content += dxfLine(j1.x, j1.y, j2.x, j2.y, MECH_LAYER, 1);
-            // Effector Triangle/Extension
-            content += dxfLine(j1.x, j1.y, effector.x, effector.y, MECH_LAYER, 1);
-            content += dxfLine(j2.x, j2.y, effector.x, effector.y, MECH_LAYER, 1);
             content += dxfCircle(p2.x, p2.y, 5, "JOINTS", 7);
         }
         else if (m.type === '5bar' && aux) {
@@ -129,7 +127,8 @@ export const generateDXF = (config: GlobalConfig, angle: number): string => {
         // Joint Circles
         content += dxfCircle(j1.x, j1.y, 3, "JOINTS", 7);
         if (j2) content += dxfCircle(j2.x, j2.y, 3, "JOINTS", 7);
-        content += dxfCircle(effector.x, effector.y, 3, "EFFECTOR", 7);
+        const output = mechanismOutputPoint(m, state);
+        content += dxfCircle(output.x, output.y, 3, "EFFECTOR", 7);
     });
 
     content += dxfFooter();
@@ -147,7 +146,7 @@ export const generateSVG = (config: GlobalConfig, angle: number): string => {
     // 1. Traces
     activeMechanisms(config).forEach(m => {
         if (m.type !== 'crank') {
-            const { points } = generateCurvePoints(m, 100);
+            const points = mechanismOutputLine(m, 100);
             if (points.length > 1) {
                 svg += `<path d="${rawPath(points)}" fill="none" stroke="${sanitizeHexColor(m.color, '#3b82f6')}" stroke-width="2" opacity="0.5" stroke-linejoin="round" stroke-linecap="round" />`;
             }
@@ -197,7 +196,6 @@ export const generateSVG = (config: GlobalConfig, angle: number): string => {
         if (m.type === '4bar') {
             svg += `<line x1="${svgNumber(p1.x)}" y1="${svgNumber(p1.y)}" x2="${svgNumber(p2.x)}" y2="${svgNumber(p2.y)}" stroke="#cbd5e1" stroke-width="12" stroke-linecap="round" />`;
             svg += `<line x1="${svgNumber(p2.x)}" y1="${svgNumber(p2.y)}" x2="${svgNumber(j2.x)}" y2="${svgNumber(j2.y)}" stroke="#475569" stroke-width="8" stroke-linecap="round" />`;
-            svg += `<path d="M ${svgNumber(j1.x)} ${svgNumber(j1.y)} L ${svgNumber(j2.x)} ${svgNumber(j2.y)} L ${svgNumber(effector.x)} ${svgNumber(effector.y)} Z" fill="${color}" fill-opacity="0.2" stroke="${color}" stroke-width="1" />`;
             svg += `<line x1="${svgNumber(j1.x)}" y1="${svgNumber(j1.y)}" x2="${svgNumber(j2.x)}" y2="${svgNumber(j2.y)}" stroke="${color}" stroke-width="8" stroke-linecap="round" />`;
             svg += `<circle cx="${svgNumber(p2.x)}" cy="${svgNumber(p2.y)}" r="8" fill="#94a3b8" stroke="white" stroke-width="2" />`;
         }
@@ -235,7 +233,8 @@ export const generateSVG = (config: GlobalConfig, angle: number): string => {
         svg += `<circle cx="${svgNumber(j1.x)}" cy="${svgNumber(j1.y)}" r="4" fill="${color}" />`;
         if (aux) svg += `<circle cx="${svgNumber(aux.x)}" cy="${svgNumber(aux.y)}" r="4" fill="${color}" />`;
         if (j2) svg += `<circle cx="${svgNumber(j2.x)}" cy="${svgNumber(j2.y)}" r="5" fill="white" stroke="#334155" stroke-width="2" />`;
-        svg += `<circle cx="${svgNumber(effector.x)}" cy="${svgNumber(effector.y)}" r="6" fill="#ef4444" stroke="white" stroke-width="2" />`;
+        const output = mechanismOutputPoint(m, state);
+        svg += `<circle cx="${svgNumber(output.x)}" cy="${svgNumber(output.y)}" r="6" fill="#ef4444" stroke="white" stroke-width="2" />`;
     });
 
     svg += `</g></svg>`;

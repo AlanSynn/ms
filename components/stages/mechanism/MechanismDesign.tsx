@@ -28,10 +28,10 @@ export const MechanismDesign = ({
   playbackClock,
   camera,
   onCameraChange,
-  onOptimize,
-  onCancelOptimize,
+  onFit,
+  onCancelFit,
   onApplyRecommendation,
-  optimizerBusy,
+  fitBusy,
   exportSvg,
   exportDxf,
   onBlueprint,
@@ -54,10 +54,10 @@ export const MechanismDesign = ({
   playbackClock: PlaybackClock;
   camera?: FoundryCamera;
   onCameraChange?: (camera: FoundryCamera) => void;
-  onOptimize: () => void;
-  onCancelOptimize: () => void;
+  onFit: () => void;
+  onCancelFit: () => void;
   onApplyRecommendation: (mechanism: MechanismConfig) => void;
-  optimizerBusy: boolean;
+  fitBusy: boolean;
   exportSvg: () => void;
   exportDxf: () => void;
   onBlueprint: () => void;
@@ -100,9 +100,9 @@ export const MechanismDesign = ({
           selectedMechanism={selectedMechanism}
           updateMechanism={updateMechanism}
           dispatch={dispatch}
-          optimizerBusy={optimizerBusy}
-          onOptimize={onOptimize}
-          onCancelOptimize={onCancelOptimize}
+          fitBusy={fitBusy}
+          onFit={onFit}
+          onCancelFit={onCancelFit}
           exportSvg={exportSvg}
           exportDxf={exportDxf}
           onBlueprint={onBlueprint}

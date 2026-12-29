@@ -5,6 +5,7 @@ import { SCENE_PX_PER_MM } from '../utils/coordinates';
 import { createDefaultMechanism, createSampleProject } from '../utils/project';
 import { fitMechanismToTargetPath } from '../utils/mechanismRecommendations';
 import { motionPathReadiness } from '../utils/motion';
+import { distanceFromPath, pathTolerance } from '../utils/pathAlignment';
 
 // Nonsense, degenerate, and physically impossible path inputs must never
 // crash the fitter, never leak NaN/Infinity, never escape the board, never
@@ -20,7 +21,8 @@ const boardHalfSpan =
   ((project.settings.physicalKit.boardCells - 1) / 2) *
   project.settings.physicalKit.gridPitchMm *
   SCENE_PX_PER_MM;
-const boardSweep = boardHalfSpan * Math.SQRT2;
+// The fixed pins are in holes of the board. The longest link, of 8 spaces, may reach past its edge.
+const reach = boardHalfSpan + 8 * project.settings.physicalKit.gridPitchMm * SCENE_PX_PER_MM;
 
 const circle = (radius: number, count: number) =>
   Array.from({ length: count }, (_, index) => ({
@@ -70,7 +72,7 @@ for (const testCase of CASES) {
   }
 
   // Raw fitter (readiness bypassed): outcome must be a recommendation or a
-  // bare rejection — never a fabricated exact fit — with sane geometry.
+  // bare rejection, with sane geometry, and it says honestly whether it follows.
   clearFourBarFitCache();
   let candidate: ReturnType<typeof fitFourBarKitMechanismToPath>;
   assert.doesNotThrow(() => {
@@ -78,10 +80,10 @@ for (const testCase of CASES) {
   }, `${testCase.name}: raw fitter must not throw`);
   if (!candidate) continue; // full rejection: every candidate pruned
   const pathFit = candidate.fabricationMetadata?.pathFit;
-  assert.notEqual(pathFit?.status, 'fit', `${testCase.name}: nonsense input must not claim an exact fit`);
-  assert.notEqual(pathFit?.status, undefined, `${testCase.name}: partial outcome is labeled closest`);
-  assert.equal(pathFit?.status, 'closest', `${testCase.name}: partial outcome is labeled closest`);
-  assert(Number.isFinite(pathFit?.error), `${testCase.name}: closest reports a finite error`);
+  assert(Number.isFinite(pathFit?.error), `${testCase.name}: the fit reports a finite error`);
+  const { maxError } = distanceFromPath(candidate.generatedPath!, path);
+  assert.equal(pathFit?.status, maxError <= pathTolerance(project.settings.physicalKit) ? 'fit' : 'closest',
+    `${testCase.name}: ${maxError} from the path is labeled ${pathFit?.status}`);
   const anchorX = candidate.anchorX ?? 0;
   const anchorY = candidate.anchorY ?? 0;
   assert(
@@ -92,9 +94,9 @@ for (const testCase of CASES) {
     (candidate.generatedPath ?? []).every(
       (point) =>
         Number.isFinite(point.x) && Number.isFinite(point.y) &&
-        Math.abs(point.x) <= boardSweep + 1e-6 && Math.abs(point.y) <= boardSweep + 1e-6,
+        Math.abs(point.x) <= reach + 1e-6 && Math.abs(point.y) <= reach + 1e-6,
     ),
-    `${testCase.name}: generated path stays finite and on the board`,
+    `${testCase.name}: generated path stays finite and within a link of the board`,
   );
   clearFourBarFitCache();
   const again = fitFourBarKitMechanismToPath(isolated, seed, path);

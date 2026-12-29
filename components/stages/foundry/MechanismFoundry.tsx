@@ -7,7 +7,6 @@ import {
   useState,
 } from "react";
 import { FoundryCanvasPane } from "./FoundryCanvasPane";
-import { showAppToast } from "../../AppToast";
 import type { FoundryPlaybackFrame as ThreeFoundryPlaybackFrame } from "./ThreeFoundryPreview";
 import { useWorkspacePlaybackLoop } from "../../../hooks/useWorkspacePlaybackLoop";
 import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
@@ -25,7 +24,6 @@ import {
   foundryRenderedLayerZForMechanism,
   isMovingRenderKind,
 } from "./foundryPreviewStacks";
-import { clampMechanismParam } from "../mechanism/mechanismParamPolicy";
 import {
   EditorStageFrame,
   canvasPane,
@@ -59,6 +57,7 @@ import {
   FABRICATION_RENDER_LAYER_Z_STEP,
   feasibilityStatusForRange,
   fabricationRenderPlanForMechanism,
+  gearOutputFix,
   mechanismBoardPlacementErrors,
   sampleFeasibleRange,
 } from "../../../utils/fabrication";
@@ -92,10 +91,11 @@ import {
   type MechanismPreviewSimulation,
 } from "../../../utils/mechanismPreview";
 import {
-  fitRecommendedMechanismToSheet,
+  placeMechanismOnBoard,
   normalizeGearMeshMechanism,
 } from "../../../utils/mechanismRecommendations";
-import { createDefaultMechanism, lessonStartMechanism, mechanismWithGeneratedPath, uid } from "../../../utils/project";
+import { createDefaultMechanism, keepFourBarMadeByHand, lessonStartMechanism, mechanismWithGeneratedPath, uid } from "../../../utils/project";
+import { isBuildableFit, TOO_LARGE_FOR_BOARD } from "../../../utils/pathTargets";
 import {
   mechanismPathFitIsUsable,
   motionPathReadiness,
@@ -114,7 +114,7 @@ import {
   shouldCommitFoundryGesture,
   shouldForceFirstFoundryGestureMove,
 } from "./foundryHandleGesture";
-import { createMechanismFitJobInput } from "../../../runtime/fitting/mechanismFitJob";
+import { createMechanismFitJobInput } from "../../../runtime/fitting/mechanismFitJobInput";
 import { createMechanismFitWorkerClient } from "../../../runtime/fitting/mechanismFitWorkerClient";
 import { NO_CONNECTION } from "../../../runtime/siteAnswers";
 import { highResolutionSessionController } from "../../../runtime/render/adaptiveHighResolutionController";
@@ -411,7 +411,7 @@ export const MechanismFoundry = ({
   const library = MECHANISM_LIBRARY[foundry.type];
   const classroomSensemaking = library.classroomSensemaking;
   const feasibilityText = range.warning ?? "360°";
-  const motionWarning = boardPlacementWarning ?? (range.warning
+  const motionWarning = boardPlacementWarning ?? gearOutputFix(foundry) ?? (range.warning
     ? range.warning.startsWith("No motion")
       ? "No full motion. Try reset or smaller links."
       : "Motion may jam. Try a smaller move."
@@ -447,7 +447,6 @@ export const MechanismFoundry = ({
     stage: "foundry",
     isPlaying: foundryPlaying,
     drawMode: false,
-    optimizerBusy: false,
     showGettingStarted: false,
     playbackDurationMs: (Math.PI * 2) / 0.0025,
     animationSpeed: project.settings.animationSpeed,
@@ -486,12 +485,13 @@ export const MechanismFoundry = ({
     [foundryPointTraces, preview],
   );
   const foundryUserPathPoints = useMemo(
-    () => selectedPath
-      ? sampleIndexedValues(
-          selectedPath.points,
-          renderPolicy.interactiveDetail.maxPathLinePoints,
-        ).map(({ value }) => foundryFitContext.map(value))
-      : [],
+    () => {
+      const points = sampleIndexedValues(
+        selectedPath?.points ?? [],
+        renderPolicy.interactiveDetail.maxPathLinePoints,
+      ).map(({ value }) => foundryFitContext.map(value));
+      return selectedPath?.closed && points.length > 2 ? [...points, points[0]] : points;
+    },
     [
       foundryFitContext,
       renderPolicy.interactiveDetail.maxPathLinePoints,
@@ -639,6 +639,8 @@ export const MechanismFoundry = ({
         1.5
       : 0) +
     0.18;
+  /** The height of the lines that the joints draw (`foundryStackLayout`). The drawn path lies there too, so both meet in every view. */
+  const foundryPathZ = Math.max(foundryOverlayZ, ...foundryOverlayPinStacks.map(({ topZ }) => topZ)) + 0.08;
   const foundryOverlayZForHandle = (handleId?: string) => {
     const pin = foundryOverlayPinStackById.get(handleId === "M" ? "A" : (handleId ?? ""));
     if (landedFoundry.type === "4bar" && (handleId === "A" || handleId === "D"))
@@ -734,18 +736,11 @@ export const MechanismFoundry = ({
       (foundry.targetSceneObjectId || mechanism.targetPartId === foundry.targetPartId),
   );
   const effectiveFitMechanism = committedTargetMechanism ?? foundry;
-  const effectivePathFit =
-    selectedPath?.id === foundry.targetPathId
-      ? effectiveFitMechanism.fabricationMetadata?.pathFit
-      : undefined;
-  const pathFitStatus = effectivePathFit?.status;
-  // The draft's own closest recommendation also unlocks "Use this mechanism":
-  // a committed fit elsewhere on this path must not hide the fresh result.
-  const pathFitUsable =
-    pathFitStatus === "closest" ||
-    foundry.fabricationMetadata?.pathFit?.status === "closest" ||
-    (pathFitStatus === "fit" &&
-      mechanismPathFitIsUsable(project, effectiveFitMechanism));
+  // The draft's own fit also unlocks "Use this mechanism": a committed fit
+  // elsewhere on this path must not hide the fresh result.
+  const pathFitUsable = [effectiveFitMechanism, foundry].some((mechanism) =>
+    isBuildableFit(mechanism.fabricationMetadata?.pathFit) &&
+    mechanismPathFitIsUsable(project, mechanism));
   const fitRequired = foundry.type === "4bar";
   const hardBlocked =
     !targetReady ||
@@ -761,10 +756,9 @@ export const MechanismFoundry = ({
     ((((foundryPhase / (Math.PI * 2)) % 1) + 1) % 1) * 360,
   );
   const setFoundryDraft = (mechanism: MechanismConfig) => {
-    const fitted = fitRecommendedMechanismToSheet(project, mechanism);
-    const placementErrors = mechanismBoardPlacementErrors(project, fitted);
-    if (placementErrors.length) {
-      setBoardPlacementWarning(`Fix: ${placementErrors[0]}`);
+    const fitted = placeMechanismOnBoard(project, mechanism);
+    if (mechanismBoardPlacementErrors(project, fitted).length) {
+      setBoardPlacementWarning(TOO_LARGE_FOR_BOARD);
       return undefined;
     }
     setBoardPlacementWarning(null);
@@ -780,7 +774,7 @@ export const MechanismFoundry = ({
       project.settings.physicalKit,
     );
     setManualAnchor(snapped);
-    setFoundryDraft(invalidatePathFit({
+    setFoundryDraft(refreshEditedFoundryMechanism({
       ...foundry,
       anchorX: snapped.x,
       anchorY: snapped.y,
@@ -815,10 +809,10 @@ export const MechanismFoundry = ({
       preset,
       pan: { x: 0, y: 0 },
     });
-  // Presets keep the reference views; Fit frames the mechanism and its path inside the free canvas area.
-  const [foundryCameraFit, setFoundryCameraFit] = useState<WorkingPreviewFit>();
-  const fitFoundryView = () =>
-    setFoundryCameraFit((previous) => ({ id: (previous?.id ?? 0) + 1, scope: "mechanism" }));
+  // Presets keep the reference views. Fit frames the mechanism and its path inside the free canvas area, and so do the first
+  // picture and Fit motion: a mechanism may be too wide for a small screen.
+  const [foundryCameraFit, setFoundryCameraFit] = useState<WorkingPreviewFit>({ id: 0, scope: "mechanism" });
+  const fitFoundryView = () => setFoundryCameraFit(({ id }) => ({ id: id + 1, scope: "mechanism" }));
   const handleFoundryPointerDown = (
     event: React.PointerEvent<HTMLDivElement>,
   ) => {
@@ -926,17 +920,10 @@ export const MechanismFoundry = ({
   const invalidatePathFit = (mechanism: MechanismConfig): MechanismConfig => {
     const pathFit = mechanism.fabricationMetadata?.pathFit;
     if (!pathFit) return mechanism;
-    const warnings = (mechanism.warnings ?? []).filter(
-      (warning) => !warning.startsWith("Closest kit fit:") && warning !== "No fabrication-valid path fit.",
-    );
     return {
       ...mechanism,
-      warnings,
       fabricationMetadata: {
         ...(mechanism.fabricationMetadata ?? {}),
-        warnings: (mechanism.fabricationMetadata?.warnings ?? []).filter(
-          (warning) => !warning.startsWith("Closest kit fit:") && warning !== "No fabrication-valid path fit.",
-        ),
         pathFit: {
           ...pathFit,
           status: "unfitted",
@@ -948,31 +935,9 @@ export const MechanismFoundry = ({
       },
     };
   };
-  const refreshEditedFoundryMechanism = (mechanism: MechanismConfig) => {
-    const normalized = invalidatePathFit(normalizeGearMeshMechanism(mechanism));
-    if (normalized.type !== "4bar" || !normalized.generatedPath?.length)
-      return mechanismWithGeneratedPath(normalized);
-    const bcTraces = generateMechanismPointTraces(
-      normalized,
-      previewTraceSamples,
-    ).traces.filter(
-      (trace) => trace.id === "B" || trace.id === "C",
-    );
-    if (bcTraces.length === 0) return mechanismWithGeneratedPath(normalized);
-    const fitTraceId = normalized.fabricationMetadata?.pathFit?.outputTraceId;
-    const selectedTrace = fitTraceId
-      ? bcTraces.find((trace) => trace.id === fitTraceId) ?? bcTraces[0]
-      : bcTraces.reduce((best, trace) =>
-          traceDistanceToGeneratedPath(trace, normalized.generatedPath ?? []) <
-          traceDistanceToGeneratedPath(best, normalized.generatedPath ?? [])
-            ? trace
-            : best,
-        );
-    return mechanismWithGeneratedPath(
-      { ...normalized, generatedPath: selectedTrace.points },
-      { preserveGeneratedPath: true },
-    );
-  };
+  /** The draft after a change by hand: its sizes and place are the student's now, so it stays in use. */
+  const refreshEditedFoundryMechanism = (mechanism: MechanismConfig) =>
+    mechanismWithGeneratedPath(keepFourBarMadeByHand(normalizeGearMeshMechanism(mechanism), project.settings.physicalKit));
   const updateFoundryParam = (key: keyof MechanismConfig, value: number) => {
     if (key === "anchorX" || key === "anchorY") {
       const anchor = {
@@ -1244,19 +1209,13 @@ export const MechanismFoundry = ({
           if (pathFitProjectRef.current !== project) return;
           startTransition(() => {
             setFoundryDraft(fitted);
+            fitFoundryView();
             setPathFitBusy(false);
-            if (fitted.fabricationMetadata?.pathFit?.status === "closest") {
-              // Surface the closest-match recommendation as an in-app
-              // notification instead of burying it in the status strip.
-              showAppToast(
-                "No exact fabrication fit — recommending the closest match. Review it in the Foundry.",
-              );
-            }
           });
         },
         failed: ({ message }) => {
           setPathFitBusy(false);
-          setPathFitJobError(message === NO_CONNECTION ? NO_CONNECTION : "Fit failed. Try again.");
+          setPathFitJobError([NO_CONNECTION, TOO_LARGE_FOR_BOARD].includes(message) ? message : "Fit failed. Try again.");
         },
       },
     );
@@ -1380,9 +1339,6 @@ export const MechanismFoundry = ({
             targetReady={targetReady}
             targetBlocker={targetReadiness?.reason ?? "Draw path first"}
             fitRequired={fitRequired}
-            fitState={foundry.fabricationMetadata?.pathFit?.status}
-            fitError={effectivePathFit?.error}
-            fitMaxError={effectivePathFit?.maxError}
             fitBusy={pathFitBusy}
             fitJobError={pathFitJobError}
             isPickingAnchor={isPickingAnchor}
@@ -1419,6 +1375,7 @@ export const MechanismFoundry = ({
             previewPoints={previewPoints}
             foundryPointTraces={foundryPointTraces}
             userPathPoints={foundryUserPathPoints}
+            userPathZ={foundryPathZ}
             targetPathId={selectedPath?.id}
             kit={project.settings.physicalKit}
             performancePreset={project.settings.performancePreset}
@@ -1480,6 +1437,7 @@ export const MechanismFoundry = ({
         inspector: inspectorPane(
           <FoundryInspectorPanel
             foundry={foundry}
+            physicalKit={project.settings.physicalKit}
             libraryLabel={library.label}
             classroomAssessmentKey={project.settings.classroomAssessmentKey}
             classroomSensemaking={classroomSensemaking}

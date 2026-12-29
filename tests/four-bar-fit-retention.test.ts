@@ -18,7 +18,6 @@ import { assertFourBarFitMechanism, FOUR_BAR_GOLDEN_EPSILON } from './fixtures/f
 
 clearFourBarFitCache();
 const acceptedProject = createFabricationReadyFourBarProject();
-// This complete mechanism is captured before the ranking fix (b5998cd).
 // Keep geometry, bindings, phase, keys and trace order exact; tolerate only
 // measured numeric drift in trace coordinates and diagnostic errors.
 const fabricationGolden = JSON.parse(readFileSync(
@@ -120,50 +119,42 @@ const assertSynchronizedOutput = (
 };
 assertSynchronizedOutput(refreshedAccepted, acceptedPath, staleAcceptedBinding);
 
-const rejectedProject = createSampleProject();
-const rejectedPath = rejectedProject.paths['path-right-arm'];
-assert(rejectedPath, 'sample fixture provides the rejected target path');
-const rejectedSeed = {
-  ...createDefaultMechanism('4bar', 'stale-rejected-output-fit'),
-  targetPartId: rejectedPath.partId,
-  targetPathId: rejectedPath.id,
-  targetAnchorJointId: rejectedPath.targetAnchorJointId,
+const otherProject = createSampleProject();
+const otherPath = otherProject.paths['path-right-arm'];
+assert(otherPath, 'sample fixture provides a second target path');
+const otherSeed = {
+  ...createDefaultMechanism('4bar', 'stale-output-fit'),
+  targetPartId: otherPath.partId,
+  targetPathId: otherPath.id,
+  targetAnchorJointId: otherPath.targetAnchorJointId,
 };
-const staleRejectedFit = {
+const staleOtherFit = {
   status: 'unfitted' as const,
-  targetPathId: rejectedPath.id,
+  targetPathId: otherPath.id,
   outputTraceId: 'C',
 };
-const staleRejectedBinding = mechanismBindingForPath(
-  rejectedProject,
-  rejectedSeed,
-  rejectedPath.id,
-  { fit: staleRejectedFit },
+const staleOtherBinding = mechanismBindingForPath(
+  otherProject,
+  otherSeed,
+  otherPath.id,
+  { fit: staleOtherFit },
 );
-assert(staleRejectedBinding, 'rejected fixture can create an explicit output binding');
-const staleRejectedMechanism = mechanismWithOutputBindings(
-  rejectedSeed,
-  [{ ...staleRejectedBinding, fit: staleRejectedFit }],
+assert(staleOtherBinding, 'the second fixture can create an explicit output binding');
+const staleOtherMechanism = mechanismWithOutputBindings(
+  otherSeed,
+  [{ ...staleOtherBinding, fit: staleOtherFit }],
 );
-const refreshedRejected = fitMechanismToTargetPath(
-  rejectedProject,
-  staleRejectedMechanism,
-  rejectedPath.id,
-);
-// path-right-arm on the sample project has a fabrication-valid closest match,
-// so the stale binding no longer vetoes the recommendation: the refit reports
-// 'closest' (never a fabricated 'fit') and syncs the binding to that label.
-assert.equal(
-  refreshedRejected.fabricationMetadata?.pathFit?.status,
-  'closest',
-  'a stale binding does not hide an available closest recommendation',
+const refreshedOther = fitMechanismToTargetPath(
+  otherProject,
+  staleOtherMechanism,
+  otherPath.id,
 );
 assert.equal(
-  refreshedRejected.outputs?.[0]?.fit?.status,
-  'closest',
-  'the refit synchronizes the stale output binding to the fresh fit label',
+  refreshedOther.fabricationMetadata?.pathFit?.status,
+  'fit',
+  'a stale binding does not hide a four-bar that follows the path',
 );
-assertSynchronizedOutput(refreshedRejected, rejectedPath, staleRejectedBinding);
+assertSynchronizedOutput(refreshedOther, otherPath, staleOtherBinding);
 
 const project = createSampleProject();
 const sourcePath = project.paths['path-right-arm'];
