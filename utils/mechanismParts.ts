@@ -280,7 +280,8 @@ const olderRows = (
                 },
                 {
                     id: 'guide', kind: 'guide', label: 'Guide', name: 'U-channel guide cartridge', on: ['A'], level: 1, ...plate([40, 80], 46),
-                    openingMm: capsule(34, 86, 16)
+                    // Its two peg holes lie in the channel, so there is no card around them to cut a hole into.
+                    openingMm: capsule(34, 86, 16), holesMm: []
                 }
             ]
         };
