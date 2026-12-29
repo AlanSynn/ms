@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 
+import { stripsTouchFix } from '../utils/fabricationReadiness';
 import { BUILT_IN_KITS, DAZZLINKS_BEAMS, LEGO_TECHNIC, builtInKit } from '../utils/kitCatalog';
 import {
     kitLongestStripHoles,
@@ -233,7 +234,10 @@ assert.deepEqual(builds(kitOf(named({ ...kitFormStart('craft-sticks'), printing:
     { label: 'Spin gears', support: 'none', fix: 'No gears in Room 12 strips' });
 assert.equal(builds(board)['waving-arm'].support, 'kit');
 assert.equal(builds(known)['spin-gears'].support, 'hybrid', 'gears of a kit that nothing can be fixed to are printed: one has to hold the hand');
-assert.equal(builds(measured)['waving-arm'].support, 'kit', 'one length stands in for every link');
+// A guide whose strips would run into each other is not one that the kit builds.
+assert.equal(builds(kitOf(named({ ...stripForm, strips: [5] })))['waving-arm'].support, 'kit', 'two lengths stand in for three');
+assert.deepEqual(builds(kitOf(named({ ...stripForm, strips: [5] })))['walking-leg'], { label: 'Walking leg', support: 'none', fix: stripsTouchFix });
+assert.deepEqual(builds(measured)['waving-arm'], { label: 'Waving arm', support: 'none', fix: stripsTouchFix }, 'one length for every link is too long for the short ones');
 
 // Device kits: browser storage outside the project, one entry per id at its newest revision, matched by id only.
 const memoryStorage = (initial?: string) => {

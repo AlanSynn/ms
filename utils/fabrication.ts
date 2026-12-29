@@ -64,7 +64,7 @@ export {
     readableFabricationStackSummary
 } from './fabricationStackModel';
 export type { FabricationFeasibleRange, FabricationFeasibilityStatus } from './fabricationReadiness';
-export { feasibilityLabelForStatus, feasibilityStatusForRange, sampleFeasibleRange } from './fabricationReadiness';
+export { feasibilityLabelForStatus, feasibilityStatusForRange, motionFix, sampleFeasibleRange } from './fabricationReadiness';
 export type { FabricationRenderKind, FabricationRenderLayer, FabricationRenderPlan } from './fabricationRenderPlan';
 export {
     FABRICATION_RENDER_BASE_Z,

@@ -4,12 +4,13 @@ import type { ProjectState } from '../types';
 import { isUndoableProjectAction } from '../hooks/useProjectHistory';
 import { readProjectFileCandidate } from '../runtime/import/projectFileCandidate';
 import { decodeVersion, encodeVersion, versionHash } from '../runtime/versions/versionCodec';
-import { versionContentChanged } from '../runtime/versions/versionPolicy';
+import { restoreAuthoredSettings, versionContentChanged } from '../runtime/versions/versionPolicy';
 import { createVersionedProjectBlob, readPortableProjectBundle } from '../runtime/versions/versionPortable';
 import type { VersionArchive } from '../runtime/versions/versionTypes';
 import { buildPlanSourceDigest, createBuildPlanV1, stableBuildPlanJson } from '../utils/buildPlan';
 import { createFabricationPackage } from '../utils/fabrication';
 import { buildPlanCharacterPrintLayout } from '../utils/fabricationCustomParts';
+import { stripsTouchFix } from '../utils/fabricationReadiness';
 import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
 import type { KitDefinition } from '../utils/kitDefinition';
 import { KIT_PILOT_ENABLED } from '../utils/kitPilot';
@@ -78,11 +79,35 @@ assert(!('buildKit' in cleared.settings.physicalKit), 'removing the kit leaves n
 assert.equal(buildPlanSourceDigest(cleared), buildPlanSourceDigest(lesson), 'removing the kit restores the original digest');
 assert(isUndoableProjectAction({ type: 'set_build_kit', kit: LEGO_TECHNIC }), 'choosing a kit can be undone');
 
+// The width of the strips lies beside the kit, in the files of today, and goes with it.
+const measured = applyProjectAction(lesson, { type: 'set_build_kit', kit: LEGO_TECHNIC, stripWidthMm: 7.4 });
+const { stripWidthMm: savedWidth, buildKit: savedKit, ...otherSettings } = measured.settings.physicalKit;
+assert.deepEqual([savedWidth, savedKit, otherSettings], [7.4, LEGO_TECHNIC, lesson.settings.physicalKit], 'the kit itself has no new field');
+assert.equal(readProjectFileCandidate(JSON.parse(serializeProject(measured))).settings.physicalKit.stripWidthMm, 7.4, 'a file keeps it');
+assert.equal(loadedSnapshot(serializeProjectCompact(measured), lesson).project?.settings.physicalKit.stripWidthMm, 7.4, 'autosave keeps it');
+assert.equal(applyProjectAction(measured, { type: 'update_settings', settings: { theme: 'blueprint' } }).settings.physicalKit.stripWidthMm, 7.4);
+assert.equal(applyProjectAction(measured, { type: 'set_build_kit', kit: LEGO_TECHNIC, stripWidthMm: 7.4 }), measured, 'the same kit and width change nothing');
+assert.deepEqual(withKit(measured, LEGO_TECHNIC).settings.physicalKit, legoProject.settings.physicalKit, 'the same kit without a width takes it away');
+assert.deepEqual(withKit(measured, null).settings.physicalKit, lesson.settings.physicalKit, 'and so do MotionCraft parts');
+assert.notEqual(buildPlanSourceDigest(measured), buildPlanSourceDigest(legoProject), 'the build is another one');
+for (const [width, kept] of [[16, 16], [16.1, undefined], [0, undefined], [-7, undefined], ['7', undefined], [null, undefined]] as const) {
+    const file = clone(JSON.parse(serializeProject(measured)));
+    file.project.settings.physicalKit.stripWidthMm = width;
+    const opened = readProjectFileCandidate(reseal(file)).settings.physicalKit;
+    assert.deepEqual([opened.stripWidthMm, opened.buildKit], [kept, LEGO_TECHNIC], `a strip ${width} mm wide on holes 8 mm apart`);
+    assert.equal(applyProjectAction(lesson, { type: 'set_build_kit', kit: LEGO_TECHNIC, stripWidthMm: width as number }).settings.physicalKit.stripWidthMm, kept);
+}
+const widthAlone = clone(JSON.parse(serializeProject(lesson)));
+widthAlone.project.settings.physicalKit.stripWidthMm = 7.4;
+assert(!('stripWidthMm' in readProjectFileCandidate(reseal(widthAlone)).settings.physicalKit), 'without a kit there are no strips');
+
 // Unrelated settings changes keep the kit object, so earlier-versions sees no content change.
 const themed = applyProjectAction(legoProject, { type: 'update_settings', settings: { theme: 'blueprint' } });
 assert.equal(themed.settings.physicalKit.buildKit, legoProject.settings.physicalKit.buildKit, 'normalization keeps the kit object');
 assert.equal(versionContentChanged(legoProject, themed), false);
 assert.equal(versionContentChanged(lesson, legoProject), true, 'choosing a kit is a content change');
+assert.equal(versionContentChanged(legoProject, measured), true, 'and so is the width of its strips');
+assert.deepEqual(restoreAuthoredSettings(legoProject.settings, measured.settings).physicalKit, measured.settings.physicalKit, 'an earlier version brings its width back');
 
 // Kit projects save as schema 3 and reopen with the same kit, through files, autosave and earlier versions.
 const kitText = serializeProject(legoProject);
@@ -93,6 +118,10 @@ const reopened = readProjectFileCandidate(clone(kitDocument));
 assert.deepEqual(reopened.settings.physicalKit.buildKit, LEGO_TECHNIC);
 assertProjectRoundTrip(legoProject, reopened);
 assert.deepEqual(loadProjectSnapshot(JSON.parse(serializeProjectCompact(legoProject))).settings.physicalKit.buildKit, LEGO_TECHNIC, 'autosave keeps the kit');
+// So does a design that this kit cannot build: strips this long touch, the kit check says so, and the file stays as it is.
+const longStrips = withKit(lesson, { ...LEGO_TECHNIC, holes: { made: 'ready', pitchMm: 8, strips: [15] } });
+assert.deepEqual(createBuildPlanV1(longStrips).kitBuild?.blockers, [stripsTouchFix]);
+assertProjectRoundTrip(longStrips, readProjectFileCandidate(JSON.parse(serializeProject(longStrips))));
 
 const earlier = await encodeVersion(lesson);
 const archive: VersionArchive = {
