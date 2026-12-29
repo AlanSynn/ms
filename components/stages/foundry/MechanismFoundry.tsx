@@ -57,6 +57,7 @@ import {
   FABRICATION_RENDER_LAYER_Z_STEP,
   feasibilityStatusForRange,
   fabricationRenderPlanForMechanism,
+  gearOutputFix,
   mechanismBoardPlacementErrors,
   sampleFeasibleRange,
 } from "../../../utils/fabrication";
@@ -410,7 +411,7 @@ export const MechanismFoundry = ({
   const library = MECHANISM_LIBRARY[foundry.type];
   const classroomSensemaking = library.classroomSensemaking;
   const feasibilityText = range.warning ?? "360°";
-  const motionWarning = boardPlacementWarning ?? (range.warning
+  const motionWarning = boardPlacementWarning ?? gearOutputFix(foundry) ?? (range.warning
     ? range.warning.startsWith("No motion")
       ? "No full motion. Try reset or smaller links."
       : "Motion may jam. Try a smaller move."

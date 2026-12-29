@@ -73,7 +73,7 @@ assert.deepEqual([{ score: 60 }, { score: 75 }].sort(compareMechanismRecommendat
 
 // Kit blockers reach fabrication validation with their own line, and only when the kit is chosen.
 const kitLines = (project: ProjectState) => validateForFabrication(project).errors.filter(error => /^(?:[^:]+: )?Fix: /.test(error));
-const g7 = withMechanism(createLessonProject('spin-gears'), { crankLength: 140, rockerLength: 20, gearTrainRadii: undefined });
+const g7 = withMechanism(createLessonProject('spin-gears'), { crankLength: 140, gearTrainRadii: undefined });
 assert.deepEqual(kitLines(g7), [], 'MotionCraft parts include the 56-tooth gear');
 assert.deepEqual(kitLines(withKit(g7, LEGO_TECHNIC)), ['mech-spin-gears: Fix: no 56-tooth gear in LEGO® Technic']);
 assert.deepEqual(kitLines(withKit(g7, DAZZLINKS)), [], 'DazzLinks prints every gear, so no gear is missing');

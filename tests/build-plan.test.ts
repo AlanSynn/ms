@@ -141,3 +141,9 @@ for (const type of ['4bar', 'gear', 'cam'] as const) {
     blueprintAssert(plan.mechanisms[0]?.geometry.outlines.length > 0, `${type} produces printable physical outlines`);
     blueprintAssert(makeBlueprintPdfFromBuildPlan(plan).includes(plan.mechanisms[0].geometry.signature), `${type} screen/PDF geometry remains identical`);
 }
+// The gear with 8 teeth has no hole for a part, so the drawing marks none on it.
+for (const [radii, marks] of [[[60, 60], 'A B C D G1 G2'], [[60, 20], 'A B D G1 G2'], [[20, 60], 'A C D G1 G2']] as const) {
+    const gears = { ...createBlueprintMechanism('gear', 'marked-gears'), crankLength: radii[0], rockerLength: radii[1], gearTrainRadii: [...radii] };
+    const [{ geometry }] = createBlueprintPlan({ ...blueprintBase, mechanisms: [gears] }).mechanisms;
+    blueprintAssert(geometry.points.map(({ label }) => label).join(' ') === marks, `${radii}: marks ${marks}`);
+}

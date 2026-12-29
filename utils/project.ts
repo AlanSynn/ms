@@ -1145,7 +1145,8 @@ export const createLessonProject = (lessonId: ClassroomLessonId): ProjectState =
             }
         };
         const gear = createDefaultMechanism('gear', 'mech-spin-gears');
-        const gearRadii: [number, number] = [60, 20];
+        // The hand is fastened in a hole of the output gear, and the small gear has none.
+        const gearRadii: [number, number] = [20, 60];
         Object.assign(gear, {
             anchorX: 200,
             anchorY: 80,

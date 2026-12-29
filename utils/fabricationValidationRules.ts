@@ -1,9 +1,10 @@
 import type { FabricationIssue, MechanismConfig, Point, ProjectState } from '../types';
 import { gearTrainCenters, gearTrainPitchCenterDistance, gearTrainResolvedCenterDistance, gearTrainPitchRadii } from './kinematics';
-import { boardToScene, sceneToBoardRaw, sceneBoundsForSheet } from './coordinates';
+import { boardToScene, SCENE_PX_PER_MM, sceneToBoardRaw, sceneBoundsForSheet } from './coordinates';
+import { fabricationGearOutputHole, fabricationGearSpecForPitchRadius } from './fabricationContract';
 import { referenceRecipeForType } from './mechanismReference';
 import { mechanismBindingWarnings } from './motion';
-import { mechanismWithOutputBindings, resolvedMechanismOutputBindings } from './mechanismBindings';
+import { mechanismOutputBindings, mechanismWithOutputBindings, resolvedMechanismOutputBindings } from './mechanismBindings';
 import { offBoardFixedAssemblyCoordinatesForMechanism } from './boardHoleConstraints';
 import { planetaryRingPitchRadius } from './fabricationSizing';
 import { closePhysicalValue, closeToFabricationLinkage, fabricationPitchMmForMechanism, physicalTolerance, sampleFeasibleRange } from './fabricationReadiness';
@@ -80,6 +81,16 @@ export const validateMechanismPreviewReadiness = (mechanism: MechanismConfig): s
     const range = sampleFeasibleRange(mechanism);
     if (range.warning?.startsWith('No motion')) errors.push('No motion.');
     return [...new Set(errors.filter(Boolean))];
+};
+
+/** A gear moves a part that is fastened in one of its holes, and the gear with 8 teeth has none. */
+export const gearOutputFix = (mechanism: MechanismConfig): string | undefined => {
+    if (mechanism.type !== 'gear') return undefined;
+    const [drive, output] = [mechanism.crankLength, mechanism.rockerLength].map(radius =>
+        fabricationGearOutputHole(fabricationGearSpecForPitchRadius(radius / SCENE_PX_PER_MM)));
+    const ports = mechanismOutputBindings(mechanism).filter(binding => binding.enabled).map(({ portId }) => portId);
+    if (!output && ports.includes('C')) return 'Fix: use a larger output gear.';
+    return !drive && ports.includes('B') ? 'Fix: use a larger drive gear.' : undefined;
 };
 
 export type MechanismBoardPlacementIssue = {
@@ -215,6 +226,8 @@ const checkFabricationRules = (project: ProjectState, kitCheck: KitMechanismChec
         (bindingWarnings[m.id] ?? []).forEach(message => add('error', `${m.id}: ${message}`, { mechanismId: m.id, recoveryStage: 'design', recoveryAction: 'Rebind mechanism target' }));
         if (!m.id) add('error', 'Mechanism missing per-instance id.', { recoveryStage: 'design', recoveryAction: 'Select or recreate mechanism' });
         if (!outputBindings.length) add('error', `${m.id}: choose target + path.`, { mechanismId: m.id, recoveryStage: 'design', recoveryAction: 'Choose target + path' });
+        const gearFix = gearOutputFix(m);
+        if (gearFix) add('error', `${m.id}: ${gearFix}`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: 'Change gears' });
         if (buildKit && kitCheck) {
             kitCheck(project, m, buildKit)
                 .blockers.forEach(blocker => add('error', `${m.id}: ${blocker}`, { mechanismId: m.id, recoveryStage: 'design', recoveryAction: 'Review item' }));

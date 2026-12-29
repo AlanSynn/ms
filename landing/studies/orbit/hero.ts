@@ -5,7 +5,8 @@ import { gearTrainOutputRatio } from '../../../utils/kinematics';
 import { STARTER_PART_COLORS as ink } from '../../../utils/sceneColors';
 
 const [gear] = createLessonProject('spin-gears').mechanisms;
-const [sun, flower] = gear.gearTrainRadii!.map(r => fabricationGearProfileForPitchRadius(r / SCENE_PX_PER_MM));
+// The sun is the larger gear, whichever of the two turns the other in the guide.
+const [sun, flower] = [...gear.gearTrainRadii!].sort((a, b) => b - a).map(r => fabricationGearProfileForPitchRadius(r / SCENE_PX_PER_MM));
 const ratio = gearTrainOutputRatio([sun.pitchRadius, flower.pitchRadius]);
 const pitch = 8;
 const points = (g: typeof sun) => g.outlinePoints.map(p => [p.x, p.y].map(n => +(n * pitch).toFixed(2)).join(',')).join(' ');

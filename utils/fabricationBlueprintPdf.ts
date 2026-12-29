@@ -84,18 +84,18 @@ const pageForTile = (plan: BuildPlanV1, mechanism: BuildPlanMechanismV1, tile: B
             commands.push(`${circlePath(mapped.x, mapped.y, kit.holeDiameterMm * PDF_POINTS_PER_MM / 2)} B`);
         }
     }
-    paths.forEach(path => {
-        if (path.pointsMm.length < 2) return;
-        commands.push('[4 3] 0 d 0.05 0.48 0.49 RG 0.75 w');
-        commands.push(`${linePath(path.pointsMm, toPdf, path.closed)} S`);
-        commands.push('[] 0 d');
-    });
     mechanism.geometry.outlines.forEach(outline => {
         if (outline.pointsMm.length < 2) return;
         commands.push('0.08 0.14 0.23 RG 0.97 0.98 1 rg 0.7 w');
         commands.push(`${linePath(outline.pointsMm, toPdf, outline.closed)} B`);
         outline.holesMm.map(toPdf).forEach(({ x, y }) =>
             commands.push(`1 1 1 rg 0.35 w ${circlePath(x, y, kit.holeDiameterMm * PDF_POINTS_PER_MM / 2)} B`));
+    });
+    paths.forEach(path => {
+        if (path.pointsMm.length < 2) return;
+        commands.push('[4 3] 0 d 0.05 0.48 0.49 RG 0.75 w');
+        commands.push(`${linePath(path.pointsMm, toPdf, path.closed)} S`);
+        commands.push('[] 0 d');
     });
     mechanism.geometry.points.forEach(point => {
         const mapped = toPdf({ x: point.xMm, y: point.yMm });

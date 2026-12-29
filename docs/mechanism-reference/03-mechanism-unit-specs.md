@@ -36,7 +36,7 @@ Mechanism Foundry and Mechanism Design edit the same `MechanismConfig` fields. A
 | Mechanism | Editable in Foundry and Design | Snap / derived fields |
 |---|---|---|
 | `4bar` | input link, coupler link, output link, ground angle/position | each link is pinned in two of its holes, 1 to 8 spaces apart, so L4 also serves 3 spaces; A and D sit in holes of the board, with a kit in one row or column. |
-| `gear` | drive gear size, output gear size and hole, zero or more idler gear sizes, ground angle/position | the output is a hole of the output gear; every gear snaps to G1/G3/G5/G7 (`8/24/40/56` teeth); centre distances, gear ratio, and speed ratio derive from the ordered gear list. |
+| `gear` | drive gear size, output gear size and hole, zero or more idler gear sizes, ground angle/position | the output is a hole of the output gear, which has to be G3/G5/G7 to move a part because G1 has none; every gear snaps to G1/G3/G5/G7 (`8/24/40/56` teeth); centre distances, gear ratio, and speed ratio derive from the ordered gear list. |
 | `gear_linkage` | drive/output/idler gear sizes, paired linkage size, crank-pin radius, ground angle/position | drive and output gears must be G3/G5/G7 because G1 has no attachment holes; both crank pins snap to a shared real endpoint-gear attachment radius; paired linkages snap to L2/L4/L6/L8. |
 | `cam` | swappable cam profile samples, phase | visible cam edits update `camProfileSamples`; fabrication keeps the axle module, U-channel guide cartridge, and preassembled gravity follower module fixed while swapping only the cam disk. |
 | `planetary_gear` | phase and driver grouping only until alternate ring/carrier recipes exist | physical recipe remains fixed to R56 + G1 + G3 + L2 so the assembly stack stays buildable. |

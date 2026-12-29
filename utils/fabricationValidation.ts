@@ -1,8 +1,9 @@
 import type { MechanismConfig, ProjectState } from '../types';
-import { mechanismBoardPlacementIssues, validateForFabricationWith, validateMechanismPreviewReadiness } from './fabricationValidationRules';
+import { gearOutputFix, mechanismBoardPlacementIssues, validateForFabricationWith, validateMechanismPreviewReadiness } from './fabricationValidationRules';
 import { kitCheckForProjectMechanism } from './kitDesignCheck';
 
 export {
+    gearOutputFix,
     kitOneMechanismFix,
     mechanismBoardPlacementErrors,
     mechanismBoardPlacementIssues,
@@ -23,8 +24,10 @@ export const validateForFabrication = (project: ProjectState) =>
  */
 export const mechanismBuildBlockers = (project: ProjectState, mechanism: MechanismConfig): string[] => {
     const { buildKit } = project.settings.physicalKit;
+    const gearFix = gearOutputFix(mechanism);
     return [
         ...validateMechanismPreviewReadiness(mechanism),
+        ...(gearFix ? [gearFix] : []),
         ...mechanismBoardPlacementIssues(project, mechanism).map(({ message }) => message),
         ...(buildKit ? kitCheckForProjectMechanism(project, mechanism, buildKit).blockers : []),
     ];

@@ -129,14 +129,14 @@ assert.deepEqual(partsOf(spinLego), [
     ['Liftarm 1×15 (32278)', 1],
     // The crank pin, the torso's two ground-beam pins and the character's 13 joints.
     ['Pin without Friction Ridges (3673)', 1 + 2 + 13],
-    ['Gear 24 Tooth (3648)', 1],
     ['Gear 8 Tooth (3647)', 1],
+    ['Gear 24 Tooth (3648)', 1],
     ['Axle 4L (3705)', 2],
     ['Bush (3713)', 4],
     ['Liftarm Thin 1×5 - Axle Holes (11478)', 1],
     ['Open frame 5×11 (64178)', 1]
 ]);
-assert.deepEqual(spinLego.gears.map(gear => [gear.teeth, gear.groundHole, gear.pitchRadiusMm]), [[24, 7, 12], [8, 9, 4]], 'gears mesh two holes apart at 0.4 scale');
+assert.deepEqual(spinLego.gears.map(gear => [gear.teeth, gear.groundHole, gear.pitchRadiusMm]), [[8, 7, 4], [24, 9, 12]], 'gears mesh two holes apart at 0.4 scale');
 for (const gear of spinLego.gears) {
     const source = point(spinPlan, gear.id);
     close(gear.xMm, source.xMm * 0.4, `gear ${gear.id} x`);
@@ -144,13 +144,13 @@ for (const gear of spinLego.gears) {
 }
 const spinDazzlinks = kitBuildForPlan(spinPlan, DAZZLINKS);
 assert.equal(spinDazzlinks.support, 'hybrid');
-// Dowels: the torso's two, the character's 13 joints and the two gear axles.
-assert.deepEqual(partsOf(spinDazzlinks), [['11-hole beam', 3], ['3-in dowel', 2 + 13 + 2], ['9-in dowel', 1]]);
+// Dowels: the torso's two, the character's 13 joints, the two gear axles and the one that holds the hand.
+assert.deepEqual(partsOf(spinDazzlinks), [['11-hole beam', 3], ['3-in dowel', 2 + 13 + 2 + 1], ['9-in dowel', 1]]);
 assert.deepEqual(spinDazzlinks.printed.map(part => [part.teeth, part.quantity, part.pitchRadiusMm, part.centerHoleMm]), [
     [24, 1, 24 * 1.25 * 1.27, 6.35],
     [8, 1, 8 * 1.25 * 1.27, 6.35]
 ], 'printed gear radius is teeth x 1.25 mm x s, centre hole is the dowel');
-assert(spinDazzlinks.steps.some(step => step.instruction === 'Put the printed 24-tooth gear on an axle through ground-beam hole 5.' && step.partNames.includes('3-in dowel')));
+assert(spinDazzlinks.steps.some(step => step.instruction === 'Put the printed 24-tooth gear on an axle through ground-beam hole 7.' && step.partNames.includes('3-in dowel')));
 
 // A gear crank, fitted to the waving-arm path as the Foundry does it.
 const wavingProject = createLessonProject('waving-arm');
@@ -188,7 +188,8 @@ assert.deepEqual(kitBuildForPlan(slantedHole, DAZZLINKS).blockers, [], 'a printe
 // Printed gears keep card around every hole. At LEGO scale an 8-tooth gear has under 1 mm between a 4.8 mm
 // axle hole and its teeth, and a 24-tooth gear has no room for a pin hole one hole out: no crank hole.
 const legoPrinting: KitDefinition = { ...LEGO_TECHNIC, id: 'lego-printing', name: 'LEGO, printed gears', gears: null };
-assert.deepEqual(kitBuildForPlan(spinPlan, legoPrinting).blockers, ['Fix: a printed 8-tooth gear is too small for a 4.8 mm hole']);
+assert.deepEqual(kitBuildForPlan(spinPlan, legoPrinting).blockers,
+    ['Fix: a printed 8-tooth gear is too small for a 4.8 mm hole', 'Fix: no crank hole in a printed 24-tooth gear'], 'the 24-tooth gear would hold the hand');
 assert.deepEqual(kitBuildForPlan(crankPlan, legoPrinting).blockers, ['Fix: no crank hole in a printed 24-tooth gear']);
 assert.deepEqual(kitBuildForPlan(crankPlan, legoPrinting).steps, [], 'a gear crank without its crank hole has no steps');
 // A target on a crank pin is put "on the drive crank pin", never "pin pin".

@@ -74,7 +74,7 @@ function intervals() {
 
 function gears() {
   const [gear] = createLessonProject('spin-gears').mechanisms;
-  const radii = gear.gearTrainRadii!;
+  const radii = [...gear.gearTrainRadii!].sort((a, b) => b - a);
   const pair = radii.map((r) => fabricationGearProfileForPitchRadius(r / SCENE_PX_PER_MM));
   const ratio = gearTrainOutputRatio(radii);
   return `<svg viewBox="-36 -35 91 70" role="img" aria-label="Spin gears with one marked tooth on the smaller gear">

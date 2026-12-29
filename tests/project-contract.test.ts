@@ -1106,7 +1106,11 @@ assert.equal(spinGearsLesson.mechanisms[0]?.targetPartId, 'right_hand_part', 'sp
 const spinGearCenters = gearTrainCenters(spinGearsLesson.mechanisms[0]);
 const spinGearRightHandX = spinGearsLesson.skeleton?.joints.right_hand.position.x ?? 0;
 assert.equal(spinGearsLesson.mechanisms[0]?.groundAngle, 180, 'spin-gears drives inward from the outside gear');
-assert.deepEqual(spinGearsLesson.mechanisms[0]?.gearTrainRadii, [60, 20], 'spin-gears uses a large outside drive gear and a smaller moving gear near the hand');
+assert.deepEqual(spinGearsLesson.mechanisms[0]?.gearTrainRadii, [20, 60], 'spin-gears turns the gear that holds the hand with a small gear outside');
+assert.equal(spinGearsLesson.mechanisms[0]?.couplerPointDist, 40, 'the hand is in the hole 20 mm from the center of its gear');
+// Earlier versions put the hand on the gear with 8 teeth, which has no hole for it. Their files open and say what to change.
+const handOnSmallGear = { ...spinGearsLesson, mechanisms: [{ ...spinGearsLesson.mechanisms[0], crankLength: 60, rockerLength: 20, gearTrainRadii: [60, 20], couplerPointDist: 0 }] };
+assert.deepEqual(validateForFabrication(handOnSmallGear).errors, ['mech-spin-gears: Fix: use a larger output gear.']);
 assert(spinGearCenters[0].x > spinGearRightHandX && (spinGearCenters.at(-1)?.x ?? Infinity) <= spinGearRightHandX, 'spin-gears orders character, moving gear, then outside drive gear');
 assert.throws(() => createLessonProject('missing' as never), /Unknown classroom lesson/, 'invalid classroom lesson IDs fail loudly instead of silently creating blank projects');
 const resetLessonState = resetProjectToLessonBaseline({

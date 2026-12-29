@@ -19,7 +19,7 @@ import {
   getInspectorBindingWarnings,
   getInspectorFeasibleRange,
 } from "../../../utils/mechanismInspectorAnalysis";
-import { feasibilityStatusForRange } from "../../../utils/fabrication";
+import { feasibilityStatusForRange, gearOutputFix } from "../../../utils/fabrication";
 import { mechanismTemplateLabel } from "../../../utils/mechanismTemplates";
 import { mechanismParams } from "./mechanismParamPolicy";
 import { MechanismFeasibilityStatus } from "./MechanismFeasibilityStatus";
@@ -76,7 +76,7 @@ export const DesignInspectorPanel = ({
     ? selectedRange.warning.startsWith("No motion")
       ? "No full motion. Try reset or smaller links."
       : "Motion may jam. Try a smaller move."
-    : null;
+    : selectedMechanism && gearOutputFix(selectedMechanism);
   const bindingWarnings = getInspectorBindingWarnings(project);
   const selectedBindingReady = selectedMechanism
     ? resolvedMechanismOutputBindings(project, selectedMechanism).some((binding) => {
