@@ -304,7 +304,11 @@ export const FoundryOverlayLayer = ({
               strokeWidth={handle.draggable ? FOUNDRY_HINGE_HANDLE.ringWidth : 3}
               {...(handle.draggable ? draggableHandleEvents : {})}
             />
-            <text className="foundry-param-label" x="14" y="-12">
+            {/* M sits on the same pin as A, so its letter goes to the other side. */}
+            <text
+              className="foundry-param-label"
+              {...(handle.id === "M" ? { x: -14, y: 22, textAnchor: "end" } : { x: 14, y: -12 })}
+            >
               {handle.id}
             </text>
           </Mark>

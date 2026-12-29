@@ -75,11 +75,6 @@ colors:
   material-cam: "#f97316"
   material-rack: "#14b8a6"
   material-follower: "#f472b6"
-  material-wood: "#d8b077"
-  material-wood-light: "#e7c48a"
-  material-wood-edge: "#8b5a2b"
-  material-wood-shadow: "#6f3f1c"
-  diagram-driver: "#225ebf"
   kit-beam: "#dcdee3"
 typography:
   dialog-title:
@@ -267,14 +262,14 @@ Canvas colors describe physical things on the canvas and in the 3D viewport. The
 - **Hinges:** every joint pin and every draggable Foundry pivot is drawn as a Hinge: a Hinge Yellow core (#e4ff1a, highlighter yellow), an Ink ring (#1d1d1f), and a white halo. In Character and Path the hinge is 0.53 scene units across, which measured 23px at 100% zoom on a 1366x768 screen (the 2.5D view scales with the canvas height). Foundry pivots are 26px across at every zoom. The ring measures 14.9:1 against the core and at least 5.42:1 against every starter part, and the white halo carries the mark on dark fills. The press target is larger than the mark and at least 24px across at any zoom or canvas size (30px at 100% zoom on 1366x768; 26px in Foundry), and where targets overlap, the hinge nearest the pointer wins. Only hinges the current tool can use take presses (on Path, the joints that can be the selected path's handle or start); a press near any other hinge reaches the part beneath it.
 - **Paths:** every student-authored path is a Path Violet core (#7c3aed) inside a white band and an Ink edge, like a cased road on a map: a 3px core, a white band to 7px, and an ink edge to 10px across at each view's nominal scale (exact in Foundry; about 1.24 times larger at 100% zoom in Character and Path on 1366x768). Each path point marker sits on its own white band and ink edge, and a path keeps its casing while it is drawn or a point is dragged. A point's press target covers both bands and is at least 24px across at any zoom; where targets overlap, the nearest point wins. The white band sits next to the violet because under projector washout violet keeps 3.24:1 against white but only 1.46:1 against ink. The ink edge keeps one band at 3:1 or more on every candy part, where a white band alone can drop to 2.42:1. The selected path has a Path Violet core; other paths have a Violet Dim (#8b5cf6) core in the same white band and ink edge. Path Violet also marks what traces a path: the 2D output link, the end effector, and the playhead. Printed sheets and exported files draw paths in plain Path Violet on white paper.
 - **Fabrication roles** (`STACK_COLORS` in `utils/fabricationStackModel.ts`, shared by Foundry, Design, Assembly, and the build stack): base #e2e8f0, clips and pins #334155, links #60a5fa, spacers #f59e0b, gears #8b5cf6, guides #10b981, cams #f97316, racks #14b8a6, followers #f472b6.
-- **2D linkage diagrams** (Foundry 2D, mechanism cards, the classroom loop): cardboard faces #d8b077 and #e7c48a with #8b5a2b and #6f3f1c edges, a Cobalt driver (#225ebf, also the stroke of holes, slots, gears, and cams), a green coupler, and a violet output link that ends in the violet effector. Cobalt is the earlier action blue; the diagrams keep it because it stays 5.7 from Path Violet under simulated color-vision deficiency, where Action Blue measures 3.3.
+- **Drawings of a mechanism:** the 3D view, the mechanism cards, Recommend, the sketch on Path, and the classroom loop show the same parts (`utils/mechanismParts.ts`) with the colors of their fabrication roles and #334155 edges, so a link has one color in every step. A Path Violet dot in a white ring marks what the mechanism moves. It is 19.0 from a link under simulated color-vision deficiency.
 - **Assembly peg board** (the Foundry assembly overlay): cobalt holes (#124ca9) on a pale plate (#e9f2ff), with floating reference pins in #9ab9eb.
 - **Kit layout sheet** (Blueprint and Assembly with a kit, and the printed kit sheet): the ground beam is Kit Beam (#dcdee3), a light neutral that keeps its Ink holes and hole numbers at 12.5:1. Used holes are hinges, the current step's holes take an Action Blue ring, and paths keep their casing.
 - **Blueprint sheet:** the character outline and cam fills use Kraft (#e0a45a, Kraft Deep #b76b1c, Kraft Soft #fceedb), the color of the cardboard they are cut from. Kraft also marks a cut outline while it is being drawn.
 - Physics overlays on the canvas (force, velocity, friction) are scene data drawn in red, green, and amber strokes with token-colored labels; they never appear as UI chrome.
 - Known overlaps:
   - The gear role shares Violet Dim with unselected paths. Changing it changes the fabrication stack golden master, so it is an owner decision, not a restyle.
-  - Under simulated protanopia and deuteranopia, Path Violet and Action Blue are nearly the same color (CIEDE2000 3.3, against 5.7 for the earlier cobalt #225ebf). Paths stay distinct by their casing, Action Blue on the canvas is limited to outlines, drag points, and the anchor crosshair, and 2D linkage diagrams draw the driver in Cobalt.
+  - Under simulated protanopia and deuteranopia, Path Violet and Action Blue are nearly the same color (CIEDE2000 3.3). Paths stay distinct by their casing, and Action Blue on the canvas is limited to outlines, drag points, and the anchor crosshair.
   - Friction arrows (amber) sit 13.2 from Hinge Yellow under simulated deuteranopia; their arrow shape keeps them apart from round hinges.
   - Where a path starts on a joint, the start marker's ink edge covers that hinge, and a press there picks the start point.
 

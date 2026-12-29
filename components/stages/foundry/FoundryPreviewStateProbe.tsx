@@ -1,15 +1,6 @@
 import type { Ref } from "react";
 import type { MechanismConfig, Point } from "../../../types";
-import {
-  gearTrainPitchCenterDistance,
-  gearTrainResolvedCenterDistance,
-  normalizeCamProfileSamples,
-} from "../../../utils/kinematics";
-import {
-  FABRICATION_SPACER_SPEC,
-  planetaryGearConventionForMechanism,
-  type FabricationRenderPlan,
-} from "../../../utils/fabrication";
+import { normalizeCamProfileSamples } from "../../../utils/kinematics";
 import {
   HIGH_THROUGHPUT_SCENE_POLICY,
   PHYSICS_KERNEL_ENGINE,
@@ -23,22 +14,7 @@ import {
   type Viewer3DContract,
 } from "../../../utils/viewer3d";
 import { foundryCameraDistance, type FoundryCamera } from "../../../utils/foundryCamera";
-import {
-  foundryLayerGeometryContract,
-  type FoundryPinStackPoint,
-} from "./foundryPreviewStacks";
 import type { FoundryAssemblySceneFrame } from "./foundryAssemblySceneOverlay";
-
-type FoundryRenderedInventory = {
-  parts: number;
-  holes: number;
-  slots: number;
-  gears: number;
-  racks: number;
-  cams: number;
-  followers: number;
-  endStops: number;
-};
 
 type FoundryPathTrace = {
   id: string;
@@ -61,43 +37,8 @@ type FoundryPreviewStateProbeProps = {
   physicsKernelVersion: string;
   physicsKernelError: string;
   mechanism: MechanismConfig;
-  inv: FoundryRenderedInventory;
-  gearRadii: number[];
-  gearCenters: Point[];
-  planetaryConvention: ReturnType<
-    typeof planetaryGearConventionForMechanism
-  > | null;
-  gearOutputRatioForDisplay: number;
-  gearCenterSource: string;
-  gearCouplingMode: string;
-  gearCenterSummary: string;
-  gearAxleCenterSummary: string;
-  gearCenterMaxError: number;
-  gearEndpointMode: string;
-  gearUsesMeshPhases: boolean;
-  gearMeshPhaseSummary: string;
-  gearPlaneMode: string;
-  activeGearPlaneZ: number | undefined;
-  gearBoardSpacerSummary: string;
-  gearAxleZOrderSummary: string;
-  gearLinkageSpacingContract: string;
-  gearLinkagePinZOrderSummary: string;
-  spacerLayerCount: number;
-  spacerRenderCount: number;
-  spacerPinIdSummary: string;
-  boardPivotPinStacks: FoundryPinStackPoint[];
-  boardPivotSpacerSummary: string;
-  assemblyPinPoints: Point[];
-  assemblyPinContract: string;
-  pinStackLayerSummary: string;
-  pinSpanSummary: string;
-  zCollisionCount: number;
-  camContactErrorForData: number;
-  simulationScale: number;
   pinionRotation: number;
   visiblePathTraces: FoundryPathTrace[];
-  primaryPathId: string;
-  pathLayerZ: number;
   physicsRule: string;
   velocityMagnitude: number;
   forceMagnitude: number;
@@ -112,16 +53,9 @@ type FoundryPreviewStateProbeProps = {
   effectiveDpr: number;
   requestedDprCap: number;
   explode: number;
-  pinBottomZ: number;
-  pinTopZ: number;
-  pinLengthZ: number;
-  stackZGap: number;
-  renderPlan: FabricationRenderPlan;
-  renderedLayerZ: number[];
   physicalValidationErrors: string[];
   physicalValidationSummary: string;
   assemblySceneFrame?: FoundryAssemblySceneFrame;
-  assemblyLayerFocusSummary: string;
 };
 
 export const FoundryPreviewStateProbe = ({
@@ -138,41 +72,8 @@ export const FoundryPreviewStateProbe = ({
   physicsKernelVersion,
   physicsKernelError,
   mechanism,
-  inv,
-  gearRadii,
-  gearCenters,
-  planetaryConvention,
-  gearOutputRatioForDisplay,
-  gearCenterSource,
-  gearCouplingMode,
-  gearCenterSummary,
-  gearAxleCenterSummary,
-  gearCenterMaxError,
-  gearEndpointMode,
-  gearUsesMeshPhases,
-  gearMeshPhaseSummary,
-  gearPlaneMode,
-  activeGearPlaneZ,
-  gearBoardSpacerSummary,
-  gearAxleZOrderSummary,
-  gearLinkageSpacingContract,
-  gearLinkagePinZOrderSummary,
-  spacerLayerCount,
-  spacerRenderCount,
-  spacerPinIdSummary,
-  boardPivotPinStacks,
-  boardPivotSpacerSummary,
-  assemblyPinPoints,
-  assemblyPinContract,
-  pinStackLayerSummary,
-  pinSpanSummary,
-  zCollisionCount,
-  camContactErrorForData,
-  simulationScale,
   pinionRotation,
   visiblePathTraces,
-  primaryPathId,
-  pathLayerZ,
   physicsRule,
   velocityMagnitude,
   forceMagnitude,
@@ -187,16 +88,9 @@ export const FoundryPreviewStateProbe = ({
   effectiveDpr,
   requestedDprCap,
   explode,
-  pinBottomZ,
-  pinTopZ,
-  pinLengthZ,
-  stackZGap,
-  renderPlan,
-  renderedLayerZ,
   physicalValidationErrors,
   physicalValidationSummary,
   assemblySceneFrame,
-  assemblyLayerFocusSummary,
 }: FoundryPreviewStateProbeProps) => {
   const assemblyBoardMarkerCount =
     assemblySceneFrame?.kind === "character"
@@ -208,9 +102,6 @@ export const FoundryPreviewStateProbe = ({
       : assemblySceneFrame?.joint
         ? 1
         : (assemblySceneFrame?.floatingReferenceCoords.length ?? 0);
-  const isGearTrain =
-    mechanism.type === "gear" || mechanism.type === "gear_linkage";
-  const isPlanetaryGear = mechanism.type === "planetary_gear";
   const primaryPath = visiblePathTraces.find((trace) => trace.primary);
   const primaryPathBounds = primaryPath?.points.length
     ? (() => {
@@ -263,17 +154,6 @@ export const FoundryPreviewStateProbe = ({
       data-three-effective-dpr={effectiveDpr.toFixed(3)}
       data-three-requested-dpr-cap={requestedDprCap.toFixed(2)}
       data-mechanism-type={mechanism.type}
-      data-three-part-count={inv.parts}
-      data-three-hole-count={inv.holes}
-      data-three-slot-count={inv.slots}
-      data-three-gear-count={inv.gears}
-      data-three-rack-count={inv.racks}
-      data-three-cam-count={inv.cams}
-      data-three-follower-count={inv.followers}
-      data-three-end-stop-count={inv.endStops}
-      data-three-gear-radii={gearRadii
-        .map((radius) => radius.toFixed(2))
-        .join(",")}
       data-cam-profile={
         mechanism.type === "cam"
           ? normalizeCamProfileSamples(mechanism.camProfileSamples)
@@ -281,156 +161,12 @@ export const FoundryPreviewStateProbe = ({
               .join(",")
           : ""
       }
-      data-three-gear-pitch-center={(isGearTrain
-        ? gearTrainResolvedCenterDistance(mechanism)
-        : mechanism.type === "planetary_gear"
-          ? planetaryGearConventionForMechanism(mechanism).carrierPitchRadius
-          : mechanism.groundLength
-      ).toFixed(2)}
-      data-three-gear-pitch-sum={(isGearTrain
-        ? gearTrainPitchCenterDistance(mechanism)
-        : mechanism.type === "planetary_gear"
-          ? planetaryGearConventionForMechanism(mechanism).ringPitchRadius
-          : mechanism.crankLength + mechanism.rockerLength
-      ).toFixed(2)}
-      data-three-gear-output-ratio={gearOutputRatioForDisplay.toFixed(3)}
-      data-three-planet-count={planetaryConvention?.planetCount ?? 0}
-      data-three-planetary-syntax={planetaryConvention?.syntax ?? ""}
-      data-three-planetary-fixed={planetaryConvention?.fixedMember ?? ""}
-      data-three-planetary-input={planetaryConvention?.inputMember ?? ""}
-      data-three-planetary-output={planetaryConvention?.outputMember ?? ""}
-      data-three-planetary-ring-radius={
-        planetaryConvention?.ringPitchRadius.toFixed(2) ?? ""
-      }
-      data-three-planetary-carrier-radius={
-        planetaryConvention?.carrierPitchRadius.toFixed(2) ?? ""
-      }
-      data-three-planetary-center-source={
-        isPlanetaryGear ? "simulation-state-carrier-center" : "not-planetary"
-      }
-      data-three-gear-train-linkage-mode={
-        mechanism.type === "gear"
-          ? "gear-only-train"
-          : mechanism.type === "gear_linkage"
-            ? "two-gear-two-link-coupler"
-            : "template-specific"
-      }
-      data-three-gear-linkage-mode={
-        mechanism.type === "gear_linkage" ? "two-gear-two-link-coupler" : "none"
-      }
-      data-three-gear-center-source={gearCenterSource}
-      data-three-gear-coupling-mode={gearCouplingMode}
-      data-three-gear-center-count={gearCenters.length}
-      data-three-gear-centers={gearCenterSummary}
-      data-three-gear-axle-centers={gearAxleCenterSummary}
-      data-three-gear-axle-center-contract={
-        isGearTrain ? "pin-stacks-use-rendered-gear-centers" : "not-gear-train"
-      }
-      data-three-gear-center-max-error={gearCenterMaxError.toFixed(3)}
-      data-three-gear-train-endpoint-mode={gearEndpointMode}
-      data-three-gear-mesh-phase-contract={
-        isGearTrain
-          ? gearUsesMeshPhases
-            ? "alternating-three-quarter-tooth-gap-phase"
-            : "dual-driven-endpoints-no-mesh-phase"
-          : "not-gear-train"
-      }
-      data-three-gear-mesh-phases={gearMeshPhaseSummary}
-      data-three-gear-plane-mode={gearPlaneMode}
-      data-three-gear-plane-z={
-        typeof activeGearPlaneZ === "number" ? activeGearPlaneZ.toFixed(2) : ""
-      }
-      data-three-gear-axle-stack-contract={
-        isGearTrain
-          ? "board-side>S10-spacer>gear>fastener-head"
-          : isPlanetaryGear
-            ? "sun/carrier and planet/carrier pins use local S10 spacers"
-            : "not-gear-train"
-      }
-      data-three-gear-board-side-spacer-z={gearBoardSpacerSummary}
-      data-three-gear-axle-z-order={gearAxleZOrderSummary}
-      data-three-gear-linkage-spacing-contract={gearLinkageSpacingContract}
-      data-three-gear-linkage-crank-stack-contract={
-        mechanism.type === "gear_linkage"
-          ? "B-gear-hole>S10>drive-link;C-gear-hole>S10>S10>output-link;R-drive-link>S10>output-link"
-          : "not-gear-linkage"
-      }
-      data-three-gear-linkage-bracket-anchor={
-        mechanism.type === "gear_linkage" ? "no-output-bracket" : "not-gear-linkage"
-      }
-      data-three-gear-linkage-pin-z-order={gearLinkagePinZOrderSummary}
-      data-three-linkage-pin-radius={
-        mechanism.type === "gear_linkage" ? mechanism.couplerPointDist.toFixed(2) : ""
-      }
-      data-three-spacer-key={FABRICATION_SPACER_SPEC.key}
-      data-three-spacer-label={FABRICATION_SPACER_SPEC.label}
-      data-three-spacer-mm={`${FABRICATION_SPACER_SPEC.outerDiameterMm}x${FABRICATION_SPACER_SPEC.innerDiameterMm}`}
-      data-three-spacer-layers={spacerLayerCount}
-      data-three-spacer-render-count={spacerRenderCount}
-      data-three-spacer-render-contract="recipe-pin-spacer-sites"
-      data-three-spacer-pin-ids={spacerPinIdSummary}
-      data-three-board-pivot-spacer-mode={
-        mechanism.type === "4bar" ? "single-board-side-spacer" : "not-board-pivot"
-      }
-      data-three-board-pivot-spacer-ids={boardPivotPinStacks
-        .map((pin) => pin.id)
-        .join(",")}
-      data-three-board-pivot-spacer-z={boardPivotSpacerSummary}
-      data-three-board-pivot-fastener-contract={
-        mechanism.type === "4bar"
-          ? "fastener-end>S10-board-side>linkage>fastener-head"
-          : "template-specific"
-      }
-      data-three-physical-pin-count={assemblyPinPoints.length}
-      data-three-physical-pin-contract={assemblyPinContract}
-      data-three-pin-stack-policy="per-pin-adjacent-stack"
-      data-three-pin-stack-z-sources={
-        mechanism.type === "4bar"
-          ? "fourbar-board-pivots-include-board-side-spacer"
-          : isGearTrain
-            ? "gear-axles-include-board-side-spacer"
-            : isPlanetaryGear
-              ? "planetary-carrier-pins-include-local-spacers"
-              : "moving-layers-only"
-      }
-      data-three-pin-stack-layer-indexes={pinStackLayerSummary}
-      data-three-pin-stack-spans={pinSpanSummary}
-      data-three-pin-stack-clearance-contract="local-spacers-fill-adjacent-z-gaps"
-      data-three-z-collision-count={zCollisionCount}
-      data-three-ground-span-mode={
-        mechanism.type === "4bar" ? "board-reference" : "rendered-reference"
-      }
-      data-three-cam-guide-mode={
-        mechanism.type === "cam" ? "fixed-board-guide" : "not-cam"
-      }
-      data-three-cam-contact-mode={
-        mechanism.type === "cam" ? "sampled-profile-on-guide-axis" : "not-cam"
-      }
-      data-three-cam-contact-error={
-        mechanism.type === "cam" ? camContactErrorForData.toFixed(3) : ""
-      }
-      data-three-cam-follower-offset={
-        mechanism.type === "cam"
-          ? (Math.max(0, mechanism.sliderOffset) * simulationScale).toFixed(3)
-          : ""
-      }
-      data-three-cam-pin-contract={
-        mechanism.type === "cam" ? "cam-axle-and-follower-center-only" : "not-cam"
-      }
-      data-three-cam-rotation-deg={
-        mechanism.type === "cam" ? pinionRotation.toFixed(2) : ""
-      }
-      data-three-ring-mount-mode={
-        mechanism.type === "planetary_gear" ? "fixed-ring-holes" : "not-planetary"
-      }
-      data-three-path-source="moving-joints"
       data-three-path-trace-count={visiblePathTraces.length}
       data-three-path-trace-ids={visiblePathTraces
         .map((trace) => trace.id)
         .join(",")}
-      data-three-primary-path-id={primaryPathId}
+      data-three-primary-path-id={primaryPath?.id ?? ""}
       data-three-primary-path-bounds={primaryPathBounds}
-      data-three-path-z={pathLayerZ.toFixed(2)}
       data-path-preview={showPathPreview ? "shown" : "hidden"}
       data-trail={showTrail ? "shown" : "hidden"}
       data-forces={showForces ? "shown" : "hidden"}
@@ -457,50 +193,12 @@ export const FoundryPreviewStateProbe = ({
       data-three-material-cache-size={materialCacheSize}
       data-three-static-grid-mode="persistent-scene-layer"
       data-three-fit-bounds="phase-invariant-sweep"
-      data-three-inventory-source="rendered-template"
-      data-three-stack-source="fabricationStackForMechanism"
-      data-three-stack-mode="assembled-spacer-separated"
       data-three-exploded={explode > 0 ? "true" : "false"}
       data-three-explode-percent={Math.round(explode * 100)}
-      data-three-pin-z-min={pinBottomZ.toFixed(2)}
-      data-three-pin-z-max={pinTopZ.toFixed(2)}
-      data-three-pin-length={pinLengthZ.toFixed(2)}
-      data-three-spacer-z-gap={stackZGap.toFixed(2)}
-      data-three-base-layer={renderPlan.base.label}
-      data-three-stack-order={renderPlan.stackSummary}
-      data-three-stack-occurrences={renderPlan.occurrenceSummary}
-      data-three-stack-roles={renderPlan.roleSummary}
-      data-three-stack-colors={renderPlan.colorSummary}
-      data-three-stack-z={renderPlan.zSummary}
-      data-three-stack-layer-count={renderPlan.layers.length}
-      data-three-rendered-layer-labels={renderPlan.layers
-        .map((item) => item.label)
-        .join(" → ")}
-      data-three-rendered-layer-roles={renderPlan.layers
-        .map((item) => item.renderKind)
-        .join(">")}
-      data-three-rendered-layer-colors={renderPlan.layers
-        .map((item) => item.color)
-        .join(",")}
-      data-three-rendered-layer-z={renderedLayerZ
-        .map((z) => z.toFixed(2))
-        .join(",")}
-      data-three-geometry-contract={renderPlan.layers
-        .map((item) =>
-          foundryLayerGeometryContract(
-            mechanism.type,
-            item.label,
-            item.renderKind,
-          ),
-        )
-        .join(" → ")}
-      data-three-stack-validation-errors={renderPlan.validationErrors.length}
       data-three-physical-validation-errors={physicalValidationErrors.length}
       data-three-physical-validation-summary={physicalValidationSummary}
       data-three-preview-renderable={
-        renderPlan.validationErrors.length || physicalValidationErrors.length
-          ? "blocked"
-          : "ready"
+        physicalValidationErrors.length ? "blocked" : "ready"
       }
       data-three-assembly-scene={
         assemblySceneFrame ? "contract-driven" : "none"
@@ -521,7 +219,6 @@ export const FoundryPreviewStateProbe = ({
       data-three-assembly-active-part-ids={
         assemblySceneFrame?.activePartIds.join(",") ?? ""
       }
-      data-three-assembly-rendered-layer-focus={assemblyLayerFocusSummary}
       data-three-assembly-rendered-board-marker-count={
         assemblyBoardMarkerCount
       }

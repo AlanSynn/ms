@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 
 import { foundryMechanismForHandleGesture } from '../components/stages/foundry/foundryHandleGesture';
-import { foundryStackLayout, foundryStackPinPoints } from '../components/stages/foundry/foundryPreviewStacks';
 import type { MechanismConfig, Point, ProjectState } from '../types';
 import { createBuildPlanV1 } from '../utils/buildPlan';
 import { SCENE_PX_PER_MM } from '../utils/coordinates';
-import { fabricationRenderPlanForMechanism, feasibilityStatusForRange, sampleFeasibleRange } from '../utils/fabrication';
+import { feasibilityStatusForRange, sampleFeasibleRange } from '../utils/fabrication';
 import { fabricationPinnedLink, linkHoleCount } from '../utils/fabricationStackModel';
 import { mechanismBuildBlockers } from '../utils/fabricationValidation';
 import { buildableFourBars, fourBarLines } from '../utils/fourBarShapes';
@@ -15,6 +14,7 @@ import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
 import type { KitDefinition } from '../utils/kitDefinition';
 import { fourBarWithPartOnCoupler, holdsPartOnCoupler, mechanismOutputBindings, mechanismOutputPortForBinding } from '../utils/mechanismBindings';
 import { couplerHoleOf, getInspectorParametricModel } from '../utils/mechanismInspectorAnalysis';
+import { mechanismParts } from '../utils/mechanismParts';
 import { normalizeMechanismToFabricationSet } from '../utils/mechanismReference';
 import { FOUNDRY_PRESETS } from '../utils/mechanismTemplates';
 import { mechanismBindingWarnings } from '../utils/motion';
@@ -94,15 +94,11 @@ for (const { spaces, hole } of [{ spaces: 8, hole: 4 }, { spaces: 7, hole: 5 }])
   }
 }
 
-// The 3D view stacks the links as the steps do: input and output on the board, the coupler on top, and the pin through it.
-for (const explode of [0, 1]) {
-  const { layers } = fabricationRenderPlanForMechanism(onHole);
-  const stack = foundryStackLayout('4bar', layers, explode, foundryStackPinPoints('4bar', calculateLinkage(onHole, 0), []));
-  const [input, coupler, output] = stack.movingLayerIndexes.map((index) => stack.renderedLayerZ[index]);
-  assert(input === output && coupler > input);
-  const e = stack.pins.find((pin) => pin.id === 'E')!;
-  assert(e.bottomZ > input && e.bottomZ < coupler && e.topZ > coupler, 'E goes through the coupler only');
-}
+// The links lie as the steps stack them: input and output on the board, the coupler on top, and the pin through the coupler only.
+const partOf = (id: string) => mechanismParts(onHole, kit).find((part) => part.id === id)!;
+assert(partOf('input').zMm === partOf('output').zMm && partOf('coupler').zMm > partOf('input').zMm);
+assert.deepEqual(partOf('pin-E').holds, ['coupler']);
+assert(partOf('pin-E').zMm > partOf('input').zMm, 'E does not reach the board');
 
 // E follows a drag along the coupler and stays between the joints.
 const simulation = { state: calculateLinkage(onHole, 0), scale: 1 };
@@ -137,4 +133,4 @@ for (const preset of Object.values(FOUNDRY_PRESETS)) {
 // Input and output link lie on the board, so the turn ends where one runs into the other.
 assert.deepEqual([status(fourBar(4, 3, 4, 3)), status(fourBar(1, 3, 3, 3))], ['may-jam', 'no-motion']);
 
-console.log('coupler hole ok: motion, one output, files, cut sheet, steps, kits, 3D stack, drag, fit, links that touch');
+console.log('coupler hole ok: motion, one output, files, cut sheet, steps, kits, stack, drag, fit, links that touch');

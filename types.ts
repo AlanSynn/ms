@@ -319,6 +319,8 @@ export interface AssemblyStepStackItem {
     label: string;
     role: string;
     part?: string;
+    /** The part in `mechanismParts`. Recipes of earlier versions do not name it. */
+    partId?: string;
 }
 
 export interface FabricationRecipe {

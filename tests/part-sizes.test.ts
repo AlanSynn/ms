@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import * as THREE from 'three';
 
+import { FoundryThreeObjectPool } from '../components/stages/foundry/foundryThreeObjectPool';
+import { disposeFoundryThreeObject, foundryStackHeights, renderFoundryParts, threeUnitsPerMm } from '../components/stages/foundry/foundryThreeParts';
 import { MechanismDrawing } from '../components/ui/MechanismDrawing';
 import type { MechanismConfig, PhysicalKitSettings, Point } from '../types';
 import { defaultPhysicalKit, SCENE_PX_PER_MM } from '../utils/coordinates';
@@ -118,6 +121,61 @@ for (const [kitName, change] of Object.entries(KITS)) {
       assert.deepEqual([drawn![1], drawn![4]], [partPathD(part), PART_COLORS[part.kind]], `${what}: ${part.id} has its outline and its color`);
       near(Number(drawn![2]) / pxPerMm, 1, `${what}: ${part.id} is drawn at the one scale`);
       near(Number(drawn![3]) / pxPerMm, 1, `${what}: ${part.id} is drawn at the one scale`);
+    }
+
+    // The 3D view: the same outlines, as thick and as far from the board as the list says, at the one scale of the picture.
+    const root = new THREE.Group();
+    const pool = new FoundryThreeObjectPool(root, disposeFoundryThreeObject);
+    const [geometryCache, materialCache] = [new Map<string, THREE.BufferGeometry>(), new Map<string, THREE.Material>()];
+    const places = placeParts(parts, mechanism, simulation);
+    const show = (explodeMm: number) => {
+      pool.beginFrame();
+      renderFoundryParts({
+        pool, geometryCache, materialCache, parts, places, simulationScale: simulation.scale, explodeMm, opacity: 1, colorOf: ({ kind }) => PART_COLORS[kind],
+      });
+      pool.endFrame();
+      const units = threeUnitsPerMm(simulation.scale);
+      return parts.map((part) => {
+        const shown = root.children.filter(({ name, visible }) => visible && name === part.id) as THREE.Mesh[];
+        assert.equal(shown.length, 1, `${what}: ${part.id} is in the 3D view once`);
+        const [{ geometry, scale, position, rotation, material }] = shown;
+        geometry.computeBoundingBox();
+        const box = geometry.boundingBox!;
+        const size = box.getSize(new THREE.Vector3()).multiply(scale).divideScalar(units);
+        return {
+          size, backMm: position.z / units + box.min.z, frontMm: position.z / units + box.max.z, at: position, turned: rotation.z,
+          color: `#${((material as THREE.MeshLambertMaterial).color).getHexString()}`,
+        };
+      });
+    };
+    const built = show(0);
+    parts.forEach((part, index) => {
+      const { size, backMm, frontMm, at, turned, color } = built[index];
+      const flat = sizeOf(part.outlineMm);
+      near(size.x, flat.x, `${what}: ${part.id} is as long in 3D as on paper`);
+      near(size.y, flat.y, `${what}: ${part.id} is as wide in 3D as on paper`);
+      assert.equal(color, PART_COLORS[part.kind].toLowerCase(), `${what}: ${part.id} has its color in 3D`);
+      near(at.x * 18 + 180, places[index].x, `${what}: ${part.id} is where the drawing has it`);
+      near(120 - at.y * 18, places[index].y, `${what}: ${part.id} is where the drawing has it`);
+      near(turned, places[index].angle, `${what}: ${part.id} is turned as in the drawing`);
+      // The head of a fastener lies on the front, and a pin without one stands out a little.
+      if (part.kind === 'pin') assert(backMm < part.zMm + 0.01 && frontMm > part.zMm + part.thicknessMm && frontMm < part.zMm + part.thicknessMm + 1, `${what}: ${part.id} is as long as the stack`);
+      else { near(backMm, part.zMm, `${what}: ${part.id} is as high as in the list`); near(frontMm - backMm, part.thicknessMm, `${what}: ${part.id} is as thick as in the list`); }
+    });
+    // Explode pulls the layers apart, keeps their order and changes nothing else.
+    const apart = show(kit.gridPitchMm);
+    parts.forEach((part, index) => {
+      if (part.kind !== 'pin') near(apart[index].size.z, built[index].size.z, `${what}: ${part.id} stays as thick`);
+      assert(apart[index].backMm >= built[index].backMm - 0.01 && apart[index].frontMm >= built[index].frontMm - 0.01, `${what}: ${part.id} only moves to the front`);
+      for (const id of part.holds ?? []) {
+        const held = apart[parts.findIndex((other) => other.id === id)];
+        assert(apart[index].backMm < held.backMm + 0.01 && apart[index].frontMm > held.frontMm, `${what}: ${part.id} still goes through ${id}`);
+      }
+    });
+    // A handle floats over the front of its pin.
+    for (const explodeMm of [0, kit.gridPitchMm]) for (const pin of of('pin')) {
+      const { frontMm } = (explodeMm ? apart : built)[parts.indexOf(pin)];
+      assert(foundryStackHeights(parts, simulation.scale, explodeMm).at(pin.on[0]) >= (frontMm - 0.01) * threeUnitsPerMm(simulation.scale), `${what}: nothing covers the handle of ${pin.id}`);
     }
   }
 }

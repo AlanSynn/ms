@@ -24,8 +24,5 @@ export const STARTER_PART_COLORS = {
 /** The canvas and 3D viewport background (--ms-scene-bg). */
 export const SCENE_BACKGROUND = '#fafafc';
 
-/** 2D linkage diagrams draw the driver, and its holes, slots, gears, and cams, in Cobalt, which stays apart from the violet output link under color-vision deficiency. */
-export const DIAGRAM_DRIVER_COLOR = '#225ebf';
-
 /** A kit's ground beam on the kit layout sheet, on screen and printed: a light neutral under ink holes and labels. */
 export const KIT_BEAM_COLOR = '#dcdee3';

@@ -23,17 +23,8 @@ import type {
   SceneObject,
   StandardSkeleton,
 } from "../../../types";
-import {
-  gearPairOutputRatio,
-  gearTrainOutputRatio,
-  gearTrainPitchRadii,
-  planetaryCarrierOutputRatio,
-} from "../../../utils/kinematics";
-import {
-  fabricationRenderPlanForMechanism,
-  planetaryGearRadii,
-  validateMechanismPreviewReadiness,
-} from "../../../utils/fabrication";
+import { validateMechanismPreviewReadiness } from "../../../utils/fabrication";
+import { mechanismParts, placeParts, type MechanismPart } from "../../../utils/mechanismParts";
 import { SCENE_PX_PER_MM, SCENE_VIEW, boardToScene, sceneBoundsForSheet } from "../../../utils/coordinates";
 import {
   fabricablePartOutlinePoints,
@@ -98,28 +89,25 @@ import { resolveRenderPerformancePolicy } from "../../../utils/renderPerformance
 import type { PartTopologyPolicy } from "../../../utils/renderPerformancePolicy";
 import { sampleIndexedValues } from "../../../utils/interactiveSampling";
 import { retainFoundryGestureAnalysis } from "./foundryHandleGesture";
-import { fittedGearTrainCenters } from "./foundryPreviewGeometry";
 import { FoundryPreviewStateProbe } from "./FoundryPreviewStateProbe";
 import {
+  assemblyPartColor,
   disposeFoundryAssemblyOverlayRuntime,
   renderFoundryAssemblySceneOverlay,
   type FoundryAssemblySceneFrame,
 } from "./foundryAssemblySceneOverlay";
 import {
   FOUNDRY_CACHE_MARKER,
-  createFoundryThreePrimitiveFactory,
   disposeFoundryThreeObject,
-} from "./foundryThreePrimitives";
+  foundryStackHeights,
+  pointToThree,
+  renderFoundryParts,
+  renderFoundryPath,
+  threeUnitsPerMm,
+} from "./foundryThreeParts";
 import { FoundryThreeObjectPool } from "./foundryThreeObjectPool";
-import { renderFoundryDynamicLayers } from "./foundryThreeRenderLayers";
 import { PATH_COLORS, SCENE_BACKGROUND } from "../../../utils/sceneColors";
 import { createPathBandMaterial, createPathRibbons } from "../../../runtime/render/pathCasing";
-import {
-  foundryStackLayout,
-  foundryStackPinPoints,
-  type FoundryStackLayout,
-} from "./foundryPreviewStacks";
-import { foundryStackDiagnostics } from "./foundryStackDiagnostics";
 
 const E2E_DIAGNOSTICS = __MOTIONSMITH_E2E_DIAGNOSTICS__;
 const physicsKernel = onDemand(loadRapierPhysicsKernel);
@@ -237,51 +225,25 @@ type FoundryRenderFrame = FoundryPlaybackFrame & {
 
 const foundryInitialTopologyKey = ({
   mechanism,
-  renderPlan,
+  parts,
   kit,
   partTopology,
   automataContext,
   assemblySceneFrame,
-  pinStackCount,
   physicalValidationSummary,
 }: {
   mechanism: MechanismConfig;
-  renderPlan: ReturnType<typeof fabricationRenderPlanForMechanism>;
+  parts: readonly MechanismPart[];
   kit: PhysicalKitSettings;
   partTopology: PartTopologyPolicy;
   automataContext?: FoundryAutomataContext;
   assemblySceneFrame?: FoundryAssemblySceneFrame;
-  pinStackCount: number;
   physicalValidationSummary: string;
 }) =>
   JSON.stringify({
-    mechanism: [
-      mechanism.id,
-      mechanism.type,
-      mechanism.crankLength,
-      mechanism.groundLength,
-      mechanism.couplerLength,
-      mechanism.rockerLength,
-      mechanism.rodLength ?? null,
-      mechanism.sliderOffset,
-      mechanism.couplerPointDist,
-      mechanism.couplerPointAngle,
-      mechanism.assemblyMode ?? null,
-      mechanism.gearRatio ?? null,
-      mechanism.gearTrainRadii ?? null,
-      mechanism.camProfileSamples ?? null,
-      mechanism.showOutputGear ?? null,
-      mechanism.outputGearRadius ?? null,
-    ],
-    renderPlan: [
-      renderPlan.occurrenceSummary,
-      renderPlan.zSummary,
-      renderPlan.validationErrors,
-      physicalValidationSummary,
-    ],
+    mechanism: [mechanism.id, mechanism.type, physicalValidationSummary],
+    parts: parts.map(({ id, shape }) => [id, shape]),
     kit: [
-      kit.profileKey,
-      kit.gridPitchMm,
       kit.sheetWidthMm,
       kit.sheetHeightMm,
       kit.boardCells,
@@ -314,24 +276,15 @@ const foundryInitialTopologyKey = ({
           ]),
           assemblySceneFrame.activeBoardCoords,
           assemblySceneFrame.floatingReferenceCoords,
-          assemblySceneFrame.mechanismContract
-            ? [
-                assemblySceneFrame.mechanismContract.version,
-                assemblySceneFrame.mechanismContract.mechanismId,
-                assemblySceneFrame.mechanismContract.zSummary,
-                assemblySceneFrame.mechanismContract.layers.map(
-                  (layer) => layer.id,
-                ),
-              ]
-            : null,
         ]
       : null,
-    pinStackCount,
   });
 
 // A slow computer still gets an answer between two batches; a fast one builds the whole mechanism at once.
 const TOPOLOGY_FRAME_BUDGET_MS = 8;
 
+/** Enough around a mechanism anywhere on the board. The white behind the lines goes on, so that no edge of it shows. */
+const GRID_CELLS = 60;
 const FOUNDRY_PREVIEW_WIDTH = 360;
 const FOUNDRY_PREVIEW_HEIGHT = 240;
 const SCENE_TO_FOUNDRY_SCALE = Math.min(
@@ -339,14 +292,11 @@ const SCENE_TO_FOUNDRY_SCALE = Math.min(
   FOUNDRY_PREVIEW_HEIGHT / SCENE_VIEW.height,
 );
 
-const foundryTo3 = (point: Point, z = 0) =>
-  new THREE.Vector3((point.x - 180) / 18, (120 - point.y) / 18, z);
-
 const sceneToFoundryPreview = (point: Point): Point =>
   sceneToFoundryPreviewPoint(point);
 
 const sceneTo3 = (point: Point, z = 0) =>
-  foundryTo3(sceneToFoundryPreview(point), z);
+  pointToThree(sceneToFoundryPreview(point), z);
 
 const sceneLocalToFoundryLocal = (point: Point): Point => ({
   x: point.x * SCENE_TO_FOUNDRY_SCALE,
@@ -466,7 +416,7 @@ const placeFoundryLocalGroup = (
   transform: { x: number; y: number; rotation: number; scale: number },
   z: number,
 ) => {
-  const p = foundryTo3(transform, z);
+  const p = pointToThree(transform, z);
   group.position.copy(p);
   group.rotation.z = (-transform.rotation * Math.PI) / 180;
   group.scale.set(transform.scale, transform.scale, 1);
@@ -943,16 +893,12 @@ export const ThreeFoundryPreview = ({
   const sceneSettlementRef = useRef<ReturnType<typeof createSceneSettlement> | null>(null);
   const initialTopologyCompleteRef = useRef(false);
   const completedInitialTopologyKeyRef = useRef<string | null>(null);
-  const stackLayoutRef = useRef<FoundryStackLayout | null>(null);
   const topologyInputsRef = useRef<{ inputs: readonly unknown[]; key: string } | null>(null);
   const initialTopologySettlementRef = useRef<
     KeyedInitialTopologySettlement<
       FoundryPlaybackFrame,
       FoundryInitialTopologySettlementStep
     > | null
-  >(null);
-  const retainedRenderPlanRef = useRef<
-    ReturnType<typeof fabricationRenderPlanForMechanism> | null
   >(null);
   const retainedValidationRef = useRef<
     ReturnType<typeof validateMechanismPreviewReadiness> | null
@@ -1061,26 +1007,6 @@ export const ThreeFoundryPreview = ({
   >("idle");
   const [physicsKernelVersion, setPhysicsKernelVersion] = useState("not-loaded");
   const [physicsKernelError, setPhysicsKernelError] = useState("none");
-  const isGearTrain =
-    mechanism.type === "gear" || mechanism.type === "gear_linkage";
-  const gearRadii = useMemo(
-    () =>
-      isGearTrain
-        ? gearTrainPitchRadii(mechanism)
-        : mechanism.type === "planetary_gear"
-          ? planetaryGearRadii(mechanism)
-          : [mechanism.crankLength, mechanism.rockerLength],
-    [isGearTrain, mechanism],
-  );
-  const renderPlan = useMemo(
-    () =>
-      retainFoundryGestureAnalysis(
-        deferMechanismTopology,
-        retainedRenderPlanRef,
-        () => fabricationRenderPlanForMechanism(mechanism),
-      ),
-    [deferMechanismTopology, mechanism],
-  );
   const physicalValidationErrors = useMemo(
     () =>
       retainFoundryGestureAnalysis(
@@ -1115,22 +1041,6 @@ export const ThreeFoundryPreview = ({
       showVelocity,
     ],
   );
-  // Gears that mesh, directly or through idlers, turn each other; two separate end gears are driven apart.
-  const gearUsesMeshPhases = isGearTrain && (gearRadii.length > 2 || mechanism.type === "gear");
-  const gearOutputRatioForDisplay = isGearTrain
-    ? mechanism.type === "gear_linkage" && gearRadii.length <= 2
-      ? Number.isFinite(mechanism.speed2)
-        ? (mechanism.speed2 ?? 1)
-        : Number.isFinite(mechanism.gearRatio)
-          ? (mechanism.gearRatio ?? 1)
-          : gearTrainOutputRatio(mechanism)
-      : gearTrainOutputRatio(mechanism)
-    : mechanism.type === "planetary_gear"
-      ? planetaryCarrierOutputRatio(
-          mechanism.crankLength,
-          mechanism.rockerLength,
-        )
-      : gearPairOutputRatio(mechanism.crankLength, mechanism.rockerLength);
   const visiblePathTraces = useMemo(
     () => {
       const traces = pathTraces.length
@@ -1482,17 +1392,18 @@ export const ThreeFoundryPreview = ({
     const staticRoot = new THREE.Group();
     staticRoot.name = "foundry-static";
     staticRoot.visible = showGrid;
-    const grid = new THREE.GridHelper(24, 24, "#c7d2fe", "#e2e8f0");
+    // The board: a cell is a space between two holes, and the darker lines cross where the mechanism starts.
+    const grid = new THREE.GridHelper(GRID_CELLS, GRID_CELLS, "#c7d2fe", "#e2e8f0");
     grid.rotation.x = Math.PI / 2;
-    grid.position.z = -0.9;
+    grid.position.z = -0.06;
     staticRoot.add(grid);
     // White at 72% over the background, as one solid color: this surface fills the view, and blending it takes up to a
     // quarter of a picture's time on a computer without a graphics chip.
     const plane = new THREE.Mesh(
-      new THREE.PlaneGeometry(26, 16).deleteAttribute("normal"),
+      new THREE.PlaneGeometry(GRID_CELLS * 10, GRID_CELLS * 10).deleteAttribute("normal"),
       createPathBandMaterial("#fefefe", { depthTest: true }),
     );
-    plane.position.z = -0.94;
+    plane.position.z = -0.1;
     staticRoot.add(plane);
     scene.add(staticRoot);
     sceneRef.current = scene;
@@ -1682,36 +1593,24 @@ export const ThreeFoundryPreview = ({
       frame.measureSubmissionInterval,
     );
     const activeMechanism = frame.mechanism ?? mechanism;
-    const activeDeferMechanismTopology =
-      frame.deferMechanismTopology ?? deferMechanismTopology;
     const activeAutomataContext =
       frame.automataContext ?? automataContextRef.current;
     const activeAssemblySceneFrame =
       frame.assemblySceneFrame ?? assemblySceneFrameRef.current;
     const activeExplode = frame.explode ?? explode;
-    const frameGearCenters = isGearTrain
-      ? fittedGearTrainCenters(
-          gearRadii,
-          simulation.state.p1,
-          simulation.state.p2,
-        )
-      : [];
-    const pinPoints = foundryStackPinPoints(activeMechanism.type, simulation.state, frameGearCenters);
-    // The pins move with every frame, but the heights in the stack only change with the mechanism and Explode.
-    const lastStack = stackLayoutRef.current;
-    const stack =
-      lastStack?.type === activeMechanism.type && lastStack.layers === renderPlan.layers &&
-      lastStack.explode === activeExplode && lastStack.pins.length === pinPoints.length
-        ? lastStack
-        : foundryStackLayout(activeMechanism.type, renderPlan.layers, activeExplode, pinPoints);
-    stackLayoutRef.current = stack;
-    pinPoints.forEach((point, index) => { stack.pins[index].point = point; });
-    const framePathLayerZ = stack.topZ + 0.08;
-    const framePinionRotation = simulation.driveAngleDeg;
+    const parts = mechanismParts(activeMechanism, kit);
+    // Explode ends with one space of the board between two layers.
+    const explodeMm = activeExplode * kit.gridPitchMm;
+    const heights = foundryStackHeights(parts, simulation.scale, explodeMm);
     const scene = sceneRef.current;
     const renderer = rendererRef.current;
     const cam = cameraRef.current;
     if (!scene || !renderer || !cam) return;
+
+    const cell = kit.gridPitchMm * threeUnitsPerMm(simulation.scale);
+    const board = scene.getObjectByName("foundry-static")!;
+    board.position.copy(pointToThree(simulation.state.p1));
+    board.scale.set(cell, cell, 1);
 
     let root = scene.getObjectByName("foundry-dynamic") as THREE.Group | undefined;
     if (!root) {
@@ -1739,8 +1638,8 @@ export const ThreeFoundryPreview = ({
     }
     const objectPool = primitivePoolRef.current;
     const topologyInputs = [
-      activeMechanism, renderPlan, kit, renderPolicy.partTopology, activeAssemblySceneFrame,
-      stack.pins.length, physicalValidationSummary, activeAutomataContext?.project,
+      activeMechanism, kit, renderPolicy.partTopology, activeAssemblySceneFrame,
+      physicalValidationSummary, activeAutomataContext?.project,
       activeAutomataContext?.showCharacter, activeAutomataContext?.showSkeleton,
     ];
     if (!topologyInputsRef.current || topologyInputs.some((input, index) => input !== topologyInputsRef.current?.inputs[index]))
@@ -1748,20 +1647,18 @@ export const ThreeFoundryPreview = ({
         inputs: topologyInputs,
         key: foundryInitialTopologyKey({
           mechanism: activeMechanism,
-          renderPlan,
+          parts,
           kit,
           partTopology: renderPolicy.partTopology,
           automataContext: activeAutomataContext,
           assemblySceneFrame: activeAssemblySceneFrame,
-          pinStackCount: stack.pins.length,
           physicalValidationSummary,
         }),
       };
     const initialTopologyKey = topologyInputsRef.current.key;
-    const initialTopologyValid =
-      renderPlan.validationErrors.length === 0 &&
-      physicalValidationErrors.length === 0;
-    if (!initialTopologySettlement && !initialTopologyValid) {
+    // A type that nobody can cut has no parts, and one with errors would show what cannot be built.
+    const canBeShown = parts.length > 0 && physicalValidationErrors.length === 0;
+    if (!initialTopologySettlement && !canBeShown) {
       initialTopologySettlementController.cancel();
     } else if (
       !initialTopologySettlement &&
@@ -1771,17 +1668,14 @@ export const ThreeFoundryPreview = ({
       initialTopologySettlementController.update(
         initialTopologyKey,
         frame,
-        foundryInitialTopologySettlementSteps(
-          renderPlan.layers.length,
-          stack.pins.length,
-        ),
+        foundryInitialTopologySettlementSteps(parts.length),
       );
       publishInitialTopologyTransitionDiagnostics();
       return;
     }
     objectPool.beginFrame();
     const topologyRevisionBefore = objectPool.topologyRevision;
-    if (renderPlan.validationErrors.length || physicalValidationErrors.length) {
+    if (!canBeShown) {
       objectPool.endFrame();
       const assemblyLayer = root.getObjectByName(
         "assembly-scene-contract-overlay",
@@ -1806,41 +1700,26 @@ export const ThreeFoundryPreview = ({
       if (!initialTopologySettlement) publishInitialTopologyReady(true);
       return;
     }
-    const primitives = createFoundryThreePrimitiveFactory({
+    const shown = parts.slice(0, initialTopologySettlement?.visiblePartCount);
+    const materialCache = materialCacheRef.current;
+    if (showTrail || showPathPreview) {
+      const trail = cachedThreeResource(materialCache, `trail:${color}`,
+        () => new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.18 }), FOUNDRY_CACHE_MARKER);
+      const preview = cachedThreeResource(materialCache, `path:${color}`,
+        () => new THREE.LineDashedMaterial({ color, dashSize: 0.25, gapSize: 0.16 }), FOUNDRY_CACHE_MARKER);
+      if (showTrail) visiblePathTraces.forEach(({ points }) => renderFoundryPath(objectPool, points, heights.pins + 0.03, trail));
+      if (showPathPreview) visiblePathTraces.forEach(({ points }) => renderFoundryPath(objectPool, points, heights.pins + 0.08, preview));
+    }
+    renderFoundryParts({
+      pool: objectPool,
       geometryCache: geometryCacheRef.current,
-      materialCache: materialCacheRef.current,
-      mechanism: activeMechanism,
-      kit,
-      color,
-      rigOpacity,
-      baseColor: renderPlan.base.color,
+      materialCache,
+      parts: shown,
+      places: placeParts(shown, activeMechanism, simulation),
       simulationScale: simulation.scale,
-      objectPool,
-      edgeGeometryEnabled: renderPolicy.partTopology.edgeGeometryEnabled,
-      bevelEnabled: renderPolicy.partTopology.bevelEnabled,
-      curveSegments: renderPolicy.partTopology.curveSegments,
-      deferBarTopologyChanges: activeDeferMechanismTopology,
-    });
-    renderFoundryDynamicLayers({
-      mechanism: activeMechanism,
-      simulation,
-      primitives,
-      renderPlan,
-      renderedLayerZ: stack.renderedLayerZ,
-      pinStacks: stack.pins,
-      localSpacerZForPin: stack.spacerZ,
-      visiblePathTraces,
-      pathLayerZ: framePathLayerZ,
-      showPathPreview,
-      showTrail,
-      pinionRotation: framePinionRotation,
-      isGearTrain,
-      gearRadii,
-      gearCenters: frameGearCenters,
-      gearUsesMeshPhases,
-      gearOutputRatioForDisplay,
-      assemblySceneFrame: activeAssemblySceneFrame,
-      initialTopologySettlement,
+      explodeMm,
+      opacity: rigOpacity,
+      colorOf: (part) => assemblyPartColor(activeAssemblySceneFrame, part),
     });
     objectPool.endFrame();
     // While the mechanism is built over several frames, only the last step is a whole scene: the steps before it are not
@@ -1852,9 +1731,7 @@ export const ThreeFoundryPreview = ({
       mechanism: activeMechanism,
       simulation,
       kit,
-      pinBottomZ: stack.bottomZ,
-      pinTopZ: stack.topZ,
-      pathLayerZ: framePathLayerZ,
+      topZ: heights.pins,
       pathPoints,
       resourcePolicy: renderPolicy.repeatedGeometry,
     });
@@ -1865,19 +1742,19 @@ export const ThreeFoundryPreview = ({
       geometryCache: geometryCacheRef.current,
       materialCache: materialCacheRef.current,
       onLoaded: () => sceneSettlementRef.current?.check(),
-      baseZ: stack.topZ + 0.16,
+      baseZ: heights.links + 0.16,
       maxPathLinePoints: renderPolicy.interactiveDetail.maxPathLinePoints,
       partTopology: renderPolicy.partTopology,
     });
     pruneFoundryResourceCaches(root);
 
     const requestedFit = cameraFitRef.current;
-    // Foundry has no character context: its Fit frames the mechanism and its path lines.
+    const character = root.getObjectByName("foundry-automata-context");
     const fitsMechanism = requestedFit?.scope === "mechanism";
     if (requestedFit && requestedFit !== completedCameraFitRef.current &&
         (fitsMechanism || activeAutomataContext?.showCharacter)) {
-      const content = fitsMechanism ? root : root.getObjectByName("foundry-automata-context");
-      const contentBounds = content ? visibleObjectBounds(content) : new THREE.Box3();
+      const contentBounds = character ? visibleObjectBounds(character) : new THREE.Box3();
+      if (fitsMechanism) contentBounds.union(visibleObjectBounds(mechanismRoot));
       const bounds = requestedFit.scope === "scene" || contentBounds.isEmpty()
         ? visibleObjectBounds(scene) : contentBounds;
       if (requestedFit.scope === "scene") {
@@ -1965,11 +1842,16 @@ export const ThreeFoundryPreview = ({
           .map(object => ({ id: object.userData.partId, position: object.position.toArray(),
             rotation: object.rotation.z, scale: object.scale.toArray() })) ?? [],
       );
-      stateRef.current.dataset.threeWorkingMechanismTransforms = JSON.stringify(
-        mechanismRoot.children.filter(object => object.visible).slice(0, 24).map(object => ({
-          position: object.position.toArray(), rotation: object.rotation.toArray().slice(0, 3),
-          scale: object.scale.toArray(), vertices: (object as THREE.Mesh).geometry?.getAttribute("position")?.count ?? 0,
-        })),
+      // What is in the scene, in the millimetres of `mechanismParts`: the tests hold the two against each other.
+      const mm = 1 / threeUnitsPerMm(simulation.scale);
+      stateRef.current.dataset.threeParts = JSON.stringify(
+        mechanismRoot.children.filter(object => object.visible && object.name).map(object => {
+          const { geometry } = object as THREE.Mesh;
+          if (!geometry.boundingBox) geometry.computeBoundingBox();
+          const size = geometry.boundingBox!.getSize(new THREE.Vector3()).multiply(object.scale).multiplyScalar(mm);
+          return { id: object.name, position: object.position.toArray(), angle: object.rotation.z,
+            zMm: object.position.z * mm, sizeMm: size.toArray(), color: ((object as THREE.Mesh).material as THREE.MeshLambertMaterial).color.getHexString() };
+        }),
       );
       stateRef.current.dataset.partCount = String(visiblePartIds.length);
       stateRef.current.dataset.sceneObjectCount = String(visibleObjectIds.length);
@@ -2002,7 +1884,7 @@ export const ThreeFoundryPreview = ({
         const cam = cameraRef.current;
         if (!renderer || !cam) return null;
         const rect = renderer.domElement.getBoundingClientRect();
-        const projected = sceneTo3(point, stack.topZ + 0.16).project(cam);
+        const projected = sceneTo3(point, heights.links + 0.16).project(cam);
         const x = rect.left + ((projected.x + 1) / 2) * rect.width;
         const y = rect.top + ((1 - projected.y) / 2) * rect.height;
         const radius = 24;
@@ -2133,7 +2015,6 @@ export const ThreeFoundryPreview = ({
     showPathPreview,
     showTrail,
     explode,
-    renderPlan,
     rigOpacity,
     physicalValidationErrors,
     assemblySceneFrame,
@@ -2229,13 +2110,6 @@ export const ThreeFoundryPreview = ({
         physicsKernelVersion={physicsKernelVersion}
         physicsKernelError={physicsKernelError}
         mechanism={mechanism}
-        {...foundryStackDiagnostics({
-          mechanism, simulation, renderPlan, explode, gearRadii, gearUsesMeshPhases, visiblePathTraces, assemblySceneFrame,
-        })}
-        gearRadii={gearRadii}
-        gearOutputRatioForDisplay={gearOutputRatioForDisplay}
-        gearUsesMeshPhases={gearUsesMeshPhases}
-        simulationScale={simulation.scale}
         pinionRotation={simulation.driveAngleDeg}
         visiblePathTraces={visiblePathTraces}
         physicsRule={physicsRule}
@@ -2252,7 +2126,6 @@ export const ThreeFoundryPreview = ({
         effectiveDpr={effectiveDprRef.current}
         requestedDprCap={requestedDprCapRef.current}
         explode={explode}
-        renderPlan={renderPlan}
         physicalValidationErrors={physicalValidationErrors}
         physicalValidationSummary={physicalValidationSummary}
         assemblySceneFrame={assemblySceneFrame}

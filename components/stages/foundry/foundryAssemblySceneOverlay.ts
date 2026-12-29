@@ -6,8 +6,8 @@ import type {
   Point,
 } from "../../../types";
 import { boardToScene, SCENE_VIEW } from "../../../utils/coordinates";
-import type { FabricationRenderPlan } from "../../../utils/fabrication";
 import { mechanismTracePointForState } from "../../../utils/kinematics";
+import { PART_COLORS, type MechanismPart } from "../../../utils/mechanismParts";
 import type { MechanismPreviewSimulation } from "../../../utils/mechanismPreview";
 import type { AssemblySceneFrame } from "../../../utils/assemblySceneFrame";
 import {
@@ -19,18 +19,12 @@ import type { RepeatedGeometryPolicy } from "../../../utils/renderPerformancePol
 import {
   FOUNDRY_CACHE_MARKER,
   disposeFoundryThreeObject,
-} from "./foundryThreePrimitives";
+  pointToThree,
+} from "./foundryThreeParts";
 import { FoundryThreeObjectPool } from "./foundryThreeObjectPool";
 import { ACTION_COLORS } from "../../../utils/sceneColors";
 
 export type FoundryAssemblySceneFrame = AssemblySceneFrame;
-
-type FoundryAssemblyLayerLike = FabricationRenderPlan["layers"][number];
-
-type FoundryAssemblyLayerState = {
-  focused: boolean;
-  color: string;
-};
 
 type FoundryAssemblySceneOverlayOptions = {
   root: THREE.Group;
@@ -38,9 +32,8 @@ type FoundryAssemblySceneOverlayOptions = {
   mechanism: MechanismConfig;
   simulation: MechanismPreviewSimulation;
   kit: PhysicalKitSettings;
-  pinBottomZ: number;
-  pinTopZ: number;
-  pathLayerZ: number;
+  /** The front of the longest pin. */
+  topZ: number;
   pathPoints: Point[];
   resourcePolicy: RepeatedGeometryPolicy;
 };
@@ -56,79 +49,12 @@ const SCENE_TO_FOUNDRY_SCALE = Math.min(
   FOUNDRY_PREVIEW_HEIGHT / SCENE_VIEW.height,
 );
 
-const normalize = (value: string) =>
-  value
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-
-const tokenSet = (value: string) =>
-  new Set(normalize(value).split(" ").filter(Boolean));
-
-const sharesSpecificToken = (a: string, b: string) => {
-  const generic = new Set([
-    "the",
-    "a",
-    "an",
-    "part",
-    "board",
-    "hole",
-    "linkage",
-    "gear",
-    "spacer",
-  ]);
-  const bTokens = tokenSet(b);
-  return [...tokenSet(a)].some(
-    (token) => token.length > 1 && !generic.has(token) && bTokens.has(token),
-  );
-};
-
-const textMatches = (candidate: string, target: string) => {
-  const c = normalize(candidate);
-  const t = normalize(target);
-  if (!c || !t) return false;
-  return c.includes(t) || t.includes(c) || sharesSpecificToken(c, t);
-};
-
-export const foundryAssemblyLayerState = (
-  frame: AssemblySceneFrame | undefined,
-  layer: FoundryAssemblyLayerLike,
-): FoundryAssemblyLayerState => {
-  if (!frame || frame.kind !== "mechanism") {
-    return { focused: false, color: layer.color };
-  }
-  const activeParts = frame.visibleParts.filter((part) => part.active);
-  if (
-    !activeParts.length ||
-    frame.motion === "mount_travel_xy" ||
-    frame.motion === "scrub_time"
-  ) {
-    return { focused: false, color: layer.color };
-  }
-  const focused = activeParts.some(
-    (part) =>
-      textMatches(layer.label, part.label) ||
-      textMatches(layer.role, part.role) ||
-      textMatches(layer.renderKind, part.role),
-  );
-  return {
-    focused,
-    color: focused ? ACTIVE_COLOR : layer.color,
-  };
-};
-
-export const foundryAssemblyLayerFocusSummary = (
-  frame: AssemblySceneFrame | undefined,
-  layers: FoundryAssemblyLayerLike[],
-) =>
-  frame?.kind === "mechanism"
-    ? layers
-        .map((layer, index) =>
-          foundryAssemblyLayerState(frame, layer).focused ? String(index) : "-",
-        )
-        .filter((value) => value !== "-")
-        .join(",")
-    : "";
+/** The parts that the step is about stand out; while the whole mechanism is mounted or tried out, none of them does. */
+export const assemblyPartColor = (frame: AssemblySceneFrame | undefined, part: MechanismPart) =>
+  frame?.kind === "mechanism" && frame.motion !== "mount_travel_xy" && frame.motion !== "scrub_time" &&
+  frame.visibleParts.some(({ active, partId }) => active && partId === part.id)
+    ? ACTIVE_COLOR
+    : PART_COLORS[part.kind];
 
 const boardCoordToScenePoint = (
   coord: string,
@@ -165,9 +91,6 @@ const scenePointToPreviewPoint = (point: Point): Point => ({
   x: FOUNDRY_PREVIEW_WIDTH / 2 + point.x * SCENE_TO_FOUNDRY_SCALE,
   y: FOUNDRY_PREVIEW_HEIGHT / 2 - point.y * SCENE_TO_FOUNDRY_SCALE,
 });
-
-const previewPointToThree = (point: Point, z = 0) =>
-  new THREE.Vector3((point.x - 180) / 18, (120 - point.y) / 18, z);
 
 const boardPreviewPoints = (kit: PhysicalKitSettings) => {
   const points: Point[] = [];
@@ -323,7 +246,7 @@ const addAssemblyBoardSurface = (
       mattMaterial(runtime, BOARD_SURFACE_COLOR, 0.36),
     );
     plate.name = "assembly-board-z0-plate";
-    plate.position.copy(previewPointToThree(center, z - 0.03));
+    plate.position.copy(pointToThree(center, z - 0.03));
     board.add(plate);
     const holeGeometry = cachedGeometry(
       runtime,
@@ -342,7 +265,7 @@ const addAssemblyBoardSurface = (
       holes.instanceMatrix.setUsage(THREE.StaticDrawUsage);
       const transform = new THREE.Object3D();
       points.forEach((point, index) => {
-        transform.position.copy(previewPointToThree(point, z + 0.02));
+        transform.position.copy(pointToThree(point, z + 0.02));
         transform.updateMatrix();
         holes.setMatrixAt(index, transform.matrix);
       });
@@ -352,7 +275,7 @@ const addAssemblyBoardSurface = (
       points.forEach((point) => {
         const hole = new THREE.Mesh(holeGeometry, holeMaterial);
         hole.name = "assembly-board-z0-hole";
-        hole.position.copy(previewPointToThree(point, z + 0.02));
+        hole.position.copy(pointToThree(point, z + 0.02));
         board.add(hole);
       });
     }
@@ -378,7 +301,7 @@ const addMarkerRing = (
   );
   ring.name = "assembly-board-ring";
   ring.material = material;
-  ring.position.copy(previewPointToThree(point, z));
+  ring.position.copy(pointToThree(point, z));
 };
 
 const addVerticalGuide = (
@@ -401,7 +324,7 @@ const addVerticalGuide = (
   guide.material = material;
   guide.rotation.x = Math.PI / 2;
   guide.scale.set(1, height, 1);
-  guide.position.copy(previewPointToThree(point, bottomZ + height / 2));
+  guide.position.copy(pointToThree(point, bottomZ + height / 2));
 };
 
 const addTravelLine = (
@@ -412,8 +335,8 @@ const addTravelLine = (
   material: THREE.Material,
 ) => {
   const points = [
-    previewPointToThree(start, z + 0.72),
-    previewPointToThree(end, z + 0.08),
+    pointToThree(start, z + 0.72),
+    pointToThree(end, z + 0.08),
   ];
   const { object: line } = runtime.pool.acquire("travel-line", "line:2", () =>
     new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), material),
@@ -444,9 +367,7 @@ export const renderFoundryAssemblySceneOverlay = ({
   mechanism,
   simulation,
   kit,
-  pinBottomZ,
-  pinTopZ,
-  pathLayerZ,
+  topZ,
   pathPoints,
   resourcePolicy,
 }: FoundryAssemblySceneOverlayOptions): boolean => {
@@ -469,8 +390,8 @@ export const renderFoundryAssemblySceneOverlay = ({
   const floatingMaterial = mattMaterial(runtime, FLOATING_COLOR, 0.45);
   const travelMaterial = lineMaterial(runtime, 0.72);
 
-  const zTop = Math.max(pinTopZ + 0.2, pathLayerZ + 0.1);
-  const zBottom = Math.min(pinBottomZ - 0.08, 0);
+  const zTop = topZ + 0.2;
+  const zBottom = 0;
   const boardSurfaceZ = 0;
   if (frame.boardMode !== "hidden") {
     addAssemblyBoardSurface(runtime, kit, boardSurfaceZ);
@@ -532,7 +453,7 @@ export const renderFoundryAssemblySceneOverlay = ({
     );
   } else if (frame.motion === "scrub_time" && pathPoints.length >= 2) {
     const points = pathPoints.map((point) =>
-      previewPointToThree(point, zTop + 0.22),
+      pointToThree(point, zTop + 0.22),
     );
     const { object: path } = runtime.pool.acquire(
       "scrub-path",

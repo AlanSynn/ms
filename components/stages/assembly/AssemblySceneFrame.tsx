@@ -8,8 +8,8 @@ const frameBoardText = (frame: AssemblySceneFrameModel) =>
   coordText(
     frame.activeBoardCoords.length
       ? frame.activeBoardCoords
-      : frame.mechanismContract?.boardCoordinate
-        ? [frame.mechanismContract.boardCoordinate]
+      : frame.boardCoordinate
+        ? [frame.boardCoordinate]
         : [],
   );
 
@@ -70,10 +70,6 @@ export const AssemblySceneFrame = ({
     data-active-board-coords={frame.activeBoardCoords.join(",")}
     data-floating-reference-coords={frame.floatingReferenceCoords.join(",")}
     data-active-part-ids={frame.activePartIds.join(",")}
-    data-mechanism-scene-contract-version={frame.mechanismContract?.version ?? ""}
-    data-mechanism-scene-contract-mechanism-id={frame.mechanismContract?.mechanismId ?? ""}
-    data-mechanism-scene-contract-stack-source={frame.mechanismContract?.stackSource ?? ""}
-    data-mechanism-scene-contract-layer-count={frame.mechanismContract?.layers.length ?? 0}
     aria-label="Assembly scene step"
   >
     <div className="assembly-scene-frame-head">
@@ -93,7 +89,6 @@ export const AssemblySceneFrame = ({
       <strong
         className="assembly-scene-sensemaking"
         data-testid="assembly-scene-sensemaking"
-        data-sensemaking-evidence={frame.mechanismContract ? "fabrication stack drives the Three build scene" : "character parts use the same Three build scene"}
       >
         {frame.kind === "mechanism" ? "Mechanism stack"
           : frame.phase === "cut-object" || frame.phase === "place-object" ? "Object placement"
@@ -101,7 +96,7 @@ export const AssemblySceneFrame = ({
       </strong>
       {frame.boardMode !== "hidden" && <span data-testid="assembly-active-board-coords">Board: {frameBoardText(frame)}</span>}
       {frame.floatingReferenceCoords.length > 0 && <span data-testid="assembly-floating-references">Refs: {coordText(frame.floatingReferenceCoords)}</span>}
-      <span>Parts: {frame.visibleParts.length}</span>
+      <span>Parts: {frame.visibleParts.reduce((sum, { quantity = 1 }) => sum + quantity, 0)}</span>
     </div>
     <div className="assembly-scene-part-list" data-testid="assembly-scene-part-list">
       {frame.visibleParts.map((part) => (

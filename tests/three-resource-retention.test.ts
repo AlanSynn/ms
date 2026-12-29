@@ -3,10 +3,7 @@ import { strict as assert } from 'node:assert';
 import * as THREE from 'three';
 
 import { FoundryThreeObjectPool } from '../components/stages/foundry/foundryThreeObjectPool';
-import {
-  createFoundryThreePrimitiveFactory,
-  disposeFoundryThreeObject,
-} from '../components/stages/foundry/foundryThreePrimitives';
+import { disposeFoundryThreeObject, renderFoundryParts, renderFoundryPath } from '../components/stages/foundry/foundryThreeParts';
 import {
   cachedThreeResource,
   collectThreeObjectResourceUsage,
@@ -69,8 +66,10 @@ import {
   diffPuppetPartTopologies,
   preparePuppetPartTopology,
 } from '../runtime/render/puppetPartTopology';
-import type { BodyPartLayer, StandardSkeleton } from '../types';
-import { defaultPhysicalKit } from '../utils/coordinates';
+import type { BodyPartLayer, MechanismConfig, StandardSkeleton } from '../types';
+import { defaultPhysicalKit, SCENE_PX_PER_MM } from '../utils/coordinates';
+import { calculateLinkage } from '../utils/kinematics';
+import { mechanismParts, placeParts, type MechanismPart } from '../utils/mechanismParts';
 import { createDefaultMechanism } from '../utils/project';
 
 const rendererDiagnostics = { debug: { checkShaderErrors: true } };
@@ -236,100 +235,48 @@ const gesturePool = new FoundryThreeObjectPool(
   disposeFoundryThreeObject,
   32,
 );
-const gestureMechanism = createDefaultMechanism('4bar', 'gesture-render-retention');
 const programs = [{ usedTimes: 1 }, { usedTimes: 3 }];
 keepRendererPrograms({ info: { programs } });
 keepRendererPrograms({ info: { programs } });
 assert.deepEqual(programs, [{ usedTimes: 2 }, { usedTimes: 4 }],
   'a compiled shader program is held once, so it outlives the scene that used it');
 
-const gestureBarMaterial = new THREE.MeshBasicMaterial();
-const createGesturePrimitives = (deferBarTopologyChanges: boolean) =>
-  createFoundryThreePrimitiveFactory({
-    geometryCache: gestureGeometryCache,
-    materialCache: gestureMaterialCache,
-    mechanism: gestureMechanism,
-    kit: defaultPhysicalKit(),
-    color: '#2563eb',
-    rigOpacity: 1,
-    baseColor: '#f1f5f9',
-    simulationScale: 1,
-    objectPool: gesturePool,
-    edgeGeometryEnabled: false,
-    bevelEnabled: false,
-    curveSegments: 2,
-    deferBarTopologyChanges,
+// While a handle is dragged the view keeps the parts of the last finished mechanism and only moves them.
+const gestureMechanism = createDefaultMechanism('4bar', 'gesture-render-retention');
+const gestureKit = defaultPhysicalKit();
+const showParts = (parts: readonly MechanismPart[], mechanism: MechanismConfig, driveAngleRad = 0) => {
+  const state = calculateLinkage(mechanism, driveAngleRad);
+  gesturePool.beginFrame();
+  renderFoundryParts({
+    pool: gesturePool, geometryCache: gestureGeometryCache, materialCache: gestureMaterialCache, parts,
+    places: placeParts(parts, mechanism, { state, scale: 1, driveAngleRad }), simulationScale: 1, explodeMm: 0, opacity: 1, colorOf: () => '#2563eb',
   });
-gesturePool.beginFrame();
-createGesturePrimitives(false).addBar(
-  { x: 0, y: 0 },
-  { x: 100, y: 0 },
-  0,
-  gestureBarMaterial,
-);
-gesturePool.endFrame();
-const retainedGestureBar = gesturePoolRoot.children[0];
+  gesturePool.endFrame();
+};
+const longer = { ...gestureMechanism, couplerLength: gestureMechanism.couplerLength + defaultPhysicalKit().gridPitchMm * SCENE_PX_PER_MM };
+const committedParts = mechanismParts(gestureMechanism, gestureKit);
+const couplerObject = () => gesturePoolRoot.getObjectByName('coupler')!;
+showParts(committedParts, gestureMechanism);
+const retainedCoupler = couplerObject();
 const gestureRevisionBeforeDraft = gesturePool.topologyRevision;
 const gestureGeometryBeforeDraft = gestureGeometryCache.size;
 
-gesturePool.beginFrame();
-createGesturePrimitives(true).addBar(
-  { x: 0, y: 0 },
-  { x: 132, y: 0 },
-  0,
-  gestureBarMaterial,
-);
-gesturePool.endFrame();
-assert.strictEqual(
-  gesturePoolRoot.children[0],
-  retainedGestureBar,
-  'a direct-manipulation draft retains the committed bar Object3D',
-);
-assert.equal(
-  gesturePool.topologyRevision,
-  gestureRevisionBeforeDraft,
-  'a direct-manipulation draft does not report topology work',
-);
-assert.equal(
-  gestureGeometryCache.size,
-  gestureGeometryBeforeDraft,
-  'a direct-manipulation draft does not add length-specific geometry',
-);
-assert(
-  retainedGestureBar.scale.x > 1,
-  'the retained bar follows the draft endpoints through a transient transform',
-);
+showParts(committedParts, longer);
+assert.strictEqual(couplerObject(), retainedCoupler, 'a drag keeps the object of the part');
+assert.equal(gesturePool.topologyRevision, gestureRevisionBeforeDraft, 'a drag builds nothing');
+assert.equal(gestureGeometryCache.size, gestureGeometryBeforeDraft, 'and adds no geometry for a length on the way');
+assert(retainedCoupler.scale.x > retainedCoupler.scale.y, 'the part follows the pins until the drag ends');
 
-gesturePool.beginFrame();
-createGesturePrimitives(false).addBar(
-  { x: 0, y: 0 },
-  { x: 132, y: 0 },
-  0,
-  gestureBarMaterial,
-);
-gesturePool.endFrame();
-assert.notStrictEqual(
-  gesturePoolRoot.children[0],
-  retainedGestureBar,
-  'the committed length change installs its fabrication topology once',
-);
-assert.equal(
-  gesturePool.topologyRevision,
-  gestureRevisionBeforeDraft + 1,
-  'only the committed length change increments topology revision',
-);
-assert.equal(
-  gestureGeometryCache.size,
-  gestureGeometryBeforeDraft + 2,
-  'only the committed bar adds geometry for its length: its outline and its hole rings',
-);
-const committedGestureBar = gesturePoolRoot.children[0];
-assert.equal(committedGestureBar.children.length, 2, 'a bar is two draw calls, however many holes it has');
-gesturePool.beginFrame();
-createGesturePrimitives(false).addBar({ x: 0, y: 0 }, { x: 0, y: 132 }, 0, gestureBarMaterial);
-gesturePool.endFrame();
-assert.strictEqual(gesturePoolRoot.children[0], committedGestureBar, 'a bar that only turns keeps its geometry');
-assert.equal(committedGestureBar.rotation.z, -Math.PI / 2, 'and follows its end points');
+showParts(mechanismParts(longer, gestureKit), longer);
+assert.notStrictEqual(couplerObject(), retainedCoupler, 'the finished length gets its own holes, once');
+assert.equal(gesturePool.topologyRevision, gestureRevisionBeforeDraft + 1, 'and only the part that changed is made again');
+assert.equal(gestureGeometryCache.size, gestureGeometryBeforeDraft + 2, 'its card and the edges of it');
+assert(Math.abs(couplerObject().scale.x - couplerObject().scale.y) < 1e-9, 'with one scale again');
+const committedCoupler = couplerObject();
+assert.equal(committedCoupler.children.length, 1, 'a part is two draw calls, however many holes it has');
+showParts(mechanismParts(longer, gestureKit), longer, 1);
+assert.strictEqual(couplerObject(), committedCoupler, 'a part that only moves keeps its geometry');
+assert.equal(gesturePool.topologyRevision, gestureRevisionBeforeDraft + 1, 'and so do all the others');
 
 const usedGeometry = new THREE.BoxGeometry(1, 1, 1);
 const staleGeometry = new THREE.SphereGeometry(1);
@@ -1054,21 +1001,19 @@ assert.equal(batchedCompletionCount, 1, 'parts that used up their frame leave wh
 runNextFrame();
 assert.equal(batchedCompletionCount, 2);
 
-const foundrySettlement = foundryInitialTopologySettlementSteps(3, 2);
+const foundrySettlement = foundryInitialTopologySettlementSteps(3);
 assert.deepEqual(
   foundrySettlement,
   [
-    { visibleLayerCount: 1, visiblePinStackCount: 0, complete: false },
-    { visibleLayerCount: 2, visiblePinStackCount: 0, complete: false },
-    { visibleLayerCount: 3, visiblePinStackCount: 0, complete: false },
-    { visibleLayerCount: 3, visiblePinStackCount: 1, complete: false },
-    { visibleLayerCount: 3, visiblePinStackCount: 2, complete: true },
+    { visiblePartCount: 1, complete: false },
+    { visiblePartCount: 2, complete: false },
+    { visiblePartCount: 3, complete: true },
   ],
-  'cold Foundry settlement grows one canonical layer or pin stack per submitted frame',
+  'cold Foundry settlement grows one part per submitted frame',
 );
 assert.deepEqual(
-  foundryInitialTopologySettlementSteps(0, 0),
-  [{ visibleLayerCount: 0, visiblePinStackCount: 0, complete: true }],
+  foundryInitialTopologySettlementSteps(0),
+  [{ visiblePartCount: 0, complete: true }],
   'an empty valid Foundry scene still owns one exact completion boundary',
 );
 
@@ -1351,7 +1296,7 @@ assert.deepEqual(
 const pathMaterial = new THREE.LineDashedMaterial();
 const drawPath = (points: { x: number; y: number }[]) => {
   gesturePool.beginFrame();
-  createGesturePrimitives(false).addPath(points, 0, pathMaterial);
+  renderFoundryPath(gesturePool, points, 0, pathMaterial);
   gesturePool.endFrame();
   return gesturePoolRoot.children.find(({ visible, type }) => visible && type === 'Line') as THREE.Line;
 };

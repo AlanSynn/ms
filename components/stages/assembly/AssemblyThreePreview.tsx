@@ -25,6 +25,7 @@ import type {
 } from "../../../utils/assemblyPlayback";
 import type { AssemblySceneFrame } from "../../../utils/assemblySceneFrame";
 import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
+import type { WorkingPreviewFit } from "../../../utils/workingPreviewCamera";
 import { highResolutionSessionController } from "../../../runtime/render/adaptiveHighResolutionController";
 import { createTransientValueController } from "../../../runtime/render/transientValueController";
 import { AssemblyLocalPartsPreview } from "./AssemblyLocalPartsPreview";
@@ -45,8 +46,6 @@ const cameraLabel = (camera: FoundryCamera) =>
     ? "Custom view"
     : FOUNDRY_VIEW_PRESETS[camera.preset].label;
 
-const noPoint = { x: 0, y: 0 };
-
 const useAssemblyFoundryCamera = () => {
   const [camera, setCamera] = useState<FoundryCamera>({
     ...FOUNDRY_VIEW_PRESETS.iso,
@@ -62,10 +61,7 @@ const useAssemblyFoundryCamera = () => {
     pointerId: number;
     x: number;
     y: number;
-    yaw: number;
-    pitch: number;
-    zoom: number;
-    pan: Point;
+    camera: FoundryCamera;
     mode: "orbit" | "zoom" | "pan";
   } | null>(null);
   const cameraGestureOwnerRef = useRef<object>({});
@@ -115,10 +111,7 @@ const useAssemblyFoundryCamera = () => {
       pointerId: event.pointerId,
       x: event.clientX,
       y: event.clientY,
-      yaw: camera.yaw,
-      pitch: camera.pitch,
-      zoom: camera.zoom,
-      pan: camera.pan ?? noPoint,
+      camera,
       mode,
     };
     transientCamera.begin(camera);
@@ -137,34 +130,14 @@ const useAssemblyFoundryCamera = () => {
     event.preventDefault();
     const dx = event.clientX - start.x;
     const dy = event.clientY - start.y;
-    if (start.mode === "zoom") {
-      transientCamera.update({
-        yaw: start.yaw,
-        pitch: start.pitch,
-        zoom: clampFoundryZoom(start.zoom * (1 - dy * 0.006)),
-        preset: "custom",
-        pan: start.pan,
-      });
-      return;
-    }
-    if (start.mode === "pan") {
-      transientCamera.update({
-        yaw: start.yaw,
-        pitch: start.pitch,
-        zoom: start.zoom,
-        pan: {
-          x: start.pan.x - dx * 0.018,
-          y: start.pan.y + dy * 0.018,
-        },
-        preset: "custom",
-      });
-      return;
-    }
+    const { yaw, pitch, zoom, pan } = start.camera;
     transientCamera.update({
-      yaw: start.yaw + dx * 0.38,
-      pitch: clampFoundryPitch(start.pitch + dy * 0.28),
-      zoom: start.zoom,
-      pan: start.pan,
+      ...start.camera,
+      ...(start.mode === "zoom"
+        ? { zoom: clampFoundryZoom(zoom * (1 - dy * 0.006)) }
+        : start.mode === "pan"
+          ? { pan: { x: pan.x - dx * 0.018, y: pan.y + dy * 0.018 } }
+          : { yaw: yaw + dx * 0.38, pitch: clampFoundryPitch(pitch + dy * 0.28) }),
       preset: "custom",
     });
   };
@@ -195,6 +168,7 @@ const useAssemblyFoundryCamera = () => {
 
   return {
     camera,
+    setCamera,
     transientCamera,
     projectionSize,
     isOrbiting,
@@ -415,6 +389,7 @@ export const AssemblyMechanismThreePreview = ({
   const explode = stepLift(step.motion, progress, playing);
   const {
     camera,
+    setCamera,
     transientCamera,
     projectionSize,
     isOrbiting,
@@ -437,6 +412,8 @@ export const AssemblyMechanismThreePreview = ({
   const previewModel = sceneModel.foundryPreview;
   const showAutomataContext =
     step.phase === "connect-character" || step.phase === "test-motion";
+  // The parts fill the picture, and again when the character comes to them. A view that somebody turned stays.
+  const cameraFit = useMemo<WorkingPreviewFit>(() => ({ id: 0, scope: "mechanism" }), [mechanism.id, showAutomataContext]);
   const automataContext = useMemo(
     () =>
       previewModel
@@ -523,11 +500,6 @@ export const AssemblyMechanismThreePreview = ({
       data-assembly-explode-axis={sceneFrame.explodeAxis}
       data-active-board-coords={sceneFrame.activeBoardCoords.join(",")}
       data-floating-reference-coords={sceneFrame.floatingReferenceCoords.join(",")}
-      data-mechanism-scene-contract-version={sceneFrame.mechanismContract?.version ?? ""}
-      data-mechanism-scene-contract-mechanism-id={sceneFrame.mechanismContract?.mechanismId ?? ""}
-      data-mechanism-scene-contract-stack-source={sceneFrame.mechanismContract?.stackSource ?? ""}
-      data-mechanism-scene-contract-layer-count={sceneFrame.mechanismContract?.layers.length ?? 0}
-      data-automata-mechanism-contract-id={sceneModel.mechanismContract?.mechanismId ?? ""}
       data-assembly-animated-part-count={Object.keys(sceneModel.animatedParts).length}
       data-assembly-animated-object-count={Object.keys(sceneModel.animatedSceneObjects).length}
       aria-label="3D mechanism assembly simulation"
@@ -538,6 +510,8 @@ export const AssemblyMechanismThreePreview = ({
         simulation={physicalSimulation}
         kit={project.settings.physicalKit}
         camera={camera}
+        cameraFit={camera.preset === "custom" ? undefined : cameraFit}
+        onCameraFit={setCamera}
         transientCamera={transientCamera}
         rigOpacity={0.92}
         color={designMechanism.color}
