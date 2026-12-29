@@ -4,19 +4,17 @@ import { FABRICATION_DEFAULT_GRID_PITCH_MM } from './fabricationContract';
 import { KIT_LIMITS, kitGearTeethForRadius, parseKitDefinition, type KitDefinition, type KitSupport } from './kitDefinition';
 import { kitBuildSteps, type KitStepTarget } from './kitBuildSteps';
 import { KIT_PIN_MATERIAL_MM } from './kitPrintedGears';
+import { kitGearName, kitPinName, kitStripName } from './kitStrips';
 import { SCENE_PX_PER_MM } from './coordinates';
 import { pointInsideOutline } from './outlineContainment';
 import {
     checkDesign,
     designModel,
-    gearName,
     groundHoleFor,
     groundHolePoint,
     kitOneMechanismFix,
-    kitPinName,
     kitSceneToMm,
     kitUnavailableFix,
-    stripName,
     supportOf,
     type GroundFrame,
     type KitJointRole,
@@ -234,7 +232,7 @@ export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition): Kit
         const sx = scaled(start, scale);
         const ex = scaled(end, scale);
         build.ground = {
-            kind: 'beam', name: stripName(kit, frame.holes), holes: frame.holes,
+            kind: 'beam', name: kitStripName(kit, frame.holes), holes: frame.holes,
             usedHoles: [...new Set(used)].sort((a, b) => a - b), spareHoles: frame.holes - new Set(used).size,
             startMm: { x: sx.xMm, y: sx.yMm }, endMm: { x: ex.xMm, y: ex.yMm }
         };
@@ -245,7 +243,7 @@ export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition): Kit
         const teeth = printed ? gear.designTeeth : (kitGearTeethForRadius(kit, gear.radiusHoles) ?? gear.designTeeth);
         return {
             id: gear.id, label: gear.label, designTeeth: gear.designTeeth, teeth, printed,
-            name: printed ? `Printed ${gear.designTeeth}-tooth gear` : gearName(kit, teeth),
+            name: printed ? `Printed ${gear.designTeeth}-tooth gear` : kitGearName(kit, teeth),
             // Where the check put it: the built gear train, whose axles sit on the ground-beam holes.
             ...scaled(gear.center, scale),
             pitchRadiusMm: round(gear.radiusHoles * kit.holes.pitchMm),
@@ -272,7 +270,7 @@ export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition): Kit
     const parts = new Map<string, KitPartLineV1>();
     [...check.strips.map(strip => strip.holes), ...(build.ground?.kind === 'beam' ? [build.ground.holes] : [])]
         .sort((a, b) => a - b)
-        .forEach(holes => addPart(parts, 'strip', stripName(kit, holes), 1));
+        .forEach(holes => addPart(parts, 'strip', kitStripName(kit, holes), 1));
     // A pin for every mechanism joint, for every character pin in a ground-beam or board hole (a part fixed at its
     // marks takes none), and for every joint between character parts.
     [

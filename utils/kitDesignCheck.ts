@@ -24,6 +24,7 @@ import { holdsPartOnCoupler, resolvedMechanismOutputBindings } from './mechanism
 import { normalizeMechanismToFabricationSet } from './mechanismReference';
 import { MECHANISM_TEMPLATE_LIBRARY } from './mechanismTemplates';
 import { kitPrintedGearFits, kitPrintedGearHoldsAxle, kitPrintedGearShape } from './kitPrintedGears';
+import { kitStripName } from './kitStrips';
 
 /**
  * Whether a design can be built with a kit, and why not: the design read as
@@ -201,18 +202,6 @@ export const groundHolePoint = (frame: GroundFrame, hole: number, designPitchMm:
     return { x: frame.origin.x + frame.axis.x * along, y: frame.origin.y + frame.axis.y * along };
 };
 
-export const stripName = (kit: KitDefinition, holes: number) => kit.names?.strip?.[String(holes)] ?? `${holes}-hole beam`;
-export const gearName = (kit: KitDefinition, teeth: number) => kit.names?.gear?.[String(teeth)] ?? `${teeth}-tooth gear`;
-/** What a joint of each kind is called when the kit names no part for it. */
-export const KIT_GENERIC_JOINT_NAMES: Record<KitDefinition['joint']['kind'], string> = { fastener: 'Paper fastener', pin: 'Pin', dowel: 'Dowel', bolt: 'Bolt and nut' };
-export const kitPinName = (kit: KitDefinition, parts: number) => {
-    const sized = Object.entries(kit.names?.joint ?? {})
-        .map(([held, name]) => ({ held: Number(held), name }))
-        .filter(item => item.held >= parts)
-        .sort((a, b) => a.held - b.held)[0];
-    return sized?.name ?? KIT_GENERIC_JOINT_NAMES[kit.joint.kind];
-};
-
 /** A design gear printed in card: its MotionCraft gear scaled by s, every hole the kit's pin width. */
 const printedGearShape = (kit: KitDefinition, gear: DesignGear) => kitPrintedGearShape({
     ref: gear.id, name: gear.label, teeth: gear.designTeeth, quantity: 1,
@@ -306,7 +295,7 @@ export const checkDesign = (
         const used = Math.round(link.cells) + 1;
         const holes = kitStripForHoles(kit, used);
         if (holes === undefined) longestLink = Math.max(longestLink, used);
-        return { id: link.id, label: link.label, holes: holes ?? used, usedHoles: used, spareHoles: Math.max(0, (holes ?? used) - used), name: stripName(kit, holes ?? used) };
+        return { id: link.id, label: link.label, holes: holes ?? used, usedHoles: used, spareHoles: Math.max(0, (holes ?? used) - used), name: kitStripName(kit, holes ?? used) };
     });
     if (longestLink > (beam.needsHoles ?? 0)) blockers.push(kitStripFix(longestLink));
     const { printed } = resolveGears(kit, model, gearPins, blockers);
