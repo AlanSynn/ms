@@ -21,6 +21,7 @@ import {
     kitFormStripLocked,
     kitFormStrips,
     kitFormToggleStrip,
+    kitFormUsualStripWidth,
     kitFormWithPitch,
     kitFromForm,
     kitGuideBuilds,
@@ -31,10 +32,12 @@ import {
     KIT_LIBRARY_KEY,
     KIT_LIBRARY_LIMIT,
     KIT_LIBRARY_PROJECT_ONLY,
+    KIT_LIBRARY_WIDTHS_KEY,
     newKitId,
     newerDeviceKit,
     nextKitRevision,
     readDeviceKits,
+    readMeasuredKits,
     saveDeviceKit,
     type KitLibraryStorage
 } from '../utils/kitLibrary';
@@ -118,6 +121,13 @@ assert.deepEqual(KIT_FORM_STRIP_CHOICES.filter(holes => kitFormStripLocked(allCh
 assert.deepEqual(kitFormStrips(kitFormToggleStrip(allChips, 13)).length, 11, 'a chosen length still comes off');
 assert.equal(kitFormStripLocked(stripForm, 11), true, 'the measured strip cannot be taken off');
 assert.equal(kitFormStripLocked(stripForm, 7), false);
+
+// Strip width: optional, beside the kit and never in it. Empty counts as nine tenths of the hole spacing, which the field shows.
+assert.deepEqual([kitFormUsualStripWidth(blank), kitFormUsualStripWidth(stripForm)], ['', '22.5'], 'nothing to show before the spacing is known');
+assert.deepEqual(kitFromForm(named(stripForm), ID), { ok: true, kit: kitOf(named(stripForm)) });
+assert.deepEqual(kitFromForm(named({ ...stripForm, stripWidthMm: ' 18.5 ' }), ID), { ok: true, kit: kitOf(named(stripForm)), stripWidthMm: 18.5 });
+for (const stripWidthMm of ['0', '-3', '50.1', 'wide']) assert.equal(errorOf(named({ ...stripForm, stripWidthMm })), 'Fix: check the strip width', stripWidthMm);
+assert.deepEqual([kitFormFor(measured, 18.5).stripWidthMm, kitFormFor(measured).stripWidthMm, kitFormStart('lego-technic').stripWidthMm], ['18.5', '', '']);
 
 // Numbers are read as typed, in plain decimals: nothing else is read as a number.
 const knownTeethForm = (): KitFormV1 => ({ ...blank, holes: '15', distance: '112', strips: [3, 5], gears: 'known', teeth: '8, 24', teethA: '24', teethB: '8', holesApart: '2' });
@@ -222,7 +232,7 @@ assert.equal(errorOf(named({ ...blank, holes: '11', distance: '200', board: true
 const plans = kitGuidePlans();
 assert.deepEqual(plans.map(plan => plan.id), CLASSROOM_LESSONS.filter(lesson => isMechanismTypeEnabled(lesson.mechanismType)).map(lesson => lesson.id));
 assert.deepEqual(plans.map(plan => plan.id), ['waving-arm', 'walking-leg', 'spin-gears'], 'the enabled guides today');
-const builds = (kit: KitDefinition) => Object.fromEntries(kitGuideBuilds(kit, plans).map(({ id, ...build }) => [id, build]));
+const builds = (kit: KitDefinition, stripWidthMm?: number) => Object.fromEntries(kitGuideBuilds({ kit, stripWidthMm }, plans).map(({ id, ...build }) => [id, build]));
 assert.deepEqual(builds(sticks), {
     'waving-arm': { label: 'Waving arm', support: 'kit' },
     'walking-leg': { label: 'Walking leg', support: 'kit' },
@@ -234,10 +244,12 @@ assert.deepEqual(builds(kitOf(named({ ...kitFormStart('craft-sticks'), printing:
     { label: 'Spin gears', support: 'none', fix: 'No gears in Room 12 strips' });
 assert.equal(builds(board)['waving-arm'].support, 'kit');
 assert.equal(builds(known)['spin-gears'].support, 'hybrid', 'gears of a kit that nothing can be fixed to are printed: one has to hold the hand');
-// A guide whose strips would run into each other is not one that the kit builds.
+// A guide whose strips would run into each other is not one that the kit builds: spare holes, or strips that are too wide.
 assert.equal(builds(kitOf(named({ ...stripForm, strips: [5] })))['waving-arm'].support, 'kit', 'two lengths stand in for three');
 assert.deepEqual(builds(kitOf(named({ ...stripForm, strips: [5] })))['walking-leg'], { label: 'Walking leg', support: 'none', fix: stripsTouchFix });
 assert.deepEqual(builds(measured)['waving-arm'], { label: 'Waving arm', support: 'none', fix: stripsTouchFix }, 'one length for every link is too long for the short ones');
+assert.equal(builds(sticks, 20)['walking-leg'].support, 'kit');
+assert.deepEqual(builds(sticks, 24)['walking-leg'], { label: 'Walking leg', support: 'none', fix: stripsTouchFix }, 'sticks 24 mm wide on holes 12 mm apart');
 
 // Device kits: browser storage outside the project, one entry per id at its newest revision, matched by id only.
 const memoryStorage = (initial?: string) => {
@@ -259,7 +271,7 @@ assert.equal(edited.revision, 4, 'saving again goes past every revision this dev
 const unreadable = JSON.parse(storage.items.get(KIT_LIBRARY_KEY) ?? '[]').slice(2);
 const saved = saveDeviceKit(storage, edited);
 assert(saved.ok);
-assert.deepEqual(saved.kits, [edited]);
+assert.deepEqual(saved.kits, [{ kit: edited }]);
 assert.equal(saved.kit, edited, 'nothing newer was stored, so the kit is saved as it is');
 assert.deepEqual(JSON.parse(storage.items.get(KIT_LIBRARY_KEY) ?? '[]'), [...unreadable, edited],
     'entries this app cannot read stay in storage; a newer MotionCraft may read them');
@@ -271,14 +283,26 @@ assert(late.ok);
 assert.equal(late.kit.revision, 7, 'a save never reuses or goes below a revision already stored');
 assert.deepEqual(readDeviceKits(storage).map(kit => [kit.id, kit.revision, kit.name]), [[sticks.id, 7, 'Sticks, this tab']]);
 const second = { ...known, id: 'kit-222222222222' };
-assert(saveDeviceKit(storage, second).ok);
-assert.deepEqual(readDeviceKits(storage).map(kit => kit.id), [sticks.id, second.id], 'in the order they were saved');
+// The width of its strips lies under a key of its own, so an earlier version reads the list as before.
+assert(saveDeviceKit(storage, second, 18).ok);
+assert.deepEqual(JSON.parse(storage.items.get(KIT_LIBRARY_KEY) ?? '[]').at(-1), second);
+assert.deepEqual(readMeasuredKits(storage), [{ kit: late.kit }, { kit: second, stripWidthMm: 18 }]);
+assert(saveDeviceKit(storage, { ...late.kit, revision: 8 }, 10).ok);
+assert.deepEqual(readMeasuredKits(storage).map(({ stripWidthMm }) => stripWidthMm), [18, 10], 'saving one kit keeps the width of the others');
+assert(saveDeviceKit(storage, { ...late.kit, revision: 9 }).ok);
+assert.deepEqual(readMeasuredKits(storage).map(({ stripWidthMm }) => stripWidthMm), [18, undefined], 'an emptied field takes the width away');
+for (const damaged of ['{not json', '[]', 'null', JSON.stringify({ [second.id]: '18' }), JSON.stringify({ [second.id]: 41 })]) {
+    storage.items.set(KIT_LIBRARY_WIDTHS_KEY, damaged);
+    assert.deepEqual(readMeasuredKits(storage).map(({ kit, stripWidthMm }) => [kit.id, stripWidthMm]), [[second.id, undefined], [sticks.id, undefined]], `the kits stay with ${damaged}`);
+}
+assert.deepEqual(readDeviceKits(storage).map(kit => kit.id), [second.id, sticks.id], 'in the order they were saved');
 const full = memoryStorage();
 for (let index = 0; index <= KIT_LIBRARY_LIMIT; index += 1) {
-    assert(saveDeviceKit(full, { ...sticks, id: `kit-${String(index).padStart(12, '0')}` }).ok);
+    assert(saveDeviceKit(full, { ...sticks, id: `kit-${String(index).padStart(12, '0')}` }, 10).ok);
 }
 const kept = readDeviceKits(full);
 assert.equal(kept.length, KIT_LIBRARY_LIMIT);
+assert.deepEqual(Object.keys(JSON.parse(full.items.get(KIT_LIBRARY_WIDTHS_KEY) ?? '')), kept.map(kit => kit.id), 'a kit that leaves takes its width along');
 assert.equal(kept[0].id, 'kit-000000000001', 'the oldest saved kit leaves first');
 const refusing: KitLibraryStorage = { getItem: () => null, setItem: () => { throw new Error('QuotaExceededError'); } };
 assert.deepEqual(saveDeviceKit(refusing, sticks), { ok: false, error: KIT_LIBRARY_PROJECT_ONLY });

@@ -20,13 +20,15 @@ Kits are on unless a build sets `VITE_KIT_PILOT=0` (`vite.config.ts`); the Pages
 
 ## Teacher kits
 
-New kit… (in Build with) asks for a name, the hole spacing (one strip measured from its first hole to its last, or a punched spacing) and the strip lengths; the joint, gears, a board and printing start from defaults. Start from offers Blank, every built-in kit and Craft sticks. Builds lists each guide with Your kit, Printed gears or its first fix, and Print test sheet gives one actual-size page to check the spacing, the joint and the gear test.
+New kit… (in Build with) asks for a name, the hole spacing (one strip measured from its first hole to its last, or a punched spacing) and the strip lengths; the joint, gears, a board and printing start from defaults. Strip width is optional: empty counts as 0.9 of the hole spacing, as a LEGO liftarm has it. Start from offers Blank, every built-in kit and Craft sticks. Builds lists each guide with Your kit, Printed gears or its first fix, and Print test sheet gives one actual-size page to check the spacing, the joint and the gear test.
 
 Save kit keeps the kit on this device (`motionsmith.kits.v1`, outside the project and undo, at most 24) and copies it into the project. Kits are matched by id and revision, never by name: Edit kit saves the next revision, and a newer revision on this device shows Kit changed with Use new kit, never applied by itself. Entries this app cannot read stay in storage. A kit travels in the project file; there is no kit link.
 
+A measured strip width lies beside the kit and not in it, because an earlier version refuses a kit with a field that it does not know: by kit id in `motionsmith.kit-strip-widths.v1` on this device, and as `stripWidthMm` in the project.
+
 ## Saving
 
-`set_build_kit` (undoable) puts a copy of the kit in `settings.physicalKit.buildKit`, and the width of its strips beside it as `stripWidthMm` where somebody measured them. Another kit or MotionCraft parts takes that width away, and an earlier version opens the file without it. A kit project stores version 3 wherever it is kept (file, autosave, earlier versions, class saves), so apps from before kits refuse it instead of dropping the kit; a project without a kit stays version 2 and byte-identical. A file whose kit does not parse is refused.
+`set_build_kit` (undoable) puts a copy of the kit in `settings.physicalKit.buildKit`, and the width of its strips beside it where somebody measured them. Another kit or MotionCraft parts takes that width away, and an earlier version opens the file without it. A kit project stores version 3 wherever it is kept (file, autosave, earlier versions, class saves), so apps from before kits refuse it instead of dropping the kit; a project without a kit stays version 2 and byte-identical. A file whose kit does not parse is refused.
 
 The startup bundle holds no kit code (`bun run test:bundle-budget` fails otherwise): startup checks only a kit's envelope (`utils/kitEnvelope.ts`), opening a file reads the kit in full (`utils/projectKitReader.ts`), and the status dock loads the kit check on demand.
 

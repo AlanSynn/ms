@@ -14,8 +14,9 @@ import {
 import {
   KIT_LIBRARY_KEY,
   KIT_LIBRARY_PROJECT_ONLY,
-  readDeviceKits,
+  readMeasuredKits,
   saveDeviceKit,
+  type MeasuredKit,
 } from "../../../utils/kitLibrary";
 import { SelectField } from "./OptionsSettingsControls";
 
@@ -67,24 +68,24 @@ const needsRuler = (kit: KitDefinition) =>
 const kitLabel = (kit: KitDefinition) =>
   typeof kit.name === "string" && kit.name.trim() ? kit.name : "Unnamed kit";
 /** Kits the project has had this session, by id, so Build with keeps listing them after another kit is chosen. */
-const sessionKits = new Map<string, KitDefinition>();
+const sessionKits = new Map<string, MeasuredKit>();
 /**
  * One choice per kit id (kits are matched by id and revision, never by name): the highest revision
  * the catalog, this device, this session or the project holds. On a tie the project's own copy wins,
  * so a project kit with a built-in id but other content is not shown as the preset.
  */
-const buildWithKits = (current: KitDefinition | undefined, deviceKits: readonly KitDefinition[]) => {
+const buildWithKits = (current: MeasuredKit | undefined, deviceKits: readonly MeasuredKit[]) => {
   const builtInIds = new Set(BUILT_IN_KITS.map((entry) => entry.kit.id));
-  const byId = new Map<string, KitDefinition>();
-  const candidates = [
-    ...BUILT_IN_KITS.map((entry) => entry.kit),
-    ...deviceKits.filter((kit) => !builtInIds.has(kit.id)),
+  const byId = new Map<string, MeasuredKit>();
+  const candidates: MeasuredKit[] = [
+    ...BUILT_IN_KITS,
+    ...deviceKits.filter(({ kit }) => !builtInIds.has(kit.id)),
     ...sessionKits.values(),
     ...(current ? [current] : []),
   ];
-  for (const kit of candidates) {
-    const held = byId.get(kit.id);
-    if (!held || kit.revision >= held.revision) byId.set(kit.id, kit);
+  for (const candidate of candidates) {
+    const held = byId.get(candidate.kit.id);
+    if (!held || candidate.kit.revision >= held.kit.revision) byId.set(candidate.kit.id, candidate);
   }
   return [...byId.values()];
 };
@@ -202,31 +203,31 @@ export const BuildWithField = ({
   project: ProjectState;
   dispatch: (action: ProjectAction) => void;
 }) => {
-  const current = project.settings.physicalKit.buildKit ?? undefined;
+  const { buildKit: current, stripWidthMm } = project.settings.physicalKit;
   const [measuring, setMeasuring] = useState<KitDefinition | undefined>();
-  const [deviceKits, setDeviceKits] = useState(() => readDeviceKits(deviceStorage()));
-  const [editing, setEditing] = useState<{ kit?: KitDefinition } | undefined>();
+  const [deviceKits, setDeviceKits] = useState(() => readMeasuredKits(deviceStorage()));
+  const [editing, setEditing] = useState<{ kit?: MeasuredKit } | undefined>();
   const [dialogLoad, setDialogLoad] = useState<"loading" | "failed" | "ready">("loading");
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [projectOnly, setProjectOnly] = useState(false);
   const [focusNext, setFocusNext] = useState<"select" | "edit">();
   const rootRef = useRef<HTMLDivElement>(null);
   const editRef = useRef<HTMLButtonElement>(null);
-  const kits = buildWithKits(current, deviceKits);
+  const kits = buildWithKits(current && { kit: current, stripWidthMm }, deviceKits);
   const currentCheck = current && checkKit(current);
   const preset = current && BUILT_IN_KITS.find((entry) => entry.kit.id === current.id)?.kit;
   // A newer revision of the project's kit is offered with Kit changed, never applied by itself.
-  const newer = current && kits.find((kit) =>
+  const newer = current && kits.find(({ kit }) =>
     kit.id === current.id && kit.revision > current.revision && (checkKit(kit).ok || needsRuler(kit)));
 
   useEffect(() => {
-    const held = current && sessionKits.get(current.id);
-    if (current && (!held || current.revision >= held.revision)) sessionKits.set(current.id, current);
-  }, [current]);
+    const held = current && sessionKits.get(current.id)?.kit;
+    if (current && (!held || current.revision >= held.revision)) sessionKits.set(current.id, { kit: current, stripWidthMm });
+  }, [current, stripWidthMm]);
   // Another tab may save a kit while Options is open; Kit changed then shows here.
   useEffect(() => {
     const reread = (event: StorageEvent) => {
-      if (event.key === KIT_LIBRARY_KEY || event.key === null) setDeviceKits(readDeviceKits(deviceStorage()));
+      if (event.key === KIT_LIBRARY_KEY || event.key === null) setDeviceKits(readMeasuredKits(deviceStorage()));
     };
     window.addEventListener("storage", reread);
     return () => window.removeEventListener("storage", reread);
@@ -251,16 +252,16 @@ export const BuildWithField = ({
     setFocusNext(undefined);
   }, [focusNext]);
 
-  const use = (kit: KitDefinition | null, savedHereOnly = false) => {
+  const use = (chosen: MeasuredKit | null, savedHereOnly = false) => {
     setMeasuring(undefined);
     setProjectOnly(savedHereOnly);
-    dispatch({ type: "set_build_kit", kit });
+    dispatch({ type: "set_build_kit", kit: chosen?.kit ?? null, stripWidthMm: chosen?.stripWidthMm });
   };
   const measure = (kit: KitDefinition) => {
     setMeasuring(kit);
     setFocusNext("select");
   };
-  const openDialog = (kit?: KitDefinition) => {
+  const openDialog = (kit?: MeasuredKit) => {
     setMeasuring(undefined);
     setDialogLoad("loading");
     setEditing({ kit });
@@ -278,17 +279,17 @@ export const BuildWithField = ({
   const choose = (id: string) => {
     if (id === NEW_KIT) return openDialog();
     if (id === MOTIONCRAFT_KIT_ID) return use(null);
-    const kit = kits.find((item) => item.id === id);
-    if (!kit) return;
-    if (needsRuler(kit)) setMeasuring(kit);
-    else use(kit);
+    const chosen = kits.find(({ kit }) => kit.id === id);
+    if (!chosen) return;
+    if (needsRuler(chosen.kit)) setMeasuring(chosen.kit);
+    else use(chosen);
   };
-  const save = (kit: KitDefinition) => {
-    const saved = saveDeviceKit(deviceStorage(), kit);
+  const save = (made: MeasuredKit) => {
+    const saved = saveDeviceKit(deviceStorage(), made.kit, made.stripWidthMm);
     if (saved.ok) setDeviceKits(saved.kits);
     setEditing(undefined);
     // Another tab may have saved this kit meanwhile; the project takes the revision the device holds.
-    use(saved.ok ? saved.kit : kit, !saved.ok);
+    use(saved.ok ? { ...made, kit: saved.kit } : made, !saved.ok);
   };
   const dialogOpen = editing && KitDialog;
   return (
@@ -299,7 +300,7 @@ export const BuildWithField = ({
         onChange={choose}
       >
         <option value={MOTIONCRAFT_KIT_ID}>MotionCraft parts</option>
-        {kits.map((kit) => (
+        {kits.map(({ kit }) => (
           <option key={kit.id} value={kit.id}>
             {needsRuler(kit) ? `${kitLabel(kit)}…` : kitLabel(kit)}
           </option>
@@ -311,7 +312,7 @@ export const BuildWithField = ({
           kit={measuring}
           measured={currentCheck?.ok && currentCheck.kit.id === measuring.id ? currentCheck.kit : undefined}
           onUse={(kit) => {
-            use(kit);
+            use({ kit });
             setFocusNext("select");
           }}
           onCancel={() => {
@@ -334,7 +335,7 @@ export const BuildWithField = ({
               Measure again
             </button>
           ) : (
-            <button ref={editRef} type="button" className="btn-secondary" onClick={() => openDialog(currentCheck.kit)}>
+            <button ref={editRef} type="button" className="btn-secondary" onClick={() => openDialog({ kit: currentCheck.kit, stripWidthMm })}>
               Edit kit
             </button>
           )}
@@ -347,7 +348,7 @@ export const BuildWithField = ({
             type="button"
             className="btn-secondary"
             onClick={() => {
-              if (needsRuler(newer)) return measure(newer);
+              if (needsRuler(newer.kit)) return measure(newer.kit);
               use(newer);
               setFocusNext("edit");
             }}
@@ -378,7 +379,7 @@ export const BuildWithField = ({
       ))}
       {editing && KitDialog && (
         <KitDialog
-          kit={editing.kit}
+          editing={editing.kit}
           deviceKits={deviceKits}
           onSave={save}
           onClose={closeDialog}
