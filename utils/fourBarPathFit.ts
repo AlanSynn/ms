@@ -12,11 +12,11 @@ import { mechanismBuildBlockers } from './fabricationValidation';
 import { kitCheckForProjectMechanism } from './kitDesignCheck';
 import { KIT_LAYOUT_STRIP_WIDTH } from './kitLayout';
 import { generateMechanismPointTraces } from './kinematics';
-import { replacePrimaryMechanismOutputBinding } from './mechanismBindings';
+import { mechanismWithPartAt, replacePrimaryMechanismOutputBinding } from './mechanismBindings';
 import { normalizeMechanismToFabricationSet } from './mechanismReference';
 import { compareFourBarFitRanks, retainFourBarFitCandidate } from './fourBarFitRanking';
 import { buildableFourBars, fourBarLines, type FourBarLine } from './fourBarShapes';
-import { alignWith, evenlyAlong, LINE_SAMPLES, middleOf, PATH_SAMPLES, pathCycles, pathTolerance, positionScore, type PathAlignment } from './pathAlignment';
+import { alignWith, cannotBeat, evenlyAlong, leastScore, LINE_SAMPLES, lineExtent, PATH_SAMPLES, pathCycles, pathTolerance, positionScore, type PathAlignment } from './pathAlignment';
 
 /** Of two lines that run as close to the path, the one that bends as the path does comes first. */
 const rankScore = (fit: PathAlignment) => positionScore(fit) + fit.tangentError * 0.25;
@@ -67,8 +67,6 @@ const fitCacheKey = (
   },
   mechanism: {
     type: mechanism.type,
-    couplerPointDist: mechanism.couplerPointDist,
-    couplerPointAngle: mechanism.couplerPointAngle,
     sliderOffset: mechanism.sliderOffset,
     targetPartId: mechanism.targetPartId,
     targetSceneObjectId: mechanism.targetSceneObjectId,
@@ -232,6 +230,8 @@ export const fitFourBarKitMechanismToPath = (
     crankLength: line.linkage.crank * pitch,
     couplerLength: line.linkage.coupler * pitch,
     rockerLength: line.linkage.rocker * pitch,
+    couplerPointDist: (line.couplerHole ?? 0) * pitch,
+    couplerPointAngle: 0,
     groundAngle: line.groundAngle,
     assemblyMode: line.assemblyMode,
     targetPartId,
@@ -249,7 +249,7 @@ export const fitFourBarKitMechanismToPath = (
   });
   const cycles = pathCycles(path).map((points) => {
     const target = evenlyAlong(points, PATH_SAMPLES);
-    return { align: alignWith(target), centre: middleOf(target) };
+    return { align: alignWith(target), extent: lineExtent(target) };
   });
 
   // The distance between two lines is least where their centres meet, so each line is tried in the holes around that place.
@@ -261,16 +261,25 @@ export const fitFourBarKitMechanismToPath = (
   const buildable = new Map<string, boolean>();
   const kitHasPartsFor = (line: FourBarLine) => {
     const key = JSON.stringify([line.linkage, line.traceId]);
-    if (!buildable.has(key)) buildable.set(key, kitCanBuild(project, mechanismFor({ line, anchor: { x: 0, y: 0 } })));
+    if (!buildable.has(key)) {
+      buildable.set(key, kitCanBuild(project, mechanismWithPartAt(mechanismFor({ line, anchor: { x: 0, y: 0 } }), line.traceId)));
+    }
     return buildable.get(key)!;
   };
   const best: Candidate[] = [];
-  for (const line of linesForKit(kit)) {
-    if (line.linkage.ground > kit.boardCells - 1 || (kit.buildKit && !kitHasPartsFor(line))) continue;
-    cycles.forEach(({ align, centre }, cycle) => {
-      for (const column of holesAround(centre.x / pitch - line.centre.x + half, Math.round(line.outputPin.x))) {
-        for (const row of holesAround(centre.y / pitch - line.centre.y + half, Math.round(line.outputPin.y))) {
+  const outOfReach = (score: number) => best.length === TOP_CANDIDATE_COUNT && cannotBeat(score, best[best.length - 1].score);
+  const lines = linesForKit(kit).filter((line) => line.linkage.ground < kit.boardCells && (!kit.buildKit || kitHasPartsFor(line)));
+  cycles.forEach(({ align, extent }, cycle) => {
+    // Lines of the same size as the path come first. From the first one that is too small or too large to matter, all are.
+    const bySize = lines
+      .map((line) => ({ line, spread: Math.abs(line.extent.spread * pitch - extent.spread) }))
+      .sort((a, b) => a.spread - b.spread);
+    for (const { line, spread } of bySize) {
+      if (outOfReach(leastScore(0, 0, spread))) break;
+      for (const column of holesAround(extent.x / pitch - line.extent.x + half, Math.round(line.outputPin.x))) {
+        for (const row of holesAround(extent.y / pitch - line.extent.y + half, Math.round(line.outputPin.y))) {
           const anchor = { x: (column - half) * pitch, y: (row - half) * pitch };
+          if (outOfReach(leastScore(anchor.x + line.extent.x * pitch - extent.x, anchor.y + line.extent.y * pitch - extent.y, spread))) continue;
           const fit = align(
             line.points.map((point) => ({ x: anchor.x + point.x * pitch, y: anchor.y + point.y * pitch })),
             best.length < TOP_CANDIDATE_COUNT ? Number.POSITIVE_INFINITY : best[best.length - 1].score,
@@ -281,12 +290,12 @@ export const fitFourBarKitMechanismToPath = (
             line, anchor, cycle,
             score: rankScore(fit),
             geometryOrder: [ground, crank, coupler, rocker, anchor.x, anchor.y, line.groundAngle,
-              line.assemblyMode === 'crossed' ? 1 : 0, line.traceId === 'B' ? 0 : 1, cycle],
+              line.assemblyMode === 'crossed' ? 1 : 0, line.couplerHole ?? (line.traceId === 'B' ? 0 : coupler), cycle],
           }, TOP_CANDIDATE_COUNT);
         }
       }
-    });
-  }
+    }
+  });
 
   // The best candidates again, with the lines that their mechanisms draw.
   const measured = best.flatMap((candidate) => {

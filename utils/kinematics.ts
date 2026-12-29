@@ -2,6 +2,7 @@
 import { Point, MechanismConfig, JointState, AppSettings } from '../types';
 import { SCENE_PX_PER_MM } from './coordinates';
 import { fabricationGearOutputHole, fabricationGearSpecForPitchRadius } from './fabricationContract';
+import { holdsPartOnCoupler } from './mechanismBindings';
 import { normalizeGearLinkageToReference } from './mechanismReference';
 
 const toRad = (deg: number) => (deg * Math.PI) / 180;
@@ -415,12 +416,14 @@ export const linkageSolver = (config: MechanismConfig): ((crankAngleRad: number)
         // --- 4-BAR LINKAGE ---
         case '4bar': {
             const p2 = groundPivot();
+            const share = holdsPartOnCoupler(config) ? config.couplerPointDist / config.couplerLength : undefined;
             return crankAngleRad => {
                 const j1 = crankTip(crankAngle(crankAngleRad));
                 const j2 = getCircleIntersection(j1, config.couplerLength, p2, config.rockerLength, flip);
-                return j2
-                    ? { p1, p2, j1, j2, effector: j2, isValid: true }
-                    : { p1, p2, j1, j2: p1, effector: p1, isValid: false };
+                if (!j2) return { p1, p2, j1, j2: p1, effector: p1, isValid: false };
+                if (share === undefined) return { p1, p2, j1, j2, effector: j2, isValid: true };
+                const aux = { x: j1.x + (j2.x - j1.x) * share, y: j1.y + (j2.y - j1.y) * share };
+                return { p1, p2, j1, j2, aux, effector: aux, isValid: true };
             };
         }
 
@@ -598,6 +601,8 @@ const DRIVE_AND_OUTPUT_TRACES: readonly TraceDefinition[] = [
 const TRACE_DEFINITIONS: Partial<Record<MechanismConfig['type'], readonly TraceDefinition[]>> = {
     '4bar': [
         { id: 'B', label: 'B crank joint', joint: 'j1' },
+        // A part in a hole of the coupler; without one, C is the usual place.
+        { id: 'E', label: 'E coupler hole', joint: 'aux', primary: true },
         { id: 'C', label: 'C output joint', joint: 'j2', primary: true }
     ],
     '5bar': [
@@ -645,7 +650,7 @@ export const mechanismTracePointForState = (
     const traces = traceDefinitions(type);
     const pointOf = (trace: TraceDefinition | undefined) => trace && state[trace.joint];
     return pointOf(traces.find((trace) => trace.id === traceId))
-        ?? pointOf(traces.find((trace) => trace.primary))
+        ?? pointOf(traces.find((trace) => trace.primary && state[trace.joint]))
         ?? state.effector;
 };
 
@@ -683,7 +688,8 @@ export const collectPointTraces = (
     }
 
     const allTraces = traces.filter(trace => trace.points.length > 1);
-    if (allTraces.length && !allTraces.some(trace => trace.primary)) allTraces[allTraces.length - 1].primary = true;
+    const primary = allTraces.find(trace => trace.primary) ?? allTraces[allTraces.length - 1];
+    allTraces.forEach(trace => { trace.primary = trace === primary; });
     return { traces: allTraces, percentValid: validCount / count };
 };
 

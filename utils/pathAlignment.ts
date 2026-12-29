@@ -61,6 +61,19 @@ export const middleOf = (points: Point[]): Point => ({
   y: points.reduce((sum, point) => sum + point.y, 0) / points.length,
 });
 
+/** The middle of a closed line and how far it spreads around it, with each of its sides sampled `parts` times. */
+export type LineExtent = Point & { spread: number };
+export const lineExtent = (line: Point[], parts = 1): LineExtent => {
+  const samples = line.flatMap((from, index) => {
+    const to = line[(index + 1) % line.length];
+    return Array.from({ length: parts }, (_, part) => (
+      { x: from.x + ((to.x - from.x) * part) / parts, y: from.y + ((to.y - from.y) * part) / parts }));
+  });
+  const { x, y } = middleOf(samples);
+  const squares = samples.reduce((sum, sample) => sum + (sample.x - x) ** 2 + (sample.y - y) ** 2, 0);
+  return { x, y, spread: Math.sqrt(squares / samples.length) };
+};
+
 /**
  * A mechanism draws the same line again and again, so it is compared with a path that comes back to its start. A closed path
  * does. An open one is followed there and back, as a swing goes, or round, with one step from its end to its start.
@@ -131,29 +144,13 @@ const traceAlignments = (traceLength: number, count: number) => {
 };
 
 /** Whether a score is out of reach. The margin is far wider than rounding and the 1e-9 bins of a score. */
-const cannotBeat = (lowerBound: number, score: number) => lowerBound * (1 - 1e-9) > score + 1e-6;
+export const cannotBeat = (lowerBound: number, score: number) => lowerBound * (1 - 1e-9) > score + 1e-6;
 
-/** The centre of a closed trace, sampled `parts` times on each segment, and how far it spreads around it. */
-const centreAndSpread = (trace: Point[], parts: number) => {
-  const count = trace.length * parts;
-  const eachSample = (visit: (x: number, y: number) => void) => trace.forEach((a, index) => {
-    const b = trace[(index + 1) % trace.length];
-    for (let part = 0; part < parts; part += 1) {
-      visit(a.x + (b.x - a.x) * (part / parts), a.y + (b.y - a.y) * (part / parts));
-    }
-  });
-  let sumX = 0;
-  let sumY = 0;
-  let squares = 0;
-  eachSample((x, y) => {
-    sumX += x;
-    sumY += y;
-  });
-  eachSample((x, y) => {
-    squares += (x - sumX / count) ** 2 + (y - sumY / count) ** 2;
-  });
-  return { x: sumX / count, y: sumY / count, spread: Math.sqrt(squares / count) };
-};
+/**
+ * The least score of two lines whose middles are this far apart along x and y and whose spreads differ by `spread`, when each
+ * alignment passes the same places: no order of them comes closer.
+ */
+export const leastScore = (x: number, y: number, spread: number) => positionScore({ error: 1, maxError: 1 }) * Math.hypot(x, y, spread);
 
 const NO_ALIGNMENT = {
   error: Number.POSITIVE_INFINITY,
@@ -173,15 +170,7 @@ export const alignWith = (targetPoints: Point[]) => {
   const targetX = Float64Array.from(targetPoints, (point) => point.x);
   const targetY = Float64Array.from(targetPoints, (point) => point.y);
   const targetTangents = targetPoints.map((_, index) => directionAt(targetPoints, index));
-  const target = centreAndSpread(targetPoints, 1);
   return (trace: Point[], limit = Number.POSITIVE_INFINITY): PathAlignment | undefined => {
-    // When the trace points divide the samples evenly, every alignment passes the same places. No order
-    // of them can then come closer than their centre and their spread allow.
-    if (count % trace.length === 0) {
-      const passed = centreAndSpread(trace, count / trace.length);
-      const error = Math.hypot(passed.x - target.x, passed.y - target.y, passed.spread - target.spread);
-      if (cannotBeat(error * 1.15, limit)) return undefined;
-    }
     const table = traceAlignments(trace.length, count);
     const { place, direction, lower, upper, t } = table;
     const x = new Float64Array(t.length);
@@ -193,29 +182,32 @@ export const alignWith = (targetPoints: Point[]) => {
       y[index] = a.y + (b.y - a.y) * t[index];
     }
     const pointAt = (at: number): Point => ({ x: x[at], y: y[at] });
-    const tangents = table.directions.map(([from, to]) => unitVector(pointAt(from), pointAt(to)));
     // The same sums as in `measure`, without a Math.hypot or an acos: an angle is never smaller than
-    // the square root of 2 - 2cos.
-    const lowerBound = (alignment: number) => {
+    // the square root of 2 - 2cos. The positions alone rule out most lines before a direction is read.
+    const positionBound = (alignment: number) => {
       let squares = 0;
       let worst = 0;
-      let turns = 0;
-      let tangentCount = 0;
       for (let index = 0; index < count; index += 1) {
-        const cell = alignment * count + index;
-        const dx = x[place[cell]] - targetX[index];
-        const dy = y[place[cell]] - targetY[index];
+        const at = place[alignment * count + index];
+        const dx = x[at] - targetX[index];
+        const dy = y[at] - targetY[index];
         const square = dx * dx + dy * dy;
         squares += square;
         if (square > worst) worst = square;
-        const a = tangents[direction[cell]];
+      }
+      return Math.sqrt(squares / Math.max(1, count)) + Math.sqrt(worst) * 0.15;
+    };
+    const turnBound = (alignment: number) => {
+      let turns = 0;
+      let tangentCount = 0;
+      for (let index = 0; index < count; index += 1) {
+        const a = tangents[direction[alignment * count + index]];
         const b = targetTangents[index];
         if (!a || !b) continue;
         turns += Math.max(0, 2 - 2 * (a.x * b.x + a.y * b.y));
         tangentCount += 1;
       }
-      return Math.sqrt(squares / Math.max(1, count)) + Math.sqrt(worst) * 0.15 +
-        ((Math.sqrt(turns / Math.max(1, tangentCount)) * 180) / Math.PI) * 0.25;
+      return ((Math.sqrt(turns / Math.max(1, tangentCount)) * 180) / Math.PI) * 0.25;
     };
     const measure = (alignment: number) => {
       let squared = 0;
@@ -244,7 +236,10 @@ export const alignWith = (targetPoints: Point[]) => {
         score: error + maxError * 0.15 + tangentError * 0.25 + maxTangentError * 0.1,
       };
     };
-    const bounds = Array.from({ length: table.count }, (_, alignment) => lowerBound(alignment));
+    const positionBounds = Array.from({ length: table.count }, (_, alignment) => positionBound(alignment));
+    if (table.count && positionBounds.every((bound) => cannotBeat(bound, limit))) return undefined;
+    const tangents = table.directions.map(([from, to]) => unitVector(pointAt(from), pointAt(to)));
+    const bounds = positionBounds.map((bound, alignment) => cannotBeat(bound, limit) ? bound : bound + turnBound(alignment));
     const promising = bounds.reduce((best, bound, alignment) => bound < bounds[best] ? alignment : best, 0);
     if (cannotBeat(bounds[promising], limit)) return undefined;
     // Measured first, the most promising alignment spares most others an exact score. Equal scores

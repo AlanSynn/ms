@@ -40,7 +40,7 @@ const port = (id: string, label: string, primary = false): MechanismOutputPort &
 
 const OUTPUT_PORTS = {
     crank: [port('B', 'Crank pin', true)],
-    '4bar': [port('B', 'Crank joint'), port('C', 'Output joint', true)],
+    '4bar': [port('B', 'Crank joint'), port('E', 'Coupler hole'), port('C', 'Output joint', true)],
     piston: [port('B', 'Crank pin'), port('C', 'Slider output', true)],
     yoke: [port('B', 'Crank pin'), port('C', 'Yoke output', true)],
     'quick-return': [port('B', 'Crank pin'), port('C', 'Slider output', true)],
@@ -61,11 +61,19 @@ export const primaryMechanismOutputPort = (type: MechanismType): MechanismOutput
     return ports.find(candidate => candidate.primary) ?? ports[0];
 };
 
+/**
+ * Whether a four-bar holds its part in a hole of the coupler, between B and C: `couplerPointDist` from B on the straight
+ * way to C. Files up to 0.0.24 have an angle there that no hole of a link has, and hold the part at a joint.
+ */
+export const holdsPartOnCoupler = (mechanism: Partial<MechanismConfig>) =>
+    mechanism.type === '4bar' && mechanism.couplerPointAngle === 0 && (mechanism.couplerPointDist ?? 0) > 0;
+
 export const mechanismOutputPortForBinding = (
-    mechanism: Pick<MechanismConfig, 'type'>,
+    mechanism: Pick<MechanismConfig, 'type' | 'couplerPointDist' | 'couplerPointAngle'>,
     binding: Pick<MechanismOutputBinding, 'portId' | 'outputTraceId'>,
 ) => mechanismOutputPortsForType(mechanism.type).find(candidate =>
-    candidate.id === binding.portId || candidate.outputTraceId === binding.outputTraceId
+    (candidate.id === binding.portId || candidate.outputTraceId === binding.outputTraceId)
+    && (mechanism.type !== '4bar' || candidate.id !== 'E' || holdsPartOnCoupler(mechanism))
 );
 
 const legacyBinding = (mechanism: MechanismConfig): MechanismOutputBinding | undefined => {
@@ -171,6 +179,22 @@ export const mechanismWithOutputBindings = (
                 : mechanism.fabricationMetadata?.pathFit,
         },
     };
+};
+
+/** The mechanism with its first part at another output. A Foundry draft names no outputs: there the fit says which one. */
+export const mechanismWithPartAt = (mechanism: MechanismConfig, portId: string): MechanismConfig => {
+    const [first, ...others] = mechanismOutputBindings(mechanism);
+    if (!first) return mechanism;
+    const fit: MechanismPathFitMetadata = { status: 'unfitted', targetPathId: first.pathId, ...first.fit, outputTraceId: portId };
+    return mechanism.outputs?.length
+        ? mechanismWithOutputBindings(mechanism, [{ ...first, portId, outputTraceId: portId, fit: first.fit && fit }, ...others])
+        : { ...mechanism, fabricationMetadata: { ...(mechanism.fabricationMetadata ?? {}), pathFit: fit } };
+};
+
+/** A four-bar with its first part in the hole of the coupler this far from joint B: at 0 on the joint B, at the end on C. */
+export const fourBarWithPartOnCoupler = (mechanism: MechanismConfig, distance: number): MechanismConfig => {
+    const portId = distance <= 0 ? 'B' : distance >= mechanism.couplerLength ? 'C' : 'E';
+    return mechanismWithPartAt({ ...mechanism, couplerPointDist: portId === 'E' ? distance : 0, couplerPointAngle: 0 }, portId);
 };
 
 export const mechanismWithoutOutputBindings = (

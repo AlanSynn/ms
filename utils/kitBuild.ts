@@ -40,8 +40,8 @@ export type KitGearUseV1 = {
 export type KitJointV1 = {
     id: string; label: string; role: KitJointRole;
     xMm: number; yMm: number; groundHole?: number; boardHole?: string; parts: string[]; pin: string;
-    /** For a pin on a gear: how many holes from the gear's axle. */
-    holesFromAxle?: number;
+    /** For a pin on a gear: how many holes from the gear's axle. For one in the middle of the coupler: from joint B. */
+    holesAway?: number;
 };
 export type KitGroundV1 =
     | { kind: 'beam'; name: string; holes: number; usedHoles: number[]; spareHoles: number; startMm: Point; endMm: Point }
@@ -264,7 +264,7 @@ export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition): Kit
         boardHole: spec.role === 'ground' && usesBoard ? boardLabel(spec.id) : undefined,
         parts: spec.parts,
         pin: kitPinName(kit, spec.parts.length),
-        ...(spec.holesFromAxle ? { holesFromAxle: spec.holesFromAxle } : {})
+        ...(spec.holesAway ? { holesAway: spec.holesAway } : {})
     }));
 
     build.characterPins = characterPinsOn(frame);

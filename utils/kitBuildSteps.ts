@@ -72,6 +72,10 @@ const fourBarSteps = (build: KitBuildV1, targets: readonly KitStepTarget[]): Ste
         { label: 'Add output link', instruction: `Pin hole ${pinHoles(output).first} of ${counted(output.holes, 'hole beam')} to ${place(d)}.`, partNames: [output.name, d.pin], groundHoles: holesOf(d) },
         { label: 'Join output to coupler', instruction: `Pin hole ${pinHoles(output).last} of the output beam to hole ${pinHoles(coupler).last} of the coupler beam.`, partNames: [c.pin], groundHoles: [] },
         ...attachSteps(c, targets, 'C'),
+        ...targets.filter(target => target.portId === 'E').map(({ name }) => {
+            const { holesAway = 1, pin } = joint('E');
+            return { label: `Attach ${name}`, instruction: `Pin ${name} to hole ${pinHoles(coupler).first + Math.round(holesAway)} of the coupler beam.`, partNames: [pin, name], groundHoles: [] };
+        }),
         ...attachSteps(b, targets, 'C')
     ];
 };
@@ -89,7 +93,7 @@ const gearTrainSteps = (build: KitBuildV1, targets: readonly KitStepTarget[]): S
         ...targets.map(({ portId, name: target }) => {
             const gear = portId === 'B' ? 'drive' : 'output';
             const pin = build.joints.find(joint => joint.id === portId);
-            const holes = pin?.holesFromAxle;
+            const holes = pin?.holesAway;
             const instruction = pin && crank
                 ? `Fix a crank beam on the ${gear} axle. Pin ${target} to it${holes ? `, ${fromAxle(holes)} from the axle` : ''}.`
                 : `${pin ? 'Pin' : 'Attach'} ${target} to the ${gear} gear${holes ? `, ${Math.round(holes * build.pitchMm)} mm from its center` : ''}.`;
@@ -105,7 +109,7 @@ const gearCrankSteps = (build: KitBuildV1, targets: readonly KitStepTarget[]): S
     const link = build.strips[0];
     const joint = (id: string) => build.joints.find(item => item.id === id)!;
     const crank = build.crankPart;
-    const radius = fromAxle(joint('B').holesFromAxle ?? 1);
+    const radius = fromAxle(joint('B').holesAway ?? 1);
     // A crank beam on each crank pin and both links, counted as the parts list counts them.
     const cranks = crank ? build.joints.filter(item => item.parts[0] === crank).map(() => crank) : [];
     return [

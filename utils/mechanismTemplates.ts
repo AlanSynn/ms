@@ -277,21 +277,24 @@ export const MECHANISM_TEMPLATE_LIBRARY: Record<MechanismType, MechanismTemplate
     }
 };
 
+/** Sizes of a four-bar that turns all the way round (`fourBarShapes.ts`). */
 export const FOUNDRY_PRESETS: Record<string, Partial<MechanismConfig> & { label: string; recommendation: string }> = {
     balanced: { label: 'Balanced', recommendation: 'Balanced' },
     compact: {
         label: 'Compact',
         recommendation: 'Compact',
         groundLength: 120,
+        crankLength: 40,
         couplerLength: 120,
         rockerLength: 80
     },
     broad: {
         label: 'Broad sweep',
         recommendation: 'Broad',
-        groundLength: 220,
-        couplerLength: 210,
-        rockerLength: 150
+        groundLength: 240,
+        crankLength: 80,
+        couplerLength: 200,
+        rockerLength: 160
     }
 };
 

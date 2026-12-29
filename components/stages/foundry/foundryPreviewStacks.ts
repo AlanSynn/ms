@@ -78,6 +78,11 @@ export const foundryRenderedLayerZForMechanism = (
       ? gearMeshPlaneZ
       : value,
   );
+  if (type === "4bar") {
+    // Input and output link both lie on the board, and the coupler lies on top of them, as the build steps say.
+    const [input, , output] = layers.flatMap((item, index) => (item.renderKind === "linkage" ? [index] : []));
+    z[output] = z[input];
+  }
   const planetaryLayers = foundryPlanetaryLayerIndexes(type, layers);
   if (planetaryLayers && typeof gearMeshPlaneZ === "number") {
     z[planetaryLayers.ring] = gearMeshPlaneZ;
@@ -96,7 +101,7 @@ export const foundryAssemblyPinPoints = (
 ): Point[] => {
   const compact = (points: Array<Point | undefined>) =>
     points.filter(Boolean) as Point[];
-  if (type === "4bar") return compact([state.p1, state.j1, state.j2, state.p2]);
+  if (type === "4bar") return compact([state.p1, state.j1, state.j2, state.p2, state.aux]);
   if (type === "5bar" || type === "6bar")
     return compact([state.p1, state.j1, state.j2, state.aux, state.p2]);
   if (type === "cam") return compact([state.p1, state.j2]);
@@ -119,7 +124,7 @@ export const foundryAssemblyPinPoints = (
 };
 
 export const foundryAssemblyPinContract = (type: MechanismType) => {
-  if (type === "4bar") return "reference-A-B-C-D-only";
+  if (type === "4bar") return "reference-A-B-C-D-and-the-coupler-hole-in-use";
   if (type === "5bar" || type === "6bar") return "reference-ground-chain-only";
   if (type === "cam") return "cam-axle-and-follower-center-only";
   if (
@@ -331,20 +336,23 @@ export const foundryPinStackPoints = (
     });
   }
 
+  // A four-bar has a fifth pin, E, when a hole of its coupler holds the part.
+  const couplerHole = type === "4bar" && points.length === cleanIndexes.length + 2;
   if (
-    (type === "4bar" || type === "5bar" || type === "6bar") &&
-    points.length === cleanIndexes.length + 1
+    couplerHole ||
+    ((type === "4bar" || type === "5bar" || type === "6bar") &&
+      points.length === cleanIndexes.length + 1)
   ) {
     return points.map((point, index) => {
-      const pinMovingLayerIndexes = [
-        cleanIndexes[index - 1],
-        cleanIndexes[index],
-      ].filter((item): item is number => typeof item === "number");
+      const pinMovingLayerIndexes = (couplerHole && index === points.length - 1
+        ? [cleanIndexes[1]]
+        : [cleanIndexes[index - 1], cleanIndexes[index]]
+      ).filter((item): item is number => typeof item === "number");
       return {
         id: ids[index] ?? `P${index + 1}`,
         point,
         movingLayerIndexes: pinMovingLayerIndexes,
-        spacerLayerIndexes: spacerIndexesForPin(pinMovingLayerIndexes),
+        spacerLayerIndexes: couplerHole && index === points.length - 1 ? [] : spacerIndexesForPin(pinMovingLayerIndexes),
       };
     });
   }

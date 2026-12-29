@@ -1,6 +1,7 @@
-import type { MechanismConfig } from '../types';
+import type { MechanismConfig, Point } from '../types';
 import { SCENE_PX_PER_MM } from './coordinates';
-import { fabricationLinkageSpacesForSceneLength } from './fabricationStackModel';
+import { FABRICATION_LINKAGE_WIDTH_MM } from './fabricationContract';
+import { fabricationLinkageSpacesForSceneLength, linkHoleCount } from './fabricationStackModel';
 import { camProfileSmoothnessWarning, linkageSolver } from './kinematics';
 import { REFERENCE_DEFAULTS } from './mechanismReference';
 
@@ -32,6 +33,37 @@ export const feasibilityLabelForStatus = (status: FabricationFeasibilityStatus) 
     }
 };
 
+const distanceToSegment = (point: Point, a: Point, b: Point) => {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const t = Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / (dx * dx + dy * dy)));
+    return Math.hypot(point.x - a.x - t * dx, point.y - a.y - t * dy);
+};
+const side = (a: Point, b: Point, point: Point) => (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x);
+const segmentDistance = (a: Point, b: Point, c: Point, d: Point) =>
+    side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0
+        ? 0
+        : Math.min(distanceToSegment(a, c, d), distanceToSegment(b, c, d), distanceToSegment(c, a, b), distanceToSegment(d, a, b));
+
+/** A link that lies on the board: its fixed pin, its joint, and how far it reaches past the pin, as a share of that length. */
+export type BoardLink = { pin: Point; joint: Point; past: number };
+const farEnd = ({ pin, joint, past }: BoardLink) => ({ x: pin.x + (pin.x - joint.x) * past, y: pin.y + (pin.y - joint.y) * past });
+
+/** How far apart the middle lines of a four-bar's input and output link are: both links lie on the board. */
+export const boardLinkDistance = (input: BoardLink, output: BoardLink) =>
+    segmentDistance(farEnd(input), input.joint, farEnd(output), output.joint);
+
+/** Whether the input link of a four-bar runs into the output link where the solver puts them. */
+const boardLinksTouch = (mechanism: MechanismConfig) => {
+    if (mechanism.type !== '4bar') return () => false;
+    const past = (sceneLength: number) => {
+        const spaces = fabricationLinkageSpacesForSceneLength(sceneLength, fabricationPitchMmFor(mechanism));
+        return (linkHoleCount(spaces)! - spaces - 1) / spaces;
+    };
+    const [inputPast, outputPast] = [past(mechanism.crankLength), past(mechanism.rockerLength)];
+    return ({ p1, j1, p2, j2 }: ReturnType<ReturnType<typeof linkageSolver>>) =>
+        boardLinkDistance({ pin: p1, joint: j1, past: inputPast }, { pin: p2, joint: j2, past: outputPast }) < FABRICATION_LINKAGE_WIDTH_MM * SCENE_PX_PER_MM;
+};
+
 export const sampleFeasibleRange = (mechanism: MechanismConfig, samples = 96): FabricationFeasibleRange => {
     const profileWarning = mechanism.type === 'cam'
         ? camProfileSmoothnessWarning(mechanism.camProfileSamples)
@@ -42,9 +74,10 @@ export const sampleFeasibleRange = (mechanism: MechanismConfig, samples = 96): F
     const baseSamples = Math.max(1, Math.round(samples));
     const totalSamples = baseSamples * loops;
     const solve = linkageSolver(mechanism);
+    const linksTouch = boardLinksTouch(mechanism);
     for (let i = 0; i <= totalSamples; i++) {
-        const angle = (i / totalSamples) * Math.PI * 2;
-        validSamples[i] = solve(angle).isValid;
+        const state = solve((i / totalSamples) * Math.PI * 2);
+        validSamples[i] = state.isValid && !linksTouch(state);
         if (validSamples[i]) valid++;
     }
     const intervals: Array<{ startDeg: number; endDeg: number }> = [];

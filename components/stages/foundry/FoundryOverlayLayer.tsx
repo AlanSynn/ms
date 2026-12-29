@@ -6,7 +6,7 @@ import { ACTION_COLORS, HINGE_COLORS, PATH_COLORS } from "../../../utils/sceneCo
 import { FOUNDRY_HINGE_HANDLE, nearestFoundryHandle } from "./foundryHandleGesture";
 import { pressTargetRadius } from "../../../runtime/interactions/touchInput";
 
-export type FoundryParamHandleId = "M" | "A" | "B" | "C" | "D";
+export type FoundryParamHandleId = "M" | "A" | "B" | "C" | "D" | "E";
 
 export type FoundryParamHandle = {
   id: FoundryParamHandleId;

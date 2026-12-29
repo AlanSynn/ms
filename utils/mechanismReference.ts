@@ -1,5 +1,6 @@
 import type { MechanismConfig, MechanismType } from '../types';
 import { SCENE_PX_PER_MM } from './coordinates';
+import { holdsPartOnCoupler } from './mechanismBindings';
 import { FABRICATION_DEFAULT_GRID_PITCH_MM, FABRICATION_GEAR_SPECS, FABRICATION_LINKAGE_SPECS, FABRICATION_LONGEST_LINKAGE_CELLS, FABRICATION_SPACER_SPEC, fabricationGearOutputHole, fabricationLinkageCellsForPins, type FabricationGearSpec, type FabricationLinkageSpec } from './fabricationContract';
 
 export type ReferenceSupport = 'fabrication-ready' | 'simulation-only' | 'unsupported';
@@ -70,9 +71,10 @@ export const REFERENCE_DEFAULTS = {
     pitchMm: FABRICATION_DEFAULT_GRID_PITCH_MM,
     holeMm: 4,
     spacerPart: FABRICATION_SPACER_SPEC.label,
+    // The smallest one that turns all the way round with one long and two short links (`fourBarShapes.ts`).
     fourBar: {
         ground: mmToScene(80),
-        input: mmToScene(40),
+        input: mmToScene(20),
         coupler: mmToScene(80),
         output: mmToScene(40)
     },
@@ -696,12 +698,22 @@ export const normalizeGearLinkageToReference = <T extends Partial<MechanismConfi
 
 export const normalizeFourBarToFabrication = <T extends Partial<MechanismConfig>>(mechanism: T): T => {
     const pitchMm = fabricationPitchMmForMechanism(mechanism);
+    const pitch = mmToScene(pitchMm);
+    const couplerLength = nearestLinkLength(mechanism.couplerLength, REFERENCE_DEFAULTS.fourBar.coupler, pitchMm);
+    // A hole between B and C needs two spaces.
+    const held = holdsPartOnCoupler(mechanism)
+        ? {
+            couplerLength: Math.max(2 * pitch, couplerLength),
+            couplerPointDist: Math.max(pitch, Math.min(couplerLength - pitch, Math.round(mechanism.couplerPointDist! / pitch) * pitch))
+        }
+        : { couplerPointDist: 0, couplerPointAngle: 0 };
     return {
         ...mechanism,
         ...groundBetweenHoles(mechanism, pitchMm),
         crankLength: nearestLinkLength(mechanism.crankLength, REFERENCE_DEFAULTS.fourBar.input, pitchMm),
-        couplerLength: nearestLinkLength(mechanism.couplerLength, REFERENCE_DEFAULTS.fourBar.coupler, pitchMm),
+        couplerLength,
         rockerLength: nearestLinkLength(mechanism.rockerLength, REFERENCE_DEFAULTS.fourBar.output, pitchMm),
+        ...held,
         assemblyMode: mechanism.assemblyMode ?? 'open'
     };
 };

@@ -103,7 +103,7 @@ export const buildMechanismGeometryV1 = (
         { key: 'B', label: 'B', role: 'moving-pivot', point: holds(mechanism.crankLength) ? state.j1 : undefined },
         { key: 'C', label: 'C', role: 'moving-pivot', point: holds(mechanism.rockerLength) ? state.j2 : undefined },
         { key: 'D', label: 'D', role: 'fixed-pivot', point: state.p2 },
-        { key: 'E', label: 'E', role: 'moving-pivot', point: named || type === 'gear_linkage' ? undefined : state.aux },
+        { key: 'E', label: 'E', role: 'moving-pivot', point: type === 'gear' || type === 'gear_linkage' ? undefined : state.aux },
         { key: 'OUT', label: 'OUT', role: 'output', point: named ? undefined : state.effector }
     ];
     const points = sourcePoints.flatMap(item => {
@@ -123,7 +123,8 @@ export const buildMechanismGeometryV1 = (
             : type === 'gear_linkage'
                 ? [['B', 'OUT', 'Drive link'], ['C', 'OUT', 'Output link']]
                 : [['A', 'B', 'Input link'], ['B', 'C', 'Coupler'], ['D', 'C', 'Output link']];
-    if (pointByLabel.has('E')) pairSpecs.splice(2, 0, ['C', 'E', 'Auxiliary link']);
+    // On a four-bar E is a hole of the coupler.
+    if (type !== '4bar' && pointByLabel.has('E')) pairSpecs.splice(2, 0, ['C', 'E', 'Auxiliary link']);
     const links: BuildPlanGeometryLinkV1[] = [];
     const outlines: BuildPlanGeometryOutlineV1[] = [];
     pairSpecs.forEach(([fromLabel, toLabel, label], index) => {

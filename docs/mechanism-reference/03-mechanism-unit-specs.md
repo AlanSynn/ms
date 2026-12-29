@@ -35,7 +35,7 @@ Mechanism Foundry and Mechanism Design edit the same `MechanismConfig` fields. A
 
 | Mechanism | Editable in Foundry and Design | Snap / derived fields |
 |---|---|---|
-| `4bar` | input link, coupler link, output link, ground angle/position | each link is pinned in two of its holes, 1 to 8 spaces apart, so L4 also serves 3 spaces; A and D sit in holes of the board, with a kit in one row or column. |
+| `4bar` | input link, coupler link, output link, output hole, ground angle/position | each link is pinned in two of its holes, 1 to 8 spaces apart, so L4 also serves 3 spaces; A and D sit in holes of the board, with a kit in one row or column; the part sits at B, at C or in a hole of the coupler between them. |
 | `gear` | drive gear size, output gear size and hole, zero or more idler gear sizes, ground angle/position | the output is a hole of the output gear, which has to be G3/G5/G7 to move a part because G1 has none; every gear snaps to G1/G3/G5/G7 (`8/24/40/56` teeth); centre distances, gear ratio, and speed ratio derive from the ordered gear list. |
 | `gear_linkage` | drive/output/idler gear sizes, paired linkage size, crank-pin radius, ground angle/position | drive and output gears must be G3/G5/G7 because G1 has no attachment holes; both crank pins snap to a shared real endpoint-gear attachment radius; paired linkages snap to L2/L4/L6/L8. |
 | `cam` | swappable cam profile samples, phase | visible cam edits update `camProfileSamples`; fabrication keeps the axle module, U-channel guide cartridge, and preassembled gravity follower module fixed while swapping only the cam disk. |
@@ -67,6 +67,7 @@ L_g = ground link length AD
 L_i = input crank length AB
 L_c = coupler length BC
 L_o = output rocker length CD
+E = hole of the coupler that holds the part, when it sits between B and C: `couplerPointDist` from B, with `couplerPointAngle` 0
 θ = input angle of AB
 φ = output angle of CD
 ```
@@ -76,10 +77,13 @@ L_o = output rocker length CD
 | Param | Label | Default at p=20mm | Physical snap |
 |---|---|---:|---|
 | `ground_link` | Ground Link | `80 mm` | two holes of the board |
-| `input_link` | Input Link | `40 mm` | two holes of a printed link, 1 to 8 spaces apart |
+| `input_link` | Input Link | `20 mm` | two holes of a printed link, 1 to 8 spaces apart |
 | `coupler_link` | Coupler Link | `80 mm` | two holes of a printed link, 1 to 8 spaces apart |
 | `output_link` | Output Link | `40 mm` | two holes of a printed link, 1 to 8 spaces apart |
 | `input_angle` | Input Angle | `30°` | angle, not a fabricated part |
+
+The input link was 40 mm up to 0.0.24. That four-bar lined up twice in each turn, where it can flip or stick. The recipe and
+the guide SVG below still show it; the parts are the same, and the app writes its steps for the sizes in use.
 
 ### Physical recipe parts
 
@@ -122,8 +126,8 @@ Board coordinate interpretation:
 
 1. `G6` and `G10` are moving joint references; never draw/emit them as board pins.
 2. Board only supplies the ground link `A-D` and the two fixed pivots `A`, `D`.
-3. `S10` separates moving layers. Board-fixed single-link pivots `A` and `D` render as `fastener-end > S10 board-side spacer > linkage > fastener-head`; do not add a second outboard/top spacer there. Floating shared joints `B` and `C` keep the spacer between the two moving link layers.
-4. The displayed valid input-angle range may be less than 360°. If the loop solver has no valid closure for an input angle, do not fake a complete revolution; display only the valid angle interval(s).
+3. `S10` separates moving layers. Board-fixed single-link pivots `A` and `D` render as `fastener-end > S10 board-side spacer > linkage > fastener-head`; do not add a second outboard/top spacer there. Floating shared joints `B` and `C` keep the spacer between the two moving link layers. So input and output link lie side by side on the board, and the coupler lies on top of both. A pin at `E` goes through the coupler and the part, and nothing else.
+4. The displayed valid input-angle range may be less than 360°. If the loop solver has no valid closure for an input angle, do not fake a complete revolution; display only the valid angle interval(s). An angle at which the input link touches the output link is not valid either, because both lie on the board (`utils/fabricationReadiness.ts`).
 5. If a future editor lets users drag joints, the on-screen joint point and the stored parameter must update together: `|AB|`, `|BC|`, `|CD|`, `|AD|` must snap to the same physical length set when physical mode is enabled.
 6. Do not require Grashof full rotation for a physical four-bar. Grashof decides full rotation, not whether the linkage can exist. Non-Grashof four-bars should still be allowed if they have a valid partial motion range.
 7. Fit motion and Recommend offer less than what can exist: the input turns all the way round, coupler and output link never meet at less than 30°, and input and output link never touch (`utils/fourBarShapes.ts`).

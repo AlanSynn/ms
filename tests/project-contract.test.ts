@@ -1670,14 +1670,14 @@ assert.deepEqual(
     // The sample is a four-bar of 6, 2, 6 and 4 spaces: the one before it was a parallelogram, which cannot be built
     // reliably. Of the same sample, the code before that change gives the same values here, except for two on purpose:
     // the build steps name the holes that the screen shows, and the output of a gear train sits in a hole of its gear.
-    project: '75ac4be64e1f533139e032854de3cb199f286749f5c96c0917d735c0856348bf',
-    lesson: 'dc595b9553a47e816fea7b9b2d841f67af8eaacf0e39b67caacafb1b3e3dee59',
-    mechanismSnapshot: '9645d74610eab3fe0ba26f5375afd9367db3cce33288b8b3cd31c295e1f70ec4',
-    allMechanismSnapshots: 'a9c67abb1cec2bab03d8ac422eccb8f5da0a0c31241cc2b5fdc3b6f19273c9ed',
+    project: 'e3aaca2f48a92af1986e7dd216198faf2674138605f02940cfa70aab3108d1f0',
+    lesson: 'dd1e902fe39e939de0ada343211b1ec83ffec45bf3e2afb7f65f3d07c221de7c',
+    mechanismSnapshot: '024eba3a8cb7ed68b14866b05a97f1c601eab5a224edf4045128d386f90c0d40',
+    allMechanismSnapshots: '15644de740485c5ae563c78928924e5d164e2d1c31e46e3297df16dd7928ebc6',
     sceneProjection: '0451da6a39d835405ad46e0367986d88a009a50e670c3c3dabe43d4573600d8f',
     svg: 'f5b1ae57c92838387c89fcf9e8652cb8ffd8d3f59352d5469b3c8ecab9b27020',
     dxf: '90958ff9cd3cd60a1920043b8f91ea9c6602ee6965b583f3ad6dade3fc5923f0',
-    fabricationRecipes: '624ef71da503f6b233393a6283aa3d23b5a9b06022115654010ef23a6f643939',
+    fabricationRecipes: '5938be12fa48ff090308429113372ea99c76cb95c273f9f51f4917b9873e6fc5',
     foundryRenderPlans: '089b7d2e9163cc070923923f9e1e56382ab7c1d14aa8157a8c85eebc801d72c6',
     stacks: '56b797c659cdb568281fca6034cd9f4360766302039f325b0c9d73ced144987f'
   },
@@ -3397,7 +3397,7 @@ assert(sampleFeasibleRange(foundryFitContract).percentValid >= 0.98, '4bar path 
 assert.equal(foundryFitContract.fabricationMetadata?.pathFit?.status, 'fit', 'the waving path has a four-bar that can be built and follows it');
 assert(Array.isArray(foundryFitContract.generatedPath) && foundryFitContract.generatedPath.length > 8, 'a four-bar fit stores the line that its output draws');
 assert.deepEqual(foundryFitContract.warnings, [], 'a four-bar that follows its path has no warning');
-assert(['B', 'C'].includes(foundryFitContract.fabricationMetadata?.pathFit?.outputTraceId ?? ''), 'a four-bar fit names the joint that follows the path');
+assert(['B', 'C', 'E'].includes(foundryFitContract.fabricationMetadata?.pathFit?.outputTraceId ?? ''), 'a four-bar fit names the joint or the coupler hole that follows the path');
 
 const exactFourBarSeed = {
   ...createDefaultMechanism('4bar', 'exact-fit-contract'),
@@ -3806,8 +3806,6 @@ assert(mechanismRecommendationsText.includes('mechanismBuildBlockers(project, me
 assert(!mechanismRecommendationsText.includes('fitMechanismGeneratedPathToPath') && !designFoundryPreviewText.includes('fitMechanismGeneratedPathToPath') && !appText.includes('fitMechanismGeneratedPathToPath'), 'mechanism recommendations must not center-shift physical templates away from hole-snapped anchors');
 assert(mechanismRecommendationsText.includes('normalizeGearMeshMechanism(') && mechanismRecommendationsText.includes('normalizeMechanismToReference(mechanism)'), 'mechanism recommendations take only the sizes of the printed parts');
 assert(projectText.includes('normalizeMechanismToFabricationSet({') && projectText.includes('const reconcileMechanismTargets'), 'ProjectState reducers centrally normalize saved mechanisms to fabrication-ready reference sets');
-assert(!appText.includes('A-D-ground-links-coplanar'), '4bar previews no longer collapse ground/output links into one impossible z plane');
-assert(foundry3dText.includes('fabrication-stack-separated'), '4bar previews keep fabrication stack-separated z order in Foundry and Design');
 assert(mechanismLinkagePreviewText.includes('FABRICATION_LINKAGE_WIDTH_MM * SCENE_PX_PER_MM') && mechanismLinkagePreviewText.includes('FABRICATION_HOLE_RADIUS_MM * SCENE_PX_PER_MM'), 'Foundry 2D mechanism plates use centralized fabrication linkage and hole dimensions');
 assert(mechanismLinkagePreviewText.includes('fabricationRingGearPathD'), '2D Foundry planetary preview uses shared ring gear geometry');
 assert(foundry3dText.includes('fabricationRingGearProfileForPitchRadius'), '3D Foundry ring uses shared fabrication ring gear geometry');

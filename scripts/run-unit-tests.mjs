@@ -34,6 +34,7 @@ const UNIT_TEST_FILES = [
   'classroom-persistence.test.ts',
   'closest-fit-fallback.test.ts',
   'cloudflare-site.test.ts',
+  'coupler-hole.test.ts',
   'fabrication-validation.test.ts',
   'feature-search.test.ts',
   'feedback-worker.test.ts',

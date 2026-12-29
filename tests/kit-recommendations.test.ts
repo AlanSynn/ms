@@ -51,14 +51,14 @@ assert.deepEqual(cards(recommend(withKit(waving.project, DAZZLINKS), waving.path
 assert.deepEqual(cards(recommend(withKit(walking.project, LEGO_TECHNIC), walking.pathId)), [['4bar', 99, 'kit']]);
 assert.deepEqual(cards(recommend(withKit(walking.project, DAZZLINKS), walking.pathId)), [['4bar', 94, 'kit']]);
 
-// A small round path suits a crank and gears alike. LEGO has the gears. DazzLinks has none: with printing the gear card
-// says Printed gears; without, only the four-bar is left, with one line.
+// A small round path suits a hand on a coupler and one on a gear. LEGO has the gears. DazzLinks has none: with printing the
+// gear card says Printed gears; without, only the four-bar is left, with one line.
 const spin = lessonPath('spin-gears');
-assert.deepEqual(cards(recommend(spin.project, spin.pathId)), [['4bar', 88, 'motioncraft'], ['gear', 88, 'motioncraft']]);
-assert.deepEqual(cards(recommend(withKit(spin.project, LEGO_TECHNIC), spin.pathId)), [['4bar', 88, 'kit'], ['gear', 88, 'kit']]);
-assert.deepEqual(cards(recommend(withKit(spin.project, DAZZLINKS), spin.pathId)), [['4bar', 88, 'kit'], ['gear', 88, 'hybrid']]);
+assert.deepEqual(cards(recommend(spin.project, spin.pathId)), [['4bar', 93, 'motioncraft'], ['gear', 88, 'motioncraft']]);
+assert.deepEqual(cards(recommend(withKit(spin.project, LEGO_TECHNIC), spin.pathId)), [['4bar', 93, 'kit'], ['gear', 88, 'kit']]);
+assert.deepEqual(cards(recommend(withKit(spin.project, DAZZLINKS), spin.pathId)), [['4bar', 93, 'kit'], ['gear', 88, 'hybrid']]);
 const spinNoPrinting = recommend(withKit(spin.project, DAZZLINKS_NO_PRINTING), spin.pathId);
-assert.deepEqual(cards(spinNoPrinting), [['4bar', 88, 'kit']]);
+assert.deepEqual(cards(spinNoPrinting), [['4bar', 93, 'kit']]);
 assert.equal(spinNoPrinting.kitNotice, 'No gears in DazzLinks beams');
 
 // Kit parts come first, then printed gears; path score orders cards within each group.
@@ -84,6 +84,10 @@ assert.deepEqual(kitLines(withKit(createLessonProject('head-bob'), LEGO_TECHNIC)
 const twoPartPins: KitDefinition = { ...LEGO_TECHNIC, joint: { ...LEGO_TECHNIC.joint, partsPerPin: 2 } };
 assert.deepEqual(kitLines(withKit(createLessonProject('waving-arm'), twoPartPins)), ['mech-1: Fix: 3 parts on one pin; pins hold 2']);
 assert.deepEqual(kitLines(withKit(createLessonProject('waving-arm'), LEGO_TECHNIC)), [], 'the waving-arm lesson builds with LEGO');
+// Pins that hold only two parts leave the hand a hole of its own on the coupler.
+const twoParts = fitMechanismToTargetPath(withKit(waving.project, twoPartPins), createLessonProject('waving-arm').mechanisms[0], waving.pathId);
+assert.deepEqual([twoParts.fabricationMetadata?.pathFit?.status, twoParts.fabricationMetadata?.pathFit?.outputTraceId], ['fit', 'E']);
+assert.deepEqual(kitLines(withKit({ ...waving.project, mechanisms: [twoParts] }, twoPartPins)), []);
 
 // One mechanism per kit build: the project is blocked, new cards are withheld with that line, and path fits are not.
 const lesson = createLessonProject('waving-arm');

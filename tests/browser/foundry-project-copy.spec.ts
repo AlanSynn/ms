@@ -61,3 +61,41 @@ for (const guide of ['spin-gears', 'waving-arm', 'walking-leg']) {
     await bothShow(page, last, 'after a change in each');
   });
 }
+
+test('the hand goes into a hole of the middle link, and every step names the same one', async ({ page }) => {
+  await page.goto(`${APP_PATH}?lesson=waving-arm`);
+  await dismissStartupAnnouncement(page);
+  const outputHole = (step: Step) => page.locator(`.editor-stage-frame[data-stage="${step}"]`).getByLabel('Output hole');
+  const isIn = (step: Step, hole: string) => expect(outputHole(step).locator('option:checked'), step).toHaveText(hole);
+  const middleOf = async (id: string) => {
+    const box = (await page.getByTestId(`foundry-param-handle-${id}`).boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+
+  // Point goes on hole by hole, from joint C to joint B and along the link.
+  await open(page, 'foundry');
+  await isIn('foundry', 'Hole 9 (C)');
+  await expect(page.getByTestId('foundry-param-handle-E')).toHaveCount(0);
+  for (const hole of ['Hole 1 (B)', 'Hole 2', 'Hole 3']) {
+    await page.getByTestId('foundry-cycle-output-trace').click();
+    await isIn('foundry', hole);
+  }
+  // The hole can be dragged along the link: from two spaces to four, half way to C.
+  const [from, b, c] = [await middleOf('E'), await middleOf('B'), await middleOf('C')];
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move((b.x + c.x) / 2, (b.y + c.y) / 2, { steps: 6 });
+  await page.mouse.up();
+  await isIn('foundry', 'Hole 5');
+
+  await open(page, 'design');
+  await isIn('design', 'Hole 5');
+  await outputHole('design').selectOption({ label: 'Hole 6' });
+  await isIn('design', 'Hole 6');
+  await page.keyboard.press('ControlOrMeta+z');
+  await isIn('design', 'Hole 5');
+
+  await page.getByTestId('workflow-stage-assembly').click();
+  await page.getByTestId('assembly-step-list').getByRole('button', { name: /Attach Right hand/ }).click();
+  await expect(page.locator('.editor-stage-frame[data-stage="assembly"]')).toContainText('Attach Right hand to hole 5 of the coupler.');
+});

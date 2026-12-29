@@ -66,6 +66,7 @@ export const scheduleFoundryInspectorControls = (
 export const FoundryInspectorPanel = ({
   foundry,
   physicalKit,
+  outputPortId,
   libraryLabel,
   classroomAssessmentKey,
   classroomSensemaking,
@@ -83,6 +84,7 @@ export const FoundryInspectorPanel = ({
 }: {
   foundry: MechanismConfig;
   physicalKit: PhysicalKitSettings;
+  outputPortId?: string;
   libraryLabel: string;
   classroomAssessmentKey: string;
   classroomSensemaking: FoundrySensemaking;
@@ -244,6 +246,7 @@ export const FoundryInspectorPanel = ({
       <MechanismParametricEditor
         mechanism={foundry}
         physicalKit={physicalKit}
+        outputPortId={outputPortId}
         onChange={onUpdateParams}
         testId="foundry-parametric-editor"
       />
@@ -276,18 +279,20 @@ export const FoundryInspectorPanel = ({
               </option>
             ))}
           </select>
-          <select
-            aria-label="Foundry preset"
-            className="field"
-            value={foundry.presetId ?? "balanced"}
-            onChange={(event) => onSetPreset(event.target.value)}
-          >
-            {Object.entries(FOUNDRY_PRESETS).map(([id, preset]) => (
-              <option key={id} value={id}>
-                {preset.label}
-              </option>
-            ))}
-          </select>
+          {foundry.type === "4bar" && (
+            <select
+              aria-label="Foundry preset"
+              className="field"
+              value={foundry.presetId ?? "balanced"}
+              onChange={(event) => onSetPreset(event.target.value)}
+            >
+              {Object.entries(FOUNDRY_PRESETS).map(([id, preset]) => (
+                <option key={id} value={id}>
+                  {preset.label}
+                </option>
+              ))}
+            </select>
+          )}
           {mechanismParams(foundry.type, physicalKit).map((param) => (
             <React.Fragment key={String(param.key)}>
               <MiniNumber

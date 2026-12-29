@@ -17,13 +17,8 @@ import type {
   FoundryParamHandle,
   FoundryParamHandleId,
 } from "./FoundryOverlayLayer";
-import {
-  foundryAssemblyPinPoints,
-  foundryPinStackPoints,
-  foundryPinStacks,
-  foundryRenderedLayerZForMechanism,
-  isMovingRenderKind,
-} from "./foundryPreviewStacks";
+import { fittedGearTrainCenters } from "./foundryPreviewGeometry";
+import { foundryStackLayout, foundryStackPinPoints } from "./foundryPreviewStacks";
 import {
   EditorStageFrame,
   canvasPane,
@@ -43,6 +38,7 @@ import type {
 } from "../../../types";
 import {
   calculateLinkage,
+  gearTrainPitchRadii,
   generateCurvePoints,
   generateMechanismPointTraces,
   mechanismTraceDefinitionsForState,
@@ -54,7 +50,6 @@ import {
 } from "../../../utils/foundryPlayback";
 import { buildFoundryPhysicsOverlay, foundryPhysicalPlayhead } from "../../../utils/physicsSession";
 import {
-  FABRICATION_RENDER_LAYER_Z_STEP,
   feasibilityStatusForRange,
   fabricationRenderPlanForMechanism,
   gearOutputFix,
@@ -64,6 +59,7 @@ import {
 import {
   boardToScene,
   bodyPartPivotScene,
+  SCENE_PX_PER_MM,
   sceneToBoard,
 } from "../../../utils/coordinates";
 import {
@@ -119,7 +115,8 @@ import { createMechanismFitWorkerClient } from "../../../runtime/fitting/mechani
 import { NO_CONNECTION } from "../../../runtime/siteAnswers";
 import { highResolutionSessionController } from "../../../runtime/render/adaptiveHighResolutionController";
 import { createTransientValueController } from "../../../runtime/render/transientValueController";
-import { compatibleMechanismsForBinding } from "../../../utils/mechanismBindings";
+import { compatibleMechanismsForBinding, fourBarWithPartOnCoupler, holdsPartOnCoupler } from "../../../utils/mechanismBindings";
+import { couplerHoleOf } from "../../../utils/mechanismInspectorAnalysis";
 
 const traceDistanceToGeneratedPath = (
   trace: { points: Point[] },
@@ -568,90 +565,31 @@ export const MechanismFoundry = ({
       ),
     [gestureFoundry, landedFoundry],
   );
-  const foundryTopLayer = foundryRenderPlan.layers.at(-1);
-  const foundryStackLayerZ = useMemo(
-    () =>
-      foundryRenderPlan.layers.map(
-        (item) =>
-          item.z +
-          (foundryExplode / 100) *
-            item.stackIndex *
-            FABRICATION_RENDER_LAYER_Z_STEP *
-            1.5,
-      ),
-    [foundryExplode, foundryRenderPlan.layers],
-  );
-  const foundryRenderedLayerZ = useMemo(
-    () =>
-      foundryRenderedLayerZForMechanism(
-        landedFoundry.type,
-        foundryRenderPlan.layers,
-        foundryStackLayerZ,
-      ),
-    [foundryRenderPlan.layers, foundryStackLayerZ, landedFoundry.type],
-  );
-  const foundryMovingLayerIndexes = useMemo(
-    () =>
-      foundryRenderPlan.layers.flatMap((item, index) =>
-        isMovingRenderKind(item.renderKind) ? [index] : [],
-      ),
-    [foundryRenderPlan.layers],
-  );
-  const foundrySpacerLayerIndexes = useMemo(
-    () =>
-      foundryRenderPlan.layers.flatMap((item, index) =>
-        item.role === "spacer" ? [index] : [],
-      ),
-    [foundryRenderPlan.layers],
-  );
-  const foundryOverlayPinStacks = useMemo(
-    () =>
-      foundryPinStacks(
-        foundryPinStackPoints(
-          landedFoundry.type,
-          foundryAssemblyPinPoints(
-            landedFoundry.type,
-            selectedSimulation.state,
-          ),
-          foundryMovingLayerIndexes,
-          foundrySpacerLayerIndexes,
-        ),
-        foundryRenderedLayerZ,
-      ),
-    [
-      foundryMovingLayerIndexes,
-      foundryRenderedLayerZ,
-      foundrySpacerLayerIndexes,
+  /** The stack as the 3D view draws it. The marks sit on its pins, and the drawn path lies where the joints draw their lines. */
+  const foundryStack = useMemo(() => {
+    const { p1, p2 } = selectedSimulation.state;
+    const gearCenters = landedFoundry.type === "gear" || landedFoundry.type === "gear_linkage"
+      ? fittedGearTrainCenters(gearTrainPitchRadii(landedFoundry), p1, p2)
+      : [];
+    return foundryStackLayout(
       landedFoundry.type,
-      selectedSimulation.state,
-    ],
-  );
-  const foundryOverlayPinStackById = useMemo(
-    () => new Map(foundryOverlayPinStacks.map((pin) => [pin.id, pin])),
-    [foundryOverlayPinStacks],
-  );
-  const foundryOverlayZ =
-    (foundryTopLayer?.z ?? 0.22) +
-    (foundryTopLayer
-      ? (foundryExplode / 100) *
-        foundryTopLayer.stackIndex *
-        FABRICATION_RENDER_LAYER_Z_STEP *
-        1.5
-      : 0) +
-    0.18;
-  /** The height of the lines that the joints draw (`foundryStackLayout`). The drawn path lies there too, so both meet in every view. */
-  const foundryPathZ = Math.max(foundryOverlayZ, ...foundryOverlayPinStacks.map(({ topZ }) => topZ)) + 0.08;
+      foundryRenderPlan.layers,
+      foundryExplode / 100,
+      foundryStackPinPoints(landedFoundry.type, selectedSimulation.state, gearCenters),
+    );
+  }, [foundryExplode, foundryRenderPlan.layers, landedFoundry, selectedSimulation.state]);
+  const foundryPathZ = foundryStack.topZ + 0.08;
   const foundryOverlayZForHandle = (handleId?: string) => {
-    const pin = foundryOverlayPinStackById.get(handleId === "M" ? "A" : (handleId ?? ""));
+    const pin = foundryStack.pins.find(({ id }) => id === (handleId === "M" ? "A" : handleId));
     if (landedFoundry.type === "4bar" && (handleId === "A" || handleId === "D"))
-      return pin?.bottomZ ?? foundryOverlayZ;
-    return pin?.topZ ?? foundryOverlayZ;
+      return pin?.bottomZ ?? foundryPathZ;
+    return pin?.topZ ?? foundryPathZ;
   };
   const projectOverlay = useMemo(
     () => foundryOverlayProjector(foundryCamera, foundryProjectionSize),
     [foundryCamera, foundryProjectionSize],
   );
-  const foundryHandlesAt = ({ p1, j1, j2, p2 }: MechanismPreviewSimulation["state"]): FoundryParamHandle[] => {
+  const foundryHandlesAt = ({ p1, j1, j2, p2, aux }: MechanismPreviewSimulation["state"]): FoundryParamHandle[] => {
     const joints: Array<Omit<FoundryParamHandle, "z" | "screen"> & { point: Point }> = [
       { id: "M", label: "Move", draggable: true, point: p1 },
     ];
@@ -661,6 +599,7 @@ export const MechanismFoundry = ({
         { id: "B", label: "B crank", draggable: true, point: j1 },
         { id: "C", label: "C output", draggable: true, point: j2 },
         { id: "D", label: "D ground", draggable: true, point: p2 },
+        ...(aux ? [{ id: "E" as const, label: "E coupler hole", draggable: true, point: aux }] : []),
       );
     return joints.map(({ point, ...handle }) => {
       const z = foundryOverlayZForHandle(handle.id);
@@ -669,7 +608,7 @@ export const MechanismFoundry = ({
   };
   /** Where the marks above the 3D picture are at one moment of the turn. */
   const overlayFrameAt = ({ simulation, playbackPhaseRad }: FoundryPlaybackFrame): FoundryOverlayFrame => {
-    const onOverlay = (point: Point | undefined) => point && projectOverlay(point, foundryOverlayZ);
+    const onOverlay = (point: Point | undefined) => point && projectOverlay(point, foundryPathZ);
     const marks = {
       handles: foundryHandlesAt(simulation.state),
       playhead: onOverlay(foundryPhysicalPlayhead(landedFoundry, simulation).point),
@@ -682,7 +621,7 @@ export const MechanismFoundry = ({
       project.settings,
     );
     const arrow = (from: Point | undefined, to: Point | undefined) =>
-      from && to ? { from: projectOverlay(from, foundryOverlayZ), to: projectOverlay(to, foundryOverlayZ) } : undefined;
+      from && to ? { from: projectOverlay(from, foundryPathZ), to: projectOverlay(to, foundryPathZ) } : undefined;
     return {
       ...marks,
       push: arrow(physics.playhead, physics.forceTip),
@@ -720,6 +659,13 @@ export const MechanismFoundry = ({
     }
   }, [reuseMechanismId, reusableMechanisms]);
   const cycleOutputTrace = () => {
+    if (foundry.type === "4bar") {
+      const pitch = project.settings.physicalKit.gridPitchMm * SCENE_PX_PER_MM;
+      const hole = couplerHoleOf(foundry, project.settings.physicalKit, primaryOutputTrace?.id);
+      movePartOnCoupler(hole * pitch >= foundry.couplerLength ? 0 : (hole + 1) * pitch);
+      setShowPathPreview(true);
+      return;
+    }
     if (rawFoundryPointTraces.length < 2) return;
     const currentIndex = Math.max(
       0,
@@ -966,8 +912,15 @@ export const MechanismFoundry = ({
     }
     setFoundryDraft(refreshEditedFoundryMechanism({ ...foundry, [key]: value }));
   };
+  /** Puts the part of a four-bar in the hole of the coupler this far from joint B. */
+  const movePartOnCoupler = (distance: number) => {
+    const moved = fourBarWithPartOnCoupler(foundry, distance);
+    setSelectedOutputTraceId(holdsPartOnCoupler(moved) ? "E" : distance > 0 ? "C" : "B");
+    setFoundryDraft(refreshEditedFoundryMechanism(moved));
+  };
   const updateFoundryParams = (updates: Partial<MechanismConfig>) => {
-    setFoundryDraft(refreshEditedFoundryMechanism({ ...foundry, ...updates }));
+    if (foundry.type === "4bar" && updates.couplerPointDist !== undefined) movePartOnCoupler(updates.couplerPointDist);
+    else setFoundryDraft(refreshEditedFoundryMechanism({ ...foundry, ...updates }));
   };
   const foundryPointFromOverlayEvent = (
     event: React.PointerEvent<SVGCircleElement>,
@@ -1438,6 +1391,7 @@ export const MechanismFoundry = ({
           <FoundryInspectorPanel
             foundry={foundry}
             physicalKit={project.settings.physicalKit}
+            outputPortId={primaryOutputTrace?.id}
             libraryLabel={library.label}
             classroomAssessmentKey={project.settings.classroomAssessmentKey}
             classroomSensemaking={classroomSensemaking}

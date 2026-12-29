@@ -20,7 +20,7 @@ import {
     type KitSupport
 } from './kitDefinition';
 import type { KitStepTarget } from './kitBuildSteps';
-import { resolvedMechanismOutputBindings } from './mechanismBindings';
+import { holdsPartOnCoupler, resolvedMechanismOutputBindings } from './mechanismBindings';
 import { normalizeMechanismToFabricationSet } from './mechanismReference';
 import { MECHANISM_TEMPLATE_LIBRARY } from './mechanismTemplates';
 import { kitPrintedGearFits, kitPrintedGearHoldsAxle, kitPrintedGearShape } from './kitPrintedGears';
@@ -71,6 +71,8 @@ export type DesignModel = {
     gears: DesignGear[];
     /** The pins that sit on a gear, by the joint they make, and how many holes each is from the gear's axle. */
     gearPins: DesignGearPin[];
+    /** For a four-bar with its part between the joints of the coupler: how many holes that is from joint B. */
+    couplerHole?: number;
     /** Where the mechanism as it moves is not the one MotionCraft builds: a four-bar moves with its lengths as typed. */
     blockers: string[];
 };
@@ -116,6 +118,7 @@ export const designModel = (mechanism: MechanismConfig, designPitchMm: number): 
             ],
             gears: [],
             gearPins: [],
+            couplerHole: holdsPartOnCoupler(built) ? cells(built.couplerPointDist) : undefined,
             blockers: [
                 ...(['crankLength', 'couplerLength', 'rockerLength'] as const).every(asBuilt) ? [] : [kitWholeHolesFix],
                 ...asBuilt('groundLength') ? [] : [kitGroundSpacingFix]
@@ -256,7 +259,7 @@ const resolveGears = (kit: KitDefinition, model: DesignModel, pins: DesignGearPi
     return printedGears(kit, model, pins, blockers);
 };
 
-type JointSpec = { id: string; label: string; role: KitJointRole; point?: Point; parts: string[]; holesFromAxle?: number };
+type JointSpec = { id: string; label: string; role: KitJointRole; point?: Point; parts: string[]; holesAway?: number };
 
 type KitDesignCheck = {
     usesBoard: boolean;
@@ -317,6 +320,7 @@ export const checkDesign = (
             return [
                 { id: 'A', label: 'Input pivot', role: 'ground', point: model.fixed[0].point, parts: [ground, 'Input beam', ...targetsAt('A')] },
                 { id: 'B', label: 'Input joint', role: 'moving', point: pointOf('B'), parts: ['Input beam', 'Coupler beam', ...targetsAt('B')] },
+                ...(targetsAt('E').length ? [{ id: 'E', label: 'Coupler hole', role: 'moving' as const, point: pointOf('E'), parts: ['Coupler beam', ...targetsAt('E')], holesAway: model.couplerHole }] : []),
                 { id: 'C', label: 'Output joint', role: 'moving', point: pointOf('C'), parts: ['Coupler beam', 'Output beam', ...targetsAt('C')] },
                 { id: 'D', label: 'Output pivot', role: 'ground', point: model.fixed[1].point, parts: [ground, 'Output beam', ...targetsAt('D')] }
             ];
@@ -334,7 +338,7 @@ export const checkDesign = (
             return kitUnhandled(type, 'kit mechanism type');
         }
     };
-    const joints = jointsOf(model.type).map(joint => ({ ...joint, holesFromAxle: gearPins.find(pin => pin.jointId === joint.id)?.radiusHoles }));
+    const joints = jointsOf(model.type).map(joint => ({ holesAway: gearPins.find(pin => pin.jointId === joint.id)?.radiusHoles, ...joint }));
     joints.forEach(spec => { if (spec.parts.length > kit.joint.partsPerPin) blockers.push(kitPinFix(spec.parts.length, kit.joint.partsPerPin)); });
     return { usesBoard, frame, strips, printed, crankPart, joints, blockers: [...new Set(blockers)] };
 };
