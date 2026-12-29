@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import { PDFDocument } from 'pdf-lib';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 
+import { KitLayoutView } from '../components/stages/blueprint/KitLayoutView';
 import { createPaintedBlueprintPackage } from '../runtime/blueprint/blueprintPaintedPackage';
-import type { Point } from '../types';
-import { createBuildPlanV1 } from '../utils/buildPlan';
+import type { MechanismConfig, MechanismType, Point } from '../types';
+import { createBuildPlanV1, type BuildPlanV1 } from '../utils/buildPlan';
+import { SCENE_PX_PER_MM } from '../utils/coordinates';
 import { DAZZLINKS_BEAMS, LEGO_TECHNIC, MOTIONCRAFT_PARTS } from '../utils/kitCatalog';
 import type { KitDefinition } from '../utils/kitDefinition';
 import { kitLayoutForPlan } from '../utils/kitLayout';
@@ -22,7 +26,7 @@ import {
 } from '../utils/kitSheetPdf';
 import { createFabricationPackage } from '../utils/fabrication';
 import { pdfBytes } from '../utils/pdfDownload';
-import { applyProjectAction, createLessonProject } from '../utils/project';
+import { applyProjectAction, createDefaultMechanism, createLessonProject } from '../utils/project';
 import { LETTER_PDF_PAGE, PDF_POINTS_PER_MM, circlePath, num, pdfText } from '../utils/simplePdf';
 
 // Measured stand-ins: the DazzLinks preset stays unmeasured until a ruler check.
@@ -31,7 +35,7 @@ const DAZZLINKS: KitDefinition = {
     holes: { made: 'ready', pitchMm: 25.4, strips: [5, 11] },
     joint: { ...DAZZLINKS_BEAMS.joint, widthMm: 6.35 }
 };
-const planFor = (lesson: 'waving-arm' | 'spin-gears' | 'head-bob', kit: KitDefinition) =>
+const planFor = (lesson: 'waving-arm' | 'walking-leg' | 'spin-gears' | 'head-bob', kit: KitDefinition) =>
     createBuildPlanV1(applyProjectAction(createLessonProject(lesson), { type: 'set_build_kit', kit }));
 const close = (actual: number, expected: number, message: string) =>
     assert(Math.abs(actual - expected) < 1e-3, `${message}: ${actual} != ${expected}`);
@@ -47,15 +51,8 @@ assert.equal(layout.beam.holes.length, 15);
 assert.deepEqual(layout.beam.holes.filter(hole => hole.used).map(hole => hole.number), [4, 12], 'the pivots use holes 4 and 12');
 layout.beam.holes.slice(1).forEach((hole, index) => close(distance(hole, layout.beam!.holes[index]), 8, `hole ${hole.number} spacing`));
 close(layout.beam.lengthMm, 14 * 8 + 8, 'the strip reaches half a hole spacing past its end holes');
-assert.deepEqual(layout.characterPins.map(pin => [pin.partName, pin.groundHole]), [['Torso', 8], ['Torso', 11]]);
-for (const pin of layout.characterPins) {
-    const hole = layout.beam.holes[(pin.groundHole ?? 0) - 1];
-    close(distance(pin, hole), 0, `${pin.id} sits on its beam hole`);
-}
-const motion = lego.motions.find(item => item.id === layout.paths[0]?.id);
-assert(motion, 'the path drawn is the plan motion of the built mechanism');
-close(layout.paths[0].pointsMm[5].x, motion.pointsMm[5].x * 0.4, 'path x at kit scale');
-close(layout.paths[0].pointsMm[5].y, motion.pointsMm[5].y * 0.4, 'path y at kit scale');
+assert.deepEqual(layout.characterPins.map(pin => [pin.partName, pin.groundHole]), [['Torso', 5], ['Torso', 8]]);
+assert(lego.motions.some(item => item.id === layout.paths[0]?.id), 'the path drawn is the plan motion of the built mechanism');
 const { frame } = layout;
 const inFrame = (point: Point, reach = 0) => point.x - reach >= frame.xMm && point.x + reach <= frame.xMm + frame.widthMm
     && point.y - reach >= frame.yMm && point.y + reach <= frame.yMm + frame.heightMm;
@@ -72,6 +69,89 @@ assert(layout.paths.every(path => path.pointsMm.every(point => inFrame(point))),
 const spin = kitLayoutForPlan(planFor('spin-gears', LEGO_TECHNIC));
 assert.equal(spin?.gears.length, 2, 'spin gears draws its two gears');
 assert(spin.gears.every(gear => gear.xMm - gear.pitchRadiusMm >= spin.frame.xMm && gear.xMm + gear.pitchRadiusMm <= spin.frame.xMm + spin.frame.widthMm), 'the frame holds the gears');
+
+// The sheet shows the design from the front, as every other picture of it does: what lies above and to the right of something in
+// the scene lies above and to the right of it on the screen and on paper. Read back from the two drawings, for each mechanism
+// that students can choose. In all of them the ground and the path climb to the right.
+const points = (matches: Iterable<RegExpMatchArray>) => [...matches].map(({ groups }): Point => ({ x: Number(groups?.x), y: Number(groups?.y) }));
+/** The fixed pivots or gear centers in their order, then the points of the path. */
+const drawnOnScreen = (plan: BuildPlanV1) => {
+    const markup = renderToStaticMarkup(createElement(KitLayoutView, { plan }));
+    const path = /data-path=[^>]+><poly\w+ points="([^"]+)"/.exec(markup)?.[1] ?? '';
+    return [
+        ...points(markup.matchAll(/data-(?:pivot|gear)="[^"]+"(?:><circle)? cx="(?<x>[^"]+)" cy="(?<y>[^"]+)"/g)),
+        ...points(path.matchAll(/(?<x>\S+),(?<y>\S+)/g))
+    ];
+};
+const drawnOnPaper = (plan: BuildPlanV1) => {
+    const page = makeKitSheetPdf(plan) ?? '';
+    const path = /RG 1\.2 w 1 j (.+) S 0 j/.exec(page)?.[1] ?? '';
+    return [
+        // A circle starts at its right end, level with its center, and its first curve ends right above the center.
+        ...points(page.matchAll(/(?: rg \S+ \S+ \S+ RG 0\.8 w|\[3 2\] 0 d) \S+ (?<y>\S+) m \S+ \S+ \S+ \S+ (?<x>\S+) \S+ c/g)),
+        ...points(path.matchAll(/(?<x>\S+) (?<y>\S+) [ml]/g))
+    ];
+};
+const climbing = {
+    '4bar': { groundLength: 400, crankLength: 80, couplerLength: 320, rockerLength: 240 },
+    gear: { groundLength: 200, crankLength: 60, rockerLength: 20, gearTrainRadii: [60, 60, 20] },
+    gear_linkage: { groundLength: 200 }
+} satisfies Partial<Record<MechanismType, Partial<MechanismConfig>>>;
+const climbingPlan = (type: keyof typeof climbing, path: Point[]) => {
+    const lesson = createLessonProject('waving-arm');
+    const { id, targetPartId, targetPathId, targetAnchorJointId, outputs } = lesson.mechanisms[0];
+    return createBuildPlanV1(applyProjectAction({
+        ...lesson,
+        mechanisms: [{
+            ...createDefaultMechanism(type, id), targetPartId, targetPathId, targetAnchorJointId, outputs, ...climbing[type],
+            anchorX: -160, anchorY: -120, groundAngle: Math.atan2(3, 4) * 180 / Math.PI
+        }],
+        paths: { ...lesson.paths, [targetPathId!]: { ...lesson.paths[targetPathId!], points: path, closed: false } }
+    }, { type: 'set_build_kit', kit: LEGO_TECHNIC }));
+};
+for (const type of Object.keys(climbing) as Array<keyof typeof climbing>) {
+    const path = [{ x: 20, y: -80 }, { x: 50, y: 30 }, { x: 140, y: 60 }];
+    const plan = climbingPlan(type, path);
+    const fixed = plan.mechanisms[0].geometry.points.filter(({ label }) => (type === '4bar' ? /^[AD]$/ : /^G\d$/).test(label)).map(({ xMm, yMm }) => ({ x: xMm, y: yMm }));
+    const scene = [...fixed, ...path.map(({ x, y }) => ({ x: x / SCENE_PX_PER_MM, y: y / SCENE_PX_PER_MM }))];
+    assert(fixed.length > 1 && fixed.at(-1)!.x > fixed[0].x + 1 && fixed.at(-1)!.y > fixed[0].y + 1, `${type}: its last fixed point is above and to the right of its first`);
+    for (const [where, drawn, perMm, up] of [
+        ['on the screen', drawnOnScreen(plan), 0.4, -1],
+        ['on paper', drawnOnPaper(plan), 0.4 * PDF_POINTS_PER_MM, 1]
+    ] as const) {
+        assert.equal(drawn.length, scene.length, `${type}: every fixed point and the path are drawn ${where}`);
+        drawn.forEach((point, index) => {
+            const [right, above] = [(point.x - drawn[0].x) / perMm, up * (point.y - drawn[0].y) / perMm];
+            assert(Math.hypot(right - (scene[index].x - scene[0].x), above - (scene[index].y - scene[0].y)) < 0.02,
+                `${type}: point ${index} is ${right} mm to the right of the first and ${above} mm above it ${where}, in the scene ${scene[index].x - scene[0].x} and ${scene[index].y - scene[0].y}`);
+        });
+    }
+}
+
+// Hole 1 is at the top, or at the left on a beam that lies flat, and a hole number in the steps means the hole under its mark.
+for (const [lesson, flat] of [['waving-arm', false], ['walking-leg', false], ['spin-gears', true]] as const) for (const kit of [LEGO_TECHNIC, DAZZLINKS]) {
+    const plan = planFor(lesson, kit);
+    const { beam, gears, pivots, characterPins } = kitLayoutForPlan(plan)!;
+    const [first, second] = beam!.holes;
+    assert(flat ? first.xMm < second.xMm && first.yMm === second.yMm : first.yMm < second.yMm && first.xMm === second.xMm, `${lesson}: hole 1 is at the ${flat ? 'left' : 'top'}`);
+    const build = plan.kitBuild!;
+    const numbered = [...build.joints, ...build.gears, ...build.characterPins].filter(item => item.groundHole !== undefined);
+    assert(numbered.length > 1, `${lesson}: the steps name beam holes`);
+    for (const { id, groundHole } of numbered) {
+        const mark = [...gears, ...pivots, ...characterPins].find(item => item.id === id)!;
+        close(distance(mark, beam!.holes[groundHole! - 1]), 0, `${lesson}: ${id} is drawn on beam hole ${groundHole}`);
+    }
+}
+// On a board the marks lie on the holes that the steps name, and row 1 is the top one.
+const boardPlan = planFor('spin-gears', MOTIONCRAFT_PARTS);
+const boardMarkup = renderToStaticMarkup(createElement(KitLayoutView, { plan: boardPlan }));
+for (const { id, boardHole } of boardPlan.kitBuild!.gears) {
+    const [gear, hole] = [`data-gear="${id}"><circle`, `data-board-hole="${boardHole}"`]
+        .map(tag => new RegExp(`${tag} (cx="[^"]+" cy="[^"]+")`).exec(boardMarkup)?.[1]);
+    assert(gear && gear === hole, `gear ${id} is drawn on board hole ${boardHole}`);
+}
+const rowHeights = [...boardMarkup.matchAll(/data-board-row="(\d+)" x="[^"]+" y="([^"]+)"/g)].map(([, row, y]) => [Number(row), Number(y)]);
+assert(rowHeights.length > 1 && rowHeights.every(([row, y], index) => !index || (row > rowHeights[index - 1][0] && y > rowHeights[index - 1][1])), 'board rows count downwards');
 
 // Only a buildable kit build has a layout sheet.
 assert.equal(kitLayoutForPlan(createBuildPlanV1(createLessonProject('waving-arm'))), undefined, 'no kit, no layout');
@@ -157,7 +237,7 @@ for (const text of [
     '(Layout sheet: 1 page) Tj',
     "(3. Join the character: Pin the character's parts together at its 13 joints. Each should) Tj",
     '(turn freely.) Tj',
-    '9. Fix Torso: Pin Torso to ground-beam holes 8 and 11.',
+    '9. Fix Torso: Pin Torso to ground-beam holes 5 and 8.',
     'Waving arm / LEGO\\(R\\) Technic / layout sheet',
     '(Yellow marks take pins.) Tj'
 ]) assert(pdf.includes(text), `the kit sheet says ${text}`);

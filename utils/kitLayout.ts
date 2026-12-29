@@ -32,15 +32,20 @@ export const KIT_LAYOUT_STRIP_WIDTH = 0.9;
 export const KIT_LAYOUT_LABEL_ROOM_MM = 24;
 
 const round = (value: number) => Number(value.toFixed(3));
+/** In a build y runs up, as in the scene. Every point of a layout comes through here, once, and then runs down. */
+const onSheet = ({ x, y }: Point): Point => ({ x: round(x), y: round(-y) });
+const markOnSheet = ({ xMm, yMm }: { xMm: number; yMm: number }) => ({ xMm: round(xMm), yMm: round(-yMm) });
 
 /** Only a buildable kit build with something to place on the ground has a layout sheet; a path alone is not. */
 export const kitLayoutForPlan = (plan: BuildPlanV1): KitLayoutV1 | undefined => {
     const build = plan.kitBuild;
     if (!build || build.blockers.length || !(build.pitchMm > 0)) return undefined;
     const pitch = build.pitchMm;
-    const ground = build.ground;
+    const ground = build.ground?.kind === 'beam'
+        ? { ...build.ground, startMm: onSheet(build.ground.startMm), endMm: onSheet(build.ground.endMm) }
+        : undefined;
     let beam: KitLayoutV1['beam'];
-    if (ground?.kind === 'beam') {
+    if (ground) {
         const used = new Set(ground.usedHoles);
         const holes = Array.from({ length: ground.holes }, (_, index) => {
             const t = ground.holes > 1 ? index / (ground.holes - 1) : 0;
@@ -69,13 +74,13 @@ export const kitLayoutForPlan = (plan: BuildPlanV1): KitLayoutV1 | undefined => 
             id: motion.id,
             label: motion.label,
             closed: motion.closed,
-            pointsMm: motion.pointsMm.map(point => ({ x: round(point.x * scale), y: round(point.y * scale) }))
+            pointsMm: motion.pointsMm.map(point => onSheet({ x: point.x * scale, y: point.y * scale }))
         }));
-    const gears = build.gears.map(gear => ({ id: gear.id, label: gear.label, xMm: gear.xMm, yMm: gear.yMm, pitchRadiusMm: gear.pitchRadiusMm, printed: gear.printed }));
+    const gears = build.gears.map(gear => ({ id: gear.id, label: gear.label, ...markOnSheet(gear), pitchRadiusMm: gear.pitchRadiusMm, printed: gear.printed }));
     const pivots = build.joints
         .filter(joint => joint.role === 'ground')
-        .map(joint => ({ id: joint.id, label: joint.label, xMm: joint.xMm, yMm: joint.yMm }));
-    const characterPins = build.characterPins.map(pin => ({ id: pin.id, partName: pin.partName, xMm: pin.xMm, yMm: pin.yMm, groundHole: pin.groundHole }));
+        .map(joint => ({ id: joint.id, label: joint.label, ...markOnSheet(joint) }));
+    const characterPins = build.characterPins.map(pin => ({ id: pin.id, partName: pin.partName, ...markOnSheet(pin), groundHole: pin.groundHole }));
     if (!beam && !gears.length && !pivots.length && !characterPins.length) return undefined;
     // The character is cut, not drawn, so the frame holds the marks and not the whole design area.
     const extents: Array<{ x: number; y: number; r: number }> = [

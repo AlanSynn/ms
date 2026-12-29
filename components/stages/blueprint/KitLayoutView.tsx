@@ -22,7 +22,7 @@ const boardGrid = (layout: KitLayoutV1, cells: number, text: number) => {
     .map((col) => ({ label: String.fromCharCode(65 + col), xMm: (col - centre) * layout.pitchMm }))
     .filter(({ xMm: x }) => x >= xMm + band && x <= xMm + widthMm - text / 2);
   const rows = indices
-    .map((row) => ({ label: String(row + 1), yMm: (centre - row) * layout.pitchMm }))
+    .map((row) => ({ label: String(row + 1), yMm: (row - centre) * layout.pitchMm }))
     .filter(({ yMm: y }) => y >= yMm + band && y <= yMm + heightMm - text / 2);
   return { cols, rows };
 };
