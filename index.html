@@ -119,8 +119,11 @@
       #boot-loader .boot-status { min-height: 1.25rem; color: var(--ms-text-soft); font-size: clamp(.875rem, 1.6vw, 1rem); font-weight: 600; }
       #boot-loader .boot-progress { width: min(20rem, calc(100vw - 4rem)); height: .375rem; overflow: hidden; border-radius: 999px; background: var(--ms-line); }
       #boot-loader .boot-progress > span { display: block; width: 8%; height: 100%; border-radius: inherit; background: var(--ms-accent); transition: width .18s ease-out; }
-      #boot-loader button { min-height: 2.75rem; border-radius: var(--ms-radius-md); padding: 0 1.25rem; background: var(--ms-accent); color: #fff; font-weight: 650; }
-      body.app-ready #boot-loader { opacity: 0; pointer-events: none; transition: opacity .2s ease-out; }
+      #boot-loader .boot-brand button { min-height: 2.75rem; border-radius: var(--ms-radius-md); padding: 0 1.25rem; background: var(--ms-accent); color: #fff; font-weight: 650; }
+      #boot-loader.leaving { opacity: 0; pointer-events: none; transition: opacity .2s ease-out; }
+      /* The first dialog stands in front of the wordmark until the app has its own (runtime/firstScreen.ts). */
+      #boot-loader .modal-backdrop ~ .boot-brand { display: none; }
+      #boot-loader .getting-started-dialog { animation: none; outline: none; }
       html, body, #root { height: 100%; }
       body { margin: 0; overflow: hidden; overscroll-behavior: none; font-family: var(--ms-font-sans); font-size: var(--ms-text-base); font-weight: 400; line-height: 1.4; background-color: var(--ms-bg-soft); color: var(--ms-text); -webkit-font-smoothing: antialiased; }
     </style>
@@ -971,8 +974,8 @@
   </style>
 </head>
   <body>
-    <div id="boot-loader" role="status" aria-live="polite" aria-label="Loading MotionCraft">
-      <div class="boot-brand">
+    <div id="boot-loader">
+      <div class="boot-brand" role="status" aria-live="polite" aria-label="Loading MotionCraft">
         <img class="boot-logo" src="resources/icons/web-icon.png" alt="" fetchpriority="high" />
         <div class="boot-word">MotionCraft</div>
         <div class="boot-version">v%APP_VERSION%</div>
@@ -994,6 +997,8 @@
         var stop = function (text, reload) {
           var bar = document.querySelector('#boot-loader .boot-progress');
           if (!bar || ready()) return;
+          var early = document.querySelector('#boot-loader > .modal-backdrop');
+          if (early) early.remove();
           document.querySelector('[data-boot-status]').textContent = text;
           bar.outerHTML = reload ? '<button type="button" onclick="location.reload()">Reload</button>' : '';
         };

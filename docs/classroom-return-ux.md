@@ -19,6 +19,9 @@ switched it off for this visit, then the work.
 - Guide and Starter rig are the two ways to start. Open Project is always prominent beneath them and opens the same file
   picker as the menu. Character file is separate. A browser backup appears only when it can be opened, with its project
   name and its time; a time that is not known is not invented.
+- On a first visit Getting Started is part of the page itself, so on a slow line it stands there seconds before the app
+  (`runtime/firstScreen.ts`). Guide and its list, Starter rig and Close answer at once, and the app does what was pressed
+  when it is here, with every question it would ask otherwise. Files and the checkbox wait for the app.
 - Opening or closing Getting Started loads, recovers, resets and replaces nothing. When it is switched off and nothing is
   open, Project shows Open Project as its main action.
 - A `?lesson=<guide id>` link opens that guide in place of Getting Started, once the search for a backup has found none with
