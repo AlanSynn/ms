@@ -1,9 +1,8 @@
 import type { MechanismType, Point } from '../types';
 import type { BuildPlanV1 } from './buildPlanTypes';
-import { FABRICATION_DEFAULT_GRID_PITCH_MM } from './fabricationContract';
+import { FABRICATION_DEFAULT_GRID_PITCH_MM, KIT_PIN_MATERIAL_MM } from './fabricationContract';
 import { KIT_LIMITS, kitGearTeethForRadius, parseKitDefinition, type KitDefinition, type KitSupport } from './kitDefinition';
 import { kitBuildSteps, type KitStepTarget } from './kitBuildSteps';
-import { KIT_PIN_MATERIAL_MM } from './kitPrintedGears';
 import { SCENE_PX_PER_MM } from './coordinates';
 import { pointInsideOutline } from './outlineContainment';
 import {
@@ -24,7 +23,7 @@ import {
 } from './kitDesignCheck';
 
 export type { KitStripUseV1 } from './kitDesignCheck';
-export { KIT_PIN_MATERIAL_MM } from './kitPrintedGears';
+export { KIT_PIN_MATERIAL_MM } from './fabricationContract';
 
 /**
  * A kit build is a scaled copy of the 20 mm-grid design: every distance is

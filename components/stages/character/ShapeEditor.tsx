@@ -3,11 +3,13 @@ import { createPortal } from 'react-dom';
 import { Circle, Expand, Hand, Minimize2, MousePointer2, Pencil, Plus, Redo2, RotateCcw, Square, Trash2, Undo2 } from 'lucide-react';
 import type { BodyPartLayer, Bounds, Point, SceneObject } from '../../../types';
 import { artworkForOwner, artworkOwnerFrame } from '../../../utils/artwork';
+import type { CharacterFabricationHole } from '../../../utils/characterFabricationHoles';
+import { outlineWithPinTabs } from '../../../utils/characterPieceOutline';
 import { clientPointToCutPoint } from '../../../utils/cutEditorViewport';
 import { contourPathD } from '../../../utils/partGeometry';
 import {
   ellipseOutline, PHYSICAL_OUTLINE_POINT_LIMIT, rectangleOutline,
-  scalePhysicalOutline, validatePhysicalOutline, type OutlineAttachment,
+  scalePhysicalOutline, validatePhysicalOutline,
 } from '../../../utils/shapeEditing';
 import { ARTWORK_RASTER_LIMITS, createInkLayer, cutOutInk, disposeArtworkCanvas } from '../../../runtime/artwork/artworkCompositor';
 import { loadArtworkImage } from '../../../runtime/artwork/artworkRaster';
@@ -19,14 +21,14 @@ type ShapeEditorProps = {
   owner: BodyPartLayer | SceneObject;
   sourceTextureUrl?: string;
   outline: readonly Readonly<Point>[];
-  attachments: readonly OutlineAttachment[];
+  holes: readonly CharacterFabricationHole[];
   onCommit: (points: Point[]) => void;
   onClose: () => void;
 };
 const clonePoints = (points: readonly Readonly<Point>[]) => points.map(point => ({ ...point }));
 
 /** Candidate geometry stays local until the explicit, valid Use shape action. */
-export const ShapeEditor = ({ owner, outline, attachments, sourceTextureUrl, onCommit, onClose }: ShapeEditorProps) => {
+export const ShapeEditor = ({ owner, outline, holes, sourceTextureUrl, onCommit, onClose }: ShapeEditorProps) => {
   const titleId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -50,11 +52,11 @@ export const ShapeEditor = ({ owner, outline, attachments, sourceTextureUrl, onC
   const artwork = useMemo(() => artworkForOwner(owner), [owner]);
   const inkLayer = useMemo(createInkLayer, []);
   const sourceImageFrame = 'sourceImageFrame' in owner ? owner.sourceImageFrame : undefined;
-  const validation = useMemo(() => validatePhysicalOutline(candidate, { attachments }), [candidate, attachments]);
+  const validation = useMemo(() => validatePhysicalOutline(candidate), [candidate]);
   const frame = useMemo((): Bounds => {
     const original = artworkOwnerFrame(owner);
     const points = [...outline, { x: original.x, y: original.y }, { x: original.x + original.width, y: original.y + original.height },
-      ...attachments.flatMap(hole => [{ x: hole.center.x - hole.radius, y: hole.center.y - hole.radius },
+      ...holes.flatMap(hole => [{ x: hole.center.x - hole.radius, y: hole.center.y - hole.radius },
         { x: hole.center.x + hole.radius, y: hole.center.y + hole.radius }]),
       ...(showSource && sourceImageFrame ? [{ x: sourceImageFrame.x, y: -sourceImageFrame.y },
         { x: sourceImageFrame.x + sourceImageFrame.width, y: -sourceImageFrame.y - sourceImageFrame.height }] : [])];
@@ -128,7 +130,7 @@ export const ShapeEditor = ({ owner, outline, attachments, sourceTextureUrl, onC
         const targetFrame = { x: view.minX, y: -view.minY - view.height, width: view.width, height: view.height };
         cutOutInk(context, inkLayer.of({ document: artwork, assets: { texture: imageRef.current }, targetFrame, resolution }), {
           targetFrame, resolution, baseColor: owner.fillColor,
-          clip: { kind: 'contour', points: validation.ok ? validation.points : outline, holes: attachments } });
+          clip: { kind: 'contour', points: outlineWithPinTabs(validation.ok ? validation.points : clonePoints(outline), holes), holes } });
       } catch (cause) { setError(cause instanceof Error ? cause.message : 'Artwork preview unavailable.'); }
     });
     return () => cancelAnimationFrame(request);
@@ -169,7 +171,7 @@ export const ShapeEditor = ({ owner, outline, attachments, sourceTextureUrl, onC
   });
   const useShape = () => {
     cancelGesture();
-    const result = validatePhysicalOutline(candidateRef.current, { attachments });
+    const result = validatePhysicalOutline(candidateRef.current);
     if (!result.ok) { setError(result.blocker); return; }
     try { onCommit(result.points); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Shape could not be applied.'); }
   };
@@ -236,7 +238,7 @@ export const ShapeEditor = ({ owner, outline, attachments, sourceTextureUrl, onC
         <path d={contourPathD(clonePoints(outline), true)} className="shape-original" vectorEffect="non-scaling-stroke" />
         <path d={contourPathD(candidate, true)} className={`shape-candidate ${validation.ok ? '' : 'invalid'}`} vectorEffect="non-scaling-stroke" />
         {draft.length > 1 && <path d={`M ${draft.map(point => `${point.x} ${-point.y}`).join(' L ')}`} className="shape-draft" vectorEffect="non-scaling-stroke" />}
-        {attachments.map(hole => <g key={hole.jointId} className="shape-attachment" pointerEvents="none">
+        {holes.map(hole => <g key={hole.jointId} className="shape-attachment" pointerEvents="none">
           <circle cx={hole.center.x} cy={-hole.center.y} r={hole.radius} vectorEffect="non-scaling-stroke" />
           <path d={`M ${hole.center.x - 5 / scale} ${-hole.center.y} h ${10 / scale} M ${hole.center.x} ${-hole.center.y - 5 / scale} v ${10 / scale}`} vectorEffect="non-scaling-stroke" />
         </g>)}

@@ -8,10 +8,11 @@ import {
 import { SCENE_PX_PER_MM } from './coordinates';
 import { buildCharacterPrintLayout } from './fabricationCharacterPrintLayout';
 import { svgNumber } from './numberFormat';
-import { fabricablePartOutlinePoints, partLandmarkLocalPoints, partOutlineBounds } from './partGeometry';
+import { partOutlineBounds } from './partGeometry';
 import { pointInsideOutline } from './outlineContainment';
 import { projectContentFingerprint } from './projectSerialization';
 import { characterFabricationHoles } from './characterFabricationHoles';
+import { characterPieceOutline } from './characterPieceOutline';
 import { characterFabricationOutlineIssues } from './fabricationOutlineIssues';
 import { circlePath, hexRgb, LETTER_PDF_PAGE, makePdfDocument, num, PDF_POINTS_PER_MM, pdfText } from './simplePdf';
 
@@ -83,8 +84,8 @@ export const makeCustomPartsStl = (project: ProjectState) => {
     project.partOrder.forEach(partId => {
         const part = project.parts[partId];
         if (!part?.visible) return;
-        const landmarks = partLandmarkLocalPoints(part, project.skeleton);
-        const outline = fabricablePartOutlinePoints(part, landmarks);
+        const holes = fabricationHoles.get(part.id) ?? [];
+        const outline = characterPieceOutline(part, project.skeleton, holes);
         if (outline.length < 3) return;
         const bounds = partOutlineBounds(outline);
         const partScale = Math.abs(part.transform.scale || 1);
@@ -106,7 +107,7 @@ export const makeCustomPartsStl = (project: ProjectState) => {
                 x: (p.x - bounds.minX) * partScale / SCENE_PX_PER_MM,
                 y: (p.y - bounds.minY) * partScale / SCENE_PX_PER_MM
             })),
-            holesMm: (fabricationHoles.get(part.id) ?? [])
+            holesMm: holes
                 .map(hole => ({
                     x: (hole.center.x - bounds.minX) * partScale / SCENE_PX_PER_MM,
                     y: (hole.center.y - bounds.minY) * partScale / SCENE_PX_PER_MM
@@ -120,12 +121,13 @@ export const makeCustomPartsStl = (project: ProjectState) => {
     const facets: string[] = [];
     let bodyBytes = 0;
     const fixedBytes = header.length + footer.length + 3;
-    const vertex = (x: number, y: number, z: number) => `      vertex ${stlNum(x)} ${stlNum(y)} ${stlNum(z)}`;
+    // Without the usual indentation, which would take a fifth of the bytes that the file may have.
+    const vertex = (x: number, y: number, z: number) => `vertex ${stlNum(x)} ${stlNum(y)} ${stlNum(z)}`;
     const tri = (a: [number, number, number], b: [number, number, number], c: [number, number, number]) => {
         if (facets.length >= CUSTOM_PARTS_STL_LIMITS.maxFacets) {
             throw new Error('STL exceeds the 20,000-facet classroom limit. Use SVG or PDF.');
         }
-        const facet = `  facet normal 0 0 0\n    outer loop\n${vertex(...a)}\n${vertex(...b)}\n${vertex(...c)}\n    endloop\n  endfacet`;
+        const facet = `facet normal 0 0 0\nouter loop\n${vertex(...a)}\n${vertex(...b)}\n${vertex(...c)}\nendloop\nendfacet`;
         const nextBytes = bodyBytes + (facets.length ? 1 : 0) + facet.length;
         if (fixedBytes + nextBytes > CUSTOM_PARTS_STL_LIMITS.maxBytes) {
             throw new Error('STL exceeds the 1.3 MB classroom limit. Use SVG or PDF.');
@@ -344,7 +346,7 @@ export const makeCharacterTemplatePdfPageContentsFromBuildPlan = (
     };
     const pageContents = Array.from({ length: layout.pageCount }, (_, pageIndex) => {
         const sheetParts = layout.parts.filter(item => item.pageIndex === pageIndex);
-        const holeLabel = sheetParts.some(item => item.holeMm.length) ? ` / ${kit.holeDiameterMm} mm holes` : '';
+        const holeLabel = sheetParts.some(item => item.holeMm.length) ? ` / ${layout.holeRadiusMm * 2} mm holes` : '';
         const commands: string[] = [
             `BT /F1 14 Tf ${num(page.margin)} ${num(page.height - 32)} Td (${pdfText(options.painted ? 'MotionCraft painted cut sheets' : 'MotionCraft character cut sheet')}) Tj ET`,
             `BT /F1 8 Tf ${num(page.margin)} ${num(page.height - 48)} Td (${pdfText(plan.projectName)}) Tj ET`,

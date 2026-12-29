@@ -1,19 +1,27 @@
-import type { BodyPartLayer, PhysicalKitSettings, Point, ProjectState } from '../types';
+import type { PhysicalKitSettings, Point, ProjectState } from '../types';
 import { SCENE_PX_PER_MM } from './coordinates';
 import { characterPinPlan } from './characterPinPlan';
+import { KIT_PIN_MATERIAL_MM } from './fabricationContract';
 import { partWorldPointToLocal } from './partGeometry';
 
 export type CharacterFabricationHole = {
   jointId: string;
   center: Point;
   radius: number;
+  /** How far the piece needs card around the center, so that the hole holds its pin. */
+  cardRadius: number;
 };
 
-/** A physical drill stays kit-sized when the entire flat piece is resized. */
-export const characterFabricationHoleRadius = (
-  part: BodyPartLayer,
-  kit: Pick<PhysicalKitSettings, 'holeDiameterMm'>,
-) => kit.holeDiameterMm * SCENE_PX_PER_MM / (2 * Math.max(0.001, part.transform.scale));
+/**
+ * The radius of a pin hole and of the card it needs, in millimetres of the design. A kit build is the design scaled to
+ * the kit's hole spacing, so what the kit's pin takes on the paper is larger or smaller in the design.
+ */
+const pinHoleMm = ({ buildKit, gridPitchMm, holeDiameterMm }: PhysicalKitSettings) => {
+  // Startup reads only the envelope of a kit (kitEnvelope.ts), so its pin may be missing. Nothing is built with such a kit.
+  const pinMm = buildKit?.joint?.widthMm ?? 0;
+  const [holeMm, scale] = buildKit && pinMm > 0 ? [pinMm, buildKit.holes.pitchMm / gridPitchMm] : [holeDiameterMm, 1];
+  return { radius: holeMm / 2 / scale, cardRadius: (holeMm / 2 + KIT_PIN_MATERIAL_MM) / scale };
+};
 
 const cache = new WeakMap<ProjectState, ReadonlyMap<string, readonly CharacterFabricationHole[]>>();
 
@@ -27,6 +35,7 @@ export const characterFabricationHoles = (
   const cached = cache.get(project);
   if (cached) return cached;
   const { fixedPins, freePivots } = characterPinPlan(project);
+  const { radius, cardRadius } = pinHoleMm(project.settings.physicalKit);
   const result = new Map<string, CharacterFabricationHole[]>();
   for (const pin of [...fixedPins, ...freePivots]) {
     for (const partId of pin.partIds) {
@@ -34,8 +43,10 @@ export const characterFabricationHoles = (
       if (!part || part.visible === false) continue;
       const holes = result.get(partId) ?? [];
       if (!holes.some(hole => hole.jointId === pin.jointId)) {
+        // A physical drill stays kit-sized when the entire flat piece is resized.
+        const local = (mm: number) => mm * SCENE_PX_PER_MM / Math.max(0.001, part.transform.scale);
         holes.push({ jointId: pin.jointId, center: partWorldPointToLocal(part, pin.scene),
-          radius: characterFabricationHoleRadius(part, project.settings.physicalKit) });
+          radius: local(radius), cardRadius: local(cardRadius) });
       }
       result.set(partId, holes);
     }

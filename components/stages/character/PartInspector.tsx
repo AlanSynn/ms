@@ -74,14 +74,14 @@ export const PartInspector = ({
     [part, skeleton],
   );
   const editableCutPoints = useMemo(() => fabricablePartOutlinePoints(part, landmarks), [part, landmarks]);
-  const attachments = characterFabricationHoles(project).get(part.id) ?? [];
+  const holes = characterFabricationHoles(project).get(part.id) ?? [];
   const [shapeSource, setShapeSource] = useState<BodyPartLayer | null>(null);
   useEffect(() => {
     if (shapeSource && shapeSource !== part) setShapeSource(null);
   }, [part, shapeSource]);
   const commitShape = (points: Point[]) => {
     if (part !== shapeSource || part.locked) throw new Error('Part changed. Open Change shape again.');
-    const result = validatePhysicalOutline(points, { attachments });
+    const result = validatePhysicalOutline(points);
     if (!result.ok) throw new Error(result.blocker);
     dispatch({
       type: "update_part",
@@ -153,7 +153,7 @@ export const PartInspector = ({
           owner={shapeSource}
           sourceTextureUrl={sourceTextureUrl}
           outline={editableCutPoints}
-          attachments={attachments}
+          holes={holes}
           onCommit={commitShape}
           onClose={() => setShapeSource(null)}
         />

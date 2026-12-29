@@ -6,6 +6,8 @@ export const FABRICATION_PROFILE_KEY = 'motionsmith-ms4n' as const;
 export const FABRICATION_DEFAULT_GRID_PITCH_MM = 20;
 export const FABRICATION_HOLE_DIAMETER_MM = 4;
 export const FABRICATION_HOLE_RADIUS_MM = FABRICATION_HOLE_DIAMETER_MM / 2;
+/** Card a printed hole keeps to the edge of its piece: the tooth roots, other holes, a character part's outline. */
+export const KIT_PIN_MATERIAL_MM = 2;
 export const FABRICATION_GEAR_RADIUS_PER_TOOTH_MM = 1.25;
 export const FABRICATION_GEAR_ROOT_WEB_MM = 6;
 export const FABRICATION_LINKAGE_WIDTH_MM = 14;

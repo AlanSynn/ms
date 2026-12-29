@@ -1,7 +1,9 @@
 import * as THREE from "three";
 
-import type { BodyPartLayer, Bounds, Point, SceneObject } from "../../types";
-import { artworkOwnerFrame } from "../../utils/artwork";
+import type { BodyPartLayer, Bounds, Point, SceneObject, StandardSkeleton } from "../../types";
+import { artworkForOwner, artworkOwnerFrame } from "../../utils/artwork";
+import type { CharacterFabricationHole } from "../../utils/characterFabricationHoles";
+import { characterPieceOutline, outlineWithPinTabs } from "../../utils/characterPieceOutline";
 
 export type ArtworkSurfaceOwner = Pick<BodyPartLayer | SceneObject,
   "id" | "bounds" | "artwork" | "textureUrl" | "fillColor" | "opacity"
@@ -23,6 +25,21 @@ export const artworkSurfaceFrame = (
 
 export const artworkSurfaceFrameKey = (frame: Bounds) =>
   [frame.x, frame.y, frame.width, frame.height].join(":");
+
+/**
+ * A character piece as the scenes draw it: the outline it is printed with, and the owner of its picture. An imported
+ * picture ends at the part's own edge, so on a piece with tabs it is laid over the part's color, as on the painted sheet.
+ */
+export const characterPieceSurface = (
+  part: BodyPartLayer,
+  skeleton: StandardSkeleton | null | undefined,
+  holes: readonly CharacterFabricationHole[],
+): { outline: Point[]; owner: BodyPartLayer } => {
+  const own = characterPieceOutline(part, skeleton);
+  const outline = outlineWithPinTabs(own, holes);
+  const picture = outline !== own && part.textureUrl && !part.artwork;
+  return { outline, owner: picture ? { ...part, artwork: artworkForOwner(part) } : part };
+};
 
 /** Canvas is Y-down, local geometry Y-up. Three flips the canvas upload once. */
 export const mapArtworkSurfaceUvs = (

@@ -14,6 +14,7 @@ Kits are on unless a build sets `VITE_KIT_PILOT=0` (`vite.config.ts`); the Pages
 - `utils/kitCatalog.ts`: LEGO Technic (8 mm) and DazzLinks (unmeasured, so the preset asks for a ruler measurement). MotionCraft parts come from the fabrication contract.
 - `utils/kitDesignCheck.ts`: whether one mechanism can be built with a kit: whole-hole lengths, strips, one ground beam (or a board the design board's size), gears, parts per pin. Lengths compare within MotionCraft's 3% fabrication tolerance.
 - `utils/kitBuild.ts`: the kit build, a scaled copy of the 20 mm-grid design (×0.4 for LEGO), one mechanism on one ground beam. Its parts list has a pin for every joint, every character pin in a ground-beam or board hole, and every joint between character parts.
+- `utils/characterPieceOutline.ts`: the outline that a character piece is shown, printed and cut with: the part's own outline, and a round tab wherever the kit's pin hole would have less than 2 mm of card around it. MotionCraft parts use it too.
 - `utils/kitBuildSteps.ts`: the steps, which name every listed part as often as the list counts it. Each kit mechanism type has its own case here and in the check; the default, `kitUnhandled`, makes a new type fail to compile until it has one.
 - `utils/kitLayout.ts`, `kitPrintedGears.ts`, `kitSheetPdf.ts`, `kitTestSheetPdf.ts`: the layout sheet, printed card gears, the kit sheet and the test sheet.
 

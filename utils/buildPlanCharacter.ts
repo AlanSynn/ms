@@ -2,6 +2,8 @@ import type { BodyPartLayer, Point, ProjectState } from '../types';
 import { bodyPartPivotScene, sceneToBoardRaw } from './coordinates';
 import { fabricablePartOutlinePoints, partLandmarkLocalPoints } from './partGeometry';
 import { buildTargetArtworkReference } from './buildPlanArtwork';
+import { characterFabricationHoles } from './characterFabricationHoles';
+import { characterPieceOutline } from './characterPieceOutline';
 import { characterPinPlan, type CharacterPin } from './characterPinPlan';
 import type {
     BuildPlanCharacterV1,
@@ -26,6 +28,16 @@ const transformPartLocalPoint = (part: BodyPartLayer, point: Point): Point => {
         x: part.transform.x + x * Math.cos(angle) - y * Math.sin(angle),
         y: part.transform.y + x * Math.sin(angle) + y * Math.cos(angle)
     };
+};
+
+/** The pieces as they are printed and cut: with a round tab where a pin hole has too little card around it. */
+export const characterPartsWithPinTabs = (project: ProjectState, parts: BuildPlanCharacterV1['parts']): BuildPlanCharacterV1['parts'] => {
+    const holes = characterFabricationHoles(project);
+    return parts.map(item => {
+        const part = project.parts[item.sourcePartId];
+        const outline = characterPieceOutline(part, project.skeleton, holes.get(part.id));
+        return { ...item, outline: outline.map(point => transformPartLocalPoint(part, point)) };
+    });
 };
 
 export type CharacterBuildSectionV1 = {

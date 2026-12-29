@@ -53,6 +53,7 @@ import { createPuppetPartMarks, type PuppetPartMarks } from '../runtime/render/p
 import { puppetProgramsReady, requestPuppetPrograms } from '../runtime/render/puppetPrograms';
 import { characterFabricationHoles } from '../utils/characterFabricationHoles';
 import { sceneObjectOutline } from '../utils/artworkTargets';
+import { discOutline } from '../utils/shapeEditing';
 import {
   acquireSharedWebGLRenderer,
   clearThreeGroup,
@@ -254,11 +255,9 @@ const assemblyExplodeAmountForPhase = (phase?: PuppetAssemblyOverlay['phase'], p
 /** How far an exploded assembly lifts the part at this place in the stack. */
 const assemblyLift = (index: number, amount: number) => (0.26 + index * 0.055) * amount;
 
-const holePath = (x: number, y: number, r: number) => {
-  const hole = new THREE.Path();
-  hole.absellipse(x, y, r, r, 0, Math.PI * 2, true);
-  return hole;
-};
+// With corners of its own: a curve gets so few of them from the detail setting that it is drawn as a square.
+const holePath = (x: number, y: number, r: number) =>
+  new THREE.Path(discOutline({ x, y }, r).map(point => new THREE.Vector2(point.x, point.y)));
 
 const shapeFromLocalOutline = (points: Point[]) => {
   const vectors = points.map(point => new THREE.Vector2(point.x / VIEW_SCALE, point.y / VIEW_SCALE));
@@ -505,7 +504,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     .filter((part): part is BodyPartLayer => Boolean(part?.visible)), [project?.partOrder, project?.parts]);
   const geometryParts = topologyParts.length ? topologyParts : parts;
   const physicalHolesByPart = useMemo(() => project ? characterFabricationHoles(project) : new Map(),
-    [project?.parts, project?.partOrder, project?.skeleton, kit.holeDiameterMm]);
+    [project?.parts, project?.partOrder, project?.skeleton, project?.settings.physicalKit]);
   const preparedPartTopologies = useMemo(
     () => geometryParts.map((part) =>
       preparePuppetPartTopology(part, canonicalSkeleton, renderPolicy.partTopology, physicalHolesByPart.get(part.id)),

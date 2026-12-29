@@ -4,6 +4,7 @@ import type { AppCommandHandlerMap } from '../../../utils/appCommands';
 import { artworkForOwner, assertArtworkEditWithinProjectLimits } from '../../../utils/artwork';
 import { sceneObjectOutline } from '../../../utils/artworkTargets';
 import { characterFabricationHoles } from '../../../utils/characterFabricationHoles';
+import { outlineWithPinTabs } from '../../../utils/characterPieceOutline';
 import { fabricablePartOutlinePoints, partLandmarkLocalPoints } from '../../../utils/partGeometry';
 import { PaintWorkspace } from './PaintWorkspace';
 import { ShapeEditor } from './ShapeEditor';
@@ -25,6 +26,8 @@ export const CharacterArtworkWorkspace = ({ project, sourceOwner, kind, draft = 
   const outline = useMemo(() => kind === 'part'
     ? fabricablePartOutlinePoints(owner as BodyPartLayer, partLandmarkLocalPoints(owner as BodyPartLayer, project.skeleton))
     : sceneObjectOutline(owner as SceneObject), [owner, kind, project.skeleton]);
+  // Paint goes on the whole piece, tabs included. Change shape edits only the student's own outline.
+  const piece = useMemo(() => outlineWithPinTabs(outline, holes), [outline, holes]);
   const update = (updates: Partial<BodyPartLayer & SceneObject>) => {
     if (draft) setHistory(current => ({ past: [...current.past, current.current], current: { ...current.current, ...updates }, future: [] }));
     else if (kind === 'part') dispatch({ type: 'update_part', partId: owner.id, updates });
@@ -43,7 +46,7 @@ export const CharacterArtworkWorkspace = ({ project, sourceOwner, kind, draft = 
     setShaping(false);
   };
   return <>
-    <PaintWorkspace owner={owner} outline={outline} holes={holes}
+    <PaintWorkspace owner={owner} outline={piece} holes={holes}
       onArtwork={(artwork, expectedRevision) => {
         if (artworkForOwner(owner).revision !== expectedRevision) return;
         assertArtworkEditWithinProjectLimits(project, kind, owner.id, artwork);
@@ -60,6 +63,6 @@ export const CharacterArtworkWorkspace = ({ project, sourceOwner, kind, draft = 
         }
         onClose();
       }} />
-    {shaping && <ShapeEditor key={owner.id} owner={owner} outline={outline} attachments={holes} onCommit={commitShape} onClose={() => setShaping(false)} />}
+    {shaping && <ShapeEditor key={owner.id} owner={owner} outline={outline} holes={holes} onCommit={commitShape} onClose={() => setShaping(false)} />}
   </>;
 };

@@ -1,11 +1,7 @@
 import type { BodyPartLayer, Point, StandardSkeleton } from "../../types";
-import {
-  fabricablePartOutlinePoints,
-  partLandmarkLocalPoints,
-} from "../../utils/partGeometry";
 import type { CharacterFabricationHole } from "../../utils/characterFabricationHoles";
 import type { PartTopologyPolicy } from "../../utils/renderPerformancePolicy";
-import { artworkSurfaceFrame, artworkSurfaceFrameKey } from "./artworkSurface";
+import { artworkSurfaceFrame, artworkSurfaceFrameKey, characterPieceSurface } from "./artworkSurface";
 
 export type PuppetPartTopologyIdentity = {
   geometry: string;
@@ -28,13 +24,12 @@ const pointSignature = (points: readonly Point[]) =>
   points.map((point) => `${point.x.toFixed(3)},${point.y.toFixed(3)}`).join(";");
 
 export const preparePuppetPartTopology = (
-  part: BodyPartLayer,
+  source: BodyPartLayer,
   skeleton: StandardSkeleton | null | undefined,
   detail: PartTopologyPolicy,
   physicalHoles: readonly CharacterFabricationHole[] = [],
 ): PreparedPuppetPartTopology => {
-  const landmarks = partLandmarkLocalPoints(part, skeleton);
-  const outline = fabricablePartOutlinePoints(part, landmarks);
+  const { outline, owner: part } = characterPieceSurface(source, skeleton, physicalHoles);
   const localHoles = physicalHoles.map(hole => hole.center);
   const holeRadius = physicalHoles[0]?.radius ?? 0;
   return {
