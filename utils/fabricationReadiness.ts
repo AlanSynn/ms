@@ -1,8 +1,8 @@
-import type { MechanismConfig, Point } from '../types';
+import type { MechanismConfig, PhysicalKitSettings, Point } from '../types';
 import { SCENE_PX_PER_MM } from './coordinates';
-import { FABRICATION_LINKAGE_WIDTH_MM } from './fabricationContract';
-import { fabricationLinkageSpacesForSceneLength, linkHoleCount } from './fabricationStackModel';
+import { fabricationLinkageSpacesForSceneLength, fabricationPinnedLink } from './fabricationStackModel';
 import { camProfileSmoothnessWarning, linkageSolver } from './kinematics';
+import { linkWidthMm } from './kitStrips';
 import { REFERENCE_DEFAULTS } from './mechanismReference';
 
 export type FabricationFeasibleRange = {
@@ -11,6 +11,18 @@ export type FabricationFeasibleRange = {
     endDeg: number;
     intervals: Array<{ startDeg: number; endDeg: number }>;
     warning: string | null;
+    /** Only with a kit: its input and output strip run into each other somewhere on the way. */
+    stripsTouch?: boolean;
+};
+
+/** Both lie in one layer. A kit has only a few lengths, so a strip can reach past its pivot into the other one. */
+export const stripsTouchFix = 'Fix: input and output strips must not touch';
+
+/** What to do about a mechanism that does not go all the way round, or null for one that does. */
+export const motionFix = ({ warning, stripsTouch }: Pick<FabricationFeasibleRange, 'warning' | 'stripsTouch'>) => {
+    if (stripsTouch) return stripsTouchFix;
+    if (!warning) return null;
+    return warning.startsWith('No motion') ? 'No full motion. Try reset or smaller links.' : 'Motion may jam. Try a smaller move.';
 };
 
 export type FabricationFeasibilityStatus = 'valid' | 'may-jam' | 'no-motion';
@@ -52,19 +64,25 @@ const farEnd = ({ pin, joint, past }: BoardLink) => ({ x: pin.x + (pin.x - joint
 export const boardLinkDistance = (input: BoardLink, output: BoardLink) =>
     segmentDistance(farEnd(input), input.joint, farEnd(output), output.joint);
 
+type LinkSettings = Pick<PhysicalKitSettings, 'gridPitchMm' | 'buildKit' | 'stripWidthMm'>;
+
 /** Whether the input link of a four-bar runs into the output link where the solver puts them. */
-const boardLinksTouch = (mechanism: MechanismConfig) => {
+const boardLinksTouch = (mechanism: MechanismConfig, physicalKit: LinkSettings) => {
     if (mechanism.type !== '4bar') return () => false;
+    // MotionCraft's own links have the hole spacing that the mechanism names, a kit is laid on the project's.
+    const links = physicalKit.buildKit ? physicalKit : { gridPitchMm: fabricationPitchMmFor(mechanism) };
     const past = (sceneLength: number) => {
-        const spaces = fabricationLinkageSpacesForSceneLength(sceneLength, fabricationPitchMmFor(mechanism));
-        return (linkHoleCount(spaces)! - spaces - 1) / spaces;
+        const { spaces, holes } = fabricationPinnedLink(sceneLength, links);
+        return -holes[0] / spaces;
     };
     const [inputPast, outputPast] = [past(mechanism.crankLength), past(mechanism.rockerLength)];
+    const width = linkWidthMm(links) * SCENE_PX_PER_MM;
     return ({ p1, j1, p2, j2 }: ReturnType<ReturnType<typeof linkageSolver>>) =>
-        boardLinkDistance({ pin: p1, joint: j1, past: inputPast }, { pin: p2, joint: j2, past: outputPast }) < FABRICATION_LINKAGE_WIDTH_MM * SCENE_PX_PER_MM;
+        boardLinkDistance({ pin: p1, joint: j1, past: inputPast }, { pin: p2, joint: j2, past: outputPast }) < width;
 };
 
-export const sampleFeasibleRange = (mechanism: MechanismConfig, samples = 96): FabricationFeasibleRange => {
+/** How far a mechanism turns when it is built with MotionCraft's links or with the project's kit (`settings.physicalKit`). */
+export const sampleFeasibleRange = (mechanism: MechanismConfig, physicalKit: LinkSettings, samples = 96): FabricationFeasibleRange => {
     const profileWarning = mechanism.type === 'cam'
         ? camProfileSmoothnessWarning(mechanism.camProfileSamples)
         : null;
@@ -74,10 +92,13 @@ export const sampleFeasibleRange = (mechanism: MechanismConfig, samples = 96): F
     const baseSamples = Math.max(1, Math.round(samples));
     const totalSamples = baseSamples * loops;
     const solve = linkageSolver(mechanism);
-    const linksTouch = boardLinksTouch(mechanism);
+    const linksTouch = boardLinksTouch(mechanism, physicalKit);
+    let touched = false;
     for (let i = 0; i <= totalSamples; i++) {
         const state = solve((i / totalSamples) * Math.PI * 2);
-        validSamples[i] = state.isValid && !linksTouch(state);
+        const touches = state.isValid && linksTouch(state);
+        if (touches) touched = true;
+        validSamples[i] = state.isValid && !touches;
         if (validSamples[i]) valid++;
     }
     const intervals: Array<{ startDeg: number; endDeg: number }> = [];
@@ -96,7 +117,8 @@ export const sampleFeasibleRange = (mechanism: MechanismConfig, samples = 96): F
         startDeg: intervals[0]?.startDeg ?? 0,
         endDeg: intervals.at(-1)?.endDeg ?? 0,
         intervals,
-        warning: profileWarning ?? (valid === totalSamples + 1 ? null : valid === 0 ? 'No motion' : `Motion ${Math.round((valid / (totalSamples + 1)) * 100)}% · ${intervalText}`)
+        warning: profileWarning ?? (valid === totalSamples + 1 ? null : valid === 0 ? 'No motion' : `Motion ${Math.round((valid / (totalSamples + 1)) * 100)}% · ${intervalText}`),
+        ...(touched && physicalKit.buildKit ? { stripsTouch: true } : {})
     };
 };
 

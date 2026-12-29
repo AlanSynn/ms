@@ -4,6 +4,7 @@ import type { MechanismConfig, ProjectState } from '../types';
 import { createBuildPlanV1, type BuildPlanV1 } from '../utils/buildPlan';
 import { SCENE_PX_PER_MM } from '../utils/coordinates';
 import { buildPlanCharacterPrintLayout } from '../utils/fabricationCustomParts';
+import { stripsTouchFix } from '../utils/fabricationReadiness';
 import { validateMechanismPreviewReadiness } from '../utils/fabricationValidationRules';
 import { KIT_PIN_MATERIAL_MM, kitBuildForPlan, type KitBuildV1 } from '../utils/kitBuild';
 import { kitBuildSteps } from '../utils/kitBuildSteps';
@@ -68,7 +69,8 @@ for (const lesson of ['waving-arm', 'walking-leg'] as const) {
     assert.equal(lego.joints.find(joint => joint.id === 'C')?.pin, 'Pin 3L without Friction Ridges (32556)', 'the output joint holds two beams and the character part');
 
     const dazzlinks = kitBuildForPlan(plan, DAZZLINKS);
-    assert.deepEqual(dazzlinks.blockers, []);
+    // The walking leg's 3-hole input takes a 5-hole strip here, and its two spare holes reach into the output strip.
+    assert.deepEqual(dazzlinks.blockers, lesson === 'waving-arm' ? [] : [stripsTouchFix]);
     assert.equal(dazzlinks.scale, 1.27);
     assert.deepEqual(dazzlinks.buildSizeMm, { width: 355.6, height: 355.6 });
     assert.deepEqual(partsOf(dazzlinks), fourBarDazzlinks(lesson), `${lesson}: DazzLinks parts list`);
@@ -315,7 +317,7 @@ assert.deepEqual(kitBuildForPlan(offGrid, LEGO_TECHNIC).steps, [], 'a blocked bu
 // The kit check reads the mechanism as MotionCraft builds it (normalizeMechanismToFabricationSet), with
 // MotionCraft's fabrication tolerance: a 161.6 mm coupler is the 8-hole link, as MotionCraft validation says.
 const longCoupler = withMechanism(lessonWave, { couplerLength: 161.6 * SCENE_PX_PER_MM });
-assert.deepEqual(validateMechanismPreviewReadiness(longCoupler.mechanisms[0]), [], 'MotionCraft builds the 161.6 mm coupler as its 8-hole link');
+assert.deepEqual(validateMechanismPreviewReadiness(longCoupler.mechanisms[0], longCoupler.settings.physicalKit), [], 'MotionCraft builds the 161.6 mm coupler as its 8-hole link');
 assert.deepEqual(kitCheckForMechanism(longCoupler.mechanisms[0], LEGO_TECHNIC).blockers, []);
 const longCouplerLego = kitBuildForPlan(createBuildPlanV1(longCoupler), LEGO_TECHNIC);
 assert.deepEqual(longCouplerLego.blockers, []);

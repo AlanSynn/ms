@@ -1,4 +1,4 @@
-import type { FabricationIssue, MechanismConfig, Point, ProjectState } from '../types';
+import type { FabricationIssue, MechanismConfig, PhysicalKitSettings, Point, ProjectState } from '../types';
 import { gearTrainCenters, gearTrainPitchCenterDistance, gearTrainResolvedCenterDistance, gearTrainPitchRadii } from './kinematics';
 import { boardToScene, SCENE_PX_PER_MM, sceneToBoardRaw, sceneBoundsForSheet } from './coordinates';
 import { fabricationGearOutputHole, fabricationGearSpecForPitchRadius } from './fabricationContract';
@@ -8,7 +8,7 @@ import { FIT_MOTION_FIRST, NOTHING_FITS } from './pathTargets';
 import { mechanismOutputBindings, mechanismWithOutputBindings, resolvedMechanismOutputBindings } from './mechanismBindings';
 import { offBoardFixedAssemblyCoordinatesForMechanism } from './boardHoleConstraints';
 import { planetaryRingPitchRadius } from './fabricationSizing';
-import { closePhysicalValue, closeToFabricationLinkage, fabricationPitchMmForMechanism, physicalTolerance, sampleFeasibleRange } from './fabricationReadiness';
+import { closePhysicalValue, closeToFabricationLinkage, fabricationPitchMmForMechanism, physicalTolerance, sampleFeasibleRange, stripsTouchFix } from './fabricationReadiness';
 import { validateFabricationStack } from './fabricationRenderPlan';
 import { characterFabricationOutlineIssues, cuttableObjectHasOutline } from './fabricationOutlineIssues';
 import type { KitDefinition } from './kitDefinition';
@@ -23,7 +23,7 @@ export const kitOneMechanismFix = 'Fix: build one mechanism at a time';
 /** A kit project's blocker until its kit check has loaded; it never stands in for the check. */
 export const kitCheckPendingFix = 'Checking kit';
 
-export const validateMechanismPreviewReadiness = (mechanism: MechanismConfig): string[] => {
+export const validateMechanismPreviewReadiness = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings): string[] => {
     const errors = [...validateFabricationStack(mechanism)];
     const recipe = referenceRecipeForType(mechanism.type);
     if (!recipe.exportReady) errors.push(recipe.reason ?? 'not fabrication-ready.');
@@ -79,8 +79,9 @@ export const validateMechanismPreviewReadiness = (mechanism: MechanismConfig): s
         if (!closePhysicalValue(planetaryRingPitchRadius(mechanism), expectedRing)) errors.push('planetary ring radius must equal sun plus two planet radii.');
     }
 
-    const range = sampleFeasibleRange(mechanism);
-    if (range.warning?.startsWith('No motion')) errors.push('No motion.');
+    const range = sampleFeasibleRange(mechanism, physicalKit);
+    // Strips of a kit that touch all the way round are drawn, so that a student sees what the kit check says about them.
+    if (range.warning?.startsWith('No motion') && !range.stripsTouch) errors.push('No motion.');
     return [...new Set(errors.filter(Boolean))];
 };
 
@@ -223,7 +224,7 @@ const checkFabricationRules = (project: ProjectState, kitCheck: KitMechanismChec
     });
     activeMechanisms.forEach(m => {
         const outputBindings = resolvedMechanismOutputBindings(project, m).filter(binding => binding.enabled !== false);
-        validateMechanismPreviewReadiness(m).forEach(message => add('error', `${m.id}: ${message}`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: 'Choose ready template' }));
+        validateMechanismPreviewReadiness(m, project.settings.physicalKit).forEach(message => add('error', `${m.id}: ${message}`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: 'Choose ready template' }));
         (bindingWarnings[m.id] ?? []).forEach(message => add('error', `${m.id}: ${message}`, {
             mechanismId: m.id,
             recoveryStage: 'design',
@@ -235,7 +236,7 @@ const checkFabricationRules = (project: ProjectState, kitCheck: KitMechanismChec
         if (gearFix) add('error', `${m.id}: ${gearFix}`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: 'Change gears' });
         if (buildKit && kitCheck) {
             kitCheck(project, m, buildKit)
-                .blockers.forEach(blocker => add('error', `${m.id}: ${blocker}`, { mechanismId: m.id, recoveryStage: 'design', recoveryAction: 'Review item' }));
+                .blockers.forEach(blocker => add('error', `${m.id}: ${blocker}`, { mechanismId: m.id, recoveryStage: 'design', recoveryAction: blocker === stripsTouchFix ? 'Fit motion' : 'Review item' }));
         }
         outputBindings.forEach(binding => {
             if (binding.targetPartId && !project.parts[binding.targetPartId]) add('error', `${m.id}: missing target part ${binding.targetPartId}.`, { mechanismId: m.id, partId: binding.targetPartId, recoveryStage: 'design', recoveryAction: 'Choose existing part' });
@@ -267,9 +268,11 @@ const checkFabricationRules = (project: ProjectState, kitCheck: KitMechanismChec
         }
         if (m.type === 'rack-pinion' && Math.abs(m.sliderOffset) < Math.max(2, m.crankLength * 0.8)) add('warning', `${m.id}: rack guide too close.`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: 'Move rack guide' });
         if (m.type === 'rack-pinion' && m.rockerLength < m.crankLength * (2 * Math.PI + 2)) add(fabricationSeverity, `${m.id}: rack too short.`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: 'Lengthen rack' });
-        const range = sampleFeasibleRange(m);
-        if (range.warning?.startsWith('No motion')) add('error', `${m.id}: ${range.warning}.`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: 'Adjust' });
-        else if (range.warning) add('warning', `${m.id}: ${range.warning}`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: 'Review partial motion' });
+        const range = sampleFeasibleRange(m, project.settings.physicalKit);
+        // The kit check has the line for strips that touch.
+        const rangeWarning = range.stripsTouch ? null : range.warning;
+        if (rangeWarning?.startsWith('No motion')) add('error', `${m.id}: ${rangeWarning}.`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: 'Adjust' });
+        else if (rangeWarning) add('warning', `${m.id}: ${rangeWarning}`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: 'Review partial motion' });
         if (m.type === 'cam' && project.settings.physicalKit.boardCells !== 15) {
             add('error', `${m.id}: cam module needs 15x15 board.`, { mechanismId: m.id, recoveryStage: 'blueprint', recoveryAction: 'Use 15x15 kit' });
         }

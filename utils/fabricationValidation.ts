@@ -26,7 +26,7 @@ export const mechanismBuildBlockers = (project: ProjectState, mechanism: Mechani
     const { buildKit } = project.settings.physicalKit;
     const gearFix = gearOutputFix(mechanism);
     return [
-        ...validateMechanismPreviewReadiness(mechanism),
+        ...validateMechanismPreviewReadiness(mechanism, project.settings.physicalKit),
         ...(gearFix ? [gearFix] : []),
         ...mechanismBoardPlacementIssues(project, mechanism).map(({ message }) => message),
         ...(buildKit ? kitCheckForProjectMechanism(project, mechanism, buildKit).blockers : []),

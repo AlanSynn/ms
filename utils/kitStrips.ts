@@ -26,6 +26,9 @@ export const KIT_STRIP_WIDTH = 0.9;
 /** How wide a link is in millimetres of the design: MotionCraft's own, or a strip of the kit. */
 export const linkWidthMm = ({ gridPitchMm, buildKit, stripWidthMm }: Pick<PhysicalKitSettings, 'gridPitchMm' | 'buildKit' | 'stripWidthMm'>) =>
     buildKit ? (stripWidthMm ? stripWidthMm / buildKit.holes.pitchMm : KIT_STRIP_WIDTH) * gridPitchMm : FABRICATION_LINKAGE_WIDTH_MM;
+/** Whether strips with holes this far apart can be this wide. */
+export const isStripWidthMm = (value: unknown, pitchMm: number): value is number =>
+    typeof value === 'number' && value > 0 && value <= 2 * pitchMm;
 
 export const kitStripName = (kit: KitDefinition, holes: number) => kit.names?.strip?.[String(holes)] ?? `${holes}-hole beam`;
 export const kitGearName = (kit: KitDefinition, teeth: number) => kit.names?.gear?.[String(teeth)] ?? `${teeth}-tooth gear`;
