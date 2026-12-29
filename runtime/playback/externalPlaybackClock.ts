@@ -34,17 +34,23 @@ export type PlaybackClock = {
 
 const TWO_PI = Math.PI * 2;
 
+/**
+ * The phase is the angle of the crank. It does not start over after one turn: a larger gear that the crank turns is back
+ * only after several, and would jump. After 105 turns (3 x 5 x 7) every pair of 8, 24, 40 and 56 teeth is back.
+ */
+const PHASE_PERIOD = TWO_PI * 105;
+
 const normalizePhase = (phase: number) => {
   if (!Number.isFinite(phase)) return 0;
-  const wrapped = phase % TWO_PI;
-  return wrapped < 0 ? wrapped + TWO_PI : wrapped;
+  if (phase < 0) return (phase % TWO_PI) + TWO_PI;
+  return phase % PHASE_PERIOD;
 };
 
 const normalizeDuration = (durationMs: number) =>
   Number.isFinite(durationMs) && durationMs > 0 ? durationMs : 1;
 
 const signedPhaseDelta = (previousPhase: number, nextPhase: number) => {
-  let delta = nextPhase - previousPhase;
+  let delta = (nextPhase - previousPhase) % TWO_PI;
   if (delta < -Math.PI) delta += TWO_PI;
   else if (delta > Math.PI) delta -= TWO_PI;
   return delta;

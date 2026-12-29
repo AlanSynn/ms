@@ -66,10 +66,10 @@ type MechanismRouterProps = Pick<
   | "updateMechanism"
   | "showTrace"
   | "setShowTrace"
-  | "onOptimize"
-  | "onCancelOptimize"
+  | "onFit"
+  | "onCancelFit"
   | "onApplyRecommendation"
-  | "optimizerBusy"
+  | "fitBusy"
   | "exportSvg"
   | "exportDxf"
 >;

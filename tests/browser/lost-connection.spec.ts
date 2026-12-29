@@ -76,7 +76,7 @@ for (const keeps of [true, false]) test(`everything a student can open still ope
   await openStep(page, 'foundry');
   const link = page.locator('.editor-stage-frame[data-stage="foundry"] select').filter({ has: page.locator('option', { hasText: '-hole' }) }).first();
   const fitted = await link.inputValue();
-  await link.selectOption({ index: 1 });
+  await link.selectOption({ index: 5 });
   await expect(link).not.toHaveValue(fitted);
   await page.getByRole('button', { name: 'Fit motion', exact: true }).click();
   await expect(link).toHaveValue(fitted);

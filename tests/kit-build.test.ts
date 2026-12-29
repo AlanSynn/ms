@@ -11,8 +11,8 @@ import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
 import type { KitDefinition, KitMechanismType } from '../utils/kitDefinition';
 import { kitCheckForMechanism, kitTypeBlocker } from '../utils/kitDesignCheck';
 import { kitPrintedGearShape } from '../utils/kitPrintedGears';
-import { buildMechanismRecommendations } from '../utils/mechanismRecommendations';
-import { applyProjectAction, createLessonProject } from '../utils/project';
+import { fitMechanismToTargetPath } from '../utils/mechanismRecommendations';
+import { applyProjectAction, createDefaultMechanism, createLessonProject } from '../utils/project';
 
 const DAZZLINKS: KitDefinition = {
     ...DAZZLINKS_BEAMS,
@@ -152,14 +152,11 @@ assert.deepEqual(spinDazzlinks.printed.map(part => [part.teeth, part.quantity, p
 ], 'printed gear radius is teeth x 1.25 mm x s, centre hole is the dowel');
 assert(spinDazzlinks.steps.some(step => step.instruction === 'Put the printed 24-tooth gear on an axle through ground-beam hole 5.' && step.partNames.includes('3-in dowel')));
 
-// Gear crank from the waving-arm path, as the Foundry recommends it.
-const seeded = () => { let seed = 1; return () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; };
+// A gear crank, fitted to the waving-arm path as the Foundry does it.
 const wavingProject = createLessonProject('waving-arm');
 const bare = { ...wavingProject, mechanisms: [] };
-const gearCrank = buildMechanismRecommendations(bare, bare.parts.right_hand_part, bare.paths['path-right-arm'], { random: seeded() })
-    .find(option => option.type === 'gear_linkage');
-assert(gearCrank, 'the waving-arm path gets a gear crank recommendation');
-const crankPlan = createBuildPlanV1({ ...bare, mechanisms: [gearCrank.mechanism] });
+const gearCrank = fitMechanismToTargetPath(bare, createDefaultMechanism('gear_linkage', 'gear-crank'), 'path-right-arm');
+const crankPlan = createBuildPlanV1({ ...bare, mechanisms: [gearCrank] });
 const crankLego = kitBuildForPlan(crankPlan, LEGO_TECHNIC);
 assert.equal(crankLego.support, 'kit', 'LEGO cranks a gear with a liftarm locked on its axle');
 assert.equal(crankLego.parts.find(part => part.kind === 'crank')?.quantity, 2);
@@ -172,6 +169,21 @@ for (const part of crankDazzlinks.printed) {
     const shape = kitPrintedGearShape(part);
     assert(shape.pinHolesMm.some(hole => Math.abs(Math.hypot(hole.x, hole.y) - part.crankHoleRadiusMm!) < 1e-6), `the printed ${part.teeth}-tooth gear has its crank hole`);
 }
+
+// The output gear of a gear train holds the character in one of its holes: on a crank beam with LEGO, which has a hole every
+// whole space, and in the printed gear itself with DazzLinks.
+const gearTrain = (outputRadiusMm: number, holeMm: number) => createBuildPlanV1(withMechanism(createLessonProject('spin-gears'), {
+    rockerLength: outputRadiusMm * SCENE_PX_PER_MM, couplerPointDist: holeMm * SCENE_PX_PER_MM, gearTrainRadii: undefined
+}));
+const attachStep = (build: KitBuildV1) => build.steps.find(step => step.label.startsWith('Attach'));
+const bigGear = gearTrain(50, 40);
+assert.equal(attachStep(kitBuildForPlan(bigGear, LEGO_TECHNIC))?.instruction, 'Fix a crank beam on the output axle. Pin Right hand to it, 2 holes from the axle.');
+const bigGearDazzlinks = kitBuildForPlan(bigGear, DAZZLINKS);
+assert.equal(attachStep(bigGearDazzlinks)?.instruction, 'Pin Right hand to the output gear, 51 mm from its center.');
+assert(attachStep(bigGearDazzlinks)?.partNames.includes('3-in dowel'), 'the pin in the gear is on the parts list and in the step');
+const slantedHole = gearTrain(50, Math.hypot(20, 20));
+assert.deepEqual(kitBuildForPlan(slantedHole, LEGO_TECHNIC).blockers, ['Fix: choose another output hole'], 'a beam has no hole between two spaces');
+assert.deepEqual(kitBuildForPlan(slantedHole, DAZZLINKS).blockers, [], 'a printed gear has one');
 
 // Printed gears keep card around every hole. At LEGO scale an 8-tooth gear has under 1 mm between a 4.8 mm
 // axle hole and its teeth, and a 24-tooth gear has no room for a pin hole one hole out: no crank hole.
@@ -308,7 +320,7 @@ const longCouplerLego = kitBuildForPlan(createBuildPlanV1(longCoupler), LEGO_TEC
 assert.deepEqual(longCouplerLego.blockers, []);
 assert.deepEqual(longCouplerLego.strips.map(strip => strip.holes), [3, 9, 5]);
 // A gear crank typed as a 70 mm coupler and an 18 mm crank pin moves, and is built, as 80 mm and one hole.
-const roughCrank = { ...gearCrank.mechanism, couplerLength: 70 * SCENE_PX_PER_MM, couplerPointDist: 18 * SCENE_PX_PER_MM };
+const roughCrank = { ...gearCrank, couplerLength: 70 * SCENE_PX_PER_MM, couplerPointDist: 18 * SCENE_PX_PER_MM };
 assert.deepEqual(kitCheckForMechanism(roughCrank, LEGO_TECHNIC).blockers, []);
 const roughCrankLego = kitBuildForPlan(createBuildPlanV1({ ...bare, mechanisms: [roughCrank] }), LEGO_TECHNIC);
 assert.deepEqual([roughCrankLego.blockers, roughCrankLego.support, roughCrankLego.strips.map(strip => strip.holes)], [[], 'kit', [5, 5]]);

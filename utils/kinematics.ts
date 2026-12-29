@@ -1,7 +1,7 @@
 
 import { Point, MechanismConfig, JointState, AppSettings } from '../types';
 import { SCENE_PX_PER_MM } from './coordinates';
-import { fabricationGearSpecForPitchRadius } from './fabricationContract';
+import { fabricationGearOutputHole, fabricationGearSpecForPitchRadius } from './fabricationContract';
 import { normalizeGearLinkageToReference } from './mechanismReference';
 
 const toRad = (deg: number) => (deg * Math.PI) / 180;
@@ -106,6 +106,26 @@ export const gearTrainMeshPhaseDegAt = (radii: number[], index: number) => {
 
 export const gearTrainMeshPhaseRadAt = (radii: number[], index: number) =>
     (gearTrainMeshPhaseDegAt(radii, index) * Math.PI) / 180;
+
+/** How far each gear of a train has turned, in radians. The two gears of a gear crank without idlers do not mesh. */
+export const gearTrainRotations = (config: MechanismConfig, driveAngleRad: number): number[] => {
+    const radii = gearTrainPitchRadii(config);
+    const mesh = config.type !== 'gear_linkage' || radii.length > 2;
+    return radii.map((_, index) => {
+        if (index === 0) return driveAngleRad;
+        const ratio = mesh ? gearTrainRotationRatioAt(radii, index) : config.speed2 ?? gearTrainRotationRatioAt(radii, index);
+        const phase = index === radii.length - 1 ? config.phase ?? 0 : 0;
+        return driveAngleRad * ratio + (mesh ? gearTrainMeshPhaseRadAt(radii, index) : 0) + phase;
+    });
+};
+
+/** An output on a gear: a real hole of it, and for a gear without holes its rim. */
+const gearOutput = (pitchRadius: number, wantedDistance?: number) => {
+    const hole = fabricationGearOutputHole(fabricationGearSpecForPitchRadius(pitchRadius / SCENE_PX_PER_MM), (wantedDistance ?? 0) / SCENE_PX_PER_MM);
+    return hole
+        ? { radius: Math.hypot(hole.x, hole.y) * SCENE_PX_PER_MM, angle: Math.atan2(hole.y, hole.x) }
+        : { radius: pitchRadius, angle: 0 };
+};
 
 export const gearTrainPitchCenterDistance = (config: Pick<MechanismConfig, 'crankLength' | 'rockerLength' | 'gearTrainRadii'>) => {
     const radii = gearTrainPitchRadii(config);
@@ -308,30 +328,20 @@ export const linkageSolver = (config: MechanismConfig): ((crankAngleRad: number)
         case 'gear': {
             const radii = gearTrainPitchRadii(config);
             const centers = gearTrainCenters(config);
-            const inputRadius = radii[0];
-            const outputRadius = radii.at(-1) ?? config.rockerLength;
             const p2 = centers.at(-1) ?? p1;
             const aux = centers.length > 2 ? centers[1] : undefined;
-            const ratio = gearTrainOutputRatio(radii);
-            const meshPhase = gearTrainMeshPhaseRadAt(radii, radii.length - 1);
-            const phase = config.phase ?? 0;
-            const effectorOffset = toRad(config.couplerPointAngle);
+            const drive = gearOutput(radii[0]);
+            const output = gearOutput(radii.at(-1) ?? radii[0], config.couplerPointDist);
+            const on = (center: Point, { radius, angle }: typeof output, turned: number): Point => ({
+                x: center.x + radius * Math.cos(turned + angle),
+                y: center.y + radius * Math.sin(turned + angle)
+            });
+            const lastRatio = gearTrainOutputRatio(radii);
+            const lastPhase = gearTrainMeshPhaseRadAt(radii, radii.length - 1) + (config.phase ?? 0);
             return crankAngleRad => {
                 const angle1 = crankAngle(crankAngleRad);
-                const drivePoint: Point = {
-                    x: p1.x + inputRadius * Math.cos(angle1),
-                    y: p1.y + inputRadius * Math.sin(angle1)
-                };
-                const outAngle = angle1 * ratio + meshPhase + phase;
-                const j2: Point = {
-                    x: p2.x + outputRadius * Math.cos(outAngle),
-                    y: p2.y + outputRadius * Math.sin(outAngle)
-                };
-                const effector: Point = {
-                    x: j2.x + config.couplerPointDist * Math.cos(outAngle + effectorOffset),
-                    y: j2.y + config.couplerPointDist * Math.sin(outAngle + effectorOffset)
-                };
-                return { p1, p2, j1: drivePoint, j2, aux, effector, isValid: true };
+                const j2 = on(p2, output, angle1 * lastRatio + lastPhase);
+                return { p1, p2, j1: on(p1, drive, angle1), j2, aux, effector: j2, isValid: true };
             };
         }
 
@@ -405,17 +415,12 @@ export const linkageSolver = (config: MechanismConfig): ((crankAngleRad: number)
         // --- 4-BAR LINKAGE ---
         case '4bar': {
             const p2 = groundPivot();
-            const effectorOffset = toRad(config.couplerPointAngle);
             return crankAngleRad => {
                 const j1 = crankTip(crankAngle(crankAngleRad));
                 const j2 = getCircleIntersection(j1, config.couplerLength, p2, config.rockerLength, flip);
-                if (!j2) return { p1, p2, j1, j2: p1, effector: p1, isValid: false };
-                const effectorAngle = Math.atan2(j2.y - j1.y, j2.x - j1.x) + effectorOffset;
-                const effector: Point = {
-                    x: j1.x + config.couplerPointDist * Math.cos(effectorAngle),
-                    y: j1.y + config.couplerPointDist * Math.sin(effectorAngle),
-                };
-                return { p1, p2, j1, j2, effector, isValid: true };
+                return j2
+                    ? { p1, p2, j1, j2, effector: j2, isValid: true }
+                    : { p1, p2, j1, j2: p1, effector: p1, isValid: false };
             };
         }
 
@@ -554,14 +559,19 @@ export const calculateLinkage = (config: MechanismConfig, crankAngleRad: number)
 // Mechanisms whose output repeats only after several turns of the crank are sampled over eight turns.
 const sampledTurns = (type: MechanismConfig['type']) => type === '5bar' || type === '6bar' || type === 'planetary_gear' ? 8 : 1;
 
+/** How many turns of the crank turn the output gear of a gear train once. That is all of the line it draws. */
+export const crankTurnsForOutput = (config: MechanismConfig) =>
+    config.type === 'gear' ? 1 / Math.abs(gearTrainOutputRatio(config)) : 1;
+
 export const generateCurvePoints = (config: MechanismConfig, resolution: number = 36): { points: Point[], percentValid: number } => {
     const points: Point[] = [];
     let validCount = 0;
     const res = resolution * sampledTurns(config.type);
     const solve = linkageSolver(config);
+    const turns = crankTurnsForOutput(config);
 
     for (let i = 0; i < res; i++) {
-        const state = solve((i / resolution) * 2 * Math.PI);
+        const state = solve((i / resolution) * 2 * Math.PI * turns);
         if (state.isValid) {
             points.push(state.effector);
             validCount++;
@@ -658,14 +668,16 @@ export const collectPointTraces = (
     const definitions = traceDefinitions(config.type);
     const traces = definitions.map(({ id, label, primary }): MechanismPointTrace => ({ id, label, points: [], primary: Boolean(primary) }));
     const solve = linkageSolver(config);
+    const outputTurns = crankTurnsForOutput(config);
     let validCount = 0;
 
     for (let i = 0; i < count; i++) {
         const state = solve(angleAt(i));
         if (!state.isValid) continue;
         validCount++;
+        const outputState = outputTurns === 1 ? state : solve(angleAt(i) * outputTurns);
         definitions.forEach(({ joint }, index) => {
-            const point = state[joint];
+            const point = (joint === 'j2' ? outputState : state)[joint];
             if (point && Number.isFinite(point.x) && Number.isFinite(point.y)) traces[index].points.push(point);
         });
     }
@@ -675,10 +687,6 @@ export const collectPointTraces = (
     return { traces: allTraces, percentValid: validCount / count };
 };
 
-/**
- * Physical traces shown in Foundry: moving joints/pins, not an arbitrary
- * coupler-effector curve. Keep generateCurvePoints as the optimizer/exporter
- * effector trace; use this helper for point-specific mechanism previews.
- */
+/** The line of each joint or gear hole that can move a part; `generateCurvePoints` has only the usual one. */
 export const generateMechanismPointTraces = (config: MechanismConfig, resolution: number = 36): { traces: MechanismPointTrace[], percentValid: number } =>
     collectPointTraces(config, resolution * sampledTurns(config.type), index => (index / resolution) * 2 * Math.PI);

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Loader2, Target, Trash2 } from "lucide-react";
 import { MechanismParametricEditor } from "./MechanismParametricEditor";
+import { OffPathNote } from "./OffPathNote";
 import { MiniNumber, Toggle } from "../../ui/InspectorControls";
 import type {
   MechanismConfig,
@@ -20,10 +21,7 @@ import {
 } from "../../../utils/mechanismInspectorAnalysis";
 import { feasibilityStatusForRange } from "../../../utils/fabrication";
 import { mechanismTemplateLabel } from "../../../utils/mechanismTemplates";
-import {
-  MECHANISM_PARAM_META,
-  shouldShowMechanismParam,
-} from "./mechanismParamPolicy";
+import { mechanismParams } from "./mechanismParamPolicy";
 import { MechanismFeasibilityStatus } from "./MechanismFeasibilityStatus";
 import type { MechanismUpdateCallbacks } from "../../../hooks/useAppMechanismActions";
 
@@ -36,9 +34,9 @@ type DesignInspectorPanelProps = {
     callbacks?: MechanismUpdateCallbacks,
   ) => void;
   dispatch: (action: ProjectAction) => void;
-  optimizerBusy: boolean;
-  onOptimize: () => void;
-  onCancelOptimize: () => void;
+  fitBusy: boolean;
+  onFit: () => void;
+  onCancelFit: () => void;
   exportSvg: () => void;
   exportDxf: () => void;
   onBlueprint: () => void;
@@ -49,9 +47,9 @@ export const DesignInspectorPanel = ({
   selectedMechanism,
   updateMechanism,
   dispatch,
-  optimizerBusy,
-  onOptimize,
-  onCancelOptimize,
+  fitBusy,
+  onFit,
+  onCancelFit,
   exportSvg,
   exportDxf,
   onBlueprint,
@@ -337,20 +335,21 @@ export const DesignInspectorPanel = ({
           <button
             className="btn-primary"
             data-testid="design-fit-button"
-            data-optimizer-worker="on-demand"
-            aria-busy={optimizerBusy}
-            onClick={optimizerBusy ? onCancelOptimize : onOptimize}
+            aria-busy={fitBusy}
+            onClick={fitBusy ? onCancelFit : onFit}
           >
-            {optimizerBusy ? (
+            {fitBusy ? (
               <Loader2 className="animate-spin" size={16} />
             ) : (
               <Target size={16} />
             )}{" "}
-            {optimizerBusy ? "Cancel" : "Fit motion"}
+            {fitBusy ? "Cancel" : "Fit motion"}
           </button>
+          <OffPathNote project={project} mechanism={selectedMechanism} />
           <MechanismParametricEditor
             key={`${selectedMechanism.id}-parametric-${editRevision}`}
             mechanism={selectedMechanism}
+            physicalKit={project.settings.physicalKit}
             onChange={updateSelectedMechanism}
             testId="design-parametric-editor"
           />
@@ -362,9 +361,7 @@ export const DesignInspectorPanel = ({
           )}
           {!selectedBindingReady && <div className="warning">Choose target and path.</div>}
           <div className="section-title">Parameters</div>
-          {MECHANISM_PARAM_META.filter((p) =>
-            shouldShowMechanismParam(selectedMechanism.type, p.key),
-          ).map((p) => (
+          {mechanismParams(selectedMechanism.type, project.settings.physicalKit).map((p) => (
             <React.Fragment key={`${String(p.key)}-${editRevision}`}>
               <MiniNumber
                 label={p.label}

@@ -54,10 +54,11 @@ assert.equal(cachedStack.raw, fabricationStackSummary(mechanism));
 assert.equal(cachedStack.readable, readableFabricationStackSummary(mechanism));
 assert.strictEqual(getInspectorStackSummary(mechanism), cachedStack);
 
-const cachedParametric = getInspectorParametricModel(mechanism);
-assert.strictEqual(getInspectorParametricModel(mechanism), cachedParametric);
+const { physicalKit } = project.settings;
+const cachedParametric = getInspectorParametricModel(mechanism, physicalKit);
+assert.strictEqual(getInspectorParametricModel(mechanism, physicalKit), cachedParametric);
 assert.deepEqual(
-  getInspectorParametricModel({ ...mechanism, phase: (mechanism.phase ?? 0) + 0.1 }).radii,
+  getInspectorParametricModel({ ...mechanism, phase: (mechanism.phase ?? 0) + 0.1 }, physicalKit).radii,
   cachedParametric.radii,
   "phase does not alter static control geometry, while its new revision remains cache-distinct",
 );

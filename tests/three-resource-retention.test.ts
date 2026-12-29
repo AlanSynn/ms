@@ -266,7 +266,6 @@ createGesturePrimitives(false).addBar(
   { x: 100, y: 0 },
   0,
   gestureBarMaterial,
-  3,
 );
 gesturePool.endFrame();
 const retainedGestureBar = gesturePoolRoot.children[0];
@@ -279,7 +278,6 @@ createGesturePrimitives(true).addBar(
   { x: 132, y: 0 },
   0,
   gestureBarMaterial,
-  3,
 );
 gesturePool.endFrame();
 assert.strictEqual(
@@ -308,7 +306,6 @@ createGesturePrimitives(false).addBar(
   { x: 132, y: 0 },
   0,
   gestureBarMaterial,
-  3,
 );
 gesturePool.endFrame();
 assert.notStrictEqual(
@@ -329,7 +326,7 @@ assert.equal(
 const committedGestureBar = gesturePoolRoot.children[0];
 assert.equal(committedGestureBar.children.length, 2, 'a bar is two draw calls, however many holes it has');
 gesturePool.beginFrame();
-createGesturePrimitives(false).addBar({ x: 0, y: 0 }, { x: 0, y: 132 }, 0, gestureBarMaterial, 3);
+createGesturePrimitives(false).addBar({ x: 0, y: 0 }, { x: 0, y: 132 }, 0, gestureBarMaterial);
 gesturePool.endFrame();
 assert.strictEqual(gesturePoolRoot.children[0], committedGestureBar, 'a bar that only turns keeps its geometry');
 assert.equal(committedGestureBar.rotation.z, -Math.PI / 2, 'and follows its end points');

@@ -79,8 +79,8 @@ export const RecommendationMechanismSketch = ({
         ))}
       </g>
       <circle
-        cx={state.effector.x}
-        cy={state.effector.y}
+        cx={simulation.output.x}
+        cy={simulation.output.y}
         r="5"
         fill="#7c3aed"
         stroke="#ffffff"

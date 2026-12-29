@@ -35,35 +35,21 @@ const hash = (value: unknown) =>
 
 type GoldenHash = string | readonly string[];
 
-// Recomputed after the explicit closed-target tangent fix. The existing
-// i/count closed resample, fit phase (0), linkage geometry, and full-cycle
-// generatedPath quality stay unchanged; only wraparound tangent metadata is
-// corrected (RMS/max 19.7923/90.0251 -> 7.2569/35.3532 degrees).
-// Recomputed again for the rainbow-pop starter colors (DESIGN.md, Character
-// parts): only animated part fillColor and texture fill changed. With the old
-// colors put back, the model reproduces the previous goldens (f233cafc…,
-// e2bc2736…, 593e59e7…, bebdeb10…, 42c6f2c0…), and the mechanism hashes
-// below are unchanged.
+// Recorded from the four-bar of tests/fixtures/fabricationProject.ts, which can be built since the fit counts every hole.
+// The second list leaves out the character, so it changes only with the mechanism, its physics, parts and paths.
 const expectedHashes = new Map<number, GoldenHash>([
-  [0, '1342452cc38a8aa9c1f5b23c226d3ee2c32cc3af3f21ce5aa300b9c9ab18a8e7'],
-  [0.37, '9ea136d53648f2d9a65fbf841efb3a1316725211af3618333f076c5d0cf3adb9'],
-  [1.2, 'fd3e84526ef833885aab1d4527d4a1ac973c1e0dd5fe24c096498b530968db2f'],
-  [3.14, 'cd236e92759179f6ca845f203183a0b7e784e50fb3095319f342c3e2bd679e60'],
-  [5.9, 'e32a128c05e1dac82c6490eafc89d627b79c3206e67a4f11423acee9abb63b5e'],
+  [0, '688cac259925c028a151399317bfcbdae4bf67e1d8672487d0e29f0ca101b1b2'],
+  [0.37, '6dd08614ef966ed891ed51eb1d52b90a4288bda49d3235a88462e8c75dc89269'],
+  [1.2, '67e7e3757f4a971a79f2c426b35d59de612e17a6c7060a0a1cce9f7898f05b52'],
+  [3.14, '695f4a2e6d61ccdf3d661e1b2cd17ab68d4de1239f698ff545194b259c11d310'],
+  [5.9, '6872a7f749c106bc01d9ed7f3960e6cb3ab616951d26267ec500e2c8d21ae15d'],
 ]);
-
-// Isolated HEAD 00ce602 motion/scene modules reproduce all five prior goldens.
-// The connected-pose change only alters arm transforms, solved joints/targets,
-// target errors, reach warnings and the starter's two corrected fold signs.
-// The fit metadata is also intentionally updated for the explicit closed
-// tangent seam, while the underlying Foundry/physics/fabrication geometry and
-// generated trace remain unchanged.
 const expectedMechanismHashes = new Map<number, string>([
-  [0, 'ab914bf31a1ac39858dd97559d0b45f5c01ddf7d7155a906af5ebe688da4ec8b'],
-  [0.37, 'c4cb12f1f3f1887bc4af6c1a8c48747504a40474ce32cc311660934a15e15697'],
-  [1.2, '0895b0b117b18cda6b6743cd13170828fa65517930dd2314b122ca0ad759d0cf'],
-  [3.14, '0a442cc9476277289741196fcb781da926c21369286ab23349afe1d1ac311bfd'],
-  [5.9, '8f61f8383a5852e09e230c7960482317723a73d653adb5dad6c4a44cb98c6e84'],
+  [0, '1704d5eb0e3f5f7e1fa110edb700eeab1d901c4c1fdb763ba66d4e515bdb6f33'],
+  [0.37, '42f7e8be839cfc8e3680feef650a08ab2cc202e27f2cc0ef3c9e584e72e212c9'],
+  [1.2, '3e9387e00ab9911811d9be3e8ff521e38c9565bbf45cbbaf9c8fbe3762b9e652'],
+  [3.14, '05a2b78de3735f7bc857806d132ce3ff451482b257c050fb632647062d098a93'],
+  [5.9, '4ee5e06a92ae9471fdf30c7f691c9afbcecea8298ed88cf1ecaf23f0607694b7'],
 ]);
 const mechanismProjection = (model: AutomataSceneModel) => {
   const { animatedParts: _parts, skeleton: _skeleton, target: _target, targetError: _targetError,

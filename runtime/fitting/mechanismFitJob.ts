@@ -1,9 +1,10 @@
 import type { MechanismConfig, ProjectState } from '../../types';
 import {
   fitMechanismToTargetPath,
-  fitRecommendedMechanismToSheet,
+  placeMechanismOnBoard,
 } from '../../utils/mechanismRecommendations';
 import { mechanismBoardPlacementErrors } from '../../utils/fabricationValidation';
+import { TOO_LARGE_FOR_BOARD } from '../../utils/pathTargets';
 import type { Job } from '../workerOrHere';
 
 import type { MechanismFitJobInput, MechanismFitMode } from './mechanismFitJobInput';
@@ -46,7 +47,7 @@ export const fitMechanismInWorkerJob = (
 ) =>
   mode === 'path'
     ? fitMechanismToTargetPath(project, mechanism, pathId)
-    : fitRecommendedMechanismToSheet(project, mechanism);
+    : placeMechanismOnBoard(project, mechanism);
 
 export const runMechanismFitJob = (
   input: MechanismFitJobInput,
@@ -61,11 +62,7 @@ export const runMechanismFitJob = (
     input.project,
     mechanism,
   );
-  if (placementErrors.length) {
-    throw new Error(
-      `No valid board placement. ${placementErrors[0]}`,
-    );
-  }
+  if (placementErrors.length) throw new Error(TOO_LARGE_FOR_BOARD);
   return { mechanism };
 };
 

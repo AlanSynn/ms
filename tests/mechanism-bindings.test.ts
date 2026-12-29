@@ -13,6 +13,8 @@ import {
     replacePrimaryMechanismOutputBinding,
 } from '../utils/mechanismBindings';
 import { createMotionPathForTarget, describeMotionChain, mechanismBindingWarnings, motionPathReadiness, motionPreviewForProject } from '../utils/motion';
+import { calculateLinkage, generateMechanismPointTraces } from '../utils/kinematics';
+import { mechanismOutputLine, mechanismOutputPoint } from '../utils/mechanismPreview';
 import { buildMechanismRecommendations } from '../utils/mechanismRecommendations';
 import { createDefaultMechanism, createEmptyProject, createLessonProject, createSampleProject, loadProjectSnapshot, serializeProject } from '../utils/project';
 
@@ -204,7 +206,7 @@ const legacyTorsoProject = loadProjectSnapshot({
     ...rig, mechanisms: [], paths: { [legacyTorsoPath.id]: legacyTorsoPath }, pathOrder: [legacyTorsoPath.id],
 });
 const torsoBeforeRecommendation = structuredClone(legacyTorsoProject);
-const torsoRecommendations = buildMechanismRecommendations(legacyTorsoProject, legacyTorsoProject.parts.torso, legacyTorsoProject.paths[legacyTorsoPath.id], { random: () => .5 });
+const torsoRecommendations = buildMechanismRecommendations(legacyTorsoProject, legacyTorsoProject.parts.torso, legacyTorsoProject.paths[legacyTorsoPath.id]);
 assert(torsoRecommendations.length > 0, 'the actual recommendation pipeline returns candidates for a legacy torso path');
 assert(torsoRecommendations.every(candidate => candidate.mechanism.targetPartId === 'torso' && candidate.mechanism.targetAnchorJointId === 'torso'), 'missing legacy handles use the canonical hip-to-torso chain instead of an arbitrary hand branch');
 assert.deepEqual(legacyTorsoProject, torsoBeforeRecommendation, 'resolving recommendation defaults does not rewrite the legacy authored path');
@@ -213,22 +215,16 @@ const explicitTorsoPath = { ...legacyTorsoPath, targetAnchorJointId: 'right_elbo
 const explicitTorsoProject = { ...legacyTorsoProject, paths: { [explicitTorsoPath.id]: explicitTorsoPath } };
 const occupiedTorsoDriver = createDefaultMechanism('crank', 'occupied-authored-handle');
 const occupiedTorso = { ...explicitTorsoProject, mechanisms: [mechanismWithOutputBindings(occupiedTorsoDriver, [mechanismBindingForPath(explicitTorsoProject, occupiedTorsoDriver, explicitTorsoPath.id)!])] };
-const explicitRecommendations = buildMechanismRecommendations(occupiedTorso, occupiedTorso.parts.torso, explicitTorsoPath, { random: () => .5 });
+const explicitRecommendations = buildMechanismRecommendations(occupiedTorso, occupiedTorso.parts.torso, explicitTorsoPath);
 assert(explicitRecommendations.length > 0);
 assert(explicitRecommendations.every(candidate => candidate.mechanism.targetPartId === 'torso' && candidate.mechanism.targetAnchorJointId === 'right_elbow'), 'recommendations preserve an intentionally authored handle and owner even when its current output is occupied');
 assert(explicitRecommendations.every(candidate => candidate.mechanism.targetPathId === explicitTorsoPath.id), 'occupancy cannot redirect a recommendation to a different limb or authored path');
 
 const occupiedWave = createLessonProject('waving-arm');
 const wavePath = occupiedWave.paths['path-right-arm'];
-const waveRecommendations = (project: ProjectState) => buildMechanismRecommendations(project, project.parts[wavePath.partId], wavePath, { random: () => .5 });
-const otherWaveFamilies = waveRecommendations(occupiedWave);
-assert(!otherWaveFamilies.some(candidate => candidate.type === '4bar'), 'an enabled four-bar output on this path suppresses a redundant same-family recommendation');
-assert(otherWaveFamilies.some(candidate => candidate.type !== '4bar'), 'other mechanism families remain available as replacements');
-assert(otherWaveFamilies.every(candidate => candidate.mechanism.targetPartId === wavePath.partId && candidate.mechanism.targetAnchorJointId === wavePath.targetAnchorJointId), 'family filtering preserves the authored owner and handle');
-const disabledWaveDriver = { ...occupiedWave, mechanisms: occupiedWave.mechanisms.map(mechanism => ({ ...mechanism, enabled: false })) };
-assert(waveRecommendations(disabledWaveDriver).some(candidate => candidate.type === '4bar'), 'a disabled mechanism does not suppress its family');
-const disabledWaveOutput = { ...occupiedWave, mechanisms: occupiedWave.mechanisms.map(mechanism => mechanismWithOutputBindings(mechanism, mechanismOutputBindings(mechanism).map(binding => ({ ...binding, enabled: false })))) };
-assert(waveRecommendations(disabledWaveOutput).some(candidate => candidate.type === '4bar'), 'a disabled output does not suppress its family');
+const waveRecommendations = buildMechanismRecommendations(occupiedWave, occupiedWave.parts[wavePath.partId], wavePath);
+assert(waveRecommendations.some(candidate => candidate.type === '4bar'), 'a card replaces the mechanism of its path, so the best four-bar is offered also when the path already has one');
+assert(waveRecommendations.every(candidate => candidate.mechanism.targetPartId === wavePath.partId && candidate.mechanism.targetAnchorJointId === wavePath.targetAnchorJointId), 'recommendations keep the authored owner and handle');
 
 // Re-fitting must refresh the sticky binding: a fresh fit's trace,
 // phase, and direction outrank the prior binding's stale values, so the
@@ -256,6 +252,15 @@ assert(waveRecommendations(disabledWaveOutput).some(candidate => candidate.type 
     assert.equal(binding?.phaseOffset, freshFit.phaseOffset, 'a fresh fit refreshes the binding phase');
     assert.equal(binding?.direction, freshFit.direction, 'a fresh fit refreshes the binding direction');
     assert.equal(binding?.fit?.outputTraceId, 'B', 'the recorded fit keeps its own output trace');
+}
+
+// Cards, exports and loops draw the joint that holds the part, and its line: B or C of a four-bar, C while it moves nothing.
+for (const [trace, joint] of [['B', 'j1'], ['C', 'j2'], [undefined, 'j2']] as const) {
+    const mechanism = createDefaultMechanism('4bar', 'drawn-output');
+    if (trace) mechanism.outputs = [{ id: 'out', portId: trace, outputTraceId: trace, pathId: 'path', enabled: true }];
+    const state = calculateLinkage(mechanism, 0.8);
+    assert.deepEqual(mechanismOutputPoint(mechanism, state), state[joint], `${trace ?? 'no part'}: the drawn output is ${joint}`);
+    assert.deepEqual(mechanismOutputLine(mechanism, 24), generateMechanismPointTraces(mechanism, 24).traces.find(({ id }) => id === (trace ?? 'C'))!.points);
 }
 
 console.log('mechanism binding contracts ok');

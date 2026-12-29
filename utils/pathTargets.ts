@@ -1,12 +1,11 @@
 import type {
   BodyPartLayer,
   MechanismConfig,
+  MechanismPathFitMetadata,
   ProjectMotionPath,
   ProjectState,
   StandardSkeleton,
 } from "../types";
-import { sceneToBoardRaw, SCENE_PX_PER_MM } from "./coordinates";
-
 import { motionChainRootJointIds, preferredMotionJointId } from "./motionChains";
 
 export type PathTargetKind = "part" | "scene-object";
@@ -100,10 +99,27 @@ const pathChainRootIsValid = (project: ProjectState, path: ProjectMotionPath) =>
   Boolean(path.sceneObjectId || !path.chainRootJointId ||
     motionChainRootJointIds(project, path.partId, path.targetAnchorJointId).includes(path.chainRootJointId));
 
+/** What a four-bar needs that was never laid on its path, or whose path, board or place changed since. */
+export const FIT_MOTION_FIRST = "Fit motion first.";
+/** What to do when the kit has no parts for any four-bar. */
+export const NOTHING_FITS = "Fix: choose another mechanism or kit.";
+/** What to do when a mechanism fits nowhere on the board. Only a gear train can become that long. */
+export const TOO_LARGE_FOR_BOARD = "Fix: use smaller gears or a larger board.";
+
+/** Lines about a fit that earlier versions saved with a mechanism. */
+export const isSavedFitWarning = (warning: string) =>
+  warning.startsWith("Closest kit fit:") || warning === "No fabrication-valid path fit.";
+
+/**
+ * Both can be built. A `fit` stays within the tolerance everywhere; `closest` is the nearest of all that can be built, or a
+ * four-bar that a student changed by hand. How far it runs from the path is measured where it is shown (`distanceFromPath`).
+ */
+export const isBuildableFit = (fit?: MechanismPathFitMetadata) => fit?.status === "fit" || fit?.status === "closest";
+
 /**
  * A stored fit is usable only while its binding still describes the current
  * path, target, board profile, and physical output.  This is deliberately a
- * cheap contract check: full sweep validation belongs to the fitter and
+ * cheap contract check: whether the four-bar can be built is up to the
  * fabrication validator, while this guard runs during every playback sample.
  */
 export const mechanismPathFitBindingIssues = (
@@ -112,7 +128,7 @@ export const mechanismPathFitBindingIssues = (
 ) => {
   if (mechanism.type !== "4bar" || !mechanism.targetPathId || mechanism.targetSceneObjectId) return [];
   const fit = mechanism.fabricationMetadata?.pathFit;
-  if (!fit || fit.status !== "fit") return [];
+  if (!fit || !isBuildableFit(fit)) return [];
   const path = project.paths[mechanism.targetPathId];
   const issues: string[] = [];
   const add = (message: string) => {
@@ -128,25 +144,8 @@ export const mechanismPathFitBindingIssues = (
   if (!pathChainRootIsValid(project, path)) add("Fit chain root is stale.");
   if (fit.kitProfileKey !== project.settings.physicalKit.profileKey) add("Fit kit profile is stale.");
   if (mechanism.fabricationMetadata?.gridPitchMm !== project.settings.physicalKit.gridPitchMm) add("Fit grid pitch is stale.");
-  const board = Number.isFinite(mechanism.anchorX) && Number.isFinite(mechanism.anchorY)
-    ? sceneToBoardRaw({ x: mechanism.anchorX!, y: mechanism.anchorY! }, project.settings.physicalKit)
-    : undefined;
-  if (!board?.valid) add("Fit board anchor is stale.");
-  if (mechanism.fabricationMetadata?.boardCoordinate !== board?.label) add("Fit board coordinate is stale.");
   if (!fit.outputTraceId) add("Fit output trace is missing.");
   if (!Number.isFinite(fit.phaseOffset) || ![1, -1].includes(fit.direction ?? 0)) add("Fit phase or direction is missing.");
-  const tolerance = fit.tolerance ?? Math.max(12, project.settings.physicalKit.gridPitchMm * SCENE_PX_PER_MM * 0.75);
-  if (!Number.isFinite(tolerance) || tolerance <= 0) add("Fit tolerance is missing.");
-  // An accepted closest match may waive the hard tolerance, but its required
-  // metrics still have to be real numbers.  Keep the finite check separate so
-  // malformed runtime/imported data cannot become usable by setting the flag.
-  const finiteErrorMetrics = Number.isFinite(fit.error) && Number.isFinite(fit.maxError);
-  const acceptedClosest = fit.acceptedClosest === true;
-  if (
-    !finiteErrorMetrics ||
-    (!acceptedClosest && Number.isFinite(tolerance) && tolerance > 0 &&
-      (fit.error! > tolerance || fit.maxError! > tolerance))
-  ) add("Fit error exceeds tolerance.");
   if (!mechanism.generatedPath || mechanism.generatedPath.length < 3) add("Fit output path is missing.");
   return issues;
 };

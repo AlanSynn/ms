@@ -15,7 +15,6 @@ import { createProjectHistoryEntry } from '../runtime/persistence/projectHistory
 import { isUndoableProjectAction } from '../hooks/useProjectHistory';
 import { recommendationProjectSnapshot, recommendationProjectSnapshotChunked } from '../runtime/recommendations/mechanismRecommendationJob';
 import { createMechanismFitJobInput } from '../runtime/fitting/mechanismFitJob';
-import { createMechanismOptimizerJobInput } from '../runtime/optimizer/mechanismOptimizerJob';
 import { designFamilyFitAuthorityChanged } from '../runtime/fitting/designFamilyFitAuthority';
 import { rectangleOutline } from '../utils/shapeEditing';
 
@@ -85,10 +84,6 @@ assert.deepEqual(fitProjection.parts, recommendationProjectSnapshot(baseline).pa
 const mechanism = baseline.mechanisms[0];
 const pathId = baseline.pathOrder?.[0] ?? Object.keys(baseline.paths)[0];
 assert.equal(createMechanismFitJobInput(recolored, mechanism, 'path', pathId).project.parts[partId].artwork, undefined);
-const optimizerBefore = createMechanismOptimizerJobInput(baseline, mechanism, pathId, 1);
-const optimizerAfter = createMechanismOptimizerJobInput(recolored, mechanism, pathId, 1);
-assert.equal(optimizerBefore.inputFingerprint, optimizerAfter.inputFingerprint);
-assert.equal(optimizerAfter.project.parts[partId].artwork, undefined);
 const shrunk = applyProjectAction(project, { type: 'update_part', partId, updates: {
   bounds: { x: -10, y: -20, width: 20, height: 40 },
   contourPoints: [{ x: -10, y: -20 }, { x: 10, y: -20 }, { x: 10, y: 20 }, { x: -10, y: 20 }],

@@ -13,26 +13,23 @@ import type {
   GlobalConfig,
   MechanismConfig,
   MechanismOutputBinding,
-  MechanismPathFitMetadata,
   ProjectAction,
   ProjectMotionPath,
   SceneObject,
   ProjectState,
 } from "../types";
-import { createMechanismOptimizerJobInput } from "../runtime/optimizer/mechanismOptimizerJobInput";
-import { createMechanismOptimizerWorkerClient } from "../runtime/optimizer/mechanismOptimizerWorkerClient";
 import { createMechanismFitJobInput } from "../runtime/fitting/mechanismFitJobInput";
 import { ahead } from "../runtime/onDemand";
-import { showAppToast } from "../components/AppToast";
 import {
   createMechanismFitWorkerClient,
   type MechanismFitWorkerClient,
 } from "../runtime/fitting/mechanismFitWorkerClient";
 import { mechanismPathFitIsUsable, motionPathReadiness, preferredMotionJointId } from "../utils/motion";
-import { pathOwnerLabel } from "../utils/pathTargets";
+import { FIT_MOTION_FIRST, isBuildableFit, NOTHING_FITS, pathOwnerLabel, TOO_LARGE_FOR_BOARD } from "../utils/pathTargets";
 import {
   downloadText,
   invalidateMechanismPathFit,
+  keepFourBarMadeByHand,
   mechanismWithGeneratedPath,
 } from "../utils/project";
 import { normalizeGearMeshMechanism } from "../utils/mechanismReference";
@@ -108,48 +105,9 @@ export type MechanismUpdateCallbacks = {
 const hasStoredGeneratedPath = (mechanism: MechanismConfig) =>
   Boolean(mechanism.foundryExport || mechanism.generatedPath?.length);
 
-const NO_FABRICATION_VALID_PATH_FIT_WARNING = "No fabrication-valid path fit.";
-
-const withoutPathFitBlocker = (warnings?: string[]) =>
-  warnings?.filter((warning) => warning !== NO_FABRICATION_VALID_PATH_FIT_WARNING);
-
 const mergeWarnings = (...warningLists: Array<string[] | undefined>) => [
   ...new Set(warningLists.flatMap((warnings) => warnings ?? [])),
 ];
-
-/**
- * Use is the explicit decision that promotes a closest result.  Keep malformed
- * closest results unaccepted so the worker/import validation still blocks them.
- */
-const acceptClosestPathFit = (fit?: MechanismPathFitMetadata) =>
-  fit?.status === "closest" &&
-  Number.isFinite(fit.error) &&
-  Number.isFinite(fit.maxError)
-    ? { ...fit, status: "fit" as const, acceptedClosest: true }
-    : fit;
-
-const isAcceptedClosestPathFit = (fit?: MechanismPathFitMetadata) =>
-  fit?.status === "fit" &&
-  fit.acceptedClosest === true &&
-  Number.isFinite(fit.error) &&
-  Number.isFinite(fit.maxError);
-
-const retirePathFitBlocker = (
-  mechanism: MechanismConfig,
-  fit?: MechanismPathFitMetadata,
-) => {
-  if (!isAcceptedClosestPathFit(fit)) return mechanism;
-  return {
-    ...mechanism,
-    warnings: withoutPathFitBlocker(mechanism.warnings),
-    fabricationMetadata: mechanism.fabricationMetadata
-      ? {
-          ...mechanism.fabricationMetadata,
-          warnings: withoutPathFitBlocker(mechanism.fabricationMetadata.warnings),
-        }
-      : mechanism.fabricationMetadata,
-  };
-};
 
 export const useAppMechanismActions = ({
   project,
@@ -180,20 +138,13 @@ export const useAppMechanismActions = ({
   setCommandStatus: (status: string) => void;
   mechanismFitClient?: MechanismFitWorkerClient;
 }) => {
-  const [optimizerBusy, setOptimizerBusy] = useState(false);
-  const optimizerClient = useMemo(
-    () => createMechanismOptimizerWorkerClient(),
-    [],
-  );
+  const [fitBusy, setFitBusy] = useState(false);
   const mechanismFitClient = useMemo(
     () => providedMechanismFitClient ?? createMechanismFitWorkerClient(),
     [providedMechanismFitClient],
   );
   const mechanismFitGenerationRef = useRef(0);
-  const activeMechanismFitRef = useRef<{
-    generation: number;
-    failed?: (error: Error) => void;
-  } | undefined>(undefined);
+  const activeMechanismFitRef = useRef<MechanismUpdateCallbacks | undefined>(undefined);
   const currentProjectRef = useRef(project);
   currentProjectRef.current = project;
   const foundryOwnerIdRef = useRef<string | undefined>(undefined);
@@ -207,47 +158,62 @@ export const useAppMechanismActions = ({
     if (foundryOwner && foundryOwner !== followedOwnerRef.current) setFoundry?.({ ...foundryOwner, id: foundry.id });
     followedOwnerRef.current = foundryOwner;
   }, [foundry.id, foundryOwner, setFoundry]);
-  const optimizerScheduleRef = useRef<{
-    generation: number;
-    firstFrame?: number;
-    secondFrame?: number;
-  }>({ generation: 0 });
-  const cancelScheduledOptimizer = useCallback(() => {
-    const scheduled = optimizerScheduleRef.current;
-    scheduled.generation += 1;
-    if (scheduled.firstFrame !== undefined) {
-      cancelAnimationFrame(scheduled.firstFrame);
-    }
-    if (scheduled.secondFrame !== undefined) {
-      cancelAnimationFrame(scheduled.secondFrame);
-    }
-    scheduled.firstFrame = undefined;
-    scheduled.secondFrame = undefined;
-  }, []);
-
-  useEffect(() => {
+  /** Ends a fit that is still running, and tells whoever asked for it. */
+  const endFit = useCallback((reason: string) => {
     mechanismFitGenerationRef.current += 1;
     const pendingFit = activeMechanismFitRef.current;
     activeMechanismFitRef.current = undefined;
-    pendingFit?.failed?.(new Error("Fit cancelled because the project changed."));
-    cancelScheduledOptimizer();
-    optimizerClient.cancel();
     mechanismFitClient.cancel();
-    setOptimizerBusy(false);
-  }, [cancelScheduledOptimizer, mechanismFitClient, optimizerClient, project]);
+    setFitBusy(false);
+    pendingFit?.failed?.(new Error(reason));
+  }, [mechanismFitClient]);
 
-  useEffect(() => () => {
-    cancelScheduledOptimizer();
-    optimizerClient.dispose();
-    mechanismFitClient.dispose();
-  }, [cancelScheduledOptimizer, mechanismFitClient, optimizerClient]);
+  useEffect(() => endFit("Fit cancelled because the project changed."), [endFit, project]);
 
-  const cancelMechanismOptimization = useCallback(() => {
-    cancelScheduledOptimizer();
-    optimizerClient.cancel();
-    setOptimizerBusy(false);
+  useEffect(() => () => mechanismFitClient.dispose(), [mechanismFitClient]);
+
+  const cancelFit = useCallback(() => {
+    endFit("Fit cancelled");
     setCommandStatus("Fit cancelled");
-  }, [cancelScheduledOptimizer, optimizerClient, setCommandStatus]);
+  }, [endFit, setCommandStatus]);
+
+  /** Fits a mechanism of the project to its path, or without one to the board, and puts it in the project. */
+  const requestFit = useCallback((
+    mechanism: MechanismConfig,
+    targetPathId: string | undefined,
+    callbacks: MechanismUpdateCallbacks = {},
+  ) => {
+    mechanismFitGenerationRef.current += 1;
+    const generation = mechanismFitGenerationRef.current;
+    const isLate = () => generation !== mechanismFitGenerationRef.current || currentProjectRef.current !== project;
+    const finish = () => {
+      activeMechanismFitRef.current = undefined;
+      setFitBusy(false);
+    };
+    activeMechanismFitRef.current = callbacks;
+    setFitBusy(true);
+    mechanismFitClient.request(
+      createMechanismFitJobInput(project, mechanism, targetPathId ? "path" : "sheet", targetPathId),
+      {
+        complete: ({ mechanism: fitted }) => {
+          if (isLate()) return;
+          finish();
+          startTransition(() => {
+            dispatch({ type: "upsert_mechanism", mechanism: fitted });
+            const fit = fitted.fabricationMetadata?.pathFit;
+            setCommandStatus(!targetPathId ? "Choose a motion path."
+              : fit && !isBuildableFit(fit) ? NOTHING_FITS : "Fit ready");
+          });
+        },
+        failed: (error) => {
+          if (isLate()) return;
+          finish();
+          callbacks.failed?.(error);
+          setCommandStatus(error.message === TOO_LARGE_FOR_BOARD ? TOO_LARGE_FOR_BOARD : `Fit failed: ${error.message}`);
+        },
+      },
+    );
+  }, [dispatch, mechanismFitClient, project, setCommandStatus]);
 
   const confirmBindingReplacement = useCallback((candidate: MechanismConfig) => {
     const replaced = replacedMechanismPathIds(project, candidate);
@@ -305,7 +271,6 @@ export const useAppMechanismActions = ({
       updates: Partial<MechanismConfig>,
       callbacks: MechanismUpdateCallbacks = {},
     ) => {
-      const requestGeneration = mechanismFitGenerationRef.current + 1;
       const mechanism = project.mechanisms.find((m) => m.id === id);
       if (!mechanism) {
         callbacks.failed?.(new Error("Mechanism is no longer available."));
@@ -484,7 +449,6 @@ export const useAppMechanismActions = ({
         callbacks.failed?.(new Error("Fit kept"));
         return;
       }
-      mechanismFitGenerationRef.current = requestGeneration;
       const normalized = normalizeGearMeshMechanism(bindingAware);
       const preserveGeneratedPath =
         hasStoredGeneratedPath(mechanism) && !changesGeneratedPathGeometry(updates);
@@ -506,65 +470,14 @@ export const useAppMechanismActions = ({
             return;
           }
         }
-        activeMechanismFitRef.current = {
-          generation: requestGeneration,
-          failed: callbacks.failed,
-        };
-        mechanismFitClient.request(
-          createMechanismFitJobInput(
-            project,
-            fittedInput,
-            targetPathId ? "path" : "sheet",
-            targetPathId,
-          ),
-          {
-            complete: ({ mechanism: fitted }) => {
-              if (
-                requestGeneration !== mechanismFitGenerationRef.current ||
-                currentProjectRef.current !== project
-              ) return;
-              if (activeMechanismFitRef.current?.generation === requestGeneration) {
-                activeMechanismFitRef.current = undefined;
-              }
-              startTransition(() => {
-                dispatch({ type: "upsert_mechanism", mechanism: fitted });
-                const fitStatus = fitted.fabricationMetadata?.pathFit?.status;
-                if (fitStatus === "closest") {
-                  // Surface the closest-match recommendation as an in-app
-                  // notification instead of burying it in the status strip.
-                  showAppToast(
-                    "No exact fabrication fit — recommending the closest match. Review it in the Foundry.",
-                  );
-                }
-                setCommandStatus(!targetPathId ? "Choose a motion path." :
-                  fitStatus === "rejected" || fitStatus === "closest" || fitStatus === "unfitted"
-                    ? "Path connected. Fit needed."
-                    : "Fit ready");
-              });
-            },
-            failed: (error) => {
-              if (
-                requestGeneration !== mechanismFitGenerationRef.current ||
-                currentProjectRef.current !== project
-              ) return;
-              if (activeMechanismFitRef.current?.generation === requestGeneration) {
-                activeMechanismFitRef.current = undefined;
-              }
-              callbacks.failed?.(error);
-              setCommandStatus(`Fit failed: ${error.message}`);
-            },
-          },
-        );
+        requestFit(fittedInput, targetPathId, callbacks);
         return;
       }
-      const pendingFit = activeMechanismFitRef.current;
-      activeMechanismFitRef.current = undefined;
-      mechanismFitClient.cancel();
-      pendingFit?.failed?.(new Error("Fit cancelled by a newer edit."));
+      endFit("Fit cancelled by a newer edit.");
       const refreshed = mechanismWithGeneratedPath({
         ...(
           changesGeneratedPathGeometry(updates)
-            ? invalidateMechanismPathFit(normalized)
+            ? keepFourBarMadeByHand(normalized, project.settings.physicalKit)
             : normalized
         ),
         activeVisualPartIds: normalized.targetPartId
@@ -573,59 +486,17 @@ export const useAppMechanismActions = ({
       }, { preserveGeneratedPath });
       dispatch({ type: "upsert_mechanism", mechanism: refreshed });
     },
-    [confirmBindingReplacement, dispatch, mechanismFitClient, project, setCommandStatus],
+    [confirmBindingReplacement, dispatch, endFit, project, requestFit, setCommandStatus],
   );
 
-  const optimizeSelectedMechanism = useCallback(() => {
-    const fitPath = selectedMechanism?.targetPathId
-      ? project.paths[selectedMechanism.targetPathId]
-      : selectedPath;
-    if (!selectedMechanism || !fitPath || !motionPathReadiness(project, fitPath).playable) return;
-    setOptimizerBusy(true);
-    const iterations =
-      project.settings.performancePreset === "fast"
-        ? 120
-        : project.settings.performancePreset === "high"
-          ? 520
-          : 260;
-    const input = createMechanismOptimizerJobInput(
-      project,
-      selectedMechanism,
-      fitPath.id,
-      iterations,
-    );
-    cancelScheduledOptimizer();
-    const generation = optimizerScheduleRef.current.generation;
-    optimizerScheduleRef.current.firstFrame = requestAnimationFrame(() => {
-      optimizerScheduleRef.current.firstFrame = undefined;
-      optimizerScheduleRef.current.secondFrame = requestAnimationFrame(() => {
-        optimizerScheduleRef.current.secondFrame = undefined;
-        if (generation !== optimizerScheduleRef.current.generation) return;
-        optimizerClient.request(input, {
-          complete: ({ mechanism }) => {
-            if (generation !== optimizerScheduleRef.current.generation) return;
-            setOptimizerBusy(false);
-            startTransition(() => {
-              dispatch({ type: "upsert_mechanism", mechanism });
-              setCommandStatus("Optimized mechanism");
-            });
-          },
-          failed: (error) => {
-            if (generation !== optimizerScheduleRef.current.generation) return;
-            setOptimizerBusy(false);
-            setCommandStatus(`Optimize failed: ${error.message}`);
-          },
-        });
-      });
-    });
-  }, [
-    dispatch,
-    optimizerClient,
-    project,
-    selectedMechanism,
-    selectedPath,
-    setCommandStatus,
-  ]);
+  const fitSelectedMechanism = useCallback(() => {
+    if (!selectedMechanism) return;
+    const path = project.paths[selectedMechanism.targetPathId ?? ""];
+    if (path && motionPathReadiness(project, path).playable) requestFit(selectedMechanism, path.id);
+    // A mechanism without a path first takes the one that the student has open, which fits it too.
+    else if (!path && selectedPath && motionPathReadiness(project, selectedPath).playable)
+      updateMechanism(selectedMechanism.id, { targetPathId: selectedPath.id });
+  }, [project, requestFit, selectedMechanism, selectedPath, updateMechanism]);
 
   const exportMechanismSvg = useCallback(async () => {
     try {
@@ -668,68 +539,32 @@ export const useAppMechanismActions = ({
         fittedFoundryParameters.fabricationMetadata?.pathFit ??
         foundry.fabricationMetadata?.pathFit;
       const selectedOutputPortId = pkg.outputPortId ?? packagePathFit?.outputTraceId;
-      // Using a 'closest' recommendation is an explicit student decision: the
-      // above-tolerance match is recorded as accepted and becomes the binding's
-      // fit so playback and fabrication treat it like any other fit.
-      const packagePathFitAccepted = acceptClosestPathFit(packagePathFit);
-      const acceptsClosest = isAcceptedClosestPathFit(packagePathFitAccepted);
-      const fittedFoundryParametersForCommit: Partial<MechanismConfig> =
-        acceptsClosest
-          ? {
-              ...fittedFoundryParameters,
-              warnings: mergeWarnings(
-                withoutPathFitBlocker(foundry.warnings),
-                withoutPathFitBlocker(fittedFoundryParameters.warnings),
-              ),
-              fabricationMetadata: {
-                ...(foundry.fabricationMetadata ?? {}),
-                ...(fittedFoundryParameters.fabricationMetadata ?? {}),
-                pathFit: packagePathFitAccepted,
-                warnings: mergeWarnings(
-                  withoutPathFitBlocker(foundry.fabricationMetadata?.warnings),
-                  withoutPathFitBlocker(
-                    fittedFoundryParameters.fabricationMetadata?.warnings,
-                  ),
-                ),
-              },
-            }
-          : fittedFoundryParameters;
-      // Keep the package envelope aligned with the accepted mechanism.  The
-      // parameters object is a nested mechanism snapshot and can carry its own
-      // warning list in addition to the package-level list.
-      const packageForCommit: FoundryExportPackage = acceptsClosest
-        ? {
-            ...pkg,
-            parameters: fittedFoundryParametersForCommit,
-            warnings: withoutPathFitBlocker(pkg.warnings) ?? [],
-          }
-        : pkg;
       const packageFitCandidate: MechanismConfig = {
         ...foundry,
-        ...fittedFoundryParametersForCommit,
+        ...fittedFoundryParameters,
         targetPartId: pkg.targetPartId,
         targetSceneObjectId: pkg.targetSceneObjectId,
         targetPathId: pkg.targetPathId,
         targetAnchorJointId: pkg.targetAnchorJointId,
       };
       const packageFitUsable =
-        packagePathFitAccepted &&
+        packagePathFit &&
         mechanismPathFitIsUsable(
           project,
-          pkg.targetPathId && packagePathFitAccepted
+          pkg.targetPathId
             ? replacePrimaryMechanismOutputBinding(
                 project,
                 {
                   ...packageFitCandidate,
                   fabricationMetadata: {
                     ...(packageFitCandidate.fabricationMetadata ?? {}),
-                    pathFit: packagePathFitAccepted,
+                    pathFit: packagePathFit,
                   },
                 },
                 pkg.targetPathId,
                 {
                   outputTraceId: selectedOutputPortId,
-                  fit: packagePathFitAccepted,
+                  fit: packagePathFit,
                 },
               )
             : packageFitCandidate,
@@ -739,12 +574,12 @@ export const useAppMechanismActions = ({
         pkg.targetPathId &&
         (!packageFitUsable)
       ) {
-        setCommandStatus("No fabrication-valid path fit.");
+        setCommandStatus(FIT_MOTION_FIRST);
         return;
       }
       const rawCandidate: MechanismConfig = {
           ...foundry,
-          ...fittedFoundryParametersForCommit,
+          ...fittedFoundryParameters,
           id: existingTarget?.id ?? foundryOwnerIdRef.current ?? pkg.mechanismId,
           anchorX: pkg.pivot.x,
           anchorY: pkg.pivot.y,
@@ -756,23 +591,17 @@ export const useAppMechanismActions = ({
           presetId: pkg.metadata.selectedPreset,
           recommendation: pkg.metadata.recommendation,
           source: "foundry",
-          foundryExport: packageForCommit,
-          generatedPath: packageForCommit.generatedPath,
-          warnings: packageForCommit.warnings,
+          foundryExport: pkg,
+          generatedPath: pkg.generatedPath,
+          warnings: pkg.warnings,
           activeVisualPartIds,
         };
-      // Accepting a closest recommendation retires its blocker warning while
-      // preserving every unrelated warning from the foundry package.
-      const acceptedCandidate = retirePathFitBlocker(
-        rawCandidate,
-        packagePathFitAccepted,
-      );
       const boundCandidate = pkg.targetPathId
-        ? replacePrimaryMechanismOutputBinding(project, acceptedCandidate, pkg.targetPathId, {
+        ? replacePrimaryMechanismOutputBinding(project, rawCandidate, pkg.targetPathId, {
             outputTraceId: selectedOutputPortId,
-            fit: packagePathFitAccepted,
+            fit: packagePathFit,
           })
-        : acceptedCandidate;
+        : rawCandidate;
       if (pkg.targetPathId && (!project.paths[pkg.targetPathId] || !motionPathReadiness(project, project.paths[pkg.targetPathId]).playable)) {
         setCommandStatus("Check target path");
         return;
@@ -797,29 +626,17 @@ export const useAppMechanismActions = ({
               fittedMechanism.generatedPath ??
               rawMechanism.generatedPath ??
               pkg.generatedPath;
-            const completedMechanism = acceptsClosest
-              ? retirePathFitBlocker(
-                  {
-                    ...fittedMechanism,
-                    fabricationMetadata: {
-                      ...(fittedMechanism.fabricationMetadata ?? {}),
-                      pathFit: packagePathFitAccepted,
-                    },
-                  },
-                  packagePathFitAccepted,
-                )
-              : fittedMechanism;
             const completedMechanismWithPackageWarnings: MechanismConfig = {
-              ...completedMechanism,
+              ...fittedMechanism,
               warnings: mergeWarnings(
-                completedMechanism.warnings,
-                fittedFoundryParametersForCommit.warnings,
+                fittedMechanism.warnings,
+                fittedFoundryParameters.warnings,
               ),
               fabricationMetadata: {
-                ...(completedMechanism.fabricationMetadata ?? {}),
+                ...(fittedMechanism.fabricationMetadata ?? {}),
                 warnings: mergeWarnings(
-                  completedMechanism.fabricationMetadata?.warnings,
-                  fittedFoundryParametersForCommit.fabricationMetadata?.warnings,
+                  fittedMechanism.fabricationMetadata?.warnings,
+                  fittedFoundryParameters.fabricationMetadata?.warnings,
                 ),
               },
             };
@@ -827,19 +644,19 @@ export const useAppMechanismActions = ({
               {
                 ...completedMechanismWithPackageWarnings,
                 foundryExport: {
-                  ...packageForCommit,
+                  ...pkg,
                   parameters: { ...completedMechanismWithPackageWarnings },
                   pivot: {
                     x: completedMechanismWithPackageWarnings.anchorX ?? pkg.pivot.x,
                     y: completedMechanismWithPackageWarnings.anchorY ?? pkg.pivot.y,
                   },
-                  outputPoint: generatedPath[0] ?? packageForCommit.outputPoint,
+                  outputPoint: generatedPath[0] ?? pkg.outputPoint,
                   generatedPath,
                 },
                 generatedPath,
                 warnings: mergeWarnings(
                   completedMechanismWithPackageWarnings.warnings,
-                  packageForCommit.warnings,
+                  pkg.warnings,
                 ),
                 activeVisualPartIds,
               },
@@ -848,7 +665,7 @@ export const useAppMechanismActions = ({
             const fittedBinding = pkg.targetPathId
               ? replacePrimaryMechanismOutputBinding(project, mechanism, pkg.targetPathId, {
                   outputTraceId: selectedOutputPortId,
-                  fit: packagePathFitAccepted,
+                  fit: packagePathFit,
                 })
               : mechanism;
             const draftOwnerIsTemporary = Boolean(
@@ -878,7 +695,7 @@ export const useAppMechanismActions = ({
               ? allocateMechanismOutput(allocationBase, fittedBinding, pkg.targetPathId, {
                   reuseMechanismId: allocationOptions.reuseMechanismId,
                   portId: selectedOutputPortId,
-                  fit: packagePathFitAccepted,
+                  fit: packagePathFit,
                 })
               : undefined;
             if (allocation && !allocation.ok) {
@@ -886,7 +703,7 @@ export const useAppMechanismActions = ({
               return;
             }
             startTransition(() => {
-              dispatch({ type: "set_foundry_export", foundryExport: packageForCommit });
+              dispatch({ type: "set_foundry_export", foundryExport: pkg });
               if (allocation?.ok) {
                 dispatch({
                   type: "set_mechanisms",
@@ -903,7 +720,7 @@ export const useAppMechanismActions = ({
             });
           },
           failed: (error) =>
-            setCommandStatus(`Mechanism failed: ${error.message}`),
+            setCommandStatus(error.message === TOO_LARGE_FOR_BOARD ? TOO_LARGE_FOR_BOARD : `Mechanism failed: ${error.message}`),
         },
       );
     },
@@ -953,10 +770,10 @@ export const useAppMechanismActions = ({
   );
 
   return {
-    optimizerBusy,
-    cancelMechanismOptimization,
+    fitBusy,
+    cancelFit,
     updateMechanism,
-    optimizeSelectedMechanism,
+    fitSelectedMechanism,
     exportMechanismSvg,
     exportMechanismDxf,
     exportFoundryMechanism,

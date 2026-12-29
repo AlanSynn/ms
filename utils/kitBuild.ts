@@ -40,6 +40,8 @@ export type KitGearUseV1 = {
 export type KitJointV1 = {
     id: string; label: string; role: KitJointRole;
     xMm: number; yMm: number; groundHole?: number; boardHole?: string; parts: string[]; pin: string;
+    /** For a pin on a gear: how many holes from the gear's axle. */
+    holesFromAxle?: number;
 };
 export type KitGroundV1 =
     | { kind: 'beam'; name: string; holes: number; usedHoles: number[]; spareHoles: number; startMm: Point; endMm: Point }
@@ -261,7 +263,8 @@ export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition): Kit
         groundHole: spec.role === 'ground' && spec.point ? groundHoleFor(frame, spec.point, designPitchMm) : undefined,
         boardHole: spec.role === 'ground' && usesBoard ? boardLabel(spec.id) : undefined,
         parts: spec.parts,
-        pin: kitPinName(kit, spec.parts.length)
+        pin: kitPinName(kit, spec.parts.length),
+        ...(spec.holesFromAxle ? { holesFromAxle: spec.holesFromAxle } : {})
     }));
 
     build.characterPins = characterPinsOn(frame);
@@ -294,7 +297,7 @@ export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition): Kit
                 // The design's gear scaled by s, so printed gears mesh at the layout's axles.
                 pitchRadiusMm: gear.pitchRadiusMm,
                 centerHoleMm: kit.joint.widthMm,
-                ...(model.type === 'gear_linkage' && model.crankRadiusHoles !== undefined ? { crankHoleRadiusMm: round(model.crankRadiusHoles * kit.holes.pitchMm) } : {})
+                ...(model.type === 'gear_linkage' ? { crankHoleRadiusMm: round(model.gearPins[0].radiusHoles * kit.holes.pitchMm) } : {})
             });
         });
         build.printed = [...byTeeth.values()].sort((a, b) => b.teeth - a.teeth);
@@ -305,7 +308,6 @@ export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition): Kit
     build.support = supportOf(check);
     build.steps = build.blockers.length ? [] : kitBuildSteps(build, model.type, targets, {
         hasPath: plan.motions.length > 0,
-        crankRadiusHoles: Math.round(model.crankRadiusHoles ?? 1),
         characterJointPins: characterPivotPins(plan).map(held => kitPinName(kit, held)),
         // A fixed character pin holds its piece and the ground beam or board.
         characterFixPin: kitPinName(kit, 2),

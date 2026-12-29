@@ -12,7 +12,7 @@ import {
   FABRICATION_RENDER_MIN_CLEARANCE,
   FABRICATION_SPACER_SPEC,
   fabricationGearProfileForPitchRadius,
-  fabricationLinkageSpecForSceneLength,
+  fabricationPinnedLink,
   fabricationRingGearProfileForPitchRadius,
   fabricationRingInnerGearOutlinePoints,
 } from "../../../utils/fabrication";
@@ -279,12 +279,12 @@ export const createFoundryThreePrimitiveFactory = ({
     clip.position.copy(p);
     clip.position.z = z;
   };
+  /** The link on the pins `a` and `b`, with its spare holes behind `a`. */
   const addBar = (
     a: Point | undefined,
     b: Point | undefined,
     z: number,
     mat: THREE.Material,
-    holeCount = 2,
   ) => {
     if (!a || !b) return;
     const av = to3(a, z),
@@ -295,48 +295,35 @@ export const createFoundryThreePrimitiveFactory = ({
     if (len < 0.05) return;
     const place = (group: THREE.Object3D) => {
       updatePrimaryMaterial(group, mat);
-      group.position.set((av.x + bv.x) / 2, (av.y + bv.y) / 2, z);
+      group.position.copy(av);
       group.rotation.z = Math.atan2(dy, dx);
     };
     const sceneLength = Math.hypot(b.x - a.x, b.y - a.y);
     // A rigid link keeps its length while the mechanism turns, so its holes and outline stay too.
     const rigid = objectPool.reuse("bar", ({ userData }) =>
-      userData.kit === kit && userData.holeCount === holeCount &&
+      userData.kit === kit &&
       userData.simulationScale === simulationScale && userData.topologyDetailKey === topologyDetailKey &&
       Math.abs(userData.sceneLength - sceneLength) < 1e-6);
     if (rigid) return place(rigid);
-    const sourceSceneLength =
-      sceneLength / Math.max(0.001, Math.abs(simulationScale));
-    const linkageSpec = fabricationLinkageSpecForSceneLength(
-      sourceSceneLength,
-      kit.gridPitchMm,
-      holeCount,
+    const { spaces, holes } = fabricationPinnedLink(
+      sceneLength / Math.max(0.001, Math.abs(simulationScale)),
+      kit,
     );
-    const sourceTemplateSceneLength = Math.max(
-      1,
-      linkageSpec.lengthMm * SCENE_PX_PER_MM,
-    );
-    const previewScale = sceneLength / sourceTemplateSceneLength;
-    const templateLen = linkageSpec.lengthMm * mmToThree * previewScale;
-    const firstHoleX = linkageSpec.holeCentersMm[0]?.x ?? 0;
-    const holeXs = linkageSpec.holeCentersMm.map(
-      (point) =>
-        (point.x - firstHoleX - linkageSpec.lengthMm / 2) *
-        mmToThree *
-        previewScale,
-    );
-    const outlineLen = templateLen + barW;
-    const geometryKey = `bar:${linkageSpec.key}:${kit.gridPitchMm}:${outlineLen.toFixed(3)}:${barW.toFixed(3)}:${thickness.toFixed(3)}`;
+    // While a length is dragged the pins are not whole spaces apart: the link then stretches with them.
+    const holeXs = holes.map((hole) => (hole * len) / spaces);
+    const outlineLen = len - holeXs[0] + barW;
+    const middle = (len + holeXs[0]) / 2;
+    const geometryKey = `bar:${holes.length}:${spaces}:${kit.gridPitchMm}:${outlineLen.toFixed(3)}:${barW.toFixed(3)}:${thickness.toFixed(3)}`;
     const { object: group } = objectPool.acquire(
       "bar",
       geometryKey,
       () => {
         const next = new THREE.Group();
-        next.userData.foundryBarTemplateLength = templateLen;
+        next.userData.foundryBarTemplateLength = len;
         const mesh = new THREE.Mesh(
           cachedGeometry(geometryKey, () => {
             const shape = roundedRectShape(outlineLen, barW);
-            shape.holes.push(...holeXs.map((x) => circularHole(x, 0)));
+            shape.holes.push(...holeXs.map((x) => circularHole(x - middle, 0)));
             return new THREE.ExtrudeGeometry(shape, {
               depth: thickness,
               bevelEnabled,
@@ -349,7 +336,7 @@ export const createFoundryThreePrimitiveFactory = ({
           }),
           mat,
         );
-        mesh.position.z = -thickness / 2;
+        mesh.position.set(middle, 0, -thickness / 2);
         addEdges(mesh, geometryKey);
         next.add(mesh);
         addHoleRings(next, holeXs.map((x) => ({ x, y: 0 })));
@@ -362,13 +349,13 @@ export const createFoundryThreePrimitiveFactory = ({
     );
     group.scale.set(
       Number.isFinite(retainedTemplateLength) && retainedTemplateLength > 0
-        ? templateLen / retainedTemplateLength
+        ? len / retainedTemplateLength
         : 1,
       1,
       1,
     );
     // While a drag defers topology the bar is only stretched, so the next frame has to look again.
-    Object.assign(group.userData, { kit, holeCount, simulationScale, topologyDetailKey,
+    Object.assign(group.userData, { kit, simulationScale, topologyDetailKey,
       sceneLength: deferBarTopologyChanges ? Number.NaN : sceneLength });
     place(group);
   };

@@ -11,22 +11,14 @@ import {
   ENABLED_FOUNDRY_MECHANISM_TYPES,
   MECHANISM_TEMPLATE_LIBRARY as MECHANISM_LIBRARY,
 } from "../../../utils/mechanismTemplates";
-import {
-  createFoundryPlaybackFrame,
-  generateFoundryPlaybackPointTraces,
-} from "../../../utils/foundryPlayback";
-import {
-  createMechanismFitContext,
-  pointsToSvgPath,
-} from "../../../utils/mechanismPreview";
+import { createFoundryPlaybackFrame } from "../../../utils/foundryPlayback";
+import { createMechanismFitContext } from "../../../utils/mechanismPreview";
+import { FIT_MOTION_FIRST, isBuildableFit, NOTHING_FITS } from "../../../utils/pathTargets";
 import { createDefaultMechanism } from "../../../utils/project";
+import { OffPathNote } from "../mechanism/OffPathNote";
 import { StageLeftSummary } from "../stageLayout";
 import { MechanismLinkagePreview } from "./MechanismLinkagePreview";
 import { resolveRenderPerformancePolicy } from "../../../utils/renderPerformancePolicy";
-
-type MechanismPathFitState = NonNullable<
-  NonNullable<MechanismConfig["fabricationMetadata"]>["pathFit"]
->["status"];
 
 /** A card's picture. Only the card of the current type changes with the mechanism, so only that one is worked out again. */
 const FoundryGalleryPreview = memo(({
@@ -68,16 +60,9 @@ const FoundryGalleryPreview = memo(({
       96,
       previewResolution,
     );
-    const traces = generateFoundryPlaybackPointTraces(
-      mechanism,
-      previewResolution,
-    ).traces;
-    const trace = traces.find((candidate) => candidate.primary) ?? traces[0];
     return {
       mechanism,
-      pathD: trace
-        ? pointsToSvgPath(trace.points.map(context.map))
-        : context.pathD,
+      pathD: context.pathD,
       simulation: createFoundryPlaybackFrame(
         mechanism,
         phase,
@@ -133,8 +118,8 @@ const FoundryGalleryPreview = memo(({
         compact
       />
       <circle
-        cx={preview.simulation.state.effector.x}
-        cy={preview.simulation.state.effector.y}
+        cx={preview.simulation.output.x}
+        cy={preview.simulation.output.y}
         r="4"
         fill="#7c3aed"
         stroke="white"
@@ -223,7 +208,6 @@ export const FoundryWorkflowPanel = ({
   targetReady,
   targetBlocker,
   fitRequired,
-  fitState,
   fitBusy = false,
   fitJobError,
   isPickingAnchor,
@@ -245,9 +229,6 @@ export const FoundryWorkflowPanel = ({
   targetReady: boolean;
   targetBlocker?: string;
   fitRequired?: boolean;
-  fitState?: MechanismPathFitState;
-  fitError?: number;
-  fitMaxError?: number;
   fitBusy?: boolean;
   fitJobError?: string;
   isPickingAnchor: boolean;
@@ -268,6 +249,7 @@ export const FoundryWorkflowPanel = ({
     : foundry.targetPartId
       ? project.parts[foundry.targetPartId]?.name
       : undefined;
+  const fit = foundry.fabricationMetadata?.pathFit;
   // One emphasized action at a time: Fit motion leads until Use this mechanism unlocks.
   const fitIsNextStep = hardBlocked && !fitBusy;
   return (
@@ -336,19 +318,10 @@ export const FoundryWorkflowPanel = ({
       </button>
       {!targetReady && <div className="warning">{targetBlocker ?? "Draw path first"}</div>}
       {fitJobError && <div className="warning">{fitJobError}</div>}
-      {fitRequired && targetReady && (!fitState || fitState === "unfitted") && (
-        <div className="warning">Fit motion first.</div>
+      {fitRequired && targetReady && !isBuildableFit(fit) && (
+        <div className="warning">{fit?.status === "rejected" ? NOTHING_FITS : FIT_MOTION_FIRST}</div>
       )}
-      {fitRequired && fitState === "closest" && (
-        <div className="warning" data-testid="foundry-closest-fit">
-          No exact fabrication fit — this is the closest match. You can still use it.
-        </div>
-      )}
-      {fitRequired && fitState === "rejected" && (
-        <div className="warning">
-          No valid fabrication fit. Try a shorter path or another mechanism.
-        </div>
-      )}
+      <OffPathNote project={project} mechanism={foundry} />
       <h4 className="section-title mt-4">Templates</h4>
       <FoundryMechanismGallery
         project={project}

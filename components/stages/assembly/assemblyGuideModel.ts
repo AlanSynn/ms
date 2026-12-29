@@ -75,6 +75,7 @@ const mechanismPlaybackStepsFromBuildPlan = (
   action: step.action,
   coords: step.coords,
   coordRoles: step.coordRoles,
+  joint: step.joint,
   zMm: step.zMm,
   instruction: step.instruction,
   check: step.check,

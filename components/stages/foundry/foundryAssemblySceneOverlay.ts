@@ -7,6 +7,7 @@ import type {
 } from "../../../types";
 import { boardToScene, SCENE_VIEW } from "../../../utils/coordinates";
 import type { FabricationRenderPlan } from "../../../utils/fabrication";
+import { mechanismTracePointForState } from "../../../utils/kinematics";
 import type { MechanismPreviewSimulation } from "../../../utils/mechanismPreview";
 import type { AssemblySceneFrame } from "../../../utils/assemblySceneFrame";
 import {
@@ -480,12 +481,17 @@ export const renderFoundryAssemblySceneOverlay = ({
       : frame.activeBoardCoords
           .map((coord) => boardCoordToPreviewPoint(coord, kit, mechanism, simulation))
           .filter((point): point is Point => Boolean(point));
+  const joint = frame.joint
+    ? mechanismTracePointForState(mechanism.type, simulation.state, frame.joint)
+    : undefined;
   const floatingPoints =
     frame.kind === "character"
       ? (frame.floatingReferencePoints ?? []).map(scenePointToPreviewPoint)
-      : frame.floatingReferenceCoords
-          .map((coord) => boardCoordToPreviewPoint(coord, kit, mechanism, simulation))
-          .filter((point): point is Point => Boolean(point));
+      : joint
+        ? [joint]
+        : frame.floatingReferenceCoords
+            .map((coord) => boardCoordToPreviewPoint(coord, kit, mechanism, simulation))
+            .filter((point): point is Point => Boolean(point));
 
   activePoints.forEach((point) => {
     addMarkerRing(runtime, point, zTop, boardMaterial, 0.34);
@@ -497,7 +503,7 @@ export const renderFoundryAssemblySceneOverlay = ({
 
   const travelTargets = activePoints.length
     ? activePoints
-    : [simulation.state.p1];
+    : [joint ?? simulation.state.p1];
   if (frame.motion === "explode_z") {
     travelTargets.forEach((point) =>
       addVerticalGuide(

@@ -4,28 +4,17 @@ import { Info } from "lucide-react";
 const TOAST_EVENT = "motionsmith:toast";
 const TOAST_VISIBLE_MS = 7000;
 
-export type AppToastDetail = {
-  message: string;
-};
-
 /**
- * Broadcast a transient in-app notification. Unlike the command status strip,
- * this surfaces proactive guidance (e.g. a closest-match fit recommendation)
- * where students will actually see it.
+ * A passing notice where students see it, unlike the command status strip. The class space sends them
+ * (`runtime/classSpace/classSpaceEntry.tsx`).
  */
-export const showAppToast = (message: string) => {
-  window.dispatchEvent(
-    new CustomEvent<AppToastDetail>(TOAST_EVENT, { detail: { message } }),
-  );
-};
-
 export const AppToast = () => {
   const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
     let hideTimer: number | undefined;
     const onToast = (event: Event) => {
-      const detail = (event as CustomEvent<AppToastDetail>).detail;
+      const detail = (event as CustomEvent<{ message: string }>).detail;
       if (!detail?.message) return;
       setMessage(detail.message);
       window.clearTimeout(hideTimer);

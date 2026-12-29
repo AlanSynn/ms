@@ -1,5 +1,6 @@
 import { FABRICATION_DEFAULT_GRID_PITCH_MM, FABRICATION_GEAR_SPECS, type FabricationGearKey } from './fabricationContract';
 import { KIT_FORMAT, KIT_ID_LENGTH, KIT_PITCH_RANGE_MM, KIT_REVISION_RANGE, KIT_VERSION, kitEnvelopeError, kitPitchError } from './kitEnvelope';
+import { KIT_STRIP_HOLES, kitLongestStripHoles, kitStripForHoles } from './kitStrips';
 
 /**
  * One shape for every construction kit a student can build with: the built-in
@@ -9,11 +10,12 @@ import { KIT_FORMAT, KIT_ID_LENGTH, KIT_PITCH_RANGE_MM, KIT_REVISION_RANGE, KIT_
  */
 
 export { KIT_FORMAT, KIT_VERSION } from './kitEnvelope';
+export { kitLongestStripHoles, kitStripForHoles } from './kitStrips';
 export const KIT_MM_PER_INCH = 25.4;
 
 export const KIT_LIMITS = {
     pitchMm: KIT_PITCH_RANGE_MM,
-    holes: { min: 2, max: 40 },
+    holes: KIT_STRIP_HOLES,
     longestStripMm: 2000,
     strips: 12,
     gears: 12,
@@ -311,18 +313,6 @@ export const kitHoleSpacing = (pitchMm: number) => `Holes ${Math.round(pitchMm *
 export const kitStandardPitchHint = (pitchMm: number) =>
     KIT_STANDARD_PITCHES_MM.find(standard => Math.abs(pitchMm - standard) / standard <= KIT_STANDARD_PITCH_TOLERANCE);
 
-/** Holes on the longest strip a student can use (punched strips leave half a space at each end). */
-export const kitLongestStripHoles = (kit: KitDefinition) => kit.holes.made === 'ready'
-    ? Math.max(...kit.holes.strips)
-    : Math.min(KIT_LIMITS.holes.max, Math.floor(kit.holes.longestStripMm / kit.holes.pitchMm + 1e-9));
-
-/** The shortest strip with at least `holes` holes, or undefined when the kit has none that long. */
-export const kitStripForHoles = (kit: KitDefinition, holes: number) => {
-    const needed = Math.max(KIT_LIMITS.holes.min, Math.ceil(holes - 1e-9));
-    if (kit.holes.made === 'punch') return needed <= kitLongestStripHoles(kit) ? needed : undefined;
-    return kit.holes.strips.find(strip => strip >= needed);
-};
-
 /** MotionCraft gear sizes as radii in holes: G1, G3, G5, G7 are 0.5, 1.5, 2.5 and 3.5 holes. */
 export const KIT_DESIGN_GEAR_RADII_HOLES: ReadonlyArray<{ key: FabricationGearKey; teeth: number; radiusHoles: number }> =
     FABRICATION_GEAR_SPECS.map(spec => ({ key: spec.key, teeth: spec.teeth, radiusHoles: spec.pitchRadiusMm / FABRICATION_DEFAULT_GRID_PITCH_MM }));
@@ -371,9 +361,10 @@ export const KIT_CRANK_RADIUS_HOLES = 1;
 
 export const kitNoGearsLine = (kit: Pick<KitDefinition, 'name'>) => `No gears in ${kit.name}`;
 
-/** Can this kit make a crank on a turning gear: a strip locked on the axle, or a face hole at the crank radius. */
+/** Can this kit hold a pin on a turning gear: in a strip locked on the axle, or in a face hole at that radius. */
 export const kitCanCrankGear = (kit: KitDefinition, gearTeeth: readonly number[], radiusHoles = KIT_CRANK_RADIUS_HOLES) => {
-    if (kit.fixedOnAxle && kitLongestStripHoles(kit) > radiusHoles) return true;
+    const onStrip = Math.abs(radiusHoles - Math.round(radiusHoles)) <= GEAR_RADIUS_TOLERANCE_HOLES;
+    if (kit.fixedOnAxle && onStrip && kitLongestStripHoles(kit) > radiusHoles) return true;
     return gearTeeth.length > 0 && gearTeeth.every(teeth =>
         (kit.gears?.faceHoleRadii?.[String(teeth)] ?? []).some(radius => Math.abs(radius - radiusHoles) <= GEAR_RADIUS_TOLERANCE_HOLES));
 };

@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { join } from 'node:path';
 import type { MechanismType } from '../../types';
-import { serializeProject } from '../../utils/project';
+import { createLessonProject, serializeProject } from '../../utils/project';
 import { MECHANISM_TEMPLATE_LIBRARY } from '../../utils/mechanismTemplates';
 import { contextHelpFor } from '../../utils/contextHelp';
 import { createFabricationReadyFourBarProject } from '../fixtures/fabricationProject';
@@ -14,7 +14,7 @@ const DRAW_CUE = 'Draw where the selected part should move, not the shape of the
 const evidencePath = (width: number, name: string) =>
   join('artifacts', 'classroom-motion-ux', String(width), name);
 
-const openFixture = async (page: Page) => {
+const openFixture = async (page: Page, project = createFabricationReadyFourBarProject()) => {
   await page.goto(APP_PATH);
   await dismissStartupAnnouncement(page);
   const picker = page.waitForEvent('filechooser');
@@ -22,7 +22,7 @@ const openFixture = async (page: Page) => {
   await (await picker).setFiles({
     name: 'classroom-motion-cues.motionsmith',
     mimeType: 'application/json',
-    buffer: Buffer.from(serializeProject(createFabricationReadyFourBarProject())),
+    buffer: Buffer.from(serializeProject(project)),
   });
   await expect(page.getByTestId('status-bar')).toContainText('Loaded project');
 };
@@ -49,14 +49,14 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 1024, height: 700
     await page.setViewportSize(viewport);
     const pageErrors: string[] = [];
     page.on('pageerror', error => pageErrors.push(error.message));
-    await openFixture(page);
+    await openFixture(page, createLessonProject('spin-gears'));
     await page.getByTestId('workflow-stage-design').click();
     await page.getByRole('button', { name: /Recommend/i }).click();
     const sheet = page.getByTestId('recommendation-sheet');
     await expect(sheet).toHaveAttribute('data-recommendation-state', 'ready', { timeout: 60_000 });
-    await expect(sheet.getByTestId('recommendation-card-gear_linkage')).toBeVisible();
+    await expect(sheet.getByTestId('recommendation-card-gear')).toBeVisible();
     const cards = sheet.locator('.recommendation-option');
-    // This fixture yields two choices; wait for the progressive card mount.
+    // Two mechanisms make this circle; wait for the progressive card mount.
     const count = 2;
     await expect(cards).toHaveCount(count);
     await expect(sheet.locator('svg.recommendation-preview')).toHaveCount(count);
@@ -93,7 +93,7 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 1024, height: 700
       for (const key of ['x', 'y', 'width', 'height'] as const) {
         expect(Math.abs(after![key] - before![key]), `help leaves card ${key} stable`).toBeLessThan(1);
       }
-      if (type === 'gear_linkage') {
+      if (type === 'gear') {
         await captureRegion(page, [score, tooltip], evidencePath(viewport.width, 'recommendation-score-help.png'));
       }
       await page.keyboard.press('Escape');
@@ -101,7 +101,7 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 1024, height: 700
       await expect(help).toHaveAttribute('aria-expanded', 'false');
       await expect(help).toBeFocused();
     }
-    const chosen = sheet.getByTestId('recommendation-card-gear_linkage');
+    const chosen = sheet.getByTestId('recommendation-card-gear');
     await captureRegion(page, [chosen.getByTestId('recommendation-score'), chosen.getByRole('button', { name: 'Context help', exact: true })], evidencePath(viewport.width, 'recommendation-score.png'));
     await captureRegion(page, [chosen.getByTestId('recommendation-name'), chosen.getByTestId('recommendation-motion')], evidencePath(viewport.width, 'recommendation-motion.png'), true);
     await sheet.screenshot({ path: evidencePath(viewport.width, 'recommendations.png') });

@@ -144,6 +144,7 @@ for (const size of [{ width: 1366, height: 768 }, { width: 1280, height: 720 }])
     expect(Number(await pathState(page).getAttribute('data-three-playback-timeline-ms'))).toBe(heldTime);
     expect(await meshTransforms(page)).toEqual(held);
     const scrubber = page.getByRole('slider', { name: 'Workspace scrubber', exact: true });
+    await scrubber.fill('0'); // Pause may have held 37 already, and then nothing would change.
     await scrubber.fill('37');
     const scrubbedTime = await heldPathFrame(page, (37 / 100) * Math.PI * 2);
     await expect.poll(async () => (await meshTransforms(page)).right_arm_lower.rotation).not.toBe(held.right_arm_lower.rotation);

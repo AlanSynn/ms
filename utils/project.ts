@@ -6,6 +6,7 @@ import {
     FoundryExportPackage,
     MechanismConfig,
     MechanismOutputBinding,
+    PhysicalKitSettings,
     Point,
     ProcessingStatus,
     ProjectAction,
@@ -21,7 +22,7 @@ import { FABRICATION_GEAR_SPECS, FABRICATION_RING_GEAR_SPEC } from './fabricatio
 import { REFERENCE_DEFAULTS, isReferenceFoundryVisible, normalizeMechanismToFabricationSet, normalizeMechanismToReference, referenceRequiredPartsForMechanism } from './mechanismReference';
 import { describeMotionChain, preferredMotionJointId } from './motionChains';
 import { defaultCamProfileSamples, gearTrainOutputRatio, generateCurvePoints, normalizeCamProfileSamples, planetaryCarrierOutputRatio, planetaryPlanetSpinRatio } from './kinematics';
-import { generateFoundryPlaybackPointTraces, primaryFoundryPlaybackPath } from './foundryPlayback';
+import { generateFoundryPlaybackPointTraces } from './foundryPlayback';
 import { clampNumber, finiteNumber, sanitizeHexColor, sanitizeMechanismType, sanitizePoint } from './sanitize';
 import { isUsableContourPoints } from './partGeometry';
 import { normalizeArtworkDocument } from './artwork';
@@ -36,6 +37,7 @@ import {
     mechanismOutputBindings,
     mechanismWithOutputBindings,
 } from './mechanismBindings';
+import { isBuildableFit, isSavedFitWarning } from './pathTargets';
 
 export { APP_STATE_VERSION, serializeProject, serializeProjectCompact } from './projectSerialization';
 
@@ -391,7 +393,7 @@ export const createDefaultMechanism = (type: MechanismConfig['type'] = '4bar', i
     couplerLength: type === '6bar' ? 145 : type === 'piston' ? REFERENCE_DEFAULTS.sliderCrank.rod : type === 'gear_linkage' ? REFERENCE_DEFAULTS.gearLinkage.outputLinkage : type === 'yoke' || type === 'cam' || type === 'gear' || type === 'planetary_gear' || type === 'rack-pinion' ? 0 : REFERENCE_DEFAULTS.fourBar.coupler,
     rockerLength: type === '6bar' ? 110 : type === '5bar' ? 48 : type === 'quick-return' ? 130 : type === 'gear' || type === 'gear_linkage' ? DEFAULT_OUTPUT_GEAR_RADIUS : type === 'planetary_gear' ? DEFAULT_PLANETARY_PLANET_RADIUS : type === 'cam' ? REFERENCE_DEFAULTS.cam.followerTravel : type === 'rack-pinion' ? 380 : type === 'piston' ? 0 : REFERENCE_DEFAULTS.fourBar.output,
     sliderOffset: type === 'piston' ? REFERENCE_DEFAULTS.sliderCrank.guideOffset : type === 'rack-pinion' ? 56 : type === 'cam' ? REFERENCE_DEFAULTS.cam.followerRadius : 0,
-    couplerPointDist: type === '6bar' ? 100 : type === '5bar' ? 90 : type === 'gear_linkage' ? REFERENCE_DEFAULTS.gearLinkage.handleRadius : type === 'planetary_gear' ? REFERENCE_DEFAULTS.planetary.carrierRadius : type === 'rack-pinion' ? 70 : 78,
+    couplerPointDist: type === '6bar' ? 100 : type === '5bar' ? 90 : type === 'gear' || type === 'gear_linkage' ? REFERENCE_DEFAULTS.gearLinkage.handleRadius : type === 'planetary_gear' ? REFERENCE_DEFAULTS.planetary.carrierRadius : type === 'rack-pinion' ? 70 : 78,
     couplerPointAngle: type === 'piston' || type === 'yoke' || type === 'cam' || type === 'rack-pinion' ? 0 : 40,
     assemblyMode: type === '4bar' || type === '6bar' ? 'open' : undefined,
     speed1: 1,
@@ -411,8 +413,10 @@ export const createDefaultMechanism = (type: MechanismConfig['type'] = '4bar', i
 
 const generatedMechanismPath = (mechanism: MechanismConfig) => {
     if (isReferenceFoundryVisible(mechanism.type)) {
-        const foundryPath = primaryFoundryPlaybackPath(mechanism, 96);
-        if (foundryPath.length) return foundryPath;
+        const { traces } = generateFoundryPlaybackPointTraces(mechanism, 96);
+        const driving = mechanismOutputBindings(mechanism).find(binding => binding.enabled !== false)?.outputTraceId;
+        const output = traces.find(trace => trace.id === driving) ?? traces.find(trace => trace.primary);
+        if (output?.points.length) return output.points;
     }
     return generateCurvePoints(mechanism, 96).points;
 };
@@ -432,8 +436,7 @@ export const mechanismWithGeneratedPath = (mechanism: MechanismConfig, options: 
         mechanism.type === '4bar' &&
         mechanism.targetPathId &&
         !mechanism.targetSceneObjectId &&
-        mechanism.fabricationMetadata?.pathFit?.status !== 'fit' &&
-        mechanism.fabricationMetadata?.pathFit?.status !== 'closest'
+        !isBuildableFit(mechanism.fabricationMetadata?.pathFit)
         ? undefined
         : options.preserveGeneratedPath && mechanism.generatedPath?.length
             ? mechanism.generatedPath
@@ -443,15 +446,11 @@ export const mechanismWithGeneratedPath = (mechanism: MechanismConfig, options: 
 export const invalidateMechanismPathFit = (mechanism: MechanismConfig): MechanismConfig => {
     const pathFit = mechanism.fabricationMetadata?.pathFit;
     const bindings = mechanismOutputBindings(mechanism);
-    const isFitWarning = (warning: string) =>
-        warning.startsWith('Closest kit fit:') || warning === 'No fabrication-valid path fit.';
     if (!pathFit && !bindings.some(binding => binding.fit) && (mechanism.type !== '4bar' || !mechanism.targetPathId || mechanism.targetSceneObjectId)) return mechanism;
     const invalidated: MechanismConfig = {
         ...mechanism,
-        warnings: (mechanism.warnings ?? []).filter((warning) => !isFitWarning(warning)),
         fabricationMetadata: {
             ...(mechanism.fabricationMetadata ?? {}),
-            warnings: (mechanism.fabricationMetadata?.warnings ?? []).filter((warning) => !isFitWarning(warning)),
             pathFit: {
                 ...(pathFit ?? {}),
                 status: 'unfitted',
@@ -485,6 +484,29 @@ export const invalidateMechanismPathFit = (mechanism: MechanismConfig): Mechanis
             }
             : binding;
     }));
+};
+
+/**
+ * A four-bar that a student changed by hand stays in use: it can be built, however far it now runs from the path. The fit
+ * keeps what the motion needs and drops the distances of the four-bar that it was.
+ */
+export const keepFourBarMadeByHand = (mechanism: MechanismConfig, kit: PhysicalKitSettings): MechanismConfig => {
+    if (mechanism.type !== '4bar' || !mechanism.targetPathId) return invalidateMechanismPathFit(mechanism);
+    const phaseOffset = mechanism.driverPhaseOffset ?? 0;
+    const direction = (mechanism.speed1 ?? 1) < 0 ? -1 : 1;
+    const bindings = mechanismOutputBindings(mechanism).map((binding): MechanismOutputBinding => ({
+        ...binding, phaseOffset, direction,
+        fit: {
+            status: 'closest', targetPathId: binding.pathId, outputTraceId: binding.outputTraceId,
+            phaseOffset, direction, kitProfileKey: kit.profileKey,
+        },
+    }));
+    const byHand = {
+        ...mechanism,
+        fabricationMetadata: { ...(mechanism.fabricationMetadata ?? {}), gridPitchMm: kit.gridPitchMm, pathFit: bindings[0].fit },
+    };
+    // A Foundry draft names no outputs: their ids would tie it to the mechanism that it was first used as.
+    return mechanism.outputs?.length ? mechanismWithOutputBindings(byHand, bindings) : byHand;
 };
 
 const preserveGeneratedPathFor = (mechanism: MechanismConfig) =>
@@ -1144,7 +1166,7 @@ export const createLessonProject = (lessonId: ClassroomLessonId): ProjectState =
             presetId: 'lesson-spin-gears',
             recommendation: lesson.description
         } satisfies Partial<MechanismConfig>);
-        mechanisms = [mechanismWithGeneratedPath(gear)];
+        mechanisms = [mechanismWithGeneratedPath(normalizeMechanismToFabricationSet(gear))];
         selectedPartId = 'right_hand_part';
         selectedPathId = pathId;
         selectedMechanismId = gear.id;
@@ -2010,7 +2032,15 @@ const normalizeMechanismSnapshot = (value: unknown): MechanismConfig => {
     const raw = asRecord(value);
     const type = sanitizeMechanismType(raw.type);
     const base = createDefaultMechanism(type, typeof raw.id === 'string' && raw.id.trim() ? raw.id.slice(0, 80) : uid('mech'));
-    const warnings = Array.isArray(raw.warnings) ? raw.warnings.map(String).slice(0, 20) : [];
+    const savedWarnings = (value: unknown) =>
+        (Array.isArray(value) ? value : []).map(String).filter(warning => !isSavedFitWarning(warning)).slice(0, 20);
+    const warnings = savedWarnings(raw.warnings);
+    // "Nothing fits" was true for the version that saved the file. Another version, or another kit, may find something.
+    const savedFit = (value: unknown) => {
+        const fit = asRecord(value);
+        return fit.status === 'rejected' ? { ...fit, status: 'unfitted' } : fit;
+    };
+    const fabricationMetadata = asRecord(raw.fabricationMetadata);
     const optionalNumber = (v: unknown): number | undefined => {
         if (v === undefined || v === null || v === '') return undefined;
         const parsed = finiteNumber(v, Number.NaN);
@@ -2029,7 +2059,7 @@ const normalizeMechanismSnapshot = (value: unknown): MechanismConfig => {
     const camProfileSamples = Array.isArray(raw.camProfileSamples)
         ? normalizeCamProfileSamples(raw.camProfileSamples.map(value => finiteNumber(value, Number.NaN)).filter(Number.isFinite)).slice(0, 64)
         : base.camProfileSamples;
-    const legacyFit = asRecord(asRecord(raw.fabricationMetadata).pathFit);
+    const legacyFit = savedFit(fabricationMetadata.pathFit);
     const outputs: MechanismOutputBinding[] = (Array.isArray(raw.outputs) ? raw.outputs : []).flatMap((value, index) => {
         const output = asRecord(value);
         if (typeof output.pathId !== 'string' || !output.pathId.trim()) return [];
@@ -2049,7 +2079,7 @@ const normalizeMechanismSnapshot = (value: unknown): MechanismConfig => {
             phaseOffset: optionalNumber(output.phaseOffset),
             direction,
             enabled: typeof output.enabled === 'boolean' ? output.enabled : true,
-            fit: output.fit && typeof output.fit === 'object' ? output.fit as NonNullable<MechanismConfig['outputs']>[number]['fit'] : undefined
+            fit: output.fit && typeof output.fit === 'object' ? savedFit(output.fit) as unknown as NonNullable<MechanismConfig['outputs']>[number]['fit'] : undefined
         }];
     });
     if (!outputs.length && typeof raw.targetPathId === 'string' && raw.targetPathId.trim()) {
@@ -2079,7 +2109,11 @@ const normalizeMechanismSnapshot = (value: unknown): MechanismConfig => {
         transform: normalizeTransformSnapshot(raw.transform, { x: anchor.x, y: anchor.y, rotation: finiteNumber(raw.groundAngle, base.groundAngle ?? 0), scale: 1 }),
         sceneAnchor: sanitizePoint(raw.sceneAnchor, anchor),
         activeVisualPartIds,
-        fabricationMetadata: asRecord(raw.fabricationMetadata) as MechanismConfig['fabricationMetadata'],
+        fabricationMetadata: {
+            ...fabricationMetadata,
+            ...(fabricationMetadata.warnings ? { warnings: savedWarnings(fabricationMetadata.warnings) } : {}),
+            ...(fabricationMetadata.pathFit ? { pathFit: legacyFit } : {}),
+        } as MechanismConfig['fabricationMetadata'],
         foundryExport: raw.foundryExport && typeof raw.foundryExport === 'object' ? raw.foundryExport as FoundryExportPackage : undefined,
         groundAngle: finiteNumber(raw.groundAngle, base.groundAngle ?? 0),
         groundLength: finiteNumber(raw.groundLength, base.groundLength),
@@ -2131,7 +2165,9 @@ const normalizeMechanismSnapshot = (value: unknown): MechanismConfig => {
         normalized,
         mechanismOutputBindings({ ...normalized, outputs }),
     );
-    return hasFittedGeometry ? normalizeMechanismToFabricationSet(bindingNormalized) : normalizeMechanismToReference(bindingNormalized);
+    const built = hasFittedGeometry ? normalizeMechanismToFabricationSet(bindingNormalized) : normalizeMechanismToReference(bindingNormalized);
+    // Up to 0.0.24 the output of a gear was on its rim, where no hole is. Such a gear train takes a hole, and its line is drawn anew.
+    return type === 'gear' && built.couplerPointDist !== normalized.couplerPointDist ? mechanismWithGeneratedPath(built) : built;
 };
 
 export const migrateProjectSnapshot = (raw: unknown): ProjectState => {

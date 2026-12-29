@@ -1,6 +1,7 @@
 import type { JointState, MechanismConfig, Point } from '../types';
 import { SCENE_VIEW } from './coordinates';
-import { calculateLinkage, generateCurvePoints, linkageSolver, planetaryRingPitchRadius } from './kinematics';
+import { calculateLinkage, generateCurvePoints, generateMechanismPointTraces, linkageSolver, mechanismTracePointForState, planetaryRingPitchRadius } from './kinematics';
+import { mechanismOutputBindings } from './mechanismBindings';
 
 export const pointsToSvgPath = (points: Point[]) => points.length ? `M ${points.map(p => `${p.x.toFixed(2)} ${p.y.toFixed(2)}`).join(' L ')}` : '';
 
@@ -17,6 +18,23 @@ export const fitPointsToBox = (points: Point[], width: number, height: number): 
 export const fitPathToBox = (points: Point[], width: number, height: number) => pointsToSvgPath(fitPointsToBox(points, width, height));
 
 
+/** The joint or gear hole that a part is fastened to; undefined while the mechanism moves none. */
+const boundOutput = (mechanism: MechanismConfig) =>
+  mechanismOutputBindings(mechanism).find(({ enabled }) => enabled)?.outputTraceId;
+
+/** Where a mechanism holds its part, or would by itself. */
+export const mechanismOutputPoint = (mechanism: MechanismConfig, state: JointState): Point => {
+  const output = boundOutput(mechanism);
+  return output ? mechanismTracePointForState(mechanism.type, state, output) : state.effector;
+};
+
+/** The line that this place draws in one cycle. */
+export const mechanismOutputLine = (mechanism: MechanismConfig, resolution: number): Point[] => {
+  const output = boundOutput(mechanism);
+  const line = output && generateMechanismPointTraces(mechanism, resolution).traces.find(({ id }) => id === output);
+  return line ? line.points : generateCurvePoints(mechanism, resolution).points;
+};
+
 export type MechanismPreviewSimulation = {
   inputAngleRad: number;
   inputAngleDeg: number;
@@ -26,6 +44,7 @@ export type MechanismPreviewSimulation = {
   pathD: string;
   scale: number;
   state: JointState;
+  output: Point;
 };
 
 export type MechanismFitContext = {
@@ -36,7 +55,7 @@ export type MechanismFitContext = {
 };
 
 export const createMechanismFitContext = (mechanism: MechanismConfig, width: number, height: number, resolution = 72, extraPoints: Point[] = []): MechanismFitContext => {
-  const pathPoints = generateCurvePoints(mechanism, resolution).points;
+  const pathPoints = mechanismOutputLine(mechanism, resolution);
   const sweepBounds: Point[] = [];
   const addRadiusBounds = (center: Point | undefined, radius: number, target = sweepBounds) => {
     if (!center || !Number.isFinite(radius) || radius <= 0) return;
@@ -81,7 +100,7 @@ export const createSceneMechanismFitContext = (mechanism: MechanismConfig, width
     x: width / 2 + point.x * scale,
     y: height / 2 - point.y * scale
   });
-  const pathPoints = generateCurvePoints(mechanism, resolution).points.map(map);
+  const pathPoints = mechanismOutputLine(mechanism, resolution).map(map);
   return { pathPoints, pathD: pointsToSvgPath(pathPoints), scale, map };
 };
 
@@ -105,7 +124,8 @@ export const fitMechanismSimulationWithContext = (mechanism: MechanismConfig, an
       j2: map(state.j2),
       aux: state.aux ? map(state.aux) : undefined,
       effector: map(state.effector)
-    }
+    },
+    output: map(mechanismOutputPoint(mechanism, state))
   };
 };
 

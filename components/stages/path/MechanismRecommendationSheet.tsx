@@ -10,9 +10,7 @@ import { mechanismWithGeneratedPath, uid } from "../../../utils/project";
 import type { MechanismRecommendation } from "../../../utils/mechanismRecommendations";
 import { MECHANISM_TEMPLATE_LIBRARY } from "../../../utils/mechanismTemplates";
 import { ContextHelp } from "../../ui/ContextHelp";
-import {
-  createMechanismRecommendationJobInput,
-} from "../../../runtime/recommendations/mechanismRecommendationJob";
+import { createMechanismRecommendationJobInput } from "../../../runtime/recommendations/mechanismRecommendationJobInput";
 import type { MechanismRecommendationWorkerClient } from "../../../runtime/recommendations/mechanismRecommendationWorkerClient";
 import {
   createMechanismFitContext,
@@ -106,10 +104,6 @@ const RecommendationFitPreview = ({
       data-ghost-preview={showGhostFrames ? "shown" : "hidden"}
       data-trace-samples={previewTraceSamples}
     >
-      <text x="10" y="18" fill="#5f6771" fontSize="10" fontWeight="700">
-        {project.settings.physicalKit.boardCells}×
-        {project.settings.physicalKit.boardCells} board
-      </text>
       {userPathD && (
         <path
           d={userPathD}
@@ -162,13 +156,18 @@ const RecommendationFitPreview = ({
         )}
       </g>
       <circle
-        cx={current.state.effector.x}
-        cy={current.state.effector.y}
+        cx={current.output.x}
+        cy={current.output.y}
         r="4"
         fill="#7c3aed"
         stroke="white"
         strokeWidth="1.5"
       />
+      {/* Last and with a white edge: a large mechanism reaches under it. */}
+      <text x="10" y="18" fill="#5f6771" stroke="white" strokeWidth="3" paintOrder="stroke" fontSize="10" fontWeight="700">
+        {project.settings.physicalKit.boardCells}×
+        {project.settings.physicalKit.boardCells} board
+      </text>
     </svg>
   );
 };
@@ -281,7 +280,6 @@ const OpenMechanismRecommendationSheet = ({
         };
   const recommendations = currentState.recommendations;
   const kitNotice = __MOTIONCRAFT_KIT_PILOT__ && "kitNotice" in currentState ? currentState.kitNotice : undefined;
-  const firstUsableIndex = recommendations.findIndex(option => !option.fabricationErrors.length);
   const [visibleRecommendationStep, setVisibleRecommendationStep] = useState(0);
   const visibleRecommendationCount = Math.min(
     visibleRecommendationStep,
@@ -419,15 +417,10 @@ const OpenMechanismRecommendationSheet = ({
                     />
                   )}
                   <p className="mt-3">{option.reason}</p>
-                  <p
-                    className={`mt-2 text-xs ${option.fabricationErrors.length ? "font-bold text-amber-700" : "text-slate-500"}`}
-                  >
-                    {option.feasibility}
-                  </p>
+                  <p className="mt-2 text-xs text-slate-500">{option.offPath ?? option.feasibility}</p>
                   <button
-                    // Options arrive best-first: only the best usable fit is the solid primary.
-                    className={`${index === firstUsableIndex ? "btn-primary" : "btn-secondary"} mt-4`}
-                    disabled={!!option.fabricationErrors.length}
+                    // Options arrive best-first: only the best fit is the solid primary.
+                    className={`${index === 0 ? "btn-primary" : "btn-secondary"} mt-4`}
                     onClick={() => apply(option)}
                   >
                     Use

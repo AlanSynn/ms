@@ -409,8 +409,8 @@ export const buildKinematicPhysicsSession = (
         addConstraint(constraints, `/physics/constraints/${mechanism.id}/rack-guide`, 'guide', current.j2, current.p2, 0, 'rack linear guide', mechanism.id);
         addConstraint(constraints, `/physics/constraints/${mechanism.id}/pinion-contact`, 'pin', current.p1, current.j1, finite(mechanism.crankLength), 'pinion pitch contact', mechanism.id);
       } else if (mechanism.type === 'gear') {
-        addCrankConstraint();
-        addConstraint(constraints, `/physics/constraints/${mechanism.id}/output-radius`, 'rod', current.p2, current.j2, finite(mechanism.rockerLength), 'output pitch radius', mechanism.id);
+        addConstraint(constraints, `/physics/constraints/${mechanism.id}/crank`, 'rod', current.p1, current.j1, actualDistance(current.p1, current.j1), 'drive gear hole', mechanism.id);
+        addConstraint(constraints, `/physics/constraints/${mechanism.id}/output-radius`, 'rod', current.p2, current.j2, actualDistance(current.p2, current.j2), 'output gear hole', mechanism.id);
         addConstraint(constraints, `/physics/constraints/${mechanism.id}/gear-span`, 'guide', current.p1, current.p2, finite(gearTrainResolvedCenterDistance(mechanism)), 'gear mesh pair', mechanism.id);
       } else if (mechanism.type === 'gear_linkage') {
         addConstraint(constraints, `/physics/constraints/${mechanism.id}/drive-handle-radius`, 'rod', current.p1, current.j1, finite(mechanism.couplerPointDist), 'off-center drive gear handle radius', mechanism.id);

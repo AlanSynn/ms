@@ -87,7 +87,10 @@ export const BlueprintBuildPreview = ({
         {buildPlan.objects.parts.map(part => project.sceneObjects[part.sourceSceneObjectId] && <BlueprintPieceArtwork key={part.ref} piece={part} owner={project.sceneObjects[part.sourceSceneObjectId]} character={buildPlan.character} holeDiameterMm={holeDiameterMm} />)}
         {motions.map(motion => <polyline key={motion.ref} points={pointList(motion.pointsMm)} className="blueprint-motion-line" />)}
         {mechanism?.geometry.outlines.map(outline => (
-          <polygon key={outline.id} points={pointList(outline.pointsMm)} className={`blueprint-physical-outline blueprint-${outline.kind}`} />
+          <g key={outline.id}>
+            <polygon points={pointList(outline.pointsMm)} className={`blueprint-physical-outline blueprint-${outline.kind}`} />
+            <path className="blueprint-part-hole" d={outline.holesMm.map(({ x, y }) => circlePath(x, -y, holeDiameterMm / 2)).join('')} />
+          </g>
         ))}
         {mechanism?.geometry.points.map(point => (
           <g key={point.id} transform={`translate(${point.xMm} ${-point.yMm})`}>

@@ -58,6 +58,7 @@ export {
     STACK_COLORS,
     fabricationBaseLayer,
     fabricationLinkageSpecForSceneLength,
+    fabricationPinnedLink,
     fabricationStackForMechanism,
     fabricationStackSummary,
     readableFabricationStackSummary

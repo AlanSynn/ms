@@ -99,11 +99,3 @@ export const generateFoundryPlaybackPointTraces = (
       ),
   );
 };
-
-export const primaryFoundryPlaybackPath = (
-  mechanism: MechanismConfig,
-  resolution = 36,
-) =>
-  generateFoundryPlaybackPointTraces(mechanism, resolution).traces.find(
-    (trace) => trace.primary,
-  )?.points ?? [];

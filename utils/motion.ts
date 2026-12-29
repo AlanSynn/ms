@@ -3,8 +3,11 @@ import { BodyPartLayer, JointState, MechanismConfig, MechanismOutputBinding, Poi
 import { linkageSolver, mechanismTracePointForState } from './kinematics';
 import { partWithAnimatedSegment, partWithTranslatedAnchor, propagateSolvedChainUpdates } from './motionPose';
 import {
+    FIT_MOTION_FIRST,
+    isBuildableFit,
     mechanismMatchesPathOwner,
     mechanismPathFitBindingIssues,
+    NOTHING_FITS,
     pathOwnerExists,
     type PathTargetKind,
 } from './pathTargets';
@@ -584,7 +587,7 @@ export const mechanismPathFitIsUsable = (project: ProjectState, mechanism: Mecha
         if (binding.targetSceneObjectId) return true;
         const boundMechanism = mechanismWithOutputBindings(mechanism, [binding]);
         const fit = binding.fit ?? boundMechanism.fabricationMetadata?.pathFit;
-        return fit?.status === 'fit' && mechanismPathFitBindingIssues(project, boundMechanism).length === 0;
+        return isBuildableFit(fit) && mechanismPathFitBindingIssues(project, boundMechanism).length === 0;
     });
 
 export const mechanismBindingWarnings = (project: ProjectState, mechanisms: MechanismConfig[] = project.mechanisms) => {
@@ -616,20 +619,10 @@ export const mechanismBindingWarnings = (project: ProjectState, mechanisms: Mech
         } else {
             drivenPaths.set(binding.pathId, { mechanismId: m.id, bindingId: binding.id });
         }
-        if (m.type === '4bar' && binding.pathId && !binding.targetSceneObjectId && pathFit?.status !== 'fit') {
-            add(
-                m.id,
-                pathFit?.status === 'rejected' || pathFit?.status === 'closest'
-                    ? 'No fabrication-valid path fit.'
-                    : 'Fit path first.',
-            );
-        } else if (mechanismPathFitBindingIssues(project, boundMechanism).length) {
-            add(m.id, 'No fabrication-valid path fit.');
-        } else if (pathFit?.status === 'rejected' || pathFit?.status === 'closest') {
-            add(m.id, 'No fabrication-valid path fit.');
-        } else if (pathFit?.status === 'unfitted') {
-            add(m.id, 'Fit path first.');
-        }
+        const needsFit = m.type === '4bar' && binding.pathId && !binding.targetSceneObjectId
+            ? !isBuildableFit(pathFit) || mechanismPathFitBindingIssues(project, boundMechanism).length > 0
+            : pathFit?.status === 'unfitted' || pathFit?.status === 'rejected';
+        if (needsFit) add(m.id, pathFit?.status === 'rejected' ? NOTHING_FITS : FIT_MOTION_FIRST);
         if (binding.targetSceneObjectId) {
             const object = project.sceneObjects[binding.targetSceneObjectId];
             if (!object) {

@@ -94,6 +94,8 @@ const pageForTile = (plan: BuildPlanV1, mechanism: BuildPlanMechanismV1, tile: B
         if (outline.pointsMm.length < 2) return;
         commands.push('0.08 0.14 0.23 RG 0.97 0.98 1 rg 0.7 w');
         commands.push(`${linePath(outline.pointsMm, toPdf, outline.closed)} B`);
+        outline.holesMm.map(toPdf).forEach(({ x, y }) =>
+            commands.push(`1 1 1 rg 0.35 w ${circlePath(x, y, kit.holeDiameterMm * PDF_POINTS_PER_MM / 2)} B`));
     });
     mechanism.geometry.points.forEach(point => {
         const mapped = toPdf({ x: point.xMm, y: point.yMm });

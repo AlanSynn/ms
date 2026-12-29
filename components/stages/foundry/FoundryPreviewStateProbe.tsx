@@ -205,7 +205,9 @@ export const FoundryPreviewStateProbe = ({
   const assemblyFloatingMarkerCount =
     assemblySceneFrame?.kind === "character"
       ? (assemblySceneFrame.floatingReferencePoints?.length ?? 0)
-      : (assemblySceneFrame?.floatingReferenceCoords.length ?? 0);
+      : assemblySceneFrame?.joint
+        ? 1
+        : (assemblySceneFrame?.floatingReferenceCoords.length ?? 0);
   const isGearTrain =
     mechanism.type === "gear" || mechanism.type === "gear_linkage";
   const isPlanetaryGear = mechanism.type === "planetary_gear";

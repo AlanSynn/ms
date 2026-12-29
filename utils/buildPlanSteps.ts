@@ -8,7 +8,7 @@ export const buildPlanLaneForExportMode = (mode: PhysicalKitSettings['exportMode
 
 const uniqueRecipeCoords = (recipe: FabricationRecipe, role = 'board') => [...new Set(
     recipe.assemblySteps.flatMap(step =>
-        (step.coords?.length ? step.coords : [step.boardCoordinate]).filter((_, index) => {
+        (step.coords ?? [step.boardCoordinate]).filter((_, index) => {
             const coordRole = step.coordRoles?.[index] ?? step.role;
             return role === 'board' ? isBoardFixedCoordRole(coordRole) : coordRole === role;
         })
@@ -56,15 +56,16 @@ export const buildMechanismBuildStepsV1 = (
             mechanismId: recipe.mechanismId,
             mechanismRef,
             sourceStepIndex: step.index,
-            label: fabricationPartDisplayLabel(step.label),
+            label: step.label,
             phase: 'assemble-module',
             motion: 'explode_z',
             action,
-            coords: [...(step.coords?.length ? step.coords : [step.boardCoordinate])],
-            coordRoles: [...(step.coordRoles?.length ? step.coordRoles : [step.role])],
+            coords: [...(step.coords ?? [step.boardCoordinate])],
+            coordRoles: [...(step.coordRoles ?? [step.role])],
+            joint: step.joint,
             zMm: step.zMm,
-            instruction: fabricationPartDisplayLabel(step.instruction),
-            check: step.check ? fabricationPartDisplayLabel(step.check) : step.check,
+            instruction: step.instruction,
+            check: step.check,
             stack,
             partRefs: [...new Set(stack.flatMap(item => item.partRef ?? []))],
             pinIds: []

@@ -22,8 +22,15 @@ const mechanism = {
   anchorX: 0,
   anchorY: 0,
 };
+// As the Foundry draws it: y runs down on the screen and up in the scene.
+const onScreen = ({ x, y }: { x: number; y: number }) => ({ x, y: -y });
+const sceneState = calculateLinkage(mechanism, 0);
 const simulation = {
-  state: calculateLinkage(mechanism, 0),
+  state: {
+    ...sceneState,
+    p1: onScreen(sceneState.p1), p2: onScreen(sceneState.p2), j1: onScreen(sceneState.j1), j2: onScreen(sceneState.j2),
+    effector: onScreen(sceneState.effector),
+  },
   scale: 1,
 };
 const kit = defaultPhysicalKit();
@@ -42,13 +49,13 @@ assert.equal(crank.groundLength, mechanism.groundLength);
 const ground = foundryMechanismForHandleGesture({
   mechanism,
   handle: 'D',
-  point: { x: simulation.state.p1.x, y: simulation.state.p1.y + 160 },
+  point: { x: simulation.state.p1.x, y: simulation.state.p1.y - 160 },
   simulation,
   landing: { x: 0, y: 0 },
   kit,
 });
 assert.equal(ground.groundLength, 160, 'D changes the ground-link length');
-assert.equal(ground.groundAngle, 90, 'D changes the ground-link angle');
+assert.equal(ground.groundAngle, 90, 'D follows the pointer: up on the screen is up on the board');
 
 const snappedGround = foundryMechanismForHandleGesture({
   mechanism,

@@ -1,11 +1,10 @@
 import React, { useMemo, useRef, useState } from "react";
 
-import type { MechanismConfig } from "../../../types";
+import type { MechanismConfig, PhysicalKitSettings } from "../../../types";
 import { SCENE_PX_PER_MM } from "../../../utils/coordinates";
 import {
   FABRICATION_GEAR_SPECS,
   FABRICATION_LINKAGE_SPECS,
-  fabricationLinkageSpecForSceneLength,
 } from "../../../utils/fabrication";
 import { getInspectorParametricModel } from "../../../utils/mechanismInspectorAnalysis";
 import {
@@ -23,22 +22,22 @@ const linkageSceneLengthForCells = (cells: number) =>
     FABRICATION_LINKAGE_SPECS.find((spec) => spec.cells === cells) ??
     FABRICATION_LINKAGE_SPECS[1]
   ).lengthMm * SCENE_PX_PER_MM;
-const linkageCellsForSceneLength = (length: number) =>
-  fabricationLinkageSpecForSceneLength(length).cells;
 const gearOptionLabel = (teeth: number) => `${teeth} teeth`;
 const linkageOptionLabel = (holeCount: number) => `${holeCount}-hole`;
 
 export const MechanismParametricEditor = ({
   mechanism,
+  physicalKit,
   onChange,
   testId,
 }: {
   mechanism: MechanismConfig;
+  physicalKit: PhysicalKitSettings;
   onChange: (updates: Partial<MechanismConfig>) => void;
   testId?: string;
 }) => {
-  const inspectorModel = getInspectorParametricModel(mechanism);
-  const { radii, renderGearControls, renderLinkageControls } = inspectorModel;
+  const inspectorModel = getInspectorParametricModel(mechanism, physicalKit);
+  const { radii, renderGearControls, renderLinkageControls, outputHolesMm } = inspectorModel;
   const updateGearRadius = (index: number, key: string) => {
     const next =
       radii.length >= 2
@@ -111,6 +110,25 @@ export const MechanismParametricEditor = ({
               </label>
             );
           })}
+          {outputHolesMm.length > 1 && (
+            <label className="field-label">
+              <span>Output hole</span>
+              <select
+                aria-label="Output hole"
+                className="field mt-1"
+                value={outputHolesMm.findIndex((mm) => Math.abs(mm * SCENE_PX_PER_MM - mechanism.couplerPointDist) < 1)}
+                onChange={(event) =>
+                  onChange({ couplerPointDist: outputHolesMm[Number(event.target.value)] * SCENE_PX_PER_MM })
+                }
+              >
+                {outputHolesMm.map((mm, index) => (
+                  <option key={mm} value={index}>
+                    {`${Math.round(mm)} mm from center`}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -147,15 +165,13 @@ export const MechanismParametricEditor = ({
                   value={value}
                   onChange={(event) =>
                     onChange({
-                      [key]: linkageSceneLengthForCells(
-                        Number(event.target.value),
-                      ),
+                      [key]: Number(event.target.value) * physicalKit.gridPitchMm * SCENE_PX_PER_MM,
                     } as Partial<MechanismConfig>)
                   }
                 >
-                  {options.map((spec) => (
-                    <option key={spec.key} value={spec.cells}>
-                      {linkageOptionLabel(spec.holeCentersMm.length)}
+                  {options.map((option) => (
+                    <option key={option.spaces} value={option.spaces}>
+                      {option.label}
                     </option>
                   ))}
                 </select>

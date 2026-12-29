@@ -1,5 +1,5 @@
 import React, { startTransition, useEffect, useState } from "react";
-import type { MechanismConfig, MechanismType } from "../../../types";
+import type { MechanismConfig, MechanismType, PhysicalKitSettings } from "../../../types";
 import { DeferredClassroomExampleVideo } from "../../ui/DeferredClassroomExampleVideo";
 import {
   classroomAssessmentFor,
@@ -16,10 +16,7 @@ import { MiniNumber } from "../../ui/InspectorControls";
 import { MechanismParametricEditor } from "../mechanism/MechanismParametricEditor";
 import { MechanismFeasibilityStatus } from "../mechanism/MechanismFeasibilityStatus";
 import type { FabricationFeasibilityStatus } from "../../../utils/fabrication";
-import {
-  MECHANISM_PARAM_META,
-  shouldShowMechanismParam,
-} from "../mechanism/mechanismParamPolicy";
+import { mechanismParams } from "../mechanism/mechanismParamPolicy";
 
 type FoundrySensemaking =
   (typeof MECHANISM_LIBRARY)[MechanismType]["classroomSensemaking"];
@@ -68,6 +65,7 @@ export const scheduleFoundryInspectorControls = (
 
 export const FoundryInspectorPanel = ({
   foundry,
+  physicalKit,
   libraryLabel,
   classroomAssessmentKey,
   classroomSensemaking,
@@ -84,6 +82,7 @@ export const FoundryInspectorPanel = ({
   onToggleSensemaking,
 }: {
   foundry: MechanismConfig;
+  physicalKit: PhysicalKitSettings;
   libraryLabel: string;
   classroomAssessmentKey: string;
   classroomSensemaking: FoundrySensemaking;
@@ -244,6 +243,7 @@ export const FoundryInspectorPanel = ({
     {parametricControlsReady && (
       <MechanismParametricEditor
         mechanism={foundry}
+        physicalKit={physicalKit}
         onChange={onUpdateParams}
         testId="foundry-parametric-editor"
       />
@@ -288,9 +288,7 @@ export const FoundryInspectorPanel = ({
               </option>
             ))}
           </select>
-          {MECHANISM_PARAM_META.filter((param) =>
-            shouldShowMechanismParam(foundry.type, param.key),
-          ).map((param) => (
+          {mechanismParams(foundry.type, physicalKit).map((param) => (
             <React.Fragment key={String(param.key)}>
               <MiniNumber
                 label={param.label}

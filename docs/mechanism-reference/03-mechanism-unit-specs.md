@@ -22,7 +22,7 @@ Snapping by family:
 
 | Mechanism | Snapped parameters |
 |---|---|
-| `four_bar` | `ground_link`, `input_link`, `coupler_link`, `output_link`, `l1..l4`, `L1..L4` → nearest `{40,80,120,160}` mm. |
+| `four_bar` | `input_link`, `coupler_link`, `output_link` → a whole number of spaces between holes, `20` to `160` mm. The part is the smallest printed link with that many holes, and a spare hole stays behind the first pin. `ground_link` → two holes of the board. |
 | `slider_crank` | `crank_length`, `rod_length` → nearest `{40,80,120,160}` mm. |
 | `gear_train` | `gear1_teeth`, `gear2_teeth` → nearest `{8,24,40,56}`; radii aliases filled. |
 | `gear_linkage` | gear train as above; drive/output endpoint gears must have attachment holes; `linkage_pin_radius` → shared fabricated attachment radius on both endpoint gears; `linkage_arm_length` → paired linkage length. |
@@ -35,8 +35,8 @@ Mechanism Foundry and Mechanism Design edit the same `MechanismConfig` fields. A
 
 | Mechanism | Editable in Foundry and Design | Snap / derived fields |
 |---|---|---|
-| `4bar` | input link, coupler link, output link, ground angle/position | link lengths snap to L2/L4/L6/L8; ground remains a board reference between A and D. |
-| `gear` | drive gear size, output gear size, zero or more idler gear sizes, ground angle/position | every gear snaps to G1/G3/G5/G7 (`8/24/40/56` teeth); centre distances, gear ratio, and speed ratio derive from the ordered gear list. |
+| `4bar` | input link, coupler link, output link, ground angle/position | each link is pinned in two of its holes, 1 to 8 spaces apart, so L4 also serves 3 spaces; A and D sit in holes of the board, with a kit in one row or column. |
+| `gear` | drive gear size, output gear size and hole, zero or more idler gear sizes, ground angle/position | the output is a hole of the output gear; every gear snaps to G1/G3/G5/G7 (`8/24/40/56` teeth); centre distances, gear ratio, and speed ratio derive from the ordered gear list. |
 | `gear_linkage` | drive/output/idler gear sizes, paired linkage size, crank-pin radius, ground angle/position | drive and output gears must be G3/G5/G7 because G1 has no attachment holes; both crank pins snap to a shared real endpoint-gear attachment radius; paired linkages snap to L2/L4/L6/L8. |
 | `cam` | swappable cam profile samples, phase | visible cam edits update `camProfileSamples`; fabrication keeps the axle module, U-channel guide cartridge, and preassembled gravity follower module fixed while swapping only the cam disk. |
 | `planetary_gear` | phase and driver grouping only until alternate ring/carrier recipes exist | physical recipe remains fixed to R56 + G1 + G3 + L2 so the assembly stack stays buildable. |
@@ -75,10 +75,10 @@ L_o = output rocker length CD
 
 | Param | Label | Default at p=20mm | Physical snap |
 |---|---|---:|---|
-| `ground_link` | Ground Link | `80 mm` | nearest L2/L4/L6/L8 length |
-| `input_link` | Input Link | `40 mm` | nearest L2/L4/L6/L8 length |
-| `coupler_link` | Coupler Link | `80 mm` | nearest L2/L4/L6/L8 length |
-| `output_link` | Output Link | `40 mm` | nearest L2/L4/L6/L8 length |
+| `ground_link` | Ground Link | `80 mm` | two holes of the board |
+| `input_link` | Input Link | `40 mm` | two holes of a printed link, 1 to 8 spaces apart |
+| `coupler_link` | Coupler Link | `80 mm` | two holes of a printed link, 1 to 8 spaces apart |
+| `output_link` | Output Link | `40 mm` | two holes of a printed link, 1 to 8 spaces apart |
 | `input_angle` | Input Angle | `30°` | angle, not a fabricated part |
 
 ### Physical recipe parts
@@ -126,6 +126,7 @@ Board coordinate interpretation:
 4. The displayed valid input-angle range may be less than 360°. If the loop solver has no valid closure for an input angle, do not fake a complete revolution; display only the valid angle interval(s).
 5. If a future editor lets users drag joints, the on-screen joint point and the stored parameter must update together: `|AB|`, `|BC|`, `|CD|`, `|AD|` must snap to the same physical length set when physical mode is enabled.
 6. Do not require Grashof full rotation for a physical four-bar. Grashof decides full rotation, not whether the linkage can exist. Non-Grashof four-bars should still be allowed if they have a valid partial motion range.
+7. Fit motion and Recommend offer less than what can exist: the input turns all the way round, coupler and output link never meet at less than 30°, and input and output link never touch (`utils/fourBarShapes.ts`).
 
 ## 3.3 Gear train — `gear_train`
 

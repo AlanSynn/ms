@@ -3,10 +3,10 @@ import type {
   PhysicalKitSettings,
   Point,
 } from '../../../types';
-import { boardToScene, sceneToBoard } from '../../../utils/coordinates';
+import { boardToScene, SCENE_PX_PER_MM, sceneToBoard } from '../../../utils/coordinates';
+import { FABRICATION_LONGEST_LINKAGE_CELLS } from '../../../utils/fabricationContract';
 import type { MechanismPreviewSimulation } from '../../../utils/mechanismPreview';
 import type { PlaybackClock } from '../../../runtime/playback/externalPlaybackClock';
-import { clampMechanismParam } from '../mechanism/mechanismParamPolicy';
 
 export type FoundryGestureHandleId = 'M' | 'A' | 'B' | 'C' | 'D';
 
@@ -181,16 +181,23 @@ export const foundryMechanismForHandleGesture = ({
 }: FoundryHandleGestureInput): MechanismConfig => {
   const state = simulation.state;
   const scale = Math.max(0.001, simulation.scale);
-  const sceneDistance = (a: Point, b: Point) =>
-    Math.hypot(a.x - b.x, a.y - b.y) / scale;
+  const pitch = kit.gridPitchMm * SCENE_PX_PER_MM;
+  /** A link between two pins while it is dragged: no shorter than one space and no longer than the longest link. */
+  const linkLength = (a: Point, b: Point) =>
+    Math.max(pitch, Math.min(FABRICATION_LONGEST_LINKAGE_CELLS * pitch, Math.hypot(a.x - b.x, a.y - b.y) / scale));
+
+  // The drawing's y runs down, the board's up.
+  const pointed = {
+    x: landing.x + (point.x - state.p1.x) / scale,
+    y: landing.y - (point.y - state.p1.y) / scale,
+  };
+  const holeAt = (wanted: Point) => {
+    const board = sceneToBoard(wanted, kit);
+    return boardToScene(board.col, board.row, kit);
+  };
 
   if (handle === 'M') {
-    const unsnapped = {
-      x: landing.x + (point.x - state.p1.x) / scale,
-      y: landing.y - (point.y - state.p1.y) / scale,
-    };
-    const board = sceneToBoard(unsnapped, kit);
-    const snapped = boardToScene(board.col, board.row, kit);
+    const snapped = holeAt(pointed);
     return {
       ...mechanism,
       anchorX: snapped.x,
@@ -208,51 +215,25 @@ export const foundryMechanismForHandleGesture = ({
       },
     };
   }
-  if (handle === 'B') {
-    return {
-      ...mechanism,
-      crankLength: clampMechanismParam(
-        'crankLength',
-        sceneDistance(state.p1, point),
-      ),
-    };
-  }
+  if (handle === 'B') return { ...mechanism, crankLength: linkLength(state.p1, point) };
   if (handle === 'D') {
-    const proposedLength = clampMechanismParam(
-      'groundLength',
-      sceneDistance(state.p1, point),
-    );
-    const proposedAngle =
-      (Math.atan2(point.y - state.p1.y, point.x - state.p1.x) * 180) /
-      Math.PI;
-    const proposedRadians = (proposedAngle * Math.PI) / 180;
-    const proposedFixedPivot = {
-      x: landing.x + proposedLength * Math.cos(proposedRadians),
-      y: landing.y + proposedLength * Math.sin(proposedRadians),
-    };
-    const board = sceneToBoard(proposedFixedPivot, kit);
-    const fixedPivot = boardToScene(board.col, board.row, kit);
-    const fixedDx = fixedPivot.x - landing.x;
-    const fixedDy = fixedPivot.y - landing.y;
+    // A kit's ground beam has holes in one line only, so there D stays in the row or the column of A.
+    const alongRow = Math.abs(pointed.x - landing.x) >= Math.abs(pointed.y - landing.y);
+    const hole = holeAt(kit.buildKit
+      ? alongRow ? { x: pointed.x, y: landing.y } : { x: landing.x, y: pointed.y }
+      : pointed);
+    const across = hole.x - landing.x;
+    const up = hole.y - landing.y;
+    if (!across && !up) return mechanism;
     return {
       ...mechanism,
-      groundLength: clampMechanismParam(
-        'groundLength',
-        Math.hypot(fixedDx, fixedDy),
-      ),
-      groundAngle:
-        (Math.atan2(fixedDy, fixedDx) * 180) / Math.PI,
+      groundLength: Math.hypot(across, up),
+      groundAngle: (Math.atan2(up, across) * 180) / Math.PI,
     };
   }
   return {
     ...mechanism,
-    couplerLength: clampMechanismParam(
-      'couplerLength',
-      sceneDistance(state.j1, point),
-    ),
-    rockerLength: clampMechanismParam(
-      'rockerLength',
-      sceneDistance(state.p2, point),
-    ),
+    couplerLength: linkLength(state.j1, point),
+    rockerLength: linkLength(state.p2, point),
   };
 };

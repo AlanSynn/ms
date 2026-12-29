@@ -4,7 +4,6 @@ import { join } from "node:path";
 
 import {
   createMechanismRecommendationJobInput,
-  createRecommendationRandom,
   recommendationProjectSnapshot,
   recommendationProjectSnapshotChunked,
   runMechanismRecommendationJob,
@@ -14,7 +13,6 @@ import {
   createMechanismRecommendationWorkerClient,
   type MechanismRecommendationWorkerPort,
 } from "../runtime/recommendations/mechanismRecommendationWorkerClient";
-import { generateSmartConfig } from "../utils/optimizer";
 import { createSampleProject } from "../utils/project";
 
 const project = createSampleProject();
@@ -116,7 +114,7 @@ assert.equal(
 assert.deepEqual(
   repeatedJob.recommendations,
   firstJob.recommendations,
-  "the worker-owned fingerprint seeds deterministic recommendation fitting",
+  "the same project gets the same cards every time",
 );
 const movedJob = runMechanismRecommendationJob({
   ...movedInput,
@@ -126,28 +124,6 @@ assert.notEqual(
   movedJob.inputFingerprint,
   firstJob.inputFingerprint,
   "path coordinates participate in the worker-owned fingerprint",
-);
-
-const sequence = (seed: number) => {
-  const random = createRecommendationRandom(seed);
-  return Array.from({ length: 8 }, () => random());
-};
-assert.deepEqual(sequence(12345), sequence(12345));
-assert.notDeepEqual(sequence(12345), sequence(54321));
-assert.deepEqual(
-  generateSmartConfig(
-    selectedPath.points,
-    "gear_linkage",
-    undefined,
-    createRecommendationRandom(42),
-  ),
-  generateSmartConfig(
-    selectedPath.points,
-    "gear_linkage",
-    undefined,
-    createRecommendationRandom(42),
-  ),
-  "recommendation config generation is deterministic when given a seeded source",
 );
 
 class FakeRecommendationWorker implements MechanismRecommendationWorkerPort {
