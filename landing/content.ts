@@ -45,7 +45,7 @@ export const EXAMPLE_IMAGES: Record<string, LandingImage> = {
   },
   'spin-gears': {
     file: 'example-spin-gears.webp', width: 720, height: 720,
-    alt: 'Spin gears build drawing: the character on the 15 by 15 hole board, with a large and a small gear meshed beside its arm.',
+    alt: 'Spin gears build drawing: the character on the 15 by 15 hole board, with a small gear meshed with a large one beside its arm, and the violet path the hand follows.',
   },
 };
 
