@@ -85,7 +85,6 @@ Hard to change today, so take a piece out whenever you work there:
 
 - the branches on the mechanism type;
 - `components/stages/foundry/ThreeFoundryPreview.tsx` (2,270 lines), `utils/project.ts` (2,260),
-  `components/ThreePuppetPreview.tsx` (2,190), `components/stages/foundry/MechanismFoundry.tsx` (1,500) and
+  `components/ThreePuppetPreview.tsx` (2,190), `components/stages/foundry/MechanismFoundry.tsx` (1,420) and
   `tests/project-contract.test.ts`;
-- the browser tests as a whole. One of them in `tests/browser/workflow.spec.ts` fails since before 0.0.24, because the app
-  changed: "Mechanism Design library chips".
+- `tests/browser/workflow.spec.ts`, where one test walks through many steps.

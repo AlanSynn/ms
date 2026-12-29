@@ -19,6 +19,24 @@ export type ReleaseNote = ReleaseNoteRef & {
 // removal. Older releases remain bundled and readable.
 // Versions record when an update shipped, not which build may display it.
 export const RELEASE_NOTES: readonly ReleaseNote[] = [{
+  id: 'output-hole-v1',
+  version: '0.0.25',
+  highlights: [{
+    title: 'Choose the hole for your part',
+    text: 'A part can sit in any hole of the coupler, the middle link of a four-bar. Choose Output hole in Foundry or Design, or drag E along the link.',
+    destination: 'stage.foundry',
+    image: { path: 'release-notes/output-hole-v1.png', size: [1010, 452], alt: 'A four-bar in Foundry. E marks a hole of its middle link, and that hole follows a drawn loop.' },
+  }, {
+    title: 'Fit motion finds one you can build',
+    text: 'For a four-bar, Fit motion picks links that you can cut out, build, and turn all the way round. When the best ones miss your path, it says by how much.',
+    destination: 'foundry.fitPath',
+    image: { path: 'release-notes/fit-distance-v1.png', size: [524, 240], alt: 'The button Use this mechanism, and below it the note: Up to 26 mm off your path.' },
+  }, {
+    title: 'Open MotionCraft without a connection',
+    text: 'Use the app once with a connection, and this browser keeps it. After that the same address opens without one, and every step works, also Build PDF.',
+    image: { path: 'release-notes/opens-offline-v1.png', size: [1000, 610], alt: 'The Start window, opened without a connection: Guide, Starter rig, Open Project, Character file, and Recover browser backup.' },
+  }],
+}, {
   id: 'keep-working-v1',
   version: '0.0.23',
   highlights: [{

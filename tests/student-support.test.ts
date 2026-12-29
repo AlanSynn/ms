@@ -76,6 +76,9 @@ assert.deepEqual(releaseNotesForVersion('0.0.23').slice(1), releaseNotesForVersi
   'the lost connection release adds to the archive and keeps every published entry');
 assert.deepEqual(releaseNotesForVersion('0.0.24'), releaseNotesForVersion('0.0.23'),
   'a release that only repairs the release list has no note of its own');
+assert.equal(releaseNoteForVersion('0.0.25')?.id, 'output-hole-v1');
+assert.deepEqual(releaseNotesForVersion('0.0.25').slice(1), releaseNotesForVersion('0.0.24'),
+  'the coupler hole release adds to the archive and keeps every published entry');
 assert.deepEqual(releaseNotesForVersion('0.0.13'), [], 'future updates are not shown in older builds');
 assert.deepEqual(releaseNotesForVersion('invalid'), []);
 const fixture = (id: string, version: string): ReleaseNote => ({
