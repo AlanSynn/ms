@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-import type { Point } from '../types';
+import type { Point, ProjectState } from '../types';
 import { characterPieceSurface } from '../runtime/render/artworkSurface';
 import { preparePuppetPartTopology } from '../runtime/render/puppetPartTopology';
 import { createBuildPlanV1 } from '../utils/buildPlan';
@@ -143,5 +143,13 @@ assert(hand.textureUrl && !hand.artwork);
 assert.notDeepEqual(surface(hand.id).outline, characterPieceOutline(hand, lesson.skeleton), 'the hand of the lesson needs a tab');
 assert.deepEqual(surface(hand.id).owner.artwork?.sourceImage?.frame, hand.bounds, 'the picture stays where it was');
 assert.equal(surface(leg.id).owner, leg, 'a piece without a tab keeps its picture as it is');
+
+// Between two pins the app cannot add card. Blueprint asks the student for room.
+const { left_elbow: elbow, left_hand: wrist } = lesson.skeleton!.joints;
+const withWristAt = (position: Point): ProjectState => ({ ...lesson, skeleton: { ...lesson.skeleton!, joints: { ...lesson.skeleton!.joints, [wrist.id]: { ...wrist, position } } } });
+assert.deepEqual(characterFabricationOutlineIssues(withWristAt({ x: elbow.position.x + 11.9, y: elbow.position.y }))
+    .map(({ partId, message, recoveryAction }) => [partId, message, recoveryAction]),
+[['left_arm_lower', 'Left lower arm: Move its joints farther apart.', 'Move joints']]);
+assert.deepEqual(characterFabricationOutlineIssues(withWristAt({ x: elbow.position.x + 12.1, y: elbow.position.y })), [], '2 mm between two 4 mm holes is enough');
 
 console.log('character pieces: a tab wherever a pin hole has too little card, the same on paper and on the screen');

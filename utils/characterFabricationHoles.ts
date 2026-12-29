@@ -1,6 +1,6 @@
 import type { PhysicalKitSettings, Point, ProjectState } from '../types';
 import { SCENE_PX_PER_MM } from './coordinates';
-import { characterPinPlan } from './characterPinPlan';
+import { characterPinPlan, isBoardPin } from './characterPinPlan';
 import { KIT_PIN_MATERIAL_MM } from './fabricationContract';
 import { partWorldPointToLocal } from './partGeometry';
 
@@ -10,6 +10,8 @@ export type CharacterFabricationHole = {
   radius: number;
   /** How far the piece needs card around the center, so that the hole holds its pin. */
   cardRadius: number;
+  /** Holds the part to MotionCraft's board and joins it to nothing. */
+  boardPin: boolean;
 };
 
 /**
@@ -38,6 +40,7 @@ export const characterFabricationHoles = (
   const { radius, cardRadius } = pinHoleMm(project.settings.physicalKit);
   const result = new Map<string, CharacterFabricationHole[]>();
   for (const pin of [...fixedPins, ...freePivots]) {
+    const boardPin = fixedPins.includes(pin) && isBoardPin(pin);
     for (const partId of pin.partIds) {
       const part = project.parts[partId];
       if (!part || part.visible === false) continue;
@@ -46,7 +49,7 @@ export const characterFabricationHoles = (
         // A physical drill stays kit-sized when the entire flat piece is resized.
         const local = (mm: number) => mm * SCENE_PX_PER_MM / Math.max(0.001, part.transform.scale);
         holes.push({ jointId: pin.jointId, center: partWorldPointToLocal(part, pin.scene),
-          radius: local(radius), cardRadius: local(cardRadius) });
+          radius: local(radius), cardRadius: local(cardRadius), boardPin });
       }
       result.set(partId, holes);
     }
