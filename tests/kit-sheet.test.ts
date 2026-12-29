@@ -19,7 +19,6 @@ import {
     KIT_SHEET_CHECK_BAR_MM,
     KIT_SHEET_TILE_AREA_MM,
     kitGearPagePoint,
-    kitSheetCentredText,
     kitSheetGearPlacements,
     kitSheetLines,
     kitSheetPagePoint,
@@ -169,6 +168,39 @@ const alongLine = (line: readonly Point[]) => line.slice(1).flatMap((to, index) 
 })));
 const alongCircle = ({ xMm, yMm }: { xMm: number; yMm: number }, radius: number) => Array.from({ length: 360 }, (_, step) => step * Math.PI / 180)
     .map(angle => ({ x: xMm + Math.cos(angle) * radius, y: yMm + Math.sin(angle) * radius }));
+type Rect = { left: number; top: number; right: number; bottom: number };
+type Sheet = { labels: Array<Rect & { text: string }>; pages: Rect[] };
+/** The box of a text around its center: its letters are a little lower than their size. */
+const labelBox = (text: string, x: number, y: number, size: number) => {
+    const [w, h] = [kitTextWidth(text, size) / 2, size * 0.4];
+    return { text, left: x - w, top: y - h, right: x + w, bottom: y + h };
+};
+const labelsOnScreen = (plan: BuildPlanV1): Sheet => {
+    const markup = renderToStaticMarkup(createElement(KitLayoutView, { plan }));
+    const group = /<g [^>]*paint-order="stroke"[^>]* font-size="([\d.]+)"[^>]*>(.+)<\/g><\/svg>$/.exec(markup);
+    assert(group, 'the labels are the last thing on the screen, with an edge');
+    const [x, y, width, height] = /viewBox="([^"]+)"/.exec(markup)![1].split(' ').map(Number);
+    return {
+        labels: [...group[2].matchAll(/ x="([^"]+)" y="([^"]+)">([^<]+)</g)].map(([, at, down, text]) => labelBox(text, Number(at), Number(down), Number(group[1]))),
+        pages: [{ left: x, top: y, right: x + width, bottom: y + height }]
+    };
+};
+const labelsOnPaper = (plan: BuildPlanV1): Sheet => {
+    const size = KIT_SHEET_LABEL_SIZE / PDF_POINTS_PER_MM;
+    const tiles = kitSheetTiles(withKitLayoutLabels(kitLayoutForPlan(plan)!, size));
+    // On every page of the sheet the labels come last, first their white edges and then their letters.
+    const groups = [...makeKitSheetPdf(plan)!.matchAll(/1 Tr\n(?:BT .+ ET\n)+0 j 0 Tr [\d. ]+ rg\n((?:BT .+ ET\n)+)Q\n/g)];
+    assert.equal(groups.length, tiles.length, 'the labels are the last thing on every page');
+    const [tile] = tiles;
+    return {
+        labels: [...groups[0][1].matchAll(/Tf (\S+) (\S+) Td \((.+)\) Tj/g)].map(([, at, up, escaped]) => {
+            const text = escaped.replaceAll('\\', '');
+            const [x, y] = [Number(at) / PDF_POINTS_PER_MM + kitTextWidth(text, size) / 2, (LETTER_PDF_PAGE.height - Number(up)) / PDF_POINTS_PER_MM - size * 0.35];
+            return labelBox(text, x - tile.pageLeftMm + tile.xMm, y - tile.pageTopMm + tile.yMm, size);
+        }),
+        pages: tiles.map(({ xMm, yMm, widthMm, heightMm }) => ({ left: xMm, top: yMm, right: xMm + widthMm, bottom: yMm + heightMm }))
+    };
+};
 const labelled = [
     ...[LEGO_TECHNIC, DAZZLINKS, CARD_STRIPS].flatMap(kit => (['waving-arm', 'walking-leg', 'spin-gears'] as const).map(lesson => ({ name: `${lesson} with ${kit.name}`, plan: planFor(lesson, kit) }))),
     ...(Object.keys(climbing) as Array<keyof typeof climbing>).map(type => ({ name: `a climbing ${type}`, plan: climbingPlan(type, [{ x: 20, y: -80 }, { x: 140, y: 60 }]) })),
@@ -179,45 +211,28 @@ const labelled = [
     })() }
 ];
 for (const { name, plan } of labelled) {
-    const marks = kitLayoutForPlan(plan)!;
-    const { gears, characterPins } = marks;
-    const beam = marks.beam!;
-    const holes = beam.holes.flatMap(hole => alongCircle(hole, marks.holeDiameterMm / 2));
-    const pins = [...marks.pivots, ...characterPins].map(({ xMm: x, yMm: y }) => ({ x, y }));
-    const path = marks.paths.flatMap(({ pointsMm, closed }) => alongLine(closed ? [...pointsMm, pointsMm[0]] : pointsMm));
-    const beamAndGears = [...alongLine([beam.startMm, beam.endMm]), ...gears.flatMap(gear => alongCircle(gear, gear.pitchRadiusMm))];
-    const markup = renderToStaticMarkup(createElement(KitLayoutView, { plan }));
-    const pdf = makeKitSheetPdf(plan)!;
-    const screenSize = Number(/font-size="([\d.]+)"[^>]*><text data-label/.exec(markup)?.[1]);
-    for (const [where, size] of [['on the screen', screenSize], ['on paper', KIT_SHEET_LABEL_SIZE / PDF_POINTS_PER_MM]] as const) {
-        const sheet = withKitLayoutLabels(marks, size);
-        const boxes = sheet.labels.map(({ text, xMm, yMm }) => ({ text, x: xMm, y: yMm, w: kitTextWidth(text, size) / 2, h: size * 0.4 }));
-        const [numbers, names] = [boxes.slice(0, beam.holes.length), boxes.slice(beam.holes.length)];
-        assert.deepEqual(numbers.map(box => box.text), beam.holes.map(hole => String(hole.number)), `${name}: every hole has its number ${where}`);
-        for (const wanted of [...gears.map(gear => gear.label), ...characterPins.map(pin => `${pin.partName} pin`)]) assert(names.some(box => box.text.startsWith(wanted)), `${name}: ${wanted} is named ${where}`);
-        for (const [index, box] of boxes.entries()) {
-            const covers = (points: readonly Point[]) => points.some(({ x, y }) => Math.abs(x - box.x) < box.w && Math.abs(y - box.y) < box.h);
-            for (const other of boxes.slice(index + 1)) assert(Math.abs(other.x - box.x) >= other.w + box.w || Math.abs(other.y - box.y) >= other.h + box.h, `${name}: ${box.text} and ${other.text} lie apart ${where}`);
-            assert(!covers(holes) && !covers(pins), `${name}: ${box.text} lies on no hole or pin ${where}`);
-            assert(!covers(path), `${name}: the path does not run through ${box.text} ${where}`);
-            assert(!names.includes(box) || !covers(beamAndGears), `${name}: ${box.text} lies beside the beam and the gears ${where}`);
-            const { xMm, yMm, widthMm, heightMm } = sheet.frame;
-            assert(box.x - box.w >= xMm && box.x + box.w <= xMm + widthMm && box.y - box.h >= yMm && box.y + box.h <= yMm + heightMm, `${name}: ${box.text} is on the sheet ${where}`);
+    const { beam, gears, pivots, characterPins, paths, holeDiameterMm } = kitLayoutForPlan(plan)!;
+    const path = paths.flatMap(({ pointsMm, closed }) => alongLine(closed ? [...pointsMm, pointsMm[0]] : pointsMm));
+    const notUnderNumbers = [...beam!.holes.flatMap(hole => alongCircle(hole, holeDiameterMm / 2)), ...[...pivots, ...characterPins].map(({ xMm: x, yMm: y }) => ({ x, y })), ...path];
+    const notUnderNames = [...notUnderNumbers, ...alongLine([beam!.startMm, beam!.endMm]), ...gears.flatMap(gear => alongCircle(gear, gear.pitchRadiusMm))];
+    for (const [where, { labels, pages }] of [['on the screen', labelsOnScreen(plan)], ['on paper', labelsOnPaper(plan)]] as const) {
+        const numbers = labels.slice(0, beam!.holes.length);
+        assert.deepEqual(numbers.map(label => label.text), beam!.holes.map(hole => String(hole.number)), `${name}: every hole has its number ${where}`);
+        for (const wanted of [...gears.map(gear => gear.label), ...characterPins.map(pin => `${pin.partName} pin`)]) assert(labels.some(({ text }) => text.startsWith(wanted)), `${name}: ${wanted} is named ${where}`);
+        for (const [index, label] of labels.entries()) {
+            for (const other of labels.slice(index + 1)) assert(other.left >= label.right || other.right <= label.left || other.top >= label.bottom || other.bottom <= label.top, `${name}: ${label.text} and ${other.text} lie apart ${where}`);
+            const under = (index < numbers.length ? notUnderNumbers : notUnderNames).find(({ x, y }) => x > label.left && x < label.right && y > label.top && y < label.bottom);
+            assert(!under, `${name}: ${label.text} covers something at ${under?.x}, ${under?.y} ${where}`);
+            assert(pages.some(page => label.left >= page.left && label.right <= page.right && label.top >= page.top && label.bottom <= page.bottom), `${name}: ${label.text} is whole ${where}`);
         }
-        const drawn = sheet.labels.flatMap(({ text, xMm, yMm }) => where === 'on the screen'
-            ? [`x="${xMm}" y="${yMm}">${text}</text>`]
-            : kitSheetTiles(sheet).map(tile => kitSheetCentredText(kitSheetPagePoint(tile, { x: xMm, y: yMm }), KIT_SHEET_LABEL_SIZE, text)));
-        for (const text of drawn) assert((where === 'on the screen' ? markup : pdf).includes(text), `${name}: ${text} is drawn ${where}`);
     }
-    const [firstLabel, lastMark] = [markup.indexOf('data-label'), Math.max(...['<circle', '<poly', '<line'].map(tag => markup.lastIndexOf(tag)))];
-    assert(firstLabel > lastMark && markup.includes('paint-order="stroke"'), `${name}: the labels lie on top, with an edge`);
 }
 // On a board, names lie between its holes.
-const boardHoles = points(boardMarkup.matchAll(/data-board-hole="[^"]+" cx="(?<x>[^"]+)" cy="(?<y>[^"]+)"/g));
-const boardNames = [...boardMarkup.matchAll(/data-label="[^"]+" x="([^"]+)" y="([^"]+)">([^<]+)</g)];
-const boardSize = Number(/font-size="([\d.]+)"[^>]*><text data-label/.exec(boardMarkup)?.[1]);
+const boardHoles = points(boardMarkup.matchAll(/data-board-hole="[^"]+" cx="(?<x>[^"]+)" cy="(?<y>[^"]+)"/g))
+    .flatMap(({ x, y }) => alongCircle({ xMm: x, yMm: y }, boardPlan.kitBuild!.pinHoleMm / 2));
+const { labels: boardNames } = labelsOnScreen(boardPlan);
 assert.equal(boardNames.length, 4, 'two gears and two pins have names');
-for (const [, x, y, text] of boardNames) assert(!boardHoles.some(hole => Math.abs(hole.x - Number(x)) < kitTextWidth(text, boardSize) / 2 && Math.abs(hole.y - Number(y)) < boardSize / 2), `${text} covers no hole of the board`);
+for (const { text, left, top, right, bottom } of boardNames) assert(!boardHoles.some(({ x, y }) => x > left && x < right && y > top && y < bottom), `${text} covers no hole of the board`);
 // Two pins of one part with no room for a name each share one.
 const spinNames = (size: number) => withKitLayoutLabels(spin, size).labels.map(label => label.text).filter(text => text.startsWith('Torso'));
 assert.deepEqual(spinNames(4), ['Torso pins']);

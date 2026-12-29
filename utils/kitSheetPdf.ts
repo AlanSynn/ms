@@ -154,6 +154,19 @@ const markCommands = (layout: KitLayoutV1, at: (point: Point) => Point) => [
     })
 ];
 
+/** Nobody can read a label in two halves: one that lies on a cut line moves to the page that has most of it, a millimetre from the cut. */
+const offCutLines = (labels: readonly KitLayoutLabelV1[], tiles: readonly KitSheetTileV1[]) => labels.map(label => {
+    const beside = (at: number, halfMm: number, cuts: number[]) => {
+        const reach = halfMm + 1;
+        const cut = cuts.find(line => Math.abs(at - line) < reach);
+        return cut === undefined ? at : at < cut ? cut - reach : cut + reach;
+    };
+    return {
+        ...label,
+        xMm: beside(label.xMm, kitTextWidth(label.text, KIT_SHEET_LABEL_SIZE) / 2 / K, tiles.filter(tile => tile.column > 1).map(tile => tile.xMm)),
+        yMm: beside(label.yMm, KIT_SHEET_LABEL_SIZE / 2 / K, tiles.filter(tile => tile.row > 1).map(tile => tile.yMm))
+    };
+});
 /** On top of everything, each with a white edge, so that a line behind it does not run through its letters. */
 const labelCommands = (labels: readonly KitLayoutLabelV1[], at: (point: Point) => Point) => {
     const texts = labels.map(label => centredText(at({ x: label.xMm, y: label.yMm }), KIT_SHEET_LABEL_SIZE, label.text));
@@ -241,9 +254,10 @@ const gearPage = (placements: readonly KitGearPlacementV1[], page: number, pages
 export const makeKitSheetPdf = (plan: BuildPlanV1): string | undefined => {
     if (!plan.kitBuild || plan.kitBuild.blockers.length) return undefined;
     const marks = kitLayoutForPlan(plan);
-    const layout = marks && withKitLayoutLabels(marks, KIT_SHEET_LABEL_SIZE / K);
+    const placed = marks && withKitLayoutLabels(marks, KIT_SHEET_LABEL_SIZE / K);
     const title = `${plan.projectName} / ${plan.kitBuild.kit.name}`;
-    const tiles = layout ? kitSheetTiles(layout) : [];
+    const tiles = placed ? kitSheetTiles(placed) : [];
+    const layout = placed && { ...placed, labels: offCutLines(placed.labels, tiles) };
     const gears = kitSheetGearPlacements(plan);
     const gearPages = pageCount(gears);
     const summary = makeSimplePdfPageContents(title, kitSheetLines(plan, tiles.length));
