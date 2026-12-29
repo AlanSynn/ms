@@ -67,6 +67,8 @@ for (const unseen of [false, true]) for (const hidden of [false, true]) for (con
       await expect(page.getByTestId('getting-started-dialog')).toHaveCount(0);
       expect(await storedViewed(page)).not.toContain(note.id);
       await expect(notesPanel(page).getByRole('heading', { name: note.highlights[0].title, exact: true })).toBeVisible();
+      // A note counts as read a few frames after it comes into view. A person takes longer than that, this test does not.
+      for (let frame = 0; frame < 5; frame++) await page.evaluate(() => new Promise(requestAnimationFrame));
       if (hidden && backup) await page.keyboard.press('Escape');
       else await notesPanel(page).getByRole('button', { name: hidden ? 'Close' : 'Continue', exact: true }).click();
       await expect(notesPanel(page)).toHaveCount(0);
