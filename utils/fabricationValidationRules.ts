@@ -4,6 +4,7 @@ import { boardToScene, SCENE_PX_PER_MM, sceneToBoardRaw, sceneBoundsForSheet } f
 import { fabricationGearOutputHole, fabricationGearSpecForPitchRadius } from './fabricationContract';
 import { referenceRecipeForType } from './mechanismReference';
 import { mechanismBindingWarnings } from './motion';
+import { FIT_MOTION_FIRST, NOTHING_FITS } from './pathTargets';
 import { mechanismOutputBindings, mechanismWithOutputBindings, resolvedMechanismOutputBindings } from './mechanismBindings';
 import { offBoardFixedAssemblyCoordinatesForMechanism } from './boardHoleConstraints';
 import { planetaryRingPitchRadius } from './fabricationSizing';
@@ -223,7 +224,11 @@ const checkFabricationRules = (project: ProjectState, kitCheck: KitMechanismChec
     activeMechanisms.forEach(m => {
         const outputBindings = resolvedMechanismOutputBindings(project, m).filter(binding => binding.enabled !== false);
         validateMechanismPreviewReadiness(m).forEach(message => add('error', `${m.id}: ${message}`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: 'Choose ready template' }));
-        (bindingWarnings[m.id] ?? []).forEach(message => add('error', `${m.id}: ${message}`, { mechanismId: m.id, recoveryStage: 'design', recoveryAction: 'Rebind mechanism target' }));
+        (bindingWarnings[m.id] ?? []).forEach(message => add('error', `${m.id}: ${message}`, {
+            mechanismId: m.id,
+            recoveryStage: 'design',
+            recoveryAction: message === FIT_MOTION_FIRST ? 'Fit motion' : message === NOTHING_FITS ? 'Choose mechanism' : 'Rebind mechanism target'
+        }));
         if (!m.id) add('error', 'Mechanism missing per-instance id.', { recoveryStage: 'design', recoveryAction: 'Select or recreate mechanism' });
         if (!outputBindings.length) add('error', `${m.id}: choose target + path.`, { mechanismId: m.id, recoveryStage: 'design', recoveryAction: 'Choose target + path' });
         const gearFix = gearOutputFix(m);

@@ -3463,6 +3463,7 @@ const staleKitFitProject = {
 };
 assert(!mechanismPathFitIsUsable(staleKitFitProject, exactFourBarFit), 'accepted fit becomes unusable when the active fabrication grid changes');
 assert(mechanismBindingWarnings(staleKitFitProject)[exactFourBarFit.id]?.includes(FIT_MOTION_FIRST), 'stale fit metadata blocks motion/export and says to fit the motion again');
+assert.equal(validateForFabrication(staleKitFitProject).issues.find(issue => issue.message.endsWith(FIT_MOTION_FIRST))?.recoveryAction, 'Fit motion', 'the button under that message has the name of the button that it leads to');
 const inactiveExactFitPaths = Object.fromEntries(Object.entries(exactFitProject.paths).map(([id, path]) =>
   [id, { ...path, enabled: false }],
 ));
