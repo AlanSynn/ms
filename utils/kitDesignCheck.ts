@@ -165,24 +165,32 @@ export const designModel = (mechanism: MechanismConfig, designPitchMm: number): 
 export type GroundFrame = { origin: Point; axis: Point; offset: number; holes: number; span: number };
 
 /**
- * Fixed points must lie on one line at whole-hole spacing so one ground beam can hold them. A beam too
- * short for them gives no frame, only the holes the ground needs.
+ * Fixed points must lie on one line at whole-hole spacing so one ground beam can hold them. Its holes are counted from the
+ * top, or from the left when the beam lies flat, as a child counts them. A beam too short for the points gives no frame, only
+ * the holes the ground needs.
  */
 const groundFrame = (fixed: DesignModel['fixed'], designPitchMm: number, beamHoles: number, blockers: string[]): { frame?: GroundFrame; needsHoles?: number } => {
-    const origin = fixed[0]?.point;
-    if (!origin) return {};
-    const far = fixed.reduce((best, item) => Math.hypot(item.point.x - origin.x, item.point.y - origin.y) > Math.hypot(best.x - origin.x, best.y - origin.y) ? item.point : best, origin);
-    const length = Math.hypot(far.x - origin.x, far.y - origin.y);
-    const axis = length > 1e-6 ? { x: (far.x - origin.x) / length, y: (far.y - origin.y) / length } : { x: 0, y: 1 };
+    const points = fixed.map(item => item.point);
+    if (!points.length) return {};
+    const spread = (values: number[]) => Math.max(...values) - Math.min(...values);
+    // A beam at 45 degrees is as wide as it is high, but for rounding: it always counts as flat.
+    const flat = spread(points.map(point => point.x)) + 1e-6 >= spread(points.map(point => point.y));
+    points.sort((a, b) => flat ? a.x - b.x : b.y - a.y);
+    const origin = points[0];
+    const last = points[points.length - 1];
+    const length = Math.hypot(last.x - origin.x, last.y - origin.y);
+    const axis = length > 1e-6 ? { x: (last.x - origin.x) / length, y: (last.y - origin.y) / length } : { x: 0, y: -1 };
     let span = 0;
     for (const item of fixed) {
         const { along, across } = beamOffset({ origin, axis }, item.point, designPitchMm);
         if (!closeMm(across * designPitchMm, 0)) blockers.push('Fix: fixed pivots must lie on one line');
-        else if (!isWholeHoles(along, designPitchMm) || Math.round(along) < 0) blockers.push(kitGroundSpacingFix);
+        else if (!isWholeHoles(along, designPitchMm)) blockers.push(kitGroundSpacingFix);
         span = Math.max(span, Math.round(along));
     }
     if (span + 1 > beamHoles) return { needsHoles: span + 1 };
-    return { frame: { origin, axis, offset: Math.floor((beamHoles - (span + 1)) / 2), holes: beamHoles, span } };
+    // An odd spare hole lies past the pivot that is last in the design, whichever end is counted first.
+    const spare = beamHoles - (span + 1);
+    return { frame: { origin, axis, offset: origin === fixed[0].point ? Math.floor(spare / 2) : Math.ceil(spare / 2), holes: beamHoles, span } };
 };
 
 /** A design point in holes along the ground beam's line from its origin, and across it. */

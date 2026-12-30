@@ -14,9 +14,9 @@ Kits are on unless a build sets `VITE_KIT_PILOT=0` (`vite.config.ts`); the Pages
 - `utils/kitCatalog.ts`: LEGO Technic (8 mm) and DazzLinks (unmeasured, so the preset asks for a ruler measurement). MotionCraft parts come from the fabrication contract.
 - `utils/kitDesignCheck.ts`: whether one mechanism can be built with a kit: whole-hole lengths, strips, one ground beam (or a board the design board's size), gears, parts per pin, and whether the input and output strip of a four-bar touch. Lengths compare within MotionCraft's 3% fabrication tolerance.
 - `utils/kitStrips.ts`: the strip a kit has for a number of holes, and how wide a link is (`linkWidthMm`). Input and output link lie in one layer, and a kit's strip reaches past its fixed pivot by the holes it has to spare. `sampleFeasibleRange` (`utils/fabricationReadiness.ts`) turns the four-bar with these strips and says where they touch; Fit motion, the kit check and the layout sheet use the same width.
-- `utils/kitBuild.ts`: the kit build, a scaled copy of the 20 mm-grid design (×0.4 for LEGO), one mechanism on one ground beam. Its parts list has a pin for every joint, every character pin in a ground-beam or board hole, and every joint between character parts.
+- `utils/kitBuild.ts`: the kit build, a scaled copy of the 20 mm-grid design (×0.4 for LEGO), one mechanism on one ground beam, whose holes are counted from the top, or from the left when it lies flat. Its parts list has a pin for every joint, every character pin in a ground-beam or board hole, and every joint between character parts.
 - `utils/kitBuildSteps.ts`: the steps, which name every listed part as often as the list counts it. Each kit mechanism type has its own case here and in the check; the default, `kitUnhandled`, makes a new type fail to compile until it has one.
-- `utils/kitLayout.ts`, `kitPrintedGears.ts`, `kitSheetPdf.ts`, `kitTestSheetPdf.ts`: the layout sheet, printed card gears, the kit sheet and the test sheet.
+- `utils/kitLayout.ts`, `kitPrintedGears.ts`, `kitSheetPdf.ts`, `kitTestSheetPdf.ts`: the layout sheet, printed card gears, the kit sheet and the test sheet. In a kit build y runs up, as in the scene; the layout turns everything over once and finds a free place for every hole number and name, so the views and the PDF draw what it says.
 
 ## Teacher kits
 

@@ -1,12 +1,14 @@
 import type { Point } from '../types';
 import type { BuildPlanV1 } from './buildPlanTypes';
-import { kitLayoutForPlan, type KitLayoutV1 } from './kitLayout';
+import { kitLayoutForPlan, withKitLayoutLabels, type KitLayoutLabelV1, type KitLayoutV1, type LabelledKitLayoutV1 } from './kitLayout';
 import { KIT_GEAR_LABEL_MM, kitGearSheetPlacements, type KitGearPlacementV1 } from './kitPrintedGears';
 import {
     KIT_SHEET_CHECK_BAR_MM,
     KIT_SHEET_HEADER_MM,
+    KIT_SHEET_LABEL_SIZE,
     KIT_SHEET_MARGIN_MM,
-    KIT_SHEET_TILE_AREA_MM
+    KIT_SHEET_TILE_AREA_MM,
+    kitTextWidth
 } from './kitSheetPage';
 import { HINGE_COLORS, KIT_BEAM_COLOR, PATH_COLORS } from './sceneColors';
 import {
@@ -102,21 +104,9 @@ const BEAM = hexRgb(KIT_BEAM_COLOR);
 /** Helvetica text at a page point, in ASCII. Shared with the kit test sheet. */
 export const kitSheetText = (x: number, y: number, size: number, value: unknown) =>
     `BT /F1 ${size} Tf ${num(x)} ${num(y)} Td (${pdfText(value)}) Tj ET`;
-// Helvetica averages a little over half an em per character: enough to place short labels.
-const textWidth = (size: number, value: string) => value.length * size * 0.56;
-export const kitSheetCentredText = (point: Point, size: number, value: string) => kitSheetText(point.x - textWidth(size, value) / 2, point.y - size * 0.35, size, value);
+export const kitSheetCentredText = (point: Point, size: number, value: string) => kitSheetText(point.x - kitTextWidth(value, size) / 2, point.y - size * 0.35, size, value);
 const text = kitSheetText;
 const centredText = kitSheetCentredText;
-/** A label beside a page point, on the side the page direction points to. */
-const besideText = (point: Point, direction: Point, size: number, value: string) => Math.abs(direction.x) >= Math.abs(direction.y)
-    ? text(direction.x >= 0 ? point.x : point.x - textWidth(size, value), point.y - size * 0.35, size, value)
-    : text(point.x - textWidth(size, value) / 2, direction.y >= 0 ? point.y : point.y - size * 0.7, size, value);
-const beamSide = (layout: KitLayoutV1): Point | undefined => {
-    const beam = layout.beam;
-    if (!beam) return undefined;
-    const length = Math.hypot(beam.endMm.x - beam.startMm.x, beam.endMm.y - beam.startMm.y) || 1;
-    return { x: -(beam.endMm.y - beam.startMm.y) / length, y: (beam.endMm.x - beam.startMm.x) / length };
-};
 
 const beamCommands = (layout: KitLayoutV1, at: (point: Point) => Point) => {
     const beam = layout.beam;
@@ -127,28 +117,16 @@ const beamCommands = (layout: KitLayoutV1, at: (point: Point) => Point) => {
     const reach = layout.pitchMm / 2 - beam.widthMm / 2;
     const from = at({ x: beam.startMm.x - direction.x * reach, y: beam.startMm.y - direction.y * reach });
     const to = at({ x: beam.endMm.x + direction.x * reach, y: beam.endMm.y + direction.y * reach });
-    const side = beamSide(layout) ?? { x: -direction.y, y: direction.x };
-    const labelOffset = beam.widthMm / 2 + 2.2;
     return [
         `${BEAM} RG ${num(beam.widthMm * K)} w 1 J ${num(from.x)} ${num(from.y)} m ${num(to.x)} ${num(to.y)} l S 0 J`,
-        ...beam.holes.flatMap(hole => {
+        ...beam.holes.map(hole => {
             const centre = at({ x: hole.xMm, y: hole.yMm });
-            const label = at({ x: hole.xMm + side.x * labelOffset, y: hole.yMm + side.y * labelOffset });
-            return [
-                `${hole.used ? HINGE : '1 1 1'} rg ${INK} RG 0.6 w ${circlePath(centre.x, centre.y, (layout.holeDiameterMm / 2) * K)} B`,
-                `${INK} rg`,
-                centredText(label, 6, String(hole.number))
-            ];
+            return `${hole.used ? HINGE : '1 1 1'} rg ${INK} RG 0.6 w ${circlePath(centre.x, centre.y, (layout.holeDiameterMm / 2) * K)} B`;
         })
     ];
 };
 
-const markCommands = (layout: KitLayoutV1, at: (point: Point) => Point) => {
-    // Hole numbers sit on one side of the beam; labels of pins in beam holes go on the other.
-    const side = beamSide(layout);
-    const away = side ? { x: -side.x, y: side.y } : { x: -1, y: 0 };
-    const pinOffset = (layout.beam?.widthMm ?? 0) / 2 + 2.2;
-    return [
+const markCommands = (layout: KitLayoutV1, at: (point: Point) => Point) => [
     // Paths are named in the footer key: a label on the sheet ran into gear labels on small builds.
     ...layout.paths.map(path => {
         const points = path.pointsMm.map(at);
@@ -156,12 +134,9 @@ const markCommands = (layout: KitLayoutV1, at: (point: Point) => Point) => {
     }),
     ...layout.gears.flatMap(gear => {
         const centre = at({ x: gear.xMm, y: gear.yMm });
-        const radius = gear.pitchRadiusMm * K;
         return [
-            `${INK} RG 0.6 w [3 2] 0 d ${circlePath(centre.x, centre.y, radius)} S [] 0 d`,
-            `${num(centre.x - 3)} ${num(centre.y)} m ${num(centre.x + 3)} ${num(centre.y)} l ${num(centre.x)} ${num(centre.y - 3)} m ${num(centre.x)} ${num(centre.y + 3)} l S`,
-            `${INK} rg`,
-            centredText({ x: centre.x, y: centre.y - radius - 6 }, 7, gear.printed ? `${gear.label} (printed)` : gear.label)
+            `${INK} RG 0.6 w [3 2] 0 d ${circlePath(centre.x, centre.y, gear.pitchRadiusMm * K)} S [] 0 d`,
+            `${num(centre.x - 3)} ${num(centre.y)} m ${num(centre.x + 3)} ${num(centre.y)} l ${num(centre.x)} ${num(centre.y - 3)} m ${num(centre.x)} ${num(centre.y + 3)} l S`
         ];
     }),
     // Fixed pivots take pins into the ground; the steps name moving joints by beam and hole.
@@ -172,17 +147,30 @@ const markCommands = (layout: KitLayoutV1, at: (point: Point) => Point) => {
     ...layout.characterPins.flatMap(pin => {
         const centre = at({ x: pin.xMm, y: pin.yMm });
         const arm = 2.6 * K;
-        const onBeam = pin.groundHole !== undefined;
-        const direction = onBeam ? away : { x: -1, y: 0 };
-        const offset = (onBeam ? pinOffset : 4) * K;
         return [
             `${INK} RG 0.8 w ${circlePath(centre.x, centre.y, 2 * K)} S`,
-            `${num(centre.x - arm)} ${num(centre.y)} m ${num(centre.x + arm)} ${num(centre.y)} l ${num(centre.x)} ${num(centre.y - arm)} m ${num(centre.x)} ${num(centre.y + arm)} l S`,
-            `${INK} rg`,
-            besideText({ x: centre.x + direction.x * offset, y: centre.y + direction.y * offset }, direction, 7, `${pin.partName} pin`)
+            `${num(centre.x - arm)} ${num(centre.y)} m ${num(centre.x + arm)} ${num(centre.y)} l ${num(centre.x)} ${num(centre.y - arm)} m ${num(centre.x)} ${num(centre.y + arm)} l S`
         ];
     })
-    ];
+];
+
+/** Nobody can read a label in two halves: one that lies on a cut line moves to the page that has most of it, a millimetre from the cut. */
+const offCutLines = (labels: readonly KitLayoutLabelV1[], tiles: readonly KitSheetTileV1[]) => labels.map(label => {
+    const beside = (at: number, halfMm: number, cuts: number[]) => {
+        const reach = halfMm + 1;
+        const cut = cuts.find(line => Math.abs(at - line) < reach);
+        return cut === undefined ? at : at < cut ? cut - reach : cut + reach;
+    };
+    return {
+        ...label,
+        xMm: beside(label.xMm, kitTextWidth(label.text, KIT_SHEET_LABEL_SIZE) / 2 / K, tiles.filter(tile => tile.column > 1).map(tile => tile.xMm)),
+        yMm: beside(label.yMm, KIT_SHEET_LABEL_SIZE / 2 / K, tiles.filter(tile => tile.row > 1).map(tile => tile.yMm))
+    };
+});
+/** On top of everything, each with a white edge, so that a line behind it does not run through its letters. */
+const labelCommands = (labels: readonly KitLayoutLabelV1[], at: (point: Point) => Point) => {
+    const texts = labels.map(label => centredText(at({ x: label.xMm, y: label.yMm }), KIT_SHEET_LABEL_SIZE, label.text));
+    return ['1 1 1 RG 2.4 w 1 j 1 Tr', ...texts, `0 j 0 Tr ${INK} rg`, ...texts];
 };
 
 const LEFT = MARGIN_MM * K;
@@ -204,7 +192,7 @@ export const kitSheetCheckBar = () => {
     ];
 };
 
-const tilePage = (layout: KitLayoutV1, tile: KitSheetTileV1, title: string) => {
+const tilePage = (layout: LabelledKitLayoutV1, tile: KitSheetTileV1, title: string) => {
     const at = (point: Point) => kitSheetPagePoint(tile, point);
     const corner = at({ x: tile.xMm, y: tile.yMm });
     const width = tile.widthMm * K;
@@ -219,6 +207,7 @@ const tilePage = (layout: KitLayoutV1, tile: KitSheetTileV1, title: string) => {
         `${num(corner.x)} ${num(corner.y - height)} ${num(width)} ${num(height)} re W n`,
         ...beamCommands(layout, at),
         ...markCommands(layout, at),
+        ...labelCommands(layout.labels, at),
         'Q',
         `${INK} RG 0.5 w ${tile.count === 1 ? '' : '[4 3] 0 d '}${num(corner.x)} ${num(corner.y - height)} ${num(width)} ${num(height)} re S [] 0 d`,
         ...kitSheetCheckBar(),
@@ -254,7 +243,7 @@ const gearPage = (placements: readonly KitGearPlacementV1[], page: number, pages
                 `${INK} RG 0.6 w ${outline.map((point, index) => `${num(point.x)} ${num(point.y)} ${index ? 'l' : 'm'}`).join(' ')} h S`,
                 ...holes.map(centre => `${circlePath(centre.x, centre.y, radius)} S`),
                 `${INK} rg`,
-                centredText(at({ x: 0, y: shape.outerRadiusMm + KIT_GEAR_LABEL_MM / 2 }), 8, shape.name)
+                centredText(at({ x: 0, y: shape.outerRadiusMm + KIT_GEAR_LABEL_MM / 2 }), KIT_SHEET_LABEL_SIZE, shape.name)
             ];
         }),
         ...kitSheetCheckBar()
@@ -264,9 +253,11 @@ const gearPage = (placements: readonly KitGearPlacementV1[], page: number, pages
 /** The kit sheet PDF, or nothing when the plan has no buildable kit build. Without a layout it is the summary alone. */
 export const makeKitSheetPdf = (plan: BuildPlanV1): string | undefined => {
     if (!plan.kitBuild || plan.kitBuild.blockers.length) return undefined;
-    const layout = kitLayoutForPlan(plan);
+    const marks = kitLayoutForPlan(plan);
+    const placed = marks && withKitLayoutLabels(marks, KIT_SHEET_LABEL_SIZE / K);
     const title = `${plan.projectName} / ${plan.kitBuild.kit.name}`;
-    const tiles = layout ? kitSheetTiles(layout) : [];
+    const tiles = placed ? kitSheetTiles(placed) : [];
+    const layout = placed && { ...placed, labels: offCutLines(placed.labels, tiles) };
     const gears = kitSheetGearPlacements(plan);
     const gearPages = pageCount(gears);
     const summary = makeSimplePdfPageContents(title, kitSheetLines(plan, tiles.length));

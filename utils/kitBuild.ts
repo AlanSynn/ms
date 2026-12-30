@@ -27,7 +27,8 @@ export { KIT_PIN_MATERIAL_MM } from './kitPrintedGears';
 /**
  * A kit build is a scaled copy of the 20 mm-grid design: every distance is
  * multiplied by s = kit hole spacing / design hole spacing, while part widths,
- * hole sizes and pins are the kit's own. Pure: no clock, storage or DOM.
+ * hole sizes and pins are the kit's own. Its y runs up, like the scene's.
+ * Pure: no clock, storage or DOM.
  */
 
 export type KitGearUseV1 = {
