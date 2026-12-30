@@ -62,6 +62,15 @@ jobs:
           PLAYWRIGHT_WORKERS: 3
         run: env -u NO_COLOR bunx playwright test tests/browser/landing.spec.ts
 
+      # Cloudflare builds it from main, so it is live as soon as this is merged (docs/deployment.md).
+      - name: Check the page at motionsmith.org
+        env:
+          PLAYWRIGHT_SERVER: preview
+          PLAYWRIGHT_WORKERS: 3
+        run: |
+          bun tests/cloudflare-site.test.ts
+          env -u NO_COLOR bunx playwright test tests/browser/moved-page.spec.ts
+
       - name: Run isolated interaction checks
         env:
           PLAYWRIGHT_SERVER: preview

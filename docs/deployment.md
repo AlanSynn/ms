@@ -81,8 +81,9 @@ whole link. Otherwise it names each one and gives it as a file that Open Project
 - **`/app/version.json` is there and `/app/files.json` is not.** From that the service worker of the old app knows that it has
   to take itself away, and a tab that is still open offers Reload. A computer that kept the app shows the page at its next
   opening, or at the one after it on a very slow line.
-- The page is made of the app's own code for storage and project files. `tests/browser/moved-page.spec.ts` makes projects in
-  the app and looks for them with the page.
+- **A merge into `main` puts the page live,** without a release. So every pull request runs its tests: `tests/browser/moved-page.spec.ts`
+  makes projects in the app and looks for them with the page. The page reads and writes with the app's own code of that day.
+  After a change to the project file, deploy motioncraft.org soon, or the app there cannot open what the page writes.
 - The Worker `motionsmith-site` serves static files and runs no code. `deploy/cloudflare/builds.json` describes its build, and
   `bun scripts/cloudflare-site.mjs status` reads its state without changing it. The scripts that set it up refuse to change
   anything while the account is on a paid plan, which it has been since 2026-12-19 for the class space. Builds do not run
