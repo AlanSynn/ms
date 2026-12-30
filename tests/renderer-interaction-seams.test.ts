@@ -17,7 +17,6 @@ const foundryGesture = source("components/stages/foundry/foundryHandleGesture.ts
 const foundryCanvas = source("components/stages/foundry/FoundryCanvasPane.tsx");
 const performanceAudit = source("utils/performanceAudit.ts");
 const transientController = source("runtime/render/transientValueController.ts");
-const foundryRenderLayers = source("components/stages/foundry/foundryThreeRenderLayers.ts");
 const rendererPerformanceBrowser = source("tests/browser/renderer-performance.spec.ts");
 
 assert(
@@ -200,10 +199,8 @@ assert(
   "Foundry submits the retained scene before serializing E2E datasets and screen targets",
 );
 const invalidSceneBranch = foundryDynamicScene.slice(
-  foundryDynamicScene.indexOf(
-    "if (renderPlan.validationErrors.length || physicalValidationErrors.length)",
-  ),
-  foundryDynamicScene.indexOf("const primitives ="),
+  foundryDynamicScene.indexOf("if (!canBeShown) {"),
+  foundryDynamicScene.indexOf("const shown = parts.slice("),
 );
 const invalidSceneSubmission = invalidSceneBranch.indexOf(
   "renderCamera(cameraStateRef.current, measureSubmissionInterval);",
@@ -336,18 +333,17 @@ assert(
   "cancel restores the canonical retained scene while pointer-up queues one durable commit and releases full canonical analysis at transition priority",
 );
 assert(
-  (foundryStage.match(/retainFoundryGestureAnalysis\(/g)?.length ?? 0) >= 5 &&
-    (foundry.match(/retainFoundryGestureAnalysis\(/g)?.length ?? 0) >= 2,
-  "Foundry handle drafts reuse canonical path, range, overlay, fabrication-plan, and renderer-readiness analysis until release",
+  (foundryStage.match(/retainFoundryGestureAnalysis\(/g)?.length ?? 0) >= 4 &&
+    foundry.includes("retainFoundryGestureAnalysis("),
+  "Foundry handle drafts reuse canonical path, range, overlay, and renderer-readiness analysis until release",
 );
 assert(
   foundry.includes("foundryInitialTopologySettlementSteps(") &&
     foundry.includes("measureSubmissionInterval: false") &&
     foundry.includes("publishInitialTopologyReady(true)") &&
     foundry.includes("data-three-topology-ready=") &&
-    foundryRenderLayers.includes("renderPlan.layers.slice(0, visibleLayerCount)") &&
-    foundryRenderLayers.includes("pinStacks.slice(0, visiblePinStackCount)"),
-  "cold Foundry grows canonical layer and pin-stack prefixes and reports readiness only after the exact final submission",
+    foundry.includes("parts.slice(0, initialTopologySettlement?.visiblePartCount)"),
+  "cold Foundry shows one more part at a time and reports readiness only after the exact final submission",
 );
 assert(
   foundry.includes("createKeyedInitialTopologySettlement<") &&

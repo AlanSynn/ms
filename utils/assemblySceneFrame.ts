@@ -7,7 +7,6 @@ import type {
     CharacterAssemblyStep
 } from './assemblyPlayback';
 import { isBoardFixedCoordRole } from './mechanismReference';
-import { buildMechanismSceneContract, type MechanismSceneContract } from './mechanismSceneContract';
 
 export const ASSEMBLY_SCENE_FRAME_VERSION = 1;
 
@@ -16,9 +15,12 @@ export type AssemblyBoardMode = 'hidden' | 'reference' | 'active';
 
 export type AssemblySceneVisiblePart = {
     id: string;
+    /** The part in `mechanismParts`. */
+    partId?: string;
     label: string;
     role: string;
     zMm?: number;
+    quantity?: number;
     active: boolean;
 };
 
@@ -44,7 +46,8 @@ export type AssemblySceneFrame = {
     visibleParts: AssemblySceneVisiblePart[];
     kitProfileKey?: PhysicalKitSettings['profileKey'];
     lane?: AssemblyLane;
-    mechanismContract?: MechanismSceneContract;
+    /** The board hole that the mechanism starts from. */
+    boardCoordinate?: string;
 };
 
 const unique = (values: string[]) => [...new Set(values.filter(Boolean))];
@@ -53,13 +56,6 @@ const boardModeForMechanismStep = (step: AssemblyPlaybackStep, activeBoardCoords
     if (['mount-to-board', 'connect-character', 'test-motion'].includes(step.phase)) return 'active';
     if (activeBoardCoords.length) return 'reference';
     return 'hidden';
-};
-
-/** Input and output link of a four-bar lie side by side on the board, under the coupler, so the output comes after the input. */
-const layersFromTheBoard = ({ type }: MechanismConfig, layers: MechanismSceneContract['layers']) => {
-    if (type !== '4bar') return layers;
-    const [input, , output] = layers.filter(layer => layer.renderKind === 'linkage');
-    return layers.flatMap(layer => layer === input ? [input, output] : layer === output ? [] : [layer]);
 };
 
 export const buildMechanismAssemblySceneFrame = ({
@@ -79,9 +75,9 @@ export const buildMechanismAssemblySceneFrame = ({
 }): AssemblySceneFrame => {
     const activeBoardCoords = unique(step.coords.filter((_, index) => isBoardFixedCoordRole(step.coordRoles[index] ?? '')));
     const floatingReferenceCoords = unique(step.coords.filter((_, index) => !isBoardFixedCoordRole(step.coordRoles[index] ?? '')));
-    const mechanismContract = buildMechanismSceneContract(mechanism, kit, recipe);
     const stackParts = step.stack.map((item) => ({
         id: `${step.index}:${item.order}:${item.label}`,
+        partId: item.partId,
         label: item.label,
         role: item.role,
         zMm: step.zMm,
@@ -89,11 +85,11 @@ export const buildMechanismAssemblySceneFrame = ({
     }));
     const visibleParts = stackParts.length
         ? stackParts
-        : layersFromTheBoard(mechanism, mechanismContract.layers).map((layer) => ({
-            id: layer.id,
-            label: layer.label,
-            role: layer.role,
-            zMm: layer.z,
+        : recipe.requiredParts.map(({ name, quantity }) => ({
+            id: name,
+            label: quantity > 1 ? `${quantity} × ${name}` : name,
+            role: 'part',
+            quantity,
             active: step.phase !== 'prepare-parts' && step.phase !== 'export'
         }));
 
@@ -116,7 +112,7 @@ export const buildMechanismAssemblySceneFrame = ({
         visibleParts,
         kitProfileKey: kit.profileKey,
         lane,
-        mechanismContract
+        boardCoordinate: recipe.boardCoordinate
     };
 };
 

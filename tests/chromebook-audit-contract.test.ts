@@ -2585,8 +2585,6 @@ assert(expectedChromebookAuditReports("feature").includes("high-resolution/chrom
 const foundry = read("components/stages/foundry/ThreeFoundryPreview.tsx");
 assert(foundry.includes("recordFoundryTopologyBuild"), "normal production rendering exposes topology work only to an injected audit sink");
 assert(foundry.includes("partTopology.edgeGeometryEnabled") && foundry.includes("partTopology.bevelEnabled"), "Foundry automata geometry follows the selected detail policy");
-const foundryPrimitives = read("components/stages/foundry/foundryThreePrimitives.ts");
-assert(foundryPrimitives.includes("edgeGeometryEnabled") && foundryPrimitives.includes("if (!material.edge) return"), "Balanced Foundry primitives skip decorative edge extraction");
 const threeResourceKit = read("utils/threeResourceKit.ts");
 assert(threeResourceKit.includes("acquireSharedWebGLRenderer") && threeResourceKit.includes("renderer.renderLists.dispose()"));
 assert(foundry.includes("acquireSharedWebGLRenderer") && foundry.includes("rendererLease.release()"));

@@ -1,6 +1,6 @@
 import type { MechanismConfig, ProjectState } from '../types';
 import { gearOutputFix, mechanismBoardPlacementIssues, validateForFabricationWith, validateMechanismPreviewReadiness } from './fabricationValidationRules';
-import { kitCheckForProjectMechanism } from './kitDesignCheck';
+import { kitCheckForMechanism } from './kitDesignCheck';
 
 export {
     gearOutputFix,
@@ -16,19 +16,19 @@ export {
  * so the status dock calls validateForFabricationWith with the check it loads on demand.
  */
 export const validateForFabrication = (project: ProjectState) =>
-    validateForFabricationWith(project, kitCheckForProjectMechanism);
+    validateForFabricationWith(project, kitCheckForMechanism);
 
 /**
  * What stands in the way of building this one mechanism where it is: its parts, its holes on the board and the kit's parts.
  * What else is wrong in the project, such as a second mechanism on the same arm, is not a reason against it.
  */
 export const mechanismBuildBlockers = (project: ProjectState, mechanism: MechanismConfig): string[] => {
-    const { buildKit } = project.settings.physicalKit;
-    const gearFix = gearOutputFix(mechanism);
+    const { physicalKit } = project.settings;
+    const gearFix = gearOutputFix(mechanism, physicalKit);
     return [
-        ...validateMechanismPreviewReadiness(mechanism, project.settings.physicalKit),
+        ...validateMechanismPreviewReadiness(mechanism, physicalKit),
         ...(gearFix ? [gearFix] : []),
         ...mechanismBoardPlacementIssues(project, mechanism).map(({ message }) => message),
-        ...(buildKit ? kitCheckForProjectMechanism(project, mechanism, buildKit).blockers : []),
+        ...(physicalKit.buildKit ? kitCheckForMechanism(mechanism, physicalKit).blockers : []),
     ];
 };

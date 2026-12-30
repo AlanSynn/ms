@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 
 import { foundryMechanismForHandleGesture } from '../components/stages/foundry/foundryHandleGesture';
-import { foundryStackLayout, foundryStackPinPoints } from '../components/stages/foundry/foundryPreviewStacks';
 import type { MechanismConfig, Point, ProjectState } from '../types';
 import { createBuildPlanV1 } from '../utils/buildPlan';
 import { SCENE_PX_PER_MM } from '../utils/coordinates';
-import { fabricationRenderPlanForMechanism, feasibilityStatusForRange, motionFix, sampleFeasibleRange } from '../utils/fabrication';
+import { feasibilityStatusForRange, motionFix, sampleFeasibleRange } from '../utils/fabrication';
 import { stripsTouchFix } from '../utils/fabricationReadiness';
 import { fabricationPinnedLink, linkHoleCount } from '../utils/fabricationStackModel';
 import { mechanismBuildBlockers } from '../utils/fabricationValidation';
@@ -18,6 +17,7 @@ import { kitCheckForMechanism } from '../utils/kitDesignCheck';
 import { linkWidthMm } from '../utils/kitStrips';
 import { fourBarWithPartOnCoupler, holdsPartOnCoupler, mechanismOutputBindings, mechanismOutputPortForBinding } from '../utils/mechanismBindings';
 import { couplerHoleOf, getInspectorParametricModel } from '../utils/mechanismInspectorAnalysis';
+import { mechanismParts } from '../utils/mechanismParts';
 import { normalizeMechanismToFabricationSet } from '../utils/mechanismReference';
 import { FOUNDRY_PRESETS } from '../utils/mechanismTemplates';
 import { mechanismBindingWarnings } from '../utils/motion';
@@ -76,12 +76,12 @@ for (const { spaces, hole } of [{ spaces: 8, hole: 4 }, { spaces: 7, hole: 5 }])
   assert.deepEqual([reopened.couplerPointDist, outputs(reopened)], [3 * pitch, [['E', 'E']]], 'a saved file keeps the hole');
 
   const plan = createBuildPlanV1(own);
-  const { points, outlines, links } = plan.mechanisms[0].geometry;
+  const { points, parts } = plan.mechanisms[0].geometry;
   const e = points.find((point) => point.label === 'E')!;
-  const coupler = outlines.find((outline) => outline.label === 'Coupler')!;
+  const coupler = parts.find(({ id }) => id === 'coupler')!;
   near({ x: e.xMm, y: e.yMm }, coupler.holesMm[hole - 1], `E is hole ${hole} of the cut link`);
-  assert.deepEqual(links.map(({ label }) => label), ['Input link', 'Coupler', 'Output link'], 'no part comes with the hole');
-  assert(plan.mechanisms[0].recipe.assemblySteps.at(-1)!.instruction.endsWith(` to hole ${hole} of the coupler.`));
+  assert.deepEqual(parts.map(({ label }) => label), ['Input link', 'Output link', 'Coupler'], 'no part comes with the hole');
+  assert(plan.mechanisms[0].recipe.assemblySteps.at(-1)!.instruction.includes(` to hole ${hole} of the coupler,`));
 
   const { couplerHoles } = getInspectorParametricModel(own.mechanisms[0], kit);
   assert.equal(couplerHoles.find((option) => option.spaces === couplerHoleOf(own.mechanisms[0], kit))?.label, `Hole ${hole}`);
@@ -91,21 +91,17 @@ for (const { spaces, hole } of [{ spaces: 8, hole: 4 }, { spaces: 7, hole: 5 }])
     const build = kitBuildForPlan(plan, buildKit);
     assert.deepEqual(build.blockers, []);
     const pin = build.joints.find((joint) => joint.id === 'E')!;
-    assert.equal(pin.parts.length, 2, 'the coupler and the hand');
+    assert.equal(mechanismParts(own.mechanisms[0], { ...kit, buildKit }).find(({ id }) => id === 'pin-E')?.layers, 2, 'the coupler and the hand');
     const first = fabricationPinnedLink(spaces * pitch, { gridPitchMm: kit.gridPitchMm, buildKit }).holes.indexOf(0) + 1;
     assert(build.steps.some((step) => step.instruction.endsWith(` to hole ${first + 3} of the coupler beam.`) && step.partNames.includes(pin.pin)));
   }
 }
 
-// The 3D view stacks the links as the steps do: input and output on the board, the coupler on top, and the pin through it.
-for (const explode of [0, 1]) {
-  const { layers } = fabricationRenderPlanForMechanism(onHole);
-  const stack = foundryStackLayout('4bar', layers, explode, foundryStackPinPoints('4bar', calculateLinkage(onHole, 0), []));
-  const [input, coupler, output] = stack.movingLayerIndexes.map((index) => stack.renderedLayerZ[index]);
-  assert(input === output && coupler > input);
-  const e = stack.pins.find((pin) => pin.id === 'E')!;
-  assert(e.bottomZ > input && e.bottomZ < coupler && e.topZ > coupler, 'E goes through the coupler only');
-}
+// The links lie as the steps stack them: input and output on the board, the coupler on top, and the pin through the coupler only.
+const partOf = (id: string) => mechanismParts(onHole, kit).find((part) => part.id === id)!;
+assert(partOf('input').zMm === partOf('output').zMm && partOf('coupler').zMm > partOf('input').zMm);
+assert.deepEqual(partOf('pin-E').holds, ['coupler']);
+assert(partOf('pin-E').zMm > partOf('input').zMm, 'E does not reach the board');
 
 // E follows a drag along the coupler and stays between the joints.
 const simulation = { state: calculateLinkage(onHole, 0), scale: 1 };
@@ -156,7 +152,7 @@ for (const [name, buildKit, stripWidthMm] of [
     const mechanism = fourBar(ground, crank, coupler, rocker);
     const range = sampleFeasibleRange(mechanism, physicalKit);
     const expected = choice.has([ground, crank, coupler, rocker].join('/')) ? [true, null, []] : [false, stripsTouchFix, [stripsTouchFix]];
-    assert.deepEqual([range.warning === null, motionFix(range), kitCheckForMechanism(mechanism, buildKit, { stripWidthMm }).blockers], expected,
+    assert.deepEqual([range.warning === null, motionFix(range), kitCheckForMechanism(mechanism, physicalKit).blockers], expected,
       `${name}: ${ground}/${crank}/${coupler}/${rocker}`);
   }
 }

@@ -7,7 +7,7 @@ import {
     createBuildPlanV1,
     createCharacterBuildPlanV1
 } from '../utils/buildPlan';
-import { makeAssemblyGuideHtml, makeAssemblyGuidePdf } from '../utils/fabricationAssemblyGuide';
+import { makeAssemblyGuidePdfFromBuildPlan } from '../utils/fabricationAssemblyGuide';
 import { makeBuildPacketPdfFromBuildPlan } from '../utils/fabricationBuildPacketPdf';
 import { makeCharacterTemplatePdfFromBuildPlan } from '../utils/fabricationCustomParts';
 import { makeCutSheetPdf } from '../utils/fabricationCutSheetPdf';
@@ -76,14 +76,12 @@ assert.equal(
     'the global semantic sequence contains every section step exactly once'
 );
 
-const assemblyHtml = makeAssemblyGuideHtml(manyProject, manyRecipes, []);
-const assemblyPdf = makeAssemblyGuidePdf(manyProject, manyRecipes, []);
+const assemblyPdf = makeAssemblyGuidePdfFromBuildPlan(manyPlan);
 const cutSheetPdf = makeCutSheetPdf(manyProject, manyRecipes);
 const sourceFingerprint = 'classroom-source-fingerprint';
 const characterTemplatePdf = makeCharacterTemplatePdfFromBuildPlan(characterOnly, sourceFingerprint);
 const buildPacketPdf = makeBuildPacketPdfFromBuildPlan(manyPlan, createCharacterBuildPlanV1(manyProject), sourceFingerprint);
-assert(assemblyHtml.includes('Character assembly'), 'assembly HTML includes character assembly');
-assert(assemblyHtml.includes(lastMechanismId), 'assembly HTML includes the last mechanism');
+assert(assemblyPdf.includes('Character assembly'), 'assembly PDF includes character assembly');
 assert(assemblyPdf.includes(lastMechanismId), 'assembly PDF includes the last mechanism');
 assert(cutSheetPdf.includes(lastMechanismId), 'cut-sheet PDF includes the last mechanism');
 assert(characterTemplatePdf.includes(characterOnly.sourceDigest), 'character template carries its character BuildPlan digest');
@@ -112,6 +110,7 @@ console.log('canonical build plan and native-size PDF contracts ok');
 // Canonical Blueprint geometry and true-scale print regression.
 import { createDefaultMechanism as createBlueprintMechanism, createSampleProject as createBlueprintProject } from '../utils/project';
 import { createBuildPlanV1 as createBlueprintPlan } from '../utils/buildPlan';
+import { pivotLetters } from '../utils/buildPlanGeometry';
 import { blueprintTilesForBuildPlan, makeBlueprintPdfFromBuildPlan } from '../utils/fabricationBlueprintPdf';
 import { buildCharacterPrintLayout as buildBlueprintCharacterLayout } from '../utils/fabricationCharacterPrintLayout';
 import { PDF_POINTS_PER_MM as blueprintPointsPerMm } from '../utils/simplePdf';
@@ -138,12 +137,13 @@ for (const type of ['4bar', 'gear', 'cam'] as const) {
     const mechanism = createBlueprintMechanism(type, `blueprint-${type}`);
     const project = { ...blueprintBase, mechanisms: [{ ...mechanism, targetPathId: (blueprintBase.pathOrder ?? Object.keys(blueprintBase.paths))[0], targetPartId: blueprintBase.selectedPartId }], selectedMechanismId: mechanism.id };
     const plan = createBlueprintPlan(project);
-    blueprintAssert(plan.mechanisms[0]?.geometry.outlines.length > 0, `${type} produces printable physical outlines`);
+    blueprintAssert(plan.mechanisms[0]?.geometry.parts.length > 0, `${type} has parts to print`);
     blueprintAssert(makeBlueprintPdfFromBuildPlan(plan).includes(plan.mechanisms[0].geometry.signature), `${type} screen/PDF geometry remains identical`);
 }
 // The gear with 8 teeth has no hole for a part, so the drawing marks none on it.
-for (const [radii, marks] of [[[60, 60], 'A B C D G1 G2'], [[60, 20], 'A B D G1 G2'], [[20, 60], 'A C D G1 G2']] as const) {
-    const gears = { ...createBlueprintMechanism('gear', 'marked-gears'), crankLength: radii[0], rockerLength: radii[1], gearTrainRadii: [...radii] };
+for (const [radii, marks, letters] of [[[60, 60], 'A B C D G1 G2', 'A B C D'], [[60, 20], 'A B D G1 G2', 'A B D'], [[20, 20, 60], 'A C D G1 G2 G3', 'A C D G2']] as const) {
+    const gears = { ...createBlueprintMechanism('gear', 'marked-gears'), crankLength: radii[0], rockerLength: radii[radii.length - 1], gearTrainRadii: [...radii] };
     const [{ geometry }] = createBlueprintPlan({ ...blueprintBase, mechanisms: [gears] }).mechanisms;
     blueprintAssert(geometry.points.map(({ label }) => label).join(' ') === marks, `${radii}: marks ${marks}`);
+    blueprintAssert(pivotLetters(geometry).map(({ label }) => label).join(' ') === letters, `${radii}: a letter does not lie on another one`);
 }

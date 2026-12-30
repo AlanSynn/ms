@@ -3,7 +3,7 @@ import { SCENE_PX_PER_MM } from './coordinates';
 import { fabricationLinkageSpacesForSceneLength, fabricationPinnedLink } from './fabricationStackModel';
 import { camProfileSmoothnessWarning, linkageSolver } from './kinematics';
 import { linkWidthMm } from './kitStrips';
-import { REFERENCE_DEFAULTS } from './mechanismReference';
+import { fabricationPitchMmForMechanism, REFERENCE_DEFAULTS } from './mechanismReference';
 
 export type FabricationFeasibleRange = {
     percentValid: number;
@@ -70,7 +70,7 @@ type LinkSettings = Pick<PhysicalKitSettings, 'gridPitchMm' | 'buildKit' | 'stri
 const boardLinksTouch = (mechanism: MechanismConfig, physicalKit: LinkSettings) => {
     if (mechanism.type !== '4bar') return () => false;
     // MotionCraft's own links have the hole spacing that the mechanism names, a kit is laid on the project's.
-    const links = physicalKit.buildKit ? physicalKit : { gridPitchMm: fabricationPitchMmFor(mechanism) };
+    const links = physicalKit.buildKit ? physicalKit : { gridPitchMm: fabricationPitchMmForMechanism(mechanism) };
     const past = (sceneLength: number) => {
         const { spaces, holes } = fabricationPinnedLink(sceneLength, links);
         return -holes[0] / spaces;
@@ -127,15 +127,6 @@ export const physicalTolerance = (value: number) => Math.max(1, Math.abs(value) 
 export const closePhysicalValue = (actual: number, expected: number) =>
     Math.abs(actual - expected) <= physicalTolerance(expected || actual || 1);
 
-const fabricationPitchMmFor = (mechanism?: Pick<MechanismConfig, 'fabricationMetadata'>) => {
-    const pitchMm = mechanism?.fabricationMetadata?.gridPitchMm;
-    return typeof pitchMm === 'number' && Number.isFinite(pitchMm) && pitchMm > 0
-        ? pitchMm
-        : REFERENCE_DEFAULTS.pitchMm;
-};
-
 /** Whether two holes of a link are this far apart. */
 export const closeToFabricationLinkage = (sceneLength: number, pitchMm: number = REFERENCE_DEFAULTS.pitchMm) =>
     closePhysicalValue(Math.abs(sceneLength), fabricationLinkageSpacesForSceneLength(sceneLength, pitchMm) * pitchMm * SCENE_PX_PER_MM);
-
-export const fabricationPitchMmForMechanism = fabricationPitchMmFor;

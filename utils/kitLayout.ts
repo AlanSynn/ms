@@ -22,8 +22,9 @@ export type KitLayoutV1 = {
     beam?: { name: string; startMm: Point; endMm: Point; widthMm: number; lengthMm: number; holes: KitLayoutHoleV1[] };
     gears: Array<{ id: string; label: string; xMm: number; yMm: number; pitchRadiusMm: number; printed: boolean }>;
     /** Where the mechanism pins to the ground: on a beam they are its used holes, on a board its board holes. */
-    pivots: Array<{ id: string; label: string; xMm: number; yMm: number }>;
-    characterPins: Array<{ id: string; partName: string; xMm: number; yMm: number; groundHole?: number }>;
+    pivots: Array<{ id: string; xMm: number; yMm: number }>;
+    /** Where a part of the character is fixed: with a pin, or, where no hole takes one, at a mark. */
+    characterPins: Array<{ id: string; partName: string; pinned: boolean; xMm: number; yMm: number; groundHole?: number }>;
     paths: Array<{ id: string; label: string; closed: boolean; pointsMm: Point[] }>;
 };
 
@@ -78,8 +79,11 @@ export const kitLayoutForPlan = (plan: BuildPlanV1): KitLayoutV1 | undefined => 
     const gears = build.gears.map(gear => ({ id: gear.id, label: gear.label, ...markOnSheet(gear), pitchRadiusMm: gear.pitchRadiusMm, printed: gear.printed }));
     const pivots = build.joints
         .filter(joint => joint.role === 'ground')
-        .map(joint => ({ id: joint.id, label: joint.label, ...markOnSheet(joint) }));
-    const characterPins = build.characterPins.map(pin => ({ id: pin.id, partName: pin.partName, ...markOnSheet(pin), groundHole: pin.groundHole }));
+        .map(joint => ({ id: joint.id, ...markOnSheet(joint) }));
+    const characterPins = build.characterPins.map(pin => ({
+        id: pin.id, partName: pin.partName, ...markOnSheet(pin), groundHole: pin.groundHole,
+        pinned: pin.groundHole !== undefined || pin.boardHole !== undefined
+    }));
     if (!beam && !gears.length && !pivots.length && !characterPins.length) return undefined;
     // The character is cut, not drawn, so the frame holds the marks and not the whole design area.
     const extents: Array<{ x: number; y: number; r: number }> = [
@@ -118,9 +122,12 @@ const NAME_GAPS = Array.from({ length: 8 }, (_, step) => 0.4 + step / 2);
 
 /**
  * The layout with its hole numbers and names in letters of this size, and a frame that holds them. Each label lies where it
- * covers the least of the marks, the lines and the labels before it. `others` are points that only one of the drawings has.
+ * covers the least of the marks, the lines and the labels before it. `others` is what only one of the drawings has: a dot this
+ * wide, or a band from one point to the next.
  */
-export const withKitLayoutLabels = (layout: KitLayoutV1, sizeMm: number, others: readonly Point[] = []): LabelledKitLayoutV1 => {
+export const withKitLayoutLabels = (
+    layout: KitLayoutV1, sizeMm: number, others: ReadonlyArray<{ line: readonly Point[]; radius: number }> = []
+): LabelledKitLayoutV1 => {
     const { beam, gears, pivots, characterPins, paths } = layout;
     // Everything drawn is dots, close enough together that no label fits between two of one line.
     const dots = (line: readonly Point[], r = sizeMm / 4) => line.flatMap((from, index) => {
@@ -133,7 +140,7 @@ export const withKitLayoutLabels = (layout: KitLayoutV1, sizeMm: number, others:
         ...gears.flatMap(({ xMm, yMm, pitchRadiusMm }) => dots(CIRCLE.map(({ x, y }) => ({ x: xMm + x * pitchRadiusMm, y: yMm + y * pitchRadiusMm })))),
         ...paths.flatMap(({ pointsMm, closed }) => dots(closed ? [...pointsMm, pointsMm[0]] : pointsMm)),
         ...[...pivots, ...characterPins].flatMap(({ xMm, yMm }) => dots([{ x: xMm, y: yMm }], sizeMm)),
-        ...others.flatMap(point => dots([point], layout.holeDiameterMm / 2))
+        ...others.flatMap(({ line, radius }) => dots(line, radius))
     ];
     const covered = (text: string, at: Point) => drawn.filter(({ x, y, r }) => Math.hypot(
         Math.max(0, Math.abs(x - at.x) - kitTextWidth(text, sizeMm) / 2),
@@ -165,20 +172,21 @@ export const withKitLayoutLabels = (layout: KitLayoutV1, sizeMm: number, others:
         put(id, text, places[covers.indexOf(Math.min(...covers))]);
     };
     gears.forEach(gear => name(gear.id, gear.printed ? `${gear.label} (printed)` : gear.label, { x: gear.xMm, y: gear.yMm }, gear.pitchRadiusMm));
+    const pinName = ({ partName, pinned }: typeof characterPins[number]) => `${partName} ${pinned ? 'pin' : 'mark'}`;
     // Pins of one part share a name when they lie side by side with no room for a name each.
     const groups: Array<typeof characterPins> = [];
     characterPins.forEach(pin => {
         const group = groups[groups.length - 1];
         const before = group?.[group.length - 1];
         const together = before?.partName === pin.partName && Math.abs(before.yMm - pin.yMm) < sizeMm
-            && Math.abs(before.xMm - pin.xMm) < kitTextWidth(`${pin.partName} pin`, sizeMm) * 1.5;
+            && Math.abs(before.xMm - pin.xMm) < kitTextWidth(pinName(pin), sizeMm) * 1.5;
         if (together) group.push(pin);
         else groups.push([pin]);
     });
     groups.forEach(group => {
         const [first, last] = [group[0], group[group.length - 1]];
         const at = { x: (first.xMm + last.xMm) / 2, y: (first.yMm + last.yMm) / 2 };
-        name(first.id, `${first.partName} ${group.length > 1 ? 'pins' : 'pin'}`, at, beam && first.groundHole !== undefined ? beam.widthMm / 2 : sizeMm);
+        name(first.id, `${pinName(first)}${group.length > 1 ? 's' : ''}`, at, beam && first.groundHole !== undefined ? beam.widthMm / 2 : sizeMm);
     });
 
     const boxes = labels.map(({ text, xMm, yMm }) => ({ xMm, yMm, w: kitTextWidth(text, sizeMm) / 2 + sizeMm / 2, h: sizeMm }));

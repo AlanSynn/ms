@@ -2,20 +2,21 @@ import type {
   BodyPartLayer,
   MechanismConfig,
   MechanismType,
+  PhysicalKitSettings,
   Point,
   ProjectMotionPath,
   ProjectState,
 } from "../types";
 import { boardHoles, boardToScene, sceneToBoard, SCENE_PX_PER_MM } from "./coordinates";
-import { FABRICATION_GEAR_SPECS, fabricationGearHoleDistancesMm } from "./fabricationContract";
+import { fabricationGearHoleDistancesMm, fabricationGearSpecs } from "./fabricationContract";
 import { sampleFeasibleRange, stripsTouchFix } from "./fabricationReadiness";
 import { mechanismBoardPlacementErrors, mechanismBuildBlockers } from "./fabricationValidation";
 import { fitFourBarKitMechanismToPath, rejectedFourBarPathFit } from "./fourBarPathFit";
-import type { KitDefinition, KitSupport } from "./kitDefinition";
-import { kitCheckForProjectMechanism, kitOneMechanismFix, kitTypeBlocker } from "./kitDesignCheck";
+import type { KitSupport } from "./kitDefinition";
+import { kitCheckForMechanism, kitOneMechanismFix, kitTypeBlocker } from "./kitDesignCheck";
 import { gearTrainPitchRadii } from "./kinematics";
 import { mechanismOutputBindings, replacePrimaryMechanismOutputBinding } from "./mechanismBindings";
-import { normalizeGearMeshMechanism, normalizeMechanismToReference } from "./mechanismReference";
+import { fabricationPitchMmForMechanism, mechanismForSpacing, normalizeGearMeshMechanism, normalizeMechanismToReference } from "./mechanismReference";
 import { isMechanismTypeEnabled, MECHANISM_TEMPLATE_LIBRARY as MECHANISM_LIBRARY } from "./mechanismTemplates";
 import { describeMotionChain, motionPathReadiness } from "./motion";
 import { distanceFromPath, evenlyAlong, LINE_SAMPLES, middleOf, offPathNote, pathCycles, PATH_SAMPLES, positionScore } from "./pathAlignment";
@@ -63,8 +64,12 @@ export const snapMechanismAnchor = (mechanism: MechanismConfig, project: Project
   return mechanismWithGeneratedPath(mechanismAt(mechanism, boardToScene(board.col, board.row, kit)));
 };
 
-/** Puts a mechanism in the nearest hole where all its fixed holes are on the board, or in the nearest hole when there is none. */
-export const placeMechanismOnBoard = (project: ProjectState, mechanism: MechanismConfig) => {
+/**
+ * Makes a mechanism for the board and puts it in the nearest hole where all its fixed holes are on the board, or in the nearest
+ * hole when there is none.
+ */
+export const placeMechanismOnBoard = (project: ProjectState, made: MechanismConfig) => {
+  const mechanism = mechanismForSpacing(made, project.settings.physicalKit.gridPitchMm);
   const wanted = {
     x: Number.isFinite(mechanism.anchorX) ? mechanism.anchorX! : 0,
     y: Number.isFinite(mechanism.anchorY) ? mechanism.anchorY! : 0,
@@ -86,7 +91,7 @@ const TURNS_ON_BOARD: ReadonlySet<MechanismType> = new Set(["gear", "gear_linkag
 const sizesFor = (mechanism: MechanismConfig): MechanismConfig[] => {
   if (mechanism.type !== "gear" || mechanismOutputBindings(mechanism)[0]?.outputTraceId === "B") return [mechanism];
   const others = gearTrainPitchRadii(mechanism).slice(0, -1);
-  return FABRICATION_GEAR_SPECS.flatMap((spec) => fabricationGearHoleDistancesMm(spec).map((holeMm) => {
+  return fabricationGearSpecs(fabricationPitchMmForMechanism(mechanism)).flatMap((spec) => fabricationGearHoleDistancesMm(spec).map((holeMm) => {
     const rockerLength = spec.pitchRadiusMm * SCENE_PX_PER_MM;
     return { ...mechanism, rockerLength, gearTrainRadii: [...others, rockerLength], couplerPointDist: holeMm * SCENE_PX_PER_MM };
   }));
@@ -135,9 +140,10 @@ const mechanismForPath = (mechanism: MechanismConfig, path: ProjectMotionPath): 
 
 export const fitMechanismToTargetPath = (
   project: ProjectState,
-  mechanism: MechanismConfig,
+  made: MechanismConfig,
   targetPathId?: string,
 ): MechanismConfig => {
+  let mechanism = mechanismForSpacing(made, project.settings.physicalKit.gridPitchMm);
   const path = targetPathId ? project.paths[targetPathId] : undefined;
   if (!path || !(path.sceneObjectId ? project.sceneObjects[path.sceneObjectId] : project.parts[path.partId]))
     return snapMechanismAnchor(normalizeGearMeshMechanism(mechanism), project);
@@ -180,8 +186,8 @@ export const buildMechanismRecommendations = (
 ): MechanismRecommendation[] => buildMechanismRecommendationSet(project, selectedPart, selectedPath).recommendations;
 
 /** What a kit lacks for a mechanism. The recommendations show no strips, so where they would touch, the kit has no parts for it. */
-const kitLacksFor = (project: ProjectState, mechanism: MechanismConfig, buildKit: KitDefinition) => {
-  const [fix] = kitCheckForProjectMechanism(project, mechanism, buildKit).blockers;
+const kitLacksFor = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings) => {
+  const [fix] = kitCheckForMechanism(mechanism, physicalKit).blockers;
   return fix === stripsTouchFix ? NOTHING_FITS : fix;
 };
 
@@ -189,11 +195,11 @@ const kitLacksFor = (project: ProjectState, mechanism: MechanismConfig, buildKit
  * What a kit lacks for a four-bar that follows the path: the path fitted without the kit, and what that four-bar needs from
  * the kit (`Fix: ground needs a 9-hole strip`). Undefined when no four-bar follows the path even without the kit.
  */
-const missingForFourBar = (project: ProjectState, mechanism: MechanismConfig, path: ProjectMotionPath, buildKit: KitDefinition) => {
+const missingForFourBar = (project: ProjectState, mechanism: MechanismConfig, path: ProjectMotionPath) => {
   const { buildKit: _kit, ...physicalKit } = project.settings.physicalKit;
   const fitted = fitMechanismToTargetPath({ ...project, settings: { ...project.settings, physicalKit } }, mechanism, path.id);
   return fitted.fabricationMetadata?.pathFit?.status === "fit"
-    ? kitLacksFor(project, fitted, buildKit)
+    ? kitLacksFor(fitted, project.settings.physicalKit)
     : undefined;
 };
 
@@ -236,15 +242,15 @@ export const buildMechanismRecommendationSet = (
     };
     const mechanism = fitMechanismToTargetPath(project, start, selectedPath.id);
     const offPath = offPathNote(mechanism.generatedPath, selectedPath, kit);
-    const kitLacks = buildKit && kitLacksFor(project, mechanism, buildKit);
+    const kitLacks = buildKit && kitLacksFor(mechanism, kit);
     if (kitLacks) missing.push(kitLacks);
     else if (buildKit && type === "4bar" && offPath) {
-      const lacksForThisPath = missingForFourBar(project, start, selectedPath, buildKit);
+      const lacksForThisPath = missingForFourBar(project, start, selectedPath);
       if (lacksForThisPath) missing.push(lacksForThisPath);
     }
     if (type === "4bar" ? !isBuildableFit(mechanism.fabricationMetadata?.pathFit) : offPath || mechanismBuildBlockers(project, mechanism).length)
       return [];
-    const support = buildKit && kitCheckForProjectMechanism(project, mechanism, buildKit).support;
+    const support = buildKit && kitCheckForMechanism(mechanism, kit).support;
     const worstMm = distanceFromPath(mechanism.generatedPath!, selectedPath).maxError / SCENE_PX_PER_MM;
     return [{
       type,

@@ -25,7 +25,7 @@ const cases = ALL_MECHANISM_TYPES.flatMap(type => [false, true].map(invalid => {
   };
 }));
 const hash = createHash('sha256').update(JSON.stringify({ emptyValidation, cases })).digest('hex');
-assert.equal(hash, 'a8e5d5adcbdbbcbf5bf2feedb5520452703955f8cd6eef060578e624d1282f07',
+assert.equal(hash, '6c6ccd814c09c27e1641d3fc9a1391679200392811f2b9f8e60642affa225533',
   'all mechanism and project validation outputs match the pre-extraction baseline');
 assert.equal(validateForFabrication, validation.validateForFabrication);
 assert.equal(validateMechanismPreviewReadiness, validation.validateMechanismPreviewReadiness);

@@ -17,8 +17,8 @@ import type {
   FoundryParamHandle,
   FoundryParamHandleId,
 } from "./FoundryOverlayLayer";
-import { fittedGearTrainCenters } from "./foundryPreviewGeometry";
-import { foundryStackLayout, foundryStackPinPoints } from "./foundryPreviewStacks";
+import { foundryStackHeights } from "./foundryThreeParts";
+import { mechanismParts } from "../../../utils/mechanismParts";
 import {
   EditorStageFrame,
   canvasPane,
@@ -38,7 +38,6 @@ import type {
 } from "../../../types";
 import {
   calculateLinkage,
-  gearTrainPitchRadii,
   generateCurvePoints,
   generateMechanismPointTraces,
   mechanismTraceDefinitionsForState,
@@ -51,7 +50,6 @@ import {
 import { buildFoundryPhysicsOverlay, foundryPhysicalPlayhead } from "../../../utils/physicsSession";
 import {
   feasibilityStatusForRange,
-  fabricationRenderPlanForMechanism,
   gearOutputFix,
   mechanismBoardPlacementErrors,
   motionFix,
@@ -91,6 +89,8 @@ import {
   placeMechanismOnBoard,
   normalizeGearMeshMechanism,
 } from "../../../utils/mechanismRecommendations";
+import { FABRICATION_DEFAULT_GRID_PITCH_MM } from "../../../utils/fabricationContract";
+import { mechanismForSpacing } from "../../../utils/mechanismReference";
 import { createDefaultMechanism, keepFourBarMadeByHand, lessonStartMechanism, mechanismWithGeneratedPath, uid } from "../../../utils/project";
 import { isBuildableFit, TOO_LARGE_FOR_BOARD } from "../../../utils/pathTargets";
 import {
@@ -203,9 +203,6 @@ export const MechanismFoundry = ({
   >(null);
   const retainedPhysicsOverlayRef = useRef<
     ReturnType<typeof buildFoundryPhysicsOverlay> | null
-  >(null);
-  const retainedRenderPlanRef = useRef<
-    ReturnType<typeof fabricationRenderPlanForMechanism> | null
   >(null);
   const foundry = gestureFoundry ?? committedFoundry;
   useEffect(
@@ -409,7 +406,7 @@ export const MechanismFoundry = ({
   const library = MECHANISM_LIBRARY[foundry.type];
   const classroomSensemaking = library.classroomSensemaking;
   const feasibilityText = range.warning ?? "360°";
-  const motionWarning = boardPlacementWarning ?? gearOutputFix(foundry) ?? motionFix(range);
+  const motionWarning = boardPlacementWarning ?? gearOutputFix(foundry, project.settings.physicalKit) ?? motionFix(range);
   const foundryFitContext = useMemo(
     () =>
       retainFoundryGestureAnalysis(
@@ -418,6 +415,7 @@ export const MechanismFoundry = ({
         () =>
           createMechanismFitContext(
             landedFoundry,
+            project.settings.physicalKit,
             360,
             240,
             previewTraceSamples,
@@ -433,6 +431,7 @@ export const MechanismFoundry = ({
       gestureFoundry,
       landedFoundry,
       previewTraceSamples,
+      project.settings.physicalKit,
       renderPolicy.interactiveDetail.maxPathLinePoints,
       selectedPath,
     ],
@@ -553,35 +552,13 @@ export const MechanismFoundry = ({
       previewPoints,
     ],
   );
-  const foundryRenderPlan = useMemo(
-    () =>
-      retainFoundryGestureAnalysis(
-        Boolean(gestureFoundry),
-        retainedRenderPlanRef,
-        () => fabricationRenderPlanForMechanism(landedFoundry),
-      ),
-    [gestureFoundry, landedFoundry],
+  /** How high the 3D view draws the parts. The marks sit on the pins, and the drawn path lies where the joints draw their lines. */
+  const foundryHeights = foundryStackHeights(
+    mechanismParts(landedFoundry, project.settings.physicalKit), selectedSimulation.scale, (foundryExplode / 100) * project.settings.physicalKit.gridPitchMm,
   );
-  /** The stack as the 3D view draws it. The marks sit on its pins, and the drawn path lies where the joints draw their lines. */
-  const foundryStack = useMemo(() => {
-    const { p1, p2 } = selectedSimulation.state;
-    const gearCenters = landedFoundry.type === "gear" || landedFoundry.type === "gear_linkage"
-      ? fittedGearTrainCenters(gearTrainPitchRadii(landedFoundry), p1, p2)
-      : [];
-    return foundryStackLayout(
-      landedFoundry.type,
-      foundryRenderPlan.layers,
-      foundryExplode / 100,
-      foundryStackPinPoints(landedFoundry.type, selectedSimulation.state, gearCenters),
-    );
-  }, [foundryExplode, foundryRenderPlan.layers, landedFoundry, selectedSimulation.state]);
-  const foundryPathZ = foundryStack.topZ + 0.08;
-  const foundryOverlayZForHandle = (handleId?: string) => {
-    const pin = foundryStack.pins.find(({ id }) => id === (handleId === "M" ? "A" : handleId));
-    if (landedFoundry.type === "4bar" && (handleId === "A" || handleId === "D"))
-      return pin?.bottomZ ?? foundryPathZ;
-    return pin?.topZ ?? foundryPathZ;
-  };
+  const foundryPathZ = foundryHeights.pins + 0.08;
+  const foundryOverlayZForHandle = (handleId?: string) =>
+    foundryHeights.at(handleId === "M" ? (landedFoundry.type === "4bar" ? "A" : "G1") : handleId);
   const projectOverlay = useMemo(
     () => foundryOverlayProjector(foundryCamera, foundryProjectionSize),
     [foundryCamera, foundryProjectionSize],
@@ -1265,7 +1242,8 @@ export const MechanismFoundry = ({
     const preset = FOUNDRY_PRESETS[presetId];
     const { label: _label, ...updates } = preset;
     const next = {
-      ...foundry,
+      // Its sizes are written for spaces of 20 mm. The board makes them larger or smaller (`placeMechanismOnBoard`).
+      ...mechanismForSpacing(foundry, FABRICATION_DEFAULT_GRID_PITCH_MM),
       color: foundry.color,
       ...updates,
       presetId,

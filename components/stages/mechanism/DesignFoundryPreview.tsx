@@ -159,7 +159,6 @@ export const DesignFoundryPreview = React.memo(({
       data-design-show-trace={showTrace ? "true" : "false"}
       data-design-trace-layer={showTrace ? "shown" : "hidden"}
       data-design-foundry-contract-source="automata-scene-runtime"
-      data-design-mechanism-contract-id={sceneModel.mechanismContract?.mechanismId ?? ""}
     >
       <div
         className="foundry-camera-hud design-foundry-camera-hud"

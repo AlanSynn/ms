@@ -26,11 +26,11 @@ const clampIndex = (index: number, count: number) => Math.max(0, Math.min(index,
 
 /**
  * Assembly with an outside kit (docs/kit-pilot.md): the kit build's steps on the
- * left, the layout sheet with the step's ground-beam holes ringed in the middle (the
- * step names them, so the right pane does not list them again), and the step itself
- * on the right. The kit steps join the character with the kit's pins,
- * so MotionCraft's Character steps, written for its board, spacers and clips, are
- * not shown. The player dock steps through them, and Play pulses the step's holes.
+ * left, the whole build from the front in the middle, with the step's parts in blue and
+ * its ground-beam holes ringed (the step names them, so the right pane does not list
+ * them again), and the step itself on the right. The kit steps join the character with
+ * the kit's pins, so MotionCraft's Character steps, written for its board and fasteners,
+ * are not shown. The player dock steps through them, and Play pulses the step's holes.
  */
 export const KitAssemblyGuide = ({
   project,
@@ -128,6 +128,8 @@ export const KitAssemblyGuide = ({
           <div className="assembly-canvas-document canvas-workspace" data-testid="assembly-kit-canvas">
             <KitLayoutView
               plan={plan}
+              project={project}
+              activePartIds={current?.partIds}
               highlightHoles={current?.groundHoles}
               testId="assembly-kit-layout"
               playbackClock={playbackClock}

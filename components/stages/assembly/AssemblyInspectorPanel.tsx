@@ -1,15 +1,12 @@
-import type { AppStage, FabricationRecipe, MechanismConfig } from "../../../types";
+import type { AppStage, FabricationRecipe, MechanismConfig, PhysicalKitSettings } from "../../../types";
 import { DeferredClassroomExampleVideo } from "../../ui/DeferredClassroomExampleVideo";
 import type {
   AssemblyPlaybackStep,
   CharacterAssemblyPlan,
   CharacterAssemblyStep,
 } from "../../../utils/assemblyPlayback";
-import {
-  fabricationBoardCoordinateCallout,
-  fabricationPartDisplayLabel,
-  readableFabricationStackSummary,
-} from "../../../utils/fabrication";
+import { fabricationBoardCoordinateCallout } from "../../../utils/fabrication";
+import { MechanismStack } from "../mechanism/MechanismStack";
 import {
   MECHANISM_TEMPLATE_LIBRARY as MECHANISM_LIBRARY,
 } from "../../../utils/mechanismTemplates";
@@ -32,6 +29,7 @@ export const AssemblyInspectorPanel = ({
   selectedRecipe,
   selectedMechanism,
   currentStep,
+  physicalKit,
   assessmentKey,
   goStage,
 }: {
@@ -42,6 +40,7 @@ export const AssemblyInspectorPanel = ({
   selectedRecipe?: FabricationRecipe;
   selectedMechanism?: MechanismConfig;
   currentStep?: AssemblyPlaybackStep;
+  physicalKit: PhysicalKitSettings;
   assessmentKey: string;
   goStage: (stage: AppStage) => void;
 }) => {
@@ -58,6 +57,9 @@ export const AssemblyInspectorPanel = ({
     activeAssemblyMode === "mechanism" && selectedRecipe
       ? classroomUseExampleFor(selectedRecipe.type)
       : undefined;
+  // Pins in the board are behind the first layer.
+  const layerHeights = [...new Set(selectedRecipe?.assemblySteps.map(({ zMm }) => zMm))].filter((zMm) => zMm > 0).sort((a, b) => a - b);
+  const layer = layerHeights.indexOf(currentStep?.zMm ?? 0) + 1;
 
   return (
     <section className="stage-pane-stack" data-testid="assembly-guide-preview">
@@ -181,33 +183,20 @@ export const AssemblyInspectorPanel = ({
             </div>
           )}
           {selectedUseExample && (
-            <DeferredClassroomExampleVideo example={selectedUseExample} showQuestion={!selectedAssessment} />
+            <DeferredClassroomExampleVideo example={selectedUseExample} kit={physicalKit} showQuestion={!selectedAssessment} />
           )}
-          <details className="blueprint-more-exports mt-3">
-            <summary>Parts</summary>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {selectedRecipe.requiredParts.map((part) => (
-                <span
-                  className="blueprint-pill"
-                  key={`${selectedRecipe.mechanismId}-${part.name}`}
-                >
-                  {fabricationPartDisplayLabel(part.name)} × {part.quantity}
-                </span>
-              ))}
-            </div>
-            <div
-              className="mt-3 rounded-2xl bg-slate-100 p-3 text-sm font-bold text-slate-700"
-              data-testid="assembly-stack-summary"
-            >
-              {readableFabricationStackSummary(selectedMechanism ?? selectedRecipe)}
-            </div>
-          </details>
-          {selectedRecipe.warnings.length ? (
+          {selectedMechanism && (
+            <details className="blueprint-more-exports mt-3">
+              <summary>Parts</summary>
+              <div className="mt-3" data-testid="assembly-stack-summary">
+                <MechanismStack mechanism={selectedMechanism} physicalKit={physicalKit} />
+              </div>
+            </details>
+          )}
+          {selectedRecipe.warnings.length > 0 && (
             <div className="warning mt-3">
               Fix: {selectedRecipe.warnings.join("; ")}
             </div>
-          ) : (
-            <div className="ok mt-3">OK</div>
           )}
           {currentStep && (
             <div
@@ -223,9 +212,7 @@ export const AssemblyInspectorPanel = ({
                     {fabricationBoardCoordinateCallout(coord)}
                   </span>
                 ))}
-                <span className="blueprint-pill">
-                  Layer {Math.max(1, Math.round(currentStep.zMm / 2) + 1)}
-                </span>
+                {layer > 0 && <span className="blueprint-pill">Layer {layer}</span>}
               </div>
               <div className="mt-3 text-sm font-bold text-slate-700">
                 {currentStep.instruction}

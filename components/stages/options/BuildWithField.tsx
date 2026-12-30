@@ -191,7 +191,7 @@ const KitMeasure = ({
 };
 
 /**
- * Options › Build: build this design with MotionCraft parts or a classroom kit
+ * Options › Build: build this design with the MotionCraft kit or another one
  * (docs/kit-pilot.md): a built-in kit, a kit saved on this device, the kit that
  * came with the project, or a new one. Device kits live in browser storage,
  * outside the project and undo; the project keeps its own copy of its kit.
@@ -301,7 +301,7 @@ export const BuildWithField = ({
         value={chosenId}
         onChange={choose}
       >
-        <option value={MOTIONCRAFT_KIT_ID}>MotionCraft parts</option>
+        <option value={MOTIONCRAFT_KIT_ID}>MotionCraft kit</option>
         {kits.map(({ kit }) => (
           <option key={kit.id} value={kit.id}>
             {needsRuler(kit) ? `${kitLabel(kit)}…` : kitLabel(kit)}

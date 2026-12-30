@@ -5,7 +5,7 @@ import {
   classroomAssessmentFor,
   classroomUseExampleFor,
 } from "../../../utils/classroomContent";
-import { getInspectorStackSummary } from "../../../utils/mechanismInspectorAnalysis";
+import { mechanismParts } from "../../../utils/mechanismParts";
 import {
   ENABLED_FOUNDRY_MECHANISM_TYPES,
   FOUNDRY_PRESETS,
@@ -15,6 +15,7 @@ import {
 import { MiniNumber } from "../../ui/InspectorControls";
 import { MechanismParametricEditor } from "../mechanism/MechanismParametricEditor";
 import { MechanismFeasibilityStatus } from "../mechanism/MechanismFeasibilityStatus";
+import { MechanismStack } from "../mechanism/MechanismStack";
 import type { FabricationFeasibilityStatus } from "../../../utils/fabrication";
 import { mechanismParams } from "../mechanism/mechanismParamPolicy";
 
@@ -123,7 +124,6 @@ export const FoundryInspectorPanel = ({
     "foundry",
   );
   const useExample = classroomUseExampleFor(foundry.type);
-  const stackSummary = getInspectorStackSummary(foundry);
 
   return (
   <div className="stage-pane-stack">
@@ -190,19 +190,20 @@ export const FoundryInspectorPanel = ({
       )}
       {showSensemaking && (
         <div className="foundry-use-example">
-          <DeferredClassroomExampleVideo example={useExample} />
+          <DeferredClassroomExampleVideo example={useExample} kit={physicalKit} />
         </div>
       )}
     </div>
-    <div
-      className="compact-fabrication-stack"
-      data-testid="foundry-fabrication-stack"
-    >
-      <strong>Stack</strong>
-      <span data-stack-raw={stackSummary.raw}>
-        {stackSummary.readable}
-      </span>
-    </div>
+    {/* Some mechanisms of older files were never parts that somebody can cut. */}
+    {mechanismParts(foundry, physicalKit).length > 0 && (
+      <div
+        className="compact-fabrication-stack"
+        data-testid="foundry-fabrication-stack"
+      >
+        <strong>Stack</strong>
+        <MechanismStack mechanism={foundry} physicalKit={physicalKit} />
+      </div>
+    )}
     {supportControlsReady && <div className="foundry-view-controls" data-testid="foundry-view-controls">
       <div className="section-title">View</div>
       <div className="foundry-view-controls-grid">

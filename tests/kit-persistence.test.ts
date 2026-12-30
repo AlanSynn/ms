@@ -70,7 +70,7 @@ const kitted = withKit(exported, LEGO_TECHNIC);
 assert.deepEqual(kitted.settings.physicalKit.buildKit, LEGO_TECHNIC);
 assert.notEqual(kitted.settings.physicalKit.buildKit, LEGO_TECHNIC, 'the project keeps its own copy of the kit');
 assert.equal(kitted.mechanisms, exported.mechanisms, 'path fits and mechanisms are untouched');
-assert.equal(kitted.lastExport, undefined, 'the MotionCraft parts export is stale once a kit is chosen');
+assert.equal(kitted.lastExport, undefined, 'the export for the MotionCraft kit is stale once a kit is chosen');
 assert.equal(kitted.revision, (exported.revision ?? 0) + 1);
 assert.notEqual(buildPlanSourceDigest(kitted), buildPlanSourceDigest(exported), 'the kit is part of the build digest');
 assert.equal(withKit(lesson, DAZZLINKS_BEAMS), lesson, 'an unmeasured kit is refused and the project is unchanged');
@@ -88,7 +88,7 @@ assert.equal(loadedSnapshot(serializeProjectCompact(measured), lesson).project?.
 assert.equal(applyProjectAction(measured, { type: 'update_settings', settings: { theme: 'blueprint' } }).settings.physicalKit.stripWidthMm, 7.4);
 assert.equal(applyProjectAction(measured, { type: 'set_build_kit', kit: LEGO_TECHNIC, stripWidthMm: 7.4 }), measured, 'the same kit and width change nothing');
 assert.deepEqual(withKit(measured, LEGO_TECHNIC).settings.physicalKit, legoProject.settings.physicalKit, 'the same kit without a width takes it away');
-assert.deepEqual(withKit(measured, null).settings.physicalKit, lesson.settings.physicalKit, 'and so do MotionCraft parts');
+assert.deepEqual(withKit(measured, null).settings.physicalKit, lesson.settings.physicalKit, 'and so does the MotionCraft kit');
 assert.notEqual(buildPlanSourceDigest(measured), buildPlanSourceDigest(legoProject), 'the build is another one');
 for (const [width, kept] of [[16, 16], [16.1, undefined], [0, undefined], [-7, undefined], ['7', undefined], [null, undefined]] as const) {
     const file = clone(JSON.parse(serializeProject(measured)));

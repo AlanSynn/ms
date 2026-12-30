@@ -112,11 +112,15 @@ const roundPoint = (point: Point): Point => ({ x: roundHalfEven(point.x), y: rou
 export const fabricationGearRadiusForTeeth = (teeth: number, pitchMm = FABRICATION_DEFAULT_GRID_PITCH_MM) =>
     teeth * FABRICATION_GEAR_RADIUS_PER_TOOTH_MM * (pitchMm / FABRICATION_DEFAULT_GRID_PITCH_MM);
 
+/**
+ * The holes that a gear has besides its axle. They lie on the lines of the board, and a gear has the same ones at every hole
+ * spacing. Whether enough card stays around them there is up to `fabricationGearHoleKeepsCard`.
+ */
 export const fabricationGearAttachmentOffsetsMm = (pitchRadiusMm: number, pitchMm = FABRICATION_DEFAULT_GRID_PITCH_MM): Point[] => {
     const scale = pitchMm / FABRICATION_DEFAULT_GRID_PITCH_MM;
     const toothDepth = FABRICATION_GEAR_RADIUS_PER_TOOTH_MM * scale;
-    const rootRadius = Math.max(FABRICATION_HOLE_RADIUS_MM + FABRICATION_GEAR_ROOT_WEB_MM * scale, pitchRadiusMm - toothDepth * 1.25);
-    const usableRadius = rootRadius - FABRICATION_HOLE_RADIUS_MM - 4;
+    const rootRadius = Math.max((FABRICATION_HOLE_RADIUS_MM + FABRICATION_GEAR_ROOT_WEB_MM) * scale, pitchRadiusMm - toothDepth * 1.25);
+    const usableRadius = rootRadius - (FABRICATION_HOLE_RADIUS_MM + 4) * scale;
     if (usableRadius < pitchMm) return [];
     const maxCells = Math.floor(usableRadius / pitchMm);
     const points: Point[] = [];
@@ -137,7 +141,7 @@ const fabricationGearSpecFromPreset = (preset: GearPreset, pitchMm = FABRICATION
     const scale = pitchMm / FABRICATION_DEFAULT_GRID_PITCH_MM;
     const pitchRadiusMm = fabricationGearRadiusForTeeth(preset.teeth, pitchMm);
     const toothDepth = FABRICATION_GEAR_RADIUS_PER_TOOTH_MM * scale;
-    const rootRadiusMm = Math.max(FABRICATION_HOLE_RADIUS_MM + FABRICATION_GEAR_ROOT_WEB_MM * scale, pitchRadiusMm - toothDepth * 1.25);
+    const rootRadiusMm = Math.max((FABRICATION_HOLE_RADIUS_MM + FABRICATION_GEAR_ROOT_WEB_MM) * scale, pitchRadiusMm - toothDepth * 1.25);
     const outerRadiusMm = pitchRadiusMm + toothDepth * 1.2;
     return {
         ...preset,
@@ -150,13 +154,33 @@ const fabricationGearSpecFromPreset = (preset: GearPreset, pitchMm = FABRICATION
     };
 };
 
-export const FABRICATION_GEAR_SPECS: readonly FabricationGearSpec[] = GEAR_PRESETS.map(preset => fabricationGearSpecFromPreset(preset));
+const gearSpecsBySpacing = new Map<number, readonly FabricationGearSpec[]>();
+/** The gears for a board with this hole spacing. They have the same teeth and holes for every board, and are larger or smaller. */
+export const fabricationGearSpecs = (pitchMm = FABRICATION_DEFAULT_GRID_PITCH_MM): readonly FabricationGearSpec[] => {
+    let specs = gearSpecsBySpacing.get(pitchMm);
+    if (!specs) gearSpecsBySpacing.set(pitchMm, specs = GEAR_PRESETS.map(preset => fabricationGearSpecFromPreset(preset, pitchMm)));
+    return specs;
+};
 
-export const fabricationGearSpecForPitchRadius = (pitchRadius: number): FabricationGearSpec => {
+export const FABRICATION_GEAR_SPECS = fabricationGearSpecs();
+
+export const fabricationGearSpecForPitchRadius = (pitchRadius: number, pitchMm = FABRICATION_DEFAULT_GRID_PITCH_MM): FabricationGearSpec => {
     const radius = Math.max(0, Math.abs(pitchRadius));
-    return FABRICATION_GEAR_SPECS.reduce((best, spec) =>
+    return fabricationGearSpecs(pitchMm).reduce((best, spec) =>
         Math.abs(spec.pitchRadiusMm - radius) < Math.abs(best.pitchRadiusMm - radius) ? spec : best
     );
+};
+
+/** Whether a gear cut from card can hold a pin this far from its center. A small hole spacing leaves too little card there. */
+export const fabricationGearHoleKeepsCard = ({ rootRadiusMm }: Pick<FabricationGearSpec, 'rootRadiusMm'>, distanceMm: number) =>
+    rootRadiusMm - distanceMm - FABRICATION_HOLE_RADIUS_MM >= KIT_PIN_MATERIAL_MM;
+
+const EPSILON_MM = 1e-9;
+/** The holes of a gear that keep card to the roots of its teeth, to its axle and to each other. The inner ones come first. */
+export const gearHolesWithCard = (holesMm: readonly Point[], rootRadiusMm: number, holeMm: number, cardMm: number): Point[] => {
+    const clear = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) - holeMm >= cardMm - EPSILON_MM;
+    return holesMm.reduce<Point[]>((kept, hole) =>
+        rootRadiusMm - Math.hypot(hole.x, hole.y) - holeMm / 2 >= cardMm - EPSILON_MM && [{ x: 0, y: 0 }, ...kept].every(other => clear(hole, other)) ? [...kept, hole] : kept, []);
 };
 
 /** How far from a gear's center it has holes. The gear with 8 teeth has none. */
@@ -254,51 +278,6 @@ export const fabricationRingGearSpecForPitchRadius = (pitchRadiusMm = 70, pitchM
 };
 
 export const FABRICATION_RING_GEAR_SPEC = fabricationRingGearSpecForPitchRadius();
-
-export const fabricationPartDisplayLabel = (label: string) => {
-    const holeLinkLabel = (_match: string, cellsText: string) => `${Number(cellsText) + 1}-hole link`;
-    const roleHoleLinkLabel = (_match: string, role: string, cellsText: string) => `${role} ${Number(cellsText) + 1}-hole link`;
-    const carrierHoleLinkLabel = (_match: string, cellsText: string) => `Carrier ${Number(cellsText) + 1}-hole link`;
-    const withoutLinkageCodes = label
-        .replace(/\b(Input|Coupler|Output|Drive) L(\d+) linkage\b/g, roleHoleLinkLabel)
-        .replace(/\bL(\d+) carrier linkage\b/g, carrierHoleLinkLabel)
-        .replace(/\bL(\d+) linkage\b/g, holeLinkLabel)
-        .replace(/\bL(\d+)\b/g, holeLinkLabel);
-    const replacements: Array<[RegExp, string]> = [
-        [/Drive G1 \/ 1-space gear/g, 'Drive gear with 8 teeth'],
-        [/Drive G3 \/ 3-space gear/g, 'Drive gear with 24 teeth'],
-        [/Drive G5 \/ 5-space gear/g, 'Drive gear with 40 teeth'],
-        [/Drive G7 \/ 7-space gear/g, 'Drive gear with 56 teeth'],
-        [/Output G1 \/ 1-space gear/g, 'Output gear with 8 teeth'],
-        [/Output G3 \/ 3-space gear/g, 'Output gear with 24 teeth'],
-        [/Output G5 \/ 5-space gear/g, 'Output gear with 40 teeth'],
-        [/Output G7 \/ 7-space gear/g, 'Output gear with 56 teeth'],
-        [/Idler G1 \/ 1-space gear (\d+)/g, 'Idler gear $1 with 8 teeth'],
-        [/Idler G3 \/ 3-space gear (\d+)/g, 'Idler gear $1 with 24 teeth'],
-        [/Idler G5 \/ 5-space gear (\d+)/g, 'Idler gear $1 with 40 teeth'],
-        [/Idler G7 \/ 7-space gear (\d+)/g, 'Idler gear $1 with 56 teeth'],
-        [/G1 \/ 1-space gear/g, 'Gear with 8 teeth'],
-        [/G3 \/ 3-space gear/g, 'Gear with 24 teeth'],
-        [/G5 \/ 5-space gear/g, 'Gear with 40 teeth'],
-        [/G7 \/ 7-space gear/g, 'Gear with 56 teeth'],
-        [/R56 internal ring gear/g, 'Internal ring gear with 56 teeth'],
-        [/\bG1 sun gear\b/g, '8-tooth sun gear'],
-        [/\bG1 gear\b/g, '8-tooth gear'],
-        [/\bG3 gear\b/g, '24-tooth gear'],
-        [/\bG5 gear\b/g, '40-tooth gear'],
-        [/\bG7 gear\b/g, '56-tooth gear'],
-        [/\bone S10 spacer\b/g, 'one 10mm spacer washer'],
-        [/\bS10 spacers\b/g, '10mm spacer washers'],
-        [/\bS10 spacer\b/g, 'Spacer 10mm OD / 4mm hole'],
-        [/\bG1\b/g, '8-tooth gear'],
-        [/\bG3\b/g, '24-tooth gear'],
-        [/\bG5\b/g, '40-tooth gear'],
-        [/\bG7\b/g, '56-tooth gear'],
-        [/\bR56\b/g, '56-tooth ring gear'],
-        [/\bS10\b/g, '10mm spacer']
-    ];
-    return replacements.reduce((text, [pattern, replacement]) => text.replace(pattern, replacement), withoutLinkageCodes);
-};
 
 export const fabricationBoardCoordinateCallout = (
     label: string,

@@ -14,12 +14,12 @@ import { playableMotionPaths } from "../../../utils/motion";
 import { downloadText } from "../../../utils/project";
 import { downloadPdf } from "../../../utils/pdfDownload";
 import { makeKitSheetPdf } from "../../../utils/kitSheetPdf";
-import { KitBuildSummary } from "./KitBuildSummary";
+import { BuildList, countedLine, KitBuildSummary } from "./KitBuildSummary";
 import { kitSpotLine } from "./kitSpot";
 import { kitFileSlug } from "../kitFileName";
 import { StageLeftSummary } from "../stageLayout";
 import { ContextHelp } from "../../ui/ContextHelp";
-import { kitBuildMechanismId, type BuildPlanV1 } from "../../../utils/buildPlan";
+import { buildPlanPartLines, kitBuildMechanismId, type BuildPlanV1 } from "../../../utils/buildPlan";
 
 type BlueprintValidation = {
   issues: FabricationIssue[];
@@ -219,7 +219,11 @@ export const BlueprintControlPanel = ({
             <div className="ok">Ready.</div>
           )}
         </div>
-        {kitBuild && <KitBuildSummary plan={buildPlan} />}
+        {kitBuild ? <KitBuildSummary plan={buildPlan} /> : (
+          <div className="mt-4">
+            <BuildList title="MotionCraft kit parts" lines={buildPlanPartLines(buildPlan).map(countedLine)} testId="blueprint-parts" />
+          </div>
+        )}
         <div className="mt-5 grid gap-2">
           {piecesOnly && (
             <button

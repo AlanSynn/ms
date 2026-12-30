@@ -97,5 +97,5 @@ test('the hand goes into a hole of the middle link, and every step names the sam
 
   await page.getByTestId('workflow-stage-assembly').click();
   await page.getByTestId('assembly-step-list').getByRole('button', { name: /Attach Right hand/ }).click();
-  await expect(page.locator('.editor-stage-frame[data-stage="assembly"]')).toContainText('Attach Right hand to hole 5 of the coupler.');
+  await expect(page.locator('.editor-stage-frame[data-stage="assembly"]')).toContainText('Fasten Right hand to hole 5 of the coupler, with a spacer.');
 });

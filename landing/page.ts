@@ -220,7 +220,7 @@ const renderBuild = (content: LandingContent) => `<section class="section" id="b
 <div class="kit">
 <figure class="sheet-figure">${img(content.images.cutSheet, 'sheet')}<figcaption>A cut sheet: each example's character fits one Letter page.</figcaption></figure>
 <div>
-<h3>Kit parts</h3>
+<h3>MotionCraft kit</h3>
 <p class="kit-lead">Every build sits on a board of 15 × 15 holes, 20 mm apart. Gears, links, and spacers use 4 mm holes at the same spacing.</p>
 ${content.kitGroups.map(group => `<div class="file-group">
 <h4>${text(group.title)}</h4>

@@ -17,7 +17,7 @@ export const useKitMechanismCheck = (projectHasKit: boolean): KitMechanismCheck 
     let live = true;
     kitDesignCheck().then(
       (module) => {
-        if (live) setCheck(() => module.kitCheckForProjectMechanism);
+        if (live) setCheck(() => module.kitCheckForMechanism);
       },
       // A failed load leaves the kit pending; the stage that needs the check fails to load too.
       () => undefined,

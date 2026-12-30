@@ -6,9 +6,9 @@ import {
 } from '../components/stages/assembly/assemblyGuideModel';
 import { createFabricationReadyFourBarProject } from './fixtures/fabricationProject';
 import { createFabricationPackage } from '../utils/fabrication';
-import { assemblyLaneForExportMode, buildAssemblyPlaybackSteps } from '../utils/assemblyPlayback';
+import { assemblyLaneForExportMode } from '../utils/assemblyPlayback';
+import { createBuildPlanV1 } from '../utils/buildPlan';
 import { CLASSROOM_LESSONS, createEmptyProject, createLessonProject } from '../utils/project';
-import { createFabricationRecipe } from '../utils/fabricationRecipes';
 import { createDrawableObject } from '../utils/artworkTargets';
 import { buildCharacterAssemblySceneFrame } from '../utils/assemblySceneFrame';
 
@@ -81,13 +81,10 @@ assert.equal(JSON.stringify(objectOnly), objectBefore, 'assembly invents no body
   const fixtures = [project, ...lessonProjects];
   let checked = 0;
   for (const fixture of fixtures) {
-    for (const mechanism of fixture.mechanisms) {
-      const recipe = createFabricationRecipe(fixture, mechanism);
-      for (const step of buildAssemblyPlaybackSteps(recipe, 'kit')) {
-        const doubled = /\b(\w+) \1\b/i.exec(step.instruction);
-        assert.equal(doubled, null, `${mechanism.type} step ${step.index} repeats a word: ${step.instruction}`);
-        checked += 1;
-      }
+    for (const step of createBuildPlanV1(fixture).steps) {
+      const doubled = /\b(\w+) \1\b/i.exec(step.instruction);
+      assert.equal(doubled, null, `${step.label} repeats a word: ${step.instruction}`);
+      checked += 1;
     }
   }
   assert.ok(checked > 0, 'the doubled-word check reads real assembly instructions');

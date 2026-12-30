@@ -320,7 +320,7 @@ const startColdStageProbe = async (
     const topologyReady = surface === "path"
       ? stateElement.getAttribute("data-three-topology-ready") === "true"
       : Number(stateElement.getAttribute("data-three-dynamic-build-count") ?? "0") > 0 &&
-        Number(stateElement.getAttribute("data-three-part-count") ?? "0") > 0 &&
+        (stateElement.getAttribute("data-three-parts") ?? "[]") !== "[]" &&
         audit.foundryTopologyBuilds > 0 &&
         audit.foundryGeometryCacheSize > 0 &&
         audit.foundryMaterialCacheSize > 0 &&
@@ -630,7 +630,7 @@ const readWarmPlateauSample = (
   const topologyReady = surface === "path"
     ? topologyState.getAttribute("data-three-topology-ready") === "true"
     : Number(topologyState.getAttribute("data-three-dynamic-build-count") ?? "0") > 0 &&
-      Number(topologyState.getAttribute("data-three-part-count") ?? "0") > 0 &&
+      (topologyState.getAttribute("data-three-parts") ?? "[]") !== "[]" &&
       audit.foundryTopologyBuilds > 0 &&
       audit.foundryGeometryCacheSize > 0 &&
       audit.foundryMaterialCacheSize > 0 &&

@@ -1,6 +1,5 @@
-import { FABRICATION_DEFAULT_GRID_PITCH_MM, FABRICATION_GEAR_SPECS, type FabricationGearKey } from './fabricationContract';
 import { KIT_FORMAT, KIT_ID_LENGTH, KIT_PITCH_RANGE_MM, KIT_REVISION_RANGE, KIT_VERSION, kitEnvelopeError, kitPitchError } from './kitEnvelope';
-import { KIT_STRIP_HOLES, kitLongestStripHoles, kitStripForHoles } from './kitStrips';
+import { KIT_CRANK_RADIUS_HOLES, KIT_STRIP_HOLES, kitCanCrankGear, kitGearMatches, kitLongestStripHoles, kitStripForHoles } from './kitStrips';
 
 /**
  * One shape for every construction kit a student can build with: the built-in
@@ -10,7 +9,7 @@ import { KIT_STRIP_HOLES, kitLongestStripHoles, kitStripForHoles } from './kitSt
  */
 
 export { KIT_FORMAT, KIT_VERSION } from './kitEnvelope';
-export { kitLongestStripHoles, kitStripForHoles, kitUsesBoard } from './kitStrips';
+export { KIT_CRANK_RADIUS_HOLES, KIT_DESIGN_GEAR_RADII_HOLES, kitCanCrankGear, kitGearMatches, kitGearRadiusPerTooth, kitGearTeethForRadius, kitLongestStripHoles, kitStripForHoles, kitUsesBoard, type KitGearMatch } from './kitStrips';
 export const KIT_MM_PER_INCH = 25.4;
 
 export const KIT_LIMITS = {
@@ -311,33 +310,6 @@ export const kitHoleSpacing = (pitchMm: number) => `Holes ${Math.round(pitchMm *
 export const kitStandardPitchHint = (pitchMm: number) =>
     KIT_STANDARD_PITCHES_MM.find(standard => Math.abs(pitchMm - standard) / standard <= KIT_STANDARD_PITCH_TOLERANCE);
 
-/** MotionCraft gear sizes as radii in holes: G1, G3, G5, G7 are 0.5, 1.5, 2.5 and 3.5 holes. */
-export const KIT_DESIGN_GEAR_RADII_HOLES: ReadonlyArray<{ key: FabricationGearKey; teeth: number; radiusHoles: number }> =
-    FABRICATION_GEAR_SPECS.map(spec => ({ key: spec.key, teeth: spec.teeth, radiusHoles: spec.pitchRadiusMm / FABRICATION_DEFAULT_GRID_PITCH_MM }));
-
-const GEAR_RADIUS_TOLERANCE_HOLES = 0.02;
-
-export type KitGearMatch = { teeth: number; radiusHoles: number; designKey?: FabricationGearKey };
-
-/** Pitch radius, in holes, of one tooth: from the gear spacing test, k = holes apart / (teeth A + teeth B). */
-export const kitGearRadiusPerTooth = (gears: KitGears) =>
-    gears.meshCheck.holesApart / (gears.meshCheck.teethA + gears.meshCheck.teethB);
-
-/** Each kit gear with the MotionCraft gear it stands in for; gears that match none are not used. */
-export const kitGearMatches = (kit: KitDefinition): KitGearMatch[] => {
-    if (!kit.gears) return [];
-    const perTooth = kitGearRadiusPerTooth(kit.gears);
-    return kit.gears.teeth.map(teeth => {
-        const radiusHoles = teeth * perTooth;
-        const design = KIT_DESIGN_GEAR_RADII_HOLES.find(item => Math.abs(item.radiusHoles - radiusHoles) <= GEAR_RADIUS_TOLERANCE_HOLES);
-        return design ? { teeth, radiusHoles, designKey: design.key } : { teeth, radiusHoles };
-    });
-};
-
-/** The kit gear (tooth count) that stands in for a MotionCraft gear of this radius in holes. */
-export const kitGearTeethForRadius = (kit: KitDefinition, radiusHoles: number) =>
-    kitGearMatches(kit).find(match => match.designKey && Math.abs(match.radiusHoles - radiusHoles) <= GEAR_RADIUS_TOLERANCE_HOLES)?.teeth;
-
 export type KitSupport = 'kit' | 'hybrid' | 'none';
 export type KitMechanismSupport = { support: KitSupport; fix?: string };
 export const KIT_MECHANISM_TYPES = ['4bar', 'gear', 'gear_linkage'] as const;
@@ -348,18 +320,7 @@ export const kitUnhandled = (value: never, what: string): never => {
     throw new Error(`Unhandled ${what}: ${String(value)}`);
 };
 
-/** Crank pins of MotionCraft gear cranks sit one hole from the gear axle. */
-export const KIT_CRANK_RADIUS_HOLES = 1;
-
 export const kitNoGearsLine = (kit: Pick<KitDefinition, 'name'>) => `No gears in ${kit.name}`;
-
-/** Can this kit hold a pin on a turning gear: in a strip locked on the axle, or in a face hole at that radius. */
-export const kitCanCrankGear = (kit: KitDefinition, gearTeeth: readonly number[], radiusHoles = KIT_CRANK_RADIUS_HOLES) => {
-    const onStrip = Math.abs(radiusHoles - Math.round(radiusHoles)) <= GEAR_RADIUS_TOLERANCE_HOLES;
-    if (kit.fixedOnAxle && onStrip && kitLongestStripHoles(kit) > radiusHoles) return true;
-    return gearTeeth.length > 0 && gearTeeth.every(teeth =>
-        (kit.gears?.faceHoleRadii?.[String(teeth)] ?? []).some(radius => Math.abs(radius - radiusHoles) <= GEAR_RADIUS_TOLERANCE_HOLES));
-};
 
 const gearSupport = (kit: KitDefinition): KitMechanismSupport => {
     if (kitGearMatches(kit).some(match => match.designKey)) return { support: 'kit' };

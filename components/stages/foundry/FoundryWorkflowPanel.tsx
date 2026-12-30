@@ -13,11 +13,12 @@ import {
 } from "../../../utils/mechanismTemplates";
 import { createFoundryPlaybackFrame } from "../../../utils/foundryPlayback";
 import { createMechanismFitContext } from "../../../utils/mechanismPreview";
+import { mechanismForSpacing } from "../../../utils/mechanismReference";
 import { FIT_MOTION_FIRST, isBuildableFit, NOTHING_FITS } from "../../../utils/pathTargets";
 import { createDefaultMechanism } from "../../../utils/project";
+import { MechanismDrawing } from "../../ui/MechanismDrawing";
 import { OffPathNote } from "../mechanism/OffPathNote";
 import { StageLeftSummary } from "../stageLayout";
-import { MechanismLinkagePreview } from "./MechanismLinkagePreview";
 import { resolveRenderPerformancePolicy } from "../../../utils/renderPerformancePolicy";
 
 /** A card's picture. Only the card of the current type changes with the mechanism, so only that one is worked out again. */
@@ -50,12 +51,13 @@ const FoundryGalleryPreview = memo(({
   }, []);
   const preview = useMemo(() => {
     const mechanism = {
-      ...(current ?? createDefaultMechanism(type, `foundry-card-${type}`)),
+      ...(current ?? mechanismForSpacing(createDefaultMechanism(type, `foundry-card-${type}`), kit.gridPitchMm)),
       id: `foundry-card-${type}`,
       color,
     };
     const context = createMechanismFitContext(
       mechanism,
+      kit,
       180,
       96,
       previewResolution,
@@ -77,7 +79,7 @@ const FoundryGalleryPreview = memo(({
           ).simulation,
       ),
     };
-  }, [color, current, phase, previewResolution, type]);
+  }, [color, current, kit, phase, previewResolution, type]);
 
   return (
     <svg
@@ -101,29 +103,19 @@ const FoundryGalleryPreview = memo(({
             opacity={index === 0 ? 0.22 : 0.14}
             className="mechanism-choice-ghost"
           >
-            <MechanismLinkagePreview
+            <MechanismDrawing
               mechanism={preview.mechanism}
               simulation={simulation}
               kit={kit}
               testId={`foundry-mini-ghost-${type}-${index}`}
-              compact
             />
           </g>
         ))}
-      <MechanismLinkagePreview
+      <MechanismDrawing
         mechanism={preview.mechanism}
         simulation={preview.simulation}
         kit={kit}
         testId={`foundry-mini-linkage-${type}`}
-        compact
-      />
-      <circle
-        cx={preview.simulation.output.x}
-        cy={preview.simulation.output.y}
-        r="4"
-        fill="#7c3aed"
-        stroke="white"
-        strokeWidth="1.5"
       />
     </svg>
   );

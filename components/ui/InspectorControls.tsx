@@ -31,8 +31,11 @@ export const MiniNumber = ({
   const pointerActiveRef = useRef(false);
   const draftRef = useRef(value);
   const [draft, setDraft] = useState(value);
+  // What somebody is typing. 25 starts with 2, which a field from 5 to 50 would turn into 5, so such a number waits for the rest.
+  const [typed, setTyped] = useState<string>();
 
   useEffect(() => {
+    setTyped((text) => (text !== undefined && Number(text) === value ? text : undefined));
     if (pointerActiveRef.current) return;
     draftRef.current = value;
     setDraft(value);
@@ -47,6 +50,12 @@ export const MiniNumber = ({
     if (!pointerActiveRef.current) return;
     pointerActiveRef.current = false;
     onChange(draftRef.current);
+  };
+
+  const inRange = (next: number) => next >= min && next <= max;
+  const finishTyping = () => {
+    if (typed && !inRange(Number(typed))) onChange(Number(typed));
+    setTyped(undefined);
   };
 
   const readout = `${Number(draft).toFixed(step < 1 ? 2 : 0)}${unit}`;
@@ -81,8 +90,15 @@ export const MiniNumber = ({
         max={max}
         step={step}
         disabled={disabled}
-        value={Number.isFinite(value) ? value : 0}
-        onChange={(e) => onChange(Number(e.target.value))}
+        value={typed ?? (Number.isFinite(value) ? value : 0)}
+        onChange={({ target: { value: text } }) => {
+          setTyped(text);
+          if (text && inRange(Number(text))) onChange(Number(text));
+        }}
+        onBlur={finishTyping}
+        onKeyDown={({ key }) => {
+          if (key === "Enter") finishTyping();
+        }}
       />
     </>
   );

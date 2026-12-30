@@ -5,7 +5,8 @@
 // WCAG 2 contrast ratios. Do not lower a floor to admit a new color.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ACTION_COLORS, DIAGRAM_DRIVER_COLOR, HINGE_COLORS, KIT_BEAM_COLOR, PATH_COLORS, SCENE_BACKGROUND, STARTER_PART_COLORS } from '../utils/sceneColors';
+import { PART_COLORS } from '../utils/mechanismParts';
+import { ACTION_COLORS, HINGE_COLORS, KIT_BEAM_COLOR, PATH_COLORS, SCENE_BACKGROUND, STARTER_PART_COLORS } from '../utils/sceneColors';
 
 type Triple = readonly [number, number, number];
 type Matrix = readonly [Triple, Triple, Triple];
@@ -180,14 +181,11 @@ assert(projectorLuminanceRatio(HINGE_COLORS.core, HINGE_COLORS.ring) >= 3,
   'under projector washout the yellow core keeps 3:1 against the ink ring beside it');
 assert(worstDelta(HINGE_COLORS.core, PATH_COLORS.core) >= 20 && worstDelta(HINGE_COLORS.core, ACTION_COLORS.base) >= 20,
   'Hinge Yellow stays far from Path Violet and the action blue');
-// 2D linkage diagrams draw the driver beside the violet output link (DESIGN.md, 2D linkage diagrams).
-for (const role of ['mechanism-driver', 'mechanism-hole', 'mechanism-slot', 'mechanism-cam']) {
-  const stroke = index.match(new RegExp(`\\.mechanism-choice-sim \\.${role} \\{[^}]*stroke: (#[0-9a-f]{6});`))?.[1];
-  assert.equal(stroke, DIAGRAM_DRIVER_COLOR, `index.html strokes the 2D diagram ${role} in Cobalt, not the chrome action blue`);
-}
-assert.equal(designColor('diagram-driver'), DIAGRAM_DRIVER_COLOR, 'DESIGN.md diagram-driver matches utils/sceneColors.ts');
-assert(worstDelta(DIAGRAM_DRIVER_COLOR, PATH_COLORS.core) >= 5.5,
-  `the 2D diagram driver stays apart from the violet output link under simulated CVD (${worstDelta(DIAGRAM_DRIVER_COLOR, PATH_COLORS.core).toFixed(1)})`);
+// Every drawing of a mechanism, in 3D and flat, has the colors of its parts, and a violet dot in a white ring marks what it moves
+// (DESIGN.md, Fabrication roles).
+for (const [token, kind] of [['material-link', 'strip'], ['material-spacer', 'spacer'], ['material-guide', 'guide'], ['material-cam', 'cam'], ['material-follower', 'follower']] as const)
+  assert.equal(designColor(token), PART_COLORS[kind], `DESIGN.md ${token} is the color of a ${kind}`);
+assert(worstDelta(PART_COLORS.strip, PATH_COLORS.core) >= 18, `the violet dot stays apart from a link (${worstDelta(PART_COLORS.strip, PATH_COLORS.core).toFixed(1)})`);
 
 // The kit layout sheet draws ink holes and hole numbers on the ground beam (DESIGN.md, Kit layout sheet).
 assert(contrast(HINGE_COLORS.ring, KIT_BEAM_COLOR) >= 4.5,

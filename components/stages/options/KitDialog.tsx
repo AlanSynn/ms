@@ -8,7 +8,7 @@ import {
   type KitJointKind,
   type KitLengthUnit,
 } from "../../../utils/kitDefinition";
-import { KIT_GENERIC_JOINT_NAMES } from "../../../utils/kitDesignCheck";
+import { KIT_GENERIC_JOINT_NAMES } from "../../../utils/kitStrips";
 import {
   kitFormFor,
   kitFormMeasurementFix,

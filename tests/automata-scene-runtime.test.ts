@@ -38,18 +38,18 @@ type GoldenHash = string | readonly string[];
 // Recorded from the four-bar of tests/fixtures/fabricationProject.ts, which can be built since the fit counts every hole.
 // The second list leaves out the character, so it changes only with the mechanism, its physics, parts and paths.
 const expectedHashes = new Map<number, GoldenHash>([
-  [0, 'c0e37ff840c70a3f3933b2df25ef571d59e41c3048da2a7f46deeb9c92173290'],
-  [0.37, '1cbe7f7b9ab45125eb128977b50758600e1eeb8a7ff248a70b7a037a9594e406'],
-  [1.2, 'dec349bb3dd591993ac4ea2ea58e71ceeb9842236d1ec13cc1862aec06a68106'],
-  [3.14, 'a38b2bcf687da355f64b36a4a0f2a5f82e30f9f039307c454ff4436f8a88f92a'],
-  [5.9, 'da372d344f3219fd887fc3d5a94ee26328cbe0a9b95b2c4132bd349cd0e17427'],
+  [0, 'a381065c6eab469be94503771bd0e504ce884c4527ad6dfbd46be039f90971bb'],
+  [0.37, 'ba10536088c2c5ed0061bc2f7f4721eb01197a2826425e2ff2c47fc3282a6594'],
+  [1.2, '40ef5043eb00743ea07933805f3b6df5054a5c44434fdae439e337dee66357ae'],
+  [3.14, 'dbcd7fab06715730dfe915a7426562a2629721a3e33d58ef6cd07daf9a176f13'],
+  [5.9, 'd363108928ebb451181da94baab5779e2664d72542bc12b69bc0d9e3eb915b48'],
 ]);
 const expectedMechanismHashes = new Map<number, string>([
-  [0, 'bf7806d06b542d3e0c848b433779097907feb169d437d3c828fb6e3b774948aa'],
-  [0.37, '00dc292cda8f9fa1baf1a9dea78081bba6c06eedff316629a3090979d134a947'],
-  [1.2, '2d9aff61713fe80ad25bd7db3b3d5d994cf46b8fd2159caa27f08a97125da054'],
-  [3.14, '284ccf61e3706c739e5ab6a078b2708d4111dc2de04fccfe44ee46a1f2744f90'],
-  [5.9, '0d7613a272e8fe85b28eaec43784ab67d7b9de4fcf272594a4540bbbdab804be'],
+  [0, '898e7a1bd04e8fc681688dc3a694201c85e2bdc4b71e88ff6f34a7b5c1bf8608'],
+  [0.37, 'd42ca7aada78ad2c616dfdd3e1162b98c12dcb1171cd2ddc0fb19650ac5488c4'],
+  [1.2, 'bc239ad06aaf2c4ed1ff3dcc4050bc0e9d2b6afebb85df08696b6badc8ff9a41'],
+  [3.14, '9a1280bf1dad5289737a08252e842ae14f0d1a9c385f0a422fab25de6061e90c'],
+  [5.9, 'cb73e7f13fe27be6dd0df6e3c680f1ccb2d4651b666efae6811d327fe89db02e'],
 ]);
 const mechanismProjection = (model: AutomataSceneModel) => {
   const { animatedParts: _parts, skeleton: _skeleton, target: _target, targetError: _targetError,
@@ -213,11 +213,6 @@ assert.equal(
   hash(balancedModel.animatedParts),
   hash(highModel.animatedParts),
   'preview density does not change character kinematics',
-);
-assert.equal(
-  hash(balancedModel.mechanismContract),
-  hash(highModel.mechanismContract),
-  'preview density does not change the fabrication scene contract',
 );
 
 console.log('automata scene runtime golden ok');

@@ -84,3 +84,5 @@ jobs:
           tests/browser/first-screen.spec.ts
           tests/browser/design-template-hotfix.spec.ts
           tests/browser/blueprint-recovery.spec.ts
+          tests/browser/mechanism-parts.spec.ts
+          tests/browser/hole-spacing.spec.ts

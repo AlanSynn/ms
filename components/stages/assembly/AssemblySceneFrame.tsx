@@ -1,17 +1,26 @@
 import { useEffect, useRef } from "react";
-import type { AssemblySceneFrame as AssemblySceneFrameModel } from "../../../utils/assemblySceneFrame";
+import type { AssemblySceneFrame as AssemblySceneFrameModel, AssemblySceneVisiblePart } from "../../../utils/assemblySceneFrame";
 import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
-import { fabricationPartDisplayLabel } from "../../../utils/fabricationContract";
 
 const coordText = (coords: string[]) => (coords.length ? coords.join(" · ") : "None");
 const frameBoardText = (frame: AssemblySceneFrameModel) =>
   coordText(
     frame.activeBoardCoords.length
       ? frame.activeBoardCoords
-      : frame.mechanismContract?.boardCoordinate
-        ? [frame.mechanismContract.boardCoordinate]
+      : frame.boardCoordinate
+        ? [frame.boardCoordinate]
         : [],
   );
+
+/** A hole or a joint in the stack is where a part goes, and `Open tabs` is something to do. */
+const isPart = ({ role }: AssemblySceneVisiblePart) => role !== "board" && role !== "fastener-tabs" && !role.endsWith("-hole");
+/** Equal parts that follow each other are one entry with their count. */
+const inGroups = (parts: readonly AssemblySceneVisiblePart[]) => parts.reduce<{ part: AssemblySceneVisiblePart; count: number }[]>((groups, part) => {
+  const last = groups.at(-1);
+  if (last && last.part.label === part.label && last.part.role === part.role) last.count += 1;
+  else groups.push({ part, count: 1 });
+  return groups;
+}, []);
 
 /** The fill is as wide as its track and slides in: a move then needs no new layout of the page. */
 const fillPlace = (progress: number) => `translateX(${(progress - 1) * 100}%)`;
@@ -70,10 +79,6 @@ export const AssemblySceneFrame = ({
     data-active-board-coords={frame.activeBoardCoords.join(",")}
     data-floating-reference-coords={frame.floatingReferenceCoords.join(",")}
     data-active-part-ids={frame.activePartIds.join(",")}
-    data-mechanism-scene-contract-version={frame.mechanismContract?.version ?? ""}
-    data-mechanism-scene-contract-mechanism-id={frame.mechanismContract?.mechanismId ?? ""}
-    data-mechanism-scene-contract-stack-source={frame.mechanismContract?.stackSource ?? ""}
-    data-mechanism-scene-contract-layer-count={frame.mechanismContract?.layers.length ?? 0}
     aria-label="Assembly scene step"
   >
     <div className="assembly-scene-frame-head">
@@ -93,7 +98,6 @@ export const AssemblySceneFrame = ({
       <strong
         className="assembly-scene-sensemaking"
         data-testid="assembly-scene-sensemaking"
-        data-sensemaking-evidence={frame.mechanismContract ? "fabrication stack drives the Three build scene" : "character parts use the same Three build scene"}
       >
         {frame.kind === "mechanism" ? "Mechanism stack"
           : frame.phase === "cut-object" || frame.phase === "place-object" ? "Object placement"
@@ -101,13 +105,12 @@ export const AssemblySceneFrame = ({
       </strong>
       {frame.boardMode !== "hidden" && <span data-testid="assembly-active-board-coords">Board: {frameBoardText(frame)}</span>}
       {frame.floatingReferenceCoords.length > 0 && <span data-testid="assembly-floating-references">Refs: {coordText(frame.floatingReferenceCoords)}</span>}
-      <span>Parts: {frame.visibleParts.length}</span>
+      <span>Parts: {frame.visibleParts.filter(isPart).reduce((sum, { quantity = 1 }) => sum + quantity, 0)}</span>
     </div>
     <div className="assembly-scene-part-list" data-testid="assembly-scene-part-list">
-      {frame.visibleParts.map((part) => (
+      {inGroups(frame.visibleParts).map(({ part, count }) => (
         <span key={part.id} data-active={part.active ? "true" : "false"} data-part-role={part.role} data-part-code={part.label}>
-          {/* A board hole such as G3 or L4 reads like the code of a gear or a link. */}
-          {part.role === "board" ? part.label : fabricationPartDisplayLabel(part.label)}
+          {count > 1 ? `${count} × ${part.label}` : part.label}
         </span>
       ))}
     </div>

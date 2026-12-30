@@ -714,8 +714,12 @@
       .stage-right-inspector .foundry-opacity-panel { position: static; width: 100%; border-radius: var(--ms-radius-md); background: var(--ms-bg-soft); border-color: transparent; box-shadow: none; }
       .compact-fabrication-stack { display: grid; gap: .3rem; border: 1px solid var(--ms-line); border-radius: var(--ms-radius-md); background: var(--ms-bg); color: var(--ms-text-soft); padding: .6rem .75rem; font-size: var(--ms-text-sm); font-weight: 500; }
       .compact-fabrication-stack strong { color: var(--ms-text-soft); font-size: var(--ms-text-sm); font-weight: 700; letter-spacing: 0; text-transform: none; }
-      /* The stack wraps rather than ending in an ellipsis, so keyboard and touch users see all of it. */
-      .compact-fabrication-stack span { overflow-wrap: anywhere; }
+      /* A long name of a kit's part wraps rather than ending in an ellipsis, so keyboard and touch users see all of it. */
+      .mechanism-stack, .mechanism-stack dl { display: grid; gap: .1rem .75rem; margin: 0; }
+      .mechanism-stack { color: var(--ms-text); font-size: var(--ms-text-sm); font-weight: 500; overflow-wrap: anywhere; }
+      .mechanism-stack dl { grid-template-columns: auto minmax(0, 1fr); }
+      .mechanism-stack dt { color: var(--ms-text-soft); }
+      .mechanism-stack dd { margin: 0; }
       .foundry-motion-warning { left: 50%; bottom: 4.5rem; transform: translateX(-50%); width: min(31rem, calc(100% - 2rem)); margin: 0; background: var(--ms-warn-soft); color: var(--ms-warn); border-color: var(--ms-warn-line); pointer-events: none; }
       .foundry-playback-hud { left: 50%; bottom: .75rem; transform: translateX(-50%); display: flex; flex-wrap: nowrap; align-items: center; gap: .5rem; width: min(30rem, calc(100% - 2rem)); border-radius: var(--ms-radius-lg); padding: .375rem .5rem; }
       .foundry-playback-hud button { min-height: 2rem; padding: .3rem .7rem; font-size: var(--ms-text-sm); }
@@ -774,33 +778,6 @@
       .foundry-camera-chip { color: var(--ms-accent-strong); border-color: var(--ms-accent-line); background: var(--ms-accent-soft); }
       .foundry-preview-label { fill: var(--ms-text); }
       .foundry-exploded-guide, .foundry-z-layer-labels { filter: drop-shadow(0 2px 6px rgba(27,35,47,.12)); }
-      .foundry-preview .mechanism-frame, .mechanism-choice-sim .mechanism-frame { stroke: var(--ms-muted); }
-      .foundry-preview .mechanism-driver, .mechanism-choice-sim .mechanism-driver { stroke: #225ebf; }
-      .foundry-preview .mechanism-link, .mechanism-choice-sim .mechanism-link { stroke: #10b981; }
-      .foundry-preview .mechanism-output, .mechanism-choice-sim .mechanism-output { stroke: var(--ms-path); }
-      .foundry-preview .mechanism-thickness, .mechanism-choice-sim .mechanism-thickness { fill: #8b5a2b; stroke: #6f3f1c; stroke-width: 1.8; opacity: .82; }
-      .foundry-preview .mechanism-face, .mechanism-choice-sim .mechanism-face,
-      .foundry-preview .mechanism-gear-teeth, .mechanism-choice-sim .mechanism-gear-teeth,
-      .foundry-preview .mechanism-rack-teeth, .mechanism-choice-sim .mechanism-rack-teeth,
-      .foundry-preview .mechanism-cam-profile, .mechanism-choice-sim .mechanism-cam-profile { fill: #e7c48a; stroke: #6f3f1c; stroke-width: 2; }
-      .foundry-preview .mechanism-driver .mechanism-face, .mechanism-choice-sim .mechanism-driver .mechanism-face,
-      .foundry-preview .mechanism-driver .mechanism-gear-teeth, .mechanism-choice-sim .mechanism-driver .mechanism-gear-teeth { fill: #d8b077; }
-      .foundry-preview .mechanism-link .mechanism-face, .mechanism-choice-sim .mechanism-link .mechanism-face,
-      .foundry-preview .mechanism-link .mechanism-gear-teeth, .mechanism-choice-sim .mechanism-link .mechanism-gear-teeth { fill: #e7c48a; }
-      .foundry-preview .mechanism-rack-teeth, .mechanism-choice-sim .mechanism-rack-teeth { fill: none; stroke: #8b5a2b; stroke-width: 1.8; }
-      .foundry-preview .mechanism-end-stop, .mechanism-choice-sim .mechanism-end-stop { fill: var(--ms-muted); stroke: #334155; stroke-width: 1.2; }
-      .foundry-preview .mechanism-output .mechanism-face, .mechanism-choice-sim .mechanism-output .mechanism-face { fill: #e7c48a; }
-      .foundry-preview .mechanism-frame .mechanism-face, .mechanism-choice-sim .mechanism-frame .mechanism-face { fill: #d8b077; }
-      .foundry-preview .mechanism-cam-profile, .mechanism-choice-sim .mechanism-cam-profile { fill: #e7c48a; stroke: #f97316; }
-      .foundry-preview .mechanism-guide-bg, .mechanism-choice-sim .mechanism-guide-bg { stroke: rgba(95,103,113,.16); stroke-width: 16; }
-      .mechanism-choice-sim .mechanism-guide-bg { stroke-width: 8; }
-      .foundry-preview .mechanism-hole, .mechanism-choice-sim .mechanism-hole { fill: #fff; stroke: #225ebf; stroke-width: 1.2; }
-      .foundry-preview .mechanism-slot, .mechanism-choice-sim .mechanism-slot { fill: rgba(255,255,255,.9); stroke: #225ebf; stroke-width: 1; }
-      .foundry-preview .mechanism-pin, .mechanism-choice-sim .mechanism-pin { fill: #fff; stroke: var(--ms-text-soft); stroke-width: 2.5; }
-      .foundry-preview .mechanism-effector, .mechanism-choice-sim .mechanism-effector { fill: var(--ms-path); stroke: #fff; stroke-width: 3; }
-      .foundry-preview .mechanism-gear, .foundry-preview .mechanism-cam, .mechanism-choice-sim .mechanism-gear, .mechanism-choice-sim .mechanism-cam { stroke: #225ebf; fill: rgba(34,94,191,.08); }
-      .foundry-preview .mechanism-gear.secondary, .mechanism-choice-sim .mechanism-gear.secondary { stroke: #10b981; fill: rgba(16,185,129,.08); }
-      .foundry-preview .mechanism-gear.carrier, .mechanism-choice-sim .mechanism-gear.carrier { stroke: rgba(95,103,113,.42); fill: none; stroke-dasharray: 7 6; }
       .physics-vector line { vector-effect: non-scaling-stroke; filter: drop-shadow(0 2px 4px rgba(27,35,47,.18)); }
       .physics-vector text { paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; font-size: 12px; font-weight: 700; }
       .physics-force text { fill: var(--ms-danger); }
@@ -935,11 +912,9 @@
       .blueprint-board-hole { fill: #fff; stroke: var(--ms-line-control); stroke-width: .45; }
       .blueprint-character-outline { fill: var(--ms-kraft); fill-opacity: .14; stroke: var(--ms-kraft-deep); stroke-width: 1.1; stroke-dasharray: 4 3; }
       .blueprint-motion-line { fill: none; stroke: var(--ms-path); stroke-width: 1.8; stroke-dasharray: 5 3; }
-      .blueprint-physical-outline { fill: #fff; stroke: var(--ms-text); stroke-width: 1.15; vector-effect: non-scaling-stroke; }
+      .blueprint-part { fill: #fff; stroke: var(--ms-text); stroke-width: 1.15; vector-effect: non-scaling-stroke; }
       .blueprint-gear { fill: var(--ms-accent-soft); }
       .blueprint-cam { fill: var(--ms-kraft-soft); }
-      .blueprint-rack { fill: var(--ms-bg-strong); }
-      .blueprint-part-hole { fill: #fff; stroke: var(--ms-text); stroke-width: .8; vector-effect: non-scaling-stroke; }
       .blueprint-pivot-hole { fill: #fff; stroke: var(--ms-accent); stroke-width: 1; vector-effect: non-scaling-stroke; }
       .blueprint-point-label { fill: var(--ms-text); font-size: var(--blueprint-label, 7px); font-weight: 800; paint-order: stroke; stroke: #fff; stroke-width: .286em; }
       .blueprint-preview-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 9px 12px; border-top: 1px solid var(--ms-line); }

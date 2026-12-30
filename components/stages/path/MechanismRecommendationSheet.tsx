@@ -10,6 +10,7 @@ import { mechanismWithGeneratedPath, uid } from "../../../utils/project";
 import type { MechanismRecommendation } from "../../../utils/mechanismRecommendations";
 import { MECHANISM_TEMPLATE_LIBRARY } from "../../../utils/mechanismTemplates";
 import { ContextHelp } from "../../ui/ContextHelp";
+import { MechanismDrawing } from "../../ui/MechanismDrawing";
 import { createMechanismRecommendationJobInput } from "../../../runtime/recommendations/mechanismRecommendationJobInput";
 import type { MechanismRecommendationWorkerClient } from "../../../runtime/recommendations/mechanismRecommendationWorkerClient";
 import {
@@ -17,11 +18,9 @@ import {
   fitMechanismSimulationWithContext,
   pointsToSvgPath,
 } from "../../../utils/mechanismPreview";
-import { MechanismLinkagePreview } from "../foundry/MechanismLinkagePreview";
 import { resolveRenderPerformancePolicy } from "../../../utils/renderPerformancePolicy";
 import { sampleIndexedValues } from "../../../utils/interactiveSampling";
 import { NO_CONNECTION } from "../../../runtime/siteAnswers";
-import { RecommendationMechanismSketch } from "./RecommendationMechanismSketch";
 
 type MechanismRecommendationSheetProps = {
   isOpen: boolean;
@@ -60,6 +59,7 @@ const RecommendationFitPreview = ({
     () =>
       createMechanismFitContext(
         option.mechanism,
+        project.settings.physicalKit,
         220,
         136,
         previewTraceSamples,
@@ -69,6 +69,7 @@ const RecommendationFitPreview = ({
       option.mechanism,
       previewTraceSamples,
       previewPathPoints,
+      project.settings.physicalKit,
     ],
   );
   const current = useMemo(
@@ -130,39 +131,21 @@ const RecommendationFitPreview = ({
             opacity={index === 0 ? 0.2 : 0.13}
             className="mechanism-choice-ghost"
           >
-            <MechanismLinkagePreview
+            <MechanismDrawing
               mechanism={option.mechanism}
               simulation={simulation}
               kit={project.settings.physicalKit}
               testId={`recommendation-ghost-${option.type}-${index}`}
-              compact
             />
           </g>
         ))}
-        {showGhostFrames ? (
-          <MechanismLinkagePreview
-            mechanism={option.mechanism}
-            simulation={current}
-            kit={project.settings.physicalKit}
-            testId={`recommendation-linkage-${option.type}`}
-            compact
-          />
-        ) : (
-          <RecommendationMechanismSketch
-            mechanism={option.mechanism}
-            simulation={current}
-            testId={`recommendation-linkage-${option.type}`}
-          />
-        )}
+        <MechanismDrawing
+          mechanism={option.mechanism}
+          simulation={current}
+          kit={project.settings.physicalKit}
+          testId={`recommendation-linkage-${option.type}`}
+        />
       </g>
-      <circle
-        cx={current.output.x}
-        cy={current.output.y}
-        r="4"
-        fill="#7c3aed"
-        stroke="white"
-        strokeWidth="1.5"
-      />
       {/* Last and with a white edge: a large mechanism reaches under it. */}
       <text x="10" y="18" fill="#5f6771" stroke="white" strokeWidth="3" paintOrder="stroke" fontSize="10" fontWeight="700">
         {project.settings.physicalKit.boardCells}×

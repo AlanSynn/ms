@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState } from 'react';
-import type { BodyPartLayer, SceneObject } from '../../../types';
-import type { BuildPlanCharacterPartV1, BuildPlanCharacterV1, BuildPlanObjectPartV1 } from '../../../utils/buildPlan';
+import type { BodyPartLayer, ProjectState, SceneObject } from '../../../types';
+import type { BuildPlanCharacterPartV1, BuildPlanObjectPartV1, BuildPlanV1 } from '../../../utils/buildPlan';
+import { printedPinHoles } from '../../../utils/buildPlanCharacter';
 import { artworkForOwner, sceneToOwnerLocal } from '../../../utils/artwork';
 import { partOutlineBounds } from '../../../utils/partGeometry';
 import { SCENE_PX_PER_MM } from '../../../utils/coordinates';
@@ -8,19 +9,19 @@ import { ahead } from '../../../runtime/onDemand';
 
 const artworkRaster = ahead(() => import('../../../runtime/artwork/artworkRaster'));
 
-export const BlueprintPieceArtwork = ({ piece, owner, character, holeDiameterMm }: {
+const BlueprintPieceArtwork = ({ piece, owner, buildPlan, holeDiameterMm }: {
     piece: BuildPlanCharacterPartV1 | BuildPlanObjectPartV1;
     owner: BodyPartLayer | SceneObject;
-    character: BuildPlanCharacterV1;
+    buildPlan: BuildPlanV1;
     holeDiameterMm: number;
 }) => {
     const localOutline = useMemo(() => piece.outline.map(point => sceneToOwnerLocal(point, piece.localToScene)), [piece]);
     const bounds = useMemo(() => partOutlineBounds(localOutline), [localOutline]);
     const holes = useMemo(() => piece.artwork.ownerKind === 'part'
-        ? [...character.fixedPins, ...character.freePivots].filter(pin => pin.partIds.includes(owner.id)).map(pin => ({
-            center: sceneToOwnerLocal(pin.scene, piece.localToScene),
+        ? printedPinHoles(buildPlan, owner.id).map(hole => ({
+            center: sceneToOwnerLocal(hole, piece.localToScene),
             radius: holeDiameterMm * SCENE_PX_PER_MM / (2 * Math.abs(piece.localToScene.scale)),
-        })) : [], [character, owner.id, piece, holeDiameterMm]);
+        })) : [], [buildPlan, owner.id, piece, holeDiameterMm]);
     const { sourceImage, operations } = useMemo(() => artworkForOwner(owner), [owner]);
     // Without paint the browser shows the original picture by itself, at any size. Only paint has to be composed.
     const original = operations.length === 0 && owner.textureUrl?.startsWith('data:image/') ? sourceImage : undefined;
@@ -72,3 +73,13 @@ export const BlueprintPieceArtwork = ({ piece, owner, character, holeDiameterMm 
         {current?.failed && <text x={bounds.minX} y={-bounds.minY + 8} fontSize={6} fill="#b91c1c">Reload artwork</text>}
     </g>;
 };
+
+/** Every piece of a build with its paint, where it lies on the board, in millimetres of the design. */
+export const BlueprintPieces = ({ buildPlan, project, holeDiameterMm }: {
+    buildPlan: BuildPlanV1;
+    project: ProjectState;
+    holeDiameterMm: number;
+}) => [
+    ...buildPlan.character.parts.map(piece => ({ piece, owner: project.parts[piece.sourcePartId] })),
+    ...buildPlan.objects.parts.map(piece => ({ piece, owner: project.sceneObjects[piece.sourceSceneObjectId] })),
+].map(({ piece, owner }) => owner && <BlueprintPieceArtwork key={piece.ref} piece={piece} owner={owner} buildPlan={buildPlan} holeDiameterMm={holeDiameterMm} />);

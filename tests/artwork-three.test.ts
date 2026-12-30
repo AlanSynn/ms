@@ -7,7 +7,7 @@ import { characterFabricationHoles } from '../utils/characterFabricationHoles';
 import { buildCharacterBuildSectionV1 } from '../utils/buildPlanCharacter';
 import { SCENE_PX_PER_MM } from '../utils/coordinates';
 import { resolveRenderPerformancePolicy } from '../utils/renderPerformancePolicy';
-import { disposeFoundryThreeObject } from '../components/stages/foundry/foundryThreePrimitives';
+import { disposeFoundryThreeObject } from '../components/stages/foundry/foundryThreeParts';
 import { disposePuppetObjectGraph } from '../runtime/render/puppetSceneDisposal';
 import {
   createPartArtMaterial, disposePartArtMaterial, isInitialSceneMaterialResourcePending,

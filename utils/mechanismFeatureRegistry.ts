@@ -1,12 +1,9 @@
 import type { JointState, MechanismConfig, MechanismOutputPort, MechanismType, PhysicalKitSettings } from '../types';
-import type { FabricationRenderPlan } from './fabricationRenderPlan';
-import type { FabricationStackLayer } from './fabricationStackModel';
-import { fabricationRenderPlanForMechanism } from './fabricationRenderPlan';
-import { fabricationStackForMechanism } from './fabricationStackModel';
 import { sampleFeasibleRange } from './fabricationReadiness';
 import { calculateLinkage } from './kinematics';
 import { ALL_MECHANISM_TYPES, MECHANISM_TEMPLATE_LIBRARY } from './mechanismTemplates';
-import { createDefaultMechanism, mechanismRequiredParts } from './project';
+import { referenceSupportWarning } from './mechanismReference';
+import { createDefaultMechanism } from './project';
 import { mechanismOutputPortsForType } from './mechanismBindings';
 
 export type MechanismFeatureRole = 'driver' | 'linkage' | 'linear-guide' | 'gear-train' | 'cam-follower' | 'compound';
@@ -29,7 +26,6 @@ export type MechanismInteractionPolicy = {
 export type MechanismProjectionHint = {
     role: MechanismProjectionRole;
     source: 'mechanism-feature-registry';
-    zStackUsesFabricationPlan: true;
 };
 
 export type MechanismPhysicsHint = {
@@ -47,12 +43,9 @@ export interface MechanismFeatureContract {
     constraint: string;
     authorable: boolean;
     defaults: (id?: string) => MechanismConfig;
-    requiredParts: (mechanism: MechanismConfig) => Array<{ name: string; quantity: number }>;
     outputPorts: (mechanism: MechanismConfig) => readonly MechanismOutputPort[];
     sampleKinematics: (mechanism: MechanismConfig, angleRad: number) => JointState;
     sampleFeasibleRange: typeof sampleFeasibleRange;
-    fabricationStack: (mechanism: MechanismConfig) => FabricationStackLayer[];
-    fabricationPlan: (mechanism: MechanismConfig) => FabricationRenderPlan;
     interactionPolicy: (mechanism: MechanismConfig) => MechanismInteractionPolicy;
     projectionHints: (mechanism: MechanismConfig) => MechanismProjectionHint[];
     physicsHints: (mechanism: MechanismConfig) => MechanismPhysicsHint[];
@@ -151,9 +144,8 @@ const validateFeature = (type: MechanismType, mechanism: MechanismConfig, physic
         return issues;
     }
 
-    fabricationRenderPlanForMechanism(mechanism).validationErrors.forEach(message => {
-        issues.push({ severity: 'error', message });
-    });
+    const unsupported = referenceSupportWarning(type);
+    if (unsupported) issues.push({ severity: 'error', message: unsupported });
 
     const range = sampleFeasibleRange(mechanism, physicalKit, 24);
     if (range.warning) issues.push({ severity: 'warning', message: range.warning });
@@ -167,12 +159,9 @@ const buildFeature = (type: MechanismType): MechanismFeatureContract => {
         type,
         ...metadata,
         defaults: (id = `${type}-default`) => createDefaultMechanism(type, id),
-        requiredParts: mechanismRequiredParts,
         outputPorts: () => mechanismOutputPortsForType(type),
         sampleKinematics: calculateLinkage,
         sampleFeasibleRange,
-        fabricationStack: fabricationStackForMechanism,
-        fabricationPlan: fabricationRenderPlanForMechanism,
         interactionPolicy: () => ({
             role: roleForType(type),
             editableParameters: editableParametersForType(type),
@@ -181,8 +170,7 @@ const buildFeature = (type: MechanismType): MechanismFeatureContract => {
         }),
         projectionHints: () => [{
             role: projectionRoleForType(type),
-            source: 'mechanism-feature-registry',
-            zStackUsesFabricationPlan: true
+            source: 'mechanism-feature-registry'
         }],
         physicsHints: () => [{
             role: roleForType(type),

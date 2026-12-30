@@ -116,6 +116,7 @@ export interface MechanismConfig {
         gridPitchMm?: number;
         sceneAnchor?: Point;
         targetPathId?: string;
+        /** Only older files have this list. The parts come from `mechanismParts`. */
         requiredParts?: FabricationPartRequirement[];
         warnings?: string[];
         pathFit?: MechanismPathFitMetadata;
@@ -154,12 +155,6 @@ export interface FoundryExportPackage {
     targetAnchorJointId?: string;
     warnings: string[];
     source: 'mechanism-foundry';
-}
-
-export interface GlobalConfig {
-    speed: number;
-    rotation: number;
-    mechanisms: MechanismConfig[];
 }
 
 export interface JointState {
@@ -270,7 +265,7 @@ export interface PhysicalKitSettings {
     exportMode: 'custom-parts' | 'prefab-board' | 'both';
     defaultExportFormat: 'svg' | 'json' | 'both';
     cutSheetFileType: 'pdf' | 'svg';
-    /** The outside kit this project is built with, copied in; absent means MotionCraft parts. */
+    /** The outside kit this project is built with, copied in; absent means the MotionCraft kit. */
     buildKit?: KitDefinition;
     /** How wide the strips of `buildKit` are, in the kit's millimetres, when a teacher measured them. Earlier versions refuse a kit with a field that they do not know, so it lies beside the kit. */
     stripWidthMm?: number;
@@ -304,14 +299,12 @@ export interface ProcessingStatus {
     error?: string;
 }
 
+/** One line of a parts list. */
 export interface FabricationPartRequirement {
     name: string;
     quantity: number;
-    label?: string;
-    count?: number;
-    part?: string;
-    category?: string;
-    key?: string;
+    /** The ids of these parts in `mechanismParts`. A small part that comes with another one has none. */
+    partIds?: string[];
 }
 
 export interface AssemblyStepStackItem {
@@ -319,6 +312,8 @@ export interface AssemblyStepStackItem {
     label: string;
     role: string;
     part?: string;
+    /** The part in `mechanismParts`. Recipes of earlier versions do not name it. */
+    partId?: string;
 }
 
 export interface FabricationRecipe {
@@ -347,9 +342,7 @@ export interface FabricationRecipe {
     board: { col: number; row: number; xMm: number; yMm: number; valid?: boolean };
     sceneAnchor: Point;
     offsetFromBoardMm: Point;
-    camProfileSamples?: number[];
     requiredParts: FabricationPartRequirement[];
-    steps: string[];
     assemblySteps: Array<{
         index: number;
         label: string;
@@ -375,7 +368,6 @@ export interface FabricationPackage {
     projectName: string;
     sceneSnapshot: Pick<ProjectState, 'metadata' | 'parts' | 'partOrder' | 'sceneObjects' | 'sceneObjectOrder' | 'skeleton' | 'paths' | 'mechanisms' | 'settings'>;
     recipes: FabricationRecipe[];
-    cutList: Array<{ name: string; quantity: number }>;
     warnings: string[];
     validationIssues: FabricationIssue[];
     svg: string;
@@ -383,7 +375,6 @@ export interface FabricationPackage {
     customPartsSvg: string;
     customPartsPdf: string;
     customPartsStl: string;
-    assemblyGuideHtml: string;
     assemblyGuidePdf: string;
     blueprintPdf?: string;
     buildPacketPdf?: string;

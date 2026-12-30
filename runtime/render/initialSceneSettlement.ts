@@ -82,50 +82,14 @@ export const createSceneSettlement = ({
 };
 
 export type FoundryInitialTopologySettlementStep = {
-  readonly visibleLayerCount: number;
-  readonly visiblePinStackCount: number;
+  readonly visiblePartCount: number;
   readonly complete: boolean;
 };
 
-/**
- * Grow one exact Foundry topology slice per submitted frame. Each step is a
- * prefix of the canonical render plan, so the last step is byte-for-byte the
- * same geometry path as an ordinary retained-scene render.
- */
-export const foundryInitialTopologySettlementSteps = (
-  layerCount: number,
-  pinStackCount: number,
-): readonly FoundryInitialTopologySettlementStep[] => {
-  const layers = Math.max(0, Math.floor(layerCount));
-  const pins = Math.max(0, Math.floor(pinStackCount));
-  const steps: FoundryInitialTopologySettlementStep[] = [];
-
-  for (let visibleLayerCount = 1; visibleLayerCount <= layers; visibleLayerCount += 1) {
-    steps.push({
-      visibleLayerCount,
-      visiblePinStackCount: 0,
-      complete: false,
-    });
-  }
-  for (let visiblePinStackCount = 1; visiblePinStackCount <= pins; visiblePinStackCount += 1) {
-    steps.push({
-      visibleLayerCount: layers,
-      visiblePinStackCount,
-      complete: false,
-    });
-  }
-  if (steps.length === 0) {
-    steps.push({
-      visibleLayerCount: 0,
-      visiblePinStackCount: 0,
-      complete: true,
-    });
-  } else {
-    const last = steps[steps.length - 1];
-    steps[steps.length - 1] = { ...last, complete: true };
-  }
-  return steps;
-};
+/** One part more at every step, so that a slow computer never works on the whole mechanism at once. */
+export const foundryInitialTopologySettlementSteps = (partCount: number): readonly FoundryInitialTopologySettlementStep[] =>
+  Array.from({ length: Math.max(1, partCount) }, (_, index) =>
+    ({ visiblePartCount: Math.min(partCount, index + 1), complete: index + 1 >= partCount }));
 
 export type KeyedInitialTopologySettlementResult =
   | "started"

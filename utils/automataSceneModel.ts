@@ -9,7 +9,6 @@ import type {
 } from '../types';
 import { mechanismFeature, type MechanismFeatureIssue } from './mechanismFeatureRegistry';
 import { normalizeGearMeshMechanism } from './mechanismReference';
-import { buildMechanismSceneContract, type MechanismSceneContract } from './mechanismSceneContract';
 import {
     createFoundryMechanismPreviewRuntime,
     sampleFoundryMechanismPreviewRuntime,
@@ -31,7 +30,6 @@ export type AutomataSceneModel = {
     mechanism?: MechanismConfig;
     mechanisms: MechanismConfig[];
     foundryPreview?: FoundryMechanismPreviewModel;
-    mechanismContract?: MechanismSceneContract;
     animatedParts: Record<string, BodyPartLayer>;
     animatedSceneObjects: Record<string, SceneObject>;
     skeleton: StandardSkeleton | null;
@@ -77,7 +75,6 @@ export type AutomataSceneRuntime = {
     mechanism?: MechanismConfig;
     mechanisms: MechanismConfig[];
     foundryPreview?: FoundryMechanismPreviewRuntime;
-    mechanismContract?: MechanismSceneContract;
     userPath?: ProjectMotionPath;
     mechanismPath?: ProjectMotionPath;
     featureLabel?: string;
@@ -131,7 +128,6 @@ export const createAutomataSceneRuntime = (
             renderPolicy.interactiveDetail.mechanismTraceSamples,
             'scene'
         ),
-        mechanismContract: buildMechanismSceneContract(normalizedMechanism, project.settings.physicalKit),
         userPath,
         mechanismPath: generatedPathForMechanism(normalizedMechanism),
         featureLabel: feature.label,
@@ -176,7 +172,6 @@ export const sampleAutomataSceneRuntime = (
         mechanism,
         mechanisms,
         foundryPreview,
-        mechanismContract,
         userPath,
         mechanismPath,
         featureLabel,
@@ -214,7 +209,6 @@ export const sampleAutomataSceneRuntime = (
         mechanism,
         mechanisms,
         foundryPreview: preview,
-        mechanismContract,
         animatedParts: fullMotionPreview.parts,
         animatedSceneObjects: fullMotionPreview.sceneObjects ?? {},
         skeleton: fullMotionPreview.skeleton ?? project.skeleton,

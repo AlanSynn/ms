@@ -9,9 +9,15 @@ cannot disagree:
   not in it. Views, physics and exports only read it. It changes through commands that Undo can take back.
 - **Computing lives in `utils/`,** in plain functions without React. A component shows and asks, and has no rule of its
   own about mechanisms, sizes or fabrication.
-- **Foundry, Design, Blueprint and Assembly share** the sizes (`utils/fabricationContract.ts`), the layers
-  (`utils/fabricationStackModel.ts`) and the motion (`utils/kinematics.ts`). The kinematics decide how a mechanism moves.
-  The physics engine only checks contact, and it is fetched when someone presses Push. Foundry works on a copy of the
+- **Every drawing, list, step and file takes a mechanism's parts from one list,** `mechanismParts` (`utils/mechanismParts.ts`).
+  It has every link, gear, spacer and pin with its outline, its holes, its place in the stack, its name and its color, for
+  the MotionCraft kit and for any other. `components/ui/MechanismDrawing.tsx` draws the list flat,
+  `components/stages/foundry/foundryThreeParts.ts` in 3D, and `utils/partsOnBoard.ts` lays it out for paper and files. A new
+  view has no size, count or color of its own: it sets one scale for the whole picture, and joins `tests/part-sizes.test.ts`
+  in the same pull request. `tests/real-part-shapes.test.ts` holds the list against the sheet that the MotionCraft kit is cut
+  from (`fabrication/complete-kit-cut-sheet.svg`) and against real LEGO parts.
+- **Foundry, Design, Blueprint and Assembly also share the motion** (`utils/kinematics.ts`), which decides how a mechanism
+  moves. The physics engine only checks contact, and it is fetched when someone presses Push. Foundry works on a copy of the
   project's mechanism, and the two never show different sizes: that would be a wrong cut sheet.
 - **A fit is always something that can be built.** `utils/fourBarShapes.ts` lists the four-bars that printed links or a
   kit's strips make, and `utils/fourBarPathFit.ts` lays them on the path. A new rule about building goes into that list or
@@ -60,10 +66,10 @@ cannot disagree:
 | a mechanism | see below |
 
 **A mechanism** starts with its name in `MechanismType` in `types.ts`. The compiler then points to the tables that need
-it: words, recipe, outputs, classroom examples and the count of its parts. It does not find the rest. About 28 more files
-for motion, sizes, physics and drawing branch on the type by hand, and `rg -l gear_linkage` lists them. Students see it
-once it is in `ENABLED_MECHANISM_TYPES` in `utils/mechanismTemplates.ts`; a type that is not there still opens in old
-projects.
+it: words, recipe, outputs and classroom examples. It does not find the rest: its parts, which are `rowsOf` in
+`utils/mechanismParts.ts`, and about 15 more files for motion, sizes, steps and physics that branch on the type by hand.
+`rg -l gear_linkage` lists them. Students see it once it is in `ENABLED_MECHANISM_TYPES` in `utils/mechanismTemplates.ts`;
+a type that is not there still opens in old projects.
 
 ## Keeping it easy to change
 
@@ -84,7 +90,7 @@ projects.
 Hard to change today, so take a piece out whenever you work there:
 
 - the branches on the mechanism type;
-- `components/stages/foundry/ThreeFoundryPreview.tsx` (2,270 lines), `utils/project.ts` (2,260),
-  `components/ThreePuppetPreview.tsx` (2,190), `components/stages/foundry/MechanismFoundry.tsx` (1,420) and
+- `components/stages/foundry/ThreeFoundryPreview.tsx` (2,130 lines), `utils/project.ts` (2,330),
+  `components/ThreePuppetPreview.tsx` (2,190), `components/stages/foundry/MechanismFoundry.tsx` (1,390) and
   `tests/project-contract.test.ts`;
 - `tests/browser/workflow.spec.ts`, where one test walks through many steps.
