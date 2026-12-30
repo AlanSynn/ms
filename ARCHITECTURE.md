@@ -52,6 +52,7 @@ cannot disagree:
 |---|---|
 | a guide | `CLASSROOM_LESSONS` in `utils/project.ts` and its picture in `EXAMPLE_IMAGES` in `landing/content.ts`. The home page, the lesson link and the teacher page follow |
 | a question set | `CLASSROOM_ASSESSMENT_BUNDLES` in `utils/classroomContent.ts` |
+| a ready lesson | `READY_LESSONS` in `landing/lessons/lessons.ts`, and its pages beside it. The home page, the teacher page, the lesson's page and its short address follow (`docs/lessons.md`) |
 | a kit | `utils/kitCatalog.ts`; `docs/kit-pilot.md` says when it counts as tested |
 | a command, menu entry or shortcut | `utils/appCommands.ts` and `utils/appCommandHandlers.ts`. `utils/featureDestinations.ts` makes it findable |
 | help | `utils/contextHelp.ts` |

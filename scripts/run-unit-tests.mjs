@@ -58,6 +58,7 @@ const UNIT_TEST_FILES = [
   'kit-teacher.test.ts',
   'landing-page.test.ts',
   'later-files.test.ts',
+  'lessons.test.ts',
   'mechanism-bindings.test.ts',
   'mechanism-export.test.ts',
   'mechanism-fit-worker.test.ts',
