@@ -114,7 +114,7 @@ export const motionCraftKitDefinition = (
         version: KIT_VERSION,
         id: MOTIONCRAFT_KIT_ID,
         revision: 1,
-        name: 'MotionCraft parts',
+        name: 'MotionCraft kit',
         holes: { made: 'ready', pitchMm, strips: FABRICATION_LINKAGE_LENGTH_CELLS.map(cells => cells + 1) },
         joint: { kind: 'fastener', widthMm: FABRICATION_HOLE_DIAMETER_MM, partsPerPin: 4 },
         fixedOnAxle: false,

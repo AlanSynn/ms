@@ -29,13 +29,13 @@ A measured strip width lies beside the kit and not in it, because an earlier ver
 
 ## Saving
 
-`set_build_kit` (undoable) puts a copy of the kit in `settings.physicalKit.buildKit`, and the width of its strips beside it where somebody measured them. Another kit or MotionCraft parts takes that width away, and an earlier version opens the file without it. A kit project stores version 3 wherever it is kept (file, autosave, earlier versions, class saves), so apps from before kits refuse it instead of dropping the kit; a project without a kit stays version 2 and byte-identical. A file whose kit does not parse is refused.
+`set_build_kit` (undoable) puts a copy of the kit in `settings.physicalKit.buildKit`, and the width of its strips beside it where somebody measured them. Another kit or the MotionCraft kit takes that width away, and an earlier version opens the file without it. A kit project stores version 3 wherever it is kept (file, autosave, earlier versions, class saves), so apps from before kits refuse it instead of dropping the kit; a project without a kit stays version 2 and byte-identical. A file whose kit does not parse is refused.
 
 The startup bundle holds no kit code (`bun run test:bundle-budget` fails otherwise): startup checks only a kit's envelope (`utils/kitEnvelope.ts`), opening a file reads the kit in full (`utils/projectKitReader.ts`), and the status dock loads the kit check on demand.
 
 ## Screens
 
-- Options › Build with: MotionCraft parts, the built-in kits, this device's kits, the project's kit, and New kit…. DazzLinks asks for a ruler measurement; a teacher kit has Edit kit. A built-in kit says that it has not been tested with real parts, until its bench test (`kitUntestedLine`).
+- Options › Build with: the MotionCraft kit, the built-in kits, this device's kits, the project's kit, and New kit…. DazzLinks asks for a ruler measurement; a teacher kit has Edit kit. A built-in kit says that it has not been tested with real parts, until its bench test (`kitUntestedLine`).
 - Foundry and Design: Motion counts the kit's strips. Where they touch it is not Valid and a line says what to fix. Fit motion takes only four-bars whose strips stay apart.
 - Design › Recommend: cards built from kit parts come first, then cards that need printed gears (Printed gears chip); one line says what the kit removed.
 - Blueprint: the kit parts and what to print on the left, the whole build from the front on the canvas, and the ground-beam holes and kit-scale size in the Build spot. The picture has the marks of the layout sheet, and on them the mechanism's parts and, pale, the pieces of the character (`KitLayoutView.tsx`); the printed sheet has the marks alone. Download Build PDF gives the kit sheet and the cut pieces, Kit sheet PDF the kit sheet alone. A blocked build shows its fixes only in the left pane and the status bar; the one about strips that touch leads to Fit motion.

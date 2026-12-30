@@ -17,7 +17,7 @@ export const BuildList = ({ title, lines, testId }: { title: string; lines: read
 /**
  * Blueprint with an outside kit (docs/kit-pilot.md): the kit parts to gather and what to print. The
  * build size and scale are in the Build spot; without a mechanism, Blueprint asks for one as it does
- * for MotionCraft parts.
+ * for the MotionCraft kit.
  */
 export const KitBuildSummary = ({ plan }: { plan: BuildPlanV1 }) => {
   const build = plan.kitBuild;

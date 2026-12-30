@@ -265,7 +265,7 @@ export interface PhysicalKitSettings {
     exportMode: 'custom-parts' | 'prefab-board' | 'both';
     defaultExportFormat: 'svg' | 'json' | 'both';
     cutSheetFileType: 'pdf' | 'svg';
-    /** The outside kit this project is built with, copied in; absent means MotionCraft parts. */
+    /** The outside kit this project is built with, copied in; absent means the MotionCraft kit. */
     buildKit?: KitDefinition;
     /** How wide the strips of `buildKit` are, in the kit's millimetres, when a teacher measured them. Earlier versions refuse a kit with a field that they do not know, so it lies beside the kit. */
     stripWidthMm?: number;
