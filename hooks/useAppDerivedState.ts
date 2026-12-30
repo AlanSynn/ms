@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 import type {
   BodyPartLayer,
-  GlobalConfig,
   MechanismConfig,
   ProjectMotionPath,
   SceneObject,
@@ -25,7 +24,6 @@ export interface AppDerivedState {
   selectedPath?: ProjectMotionPath;
   selectedMechanism?: MechanismConfig;
   playbackDurationMs: number;
-  mechanismConfig: GlobalConfig;
 }
 
 export const useAppDerivedState = (project: ProjectState): AppDerivedState => {
@@ -77,14 +75,6 @@ export const useAppDerivedState = (project: ProjectState): AppDerivedState => {
     project,
     activeMotionPaths,
   );
-  const mechanismConfig: GlobalConfig = useMemo(
-    () => ({
-      speed: project.settings.animationSpeed,
-      rotation: 0,
-      mechanisms: project.mechanisms,
-    }),
-    [project.settings.animationSpeed, project.mechanisms],
-  );
 
   return {
     sortedParts,
@@ -95,6 +85,5 @@ export const useAppDerivedState = (project: ProjectState): AppDerivedState => {
     selectedPath,
     selectedMechanism,
     playbackDurationMs,
-    mechanismConfig,
   };
 };

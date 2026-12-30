@@ -47,9 +47,7 @@ export type { FabricationGearSpec, FabricationLinkageSpec, FabricationRingGearSp
 
 export type { FabricationGearProfile, FabricationRingGearProfile } from './fabricationProfiles';
 export {
-    fabricationGearPathD,
     fabricationGearProfileForPitchRadius,
-    fabricationRingGearPathD,
     fabricationRingGearProfileForPitchRadius,
     fabricationRingInnerGearOutlinePoints
 } from './fabricationProfiles';

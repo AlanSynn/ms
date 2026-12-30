@@ -156,12 +156,6 @@ export interface FoundryExportPackage {
     source: 'mechanism-foundry';
 }
 
-export interface GlobalConfig {
-    speed: number;
-    rotation: number;
-    mechanisms: MechanismConfig[];
-}
-
 export interface JointState {
     p1: Point;
     p2: Point;

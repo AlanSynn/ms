@@ -10,7 +10,6 @@ import type {
   AppStage,
   BodyPartLayer,
   FoundryExportPackage,
-  GlobalConfig,
   MechanismConfig,
   MechanismOutputBinding,
   ProjectAction,
@@ -119,7 +118,6 @@ export const useAppMechanismActions = ({
   selectedMechanism,
   foundry,
   setFoundry,
-  mechanismConfig,
   angle,
   setStage,
   setCommandStatus,
@@ -133,7 +131,6 @@ export const useAppMechanismActions = ({
   selectedMechanism?: MechanismConfig;
   foundry: MechanismConfig;
   setFoundry?: (mechanism: MechanismConfig) => void;
-  mechanismConfig: GlobalConfig;
   angle: number;
   setStage: (stage: AppStage) => void;
   setCommandStatus: (status: string) => void;
@@ -506,28 +503,28 @@ export const useAppMechanismActions = ({
       const { generateSVG } = await exporter();
       downloadText(
         `mechanisms-${Date.now()}.svg`,
-        generateSVG(mechanismConfig, angle),
+        generateSVG(project.mechanisms, project.settings.physicalKit, angle),
         "image/svg+xml",
       );
       setCommandStatus("Exported mechanism SVG");
     } catch (error) {
       setCommandStatus(`Export failed: ${error instanceof Error ? error.message : String(error)}`);
     }
-  }, [angle, mechanismConfig, setCommandStatus]);
+  }, [angle, project.mechanisms, project.settings.physicalKit, setCommandStatus]);
 
   const exportMechanismDxf = useCallback(async () => {
     try {
       const { generateDXF } = await exporter();
       downloadText(
         `mechanisms-${Date.now()}.dxf`,
-        generateDXF(mechanismConfig, angle),
+        generateDXF(project.mechanisms, project.settings.physicalKit, angle),
         "application/dxf",
       );
       setCommandStatus("Exported mechanism DXF");
     } catch (error) {
       setCommandStatus(`Export failed: ${error instanceof Error ? error.message : String(error)}`);
     }
-  }, [angle, mechanismConfig, setCommandStatus]);
+  }, [angle, project.mechanisms, project.settings.physicalKit, setCommandStatus]);
 
   const exportFoundryMechanism = useCallback(
     (pkg: FoundryExportPackage, allocationOptions: { reuseMechanismId?: string } = {}) => {

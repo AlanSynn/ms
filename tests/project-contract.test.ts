@@ -11,14 +11,14 @@ import { renderToString } from 'react-dom/server';
 import { boardGridLines, boardToScene, bodyPartPivotScene, physicalKitPreset, placeBodyPartPivotAt, SCENE_PX_PER_MM, SCENE_VIEW, sceneToBoard, sceneToBoardRaw, sceneToSheetMm, sheetMmToScene } from '../utils/coordinates';
 import { createBuildPlanV1 } from '../utils/buildPlan';
 import { CLASSROOM_LESSONS, classroomLessonById, createDefaultMechanism, createDefaultSceneObject, createEmptyProject, createLessonProject, lessonStartMechanism, createSampleProject, handoffGate, loadProjectSnapshot, serializeProject, applyProjectAction, projectSelfCheck, mechanismRequiredParts, mechanismWithGeneratedPath, replaceCharacterProject, resetProjectToLessonBaseline } from '../utils/project';
-import { boardFixedAssemblyCoordinatesForMechanism, createFabricationPackage, FABRICATION_GEAR_SPECS, FABRICATION_HOLE_RADIUS_MM, FABRICATION_LINKAGE_ROLE_MIN_HOLES, FABRICATION_LINKAGE_SPECS, FABRICATION_LINKAGE_WIDTH_MM, FABRICATION_RENDER_LAYER_Z_STEP, FABRICATION_RENDER_MIN_CLEARANCE, FABRICATION_RENDER_PART_DEPTH, FABRICATION_RING_GEAR_SPEC, FABRICATION_SOURCE_SSOT, FABRICATION_SPACER_SPEC, isBoardCoordinateWithin, mechanismBoardPlacementErrors, offBoardFixedAssemblyCoordinatesForMechanism, PLANETARY_GEAR_PLANET_COUNT, fabricationBoardColumnLabel, fabricationBoardCoordinateCallout, fabricationBoardRowLabel, fabricationGearPathD, fabricationGearProfileForPitchRadius, fabricationGearSpecForPitchRadius, fabricationLinkageHoleCountsForMechanism, fabricationLinkageSceneLengthsForMechanism, fabricationLinkageSpecForSceneLength, fabricationPartDisplayLabel, makeBlueprintPreviewSvg, makeBlueprintSvg, fabricationRingGearPathD, fabricationRingGearProfileForPitchRadius, fabricationRenderPlanForMechanism, fabricationStackForMechanism, fabricationStackSummary, planetaryGearConventionForMechanism, planetaryPlanetCenters, prefabAssemblySteps, readableFabricationStackSummary, sampleFeasibleRange, validateFabricationStack, validateForFabrication, validateMechanismPreviewReadiness } from '../utils/fabrication';
+import { boardFixedAssemblyCoordinatesForMechanism, createFabricationPackage, FABRICATION_GEAR_SPECS, FABRICATION_HOLE_RADIUS_MM, FABRICATION_LINKAGE_ROLE_MIN_HOLES, FABRICATION_LINKAGE_SPECS, FABRICATION_LINKAGE_WIDTH_MM, FABRICATION_RENDER_LAYER_Z_STEP, FABRICATION_RENDER_MIN_CLEARANCE, FABRICATION_RENDER_PART_DEPTH, FABRICATION_RING_GEAR_SPEC, FABRICATION_SOURCE_SSOT, FABRICATION_SPACER_SPEC, isBoardCoordinateWithin, mechanismBoardPlacementErrors, offBoardFixedAssemblyCoordinatesForMechanism, PLANETARY_GEAR_PLANET_COUNT, fabricationBoardColumnLabel, fabricationBoardCoordinateCallout, fabricationBoardRowLabel, fabricationGearProfileForPitchRadius, fabricationGearSpecForPitchRadius, fabricationLinkageHoleCountsForMechanism, fabricationLinkageSceneLengthsForMechanism, fabricationLinkageSpecForSceneLength, fabricationPartDisplayLabel, makeBlueprintPreviewSvg, makeBlueprintSvg, fabricationRingGearProfileForPitchRadius, fabricationRenderPlanForMechanism, fabricationStackForMechanism, fabricationStackSummary, planetaryGearConventionForMechanism, planetaryPlanetCenters, prefabAssemblySteps, readableFabricationStackSummary, sampleFeasibleRange, validateFabricationStack, validateForFabrication, validateMechanismPreviewReadiness } from '../utils/fabrication';
 import { FABRICATION_GEAR_ROOT_WEB_MM, fabricationGearEngravingLabel, fabricationLinkageEngravingLabel, fabricationRingGearEngravingLabel, fabricationSpacerEngravingLabel } from '../utils/fabricationContract';
 import { makeAssemblyGuideHtml as directMakeAssemblyGuideHtml, makeAssemblyGuidePdf as directMakeAssemblyGuidePdf } from '../utils/fabricationAssemblyGuide';
 import { makeBlueprintPreviewSvg as directMakeBlueprintPreviewSvg, makeBlueprintSvg as directMakeBlueprintSvg } from '../utils/fabricationBlueprintSvg';
 import { buildCharacterPrintLayout as directBuildCharacterPrintLayout } from '../utils/fabricationCharacterPrintLayout';
 import { makeCutSheetPdf as directMakeCutSheetPdf } from '../utils/fabricationCutSheetPdf';
 import { makeCustomPartsPdf as directMakeCustomPartsPdf, makeCustomPartsStl as directMakeCustomPartsStl, makeCustomPartsSvg as directMakeCustomPartsSvg } from '../utils/fabricationCustomParts';
-import { fabricationGearPathD as profileFabricationGearPathD, fabricationGearProfileForPitchRadius as profileFabricationGearProfileForPitchRadius, fabricationRingGearPathD as profileFabricationRingGearPathD, fabricationRingGearProfileForPitchRadius as profileFabricationRingGearProfileForPitchRadius } from '../utils/fabricationProfiles';
+import { fabricationGearProfileForPitchRadius as profileFabricationGearProfileForPitchRadius, fabricationRingGearProfileForPitchRadius as profileFabricationRingGearProfileForPitchRadius } from '../utils/fabricationProfiles';
 import { createFabricationRecipe as directCreateFabricationRecipe } from '../utils/fabricationRecipes';
 import { closePhysicalValue as readinessClosePhysicalValue, closeToFabricationLinkage as readinessCloseToFabricationLinkage, feasibilityLabelForStatus, feasibilityStatusForRange, physicalTolerance as readinessPhysicalTolerance, sampleFeasibleRange as readinessSampleFeasibleRange } from '../utils/fabricationReadiness';
 import { FABRICATION_RENDER_LAYER_Z_STEP as renderPlanLayerZStep, FABRICATION_RENDER_MIN_CLEARANCE as renderPlanMinClearance, FABRICATION_RENDER_PART_DEPTH as renderPlanPartDepth, fabricationRenderPlanForMechanism as renderPlanForMechanism, validateFabricationStack as renderPlanValidateFabricationStack } from '../utils/fabricationRenderPlan';
@@ -247,7 +247,6 @@ const renderMechanismActionHarness = (overrides: {
       selectedPath,
       selectedMechanism,
       foundry: overrides.foundry ?? createDefaultMechanism('4bar', 'foundry-preview-contract'),
-      mechanismConfig: { speed: project.settings.animationSpeed, rotation: 0, mechanisms: project.mechanisms },
       angle: overrides.angle ?? 0,
       setStage: (nextStage) => { stage = nextStage; },
       setCommandStatus: (status) => { commandStatus = status; },
@@ -1645,19 +1644,14 @@ const goldenAllMechanismSnapshots = buildMechanismSnapshots({
     activeVisualPartIds: ['right_arm_lower']
   }))
 });
-const goldenExportConfig = {
-  speed: goldenSample.settings.animationSpeed,
-  rotation: 0,
-  mechanisms: goldenSample.mechanisms
-};
 const goldenMaster = {
   project: deserializePortableProject(stableProjectForGoldenMaster(goldenSample)),
   lesson: deserializePortableProject(stableProjectForGoldenMaster(goldenLesson)),
   mechanismSnapshot: stableMechanismSnapshotForGoldenMaster(goldenSnapshot),
   allMechanismSnapshots: goldenAllMechanismSnapshots.map(stableMechanismSnapshotForGoldenMaster),
   sceneProjection: buildToonSceneProjection(goldenSample),
-  svg: generateSVG(goldenExportConfig, Math.PI / 4),
-  dxf: generateDXF(goldenExportConfig, Math.PI / 4),
+  svg: generateSVG(goldenSample.mechanisms, goldenSample.settings.physicalKit, Math.PI / 4),
+  dxf: generateDXF(goldenSample.mechanisms, goldenSample.settings.physicalKit, Math.PI / 4),
   fabricationRecipes: createFabricationPackage(goldenSample).recipes,
   foundryRenderPlans: ALL_MECHANISM_TYPES.map(type => fabricationRenderPlanForMechanism(createDefaultMechanism(type, `${type}-golden`))),
   stacks: goldenSample.mechanisms.map(fabricationStackForMechanism)
@@ -1674,8 +1668,8 @@ assert.deepEqual(
     mechanismSnapshot: '024eba3a8cb7ed68b14866b05a97f1c601eab5a224edf4045128d386f90c0d40',
     allMechanismSnapshots: '15644de740485c5ae563c78928924e5d164e2d1c31e46e3297df16dd7928ebc6',
     sceneProjection: '0451da6a39d835405ad46e0367986d88a009a50e670c3c3dabe43d4573600d8f',
-    svg: '0b2e3affb0766434b6c0449714cb63cca2a9f9de94f5e9288b5504d3ee781aea',
-    dxf: 'e70adaebf9d16789d84c3a8cd44130bed15ef48f784caa0f61f724485a177b31',
+    svg: 'da8acfab6574ae95f4bc2971abf5243c212b04abdc23ccccc87c42da289615fd',
+    dxf: '16dfda331a726b5561ebd64fee3d3f17e77928a56a8b2c32c25e35d7db34e583',
     fabricationRecipes: '5938be12fa48ff090308429113372ea99c76cb95c273f9f51f4917b9873e6fc5',
     foundryRenderPlans: '089b7d2e9163cc070923923f9e1e56382ab7c1d14aa8157a8c85eebc801d72c6',
     stacks: '56b797c659cdb568281fca6034cd9f4360766302039f325b0c9d73ced144987f'
@@ -1844,8 +1838,7 @@ assert(
   && fabricationRuntimeText.includes("from './fabricationCustomParts'")
   && fabricationRuntimeText.includes("from './fabricationRecipes'")
   && fabricationRuntimeText.includes("from './fabricationStackModel'")
-  && fabricationProfilesText.includes("from './fabricationContract'")
-  && fabricationProfilesText.includes("from './numberFormat'"),
+  && fabricationProfilesText.includes("from './fabricationContract'"),
   'fabrication runtime consumes extracted profile/stack/render/recipe/custom-parts/assembly-guide/true-scale Blueprint helpers, PDF primitives, and Blueprint SVG renderers from focused seams'
 );
 [
@@ -2823,15 +2816,10 @@ assert.equal(g24Profile.outlinePoints.length, 96, 'G24 profile uses fabrication 
 assert.equal(g24Profile.attachmentHoleCenters.length, 4, 'G24 profile carries grid attachment holes into shared renderers');
 assert.equal(gearTrainMeshPhaseDegAt([60, 60], 1), 11.25, 'G3/G3 external mesh offsets the driven gear by three quarters of a tooth');
 assert(Math.abs(gearTrainMeshPhaseRadAt([60, 60], 1) - Math.PI / 16) < 1e-9, 'gear mesh phase has a radian form for inserted-idler 3D rotations');
-assert(fabricationGearPathD(30, 30).startsWith('M 28.44 0 L 31.43 2.06 L 31.23 4.11'), 'shared SVG gear path matches fabrication gear outline convention');
-assert(fabricationRingGearPathD(70).includes('M 90 0 A 90 90'), 'shared SVG ring gear path carries fabrication outer ring geometry');
-assert(fabricationRingGearPathD(70).includes('68.54'), 'shared SVG ring gear path carries internal tooth geometry');
 const ringProfile = fabricationRingGearProfileForPitchRadius(70);
 assert.equal(ringProfile.mountHoleRadius, FABRICATION_HOLE_RADIUS_MM * (ringProfile.pitchRadius / FABRICATION_RING_GEAR_SPEC.pitchRadiusMm), 'ring gear profile preserves scaled mount-hole radius from the fabrication facade');
 assert.deepEqual(profileFabricationGearProfileForPitchRadius(60, 30), g24Profile, 'fabricationProfiles preserves public gear profile behavior behind the fabrication facade');
-assert.equal(profileFabricationGearPathD(30, 30), fabricationGearPathD(30, 30), 'fabricationProfiles preserves public gear SVG path behavior behind the fabrication facade');
 assert.deepEqual(profileFabricationRingGearProfileForPitchRadius(70), ringProfile, 'fabricationProfiles preserves public ring gear profile behavior behind the fabrication facade');
-assert.equal(profileFabricationRingGearPathD(70), fabricationRingGearPathD(70), 'fabricationProfiles preserves public ring gear SVG path behavior behind the fabrication facade');
 const stackModelGearLinkage = {
   ...createDefaultMechanism('gear_linkage', 'stack-model-contract'),
   gearTrainRadii: [100, 20, 140],
@@ -3302,7 +3290,7 @@ assert.equal(foundryDraftUpsert.mechanism.id, 'mech-1', 'Foundry Fit keeps the e
 assert.equal(foundryDraftUpsert.mechanism.targetPathId, 'fabrication-fit-path', 'Foundry Fit commit preserves the canonical target path');
 assert(appMechanismActionsHookText.includes('commitFoundryDraft') && mechanismFoundryText.includes('onDraftChange'), 'Foundry draft fitting is synchronized through the action seam instead of remaining local-only');
 
-assert(appText.includes('useAppDerivedState(project)') && !appText.includes('const sortedParts = useMemo') && appDerivedStateHookText.includes('selectedMechanism') && appDerivedStateHookText.includes('playbackDurationMs') && appDerivedStateHookText.includes('mechanismConfig: GlobalConfig') && appDerivedStateHookText.includes('current?.partId === selectedPart.id'), 'App delegates selected part/path/mechanism/playback/config derivation to a pure hook without changing selection defaults');
+assert(appText.includes('useAppDerivedState(project)') && !appText.includes('const sortedParts = useMemo') && appDerivedStateHookText.includes('selectedMechanism') && appDerivedStateHookText.includes('playbackDurationMs') && appDerivedStateHookText.includes('current?.partId === selectedPart.id'), 'App delegates selected part/path/mechanism/playback/config derivation to a pure hook without changing selection defaults');
 assert(mechanismFoundryText.includes('<FoundryWorkflowPanel') && foundryWorkflowPanelText.includes('data-testid="foundry-pick-anchor"') && !foundryWorkflowPanelText.includes('data-testid="foundry-target-summary"') && !foundryWorkflowPanelText.includes('Board hole') && !foundryWorkflowPanelText.includes('Range') && !foundryWorkflowPanelText.includes('Status'), 'Foundry left pane keeps action controls while hiding raw target, board-hole, range, and status readouts from the default student UI');
 assert(!foundryWorkflowPanelText.includes('from "lucide-react"') && foundryWorkflowPanelText.includes('{fitBusy ? "Cancel" : "Fit motion"}') && foundryWorkflowPanelText.includes('Use this mechanism'), 'Foundry cold stage keeps its primary actions result-first without mounting decorative SVG icon trees');
 assert(
@@ -3513,7 +3501,6 @@ assert(foundryOverlayLayerText.includes('data-handle-contract="move-anchor-plus-
 assert(foundryWorkflowPanelText.includes('ghostSimulations') && foundryWorkflowPanelText.includes('foundry-mini-ghost'), 'Foundry gallery cards show moving front-view mechanism poses instead of a single static icon');
 assert(threeFoundryPreviewText.includes('<FoundryPreviewStateProbe') && foundryPreviewStateProbeText.includes('data-testid="foundry-camera-rig"') && foundryPreviewStateProbeText.includes('data-three-animation-commit-ms'), 'Foundry Three renderer delegates browser telemetry to a probe seam without changing the camera-rig data contract');
 assert(!existsSync(join(process.cwd(), 'components', 'Canvas.tsx')) && !existsSync(join(process.cwd(), 'components', 'stages', 'path', 'SceneSketch.tsx')) && !existsSync(join(process.cwd(), 'components', 'stages', 'path', 'PartShape.tsx')), 'legacy Canvas and SVG-only Path renderers stay deleted; active views use ThreePuppetPreview, ThreeFoundryPreview, and export-only blueprint SVG renderers');
-assert(exporterText.includes("import { gearPathD } from './fabricationProfiles'"), 'blueprint/export gear rendering uses shared fabrication gear geometry');
 assert(foundryStageText.includes('foundry-parametric-editor') && mechanismDesignStageText.includes('design-parametric-editor'), 'Foundry and Design both mount the same compact parametric mechanism editor');
 assert(mechanismFoundryText.includes('refreshEditedFoundryMechanism') && mechanismFoundryText.includes('keepFourBarMadeByHand(') && !mechanismFoundryText.includes('createPathFittedFoundry({ ...foundry, ...updates }'), 'a size that a student picks in Foundry stays as it is, and the line of the mechanism is drawn anew');
 assert(mechanismParametricEditorText.includes('Paired link length') && mechanismInspectorAnalysisText.includes('Drive gear size') && mechanismInspectorAnalysisText.includes('Output gear size'), 'parametric editor exposes gear and linkage fabrication selectors instead of hidden generic numbers');
@@ -3697,8 +3684,6 @@ assert(foundry3dText.includes('const placeFoundryLocalGroup') && foundry3dText.i
 assert(threeFoundryPreviewText.includes('context.geometrySkeleton ?? project.skeleton ?? context.skeleton') && designFoundryPreviewText.includes('geometrySkeleton: project.skeleton') && assemblyThreePreviewText.includes('geometrySkeleton: project.skeleton'), 'Design and Assembly retain rigid part/hole geometry from the authored skeleton while animated transforms consume sampled IK state');
 assert(foundryPreviewModelText.includes("frame: 'fit' | 'scene' = 'fit'") && automataSceneModelText.includes("'scene'"), 'Design/Assembly automata previews request the scene-preserving Foundry preview frame instead of re-fitting the character scene');
 assert(designFoundryPreviewText.includes('data-foundry-feature-label') && designFoundryPreviewText.includes('data-foundry-feature-issue-count'), 'Mechanism Design exposes Foundry feature provenance for browser verification');
-assert(!appText.includes('<Canvas project={project} config={mechanismConfig}'), 'Mechanism Design no longer mounts the legacy 2D design canvas mechanism renderer');
-assert(exporterText.includes("export { gearPathD } from './fabricationProfiles'"), 'the gear path stays available under its old name');
 assert(foundry3dText.includes('validateMechanismPreviewReadiness'), 'Foundry gates standalone 3D previews through shared physical/fabrication readiness validation');
 assert(foundry3dText.includes('data-three-physical-validation-errors'), 'Foundry exposes physical readiness errors for browser verification');
 assert(foundry3dText.includes('validateMechanismPreviewReadiness') && automataSceneModelText.includes('createFoundryMechanismPreviewRuntime') && designFoundryPreviewText.includes('data-design-foundry-contract-source="automata-scene-runtime"'), 'Mechanism Design readiness and preview state route through the shared retained automata scene runtime and Foundry renderer seam');
@@ -4731,7 +4716,7 @@ const disabledMechanismProject = {
 };
 assert.equal(createFabricationPackage(disabledMechanismProject).recipes.length, 1, 'fabrication exports only visible enabled mechanisms');
 assert.equal(loadProjectSnapshot(disabledMechanismProject).mechanisms[1].enabled, false, 'project import preserves disabled mechanism state');
-const disabledDxf = generateDXF({ speed: 1, rotation: 0, mechanisms: disabledMechanismProject.mechanisms }, 0);
+const disabledDxf = generateDXF(disabledMechanismProject.mechanisms, disabledMechanismProject.settings.physicalKit, 0);
 assert(disabledDxf.includes('ENABLED-ONE'.replace(/[^A-Za-z0-9_-]/g, '_')), 'DXF includes enabled mechanism');
 assert(!disabledDxf.includes('DISABLED-ONE'.replace(/[^A-Za-z0-9_-]/g, '_')), 'DXF excludes disabled mechanism');
 ALL_MECHANISM_TYPES.forEach(type => {
@@ -4948,10 +4933,9 @@ const requiredPartQuantities = (type: Parameters<typeof createDefaultMechanism>[
   assert.equal(sampleFeasibleRange(sharpProfile, sample.settings.physicalKit).warning, 'Cam edge too steep. Smooth the profile.', 'steep cam profiles warn before students fabricate a follower drop that can jam');
   assert.equal(sampledCamProfileScale(Math.PI / 4, customProfile), 1.45, 'editable cam profile samples are angle-indexed and round-trip into shared geometry');
   assert(localTrack(custom, calculateLinkage(custom, Math.PI / 4).j2).x > localTrack(mechanism, calculateLinkage(mechanism, Math.PI / 4).j2).x, 'edited cam lobe changes the follower lift used by simulation');
-  const defaultCamExportPath = generateSVG({ speed: 1, rotation: 0, mechanisms: [mechanism] }, 0).match(/data-export-kind="cam-profile" d="([^"]+)"/)?.[1];
-  const customCamExportPath = generateSVG({ speed: 1, rotation: 0, mechanisms: [custom] }, 0).match(/data-export-kind="cam-profile" d="([^"]+)"/)?.[1];
+  const [defaultCamExportPath, customCamExportPath] = [mechanism, custom].map(cam => generateSVG([cam], sample.settings.physicalKit, 0).match(/data-part="cam" d="([^"]+)"/)?.[1]);
   assert(defaultCamExportPath && customCamExportPath && defaultCamExportPath !== customCamExportPath, 'cam SVG export uses edited cam profile samples');
-  assert(generateDXF({ speed: 1, rotation: 0, mechanisms: [custom] }, 0).includes('CONTRACT-CAM-PHYSICAL_CAM'), 'cam DXF export includes an explicit sampled cam profile layer');
+  assert(generateDXF([custom], sample.settings.physicalKit, 0).includes('CONTRACT-CAM-PHYSICAL_CAM'), 'cam DXF export has a layer for the cam');
   assert(localTrack(mechanism, high.j2).x > localTrack(mechanism, low.j2).x, 'cam follower lift increases along the guide');
   assert(Math.abs(localTrack(mechanism, low.j1).y) < 1e-6, 'cam contact point sits on the follower guide axis');
   assert(Math.abs(localTrack(mechanism, low.j2).y) < 1e-6, 'gravity follower center stays on the guide axis');
@@ -5038,11 +5022,7 @@ const requiredPartQuantities = (type: Parameters<typeof createDefaultMechanism>[
   assert(slowLine.length >= 48 && slowLine.every(point => Math.abs(distance(point, slowOutput) - 40 * SCENE_PX_PER_MM) < 1e-6), 'the output of a gear train runs in a circle through the hole that was chosen');
   const slowSteps = slowLine.map((point, index) => turned(slowOutput, point, slowLine[(index + 1) % slowLine.length]));
   assert(Math.abs(Math.abs(slowSteps.reduce((sum, step) => sum + step, 0)) - 2 * Math.PI) < 1e-6 && Math.max(...slowSteps.map(Math.abs)) < 0.2, 'the line of a slow output gear is its whole circle, without a gap');
-  const gearOnlySvg = generateSVG({ speed: 1, rotation: 0, mechanisms: [mechanism] }, 0);
-  const gearOnlyDxf = generateDXF({ speed: 1, rotation: 0, mechanisms: [mechanism] }, 0);
-  assert(!gearOnlySvg.includes('<line'), 'gear train SVG export is gears-only without fake linkage rods');
-  assert(!gearOnlyDxf.includes('\nLINE\n'), 'gear train DXF export is gears-only without fake linkage rods');
-  assert((gearOnlySvg.match(/<path d="/g) ?? []).length >= 2, 'gear train SVG export still carries endpoint gear outlines');
+  assert.deepEqual([...generateSVG([mechanism], sample.settings.physicalKit, 0).matchAll(/data-part="([^"]+)"/g)].map(([, id]) => id), ['gear-1', 'gear-2'], 'the export of a gear train has its gears and no links');
   assert.deepEqual(requiredPartQuantities('gear'), { 'G3 / 3-space gear': 2, [FABRICATION_SPACER_SPEC.label]: 8 }, 'gear train recipe uses two G3 gears and S10 spacers from mechanism-reference');
 }
 
@@ -5557,8 +5537,8 @@ const malicious = loadProjectSnapshot({
   },
   partOrder: ['badPart']
 });
-const maliciousSvg = generateSVG({ speed: 1, rotation: 0, mechanisms: malicious.mechanisms }, 0);
-const maliciousDxf = generateDXF({ speed: 1, rotation: 0, mechanisms: [{ ...malicious.mechanisms[0], id: 'bad\n0\nSCRIPT' }] }, 0);
+const maliciousSvg = generateSVG(malicious.mechanisms, malicious.settings.physicalKit, 0);
+const maliciousDxf = generateDXF([{ ...malicious.mechanisms[0], id: 'bad\n0\nSCRIPT' }], malicious.settings.physicalKit, 0);
 assert.equal(malicious.mechanisms[0].color, '#3b82f6', 'import sanitizes mechanism color');
 assert.equal(malicious.parts.badPart.fillColor, '#64748b', 'import sanitizes part color');
 assert(malicious.skeleton?.joints[malicious.parts.badPart.anchorJointId], 'import repairs missing part anchor');
