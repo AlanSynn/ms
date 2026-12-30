@@ -1238,7 +1238,7 @@ export const MechanismFoundry = ({
       presetId: "balanced",
       recommendation: FOUNDRY_PRESETS.balanced.recommendation,
     };
-    setAnchoredFoundry(next);
+    if (setAnchoredFoundry(next)) fitFoundryView();
   };
   const selectFoundryPreset = (presetId: string) => {
     setSelectedOutputTraceId(null);

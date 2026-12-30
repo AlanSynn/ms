@@ -3,7 +3,7 @@ import type { FoundryCamera } from './foundryCamera';
 import type { CanvasViewport } from '../types';
 import { MIN_CANVAS_ZOOM, MAX_CANVAS_ZOOM } from './viewport';
 
-/** content: the character and paths; scene: everything plus the board; mechanism: Foundry's mechanism and its path lines. */
+/** content: the character, objects, paths and mechanisms, once they are there; scene: all that and the board; mechanism: what Foundry shows, also without a character. */
 export type WorkingPreviewFit = { id: number; scope: 'content' | 'scene' | 'mechanism' };
 export type WorkingPreviewFrame = { left: number; right: number; top: number; bottom: number };
 
