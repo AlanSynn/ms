@@ -50,6 +50,12 @@ export type KitStepV1 = {
     id: string; order: number; label: string; instruction: string; partNames: string[]; groundHoles: number[];
     /** The strips, gears, cranks and pins of the mechanism that this step adds, by their ids in `mechanismParts`. */
     partIds?: readonly string[];
+    /** What the step does, for its picture. */
+    phase: 'gather' | 'ground' | 'join' | 'build' | 'fix' | 'turn';
+    /** The pieces of the character or the object that it puts in place, by their ids in the project. */
+    pieceIds?: readonly string[];
+    /** The joints of the mechanism that it uses. Their pins can come with another step. */
+    joints?: readonly string[];
 };
 
 export type KitBuildV1 = {
@@ -289,11 +295,13 @@ export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition): Kit
 
     build.blockers = check.blockers;
     build.support = check.support;
-    const targets = mechanismPlan.recipe.outputBindings.map(({ portId, targetName }) => ({ portId, name: targetName ?? 'the part' }));
+    const targets = mechanismPlan.recipe.outputBindings.map(({ portId, targetPartId, targetSceneObjectId, targetName }) =>
+        ({ portId, id: targetPartId ?? targetSceneObjectId, name: targetName ?? 'the part' }));
     build.steps = build.blockers.length ? [] : kitBuildSteps(build, check.type, targets, {
         parts: check.parts,
         hasPath: plan.motions.length > 0,
         characterJointPins: characterPivotPins(plan).map(held => kitPinName(kit, held)),
+        joinedPieces: [...new Set(plan.character.freePivots.flatMap(({ partIds }) => partIds))],
         // A fixed character pin holds its piece and the ground beam or board.
         characterFixPin: kitPinName(kit, 2),
         stand: usesBoard ? [] : kit.stand ?? []

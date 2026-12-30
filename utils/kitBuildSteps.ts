@@ -8,7 +8,8 @@ import type { MechanismPart } from './mechanismParts';
  * and the layout sheet. Short, result-first English.
  */
 
-type StepDraft = Omit<KitStepV1, 'id' | 'order'>;
+/** A step that does not say what it does builds the mechanism. */
+type StepDraft = Omit<KitStepV1, 'id' | 'order' | 'phase'> & Partial<Pick<KitStepV1, 'phase'>>;
 /** The parts of a step with repeats counted, so a pin named twice reads "2 × Pin" once. */
 export const countedParts = (names: readonly string[]) => {
     const counts = new Map<string, number>();
@@ -16,7 +17,7 @@ export const countedParts = (names: readonly string[]) => {
     return [...counts].map(([name, count]) => ({ name, label: count > 1 ? `${count} × ${name}` : name }));
 };
 
-export type KitStepTarget = { portId: string; name: string };
+export type KitStepTarget = { portId: string; id?: string; name: string };
 
 /** What a step adds: parts of the mechanism by their ids, with their names from the parts list, and what else it takes. */
 type Adds = (ids: readonly string[], ...others: string[]) => Pick<StepDraft, 'partIds' | 'partNames'>;
@@ -63,10 +64,13 @@ const gearSteps = (build: KitBuildV1, adds: Adds, parts: readonly MechanismPart[
     groundHoles: holesOf(gear)
 }));
 
+/** A piece of the character or an object that goes on this joint. */
+const pieceOn = (portId: string, id?: string): Pick<StepDraft, 'pieceIds' | 'joints'> => ({ pieceIds: id ? [id] : [], joints: [portId] });
+
 /** What the mechanism moves goes on a pin that is there already. */
 const attachSteps = (targets: readonly KitStepTarget[], portId: string, pin: string): StepDraft[] => targets
     .filter(target => target.portId === portId)
-    .map(({ name }) => ({ label: `Attach ${name}`, instruction: `Put ${name} on ${pin}.`, partNames: [name], groundHoles: [] }));
+    .map(({ id, name }) => ({ ...pieceOn(portId, id), label: `Attach ${name}`, instruction: `Put ${name} on ${pin}.`, partNames: [name], groundHoles: [] }));
 
 /** A beam's hole for its first pin and for its second. As on the screen, spare holes stay behind the first pin. */
 const pinHoles = ({ holes, spareHoles }: KitBuildV1['strips'][number]) => ({ first: spareHoles + 1, last: holes });
@@ -82,8 +86,8 @@ const fourBarSteps = (build: KitBuildV1, targets: readonly KitStepTarget[], adds
         { label: 'Add output link', instruction: `Pin hole ${pinHoles(output).first} of ${counted(output.holes, 'hole beam')} to ${place(d)}.`, ...adds(['output', 'pin-D']), groundHoles: holesOf(d) },
         { label: 'Join output to coupler', instruction: `Pin hole ${pinHoles(output).last} of the output beam to hole ${pinHoles(coupler).last} of the coupler beam.`, ...adds(['pin-C']), groundHoles: [] },
         ...attachSteps(targets, 'C', 'that pin too'),
-        ...targets.filter(target => target.portId === 'E').map(({ name }) => ({
-            label: `Attach ${name}`, instruction: `Pin ${name} to hole ${pinHoles(coupler).first + Math.round(joint('E').holesAway!)} of the coupler beam.`, ...adds(['pin-E'], name), groundHoles: []
+        ...targets.filter(target => target.portId === 'E').map(({ id, name }) => ({
+            ...pieceOn('E', id), label: `Attach ${name}`, instruction: `Pin ${name} to hole ${pinHoles(coupler).first + Math.round(joint('E').holesAway!)} of the coupler beam.`, ...adds(['pin-E'], name), groundHoles: []
         })),
         ...attachSteps(targets, 'B', 'the input joint pin')
     ];
@@ -94,16 +98,18 @@ const has = (parts: readonly MechanismPart[], id: string) => parts.some(part => 
 const gearTrainSteps = (build: KitBuildV1, targets: readonly KitStepTarget[], adds: Adds, parts: readonly MechanismPart[]): StepDraft[] => [
     ...gearSteps(build, adds, parts),
     {
+        phase: 'turn',
         label: 'Check gears',
         instruction: build.gears.length === 2 ? 'Turn the drive gear. The output gear should turn the other way.' : 'Turn the drive gear. Every gear should turn.',
         partNames: [],
         groundHoles: []
     },
-    ...targets.map(({ portId, name }) => {
+    ...targets.map(({ portId, id, name }) => {
         const [gear, crank] = portId === 'B' ? ['drive', 'crank-1'] : ['output', `crank-${build.gears.length}`];
         // A gear without holes holds no pin.
         const holes = build.joints.find(joint => joint.id === portId)?.holesAway;
         return {
+            ...pieceOn(portId, id),
             label: `Attach ${name}`,
             instruction: !holes ? `Attach ${name} to the ${gear} gear.`
                 : has(parts, crank) ? `Fix a crank beam on the ${gear} axle. Pin ${name} to it, ${fromAxle(holes)} from the axle.`
@@ -122,9 +128,12 @@ const gearCrankSteps = (build: KitBuildV1, targets: readonly KitStepTarget[], ad
     const radius = fromAxle(build.joints.find(({ id }) => id === 'B')!.holesAway!);
     return [
         ...gearSteps(build, adds, parts),
-        has(parts, 'crank-1')
-            ? { label: 'Add cranks', instruction: `Fix a crank beam on each gear axle. Use its hole ${radius} from the axle.`, ...adds(['crank-1', `crank-${build.gears.length}`]), groundHoles: [] }
-            : { label: 'Add cranks', instruction: `Use the gear hole ${radius} from each gear center as a crank pin.`, partNames: [], groundHoles: [] },
+        {
+            label: 'Add cranks', groundHoles: [], joints: ['B', 'C'],
+            ...(has(parts, 'crank-1')
+                ? { instruction: `Fix a crank beam on each gear axle. Use its hole ${radius} from the axle.`, ...adds(['crank-1', `crank-${build.gears.length}`]) }
+                : { instruction: `Use the gear hole ${radius} from each gear center as a crank pin.`, partNames: [] })
+        },
         { label: 'Add links', instruction: `Pin hole 1 of ${counted(link.holes, 'hole beam')} to each crank pin.`, ...adds(['link-1', 'link-2', 'pin-B', 'pin-C']), groundHoles: [] },
         { label: 'Join links', instruction: `Pin hole ${link.usedHoles} of both beams together.`, ...adds(['pin-R']), groundHoles: [] },
         ...attachSteps(targets, 'R', 'that pin too'),
@@ -134,7 +143,9 @@ const gearCrankSteps = (build: KitBuildV1, targets: readonly KitStepTarget[], ad
 };
 
 /** The character's own joints take the kit's pins, which are on the parts list: one step joins them. */
-const joinCharacterSteps = (jointPins: readonly string[]): StepDraft[] => jointPins.length ? [{
+const joinCharacterSteps = (jointPins: readonly string[], pieceIds: readonly string[]): StepDraft[] => jointPins.length ? [{
+    phase: 'join',
+    pieceIds,
     label: 'Join the character',
     instruction: jointPins.length === 1
         ? "Pin the character's parts together at its joint. It should turn freely."
@@ -157,7 +168,7 @@ const characterSteps = (pins: readonly KitCharacterPinV1[], fixPin: string | und
                 ? `Pin ${part} to ${holesPhrase('board', boardHoles)}.`
                 : `Fix ${part} in place at its marks on the layout sheet.`;
         const pinned = partPins.filter(pin => pin.groundHole !== undefined || pin.boardHole !== undefined);
-        return { label: `Fix ${part}`, instruction, partNames: [part, ...(fixPin ? pinned.map(() => fixPin) : [])], groundHoles: beamHoles };
+        return { phase: 'fix', pieceIds: [...new Set(partPins.map(({ partId }) => partId))], label: `Fix ${part}`, instruction, partNames: [part, ...(fixPin ? pinned.map(() => fixPin) : [])], groundHoles: beamHoles };
     });
 };
 
@@ -182,6 +193,8 @@ export type KitStepOptions = {
     parts: readonly MechanismPart[];
     hasPath: boolean;
     characterJointPins?: readonly string[];
+    /** The pieces that those pins join. */
+    joinedPieces?: readonly string[];
     characterFixPin?: string;
     stand?: ReadonlyArray<{ name: string; quantity: number }>;
 };
@@ -190,19 +203,21 @@ export const kitBuildSteps = (
     build: KitBuildV1,
     type: KitMechanismType,
     targets: readonly KitStepTarget[],
-    { parts, hasPath, characterJointPins = [], characterFixPin, stand = [] }: KitStepOptions
+    { parts, hasPath, characterJointPins = [], joinedPieces = [], characterFixPin, stand = [] }: KitStepOptions
 ): KitStepV1[] => {
     const ground = build.ground;
     const mechanism = mechanismSteps(build, type, targets, parts);
     const standParts = stand.flatMap(item => Array.from({ length: item.quantity }, () => item.name));
     const drafts: StepDraft[] = [
         {
+            phase: 'gather',
             label: 'Gather parts',
             instruction: 'Get every part on the parts list.',
             partNames: [...build.parts.map(part => part.name), ...build.printed.map(part => part.name)],
             groundHoles: []
         },
         ...(ground?.kind === 'beam' ? [{
+            phase: 'ground' as const,
             label: 'Set up ground beam',
             instruction: standParts.length
                 ? `Fix ${counted(ground.holes, 'hole beam')} to its stand. Line it up with the outline on the layout sheet.`
@@ -211,15 +226,16 @@ export const kitBuildSteps = (
             groundHoles: ground.usedHoles
         }] : []),
         // The character is joined first, so the mechanism steps attach and fix it whole.
-        ...joinCharacterSteps(characterJointPins),
+        ...joinCharacterSteps(characterJointPins, joinedPieces),
         ...mechanism.steps,
         ...characterSteps(build.characterPins, characterFixPin),
         {
+            phase: 'turn',
             label: 'Test motion',
             instruction: `Turn ${mechanism.drive} slowly.${hasPath && targets[0] ? ` ${targets[0].name} should follow the path line on the layout sheet.` : ''}`,
             partNames: [],
             groundHoles: []
         }
     ];
-    return drafts.map((draft, index) => ({ id: `kit-step-${index + 1}`, order: index + 1, ...draft }));
+    return drafts.map((draft, index) => ({ id: `kit-step-${index + 1}`, order: index + 1, phase: 'build', ...draft }));
 };

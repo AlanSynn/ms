@@ -2,7 +2,7 @@ import type { FabricationRecipe, MechanismConfig, ProjectState } from '../types'
 import { createFabricationRecipe, mechanismTypeLabel } from './fabricationRecipes';
 import { buildCharacterBuildSectionV1, characterPartsWithPinTabs } from './buildPlanCharacter';
 import { buildMechanismBuildStepsV1, buildPlanLaneForExportMode } from './buildPlanSteps';
-import { buildMechanismGeometryV1, buildPlanMotionPathsV1 } from './buildPlanGeometry';
+import { buildMechanismGeometryV1, buildPlanMotionPathsV1, heldByMechanism } from './buildPlanGeometry';
 import { buildPlanArtworkSourceDigest } from './buildPlanArtwork';
 import { buildObjectBuildSectionV1 } from './buildPlanObjects';
 import { kitBuildForPlan } from './kitBuild';
@@ -215,6 +215,7 @@ export const createBuildPlanV1 = (
             mechanism: candidate.mechanism ? cloneSerializable(candidate.mechanism) : undefined,
             recipe,
             geometry: buildMechanismGeometryV1(candidate.mechanism, recipe, project.settings.physicalKit),
+            moves: candidate.mechanism ? heldByMechanism(project, candidate.mechanism) : [],
             partRefs,
             stepIds
         });

@@ -177,6 +177,8 @@ export type BuildPlanMechanismV1 = {
     mechanism?: MechanismConfig;
     recipe: FabricationRecipe;
     geometry: BuildPlanMechanismGeometryV1;
+    /** The pieces of the character and the objects that it moves, by their ids in the project, where it holds them in that drawing. */
+    moves: Array<{ id: string; localToScene: Transform }>;
     partRefs: string[];
     stepIds: string[];
 };
