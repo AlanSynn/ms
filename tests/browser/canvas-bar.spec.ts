@@ -47,10 +47,10 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 1024, height: 768
       if (step === 'project' && viewport.width < 900) continue;
       await openStep(page, step);
       expect(await onThePicture(page), step).toEqual([]);
-      const picture = (await page.locator(`[data-stage="${step}"] canvas`).first().boundingBox())!;
-      const bar = (await page.locator('.canvas-bar').boundingBox())!;
+      // All at one moment, because a step rises a few pixels while it opens.
+      const [picture, bar, pane] = await page.evaluate(() => ['[data-testid="stage-canvas-pane"] canvas', '.canvas-bar', '[data-testid="stage-canvas-pane"]']
+        .map(selector => document.querySelector(selector)!.getBoundingClientRect().toJSON() as DOMRect));
       expect(bar.y, `${step}: the bar begins where the picture ends`).toBeGreaterThanOrEqual(picture.y + picture.height - 1);
-      const pane = (await page.getByTestId('stage-canvas-pane').boundingBox())!;
       expect(bar.y + bar.height, `${step}: the bar is in its pane`).toBeLessThanOrEqual(pane.y + pane.height + 1);
       expect(picture.height, `${step}: the picture keeps its room`).toBeGreaterThan(200);
       const inside = await page.locator('.canvas-bar').evaluate(element => element.scrollWidth <= element.clientWidth + 1);
