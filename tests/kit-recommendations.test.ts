@@ -40,8 +40,8 @@ const cards = (set: ReturnType<typeof recommend>) => set.recommendations.map(opt
 // offered for a path that it follows, and the arm that waves is not one.
 const waving = lessonPath('waving-arm');
 const plain = recommend(waving.project, waving.pathId);
-assert.deepEqual(cards(plain), [['4bar', 100, 'motioncraft'], ['gear_linkage', 80, 'motioncraft']]);
-assert.deepEqual(plain.recommendations.map(({ offPath }) => offPath), [undefined, 'Up to 20 mm off your path.']);
+assert.deepEqual(cards(plain), [['4bar', 100, 'motioncraft'], ['gear_linkage', 81, 'motioncraft']]);
+assert.deepEqual(plain.recommendations.map(({ offPath }) => offPath), [undefined, 'Up to 19 mm off your path.']);
 assert(!('kitNotice' in plain), 'no notice without a kit');
 assert(plain.recommendations.every(option => !('kitSupport' in option)), 'no kit chip without a kit');
 
@@ -113,7 +113,7 @@ assert(validateForFabrication(twoLego).errors.includes('Fix: build one mechanism
 const withheld = recommend(twoLego, 'path-right-arm');
 assert.deepEqual(withheld.recommendations, []);
 assert.equal(withheld.kitNotice, 'Fix: build one mechanism at a time');
-assert.deepEqual(cards(recommend(twoMechanisms, 'path-right-arm')), [['4bar', 100, 'motioncraft'], ['gear_linkage', 80, 'motioncraft']], 'a card replaces the four-bar that the path has');
+assert.deepEqual(cards(recommend(twoMechanisms, 'path-right-arm')), [['4bar', 100, 'motioncraft'], ['gear_linkage', 81, 'motioncraft']], 'a card replaces the four-bar that the path has');
 const oneLego = withKit(lesson, LEGO_TECHNIC);
 const fitAlone = fitMechanismToTargetPath(oneLego, oneLego.mechanisms[0], 'path-right-arm');
 const fitBeside = fitMechanismToTargetPath(twoLego, twoLego.mechanisms[0], 'path-right-arm');

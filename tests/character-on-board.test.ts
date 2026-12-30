@@ -10,7 +10,7 @@ import { mechanismBuildBlockers, validateForFabrication } from '../utils/fabrica
 import { crankTurnsForOutput } from '../utils/kinematics';
 import { mechanismParts, placeParts } from '../utils/mechanismParts';
 import { createMechanismFitContext, fitMechanismSimulationWithContext } from '../utils/mechanismPreview';
-import { fitMechanismToTargetPath } from '../utils/mechanismRecommendations';
+import { fitMechanismToTargetPath, placeMechanismOnBoard } from '../utils/mechanismRecommendations';
 import { isMechanismTypeEnabled } from '../utils/mechanismTemplates';
 import { motionPreviewForProject } from '../utils/motion';
 import { fabricablePartOutlinePoints, partLandmarkLocalPoints } from '../utils/partGeometry';
@@ -23,7 +23,8 @@ const lesson = createLessonProject('waving-arm');
 /** A lesson's character and path with the gear linkage that a student gets first. */
 const gearLinkage = (): ProjectState => {
     const [{ id, targetPartId, targetPathId, targetAnchorJointId, outputs, visible, enabled }] = lesson.mechanisms;
-    return { ...lesson, mechanisms: [{ ...createDefaultMechanism('gear_linkage', id), targetPartId, targetPathId, targetAnchorJointId, outputs, visible, enabled }] };
+    const made = { ...createDefaultMechanism('gear_linkage', id), targetPartId, targetPathId, targetAnchorJointId, outputs, visible, enabled };
+    return { ...lesson, mechanisms: [placeMechanismOnBoard(lesson, made, true)] };
 };
 const onSmallBoard = (project: ProjectState): ProjectState => {
     const small = { ...project, settings: { ...project.settings, physicalKit: physicalKitPreset('letter-12x12-2cm', project.settings.physicalKit) } };

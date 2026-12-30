@@ -67,18 +67,18 @@ export const snapMechanismAnchor = (mechanism: MechanismConfig, project: Project
 
 /**
  * Makes a mechanism for the board and puts it in the nearest hole where all its fixed holes are on the board, or in the nearest
- * hole when there is none.
+ * hole when there is none. Nobody chose the place of a new one, so it goes where nothing else is in the way of building it.
  */
-export const placeMechanismOnBoard = (project: ProjectState, made: MechanismConfig) => {
+export const placeMechanismOnBoard = (project: ProjectState, made: MechanismConfig, isNew = false) => {
   const mechanism = mechanismForSpacing(made, project.settings.physicalKit.gridPitchMm);
   const wanted = {
     x: Number.isFinite(mechanism.anchorX) ? mechanism.anchorX! : 0,
     y: Number.isFinite(mechanism.anchorY) ? mechanism.anchorY! : 0,
   };
   const distance = (hole: Point) => Math.hypot(hole.x - wanted.x, hole.y - wanted.y);
-  const place = boardHoles(project.settings.physicalKit)
-    .sort((a, b) => distance(a) - distance(b))
-    .find((hole) => !mechanismBoardPlacementErrors(project, mechanismAt(mechanism, hole)).length);
+  const holes = boardHoles(project.settings.physicalKit).sort((a, b) => distance(a) - distance(b));
+  const nearestWithout = (faults: typeof mechanismBuildBlockers) => holes.find((hole) => !faults(project, mechanismAt(mechanism, hole)).length);
+  const place = (isNew ? nearestWithout(mechanismBuildBlockers) : undefined) ?? nearestWithout(mechanismBoardPlacementErrors);
   return snapMechanismAnchor(place ? mechanismAt(mechanism, place) : mechanism, project);
 };
 

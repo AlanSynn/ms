@@ -679,8 +679,8 @@ export const MechanismFoundry = ({
       ? "Custom view"
       : FOUNDRY_VIEW_PRESETS[foundryCamera.preset].label;
   const foundryPhaseDegrees = Math.round(sliderTurn(foundryPhase) * 360);
-  const setFoundryDraft = (mechanism: MechanismConfig) => {
-    const fitted = placeMechanismOnBoard(project, mechanism);
+  const setFoundryDraft = (mechanism: MechanismConfig, isNew = false) => {
+    const fitted = placeMechanismOnBoard(project, mechanism, isNew);
     if (mechanismBoardPlacementErrors(project, fitted).length) {
       setBoardPlacementWarning(TOO_LARGE_FOR_BOARD);
       return undefined;
@@ -1071,7 +1071,7 @@ export const MechanismFoundry = ({
     },
   });
   const setAnchoredFoundry = (mechanism: MechanismConfig) =>
-    setFoundryDraft(invalidatePathFit(normalizeGearMeshMechanism(keepCurrentAnchor(mechanism))));
+    setFoundryDraft(invalidatePathFit(normalizeGearMeshMechanism(keepCurrentAnchor(mechanism))), true);
   const createPathFitCandidate = (mechanism: MechanismConfig) => {
     const anchored = keepCurrentAnchor(mechanism);
     return normalizeGearMeshMechanism({

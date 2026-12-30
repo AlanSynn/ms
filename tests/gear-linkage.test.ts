@@ -108,13 +108,16 @@ for (const phase of [0, 0.4]) {
 // A new one has real gears between its two end gears: teeth touch teeth all the way, every axle is in a hole of the board, and nothing is
 // left to fix, with MotionCraft's parts, LEGO and DazzLinks. It swings wider than the two separate gears did.
 const withKit = (buildKit?: KitDefinition): ProjectState => ({ ...project, settings: { ...project.settings, physicalKit: { ...kit, ...(buildKit ? { buildKit } : {}) } } });
-const made = placeMechanismOnBoard(project, { ...createDefaultMechanism('gear_linkage', 'new'), targetPartId, targetPathId, targetAnchorJointId });
+const card = { ...createDefaultMechanism('gear_linkage', 'new'), targetPartId, targetPathId, targetAnchorJointId };
+const made = placeMechanismOnBoard(project, card, true);
 assert.deepEqual([made.gearTrainRadii, made.groundLength, made.couplerLength, made.outputLinkLength, made.couplerPointDist, made.phase, made.speed2], [[60, 20, 20, 60], mm(100), mm(80), undefined, mm(20), 0, -1]);
 for (const buildKit of [undefined, LEGO_TECHNIC, DAZZLINKS]) {
   const at = withKit(buildKit);
   assert.deepEqual(mechanismBuildBlockers(at, made), []);
   assert.deepEqual(validateForFabrication({ ...at, mechanisms: [mechanismWithGeneratedPath(made)] }).errors, []);
 }
+// Its hole leaves the torso none, so a new one goes to the next. One that a student put there stays, and the app says what to do.
+assert.deepEqual(mechanismBuildBlockers(project, placeMechanismOnBoard(project, card)), ['Fix: move the mechanism away from Torso.']);
 const sizeOf = (points: readonly Point[]) => [points.map(({ x }) => x), points.map(({ y }) => y)].map((values) => Math.round((Math.max(...values) - Math.min(...values)) / SCENE_PX_PER_MM));
 assert.deepEqual([sizeOf(mechanismWithGeneratedPath(made).generatedPath!), sizeOf(mechanismWithGeneratedPath({ ...old }).generatedPath!)], [[61, 11], [52, 6]]);
 
@@ -164,7 +167,7 @@ for (const buildKit of [undefined, LEGO_TECHNIC, DAZZLINKS]) {
 const jamsToo = mechanismWithGeneratedPath({ ...separate, couplerLength: mm(40), outputLinkLength: mm(80) });
 assert.equal(feasibilityStatusForRange(sampleFeasibleRange(jamsToo, kit)), 'may-jam');
 const { errors, warnings } = validateForFabrication({ ...withKit(), mechanisms: [jamsToo] });
-assert.deepEqual([errors, warnings.filter((line) => line.startsWith('old:'))], [[`old: ${FIX}`], []], 'one line at a time: other gears change the motion too');
+assert.deepEqual([errors, warnings].map((lines) => lines.filter((line) => line.startsWith('old:'))), [[`old: ${FIX}`], []], 'one line at a time: other gears change the motion too');
 assert.deepEqual(validateMechanismPreviewReadiness(separate, kit), [], 'the 3D view still shows an old one');
 // On a board with its holes close together the smallest gear keeps too little card around its axle, also between two large ones.
 const largeEnds = linkage([40, 8, 8, 40]);

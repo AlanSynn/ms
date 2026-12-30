@@ -49,7 +49,8 @@ const linesOnBoard = (buildKit?: KitDefinition) => {
   });
 };
 for (const buildKit of [undefined, LEGO_TECHNIC, DAZZLINKS]) {
-  const { project } = projectWith([{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 0, y: 40 }], 15, buildKit);
+  // Without the character, whose torso needs free holes of its own.
+  const project = { ...projectWith([{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 0, y: 40 }], 15, buildKit).project, skeleton: null };
   const all = linesOnBoard(buildKit);
   assert.equal(all.length, 4 * 614, 'every linkage in the four directions of a board');
   all.filter((_, index) => index % 5 === 0).forEach(({ line, anchor, mechanism }) => {
@@ -61,8 +62,12 @@ for (const buildKit of [undefined, LEGO_TECHNIC, DAZZLINKS]) {
   });
 }
 
-// A path that is the motion of a gear linkage is followed, drawn either way round, from where it begins.
-linesOnBoard().filter((_, index) => index % 350 === 100).forEach(({ mechanism }) => {
+// A path that is the motion of a gear linkage is followed, drawn either way round, from where it begins. Behind the torso some
+// leave it no free holes, so a fit cannot offer them.
+const besideTorso = linesOnBoard().filter((_, index) => index % 200 === 100)
+  .filter(({ mechanism }) => !mechanismBuildBlockers(projectWith([]).project, mechanism).length);
+assert(besideTorso.length > 4);
+besideTorso.forEach(({ mechanism }) => {
   const [start, ...onwards] = drawnBy(mechanism, 96);
   for (const points of [[start, ...onwards], [start, ...onwards.reverse()]]) {
     const { project, path } = projectWith(points);

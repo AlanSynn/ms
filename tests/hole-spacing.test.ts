@@ -10,18 +10,18 @@ import { makeBlueprintPdfFromBuildPlan, makeBlueprintPdfPageContentsFromBuildPla
 import { gearTrainPitchRadii } from '../utils/kinematics';
 import { LEGO_TECHNIC } from '../utils/kitCatalog';
 import { mechanismParts } from '../utils/mechanismParts';
-import { fitMechanismToTargetPath } from '../utils/mechanismRecommendations';
+import { fitMechanismToTargetPath, placeMechanismOnBoard } from '../utils/mechanismRecommendations';
 import { isBoardFixedCoordRole } from '../utils/mechanismReference';
-import { applyProjectAction, createDefaultMechanism, createLessonProject, lessonOnBoard, loadProjectSnapshot, mechanismWithGeneratedPath, resetProjectToLessonBaseline } from '../utils/project';
+import { applyProjectAction, createDefaultMechanism, createLessonProject, lessonOnBoard, loadProjectSnapshot, resetProjectToLessonBaseline } from '../utils/project';
 import { serializeProject } from '../utils/projectSerialization';
 
 // A class can have a board with any hole spacing. A mechanism stays the same mechanism on it: the same teeth, the same number
 // of spaces in every link and the same holes, everything larger or smaller together. The drawing of the student stays as it is.
 const walkingLeg = (): ProjectState => {
   const project = createLessonProject('waving-arm');
-  const [{ id, targetPartId, targetPathId, targetAnchorJointId, outputs }] = project.mechanisms;
-  const crank = { ...createDefaultMechanism('gear_linkage', id), targetPartId, targetPathId, targetAnchorJointId, outputs };
-  return { ...project, mechanisms: [mechanismWithGeneratedPath(crank)] };
+  const [{ id, targetPartId, targetPathId, targetAnchorJointId, outputs, anchorX, anchorY }] = project.mechanisms;
+  const crank = { ...createDefaultMechanism('gear_linkage', id), targetPartId, targetPathId, targetAnchorJointId, outputs, anchorX, anchorY };
+  return { ...project, mechanisms: [placeMechanismOnBoard(project, crank)] };
 };
 const PROJECTS: Record<string, () => ProjectState> = {
   'a four-bar': () => createLessonProject('waving-arm'), gears: () => createLessonProject('spin-gears'), 'a gear crank': walkingLeg,
