@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Loader2, Target, Trash2 } from "lucide-react";
 import { MechanismParametricEditor } from "./MechanismParametricEditor";
 import { OffPathNote } from "./OffPathNote";
+import { QuestionCard } from "./QuestionCard";
 import { MiniNumber, Toggle } from "../../ui/InspectorControls";
 import type {
   MechanismConfig,
@@ -69,16 +70,15 @@ export const DesignInspectorPanel = ({
   const selectedRange = selectedMechanism
     ? getInspectorFeasibleRange(selectedMechanism, project.settings.physicalKit)
     : undefined;
+  const gearFix = selectedMechanism && gearOutputFix(selectedMechanism, project.settings.physicalKit);
   const selectedFeasibilityStatus = selectedRange
-    ? feasibilityStatusForRange(selectedRange)
+    ? feasibilityStatusForRange(selectedRange, gearFix)
     : undefined;
   const motionAdvice = useMemo(
     () => selectedMechanism && motionFix(selectedMechanism, project.settings.physicalKit),
     [selectedMechanism, project.settings.physicalKit],
   );
-  const motionWarning =
-    motionAdvice ??
-    (selectedMechanism && gearOutputFix(selectedMechanism, project.settings.physicalKit));
+  const motionWarning = gearFix ?? motionAdvice;
   const bindingWarnings = getInspectorBindingWarnings(project);
   const selectedBindingReady = selectedMechanism
     ? resolvedMechanismOutputBindings(project, selectedMechanism).some((binding) => {
@@ -201,26 +201,58 @@ export const DesignInspectorPanel = ({
 
   return (
     <div className="stage-pane-stack">
-      <div>
-        <div className="section-title">Mechanism</div>
-        <h3>
-          {selectedMechanism
-            ? mechanismTemplateLabel(selectedMechanism.type)
-            : "No mechanism"}
-        </h3>
+      {selectedMechanism && (
+        <QuestionCard
+          projectId={project.metadata.id}
+          assessmentKey={project.settings.classroomAssessmentKey}
+          mechanismType={selectedMechanism.type}
+          step="design"
+        />
+      )}
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <div className="section-title">Mechanism</div>
+          <h3>
+            {selectedMechanism
+              ? mechanismTemplateLabel(selectedMechanism.type)
+              : "No mechanism"}
+          </h3>
+        </div>
+        {/* Fit and the sizes stand right under the question, so that a classroom screen shows them without scrolling. */}
+        {selectedMechanism && (
+          <button
+            className="btn-primary"
+            data-testid="design-fit-button"
+            aria-busy={fitBusy}
+            onClick={fitBusy ? onCancelFit : onFit}
+          >
+            {fitBusy ? (
+              <Loader2 className="animate-spin" size={16} />
+            ) : (
+              <Target size={16} />
+            )}{" "}
+            {fitBusy ? "Cancel" : "Fit motion"}
+          </button>
+        )}
       </div>
       {selectedMechanism && (
         <>
-          <Toggle
-            label="Visible"
-            checked={selectedMechanism.visible}
-            onChange={(visible) => updateSelectedMechanism({ visible })}
+          {!selectedBindingReady && <div className="warning">Choose target and path.</div>}
+          <MechanismParametricEditor
+            key={`${selectedMechanism.id}-parametric-${editRevision}`}
+            mechanism={selectedMechanism}
+            physicalKit={project.settings.physicalKit}
+            onChange={updateSelectedMechanism}
+            testId="design-parametric-editor"
           />
-          <Toggle
-            label="Enabled"
-            checked={selectedMechanism.enabled !== false}
-            onChange={(enabled) => updateSelectedMechanism({ enabled })}
-          />
+          {selectedFeasibilityStatus && selectedBindingReady && (
+            <MechanismFeasibilityStatus
+              status={selectedFeasibilityStatus}
+              testId="design-feasibility-status"
+            />
+          )}
+          {motionWarning && <div className="warning">{motionWarning}</div>}
+          <OffPathNote project={project} mechanism={selectedMechanism} />
           <div className="section-title">Move</div>
           {/* Visible labels are words from each accessible name (WCAG 2.5.3). */}
           <label className="field-label">
@@ -333,35 +365,16 @@ export const DesignInspectorPanel = ({
             </select>
             </label>
           )}
-          {/* Fit follows the target choice and stays near the top of the inspector on a classroom screen. */}
-          <button
-            className="btn-primary"
-            data-testid="design-fit-button"
-            aria-busy={fitBusy}
-            onClick={fitBusy ? onCancelFit : onFit}
-          >
-            {fitBusy ? (
-              <Loader2 className="animate-spin" size={16} />
-            ) : (
-              <Target size={16} />
-            )}{" "}
-            {fitBusy ? "Cancel" : "Fit motion"}
-          </button>
-          <OffPathNote project={project} mechanism={selectedMechanism} />
-          <MechanismParametricEditor
-            key={`${selectedMechanism.id}-parametric-${editRevision}`}
-            mechanism={selectedMechanism}
-            physicalKit={project.settings.physicalKit}
-            onChange={updateSelectedMechanism}
-            testId="design-parametric-editor"
+          <Toggle
+            label="Visible"
+            checked={selectedMechanism.visible}
+            onChange={(visible) => updateSelectedMechanism({ visible })}
           />
-          {selectedFeasibilityStatus && selectedBindingReady && (
-            <MechanismFeasibilityStatus
-              status={selectedFeasibilityStatus}
-              testId="design-feasibility-status"
-            />
-          )}
-          {!selectedBindingReady && <div className="warning">Choose target and path.</div>}
+          <Toggle
+            label="Enabled"
+            checked={selectedMechanism.enabled !== false}
+            onChange={(enabled) => updateSelectedMechanism({ enabled })}
+          />
           <div className="section-title">Parameters</div>
           {mechanismParams(selectedMechanism.type, project.settings.physicalKit).map((p) => (
             <React.Fragment key={`${String(p.key)}-${editRevision}`}>
@@ -385,7 +398,6 @@ export const DesignInspectorPanel = ({
               {w}
             </div>
           ))}
-          {motionWarning && <div className="warning">{motionWarning}</div>}
           {selectedMechanism.warnings?.map((w, i) => (
             <div className="warning" key={`${w}-${i}`}>
               {w}

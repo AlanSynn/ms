@@ -13,11 +13,11 @@ import { HOME_SITE } from '../landing/lessons/paper';
 import { LESSON_PICTURES } from '../landing/lessons/pictures';
 import { LESSON_SHEETS } from '../landing/lessons/sheets';
 import { classJoinUrl } from '../shared/classProtocol';
-import { CLASSROOM_ASSESSMENT_BUNDLES } from '../utils/classroomContent';
 import { FABRICATION_LINKAGE_LENGTH_CELLS, fabricationGearRadiusForTeeth } from '../utils/fabricationContract';
 import { motionFix, sampleFeasibleRange } from '../utils/fabricationReadiness';
 import { gearTrainOutputRatio, linkageSolver } from '../utils/kinematics';
 import { mmToScene } from '../utils/mechanismReference';
+import { CLASSROOM_ASSESSMENT_KEYS } from '../utils/questionSets';
 import { createLessonProject } from '../utils/project';
 
 const starts = READY_LESSONS.flatMap(lesson => lesson.starts);
@@ -32,14 +32,11 @@ assert.deepEqual(starts.map(start => start.word), ['gears', 'wave', 'hand', 'cat
 for (const { word } of starts) assert.match(word, /^[a-z]+$/, `${word} is one lowercase word that a class can type from the board`);
 
 const guides = enabledLessons().map(guide => guide.id as string);
-// The sets of the ready lessons arrive on a branch of their own. As soon as the first one is here, every set has to be.
-const COMING = ['predict-then-test', 'observe-and-explain', 'compare-two-designs', 'diagnose-the-build', 'no-questions'];
-const sets = Object.keys(CLASSROOM_ASSESSMENT_BUNDLES);
-const known = COMING.some(key => sets.includes(key)) ? sets : [...sets, ...COMING];
+const sets: readonly string[] = CLASSROOM_ASSESSMENT_KEYS;
 for (const lesson of READY_LESSONS) {
   for (const start of lesson.starts) {
     if (start.guide) assert.ok(guides.includes(start.guide), `${lesson.id} starts ${start.guide}, a guide that a class can open`);
-    assert.ok(known.includes(start.questions), `${lesson.id} asks ${start.questions}, a set of questions that the app has`);
+    assert.ok(sets.includes(start.questions), `${lesson.id} asks ${start.questions}, a set of questions that the app has`);
     assert.equal(Boolean(start.title), lesson.starts.length > 1, `${lesson.id}: each class of several says what it is about`);
   }
 }

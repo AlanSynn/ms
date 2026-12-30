@@ -9,6 +9,7 @@ export type LocalFeatureId =
   | 'character.drawPaint' | 'character.drawObject'
   | 'path.draw' | 'path.target' | 'path.addMotion' | 'path.switchMotion' | 'path.trace' | 'path.smoothness'
   | 'foundry.fitPath' | 'foundry.templates' | 'foundry.attach' | 'foundry.use'
+  | 'foundry.mechPath' | 'foundry.push' | 'foundry.speed' | 'foundry.trail'
   | 'design.mechanism' | 'blueprint.pdf' | 'blueprint.customParts' | 'assembly.steps'
   | 'playback.play' | 'playback.scrub' | 'options.animationSpeed';
 export type FeatureId = AppCommandId | LocalFeatureId;
@@ -101,6 +102,10 @@ const localDefinitions: LocalDestination[] = [
   { id: 'foundry.templates', label: 'Mechanism templates', description: 'Choose a mechanism to try.', stage: 'foundry', aliases: ['choose a mechanism', 'mechanism choices', 'choose a machine', 'different mechanism', 'gear or linkage', 'machine types'] },
   { id: 'foundry.attach', label: 'Attach to part', stage: 'foundry', aliases: ['connect mechanism', 'attach machine', 'attach to body', 'move attachment'] },
   { id: 'foundry.use', label: 'Use this mechanism', stage: 'foundry', aliases: ['use fitted mechanism', 'keep mechanism', 'assign mechanism', 'finish fit'] },
+  { id: 'foundry.mechPath', label: 'Mech path', description: 'Show the line that the mechanism draws.', stage: 'foundry', aliases: ['mechanism path', 'mechanism line', 'what the mechanism draws'] },
+  { id: 'foundry.push', label: 'Push', description: 'Show an arrow for the push on the moving point.', stage: 'foundry', aliases: ['force', 'forces', 'force arrow', 'how hard it pushes'] },
+  { id: 'foundry.speed', label: 'Speed', description: 'Show an arrow that points where the moving point goes.', stage: 'foundry', aliases: ['velocity', 'speed arrow', 'which way it moves', 'direction arrow'] },
+  { id: 'foundry.trail', label: 'Trail', description: 'Show a pale line where the moving point goes.', stage: 'foundry', aliases: ['trail of the motion', 'leave a trail', 'where it has been'] },
   { id: 'design.mechanism', label: 'Mechanism instance', description: 'Select a mechanism to adjust.', stage: 'design', aliases: ['edit mechanism', 'choose existing mechanism', 'change machine settings'] },
   { id: 'blueprint.pdf', label: 'Download Build PDF', description: 'Print painted pieces, mechanism drawings, and build steps.', stage: 'blueprint', aliases: ['print', 'pdf', 'print my painting', 'print my prop', 'print my character', 'cut out mechanism', 'print mechanism', 'download build files', 'paper mechanism', 'blueprint pdf'] },
   { id: 'blueprint.customParts', label: 'Character outlines PDF', helpId: 'blueprint.customParts', stage: 'blueprint', aliases: ['body template', 'cut out', 'paper body pieces', 'cut out my person', 'character pdf', 'print body parts', 'character sheet', 'clean outlines'] },

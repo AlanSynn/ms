@@ -2,6 +2,7 @@
 // link and on paper, and nowhere else. The home page, the teacher page, the pages of the lessons (`lessons/<id>/`) and the
 // short addresses (`go/<word>/`) all read this list. docs/lessons.md says how to add one.
 import type { ClassroomLessonId } from '../../utils/project';
+import type { ClassroomAssessmentKey } from '../../utils/questionSets';
 
 /** What a class opens. */
 export type LessonStart = {
@@ -9,8 +10,7 @@ export type LessonStart = {
   word: string;
   /** The guide that opens. Without one, the app asks which project to go on with. */
   guide?: ClassroomLessonId;
-  /** A key of CLASSROOM_ASSESSMENT_BUNDLES (utils/classroomContent.ts). */
-  questions: string;
+  questions: ClassroomAssessmentKey;
   /** What this class is about, in a lesson of several classes. */
   title?: string;
   /**

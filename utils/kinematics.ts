@@ -140,9 +140,7 @@ export const gearTrainResolvedCenterDistance = (config: Pick<MechanismConfig, 'g
     if (radii.length > 2) return pitchChainDistance;
     if (config.type !== 'gear_linkage') return pitchChainDistance;
     const requested = Number.isFinite(config.groundLength) ? Math.abs(config.groundLength ?? 0) : pitchChainDistance;
-    // Gear-linkage endpoint gears are intentionally separated: each gear is a
-    // driving crank, and inserted idlers are the only optional mesh path. Plain
-    // gear trains use direct pitch contact instead.
+    // An older gear linkage can have two gears with nothing between them, which stand apart. Two gears of a gear train touch.
     if (requested <= pitchChainDistance + 1e-6) return pitchChainDistance * 2;
     return Math.max(requested, pitchChainDistance);
 };
@@ -350,9 +348,8 @@ export const linkageSolver = (config: MechanismConfig): ((crankAngleRad: number)
 
         // --- GEAR-DRIVEN TWO-LINK COUPLER ---
         case 'gear_linkage': {
-            // Paper-style gear linkage: separated endpoint gear crank pins drive two
-            // fabricated rods; inserted idlers are the only gear-coupling path. Both
-            // crank pins are real off-center attachment holes.
+            // Each end gear holds a link in one of its holes, and the gears between them turn both. The two gears of an older
+            // file, with nothing between them, turn by the ratio that it says.
             const referencePair = normalizeGearLinkageToReference(config);
             const radii = gearTrainPitchRadii(referencePair);
             const centers = gearTrainCenters(referencePair);
@@ -366,9 +363,10 @@ export const linkageSolver = (config: MechanismConfig): ((crankAngleRad: number)
                     : gearTrainOutputRatio(radii);
             const ratio = hasInsertedIdlers ? gearTrainOutputRatio(radii) : directOutputRatio;
             const meshPhase = hasInsertedIdlers ? gearTrainMeshPhaseRadAt(radii, radii.length - 1, fabricationPitchMmForMechanism(config)) : 0;
-            const phase = config.phase ?? 0;
+            const phase = referencePair.phase ?? 0;
             const handleRadius = Math.max(1, Math.abs(referencePair.couplerPointDist));
-            const linkLength = Math.max(1, Math.abs(referencePair.couplerLength));
+            const driveLink = Math.max(1, Math.abs(referencePair.couplerLength));
+            const outputLink = Math.max(1, Math.abs(referencePair.outputLinkLength ?? driveLink));
             return crankAngleRad => {
                 const angle1 = crankAngle(crankAngleRad);
                 const outAngle = angle1 * ratio + meshPhase + phase;
@@ -380,7 +378,7 @@ export const linkageSolver = (config: MechanismConfig): ((crankAngleRad: number)
                     x: p2.x + handleRadius * Math.cos(outAngle),
                     y: p2.y + handleRadius * Math.sin(outAngle)
                 };
-                const effector = getCircleIntersection(drivePin, linkLength, outputPin, linkLength, flip);
+                const effector = getCircleIntersection(drivePin, driveLink, outputPin, outputLink, flip);
                 const fallbackEffector = { x: (drivePin.x + outputPin.x) / 2, y: (drivePin.y + outputPin.y) / 2 };
                 return { p1, p2, j1: drivePin, j2: outputPin, aux, effector: effector ?? fallbackEffector, isValid: Boolean(effector) };
             };
@@ -560,6 +558,34 @@ export const linkageSolver = (config: MechanismConfig): ((crankAngleRad: number)
 
 export const calculateLinkage = (config: MechanismConfig, crankAngleRad: number): JointState =>
     linkageSolver(config)(crankAngleRad);
+
+/**
+ * The first moment of a turn at which the mechanism holds together: a drawing that stands still shows this one. A gear linkage
+ * is shown with the holes of its drive gear over holes of the board, because that is where a student can see how its output
+ * gear has to stand.
+ */
+export const validStateFor = (mechanism: MechanismConfig) => {
+    const quarter = Math.PI / 2;
+    const start = mechanism.driverPhaseOffset ?? 0;
+    const quarterTurns = mechanism.type === 'gear_linkage' && gearTrainPitchRadii(mechanism).length > 2
+        ? [0, 1, -1, 2].map(turns => ((Math.round(start / quarter) + turns) * quarter - start) / (mechanism.speed1 || 1)) : [];
+    const solve = linkageSolver(mechanism);
+    for (const phase of [...quarterTurns, ...Array.from({ length: 96 }, (_, index) => (index / 96) * Math.PI * 2)]) {
+        const state = solve(phase);
+        if (state.isValid) return { state, phase };
+    }
+    return { state: solve(0), phase: 0 };
+};
+
+/**
+ * How a gear stands when its pin is here: the quarter of a turn that is nearest, counted from the right and to the left, and by
+ * how many teeth it is past it. Its holes stand like that in every quarter.
+ */
+export const gearStand = (axle: Point, pin: Point, teeth: number) => {
+    const quarters = Math.atan2(pin.y - axle.y, pin.x - axle.x) / (Math.PI / 2);
+    const nearest = Math.round(quarters);
+    return { quarter: (nearest + 4) % 4, teeth: ((quarters - nearest) * teeth) / 4 };
+};
 
 // Mechanisms whose output repeats only after several turns of the crank are sampled over eight turns.
 const sampledTurns = (type: MechanismConfig['type']) => type === '5bar' || type === '6bar' || type === 'planetary_gear' ? 8 : 1;

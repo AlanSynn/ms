@@ -5,7 +5,9 @@ build it from cardboard. It runs in the browser without an account.
 
 - <https://motioncraft.org/>: the home page for teachers, the app, and the class space, where a group's project continues on
   any device
-- <https://alansynn.com/ms/> and <https://motionsmith.org/>: the same app with project files only
+- <https://alansynn.com/ms/>: the same app with project files only
+
+<https://motionsmith.org/> is the old address and leads to motioncraft.org.
 
 A project goes through Character (parts and joints), Path (the motion), Foundry (a mechanism that makes it), Design (its
 sizes), Blueprint (what to print and cut) and Assembly (how to build it).
@@ -51,13 +53,13 @@ keeps, [RULES.md](RULES.md) what must not happen, and [HYPOTHESIS.md](HYPOTHESIS
 | [class-space.md](docs/class-space.md) | the class space: groups, protocol, what is kept and how long, running it |
 | [kit-pilot.md](docs/kit-pilot.md) | building with LEGO Technic, DazzLinks or a teacher's own kit |
 | [tablet-support.md](docs/tablet-support.md) | iPad, finger and pencil |
-| [student-support.md](docs/student-support.md) | Find a feature, What's new and Feedback |
+| [student-support.md](docs/student-support.md) | Find a feature, What's new, Feedback, and the questions beside the simulation |
 | [feedback-relay.md](docs/feedback-relay.md) | the server behind Feedback |
 | [connected-motion-defaults.md](docs/connected-motion-defaults.md) | which joints move with a part |
 | [mechanism-reference/](docs/mechanism-reference/README.md) | sizes, layers and build steps of every mechanism |
 | [mechanism-blueprint-manual.md](docs/mechanism-blueprint-manual.md) | the files that Blueprint makes |
 | [chromebook-feature-audit.md](docs/chromebook-feature-audit.md) | speed on school computers |
-| [deployment.md](docs/deployment.md) | releases and the three sites |
+| [deployment.md](docs/deployment.md) | releases, the two sites, and the old address |
 | [adr/](docs/adr/README.md) | decisions and their reasons |
 
 [fabrication/README.md](fabrication/README.md) describes the printable parts.

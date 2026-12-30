@@ -81,6 +81,8 @@ export interface MechanismConfig {
     crankLength: number;
     groundLength: number;
     couplerLength: number;
+    /** The output link of a gear linkage, when it is not as long as the drive link (`couplerLength`). */
+    outputLinkLength?: number;
     rockerLength: number;
     sliderOffset: number;
     couplerPointDist: number;
@@ -336,6 +338,8 @@ export interface FabricationRecipe {
         targetSceneObjectId?: string;
         targetAnchorJointId?: string;
         targetName?: string;
+        /** The pieces of the character that go onto the pin of this output, from the back to the front. */
+        pieceNames?: string[];
         targetPathPointCount?: number;
     }>;
     boardCoordinate: string;

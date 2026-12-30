@@ -9,6 +9,7 @@ import { applyProjectAction, CLASSROOM_LESSONS, createLessonProject, serializePr
 import { serializeProjectCompact } from '../../utils/projectSerialization';
 import { ENABLED_MECHANISM_TYPES, isMechanismTypeEnabled } from '../../utils/mechanismTemplates';
 import { mechanismParts } from '../../utils/mechanismParts';
+import { ACTION_COLORS } from '../../utils/sceneColors';
 import type { ProjectState } from '../../types';
 import { createFabricationReadyFourBarProject } from '../fixtures/fabricationProject';
 import { APP_MENU_GROUPS, commandById, type AppCommandId } from '../../utils/appCommands';
@@ -24,7 +25,7 @@ import {
   readBrowserAutosaveProbe,
   readBrowserAutosaveProject,
 } from './autosaveIndexedDbProbe';
-import { changedParts, drawnPart, drawnParts, expectPartsOf, expectPartsOfProject } from './drawnParts';
+import { changedParts, drawnPart, drawnParts, expectPartsOf, expectPartsOfProject, holdsCharacter } from './drawnParts';
 
 const ENABLED_CLASSROOM_LESSONS = CLASSROOM_LESSONS.filter(lesson => isMechanismTypeEnabled(lesson.mechanismType));
 
@@ -688,10 +689,7 @@ test('Getting Started guided project opens a real editable lesson', async ({ pag
   await expect(page.getByTestId('classroom-checklist')).toHaveCount(0);
   await expect(page.getByTestId('status-bar')).toContainText('Make a hand wave ready');
   await clickStage(page, 'Foundry');
-  const foundryInspector = page.getByTestId('stage-right-inspector');
-  await expect(foundryInspector.getByTestId('foundry-visible-sensemaking')).toContainText('Crank turns');
-  await expect(foundryInspector.getByTestId('foundry-visible-sensemaking')).toHaveAttribute('data-sensemaking-evidence', 'driver crank turns and rocker swings');
-  await expect(foundryInspector.getByTestId('foundry-visible-sensemaking')).toHaveAttribute('data-sensemaking-answer', 'The board pivots stay fixed');
+  await expect(questionCard(page)).toContainText('Which two pivots stay fixed on the board?');
 
   await page.getByRole('button', { name: /Mechanism Design/i }).click();
   const designPreview = page.getByTestId('design-shared-foundry-preview');
@@ -725,6 +723,53 @@ test('Getting Started guided project opens a real editable lesson', async ({ pag
     return moved ? Math.hypot(moved.x - guidedHandBefore.x, moved.y - guidedHandBefore.y) : 0;
   }, { message: 'guided Design hand follows the physical four-bar output while scrubbing' }).toBeGreaterThan(2);
   expectCleanPage(pageErrors, consoleErrors);
+});
+
+test('A project keeps a question set that this version does not have, until somebody chooses another one', async ({ page }) => {
+  const lesson = createLessonProject('waving-arm');
+  const path = join(await mkdtemp(join(tmpdir(), 'motionsmith-questions-')), 'school.motionsmith.json');
+  await writeFile(path, serializeProject({ ...lesson, settings: { ...lesson.settings, classroomAssessmentKey: 'school-a-2026' } }), 'utf8');
+  await page.goto(process.env.PLAYWRIGHT_BASE_PATH || '/');
+  await dismissStartupAnnouncement(page);
+  await importProjectFile(page, path);
+  await clickStage(page, 'Foundry');
+  await expect(questionCard(page)).toContainText('Which two pivots stay fixed on the board?');
+  await expect(questionCard(page).getByTestId('classroom-assessment-prompt')).toHaveAttribute('data-assessment-key', 'school-a-2026');
+
+  await page.getByRole('button', { name: /Options/i }).click();
+  await page.getByTestId('stage-left-pane').getByRole('link', { name: 'Advanced' }).click();
+  const questions = page.getByLabel('Questions', { exact: true });
+  await expect(questions).toHaveValue('school-a-2026');
+  const status = page.getByTestId('options-assessment-status');
+  await expect(status).toHaveAttribute('data-requested-assessment-key', 'school-a-2026');
+  await expect(status).toHaveAttribute('data-active-assessment-key', 'default');
+  await expect(status).toHaveText('This version does not have this set and asks the usual questions.');
+  await questions.selectOption({ label: 'No questions' });
+  await expect(status).toHaveText('No question card in any step');
+  await expect(questions.locator('option', { hasText: 'school-a-2026' })).toHaveCount(0);
+  for (const stage of ['Foundry', 'Mechanism Design', 'Assembly']) {
+    await clickStage(page, stage);
+    await expect(page.getByTestId('stage-right-inspector')).not.toBeEmpty();
+    await expect(page.getByTestId('classroom-assessment-prompt'), `${stage} asks nothing`).toHaveCount(0);
+  }
+});
+
+test('Show me outlines the tool that a question names and leaves pressing it to the student', async ({ page }) => {
+  await page.goto(`${process.env.PLAYWRIGHT_BASE_PATH || '/'}?lesson=waving-arm&assessment=compare-two-designs`);
+  await dismissStartupAnnouncement(page);
+  await waitForBootLoader(page);
+  await clickStage(page, 'Foundry');
+  await expect(questionCard(page)).toContainText('Turn on Mech path.');
+  await questionCard(page).getByRole('button', { name: 'Show me Mech path' }).click();
+  const tool = page.getByTestId('foundry-toggle-paths');
+  await expect(tool).toHaveAttribute('data-feature-highlighted', 'true');
+  expect(await tool.evaluate(button => getComputedStyle(button).outlineStyle), 'the outline shows although nobody opened the search').toBe('solid');
+  await expect(tool).toBeFocused();
+  await expect(tool).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByTestId('status-bar')).toContainText('Mech path · Mechanism Foundry');
+  await clickStage(page, 'Mechanism Design');
+  await expect(questionCard(page), 'Design draws the line already').toContainText('Look: the line of the mechanism beside your path');
+  await expect(questionCard(page)).not.toContainText('Show me');
 });
 
 test('classroom assessment slug and mechanism example video work end-to-end', async ({ page }) => {
@@ -774,15 +819,14 @@ test('classroom assessment slug and mechanism example video work end-to-end', as
     classroomExampleModuleRequests,
     'preloading Design cannot fetch the click-owned classroom example chunk',
   ).toEqual([]);
-  await page.getByTestId('foundry-visible-sensemaking').click();
+  await page.getByTestId('stage-right-inspector').getByText('Use example', { exact: true }).click();
   const example = page.getByTestId('classroom-example-video').first();
   await expect(example).toContainText('Where: waving hand');
   await expect.poll(
     () => classroomExampleModuleRequests.length,
-    { message: 'Hint owns the classroom example chunk request' },
+    { message: 'Use example owns the classroom example chunk request' },
   ).toBeGreaterThan(0);
   await expect(example).toContainText('Look: each pivot, for one full turn');
-  await expect(example).toContainText('Think: Which two pivots are the anchors?');
   const generatedLoop = example.getByTestId('classroom-generated-loop');
   await expect(generatedLoop).toHaveAttribute('data-clip-slot', 'generated-loop');
   await expect(generatedLoop).toHaveAttribute('data-reduced-motion', 'true');
@@ -800,7 +844,7 @@ test('classroom assessment slug and mechanism example video work end-to-end', as
 
   await page.getByRole('button', { name: /Mechanism Design/i }).click();
   await expect(page.getByRole('heading', { name: 'Mechanism Design' })).toBeVisible();
-  const designPrompt = page.getByTestId('design-visible-sensemaking').getByTestId('classroom-assessment-prompt');
+  const designPrompt = questionCard(page).getByTestId('classroom-assessment-prompt');
   await expect(designPrompt).toHaveAttribute('data-assessment-key', 'motion-journal');
   await expect(designPrompt).toContainText('What changed');
 
@@ -816,18 +860,28 @@ test('classroom assessment slug and mechanism example video work end-to-end', as
   await page.getByRole('button', { name: /Options/i }).click();
   await expect(page.getByRole('heading', { name: 'Options' })).toBeVisible();
   await page.getByTestId('stage-left-pane').getByRole('link', { name: 'Advanced' }).click();
-  const assessmentKeyInput = page.getByLabel('Assessment key');
-  await assessmentKeyInput.fill('school-a-2026');
-  await assessmentKeyInput.press('Enter');
+  await page.getByLabel('Questions', { exact: true }).selectOption({ label: 'Predict, then test' });
   const status = page.getByTestId('options-assessment-status');
-  await expect(status).toHaveAttribute('data-requested-assessment-key', 'school-a-2026');
-  await expect(status).toHaveAttribute('data-active-assessment-key', 'default');
-  await expect(status).toContainText('Using default prompts');
+  await expect(status).toHaveAttribute('data-active-assessment-key', 'predict-then-test');
+  await expect(status).toHaveText('Asks: Predict in Foundry, Observe and explain in Foundry, Compare in Design');
 
+  // The set is counted, and a question that somebody took is still there after another step.
   await page.getByRole('button', { name: /Foundry/i }).click();
-  const fallbackPrompt = page.getByTestId('classroom-assessment-prompt').first();
-  await expect(fallbackPrompt).toHaveAttribute('data-assessment-key', 'school-a-2026');
-  await expect(fallbackPrompt).toContainText('Which two pivots stay fixed');
+  const card = questionCard(page);
+  await expect(card).toContainText('Question 1 of 3 · Predict');
+  await card.getByRole('button', { name: 'Next question' }).click();
+  await expect(card).toContainText('Question 2 of 3 · Observe and explain');
+  await clickStage(page, 'Mechanism Design');
+  await expect(card).toContainText('Question 3 of 3 · Compare');
+  await expect(card.getByRole('button', { name: 'Next question' })).toHaveCount(0);
+  await clickStage(page, 'Foundry');
+  await expect(card).toContainText('Question 2 of 3 · Observe and explain');
+  await card.getByRole('button', { name: 'Change question' }).click();
+  await expect(card.getByRole('group', { name: 'Kinds of question' }).getByRole('button')).toHaveText(['Predict', 'Compare', 'Observe and explain', 'Diagnose']);
+  await card.getByRole('button', { name: 'Diagnose' }).click();
+  await expect(card).toContainText('Does your output link swing as far as on the screen?');
+  await page.getByRole('button', { name: /Gear train/ }).first().click();
+  await expect(card, 'another mechanism shows its question of the same kind').toContainText('Does your output gear turn as far');
   expectCleanPage(pageErrors, consoleErrors);
 });
 
@@ -1124,6 +1178,9 @@ const stageButtonName = (name: string | RegExp) => {
   return aliases[name] ?? new RegExp(`^${escapeRegExp(name)}$`, 'i');
 };
 const stageRailButton = (page: Page, name: string | RegExp) => page.getByTestId('workspace-steps').getByRole('button', { name: stageButtonName(name) });
+/** The question beside the simulation, in the right panel of Foundry and Design. */
+const questionCard = (page: Page) => page.getByTestId('stage-right-inspector').getByTestId('question-card');
+
 const clickStage = async (page: Page, name: string | RegExp) => {
   const button = stageRailButton(page, name);
   const testId = await button.getAttribute('data-testid');
@@ -1511,18 +1568,15 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await clickStage(page, 'Foundry');
   await expect(page.getByRole('heading', { name: 'Foundry' })).toBeVisible();
   const foundryInspector = page.getByTestId('stage-right-inspector');
-  await expect(foundryInspector.getByTestId('foundry-visible-sensemaking')).toContainText('Crank turns');
-  await expect(foundryInspector.getByTestId('foundry-visible-sensemaking')).toContainText('rocker swings');
   await expect(foundryInspector).not.toContainText('Preview overlays');
-  await expect(page.getByTestId('foundry-mechanism-library')).toHaveCount(0);
   await expect(page.getByTestId('foundry-fabrication-stack')).toContainText(/^Stack\s*Input link\s*3-hole link.*Coupler\s*7-hole link\s*5 × 10 mm spacer\s*4 × Paper fastener$/);
+  await expect(questionCard(page)).toContainText('Which two pivots stay fixed on the board?');
+  await expect(questionCard(page)).not.toContainText('Hint:');
   await page.getByRole('button', { name: 'Hint' }).click();
-  await expect(page.getByTestId('foundry-mechanism-library')).toContainText('Four-bar linkage');
-  await expect(page.getByTestId('foundry-mechanism-library')).not.toContainText('pin reactions');
-  await expect(page.getByTestId('foundry-mechanism-library')).toContainText('Which pivot stays fixed?');
-  await expect(page.getByTestId('foundry-mechanism-library')).not.toContainText('spacer');
-  await expect(page.getByTestId('foundry-sensemaking-panel'), 'neither the question card nor its hint answers the question').not.toContainText(/Answer|board pivots|stay still/);
+  await expect(questionCard(page)).toContainText('Hint: Some pins hold a link to the board.');
+  await expect(questionCard(page), 'neither the question card nor its hint answers the question').not.toContainText(/A and D|cannot move/);
   await page.getByRole('button', { name: 'Hide hint' }).click();
+  await expect(questionCard(page)).not.toContainText('Hint:');
   await expect(page.getByTestId('foundry-anchor-marker'), 'Default sandbox shows only path and mechanism').toHaveCount(0);
   await page.getByTestId('foundry-pick-anchor').click();
   await expect(page.getByTestId('foundry-pick-anchor')).toContainText('Cancel attach');
@@ -1544,10 +1598,7 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await expect(page.getByRole('heading', { name: 'Mechanism Design' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Mechanisms' })).toBeVisible();
   await expect(page.getByTestId('design-mechanism-library')).toContainText('Four-bar linkage');
-  await expect(page.getByTestId('design-visible-sensemaking')).toContainText('Crank turns');
-  await expect(page.getByTestId('design-visible-sensemaking')).toContainText('rocker swings');
-  await expect(page.getByTestId('design-visible-sensemaking')).toHaveAttribute('data-sensemaking-evidence', 'driver crank turns and rocker swings');
-  await expect(page.getByTestId('design-visible-sensemaking')).toHaveAttribute('data-sensemaking-clip', 'generated-loop');
+  await expect(questionCard(page)).toContainText('Which link makes the motion longer?');
   const designPreview = page.getByTestId('design-shared-foundry-preview');
   await expect(designPreview).toBeVisible();
   await expect(designPreview).toHaveAttribute('data-renderer-source', 'ThreeFoundryPreview');
@@ -1768,7 +1819,7 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   expectCleanPage(pageErrors, consoleErrors);
 });
 
-test('Assembly shows character pins as a separate board build stage', async ({ page }) => {
+test('Assembly joins the character on its own, and pins it in front of the mechanism at the end', async ({ page }) => {
   const pageErrors: string[] = [];
   const consoleErrors: string[] = [];
   page.on('pageerror', error => pageErrors.push(error.message));
@@ -1804,31 +1855,41 @@ test('Assembly shows character pins as a separate board build stage', async ({ p
   expect(Number(await characterAssemblyThree.getAttribute('data-three-automata-part-count')), 'Character assembly 3D includes body parts').toBeGreaterThan(0);
   expect(Number(await characterAssemblyThree.getAttribute('data-three-part-art-count')), 'Character assembly preserves part artwork').toBeGreaterThan(0);
   await expect(page.getByTestId('assembly-scene-part-list')).toBeVisible();
-  await page.getByTestId('assembly-step-list').getByRole('button', { name: /Fixed pins/i }).click();
-  await expect(workbench).toHaveAttribute('data-step-phase', 'fixed-pins');
+  const steps = page.getByTestId('assembly-step-list').getByRole('button');
+  await expect(steps.filter({ hasText: /pin/i }), 'the torso is pinned when the mechanism is built').toHaveCount(0);
+  await steps.filter({ hasText: 'Join parts' }).click();
+  await expect(workbench).toHaveAttribute('data-step-phase', 'free-pivots');
   await expect(workbench).toHaveAttribute('data-assembly-motion-kind', 'explode_z');
-  await expect(workbench).toHaveAttribute('data-active-board-coords', /^[A-O]([1-9]|1[0-5])/);
+  await expect(workbench).toContainText('Leave Right hand and Right lower arm apart.');
   await expect(characterAssemblyThree).toHaveAttribute('data-three-exploded', 'false');
   await expect(characterAssemblyThree).toHaveAttribute('data-three-assembly-motion-kind', 'explode_z');
   await expect(characterAssemblyThree).toHaveAttribute('data-three-assembly-board-surface', '15x15-hole-board');
   await expect(characterAssemblyThree).toHaveAttribute('data-three-assembly-board-hole-count', '225');
   await expect(characterAssemblyThree).toHaveAttribute('data-three-assembly-board-instance-count', '225');
   await expect(characterAssemblyThree).toHaveAttribute('data-three-assembly-board-z', '0.00');
-  expect(Number(await characterAssemblyThree.getAttribute('data-three-assembly-rendered-board-marker-count')), 'Fixed pins render board markers in the shared Foundry rig').toBeGreaterThan(0);
-  await page.getByTestId('assembly-step-list').getByRole('button', { name: /Free pivots/i }).click();
-  await expect(workbench).toHaveAttribute('data-step-phase', 'free-pivots');
-  await expect(workbench).toHaveAttribute('data-assembly-motion-kind', 'explode_z');
-  expect(Number(await characterAssemblyThree.getAttribute('data-three-assembly-rendered-floating-marker-count')), 'Free pivots render floating markers in the shared Foundry rig').toBeGreaterThan(0);
-  await page.getByTestId('assembly-step-list').getByRole('button', { name: /Attach character/i }).click();
-  await expect(workbench).toHaveAttribute('data-step-phase', 'attach-character');
-  await expect(workbench).toHaveAttribute('data-assembly-motion-kind', 'connect_travel_xy');
-  await expect(characterAssemblyThree).toHaveAttribute('data-three-assembly-motion-kind', 'connect_travel_xy');
-  await page.getByTestId('assembly-step-list').getByRole('button', { name: /Test character/i }).click();
-  await expect(workbench).toHaveAttribute('data-step-phase', 'test-character');
-  await expect(workbench).toHaveAttribute('data-assembly-motion-kind', 'scrub_time');
-  await expect(characterAssemblyThree).toHaveAttribute('data-three-assembly-motion-kind', 'scrub_time');
+  expect(Number(await characterAssemblyThree.getAttribute('data-three-assembly-rendered-floating-marker-count')), 'the joints have markers in the shared Foundry rig').toBeGreaterThan(0);
   await expect(page.getByTestId('character-assembly-inspector')).toContainText(/Board pins and moving joints/i);
   await expect(page.getByTestId('assembly-guide-preview')).not.toContainText('Add a mechanism first.');
+
+  await page.getByTestId('assembly-mode-switch').getByRole('button', { name: 'Mechanism' }).click();
+  await steps.filter({ hasText: 'Connect character' }).click();
+  await expect(workbench).toHaveAttribute('data-step-phase', 'connect-character');
+  await expect(workbench).toHaveAttribute('data-assembly-motion-kind', 'connect_travel_xy');
+  await expect(workbench).toHaveAttribute('data-active-board-coords', /^[A-O]([1-9]|1[0-5]),[A-O]([1-9]|1[0-5])$/);
+  const rig = page.getByTestId('assembly-mechanism-three-preview').getByTestId('foundry-camera-rig');
+  await expect(rig).toHaveAttribute('data-three-assembly-motion-kind', 'connect_travel_xy');
+  expect(Number(await rig.getAttribute('data-three-assembly-rendered-board-marker-count')), 'the holes of the torso have markers').toBeGreaterThan(0);
+  const lit = async () => (await drawnParts(rig)).filter(({ color }) => `#${color}` === ACTION_COLORS.base);
+  await expect.poll(async () => (await lit()).length, { message: 'two fasteners stand out, each with its spacers' }).toBe(2 + 2 * 6);
+  expect((await lit()).every(holdsCharacter), 'and nothing else does').toBe(true);
+  // From the front of the longest link to the board and in the scene, the torso comes last and its fasteners reach through it.
+  const parts = await drawnParts(rig);
+  const front = (id: string) => { const { zMm, sizeMm } = parts.find(part => part.id === id)!; return zMm + sizeMm[2]; };
+  const torso = (JSON.parse(await rig.getAttribute('data-three-automata-part-transforms') ?? '[]') as Array<{ id: string; position: number[] }>).find(({ id }) => id === 'torso')!;
+  const { position, zMm } = parts.find(({ id }) => id === 'coupler')!;
+  const torsoMm = torso.position[2] / (position[2] / zMm);
+  expect(torsoMm, 'the torso lies in front of the links').toBeGreaterThan(front('coupler'));
+  expect(torsoMm, 'and its fasteners reach through it').toBeLessThan(front('pin-T1'));
   await expect(page.getByTestId('stage-canvas-pane').getByTestId('assembly-readonly-step-strip')).toBeVisible();
   expectCleanPage(pageErrors, consoleErrors);
 });
@@ -2214,7 +2275,7 @@ test('Options parity updates the full-width settings workspace and blueprint def
   }), 'Options section anchors never reuse an id such as the skip link target').toEqual([]);
   const advanced = optionsWorkspace.getByTestId('options-advanced');
   await expect(advanced, 'Advanced starts closed').not.toHaveAttribute('open', '');
-  await expect(optionsWorkspace.getByLabel('Assessment key')).toBeHidden();
+  await expect(optionsWorkspace.getByLabel('Questions', { exact: true })).toBeHidden();
 
   await optionsWorkspace.evaluate(element => { element.scrollTop = 0; });
   const optionsScrollBaseline = await page.evaluate(() => ({
@@ -2910,7 +2971,7 @@ test('Foundry sensemaking shows library, partial range, and exported metadata', 
   await openFabricationReadyFourBar(page);
   await page.getByRole('button', { name: /Foundry/i }).click();
   await expect(page.getByRole('heading', { name: 'Foundry' })).toBeVisible();
-  await expect(page.getByTestId('stage-right-inspector').getByTestId('foundry-visible-sensemaking')).toContainText('Crank turns');
+  await expect(questionCard(page)).toContainText('Which two pivots stay fixed on the board?');
   await expect(page.getByTestId('foundry-mechanism-gallery')).not.toContainText('Crank turns -> rocker swings');
   await expect(page.locator('[data-testid^="foundry-mini-simulation-"]')).toHaveCount(3);
   await expect(page.locator('[data-testid^="foundry-mini-linkage-"]')).toHaveCount(3);
@@ -2984,14 +3045,13 @@ test('Foundry sensemaking shows library, partial range, and exported metadata', 
   expect(defaultPhysics.speed, 'Velocity readout matches the data vector on screen').toBeCloseTo(Math.hypot(defaultPhysics.vx, defaultPhysics.vy), 2);
   expect(defaultPhysics.forceMagnitude, 'Force readout matches the data vector on screen').toBeCloseTo(Math.hypot(defaultPhysics.fx, defaultPhysics.fy), 2);
   await expect(page.getByTestId('foundry-mini-linkage-gear')).toBeVisible();
-  await expect(page.getByTestId('foundry-mechanism-library')).toHaveCount(0);
+  await expect(questionCard(page)).toContainText('Which two pivots stay fixed on the board?');
+  await expect(questionCard(page)).not.toContainText('Hint:');
   await page.getByRole('button', { name: 'Hint' }).click();
-  await expect(page.getByTestId('foundry-mechanism-library')).toContainText('Four-bar linkage');
-  await expect(page.getByTestId('foundry-mechanism-library')).not.toContainText('pin reactions');
-  await expect(page.getByTestId('foundry-mechanism-library')).toContainText('Which pivot stays fixed?');
-  await expect(page.getByTestId('foundry-mechanism-library')).not.toContainText('spacer');
-  await expect(page.getByTestId('foundry-sensemaking-panel'), 'neither the question card nor its hint answers the question').not.toContainText(/Answer|board pivots|stay still/);
+  await expect(questionCard(page)).toContainText('Hint: Some pins hold a link to the board.');
+  await expect(questionCard(page), 'neither the question card nor its hint answers the question').not.toContainText(/A and D|cannot move/);
   await page.getByRole('button', { name: 'Hide hint' }).click();
+  await expect(questionCard(page)).not.toContainText('Hint:');
   await expect(page.getByTestId('foundry-target-summary')).toHaveCount(0);
   await expect(page.getByTestId('foundry-anchor-marker'), 'Default sandbox keeps non-mechanism markers hidden').toHaveCount(0);
   await expect(page.getByLabel('Foundry mechanism type')).toBeHidden();
@@ -3064,10 +3124,9 @@ test('Foundry sensemaking shows library, partial range, and exported metadata', 
   }
   await page.getByLabel('Foundry mechanism type').selectOption('gear');
   await page.getByRole('button', { name: 'Hint' }).click();
-  await expect(page.getByTestId('foundry-mechanism-library')).toContainText('Gear train');
-  await expect(page.getByTestId('foundry-mechanism-library')).toContainText('Teeth overlap');
-  await expect(page.getByTestId('foundry-visible-sensemaking')).toContainText('Look: where the teeth touch');
-  await expect(page.getByTestId('foundry-sensemaking-panel'), 'with an idler gear the output turns with the driver, so no text may say otherwise').not.toContainText(/Answer|reverse spin|opposite directions|turns opposite(?!\?)/);
+  await expect(questionCard(page)).toContainText('Look: where the teeth touch');
+  await expect(questionCard(page)).toContainText('Hint: Where two gears touch, their teeth move the same way.');
+  await expect(questionCard(page), 'with an idler gear the output turns with the driver, so no text may say otherwise').not.toContainText(/output gear|opposite/);
   await page.getByRole('button', { name: 'Hide hint' }).click();
   await page.getByLabel('Foundry mechanism type').selectOption('4bar');
   await page.getByLabel('Foundry preset').selectOption('compact');
@@ -3553,7 +3612,6 @@ test('Foundry toolbar toggles preview, forces, velocity, trail, and sensemaking'
   expect(foundryFitError).toBeGreaterThanOrEqual(0);
   await expect(page.getByTestId('foundry-user-path-overlay')).toBeVisible();
   const inspector = page.getByTestId('stage-right-inspector');
-  await expect(inspector.getByTestId('foundry-visible-sensemaking')).toContainText('Crank turns');
   await expect(inspector).not.toContainText('Preview overlays');
   await expect(inspector.getByTestId('foundry-fabrication-stack')).toContainText(/^Stack\s*Input link.*Coupler.*Paper fastener$/);
   await expect(page.getByTestId('stage-left-pane').getByTestId('foundry-fabrication-stack')).toHaveCount(0);
@@ -3562,10 +3620,10 @@ test('Foundry toolbar toggles preview, forces, velocity, trail, and sensemaking'
   expect(await inspector.evaluate((root) => {
     const topOf = (testId: string) =>
       root.querySelector(`[data-testid="${testId}"]`)?.getBoundingClientRect().top ?? Number.POSITIVE_INFINITY;
-    return topOf('foundry-visible-sensemaking') < topOf('foundry-fabrication-stack')
-      && topOf('foundry-fabrication-stack') < topOf('foundry-view-controls')
-      && topOf('foundry-view-controls') < topOf('foundry-parametric-editor');
-  }), 'Foundry right pane orders sensemaking, Stack, compact view controls, then editable link sizes').toBe(true);
+    return topOf('question-card') < topOf('foundry-parametric-editor')
+      && topOf('foundry-parametric-editor') < topOf('foundry-fabrication-stack')
+      && topOf('foundry-fabrication-stack') < topOf('foundry-view-controls');
+  }), 'Foundry right pane orders the question, the sizes that it asks about, Stack, then compact view controls').toBe(true);
   await page.getByTestId('foundry-toggle-user-path').click();
   await expect(foundryCanvasPane).toHaveAttribute('data-user-path-preview', 'hidden');
   await expect(page.getByTestId('foundry-user-path-overlay')).toHaveCount(0);
@@ -3589,11 +3647,10 @@ test('Foundry toolbar toggles preview, forces, velocity, trail, and sensemaking'
   await expect(page.getByTestId('foundry-velocity-overlay')).toHaveCount(0);
   await page.getByTestId('foundry-toggle-velocity').click();
   await expect(page.getByTestId('foundry-velocity-overlay')).toBeVisible();
-  await expect(page.getByTestId('foundry-mechanism-library')).toHaveCount(0);
   await page.getByRole('button', { name: 'Hint' }).click();
-  await expect(page.getByTestId('foundry-mechanism-library')).not.toContainText('pin reactions');
+  await expect(questionCard(page)).toContainText('Hint:');
   await page.getByRole('button', { name: 'Hide hint' }).click();
-  await expect(page.getByTestId('foundry-mechanism-library')).toHaveCount(0);
+  await expect(questionCard(page)).not.toContainText('Hint:');
   const velocityBeforePlay = await page.getByTestId('foundry-velocity-vector').evaluate((line: SVGLineElement) => [line.getAttribute('x1'), line.getAttribute('y1'), line.getAttribute('x2'), line.getAttribute('y2')].join(','));
   const partsBeforePlay = await drawnParts(threeScene);
   await page.getByRole('button', { name: 'Play' }).click();
@@ -3635,7 +3692,7 @@ test('The example loop moves only while it can be seen, and holds for Pause and 
   await dismissStartupAnnouncement(page);
   await openWavingArmTemplate(page);
   await page.getByRole('button', { name: /Foundry/i }).click();
-  await page.getByRole('button', { name: 'Hint' }).click();
+  await page.getByTestId('stage-right-inspector').getByText('Use example', { exact: true }).click();
   const loop = page.getByTestId('classroom-generated-loop');
   await loop.scrollIntoViewIfNeeded();
   const running = () => loop.evaluate((svg) =>
@@ -3658,7 +3715,7 @@ test('The example loop moves only while it can be seen, and holds for Pause and 
   await loop.evaluate((svg) => {
     let pane = svg.parentElement!;
     while (getComputedStyle(pane).overflowY === 'visible' || pane.scrollHeight <= pane.clientHeight) pane = pane.parentElement!;
-    pane.scrollTop = pane.scrollHeight;
+    pane.scrollTop = 0;
   });
   await expect.poll(running, { message: 'a loop out of sight costs nothing' }).toBe(0);
   await loop.scrollIntoViewIfNeeded();
@@ -4487,8 +4544,8 @@ test('Options uses one reachable column at the 900px fallback without phantom pa
   }).toBeGreaterThan(documentScrollBefore);
   expect(await workspace.evaluate(element => element.scrollTop), 'mobile workspace does not create nested scrolling').toBe(0);
   await expectInsideViewport(page, frame.getByTestId('options-advanced').locator('summary'), 'mobile Options Advanced section');
-  await page.getByLabel('Assessment key').scrollIntoViewIfNeeded();
-  await expectInsideViewport(page, page.getByLabel('Assessment key'), 'mobile Options Assessment key control');
+  await page.getByLabel('Questions', { exact: true }).scrollIntoViewIfNeeded();
+  await expectInsideViewport(page, page.getByLabel('Questions', { exact: true }), 'mobile Options Questions control');
 });
 
 test('Narrow character right inspector remains independently scrollable', async ({ page }) => {
@@ -5172,7 +5229,7 @@ test('Mechanism Design library chips, target filters, delete, and enabled export
   await openFabricationReadyFourBar(page);
   await applyFourBarFromFoundry(page);
   await expect(page.getByTestId('design-mechanism-library')).toContainText('Four-bar linkage');
-  await expect(page.getByTestId('design-visible-sensemaking')).toContainText('Crank turns');
+  await expect(questionCard(page)).toContainText('Which link makes the motion longer?');
 
   // A chip changes what drives the path. The path and its part stay.
   const instance = page.getByLabel('Mechanism instance').locator('option:checked');
@@ -5180,9 +5237,9 @@ test('Mechanism Design library chips, target filters, delete, and enabled export
   await expect(instance).toContainText('Gear linkage');
   await expectProjectCounts(page, 14, 1, 1);
   await expect(page.getByTestId('design-mechanism-library')).toContainText('Gear linkage');
-  await expect(page.getByTestId('design-visible-sensemaking')).toContainText('Two driven gears');
+  await expect(questionCard(page)).toContainText('What do longer links do to the motion');
   await expect(page.getByLabel('Drive gear size')).toBeVisible();
-  await expect(page.getByLabel('Paired link length')).toBeVisible();
+  await expect(page.getByLabel('Drive link length')).toBeVisible();
   await expect(page.getByLabel('Mechanism target')).toHaveValue('right_arm_lower');
   await expect(page.getByLabel('Mechanism motion path')).toHaveValue('fabrication-fit-path');
   await page.getByRole('button', { name: 'Delete', exact: true }).click();

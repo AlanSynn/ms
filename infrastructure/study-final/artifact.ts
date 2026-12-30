@@ -64,6 +64,7 @@ const canonicalMechanism = (mechanism: MechanismConfig) => {
     'crankLength',
     'groundLength',
     'couplerLength',
+    'outputLinkLength',
     'rockerLength',
     'sliderOffset',
     'couplerPointDist',

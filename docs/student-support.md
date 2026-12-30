@@ -1,7 +1,8 @@
 # Help inside the app
 
 Three surfaces sit in the frame around the work, outside the project and its Undo: **Find a feature** shows where a control
-is, **What's new** tells what changed, and **Feedback** sends a report.
+is, **What's new** tells what changed, and **Feedback** sends a report. Beside the simulation, **the question card** asks
+about the mechanism.
 
 ## Find a feature
 
@@ -50,3 +51,37 @@ and the newest entry counts as seen, so the next release is the first news. Four
   before it sends, because the relay refuses it.
 
 [Feedback relay](feedback-relay.md) describes the server side.
+
+## The question card
+
+Foundry and Design show one question at the top of the right panel, with the sizes that it asks about right under it. It
+says what to try and where to look, and it never answers itself. The expected answer and what a teacher can see or hear
+stand beside each question in `utils/classroomQuestions.ts`, and no student sees them.
+
+A question set decides what is asked, and in which order. A lesson link brings one with `&assessment=<key>`
+([Lesson links](class-space.md#lesson-links)), and Options, Advanced, Teacher has them by name.
+
+| Key | Name | Asks |
+|---|---|---|
+| `default` | Usual questions | Predict; Compare in Design |
+| `predict-then-test` | Predict, then test | Predict; Observe and explain; Compare in Design |
+| `compare-two-designs` | Compare two designs | Compare; Compare in Design; Diagnose |
+| `observe-and-explain` | Observe and explain | Observe and explain; Compare in Design |
+| `diagnose-the-build` | Diagnose the build | Diagnose |
+| `motion-journal` | Motion journal | what changed in the motion; in Assembly, what should move freely |
+| `no-questions` | No questions | nothing, in any step |
+
+- Each mechanism that students can choose has a question to predict, compare, observe and diagnose, and one more that is
+  made for Design. A mechanism that only older projects have keeps the one question that it had.
+- A step opens on the question of the set that fits it. Next question goes on, and Change question offers the four kinds.
+  What somebody took stays for each step until the page closes, and is saved nowhere. Assembly shows the set's question
+  in its note.
+- Where Look names a tool of Foundry's canvas, Show me outlines its button, like a result in Find a feature.
+
+To add a question, write it in `utils/classroomQuestions.ts` with its own Try, Look, hint, expected answer and evidence.
+It asks how the mechanism works, and a student can find the answer by trying. `tests/question-sets.test.ts` works the
+answer out again from the functions that move the mechanism, so add it there too.
+
+To add a set, put its key into `CLASSROOM_ASSESSMENT_KEYS` in `utils/questionSets.ts`, which the start of the app reads,
+and its name and questions into `CLASSROOM_ASSESSMENT_BUNDLES` in `utils/classroomContent.ts`. Options then lists it and a
+link can bring it. A key keeps its meaning, because links and projects name it.

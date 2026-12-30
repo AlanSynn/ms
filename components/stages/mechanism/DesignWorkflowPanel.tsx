@@ -12,12 +12,7 @@ import type {
   ProjectState,
 } from "../../../types";
 import { mechanismBindingWarnings } from "../../../utils/motion";
-import {
-  classroomAssessmentFor,
-  classroomCueTitleFor,
-  classroomUseExampleFor,
-  formatClassroomAssessmentPrompt,
-} from "../../../utils/classroomContent";
+import { classroomUseExampleFor } from "../../../utils/classroomContent";
 import {
   ENABLED_AUTHORABLE_MECHANISM_TYPES,
   MECHANISM_TEMPLATE_LIBRARY as MECHANISM_LIBRARY,
@@ -128,13 +123,6 @@ export const DesignWorkflowPanel = ({
   }, [familyFitClient, project]);
   const selectedLibrary = selectedMechanism
     ? MECHANISM_LIBRARY[selectedMechanism.type]
-    : undefined;
-  const selectedAssessment = selectedMechanism
-    ? classroomAssessmentFor(
-        selectedMechanism.type,
-        project.settings.classroomAssessmentKey,
-        "design",
-      )
     : undefined;
   const selectedUseExample = selectedMechanism
     ? classroomUseExampleFor(selectedMechanism.type)
@@ -259,39 +247,8 @@ export const DesignWorkflowPanel = ({
             <strong>{selectedLibrary.label}</strong>
           </div>
         )}
-        {selectedLibrary && (
-          <div
-            className="sensemaking-cue"
-            data-testid="design-visible-sensemaking"
-            data-sensemaking-check={
-              selectedLibrary.classroomSensemaking.studentCheck
-            }
-            data-sensemaking-answer={
-              selectedLibrary.classroomSensemaking.expectedAnswer
-            }
-            data-sensemaking-evidence={
-              selectedLibrary.classroomSensemaking.evidenceCue
-            }
-            data-sensemaking-clip={selectedLibrary.classroomSensemaking.clipSlot}
-          >
-            <span className="cue-title">{classroomCueTitleFor("design")}</span>
-            <strong>
-              {selectedLibrary.classroomSensemaking.directTranslation}
-            </strong>
-            <small>{selectedLibrary.classroomSensemaking.tryThis}</small>
-            {selectedAssessment && (
-              <small
-                data-testid="classroom-assessment-prompt"
-                data-assessment-key={project.settings.classroomAssessmentKey}
-                data-assessment-kind={selectedAssessment.kind}
-              >
-                {formatClassroomAssessmentPrompt(selectedAssessment)}
-              </small>
-            )}
-          </div>
-        )}
         {selectedUseExample && (
-          <DeferredClassroomExampleVideo example={selectedUseExample} kit={project.settings.physicalKit} showQuestion={!selectedAssessment} />
+          <DeferredClassroomExampleVideo example={selectedUseExample} kit={project.settings.physicalKit} />
         )}
       </StageLeftSummary>
     </div>

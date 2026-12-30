@@ -44,6 +44,7 @@ export const sanitizeMechanismRuntime = (mechanism: MechanismConfig): MechanismC
         groundLength: finiteNumber(mechanism.groundLength, 0),
         crankLength: finiteNumber(mechanism.crankLength, 1),
         couplerLength: finiteNumber(mechanism.couplerLength, 0),
+        outputLinkLength: mechanism.outputLinkLength === undefined ? undefined : finiteNumber(mechanism.outputLinkLength, mechanism.couplerLength),
         rockerLength: finiteNumber(mechanism.rockerLength, 1),
         sliderOffset: finiteNumber(mechanism.sliderOffset, 0),
         couplerPointDist: finiteNumber(mechanism.couplerPointDist, 0),

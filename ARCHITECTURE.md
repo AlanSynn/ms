@@ -16,13 +16,16 @@ cannot disagree:
   view has no size, count or color of its own: it sets one scale for the whole picture, and joins `tests/part-sizes.test.ts`
   in the same pull request. `tests/real-part-shapes.test.ts` holds the list against the sheet that the MotionCraft kit is cut
   from (`fabrication/complete-kit-cut-sheet.svg`) and against real LEGO parts.
+- **How the character sits on the board is one plan as well,** `characterPinPlan` (`utils/characterPinPlan.ts`): its joints, the
+  board holes and spacers that hold the parts that stay still, and which piece lies in front of which. It turns the mechanisms
+  once to find holes that nothing passes, and keeps its answer for a project state.
 - **Foundry, Design, Blueprint and Assembly also share the motion** (`utils/kinematics.ts`), which decides how a mechanism
   moves. The physics engine only checks contact, and it is fetched when someone presses Push. Foundry works on a copy of the
   project's mechanism, and the two never show different sizes: that would be a wrong cut sheet.
-- **A fit is always something that can be built.** `utils/fourBarShapes.ts` lists the four-bars that printed links or a
-  kit's strips make, and `utils/fourBarPathFit.ts` lays them on the path. A new rule about building goes into that list or
-  into `mechanismBuildBlockers`, so that Fit motion, Recommend and Blueprint keep saying the same. For sizes that a student sets,
-  `sampleFeasibleRange` says how far the mechanism turns with MotionCraft's links or the project's kit.
+- **A fit is always something that can be built.** `utils/fourBarShapes.ts` and `utils/gearLinkageShapes.ts` list what
+  printed links or a kit's strips make, and `utils/pathSearch.ts` lays both on the path. A new rule about building goes into
+  those lists or into `mechanismBuildBlockers`, so that Fit motion, Recommend and Blueprint keep saying the same. For sizes
+  that a student sets, `sampleFeasibleRange` says how far the mechanism turns with MotionCraft's links or the project's kit.
 - **Code that opens after the start can fail to arrive,** because the connection dropped or a release replaced the file.
   `components/ui/part.tsx`, `runtime/onDemand.ts` and `runtime/workerOrHere.ts` handle that, so never use a bare
   `lazy()`, `import()` or `new Worker()`. The build puts `runtime/arriveFirst.ts` around every import.
@@ -51,12 +54,12 @@ cannot disagree:
 | What | Where |
 |---|---|
 | a guide | `CLASSROOM_LESSONS` in `utils/project.ts` and its picture in `EXAMPLE_IMAGES` in `landing/content.ts`. The home page, the lesson link and the teacher page follow |
-| a question set | `CLASSROOM_ASSESSMENT_BUNDLES` in `utils/classroomContent.ts` |
+| a question or a question set | `utils/classroomQuestions.ts`, with its answer in `tests/question-sets.test.ts`; `CLASSROOM_ASSESSMENT_BUNDLES` in `utils/classroomContent.ts`, with its key in `utils/questionSets.ts`. [The question card](docs/student-support.md#the-question-card) lists the sets |
 | a kit | `utils/kitCatalog.ts`; `docs/kit-pilot.md` says when it counts as tested |
 | a ready lesson | `READY_LESSONS` in `landing/lessons/lessons.ts`, and its pages beside it. The home page, the teacher page, the lesson's page and its short address follow (`docs/lessons.md`) |
 | a command, menu entry or shortcut | `utils/appCommands.ts` and `utils/appCommandHandlers.ts`. `utils/featureDestinations.ts` makes it findable |
 | help | `utils/contextHelp.ts` |
-| a field in the project | `types.ts`, and a default for old files in `migrateProjectSnapshot`, which drops every field it does not read. A setting that changes the design also goes into `AUTHORED_SETTINGS` in `runtime/versions/versionPolicy.ts` |
+| a field in the project | `types.ts`, and a default for old files in `migrateProjectSnapshot`, which drops every field it does not read. A setting that changes the design also goes into `AUTHORED_SETTINGS` in `runtime/versions/versionPolicy.ts`. Where an app from before would build something else without the field, such projects get a version of their own (`utils/projectFormat.ts`, `portableSchemaVersion`), which it refuses |
 | a change that Undo takes back | an action in `applyProjectAction` in `utils/project.ts` |
 | a way to bring in a picture | through `runtime/import/importedPicture.ts`, which removes place, date and camera |
 | something in the class space | `shared/classProtocol.ts`, `workers/class/` with a new migration, and `docs/class-space.md`. If it keeps something new: `class/policies.ts`, `class/schools.ts` and `TEACHER_TERMS_VERSION` |

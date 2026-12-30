@@ -9,7 +9,7 @@ import {
 import { FoundryCanvasPane } from "./FoundryCanvasPane";
 import type { FoundryPlaybackFrame as ThreeFoundryPlaybackFrame } from "./ThreeFoundryPreview";
 import { useWorkspacePlaybackLoop } from "../../../hooks/useWorkspacePlaybackLoop";
-import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
+import { sliderTurn, type PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
 import { FoundryInspectorPanel } from "./FoundryInspectorPanel";
 import { FoundryWorkflowPanel } from "./FoundryWorkflowPanel";
 import type {
@@ -90,6 +90,7 @@ import {
   normalizeGearMeshMechanism,
 } from "../../../utils/mechanismRecommendations";
 import { FABRICATION_DEFAULT_GRID_PITCH_MM } from "../../../utils/fabricationContract";
+import type { FeatureId } from "../../../utils/featureDestinations";
 import { mechanismForSpacing } from "../../../utils/mechanismReference";
 import { createDefaultMechanism, keepFourBarMadeByHand, lessonStartMechanism, mechanismWithGeneratedPath, uid } from "../../../utils/project";
 import { isBuildableFit, TOO_LARGE_FOR_BOARD } from "../../../utils/pathTargets";
@@ -152,6 +153,7 @@ export const MechanismFoundry = ({
   playbackClock,
   goStage,
   onExport,
+  onShowFeature,
 }: {
   project: ProjectState;
   foundry: MechanismConfig;
@@ -163,6 +165,7 @@ export const MechanismFoundry = ({
   playbackClock: PlaybackClock;
   goStage: (stage: AppStage) => void;
   onExport: (pkg: FoundryExportPackage, options?: { reuseMechanismId?: string }) => void;
+  onShowFeature: (id: FeatureId) => void;
 }) => {
   const renderPolicy = resolveRenderPerformancePolicy(
     project.settings.performancePreset,
@@ -244,7 +247,6 @@ export const MechanismFoundry = ({
   const [selectedOutputTraceId, setSelectedOutputTraceId] = useState<string | null>(null);
   const [reuseMechanismId, setReuseMechanismId] = useState<string>();
   const [showFoundryGrid, setShowFoundryGrid] = useState(true);
-  const [showSensemaking, setShowSensemaking] = useState(false);
   const [pathFitBusy, setPathFitBusy] = useState(false);
   const [pathFitJobError, setPathFitJobError] = useState<string>();
   const [boardPlacementWarning, setBoardPlacementWarning] = useState<string | null>(null);
@@ -407,11 +409,10 @@ export const MechanismFoundry = ({
       ),
     [gestureFoundry, landedFoundry, project.settings.physicalKit],
   );
-  const feasibilityStatus = feasibilityStatusForRange(range);
-  const library = MECHANISM_LIBRARY[foundry.type];
-  const classroomSensemaking = library.classroomSensemaking;
+  const gearFix = gearOutputFix(foundry, project.settings.physicalKit);
+  const feasibilityStatus = feasibilityStatusForRange(range, gearFix);
   const feasibilityText = range.warning ?? "360°";
-  const motionWarning = boardPlacementWarning ?? gearOutputFix(foundry, project.settings.physicalKit) ?? motionAdvice;
+  const motionWarning = boardPlacementWarning ?? gearFix ?? motionAdvice;
   const foundryFitContext = useMemo(
     () =>
       retainFoundryGestureAnalysis(
@@ -677,11 +678,9 @@ export const MechanismFoundry = ({
     foundryCamera.preset === "custom"
       ? "Custom view"
       : FOUNDRY_VIEW_PRESETS[foundryCamera.preset].label;
-  const foundryPhaseDegrees = Math.round(
-    ((((foundryPhase / (Math.PI * 2)) % 1) + 1) % 1) * 360,
-  );
-  const setFoundryDraft = (mechanism: MechanismConfig) => {
-    const fitted = placeMechanismOnBoard(project, mechanism);
+  const foundryPhaseDegrees = Math.round(sliderTurn(foundryPhase) * 360);
+  const setFoundryDraft = (mechanism: MechanismConfig, isNew = false) => {
+    const fitted = placeMechanismOnBoard(project, mechanism, isNew);
     if (mechanismBoardPlacementErrors(project, fitted).length) {
       setBoardPlacementWarning(TOO_LARGE_FOR_BOARD);
       return undefined;
@@ -1072,7 +1071,7 @@ export const MechanismFoundry = ({
     },
   });
   const setAnchoredFoundry = (mechanism: MechanismConfig) =>
-    setFoundryDraft(invalidatePathFit(normalizeGearMeshMechanism(keepCurrentAnchor(mechanism))));
+    setFoundryDraft(invalidatePathFit(normalizeGearMeshMechanism(keepCurrentAnchor(mechanism))), true);
   const createPathFitCandidate = (mechanism: MechanismConfig) => {
     const anchored = keepCurrentAnchor(mechanism);
     return normalizeGearMeshMechanism({
@@ -1369,23 +1368,21 @@ export const MechanismFoundry = ({
         ),
         inspector: inspectorPane(
           <FoundryInspectorPanel
+            projectId={project.metadata.id}
             foundry={foundry}
             physicalKit={project.settings.physicalKit}
             outputPortId={primaryOutputTrace?.id}
-            libraryLabel={library.label}
             classroomAssessmentKey={project.settings.classroomAssessmentKey}
-            classroomSensemaking={classroomSensemaking}
             foundryRigOpacity={foundryRigOpacity}
             foundryExplode={foundryExplode}
             feasibilityStatus={feasibilityStatus}
-            showSensemaking={showSensemaking}
             onRigOpacityChange={setFoundryRigOpacity}
             onExplodeChange={setFoundryExplode}
             onUpdateParams={updateFoundryParams}
             onChangeParam={updateFoundryParam}
             onSetMechanismType={selectFoundryMechanismType}
             onSetPreset={selectFoundryPreset}
-            onToggleSensemaking={() => setShowSensemaking((value) => !value)}
+            onShowTool={onShowFeature}
           />,
         ),
       }}

@@ -42,7 +42,6 @@ assert.deepEqual(
       mechanismTraceSamples: 32,
       maxPathLinePoints: 128,
       maxPathHandles: 48,
-      overlayPointStride: 4,
       maxMediaEdgePx: 800,
       maxMediaFrames: 180,
       maxMediaFramesPerSecond: 20,
@@ -171,8 +170,6 @@ assert(fast.interactiveDetail.maxPathLinePoints < balanced.interactiveDetail.max
 assert.equal(balanced.interactiveDetail.maxPathLinePoints, high.interactiveDetail.maxPathLinePoints);
 assert(fast.interactiveDetail.maxPathHandles < balanced.interactiveDetail.maxPathHandles);
 assert.equal(balanced.interactiveDetail.maxPathHandles, high.interactiveDetail.maxPathHandles);
-assert(fast.interactiveDetail.overlayPointStride > balanced.interactiveDetail.overlayPointStride);
-assert.equal(balanced.interactiveDetail.overlayPointStride, high.interactiveDetail.overlayPointStride);
 assert(fast.interactiveDetail.maxMediaEdgePx < balanced.interactiveDetail.maxMediaEdgePx);
 assert.equal(balanced.interactiveDetail.maxMediaEdgePx, high.interactiveDetail.maxMediaEdgePx);
 assert(fast.interactiveDetail.maxMediaFrames < balanced.interactiveDetail.maxMediaFrames);

@@ -385,6 +385,7 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
       setFoundry,
       onFoundryDraftChange: commitFoundryDraft,
       onFoundryExport: exportFoundryMechanism,
+      onShowFeature: support.reveal,
     },
     mechanism: {
       updateMechanism,

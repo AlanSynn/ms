@@ -1,6 +1,6 @@
 import type { ProjectState } from "../../types";
 import { loadProjectSnapshot } from "../../utils/project";
-import { APP_STATE_VERSION, assertReadableProjectKit, KIT_PROJECT_SCHEMA_VERSION, projectStateFromPortableDocument } from "../../utils/projectSerialization";
+import { APP_STATE_VERSION, assertReadableProjectKit, isStoredProjectVersion, portableSchemaVersion, projectStateFromPortableDocument } from "../../utils/projectSerialization";
 import { validateProjectImportShape } from "./projectImportPolicy";
 import { validateProjectRasterSources } from "./projectRasterImportPolicy";
 
@@ -34,14 +34,14 @@ export const readProjectFileCandidate = (document: unknown): ProjectState => {
   const raw = projectStateFromPortableDocument(document);
   validateProjectImportShape(raw);
   const data = record(raw);
-  if (data.version !== undefined && data.version !== 1 && data.version !== APP_STATE_VERSION && data.version !== KIT_PROJECT_SCHEMA_VERSION) {
+  if (data.version !== undefined && data.version !== 1 && !isStoredProjectVersion(data.version)) {
     throw new Error("Unsupported project version. Open it with a compatible MotionCraft version.");
   }
   if (!data.metadata || !data.settings) {
     throw new Error("Choose a full MotionCraft project file.");
   }
-  // Version 3 is a kit project's stored state (projectSerialization.portableSchemaVersion).
-  if (data.version === KIT_PROJECT_SCHEMA_VERSION && record(record(data.settings).physicalKit).buildKit === undefined) {
+  // A later version says what the project holds (projectSerialization.portableSchemaVersion).
+  if (Number(data.version) > APP_STATE_VERSION && data.version !== portableSchemaVersion(raw)) {
     throw new Error("Project file version disagrees with its content.");
   }
   // Raw project files skip the portable envelope check; normalization would drop a bad kit silently.

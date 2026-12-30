@@ -12,10 +12,9 @@ import { projectFileName } from '../class/projectFiles';
 import { nextGroupName } from '../class/GroupsSection';
 import { encodeQr, qrPath } from '../class/qr';
 import { crc32, safeFileName, zipStored } from '../class/zip';
-import { READY_LESSONS } from '../landing/lessons/lessons';
 import { CLASSROOM_LESSONS } from '../utils/project';
 import { JOURNAL_KEY } from '../landing/content';
-import { CLASSROOM_ASSESSMENT_KEYS } from '../utils/classroomContent';
+import { CLASSROOM_ASSESSMENT_KEYS } from '../utils/questionSets';
 
 // ---- QR: `qrencode -t ASCII -l M -m 0 -8 <text>` (libqrencode 4.1.1), as SHA-256 of the
 // row-major modules ('1' dark), with the mask libqrencode chose.
@@ -45,7 +44,7 @@ assert.throws(() => encodeQr('w'.repeat(300)), /too long/i, 'a text beyond versi
 const longest = (names: readonly string[]) => names.reduce((long, name) => name.length > long.length ? name : long);
 const longestStart = {
   lesson: longest(CLASSROOM_LESSONS.map(guide => guide.id)),
-  assessment: longest([...CLASSROOM_ASSESSMENT_KEYS, ...READY_LESSONS.flatMap(lesson => lesson.starts.map(start => start.questions))]),
+  assessment: longest(CLASSROOM_ASSESSMENT_KEYS),
 };
 for (const site of ['https://alansynn.com/ms/', 'https://motionsmith.org/', 'https://a-longer-school-domain.example.org/ms/']) {
   // A start card's address is longer, so its modules are smaller; the symbol stays as large.

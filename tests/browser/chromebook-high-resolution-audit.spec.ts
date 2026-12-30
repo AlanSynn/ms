@@ -272,7 +272,7 @@ const startColdStageProbe = async (
     const inspector = document.querySelector(
       surface === "path"
         ? '[data-testid="quick-rig-helper"]'
-        : '[data-testid="foundry-sensemaking-panel"]',
+        : '[data-testid="question-card"]',
     );
     const loading = document.querySelector(
       surface === "path"
