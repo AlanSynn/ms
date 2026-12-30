@@ -226,7 +226,7 @@ const readFoundryBaselineFrameProbe = (
   const materialCacheSize = Number(
     rig.getAttribute("data-three-material-cache-size") ?? "0",
   );
-  const partCount = Number(rig.getAttribute("data-three-part-count") ?? "0");
+  const hasParts = (rig.getAttribute("data-three-parts") ?? "[]") !== "[]";
   const foundryCanvasCount = document.querySelectorAll(
     "canvas.foundry-three-canvas",
   ).length;
@@ -240,7 +240,7 @@ const readFoundryBaselineFrameProbe = (
     state.webgl.contextsRestored === 0;
   const topologyReady =
     dynamicBuildCount > 0 &&
-    partCount > 0 &&
+    hasParts &&
     state.foundryTopologyBuilds > 0 &&
     geometryCacheSize > 0 &&
     materialCacheSize > 0 &&
