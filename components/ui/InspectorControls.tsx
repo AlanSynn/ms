@@ -31,7 +31,7 @@ export const MiniNumber = ({
   const pointerActiveRef = useRef(false);
   const draftRef = useRef(value);
   const [draft, setDraft] = useState(value);
-  // What somebody is typing. 25 starts with 2, which a field from 5 to 50 would turn into 5, so such a number waits for the rest.
+  // What somebody is typing. 25 starts with 2, which a field from 10 to 30 would turn into 10, so such a number waits for the rest.
   const [typed, setTyped] = useState<string>();
 
   useEffect(() => {

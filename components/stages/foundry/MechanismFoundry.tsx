@@ -195,9 +195,10 @@ export const MechanismFoundry = ({
   const retainedPointTracesRef = useRef<
     ReturnType<typeof generateFoundryPlaybackPointTraces>["traces"] | null
   >(null);
-  const retainedRangeRef = useRef<ReturnType<typeof sampleFeasibleRange> | null>(
-    null,
-  );
+  const retainedMotionRef = useRef<{
+    range: ReturnType<typeof sampleFeasibleRange>;
+    fix: ReturnType<typeof motionFix>;
+  } | null>(null);
   const retainedFitContextRef = useRef<
     ReturnType<typeof createMechanismFitContext> | null
   >(null);
@@ -393,12 +394,16 @@ export const MechanismFoundry = ({
       generateCurvePoints(landedFoundry, previewTraceSamples).points,
     [landedFoundry, previewTraceSamples, rawFoundryPointTraces],
   );
-  const range = useMemo(
+  const { range, fix: motionAdvice } = useMemo(
     () =>
       retainFoundryGestureAnalysis(
         Boolean(gestureFoundry),
-        retainedRangeRef,
-        () => sampleFeasibleRange(landedFoundry, project.settings.physicalKit),
+        retainedMotionRef,
+        () => {
+          const { physicalKit } = project.settings;
+          const range = sampleFeasibleRange(landedFoundry, physicalKit);
+          return { range, fix: motionFix(landedFoundry, physicalKit, range) };
+        },
       ),
     [gestureFoundry, landedFoundry, project.settings.physicalKit],
   );
@@ -407,7 +412,7 @@ export const MechanismFoundry = ({
   const library = MECHANISM_LIBRARY[foundry.type];
   const classroomSensemaking = library.classroomSensemaking;
   const feasibilityText = range.warning ?? "360°";
-  const motionWarning = boardPlacementWarning ?? gearFix ?? motionFix(range);
+  const motionWarning = boardPlacementWarning ?? gearFix ?? motionAdvice;
   const foundryFitContext = useMemo(
     () =>
       retainFoundryGestureAnalysis(

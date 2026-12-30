@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Loader2, Target, Trash2 } from "lucide-react";
 import { MechanismParametricEditor } from "./MechanismParametricEditor";
 import { OffPathNote } from "./OffPathNote";
@@ -73,7 +73,11 @@ export const DesignInspectorPanel = ({
   const selectedFeasibilityStatus = selectedRange
     ? feasibilityStatusForRange(selectedRange, gearFix)
     : undefined;
-  const motionWarning = (selectedRange && motionFix(selectedRange)) ?? gearFix;
+  const motionAdvice = useMemo(
+    () => selectedMechanism && motionFix(selectedMechanism, project.settings.physicalKit),
+    [selectedMechanism, project.settings.physicalKit],
+  );
+  const motionWarning = motionAdvice ?? gearFix;
   const bindingWarnings = getInspectorBindingWarnings(project);
   const selectedBindingReady = selectedMechanism
     ? resolvedMechanismOutputBindings(project, selectedMechanism).some((binding) => {
