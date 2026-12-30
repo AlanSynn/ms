@@ -1080,9 +1080,9 @@ export const ThreeFoundryPreview = ({
       retainFoundryGestureAnalysis(
         deferMechanismTopology,
         retainedValidationRef,
-        () => validateMechanismPreviewReadiness(mechanism),
+        () => validateMechanismPreviewReadiness(mechanism, kit),
       ),
-    [deferMechanismTopology, mechanism],
+    [deferMechanismTopology, kit, mechanism],
   );
   const physicalValidationSummary = physicalValidationErrors.join(" | ");
   const viewerContract = useMemo(

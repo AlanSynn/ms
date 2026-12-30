@@ -66,10 +66,10 @@ test.describe('kit pilot', () => {
     await expect(steps).toContainText('Steps with LEGO® Technic');
     await expect(page.getByTestId('assembly-lane-switch')).toHaveCount(0);
     await steps.getByRole('button', { name: /Add input link/ }).click();
-    await expect(page.getByTestId('assembly-kit-instruction')).toHaveText('Pin hole 1 of a 3-hole beam to ground-beam hole 4.');
-    await expect(page.getByTestId('assembly-kit-layout')).toHaveAttribute('data-highlight-holes', '4');
+    await expect(page.getByTestId('assembly-kit-instruction')).toHaveText('Pin hole 1 of a 3-hole beam to ground-beam hole 12.');
+    await expect(page.getByTestId('assembly-kit-layout')).toHaveAttribute('data-highlight-holes', '12');
     await steps.getByRole('button', { name: /Fix Torso/ }).click();
-    await expect(page.getByTestId('assembly-kit-layout')).toHaveAttribute('data-highlight-holes', '8 11');
+    await expect(page.getByTestId('assembly-kit-layout')).toHaveAttribute('data-highlight-holes', '5 8');
     expect(errors).toEqual([]);
   });
 

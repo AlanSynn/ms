@@ -56,6 +56,7 @@ import { buildAssemblyGuideModel } from '../components/stages/assembly/assemblyG
 import { selectBlueprintRecipe } from '../components/stages/blueprint/BlueprintExport';
 import { MechanismLinkagePreview } from '../components/stages/foundry/MechanismLinkagePreview';
 import { FoundryWorkflowPanel } from '../components/stages/foundry/FoundryWorkflowPanel';
+import { retainFoundryGestureAnalysis } from '../components/stages/foundry/foundryHandleGesture';
 import { useAppMechanismActions } from '../hooks/useAppMechanismActions';
 import { createMechanismFitJobInput, runMechanismFitJob } from '../runtime/fitting/mechanismFitJob';
 import type { MechanismFitWorkerClient } from '../runtime/fitting/mechanismFitWorkerClient';
@@ -930,7 +931,7 @@ for (const lesson of CLASSROOM_LESSONS) {
   const lessonFabrication = validateForFabrication(roundTrip);
   assert.deepEqual(lessonFabrication.errors, [], `${lesson.id} has no fabrication errors`);
   assert.deepEqual(lessonFabrication.warnings, [], `${lesson.id} has no fabrication warnings`);
-  const feasibleRange = sampleFeasibleRange(roundTrip.mechanisms[0], 96);
+  const feasibleRange = sampleFeasibleRange(roundTrip.mechanisms[0], roundTrip.settings.physicalKit);
   assert.equal(feasibleRange.warning, null, `${lesson.id} samples a natural collision-free motion`);
   assert.equal(feasibleRange.percentValid, 1, `${lesson.id} has 100% valid sampled motion`);
   const liveRecipe = pendingRecipeForMechanism(roundTrip, roundTrip.mechanisms[0]);
@@ -1417,7 +1418,7 @@ assert.equal(referenceRecipeForType('piston').assemblySteps.find(step => step.la
 const previewReadyTypes: MechanismType[] = ['4bar', 'piston', 'cam', 'gear', 'gear_linkage', 'planetary_gear'];
 previewReadyTypes.forEach(type => {
   const mechanism = mechanismWithGeneratedPath(normalizeMechanismToReference(createDefaultMechanism(type, `preview-ready-${type}`)));
-  assert.deepEqual(validateMechanismPreviewReadiness(mechanism), [], `${type} default mechanism is preview-ready before Foundry/Design can render it`);
+  assert.deepEqual(validateMechanismPreviewReadiness(mechanism, sample.settings.physicalKit), [], `${type} default mechanism is preview-ready before Foundry/Design can render it`);
 });
 const impossibleFourBar = mechanismWithGeneratedPath({
   ...normalizeMechanismToReference(createDefaultMechanism('4bar', 'preview-blocked-4bar')),
@@ -1426,12 +1427,12 @@ const impossibleFourBar = mechanismWithGeneratedPath({
   couplerLength: 10,
   rockerLength: 10
 });
-assert(validateMechanismPreviewReadiness(impossibleFourBar).some(error => /No motion/.test(error)), 'preview readiness rejects an impossible no-motion four-bar before fitting/rendering');
+assert(validateMechanismPreviewReadiness(impossibleFourBar, sample.settings.physicalKit).some(error => /No motion/.test(error)), 'preview readiness rejects an impossible no-motion four-bar before fitting/rendering');
 const unsnappedFourBar = mechanismWithGeneratedPath({
   ...normalizeMechanismToReference(createDefaultMechanism('4bar', 'preview-blocked-fourbar-snap')),
   couplerLength: normalizeMechanismToReference(createDefaultMechanism('4bar', 'preview-blocked-fourbar-snap-base')).couplerLength + 11
 });
-assert(validateMechanismPreviewReadiness(unsnappedFourBar).some(error => error.includes('snap four-bar linkage lengths')), 'preview readiness rejects four-bar candidates that do not map to fabrication linkage/hole lengths');
+assert(validateMechanismPreviewReadiness(unsnappedFourBar, sample.settings.physicalKit).some(error => error.includes('snap four-bar linkage lengths')), 'preview readiness rejects four-bar candidates that do not map to fabrication linkage/hole lengths');
 const reducerUnsnappedFourBar = mechanismWithGeneratedPath({
   ...normalizeMechanismToReference(createDefaultMechanism('4bar', 'reducer-snaps-fourbar')),
   targetPartId: 'right_arm_lower',
@@ -1441,7 +1442,7 @@ const reducerUnsnappedFourBar = mechanismWithGeneratedPath({
 const reducerSnappedProject = applyProjectAction(sample, { type: 'upsert_mechanism', mechanism: reducerUnsnappedFourBar });
 const reducerSnappedFourBar = reducerSnappedProject.mechanisms.find(mechanism => mechanism.id === 'reducer-snaps-fourbar');
 assert(reducerSnappedFourBar, 'mechanism reducer stores inserted four-bar');
-assert.deepEqual(validateMechanismPreviewReadiness(reducerSnappedFourBar), [], 'upserted four-bar mechanisms are snapped to fabrication hole/linkage lengths before storage');
+assert.deepEqual(validateMechanismPreviewReadiness(reducerSnappedFourBar, sample.settings.physicalKit), [], 'upserted four-bar mechanisms are snapped to fabrication hole/linkage lengths before storage');
 const roleMinimumFourBar = mechanismWithGeneratedPath(normalizeMechanismToFabricationSet({
   ...createDefaultMechanism('4bar', 'role-min-fourbar'),
   groundLength: 80,
@@ -1454,27 +1455,27 @@ assert.deepEqual(sizingRoleMinHoles, FABRICATION_LINKAGE_ROLE_MIN_HOLES, 'fabric
 assert.deepEqual(sizingFabricationLinkageSceneLengthsForMechanism(roleMinimumFourBar), fabricationLinkageSceneLengthsForMechanism(roleMinimumFourBar), 'fabricationSizing preserves public linkage scene lengths behind the fabrication facade');
 assert.deepEqual(sizingFabricationLinkageHoleCountsForMechanism(roleMinimumFourBar), roleMinimumFourBarHoleCounts, 'fabricationSizing preserves public linkage hole counts behind the fabrication facade');
 assert([roleMinimumFourBarHoleCounts.driver, roleMinimumFourBarHoleCounts.coupler, roleMinimumFourBarHoleCounts.output].every(holes => holes === 3), 'two spaces take the shortest printed link, which has 3 holes, in every role');
-assert.deepEqual(validateMechanismPreviewReadiness(roleMinimumFourBar), [], 'role-minimum four-bar normalization creates a preview-ready fabricated mechanism');
+assert.deepEqual(validateMechanismPreviewReadiness(roleMinimumFourBar, sample.settings.physicalKit), [], 'role-minimum four-bar normalization creates a preview-ready fabricated mechanism');
 const blockedGearTrainBase = normalizeMechanismToReference(createDefaultMechanism('gear', 'preview-blocked-gear'));
 const blockedGearTrain = mechanismWithGeneratedPath({
   ...blockedGearTrainBase,
   groundLength: gearTrainPitchCenterDistance(blockedGearTrainBase) * 1.5
 });
-assert(validateMechanismPreviewReadiness(blockedGearTrain).some(error => error.includes('snap gear pitch')), 'preview readiness rejects gear trains whose axle distance violates pitch tangency');
+assert(validateMechanismPreviewReadiness(blockedGearTrain, sample.settings.physicalKit).some(error => error.includes('snap gear pitch')), 'preview readiness rejects gear trains whose axle distance violates pitch tangency');
 const blockedGearLinkageBase = normalizeMechanismToReference(createDefaultMechanism('gear_linkage', 'preview-blocked-gear-linkage'));
 const blockedGearLinkage = mechanismWithGeneratedPath({
   ...blockedGearLinkageBase,
   groundLength: gearTrainPitchCenterDistance(blockedGearLinkageBase)
 });
-assert(validateMechanismPreviewReadiness(blockedGearLinkage).some(error => error.includes('endpoint gears must be separated')), 'preview readiness rejects gear-linkage endpoints that collapse into a direct gear mesh');
+assert(validateMechanismPreviewReadiness(blockedGearLinkage, sample.settings.physicalKit).some(error => error.includes('endpoint gears must be separated')), 'preview readiness rejects gear-linkage endpoints that collapse into a direct gear mesh');
 const blockedPlanetaryBase = normalizeMechanismToReference(createDefaultMechanism('planetary_gear', 'preview-blocked-planetary'));
 const blockedPlanetary = mechanismWithGeneratedPath({
   ...blockedPlanetaryBase,
   groundLength: blockedPlanetaryBase.groundLength * 1.5
 });
-assert(validateMechanismPreviewReadiness(blockedPlanetary).some(error => error.includes('planetary carrier')), 'preview readiness rejects planetary gears when carrier and ring pitch geometry no longer match');
-const readinessRange = sampleFeasibleRange(roleMinimumFourBar, 12);
-assert.deepEqual(readinessSampleFeasibleRange(roleMinimumFourBar, 12), readinessRange, 'fabricationReadiness preserves public feasible-range sampling behind the fabrication facade');
+assert(validateMechanismPreviewReadiness(blockedPlanetary, sample.settings.physicalKit).some(error => error.includes('planetary carrier')), 'preview readiness rejects planetary gears when carrier and ring pitch geometry no longer match');
+const readinessRange = sampleFeasibleRange(roleMinimumFourBar, sample.settings.physicalKit, 12);
+assert.deepEqual(readinessSampleFeasibleRange(roleMinimumFourBar, sample.settings.physicalKit, 12), readinessRange, 'fabricationReadiness preserves public feasible-range sampling behind the fabrication facade');
 assert(readinessRange.percentValid > 0 && readinessRange.percentValid <= 1, 'fabricationReadiness preserves bounded feasible-range percentages');
 assert.equal(feasibilityStatusForRange({ percentValid: 1, warning: null }), 'valid', 'feasible-range status marks a complete sweep as valid');
 assert.equal(feasibilityStatusForRange({ percentValid: 0.5, warning: 'Motion 50% · 0°–180°' }), 'may-jam', 'feasible-range status marks a partial sweep as may jam');
@@ -1499,8 +1500,8 @@ ALL_MECHANISM_TYPES.forEach(type => {
   assert.deepEqual(feature.fabricationStack(mechanism), fabricationStackForMechanism(mechanism), `${type} feature stack uses canonical fabrication helper`);
   assert.equal(feature.fabricationPlan(mechanism).roleSummary, fabricationRenderPlanForMechanism(mechanism).roleSummary, `${type} feature render plan uses canonical fabrication helper`);
   assert.equal(feature.sampleKinematics(mechanism, 0).isValid, calculateLinkage(mechanism, 0).isValid, `${type} feature kinematics use canonical solver`);
-  const feasibleRange = feature.sampleFeasibleRange(mechanism, 12);
-  assert.equal(feasibleRange.percentValid, sampleFeasibleRange(mechanism, 12).percentValid, `${type} feature feasible range uses canonical sampler`);
+  const feasibleRange = feature.sampleFeasibleRange(mechanism, sample.settings.physicalKit, 12);
+  assert.equal(feasibleRange.percentValid, sampleFeasibleRange(mechanism, sample.settings.physicalKit, 12).percentValid, `${type} feature feasible range uses canonical sampler`);
   assert(feasibleRange.startDeg >= 0 && feasibleRange.endDeg <= 360 && feasibleRange.intervals.every(interval => interval.startDeg >= 0 && interval.endDeg <= 360), `${type} feasible range reports one normalized 0–360° cycle`);
   assert(feature.interactionPolicy(mechanism).writesProjectState, `${type} feature declares ProjectState-backed edits`);
   assert.deepEqual(feature.interactionPolicy(mechanism).draggableHandles, expectedCanvasDragHandles[type], `${type} feature preserves legacy Canvas drag handles`);
@@ -1675,8 +1676,8 @@ assert.deepEqual(
     mechanismSnapshot: '024eba3a8cb7ed68b14866b05a97f1c601eab5a224edf4045128d386f90c0d40',
     allMechanismSnapshots: '15644de740485c5ae563c78928924e5d164e2d1c31e46e3297df16dd7928ebc6',
     sceneProjection: '0451da6a39d835405ad46e0367986d88a009a50e670c3c3dabe43d4573600d8f',
-    svg: 'f5b1ae57c92838387c89fcf9e8652cb8ffd8d3f59352d5469b3c8ecab9b27020',
-    dxf: '90958ff9cd3cd60a1920043b8f91ea9c6602ee6965b583f3ad6dade3fc5923f0',
+    svg: '0b2e3affb0766434b6c0449714cb63cca2a9f9de94f5e9288b5504d3ee781aea',
+    dxf: 'e70adaebf9d16789d84c3a8cd44130bed15ef48f784caa0f61f724485a177b31',
     fabricationRecipes: '5938be12fa48ff090308429113372ea99c76cb95c273f9f51f4917b9873e6fc5',
     foundryRenderPlans: '089b7d2e9163cc070923923f9e1e56382ab7c1d14aa8157a8c85eebc801d72c6',
     stacks: '56b797c659cdb568281fca6034cd9f4360766302039f325b0c9d73ced144987f'
@@ -3393,7 +3394,7 @@ assert(
   'four-bar path fitting puts every pin in a hole of a printed link instead of inventing arbitrary lengths',
 );
 assert.deepEqual(mechanismBoardPlacementErrors(sample, foundryFitContract), [], 'four-bar path fitting puts both fixed pins in board holes');
-assert(sampleFeasibleRange(foundryFitContract).percentValid >= 0.98, '4bar path fitting only accepts full-rotation kit candidates');
+assert(sampleFeasibleRange(foundryFitContract, sample.settings.physicalKit).percentValid >= 0.98, '4bar path fitting only accepts full-rotation kit candidates');
 assert.equal(foundryFitContract.fabricationMetadata?.pathFit?.status, 'fit', 'the waving path has a four-bar that can be built and follows it');
 assert(Array.isArray(foundryFitContract.generatedPath) && foundryFitContract.generatedPath.length > 8, 'a four-bar fit stores the line that its output draws');
 assert.deepEqual(foundryFitContract.warnings, [], 'a four-bar that follows its path has no warning');
@@ -3534,7 +3535,7 @@ const gearLinkageGearPinTrace = gearLinkageTraces.find(trace => trace.id === 'B'
 assert.equal(gearLinkageFitContract.targetPathId, 'path-right-arm', 'gear linkage Fit writes the selected drawn path');
 assert.equal(gearLinkageFitContract.targetPartId, gearLinkageTargetPath.partId, 'gear linkage Fit keeps the selected motion target part');
 assert(!gearLinkageFitContract.warnings?.some(warning => /No motion|choose target/i.test(warning)), 'gear linkage Fit does not fall back to a no-target/no-motion candidate');
-assert.equal(validateMechanismPreviewReadiness(gearLinkageFitContract).length, 0, 'gear linkage Fit returns a preview-ready mechanism');
+assert.equal(validateMechanismPreviewReadiness(gearLinkageFitContract, sample.settings.physicalKit).length, 0, 'gear linkage Fit returns a preview-ready mechanism');
 assert.equal(validateForFabrication({ ...sample, mechanisms: [gearLinkageFitContract] }).errors.length, 0, 'gear linkage Fit returns a fabrication-valid mechanism without duplicate-driver noise');
 assert(
   gearLinkageGenerated.length > 1 &&
@@ -3941,13 +3942,13 @@ const foundryCardContext = createMechanismFitContext(foundryCardMechanism, 180, 
 const foundryCardSimulation = fitMechanismSimulationWithContext(foundryCardMechanism, 0.75, foundryCardContext);
 assert.deepEqual(foundryCardSimulation.pathPoints, foundryCardContext.pathPoints, 'Foundry card previews can reuse the shared fit context path instead of direct per-card resampling');
 assert(foundry3dText.includes('buildFoundryPhysicsOverlay') && physicsSessionText.includes('export const buildFoundryPhysicsOverlay'), 'Foundry force/velocity/constraint overlay math lives in PhysicsSession, not the React stage');
-assert(
-  foundry3dText.includes('const range = useMemo(') &&
-    foundry3dText.includes('retainFoundryGestureAnalysis(') &&
-    foundry3dText.includes('() => sampleFeasibleRange(landedFoundry, 96)') &&
-    foundry3dText.includes('[gestureFoundry, landedFoundry]'),
-  'Foundry retains canonical feasibility analysis during direct manipulation and rebuilds the exact 96-sample result after pointerup',
-);
+const retainedRange: { current: ReturnType<typeof sampleFeasibleRange> | null } = { current: null };
+const foundryRange = (dragging: boolean, crankLength: number) => retainFoundryGestureAnalysis(dragging, retainedRange, () =>
+  sampleFeasibleRange({ ...foundryCardMechanism, crankLength }, sample.settings.physicalKit));
+const rangeBeforeDrag = foundryRange(false, foundryCardMechanism.crankLength);
+assert.equal(foundryRange(true, 320), rangeBeforeDrag, 'Foundry keeps how far a mechanism turns while a joint is dragged');
+assert.deepEqual(foundryRange(false, 320), sampleFeasibleRange({ ...foundryCardMechanism, crankLength: 320 }, sample.settings.physicalKit, 96), 'and samples the whole turn again on release');
+assert.notDeepEqual(retainedRange.current, rangeBeforeDrag);
 assert(
   renderPerformancePolicyText.includes('interface RenderPerformancePolicy') &&
   renderPerformancePolicyText.includes("preset: 'balanced'") &&
@@ -5039,7 +5040,7 @@ const requiredPartQuantities = (type: Parameters<typeof createDefaultMechanism>[
   const customProfile = [0.7, 1.45, 0.7, 0.55, 0.7, 0.95, 0.7, 0.65];
   const custom = { ...mechanism, camProfileSamples: customProfile };
   const sharpProfile = { ...mechanism, camProfileSamples: [1, 1.65, 0.35, 1.65, 1, 0.65, 1.2, 1] };
-  assert.equal(sampleFeasibleRange(sharpProfile).warning, 'Cam edge too steep. Smooth the profile.', 'steep cam profiles warn before students fabricate a follower drop that can jam');
+  assert.equal(sampleFeasibleRange(sharpProfile, sample.settings.physicalKit).warning, 'Cam edge too steep. Smooth the profile.', 'steep cam profiles warn before students fabricate a follower drop that can jam');
   assert.equal(sampledCamProfileScale(Math.PI / 4, customProfile), 1.45, 'editable cam profile samples are angle-indexed and round-trip into shared geometry');
   assert(localTrack(custom, calculateLinkage(custom, Math.PI / 4).j2).x > localTrack(mechanism, calculateLinkage(mechanism, Math.PI / 4).j2).x, 'edited cam lobe changes the follower lift used by simulation');
   const defaultCamExportPath = generateSVG({ speed: 1, rotation: 0, mechanisms: [mechanism] }, 0).match(/data-export-kind="cam-profile" d="([^"]+)"/)?.[1];

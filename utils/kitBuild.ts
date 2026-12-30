@@ -3,6 +3,7 @@ import type { BuildPlanV1 } from './buildPlanTypes';
 import { FABRICATION_DEFAULT_GRID_PITCH_MM, KIT_PIN_MATERIAL_MM } from './fabricationContract';
 import { KIT_LIMITS, kitGearTeethForRadius, parseKitDefinition, type KitDefinition, type KitSupport } from './kitDefinition';
 import { kitBuildSteps, type KitStepTarget } from './kitBuildSteps';
+import { linkWidthMm } from './kitStrips';
 import { SCENE_PX_PER_MM } from './coordinates';
 import { hasCardAround } from './characterPieceOutline';
 import { isBoardPin } from './characterPinPlan';
@@ -29,7 +30,8 @@ export { KIT_PIN_MATERIAL_MM } from './fabricationContract';
 /**
  * A kit build is a scaled copy of the 20 mm-grid design: every distance is
  * multiplied by s = kit hole spacing / design hole spacing, while part widths,
- * hole sizes and pins are the kit's own. Pure: no clock, storage or DOM.
+ * hole sizes and pins are the kit's own. Its y runs up, like the scene's.
+ * Pure: no clock, storage or DOM.
  */
 
 export type KitGearUseV1 = {
@@ -60,6 +62,8 @@ export type KitBuildV1 = {
     scale: number;
     /** Holes for the kit's pins in printed parts (character pieces, printed gears): the pin width. */
     pinHoleMm: number;
+    /** How wide the kit's strips are. */
+    stripWidthMm: number;
     buildSizeMm: { width: number; height: number };
     support: KitSupport;
     mechanismRef?: string;
@@ -103,6 +107,7 @@ const unreadableBuild = (kitInput: unknown, plan: BuildPlanV1, error: string): K
         designPitchMm: designPitchOf(plan),
         scale: 0,
         pinHoleMm: 0,
+        stripWidthMm: 0,
         buildSizeMm: { width: 0, height: 0 },
         support: 'none',
         strips: [], gears: [], joints: [], characterPins: [], parts: [], printed: [], steps: [],
@@ -120,6 +125,7 @@ const emptyBuild = (kit: KitDefinition, plan: BuildPlanV1, blockers: string[]): 
         designPitchMm,
         scale: round(pitchMm / designPitchMm),
         pinHoleMm: kit.joint.widthMm,
+        stripWidthMm: round(linkWidthMm({ gridPitchMm: designPitchMm, buildKit: kit, stripWidthMm: plan.profile.stripWidthMm }) * pitchMm / designPitchMm),
         buildSizeMm: { width: round(span), height: round(span) },
         support: blockers.length ? 'none' : 'kit',
         strips: [], gears: [], joints: [], characterPins: [], parts: [], printed: [], steps: [],
@@ -174,7 +180,7 @@ export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition): Kit
 
     const { scale, designPitchMm } = build;
     const targets: KitStepTarget[] = mechanismPlan.recipe.outputBindings.map(binding => ({ portId: binding.portId, name: binding.targetName ?? 'the part' }));
-    const check = checkDesign(model, kit, { pitchMm: designPitchMm, boardCells: plan.profile.boardCells }, targets, label => pointFrom(mechanismPlan, label));
+    const check = checkDesign(model, kit, { pitchMm: designPitchMm, boardCells: plan.profile.boardCells, stripWidthMm: plan.profile.stripWidthMm }, targets, label => pointFrom(mechanismPlan, label));
     const { usesBoard, printed, crankPart } = check;
     const boardLabel = (label: string) => mechanismPlan.geometry.points.find(point => point.label === label)?.boardCoordinate;
 

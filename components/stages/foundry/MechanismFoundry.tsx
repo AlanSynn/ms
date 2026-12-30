@@ -54,6 +54,7 @@ import {
   fabricationRenderPlanForMechanism,
   gearOutputFix,
   mechanismBoardPlacementErrors,
+  motionFix,
   sampleFeasibleRange,
 } from "../../../utils/fabrication";
 import {
@@ -400,19 +401,15 @@ export const MechanismFoundry = ({
       retainFoundryGestureAnalysis(
         Boolean(gestureFoundry),
         retainedRangeRef,
-        () => sampleFeasibleRange(landedFoundry, 96),
+        () => sampleFeasibleRange(landedFoundry, project.settings.physicalKit),
       ),
-    [gestureFoundry, landedFoundry],
+    [gestureFoundry, landedFoundry, project.settings.physicalKit],
   );
   const feasibilityStatus = feasibilityStatusForRange(range);
   const library = MECHANISM_LIBRARY[foundry.type];
   const classroomSensemaking = library.classroomSensemaking;
   const feasibilityText = range.warning ?? "360°";
-  const motionWarning = boardPlacementWarning ?? gearOutputFix(foundry) ?? (range.warning
-    ? range.warning.startsWith("No motion")
-      ? "No full motion. Try reset or smaller links."
-      : "Motion may jam. Try a smaller move."
-    : null);
+  const motionWarning = boardPlacementWarning ?? gearOutputFix(foundry) ?? motionFix(range);
   const foundryFitContext = useMemo(
     () =>
       retainFoundryGestureAnalysis(

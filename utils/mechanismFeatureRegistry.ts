@@ -1,4 +1,4 @@
-import type { JointState, MechanismConfig, MechanismOutputPort, MechanismType } from '../types';
+import type { JointState, MechanismConfig, MechanismOutputPort, MechanismType, PhysicalKitSettings } from '../types';
 import type { FabricationRenderPlan } from './fabricationRenderPlan';
 import type { FabricationStackLayer } from './fabricationStackModel';
 import { fabricationRenderPlanForMechanism } from './fabricationRenderPlan';
@@ -50,13 +50,13 @@ export interface MechanismFeatureContract {
     requiredParts: (mechanism: MechanismConfig) => Array<{ name: string; quantity: number }>;
     outputPorts: (mechanism: MechanismConfig) => readonly MechanismOutputPort[];
     sampleKinematics: (mechanism: MechanismConfig, angleRad: number) => JointState;
-    sampleFeasibleRange: (mechanism: MechanismConfig, samples?: number) => MechanismFeasibleRange;
+    sampleFeasibleRange: typeof sampleFeasibleRange;
     fabricationStack: (mechanism: MechanismConfig) => FabricationStackLayer[];
     fabricationPlan: (mechanism: MechanismConfig) => FabricationRenderPlan;
     interactionPolicy: (mechanism: MechanismConfig) => MechanismInteractionPolicy;
     projectionHints: (mechanism: MechanismConfig) => MechanismProjectionHint[];
     physicsHints: (mechanism: MechanismConfig) => MechanismPhysicsHint[];
-    validate: (mechanism: MechanismConfig) => MechanismFeatureIssue[];
+    validate: (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings) => MechanismFeatureIssue[];
 }
 
 const roleForType = (type: MechanismType): MechanismFeatureRole => {
@@ -144,7 +144,7 @@ const draggableHandlesForType = (type: MechanismType): MechanismDragHandle[] => 
     }
 };
 
-const validateFeature = (type: MechanismType, mechanism: MechanismConfig): MechanismFeatureIssue[] => {
+const validateFeature = (type: MechanismType, mechanism: MechanismConfig, physicalKit: PhysicalKitSettings): MechanismFeatureIssue[] => {
     const issues: MechanismFeatureIssue[] = [];
     if (mechanism.type !== type) {
         issues.push({ severity: 'error', message: `Feature ${type} cannot validate ${mechanism.type}` });
@@ -155,7 +155,7 @@ const validateFeature = (type: MechanismType, mechanism: MechanismConfig): Mecha
         issues.push({ severity: 'error', message });
     });
 
-    const range = sampleFeasibleRange(mechanism, 24);
+    const range = sampleFeasibleRange(mechanism, physicalKit, 24);
     if (range.warning) issues.push({ severity: 'warning', message: range.warning });
 
     return issues;
@@ -190,7 +190,7 @@ const buildFeature = (type: MechanismType): MechanismFeatureContract => {
             solver: 'kinematic-derived',
             preservesProjectState: true
         }],
-        validate: mechanism => validateFeature(type, mechanism)
+        validate: (mechanism, physicalKit) => validateFeature(type, mechanism, physicalKit)
     };
 };
 

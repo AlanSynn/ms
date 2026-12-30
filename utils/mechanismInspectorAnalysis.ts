@@ -85,11 +85,11 @@ export class BoundedInspectorCache<T> {
 const rangeCache = new BoundedInspectorCache<ReturnType<typeof sampleFeasibleRange>>();
 const bindingCache = new BoundedInspectorCache<ReturnType<typeof mechanismBindingWarnings>>();
 
-export const getInspectorFeasibleRange = (mechanism: MechanismConfig) => {
-  const key = inspectorRevisionKey(mechanism);
+export const getInspectorFeasibleRange = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings) => {
+  const key = inspectorRevisionKey(mechanism, physicalKit);
   const cached = rangeCache.get(key);
   if (cached) return cached;
-  const value = sampleFeasibleRange(mechanism);
+  const value = sampleFeasibleRange(mechanism, physicalKit);
   rangeCache.set(key, value);
   return value;
 };

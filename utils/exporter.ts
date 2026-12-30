@@ -8,25 +8,29 @@ import { gearPathD } from './fabricationProfiles';
 export { gearPathD } from './fabricationProfiles';
 
 // --- DXF HELPER FUNCTIONS ---
+// Release 12: every program reads it, also without the tables and handles that later releases need. Its polylines are POLYLINE.
 
-const dxfHeader = () => `0\nSECTION\n2\nHEADER\n0\nENDSEC\n0\nSECTION\n2\nTABLES\n0\nENDSEC\n0\nSECTION\n2\nBLOCKS\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n`;
+/** The version, then the unit: millimetres, metric. */
+const dxfHeader = () => `0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n9\n$INSUNITS\n70\n4\n9\n$MEASUREMENT\n70\n1\n0\nENDSEC\n0\nSECTION\n2\nTABLES\n0\nENDSEC\n0\nSECTION\n2\nBLOCKS\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n`;
 const dxfFooter = () => `0\nENDSEC\n0\nEOF\n`;
 const dxfLayer = (value: string) => value.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 64) || '0';
+/** A length or a coordinate of the scene in millimetres. In a DXF y runs up, as in the scene. */
+const dxfMm = (scene: number) => svgNumber(scene / SCENE_PX_PER_MM);
 
 const dxfLine = (x1: number, y1: number, x2: number, y2: number, layer: string = "0", color: number = 7) => {
-    return `0\nLINE\n8\n${dxfLayer(layer)}\n62\n${color}\n10\n${svgNumber(x1)}\n20\n${svgNumber(y1)}\n11\n${svgNumber(x2)}\n21\n${svgNumber(y2)}\n`;
+    return `0\nLINE\n8\n${dxfLayer(layer)}\n62\n${color}\n10\n${dxfMm(x1)}\n20\n${dxfMm(y1)}\n11\n${dxfMm(x2)}\n21\n${dxfMm(y2)}\n`;
 };
 
 const dxfCircle = (cx: number, cy: number, r: number, layer: string = "0", color: number = 7) => {
-    return `0\nCIRCLE\n8\n${dxfLayer(layer)}\n62\n${color}\n10\n${svgNumber(cx)}\n20\n${svgNumber(cy)}\n40\n${svgNumber(r)}\n`;
+    return `0\nCIRCLE\n8\n${dxfLayer(layer)}\n62\n${color}\n10\n${dxfMm(cx)}\n20\n${dxfMm(cy)}\n40\n${dxfMm(r)}\n`;
 };
 
 const dxfPolyline = (points: Point[], layer: string = "TRACE", color: number = 3) => {
-    let s = `0\nLWPOLYLINE\n8\n${dxfLayer(layer)}\n62\n${color}\n100\nAcDbEntity\n100\nAcDbPolyline\n90\n${points.length}\n70\n0\n`;
+    let s = `0\nPOLYLINE\n8\n${dxfLayer(layer)}\n62\n${color}\n66\n1\n70\n0\n`;
     points.forEach(p => {
-        s += `10\n${svgNumber(p.x)}\n20\n${svgNumber(p.y)}\n`;
+        s += `0\nVERTEX\n8\n${dxfLayer(layer)}\n10\n${dxfMm(p.x)}\n20\n${dxfMm(p.y)}\n`;
     });
-    return s;
+    return `${s}0\nSEQEND\n`;
 };
 
 // --- SVG HELPER FUNCTIONS ---
@@ -138,7 +142,8 @@ export const generateDXF = (config: GlobalConfig, angle: number): string => {
 export const generateSVG = (config: GlobalConfig, angle: number): string => {
     const origin = sceneToSvg({ x: 0, y: 0 });
 
-    let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SCENE_VIEW.width} ${SCENE_VIEW.height}" style="background-color: #f8fafc">`;
+    // With its size in millimetres, a program that opens the file has every part at its real size.
+    let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${SCENE_VIEW.width / SCENE_PX_PER_MM}mm" height="${SCENE_VIEW.height / SCENE_PX_PER_MM}mm" viewBox="0 0 ${SCENE_VIEW.width} ${SCENE_VIEW.height}" style="background-color: #f8fafc">`;
 
     // Shared scene transform from coordinates.ts; render/export use one origin.
     svg += `<g transform="translate(${origin.x}, ${origin.y}) scale(1, -1)">`;

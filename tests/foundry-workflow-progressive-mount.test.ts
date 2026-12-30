@@ -102,7 +102,7 @@ const initialInspectorMarkup = renderToStaticMarkup(
     foundryRigOpacity: 85,
     foundryExplode: 0,
     feasibilityStatus: feasibilityStatusForRange(
-      sampleFeasibleRange(foundry, 96),
+      sampleFeasibleRange(foundry, project.settings.physicalKit),
     ),
     showSensemaking: false,
     onRigOpacityChange: () => {},

@@ -1,7 +1,7 @@
-import type { MechanismConfig, MechanismType, Point, ProjectState } from '../types';
+import type { MechanismConfig, MechanismType, PhysicalKitSettings, Point, ProjectState } from '../types';
 import { SCENE_PX_PER_MM } from './coordinates';
 import { FABRICATION_BOARD_COLUMNS, FABRICATION_DEFAULT_GRID_PITCH_MM, FABRICATION_GEAR_SPECS, fabricationGearHoleDistancesMm, fabricationGearSpecForPitchRadius } from './fabricationContract';
-import { closePhysicalValue } from './fabricationReadiness';
+import { closePhysicalValue, sampleFeasibleRange, stripsTouchFix } from './fabricationReadiness';
 import { gearTrainCenters, gearTrainPitchRadii } from './kinematics';
 import {
     KIT_MECHANISM_TYPES,
@@ -28,11 +28,11 @@ import { kitPrintedGearFits, kitPrintedGearHoldsAxle, kitPrintedGearShape } from
 /**
  * Whether a design can be built with a kit, and why not: the design read as
  * MotionCraft builds it (normalizeMechanismToFabricationSet) in design millimetres,
- * whole-hole lengths, one ground beam for the fixed pivots, strips, kit or printed
- * gears, and the parts on every pin. Lengths are compared with MotionCraft's
- * fabrication tolerance (closePhysicalValue). The kit build (kitBuild.ts),
- * fabrication validation and recommendations all use these rules. Pure: no clock,
- * storage or DOM.
+ * whole-hole lengths, one ground beam for the fixed pivots, strips that do not run
+ * into each other, kit or printed gears, and the parts on every pin. Lengths are
+ * compared with MotionCraft's fabrication tolerance (closePhysicalValue). The kit
+ * build (kitBuild.ts), fabrication validation and recommendations all use these
+ * rules. Pure: no clock, storage or DOM.
  */
 
 export type KitStripUseV1 = { id: string; label: string; holes: number; usedHoles: number; spareHoles: number; name: string };
@@ -66,6 +66,8 @@ type DesignGear = { id: string; label: string; designTeeth: number; radiusHoles:
 type DesignGearPin = { jointId: 'B' | 'C'; gear: DesignGear; radiusHoles: number };
 export type DesignModel = {
     type: KitMechanismType;
+    /** The mechanism as it moves. */
+    mechanism: MechanismConfig;
     fixed: Array<{ id: string; label: string; point: Point }>;
     links: DesignLink[];
     gears: DesignGear[];
@@ -110,6 +112,7 @@ export const designModel = (mechanism: MechanismConfig, designPitchMm: number): 
             closePhysicalValue(Math.abs(mechanism[key]), Math.abs(built[key]));
         return {
             type,
+            mechanism,
             fixed: [{ id: 'A', label: 'Input pivot', point: a }, { id: 'D', label: 'Output pivot', point: d }],
             links: [
                 { id: 'input', label: 'Input beam', cells: cells(built.crankLength), from: 'A', to: 'B' },
@@ -132,13 +135,14 @@ export const designModel = (mechanism: MechanismConfig, designPitchMm: number): 
         const gearPins = ([['B', gears[0], (driveHoles.at(-1) ?? 0) / designPitchMm], ['C', gears.at(-1)!, cells(built.couplerPointDist)]] as const)
             .map(([jointId, gear, radiusHoles]) => ({ jointId, gear, radiusHoles }))
             .filter(pin => pin.radiusHoles > 0);
-        return { type, fixed: gears.map(gear => ({ id: gear.id, label: gear.label, point: gear.center })), links: [], gears, gearPins, blockers: [] };
+        return { type, mechanism, fixed: gears.map(gear => ({ id: gear.id, label: gear.label, point: gear.center })), links: [], gears, gearPins, blockers: [] };
     }
     case 'gear_linkage': {
         // Its kinematics move the built mechanism (normalizeGearLinkageToReference), so the two agree.
         const gears = designGears(built, designPitchMm);
         return {
             type,
+            mechanism,
             fixed: gears.map(gear => ({ id: gear.id, label: gear.label, point: gear.center })),
             links: [
                 { id: 'link-1', label: 'Drive link', cells: cells(built.couplerLength), from: 'B', to: 'R' },
@@ -160,24 +164,32 @@ export const designModel = (mechanism: MechanismConfig, designPitchMm: number): 
 export type GroundFrame = { origin: Point; axis: Point; offset: number; holes: number; span: number };
 
 /**
- * Fixed points must lie on one line at whole-hole spacing so one ground beam can hold them. A beam too
- * short for them gives no frame, only the holes the ground needs.
+ * Fixed points must lie on one line at whole-hole spacing so one ground beam can hold them. Its holes are counted from the
+ * top, or from the left when the beam lies flat, as a child counts them. A beam too short for the points gives no frame, only
+ * the holes the ground needs.
  */
 const groundFrame = (fixed: DesignModel['fixed'], designPitchMm: number, beamHoles: number, blockers: string[]): { frame?: GroundFrame; needsHoles?: number } => {
-    const origin = fixed[0]?.point;
-    if (!origin) return {};
-    const far = fixed.reduce((best, item) => Math.hypot(item.point.x - origin.x, item.point.y - origin.y) > Math.hypot(best.x - origin.x, best.y - origin.y) ? item.point : best, origin);
-    const length = Math.hypot(far.x - origin.x, far.y - origin.y);
-    const axis = length > 1e-6 ? { x: (far.x - origin.x) / length, y: (far.y - origin.y) / length } : { x: 0, y: 1 };
+    const points = fixed.map(item => item.point);
+    if (!points.length) return {};
+    const spread = (values: number[]) => Math.max(...values) - Math.min(...values);
+    // A beam at 45 degrees is as wide as it is high, but for rounding: it always counts as flat.
+    const flat = spread(points.map(point => point.x)) + 1e-6 >= spread(points.map(point => point.y));
+    points.sort((a, b) => flat ? a.x - b.x : b.y - a.y);
+    const origin = points[0];
+    const last = points[points.length - 1];
+    const length = Math.hypot(last.x - origin.x, last.y - origin.y);
+    const axis = length > 1e-6 ? { x: (last.x - origin.x) / length, y: (last.y - origin.y) / length } : { x: 0, y: -1 };
     let span = 0;
     for (const item of fixed) {
         const { along, across } = beamOffset({ origin, axis }, item.point, designPitchMm);
         if (!closeMm(across * designPitchMm, 0)) blockers.push('Fix: fixed pivots must lie on one line');
-        else if (!isWholeHoles(along, designPitchMm) || Math.round(along) < 0) blockers.push(kitGroundSpacingFix);
+        else if (!isWholeHoles(along, designPitchMm)) blockers.push(kitGroundSpacingFix);
         span = Math.max(span, Math.round(along));
     }
     if (span + 1 > beamHoles) return { needsHoles: span + 1 };
-    return { frame: { origin, axis, offset: Math.floor((beamHoles - (span + 1)) / 2), holes: beamHoles, span } };
+    // An odd spare hole lies past the pivot that is last in the design, whichever end is counted first.
+    const spare = beamHoles - (span + 1);
+    return { frame: { origin, axis, offset: origin === fixed[0].point ? Math.floor(spare / 2) : Math.ceil(spare / 2), holes: beamHoles, span } };
 };
 
 /** A design point in holes along the ground beam's line from its origin, and across it. */
@@ -271,8 +283,8 @@ type KitDesignCheck = {
     blockers: string[];
 };
 
-/** The design's hole spacing and the side of its square board, in holes. */
-export type KitDesignGrid = { pitchMm: number; boardCells: number };
+/** The design's hole spacing, the side of its square board in holes, and the width of the kit's strips where somebody measured it. */
+export type KitDesignGrid = { pitchMm: number; boardCells: number } & Pick<PhysicalKitSettings, 'stripWidthMm'>;
 
 /**
  * Everything that decides whether one design can be built with the kit: whole-hole
@@ -309,6 +321,8 @@ export const checkDesign = (
         return { id: link.id, label: link.label, holes: holes ?? used, usedHoles: used, spareHoles: Math.max(0, (holes ?? used) - used), name: stripName(kit, holes ?? used) };
     });
     if (longestLink > (beam.needsHoles ?? 0)) blockers.push(kitStripFix(longestLink));
+    const links = { gridPitchMm: designPitchMm, buildKit: kit, stripWidthMm: design.stripWidthMm };
+    if (model.type === '4bar' && sampleFeasibleRange(model.mechanism, links).stripsTouch) blockers.push(stripsTouchFix);
     const { printed } = resolveGears(kit, model, gearPins, blockers);
 
     const targetsAt = (portId: string) => targets.filter(target => target.portId === portId).map(target => target.name);
@@ -356,11 +370,11 @@ export type KitMechanismCheckV1 = { support: KitSupport; blockers: string[] };
 export const kitCheckForMechanism = (
     mechanism: MechanismConfig,
     kitInput: KitDefinition,
-    options: { designPitchMm?: number; designBoardCells?: number; targets?: readonly KitStepTarget[] } = {}
+    options: { designPitchMm?: number; designBoardCells?: number; stripWidthMm?: number; targets?: readonly KitStepTarget[] } = {}
 ): KitMechanismCheckV1 => {
     const parsed = parseKitDefinition(kitInput);
     if (!parsed.ok) return { support: 'none', blockers: [parsed.error] };
-    const design = { pitchMm: options.designPitchMm || FABRICATION_DEFAULT_GRID_PITCH_MM, boardCells: options.designBoardCells || FABRICATION_BOARD_COLUMNS };
+    const design = { pitchMm: options.designPitchMm || FABRICATION_DEFAULT_GRID_PITCH_MM, boardCells: options.designBoardCells || FABRICATION_BOARD_COLUMNS, stripWidthMm: options.stripWidthMm };
     const model = designModel(mechanism, design.pitchMm);
     if (!model) return { support: 'none', blockers: [kitUnavailableFix(mechanism.type, parsed.kit)] };
     const check = checkDesign(model, parsed.kit, design, options.targets ?? []);
@@ -372,6 +386,7 @@ export const kitCheckForProjectMechanism = (project: ProjectState, mechanism: Me
     kitCheckForMechanism(mechanism, kit, {
         designPitchMm: project.settings.physicalKit.gridPitchMm,
         designBoardCells: project.settings.physicalKit.boardCells,
+        stripWidthMm: project.settings.physicalKit.stripWidthMm,
         targets: resolvedMechanismOutputBindings(project, mechanism)
             .filter(binding => binding.enabled !== false)
             .map(binding => ({
