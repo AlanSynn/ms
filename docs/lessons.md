@@ -28,8 +28,8 @@ it, so it works for a class with files only as well as in a [class space](class-
   guide opens, or the group starts outside its class. Without cards, that dialog would be a dead end.
 - A start with `cardless` never asks for a card. At a station people come and go, and two devices that started the same guide
   with one card would share its project.
-- The page at a short address only goes on to the app, also without script. Its title is the name of the lesson, which a
-  message or Google Classroom shows for the link. The short address has no `#`, which some sites drop from a link.
+- The page at a short address only goes on to the app, also without script. Its title is the name of the lesson and of the
+  class, which a message or Google Classroom shows for the link. The short address has no `#`, which some sites drop from a link.
 
 ## Add a lesson
 
@@ -39,6 +39,20 @@ it, so it works for a class with files only as well as in a [class space](class-
 3. Let `tests/lessons.test.ts` work out every number and every answer on the pages from the app's own functions.
 4. Let `tests/browser/lessons.spec.ts` go through the pages in the app, step by step.
 5. Print every page from Chrome and from Safari and look at the paper.
+
+## A lesson of several classes
+
+"From me to us" (`us`) is one lesson with three classes. Each class is a start of its own in `starts`, with a word for its
+address and a `title` that begins with its number. The teacher page then has a field Today that lists the classes, and the
+lesson's page has an address for each.
+
+- A start without `guide` opens no guide: the group goes on with its project, from its card or from a file.
+- The first class of `us` is `cardless`. Everybody makes a motion of their own there, and with the card in the address the
+  app would lead the second student on a device to the project of the first. They save it to the group at the end.
+- The pages say how the work gets from one class to the next in both ways: with the group's card, or as files in a folder of
+  the group.
+- The teacher card has a column for each class: what to print and to gather, what students do, what to ask, and what is
+  enough when the bell rings early.
 
 ## Write the pages
 
@@ -57,6 +71,8 @@ it, so it works for a class with files only as well as in a [class space](class-
 - `tests/browser/lessons.spec.ts` prints each lesson's page and counts the sheets. Then it opens each lesson at its short
   address, as a class does, follows the steps, and ticks off every name that `ui` prints. A button that got another name in
   the app fails here until the page says the same.
+- `bun run test:browser:class` runs the same file on a build with the class space. There it prints the pages for groups with
+  cards too, and goes through the three classes of `us` with a card, up to the teacher who prints the pieces of a group.
 - After a change to Foundry's look, take the pictures again. The numbers in them find their places by themselves.
 
 ## Print
