@@ -134,7 +134,8 @@ export const renderFoundryParts = ({ pool, geometryCache, materialCache, parts, 
       const mesh = new THREE.Mesh(geometry(key, () => partGeometry(part)));
       return mesh.add(new THREE.LineSegments(
         geometry(`edges ${key}`, () => edgeGeometry(part)),
-        material("edges", () => new THREE.LineBasicMaterial({ color: "#334155" })),
+        // Without blending it has the shader program of the other lines, which is ready before the view opens (warmRenderer.ts).
+        material("edges", () => new THREE.LineBasicMaterial({ color: "#334155", blending: THREE.NoBlending })),
       ));
     });
     object.name = part.id;
