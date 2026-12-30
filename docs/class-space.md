@@ -371,7 +371,7 @@ Owner setup, once. Run every command from `workers/class/` with the cf CLI the r
    - `domains` in `cloudflare.config.ts` is the Worker's whole list of custom domains: a deploy removes any custom domain the list does not name.
    - A change to the teacher terms ships with its Worker, so the two never disagree; a teacher page still open from before sends the old version and is asked to sign in again.
 7. Make `hello@motioncraft.org`, the private contact address on the static pages, and `admin@motioncraft.org`, the developer contact in Google Auth Platform, reach the operator with Cloudflare Email Routing, and send `www.motioncraft.org` to `https://motioncraft.org/` with a redirect rule.
-8. Allow `https://motioncraft.org` in the live feedback Worker's `ALLOWED_ORIGINS` (`workers/feedback/cloudflare.config.ts` already lists it) with `bun scripts/cloudflare-feedback-origin.mjs https://motioncraft.org`, the same guarded settings change as for `motionsmith.org`, so Send works from the class space site.
+8. Deploy the feedback Worker ([Credentials and owner setup](feedback-relay.md#credentials-and-owner-setup)). It answers only the sites in `ALLOWED_ORIGINS` (`workers/feedback/cloudflare.config.ts`), and `https://motioncraft.org` is one of them, so Send works from the class space site.
 9. Smoke-check the site: open the teacher terms and privacy notice, sign in, create a class, add a group, print its card, join from two browsers, save, conflict, restore, and Delete account with a test Google account.
 10. The account is on Workers Paid (Cost). Raise `CLEANUP_CALLS` in `cloudflare.config.ts` toward 900 if the cleanup falls behind. Set Cloudflare budget alerts, and check D1, Worker, and R2 usage weekly.
 

@@ -61,7 +61,7 @@ copyBuild(join(source, 'dist'), 'existing');
 run(process.execPath, ['install', '--frozen-lockfile'], root, env, 'candidate-install.log');
 run(process.execPath, ['run', 'build'], root, { ...env, VITE_BASE_PATH: '/ms/', VITE_FEEDBACK_ENDPOINT: feedback }, 'candidate-ms-build.log');
 copyBuild(join(root, 'dist'), 'candidate-ms');
-run(process.execPath, ['scripts/build-cloudflare-site.mjs'], root, env, 'candidate-root-build.log');
+run(process.execPath, ['run', 'build'], root, { ...env, VITE_BASE_PATH: '/', VITE_FEEDBACK_ENDPOINT: feedback }, 'candidate-root-build.log');
 copyBuild(join(root, 'dist'), 'candidate-root');
 const proof = { existing: { version: liveVersion, commit: deployed.sha, deploymentId: deployed.id,
   mainAsset, mainSha256: createHash('sha256').update(liveMain).digest('hex'), byteIdentical: true },
