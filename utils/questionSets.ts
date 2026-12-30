@@ -4,7 +4,15 @@
 export const DEFAULT_CLASSROOM_ASSESSMENT_KEY = 'default';
 export const CLASSROOM_ASSESSMENT_KEY_MAX_LENGTH = 64;
 
-export const CLASSROOM_ASSESSMENT_KEYS = ['default', 'motion-journal'] as const;
+export const CLASSROOM_ASSESSMENT_KEYS = [
+  'default',
+  'predict-then-test',
+  'compare-two-designs',
+  'observe-and-explain',
+  'diagnose-the-build',
+  'motion-journal',
+  'no-questions',
+] as const;
 export type ClassroomAssessmentKey = (typeof CLASSROOM_ASSESSMENT_KEYS)[number];
 
 /** A project or a link can name a set that this version does not have. */

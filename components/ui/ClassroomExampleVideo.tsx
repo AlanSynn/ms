@@ -143,12 +143,9 @@ const ClassroomGeneratedLoop = ({
 export const ClassroomExampleVideo = ({
   example,
   kit,
-  showQuestion = true,
 }: {
   example?: ClassroomMechanismUseExample;
   kit: PhysicalKitSettings;
-  /** Off where the stage already shows the lesson question, so it appears once. */
-  showQuestion?: boolean;
 }) => {
   const [open, setOpen] = useState(false);
   const [videoStatus, setVideoStatus] = useState<"idle" | "loading" | "loaded" | "fallback">("idle");
@@ -205,11 +202,6 @@ export const ClassroomExampleVideo = ({
       <div className="classroom-cue">
         Look: {example.lookAt}
       </div>
-      {showQuestion && (
-        <p className="classroom-cue">
-          Think: {example.studentQuestion}
-        </p>
-      )}
       <ClassroomGeneratedLoop example={example} kit={kit} />
       {open && embedUrl && (
         <div className="mt-3 overflow-hidden rounded-2xl border border-slate-200 bg-slate-950">

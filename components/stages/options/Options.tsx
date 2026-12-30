@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { MiniNumber, Toggle } from "../../ui/InspectorControls";
+import { stageNavLabel } from "../../shell/workflowStages";
 import {
   EditorStageFrame,
   StageLeftSummary,
@@ -11,10 +12,10 @@ import {
 import type { AppStage, ProjectAction, ProjectState } from "../../../types";
 import { physicalKitPreset } from "../../../utils/coordinates";
 import {
-  classroomAssessmentKeyHint,
-  classroomAssessmentStatusText,
+  CLASSROOM_ASSESSMENT_BUNDLES,
   resolveClassroomAssessmentBundle,
 } from "../../../utils/classroomContent";
+import { QUESTION_KIND_NAMES } from "../../../utils/classroomQuestions";
 import { formatGridReadout } from "../../../utils/units";
 import { BuildWithField } from "./BuildWithField";
 import {
@@ -49,19 +50,15 @@ export const Options = ({
   const updateKit = (
     physicalKit: Partial<ProjectState["settings"]["physicalKit"]>,
   ) => updateSettings({ physicalKit: { ...kit, ...physicalKit } });
-  const [assessmentKeyInput, setAssessmentKeyInput] = useState(
-    project.settings.classroomAssessmentKey,
-  );
-  useEffect(() => {
-    setAssessmentKeyInput(project.settings.classroomAssessmentKey);
-  }, [project.settings.classroomAssessmentKey]);
-  const commitAssessmentKey = () =>
-    updateSettings({ classroomAssessmentKey: assessmentKeyInput });
   const durationSeconds = Number(
     (project.settings.animationDurationMs / 1000).toFixed(1),
   );
-  const assessmentBundle = resolveClassroomAssessmentBundle(
+  const questions = resolveClassroomAssessmentBundle(
     project.settings.classroomAssessmentKey,
+  );
+  // Every mechanism that students can choose has a question of each kind, so one stands for all.
+  const asked = questions.bundle.prompts["4bar"].map(
+    ({ stage, kind }) => `${QUESTION_KIND_NAMES[kind]} in ${stageNavLabel(stage)}`,
   );
   // Preset boards fix their hole spacing; only a custom board edits it.
   const customBoard = kit.profileKey === "custom";
@@ -274,34 +271,33 @@ export const Options = ({
                   />
                 </SettingsGroup>
                 <SettingsGroup title="Teacher" testId="options-advanced-teacher">
-                  <label className="field-label">
-                    Assessment key
-                    <input
-                      type="text"
-                      className="field mt-1"
-                      aria-label="Assessment key"
-                      data-testid="options-assessment-key"
-                      data-capture-mask
-                      value={assessmentKeyInput}
-                      onChange={(event) =>
-                        setAssessmentKeyInput(event.currentTarget.value)
+                  {/* An older project can name a set of its own, maybe with the name of a school. It stays until somebody
+                      chooses another one, and no report shows it. */}
+                  <div data-capture-mask={questions.isFallback || undefined}>
+                    <SelectField
+                      label="Questions"
+                      value={questions.requestedKey}
+                      onChange={(classroomAssessmentKey) =>
+                        updateSettings({ classroomAssessmentKey })
                       }
-                      onBlur={commitAssessmentKey}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter") commitAssessmentKey();
-                      }}
-                    />
-                  </label>
-                  <div
+                    >
+                      {Object.values(CLASSROOM_ASSESSMENT_BUNDLES).map(({ key, label }) => (
+                        <option key={key} value={key}>{label}</option>
+                      ))}
+                      {questions.isFallback && (
+                        <option value={questions.requestedKey}>{questions.requestedKey}</option>
+                      )}
+                    </SelectField>
+                  </div>
+                  <p
                     className="settings-note"
                     data-testid="options-assessment-status"
-                    data-requested-assessment-key={assessmentBundle.requestedKey}
-                    data-active-assessment-key={assessmentBundle.activeKey}
+                    data-requested-assessment-key={questions.requestedKey}
+                    data-active-assessment-key={questions.activeKey}
                   >
-                    <strong>{assessmentBundle.bundle.label}</strong>
-                    <span>{classroomAssessmentStatusText(assessmentBundle)}</span>
-                    <span>{classroomAssessmentKeyHint()}</span>
-                  </div>
+                    {questions.isFallback ? "This version does not have this set and asks the usual questions."
+                      : asked.length ? `Asks: ${asked.join(", ")}` : "No question card in any step"}
+                  </p>
                 </SettingsGroup>
                 <SettingsGroup title="Diagnostics" testId="options-advanced-diagnostics">
                   <Toggle

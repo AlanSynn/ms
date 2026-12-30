@@ -133,7 +133,7 @@ export const FoundryInspectorPanel = ({
     >
       {/* The question is read as text; only Hint is a control. A click anywhere on the card is a mouse shortcut for Hint.
           Neither the card nor the hint answers it: Look says where to look, and the answers stay with the teacher notes. */}
-      <div
+      {assessment && <div
         className={`foundry-question-card ${showSensemaking ? "active" : ""}`}
         data-testid="foundry-visible-sensemaking"
         data-sensemaking-check={classroomSensemaking.studentCheck}
@@ -155,8 +155,8 @@ export const FoundryInspectorPanel = ({
           Motion: {classroomSensemaking.directTranslation}
         </small>
         <span className="foundry-question-chips">
-          <span>Try: {classroomSensemaking.tryThis}</span>
-          <span>Look: {useExample.lookAt}</span>
+          <span>Try: {assessment.tryThis}</span>
+          <span>Look: {assessment.lookAt}</span>
         </span>
         <button
           type="button"
@@ -166,8 +166,8 @@ export const FoundryInspectorPanel = ({
         >
           {showSensemaking ? "Hide hint" : "Hint"}
         </button>
-      </div>
-      {showSensemaking && (
+      </div>}
+      {assessment && showSensemaking && (
         <div
           className="recommendation-card foundry-hint-card"
           data-testid="foundry-mechanism-library"
@@ -179,7 +179,7 @@ export const FoundryInspectorPanel = ({
           <dl>
             <div>
               <dt>Hint</dt>
-              <dd>{classroomSensemaking.commonHint}</dd>
+              <dd>{assessment.hint}</dd>
             </div>
             <div>
               <dt>Check</dt>
@@ -188,7 +188,7 @@ export const FoundryInspectorPanel = ({
           </dl>
         </div>
       )}
-      {showSensemaking && (
+      {assessment && showSensemaking && (
         <div className="foundry-use-example">
           <DeferredClassroomExampleVideo example={useExample} kit={physicalKit} />
         </div>

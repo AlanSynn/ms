@@ -14,7 +14,6 @@ import type {
 import { mechanismBindingWarnings } from "../../../utils/motion";
 import {
   classroomAssessmentFor,
-  classroomCueTitleFor,
   classroomUseExampleFor,
   formatClassroomAssessmentPrompt,
 } from "../../../utils/classroomContent";
@@ -274,7 +273,7 @@ export const DesignWorkflowPanel = ({
             }
             data-sensemaking-clip={selectedLibrary.classroomSensemaking.clipSlot}
           >
-            <span className="cue-title">{classroomCueTitleFor("design")}</span>
+            <span className="cue-title">Why it moves</span>
             <strong>
               {selectedLibrary.classroomSensemaking.directTranslation}
             </strong>
@@ -291,7 +290,7 @@ export const DesignWorkflowPanel = ({
           </div>
         )}
         {selectedUseExample && (
-          <DeferredClassroomExampleVideo example={selectedUseExample} kit={project.settings.physicalKit} showQuestion={!selectedAssessment} />
+          <DeferredClassroomExampleVideo example={selectedUseExample} kit={project.settings.physicalKit} />
         )}
       </StageLeftSummary>
     </div>
