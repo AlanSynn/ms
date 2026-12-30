@@ -171,7 +171,7 @@ export type HighResolutionSurface = "path" | "foundry";
 
 export const playbackControlTestIdForSurface = (
   surface: HighResolutionSurface,
-) => surface === "path" ? "workspace-player-dock" : "foundry-toolbar";
+) => surface === "path" ? "player" : "foundry-toolbar";
 
 export type HighResolutionDprSample = {
   globalGlIndex: number;

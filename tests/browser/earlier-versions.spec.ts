@@ -173,12 +173,12 @@ test('preview and restore use real controls while preserving the later current f
     const savedRow = historyPanel(page).locator(`[data-testid="${rowId}"]`);
     await expect(savedRow).toBeVisible();
     const preview = await selectPreview(page, savedRow);
-    await preview.getByTestId('earlier-version-play').click();
-    await expect(preview.getByTestId('earlier-version-play')).toHaveAttribute('aria-pressed', 'true');
+    const player = preview.getByTestId('player');
+    await player.getByRole('button', { name: 'Play', exact: true }).click();
     await page.waitForTimeout(220);
-    await preview.getByTestId('earlier-version-play').click();
-    await preview.getByTestId('earlier-version-scrubber').fill('500');
-    await expect(preview.getByTestId('earlier-version-scrubber')).toHaveValue('500');
+    await player.getByRole('button', { name: 'Pause', exact: true }).click();
+    await player.getByLabel('Motion', { exact: true }).fill('50');
+    await expect(player.getByLabel('Motion', { exact: true })).toHaveValue('50');
 
     await preview.getByTestId('earlier-version-back').click();
     await expect(page.getByTestId('earlier-version-preview')).toHaveCount(0);

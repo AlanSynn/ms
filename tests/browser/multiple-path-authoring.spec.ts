@@ -143,7 +143,7 @@ for (const size of [{ width: 1366, height: 768 }, { width: 1280, height: 720 }])
     await page.waitForTimeout(300);
     expect(Number(await pathState(page).getAttribute('data-three-playback-timeline-ms'))).toBe(heldTime);
     expect(await meshTransforms(page)).toEqual(held);
-    const scrubber = page.getByRole('slider', { name: 'Workspace scrubber', exact: true });
+    const scrubber = page.getByRole('slider', { name: 'Motion', exact: true });
     await scrubber.fill('0'); // Pause may have held 37 already, and then nothing would change.
     await scrubber.fill('37');
     const scrubbedTime = await heldPathFrame(page, (37 / 100) * Math.PI * 2);
@@ -227,7 +227,7 @@ test('unequal path durations retain the continuous timeline when paused after a 
   await page.waitForTimeout(300);
   expect(Number(await pathState(page).getAttribute('data-three-playback-timeline-ms'))).toBe(heldTime);
   expect(await meshTransforms(page)).toEqual(held);
-  const dock = page.getByTestId('workspace-player-dock');
+  const dock = page.getByTestId('player');
   await dock.getByRole('button', { name: 'Play', exact: true }).click();
   await expect.poll(async () => Number(await pathState(page).getAttribute('data-three-playback-timeline-ms'))).toBeGreaterThan(heldTime + 100);
   await dock.getByRole('button', { name: 'Pause', exact: true }).click();

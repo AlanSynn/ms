@@ -133,20 +133,19 @@ test('A finger and a pen carry the Waving arm guide from Character to Assembly',
   expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), 'the iPad reports a coarse pointer').toBe(true);
   await expectNoSidewaysScroll(page, 'Character');
 
-  // A finger gets a 44px press target on the rail, the canvas toolbars, and the player.
+  // A finger gets a 44px press target on the rail, the bar under the canvas.
   for (const stage of ['project', 'character', 'path', 'foundry', 'design', 'blueprint', 'assembly']) {
     await expectPressTarget(page.getByTestId(`workflow-stage-${stage}`), `the ${stage} step`);
   }
-  for (const button of await page.locator('.canvas-zoom-toolbar button').all()) {
-    await expectPressTarget(button, `zoom control ${await button.getAttribute('aria-label') ?? await button.textContent()}`);
+  for (const button of await page.locator('.canvas-bar button:visible').all()) {
+    await expectPressTarget(button, `the control ${await button.getAttribute('aria-label') ?? await button.textContent()}`);
   }
   const canvasTouchAction = await page.getByTestId('character-three-puppet-canvas').evaluate((element) => getComputedStyle(element).touchAction);
   expect(canvasTouchAction, 'a finger on the character never scrolls or zooms the page').toBe('none');
 
   await openStage(page, 'path');
   await expect(pathState(page)).toHaveAttribute('data-three-renderer', 'webgl');
-  await expectPressTarget(page.getByTestId('workspace-player-drag-handle'), 'the player handle');
-  for (const button of await page.locator('.player-actions button').all()) {
+  for (const button of await page.locator('.player button').all()) {
     await expectPressTarget(button, `player control ${await button.getAttribute('aria-label')}`);
   }
   const helpTrigger = page.getByTestId('context-help-trigger').first();
@@ -202,7 +201,7 @@ test('A finger and a pen carry the Waving arm guide from Character to Assembly',
 
   // Fit frames the character at 1180px. At 1024px the Path view stays cut off and Fit keeps 100%:
   // an open owner decision (locked by the Reset View tests), recorded here rather than changed.
-  await page.locator('.canvas-zoom-toolbar').getByRole('button', { name: 'Fit', exact: true }).tap();
+  await page.getByTestId('view-fit').tap();
   if (narrow) {
     test.info().annotations.push({ type: 'owner-decision', description: 'Path at 1024px: the 2D view stays cut off after Fit (open owner decision).' });
   } else {
@@ -247,7 +246,7 @@ test('A finger and a pen carry the Waving arm guide from Character to Assembly',
   await expect(steps).toBeVisible();
   const activeStep = steps.locator('.assembly-step-button.active');
   await expect(activeStep).toContainText('1');
-  await page.getByTestId('workspace-player-next-step').tap();
+  await page.getByTestId('player-next-step').tap();
   await expect(activeStep).toContainText('2');
   await steps.locator('.assembly-step-button').nth(2).tap();
   await expect(activeStep).toContainText('3');

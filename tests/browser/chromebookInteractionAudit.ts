@@ -269,7 +269,7 @@ export const waitForFoundryInteractionBaseline = async (page: Page) => {
   await expect(page.locator("canvas.foundry-three-canvas")).toBeVisible();
   await expect(rig).toBeAttached();
 
-  const toolbar = page.getByTestId("foundry-toolbar");
+  const toolbar = page.getByTestId("player");
   const play = toolbar.getByRole("button", { name: "Play", exact: true });
   const pause = toolbar.getByRole("button", { name: "Pause", exact: true });
   if (await play.isVisible()) await play.click();

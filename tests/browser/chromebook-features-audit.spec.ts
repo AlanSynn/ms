@@ -453,7 +453,8 @@ const auditRapierDiagnostics = async (
   const baseline = await stableProbe(page, client);
   const actions: FeatureActionAudit[] = [];
   const rig = page.getByTestId("foundry-camera-rig");
-  const forces = page.getByTestId("foundry-toggle-forces");
+  await page.getByTestId("view-show").click();
+  const forces = page.getByTestId("show-push");
   await expect(rig).toHaveAttribute("data-physics-kernel-runtime", "idle");
 
   const coldBefore = await readFeatureRuntimeProbe(page);
@@ -477,7 +478,7 @@ const auditRapierDiagnostics = async (
 
   const offBefore = await readFeatureRuntimeProbe(page);
   const offTiming = await measureClickToNextPaint(forces);
-  await expect(forces).toHaveAttribute("aria-pressed", "false");
+  await expect(forces).toHaveAttribute("aria-checked", "false");
   actions.push(await finishFeatureAction(page, {
     label: "rapier-diagnostics-close",
     cycle: 2,
@@ -488,7 +489,7 @@ const auditRapierDiagnostics = async (
 
   const warmBefore = await readFeatureRuntimeProbe(page);
   const warmTiming = await measureClickToNextPaint(forces);
-  await expect(forces).toHaveAttribute("aria-pressed", "true");
+  await expect(forces).toHaveAttribute("aria-checked", "true");
   await expect(rig).toHaveAttribute("data-physics-kernel-runtime", "ready");
   actions.push(await finishFeatureAction(page, {
     label: "rapier-diagnostics-warm-repeat",
@@ -498,7 +499,7 @@ const auditRapierDiagnostics = async (
     before: warmBefore,
   }));
   await forces.click();
-  await expect(forces).toHaveAttribute("aria-pressed", "false");
+  await expect(forces).toHaveAttribute("aria-checked", "false");
 
   const final = await finalProbe(page, client, baseline);
   const expectedRequests = requests.filter((url) =>

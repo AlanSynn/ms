@@ -64,7 +64,7 @@ test('WebGL unavailable keeps Character and Foundry controls recoverable', async
   await expect(foundry).toHaveAttribute('data-three-renderer-status', 'unavailable');
   await expect(page.getByTestId('foundry-renderer-status')).toContainText('Close the browser and open it again');
   await expect(
-    page.getByTestId('foundry-toolbar').getByRole('button', { name: 'Play', exact: true }),
+    page.getByTestId('player').getByRole('button', { name: 'Play', exact: true }),
   ).toBeEnabled();
   expect(pageErrors).toEqual([]);
 });

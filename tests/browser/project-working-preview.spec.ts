@@ -62,8 +62,7 @@ test('Project and Design share real geometry, all authored paths, camera and pha
   await foundryReady(page);
   await expect(page.locator('canvas.foundry-three-canvas')).toHaveCount(1);
   const before = await authored(page);
-  const controls = page.getByTestId('design-foundry-camera-controls');
-  await controls.getByRole('button', { name: 'Front', exact: true }).click();
+  await page.getByTestId('view-2d').click();
   await expect(page.getByTestId('foundry-camera-rig')).toHaveAttribute('data-camera-preset', 'front');
   const rest = await foundryPose(page);
   expect(rest.parts).toHaveLength(14);
@@ -71,7 +70,7 @@ test('Project and Design share real geometry, all authored paths, camera and pha
   expect(rest.paths.map(path => path.id)).toEqual(['path-right-arm', 'path-left-arm']);
   expect(rest.paths.every(path => path.points > 2)).toBe(true);
   expect(rest.paths.map(path => path.color), 'the selected path is the darker one').toEqual(['8b5cf6', '7c3aed']);
-  await page.getByRole('slider', { name: 'Workspace scrubber' }).fill('37');
+  await page.getByRole('slider', { name: 'Motion', exact: true }).fill('37');
   await expect.poll(async () => JSON.stringify((await foundryPose(page)).parts)).not.toBe(JSON.stringify(rest.parts));
   const projectPose = await foundryPose(page);
   expect(projectPose.mechanism).not.toEqual(rest.mechanism);
@@ -84,13 +83,14 @@ test('Project and Design share real geometry, all authored paths, camera and pha
   await page.screenshot({ path: testInfo.outputPath('design-front-phase37.png') });
   await page.getByTestId('workflow-stage-project').click();
   await foundryReady(page);
-  await controls.getByRole('button', { name: 'Full scene', exact: true }).click();
+  await page.getByTestId('view-show').click();
+  await page.getByRole('button', { name: 'Full scene', exact: true }).click();
   const rig = page.getByTestId('foundry-camera-rig');
   const zoom = async () => JSON.parse((await page.getByTestId('project-working-preview').getAttribute('data-working-camera'))!).zoom as number;
   await expect(page.getByTestId('project-working-preview')).not.toHaveAttribute('data-working-camera', projectCamera!);
   const fullCamera = await page.getByTestId('project-working-preview').getAttribute('data-working-camera');
   const fullZoom = await zoom();
-  await controls.getByRole('button', { name: 'Fit', exact: true }).click();
+  await page.getByTestId('view-fit').click();
   await expect(page.getByTestId('project-working-preview')).not.toHaveAttribute('data-working-camera', fullCamera!);
   await expect.poll(zoom).toBeGreaterThanOrEqual(fullZoom - 1e-9);
   expect(fullZoom, 'Full scene shows the character and the board, not the endless ground around them').toBeGreaterThan(await zoom() / 2);
@@ -128,15 +128,15 @@ for (const content of ['path-only', 'character-only', 'empty'] as const) {
     const state = page.getByTestId('project-three-puppet-state');
     await expect(state).toHaveAttribute('data-three-rendered-path-handle-count', '0');
     await expect(state).toHaveAttribute('data-three-path-count', content === 'path-only' ? '2' : '0');
-    await expect(page.getByTestId('project-three-puppet-toggle-skeleton')).toHaveCount(0);
+    await expect(page.getByTestId('show-joints')).toHaveCount(0);
     await expect(page.locator('canvas')).toHaveCount(1);
     const before = await authored(page);
     const pose = await state.getAttribute('data-three-part-transforms');
     if (content === 'path-only') {
-      await page.getByRole('slider', { name: 'Workspace scrubber' }).fill('35');
+      await page.getByRole('slider', { name: 'Motion', exact: true }).fill('35');
       await expect(state).not.toHaveAttribute('data-three-part-transforms', pose!);
     }
-    await page.getByTestId('project-three-puppet-view-3d').click();
+    await page.getByTestId('view-3d').click();
     await page.getByRole('button', { name: 'Fit', exact: true }).click();
     await page.screenshot({ path: testInfo.outputPath(`${content}-project.png`) });
     if (content === 'path-only') {

@@ -235,7 +235,7 @@ const auditDesignControls = async (
       slider.dispatchEvent("pointerup", { pointerId: 1, pointerType: "mouse" })),
   ));
 
-  const scrubber = page.getByLabel("Workspace scrubber");
+  const scrubber = page.getByLabel("Motion", { exact: true });
   const rig = page.getByTestId("design-shared-foundry-preview")
     .getByTestId("foundry-camera-rig");
   for (const [index, value] of [22, 58, 34].entries()) {
@@ -458,7 +458,7 @@ test.describe("Chromebook direct interaction audit", () => {
       prepare: async (page) => {
         await openWavingArm(page);
         await openStage(page, "path");
-        await page.getByTestId("path-view-2d").click();
+        await page.getByTestId("view-2d").click();
       },
       audit: auditPathGestures,
     });

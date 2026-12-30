@@ -120,8 +120,8 @@ test('a student-created two-path project and its embedded artwork return through
     expect(original.project.sceneObjects[objectId].name).toBe('Class star');
     expect(Object.values(original.project.parts).some(part => part.textureUrl?.startsWith('data:image/'))).toBe(true);
     await workingPaths(page, original.project.pathOrder!);
-    await page.getByTestId('design-foundry-camera-controls').getByRole('button', { name: 'Front', exact: true }).click();
-    await page.getByRole('slider', { name: 'Workspace scrubber' }).fill('37');
+    await page.getByTestId('view-2d').click();
+    await page.getByRole('slider', { name: 'Motion', exact: true }).fill('37');
     await page.screenshot({ path: testInfo.outputPath('project-two-paths-class-one.png') });
     await classroom.close();
 

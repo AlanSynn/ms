@@ -115,7 +115,7 @@ test('paint interruptions and failed or delayed textures preserve committed owne
     await page.getByTestId(`workflow-stage-${stage}`).click();
     const transforms: string[] = [];
     for (const value of ['0', '35', '70']) {
-      await page.getByRole('slider', { name: 'Workspace scrubber', exact: true }).fill(value);
+      await page.getByRole('slider', { name: 'Motion', exact: true }).fill(value);
       await installedSurface(page, 'head', initialRevision);
       await installedSurface(page, 'right_arm_lower', armRevision);
       await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
