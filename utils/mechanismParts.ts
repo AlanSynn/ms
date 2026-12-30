@@ -1,7 +1,6 @@
 import type { MechanismConfig, PhysicalKitSettings, Point } from '../types';
 import { SCENE_PX_PER_MM } from './coordinates';
 import {
-    FABRICATION_DEFAULT_GRID_PITCH_MM,
     FABRICATION_HOLE_DIAMETER_MM,
     FABRICATION_RING_GEAR_SPEC,
     FABRICATION_SPACER_SPEC,
@@ -16,6 +15,7 @@ import type { KitDefinition } from './kitDefinition';
 import { kitGearName, kitGearTeethForRadius, kitPinName, kitPrintsGears, kitStripForHoles, kitStripName, linkWidthMm } from './kitStrips';
 import { mechanismOutputBindings } from './mechanismBindings';
 import type { MechanismPreviewSimulation } from './mechanismPreview';
+import { fabricationPitchMmForMechanism } from './mechanismReference';
 
 /**
  * What a mechanism is made of: every strip, gear, spacer and pin, with its outline, its holes and its place in the stack, in
@@ -139,6 +139,8 @@ const gearShape = (teeth: number, pitchRadiusMm: number, holesMm: Point[]): Shap
 const rowsOf = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings, sizes: Sizes): { board: PartJoint[]; rows: Row[] } => {
     const { buildKit } = physicalKit;
     const { pitchMm, widthMm } = sizes;
+    // An older file can have gears made for another hole spacing than its board. They have the teeth and holes of that spacing.
+    const gearPitchMm = fabricationPitchMmForMechanism(mechanism);
     const outputs = mechanismOutputBindings(mechanism).filter(({ enabled }) => enabled).map(({ portId }) => portId as PartJoint);
 
     const strip = (id: string, label: string, on: [PartJoint, PartJoint], sceneLength: number, level: number, also?: PartJoint[]): Row => {
@@ -159,10 +161,10 @@ const rowsOf = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings, si
         const cranks = Boolean(buildKit?.fixedOnAxle) && !printed;
         const gears = radiiMm.map((radiusMm, index): Row => {
             const own = printed ? undefined : kitGearTeethForRadius(buildKit!, radiusMm / pitchMm);
-            const teeth = own ?? fabricationGearSpecForPitchRadius(radiusMm * FABRICATION_DEFAULT_GRID_PITCH_MM / pitchMm).teeth;
+            const teeth = own ?? fabricationGearSpecForPitchRadius(radiusMm, gearPitchMm).teeth;
             return {
                 id: `gear-${index + 1}`, kind: 'gear', on: [`G${index + 1}`], level: 0,
-                ...gearShape(teeth, radiusMm, own ? kitGearHoles(buildKit!, teeth, pitchMm) : fabricationGearAttachmentOffsetsMm(radiusMm, pitchMm)),
+                ...gearShape(teeth, radiusMm, own ? kitGearHoles(buildKit!, teeth, pitchMm) : fabricationGearAttachmentOffsetsMm(radiusMm, gearPitchMm)),
                 label: index === 0 ? 'Drive gear' : index === radiiMm.length - 1 ? 'Output gear' : `Idler gear ${index}`,
                 name: !buildKit ? `Gear with ${teeth} teeth` : own ? kitGearName(buildKit, teeth) : `Printed ${teeth}-tooth gear`,
                 also: cranks ? [] : pins.filter(({ joint }) => gearOf(joint) === index).map(({ joint }) => joint)
@@ -196,7 +198,7 @@ const rowsOf = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings, si
         };
     case 'gear': {
         // The drive gear moves a part with its outermost hole, the output gear with the one that was chosen.
-        const outermostMm = Math.max(0, ...fabricationGearAttachmentOffsetsMm(mm(mechanism.crankLength), pitchMm).map(({ x, y }) => Math.hypot(x, y)));
+        const outermostMm = Math.max(0, ...fabricationGearAttachmentOffsetsMm(mm(mechanism.crankLength), gearPitchMm).map(({ x, y }) => Math.hypot(x, y)));
         const { rows } = gearRows([{ joint: 'B' as const, fromAxleMm: outermostMm }, { joint: 'C' as const, fromAxleMm: mm(mechanism.couplerPointDist) }]
             .filter(({ joint }) => outputs.includes(joint)));
         return { board: axlesOnBoard(rows), rows };
