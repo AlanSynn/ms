@@ -402,11 +402,12 @@ export const MechanismFoundry = ({
       ),
     [gestureFoundry, landedFoundry, project.settings.physicalKit],
   );
-  const feasibilityStatus = feasibilityStatusForRange(range);
+  const gearFix = gearOutputFix(foundry, project.settings.physicalKit);
+  const feasibilityStatus = feasibilityStatusForRange(range, gearFix);
   const library = MECHANISM_LIBRARY[foundry.type];
   const classroomSensemaking = library.classroomSensemaking;
   const feasibilityText = range.warning ?? "360°";
-  const motionWarning = boardPlacementWarning ?? gearOutputFix(foundry, project.settings.physicalKit) ?? motionFix(range);
+  const motionWarning = boardPlacementWarning ?? gearFix ?? motionFix(range);
   const foundryFitContext = useMemo(
     () =>
       retainFoundryGestureAnalysis(

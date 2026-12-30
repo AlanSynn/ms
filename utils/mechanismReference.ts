@@ -65,7 +65,9 @@ export const REFERENCE_DEFAULTS = {
     gearLinkage: {
         driveRadius: mmToScene(30),
         outputRadius: mmToScene(30),
-        centerDistance: mmToScene(120),
+        // Two gears between them, so that the end gears turn against each other. Every axle is in a board hole.
+        idlerRadii: [mmToScene(10), mmToScene(10)],
+        centerDistance: mmToScene(100),
         handleRadius: mmToScene(20),
         outputLinkage: mmToScene(80)
     },
@@ -207,6 +209,9 @@ const normalizeGearTrainRadii = (
     return snapped.length >= 2 ? snapped : [fallbackDrive, fallbackOutput];
 };
 
+/** How far apart two gears with nothing between them are, in holes, when an older file does not say it. */
+const SEPARATE_GEARS_HOLES = 6;
+
 const pitchDistanceForRadii = (radii: number[]) => radii.slice(1).reduce((sum, radius, index) => sum + radii[index] + radius, 0);
 
 const endpointSpanForRadii = (radii: number[], requested: number | undefined, fallback: number, holeSpacing: number) => {
@@ -217,6 +222,12 @@ const endpointSpanForRadii = (radii: number[], requested: number | undefined, fa
     // Two endpoint gears are intentionally separated, so a pitch-contact request gets the reference span. Gears that would
     // mesh there as well are in the next hole.
     return Math.max(fallback, (Math.floor(pitchDistance / holeSpacing + 1e-6) + 1) * holeSpacing);
+};
+
+/** Teeth hold the output gear between the others, so it is only ever turned by a whole number of them. */
+const phaseInTeeth = (phase: number, outputRadius: number, pitchMm: number) => {
+    const { teeth } = nearestGearSpec(outputRadius, fabricationGearSpecs(pitchMm));
+    return Math.round(phase * teeth / (2 * Math.PI)) * 2 * Math.PI / teeth;
 };
 
 const outputRatioForRadii = (radii: number[]) => {
@@ -417,13 +428,14 @@ export const normalizeGearLinkageToReference = <T extends Partial<MechanismConfi
         ...mechanism,
         crankLength: radii[0],
         rockerLength: output,
-        groundLength: endpointSpanForRadii(radii, mechanism.groundLength, REFERENCE_DEFAULTS.gearLinkage.centerDistance * pitchMm / REFERENCE_DEFAULTS.pitchMm, mmToScene(pitchMm)),
+        groundLength: endpointSpanForRadii(radii, mechanism.groundLength, mmToScene(SEPARATE_GEARS_HOLES * pitchMm), mmToScene(pitchMm)),
         couplerPointDist: nearestSharedAttachmentRadiusForScene(drive, output, mechanism.couplerPointDist ?? 0, pitchMm),
         couplerLength: driveLink,
         outputLinkLength: outputLink === driveLink ? undefined : outputLink,
         gearTrainRadii: radii,
         gearRatio: ratio,
-        speed2: ratio
+        speed2: ratio,
+        phase: radii.length > 2 ? phaseInTeeth(mechanism.phase ?? 0, output, pitchMm) : mechanism.phase
     };
 };
 

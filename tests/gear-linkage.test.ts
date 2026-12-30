@@ -1,17 +1,20 @@
 import assert from 'node:assert/strict';
 
-import type { MechanismConfig, ProjectState } from '../types';
+import type { MechanismConfig, Point, ProjectState } from '../types';
 import { createBuildPlanV1 } from '../utils/buildPlan';
 import { SCENE_PX_PER_MM } from '../utils/coordinates';
-import { calculateLinkage } from '../utils/kinematics';
+import { feasibilityStatusForRange, sampleFeasibleRange, stripsTouchFix } from '../utils/fabricationReadiness';
+import { gearOutputFix, mechanismBuildBlockers, validateForFabrication, validateMechanismPreviewReadiness } from '../utils/fabricationValidation';
+import { calculateLinkage, gearTrainRotations } from '../utils/kinematics';
 import { kitBuildForPlan } from '../utils/kitBuild';
 import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
 import type { KitDefinition } from '../utils/kitDefinition';
+import { kitCheckForMechanism } from '../utils/kitDesignCheck';
 import { mechanismParts } from '../utils/mechanismParts';
 import { mechanismsSharePhysicalConfiguration } from '../utils/mechanismBindings';
 import { mechanismForSpacing, normalizeMechanismToFabricationSet } from '../utils/mechanismReference';
 import { placeMechanismOnBoard } from '../utils/mechanismRecommendations';
-import { createDefaultMechanism, createLessonProject, loadProjectSnapshot } from '../utils/project';
+import { createDefaultMechanism, createLessonProject, loadProjectSnapshot, mechanismWithGeneratedPath } from '../utils/project';
 import { serializeProject } from '../utils/projectSerialization';
 
 // A gear linkage: two gears that other gears join, each with a link, and the pin where both links meet.
@@ -92,4 +95,78 @@ for (const phase of [0, 0.4]) {
   }
 }
 
-console.log('gear linkage ok: two links');
+// A new one has real gears between its two end gears: teeth touch teeth all the way, every axle is in a hole of the board, and nothing is
+// left to fix, with MotionCraft's parts, LEGO and DazzLinks. It swings wider than the two separate gears did.
+const withKit = (buildKit?: KitDefinition): ProjectState => ({ ...project, settings: { ...project.settings, physicalKit: { ...kit, ...(buildKit ? { buildKit } : {}) } } });
+const made = placeMechanismOnBoard(project, { ...createDefaultMechanism('gear_linkage', 'new'), targetPartId, targetPathId, targetAnchorJointId });
+assert.deepEqual([made.gearTrainRadii, made.groundLength, made.couplerLength, made.outputLinkLength, made.couplerPointDist, made.phase, made.speed2], [[60, 20, 20, 60], mm(100), mm(80), undefined, mm(20), 0, -1]);
+for (const buildKit of [undefined, LEGO_TECHNIC, DAZZLINKS]) {
+  const at = withKit(buildKit);
+  assert.deepEqual(mechanismBuildBlockers(at, made), []);
+  assert.deepEqual(validateForFabrication({ ...at, mechanisms: [mechanismWithGeneratedPath(made)] }).errors, []);
+}
+const sizeOf = (points: readonly Point[]) => [points.map(({ x }) => x), points.map(({ y }) => y)].map((values) => Math.round((Math.max(...values) - Math.min(...values)) / SCENE_PX_PER_MM));
+assert.deepEqual([sizeOf(mechanismWithGeneratedPath(made).generatedPath!), sizeOf(mechanismWithGeneratedPath({ ...old }).generatedPath!)], [[61, 11], [52, 6]]);
+
+/** How far a tooth of one gear is from the middle of a gap of the other one where the two meet, in teeth. */
+const missesGap = (mechanism: MechanismConfig, angle: number) => {
+  const gears = mechanismParts(mechanism, kit).filter(({ kind }) => kind === 'gear');
+  const turns = gearTrainRotations(mechanism, angle);
+  const row = ((mechanism.groundAngle ?? 0) * Math.PI) / 180;
+  // Where the nearest tooth is, seen in one direction: the outline of a gear is furthest from its axle in the middle of a tooth.
+  const toothAt = (index: number, direction: number) => {
+    const { teeth, outlineMm } = gears[index];
+    const reach = Math.max(...outlineMm.map(({ x, y }) => Math.hypot(x, y)));
+    const [first] = outlineMm.filter(({ x, y }) => Math.hypot(x, y) > reach - 1e-6).map(({ x, y }) => Math.atan2(y, x)).sort((a, b) => a - b);
+    const tips = outlineMm.filter(({ x, y }) => Math.hypot(x, y) > reach - 1e-6).map(({ x, y }) => Math.atan2(y, x) - first).filter((tip) => tip < Math.PI / teeth!);
+    const share = ((direction - turns[index] - first - Math.max(...tips) / 2) * teeth!) / (2 * Math.PI);
+    return share - Math.round(share);
+  };
+  return Math.max(...gears.slice(1).map((_, index) => {
+    // Both gears turn past the same point, one to the left and one to the right, so their shares add up to half a tooth.
+    const both = toothAt(index, row) + toothAt(index + 1, row + Math.PI);
+    return Math.abs(both - Math.round(both - 0.5) - 0.5);
+  }));
+};
+for (const angle of ANGLES) assert(missesGap(made, angle + 0.1) < 0.02, 'a tooth lies in a gap wherever two gears meet');
+assert(missesGap({ ...made, phase: Math.PI / 24 }, 0.1) > 0.48, 'half a tooth further they would run into each other');
+
+// Teeth hold the output gear, so it can only be turned by whole teeth, also in a file from before.
+for (const [teeth, step] of [[[24, 8, 24], 24], [[24, 8, 8, 40], 40], [[24, 8, 24, 56], 56]] as const)
+  assert.equal(linkage([...teeth], { phase: 0.7 }).phase, (Math.round((0.7 * step) / (2 * Math.PI)) * 2 * Math.PI) / step);
+const between = { ...old, gearTrainRadii: [60, 60, 60], phase: 0.7, generatedPath: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }] };
+const turnedToTooth = reopened(between);
+assert.equal(turnedToTooth.phase, Math.PI / 4);
+assert.deepEqual(turnedToTooth.generatedPath, mechanismWithGeneratedPath(turnedToTooth).generatedPath, 'and its line is the one that it draws now');
+assert.deepEqual(reopened(turnedToTooth), turnedToTooth, 'saving it again changes nothing');
+
+// Two gears with nothing between them do not turn each other. Every place that says whether something can be built says so, and what to do.
+const FIX = 'Fix: add idler gears between the two gears.';
+const separate = placeMechanismOnBoard(project, { ...old, targetPartId, targetPathId, targetAnchorJointId });
+for (const buildKit of [undefined, LEGO_TECHNIC, DAZZLINKS]) {
+  const at = withKit(buildKit);
+  const { physicalKit } = at.settings;
+  assert.deepEqual(mechanismBuildBlockers(at, separate), [FIX]);
+  assert.deepEqual(validateForFabrication({ ...at, mechanisms: [mechanismWithGeneratedPath(separate)] }).errors, [`old: ${FIX}`]);
+  assert.equal(feasibilityStatusForRange(sampleFeasibleRange(separate, physicalKit), gearOutputFix(separate, physicalKit)), 'not-ready');
+  assert.equal(feasibilityStatusForRange(sampleFeasibleRange(made, physicalKit), gearOutputFix(made, physicalKit)), 'valid');
+}
+assert.deepEqual(validateMechanismPreviewReadiness(separate, kit), [], 'the 3D view still shows an old one');
+// On a board with its holes close together the smallest gear keeps too little card around its axle, also between two large ones.
+const largeEnds = linkage([40, 8, 8, 40]);
+assert.deepEqual([20, 9].map((pitchMm) => gearOutputFix(mechanismForSpacing(largeEnds, pitchMm), kit)), [undefined, 'Fix: use larger gears.']);
+
+// The pin of the output link goes through the layer of the drive link, and a crank beam lies in it. A linkage in which they meet is told.
+const short = linkage([24, 8, 24], { couplerLength: mm(80), outputLinkLength: mm(40), phase: (10 * Math.PI) / 12 });
+const near = linkage([24, 8, 8, 24], { couplerLength: mm(120), outputLinkLength: mm(40), phase: (18 * Math.PI) / 12 });
+for (const angle of ANGLES) for (const mechanism of [short, near]) assert(calculateLinkage(mechanism, angle).isValid, 'the links reach all the way round');
+for (const mechanism of [short, near]) {
+  assert.equal(feasibilityStatusForRange(sampleFeasibleRange(mechanism, kit)), 'may-jam');
+  const lego = { ...kit, buildKit: LEGO_TECHNIC };
+  assert(sampleFeasibleRange(mechanism, lego).stripsTouch);
+  assert.deepEqual(kitCheckForMechanism(mechanism, lego).blockers, [stripsTouchFix]);
+}
+const cleared = linkage([24, 8, 8, 24], { couplerLength: mm(40), outputLinkLength: mm(120), phase: (18 * Math.PI) / 12 });
+assert.deepEqual(kitCheckForMechanism(cleared, { ...kit, buildKit: LEGO_TECHNIC }).blockers, [], 'with the short link at the drive gear nothing meets');
+
+console.log('gear linkage ok: two links, gears between the end gears, whole teeth, old files, what cannot be built');

@@ -397,7 +397,8 @@ export const createDefaultMechanism = (type: MechanismConfig['type'] = '4bar', i
     speed1: 1,
     speed2: type === '5bar' ? -2 : type === 'gear' || type === 'gear_linkage' ? gearTrainOutputRatio([DEFAULT_DRIVE_GEAR_RADIUS, DEFAULT_OUTPUT_GEAR_RADIUS]) : type === 'planetary_gear' ? planetaryPlanetSpinRatio(DEFAULT_PLANETARY_SUN_RADIUS, DEFAULT_PLANETARY_PLANET_RADIUS) : 1,
     gearRatio: type === 'gear' || type === 'gear_linkage' ? gearTrainOutputRatio([DEFAULT_DRIVE_GEAR_RADIUS, DEFAULT_OUTPUT_GEAR_RADIUS]) : type === 'planetary_gear' ? planetaryCarrierOutputRatio(DEFAULT_PLANETARY_SUN_RADIUS, DEFAULT_PLANETARY_PLANET_RADIUS) : undefined,
-    gearTrainRadii: type === 'gear' || type === 'gear_linkage' ? [DEFAULT_DRIVE_GEAR_RADIUS, DEFAULT_OUTPUT_GEAR_RADIUS] : undefined,
+    gearTrainRadii: type === 'gear' ? [DEFAULT_DRIVE_GEAR_RADIUS, DEFAULT_OUTPUT_GEAR_RADIUS]
+        : type === 'gear_linkage' ? [DEFAULT_DRIVE_GEAR_RADIUS, ...REFERENCE_DEFAULTS.gearLinkage.idlerRadii, DEFAULT_OUTPUT_GEAR_RADIUS] : undefined,
     camProfileSamples: type === 'cam' ? defaultCamProfileSamples() : undefined,
     driverGroupId: 'driver-1',
     driverPhaseOffset: 0,
@@ -2143,7 +2144,8 @@ const normalizeMechanismSnapshot = (value: unknown): MechanismConfig => {
         } as MechanismConfig['fabricationMetadata'],
         foundryExport: raw.foundryExport && typeof raw.foundryExport === 'object' ? raw.foundryExport as FoundryExportPackage : undefined,
         groundAngle: finiteNumber(raw.groundAngle, base.groundAngle ?? 0),
-        groundLength: finiteNumber(raw.groundLength, base.groundLength),
+        // The gears of a gear linkage say how far apart its ends are, or the normalizer does.
+        groundLength: finiteNumber(raw.groundLength, type === 'gear_linkage' ? Number.NaN : base.groundLength),
         crankLength,
         couplerLength: clampNumber(raw.couplerLength, base.couplerLength, 0, 10000),
         outputLinkLength: raw.outputLinkLength === undefined ? undefined : clampNumber(raw.outputLinkLength, finiteNumber(raw.couplerLength, base.couplerLength), 0, 10000),
@@ -2194,8 +2196,10 @@ const normalizeMechanismSnapshot = (value: unknown): MechanismConfig => {
         mechanismOutputBindings({ ...normalized, outputs }),
     );
     const built = hasFittedGeometry ? normalizeMechanismToFabricationSet(bindingNormalized) : normalizeMechanismToReference(bindingNormalized);
-    // Up to 0.0.24 the output of a gear was on its rim, where no hole is. Such a gear train takes a hole, and its line is drawn anew.
-    return type === 'gear' && built.couplerPointDist !== normalized.couplerPointDist ? mechanismWithGeneratedPath(built) : built;
+    // Up to 0.0.24 the output of a gear was on its rim, where no hole is, and up to 0.0.26 the last gear of a gear linkage could
+    // stand between two teeth. Such a file takes the nearest hole or tooth, and its line is drawn anew.
+    const moved = type === 'gear' ? built.couplerPointDist !== normalized.couplerPointDist : type === 'gear_linkage' && built.phase !== normalized.phase;
+    return moved ? mechanismWithGeneratedPath(built) : built;
 };
 
 export const migrateProjectSnapshot = (raw: unknown): ProjectState => {

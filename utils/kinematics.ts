@@ -366,7 +366,7 @@ export const linkageSolver = (config: MechanismConfig): ((crankAngleRad: number)
                     : gearTrainOutputRatio(radii);
             const ratio = hasInsertedIdlers ? gearTrainOutputRatio(radii) : directOutputRatio;
             const meshPhase = hasInsertedIdlers ? gearTrainMeshPhaseRadAt(radii, radii.length - 1, fabricationPitchMmForMechanism(config)) : 0;
-            const phase = config.phase ?? 0;
+            const phase = referencePair.phase ?? 0;
             const handleRadius = Math.max(1, Math.abs(referencePair.couplerPointDist));
             const driveLink = Math.max(1, Math.abs(referencePair.couplerLength));
             const outputLink = Math.max(1, Math.abs(referencePair.outputLinkLength ?? driveLink));

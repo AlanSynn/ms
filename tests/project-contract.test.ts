@@ -1391,7 +1391,7 @@ assert.deepEqual(
 );
 assert.equal(referenceRecipeForType('gear').title, 'Gear train', 'gear recipe title matches the visible gear-only Foundry label');
 assert.deepEqual(stepOf('gear', 'Add 24-tooth output gear').coords, ['H9'], 'gear train output gear sits at direct pitch contact with the drive gear');
-assert.deepEqual(stepOf('gear_linkage', 'Add 24-tooth output gear').coords, ['K9'], 'gear-linkage output endpoint is separated until idlers fill the span');
+assert.deepEqual(stepOf('gear_linkage', 'Add 24-tooth output gear').coords, ['J9'], 'the output gear of a gear linkage is as far from its drive gear as the gears between them are wide');
 assert.deepEqual(stepOf('gear_linkage', 'Add drive crank link').takes, ['gear-handle-hole', 'spacer', 'moving-part', 'paper-fastener', 'fastener-tabs'], 'gear-linkage drive link goes on an off-centre hole of its gear, one spacer in front of it');
 assert.deepEqual(stepOf('gear_linkage', 'Add output crank link').takes, ['gear-handle-hole', 'spacer', 'spacer', 'moving-part', 'paper-fastener', 'fastener-tabs'], 'gear-linkage output link needs two spacers to clear the drive link');
 assert.deepEqual(stepOf('gear_linkage', 'Join moving connector'), { coords: [], coordRoles: [], joint: 'R', takes: ['link-joint-hole', 'spacer', 'link-joint-hole', 'paper-fastener', 'fastener-tabs'] }, 'gear-linkage R joins the two link ends, not the board');
@@ -1444,9 +1444,9 @@ assert(validateMechanismPreviewReadiness(blockedGearTrain, sample.settings.physi
 const blockedGearLinkageBase = normalizeMechanismToReference(createDefaultMechanism('gear_linkage', 'preview-blocked-gear-linkage'));
 const blockedGearLinkage = mechanismWithGeneratedPath({
   ...blockedGearLinkageBase,
-  groundLength: gearTrainPitchCenterDistance(blockedGearLinkageBase)
+  groundLength: gearTrainPitchCenterDistance(blockedGearLinkageBase) * 1.5
 });
-assert(validateMechanismPreviewReadiness(blockedGearLinkage, sample.settings.physicalKit).some(error => error.includes('endpoint gears must be separated')), 'preview readiness rejects gear-linkage endpoints that collapse into a direct gear mesh');
+assert(validateMechanismPreviewReadiness(blockedGearLinkage, sample.settings.physicalKit).some(error => error.includes('snap gear pitch')), 'preview readiness rejects a gear linkage whose gears do not reach each other');
 const blockedPlanetaryBase = normalizeMechanismToReference(createDefaultMechanism('planetary_gear', 'preview-blocked-planetary'));
 const blockedPlanetary = mechanismWithGeneratedPath({
   ...blockedPlanetaryBase,
@@ -1459,6 +1459,8 @@ assert(readinessRange.percentValid > 0 && readinessRange.percentValid <= 1, 'fab
 assert.equal(feasibilityStatusForRange({ percentValid: 1, warning: null }), 'valid', 'feasible-range status marks a complete sweep as valid');
 assert.equal(feasibilityStatusForRange({ percentValid: 0.5, warning: 'Motion 50% · 0°–180°' }), 'may-jam', 'feasible-range status marks a partial sweep as may jam');
 assert.equal(feasibilityStatusForRange({ percentValid: 0, warning: 'No motion' }), 'no-motion', 'feasible-range status marks an empty sweep as no motion');
+assert.deepEqual([{ percentValid: 1, warning: null }, { percentValid: 0.5, warning: 'Motion 50% · 0°–180°' }].map(range => feasibilityStatusForRange(range, 'Fix: use larger gears.')), ['not-ready', 'may-jam'], 'a mechanism that needs a fix first is not valid, however far it turns');
+assert.equal(feasibilityLabelForStatus('not-ready'), 'Not ready', 'feasibility status exposes a novice-readable label for a mechanism that needs a fix');
 assert.equal(feasibilityLabelForStatus('valid'), 'Valid', 'feasibility status exposes a novice-readable valid label');
 assert.equal(feasibilityLabelForStatus('may-jam'), 'May jam', 'feasibility status exposes a novice-readable partial-motion label');
 assert.equal(feasibilityLabelForStatus('no-motion'), 'No motion', 'feasibility status exposes a novice-readable blocked label');
@@ -1638,7 +1640,7 @@ assert.deepEqual(
     project: 'e3aaca2f48a92af1986e7dd216198faf2674138605f02940cfa70aab3108d1f0',
     lesson: '52f0d34cb45f4df57fc4a33809acd4e5916b1c5eeb6378ee82972f00d2d7f26f',
     mechanismSnapshot: '930f031ca4973a4b47968277d29fd9d133c4099d8592e6650d5ff8c25390a2a3',
-    allMechanismSnapshots: 'c7410f15cd039fc54925910545ebff975df473c07bb547d7b31d2156289d6867',
+    allMechanismSnapshots: '71078ab51874ec02988ea509b098d949b3c52b81f9411d699a17acab9bc415c1',
     sceneProjection: '0451da6a39d835405ad46e0367986d88a009a50e670c3c3dabe43d4573600d8f',
     svg: 'da8acfab6574ae95f4bc2971abf5243c212b04abdc23ccccc87c42da289615fd',
     dxf: '16dfda331a726b5561ebd64fee3d3f17e77928a56a8b2c32c25e35d7db34e583',
@@ -4754,8 +4756,8 @@ const partQuantities = (mechanism: MechanismConfig) =>
   });
   assert.equal(mechanism.crankLength, REFERENCE_DEFAULTS.gearLinkage.driveRadius, 'gear-linkage drive radius uses the reference G3 pitch radius');
   assert.equal(mechanism.rockerLength, REFERENCE_DEFAULTS.gearLinkage.outputRadius, 'gear-linkage output gear radius uses the reference G3 pitch radius');
-  assert.equal(mechanism.groundLength, REFERENCE_DEFAULTS.gearLinkage.centerDistance, 'gear-linkage endpoints leave a one-idler span instead of forcing A/B to mesh');
-  assert(mechanism.groundLength > gearTrainPitchCenterDistance(mechanism), 'gear-linkage default endpoint gears are separated until an idler closes the pitch chain');
+  assert.equal(mechanism.groundLength, REFERENCE_DEFAULTS.gearLinkage.centerDistance, 'gear-linkage endpoints have room for the gears between them');
+  assert.equal(mechanism.groundLength, gearTrainPitchCenterDistance(mechanism), 'gear-linkage default endpoint gears are joined by the gears between them');
   // The 3D view stays empty for a mechanism with an error, so the gear menus make none, whichever gears somebody chooses.
   for (const drive of ['g24', 'g40', 'g56']) for (const output of ['g24', 'g40', 'g56']) for (const idlers of [[], ['g8']]) {
     const gearTrainRadii = [drive, ...idlers, output].map(gearSceneRadiusByKey);
@@ -4769,7 +4771,7 @@ const partQuantities = (mechanism: MechanismConfig) =>
   const linkageStart = calculateLinkage(mechanism, 0);
   const linkageQuarter = calculateLinkage(mechanism, Math.PI / 2);
   assert(Math.hypot(linkageQuarter.j2.x - linkageStart.j2.x, linkageQuarter.j2.y - linkageStart.j2.y) > 1, 'gear-linkage output endpoint is a second driving crank, not a stationary placeholder');
-  assert.deepEqual(partQuantities(mechanism), { 'Gear with 24 teeth': 2, '5-hole link': 2, '10 mm spacer': 6, 'Paper fastener': 5 }, 'gear-linkage parts are two gears, two links, five joints and the spacers between their layers');
+  assert.deepEqual(partQuantities(mechanism), { 'Gear with 24 teeth': 2, 'Gear with 8 teeth': 2, '5-hole link': 2, '10 mm spacer': 8, 'Paper fastener': 7 }, 'gear-linkage parts are four gears, two links, seven joints and the spacers between their layers');
   const compoundGearLinkage = normalizeGearLinkageToReference({
     ...mechanism,
     crankLength: gearSceneRadiusByKey('g40'),

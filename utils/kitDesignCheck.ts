@@ -178,7 +178,7 @@ export const checkDesign = (mechanism: MechanismConfig, physicalKit: KitSettings
     // the ground: one fix, and none when the ground already asks for a strip at least as long.
     const longestLink = Math.max(0, ...strips.map(({ spanMm }) => Math.round(spanMm! / gridPitchMm) + 1).filter(holes => kitStripForHoles(kit, holes) === undefined));
     if (longestLink > needsHoles) blockers.push(kitStripFix(longestLink));
-    if (type === '4bar' && sampleFeasibleRange(mechanism, physicalKit).stripsTouch) blockers.push(stripsTouchFix);
+    if (sampleFeasibleRange(mechanism, physicalKit).stripsTouch) blockers.push(stripsTouchFix);
     blockers.push(...gearFixes(type, built, parts, physicalKit));
     if (pins.some(({ hit }) => hit)) blockers.push(kitCranksFix);
     // An axle holds what locks on it, however many parts a pin of the kit holds.
