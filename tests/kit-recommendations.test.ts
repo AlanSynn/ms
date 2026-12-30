@@ -53,14 +53,14 @@ assert.deepEqual(cards(recommend(withKit(waving.project, DAZZLINKS), waving.path
 assert.deepEqual(cards(recommend(withKit(walking.project, LEGO_TECHNIC), walking.pathId)), [['4bar', 99, 'kit'], ['gear_linkage', 92, 'kit']]);
 assert.deepEqual(cards(recommend(withKit(walking.project, DAZZLINKS), walking.pathId)), [['4bar', 94, 'kit'], ['gear_linkage', 92, 'hybrid']]);
 
-// A small round path suits a hand on a coupler and one on a gear. LEGO has the gears. DazzLinks has none: with printing the
+// The circle of a gear's pin suits a hand on a crank as well. LEGO has the gears. DazzLinks has none: with printing the
 // gear card says Printed gears; without, only the four-bar is left, with one line.
 const spin = lessonPath('spin-gears');
-assert.deepEqual(cards(recommend(spin.project, spin.pathId)), [['4bar', 93, 'motioncraft'], ['gear_linkage', 90, 'motioncraft'], ['gear', 88, 'motioncraft']]);
-assert.deepEqual(cards(recommend(withKit(spin.project, LEGO_TECHNIC), spin.pathId)), [['4bar', 93, 'kit'], ['gear_linkage', 90, 'kit'], ['gear', 88, 'kit']]);
-assert.deepEqual(cards(recommend(withKit(spin.project, DAZZLINKS), spin.pathId)), [['4bar', 93, 'kit'], ['gear_linkage', 90, 'hybrid'], ['gear', 88, 'hybrid']]);
+assert.deepEqual(cards(recommend(spin.project, spin.pathId)), [['4bar', 100, 'motioncraft'], ['gear', 100, 'motioncraft'], ['gear_linkage', 97, 'motioncraft']]);
+assert.deepEqual(cards(recommend(withKit(spin.project, LEGO_TECHNIC), spin.pathId)), [['4bar', 100, 'kit'], ['gear', 100, 'kit'], ['gear_linkage', 97, 'kit']]);
+assert.deepEqual(cards(recommend(withKit(spin.project, DAZZLINKS), spin.pathId)), [['4bar', 100, 'kit'], ['gear', 100, 'hybrid'], ['gear_linkage', 97, 'hybrid']]);
 const spinNoPrinting = recommend(withKit(spin.project, DAZZLINKS_NO_PRINTING), spin.pathId);
-assert.deepEqual(cards(spinNoPrinting), [['4bar', 93, 'kit']]);
+assert.deepEqual(cards(spinNoPrinting), [['4bar', 100, 'kit']]);
 assert.equal(spinNoPrinting.kitNotice, 'No gears in DazzLinks beams');
 
 // Kit parts come first, then printed gears; path score orders cards within each group.

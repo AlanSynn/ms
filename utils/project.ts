@@ -1143,26 +1143,6 @@ export const createLessonProject = (lessonId: ClassroomLessonId): ProjectState =
         selectedMechanismId = legFourBar.id;
     } else if (lesson.id === 'spin-gears') {
         const pathId = 'path-gear-spin';
-        paths = {
-            [pathId]: {
-                id: pathId,
-                partId: 'right_hand_part',
-                targetAnchorJointId: 'right_hand',
-                chainRootJointId: 'right_shoulder',
-                points: [
-                    { x: 118, y: 40 },
-                    { x: 150, y: 72 },
-                    { x: 118, y: 104 },
-                    { x: 86, y: 72 }
-                ],
-                duration: 1600,
-                closed: true,
-                enabled: true,
-                visible: true,
-                source: 'drawn',
-                warnings: []
-            }
-        };
         const gear = createDefaultMechanism('gear', 'mech-spin-gears');
         // The hand is fastened in a hole of the output gear, and the small gear has none.
         const gearRadii: [number, number] = [20, 60];
@@ -1186,7 +1166,24 @@ export const createLessonProject = (lessonId: ClassroomLessonId): ProjectState =
             presetId: 'lesson-spin-gears',
             recommendation: lesson.description
         } satisfies Partial<MechanismConfig>);
-        mechanisms = [mechanismWithGeneratedPath(normalizeMechanismToFabricationSet(gear))];
+        const spinning = mechanismWithGeneratedPath(normalizeMechanismToFabricationSet(gear));
+        mechanisms = [spinning];
+        paths = {
+            [pathId]: {
+                id: pathId,
+                partId: 'right_hand_part',
+                targetAnchorJointId: 'right_hand',
+                chainRootJointId: 'right_shoulder',
+                // The circle of the pin that holds the hand.
+                points: (spinning.generatedPath ?? []).map(point => ({ ...point })),
+                duration: 1600,
+                closed: true,
+                enabled: true,
+                visible: true,
+                source: 'drawn',
+                warnings: []
+            }
+        };
         selectedPartId = 'right_hand_part';
         selectedPathId = pathId;
         selectedMechanismId = gear.id;
