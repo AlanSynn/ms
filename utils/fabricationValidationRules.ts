@@ -7,7 +7,7 @@ import { mechanismBindingWarnings } from './motion';
 import { FIT_MOTION_FIRST, NOTHING_FITS } from './pathTargets';
 import { mechanismOutputBindings, mechanismWithOutputBindings, resolvedMechanismOutputBindings } from './mechanismBindings';
 import { offBoardFixedAssemblyCoordinatesForMechanism } from './boardHoleConstraints';
-import { closePhysicalValue, closeToFabricationLinkage, physicalTolerance, sampleFeasibleRange, stripsTouchFix } from './fabricationReadiness';
+import { closePhysicalValue, closeToFabricationLinkage, motionFix, physicalTolerance, sampleFeasibleRange, stripsTouchFix } from './fabricationReadiness';
 import { characterFabricationOutlineIssues, cuttableObjectHasOutline } from './fabricationOutlineIssues';
 
 /**
@@ -279,7 +279,7 @@ const checkFabricationRules = (project: ProjectState, kitCheck: KitMechanismChec
         // The kit check has the line for strips that touch.
         const rangeWarning = range.stripsTouch ? null : range.warning;
         if (rangeWarning?.startsWith('No motion')) add('error', `${m.id}: ${rangeWarning}.`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: 'Adjust' });
-        else if (rangeWarning) add('warning', `${m.id}: ${rangeWarning}`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: 'Review partial motion' });
+        else if (rangeWarning) add('warning', `${m.id}: ${motionFix(m, project.settings.physicalKit, range)}`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: m.type === '4bar' ? 'Change links' : 'Review partial motion' });
         if (m.type === 'cam' && project.settings.physicalKit.boardCells !== 15) {
             add('error', `${m.id}: cam module needs 15x15 board.`, { mechanismId: m.id, recoveryStage: 'blueprint', recoveryAction: 'Use 15x15 kit' });
         }

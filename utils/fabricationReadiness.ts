@@ -1,6 +1,7 @@
 import type { MechanismConfig, PhysicalKitSettings, Point } from '../types';
 import { SCENE_PX_PER_MM } from './coordinates';
-import { fabricationLinkageSpacesForSceneLength, fabricationPinnedLink } from './fabricationStackModel';
+import { FABRICATION_LONGEST_LINKAGE_CELLS } from './fabricationContract';
+import { fabricationLinkageSpacesForSceneLength, fabricationPinnedLink, linkHoleCount } from './fabricationStackModel';
 import { camProfileSmoothnessWarning, linkageSolver } from './kinematics';
 import { linkWidthMm } from './kitStrips';
 import { fabricationPitchMmForMechanism, REFERENCE_DEFAULTS } from './mechanismReference';
@@ -17,13 +18,6 @@ export type FabricationFeasibleRange = {
 
 /** Both lie in one layer. A kit has only a few lengths, so a strip can reach past its pivot into the other one. */
 export const stripsTouchFix = 'Fix: input and output strips must not touch';
-
-/** What to do about a mechanism that does not go all the way round, or null for one that does. */
-export const motionFix = ({ warning, stripsTouch }: Pick<FabricationFeasibleRange, 'warning' | 'stripsTouch'>) => {
-    if (stripsTouch) return stripsTouchFix;
-    if (!warning) return null;
-    return warning.startsWith('No motion') ? 'No full motion. Try reset or smaller links.' : 'Motion may jam. Try a smaller move.';
-};
 
 export type FabricationFeasibilityStatus = 'valid' | 'may-jam' | 'no-motion';
 
@@ -90,6 +84,18 @@ const boardLinksTouch = (mechanism: MechanismConfig, physicalKit: LinkSettings) 
         boardLinkDistance({ pin: p1, joint: j1, past: inputPast }, { pin: p2, joint: j2, past: outputPast }) < width;
 };
 
+const fourBarInSpaces = (mechanism: MechanismConfig, pitchMm: number): FourBarLinkage => {
+    const spaces = (sceneLength: number) => Math.round(Math.abs(sceneLength) / SCENE_PX_PER_MM / pitchMm);
+    return {
+        ground: spaces(mechanism.groundLength), crank: spaces(mechanism.crankLength),
+        coupler: spaces(mechanism.couplerLength), rocker: spaces(mechanism.rockerLength)
+    };
+};
+
+/** Where all links of a four-bar line up, the output link can go on either way. On the screen it always takes the same one. */
+const canFlip = (mechanism: MechanismConfig, { gridPitchMm, buildKit }: LinkSettings) =>
+    mechanism.type === '4bar' && !turnsAllTheWay(fourBarInSpaces(mechanism, buildKit ? gridPitchMm : fabricationPitchMmForMechanism(mechanism)));
+
 /** How far a mechanism turns when it is built with MotionCraft's links or with the project's kit (`settings.physicalKit`). */
 export const sampleFeasibleRange = (mechanism: MechanismConfig, physicalKit: LinkSettings, samples = 96): FabricationFeasibleRange => {
     const profileWarning = mechanism.type === 'cam'
@@ -110,6 +116,7 @@ export const sampleFeasibleRange = (mechanism: MechanismConfig, physicalKit: Lin
         validSamples[i] = state.isValid && !touches;
         if (validSamples[i]) valid++;
     }
+    const allTheWay = valid === totalSamples + 1;
     const intervals: Array<{ startDeg: number; endDeg: number }> = [];
     let start: number | null = null;
     validSamples.forEach((ok, i) => {
@@ -126,9 +133,45 @@ export const sampleFeasibleRange = (mechanism: MechanismConfig, physicalKit: Lin
         startDeg: intervals[0]?.startDeg ?? 0,
         endDeg: intervals.at(-1)?.endDeg ?? 0,
         intervals,
-        warning: profileWarning ?? (valid === totalSamples + 1 ? null : valid === 0 ? 'No motion' : `Motion ${Math.round((valid / (totalSamples + 1)) * 100)}% · ${intervalText}`),
+        warning: profileWarning ?? (allTheWay ? canFlip(mechanism, physicalKit) ? 'Links can flip' : null : valid === 0 ? 'No motion' : `Motion ${Math.round((valid / (totalSamples + 1)) * 100)}% · ${intervalText}`),
         ...(touched && physicalKit.buildKit ? { stripsTouch: true } : {})
     };
+};
+
+/** The links of a four-bar that a student can change, the one that helps most often first. */
+const FOUR_BAR_LINKS = [['crank', 'input link'], ['rocker', 'output link'], ['coupler', 'coupler link']] as const;
+
+/**
+ * Which link to change so that a four-bar comes closer to the nearest one that turns all the way round. Whoever follows it
+ * gets there, because each change leaves fewer to make.
+ */
+const linkToChange = (mechanism: MechanismConfig, physicalKit: LinkSettings): string | undefined => {
+    const pitchMm = physicalKit.buildKit ? physicalKit.gridPitchMm : fabricationPitchMmForMechanism(mechanism);
+    const now = fourBarInSpaces(mechanism, pitchMm);
+    const lengths = Array.from({ length: FABRICATION_LONGEST_LINKAGE_CELLS }, (_, index) => index + 1)
+        .filter(spaces => linkHoleCount(spaces, physicalKit.buildKit));
+    const changes = (to: FourBarLinkage) => FOUR_BAR_LINKS.reduce((sum, [link]) => sum + Math.abs(to[link] - now[link]), 0);
+    const nearest = lengths.flatMap(crank => lengths.flatMap(rocker => lengths.map(coupler => ({ ...now, crank, rocker, coupler }))))
+        .filter(turnsAllTheWay)
+        .sort((a, b) => changes(a) - changes(b))
+        .find(({ crank, rocker, coupler }) => {
+            const [crankLength, rockerLength, couplerLength] = [crank, rocker, coupler].map(spaces => spaces * pitchMm * SCENE_PX_PER_MM);
+            return sampleFeasibleRange({ ...mechanism, crankLength, rockerLength, couplerLength }, physicalKit).warning === null;
+        });
+    const change = nearest && FOUR_BAR_LINKS.find(([link]) => nearest[link] !== now[link]);
+    return change && `Fix: ${nearest[change[0]] < now[change[0]] ? 'shorten' : 'lengthen'} the ${change[1]}.`;
+};
+
+/** What to do about a mechanism that does not go all the way round, or null for one that does. */
+export const motionFix = (
+    mechanism: MechanismConfig,
+    physicalKit: LinkSettings,
+    { warning, stripsTouch }: Pick<FabricationFeasibleRange, 'warning' | 'stripsTouch'> = sampleFeasibleRange(mechanism, physicalKit)
+) => {
+    if (stripsTouch) return stripsTouchFix;
+    if (!warning) return null;
+    return (mechanism.type === '4bar' && linkToChange(mechanism, physicalKit))
+        || (warning.startsWith('No motion') ? 'No full motion. Try reset or smaller links.' : 'Motion may jam. Try a smaller move.');
 };
 
 export const physicalTolerance = (value: number) => Math.max(1, Math.abs(value) * 0.03);
