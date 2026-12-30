@@ -8,6 +8,7 @@ import type {
     Transform
 } from '../types';
 import type { KitBuildV1 } from './kitBuild';
+import type { MechanismPart } from './mechanismParts';
 
 export const BUILD_PLAN_SCHEMA_V1 = 'motionsmith.build-plan.v1' as const;
 
@@ -147,36 +148,11 @@ export type BuildPlanGeometryPointV1 = {
     boardCoordinate?: string;
 };
 
-export type BuildPlanGeometryLinkV1 = {
-    id: string;
-    label: string;
-    fromPointId: string;
-    toPointId: string;
-    lengthMm: number;
-    widthMm: number;
-    partRef?: string;
-};
-
-export type BuildPlanGeometryOutlineV1 = {
-    id: string;
-    label: string;
-    kind: 'link' | 'gear' | 'cam' | 'rack' | 'guide';
-    closed: boolean;
-    pointsMm: Point[];
-    /** Every hole that is cut into the part, spare ones too. */
-    holesMm: Point[];
-    partRef?: string;
-};
-
 export type BuildPlanMechanismGeometryV1 = {
     units: 'mm';
-    phaseRad: number;
     points: BuildPlanGeometryPointV1[];
-    links: BuildPlanGeometryLinkV1[];
-    outlines: BuildPlanGeometryOutlineV1[];
-    partRefs: string[];
-    motionPathIds: string[];
-    boundsMm: { minX: number; minY: number; maxX: number; maxY: number };
+    /** The strips, gears and other plates where they lie on the board, from the back to the front (`partsOnBoard`). */
+    parts: MechanismPart[];
     signature: string;
 };
 

@@ -19,7 +19,7 @@ import {
   getInspectorBindingWarnings,
   getInspectorFeasibleRange,
 } from "../../../utils/mechanismInspectorAnalysis";
-import { feasibilityStatusForRange, gearOutputFix } from "../../../utils/fabrication";
+import { feasibilityStatusForRange, gearOutputFix, motionFix } from "../../../utils/fabrication";
 import { mechanismTemplateLabel } from "../../../utils/mechanismTemplates";
 import { mechanismParams } from "./mechanismParamPolicy";
 import { MechanismFeasibilityStatus } from "./MechanismFeasibilityStatus";
@@ -67,16 +67,14 @@ export const DesignInspectorPanel = ({
     setEditRevision((revision) => revision + 1);
   };
   const selectedRange = selectedMechanism
-    ? getInspectorFeasibleRange(selectedMechanism)
+    ? getInspectorFeasibleRange(selectedMechanism, project.settings.physicalKit)
     : undefined;
   const selectedFeasibilityStatus = selectedRange
     ? feasibilityStatusForRange(selectedRange)
     : undefined;
-  const motionWarning = selectedRange?.warning
-    ? selectedRange.warning.startsWith("No motion")
-      ? "No full motion. Try reset or smaller links."
-      : "Motion may jam. Try a smaller move."
-    : selectedMechanism && gearOutputFix(selectedMechanism);
+  const motionWarning =
+    (selectedRange && motionFix(selectedRange)) ??
+    (selectedMechanism && gearOutputFix(selectedMechanism, project.settings.physicalKit));
   const bindingWarnings = getInspectorBindingWarnings(project);
   const selectedBindingReady = selectedMechanism
     ? resolvedMechanismOutputBindings(project, selectedMechanism).some((binding) => {

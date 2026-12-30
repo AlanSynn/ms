@@ -1,5 +1,6 @@
 import type { BodyPartLayer, FabricationRecipe, Point, ProjectState } from '../types';
-import { boardToScene, sceneBoundsForSheet, sceneToSvg } from './coordinates';
+import { pivotLetters } from './buildPlanGeometry';
+import type { BuildPlanV1 } from './buildPlanTypes';
 import {
     fabricationBoardColumnLabel,
     fabricationBoardCoordinateCallout,
@@ -7,9 +8,12 @@ import {
     fabricationPartDisplayLabel
 } from './fabricationContract';
 import { buildCharacterPrintLayout } from './fabricationCharacterPrintLayout';
-import { isBoardFixedCoordRole, referenceRecipeForType } from './mechanismReference';
+import { mechanismTypeLabel } from './fabricationRecipes';
+import { partPathD } from './mechanismParts';
+import { isBoardFixedCoordRole } from './mechanismReference';
 import { svgNumber } from './numberFormat';
 import { fabricablePartOutlinePoints, partLandmarkLocalPoints, partOutlineBounds } from './partGeometry';
+import { HINGE_COLORS, PATH_COLORS } from './sceneColors';
 import { sampledCamProfileScale } from './kinematics';
 
 const camProfilePathD = (samples: number[] | undefined, x: number, y: number, radius: number) => {
@@ -49,56 +53,45 @@ const buildCoordinateEntries = (recipes: FabricationRecipe[]) => {
     });
 };
 
-export const makeBlueprintSvg = (project: ProjectState, recipes: FabricationRecipe[]) => {
-    const kit = project.settings.physicalKit;
-    const bounds = sceneBoundsForSheet(kit);
-    const esc = (value: unknown) => String(value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[ch] ?? ch));
-    const label = (value: unknown, max = 24) => {
-        const text = String(value);
-        return esc(text.length > max ? `${text.slice(0, max - 1)}…` : text);
-    };
-    const requiredParts = Array.from(recipes.flatMap(recipe => recipe.requiredParts).reduce((map, part) => {
-        map.set(part.name, (map.get(part.name) ?? 0) + part.quantity);
-        return map;
-    }, new Map<string, number>()).entries());
-    const camProfiles = camProfileEntries(recipes);
-    const buildCoordinates = buildCoordinateEntries(recipes);
-    let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 680" width="900" height="680" data-blueprint-source="fabrication-contract">`;
-    svg += `<metadata>${esc(JSON.stringify({ project: project.metadata.name, profile: kit.profileKey, gridPitchMm: kit.gridPitchMm, mechanisms: recipes.map(r => r.mechanismId), camProfiles: recipes.filter(r => r.type === 'cam').map(r => ({ id: r.mechanismId, samples: r.camProfileSamples ?? [] })) }))}</metadata>`;
-    svg += `<rect width="900" height="680" fill="#f8fafc"/>`;
-    svg += `<style><![CDATA[text{font-family:Manrope,Inter,Arial,sans-serif}.caps{font-size:11px;font-weight:900;letter-spacing:.14em;fill:#64748b}.body{font-size:11px;font-weight:800;fill:#1f2937}.muted{fill:#64748b}.chip{fill:#eef2ff;stroke:#c4b5fd;stroke-width:1}.sheet{fill:#fff;stroke:#0f172a;stroke-width:1.5}.hole{fill:#cbd5e1}.anchor{fill:#ef4444;stroke:#fff;stroke-width:2.5}.callout{fill:#fff7ed;stroke:#fed7aa;stroke-width:1.1}]]></style>`;
-    const sheet = { x: 450 + bounds.x, y: 340 - bounds.y - bounds.height, width: bounds.width, height: bounds.height };
-    svg += `<rect x="${svgNumber(sheet.x)}" y="${svgNumber(sheet.y)}" width="${svgNumber(sheet.width)}" height="${svgNumber(sheet.height)}" class="sheet"/>`;
-    for (let c = 0; c < kit.boardCells; c += 1) {
-        for (let r = 0; r < kit.boardCells; r += 1) {
-            const recipe = recipes.find(item => item.board.valid !== false && item.board.col === c && item.board.row === r);
-            const coord = `${fabricationBoardColumnLabel(c)}${r + 1}`;
-            const buildSpot = buildCoordinates.find(item => item.coord === coord);
-            const { x, y } = sceneToSvg(boardToScene(c, r, kit));
-            if (r === 0) svg += `<text x="${svgNumber(x)}" y="${svgNumber(y - 16)}" font-size="8" font-weight="900" text-anchor="middle" fill="#64748b">${esc(fabricationBoardColumnLabel(c))}</text>`;
-            if (c === 0) svg += `<text x="${svgNumber(x - 16)}" y="${svgNumber(y + 3)}" font-size="8" font-weight="900" text-anchor="end" fill="#64748b">${esc(fabricationBoardRowLabel(r))}</text>`;
-            svg += `<circle cx="${svgNumber(x)}" cy="${svgNumber(y)}" r="${recipe || buildSpot ? 5 : 2}" class="${recipe || buildSpot ? 'anchor' : 'hole'}" ${buildSpot ? `data-blueprint-board-coordinate="${esc(coord)}"` : ''}/>`;
-            if (recipe) {
-                const boardCallout = fabricationBoardCoordinateCallout(recipe.boardCoordinate, recipe.board);
-                const title = `${referenceRecipeForType(recipe.type).title} · ${boardCallout}`;
-                svg += `<g data-recipe-anchor="${esc(recipe.mechanismId)}" data-board-callout="${esc(boardCallout)}"><rect x="${svgNumber(Math.min(742, x + 9))}" y="${svgNumber(y - 19)}" width="132" height="24" rx="12" class="callout"/><text x="${svgNumber(Math.min(750, x + 17))}" y="${svgNumber(y - 3)}" class="body">${label(title, 22)}</text></g>`;
-            }
-        }
-    }
-    svg += `<text x="30" y="54" class="caps">KIT PARTS</text>`;
-    (requiredParts.length ? requiredParts.slice(0, 14) : [['No mechanism module', 0] as [string, number]]).forEach(([name, quantity], index) => {
-        const y = 82 + index * 30;
-        svg += `<rect x="28" y="${svgNumber(y - 17)}" width="178" height="23" rx="11.5" class="chip"/>`;
-        svg += `<text x="42" y="${svgNumber(y - 1)}" class="body">${label(fabricationPartDisplayLabel(name), 18)}${quantity ? ` × ${quantity}` : ''}</text>`;
-    });
-    camProfiles.slice(0, 5).forEach((entry, index) => {
-        const cy = 154 + index * 54;
-        svg += `<g data-blueprint-cam-profile="${esc(entry.samples.join(','))}" data-blueprint-cam-profile-id="${esc(entry.id)}" data-cam-profile="${esc(entry.samples.join(','))}"><path d="${camProfilePathD(entry.samples, 295, cy, 26)}" fill="#fed7aa" stroke="#ea580c" stroke-width="3"/><circle cx="295" cy="${svgNumber(cy)}" r="7" fill="#fff" stroke="#334155" stroke-width="2"/><text x="338" y="${svgNumber(cy + 5)}" class="body">${label(`Edited cam disk ${index + 1}`, 20)}</text></g>`;
-    });
-    svg += `</svg>`;
-    return svg;
-};
+const xml = (value: unknown) => String(value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[ch] ?? ch));
+/** Room beside the board for its letters and numbers. */
+const BOARD_LABEL_ROOM_MM = 14;
 
+/** The Blueprint sheet as a file for a drawing or cutting program: the board and every part on it, one unit a millimetre. */
+export const makeBlueprintSvg = (plan: BuildPlanV1) => {
+    const { boardCells, gridPitchMm, holeDiameterMm } = plan.profile;
+    const at = (cell: number) => svgNumber((cell - (boardCells - 1) / 2) * gridPitchMm);
+    const cells = Array.from({ length: boardCells }, (_, cell) => cell);
+    const half = boardCells * gridPitchMm / 2;
+    const line = (points: readonly Point[], closed: boolean) => `M${points.map(({ x, y }) => `${svgNumber(x)} ${svgNumber(-y)}`).join('L')}${closed ? 'Z' : ''}`;
+    // A part can reach over the edge of the board.
+    const reach = Math.ceil(Math.max(half, ...plan.mechanisms.flatMap(({ geometry }) => geometry.parts.flatMap(({ outlineMm }) => outlineMm.flatMap(({ x, y }) => [Math.abs(x), Math.abs(y)]))))) + BOARD_LABEL_ROOM_MM;
+    const label = (x: number | string, y: number | string, text: string, attributes: string) => `<text x="${x}" y="${y}" ${attributes}>${xml(text)}</text>`;
+    const mechanisms = plan.mechanisms.map(({ sourceMechanismId, recipe, geometry }) => {
+        const pins = geometry.points.filter(({ role }) => role === 'fixed-pivot');
+        const holes = pins.map(({ label: pin, boardCoordinate }) => `${pin}: ${boardCoordinate ? fabricationBoardCoordinateCallout(boardCoordinate) : 'no hole'}`).join(', ');
+        return `<g id="${xml(sourceMechanismId)}"><title>${xml(`${mechanismTypeLabel(recipe.type)} / ${holes}`)}</title>
+<g fill="#ffffff" fill-rule="evenodd" stroke="${HINGE_COLORS.ring}" stroke-width="0.3">
+${geometry.parts.map(part => `<path data-part="${xml(part.id)}" d="${partPathD(part)}"><title>${xml(`${part.label}: ${part.name}`)}</title></path>`).join('\n')}
+</g>
+${pivotLetters(geometry).map(({ label: name, xMm, yMm, boardCoordinate }) => label(svgNumber(xMm + 3), svgNumber(-yMm - 3), name, `font-size="5" font-weight="700" fill="${HINGE_COLORS.ring}"${boardCoordinate ? ` data-board-hole="${xml(boardCoordinate)}"` : ''}`)).join('\n')}
+</g>`;
+    });
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${2 * reach}mm" height="${2 * reach}mm" viewBox="${-reach} ${-reach} ${2 * reach} ${2 * reach}" font-family="Inter,Arial,sans-serif">
+<title>${xml(`${plan.projectName} / Blueprint`)}</title>
+<g id="board" fill="none" stroke="#94a3b8" stroke-width="0.2">
+<rect x="${-half}" y="${-half}" width="${2 * half}" height="${2 * half}"/>
+${cells.flatMap(column => cells.map(row => `<circle cx="${at(column)}" cy="${at(row)}" r="${svgNumber(holeDiameterMm / 2)}"/>`)).join('')}
+</g>
+<g id="board-labels" font-size="5" text-anchor="middle" fill="#475569">
+${cells.map(cell => label(at(cell), -half - 4, fabricationBoardColumnLabel(cell), '') + label(-half - 6, at(cell), fabricationBoardRowLabel(cell), 'dominant-baseline="central"')).join('')}
+</g>
+${mechanisms.join('\n')}
+<g id="paths" fill="none" stroke="${PATH_COLORS.core}" stroke-width="0.4" stroke-dasharray="3 2">
+${plan.motions.filter(({ mechanismRefs, pointsMm }) => mechanismRefs.length && pointsMm.length > 1).map(({ pointsMm, closed }) => `<path d="${line(pointsMm, closed)}"/>`).join('')}
+</g>
+</svg>`;
+};
 
 export const makeBlueprintPreviewSvg = (project: ProjectState, recipes: FabricationRecipe[]) => {
     const kit = project.settings.physicalKit;

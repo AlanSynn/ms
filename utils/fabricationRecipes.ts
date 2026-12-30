@@ -1,12 +1,12 @@
-import type { FabricationRecipe, MechanismConfig, Point, ProjectState } from '../types';
-import { boardToScene, sceneToBoardRaw, SCENE_PX_PER_MM } from './coordinates';
+import type { FabricationRecipe, MechanismConfig, PhysicalKitSettings, Point, ProjectState } from '../types';
+import { boardToScene, defaultPhysicalKit, sceneToBoardRaw, SCENE_PX_PER_MM } from './coordinates';
 import { FABRICATION_SPACER_SPEC, fabricationBoardCoordinateCallout, fabricationGearOutputHole, fabricationGearSpecForPitchRadius, fabricationPartDisplayLabel } from './fabricationContract';
 import { fabricationRenderPlanForMechanism } from './fabricationRenderPlan';
 import { fabricationLinkageSpecForSceneLength, fabricationPinnedLink, readableFabricationStackSummary } from './fabricationStackModel';
 import { gearTrainCenters, gearTrainOutputRatio, gearTrainPitchRadii, planetaryCarrierOutputRatio } from './kinematics';
-import { isBoardFixedCoordRole, normalizeGearLinkageToReference, referenceRecipeForType, referenceRequiredPartsForMechanism, referenceStepCoordinateCallout } from './mechanismReference';
+import { fabricationPitchMmForMechanism, isBoardFixedCoordRole, normalizeGearLinkageToReference, referenceRecipeForType, referenceRequiredPartsForMechanism, referenceStepCoordinateCallout } from './mechanismReference';
 import { preferredMotionJointId } from './motion';
-import { fabricationPitchMmForMechanism, sampleFeasibleRange } from './fabricationReadiness';
+import { sampleFeasibleRange } from './fabricationReadiness';
 import { mechanismOutputPortForBinding, resolvedMechanismOutputBindings } from './mechanismBindings';
 
 export const recipeBoardCallout = (recipe: Pick<FabricationRecipe, 'boardCoordinate' | 'board'>) =>
@@ -75,17 +75,19 @@ const fastenedStack = (...layers: StackItem[]): AssemblyStep['stack'] => [
 const turningStack = (site: StackItem, part: StackItem) =>
     fastenedStack(site, { label: FABRICATION_SPACER_SPEC.label, role: 'spacer', part: 'spacers:s10' }, part);
 
-/** The board hole at this offset from the mechanism's own hole. */
-const boardHoleAt = (mechanism: MechanismConfig, boardCoordinate: string, offset: Point, boardCells: number) => {
-    const pitch = Math.max(1, SCENE_PX_PER_MM * fabricationPitchMmForMechanism(mechanism));
-    return offsetBoardCoordinate(boardCoordinate, Math.round(offset.x / pitch), Math.round(-offset.y / pitch), boardCells);
+/** The board hole at this offset from the mechanism's own hole. A step names a hole as the drawing does. */
+const boardHoleAt = (mechanism: MechanismConfig, boardCoordinate: string, offset: Point, kit: PhysicalKitSettings) => {
+    const holeAt = (x: number, y: number) => sceneToBoardRaw({ x: (mechanism.anchorX ?? 0) + x, y: (mechanism.anchorY ?? 0) + y }, kit);
+    const [own, hole] = [holeAt(0, 0), holeAt(offset.x, offset.y)];
+    return offsetBoardCoordinate(boardCoordinate, hole.col - own.col, hole.row - own.row, kit.boardCells);
 };
 
 /** The holes of the gears, from the geometry that the screen shows. */
-const gearBoardHoles = (mechanism: MechanismConfig, boardCoordinate: string, boardCells: number) =>
-    gearTrainCenters({ ...mechanism, anchorX: 0, anchorY: 0 }).map(center => boardHoleAt(mechanism, boardCoordinate, center, boardCells));
+const gearBoardHoles = (mechanism: MechanismConfig, boardCoordinate: string, kit: PhysicalKitSettings) =>
+    gearTrainCenters({ ...mechanism, anchorX: 0, anchorY: 0 }).map(center => boardHoleAt(mechanism, boardCoordinate, center, kit));
 
-const gearSpecFor = (sceneRadius: number) => fabricationGearSpecForPitchRadius(Math.abs(sceneRadius) / SCENE_PX_PER_MM);
+const gearSpecFor = (mechanism: MechanismConfig, sceneRadius: number) =>
+    fabricationGearSpecForPitchRadius(Math.abs(sceneRadius) / SCENE_PX_PER_MM, fabricationPitchMmForMechanism(mechanism));
 
 /** A link of the mechanism with the numbers of the holes that its two pins take. */
 const pinnedLink = (role: string, sceneLength: number, pitchMm: number) => {
@@ -139,14 +141,14 @@ const placedPrefabStep = (
     };
 };
 
-const fourBarBuildSteps = (mechanism: MechanismConfig, a: string, boardCells: number): AssemblyStep[] => {
+const fourBarBuildSteps = (mechanism: MechanismConfig, a: string, kit: PhysicalKitSettings): AssemblyStep[] => {
     const [pivots, addInput, addCoupler, addOutput, join] = referenceRecipeForType('4bar').assemblySteps;
-    const pitchMm = fabricationPitchMmForMechanism(mechanism);
+    const pitchMm = kit.gridPitchMm;
     const angle = (mechanism.groundAngle ?? 0) * Math.PI / 180;
     const d = boardHoleAt(mechanism, a, {
         x: Math.abs(mechanism.groundLength) * Math.cos(angle),
         y: Math.abs(mechanism.groundLength) * Math.sin(angle)
-    }, boardCells);
+    }, kit);
     const input = pinnedLink('Input', mechanism.crankLength, pitchMm);
     const coupler = pinnedLink('Coupler', mechanism.couplerLength, pitchMm);
     const output = pinnedLink('Output', mechanism.rockerLength, pitchMm);
@@ -178,15 +180,14 @@ const fourBarBuildSteps = (mechanism: MechanismConfig, a: string, boardCells: nu
 };
 
 /** The place of an output, as a step names it. */
-const outputPlace = (mechanism: MechanismConfig, portId: string, portLabel: string) => {
+const outputPlace = (mechanism: MechanismConfig, portId: string, portLabel: string, pitchMm: number) => {
     if (mechanism.type === '4bar' && portId === 'E') {
-        const pitchMm = fabricationPitchMmForMechanism(mechanism);
         const { first } = pinnedLink('Coupler', mechanism.couplerLength, pitchMm);
         return `hole ${first + Math.round(mechanism.couplerPointDist / SCENE_PX_PER_MM / pitchMm)} of the coupler`;
     }
     if (mechanism.type !== 'gear') return `the ${portLabel.toLowerCase()}`;
     const [gear, radius, distance] = portId === 'B' ? ['drive', mechanism.crankLength, 0] : ['output', mechanism.rockerLength, mechanism.couplerPointDist];
-    const hole = fabricationGearOutputHole(gearSpecFor(radius), distance / SCENE_PX_PER_MM);
+    const hole = fabricationGearOutputHole(gearSpecFor(mechanism, radius), distance / SCENE_PX_PER_MM);
     return `the ${gear} gear${hole ? `, ${Math.round(Math.hypot(hole.x, hole.y))} mm from its center` : ''}`;
 };
 
@@ -201,7 +202,7 @@ const gearBuildSteps = (mechanism: MechanismConfig, holes: string[], source: Ass
             stack: fastenedStack(boardHole(drive))
         }),
         ...gearTrainPitchRadii(mechanism).map((radius, index) => {
-            const spec = gearSpecFor(radius);
+            const spec = gearSpecFor(mechanism, radius);
             const role = index === 0 ? 'drive' : index === holes.length - 1 ? 'output' : 'idler';
             return buildStep(source[index === 0 ? 1 : 2], drive, [holes[index]], {
                 label: `Add ${spec.teeth}-tooth ${role} gear`,
@@ -213,10 +214,10 @@ const gearBuildSteps = (mechanism: MechanismConfig, holes: string[], source: Ass
     ];
 };
 
-const gearTrainBuildSteps = (mechanism: MechanismConfig, boardCoordinate: string, boardCells: number): AssemblyStep[] => {
+const gearTrainBuildSteps = (mechanism: MechanismConfig, boardCoordinate: string, kit: PhysicalKitSettings): AssemblyStep[] => {
     const source = referenceRecipeForType('gear').assemblySteps;
-    const holes = gearBoardHoles(mechanism, boardCoordinate, boardCells);
-    const drive = gearSpecFor(mechanism.crankLength);
+    const holes = gearBoardHoles(mechanism, boardCoordinate, kit);
+    const drive = gearSpecFor(mechanism, mechanism.crankLength);
     return numbered([
         ...gearBuildSteps(mechanism, holes, source),
         buildStep(source[3], boardCoordinate, [holes[0], holes.at(-1)!], {
@@ -226,10 +227,10 @@ const gearTrainBuildSteps = (mechanism: MechanismConfig, boardCoordinate: string
     ]);
 };
 
-const gearCrankBuildSteps = (mechanism: MechanismConfig, boardCoordinate: string, boardCells: number): AssemblyStep[] => {
+const gearCrankBuildSteps = (mechanism: MechanismConfig, boardCoordinate: string, kit: PhysicalKitSettings): AssemblyStep[] => {
     const source = referenceRecipeForType('gear_linkage').assemblySteps;
-    const holes = gearBoardHoles(mechanism, boardCoordinate, boardCells);
-    const { cells } = fabricationLinkageSpecForSceneLength(mechanism.couplerLength);
+    const holes = gearBoardHoles(mechanism, boardCoordinate, kit);
+    const { cells } = fabricationLinkageSpecForSceneLength(mechanism.couplerLength, kit.gridPitchMm);
     const link = (role: string): StackItem => ({ label: `${role} L${cells} linkage`, role: 'moving-part', part: `linkages:linkage-${cells}-cell` });
     const crankMm = Math.round(Math.abs(mechanism.couplerPointDist) / SCENE_PX_PER_MM);
     const addLink = (step: AssemblyStep, which: string, gear: 'drive' | 'output', role: string) => buildStep(step, boardCoordinate, [], {
@@ -251,13 +252,13 @@ const gearCrankBuildSteps = (mechanism: MechanismConfig, boardCoordinate: string
     ]);
 };
 
-export const prefabAssemblySteps = (mechanism: MechanismConfig, boardCoordinate: string, boardCells = 15): FabricationRecipe['assemblySteps'] => {
+export const prefabAssemblySteps = (mechanism: MechanismConfig, boardCoordinate: string, kit = defaultPhysicalKit()): FabricationRecipe['assemblySteps'] => {
     const recipe = referenceRecipeForType(mechanism.type);
     if (recipe.exportReady && recipe.assemblySteps.length) {
-        if (mechanism.type === '4bar') return fourBarBuildSteps(mechanism, boardCoordinate, boardCells);
-        if (mechanism.type === 'gear') return gearTrainBuildSteps(mechanism, boardCoordinate, boardCells);
-        if (mechanism.type === 'gear_linkage') return gearCrankBuildSteps(normalizeGearLinkageToReference(mechanism), boardCoordinate, boardCells);
-        return recipe.assemblySteps.map(step => placedPrefabStep(mechanism, step, boardCoordinate, boardCells));
+        if (mechanism.type === '4bar') return fourBarBuildSteps(mechanism, boardCoordinate, kit);
+        if (mechanism.type === 'gear') return gearTrainBuildSteps(mechanism, boardCoordinate, kit);
+        if (mechanism.type === 'gear_linkage') return gearCrankBuildSteps(normalizeGearLinkageToReference(mechanism), boardCoordinate, kit);
+        return recipe.assemblySteps.map(step => placedPrefabStep(mechanism, step, boardCoordinate, kit.boardCells));
     }
     const plan = fabricationRenderPlanForMechanism(mechanism);
     const moduleLabel = `${mechanismTypeLabel(mechanism.type)} prebuilt module`;
@@ -301,12 +302,8 @@ export const createFabricationRecipe = (project: ProjectState, mechanism: Mechan
     const targetSceneObject = primaryBinding?.targetSceneObjectId ? project.sceneObjects[primaryBinding.targetSceneObjectId] : undefined;
     const targetPath = primaryBinding ? project.paths[primaryBinding.pathId] : undefined;
     const targetAnchorJointId = targetPart ? preferredMotionJointId(project, targetPart.id, primaryBinding?.targetAnchorJointId) : undefined;
-    const range = sampleFeasibleRange(mechanism);
-    const baseAssemblySteps = prefabAssemblySteps(
-        mechanism,
-        board.label,
-        project.settings.physicalKit.boardCells,
-    );
+    const range = sampleFeasibleRange(mechanism, project.settings.physicalKit);
+    const baseAssemblySteps = prefabAssemblySteps(mechanism, board.label, project.settings.physicalKit);
     const outputBindings: FabricationRecipe['outputBindings'] = bindings.map(binding => {
         const port = mechanismOutputPortForBinding(mechanism, binding);
         const part = binding.targetPartId ? project.parts[binding.targetPartId] : undefined;
@@ -333,7 +330,7 @@ export const createFabricationRecipe = (project: ProjectState, mechanism: Mechan
         coords: [],
         coordRoles: [],
         joint: attachment.outputTraceId,
-        instruction: `Attach ${attachment.targetName ?? attachment.pathId} to ${outputPlace(mechanism, attachment.portId, attachment.portLabel)}.`,
+        instruction: `Attach ${attachment.targetName ?? attachment.pathId} to ${outputPlace(mechanism, attachment.portId, attachment.portLabel, project.settings.physicalKit.gridPitchMm)}.`,
         check: `${attachment.targetName ?? 'The part'} follows the path.`,
         stack: [
             { order: 1, label: attachment.portLabel, role: 'mechanism-output', part: `${mechanism.id}:output:${attachment.portId}` },

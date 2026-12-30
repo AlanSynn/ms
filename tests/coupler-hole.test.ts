@@ -4,7 +4,8 @@ import { foundryMechanismForHandleGesture } from '../components/stages/foundry/f
 import type { MechanismConfig, Point, ProjectState } from '../types';
 import { createBuildPlanV1 } from '../utils/buildPlan';
 import { SCENE_PX_PER_MM } from '../utils/coordinates';
-import { feasibilityStatusForRange, sampleFeasibleRange } from '../utils/fabrication';
+import { feasibilityStatusForRange, motionFix, sampleFeasibleRange } from '../utils/fabrication';
+import { stripsTouchFix } from '../utils/fabricationReadiness';
 import { fabricationPinnedLink, linkHoleCount } from '../utils/fabricationStackModel';
 import { mechanismBuildBlockers } from '../utils/fabricationValidation';
 import { buildableFourBars, fourBarLines } from '../utils/fourBarShapes';
@@ -12,6 +13,8 @@ import { calculateLinkage, generateMechanismPointTraces } from '../utils/kinemat
 import { kitBuildForPlan } from '../utils/kitBuild';
 import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
 import type { KitDefinition } from '../utils/kitDefinition';
+import { kitCheckForMechanism } from '../utils/kitDesignCheck';
+import { linkWidthMm } from '../utils/kitStrips';
 import { fourBarWithPartOnCoupler, holdsPartOnCoupler, mechanismOutputBindings, mechanismOutputPortForBinding } from '../utils/mechanismBindings';
 import { couplerHoleOf, getInspectorParametricModel } from '../utils/mechanismInspectorAnalysis';
 import { mechanismParts } from '../utils/mechanismParts';
@@ -73,11 +76,11 @@ for (const { spaces, hole } of [{ spaces: 8, hole: 4 }, { spaces: 7, hole: 5 }])
   assert.deepEqual([reopened.couplerPointDist, outputs(reopened)], [3 * pitch, [['E', 'E']]], 'a saved file keeps the hole');
 
   const plan = createBuildPlanV1(own);
-  const { points, outlines, links } = plan.mechanisms[0].geometry;
+  const { points, parts } = plan.mechanisms[0].geometry;
   const e = points.find((point) => point.label === 'E')!;
-  const coupler = outlines.find((outline) => outline.label === 'Coupler')!;
+  const coupler = parts.find(({ id }) => id === 'coupler')!;
   near({ x: e.xMm, y: e.yMm }, coupler.holesMm[hole - 1], `E is hole ${hole} of the cut link`);
-  assert.deepEqual(links.map(({ label }) => label), ['Input link', 'Coupler', 'Output link'], 'no part comes with the hole');
+  assert.deepEqual(parts.map(({ label }) => label), ['Input link', 'Output link', 'Coupler'], 'no part comes with the hole');
   assert(plan.mechanisms[0].recipe.assemblySteps.at(-1)!.instruction.endsWith(` to hole ${hole} of the coupler.`));
 
   const { couplerHoles } = getInspectorParametricModel(own.mechanisms[0], kit);
@@ -121,7 +124,7 @@ const fourBar = (ground: number, crank: number, coupler: number, rocker: number)
   ...createDefaultMechanism('4bar'),
   groundLength: ground * pitch, crankLength: crank * pitch, couplerLength: coupler * pitch, rockerLength: rocker * pitch,
 });
-const status = (mechanism: MechanismConfig) => feasibilityStatusForRange(sampleFeasibleRange(mechanism));
+const status = (mechanism: MechanismConfig) => feasibilityStatusForRange(sampleFeasibleRange(mechanism, kit));
 const buildable = new Set(linkages.map(({ ground, crank, coupler, rocker }) => {
   assert.equal(status(fourBar(ground, crank, coupler, rocker)), 'valid', `${ground}/${crank}/${coupler}/${rocker}`);
   return [ground, crank, coupler, rocker].join('/');
@@ -132,5 +135,26 @@ for (const preset of Object.values(FOUNDRY_PRESETS)) {
 }
 // Input and output link lie on the board, so the turn ends where one runs into the other.
 assert.deepEqual([status(fourBar(4, 3, 4, 3)), status(fourBar(1, 3, 3, 3))], ['may-jam', 'no-motion']);
+assert.deepEqual([[4, 3, 4, 3], [1, 3, 3, 3], [8, 2, 8, 4]].map(([ground, crank, coupler, rocker]) => motionFix(sampleFeasibleRange(fourBar(ground, crank, coupler, rocker), kit))),
+  ['Motion may jam. Try a smaller move.', 'No full motion. Try reset or smaller links.', null]);
 
-console.log('coupler hole ok: motion, one output, files, cut sheet, steps, kits, stack, drag, fit, links that touch');
+// With a kit the links are its strips, as wide as somebody measured them and with the holes that the kit leaves over. Of all
+// four-bars that turn and push, Fit motion chooses from exactly those that the range calls valid and that the kit check lets pass.
+for (const [name, buildKit, stripWidthMm] of [
+  ['LEGO', LEGO_TECHNIC, undefined], ['wide LEGO', LEGO_TECHNIC, 14], ['DazzLinks', DAZZLINKS, undefined], ['narrow DazzLinks', DAZZLINKS, 6],
+] as const) {
+  const physicalKit = { ...kit, buildKit, stripWidthMm };
+  const spareHoles = (spaces: number) => linkHoleCount(spaces, buildKit)! - spaces - 1;
+  const choice = new Set(buildableFourBars(spareHoles, linkWidthMm(physicalKit) / kit.gridPitchMm).map((linkage) => Object.values(linkage).join('/')));
+  const all = buildableFourBars(() => 0, 0);
+  assert(choice.size > 0 && choice.size < all.length, `${name} makes some of them`);
+  for (const { ground, crank, coupler, rocker } of all) {
+    const mechanism = fourBar(ground, crank, coupler, rocker);
+    const range = sampleFeasibleRange(mechanism, physicalKit);
+    const expected = choice.has([ground, crank, coupler, rocker].join('/')) ? [true, null, []] : [false, stripsTouchFix, [stripsTouchFix]];
+    assert.deepEqual([range.warning === null, motionFix(range), kitCheckForMechanism(mechanism, buildKit, { stripWidthMm }).blockers], expected,
+      `${name}: ${ground}/${crank}/${coupler}/${rocker}`);
+  }
+}
+
+console.log('coupler hole ok: motion, one output, files, cut sheet, steps, kits, 3D stack, drag, fit, links and strips that touch');

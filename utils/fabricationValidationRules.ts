@@ -1,14 +1,14 @@
-import type { FabricationIssue, MechanismConfig, Point, ProjectState } from '../types';
+import type { FabricationIssue, MechanismConfig, PhysicalKitSettings, Point, ProjectState } from '../types';
 import { gearTrainCenters, gearTrainPitchCenterDistance, gearTrainResolvedCenterDistance, gearTrainPitchRadii } from './kinematics';
 import { boardToScene, SCENE_PX_PER_MM, sceneToBoardRaw, sceneBoundsForSheet } from './coordinates';
-import { fabricationGearOutputHole, fabricationGearSpecForPitchRadius } from './fabricationContract';
-import { referenceRecipeForType } from './mechanismReference';
+import { fabricationGearHoleDistancesMm, fabricationGearHoleKeepsCard, fabricationGearOutputHole, fabricationGearSpecForPitchRadius } from './fabricationContract';
+import { fabricationPitchMmForMechanism, mechanismForSpacing, normalizeGearLinkageToReference, referenceRecipeForType } from './mechanismReference';
 import { mechanismBindingWarnings } from './motion';
 import { FIT_MOTION_FIRST, NOTHING_FITS } from './pathTargets';
 import { mechanismOutputBindings, mechanismWithOutputBindings, resolvedMechanismOutputBindings } from './mechanismBindings';
 import { offBoardFixedAssemblyCoordinatesForMechanism } from './boardHoleConstraints';
 import { planetaryRingPitchRadius } from './fabricationSizing';
-import { closePhysicalValue, closeToFabricationLinkage, fabricationPitchMmForMechanism, physicalTolerance, sampleFeasibleRange } from './fabricationReadiness';
+import { closePhysicalValue, closeToFabricationLinkage, physicalTolerance, sampleFeasibleRange, stripsTouchFix } from './fabricationReadiness';
 import { validateFabricationStack } from './fabricationRenderPlan';
 import { characterFabricationOutlineIssues, cuttableObjectHasOutline } from './fabricationOutlineIssues';
 import type { KitDefinition } from './kitDefinition';
@@ -23,7 +23,7 @@ export const kitOneMechanismFix = 'Fix: build one mechanism at a time';
 /** A kit project's blocker until its kit check has loaded; it never stands in for the check. */
 export const kitCheckPendingFix = 'Checking kit';
 
-export const validateMechanismPreviewReadiness = (mechanism: MechanismConfig): string[] => {
+export const validateMechanismPreviewReadiness = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings): string[] => {
     const errors = [...validateFabricationStack(mechanism)];
     const recipe = referenceRecipeForType(mechanism.type);
     if (!recipe.exportReady) errors.push(recipe.reason ?? 'not fabrication-ready.');
@@ -79,19 +79,36 @@ export const validateMechanismPreviewReadiness = (mechanism: MechanismConfig): s
         if (!closePhysicalValue(planetaryRingPitchRadius(mechanism), expectedRing)) errors.push('planetary ring radius must equal sun plus two planet radii.');
     }
 
-    const range = sampleFeasibleRange(mechanism);
-    if (range.warning?.startsWith('No motion')) errors.push('No motion.');
+    const range = sampleFeasibleRange(mechanism, physicalKit);
+    // Strips of a kit that touch all the way round are drawn, so that a student sees what the kit check says about them.
+    if (range.warning?.startsWith('No motion') && !range.stripsTouch) errors.push('No motion.');
     return [...new Set(errors.filter(Boolean))];
 };
 
-/** A gear moves a part that is fastened in one of its holes, and the gear with 8 teeth has none. */
-export const gearOutputFix = (mechanism: MechanismConfig): string | undefined => {
-    if (mechanism.type !== 'gear') return undefined;
-    const [drive, output] = [mechanism.crankLength, mechanism.rockerLength].map(radius =>
-        fabricationGearOutputHole(fabricationGearSpecForPitchRadius(radius / SCENE_PX_PER_MM)));
+/**
+ * A gear moves a part or a link that is fastened in one of its holes. The gear with 8 teeth has none, and a gear cut from card for
+ * a board with a small hole spacing keeps too little card around its outer holes.
+ */
+export const gearOutputFix = (mechanism: MechanismConfig, { buildKit }: Pick<PhysicalKitSettings, 'buildKit'>): string | undefined => {
+    if (mechanism.type !== 'gear' && mechanism.type !== 'gear_linkage') return undefined;
+    // A gear crank moves as the one that is built.
+    const { crankLength, rockerLength, couplerPointDist } = mechanism.type === 'gear' ? mechanism : normalizeGearLinkageToReference(mechanism);
+    const [drive, output] = [crankLength, rockerLength].map(radius =>
+        fabricationGearSpecForPitchRadius(radius / SCENE_PX_PER_MM, fabricationPitchMmForMechanism(mechanism)));
+    const keepsCard = (gear: typeof drive, distanceMm: number) => Boolean(buildKit) || fabricationGearHoleKeepsCard(gear, distanceMm);
+    const holds = (gear: typeof drive, distance: number) => {
+        const hole = fabricationGearOutputHole(gear, distance / SCENE_PX_PER_MM);
+        return Boolean(hole && keepsCard(gear, Math.hypot(hole.x, hole.y)));
+    };
+    if (mechanism.type === 'gear_linkage')
+        return [drive, output].every(gear => holds(gear, couplerPointDist)) ? undefined : 'Fix: use larger gears.';
     const ports = mechanismOutputBindings(mechanism).filter(binding => binding.enabled).map(({ portId }) => portId);
-    if (!output && ports.includes('C')) return 'Fix: use a larger output gear.';
-    return !drive && ports.includes('B') ? 'Fix: use a larger drive gear.' : undefined;
+    if (ports.includes('C') && !holds(output, couplerPointDist))
+        return fabricationGearHoleDistancesMm(output).some(distance => keepsCard(output, distance))
+            ? 'Fix: choose another output hole.' : 'Fix: use a larger output gear.';
+    // The drive gear moves a part with its outermost hole, which has as little card around it in every gear.
+    if (ports.includes('B') && !holds(drive, 0)) return drive.attachmentHoleCentersMm.length ? NOTHING_FITS : 'Fix: use a larger drive gear.';
+    return undefined;
 };
 
 export type MechanismBoardPlacementIssue = {
@@ -129,31 +146,26 @@ export const mechanismBoardPlacementIssues = (
         { x: mechanism.anchorX!, y: mechanism.anchorY! },
         kit,
     );
-    if (!board.valid) {
-        return [{ message: `off board at ${board.label}.`, recoveryAction: 'Move onto board' }];
-    }
+    // An older file can have a mechanism made for another hole spacing. Fit motion makes it for this board and puts it into holes.
+    const forThisBoard = mechanismForSpacing(mechanism, kit.gridPitchMm) === mechanism;
+    const misplaced = (message: string, recoveryAction: string): MechanismBoardPlacementIssue[] =>
+        [forThisBoard ? { message, recoveryAction } : { message: FIT_MOTION_FIRST, recoveryAction: 'Fit motion' }];
+    if (!board.valid) return misplaced(`off board at ${board.label}.`, 'Move onto board');
 
     for (const pin of fixedPins(mechanism)) {
         const { col, row, label } = sceneToBoardRaw(pin, kit);
         const hole = boardToScene(col, row, kit);
         if (Math.hypot(hole.x - pin.x, hole.y - pin.y) > BOARD_GRID_EPSILON_PX) {
-            return [{ message: `pin off grid at ${label}.`, recoveryAction: 'Snap to hole' }];
+            return misplaced(`pin off grid at ${label}.`, 'Snap to hole');
         }
     }
 
-    const offBoardHoles = offBoardFixedAssemblyCoordinatesForMechanism(
-        mechanism,
-        board.label,
-        kit.boardCells,
-    );
+    const offBoardHoles = offBoardFixedAssemblyCoordinatesForMechanism(mechanism, board.label, kit);
     if (offBoardHoles.length) {
         const coordinates = [...new Set(
             offBoardHoles.map((hole) => hole.coordinate),
         )].join(', ');
-        return [{
-            message: `assembly holes off board near ${coordinates}.`,
-            recoveryAction: 'Move inward',
-        }];
+        return misplaced(`assembly holes off board near ${coordinates}.`, 'Move inward');
     }
 
     return [];
@@ -223,7 +235,7 @@ const checkFabricationRules = (project: ProjectState, kitCheck: KitMechanismChec
     });
     activeMechanisms.forEach(m => {
         const outputBindings = resolvedMechanismOutputBindings(project, m).filter(binding => binding.enabled !== false);
-        validateMechanismPreviewReadiness(m).forEach(message => add('error', `${m.id}: ${message}`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: 'Choose ready template' }));
+        validateMechanismPreviewReadiness(m, project.settings.physicalKit).forEach(message => add('error', `${m.id}: ${message}`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: 'Choose ready template' }));
         (bindingWarnings[m.id] ?? []).forEach(message => add('error', `${m.id}: ${message}`, {
             mechanismId: m.id,
             recoveryStage: 'design',
@@ -231,11 +243,11 @@ const checkFabricationRules = (project: ProjectState, kitCheck: KitMechanismChec
         }));
         if (!m.id) add('error', 'Mechanism missing per-instance id.', { recoveryStage: 'design', recoveryAction: 'Select or recreate mechanism' });
         if (!outputBindings.length) add('error', `${m.id}: choose target + path.`, { mechanismId: m.id, recoveryStage: 'design', recoveryAction: 'Choose target + path' });
-        const gearFix = gearOutputFix(m);
-        if (gearFix) add('error', `${m.id}: ${gearFix}`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: 'Change gears' });
+        const gearFix = gearOutputFix(m, project.settings.physicalKit);
+        if (gearFix) add('error', `${m.id}: ${gearFix}`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: gearFix === NOTHING_FITS ? 'Choose mechanism' : 'Change gears' });
         if (buildKit && kitCheck) {
             kitCheck(project, m, buildKit)
-                .blockers.forEach(blocker => add('error', `${m.id}: ${blocker}`, { mechanismId: m.id, recoveryStage: 'design', recoveryAction: 'Review item' }));
+                .blockers.forEach(blocker => add('error', `${m.id}: ${blocker}`, { mechanismId: m.id, recoveryStage: 'design', recoveryAction: blocker === stripsTouchFix ? 'Fit motion' : 'Review item' }));
         }
         outputBindings.forEach(binding => {
             if (binding.targetPartId && !project.parts[binding.targetPartId]) add('error', `${m.id}: missing target part ${binding.targetPartId}.`, { mechanismId: m.id, partId: binding.targetPartId, recoveryStage: 'design', recoveryAction: 'Choose existing part' });
@@ -267,9 +279,11 @@ const checkFabricationRules = (project: ProjectState, kitCheck: KitMechanismChec
         }
         if (m.type === 'rack-pinion' && Math.abs(m.sliderOffset) < Math.max(2, m.crankLength * 0.8)) add('warning', `${m.id}: rack guide too close.`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: 'Move rack guide' });
         if (m.type === 'rack-pinion' && m.rockerLength < m.crankLength * (2 * Math.PI + 2)) add(fabricationSeverity, `${m.id}: rack too short.`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: 'Lengthen rack' });
-        const range = sampleFeasibleRange(m);
-        if (range.warning?.startsWith('No motion')) add('error', `${m.id}: ${range.warning}.`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: 'Adjust' });
-        else if (range.warning) add('warning', `${m.id}: ${range.warning}`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: 'Review partial motion' });
+        const range = sampleFeasibleRange(m, project.settings.physicalKit);
+        // The kit check has the line for strips that touch.
+        const rangeWarning = range.stripsTouch ? null : range.warning;
+        if (rangeWarning?.startsWith('No motion')) add('error', `${m.id}: ${rangeWarning}.`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: 'Adjust' });
+        else if (rangeWarning) add('warning', `${m.id}: ${rangeWarning}`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: 'Review partial motion' });
         if (m.type === 'cam' && project.settings.physicalKit.boardCells !== 15) {
             add('error', `${m.id}: cam module needs 15x15 board.`, { mechanismId: m.id, recoveryStage: 'blueprint', recoveryAction: 'Use 15x15 kit' });
         }

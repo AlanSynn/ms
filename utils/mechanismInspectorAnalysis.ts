@@ -4,11 +4,12 @@ import type {
   ProjectState,
 } from "../types";
 import {
-  FABRICATION_GEAR_SPECS,
   FABRICATION_LINKAGE_SPECS,
   FABRICATION_LONGEST_LINKAGE_CELLS,
   fabricationGearHoleDistancesMm,
   fabricationGearSpecForPitchRadius,
+  fabricationGearSpecs,
+  type FabricationGearSpec,
 } from "./fabricationContract";
 import {
   fabricationLinkageSpacesForSceneLength,
@@ -85,11 +86,11 @@ export class BoundedInspectorCache<T> {
 const rangeCache = new BoundedInspectorCache<ReturnType<typeof sampleFeasibleRange>>();
 const bindingCache = new BoundedInspectorCache<ReturnType<typeof mechanismBindingWarnings>>();
 
-export const getInspectorFeasibleRange = (mechanism: MechanismConfig) => {
-  const key = inspectorRevisionKey(mechanism);
+export const getInspectorFeasibleRange = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings) => {
+  const key = inspectorRevisionKey(mechanism, physicalKit);
   const cached = rangeCache.get(key);
   if (cached) return cached;
-  const value = sampleFeasibleRange(mechanism);
+  const value = sampleFeasibleRange(mechanism, physicalKit);
   rangeCache.set(key, value);
   return value;
 };
@@ -128,7 +129,7 @@ export type InspectorGearControl = Readonly<{
   index: number;
   label: string;
   selected: string;
-  options: readonly (typeof FABRICATION_GEAR_SPECS)[number][];
+  options: readonly FabricationGearSpec[];
 }>;
 
 export type InspectorLinkageControl = Readonly<{
@@ -143,7 +144,7 @@ export type InspectorParametricModel = Readonly<{
   radii: readonly number[];
   renderGearControls: boolean;
   renderLinkageControls: boolean;
-  endpointGearOptions: readonly (typeof FABRICATION_GEAR_SPECS)[number][];
+  endpointGearOptions: readonly FabricationGearSpec[];
   gearControls: readonly InspectorGearControl[];
   /** How far from its center the output gear of a gear train has holes; empty for one without holes. */
   outputHolesMm: readonly number[];
@@ -153,15 +154,6 @@ export type InspectorParametricModel = Readonly<{
   pairedLinkValue: number;
   pairedLinkOptions: typeof FABRICATION_LINKAGE_SPECS;
 }>;
-
-const gearSceneRadiusForKey = (key: string) =>
-  (
-    FABRICATION_GEAR_SPECS.find((spec) => spec.key === key) ??
-    FABRICATION_GEAR_SPECS[1]
-  ).pitchRadiusMm * SCENE_PX_PER_MM;
-
-const linkageCellsForSceneLength = (length: number) =>
-  fabricationLinkageSpecForSceneLength(length).cells;
 
 /** The links that a kit has, or that MotionCraft prints, by the distance between their two pins. */
 const linkOptions = ({ buildKit }: Pick<PhysicalKitSettings, "buildKit">, current: number) =>
@@ -210,19 +202,18 @@ export const getInspectorParametricModel = (
     (mechanism.type === "gear" || mechanism.type === "gear_linkage");
   const renderLinkageControls =
     mechanism.type === "4bar" || mechanism.type === "gear_linkage";
+  const gears = fabricationGearSpecs(physicalKit.gridPitchMm);
   const endpointGearOptions =
     mechanism.type === "gear_linkage"
-      ? FABRICATION_GEAR_SPECS.filter(
-          (spec) => spec.attachmentHoleCentersMm.length > 0,
-        )
-      : FABRICATION_GEAR_SPECS;
+      ? gears.filter((spec) => spec.attachmentHoleCentersMm.length > 0)
+      : gears;
   const gearControls = renderGearControls
     ? radii.map((radius, index) => {
         const isOutput = index === radii.length - 1;
         const options =
           mechanism.type === "gear_linkage" && (index === 0 || isOutput)
             ? endpointGearOptions
-            : FABRICATION_GEAR_SPECS;
+            : gears;
         return {
           index,
           label:
@@ -233,6 +224,7 @@ export const getInspectorParametricModel = (
                 : `Idler gear ${index} size`,
           selected: fabricationGearSpecForPitchRadius(
             Math.abs(radius) / SCENE_PX_PER_MM,
+            physicalKit.gridPitchMm,
           ).key,
           options,
         };
@@ -255,7 +247,7 @@ export const getInspectorParametricModel = (
       : [];
   const outputHolesMm =
     mechanism.type === "gear"
-      ? fabricationGearHoleDistancesMm(fabricationGearSpecForPitchRadius(Math.abs(radii.at(-1) ?? 0) / SCENE_PX_PER_MM))
+      ? fabricationGearHoleDistancesMm(fabricationGearSpecForPitchRadius(Math.abs(radii.at(-1) ?? 0) / SCENE_PX_PER_MM, physicalKit.gridPitchMm))
       : [];
   const model = Object.freeze({
     radii,
@@ -266,7 +258,7 @@ export const getInspectorParametricModel = (
     outputHolesMm,
     linkageControls,
     couplerHoles: mechanism.type === "4bar" ? couplerHoles(mechanism, physicalKit) : [],
-    pairedLinkValue: linkageCellsForSceneLength(mechanism.couplerLength),
+    pairedLinkValue: fabricationLinkageSpecForSceneLength(mechanism.couplerLength, physicalKit.gridPitchMm).cells,
     pairedLinkOptions: FABRICATION_LINKAGE_SPECS,
   });
   parametricCache.set(key, model);

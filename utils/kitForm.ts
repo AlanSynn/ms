@@ -13,9 +13,10 @@ import {
     type KitJointKind,
     type KitLengthUnit,
     type KitNames,
-    type KitParseResult,
     type KitSupport
 } from './kitDefinition';
+import type { MeasuredKit } from './kitLibrary';
+import { KIT_STRIP_WIDTH, isStripWidthMm } from './kitStrips';
 import { isMechanismTypeEnabled } from './mechanismTemplates';
 import { CLASSROOM_LESSONS, createLessonProject, type ClassroomLessonId } from './project';
 
@@ -46,6 +47,8 @@ export type KitFormV1 = {
     distance: string;
     unit: KitLengthUnit;
     strips: number[];
+    /** Empty when nobody measured it. */
+    stripWidthMm: string;
     /** Punched strips: the spacing chosen and the longest strip. */
     pitchMm: string;
     longestStripMm: string;
@@ -88,7 +91,7 @@ const round2 = (value: number) => Math.round(value * 100) / 100;
 const ascending = (values: Iterable<number>) => [...new Set(values)].sort((a, b) => a - b);
 
 const BLANK: KitFormV1 = {
-    name: '', made: 'ready', holes: '', distance: '', unit: 'mm', strips: [],
+    name: '', made: 'ready', holes: '', distance: '', unit: 'mm', strips: [], stripWidthMm: '',
     pitchMm: '', longestStripMm: '', jointKind: 'fastener', jointWidthMm: '3',
     gears: 'none', teeth: '', teethA: '', teethB: '', holesApart: '',
     board: false, boardCols: '15', boardRows: '15', printing: true
@@ -104,11 +107,12 @@ const measurementOf = (kit: KitDefinition): Pick<KitFormV1, 'made' | 'holes' | '
 };
 
 /** The form for an existing kit, to edit it or to start a new one from it. */
-export const kitFormFor = (kit: KitDefinition): KitFormV1 => ({
+export const kitFormFor = (kit: KitDefinition, stripWidthMm = 0): KitFormV1 => ({
     ...BLANK,
     ...measurementOf(kit),
     name: kit.name,
     strips: kit.holes.made === 'ready' ? [...kit.holes.strips] : [],
+    stripWidthMm: exact(stripWidthMm),
     jointKind: kit.joint.kind,
     jointWidthMm: exact(kit.joint.widthMm),
     gears: kit.gears ? 'known' : 'none',
@@ -226,8 +230,11 @@ const keptNames = (form: KitFormV1, strips: readonly number[], teeth: readonly n
     return kept.length ? Object.fromEntries(kept) as KitNames : undefined;
 };
 
+/** How wide the strips are when the field stays empty; nothing before the spacing is known. */
+export const kitFormUsualStripWidth = (form: KitFormV1) => text((kitFormPitch(form).pitchMm ?? 0) * KIT_STRIP_WIDTH);
+
 /** The kit the form describes, checked; a `Fix:` line when it cannot be a kit yet. */
-export const kitFromForm = (form: KitFormV1, identity: { id: string; revision: number }): KitParseResult => {
+export const kitFromForm = (form: KitFormV1, identity: { id: string; revision: number }): { ok: true } & MeasuredKit | { ok: false; error: string } => {
     const name = form.name.trim();
     if (!name) return { ok: false, error: 'Fix: name the kit' };
     const measurementFix = kitFormMeasurementFix(form);
@@ -242,7 +249,7 @@ export const kitFromForm = (form: KitFormV1, identity: { id: string; revision: n
     const faceHoleRadii = baseFaceHoles && Object.fromEntries(Object.entries(baseFaceHoles).filter(([count]) => teeth.includes(Number(count))));
     // A board keeps its own spacing; one at the starting kit's strip spacing, as the form makes them, follows the strips.
     const boardPitchMm = base?.board && base.board.pitchMm !== base.holes.pitchMm ? base.board.pitchMm : pitchMm;
-    return parseKitDefinition({
+    const parsed = parseKitDefinition({
         format: KIT_FORMAT,
         version: KIT_VERSION,
         id: identity.id,
@@ -269,6 +276,9 @@ export const kitFromForm = (form: KitFormV1, identity: { id: string; revision: n
         printing: form.printing,
         ...(names ? { names } : {})
     });
+    if (!parsed.ok || !form.stripWidthMm.trim()) return parsed;
+    const stripWidthMm = numberOf(form.stripWidthMm);
+    return isStripWidthMm(stripWidthMm, pitchMm) ? { ...parsed, stripWidthMm } : { ok: false, error: 'Fix: check the strip width' };
 };
 
 export type KitGuidePlan = { id: ClassroomLessonId; label: string; plan: BuildPlanV1 };
@@ -280,9 +290,9 @@ export const kitGuidePlans = (): KitGuidePlan[] => CLASSROOM_LESSONS
     .map(lesson => ({ id: lesson.id, label: lesson.label, plan: createBuildPlanV1(createLessonProject(lesson.id)) }));
 
 /** Which guided lessons the kit builds, with kit parts alone or with printed gears, and the first fix for each one it does not. */
-export const kitGuideBuilds = (kit: KitDefinition, plans: readonly KitGuidePlan[]): KitGuideBuild[] =>
+export const kitGuideBuilds = ({ kit, stripWidthMm }: MeasuredKit, plans: readonly KitGuidePlan[]): KitGuideBuild[] =>
     plans.map(({ id, label, plan }) => {
-        const build = kitBuildForPlan(plan, kit);
+        const build = kitBuildForPlan({ ...plan, profile: { ...plan.profile, stripWidthMm } }, kit);
         const fix = build.blockers[0];
         return fix ? { id, label, support: 'none', fix } : { id, label, support: build.support };
     });

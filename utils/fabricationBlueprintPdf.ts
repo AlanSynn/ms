@@ -1,15 +1,23 @@
 import type { Point } from '../types';
 import type { BuildPlanMechanismV1, BuildPlanMotionPathV1, BuildPlanV1 } from './buildPlan';
-import { circlePath, makePdfDocument, num, PDF_POINTS_PER_MM, pdfText } from './simplePdf';
+import { pivotLetters } from './buildPlanGeometry';
+import { HINGE_COLORS, PATH_COLORS } from './sceneColors';
+import { circlePath, hexRgb, makePdfDocument, num, PDF_POINTS_PER_MM, pdfText } from './simplePdf';
 
-const BLUEPRINT_SHEET_MM = 12 * 25.4;
-export const BLUEPRINT_PDF_PAGE = Object.freeze({ width: 12 * 72, height: 12 * 72 });
-
-export const BLUEPRINT_PRINT = Object.freeze({
-    widthMm: BLUEPRINT_SHEET_MM,
-    heightMm: BLUEPRINT_SHEET_MM,
-    scale: 1
-});
+const INK = hexRgb(HINGE_COLORS.ring);
+const PATH = hexRgb(PATH_COLORS.core);
+const MM_PER_INCH = 25.4;
+/**
+ * The side of the square sheets in inches. A board with 15 holes 20 mm apart takes 12. The sheets are larger when the board is,
+ * or when a part reaches over its edge, so that everything is on them in its real size.
+ */
+export const blueprintSheetInches = ({ profile, mechanisms }: Pick<BuildPlanV1, 'profile' | 'mechanisms'>) => {
+    const furthestMm = mechanisms.flatMap(({ geometry }) => geometry.parts).reduce(
+        (furthest, { outlineMm }) => Math.max(furthest, ...outlineMm.flatMap(({ x, y }) => [Math.abs(x), Math.abs(y)])),
+        profile.boardCells * profile.gridPitchMm / 2
+    );
+    return Math.max(12, Math.ceil(2 * furthestMm / MM_PER_INCH));
+};
 
 export type BlueprintTile = {
     mechanismIndex: number;
@@ -24,8 +32,9 @@ export type BlueprintTile = {
     heightMm: number;
 };
 
-export const blueprintTilesForBuildPlan = (plan: BuildPlanV1): BlueprintTile[] =>
-    plan.mechanisms.map((mechanism, mechanismIndex) => ({
+export const blueprintTilesForBuildPlan = (plan: BuildPlanV1): BlueprintTile[] => {
+    const sideMm = blueprintSheetInches(plan) * MM_PER_INCH;
+    return plan.mechanisms.map((mechanism, mechanismIndex) => ({
         mechanismIndex,
         mechanismId: mechanism.sourceMechanismId,
         tileId: 'SHEET',
@@ -33,12 +42,13 @@ export const blueprintTilesForBuildPlan = (plan: BuildPlanV1): BlueprintTile[] =
         row: 0,
         columns: 1,
         rows: 1,
-        originMm: { x: -BLUEPRINT_PRINT.widthMm / 2, y: -BLUEPRINT_PRINT.heightMm / 2 },
-        widthMm: BLUEPRINT_PRINT.widthMm,
-        heightMm: BLUEPRINT_PRINT.heightMm
+        originMm: { x: -sideMm / 2, y: -sideMm / 2 },
+        widthMm: sideMm,
+        heightMm: sideMm
     }));
+};
 
-const linePath = (points: Point[], toPdf: (point: Point) => Point, close = false) => {
+const linePath = (points: readonly Point[], toPdf: (point: Point) => Point, close = false) => {
     const mapped = points.map(toPdf);
     if (!mapped.length) return '';
     return `${num(mapped[0].x)} ${num(mapped[0].y)} m ${mapped.slice(1).map(point => `${num(point.x)} ${num(point.y)} l`).join(' ')}${close ? ' h' : ''}`;
@@ -57,12 +67,13 @@ const pageForTile = (plan: BuildPlanV1, mechanism: BuildPlanMechanismV1, tile: B
         y: bottom + (point.y - tile.originMm.y) * PDF_POINTS_PER_MM
     });
     const kit = plan.profile;
+    const sheet = blueprintSheetInches(plan);
     const boardSizeMm = kit.boardCells * kit.gridPitchMm;
     const boardHalf = boardSizeMm / 2;
     const paths = motionForMechanism(plan.motions, mechanism);
     const target = paths.map(path => `${path.label} / ${path.id}`).join(', ') || 'Unassigned motion';
     const commands: string[] = [
-        `%MS_BLUEPRINT_PAGE document=Blueprint sheet=12x12in scale=1 points_per_mm=${PDF_POINTS_PER_MM.toFixed(9)} mechanism=${mechanism.sourceMechanismId} build=${plan.sourceDigest} geometry=${mechanism.geometry.signature} project=${pdfText(plan.projectName)} target=${pdfText(target)}`,
+        `%MS_BLUEPRINT_PAGE document=Blueprint sheet=${sheet}x${sheet}in scale=1 points_per_mm=${PDF_POINTS_PER_MM.toFixed(9)} mechanism=${mechanism.sourceMechanismId} build=${plan.sourceDigest} geometry=${mechanism.geometry.signature} project=${pdfText(plan.projectName)} target=${pdfText(target)}`,
         'q',
         `${num(left)} ${num(bottom)} ${num(width)} ${num(height)} re W n`,
         '0.78 0.82 0.87 RG 0.35 w',
@@ -84,24 +95,26 @@ const pageForTile = (plan: BuildPlanV1, mechanism: BuildPlanMechanismV1, tile: B
             commands.push(`${circlePath(mapped.x, mapped.y, kit.holeDiameterMm * PDF_POINTS_PER_MM / 2)} B`);
         }
     }
-    mechanism.geometry.outlines.forEach(outline => {
-        if (outline.pointsMm.length < 2) return;
-        commands.push('0.08 0.14 0.23 RG 0.97 0.98 1 rg 0.7 w');
-        commands.push(`${linePath(outline.pointsMm, toPdf, outline.closed)} B`);
-        outline.holesMm.map(toPdf).forEach(({ x, y }) =>
-            commands.push(`1 1 1 rg 0.35 w ${circlePath(x, y, kit.holeDiameterMm * PDF_POINTS_PER_MM / 2)} B`));
+    mechanism.geometry.parts.forEach(({ outlineMm, openingMm, holesMm, holeMm }) => {
+        commands.push(`${INK} RG 1 1 1 rg 0.7 w`);
+        // Even-odd: the board shows through each hole.
+        commands.push([
+            ...[outlineMm, openingMm ?? []].map(line => linePath(line, toPdf, true)),
+            ...holesMm.map(toPdf).map(({ x, y }) => circlePath(x, y, holeMm * PDF_POINTS_PER_MM / 2)),
+            'B*'
+        ].join(' '));
     });
     paths.forEach(path => {
         if (path.pointsMm.length < 2) return;
-        commands.push('[4 3] 0 d 0.05 0.48 0.49 RG 0.75 w');
+        commands.push(`[4 3] 0 d ${PATH} RG 0.75 w`);
         commands.push(`${linePath(path.pointsMm, toPdf, path.closed)} S`);
         commands.push('[] 0 d');
     });
-    mechanism.geometry.points.forEach(point => {
+    pivotLetters(mechanism.geometry).forEach(point => {
         const mapped = toPdf({ x: point.xMm, y: point.yMm });
-        commands.push('0.08 0.14 0.23 RG 1 1 1 rg 0.55 w');
+        commands.push(`${INK} RG 1 1 1 rg 0.55 w`);
         commands.push(`${circlePath(mapped.x, mapped.y, kit.holeDiameterMm * PDF_POINTS_PER_MM / 2)} B`);
-        commands.push(`0.08 0.14 0.23 rg BT /F1 6 Tf ${num(mapped.x + 5)} ${num(mapped.y + 5)} Td (${pdfText(point.label)}) Tj ET`);
+        commands.push(`${INK} rg BT /F1 6 Tf ${num(mapped.x + 5)} ${num(mapped.y + 5)} Td (${pdfText(point.label)}) Tj ET`);
     });
     commands.push('Q');
     return commands.join('\n');
@@ -113,5 +126,7 @@ export const makeBlueprintPdfPageContentsFromBuildPlan = (plan: BuildPlanV1) => 
     return tiles.map(tile => pageForTile(plan, plan.mechanisms[tile.mechanismIndex], tile));
 };
 
-export const makeBlueprintPdfFromBuildPlan = (plan: BuildPlanV1) =>
-    makePdfDocument(makeBlueprintPdfPageContentsFromBuildPlan(plan), BLUEPRINT_PDF_PAGE);
+export const makeBlueprintPdfFromBuildPlan = (plan: BuildPlanV1) => {
+    const side = blueprintSheetInches(plan) * 72;
+    return makePdfDocument(makeBlueprintPdfPageContentsFromBuildPlan(plan), { width: side, height: side });
+};

@@ -347,11 +347,6 @@ const FlowHarness = () => {
     selectedPart: project.parts[path.partId],
     selectedPath: path,
     foundry: flowFoundry,
-    mechanismConfig: {
-      speed: project.settings.animationSpeed,
-      rotation: 0,
-      mechanisms: project.mechanisms,
-    },
     angle: 0,
     setStage: () => undefined,
     setCommandStatus: () => undefined,

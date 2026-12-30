@@ -24,9 +24,9 @@ export const validateForFabrication = (project: ProjectState) =>
  */
 export const mechanismBuildBlockers = (project: ProjectState, mechanism: MechanismConfig): string[] => {
     const { buildKit } = project.settings.physicalKit;
-    const gearFix = gearOutputFix(mechanism);
+    const gearFix = gearOutputFix(mechanism, project.settings.physicalKit);
     return [
-        ...validateMechanismPreviewReadiness(mechanism),
+        ...validateMechanismPreviewReadiness(mechanism, project.settings.physicalKit),
         ...(gearFix ? [gearFix] : []),
         ...mechanismBoardPlacementIssues(project, mechanism).map(({ message }) => message),
         ...(buildKit ? kitCheckForProjectMechanism(project, mechanism, buildKit).blockers : []),

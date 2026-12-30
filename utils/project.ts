@@ -17,9 +17,9 @@ import {
     StandardSkeleton,
     Transform
 } from '../types';
-import { boardToScene, defaultPhysicalKit, localPivotOffsetForScene, SCENE_PX_PER_MM, sceneBoundsForSheet, sceneToBoardRaw } from './coordinates';
+import { boardToScene, defaultPhysicalKit, localPivotOffsetForScene, SCENE_PX_PER_MM, sceneBoundsForSheet, sceneToBoard, sceneToBoardRaw } from './coordinates';
 import { FABRICATION_GEAR_SPECS, FABRICATION_RING_GEAR_SPEC } from './fabricationContract';
-import { REFERENCE_DEFAULTS, isReferenceFoundryVisible, normalizeMechanismToFabricationSet, normalizeMechanismToReference, referenceRequiredPartsForMechanism } from './mechanismReference';
+import { fabricationPitchMmForMechanism, REFERENCE_DEFAULTS, isReferenceFoundryVisible, mechanismForSpacing, normalizeMechanismToFabricationSet, normalizeMechanismToReference, referenceRequiredPartsForMechanism } from './mechanismReference';
 import { describeMotionChain, preferredMotionJointId } from './motionChains';
 import { defaultCamProfileSamples, gearTrainOutputRatio, generateCurvePoints, normalizeCamProfileSamples, planetaryCarrierOutputRatio, planetaryPlanetSpinRatio } from './kinematics';
 import { generateFoundryPlaybackPointTraces } from './foundryPlayback';
@@ -31,6 +31,7 @@ import { DEFAULT_CLASSROOM_ASSESSMENT_KEY, normalizeClassroomAssessmentKey } fro
 import { DEFAULT_RENDER_PERFORMANCE_PRESET } from './sessionSettings';
 import { APP_STATE_VERSION, assertReadableProjectKit, projectStateFromPortableDocument, serializeProject } from './projectSerialization';
 import { kitEnvelopeError } from './kitEnvelope';
+import { isStripWidthMm } from './kitStrips';
 import type { KitDefinition } from './kitDefinition';
 import { STARTER_PART_COLORS } from './sceneColors';
 import {
@@ -87,11 +88,12 @@ const normalizeBuildKit = (value: unknown): KitDefinition | undefined =>
 
 const normalizePhysicalKitSettings = (value: unknown, fallback = defaultPhysicalKit()): AppSettings['physicalKit'] => {
     const raw = asRecord(value);
-    const { buildKit: _fallbackKit, ...base } = fallback;
+    const { buildKit: _fallbackKit, stripWidthMm: _fallbackWidth, ...base } = fallback;
     const buildKit = normalizeBuildKit(raw.buildKit);
     return {
         ...base,
         ...(buildKit ? { buildKit } : {}),
+        ...(buildKit && isStripWidthMm(raw.stripWidthMm, buildKit.holes.pitchMm) ? { stripWidthMm: raw.stripWidthMm } : {}),
         profileKey: typeof raw.profileKey === 'string' && raw.profileKey.trim() ? raw.profileKey : fallback.profileKey,
         gridPitchMm: clampNumber(raw.gridPitchMm, fallback.gridPitchMm, 5, 50),
         sheetWidthMm: clampNumber(raw.sheetWidthMm, fallback.sheetWidthMm, 80, 1200),
@@ -176,7 +178,7 @@ export const wouldCreateCycle = (joints: Record<string, StandardJoint>, jointId:
     return false;
 };
 
-export const mechanismRequiredParts = (mechanism: Pick<MechanismConfig, 'type'> & Partial<Pick<MechanismConfig, 'crankLength' | 'rockerLength' | 'couplerLength' | 'gearTrainRadii'>>) => {
+export const mechanismRequiredParts = (mechanism: Pick<MechanismConfig, 'type'> & Partial<Pick<MechanismConfig, 'crankLength' | 'rockerLength' | 'couplerLength' | 'gearTrainRadii' | 'fabricationMetadata'>>) => {
     return referenceRequiredPartsForMechanism(mechanism);
 };
 
@@ -483,6 +485,27 @@ export const invalidateMechanismPathFit = (mechanism: MechanismConfig): Mechanis
                 },
             }
             : binding;
+    }));
+};
+
+/**
+ * The same mechanism on this board. When the board has another hole spacing, its gears keep their teeth, its links their spaces
+ * and its axle the hole with the same name, so it becomes larger or smaller, and it has to be fitted to its path again. The
+ * drawing stays as it is.
+ */
+export const mechanismForBoard = (mechanism: MechanismConfig, kit: PhysicalKitSettings): MechanismConfig => {
+    const made = mechanismForSpacing(mechanism, kit.gridPitchMm);
+    if (made === mechanism) return mechanism;
+    const { col, row } = sceneToBoard(
+        { x: mechanism.anchorX ?? 0, y: mechanism.anchorY ?? 0 },
+        { ...kit, gridPitchMm: fabricationPitchMmForMechanism(mechanism) }
+    );
+    const anchor = boardToScene(col, row, kit);
+    return mechanismWithGeneratedPath(invalidateMechanismPathFit({
+        ...made,
+        anchorX: anchor.x,
+        anchorY: anchor.y,
+        transform: { ...(mechanism.transform ?? { rotation: mechanism.groundAngle ?? 0, scale: 1 }), ...anchor }
     }));
 };
 
@@ -1203,9 +1226,15 @@ export const createLessonProject = (lessonId: ClassroomLessonId): ProjectState =
 export const resetProjectToLessonBaseline = (project: ProjectState): ProjectState | undefined => {
     const lesson = classroomLessonById(project.metadata.classroomLessonId);
     if (!lesson) return undefined;
-    const baseline = createLessonProject(lesson.id);
-    return { ...baseline, settings: project.settings };
+    return lessonOnBoard(createLessonProject(lesson.id), project.settings);
 };
+
+/** A lesson with these settings. Its mechanisms are made for the board of that classroom. */
+export const lessonOnBoard = (lesson: ProjectState, settings: AppSettings): ProjectState => ({
+    ...lesson,
+    settings,
+    mechanisms: lesson.mechanisms.map(mechanism => mechanismForBoard(mechanism, settings.physicalKit))
+});
 
 /** The mechanism this project's guide starts with, while the project still has the path it drives. */
 export const lessonStartMechanism = (project: ProjectState, type: MechanismConfig['type']): MechanismConfig | undefined =>
@@ -1761,21 +1790,22 @@ export const applyProjectAction = (project: ProjectState, action: ProjectAction)
             }, project.settings);
             const invalidatesExport = Boolean(action.settings.physicalKit || action.settings.fabricationReadyMode !== undefined || action.settings.physicsSnapMode !== undefined || action.settings.simulationFriction !== undefined || action.settings.simulationMassKg !== undefined);
             const mechanisms = action.settings.physicalKit
-                ? project.mechanisms.map(invalidateMechanismPathFit)
+                ? project.mechanisms.map(mechanism => invalidateMechanismPathFit(mechanismForBoard(mechanism, settings.physicalKit)))
                 : project.mechanisms;
             return invalidatesExport ? touch({ ...project, settings, mechanisms }) : { ...project, settings, mechanisms };
         }
         case 'set_build_kit': {
             // A kit changes the parts, not the design: path fits stay valid, exports do not.
             // Build with passes kits its reader accepted; the envelope check keeps any other value out.
-            const { buildKit: previous, ...physicalKit } = project.settings.physicalKit;
+            const { buildKit: previous, stripWidthMm: previousWidth, ...physicalKit } = project.settings.physicalKit;
             if (action.kit && kitEnvelopeError(action.kit)) return project;
+            const width = action.kit && isStripWidthMm(action.stripWidthMm, action.kit.holes.pitchMm) ? { stripWidthMm: action.stripWidthMm } : {};
             // Choosing the kit the project already has changes nothing: no new revision, the export stays.
-            if (JSON.stringify(action.kit ?? null) === JSON.stringify(previous ?? null)) return project;
+            if (JSON.stringify(action.kit ?? null) === JSON.stringify(previous ?? null) && width.stripWidthMm === previousWidth) return project;
             return touch({
                 ...project,
                 // The project keeps its own copy, never the catalog's or the device list's object.
-                settings: { ...project.settings, physicalKit: action.kit ? { ...physicalKit, buildKit: structuredClone(action.kit) } : physicalKit }
+                settings: { ...project.settings, physicalKit: action.kit ? { ...physicalKit, buildKit: structuredClone(action.kit), ...width } : physicalKit }
             });
         }
         case 'set_export':

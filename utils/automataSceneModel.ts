@@ -131,7 +131,7 @@ export const createAutomataSceneRuntime = (
         userPath,
         mechanismPath: generatedPathForMechanism(normalizedMechanism),
         featureLabel: feature.label,
-        featureIssues: feature.validate(normalizedMechanism),
+        featureIssues: feature.validate(normalizedMechanism, project.settings.physicalKit),
         warnings: mechanismBindingWarnings(project, mechanisms),
     };
 };

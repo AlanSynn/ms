@@ -2110,8 +2110,7 @@ test('Options and validation gates update browser blueprint output', async ({ pa
 
   const fabricationPackage = await readBlueprintPackage(page);
   expect(fabricationPackage, 'fabrication package stored in project state').toBeTruthy();
-  expect(fabricationPackage.svg, 'physical blueprint SVG is included in the package').toContain('data-blueprint-source="fabrication-contract"');
-  expect(fabricationPackage.svg).toContain('data-board-callout');
+  expect(fabricationPackage.svg, 'the package holds the parts of the mechanism').toMatch(/data-part="[^"]+" d="M/);
   expect(fabricationPackage.svg).not.toContain('opacity="0.22"');
   expect(fabricationPackage.svg).not.toContain('data-cut-part');
 

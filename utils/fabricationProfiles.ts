@@ -1,6 +1,4 @@
 import type { Point } from '../types';
-import { svgNumber } from './numberFormat';
-import { SCENE_PX_PER_MM } from './coordinates';
 import {
     FABRICATION_HOLE_RADIUS_MM,
     FABRICATION_RING_GEAR_SPEC,
@@ -36,15 +34,6 @@ export type FabricationRingGearProfile = {
 };
 
 const scalePoint = (point: Point, scale: number): Point => ({ x: point.x * scale, y: point.y * scale });
-
-const svgPathFromPoints = (points: Point[]): string => points.length
-    ? `M ${points.map(point => `${svgNumber(point.x)} ${svgNumber(point.y)}`).join(' L ')} Z`
-    : '';
-
-const circlePathD = (radius: number, cx = 0, cy = 0): string => {
-    const r = Math.max(0.001, Math.abs(radius));
-    return `M ${svgNumber(cx + r)} ${svgNumber(cy)} A ${svgNumber(r)} ${svgNumber(r)} 0 1 0 ${svgNumber(cx - r)} ${svgNumber(cy)} A ${svgNumber(r)} ${svgNumber(r)} 0 1 0 ${svgNumber(cx + r)} ${svgNumber(cy)} Z`;
-};
 
 /** Four points a tooth: two at the root and two at the tip. */
 const toothedOutline = (teeth: number, rootRadius: number, tipRadius: number): Point[] => {
@@ -83,17 +72,6 @@ export const fabricationGearProfileForPitchRadius = (pitchRadius: number, preset
     };
 };
 
-export const fabricationGearPathD = (pitchRadius: number, presetPitchRadiusMm = pitchRadius): string => {
-    const profile = fabricationGearProfileForPitchRadius(pitchRadius, presetPitchRadiusMm);
-    return [
-        svgPathFromPoints(profile.outlinePoints),
-        circlePathD(profile.axleHoleRadius),
-        ...profile.attachmentHoleCenters.map(point => circlePathD(profile.axleHoleRadius, point.x, point.y))
-    ].join(' ');
-};
-
-export const gearPathD = (radius: number) => fabricationGearPathD(radius, radius / SCENE_PX_PER_MM);
-
 export const fabricationRingGearProfileForPitchRadius = (pitchRadius: number): FabricationRingGearProfile => {
     const safePitchRadius = Math.max(0.001, Math.abs(pitchRadius));
     const preset = fabricationRingGearSpecForPitchRadius(safePitchRadius);
@@ -113,14 +91,4 @@ export const fabricationRingGearProfileForPitchRadius = (pitchRadius: number): F
 export const fabricationRingInnerGearOutlinePoints = (pitchRadius: number): Point[] => {
     const { internalTeeth, rootRadius, tipRadius } = fabricationRingGearProfileForPitchRadius(pitchRadius);
     return toothedOutline(internalTeeth, rootRadius, tipRadius);
-};
-
-export const fabricationRingGearPathD = (pitchRadius: number): string => {
-    const profile = fabricationRingGearProfileForPitchRadius(pitchRadius);
-    const mountHoleRadius = profile.mountHoleRadius;
-    return [
-        circlePathD(profile.outerRadius),
-        svgPathFromPoints(fabricationRingInnerGearOutlinePoints(pitchRadius)),
-        ...profile.mountHoleCenters.map(point => circlePathD(mountHoleRadius, point.x, point.y))
-    ].join(' ');
 };

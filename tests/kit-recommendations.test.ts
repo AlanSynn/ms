@@ -84,6 +84,15 @@ assert.deepEqual(kitLines(withKit(createLessonProject('head-bob'), LEGO_TECHNIC)
 const twoPartPins: KitDefinition = { ...LEGO_TECHNIC, joint: { ...LEGO_TECHNIC.joint, partsPerPin: 2 } };
 assert.deepEqual(kitLines(withKit(createLessonProject('waving-arm'), twoPartPins)), ['mech-1: Fix: 3 parts on one pin; pins hold 2']);
 assert.deepEqual(kitLines(withKit(createLessonProject('waving-arm'), LEGO_TECHNIC)), [], 'the waving-arm lesson builds with LEGO');
+// The walking leg jams with DazzLinks: one line says what to fix, and Fit motion finds a four-bar that these strips can make.
+const jammed = withKit(createLessonProject('walking-leg'), DAZZLINKS);
+const jam = validateForFabrication(jammed);
+assert.deepEqual(jam.issues.map(issue => [issue.severity, issue.message, issue.recoveryAction]),
+    [['error', 'mech-walking-leg: Fix: input and output strips must not touch', 'Fit motion']]);
+const refitted = { ...jammed, mechanisms: [fitMechanismToTargetPath(jammed, jammed.mechanisms[0], walking.pathId)] };
+assert.equal(refitted.mechanisms[0].fabricationMetadata?.pathFit?.status, 'fit');
+assert.deepEqual(validateForFabrication(refitted).issues, []);
+assert.deepEqual(kitLines(withKit(createLessonProject('walking-leg'), LEGO_TECHNIC)), [], 'LEGO has a 3-hole strip');
 // Pins that hold only two parts leave the hand a hole of its own on the coupler.
 const twoParts = fitMechanismToTargetPath(withKit(waving.project, twoPartPins), createLessonProject('waving-arm').mechanisms[0], waving.pathId);
 assert.deepEqual([twoParts.fabricationMetadata?.pathFit?.status, twoParts.fabricationMetadata?.pathFit?.outputTraceId], ['fit', 'E']);
@@ -122,6 +131,12 @@ const shortWalking = recommend(withKit(walking.project, shortStrips.kit), walkin
 assert.deepEqual(cards(shortWalking), [['4bar', 94, 'kit']]);
 assert.equal(shortWalking.kitNotice, undefined, 'nothing is missing when a four-bar follows the path');
 assert.deepEqual(kitLines(withKit(createLessonProject('walking-leg'), shortStrips.kit)).length, 1, 'the lesson itself needs longer strips');
+
+// One strip length makes no four-bar at all: its spare holes always reach into the other link. The sheet shows no strips, so it
+// says what to choose, not what touches.
+const oneLength = kitFromForm({ ...kitFormStart('blank'), name: 'One length', holes: '11', distance: '120' }, { id: 'kit-1b2c3d4e5f60', revision: 1 });
+assert(oneLength.ok);
+assert.deepEqual(recommend(withKit(walking.project, oneLength.kit), walking.pathId), { recommendations: [], kitNotice: 'Fix: choose another mechanism or kit.' });
 
 // When no four-bar of these strips follows a path, the closest one is offered with its distance, and the notice says what
 // the four-bar that does follow it needs.

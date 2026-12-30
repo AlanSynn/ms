@@ -47,9 +47,7 @@ export type { FabricationGearSpec, FabricationLinkageSpec, FabricationRingGearSp
 
 export type { FabricationGearProfile, FabricationRingGearProfile } from './fabricationProfiles';
 export {
-    fabricationGearPathD,
     fabricationGearProfileForPitchRadius,
-    fabricationRingGearPathD,
     fabricationRingGearProfileForPitchRadius,
     fabricationRingInnerGearOutlinePoints
 } from './fabricationProfiles';
@@ -64,7 +62,7 @@ export {
     readableFabricationStackSummary
 } from './fabricationStackModel';
 export type { FabricationFeasibleRange, FabricationFeasibilityStatus } from './fabricationReadiness';
-export { feasibilityLabelForStatus, feasibilityStatusForRange, sampleFeasibleRange } from './fabricationReadiness';
+export { feasibilityLabelForStatus, feasibilityStatusForRange, motionFix, sampleFeasibleRange } from './fabricationReadiness';
 export type { FabricationRenderKind, FabricationRenderLayer, FabricationRenderPlan } from './fabricationRenderPlan';
 export {
     FABRICATION_RENDER_BASE_Z,
@@ -223,7 +221,7 @@ export const createFabricationPackage = (
         cutList,
         warnings: validation.warnings,
         validationIssues: validation.issues,
-        svg: makeBlueprintSvg(project, recipes),
+        svg: makeBlueprintSvg(buildPlan),
         cutSheetPdf: '',
         customPartsSvg: makeCustomPartsSvg(project),
         customPartsPdf: characterTemplatePdf,

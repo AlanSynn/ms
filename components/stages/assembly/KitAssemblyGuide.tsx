@@ -128,6 +128,7 @@ export const KitAssemblyGuide = ({
           <div className="assembly-canvas-document canvas-workspace" data-testid="assembly-kit-canvas">
             <KitLayoutView
               plan={plan}
+              project={project}
               highlightHoles={current?.groundHoles}
               testId="assembly-kit-layout"
               playbackClock={playbackClock}
