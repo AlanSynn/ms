@@ -13,7 +13,7 @@ import { fabricationRingInnerGearOutlinePoints, gearToothOutline } from './fabri
 import { fabricationPinnedLink } from './fabricationStackModel';
 import { gearTrainPitchRadii, gearTrainRotations, planetaryPlanetSpinRatio, sampledCamProfileScale } from './kinematics';
 import type { KitDefinition } from './kitDefinition';
-import { kitCrank, kitGearName, kitGearTeethForRadius, kitPinName, kitPrintsGears, kitScale, kitStripName, linkWidthMm } from './kitStrips';
+import { kitAxleName, kitCrank, kitGearName, kitGearTeethForRadius, kitPinName, kitPrintsGears, kitScale, kitStripName, linkWidthMm } from './kitStrips';
 import { mechanismOutputBindings } from './mechanismBindings';
 import type { MechanismPreviewSimulation } from './mechanismPreview';
 import { fabricationPitchMmForMechanism } from './mechanismReference';
@@ -48,6 +48,10 @@ export type MechanismPart = {
     awayMm?: number;
     /** The names of small parts that come with it and that no view draws. */
     extras?: readonly string[];
+    /** Of a kit's axle: how many of its extras go behind the board. The others go in front of its gear. */
+    behind?: number;
+    /** Of a kit's axle: the crank of another gear turns into it. */
+    hit?: boolean;
     outlineMm: readonly Point[];
     holesMm: readonly Point[];
     holeMm: number;
@@ -346,6 +350,30 @@ const olderRows = (
     }
 };
 
+/**
+ * What a gear of a kit turns on, and what keeps it there: something behind the board and something in front of the gear. A crank on the
+ * axle is the front one itself, and the layers up to it are filled. Where the crank of another gear passes, nothing may stand out.
+ */
+const axleOf = (joint: PartJoint, rows: readonly Row[], kit: KitDefinition, widthMm: number): Pick<MechanismPart, 'name' | 'extras' | 'behind' | 'hit'> => {
+    const gears = rows.filter(({ kind }) => kind === 'gear');
+    /** The gears touch in a row, so an axle is as far from the first edge as the gears before it are wide. */
+    const alongMm = (axle: PartJoint) => {
+        const index = gears.findIndex(({ on }) => on[0] === axle);
+        return gears.slice(0, index).reduce((sum, { radiusMm }) => sum + radiusMm! * 2, gears[index].radiusMm!);
+    };
+    const cranks = rows.filter(({ kind, on }) => kind === 'strip' && on[0].startsWith('G'));
+    const own = cranks.find(({ on }) => on[0] === joint);
+    const passes = cranks.some(({ on, level, holesMm }) => on[0] !== joint && level <= (own?.level ?? 1)
+        && Math.max(...holesMm.map(({ x }) => x)) + widthMm > Math.abs(alongMm(on[0]) - alongMm(joint)));
+    const [behind, front] = own ? [1, own.level - 1] : passes ? [2, 0] : [1, 1];
+    const keeper = kit.names?.axleKeeper;
+    return {
+        name: kitAxleName(kit, behind + 1 + 1 + front + (own ? 1 : 0)),
+        ...(keeper ? { extras: Array.from({ length: behind + front }, () => keeper), behind } : {}),
+        ...(own && passes ? { hit: true } : {})
+    };
+};
+
 const make = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings): MechanismPart[] => {
     const { buildKit } = physicalKit;
     const sizes = sizesOf(physicalKit);
@@ -360,8 +388,6 @@ const make = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings): Mec
     const pinned = rows.filter(({ kind, id }) => kind !== 'guide' && id !== 'ring');
     const joints = [...new Set(pinned.flatMap(jointsOf))];
     const outputs = outputJoints(mechanism);
-    const axle = buildKit?.names?.axle ?? 'Axle';
-    const keeper = buildKit?.names?.axleKeeper;
     const hardware = joints.flatMap((joint): MechanismPart[] => {
         const through = pinned.filter(row => jointsOf(row).includes(joint)).sort((a, b) => a.level - b.level);
         const onBoard = board.includes(joint);
@@ -391,10 +417,9 @@ const make = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings): Mec
             }),
             {
                 id: pin, kind: 'pin', label: isAxle ? 'Axle' : 'Pin', on: [joint], holds: through.map(({ id }) => id), layers: levels.length, awayMm: awayMm?.[joint],
-                name: isAxle ? axle : buildKit ? kitPinName(buildKit, levels.length) : PAPER_FASTENER,
-                // One on each side of the gear.
-                extras: isAxle && keeper ? [keeper, keeper] : undefined,
-                ...head, holeMm, zMm: back, thicknessMm: front - back, shape: `${head.shape} ${shapeKey('', holeMm)}`, ...own?.[pin]
+                name: buildKit ? kitPinName(buildKit, levels.length) : PAPER_FASTENER,
+                ...head, holeMm, zMm: back, thicknessMm: front - back, shape: `${head.shape} ${shapeKey('', holeMm)}`,
+                ...(isAxle ? axleOf(joint, rows, buildKit!, sizes.widthMm) : {}), ...own?.[pin]
             }
         ];
     });

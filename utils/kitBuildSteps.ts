@@ -40,10 +40,18 @@ export const kitCountArticle = (count: number) => {
 
 const counted = (count: number, noun: string) => `${kitCountArticle(count)} ${count}-${noun}`;
 
+/** Where the parts go that keep a gear on its axle. A kit without such parts says nothing. */
+const keepInPlace = ({ extras = [], behind = 0, holds = [] }: MechanismPart, ground: string) => {
+    if (!extras.length) return '';
+    if (extras.length > behind) return ` Keep it in place behind the ${ground} and in front of the gear.`;
+    return ` Keep it in place behind the ${ground}. ${holds.length > 1 ? 'The crank goes in front.' : 'A crank turns in front of it.'}`;
+};
+
 /** Each gear on its axle, with what keeps it there. */
-const gearSteps = (build: KitBuildV1, adds: Adds): StepDraft[] => build.gears.map((gear, index) => ({
+const gearSteps = (build: KitBuildV1, adds: Adds, parts: readonly MechanismPart[]): StepDraft[] => build.gears.map((gear, index) => ({
     label: `Add ${gear.label.toLowerCase()}`,
-    instruction: `Put ${gear.printed ? `the printed ${gear.teeth}-tooth gear` : counted(gear.teeth, 'tooth gear')} on an axle through ${place(gear)}.`,
+    instruction: `Put ${gear.printed ? `the printed ${gear.teeth}-tooth gear` : counted(gear.teeth, 'tooth gear')} on an axle through ${place(gear)}.${
+        keepInPlace(parts.find(({ id }) => id === `pin-${gear.id}`)!, build.ground?.kind === 'board' ? 'board' : 'beam')}`,
     ...adds([`gear-${index + 1}`, `pin-${gear.id}`]),
     groundHoles: holesOf(gear)
 }));
@@ -74,8 +82,10 @@ const fourBarSteps = (build: KitBuildV1, targets: readonly KitStepTarget[], adds
     ];
 };
 
-const gearTrainSteps = (build: KitBuildV1, targets: readonly KitStepTarget[], adds: Adds, has: (id: string) => boolean): StepDraft[] => [
-    ...gearSteps(build, adds),
+const has = (parts: readonly MechanismPart[], id: string) => parts.some(part => part.id === id);
+
+const gearTrainSteps = (build: KitBuildV1, targets: readonly KitStepTarget[], adds: Adds, parts: readonly MechanismPart[]): StepDraft[] => [
+    ...gearSteps(build, adds, parts),
     {
         label: 'Check gears',
         instruction: build.gears.length === 2 ? 'Turn the drive gear. The output gear should turn the other way.' : 'Turn the drive gear. Every gear should turn.',
@@ -89,9 +99,9 @@ const gearTrainSteps = (build: KitBuildV1, targets: readonly KitStepTarget[], ad
         return {
             label: `Attach ${name}`,
             instruction: !holes ? `Attach ${name} to the ${gear} gear.`
-                : has(crank) ? `Fix a crank beam on the ${gear} axle. Pin ${name} to it, ${fromAxle(holes)} from the axle.`
+                : has(parts, crank) ? `Fix a crank beam on the ${gear} axle. Pin ${name} to it, ${fromAxle(holes)} from the axle.`
                     : `Pin ${name} to the ${gear} gear, ${Math.round(holes * build.pitchMm)} mm from its center.`,
-            ...adds(holes ? [...(has(crank) ? [crank] : []), `pin-${portId}`] : [], name),
+            ...adds(holes ? [...(has(parts, crank) ? [crank] : []), `pin-${portId}`] : [], name),
             groundHoles: []
         };
     })
@@ -100,12 +110,12 @@ const gearTrainSteps = (build: KitBuildV1, targets: readonly KitStepTarget[], ad
 /** "1 hole", "2 holes": how far from a gear's axle a pin sits on a crank beam. */
 const fromAxle = (holes: number) => `${Math.round(holes)} ${Math.round(holes) === 1 ? 'hole' : 'holes'}`;
 
-const gearCrankSteps = (build: KitBuildV1, targets: readonly KitStepTarget[], adds: Adds, hasCranks: boolean): StepDraft[] => {
+const gearCrankSteps = (build: KitBuildV1, targets: readonly KitStepTarget[], adds: Adds, parts: readonly MechanismPart[]): StepDraft[] => {
     const [link] = build.strips;
     const radius = fromAxle(build.joints.find(({ id }) => id === 'B')!.holesAway!);
     return [
-        ...gearSteps(build, adds),
-        hasCranks
+        ...gearSteps(build, adds, parts),
+        has(parts, 'crank-1')
             ? { label: 'Add cranks', instruction: `Fix a crank beam on each gear axle. Use its hole ${radius} from the axle.`, ...adds(['crank-1', `crank-${build.gears.length}`]), groundHoles: [] }
             : { label: 'Add cranks', instruction: `Use the gear hole ${radius} from each gear center as a crank pin.`, partNames: [], groundHoles: [] },
         { label: 'Add links', instruction: `Pin hole 1 of ${counted(link.holes, 'hole beam')} to each crank pin.`, ...adds(['link-1', 'link-2', 'pin-B', 'pin-C']), groundHoles: [] },
@@ -147,11 +157,10 @@ const characterSteps = (pins: readonly KitCharacterPinV1[], fixPin: string | und
 /** The steps that build the mechanism, and the part a student turns to test it. */
 const mechanismSteps = (build: KitBuildV1, type: KitMechanismType, targets: readonly KitStepTarget[], parts: readonly MechanismPart[]) => {
     const adds = addsFrom(parts);
-    const has = (id: string) => parts.some(part => part.id === id);
     switch (type) {
     case '4bar': return { steps: fourBarSteps(build, targets, adds), drive: 'the input beam' };
-    case 'gear': return { steps: gearTrainSteps(build, targets, adds, has), drive: 'the drive gear' };
-    case 'gear_linkage': return { steps: gearCrankSteps(build, targets, adds, has('crank-1')), drive: 'the drive gear' };
+    case 'gear': return { steps: gearTrainSteps(build, targets, adds, parts), drive: 'the drive gear' };
+    case 'gear_linkage': return { steps: gearCrankSteps(build, targets, adds, parts), drive: 'the drive gear' };
     default: return kitUnhandled(type, 'kit mechanism type');
     }
 };

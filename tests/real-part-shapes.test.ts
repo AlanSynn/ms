@@ -95,12 +95,12 @@ for (const [teeth, { reachMm, holes }] of Object.entries(LEGO_GEARS)) {
   near(reachOf(gear.outlineMm) * inLego, reachMm, 0.1, `${gear.name}: its teeth`);
   assert.deepEqual(places(legoPoints(gear.holesMm)), places([{ x: 0, y: 0 }, ...holes]), `${gear.name}: its round holes`);
 }
-// The thin liftarms have axle holes at both ends, so a pin goes between them, and the name says how long the crank is.
-for (const [awayHoles, holes, name] of [[1, 3, 'Liftarm Thin 1×3 - Axle Holes (6632)'], [2, 5, 'Liftarm Thin 1×5 - Axle Holes (11478)']] as const) {
+// The short crank has an axle hole and a round one. The thin ones have an axle hole at both ends, so a pin goes between them.
+for (const [awayHoles, holes, name] of [[1, 2, 'Liftarm 1×2 - Axle Hole (60483)'], [2, 4, 'Liftarm Thin 1×4 - Axle Holes (32449)']] as const) {
   const crank = partOf('crank-2', trainOf(40, awayHoles, lego), lego);
   assert.deepEqual([crank.name, crank.holesMm.length], [name, holes]);
   // A file from an earlier version names the longer one for every crank.
-  assert.deepEqual(kitCrank({ ...LEGO_TECHNIC, names: { ...LEGO_TECHNIC.names, crank: 'Liftarm Thin 1×5 - Axle Holes (11478)' } }, awayHoles), { holes, name });
+  assert.equal(kitCrank({ ...LEGO_TECHNIC, names: { ...LEGO_TECHNIC.names, crank: 'Liftarm Thin 1×5 - Axle Holes (11478)' } }, awayHoles)?.name, name);
 }
 assert.deepEqual([kitCrank(LEGO_TECHNIC, 1.414), kitCrank(LEGO_TECHNIC, 4), kitCrank(DAZZLINKS_BEAMS, 1)], [undefined, undefined, undefined]);
 assert.deepEqual(kitCrank({ ...LEGO_TECHNIC, names: undefined }, 1), { holes: 3, name: 'Crank beam' }, 'a kit whose own strips lock on an axle');

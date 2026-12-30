@@ -77,7 +77,7 @@ for (const [kitName, change] of Object.entries(KITS)) {
       near(size.y, linkWidthMm(kit), `${what}: ${strip.id} is as wide as a strip`);
       near(size.x, xs.at(-1)! - xs[0] + linkWidthMm(kit), `${what}: ${strip.id} is round at its end holes`);
       xs.slice(1).forEach((x, index) => near(x - xs[index], kit.gridPitchMm, `${what}: the holes of ${strip.id} are one space apart`));
-      if (kit.buildKit?.holes.made === 'ready') assert(kit.buildKit.holes.strips.includes(xs.length), `${what}: ${strip.id} is a strip of the kit`);
+      if (kit.buildKit?.holes.made === 'ready' && !strip.on[0].startsWith('G')) assert(kit.buildKit.holes.strips.includes(xs.length), `${what}: ${strip.id} is a strip of the kit`);
     }
     const radii = gearTrainPitchRadii(mechanism);
     of('gear').forEach((gear, index) => {

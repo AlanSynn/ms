@@ -83,23 +83,31 @@ export const kitGearTeethForRadius = (kit: KitDefinition, radiusHoles: number) =
 export const KIT_CRANK_RADIUS_HOLES = 1;
 
 /**
- * Strips that lock on an axle with the hole at either end and hold a pin only between their ends, by how many holes they have.
- * A kit names one of them, because an earlier version opens no file whose kit has a field that it does not know.
+ * LEGO's strips that lock on an axle with their first hole, and how many holes away from it they can hold a pin: the thin ones
+ * have an axle hole at the other end too. And its axles, by how many holes long they are. A kit names one strip and one axle,
+ * because an earlier version opens no file whose kit has a field that it does not know.
  */
-export const AXLE_HOLE_STRIPS: Readonly<Record<number, string>> = {
-    3: 'Liftarm Thin 1×3 - Axle Holes (6632)',
-    5: 'Liftarm Thin 1×5 - Axle Holes (11478)'
-};
+export const LEGO_CRANKS = [
+    { holes: 2, reachHoles: 1, name: 'Liftarm 1×2 - Axle Hole (60483)' },
+    { holes: 4, reachHoles: 2, name: 'Liftarm Thin 1×4 - Axle Holes (32449)' },
+    { holes: 5, reachHoles: 3, name: 'Liftarm Thin 1×5 - Axle Holes (11478)' }
+] as const;
+export const LEGO_AXLES = [{ holes: 4, name: 'Axle 4L (3705)' }, { holes: 5, name: 'Axle 5L (32073)' }] as const;
 
 /** The shortest strip of a kit that locks on an axle and holds a pin so many holes from it, if the kit has one. */
 export const kitCrank = (kit: KitDefinition, radiusHoles: number): { holes: number; name: string } | undefined => {
     const spaces = Math.round(radiusHoles);
     if (!kit.fixedOnAxle || Math.abs(radiusHoles - spaces) > GEAR_RADIUS_TOLERANCE_HOLES) return undefined;
     const name = kit.names?.crank ?? 'Crank beam';
-    const strips = Object.entries(AXLE_HOLE_STRIPS).map(([holes, strip]) => ({ holes: Number(holes), name: strip }));
-    if (strips.some(strip => strip.name === name)) return strips.find(({ holes }) => holes >= spaces + 2);
+    if (LEGO_CRANKS.some(crank => crank.name === name)) return LEGO_CRANKS.find(({ reachHoles }) => reachHoles >= spaces);
     const holes = kitStripForHoles(kit, spaces + 1);
     return holes ? { holes, name } : undefined;
+};
+
+/** What a kit calls the axle that is as long as the parts on it are thick. */
+export const kitAxleName = (kit: KitDefinition, holes: number) => {
+    const name = kit.names?.axle ?? 'Axle';
+    return LEGO_AXLES.some(axle => axle.name === name) ? LEGO_AXLES.find(axle => axle.holes >= holes)?.name ?? name : name;
 };
 
 /** Can this kit hold a pin on a turning gear: in a strip locked on the axle, or in a face hole at that radius. */

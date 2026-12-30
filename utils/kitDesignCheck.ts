@@ -49,6 +49,7 @@ export const kitPrintedGearSizeFix = (teeth: number) => `Fix: a printed ${teeth}
 export const kitPrintedGearHoleFix = (teeth: number, holeMm: number) => `Fix: a printed ${teeth}-tooth gear is too small for a ${holeMm} mm hole`;
 export const kitPrintedGearCrankFix = (teeth: number) => `Fix: no crank hole in a printed ${teeth}-tooth gear`;
 export const kitOutputHoleFix = 'Fix: choose another output hole';
+export const kitCranksFix = 'Fix: use larger gears';
 export const kitPinFix = (parts: number, max: number) => `Fix: ${parts} parts on one pin; pins hold ${max}`;
 export const kitBoardSizeFix = (cells: number) => `Fix: the board must be ${cells} × ${cells} holes`;
 export const kitUnavailableFix = (type: MechanismType, kit: Pick<KitDefinition, 'name'>) =>
@@ -179,6 +180,7 @@ export const checkDesign = (mechanism: MechanismConfig, physicalKit: KitSettings
     if (longestLink > needsHoles) blockers.push(kitStripFix(longestLink));
     if (type === '4bar' && sampleFeasibleRange(mechanism, physicalKit).stripsTouch) blockers.push(stripsTouchFix);
     blockers.push(...gearFixes(type, built, parts, physicalKit));
+    if (pins.some(({ hit }) => hit)) blockers.push(kitCranksFix);
     // An axle holds what locks on it, however many parts a pin of the kit holds.
     pins.forEach(({ on, layers }) => { if (!on[0].startsWith('G') && layers! > kit.joint.partsPerPin) blockers.push(kitPinFix(layers!, kit.joint.partsPerPin)); });
     return { type, parts, fixed, frame, support: blockers.length ? 'none' : parts.some(({ printed }) => printed) ? 'hybrid' : 'kit', blockers: [...new Set(blockers)] };
