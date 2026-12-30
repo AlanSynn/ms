@@ -64,6 +64,15 @@ const farEnd = ({ pin, joint, past }: BoardLink) => ({ x: pin.x + (pin.x - joint
 export const boardLinkDistance = (input: BoardLink, output: BoardLink) =>
     segmentDistance(farEnd(input), input.joint, farEnd(output), output.joint);
 
+/** A four-bar by its lengths, in spaces between holes. */
+export type FourBarLinkage = { ground: number; crank: number; coupler: number; rocker: number };
+
+/** The input link goes all the way round and never lines up with the others, where a linkage could flip or stick. */
+export const turnsAllTheWay = ({ ground, crank, coupler, rocker }: FourBarLinkage) => {
+    const longest = Math.max(ground, coupler, rocker);
+    return crank < Math.min(ground, coupler, rocker) && crank + 2 * longest < ground + coupler + rocker;
+};
+
 type LinkSettings = Pick<PhysicalKitSettings, 'gridPitchMm' | 'buildKit' | 'stripWidthMm'>;
 
 /** Whether the input link of a four-bar runs into the output link where the solver puts them. */
