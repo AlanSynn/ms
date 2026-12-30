@@ -167,7 +167,7 @@ assert(read('workers/class/cloudflare.config.ts').includes(`bindings.text('${GOO
 assert(read('workers/class/google.ts').includes('https://accounts.google.com/'), 'sign-in goes to accounts.google.com');
 assert(read('workers/class/google.ts').includes("'openid email profile'"), 'sign-in asks for the scopes the page names');
 assert(read('class/TodaySection.tsx').includes('https://classroom.google.com/share'), 'the share link goes to classroom.google.com');
-assert(read('deploy/cloudflare/builds.json').includes(`https://${FEEDBACK_HOST}/`), 'Feedback goes to that host');
+assert(read('scripts/build-class-site.mjs').includes(`https://${FEEDBACK_HOST}/`), 'Feedback goes to that host');
 assert(read('utils/classroomContent.ts').includes(`https://${VIDEO_HOST}/embed/`), 'Watch video plays from that host');
 for (const [name, file] of [['mc_group', 'sessions.ts'], ['mc_teacher', 'sessions.ts'], ['mc_oauth', 'google.ts']]) {
   assert(read(`workers/class/${file}`).includes(`'${name}'`) && pages.schools.includes(name), `the page for schools names the ${name} cookie`);
