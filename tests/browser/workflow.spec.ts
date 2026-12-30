@@ -1598,7 +1598,7 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await expect(blueprintPreview).toContainText('12 x 12 in / 100% physical model');
   await expect(page.getByTestId('blueprint-detail-preview')).toContainText('Build spot');
   await expect(page.getByTestId('blueprint-control-panel').getByRole('heading', { name: 'Build outputs', exact: true })).toBeVisible();
-  await expect(page.getByTestId('blueprint-detail-preview')).toContainText(/OK|Fix:/);
+  await expect(page.getByTestId('blueprint-control-panel')).toContainText(/Ready\.|Fix:/);
   await expect(page.getByTestId('blueprint-sensemaking-label')).toContainText('Crank turns');
   await expect(page.getByTestId('blueprint-sensemaking-label')).toHaveAttribute('data-sensemaking-evidence', 'driver crank turns and rocker swings');
   await expect(page.getByTestId('stage-canvas-pane').getByTestId('assembly-guide-web-preview')).toHaveCount(0);

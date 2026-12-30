@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 import type { MechanismConfig } from '../../types';
 import { SCENE_PX_PER_MM } from '../../utils/coordinates';
 import { FABRICATION_GEAR_SPECS } from '../../utils/fabricationContract';
-import { LEGO_TECHNIC } from '../../utils/kitCatalog';
+import { LEGO_TECHNIC, MOTIONCRAFT_KIT_ID } from '../../utils/kitCatalog';
 import { mechanismParts } from '../../utils/mechanismParts';
 import { ENABLED_MECHANISM_TYPES } from '../../utils/mechanismTemplates';
 import { createDefaultMechanism } from '../../utils/project';
@@ -38,6 +38,21 @@ for (const kit of [undefined, LEGO_TECHNIC]) {
     }
   });
 }
+
+test('Foundry and Design show the parts of the kit that is chosen, each time that it changes', async ({ page }, testInfo) => {
+  test.skip(!KIT_PILOT, 'kits are off in this build (VITE_KIT_PILOT=0)');
+  const project = createFabricationReadyFourBarProject();
+  const { mechanisms: [mechanism], settings: { physicalKit } } = project;
+  await openProjectFile(page, testInfo, 'four-bar', project);
+  for (const buildKit of [LEGO_TECHNIC, undefined, LEGO_TECHNIC]) {
+    await page.getByTestId('workflow-stage-options').click();
+    await page.getByLabel('Build with').selectOption(buildKit?.id ?? MOTIONCRAFT_KIT_ID);
+    for (const step of ['foundry', 'design'] as const) {
+      await page.getByTestId(`workflow-stage-${step}`).click();
+      await expectPartsOf(page.getByTestId(VIEWS[step]).getByTestId('foundry-camera-rig'), mechanism, buildKit ? { ...physicalKit, buildKit } : physicalKit, `${step} shows the parts of ${buildKit?.name ?? 'the MotionCraft kit'}`);
+    }
+  }
+});
 
 test('Foundry shows the parts of the mechanism, the links and the gears that are chosen in its menus', async ({ page }, testInfo) => {
   const project = createFabricationReadyFourBarProject();

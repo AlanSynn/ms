@@ -90,12 +90,10 @@ export const BlueprintDetailPanel = ({
                 : `${sheet} x ${sheet} in / 100% scale / ${pivotLetters(selectedBuildMechanism.geometry).length} pivots`}
             </div>
           )}
-          {selectedRecipe.warnings.length ? (
+          {selectedRecipe.warnings.length > 0 && (
             <div className="warning mt-3">
               Fix: {selectedRecipe.warnings.join("; ")}
             </div>
-          ) : (
-            <div className="ok mt-3">OK</div>
           )}
         </article>
       ) : (

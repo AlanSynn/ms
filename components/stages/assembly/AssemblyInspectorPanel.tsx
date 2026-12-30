@@ -193,12 +193,10 @@ export const AssemblyInspectorPanel = ({
               </div>
             </details>
           )}
-          {selectedRecipe.warnings.length ? (
+          {selectedRecipe.warnings.length > 0 && (
             <div className="warning mt-3">
               Fix: {selectedRecipe.warnings.join("; ")}
             </div>
-          ) : (
-            <div className="ok mt-3">OK</div>
           )}
           {currentStep && (
             <div
