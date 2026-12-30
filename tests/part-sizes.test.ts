@@ -5,16 +5,22 @@ import * as THREE from 'three';
 
 import { FoundryThreeObjectPool } from '../components/stages/foundry/foundryThreeObjectPool';
 import { disposeFoundryThreeObject, foundryStackHeights, renderFoundryParts, threeUnitsPerMm } from '../components/stages/foundry/foundryThreeParts';
+import { MechanismParametricEditor } from '../components/stages/mechanism/MechanismParametricEditor';
+import { MechanismStack } from '../components/stages/mechanism/MechanismStack';
 import { MechanismDrawing } from '../components/ui/MechanismDrawing';
 import type { MechanismConfig, PhysicalKitSettings, Point } from '../types';
+import { buildPlanPartLines, createBuildPlanV1 } from '../utils/buildPlan';
 import { defaultPhysicalKit, SCENE_PX_PER_MM } from '../utils/coordinates';
+import { createFabricationRecipe } from '../utils/fabricationRecipes';
 import { gearTrainPitchRadii } from '../utils/kinematics';
 import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
 import type { KitDefinition } from '../utils/kitDefinition';
 import { linkWidthMm } from '../utils/kitStrips';
-import { mechanismParts, PART_COLORS, partPathD, placeParts, type MechanismPart, type PartPlace } from '../utils/mechanismParts';
+import { mechanismParts, partLines, PART_COLORS, partPathD, placeParts, type MechanismPart, type PartPlace } from '../utils/mechanismParts';
+import { getInspectorParametricModel } from '../utils/mechanismInspectorAnalysis';
 import { createMechanismFitContext, fitMechanismSimulationWithContext, type MechanismPreviewSimulation } from '../utils/mechanismPreview';
-import { createDefaultMechanism } from '../utils/project';
+import { ALL_MECHANISM_TYPES } from '../utils/mechanismTemplates';
+import { createDefaultMechanism, createLessonProject, createSampleProject, loadProjectSnapshot, serializeProject } from '../utils/project';
 
 // A mechanism has the same parts wherever it is shown: `mechanismParts` lists them, and this test holds every view, drawing,
 // file and list against that one list, with every way to have a kit.
@@ -179,5 +185,69 @@ for (const [kitName, change] of Object.entries(KITS)) {
     }
   }
 }
+
+// The names and counts. A recipe lists the parts of the mechanism, its steps add each of them once, and Foundry's Stack says
+// the same, whatever the mechanism moves and at which joint.
+const sample = createSampleProject();
+const counted = (lines: ReadonlyArray<readonly [string, number]>) => lines.reduce<Record<string, number>>((sum, [name, quantity]) => ({ ...sum, [name]: (sum[name] ?? 0) + quantity }), {});
+const moving = (mechanism: MechanismConfig, ...ports: string[]): MechanismConfig => ({
+  ...mechanism,
+  outputs: ports.map((portId, index) => ({ id: portId, portId, enabled: true, pathId: index ? `path-${index}` : Object.keys(sample.paths)[0], targetPartId: Object.keys(sample.parts)[index] })),
+});
+const [fourBar, gears, gearCrank] = (['4bar', 'gear', 'gear_linkage'] as const).map((type) => createDefaultMechanism(type, 'm'));
+const larger = (radius: number) => radius * 5 / 3;
+const CASES: Record<string, MechanismConfig> = {
+  'nothing moved': fourBar,
+  'moved at C': moving(fourBar, 'C'),
+  'moved at B and C': moving(fourBar, 'B', 'C'),
+  'moved in the middle of the coupler': moving({ ...fourBar, couplerPointDist: fourBar.couplerLength / 2, couplerPointAngle: 0 }, 'E'),
+  'links with spare holes': moving({ ...fourBar, crankLength: 120, couplerLength: 280, rockerLength: 200 }, 'C'),
+  'gears moving at B and C': moving(gears, 'B', 'C'),
+  'gears with an idler': moving({ ...gears, gearTrainRadii: [gears.crankLength, larger(gears.crankLength), gears.rockerLength] }, 'C'),
+  'gear crank': moving(gearCrank, 'R'),
+  'gear crank moving at a gear': moving(gearCrank, 'B', 'R'),
+  ...Object.fromEntries(ALL_MECHANISM_TYPES.filter((type) => !['4bar', 'gear', 'gear_linkage'].includes(type)).map((type) => [type, moving(createDefaultMechanism(type, 'm'), 'C')])),
+};
+for (const [kitName, change] of Object.entries(KITS)) for (const [name, mechanism] of Object.entries(CASES)) {
+  const kit = { ...defaultPhysicalKit(), ...change };
+  if (kit.gridPitchMm !== 20) continue;
+  const what = `${name}, ${kitName}`;
+  const parts = mechanismParts(mechanism, kit);
+  const { requiredParts, assemblySteps } = createFabricationRecipe({ ...sample, mechanisms: [mechanism], settings: { ...sample.settings, physicalKit: kit } }, mechanism);
+  const listed = counted(requiredParts.map(({ name: part, quantity }) => [part, quantity]));
+  assert.deepEqual(listed, counted(parts.flatMap((part) => [part.name, ...(part.extras ?? [])]).map((part) => [part, 1])), `${what}: the recipe lists every part`);
+  assert.equal(new Set(requiredParts.map(({ name: part }) => part)).size, requiredParts.length, `${what}: one line for one name`);
+
+  // A step of a mechanism that only older files have says "with a spacer" also while a kit is chosen, which cannot build it.
+  if (kit.buildKit && !['4bar', 'gear', 'gear_linkage'].includes(mechanism.type)) continue;
+  const items = assemblySteps.flatMap(({ action, stack = [] }) => stack.map((item) => ({ ...item, action })));
+  const added = [...new Map(items.filter(({ partId }) => partId).map((item) => [item.partId, item.label])).values(), ...items.filter(({ role }) => role === 'small-part').map(({ label }) => label)];
+  assert.deepEqual(counted(added.map((part) => [part, 1])), listed, `${what}: the steps add what the list has`);
+  const ids = items.filter(({ partId, action }) => partId && action !== 'test-motion').map(({ partId }) => partId);
+  assert.equal(new Set(ids).size, ids.length, `${what}: each part is added in one step`);
+
+  const stack = [...renderToStaticMarkup(createElement(MechanismStack, { mechanism, physicalKit: kit })).matchAll(/<dt>([^<]*)<\/dt><dd>([^<]*)<\/dd>/g)];
+  assert.deepEqual(counted(stack.map(([, label, part]) => [part, label.endsWith('×') ? parseInt(label, 10) : 1])), listed, `${what}: Foundry's Stack has what the list has`);
+}
+
+// A pin holds everything on its hole, also what the mechanism moves. The character's joints need fasteners too.
+const lines = (mechanism: MechanismConfig) => partLines(mechanismParts(mechanism, defaultPhysicalKit())).map(({ name, quantity }) => `${quantity} ${name}`).slice(-2);
+assert.deepEqual([lines(CASES['moved at C']), lines(CASES['moved in the middle of the coupler'])], [['5 10 mm spacer', '4 Paper fastener'], ['5 10 mm spacer', '5 Paper fastener']]);
+const wavingArm = createLessonProject('waving-arm');
+assert.deepEqual(counted(buildPlanPartLines(createBuildPlanV1(wavingArm)).map(({ name, quantity }) => [name, quantity])),
+  { '3-hole link': 1, '5-hole link': 1, '9-hole link': 1, '10 mm spacer': 5, 'Paper fastener': 19 }, 'Waving arm: everything that somebody cuts and gathers');
+
+// A list that an older version saved with a mechanism is not read any more.
+const older = { ...wavingArm, mechanisms: wavingArm.mechanisms.map((mechanism) => ({ ...mechanism, fabricationMetadata: { ...mechanism.fabricationMetadata, requiredParts: [{ name: 'S10 spacer', quantity: 9 }] } })) };
+const [reopened] = loadProjectSnapshot(JSON.parse(serializeProject(older))).mechanisms;
+assert.equal(reopened.fabricationMetadata?.requiredParts, undefined);
+
+// The menus offer what can be made, and say its millimetres.
+const gearMenu = (mechanism: MechanismConfig, change: Partial<PhysicalKitSettings>) => getInspectorParametricModel(mechanism, { ...defaultPhysicalKit(), ...change }).gearControls.at(-1)!.options.map(({ teeth }) => teeth);
+assert.deepEqual([gearMenu(gears, {}), gearMenu(gears, KITS.LEGO), gearMenu(gearCrank, {}), gearMenu(gearCrank, KITS.LEGO)], [[8, 24, 40, 56], [8, 24, 40], [24, 40, 56], [24, 40]]);
+const outputHoles = (change: Partial<PhysicalKitSettings>) => [...renderToStaticMarkup(createElement(MechanismParametricEditor, {
+  mechanism: { ...gears, rockerLength: larger(gears.rockerLength), gearTrainRadii: [gears.crankLength, larger(gears.rockerLength)] }, physicalKit: { ...defaultPhysicalKit(), ...change }, onChange: () => {},
+})).matchAll(/>(\d+) mm from center</g)].map(([, millimetres]) => Number(millimetres));
+assert.deepEqual([outputHoles({}), outputHoles(KITS.LEGO)], [[20, 28, 40], [8, 11, 16]]);
 
 console.log('part sizes ok');

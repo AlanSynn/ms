@@ -27,6 +27,9 @@ export const KIT_STRIP_WIDTH = 0.9;
 export const linkWidthMm = ({ gridPitchMm, buildKit, stripWidthMm }: Pick<PhysicalKitSettings, 'gridPitchMm' | 'buildKit' | 'stripWidthMm'>) =>
     buildKit ? (stripWidthMm ? stripWidthMm / buildKit.holes.pitchMm : KIT_STRIP_WIDTH) * gridPitchMm : FABRICATION_LINKAGE_WIDTH_MM;
 
+/** How large the build is, compared to the design: a kit has its own hole spacing. */
+export const kitScale = ({ gridPitchMm, buildKit }: Pick<PhysicalKitSettings, 'gridPitchMm' | 'buildKit'>) => buildKit ? buildKit.holes.pitchMm / gridPitchMm : 1;
+
 export const kitStripName = (kit: KitDefinition, holes: number) => kit.names?.strip?.[String(holes)] ?? `${holes}-hole beam`;
 export const kitGearName = (kit: KitDefinition, teeth: number) => kit.names?.gear?.[String(teeth)] ?? `${teeth}-tooth gear`;
 /** What a joint of each kind is called when the kit names no part for it. */

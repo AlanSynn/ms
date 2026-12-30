@@ -12,15 +12,14 @@ import {
 } from "./fabricationContract";
 import {
   fabricationLinkageSpacesForSceneLength,
-  fabricationLinkageSpecForSceneLength,
   fabricationPinnedLink,
-  fabricationStackSummary,
   linkHoleCount,
-  readableFabricationStackSummary,
 } from "./fabricationStackModel";
 import { sampleFeasibleRange } from "./fabricationReadiness";
 import { SCENE_PX_PER_MM } from "./coordinates";
 import { gearTrainPitchRadii } from "./kinematics";
+import { kitCanPrintGear } from "./kitPrintedGears";
+import { kitGearMatches, kitGearTeethForRadius } from "./kitStrips";
 import { holdsPartOnCoupler, mechanismOutputBindings } from "./mechanismBindings";
 import { mechanismBindingWarnings } from "./motion";
 
@@ -103,68 +102,60 @@ export const getInspectorBindingWarnings = (project: ProjectState) => {
   return value;
 };
 
-export type InspectorStackSummary = Readonly<{
-  raw: string;
-  readable: string;
-}>;
-
-const stackCache = new BoundedInspectorCache<InspectorStackSummary>();
-
-export const getInspectorStackSummary = (
-  mechanism: MechanismConfig,
-): InspectorStackSummary => {
-  const key = inspectorRevisionKey(mechanism);
-  const cached = stackCache.get(key);
-  if (cached) return cached;
-  const value = Object.freeze({
-    raw: fabricationStackSummary(mechanism),
-    readable: readableFabricationStackSummary(mechanism),
-  });
-  stackCache.set(key, value);
-  return value;
-};
+type GearOption = Readonly<{ key: string; teeth: number }>;
 
 export type InspectorGearControl = Readonly<{
   index: number;
   label: string;
   selected: string;
-  options: readonly (typeof FABRICATION_GEAR_SPECS)[number][];
+  options: readonly GearOption[];
 }>;
+
+type LinkOptions = ReadonlyArray<{ spaces: number; label: string }>;
 
 export type InspectorLinkageControl = Readonly<{
   key: "crankLength" | "couplerLength" | "rockerLength";
   label: string;
   /** How many spaces lie between the link's two pins. */
   value: number;
-  options: ReadonlyArray<{ spaces: number; label: string }>;
+  options: LinkOptions;
 }>;
 
 export type InspectorParametricModel = Readonly<{
   radii: readonly number[];
   renderGearControls: boolean;
   renderLinkageControls: boolean;
-  endpointGearOptions: readonly (typeof FABRICATION_GEAR_SPECS)[number][];
   gearControls: readonly InspectorGearControl[];
+  /** The smallest gear that can go between two others. */
+  newIdlerGear?: GearOption;
   /** How far from its center the output gear of a gear train has holes; empty for one without holes. */
   outputHolesMm: readonly number[];
   linkageControls: readonly InspectorLinkageControl[];
   /** The holes of a four-bar's coupler that can hold its part, by the spaces between them and joint B. */
-  couplerHoles: ReadonlyArray<{ spaces: number; label: string }>;
+  couplerHoles: LinkOptions;
   pairedLinkValue: number;
-  pairedLinkOptions: typeof FABRICATION_LINKAGE_SPECS;
+  pairedLinkOptions: LinkOptions;
 }>;
 
-const gearSceneRadiusForKey = (key: string) =>
-  (
-    FABRICATION_GEAR_SPECS.find((spec) => spec.key === key) ??
-    FABRICATION_GEAR_SPECS[1]
-  ).pitchRadiusMm * SCENE_PX_PER_MM;
-
-const linkageCellsForSceneLength = (length: number) =>
-  fabricationLinkageSpecForSceneLength(length).cells;
+/** The gears that MotionCraft prints, or those that the kit has or that are printed for it. The one in use is always there. */
+const gearOptions = (
+  { buildKit, gridPitchMm }: PhysicalKitSettings,
+  current?: string,
+  needsHoles = false,
+): GearOption[] => {
+  const kitHasGears = buildKit && kitGearMatches(buildKit).some(({ designKey }) => designKey);
+  return FABRICATION_GEAR_SPECS.flatMap(({ key, teeth, pitchRadiusMm, attachmentHoleCentersMm }) => {
+    const radiusHoles = pitchRadiusMm / gridPitchMm;
+    const madeWith = kitHasGears
+      ? kitGearTeethForRadius(buildKit, radiusHoles)
+      : !buildKit || kitCanPrintGear(buildKit, teeth, radiusHoles) ? teeth : undefined;
+    const offered = madeWith && (!needsHoles || attachmentHoleCentersMm.length);
+    return offered || key === current ? [{ key, teeth: madeWith ?? teeth }] : [];
+  });
+};
 
 /** The links that a kit has, or that MotionCraft prints, by the distance between their two pins. */
-const linkOptions = ({ buildKit }: Pick<PhysicalKitSettings, "buildKit">, current: number) =>
+const linkOptions = ({ buildKit }: Pick<PhysicalKitSettings, "buildKit">, current: number): LinkOptions =>
   Array.from({ length: FABRICATION_LONGEST_LINKAGE_CELLS }, (_, index) => index + 1).flatMap((spaces) => {
     const holes = linkHoleCount(spaces, buildKit) ?? (spaces === current ? spaces + 1 : 0);
     const spare = holes - spaces - 1;
@@ -210,19 +201,12 @@ export const getInspectorParametricModel = (
     (mechanism.type === "gear" || mechanism.type === "gear_linkage");
   const renderLinkageControls =
     mechanism.type === "4bar" || mechanism.type === "gear_linkage";
-  const endpointGearOptions =
-    mechanism.type === "gear_linkage"
-      ? FABRICATION_GEAR_SPECS.filter(
-          (spec) => spec.attachmentHoleCentersMm.length > 0,
-        )
-      : FABRICATION_GEAR_SPECS;
   const gearControls = renderGearControls
     ? radii.map((radius, index) => {
         const isOutput = index === radii.length - 1;
-        const options =
-          mechanism.type === "gear_linkage" && (index === 0 || isOutput)
-            ? endpointGearOptions
-            : FABRICATION_GEAR_SPECS;
+        const selected = fabricationGearSpecForPitchRadius(
+          Math.abs(radius) / SCENE_PX_PER_MM,
+        ).key;
         return {
           index,
           label:
@@ -231,10 +215,9 @@ export const getInspectorParametricModel = (
               : isOutput
                 ? "Output gear size"
                 : `Idler gear ${index} size`,
-          selected: fabricationGearSpecForPitchRadius(
-            Math.abs(radius) / SCENE_PX_PER_MM,
-          ).key,
-          options,
+          selected,
+          // The links of a gear crank are pinned to its first and its last gear.
+          options: gearOptions(physicalKit, selected, mechanism.type === "gear_linkage" && (index === 0 || isOutput)),
         };
       })
     : [];
@@ -257,17 +240,20 @@ export const getInspectorParametricModel = (
     mechanism.type === "gear"
       ? fabricationGearHoleDistancesMm(fabricationGearSpecForPitchRadius(Math.abs(radii.at(-1) ?? 0) / SCENE_PX_PER_MM))
       : [];
+  const pairedLinkValue = fabricationLinkageSpacesForSceneLength(mechanism.couplerLength, physicalKit.gridPitchMm);
   const model = Object.freeze({
     radii,
     renderGearControls,
     renderLinkageControls,
-    endpointGearOptions,
     gearControls,
+    newIdlerGear: gearOptions(physicalKit)[0],
     outputHolesMm,
     linkageControls,
     couplerHoles: mechanism.type === "4bar" ? couplerHoles(mechanism, physicalKit) : [],
-    pairedLinkValue: linkageCellsForSceneLength(mechanism.couplerLength),
-    pairedLinkOptions: FABRICATION_LINKAGE_SPECS,
+    pairedLinkValue,
+    // Both links are held at their end holes, so they are as long as a link that MotionCraft prints.
+    pairedLinkOptions: linkOptions(physicalKit, pairedLinkValue)
+      .filter(({ spaces }) => spaces === pairedLinkValue || FABRICATION_LINKAGE_SPECS.some(({ cells }) => cells === spaces)),
   });
   parametricCache.set(key, model);
   return model;
@@ -276,13 +262,11 @@ export const getInspectorParametricModel = (
 export const clearInspectorAnalysisCaches = () => {
   rangeCache.clear();
   bindingCache.clear();
-  stackCache.clear();
   parametricCache.clear();
 };
 
 export const inspectorAnalysisCacheSizes = () => ({
   ranges: rangeCache.size,
   bindings: bindingCache.size,
-  stacks: stackCache.size,
   parametric: parametricCache.size,
 });

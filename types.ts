@@ -116,6 +116,7 @@ export interface MechanismConfig {
         gridPitchMm?: number;
         sceneAnchor?: Point;
         targetPathId?: string;
+        /** Only older files have this list. The parts come from `mechanismParts`. */
         requiredParts?: FabricationPartRequirement[];
         warnings?: string[];
         pathFit?: MechanismPathFitMetadata;
@@ -304,14 +305,12 @@ export interface ProcessingStatus {
     error?: string;
 }
 
+/** One line of a parts list. */
 export interface FabricationPartRequirement {
     name: string;
     quantity: number;
-    label?: string;
-    count?: number;
-    part?: string;
-    category?: string;
-    key?: string;
+    /** The ids of these parts in `mechanismParts`. A small part that comes with another one has none. */
+    partIds?: string[];
 }
 
 export interface AssemblyStepStackItem {
@@ -351,7 +350,6 @@ export interface FabricationRecipe {
     offsetFromBoardMm: Point;
     camProfileSamples?: number[];
     requiredParts: FabricationPartRequirement[];
-    steps: string[];
     assemblySteps: Array<{
         index: number;
         label: string;
@@ -377,7 +375,6 @@ export interface FabricationPackage {
     projectName: string;
     sceneSnapshot: Pick<ProjectState, 'metadata' | 'parts' | 'partOrder' | 'sceneObjects' | 'sceneObjectOrder' | 'skeleton' | 'paths' | 'mechanisms' | 'settings'>;
     recipes: FabricationRecipe[];
-    cutList: Array<{ name: string; quantity: number }>;
     warnings: string[];
     validationIssues: FabricationIssue[];
     svg: string;
@@ -385,7 +382,6 @@ export interface FabricationPackage {
     customPartsSvg: string;
     customPartsPdf: string;
     customPartsStl: string;
-    assemblyGuideHtml: string;
     assemblyGuidePdf: string;
     blueprintPdf?: string;
     buildPacketPdf?: string;

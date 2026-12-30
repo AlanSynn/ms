@@ -254,51 +254,6 @@ export const fabricationRingGearSpecForPitchRadius = (pitchRadiusMm = 70, pitchM
 
 export const FABRICATION_RING_GEAR_SPEC = fabricationRingGearSpecForPitchRadius();
 
-export const fabricationPartDisplayLabel = (label: string) => {
-    const holeLinkLabel = (_match: string, cellsText: string) => `${Number(cellsText) + 1}-hole link`;
-    const roleHoleLinkLabel = (_match: string, role: string, cellsText: string) => `${role} ${Number(cellsText) + 1}-hole link`;
-    const carrierHoleLinkLabel = (_match: string, cellsText: string) => `Carrier ${Number(cellsText) + 1}-hole link`;
-    const withoutLinkageCodes = label
-        .replace(/\b(Input|Coupler|Output|Drive) L(\d+) linkage\b/g, roleHoleLinkLabel)
-        .replace(/\bL(\d+) carrier linkage\b/g, carrierHoleLinkLabel)
-        .replace(/\bL(\d+) linkage\b/g, holeLinkLabel)
-        .replace(/\bL(\d+)\b/g, holeLinkLabel);
-    const replacements: Array<[RegExp, string]> = [
-        [/Drive G1 \/ 1-space gear/g, 'Drive gear with 8 teeth'],
-        [/Drive G3 \/ 3-space gear/g, 'Drive gear with 24 teeth'],
-        [/Drive G5 \/ 5-space gear/g, 'Drive gear with 40 teeth'],
-        [/Drive G7 \/ 7-space gear/g, 'Drive gear with 56 teeth'],
-        [/Output G1 \/ 1-space gear/g, 'Output gear with 8 teeth'],
-        [/Output G3 \/ 3-space gear/g, 'Output gear with 24 teeth'],
-        [/Output G5 \/ 5-space gear/g, 'Output gear with 40 teeth'],
-        [/Output G7 \/ 7-space gear/g, 'Output gear with 56 teeth'],
-        [/Idler G1 \/ 1-space gear (\d+)/g, 'Idler gear $1 with 8 teeth'],
-        [/Idler G3 \/ 3-space gear (\d+)/g, 'Idler gear $1 with 24 teeth'],
-        [/Idler G5 \/ 5-space gear (\d+)/g, 'Idler gear $1 with 40 teeth'],
-        [/Idler G7 \/ 7-space gear (\d+)/g, 'Idler gear $1 with 56 teeth'],
-        [/G1 \/ 1-space gear/g, 'Gear with 8 teeth'],
-        [/G3 \/ 3-space gear/g, 'Gear with 24 teeth'],
-        [/G5 \/ 5-space gear/g, 'Gear with 40 teeth'],
-        [/G7 \/ 7-space gear/g, 'Gear with 56 teeth'],
-        [/R56 internal ring gear/g, 'Internal ring gear with 56 teeth'],
-        [/\bG1 sun gear\b/g, '8-tooth sun gear'],
-        [/\bG1 gear\b/g, '8-tooth gear'],
-        [/\bG3 gear\b/g, '24-tooth gear'],
-        [/\bG5 gear\b/g, '40-tooth gear'],
-        [/\bG7 gear\b/g, '56-tooth gear'],
-        [/\bone S10 spacer\b/g, 'one 10mm spacer washer'],
-        [/\bS10 spacers\b/g, '10mm spacer washers'],
-        [/\bS10 spacer\b/g, 'Spacer 10mm OD / 4mm hole'],
-        [/\bG1\b/g, '8-tooth gear'],
-        [/\bG3\b/g, '24-tooth gear'],
-        [/\bG5\b/g, '40-tooth gear'],
-        [/\bG7\b/g, '56-tooth gear'],
-        [/\bR56\b/g, '56-tooth ring gear'],
-        [/\bS10\b/g, '10mm spacer']
-    ];
-    return replacements.reduce((text, [pattern, replacement]) => text.replace(pattern, replacement), withoutLinkageCodes);
-};
-
 export const fabricationBoardCoordinateCallout = (
     label: string,
     board?: Partial<{ col: number; row: number; valid: boolean }>

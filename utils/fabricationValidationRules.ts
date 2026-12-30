@@ -2,14 +2,12 @@ import type { FabricationIssue, MechanismConfig, Point, ProjectState } from '../
 import { gearTrainCenters, gearTrainPitchCenterDistance, gearTrainResolvedCenterDistance, gearTrainPitchRadii } from './kinematics';
 import { boardToScene, SCENE_PX_PER_MM, sceneToBoardRaw, sceneBoundsForSheet } from './coordinates';
 import { fabricationGearOutputHole, fabricationGearSpecForPitchRadius } from './fabricationContract';
-import { referenceRecipeForType } from './mechanismReference';
+import { referenceRecipeForType, referenceSupportWarning } from './mechanismReference';
 import { mechanismBindingWarnings } from './motion';
 import { FIT_MOTION_FIRST, NOTHING_FITS } from './pathTargets';
 import { mechanismOutputBindings, mechanismWithOutputBindings, resolvedMechanismOutputBindings } from './mechanismBindings';
 import { offBoardFixedAssemblyCoordinatesForMechanism } from './boardHoleConstraints';
-import { planetaryRingPitchRadius } from './fabricationSizing';
 import { closePhysicalValue, closeToFabricationLinkage, fabricationPitchMmForMechanism, physicalTolerance, sampleFeasibleRange } from './fabricationReadiness';
-import { validateFabricationStack } from './fabricationRenderPlan';
 import { characterFabricationOutlineIssues, cuttableObjectHasOutline } from './fabricationOutlineIssues';
 import type { KitDefinition } from './kitDefinition';
 
@@ -24,7 +22,7 @@ export const kitOneMechanismFix = 'Fix: build one mechanism at a time';
 export const kitCheckPendingFix = 'Checking kit';
 
 export const validateMechanismPreviewReadiness = (mechanism: MechanismConfig): string[] => {
-    const errors = [...validateFabricationStack(mechanism)];
+    const errors = [referenceSupportWarning(mechanism.type)].filter((error): error is string => Boolean(error));
     const recipe = referenceRecipeForType(mechanism.type);
     if (!recipe.exportReady) errors.push(recipe.reason ?? 'not fabrication-ready.');
 
@@ -74,9 +72,7 @@ export const validateMechanismPreviewReadiness = (mechanism: MechanismConfig): s
     }
     if (mechanism.type === 'planetary_gear') {
         const expectedCarrier = Math.abs(mechanism.crankLength) + Math.abs(mechanism.rockerLength);
-        const expectedRing = Math.abs(mechanism.crankLength) + Math.abs(mechanism.rockerLength) * 2;
         if (!closePhysicalValue(Math.abs(mechanism.groundLength), expectedCarrier)) errors.push('planetary carrier radius must equal sun plus planet.');
-        if (!closePhysicalValue(planetaryRingPitchRadius(mechanism), expectedRing)) errors.push('planetary ring radius must equal sun plus two planet radii.');
     }
 
     const range = sampleFeasibleRange(mechanism);
@@ -141,11 +137,7 @@ export const mechanismBoardPlacementIssues = (
         }
     }
 
-    const offBoardHoles = offBoardFixedAssemblyCoordinatesForMechanism(
-        mechanism,
-        board.label,
-        kit.boardCells,
-    );
+    const offBoardHoles = offBoardFixedAssemblyCoordinatesForMechanism(mechanism, board.label, kit);
     if (offBoardHoles.length) {
         const coordinates = [...new Set(
             offBoardHoles.map((hole) => hole.coordinate),

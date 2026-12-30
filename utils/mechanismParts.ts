@@ -1,4 +1,4 @@
-import type { MechanismConfig, PhysicalKitSettings, Point } from '../types';
+import type { FabricationPartRequirement, MechanismConfig, PhysicalKitSettings, Point } from '../types';
 import { SCENE_PX_PER_MM } from './coordinates';
 import {
     FABRICATION_DEFAULT_GRID_PITCH_MM,
@@ -10,7 +10,7 @@ import {
     fabricationGearSpecForPitchRadius
 } from './fabricationContract';
 import { fabricationRingInnerGearOutlinePoints, gearToothOutline } from './fabricationProfiles';
-import { fabricationPinnedLink, STACK_COLORS } from './fabricationStackModel';
+import { fabricationPinnedLink } from './fabricationStackModel';
 import { gearTrainPitchRadii, gearTrainRotations, planetaryPlanetSpinRatio, sampledCamProfileScale } from './kinematics';
 import type { KitDefinition } from './kitDefinition';
 import { kitGearName, kitGearTeethForRadius, kitPinName, kitPrintsGears, kitStripForHoles, kitStripName, linkWidthMm } from './kitStrips';
@@ -58,18 +58,18 @@ export type MechanismPart = {
 
 /** A part has the same color in every view, list and step. */
 export const PART_COLORS: Record<MechanismPart['kind'], string> = {
-    strip: STACK_COLORS.linkage,
-    gear: STACK_COLORS.gear,
-    cam: STACK_COLORS.cam,
-    guide: STACK_COLORS.guide,
-    follower: STACK_COLORS.follower,
-    spacer: STACK_COLORS.spacer,
-    pin: STACK_COLORS.clip
+    strip: '#60a5fa',
+    gear: '#8b5cf6',
+    cam: '#f97316',
+    guide: '#10b981',
+    follower: '#f472b6',
+    spacer: '#f59e0b',
+    pin: '#334155'
 };
 
 /** The card that MotionCraft's own parts are cut from. Only the 3D view shows it. */
 const CARD_MM = 3;
-const CARD_PIN = 'Paper fastener';
+export const PAPER_FASTENER = 'Paper fastener';
 const CARD_SPACER = `${FABRICATION_SPACER_SPEC.outerDiameterMm} mm spacer`;
 /** How thick a strip is that somebody punches the holes into. Only the 3D view shows it. */
 const PUNCHED_STRIP_MM = 2;
@@ -120,8 +120,8 @@ type Stack = {
     board: readonly PartJoint[];
     rows: Row[];
     awayMm?: Partial<Record<PartJoint, number>>;
-    /** What a pin or a spacer is called when it is not the usual one, by its id. */
-    names?: Readonly<Record<string, string>>;
+    /** A pin or a spacer that is not the usual one, by its id. */
+    own?: Readonly<Record<string, Pick<MechanismPart, 'name' | 'extras'>>>;
 };
 
 /** The joint that holds what an output moves. The output C of a planetary gear is the end of its carrier, on the planet's axle. */
@@ -274,7 +274,7 @@ const olderRows = (
         return { id, kind: 'gear', label, name: `Gear with ${teeth} teeth`, on: [on], level: 0, teeth, ...gearShape(teeth, pitchRadiusMm, attachmentHoleCentersMm) };
     };
     /** A part that does not move is fastened to the board in all of its holes. */
-    const mounts = (holes: number) => Array.from({ length: holes }, () => [CARD_PIN, CARD_SPACER]).flat();
+    const mounts = (holes: number) => [PAPER_FASTENER, CARD_SPACER].flatMap(name => Array.from({ length: holes }, () => name));
     switch (mechanism.type) {
     case 'planetary_gear': {
         const ring = FABRICATION_RING_GEAR_SPEC;
@@ -299,11 +299,11 @@ const olderRows = (
         // Sizes of the printed modules (`fabrication/cam_modules`): the guide stands above the cam, and the rod slides in it.
         return {
             board: ['A'],
-            names: { 'pin-A': 'Axle peg', 'spacer-A-1': 'Cam spacer' },
+            own: { 'pin-A': { name: 'Axle peg', extras: ['Crank handle', 'Paper washer'] }, 'spacer-A-1': { name: 'Cam spacer' } },
             rows: [
                 {
                     id: 'cam', kind: 'cam', label: 'Cam', name: 'Swappable cam disk', on: ['A'], level: 0,
-                    extras: ['Crank handle', 'Paper washer', 'Paper washer', 'Paper washer', 'Cam lock disk'],
+                    extras: ['Paper washer', 'Paper washer', 'Cam lock disk'],
                     shape: shapeKey('cam', radiusMm, ...(mechanism.camProfileSamples ?? [])),
                     outlineMm: Array.from({ length: 72 }, (_, index) => {
                         const angle = index / 72 * Math.PI * 2;
@@ -347,7 +347,7 @@ const make = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings): Mec
     const { buildKit } = physicalKit;
     const sizes = sizesOf(physicalKit);
     const { thicknessMm, gapMm, holeMm, headMm } = sizes;
-    const { board, rows, awayMm, names } = rowsOf(mechanism, physicalKit, sizes);
+    const { board, rows, awayMm, own } = rowsOf(mechanism, physicalKit, sizes);
     const backOf = (level: number) => gapMm + level * (thicknessMm + gapMm);
     const parts = rows.map(({ level, also: _also, shape, ...row }): MechanismPart =>
         ({ ...row, holeMm, zMm: backOf(level), thicknessMm, shape: `${shape} ${shapeKey('', holeMm, thicknessMm)}` }));
@@ -381,17 +381,17 @@ const make = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings): Mec
             ...spacers.map((level, index): MechanismPart => {
                 const id = `spacer-${joint}-${index + 1}`;
                 return {
-                    id, kind: 'spacer', label: 'Spacer', name: names?.[id] ?? CARD_SPACER, on: [joint],
+                    id, kind: 'spacer', label: 'Spacer', name: CARD_SPACER, on: [joint],
                     ...washer, holesMm: [{ x: 0, y: 0 }], holeMm, zMm: backOf(level) - gapMm, thicknessMm: gapMm,
-                    shape: `${washer.shape} ${shapeKey('', holeMm, gapMm)}`
+                    shape: `${washer.shape} ${shapeKey('', holeMm, gapMm)}`, ...own?.[id]
                 };
             }),
             {
                 id: pin, kind: 'pin', label: isAxle ? 'Axle' : 'Pin', on: [joint], holds: through.map(({ id }) => id), awayMm: awayMm?.[joint],
-                name: names?.[pin] ?? (isAxle ? axle : buildKit ? kitPinName(buildKit, levels.length) : CARD_PIN),
+                name: isAxle ? axle : buildKit ? kitPinName(buildKit, levels.length) : PAPER_FASTENER,
                 // One on each side of the gear.
                 extras: isAxle && keeper ? [keeper, keeper] : undefined,
-                ...head, holeMm, zMm: back, thicknessMm: front - back, shape: `${head.shape} ${shapeKey('', holeMm)}`
+                ...head, holeMm, zMm: back, thicknessMm: front - back, shape: `${head.shape} ${shapeKey('', holeMm)}`, ...own?.[pin]
             }
         ];
     });
@@ -407,6 +407,25 @@ export const mechanismParts = (mechanism: MechanismConfig, physicalKit: Physical
     const parts = make(mechanism, physicalKit);
     made.set(mechanism, { physicalKit, parts });
     return parts;
+};
+
+/** The parts as a list has them: each name once, with its count. */
+export const partLines = (parts: readonly MechanismPart[]): FabricationPartRequirement[] => {
+    const lines = new Map<string, FabricationPartRequirement & { partIds: string[] }>();
+    const add = (name: string, ...ids: string[]) => {
+        const line = lines.get(name) ?? { name, quantity: 0, partIds: [] };
+        lines.set(name, { name, quantity: line.quantity + 1, partIds: [...line.partIds, ...ids] });
+    };
+    parts.forEach(({ name, id }) => add(name, id));
+    parts.forEach(({ extras = [] }) => extras.forEach(name => add(name)));
+    return [...lines.values()];
+};
+
+/** The links and gears from the board to the front: those of one layer lie side by side. Pins and spacers go through them. */
+export const partLayers = (parts: readonly MechanismPart[]): MechanismPart[][] => {
+    const layers = new Map<number, MechanismPart[]>();
+    parts.filter(({ kind }) => kind !== 'pin' && kind !== 'spacer').forEach(part => layers.set(part.zMm, [...(layers.get(part.zMm) ?? []), part]));
+    return [...layers].sort(([a], [b]) => a - b).map(([, layer]) => layer);
 };
 
 const pathData = new WeakMap<MechanismPart, string>();

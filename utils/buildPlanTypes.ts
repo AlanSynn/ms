@@ -40,8 +40,6 @@ export type BuildPlanPartV1 = {
     sourcePartId?: string;
     sourceSceneObjectId?: string;
     mechanismId?: string;
-    category?: string;
-    key?: string;
 };
 
 export type BuildPlanStackItemV1 = AssemblyStepStackItem & {
@@ -124,7 +122,6 @@ export type BuildPlanCharacterPinV1 = {
     board?: BuildPlanBoardPointV1;
     partIds: string[];
     partNames: string[];
-    stack: string[];
 };
 
 export type BuildPlanCharacterV1 = {

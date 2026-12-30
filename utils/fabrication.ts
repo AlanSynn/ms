@@ -1,7 +1,7 @@
 import type { FabricationPackage, ProjectState } from '../types';
 import { createBuildPlanV1, createCharacterBuildPlanV1, type BuildPlanLaneV1 } from './buildPlan';
-import { makeAssemblyGuideHtmlFromBuildPlan, makeAssemblyGuidePdfFromBuildPlan } from './fabricationAssemblyGuide';
-import { makeBlueprintPreviewSvg, makeBlueprintSvg } from './fabricationBlueprintSvg';
+import { makeAssemblyGuidePdfFromBuildPlan } from './fabricationAssemblyGuide';
+import { makeBlueprintSvg } from './fabricationBlueprintSvg';
 import { makeBlueprintPdfFromBuildPlan } from './fabricationBlueprintPdf';
 import { makeCharacterTemplatePdfFromBuildPlan, makeCustomPartsStl, makeCustomPartsSvg } from './fabricationCustomParts';
 import { createFabricationRecipe } from './fabricationRecipes';
@@ -23,7 +23,6 @@ import {
     fabricationBoardRowLabel,
     fabricationGearSpecForPitchRadius as sharedFabricationGearSpecForPitchRadius,
     fabricationLinkageSpecForCells as sharedFabricationLinkageSpecForCells,
-    fabricationPartDisplayLabel,
     type FabricationGearSpec,
     type FabricationLinkageSpec,
     type FabricationRingGearSpec,
@@ -40,8 +39,7 @@ export {
     FABRICATION_SPACER_SPEC,
     fabricationBoardColumnLabel,
     fabricationBoardCoordinateCallout,
-    fabricationBoardRowLabel,
-    fabricationPartDisplayLabel
+    fabricationBoardRowLabel
 };
 export type { FabricationGearSpec, FabricationLinkageSpec, FabricationRingGearSpec, FabricationSpacerSpec };
 
@@ -53,49 +51,15 @@ export {
     fabricationRingGearProfileForPitchRadius,
     fabricationRingInnerGearOutlinePoints
 } from './fabricationProfiles';
-export type { FabricationStackLayer, FabricationStackMechanism } from './fabricationStackModel';
-export {
-    STACK_COLORS,
-    fabricationBaseLayer,
-    fabricationLinkageSpecForSceneLength,
-    fabricationPinnedLink,
-    fabricationStackForMechanism,
-    fabricationStackSummary,
-    readableFabricationStackSummary
-} from './fabricationStackModel';
+export { fabricationLinkageSpecForSceneLength, fabricationPinnedLink } from './fabricationStackModel';
 export type { FabricationFeasibleRange, FabricationFeasibilityStatus } from './fabricationReadiness';
 export { feasibilityLabelForStatus, feasibilityStatusForRange, sampleFeasibleRange } from './fabricationReadiness';
-export type { FabricationRenderKind, FabricationRenderLayer, FabricationRenderPlan } from './fabricationRenderPlan';
-export {
-    FABRICATION_RENDER_BASE_Z,
-    FABRICATION_RENDER_LAYER_Z_STEP,
-    FABRICATION_RENDER_MIN_CLEARANCE,
-    FABRICATION_RENDER_PART_DEPTH,
-    fabricationRenderPlanForMechanism,
-    validateFabricationStack
-} from './fabricationRenderPlan';
-
-export { makeBlueprintPreviewSvg, makeBlueprintSvg } from './fabricationBlueprintSvg';
+export { makeBlueprintSvg } from './fabricationBlueprintSvg';
 export {
     createFabricationRecipe,
     prefabAssemblySteps
 } from './fabricationRecipes';
 export { boardFixedAssemblyCoordinatesForMechanism, isBoardCoordinateWithin, offBoardFixedAssemblyCoordinatesForMechanism } from './boardHoleConstraints';
-
-export type { FabricationLinkageRoleLengths } from './fabricationSizing';
-export {
-    FABRICATION_LINKAGE_ROLE_MIN_HOLES,
-    PLANETARY_GEAR_PLANET_COUNT,
-    PLANETARY_GEAR_SYNTAX,
-    fabricationLinkageHoleCountForSceneLength,
-    fabricationLinkageHoleCountsForMechanism,
-    fabricationLinkageSceneLengthsForMechanism,
-    planetaryCarrierPitchRadius,
-    planetaryGearConventionForMechanism,
-    planetaryGearRadii,
-    planetaryPlanetCenters,
-    planetaryRingPitchRadius
-} from './fabricationSizing';
 
 export const fabricationGearSpecForPitchRadius = sharedFabricationGearSpecForPitchRadius;
 export const fabricationLinkageSpecForCells = sharedFabricationLinkageSpecForCells;
@@ -150,12 +114,6 @@ export const createFabricationPackage = (
         characterBuildPlan,
         sourceProjectFingerprint
     );
-    const cutList = Array.from(
-        [...recipes.flatMap(r => r.requiredParts), ...buildPlan.parts.filter(part => part.kind === 'object')].reduce((map, item) => {
-            map.set(item.name, (map.get(item.name) ?? 0) + item.quantity);
-            return map;
-        }, new Map<string, number>())
-    ).map(([name, quantity]) => ({ name, quantity }));
     const metadataSceneObjects = Object.fromEntries(
         Object.entries(project.sceneObjects).map(([id, sceneObject]) => {
             const { textureUrl: _textureUrl, artwork: _artwork, ...metadataSceneObject } = sceneObject;
@@ -198,7 +156,6 @@ export const createFabricationPackage = (
             offsetFromBoardMm: r.offsetFromBoardMm,
             requiredParts: r.requiredParts,
             warnings: r.warnings,
-            steps: r.steps,
             assemblySteps: r.assemblySteps
         }))
     };
@@ -220,7 +177,6 @@ export const createFabricationPackage = (
             settings: project.settings
         },
         recipes,
-        cutList,
         warnings: validation.warnings,
         validationIssues: validation.issues,
         svg: makeBlueprintSvg(project, recipes),
@@ -228,7 +184,6 @@ export const createFabricationPackage = (
         customPartsSvg: makeCustomPartsSvg(project),
         customPartsPdf: characterTemplatePdf,
         customPartsStl: options.includeCustomPartsStl ? makeCustomPartsStl(project) : '',
-        assemblyGuideHtml: makeAssemblyGuideHtmlFromBuildPlan(buildPlan),
         assemblyGuidePdf: makeAssemblyGuidePdfFromBuildPlan(buildPlan),
         blueprintPdf,
         buildPacketPdf: undefined,

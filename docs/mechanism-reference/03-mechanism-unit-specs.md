@@ -41,7 +41,7 @@ Mechanism Foundry and Mechanism Design edit the same `MechanismConfig` fields. A
 | `cam` | swappable cam profile samples, phase | visible cam edits update `camProfileSamples`; fabrication keeps the axle module, U-channel guide cartridge, and preassembled gravity follower module fixed while swapping only the cam disk. |
 | `planetary_gear` | phase and driver grouping only until alternate ring/carrier recipes exist | physical recipe remains fixed to R56 + G1 + G3 + L2 so the assembly stack stays buildable. |
 
-Parametric edits are portable only if the changed parts still appear in `referenceRequiredPartsForMechanism`, `fabricationStackForMechanism`, the 3D render plan, Blueprint, and Assembly. Do not add a UI-only field that bypasses those helpers.
+Parametric edits are portable only if the changed parts appear in `mechanismParts` (`utils/mechanismParts.ts`), which the 3D view, the lists, the steps, Blueprint, and Assembly read. Do not add a UI-only field that bypasses it.
 
 ## 3.2 Four-bar linkage — `four_bar`
 
@@ -119,7 +119,7 @@ Board coordinate interpretation:
 | 1 | Set ground pivots | `I5(board)`, `I9(board)` | `B@I5 > F > tabs-behind-board`, repeated at `I9` |
 | 2 | Add input link | `I5(board)`, `G6(link_end_reference)` | `B@I5 > S10 > L2_input > fastener-head` |
 | 3 | Add coupler | `G6(link_joint_reference)`, `G10(link_end_reference)` | `J_link@G6 > F > S10 > L4_coupler > S10 > tabs-loose` |
-| 4 | Close output link | `G10(link_joint_reference)`, `I9(board)` | `B@I9 > S10 > L2_output > fastener-head` |
+| 4 | Add output link | `G10(link_joint_reference)`, `I9(board)` | `B@I9 > S10 > L2_output > fastener-head` |
 | 5 | Join output to coupler | `G10(link_joint_reference)` | `J_link@G10 > F > S10 > L4_coupler > S10 > tabs-loose` |
 
 ### Four-bar rules to preserve in another app

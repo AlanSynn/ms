@@ -5,7 +5,6 @@ import { Buffer } from "node:buffer";
 import { decodePDFRawStream, PDFDocument, PDFName, PDFRawStream } from "pdf-lib";
 
 import { serializeProject } from "../../utils/project";
-import { readableFabricationStackSummary } from "../../utils/fabrication";
 import { createFabricationReadyFourBarProject } from "../fixtures/fabricationProject";
 
 type ExportWorkerProbe = {
@@ -135,9 +134,7 @@ test("Blueprint owns reusable export jobs and keeps Character outputs separate",
   expect(stl).toContain("solid motionsmith_custom_parts");
   expect(stl).toContain("facet normal");
   await page.getByTestId("workflow-stage-assembly").click();
-  await expect(page.getByTestId("assembly-stack-summary")).toHaveText(
-    readableFabricationStackSummary(project.mechanisms[0]),
-  );
+  await expect(page.getByTestId("assembly-stack-summary")).toContainText(/^Input link.*Coupler.*Paper fastener$/);
   await expect(page.getByRole("button", { name: "Download Build PDF" })).toHaveCount(0);
   await expect.poll(async () => page.evaluate(() => {
     const probe = (window as unknown as Window & {

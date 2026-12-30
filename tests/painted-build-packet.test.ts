@@ -173,18 +173,15 @@ const cutSvg = makeBuildPlanCutSvg(propPlan);
 assert(cutSvg.includes('data-owner-id="student-prop"'));
 assert(!cutSvg.includes('rocket-window') && !cutSvg.includes('<image') && !cutSvg.includes('<ellipse'), 'decorative artwork never becomes machine cut/engrave geometry');
 const propGeometry = createFabricationPackage(propOnly);
-assert(propGeometry.cutList.some(part => part.name === paintedObject.name), 'custom props participate in build materials');
 const completeProp = await createPaintedBlueprintPackage(propGeometry, propOnly, { rasterize: async () => rgbaPixels });
 const completePropPdf = await PDFDocument.load(pdfBytes(completeProp.buildPacketPdf!));
 assert.equal(completePropPdf.getPageCount(), 2, 'the object-only packet contains one painted cut sheet and its cut/place guide, without an empty character sheet');
 assert(completePropPdf.getPages().every(page => page.getWidth() === 612), 'an unbound prop packet contains no invented mechanism sheet');
 assert(imageCount(completePropPdf) > 0, 'full prop build packet retains the painted physical piece');
 assert(completeProp.customPartsSvg.includes('data-owner-id="student-prop"'), 'the final object-only Cut pieces SVG retains its explicit physical outline');
-assert(propGeometry.assemblyGuideHtml.includes('data-build-section="objects"') && !propGeometry.assemblyGuideHtml.includes('data-build-section="character"'));
 assert(propGeometry.assemblyGuidePdf.includes('Cut Painted rocket') && propGeometry.assemblyGuidePdf.includes('Place Painted rocket'));
 assert(!propGeometry.assemblyGuidePdf.includes('Fixed pins:') && !propGeometry.assemblyGuidePdf.includes('Free pivots'), 'object-only assembly export invents no character joints or hardware steps');
-assert(!/Base board|Module stack|washer|spacer|no board coordinate/.test(propGeometry.assemblyGuidePdf), 'object-only guide does not direct students to build nonexistent board hardware');
-assert(!propGeometry.assemblyGuideHtml.includes('no board coordinate'), 'unattached prop steps omit irrelevant board callouts');
+assert(!/All parts|fastener|spacer|no board coordinate/.test(propGeometry.assemblyGuidePdf), 'object-only guide does not direct students to build nonexistent board hardware');
 
 // The real body-plus-rocket workflow packs the prop on a second sheet. pdf-lib
 // defaults to embedding only page 0 unless every overlay page is requested.

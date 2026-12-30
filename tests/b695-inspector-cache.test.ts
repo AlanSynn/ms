@@ -6,15 +6,10 @@ import {
   getInspectorBindingWarnings,
   getInspectorFeasibleRange,
   getInspectorParametricModel,
-  getInspectorStackSummary,
   inspectorAnalysisCacheSizes,
   inspectorSemanticRevisionFor,
 } from "../utils/mechanismInspectorAnalysis";
-import {
-  fabricationStackSummary,
-  readableFabricationStackSummary,
-  sampleFeasibleRange,
-} from "../utils/fabrication";
+import { sampleFeasibleRange } from "../utils/fabrication";
 import { mechanismBindingWarnings } from "../utils/motion";
 
 const project = createSampleProject({ includeMechanism: true });
@@ -48,11 +43,6 @@ assert.strictEqual(
   cachedBindings,
   "binding analysis is reused for a stable project revision",
 );
-
-const cachedStack = getInspectorStackSummary(mechanism);
-assert.equal(cachedStack.raw, fabricationStackSummary(mechanism));
-assert.equal(cachedStack.readable, readableFabricationStackSummary(mechanism));
-assert.strictEqual(getInspectorStackSummary(mechanism), cachedStack);
 
 const { physicalKit } = project.settings;
 const cachedParametric = getInspectorParametricModel(mechanism, physicalKit);

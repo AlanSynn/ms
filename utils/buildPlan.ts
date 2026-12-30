@@ -1,5 +1,4 @@
 import type { FabricationRecipe, MechanismConfig, ProjectState } from '../types';
-import { fabricationPartDisplayLabel } from './fabricationContract';
 import { createFabricationRecipe, mechanismTypeLabel } from './fabricationRecipes';
 import { buildCharacterBuildSectionV1 } from './buildPlanCharacter';
 import { buildMechanismBuildStepsV1, buildPlanLaneForExportMode } from './buildPlanSteps';
@@ -7,6 +6,7 @@ import { buildMechanismGeometryV1, buildPlanMotionPathsV1 } from './buildPlanGeo
 import { buildPlanArtworkSourceDigest } from './buildPlanArtwork';
 import { buildObjectBuildSectionV1 } from './buildPlanObjects';
 import { kitBuildForPlan } from './kitBuild';
+import { PAPER_FASTENER } from './mechanismParts';
 import {
     BUILD_PLAN_SCHEMA_V1,
     type BuildPlanLaneV1,
@@ -140,16 +140,14 @@ const stablePartSegment = (value: string) => encodeURIComponent(
     value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'part'
 );
 
-const mechanismParts = (recipe: FabricationRecipe, mechanismRef: string): BuildPlanPartV1[] =>
-    recipe.requiredParts.map((part, index) => ({
-        ref: `${mechanismRef}:part:${stablePartSegment(part.key ?? part.name)}:${index + 1}`,
+const mechanismPartLines = (recipe: FabricationRecipe, mechanismRef: string): BuildPlanPartV1[] =>
+    recipe.requiredParts.map(({ name, quantity }, index) => ({
+        ref: `${mechanismRef}:part:${stablePartSegment(name)}:${index + 1}`,
         kind: 'mechanism',
         mechanismId: recipe.mechanismId,
-        name: part.name,
-        displayName: fabricationPartDisplayLabel(part.name),
-        quantity: part.quantity,
-        category: part.category,
-        key: part.key
+        name,
+        displayName: name,
+        quantity
     }));
 
 const uniqueStrings = (values: readonly string[]) => [...new Set(values.filter(Boolean))];
@@ -195,7 +193,7 @@ export const createBuildPlanV1 = (
     for (const candidate of candidates) {
         const recipe = cloneSerializable(candidate.recipe);
         const mechanismRef = stableMechanismRef(recipe.mechanismId);
-        const parts = mechanismParts(recipe, mechanismRef);
+        const parts = mechanismPartLines(recipe, mechanismRef);
         const steps = buildMechanismBuildStepsV1(recipe, lane, mechanismRef, parts)
             .map(step => ({ ...step, order: nextOrder++ }));
         const partRefs = parts.map(part => part.ref);
@@ -279,6 +277,17 @@ export const createBuildPlan = createBuildPlanV1;
 export const buildPlanSectionSteps = (plan: BuildPlanV1, sectionId: string) => {
     const stepIds = new Set(plan.sections.find(section => section.id === sectionId)?.stepIds ?? []);
     return plan.steps.filter(step => stepIds.has(step.id));
+};
+
+/** What to gather for the whole build, each name once: the parts of every mechanism, and what holds the joints of the character. */
+export const buildPlanPartLines = ({ kitBuild, mechanisms, character }: BuildPlanV1): Array<{ name: string; quantity: number }> => {
+    if (kitBuild) return kitBuild.parts;
+    const lines = new Map<string, number>();
+    const add = (name: string, quantity: number) => lines.set(name, (lines.get(name) ?? 0) + quantity);
+    mechanisms.forEach(({ recipe }) => recipe.requiredParts.forEach(({ name, quantity }) => add(name, quantity)));
+    const joints = character.fixedPins.length + character.freePivots.length;
+    if (joints) add(PAPER_FASTENER, joints);
+    return [...lines].map(([name, quantity]) => ({ name, quantity }));
 };
 
 /** The design mechanism a kit build copies, as its project mechanism id (docs/kit-pilot.md). */

@@ -78,7 +78,7 @@ for (const { spaces, hole } of [{ spaces: 8, hole: 4 }, { spaces: 7, hole: 5 }])
   const coupler = outlines.find((outline) => outline.label === 'Coupler')!;
   near({ x: e.xMm, y: e.yMm }, coupler.holesMm[hole - 1], `E is hole ${hole} of the cut link`);
   assert.deepEqual(links.map(({ label }) => label), ['Input link', 'Coupler', 'Output link'], 'no part comes with the hole');
-  assert(plan.mechanisms[0].recipe.assemblySteps.at(-1)!.instruction.endsWith(` to hole ${hole} of the coupler.`));
+  assert(plan.mechanisms[0].recipe.assemblySteps.at(-1)!.instruction.includes(` to hole ${hole} of the coupler,`));
 
   const { couplerHoles } = getInspectorParametricModel(own.mechanisms[0], kit);
   assert.equal(couplerHoles.find((option) => option.spaces === couplerHoleOf(own.mechanisms[0], kit))?.label, `Hole ${hole}`);
