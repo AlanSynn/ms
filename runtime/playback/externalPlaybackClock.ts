@@ -46,6 +46,12 @@ const normalizePhase = (phase: number) => {
   return phase % PHASE_PERIOD;
 };
 
+/** Where a slider over one turn stands, from 0 to 1. A whole turn is its end, so it stays there when it is dragged there. */
+export const sliderTurn = (phase: number) => {
+  const part = (((phase / TWO_PI) % 1) + 1) % 1;
+  return part === 0 && phase > 0 ? 1 : part;
+};
+
 const normalizeDuration = (durationMs: number) =>
   Number.isFinite(durationMs) && durationMs > 0 ? durationMs : 1;
 

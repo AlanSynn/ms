@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, GripVertical, Pause, Play, RotateCcw } from 'lucide-react';
-import type { PlaybackClock } from '../../runtime/playback/externalPlaybackClock';
+import { sliderTurn, type PlaybackClock } from '../../runtime/playback/externalPlaybackClock';
 
 export type WorkspaceStepPlayback = {
   stepIndex: number;
@@ -23,7 +23,7 @@ export const WorkspacePlayerDock = ({ isPlaying, setIsPlaying, angle, setAngle, 
   const stepIndex = Math.max(0, Math.min(maxStepIndex, stepPlayback?.stepIndex ?? 0));
   const progress = stepPlayback
     ? (maxStepIndex > 0 ? stepIndex / maxStepIndex : 0)
-    : ((angle / (Math.PI * 2)) % 1 + 1) % 1;
+    : sliderTurn(angle);
   const percent = Math.round(progress * 100);
   const goStep = (next: number) => stepPlayback?.onStepChange(Math.max(0, Math.min(maxStepIndex, next)));
   const togglePlayback = () => {
@@ -95,7 +95,7 @@ export const WorkspacePlayerDock = ({ isPlaying, setIsPlaying, angle, setAngle, 
       if (time - lastControlUpdate < 100 && time !== 0) return;
       lastControlUpdate = time;
       if (scrubberRef.current) {
-        scrubberRef.current.value = String(Math.round((((phase / (Math.PI * 2)) % 1 + 1) % 1) * 100));
+        scrubberRef.current.value = String(Math.round(sliderTurn(phase) * 100));
       }
     };
     updateScrubber(playbackClock.getPhase(), 0);
