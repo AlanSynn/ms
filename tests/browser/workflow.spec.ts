@@ -1733,7 +1733,7 @@ test('character → path → foundry → design → blueprint runs end-to-end in
     return Math.abs(filled - Number(track.closest('section')!.dataset.progress));
   }), { message: 'the progress bar stands where the step was paused' }).toBeLessThan(1);
   await sharedAssemblyPlayer.getByRole('button', { name: 'Start over' }).click();
-  await expect(page.getByLabel('Assembly step', { exact: true })).toHaveValue('0');
+  await expect(page.getByLabel('Step', { exact: true })).toHaveValue('0');
   await expect.poll(async () => Number(await assemblyWorkbench.getAttribute('data-progress')), { message: 'shared player start-over resets assembly progress' }).toBe(0);
   await page.getByTestId('assembly-step-list').getByRole('button', { name: /Connect character/i }).click();
   await expect(assemblyWorkbench).toHaveAttribute('data-assembly-motion-kind', 'connect_travel_xy');
@@ -2992,7 +2992,7 @@ test('Foundry sensemaking shows library, partial range, and exported metadata', 
   await expect(threeScene).toHaveAttribute('data-anchor-pick-mode', 'three-raycaster-plane');
   const hasWebgl = await page.getByTestId('foundry-three-canvas').evaluate((canvas: HTMLCanvasElement) => Boolean(canvas.getContext('webgl2') || canvas.getContext('webgl')));
   expect(hasWebgl, 'Foundry uses an actual WebGL canvas, not a flat SVG-only preview').toBe(true);
-  await expect(page.getByTestId('player')).toHaveCount(0);
+  await expect(page.getByTestId('player'), 'one player').toHaveCount(1);
   await expect(page.getByTestId('foundry-depth-overlay'), 'Foundry hides the confusing floating board plane').toHaveCount(0);
   await expect(page.getByTestId('foundry-cad-plane')).toHaveCount(0);
   await expect(page.getByTestId('foundry-angle-strip'), 'Foundry no longer adds extra multi-view mini canvases over the work area').toHaveCount(0);
@@ -3013,7 +3013,7 @@ test('Foundry sensemaking shows library, partial range, and exported metadata', 
   await expect(page.getByTestId('foundry-forces-overlay'), 'Four-bar force originates from C, the real coupler/output joint, not a floating coupler trace point').toHaveAttribute('data-origin-source', 'coupler-output-joint');
   await expect(page.getByTestId('foundry-playhead'), 'The live playhead is drawn at the projected physical output joint, not raw path coordinates').toHaveAttribute('data-projection', 'three-camera');
   await expect(page.getByTestId('foundry-playhead')).toHaveAttribute('data-origin-source', 'coupler-output-joint');
-  await expect(threeScene, 'Generated trace/path is hidden until explicitly requested so it does not read as a floating mechanism part').toHaveAttribute('data-path-preview', 'hidden');
+  await expect(threeScene, 'the line that the mechanism draws is part of the picture').toHaveAttribute('data-path-preview', 'shown');
   await expect(page.getByTestId('foundry-physics-readout')).toHaveCount(0);
   await expect(page.getByTestId('stage-right-inspector')).not.toContainText('Preview overlays');
   await expect(threeScene).toHaveAttribute('data-friction-coefficient', /0\.\d+/);
@@ -3063,7 +3063,7 @@ test('Foundry sensemaking shows library, partial range, and exported metadata', 
   await expect(page.getByTestId('foundry-param-handles'), '4bar overlay handles keep board pivots on the low board-side stack and floating joints on top').toHaveAttribute('data-handle-z-contract', 'board-pivots-bottom-floating-top');
   await expect(page.getByTestId('foundry-param-handles'), '4bar exposes move plus A/B/C/D handles in the WebGL overlay').toHaveAttribute('data-handle-ids', 'M,A,B,C,D');
   // The hole of the coupler that moves the target is the end of the mechanism path.
-  const foundryHole = page.getByTestId('foundry-screen').getByLabel('Output hole');
+  const foundryHole = page.locator('[data-stage="foundry"]').getByLabel('Output hole');
   for (const [hole, trace] of [['Hole 1 (B)', 'B'], ['Hole 3', 'E'], ['Hole 7 (C)', 'C']]) {
     await foundryHole.selectOption({ label: hole });
     await expect(threeScene).toHaveAttribute('data-three-primary-path-id', trace);
@@ -4052,7 +4052,7 @@ test('Foundry supports CAD-style 3D camera presets and drag orbit', async ({ pag
   await expect(rig).toHaveAttribute('data-camera-preset', 'iso');
   await expect(rig).toHaveAttribute('data-viewer-contract', 'shared-viewer3d:v1');
   await expect(rig).toHaveAttribute('data-layer-grid', 'shown');
-  await expect(rig).toHaveAttribute('data-layer-paths', 'hidden');
+  await expect(rig).toHaveAttribute('data-layer-paths', 'shown');
   await expect(rig).toHaveAttribute('data-anchor-pick-mode', 'three-raycaster-plane');
   await expect.poll(async () => {
     const pane = (await page.getByTestId('foundry-canvas-pane').boundingBox())!;

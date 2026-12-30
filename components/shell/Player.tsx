@@ -50,7 +50,7 @@ export const Player = ({ isPlaying, setIsPlaying, angle, setAngle, playbackClock
     {steps && <button type="button" data-testid="player-next-step" aria-label="Next assembly step" disabled={step >= lastStep} onClick={() => goStep(step + 1)}><ChevronRight size={18} aria-hidden="true" /></button>}
     <button type="button" aria-label="Start over" onClick={() => steps ? goStep(0) : goPhase(0)}><RotateCcw size={16} aria-hidden="true" /></button>
     <input
-      aria-label={steps ? 'Assembly step' : 'Motion'}
+      aria-label={steps ? 'Step' : 'Motion'}
       data-feature-id="playback.scrub"
       type="range"
       min={0}

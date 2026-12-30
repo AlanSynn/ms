@@ -36,13 +36,13 @@ for (const guide of ['spin-gears', 'waving-arm', 'walking-leg']) {
     await expect(drives).toHaveCount(0);
 
     // Reset gives a guide's own sizes back and still drives its path.
-    await page.getByTestId('player').getByRole('button', { name: 'Reset', exact: true }).click();
+    await page.getByTestId('foundry-parametric-editor').getByRole('button', { name: 'Reset', exact: true }).click();
     await bothShow(page, start, 'after Reset on an untouched guide');
     await changeFirst(page, 'foundry');
     const changed = await sizes(page, 'foundry');
     expect(changed).not.toEqual(start);
     await bothShow(page, changed, 'after a change in Foundry');
-    await page.getByTestId('player').getByRole('button', { name: 'Reset', exact: true }).click();
+    await page.getByTestId('foundry-parametric-editor').getByRole('button', { name: 'Reset', exact: true }).click();
     await bothShow(page, start, 'after Reset');
     await expect(drives).toHaveCount(0);
 
