@@ -118,7 +118,6 @@ export const buildMechanismAssemblySceneFrame = ({
 
 const motionForCharacterStep = (step: CharacterAssemblyStep): AssemblyMotionKind => {
     if (step.phase === 'test-character') return 'scrub_time';
-    if (step.phase === 'attach-character') return 'connect_travel_xy';
     if (step.phase === 'fixed-pins' || step.phase === 'free-pivots') return 'explode_z';
     return 'none';
 };

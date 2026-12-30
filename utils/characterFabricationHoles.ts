@@ -20,7 +20,7 @@ export const characterFabricationHoles = (
   const { fixedPins, freePivots } = characterPinPlan(project);
   const { physicalKit } = project.settings;
   const result = new Map<string, CharacterFabricationHole[]>();
-  for (const pin of [...fixedPins.filter(pin => !isBoardPin(pin) || pinsToBoard(physicalKit)), ...freePivots]) {
+  for (const pin of [...fixedPins.filter(pin => !isBoardPin(pin) || pinsToBoard(project)), ...freePivots]) {
     const toBoard = fixedPins.includes(pin) && isBoardPin(pin);
     for (const partId of pin.partIds) {
       const part = project.parts[partId];

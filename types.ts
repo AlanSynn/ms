@@ -336,6 +336,8 @@ export interface FabricationRecipe {
         targetSceneObjectId?: string;
         targetAnchorJointId?: string;
         targetName?: string;
+        /** The pieces of the character that go onto the pin of this output, from the back to the front. */
+        pieceNames?: string[];
         targetPathPointCount?: number;
     }>;
     boardCoordinate: string;

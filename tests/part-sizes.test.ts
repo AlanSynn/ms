@@ -300,12 +300,13 @@ assert.deepEqual(
   'the kits build everything but these',
 );
 
-// A pin holds everything on its hole, also what the mechanism moves. The character's joints need fasteners too.
+// A pin holds everything on its hole, also what the mechanism moves. The character's other joints need fasteners too, and the
+// torso stands in front of the links on two more, with spacers behind it.
 const lines = (mechanism: MechanismConfig) => partLines(mechanismParts(mechanism, defaultPhysicalKit())).map(({ name, quantity }) => `${quantity} ${name}`).slice(-2);
 assert.deepEqual([lines(CASES['moved at C']), lines(CASES['moved in the middle of the coupler'])], [['5 10 mm spacer', '4 Paper fastener'], ['5 10 mm spacer', '5 Paper fastener']]);
 const wavingArm = createLessonProject('waving-arm');
 assert.deepEqual(counted(buildPlanPartLines(createBuildPlanV1(wavingArm)).map(({ name, quantity }) => [name, quantity])),
-  { '3-hole link': 1, '5-hole link': 1, '9-hole link': 1, '10 mm spacer': 5, 'Paper fastener': 19 }, 'Waving arm: everything that somebody cuts and gathers');
+  { '3-hole link': 1, '5-hole link': 1, '9-hole link': 1, '10 mm spacer': 5 + 2 * 6, 'Paper fastener': 4 + 12 + 2 }, 'Waving arm: everything that somebody cuts and gathers');
 
 // A list that an older version saved with a mechanism is not read any more.
 const older = { ...wavingArm, mechanisms: wavingArm.mechanisms.map((mechanism) => ({ ...mechanism, fabricationMetadata: { ...mechanism.fabricationMetadata, requiredParts: [{ name: 'S10 spacer', quantity: 9 }] } })) };

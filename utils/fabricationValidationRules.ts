@@ -9,6 +9,8 @@ import { mechanismOutputBindings, mechanismWithOutputBindings, resolvedMechanism
 import { offBoardFixedAssemblyCoordinatesForMechanism } from './boardHoleConstraints';
 import { closePhysicalValue, closeToFabricationLinkage, motionFix, physicalTolerance, sampleFeasibleRange, stripsTouchFix } from './fabricationReadiness';
 import { characterFabricationOutlineIssues, cuttableObjectHasOutline } from './fabricationOutlineIssues';
+import { mechanismsInUse } from './characterOnMechanism';
+import { characterPinPlan } from './characterPinPlan';
 
 /**
  * A kit build's check of one mechanism (kitDesignCheck.kitCheckForMechanism). It is passed
@@ -174,6 +176,10 @@ export const mechanismBoardPlacementErrors = (
     (issue) => `${mechanism.id}: ${issue.message}`,
 );
 
+/** The still parts of the character that have no free holes for their pins. A pin where a link passes stops the mechanism. */
+export const jammedPartIssues = (project: ProjectState) => characterPinPlan(project).jammed
+    .map(({ id, name }) => ({ partId: id, message: `Fix: move the mechanism away from ${name}.` }));
+
 const checkFabricationRules = (project: ProjectState, kitCheck: KitMechanismCheck | undefined) => {
     const warnings: string[] = [];
     const errors: string[] = [];
@@ -196,7 +202,7 @@ const checkFabricationRules = (project: ProjectState, kitCheck: KitMechanismChec
     for (const object of visibleCuttableObjects) {
         if (!cuttableObjectHasOutline(object)) add('error', `${object.name}: Fix shape before printing.`, { recoveryStage: 'character', recoveryAction: 'Change shape' });
     }
-    const activeMechanisms = project.mechanisms.filter(m => m.visible && m.enabled !== false);
+    const activeMechanisms = mechanismsInUse(project);
     const bindingWarnings = mechanismBindingWarnings(project, activeMechanisms);
     // An outside kit builds one mechanism on one ground beam (kitBuildForPlan); more needs a frame the pilot does not design.
     const buildKit = project.settings.physicalKit.buildKit;
@@ -291,6 +297,7 @@ const checkFabricationRules = (project: ProjectState, kitCheck: KitMechanismChec
             });
         });
     });
+    jammedPartIssues(project).forEach(({ partId, message }) => add('error', message, { partId, recoveryStage: 'design', recoveryAction: 'Move mechanism' }));
     return { warnings, errors, issues };
 };
 

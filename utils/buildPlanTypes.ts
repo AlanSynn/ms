@@ -22,7 +22,6 @@ export type BuildPlanStepPhaseV1 =
     | 'place-object'
     | 'fixed-pins'
     | 'free-pivots'
-    | 'attach-character'
     | 'test-character'
     | 'prepare-parts'
     | 'assemble-module'
@@ -123,6 +122,8 @@ export type BuildPlanCharacterPinV1 = {
     board?: BuildPlanBoardPointV1;
     partIds: string[];
     partNames: string[];
+    /** Of a moving pin: the mechanism whose own pin it is. */
+    mechanismId?: string;
 };
 
 export type BuildPlanCharacterV1 = {

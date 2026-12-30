@@ -59,7 +59,8 @@ for (const [name, make] of Object.entries(PROJECTS)) {
   assert.deepEqual(teethOf(at25), teethOf(at20), `${name}: the same teeth`);
   assert.deepEqual([at25.parts, at25.paths, at25.skeleton], [at20.parts, at20.paths, at20.skeleton], `${name}: the drawing stays`);
   assert.notDeepEqual(larger.generatedPath, made.generatedPath, `${name}: its line is drawn again`);
-  for (const mm of [10, 25, 50]) assert.deepEqual(blockersOf(changeSpacing(at20, mm)), blockersOf(at20), `${name}, ${mm} mm: it can be built as before`);
+  // The smallest and the largest spacing that a new board can have, and 25. With 50 mm the torso has no free holes left.
+  for (const mm of [10, 25, 30]) assert.deepEqual(blockersOf(changeSpacing(at20, mm)), blockersOf(at20), `${name}, ${mm} mm: it can be built as before`);
 
   // Somebody who types 50 passes 5 on the way.
   for (const typed of [[25, 20], [5, 50, 20], [50, 12.7, 20]]) {
