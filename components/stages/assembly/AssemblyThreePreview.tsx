@@ -266,7 +266,7 @@ export const AssemblyCharacterThreePreview = ({
     [mechanism, playing, project, sceneFrame, sceneRuntime, step.phase],
   );
 
-  if (!previewModel || !mechanism) {
+  if (!previewModel || !mechanism || step.phase === "cut-object") {
     return (
       <section
         className="assembly-three-preview assembly-character-three-preview"

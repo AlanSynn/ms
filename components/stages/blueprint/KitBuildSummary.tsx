@@ -28,7 +28,7 @@ export const KitBuildSummary = ({ plan }: { plan: BuildPlanV1 }) => {
       <BuildList title={`${build.kit.name} parts`} lines={build.parts.map(countedLine)} testId="blueprint-kit-parts" />
       <BuildList
         title="Print"
-        lines={[...(pieces ? [`${pieces} cut pieces at ${Math.round(build.scale * 100)}%`] : []), ...build.printed.map(countedLine)]}
+        lines={[...(pieces ? [`${pieces} cut ${pieces === 1 ? 'piece' : 'pieces'} at ${Math.round(build.scale * 100)}%`] : []), ...build.printed.map(countedLine)]}
         testId="blueprint-kit-print"
       />
     </div>

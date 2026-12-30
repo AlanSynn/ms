@@ -83,6 +83,8 @@ export interface MechanismConfig {
     couplerLength: number;
     /** The output link of a gear linkage, when it is not as long as the drive link (`couplerLength`). */
     outputLinkLength?: number;
+    /** The objects that it holds with two fasteners. Not read from a file: `mechanismWithObjects` takes it from the objects. */
+    objectsWithTwoFasteners?: string[];
     rockerLength: number;
     sliderOffset: number;
     couplerPointDist: number;
@@ -166,8 +168,8 @@ export interface JointState {
     j2: Point;
     aux?: Point;
     effector: Point;
-    /** The holes in use besides the joints, by their ids (`mechanismPlaces.ts`), with how far their link or gear is turned to the left. */
-    places?: Readonly<Record<string, Point & { angle: number }>>;
+    /** The holes in use besides the joints, by their ids (`mechanismPlaces.ts`). */
+    places?: Readonly<Record<string, Point>>;
     isValid: boolean;
 }
 
@@ -413,6 +415,8 @@ export interface SceneObject {
     textureUrl?: string;
     artwork?: ArtworkDocument;
     fabrication?: 'cuttable' | 'decoration';
+    /** A mechanism holds it in two holes side by side, so it turns with that link or gear. Without this, in one hole, and it does not turn. */
+    fasteners?: 2;
     contourPoints?: Point[];
     contourSource?: 'imported' | 'user';
     sourceImageName?: string;

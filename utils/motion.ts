@@ -1,6 +1,8 @@
 import { solveChainTargets } from './motionSolver';
-import { BodyPartLayer, JointState, MechanismConfig, MechanismOutputBinding, Point, ProjectMotionPath, ProjectState, SceneObject, StandardJoint, StandardSkeleton } from '../types';
-import { linkageSolver, mechanismTracePointForState } from './kinematics';
+import { BodyPartLayer, JointState, MechanismConfig, MechanismOutputBinding, Point, PhysicalKitSettings, ProjectMotionPath, ProjectState, SceneObject, StandardJoint, StandardSkeleton } from '../types';
+import { linkageSolver, mechanismTracePointForState, validStateFor } from './kinematics';
+import { jointOfOutput, mechanismParts, placeParts } from './mechanismParts';
+import { momentInScene } from './mechanismPreview';
 import { partWithAnimatedSegment, partWithTranslatedAnchor, propagateSolvedChainUpdates } from './motionPose';
 import {
     FIT_MOTION_FIRST,
@@ -439,7 +441,8 @@ export const motionPreviewForSceneObject = (
     project: ProjectState,
     sceneObjectId: string | undefined,
     target: Point,
-    existing: MotionPreview = { parts: {}, sceneObjects: {}, skeleton: project.skeleton }
+    existing: MotionPreview = { parts: {}, sceneObjects: {}, skeleton: project.skeleton },
+    turnedDeg = 0
 ): MotionPreview => {
     const object = sceneObjectId ? project.sceneObjects[sceneObjectId] : undefined;
     if (!object) return existing;
@@ -452,12 +455,28 @@ export const motionPreviewForSceneObject = (
                 transform: {
                     ...object.transform,
                     x: target.x,
-                    y: target.y
+                    y: target.y,
+                    rotation: object.transform.rotation + turnedDeg
                 }
             }
         },
         target
     };
+};
+
+/**
+ * How far an object on two fasteners has turned, in degrees: as far as the link or gear that holds it, counted from the moment
+ * that the drawings show, where it stands as it was drawn. On one fastener it does not turn.
+ */
+const turnOfObject = (mechanism: MechanismConfig, portId: string, physicalKit: PhysicalKitSettings) => {
+    const parts = mechanismParts(mechanism, physicalKit);
+    const pin = parts.find(({ id }) => id === `pin-${jointOfOutput(mechanism, portId)}`);
+    const holder = pin?.second && parts.filter(({ id }) => id === pin.holds!.at(-1));
+    if (!holder) return undefined;
+    const angleAt = (state: JointState, angle: number) => placeParts(holder, mechanism, momentInScene(mechanism, state, angle))[0].angle * 180 / Math.PI;
+    const { state, phase } = validStateFor(mechanism);
+    const start = angleAt(state, phase);
+    return (state: JointState, angle: number) => angleAt(state, angle) - start;
 };
 
 export const createMotionPathPreviewRuntime = (
@@ -666,7 +685,7 @@ type MechanismDrive = {
     /** Earlier outputs that hold the same joints or object: this one moves only while none of them does. */
     rivals: MechanismDrive[];
     partId?: string;
-    poseAt?: (target: Point, existing: MotionPreview) => MotionPreview;
+    poseAt?: (target: Point, existing: MotionPreview, state: JointState, angle: number) => MotionPreview;
 };
 
 type MechanismMotion = {
@@ -690,7 +709,8 @@ const createMechanismMotion = (project: ProjectState, mechanisms: MechanismConfi
             const { targetSceneObjectId, targetPartId } = binding;
             if (targetSceneObjectId) {
                 if (!project.sceneObjects[targetSceneObjectId]) return;
-                drives.push({ binding, rivals, poseAt: (target, existing) => motionPreviewForSceneObject(project, targetSceneObjectId, target, existing) });
+                const turnAt = turnOfObject(mechanism, binding.portId, project.settings.physicalKit);
+                drives.push({ binding, rivals, poseAt: (target, existing, state, angle) => motionPreviewForSceneObject(project, targetSceneObjectId, target, existing, turnAt?.(state, angle)) });
                 return;
             }
             if (!targetPartId || !project.parts[targetPartId]) return;
@@ -727,7 +747,7 @@ const createMechanismMotion = (project: ProjectState, mechanisms: MechanismConfi
                 moving.add(drive);
                 const { binding } = drive;
                 const physicalTarget = mechanismTracePointForState(type, state, binding.outputTraceId ?? binding.fit?.outputTraceId);
-                preview = drive.poseAt(physicalTarget, preview);
+                preview = drive.poseAt(physicalTarget, preview, state, angle);
                 const poseWarning = drive.partId ? preview.warnings?.[drive.partId] : undefined;
                 if (poseWarning?.length) warnings[id] = [...new Set([...(warnings[id] ?? []), ...poseWarning])];
             }

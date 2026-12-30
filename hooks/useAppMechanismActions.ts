@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import type {
   AppStage,
   BodyPartLayer,
@@ -202,7 +203,8 @@ export const useAppMechanismActions = ({
         complete: ({ mechanism: fitted }) => {
           if (isLate()) return;
           finish();
-          startTransition(() => {
+          // At once: a project that changes ends the fit that runs, and with it a choice that a student made on the way.
+          flushSync(() => {
             dispatch({ type: "upsert_mechanism", mechanism: fitted });
             const fit = fitted.fabricationMetadata?.pathFit;
             setCommandStatus(!targetPathId ? "Choose a motion path."

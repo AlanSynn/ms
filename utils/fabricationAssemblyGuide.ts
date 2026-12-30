@@ -33,7 +33,7 @@ export const makeAssemblyGuidePdfPageContentsFromBuildPlan = (plan: BuildPlanV1)
             ...buildPlanSectionSteps(plan, plan.character.id).map(step => pdfStepLine(step))
         ] : []),
         ...(plan.objects.parts.length ? [
-            'Object placement',
+            'Objects',
             ...buildPlanSectionSteps(plan, 'objects').map(step => pdfStepLine(step)),
         ] : []),
         ...plan.mechanisms.flatMap(mechanism => {

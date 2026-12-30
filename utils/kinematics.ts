@@ -557,8 +557,8 @@ const jointSolver = (config: MechanismConfig): ((crankAngleRad: number) => Joint
     }
 };
 
-/** Where a hole of a link or of a gear is, and how far that part is turned, from where the joints are. */
-const holeFinder = (config: MechanismConfig, id: string): ((state: JointState, crankAngleRad: number) => Point & { angle: number }) | undefined => {
+/** Where a hole of a link or of a gear is, from where the joints are. How far that part is turned, `placeParts` says. */
+const holeFinder = (config: MechanismConfig, id: string): ((state: JointState, crankAngleRad: number) => Point) | undefined => {
     const place = placeOfHole(config, id);
     if (!place) return undefined;
     if ('gear' in place) {
@@ -567,13 +567,13 @@ const holeFinder = (config: MechanismConfig, id: string): ((state: JointState, c
         const inGear = Math.atan2(place.y, place.x);
         return (_, crankAngleRad) => {
             const angle = gearTrainRotations(config, crankAngleRad * (config.speed1 ?? 1) + (config.driverPhaseOffset ?? 0))[place.gear];
-            return { x: x + radius * Math.cos(angle + inGear), y: y + radius * Math.sin(angle + inGear), angle };
+            return { x: x + radius * Math.cos(angle + inGear), y: y + radius * Math.sin(angle + inGear) };
         };
     }
     const share = place.hole / place.spaces;
     return state => {
         const [from, to] = [state[place.from], state[place.to]];
-        return { x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share, angle: Math.atan2(to.y - from.y, to.x - from.x) };
+        return { x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share };
     };
 };
 

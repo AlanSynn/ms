@@ -244,6 +244,7 @@ assert.doesNotMatch(classHtml, /never uploaded|<strong>No accounts\.<\/strong>/,
 assert.match(classHtml, /<strong>No student accounts\.<\/strong>/);
 assert.match(classHtml, /<strong>Projects are uploaded only when a group joins with its printed card\.<\/strong> From then on, the group's project is saved to its class, where the teacher can export or delete it\./);
 for (const page of [html, classHtml]) assert.match(page, /<strong>Photos keep only the picture\.<\/strong>/, 'every build drops where and when a photo was taken (runtime/import/importedPicture.ts)');
+for (const page of [html, classHtml]) assert.match(page, /After the first visit, an example link also opens without a connection in the same browser\./, 'every build keeps the app after one visit (tests/browser/kept-app.spec.ts)');
 assert.match(classHtml, /deleted 30 days after it is archived, or 13 months after it was made, whichever comes first\. A teacher can also delete a class, or the whole account, at any time\./);
 assert.match(classHtml, /To open a class space, sign in with Google on the Class space page\./, 'the class flow says how a teacher gets a class space');
 // Google's sign-in review asks the homepage to link the privacy notice that the consent screen names.

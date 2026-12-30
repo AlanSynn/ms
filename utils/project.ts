@@ -36,6 +36,7 @@ import type { KitDefinition } from './kitDefinition';
 import { STARTER_PART_COLORS } from './sceneColors';
 import {
     mechanismOutputBindings,
+    mechanismWithObjects,
     mechanismWithOutputBindings,
     mechanismWithoutOutputBindings,
 } from './mechanismBindings';
@@ -466,7 +467,8 @@ export const invalidateMechanismPathFit = (mechanism: MechanismConfig): Mechanis
     };
     return mechanismWithOutputBindings(invalidated, bindings.map((binding): MechanismOutputBinding => {
         const fit = binding.fit ?? (binding.pathId === mechanism.targetPathId ? pathFit : undefined);
-        return mechanism.type === '4bar' && !binding.targetSceneObjectId
+        // Older files hold objects without ever having fitted them, and that goes on.
+        return mechanism.type === '4bar' && (fit || !binding.targetSceneObjectId)
             ? {
                 ...binding,
                 fit: {
@@ -654,7 +656,7 @@ const reconcileMechanismTargets = (
     const disableForOrphan = droppedEnabledBinding || !hasResolvedBinding;
     const reconciled = outputs.length
         ? {
-            ...mechanismWithOutputBindings(mechanism, outputs),
+            ...mechanismWithObjects(mechanismWithOutputBindings(mechanism, outputs), sceneObjects),
             enabled: disableForOrphan ? false : mechanism.enabled,
             warnings,
         }
@@ -2066,6 +2068,7 @@ const normalizeSceneObjectSnapshot = (id: string, value: unknown): SceneObject =
         textureUrl,
         artwork: normalizeArtworkDocument(raw.artwork, { textureUrl: raw.textureUrl, label: `Scene object ${id} artwork` }),
         fabrication: raw.fabrication === 'cuttable' || raw.fabrication === 'decoration' ? raw.fabrication : undefined,
+        fasteners: raw.fasteners === 2 ? 2 : undefined,
         contourPoints,
         contourSource,
         sourceImageName: typeof raw.sourceImageName === 'string' ? raw.sourceImageName.slice(0, 120) : typeof raw.source_image_name === 'string' ? raw.source_image_name.slice(0, 120) : undefined,

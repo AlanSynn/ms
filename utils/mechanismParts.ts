@@ -5,6 +5,7 @@ import {
     FABRICATION_RING_GEAR_SPEC,
     FABRICATION_SPACER_SPEC,
     fabricationGearAttachmentOffsetsMm,
+    fabricationGearOutputHole,
     fabricationGearSpecForPitchRadius,
     gearHolesWithCard,
     KIT_PIN_MATERIAL_MM
@@ -24,7 +25,9 @@ import { fabricationPitchMmForMechanism } from './mechanismReference';
  * millimetres of the design. The 3D view, the flat drawings, the files for cutting, the lists and the steps all read this
  * one list, so none of them has a size, a count or a name of its own.
  */
-export type PartJoint = 'A' | 'B' | 'C' | 'D' | 'E' | 'R' | `G${number}` | StandJoint | MechanismHole;
+export type PartJoint = 'A' | 'B' | 'C' | 'D' | 'E' | 'R' | `G${number}` | StandJoint | MechanismHole | SecondJoint;
+/** The second hole that an object is fastened in, beside the joint of this name. */
+type SecondJoint = `${string}+`;
 /** A hole of the board that holds a still piece of the character. */
 export type StandJoint = `T${number}`;
 
@@ -49,6 +52,10 @@ export type MechanismPart = {
     layers?: number;
     /** For a pin in the middle of a part: how far it is from the axle of its gear, or from the first joint of its link. */
     awayMm?: number;
+    /** Of a pin that holds an object: the joint of the object's second pin and the holes of both, on the link or gear that it turns with. */
+    second?: { joint: PartJoint; from: Point; to: Point };
+    /** In a hole that is no joint of the mechanism: the part with the hole, and where it is on that part. */
+    inHole?: { partId: string; at: Point };
     /** The names of small parts that come with it and that no view draws. */
     extras?: readonly string[];
     /** Of a kit's axle: how many of its extras go behind the board. The others go in front of its gear. */
@@ -88,6 +95,7 @@ const PUNCHED_STRIP_MM = 2;
 const FASTENER_HEAD = 1.75;
 /** Corners of a round end and of a circle: a flat side is then less than a hundredth of the radius away from the circle. */
 const ROUND_END = 12;
+const SAME_HOLE_MM = 0.5;
 
 type Sizes = {
     pitchMm: number;
@@ -140,8 +148,10 @@ type Stack = {
 /** The joint that holds what an output moves. The output C of a planetary gear is the end of its carrier, on the planet's axle. */
 export const jointOfOutput = (mechanism: MechanismConfig, portId: string) =>
     (mechanism.type === 'planetary_gear' && portId === 'C' ? 'D' : mechanismSpot(mechanism, portId)) as PartJoint | undefined;
-const outputJoints = (mechanism: MechanismConfig) =>
-    mechanismOutputBindings(mechanism).filter(({ enabled }) => enabled).flatMap(({ portId }) => jointOfOutput(mechanism, portId) ?? []);
+const enabledOutputs = (mechanism: MechanismConfig) => mechanismOutputBindings(mechanism).filter(({ enabled }) => enabled);
+const outputJoints = (mechanism: MechanismConfig) => enabledOutputs(mechanism).flatMap(({ portId }) => jointOfOutput(mechanism, portId) ?? []);
+const objectJoints = (mechanism: MechanismConfig) => enabledOutputs(mechanism)
+    .filter(({ targetSceneObjectId: id }) => id && mechanism.objectsWithTwoFasteners?.includes(id)).flatMap(({ portId }) => jointOfOutput(mechanism, portId) ?? []);
 
 const mm = (scene: number) => Math.abs(scene) / SCENE_PX_PER_MM;
 const shapeKey = (kind: string, ...numbers: number[]) => [kind, ...numbers.map(value => Number(value.toFixed(3)))].join(' ');
@@ -185,6 +195,7 @@ const rowsOf = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings, si
     const onLinks = holes.flatMap(({ joint, place }) => 'hole' in place ? [{ joint, letter: joint[0], awayMm: place.hole * pitchMm }] : []);
     const onLink = (letter: string) => onLinks.filter(hole => hole.letter === letter).map(({ joint }) => joint);
     const linkHoles = Object.fromEntries(onLinks.map(({ joint, awayMm }) => [joint, awayMm]));
+    const objects = objectJoints(mechanism);
 
     const strip = (id: string, label: string, on: [PartJoint, PartJoint], sceneLength: number, level: number, also?: PartJoint[]): Row => {
         const { spaces, holes } = fabricationPinnedLink(sceneLength, physicalKit);
@@ -200,8 +211,8 @@ const rowsOf = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings, si
         const gearOf = ({ joint, gear }: typeof pins[number]) => gear ?? (joint === 'B' ? 0 : radiiMm.length - 1);
         const printed = !buildKit || kitPrintsGears(buildKit, radiiMm.map(radius => radius / pitchMm),
             pins.map(pin => ({ gear: gearOf(pin), radiusHoles: pin.fromAxleMm / pitchMm })));
-        // A strip that locks on the axle holds the pin where the kit's own gear cannot.
-        const held = pins.map(pin => ({ ...pin, gear: gearOf(pin), crank: printed ? undefined : kitCrank(buildKit!, pin.fromAxleMm / pitchMm) }));
+        // A strip that locks on the axle holds the pin where the kit's own gear cannot. For a second pin, the hole next to the axle needs another one.
+        const held = pins.map(pin => ({ ...pin, gear: gearOf(pin), crank: printed ? undefined : kitCrank(buildKit!, pin.fromAxleMm / pitchMm, objects.includes(pin.joint) ? 2 : 0) }));
         const gears = radiiMm.map((radiusMm, index): Row => {
             const own = printed ? undefined : kitGearTeethForRadius(buildKit!, radiusMm / pitchMm);
             const cut = fabricationGearSpecForPitchRadius(radiusMm, gearPitchMm);
@@ -385,6 +396,44 @@ const axleOf = (joint: PartJoint, rows: readonly Row[], kit: KitDefinition, widt
     };
 };
 
+const jointsOf = ({ on, also = [] }: Row) => [...on, ...also].filter((joint): joint is PartJoint => Boolean(joint));
+const inFront = (rows: readonly Row[], joint: PartJoint) =>
+    rows.filter(row => jointsOf(row).includes(joint)).reduce<Row | undefined>((front, row) => front && front.level >= row.level ? front : row, undefined);
+
+/** The hole of a link or a gear that a joint is in. */
+const holeOf = (mechanism: MechanismConfig, { kind, on, spanMm = 0, radiusMm = 0, holesMm }: Row, joint: PartJoint, awayMm = 0): Point | undefined => {
+    const gearPitchMm = fabricationPitchMmForMechanism(mechanism);
+    const place = placeOfHole(mechanism, joint);
+    const at = place && 'gear' in place && kind === 'gear' ? { x: place.x * gearPitchMm, y: place.y * gearPitchMm }
+        : joint === on[0] ? { x: 0, y: 0 } : joint === on[1] ? { x: spanMm, y: 0 }
+        : kind === 'gear' ? fabricationGearOutputHole(fabricationGearSpecForPitchRadius(radiusMm, gearPitchMm), awayMm) : { x: awayMm, y: 0 };
+    return at && holesMm.find(hole => Math.hypot(hole.x - at.x, hole.y - at.y) < SAME_HOLE_MM);
+};
+
+/**
+ * The second hole of each object that is fastened twice: the nearest one to its first on the link or gear in front, a free one
+ * before one that already is a joint. On that joint the object must lie on this same part too, and nothing else may.
+ */
+const secondHoles = (mechanism: MechanismConfig, rows: readonly Row[], awayMm: Stack['awayMm']) => {
+    const seconds = new Map<PartJoint, { second: NonNullable<MechanismPart['second']>; partId: string; isNew: boolean }>();
+    const outputs = outputJoints(mechanism);
+    objectJoints(mechanism).forEach(first => {
+        const part = inFront(rows, first);
+        const from = part && holeOf(mechanism, part, first, awayMm?.[first]);
+        if (!part || !from) return;
+        const taken = [...jointsOf(part).map(joint => ({ joint, hole: holeOf(mechanism, part, joint, awayMm?.[joint]) })),
+            ...[...seconds.values()].filter(({ partId }) => partId === part.id).map(({ second }) => ({ joint: second.joint, hole: second.to }))];
+        const used = new Set<PartJoint>([...outputs, ...[...seconds.values()].map(({ second }) => second.joint)]);
+        const choices = part.holesMm.flatMap(at => {
+            const joint = taken.find(({ hole }) => hole === at)?.joint;
+            return at === from || joint && (used.has(joint) || joint.startsWith('G') || inFront(rows, joint) !== part) ? []
+                : [{ second: { joint: joint ?? `${first}+` as const, from, to: at }, partId: part.id, isNew: !joint, away: Math.hypot(at.x - from.x, at.y - from.y) }];
+        }).sort((a, b) => Number(b.isNew) - Number(a.isNew) || a.away - b.away);
+        if (choices[0]) seconds.set(first, choices[0]);
+    });
+    return seconds;
+};
+
 const make = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings): MechanismPart[] => {
     const { buildKit } = physicalKit;
     const sizes = sizesOf(physicalKit);
@@ -394,18 +443,23 @@ const make = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings): Mec
     const parts = rows.map(({ level, also: _also, shape, ...row }): MechanismPart =>
         ({ ...row, holeMm, zMm: backOf(level), thicknessMm, shape: `${shape} ${shapeKey('', holeMm, thicknessMm)}` }));
 
-    const jointsOf = ({ on, also = [] }: Row) => [...on, ...also].filter((joint): joint is PartJoint => Boolean(joint));
     // The guide and the ring gear are fastened to the board by themselves; no pin of the mechanism goes through them.
     const pinned = rows.filter(({ kind, id }) => kind !== 'guide' && id !== 'ring');
-    const joints = [...new Set(pinned.flatMap(jointsOf))];
     const frontLevel = Math.max(...rows.map(({ level }) => level));
-    const outputs = outputJoints(mechanism);
+    const seconds = secondHoles(mechanism, pinned, awayMm);
+    const newHoles = new Map([...seconds.values()].filter(({ isNew }) => isNew).map(({ second, partId }) => [second.joint, { partId, at: second.to }]));
+    const joints = [...new Set([...pinned.flatMap(jointsOf), ...newHoles.keys()])];
+    const outputs = [...outputJoints(mechanism), ...[...seconds.values()].map(({ second }) => second.joint)];
+    // In the middle of a link, what the mechanism moves is in front of the other links too, with both of its pins.
+    const beforeAll = new Set(Object.keys(linkHoles).flatMap(joint => [joint, seconds.get(joint as PartJoint)?.second.joint]));
     const hardware = joints.flatMap((joint): MechanismPart[] => {
-        const through = pinned.filter(row => jointsOf(row).includes(joint)).sort((a, b) => a.level - b.level);
+        const inHole = newHoles.get(joint);
+        const place = inHole ? { inHole } : {};
+        const through = pinned.filter(row => inHole ? row.id === inHole.partId : jointsOf(row).includes(joint)).sort((a, b) => a.level - b.level);
         const onBoard = board.includes(joint);
         const levels = [...(onBoard ? [-1] : []), ...through.map(({ level }) => level)];
-        // What the mechanism moves lies in front, on the same pin. In the middle of a link it is in front of the other links too.
-        const top = Object.keys(linkHoles).includes(joint) ? frontLevel : levels.at(-1)!;
+        // What the mechanism moves lies in front, on the same pin.
+        const top = beforeAll.has(joint) ? frontLevel : levels.at(-1)!;
         levels.push(...outputs.filter(output => output === joint).map((_, index) => top + 1 + index));
         // The follower of a cam slides in its guide, and only what it moves is pinned to it.
         if (levels.length < 2) return [];
@@ -422,13 +476,14 @@ const make = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings): Mec
             ...spacers.map((level, index): MechanismPart => {
                 const id = `spacer-${joint}-${index + 1}`;
                 return {
-                    id, kind: 'spacer', label: 'Spacer', name: CARD_SPACER, on: [joint],
+                    id, kind: 'spacer', label: 'Spacer', name: CARD_SPACER, on: [joint], ...place,
                     ...washer, holesMm: [{ x: 0, y: 0 }], holeMm, zMm: backOf(level) - gapMm, thicknessMm: gapMm,
                     shape: `${washer.shape} ${shapeKey('', holeMm, gapMm)}`, ...own?.[id]
                 };
             }),
             {
-                id: pin, kind: 'pin', label: isAxle ? 'Axle' : 'Pin', on: [joint], holds: through.map(({ id }) => id), layers: levels.length, awayMm: awayMm?.[joint],
+                id: pin, kind: 'pin', label: isAxle ? 'Axle' : 'Pin', on: [joint], ...place, holds: through.map(({ id }) => id), layers: levels.length,
+                awayMm: inHole ? Math.hypot(inHole.at.x, inHole.at.y) : awayMm?.[joint], ...(seconds.has(joint) ? { second: seconds.get(joint)!.second } : {}),
                 name: buildKit ? kitPinName(buildKit, levels.length) : PAPER_FASTENER,
                 ...head, holeMm, zMm: back, thicknessMm: front - back, shape: `${head.shape} ${shapeKey('', holeMm)}`,
                 ...(isAxle ? axleOf(joint, rows, buildKit!, sizes.widthMm) : {}), ...own?.[pin]
@@ -559,13 +614,21 @@ export const placeParts = (
         if (kind === 'guide' || kind === 'follower') return (mechanism.groundAngle ?? 0) * Math.PI / 180;
         return 0;
     };
-    return parts.map(part => {
+    const placeOf = (part: MechanismPart): PartPlace => {
+        const holder = part.inHole && parts.find(({ id }) => id === part.inHole!.partId);
+        if (holder) {
+            const place = placeOf(holder);
+            const { x: along, y: across } = part.inHole!.at;
+            const [cos, sin, pxPerMm] = [Math.cos(place.angle), Math.sin(place.angle), SCENE_PX_PER_MM * scale];
+            return { ...place, x: place.x + (along * place.stretch * cos - across * sin) * pxPerMm, y: place.y - (along * place.stretch * sin + across * cos) * pxPerMm, stretch: 1 };
+        }
         const from = points[part.on[0]] ?? state.p1;
         const to = part.on[1] && points[part.on[1]];
         if (!to) return { x: from.x, y: from.y, angle: turnOf(part), stretch: 1 };
         const length = Math.hypot(to.x - from.x, to.y - from.y);
         return { x: from.x, y: from.y, angle: Math.atan2(from.y - to.y, to.x - from.x), stretch: length / (part.spanMm! * SCENE_PX_PER_MM * scale) };
-    });
+    };
+    return parts.map(placeOf);
 };
 
 /** The parts from the back to the front, as somebody who stands before them sees them: a pin lies on what it holds. */

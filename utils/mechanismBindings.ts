@@ -135,6 +135,13 @@ export const mechanismOutputBindings = (mechanism: MechanismConfig): MechanismOu
     });
 };
 
+/** A mechanism that knows which objects it holds with two fasteners. The same one again when nothing changes. */
+export const mechanismWithObjects = (mechanism: MechanismConfig, sceneObjects: ProjectState['sceneObjects']): MechanismConfig => {
+    const ids = [...new Set(mechanismOutputBindings(mechanism).flatMap(({ targetSceneObjectId: id }) => id && sceneObjects[id]?.fasteners === 2 ? [id] : []))];
+    const known = mechanism.objectsWithTwoFasteners ?? [];
+    return ids.length === known.length && ids.every(id => known.includes(id)) ? mechanism : { ...mechanism, objectsWithTwoFasteners: ids.length ? ids : undefined };
+};
+
 const targetForPath = (path: ProjectMotionPath) => path.sceneObjectId
     ? { targetPartId: undefined, targetSceneObjectId: path.sceneObjectId, targetAnchorJointId: undefined }
     : {

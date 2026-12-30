@@ -8,6 +8,7 @@ import { kitScale } from './kitStrips';
 import { jointOfOutput, mechanismParts, partLines, type MechanismPart, type PartJoint } from './mechanismParts';
 import { isBoardFixedCoordRole, referenceRecipeForType, referenceStepCoordinateCallout, type ReferenceAssemblyStep } from './mechanismReference';
 import { preferredMotionJointId } from './motion';
+import { objectOnTwoPins } from './objectSteps';
 import { sampleFeasibleRange } from './fabricationReadiness';
 import { mechanismOutputBindings, mechanismOutputPortForBinding, resolvedMechanismOutputBindings } from './mechanismBindings';
 
@@ -94,7 +95,7 @@ const stepsFromParts = (mechanism: MechanismConfig, kit: PhysicalKitSettings) =>
     const withSpacers = ({ length }: readonly MechanismPart[]) => length > 1 ? `, with ${length} spacers` : length ? ', with a spacer' : '';
 
     const holeNumber = ({ holesMm, on, spanMm }: MechanismPart, joint: PartJoint) => {
-        const alongMm = joint === on[0] ? 0 : joint === on[1] ? spanMm! : pinAt(joint)!.awayMm!;
+        const alongMm = joint === on[0] ? 0 : joint === on[1] ? spanMm! : pinAt(joint)!.inHole?.at.x ?? pinAt(joint)!.awayMm!;
         return holesMm.reduce((best, { x }, index) => Math.abs(x - alongMm) < Math.abs(holesMm[best].x - alongMm) ? index : best, 0) + 1;
     };
     const fromCenter = (joint: PartJoint) => `${Math.round(pinAt(joint)!.awayMm! * kitScale(kit))} mm from`;
@@ -154,7 +155,10 @@ const stepsFromParts = (mechanism: MechanismConfig, kit: PhysicalKitSettings) =>
         },
         /** The check of a gear train is about its drive gear, which is there already. */
         turn: (coords: string[], instruction: string) => step(coords, 'G1', 0, instruction, [boardHoles(coords.slice(0, 1)), ...take(parts[0])]),
-        /** What the mechanism moves goes onto the pin of its joint, in front. A pin that holds one part and nothing else comes with it. */
+        /**
+         * What the mechanism moves goes onto the pin of its joint, in front. A pin that holds one part and nothing else comes with it.
+         * An object can have a second one.
+         */
         attach: (joint: PartJoint | undefined, names: readonly string[], alreadyThere: number, at?: { moment: string; hole: string }) => {
             const front = joint && heldAt(joint).at(-1);
             if (!front) return undefined;
@@ -164,6 +168,15 @@ const stepsFromParts = (mechanism: MechanismConfig, kit: PhysicalKitSettings) =>
             const gap = Math.max(0, spacers.length - (pinAt(joint)!.layers! - heldAt(joint).length - (pinAt(joint)!.zMm > 0 ? 0 : 1)));
             const own = spacers.slice(alreadyThere ? gap + alreadyThere : 0, gap + alreadyThere + 1);
             const pieces = oneAfterAnother(names);
+            if (pinAt(joint)!.second) {
+                const { instruction, second, newPins } = objectOnTwoPins(parts, joint, pieces, {
+                    verb: 'Fasten', pin: pinWord(joint), holder: ({ label }) => `${at ? `hole ${at.hole} of the ` : ''}${label.toLowerCase()}`, scale: kitScale(kit)
+                });
+                const items = [joint, second].map(hole => placeItem(front, hole));
+                return step([], joint, front.zMm + (gap + alreadyThere + 1) * (parts[0].zMm + parts[0].thicknessMm),
+                    `${at?.moment ?? ''}${instruction}${own.length ? `, with ${own.length > 1 ? `${own.length} spacers` : 'a spacer'} on each` : ''}.`,
+                    [...items, ...take(...own, ...spacersAt(second)), ...names.map(label => ({ label, role: 'motion-target' })), ...take(...newPins.map(hole => pinAt(hole)!)), ...openTabs(true)]);
+            }
             return step([], joint, front.zMm + (gap + alreadyThere + 1) * (parts[0].zMm + parts[0].thicknessMm),
                 `${at?.moment ?? ''}${isNew ? `Fasten ${pieces} to` : `Put ${pieces} on the ${pinWord(joint)} in`} ${at ? `the hole ${at.hole} of ` : ''}${placeOn(front, joint)}${withSpacers(own)}.`,
                 [placeItem(front, joint), ...take(...own), ...names.map(label => ({ label, role: 'motion-target' })), ...(isNew && !alreadyThere ? take(pinAt(joint)!) : []), ...openTabs(gap + alreadyThere + 1 >= spacers.length)]);

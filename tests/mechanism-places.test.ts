@@ -3,9 +3,10 @@ import type { MechanismConfig, Point } from '../types';
 import { crankTurnsForOutput, gearTrainCenters, generateMechanismPointTraces, linkageSolver, mechanismTracePointForState } from '../utils/kinematics';
 import { assignMechanismOutputBinding, mechanismOutputBindings } from '../utils/mechanismBindings';
 import { isMechanismHole, mechanismSpot, mechanismSpots } from '../utils/mechanismPlaces';
-import { fitMechanismSimulationWithContext, boardFitContext } from '../utils/mechanismPreview';
+import { fitMechanismSimulationWithContext, boardFitContext, momentInScene } from '../utils/mechanismPreview';
+import { defaultPhysicalKit } from '../utils/coordinates';
 import { createFabricationRecipe } from '../utils/fabricationRecipes';
-import { mechanismParts } from '../utils/mechanismParts';
+import { mechanismParts, placeParts } from '../utils/mechanismParts';
 import { normalizeMechanismToFabricationSet } from '../utils/mechanismReference';
 import { createDefaultMechanism, createSampleProject } from '../utils/project';
 
@@ -27,7 +28,6 @@ for (const angle of angles) {
     const hole = at(fourBar, angle, 'E2');
     near(apart(j1, hole), 80, 'E2 is two spaces from B');
     near(apart(hole, j2), 160, 'and four from C, on the straight way between them');
-    near(Math.cos(hole.angle), (j2.x - j1.x) / 240, 'it is turned as the coupler is');
 }
 
 // Three gears with 24, 40 and 24 teeth: the middle one turns the other way, and more slowly.
@@ -42,7 +42,8 @@ for (const angle of angles) {
     near(apart(right, left), 160, 'opposite holes');
     near(apart(right, gearTrainCenters(gears)[1]), 80, 'around the axle of the middle gear');
 }
-near(at(gears, 1, 'H2:2:0').angle - at(gears, 0, 'H2:2:0').angle, -0.6, 'the middle gear turns 24/40 as fast');
+const turned = (angle: number) => { const [hole, axle] = [at(gears, angle, 'H2:2:0'), gearTrainCenters(gears)[1]]; return Math.atan2(hole.y - axle.y, hole.x - axle.x); };
+near(turned(1) - turned(0), -0.6, 'the middle gear turns 24/40 as fast');
 near(crankTurnsForOutput(gears, 'H2:2:0'), 40 / 24, 'so its hole has gone round after more than one turn of the crank');
 const circle = generateMechanismPointTraces(gears, 36, ['H2:0:1']).traces.find(({ id }) => id === 'H2:0:1')!;
 assert.equal(circle.points.length, 36);
@@ -65,12 +66,23 @@ const [pathId] = Object.keys(project.paths);
 const held: MechanismConfig = { ...fourBar, outputs: [{ id: 'one', portId: 'E4', pathId, enabled: true }] };
 assert.equal(mechanismOutputBindings(held)[0].outputTraceId, 'E4');
 const state = linkageSolver(held)(1);
-const { angle: _angle, ...point } = state.places!.E4;
+const point = state.places!.E4;
 assert.deepEqual(mechanismTracePointForState('4bar', state, 'E4'), state.places!.E4);
 const onBoard = fitMechanismSimulationWithContext(held, 1, boardFitContext());
 near(onBoard.output.x, point.x / 2, 'millimetres from the middle of the board');
 near(onBoard.output.y, -point.y / 2, 'with y down');
 assert.equal(linkageSolver(fourBar)(1).places, undefined, 'a mechanism without such an output has nothing more to work out');
+
+// The drawings turn a part so that its hole is where the output is.
+for (const [mechanism, partId, id, along, across] of [[gears, 'gear-2', 'H2:1:-1', 20, -20], [gears, 'gear-3', 'H3:0:1', 0, 20], [linkage, 'link-2', 'C2', 40, 0], [fourBar, 'coupler', 'E2', 40, 0]] as const) {
+    const parts = mechanismParts(mechanism, defaultPhysicalKit()).filter(part => part.id === partId);
+    for (const angle of angles) {
+        const moment = linkageSolver(mechanism, [id])(angle);
+        const [place] = placeParts(parts, mechanism, momentInScene(mechanism, moment, angle));
+        const [cos, sin] = [Math.cos(place.angle) * 2, Math.sin(place.angle) * 2];
+        near(apart({ x: place.x + along * cos - across * sin, y: -place.y + along * sin + across * cos }, moment.places![id]), 0, `${id} on ${partId}`);
+    }
+}
 
 // One part for each hole, whatever the hole is called.
 const others = Object.values(project.paths).filter(({ id }) => id !== pathId);

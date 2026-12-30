@@ -10,6 +10,7 @@ import { offBoardFixedAssemblyCoordinatesForMechanism } from './boardHoleConstra
 import { closePhysicalValue, closeToFabricationLinkage, motionFix, sampleFeasibleRange, stripsTouchFix } from './fabricationReadiness';
 import { characterFabricationOutlineIssues, cuttableObjectHasOutline } from './fabricationOutlineIssues';
 import { mechanismsInUse } from './characterOnMechanism';
+import { cutObjects } from './objectOnMechanism';
 import { characterPinPlan } from './characterPinPlan';
 import { OTHER_HOLE } from './severalParts';
 
@@ -186,10 +187,7 @@ const checkFabricationRules = (project: ProjectState, kitCheck: KitMechanismChec
     const sheet = sceneBoundsForSheet(project.settings.physicalKit);
     const fabricationSeverity: FabricationIssue['severity'] = project.settings.fabricationReadyMode ? 'error' : 'warning';
     const insideSheet = (p: { x: number; y: number }) => p.x >= sheet.x && p.x <= sheet.x + sheet.width && p.y >= sheet.y && p.y <= sheet.y + sheet.height;
-    const visibleCuttableObjects = project.sceneObjectOrder.flatMap(id => {
-        const object = project.sceneObjects[id];
-        return object && object.visible !== false && object.fabrication === 'cuttable' ? [object] : [];
-    });
+    const visibleCuttableObjects = cutObjects(project);
     const visibleCharacterParts = project.partOrder.some(id => project.parts[id]?.visible !== false && Boolean(project.parts[id]));
     if (!visibleCharacterParts && !visibleCuttableObjects.length) add('error', 'No cuttable pieces.', { recoveryStage: 'character', recoveryAction: 'Draw an object' });
     for (const object of visibleCuttableObjects) {

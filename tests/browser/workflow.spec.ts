@@ -492,7 +492,7 @@ test('Character tab owns separate scene objects and later tabs only render them'
   await expect(page.getByTestId('character-scene-object-list')).toBeVisible();
   await expect(page.getByTestId('character-workflow-summary')).toContainText('0 objects');
   await addTrophyObject(page, 'Class trophy');
-  await expect(page.getByTestId('character-workflow-summary')).toContainText('1 objects');
+  await expect(page.getByTestId('character-workflow-summary')).toContainText('1 object');
   const characterPuppet = page.getByTestId('character-three-puppet-state');
   await expect(characterPuppet).toHaveAttribute('data-scene-object-count', '1');
   await expect(characterPuppet).toHaveAttribute('data-three-scene-prop-count', '1');

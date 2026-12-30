@@ -247,7 +247,7 @@ export const buildPlanCharacterPrintLayout = (plan: BuildPlanV1) => {
         return [{
             part,
             outlineRawMm,
-            holeRawMm: ('sourcePartId' in part ? printedPinHoles(plan, part.sourcePartId) : []).map(toRawMm),
+            holeRawMm: ('sourcePartId' in part ? printedPinHoles(plan, part.sourcePartId) : part.holes).map(toRawMm),
             bounds: buildPlanPrintBounds(outlineRawMm)
         }];
     });
