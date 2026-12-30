@@ -1,4 +1,4 @@
-import { SharedPlayer } from "./shell/CanvasBar";
+import { SharedPlayerProvider } from "./shell/CanvasBar";
 import { PartBoundary } from "./ui/part";
 import {
   startTransition,
@@ -49,14 +49,12 @@ export type AppStageRouterProps = {
   project: ProjectState;
   dispatch: (action: ProjectAction) => void;
   goStage: (stage: AppStage) => void;
-  playerDock: ReactNode;
+  player: ReactNode;
   playbackClock: PlaybackClock;
   commandHandlers: AppCommandHandlerMap;
   projectBackup?: ProjectBackupStatus;
   projectVersions?: ProjectVersionsView;
   recoveryCandidate?: BrowserRecoveryCandidate;
-  workingCamera?: FoundryCamera;
-  onWorkingCameraChange?: (camera: FoundryCamera) => void;
 
   characterImportProgress: CharacterImportProgressStore;
   onOpenGettingStarted: () => void;
@@ -85,8 +83,6 @@ export type AppStageRouterProps = {
   setIsPlaying: (v: boolean) => void;
   angle: number;
   setAngle: Dispatch<SetStateAction<number>>;
-  viewport: CanvasViewport;
-  setViewport: Dispatch<SetStateAction<CanvasViewport>>;
 
   foundry: MechanismConfig;
   setFoundry: (mechanism: MechanismConfig) => void;
@@ -100,8 +96,6 @@ export type AppStageRouterProps = {
     updates: Partial<MechanismConfig>,
     callbacks?: MechanismUpdateCallbacks,
   ) => void;
-  showTrace: boolean;
-  setShowTrace: (v: boolean) => void;
   onFit: () => void | Promise<void>;
   onCancelFit: () => void;
   onApplyRecommendation: (mechanism: MechanismConfig) => void;
@@ -153,14 +147,12 @@ export const AppStageRouter = ({
   project,
   dispatch,
   goStage,
-  playerDock,
+  player,
   playbackClock,
   commandHandlers,
   projectBackup,
   projectVersions,
   recoveryCandidate,
-  workingCamera,
-  onWorkingCameraChange,
   characterImportProgress,
   onOpenGettingStarted,
   onAcceptPendingCharacter,
@@ -183,8 +175,6 @@ export const AppStageRouter = ({
   setIsPlaying,
   angle,
   setAngle,
-  viewport,
-  setViewport,
   foundry,
   setFoundry,
   onFoundryDraftChange,
@@ -192,8 +182,6 @@ export const AppStageRouter = ({
   onShowFeature,
   selectedMechanism,
   updateMechanism,
-  showTrace,
-  setShowTrace,
   onFit,
   onCancelFit,
   onApplyRecommendation,
@@ -235,13 +223,11 @@ export const AppStageRouter = ({
     {mountedStage === null && (
       <StageTransitionFrame />
     )}
-    <SharedPlayer.Provider value={playerDock}>
+    <SharedPlayerProvider value={player}>
     <PartBoundary of={mountedStage}>
     {mountedStage === "project" && (
       <ProjectStage project={project} commandHandlers={commandHandlers} goStage={goStage}
         angle={angle} isPlaying={isPlaying} playbackClock={playbackClock}
-        viewport={viewport} setViewport={setViewport}
-        camera={workingCamera} onCameraChange={onWorkingCameraChange}
         backup={projectBackup} recoveryCandidate={recoveryCandidate} versions={projectVersions} />
     )}
     {mountedStage === "character" && (
@@ -261,8 +247,6 @@ export const AppStageRouter = ({
         activeClassroomLesson={activeClassroomLesson}
         resetLesson={resetLesson}
         goStage={goStage}
-        viewport={viewport}
-        setViewport={setViewport}
       />
     )}
     {mountedStage === "path" && (
@@ -283,8 +267,6 @@ export const AppStageRouter = ({
         setAngle={setAngle}
         playbackClock={playbackClock}
         goStage={goStage}
-        viewport={viewport}
-        setViewport={setViewport}
       />
     )}
     {mountedStage === "foundry" && (
@@ -305,15 +287,11 @@ export const AppStageRouter = ({
     {mountedStage === "design" && (
       <MechanismDesign
         project={project}
-        camera={workingCamera}
-        onCameraChange={onWorkingCameraChange}
         selectedPart={selectedPart}
         selectedPath={selectedPath}
         selectedMechanism={selectedMechanism}
         updateMechanism={updateMechanism}
         dispatch={dispatch}
-        showTrace={showTrace}
-        setShowTrace={setShowTrace}
         isPlaying={isPlaying}
         angle={angle}
         playbackClock={playbackClock}
@@ -323,6 +301,7 @@ export const AppStageRouter = ({
         fitBusy={fitBusy}
         exportSvg={exportSvg}
         exportDxf={exportDxf}
+        onShowTool={onShowFeature}
         onBlueprint={() => goStage("blueprint")}
         goStage={goStage}
       />
@@ -348,6 +327,6 @@ export const AppStageRouter = ({
       <Options project={project} dispatch={dispatch} goStage={goStage} />
     )}
     </PartBoundary>
-    </SharedPlayer.Provider>
+    </SharedPlayerProvider>
   </div>;
 };

@@ -13,7 +13,6 @@ export type ContextHelpId =
   | "path.smoothness"
   | "path.trace"
   | "foundry.fitPath"
-  | "viewer.layers"
   | "blueprint.boardPreview"
   | "blueprint.customParts"
   | "blueprint.prefabKit"
@@ -103,12 +102,6 @@ export const CONTEXT_HELP: Record<
     en: {
       title: "Fit motion",
       body: "Snap the mechanism to the 15×15 board and match the drawn path with kit parts.",
-    },
-  },
-  "viewer.layers": {
-    en: {
-      title: "Viewer layers",
-      body: "Show or hide grid, path, force, velocity, and trace overlays.",
     },
   },
   "blueprint.boardPreview": {

@@ -1,8 +1,8 @@
 import React from "react";
 
+import { viewKeyFor } from "../../../utils/viewer3d";
 import { DeferredThreePuppetPreview } from "../../DeferredThreePuppetPreview";
 import type {
-  CanvasViewport,
   Point,
   ProjectAction,
   ProjectMotionPath,
@@ -37,10 +37,8 @@ interface PathCanvasPaneProps {
   angle: number;
   playbackClock: PlaybackClock;
   playbackSample: (phase: number) => MotionPreview | undefined;
-  viewport: CanvasViewport;
-  setViewport: React.Dispatch<React.SetStateAction<CanvasViewport>>;
-  pathViewMode: "2d" | "3d";
-  switchPathView: (mode: "2d" | "3d") => void;
+  /** Only the view from the front lies on the sheet that is drawn on. */
+  flat: boolean;
   pathPreview?: MotionPreview;
   pathGestureDraft: PathGestureDraft;
 }
@@ -65,10 +63,7 @@ export const PathCanvasPane = ({
   angle,
   playbackClock,
   playbackSample,
-  viewport,
-  setViewport,
-  pathViewMode,
-  switchPathView,
+  flat,
   pathPreview,
   pathGestureDraft,
 }: PathCanvasPaneProps) => {
@@ -82,7 +77,6 @@ export const PathCanvasPane = ({
     data-path-held-phase={E2E_DIAGNOSTICS && !isPlaying ? angle : undefined}
   >
     <DeferredThreePuppetPreview
-      onViewMode={switchPathView}
       project={project}
       animatedParts={pathPreview?.parts ?? {}}
       animatedSceneObjects={pathPreview?.sceneObjects ?? {}}
@@ -94,12 +88,10 @@ export const PathCanvasPane = ({
         clock: playbackClock,
         sample: playbackSample,
       }}
-      viewport={viewport}
-      setViewport={setViewport}
+      viewKey={viewKeyFor('path', project.metadata.id)}
       inputMode="always"
       testId="path-three-puppet"
-      initialCameraPreset={pathViewMode === "2d" ? "front" : "iso"}
-      drawMode={pathViewMode === "2d" && drawMode && !pathLocked}
+      drawMode={flat && drawMode && !pathLocked}
       onDrawPoint={onDrawPoint}
       onDrawEnd={onDrawEnd}
       onDrawCancel={onGestureCancel}

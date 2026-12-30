@@ -1,33 +1,62 @@
-import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Eye } from 'lucide-react';
+import { useKept } from '../../hooks/useKept';
+import { LAYERS, LAYER_FEATURES, OPENING_LAYERS, type LayerId } from '../../utils/shownLayers';
 
-/** The one bar under every canvas. A step puts its playback and its view controls into it from wherever they live. */
-export const CanvasBarHost = createContext<HTMLElement | null>(null);
-/** The player that Project, Path, Design and Assembly share. */
-export const SharedPlayer = createContext<ReactNode>(null);
+const BarPlaces = createContext<{ player: HTMLElement | null; view: HTMLElement | null }>({ player: null, view: null });
+const SharedPlayer = createContext<ReactNode>(null);
+/** The player of Project, Path, Design and Assembly, on its way from the app to the bar. */
+export const SharedPlayerProvider = SharedPlayer.Provider;
 export const SharedPlayerSlot = () => useContext(SharedPlayer);
 
-export const InCanvasBar = ({ children }: { children: ReactNode }) => {
-  const host = useContext(CanvasBarHost);
+/**
+ * A canvas with the one bar below it: playback on the left, the view on the right. What is on the canvas puts its own
+ * controls into the bar with InCanvasBar, and an empty bar takes no room.
+ */
+export const CanvasWithBar = ({ player, children }: { player?: ReactNode; children: ReactNode }) => {
+  const [playerPlace, setPlayerPlace] = useState<HTMLDivElement | null>(null);
+  const [viewPlace, setViewPlace] = useState<HTMLDivElement | null>(null);
+  const places = useMemo(() => ({ player: playerPlace, view: viewPlace }), [playerPlace, viewPlace]);
+  return <>
+    <BarPlaces.Provider value={places}>{children}</BarPlaces.Provider>
+    <div className="canvas-bar">
+      <div ref={setPlayerPlace} className="canvas-bar-player">{player}</div>
+      <div ref={setViewPlace} className="canvas-bar-view" />
+    </div>
+  </>;
+};
+
+export const InCanvasBar = ({ place, children }: { place: 'player' | 'view'; children: ReactNode }) => {
+  const host = useContext(BarPlaces)[place];
   return host && createPortal(children, host);
 };
 
-export type ShownLayer = { label: string; on: boolean; toggle: () => void; testId?: string; featureId?: string };
-export type LookFrom = { label: string; on: boolean; look: () => void; testId?: string };
+export const useShownLayers = () => useKept('layers', OPENING_LAYERS);
 
-/** What a canvas offers for looking at the work: flat or turning, all of it, and what is drawn. */
-export const ViewControls = ({ mode, onMode, onFit, layers, looks = [], more, testId }: {
+/** What the View menu and its shortcuts do on the canvas that is open. */
+export const canvasView: { current?: { fit: () => void; zoomBy: (factor: number) => void } } = {};
+
+export type LookFrom = { label: string; on: boolean; look: () => void };
+
+/** What every canvas offers for looking at the work: flat or turning, all of it, closer, and what is drawn. */
+export const ViewControls = ({ mode, onMode, onFit, zoomBy, layers, looks = [], onFullScene }: {
   mode: '2d' | '3d';
   onMode: (mode: '2d' | '3d') => void;
   onFit: () => void;
-  layers: readonly ShownLayer[];
+  zoomBy: (factor: number) => void;
+  layers: readonly LayerId[];
   /** The sides from which a turning view can be seen. */
   looks?: readonly LookFrom[];
-  more?: ReactNode;
-  testId?: string;
+  onFullScene?: () => void;
 }) => {
+  const [shown, setShown] = useShownLayers();
   const listRef = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const view = { fit: onFit, zoomBy };
+    canvasView.current = view;
+    return () => { if (canvasView.current === view) canvasView.current = undefined; };
+  });
   useEffect(() => {
     const close = (event: PointerEvent) => {
       const list = listRef.current;
@@ -37,33 +66,33 @@ export const ViewControls = ({ mode, onMode, onFit, layers, looks = [], more, te
     document.addEventListener('pointerdown', close, true);
     return () => document.removeEventListener('pointerdown', close, true);
   }, []);
-  return <InCanvasBar>
-    <div className="view-controls" role="group" aria-label="View" data-testid={testId}>
-      <div className="view-switch" role="group" aria-label="2D or 3D">
-        {(['2d', '3d'] as const).map(each => <button key={each} type="button" data-testid={testId && `${testId}-${each}`}
-          aria-pressed={mode === each} onClick={() => onMode(each)}>{each.toUpperCase()}</button>)}
-      </div>
-      <button type="button" data-testid={testId && `${testId}-fit`} onClick={onFit}>Fit</button>
-      <details ref={listRef} className="show-list" onKeyDown={event => {
-        if (event.key !== 'Escape' || !listRef.current?.open) return;
-        event.stopPropagation();
-        listRef.current.open = false;
-        listRef.current.querySelector('summary')?.focus();
-      }}>
-        <summary><Eye size={18} aria-hidden="true" />Show</summary>
-        <div className="show-list-items">
-          {layers.map(({ label, on, toggle, testId, featureId }) => (
-            <button key={label} type="button" role="checkbox" aria-checked={on} data-testid={testId} data-feature-id={featureId} onClick={toggle}>
-              <span className="show-list-box">{on && <Check size={14} strokeWidth={3} aria-hidden="true" />}</span>{label}
-            </button>
-          ))}
-          {mode === '3d' && looks.length > 0 && <div className="show-list-looks" role="group" aria-label="Look from">
-            <span>Look from</span>
-            {looks.map(({ label, on, look, testId }) => <button key={label} type="button" aria-pressed={on} data-testid={testId} onClick={look}>{label}</button>)}
-          </div>}
-          {more}
-        </div>
-      </details>
+  return <InCanvasBar place="view">
+    <div className="view-switch" role="group" aria-label="2D or 3D">
+      {(['2d', '3d'] as const).map(each => <button key={each} type="button" data-testid={`view-${each}`}
+        aria-pressed={mode === each} onClick={() => onMode(each)}>{each.toUpperCase()}</button>)}
     </div>
+    <button type="button" data-testid="view-fit" onClick={onFit}>Fit</button>
+    {(layers.length > 0 || looks.length > 0) && <details ref={listRef} className="show-list" onKeyDown={event => {
+      const list = event.currentTarget;
+      if (event.key !== 'Escape' || !list.open) return;
+      event.stopPropagation();
+      list.open = false;
+      list.querySelector('summary')?.focus();
+    }}>
+      <summary data-testid="view-show" data-feature-id="view.show"><Eye size={18} aria-hidden="true" />Show</summary>
+      <div className="show-list-panel">
+        <div role="group" aria-label="Show">
+          {layers.map(id => <button key={id} type="button" role="checkbox" aria-checked={shown[id]}
+            data-testid={`show-${id}`} data-feature-id={(LAYER_FEATURES as Partial<Record<LayerId, string>>)[id]} onClick={() => setShown(all => ({ ...all, [id]: !all[id] }))}>
+            <span className="show-list-box">{shown[id] && <Check size={14} strokeWidth={3} aria-hidden="true" />}</span>{LAYERS[id]}
+          </button>)}
+        </div>
+        {mode === '3d' && looks.length > 0 && <div className="show-list-looks" role="group" aria-label="Look from">
+          <span>Look from</span>
+          {looks.map(({ label, on, look }) => <button key={label} type="button" aria-pressed={on} onClick={look}>{label}</button>)}
+        </div>}
+        {onFullScene && <button type="button" onClick={onFullScene}>Full scene</button>}
+      </div>
+    </details>}
   </InCanvasBar>;
 };

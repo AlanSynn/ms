@@ -3,7 +3,7 @@ import { startTransition, useRef, useState, useEffect } from "react";
 import type { AppStageRouterProps } from "../components/AppStageRouter";
 import type { AppWorkspaceShellProps } from "../components/AppWorkspaceShell";
 import { STAGES } from "../components/AppShell";
-import type { AppStage, CanvasViewport, MechanismConfig } from "../types";
+import type { AppStage, MechanismConfig } from "../types";
 import {
   CLASSROOM_LESSONS,
   classroomLessonById,
@@ -11,7 +11,6 @@ import {
   createEmptyProject,
 } from "../utils/project";
 import { isMechanismTypeEnabled } from "../utils/mechanismTemplates";
-import { DEFAULT_CANVAS_VIEWPORT } from "../utils/viewport";
 import { workflowStatusFor } from "../utils/workflowStatus";
 import { useKitMechanismCheck } from "./useKitMechanismCheck";
 import { createStageNavigator } from "../utils/appStageNavigation";
@@ -29,7 +28,6 @@ import { useUpdateCheck } from "./useUpdateCheck";
 import { useStartupFlow } from "./useStartupFlow";
 import { startupLessonFromSearch } from "../utils/startupFlow";
 import { playableMotionPaths } from "../utils/motion";
-import type { FoundryCamera } from "../utils/foundryCamera";
 import { useProjectAutosave } from "./useProjectAutosave";
 import { useColdAutosaveRecovery } from "./useColdAutosaveRecovery";
 import { useProjectHistory } from "./useProjectHistory";
@@ -37,7 +35,7 @@ import { useProjectVersions } from './useProjectVersions';
 import { backupInClass, useClassLinkHeld, useClassSpace, type ClassAppView } from "../components/classSpace/ClassSpaceSlot";
 import { projectHoldsWork, type UnopenedBackup } from "../runtime/persistence/projectDecisionBoundary";
 import { useWorkspacePlaybackLoop } from "./useWorkspacePlaybackLoop";
-import { useWorkspacePlayerDock } from "./useWorkspacePlayerDock";
+import { useSharedPlayer } from "./useSharedPlayer";
 import {
   createPlaybackClock,
   type PlaybackClock,
@@ -84,17 +82,11 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
   characterImportProgressRef.current ??= createCharacterImportProgressStore();
   const characterImportProgress = characterImportProgressRef.current;
   const [isPlaying, setIsPlaying] = useState(false);
-  const [showTrace, setShowTrace] = useState(true);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
   const [foundry, setFoundry] = useState<FoundryState>(() =>
     createDefaultMechanism("4bar", "foundry-preview"),
   );
-  const [canvasViewport, setCanvasViewport] = useState<CanvasViewport>(
-    DEFAULT_CANVAS_VIEWPORT,
-  );
-  const [workingCamera, setWorkingCamera] = useState<FoundryCamera>();
-  useEffect(() => setWorkingCamera(undefined), [project.metadata.id]);
   const [commandStatus, setCommandStatus] = useState("Ready");
   const projectInputRef = useRef<HTMLInputElement>(null);
   const appShellRef = useRef<HTMLDivElement>(null);
@@ -193,7 +185,6 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
       project,
       projectDecision: autosaveRecovery.decision,
       stage,
-      canvasViewport,
       setProject,
       dispatch,
       undoProjectHistory,
@@ -206,7 +197,6 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
         setAngle(phase);
       },
       setIsPlaying,
-      setCanvasViewport,
       setPendingCharacter,
       setShowGettingStarted,
       setShowAbout,
@@ -298,7 +288,7 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
     setShowGettingStarted(true);
   };
   const {
-    playerDock,
+    player,
     assemblyStepIndex,
     setAssemblyStepIndex,
     assemblyStepProgress,
@@ -306,7 +296,7 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
     assemblyPlaying,
     setAssemblyPlaying,
     setAssemblyStepCount,
-  } = useWorkspacePlayerDock({
+  } = useSharedPlayer({
     editorStage,
     projectHasMotion: project.mechanisms.some(item => item.enabled !== false) || playableMotionPaths(project).length > 0,
     modalOpen: modalOpen || !!support.surface,
@@ -315,6 +305,7 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
     angle,
     setAngle,
     playbackClock,
+    setDrawMode,
   });
 
   useModalInertEffect(appShellRef, modalOpen || !!support.surface);
@@ -337,14 +328,12 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
     project,
     dispatch,
     goStage,
-    playerDock: versions.view.preview ? null : playerDock,
+    player: versions.view.preview ? null : player,
     playbackClock,
     commandHandlers,
     projectVersions: versions.view,
     projectBackup,
     recoveryCandidate,
-    workingCamera,
-    onWorkingCameraChange: setWorkingCamera,
     character: {
       characterImportProgress,
       onOpenGettingStarted: () => setShowGettingStarted(true),
@@ -374,10 +363,6 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
       angle,
       setAngle,
     },
-    viewport: {
-      viewport: canvasViewport,
-      setViewport: setCanvasViewport,
-    },
     foundryStage: {
       foundry,
       setFoundry,
@@ -387,8 +372,6 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
     },
     mechanism: {
       updateMechanism,
-      showTrace,
-      setShowTrace,
       onFit: fitSelectedMechanism,
       onCancelFit: cancelFit,
       onApplyRecommendation: applyRecommendedMechanism,

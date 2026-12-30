@@ -80,6 +80,9 @@ export const FoundryInspectorPanel = ({
   foundry,
   physicalKit,
   outputPortId,
+  outputPoints,
+  onOutputPointChange,
+  onReset,
   classroomAssessmentKey,
   foundryRigOpacity,
   foundryExplode,
@@ -96,6 +99,10 @@ export const FoundryInspectorPanel = ({
   foundry: MechanismConfig;
   physicalKit: PhysicalKitSettings;
   outputPortId?: string;
+  /** The points of which one can carry the part. A four-bar has its output hole instead. */
+  outputPoints: ReadonlyArray<{ id: string; label: string }>;
+  onOutputPointChange: (id: string) => void;
+  onReset: () => void;
   classroomAssessmentKey: string;
   foundryRigOpacity: number;
   foundryExplode: number;
@@ -140,6 +147,9 @@ export const FoundryInspectorPanel = ({
         mechanism={foundry}
         physicalKit={physicalKit}
         outputPortId={outputPortId}
+        outputPoints={outputPoints}
+        onOutputPointChange={onOutputPointChange}
+        onReset={onReset}
         onChange={onUpdateParams}
         testId="foundry-parametric-editor"
       />

@@ -74,7 +74,8 @@ import {
   type FoundryOverlaySize,
   type FoundryViewPreset,
 } from "../../../utils/foundryCamera";
-import type { WorkingPreviewFit } from "../../../utils/workingPreviewCamera";
+import { useShownLayers } from "../../shell/CanvasBar";
+import { useWorkingPreviewCamera } from "../mechanism/useWorkingPreviewCamera";
 import {
   FOUNDRY_PRESETS,
   MECHANISM_TEMPLATE_LIBRARY as MECHANISM_LIBRARY,
@@ -239,14 +240,9 @@ export const MechanismFoundry = ({
   const [foundryPhase, setFoundryPhase] = useState(0);
   const [isPickingAnchor, setIsPickingAnchor] = useState(false);
   const [manualAnchor, setManualAnchor] = useState<Point | null>(null);
-  const [showForces, setShowForces] = useState(false);
-  const [showVelocity, setShowVelocity] = useState(false);
-  const [showTrail, setShowTrail] = useState(false);
-  const [showUserPathPreview, setShowUserPathPreview] = useState(true);
-  const [showPathPreview, setShowPathPreview] = useState(false);
+  const [shown, setShown] = useShownLayers();
   const [selectedOutputTraceId, setSelectedOutputTraceId] = useState<string | null>(null);
   const [reuseMechanismId, setReuseMechanismId] = useState<string>();
-  const [showFoundryGrid, setShowFoundryGrid] = useState(true);
   const [pathFitBusy, setPathFitBusy] = useState(false);
   const [pathFitJobError, setPathFitJobError] = useState<string>();
   const [boardPlacementWarning, setBoardPlacementWarning] = useState<string | null>(null);
@@ -259,44 +255,11 @@ export const MechanismFoundry = ({
     setPathFitBusy(false);
   }, [pathFitClient, project]);
   const [foundryExplode, setFoundryExplode] = useState(0);
-  const [foundryCamera, setFoundryCamera] = useState<FoundryCamera>({
-    ...FOUNDRY_VIEW_PRESETS.iso,
-    preset: "iso",
-    pan: { x: 0, y: 0 },
-  });
+  const view = useWorkingPreviewCamera(`foundry:${project.metadata.id}`, "mechanism");
+  const foundryCamera = view.camera;
   const [foundryRigOpacity, setFoundryRigOpacity] = useState(85);
   const [foundryProjectionSize, setFoundryProjectionSize] =
     useState<FoundryOverlaySize>(FOUNDRY_OVERLAY_SIZE);
-  const [isOrbitingFoundry, setIsOrbitingFoundry] = useState(false);
-  const [isZoomingFoundry, setIsZoomingFoundry] = useState(false);
-  const [isPanningFoundry, setIsPanningFoundry] = useState(false);
-  const foundryOrbitStartRef = useRef<{
-    pointerId: number;
-    x: number;
-    y: number;
-    yaw: number;
-    pitch: number;
-    zoom: number;
-    pan: Point;
-    mode: "orbit" | "zoom" | "pan";
-  } | null>(null);
-  const foundryCameraGestureOwnerRef = useRef<object>({});
-  const transientFoundryCamera = useMemo(
-    () => createTransientValueController<FoundryCamera>({
-      onActiveChange: (active) => {
-        if (active) highResolutionSessionController.resetSubmissionWindow();
-        highResolutionSessionController.setGestureActive(
-          foundryCameraGestureOwnerRef.current,
-          active,
-        );
-      },
-    }),
-    [],
-  );
-  useEffect(
-    () => () => transientFoundryCamera.dispose(),
-    [transientFoundryCamera],
-  );
   const transientFoundryFrame = useMemo(
     () => createTransientValueController<ThreeFoundryPlaybackFrame>(),
     [],
@@ -593,7 +556,7 @@ export const MechanismFoundry = ({
       handles: foundryHandlesAt(simulation.state),
       playhead: onOverlay(foundryPhysicalPlayhead(landedFoundry, simulation).point),
     };
-    if (!showForces && !showVelocity) return marks;
+    if (!shown.push && !shown.speed) return marks;
     const physics = buildFoundryPhysicsOverlay(
       landedFoundry,
       { ...simulation, pathPoints: previewPoints },
@@ -638,23 +601,6 @@ export const MechanismFoundry = ({
       setReuseMechanismId(undefined);
     }
   }, [reuseMechanismId, reusableMechanisms]);
-  const cycleOutputTrace = () => {
-    if (foundry.type === "4bar") {
-      const pitch = project.settings.physicalKit.gridPitchMm * SCENE_PX_PER_MM;
-      const hole = couplerHoleOf(foundry, project.settings.physicalKit, primaryOutputTrace?.id);
-      movePartOnCoupler(hole * pitch >= foundry.couplerLength ? 0 : (hole + 1) * pitch);
-      setShowPathPreview(true);
-      return;
-    }
-    if (rawFoundryPointTraces.length < 2) return;
-    const currentIndex = Math.max(
-      0,
-      rawFoundryPointTraces.findIndex((trace) => trace.id === primaryOutputTrace?.id),
-    );
-    const next = rawFoundryPointTraces[(currentIndex + 1) % rawFoundryPointTraces.length];
-    setSelectedOutputTraceId(next?.id ?? null);
-    setShowPathPreview(true);
-  };
   const committedTargetMechanism = project.mechanisms.find(
     (mechanism) =>
       mechanism.targetPathId === foundry.targetPathId &&
@@ -674,11 +620,6 @@ export const MechanismFoundry = ({
     !Number.isFinite(landing.x) ||
     !Number.isFinite(landing.y) ||
       (fitRequired && targetReady && !pathFitUsable);
-  const foundryCameraLabel =
-    foundryCamera.preset === "custom"
-      ? "Custom view"
-      : FOUNDRY_VIEW_PRESETS[foundryCamera.preset].label;
-  const foundryPhaseDegrees = Math.round(sliderTurn(foundryPhase) * 360);
   const setFoundryDraft = (mechanism: MechanismConfig, isNew = false) => {
     const fitted = placeMechanismOnBoard(project, mechanism, isNew);
     if (mechanismBoardPlacementErrors(project, fitted).length) {
@@ -726,120 +667,6 @@ export const MechanismFoundry = ({
     if (!isPickingAnchor) return;
     applyAnchor(point);
     setIsPickingAnchor(false);
-  };
-  const setCameraPreset = (preset: Exclude<FoundryViewPreset, "custom">) =>
-    setFoundryCamera({
-      ...FOUNDRY_VIEW_PRESETS[preset],
-      preset,
-      pan: { x: 0, y: 0 },
-    });
-  // Presets keep the reference views. Fit frames the mechanism and its path inside the free canvas area, and so do the first
-  // picture and Fit motion: a mechanism may be too wide for a small screen.
-  const [foundryCameraFit, setFoundryCameraFit] = useState<WorkingPreviewFit>({ id: 0, scope: "mechanism" });
-  const fitFoundryView = () => setFoundryCameraFit(({ id }) => ({ id: id + 1, scope: "mechanism" }));
-  const handleFoundryPointerDown = (
-    event: React.PointerEvent<HTMLDivElement>,
-  ) => {
-    if (
-      isPickingAnchor ||
-      (event.button !== 0 && event.button !== 1 && event.button !== 2)
-    )
-      return;
-    const active = foundryOrbitStartRef.current;
-    const activeDrag = foundryParamDragRef.current;
-    // One gesture at a time: a second finger neither restarts the camera nor turns it while a handle moves.
-    if (
-      (activeDrag && activeDrag.pointerId !== event.pointerId) ||
-      (active &&
-        active.pointerId !== event.pointerId &&
-        event.currentTarget.hasPointerCapture(active.pointerId))
-    ) {
-      event.preventDefault();
-      return;
-    }
-    const mode = event.altKey
-      ? "zoom"
-      : event.shiftKey || event.button === 1 || event.button === 2
-        ? "pan"
-        : foundryCamera.preset === "front" ? "pan" : "orbit";
-    foundryOrbitStartRef.current = {
-      pointerId: event.pointerId,
-      x: event.clientX,
-      y: event.clientY,
-      yaw: foundryCamera.yaw,
-      pitch: foundryCamera.pitch,
-      zoom: foundryCamera.zoom,
-      pan: foundryCamera.pan ?? { x: 0, y: 0 },
-      mode,
-    };
-    transientFoundryCamera.begin(foundryCamera);
-    setIsOrbitingFoundry(mode === "orbit");
-    setIsZoomingFoundry(mode === "zoom");
-    setIsPanningFoundry(mode === "pan");
-    event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
-  const handleFoundryPointerMove = (
-    event: React.PointerEvent<HTMLDivElement>,
-  ) => {
-    const start = foundryOrbitStartRef.current;
-    if (!start || start.pointerId !== event.pointerId) return;
-    event.preventDefault();
-    if (start.mode === "zoom") {
-      transientFoundryCamera.update({
-        yaw: start.yaw,
-        pitch: start.pitch,
-        zoom: clampFoundryZoom(start.zoom + (start.y - event.clientY) * 0.006),
-        preset: foundryCamera.preset === "front" ? "front" : "custom",
-        pan: start.pan,
-      });
-      return;
-    }
-    if (start.mode === "pan") {
-      const scale = 0.018 / Math.max(0.45, start.zoom);
-      transientFoundryCamera.update({
-        yaw: start.yaw,
-        pitch: start.pitch,
-        zoom: start.zoom,
-        preset: foundryCamera.preset === "front" ? "front" : "custom",
-        pan: {
-          x: start.pan.x - (event.clientX - start.x) * scale,
-          y: start.pan.y + (event.clientY - start.y) * scale,
-        },
-      });
-      return;
-    }
-    transientFoundryCamera.update({
-      yaw: start.yaw + (event.clientX - start.x) * 0.45,
-      pitch: clampFoundryPitch(start.pitch - (event.clientY - start.y) * 0.45),
-      zoom: start.zoom,
-      preset: "custom",
-      pan: start.pan,
-    });
-  };
-  const finishFoundryOrbit = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (foundryOrbitStartRef.current?.pointerId === event.pointerId) {
-      const finalCamera = transientFoundryCamera.finish();
-      foundryOrbitStartRef.current = null;
-      startTransition(() => {
-        setIsOrbitingFoundry(false);
-        setIsZoomingFoundry(false);
-        setIsPanningFoundry(false);
-        if (finalCamera) setFoundryCamera(finalCamera);
-      });
-      if (event.currentTarget.hasPointerCapture(event.pointerId))
-        event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-  };
-  const handleFoundryWheel = (event: React.WheelEvent<HTMLDivElement>) => {
-    if (isPickingAnchor) return;
-    event.preventDefault();
-    event.stopPropagation();
-    setFoundryCamera((prev) => ({
-      ...prev,
-      zoom: clampFoundryZoom(prev.zoom * (event.deltaY < 0 ? 1.1 : 0.9)),
-      preset: prev.preset === "front" ? "front" : "custom",
-    }));
   };
   const invalidatePathFit = (mechanism: MechanismConfig): MechanismConfig => {
     const pathFit = mechanism.fabricationMetadata?.pathFit;
@@ -960,13 +787,13 @@ export const MechanismFoundry = ({
   const handleFoundryParamPointerDown =
     (handle: FoundryParamHandleId) =>
     (event: React.PointerEvent<SVGCircleElement>) => {
+      // While one finger turns the view, a second one belongs to the view as well, also on a handle: it makes a pinch.
+      if (view.movingPointerId() !== undefined) return;
       event.preventDefault();
       event.stopPropagation();
-      // One gesture at a time: a second finger or a resting palm leaves a handle drag or a camera turn alone.
+      // A second finger or a resting palm leaves a handle drag alone.
       const activeDrag = foundryParamDragRef.current;
       if (activeDrag && activeDrag.pointerId !== event.pointerId) return;
-      const activeOrbit = foundryOrbitStartRef.current;
-      if (activeOrbit && activeOrbit.pointerId !== event.pointerId) return;
       const gestureMechanism = pathFitBusy
         ? createPathFitCandidate(landedFoundry)
         : foundry;
@@ -1110,10 +937,6 @@ export const MechanismFoundry = ({
     playbackClock.setPhase(phase);
     setFoundryPhase(phase);
   };
-  const toggleFoundryPlaying = () => {
-    if (foundryPlaying) setFoundryPhaseAndClock(playbackClock.getPhase());
-    setFoundryPlaying((value) => !value);
-  };
   const applyPathFit = (mechanism = foundry) => {
     if (pathFitBusy) {
       pathFitClient.cancel();
@@ -1124,8 +947,7 @@ export const MechanismFoundry = ({
     setFoundryPhaseAndClock(0);
     setManualAnchor(null);
     setSelectedOutputTraceId(null);
-    setShowUserPathPreview(true);
-    setShowPathPreview(true);
+    setShown((all) => ({ ...all, yourPath: true, mechanismPath: true }));
     const candidate = createPathFitCandidate(mechanism);
     if (!targetReady || !selectedPath) {
       setFoundryDraft(candidate);
@@ -1140,7 +962,7 @@ export const MechanismFoundry = ({
           if (pathFitProjectRef.current !== project) return;
           startTransition(() => {
             setFoundryDraft(fitted);
-            fitFoundryView();
+            view.requestFit();
             setPathFitBusy(false);
           });
         },
@@ -1151,23 +973,10 @@ export const MechanismFoundry = ({
       },
     );
   };
-  const resetFoundryPreview = () => {
-    setFoundryPlaying(false);
-    setFoundryPhaseAndClock(0);
+  const resetSizes = () => {
     setManualAnchor(null);
     setSelectedOutputTraceId(null);
     setIsPickingAnchor(false);
-    setShowForces(false);
-    setShowVelocity(false);
-    setShowTrail(false);
-    setShowUserPathPreview(true);
-    setShowPathPreview(false);
-    setFoundryExplode(0);
-    setFoundryCamera({
-      ...FOUNDRY_VIEW_PRESETS.iso,
-      preset: "iso",
-      pan: { x: 0, y: 0 },
-    });
     // Sizes a student fitted or chose for a path of their own stay; Undo and Fit path change those.
     if (!restartFromGuide() && !foundry.targetPathId) useDefaultSizes();
   };
@@ -1238,7 +1047,7 @@ export const MechanismFoundry = ({
       presetId: "balanced",
       recommendation: FOUNDRY_PRESETS.balanced.recommendation,
     };
-    if (setAnchoredFoundry(next)) fitFoundryView();
+    if (setAnchoredFoundry(next)) view.requestFit();
   };
   const selectFoundryPreset = (presetId: string) => {
     setSelectedOutputTraceId(null);
@@ -1293,13 +1102,10 @@ export const MechanismFoundry = ({
             landedFoundry={landedFoundry}
             foundryPlaying={foundryPlaying}
             foundryPhase={foundryPhase}
-            foundryPhaseDegrees={foundryPhaseDegrees}
             playbackClock={playbackClock}
             playbackSample={playbackSample}
-            foundryCamera={foundryCamera}
-            transientCamera={transientFoundryCamera}
+            view={view}
             transientFrame={transientFoundryFrame}
-            foundryCameraLabel={foundryCameraLabel}
             foundryRigOpacity={foundryRigOpacity}
             foundryExplode={foundryExplode}
             foundryProjectionSize={foundryProjectionSize}
@@ -1311,18 +1117,8 @@ export const MechanismFoundry = ({
             targetPathId={selectedPath?.id}
             kit={project.settings.physicalKit}
             performancePreset={project.settings.performancePreset}
-            showFoundryGrid={showFoundryGrid}
-            showUserPathPreview={showUserPathPreview}
-            showPathPreview={showPathPreview}
-            showTrail={showTrail}
-            showForces={showForces}
-            showVelocity={showVelocity}
-            outputTraceLabel={outputTraceLabel}
-            canCycleOutputTrace={rawFoundryPointTraces.length > 1}
+            shown={shown}
             isPickingAnchor={isPickingAnchor}
-            isOrbitingFoundry={isOrbitingFoundry}
-            isZoomingFoundry={isZoomingFoundry}
-            isPanningFoundry={isPanningFoundry}
             motionWarning={motionWarning}
             physics={physicsOverlay}
             frictionCoefficient={project.settings.simulationFriction}
@@ -1335,31 +1131,9 @@ export const MechanismFoundry = ({
             landingBoardLabel={landingBoard.label}
             gestureActive={Boolean(gestureFoundry)}
             gestureEmissionCount={foundryGestureDraft.getEmissionCount()}
-            onSetCameraPreset={(preset) => { setCameraPreset(preset); fitFoundryView(); }}
-            foundryCameraFit={foundryCameraFit}
-            onFitView={fitFoundryView}
-            onCameraFit={setFoundryCamera}
-            onToggleGrid={() => setShowFoundryGrid((value) => !value)}
-            onToggleUserPathPreview={() =>
-              setShowUserPathPreview((value) => !value)
-            }
-            onTogglePathPreview={() => setShowPathPreview((value) => !value)}
-            onToggleForces={() => setShowForces((value) => !value)}
-            onToggleVelocity={() => setShowVelocity((value) => !value)}
-            onCycleOutputTrace={cycleOutputTrace}
-            onToggleTrail={() => setShowTrail((value) => !value)}
-            onTogglePlaying={toggleFoundryPlaying}
-            onResetPreview={resetFoundryPreview}
-            onPhaseChange={(degrees) => {
-              setFoundryPlaying(false);
-              setFoundryPhaseAndClock((degrees * Math.PI) / 180);
-            }}
+            setFoundryPlaying={setFoundryPlaying}
+            setFoundryPhase={setFoundryPhaseAndClock}
             onAnchorPick={handleAnchorPick}
-            onPointerDown={handleFoundryPointerDown}
-            onPointerMove={handleFoundryPointerMove}
-            onPointerUp={finishFoundryOrbit}
-            onPointerCancel={finishFoundryOrbit}
-            onWheel={handleFoundryWheel}
             onProjectionSizeChange={updateFoundryProjectionSize}
             onParamPointerDown={handleFoundryParamPointerDown}
             onParamPointerMove={handleFoundryParamPointerMove}
@@ -1378,6 +1152,9 @@ export const MechanismFoundry = ({
             feasibilityStatus={feasibilityStatus}
             onRigOpacityChange={setFoundryRigOpacity}
             onExplodeChange={setFoundryExplode}
+            onReset={resetSizes}
+            outputPoints={foundry.type === "4bar" ? [] : rawFoundryPointTraces}
+            onOutputPointChange={setSelectedOutputTraceId}
             onUpdateParams={updateFoundryParams}
             onChangeParam={updateFoundryParam}
             onSetMechanismType={selectFoundryMechanismType}

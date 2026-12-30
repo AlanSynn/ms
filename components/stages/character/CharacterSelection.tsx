@@ -4,19 +4,17 @@ import {
   useMemo,
   useRef,
   useState,
-  type Dispatch,
-  type SetStateAction,
 } from "react";
 import type {
   AppStage,
   BodyPartLayer,
-  CanvasViewport,
   ProjectAction,
   ProjectState,
   SceneObject,
 } from "../../../types";
 import { type ClassroomLessonTemplate, uid } from "../../../utils/project";
 import { createSceneObjectImageWorkerClient } from "../../../runtime/import/sceneObjectImageWorkerClient";
+import { viewKeyFor } from "../../../utils/viewer3d";
 import { DeferredThreePuppetPreview } from "../../DeferredThreePuppetPreview";
 import {
   EditorStageFrame,
@@ -76,8 +74,6 @@ export const CharacterSelection = ({
   activeClassroomLesson,
   resetLesson,
   goStage,
-  viewport,
-  setViewport,
   commandHandlers,
   onPause,
 }: {
@@ -94,8 +90,6 @@ export const CharacterSelection = ({
   activeClassroomLesson?: ClassroomLessonTemplate;
   resetLesson: () => void;
   goStage: (stage: AppStage) => void;
-  viewport: CanvasViewport;
-  setViewport: Dispatch<SetStateAction<CanvasViewport>>;
   commandHandlers: AppCommandHandlerMap;
   onPause: () => void;
 }) => {
@@ -378,8 +372,8 @@ export const CharacterSelection = ({
                 <DeferredThreePuppetPreview
                   project={project}
                   skeleton={project.skeleton}
-                  viewport={viewport}
-                  setViewport={setViewport}
+                  viewKey={viewKeyFor('character', project.metadata.id)}
+                  viewControls={!creativeOpen}
                   inputMode="always"
                   testId="character-three-puppet"
                   onSelectPart={(partId) => dispatch({ type: "select_part", partId })}

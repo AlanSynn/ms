@@ -296,12 +296,6 @@ export const BlueprintExport = ({
               <KitLayoutView plan={buildPlan} project={project} testId="blueprint-kit-layout" />
             ) : (
               <>
-                <div className="blueprint-legend" data-testid="blueprint-legend" aria-label="Blueprint legend">
-                  <span><i className="blueprint-legend-swatch character" aria-hidden="true" />Character</span>
-                  <span><i className="blueprint-legend-swatch mechanism" aria-hidden="true" />Mechanism</span>
-                  <span><i className="blueprint-legend-swatch board" aria-hidden="true" />Board</span>
-                  <span><i className="blueprint-legend-swatch path" aria-hidden="true" />Motion path</span>
-                </div>
                 <BlueprintBuildPreview
                   buildPlan={buildPlan}
                   project={project}

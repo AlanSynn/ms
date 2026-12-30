@@ -5,12 +5,12 @@ import {
   type ReactNode,
   type SetStateAction,
 } from "react";
-import { WorkspacePlayerDock } from "../components/AppShell";
+import { Player } from "../components/AppShell";
 import type { AppStage } from "../types";
 import type { PlaybackClock } from "../runtime/playback/externalPlaybackClock";
 
-export type WorkspacePlayerDockState = {
-  playerDock: ReactNode;
+export type SharedPlayerState = {
+  player: ReactNode;
   assemblyStepIndex: number;
   setAssemblyStepIndex: Dispatch<SetStateAction<number>>;
   assemblyStepProgress: number;
@@ -20,7 +20,7 @@ export type WorkspacePlayerDockState = {
   setAssemblyStepCount: Dispatch<SetStateAction<number>>;
 };
 
-type UseWorkspacePlayerDockOptions = {
+type SharedPlayerOptions = {
   editorStage: AppStage;
   modalOpen: boolean;
   isPlaying: boolean;
@@ -28,10 +28,11 @@ type UseWorkspacePlayerDockOptions = {
   angle: number;
   setAngle: Dispatch<SetStateAction<number>>;
   playbackClock: PlaybackClock;
+  setDrawMode: (drawing: boolean) => void;
   projectHasMotion?: boolean;
 };
 
-export const useWorkspacePlayerDock = ({
+export const useSharedPlayer = ({
   editorStage,
   modalOpen,
   isPlaying,
@@ -39,8 +40,9 @@ export const useWorkspacePlayerDock = ({
   angle,
   setAngle,
   playbackClock,
+  setDrawMode,
   projectHasMotion = true,
-}: UseWorkspacePlayerDockOptions): WorkspacePlayerDockState => {
+}: SharedPlayerOptions): SharedPlayerState => {
   const [assemblyPlaying, setAssemblyPlaying] = useState(false);
   const [assemblyStepIndex, setAssemblyStepIndex] = useState(0);
   const [assemblyStepProgress, setAssemblyStepProgress] = useState(0);
@@ -83,20 +85,24 @@ export const useWorkspacePlayerDock = ({
     setAssemblyStepIndex(Math.max(0, Math.min(maxStepIndex, index)));
   };
   const isAssemblyStage = editorStage === "assembly";
-  const showsWorkspacePlayer =
+  const showsPlayer =
     (editorStage === "project" && projectHasMotion) ||
     editorStage === "path" ||
     editorStage === "design" ||
     editorStage === "assembly";
-  const playerDock =
-    showsWorkspacePlayer ? (
-      <WorkspacePlayerDock
+  const player =
+    showsPlayer ? (
+      <Player
         isPlaying={isAssemblyStage ? assemblyPlaying : isPlaying}
-        setIsPlaying={isAssemblyStage ? setAssemblyPlaying : setIsPlaying}
+        setIsPlaying={isAssemblyStage ? setAssemblyPlaying : playing => {
+          // Nothing moves while a path is drawn, so Play also ends the drawing.
+          if (playing) setDrawMode(false);
+          setIsPlaying(playing);
+        }}
         angle={angle}
         setAngle={setAngle}
         playbackClock={playbackClock}
-        stepPlayback={
+        steps={
           isAssemblyStage
             ? {
                 stepIndex: assemblyStepIndex,
@@ -109,7 +115,7 @@ export const useWorkspacePlayerDock = ({
     ) : null;
 
   return {
-    playerDock,
+    player,
     assemblyStepIndex,
     setAssemblyStepIndex,
     assemblyStepProgress,
