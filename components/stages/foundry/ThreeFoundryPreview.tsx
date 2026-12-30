@@ -1038,28 +1038,17 @@ export const ThreeFoundryPreview = ({
     ],
   );
   const visiblePathTraces = useMemo(
-    () => {
-      const traces = pathTraces.length
-        ? pathTraces
-        : [
-            {
-              id: "output",
-              label: "Output path",
-              points: pathPoints,
-              primary: true,
-            },
-          ];
-      const stride = renderPolicy.interactiveDetail.overlayPointStride;
-      if (stride <= 1) return traces;
-      return traces.map((trace) => ({
-        ...trace,
-        points: trace.points.filter(
-          (_point, index) =>
-            index % stride === 0 || index === trace.points.length - 1,
-        ),
-      }));
-    },
-    [pathPoints, pathTraces, renderPolicy.interactiveDetail.overlayPointStride],
+    () => pathTraces.length
+      ? pathTraces
+      : [
+          {
+            id: "output",
+            label: "Output path",
+            points: pathPoints,
+            primary: true,
+          },
+        ],
+    [pathPoints, pathTraces],
   );
   useEffect(() => {
     if (!showForces) return;
@@ -1705,7 +1694,7 @@ export const ThreeFoundryPreview = ({
     const materialCache = materialCacheRef.current;
     if (showTrail || showPathPreview) {
       const trail = cachedThreeResource(materialCache, `trail:${color}`,
-        () => new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.18 }), FOUNDRY_CACHE_MARKER);
+        () => new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.7 }), FOUNDRY_CACHE_MARKER);
       const preview = cachedThreeResource(materialCache, `path:${color}`,
         () => new THREE.LineDashedMaterial({ color, dashSize: 0.25, gapSize: 0.16 }), FOUNDRY_CACHE_MARKER);
       if (showTrail) visiblePathTraces.forEach(({ points }) => renderFoundryPath(objectPool, points, heights.pins + 0.03, trail));
