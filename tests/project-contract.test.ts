@@ -3185,14 +3185,6 @@ assert(
   'Foundry skips redundant pointerdown rendering, submits the first changed lightweight draft during layout, commits pointerup once, and resumes full topology only after the final draft can paint',
 );
 assert(foundryHandleGestureText.includes("handle === 'M'") && foundryHandleGestureText.includes("handle === 'B'") && foundryHandleGestureText.includes("handle === 'D'") && foundryHandleGestureText.includes("couplerLength"), 'Foundry M/B/C/D handle calculations share one pure gesture helper');
-assert(
-  mechanismFoundryText.includes('placeMechanismOnBoard(project, mechanism)') &&
-    mechanismFoundryText.includes('mechanismBoardPlacementErrors(project, fitted).length') &&
-    mechanismFoundryText.includes('setBoardPlacementWarning(TOO_LARGE_FOR_BOARD)') &&
-    mechanismFoundryText.includes('return undefined;') &&
-    mechanismFoundryText.includes('onDraftChange(fitted)'),
-  'Foundry commits only a draft that the board can hold, and says what to do about a larger one',
-);
 assert(appProjectHistoryHookText.includes('recordProjectAction(action.type)') && workflowSpecText.includes('Foundry M B C D drags stay local until one pointerup commit'), 'runtime audit counters prove every Foundry handle gesture has zero pointermove actions and one pointerup commit');
 assert(mechanismFoundryText.includes('useState(false);\n  const [showVelocity') && mechanismFoundryText.includes('setShowForces(false)') && mechanismFoundryText.includes('setShowVelocity(false)'), 'Foundry keeps optional force and velocity overlays off at entry and reset');
 assert(threeFoundryPreviewText.includes('if (!showForces) return;') && threeFoundryPreviewText.includes('setPhysicsKernelRuntime("loading")') && threeFoundryPreviewText.includes('}, [showForces]);'), 'Foundry loads the Rapier WASM kernel only after the student requests physics diagnostics');

@@ -7,6 +7,7 @@ import { FABRICATION_GEAR_SPECS } from '../../utils/fabricationContract';
 import { LEGO_TECHNIC, MOTIONCRAFT_KIT_ID } from '../../utils/kitCatalog';
 import { mechanismParts } from '../../utils/mechanismParts';
 import { ENABLED_MECHANISM_TYPES } from '../../utils/mechanismTemplates';
+import { TOO_LARGE_FOR_BOARD } from '../../utils/pathTargets';
 import { createDefaultMechanism } from '../../utils/project';
 import { ACTION_COLORS } from '../../utils/sceneColors';
 import { createFabricationReadyFourBarProject } from '../fixtures/fabricationProject';
@@ -100,6 +101,27 @@ test('Foundry shows the parts of the mechanism, the links and the gears that are
     .toEqual([expect.closeTo(drive, 3), expect.closeTo(idler, 3), expect.closeTo(output + Math.PI / 20, 3)]);
   await page.getByRole('button', { name: 'Turn output gear right' }).click();
   await expect.poll(angles, { message: 'and back' }).toEqual([expect.closeTo(drive, 3), expect.closeTo(idler, 3), expect.closeTo(output, 3)]);
+});
+
+test('Foundry keeps the last train that the board can hold, and says what to do about a longer one', async ({ page }, testInfo) => {
+  await openProjectFile(page, testInfo, 'four-bar', createFabricationReadyFourBarProject());
+  await page.getByTestId('workflow-stage-foundry').click();
+  await page.getByText('Mechanism options').click();
+  await page.getByLabel('Foundry mechanism type').selectOption('gear');
+  const add = page.getByRole('button', { name: 'Add idler gear' });
+  await add.click();
+  // Three gears of 56 teeth reach from one side of the board to the other.
+  for (const menu of ['Drive gear size', 'Idler gear 1 size', 'Output gear size']) await page.getByLabel(menu, { exact: true }).selectOption('g56');
+  const gears = async () => (await drawnParts(page.getByTestId('foundry-camera-rig'))).map(({ id }) => id).filter(id => id.startsWith('gear-')).sort();
+  const fix = page.getByText(TOO_LARGE_FOR_BOARD);
+  await expect(fix).toHaveCount(0);
+  await add.click();
+  await expect(fix).toBeVisible();
+  await expect(page.getByLabel('Idler gear 2 size', { exact: true })).toHaveCount(0);
+  await expect.poll(gears).toEqual(['gear-1', 'gear-2', 'gear-3']);
+  await page.getByRole('button', { name: 'Remove idler gear' }).click();
+  await expect(fix).toHaveCount(0);
+  await expect.poll(gears).toEqual(['gear-1', 'gear-2']);
 });
 
 test('an older gear linkage with two separate gears says what to do, and + idler does it', async ({ page }, testInfo) => {
