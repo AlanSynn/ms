@@ -218,3 +218,31 @@ test('Real touch drags a Foundry pivot, and a second finger neither turns the ca
     return Math.hypot(moved.x - pivotStart.x, moved.y - pivotStart.y);
   }, { message: 'the pivot followed the first finger' }).toBeGreaterThan(8);
 });
+
+test('Two fingers bring the mechanism closer in Foundry, Design and Assembly', async ({ page }) => {
+  await openGuideOnPath(page);
+  const client = await page.context().newCDPSession(page);
+  for (const step of ['foundry', 'design', 'assembly']) {
+    await page.getByTestId(`workflow-stage-${step}`).tap();
+    const picture = page.locator(`[data-stage="${step}"] canvas.foundry-three-canvas`).first();
+    const view = page.locator(`[data-stage="${step}"]`).getByTestId('foundry-camera-rig').first();
+    await expect(view).toHaveAttribute('data-three-renderer', 'webgl');
+    const before = Number(await view.getAttribute('data-camera-zoom'));
+    const middle = await center(picture);
+    // One finger rests first, so the second makes a pinch out of what would have been a turn.
+    const hand = (spread: number) => [{ x: middle.x - spread, y: middle.y + 70, id: 1 }, { x: middle.x + spread, y: middle.y + 70, id: 2 }];
+    await touch(client, 'touchStart', hand(30).slice(0, 1));
+    await touch(client, 'touchStart', hand(30));
+    for (const spread of [36, 42, 48]) {
+      await touch(client, 'touchMove', hand(spread));
+      await nextFrame(page);
+    }
+    await touch(client, 'touchEnd', []);
+    await expect.poll(async () => Number(await view.getAttribute('data-camera-zoom')), { message: `${step} came closer` }).toBeGreaterThan(before * 1.2);
+    expect(await page.evaluate(() => window.visualViewport?.scale ?? 1), 'the page itself did not zoom').toBe(1);
+    for (const control of await page.locator('.canvas-bar button:visible, .canvas-bar summary').all()) {
+      const box = (await control.boundingBox())!;
+      expect(Math.min(box.width, box.height), `${step}: ${await control.getAttribute('aria-label') ?? await control.textContent()} is large enough for a finger`).toBeGreaterThanOrEqual(43.5);
+    }
+  }
+});
