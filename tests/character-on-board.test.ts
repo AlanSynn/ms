@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import type { Point, ProjectState } from '../types';
 import { ownerLocalToScene } from '../utils/artwork';
 import { characterPinPlan } from '../utils/characterPinPlan';
-import { boardHoles, physicalKitPreset, SCENE_PX_PER_MM, sceneToBoardRaw } from '../utils/coordinates';
+import { boardHoles, boardToScene, physicalKitPreset, SCENE_PX_PER_MM, sceneToBoardRaw } from '../utils/coordinates';
+import { mechanismBuildBlockers, validateForFabrication } from '../utils/fabricationValidation';
 import { crankTurnsForOutput } from '../utils/kinematics';
 import { fitMechanismToTargetPath } from '../utils/mechanismRecommendations';
 import { isMechanismTypeEnabled } from '../utils/mechanismTemplates';
@@ -55,26 +56,48 @@ const movingOutlines = (project: ProjectState) => {
     ]);
 };
 const SPACER_RADIUS_MM = 5;
+/** How far everything that moves stays away from a point of the scene. */
+const roomIn = (project: ProjectState) => {
+    const outlines = movingOutlines(project);
+    return (scene: Point) => Math.min(...outlines.map(outline => outside(mm(scene), outline)));
+};
+/** The holes under the torso that have card around them and at least this much room. */
+const freeHoles = (project: ProjectState, room: (scene: Point) => number, roomMm: number) => {
+    const { torso } = project.parts;
+    const card = fabricablePartOutlinePoints(torso, partLandmarkLocalPoints(torso, project.skeleton)).map(point => mm(ownerLocalToScene(point, torso.transform)));
+    return boardHoles(project.settings.physicalKit).filter(hole => outside(mm(hole), card) <= -4
+        && characterPinPlan(project).freePivots.every(({ scene }) => between(mm(hole), mm(scene)) >= 6) && room(hole) > roomMm);
+};
 
 for (const [name, project] of PROJECTS.flatMap(([name, project]) => [[name, project], [`${name}, 12 x 12`, onSmallBoard(project)]] as [string, ProjectState][])) {
-    const { fixedPins, freePivots, jammed } = characterPinPlan(project);
+    const { fixedPins, jammed } = characterPinPlan(project);
     assert.deepEqual(jammed, [], name);
     assert.deepEqual(fixedPins.map(({ partIds }) => partIds), [['torso'], ['torso']], `${name}: two pins hold the torso`);
-    const outlines = movingOutlines(project);
-    const room = (scene: Point) => Math.min(...outlines.map(outline => outside(mm(scene), outline)));
+    const room = roomIn(project);
     fixedPins.forEach(({ scene }) => {
         const { label } = sceneToBoardRaw(scene, project.settings.physicalKit);
         assert(boardHoles(project.settings.physicalKit).some(hole => between(hole, scene) < 1e-6), `${name}: ${label} is a hole`);
         assert(room(scene) > SPACER_RADIUS_MM, `${name}: ${room(scene).toFixed(1)} mm to what passes ${label}`);
     });
     // No two other holes that are certainly free are farther apart.
-    const torso = project.parts.torso;
-    const card = fabricablePartOutlinePoints(torso, partLandmarkLocalPoints(torso, project.skeleton)).map(point => mm(ownerLocalToScene(point, torso.transform)));
-    const free = boardHoles(project.settings.physicalKit).filter(hole => outside(mm(hole), card) <= -4
-        && freePivots.every(({ scene }) => between(mm(hole), mm(scene)) >= 6) && room(hole) > SPACER_RADIUS_MM + 1.5);
+    const free = freeHoles(project, room, SPACER_RADIUS_MM + 1.5);
     const apart = between(fixedPins[0].scene, fixedPins[1].scene);
     free.forEach((a, index) => free.slice(index + 1).forEach(b => assert(between(a, b) <= apart + 1e-6, `${name}: ${apart / SCENE_PX_PER_MM} mm is the most`)));
 }
+
+// Where the links go round behind the torso, no two holes are left for it. The app says so instead of showing it, also in a fit.
+const answers = Array.from({ length: 15 }, (_, col) => {
+    const { x, y } = boardToScene(col, 10, lesson.settings.physicalKit);
+    const mechanism = { ...lesson.mechanisms[0], anchorX: x, anchorY: y, sceneAnchor: { x, y }, transform: undefined };
+    const moved = { ...lesson, mechanisms: [mechanism] };
+    const room = roomIn(moved);
+    const blockers = mechanismBuildBlockers(lesson, mechanism);
+    if (freeHoles(moved, room, SPACER_RADIUS_MM + 1.5).length >= 2) assert.deepEqual(blockers, [], `column ${col}`);
+    if (freeHoles(moved, room, SPACER_RADIUS_MM).length < 2) assert.deepEqual(blockers, ['Fix: move the mechanism away from Torso.'], `column ${col}`);
+    assert.deepEqual(validateForFabrication(moved).errors, blockers, 'the Blueprint says the same');
+    return blockers.length;
+});
+assert(answers.includes(0) && answers.includes(1), 'the board has places of both kinds');
 
 // The plan is made once for what it depends on, and again when the mechanism is another one.
 const plan = characterPinPlan(lesson);
