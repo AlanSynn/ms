@@ -9,9 +9,12 @@ This directory contains fabrication-ready SVG masters for the physical MotionCra
 
 For a repeatable workshop set, use `complete-kit-cut-sheet.svg` when you have a
 cutter bed large enough for one actual-size master. It intentionally exceeds Letter
-size because all unique parts cannot physically fit on one Letter page at 1:1.
+size because its parts cannot physically fit on one Letter page at 1:1.
 For home printers, cut/print the 11 Letter workshop sheets in `sheets/`,
-sort the parts, then use the matching `assembly/` guide.
+sort the parts, then use the matching `assembly/` guide. A Letter sheet has one gear
+of each size, one link of each length, or eight spacers. Blueprint lists the parts of a
+build: a gear linkage needs gear set A two or three times, and every build needs two or
+more spacer sets.
 
 ## Physical assumptions
 
@@ -45,7 +48,7 @@ The sizes come from `fabrication/generate_fabrication_templates.py`, and `utils/
 ## Contents
 
 - `manifest.json` — machine-readable inventory and dimensions.
-- `complete-kit-cut-sheet.svg` — one actual-size cutter-bed page containing every unique physical part type.
+- `complete-kit-cut-sheet.svg` — one actual-size cutter-bed page: three gears with 24 teeth, two of each other gear and link, and 48 spacers.
 - `assembly/` — board-coordinate assembly guides, recipe data, and the 15x15 hole / 225-hole board map.
 - `gears/` — one SVG per gear preset; every gear includes a 4 mm axle hole, and larger gears include 4 mm linkage/bracket/crank/handle holes on the board grid.
 - `ring_gears/` — fixed internal ring gear for the planetary guide, with board-mount holes.

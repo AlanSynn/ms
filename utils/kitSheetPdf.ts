@@ -223,10 +223,10 @@ const tilePage = (layout: LabelledKitLayoutV1, tile: KitSheetTileV1, title: stri
     ].join('\n');
 };
 
-/** A gear's millimetres (y down, centred on its axle) to PDF points on its gear page, at actual size. */
+/** A gear's millimetres (y up as on the screen, centred on its axle) to PDF points on its gear page, at actual size. */
 export const kitGearPagePoint = (placement: KitGearPlacementV1, point: Point): Point => ({
     x: (MARGIN_MM + placement.centreMm.x + point.x) * K,
-    y: PAGE_HEIGHT - (MARGIN_MM + HEADER_MM + placement.centreMm.y + point.y) * K
+    y: PAGE_HEIGHT - (MARGIN_MM + HEADER_MM + placement.centreMm.y - point.y) * K
 });
 
 const gearPage = (placements: readonly KitGearPlacementV1[], page: number, pages: number, title: string) => {
@@ -243,7 +243,7 @@ const gearPage = (placements: readonly KitGearPlacementV1[], page: number, pages
                 `${INK} RG 0.6 w ${outline.map((point, index) => `${num(point.x)} ${num(point.y)} ${index ? 'l' : 'm'}`).join(' ')} h S`,
                 ...holes.map(centre => `${circlePath(centre.x, centre.y, radius)} S`),
                 `${INK} rg`,
-                centredText(at({ x: 0, y: shape.outerRadiusMm + KIT_GEAR_LABEL_MM / 2 }), KIT_SHEET_LABEL_SIZE, shape.name)
+                centredText(at({ x: 0, y: -shape.outerRadiusMm - KIT_GEAR_LABEL_MM / 2 }), KIT_SHEET_LABEL_SIZE, shape.name)
             ];
         }),
         ...kitSheetCheckBar()
