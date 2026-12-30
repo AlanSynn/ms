@@ -38,7 +38,9 @@ import {
     mechanismOutputBindings,
     mechanismWithObjects,
     mechanismWithOutputBindings,
+    mechanismWithoutOutputBindings,
 } from './mechanismBindings';
+import { pathsAfterChange, withFitForAll } from './severalParts';
 import { isBuildableFit, isSavedFitWarning } from './pathTargets';
 
 export { APP_STATE_VERSION, serializeProject, serializeProjectCompact } from './projectSerialization';
@@ -1554,6 +1556,27 @@ export const handoffGate = (project: ProjectState, targetStage: import('../types
     return { ok: true as const, message: 'Ready' };
 };
 
+/** The project with these mechanisms, and with the paths that are the lines of their holes where those are now. */
+const followMechanisms = (project: ProjectState, mechanisms: MechanismConfig[], changes: Partial<ProjectState> = {}): ProjectState => {
+    const paths = project.mechanisms.reduce((known, before) => {
+        const after = mechanisms.find(({ id }) => id === before.id);
+        return after ? pathsAfterChange(known, before, after) : known;
+    }, project.paths);
+    const next = { ...project, ...changes, mechanisms };
+    if (Object.keys(paths).every(id => paths[id] === project.paths[id]) && Object.keys(paths).length === Object.keys(project.paths).length) return next;
+    return {
+        ...next, paths,
+        pathOrder: (project.pathOrder ?? Object.keys(project.paths)).filter(id => paths[id]),
+        selectedPathId: paths[project.selectedPathId ?? ''] ? project.selectedPathId : undefined
+    };
+};
+
+/** A mechanism goes on with the others when the part after the first one is gone. */
+const withoutLostParts = (mechanism: MechanismConfig, paths: Record<string, ProjectMotionPath>) => {
+    const [first] = mechanismOutputBindings(mechanism);
+    return mechanismWithoutOutputBindings(mechanism, ({ id, pathId }) => id !== first?.id && !paths[pathId]);
+};
+
 export const applyProjectAction = (project: ProjectState, action: ProjectAction): ProjectState => {
     switch (action.type) {
         case 'load_project':
@@ -1656,7 +1679,7 @@ export const applyProjectAction = (project: ProjectState, action: ProjectAction)
                         binding.targetSceneObjectId === action.objectId || !paths[binding.pathId]);
                 return affected
                     ? reconcileMechanismTargets(
-                        m,
+                        withoutLostParts(m, paths),
                         project.parts,
                         paths,
                         sceneObjects,
@@ -1727,15 +1750,17 @@ export const applyProjectAction = (project: ProjectState, action: ProjectAction)
             const pathOrder = project.paths[path.id]
                 ? (project.pathOrder ?? Object.keys(project.paths))
                 : [...(project.pathOrder ?? Object.keys(project.paths)), path.id];
+            // Only the path of its first part decides where a mechanism is and how it is made.
+            const isFirst = (m: MechanismConfig) => (mechanismOutputBindings(m).find(({ enabled }) => enabled) ?? mechanismOutputBindings(m)[0])?.pathId === path.id;
             const mechanisms = project.mechanisms.map(m => mechanismOutputBindings(m).some(binding => binding.pathId === path.id)
                 ? reconcileMechanismTargets(
-                    { ...m, targetPartId: path.sceneObjectId ? undefined : m.targetPartId, targetSceneObjectId: path.sceneObjectId },
+                    isFirst(m) ? { ...m, targetPartId: path.sceneObjectId ? undefined : m.targetPartId, targetSceneObjectId: path.sceneObjectId } : m,
                     project.parts,
                     paths,
                     project.sceneObjects,
                     {
-                        preserveGeneratedPath: preserveGeneratedPathFor(m) && pathGeneratedGeometryUnchanged(previousPath, path),
-                        preserveRejectedPathFit: pathGeneratedGeometryUnchanged(previousPath, path),
+                        preserveGeneratedPath: preserveGeneratedPathFor(m) && (!isFirst(m) || pathGeneratedGeometryUnchanged(previousPath, path)),
+                        preserveRejectedPathFit: !isFirst(m) || pathGeneratedGeometryUnchanged(previousPath, path),
                     },
                     project.skeleton
                 )
@@ -1749,7 +1774,7 @@ export const applyProjectAction = (project: ProjectState, action: ProjectAction)
             const mechanisms = project.mechanisms.map(m =>
                 mechanismOutputBindings(m).some(binding => binding.pathId === action.pathId)
                     ? reconcileMechanismTargets(
-                        m,
+                        withoutLostParts(m, paths),
                         project.parts,
                         paths,
                         project.sceneObjects,
@@ -1769,12 +1794,15 @@ export const applyProjectAction = (project: ProjectState, action: ProjectAction)
             });
         }
         case 'set_mechanisms':
-            return touch({ ...project, mechanisms: action.mechanisms.map(m => reconcileMechanismTargets(m, project.parts, project.paths, project.sceneObjects, { preserveGeneratedPath: preserveGeneratedPathFor(m), preserveRejectedPathFit: true }, project.skeleton)), selectedMechanismId: action.selectedMechanismId ?? project.selectedMechanismId });
+            return touch(followMechanisms(project, action.mechanisms.map(m => withFitForAll(reconcileMechanismTargets(m, project.parts, project.paths, project.sceneObjects, { preserveGeneratedPath: preserveGeneratedPathFor(m), preserveRejectedPathFit: true }, project.skeleton))), { selectedMechanismId: action.selectedMechanismId ?? project.selectedMechanismId }));
         case 'upsert_mechanism': {
-            const mechanism = reconcileMechanismTargets(action.mechanism, project.parts, project.paths, project.sceneObjects, { preserveGeneratedPath: preserveGeneratedPathFor(action.mechanism), preserveRejectedPathFit: true }, project.skeleton);
+            const newPath = action.path && validatePath(action.path);
+            const paths = newPath ? { ...project.paths, [newPath.id]: newPath } : project.paths;
+            const mechanism = withFitForAll(reconcileMechanismTargets(action.mechanism, project.parts, paths, project.sceneObjects, { preserveGeneratedPath: preserveGeneratedPathFor(action.mechanism), preserveRejectedPathFit: true }, project.skeleton));
             const exists = project.mechanisms.some(m => m.id === mechanism.id);
             const mechanisms = exists ? project.mechanisms.map(m => m.id === mechanism.id ? mechanism : m) : [...project.mechanisms, mechanism];
-            return touch({ ...project, mechanisms, selectedMechanismId: mechanism.id });
+            const pathOrder = newPath && !project.paths[newPath.id] ? { pathOrder: [...(project.pathOrder ?? Object.keys(project.paths)), newPath.id] } : {};
+            return touch(followMechanisms({ ...project, paths, ...pathOrder }, mechanisms, { selectedMechanismId: mechanism.id }));
         }
         case 'delete_mechanism':
             return touch({ ...project, mechanisms: project.mechanisms.filter(m => m.id !== action.mechanismId), selectedMechanismId: project.selectedMechanismId === action.mechanismId ? undefined : project.selectedMechanismId });
@@ -1788,7 +1816,8 @@ export const applyProjectAction = (project: ProjectState, action: ProjectAction)
             const mechanisms = action.settings.physicalKit
                 ? project.mechanisms.map(mechanism => invalidateMechanismPathFit(mechanismForBoard(mechanism, settings.physicalKit)))
                 : project.mechanisms;
-            return invalidatesExport ? touch({ ...project, settings, mechanisms }) : { ...project, settings, mechanisms };
+            const next = action.settings.physicalKit ? followMechanisms(project, mechanisms, { settings }) : { ...project, settings };
+            return invalidatesExport ? touch(next) : next;
         }
         case 'set_build_kit': {
             // A kit changes the parts, not the design: path fits stay valid, exports do not.

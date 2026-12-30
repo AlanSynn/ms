@@ -61,7 +61,8 @@ const mapJoints = (state: JointState, map: (point: Point) => Point): JointState 
   j1: map(state.j1),
   j2: map(state.j2),
   aux: state.aux ? map(state.aux) : undefined,
-  effector: map(state.effector)
+  effector: map(state.effector),
+  ...(state.places ? { places: Object.fromEntries(Object.entries(state.places).map(([id, place]) => [id, map(place)])) } : {})
 });
 
 /** What `placeParts` needs to say where parts are in the scene. The places have the y of a drawing, which runs down. */

@@ -114,8 +114,8 @@ const kitSections = (plan: BuildPlanV1, { kit, steps, scale, characterPins, prin
         default:
             // Each of the two end gears has a picture of how it stands.
             return {
-                scenes: ends && joints ? joints.map(joint => change({ parts: build.onlyOn(mechanism, joint, parts), joints: [joint], turned: joint === 'C' ? ends.output : undefined }))
-                    : [change({ parts, pieces, joints, holes })]
+                scenes: ends && joints && !pieces.length ? joints.map(joint => change({ parts: build.onlyOn(mechanism, joint, parts), joints: [joint], turned: joint === 'C' ? ends.output : undefined }))
+                    : [change({ parts, pieces, joints, holes, turned: ends?.output })]
             };
         }
     };

@@ -2,6 +2,7 @@ import type { ProjectState } from "../types";
 import { kitEnvelopeError } from "./kitEnvelope";
 import { KIT_PILOT_ENABLED } from "./kitPilot";
 import { APP_STATE_VERSION, KIT_PROJECT_SCHEMA_VERSION, BUILD_FIELDS_PROJECT_VERSION } from "./projectFormat";
+import { isMechanismHole } from "./mechanismHoles";
 import {
   mechanismOutputBindings,
   mechanismWithOutputBindings,
@@ -135,12 +136,13 @@ const projectBuildKit = (project: unknown): unknown => {
 /**
  * A project is stored everywhere (portable files, browser autosave, earlier versions, class saves) with the
  * version of the first app that reads all of it, so an earlier one refuses it instead of dropping the kit, the
- * length of a link or the second fastener of an object. In memory every project is version 2.
+ * length of a link, the second fastener of an object or the hole of a part. In memory every project is version 2.
  */
 export const portableSchemaVersion = (project: unknown): StoredProjectVersion => {
-  const mechanisms = isRecord(project) && Array.isArray(project.mechanisms) ? project.mechanisms : [];
+  const mechanisms = isRecord(project) && Array.isArray(project.mechanisms) ? project.mechanisms.filter(isRecord) : [];
   const objects = isRecord(project) && isRecord(project.sceneObjects) ? Object.values(project.sceneObjects) : [];
-  if (mechanisms.some((item) => isRecord(item) && item.type === "gear_linkage" && item.outputLinkLength !== undefined)
+  const inHole = (output: unknown) => isRecord(output) && typeof output.portId === "string" && isMechanismHole(output.portId);
+  if (mechanisms.some((item) => item.type === "gear_linkage" && item.outputLinkLength !== undefined || Array.isArray(item.outputs) && item.outputs.some(inHole))
     || objects.some((item) => isRecord(item) && item.fasteners !== undefined)) return BUILD_FIELDS_PROJECT_VERSION;
   return projectBuildKit(project) === undefined ? APP_STATE_VERSION : KIT_PROJECT_SCHEMA_VERSION;
 };

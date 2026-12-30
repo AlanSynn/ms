@@ -168,6 +168,8 @@ export interface JointState {
     j2: Point;
     aux?: Point;
     effector: Point;
+    /** The holes in use besides the joints, by their ids (`mechanismPlaces.ts`). */
+    places?: Readonly<Record<string, Point>>;
     isValid: boolean;
 }
 
@@ -320,12 +322,12 @@ export interface AssemblyStepStackItem {
     partId?: string;
 }
 
-/** How the two end gears of a gear linkage stand while somebody does a step, as its sentence says it. */
+/** How the drive gear and another one, the last one if nothing else is said, stand while somebody does a step, as its sentence says it. */
 export interface EndGearsStand {
     /** What shows it on the drive gear: its holes, which are over board holes, or the pin in one of them. */
     drive: 'holes' | 'pin';
-    /** By how many teeth a hole of the output gear is past this quarter of a turn, with the words for it. Both count to the left, the quarters from the right. */
-    output?: { quarter: number; teeth: number; text: string };
+    /** By how many teeth a hole of the other gear is past this quarter of a turn, with the words for it. Both count to the left, the quarters from the right. */
+    output?: { quarter: number; teeth: number; text: string; gear?: number };
 }
 
 export interface FabricationRecipe {
@@ -509,7 +511,8 @@ export type ProjectAction =
     | { type: 'upsert_path'; path: ProjectMotionPath }
     | { type: 'delete_path'; pathId: string }
     | { type: 'set_mechanisms'; mechanisms: MechanismConfig[]; selectedMechanismId?: string }
-    | { type: 'upsert_mechanism'; mechanism: MechanismConfig }
+    /** `path` is a new one, for a part that the mechanism moves from now on. */
+    | { type: 'upsert_mechanism'; mechanism: MechanismConfig; path?: ProjectMotionPath }
     | { type: 'delete_mechanism'; mechanismId: string }
     | { type: 'update_settings'; settings: Partial<AppSettings> }
     | { type: 'set_build_kit'; kit: KitDefinition | null; stripWidthMm?: number }

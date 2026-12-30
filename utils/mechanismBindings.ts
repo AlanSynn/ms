@@ -7,6 +7,8 @@ import type {
     ProjectMotionPath,
     ProjectState,
 } from '../types';
+import { isMechanismHole } from './mechanismHoles';
+import { mechanismSpot, ownHoleOf } from './mechanismPlaces';
 import { describeMotionChain, motionMovingJointIds } from './motionChains';
 
 /** Existing authored bindings that this same mechanism would lose on commit. */
@@ -69,12 +71,25 @@ export const holdsPartOnCoupler = (mechanism: Partial<MechanismConfig>) =>
     mechanism.type === '4bar' && mechanism.couplerPointAngle === 0 && (mechanism.couplerPointDist ?? 0) > 0;
 
 export const mechanismOutputPortForBinding = (
-    mechanism: Pick<MechanismConfig, 'type' | 'couplerPointDist' | 'couplerPointAngle'>,
+    mechanism: MechanismConfig,
     binding: Pick<MechanismOutputBinding, 'portId' | 'outputTraceId'>,
-) => mechanismOutputPortsForType(mechanism.type).find(candidate =>
-    (candidate.id === binding.portId || candidate.outputTraceId === binding.outputTraceId)
-    && (mechanism.type !== '4bar' || candidate.id !== 'E' || holdsPartOnCoupler(mechanism))
-);
+) => {
+    if (isMechanismHole(binding.portId)) return holePort(mechanism, binding.portId);
+    return mechanismOutputPortsForType(mechanism.type).find(candidate =>
+        (candidate.id === binding.portId || candidate.outputTraceId === binding.outputTraceId)
+        && (mechanism.type !== '4bar' || candidate.id !== 'E' || holdsPartOnCoupler(mechanism))
+    );
+};
+
+/** An output in a hole that is no joint, when the mechanism has that hole. */
+const holePort = (mechanism: MechanismConfig, id: string) => mechanismSpot(mechanism, id) ? port(id, 'Hole') : undefined;
+
+const jointPort = (type: MechanismType, id: string | undefined) =>
+    mechanismOutputPortsForType(type).find(candidate => candidate.id === id || candidate.outputTraceId === id);
+
+/** The output with this id or this line. */
+const outputPort = (mechanism: MechanismConfig, id: string | undefined): MechanismOutputPort | undefined =>
+    id !== undefined && isMechanismHole(id) ? holePort(mechanism, id) : jointPort(mechanism.type, id);
 
 const legacyBinding = (mechanism: MechanismConfig): MechanismOutputBinding | undefined => {
     if (!mechanism.targetPathId) return undefined;
@@ -105,16 +120,14 @@ export const mechanismOutputBindings = (mechanism: MechanismConfig): MechanismOu
     const source = mechanism.outputs?.length ? mechanism.outputs : [legacyBinding(mechanism)].filter(Boolean) as MechanismOutputBinding[];
     return source.map((binding, index) => {
         const requestedPortId = binding.portId || binding.outputTraceId || binding.fit?.outputTraceId;
-        const declaredPort = mechanismOutputPortsForType(mechanism.type).find(candidate =>
-            candidate.id === requestedPortId || candidate.outputTraceId === requestedPortId
-        );
+        const declaredTraceId = isMechanismHole(requestedPortId) ? requestedPortId : jointPort(mechanism.type, requestedPortId)?.outputTraceId;
         const fallbackPort = primaryMechanismOutputPort(mechanism.type);
         const isLegacyPrimary = index === 0 && binding.pathId === mechanism.targetPathId;
         return {
             ...binding,
             id: binding.id || `${mechanism.id}:output-${index + 1}`,
             portId: requestedPortId || fallbackPort.id,
-            outputTraceId: binding.outputTraceId ?? declaredPort?.outputTraceId ?? fallbackPort.outputTraceId,
+            outputTraceId: binding.outputTraceId ?? declaredTraceId ?? fallbackPort.outputTraceId,
             targetPartId: binding.targetPartId ?? (isLegacyPrimary ? mechanism.targetPartId : undefined),
             targetSceneObjectId: binding.targetSceneObjectId ?? (isLegacyPrimary ? mechanism.targetSceneObjectId : undefined),
             targetAnchorJointId: binding.targetAnchorJointId ?? (isLegacyPrimary ? mechanism.targetAnchorJointId : undefined),
@@ -245,11 +258,7 @@ export const mechanismBindingForPath = (
     const path = project.paths[pathId];
     if (!path) return undefined;
     const requestedPortId = options.portId ?? options.outputTraceId ?? options.fit?.outputTraceId;
-    const selectedPort = requestedPortId
-        ? mechanismOutputPortsForType(mechanism.type).find(candidate =>
-            candidate.id === requestedPortId || candidate.outputTraceId === requestedPortId
-        )
-        : primaryMechanismOutputPort(mechanism.type);
+    const selectedPort = requestedPortId ? outputPort(mechanism, requestedPortId) : primaryMechanismOutputPort(mechanism.type);
     if (!selectedPort?.fabricable) return undefined;
     const pathTarget = targetForPath(path);
     const target = options.targetSceneObjectId
@@ -398,7 +407,7 @@ export const assignMechanismOutputBinding = (
     const selectedPort = mechanismOutputPortForBinding(mechanism, binding);
     if (!selectedPort) return { ok: false, project, code: 'unknown-port', reason: `Output ${binding.portId} is unavailable.` };
     const occupied = current.filter((candidate, index) =>
-        index !== replaceIndex && candidate.portId === selectedPort.id
+        index !== replaceIndex && mechanismSpot(mechanism, candidate.portId) === mechanismSpot(mechanism, selectedPort.id)
     ).length;
     if (occupied >= selectedPort.capacity) {
         return { ok: false, project, code: 'port-capacity', reason: `${selectedPort.label} is already attached.` };
@@ -443,6 +452,17 @@ const samePhysicalValue = (left: unknown, right: unknown): boolean => {
 export const mechanismsSharePhysicalConfiguration = (left: MechanismConfig, right: MechanismConfig) =>
     left.type === right.type && PHYSICAL_CONFIGURATION_KEYS.every(key => samePhysicalValue(left[key], right[key]));
 
+/** One that a part can share: a gear train and a four-bar can hold it in another hole than their first part. */
+const canShare = (left: MechanismConfig, right: MechanismConfig) => mechanismsSharePhysicalConfiguration(left,
+    left.type === 'gear' || left.type === '4bar' ? { ...right, couplerPointDist: left.couplerPointDist, couplerPointAngle: left.couplerPointAngle } : right);
+
+/** What a mechanism moves besides, in its own holes, for a mechanism that gets another first part. */
+export const otherOutputs = (mechanism: MechanismConfig, pathId: string | undefined): MechanismOutputBinding[] =>
+    mechanismOutputBindings(mechanism).filter(binding => binding.pathId !== pathId).map(binding => {
+        const portId = ownHoleOf(mechanism, binding.portId);
+        return portId === binding.portId ? binding : { ...binding, portId, outputTraceId: portId, fit: binding.fit && { ...binding.fit, outputTraceId: portId } };
+    });
+
 export const compatibleMechanismsForBinding = (
     project: ProjectState,
     draft: MechanismConfig,
@@ -460,10 +480,13 @@ export const compatibleMechanismsForBinding = (
     );
     if (pathOwnedElsewhere) return [];
     return project.mechanisms.flatMap(mechanism => {
-        if (mechanism.id === options.ignoreMechanismId || !mechanismsSharePhysicalConfiguration(mechanism, draft)) return [];
-        const portContract = mechanismOutputPortsForType(mechanism.type).find(candidate => candidate.id === requestedPort.id);
-        if (!portContract?.fabricable) return [];
-        const occupied = resolvedMechanismOutputBindings(project, mechanism).filter(binding => binding.portId === portContract.id).length;
+        if (mechanism.id === options.ignoreMechanismId || !canShare(mechanism, draft)) return [];
+        // The hole of the draft can be another one than that of the first part here, or a joint.
+        const hole = ownHoleOf(draft, requestedPort.id);
+        const spot = mechanismSpot(mechanism, hole);
+        const portContract = spot && outputPort(mechanism, isMechanismHole(spot) ? hole : spot);
+        if (!portContract || !portContract.fabricable) return [];
+        const occupied = resolvedMechanismOutputBindings(project, mechanism).filter(binding => mechanismSpot(mechanism, binding.portId) === spot).length;
         return occupied < portContract.capacity ? [{ mechanism, port: portContract }] : [];
     });
 };
