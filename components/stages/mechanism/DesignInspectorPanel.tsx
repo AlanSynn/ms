@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Loader2, Target, Trash2 } from "lucide-react";
 import { MechanismParametricEditor } from "./MechanismParametricEditor";
+import { AlsoMoves } from "./AlsoMoves";
 import { OffPathNote } from "./OffPathNote";
 import { QuestionCard } from "./QuestionCard";
 import { MiniNumber, Toggle } from "../../ui/InspectorControls";
@@ -364,6 +365,9 @@ export const DesignInspectorPanel = ({
               ))}
             </select>
             </label>
+          )}
+          {selectedBindingReady && !activePendingBinding && (
+            <AlsoMoves key={selectedMechanism.id} project={project} mechanism={selectedMechanism} dispatch={dispatch} />
           )}
           <Toggle
             label="Visible"

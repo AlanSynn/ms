@@ -1,11 +1,12 @@
 import type { MechanismConfig, MechanismOutputBinding, PhysicalKitSettings, Point, ProjectMotionPath, ProjectState } from '../types';
 import { SCENE_PX_PER_MM } from './coordinates';
 import { FABRICATION_SPACER_SPEC } from './fabricationContract';
-import { generateMechanismPointTraces, linkageSolver } from './kinematics';
-import { linkWidthMm } from './kitStrips';
-import { mechanismBindingsConflict, mechanismOutputBindings, mechanismWithOutputBindings, resolvedMechanismOutputBindings } from './mechanismBindings';
+import { fabricationPinnedLink } from './fabricationStackModel';
+import { gearTrainCenters, gearTrainPitchRadii, generateMechanismPointTraces, linkageSolver, validStateFor } from './kinematics';
+import { kitScale, linkWidthMm } from './kitStrips';
+import { mechanismBindingsConflict, mechanismOutputBindings, mechanismOutputPortForBinding, mechanismWithOutputBindings, resolvedMechanismOutputBindings } from './mechanismBindings';
 import { mechanismParts } from './mechanismParts';
-import { isMechanismHole, mechanismSpot, mechanismSpots } from './mechanismPlaces';
+import { isMechanismHole, mechanismSpot, mechanismSpots, placeOfHole } from './mechanismPlaces';
 import { describeMotionChain, motionMovingJointIds } from './motionChains';
 import { nearestOnEdge } from './outlineContainment';
 import { distanceFromPath, positionScore } from './pathAlignment';
@@ -71,7 +72,7 @@ const reachOf = (project: ProjectState, target: PartTarget, path?: ProjectMotion
 };
 
 /** The path that a part has already. */
-const pathOf = (project: ProjectState, target: PartTarget) => Object.values(project.paths).find(path => path.enabled && path.points.length >= 3
+export const pathOf = (project: ProjectState, target: PartTarget) => Object.values(project.paths).find(path => path.enabled && path.points.length >= 3
     && ('sceneObjectId' in target ? path.sceneObjectId === target.sceneObjectId : !path.sceneObjectId && path.partId === target.partId));
 
 /**
@@ -91,6 +92,31 @@ export const placesFor = (project: ProjectState, mechanism: MechanismConfig, tar
 
 /** The path of a part that has none: the line of its hole. */
 export const lineAsPath = (mechanism: MechanismConfig, portId: string) => linesOf(mechanism, [portId]).get(portId) ?? [];
+
+/** Where a hole of a gear is, counted from the right and to the left. */
+export const GEAR_DIRECTIONS = ['on the right', 'at the top right', 'at the top', 'at the top left', 'on the left', 'at the bottom left', 'at the bottom', 'at the bottom right'];
+export const directionFrom = (axle: Point, hole: Point) => GEAR_DIRECTIONS[(Math.round(Math.atan2(hole.y - axle.y, hole.x - axle.x) / (Math.PI / 4)) + 8) % 8];
+
+/** What a place is called in a choice: the number that the hole has in the build steps, or where it is on its gear. */
+export const placeLabel = (mechanism: MechanismConfig, portId: string, kit: PhysicalKitSettings): string => {
+    const spot = mechanismSpot(mechanism, portId);
+    const place = placeOfHole(mechanism, portId);
+    if (place && 'gear' in place) {
+        const { state } = validStateFor({ ...mechanism, outputs: [{ id: 'a', portId: 'C', pathId: '', enabled: true }, { id: 'b', portId, pathId: '', enabled: true }] });
+        const last = gearTrainPitchRadii(mechanism).length - 1;
+        const gear = place.gear === 0 ? 'Drive gear' : place.gear === last ? 'Output gear' : last > 2 ? `Idler gear ${place.gear}` : 'Idler gear';
+        const awayMm = Math.hypot(place.x, place.y) * kit.gridPitchMm * kitScale(kit);
+        return `${gear}, ${Math.round(awayMm)} mm ${directionFrom(gearTrainCenters(mechanism)[place.gear], state.places![portId])}`;
+    }
+    const holeNumber = (length: number, spaces: number) => fabricationPinnedLink(length, kit).holes.indexOf(spaces) + 1;
+    const { couplerLength, outputLinkLength = couplerLength } = mechanism;
+    if (mechanism.type === '4bar') {
+        const { spaces } = fabricationPinnedLink(couplerLength, kit);
+        return `Hole ${holeNumber(couplerLength, spot === 'B' ? 0 : spot === 'C' ? spaces : place!.hole)}${spot === 'B' || spot === 'C' ? ` (${spot})` : ''}`;
+    }
+    if (mechanism.type === 'gear_linkage' && place) return portId.startsWith('B') ? `Drive link, hole ${holeNumber(couplerLength, place.hole)}` : `Output link, hole ${holeNumber(outputLinkLength, place.hole)}`;
+    return mechanismOutputPortForBinding(mechanism, { portId, outputTraceId: portId })?.label ?? portId;
+};
 
 const withPart = (project: ProjectState, mechanism: MechanismConfig, target: PartTarget, portId: string, id: string) => {
     const own = pathOf(project, target);
@@ -125,6 +151,19 @@ export const addPart = (project: ProjectState, mechanism: MechanismConfig, targe
             && mechanismParts(added.mechanism, kit).some(({ printed }) => printed) === wasPrinted) return added;
     }
     return undefined;
+};
+
+/** The places that a further part of a mechanism could take instead, in the order of the mechanism's parts, and the one it has. */
+export const otherPlaces = (project: ProjectState, mechanism: MechanismConfig, binding: MechanismOutputBinding): string[] => {
+    const { targetPartId, targetSceneObjectId } = binding;
+    const target: PartTarget | undefined = targetSceneObjectId && project.sceneObjects[targetSceneObjectId] ? { sceneObjectId: targetSceneObjectId }
+        : targetPartId && project.parts[targetPartId] ? { partId: targetPartId } : undefined;
+    if (!target) return [];
+    const reached = placesFor(project, mechanism, target, project.paths[binding.pathId]);
+    const others = mechanismOutputBindings(mechanism).filter(({ id }) => id !== binding.id);
+    const taken = others.map(({ portId }) => mechanismSpot(mechanism, portId));
+    return mechanismSpots(mechanism).filter(portId => portId === binding.portId || (reached.includes(portId) && !taken.includes(mechanismSpot(mechanism, portId))
+        && holeHoldsPart({ ...mechanism, outputs: [...others, { ...binding, portId, outputTraceId: portId }] }, { ...binding, portId }, project.settings.physicalKit)));
 };
 
 /** What a mechanism could move besides what it moves already: parts that nothing else moves and whose joints reach one of its holes. */

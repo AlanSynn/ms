@@ -9,6 +9,7 @@ import { jointOfOutput, mechanismParts, partLines, type MechanismPart, type Part
 import { isBoardFixedCoordRole, referenceRecipeForType, referenceStepCoordinateCallout, type ReferenceAssemblyStep } from './mechanismReference';
 import { preferredMotionJointId } from './motion';
 import { sampleFeasibleRange } from './fabricationReadiness';
+import { directionFrom, GEAR_DIRECTIONS as PLACES } from './severalParts';
 import { mechanismOutputBindings, mechanismOutputPortForBinding, resolvedMechanismOutputBindings } from './mechanismBindings';
 
 export const recipeBoardCallout = (recipe: Pick<FabricationRecipe, 'boardCoordinate' | 'board'>) =>
@@ -234,7 +235,7 @@ const gearsStand = (from: StepsFromParts, mechanism: MechanismConfig, portIds: r
             const gear = gearOf(portId);
             if (gear < 0) return undefined;
             const pin = mechanismTracePointForState(mechanism.type, state, portId);
-            return PLACES[(Math.round(Math.atan2(pin.y - axles[gear].y, pin.x - axles[gear].x) / (Math.PI / 4)) + 8) % 8];
+            return directionFrom(axles[gear], pin);
         }
     };
 };
@@ -245,9 +246,6 @@ const gearTrainBuildSteps = (from: StepsFromParts, mechanism: MechanismConfig, h
     named('Check gear mesh', 'test-motion', 'The axles stay in place and the teeth stay meshed.',
         from.turn([holes[0], holes.at(-1)!], `Turn the drive gear. The output gear turns the ${gearTrainOutputRatio(mechanism) < 0 ? 'other' : 'same'} way.`))
 ];
-
-/** Where a hole of a gear is, counted from the right and to the left. */
-const PLACES = ['on the right', 'at the top right', 'at the top', 'at the top left', 'on the left', 'at the bottom left', 'at the bottom', 'at the bottom right'];
 
 /**
  * How the two end gears stand to each other decides the motion: the teeth in which the output gear goes on, and the hole that its
