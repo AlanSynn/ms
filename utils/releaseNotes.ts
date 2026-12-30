@@ -19,6 +19,44 @@ export type ReleaseNote = ReleaseNoteRef & {
 // removal. Older releases remain bundled and readable.
 // Versions record when an update shipped, not which build may display it.
 export const RELEASE_NOTES: readonly ReleaseNote[] = [{
+  id: 'clear-view-v1',
+  version: '0.0.27',
+  highlights: [{
+    title: 'Nothing covers your work',
+    text: 'The view buttons are now in one bar below the picture, always in the same place. Show has the grid, the paths and the arrows, and the sides to look from.',
+    destination: 'stage.design',
+    image: { path: 'release-notes/view-bar-v1.png', size: [1000, 445], alt: 'The bar below a character: Play, Start over, the slider, 2D, 3D, Fit and Show. The list of Show is open, with check marks at Grid, Your path and Mechanism path.' },
+  }, {
+    title: 'One mechanism can move several parts',
+    text: 'In Design, press Another part, so that the same mechanism also moves a foot, the other hand or an object. You choose from the parts that can reach it.',
+    destination: 'stage.design',
+    image: { path: 'release-notes/several-parts-v1.png', size: [900, 699], alt: 'A character in Design. One four-bar behind it moves the right hand along an arc and the right foot around an oval.' },
+  }, {
+    title: 'A picture for every build step',
+    text: 'The assembly guide in your Build PDF now shows each step: the part to add, its holes, and the order of everything on the fastener.',
+    destination: 'blueprint.pdf',
+    image: { path: 'release-notes/step-pictures-v1.png', size: [1000, 417], alt: 'Two printed steps. Each has a drawing of the links on the board, and beside it a side view of the fastener with its spacers.' },
+  }],
+}, {
+  id: 'gears-between-v1',
+  version: '0.0.27',
+  highlights: [{
+    title: 'Put gears between for new motions',
+    text: 'A gear linkage can have gears between its two end gears. Fit motion tries them for your path, too. Some even draw a figure eight.',
+    destination: 'foundry.fitPath',
+    image: { path: 'release-notes/gears-between-v1.png', size: [900, 630], alt: 'A gear linkage in Foundry: three gears in a row and two links, whose joint follows a figure eight.' },
+  }, {
+    title: 'The body stands in front',
+    text: 'The links now move behind the body, as in your build. The holes of the body are in new places, so print your character again.',
+    destination: 'blueprint.customParts',
+    image: { path: 'release-notes/body-in-front-v1.png', size: [1000, 630], alt: 'A character in 3D. Its body covers the links of the mechanism, and two fasteners hold the body.' },
+  }, {
+    title: 'Build an object that moves',
+    text: 'Draw an object and fit its motion. Two fasteners hold it on the link, so it turns, too. Blueprint has the shape with its holes to cut.',
+    destination: 'character.drawObject',
+    image: { path: 'release-notes/moving-object-v1.png', size: [900, 630], alt: 'An orange bird on the middle link of a four-bar, beside the loop that it flies.' },
+  }],
+}, {
   id: 'kit-shapes-v1',
   version: '0.0.26',
   highlights: [{
