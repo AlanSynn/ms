@@ -1,8 +1,6 @@
 import type { FabricationPartRequirement, MechanismConfig, PhysicalKitSettings, Point } from '../types';
 import { SCENE_PX_PER_MM } from './coordinates';
 import {
-    FABRICATION_DEFAULT_GRID_PITCH_MM,
-    FABRICATION_GEAR_SPECS,
     FABRICATION_HOLE_DIAMETER_MM,
     FABRICATION_RING_GEAR_SPEC,
     FABRICATION_SPACER_SPEC,
@@ -16,6 +14,7 @@ import type { KitDefinition } from './kitDefinition';
 import { kitGearName, kitGearTeethForRadius, kitPinName, kitPrintsGears, kitStripForHoles, kitStripName, linkWidthMm } from './kitStrips';
 import { mechanismOutputBindings } from './mechanismBindings';
 import type { MechanismPreviewSimulation } from './mechanismPreview';
+import { fabricationPitchMmForMechanism } from './mechanismReference';
 
 /**
  * What a mechanism is made of: every strip, gear, spacer and pin, with its outline, its holes and its place in the stack, in
@@ -154,11 +153,6 @@ const plate = (holeXs: readonly number[], widthMm: number): Shape => ({
     outlineMm: capsule(Math.min(...holeXs), Math.max(...holeXs), widthMm),
     holesMm: holeXs.map(x => ({ x, y: 0 }))
 });
-/** The teeth of a gear of this size: one made for this board, or one made for spaces of 20 mm, which an older file can have on any board. */
-const teethOf = (pitchRadiusMm: number, pitchMm: number) => {
-    const at20 = pitchRadiusMm * FABRICATION_DEFAULT_GRID_PITCH_MM / pitchMm;
-    return (FABRICATION_GEAR_SPECS.find(spec => Math.abs(spec.pitchRadiusMm - at20) < 0.01) ?? fabricationGearSpecForPitchRadius(pitchRadiusMm)).teeth;
-};
 const gearShape = (teeth: number, pitchRadiusMm: number, holesMm: Point[]): Shape => ({
     shape: shapeKey('gear', teeth, pitchRadiusMm, holesMm.length),
     outlineMm: gearToothOutline(teeth, pitchRadiusMm),
@@ -169,6 +163,8 @@ const gearShape = (teeth: number, pitchRadiusMm: number, holesMm: Point[]): Shap
 const rowsOf = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings, sizes: Sizes): Stack => {
     const { buildKit } = physicalKit;
     const { pitchMm, widthMm } = sizes;
+    // An older file can have gears made for another hole spacing than its board. They have the teeth and holes of that spacing.
+    const gearPitchMm = fabricationPitchMmForMechanism(mechanism);
     const outputs = outputJoints(mechanism);
 
     const strip = (id: string, label: string, on: [PartJoint, PartJoint], sceneLength: number, level: number, also?: PartJoint[]): Row => {
@@ -189,10 +185,10 @@ const rowsOf = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings, si
         const cranks = Boolean(buildKit?.fixedOnAxle) && !printed;
         const gears = radiiMm.map((radiusMm, index): Row => {
             const own = printed ? undefined : kitGearTeethForRadius(buildKit!, radiusMm / pitchMm);
-            const teeth = own ?? teethOf(radiusMm, pitchMm);
+            const teeth = own ?? fabricationGearSpecForPitchRadius(radiusMm, gearPitchMm).teeth;
             return {
                 id: `gear-${index + 1}`, kind: 'gear', on: [`G${index + 1}`], level: 0, teeth, printed: Boolean(buildKit) && printed,
-                ...gearShape(teeth, radiusMm, own ? kitGearHoles(buildKit!, teeth, pitchMm) : fabricationGearAttachmentOffsetsMm(radiusMm, pitchMm)),
+                ...gearShape(teeth, radiusMm, own ? kitGearHoles(buildKit!, teeth, pitchMm) : fabricationGearAttachmentOffsetsMm(radiusMm, gearPitchMm)),
                 label: index === 0 ? 'Drive gear' : index === radiiMm.length - 1 ? 'Output gear' : radiiMm.length > 3 ? `Idler gear ${index}` : 'Idler gear',
                 name: !buildKit ? `Gear with ${teeth} teeth` : printed ? `Printed ${teeth}-tooth gear` : kitGearName(buildKit, teeth),
                 also: cranks ? [] : pins.filter(({ joint }) => gearOf(joint) === index).map(({ joint }) => joint)
@@ -230,7 +226,7 @@ const rowsOf = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings, si
         };
     case 'gear': {
         // The drive gear moves a part with its outermost hole, the output gear with the one that was chosen.
-        const outermostMm = Math.max(0, ...fabricationGearAttachmentOffsetsMm(mm(mechanism.crankLength), pitchMm).map(({ x, y }) => Math.hypot(x, y)));
+        const outermostMm = Math.max(0, ...fabricationGearAttachmentOffsetsMm(mm(mechanism.crankLength), gearPitchMm).map(({ x, y }) => Math.hypot(x, y)));
         // A gear without holes holds nothing.
         const { rows, awayMm } = gearRows([{ joint: 'B' as const, fromAxleMm: outermostMm }, { joint: 'C' as const, fromAxleMm: mm(mechanism.couplerPointDist) }]
             .filter(({ joint, fromAxleMm }) => outputs.includes(joint) && fromAxleMm > 0));
@@ -320,7 +316,8 @@ const olderRows = (
                 },
                 {
                     id: 'guide', kind: 'guide', label: 'Guide', name: 'U-channel guide cartridge', on: ['A'], level: 1, ...plate([40, 80], 46),
-                    openingMm: capsule(34, 86, 16)
+                    // Its two peg holes lie in the channel, so there is no card around them to cut a hole into.
+                    openingMm: capsule(34, 86, 16), holesMm: []
                 }
             ]
         };
@@ -431,7 +428,7 @@ export const partLayers = (parts: readonly MechanismPart[]): MechanismPart[][] =
 const pathData = new WeakMap<MechanismPart, string>();
 const pathOf = (points: readonly Point[]) => `M${points.map(({ x, y }) => `${Number(x.toFixed(3))} ${Number((-y).toFixed(3))}`).join('L')}Z`;
 
-/** A part as the data of an SVG path (`fill-rule: evenodd`), in its own millimetres: its first joint is at 0,0 and y runs down. */
+/** A part as the data of an SVG path (`fill-rule: evenodd`), in the millimetres of its outline with y running down: its first joint is at 0,0, or where `partsOnBoard` put it. */
 export const partPathD = (part: MechanismPart): string => {
     const known = pathData.get(part);
     if (known) return known;

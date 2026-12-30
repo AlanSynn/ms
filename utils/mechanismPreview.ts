@@ -1,5 +1,5 @@
 import type { JointState, MechanismConfig, PhysicalKitSettings, Point } from '../types';
-import { SCENE_VIEW } from './coordinates';
+import { SCENE_PX_PER_MM, SCENE_VIEW } from './coordinates';
 import { calculateLinkage, generateCurvePoints, generateMechanismPointTraces, linkageSolver, mechanismTracePointForState } from './kinematics';
 import { mechanismOutputBindings } from './mechanismBindings';
 import { mechanismParts, partEnds, placeParts } from './mechanismParts';
@@ -104,6 +104,12 @@ export const createSceneMechanismFitContext = (mechanism: MechanismConfig, width
   });
   const pathPoints = mechanismOutputLine(mechanism, resolution).map(map);
   return { pathPoints, pathD: pointsToSvgPath(pathPoints), scale, map };
+};
+
+/** A mechanism where it lies on the board, in millimetres from the middle of the board, y down. A kit build is `enlarged`. */
+export const boardFitContext = (enlarged = 1): MechanismFitContext => {
+  const scale = enlarged / SCENE_PX_PER_MM;
+  return { pathPoints: [], pathD: '', scale, map: ({ x, y }) => ({ x: x * scale, y: -y * scale }) };
 };
 
 export const fitMechanismSimulationWithContext = (mechanism: MechanismConfig, angle: number, context: MechanismFitContext): MechanismPreviewSimulation => {

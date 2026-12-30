@@ -19,7 +19,7 @@ const cases = ALL_MECHANISM_TYPES.flatMap(type => [false, true].map(invalid => {
   const project = { ...sample, mechanisms: [mechanism] };
   return {
     type, invalid,
-    preview: validateMechanismPreviewReadiness(mechanism),
+    preview: validateMechanismPreviewReadiness(mechanism, project.settings.physicalKit),
     placement: mechanismBoardPlacementIssues(project, mechanism),
     project: validateForFabrication(project),
   };

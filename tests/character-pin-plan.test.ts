@@ -18,36 +18,18 @@ single.partOrder = ['head'];
 single.skeleton!.rootJointIds = ['neck'];
 const fixtures = { empty: createEmptyProject(), sample, varied, single,
   noSkeleton: { ...sample, skeleton: null } };
-const hashes = Object.fromEntries(Object.entries(fixtures).map(([name, project]) => [name,
-  createHash('sha256').update(JSON.stringify(buildCharacterBuildSectionV1(project))).digest('hex'),
-]));
-// Captured before extracting the canonical pin projection. The complete build
-// section must retain pin order, world coordinates, stacks, art, and step refs.
-// Unrounded coordinates hash differently by platform: the first entry is macOS
-// arm64 and the second Linux x86_64 (CI, bun 1.3.14).
-// Recomputed on both for the rainbow-pop starter colors (DESIGN.md, Character
-// parts): only part fill colors changed. With the old colors put back, each
-// platform reproduces its previous hash (sample 70a837c4…/4af97ae4…, varied
-// b2551d59…/3b48decd…, single 4a96d7e2…).
-const expectedHashes = {
-  empty: ['33fa7d046760cd91ccfd3c878253bf06833067839a35d0f4d94aff03ade47b00'],
-  sample: [
-    'c21d95a19082b329dd57c2524c0a2b8807afdc38b501450f08af7b0f577e592b',
-    '4211611b533cdc84c319a3ae88eb896fd8f21dbf32b5fe21fa57331b12cfd65b',
-  ],
-  varied: [
-    'd8185a8d08d000f6b96d8780ad002a28a749cf65f37ad502300da7ae76a69299',
-    '69a469310494636c699356736246d2172efbd22e74acf5e74ea961ed2960d2cf',
-  ],
-  single: ['4a70305a93179c4554a530baa868bec68a141ca6706f5c14228a125d48d5f472'],
-  noSkeleton: ['33fa7d046760cd91ccfd3c878253bf06833067839a35d0f4d94aff03ade47b00'],
-};
-for (const [name, actual] of Object.entries(hashes)) {
-  assert(
-    expectedHashes[name as keyof typeof expectedHashes].includes(actual),
-    `build section hash for ${name} must match known canonical fixture`,
-  );
-}
+// The complete build section keeps the pin order, the places, the art and the step refs. Platforms differ in the last digits of
+// a coordinate, so numbers are rounded as in the golden master of `project-contract.test.ts`.
+const hashes = Object.fromEntries(Object.entries(fixtures).map(([name, project]) => [name, createHash('sha256')
+  .update(JSON.stringify(buildCharacterBuildSectionV1(project), (_key, value) => typeof value === 'number' ? Number(value.toFixed(6)) : value))
+  .digest('hex')]));
+assert.deepEqual(hashes, {
+  empty: '33fa7d046760cd91ccfd3c878253bf06833067839a35d0f4d94aff03ade47b00',
+  sample: '07f909d5bc467d260b40123e4faafba6ab29abf5f42ae721fa9fe07b6ddd03f6',
+  varied: 'b2e4311e544469e4bb11270ebb3130456fb0de222f9b434989bbe9a312f97da7',
+  single: 'b21e100b816c2f8a322ff03cedcd30b58d36b6582f4fef62bb91a52df0ed55ee',
+  noSkeleton: '33fa7d046760cd91ccfd3c878253bf06833067839a35d0f4d94aff03ade47b00',
+});
 for (const project of Object.values(fixtures)) {
   const { fixedPins, freePivots } = characterPinPlan(project);
   const { character } = buildCharacterBuildSectionV1(project);

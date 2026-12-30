@@ -5,12 +5,16 @@ import * as THREE from 'three';
 
 import { FoundryThreeObjectPool } from '../components/stages/foundry/foundryThreeObjectPool';
 import { disposeFoundryThreeObject, foundryStackHeights, renderFoundryParts, threeUnitsPerMm } from '../components/stages/foundry/foundryThreeParts';
+import { BlueprintBuildPreview } from '../components/stages/blueprint/BlueprintBuildPreview';
+import { KitLayoutView } from '../components/stages/blueprint/KitLayoutView';
 import { MechanismParametricEditor } from '../components/stages/mechanism/MechanismParametricEditor';
 import { MechanismStack } from '../components/stages/mechanism/MechanismStack';
 import { MechanismDrawing } from '../components/ui/MechanismDrawing';
 import type { MechanismConfig, PhysicalKitSettings, Point } from '../types';
 import { buildPlanPartLines, createBuildPlanV1 } from '../utils/buildPlan';
 import { defaultPhysicalKit, SCENE_PX_PER_MM } from '../utils/coordinates';
+import { blueprintSheetInches, makeBlueprintPdfFromBuildPlan } from '../utils/fabricationBlueprintPdf';
+import { makeBlueprintSvg } from '../utils/fabricationBlueprintSvg';
 import { createFabricationRecipe } from '../utils/fabricationRecipes';
 import { gearTrainPitchRadii } from '../utils/kinematics';
 import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
@@ -19,8 +23,10 @@ import { linkWidthMm } from '../utils/kitStrips';
 import { mechanismParts, partLines, PART_COLORS, partPathD, placeParts, type MechanismPart, type PartPlace } from '../utils/mechanismParts';
 import { getInspectorParametricModel } from '../utils/mechanismInspectorAnalysis';
 import { createMechanismFitContext, fitMechanismSimulationWithContext, type MechanismPreviewSimulation } from '../utils/mechanismPreview';
+import { mechanismForSpacing } from '../utils/mechanismReference';
 import { ALL_MECHANISM_TYPES } from '../utils/mechanismTemplates';
 import { createDefaultMechanism, createLessonProject, createSampleProject, loadProjectSnapshot, serializeProject } from '../utils/project';
+import { num, PDF_POINTS_PER_MM } from '../utils/simplePdf';
 
 // A mechanism has the same parts wherever it is shown: `mechanismParts` lists them, and this test holds every view, drawing,
 // file and list against that one list, with every way to have a kit.
@@ -46,27 +52,18 @@ const sizeOf = (points: readonly Point[]) => {
   const [xs, ys] = [points.map(({ x }) => x), points.map(({ y }) => y)];
   return { x: Math.max(...xs) - Math.min(...xs), y: Math.max(...ys) - Math.min(...ys) };
 };
-/** A mechanism as large as the spaces of the board want it. */
-const forSpacing = (mechanism: MechanismConfig, pitchMm: number): MechanismConfig => {
-  const larger = (length: number) => length * pitchMm / 20;
-  return {
-    ...mechanism, crankLength: larger(mechanism.crankLength), rockerLength: larger(mechanism.rockerLength),
-    couplerLength: larger(mechanism.couplerLength), groundLength: larger(mechanism.groundLength), couplerPointDist: larger(mechanism.couplerPointDist),
-    gearTrainRadii: mechanism.gearTrainRadii?.map(larger),
-  };
-};
 /** A point of the scene in the millimetres of a part. */
 const inPart = ({ x, y }: Point, place: PartPlace, scale: number): Point => {
   const [dx, dy] = [(x - place.x) / (SCENE_PX_PER_MM * scale), (place.y - y) / (SCENE_PX_PER_MM * scale)];
   return { x: dx * Math.cos(place.angle) + dy * Math.sin(place.angle), y: dy * Math.cos(place.angle) - dx * Math.sin(place.angle) };
 };
 
+const kitViews = new Set<string>();
 for (const [kitName, change] of Object.entries(KITS)) {
   const kit = { ...defaultPhysicalKit(), ...change };
-  // Gears are still made for spaces of 20 mm.
-  for (const type of kit.gridPitchMm === 20 ? ['4bar', 'gear', 'gear_linkage'] as const : ['4bar'] as const) {
+  for (const type of ['4bar', 'gear', 'gear_linkage'] as const) {
     const what = `${type}, ${kitName}`;
-    const mechanism = forSpacing(createDefaultMechanism(type, 'm'), kit.gridPitchMm);
+    const mechanism = mechanismForSpacing(createDefaultMechanism(type, 'm'), kit.gridPitchMm);
     const parts = mechanismParts(mechanism, kit);
     const byId = new Map(parts.map((part) => [part.id, part]));
     const of = (kind: MechanismPart['kind']) => parts.filter((part) => part.kind === kind);
@@ -129,6 +126,49 @@ for (const [kitName, change] of Object.entries(KITS)) {
       near(Number(drawn![3]) / pxPerMm, 1, `${what}: ${part.id} is drawn at the one scale`);
     }
 
+    // The Blueprint: the same parts where they lie on the board, in millimetres, on the screen, in the PDF and in the file.
+    const sample = createSampleProject();
+    const project = { ...sample, mechanisms: [mechanism], settings: { ...sample.settings, physicalKit: kit } };
+    const plan = createBuildPlanV1(project);
+    const { points, parts: placed } = plan.mechanisms[0].geometry;
+    const plates = parts.filter(({ kind }) => kind !== 'pin' && kind !== 'spacer');
+    assert.deepEqual(placed.map(({ id }) => id).sort(), plates.map(({ id }) => id).sort(), `${what}: the Blueprint has every part`);
+    const [screen, file, pdf] = [
+      renderToStaticMarkup(createElement(BlueprintBuildPreview, { buildPlan: plan, project, onSelectMechanism: () => {} })), makeBlueprintSvg(plan), makeBlueprintPdfFromBuildPlan(plan),
+    ];
+    assert(/^<svg [^>]*width="(\d+)mm" height="\1mm" viewBox="-?\d+ -?\d+ \1 \1"/.test(file), `${what}: one unit of the file is a millimetre`);
+    for (const part of placed) {
+      const listed = byId.get(part.id)!;
+      const all = (one: MechanismPart) => [...one.holesMm, ...one.outlineMm];
+      const [first, ...others] = all(part);
+      others.forEach((point, index) => near(Math.hypot(point.x - first.x, point.y - first.y), Math.hypot(all(listed)[index + 1].x - all(listed)[0].x, all(listed)[index + 1].y - all(listed)[0].y),
+        `${what}: ${part.id} has its size on the Blueprint`));
+      for (const pin of of('pin').filter(({ holds }) => holds!.includes(part.id))) {
+        const point = points.find(({ label }) => label === pin.on[0] || (label === 'OUT' && pin.on[0] === 'R'))!;
+        assert(part.holesMm.some(({ x, y }) => Math.hypot(x - point.xMm, y - point.yMm) < 0.01), `${what}: ${pin.on[0]} is in a hole of ${part.id} on the Blueprint`);
+      }
+      for (const drawing of [screen, file]) assert(drawing.includes(`data-part="${part.id}" d="${partPathD(part)}"`), `${what}: ${part.id} is drawn as it is cut`);
+      const [corner] = part.outlineMm;
+      // The middle of the board is the middle of the sheet.
+      const [x, y] = [corner.x, corner.y].map((mm) => num(mm * PDF_POINTS_PER_MM + blueprintSheetInches(plan) * 72 / 2));
+      assert(pdf.includes(`${x} ${y} m `), `${what}: ${part.id} is printed where it lies`);
+    }
+
+    // Blueprint and Assembly of a kit: the same parts in their places on the ground, as large as the kit's own parts.
+    // What the kit cannot build is not shown there.
+    const { kitBuild } = plan;
+    if (kitBuild && !kitBuild.blockers.length) {
+      kitViews.add(kitName);
+      const view = renderToStaticMarkup(createElement(KitLayoutView, { plan, project }));
+      for (const part of parts.filter(({ kind }) => kind !== 'spacer')) {
+        const [, x, y, data, along, across] = view.match(new RegExp(`data-part="${part.id}" transform="translate\\((\\S+) (\\S+)\\) [^>]*><path d="([^"]*)" transform="scale\\((\\S+) (\\S+)\\)"`))!;
+        assert.equal(data, partPathD(part), `${what}: ${part.id} has its outline on the kit's ground`);
+        for (const size of [along, across]) near(Number(size), kitBuild.scale, `${what}: ${part.id} is as large as the kit's part`);
+        const joint = points.find(({ label }) => label === part.on[0] || (label === 'OUT' && part.on[0] === 'R'))!;
+        near(Math.hypot(Number(x) - joint.xMm * kitBuild.scale, Number(y) + joint.yMm * kitBuild.scale), 0, `${what}: ${part.id} is at ${part.on[0]}`);
+      }
+    }
+
     // The 3D view: the same outlines, as thick and as far from the board as the list says, at the one scale of the picture.
     const root = new THREE.Group();
     const pool = new FoundryThreeObjectPool(root, disposeFoundryThreeObject);
@@ -186,6 +226,8 @@ for (const [kitName, change] of Object.entries(KITS)) {
   }
 }
 
+assert.deepEqual([...kitViews], ['LEGO', 'DazzLinks', 'craft sticks'], 'every kit shows what it builds');
+
 // The names and counts. A recipe lists the parts of the mechanism, its steps add each of them once, and Foundry's Stack says
 // the same, whatever the mechanism moves and at which joint.
 const sample = createSampleProject();
@@ -208,9 +250,9 @@ const CASES: Record<string, MechanismConfig> = {
   'gear crank moving at a gear': moving(gearCrank, 'B', 'R'),
   ...Object.fromEntries(ALL_MECHANISM_TYPES.filter((type) => !['4bar', 'gear', 'gear_linkage'].includes(type)).map((type) => [type, moving(createDefaultMechanism(type, 'm'), 'C')])),
 };
-for (const [kitName, change] of Object.entries(KITS)) for (const [name, mechanism] of Object.entries(CASES)) {
+for (const [kitName, change] of Object.entries(KITS)) for (const [name, made] of Object.entries(CASES)) {
   const kit = { ...defaultPhysicalKit(), ...change };
-  if (kit.gridPitchMm !== 20) continue;
+  const mechanism = mechanismForSpacing(made, kit.gridPitchMm);
   const what = `${name}, ${kitName}`;
   const parts = mechanismParts(mechanism, kit);
   const { requiredParts, assemblySteps } = createFabricationRecipe({ ...sample, mechanisms: [mechanism], settings: { ...sample.settings, physicalKit: kit } }, mechanism);

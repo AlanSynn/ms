@@ -1,9 +1,12 @@
 import { useCallback } from 'react';
 import type { BuildPlanMechanismV1, BuildPlanV1 } from '../../../utils/buildPlan';
 import type { ProjectState } from '../../../types';
+import { pivotLetters } from '../../../utils/buildPlanGeometry';
 import { buildPlanPreviewFrame } from '../../../utils/buildPlanPreviewFrame';
+import { blueprintSheetInches } from '../../../utils/fabricationBlueprintPdf';
 import { mechanismTypeLabel } from '../../../utils/fabricationRecipes';
-import { BlueprintPieceArtwork } from './BlueprintPieceArtwork';
+import { partPathD } from '../../../utils/mechanismParts';
+import { BlueprintPieces } from './BlueprintPieceArtwork';
 
 const pointList = (points: Array<{ x: number; y: number }>) =>
   points.map(point => `${point.x},${-point.y}`).join(' ');
@@ -49,6 +52,7 @@ export const BlueprintBuildPreview = ({
   const holeAt = (cell: number) => (cell - (boardCells - 1) / 2) * gridPitchMm;
   const cells = Array.from({ length: boardCells }, (_, cell) => cell);
   const boardSize = boardCells * gridPitchMm;
+  const sheet = blueprintSheetInches(buildPlan);
   const half = boardSize / 2;
   const motions = buildPlan.motions.filter(motion => !mechanism || motion.mechanismRefs.includes(mechanism.ref));
   // The build-plan label carries the internal mechanism id for exports; students see the mechanism name.
@@ -63,7 +67,7 @@ export const BlueprintBuildPreview = ({
     >
       <div className="blueprint-sheet-bar">
         <span>{drawingName}</span>
-        <span>{mechanism ? '12 x 12 in / 100% physical model' : 'Front side / 100% print scale'}</span>
+        <span>{mechanism ? `${sheet} x ${sheet} in / 100% physical model` : 'Front side / 100% print scale'}</span>
       </div>
       <svg
         ref={svgRef}
@@ -83,19 +87,15 @@ export const BlueprintBuildPreview = ({
           className="blueprint-board-hole"
           d={cells.flatMap(column => cells.map(row => circlePath(holeAt(column), holeAt(row), holeDiameterMm / 2))).join('')}
         />
-        {buildPlan.character.parts.map(part => project.parts[part.sourcePartId] && <BlueprintPieceArtwork key={part.ref} piece={part} owner={project.parts[part.sourcePartId]} character={buildPlan.character} holeDiameterMm={holeDiameterMm} />)}
-        {buildPlan.objects.parts.map(part => project.sceneObjects[part.sourceSceneObjectId] && <BlueprintPieceArtwork key={part.ref} piece={part} owner={project.sceneObjects[part.sourceSceneObjectId]} character={buildPlan.character} holeDiameterMm={holeDiameterMm} />)}
-        {mechanism?.geometry.outlines.map(outline => (
-          <g key={outline.id}>
-            <polygon points={pointList(outline.pointsMm)} className={`blueprint-physical-outline blueprint-${outline.kind}`} />
-            <path className="blueprint-part-hole" d={outline.holesMm.map(({ x, y }) => circlePath(x, -y, holeDiameterMm / 2)).join('')} />
-          </g>
+        <BlueprintPieces buildPlan={buildPlan} project={project} holeDiameterMm={holeDiameterMm} />
+        {mechanism?.geometry.parts.map(part => (
+          <path key={part.id} data-part={part.id} d={partPathD(part)} fillRule="evenodd" className={`blueprint-part blueprint-${part.kind}`} />
         ))}
         {motions.map(({ ref, closed, pointsMm }) => {
           const Shape = closed ? 'polygon' : 'polyline';
           return <Shape key={ref} points={pointList(pointsMm)} className="blueprint-motion-line" />;
         })}
-        {mechanism?.geometry.points.map(point => (
+        {mechanism && pivotLetters(mechanism.geometry).map(point => (
           <g key={point.id} transform={`translate(${point.xMm} ${-point.yMm})`}>
             <circle r={holeDiameterMm / 2} className="blueprint-pivot-hole" />
             <text x={`${4 / BASE_LABEL_MM}em`} y={`${-4 / BASE_LABEL_MM}em`} className="blueprint-point-label">

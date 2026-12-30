@@ -10,7 +10,6 @@ import type {
   AppStage,
   BodyPartLayer,
   FoundryExportPackage,
-  GlobalConfig,
   MechanismConfig,
   MechanismOutputBinding,
   ProjectAction,
@@ -30,6 +29,7 @@ import {
   downloadText,
   invalidateMechanismPathFit,
   keepFourBarMadeByHand,
+  mechanismForBoard,
   mechanismWithGeneratedPath,
 } from "../utils/project";
 import { normalizeGearMeshMechanism } from "../utils/mechanismReference";
@@ -119,7 +119,6 @@ export const useAppMechanismActions = ({
   selectedMechanism,
   foundry,
   setFoundry,
-  mechanismConfig,
   angle,
   setStage,
   setCommandStatus,
@@ -133,7 +132,6 @@ export const useAppMechanismActions = ({
   selectedMechanism?: MechanismConfig;
   foundry: MechanismConfig;
   setFoundry?: (mechanism: MechanismConfig) => void;
-  mechanismConfig: GlobalConfig;
   angle: number;
   setStage: (stage: AppStage) => void;
   setCommandStatus: (status: string) => void;
@@ -154,11 +152,14 @@ export const useAppMechanismActions = ({
   else if (!project.mechanisms.some(mechanism => mechanism.id === foundryOwnerIdRef.current)) foundryOwnerIdRef.current = undefined;
   // Foundry edits a copy. When the project's own mechanism changes some other way (Undo, Design,
   // an earlier version), the copy follows it, so the next change here never puts an old size back.
+  // The copy is always made for the board in use, also where an older file has the mechanism for another one.
   const followedOwnerRef = useRef(foundryOwner);
   useEffect(() => {
-    if (foundryOwner && foundryOwner !== followedOwnerRef.current) setFoundry?.({ ...foundryOwner, id: foundry.id });
+    const followed = foundryOwner && foundryOwner !== followedOwnerRef.current ? { ...foundryOwner, id: foundry.id } : foundry;
+    const draft = mechanismForBoard(followed, project.settings.physicalKit);
+    if (draft !== foundry) setFoundry?.(draft);
     followedOwnerRef.current = foundryOwner;
-  }, [foundry.id, foundryOwner, setFoundry]);
+  }, [foundry, foundryOwner, project.settings.physicalKit, setFoundry]);
   /** Ends a fit that is still running, and tells whoever asked for it. */
   const endFit = useCallback((reason: string) => {
     mechanismFitGenerationRef.current += 1;
@@ -272,11 +273,14 @@ export const useAppMechanismActions = ({
       updates: Partial<MechanismConfig>,
       callbacks: MechanismUpdateCallbacks = {},
     ) => {
-      const mechanism = project.mechanisms.find((m) => m.id === id);
-      if (!mechanism) {
+      const saved = project.mechanisms.find((m) => m.id === id);
+      if (!saved) {
         callbacks.failed?.(new Error("Mechanism is no longer available."));
         return;
       }
+      const mechanism = changesGeneratedPathGeometry(updates)
+        ? mechanismForBoard(saved, project.settings.physicalKit)
+        : saved;
       const nextUpdates = { ...updates };
       if (updates.targetPathId) {
         const path = project.paths[updates.targetPathId];
@@ -506,28 +510,28 @@ export const useAppMechanismActions = ({
       const { generateSVG } = await exporter();
       downloadText(
         `mechanisms-${Date.now()}.svg`,
-        generateSVG(mechanismConfig, angle),
+        generateSVG(project.mechanisms, project.settings.physicalKit, angle),
         "image/svg+xml",
       );
       setCommandStatus("Exported mechanism SVG");
     } catch (error) {
       setCommandStatus(`Export failed: ${error instanceof Error ? error.message : String(error)}`);
     }
-  }, [angle, mechanismConfig, setCommandStatus]);
+  }, [angle, project.mechanisms, project.settings.physicalKit, setCommandStatus]);
 
   const exportMechanismDxf = useCallback(async () => {
     try {
       const { generateDXF } = await exporter();
       downloadText(
         `mechanisms-${Date.now()}.dxf`,
-        generateDXF(mechanismConfig, angle),
+        generateDXF(project.mechanisms, project.settings.physicalKit, angle),
         "application/dxf",
       );
       setCommandStatus("Exported mechanism DXF");
     } catch (error) {
       setCommandStatus(`Export failed: ${error instanceof Error ? error.message : String(error)}`);
     }
-  }, [angle, mechanismConfig, setCommandStatus]);
+  }, [angle, project.mechanisms, project.settings.physicalKit, setCommandStatus]);
 
   const exportFoundryMechanism = useCallback(
     (pkg: FoundryExportPackage, allocationOptions: { reuseMechanismId?: string } = {}) => {

@@ -246,11 +246,11 @@ export const buildMechanismSnapshot = (project: ProjectState, mechanismId: strin
         physicalKit: cloneData(project.settings.physicalKit),
         targetPath,
         kinematics: cloneData(feature.sampleKinematics(resolvedMechanism, angleRad)),
-        feasibleRange: cloneData(feature.sampleFeasibleRange(resolvedMechanism)),
+        feasibleRange: cloneData(feature.sampleFeasibleRange(resolvedMechanism, project.settings.physicalKit)),
         interactionPolicy: cloneData(feature.interactionPolicy(resolvedMechanism)),
         projectionHints: cloneData(feature.projectionHints(resolvedMechanism)),
         physicsHints: cloneData(feature.physicsHints(resolvedMechanism)),
-        issues: cloneData(feature.validate(resolvedMechanism))
+        issues: cloneData(feature.validate(resolvedMechanism, project.settings.physicalKit))
     };
 
     return deepFreeze({

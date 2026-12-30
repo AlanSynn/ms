@@ -2,7 +2,8 @@ import type { Point } from '../types';
 import { fabricationGearRadiusForTeeth } from './fabricationContract';
 import { fabricationGearProfileForPitchRadius } from './fabricationProfiles';
 import type { KitDefinition } from './kitDefinition';
-import { KIT_SHEET_TILE_AREA_MM } from './kitSheetPage';
+import { KIT_SHEET_LABEL_SIZE, KIT_SHEET_TILE_AREA_MM, kitTextWidth } from './kitSheetPage';
+import { PDF_POINTS_PER_MM } from './simplePdf';
 
 /**
  * Printed gears of a kit build (docs/kit-pilot.md): the design's MotionCraft gear,
@@ -75,11 +76,14 @@ export const kitPrintedGearHoldsAxle = (shape: Pick<KitPrintedGearShapeV1, 'root
     shape.rootRadiusMm - shape.holeDiameterMm / 2 >= KIT_PIN_MATERIAL_MM - EPSILON_MM;
 
 /** Width and height a printed gear takes on the page, its name included. */
-const footprint = (outerRadiusMm: number) => ({ width: outerRadiusMm * 2, height: outerRadiusMm * 2 + KIT_GEAR_LABEL_MM });
+const footprint = ({ outerRadiusMm, name }: Pick<KitPrintedGearShapeV1, 'outerRadiusMm' | 'name'>) => ({
+    width: Math.max(outerRadiusMm * 2, kitTextWidth(name, KIT_SHEET_LABEL_SIZE / PDF_POINTS_PER_MM)),
+    height: outerRadiusMm * 2 + KIT_GEAR_LABEL_MM
+});
 
 /** Whether a printed gear, its name included, fits a kit sheet page. */
-export const kitPrintedGearFits = (shape: Pick<KitPrintedGearShapeV1, 'outerRadiusMm'>) => {
-    const size = footprint(shape.outerRadiusMm);
+export const kitPrintedGearFits = (shape: Pick<KitPrintedGearShapeV1, 'outerRadiusMm' | 'name'>) => {
+    const size = footprint(shape);
     return size.width <= KIT_SHEET_TILE_AREA_MM.width && size.height <= KIT_SHEET_TILE_AREA_MM.height;
 };
 
@@ -107,7 +111,7 @@ export const kitGearSheetPlacements = (parts: readonly KitPrintedGearPartInput[]
     let rowTop = 0;
     let rowHeight = 0;
     for (const shape of pieces) {
-        const size = footprint(shape.outerRadiusMm);
+        const size = footprint(shape);
         if (x > 0 && x + size.width > area.width) {
             x = 0;
             rowTop += rowHeight + KIT_GEAR_GAP_MM;
@@ -119,7 +123,7 @@ export const kitGearSheetPlacements = (parts: readonly KitPrintedGearPartInput[]
             rowTop = 0;
             rowHeight = 0;
         }
-        placements.push({ page, centreMm: { x: round(x + shape.outerRadiusMm), y: round(rowTop + shape.outerRadiusMm) }, shape });
+        placements.push({ page, centreMm: { x: round(x + size.width / 2), y: round(rowTop + shape.outerRadiusMm) }, shape });
         x += size.width + KIT_GEAR_GAP_MM;
         rowHeight = Math.max(rowHeight, size.height);
     }

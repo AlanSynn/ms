@@ -52,6 +52,7 @@ import {
   feasibilityStatusForRange,
   gearOutputFix,
   mechanismBoardPlacementErrors,
+  motionFix,
   sampleFeasibleRange,
 } from "../../../utils/fabrication";
 import {
@@ -88,6 +89,8 @@ import {
   placeMechanismOnBoard,
   normalizeGearMeshMechanism,
 } from "../../../utils/mechanismRecommendations";
+import { FABRICATION_DEFAULT_GRID_PITCH_MM } from "../../../utils/fabricationContract";
+import { mechanismForSpacing } from "../../../utils/mechanismReference";
 import { createDefaultMechanism, keepFourBarMadeByHand, lessonStartMechanism, mechanismWithGeneratedPath, uid } from "../../../utils/project";
 import { isBuildableFit, TOO_LARGE_FOR_BOARD } from "../../../utils/pathTargets";
 import {
@@ -395,19 +398,15 @@ export const MechanismFoundry = ({
       retainFoundryGestureAnalysis(
         Boolean(gestureFoundry),
         retainedRangeRef,
-        () => sampleFeasibleRange(landedFoundry, 96),
+        () => sampleFeasibleRange(landedFoundry, project.settings.physicalKit),
       ),
-    [gestureFoundry, landedFoundry],
+    [gestureFoundry, landedFoundry, project.settings.physicalKit],
   );
   const feasibilityStatus = feasibilityStatusForRange(range);
   const library = MECHANISM_LIBRARY[foundry.type];
   const classroomSensemaking = library.classroomSensemaking;
   const feasibilityText = range.warning ?? "360°";
-  const motionWarning = boardPlacementWarning ?? gearOutputFix(foundry) ?? (range.warning
-    ? range.warning.startsWith("No motion")
-      ? "No full motion. Try reset or smaller links."
-      : "Motion may jam. Try a smaller move."
-    : null);
+  const motionWarning = boardPlacementWarning ?? gearOutputFix(foundry, project.settings.physicalKit) ?? motionFix(range);
   const foundryFitContext = useMemo(
     () =>
       retainFoundryGestureAnalysis(
@@ -1243,7 +1242,8 @@ export const MechanismFoundry = ({
     const preset = FOUNDRY_PRESETS[presetId];
     const { label: _label, ...updates } = preset;
     const next = {
-      ...foundry,
+      // Its sizes are written for spaces of 20 mm. The board makes them larger or smaller (`placeMechanismOnBoard`).
+      ...mechanismForSpacing(foundry, FABRICATION_DEFAULT_GRID_PITCH_MM),
       color: foundry.color,
       ...updates,
       presetId,

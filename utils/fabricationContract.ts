@@ -8,6 +8,8 @@ export const FABRICATION_HOLE_DIAMETER_MM = 4;
 export const FABRICATION_HOLE_RADIUS_MM = FABRICATION_HOLE_DIAMETER_MM / 2;
 export const FABRICATION_GEAR_RADIUS_PER_TOOTH_MM = 1.25;
 export const FABRICATION_GEAR_ROOT_WEB_MM = 6;
+/** The card that stays between a hole of a gear and the roots of its teeth. */
+const FABRICATION_GEAR_HOLE_CARD_MM = 4;
 export const FABRICATION_LINKAGE_WIDTH_MM = 14;
 export const FABRICATION_LINKAGE_RADIUS_MM = FABRICATION_LINKAGE_WIDTH_MM / 2;
 export const FABRICATION_LINKAGE_MARGIN_MM = 7;
@@ -111,11 +113,15 @@ const roundPoint = (point: Point): Point => ({ x: roundHalfEven(point.x), y: rou
 export const fabricationGearRadiusForTeeth = (teeth: number, pitchMm = FABRICATION_DEFAULT_GRID_PITCH_MM) =>
     teeth * FABRICATION_GEAR_RADIUS_PER_TOOTH_MM * (pitchMm / FABRICATION_DEFAULT_GRID_PITCH_MM);
 
+/**
+ * The holes that a gear has besides its axle. They lie on the lines of the board, and a gear has the same ones at every hole
+ * spacing. Whether enough card stays around them there is up to `fabricationGearHoleKeepsCard`.
+ */
 export const fabricationGearAttachmentOffsetsMm = (pitchRadiusMm: number, pitchMm = FABRICATION_DEFAULT_GRID_PITCH_MM): Point[] => {
     const scale = pitchMm / FABRICATION_DEFAULT_GRID_PITCH_MM;
     const toothDepth = FABRICATION_GEAR_RADIUS_PER_TOOTH_MM * scale;
     const rootRadius = Math.max(FABRICATION_HOLE_RADIUS_MM + FABRICATION_GEAR_ROOT_WEB_MM * scale, pitchRadiusMm - toothDepth * 1.25);
-    const usableRadius = rootRadius - FABRICATION_HOLE_RADIUS_MM - 4;
+    const usableRadius = rootRadius - (FABRICATION_HOLE_RADIUS_MM + FABRICATION_GEAR_HOLE_CARD_MM) * scale;
     if (usableRadius < pitchMm) return [];
     const maxCells = Math.floor(usableRadius / pitchMm);
     const points: Point[] = [];
@@ -149,14 +155,26 @@ const fabricationGearSpecFromPreset = (preset: GearPreset, pitchMm = FABRICATION
     };
 };
 
-export const FABRICATION_GEAR_SPECS: readonly FabricationGearSpec[] = GEAR_PRESETS.map(preset => fabricationGearSpecFromPreset(preset));
+const gearSpecsBySpacing = new Map<number, readonly FabricationGearSpec[]>();
+/** The gears for a board with this hole spacing. They have the same teeth and holes for every board, and are larger or smaller. */
+export const fabricationGearSpecs = (pitchMm = FABRICATION_DEFAULT_GRID_PITCH_MM): readonly FabricationGearSpec[] => {
+    let specs = gearSpecsBySpacing.get(pitchMm);
+    if (!specs) gearSpecsBySpacing.set(pitchMm, specs = GEAR_PRESETS.map(preset => fabricationGearSpecFromPreset(preset, pitchMm)));
+    return specs;
+};
 
-export const fabricationGearSpecForPitchRadius = (pitchRadius: number): FabricationGearSpec => {
+export const FABRICATION_GEAR_SPECS = fabricationGearSpecs();
+
+export const fabricationGearSpecForPitchRadius = (pitchRadius: number, pitchMm = FABRICATION_DEFAULT_GRID_PITCH_MM): FabricationGearSpec => {
     const radius = Math.max(0, Math.abs(pitchRadius));
-    return FABRICATION_GEAR_SPECS.reduce((best, spec) =>
+    return fabricationGearSpecs(pitchMm).reduce((best, spec) =>
         Math.abs(spec.pitchRadiusMm - radius) < Math.abs(best.pitchRadiusMm - radius) ? spec : best
     );
 };
+
+/** Whether a gear cut from card can hold a pin this far from its center. A small hole spacing leaves too little card there. */
+export const fabricationGearHoleKeepsCard = ({ rootRadiusMm }: Pick<FabricationGearSpec, 'rootRadiusMm'>, distanceMm: number) =>
+    rootRadiusMm - distanceMm - FABRICATION_HOLE_RADIUS_MM >= FABRICATION_GEAR_HOLE_CARD_MM;
 
 /** How far from a gear's center it has holes. The gear with 8 teeth has none. */
 export const fabricationGearHoleDistancesMm = ({ attachmentHoleCentersMm }: Pick<FabricationGearSpec, 'attachmentHoleCentersMm'>) =>

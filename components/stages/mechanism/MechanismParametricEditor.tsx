@@ -2,23 +2,21 @@ import React, { useMemo, useRef, useState } from "react";
 
 import type { MechanismConfig, PhysicalKitSettings } from "../../../types";
 import { SCENE_PX_PER_MM } from "../../../utils/coordinates";
-import { FABRICATION_GEAR_SPECS } from "../../../utils/fabrication";
+import { fabricationGearSpecs } from "../../../utils/fabricationContract";
 import { kitScale } from "../../../utils/kitStrips";
 import { couplerHoleOf, getInspectorParametricModel } from "../../../utils/mechanismInspectorAnalysis";
+import { mechanismForSpacing } from "../../../utils/mechanismReference";
 import {
   defaultCamProfileSamples,
   normalizeCamProfileSamples,
 } from "../../../utils/kinematics";
 
-const gearSceneRadiusForKey = (key: string) =>
-  (
-    FABRICATION_GEAR_SPECS.find((spec) => spec.key === key) ??
-    FABRICATION_GEAR_SPECS[1]
-  ).pitchRadiusMm * SCENE_PX_PER_MM;
+const gearSceneRadiusForKey = (key: string, pitchMm: number) =>
+  fabricationGearSpecs(pitchMm).find((spec) => spec.key === key)!.pitchRadiusMm * SCENE_PX_PER_MM;
 const gearOptionLabel = (teeth: number) => `${teeth} teeth`;
 
 export const MechanismParametricEditor = ({
-  mechanism,
+  mechanism: saved,
   physicalKit,
   outputPortId,
   onChange,
@@ -32,6 +30,8 @@ export const MechanismParametricEditor = ({
   onChange: (updates: Partial<MechanismConfig>) => void;
   testId?: string;
 }) => {
+  // A choice here is one for this board, also when an older file has the mechanism for another hole spacing.
+  const mechanism = useMemo(() => mechanismForSpacing(saved, physicalKit.gridPitchMm), [physicalKit.gridPitchMm, saved]);
   const inspectorModel = getInspectorParametricModel(mechanism, physicalKit);
   const { radii, renderGearControls, renderLinkageControls, outputHolesMm, newIdlerGear } = inspectorModel;
   const updateGearRadius = (index: number, key: string) => {
@@ -39,7 +39,7 @@ export const MechanismParametricEditor = ({
       radii.length >= 2
         ? [...radii]
         : [mechanism.crankLength, mechanism.rockerLength];
-    next[index] = gearSceneRadiusForKey(key);
+    next[index] = gearSceneRadiusForKey(key, physicalKit.gridPitchMm);
     onChange({
       crankLength: next[0],
       rockerLength: next.at(-1) ?? next[0],
@@ -52,7 +52,7 @@ export const MechanismParametricEditor = ({
       radii.length >= 2
         ? [...radii]
         : [mechanism.crankLength, mechanism.rockerLength];
-    next.splice(Math.max(1, next.length - 1), 0, gearSceneRadiusForKey(newIdlerGear.key));
+    next.splice(Math.max(1, next.length - 1), 0, gearSceneRadiusForKey(newIdlerGear.key, physicalKit.gridPitchMm));
     onChange({
       crankLength: next[0],
       rockerLength: next.at(-1) ?? next[0],

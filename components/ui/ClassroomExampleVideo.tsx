@@ -11,6 +11,7 @@ import {
   createMechanismFitContext,
   fitMechanismSimulationWithContext,
 } from "../../utils/mechanismPreview";
+import { mechanismForSpacing } from "../../utils/mechanismReference";
 import { createDefaultMechanism } from "../../utils/project";
 import { turnKeyframes } from "./classroomLoopMotion";
 import { MechanismDrawing } from "./MechanismDrawing";
@@ -50,7 +51,7 @@ const ClassroomGeneratedLoop = ({
   const loopRef = useRef<SVGSVGElement>(null);
   const motionRef = useRef<Animation[]>([]);
   const { mechanism, pathD, simulationAt } = useMemo(() => {
-    const mechanism = createDefaultMechanism(example.mechanismType, `classroom-${example.mechanismType}-loop`);
+    const mechanism = mechanismForSpacing(createDefaultMechanism(example.mechanismType, `classroom-${example.mechanismType}-loop`), kit.gridPitchMm);
     const context = createMechanismFitContext(mechanism, kit, 160, 96, 56);
     return {
       mechanism,

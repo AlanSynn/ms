@@ -8,17 +8,17 @@ import * as THREE from 'three';
 import classWorkerConfig from '../workers/class/cloudflare.config';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
-import { boardGridLines, boardToScene, bodyPartPivotScene, physicalKitPreset, placeBodyPartPivotAt, SCENE_PX_PER_MM, SCENE_VIEW, sceneToBoard, sceneToBoardRaw, sceneToSheetMm, sceneToSvg, sheetMmToScene } from '../utils/coordinates';
+import { boardGridLines, boardToScene, bodyPartPivotScene, physicalKitPreset, placeBodyPartPivotAt, SCENE_PX_PER_MM, SCENE_VIEW, sceneToBoard, sceneToBoardRaw, sceneToSheetMm, sheetMmToScene } from '../utils/coordinates';
 import { createBuildPlanV1 } from '../utils/buildPlan';
 import { CLASSROOM_LESSONS, classroomLessonById, createDefaultMechanism, createDefaultSceneObject, createEmptyProject, createLessonProject, lessonStartMechanism, createSampleProject, handoffGate, loadProjectSnapshot, serializeProject, applyProjectAction, projectSelfCheck, mechanismWithGeneratedPath, replaceCharacterProject, resetProjectToLessonBaseline } from '../utils/project';
-import { boardFixedAssemblyCoordinatesForMechanism, createFabricationPackage, FABRICATION_GEAR_SPECS, FABRICATION_HOLE_RADIUS_MM, FABRICATION_LINKAGE_SPECS, FABRICATION_LINKAGE_WIDTH_MM, FABRICATION_RING_GEAR_SPEC, FABRICATION_SOURCE_SSOT, FABRICATION_SPACER_SPEC, isBoardCoordinateWithin, mechanismBoardPlacementErrors, offBoardFixedAssemblyCoordinatesForMechanism, fabricationBoardColumnLabel, fabricationBoardCoordinateCallout, fabricationBoardRowLabel, fabricationGearPathD, fabricationGearProfileForPitchRadius, fabricationGearSpecForPitchRadius, fabricationLinkageSpecForSceneLength, makeBlueprintSvg, fabricationRingGearPathD, fabricationRingGearProfileForPitchRadius, prefabAssemblySteps, sampleFeasibleRange, validateForFabrication, validateMechanismPreviewReadiness } from '../utils/fabrication';
+import { boardFixedAssemblyCoordinatesForMechanism, createFabricationPackage, FABRICATION_GEAR_SPECS, FABRICATION_HOLE_RADIUS_MM, FABRICATION_LINKAGE_SPECS, FABRICATION_LINKAGE_WIDTH_MM, FABRICATION_RING_GEAR_SPEC, FABRICATION_SOURCE_SSOT, FABRICATION_SPACER_SPEC, isBoardCoordinateWithin, mechanismBoardPlacementErrors, offBoardFixedAssemblyCoordinatesForMechanism, fabricationBoardColumnLabel, fabricationBoardCoordinateCallout, fabricationBoardRowLabel, fabricationGearProfileForPitchRadius, fabricationGearSpecForPitchRadius, fabricationLinkageSpecForSceneLength, fabricationRingGearProfileForPitchRadius, prefabAssemblySteps, sampleFeasibleRange, validateForFabrication, validateMechanismPreviewReadiness } from '../utils/fabrication';
 import { FABRICATION_GEAR_ROOT_WEB_MM, fabricationGearEngravingLabel, fabricationLinkageEngravingLabel, fabricationRingGearEngravingLabel, fabricationSpacerEngravingLabel } from '../utils/fabricationContract';
 import { makeAssemblyGuidePdfFromBuildPlan as directMakeAssemblyGuidePdf } from '../utils/fabricationAssemblyGuide';
 import { makeBlueprintSvg as directMakeBlueprintSvg } from '../utils/fabricationBlueprintSvg';
 import { buildCharacterPrintLayout as directBuildCharacterPrintLayout } from '../utils/fabricationCharacterPrintLayout';
 import { makeCutSheetPdf as directMakeCutSheetPdf } from '../utils/fabricationCutSheetPdf';
 import { makeCustomPartsPdf as directMakeCustomPartsPdf, makeCustomPartsStl as directMakeCustomPartsStl, makeCustomPartsSvg as directMakeCustomPartsSvg } from '../utils/fabricationCustomParts';
-import { fabricationGearPathD as profileFabricationGearPathD, fabricationGearProfileForPitchRadius as profileFabricationGearProfileForPitchRadius, fabricationRingGearPathD as profileFabricationRingGearPathD, fabricationRingGearProfileForPitchRadius as profileFabricationRingGearProfileForPitchRadius } from '../utils/fabricationProfiles';
+import { fabricationGearProfileForPitchRadius as profileFabricationGearProfileForPitchRadius, fabricationRingGearProfileForPitchRadius as profileFabricationRingGearProfileForPitchRadius } from '../utils/fabricationProfiles';
 import { createFabricationRecipe as directCreateFabricationRecipe } from '../utils/fabricationRecipes';
 import { closePhysicalValue as readinessClosePhysicalValue, closeToFabricationLinkage as readinessCloseToFabricationLinkage, feasibilityLabelForStatus, feasibilityStatusForRange, physicalTolerance as readinessPhysicalTolerance, sampleFeasibleRange as readinessSampleFeasibleRange } from '../utils/fabricationReadiness';
 import { fabricationLinkageSpecForSceneLength as stackModelFabricationLinkageSpecForSceneLength } from '../utils/fabricationStackModel';
@@ -55,6 +55,7 @@ import { buildAssemblyGuideModel } from '../components/stages/assembly/assemblyG
 import { selectBlueprintRecipe } from '../components/stages/blueprint/BlueprintExport';
 import { MechanismDrawing } from '../components/ui/MechanismDrawing';
 import { FoundryWorkflowPanel } from '../components/stages/foundry/FoundryWorkflowPanel';
+import { retainFoundryGestureAnalysis } from '../components/stages/foundry/foundryHandleGesture';
 import { useAppMechanismActions } from '../hooks/useAppMechanismActions';
 import { createMechanismFitJobInput, runMechanismFitJob } from '../runtime/fitting/mechanismFitJob';
 import type { MechanismFitWorkerClient } from '../runtime/fitting/mechanismFitWorkerClient';
@@ -245,7 +246,6 @@ const renderMechanismActionHarness = (overrides: {
       selectedPath,
       selectedMechanism,
       foundry: overrides.foundry ?? createDefaultMechanism('4bar', 'foundry-preview-contract'),
-      mechanismConfig: { speed: project.settings.animationSpeed, rotation: 0, mechanisms: project.mechanisms },
       angle: overrides.angle ?? 0,
       setStage: (nextStage) => { stage = nextStage; },
       setCommandStatus: (status) => { commandStatus = status; },
@@ -691,7 +691,7 @@ assert.deepEqual(tauriConfig.bundle.icon, ['icons/icon.png', 'icons/icon.ico', '
 assert(cargoTomlText.includes(`version = "${packageJson.version}"`), 'Cargo.toml version stays aligned with package.json');
 assert(cargoLockText.includes('name = "motioncraft"') && cargoLockText.includes(`version = "${packageJson.version}"`), 'Cargo.lock MotionCraft package version stays aligned with package.json');
 assert.equal(packageJson.packageManager, 'bun@1.3.14', 'Bun is the canonical package manager');
-assert.equal(packageJson.scripts['test:contracts'], 'bun tests/project-contract.test.ts && bun tests/classroom-persistence.test.ts && bun tests/session-performance-persistence.test.ts && bun tests/import-state-safety.test.ts && bun tests/build-plan.test.ts && bun tests/part-sizes.test.ts && bun tests/mechanism-bindings.test.ts && bun tests/orphan-mechanism-migration.test.ts && bun tests/motion-chains.test.ts && bun tests/motion-pose.test.ts && bun tests/motion-solver.test.ts && bun tests/multiple-motion-paths.test.ts && bun tests/adaptive-high-resolution-controller.test.ts && bun tests/assembly-guide-model.test.ts && bun tests/no-image-recognition-runtime.test.ts && bun tests/b695-blueprint.test.ts && bun tests/b695-fit.test.ts && bun tests/blueprint-package-worker.test.ts && bun tests/autosave-recovery-worker.test.ts && bun tests/worker-or-here.test.ts && bun tests/later-files.test.ts && bun tests/older-browsers.test.ts && bun tests/four-bar-fit-retention.test.ts && bun tests/foundry-handle-gesture.test.ts && bun tests/foundry-workflow-progressive-mount.test.ts && bun tests/mechanism-fit-worker.test.ts && bun tests/mechanism-recommendation-worker.test.ts && bun tests/project-import-worker.test.ts && bun tests/scene-object-image-worker.test.ts && bun tests/tracking-media-policy.test.ts && bun tests/chromebook-audit-contract.test.ts && bun tests/render-performance-policy.test.ts && bun tests/renderer-interaction-seams.test.ts && bun tests/interactive-sampling.test.ts && bun tests/path-gesture-draft.test.ts && bun tests/automata-scene-runtime.test.ts && bun tests/three-resource-retention.test.ts && bun tests/puppet-scene.test.ts && bun tests/scene-palette.test.ts && bun tests/cadenced-playback-sampler.test.ts && bun tests/transient-value-controller.test.ts && bun tests/update-check.test.ts && bun tests/updates.test.ts && bun tests/landing-page.test.ts && bun tests/tablet-support.test.ts && bun run test:support && bun run test:classroom-return && bun tests/artwork-domain.test.ts && bun tests/artwork-compositor.test.ts && bun tests/artwork-three.test.ts && bun tests/painted-build-packet.test.ts && bun tests/shape-editing.test.ts && bun tests/character-pin-plan.test.ts && bun tests/fabrication-validation.test.ts && bun run test:kits && bun run test:versions && bun run test:class', 'contract tests include classroom persistence, build planning, mechanism bindings, multiple motion paths, adaptive resolution, cold autosave recovery, image-recognition exclusion, deterministic Assembly, Blueprint/export, fit, worker, bounded import and artwork, media-memory, Chromebook, render-policy, direct renderer interaction, Path/Foundry gesture-draft and progressive mount, sampling, retention, scene palette, transient-value, update-check, landing-page, tablet-support, kit, and class space Worker gates');
+assert.equal(packageJson.scripts['test:contracts'], 'bun tests/project-contract.test.ts && bun tests/classroom-persistence.test.ts && bun tests/session-performance-persistence.test.ts && bun tests/import-state-safety.test.ts && bun tests/build-plan.test.ts && bun tests/part-sizes.test.ts && bun tests/hole-spacing.test.ts && bun tests/mechanism-bindings.test.ts && bun tests/orphan-mechanism-migration.test.ts && bun tests/motion-chains.test.ts && bun tests/motion-pose.test.ts && bun tests/motion-solver.test.ts && bun tests/multiple-motion-paths.test.ts && bun tests/adaptive-high-resolution-controller.test.ts && bun tests/assembly-guide-model.test.ts && bun tests/no-image-recognition-runtime.test.ts && bun tests/b695-blueprint.test.ts && bun tests/b695-fit.test.ts && bun tests/blueprint-package-worker.test.ts && bun tests/autosave-recovery-worker.test.ts && bun tests/worker-or-here.test.ts && bun tests/later-files.test.ts && bun tests/older-browsers.test.ts && bun tests/four-bar-fit-retention.test.ts && bun tests/foundry-handle-gesture.test.ts && bun tests/foundry-workflow-progressive-mount.test.ts && bun tests/mechanism-fit-worker.test.ts && bun tests/mechanism-recommendation-worker.test.ts && bun tests/project-import-worker.test.ts && bun tests/scene-object-image-worker.test.ts && bun tests/tracking-media-policy.test.ts && bun tests/chromebook-audit-contract.test.ts && bun tests/render-performance-policy.test.ts && bun tests/renderer-interaction-seams.test.ts && bun tests/interactive-sampling.test.ts && bun tests/path-gesture-draft.test.ts && bun tests/automata-scene-runtime.test.ts && bun tests/three-resource-retention.test.ts && bun tests/puppet-scene.test.ts && bun tests/scene-palette.test.ts && bun tests/cadenced-playback-sampler.test.ts && bun tests/transient-value-controller.test.ts && bun tests/update-check.test.ts && bun tests/updates.test.ts && bun tests/landing-page.test.ts && bun tests/tablet-support.test.ts && bun run test:support && bun run test:classroom-return && bun tests/artwork-domain.test.ts && bun tests/artwork-compositor.test.ts && bun tests/artwork-three.test.ts && bun tests/painted-build-packet.test.ts && bun tests/shape-editing.test.ts && bun tests/character-pin-plan.test.ts && bun tests/fabrication-validation.test.ts && bun run test:kits && bun run test:versions && bun run test:class', 'contract tests include classroom persistence, build planning, mechanism bindings, multiple motion paths, adaptive resolution, cold autosave recovery, image-recognition exclusion, deterministic Assembly, Blueprint/export, fit, worker, bounded import and artwork, media-memory, Chromebook, render-policy, direct renderer interaction, Path/Foundry gesture-draft and progressive mount, sampling, retention, scene palette, transient-value, update-check, landing-page, tablet-support, kit, and class space Worker gates');
 assert.equal(packageJson.scripts['test:kits'], 'bun tests/kit-definition.test.ts && bun tests/kit-catalog.test.ts && bun tests/kit-build.test.ts && bun tests/kit-persistence.test.ts && bun tests/kit-recommendations.test.ts && bun tests/kit-sheet.test.ts && bun tests/kit-startup.test.ts && bun tests/kit-teacher.test.ts', 'the kit definition, catalog, kit build, kit persistence, kit recommendation, kit sheet, kit startup split, and teacher kit suites run with the contracts');
 assert.equal(packageJson.scripts['test:class'], 'bun tests/class-worker.test.ts && bun tests/class-sync.test.ts && bun tests/class-links.test.ts && bun tests/class-cards.test.ts && bun tests/class-policies.test.ts', 'the class space Worker, sync engine, group cards and lesson links, teacher page file, and teacher terms and privacy notice suites run with the contracts');
 assert.equal(packageJson.scripts['test:all'], 'bun scripts/run-unit-tests.mjs', 'release verification uses the checked deterministic unit-test manifest');
@@ -925,7 +925,7 @@ for (const lesson of CLASSROOM_LESSONS) {
   const lessonFabrication = validateForFabrication(roundTrip);
   assert.deepEqual(lessonFabrication.errors, [], `${lesson.id} has no fabrication errors`);
   assert.deepEqual(lessonFabrication.warnings, [], `${lesson.id} has no fabrication warnings`);
-  const feasibleRange = sampleFeasibleRange(roundTrip.mechanisms[0], 96);
+  const feasibleRange = sampleFeasibleRange(roundTrip.mechanisms[0], roundTrip.settings.physicalKit);
   assert.equal(feasibleRange.warning, null, `${lesson.id} samples a natural collision-free motion`);
   assert.equal(feasibleRange.percentValid, 1, `${lesson.id} has 100% valid sampled motion`);
   const liveRecipe = pendingRecipeForMechanism(roundTrip, roundTrip.mechanisms[0]);
@@ -1401,7 +1401,7 @@ assert.deepEqual(stepOf('piston', 'Add slider block').coordRoles, ['slider_refer
 const previewReadyTypes: MechanismType[] = ['4bar', 'piston', 'cam', 'gear', 'gear_linkage', 'planetary_gear'];
 previewReadyTypes.forEach(type => {
   const mechanism = mechanismWithGeneratedPath(normalizeMechanismToReference(createDefaultMechanism(type, `preview-ready-${type}`)));
-  assert.deepEqual(validateMechanismPreviewReadiness(mechanism), [], `${type} default mechanism is preview-ready before Foundry/Design can render it`);
+  assert.deepEqual(validateMechanismPreviewReadiness(mechanism, sample.settings.physicalKit), [], `${type} default mechanism is preview-ready before Foundry/Design can render it`);
 });
 const impossibleFourBar = mechanismWithGeneratedPath({
   ...normalizeMechanismToReference(createDefaultMechanism('4bar', 'preview-blocked-4bar')),
@@ -1410,12 +1410,12 @@ const impossibleFourBar = mechanismWithGeneratedPath({
   couplerLength: 10,
   rockerLength: 10
 });
-assert(validateMechanismPreviewReadiness(impossibleFourBar).some(error => /No motion/.test(error)), 'preview readiness rejects an impossible no-motion four-bar before fitting/rendering');
+assert(validateMechanismPreviewReadiness(impossibleFourBar, sample.settings.physicalKit).some(error => /No motion/.test(error)), 'preview readiness rejects an impossible no-motion four-bar before fitting/rendering');
 const unsnappedFourBar = mechanismWithGeneratedPath({
   ...normalizeMechanismToReference(createDefaultMechanism('4bar', 'preview-blocked-fourbar-snap')),
   couplerLength: normalizeMechanismToReference(createDefaultMechanism('4bar', 'preview-blocked-fourbar-snap-base')).couplerLength + 11
 });
-assert(validateMechanismPreviewReadiness(unsnappedFourBar).some(error => error.includes('snap four-bar linkage lengths')), 'preview readiness rejects four-bar candidates that do not map to fabrication linkage/hole lengths');
+assert(validateMechanismPreviewReadiness(unsnappedFourBar, sample.settings.physicalKit).some(error => error.includes('snap four-bar linkage lengths')), 'preview readiness rejects four-bar candidates that do not map to fabrication linkage/hole lengths');
 const reducerUnsnappedFourBar = mechanismWithGeneratedPath({
   ...normalizeMechanismToReference(createDefaultMechanism('4bar', 'reducer-snaps-fourbar')),
   targetPartId: 'right_arm_lower',
@@ -1425,7 +1425,7 @@ const reducerUnsnappedFourBar = mechanismWithGeneratedPath({
 const reducerSnappedProject = applyProjectAction(sample, { type: 'upsert_mechanism', mechanism: reducerUnsnappedFourBar });
 const reducerSnappedFourBar = reducerSnappedProject.mechanisms.find(mechanism => mechanism.id === 'reducer-snaps-fourbar');
 assert(reducerSnappedFourBar, 'mechanism reducer stores inserted four-bar');
-assert.deepEqual(validateMechanismPreviewReadiness(reducerSnappedFourBar), [], 'upserted four-bar mechanisms are snapped to fabrication hole/linkage lengths before storage');
+assert.deepEqual(validateMechanismPreviewReadiness(reducerSnappedFourBar, sample.settings.physicalKit), [], 'upserted four-bar mechanisms are snapped to fabrication hole/linkage lengths before storage');
 const roleMinimumFourBar = mechanismWithGeneratedPath(normalizeMechanismToFabricationSet({
   ...createDefaultMechanism('4bar', 'role-min-fourbar'),
   groundLength: 80,
@@ -1434,27 +1434,27 @@ const roleMinimumFourBar = mechanismWithGeneratedPath(normalizeMechanismToFabric
   rockerLength: 80
 }));
 assert.deepEqual(mechanismParts(roleMinimumFourBar, sample.settings.physicalKit).filter(({ kind }) => kind === 'strip').map(({ holesMm }) => holesMm.length), [3, 3, 3], 'two spaces take the shortest printed link, which has 3 holes, in every role');
-assert.deepEqual(validateMechanismPreviewReadiness(roleMinimumFourBar), [], 'role-minimum four-bar normalization creates a preview-ready fabricated mechanism');
+assert.deepEqual(validateMechanismPreviewReadiness(roleMinimumFourBar, sample.settings.physicalKit), [], 'role-minimum four-bar normalization creates a preview-ready fabricated mechanism');
 const blockedGearTrainBase = normalizeMechanismToReference(createDefaultMechanism('gear', 'preview-blocked-gear'));
 const blockedGearTrain = mechanismWithGeneratedPath({
   ...blockedGearTrainBase,
   groundLength: gearTrainPitchCenterDistance(blockedGearTrainBase) * 1.5
 });
-assert(validateMechanismPreviewReadiness(blockedGearTrain).some(error => error.includes('snap gear pitch')), 'preview readiness rejects gear trains whose axle distance violates pitch tangency');
+assert(validateMechanismPreviewReadiness(blockedGearTrain, sample.settings.physicalKit).some(error => error.includes('snap gear pitch')), 'preview readiness rejects gear trains whose axle distance violates pitch tangency');
 const blockedGearLinkageBase = normalizeMechanismToReference(createDefaultMechanism('gear_linkage', 'preview-blocked-gear-linkage'));
 const blockedGearLinkage = mechanismWithGeneratedPath({
   ...blockedGearLinkageBase,
   groundLength: gearTrainPitchCenterDistance(blockedGearLinkageBase)
 });
-assert(validateMechanismPreviewReadiness(blockedGearLinkage).some(error => error.includes('endpoint gears must be separated')), 'preview readiness rejects gear-linkage endpoints that collapse into a direct gear mesh');
+assert(validateMechanismPreviewReadiness(blockedGearLinkage, sample.settings.physicalKit).some(error => error.includes('endpoint gears must be separated')), 'preview readiness rejects gear-linkage endpoints that collapse into a direct gear mesh');
 const blockedPlanetaryBase = normalizeMechanismToReference(createDefaultMechanism('planetary_gear', 'preview-blocked-planetary'));
 const blockedPlanetary = mechanismWithGeneratedPath({
   ...blockedPlanetaryBase,
   groundLength: blockedPlanetaryBase.groundLength * 1.5
 });
-assert(validateMechanismPreviewReadiness(blockedPlanetary).some(error => error.includes('planetary carrier')), 'preview readiness rejects planetary gears when carrier and ring pitch geometry no longer match');
-const readinessRange = sampleFeasibleRange(roleMinimumFourBar, 12);
-assert.deepEqual(readinessSampleFeasibleRange(roleMinimumFourBar, 12), readinessRange, 'fabricationReadiness preserves public feasible-range sampling behind the fabrication facade');
+assert(validateMechanismPreviewReadiness(blockedPlanetary, sample.settings.physicalKit).some(error => error.includes('planetary carrier')), 'preview readiness rejects planetary gears when carrier and ring pitch geometry no longer match');
+const readinessRange = sampleFeasibleRange(roleMinimumFourBar, sample.settings.physicalKit, 12);
+assert.deepEqual(readinessSampleFeasibleRange(roleMinimumFourBar, sample.settings.physicalKit, 12), readinessRange, 'fabricationReadiness preserves public feasible-range sampling behind the fabrication facade');
 assert(readinessRange.percentValid > 0 && readinessRange.percentValid <= 1, 'fabricationReadiness preserves bounded feasible-range percentages');
 assert.equal(feasibilityStatusForRange({ percentValid: 1, warning: null }), 'valid', 'feasible-range status marks a complete sweep as valid');
 assert.equal(feasibilityStatusForRange({ percentValid: 0.5, warning: 'Motion 50% · 0°–180°' }), 'may-jam', 'feasible-range status marks a partial sweep as may jam');
@@ -1476,8 +1476,8 @@ ALL_MECHANISM_TYPES.forEach(type => {
   assert.equal(mechanism.type, type, `${type} feature creates a default mechanism of the same type`);
   assert.equal(feature.label, MECHANISM_TEMPLATE_LIBRARY[type].label, `${type} feature label mirrors shared metadata`);
   assert.equal(feature.sampleKinematics(mechanism, 0).isValid, calculateLinkage(mechanism, 0).isValid, `${type} feature kinematics use canonical solver`);
-  const feasibleRange = feature.sampleFeasibleRange(mechanism, 12);
-  assert.equal(feasibleRange.percentValid, sampleFeasibleRange(mechanism, 12).percentValid, `${type} feature feasible range uses canonical sampler`);
+  const feasibleRange = feature.sampleFeasibleRange(mechanism, sample.settings.physicalKit, 12);
+  assert.equal(feasibleRange.percentValid, sampleFeasibleRange(mechanism, sample.settings.physicalKit, 12).percentValid, `${type} feature feasible range uses canonical sampler`);
   assert(feasibleRange.startDeg >= 0 && feasibleRange.endDeg <= 360 && feasibleRange.intervals.every(interval => interval.startDeg >= 0 && interval.endDeg <= 360), `${type} feasible range reports one normalized 0–360° cycle`);
   assert(feature.interactionPolicy(mechanism).writesProjectState, `${type} feature declares ProjectState-backed edits`);
   assert.deepEqual(feature.interactionPolicy(mechanism).draggableHandles, expectedCanvasDragHandles[type], `${type} feature preserves legacy Canvas drag handles`);
@@ -1620,19 +1620,14 @@ const goldenAllMechanismSnapshots = buildMechanismSnapshots({
     activeVisualPartIds: ['right_arm_lower']
   }))
 });
-const goldenExportConfig = {
-  speed: goldenSample.settings.animationSpeed,
-  rotation: 0,
-  mechanisms: goldenSample.mechanisms
-};
 const goldenMaster = {
   project: deserializePortableProject(stableProjectForGoldenMaster(goldenSample)),
   lesson: deserializePortableProject(stableProjectForGoldenMaster(goldenLesson)),
   mechanismSnapshot: stableMechanismSnapshotForGoldenMaster(goldenSnapshot),
   allMechanismSnapshots: goldenAllMechanismSnapshots.map(stableMechanismSnapshotForGoldenMaster),
   sceneProjection: buildToonSceneProjection(goldenSample),
-  svg: generateSVG(goldenExportConfig, Math.PI / 4),
-  dxf: generateDXF(goldenExportConfig, Math.PI / 4),
+  svg: generateSVG(goldenSample.mechanisms, goldenSample.settings.physicalKit, Math.PI / 4),
+  dxf: generateDXF(goldenSample.mechanisms, goldenSample.settings.physicalKit, Math.PI / 4),
   fabricationRecipes: createFabricationPackage(goldenSample).recipes
 };
 assert.deepEqual(
@@ -1645,8 +1640,8 @@ assert.deepEqual(
     mechanismSnapshot: '930f031ca4973a4b47968277d29fd9d133c4099d8592e6650d5ff8c25390a2a3',
     allMechanismSnapshots: '8cac2a6c24d5261f105d3324bc85e3d0217c301596f1b808e3bc888fa0dd0155',
     sceneProjection: '0451da6a39d835405ad46e0367986d88a009a50e670c3c3dabe43d4573600d8f',
-    svg: 'f5b1ae57c92838387c89fcf9e8652cb8ffd8d3f59352d5469b3c8ecab9b27020',
-    dxf: '90958ff9cd3cd60a1920043b8f91ea9c6602ee6965b583f3ad6dade3fc5923f0',
+    svg: 'da8acfab6574ae95f4bc2971abf5243c212b04abdc23ccccc87c42da289615fd',
+    dxf: '16dfda331a726b5561ebd64fee3d3f17e77928a56a8b2c32c25e35d7db34e583',
     fabricationRecipes: 'affe2f78d3fbbc7910baf4b3fc77203987c8c858fecdc04973917cec316a7fc8'
   },
   'golden master locks ProjectState, mechanism snapshot, scene projection, export, and recipe behavior before App.tsx refactors'
@@ -1809,8 +1804,7 @@ assert(
   && fabricationRuntimeText.includes("from './fabricationCustomParts'")
   && fabricationRuntimeText.includes("from './fabricationRecipes'")
   && fabricationRuntimeText.includes("from './fabricationStackModel'")
-  && fabricationProfilesText.includes("from './fabricationContract'")
-  && fabricationProfilesText.includes("from './numberFormat'"),
+  && fabricationProfilesText.includes("from './fabricationContract'"),
   'fabrication runtime consumes extracted profile/stack/recipe/custom-parts/assembly-guide/true-scale Blueprint helpers, PDF primitives, and Blueprint SVG renderers from focused seams'
 );
 [
@@ -2706,15 +2700,10 @@ assert.equal(g24Profile.outlinePoints.length, 96, 'G24 profile uses fabrication 
 assert.equal(g24Profile.attachmentHoleCenters.length, 4, 'G24 profile carries grid attachment holes into shared renderers');
 assert.equal(gearTrainMeshPhaseDegAt([60, 60], 1), 11.25, 'G3/G3 external mesh offsets the driven gear by three quarters of a tooth');
 assert(Math.abs(gearTrainMeshPhaseRadAt([60, 60], 1) - Math.PI / 16) < 1e-9, 'gear mesh phase has a radian form for inserted-idler 3D rotations');
-assert(fabricationGearPathD(30, 30).startsWith('M 28.44 0 L 31.43 2.06 L 31.23 4.11'), 'shared SVG gear path matches fabrication gear outline convention');
-assert(fabricationRingGearPathD(70).includes('M 90 0 A 90 90'), 'shared SVG ring gear path carries fabrication outer ring geometry');
-assert(fabricationRingGearPathD(70).includes('68.54'), 'shared SVG ring gear path carries internal tooth geometry');
 const ringProfile = fabricationRingGearProfileForPitchRadius(70);
 assert.equal(ringProfile.mountHoleRadius, FABRICATION_HOLE_RADIUS_MM * (ringProfile.pitchRadius / FABRICATION_RING_GEAR_SPEC.pitchRadiusMm), 'ring gear profile preserves scaled mount-hole radius from the fabrication facade');
 assert.deepEqual(profileFabricationGearProfileForPitchRadius(60, 30), g24Profile, 'fabricationProfiles preserves public gear profile behavior behind the fabrication facade');
-assert.equal(profileFabricationGearPathD(30, 30), fabricationGearPathD(30, 30), 'fabricationProfiles preserves public gear SVG path behavior behind the fabrication facade');
 assert.deepEqual(profileFabricationRingGearProfileForPitchRadius(70), ringProfile, 'fabricationProfiles preserves public ring gear profile behavior behind the fabrication facade');
-assert.equal(profileFabricationRingGearPathD(70), fabricationRingGearPathD(70), 'fabricationProfiles preserves public ring gear SVG path behavior behind the fabrication facade');
 assert.deepEqual(stackModelFabricationLinkageSpecForSceneLength(3 * 20 * SCENE_PX_PER_MM, 20, 4), fabricationLinkageSpecForSceneLength(3 * 20 * SCENE_PX_PER_MM, 20, 4), 'fabricationStackModel preserves linkage blank spec selection behind the fabrication facade');
 const defaultPlanetary = createDefaultMechanism('planetary_gear');
 assert.equal(
@@ -3175,7 +3164,7 @@ assert.equal(foundryDraftUpsert.mechanism.id, 'mech-1', 'Foundry Fit keeps the e
 assert.equal(foundryDraftUpsert.mechanism.targetPathId, 'fabrication-fit-path', 'Foundry Fit commit preserves the canonical target path');
 assert(appMechanismActionsHookText.includes('commitFoundryDraft') && mechanismFoundryText.includes('onDraftChange'), 'Foundry draft fitting is synchronized through the action seam instead of remaining local-only');
 
-assert(appText.includes('useAppDerivedState(project)') && !appText.includes('const sortedParts = useMemo') && appDerivedStateHookText.includes('selectedMechanism') && appDerivedStateHookText.includes('playbackDurationMs') && appDerivedStateHookText.includes('mechanismConfig: GlobalConfig') && appDerivedStateHookText.includes('current?.partId === selectedPart.id'), 'App delegates selected part/path/mechanism/playback/config derivation to a pure hook without changing selection defaults');
+assert(appText.includes('useAppDerivedState(project)') && !appText.includes('const sortedParts = useMemo') && appDerivedStateHookText.includes('selectedMechanism') && appDerivedStateHookText.includes('playbackDurationMs') && appDerivedStateHookText.includes('current?.partId === selectedPart.id'), 'App delegates selected part/path/mechanism/playback/config derivation to a pure hook without changing selection defaults');
 assert(mechanismFoundryText.includes('<FoundryWorkflowPanel') && foundryWorkflowPanelText.includes('data-testid="foundry-pick-anchor"') && !foundryWorkflowPanelText.includes('data-testid="foundry-target-summary"') && !foundryWorkflowPanelText.includes('Board hole') && !foundryWorkflowPanelText.includes('Range') && !foundryWorkflowPanelText.includes('Status'), 'Foundry left pane keeps action controls while hiding raw target, board-hole, range, and status readouts from the default student UI');
 assert(!foundryWorkflowPanelText.includes('from "lucide-react"') && foundryWorkflowPanelText.includes('{fitBusy ? "Cancel" : "Fit motion"}') && foundryWorkflowPanelText.includes('Use this mechanism'), 'Foundry cold stage keeps its primary actions result-first without mounting decorative SVG icon trees');
 assert(
@@ -3217,7 +3206,7 @@ assert(
   'four-bar path fitting puts every pin in a hole of a printed link instead of inventing arbitrary lengths',
 );
 assert.deepEqual(mechanismBoardPlacementErrors(sample, foundryFitContract), [], 'four-bar path fitting puts both fixed pins in board holes');
-assert(sampleFeasibleRange(foundryFitContract).percentValid >= 0.98, '4bar path fitting only accepts full-rotation kit candidates');
+assert(sampleFeasibleRange(foundryFitContract, sample.settings.physicalKit).percentValid >= 0.98, '4bar path fitting only accepts full-rotation kit candidates');
 assert.equal(foundryFitContract.fabricationMetadata?.pathFit?.status, 'fit', 'the waving path has a four-bar that can be built and follows it');
 assert(Array.isArray(foundryFitContract.generatedPath) && foundryFitContract.generatedPath.length > 8, 'a four-bar fit stores the line that its output draws');
 assert.deepEqual(foundryFitContract.warnings, [], 'a four-bar that follows its path has no warning');
@@ -3358,7 +3347,7 @@ const gearLinkageGearPinTrace = gearLinkageTraces.find(trace => trace.id === 'B'
 assert.equal(gearLinkageFitContract.targetPathId, 'path-right-arm', 'gear linkage Fit writes the selected drawn path');
 assert.equal(gearLinkageFitContract.targetPartId, gearLinkageTargetPath.partId, 'gear linkage Fit keeps the selected motion target part');
 assert(!gearLinkageFitContract.warnings?.some(warning => /No motion|choose target/i.test(warning)), 'gear linkage Fit does not fall back to a no-target/no-motion candidate');
-assert.equal(validateMechanismPreviewReadiness(gearLinkageFitContract).length, 0, 'gear linkage Fit returns a preview-ready mechanism');
+assert.equal(validateMechanismPreviewReadiness(gearLinkageFitContract, sample.settings.physicalKit).length, 0, 'gear linkage Fit returns a preview-ready mechanism');
 assert.equal(validateForFabrication({ ...sample, mechanisms: [gearLinkageFitContract] }).errors.length, 0, 'gear linkage Fit returns a fabrication-valid mechanism without duplicate-driver noise');
 assert(
   gearLinkageGenerated.length > 1 &&
@@ -3386,7 +3375,6 @@ assert(foundryOverlayLayerText.includes('data-handle-contract="move-anchor-plus-
 assert(foundryWorkflowPanelText.includes('ghostSimulations') && foundryWorkflowPanelText.includes('foundry-mini-ghost'), 'Foundry gallery cards show moving front-view mechanism poses instead of a single static icon');
 assert(threeFoundryPreviewText.includes('<FoundryPreviewStateProbe') && foundryPreviewStateProbeText.includes('data-testid="foundry-camera-rig"') && foundryPreviewStateProbeText.includes('data-three-animation-commit-ms'), 'Foundry Three renderer delegates browser telemetry to a probe seam without changing the camera-rig data contract');
 assert(!existsSync(join(process.cwd(), 'components', 'Canvas.tsx')) && !existsSync(join(process.cwd(), 'components', 'stages', 'path', 'SceneSketch.tsx')) && !existsSync(join(process.cwd(), 'components', 'stages', 'path', 'PartShape.tsx')), 'legacy Canvas and SVG-only Path renderers stay deleted; active views use ThreePuppetPreview, ThreeFoundryPreview, and export-only blueprint SVG renderers');
-assert(exporterText.includes("import { gearPathD } from './fabricationProfiles'"), 'blueprint/export gear rendering uses shared fabrication gear geometry');
 assert(foundryStageText.includes('foundry-parametric-editor') && mechanismDesignStageText.includes('design-parametric-editor'), 'Foundry and Design both mount the same compact parametric mechanism editor');
 assert(mechanismFoundryText.includes('refreshEditedFoundryMechanism') && mechanismFoundryText.includes('keepFourBarMadeByHand(') && !mechanismFoundryText.includes('createPathFittedFoundry({ ...foundry, ...updates }'), 'a size that a student picks in Foundry stays as it is, and the line of the mechanism is drawn anew');
 assert(mechanismParametricEditorText.includes('Paired link length') && mechanismInspectorAnalysisText.includes('Drive gear size') && mechanismInspectorAnalysisText.includes('Output gear size'), 'parametric editor exposes gear and linkage fabrication selectors instead of hidden generic numbers');
@@ -3569,8 +3557,6 @@ assert(foundry3dText.includes('const placeFoundryLocalGroup') && foundry3dText.i
 assert(threeFoundryPreviewText.includes('context.geometrySkeleton ?? project.skeleton ?? context.skeleton') && designFoundryPreviewText.includes('geometrySkeleton: project.skeleton') && assemblyThreePreviewText.includes('geometrySkeleton: project.skeleton'), 'Design and Assembly retain rigid part/hole geometry from the authored skeleton while animated transforms consume sampled IK state');
 assert(foundryPreviewModelText.includes("frame: 'fit' | 'scene' = 'fit'") && automataSceneModelText.includes("'scene'"), 'Design/Assembly automata previews request the scene-preserving Foundry preview frame instead of re-fitting the character scene');
 assert(designFoundryPreviewText.includes('data-foundry-feature-label') && designFoundryPreviewText.includes('data-foundry-feature-issue-count'), 'Mechanism Design exposes Foundry feature provenance for browser verification');
-assert(!appText.includes('<Canvas project={project} config={mechanismConfig}'), 'Mechanism Design no longer mounts the legacy 2D design canvas mechanism renderer');
-assert(exporterText.includes("export { gearPathD } from './fabricationProfiles'"), 'the gear path stays available under its old name');
 assert(foundry3dText.includes('validateMechanismPreviewReadiness'), 'Foundry gates standalone 3D previews through shared physical/fabrication readiness validation');
 assert(foundry3dText.includes('data-three-physical-validation-errors'), 'Foundry exposes physical readiness errors for browser verification');
 assert(foundry3dText.includes('validateMechanismPreviewReadiness') && automataSceneModelText.includes('createFoundryMechanismPreviewRuntime') && designFoundryPreviewText.includes('data-design-foundry-contract-source="automata-scene-runtime"'), 'Mechanism Design readiness and preview state route through the shared retained automata scene runtime and Foundry renderer seam');
@@ -3742,13 +3728,13 @@ const foundryCardContext = createMechanismFitContext(foundryCardMechanism, sampl
 const foundryCardSimulation = fitMechanismSimulationWithContext(foundryCardMechanism, 0.75, foundryCardContext);
 assert.deepEqual(foundryCardSimulation.pathPoints, foundryCardContext.pathPoints, 'Foundry card previews can reuse the shared fit context path instead of direct per-card resampling');
 assert(foundry3dText.includes('buildFoundryPhysicsOverlay') && physicsSessionText.includes('export const buildFoundryPhysicsOverlay'), 'Foundry force/velocity/constraint overlay math lives in PhysicsSession, not the React stage');
-assert(
-  foundry3dText.includes('const range = useMemo(') &&
-    foundry3dText.includes('retainFoundryGestureAnalysis(') &&
-    foundry3dText.includes('() => sampleFeasibleRange(landedFoundry, 96)') &&
-    foundry3dText.includes('[gestureFoundry, landedFoundry]'),
-  'Foundry retains canonical feasibility analysis during direct manipulation and rebuilds the exact 96-sample result after pointerup',
-);
+const retainedRange: { current: ReturnType<typeof sampleFeasibleRange> | null } = { current: null };
+const foundryRange = (dragging: boolean, crankLength: number) => retainFoundryGestureAnalysis(dragging, retainedRange, () =>
+  sampleFeasibleRange({ ...foundryCardMechanism, crankLength }, sample.settings.physicalKit));
+const rangeBeforeDrag = foundryRange(false, foundryCardMechanism.crankLength);
+assert.equal(foundryRange(true, 320), rangeBeforeDrag, 'Foundry keeps how far a mechanism turns while a joint is dragged');
+assert.deepEqual(foundryRange(false, 320), sampleFeasibleRange({ ...foundryCardMechanism, crankLength: 320 }, sample.settings.physicalKit, 96), 'and samples the whole turn again on release');
+assert.notDeepEqual(retainedRange.current, rangeBeforeDrag);
 assert(
   renderPerformancePolicyText.includes('interface RenderPerformancePolicy') &&
   renderPerformancePolicyText.includes("preset: 'balanced'") &&
@@ -4201,7 +4187,7 @@ const twoFourBars = {
 };
 const pkg = createFabricationPackage(twoFourBars);
 const pkgWithExplicitStl = createFabricationPackage(twoFourBars, { includeCustomPartsStl: true });
-assert.equal(directMakeBlueprintSvg(twoFourBars, pkg.recipes), makeBlueprintSvg(twoFourBars, pkg.recipes), 'fabrication facade preserves the direct printable Blueprint SVG renderer');
+assert.equal(directMakeBlueprintSvg(createBuildPlanV1(twoFourBars, { recipes: pkg.recipes })), pkg.svg, 'the package holds the Blueprint sheet of its plan');
 assert.equal(selectBlueprintRecipe(pkg.recipes, null, 'b')?.mechanismId, 'b', 'Blueprint detail recipe selection follows the selected live mechanism when no recipe tile was clicked');
 assert.equal(selectBlueprintRecipe(pkg.recipes, 'a', 'b')?.mechanismId, 'a', 'Blueprint detail recipe selection lets an explicit recipe tile override the selected live mechanism');
 const editedAssemblyMechanism = {
@@ -4216,21 +4202,15 @@ const pdfWords = (pdf: string) => [...pdf.matchAll(/\(((?:\\.|[^\\)])*)\) Tj/g)]
 const editedAssemblyGuide = pdfWords(directMakeAssemblyGuidePdf(createBuildPlanV1(editedAssemblyProject)));
 assert(editedAssemblyGuide.includes('5-hole input link') && editedAssemblyGuide.includes('7-hole coupler') && !editedAssemblyGuide.includes('3-hole input link'), 'the assembly guide reads the edited link sizes instead of recomputing default four-bar sizes');
 const camBlueprintProject = { ...sample, mechanisms: [boundMechanism('cam', 'blueprint-cam-module')] };
-const camBlueprintRecipe = directCreateFabricationRecipe(camBlueprintProject, camBlueprintProject.mechanisms[0]);
 const editedCamBlueprintProject = { ...sample, mechanisms: [{ ...boundMechanism('cam', 'blueprint-cam-edited'), camProfileSamples: [0.72, 1.48, 0.7, 0.56, 0.82, 1.08, 0.74, 0.62] }] };
-const editedCamBlueprintRecipe = directCreateFabricationRecipe(editedCamBlueprintProject, editedCamBlueprintProject.mechanisms[0]);
-const defaultCamPhysicalBlueprint = directMakeBlueprintSvg(camBlueprintProject, [camBlueprintRecipe]);
-const editedCamPhysicalBlueprint = directMakeBlueprintSvg(editedCamBlueprintProject, [editedCamBlueprintRecipe]);
-assert.deepEqual(editedCamBlueprintRecipe.camProfileSamples, editedCamBlueprintProject.mechanisms[0].camProfileSamples, 'fabrication recipe carries edited cam profile samples into Blueprint and Assembly');
-assert.notEqual(defaultCamPhysicalBlueprint, editedCamPhysicalBlueprint, 'physical Blueprint SVG changes when the cam disk profile is edited');
+const camOutlines = (project: ProjectState) => directMakeBlueprintSvg(createBuildPlanV1(project)).match(/data-part="cam" d="[^"]+"/g) ?? [];
+assert.notDeepEqual(camOutlines(camBlueprintProject), camOutlines(editedCamBlueprintProject), 'the Blueprint sheet shows the cam that was drawn');
 const twoCamProfiles = [[0.82, 1.4, 0.74, 0.66, 0.92, 1.18, 0.9, 0.72], [1.08, 0.8, 1.34, 0.7, 0.86, 1.26, 0.76, 0.94]];
 const twoCamBlueprintProject = {
   ...sample,
   mechanisms: twoCamProfiles.map((profile, index) => ({ ...boundMechanism('cam', `blueprint-cam-${index + 1}`), camProfileSamples: profile }))
 };
-const twoCamBlueprintRecipes = twoCamBlueprintProject.mechanisms.map(mechanism => directCreateFabricationRecipe(twoCamBlueprintProject, mechanism));
-const twoCamPhysicalBlueprint = directMakeBlueprintSvg(twoCamBlueprintProject, twoCamBlueprintRecipes);
-assert(twoCamProfiles.every(profile => twoCamPhysicalBlueprint.includes(profile.join(','))), 'physical Blueprint SVG keeps every edited cam profile instead of using first-cam-wins');
+assert.equal(new Set(camOutlines(twoCamBlueprintProject)).size, 2, 'the Blueprint sheet shows each cam as it was drawn');
 const idlerGearBlueprintProject = {
   ...sample,
   mechanisms: [{
@@ -4240,9 +4220,7 @@ const idlerGearBlueprintProject = {
     gearTrainRadii: [gearSceneRadiusByKey('g40'), gearSceneRadiusByKey('g8'), gearSceneRadiusByKey('g24')]
   }]
 };
-const idlerGearBlueprintRecipe = directCreateFabricationRecipe(idlerGearBlueprintProject, idlerGearBlueprintProject.mechanisms[0]);
-const idlerGearPhysicalBlueprint = directMakeBlueprintSvg(idlerGearBlueprintProject, [idlerGearBlueprintRecipe]);
-assert((idlerGearPhysicalBlueprint.match(/data-blueprint-board-coordinate=/g)?.length ?? 0) >= 3, 'physical Blueprint SVG marks every gear train board build spot for print alignment');
+assert.deepEqual([...directMakeBlueprintSvg(createBuildPlanV1(idlerGearBlueprintProject)).matchAll(/data-board-hole="[^"]+">(\w+)</g)].map(([, pin]) => pin), ['A', 'D', 'G2'], 'the Blueprint sheet marks each gear in its hole of the board');
 const visibleCharacterPartIds = twoFourBars.partOrder.filter(partId => twoFourBars.parts[partId]?.visible);
 const characterPrintLayout = directBuildCharacterPrintLayout(twoFourBars);
 const canonicalPrintHoles = characterFabricationHoles(twoFourBars);
@@ -4502,7 +4480,7 @@ const disabledMechanismProject = {
 };
 assert.equal(createFabricationPackage(disabledMechanismProject).recipes.length, 1, 'fabrication exports only visible enabled mechanisms');
 assert.equal(loadProjectSnapshot(disabledMechanismProject).mechanisms[1].enabled, false, 'project import preserves disabled mechanism state');
-const disabledDxf = generateDXF({ speed: 1, rotation: 0, mechanisms: disabledMechanismProject.mechanisms }, 0);
+const disabledDxf = generateDXF(disabledMechanismProject.mechanisms, disabledMechanismProject.settings.physicalKit, 0);
 assert(disabledDxf.includes('ENABLED-ONE'.replace(/[^A-Za-z0-9_-]/g, '_')), 'DXF includes enabled mechanism');
 assert(!disabledDxf.includes('DISABLED-ONE'.replace(/[^A-Za-z0-9_-]/g, '_')), 'DXF excludes disabled mechanism');
 ALL_MECHANISM_TYPES.forEach(type => {
@@ -4678,13 +4656,12 @@ const partQuantities = (mechanism: MechanismConfig) =>
   const customProfile = [0.7, 1.45, 0.7, 0.55, 0.7, 0.95, 0.7, 0.65];
   const custom = { ...mechanism, camProfileSamples: customProfile };
   const sharpProfile = { ...mechanism, camProfileSamples: [1, 1.65, 0.35, 1.65, 1, 0.65, 1.2, 1] };
-  assert.equal(sampleFeasibleRange(sharpProfile).warning, 'Cam edge too steep. Smooth the profile.', 'steep cam profiles warn before students fabricate a follower drop that can jam');
+  assert.equal(sampleFeasibleRange(sharpProfile, sample.settings.physicalKit).warning, 'Cam edge too steep. Smooth the profile.', 'steep cam profiles warn before students fabricate a follower drop that can jam');
   assert.equal(sampledCamProfileScale(Math.PI / 4, customProfile), 1.45, 'editable cam profile samples are angle-indexed and round-trip into shared geometry');
   assert(localTrack(custom, calculateLinkage(custom, Math.PI / 4).j2).x > localTrack(mechanism, calculateLinkage(mechanism, Math.PI / 4).j2).x, 'edited cam lobe changes the follower lift used by simulation');
-  const defaultCamExportPath = generateSVG({ speed: 1, rotation: 0, mechanisms: [mechanism] }, 0).match(/data-export-kind="cam-profile" d="([^"]+)"/)?.[1];
-  const customCamExportPath = generateSVG({ speed: 1, rotation: 0, mechanisms: [custom] }, 0).match(/data-export-kind="cam-profile" d="([^"]+)"/)?.[1];
+  const [defaultCamExportPath, customCamExportPath] = [mechanism, custom].map(cam => generateSVG([cam], sample.settings.physicalKit, 0).match(/data-part="cam" d="([^"]+)"/)?.[1]);
   assert(defaultCamExportPath && customCamExportPath && defaultCamExportPath !== customCamExportPath, 'cam SVG export uses edited cam profile samples');
-  assert(generateDXF({ speed: 1, rotation: 0, mechanisms: [custom] }, 0).includes('CONTRACT-CAM-PHYSICAL_CAM'), 'cam DXF export includes an explicit sampled cam profile layer');
+  assert(generateDXF([custom], sample.settings.physicalKit, 0).includes('CONTRACT-CAM-PHYSICAL_CAM'), 'cam DXF export has a layer for the cam');
   assert(localTrack(mechanism, high.j2).x > localTrack(mechanism, low.j2).x, 'cam follower lift increases along the guide');
   assert(Math.abs(localTrack(mechanism, low.j1).y) < 1e-6, 'cam contact point sits on the follower guide axis');
   assert(Math.abs(localTrack(mechanism, low.j2).y) < 1e-6, 'gravity follower center stays on the guide axis');
@@ -4755,11 +4732,7 @@ const partQuantities = (mechanism: MechanismConfig) =>
   assert(slowLine.length >= 48 && slowLine.every(point => Math.abs(distance(point, slowOutput) - 40 * SCENE_PX_PER_MM) < 1e-6), 'the output of a gear train runs in a circle through the hole that was chosen');
   const slowSteps = slowLine.map((point, index) => turned(slowOutput, point, slowLine[(index + 1) % slowLine.length]));
   assert(Math.abs(Math.abs(slowSteps.reduce((sum, step) => sum + step, 0)) - 2 * Math.PI) < 1e-6 && Math.max(...slowSteps.map(Math.abs)) < 0.2, 'the line of a slow output gear is its whole circle, without a gap');
-  const gearOnlySvg = generateSVG({ speed: 1, rotation: 0, mechanisms: [mechanism] }, 0);
-  const gearOnlyDxf = generateDXF({ speed: 1, rotation: 0, mechanisms: [mechanism] }, 0);
-  assert(!gearOnlySvg.includes('<line'), 'gear train SVG export is gears-only without fake linkage rods');
-  assert(!gearOnlyDxf.includes('\nLINE\n'), 'gear train DXF export is gears-only without fake linkage rods');
-  assert((gearOnlySvg.match(/<path d="/g) ?? []).length >= 2, 'gear train SVG export still carries endpoint gear outlines');
+  assert.deepEqual([...generateSVG([mechanism], sample.settings.physicalKit, 0).matchAll(/data-part="([^"]+)"/g)].map(([, id]) => id), ['gear-1', 'gear-2'], 'the export of a gear train has its gears and no links');
   assert.deepEqual(partQuantities(mechanism), { 'Gear with 24 teeth': 2, '10 mm spacer': 2, 'Paper fastener': 2 }, 'gear train parts are its two gears, each on a fastener with a spacer');
 }
 
@@ -5197,8 +5170,8 @@ assert(warningPackage.recipes[0].warnings.includes('project warning should appea
 assert(warningPackage.assemblyGuidePdf.includes('project warning should appear in guide'), 'assembly guide preserves mechanism warnings');
 const boardCircles = [...pkg.svg.matchAll(/<circle cx="([^"]+)" cy="([^"]+)" r="(?:2|5)"/g)].map(m => ({ x: Number(m[1]), y: Number(m[2]) }));
 assert.equal(boardCircles.length, sample.settings.physicalKit.boardCells ** 2, 'fabrication SVG renders one board hole per cell');
-assert(Math.abs(boardCircles[0].x - sceneToSvg(boardToScene(0, 0, sample.settings.physicalKit)).x) < 1e-9, 'fabrication board hole uses shared boardToScene x');
-assert(Math.abs(boardCircles[sample.settings.physicalKit.boardCells].x - boardCircles[0].x - sample.settings.physicalKit.gridPitchMm * SCENE_PX_PER_MM) < 1e-9, 'fabrication board hole pitch matches grid pitch');
+assert(Math.abs(boardCircles[0].x - boardToScene(0, 0, sample.settings.physicalKit).x / SCENE_PX_PER_MM) < 1e-9, 'fabrication board hole uses shared boardToScene x');
+assert(Math.abs(boardCircles[sample.settings.physicalKit.boardCells].x - boardCircles[0].x - sample.settings.physicalKit.gridPitchMm) < 1e-9, 'fabrication board hole pitch matches grid pitch');
 assert.equal(physicalKitPreset('letter-12x12-2cm', sample.settings.physicalKit).boardCells, 12, 'profile selector applies complete physical kit preset');
 const evenBoardKit = physicalKitPreset('letter-12x12-2cm', sample.settings.physicalKit);
 assert.deepEqual(boardToScene(0, 0, evenBoardKit), { x: -220, y: 220 }, '12x12 board is centered between its four middle holes');
@@ -5253,8 +5226,8 @@ const malicious = loadProjectSnapshot({
   },
   partOrder: ['badPart']
 });
-const maliciousSvg = generateSVG({ speed: 1, rotation: 0, mechanisms: malicious.mechanisms }, 0);
-const maliciousDxf = generateDXF({ speed: 1, rotation: 0, mechanisms: [{ ...malicious.mechanisms[0], id: 'bad\n0\nSCRIPT' }] }, 0);
+const maliciousSvg = generateSVG(malicious.mechanisms, malicious.settings.physicalKit, 0);
+const maliciousDxf = generateDXF([{ ...malicious.mechanisms[0], id: 'bad\n0\nSCRIPT' }], malicious.settings.physicalKit, 0);
 assert.equal(malicious.mechanisms[0].color, '#3b82f6', 'import sanitizes mechanism color');
 assert.equal(malicious.parts.badPart.fillColor, '#64748b', 'import sanitizes part color');
 assert(malicious.skeleton?.joints[malicious.parts.badPart.anchorJointId], 'import repairs missing part anchor');

@@ -157,12 +157,6 @@ export interface FoundryExportPackage {
     source: 'mechanism-foundry';
 }
 
-export interface GlobalConfig {
-    speed: number;
-    rotation: number;
-    mechanisms: MechanismConfig[];
-}
-
 export interface JointState {
     p1: Point;
     p2: Point;
@@ -273,7 +267,7 @@ export interface PhysicalKitSettings {
     cutSheetFileType: 'pdf' | 'svg';
     /** The outside kit this project is built with, copied in; absent means MotionCraft parts. */
     buildKit?: KitDefinition;
-    /** How wide its strips are in its own millimetres, when somebody measured them. Beside the kit, because an older app refuses a kit with a field that it does not know. */
+    /** How wide the strips of `buildKit` are, in the kit's millimetres, when a teacher measured them. Earlier versions refuse a kit with a field that they do not know, so it lies beside the kit. */
     stripWidthMm?: number;
 }
 
@@ -348,7 +342,6 @@ export interface FabricationRecipe {
     board: { col: number; row: number; xMm: number; yMm: number; valid?: boolean };
     sceneAnchor: Point;
     offsetFromBoardMm: Point;
-    camProfileSamples?: number[];
     requiredParts: FabricationPartRequirement[];
     assemblySteps: Array<{
         index: number;
@@ -501,7 +494,7 @@ export type ProjectAction =
     | { type: 'upsert_mechanism'; mechanism: MechanismConfig }
     | { type: 'delete_mechanism'; mechanismId: string }
     | { type: 'update_settings'; settings: Partial<AppSettings> }
-    | { type: 'set_build_kit'; kit: KitDefinition | null }
+    | { type: 'set_build_kit'; kit: KitDefinition | null; stripWidthMm?: number }
     | { type: 'set_export'; fabricationPackage: FabricationPackage }
     | { type: 'set_foundry_export'; foundryExport: FoundryExportPackage };
 

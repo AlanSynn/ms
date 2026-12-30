@@ -9,14 +9,19 @@ cannot disagree:
   not in it. Views, physics and exports only read it. It changes through commands that Undo can take back.
 - **Computing lives in `utils/`,** in plain functions without React. A component shows and asks, and has no rule of its
   own about mechanisms, sizes or fabrication.
-- **Foundry, Design, Blueprint and Assembly share** the sizes (`utils/fabricationContract.ts`), the layers
-  (`utils/fabricationStackModel.ts`) and the motion (`utils/kinematics.ts`). The kinematics decide how a mechanism moves.
-  The physics engine only checks contact, and it is fetched when someone presses Push. Foundry works on a copy of the
+- **Every drawing, list, step and file takes a mechanism's parts from one list,** `mechanismParts` (`utils/mechanismParts.ts`).
+  It has every link, gear, spacer and pin with its outline, its holes, its place in the stack, its name and its color, for
+  MotionCraft's own parts and for any kit. `components/ui/MechanismDrawing.tsx` draws the list flat,
+  `components/stages/foundry/foundryThreeParts.ts` in 3D, and `utils/partsOnBoard.ts` lays it out for paper and files. A new
+  view has no size, count or color of its own: it sets one scale for the whole picture, and joins `tests/part-sizes.test.ts`
+  in the same pull request.
+- **Foundry, Design, Blueprint and Assembly also share the motion** (`utils/kinematics.ts`), which decides how a mechanism
+  moves. The physics engine only checks contact, and it is fetched when someone presses Push. Foundry works on a copy of the
   project's mechanism, and the two never show different sizes: that would be a wrong cut sheet.
 - **A fit is always something that can be built.** `utils/fourBarShapes.ts` lists the four-bars that printed links or a
   kit's strips make, and `utils/fourBarPathFit.ts` lays them on the path. A new rule about building goes into that list or
   into `mechanismBuildBlockers`, so that Fit motion, Recommend and Blueprint keep saying the same. For sizes that a student sets,
-  `sampleFeasibleRange` says how far the mechanism turns.
+  `sampleFeasibleRange` says how far the mechanism turns with MotionCraft's links or the project's kit.
 - **Code that opens after the start can fail to arrive,** because the connection dropped or a release replaced the file.
   `components/ui/part.tsx`, `runtime/onDemand.ts` and `runtime/workerOrHere.ts` handle that, so never use a bare
   `lazy()`, `import()` or `new Worker()`. The build puts `runtime/arriveFirst.ts` around every import.

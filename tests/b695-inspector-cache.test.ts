@@ -1,4 +1,5 @@
 import { strict as assert } from "node:assert";
+import { LEGO_TECHNIC } from "../utils/kitCatalog";
 import { createSampleProject } from "../utils/project";
 import {
   BoundedInspectorCache,
@@ -28,12 +29,19 @@ assert.notEqual(
   "an authored mechanism phase revision gets a new semantic token",
 );
 
-const cachedRange = getInspectorFeasibleRange(mechanism);
-assert.deepEqual(cachedRange, sampleFeasibleRange(mechanism));
+const { physicalKit } = project.settings;
+const cachedRange = getInspectorFeasibleRange(mechanism, physicalKit);
+assert.deepEqual(cachedRange, sampleFeasibleRange(mechanism, physicalKit));
 assert.strictEqual(
-  getInspectorFeasibleRange(mechanism),
+  getInspectorFeasibleRange(mechanism, physicalKit),
   cachedRange,
   "feasible-range analysis is reused for a stable revision",
+);
+const longStrips = { ...physicalKit, buildKit: { ...LEGO_TECHNIC, holes: { made: "ready" as const, pitchMm: 8, strips: [15] } } };
+assert.equal(
+  getInspectorFeasibleRange(mechanism, longStrips).stripsTouch,
+  true,
+  "the same mechanism is analyzed again for another kit",
 );
 
 const cachedBindings = getInspectorBindingWarnings(project);
@@ -44,7 +52,6 @@ assert.strictEqual(
   "binding analysis is reused for a stable project revision",
 );
 
-const { physicalKit } = project.settings;
 const cachedParametric = getInspectorParametricModel(mechanism, physicalKit);
 assert.strictEqual(getInspectorParametricModel(mechanism, physicalKit), cachedParametric);
 assert.deepEqual(

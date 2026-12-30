@@ -150,7 +150,6 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
     selectedPath,
     selectedMechanism,
     playbackDurationMs,
-    mechanismConfig,
   } = useAppDerivedState(project);
   const {
     drawMode,
@@ -258,7 +257,6 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
     selectedMechanism,
     foundry,
     setFoundry,
-    mechanismConfig,
     angle,
     setStage,
     setCommandStatus,

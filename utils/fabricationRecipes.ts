@@ -253,8 +253,8 @@ export const createFabricationRecipe = (project: ProjectState, mechanism: Mechan
     const targetSceneObject = primaryBinding?.targetSceneObjectId ? project.sceneObjects[primaryBinding.targetSceneObjectId] : undefined;
     const targetPath = primaryBinding ? project.paths[primaryBinding.pathId] : undefined;
     const targetAnchorJointId = targetPart ? preferredMotionJointId(project, targetPart.id, primaryBinding?.targetAnchorJointId) : undefined;
-    const range = sampleFeasibleRange(mechanism);
     const { physicalKit } = project.settings;
+    const range = sampleFeasibleRange(mechanism, physicalKit);
     const from = stepsFromParts(mechanism, physicalKit);
     const baseAssemblySteps = prefabAssemblySteps(mechanism, board.label, physicalKit);
     const outputBindings: FabricationRecipe['outputBindings'] = bindings.map(binding => {
@@ -319,7 +319,6 @@ export const createFabricationRecipe = (project: ProjectState, mechanism: Mechan
         board,
         sceneAnchor: { x: mechanism.anchorX!, y: mechanism.anchorY! },
         offsetFromBoardMm: { x: (mechanism.anchorX! - boardScene.x) / SCENE_PX_PER_MM, y: (mechanism.anchorY! - boardScene.y) / SCENE_PX_PER_MM },
-        camProfileSamples: mechanism.type === 'cam' ? [...(mechanism.camProfileSamples ?? [])] : undefined,
         requiredParts: partLines(from.parts),
         assemblySteps,
         warnings

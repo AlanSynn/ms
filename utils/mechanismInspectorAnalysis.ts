@@ -4,11 +4,11 @@ import type {
   ProjectState,
 } from "../types";
 import {
-  FABRICATION_GEAR_SPECS,
-  FABRICATION_LINKAGE_SPECS,
+  FABRICATION_LINKAGE_LENGTH_CELLS,
   FABRICATION_LONGEST_LINKAGE_CELLS,
   fabricationGearHoleDistancesMm,
   fabricationGearSpecForPitchRadius,
+  fabricationGearSpecs,
 } from "./fabricationContract";
 import {
   fabricationLinkageSpacesForSceneLength,
@@ -84,11 +84,11 @@ export class BoundedInspectorCache<T> {
 const rangeCache = new BoundedInspectorCache<ReturnType<typeof sampleFeasibleRange>>();
 const bindingCache = new BoundedInspectorCache<ReturnType<typeof mechanismBindingWarnings>>();
 
-export const getInspectorFeasibleRange = (mechanism: MechanismConfig) => {
-  const key = inspectorRevisionKey(mechanism);
+export const getInspectorFeasibleRange = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings) => {
+  const key = inspectorRevisionKey(mechanism, physicalKit);
   const cached = rangeCache.get(key);
   if (cached) return cached;
-  const value = sampleFeasibleRange(mechanism);
+  const value = sampleFeasibleRange(mechanism, physicalKit);
   rangeCache.set(key, value);
   return value;
 };
@@ -144,7 +144,7 @@ const gearOptions = (
   needsHoles = false,
 ): GearOption[] => {
   const kitHasGears = buildKit && kitGearMatches(buildKit).some(({ designKey }) => designKey);
-  return FABRICATION_GEAR_SPECS.flatMap(({ key, teeth, pitchRadiusMm, attachmentHoleCentersMm }) => {
+  return fabricationGearSpecs(gridPitchMm).flatMap(({ key, teeth, pitchRadiusMm, attachmentHoleCentersMm }) => {
     const radiusHoles = pitchRadiusMm / gridPitchMm;
     const madeWith = kitHasGears
       ? kitGearTeethForRadius(buildKit, radiusHoles)
@@ -206,6 +206,7 @@ export const getInspectorParametricModel = (
         const isOutput = index === radii.length - 1;
         const selected = fabricationGearSpecForPitchRadius(
           Math.abs(radius) / SCENE_PX_PER_MM,
+          physicalKit.gridPitchMm,
         ).key;
         return {
           index,
@@ -238,7 +239,7 @@ export const getInspectorParametricModel = (
       : [];
   const outputHolesMm =
     mechanism.type === "gear"
-      ? fabricationGearHoleDistancesMm(fabricationGearSpecForPitchRadius(Math.abs(radii.at(-1) ?? 0) / SCENE_PX_PER_MM))
+      ? fabricationGearHoleDistancesMm(fabricationGearSpecForPitchRadius(Math.abs(radii.at(-1) ?? 0) / SCENE_PX_PER_MM, physicalKit.gridPitchMm))
       : [];
   const pairedLinkValue = fabricationLinkageSpacesForSceneLength(mechanism.couplerLength, physicalKit.gridPitchMm);
   const model = Object.freeze({
@@ -253,7 +254,7 @@ export const getInspectorParametricModel = (
     pairedLinkValue,
     // Both links are held at their end holes, so they are as long as a link that MotionCraft prints.
     pairedLinkOptions: linkOptions(physicalKit, pairedLinkValue)
-      .filter(({ spaces }) => spaces === pairedLinkValue || FABRICATION_LINKAGE_SPECS.some(({ cells }) => cells === spaces)),
+      .filter(({ spaces }) => spaces === pairedLinkValue || FABRICATION_LINKAGE_LENGTH_CELLS.some((cells) => cells === spaces)),
   });
   parametricCache.set(key, model);
   return model;
