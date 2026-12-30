@@ -21,6 +21,8 @@ import {
     resolvedMechanismOutputBindings,
 } from './mechanismBindings';
 
+import { isMechanismHole, mechanismSpot } from './mechanismPlaces';
+import { holeFix } from './severalParts';
 import {
     descendantJoints, describeMotionChain, motionAnchorJointIds, motionChainRootJointIds,
     motionMovingJointIds, preferredMotionJointId,
@@ -612,7 +614,7 @@ export const mechanismPathFitIsUsable = (project: ProjectState, mechanism: Mecha
 export const mechanismBindingWarnings = (project: ProjectState, mechanisms: MechanismConfig[] = project.mechanisms) => {
     const warnings: Record<string, string[]> = {};
     const add = (mechanismId: string, message: string) => {
-        warnings[mechanismId] = [...(warnings[mechanismId] ?? []), message];
+        warnings[mechanismId] = [...new Set([...(warnings[mechanismId] ?? []), message])];
     };
     const drivers: { mechanismId: string; binding: MechanismOutputBinding }[] = [];
     const registerDriver = (mechanismId: string, binding: MechanismOutputBinding, label: string) => {
@@ -628,9 +630,9 @@ export const mechanismBindingWarnings = (project: ProjectState, mechanisms: Mech
         resolvedMechanismOutputBindings(project, m).filter(binding => binding.enabled !== false).forEach(binding => {
         const boundMechanism = mechanismWithOutputBindings(m, [binding]);
         const pathFit = binding.fit ?? boundMechanism.fabricationMetadata?.pathFit;
-        if (!mechanismOutputPortForBinding(m, binding)) {
-            add(m.id, `Output ${binding.portId} is unavailable.`);
-        }
+        const fix = holeFix(project, m, binding);
+        if (fix) add(m.id, fix);
+        else if (!mechanismOutputPortForBinding(m, binding)) add(m.id, `Output ${binding.portId} is unavailable.`);
         const pathOwner = drivenPaths.get(binding.pathId);
         if (pathOwner) {
             add(pathOwner.mechanismId, `${m.id} also drives path ${binding.pathId}; each motion can have only one output.`);
@@ -701,6 +703,8 @@ const createMechanismMotion = (project: ProjectState, mechanisms: MechanismConfi
     const movers = mechanisms.filter(m => m.visible && m.enabled !== false).map(mechanism => {
         const first = drives.length;
         resolvedMechanismOutputBindings(project, mechanism).filter(binding => binding.enabled !== false).forEach(binding => {
+            // Without its hole, a part stays where it is.
+            if (isMechanismHole(binding.portId) && !mechanismSpot(mechanism, binding.portId)) return;
             const rivals = drives.filter(prior => mechanismBindingsConflict(project, prior.binding, binding));
             const { targetSceneObjectId, targetPartId } = binding;
             if (targetSceneObjectId) {

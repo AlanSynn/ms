@@ -4,7 +4,7 @@ import { FABRICATION_DEFAULT_GRID_PITCH_MM, KIT_PIN_MATERIAL_MM } from './fabric
 import { KIT_LIMITS, parseKitDefinition, type KitDefinition, type KitSupport } from './kitDefinition';
 import { kitBuildSteps, leaveApart } from './kitBuildSteps';
 import { kitPinName, kitStripName, kitUsesBoard, linkWidthMm } from './kitStrips';
-import { partLines, standParts, type MechanismPart, type PartJoint } from './mechanismParts';
+import { jointOfOutput, partLines, standParts, type MechanismPart, type PartJoint } from './mechanismParts';
 import { SCENE_PX_PER_MM } from './coordinates';
 import { isBoardPin } from './characterPinPlan';
 import { hasCardAround } from './outlineContainment';
@@ -36,7 +36,7 @@ export type KitGearUseV1 = {
 export type KitJointV1 = {
     id: string; role: 'ground' | 'moving';
     xMm: number; yMm: number; groundHole?: number; boardHole?: string; pin: string;
-    /** For a pin on a gear: how many holes from the gear's axle. For one in the middle of the coupler: from joint B. */
+    /** For a pin on a gear: how many holes from the gear's axle. For one in the middle of a link: from its first joint. */
     holesAway?: number;
 };
 export type KitGroundV1 =
@@ -300,7 +300,7 @@ export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition, isCl
     build.blockers = check.blockers;
     build.support = check.support;
     const targets = mechanismPlan.recipe.outputBindings.map(({ portId, targetPartId, targetSceneObjectId, targetName = 'the part', pieceNames = [targetName], pieceIds = [targetPartId ?? targetSceneObjectId ?? ''] }) =>
-        ({ portId, name: targetName, pieces: pieceNames, pieceIds }));
+        ({ joint: jointOfOutput(mechanism, portId) ?? portId, name: targetName, pieces: pieceNames, pieceIds }));
     build.steps = build.blockers.length ? [] : kitBuildSteps(build, check.type, targets, {
         parts: check.parts,
         hasPath: plan.motions.length > 0,

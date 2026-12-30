@@ -15,6 +15,7 @@ import { stripsTouchFix } from '../utils/fabricationReadiness';
 import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
 import type { KitDefinition } from '../utils/kitDefinition';
 import { KIT_PILOT_ENABLED } from '../utils/kitPilot';
+import { mechanismOutputBindings } from '../utils/mechanismBindings';
 import { normalizeMechanismToFabricationSet } from '../utils/mechanismReference';
 import { applyProjectAction, createDefaultMechanism, createLessonProject, loadProjectSnapshot, mechanismWithGeneratedPath } from '../utils/project';
 import { loadedSnapshot } from '../utils/projectAutosaveFormat';
@@ -181,6 +182,18 @@ for (const [project, oneLength] of [[lesson, APP_STATE_VERSION], [legoProject, K
             assert.throws(() => readProjectFileCandidate({ ...document, schemaVersion: other }), /version disagrees with its content/);
     }
 }
+// A part in a hole of its own is stored as version 4: an app from before would hang it on another place. Two parts at joints are not.
+const secondAt = (portId: string): ProjectState => {
+    const [mechanism] = lesson.mechanisms;
+    const path = { ...lesson.paths[mechanism.targetPathId!], id: 'second', partId: 'left_foot_part', targetAnchorJointId: 'left_foot', chainRootJointId: undefined };
+    const outputs = [...mechanismOutputBindings(mechanism), { id: 'second', portId, outputTraceId: portId, pathId: path.id, enabled: true }];
+    return { ...lesson, paths: { ...lesson.paths, second: path }, mechanisms: [{ ...mechanism, outputs }] };
+};
+for (const [portId, version] of [['B', APP_STATE_VERSION], ['E1', BUILD_FIELDS_PROJECT_VERSION]] as const) {
+    const document = JSON.parse(serializeProject(secondAt(portId)));
+    assert.equal(document.schemaVersion, version);
+    assert.equal(mechanismOutputBindings(readProjectFileCandidate(document).mechanisms[0])[1].portId, portId, 'and the part is in the same place again');
+}
 // An object on two fasteners turns with its link. An app from before would show and build it as one that does not.
 for (const fasteners of [undefined, 2] as const) {
     const stored = applyProjectAction(lesson, { type: 'upsert_scene_object', object: { ...createDrawableObject('fish'), fasteners } });
@@ -194,7 +207,7 @@ assert.throws(() => readProjectFileCandidate({ ...JSON.parse(serializeProjectCom
 // The version must agree with the content, and a kit must be usable, or the file is refused.
 assert.throws(() => readProjectFileCandidate({ ...clone(kitDocument), schemaVersion: APP_STATE_VERSION }), /version disagrees with its content/);
 assert.throws(() => readProjectFileCandidate({ ...JSON.parse(serializeProject(lesson)), schemaVersion: KIT_PROJECT_SCHEMA_VERSION }), /version disagrees with its content/);
-assert.throws(() => readProjectFileCandidate({ ...clone(kitDocument), schemaVersion: 5 }), /newer MotionCraft version/);
+assert.throws(() => readProjectFileCandidate({ ...clone(kitDocument), schemaVersion: 6 }), /newer MotionCraft version/);
 const unmeasured = clone(kitDocument);
 unmeasured.project.settings.physicalKit.buildKit.holes.pitchMm = 0;
 assert.throws(() => readProjectFileCandidate(reseal(unmeasured)), /kit cannot be used\. Fix: measure the hole spacing\. The original project is unchanged\./);
@@ -242,4 +255,4 @@ const movedPlain = { ...lesson, mechanisms: lesson.mechanisms.map(mechanism => (
 assert.equal(buildPlanSourceDigest(movedPlain, 'character'), buildPlanSourceDigest(lesson, 'character'), 'without a kit the character digest ignores mechanisms');
 assert.equal(stableBuildPlanJson(createBuildPlanV1(legoProject)), stableBuildPlanJson(plan), 'the kit build is deterministic');
 
-console.log('kit persistence ok: schema 2 files unchanged, kit projects save and store as version 3, two different links as version 4, mismatched or unusable kits refused');
+console.log('kit persistence ok: schema 2 files unchanged, kit projects save and store as version 3, two different links as version 4, a part in a hole of its own as version 5, mismatched or unusable kits refused');

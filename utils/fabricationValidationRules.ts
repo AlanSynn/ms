@@ -12,6 +12,7 @@ import { characterFabricationOutlineIssues, cuttableObjectHasOutline } from './f
 import { mechanismsInUse } from './characterOnMechanism';
 import { cutObjects } from './objectOnMechanism';
 import { characterPinPlan } from './characterPinPlan';
+import { OTHER_HOLE } from './severalParts';
 
 /**
  * A kit build's check of one mechanism (kitDesignCheck.kitCheckForMechanism). It is passed
@@ -231,7 +232,7 @@ const checkFabricationRules = (project: ProjectState, kitCheck: KitMechanismChec
         (bindingWarnings[m.id] ?? []).forEach(message => add('error', `${m.id}: ${message}`, {
             mechanismId: m.id,
             recoveryStage: 'design',
-            recoveryAction: message === FIT_MOTION_FIRST ? 'Fit motion' : message === NOTHING_FITS ? 'Choose mechanism' : 'Rebind mechanism target'
+            recoveryAction: message === FIT_MOTION_FIRST ? 'Fit motion' : message === NOTHING_FITS ? 'Choose mechanism' : message.startsWith(OTHER_HOLE) ? 'Choose hole' : 'Rebind mechanism target'
         }));
         if (!m.id) add('error', 'Mechanism missing per-instance id.', { recoveryStage: 'design', recoveryAction: 'Select or recreate mechanism' });
         if (!outputBindings.length) add('error', `${m.id}: choose target + path.`, { mechanismId: m.id, recoveryStage: 'design', recoveryAction: 'Choose target + path' });
