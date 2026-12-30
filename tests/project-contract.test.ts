@@ -2528,9 +2528,9 @@ targetEngravingLabels.forEach(label => {
 const completeKitCutSheet = readFileSync(join(process.cwd(), 'fabrication', 'complete-kit-cut-sheet.svg'), 'utf8');
 assert(completeKitCutSheet.includes(`.engrave { fill: ${ENGRAVING_COLOR};`), 'complete kit engravings use green text');
 const completeKitExpectedQuantities: Record<string, number> = Object.fromEntries([
-  ...FABRICATION_GEAR_SPECS.map(spec => [`gears:${spec.key}`, 2] as const),
+  ...FABRICATION_GEAR_SPECS.map(spec => [`gears:${spec.key}`, spec.teeth === 24 ? 3 : 2] as const),
   ...FABRICATION_LINKAGE_SPECS.map(spec => [`linkages:${spec.key}`, 2] as const),
-  [`spacers:${FABRICATION_SPACER_SPEC.key}`, 24] as const
+  [`spacers:${FABRICATION_SPACER_SPEC.key}`, 48] as const
 ]);
 const completeKitIncludedPartSpecs = onPartEngravedPartSpecs.filter(spec => spec.partId in completeKitExpectedQuantities);
 completeKitIncludedPartSpecs.map(spec => spec.label).forEach(label => {
@@ -2543,8 +2543,8 @@ const completeKitPartGroups = [...completeKitCutSheet.matchAll(/<g class="comple
     groups.set(match[1], partGroups);
     return groups;
   }, new Map<string, string[]>());
-assert.deepEqual(fabricationManifest.complete_cut_sheet.part_quantities, completeKitExpectedQuantities, 'complete kit quantities are two gear sets, two linkage sets, and 24 spacers');
-assert.equal(fabricationManifest.complete_cut_sheet.part_count, 40, 'complete kit has 40 physical parts');
+assert.deepEqual(fabricationManifest.complete_cut_sheet.part_quantities, completeKitExpectedQuantities, 'complete kit quantities are three gears with 24 teeth, two of each other gear and link, and 48 spacers');
+assert.equal(fabricationManifest.complete_cut_sheet.part_count, 65, 'complete kit has 65 physical parts');
 assert.deepEqual(fabricationManifest.complete_cut_sheet.included_part_categories, ['gears', 'linkages', 'spacers'], 'complete kit schema declares included part categories');
 assert.deepEqual(fabricationManifest.complete_cut_sheet.excluded_part_categories, ['ring_gears', 'cams', 'followers', 'brackets', 'handles', 'cam_modules'], 'complete kit schema declares excluded part categories');
 assert.deepEqual(

@@ -28,7 +28,7 @@
   "board_columns": 15,
   "board_rows": 15,
   "complete_cut_sheet": {
-    "actual_part_area_mm2": 130856.0,
+    "actual_part_area_mm2": 144873.0,
     "actual_size": true,
     "excluded_part_categories": [
       "ring_gears",
@@ -47,10 +47,10 @@
     "letter_area_mm2": 60322.46,
     "letter_fit_possible": false,
     "letter_size": false,
-    "note": "Current starter kit: 2 gear sets, 2 linkage sets, and 24 spacer washers.",
-    "part_count": 40,
+    "note": "The sheet has three gears with 24 teeth, two of each other gear and link, and 48 spacers.",
+    "part_count": 65,
     "part_quantities": {
-      "gears:g24": 2,
+      "gears:g24": 3,
       "gears:g40": 2,
       "gears:g56": 2,
       "gears:g8": 2,
@@ -58,7 +58,7 @@
       "linkages:linkage-4-cell": 2,
       "linkages:linkage-6-cell": 2,
       "linkages:linkage-8-cell": 2,
-      "spacers:s10": 24
+      "spacers:s10": 48
     },
     "path": "complete-kit-cut-sheet.svg",
     "unique_part_ids": [
