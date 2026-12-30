@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useState } from 'react';
-import type { BodyPartLayer, SceneObject } from '../../../types';
-import type { BuildPlanCharacterPartV1, BuildPlanCharacterV1, BuildPlanObjectPartV1 } from '../../../utils/buildPlan';
+import type { BodyPartLayer, ProjectState, SceneObject } from '../../../types';
+import type { BuildPlanCharacterPartV1, BuildPlanCharacterV1, BuildPlanObjectPartV1, BuildPlanV1 } from '../../../utils/buildPlan';
 import { artworkForOwner, sceneToOwnerLocal } from '../../../utils/artwork';
 import { partOutlineBounds } from '../../../utils/partGeometry';
 import { SCENE_PX_PER_MM } from '../../../utils/coordinates';
@@ -8,7 +8,7 @@ import { ahead } from '../../../runtime/onDemand';
 
 const artworkRaster = ahead(() => import('../../../runtime/artwork/artworkRaster'));
 
-export const BlueprintPieceArtwork = ({ piece, owner, character, holeDiameterMm }: {
+const BlueprintPieceArtwork = ({ piece, owner, character, holeDiameterMm }: {
     piece: BuildPlanCharacterPartV1 | BuildPlanObjectPartV1;
     owner: BodyPartLayer | SceneObject;
     character: BuildPlanCharacterV1;
@@ -72,3 +72,13 @@ export const BlueprintPieceArtwork = ({ piece, owner, character, holeDiameterMm 
         {current?.failed && <text x={bounds.minX} y={-bounds.minY + 8} fontSize={6} fill="#b91c1c">Reload artwork</text>}
     </g>;
 };
+
+/** Every piece of a build with its paint, where it lies on the board, in millimetres of the design. */
+export const BlueprintPieces = ({ buildPlan: { character, objects }, project, holeDiameterMm }: {
+    buildPlan: BuildPlanV1;
+    project: ProjectState;
+    holeDiameterMm: number;
+}) => [
+    ...character.parts.map(piece => ({ piece, owner: project.parts[piece.sourcePartId] })),
+    ...objects.parts.map(piece => ({ piece, owner: project.sceneObjects[piece.sourceSceneObjectId] })),
+].map(({ piece, owner }) => owner && <BlueprintPieceArtwork key={piece.ref} piece={piece} owner={owner} character={character} holeDiameterMm={holeDiameterMm} />);

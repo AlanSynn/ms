@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { FoundryThreeObjectPool } from '../components/stages/foundry/foundryThreeObjectPool';
 import { disposeFoundryThreeObject, foundryStackHeights, renderFoundryParts, threeUnitsPerMm } from '../components/stages/foundry/foundryThreeParts';
 import { BlueprintBuildPreview } from '../components/stages/blueprint/BlueprintBuildPreview';
+import { KitLayoutView } from '../components/stages/blueprint/KitLayoutView';
 import { MechanismDrawing } from '../components/ui/MechanismDrawing';
 import type { MechanismConfig, PhysicalKitSettings, Point } from '../types';
 import { createBuildPlanV1 } from '../utils/buildPlan';
@@ -60,6 +61,7 @@ const inPart = ({ x, y }: Point, place: PartPlace, scale: number): Point => {
   return { x: dx * Math.cos(place.angle) + dy * Math.sin(place.angle), y: dy * Math.cos(place.angle) - dx * Math.sin(place.angle) };
 };
 
+const kitViews = new Set<string>();
 for (const [kitName, change] of Object.entries(KITS)) {
   const kit = { ...defaultPhysicalKit(), ...change };
   // Gears are still made for spaces of 20 mm.
@@ -154,6 +156,21 @@ for (const [kitName, change] of Object.entries(KITS)) {
       assert(pdf.includes(`${num((corner.x + 152.4) * PDF_POINTS_PER_MM)} ${num((corner.y + 152.4) * PDF_POINTS_PER_MM)} m `), `${what}: ${part.id} is printed where it lies`);
     }
 
+    // Blueprint and Assembly of a kit: the same parts in their places on the ground, as large as the kit's own parts.
+    // What the kit cannot build is not shown there.
+    const { kitBuild } = plan;
+    if (kitBuild && !kitBuild.blockers.length) {
+      kitViews.add(kitName);
+      const view = renderToStaticMarkup(createElement(KitLayoutView, { plan, project }));
+      for (const part of parts.filter(({ kind }) => kind !== 'spacer')) {
+        const [, x, y, data, along, across] = view.match(new RegExp(`data-part="${part.id}" transform="translate\\((\\S+) (\\S+)\\) [^>]*><path d="([^"]*)" transform="scale\\((\\S+) (\\S+)\\)"`))!;
+        assert.equal(data, partPathD(part), `${what}: ${part.id} has its outline on the kit's ground`);
+        for (const size of [along, across]) near(Number(size), kitBuild.scale, `${what}: ${part.id} is as large as the kit's part`);
+        const joint = points.find(({ label }) => label === part.on[0] || (label === 'OUT' && part.on[0] === 'R'))!;
+        near(Math.hypot(Number(x) - joint.xMm * kitBuild.scale, Number(y) + joint.yMm * kitBuild.scale), 0, `${what}: ${part.id} is at ${part.on[0]}`);
+      }
+    }
+
     // The 3D view: the same outlines, as thick and as far from the board as the list says, at the one scale of the picture.
     const root = new THREE.Group();
     const pool = new FoundryThreeObjectPool(root, disposeFoundryThreeObject);
@@ -210,5 +227,7 @@ for (const [kitName, change] of Object.entries(KITS)) {
     }
   }
 }
+
+assert.deepEqual([...kitViews], ['LEGO', 'DazzLinks', 'craft sticks'], 'every kit shows what it builds');
 
 console.log('part sizes ok');

@@ -5,7 +5,7 @@ import { pivotLetters } from '../../../utils/buildPlanGeometry';
 import { buildPlanPreviewFrame } from '../../../utils/buildPlanPreviewFrame';
 import { mechanismTypeLabel } from '../../../utils/fabricationRecipes';
 import { partPathD } from '../../../utils/mechanismParts';
-import { BlueprintPieceArtwork } from './BlueprintPieceArtwork';
+import { BlueprintPieces } from './BlueprintPieceArtwork';
 
 const pointList = (points: Array<{ x: number; y: number }>) =>
   points.map(point => `${point.x},${-point.y}`).join(' ');
@@ -85,8 +85,7 @@ export const BlueprintBuildPreview = ({
           className="blueprint-board-hole"
           d={cells.flatMap(column => cells.map(row => circlePath(holeAt(column), holeAt(row), holeDiameterMm / 2))).join('')}
         />
-        {buildPlan.character.parts.map(part => project.parts[part.sourcePartId] && <BlueprintPieceArtwork key={part.ref} piece={part} owner={project.parts[part.sourcePartId]} character={buildPlan.character} holeDiameterMm={holeDiameterMm} />)}
-        {buildPlan.objects.parts.map(part => project.sceneObjects[part.sourceSceneObjectId] && <BlueprintPieceArtwork key={part.ref} piece={part} owner={project.sceneObjects[part.sourceSceneObjectId]} character={buildPlan.character} holeDiameterMm={holeDiameterMm} />)}
+        <BlueprintPieces buildPlan={buildPlan} project={project} holeDiameterMm={holeDiameterMm} />
         {mechanism?.geometry.parts.map(part => (
           <path key={part.id} data-part={part.id} d={partPathD(part)} fillRule="evenodd" className={`blueprint-part blueprint-${part.kind}`} />
         ))}

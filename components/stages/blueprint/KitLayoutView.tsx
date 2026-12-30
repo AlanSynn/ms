@@ -1,12 +1,30 @@
 import { useEffect, useMemo, useRef } from "react";
 
 import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
+import type { Point, ProjectState } from "../../../types";
 import type { BuildPlanV1 } from "../../../utils/buildPlan";
+import { validStateFor } from "../../../utils/buildPlanGeometry";
+import { SCENE_PX_PER_MM } from "../../../utils/coordinates";
 import { kitLayoutForPlan, withKitLayoutLabels, type KitLayoutV1 } from "../../../utils/kitLayout";
+import { mechanismParts, PART_COLORS, partEnds, placeParts } from "../../../utils/mechanismParts";
+import { boardFitContext, fitMechanismSimulationWithContext } from "../../../utils/mechanismPreview";
 import { ACTION_COLORS, HINGE_COLORS, KIT_BEAM_COLOR, PATH_COLORS, SCENE_BACKGROUND } from "../../../utils/sceneColors";
+import { MechanismDrawing } from "../../ui/MechanismDrawing";
+import { BlueprintPieces } from "./BlueprintPieceArtwork";
 
-const finiteFrame = ({ frame }: KitLayoutV1) =>
-  [frame.xMm, frame.yMm, frame.widthMm, frame.heightMm].every(Number.isFinite) && frame.widthMm > 0 && frame.heightMm > 0;
+/** The pieces of the character are pale, so that the ground beam behind them can be read. */
+const PIECE_OPACITY = 0.35;
+
+type Dot = Point & { radius: number };
+
+/** The frame around these dots, with half a hole spacing of room. */
+const frameAround = (dots: readonly Dot[], room: number): KitLayoutV1["frame"] => {
+  const left = Math.min(...dots.map(({ x, radius }) => x - radius)) - room;
+  const top = Math.min(...dots.map(({ y, radius }) => y - radius)) - room;
+  const right = Math.max(...dots.map(({ x, radius }) => x + radius)) + room;
+  const bottom = Math.max(...dots.map(({ y, radius }) => y + radius)) + room;
+  return { xMm: left, yMm: top, widthMm: right - left, heightMm: bottom - top };
+};
 
 /**
  * The design board's holes at the kit's spacing, named the way the steps name them: a column
@@ -28,31 +46,61 @@ const boardGrid = (layout: KitLayoutV1, cells: number, text: number) => {
   return { cols, rows, holes };
 };
 
-/** What the sheet of a plan shows, or nothing when there is nothing to lay out. */
+/** A mechanism where it stands on the ground, in kit millimetres, and the room that each of its parts takes. */
+const mechanismOnGround = ({ mechanisms, profile: kit, kitBuild }: BuildPlanV1) => {
+  const mechanism = mechanisms[0]?.mechanism;
+  if (!mechanism || !kitBuild) return undefined;
+  const { state, scale, driveAngleRad } = fitMechanismSimulationWithContext(mechanism, validStateFor(mechanism).phase, boardFitContext(kitBuild.scale));
+  const simulation = { state, scale, driveAngleRad };
+  const parts = mechanismParts(mechanism, kit);
+  const bands = placeParts(parts, mechanism, simulation).map((place, index) => {
+    const line = partEnds(parts[index], place, scale);
+    return { line, radius: line[0].radius };
+  });
+  return { drawn: { mechanism, kit, simulation }, bands };
+};
+
+/** What the sheet of a plan shows, with what is built on it, or nothing when there is nothing to lay out. */
 const drawingForPlan = (plan: BuildPlanV1) => {
-  const layout = kitLayoutForPlan(plan);
-  if (!layout || !finiteFrame(layout)) return undefined;
+  const marks = kitLayoutForPlan(plan);
+  if (!marks) return undefined;
+  const { beam, characterPins, paths, pitchMm } = marks;
+  const { drawn, bands = [] } = mechanismOnGround(plan) ?? {};
+  const perMm = SCENE_PX_PER_MM / plan.kitBuild!.scale;
+  const dots = (points: readonly Point[], radius: number) => points.map(({ x, y }): Dot => ({ x, y, radius }));
+  const layout = {
+    ...marks,
+    frame: frameAround([
+      ...(beam ? dots([beam.startMm, beam.endMm], pitchMm / 2) : []),
+      ...characterPins.flatMap(({ xMm, yMm }) => dots([{ x: xMm, y: yMm }], 0)),
+      ...paths.flatMap(({ pointsMm }) => dots(pointsMm, 0)),
+      ...bands.flatMap(({ line, radius }) => dots(line, radius)),
+      ...[...plan.character.parts, ...plan.objects.parts].flatMap(({ outline }) => dots(outline.map(({ x, y }) => ({ x: x / perMm, y: -y / perMm })), 0)),
+    ], pitchMm / 2),
+  };
   // Labels and lines keep one on-screen size whatever the kit's scale, and the numbers of a long beam stay apart.
   const text = Math.min(Math.max(layout.frame.widthMm, layout.frame.heightMm) / 40, layout.pitchMm * 0.8);
   const board = plan.kitBuild?.ground?.kind === "board" ? boardGrid(layout, plan.profile.boardCells, text) : undefined;
-  return { text, board, layout: withKitLayoutLabels(layout, text, board && [...board.cols, ...board.rows, ...board.holes]) };
+  const boardMarks = board ? [...board.cols, ...board.rows, ...board.holes].map((mark) => ({ line: [mark], radius: layout.holeDiameterMm / 2 })) : [];
+  return { text, board, drawn, layout: withKitLayoutLabels(layout, text, [...bands, ...boardMarks]) };
 };
 
 /**
- * The kit layout sheet on screen (docs/kit-pilot.md): the same data as the
- * printed sheet, in kit millimetres, y down like SVG. Blueprint shows it whole;
- * Assembly highlights the ground-beam holes of the current step, and the
- * highlight pulses while Play runs. A blocked build shows nothing, and a
- * build with nothing to place asks for a mechanism.
+ * A kit build from the front (docs/kit-pilot.md): the marks of the printed layout sheet, and what is built on them, in kit
+ * millimetres, y down like SVG. Blueprint and every step of Assembly show the same picture; Assembly gives the parts of the
+ * step the color of an action and rings the holes of the ground beam that it needs, and the rings pulse while Play runs.
+ * A blocked build shows nothing, and a build with nothing to place asks for a mechanism.
  */
 export const KitLayoutView = ({
   plan,
+  project,
   highlightHoles = [],
   testId = "kit-layout",
   playbackClock,
   playing = false,
 }: {
   plan: BuildPlanV1;
+  project: ProjectState;
   highlightHoles?: readonly number[];
   testId?: string;
   playbackClock?: PlaybackClock;
@@ -88,7 +136,8 @@ export const KitLayoutView = ({
       </div>
     );
   }
-  const { layout, text, board } = drawing;
+  const { layout, text, board, drawn } = drawing;
+  const { scale } = plan.kitBuild!;
   const { frame, beam } = layout;
   const line = text / 8;
   const ink = HINGE_COLORS.ring;
@@ -148,11 +197,6 @@ export const KitLayoutView = ({
           strokeLinecap="round"
         />
       )}
-      <g ref={pulseRef} data-testid={`${testId}-highlight`} fill="none" stroke={ACTION_COLORS.base} strokeWidth={line * 2}>
-        {beam?.holes
-          .filter((hole) => highlighted.has(hole.number))
-          .map((hole) => <circle key={hole.number} cx={hole.xMm} cy={hole.yMm} r={highlightRing} />)}
-      </g>
       {beam && (
         <g data-testid={`${testId}-beam`}>
           {beam.holes.map((hole) => (
@@ -169,6 +213,10 @@ export const KitLayoutView = ({
           ))}
         </g>
       )}
+      <g opacity={PIECE_OPACITY} transform={`scale(${scale})`}>
+        <BlueprintPieces buildPlan={plan} project={project} holeDiameterMm={layout.holeDiameterMm / scale} />
+      </g>
+      {drawn && <MechanismDrawing {...drawn} testId={`${testId}-mechanism`} />}
       {layout.paths.map((path) => {
         const points = path.pointsMm.map((point) => `${point.x},${point.y}`).join(" ");
         const Shape = path.closed ? "polygon" : "polyline";
@@ -181,31 +229,6 @@ export const KitLayoutView = ({
           </g>
         );
       })}
-      {layout.gears.map((gear) => (
-        <circle
-          key={gear.id}
-          data-gear={gear.id}
-          cx={gear.xMm}
-          cy={gear.yMm}
-          r={gear.pitchRadiusMm}
-          fill="none"
-          stroke={ink}
-          strokeWidth={line}
-          strokeDasharray={`${line * 4} ${line * 3}`}
-        />
-      ))}
-      {layout.pivots.map((pivot) => (
-        <circle
-          key={pivot.id}
-          data-pivot={pivot.id}
-          cx={pivot.xMm}
-          cy={pivot.yMm}
-          r={text * 0.45}
-          fill={HINGE_COLORS.core}
-          stroke={ink}
-          strokeWidth={line * 1.5}
-        />
-      ))}
       {layout.characterPins.map((pin) => {
         const arm = text * 0.7;
         return (
@@ -215,6 +238,11 @@ export const KitLayoutView = ({
           </g>
         );
       })}
+      <g ref={pulseRef} data-testid={`${testId}-highlight`} fill="none" stroke={ACTION_COLORS.base} strokeWidth={line * 2}>
+        {beam?.holes
+          .filter((hole) => highlighted.has(hole.number))
+          .map((hole) => <circle key={hole.number} cx={hole.xMm} cy={hole.yMm} r={highlightRing} />)}
+      </g>
       {/* On top of everything, each with an edge in the sheet's color, so that a line behind it does not run through its letters. */}
       <g fill={ink} stroke={SCENE_BACKGROUND} strokeWidth={line * 3} strokeLinejoin="round" paintOrder="stroke" fontSize={text} textAnchor="middle" dominantBaseline="central">
         {layout.labels.map((label) => (

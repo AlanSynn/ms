@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 import { KitLayoutView } from '../components/stages/blueprint/KitLayoutView';
 import { createPaintedBlueprintPackage } from '../runtime/blueprint/blueprintPaintedPackage';
-import type { MechanismConfig, MechanismType, Point } from '../types';
+import type { MechanismConfig, MechanismType, Point, ProjectState } from '../types';
 import { createBuildPlanV1, type BuildPlanV1 } from '../utils/buildPlan';
 import { SCENE_PX_PER_MM } from '../utils/coordinates';
 import { DAZZLINKS_BEAMS, LEGO_TECHNIC, MOTIONCRAFT_PARTS } from '../utils/kitCatalog';
@@ -43,8 +43,16 @@ const CARD_STRIPS: KitDefinition = {
     joint: { kind: 'fastener', widthMm: 3, partsPerPin: 4 },
     fixedOnAxle: false, gears: null, board: null, printing: true
 };
-const planFor = (lesson: 'waving-arm' | 'walking-leg' | 'spin-gears' | 'head-bob', kit: KitDefinition) =>
-    createBuildPlanV1(applyProjectAction(createLessonProject(lesson), { type: 'set_build_kit', kit }));
+const projects = new Map<BuildPlanV1, ProjectState>();
+const kitPlan = (project: ProjectState, kit: KitDefinition) => {
+    const withKit = applyProjectAction(project, { type: 'set_build_kit', kit });
+    const plan = createBuildPlanV1(withKit);
+    projects.set(plan, withKit);
+    return plan;
+};
+const planFor = (lesson: 'waving-arm' | 'walking-leg' | 'spin-gears' | 'head-bob', kit: KitDefinition) => kitPlan(createLessonProject(lesson), kit);
+/** What Blueprint and Assembly show of a plan. */
+const screenOf = (plan: BuildPlanV1) => renderToStaticMarkup(createElement(KitLayoutView, { plan, project: projects.get(plan)! }));
 /** Every lesson with each kit that can build it: in Walking leg the strips of DazzLinks touch. */
 const lessonBuilds = [LEGO_TECHNIC, DAZZLINKS, CARD_STRIPS].flatMap(kit => (['waving-arm', 'walking-leg', 'spin-gears'] as const)
     .filter(lesson => lesson !== 'walking-leg' || kit !== DAZZLINKS)
@@ -91,10 +99,10 @@ assert(spin.gears.every(gear => gear.xMm - gear.pitchRadiusMm >= spin.frame.xMm 
 const points = (matches: Iterable<RegExpMatchArray>) => [...matches].map(({ groups }): Point => ({ x: Number(groups?.x), y: Number(groups?.y) }));
 /** The fixed pivots or gear centers in their order, then the points of the path. */
 const drawnOnScreen = (plan: BuildPlanV1) => {
-    const markup = renderToStaticMarkup(createElement(KitLayoutView, { plan }));
+    const markup = screenOf(plan);
     const path = /data-path=[^>]+><poly\w+ points="([^"]+)"/.exec(markup)?.[1] ?? '';
     return [
-        ...points(markup.matchAll(/data-(?:pivot|gear)="[^"]+" cx="(?<x>[^"]+)" cy="(?<y>[^"]+)"/g)),
+        ...points([...markup.matchAll(/data-part="pin-(?:A|D|G\d)" transform="translate\((?<x>\S+) (?<y>\S+)\)/g)].sort(([a], [b]) => a.localeCompare(b))),
         ...points(path.matchAll(/(?<x>\S+),(?<y>\S+)/g))
     ];
 };
@@ -115,14 +123,14 @@ const climbing = {
 const climbingPlan = (type: keyof typeof climbing, path: Point[]) => {
     const lesson = createLessonProject('waving-arm');
     const { id, targetPartId, targetPathId, targetAnchorJointId, outputs } = lesson.mechanisms[0];
-    return createBuildPlanV1(applyProjectAction({
+    return kitPlan({
         ...lesson,
         mechanisms: [{
             ...createDefaultMechanism(type, id), targetPartId, targetPathId, targetAnchorJointId, outputs, ...climbing[type],
             anchorX: -160, anchorY: -120, groundAngle: Math.atan2(3, 4) * 180 / Math.PI
         }],
         paths: { ...lesson.paths, [targetPathId!]: { ...lesson.paths[targetPathId!], points: path, closed: false } }
-    }, { type: 'set_build_kit', kit: LEGO_TECHNIC }));
+    }, LEGO_TECHNIC);
 };
 for (const type of Object.keys(climbing) as Array<keyof typeof climbing>) {
     const path = [{ x: 20, y: -80 }, { x: 50, y: 30 }, { x: 140, y: 60 }];
@@ -159,11 +167,14 @@ for (const { lesson, name, plan } of lessonBuilds) {
 }
 // On a board the marks lie on the holes that the steps name, and row 1 is the top one.
 const boardPlan = planFor('spin-gears', MOTIONCRAFT_PARTS);
-const boardMarkup = renderToStaticMarkup(createElement(KitLayoutView, { plan: boardPlan }));
+const boardMarkup = screenOf(boardPlan);
 for (const { id, boardHole } of boardPlan.kitBuild!.gears) {
-    const [gear, hole] = [`data-gear="${id}"`, `data-board-hole="${boardHole}"`]
-        .map(tag => new RegExp(`${tag} (cx="[^"]+" cy="[^"]+")`).exec(boardMarkup)?.[1]);
-    assert(gear && gear === hole, `gear ${id} is drawn on board hole ${boardHole}`);
+    const [gear, hole] = [
+        points(boardMarkup.matchAll(new RegExp(`data-part="pin-${id}" transform="translate\\((?<x>\\S+) (?<y>\\S+)\\)`, 'g'))),
+        points(boardMarkup.matchAll(new RegExp(`data-board-hole="${boardHole}" cx="(?<x>[^"]+)" cy="(?<y>[^"]+)"`, 'g')))
+    ];
+    assert.equal(gear.length + hole.length, 2);
+    close(Math.hypot(gear[0].x - hole[0].x, gear[0].y - hole[0].y), 0, `gear ${id} is drawn on board hole ${boardHole}`);
 }
 const rowHeights = [...boardMarkup.matchAll(/data-board-row="(\d+)" x="[^"]+" y="([^"]+)"/g)].map(([, row, y]) => [Number(row), Number(y)]);
 assert(rowHeights.length > 1 && rowHeights.every(([row, y], index) => !index || (row > rowHeights[index - 1][0] && y > rowHeights[index - 1][1])), 'board rows count downwards');
@@ -183,7 +194,7 @@ const labelBox = (text: string, x: number, y: number, size: number) => {
     return { text, left: x - w, top: y - h, right: x + w, bottom: y + h };
 };
 const labelsOnScreen = (plan: BuildPlanV1): Sheet => {
-    const markup = renderToStaticMarkup(createElement(KitLayoutView, { plan }));
+    const markup = screenOf(plan);
     const group = /<g [^>]*paint-order="stroke"[^>]* font-size="([\d.]+)"[^>]*>(.+)<\/g><\/svg>$/.exec(markup);
     assert(group, 'the labels are the last thing on the screen, with an edge');
     const [x, y, width, height] = /viewBox="([^"]+)"/.exec(markup)![1].split(' ').map(Number);
@@ -214,7 +225,7 @@ const labelled = [
     { name: 'a part with a long name', plan: (() => {
         const lesson = createLessonProject('waving-arm');
         const parts = { ...lesson.parts, torso: { ...lesson.parts.torso, name: 'The body of my very tall robot' } };
-        return createBuildPlanV1(applyProjectAction({ ...lesson, parts }, { type: 'set_build_kit', kit: LEGO_TECHNIC }));
+        return kitPlan({ ...lesson, parts }, LEGO_TECHNIC);
     })() }
 ];
 for (const { name, plan } of labelled) {

@@ -23,7 +23,8 @@ const fnv1a32 = (value: string) => {
     return (hash >>> 0).toString(16).padStart(8, '0');
 };
 
-const validStateFor = (mechanism: MechanismConfig) => {
+/** The first moment of a turn at which the mechanism holds together: a drawing that stands still shows this one. */
+export const validStateFor = (mechanism: MechanismConfig) => {
     for (let index = 0; index < 96; index += 1) {
         const phase = (index / 96) * Math.PI * 2;
         const state = calculateLinkage(mechanism, phase);

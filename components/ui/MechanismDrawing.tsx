@@ -1,6 +1,6 @@
 import type { MechanismConfig, PhysicalKitSettings } from "../../types";
 import { SCENE_PX_PER_MM } from "../../utils/coordinates";
-import { mechanismParts, PART_COLORS, partPathD, partsFromBack, placeParts } from "../../utils/mechanismParts";
+import { mechanismParts, PART_COLORS, partPathD, partsFromBack, placeParts, type MechanismPart } from "../../utils/mechanismParts";
 import type { MechanismPreviewSimulation } from "../../utils/mechanismPreview";
 import { PATH_COLORS } from "../../utils/sceneColors";
 
@@ -12,11 +12,13 @@ export const MechanismDrawing = ({
   mechanism,
   kit,
   simulation,
+  colorOf = ({ kind }) => PART_COLORS[kind],
   testId,
 }: {
   mechanism: MechanismConfig;
   kit: PhysicalKitSettings;
   simulation: Pick<MechanismPreviewSimulation, "state" | "scale" | "driveAngleRad"> & { output?: MechanismPreviewSimulation["output"] };
+  colorOf?: (part: MechanismPart) => string;
   testId?: string;
 }) => {
   // A spacer is smaller than the parts around it, so nobody sees it from the front.
@@ -36,7 +38,7 @@ export const MechanismDrawing = ({
             <path
               d={partPathD(part)}
               transform={`scale(${pxPerMm * stretch} ${pxPerMm})`}
-              fill={PART_COLORS[part.kind]}
+              fill={colorOf(part)}
               fillRule="evenodd"
               stroke="#334155"
               vectorEffect="non-scaling-stroke"

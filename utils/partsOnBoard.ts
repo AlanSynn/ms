@@ -1,12 +1,7 @@
 import type { MechanismConfig, PhysicalKitSettings, Point } from '../types';
-import { SCENE_PX_PER_MM } from './coordinates';
 import { mechanismParts, partsFromBack, placeParts, type MechanismPart } from './mechanismParts';
-import { fitMechanismSimulationWithContext, type MechanismFitContext } from './mechanismPreview';
+import { boardFitContext, fitMechanismSimulationWithContext } from './mechanismPreview';
 
-const IN_MM: MechanismFitContext = {
-    pathPoints: [], pathD: '', scale: 1 / SCENE_PX_PER_MM,
-    map: ({ x, y }) => ({ x: x / SCENE_PX_PER_MM, y: -y / SCENE_PX_PER_MM })
-};
 const round = (value: number) => Number(value.toFixed(4));
 
 /**
@@ -16,7 +11,7 @@ const round = (value: number) => Number(value.toFixed(4));
  */
 export const partsOnBoard = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings, angleRad: number): MechanismPart[] => {
     const parts = partsFromBack(mechanismParts(mechanism, physicalKit));
-    const places = placeParts(parts, mechanism, fitMechanismSimulationWithContext(mechanism, angleRad, IN_MM));
+    const places = placeParts(parts, mechanism, fitMechanismSimulationWithContext(mechanism, angleRad, boardFitContext()));
     return parts.map((part, index) => {
         const { x, y, angle, stretch } = places[index];
         const [cos, sin] = [Math.cos(angle), Math.sin(angle)];

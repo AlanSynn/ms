@@ -118,9 +118,12 @@ const NAME_GAPS = Array.from({ length: 8 }, (_, step) => 0.4 + step / 2);
 
 /**
  * The layout with its hole numbers and names in letters of this size, and a frame that holds them. Each label lies where it
- * covers the least of the marks, the lines and the labels before it. `others` are points that only one of the drawings has.
+ * covers the least of the marks, the lines and the labels before it. `others` is what only one of the drawings has: a dot this
+ * wide, or a band from one point to the next.
  */
-export const withKitLayoutLabels = (layout: KitLayoutV1, sizeMm: number, others: readonly Point[] = []): LabelledKitLayoutV1 => {
+export const withKitLayoutLabels = (
+    layout: KitLayoutV1, sizeMm: number, others: ReadonlyArray<{ line: readonly Point[]; radius: number }> = []
+): LabelledKitLayoutV1 => {
     const { beam, gears, pivots, characterPins, paths } = layout;
     // Everything drawn is dots, close enough together that no label fits between two of one line.
     const dots = (line: readonly Point[], r = sizeMm / 4) => line.flatMap((from, index) => {
@@ -133,7 +136,7 @@ export const withKitLayoutLabels = (layout: KitLayoutV1, sizeMm: number, others:
         ...gears.flatMap(({ xMm, yMm, pitchRadiusMm }) => dots(CIRCLE.map(({ x, y }) => ({ x: xMm + x * pitchRadiusMm, y: yMm + y * pitchRadiusMm })))),
         ...paths.flatMap(({ pointsMm, closed }) => dots(closed ? [...pointsMm, pointsMm[0]] : pointsMm)),
         ...[...pivots, ...characterPins].flatMap(({ xMm, yMm }) => dots([{ x: xMm, y: yMm }], sizeMm)),
-        ...others.flatMap(point => dots([point], layout.holeDiameterMm / 2))
+        ...others.flatMap(({ line, radius }) => dots(line, radius))
     ];
     const covered = (text: string, at: Point) => drawn.filter(({ x, y, r }) => Math.hypot(
         Math.max(0, Math.abs(x - at.x) - kitTextWidth(text, sizeMm) / 2),
