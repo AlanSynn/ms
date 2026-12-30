@@ -264,17 +264,17 @@ export const BlueprintControlPanel = ({
               Kit sheet PDF
             </button>
           )}
-          <div className="grid gap-1">
+          {hasCharacter && <div className="grid gap-1">
             <button
               className="btn-secondary justify-start"
               data-testid="blueprint-character-template"
               data-feature-id="blueprint.customParts"
-              data-feature-blocker={!hasCharacter ? "Show a character part first." : "Wait for the current download."}
+              data-feature-blocker="Wait for the current download."
               aria-label={characterTemplateStatus === "running" ? "Cancel character output" : "Download Character Outlines PDF"}
               aria-busy={characterTemplateStatus === "running"}
               disabled={
                 characterTemplateStatus !== "running" &&
-                (!hasCharacter || packageStatus === "running" || stlStatus === "running")
+                (packageStatus === "running" || stlStatus === "running")
               }
               onClick={() => createCharacterTemplate("pdf")}
             >
@@ -286,14 +286,14 @@ export const BlueprintControlPanel = ({
               <button
                 className="btn-secondary justify-start"
                 aria-label="Download Character SVG"
-                disabled={!hasCharacter || packageStatus === "running" || stlStatus === "running" || characterTemplateStatus === "running"}
+                disabled={packageStatus === "running" || stlStatus === "running" || characterTemplateStatus === "running"}
                 onClick={() => createCharacterTemplate("svg")}
               >
                 Download Character SVG
               </button>
             )}
             {characterTemplateError && <div className="error">{characterTemplateError}</div>}
-          </div>
+          </div>}
           {pkg && (
             <details className="advanced-panel rounded-2xl border bg-white p-3 text-sm text-slate-600">
               <summary className="font-bold text-slate-800">Other cut files</summary>

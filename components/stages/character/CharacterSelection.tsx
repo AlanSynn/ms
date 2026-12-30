@@ -29,6 +29,7 @@ import { ContextHelp } from "../../ui/ContextHelp";
 import type { CharacterImportProgressStore } from "../../../runtime/import/characterImportProgressStore";
 import type { AppCommandHandlerMap } from "../../../utils/appCommands";
 import { createDrawableObject } from "../../../utils/artworkTargets";
+import { cutObjects } from "../../../utils/objectOnMechanism";
 import { Paintbrush } from "lucide-react";
 
 const CharacterInspectorPlaceholder = ({
@@ -161,6 +162,7 @@ export const CharacterSelection = ({
       ? project.parts[project.selectedPartId]
       : undefined) ?? editableParts[0];
   const selectedPartId = selectedEditablePart?.id ?? "";
+  const cutObjectIds = new Set(cutObjects(project).map(({ id }) => id));
   const paintOwner = draftObject ?? selectedSceneObject ?? selectedEditablePart;
   const paintKind = draftObject || selectedSceneObject ? "object" : "part";
   const creativeOpen = painting && Boolean(paintOwner);
@@ -216,11 +218,11 @@ export const CharacterSelection = ({
                   className="compact-workflow-row"
                   data-testid="character-workflow-summary"
                 >
-                  <span>{editableParts.length} parts</span>
-                  <span>
-                    {Object.keys(project.skeleton?.joints ?? {}).length} joints
-                  </span>
-                  <span>{sceneObjects.length} objects</span>
+                  {editableParts.length > 0 && <>
+                    <span>{editableParts.length} parts</span>
+                    <span>{Object.keys(project.skeleton?.joints ?? {}).length} joints</span>
+                  </>}
+                  <span>{sceneObjects.length} {sceneObjects.length === 1 ? "object" : "objects"}</span>
                 </div>
                 <CharacterLessonOwnership
                   activeClassroomLesson={activeClassroomLesson}
@@ -233,48 +235,50 @@ export const CharacterSelection = ({
                   onClick={() => { onPause(); setPainting(true); }}>
                   <Paintbrush size={16} /> Draw &amp; paint
                 </button>}
-                <section
-                  className="character-part-list mt-4"
-                  data-testid="character-part-list"
-                  aria-label="Character body part list"
-                >
-                  <div className="section-title flex items-center gap-2">
-                    Body parts
-                    <ContextHelp helpId="character.bodySides" />
-                  </div>
-                  <div className="mt-2 grid gap-2">
-                    {editableParts.map((part) => {
-                      const isActive = part.id === selectedPartId;
-                      return (
-                        <button
-                          key={part.id}
-                          type="button"
-                          data-testid={`character-part-item-${part.id}`}
-                          className={`character-part-list-item ${isActive ? "active" : ""}`}
-                          disabled={partPanelDisabled || Boolean(draftObject)}
-                          aria-pressed={isActive}
-                          onClick={() =>
-                            dispatch({ type: "select_part", partId: part.id })
-                          }
-                        >
-                          <span
-                            className="part-list-dot"
-                            aria-hidden="true"
-                            style={{ background: part.fillColor }}
-                          />
-                          <span className="min-w-0">
-                            <strong>{part.name}</strong>
-                          </span>
-                          <span className="part-list-badges">
-                            {/* Only unpainted parts are marked, so the list shows what is left to paint. */}
-                            {!(part.textureUrl || part.artwork?.operations.length) && <b>plain</b>}
-                            {part.locked && <b>lock</b>}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </section>
+                {(editableParts.length > 0 || !sceneObjects.length) && (
+                  <section
+                    className="character-part-list mt-4"
+                    data-testid="character-part-list"
+                    aria-label="Character body part list"
+                  >
+                    <div className="section-title flex items-center gap-2">
+                      Body parts
+                      <ContextHelp helpId="character.bodySides" />
+                    </div>
+                    <div className="mt-2 grid gap-2">
+                      {editableParts.map((part) => {
+                        const isActive = part.id === selectedPartId;
+                        return (
+                          <button
+                            key={part.id}
+                            type="button"
+                            data-testid={`character-part-item-${part.id}`}
+                            className={`character-part-list-item ${isActive ? "active" : ""}`}
+                            disabled={partPanelDisabled || Boolean(draftObject)}
+                            aria-pressed={isActive}
+                            onClick={() =>
+                              dispatch({ type: "select_part", partId: part.id })
+                            }
+                          >
+                            <span
+                              className="part-list-dot"
+                              aria-hidden="true"
+                              style={{ background: part.fillColor }}
+                            />
+                            <span className="min-w-0">
+                              <strong>{part.name}</strong>
+                            </span>
+                            <span className="part-list-badges">
+                              {/* Only unpainted parts are marked, so the list shows what is left to paint. */}
+                              {!(part.textureUrl || part.artwork?.operations.length) && <b>plain</b>}
+                              {part.locked && <b>lock</b>}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
                 <section
                   className="character-part-list mt-4"
                   data-testid="character-scene-object-list"
@@ -311,7 +315,7 @@ export const CharacterSelection = ({
                           />
                           <span className="min-w-0">
                             <strong>{object.name}</strong>
-                            <small>{object.shape} · scene prop</small>
+                            <small>{cutObjectIds.has(object.id) ? "Cuttable prop" : "Scene decoration"}</small>
                           </span>
                           <span className="part-list-badges">
                             {!object.visible && <b>hide</b>}
@@ -398,6 +402,7 @@ export const CharacterSelection = ({
                 </section> : toolsReady ? (
                   selectedSceneObject && !partPanelDisabled ? (
                     <SceneObjectInspector
+                      project={project}
                       object={selectedSceneObject}
                       dispatch={dispatch}
                     />

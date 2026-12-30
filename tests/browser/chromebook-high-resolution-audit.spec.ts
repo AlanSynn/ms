@@ -46,7 +46,6 @@ import {
   HIGH_RESOLUTION_WARM_PLATEAU_ACTUAL_FRAMES,
   initialHighResolutionWarmPlateauState,
   partitionScenarioLongTasks,
-  playbackControlTestIdForSurface,
   sharedRendererContextPredatesStageClick,
   type ChromebookHighResolutionAuditReport,
   type HighResolutionScenarioEvidence,
@@ -702,7 +701,7 @@ const warmPlaybackPlateau = async (
   surface: HighResolutionSurface,
 ): Promise<PlaybackWarmPlateauEvidence> => {
   const startedAtMs = await browserNow(page);
-  const controls = page.getByTestId(playbackControlTestIdForSurface(surface));
+  const controls = page.getByTestId("player");
   const play = controls.getByRole("button", { name: "Play", exact: true });
   const pause = controls.getByRole("button", { name: "Pause", exact: true });
   await expect(play).toBeVisible();
@@ -799,12 +798,12 @@ const measureSettledPlayback = async (
   durationMs: number,
 ): Promise<Pick<SurfaceWindow, "playback" | "playbackAcceptance">> => {
   const warmPlateau = await warmPlaybackPlateau(page, surface);
-  const controls = page.getByTestId(playbackControlTestIdForSurface(surface));
+  const controls = page.getByTestId("player");
   await expect(
     controls.getByRole("button", { name: "Play", exact: true }),
   ).toBeVisible();
   const playback = await collectPlaybackAudit(page, durationMs, {
-    controlsTestId: playbackControlTestIdForSurface(surface),
+    controlsTestId: "player",
     warmPlateau,
   });
   if (!playback.controlActions) {
@@ -937,7 +936,7 @@ const runScenario = async ({
         page,
         PRESSURE_AUDIT_MS,
         {
-          controlsTestId: playbackControlTestIdForSurface("foundry"),
+          controlsTestId: "player",
           warmPlateau,
           syntheticPressure: {
             busyMs: PRESSURE_BUSY_MS,

@@ -46,7 +46,7 @@ A ported application should show one step card at a time. Each card needs:
 |---|---|
 | Step number | `n` from recipe. |
 | Title | Short action label, e.g. `Add input link`. |
-| Board callouts | Coordinates and role badges, e.g. `I5 · board`, `G6 · moving reference`. |
+| Board callouts | Coordinates and role badges, e.g. `E9 · board`, `F7 · moving reference`. |
 | Parts needed | Part ids, labels, counts, and thumbnails if available. |
 | Stack order | Bottom-to-top `Stack` row; never hide spacer layers. |
 | Check | A physical motion/fit test before next step. |
@@ -235,30 +235,30 @@ paper fasteners
 Build sequence:
 
 1. **Set ground pivots**
-   - Coordinates: `I5(board)`, `I9(board)`.
-   - Stack: `B@I5 > F > tabs-behind-board`, repeat at `I9`.
+   - Coordinates: `E9(board)`, `I9(board)`.
+   - Stack: `B@E9 > F > tabs-behind-board`, repeat at `I9`.
    - Check: both ground pivots are fixed.
 2. **Add input link**
-   - Coordinates: `I5(board)`, `G6(link_end_reference)`.
-   - Stack: `B@I5 > S10 > L2_input > fastener-head`.
+   - Coordinates: `E9(board)`, `F7(link_end_reference)`.
+   - Stack: `B@E9 > S10 > L2_input > fastener-head`.
    - Check: input L2 swings freely.
 3. **Add coupler**
-   - Coordinates: `G6(link_joint_reference)`, `G10(link_end_reference)`.
-   - Stack: `J_link@G6 > F > S10 > L4_coupler > S10 > tabs-loose`.
+   - Coordinates: `F7(link_joint_reference)`, `J7(link_end_reference)`.
+   - Stack: `J_link@F7 > F > S10 > L4_coupler > S10 > tabs-loose`.
    - Check: coupler moves without scraping.
 4. **Add output link**
-   - Coordinates: `G10(link_joint_reference)`, `I9(board)`.
+   - Coordinates: `J7(link_joint_reference)`, `I9(board)`.
    - Stack: `B@I9 > S10 > L2_output > fastener-head`.
    - Check: all pivots move when input link turns.
 5. **Join output to coupler**
-   - Coordinate: `G10(link_joint_reference)`.
-   - Stack: `J_link@G10 > F > S10 > L4_coupler > S10 > tabs-loose`.
-   - Check: `G10` floats with the links and is not pinned to board.
+   - Coordinate: `J7(link_joint_reference)`.
+   - Stack: `J_link@J7 > F > S10 > L4_coupler > S10 > tabs-loose`.
+   - Check: `J7` floats with the links and is not pinned to board.
 
 Four-bar final check:
 
-- `I5` and `I9` stay fixed.
-- `G6` and `G10` move.
+- `E9` and `I9` stay fixed.
+- `F7` and `J7` move.
 - No stack is missing an `S10` under/above a moving link.
 - The input may not rotate 360°. If not, mark and use only the valid angle range.
 
@@ -276,14 +276,14 @@ paper fasteners
 
 Build sequence:
 
-1. **Start at H6**
-   - Stack: `B@H6 > F > tabs-behind-board`.
+1. **Start at F8**
+   - Stack: `B@F8 > F > tabs-behind-board`.
    - Check: fastener turns freely.
 2. **Add drive G3**
-   - Stack: `B@H6 > S10 > G3_drive > fastener-head`.
+   - Stack: `B@F8 > S10 > G3_drive > fastener-head`.
    - Check: drive gear spins without rubbing.
-3. **Add output G3 at H9**
-   - Stack: `B@H9 > S10 > G3_output > fastener-head`.
+3. **Add output G3 at I8**
+   - Stack: `B@I8 > S10 > G3_output > fastener-head`.
    - Check: the two G3 pitch circles touch without overlap.
 4. **Check gear mesh**
    - Use a real drive gear attachment hole.
@@ -291,7 +291,7 @@ Build sequence:
 
 Gear train final check:
 
-- Distance `H6-H9` is 3 cells / 60 mm.
+- Distance `F8-I8` is 3 cells / 60 mm.
 - Both endpoint centres are board-fixed.
 - Meshing gears touch lightly, not forcefully.
 
@@ -314,7 +314,7 @@ preassembled gravity follower module × 1
 
 Build sequence:
 
-1. **Mount axle module at J7**
+1. **Mount axle module at G10**
    - Push the axle peg through the pegboard.
    - Add the crank handle behind the board.
    - Add one paper washer at the board face.
@@ -323,7 +323,7 @@ Build sequence:
    - Stack: paper washer → cam spacer → swappable cam disk → paper washer → cam lock disk.
    - Check: cam clears the pegboard and stays on the axle.
 3. **Plug in guide cartridge**
-   - Mount the U-channel guide cartridge above the cam on board holes J11/J9.
+   - Mount the U-channel guide cartridge above the cam on board holes K10/I10.
    - Check: cartridge is vertical and fixed; side walls, front cover, stops, and peg tabs are already integrated.
 4. **Insert gravity follower module**
    - Drop the preassembled follower into the guide so the rounded head rests on the cam disk.
@@ -346,6 +346,7 @@ Parts:
 
 ```text
 G3 × 2
+G1 × 2
 L4 × 2
 S10 × 8
 paper fasteners
@@ -353,34 +354,36 @@ paper fasteners
 
 Build sequence:
 
-1. **Mount drive gear axle**
-   - Coordinate: `I6(board)`.
-   - Stack: `B@I6 > F > tabs-behind-board`.
-   - Check: axle is straight.
-2. **Add drive G3**
-   - Stack: `B@I6 > S10 > G3_drive > fastener-head`.
+1. **Add drive G3**
+   - Coordinate: `E9(board)`.
+   - Stack: `B@E9 > S10 > G3_drive > fastener-head`.
    - Check: drive gear rotates freely.
-3. **Add output G3 at I12**
-   - Stack: `B@I12 > S10 > G3_output > fastener-head`.
-   - Check: endpoint gear is clear; inserted idlers provide the mesh.
+2. **Add two G1 between**
+   - Coordinates: `G9(board)`, `H9(board)`.
+   - Stack: `B@G9 > S10 > G1 > fastener-head`, repeat at `H9`.
+   - Check: each gear turns the next one.
+3. **Add output G3 at J9**
+   - Turn the drive gear until an attachment hole lies at `F9`, and put the output gear on with one of its holes near `K9`.
+   - Stack: `B@J9 > S10 > G3_output > fastener-head`.
+   - Check: all four gears move together.
 4. **Add drive crank link**
-   - Coordinates: `I6(gear_handle_reference)`, `I9(link_end_reference)`.
-   - Stack: `H_gear@I6 > gear-hole > S10 > L4_drive > S10 > tabs-loose`.
+   - Coordinates: `F9(gear_handle_reference)`, `H6(link_end_reference)`.
+   - Stack: `H_gear@F9 > gear-hole > F > S10 > L4_drive > tabs-loose`.
    - Check: drive link rides around the drive gear centre instead of locking to the board.
 5. **Add output crank link**
-   - Coordinates: `I12(gear_handle_reference)`, `I9(link_end_reference)`.
-   - Stack: `H_gear@I12 > gear-hole > S10 > S10 > L4_output > S10 > tabs-loose`.
+   - Coordinates: `K9(gear_handle_reference)`, `H6(link_end_reference)`.
+   - Stack: `H_gear@K9 > gear-hole > F > S10 > S10 > L4_output > tabs-loose`.
    - Check: both L4 links meet at one moving R connector.
 6. **Join moving connector**
-   - Coordinate: `I9(link_end_reference)`.
-   - Stack: `E_link@I9 > L4_drive > S10 > L4_output > F > tabs-loose`.
+   - Coordinate: `H6(link_end_reference)`.
+   - Stack: `E_link@H6 > L4_drive > S10 > L4_output > F > tabs-loose`.
    - Check: shared fastener follows the two link ends and is not pinned to the board.
 
 Gear-linkage final check:
 
-- Drive/output gear centres are fixed at `I6/I12`.
+- Gear centres are fixed at `E9`, `G9`, `H9` and `J9`.
 - B/C crank pins are off-centre gear handle holes.
-- `I9`/R connector is a moving two-link circle intersection, not a board axle.
+- The R connector is a moving two-link circle intersection, not a board axle.
 
 ## 5.6.5 Planetary gear build flow
 
@@ -404,19 +407,19 @@ Build sequence:
    - Stack: `B@H8 > F > tabs-behind-board`.
    - Check: centre axle is straight/fixed.
 2. **Mount fixed R56 ring gear**
-   - Coordinates: `D8(board)`, `H4(board)`, `H12(board)`, `L8(board)`.
-   - Stack: `B@D8 > F > S10 > R56_fixed > tabs-behind-board`, repeat at all ring mount holes.
+   - Coordinates: `H4(board)`, `D8(board)`, `L8(board)`, `H12(board)`.
+   - Stack: `B@H4 > F > S10 > R56_fixed > tabs-behind-board`, repeat at all ring mount holes.
    - Check: ring gear is fixed and does not rotate.
 3. **Add G1 sun gear**
    - Stack: `B@H8 > F > S10 > G1_sun > S10 > tabs-loose`.
    - Check: G1 spins cleanly before carrier is added.
 4. **Add carrier link**
-   - Coordinates: `H8(board)`, `H10(carrier_reference)`.
+   - Coordinates: `H8(board)`, `J8(carrier_reference)`.
    - Stack: `B@H8 > F > S10 > L2_carrier > S10 > tabs-loose`.
    - Check: carrier swings loosely around sun axle.
 5. **Add moving G3 planet gear**
-   - Coordinate: `H10(carrier_reference)`.
-   - Stack: `H_carrier@H10 > F > S10 > G3_planet > S10 > tabs-loose`.
+   - Coordinate: `J8(carrier_reference)`.
+   - Stack: `H_carrier@J8 > F > S10 > G3_planet > S10 > tabs-loose`.
    - Check: planet axle travels with carrier and rolls between sun/ring.
 6. **Rotate carrier**
    - Hold ring fixed and rotate carrier.
@@ -427,7 +430,7 @@ Planetary final check:
 - Ring is fixed.
 - Sun rotates at `H8`.
 - Carrier rotates at `H8`.
-- Planet moves with the carrier near `H10`; it is not board-pinned.
+- Planet moves with the carrier near `J8`; it is not board-pinned.
 
 ## 5.6.6 Slider-crank build flow
 
@@ -447,35 +450,35 @@ paper fasteners
 Build sequence:
 
 1. **Pin crank axle**
-   - Coordinate: `I5(board)`.
-   - Stack: `B@I5 > F > tabs-behind-board`.
+   - Coordinate: `E9(board)`.
+   - Stack: `B@E9 > F > tabs-behind-board`.
    - Check: crank axle is fixed.
 2. **Add crank link**
-   - Coordinates: `I5(board)`, `G6(link_end_reference)`.
-   - Stack: `B@I5 > S10 > L2_crank > fastener-head`.
+   - Coordinates: `E9(board)`, `F7(link_end_reference)`.
+   - Stack: `B@E9 > S10 > L2_crank > fastener-head`.
    - Check: crank rotates without scraping.
 3. **Add connecting rod**
-   - Coordinates: `G6(link_joint_reference)`, `G12(slider_reference)`.
-   - Stack: `J_link@G6 > F > S10 > L6_rod > S10 > tabs-loose`.
+   - Coordinates: `F7(link_joint_reference)`, `L7(slider_reference)`.
+   - Stack: `J_link@F7 > F > S10 > L6_rod > S10 > tabs-loose`.
    - Check: rod joint is moving and not pinned to board.
 4. **Fix slider guide**
-   - Coordinates: `G11(board)`, `G12(board)`, `G13(board)`.
-   - Stack: `B@G11 > F > S10 > bracket3_fixed > tabs-behind-board`, repeat at all guide holes.
+   - Coordinates: `K7(board)`, `L7(board)`, `M7(board)`.
+   - Stack: `B@K7 > F > S10 > bracket3_fixed > tabs-behind-board`, repeat at all guide holes.
    - Check: guide is fixed; only slider block should move.
 5. **Add slider block**
-   - Coordinate: `G12(slider_reference)`.
-   - Stack: `E_link@G12 > F > S10 > bracket2_slider > S10 > tabs-loose`.
+   - Coordinate: `L7(slider_reference)`.
+   - Stack: `E_link@L7 > F > S10 > bracket2_slider > S10 > tabs-loose`.
    - Check: block travels along guide as crank turns.
 6. **Turn crank and check slide**
    - Rotate L2 crank slowly.
-   - Check: if it binds, loosen `G6` and `G12` moving joints.
+   - Check: if it binds, loosen `F7` and `L7` moving joints.
 
 Slider-crank final check:
 
-- `I5` fixed.
-- `G6` floating.
-- guide fixed at `G11/G12/G13`.
-- slider block at `G12` moving along guide.
+- `E9` fixed.
+- `F7` floating.
+- guide fixed at `K7/L7/M7`.
+- slider block at `L7` moving along guide.
 
 ## 5.7 Character attachment process
 
@@ -509,10 +512,10 @@ B@coord > S10 (repeated) > character-part > fastener-head
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | Mechanism will not move | Floating joint pinned to board | Check `coord_role`; replace board stack with link/gear/carrier stack. |
-| Four-bar looks distorted | `G6`/`G10` treated as fixed board pivots or canvas transform mismatch | Ensure only `I5/I9` are fixed; recompute from same key points used for display. |
+| Four-bar looks distorted | `F7`/`J7` treated as fixed board pivots or canvas transform mismatch | Ensure only `E9/I9` are fixed; recompute from same key points used for display. |
 | Gear-linkage link does not orbit | Link attached to gear axle instead of off-centre hole | Use `H_gear` stack on a real attachment hole. |
-| Planetary carrier locks | Planet axle pinned to board | Use `H_carrier` stack; remove board pin at `H10`. |
-| Slider block stuck | Guide/slider both fixed at `G12` | Fixed guide can use `G12(board)`, but slider block uses `G12(slider_reference)`. |
+| Planetary carrier locks | Planet axle pinned to board | Use `H_carrier` stack; remove board pin at `J8`. |
+| Slider block stuck | Guide/slider both fixed at `L7` | Fixed guide can use `L7(board)`, but slider block uses `L7(slider_reference)`. |
 | Part rubs board | Missing lower spacer | Add `S10` between board and moving part. |
 | Floating joint rubs another moving layer | Missing between-layer spacer or tabs too tight | Add the required `S10` between moving layers; loosen tabs. |
 | Gear mesh binds | Axle distance wrong or fasteners too tight | Verify centre distance and loosen fasteners. |

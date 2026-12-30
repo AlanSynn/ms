@@ -41,7 +41,7 @@ import {
   disposePartArtMaterial,
   updatePartArtMaterial,
 } from '../runtime/render/partArtMaterial';
-import { artworkSurfaceFrame, artworkSurfaceFrameKey, collectArtworkSurfaceState, mapArtworkSurfaceUvs, retainArtworkGroup } from '../runtime/render/artworkSurface';
+import { artworkSurfaceFrame, artworkSurfaceFrameKey, collectArtworkSurfaceState, mapArtworkSurfaceUvs, objectPieceSurface, retainArtworkGroup } from '../runtime/render/artworkSurface';
 import { disposePuppetObjectGraph, releasePuppetScene } from '../runtime/render/puppetSceneDisposal';
 import {
   cachedPuppetGeometry as cachedGeometry,
@@ -54,8 +54,8 @@ import { createPuppetBones, type PuppetBones } from '../runtime/render/puppetBon
 import { createPuppetPartMarks, type PuppetPartMarks } from '../runtime/render/puppetPartMarks';
 import { puppetProgramsReady, requestPuppetPrograms } from '../runtime/render/puppetPrograms';
 import { characterFabricationHoles } from '../utils/characterFabricationHoles';
-import { characterPinPlan, pinHoleMm } from '../utils/characterPinPlan';
-import { sceneObjectOutline } from '../utils/artworkTargets';
+import { characterPinPlan, pinHoleMm, type PinHole } from '../utils/characterPinPlan';
+import { heldObjects } from '../utils/objectOnMechanism';
 import { discOutline } from '../utils/shapeEditing';
 import {
   acquireSharedWebGLRenderer,
@@ -260,33 +260,29 @@ const shapeFromLocalOutline = (points: Point[]) => {
   return shape;
 };
 
-const sceneObjectShape = (object: SceneObject) => shapeFromLocalOutline(sceneObjectOutline(object));
+const sceneObjectArtOptions = (object: SceneObject, outline: Point[], holes: readonly PinHole[]) => ({
+  targetFrame: artworkSurfaceFrame(object, outline),
+  clip: { kind: 'contour' as const, points: outline, holes },
+  opacity: Math.max(0, Math.min(1, object.opacity)),
+});
 
-const sceneObjectArtOptions = (object: SceneObject) => {
-  const outline = sceneObjectOutline(object);
-  return {
-    targetFrame: artworkSurfaceFrame(object, outline),
-    clip: { kind: 'contour' as const, points: outline },
-    opacity: Math.max(0, Math.min(1, object.opacity)),
-  };
-};
-const createSceneObjectArtMaterial = (object: SceneObject, onLoaded: () => void) =>
-  createPartArtMaterial(object, onLoaded, sceneObjectArtOptions(object));
-
-const sceneObjectGeometryKey = (object: SceneObject) => [object.shape, object.bounds.width, object.bounds.height,
-  object.contourPoints?.map(point => `${point.x},${point.y}`).join(';') ?? '',
-  artworkSurfaceFrameKey(artworkSurfaceFrame(object, sceneObjectOutline(object))),
+const sceneObjectGeometryKey = (object: SceneObject, outline: Point[], holes: readonly PinHole[]) => [object.shape, object.bounds.width, object.bounds.height,
+  outline.map(point => `${point.x},${point.y}`).join(';'),
+  holesKey(holes),
+  artworkSurfaceFrameKey(artworkSurfaceFrame(object, outline)),
   Boolean(object.textureUrl || object.artwork),
 ].join(':');
+const holesKey = (holes: readonly PinHole[]) => holes.map(({ center, radius }) => [center.x, center.y, radius].map(geometryKeyNumber).join(',')).join(';');
 
-const createSceneObjectVisual = (object: SceneObject, materials: PuppetMaterialKit, selected: boolean, onLoaded: () => void) => {
+const createSceneObjectVisual = (object: SceneObject, outline: Point[], holes: readonly PinHole[], materials: PuppetMaterialKit, onLoaded: () => void) => {
   const group = new THREE.Group();
   group.name = `scene-object-${object.id}`;
-  group.userData.geometryKey = sceneObjectGeometryKey(object);
-  const shape = sceneObjectShape(object);
-  const fill = createSceneObjectMaterial(selected ? '#8aace4' : object.fillColor, object.opacity);
-  const contourKey = object.contourPoints?.map(point => `${geometryKeyNumber(point.x)}:${geometryKeyNumber(point.y)}`).join(';') ?? '';
-  const key = `scene-object:${object.shape}:${geometryKeyNumber(object.bounds.width)}:${geometryKeyNumber(object.bounds.height)}:${contourKey}`;
+  group.userData.geometryKey = sceneObjectGeometryKey(object, outline, holes);
+  const shape = shapeFromLocalOutline(outline);
+  holes.forEach(({ center, radius }) => shape.holes.push(holePath(center.x / VIEW_SCALE, center.y / VIEW_SCALE, radius / VIEW_SCALE)));
+  const fill = createSceneObjectMaterial(object.fillColor, object.opacity);
+  const contourKey = outline.map(point => `${geometryKeyNumber(point.x)}:${geometryKeyNumber(point.y)}`).join(';');
+  const key = `scene-object:${contourKey}:${holesKey(holes)}`;
   group.add(createExtrudedMesh(shape, fill, materials.edge, 0.12, key));
   group.userData.sceneObjectId = object.id;
   group.traverse(child => {
@@ -294,9 +290,9 @@ const createSceneObjectVisual = (object: SceneObject, materials: PuppetMaterialK
   });
   if (object.textureUrl || object.artwork) {
     const artGeometry = new THREE.ShapeGeometry(shape);
-    mapArtworkSurfaceUvs(artGeometry, artworkSurfaceFrame(object, sceneObjectOutline(object)),
+    mapArtworkSurfaceUvs(artGeometry, artworkSurfaceFrame(object, outline),
       (x, y) => ({ x: x * VIEW_SCALE, y: y * VIEW_SCALE }));
-    const art = new THREE.Mesh(artGeometry, createSceneObjectArtMaterial(object, onLoaded));
+    const art = new THREE.Mesh(artGeometry, createPartArtMaterial(object, onLoaded, sceneObjectArtOptions(object, outline, holes)));
     art.name = `scene-object-art-${object.id}`;
     art.position.set(0, 0, 0.15);
     art.userData.sceneObjectId = object.id;
@@ -316,8 +312,6 @@ const createSceneObjectVisual = (object: SceneObject, materials: PuppetMaterialK
     snout.position.set(Math.max(0.18, object.bounds.width / VIEW_SCALE / 2 - 0.18), 0.03, 0.09);
     group.add(snout);
   }
-  group.name = `scene-object-${object.id}`;
-  group.renderOrder = 30 + object.zIndex;
   return group;
 };
 
@@ -504,6 +498,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   // A new plan only when the character, or what moves it, has changed.
   const pinPlan = project && characterPinPlan(project);
   const physicalHolesByPart = useMemo(() => project ? characterFabricationHoles(project) : new Map(), [pinPlan]);
+  const objectHoles = useMemo(() => project && heldObjects(project), [project?.mechanisms, project?.paths, project?.sceneObjects, project?.settings.physicalKit]);
   /** The parts lie on the sheet in the order of the build, so a limb that a mechanism moves is behind the body. */
   const partDepths = useMemo(() => {
     const levels = [...pinPlan?.levels ?? []];
@@ -1178,9 +1173,10 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     object.locked ? 'locked' : 'free',
     object.visible ? '1' : '0',
     object.bounds.width.toFixed(2),
-    object.bounds.height.toFixed(2)
+    object.bounds.height.toFixed(2),
+    holesKey(objectHoles?.get(object.id)?.holes ?? [])
   ].join(':');
-  }).join('|'), [sceneObjects, project?.sceneObjects]);
+  }).join('|'), [sceneObjects, project?.sceneObjects, objectHoles]);
   useEffect(() => {
     const roots = rootsRef.current;
     const materials = materialsRef.current;
@@ -1194,29 +1190,28 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       sceneObjectRefs.current.delete(id);
     });
     sceneObjects.forEach(animatedObject => {
-      const object = project?.sceneObjects[animatedObject.id] ?? animatedObject;
+      const holes = objectHoles?.get(animatedObject.id)?.holes ?? [];
+      const { outline, owner: object } = objectPieceSurface(project?.sceneObjects[animatedObject.id] ?? animatedObject, holes);
       const onLoaded = () => {
           render();
           initialSceneSettlementCheckRef.current?.check();
       };
       let group = retainArtworkGroup(roots.objectsLayer, `scene-object-${object.id}`,
-        sceneObjectGeometryKey(object), disposePuppetObjectGraph);
-      if (!group) group = createSceneObjectVisual(
-        object, materials, object.id === project?.selectedSceneObjectId, onLoaded,
-      );
+        sceneObjectGeometryKey(object, outline, holes), disposePuppetObjectGraph);
+      if (!group) group = createSceneObjectVisual(object, outline, holes, materials, onLoaded);
       else {
         const fill = (group.children[0] as THREE.Mesh).material as THREE.MeshLambertMaterial;
-        fill.color.set(object.id === project?.selectedSceneObjectId ? '#8aace4' : object.fillColor);
+        fill.color.set(object.fillColor);
         fill.opacity = Math.max(0, Math.min(1, object.opacity));
         const art = group.getObjectByName(`scene-object-art-${object.id}`) as THREE.Mesh | undefined;
-        if (art) updatePartArtMaterial(art.material as THREE.MeshBasicMaterial, object, onLoaded, sceneObjectArtOptions(object));
+        if (art) updatePartArtMaterial(art.material as THREE.MeshBasicMaterial, object, onLoaded, sceneObjectArtOptions(object, outline, holes));
       }
       roots.objectsLayer.add(group);
       sceneObjectRefs.current.set(object.id, group);
     });
     render();
     initialSceneSettlementCheckRef.current?.check();
-  }, [project?.selectedSceneObjectId, rendererStatus, sceneObjectSignature]);
+  }, [rendererStatus, sceneObjectSignature]);
 
   useEffect(() => {
     if (rendererStatus !== 'webgl') return;
@@ -1227,7 +1222,6 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       group.position.set(object.transform.x / VIEW_SCALE, object.transform.y / VIEW_SCALE, object.zIndex * 0.035 + 0.12);
       group.rotation.z = (object.transform.rotation * Math.PI) / 180;
       group.scale.set(object.transform.scale, object.transform.scale, 1);
-      group.renderOrder = 30 + object.zIndex;
     });
     render();
   }, [rendererStatus, sceneObjects]);
@@ -1433,7 +1427,6 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
         group.position.set(object.transform.x / VIEW_SCALE, object.transform.y / VIEW_SCALE, object.zIndex * 0.035 + 0.12);
         group.rotation.z = (object.transform.rotation * Math.PI) / 180;
         group.scale.set(object.transform.scale, object.transform.scale, 1);
-        group.renderOrder = 30 + object.zIndex;
       });
 
       const previewSkeleton = preview?.skeleton ?? activeSkeleton;

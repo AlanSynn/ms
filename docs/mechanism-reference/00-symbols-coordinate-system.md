@@ -9,8 +9,8 @@
 | `h` | hole diameter | `4.0 mm` |
 | `r_h` | hole radius | `2.0 mm` |
 | `B` | pegboard | 15 rows × 15 columns |
-| `R` | board row label | `A..O` |
-| `C` | board column label | `1..15` |
+| `C` | board column label, from the left | `A..O` |
+| `R` | board row label, from the top | `1..15` |
 | `O_B` | board origin in app-centred coordinates | `H8` |
 | `S10` | canonical spacer | `spacers:s10`, OD `10.0 mm`, ID `4.0 mm` |
 | `F` | paper fastener | `paper-fastener`, max length label `2in` |
@@ -54,9 +54,9 @@ Supported pitch choices from the current app are:
 A board coordinate is the string:
 
 ```ebnf
-BoardCoord ::= Row Column
-Row        ::= "A" | "B" | ... | "O"
-Column     ::= "1" | "2" | ... | "15"
+BoardCoord ::= Column Row
+Column     ::= "A" | "B" | ... | "O"
+Row        ::= "1" | "2" | ... | "15"
 ```
 
 Examples: `A1`, `H8`, `O15`.
@@ -68,8 +68,8 @@ The fabrication/manual frame uses top-left board coordinates:
 ```text
 A1  = (0, 0) cells
 O15 = (14, 14) cells
-x_cell_top_left = C - 1
-y_cell_top_left = index(R)    # A=0, B=1, ..., O=14
+x_cell_top_left = index(C)    # A=0, B=1, ..., O=14
+y_cell_top_left = R - 1
 x_mm_top_left = x_cell_top_left × p
 y_mm_top_left = y_cell_top_left × p
 ```
@@ -80,8 +80,8 @@ The app/scene frame should use `H8` as board centre:
 
 ```text
 H8 = (0, 0) cells
-x_cell_center = C - 8
-y_cell_center = index(R) - 7
+x_cell_center = index(C) - 7
+y_cell_center = R - 8
 x_mm_center = x_cell_center × p
 y_mm_center = y_cell_center × p
 ```
@@ -91,10 +91,10 @@ Examples with `p=20 mm`:
 | Coord | Top-left cells | Centre cells | Centre mm |
 |---|---:|---:|---:|
 | `H8` | `(7, 7)` | `(0, 0)` | `(0, 0)` |
-| `H6` | `(5, 7)` | `(-2, 0)` | `(-40, 0)` |
-| `I5` | `(4, 8)` | `(-3, 1)` | `(-60, 20)` |
-| `G10` | `(9, 6)` | `(2, -1)` | `(40, -20)` |
-| `D8` | `(7, 3)` | `(0, -4)` | `(0, -80)` |
+| `F8` | `(5, 7)` | `(-2, 0)` | `(-40, 0)` |
+| `E9` | `(4, 8)` | `(-3, 1)` | `(-60, 20)` |
+| `J7` | `(9, 6)` | `(2, -1)` | `(40, -20)` |
+| `H4` | `(7, 3)` | `(0, -4)` | `(0, -80)` |
 
 ## 0.4 Part identifiers
 
@@ -163,19 +163,19 @@ A coordinate role controls whether a coordinate is a fixed board pivot or just a
 | `carrier_reference` | no | Approximate board location of a planet axle riding on a carrier. |
 | `slider_reference` | no | Approximate board location of a slider block/end joint. |
 
-Portable rebuild warning: Never infer fixedness from a coordinate string alone. `G10` can be a floating four-bar joint in one step and a board reference in another context. The role decides.
+Portable rebuild warning: Never infer fixedness from a coordinate string alone. `J7` can be a floating four-bar joint in one step and a board reference in another context. The role decides.
 
 ## 0.7 Stack notation used in this reference
 
 Stack notation lists bottom-to-top layers with `>`:
 
 ```text
-B@I5 > F > S10 > L2 > S10 > tabs-loose
+B@E9 > F > S10 > L2 > S10 > tabs-loose
 ```
 
 Meaning:
 
-1. board hole `I5`,
+1. board hole `E9`,
 2. paper fastener,
 3. lower S10 spacer,
 4. moving linkage L2,

@@ -155,7 +155,7 @@ saysInOrder(lesson, [
 ]);
 const unpowered = { ...lesson, mechanisms: [] };
 assert.deepEqual(stepsOf(unpowered).map(({ instruction }) => instruction),
-    ['Lay out character parts.', 'Join the parts with 13 fasteners.', `Pin Torso to the board at ${holesOf(unpowered)}.`, 'Scrub once.']);
+    ['Lay out character parts.', 'Join the parts with 13 fasteners.', `Pin Torso to the board at ${holesOf(unpowered)}.`, 'Move each joint by hand. It should turn freely.']);
 const walking = createLessonProject('walking-leg');
 const armAndLeg = { ...lesson, paths: { ...lesson.paths, ...walking.paths }, mechanisms: [...lesson.mechanisms, ...walking.mechanisms] };
 saysInOrder(armAndLeg, [

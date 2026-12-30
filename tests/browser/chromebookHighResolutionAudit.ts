@@ -169,10 +169,6 @@ export const HIGH_RESOLUTION_NATIVE_PROMOTION_AUDIT_MS =
 
 export type HighResolutionSurface = "path" | "foundry";
 
-export const playbackControlTestIdForSurface = (
-  surface: HighResolutionSurface,
-) => surface === "path" ? "player" : "foundry-toolbar";
-
 export type HighResolutionDprSample = {
   globalGlIndex: number;
   atMs: number;
