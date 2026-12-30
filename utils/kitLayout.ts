@@ -22,7 +22,7 @@ export type KitLayoutV1 = {
     beam?: { name: string; startMm: Point; endMm: Point; widthMm: number; lengthMm: number; holes: KitLayoutHoleV1[] };
     gears: Array<{ id: string; label: string; xMm: number; yMm: number; pitchRadiusMm: number; printed: boolean }>;
     /** Where the mechanism pins to the ground: on a beam they are its used holes, on a board its board holes. */
-    pivots: Array<{ id: string; label: string; xMm: number; yMm: number }>;
+    pivots: Array<{ id: string; xMm: number; yMm: number }>;
     /** Where a part of the character is fixed: with a pin, or, where no hole takes one, at a mark. */
     characterPins: Array<{ id: string; partName: string; pinned: boolean; xMm: number; yMm: number; groundHole?: number }>;
     paths: Array<{ id: string; label: string; closed: boolean; pointsMm: Point[] }>;
@@ -79,7 +79,7 @@ export const kitLayoutForPlan = (plan: BuildPlanV1): KitLayoutV1 | undefined => 
     const gears = build.gears.map(gear => ({ id: gear.id, label: gear.label, ...markOnSheet(gear), pitchRadiusMm: gear.pitchRadiusMm, printed: gear.printed }));
     const pivots = build.joints
         .filter(joint => joint.role === 'ground')
-        .map(joint => ({ id: joint.id, label: joint.label, ...markOnSheet(joint) }));
+        .map(joint => ({ id: joint.id, ...markOnSheet(joint) }));
     const characterPins = build.characterPins.map(pin => ({
         id: pin.id, partName: pin.partName, ...markOnSheet(pin), groundHole: pin.groundHole,
         pinned: pin.groundHole !== undefined || pin.boardHole !== undefined

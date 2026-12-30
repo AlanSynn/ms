@@ -8,7 +8,7 @@ import type {
 import { sceneToBoardRaw, SCENE_PX_PER_MM } from './coordinates';
 import { linkHoleCount } from './fabricationStackModel';
 import { mechanismBuildBlockers } from './fabricationValidation';
-import { kitCheckForProjectMechanism } from './kitDesignCheck';
+import { kitCheckForMechanism } from './kitDesignCheck';
 import { linkWidthMm } from './kitStrips';
 import { generateMechanismPointTraces } from './kinematics';
 import { mechanismWithPartAt, replacePrimaryMechanismOutputBinding } from './mechanismBindings';
@@ -155,10 +155,8 @@ export const rejectedFourBarPathFit = (
 };
 
 /** Whether the project's kit has a strip for each link, a beam for the ground and pins long enough for the parts on them. */
-const kitCanBuild = (project: ProjectState, mechanism: MechanismConfig) => {
-  const { buildKit } = project.settings.physicalKit;
-  return !buildKit || kitCheckForProjectMechanism(project, mechanism, buildKit).blockers.length === 0;
-};
+const kitCanBuild = ({ settings: { physicalKit } }: ProjectState, mechanism: MechanismConfig) =>
+  !physicalKit.buildKit || kitCheckForMechanism(mechanism, physicalKit).blockers.length === 0;
 
 /** How many holes the link for a distance has to spare, and how wide links are, in spaces: the kit's strips or printed links. */
 const linkShape = (kit: PhysicalKitSettings) => ({

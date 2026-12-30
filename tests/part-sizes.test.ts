@@ -26,6 +26,7 @@ import { createMechanismFitContext, fitMechanismSimulationWithContext, type Mech
 import { mechanismForSpacing } from '../utils/mechanismReference';
 import { ALL_MECHANISM_TYPES } from '../utils/mechanismTemplates';
 import { createDefaultMechanism, createLessonProject, createSampleProject, loadProjectSnapshot, serializeProject } from '../utils/project';
+import { ACTION_COLORS } from '../utils/sceneColors';
 import { num, PDF_POINTS_PER_MM } from '../utils/simplePdf';
 
 // A mechanism has the same parts wherever it is shown: `mechanismParts` lists them, and this test holds every view, drawing,
@@ -250,12 +251,14 @@ const CASES: Record<string, MechanismConfig> = {
   'gear crank moving at a gear': moving(gearCrank, 'B', 'R'),
   ...Object.fromEntries(ALL_MECHANISM_TYPES.filter((type) => !['4bar', 'gear', 'gear_linkage'].includes(type)).map((type) => [type, moving(createDefaultMechanism(type, 'm'), 'C')])),
 };
+const notBuilt: string[] = [];
 for (const [kitName, change] of Object.entries(KITS)) for (const [name, made] of Object.entries(CASES)) {
   const kit = { ...defaultPhysicalKit(), ...change };
   const mechanism = mechanismForSpacing(made, kit.gridPitchMm);
   const what = `${name}, ${kitName}`;
   const parts = mechanismParts(mechanism, kit);
-  const { requiredParts, assemblySteps } = createFabricationRecipe({ ...sample, mechanisms: [mechanism], settings: { ...sample.settings, physicalKit: kit } }, mechanism);
+  const project = { ...sample, mechanisms: [mechanism], settings: { ...sample.settings, physicalKit: kit } };
+  const { requiredParts, assemblySteps } = createFabricationRecipe(project, mechanism);
   const listed = counted(requiredParts.map(({ name: part, quantity }) => [part, quantity]));
   assert.deepEqual(listed, counted(parts.flatMap((part) => [part.name, ...(part.extras ?? [])]).map((part) => [part, 1])), `${what}: the recipe lists every part`);
   assert.equal(new Set(requiredParts.map(({ name: part }) => part)).size, requiredParts.length, `${what}: one line for one name`);
@@ -270,7 +273,31 @@ for (const [kitName, change] of Object.entries(KITS)) for (const [name, made] of
 
   const stack = [...renderToStaticMarkup(createElement(MechanismStack, { mechanism, physicalKit: kit })).matchAll(/<dt>([^<]*)<\/dt><dd>([^<]*)<\/dd>/g)];
   assert.deepEqual(counted(stack.map(([, label, part]) => [part, label.endsWith('×') ? parseInt(label, 10) : 1])), listed, `${what}: Foundry's Stack has what the list has`);
+
+  // The build of a kit: the same parts beside the ground beam and its stand. One step adds each of them, in the color of an action.
+  if (!kit.buildKit) continue;
+  const plan = createBuildPlanV1({ ...project, parts: {} });
+  const { blockers, ground, parts: gathered, printed, steps } = plan.kitBuild!;
+  if (blockers.length) { notBuilt.push(`${what}: ${blockers.join()}`); continue; }
+  assert.deepEqual(
+    counted([...gathered, ...printed].map(({ name: part, quantity }) => [part, quantity])),
+    counted([...Object.entries(listed), ...(ground?.kind === 'beam' ? [[ground.name, 1] as const] : []), ...(kit.buildKit.stand ?? []).map(({ name: part, quantity }) => [part, quantity] as const)]),
+    `${what}: the kit's list has what the list has`,
+  );
+  assert.deepEqual(steps.flatMap(({ partIds = [] }) => partIds).sort(), parts.map(({ id }) => id).sort(), `${what}: each part is added in one step of the kit`);
+  for (const { label, partIds = [], partNames } of steps) {
+    const names = partIds.flatMap((id) => { const part = parts.find((one) => one.id === id)!; return [part.name, ...(part.extras ?? [])]; });
+    assert.deepEqual(partNames.slice(0, names.length), names, `${what}: ${label} names what it adds`);
+    const view = renderToStaticMarkup(createElement(KitLayoutView, { plan, project, activePartIds: partIds }));
+    const colors = Object.fromEntries([...view.matchAll(/data-part="([^"]*)" [^>]*><path [^>]*fill="([^"]*)"/g)].map(([, id, color]) => [id, color]));
+    assert.deepEqual(colors, Object.fromEntries(parts.map(({ id, kind }) => [id, partIds.includes(id) ? ACTION_COLORS.base : PART_COLORS[kind]])), `${what}: ${label} shows what it adds`);
+  }
 }
+assert.deepEqual(
+  notBuilt,
+  Object.keys(CASES).filter((name) => CASES[name].type === '4bar').map((name) => `${name}, DazzLinks: Fix: input and output strips must not touch`),
+  'the kits build everything but these',
+);
 
 // A pin holds everything on its hole, also what the mechanism moves. The character's joints need fasteners too.
 const lines = (mechanism: MechanismConfig) => partLines(mechanismParts(mechanism, defaultPhysicalKit())).map(({ name, quantity }) => `${quantity} ${name}`).slice(-2);

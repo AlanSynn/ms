@@ -94,6 +94,7 @@ const drawingForPlan = (plan: BuildPlanV1) => {
 export const KitLayoutView = ({
   plan,
   project,
+  activePartIds = [],
   highlightHoles = [],
   testId = "kit-layout",
   playbackClock,
@@ -101,6 +102,7 @@ export const KitLayoutView = ({
 }: {
   plan: BuildPlanV1;
   project: ProjectState;
+  activePartIds?: readonly string[];
   highlightHoles?: readonly number[];
   testId?: string;
   playbackClock?: PlaybackClock;
@@ -216,7 +218,13 @@ export const KitLayoutView = ({
       <g opacity={PIECE_OPACITY} transform={`scale(${scale})`}>
         <BlueprintPieces buildPlan={plan} project={project} holeDiameterMm={layout.holeDiameterMm / scale} />
       </g>
-      {drawn && <MechanismDrawing {...drawn} testId={`${testId}-mechanism`} />}
+      {drawn && (
+        <MechanismDrawing
+          {...drawn}
+          colorOf={({ id, kind }) => (activePartIds.includes(id) ? ACTION_COLORS.base : PART_COLORS[kind])}
+          testId={`${testId}-mechanism`}
+        />
+      )}
       {layout.paths.map((path) => {
         const points = path.pointsMm.map((point) => `${point.x},${point.y}`).join(" ");
         const Shape = path.closed ? "polygon" : "polyline";

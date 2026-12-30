@@ -9,13 +9,12 @@ import { mechanismOutputBindings, mechanismWithOutputBindings, resolvedMechanism
 import { offBoardFixedAssemblyCoordinatesForMechanism } from './boardHoleConstraints';
 import { closePhysicalValue, closeToFabricationLinkage, physicalTolerance, sampleFeasibleRange, stripsTouchFix } from './fabricationReadiness';
 import { characterFabricationOutlineIssues, cuttableObjectHasOutline } from './fabricationOutlineIssues';
-import type { KitDefinition } from './kitDefinition';
 
 /**
- * A kit build's check of one mechanism (kitDesignCheck.kitCheckForProjectMechanism). It is passed
+ * A kit build's check of one mechanism (kitDesignCheck.kitCheckForMechanism). It is passed
  * in, not imported, so the startup bundle can hold these rules and load the kit check on demand.
  */
-export type KitMechanismCheck = (project: ProjectState, mechanism: MechanismConfig, kit: KitDefinition) => { blockers: string[] };
+export type KitMechanismCheck = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings) => { blockers: string[] };
 
 export const kitOneMechanismFix = 'Fix: build one mechanism at a time';
 /** A kit project's blocker until its kit check has loaded; it never stands in for the check. */
@@ -115,8 +114,8 @@ export type MechanismBoardPlacementIssue = {
 const BOARD_GRID_EPSILON_PX = 0.01;
 
 /** Where the board holds a mechanism as it moves on the screen: both ground pivots of a four-bar, or each gear. */
-const fixedPins = (mechanism: MechanismConfig): Point[] => {
-    const anchor = { x: mechanism.anchorX!, y: mechanism.anchorY! };
+export const fixedPins = (mechanism: MechanismConfig): Point[] => {
+    const anchor = { x: mechanism.anchorX ?? 0, y: mechanism.anchorY ?? 0 };
     if (mechanism.type === '4bar') {
         const angle = (mechanism.groundAngle ?? 0) * Math.PI / 180;
         return [anchor, { x: anchor.x + mechanism.groundLength * Math.cos(angle), y: anchor.y + mechanism.groundLength * Math.sin(angle) }];
@@ -242,7 +241,7 @@ const checkFabricationRules = (project: ProjectState, kitCheck: KitMechanismChec
         const gearFix = gearOutputFix(m, project.settings.physicalKit);
         if (gearFix) add('error', `${m.id}: ${gearFix}`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: gearFix === NOTHING_FITS ? 'Choose mechanism' : 'Change gears' });
         if (buildKit && kitCheck) {
-            kitCheck(project, m, buildKit)
+            kitCheck(m, project.settings.physicalKit)
                 .blockers.forEach(blocker => add('error', `${m.id}: ${blocker}`, { mechanismId: m.id, recoveryStage: 'design', recoveryAction: blocker === stripsTouchFix ? 'Fit motion' : 'Review item' }));
         }
         outputBindings.forEach(binding => {

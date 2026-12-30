@@ -65,10 +65,10 @@ cannot disagree:
 | a mechanism | see below |
 
 **A mechanism** starts with its name in `MechanismType` in `types.ts`. The compiler then points to the tables that need
-it: words, recipe, outputs, classroom examples and the count of its parts. It does not find the rest. About 28 more files
-for motion, sizes, physics and drawing branch on the type by hand, and `rg -l gear_linkage` lists them. Students see it
-once it is in `ENABLED_MECHANISM_TYPES` in `utils/mechanismTemplates.ts`; a type that is not there still opens in old
-projects.
+it: words, recipe, outputs and classroom examples. It does not find the rest: its parts, which are `rowsOf` in
+`utils/mechanismParts.ts`, and about 15 more files for motion, sizes, steps and physics that branch on the type by hand.
+`rg -l gear_linkage` lists them. Students see it once it is in `ENABLED_MECHANISM_TYPES` in `utils/mechanismTemplates.ts`;
+a type that is not there still opens in old projects.
 
 ## Keeping it easy to change
 

@@ -2,6 +2,7 @@ import type {
   BodyPartLayer,
   MechanismConfig,
   MechanismType,
+  PhysicalKitSettings,
   Point,
   ProjectMotionPath,
   ProjectState,
@@ -11,8 +12,8 @@ import { fabricationGearHoleDistancesMm, fabricationGearSpecs } from "./fabricat
 import { sampleFeasibleRange, stripsTouchFix } from "./fabricationReadiness";
 import { mechanismBoardPlacementErrors, mechanismBuildBlockers } from "./fabricationValidation";
 import { fitFourBarKitMechanismToPath, rejectedFourBarPathFit } from "./fourBarPathFit";
-import type { KitDefinition, KitSupport } from "./kitDefinition";
-import { kitCheckForProjectMechanism, kitOneMechanismFix, kitTypeBlocker } from "./kitDesignCheck";
+import type { KitSupport } from "./kitDefinition";
+import { kitCheckForMechanism, kitOneMechanismFix, kitTypeBlocker } from "./kitDesignCheck";
 import { gearTrainPitchRadii } from "./kinematics";
 import { mechanismOutputBindings, replacePrimaryMechanismOutputBinding } from "./mechanismBindings";
 import { fabricationPitchMmForMechanism, mechanismForSpacing, normalizeGearMeshMechanism, normalizeMechanismToReference } from "./mechanismReference";
@@ -191,8 +192,8 @@ export const buildMechanismRecommendations = (
 ): MechanismRecommendation[] => buildMechanismRecommendationSet(project, selectedPart, selectedPath).recommendations;
 
 /** What a kit lacks for a mechanism. The recommendations show no strips, so where they would touch, the kit has no parts for it. */
-const kitLacksFor = (project: ProjectState, mechanism: MechanismConfig, buildKit: KitDefinition) => {
-  const [fix] = kitCheckForProjectMechanism(project, mechanism, buildKit).blockers;
+const kitLacksFor = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings) => {
+  const [fix] = kitCheckForMechanism(mechanism, physicalKit).blockers;
   return fix === stripsTouchFix ? NOTHING_FITS : fix;
 };
 
@@ -200,11 +201,11 @@ const kitLacksFor = (project: ProjectState, mechanism: MechanismConfig, buildKit
  * What a kit lacks for a four-bar that follows the path: the path fitted without the kit, and what that four-bar needs from
  * the kit (`Fix: ground needs a 9-hole strip`). Undefined when no four-bar follows the path even without the kit.
  */
-const missingForFourBar = (project: ProjectState, mechanism: MechanismConfig, path: ProjectMotionPath, buildKit: KitDefinition) => {
+const missingForFourBar = (project: ProjectState, mechanism: MechanismConfig, path: ProjectMotionPath) => {
   const { buildKit: _kit, ...physicalKit } = project.settings.physicalKit;
   const fitted = fitMechanismToTargetPath({ ...project, settings: { ...project.settings, physicalKit } }, mechanism, path.id);
   return fitted.fabricationMetadata?.pathFit?.status === "fit"
-    ? kitLacksFor(project, fitted, buildKit)
+    ? kitLacksFor(fitted, project.settings.physicalKit)
     : undefined;
 };
 
@@ -247,15 +248,15 @@ export const buildMechanismRecommendationSet = (
     };
     const mechanism = fitMechanismToTargetPath(project, start, selectedPath.id);
     const offPath = offPathNote(mechanism.generatedPath, selectedPath, kit);
-    const kitLacks = buildKit && kitLacksFor(project, mechanism, buildKit);
+    const kitLacks = buildKit && kitLacksFor(mechanism, kit);
     if (kitLacks) missing.push(kitLacks);
     else if (buildKit && type === "4bar" && offPath) {
-      const lacksForThisPath = missingForFourBar(project, start, selectedPath, buildKit);
+      const lacksForThisPath = missingForFourBar(project, start, selectedPath);
       if (lacksForThisPath) missing.push(lacksForThisPath);
     }
     if (type === "4bar" ? !isBuildableFit(mechanism.fabricationMetadata?.pathFit) : offPath || mechanismBuildBlockers(project, mechanism).length)
       return [];
-    const support = buildKit && kitCheckForProjectMechanism(project, mechanism, buildKit).support;
+    const support = buildKit && kitCheckForMechanism(mechanism, kit).support;
     const worstMm = distanceFromPath(mechanism.generatedPath!, selectedPath).maxError / SCENE_PX_PER_MM;
     return [{
       type,

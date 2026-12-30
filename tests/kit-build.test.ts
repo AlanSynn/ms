@@ -76,8 +76,8 @@ for (const lesson of ['waving-arm', 'walking-leg'] as const) {
     assert.deepEqual(partsOf(dazzlinks), fourBarDazzlinks(lesson), `${lesson}: DazzLinks parts list`);
     assert.deepEqual(dazzlinks.ground?.kind === 'beam' && dazzlinks.ground.usedHoles, [2, 10]);
     assert.deepEqual(dazzlinks.strips.map(strip => [strip.id, strip.holes, strip.spareHoles]), lesson === 'waving-arm'
-        ? [['input', 5, 2], ['coupler', 11, 2], ['output', 5, 0]]
-        : [['input', 5, 2], ['coupler', 5, 0], ['output', 11, 2]], `${lesson}: DazzLinks strips and spare holes`);
+        ? [['input', 5, 2], ['output', 5, 0], ['coupler', 11, 2]]
+        : [['input', 5, 2], ['output', 11, 2], ['coupler', 5, 0]], `${lesson}: DazzLinks strips and spare holes`);
 
     // The layout is the design scaled by exactly s.
     for (const build of [lego, dazzlinks]) {
@@ -118,7 +118,7 @@ assert(beamPair, 'two printed torso holes are three LEGO holes apart, like beam 
 beamPair.forEach(hole => assert(edgeDistance(hole, printedTorso.outlineMm) >= LEGO_TECHNIC.joint.widthMm / 2 + KIT_PIN_MATERIAL_MM - 1e-6, 'card around each beam hole'));
 // Steps are written for each kit mechanism type by name: a type without its own steps throws instead of getting a
 // gear crank's (and a new type fails to compile first).
-assert.throws(() => kitBuildSteps(waving, 'piston' as KitMechanismType, [], { hasPath: true }), /Unhandled kit mechanism type: piston/);
+assert.throws(() => kitBuildSteps(waving, 'piston' as KitMechanismType, [], { parts: [], hasPath: true }), /Unhandled kit mechanism type: piston/);
 const walking = kitBuildForPlan(createBuildPlanV1(createLessonProject('walking-leg')), LEGO_TECHNIC);
 assert(walking.characterPins.every(pin => pin.groundHole === undefined), 'a torso beside the ground beam is fixed at its layout marks');
 assert(walking.steps.some(step => step.instruction === 'Fix Torso in place at its marks on the layout sheet.'));
@@ -166,10 +166,9 @@ assert.deepEqual(crankLego.strips.map(strip => strip.holes), [5, 5]);
 close(crankLego.joints.find(joint => joint.id === 'R')!.xMm, point(crankPlan, 'OUT').xMm * 0.4, 'shared joint x');
 const crankDazzlinks = kitBuildForPlan(crankPlan, DAZZLINKS);
 assert.equal(crankDazzlinks.support, 'hybrid');
-assert(crankDazzlinks.printed.every(part => part.crankHoleRadiusMm === 25.4), 'printed crank gears carry a pin hole one hole from the axle');
 for (const part of crankDazzlinks.printed) {
     const shape = kitPrintedGearShape(part);
-    assert(shape.pinHolesMm.some(hole => Math.abs(Math.hypot(hole.x, hole.y) - part.crankHoleRadiusMm!) < 1e-6), `the printed ${part.teeth}-tooth gear has its crank hole`);
+    assert(shape.pinHolesMm.some(hole => Math.abs(Math.hypot(hole.x, hole.y) - 25.4) < 1e-6), `the printed ${part.teeth}-tooth gear has its crank hole one hole from the axle`);
 }
 
 // The output gear of a gear train holds the character in one of its holes: on a crank beam with LEGO, which has a hole every
@@ -195,8 +194,8 @@ assert.deepEqual(kitBuildForPlan(spinPlan, legoPrinting).blockers,
 assert.deepEqual(kitBuildForPlan(crankPlan, legoPrinting).blockers, ['Fix: no crank hole in a printed 24-tooth gear']);
 assert.deepEqual(kitBuildForPlan(crankPlan, legoPrinting).steps, [], 'a gear crank without its crank hole has no steps');
 // A target on a crank pin is put "on the drive crank pin", never "pin pin".
-assert.deepEqual(kitBuildSteps(crankLego, 'gear_linkage', [{ portId: 'B', name: 'Right hand' }], { hasPath: true })
-    .filter(step => step.label.startsWith('Attach')).map(step => step.instruction), ['Put Right hand on the drive crank pin.']);
+const atDriveGear = { ...gearCrank, outputs: [{ id: 'hand', portId: 'B', enabled: true, pathId: gearCrank.targetPathId! }] };
+assert.equal(attachStep(kitBuildForPlan(createBuildPlanV1({ ...bare, mechanisms: [atDriveGear] }), LEGO_TECHNIC))?.instruction, 'Put Right hand on the drive crank pin.');
 // Every part on the parts list is named in the steps as often as the list counts it (Gather parts aside), so a class
 // that follows the steps uses the whole list: the fixed part's pins, both crank beams and links, a keeper on each side
 // of a gear, and a stand whose beams share a strip's name (DazzLinks).
@@ -312,7 +311,7 @@ assert.equal(kitTypeBlocker({ ...LEGO_TECHNIC, holes: undefined } as unknown as 
 // and origin it must be the design board's size.
 const board24: KitDefinition = { ...LEGO_TECHNIC, id: 'lego-board', name: 'LEGO on a board', board: { cols: 24, rows: 24, pitchMm: 8 } };
 assert.deepEqual(kitBuildForPlan(createBuildPlanV1(lessonWave), board24).blockers, ['Fix: the board must be 15 × 15 holes']);
-assert.deepEqual(kitCheckForMechanism(lessonWave.mechanisms[0], board24).blockers, ['Fix: the board must be 15 × 15 holes']);
+assert.deepEqual(kitCheckForMechanism(lessonWave.mechanisms[0], { ...lessonWave.settings.physicalKit, buildKit: board24 }).blockers, ['Fix: the board must be 15 × 15 holes']);
 const board15: KitDefinition = { ...board24, board: { cols: 15, rows: 15, pitchMm: 8 } };
 const board15Build = kitBuildForPlan(createBuildPlanV1(lessonWave), board15);
 assert.deepEqual([board15Build.blockers, board15Build.ground], [[], { kind: 'board', cols: 15, rows: 15 }], 'a board the design\'s size replaces the ground beam');
@@ -328,13 +327,14 @@ assert.deepEqual(kitBuildForPlan(offGrid, LEGO_TECHNIC).steps, [], 'a blocked bu
 // MotionCraft's fabrication tolerance: a 161.6 mm coupler is the 8-hole link, as MotionCraft validation says.
 const longCoupler = withMechanism(lessonWave, { couplerLength: 161.6 * SCENE_PX_PER_MM });
 assert.deepEqual(validateMechanismPreviewReadiness(longCoupler.mechanisms[0], longCoupler.settings.physicalKit), [], 'MotionCraft builds the 161.6 mm coupler as its 8-hole link');
-assert.deepEqual(kitCheckForMechanism(longCoupler.mechanisms[0], LEGO_TECHNIC).blockers, []);
+const withLego = { ...longCoupler.settings.physicalKit, buildKit: LEGO_TECHNIC };
+assert.deepEqual(kitCheckForMechanism(longCoupler.mechanisms[0], withLego).blockers, []);
 const longCouplerLego = kitBuildForPlan(createBuildPlanV1(longCoupler), LEGO_TECHNIC);
 assert.deepEqual(longCouplerLego.blockers, []);
-assert.deepEqual(longCouplerLego.strips.map(strip => strip.holes), [3, 9, 5]);
+assert.deepEqual(longCouplerLego.strips.map(strip => [strip.id, strip.holes]), [['input', 3], ['output', 5], ['coupler', 9]]);
 // A gear crank typed as a 70 mm coupler and an 18 mm crank pin moves, and is built, as 80 mm and one hole.
 const roughCrank = { ...gearCrank, couplerLength: 70 * SCENE_PX_PER_MM, couplerPointDist: 18 * SCENE_PX_PER_MM };
-assert.deepEqual(kitCheckForMechanism(roughCrank, LEGO_TECHNIC).blockers, []);
+assert.deepEqual(kitCheckForMechanism(roughCrank, withLego).blockers, []);
 const roughCrankLego = kitBuildForPlan(createBuildPlanV1({ ...bare, mechanisms: [roughCrank] }), LEGO_TECHNIC);
 assert.deepEqual([roughCrankLego.blockers, roughCrankLego.support, roughCrankLego.strips.map(strip => strip.holes)], [[], 'kit', [5, 5]]);
 // Beyond the tolerance a four-bar still moves as typed, so the kit still refuses it.

@@ -5,7 +5,7 @@ import { validateForFabrication } from '../utils/fabricationValidation';
 import { kitCheckPendingFix, validateForFabricationWith, type KitMechanismCheck } from '../utils/fabricationValidationRules';
 import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
 import { parseKitDefinition, type KitDefinition } from '../utils/kitDefinition';
-import { kitCheckForProjectMechanism } from '../utils/kitDesignCheck';
+import { kitCheckForMechanism } from '../utils/kitDesignCheck';
 import { kitEnvelopeError, kitNewerFix, kitNotKitFix, kitPitchError } from '../utils/kitEnvelope';
 import { createFabricationPackage } from '../utils/fabrication';
 import { applyProjectAction, createLessonProject } from '../utils/project';
@@ -66,7 +66,7 @@ assert.equal(withKit(lesson, null), lesson, 'MotionCraft parts on a project with
 const pending = validateForFabricationWith(lego, undefined);
 assert(pending.errors.includes(kitCheckPendingFix), 'a kit project waits for its kit check instead of skipping it');
 assert.equal(pending.errors.filter(error => error === kitCheckPendingFix).length, 1, 'one pending line, not one per mechanism');
-assert.deepEqual(validateForFabricationWith(lego, kitCheckForProjectMechanism), validateForFabrication(lego), 'the wrapper is the rules with the kit check');
+assert.deepEqual(validateForFabricationWith(lego, kitCheckForMechanism), validateForFabrication(lego), 'the wrapper is the rules with the kit check');
 assert(!validateForFabrication(lego).errors.includes(kitCheckPendingFix));
 const blocking: KitMechanismCheck = () => ({ blockers: ['Fix: needs a 9-hole strip'] });
 assert(validateForFabricationWith(lego, blocking).errors.some(error => error.endsWith('Fix: needs a 9-hole strip')), 'the check passed in is the one used');
@@ -76,7 +76,7 @@ const status = (stage: 'blueprint' | 'assembly', check?: KitMechanismCheck) => w
 assert.equal(status('blueprint', blocking), 'needs a 9-hole strip');
 assert.equal(status('assembly', blocking), 'needs a 9-hole strip');
 assert.equal(status('blueprint'), kitCheckPendingFix, 'the strip waits for the kit check');
-assert.equal(status('blueprint', kitCheckForProjectMechanism), 'OK', 'the waving-arm lesson builds with LEGO');
+assert.equal(status('blueprint', kitCheckForMechanism), 'OK', 'the waving-arm lesson builds with LEGO');
 const noMechanism = { ...lego, mechanisms: [] };
 assert(!validateForFabricationWith(noMechanism, undefined).errors.includes(kitCheckPendingFix), 'nothing to check, nothing pending');
 

@@ -1,44 +1,41 @@
 import type { MechanismType, Point } from '../types';
 import type { BuildPlanV1 } from './buildPlanTypes';
 import { FABRICATION_DEFAULT_GRID_PITCH_MM } from './fabricationContract';
-import { KIT_LIMITS, kitGearTeethForRadius, parseKitDefinition, type KitDefinition, type KitSupport } from './kitDefinition';
-import { kitBuildSteps, type KitStepTarget } from './kitBuildSteps';
+import { KIT_LIMITS, kitUsesBoard, parseKitDefinition, type KitDefinition, type KitSupport } from './kitDefinition';
+import { kitBuildSteps } from './kitBuildSteps';
 import { KIT_PIN_MATERIAL_MM } from './kitPrintedGears';
-import { kitGearName, kitPinName, kitStripName, linkWidthMm } from './kitStrips';
+import { kitPinName, kitStripName, linkWidthMm } from './kitStrips';
+import { partLines, type MechanismPart, type PartJoint } from './mechanismParts';
 import { SCENE_PX_PER_MM } from './coordinates';
 import { pointInsideOutline } from './outlineContainment';
 import {
     checkDesign,
-    designModel,
     groundHoleFor,
     groundHolePoint,
     kitOneMechanismFix,
     kitSceneToMm,
     kitUnavailableFix,
-    supportOf,
-    type GroundFrame,
-    type KitJointRole,
-    type KitStripUseV1
+    type GroundFrame
 } from './kitDesignCheck';
 
-export type { KitStripUseV1 } from './kitDesignCheck';
 export { KIT_PIN_MATERIAL_MM } from './kitPrintedGears';
 
 /**
  * A kit build is a scaled copy of the 20 mm-grid design: every distance is
  * multiplied by s = kit hole spacing / design hole spacing, while part widths,
- * hole sizes and pins are the kit's own. Its y runs up, like the scene's.
+ * hole sizes and pins are the kit's own. The mechanism's strips, gears, cranks and
+ * pins are those of `mechanismParts`. Its y runs up, like the scene's.
  * Pure: no clock, storage or DOM.
  */
 
+export type KitStripUseV1 = { id: string; holes: number; usedHoles: number; spareHoles: number };
 export type KitGearUseV1 = {
-    id: string; label: string; designTeeth: number; teeth: number; printed: boolean; name: string;
+    id: string; label: string; teeth: number; printed: boolean;
     xMm: number; yMm: number; pitchRadiusMm: number; groundHole?: number; boardHole?: string;
-    axle: string; axleKeeper?: string;
 };
 export type KitJointV1 = {
-    id: string; label: string; role: KitJointRole;
-    xMm: number; yMm: number; groundHole?: number; boardHole?: string; parts: string[]; pin: string;
+    id: string; role: 'ground' | 'moving';
+    xMm: number; yMm: number; groundHole?: number; boardHole?: string; pin: string;
     /** For a pin on a gear: how many holes from the gear's axle. For one in the middle of the coupler: from joint B. */
     holesAway?: number;
 };
@@ -48,8 +45,12 @@ export type KitGroundV1 =
 /** Where a fixed character part is pinned: two ground-beam holes under it, or its design pins as marks or board holes. */
 export type KitCharacterPinV1 = { id: string; label: string; partId: string; partName: string; xMm: number; yMm: number; groundHole?: number; boardHole?: string };
 export type KitPartLineV1 = { ref: string; kind: 'strip' | 'pin' | 'gear' | 'axle' | 'axle-keeper' | 'crank' | 'stand'; name: string; quantity: number };
-export type KitPrintedPartV1 = { ref: string; kind: 'gear'; name: string; teeth: number; quantity: number; pitchRadiusMm: number; centerHoleMm: number; crankHoleRadiusMm?: number };
-export type KitStepV1 = { id: string; order: number; label: string; instruction: string; partNames: string[]; groundHoles: number[] };
+export type KitPrintedPartV1 = { ref: string; kind: 'gear'; name: string; teeth: number; quantity: number; pitchRadiusMm: number; centerHoleMm: number };
+export type KitStepV1 = {
+    id: string; order: number; label: string; instruction: string; partNames: string[]; groundHoles: number[];
+    /** The strips, gears, cranks and pins of the mechanism that this step adds, by their ids in `mechanismParts`. */
+    partIds?: readonly string[];
+};
 
 export type KitBuildV1 = {
     kit: { id: string; revision: number; name: string };
@@ -66,8 +67,6 @@ export type KitBuildV1 = {
     mechanismRef?: string;
     mechanismType?: MechanismType;
     ground?: KitGroundV1;
-    /** The strip locked on a gear axle as a crank, when the kit has one and the build uses it. */
-    crankPart?: string;
     strips: KitStripUseV1[];
     gears: KitGearUseV1[];
     joints: KitJointV1[];
@@ -81,10 +80,6 @@ export type KitBuildV1 = {
 const round = (value: number) => Number(value.toFixed(4));
 
 const scaled = (point: Point, scale: number) => ({ xMm: round(point.x * scale), yMm: round(point.y * scale) });
-const pointFrom = (plan: BuildPlanV1['mechanisms'][number] | undefined, label: string) => {
-    const point = plan?.geometry.points.find(item => item.label === label);
-    return point ? { x: point.xMm, y: point.yMm } : undefined;
-};
 
 const designPitchOf = (plan: BuildPlanV1) => plan.profile.gridPitchMm || FABRICATION_DEFAULT_GRID_PITCH_MM;
 
@@ -172,21 +167,22 @@ export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition): Kit
     }
     build.mechanismRef = mechanismPlan.ref;
     build.mechanismType = mechanism.type;
-    const model = designModel(mechanism, build.designPitchMm);
-    if (!model) return { ...build, support: 'none', blockers: [kitUnavailableFix(mechanism.type, kit)] };
-
     const { scale, designPitchMm } = build;
-    const targets: KitStepTarget[] = mechanismPlan.recipe.outputBindings.map(binding => ({ portId: binding.portId, name: binding.targetName ?? 'the part' }));
-    const check = checkDesign(model, kit, { pitchMm: designPitchMm, boardCells: plan.profile.boardCells, stripWidthMm: plan.profile.stripWidthMm }, targets, label => pointFrom(mechanismPlan, label));
-    const { usesBoard, printed, crankPart } = check;
-    const boardLabel = (label: string) => mechanismPlan.geometry.points.find(point => point.label === label)?.boardCoordinate;
+    const check = checkDesign(mechanism, { ...plan.profile, gridPitchMm: designPitchMm, buildKit: kit });
+    if (!check) return { ...build, support: 'none', blockers: [kitUnavailableFix(mechanism.type, kit)] };
+
+    const { fixed } = check;
+    const usesBoard = kitUsesBoard(kit);
+    const partsOn = (kind: MechanismPart['kind'], anAxle: boolean) => check.parts.filter(part => part.kind === kind && part.on[0].startsWith('G') === anAxle);
+    const gears = partsOn('gear', true);
+    const [axles, pins] = [partsOn('pin', true), partsOn('pin', false)];
+    // A strip that locks on an axle is a crank.
+    const [cranks, strips] = [partsOn('strip', true), partsOn('strip', false)];
+    const kitMm = (designMm: number) => round(designMm / designPitchMm * kit.holes.pitchMm);
 
     // A part the design fixes in place is pinned to the two free ground-beam holes farthest apart under it, each
     // with material around it; its printed piece gets holes there. Without two such holes it is fixed at its marks.
-    const pivotPoints = [
-        ...check.joints.filter(spec => spec.role === 'ground' && spec.point).map(spec => spec.point as Point),
-        ...model.gears.map(gear => gear.center)
-    ];
+    const pivotPoints = fixed.map(({ point }) => point);
     const outlines = new Map(plan.character.parts.map(part => [part.sourcePartId, part.outline]));
     const materialPx = ((kit.joint.widthMm / 2 + KIT_PIN_MATERIAL_MM) / scale) * SCENE_PX_PER_MM;
     const underPart = (partId: string, at: Point) => {
@@ -231,7 +227,7 @@ export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition): Kit
         : check.frame;
 
     if (frame) {
-        const used = model.fixed.map(item => groundHoleFor(frame, item.point, designPitchMm)).filter((hole): hole is number => hole !== undefined);
+        const used = pivotPoints.map(point => groundHoleFor(frame, point, designPitchMm)).filter((hole): hole is number => hole !== undefined);
         const start = { x: frame.origin.x - (frame.offset) * designPitchMm * frame.axis.x, y: frame.origin.y - frame.offset * designPitchMm * frame.axis.y };
         const end = { x: start.x + (frame.holes - 1) * designPitchMm * frame.axis.x, y: start.y + (frame.holes - 1) * designPitchMm * frame.axis.y };
         const sx = scaled(start, scale);
@@ -244,72 +240,56 @@ export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition): Kit
     }
     else if (usesBoard && kit.board) build.ground = { kind: 'board', cols: kit.board.cols, rows: kit.board.rows };
 
-    build.gears = model.gears.map(gear => {
-        const teeth = printed ? gear.designTeeth : (kitGearTeethForRadius(kit, gear.radiusHoles) ?? gear.designTeeth);
+    /** Where a joint is, and which hole of the ground holds it. One that moves is where the plan starts it. */
+    const placeOf = (joint: PartJoint) => {
+        const point = fixed.find(({ id }) => id === joint)?.point;
+        const planned = mechanismPlan.geometry.points.find(({ label }) => label === (joint === 'R' ? 'OUT' : joint));
         return {
-            id: gear.id, label: gear.label, designTeeth: gear.designTeeth, teeth, printed,
-            name: printed ? `Printed ${gear.designTeeth}-tooth gear` : kitGearName(kit, teeth),
-            // Where the check put it: the built gear train, whose axles sit on the ground-beam holes.
-            ...scaled(gear.center, scale),
-            pitchRadiusMm: round(gear.radiusHoles * kit.holes.pitchMm),
-            groundHole: groundHoleFor(frame, gear.center, designPitchMm),
-            boardHole: usesBoard ? boardLabel(gear.id) : undefined,
-            axle: kit.names?.axle ?? 'Axle',
-            ...(kit.names?.axleKeeper ? { axleKeeper: kit.names.axleKeeper } : {})
+            ...scaled(point ?? { x: planned?.xMm ?? 0, y: planned?.yMm ?? 0 }, scale),
+            groundHole: point && groundHoleFor(frame, point, designPitchMm),
+            boardHole: point && usesBoard ? planned?.boardCoordinate : undefined
         };
+    };
+    build.strips = strips.map(({ id, holesMm, spanMm }) => {
+        const usedHoles = Math.round(spanMm! / designPitchMm) + 1;
+        return { id, holes: holesMm.length, usedHoles, spareHoles: holesMm.length - usedHoles };
     });
-
-    if (crankPart) build.crankPart = crankPart;
-    build.joints = check.joints.map(spec => ({
-        id: spec.id, label: spec.label, role: spec.role,
-        ...scaled(spec.point ?? { x: 0, y: 0 }, scale),
-        groundHole: spec.role === 'ground' && spec.point ? groundHoleFor(frame, spec.point, designPitchMm) : undefined,
-        boardHole: spec.role === 'ground' && usesBoard ? boardLabel(spec.id) : undefined,
-        parts: spec.parts,
-        pin: kitPinName(kit, spec.parts.length),
-        ...(spec.holesAway ? { holesAway: spec.holesAway } : {})
-    }));
+    build.gears = gears.map(({ on: [id], label, teeth, printed, radiusMm }) =>
+        ({ id, label, teeth: teeth!, printed: printed!, ...placeOf(id), pitchRadiusMm: kitMm(radiusMm!) }));
+    build.joints = pins.map(({ on: [id], name, zMm, awayMm }) =>
+        ({ id, role: zMm === 0 ? 'ground' : 'moving', ...placeOf(id), pin: name, ...(awayMm ? { holesAway: awayMm / designPitchMm } : {}) }));
 
     build.characterPins = characterPinsOn(frame);
 
     const parts = new Map<string, KitPartLineV1>();
-    [...check.strips.map(strip => strip.holes), ...(build.ground?.kind === 'beam' ? [build.ground.holes] : [])]
-        .sort((a, b) => a - b)
-        .forEach(holes => addPart(parts, 'strip', kitStripName(kit, holes), 1));
+    const add = (kind: KitPartLineV1['kind'], names: readonly string[]) => names.forEach(name => addPart(parts, kind, name, 1));
+    const namesOf = (lines: readonly { name: string }[]) => lines.map(({ name }) => name);
+    add('strip', namesOf([...strips.map(({ name, holesMm }) => ({ name, holes: holesMm.length })), ...(build.ground?.kind === 'beam' ? [build.ground] : [])]
+        .sort((a, b) => a.holes - b.holes)));
     // A pin for every mechanism joint, for every character pin in a ground-beam or board hole (a part fixed at its
     // marks takes none), and for every joint between character parts.
-    [
-        ...build.joints.map(joint => joint.parts.length),
-        ...build.characterPins.filter(pin => pin.groundHole !== undefined || pin.boardHole !== undefined).map(() => 2),
-        ...characterPivotPins(plan)
-    ].forEach(held => addPart(parts, 'pin', kitPinName(kit, held), 1));
-    if (!printed) build.gears.forEach(gear => addPart(parts, 'gear', gear.name, 1));
-    addPart(parts, 'axle', kit.names?.axle ?? 'Axle', build.gears.length);
-    if (kit.names?.axleKeeper) addPart(parts, 'axle-keeper', kit.names.axleKeeper, build.gears.length * 2);
-    if (crankPart) addPart(parts, 'crank', crankPart, build.joints.filter(joint => joint.parts[0] === crankPart).length);
+    add('pin', [
+        ...namesOf(pins),
+        ...build.characterPins.filter(pin => pin.groundHole !== undefined || pin.boardHole !== undefined).map(() => kitPinName(kit, 2)),
+        ...characterPivotPins(plan).map(held => kitPinName(kit, held))
+    ]);
+    add('gear', namesOf(gears.filter(({ printed }) => !printed)));
+    add('axle', namesOf(axles));
+    add('axle-keeper', axles.flatMap(({ extras = [] }) => extras));
+    add('crank', namesOf(cranks));
     if (!usesBoard) (kit.stand ?? []).forEach(item => addPart(parts, 'stand', item.name, item.quantity));
     build.parts = [...parts.values()].sort((a, b) => PART_ORDER.indexOf(a.kind) - PART_ORDER.indexOf(b.kind));
+    // The design's gears scaled by s, so printed gears mesh at the layout's axles.
+    build.printed = partLines(gears.filter(({ printed }) => printed)).map(({ name, quantity }): KitPrintedPartV1 => {
+        const { teeth, radiusMm } = gears.find(gear => gear.name === name)!;
+        return { ref: `kit-print:gear:${teeth}`, kind: 'gear', name, teeth: teeth!, quantity, pitchRadiusMm: kitMm(radiusMm!), centerHoleMm: kit.joint.widthMm };
+    }).sort((a, b) => b.teeth - a.teeth);
 
-    if (printed) {
-        const byTeeth = new Map<number, KitPrintedPartV1>();
-        build.gears.forEach(gear => {
-            const current = byTeeth.get(gear.designTeeth);
-            if (current) { current.quantity += 1; return; }
-            byTeeth.set(gear.designTeeth, {
-                ref: `kit-print:gear:${gear.designTeeth}`, kind: 'gear', name: gear.name, teeth: gear.designTeeth, quantity: 1,
-                // The design's gear scaled by s, so printed gears mesh at the layout's axles.
-                pitchRadiusMm: gear.pitchRadiusMm,
-                centerHoleMm: kit.joint.widthMm,
-                ...(model.type === 'gear_linkage' ? { crankHoleRadiusMm: round(model.gearPins[0].radiusHoles * kit.holes.pitchMm) } : {})
-            });
-        });
-        build.printed = [...byTeeth.values()].sort((a, b) => b.teeth - a.teeth);
-    }
-
-    build.strips = check.strips;
     build.blockers = check.blockers;
-    build.support = supportOf(check);
-    build.steps = build.blockers.length ? [] : kitBuildSteps(build, model.type, targets, {
+    build.support = check.support;
+    const targets = mechanismPlan.recipe.outputBindings.map(({ portId, targetName }) => ({ portId, name: targetName ?? 'the part' }));
+    build.steps = build.blockers.length ? [] : kitBuildSteps(build, check.type, targets, {
+        parts: check.parts,
         hasPath: plan.motions.length > 0,
         characterJointPins: characterPivotPins(plan).map(held => kitPinName(kit, held)),
         // A fixed character pin holds its piece and the ground beam or board.
