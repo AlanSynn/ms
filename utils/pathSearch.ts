@@ -24,6 +24,20 @@ export type MechanismLine = {
   extent: LineExtent;
 };
 
+const quarterTurns = (point: Point, turns: number): Point =>
+  turns === 0 ? point : quarterTurns({ x: -point.y, y: point.x }, turns - 1);
+
+/** A line of a mechanism whose last fixed pin is so many spaces to the right of the first one, in every direction that a board has. */
+export const inFourDirections = <Line extends Pick<MechanismLine, 'points'>>(line: Line, ground: number) =>
+  ([0, 90, 180, 270] as const).map((groundAngle) => {
+    const points = line.points.map((point) => quarterTurns(point, groundAngle / 90));
+    return {
+      ...line, groundAngle, points,
+      outputPin: quarterTurns({ x: ground, y: 0 }, groundAngle / 90),
+      extent: lineExtent(points, PATH_SAMPLES / points.length),
+    };
+  });
+
 /** What the search asks about one kind of mechanism. */
 export type MechanismKind<Line extends MechanismLine> = {
   /** The mechanism that draws a line, with its first fixed pin in this hole. */
