@@ -9,6 +9,7 @@ import type {
 import { mechanismWithGeneratedPath, uid } from "../../../utils/project";
 import type { MechanismRecommendation } from "../../../utils/mechanismRecommendations";
 import { MECHANISM_TEMPLATE_LIBRARY } from "../../../utils/mechanismTemplates";
+import { motionPathReadiness } from "../../../utils/motion";
 import { ContextHelp } from "../../ui/ContextHelp";
 import { MechanismDrawing } from "../../ui/MechanismDrawing";
 import { createMechanismRecommendationJobInput } from "../../../runtime/recommendations/mechanismRecommendationJobInput";
@@ -352,7 +353,9 @@ const OpenMechanismRecommendationSheet = ({
             className="recommendation-empty"
             data-testid="recommendation-empty"
           >
-            {kitNotice ?? "Draw more path."}
+            {kitNotice ?? (selectedPath && motionPathReadiness(project, selectedPath).playable
+              ? "Fix: draw a smaller path, or draw it somewhere else."
+              : "Draw more path.")}
           </div>
         ) : (
           <>
