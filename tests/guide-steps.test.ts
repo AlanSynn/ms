@@ -15,11 +15,12 @@ import type { KitDefinition } from '../utils/kitDefinition';
 import { makeKitSheetPdf } from '../utils/kitSheetPdf';
 import { mechanismParts, type MechanismPart } from '../utils/mechanismParts';
 import { fitMechanismToTargetPath, placeMechanismOnBoard } from '../utils/mechanismRecommendations';
-import { REFERENCE_EXPORT_READY_TYPES } from '../utils/mechanismReference';
+import { normalizeMechanismToFabricationSet, REFERENCE_EXPORT_READY_TYPES } from '../utils/mechanismReference';
 import { isMechanismTypeEnabled } from '../utils/mechanismTemplates';
 import { pointInsideOutline } from '../utils/outlineContainment';
 import { pdfBytes } from '../utils/pdfDownload';
-import { applyProjectAction, createDefaultMechanism, createDefaultSceneObject, createEmptyProject, createLessonProject } from '../utils/project';
+import { applyProjectAction, createDefaultMechanism, createDefaultSceneObject, createEmptyProject, createLessonProject, createSampleProject } from '../utils/project';
+import { addPart, lineAsPath } from '../utils/severalParts';
 import { LETTER_PDF_PAGE, pdfText, pdfTextWidth } from '../utils/simplePdf';
 import { pdfWords } from './fixtures/pdfWords';
 
@@ -82,6 +83,24 @@ const flying = (type: MechanismConfig['type'], change: Partial<MechanismConfig> 
 };
 const onCoupler = { portId: 'E', outputTraceId: 'E', id: 'wing-output', pathId: 'wing-path', targetSceneObjectId: 'wing', enabled: true };
 const wingOnCoupler = flying('4bar', { couplerPointDist: 80, couplerPointAngle: 0, outputs: [onCoupler] });
+/** One mechanism with one part more, in the best hole for it. */
+const alsoMoving = (project: ProjectState, partId: string): ProjectState => {
+    const { mechanism, path } = addPart(project, project.mechanisms[0], { partId })!;
+    return applyProjectAction(project, { type: 'upsert_mechanism', mechanism, path });
+};
+const waveAndFoot = alsoMoving(wave, 'right_foot_part');
+/** Gears in front of the character, where one limb follows the hole of the output gear. */
+const onGears = (gearTrainRadii: number[], anchor: Point, partId: string, targetAnchorJointId: string): ProjectState => {
+    const { paths: _paths, ...rest } = createSampleProject();
+    const gears = normalizeMechanismToFabricationSet({
+        ...createDefaultMechanism('gear', 'train-of-two'), gearTrainRadii, crankLength: gearTrainRadii[0], rockerLength: gearTrainRadii.at(-1)!, couplerPointDist: 40,
+        anchorX: anchor.x, anchorY: anchor.y, groundAngle: 0, targetPartId: partId, targetPathId: 'first-path', targetAnchorJointId
+    });
+    const first = { ...wave.paths[wave.mechanisms[0].targetPathId!], id: 'first-path', partId, targetAnchorJointId, chainRootJointId: undefined, points: lineAsPath(gears, 'C') };
+    return applyProjectAction({ ...rest, paths: { [first.id]: first }, pathOrder: [first.id], mechanisms: [] }, { type: 'upsert_mechanism', mechanism: gears });
+};
+const bothHands = alsoMoving(onGears([60, 20, 60], { x: -80, y: 0 }, 'right_hand_part', 'right_hand'), 'left_hand_part');
+const bothFeet = alsoMoving(onGears([60, 60, 60], { x: -200, y: -160 }, 'right_foot_part', 'right_foot'), 'left_foot_part');
 const projects: Array<[string, ProjectState]> = [
     ['Waving arm', wave],
     ['Waving arm on the small board', onSmallBoard(wave)],
@@ -94,6 +113,12 @@ const projects: Array<[string, ProjectState]> = [
     ['an object on a coupler', wingOnCoupler],
     ['an object at the end of a coupler', flying('4bar')],
     ['an object on a gear', flying('gear')],
+    ['a hand and a foot on one coupler', waveAndFoot],
+    ['both hands on two gears', bothHands],
+    ['both feet on two of three gears', bothFeet],
+    ['a hand and a foot on one coupler with LEGO', withKit(waveAndFoot, LEGO_TECHNIC)],
+    ['both hands on two gears with LEGO', withKit(bothHands, LEGO_TECHNIC)],
+    ['both feet on two of three gears with LEGO', withKit(bothFeet, LEGO_TECHNIC)],
     ['Waving arm with LEGO', withKit(wave, LEGO_TECHNIC)],
     ['Walking leg with LEGO', withKit(walk, LEGO_TECHNIC)],
     ['Spin gears with LEGO', withKit(spin, LEGO_TECHNIC)],
@@ -305,7 +330,8 @@ for (const [name, project] of projects) {
             assert(Math.abs(angle * 24 / (Math.PI * 2) - said) <= 0.51, `${says}: the picture has ${angle * 24 / (Math.PI * 2)} teeth`);
             const moves = { left: from.x - to.x, right: to.x - from.x, up: to.y - from.y, down: from.y - to.y }[way as 'left' | 'right' | 'up' | 'down'];
             assert(text === words && moves > 0, `${says}: that way`);
-            assert.equal(scenes.length, 2, `${says}: the drive gear has a picture too`);
+            // On a kit's axle a crank is turned by itself, with what hangs on it.
+            if (!step.label.startsWith('Attach')) assert.equal(scenes.length, 2, `${says}: the drive gear has a picture too`);
             ofTeeth += 1;
         }
         if (instruction.includes('until its holes are over board holes')) assert.equal(scenes[0].rings.filter(ring => ring.name).length, 4, `${says}: the holes under the drive gear`);
@@ -317,8 +343,8 @@ for (const [name, project] of projects) {
             assert(({ right: x > 0 && !y, left: x < 0 && !y, top: y > 0 && !x, bottom: y < 0 && !x })[side], `${says}: the pin is there`);
         }
     }
-    assert.equal(ofPieces, hasCharacter ? plan.mechanisms.length * 2 : 0, `${name}: the pieces of each shared joint lie apart, and then on one pin`);
-    assert.equal(ofTeeth, plan.mechanisms.some(({ recipe }) => recipe.type === 'gear_linkage') ? 1 : 0, `${name}: the teeth`);
+    assert.equal(ofPieces, hasCharacter ? plan.mechanisms.flatMap(({ recipe }) => recipe.outputBindings).length * 2 : 0, `${name}: the pieces of each shared joint lie apart, and then on one pin`);
+    assert.equal(ofTeeth, plan.mechanisms.some(({ recipe }) => recipe.type === 'gear_linkage' || recipe.outputBindings.some(({ portId }) => portId.startsWith('H2'))) ? 1 : 0, `${name}: the teeth`);
     assert(ofGround > 1 && (ofStrips > 3 || ofGears), `${name}: the sentences name holes`);
     if (!plan.kitBuild) assert.equal(ofSpacers, [...partsOf.values()].flat().filter(({ kind }) => kind === 'spacer').length, `${name}: every spacer is in a sentence`);
 

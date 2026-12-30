@@ -144,7 +144,7 @@ const gearTrainSteps = (build: KitBuildV1, targets: readonly KitStepTarget[], ad
         const points = stand?.words ?? '';
         const still = points && order ? ` ${PULL_FORWARD}` : '';
         const fixed = `Fix a crank beam on the ${gear.replace(' gear', '')} axle.${points ? ` Point it ${points}.${still}` : ''}`;
-        const held = onTwoPins(target, adds, parts, ({ kind }) => kind === 'gear' ? gear : 'crank beam, counted from the axle,', build.scale);
+        const held = onTwoPins(target, adds, parts, () => gear, build.scale);
         const ends = stand?.turned ? { ends: { drive: 'pin' as const, output: { ...stand.turned, gear: index } } } : {};
         if (held && !has(parts, crank)) return { ...held, ...ends, instruction: `${held.instruction}${points ? ` Point its middle hole ${points}.` : ''}${still}` };
         if (held) return { ...held, ...ends, instruction: `${fixed} ${held.instruction}`, partIds: [crank, ...held.partIds!], partNames: [...adds([crank]).partNames, ...held.partNames] };
