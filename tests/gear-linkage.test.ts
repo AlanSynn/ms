@@ -212,4 +212,69 @@ for (const teeth of [[24, 8, 24], [24, 24, 24], [24, 8, 8, 24], [24, 8, 24, 24],
   for (let turn = 0; turn < 3; turn += 1) for (const angle of ANGLES) assert(calculateLinkage(mechanism, angle + turn * 2 * Math.PI).isValid);
 }
 
-console.log('gear linkage ok: two links, gears between the end gears, whole teeth, old files, what cannot be built, which link to change');
+// Whoever does what the steps say gets the motion that the screen shows, whatever hole of the drive gear takes the drive link. The
+// steps say how the output gear goes on and which hole its link takes, at a moment that every drawing shows.
+const DEGREES = 180 / Math.PI;
+const apart = (a: number, b: number) => Math.abs(((a - b + 540) % 360 + 360) % 360 - 180);
+const nearest = (angles: number[], wanted: number) => angles.reduce((best, angle) => (apart(angle, wanted) < apart(best, wanted) ? angle : best));
+const QUARTERS = [0, 90, 180, 270];
+const PLACES = ['on the right', 'at the top right', 'at the top', 'at the top left', 'on the left', 'at the bottom left', 'at the bottom', 'at the bottom right'];
+const DIRECTIONS = ['to the right', 'up', 'to the left', 'down'];
+/** How many teeth the top hole is to the left of a board hole. */
+const teethLeft = (words: string) => {
+  const [, count, side] = words.match(/^(?:over|(\d+) (?:tooth|teeth) to the (left|right) of) a board hole$/)!;
+  return Number(count ?? 0) * (side === 'right' ? -1 : 1);
+};
+let followed = 0;
+for (const teeth of [[24, 8, 24], [24, 8, 8, 24], [24, 24, 24], [24, 8, 24, 24], [40, 8, 8, 40], [24, 8, 40], [40, 8, 8, 24], [56, 24, 24]]) {
+  for (const groundAngle of [0, 90]) for (const [tooth, start, speed1] of [[0, 0, 1], [1, 0.3, 1], [5, -0.9, -1], [9, 2.4, 1], [14, 4, -1], [20, 0.8, 1]]) {
+    const count = teeth.at(-1)!;
+    const mechanism = linkage(teeth, { couplerLength: mm(160), groundAngle, driverPhaseOffset: start, speed1, phase: (tooth * 2 * Math.PI) / count });
+    const angleOf = (from: Point, to: Point) => Math.atan2(to.y - from.y, to.x - from.x) * DEGREES;
+    /** Where the output pin is on the screen each time the drive pin is there. */
+    const outputPins = (drivePin: number) => Array.from({ length: teeth[0] === count ? 1 : 7 }, (_, turn) => {
+      const { p1, p2, j1, j2 } = calculateLinkage(mechanism, ((drivePin + turn * 360) / DEGREES - start) / speed1);
+      assert(apart(angleOf(p1, j1), drivePin) < 1e-6);
+      return angleOf(p2, j2);
+    });
+    const { mechanisms: [{ recipe, geometry }] } = createBuildPlanV1(withLinkage(mechanism));
+    const [a, b] = ['A', 'B'].map((label) => geometry.points.find((point) => point.label === label)!);
+    assert(Math.min(Math.abs(a.xMm - b.xMm), Math.abs(a.yMm - b.yMm)) < 1e-3, 'the drawing shows the holes of the drive gear over holes of the board');
+
+    const said = (label: RegExp) => recipe.assemblySteps.find((step) => label.test(step.label))!.instruction;
+    const [, goesOn] = said(/output gear/).match(/^Turn the drive gear until its holes are over board holes\. Put the .* Its top hole must be (.*)\.$/)!;
+    const [, side, topHole, hole] = said(/output crank link/).match(/^Turn the drive gear until the drive link's fastener is (.*?)(?: and the output gear's top hole is (.*?))?\. Fasten hole 1 of the 9-hole output link to the hole (.*) of the output gear, 20 mm from its center, with 2 spacers\.$/)!;
+    assert.equal(topHole, teeth[0] === count ? undefined : goesOn, 'two gears of different sizes stand like this only once in a few turns');
+    const tooth360 = 360 / count;
+    const [ratio] = gearTrainRotations(mechanism, 1).slice(-1).map((turned) => turned - gearTrainRotations(mechanism, 0).at(-1)!);
+    const meshed = gearTrainRotations(mechanism, 0).at(-1)! * DEGREES;
+    const goesOnAt = nearest(Array.from({ length: count }, (_, index) => meshed + index * tooth360), 90 + teethLeft(goesOn) * tooth360);
+    for (const drivePin of QUARTERS) {
+      const wanted = PLACES.indexOf(side) * 45;
+      const moments = Array.from({ length: 28 }, (_, quarter) => quarter * 90).filter((turned) => apart(drivePin + turned, wanted) < 1e-6).map((turned) => goesOnAt + turned * ratio);
+      const outputGear = topHole === undefined ? moments[0]
+        : moments.find((stands) => QUARTERS.some((quarter) => apart(stands + quarter, 90 + teethLeft(topHole) * tooth360) < tooth360 / 2))!;
+      const outputPin = nearest(QUARTERS.map((quarter) => outputGear + quarter), PLACES.indexOf(hole) * 45);
+      assert(Math.min(...outputPins(wanted).map((shown) => apart(shown, outputPin))) < 1e-6, `${teeth} tooth ${tooth}: ${goesOn}, ${side}, ${hole}`);
+    }
+
+    // The cranks of other kits point somewhere: to within a quarter of a tooth, by which LEGO's teeth lie elsewhere.
+    for (const buildKit of [LEGO_TECHNIC, DAZZLINKS]) {
+      const cranks = kitBuildForPlan(createBuildPlanV1(withLinkage(mechanism)), buildKit).steps.find(({ label }) => label === 'Add cranks');
+      if (!cranks) continue;
+      const [, both, drivePoints, outputPoints, off, past] = cranks.instruction.match(/Point (?:both cranks?(?: pin)?s (.*?)|the drive crank(?: pin)? (.*?), and the output crank(?: pin)? (to the \w+|up|down)(?: and (.*?) (?:tooth|teeth) (.*?))?)\. To turn one gear alone/)!;
+      const [from, to] = [both ?? drivePoints, both ?? outputPoints].map((words) => DIRECTIONS.indexOf(words));
+      const teethPast = off === undefined ? 0 : off === 'half a' ? 0.5 : parseInt(off, 10) + (off.endsWith('half') ? 0.5 : 0);
+      const outputPin = to * 90 + teethPast * tooth360 * (DIRECTIONS.indexOf(past) === (to + 1) % 4 ? 1 : -1);
+      assert(Math.min(...outputPins(from * 90).map((shown) => apart(shown, outputPin))) < tooth360 / 4 + 1e-3, `${buildKit.name}, ${teeth} tooth ${tooth}: ${cranks.instruction}`);
+      followed += 1;
+    }
+  }
+}
+assert(followed > 50, `${followed} kit builds`);
+// Nothing keeps two separate gears as they stand, so the steps of an old file say nothing about it.
+const oldPlan = createBuildPlanV1(withLinkage(separate));
+const words = [...oldPlan.mechanisms[0].recipe.assemblySteps, ...kitBuildForPlan(oldPlan, LEGO_TECHNIC).steps].map(({ instruction }) => instruction).join(' ');
+assert(words.includes('Fix a crank beam on each gear axle.') && !/Turn the drive gear until|top hole|Point /.test(words));
+
+console.log('gear linkage ok: two links, gears between the end gears, whole teeth, old files, what cannot be built, which link to change, steps');

@@ -562,14 +562,32 @@ export const linkageSolver = (config: MechanismConfig): ((crankAngleRad: number)
 export const calculateLinkage = (config: MechanismConfig, crankAngleRad: number): JointState =>
     linkageSolver(config)(crankAngleRad);
 
-/** The first moment of a turn at which the mechanism holds together: a drawing that stands still shows this one. */
+/**
+ * The first moment of a turn at which the mechanism holds together: a drawing that stands still shows this one. A gear linkage
+ * is shown with the holes of its drive gear over holes of the board, because that is where a student can see how its output
+ * gear has to stand.
+ */
 export const validStateFor = (mechanism: MechanismConfig) => {
-    for (let index = 0; index < 96; index += 1) {
-        const phase = (index / 96) * Math.PI * 2;
-        const state = calculateLinkage(mechanism, phase);
+    const quarter = Math.PI / 2;
+    const start = mechanism.driverPhaseOffset ?? 0;
+    const quarterTurns = mechanism.type === 'gear_linkage' && gearTrainPitchRadii(mechanism).length > 2
+        ? [0, 1, -1, 2].map(turns => ((Math.round(start / quarter) + turns) * quarter - start) / (mechanism.speed1 || 1)) : [];
+    const solve = linkageSolver(mechanism);
+    for (const phase of [...quarterTurns, ...Array.from({ length: 96 }, (_, index) => (index / 96) * Math.PI * 2)]) {
+        const state = solve(phase);
         if (state.isValid) return { state, phase };
     }
-    return { state: calculateLinkage(mechanism, 0), phase: 0 };
+    return { state: solve(0), phase: 0 };
+};
+
+/**
+ * How a gear stands when its pin is here: the quarter of a turn that is nearest, counted from the right and to the left, and by
+ * how many teeth it is past it. Its holes stand like that in every quarter.
+ */
+export const gearStand = (axle: Point, pin: Point, teeth: number) => {
+    const quarters = Math.atan2(pin.y - axle.y, pin.x - axle.x) / (Math.PI / 2);
+    const nearest = Math.round(quarters);
+    return { quarter: (nearest + 4) % 4, teeth: ((quarters - nearest) * teeth) / 4 };
 };
 
 // Mechanisms whose output repeats only after several turns of the crank are sampled over eight turns.
