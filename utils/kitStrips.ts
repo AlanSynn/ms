@@ -92,7 +92,13 @@ export const LEGO_CRANKS = [
     { holes: 4, reachHoles: 2, name: 'Liftarm Thin 1×4 - Axle Holes (32449)' },
     { holes: 5, reachHoles: 3, name: 'Liftarm Thin 1×5 - Axle Holes (11478)' }
 ] as const;
-export const LEGO_AXLES = [{ holes: 4, name: 'Axle 4L (3705)' }, { holes: 5, name: 'Axle 5L (32073)' }] as const;
+export const LEGO_AXLES = [
+    { holes: 4, name: 'Axle 4L (3705)' },
+    { holes: 5, name: 'Axle 5L (32073)' },
+    { holes: 6, name: 'Axle 6L (3706)' },
+    { holes: 7, name: 'Axle 7L (44294)' },
+    { holes: 8, name: 'Axle 8L (3707)' }
+] as const;
 
 /** The shortest strip of a kit that locks on an axle and holds a pin so many holes from it, if the kit has one. */
 export const kitCrank = (kit: KitDefinition, radiusHoles: number): { holes: number; name: string } | undefined => {

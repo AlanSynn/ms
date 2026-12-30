@@ -23,6 +23,7 @@ const UNIT_TEST_FILES = [
   'blueprint-package-worker.test.ts',
   'build-plan.test.ts',
   'cadenced-playback-sampler.test.ts',
+  'character-on-board.test.ts',
   'character-piece-outline.test.ts',
   'character-pin-plan.test.ts',
   'chromebook-audit-contract.test.ts',

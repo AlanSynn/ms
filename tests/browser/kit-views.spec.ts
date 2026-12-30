@@ -84,8 +84,8 @@ test.describe('kit views', () => {
 
     await steps.getByRole('button', { name: /Join the character/ }).click();
     await expect(page.getByTestId('assembly-kit-step')).toContainText('Step 3: Join the character');
-    await expect(page.getByTestId('assembly-kit-instruction')).toHaveText("Pin the character's parts together at its 13 joints. Each should turn freely.");
-    await expect(page.getByTestId('assembly-kit-parts')).toHaveText('13 × Pin without Friction Ridges (3673)');
+    await expect(page.getByTestId('assembly-kit-instruction')).toHaveText("Pin the character's parts together at 12 joints. Each should turn freely. Leave Right hand and Right lower arm apart.");
+    await expect(page.getByTestId('assembly-kit-parts')).toHaveText('12 × Pin without Friction Ridges (3673)');
     await expect(page.getByTestId('assembly-kit-layout')).toBeVisible();
     expect(errors).toEqual([]);
   });

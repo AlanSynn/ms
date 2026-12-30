@@ -149,6 +149,23 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 1024, height: 700
   });
 }
 
+test('where every mechanism would pass the torso, the recommendations say what to draw', async ({ page }) => {
+  const project = createLessonProject('waving-arm');
+  const { neck, hip } = project.skeleton!.joints;
+  const belly = { x: (neck.position.x + hip.position.x) / 2, y: neck.position.y * 0.3 + hip.position.y * 0.7 };
+  const [path] = Object.values(project.paths);
+  path.closed = true;
+  path.points = Array.from({ length: 28 }, (_, index) => {
+    const angle = index / 27 * 2 * Math.PI;
+    return { x: belly.x + 80 * Math.cos(angle), y: belly.y + 80 * Math.sin(angle) };
+  });
+  project.mechanisms = [];
+  await openFixture(page, project);
+  await page.getByTestId('workflow-stage-design').click();
+  await page.getByRole('button', { name: /Recommend/i }).click();
+  await expect(page.getByTestId('recommendation-empty')).toHaveText('Fix: draw a smaller path, or draw it somewhere else.', { timeout: 60_000 });
+});
+
 for (const viewport of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) {
   test(`motion release screenshots load at their note size at ${viewport.width}`, async ({ page }) => {
     await page.setViewportSize(viewport);

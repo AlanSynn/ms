@@ -16,6 +16,9 @@ cannot disagree:
   view has no size, count or color of its own: it sets one scale for the whole picture, and joins `tests/part-sizes.test.ts`
   in the same pull request. `tests/real-part-shapes.test.ts` holds the list against the sheet that the MotionCraft kit is cut
   from (`fabrication/complete-kit-cut-sheet.svg`) and against real LEGO parts.
+- **How the character sits on the board is one plan as well,** `characterPinPlan` (`utils/characterPinPlan.ts`): its joints, the
+  board holes and spacers that hold the parts that stay still, and which piece lies in front of which. It turns the mechanisms
+  once to find holes that nothing passes, and keeps its answer for a project state.
 - **Foundry, Design, Blueprint and Assembly also share the motion** (`utils/kinematics.ts`), which decides how a mechanism
   moves. The physics engine only checks contact, and it is fetched when someone presses Push. Foundry works on a copy of the
   project's mechanism, and the two never show different sizes: that would be a wrong cut sheet.

@@ -24,7 +24,8 @@ import type {
   StandardSkeleton,
 } from "../../../types";
 import { validateMechanismPreviewReadiness } from "../../../utils/fabrication";
-import { mechanismParts, placeParts, type MechanismPart } from "../../../utils/mechanismParts";
+import { characterPinPlan, type CharacterPinPlan } from "../../../utils/characterPinPlan";
+import { mechanismParts, placeParts, stackHeightMm, type MechanismPart } from "../../../utils/mechanismParts";
 import { SCENE_PX_PER_MM, SCENE_VIEW, boardToScene, sceneBoundsForSheet } from "../../../utils/coordinates";
 import { characterFabricationHoles, type CharacterFabricationHole } from "../../../utils/characterFabricationHoles";
 import { sceneObjectOutline } from "../../../utils/artworkTargets";
@@ -398,6 +399,9 @@ const foundryPathBandMaterial = (
   FOUNDRY_CACHE_MARKER,
 );
 
+/** The picture on a piece of the character is this far in front of the middle of its card. */
+const PIECE_FRONT = 0.09;
+
 const foundryArtworkOptions = (owner: ArtworkSurfaceOwner, outline: Point[], holes: readonly CharacterFabricationHole[] = []) => ({
   targetFrame: artworkSurfaceFrame(owner, outline),
   clip: outline.length >= 3 ? { kind: "contour" as const, points: outline,
@@ -431,6 +435,7 @@ const placeSceneLocalGroup = (
 const renderFoundryAutomataContext = ({
   root,
   context,
+  pinPlan,
   assemblySceneFrame,
   geometryCache,
   materialCache,
@@ -441,10 +446,13 @@ const renderFoundryAutomataContext = ({
 }: {
   root: THREE.Group;
   context?: FoundryAutomataContext;
+  /** The pins of the character while it is shown. */
+  pinPlan?: CharacterPinPlan;
   assemblySceneFrame?: FoundryAssemblySceneFrame;
   geometryCache: Map<string, THREE.BufferGeometry>;
   materialCache: Map<string, THREE.Material>;
   onLoaded: () => void;
+  /** Where the pieces are that stay still. */
   baseZ: number;
   maxPathLinePoints: number;
   partTopology: PartTopologyPolicy;
@@ -452,7 +460,7 @@ const renderFoundryAutomataContext = ({
   let automataRoot = root.getObjectByName(
     "foundry-automata-context",
   ) as THREE.Group | undefined;
-  if (!context?.showCharacter) {
+  if (!context || !pinPlan) {
     if (!automataRoot) return false;
     automataRoot.removeFromParent();
     disposeFoundryThreeObject(automataRoot);
@@ -472,27 +480,23 @@ const renderFoundryAutomataContext = ({
     .join("|");
   const topologyRefs = automataRoot?.userData.topologyRefs as
     | {
-        parts: ProjectState["parts"];
-        partOrder: ProjectState["partOrder"];
+        pinPlan: CharacterPinPlan;
         sceneObjects: ProjectState["sceneObjects"];
         sceneObjectOrder: ProjectState["sceneObjectOrder"];
         skeleton: StandardSkeleton | null | undefined;
         pathTopologyKey: string;
         topologyDetailKey: string;
-        physicalKit: ProjectState["settings"]["physicalKit"];
       }
     | undefined;
   const topologyMatches = Boolean(
     automataRoot &&
-      topologyRefs?.parts === project.parts &&
-      topologyRefs.partOrder === project.partOrder &&
+      topologyRefs?.pinPlan === pinPlan &&
       topologyRefs.sceneObjects === project.sceneObjects &&
       topologyRefs.sceneObjectOrder === project.sceneObjectOrder &&
       topologyRefs.skeleton === skeleton &&
       topologyRefs.pathTopologyKey === pathTopologyKey &&
       topologyRefs.topologyDetailKey ===
-        `${partTopology.bevelEnabled}:${partTopology.edgeGeometryEnabled}:${partTopology.curveSegments}` &&
-      topologyRefs.physicalKit === project.settings.physicalKit,
+        `${partTopology.bevelEnabled}:${partTopology.edgeGeometryEnabled}:${partTopology.curveSegments}`,
   );
   const edge = partTopology.edgeGeometryEnabled
     ? foundryAutomataMaterial("#334155", 0.58, materialCache)
@@ -515,14 +519,12 @@ const renderFoundryAutomataContext = ({
       disposeFoundryThreeObject(child);
     });
     automataRoot.userData.topologyRefs = {
-      parts: project.parts,
-      partOrder: project.partOrder,
+      pinPlan,
       sceneObjects: project.sceneObjects,
       sceneObjectOrder: project.sceneObjectOrder,
       skeleton,
       pathTopologyKey,
       topologyDetailKey: `${partTopology.bevelEnabled}:${partTopology.edgeGeometryEnabled}:${partTopology.curveSegments}`,
-      physicalKit: project.settings.physicalKit,
     };
     topologyChanged = true;
 
@@ -602,7 +604,7 @@ const renderFoundryAutomataContext = ({
           createPartArtMaterial(owner, onLoaded, artOptions),
         );
         art.name = `foundry-automata-art-${partId}`;
-        art.position.z = 0.09;
+        art.position.z = PIECE_FRONT;
         art.userData.partId = partId;
         group.add(art);
       }
@@ -765,7 +767,7 @@ const renderFoundryAutomataContext = ({
       group,
       part.transform,
       baseZ +
-        part.zIndex * 0.045 +
+        (pinPlan.levels.get(partId) ?? 0) * 0.045 +
         (activeAssemblyPartIds.has(partId) ? assemblyLift : 0),
     );
   });
@@ -1581,10 +1583,15 @@ export const ThreeFoundryPreview = ({
     const activeAssemblySceneFrame =
       frame.assemblySceneFrame ?? assemblySceneFrameRef.current;
     const activeExplode = frame.explode ?? explode;
-    const parts = mechanismParts(activeMechanism, kit);
+    const rigParts = mechanismParts(activeMechanism, kit);
+    // With the character comes what holds it in front of the mechanism.
+    const pinPlan = activeAutomataContext?.showCharacter ? characterPinPlan(activeAutomataContext.project) : undefined;
+    const parts = pinPlan ? [...rigParts, ...pinPlan.stand] : rigParts;
+    const standHoles = Object.fromEntries(pinPlan?.fixedPins.map(({ scene }, index) => [`T${index + 1}`, sceneToFoundryPreview(scene)]) ?? []);
     // Explode ends with one space of the board between two layers.
     const explodeMm = activeExplode * kit.gridPitchMm;
-    const heights = foundryStackHeights(parts, simulation.scale, explodeMm);
+    const heights = foundryStackHeights(rigParts, simulation.scale, explodeMm);
+    const stillZ = pinPlan ? heights.card(Math.max(pinPlan.standMm, stackHeightMm(rigParts))) : 0;
     const scene = sceneRef.current;
     const renderer = rendererRef.current;
     const cam = cameraRef.current;
@@ -1640,7 +1647,7 @@ export const ThreeFoundryPreview = ({
       };
     const initialTopologyKey = topologyInputsRef.current.key;
     // A type that nobody can cut has no parts, and one with errors would show what cannot be built.
-    const canBeShown = parts.length > 0 && physicalValidationErrors.length === 0;
+    const canBeShown = rigParts.length > 0 && physicalValidationErrors.length === 0;
     if (!initialTopologySettlement && !canBeShown) {
       initialTopologySettlementController.cancel();
     } else if (
@@ -1698,7 +1705,7 @@ export const ThreeFoundryPreview = ({
       geometryCache: geometryCacheRef.current,
       materialCache,
       parts: shown,
-      places: placeParts(shown, activeMechanism, simulation),
+      places: placeParts(shown, activeMechanism, simulation, standHoles),
       simulationScale: simulation.scale,
       explodeMm,
       opacity: rigOpacity,
@@ -1714,18 +1721,19 @@ export const ThreeFoundryPreview = ({
       mechanism: activeMechanism,
       simulation,
       kit,
-      topZ: heights.pins,
+      topZ: Math.max(heights.pins, stillZ),
       pathPoints,
       resourcePolicy: renderPolicy.repeatedGeometry,
     });
     const automataTopologyChanged = renderFoundryAutomataContext({
       root,
       context: activeAutomataContext,
+      pinPlan,
       assemblySceneFrame: activeAssemblySceneFrame,
       geometryCache: geometryCacheRef.current,
       materialCache: materialCacheRef.current,
       onLoaded: () => sceneSettlementRef.current?.check(),
-      baseZ: heights.links + 0.16,
+      baseZ: stillZ - PIECE_FRONT,
       maxPathLinePoints: renderPolicy.interactiveDetail.maxPathLinePoints,
       partTopology: renderPolicy.partTopology,
     });
@@ -1867,7 +1875,7 @@ export const ThreeFoundryPreview = ({
         const cam = cameraRef.current;
         if (!renderer || !cam) return null;
         const rect = renderer.domElement.getBoundingClientRect();
-        const projected = sceneTo3(point, heights.links + 0.16).project(cam);
+        const projected = sceneTo3(point, stillZ).project(cam);
         const x = rect.left + ((projected.x + 1) / 2) * rect.width;
         const y = rect.top + ((1 - projected.y) / 2) * rect.height;
         const radius = 24;

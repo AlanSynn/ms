@@ -32,7 +32,7 @@ type FoundryAssemblySceneOverlayOptions = {
   mechanism: MechanismConfig;
   simulation: MechanismPreviewSimulation;
   kit: PhysicalKitSettings;
-  /** The front of the longest pin. */
+  /** The front of the longest pin, and of the character where it stays still. */
   topZ: number;
   pathPoints: Point[];
   resourcePolicy: RepeatedGeometryPolicy;
