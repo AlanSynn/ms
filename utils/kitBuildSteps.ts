@@ -9,6 +9,13 @@ import type { MechanismPart } from './mechanismParts';
  */
 
 type StepDraft = Omit<KitStepV1, 'id' | 'order'>;
+/** The parts of a step with repeats counted, so a pin named twice reads "2 × Pin" once. */
+export const countedParts = (names: readonly string[]) => {
+    const counts = new Map<string, number>();
+    names.forEach(name => counts.set(name, (counts.get(name) ?? 0) + 1));
+    return [...counts].map(([name, count]) => ({ name, label: count > 1 ? `${count} × ${name}` : name }));
+};
+
 export type KitStepTarget = { portId: string; name: string };
 
 /** What a step adds: parts of the mechanism by their ids, with their names from the parts list, and what else it takes. */
