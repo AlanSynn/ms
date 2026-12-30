@@ -2,7 +2,11 @@
 // question a step shows, and that every expected answer is what the app does. The answers are worked out again from the
 // functions that move the mechanisms.
 import assert from 'node:assert/strict';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 
+import { DesignInspectorPanel } from '../components/stages/mechanism/DesignInspectorPanel';
+import { QuestionCard } from '../components/stages/mechanism/QuestionCard';
 import type { MechanismConfig, Point } from '../types';
 import { CLASSROOM_ASSESSMENT_BUNDLES, classroomAssessmentFor, questionCardFor } from '../utils/classroomContent';
 import { MECHANISM_QUESTIONS, type ClassroomAssessmentKind, type ClassroomAssessmentStage } from '../utils/classroomQuestions';
@@ -77,6 +81,42 @@ for (const key of CLASSROOM_ASSESSMENT_KEYS.filter(key => key !== 'no-questions'
 const journal = questionCardFor('4bar', 'motion-journal', 'foundry')!;
 assert.deepEqual([journal.question.prompt, journal.count, journal.next], ['What changed in the waving hand motion?', 1, undefined], 'the question for the journal waits in Assembly');
 assert.equal(classroomAssessmentFor('4bar', 'motion-journal', 'assembly')!.kind, 'reflection');
+
+// The card. Each set opens on a question of its own kind, so together they show every question of every mechanism.
+const nothing = () => {};
+const cardFor = (assessmentKey: string, mechanismType: (typeof ALL_MECHANISM_TYPES)[number], step: 'foundry' | 'design') =>
+  renderToStaticMarkup(createElement(QuestionCard, { projectId: 'project', assessmentKey, mechanismType, step }));
+const shown = new Set<string>();
+for (const type of ENABLED_MECHANISM_TYPES) {
+  for (const key of CLASSROOM_ASSESSMENT_KEYS.filter(key => key !== 'no-questions' && key !== 'motion-journal')) {
+    for (const step of ['foundry', 'design'] as const) {
+      const markup = cardFor(key, type, step);
+      const { question } = questionCardFor(type, key, step)!;
+      shown.add(question.prompt);
+      for (const part of [question.prompt, `Try: ${question.tryThis}`, `Look: ${question.lookAt}`]) assert(markup.includes(part), `the card says "${part}"`);
+      for (const part of [question.hint, question.expectedAnswer, question.evidenceCue]) assert(!markup.includes(part), `the card keeps "${part}" to itself`);
+    }
+  }
+}
+assert.deepEqual([...shown].sort(), questions.map(({ prompt }) => prompt).sort());
+assert(cardFor('predict-then-test', '4bar', 'foundry').includes('Question 1 of 3 · Predict') && cardFor('predict-then-test', '4bar', 'foundry').includes('Next question'));
+assert(!cardFor('diagnose-the-build', 'gear', 'foundry').includes(' of 1') && !cardFor('diagnose-the-build', 'gear', 'foundry').includes('Next question'), 'one question is not counted');
+assert(cardFor('default', 'cam', 'foundry').includes('Where does the follower touch the cam?') && !cardFor('default', 'cam', 'foundry').includes('Change question'));
+assert.equal(cardFor('no-questions', 'gear', 'design'), '');
+
+// Design shows it in the right panel, and the sizes that it asks about come next.
+Object.assign(globalThis, { __MOTIONCRAFT_KIT_PILOT__: true });
+const designPanel = (assessmentKey: string) => {
+  const project = createLessonProject('waving-arm');
+  project.settings.classroomAssessmentKey = assessmentKey;
+  return renderToStaticMarkup(createElement(DesignInspectorPanel, {
+    project, selectedMechanism: project.mechanisms[0], updateMechanism: nothing, dispatch: nothing, fitBusy: false, onFit: nothing,
+    onCancelFit: nothing, exportSvg: nothing, exportDxf: nothing, onBlueprint: nothing,
+  }));
+};
+const inOrder = ['question-card', 'design-fit-button', 'design-parametric-editor', 'design-feasibility-status', 'Mechanism target'].map(part => designPanel('default').indexOf(part));
+assert(inOrder[0] > 0 && inOrder.every((place, index) => !index || place > inOrder[index - 1]), 'question, Fit motion, sizes, whether it moves, then what it moves');
+assert(!designPanel('no-questions').includes('question-card'));
 
 // Are the answers true?
 const answer = (type: keyof typeof MECHANISM_QUESTIONS, kind: ClassroomAssessmentKind, stage?: ClassroomAssessmentStage) =>

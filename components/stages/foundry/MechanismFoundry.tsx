@@ -244,7 +244,6 @@ export const MechanismFoundry = ({
   const [selectedOutputTraceId, setSelectedOutputTraceId] = useState<string | null>(null);
   const [reuseMechanismId, setReuseMechanismId] = useState<string>();
   const [showFoundryGrid, setShowFoundryGrid] = useState(true);
-  const [showSensemaking, setShowSensemaking] = useState(false);
   const [pathFitBusy, setPathFitBusy] = useState(false);
   const [pathFitJobError, setPathFitJobError] = useState<string>();
   const [boardPlacementWarning, setBoardPlacementWarning] = useState<string | null>(null);
@@ -408,8 +407,6 @@ export const MechanismFoundry = ({
     [gestureFoundry, landedFoundry, project.settings.physicalKit],
   );
   const feasibilityStatus = feasibilityStatusForRange(range);
-  const library = MECHANISM_LIBRARY[foundry.type];
-  const classroomSensemaking = library.classroomSensemaking;
   const feasibilityText = range.warning ?? "360°";
   const motionWarning = boardPlacementWarning ?? gearOutputFix(foundry, project.settings.physicalKit) ?? motionAdvice;
   const foundryFitContext = useMemo(
@@ -1369,23 +1366,20 @@ export const MechanismFoundry = ({
         ),
         inspector: inspectorPane(
           <FoundryInspectorPanel
+            projectId={project.metadata.id}
             foundry={foundry}
             physicalKit={project.settings.physicalKit}
             outputPortId={primaryOutputTrace?.id}
-            libraryLabel={library.label}
             classroomAssessmentKey={project.settings.classroomAssessmentKey}
-            classroomSensemaking={classroomSensemaking}
             foundryRigOpacity={foundryRigOpacity}
             foundryExplode={foundryExplode}
             feasibilityStatus={feasibilityStatus}
-            showSensemaking={showSensemaking}
             onRigOpacityChange={setFoundryRigOpacity}
             onExplodeChange={setFoundryExplode}
             onUpdateParams={updateFoundryParams}
             onChangeParam={updateFoundryParam}
             onSetMechanismType={selectFoundryMechanismType}
             onSetPreset={selectFoundryPreset}
-            onToggleSensemaking={() => setShowSensemaking((value) => !value)}
           />,
         ),
       }}
