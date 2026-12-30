@@ -89,7 +89,7 @@ button, input, select { font: inherit; }
 .field-label { justify-self: start; color: var(--ms-text-soft); font-size: var(--ms-text-sm); font-weight: 650; }
 .field { display: grid; gap: .375rem; }
 .field-row { display: flex; flex-wrap: wrap; gap: .5rem; }
-.field-row input, .field select { min-width: 0; min-height: 44px; padding: 0 .75rem; border: 1px solid var(--ms-line-control); border-radius: var(--ms-radius-md); background: var(--ms-bg); color: var(--ms-text); font-size: var(--ms-text-md); }
+.field input, .field-row input, .field select { min-width: 0; min-height: 44px; padding: 0 .75rem; border: 1px solid var(--ms-line-control); border-radius: var(--ms-radius-md); background: var(--ms-bg); color: var(--ms-text); font-size: var(--ms-text-md); }
 .field-row input { flex: 1 1 14rem; }
 .field-row input:disabled { background: var(--ms-bg-soft); cursor: not-allowed; }
 .field-actions { display: flex; gap: .5rem; }
@@ -98,11 +98,22 @@ button, input, select { font: inherit; }
 .toggle-row strong { color: var(--ms-ink); font-weight: 650; }
 .toggle-row input { flex: none; width: 1.375rem; height: 1.375rem; margin: 0; accent-color: var(--ms-accent); cursor: pointer; }
 
-/* Today's lesson: the guide and the questions side by side, then the link they make, whole on a wide screen. */
-.today-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: 1rem; align-items: end; }
-.today-choices .toggle-row { padding: .375rem 1rem; }
-.link-row { max-width: 44rem; }
-.link-row input { font-size: var(--ms-text-base); text-overflow: ellipsis; }
+/* Today's lesson: a row for each ready lesson, and beside the list what the chosen one gives. A phone has it below. */
+.today { display: grid; gap: 1rem 2rem; align-items: start; }
+@media (min-width: 44rem) { .today { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); } }
+.lessons { min-width: 0; margin: 0; padding: 0; border: 0; border-top: 1px solid var(--ms-line); }
+.lesson-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .125rem .875rem; padding: .625rem 0; border-bottom: 1px solid var(--ms-line); cursor: pointer; }
+.lesson-row > * { grid-column: 2; }
+.lesson-row input { grid-area: 1 / 1 / span 2; width: 1.375rem; height: 1.375rem; margin: 0; accent-color: var(--ms-accent); cursor: pointer; }
+.lesson-row strong { color: var(--ms-ink); font-weight: 750; }
+.chosen { display: grid; gap: 1rem; padding: 1rem; border-radius: var(--ms-radius-md); background: var(--ms-bg-soft); }
+.chosen .field input { font-size: var(--ms-text-base); text-overflow: ellipsis; }
+.board-address, .chosen .field .board-address { color: var(--ms-ink); font-size: var(--ms-text-lg); font-weight: 800; }
+.own-start summary { display: inline-flex; align-items: center; gap: .25rem; min-height: 44px; margin-left: -.375rem; color: var(--ms-accent-strong); font-size: var(--ms-text-base); font-weight: 650; cursor: pointer; list-style: none; }
+.own-start summary::-webkit-details-marker { display: none; }
+.own-start summary .icon { transition: transform var(--ms-duration) var(--ms-ease); }
+.own-start[open] summary .icon { transform: rotate(90deg); }
+.own-start > :not(summary) { margin-top: .75rem; }
 
 /* Rows: hairline-divided, the label and its detail on the left, actions on the right. */
 .rows { border-top: 1px solid var(--ms-line); }
@@ -170,7 +181,7 @@ button, input, select { font: inherit; }
 
 /* Today's link for the classroom screen: as large as the window allows, ink on white. */
 .qr-dialog { justify-items: center; width: min(44rem, 100%); text-align: center; }
-.qr-code { width: min(100%, 100dvh - 17rem); min-width: 12rem; }
+.qr-code { width: min(100%, 100dvh - 19rem); min-width: 12rem; }
 .qr-code path { fill: var(--ms-ink); }
 
 /* Teacher terms, privacy notice, and the page for schools (class/policies.ts, class/schools.ts): running text in one

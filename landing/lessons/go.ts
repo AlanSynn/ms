@@ -1,13 +1,5 @@
 // The page at a short address (`go/<word>/`): it goes straight to the app. scripts/build-lessons.ts writes them.
-import { ANY_CARD, classJoinUrl } from '../../shared/classProtocol';
 import { escapeHtml } from '../page';
-import type { LessonStart } from './lessons';
-
-/** What a start opens in the app, from a page that is `depth` folders below the site root. */
-export const appHref = ({ guide, questions }: LessonStart, depth: number, withCard: boolean) => {
-  const href = classJoinUrl('../'.repeat(depth), null, { lesson: guide, assessment: questions });
-  return withCard ? href : href.replace(`#join=${ANY_CARD}`, '');
-};
 
 /** The title is what a message or a class page shows for the link. A browser without script follows the refresh or the link. */
 export const renderGoPage = (title: string, href: string) => `<!DOCTYPE html>

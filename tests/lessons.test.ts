@@ -5,8 +5,8 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { encodeQr, qrPath } from '../class/qr';
 import { enabledLessons } from '../landing/content';
-import { asTyped, goPath } from '../landing/lessons/address';
-import { appHref, renderGoPage } from '../landing/lessons/go';
+import { appLink, asTyped, goPath } from '../landing/lessons/address';
+import { renderGoPage } from '../landing/lessons/go';
 import { READY_LESSONS, type LessonPageId } from '../landing/lessons/lessons';
 import { renderLessonPage } from '../landing/lessons/page';
 import { HOME_SITE } from '../landing/lessons/paper';
@@ -51,8 +51,8 @@ const resolve = (href: string, address: string) => new URL(href, `https://school
 for (const start of starts) {
   const started = { lesson: start.guide, assessment: start.questions };
   const withCard = classJoinUrl('https://school.example/ms/', null, started);
-  assert.equal(resolve(target(renderGoPage('', appHref(start, 3, true))), goPath(start.word, true)), withCard);
-  const plain = resolve(target(renderGoPage('', appHref(start, 2, false))), goPath(start.word));
+  assert.equal(resolve(target(renderGoPage('', appLink('../../../', start, true))), goPath(start.word, true)), withCard);
+  const plain = resolve(target(renderGoPage('', appLink('../../', start, false))), goPath(start.word));
   assert.equal(plain, withCard.replace('#join=card', ''));
   assert.equal(new URL(plain).hash, '', 'a class without cards never meets the card dialog');
 }

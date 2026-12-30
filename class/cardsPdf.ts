@@ -2,6 +2,7 @@
 // ink on white only, so they print on any school printer. Each card has the
 // class and group names, a QR code over 30 mm across with its quiet zone, the
 // code in large type, and one line on how to join.
+import { asTyped } from '../landing/lessons/address';
 import { classJoinUrl, formatGroupCode, type ClassStart, type GroupDetail } from '../shared/classProtocol';
 import { encodeQr, qrPath, QR_QUIET_ZONE } from './qr';
 
@@ -26,9 +27,6 @@ export const CARD_QR = Object.freeze({ box: 112, quiet: QR_QUIET_ZONE });
 const QR_BOX = CARD_QR.box;
 const QUIET = CARD_QR.quiet;
 
-/** The site as people type it: "motioncraft.org". */
-export const siteName = (siteUrl: string) => siteUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
-
 /** The groups a card can be printed for, and how many need a new card first. */
 export const printableCards = (groups: readonly GroupDetail[]) => {
   const cards = groups.flatMap<CardGroup>(group => (group.code ? [{ name: group.name, code: group.code }] : []));
@@ -49,7 +47,7 @@ export const groupCardsPdf = async (options: CardsRequest) => {
   const regular = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
   const ink = rgb(0, 0, 0);
-  const howTo = `${options.start ? `Scan to start ${options.start.label}. Or open` : 'Open'} ${siteName(options.siteUrl)}/app, choose Group card, and type the code.${
+  const howTo = `${options.start ? `Scan to start ${options.start.label}. Or open` : 'Open'} ${asTyped(options.siteUrl)}/app, choose Group card, and type the code.${
     options.start ? '' : ' Or scan the QR code with a camera.'}`;
   const fit = (text: string, size: number, width: number, font = bold) => {
     let line = printable(text);

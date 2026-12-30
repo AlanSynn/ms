@@ -2,8 +2,8 @@
 // (docs/lessons.md). scripts/build-landing.ts calls it.
 import { build, transform } from 'esbuild';
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { goPath } from '../landing/lessons/address';
-import { appHref, renderGoPage } from '../landing/lessons/go';
+import { appLink, goPath } from '../landing/lessons/address';
+import { renderGoPage } from '../landing/lessons/go';
 import { READY_LESSONS } from '../landing/lessons/lessons';
 import { renderLessonPage } from '../landing/lessons/page';
 import { LESSON_PICTURES } from '../landing/lessons/pictures';
@@ -17,8 +17,8 @@ export async function buildLessons(version: string, classSpace: boolean) {
   for (const lesson of READY_LESSONS) {
     write(`lessons/${lesson.id}/`, renderLessonPage(lesson, { version, classSpace }));
     for (const start of lesson.starts) {
-      write(goPath(start.word), renderGoPage(lesson.title, appHref(start, 2, false)));
-      if (classSpace && !start.cardless) write(goPath(start.word, true), renderGoPage(lesson.title, appHref(start, 3, true)));
+      write(goPath(start.word), renderGoPage(lesson.title, appLink('../../', start, false)));
+      if (classSpace && !start.cardless) write(goPath(start.word, true), renderGoPage(lesson.title, appLink('../../../', start, true)));
     }
   }
   // Whoever types an address without its last word finds the list on the home page.
