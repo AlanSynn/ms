@@ -51,7 +51,7 @@ const foundryPose = (page: Page) => page.getByTestId('foundry-camera-rig').evalu
     (_key, value) => typeof value === 'number' ? Math.round(value * 1e9) / 1e9 : value);
   return {
     parts: read('data-three-automata-part-transforms'),
-    mechanism: read('data-three-working-mechanism-transforms'),
+    mechanism: read('data-three-parts'),
     paths: read('data-three-automata-paths') as { id: string; points: number; color: string }[],
   };
 });

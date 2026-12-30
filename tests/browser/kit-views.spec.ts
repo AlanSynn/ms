@@ -3,8 +3,8 @@
 // kit build leaves out. Kits are on by default, so the default browser suite runs it.
 import { expect, test, type Page } from '@playwright/test';
 import { LEGO_TECHNIC } from '../../utils/kitCatalog';
-import { createDefaultMechanism, createLessonProject, createSampleProject } from '../../utils/project';
-import { KIT_PILOT, buildWith, goOptions, openLesson, openProjectFile, pageErrors, teacherKit, withKit } from './kitHarness';
+import { createLessonProject, createSampleProject } from '../../utils/project';
+import { KIT_PILOT, buildWith, gearCrankArm, goOptions, openLesson, openProjectFile, pageErrors, teacherKit, withKit } from './kitHarness';
 
 const consoleErrors = (page: Page) => {
   const errors: string[] = [];
@@ -18,14 +18,6 @@ const shortSticks = teacherKit('kit-5b5b5b5b5b5b', 1, 'Short sticks', { pitchMm:
 const pegBoard = teacherKit('kit-b0b0b0b0b0b0', 1, 'Peg board', { pitchMm: 20, longestStripMm: 200 }, {
   board: { cols: 15, rows: 15, pitchMm: 20 },
 });
-/** The waving arm driven by a gear crank, whose links share one kind of pin. */
-const gearCrankArm = () => {
-  const project = createLessonProject('waving-arm');
-  const [old] = project.mechanisms;
-  const { targetPartId, targetPathId, targetAnchorJointId, outputs, visible, enabled } = old;
-  const crank = { ...createDefaultMechanism('gear_linkage', old.id), targetPartId, targetPathId, targetAnchorJointId, outputs, visible, enabled };
-  return withKit({ ...project, mechanisms: [crank] }, LEGO_TECHNIC);
-};
 
 test.describe('kit views', () => {
   test.skip(!KIT_PILOT, 'kits are off in this build (VITE_KIT_PILOT=0)');
@@ -117,7 +109,7 @@ test.describe('kit views', () => {
   test('a step lists a repeated part once, with its count', async ({ page }, testInfo) => {
     const errors = pageErrors(page);
     const console = consoleErrors(page);
-    await openProjectFile(page, testInfo, 'crank-lego', gearCrankArm());
+    await openProjectFile(page, testInfo, 'crank-lego', withKit(gearCrankArm(), LEGO_TECHNIC));
     await goStage(page, 'assembly');
     await page.getByTestId('assembly-step-list').getByRole('button', { name: /Add links/ }).click();
     // Both links and both crank pins, as the parts list counts them.
