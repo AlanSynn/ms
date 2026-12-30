@@ -497,7 +497,8 @@ export type ProjectAction =
     | { type: 'upsert_path'; path: ProjectMotionPath }
     | { type: 'delete_path'; pathId: string }
     | { type: 'set_mechanisms'; mechanisms: MechanismConfig[]; selectedMechanismId?: string }
-    | { type: 'upsert_mechanism'; mechanism: MechanismConfig }
+    /** `path` is a new one, for a part that the mechanism moves from now on. */
+    | { type: 'upsert_mechanism'; mechanism: MechanismConfig; path?: ProjectMotionPath }
     | { type: 'delete_mechanism'; mechanismId: string }
     | { type: 'update_settings'; settings: Partial<AppSettings> }
     | { type: 'set_build_kit'; kit: KitDefinition | null; stripWidthMm?: number }

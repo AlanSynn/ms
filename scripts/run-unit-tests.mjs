@@ -88,6 +88,7 @@ const UNIT_TEST_FILES = [
   'scene-object-image-worker.test.ts',
   'scene-palette.test.ts',
   'session-performance-persistence.test.ts',
+  'several-parts.test.ts',
   'shape-editing.test.ts',
   'startup-flow.test.ts',
   'student-support.test.ts',
