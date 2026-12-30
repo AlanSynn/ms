@@ -31,7 +31,8 @@ const onSmallBoard = (project: ProjectState): ProjectState => {
     return { ...small, mechanisms: small.mechanisms.map(mechanism => fitMechanismToTargetPath(small, mechanism, mechanism.targetPathId)) };
 };
 const PROJECTS: [string, ProjectState][] = [
-    ...CLASSROOM_LESSONS.filter(({ mechanismType }) => isMechanismTypeEnabled(mechanismType)).map(({ id }): [string, ProjectState] => [id, createLessonProject(id)]),
+    ...CLASSROOM_LESSONS.filter(({ mechanismType }) => isMechanismTypeEnabled(mechanismType)).map(({ id }): [string, ProjectState] => [id, createLessonProject(id)])
+        .filter(([, project]) => project.skeleton),
     ['gear linkage', gearLinkage()]
 ];
 

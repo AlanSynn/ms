@@ -34,6 +34,7 @@ import { kitEnvelopeError } from './kitEnvelope';
 import { isStripWidthMm } from './kitStrips';
 import type { KitDefinition } from './kitDefinition';
 import { STARTER_PART_COLORS } from './sceneColors';
+import { flyingBird } from './flyingBird';
 import {
     mechanismOutputBindings,
     mechanismWithObjects,
@@ -809,6 +810,27 @@ export const createSampleProject = (options: { includeMechanism?: boolean } = {}
 
 export const CLASSROOM_LESSONS = [
     {
+        id: 'flying-bird',
+        label: 'Flying bird',
+        shortLabel: 'Flying bird',
+        description: 'Bird path + board-ready four-bar baseline.',
+        actionLabel: 'Open lesson',
+        outcome: 'Make a bird fly',
+        changeCue: 'bird path',
+        buildCue: 'four-bar',
+        startStage: 'character' as AppStage,
+        mechanismType: '4bar' as MechanismConfig['type'],
+        sensemaking: {
+            directTranslation: 'Crank turns -> bird flies a loop',
+            tryThis: 'Paint your own bird',
+            teacherTakeaway: 'The middle link of a four-bar moves around and tilts at the same time.',
+            studentCheck: 'When does the bird point up?',
+            expectedAnswer: 'The bird points up while it rises',
+            evidenceCue: 'bird tilts with the link it is fastened to',
+            clipSlot: 'generated-loop' as const
+        }
+    },
+    {
         id: 'waving-arm',
         label: 'Waving arm',
         shortLabel: 'Waving arm',
@@ -901,7 +923,7 @@ export const classroomLessonById = (id?: string): ClassroomLessonTemplate | unde
     CLASSROOM_LESSONS.find(lesson => lesson.id === id);
 
 const createBoardReadyLessonFourBar = (
-    project: ProjectState,
+    kit: PhysicalKitSettings,
     mechanism: MechanismConfig,
     path: ProjectMotionPath,
     placement: {
@@ -913,12 +935,13 @@ const createBoardReadyLessonFourBar = (
         couplerCells: number;
         rockerCells: number;
         assemblyMode: NonNullable<MechanismConfig['assemblyMode']>;
-        outputTraceId: 'B' | 'C';
+        outputTraceId: 'B' | 'C' | 'E';
+        /** For E: how many holes from the crank the coupler holds the part. */
+        couplerHole?: number;
         phaseOffset: number;
         direction: 1 | -1;
     }
 ) => {
-    const kit = project.settings.physicalKit;
     const cell = kit.gridPitchMm * SCENE_PX_PER_MM;
     const sceneAnchor = boardToScene(placement.col, placement.row, kit);
     const candidate = normalizeMechanismToFabricationSet({
@@ -930,6 +953,7 @@ const createBoardReadyLessonFourBar = (
         crankLength: cell * placement.crankCells,
         couplerLength: cell * placement.couplerCells,
         rockerLength: cell * placement.rockerCells,
+        ...(placement.couplerHole ? { couplerPointDist: cell * placement.couplerHole, couplerPointAngle: 0 } : {}),
         assemblyMode: placement.assemblyMode,
         speed1: placement.direction,
         driverPhaseOffset: placement.phaseOffset,
@@ -1003,11 +1027,72 @@ const createBoardReadyLessonFourBar = (
     };
 };
 
+/** What the guide with a bird and no character has. Nothing has to reach the mechanism, so it is made ready for any board. */
+const birdLesson = (settings: AppSettings) => {
+    const bird = flyingBird('bird');
+    const pathId = 'path-bird';
+    const fourBar = createDefaultMechanism('4bar', 'mech-flying-bird');
+    const lastHole = settings.physicalKit.boardCells - 1;
+    const { mechanism, path } = createBoardReadyLessonFourBar(
+        settings.physicalKit,
+        {
+            ...fourBar,
+            targetSceneObjectId: bird.id,
+            targetPathId: pathId,
+            presetId: 'lesson-flying-bird-board-fit',
+            fabricationMetadata: { gridPitchMm: settings.physicalKit.gridPitchMm }
+        },
+        {
+            id: pathId,
+            partId: '',
+            sceneObjectId: bird.id,
+            points: [],
+            duration: 2400,
+            closed: true,
+            enabled: true,
+            visible: true,
+            source: 'drawn',
+            warnings: []
+        },
+        // The bird starts level at the bottom of its loop, near the middle of the board, and points up while it rises.
+        {
+            col: Math.round(lastHole / 2 + 2),
+            row: Math.round(lastHole / 2 + 3),
+            groundAngle: 90,
+            groundCells: 8,
+            crankCells: 2,
+            couplerCells: 8,
+            rockerCells: 6,
+            couplerHole: 5,
+            assemblyMode: 'open',
+            outputTraceId: 'E',
+            phaseOffset: (304 / 360) * Math.PI * 2,
+            direction: 1
+        }
+    );
+    // On a board with holes close together the bird is smaller, so that it stays on the board.
+    const scale = Math.min(1, settings.physicalKit.gridPitchMm / 20);
+    const [{ x, y }] = path.points;
+    const sceneObjects = { [bird.id]: { ...bird, transform: { x: Math.round(x), y: Math.round(y), rotation: 0, scale } } };
+    return {
+        settings,
+        sceneObjects,
+        sceneObjectOrder: [bird.id],
+        paths: { [pathId]: path },
+        mechanisms: [mechanismWithObjects(mechanism, sceneObjects)],
+        selectedSceneObjectId: bird.id,
+        selectedPathId: pathId,
+        selectedMechanismId: mechanism.id
+    };
+};
+
 export const createLessonProject = (lessonId: ClassroomLessonId): ProjectState => {
     const lesson = classroomLessonById(lessonId);
     if (!lesson) throw new Error(`Unknown classroom lesson: ${lessonId}`);
 
-    let project = createSampleProject({ includeMechanism: lesson.id === 'waving-arm' });
+    const project: ProjectState = lesson.id === 'flying-bird'
+        ? { ...createEmptyProject(), ...birdLesson(defaultSettings()) }
+        : createSampleProject({ includeMechanism: lesson.id === 'waving-arm' });
     const lessonSkeleton = project.skeleton ?? defaultSkeleton();
     let paths = project.paths;
     let mechanisms = project.mechanisms;
@@ -1020,7 +1105,7 @@ export const createLessonProject = (lessonId: ClassroomLessonId): ProjectState =
         const armFourBar = mechanisms[0];
         if (armPath && armFourBar) {
             const baseline = createBoardReadyLessonFourBar(
-                project,
+                project.settings.physicalKit,
                 {
                     ...armFourBar,
                     presetId: 'lesson-waving-arm-board-fit',
@@ -1113,7 +1198,7 @@ export const createLessonProject = (lessonId: ClassroomLessonId): ProjectState =
         };
         const legFourBar = createDefaultMechanism('4bar', 'mech-walking-leg');
         const baseline = createBoardReadyLessonFourBar(
-            project,
+            project.settings.physicalKit,
             {
                 ...legFourBar,
                 targetPartId: 'right_foot_part',
@@ -1191,8 +1276,6 @@ export const createLessonProject = (lessonId: ClassroomLessonId): ProjectState =
         selectedPartId = 'right_hand_part';
         selectedPathId = pathId;
         selectedMechanismId = gear.id;
-    } else {
-        mechanisms = project.mechanisms.map(mechanism => mechanismWithGeneratedPath(mechanism));
     }
 
     const lessonProject: ProjectState = {
@@ -1200,6 +1283,7 @@ export const createLessonProject = (lessonId: ClassroomLessonId): ProjectState =
         metadata: {
             ...project.metadata,
             name: lesson.label,
+            status: 'sample',
             classroomLessonId: lesson.id,
             classroomLessonLabel: lesson.label
         },
@@ -1230,7 +1314,8 @@ export const resetProjectToLessonBaseline = (project: ProjectState): ProjectStat
 export const lessonOnBoard = (lesson: ProjectState, settings: AppSettings): ProjectState => ({
     ...lesson,
     settings,
-    mechanisms: lesson.mechanisms.map(mechanism => mechanismForBoard(mechanism, settings.physicalKit))
+    mechanisms: lesson.mechanisms.map(mechanism => mechanismForBoard(mechanism, settings.physicalKit)),
+    ...(lesson.metadata.classroomLessonId === 'flying-bird' ? birdLesson(settings) : {})
 });
 
 /** The mechanism this project's guide starts with, while the project still has the path it drives. */

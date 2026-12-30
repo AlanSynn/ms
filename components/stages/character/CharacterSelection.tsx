@@ -235,7 +235,7 @@ export const CharacterSelection = ({
                 </div>
                 <CharacterLessonOwnership
                   activeClassroomLesson={activeClassroomLesson}
-                  partPanelDisabled={partPanelDisabled}
+                  hasCharacter={editableParts.length > 0}
                   onEditCharacter={onEditCharacter}
                   onResetLesson={resetLesson}
                 />
