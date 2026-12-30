@@ -4,17 +4,17 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { encodeQr, qrPath } from '../class/qr';
-import { enabledLessons } from '../landing/content';
+import { CLASSROOM_STUDY, enabledLessons } from '../landing/content';
 import { appLink, asTyped, goPath } from '../landing/lessons/address';
 import { renderGoPage } from '../landing/lessons/go';
-import { READY_LESSONS, type LessonPageId } from '../landing/lessons/lessons';
+import { asksForCard, READY_LESSONS, startTitle, type LessonPageId } from '../landing/lessons/lessons';
 import { renderLessonPage } from '../landing/lessons/page';
 import { HOME_SITE } from '../landing/lessons/paper';
 import { LESSON_PICTURES } from '../landing/lessons/pictures';
 import { LESSON_SHEETS } from '../landing/lessons/sheets';
 import { classJoinUrl } from '../shared/classProtocol';
 import { CLASSROOM_ASSESSMENT_BUNDLES } from '../utils/classroomContent';
-import { fabricationGearRadiusForTeeth } from '../utils/fabricationContract';
+import { FABRICATION_LINKAGE_LENGTH_CELLS, fabricationGearRadiusForTeeth } from '../utils/fabricationContract';
 import { motionFix, sampleFeasibleRange } from '../utils/fabricationReadiness';
 import { gearTrainOutputRatio, linkageSolver } from '../utils/kinematics';
 import { mmToScene } from '../utils/mechanismReference';
@@ -28,7 +28,7 @@ unique(starts.map(start => start.word));
 unique(pages.map(page => page.id));
 
 // Words that are on paper in classrooms: a new lesson adds one, and none of these may change or go away.
-assert.deepEqual(starts.map(start => start.word), ['gears', 'wave', 'hand', 'catch']);
+assert.deepEqual(starts.map(start => start.word), ['gears', 'wave', 'hand', 'catch', 'mine', 'choose', 'build']);
 for (const { word } of starts) assert.match(word, /^[a-z]+$/, `${word} is one lowercase word that a class can type from the board`);
 
 const guides = enabledLessons().map(guide => guide.id as string);
@@ -58,6 +58,9 @@ for (const start of starts) {
 }
 assert.equal(asTyped(HOME_SITE + goPath('gears')), 'motioncraft.org/go/gears');
 assert.equal(asTyped(HOME_SITE + goPath('gears', true)), 'motioncraft.org/go/gears/card');
+const [gears, us] = ['gears', 'us'].map(id => READY_LESSONS.find(lesson => lesson.id === id)!);
+assert.equal(startTitle(gears, gears.starts[0]), 'Does a bigger gear make it faster?');
+assert.equal(startTitle(us, us.starts[1]), 'From me to us. Class 2: the group chooses one', 'an address of several says which class it is for');
 const go = renderGoPage('Which "link"?', '../../app/?a=1&b=2');
 assert.match(go, /<title>Which &quot;link&quot;\? \| MotionCraft<\/title>/, 'a message with the link shows the name of the lesson');
 assert.match(go, /<meta http-equiv="refresh" content="0; url=\.\.\/\.\.\/app\/\?a=1&amp;b=2">/, 'it also goes on without script');
@@ -85,8 +88,7 @@ for (const lesson of READY_LESSONS) for (const classSpace of [false, true]) {
   for (const [, word, address] of html.matchAll(/data-address data-word="([a-z]+)"[^>]*>([^<]+)</g)) {
     assert.equal(address, `motioncraft.org/go/${word}`, where);
   }
-  const asksForCard = lesson.starts.some(start => !start.cardless);
-  assert.equal(/data-card-row/.test(html), classSpace && asksForCard, `${where}: only a class with cards is asked about them`);
+  assert.equal(/data-card-row/.test(html), classSpace && asksForCard(lesson), `${where}: only a class with cards is asked about them`);
   if (!classSpace) assert.doesNotMatch(html, /class space|group card|with-card|#join|href="[^"]*class\//i, `${where} says nothing about the class space`);
 
   const words = html.replace(/<svg[\s\S]*?<\/svg>|<[^>]+>/g, ' ');
@@ -98,7 +100,7 @@ for (const lesson of READY_LESSONS) for (const classSpace of [false, true]) {
 // ---- The answers on the teacher cards, from the functions that move the mechanisms in the app.
 const near = (value: number, wanted: number, room: number, what: string) => assert.ok(Math.abs(value - wanted) <= room, `${what}: ${value}`);
 const saysOf = (id: LessonPageId) => {
-  const words = LESSON_SHEETS[id]({ version: '9.8.7', classSpace: false }).replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'").replace(/\s+/g, ' ');
+  const words = LESSON_SHEETS[id]({ version: '9.8.7', classSpace: false }).replace(/<[^>]+>|&nbsp;/g, ' ').replace(/&#39;/g, "'").replace(/\s+/g, ' ');
   return (text: string) => assert.ok(words.includes(text), `${id} says: ${text}`);
 };
 
@@ -167,6 +169,15 @@ assert.deepEqual(waysOut(4, 6, 6), ['shorter input', 'longer coupler', 'longer o
 waveCard('With 5-hole, 7-hole, 7-hole there are three ways: a shorter input link, a longer coupler link, or a longer output link.');
 assert.equal(motionFix(linked(4, 6, 6), physicalKit), 'Fix: shorten the input link.');
 waveCard('The app names one: Fix: shorten the input link.');
+
+// The series. A motion that a student draws takes only links that the card names. tests/browser/lessons.spec.ts holds the
+// parts of the guide against Blueprint.
+const usCard = saysOf('us-teacher');
+assert.deepEqual([...FABRICATION_LINKAGE_LENGTH_CELLS], [2, 4, 6, 8]);
+usCard('have links with 3, 5, 7, and 9 holes.');
+const periods = CLASSROOM_STUDY.stats.find(({ label }) => label === 'class periods for a project')!;
+assert.equal(periods.value, '3–4');
+usCard('In the classes that used an earlier version of MotionCraft, a project took three or four class periods.');
 
 // Pictures of the app, at the size that the pages reserve for them.
 for (const picture of Object.values(LESSON_PICTURES)) {

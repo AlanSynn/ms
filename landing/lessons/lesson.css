@@ -12,6 +12,7 @@ html:not([data-cards]) .with-card, html[data-cards] .without-card { display: non
 .run-steps p { max-width: 36rem; margin-top: .5rem; }
 .page-list { display: grid; gap: .375rem; margin: .5rem 0 1rem; list-style: none; }
 .run .toggle-row { max-width: 36rem; margin-top: .75rem; background: var(--ms-bg-soft); }
+.starts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); gap: 0 2rem; }
 .start { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--ms-line-strong); }
 .start h3 { font-size: 1.0625rem; }
 .start p { margin-top: 0; }
@@ -54,6 +55,8 @@ html:not([data-cards]) .with-card, html[data-cards] .without-card { display: non
 .paper .write { margin: 6pt 0 4pt; }
 .paper .write.alone { margin-top: 9pt; }
 
+/* The second class on a sheet. */
+.todo + .paper-head { margin-top: 12pt; padding-top: 10pt; border-top: 1.5pt solid; }
 .todo { margin: 0; padding: 0; list-style: none; }
 .todo > li { display: flex; gap: 8pt; padding-bottom: 3pt; }
 .todo > li > div { flex: 1; min-width: 0; }
@@ -68,6 +71,12 @@ html:not([data-cards]) .with-card, html[data-cards] .without-card { display: non
 .paper .choices th { font-size: 12.6pt; font-weight: 700; }
 .plan tr > :first-child { width: 13%; }
 .answers tr > :first-child { width: 27%; }
+.paper .compare tbody > tr > * { height: 24pt; vertical-align: bottom; }
+.paper .compare tbody th, .paper .classes tbody th { font-weight: 700; }
+.compare tr > :first-child { width: 6%; }
+.compare tr > :last-child { width: 38%; }
+.classes tr > :first-child { width: 13%; }
+.classes tr > :nth-child(n + 2) { width: 29%; }
 
 .picture { display: flex; gap: 10pt; margin: 2pt 0 4pt; }
 .picture img { flex: none; align-self: flex-start; width: 70mm; border: .75pt solid var(--ms-line-control); }
@@ -88,6 +97,10 @@ html:not([data-cards]) .with-card, html[data-cards] .without-card { display: non
 .gears path { fill: none; fill-rule: evenodd; stroke: currentColor; stroke-width: .55; }
 .gears text { fill: currentColor; font-size: 5.4px; font-weight: 700; text-anchor: middle; }
 .box { height: 24mm; margin: 3pt 0; border: .75pt solid var(--ms-line-control); }
+.figures { display: flex; gap: 10pt; }
+.figures > div { flex: 1; min-width: 0; }
+.figure { display: block; width: 100%; height: auto; border: .75pt solid var(--ms-line-control); }
+.figure path { fill: var(--ms-bg); stroke: var(--ms-line-control); stroke-width: 2; }
 .grid { display: block; width: 100%; height: auto; margin: 3pt 0 5pt; }
 .grid path { fill: none; stroke: var(--ms-line-control); stroke-width: .025; }
 .school { display: flex; gap: 12pt; margin-top: 12pt; padding-top: 6pt; border-top: 1.5pt solid; }

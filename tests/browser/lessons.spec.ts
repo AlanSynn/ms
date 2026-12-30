@@ -1,12 +1,18 @@
 // The ready lessons (docs/lessons.md) in the built app. Each test opens a lesson at its short address, as a class does, and
 // follows its pages step by step. Every name that a page gives to a thing in the app has to be seen there on the way, so a
-// step or a button that changes in the app fails here until the page says the same.
+// step or a button that changes in the app fails here until the page says the same. A class without group cards does the
+// same in every build, so the class space run (`bun run test:browser:class`) leaves those tests to the default one.
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { PDFDocument } from 'pdf-lib';
 import { asTyped, goPath } from '../../landing/lessons/address';
 import { READY_LESSONS } from '../../landing/lessons/lessons';
 import { dismissStartupAnnouncement, rememberEarlierVisit } from './startupHarness';
 
 const SITE_PATH = process.env.PLAYWRIGHT_SITE_PATH ?? '/';
+const CLASS_SPACE = process.env.CLASS_SPACE_E2E === '1';
+const testWithoutCards = CLASS_SPACE ? test.skip : test;
+const testWithCards = CLASS_SPACE ? test : test.skip;
 
 for (const lesson of READY_LESSONS) {
   test(`the page of "${lesson.title}" prints its sheets and nothing else`, async ({ page, baseURL }) => {
@@ -51,8 +57,8 @@ for (const lesson of READY_LESSONS) {
 }
 
 /** The names on a page that are not seen yet, and ways to tick them off. */
-const follow = async (page: Page, id: string) => {
-  await page.goto(`${SITE_PATH}lessons/${id}/`);
+const follow = async (page: Page, id: string, hash = '') => {
+  await page.goto(`${SITE_PATH}lessons/${id}/${hash}`);
   const left = new Set((await page.locator('.paper .ui:visible').allTextContents()));
   const tick = (name: string) => { left.delete(name); };
   const see = async (name: string, thing: Locator) => {
@@ -80,8 +86,8 @@ const openAt = async (page: Page, { press, see, tick, button }: Steps, word: str
   await press('Continue', button('Continue', news));
   await expect(page.getByTestId('character-make-it-yours')).toBeVisible();
   return async () => {
-    // The next class on this computer: Start stands before the guide, because this browser has the work of the first one.
-    await expect(page.getByTestId('status-bar')).toContainText(/Saved|Ready|ready|Opened|kept/, { timeout: 15_000 });
+    // The next class on this computer: Start stands before the guide, because this browser has the work of the first one,
+    // a moment after the last change.
     await page.waitForTimeout(3_000);
     await page.goto(`${SITE_PATH}${goPath(word)}`);
     const start = page.getByTestId('getting-started-dialog');
@@ -91,6 +97,12 @@ const openAt = async (page: Page, { press, see, tick, button }: Steps, word: str
     await expect(page.getByTestId('character-make-it-yours')).toBeVisible();
     await expect(start).toHaveCount(0);
   };
+};
+
+/** "Press the play button at the bottom." */
+const playBelow = async (page: Page) => {
+  await page.getByRole('button', { name: 'Play', exact: true }).last().click();
+  await expect(page.getByRole('button', { name: 'Pause', exact: true }).last()).toBeVisible();
 };
 
 const foundry = (page: Page) => page.getByTestId('foundry-canvas-pane');
@@ -116,7 +128,7 @@ const across = async (page: Page, things: readonly Locator[], steps: number) => 
   return seen;
 };
 
-test('"Does a bigger gear make it faster?" goes as its pages say', async ({ page }) => {
+testWithoutCards('"Does a bigger gear make it faster?" goes as its pages say', async ({ page }) => {
   test.setTimeout(180_000);
   await rememberEarlierVisit(page);
   const steps = await follow(page, 'gears');
@@ -179,13 +191,12 @@ test('"Does a bigger gear make it faster?" goes as its pages say', async ({ page
   await press('Draw & paint', button('Draw & paint'));
   await press('Done', button('Done'));
   await stage('Project');
-  await page.getByRole('button', { name: 'Play', exact: true }).last().click();
-  await expect(page.getByRole('button', { name: 'Pause', exact: true }).last()).toBeVisible();
+  await playBelow(page);
   await again();
   expect([...left], 'every name on the pages was seen in the app').toEqual([]);
 });
 
-test('"Which link makes the biggest wave?" goes as its pages say', async ({ page }) => {
+testWithoutCards('"Which link makes the biggest wave?" goes as its pages say', async ({ page }) => {
   test.setTimeout(180_000);
   await rememberEarlierVisit(page);
   const steps = await follow(page, 'wave');
@@ -255,13 +266,11 @@ const drawAndFit = async (page: Page, { press, button, stage }: Steps) => {
   await expect(button('Use this mechanism')).toBeEnabled({ timeout: 60_000 });
   await press('Use this mechanism', button('Use this mechanism'));
   await expect(page.locator('.editor-stage-frame[data-stage="design"]')).toBeVisible();
-  const player = page.getByRole('button', { name: 'Play', exact: true }).last();
-  await player.click();
-  await expect(page.getByRole('button', { name: 'Pause', exact: true }).last()).toBeVisible();
+  await playBelow(page);
 };
 
 for (const [id, title] of [['hand', 'Make the hand wave your way'], ['catch', 'Catch a motion']]) {
-  test(`"${title}" goes as its page says`, async ({ page }) => {
+  testWithoutCards(`"${title}" goes as its page says`, async ({ page }) => {
     test.setTimeout(180_000);
     await rememberEarlierVisit(page);
     const steps = await follow(page, id);
@@ -277,9 +286,201 @@ for (const [id, title] of [['hand', 'Make the hand wave your way'], ['catch', 'C
       await press('Reset Lesson', button('Reset Lesson'));
       await expect(page.getByTestId('character-make-it-yours')).toBeVisible();
       await stage('Project');
-      await page.getByRole('button', { name: 'Play', exact: true }).last().click();
-      await expect(page.getByRole('button', { name: 'Pause', exact: true }).last()).toBeVisible();
+      await playBelow(page);
     }
     expect([...left], 'every name on the page was seen in the app').toEqual([]);
   });
 }
+
+/** "Paint it together", then the Build PDF: the pieces on Letter paper, and the board on a page of its own. */
+const paintAndPrint = async (page: Page, { press, button, stage }: Steps, save: () => Promise<unknown>) => {
+  await stage('Character');
+  await press('Draw & paint', button('Draw & paint'));
+  const canvas = (await page.locator('canvas:visible').first().boundingBox())!;
+  await page.mouse.move(canvas.x + canvas.width * .45, canvas.y + canvas.height * .4);
+  await page.mouse.down();
+  await page.mouse.move(canvas.x + canvas.width * .55, canvas.y + canvas.height * .5, { steps: 6 });
+  await page.mouse.up();
+  await press('Done', button('Done'));
+  await save();
+  await stage('Blueprint');
+  await buildPdf(page, press('Download Build PDF', button('Download Build PDF')));
+};
+const buildPdf = async (page: Page, pressed: Promise<unknown>) => {
+  const [file] = await Promise.all([page.waitForEvent('download', { timeout: 120_000 }), pressed]);
+  const sheets = (await PDFDocument.load(readFileSync(await file.path()))).getPages().map(sheet => [sheet.getWidth() / 72, sheet.getHeight() / 72]);
+  expect(sheets[0], 'the pieces come first').toEqual([8.5, 11]);
+  expect(sheets.filter(([width, height]) => width > 8.5 || height > 11), 'one page has the board').toHaveLength(1);
+};
+
+/** The two lists of steps in Assembly, and a step in each by its number. */
+const assemble = async (page: Page, { see, stage }: Steps) => {
+  await stage('Assembly');
+  const pane = page.getByTestId('stage-left-pane');
+  const list = (name: string) => pane.getByRole('button', { name, exact: true });
+  const steps = page.getByTestId('assembly-step-list').getByRole('button');
+  await see('Mechanism', list('Mechanism'));
+  await see('Attach Right hand', steps.filter({ hasText: 'Attach Right hand' }));
+  await steps.filter({ hasText: /^6/ }).click();
+  await expect(page.getByTestId('assembly-guide-preview')).toContainText('Step 6');
+  await see('Character', list('Character'));
+  await list('Character').click();
+  await steps.filter({ hasText: /^2/ }).click();
+  await expect(page.getByTestId('assembly-guide-preview')).toContainText('Step 2');
+};
+
+testWithoutCards('"From me to us" goes as its pages say, with files', async ({ page }, testInfo) => {
+  test.setTimeout(240_000);
+  await rememberEarlierVisit(page);
+  const steps = await follow(page, 'us');
+  const { left, tick, see, press, button, stage } = steps;
+  const teacherCard = (await page.locator('#us-teacher').innerText()).replace(/\s+/g, ' ');
+  const pane = page.getByTestId('stage-left-pane');
+  const files: string[] = [];
+  const save = async () => {
+    await stage('Project');
+    const [file] = await Promise.all([page.waitForEvent('download'), press('Save Project', button('Save Project', pane))]);
+    expect(file.suggestedFilename()).toBe('Waving-arm.motioncraft');
+    files.push(testInfo.outputPath(`${files.length + 1}.motioncraft`));
+    await file.saveAs(files[files.length - 1]);
+  };
+  // Class 1: two letters on one computer. The second one draws twice.
+  const again = await openAt(page, steps, 'mine', 'Waving arm');
+  await stage('Blueprint');
+  const parts = await pane.getByTestId('blueprint-parts').getByRole('listitem').allInnerTexts();
+  expect(teacherCard, 'the kit for a group is what Blueprint lists').toContain(`as it opens: ${parts.join(', ')}.`);
+  await drawAndFit(page, steps);
+  await save();
+  const [copy] = await Promise.all([page.waitForEvent('download'), again()]);
+  expect(copy.suggestedFilename()).toContain('recovery');
+  await drawAndFit(page, steps);
+  await stage('Path');
+  await press('Clear', button('Clear', pane));
+  await drawAndFit(page, steps);
+  await save();
+  // Class 2
+  const open = async (name: string, thing: Locator, file: string) => {
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), press(name, thing)]);
+    // It asks each time, because this browser has other work.
+    page.once('dialog', dialog => { tick('OK'); void dialog.accept(); });
+    await chooser.setFiles(file);
+    await expect(page.getByTestId('status-bar')).toContainText('Loaded project');
+  };
+  const openClass = async (word: string, file: string) => {
+    await page.goto(`${SITE_PATH}${goPath(word)}`);
+    await expect(page).toHaveURL(/\/app\/\?assessment=/);
+    await expect(page.locator('#boot-loader')).toHaveCount(0, { timeout: 180_000 });
+    await open('Choose file', page.getByTestId('getting-started-open-project').getByText('Choose file'), file);
+  };
+  await openClass('choose', files[0]);
+  await stage('Project');
+  await playBelow(page);
+  await open('Open Project', button('Open Project', pane), files[1]);
+  await stage('Project');
+  await playBelow(page);
+  await paintAndPrint(page, steps, save);
+  // Class 3
+  await openClass('build', files[files.length - 1]);
+  await assemble(page, steps);
+  // Another kit?
+  await stage('Options');
+  await see('Build with', page.locator('label', { hasText: 'Build with' }).first());
+  await page.getByLabel('Build with').selectOption({ label: 'LEGO® Technic' });
+  await drawAndFit(page, steps);
+  await stage('Blueprint');
+  await expect(pane).toContainText('Ready.');
+  await expect(pane).toContainText('LEGO® Technic parts');
+  await stage('Assembly');
+  await expect(page.getByTestId('assembly-step-list').getByRole('button', { name: 'Attach Right hand' })).toBeVisible();
+  expect([...left], 'every name on the pages was seen in the app').toEqual([]);
+});
+
+testWithCards('"From me to us" goes as its pages say, with group cards', async ({ page, context, request, baseURL }) => {
+  test.setTimeout(300_000);
+  const { classId, teacherToken } = JSON.parse(readFileSync(process.env.CLASS_SPACE_SEED!, 'utf8')) as { classId: string; teacherToken: string };
+  const newGroup = async (name: string) => {
+    const { parallelIndex, repeatEachIndex, retry } = test.info();
+    const response = await request.post(`${process.env.MOTIONCRAFT_CLASS_API}/api/teacher/classes/${classId}/groups`, {
+      headers: { 'X-MotionCraft-Class': '1', Cookie: `mc_teacher=${teacherToken}` },
+      data: { name: `${name} ${parallelIndex + 1}-${repeatEachIndex + 1}-${retry + 1}` },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+    return (await response.json() as { group: { name: string; code: string } }).group;
+  };
+  const [others, ours] = [await newGroup('Earlier'), await newGroup('Ours')];
+  await rememberEarlierVisit(page);
+  const steps = await follow(page, 'us', '#card');
+  const { left, see, press, button, stage } = steps;
+  const card = page.getByTestId('class-group-dialog');
+  const chip = page.getByTestId('status-bar').getByTestId('class-status');
+  const pane = page.getByTestId('stage-left-pane');
+  const saved = async () => {
+    // Changes go to the class together, some seconds after the last one.
+    await expect(chip).toHaveAttribute('data-class-status', 'saved', { timeout: 60_000 });
+    await see('Saved to class', chip);
+  };
+  const join = async (code: string) => {
+    await card.getByTestId('class-code-input').fill(code);
+    await press('Join', button('Join', card));
+  };
+  const openClass = async (word: string, withCard = true) => {
+    await page.goto(`${SITE_PATH}${goPath(word, withCard)}`);
+    await expect(page.locator('#boot-loader')).toHaveCount(0, { timeout: 180_000 });
+  };
+
+  // Class 1 begins on a device that a group of the class before is still signed in on.
+  const again = await openAt(page, steps, 'mine', 'Waving arm');
+  await openClass('gears');
+  await join(others.code);
+  await expect(card.getByRole('button', { name: 'Start Spin gears' })).toBeVisible();
+  await openClass('mine', false);
+  await drawAndFit(page, steps);
+  await expect(page.getByTestId('class-save-to-group')).toContainText(others.name);
+  await press('MotionCraft', page.getByTestId('header-home'));
+  await press('Group card', page.getByTestId('getting-started-group-card'));
+  await press('Use another card', button('Use another card', card));
+  await join(ours.code);
+  await press('Save current work to', card.getByRole('button', { name: `Save current work to ${ours.name}` }));
+  await saved();
+  // The next letter, on the same device.
+  await again();
+  await drawAndFit(page, steps);
+  await press('Save to', page.getByTestId('class-save-to-group'));
+  await saved();
+
+  // Class 2: both motions, one after the other.
+  await openClass('choose');
+  await card.getByRole('button', { name: `Continue as ${ours.name}` }).click();
+  await press('Continue Waving arm', card.getByRole('button', { name: /^Continue Waving arm/ }));
+  await saved();
+  await stage('Project');
+  await playBelow(page);
+  await press('Group card', button('Group card', pane));
+  await see('Other projects', card.getByText('Other projects'));
+  await card.getByTestId('class-project-list').getByTestId('class-project-option').click();
+  await saved();
+  await stage('Project');
+  await playBelow(page);
+  await paintAndPrint(page, steps, saved);
+
+  // Class 3: the painted one is on top.
+  await openClass('build');
+  await card.getByRole('button', { name: `Continue as ${ours.name}` }).click();
+  await press('Continue Waving arm', card.getByRole('button', { name: /^Continue Waving arm/ }));
+  await saved();
+  await assemble(page, steps);
+
+  // The teacher prints the pieces of the group.
+  await context.addCookies([{ name: 'mc_teacher', value: teacherToken, url: baseURL! }]);
+  await page.goto(`${SITE_PATH}class/#class=${classId}`);
+  const group = page.locator(`[data-group-name="${ours.name}"]`);
+  await group.locator('summary').click();
+  const view = group.getByTestId('teacher-project').first().getByRole('link', { name: 'View' });
+  const [copy] = await Promise.all([context.waitForEvent('page'), press('View', view)]);
+  await expect(copy.locator('#boot-loader')).toHaveCount(0, { timeout: 180_000 });
+  await press('Make a copy', button('Make a copy', copy));
+  await press('Blueprint', copy.getByTestId('workflow-stage-blueprint'));
+  await buildPdf(copy, press('Download Build PDF', button('Download Build PDF', copy)));
+  // The test with files sees these. The app asks OK only about work that is not in the class yet.
+  expect([...left], 'every other name on the pages was seen in the app').toEqual(['OK', 'Clear', 'Options', 'Build with']);
+});

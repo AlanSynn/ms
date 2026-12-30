@@ -822,7 +822,7 @@ for (const rule of classHeaderRules.filter(item => item.endsWith('*'))) {
 }
 const toastEventName = /const TOAST_EVENT = "([^"]+)"/.exec(appToastSource)?.[1];
 assert(toastEventName && classEntrySource.includes(`new CustomEvent('${toastEventName}'`), 'the class entry sends the app toast event without importing the toast into its chunk');
-assert.equal(packageJson.scripts['test:browser:class'], 'VITE_CLASS_SPACE=1 VITE_FEEDBACK_ENDPOINT="${VITE_FEEDBACK_ENDPOINT:-https://feedback-relay.invalid/feedback}" bun run build:e2e && env -u NO_COLOR CLASS_SPACE_E2E=1 PLAYWRIGHT_SERVER=preview PLAYWRIGHT_PORT=5176 playwright test tests/browser/class-space.spec.ts tests/browser/class-teacher.spec.ts', 'the two-device class space flow and the teacher page run against a class space production preview and a local class Worker');
+assert.equal(packageJson.scripts['test:browser:class'], 'VITE_CLASS_SPACE=1 VITE_FEEDBACK_ENDPOINT="${VITE_FEEDBACK_ENDPOINT:-https://feedback-relay.invalid/feedback}" bun run build:e2e && env -u NO_COLOR CLASS_SPACE_E2E=1 PLAYWRIGHT_SERVER=preview PLAYWRIGHT_PORT=5176 playwright test tests/browser/class-space.spec.ts tests/browser/class-teacher.spec.ts tests/browser/lessons.spec.ts', 'the two-device class space flow, the teacher page and the lessons for groups with cards run against a class space production preview and a local class Worker');
 // The teacher page: a separate small Vite page, built only into class space site builds, and kept there by the boundary check.
 const classPageConfigSource = readFileSync(join(process.cwd(), 'vite.class.config.ts'), 'utf8');
 const classPageBuildSource = readFileSync(join(process.cwd(), 'scripts', 'build-class-page.ts'), 'utf8');

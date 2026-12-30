@@ -1,8 +1,8 @@
 // The page of a ready lesson (`lessons/<id>/`): what a teacher needs to run it, then its pages as they print. Print pages
 // prints the sheets and nothing else. scripts/build-lessons.ts writes the pages.
-import { escapeHtml } from '../page';
+import { escapeHtml, keepUnitsTogether } from '../page';
 import { goPath } from './address';
-import type { LessonPageId, LessonStart, ReadyLesson } from './lessons';
+import { asksForCard, type LessonPageId, type LessonStart, type ReadyLesson } from './lessons';
 import { address, qrCode, type LessonSite } from './paper';
 import { LESSON_SHEETS } from './sheets';
 
@@ -25,9 +25,11 @@ ${title ? `<h3>${text(title)}</h3>\n` : ''}<p>${address(word)}</p>
 </div>`;
 };
 
-export const renderLessonPage = (lesson: ReadyLesson, site: LessonSite) => {
-  const asksForCard = site.classSpace && lesson.starts.some(({ cardless }) => !cardless);
-  return `<!DOCTYPE html>
+const starts = (lesson: ReadyLesson) => `<div class="starts">\n${lesson.starts.map(start).join('\n')}\n</div>`;
+/** The addresses of several classes stand in a row of their own, and a single one below In class. */
+const several = (lesson: ReadyLesson) => lesson.starts.length > 1;
+
+export const renderLessonPage = (lesson: ReadyLesson, site: LessonSite) => `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -55,12 +57,12 @@ export const renderLessonPage = (lesson: ReadyLesson, site: LessonSite) => {
 <h1>${text(lesson.title)}</h1>
 <p class="lead">${text(lesson.does)}</p>
 <dl class="facts">
-${facts(lesson).map(([term, detail]) => `<div><dt>${term}</dt><dd>${text(detail)}</dd></div>`).join('\n')}
+${facts(lesson).map(([term, detail]) => `<div><dt>${term}</dt><dd>${keepUnitsTogether(text(detail))}</dd></div>`).join('\n')}
 </dl>
 <ol class="run-steps">
 <li>
 <h2>One week before</h2>
-<p>Open the address below on a student device, on the school network. If it is blocked, ask IT to allow <span data-host translate="no">motioncraft.org</span>.</p>
+<p>Open the ${several(lesson) ? 'first ' : ''}address below on a student device, on the school network. If it is blocked, ask IT to allow <span data-host translate="no">motioncraft.org</span>.</p>
 </li>
 <li>
 <h2>Print</h2>
@@ -73,10 +75,11 @@ ${lesson.pages.map((page, index) => `<li><strong>Page ${index + 1}: <a href="#${
 <li>
 <h2>In class</h2>
 <p>Write the address on the board, share the link, or show the code.</p>
-${asksForCard ? `<label class="toggle-row" hidden data-card-row><span>Our groups have group cards</span><input type="checkbox" data-card></label>
-<p class="hint">With cards, the app asks for the group's card first and saves to your class space. This changes the address, here and on the pages.</p>\n` : ''}${lesson.starts.map(start).join('\n')}
+${site.classSpace && asksForCard(lesson) ? `<label class="toggle-row" hidden data-card-row><span>Our groups have group cards</span><input type="checkbox" data-card></label>
+<p class="hint">With cards, groups save to your class space. This changes the pages and the addresses.</p>\n` : ''}${several(lesson) ? '' : starts(lesson)}
 </li>
 </ol>
+${several(lesson) ? starts(lesson) : ''}
 <p class="hint">For MotionCraft ${text(site.version)}. No class has tried this lesson yet.</p>
 </div>
 </section>
@@ -97,4 +100,3 @@ ${lesson.pages.map(({ id }) => LESSON_SHEETS[id as LessonPageId](site)).join('\n
 </body>
 </html>
 `;
-};

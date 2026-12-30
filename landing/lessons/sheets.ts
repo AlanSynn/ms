@@ -4,8 +4,9 @@ import { gearsSheets } from './gears';
 import { handSheets } from './hand';
 import type { LessonPageId } from './lessons';
 import type { LessonSite } from './paper';
+import { usSheets } from './us';
 import { waveSheets } from './wave';
 
 export const LESSON_SHEETS: Record<LessonPageId, (site: LessonSite) => string> = {
-  ...gearsSheets, ...waveSheets, ...handSheets, ...catchSheets,
+  ...gearsSheets, ...waveSheets, ...handSheets, ...catchSheets, ...usSheets,
 };

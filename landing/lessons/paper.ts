@@ -68,7 +68,7 @@ export const todo = (steps: ReadonlyArray<readonly [name: string, html: string]>
   `<ol class="todo"${from > 1 ? ` start="${from}"` : ''}>\n${steps.map(([name, html], index) =>
     `<li><span class="number">${from + index}</span><div>${name && `<h3>${escapeHtml(name)}</h3>\n`}${html}</div></li>`).join('\n')}\n</ol>`;
 
-export const table = (kind: 'choices' | 'plan' | 'answers', rows: readonly (readonly string[])[], head?: readonly string[]) =>
+export const table = (kind: 'choices' | 'plan' | 'answers' | 'compare' | 'classes', rows: readonly (readonly string[])[], head?: readonly string[]) =>
   `<table class="${kind}">\n${head ? `<thead><tr>${head.map(cell => `<th scope="col">${cell}</th>`).join('')}</tr></thead>\n` : ''}<tbody>\n${rows.map(([first, ...rest]) =>
     `<tr><th scope="row">${first}</th>${rest.map(cell => `<td>${cell}</td>`).join('')}</tr>`).join('\n')}\n</tbody>\n</table>`;
 

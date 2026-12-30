@@ -14,8 +14,8 @@ export type LessonStart = {
   /** What this class is about, in a lesson of several classes. */
   title?: string;
   /**
-   * Opens without the group's card, also in a class space: at a station people come and go, and two devices that start the
-   * same guide with one card would share its project.
+   * Opens without the group's card, also in a class space: at a station people come and go, and where everybody makes a
+   * project, a card would lead the second one to the project of the first.
    */
   cardless?: true;
 };
@@ -95,7 +95,33 @@ const lessons = [
     starts: [{ word: 'catch', guide: 'waving-arm', questions: 'observe-and-explain' }],
     pages: [{ id: 'catch-student', name: 'Student page', copies: 'one for each group' }],
   },
+  {
+    id: 'us',
+    title: 'From me to us',
+    does: 'Everybody makes a motion. The group chooses one and builds it.',
+    time: 'Three classes of 45 minutes',
+    grades: 'Grades 5 to 8',
+    groups: 'Groups of two or three, one computer or iPad for each student or each group',
+    gather: 'Pencils. For the third class the kit, scissors, a tool that makes 4 mm holes, and envelopes',
+    kit: 'MotionCraft kit',
+    starts: [
+      { word: 'mine', title: 'Class 1: everybody makes a motion', guide: 'waving-arm', questions: 'observe-and-explain', cardless: true },
+      { word: 'choose', title: 'Class 2: the group chooses one', questions: 'compare-two-designs' },
+      { word: 'build', title: 'Class 3: the group builds it', questions: 'diagnose-the-build' },
+    ],
+    pages: [
+      { id: 'us-one', name: 'Group page', copies: 'one for each group' },
+      { id: 'us-two', name: 'Back page', copies: 'on the back of the group page' },
+      { id: 'us-teacher', name: 'Teacher card', copies: 'one for you' },
+    ],
+  },
 ] as const satisfies readonly ReadyLesson[];
 
 export type LessonPageId = typeof lessons[number]['pages'][number]['id'];
 export const READY_LESSONS: readonly ReadyLesson[] = lessons;
+
+/** A class space has cards for its groups, and its teacher prints the pages that say so. */
+export const asksForCard = ({ starts }: ReadyLesson) => starts.some(({ cardless }) => !cardless);
+
+/** What a class sees over the code on the screen, and what a message shows for the address. */
+export const startTitle = (lesson: ReadyLesson, { title }: LessonStart) => title ? `${lesson.title}. ${title}` : lesson.title;
