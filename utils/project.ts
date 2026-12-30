@@ -957,7 +957,6 @@ const createBoardReadyLessonFourBar = (
         driverPhaseOffset: placement.phaseOffset,
         transform: { x: sceneAnchor.x, y: sceneAnchor.y, rotation: placement.groundAngle, scale: 1 },
         sceneAnchor,
-        fabricationMetadata: { ...mechanism.fabricationMetadata, gridPitchMm: kit.gridPitchMm },
         source: 'optimized'
     });
     const traceSet = generateFoundryPlaybackPointTraces(candidate, 96);
@@ -1034,7 +1033,13 @@ const birdLesson = (settings: AppSettings) => {
     const lastHole = settings.physicalKit.boardCells - 1;
     const { mechanism, path } = createBoardReadyLessonFourBar(
         settings.physicalKit,
-        { ...fourBar, targetSceneObjectId: bird.id, targetPathId: pathId, presetId: 'lesson-flying-bird-board-fit' },
+        {
+            ...fourBar,
+            targetSceneObjectId: bird.id,
+            targetPathId: pathId,
+            presetId: 'lesson-flying-bird-board-fit',
+            fabricationMetadata: { gridPitchMm: settings.physicalKit.gridPitchMm }
+        },
         {
             id: pathId,
             partId: '',

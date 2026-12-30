@@ -39,6 +39,7 @@ const UNIT_TEST_FILES = [
   'fabrication-validation.test.ts',
   'feature-search.test.ts',
   'feedback-worker.test.ts',
+  'flying-bird.test.ts',
   'foundry-handle-gesture.test.ts',
   'foundry-workflow-progressive-mount.test.ts',
   'four-bar-fit-retention.test.ts',

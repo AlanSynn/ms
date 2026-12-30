@@ -853,8 +853,8 @@ const contextHelpConsumerSource = [
 ].map(file => readFileSync(join(process.cwd(), file), 'utf8')).join('\n');
 assert(['character.loadCharacterFile', 'character.bodySides', 'path.draw', 'viewer.layers', 'blueprint.boardPreview', 'assembly.steps', 'options.fabricationExport'].every(helpId => contextHelpConsumerSource.includes(helpId)), 'high-friction UI controls attach contextual help through shared help ids');
 assert(CLASSROOM_LESSONS.some(lesson => lesson.id === 'waving-arm' && lesson.label === 'Waving arm' && lesson.actionLabel === 'Open lesson'), 'guided classroom lesson catalog exposes the waving-arm lesson as an English-only entry point');
-const guidedLessonIds = ['waving-arm', 'head-bob', 'walking-leg', 'spin-gears'] as const;
-assert.deepEqual(CLASSROOM_LESSONS.map(lesson => lesson.id), guidedLessonIds, 'Guide shows exactly four collision-free motion templates');
+const guidedLessonIds = ['flying-bird', 'waving-arm', 'head-bob', 'walking-leg', 'spin-gears'] as const;
+assert.deepEqual(CLASSROOM_LESSONS.map(lesson => lesson.id), guidedLessonIds, 'Guide shows these collision-free motion templates');
 for (const id of guidedLessonIds) {
   assert(CLASSROOM_LESSONS.some(lesson => lesson.id === id), `${id} is present in the guided classroom theme library`);
   assert.equal(classroomLessonById(id)?.startStage, 'character', `${id} starts in Character for immediate ownership edits`);
@@ -915,9 +915,14 @@ for (const lesson of CLASSROOM_LESSONS) {
 
   assert.equal(roundTrip.metadata.classroomLessonId, lesson.id, `${lesson.id} carries classroom lesson metadata`);
   assert.equal(roundTrip.metadata.classroomLessonLabel, lesson.label, `${lesson.id} carries classroom lesson label`);
-  assert(roundTrip.skeleton && Object.keys(roundTrip.skeleton.joints).length >= 17, `${lesson.id} creates a real editable skeleton`);
-  assert(Object.keys(roundTrip.parts).length >= 14, `${lesson.id} creates real editable body parts`);
-  assert(roundTrip.partOrder.length >= 14, `${lesson.id} creates a real part order`);
+  if (lesson.id === 'flying-bird') {
+    assert.equal(roundTrip.skeleton, null, 'the bird guide has no character');
+    assert.deepEqual([roundTrip.partOrder, roundTrip.sceneObjectOrder], [[], ['bird']], 'it has one object');
+  } else {
+    assert(roundTrip.skeleton && Object.keys(roundTrip.skeleton.joints).length >= 17, `${lesson.id} creates a real editable skeleton`);
+    assert(Object.keys(roundTrip.parts).length >= 14, `${lesson.id} creates real editable body parts`);
+    assert(roundTrip.partOrder.length >= 14, `${lesson.id} creates a real part order`);
+  }
   assert(roundTrip.settings.physicalKit.gridPitchMm > 0, `${lesson.id} carries real fabrication settings`);
   assert.equal(roundTrip.processing.stage, 'ready', `${lesson.id} returns ready ProjectState`);
   assert.equal(roundTrip.mechanisms.length, 1, `${lesson.id} creates one real editable mechanism`);
@@ -936,7 +941,7 @@ for (const lesson of CLASSROOM_LESSONS) {
   const lessonAssemblyModel = buildAssemblyGuideModel({ project: roundTrip, selectedRecipeId: roundTrip.mechanisms[0].id, assemblyMode: 'mechanism', lane: 'kit', stepIndex: 0 });
   assert.equal(lessonAssemblyModel.selectedRecipe?.mechanismId, roundTrip.mechanisms[0].id, `${lesson.id} assembly selects its live mechanism recipe`);
   assert(lessonAssemblyModel.activeStepCount > 0, `${lesson.id} assembly has playable steps`);
-  assert(lessonAssemblyModel.characterPlaybackSteps.length > 0, `${lesson.id} keeps character assembly steps`);
+  assert(roundTrip.sceneObjectOrder.length || lessonAssemblyModel.characterPlaybackSteps.length > 0, `${lesson.id} keeps character assembly steps`);
 }
 assert.equal(classroomLesson.metadata.classroomLessonId, 'waving-arm', 'lesson ProjectState carries resettable classroom lesson metadata');
 assert.equal(classroomLesson.metadata.classroomLessonLabel, 'Waving arm', 'lesson ProjectState keeps the English-only classroom label');
@@ -1165,7 +1170,7 @@ const STARTER_PART_ROLES: Record<string, keyof typeof STARTER_PART_COLORS> = {
 for (const [label, starter] of [
   ['sample', sample],
   ['sample without mechanism', createSampleProject()],
-  ...CLASSROOM_LESSONS.map(lesson => [`lesson ${lesson.id}`, createLessonProject(lesson.id)] as const),
+  ...CLASSROOM_LESSONS.map(lesson => [`lesson ${lesson.id}`, createLessonProject(lesson.id)] as const).filter(([, lesson]) => lesson.skeleton),
 ] as const) {
   assert.deepEqual([...starter.partOrder].sort(), Object.keys(STARTER_PART_ROLES).sort(), `${label} starter has exactly the fourteen role-colored parts`);
   for (const partId of starter.partOrder) {

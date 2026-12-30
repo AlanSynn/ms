@@ -390,7 +390,7 @@ Options shows three short groups side by side: Workspace (Preview quality, Anima
 - **Blockers on the canvas** float bottom-left in Blocker colors and name the fix ("Move mechanism within reach").
 
 ### Signature component: the Make it yours cluster
-A yellow note on the Character stage for guided projects. It holds two plain bullet lists ("Make it yours" and the project goal) and two compact secondary actions (Edit rig, Reset). Bullets are text with Note Deep dots, never button-shaped.
+A yellow note on the Character stage for guided projects. It holds two plain bullet lists ("Make it yours" and the project goal) and two compact secondary actions (Edit rig, Reset; a guide without a character has only Reset). Bullets are text with Note Deep dots, never button-shaped.
 
 ## Landing page
 
