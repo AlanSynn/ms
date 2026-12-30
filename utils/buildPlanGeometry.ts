@@ -2,7 +2,7 @@ import type { FabricationRecipe, MechanismConfig, PhysicalKitSettings, Point, Pr
 import { SCENE_PX_PER_MM, sceneToBoardRaw } from './coordinates';
 import { fabricationGearOutputHole, fabricationGearSpecForPitchRadius } from './fabricationContract';
 import { gearTrainCenters, validStateFor } from './kinematics';
-import { isMechanismHole } from './mechanismPlaces';
+import { isMechanismHole } from './mechanismHoles';
 import { fabricationPitchMmForMechanism } from './mechanismReference';
 import { motionPathsInProjectOrder, motionPreviewForProject } from './motion';
 import { partsOnBoard } from './partsOnBoard';

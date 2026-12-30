@@ -21,7 +21,8 @@ import {
     resolvedMechanismOutputBindings,
 } from './mechanismBindings';
 
-import { isMechanismHole, mechanismSpot } from './mechanismPlaces';
+import { isMechanismHole } from './mechanismHoles';
+import { mechanismSpot } from './mechanismPlaces';
 import { holeFix } from './severalParts';
 import {
     descendantJoints, describeMotionChain, motionAnchorJointIds, motionChainRootJointIds,

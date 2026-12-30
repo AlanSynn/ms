@@ -3,7 +3,8 @@ import { Point, MechanismConfig, JointState, AppSettings } from '../types';
 import { SCENE_PX_PER_MM } from './coordinates';
 import { fabricationGearOutputHole, fabricationGearSpecForPitchRadius } from './fabricationContract';
 import { holdsPartOnCoupler } from './mechanismBindings';
-import { isMechanismHole, placeOfHole } from './mechanismPlaces';
+import { isMechanismHole } from './mechanismHoles';
+import { placeOfHole } from './mechanismPlaces';
 import { fabricationPitchMmForMechanism, normalizeGearLinkageToReference } from './mechanismReference';
 
 const toRad = (deg: number) => (deg * Math.PI) / 180;

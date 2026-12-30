@@ -2,7 +2,7 @@ import type { ProjectState } from "../types";
 import { kitEnvelopeError } from "./kitEnvelope";
 import { KIT_PILOT_ENABLED } from "./kitPilot";
 import { APP_STATE_VERSION, KIT_PROJECT_SCHEMA_VERSION, BUILD_FIELDS_PROJECT_VERSION } from "./projectFormat";
-import { isMechanismHole } from "./mechanismPlaces";
+import { isMechanismHole } from "./mechanismHoles";
 import {
   mechanismOutputBindings,
   mechanismWithOutputBindings,
