@@ -346,6 +346,7 @@ Parts:
 
 ```text
 G3 × 2
+G1 × 2
 L4 × 2
 S10 × 8
 paper fasteners
@@ -353,34 +354,36 @@ paper fasteners
 
 Build sequence:
 
-1. **Mount drive gear axle**
-   - Coordinate: `F9(board)`.
-   - Stack: `B@F9 > F > tabs-behind-board`.
-   - Check: axle is straight.
-2. **Add drive G3**
-   - Stack: `B@F9 > S10 > G3_drive > fastener-head`.
+1. **Add drive G3**
+   - Coordinate: `E9(board)`.
+   - Stack: `B@E9 > S10 > G3_drive > fastener-head`.
    - Check: drive gear rotates freely.
-3. **Add output G3 at L9**
-   - Stack: `B@L9 > S10 > G3_output > fastener-head`.
-   - Check: endpoint gear is clear; inserted idlers provide the mesh.
+2. **Add two G1 between**
+   - Coordinates: `G9(board)`, `H9(board)`.
+   - Stack: `B@G9 > S10 > G1 > fastener-head`, repeat at `H9`.
+   - Check: each gear turns the next one.
+3. **Add output G3 at J9**
+   - Turn the drive gear until an attachment hole lies at `F9`, and put the output gear on with one of its holes near `K9`.
+   - Stack: `B@J9 > S10 > G3_output > fastener-head`.
+   - Check: all four gears move together.
 4. **Add drive crank link**
-   - Coordinates: `F9(gear_handle_reference)`, `I9(link_end_reference)`.
-   - Stack: `H_gear@F9 > gear-hole > S10 > L4_drive > S10 > tabs-loose`.
+   - Coordinates: `F9(gear_handle_reference)`, `H6(link_end_reference)`.
+   - Stack: `H_gear@F9 > gear-hole > F > S10 > L4_drive > tabs-loose`.
    - Check: drive link rides around the drive gear centre instead of locking to the board.
 5. **Add output crank link**
-   - Coordinates: `L9(gear_handle_reference)`, `I9(link_end_reference)`.
-   - Stack: `H_gear@L9 > gear-hole > S10 > S10 > L4_output > S10 > tabs-loose`.
+   - Coordinates: `K9(gear_handle_reference)`, `H6(link_end_reference)`.
+   - Stack: `H_gear@K9 > gear-hole > F > S10 > S10 > L4_output > tabs-loose`.
    - Check: both L4 links meet at one moving R connector.
 6. **Join moving connector**
-   - Coordinate: `I9(link_end_reference)`.
-   - Stack: `E_link@I9 > L4_drive > S10 > L4_output > F > tabs-loose`.
+   - Coordinate: `H6(link_end_reference)`.
+   - Stack: `E_link@H6 > L4_drive > S10 > L4_output > F > tabs-loose`.
    - Check: shared fastener follows the two link ends and is not pinned to the board.
 
 Gear-linkage final check:
 
-- Drive/output gear centres are fixed at `F9/L9`.
+- Gear centres are fixed at `E9`, `G9`, `H9` and `J9`.
 - B/C crank pins are off-centre gear handle holes.
-- `I9`/R connector is a moving two-link circle intersection, not a board axle.
+- The R connector is a moving two-link circle intersection, not a board axle.
 
 ## 5.6.5 Planetary gear build flow
 

@@ -2191,6 +2191,11 @@ guideGearMeshes.forEach(({ key, first_coord, first_part, second_coord, second_pa
   const [first, second] = [guideBoardHoles.get(first_coord)!, guideBoardHoles.get(second_coord)!];
   assert.equal(Math.hypot(first.x - second.x, first.y - second.y), guideGearRadius(first_part) + guideGearRadius(second_part), `${key}: the gears at ${first_coord} and ${second_coord} mesh`);
 });
+assert.deepEqual(
+  guideGearMeshes.filter(({ key }) => key === 'gear-linkage-crank').flatMap(({ first_part, second_part }) => [first_part, second_part]),
+  ['gears:g24', 'gears:g8', 'gears:g8', 'gears:g8', 'gears:g8', 'gears:g24'],
+  'the gear linkage of the kit guide has two gears between its two gears'
+);
 const generatedFabricationDir = mkdtempSync(join(tmpdir(), 'motionsmith-fabrication-'));
 try {
   execFileSync('python3', [fabricationGeneratorPath, '--output', generatedFabricationDir], { cwd: process.cwd(), stdio: 'pipe' });

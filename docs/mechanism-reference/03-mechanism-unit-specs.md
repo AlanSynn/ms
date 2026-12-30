@@ -219,11 +219,11 @@ Rules:
 ### Symbols
 
 ```text
-A = drive gear fixed board axle = F9
-D = output gear fixed board axle = L9
-B = off-centre crank pin on drive gear G_a
-C = off-centre crank pin on output gear G_b
-R = shared moving linkage/output connector reference
+A = drive gear fixed board axle = E9
+D = output gear fixed board axle = J9
+B = off-centre crank pin on drive gear G_a, at F9
+C = off-centre crank pin on output gear G_b, near K9
+R = shared moving linkage/output connector reference, near H6
 ρ = linkage_pin_radius = |A-B| = |D-C|
 L = linkage_arm_length = |B-R| = |C-R|
 θ = input gear angle
@@ -246,6 +246,7 @@ L = linkage_arm_length = |B-R| = |C-R|
 | Part | Count | Role |
 |---|---:|---|
 | `gears:g24` (`G3`) | 2 | drive and output endpoint gears |
+| `gears:g8` (`G1`) | 2 | gears between them |
 | `linkages:linkage-4-cell` (`L4`) | 2 | paired crank linkage arms `B-R` and `C-R` |
 | `spacers:s10` | 8 | clearance stacks |
 
@@ -253,18 +254,18 @@ L = linkage_arm_length = |B-R| = |C-R|
 
 | Step | Coords / roles | Stack |
 |---:|---|---|
-| 1 | `F9(board)` | `B@F9 > F > tabs-behind-board` |
-| 2 | `F9(board)` | `B@F9 > S10 > G3_drive > fastener-head` |
-| 3 | `L9(board)` | `B@L9 > S10 > G3_output > fastener-head` |
-| 4 | `F9(gear_handle_reference)`, `I9(link_end_reference)` | `H_gear@F9 > gear-hole > S10 > L4_drive > S10 > tabs-loose` |
-| 5 | `L9(gear_handle_reference)`, `I9(link_end_reference)` | `H_gear@L9 > gear-hole > S10 > S10 > L4_output > S10 > tabs-loose` |
-| 6 | `I9(link_end_reference)` | `E_link@I9 > L4_drive > S10 > L4_output > F > tabs-loose` |
+| 1 | `E9(board)` | `B@E9 > S10 > G3_drive > fastener-head` |
+| 2 | `G9(board)`, `H9(board)` | `B@G9 > S10 > G1 > fastener-head`, repeated at `H9` |
+| 3 | `J9(board)` | `B@J9 > S10 > G3_output > fastener-head` |
+| 4 | `F9(gear_handle_reference)`, `H6(link_end_reference)` | `H_gear@F9 > gear-hole > F > S10 > L4_drive > tabs-loose` |
+| 5 | `K9(gear_handle_reference)`, `H6(link_end_reference)` | `H_gear@K9 > gear-hole > F > S10 > S10 > L4_output > tabs-loose` |
+| 6 | `H6(link_end_reference)` | `E_link@H6 > L4_drive > S10 > L4_output > F > tabs-loose` |
 
 Compatibility:
 
 ```text
-F9 ↔ L9 = 6 board cells = 120.0 mm
-G3 + optional G3 idler + G3 pitch chain = 120.0 mm
+E9 ↔ G9 ↔ H9 ↔ J9 = 2 + 1 + 2 board cells = 100.0 mm
+G3 + G1 + G1 + G3 pitch chain = 40.0 + 20.0 + 40.0 = 100.0 mm
 B-R = C-R = selected fabricated linkage length
 ```
 
