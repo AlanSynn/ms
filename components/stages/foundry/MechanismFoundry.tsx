@@ -9,7 +9,7 @@ import {
 import { FoundryCanvasPane } from "./FoundryCanvasPane";
 import type { FoundryPlaybackFrame as ThreeFoundryPlaybackFrame } from "./ThreeFoundryPreview";
 import { useWorkspacePlaybackLoop } from "../../../hooks/useWorkspacePlaybackLoop";
-import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
+import { sliderTurn, type PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
 import { FoundryInspectorPanel } from "./FoundryInspectorPanel";
 import { FoundryWorkflowPanel } from "./FoundryWorkflowPanel";
 import type {
@@ -677,9 +677,7 @@ export const MechanismFoundry = ({
     foundryCamera.preset === "custom"
       ? "Custom view"
       : FOUNDRY_VIEW_PRESETS[foundryCamera.preset].label;
-  const foundryPhaseDegrees = Math.round(
-    ((((foundryPhase / (Math.PI * 2)) % 1) + 1) % 1) * 360,
-  );
+  const foundryPhaseDegrees = Math.round(sliderTurn(foundryPhase) * 360);
   const setFoundryDraft = (mechanism: MechanismConfig) => {
     const fitted = placeMechanismOnBoard(project, mechanism);
     if (mechanismBoardPlacementErrors(project, fitted).length) {
