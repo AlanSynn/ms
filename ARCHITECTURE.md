@@ -11,10 +11,11 @@ cannot disagree:
   own about mechanisms, sizes or fabrication.
 - **Every drawing, list, step and file takes a mechanism's parts from one list,** `mechanismParts` (`utils/mechanismParts.ts`).
   It has every link, gear, spacer and pin with its outline, its holes, its place in the stack, its name and its color, for
-  MotionCraft's own parts and for any kit. `components/ui/MechanismDrawing.tsx` draws the list flat,
+  the MotionCraft kit and for any other. `components/ui/MechanismDrawing.tsx` draws the list flat,
   `components/stages/foundry/foundryThreeParts.ts` in 3D, and `utils/partsOnBoard.ts` lays it out for paper and files. A new
   view has no size, count or color of its own: it sets one scale for the whole picture, and joins `tests/part-sizes.test.ts`
-  in the same pull request.
+  in the same pull request. `tests/real-part-shapes.test.ts` holds the list against the sheet that the MotionCraft kit is cut
+  from (`fabrication/complete-kit-cut-sheet.svg`) and against real LEGO parts.
 - **Foundry, Design, Blueprint and Assembly also share the motion** (`utils/kinematics.ts`), which decides how a mechanism
   moves. The physics engine only checks contact, and it is fetched when someone presses Push. Foundry works on a copy of the
   project's mechanism, and the two never show different sizes: that would be a wrong cut sheet.
@@ -89,7 +90,7 @@ a type that is not there still opens in old projects.
 Hard to change today, so take a piece out whenever you work there:
 
 - the branches on the mechanism type;
-- `components/stages/foundry/ThreeFoundryPreview.tsx` (2,270 lines), `utils/project.ts` (2,260),
-  `components/ThreePuppetPreview.tsx` (2,190), `components/stages/foundry/MechanismFoundry.tsx` (1,420) and
+- `components/stages/foundry/ThreeFoundryPreview.tsx` (2,130 lines), `utils/project.ts` (2,330),
+  `components/ThreePuppetPreview.tsx` (2,190), `components/stages/foundry/MechanismFoundry.tsx` (1,390) and
   `tests/project-contract.test.ts`;
 - `tests/browser/workflow.spec.ts`, where one test walks through many steps.
