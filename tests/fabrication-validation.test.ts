@@ -30,9 +30,9 @@ assert.equal(hash, 'a8e5d5adcbdbbcbf5bf2feedb5520452703955f8cd6eef060578e624d128
 assert.equal(validateForFabrication, validation.validateForFabrication);
 assert.equal(validateMechanismPreviewReadiness, validation.validateMechanismPreviewReadiness);
 assert.equal(mechanismBoardPlacementIssues, validation.mechanismBoardPlacementIssues);
-// A teacher reads the product's name on every sheet. Lower-case `automataii.` and `motionsmith-` ids are formats of their own and stay.
+// A teacher reads the product's name on every sheet, and the kit is the MotionCraft kit. The `automataii.` ids are formats of their own and stay.
 for (const file of readdirSync('fabrication', { recursive: true, encoding: 'utf8' }).filter(name => /\.(?:svg|md|json|dxf|csv|txt)$/.test(name))) {
-  const oldName = /Automataii|MotionSmith/.exec(readFileSync(join('fabrication', file), 'utf8'))?.[0];
+  const oldName = /Automataii|[Mm]otion[Ss]mith|[Mm][Ss]4[Nn]/.exec(readFileSync(join('fabrication', file), 'utf8'))?.[0];
   assert.equal(oldName, undefined, `fabrication/${file} says MotionCraft`);
 }
 console.log('fabrication validation extraction preserves all mechanism and project results');

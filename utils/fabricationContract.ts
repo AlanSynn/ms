@@ -2,7 +2,6 @@ import type { Point } from '../types';
 
 export const FABRICATION_SOURCE_SSOT = 'fabrication/generate_fabrication_templates.py' as const;
 export const FABRICATION_SCHEMA_VERSION = 'automataii.fabrication.v1' as const;
-export const FABRICATION_PROFILE_KEY = 'motionsmith-ms4n' as const;
 export const FABRICATION_DEFAULT_GRID_PITCH_MM = 20;
 export const FABRICATION_HOLE_DIAMETER_MM = 4;
 export const FABRICATION_HOLE_RADIUS_MM = FABRICATION_HOLE_DIAMETER_MM / 2;
