@@ -392,7 +392,7 @@ Nothing lies on the work: no toolbar, player, legend, badge, or name of the view
 - **Blockers on the canvas** float bottom-left in Blocker colors and name the fix ("Move mechanism within reach").
 
 ### Signature component: the Make it yours cluster
-A yellow note on the Character stage for guided projects. It holds two plain bullet lists ("Make it yours" and the project goal) and two compact secondary actions (Edit rig, Reset). Bullets are text with Note Deep dots, never button-shaped.
+A yellow note on the Character stage for guided projects. It holds two plain bullet lists ("Make it yours" and the project goal) and two compact secondary actions (Edit rig, Reset; a guide without a character has only Reset). Bullets are text with Note Deep dots, never button-shaped.
 
 ## Landing page
 
@@ -402,7 +402,7 @@ The static teacher page at the site root (`landing/`, see `docs/landing-page.md`
 - **Actions:** one solid Action Blue button on the page, Open MotionCraft in the hero. Every other action is a secondary button (Line Control border, 10px corners) or an underlined Action Strong link.
 - **Pictures:** real captures of the production app (14px corners), one render of a real cut sheet (8px corners, like a sheet of paper), and photos from the classroom study with faces and names hidden (14px corners, 4:3), each with a Line Strong border, no shadow, a declared size, and a description of what it shows.
 - **Used in real classrooms:** a Ground band right after the hero. The study's counts sit four in a row (two by two below 48rem) over Line Strong hairlines, each number 800 in Ink at 2.125rem to 2.75rem above its label in Text Soft. The photo strip runs the full width, its first photo in line with the column, with a short caption under each photo; with script it moves slowly to the left and stops on hover, on focus, out of view, and with its Pause photos button (a secondary button that becomes Play photos), and without script or with reduced motion it stands still as a row to scroll. Under it, a Muted note says faces and names are hidden, and the teachers' words sit three across over hairlines (Ink 650 at 1.1875rem, the teacher's class in Muted below), with quotation marks only around the teacher's own words.
-- **Example cards:** Paper with a Line Strong border and 14px corners: the guide's Blueprint drawing, its title and outcome, the app's two cues as chips (Change, Build), Open example and Copy link, the cut sheet links, and Teacher notes folded in a disclosure. Three across from 60rem; narrower, one card per row, with the whole drawing beside the text from 40rem, so no card sits alone beside an empty half row.
+- **Example cards:** Paper with a Line Strong border and 14px corners: the guide's Blueprint drawing, its title and outcome, the app's two cues as chips (Change, Build), Open example and Copy link, the cut sheet links, and Teacher notes folded in a disclosure. Two across from 60rem, so that the four guides fill two rows; narrower, one card per row. From 40rem the whole drawing stands beside the text.
 - **Step strip:** each workflow step beside its rail icon on its step tile color; tile colors appear nowhere else on the page.
 - **Lists** of kit files and mechanisms are rows divided by hairlines, not boxed cards. The class-flow aside is a Ground box; yellow notes stay in the app, where they mean a classroom prompt.
 - Only the skip link floats (Float shadow). No gradients, glass, glows, or decorative art.

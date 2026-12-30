@@ -9,9 +9,13 @@ import {
   CLASSROOM_STUDY, DOWNLOAD_DIR, IMAGE_DIR, KIT_DIR, LANDING_IMAGES, LANDING_KIT_GROUPS, LANDING_STEPS,
   enabledLessons, landingExamples, landingJournal, landingMechanisms,
 } from '../landing/content';
+import type { ProjectState } from '../types';
 import { stageIconSvg } from '../landing/icons';
 import { landingTokens, renderLandingPage } from '../landing/page';
+import { createBuildPlanV1 } from '../utils/buildPlan';
+import { makeBuildPlanCutSvg } from '../utils/buildPlanCutSvg';
 import { createCharacterTemplateArtifact } from '../utils/fabrication';
+import { makeCharacterTemplatePdfFromBuildPlan } from '../utils/fabricationCustomParts';
 import { createLessonProject } from '../utils/project';
 import { buildStudies } from './build-studies';
 import { buildStudio } from './build-studio';
@@ -57,12 +61,21 @@ for (const image of [...Object.values(LANDING_IMAGES), ...examples.map(example =
 }
 
 // Each example's cut sheet is the file Blueprint's Character outlines PDF and
-// Download Character SVG produce for the freshly opened guide.
+// Download Character SVG produce for the freshly opened guide. An object without
+// a character has its cut page of the Build PDF, and Cut pieces SVG.
+const cutSheet = (project: ProjectState) => {
+  if (project.skeleton) {
+    const { characterTemplatePdf, characterTemplateSvg } = createCharacterTemplateArtifact(project);
+    return { pdf: characterTemplatePdf, svg: characterTemplateSvg };
+  }
+  const plan = createBuildPlanV1(project);
+  return { pdf: makeCharacterTemplatePdfFromBuildPlan(plan), svg: makeBuildPlanCutSvg(plan) };
+};
 for (const lesson of enabledLessons()) {
-  const { characterTemplatePdf, characterTemplateSvg } = createCharacterTemplateArtifact(createLessonProject(lesson.id));
+  const { pdf, svg } = cutSheet(createLessonProject(lesson.id));
   const downloads = examples.find(example => example.id === lesson.id)!.downloads;
-  write(downloads.pdf, characterTemplatePdf);
-  write(downloads.svg, characterTemplateSvg);
+  write(downloads.pdf, pdf);
+  write(downloads.svg, svg);
 }
 for (const file of LANDING_KIT_GROUPS.flatMap(group => group.files)) copy(file.source, `${KIT_DIR}${file.file}`);
 

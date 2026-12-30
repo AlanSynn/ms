@@ -231,9 +231,10 @@ assert.equal(errorOf(named({ ...blank, holes: '11', distance: '200', board: true
 // Builds: the guided lessons students can open, each with kit parts alone, with printed gears, or its first fix.
 const plans = kitGuidePlans();
 assert.deepEqual(plans.map(plan => plan.id), CLASSROOM_LESSONS.filter(lesson => isMechanismTypeEnabled(lesson.mechanismType)).map(lesson => lesson.id));
-assert.deepEqual(plans.map(plan => plan.id), ['waving-arm', 'walking-leg', 'spin-gears'], 'the enabled guides today');
+assert.deepEqual(plans.map(plan => plan.id), ['flying-bird', 'waving-arm', 'walking-leg', 'spin-gears'], 'the enabled guides today');
 const builds = (kit: KitDefinition, stripWidthMm?: number) => Object.fromEntries(kitGuideBuilds({ kit, stripWidthMm }, plans).map(({ id, ...build }) => [id, build]));
 assert.deepEqual(builds(sticks), {
+    'flying-bird': { label: 'Flying bird', support: 'kit' },
     'waving-arm': { label: 'Waving arm', support: 'kit' },
     'walking-leg': { label: 'Walking leg', support: 'kit' },
     'spin-gears': { label: 'Spin gears', support: 'hybrid' }

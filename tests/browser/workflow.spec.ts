@@ -1349,6 +1349,7 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   const guidedLibrary = gettingStarted.getByTestId('guided-project-library');
   await expect(guidedLibrary).toBeVisible();
   await expect(gettingStarted.getByTestId('getting-started-gallery')).toHaveCount(0);
+  await expect(guidedLibrary).toContainText('Make a bird fly');
   await expect(guidedLibrary).toContainText('Make a hand wave');
   await expect(guidedLibrary).not.toContainText('Make a head bob');
   await expect(guidedLibrary).toContainText('Make a foot step');
@@ -1360,7 +1361,7 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await expect(guidedLibrary.getByTestId('guided-project-card-walking-leg')).toContainText('Build four-bar');
   await expect(guidedLibrary.getByTestId('guided-project-card-spin-gears')).toContainText('Change gear size');
   await expect(guidedLibrary.getByTestId('guided-project-card-spin-gears')).toContainText('Build gear pair');
-  await expect(guidedLibrary.locator('[data-testid^="guided-project-card-"]')).toHaveCount(3);
+  await expect(guidedLibrary.locator('[data-testid^="guided-project-card-"]')).toHaveCount(ENABLED_CLASSROOM_LESSONS.length);
   for (const lesson of ENABLED_CLASSROOM_LESSONS) {
     const preview = guidedLibrary.getByTestId(`guided-project-preview-${lesson.id}`);
     await expect(preview, `${lesson.id} rendered preview is visible`).toBeVisible();

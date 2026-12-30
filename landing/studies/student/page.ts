@@ -1,4 +1,4 @@
-import { CLASSROOM_STUDY, landingExamples } from '../../content';
+import { CLASSROOM_STUDY, characterExamples } from '../../content';
 import { createLessonProject, type ClassroomLessonId } from '../../../utils/project';
 import { calculateLinkage, crankTurnsForOutput } from '../../../utils/kinematics';
 import { studies, type Study } from '../studies';
@@ -65,7 +65,7 @@ function preview(slug: Study, id: ClassroomLessonId, title: string) {
 
 export function student(slug: Study, classSpace: boolean): string {
   const study = studies[slug];
-  const examples = landingExamples();
+  const examples = characterExamples();
   return `<section class="student">
     <div class="student-intro">
       <h1>${titles[slug]}</h1>

@@ -190,7 +190,7 @@ ${example.notes.map(([term, detail]) => `<div><dt>${text(term)}</dt><dd>${text(d
 const renderExamples = (content: LandingContent) => `<section class="section band" id="examples" aria-labelledby="examples-title">
 <div class="inner">
 <h2 id="examples-title">Examples</h2>
-<p class="section-lead">Each example opens in MotionCraft as a ready project with a character, a motion, and a mechanism. Students change it to make it their own, then print the parts.</p>
+<p class="section-lead">Each example opens in MotionCraft as a ready project with a character or one object, a motion, and a mechanism. Students change it to make it their own, then print the parts.</p>
 <div class="journal" data-journal hidden>
 <label class="toggle-row"><span>Add journal questions to these links</span><input type="checkbox" id="journal-toggle"></label>
 <p class="hint">${text(content.journal.label)}: students answer one question in Foundry and one in Assembly.</p>
@@ -218,7 +218,7 @@ const renderBuild = (content: LandingContent) => `<section class="section" id="b
 <figure class="build-figure">${img(content.images.assembly, 'shot')}</figure>
 </div>
 <div class="kit">
-<figure class="sheet-figure">${img(content.images.cutSheet, 'sheet')}<figcaption>A cut sheet: each example's character fits one Letter page.</figcaption></figure>
+<figure class="sheet-figure">${img(content.images.cutSheet, 'sheet')}<figcaption>A cut sheet: the cut parts of each example fit one Letter page.</figcaption></figure>
 <div>
 <h3>MotionCraft kit</h3>
 <p class="kit-lead">Every build sits on a board of 15 × 15 holes, 20 mm apart. Gears, links, and spacers use 4 mm holes at the same spacing.</p>

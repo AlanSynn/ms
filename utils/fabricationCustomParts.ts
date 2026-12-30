@@ -337,7 +337,7 @@ export const makeCharacterTemplatePdfPageContentsFromBuildPlan = (
         const sheetParts = layout.parts.filter(item => item.pageIndex === pageIndex);
         const holeLabel = sheetParts.some(item => item.holeMm.length) ? ` / ${layout.holeRadiusMm * 2} mm holes` : '';
         const commands: string[] = [
-            `BT /F1 14 Tf ${num(page.margin)} ${num(page.height - 32)} Td (${pdfText(options.painted ? 'MotionCraft painted cut sheets' : 'MotionCraft character cut sheet')}) Tj ET`,
+            `BT /F1 14 Tf ${num(page.margin)} ${num(page.height - 32)} Td (${pdfText(options.painted ? 'MotionCraft painted cut sheets' : plan.character.parts.length ? 'MotionCraft character cut sheet' : 'MotionCraft cut sheet')}) Tj ET`,
             `BT /F1 8 Tf ${num(page.margin)} ${num(page.height - 48)} Td (${pdfText(plan.projectName)}) Tj ET`,
             `BT /F1 7 Tf ${num(page.margin)} ${num(page.height - 61)} Td (${pdfText(`Sheet ${pageIndex + 1} of ${layout.pageCount} / Print at 100% scale${holeLabel}`)}) Tj ET`,
             `0.86 0.89 0.94 RG 0.5 w ${num(border.x)} ${num(border.y)} ${num(border.width)} ${num(border.height)} re S`
@@ -357,7 +357,7 @@ export const makeCharacterTemplatePdfPageContentsFromBuildPlan = (
             commands.push(`${circlePath(center.x, center.y, radius)} B`);
         });
         });
-        commands.push(`0.39 0.45 0.55 rg BT /F1 7 Tf ${num(page.margin)} ${num(30)} Td (${pdfText(`${layout.parts.filter(item => item.pageIndex === pageIndex).length} parts / page ${pageIndex + 1} of ${layout.pageCount}`)}) Tj ET`);
+        commands.push(`0.39 0.45 0.55 rg BT /F1 7 Tf ${num(page.margin)} ${num(30)} Td (${pdfText(`${sheetParts.length} ${sheetParts.length === 1 ? 'part' : 'parts'} / page ${pageIndex + 1} of ${layout.pageCount}`)}) Tj ET`);
         return commands.join('\n');
     });
     return pageContents;
@@ -369,7 +369,7 @@ export const makeCharacterTemplatePdfFromBuildPlan = (
 ) => makePdfDocument(
     makeCharacterTemplatePdfPageContentsFromBuildPlan(plan, sourceProjectFingerprint),
     LETTER_PDF_PAGE,
-    { title: `${plan.projectName} / character outlines`, subject: `Source plan ${plan.sourceDigest}; Project ${sourceProjectFingerprint ?? 'unspecified'}` }
+    { title: `${plan.projectName} / ${plan.character.parts.length ? 'character' : 'object'} outlines`, subject: `Source plan ${plan.sourceDigest}; Project ${sourceProjectFingerprint ?? 'unspecified'}` }
 );
 
 export const makeCustomPartsPdf = (project: ProjectState) => {

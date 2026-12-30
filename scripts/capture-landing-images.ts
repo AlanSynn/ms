@@ -35,9 +35,9 @@ const run = (command: string, args: string[]) => {
   if (result.status !== 0) throw new Error(`${command} failed (${result.status ?? result.error}).`);
 };
 // Captures run at device pixel ratio 2 and are scaled to the declared size.
-const encode = (png: string, image: LandingImage) => run('magick', [
+const encode = (png: string, image: LandingImage, quality = 88) => run('magick', [
   png, '-filter', 'Lanczos', '-resize', `${image.width}x${image.height}!`, '-strip',
-  '-quality', '88', '-define', 'webp:method=6', join(root, 'landing', 'images', image.file),
+  '-quality', `${quality}`, '-define', 'webp:method=6', join(root, 'landing', 'images', image.file),
 ]);
 
 const browser = await chromium.launch();
@@ -60,10 +60,10 @@ const openStage = async (page: Page, stage: string) => {
   await page.mouse.move(2, 760);
   await page.waitForTimeout(2500);
 };
-const shoot = async (page: Page, image: LandingImage, clip: { x: number; y: number; width: number; height: number }) => {
+const shoot = async (page: Page, image: LandingImage, clip: { x: number; y: number; width: number; height: number }, quality?: number) => {
   const png = join(scratch, image.file.replace(/\.webp$/, '.png'));
   await page.screenshot({ path: png, clip });
-  encode(png, image);
+  encode(png, image, quality);
   console.log(`${image.file}: ${clip.width}x${clip.height} at ${clip.x},${clip.y}`);
 };
 
@@ -80,7 +80,7 @@ try {
   await shoot(page, LANDING_IMAGES.assembly, { x: RAIL, y: HEADER, width: VIEWPORT.width - RAIL - INSPECTOR, height: VIEWPORT.height - HEADER - STATUS });
 
   // Each example card shows its guide's Blueprint build drawing: the board and
-  // everything on it.
+  // everything on it. Its flat colors stay clean in a smaller file.
   for (const example of landingExamples()) {
     const page = await openGuide(example.id, DRAWING_VIEWPORT);
     await openStage(page, 'blueprint');
@@ -90,7 +90,7 @@ try {
     await shoot(page, example.image, {
       x: Math.round(board.x - margin), y: Math.round(board.y - margin),
       width: Math.round(board.width + margin * 2), height: Math.round(board.height + margin * 2),
-    });
+    }, 75);
   }
 } finally {
   await browser.close();
