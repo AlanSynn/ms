@@ -242,7 +242,7 @@
       .stage-left-pane-content { height: 100%; }
       .path-panel { height: 100%; overflow: auto; overscroll-behavior: contain; padding-right: .15rem; }
       .stage-canvas-pane { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--ms-scene-bg); }
-      .stage-canvas-pane > .workspace, .stage-canvas-pane > .canvas-workspace { height: 100%; min-height: 0; }
+      .stage-canvas-pane > .workspace, .stage-canvas-pane .canvas-workspace { height: 100%; min-height: 0; }
       /* The work fills the canvas, and everything that is pressed for it stands in one bar below (DESIGN.md, The canvas bar). */
       .stage-canvas-pane { display: flex; flex-direction: column; }
       .stage-canvas-pane > * { flex: 1 1 0; min-height: 0; }
@@ -783,7 +783,9 @@
         .template-tile.guided-project-card { min-height: 16rem; }
         .import-status { margin-top: 1rem; }
         .path-panel { order: 1; }
-        .stage-canvas-pane > .path-canvas-shell.canvas-workspace { order: 2; height: 58vh; min-height: 360px; }
+        .stage-canvas-pane > * { flex: none; }
+        .stage-canvas-pane > .canvas-workspace { height: 58vh; min-height: 360px; }
+        .stage-canvas-pane > .blueprint-document-preview, .stage-canvas-pane > .assembly-canvas-document { height: auto; }
         .character-stage { height: auto; min-height: calc(100vh - var(--ms-bottom-bars-height) - 1rem); overflow: visible; }
         .character-status-dock { left: .75rem; right: .75rem; bottom: calc(var(--ms-bottom-bars-height) + 10px); width: auto; }
         .character-status-dock .import-status { max-height: 46vh; }

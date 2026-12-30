@@ -5,11 +5,8 @@ import { dismissStartupAnnouncement } from './startupHarness';
 // The bar under every canvas (docs/DESIGN.md, "The canvas bar").
 
 const APP_PATH = process.env.PLAYWRIGHT_BASE_PATH ?? '/';
-const STEPS = {
-  project: 'design-shared-foundry-preview', character: 'character-three-puppet', path: 'path-three-puppet',
-  foundry: 'foundry-preview', design: 'design-shared-foundry-preview', assembly: 'assembly-mechanism-three-preview',
-} as const;
-type Step = keyof typeof STEPS;
+const STEPS = ['project', 'character', 'path', 'foundry', 'design', 'assembly'] as const;
+type Step = (typeof STEPS)[number];
 
 const openLesson = async (page: Page) => {
   await page.goto(`${APP_PATH}?lesson=waving-arm`);
@@ -17,7 +14,9 @@ const openLesson = async (page: Page) => {
   await expect(page.getByTestId('character-screen')).toBeVisible();
 };
 const openStep = async (page: Page, step: Step) => {
-  await page.getByTestId(`workflow-stage-${step}`).click();
+  const name = step[0].toUpperCase() + step.slice(1);
+  if (page.viewportSize()!.width < 900) await page.getByRole('button', { name, exact: true }).locator('visible=true').click();
+  else await page.getByTestId(`workflow-stage-${step}`).click();
   await expect(page.locator(`[data-stage="${step}"] .canvas-bar`)).toBeVisible();
   await expect(page.locator(`[data-stage="${step}"] canvas`).first()).toBeVisible();
 };
@@ -43,12 +42,16 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 1024, height: 768
   test(`nothing lies on the work in any step at ${viewport.width}x${viewport.height}`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await openLesson(page);
-    for (const step of Object.keys(STEPS) as Step[]) {
+    for (const step of STEPS) {
+      // On a narrow window Project is in the menu, not in the row of steps.
+      if (step === 'project' && viewport.width < 900) continue;
       await openStep(page, step);
       expect(await onThePicture(page), step).toEqual([]);
       const picture = (await page.locator(`[data-stage="${step}"] canvas`).first().boundingBox())!;
       const bar = (await page.locator('.canvas-bar').boundingBox())!;
       expect(bar.y, `${step}: the bar begins where the picture ends`).toBeGreaterThanOrEqual(picture.y + picture.height - 1);
+      const pane = (await page.getByTestId('stage-canvas-pane').boundingBox())!;
+      expect(bar.y + bar.height, `${step}: the bar is in its pane`).toBeLessThanOrEqual(pane.y + pane.height + 1);
       expect(picture.height, `${step}: the picture keeps its room`).toBeGreaterThan(200);
       const inside = await page.locator('.canvas-bar').evaluate(element => element.scrollWidth <= element.clientWidth + 1);
       expect(inside, `${step}: the whole bar can be seen`).toBe(true);
@@ -87,7 +90,9 @@ test('a layer is the same in every step, a view stays as it was left, and neithe
   await openStep(page, 'foundry');
   await toggleLayer(page, 'grid');
   await page.getByTestId('foundry-preview').hover();
+  const whole = await zoom(page, 'foundry');
   await page.mouse.wheel(0, -400);
+  await expect.poll(() => zoom(page, 'foundry')).toBeGreaterThan(whole);
   const left = await camera(page, 'foundry').getAttribute('data-camera-zoom');
   for (const step of ['path', 'design', 'assembly', 'project', 'character'] as const) {
     await openStep(page, step);

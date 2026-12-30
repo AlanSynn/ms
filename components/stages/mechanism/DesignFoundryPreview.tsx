@@ -102,8 +102,7 @@ export const DesignFoundryPreview = React.memo(({
 
   return (
     <section
-      className="design-automata-preview foundry-canvas-shell canvas-workspace"
-      style={{ height: "100%" }}
+      className="foundry-canvas-shell canvas-workspace"
       data-testid={presentation === "project" ? "project-working-preview" : "design-shared-foundry-preview"}
       data-renderer-source="ThreeFoundryPreview"
       data-shared-with="foundry-renderer"
