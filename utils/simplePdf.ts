@@ -58,6 +58,10 @@ export const pdfText = (value: unknown) => {
 
 export const num = (value: number) => Number.isFinite(value) ? value.toFixed(2) : '0';
 
+/** Text at a point of the page, in ASCII. */
+export const pdfTextAt = (x: number, y: number, size: number, value: unknown) =>
+    `BT /F1 ${size} Tf ${num(x)} ${num(y)} Td (${pdfText(value)}) Tj ET`;
+
 export const circlePath = (x: number, y: number, r: number) => {
     const k = r * 0.5522847498;
     return `${num(x + r)} ${num(y)} m ${num(x + r)} ${num(y + k)} ${num(x + k)} ${num(y + r)} ${num(x)} ${num(y + r)} c ${num(x - k)} ${num(y + r)} ${num(x - r)} ${num(y + k)} ${num(x - r)} ${num(y)} c ${num(x - r)} ${num(y - k)} ${num(x - k)} ${num(y - r)} ${num(x)} ${num(y - r)} c ${num(x + k)} ${num(y - r)} ${num(x + r)} ${num(y - k)} ${num(x + r)} ${num(y)} c h`;

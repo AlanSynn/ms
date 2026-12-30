@@ -19,7 +19,7 @@ import {
     makePdfDocument,
     makeSimplePdfPageContents,
     num,
-    pdfText
+    pdfTextAt as text
 } from './simplePdf';
 
 /**
@@ -101,11 +101,8 @@ const INK = hexRgb(HINGE_COLORS.ring);
 const HINGE = hexRgb(HINGE_COLORS.core);
 const PATH = hexRgb(PATH_COLORS.core);
 const BEAM = hexRgb(KIT_BEAM_COLOR);
-/** Helvetica text at a page point, in ASCII. Shared with the kit test sheet. */
-export const kitSheetText = (x: number, y: number, size: number, value: unknown) =>
-    `BT /F1 ${size} Tf ${num(x)} ${num(y)} Td (${pdfText(value)}) Tj ET`;
-export const kitSheetCentredText = (point: Point, size: number, value: string) => kitSheetText(point.x - kitTextWidth(value, size) / 2, point.y - size * 0.35, size, value);
-const text = kitSheetText;
+/** Text with its middle at a page point. Shared with the kit test sheet. */
+export const kitSheetCentredText = (point: Point, size: number, value: string) => text(point.x - kitTextWidth(value, size) / 2, point.y - size * 0.35, size, value);
 const centredText = kitSheetCentredText;
 
 const beamCommands = (layout: KitLayoutV1, at: (point: Point) => Point) => {
