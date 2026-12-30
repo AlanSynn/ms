@@ -10,7 +10,7 @@ import { PDF_POINTS_PER_MM } from './simplePdf';
  * scaled by s = kit hole spacing / design hole spacing like the rest of the build,
  * so printed gears mesh at the layout's axles. Only the holes change: each is as
  * wide as the kit's pin or dowel, and a pin hole is cut only where card stays
- * around it. Millimetres, y down, centred on the axle. Pure: no clock, storage or DOM.
+ * around it. Millimetres, y up, centred on the axle. Pure: no clock, storage or DOM.
  */
 
 /** One printed gear: MotionCraft's gear with this tooth count at the build's pitch radius, every hole `centerHoleMm` wide. */
