@@ -10,6 +10,7 @@ import {
   enabledLessons, landingExamples, landingJournal, landingMechanisms,
 } from '../landing/content';
 import { stageIconSvg } from '../landing/icons';
+import { READY_LESSONS } from '../landing/lessons/lessons';
 import { landingTokens, renderLandingPage } from '../landing/page';
 import { createCharacterTemplateArtifact } from '../utils/fabrication';
 import { createLessonProject } from '../utils/project';
@@ -76,6 +77,7 @@ writeFileSync(join(dist, 'index.html'), renderLandingPage({
   classSpace,
   tokens: landingTokens(readFileSync(join(root, 'index.html'), 'utf8'), css),
   content: {
+    lessons: READY_LESSONS,
     examples,
     mechanisms: landingMechanisms(),
     journal: landingJournal(),

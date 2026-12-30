@@ -45,7 +45,7 @@ export const renderLessonPage = (lesson: ReadyLesson, site: LessonSite) => {
 <div class="inner header-inner">
 <a class="brand" href="${ROOT}"><img src="${ROOT}landing/icon.png" alt="" width="32" height="32"><span>MotionCraft</span></a>
 <nav class="site-nav" aria-label="Site">
-<a href="${ROOT}#lessons">Ready lessons</a>${site.classSpace ? `\n<a href="${ROOT}class/">Class space</a>` : ''}
+<a href="${ROOT}#lessons">Lessons</a>${site.classSpace ? `\n<a href="${ROOT}class/">Class space</a>` : ''}
 </nav>
 </div>
 </header>
@@ -89,7 +89,7 @@ ${lesson.pages.map(({ id }) => LESSON_SHEETS[id as LessonPageId](site)).join('\n
 <p>MotionCraft v${text(site.version)}</p>
 <nav aria-label="Footer">
 <a href="${ROOT}app/">Open MotionCraft</a>
-<a href="${ROOT}#lessons">Ready lessons</a>
+<a href="${ROOT}#lessons">Lessons</a>
 <a href="${ROOT}#privacy">Privacy</a>
 </nav>
 </div>

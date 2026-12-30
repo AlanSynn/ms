@@ -167,7 +167,7 @@ test('an untouched guide in the browser backup does not hold up a lesson link', 
 // The landing page's own content: examples, cut sheets, and class steps.
 test('the landing page shows each example with its cut sheet and teacher notes', async ({ page }) => {
   await page.goto(SITE_PATH);
-  for (const name of ['Used in real classrooms', 'Examples', 'Cut and build', 'Teaching with MotionCraft', 'Privacy']) {
+  for (const name of ['Used in real classrooms', 'Ready lessons', 'Examples', 'Cut and build', 'Teaching with MotionCraft', 'Privacy']) {
     await expect(page.getByRole('heading', { level: 2, name })).toBeVisible();
   }
   const examples = page.locator('li.example');
@@ -245,6 +245,16 @@ test('every landing download is the file its link names', async ({ page, request
       expect(body.toString('utf8')).toMatch(/<svg[\s>]/);
     }
   }
+});
+
+test('a ready lesson leads from its row to its page, and from there into the app', async ({ page, baseURL }) => {
+  await page.goto(SITE_PATH);
+  await page.getByRole('main').getByRole('link', { name: 'See lessons' }).click();
+  await expect(page.getByRole('heading', { level: 2, name: 'Ready lessons' })).toBeInViewport();
+  await page.getByRole('link', { name: 'Open lesson: Does a bigger gear make it faster?' }).click();
+  await expect(page).toHaveURL(new URL(`${SITE_PATH}lessons/gears/`, baseURL).href);
+  await page.getByRole('link', { name: 'Open it' }).click();
+  await expect(page).toHaveURL(new URL(`${APP_PATH}?lesson=spin-gears&assessment=predict-then-test`, baseURL).href);
 });
 
 test('Open example opens that guide in the app', async ({ page, baseURL }) => {
@@ -353,8 +363,8 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1180, height: 820
         }
         return Math.max(0, ...Array.from(lines.values(), line => line.right - line.left));
       };
-      // Kit file rows are a table (name, size, download), not running text.
-      return Array.from(document.querySelectorAll('main p, main li:not(.file-list > li)'))
+      // The rows of the lessons and of the kit files are tables, not running text. The paragraphs in them count.
+      return Array.from(document.querySelectorAll('main p, main li:not(.lesson-list > li, .file-list > li)'))
         .map(element => ({ text: element.textContent!.replace(/\s+/g, ' ').trim().slice(0, 48), width: Math.round(widestLine(element)) }))
         .filter(block => block.width > limit + 1);
     });
