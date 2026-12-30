@@ -513,9 +513,9 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     [project?.parts, project?.partOrder, project?.skeleton, project?.settings.physicalKit]);
   const preparedPartTopologies = useMemo(
     () => geometryParts.map((part) =>
-      preparePuppetPartTopology(part, canonicalSkeleton, renderPolicy.partTopology, physicalHolesByPart.get(part.id)),
+      preparePuppetPartTopology(part, canonicalSkeleton, renderPolicy.partTopology, physicalHolesByPart.get(part.id), visibleLayers.skeleton),
     ).filter(topology => topology.outline.length >= 3),
-    [canonicalSkeleton, geometryParts, physicalHolesByPart, renderPolicy.partTopology],
+    [canonicalSkeleton, geometryParts, physicalHolesByPart, renderPolicy.partTopology, visibleLayers.skeleton],
   );
   const sceneObjects = useMemo(() => (project?.sceneObjectOrder ?? [])
     .map(id => animatedSceneObjects[id] ?? project?.sceneObjects[id])

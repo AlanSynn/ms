@@ -28,9 +28,11 @@ export const preparePuppetPartTopology = (
   skeleton: StandardSkeleton | null | undefined,
   detail: PartTopologyPolicy,
   physicalHoles: readonly CharacterFabricationHole[] = [],
+  /** Where the joints are marked, a hole for the board beside one of them would look like a second mark. */
+  onlyJoints = false,
 ): PreparedPuppetPartTopology => {
   const { outline, owner: part } = characterPieceSurface(source, skeleton, physicalHoles);
-  const localHoles = physicalHoles.map(hole => hole.center);
+  const localHoles = physicalHoles.filter(hole => !onlyJoints || !hole.toBoard).map(hole => hole.center);
   const holeRadius = physicalHoles[0]?.radius ?? 0;
   return {
     part,

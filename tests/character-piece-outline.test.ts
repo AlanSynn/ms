@@ -137,6 +137,8 @@ for (const lesson of LESSONS) {
         // Two pins hold the torso still. The screen has their holes when they go into a board, not when a ground beam takes them.
         assert.equal(torsoOf(plan).holeMm.length, 5 + 2, `${label}: the torso is printed with five joints and two pins`);
         assert.equal(pinHoles.get('torso')!.length, !kit || kit.board ? 5 + 2 : 5, `${label}: the holes of the torso on the screen`);
+        assert.equal(preparePuppetPartTopology(project.parts.torso, project.skeleton, partTopology, pinHoles.get('torso'), true).localHoles.length, 5,
+            `${label}: Character and Path mark the joints, and show no other holes`);
         assert.equal(JSON.stringify(project), saved, `${label}: tabs are never saved`);
     }
 }
