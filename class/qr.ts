@@ -289,3 +289,7 @@ export const qrPath = ({ size, modules }: QrCode) => {
   }
   return path;
 };
+
+/** The viewBox of an SVG that shows the code with its quiet zone around it. */
+export const qrViewBox = ({ size }: QrCode) =>
+  `${-QR_QUIET_ZONE} ${-QR_QUIET_ZONE} ${size + QR_QUIET_ZONE * 2} ${size + QR_QUIET_ZONE * 2}`;

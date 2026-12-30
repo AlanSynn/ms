@@ -1,0 +1,129 @@
+/* The page of a ready lesson (landing/lessons/page.ts). scripts/build-lessons.ts puts it behind landing/landing.css, which
+   has the frame, the buttons and the type of the home page. Here are the teacher's part and the sheets of paper. */
+html:not([data-cards]) .with-card, html[data-cards] .without-card { display: none; }
+
+.run { padding: clamp(2rem, 5vw, 3.5rem) 0; }
+.facts { display: grid; gap: .75rem 2rem; margin-top: 1.75rem; }
+.facts div { padding-top: .5rem; border-top: 1px solid var(--ms-line-strong); }
+@media (min-width: 48rem) { .facts { grid-template-columns: 1fr 1fr 2fr 2fr 1fr; } }
+.run-steps { display: grid; gap: 2rem 3rem; margin-top: 2.5rem; list-style: none; }
+@media (min-width: 60rem) { .run-steps { grid-template-columns: 3fr 4fr 5fr; } }
+.run-steps h2 { font-size: 1.1875rem; line-height: 1.3; letter-spacing: -.005em; }
+.run-steps p { max-width: 36rem; margin-top: .5rem; }
+.page-list { display: grid; gap: .375rem; margin: .5rem 0 1rem; list-style: none; }
+.run .toggle-row { max-width: 36rem; margin-top: .75rem; background: var(--ms-bg-soft); }
+.start { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--ms-line-strong); }
+.start h3 { font-size: 1.0625rem; }
+.start p { margin-top: 0; }
+.start .address { color: var(--ms-ink); font-size: 1.25rem; font-weight: 800; overflow-wrap: anywhere; }
+.start > div { display: flex; align-items: center; gap: .75rem; }
+.start > div > div { display: grid; gap: .5rem; min-width: 0; }
+.start .qr { width: 9rem; height: 9rem; margin-left: -1rem; }
+.run > .inner > .hint { margin-top: 2rem; }
+
+.papers { padding: clamp(1rem, 4vw, 2.5rem) clamp(.5rem, 3vw, 2rem); border-top: 1px solid var(--ms-line); background: var(--ms-bg-soft); }
+/* What Safari's print cannot do: a sheet that is a flex box gets an empty one behind it, and a grid pushes a line near the
+   end of the sheet down. So a sheet is a plain block, and what stands side by side on it is a flex box. */
+.paper { max-width: 8.5in; margin: 0 auto; padding: .42in .55in .38in; border: 1px solid var(--ms-line-strong); background: var(--ms-bg); color: var(--ms-ink); font-size: 11.6pt; line-height: 1.32; }
+.paper + .paper { margin-top: 1.5rem; }
+.paper h2 { color: inherit; font-size: 21pt; line-height: 1.08; letter-spacing: -.01em; }
+.paper h3 { color: inherit; font-size: 12.6pt; line-height: 1.32; letter-spacing: 0; }
+.paper p { margin: 0 0 3.5pt; text-wrap: wrap; }
+.paper ul { padding-left: 12pt; }
+/* A button's name stays on one line, as it does in the app. */
+.ui { white-space: nowrap; }
+.qr { flex: none; width: 27mm; height: 27mm; fill: currentColor; }
+
+.paper-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14pt; margin-bottom: 6pt; padding-bottom: 5pt; border-bottom: 1.5pt solid; }
+.paper-head > div { flex: 1; min-width: 0; }
+.paper-head h2 { margin-bottom: 6pt; }
+.paper-head p { margin: 0; }
+.paper-head .qr { margin: -2mm -2mm -2mm 0; }
+.names { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6pt; }
+.names + p { margin-top: 5pt; }
+.letters { margin-left: 8pt; white-space: nowrap; }
+.letters b { display: inline-block; width: 20pt; height: 20pt; margin-left: 5pt; border: 1.2pt solid; border-radius: 50%; line-height: 17.4pt; text-align: center; }
+.paper .address { font-size: 12.6pt; }
+.teacher .address { font-size: inherit; }
+
+.line { display: inline-block; height: 1.15em; border-bottom: 1pt solid; vertical-align: baseline; }
+.line.number { width: 15mm; }
+.line.word { width: 28mm; }
+.line.row { flex: 1; min-width: 20mm; }
+.write { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6pt; }
+.paper .write { margin: 6pt 0 4pt; }
+.paper .write.alone { margin-top: 9pt; }
+
+.todo { margin: 0; padding: 0; list-style: none; }
+.todo > li { display: flex; gap: 8pt; padding-bottom: 3pt; }
+.todo > li > div { flex: 1; min-width: 0; }
+.number { flex: none; }
+.todo > li > .number { width: 17pt; height: 17pt; border: 1.3pt solid; border-radius: 50%; font-size: 10.5pt; font-weight: 700; line-height: 14.2pt; text-align: center; }
+
+.paper table { width: 100%; margin: 2pt 0 4pt; border-collapse: collapse; }
+.paper th, .paper td { padding: 1.4pt 8pt 1.4pt 0; border-top: .75pt solid var(--ms-line-control); font-weight: 400; text-align: left; vertical-align: top; }
+.paper thead th { font-weight: 700; }
+.paper tbody tr:last-child > * { border-bottom: .75pt solid var(--ms-line-control); }
+.choices th { width: 20pt; }
+.paper .choices th { font-size: 12.6pt; font-weight: 700; }
+.plan tr > :first-child { width: 13%; }
+.answers tr > :first-child { width: 27%; }
+
+.picture { display: flex; gap: 10pt; margin: 2pt 0 4pt; }
+.picture img { flex: none; align-self: flex-start; width: 70mm; border: .75pt solid var(--ms-line-control); }
+.picture > div { flex: 1; min-width: 0; }
+.picture ol { margin: 0 0 3pt; padding-left: 14pt; font-size: 11pt; line-height: 1.26; }
+.picture li { margin-bottom: 2.5pt; padding-left: 2pt; }
+.row { display: flex; align-items: center; gap: 8pt; }
+.row > span:first-child { flex: 1; }
+.turns { display: flex; flex: none; gap: 10pt; }
+.turns span { display: flex; flex-direction: column; align-items: center; font-size: 8.6pt; line-height: 1; }
+.turns i { width: 26pt; height: 26pt; margin-bottom: 1.5pt; border: 1pt solid; border-radius: 50%; }
+.foot { display: flex; gap: 16pt; margin-top: 8pt; padding-top: 5pt; border-top: 1.5pt solid; font-size: 10.6pt; line-height: 1.28; }
+.foot > div { flex: 1; min-width: 0; }
+.foot > div + div { flex: 1.18; }
+.paper .foot p { margin: 0; }
+
+.gears { display: block; width: 100%; height: 108mm; margin-bottom: 4pt; }
+.gears path { fill: none; fill-rule: evenodd; stroke: currentColor; stroke-width: .55; }
+.gears text { fill: currentColor; font-size: 5.4px; font-weight: 700; text-anchor: middle; }
+.box { height: 24mm; margin: 3pt 0; border: .75pt solid var(--ms-line-control); }
+.grid { display: block; width: 100%; height: auto; margin: 3pt 0 5pt; }
+.grid path { fill: none; stroke: var(--ms-line-control); stroke-width: .025; }
+.school { display: flex; gap: 12pt; margin-top: 12pt; padding-top: 6pt; border-top: 1.5pt solid; }
+.school > div { flex: 1; min-width: 0; }
+
+.teacher { font-size: 10.7pt; line-height: 1.3; }
+.teacher h2 { font-size: 18pt; }
+.teacher > p { margin-bottom: 4.6pt; }
+.halves { font-size: 12pt; line-height: 1.38; }
+.half + .half { padding-top: .42in; border-top: 1pt dashed; }
+.half h2 { font-size: 19pt; }
+.half > p { margin-bottom: 7pt; }
+.half .todo { font-size: 15pt; line-height: 1.34; }
+.half .todo > li { padding-bottom: 11pt; }
+
+/* A phone: the paper is as wide as the screen, and what stands beside something goes below it. */
+@media screen and (max-width: 39.99rem) {
+  .paper { padding: 1.25rem 1rem; }
+  .paper-head, .picture, .foot, .school { flex-direction: column; }
+  .picture img { width: 100%; }
+  .letters { margin-left: 0; }
+  .gears { height: auto; }
+}
+@media screen and (min-width: 56rem) { .paper { min-height: 11in; } }
+/* The line to cut is in the middle of the sheet. */
+@media print, screen and (min-width: 56rem) { .half:first-child { min-height: 5.08in; } }
+
+/* The sheet has its own margins, so a browser puts no address and no date on it. Safari fits what is as wide as the paper onto
+   it, and makes the type of anything narrower larger. */
+@page { size: 8.5in 11in; margin: 0; }
+@media print {
+  .skip-link, .site-header, .run, .site-footer { display: none; }
+  /* Black and not the page's dark gray, which a laser printer makes of dots. */
+  body, .paper { background: none; color: black; }
+  .papers { padding: 0; border: 0; background: none; }
+  .paper { width: 8.5in; margin: 0; padding-bottom: 0; border: 0; break-after: page; }
+  .paper + .paper { margin-top: 0; }
+  .paper:last-child { break-after: auto; }
+}

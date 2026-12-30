@@ -87,6 +87,6 @@ writeFileSync(join(dist, 'index.html'), renderLandingPage({
   },
 }));
 console.log(`Landing page written beside the app (v${version}): ${examples.length} examples, downloads in ${DOWNLOAD_DIR}.`);
-buildLessons(classSpace);
+await buildLessons(version, classSpace);
 await buildStudies(version, classSpace);
 await buildStudio(version, classSpace);

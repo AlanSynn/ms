@@ -1,13 +1,24 @@
-// The ready lessons (landing/lessons/, docs/lessons.md): every lesson has a start and a set of questions that exist, and its
-// short addresses go to the app.
+// The ready lessons (landing/lessons/, docs/lessons.md): every lesson has a start, a set of questions and pages that exist,
+// its short addresses go to the app, and what its pages say about numbers is what the app computes.
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { encodeQr, qrPath } from '../class/qr';
 import { enabledLessons } from '../landing/content';
 import { asTyped, goPath } from '../landing/lessons/address';
 import { appHref, renderGoPage } from '../landing/lessons/go';
-import { READY_LESSONS } from '../landing/lessons/lessons';
+import { READY_LESSONS, type LessonPageId } from '../landing/lessons/lessons';
+import { renderLessonPage } from '../landing/lessons/page';
+import { HOME_SITE } from '../landing/lessons/paper';
+import { LESSON_PICTURES } from '../landing/lessons/pictures';
+import { LESSON_SHEETS } from '../landing/lessons/sheets';
 import { classJoinUrl } from '../shared/classProtocol';
 import { CLASSROOM_ASSESSMENT_BUNDLES } from '../utils/classroomContent';
+import { fabricationGearRadiusForTeeth } from '../utils/fabricationContract';
+import { motionFix, sampleFeasibleRange } from '../utils/fabricationReadiness';
+import { gearTrainOutputRatio, linkageSolver } from '../utils/kinematics';
+import { mmToScene } from '../utils/mechanismReference';
+import { createLessonProject } from '../utils/project';
 
 const starts = READY_LESSONS.flatMap(lesson => lesson.starts);
 const pages = READY_LESSONS.flatMap(lesson => lesson.pages);
@@ -45,25 +56,146 @@ for (const start of starts) {
   assert.equal(plain, withCard.replace('#join=card', ''));
   assert.equal(new URL(plain).hash, '', 'a class without cards never meets the card dialog');
 }
-assert.equal(asTyped('https://motioncraft.org/' + goPath('gears')), 'motioncraft.org/go/gears');
-assert.equal(asTyped('https://motioncraft.org/' + goPath('gears', true)), 'motioncraft.org/go/gears/card');
+assert.equal(asTyped(HOME_SITE + goPath('gears')), 'motioncraft.org/go/gears');
+assert.equal(asTyped(HOME_SITE + goPath('gears', true)), 'motioncraft.org/go/gears/card');
 const go = renderGoPage('Which "link"?', '../../app/?a=1&b=2');
 assert.match(go, /<title>Which &quot;link&quot;\? \| MotionCraft<\/title>/, 'a message with the link shows the name of the lesson');
 assert.match(go, /<meta http-equiv="refresh" content="0; url=\.\.\/\.\.\/app\/\?a=1&amp;b=2">/, 'it also goes on without script');
 assert.match(go, /<a href="\.\.\/\.\.\/app\/\?a=1&amp;b=2">/);
+
+// ---- The pages of the lessons, in a build with the class space and in one without.
+for (const lesson of READY_LESSONS) for (const classSpace of [false, true]) {
+  const html = renderLessonPage(lesson, { version: '9.8.7', classSpace });
+  const where = `${lesson.id}${classSpace ? ' with the class space' : ''}`;
+  assert.equal(html.match(/<h1[\s>]/g)?.length, 1, `${where} has one h1`);
+  const levels = [...html.matchAll(/<h([1-6])[\s>]/g)].map(([, level]) => Number(level));
+  levels.forEach((level, index) => index > 0 && assert.ok(level <= levels[index - 1] + 1, `${where}: h${level} follows h${levels[index - 1]}`));
+  assert.equal(html.match(/class="button primary"/g)?.length, 1, `${where} has one solid button, Print pages`);
+  assert.deepEqual([...html.matchAll(/<article class="paper[^"]*" id="([^"]+)"/g)].map(([, id]) => id), lesson.pages.map(page => page.id),
+    `${where} has its pages, in the order that its list says`);
+  for (const [, attribute, value] of html.matchAll(/\s(href|src)="([^"]*)"/g)) {
+    assert.doesNotMatch(value, /^\/|^[a-z]+:/i, `${where}: ${attribute}="${value}" works under any address of the site`);
+  }
+  assert.doesNotMatch(html, /\sstyle="|<script>/, `${where} has no style or script of its own`);
+  // Safari and Chrome print it as text that a browser can translate, except the words on the buttons of the app.
+  assert.ok([...html.matchAll(/<b class="(?:ui|address)"([^>]*)>/g)].every(([, rest]) => rest.includes('translate="no"')), where);
+  for (const [, word, code] of html.matchAll(/<svg class="qr" data-qr data-word="([a-z]+)"[^>]*><path d="([^"]+)"/g)) {
+    assert.equal(code, qrPath(encodeQr(HOME_SITE + goPath(word))), `${where}: the code is the address ${word}`);
+  }
+  for (const [, word, address] of html.matchAll(/data-address data-word="([a-z]+)"[^>]*>([^<]+)</g)) {
+    assert.equal(address, `motioncraft.org/go/${word}`, where);
+  }
+  const asksForCard = lesson.starts.some(start => !start.cardless);
+  assert.equal(/data-card-row/.test(html), classSpace && asksForCard, `${where}: only a class with cards is asked about them`);
+  if (!classSpace) assert.doesNotMatch(html, /class space|group card|with-card|#join|href="[^"]*class\//i, `${where} says nothing about the class space`);
+
+  const words = html.replace(/<svg[\s\S]*?<\/svg>|<[^>]+>/g, ' ');
+  assert.doesNotMatch(words, new RegExp('[\\u1100-\\u11ff\\u3130-\\u318f\\uac00-\\ud7af]'), `${where} is in English`);
+  assert.doesNotMatch(words, /!|\blearn/i, `${where} has no exclamation mark and claims nothing about learning`);
+  assert.match(words, /No class has tried this lesson yet\./, `${where} says what is true today`);
+}
+
+// ---- The answers on the teacher cards, from the functions that move the mechanisms in the app.
+const near = (value: number, wanted: number, room: number, what: string) => assert.ok(Math.abs(value - wanted) <= room, `${what}: ${value}`);
+const saysOf = (id: LessonPageId) => {
+  const words = LESSON_SHEETS[id]({ version: '9.8.7', classSpace: false }).replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'").replace(/\s+/g, ' ');
+  return (text: string) => assert.ok(words.includes(text), `${id} says: ${text}`);
+};
+
+const [spinGears] = createLessonProject('spin-gears').mechanisms;
+/** How often the last gear turns while the first one turns once. Below zero it turns the other way. */
+const turns = (...teeth: number[]) => {
+  const radii = teeth.map(count => mmToScene(fabricationGearRadiusForTeeth(count)));
+  return gearTrainOutputRatio({ ...spinGears, crankLength: radii[0], gearTrainRadii: radii, rockerLength: radii[radii.length - 1] });
+};
+const gearsCard = saysOf('gears-teacher');
+near(turns(24, 24), -1, 1e-9, 'the start');
+gearsCard('Start, 24 drives 24 once opposite the drive gear');
+near(turns(56, 24), -(2 + 1 / 3), 1e-9, 'A');
+gearsCard('A, 56 drives 24 more than twice (2 and a third) opposite');
+near(turns(24, 56), -3 / 7, 1e-9, 'B');
+gearsCard('B, 24 drives 56 less than half (3 of 7) opposite');
+for (const idler of [8, 24, 40, 56]) near(turns(24, idler, 24), 1, 1e-9, `C with ${idler} teeth`);
+gearsCard('C, one idler of any size still once the same way as the drive gear');
+near(turns(40, 24) / 2, -5 / 6, 1e-9, 'half a turn of 40 teeth on 24');
+gearsCard('the output gear goes 20 of 24, five sixths of a turn, opposite the drive gear');
+near(turns(8, 56), -1 / 7, 1e-9, 'the slowest dot');
+gearsCard('8 drives 56, and the drive gear turns 7 times');
+
+const wavingArm = createLessonProject('waving-arm');
+const [arm] = wavingArm.mechanisms;
+const physicalKit = wavingArm.settings.physicalKit;
+const gap = mmToScene(physicalKit.gridPitchMm);
+near(arm.groundLength / gap, 8, 1e-9, 'the board is a link 8 gaps long');
+/** The waving arm with links of so many hole gaps. A 7-hole link has 6. */
+const linked = (input: number, coupler: number, output: number) =>
+  ({ ...arm, crankLength: input * gap, couplerLength: coupler * gap, rockerLength: output * gap });
+const valid = (...gaps: [number, number, number]) => sampleFeasibleRange(linked(...gaps), physicalKit).warning === null;
+/** From the highest to the lowest place of joint C, and how far the output link turns for it. */
+const wave = (...gaps: [number, number, number]) => {
+  assert.ok(valid(...gaps), `${gaps} goes all the way around`);
+  const solve = linkageSolver(linked(...gaps));
+  const states = Array.from({ length: 720 }, (_, step) => solve(step * Math.PI / 360));
+  const ends = [...states].sort((a, b) => a.j2.y - b.j2.y);
+  const [low, high] = [ends[0].j2, ends[ends.length - 1].j2];
+  const travel = Math.hypot(high.x - low.x, high.y - low.y) / gap;
+  return { travel, turn: 2 * Math.asin(travel / 2 / gaps[2]) };
+};
+const waveCard = saysOf('wave-teacher');
+near(wave(2, 8, 6).travel, 4, .5, 'the start');
+waveCard('Start: 3-hole, 9-hole, 7-hole about 4');
+near(wave(4, 8, 6).travel, 8, .5, 'A');
+waveCard('A, input link 5-hole about 8');
+near(wave(2, 6, 6).travel, 4, .5, 'B');
+waveCard('B, coupler link 7-hole about 4');
+near(wave(2, 8, 8).travel, 4.5, .5, 'C');
+assert.ok(wave(2, 8, 8).turn < wave(2, 8, 6).turn);
+waveCard('C, output link 9-hole between 4 and 5 The end goes about as far, but the longer link turns less.');
+
+waveCard('The input link goes all the way around only when it is the shortest, and the shortest and the longest together are less than the other two together.');
+for (const input of [2, 4, 6, 8]) for (const coupler of [2, 4, 6, 8]) for (const output of [2, 4, 6, 8]) {
+  const [shortest, second, third, longest] = [8, input, coupler, output].sort((a, b) => a - b);
+  assert.equal(valid(input, coupler, output), input < Math.min(8, coupler, output) && shortest + longest < second + third, `${input} ${coupler} ${output}`);
+}
+/** Which single links can be changed so that three jammed ones go around again. */
+const waysOut = (...gaps: [number, number, number]) => ['input', 'coupler', 'output'].flatMap((link, index) => [1, 2, 3, 4, 5, 6, 7, 8]
+  .filter(length => valid(...gaps.map((now, place) => place === index ? length : now) as [number, number, number]))
+  .map(length => `${length < gaps[index] ? 'shorter' : 'longer'} ${link}`)).filter((way, index, all) => all.indexOf(way) === index);
+assert.deepEqual(waysOut(6, 6, 6), ['shorter input']);
+waveCard('Three 7-hole links jam, and only a shorter input link fixes them.');
+assert.deepEqual(waysOut(4, 6, 6), ['shorter input', 'longer coupler', 'longer output']);
+waveCard('With 5-hole, 7-hole, 7-hole there are three ways: a shorter input link, a longer coupler link, or a longer output link.');
+assert.equal(motionFix(linked(4, 6, 6), physicalKit), 'Fix: shorten the input link.');
+waveCard('The app names one: Fix: shorten the input link.');
+
+// Pictures of the app, at the size that the pages reserve for them.
+for (const picture of Object.values(LESSON_PICTURES)) {
+  const bytes = readFileSync(`landing/images/${picture.file}`);
+  assert.equal(bytes.toString('ascii', 8, 16), 'WEBPVP8 ', picture.file);
+  assert.deepEqual([bytes.readUInt16LE(26) & 0x3fff, bytes.readUInt16LE(28) & 0x3fff], [picture.width, picture.height], picture.file);
+}
 
 // What a teacher reads in the lists: plain English, nothing that sounds like a promise.
 const listed = JSON.stringify(READY_LESSONS);
 assert.doesNotMatch(listed, /[^\x20-\x7e]/, 'plain English letters');
 assert.doesNotMatch(listed, /!|\blearn/i, 'no exclamation marks and no claim about learning');
 
-// ---- A built site has a page at every short address.
+// ---- A built site has every page, and every address on a page exists.
 if (existsSync('dist/app/index.html')) {
   const classSpace = existsSync('dist/class/index.html');
-  for (const start of starts) {
-    assert.ok(existsSync(`dist/${goPath(start.word)}index.html`));
-    assert.equal(existsSync(`dist/${goPath(start.word, true)}index.html`), classSpace && !start.cardless,
-      'only a site with the class space has the address for group cards');
+  for (const lesson of READY_LESSONS) {
+    const folder = `dist/lessons/${lesson.id}`;
+    const html = readFileSync(`${folder}/index.html`, 'utf8');
+    assert.equal(html.includes('href="../../class/"'), classSpace);
+    for (const [, value] of html.matchAll(/\s(?:href|src)="([^"#?]+)[^"]*"/g)) {
+      const file = join(folder, value.endsWith('/') ? `${value}index.html` : value);
+      assert.ok(existsSync(file) && statSync(file).isFile(), `${value} on the page of ${lesson.id} exists in the build`);
+    }
+    for (const start of lesson.starts) {
+      assert.ok(existsSync(`dist/${goPath(start.word)}index.html`));
+      assert.equal(existsSync(`dist/${goPath(start.word, true)}index.html`), classSpace && !start.cardless,
+        'only a site with the class space has the address for group cards');
+    }
   }
 }
 
