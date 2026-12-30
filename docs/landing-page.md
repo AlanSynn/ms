@@ -41,8 +41,9 @@ Write for a teacher deciding whether and how to use MotionCraft: say what studen
 ## Add an example
 
 1. Add or enable the guide in the app, with its `sensemaking` notes; its card appears on the page automatically.
-2. Add its picture to `EXAMPLE_IMAGES` with a description of what the drawing shows. The landing test fails until every offered guide has one.
-3. Recapture the pictures (below), look at the new one at its size on the page, and run the checks.
+2. Add its picture to `EXAMPLE_IMAGES` with a description of what the drawing shows. The landing test fails until every offered guide has one. The page has a limit of 450 kB, so the drawings are saved at a lower quality than the screenshots.
+3. Add its card to the number that `tests/browser/landing.spec.ts` expects. An odd number leaves a card alone in its row: choose another layout in `landing.css` then.
+4. Recapture the pictures (below), look at the new one at its size on the page, and run the checks.
 
 ## Recapture pictures
 
