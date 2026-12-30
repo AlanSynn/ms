@@ -35,7 +35,7 @@ Write for a teacher deciding whether and how to use MotionCraft: say what studen
 
 - `app/` opens the app at Getting Started.
 - `app/?lesson=<guide id>` opens that guide on Character, unless the browser holds a backup; then Getting Started offers both.
-- `&assessment=motion-journal` (or `?assessment=` on its own) adds the Motion journal questions in Foundry and Assembly.
+- `&assessment=motion-journal` (or `?assessment=` on its own) asks the Motion journal questions in Foundry and Assembly. Any other [question set](student-support.md#the-question-card) works the same way.
 - Links made for the old root address keep working: the landing page forwards any query the app reads to `app/`.
 
 ## Add an example

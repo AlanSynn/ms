@@ -12,6 +12,7 @@ import {
   landingTokens, renderLandingPage,
 } from '../landing/page';
 import { CLASSROOM_ASSESSMENT_BUNDLES } from '../utils/classroomContent';
+import { classroomAssessmentKeyFromSearch } from '../utils/questionSets';
 import { ENABLED_MECHANISM_TYPES } from '../utils/mechanismTemplates';
 import { CLASSROOM_LESSONS } from '../utils/project';
 
@@ -94,7 +95,9 @@ assert.equal(forward('?_rs=abc&_ms_boot_retry=1'), 'app/?_rs=abc&_ms_boot_retry=
 assert.equal(forward(''), undefined);
 assert.equal(forward('?ref=newsletter'), undefined, 'other queries stay on the landing page');
 // Every query key the app reads is forwarded.
-assert.match(read('utils/classroomContent.ts'), /params\.get\('assessment'\) \?\? params\.get\('assessmentKey'\)/);
+for (const key of ['assessment', 'assessmentKey']) {
+  assert.equal(classroomAssessmentKeyFromSearch(`?${key}=motion-journal`), 'motion-journal', `the app reads ${key}`);
+}
 assert.match(read('hooks/useUpdateCheck.ts'), /searchParams\.set\('_rs'/);
 assert.match(read('index.html'), /var RETRY_PARAM = '_ms_boot_retry';/);
 assert.match(read('utils/startupFlow.ts'), /new URLSearchParams\(search\)\.get\('lesson'\)/);
@@ -223,7 +226,10 @@ for (const teeth of [8, 24, 40]) assert.match(svgText(kit('Gear set A')), new Re
 assert.match(svgText(kit('Gear set B')), /56 Tooth/);
 assert.equal(kit('Board').match(/<circle class="st1"/g)?.length, 225, 'the laser board has 15 x 15 holes');
 assert.equal(kit('Parts').match(/id="spacer-\d+"/g)?.length, 28);
-assert.equal(svgText(kit('Large sheet')).match(/^Spacer$/gm)?.length, 24);
+assert.equal(svgText(kit('Large sheet')).match(/^Spacer$/gm)?.length, 48);
+assert.equal(svgText(kit('Spacer set')).match(/^Spacer$/gm)?.length, 8);
+const copiesOf = (title: string, label: string) => svgText(kit(title)).split('\n').filter(line => line === label).length;
+assert.deepEqual([24, 40, 56].map(teeth => copiesOf('Large sheet', `${teeth} Tooth Gear`)), [3, 2, 2], 'the large sheet has as many gears as its text says');
 
 assert.equal(keepUnitsTogether('a 4 mm hole, 12 × 12 in, 56 tooth'), 'a 4&nbsp;mm hole, 12&nbsp;×&nbsp;12&nbsp;in, 56&nbsp;tooth');
 

@@ -119,6 +119,7 @@ export const FoundryCameraControls = ({
     <button
       type="button"
       data-testid="foundry-toggle-paths"
+      data-feature-id="foundry.mechPath"
       className={showPathPreview ? "active" : ""}
       aria-label="Mech path layer"
       aria-pressed={showPathPreview}
@@ -140,6 +141,7 @@ export const FoundryCameraControls = ({
     <button
       type="button"
       data-testid="foundry-toggle-forces"
+      data-feature-id="foundry.push"
       className={showForces ? "active" : ""}
       aria-label="Motion push layer"
       aria-pressed={showForces}
@@ -150,6 +152,7 @@ export const FoundryCameraControls = ({
     <button
       type="button"
       data-testid="foundry-toggle-velocity"
+      data-feature-id="foundry.speed"
       className={showVelocity ? "active" : ""}
       aria-label="Motion speed layer"
       aria-pressed={showVelocity}
@@ -160,6 +163,7 @@ export const FoundryCameraControls = ({
     <button
       type="button"
       data-testid="foundry-toggle-trail"
+      data-feature-id="foundry.trail"
       className={showTrail ? "active" : ""}
       aria-label="Motion trail layer"
       aria-pressed={showTrail}

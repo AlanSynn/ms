@@ -306,9 +306,11 @@ COMPLETE_KIT_CUT_SHEET_SIZE_CANDIDATES_MM = (
     (840.0, 640.0),
     (1000.0, 700.0),
 )
-COMPLETE_KIT_GEAR_COPIES = 2
+# Enough for one gear linkage with its character: up to three gears with 24 teeth and 25 spacers.
+COMPLETE_KIT_GEAR_COPIES = {"g8": 2, "g24": 3, "g40": 2, "g56": 2}
 COMPLETE_KIT_LINKAGE_COPIES = 2
-COMPLETE_KIT_SPACER_COPIES = 24
+COMPLETE_KIT_SPACER_COPIES = 48
+COMPLETE_KIT_CONTENTS = "three gears with 24 teeth, two of each other gear and link, and 48 spacers"
 COMPLETE_KIT_INCLUDED_CATEGORIES = ("gears", "linkages", "spacers")
 COMPLETE_KIT_EXCLUDED_CATEGORIES = ("ring_gears", "cams", "followers", "brackets", "handles", "cam_modules")
 
@@ -767,11 +769,12 @@ def _attachment_hole_pattern(
 def _gear_outline_path(
     cx: float, cy: float, teeth: int, root_radius: float, outer_radius: float
 ) -> str:
+    # SVG counts y downward. The minus keeps the teeth where the app shows them, seen from the engraved side.
     points: list[tuple[float, float]] = []
     for idx in range(teeth * 4):
         theta = 2.0 * math.pi * idx / (teeth * 4)
         radius = outer_radius if idx % 4 in (1, 2) else root_radius
-        points.append((cx + radius * math.cos(theta), cy + radius * math.sin(theta)))
+        points.append((cx + radius * math.cos(theta), cy - radius * math.sin(theta)))
     first_x, first_y = points[0]
     commands = [f"M {_fmt(first_x)} {_fmt(first_y)}"]
     commands.extend(f"L {_fmt(x)} {_fmt(y)}" for x, y in points[1:])
@@ -949,7 +952,8 @@ def _ring_inner_outline_path(
     for idx in range(teeth * 4):
         theta = 2.0 * math.pi * idx / (teeth * 4)
         radius = tip_radius if idx % 4 in (1, 2) else root_radius
-        points.append((cx + radius * math.cos(theta), cy + radius * math.sin(theta)))
+        # Up is a minus here, as in _gear_outline_path.
+        points.append((cx + radius * math.cos(theta), cy - radius * math.sin(theta)))
     return _polygon_path(tuple(points))
 
 
@@ -2179,7 +2183,7 @@ def _complete_cut_part_templates(spec: FabricationSpec) -> tuple[CutSheetPartTem
         elements, _metadata = _gear_elements(preset, spec)
         geometry = _gear_geometry(preset, spec)
         size = geometry.outer_radius_mm * 2.0 + 16.0
-        for _ in range(COMPLETE_KIT_GEAR_COPIES):
+        for _ in range(COMPLETE_KIT_GEAR_COPIES[preset.key]):
             parts.append(
                 CutSheetPartTemplate(
                     part_id=f"gears:{preset.key}",
@@ -2344,7 +2348,7 @@ def _complete_kit_cut_sheet(spec: FabricationSpec) -> SvgTemplate:
         _text(
             12.0,
             24.0,
-            "Actual size. Includes two gear sets, two linkage sets, and extra spacers.",
+            f"Actual size. Has {COMPLETE_KIT_CONTENTS}.",
             class_name="tiny",
             anchor="start",
         ),
@@ -2374,7 +2378,7 @@ def _complete_kit_cut_sheet(spec: FabricationSpec) -> SvgTemplate:
             "actual_part_area_mm2": round(part_area, 3),
             "letter_area_mm2": round(letter_area, 3),
             "letter_fit_possible": part_area <= letter_area,
-            "note": "Current starter kit: 2 gear sets, 2 linkage sets, and 24 spacer washers.",
+            "note": f"The sheet has {COMPLETE_KIT_CONTENTS}.",
         },
     )
 
@@ -3843,9 +3847,12 @@ This directory contains fabrication-ready SVG masters for the physical MotionCra
 
 For a repeatable workshop set, use `complete-kit-cut-sheet.svg` when you have a
 cutter bed large enough for one actual-size master. It intentionally exceeds Letter
-size because all unique parts cannot physically fit on one Letter page at 1:1.
+size because its parts cannot physically fit on one Letter page at 1:1.
 For home printers, cut/print the {sheet_count} Letter workshop sheets in `sheets/`,
-sort the parts, then use the matching `assembly/` guide.
+sort the parts, then use the matching `assembly/` guide. A Letter sheet has one gear
+of each size, one link of each length, or eight spacers. Blueprint lists the parts of a
+build: a gear linkage needs gear set A two or three times, and every build needs two or
+more spacer sets.
 
 ## Physical assumptions
 
@@ -3879,7 +3886,7 @@ The sizes come from `fabrication/generate_fabrication_templates.py`, and `utils/
 ## Contents
 
 - `manifest.json` — machine-readable inventory and dimensions.
-- `complete-kit-cut-sheet.svg` — one actual-size cutter-bed page containing every unique physical part type.
+- `complete-kit-cut-sheet.svg` — one actual-size cutter-bed page: {COMPLETE_KIT_CONTENTS}.
 - `assembly/` — board-coordinate assembly guides, recipe data, and the 15x15 hole / 225-hole board map.
 - `gears/` — one SVG per gear preset; every gear includes a {_fmt(spec.hole_diameter_mm)} mm axle hole, and larger gears include {_fmt(spec.hole_diameter_mm)} mm linkage/bracket/crank/handle holes on the board grid.
 - `ring_gears/` — fixed internal ring gear for the planetary guide, with board-mount holes.

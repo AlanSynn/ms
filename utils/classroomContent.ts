@@ -1,30 +1,27 @@
 import type { MechanismType } from '../types';
-import { ALL_MECHANISM_TYPES } from './mechanismTemplates';
-
-export const DEFAULT_CLASSROOM_ASSESSMENT_KEY = 'default';
-export const CLASSROOM_ASSESSMENT_KEY_MAX_LENGTH = 64;
-
-export type ClassroomAssessmentStage = 'foundry' | 'design' | 'assembly';
-export type ClassroomAssessmentKind = 'prediction' | 'observation' | 'debugging' | 'comparison' | 'reflection';
-
-export interface ClassroomAssessmentPrompt {
-    id: string;
-    stage: ClassroomAssessmentStage;
-    kind: ClassroomAssessmentKind;
-    prompt: string;
-    expectedAnswer: string;
-    evidenceCue: string;
-}
+import {
+    MECHANISM_QUESTIONS,
+    type ClassroomAssessmentKind,
+    type ClassroomAssessmentPrompt,
+    type ClassroomAssessmentStage
+} from './classroomQuestions';
+import { ALL_MECHANISM_TYPES, MECHANISM_TEMPLATE_LIBRARY } from './mechanismTemplates';
+import {
+    DEFAULT_CLASSROOM_ASSESSMENT_KEY,
+    isClassroomAssessmentKey,
+    normalizeClassroomAssessmentKey,
+    type ClassroomAssessmentKey
+} from './questionSets';
 
 export interface ClassroomAssessmentBundle {
-    key: string;
+    key: ClassroomAssessmentKey;
     label: string;
-    prompts: Partial<Record<MechanismType, ClassroomAssessmentPrompt[]>>;
+    prompts: Record<MechanismType, ClassroomAssessmentPrompt[]>;
 }
 
 export interface ResolvedClassroomAssessmentBundle {
     requestedKey: string;
-    activeKey: string;
+    activeKey: ClassroomAssessmentKey;
     isFallback: boolean;
     bundle: ClassroomAssessmentBundle;
 }
@@ -37,7 +34,6 @@ export interface ClassroomMechanismUseExample {
     watchFor: string;
     /** Where a student should look. It never says what happens there. */
     lookAt: string;
-    studentQuestion: string;
     generatedSummary: string;
     clipSlot: 'generated-loop';
     optionalVideoSource?: 'youtube-nocookie';
@@ -47,22 +43,14 @@ export interface ClassroomMechanismUseExample {
 
 export const CLASSROOM_COPY = {
     assessmentPrefix: 'Check',
-    cueTitle: {
-        foundry: 'Why it moves',
-        design: 'Why it moves',
-        assembly: 'Motion'
-    },
+    cueTitle: 'Motion',
     useExampleTitle: 'Use example',
     useExamplePrefix: 'Where',
     watchExample: 'Watch video',
     generatedLoopLabel: 'Generated loop',
     videoUnavailable: 'Video unavailable. Use the generated loop.',
-    videoOptional: 'Optional video. Use the generated loop if it does not load.',
-    assessmentActive: 'Assessment active',
-    assessmentFallback: 'Using default prompts'
+    videoOptional: 'Optional video. Use the generated loop if it does not load.'
 } as const;
-
-export const classroomCueTitleFor = (stage: ClassroomAssessmentStage) => CLASSROOM_COPY.cueTitle[stage];
 
 export const formatClassroomAssessmentPrompt = (assessment: ClassroomAssessmentPrompt) =>
     `${CLASSROOM_COPY.assessmentPrefix}: ${assessment.prompt}`;
@@ -70,49 +58,20 @@ export const formatClassroomAssessmentPrompt = (assessment: ClassroomAssessmentP
 export const formatClassroomUseExampleLabel = (example: ClassroomMechanismUseExample) =>
     `${CLASSROOM_COPY.useExamplePrefix}: ${example.useCase}`;
 
-export const normalizeClassroomAssessmentKey = (
-    value: unknown,
-    fallback = DEFAULT_CLASSROOM_ASSESSMENT_KEY
-): string => {
-    if (typeof value !== 'string') return fallback;
-    const normalized = value
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '')
-        .slice(0, CLASSROOM_ASSESSMENT_KEY_MAX_LENGTH)
-        .replace(/-+$/g, '');
-    return normalized || fallback;
+/** What a question says that has no Try, Look and hint of its own: those of its mechanism. */
+const mechanismCues = (type: MechanismType): Pick<ClassroomAssessmentPrompt, 'tryThis' | 'lookAt' | 'hint'> => {
+    const { tryThis, commonHint } = MECHANISM_TEMPLATE_LIBRARY[type].classroomSensemaking;
+    return { tryThis, lookAt: MECHANISM_USE_EXAMPLES[type].lookAt, hint: commonHint };
 };
 
-export const classroomAssessmentKeyFromSearch = (search: string): string | undefined => {
-    const query = search.startsWith('?') ? search.slice(1) : search;
-    const params = new URLSearchParams(query);
-    const key = params.get('assessment') ?? params.get('assessmentKey');
-    return key === null ? undefined : normalizeClassroomAssessmentKey(key);
-};
+type AskedMechanism = keyof typeof MECHANISM_QUESTIONS;
 
-const prompt = (
-    mechanismType: MechanismType,
-    bundle: 'default' | 'motion-journal',
-    stage: ClassroomAssessmentStage,
-    kind: ClassroomAssessmentKind,
-    text: string,
-    expectedAnswer: string,
-    evidenceCue: string
-): ClassroomAssessmentPrompt => ({
-    id: `${bundle}-${mechanismType}-${stage}`,
-    stage,
-    kind,
-    prompt: text,
-    expectedAnswer,
-    evidenceCue
-});
+const isAsked = (type: MechanismType): type is AskedMechanism => type in MECHANISM_QUESTIONS;
 
-const defaultPromptFor = (type: MechanismType): ClassroomAssessmentPrompt[] => {
-    const prompts: Record<MechanismType, [string, string, string]> = {
+/** The mechanisms that only old projects have ask one question each. */
+const olderMechanismPrompt = (type: Exclude<MechanismType, AskedMechanism>): ClassroomAssessmentPrompt => {
+    const prompts: Record<typeof type, [string, string, string]> = {
         crank: ['Which part turns all the way around?', 'The driver crank turns around the fixed board pin.', 'driver crank rotates around one fixed pin'],
-        '4bar': ['Which two pivots stay fixed on the board?', 'The ground pivots stay fixed while the coupler and rocker move.', 'two board pivots stay still while the rocker swings'],
         piston: ['Which part moves in a straight line?', 'The slider or piston moves straight in the guide.', 'slider travels back and forth in one line'],
         yoke: ['Where does circular motion become side-to-side motion?', 'The pin pushes the yoke slot from side to side.', 'pin slides inside the slot while the yoke moves'],
         'quick-return': ['Which direction moves back faster?', 'The return stroke moves faster than the working stroke.', 'one stroke has a shorter quick return'],
@@ -120,37 +79,33 @@ const defaultPromptFor = (type: MechanismType): ClassroomAssessmentPrompt[] => {
         '6bar': ['Which extra link changes the path shape?', 'The added link bends the motion through another rocker.', 'extra rocker changes the output path'],
         cam: ['Where does the follower touch the cam?', 'The follower rides on the cam edge.', 'follower height follows the cam edge'],
         'rack-pinion': ['Which part moves straight when the gear turns?', 'The rack moves straight as the pinion rotates.', 'gear teeth push the rack along a line'],
-        gear: ['Which gear turns the other way?', 'A meshed gear turns opposite the driver gear.', 'touching teeth rotate in opposite directions'],
-        gear_linkage: ['What changes when gears drive the linkage?', 'The gears time the crank before the link swings.', 'gear rotation sets the linkage phase'],
         planetary_gear: ['Which part carries the planet gears?', 'The carrier moves the planet gears around the sun gear.', 'planets orbit around the center gear']
     };
-    const [text, expectedAnswer, evidenceCue] = prompts[type];
-    return [prompt(type, 'default', 'foundry', 'prediction', text, expectedAnswer, evidenceCue)];
+    const [prompt, expectedAnswer, evidenceCue] = prompts[type];
+    return { stage: 'foundry', kind: 'prediction', prompt, ...mechanismCues(type), expectedAnswer, evidenceCue };
 };
 
-const journalPromptFor = (type: MechanismType): ClassroomAssessmentPrompt[] => {
-    const use = MECHANISM_USE_EXAMPLES[type].useCase.toLowerCase();
-    return [
-        prompt(
-            type,
-            'motion-journal',
-            'foundry',
-            'observation',
-            `What changed in the ${use} motion?`,
-            'Name one motion change and one visible cause.',
-            MECHANISM_USE_EXAMPLES[type].generatedSummary
-        ),
-        prompt(
-            type,
-            'motion-journal',
-            'assembly',
-            'reflection',
-            'What should move freely after this step?',
-            'The moving link, gear, or follower should move without jamming.',
-            'moving parts can be tested by hand after assembly'
-        )
-    ];
-};
+const questionsFor = (type: MechanismType): readonly ClassroomAssessmentPrompt[] =>
+    isAsked(type) ? MECHANISM_QUESTIONS[type] : [olderMechanismPrompt(type)];
+
+const journalPromptsFor = (type: MechanismType): ClassroomAssessmentPrompt[] => [
+    {
+        stage: 'foundry',
+        kind: 'observation',
+        prompt: `What changed in the ${MECHANISM_USE_EXAMPLES[type].useCase.toLowerCase()} motion?`,
+        ...mechanismCues(type),
+        expectedAnswer: 'Name one motion change and one visible cause.',
+        evidenceCue: MECHANISM_USE_EXAMPLES[type].generatedSummary
+    },
+    {
+        stage: 'assembly',
+        kind: 'reflection',
+        prompt: 'What should move freely after this step?',
+        ...mechanismCues(type),
+        expectedAnswer: 'The moving link, gear, or follower should move without jamming.',
+        evidenceCue: 'moving parts can be tested by hand after assembly'
+    }
+];
 
 const buildPromptMap = (factory: (type: MechanismType) => ClassroomAssessmentPrompt[]) =>
     Object.fromEntries(ALL_MECHANISM_TYPES.map(type => [type, factory(type)])) as Record<MechanismType, ClassroomAssessmentPrompt[]>;
@@ -162,7 +117,6 @@ export const MECHANISM_USE_EXAMPLES: Record<MechanismType, ClassroomMechanismUse
         useCase: 'hand-crank toy',
         watchFor: 'one pin stays fixed while the handle turns around it',
         lookAt: 'each part, for one full turn',
-        studentQuestion: 'What would the character do if the crank were longer?',
         generatedSummary: 'A crank is the simple handle that starts a repeating motion.',
         clipSlot: 'generated-loop',
         optionalVideoSource: 'youtube-nocookie',
@@ -175,7 +129,6 @@ export const MECHANISM_USE_EXAMPLES: Record<MechanismType, ClassroomMechanismUse
         useCase: 'waving hand',
         watchFor: 'two board pivots stay still while the end swings',
         lookAt: 'each pivot, for one full turn',
-        studentQuestion: 'Which two pivots are the anchors?',
         generatedSummary: 'Two fixed pivots guide a moving link through a smooth swing.',
         clipSlot: 'generated-loop',
         optionalVideoSource: 'youtube-nocookie',
@@ -188,7 +141,6 @@ export const MECHANISM_USE_EXAMPLES: Record<MechanismType, ClassroomMechanismUse
         useCase: 'bicycle pump',
         watchFor: 'the slider cannot wander; it stays on one line',
         lookAt: 'each part, for one full turn',
-        studentQuestion: 'Where does the circular motion become straight motion?',
         generatedSummary: 'A rotating crank pushes a slider back and forth in a guide.',
         clipSlot: 'generated-loop',
         optionalVideoSource: 'youtube-nocookie',
@@ -201,7 +153,6 @@ export const MECHANISM_USE_EXAMPLES: Record<MechanismType, ClassroomMechanismUse
         useCase: 'side-to-side shaker',
         watchFor: 'the pin slides inside the slot instead of pulling a link',
         lookAt: 'where the parts touch',
-        studentQuestion: 'Which part forces the motion to stay side-to-side?',
         generatedSummary: 'A pin in a slot turns rotation into a short back-and-forth slide.',
         clipSlot: 'generated-loop',
         optionalVideoSource: 'youtube-nocookie',
@@ -214,7 +165,6 @@ export const MECHANISM_USE_EXAMPLES: Record<MechanismType, ClassroomMechanismUse
         useCase: 'shaping tool',
         watchFor: 'one direction takes more time than the return direction',
         lookAt: 'the output, going and coming back',
-        studentQuestion: 'Which stroke is the slow working stroke?',
         generatedSummary: 'The link placement makes one stroke slow and the return stroke fast.',
         clipSlot: 'generated-loop',
         optionalVideoSource: 'youtube-nocookie',
@@ -227,7 +177,6 @@ export const MECHANISM_USE_EXAMPLES: Record<MechanismType, ClassroomMechanismUse
         useCase: 'drawing robot',
         watchFor: 'two driver arms meet at one moving point',
         lookAt: 'each arm, for one full turn',
-        studentQuestion: 'What happens if only one driver moves?',
         generatedSummary: 'Two arms cooperate to place one point on a larger path.',
         clipSlot: 'generated-loop',
         optionalVideoSource: 'youtube-nocookie',
@@ -240,7 +189,6 @@ export const MECHANISM_USE_EXAMPLES: Record<MechanismType, ClassroomMechanismUse
         useCase: 'folding lift',
         watchFor: 'the extra link changes the shape of the final path',
         lookAt: 'the links near the moving point',
-        studentQuestion: 'Which added link changes the motion most?',
         generatedSummary: 'A second linkage layer reshapes a simple swing into a richer path.',
         clipSlot: 'generated-loop',
         optionalVideoSource: 'youtube-nocookie',
@@ -253,7 +201,6 @@ export const MECHANISM_USE_EXAMPLES: Record<MechanismType, ClassroomMechanismUse
         useCase: 'bobbing head',
         watchFor: 'the follower rises where the cam edge bulges out',
         lookAt: 'the follower, for one full turn',
-        studentQuestion: 'How would a taller cam bump change the motion?',
         generatedSummary: 'The shape of the cam edge decides when the follower lifts.',
         clipSlot: 'generated-loop',
         optionalVideoSource: 'youtube-nocookie',
@@ -266,7 +213,6 @@ export const MECHANISM_USE_EXAMPLES: Record<MechanismType, ClassroomMechanismUse
         useCase: 'sliding door',
         watchFor: 'gear teeth push a straight rack instead of another wheel',
         lookAt: 'where the teeth touch',
-        studentQuestion: 'Which part moves straight?',
         generatedSummary: 'A gear turns, and its teeth push a straight rail forward or back.',
         clipSlot: 'generated-loop',
         optionalVideoSource: 'youtube-nocookie',
@@ -279,7 +225,6 @@ export const MECHANISM_USE_EXAMPLES: Record<MechanismType, ClassroomMechanismUse
         useCase: 'toy gearbox',
         watchFor: 'touching gears spin in opposite directions',
         lookAt: 'where the teeth touch',
-        studentQuestion: 'What changes when the output gear is bigger?',
         generatedSummary: 'Meshed teeth pass rotation from one gear to the next.',
         clipSlot: 'generated-loop',
         optionalVideoSource: 'youtube-nocookie',
@@ -292,7 +237,6 @@ export const MECHANISM_USE_EXAMPLES: Record<MechanismType, ClassroomMechanismUse
         useCase: 'timed waving pair',
         watchFor: 'gear timing moves the linkage point at the right moment',
         lookAt: 'the pins that join the links to the gears',
-        studentQuestion: 'Which moving point is controlled by both gears?',
         generatedSummary: 'Gears keep timing while links turn that timing into a path.',
         clipSlot: 'generated-loop',
         optionalVideoSource: 'youtube-nocookie',
@@ -305,7 +249,6 @@ export const MECHANISM_USE_EXAMPLES: Record<MechanismType, ClassroomMechanismUse
         useCase: 'drill gearbox',
         watchFor: 'planet gears orbit around the center while they spin',
         lookAt: 'the middle of each planet gear',
-        studentQuestion: 'Which gear is fixed in this model?',
         generatedSummary: 'Several gears share one small space to change speed or direction.',
         clipSlot: 'generated-loop',
         optionalVideoSource: 'youtube-nocookie',
@@ -314,29 +257,42 @@ export const MECHANISM_USE_EXAMPLES: Record<MechanismType, ClassroomMechanismUse
     }
 };
 
-export const CLASSROOM_ASSESSMENT_BUNDLES: Record<string, ClassroomAssessmentBundle> = {
-    default: {
-        key: 'default',
-        label: 'Default check',
-        prompts: buildPromptMap(defaultPromptFor)
-    },
-    'motion-journal': {
-        key: 'motion-journal',
-        label: 'Motion journal',
-        prompts: buildPromptMap(journalPromptFor)
-    }
+/** For each question of a set: the step that it fits, and its kind. */
+const questionSet = (
+    key: ClassroomAssessmentKey,
+    label: string,
+    ...asked: Array<readonly [ClassroomAssessmentStage, ClassroomAssessmentKind]>
+): ClassroomAssessmentBundle => ({
+    key,
+    label,
+    prompts: buildPromptMap(type => {
+        const questions = questionsFor(type);
+        // A mechanism without a question of a kind asks its first one, and asks it once.
+        return [...new Set(asked.map(([stage, kind]) =>
+            questions.find(question => question.stage === stage && question.kind === kind) ?? questions[0]))];
+    })
+});
+
+/**
+ * At most three questions for a mechanism, in the order in which the card counts them. Foundry, Design and Assembly each
+ * open on the first one that fits them, or on the first of all.
+ */
+export const CLASSROOM_ASSESSMENT_BUNDLES: Record<ClassroomAssessmentKey, ClassroomAssessmentBundle> = {
+    default: questionSet('default', 'Usual questions', ['foundry', 'prediction'], ['design', 'comparison']),
+    'predict-then-test': questionSet('predict-then-test', 'Predict, then test',
+        ['foundry', 'prediction'], ['foundry', 'observation'], ['design', 'comparison']),
+    'compare-two-designs': questionSet('compare-two-designs', 'Compare two designs',
+        ['foundry', 'comparison'], ['design', 'comparison'], ['assembly', 'debugging']),
+    'observe-and-explain': questionSet('observe-and-explain', 'Observe and explain',
+        ['foundry', 'observation'], ['design', 'comparison']),
+    'diagnose-the-build': questionSet('diagnose-the-build', 'Diagnose the build', ['assembly', 'debugging']),
+    'motion-journal': { key: 'motion-journal', label: 'Motion journal', prompts: buildPromptMap(journalPromptsFor) },
+    'no-questions': questionSet('no-questions', 'No questions')
 };
-
-export const CLASSROOM_ASSESSMENT_KEYS = Object.keys(CLASSROOM_ASSESSMENT_BUNDLES);
-
-export const classroomAssessmentStatusText = (assessment: ResolvedClassroomAssessmentBundle) =>
-    assessment.isFallback ? CLASSROOM_COPY.assessmentFallback : CLASSROOM_COPY.assessmentActive;
-
-export const classroomAssessmentKeyHint = () => `Try: ${CLASSROOM_ASSESSMENT_KEYS.join(", ")}`;
 
 export const resolveClassroomAssessmentBundle = (key: unknown): ResolvedClassroomAssessmentBundle => {
     const requestedKey = normalizeClassroomAssessmentKey(key);
-    const bundle = CLASSROOM_ASSESSMENT_BUNDLES[requestedKey] ?? CLASSROOM_ASSESSMENT_BUNDLES[DEFAULT_CLASSROOM_ASSESSMENT_KEY];
+    const bundle = CLASSROOM_ASSESSMENT_BUNDLES[isClassroomAssessmentKey(requestedKey) ? requestedKey : DEFAULT_CLASSROOM_ASSESSMENT_KEY];
     return {
         requestedKey,
         activeKey: bundle.key,
@@ -345,14 +301,49 @@ export const resolveClassroomAssessmentBundle = (key: unknown): ResolvedClassroo
     };
 };
 
+/** The question that fits a step, or the set's first one. */
 export const classroomAssessmentFor = (
     mechanismType: MechanismType,
     key: unknown,
     stage?: ClassroomAssessmentStage
-): ClassroomAssessmentPrompt => {
-    const bundle = resolveClassroomAssessmentBundle(key).bundle;
-    const prompts = bundle.prompts[mechanismType] ?? CLASSROOM_ASSESSMENT_BUNDLES[DEFAULT_CLASSROOM_ASSESSMENT_KEY].prompts[mechanismType] ?? [];
-    return prompts.find(item => item.stage === stage) ?? prompts[0] ?? defaultPromptFor(mechanismType)[0];
+): ClassroomAssessmentPrompt | undefined => {
+    const prompts = resolveClassroomAssessmentBundle(key).bundle.prompts[mechanismType];
+    return prompts.find(item => item.stage === stage) ?? prompts[0];
+};
+
+/** Which question, for whatever mechanism: the step that it fits and its kind. */
+export type QuestionChoice = Pick<ClassroomAssessmentPrompt, 'stage' | 'kind'>;
+
+/** The kinds that a teacher or a student can choose from. Reflect belongs to the journal. */
+const CHOSEN_KINDS: readonly ClassroomAssessmentKind[] = ['prediction', 'comparison', 'observation', 'debugging'];
+
+/** What the question card of a step shows, or nothing for a set without questions. */
+export const questionCardFor = (
+    mechanismType: MechanismType,
+    key: unknown,
+    stage: 'foundry' | 'design',
+    choice?: QuestionChoice
+) => {
+    const set = resolveClassroomAssessmentBundle(key).bundle.prompts[mechanismType].filter(({ kind }) => kind !== 'reflection');
+    if (!set.length) return undefined;
+    const all = [...set, ...questionsFor(mechanismType)];
+    const question = all.find(item => item.stage === choice?.stage && item.kind === choice.kind)
+        ?? set.find(item => item.stage === stage)
+        ?? set[0];
+    const place = set.indexOf(question);
+    return {
+        question,
+        /** Its place in the set, from 1, or 0 for a question that is not in it. */
+        number: place + 1,
+        count: set.length,
+        /** After a question that is not in the set, the set begins again. */
+        next: set[place + 1],
+        /** One question of each kind, and of two the one that fits the step. */
+        kinds: CHOSEN_KINDS.flatMap(kind => {
+            const ofKind = all.filter(item => item.kind === kind);
+            return ofKind.find(item => item.stage === stage) ?? ofKind[0] ?? [];
+        })
+    };
 };
 
 export const classroomUseExampleFor = (mechanismType: MechanismType) => MECHANISM_USE_EXAMPLES[mechanismType];

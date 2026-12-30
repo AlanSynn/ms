@@ -13,6 +13,7 @@ import type { KitDefinition } from '../utils/kitDefinition';
 import { kitLayoutForPlan, withKitLayoutLabels } from '../utils/kitLayout';
 import { assemblyGuidePages } from '../utils/fabricationAssemblyGuide';
 import { FABRICATION_GEAR_SPECS } from '../utils/fabricationContract';
+import { gearToothOutline } from '../utils/fabricationProfiles';
 import { KIT_PIN_MATERIAL_MM } from '../utils/kitBuild';
 import { KIT_GEAR_GAP_MM, KIT_GEAR_LABEL_MM, kitPrintedGearShape } from '../utils/kitPrintedGears';
 import { KIT_SHEET_LABEL_SIZE, kitTextWidth } from '../utils/kitSheetPage';
@@ -443,6 +444,16 @@ const axle = kitGearPagePoint(placements[0], { x: 0, y: 0 });
 assert(gearPdf.includes(circlePath(axle.x, axle.y, (6.35 / 2) * PDF_POINTS_PER_MM)), 'the axle hole is drawn at actual size where the gear is placed');
 const tip = kitGearPagePoint(placements[0], placements[0].shape.outlineMm[1]);
 assert(gearPdf.includes(`${num(tip.x)} ${num(tip.y)} l`), 'the tooth outline is drawn at actual size');
+// A PDF counts y upward, as the screen's gear does: with the printed side up its teeth stand where the screen has them.
+const drawnGears = [...gearPdf.matchAll(/ RG 0\.6 w ((?:\S+ \S+ [ml] )+)h S/g)].map(([, line]) => [...line.matchAll(/(\S+) (\S+) [ml]/g)]);
+assert.equal(drawnGears.length, placements.length, 'one outline for each printed gear');
+placements.forEach((placement, index) => {
+    const middle = kitGearPagePoint(placement, { x: 0, y: 0 });
+    gearToothOutline(placement.shape.teeth, placement.shape.pitchRadiusMm).forEach((point, corner) => {
+        const [, x, y] = drawnGears[index][corner].map(Number);
+        assert(Math.hypot((x - middle.x) / PDF_POINTS_PER_MM - point.x, (y - middle.y) / PDF_POINTS_PER_MM - point.y) < 0.01, `${placement.shape.name}: corner ${corner} is where the screen has it`);
+    });
+});
 const checkBarLine = `${num(left)} ${num(barY)} m ${num(left + KIT_SHEET_CHECK_BAR_MM * PDF_POINTS_PER_MM)} ${num(barY)} l S`;
 assert.equal(gearPdf.split(checkBarLine).length - 1, gearTiles + 1, 'every layout and gear page has the 50 mm check bar');
 assert.deepEqual(kitSheetGearPlacements(planFor('spin-gears', LEGO_TECHNIC)), [], 'LEGO uses its own gears, so it prints none');

@@ -7,8 +7,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { FoundryWorkflowPanel } from "../components/stages/foundry/FoundryWorkflowPanel";
 import {
   FOUNDRY_INSPECTOR_IDLE_TIMEOUT_MS,
-  FOUNDRY_INSPECTOR_SUPPORT_TIMEOUT_MS,
+  FOUNDRY_INSPECTOR_SIZES_TIMEOUT_MS,
   FoundryInspectorPanel,
+  LatePanel,
   scheduleFoundryInspectorControls,
 } from "../components/stages/foundry/FoundryInspectorPanel";
 import {
@@ -91,27 +92,24 @@ assert(progressiveGalleryPreview.includes("window.setTimeout"));
 assert(progressiveGalleryPreview.includes("timer !== undefined"));
 assert(progressiveGalleryPreview.includes("window.clearTimeout(timer)"));
 
-const library = MECHANISM_TEMPLATE_LIBRARY[foundry.type];
 const initialInspectorMarkup = renderToStaticMarkup(
   createElement(FoundryInspectorPanel, {
+    projectId: project.metadata.id,
     foundry,
     physicalKit: project.settings.physicalKit,
-    libraryLabel: library.label,
     classroomAssessmentKey: project.settings.classroomAssessmentKey,
-    classroomSensemaking: library.classroomSensemaking,
     foundryRigOpacity: 85,
     foundryExplode: 0,
     feasibilityStatus: feasibilityStatusForRange(
       sampleFeasibleRange(foundry, project.settings.physicalKit),
     ),
-    showSensemaking: false,
     onRigOpacityChange: () => {},
     onExplodeChange: () => {},
     onUpdateParams: () => {},
     onChangeParam: () => {},
     onSetMechanismType: () => {},
     onSetPreset: () => {},
-    onToggleSensemaking: () => {},
+    onShowTool: () => {},
   }),
 );
 assert(!initialInspectorMarkup.includes('data-testid="foundry-view-controls"'));
@@ -121,10 +119,9 @@ assert(
   !initialInspectorMarkup.includes('data-testid="foundry-parametric-editor"'),
   "the cold Foundry commit leaves the parametric editor for the next frame",
 );
-assert(
-  !initialInspectorMarkup.includes('aria-label="Foundry mechanism type"'),
-  "closed advanced controls do not add hidden DOM work to the cold commit",
-);
+assert(initialInspectorMarkup.startsWith('<div class="stage-pane-stack"><section class="question-card"'), "the question is there from the start");
+const closedPanel = renderToStaticMarkup(createElement(LatePanel, { summary: "Mechanism options", children: "Preset" }));
+assert(closedPanel.includes("Mechanism options") && !closedPanel.includes("Preset"), "a closed panel holds nothing until somebody opens it");
 
 const inspectorSource = readFileSync(
   join(
@@ -137,7 +134,7 @@ const inspectorSource = readFileSync(
   "utf8",
 );
 assert.equal(FOUNDRY_INSPECTOR_IDLE_TIMEOUT_MS, 160);
-assert.equal(FOUNDRY_INSPECTOR_SUPPORT_TIMEOUT_MS, 80);
+assert.equal(FOUNDRY_INSPECTOR_SIZES_TIMEOUT_MS, 80);
 let scheduledIdleCallback: IdleRequestCallback | undefined;
 let scheduledIdleTimeout: number | undefined;
 let cancelledIdleHandle: number | undefined;
@@ -213,17 +210,15 @@ const cancelSupportControls = scheduleFoundryInspectorControls(
     setTimeout: () => assert.fail("idle-capable browsers do not use a timer"),
     clearTimeout: () => assert.fail("idle-capable browsers do not clear a timer"),
   },
-  FOUNDRY_INSPECTOR_SUPPORT_TIMEOUT_MS,
+  FOUNDRY_INSPECTOR_SIZES_TIMEOUT_MS,
 );
 assert.equal(supportControlsMounted, false);
-assert.equal(scheduledIdleTimeout, FOUNDRY_INSPECTOR_SUPPORT_TIMEOUT_MS);
+assert.equal(scheduledIdleTimeout, FOUNDRY_INSPECTOR_SIZES_TIMEOUT_MS);
 scheduledIdleCallback({ didTimeout: false, timeRemaining: () => 8 });
 assert.equal(supportControlsMounted, true);
 cancelSupportControls();
 assert(inspectorSource.includes("requestIdleCallback"));
 assert(inspectorSource.includes("cancelIdleCallback"));
 assert(inspectorSource.includes("startTransition"));
-assert(inspectorSource.includes("event.currentTarget.open"));
-assert(inspectorSource.includes("advancedControlsMounted &&"));
 
 console.log("Foundry workflow progressive-mount tests passed.");
