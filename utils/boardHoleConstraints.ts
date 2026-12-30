@@ -1,4 +1,5 @@
 import type { MechanismConfig } from '../types';
+import { defaultPhysicalKit } from './coordinates';
 import { isBoardFixedCoordRole } from './mechanismReference';
 import { prefabAssemblySteps } from './fabricationRecipes';
 
@@ -33,8 +34,8 @@ export const isBoardCoordinateWithin = (coordinate: string | undefined, boardCel
 export const boardFixedAssemblyCoordinatesForMechanism = (
     mechanism: MechanismConfig,
     boardCoordinate: string,
-    boardCells = 15,
-): BoardFixedAssemblyCoordinate[] => prefabAssemblySteps(mechanism, boardCoordinate, boardCells).flatMap(step => {
+    kit = defaultPhysicalKit(),
+): BoardFixedAssemblyCoordinate[] => prefabAssemblySteps(mechanism, boardCoordinate, kit).flatMap(step => {
     const coords = step.coords ?? [step.boardCoordinate];
     const roles = step.coordRoles ?? [step.role];
     return coords.flatMap((coordinate, index) => {
@@ -48,6 +49,6 @@ export const boardFixedAssemblyCoordinatesForMechanism = (
 export const offBoardFixedAssemblyCoordinatesForMechanism = (
     mechanism: MechanismConfig,
     boardCoordinate: string,
-    boardCells = 15,
-) => boardFixedAssemblyCoordinatesForMechanism(mechanism, boardCoordinate, boardCells)
-    .filter(item => !isBoardCoordinateWithin(item.coordinate, boardCells));
+    kit = defaultPhysicalKit(),
+) => boardFixedAssemblyCoordinatesForMechanism(mechanism, boardCoordinate, kit)
+    .filter(item => !isBoardCoordinateWithin(item.coordinate, kit.boardCells));

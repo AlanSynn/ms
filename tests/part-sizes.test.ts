@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { MechanismDrawing } from '../components/ui/MechanismDrawing';
-import type { MechanismConfig, PhysicalKitSettings, Point } from '../types';
+import type { PhysicalKitSettings, Point } from '../types';
 import { defaultPhysicalKit, SCENE_PX_PER_MM } from '../utils/coordinates';
 import { gearTrainPitchRadii } from '../utils/kinematics';
 import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
@@ -11,6 +11,7 @@ import type { KitDefinition } from '../utils/kitDefinition';
 import { linkWidthMm } from '../utils/kitStrips';
 import { mechanismParts, PART_COLORS, partPathD, placeParts, type MechanismPart, type PartPlace } from '../utils/mechanismParts';
 import { createMechanismFitContext, fitMechanismSimulationWithContext, type MechanismPreviewSimulation } from '../utils/mechanismPreview';
+import { mechanismForSpacing } from '../utils/mechanismReference';
 import { createDefaultMechanism } from '../utils/project';
 
 // A mechanism has the same parts wherever it is shown: `mechanismParts` lists them, and this test holds every view, drawing,
@@ -37,15 +38,6 @@ const sizeOf = (points: readonly Point[]) => {
   const [xs, ys] = [points.map(({ x }) => x), points.map(({ y }) => y)];
   return { x: Math.max(...xs) - Math.min(...xs), y: Math.max(...ys) - Math.min(...ys) };
 };
-/** A mechanism as large as the spaces of the board want it. */
-const forSpacing = (mechanism: MechanismConfig, pitchMm: number): MechanismConfig => {
-  const larger = (length: number) => length * pitchMm / 20;
-  return {
-    ...mechanism, crankLength: larger(mechanism.crankLength), rockerLength: larger(mechanism.rockerLength),
-    couplerLength: larger(mechanism.couplerLength), groundLength: larger(mechanism.groundLength), couplerPointDist: larger(mechanism.couplerPointDist),
-    gearTrainRadii: mechanism.gearTrainRadii?.map(larger),
-  };
-};
 /** A point of the scene in the millimetres of a part. */
 const inPart = ({ x, y }: Point, place: PartPlace, scale: number): Point => {
   const [dx, dy] = [(x - place.x) / (SCENE_PX_PER_MM * scale), (place.y - y) / (SCENE_PX_PER_MM * scale)];
@@ -54,10 +46,9 @@ const inPart = ({ x, y }: Point, place: PartPlace, scale: number): Point => {
 
 for (const [kitName, change] of Object.entries(KITS)) {
   const kit = { ...defaultPhysicalKit(), ...change };
-  // Gears are still made for spaces of 20 mm.
-  for (const type of kit.gridPitchMm === 20 ? ['4bar', 'gear', 'gear_linkage'] as const : ['4bar'] as const) {
+  for (const type of ['4bar', 'gear', 'gear_linkage'] as const) {
     const what = `${type}, ${kitName}`;
-    const mechanism = forSpacing(createDefaultMechanism(type, 'm'), kit.gridPitchMm);
+    const mechanism = mechanismForSpacing(createDefaultMechanism(type, 'm'), kit.gridPitchMm);
     const parts = mechanismParts(mechanism, kit);
     const byId = new Map(parts.map((part) => [part.id, part]));
     const of = (kind: MechanismPart['kind']) => parts.filter((part) => part.kind === kind);

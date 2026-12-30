@@ -21,7 +21,7 @@ import {
 } from './kitDefinition';
 import type { KitStepTarget } from './kitBuildSteps';
 import { holdsPartOnCoupler, resolvedMechanismOutputBindings } from './mechanismBindings';
-import { normalizeMechanismToFabricationSet } from './mechanismReference';
+import { fabricationPitchMmForMechanism, normalizeMechanismToFabricationSet } from './mechanismReference';
 import { MECHANISM_TEMPLATE_LIBRARY } from './mechanismTemplates';
 import { kitPrintedGearFits, kitPrintedGearHoldsAxle, kitPrintedGearShape } from './kitPrintedGears';
 import { kitStripName } from './kitStrips';
@@ -84,8 +84,8 @@ const designGears = (mechanism: MechanismConfig, designPitchMm: number): DesignG
     return radii.map((radiusMm, index) => ({
         id: `G${index + 1}`,
         label: index === 0 ? 'Drive gear' : index === radii.length - 1 ? 'Output gear' : 'Idler gear',
-        // The MotionCraft gear of this size, whatever the design's hole spacing.
-        designTeeth: fabricationGearSpecForPitchRadius(radiusMm).teeth,
+        // The MotionCraft gear of this size, for the hole spacing that the mechanism is made for.
+        designTeeth: fabricationGearSpecForPitchRadius(radiusMm, fabricationPitchMmForMechanism(mechanism)).teeth,
         radiusHoles: radiusMm / designPitchMm,
         center: centers[index]
     }));
@@ -129,7 +129,7 @@ export const designModel = (mechanism: MechanismConfig, designPitchMm: number): 
     case 'gear': {
         const gears = designGears(built, designPitchMm);
         // The drive gear moves a part with its outermost hole, the output gear with the one that was chosen.
-        const driveHoles = fabricationGearHoleDistancesMm(fabricationGearSpecForPitchRadius(built.crankLength / SCENE_PX_PER_MM));
+        const driveHoles = fabricationGearHoleDistancesMm(fabricationGearSpecForPitchRadius(built.crankLength / SCENE_PX_PER_MM, fabricationPitchMmForMechanism(built)));
         const gearPins = ([['B', gears[0], (driveHoles.at(-1) ?? 0) / designPitchMm], ['C', gears.at(-1)!, cells(built.couplerPointDist)]] as const)
             .map(([jointId, gear, radiusHoles]) => ({ jointId, gear, radiusHoles }))
             .filter(pin => pin.radiusHoles > 0);

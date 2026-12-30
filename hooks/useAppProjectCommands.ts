@@ -26,6 +26,7 @@ import {
   createLessonProject,
   createSampleProject,
   downloadBlob,
+  lessonOnBoard,
   resetProjectToLessonBaseline,
 } from "../utils/project";
 import { isMechanismTypeEnabled } from "../utils/mechanismTemplates";
@@ -255,15 +256,9 @@ export const useAppProjectCommands = ({
       return false;
     }
     const lessonProjectBase = preparedProject ?? createLessonProject(lesson.id);
-    const lessonProject = {
-      ...lessonProjectBase,
-      // Guides open as fresh projects, but session settings the user already
-      // chose (e.g. the performance preset) must survive the swap.
-      settings: {
-        ...lessonProjectBase.settings,
-        ...project.settings,
-      },
-    };
+    // Guides open as fresh projects, but session settings the user already
+    // chose (e.g. the performance preset) must survive the swap.
+    const lessonProject = lessonOnBoard(lessonProjectBase, { ...lessonProjectBase.settings, ...project.settings });
     if (!await confirmReplacement("Open this guide", () => void openClassroomLesson(lessonId, preparedProject, options), { next: lessonProject, inClass: options.inClass })) return false;
     const opened = openLessonProject(lessonProject, lesson.startStage, token);
     setCommandStatus(`${lesson.outcome ?? lessonProject.metadata.name} ready`);

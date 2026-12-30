@@ -3,7 +3,7 @@ import { SCENE_PX_PER_MM } from './coordinates';
 import { FABRICATION_LINKAGE_WIDTH_MM } from './fabricationContract';
 import { fabricationLinkageSpacesForSceneLength, linkHoleCount } from './fabricationStackModel';
 import { camProfileSmoothnessWarning, linkageSolver } from './kinematics';
-import { REFERENCE_DEFAULTS } from './mechanismReference';
+import { fabricationPitchMmForMechanism, REFERENCE_DEFAULTS } from './mechanismReference';
 
 export type FabricationFeasibleRange = {
     percentValid: number;
@@ -56,7 +56,7 @@ export const boardLinkDistance = (input: BoardLink, output: BoardLink) =>
 const boardLinksTouch = (mechanism: MechanismConfig) => {
     if (mechanism.type !== '4bar') return () => false;
     const past = (sceneLength: number) => {
-        const spaces = fabricationLinkageSpacesForSceneLength(sceneLength, fabricationPitchMmFor(mechanism));
+        const spaces = fabricationLinkageSpacesForSceneLength(sceneLength, fabricationPitchMmForMechanism(mechanism));
         return (linkHoleCount(spaces)! - spaces - 1) / spaces;
     };
     const [inputPast, outputPast] = [past(mechanism.crankLength), past(mechanism.rockerLength)];
@@ -105,15 +105,6 @@ export const physicalTolerance = (value: number) => Math.max(1, Math.abs(value) 
 export const closePhysicalValue = (actual: number, expected: number) =>
     Math.abs(actual - expected) <= physicalTolerance(expected || actual || 1);
 
-const fabricationPitchMmFor = (mechanism?: Pick<MechanismConfig, 'fabricationMetadata'>) => {
-    const pitchMm = mechanism?.fabricationMetadata?.gridPitchMm;
-    return typeof pitchMm === 'number' && Number.isFinite(pitchMm) && pitchMm > 0
-        ? pitchMm
-        : REFERENCE_DEFAULTS.pitchMm;
-};
-
 /** Whether two holes of a link are this far apart. */
 export const closeToFabricationLinkage = (sceneLength: number, pitchMm: number = REFERENCE_DEFAULTS.pitchMm) =>
     closePhysicalValue(Math.abs(sceneLength), fabricationLinkageSpacesForSceneLength(sceneLength, pitchMm) * pitchMm * SCENE_PX_PER_MM);
-
-export const fabricationPitchMmForMechanism = fabricationPitchMmFor;

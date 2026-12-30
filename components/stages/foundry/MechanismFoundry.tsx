@@ -90,6 +90,8 @@ import {
   placeMechanismOnBoard,
   normalizeGearMeshMechanism,
 } from "../../../utils/mechanismRecommendations";
+import { FABRICATION_DEFAULT_GRID_PITCH_MM } from "../../../utils/fabricationContract";
+import { mechanismForSpacing } from "../../../utils/mechanismReference";
 import { createDefaultMechanism, keepFourBarMadeByHand, lessonStartMechanism, mechanismWithGeneratedPath, uid } from "../../../utils/project";
 import { isBuildableFit, TOO_LARGE_FOR_BOARD } from "../../../utils/pathTargets";
 import {
@@ -408,7 +410,7 @@ export const MechanismFoundry = ({
   const library = MECHANISM_LIBRARY[foundry.type];
   const classroomSensemaking = library.classroomSensemaking;
   const feasibilityText = range.warning ?? "360°";
-  const motionWarning = boardPlacementWarning ?? gearOutputFix(foundry) ?? (range.warning
+  const motionWarning = boardPlacementWarning ?? gearOutputFix(foundry, project.settings.physicalKit) ?? (range.warning
     ? range.warning.startsWith("No motion")
       ? "No full motion. Try reset or smaller links."
       : "Motion may jam. Try a smaller move."
@@ -1270,7 +1272,8 @@ export const MechanismFoundry = ({
     const preset = FOUNDRY_PRESETS[presetId];
     const { label: _label, ...updates } = preset;
     const next = {
-      ...foundry,
+      // Its sizes are written for spaces of 20 mm. The board makes them larger or smaller (`placeMechanismOnBoard`).
+      ...mechanismForSpacing(foundry, FABRICATION_DEFAULT_GRID_PITCH_MM),
       color: foundry.color,
       ...updates,
       presetId,

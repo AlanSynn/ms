@@ -1311,23 +1311,23 @@ REFERENCE_EXPORT_READY_TYPES.forEach(type => {
 REFERENCE_EXPORT_READY_TYPES.forEach(type => {
   const mechanism = createDefaultMechanism(type, `board-hole-contract-${type}`);
   const referenceBoardCoordinate = referenceRecipeForType(type).assemblySteps[0]?.boardCoordinate ?? 'H8';
-  const fixedHoles = boardFixedAssemblyCoordinatesForMechanism(mechanism, referenceBoardCoordinate, 15);
+  const fixedHoles = boardFixedAssemblyCoordinatesForMechanism(mechanism, referenceBoardCoordinate);
   assert(fixedHoles.length > 0, `${type} exposes at least one board-fixed assembly hole`);
   assert(fixedHoles.every(hole => isBoardCoordinateWithin(hole.coordinate, 15)), `${type} default board-fixed holes fit the 15x15 board`);
-  assert.equal(offBoardFixedAssemblyCoordinatesForMechanism(mechanism, referenceBoardCoordinate, 15).length, 0, `${type} default board placement has no off-board fixed holes`);
-  const edgeHoles = offBoardFixedAssemblyCoordinatesForMechanism(mechanism, 'O15', 15);
+  assert.equal(offBoardFixedAssemblyCoordinatesForMechanism(mechanism, referenceBoardCoordinate).length, 0, `${type} default board placement has no off-board fixed holes`);
+  const edgeHoles = offBoardFixedAssemblyCoordinatesForMechanism(mechanism, 'O15');
   assert(edgeHoles.length > 0, `${type} reports translated fixed holes that leave the board at O15`);
 });
-const movingHoleSteps = prefabAssemblySteps(createDefaultMechanism('gear_linkage', 'moving-hole-role-contract'), 'H8', 15).filter(step => !step.coords?.length);
+const movingHoleSteps = prefabAssemblySteps(createDefaultMechanism('gear_linkage', 'moving-hole-role-contract'), 'H8').filter(step => !step.coords?.length);
 assert.deepEqual(movingHoleSteps.map(step => step.label), ['Add drive crank link', 'Add output crank link', 'Join moving connector'], 'a step that joins moving parts names no board hole, because the board does not hold them');
-const movingHoleFixedCoordinates = boardFixedAssemblyCoordinatesForMechanism(createDefaultMechanism('gear_linkage', 'moving-hole-role-contract-fixed'), 'H8', 15);
+const movingHoleFixedCoordinates = boardFixedAssemblyCoordinatesForMechanism(createDefaultMechanism('gear_linkage', 'moving-hole-role-contract-fixed'), 'H8');
 assert(movingHoleFixedCoordinates.length > 0 && movingHoleFixedCoordinates.every(hole => isBoardFixedCoordRole(hole.role)), 'moving gear/link holes are excluded from board-fixed hole validation');
 const edgeCamForRecommendation = createDefaultMechanism('cam', 'recommendation-board-hole-contract');
 const edgeCamBoardPoint = boardToScene(14, 14, sample.settings.physicalKit);
 const fittedCamForRecommendation = placeMechanismOnBoard(sample, { ...edgeCamForRecommendation, anchorX: edgeCamBoardPoint.x, anchorY: edgeCamBoardPoint.y });
 const fittedCamBoard = sceneToBoardRaw({ x: fittedCamForRecommendation.anchorX ?? Number.NaN, y: fittedCamForRecommendation.anchorY ?? Number.NaN }, sample.settings.physicalKit);
 assert(fittedCamBoard.valid, 'sheet fitting keeps a recommendation anchor on a real board hole');
-assert.equal(offBoardFixedAssemblyCoordinatesForMechanism(fittedCamForRecommendation, fittedCamBoard.label, sample.settings.physicalKit.boardCells).length, 0, 'recommendation sheet fitting keeps every fixed mechanism hole on the active board');
+assert.equal(offBoardFixedAssemblyCoordinatesForMechanism(fittedCamForRecommendation, fittedCamBoard.label, sample.settings.physicalKit).length, 0, 'recommendation sheet fitting keeps every fixed mechanism hole on the active board');
 // Trying every hole by hand finds the same place: the nearest one where the mechanism can be built.
 for (const type of ['gear', 'gear_linkage', 'cam', 'planetary_gear', 'piston'] as const) {
   const kit = sample.settings.physicalKit;

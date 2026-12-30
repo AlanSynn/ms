@@ -76,7 +76,7 @@ export const DesignInspectorPanel = ({
     ? selectedRange.warning.startsWith("No motion")
       ? "No full motion. Try reset or smaller links."
       : "Motion may jam. Try a smaller move."
-    : selectedMechanism && gearOutputFix(selectedMechanism);
+    : selectedMechanism && gearOutputFix(selectedMechanism, project.settings.physicalKit);
   const bindingWarnings = getInspectorBindingWarnings(project);
   const selectedBindingReady = selectedMechanism
     ? resolvedMechanismOutputBindings(project, selectedMechanism).some((binding) => {

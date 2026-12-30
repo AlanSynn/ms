@@ -1,9 +1,10 @@
 import type { FabricationRecipe, MechanismConfig, PhysicalKitSettings, Point, ProjectState } from '../types';
 import { SCENE_PX_PER_MM, sceneToBoardRaw } from './coordinates';
-import { FABRICATION_LINKAGE_WIDTH_MM, fabricationGearOutputHole, fabricationGearSpecForPitchRadius } from './fabricationContract';
+import { FABRICATION_DEFAULT_GRID_PITCH_MM, FABRICATION_LINKAGE_WIDTH_MM, fabricationGearOutputHole, fabricationGearSpecForPitchRadius } from './fabricationContract';
 import { fabricationGearProfileForPitchRadius } from './fabricationProfiles';
 import { fabricationPinnedLink } from './fabricationStackModel';
 import { calculateLinkage, gearTrainCenters, gearTrainPitchRadii, gearTrainRotations } from './kinematics';
+import { fabricationPitchMmForMechanism } from './mechanismReference';
 import { motionPathsInProjectOrder } from './motion';
 import { pathOwnerLabel } from './pathTargets';
 import type {
@@ -95,9 +96,11 @@ export const buildMechanismGeometryV1 = (
     const { state, phase } = validStateFor(mechanism);
     const partRefFor = (key: string) => partRefs.find(ref => ref.includes(`:part:${key}:`));
     const { type } = mechanism;
+    // The hole spacing that its gears are cut for.
+    const gearPitchMm = fabricationPitchMmForMechanism(mechanism);
     // The outputs of these are joints and gear holes with a name of their own, and each idler gear has its center.
     const named = type === '4bar' || type === 'gear';
-    const holds = (gearRadius: number) => type !== 'gear' || fabricationGearOutputHole(fabricationGearSpecForPitchRadius(gearRadius / SCENE_PX_PER_MM));
+    const holds = (gearRadius: number) => type !== 'gear' || fabricationGearOutputHole(fabricationGearSpecForPitchRadius(gearRadius / SCENE_PX_PER_MM, gearPitchMm));
     const sourcePoints: Array<{ key: string; label: string; role: BuildPlanMechanismGeometryV1['points'][number]['role']; point?: Point }> = [
         { key: 'A', label: 'A', role: 'fixed-pivot', point: state.p1 },
         { key: 'B', label: 'B', role: 'moving-pivot', point: holds(mechanism.crankLength) ? state.j1 : undefined },
@@ -153,7 +156,7 @@ export const buildMechanismGeometryV1 = (
         centers.forEach((centerScene, index) => {
             const center = toMm(centerScene);
             const pitchRadiusMm = Math.max(1, radii[index] / SCENE_PX_PER_MM);
-            const profile = fabricationGearProfileForPitchRadius(pitchRadiusMm);
+            const profile = fabricationGearProfileForPitchRadius(pitchRadiusMm, pitchRadiusMm * FABRICATION_DEFAULT_GRID_PITCH_MM / gearPitchMm);
             const [cos, sin] = [Math.cos(rotations[index]), Math.sin(rotations[index])];
             const turned = (point: Point): Point => ({
                 x: round(center.x + point.x * cos - point.y * sin),
@@ -166,7 +169,7 @@ export const buildMechanismGeometryV1 = (
                 closed: true,
                 pointsMm: profile.outlinePoints.map(turned),
                 holesMm: profile.attachmentHoleCenters.map(turned),
-                partRef: partRefFor(fabricationGearSpecForPitchRadius(pitchRadiusMm).key)
+                partRef: partRefFor(fabricationGearSpecForPitchRadius(pitchRadiusMm, gearPitchMm).key)
             });
             points.push({ id: `${mechanism.id}:gear-center:${index + 1}`, label: `G${index + 1}`, role: 'gear-center', xMm: center.x, yMm: center.y, boardCoordinate: sceneToBoardRaw(centerScene, kit).label });
         });

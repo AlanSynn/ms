@@ -1,7 +1,7 @@
 import type { MechanismConfig, MechanismType } from '../types';
 import { SCENE_PX_PER_MM } from './coordinates';
 import { holdsPartOnCoupler } from './mechanismBindings';
-import { FABRICATION_DEFAULT_GRID_PITCH_MM, FABRICATION_GEAR_SPECS, FABRICATION_LINKAGE_SPECS, FABRICATION_LONGEST_LINKAGE_CELLS, FABRICATION_SPACER_SPEC, fabricationGearOutputHole, fabricationLinkageCellsForPins, type FabricationGearSpec, type FabricationLinkageSpec } from './fabricationContract';
+import { FABRICATION_DEFAULT_GRID_PITCH_MM, FABRICATION_LINKAGE_LENGTH_CELLS, FABRICATION_LONGEST_LINKAGE_CELLS, FABRICATION_SPACER_SPEC, fabricationGearOutputHole, fabricationGearSpecs, fabricationLinkageCellsForPins, type FabricationGearSpec } from './fabricationContract';
 
 export type ReferenceSupport = 'fabrication-ready' | 'simulation-only' | 'unsupported';
 
@@ -168,7 +168,7 @@ export const referenceStepCoordinateCallout = (step: Pick<ReferenceAssemblyStep,
     return `${readableCoordRole(role)} ${coord}`;
 };
 
-export const referenceRequiredPartsForMechanism = (mechanism: Pick<MechanismConfig, 'type'> & Partial<Pick<MechanismConfig, 'crankLength' | 'rockerLength' | 'couplerLength' | 'gearTrainRadii'>>) => {
+export const referenceRequiredPartsForMechanism = (mechanism: Pick<MechanismConfig, 'type'> & Partial<Pick<MechanismConfig, 'crankLength' | 'rockerLength' | 'couplerLength' | 'gearTrainRadii' | 'fabricationMetadata'>>) => {
     const recipe = referenceRecipeForType(mechanism.type);
     if (!recipe.exportReady) return [];
     const parts = recipe.requiredParts.map(partRequirement => ({ ...partRequirement }));
@@ -190,7 +190,7 @@ export const referenceRequiredPartsForMechanism = (mechanism: Pick<MechanismConf
     }
     if (mechanism.type === 'gear_linkage') {
         const normalized = normalizeGearLinkageToReference(mechanism);
-        const couplerLinkage = linkageRequirementForSceneLength(normalized.couplerLength ?? REFERENCE_DEFAULTS.gearLinkage.outputLinkage);
+        const couplerLinkage = linkageRequirementForSceneLength(normalized.couplerLength ?? REFERENCE_DEFAULTS.gearLinkage.outputLinkage, fabricationPitchMmForMechanism(normalized));
         return aggregatePartRequirements([
             ...gearRequirementsForMechanism(normalized),
             { ...couplerLinkage, quantity: couplerLinkage.quantity * 2, count: couplerLinkage.quantity * 2 },
@@ -212,15 +212,36 @@ const part = (partId: string, category: string, key: string, label: string, quan
 
 const sceneToMm = (scene: number) => Math.abs(scene) / SCENE_PX_PER_MM;
 const sceneGearRadiusForSpec = (spec: FabricationGearSpec) => mmToScene(spec.pitchRadiusMm);
-const sceneLinkageLengthForSpec = (spec: FabricationLinkageSpec) => mmToScene(spec.lengthMm);
 const finiteSceneNumber = (value: unknown, fallback: number) =>
     typeof value === 'number' && Number.isFinite(value) ? value : fallback;
-const fabricationPitchMmForMechanism = (mechanism: Partial<MechanismConfig>) => {
+/** The hole spacing that the links and gears of a mechanism are made for. One that does not say it is made for 20 mm. */
+export const fabricationPitchMmForMechanism = (mechanism: Pick<Partial<MechanismConfig>, 'fabricationMetadata'>) => {
     const pitchMm = mechanism.fabricationMetadata?.gridPitchMm;
     return typeof pitchMm === 'number' && Number.isFinite(pitchMm) && pitchMm > 0
         ? pitchMm
         : FABRICATION_DEFAULT_GRID_PITCH_MM;
 };
+
+/**
+ * The same mechanism made for a board with this hole spacing: every gear keeps its teeth and every link its spaces, and all of
+ * it becomes larger or smaller together. Its place stays. Mechanisms that students can no longer choose exist for 20 mm only.
+ */
+export const mechanismForSpacing = (mechanism: MechanismConfig, pitchMm: number): MechanismConfig => {
+    const madeFor = fabricationPitchMmForMechanism(mechanism);
+    if (madeFor === pitchMm || !['4bar', 'gear', 'gear_linkage'].includes(mechanism.type)) return mechanism;
+    const sized = (length: number) => length * pitchMm / madeFor;
+    return {
+        ...mechanism,
+        gearTrainRadii: mechanism.gearTrainRadii?.map(sized),
+        crankLength: sized(mechanism.crankLength),
+        rockerLength: sized(mechanism.rockerLength),
+        couplerLength: sized(mechanism.couplerLength),
+        couplerPointDist: sized(mechanism.couplerPointDist),
+        groundLength: sized(mechanism.groundLength),
+        fabricationMetadata: { ...mechanism.fabricationMetadata, gridPitchMm: pitchMm }
+    };
+};
+
 /** The nearest distance between two holes of a link. */
 const nearestLinkLength = (value: unknown, fallback: number, pitchMm: number) => {
     const lengthMm = sceneToMm(finiteSceneNumber(value, fallback));
@@ -242,23 +263,21 @@ const groundBetweenHoles = (mechanism: Partial<MechanismConfig>, pitchMm: number
     };
 };
 
-const attachmentGearSpecs = FABRICATION_GEAR_SPECS.filter(spec => spec.attachmentHoleCentersMm.length > 0);
+const gearsWithHoles = (pitchMm: number) => fabricationGearSpecs(pitchMm).filter(spec => spec.attachmentHoleCentersMm.length > 0);
 
-export const fabricationGearSpecForSceneRadius = (sceneRadius: number, candidates: readonly FabricationGearSpec[] = FABRICATION_GEAR_SPECS) => {
+const nearestGearSpec = (sceneRadius: number, candidates: readonly FabricationGearSpec[]) => {
     const radiusMm = sceneToMm(sceneRadius);
-    const pool = candidates.length ? candidates : FABRICATION_GEAR_SPECS;
-    return pool.reduce((best, spec) =>
+    return candidates.reduce((best, spec) =>
         Math.abs(spec.pitchRadiusMm - radiusMm) < Math.abs(best.pitchRadiusMm - radiusMm) ? spec : best
     );
 };
 
-export const fabricationLinkageSpecForSceneLength = (sceneLength: number, minHoleCount = 2) => {
-    const lengthMm = sceneToMm(sceneLength);
-    const candidates = FABRICATION_LINKAGE_SPECS.filter(spec => spec.holeCentersMm.length >= Math.max(2, minHoleCount));
-    const available = candidates.length ? candidates : FABRICATION_LINKAGE_SPECS;
-    return available.reduce((best, spec) =>
-        Math.abs(spec.lengthMm - lengthMm) < Math.abs(best.lengthMm - lengthMm) ? spec : best
-    );
+/** The two links of a gear crank are held at their end holes, so they are as long as a link that MotionCraft cuts. */
+const nearestWholeLinkLength = (sceneLength: number, pitchMm: number) => {
+    const spaces = sceneToMm(sceneLength) / pitchMm;
+    const cells = FABRICATION_LINKAGE_LENGTH_CELLS.reduce<number>((best, length) =>
+        Math.abs(length - spaces) < Math.abs(best - spaces) ? length : best, FABRICATION_LINKAGE_LENGTH_CELLS[0]);
+    return mmToScene(cells * pitchMm);
 };
 
 const normalizeGearTrainRadii = (
@@ -272,11 +291,11 @@ const normalizeGearTrainRadii = (
         : [mechanism.crankLength ?? fallbackDrive, mechanism.rockerLength ?? fallbackOutput];
     const limited = raw.filter(value => Number.isFinite(value)).slice(0, 8);
     const source = limited.length >= 2 ? limited : [fallbackDrive, fallbackOutput];
+    const pitchMm = fabricationPitchMmForMechanism(mechanism);
     const snapped = source.map((radius, index) => {
         const isOutput = index === source.length - 1;
         const needsAttachment = (options?.endpointsNeedAttachment && (index === 0 || isOutput)) || (options?.outputNeedsAttachment && isOutput);
-        const candidates = needsAttachment ? attachmentGearSpecs : FABRICATION_GEAR_SPECS;
-        return sceneGearRadiusForSpec(fabricationGearSpecForSceneRadius(radius, candidates));
+        return sceneGearRadiusForSpec(nearestGearSpec(radius, needsAttachment ? gearsWithHoles(pitchMm) : fabricationGearSpecs(pitchMm)));
     });
     return snapped.length >= 2 ? snapped : [fallbackDrive, fallbackOutput];
 };
@@ -299,23 +318,23 @@ const outputRatioForRadii = (radii: number[]) => {
     return sign * (radii[0] / Math.max(1, radii.at(-1) ?? radii[0]));
 };
 
-const attachmentOffsetsMmForSceneGear = (sceneRadius: number) =>
-    fabricationGearSpecForSceneRadius(sceneRadius, attachmentGearSpecs)
+const attachmentOffsetsMmForSceneGear = (sceneRadius: number, pitchMm: number) =>
+    nearestGearSpec(sceneRadius, gearsWithHoles(pitchMm))
         .attachmentHoleCentersMm
         .map(point => Math.hypot(point.x, point.y))
         .filter(radius => radius > 0);
 
-const nearestSharedAttachmentRadiusForScene = (driveGearRadius: number, outputGearRadius: number, requested: number) => {
-    const requestedMm = sceneToMm(requested || REFERENCE_DEFAULTS.gearLinkage.handleRadius);
-    const driveOffsets = attachmentOffsetsMmForSceneGear(driveGearRadius);
-    const outputOffsets = attachmentOffsetsMmForSceneGear(outputGearRadius);
+const nearestSharedAttachmentRadiusForScene = (driveGearRadius: number, outputGearRadius: number, requested: number, pitchMm: number) => {
+    const requestedMm = requested ? sceneToMm(requested) : pitchMm;
+    const driveOffsets = attachmentOffsetsMmForSceneGear(driveGearRadius, pitchMm);
+    const outputOffsets = attachmentOffsetsMmForSceneGear(outputGearRadius, pitchMm);
     const sharedOffsets = driveOffsets.filter(driveOffset =>
         outputOffsets.some(outputOffset => Math.abs(outputOffset - driveOffset) < 0.01)
     );
     const candidates = sharedOffsets.length ? sharedOffsets : outputOffsets.length ? outputOffsets : driveOffsets;
     const bestMm = candidates.length
         ? candidates.reduce((best, radius) => Math.abs(radius - requestedMm) < Math.abs(best - requestedMm) ? radius : best)
-        : sceneToMm(REFERENCE_DEFAULTS.gearLinkage.handleRadius);
+        : pitchMm;
     return mmToScene(bestMm);
 };
 
@@ -323,7 +342,8 @@ export const normalizeGearTrainToFabrication = <T extends Partial<MechanismConfi
     const radii = normalizeGearTrainRadii(mechanism, REFERENCE_DEFAULTS.gearTrain.driveRadius, REFERENCE_DEFAULTS.gearTrain.outputRadius);
     const ratio = outputRatioForRadii(radii);
     const outputRadius = radii.at(-1) ?? radii[0];
-    const hole = fabricationGearOutputHole(fabricationGearSpecForSceneRadius(outputRadius), sceneToMm(mechanism.couplerPointDist ?? 0));
+    const outputGear = nearestGearSpec(outputRadius, fabricationGearSpecs(fabricationPitchMmForMechanism(mechanism)));
+    const hole = fabricationGearOutputHole(outputGear, sceneToMm(mechanism.couplerPointDist ?? 0));
     return {
         ...mechanism,
         crankLength: radii[0],
@@ -337,16 +357,16 @@ export const normalizeGearTrainToFabrication = <T extends Partial<MechanismConfi
     };
 };
 
-const gearRequirementForSceneRadius = (sceneRadius: number, quantity = 1) => {
-    const spec = fabricationGearSpecForSceneRadius(sceneRadius);
-    return part(`gears:${spec.key}`, 'gears', spec.key, spec.label, quantity);
+const gearRequirementForSceneRadius = (sceneRadius: number, pitchMm: number) => {
+    const spec = nearestGearSpec(sceneRadius, fabricationGearSpecs(pitchMm));
+    return part(`gears:${spec.key}`, 'gears', spec.key, spec.label, 1);
 };
 
 const gearRequirementsForMechanism = (mechanism: Partial<MechanismConfig>) =>
     normalizeGearTrainRadii(mechanism, REFERENCE_DEFAULTS.gearTrain.driveRadius, REFERENCE_DEFAULTS.gearTrain.outputRadius, { endpointsNeedAttachment: mechanism.type === 'gear_linkage' })
-        .map(radius => gearRequirementForSceneRadius(radius));
+        .map(radius => gearRequirementForSceneRadius(radius, fabricationPitchMmForMechanism(mechanism)));
 
-const linkageRequirementForSceneLength = (sceneLength: number, pitchMm = FABRICATION_DEFAULT_GRID_PITCH_MM) => {
+const linkageRequirementForSceneLength = (sceneLength: number, pitchMm: number) => {
     const cells = fabricationLinkageCellsForPins(Math.round(sceneToMm(sceneLength) / pitchMm));
     return part(`linkages:linkage-${cells}-cell`, 'linkages', `linkage-${cells}-cell`, `L${cells} linkage`, 1);
 };
@@ -682,14 +702,14 @@ export const normalizeGearLinkageToReference = <T extends Partial<MechanismConfi
     const drive = radii[0] ?? REFERENCE_DEFAULTS.gearLinkage.driveRadius;
     const output = radii.at(-1) ?? REFERENCE_DEFAULTS.gearLinkage.outputRadius;
     const ratio = outputRatioForRadii(radii);
-    const linkageSpec = fabricationLinkageSpecForSceneLength(mechanism.couplerLength ?? REFERENCE_DEFAULTS.gearLinkage.outputLinkage);
+    const pitchMm = fabricationPitchMmForMechanism(mechanism);
     return {
         ...mechanism,
         crankLength: radii[0],
         rockerLength: output,
-        groundLength: endpointSpanForRadii(radii, mechanism.groundLength, REFERENCE_DEFAULTS.gearLinkage.centerDistance),
-        couplerPointDist: nearestSharedAttachmentRadiusForScene(drive, output, mechanism.couplerPointDist ?? REFERENCE_DEFAULTS.gearLinkage.handleRadius),
-        couplerLength: sceneLinkageLengthForSpec(linkageSpec),
+        groundLength: endpointSpanForRadii(radii, mechanism.groundLength, REFERENCE_DEFAULTS.gearLinkage.centerDistance * pitchMm / REFERENCE_DEFAULTS.pitchMm),
+        couplerPointDist: nearestSharedAttachmentRadiusForScene(drive, output, mechanism.couplerPointDist ?? 0, pitchMm),
+        couplerLength: nearestWholeLinkLength(mechanism.couplerLength ?? REFERENCE_DEFAULTS.gearLinkage.outputLinkage, pitchMm),
         gearTrainRadii: radii,
         gearRatio: ratio,
         speed2: ratio
