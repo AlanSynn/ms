@@ -4,8 +4,8 @@ import { FABRICATION_SPACER_SPEC } from './fabricationContract';
 import { fabricationPinnedLink } from './fabricationStackModel';
 import { directionFrom, gearTrainCenters, gearTrainPitchRadii, generateMechanismPointTraces, linkageSolver, validStateFor } from './kinematics';
 import { kitScale, linkWidthMm } from './kitStrips';
-import { mechanismBindingsConflict, mechanismOutputBindings, mechanismOutputPortForBinding, mechanismWithOutputBindings, resolvedMechanismOutputBindings } from './mechanismBindings';
-import { mechanismParts } from './mechanismParts';
+import { mechanismBindingsConflict, mechanismOutputBindings, mechanismOutputPortForBinding, mechanismWithObjects, mechanismWithOutputBindings, resolvedMechanismOutputBindings } from './mechanismBindings';
+import { jointOfOutput, mechanismParts } from './mechanismParts';
 import { isMechanismHole, mechanismSpot, mechanismSpots, placeOfHole } from './mechanismPlaces';
 import { describeMotionChain, motionMovingJointIds } from './motionChains';
 import { nearestOnEdge } from './outlineContainment';
@@ -23,31 +23,40 @@ const linesOf = (mechanism: MechanismConfig, portIds: readonly string[]): Map<st
     return new Map(traces.filter(({ id }) => portIds.includes(id)).map(({ id, points }) => [id, points]));
 };
 
-/** Whether the pin in a hole of the drive link of a gear linkage stays clear of the output link, which turns in front of it. */
-const outputLinkPasses = (mechanism: MechanismConfig, hole: string, kit: PhysicalKitSettings) => {
+/** Whether the output link of a gear linkage, which turns in front of the drive link, comes to a pin that is so many millimetres from joint B. */
+const outputLinkPasses = (mechanism: MechanismConfig, awayMm: number, kit: PhysicalKitSettings) => {
     const clear = (linkWidthMm(kit) / 2 + FABRICATION_SPACER_SPEC.outerDiameterMm / 2) * SCENE_PX_PER_MM;
-    const stateAt = linkageSolver(mechanism, [hole]);
-    return Array.from({ length: LINE_POINTS }, (_, step) => stateAt(step / LINE_POINTS * 2 * Math.PI))
-        .some(({ j2, effector, places }) => places && distance(places[hole], nearestOnEdge(places[hole], j2, effector)) < clear);
+    const share = awayMm * SCENE_PX_PER_MM / mechanism.couplerLength;
+    const stateAt = linkageSolver(mechanism);
+    return Array.from({ length: LINE_POINTS }, (_, step) => stateAt(step / LINE_POINTS * 2 * Math.PI)).some(({ j1, j2, effector }) => {
+        const pin = { x: j1.x + (effector.x - j1.x) * share, y: j1.y + (effector.y - j1.y) * share };
+        return distance(pin, nearestOnEdge(pin, j2, effector)) < clear;
+    });
 };
 
 /**
  * Whether an output is in a hole that can hold its part. The mechanism may have lost that hole with a shorter link or a smaller
  * gear, or an output before it has the same one. In the middle of a drive link the pin has to pass the layer of the output link: no
- * kit has a pin and a spacer for that, and MotionCraft's only fit where that link never comes.
+ * kit has a pin and a spacer for that, and MotionCraft's only fit where that link never comes. An object on two fasteners needs a
+ * free hole beside its own.
  */
 export const holeHoldsPart = (mechanism: MechanismConfig, binding: MechanismOutputBinding, kit: PhysicalKitSettings): boolean => {
     const spot = mechanismSpot(mechanism, binding.portId);
     const outputs = mechanismOutputBindings(mechanism).filter(({ enabled }) => enabled);
     const before = outputs.slice(0, Math.max(0, outputs.findIndex(({ id }) => id === binding.id)));
     if (!spot || before.some(({ portId }) => mechanismSpot(mechanism, portId) === spot)) return false;
-    if (!isMechanismHole(binding.portId)) return true;
-    if (mechanism.type === 'gear_linkage' && isMechanismHole(spot) && spot.startsWith('B') && (kit.buildKit || outputLinkPasses(mechanism, spot, kit))) return false;
-    if (!kit.buildKit) return true;
-    // On a kit's axle there is room for one crank, and a pin holds only so many parts.
     const parts = mechanismParts(mechanism, kit);
+    const pinAt = (joint: string | undefined) => parts.find(({ id }) => id === `pin-${joint}`);
+    const onTwoPins = outputs.filter(({ targetSceneObjectId: id }) => id && mechanism.objectsWithTwoFasteners?.includes(id));
+    if (onTwoPins.some(({ portId }) => { const pin = pinAt(jointOfOutput(mechanism, portId)); return pin && !pin.second; })) return false;
+    if (!isMechanismHole(binding.portId)) return true;
+    if (mechanism.type === 'gear_linkage' && isMechanismHole(spot) && spot.startsWith('B')
+        && (kit.buildKit || [pinAt(spot)!, pinAt(pinAt(spot)!.second?.joint)].some(pin => pin && outputLinkPasses(mechanism, pin.inHole?.at.x ?? pin.awayMm ?? 0, kit)))) return false;
+    if (!kit.buildKit) return true;
+    // On a kit's axle there is room for one crank, no crank may run into the axle beside it, and a pin holds only so many parts.
+    if (mechanism.type === 'gear' && parts.some(({ hit }) => hit)) return false;
     const cranks = parts.filter(({ id }) => id.startsWith('crank-')).map(({ id }) => id);
-    return new Set(cranks).size === cranks.length && (parts.find(({ id }) => id === `pin-${spot}`)?.layers ?? 0) <= kit.buildKit.joint.partsPerPin;
+    return new Set(cranks).size === cranks.length && (pinAt(spot)?.layers ?? 0) <= kit.buildKit.joint.partsPerPin;
 };
 
 export type PartTarget = { partId: string } | { sceneObjectId: string };
@@ -123,7 +132,7 @@ const withPart = (project: ProjectState, mechanism: MechanismConfig, target: Par
         id: `${mechanism.id}:${id}`, portId, outputTraceId: portId, pathId: path.id, enabled: true,
         targetPartId: path.sceneObjectId ? undefined : path.partId, targetSceneObjectId: path.sceneObjectId, targetAnchorJointId: path.targetAnchorJointId
     };
-    return { path: own ? undefined : path, binding, mechanism: mechanismWithOutputBindings(mechanism, [...resolvedMechanismOutputBindings(project, mechanism), binding]) };
+    return { path: own ? undefined : path, binding, mechanism: mechanismWithObjects(mechanismWithOutputBindings(mechanism, [...resolvedMechanismOutputBindings(project, mechanism), binding]), project.sceneObjects) };
 };
 
 export type AddedPart = ReturnType<typeof withPart>;

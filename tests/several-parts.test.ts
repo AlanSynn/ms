@@ -3,6 +3,7 @@ import type { MechanismConfig, ProjectMotionPath, ProjectState } from '../types'
 import { validateForFabrication } from '../utils/fabricationValidation';
 import { LEGO_TECHNIC } from '../utils/kitCatalog';
 import { compatibleMechanismsForBinding, mechanismOutputBindings, mechanismWithOutputBindings, otherOutputs } from '../utils/mechanismBindings';
+import { mechanismParts } from '../utils/mechanismParts';
 import { mechanismSpot } from '../utils/mechanismPlaces';
 import { mechanismBindingWarnings, motionPreviewForProject } from '../utils/motion';
 import { applyProjectAction, createDefaultSceneObject, createLessonProject, createSampleProject } from '../utils/project';
@@ -80,6 +81,22 @@ const withCup = upsert(object, cup.mechanism, cup.path);
 assert.deepEqual(errorsOf(withCup).filter(error => /hole|fit/i.test(error)), []);
 const at = motionPreviewForProject(withCup, withCup.mechanisms, 1).sceneObjects!.cup.transform;
 assert(Number.isFinite(at.x));
+
+// An object on two fasteners takes a free hole beside its own, and makes room for the next part.
+const onTwo = applyProjectAction(both, { type: 'upsert_scene_object', object: { ...createDefaultSceneObject('star', 'cup'), fasteners: 2 } });
+const held = addPart(onTwo, onTwo.mechanisms[0], { sceneObjectId: 'cup' })!;
+const three = upsert(onTwo, held.mechanism, held.path).mechanisms[0];
+const secondOf = (item: MechanismConfig) => mechanismParts(item, sample.settings.physicalKit).find(({ second: beside }) => beside)!.second!;
+const beside = secondOf(three);
+const spot = `H${/^H(\d)/.exec(mechanismSpot(three, held.binding.portId)!)?.[1] ?? 1}:${beside.to.x / 20}:${beside.to.y / 20}`;
+const four = mechanismWithOutputBindings(three, [...mechanismOutputBindings(three), { id: 'four', portId: spot, outputTraceId: spot, pathId: 'x', enabled: true }]);
+assert.notDeepEqual(secondOf(four).to, beside.to);
+assert.deepEqual(secondOf(four).from, beside.from);
+// The last free hole of a short link is not one for another part.
+const short = { ...fourBar, couplerLength: 80, outputs: undefined, objectsWithTwoFasteners: ['cup'] } as MechanismConfig;
+const inHoles = (...ports: string[]) => ports.map((portId, index) => ({ id: portId, portId, outputTraceId: portId, pathId: portId, enabled: true, ...(index ? {} : { targetSceneObjectId: 'cup' }) }));
+const fits = (...ports: string[]) => holeHoldsPart({ ...short, outputs: inHoles(...ports) }, inHoles(...ports).at(-1)!, sample.settings.physicalKit);
+assert.deepEqual([fits('E1', 'C'), fits('E1', 'C', 'B')], [true, false], 'the object keeps a hole for its second fastener');
 
 // In the middle of a drive link the output link passes in front, and a kit has no pin that is long enough.
 const linkage = normalizeMechanismToFabricationSet({ ...createDefaultMechanism('gear_linkage', 'linkage'), couplerLength: 160, outputLinkLength: 160 });

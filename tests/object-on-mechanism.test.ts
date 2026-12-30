@@ -26,7 +26,13 @@ const PLACES: Array<{ type: MechanismConfig['type']; portId: string; sizes?: Par
     ...['B', 'C'].map(portId => ({ type: '4bar' as const, portId })),
     { type: '4bar', portId: 'E', sizes: { couplerPointDist: 80, couplerPointAngle: 0 } },
     ...['B', 'C'].map(portId => ({ type: 'gear' as const, portId })),
-    ...['B', 'C', 'R'].map(portId => ({ type: 'gear_linkage' as const, portId }))
+    ...['B', 'C', 'R'].map(portId => ({ type: 'gear_linkage' as const, portId })),
+    // Holes that are no joints.
+    { type: '4bar', portId: 'E1' },
+    { type: 'gear', portId: 'H1:0:1' },
+    { type: 'gear', portId: 'H2:1:1', sizes: { gearTrainRadii: [60, 100, 60] } },
+    { type: 'gear_linkage', portId: 'B1' },
+    { type: 'gear_linkage', portId: 'C1' }
 ];
 
 /** An object that a mechanism holds at one of its places. */
