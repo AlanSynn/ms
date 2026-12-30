@@ -562,6 +562,16 @@ export const linkageSolver = (config: MechanismConfig): ((crankAngleRad: number)
 export const calculateLinkage = (config: MechanismConfig, crankAngleRad: number): JointState =>
     linkageSolver(config)(crankAngleRad);
 
+/** The first moment of a turn at which the mechanism holds together: a drawing that stands still shows this one. */
+export const validStateFor = (mechanism: MechanismConfig) => {
+    for (let index = 0; index < 96; index += 1) {
+        const phase = (index / 96) * Math.PI * 2;
+        const state = calculateLinkage(mechanism, phase);
+        if (state.isValid) return { state, phase };
+    }
+    return { state: calculateLinkage(mechanism, 0), phase: 0 };
+};
+
 // Mechanisms whose output repeats only after several turns of the crank are sampled over eight turns.
 const sampledTurns = (type: MechanismConfig['type']) => type === '5bar' || type === '6bar' || type === 'planetary_gear' ? 8 : 1;
 
