@@ -31,6 +31,10 @@ import {
 // are no longer shown: none of them changed anything outside this page. Their
 // values stay in ProjectState so older project files still open unchanged.
 
+// The spacings that a new board may have. Card gears have too little card around their axle when the holes are closer, and are so
+// large when they are farther apart that no mechanism comes near the drawn motion. A file keeps the spacing that it was saved with.
+const BOARD_SPACING_MM = { min: 10, max: 30 };
+
 // Advanced stays open across stage switches for the rest of the page session.
 let advancedOpenThisSession = false;
 
@@ -178,10 +182,13 @@ export const Options = ({
                     label="Hole spacing"
                     unit=" mm"
                     value={kit.gridPitchMm}
-                    min={5}
-                    max={50}
+                    {...BOARD_SPACING_MM}
                     step={1}
-                    onChange={(gridPitchMm) => updateKit({ gridPitchMm })}
+                    onChange={(gridPitchMm) =>
+                      updateKit({
+                        gridPitchMm: Math.min(BOARD_SPACING_MM.max, Math.max(BOARD_SPACING_MM.min, gridPitchMm)),
+                      })
+                    }
                   />
                 )}
                 <p className="settings-note" data-testid="grid-cell-readout">
