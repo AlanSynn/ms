@@ -6,7 +6,7 @@ This file defines the fabricated part library. Use it as the canonical cross-pla
 
 | Item | Contract |
 |---|---|
-| Board size | `15 × 15` holes. Rows `A..O`, columns `1..15`. |
+| Board size | `15 × 15` holes. Columns `A..O` from the left, rows `1..15` from the top. |
 | Board centre | `H8`. |
 | Board pitch | `p = 20.0 mm` by default. |
 | Hole diameter | `h = 4.0 mm` (`5/32 in` display label). |
@@ -110,10 +110,10 @@ Mounted at centre `H8`, those offsets map to board coordinates:
 
 | Offset | Board coord |
 |---:|---|
-| `(0,-80)` | `D8` |
-| `(-80,0)` | `H4` |
-| `(80,0)` | `H12` |
-| `(0,80)` | `L8` |
+| `(0,-80)` | `H4` |
+| `(-80,0)` | `D8` |
+| `(80,0)` | `L8` |
+| `(0,80)` | `H12` |
 
 Ring gear is fixed to the board; it is not a rotating gear in the current recipe.
 

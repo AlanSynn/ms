@@ -11,11 +11,13 @@ import { MechanismParametricEditor } from '../components/stages/mechanism/Mechan
 import { MechanismStack } from '../components/stages/mechanism/MechanismStack';
 import { MechanismDrawing } from '../components/ui/MechanismDrawing';
 import type { MechanismConfig, PhysicalKitSettings, Point } from '../types';
-import { buildPlanPartLines, createBuildPlanV1 } from '../utils/buildPlan';
+import { buildPlanPartLines, createBuildPlanV1, type BuildPlanV1 } from '../utils/buildPlan';
 import { defaultPhysicalKit, SCENE_PX_PER_MM } from '../utils/coordinates';
+import { assemblyGuidePages } from '../utils/fabricationAssemblyGuide';
 import { blueprintSheetInches, makeBlueprintPdfFromBuildPlan } from '../utils/fabricationBlueprintPdf';
 import { makeBlueprintSvg } from '../utils/fabricationBlueprintSvg';
 import { createFabricationRecipe } from '../utils/fabricationRecipes';
+import { guideSections } from '../utils/guideSteps';
 import { gearTrainPitchRadii } from '../utils/kinematics';
 import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
 import type { KitDefinition } from '../utils/kitDefinition';
@@ -251,6 +253,24 @@ const CASES: Record<string, MechanismConfig> = {
   'gear crank moving at a gear': moving(gearCrank, 'B', 'R'),
   ...Object.fromEntries(ALL_MECHANISM_TYPES.filter((type) => !['4bar', 'gear', 'gear_linkage'].includes(type)).map((type) => [type, moving(createDefaultMechanism(type, 'm'), 'C')])),
 };
+/** The last picture of the printed guide has the whole build. Each part is as large as in the list, and all of them have one scale. */
+const checkGuide = (what: string, plan: BuildPlanV1, parts: readonly MechanismPart[]) => {
+  const shown = guideSections(plan).at(-1)!.steps.at(-1)!.scenes![0].shapes.filter(({ kind }) => kind !== 'pin');
+  const picture = assemblyGuidePages(plan, what).at(-1)!.split(' W n\n').at(-1)!;
+  const drawn = [...picture.matchAll(/ g \S+ w ((?:\S+ \S+ [ml] )+)h/g)].map(([, line]) => sizeOf([...line.matchAll(/(\S+) (\S+) [ml]/g)].map(([, x, y]) => ({ x: Number(x), y: Number(y) }))));
+  assert.equal(drawn.length, shown.length, `${what}: the guide draws every part`);
+  const sizes = shown.map(({ outline }) => sizeOf(outline));
+  const scale = Math.max(...drawn.map(({ x }) => x)) / Math.max(...sizes.map(({ x }) => x));
+  shown.forEach(({ id }, index) => {
+    // A page has tenths of a point.
+    for (const side of ['x', 'y'] as const) assert(Math.abs(drawn[index][side] - sizes[index][side] * scale) < 0.5, `${what}: ${id} has the scale of the picture in the guide`);
+  });
+  for (const part of parts.filter(({ kind }) => kind !== 'pin')) {
+    const { outline, holes } = shown.find(({ id }) => id.endsWith(`:${part.id}`))!;
+    const reach = ([from, ...points]: readonly Point[]) => Math.max(...points.map(({ x, y }) => Math.hypot(x - from.x, y - from.y)));
+    near(reach([...holes, ...outline]), reach([...part.holesMm, ...part.outlineMm]), `${what}: ${part.id} is as large in the guide as it is cut`);
+  }
+};
 const notBuilt: string[] = [];
 for (const [kitName, change] of Object.entries(KITS)) for (const [name, made] of Object.entries(CASES)) {
   const kit = { ...defaultPhysicalKit(), ...change };
@@ -264,7 +284,8 @@ for (const [kitName, change] of Object.entries(KITS)) for (const [name, made] of
   assert.equal(new Set(requiredParts.map(({ name: part }) => part)).size, requiredParts.length, `${what}: one line for one name`);
 
   // A step of a mechanism that only older files have says "with a spacer" also while a kit is chosen, which cannot build it.
-  if (kit.buildKit && !['4bar', 'gear', 'gear_linkage'].includes(mechanism.type)) continue;
+  const canBeChosen = ['4bar', 'gear', 'gear_linkage'].includes(mechanism.type);
+  if (kit.buildKit && !canBeChosen) continue;
   const items = assemblySteps.flatMap(({ action, stack = [] }) => stack.map((item) => ({ ...item, action })));
   const added = [...new Map(items.filter(({ partId }) => partId).map((item) => [item.partId, item.label])).values(), ...items.filter(({ role }) => role === 'small-part').map(({ label }) => label)];
   assert.deepEqual(counted(added.map((part) => [part, 1])), listed, `${what}: the steps add what the list has`);
@@ -276,8 +297,11 @@ for (const [kitName, change] of Object.entries(KITS)) for (const [name, made] of
   assert.deepEqual(counted(stack.map(([, count = 1, part]) => [part, Number(count)])), listed, `${what}: Foundry's Stack has what the list has`);
 
   // The build of a kit: the same parts beside the ground beam and its stand. One step adds each of them, in the color of an action.
-  if (!kit.buildKit) continue;
   const plan = createBuildPlanV1({ ...project, parts: {} });
+  if (!kit.buildKit) {
+    if (canBeChosen && mechanism.outputs) checkGuide(what, plan, parts);
+    continue;
+  }
   const { blockers, ground, parts: gathered, printed, steps } = plan.kitBuild!;
   if (blockers.length) { notBuilt.push(`${what}: ${blockers.join()}`); continue; }
   assert.deepEqual(
@@ -286,6 +310,7 @@ for (const [kitName, change] of Object.entries(KITS)) for (const [name, made] of
     `${what}: the kit's list has what the list has`,
   );
   assert.deepEqual(steps.flatMap(({ partIds = [] }) => partIds).sort(), parts.map(({ id }) => id).sort(), `${what}: each part is added in one step of the kit`);
+  if (mechanism.outputs) checkGuide(what, plan, parts);
   for (const { label, partIds = [], partNames } of steps) {
     const names = partIds.flatMap((id) => { const part = parts.find((one) => one.id === id)!; return [part.name, ...(part.extras ?? [])]; });
     assert.deepEqual(partNames.slice(0, names.length), names, `${what}: ${label} names what it adds`);
