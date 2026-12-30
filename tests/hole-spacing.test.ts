@@ -9,6 +9,7 @@ import { gearTrainPitchRadii } from '../utils/kinematics';
 import { LEGO_TECHNIC } from '../utils/kitCatalog';
 import { mechanismParts } from '../utils/mechanismParts';
 import { fitMechanismToTargetPath } from '../utils/mechanismRecommendations';
+import { isBoardFixedCoordRole } from '../utils/mechanismReference';
 import { applyProjectAction, createDefaultMechanism, createLessonProject, lessonOnBoard, loadProjectSnapshot, mechanismWithGeneratedPath, resetProjectToLessonBaseline } from '../utils/project';
 import { serializeProject } from '../utils/projectSerialization';
 
@@ -42,7 +43,7 @@ const teethOf = (project: ProjectState) => mechanismParts(project.mechanisms[0],
 /** The board holes that the steps name for the pins and axles, and those that the drawing names. */
 const namedHoles = (project: ProjectState) => {
   const [{ recipe, geometry }] = createBuildPlanV1(project).mechanisms;
-  const steps = recipe.assemblySteps.flatMap(({ coords = [], coordRoles = [] }) => coords.filter((_, index) => /pivot|axle|mount|board/.test(coordRoles[index] ?? 'board')));
+  const steps = recipe.assemblySteps.flatMap(({ coords = [], coordRoles = [] }) => coords.filter((_, index) => isBoardFixedCoordRole(coordRoles[index] ?? '')));
   const drawn = geometry.points.filter(({ role }) => role !== 'moving-pivot' && role !== 'output').map(({ boardCoordinate }) => boardCoordinate);
   return { steps: [...new Set(steps)].sort(), drawn: [...new Set(drawn)].sort() };
 };
@@ -58,8 +59,8 @@ for (const [name, make] of Object.entries(PROJECTS)) {
   assert.notDeepEqual(larger.generatedPath, made.generatedPath, `${name}: its line is drawn again`);
   assert.deepEqual(mechanismBuildBlockers(at25, larger), mechanismBuildBlockers(at20, made), `${name}: it can be built as before`);
 
-  // Options has the number after each key: "25" is 2, which is less than the smallest spacing, and then 25.
-  for (const typed of [[25, 20], [5, 25, 5, 20], [50, 12.7, 20]]) {
+  // Somebody who types 50 passes 5 on the way.
+  for (const typed of [[25, 20], [5, 50, 20], [50, 12.7, 20]]) {
     const back = typed.reduce(changeSpacing, at20).mechanisms[0];
     assert.deepEqual([inSpaces(back, 20), back.type], [inSpaces(made, 20), made.type], `${name}: 20 mm again after ${typed.join(', ')}`);
   }
