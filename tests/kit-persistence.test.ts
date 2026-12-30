@@ -22,7 +22,7 @@ import {
     APP_STATE_VERSION,
     KIT_PROJECT_SCHEMA_VERSION,
     KIT_PROJECT_UNAVAILABLE,
-    TWO_LINKS_PROJECT_VERSION,
+    BUILD_FIELDS_PROJECT_VERSION,
     assertProjectRoundTrip,
     assertReadableProjectKit,
     serializeProject,
@@ -168,7 +168,7 @@ for (const [project, oneLength] of [[lesson, APP_STATE_VERSION], [legoProject, K
     const withLinks = (outputLinkLength?: number): ProjectState => ({ ...project, mechanisms: [gearLinkage(outputLinkLength)] });
     const [equal, different] = [withLinks(), withLinks(240)];
     assert.deepEqual([different.mechanisms[0].couplerLength, different.mechanisms[0].outputLinkLength], [160, 240]);
-    for (const [stored, version] of [[equal, oneLength], [different, TWO_LINKS_PROJECT_VERSION]] as const) {
+    for (const [stored, version] of [[equal, oneLength], [different, BUILD_FIELDS_PROJECT_VERSION]] as const) {
         const document = JSON.parse(serializeProject(stored));
         assert.deepEqual([document.schemaVersion, document.project.version, JSON.parse(serializeProjectCompact(stored)).version], [version, version, version]);
         assert.equal(JSON.parse((await encodeVersion(stored)).snapshot).version, version, 'earlier versions and class saves say it too');
@@ -176,12 +176,12 @@ for (const [project, oneLength] of [[lesson, APP_STATE_VERSION], [legoProject, K
         assert(autosaved.status === 'loaded' && autosaved.sourceVersion === 2);
         for (const { mechanisms: [{ outputLinkLength }] } of [readProjectFileCandidate(document), autosaved.project])
             assert.equal(outputLinkLength, stored.mechanisms[0].outputLinkLength);
-        for (const other of [APP_STATE_VERSION, KIT_PROJECT_SCHEMA_VERSION, TWO_LINKS_PROJECT_VERSION].filter(one => one !== version))
+        for (const other of [APP_STATE_VERSION, KIT_PROJECT_SCHEMA_VERSION, BUILD_FIELDS_PROJECT_VERSION].filter(one => one !== version))
             assert.throws(() => readProjectFileCandidate({ ...document, schemaVersion: other }), /version disagrees with its content/);
     }
 }
-assert.equal(NEWEST_PROJECT_VERSION, TWO_LINKS_PROJECT_VERSION, 'a release says it, so that a computer with an earlier one fetches it before it opens such a file');
-assert.throws(() => readProjectFileCandidate({ ...JSON.parse(serializeProjectCompact(lesson)), version: TWO_LINKS_PROJECT_VERSION }), /version disagrees with its content/);
+assert.equal(NEWEST_PROJECT_VERSION, BUILD_FIELDS_PROJECT_VERSION, 'a release says it, so that a computer with an earlier one fetches it before it opens such a file');
+assert.throws(() => readProjectFileCandidate({ ...JSON.parse(serializeProjectCompact(lesson)), version: BUILD_FIELDS_PROJECT_VERSION }), /version disagrees with its content/);
 
 // The version must agree with the content, and a kit must be usable, or the file is refused.
 assert.throws(() => readProjectFileCandidate({ ...clone(kitDocument), schemaVersion: APP_STATE_VERSION }), /version disagrees with its content/);

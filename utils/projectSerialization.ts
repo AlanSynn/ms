@@ -1,16 +1,16 @@
 import type { ProjectState } from "../types";
 import { kitEnvelopeError } from "./kitEnvelope";
 import { KIT_PILOT_ENABLED } from "./kitPilot";
-import { APP_STATE_VERSION, KIT_PROJECT_SCHEMA_VERSION, TWO_LINKS_PROJECT_VERSION } from "./projectFormat";
+import { APP_STATE_VERSION, KIT_PROJECT_SCHEMA_VERSION, BUILD_FIELDS_PROJECT_VERSION } from "./projectFormat";
 import {
   mechanismOutputBindings,
   mechanismWithOutputBindings,
 } from "./mechanismBindings";
 
-export { APP_STATE_VERSION, KIT_PROJECT_SCHEMA_VERSION, TWO_LINKS_PROJECT_VERSION };
+export { APP_STATE_VERSION, KIT_PROJECT_SCHEMA_VERSION, BUILD_FIELDS_PROJECT_VERSION };
 export const PORTABLE_PROJECT_FORMAT = "motionsmith-project" as const;
 
-export type StoredProjectVersion = typeof APP_STATE_VERSION | typeof KIT_PROJECT_SCHEMA_VERSION | typeof TWO_LINKS_PROJECT_VERSION;
+export type StoredProjectVersion = typeof APP_STATE_VERSION | typeof KIT_PROJECT_SCHEMA_VERSION | typeof BUILD_FIELDS_PROJECT_VERSION;
 /** A project as stored in a file, a browser autosave, a version or a class save. */
 export type StoredProjectState = Omit<ProjectState, "version"> & { version: StoredProjectVersion };
 
@@ -139,13 +139,13 @@ const projectBuildKit = (project: unknown): unknown => {
  */
 export const portableSchemaVersion = (project: unknown): StoredProjectVersion => {
   const mechanisms = isRecord(project) && Array.isArray(project.mechanisms) ? project.mechanisms : [];
-  if (mechanisms.some((item) => isRecord(item) && item.type === "gear_linkage" && item.outputLinkLength !== undefined)) return TWO_LINKS_PROJECT_VERSION;
+  if (mechanisms.some((item) => isRecord(item) && item.type === "gear_linkage" && item.outputLinkLength !== undefined)) return BUILD_FIELDS_PROJECT_VERSION;
   return projectBuildKit(project) === undefined ? APP_STATE_VERSION : KIT_PROJECT_SCHEMA_VERSION;
 };
 
 /** Whether a stored project says a version that this app reads. */
 export const isStoredProjectVersion = (version: unknown): version is StoredProjectVersion =>
-  version === APP_STATE_VERSION || version === KIT_PROJECT_SCHEMA_VERSION || version === TWO_LINKS_PROJECT_VERSION;
+  version === APP_STATE_VERSION || version === KIT_PROJECT_SCHEMA_VERSION || version === BUILD_FIELDS_PROJECT_VERSION;
 
 /** A file whose kit this app cannot build with is refused, never opened with the MotionCraft kit in its place. */
 export const KIT_PROJECT_UNAVAILABLE = "This project builds with a kit, which this MotionCraft cannot open. The original project is unchanged.";
