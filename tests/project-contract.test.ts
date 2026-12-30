@@ -2174,6 +2174,23 @@ verticalLabels.forEach((tag, index) => {
   assert.equal(numAttr(tag, 'x'), 8, `vertical label ${label} stays on the side label column`);
   assert.equal(numAttr(tag, 'y'), 15 + index * 20, `vertical label ${label} aligns to its hole row`);
 });
+// The kit's own guide names each hole as the board does, and the gears of its recipes mesh in the holes it names.
+const guideBoardHoles = new Map([...readFileSync(join(process.cwd(), 'fabrication', 'assembly', 'board-15x15.svg'), 'utf8')
+  .matchAll(/<circle\b[^>]*data-board-coord="[^"]*"[^>]*>/g)].map(([tag]) => [attr(tag, 'data-board-coord'), { x: numAttr(tag, 'cx') - 12, y: numAttr(tag, 'cy') - 12 }]));
+assert.deepEqual(
+  guideBoardHoles,
+  new Map([...boardHoleByCoord].map(([hole, tag]) => [hole, { x: numAttr(tag, 'cx') - 15, y: numAttr(tag, 'cy') - 15 }])),
+  'every hole of the kit guide lies where the board has the hole of that name'
+);
+const guideRecipes = (JSON.parse(readFileSync(join(process.cwd(), 'fabrication', 'assembly', 'recipes.json'), 'utf8')) as {
+  recipes: Array<{ key: string; compatibility: Array<string | { first_coord: string; first_part: string; second_coord: string; second_part: string }> }>;
+}).recipes;
+const guideGearMeshes = guideRecipes.flatMap(({ key, compatibility }) => compatibility.flatMap(pair => typeof pair === 'string' ? [] : [{ key, ...pair }]));
+const guideGearRadius = (part: string) => fabricationManifest.parts.gears.find(gear => `gears:${gear.key}` === part)!.pitch_radius_mm;
+guideGearMeshes.forEach(({ key, first_coord, first_part, second_coord, second_part }) => {
+  const [first, second] = [guideBoardHoles.get(first_coord)!, guideBoardHoles.get(second_coord)!];
+  assert.equal(Math.hypot(first.x - second.x, first.y - second.y), guideGearRadius(first_part) + guideGearRadius(second_part), `${key}: the gears at ${first_coord} and ${second_coord} mesh`);
+});
 const generatedFabricationDir = mkdtempSync(join(tmpdir(), 'motionsmith-fabrication-'));
 try {
   execFileSync('python3', [fabricationGeneratorPath, '--output', generatedFabricationDir], { cwd: process.cwd(), stdio: 'pipe' });

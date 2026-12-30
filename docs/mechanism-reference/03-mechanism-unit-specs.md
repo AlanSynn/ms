@@ -59,9 +59,9 @@ Parametric edits are portable only if the changed parts appear in `mechanismPart
 ### Symbols
 
 ```text
-A = fixed input ground pivot  = I5
-B = floating input/coupler joint = G6
-C = floating coupler/output joint = G10
+A = fixed input ground pivot  = E9
+B = floating input/coupler joint = F7
+C = floating coupler/output joint = J7
 D = fixed output ground pivot = I9
 L_g = ground link length AD
 L_i = input crank length AB
@@ -99,32 +99,32 @@ the guide SVG below still show it; the parts are the same, and the app writes it
 The current physical recipe is a crank-rocker-like four-bar with an implicit ground link:
 
 ```text
-A(I5) -- L2/input -- B(G6) -- L4/coupler -- C(G10) -- L2/output -- D(I9)
-D(I9) -- board/ground -- A(I5)
+A(E9) -- L2/input -- B(F7) -- L4/coupler -- C(J7) -- L2/output -- D(I9)
+D(I9) -- board/ground -- A(E9)
 ```
 
 Board coordinate interpretation:
 
 | Point | Coord | Role | Board-pinned? | Stack start |
 |---|---|---|---:|---|
-| `A` | `I5` | `board` | yes | `B@I5` |
-| `B` | `G6` | `link_joint_reference` / `link_end_reference` | no | `J_link@G6` |
-| `C` | `G10` | `link_joint_reference` / `link_end_reference` | no | `J_link@G10` |
+| `A` | `E9` | `board` | yes | `B@E9` |
+| `B` | `F7` | `link_joint_reference` / `link_end_reference` | no | `J_link@F7` |
+| `C` | `J7` | `link_joint_reference` / `link_end_reference` | no | `J_link@J7` |
 | `D` | `I9` | `board` | yes | `B@I9` |
 
 ### Exact assembly steps and stacks
 
 | Step | Action | Coords / roles | Stack |
 |---:|---|---|---|
-| 1 | Set ground pivots | `I5(board)`, `I9(board)` | `B@I5 > F > tabs-behind-board`, repeated at `I9` |
-| 2 | Add input link | `I5(board)`, `G6(link_end_reference)` | `B@I5 > S10 > L2_input > fastener-head` |
-| 3 | Add coupler | `G6(link_joint_reference)`, `G10(link_end_reference)` | `J_link@G6 > F > S10 > L4_coupler > S10 > tabs-loose` |
-| 4 | Add output link | `G10(link_joint_reference)`, `I9(board)` | `B@I9 > S10 > L2_output > fastener-head` |
-| 5 | Join output to coupler | `G10(link_joint_reference)` | `J_link@G10 > F > S10 > L4_coupler > S10 > tabs-loose` |
+| 1 | Set ground pivots | `E9(board)`, `I9(board)` | `B@E9 > F > tabs-behind-board`, repeated at `I9` |
+| 2 | Add input link | `E9(board)`, `F7(link_end_reference)` | `B@E9 > S10 > L2_input > fastener-head` |
+| 3 | Add coupler | `F7(link_joint_reference)`, `J7(link_end_reference)` | `J_link@F7 > F > S10 > L4_coupler > S10 > tabs-loose` |
+| 4 | Add output link | `J7(link_joint_reference)`, `I9(board)` | `B@I9 > S10 > L2_output > fastener-head` |
+| 5 | Join output to coupler | `J7(link_joint_reference)` | `J_link@J7 > F > S10 > L4_coupler > S10 > tabs-loose` |
 
 ### Four-bar rules to preserve in another app
 
-1. `G6` and `G10` are moving joint references; never draw/emit them as board pins.
+1. `F7` and `J7` are moving joint references; never draw/emit them as board pins.
 2. Board only supplies the ground link `A-D` and the two fixed pivots `A`, `D`.
 3. `S10` separates moving layers. Board-fixed single-link pivots `A` and `D` render as `fastener-end > S10 board-side spacer > linkage > fastener-head`; do not add a second outboard/top spacer there. Floating shared joints `B` and `C` keep the spacer between the two moving link layers. So input and output link lie side by side on the board, and the coupler lies on top of both. A pin at `E` goes through the coupler and the part, and nothing else.
 4. The displayed valid input-angle range may be less than 360°. If the loop solver has no valid closure for an input angle, do not fake a complete revolution; display only the valid angle interval(s). An angle at which the input link touches the output link is not valid either, because both lie on the board (`utils/fabricationReadiness.ts`).
@@ -180,15 +180,15 @@ gear_ratio = T_b / T_a
 
 | Step | Coords / roles | Stack |
 |---:|---|---|
-| 1 | `H6(board)` | `B@H6 > F > tabs-behind-board` |
-| 2 | `H6(board)` | `B@H6 > S10 > G3_drive > fastener-head` |
-| 3 | `H9(board)` | `B@H9 > S10 > G3_driven > fastener-head` |
-| 4 | `H6(board)`, `H9(board)` | mesh check: drive and output counter-rotate with teeth engaged |
+| 1 | `F8(board)` | `B@F8 > F > tabs-behind-board` |
+| 2 | `F8(board)` | `B@F8 > S10 > G3_drive > fastener-head` |
+| 3 | `I8(board)` | `B@I8 > S10 > G3_driven > fastener-head` |
+| 4 | `F8(board)`, `I8(board)` | mesh check: drive and output counter-rotate with teeth engaged |
 
 Compatibility record:
 
 ```text
-H6 ↔ H9 = 3 board cells = 60.0 mm
+F8 ↔ I8 = 3 board cells = 60.0 mm
 G3 + G3 pitch chain = 30.0 + 30.0 = 60.0 mm
 error = 0.0 mm
 tolerance = 3.6 mm for each adjacent meshing pair
@@ -196,7 +196,7 @@ tolerance = 3.6 mm for each adjacent meshing pair
 
 Rules:
 
-1. The two-gear crank places drive and output G3 gears on fixed board axles `H6` and `H9` in direct mesh; no idler is required.
+1. The two-gear crank places drive and output G3 gears on fixed board axles `F8` and `I8` in direct mesh; no idler is required.
 2. Drive, idler, and driven gears in an external gear train are coplanar on fixed board axles when the pitch chain is complete. Lower z is the board side: each gear axle renders `board > S10 board-side spacer > gear > fastener-head`. `S10` spacers are local washers on each axle; they must not push meshing gear plates onto different z planes.
 3. Each visible axle/fastener stack must pass through the gear centre and the adjacent board-side `S10` spacer; no gear may float beside or away from its centre shaft.
 4. Adjacent gears should touch lightly; physical tolerance is loose educational tolerance, not precision gearbox backlash.
@@ -219,8 +219,8 @@ Rules:
 ### Symbols
 
 ```text
-A = drive gear fixed board axle = I6
-D = output gear fixed board axle = I12
+A = drive gear fixed board axle = F9
+D = output gear fixed board axle = L9
 B = off-centre crank pin on drive gear G_a
 C = off-centre crank pin on output gear G_b
 R = shared moving linkage/output connector reference
@@ -253,17 +253,17 @@ L = linkage_arm_length = |B-R| = |C-R|
 
 | Step | Coords / roles | Stack |
 |---:|---|---|
-| 1 | `I6(board)` | `B@I6 > F > tabs-behind-board` |
-| 2 | `I6(board)` | `B@I6 > S10 > G3_drive > fastener-head` |
-| 3 | `I12(board)` | `B@I12 > S10 > G3_output > fastener-head` |
-| 4 | `I6(gear_handle_reference)`, `I9(link_end_reference)` | `H_gear@I6 > gear-hole > S10 > L4_drive > S10 > tabs-loose` |
-| 5 | `I12(gear_handle_reference)`, `I9(link_end_reference)` | `H_gear@I12 > gear-hole > S10 > S10 > L4_output > S10 > tabs-loose` |
+| 1 | `F9(board)` | `B@F9 > F > tabs-behind-board` |
+| 2 | `F9(board)` | `B@F9 > S10 > G3_drive > fastener-head` |
+| 3 | `L9(board)` | `B@L9 > S10 > G3_output > fastener-head` |
+| 4 | `F9(gear_handle_reference)`, `I9(link_end_reference)` | `H_gear@F9 > gear-hole > S10 > L4_drive > S10 > tabs-loose` |
+| 5 | `L9(gear_handle_reference)`, `I9(link_end_reference)` | `H_gear@L9 > gear-hole > S10 > S10 > L4_output > S10 > tabs-loose` |
 | 6 | `I9(link_end_reference)` | `E_link@I9 > L4_drive > S10 > L4_output > F > tabs-loose` |
 
 Compatibility:
 
 ```text
-I6 ↔ I12 = 6 board cells = 120.0 mm
+F9 ↔ L9 = 6 board cells = 120.0 mm
 G3 + optional G3 idler + G3 pitch chain = 120.0 mm
 B-R = C-R = selected fabricated linkage length
 ```
@@ -327,7 +327,7 @@ Forbidden for this recipe:
 ### Symbols
 
 ```text
-C = cam centre / axle peg at J7
+C = cam centre / axle peg at G10
 G = vertical guide cartridge mounted above the cam
 F = gravity follower module constrained to vertical translation
 r(θ) = sampled cam disk radius at input angle θ
@@ -352,7 +352,7 @@ gravity = downward preload
 | `camProfileSamples` | smooth one-lobe lift profile | sampled disk outline; no sharp drop |
 | `follower_length` | module travel range, not a loose link | fixed by guide cartridge and preassembled follower module |
 | `input_angle` | `30°` | angle only |
-| board location | cam axle near `J7`, guide near `J11/J9` | 15×15 pegboard holes |
+| board location | cam axle near `G10`, guide near `K10/I10` | 15×15 pegboard holes |
 
 ### Physical recipe parts
 
@@ -371,11 +371,11 @@ gravity = downward preload
 
 | Step | Coords / roles | Stack |
 |---:|---|---|
-| 1 | `J7(board)` | `pegboard@J7 > crank handle behind board > axle peg > paper washer` |
-| 2 | `J7(board)` | `paper washer > cam spacer > swappable cam disk > paper washer > cam lock disk` |
-| 3 | `J11(board)`, `J9(board)` | `U-channel guide cartridge plugged into pegboard` |
-| 4 | `J9(guide_reference)`, `J7(board)` | `preassembled gravity follower module inside guide; rounded head rests on cam disk` |
-| 5 | `J7(board)`, `J9(guide_reference)` | `turn crank; cam edge lifts follower; follower returns by gravity` |
+| 1 | `G10(board)` | `pegboard@G10 > crank handle behind board > axle peg > paper washer` |
+| 2 | `G10(board)` | `paper washer > cam spacer > swappable cam disk > paper washer > cam lock disk` |
+| 3 | `K10(board)`, `I10(board)` | `U-channel guide cartridge plugged into pegboard` |
+| 4 | `I10(guide_reference)`, `G10(board)` | `preassembled gravity follower module inside guide; rounded head rests on cam disk` |
+| 5 | `G10(board)`, `I10(guide_reference)` | `turn crank; cam edge lifts follower; follower returns by gravity` |
 
 Rules:
 
@@ -411,7 +411,7 @@ P = planet gear = G3 / g24 / 24 teeth
 R = fixed ring gear = R56 / ring-g8-g24
 C = carrier link = L2
 O = sun/ring centre = H8
-P_c = planet axle on carrier near H10
+P_c = planet axle on carrier near J8
 r_s = 10 mm
 r_p = 30 mm
 r_ring_pitch = r_s + 2r_p = 70 mm
@@ -454,16 +454,16 @@ For every assembled preview and simulation:
 | Step | Coords / roles | Stack |
 |---:|---|---|
 | 1 | `H8(board)` | `B@H8 > F > tabs-behind-board` |
-| 2 | `D8(board)`, `H4(board)`, `H12(board)`, `L8(board)` | `B@D8 > F > S10 > R56_fixed > tabs-behind-board`, repeated |
+| 2 | `H4(board)`, `D8(board)`, `L8(board)`, `H12(board)` | `B@H4 > F > S10 > R56_fixed > tabs-behind-board`, repeated |
 | 3 | `H8(board)` | `B@H8 > F > S10 > G1_sun > S10 > tabs-loose` |
-| 4 | `H8(board)`, `H10(carrier_reference)` | `B@H8 > F > S10 > L2_carrier > S10 > tabs-loose` |
-| 5 | `H10(carrier_reference)` | `H_carrier@H10 > F > S10 > G3_planet > S10 > tabs-loose` |
-| 6 | `H8(board)`, `H10(carrier_reference)` | planet carrier stack for motion check |
+| 4 | `H8(board)`, `J8(carrier_reference)` | `B@H8 > F > S10 > L2_carrier > S10 > tabs-loose` |
+| 5 | `J8(carrier_reference)` | `H_carrier@J8 > F > S10 > G3_planet > S10 > tabs-loose` |
+| 6 | `H8(board)`, `J8(carrier_reference)` | planet carrier stack for motion check |
 
 Compatibility:
 
 ```text
-H8 ↔ H10 = 2 board cells = 40.0 mm
+H8 ↔ J8 = 2 board cells = 40.0 mm
 G1 + G3 required external centre distance = 10 + 30 = 40.0 mm
 ring internal pitch radius = 10 + 2 × 30 = 70.0 mm
 ```
@@ -473,7 +473,7 @@ Rules:
 1. Ring is fixed to board at four mount holes.
 2. Sun axle is board-fixed; sun gear rotates freely.
 3. Carrier rotates around sun axle.
-4. Planet axle is on the carrier, not the board. `H10` is a moving reference.
+4. Planet axle is on the carrier, not the board. `J8` is a moving reference.
 5. Planet gear must mesh with both sun and internal ring. Do not use arbitrary gear sizes unless a matching ring gear exists.
 6. Current physical package includes only `ring-g8-g24`.
 
@@ -493,9 +493,9 @@ Rules:
 ### Symbols
 
 ```text
-A = fixed crank axle = I5
-B = crank/rod moving joint = G6
-C = slider block / rod end = G12
+A = fixed crank axle = E9
+B = crank/rod moving joint = F7
+C = slider block / rod end = L7
 L_c = crank length = |AB|
 L_r = rod length = |BC|
 x = slider displacement along guide
@@ -525,18 +525,18 @@ x = slider displacement along guide
 
 | Step | Coords / roles | Stack |
 |---:|---|---|
-| 1 | `I5(board)` | `B@I5 > F > tabs-behind-board` |
-| 2 | `I5(board)`, `G6(link_end_reference)` | `B@I5 > S10 > L2_crank > fastener-head` |
-| 3 | `G6(link_joint_reference)`, `G12(slider_reference)` | `J_link@G6 > F > S10 > L6_rod > S10 > tabs-loose` |
-| 4 | `G11(board)`, `G12(board)`, `G13(board)` | `B@G11 > F > S10 > bracket3_fixed_guide > tabs-behind-board`, repeated |
-| 5 | `G12(slider_reference)` | `E_link@G12 > F > S10 > bracket2_slider > S10 > tabs-loose` |
-| 6 | `I5(board)`, `G12(slider_reference)` | slider stack for motion check |
+| 1 | `E9(board)` | `B@E9 > F > tabs-behind-board` |
+| 2 | `E9(board)`, `F7(link_end_reference)` | `B@E9 > S10 > L2_crank > fastener-head` |
+| 3 | `F7(link_joint_reference)`, `L7(slider_reference)` | `J_link@F7 > F > S10 > L6_rod > S10 > tabs-loose` |
+| 4 | `K7(board)`, `L7(board)`, `M7(board)` | `B@K7 > F > S10 > bracket3_fixed_guide > tabs-behind-board`, repeated |
+| 5 | `L7(slider_reference)` | `E_link@L7 > F > S10 > bracket2_slider > S10 > tabs-loose` |
+| 6 | `E9(board)`, `L7(slider_reference)` | slider stack for motion check |
 
 Rules:
 
-1. `G6` is a moving crank/rod joint, not board-pinned.
-2. `G12` is the slider block reference when used as `slider_reference`, not a board pin.
-3. The guide bracket at `G11/G12/G13` is fixed; the slider block is moving.
+1. `F7` is a moving crank/rod joint, not board-pinned.
+2. `L7` is the slider block reference when used as `slider_reference`, not a board pin.
+3. The guide bracket at `K7/L7/M7` is fixed; the slider block is moving.
 4. Rod length should exceed crank length enough to avoid singular/over-centre binding in the intended range.
 
 ## 3.8 Computational/content-only linkages

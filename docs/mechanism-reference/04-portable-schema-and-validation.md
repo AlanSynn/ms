@@ -40,9 +40,9 @@ This file gives an app-neutral schema for porting mechanism units and assembly g
     "scale": 1.0
   },
   "key_points": {
-    "A": {"coord": "I5", "coord_role": "board", "label": "input ground pivot"},
-    "B": {"coord": "G6", "coord_role": "link_joint_reference", "label": "input/coupler joint"},
-    "C": {"coord": "G10", "coord_role": "link_joint_reference", "label": "coupler/output joint"},
+    "A": {"coord": "E9", "coord_role": "board", "label": "input ground pivot"},
+    "B": {"coord": "F7", "coord_role": "link_joint_reference", "label": "input/coupler joint"},
+    "C": {"coord": "J7", "coord_role": "link_joint_reference", "label": "coupler/output joint"},
     "D": {"coord": "I9", "coord_role": "board", "label": "output ground pivot"}
   },
   "motion": {
@@ -59,9 +59,9 @@ This file gives an app-neutral schema for porting mechanism units and assembly g
 
 ```json
 {
-  "coord": "I5",
-  "row": "I",
-  "column": 5,
+  "coord": "E9",
+  "column": "E",
+  "row": 9,
   "origin": "center",
   "x_cell": -3,
   "y_cell": 1,
@@ -73,11 +73,11 @@ This file gives an app-neutral schema for porting mechanism units and assembly g
 
 Validation:
 
-- `row ∈ A..O`.
-- `column ∈ 1..15`.
-- `coord == row + column`.
-- If origin is `center`: `x_cell = column - 8`, `y_cell = row_index - 7`.
-- If origin is `top-left`: `x_cell = column - 1`, `y_cell = row_index`.
+- `column ∈ A..O`.
+- `row ∈ 1..15`.
+- `coord == column + row`.
+- If origin is `center`: `x_cell = column_index - 7`, `y_cell = row - 8`.
+- If origin is `top-left`: `x_cell = column_index`, `y_cell = row - 1`.
 
 ## 4.3 Part object schema
 
@@ -137,15 +137,15 @@ for layer in stack:
   "n": 2,
   "action": "add-linkage",
   "title": "Add input link",
-  "instruction": "Place L2 from I5 toward G6 with spacers.",
-  "coords": ["I5", "G6"],
+  "instruction": "Place L2 from E9 toward F7 with spacers.",
+  "coords": ["E9", "F7"],
   "coord_roles": ["board", "link_end_reference"],
   "parts": [
     {"part": "spacers:s10", "count": 8},
     {"part": "linkages:linkage-2-cell", "count": 1}
   ],
   "stack": [
-    {"order": 1, "role": "board", "label": "Board hole I5"},
+    {"order": 1, "role": "board", "label": "Board hole E9"},
     {"order": 2, "role": "paper-fastener", "label": "Paper fastener"},
     {"order": 3, "role": "spacer", "label": "S10 spacer", "part": "spacers:s10"},
     {"order": 4, "role": "moving-part", "label": "L2 linkage", "part": "linkages:linkage-2-cell"},
@@ -161,7 +161,7 @@ for layer in stack:
   "visual_state": {
     "active_parts": ["spacers:s10", "linkages:linkage-2-cell"],
     "ghost_parts": [],
-    "highlight_coords": ["I5", "G6"]
+    "highlight_coords": ["E9", "F7"]
   }
 }
 ```

@@ -59,17 +59,17 @@
   <rect x="151" y="184" width="103" height="9" class="layout-box" style="fill:none;stroke:none" data-layout-box="6,stack,151,184,103,9" data-step="6" data-zone="stack"/>
   <rect x="151" y="194" width="103" height="8" class="layout-box" style="fill:none;stroke:none" data-layout-box="6,check,151,194,103,8" data-step="6" data-zone="check"/>
   <g id="layer-board-grid">
-  <circle cx="106" cy="64" r="1.15" class="drill board-hole active-board-hole" data-step="1" data-board-coord="I5"/>
-  <circle cx="238" cy="64" r="1.15" class="drill board-hole active-board-hole" data-step="2" data-board-coord="I5"/>
-  <circle cx="243" cy="64" r="1.15" class="drill board-hole reference-coordinate" data-step="2" data-board-coord="G6"/>
-  <circle cx="106" cy="122" r="1.15" class="drill board-hole reference-coordinate" data-step="3" data-board-coord="G6"/>
-  <circle cx="111" cy="122" r="1.15" class="drill board-hole reference-coordinate" data-step="3" data-board-coord="G12"/>
-  <circle cx="238" cy="122" r="1.15" class="drill board-hole active-board-hole" data-step="4" data-board-coord="G11"/>
-  <circle cx="243" cy="122" r="1.15" class="drill board-hole active-board-hole" data-step="4" data-board-coord="G12"/>
-  <circle cx="248" cy="122" r="1.15" class="drill board-hole active-board-hole" data-step="4" data-board-coord="G13"/>
-  <circle cx="106" cy="180" r="1.15" class="drill board-hole reference-coordinate" data-step="5" data-board-coord="G12"/>
-  <circle cx="238" cy="180" r="1.15" class="drill board-hole active-board-hole" data-step="6" data-board-coord="I5"/>
-  <circle cx="243" cy="180" r="1.15" class="drill board-hole reference-coordinate" data-step="6" data-board-coord="G12"/>
+  <circle cx="106" cy="64" r="1.15" class="drill board-hole active-board-hole" data-step="1" data-board-coord="E9"/>
+  <circle cx="238" cy="64" r="1.15" class="drill board-hole active-board-hole" data-step="2" data-board-coord="E9"/>
+  <circle cx="243" cy="64" r="1.15" class="drill board-hole reference-coordinate" data-step="2" data-board-coord="F7"/>
+  <circle cx="106" cy="122" r="1.15" class="drill board-hole reference-coordinate" data-step="3" data-board-coord="F7"/>
+  <circle cx="111" cy="122" r="1.15" class="drill board-hole reference-coordinate" data-step="3" data-board-coord="L7"/>
+  <circle cx="238" cy="122" r="1.15" class="drill board-hole active-board-hole" data-step="4" data-board-coord="K7"/>
+  <circle cx="243" cy="122" r="1.15" class="drill board-hole active-board-hole" data-step="4" data-board-coord="L7"/>
+  <circle cx="248" cy="122" r="1.15" class="drill board-hole active-board-hole" data-step="4" data-board-coord="M7"/>
+  <circle cx="106" cy="180" r="1.15" class="drill board-hole reference-coordinate" data-step="5" data-board-coord="L7"/>
+  <circle cx="238" cy="180" r="1.15" class="drill board-hole active-board-hole" data-step="6" data-board-coord="E9"/>
+  <circle cx="243" cy="180" r="1.15" class="drill board-hole reference-coordinate" data-step="6" data-board-coord="L7"/>
   </g>
   <g id="layer-previous-step-ghost">
   </g>
@@ -96,17 +96,17 @@
   <text x="189" y="179" class="tiny" text-anchor="middle">L6</text>
   </g>
   <g id="layer-new-part-highlight">
-  <circle cx="106" cy="64" r="1.8" class="score new-part-highlight" data-step="1" data-board-coord="I5" data-app-mechanism="slider_crank"/>
-  <circle cx="238" cy="64" r="1.8" class="score new-part-highlight" data-step="2" data-board-coord="I5" data-app-mechanism="slider_crank"/>
-  <circle cx="243" cy="64" r="1.8" class="score reference-marker" data-step="2" data-reference-coord="G6" data-app-mechanism="slider_crank"/>
-  <circle cx="106" cy="122" r="1.8" class="score reference-marker" data-step="3" data-reference-coord="G6" data-app-mechanism="slider_crank"/>
-  <circle cx="111" cy="122" r="1.8" class="score reference-marker" data-step="3" data-reference-coord="G12" data-app-mechanism="slider_crank"/>
-  <circle cx="238" cy="122" r="1.8" class="score new-part-highlight" data-step="4" data-board-coord="G11" data-app-mechanism="slider_crank"/>
-  <circle cx="243" cy="122" r="1.8" class="score new-part-highlight" data-step="4" data-board-coord="G12" data-app-mechanism="slider_crank"/>
-  <circle cx="248" cy="122" r="1.8" class="score new-part-highlight" data-step="4" data-board-coord="G13" data-app-mechanism="slider_crank"/>
-  <circle cx="106" cy="180" r="1.8" class="score reference-marker" data-step="5" data-reference-coord="G12" data-app-mechanism="slider_crank"/>
-  <circle cx="238" cy="180" r="1.8" class="score new-part-highlight" data-step="6" data-board-coord="I5" data-app-mechanism="slider_crank"/>
-  <circle cx="243" cy="180" r="1.8" class="score reference-marker" data-step="6" data-reference-coord="G12" data-app-mechanism="slider_crank"/>
+  <circle cx="106" cy="64" r="1.8" class="score new-part-highlight" data-step="1" data-board-coord="E9" data-app-mechanism="slider_crank"/>
+  <circle cx="238" cy="64" r="1.8" class="score new-part-highlight" data-step="2" data-board-coord="E9" data-app-mechanism="slider_crank"/>
+  <circle cx="243" cy="64" r="1.8" class="score reference-marker" data-step="2" data-reference-coord="F7" data-app-mechanism="slider_crank"/>
+  <circle cx="106" cy="122" r="1.8" class="score reference-marker" data-step="3" data-reference-coord="F7" data-app-mechanism="slider_crank"/>
+  <circle cx="111" cy="122" r="1.8" class="score reference-marker" data-step="3" data-reference-coord="L7" data-app-mechanism="slider_crank"/>
+  <circle cx="238" cy="122" r="1.8" class="score new-part-highlight" data-step="4" data-board-coord="K7" data-app-mechanism="slider_crank"/>
+  <circle cx="243" cy="122" r="1.8" class="score new-part-highlight" data-step="4" data-board-coord="L7" data-app-mechanism="slider_crank"/>
+  <circle cx="248" cy="122" r="1.8" class="score new-part-highlight" data-step="4" data-board-coord="M7" data-app-mechanism="slider_crank"/>
+  <circle cx="106" cy="180" r="1.8" class="score reference-marker" data-step="5" data-reference-coord="L7" data-app-mechanism="slider_crank"/>
+  <circle cx="238" cy="180" r="1.8" class="score new-part-highlight" data-step="6" data-board-coord="E9" data-app-mechanism="slider_crank"/>
+  <circle cx="243" cy="180" r="1.8" class="score reference-marker" data-step="6" data-reference-coord="L7" data-app-mechanism="slider_crank"/>
   </g>
   <g id="layer-fasteners">
   <rect x="21" y="58" width="34" height="7.5" class="score part-card" style="fill:#f97316;fill-opacity:0.18;stroke:#f97316;stroke-width:0.5" data-step="1" data-part-key="hardware:paper-fastener" data-part-index="1"/>
@@ -131,23 +131,23 @@
   <text x="162" y="165.6" class="part-card-label" text-anchor="start">Turn crank and check slide</text>
   </g>
   <g id="layer-labels">
-  <text x="72" y="57" class="tiny" text-anchor="start">Board holes: I5</text>
-  <text x="204" y="57" class="tiny" text-anchor="start">Board/ref: I5, G6</text>
-  <text x="72" y="115" class="tiny" text-anchor="start">Link-joint ref: G6, G12</text>
-  <text x="204" y="115" class="tiny" text-anchor="start">Board holes: G11, G12, G13</text>
-  <text x="72" y="173" class="tiny" text-anchor="start">Slider ref: G12</text>
-  <text x="204" y="173" class="tiny" text-anchor="start">Board/ref: I5, G12</text>
+  <text x="72" y="57" class="tiny" text-anchor="start">Board holes: E9</text>
+  <text x="204" y="57" class="tiny" text-anchor="start">Board/ref: E9, F7</text>
+  <text x="72" y="115" class="tiny" text-anchor="start">Link-joint ref: F7, L7</text>
+  <text x="204" y="115" class="tiny" text-anchor="start">Board holes: K7, L7, M7</text>
+  <text x="72" y="173" class="tiny" text-anchor="start">Slider ref: L7</text>
+  <text x="204" y="173" class="tiny" text-anchor="start">Board/ref: E9, L7</text>
   </g>
   <g id="layer-stack-diagram">
   <rect x="21" y="69" width="9" height="4.6" class="score stack-layer" data-step="1" data-stack-layer="1" data-stack-role="board" data-part-key=""/>
-  <text x="33" y="73" class="tiny" text-anchor="start">Board hole I5</text>
+  <text x="33" y="73" class="tiny" text-anchor="start">Board hole E9</text>
   <rect x="153" y="69" width="9" height="4.6" class="score stack-layer" data-step="2" data-stack-layer="1" data-stack-role="board" data-part-key=""/>
-  <text x="165" y="73" class="tiny" text-anchor="start">Board hole I5</text>
+  <text x="165" y="73" class="tiny" text-anchor="start">Board hole E9</text>
   <rect x="21" y="127" width="9" height="4.6" class="score stack-layer" data-step="3" data-stack-layer="1" data-stack-role="link-joint-hole" data-part-key=""/>
-  <text x="33" y="131" class="tiny" text-anchor="start">Moving joint near G6</text>
+  <text x="33" y="131" class="tiny" text-anchor="start">Moving joint near F7</text>
   <rect x="153" y="127" width="9" height="4.6" class="score stack-layer" data-step="4" data-stack-layer="1" data-stack-role="board" data-part-key=""/>
-  <text x="165" y="131" class="tiny" text-anchor="start">Board hole G11</text>
-  <text x="165" y="145" class="tiny" text-anchor="start">Repeat this stack at G11, G12, G13</text>
+  <text x="165" y="131" class="tiny" text-anchor="start">Board hole K7</text>
+  <text x="165" y="145" class="tiny" text-anchor="start">Repeat this stack at K7, L7, M7</text>
   <rect x="21" y="185" width="9" height="4.6" class="score stack-layer" data-step="5" data-stack-layer="1" data-stack-role="link-end-hole" data-part-key=""/>
   <text x="33" y="189" class="tiny" text-anchor="start">Link end hole</text>
   <rect x="153" y="185" width="9" height="4.6" class="score stack-layer" data-step="6" data-stack-layer="1" data-stack-role="link-end-hole" data-part-key=""/>

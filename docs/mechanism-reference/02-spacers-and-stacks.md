@@ -9,7 +9,7 @@ A stack has two independent meanings:
 1. **Physical layer order**: what sits above what along the fastener axis.
 2. **Coordinate role**: whether the fastener goes through the board or only through moving parts.
 
-A coordinate label such as `G10` is only a location hint. It does not imply board pinning unless the role is `board`.
+A coordinate label such as `J7` is only a location hint. It does not imply board pinning unless the role is `board`.
 
 ## 2.2 Layer roles
 
@@ -65,7 +65,7 @@ Layer order:
 
 Use cases:
 
-- four-bar ground pivot setup at `I5`, `I9`,
+- four-bar ground pivot setup at `E9`, `I9`,
 - gear axle pre-placement,
 - cam axle pre-placement,
 - slider crank axle.
@@ -119,8 +119,8 @@ If a fixed part uses multiple board holes, repeat this stack at every fixed boar
 
 Use cases:
 
-- planetary ring gear at `D8`, `H4`, `H12`, `L8`,
-- slider guide bracket at `G11`, `G12`, `G13`.
+- planetary ring gear at `H4`, `D8`, `L8`, `H12`,
+- slider guide bracket at `K7`, `L7`, `M7`.
 
 ### D. Moving linkage-to-linkage joint
 
@@ -143,9 +143,9 @@ Layer order:
 
 Use cases:
 
-- four-bar coupler at `G6`,
-- four-bar coupler/output floating joint at `G10`,
-- slider-crank crank/rod joint at `G6`.
+- four-bar coupler at `F7`,
+- four-bar coupler/output floating joint at `J7`,
+- slider-crank crank/rod joint at `F7`.
 
 ### E. Moving link-end connector
 
@@ -158,7 +158,7 @@ E_link@coord > F > S10 > moving-part > S10 > tabs-loose
 Use cases:
 
 - gear-linkage shared R fastener at moving `I9`,
-- slider block bracket at `G12`.
+- slider block bracket at `L7`.
 
 ### F. Off-centre gear handle / crank pin
 
@@ -170,7 +170,7 @@ H_gear@coord > gear plate hole > S10 > moving-link > S10 > tabs-loose
 
 Use cases:
 
-- gear-linkage L4 attached to output G3 handle hole near `I12`.
+- gear-linkage L4 attached to output G3 handle hole near `L9`.
 
 Rules:
 
@@ -190,35 +190,35 @@ H_carrier@coord > F > S10 > moving-part > S10 > tabs-loose
 
 Use cases:
 
-- planetary G3 planet gear near `H10`, fastened through the L2 carrier free hole.
+- planetary G3 planet gear near `J8`, fastened through the L2 carrier free hole.
 
 Rules:
 
 - The planet axle travels with the carrier.
 - Do not pin the planet axle to the board.
-- If a renderer displays `H10`, draw it as a moving-reference handle, not as a board peg.
+- If a renderer displays `J8`, draw it as a moving-reference handle, not as a board peg.
 
 ## 2.5 Four-bar-specific spacer and stack rules
 
 Four-bar has two fixed board pivots and two floating joints.
 
 ```text
-Fixed board pivots: I5, I9
-Floating joints:    G6, G10
+Fixed board pivots: E9, I9
+Floating joints:    F7, J7
 Links:              input L2, coupler L4, output L2
-Ground link:        implicit board span I5 ↔ I9
+Ground link:        implicit board span E9 ↔ I9
 ```
 
 Physical stack contract:
 
 | Joint | Role | Stack | Board-pinned? |
 |---|---|---|---:|
-| `A = I5` | input ground pivot | `B@I5 > S10 > L2_input > fastener-head` | yes |
-| `B = G6` | input/coupler joint | `J_link@G6 > F > S10 > L4_coupler > S10 > tabs-loose` | no |
-| `C = G10` | coupler/output joint | `J_link@G10 > F > S10 > L4_coupler or L2_output > S10 > tabs-loose` | no |
+| `A = E9` | input ground pivot | `B@E9 > S10 > L2_input > fastener-head` | yes |
+| `B = F7` | input/coupler joint | `J_link@F7 > F > S10 > L4_coupler > S10 > tabs-loose` | no |
+| `C = J7` | coupler/output joint | `J_link@J7 > F > S10 > L4_coupler or L2_output > S10 > tabs-loose` | no |
 | `D = I9` | output ground pivot | `B@I9 > S10 > L2_output > fastener-head` | yes |
 
-Do not create a board hole fastener at `G6` or `G10`. Those are moving joint references. Pinning them to the board locks or visually misrepresents the mechanism.
+Do not create a board hole fastener at `F7` or `J7`. Those are moving joint references. Pinning them to the board locks or visually misrepresents the mechanism.
 
 ## 2.6 Validation rules for stack correctness
 
