@@ -118,8 +118,6 @@ const across = async (page: Page, things: readonly Locator[], steps: number) => 
   const slider = page.getByLabel('Foundry phase');
   const end = Number(await slider.getAttribute('max'));
   const seen: Place[][] = [];
-  // At its right end the slider goes back to the left, and the motion stays where it is. So it starts from the middle here.
-  await slider.fill(String(end / 2));
   for (let step = 0; step < steps; step++) {
     await slider.fill(String(end * step / steps));
     await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
@@ -246,6 +244,75 @@ testWithoutCards('"Which link makes the biggest wave?" goes as its pages say', a
   // Stuck?
   await press('Reset', button('Reset', foundry(page)));
   await expect.poll(chosen).toEqual(expect.arrayContaining(['3-hole', '9-hole', '5-hole']));
+  await again();
+  expect([...left], 'every name on the pages was seen in the app').toEqual([]);
+});
+
+testWithoutCards('"One more gear, another motion" goes as its pages say', async ({ page }) => {
+  test.setTimeout(180_000);
+  await rememberEarlierVisit(page);
+  const steps = await follow(page, 'idler');
+  const { left, press, see, button, stage } = steps;
+  const again = await openAt(page, steps, 'idler', 'Spin gears');
+  await stage('Foundry');
+  await press('Gear linkage', page.getByTestId('stage-left-pane').getByRole('button').filter({ hasText: 'Gear linkage' }));
+  await see('M', page.getByTestId('foundry-param-handle-group-M'));
+  const canvas = page.getByTestId('foundry-camera-rig');
+  const setUp = async () => {
+    await press('Front', button('Front', foundry(page)));
+    await press('User path', button('User path', foundry(page)));
+    await press('Mech path', button('Mech path', foundry(page)));
+    await press('Fit', button('Fit', foundry(page)));
+    await expect(button('User path', foundry(page))).toHaveAttribute('aria-pressed', 'false');
+    await expect(canvas).toHaveAttribute('data-path-preview', 'shown');
+  };
+  await setUp();
+  await press('Play', button('Play', foundry(page)));
+  await button('Pause', foundry(page)).click();
+  const gears = () => sizes(page).locator('label', { hasText: / gear/ }).count();
+  const add = sizes(page).getByRole('button', { name: 'Add idler gear' });
+  const remove = sizes(page).getByRole('button', { name: 'Remove idler gear' });
+  /** How high the point goes for its way from side to side: 1 for a circle. */
+  const shape = async () => {
+    await button('Fit', foundry(page)).click();
+    await page.waitForTimeout(400);
+    const places = (await across(page, [page.getByTestId('foundry-playhead')], 36)).map(([place]) => place);
+    const far = (values: number[]) => Math.max(...values) - Math.min(...values);
+    return far(places.map(({ y }) => y)) / far(places.map(({ x }) => x));
+  };
+  const status = page.getByTestId('foundry-feasibility-status');
+  const answer = async (count: number, line: 'flat' | 'round') => {
+    expect(await gears()).toBe(count);
+    await expect(status).toContainText('Valid');
+    const high = await shape();
+    if (line === 'round') expect(high, `${count} gears draw a circle`).toBeCloseTo(1, 1);
+    else expect(high, `${count} gears draw a flat line`).toBeLessThan(.4);
+  };
+  await answer(4, 'flat');
+  await press('+ idler', add);
+  await answer(5, 'round');
+  await add.click();
+  await answer(6, 'flat');
+  // Stuck?
+  await press('Reset', button('Reset', foundry(page)));
+  await expect.poll(gears).toBe(4);
+  await setUp();
+  await press('− idler', remove);
+  await answer(3, 'round');
+  // The yellow question card
+  const card = page.getByTestId('question-card');
+  await expect(card).toContainText('What does one more idler gear do to the line that the links draw?');
+  await press('Next question', button('Next question', card));
+  await expect(card).toContainText('What do longer links do to the motion');
+  await add.click();
+  for (const name of ['Drive link', 'Output link']) await size(page, name).selectOption({ label: '7-hole' });
+  await see('7-hole', size(page, 'Drive link'));
+  await answer(4, 'flat');
+  // Done early?
+  await press('Use this mechanism', button('Use this mechanism'));
+  await expect(page.locator('.editor-stage-frame[data-stage="design"]')).toBeVisible();
+  await expect(page.getByLabel('Mechanism target')).toHaveValue(/hand/i);
+  await playBelow(page);
   await again();
   expect([...left], 'every name on the pages was seen in the app').toEqual([]);
 });

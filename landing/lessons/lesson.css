@@ -124,6 +124,7 @@ html:not([data-cards]) .with-card, html[data-cards] .without-card { display: non
   .paper { padding: 1.25rem 1rem; }
   .paper-head, .picture, .foot, .school { flex-direction: column; }
   .picture img { width: 100%; }
+  .figures { flex-wrap: wrap; }
   .letters { margin-left: 0; }
   .gears { height: auto; }
 }

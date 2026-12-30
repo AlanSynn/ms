@@ -15,10 +15,10 @@ import { LESSON_SHEETS } from '../landing/lessons/sheets';
 import { classJoinUrl } from '../shared/classProtocol';
 import { FABRICATION_LINKAGE_LENGTH_CELLS, fabricationGearRadiusForTeeth } from '../utils/fabricationContract';
 import { motionFix, sampleFeasibleRange } from '../utils/fabricationReadiness';
-import { gearTrainOutputRatio, linkageSolver } from '../utils/kinematics';
+import { gearTrainOutputRatio, gearTrainRotations, linkageSolver } from '../utils/kinematics';
 import { mmToScene } from '../utils/mechanismReference';
 import { CLASSROOM_ASSESSMENT_KEYS } from '../utils/questionSets';
-import { createLessonProject } from '../utils/project';
+import { createDefaultMechanism, createLessonProject } from '../utils/project';
 
 const starts = READY_LESSONS.flatMap(lesson => lesson.starts);
 const pages = READY_LESSONS.flatMap(lesson => lesson.pages);
@@ -28,7 +28,7 @@ unique(starts.map(start => start.word));
 unique(pages.map(page => page.id));
 
 // Words that are on paper in classrooms: a new lesson adds one, and none of these may change or go away.
-assert.deepEqual(starts.map(start => start.word), ['gears', 'wave', 'hand', 'catch', 'mine', 'choose', 'build']);
+assert.deepEqual(starts.map(start => start.word), ['gears', 'wave', 'idler', 'hand', 'catch', 'mine', 'choose', 'build']);
 for (const { word } of starts) assert.match(word, /^[a-z]+$/, `${word} is one lowercase word that a class can type from the board`);
 
 const guides = enabledLessons().map(guide => guide.id as string);
@@ -166,6 +166,46 @@ assert.deepEqual(waysOut(4, 6, 6), ['shorter input', 'longer coupler', 'longer o
 waveCard('With 5-hole, 7-hole, 7-hole there are three ways: a shorter input link, a longer coupler link, or a longer output link.');
 assert.equal(motionFix(linked(4, 6, 6), physicalKit), 'Fix: shorten the input link.');
 waveCard('The app names one: Fix: shorten the input link.');
+
+// The gear linkage, in squares of Foundry's grid. A square is a hole gap.
+const linkage = createDefaultMechanism('gear_linkage');
+const start = [24, 8, 8, 24];
+const between = (idlers: number) => [24, ...Array<number>(idlers).fill(8), 24];
+const drawn = (teeth: number[], linkGaps = 4) => {
+  const radii = teeth.map(count => mmToScene(fabricationGearRadiusForTeeth(count)));
+  const mechanism = { ...linkage, crankLength: radii[0], gearTrainRadii: radii, rockerLength: radii[radii.length - 1], couplerLength: linkGaps * gap };
+  assert.equal(sampleFeasibleRange(mechanism, physicalKit).warning, null, `${teeth} goes all the way around`);
+  const solve = linkageSolver(mechanism);
+  const points = Array.from({ length: 720 }, (_, step) => solve(step * Math.PI / 360).effector);
+  const [xs, ys] = [points.map(({ x }) => x / gap), points.map(({ y }) => y / gap)];
+  const [left, right, low, high] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const last = (angle: number) => gearTrainRotations(mechanism, angle).at(-1)!;
+  return { width: right - left, height: high - low, y: (low + high) / 2, sameWay: last(1) > last(0) };
+};
+assert.deepEqual(linkage.gearTrainRadii, start.map(count => mmToScene(fabricationGearRadiusForTeeth(count))), 'the gear linkage opens with four gears');
+near(linkage.couplerLength / gap, 4, 1e-9, 'and with links of five holes');
+const idlerCard = saysOf('idler-teacher');
+const flat = drawn(start);
+near(flat.width, 3, .25, 'the start is about 3 squares wide');
+near(flat.height, .5, .1, 'and half a square high');
+idlerCard('Start, 4 gears flat: about 3 squares wide and half a square high opposite ways');
+for (const [idlers, says] of [[3, 'A, 5 gears round: a circle, 2 squares wide the same way'], [1, 'B, 3 gears round: the same circle the same way']] as const) {
+  const round = drawn(between(idlers));
+  near(round.width, 2, .05, says);
+  near(round.height, 2, .05, says);
+  assert.ok(round.sameWay, says);
+  idlerCard(says);
+}
+const flatAgain = drawn(between(4));
+assert.ok(flatAgain.width > 2 && flatAgain.width < 2.5 && flatAgain.height < 1, 'C is flat again');
+idlerCard('C, 6 gears flat again: a little more than 2 squares wide opposite ways');
+assert.deepEqual([flat, flatAgain].map(({ sameWay }) => sameWay), [false, false]);
+assert.ok(turns(...between(8)) < 0, 'the last of ten gears turns against the first');
+idlerCard('Step 6: no, because ten is an even number.');
+const longer = drawn(start, 6);
+near(longer.width, 4.5, .1, 'longer links');
+assert.ok(longer.y - flat.y > 2 && longer.y - flat.y < 2.5);
+idlerCard('two 7-hole links, the line is four and a half squares wide and more than two squares farther from the gears.');
 
 // The series. A motion that a student draws takes only links that the card names. tests/browser/lessons.spec.ts holds the
 // parts of the guide against Blueprint.
