@@ -1,5 +1,6 @@
 // The computer keeps the app (workers/keepsTheApp.ts), so it opens and goes on without a connection, and while a release
 // replaces the files on the site. Here the site is a small server, so that its line can fail and its release can change.
+import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { createServer, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -17,11 +18,11 @@ test.use({ serviceWorkers: 'allow' });
 test.skip(process.env.PLAYWRIGHT_SERVER === 'dev', 'only a build has the service worker');
 
 type Files = Map<string, Buffer>;
-const BUILD = 'dist/app';
-const built: Files = new Map(readdirSync(BUILD, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile()).map(entry => {
+const filesIn = (folder: string): Files => new Map(readdirSync(folder, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile()).map(entry => {
   const file = join(entry.parentPath, entry.name);
-  return [relative(BUILD, file).replaceAll('\\', '/'), readFileSync(file)];
+  return [relative(folder, file).replaceAll('\\', '/'), readFileSync(file)];
 }));
+const built = filesIn('dist/app');
 const said = (files: Files, name: string) => JSON.parse(files.get(name)!.toString());
 
 const ASSETS = [...built.keys()].filter(path => path.startsWith('assets/')).map(path => path.slice('assets/'.length));
@@ -227,6 +228,26 @@ test('a release that does not start leaves the choice to the site, and going bac
   const back = await openGuide(context, site);
   expect(await releaseOf(back)).toBe('_4');
   await expect.poll(() => back.evaluate(async () => [await caches.has('motioncraft-app'), (await navigator.serviceWorker.getRegistrations()).length])).toEqual([false, 0]);
+  site.close();
+});
+
+test('where the app has moved away, the next opening shows the page that gives out the projects', async ({ context }, info) => {
+  test.skip(APP_PATH !== '/app/', 'only motionsmith.org has that page (moved/), and its app was there');
+  const site = await openSite(built);
+  const visit = await openGuide(context, site);
+  await visit.getByTestId('character-part-item-head').click();
+  await visit.getByTestId('stage-right-inspector').getByLabel('Rotation number', { exact: true }).fill('24');
+  await visit.getByTestId('workflow-stage-project').click();
+  await expect(visit.getByTestId('project-backup-status')).toContainText('Written');
+  await expectKept(visit, built);
+  await visit.close();
+
+  execFileSync('bun', ['scripts/build-moved-page.ts', info.outputPath('moved')]);
+  site.files = filesIn(info.outputPath('moved', 'app'));
+  const page = await context.newPage();
+  await page.goto(site.address);
+  await expect(page.getByRole('button', { name: 'Save Project Waving arm' })).toBeVisible();
+  expect(await page.evaluate(async () => [await caches.has('motioncraft-app'), (await navigator.serviceWorker.getRegistrations()).length])).toEqual([false, 0]);
   site.close();
 });
 

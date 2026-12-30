@@ -127,6 +127,8 @@ test('a browser without projects goes on at once, with the whole link', async ({
     await page.goto(old.address + place);
     await expect(page, 'nothing was ever here').toHaveURL(`https://motioncraft.org${place}`);
   }
+  await page.goto(`${old.address}/app/?_rs=mjs1&lesson=waving-arm&_ms_boot_retry=1`);
+  await expect(page, 'without the marks of a reload').toHaveURL('https://motioncraft.org/app/?lesson=waving-arm');
   old.moved = false;
   page.on('dialog', dialog => dialog.accept());
   await openGuide(page, old.address, 'waving-arm', 'Waving arm');

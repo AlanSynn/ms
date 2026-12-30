@@ -29,7 +29,9 @@
         document.getElementById('looking').hidden = true;
         document.getElementById('moved').hidden = false;
       }
-      document.getElementById('go-on').href = 'https://motioncraft.org' + location.pathname + location.search + location.hash;
+      // The marks that the app leaves in the address when it reloads itself mean nothing at the new one.
+      var asks = location.search.slice(1).split('&').filter(function (part) { return !/^(_rs|_ms_boot_retry)=/.test(part); }).join('&');
+      document.getElementById('go-on').href = 'https://motioncraft.org' + location.pathname + (asks && '?' + asks) + location.hash;
       window.onerror = stay;
     </script>
     <script defer src="/app/moved.js" onerror="stay()"></script>
