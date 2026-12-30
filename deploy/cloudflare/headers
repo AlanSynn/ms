@@ -39,3 +39,9 @@
 
 /studio/*
   Cache-Control: public, no-cache, no-transform
+
+/lessons/*
+  Cache-Control: public, no-cache, no-transform
+
+/go/*
+  Cache-Control: public, no-cache, no-transform
