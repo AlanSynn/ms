@@ -8,6 +8,7 @@ import { PDFDocument } from 'pdf-lib';
 import { applyProjectAction, CLASSROOM_LESSONS, createLessonProject, serializeProject } from '../../utils/project';
 import { serializeProjectCompact } from '../../utils/projectSerialization';
 import { ENABLED_MECHANISM_TYPES, isMechanismTypeEnabled } from '../../utils/mechanismTemplates';
+import { mechanismParts } from '../../utils/mechanismParts';
 import type { ProjectState } from '../../types';
 import { createFabricationReadyFourBarProject } from '../fixtures/fabricationProject';
 import { APP_MENU_GROUPS, commandById, type AppCommandId } from '../../utils/appCommands';
@@ -1301,6 +1302,9 @@ test('character → path → foundry → design → blueprint runs end-to-end in
     await expect(preview, `${lesson.id} rendered preview is visible`).toBeVisible();
     await expect(preview).toHaveAttribute('data-preview-mode', 'rendered-character-motion');
     await expect(preview.locator('svg')).toHaveAttribute('data-motion-preview', 'character-path');
+    const { mechanisms: [mechanism], settings: { physicalKit } } = createLessonProject(lesson.id);
+    const seen = mechanismParts(mechanism, physicalKit).filter(({ kind }) => kind !== 'spacer');
+    await expect(preview.locator('[data-part]'), `${lesson.id} shows the parts that it builds`).toHaveCount(seen.length);
     await expect(gettingStarted, `${lesson.id} direct translation stays out of Getting Started`).not.toContainText(lesson.sensemaking.directTranslation);
   }
   await gettingStarted.getByRole('button', { name: 'Starters' }).click();
