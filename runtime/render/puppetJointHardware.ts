@@ -30,6 +30,11 @@ export const HINGE_DIMENSIONS = {
   hitRadius: 0.35,
 } as const;
 export const HINGE_MIN_TARGET_RADIUS_PX = 12;
+/** Half the thickness of the white ring around a cut hole, which touches the hole on its inside. */
+export const CUT_RING_TUBE = 0.014;
+/** How much larger than its usual size a hinge is drawn so that it fills the pin hole under it. LEGO's hole is wider than the mark. */
+export const hingeScaleForHole = (holeRadius: number) =>
+  Math.max(1, (holeRadius + 2 * CUT_RING_TUBE) / HINGE_DIMENSIONS.haloOuterRadius);
 
 const JOINT_IDS_DATA_KEY = 'puppetJointIds';
 const pinRotation = new THREE.Quaternion().setFromAxisAngle(
@@ -121,6 +126,7 @@ export const updatePuppetJointHardwareInstances = ({
   viewScale,
   pinZ,
   washerZ,
+  scale = 1,
   isVisible = () => true,
 }: {
   hardware: PuppetJointHardwareInstances;
@@ -128,28 +134,30 @@ export const updatePuppetJointHardwareInstances = ({
   viewScale: number;
   pinZ: number;
   washerZ: number;
+  /** One size for all hinges (hingeScaleForHole). Their depth stays. */
+  scale?: number;
   isVisible?: (jointId: string) => boolean;
 }) => {
   const jointsById = new Map(joints.map((joint) => [joint.id, joint]));
   const matrix = new THREE.Matrix4();
   const position = new THREE.Vector3();
-  const visibleScale = new THREE.Vector3(1, 1, 1);
+  const pinScale = new THREE.Vector3(scale, 1, scale);
+  const washerScale = new THREE.Vector3(scale, scale, 1);
   const hiddenScale = new THREE.Vector3(0, 0, 0);
 
   hardware.jointIds.forEach((jointId, instanceIndex) => {
     const joint = jointsById.get(jointId);
     const visible = Boolean(joint && isVisible(jointId));
-    const scale = visible ? visibleScale : hiddenScale;
     position.set(
       (joint?.position.x ?? 0) / viewScale,
       (joint?.position.y ?? 0) / viewScale,
       pinZ,
     );
-    matrix.compose(position, pinRotation, scale);
+    matrix.compose(position, pinRotation, visible ? pinScale : hiddenScale);
     hardware.pins.setMatrixAt(instanceIndex, matrix);
 
     position.z = washerZ;
-    matrix.compose(position, washerRotation, scale);
+    matrix.compose(position, washerRotation, visible ? washerScale : hiddenScale);
     hardware.washers.setMatrixAt(instanceIndex, matrix);
   });
   for (const mesh of [hardware.pins, hardware.washers]) {

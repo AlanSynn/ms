@@ -27,6 +27,7 @@ import {
   createHingeCoreGeometry,
   createHingeRingGeometry,
   HINGE_DIMENSIONS,
+  hingeScaleForHole,
 } from '../runtime/render/puppetJointHardware';
 import {
   createPuppetMaterials,
@@ -77,6 +78,9 @@ const ringVertices = Array.from({ length: cutRing.getAttribute('position').count
 assert(Math.abs(Math.max(...ringVertices.map(({ radius }) => radius)) - 0.142) < 1e-6);
 assert(Math.abs(Math.min(...ringVertices.map(({ radius }) => radius)) - 0.114) < 1e-6, 'a ring never covers its hole');
 assert(0.142 < HINGE_DIMENSIONS.coreRadius, 'a hinge covers the ring under it');
+assert.equal(hingeScaleForHole(0.114), 1, 'a hinge keeps its size over the 4 mm hole of MotionCraft');
+// The 4.8 mm hole of LEGO is 12 mm in a design at 40%.
+assert(Math.abs(hingeScaleForHole(12 / 35) * HINGE_DIMENSIONS.haloOuterRadius - (12 / 35 + 0.028)) < 1e-9, 'over a wider hole it is as wide as the hole and its ring');
 assert(ringVertices.every(({ height, light }) => height <= 0 || light > 0.9), 'the crest of a ring is white');
 assert(Math.min(...ringVertices.map(({ light }) => light)) < 0.6, 'the side away from the light is darker');
 cutRing.dispose();

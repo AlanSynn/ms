@@ -1,7 +1,8 @@
 import type { Point } from '../types';
 
-// Its own module so that startup code, which imports partGeometry, does not carry it: only cut
-// sheets, character pins and kit builds test points against outlines.
+/** Points this close are one: far less than a printer can show, far more than a rounding error. */
+export const SAME_POINT = 1e-6;
+
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 export const pointInsideOutline = (point: Point, outline: Point[], tolerance = 1e-6) => {
@@ -28,3 +29,21 @@ export const pointInsideOutline = (point: Point, outline: Point[], tolerance = 1
     }
     return winding !== 0;
 };
+
+const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+
+export const nearestOnEdge = (point: Point, a: Point, b: Point): Point => {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const t = ((point.x - a.x) * dx + (point.y - a.y) * dy) / (dx * dx + dy * dy || 1);
+    const clamped = Math.max(0, Math.min(1, t));
+    return { x: a.x + clamped * dx, y: a.y + clamped * dy };
+};
+
+export const nearestOnOutline = (point: Point, outline: readonly Point[]): Point => outline
+    .map((a, index) => nearestOnEdge(point, a, outline[(index + 1) % outline.length]))
+    .reduce((best, candidate) => distance(point, candidate) < distance(point, best) ? candidate : best);
+
+/** Whether the piece has card everywhere within this radius of a point. */
+export const hasCardAround = (outline: Point[], center: Point, radius: number) =>
+    pointInsideOutline(center, outline) && distance(center, nearestOnOutline(center, outline)) >= radius - SAME_POINT;

@@ -7,12 +7,9 @@ import {
 } from '../runtime/blueprint/BlueprintModel';
 import { SCENE_PX_PER_MM } from '../utils/coordinates';
 import { makeCustomPartsStl } from '../utils/fabricationCustomParts';
-import {
-  fabricablePartOutlinePoints,
-  partLandmarkLocalPoints,
-  partOutlineBounds,
-} from '../utils/partGeometry';
-import { pointInsideOutline } from '../utils/outlineContainment';
+import { characterFabricationHoles } from '../utils/characterFabricationHoles';
+import { characterPieceOutline } from '../utils/characterPieceOutline';
+import { partOutlineBounds } from '../utils/partGeometry';
 
 const project = createFabricationReadyFourBarProject();
 const firstModel = buildBlueprintModel(project);
@@ -65,17 +62,13 @@ assert.equal(
 );
 const firstPart = project.parts[project.partOrder.find((id) => project.parts[id]?.visible)!];
 assert(firstPart, 'fixture has a visible character plate');
-const firstLandmarks = partLandmarkLocalPoints(firstPart, project.skeleton);
-const firstOutline = fabricablePartOutlinePoints(firstPart, firstLandmarks);
-const firstHole = firstLandmarks.find((point) =>
-  pointInsideOutline(point, firstOutline, 0.5),
-);
-assert(firstHole, 'fixture has a joint hole in its first character plate');
-const firstBounds = partOutlineBounds(firstOutline);
-const holeMm = {
-  x: (firstHole.x - firstBounds.minX) / SCENE_PX_PER_MM,
-  y: (firstHole.y - firstBounds.minY) / SCENE_PX_PER_MM,
-};
+const firstHoles = characterFabricationHoles(project).get(firstPart.id);
+assert(firstHoles?.length, 'fixture has joint holes in its first character plate');
+const firstBounds = partOutlineBounds(characterPieceOutline(firstPart, project.skeleton, firstHoles));
+const holesMm = firstHoles.map(({ center }) => ({
+  x: (center.x - firstBounds.minX) / SCENE_PX_PER_MM,
+  y: (center.y - firstBounds.minY) / SCENE_PX_PER_MM,
+}));
 const pointInTriangle = (
   point: [number, number],
   triangle: Array<[number, number, number]>,
@@ -98,10 +91,10 @@ const numericTriangles = Array.from({ length: vertices.length / 3 }, (_, index) 
 assert.equal(
   numericTriangles.some((triangle) =>
     triangle.every((vertex) => Math.abs(vertex[2] - 2.4) < 1e-6) &&
-    pointInTriangle([holeMm.x, holeMm.y], triangle),
+    holesMm.some((hole) => pointInTriangle([hole.x, hole.y], triangle)),
   ),
   false,
-  'compacted classroom STL keeps a physical void at a joint-hole center',
+  'compacted classroom STL keeps a physical void at every joint-hole center',
 );
 assert(vertices.length / 3 < 20_000, 'compacted classroom STL stays below 20k facets');
 assert(

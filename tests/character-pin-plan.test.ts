@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import type { ProjectState } from '../types';
 import { createEmptyProject, createSampleProject } from '../utils/project';
 import { buildCharacterBuildSectionV1 } from '../utils/buildPlanCharacter';
 import { characterPinPlan, type CharacterPin } from '../utils/characterPinPlan';
+import { sceneToBoardRaw } from '../utils/coordinates';
 
 const sample = createSampleProject();
 const varied = structuredClone(sample);
@@ -18,8 +20,18 @@ single.partOrder = ['head'];
 single.skeleton!.rootJointIds = ['neck'];
 const fixtures = { empty: createEmptyProject(), sample, varied, single,
   noSkeleton: { ...sample, skeleton: null } };
+// A pin that holds a part to the board lies at a hole of the board (tests/character-piece-outline.test.ts).
+// The hashes hold such a pin at its joint, and the board coordinate that both places have.
+const sectionWithPinsAtJoints = (project: ProjectState) => {
+  const section = buildCharacterBuildSectionV1(project);
+  for (const pin of section.character.fixedPins) {
+    pin.scene = { ...project.skeleton!.joints[pin.jointId].position };
+    pin.board = sceneToBoardRaw(pin.scene, project.settings.physicalKit);
+  }
+  return section;
+};
 const hashes = Object.fromEntries(Object.entries(fixtures).map(([name, project]) => [name,
-  createHash('sha256').update(JSON.stringify(buildCharacterBuildSectionV1(project))).digest('hex'),
+  createHash('sha256').update(JSON.stringify(sectionWithPinsAtJoints(project))).digest('hex'),
 ]));
 // Captured before extracting the canonical pin projection. The complete build
 // section must retain pin order, world coordinates, stacks, art, and step refs.

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { registerCanvasCapture } from '../utils/canvasCapture';
 import { fitPuppetViewport, visibleObjectBounds, workingPreviewFrame, type WorkingPreviewFit } from '../utils/workingPreviewCamera';
 import type { BodyPartLayer, CanvasViewport, Point, ProjectMotionPath, ProjectState, SceneObject, StandardSkeleton } from '../types';
-import { boardGridLines, defaultPhysicalKit, sceneBoundsForSheet } from '../utils/coordinates';
+import { boardGridLines, defaultPhysicalKit, SCENE_PX_PER_MM, sceneBoundsForSheet } from '../utils/coordinates';
 import { clampCanvasZoom } from '../utils/viewport';
 import { HIGH_THROUGHPUT_SCENE_POLICY, PHYSICS_KERNEL_ENGINE, PHYSICS_RENDER_STACK, PHYSICS_UPDATE_POLICY } from '../utils/physicsKernel';
 import { DEFAULT_PUPPET_VIEWER_LAYERS, VIEWER3D_CAMERA_PRESETS, VIEWER3D_CONTRACT_VERSION, createViewer3DContract, viewer3DLayerDataValue, type Viewer3DCameraPreset, type Viewer3DTabKey } from '../utils/viewer3d';
@@ -52,7 +52,9 @@ import { createPuppetBones, type PuppetBones } from '../runtime/render/puppetBon
 import { createPuppetPartMarks, type PuppetPartMarks } from '../runtime/render/puppetPartMarks';
 import { puppetProgramsReady, requestPuppetPrograms } from '../runtime/render/puppetPrograms';
 import { characterFabricationHoles } from '../utils/characterFabricationHoles';
+import { pinHoleMm } from '../utils/characterPinPlan';
 import { sceneObjectOutline } from '../utils/artworkTargets';
+import { discOutline } from '../utils/shapeEditing';
 import {
   acquireSharedWebGLRenderer,
   clearThreeGroup,
@@ -72,12 +74,14 @@ import {
   type PuppetPartTopologyIdentity,
 } from '../runtime/render/puppetPartTopology';
 import {
+  CUT_RING_TUBE,
   createCutRingGeometry,
   createHingeCoreGeometry,
   createHingeRingGeometry,
   createPuppetJointHardwareInstances,
   HINGE_DIMENSIONS,
   HINGE_MIN_TARGET_RADIUS_PX,
+  hingeScaleForHole,
   nearestPuppetJointOnScreen,
   projectPuppetJoints,
   puppetJointIdForInstance,
@@ -254,11 +258,9 @@ const assemblyExplodeAmountForPhase = (phase?: PuppetAssemblyOverlay['phase'], p
 /** How far an exploded assembly lifts the part at this place in the stack. */
 const assemblyLift = (index: number, amount: number) => (0.26 + index * 0.055) * amount;
 
-const holePath = (x: number, y: number, r: number) => {
-  const hole = new THREE.Path();
-  hole.absellipse(x, y, r, r, 0, Math.PI * 2, true);
-  return hole;
-};
+// With corners of its own: a curve gets so few of them from the detail setting that it is drawn as a square.
+const holePath = (x: number, y: number, r: number) =>
+  new THREE.Path(discOutline({ x, y }, r).map(point => new THREE.Vector2(point.x, point.y)));
 
 const shapeFromLocalOutline = (points: Point[]) => {
   const vectors = points.map(point => new THREE.Vector2(point.x / VIEW_SCALE, point.y / VIEW_SCALE));
@@ -497,6 +499,9 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   const activeSkeleton = skeleton ?? project?.skeleton ?? null;
   const canonicalSkeleton = project?.skeleton ?? activeSkeleton;
   const kit = project?.settings.physicalKit ?? defaultPhysicalKit();
+  // The kit drills every hole at one size, so one ring and one size of hinge fit them all.
+  const holeRadius = pinHoleMm(kit).radius * SCENE_PX_PER_MM / VIEW_SCALE;
+  const hingeScale = hingeScaleForHole(holeRadius);
   const parts = useMemo(() => (project?.partOrder ?? [])
     .map(id => animatedParts[id] ?? project?.parts[id])
     .filter((part): part is BodyPartLayer => Boolean(part?.visible)), [animatedParts, project]);
@@ -505,12 +510,12 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     .filter((part): part is BodyPartLayer => Boolean(part?.visible)), [project?.partOrder, project?.parts]);
   const geometryParts = topologyParts.length ? topologyParts : parts;
   const physicalHolesByPart = useMemo(() => project ? characterFabricationHoles(project) : new Map(),
-    [project?.parts, project?.partOrder, project?.skeleton, kit.holeDiameterMm]);
+    [project?.parts, project?.partOrder, project?.skeleton, project?.settings.physicalKit]);
   const preparedPartTopologies = useMemo(
     () => geometryParts.map((part) =>
-      preparePuppetPartTopology(part, canonicalSkeleton, renderPolicy.partTopology, physicalHolesByPart.get(part.id)),
+      preparePuppetPartTopology(part, canonicalSkeleton, renderPolicy.partTopology, physicalHolesByPart.get(part.id), visibleLayers.skeleton),
     ).filter(topology => topology.outline.length >= 3),
-    [canonicalSkeleton, geometryParts, physicalHolesByPart, renderPolicy.partTopology],
+    [canonicalSkeleton, geometryParts, physicalHolesByPart, renderPolicy.partTopology, visibleLayers.skeleton],
   );
   const sceneObjects = useMemo(() => (project?.sceneObjectOrder ?? [])
     .map(id => animatedSceneObjects[id] ?? project?.sceneObjects[id])
@@ -1111,16 +1116,14 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
         roots.partsLayer.remove(previous.outlines, previous.rings);
         previous.dispose();
       }
-      // The kit drills every hole at one size, so one ring fits them all.
-      const drilled = preparedPartTopologies.find(({ localHoles }) => localHoles.length > 0);
-      const ringRadius = drilled ? drilled.holeRadius * drilled.part.transform.scale / VIEW_SCALE + 0.014 : 0.1;
+      const ringRadius = holeRadius + CUT_RING_TUBE;
       const marks = createPuppetPartMarks({
         parts: preparedPartTopologies,
         viewScale: VIEW_SCALE,
         // Parts lie 0.035 apart. An outline just under the next plate would show through it in a slanted view.
         outlineZ: THICKNESS + 0.025,
         ringZ: THICKNESS + 0.04,
-        ringGeometry: cachedGeometry(`cut-hole-ring:${geometryKeyNumber(ringRadius)}`, () => createCutRingGeometry(ringRadius, 0.014)),
+        ringGeometry: cachedGeometry(`cut-hole-ring:${geometryKeyNumber(ringRadius)}`, () => createCutRingGeometry(ringRadius, CUT_RING_TUBE)),
         outlineMaterial: materials.edge,
         ringMaterial: materials.hardware,
       });
@@ -1275,13 +1278,14 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
         viewScale: VIEW_SCALE,
         pinZ: 0.35,
         washerZ: 0.55,
+        scale: hingeScale,
         isVisible: (jointId) => !assemblyOverlay || (
           assemblyPhase !== 'character-parts' && assemblyActiveJoints.has(jointId)
         ),
       });
     }
     render();
-  }, [activeSkeleton, assemblyOverlay, assemblyPhase, bones, joints, rendererStatus]);
+  }, [activeSkeleton, assemblyOverlay, assemblyPhase, bones, hingeScale, joints, rendererStatus]);
 
   const pathSignature = useMemo(() => pathsToRender.map(path => [
     path.id,
@@ -1446,6 +1450,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
             viewScale: VIEW_SCALE,
             pinZ: 0.35,
             washerZ: 0.55,
+            scale: hingeScale,
             isVisible: (jointId) => !assemblyOverlay || (
               assemblyPhase !== 'character-parts' &&
               assemblyActiveJoints.has(jointId)

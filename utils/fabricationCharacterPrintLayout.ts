@@ -1,7 +1,7 @@
 import type { BodyPartLayer, Point, ProjectState } from '../types';
 import { SCENE_PX_PER_MM } from './coordinates';
-import { fabricablePartOutlinePoints, partLandmarkLocalPoints } from './partGeometry';
 import { characterFabricationHoles } from './characterFabricationHoles';
+import { characterPieceOutline } from './characterPieceOutline';
 
 export type CharacterPrintPart = {
     part: BodyPartLayer;
@@ -49,11 +49,11 @@ export const buildCharacterPrintLayout = (project: ProjectState): CharacterPrint
     const fabricationHoles = characterFabricationHoles(project);
     const parts = project.partOrder.map(id => project.parts[id]).filter((part): part is BodyPartLayer => Boolean(part?.visible));
     const source = parts.map(part => {
-        const landmarks = partLandmarkLocalPoints(part, project.skeleton);
-        const outline = fabricablePartOutlinePoints(part, landmarks);
+        const holes = fabricationHoles.get(part.id) ?? [];
+        const outline = characterPieceOutline(part, project.skeleton, holes);
         if (outline.length < 3) return null;
         const outlineScene = outline.map(point => transformedPartPoint(part, point));
-        const holeScene = (fabricationHoles.get(part.id) ?? [])
+        const holeScene = holes
             .map(hole => hole.center)
             .map(point => transformedPartPoint(part, point));
         const bounds = printBoundsForPoints(outlineScene);
