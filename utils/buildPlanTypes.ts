@@ -1,6 +1,7 @@
 import type {
     AssemblyStepStackItem,
     Bounds,
+    EndGearsStand,
     FabricationRecipe,
     MechanismConfig,
     PhysicalKitSettings,
@@ -22,7 +23,6 @@ export type BuildPlanStepPhaseV1 =
     | 'place-object'
     | 'fixed-pins'
     | 'free-pivots'
-    | 'attach-character'
     | 'test-character'
     | 'prepare-parts'
     | 'assemble-module'
@@ -64,6 +64,7 @@ export type BuildPlanStepV1 = {
     coords: string[];
     coordRoles: string[];
     joint?: string;
+    ends?: EndGearsStand;
     zMm: number;
     instruction: string;
     check?: string;
@@ -83,6 +84,8 @@ export type BuildPlanCharacterPartV1 = {
     /** Authoritative owner-local Y-up to scene transform, shared with print placement. */
     localToScene: Transform;
     artwork: BuildPlanArtworkV1;
+    /** How far in front it is (`pieceLevels`). What a mechanism moves lies behind what stays still. */
+    level: number;
 };
 
 export type BuildPlanArtworkV1 = {
@@ -92,7 +95,7 @@ export type BuildPlanArtworkV1 = {
     frame: Bounds;
 };
 
-export type BuildPlanObjectPartV1 = Omit<BuildPlanCharacterPartV1, 'sourcePartId'> & {
+export type BuildPlanObjectPartV1 = Omit<BuildPlanCharacterPartV1, 'sourcePartId' | 'level'> & {
     sourceSceneObjectId: string;
 };
 
@@ -123,6 +126,8 @@ export type BuildPlanCharacterPinV1 = {
     board?: BuildPlanBoardPointV1;
     partIds: string[];
     partNames: string[];
+    /** Of a moving pin: the mechanism whose own pin it is. */
+    mechanismId?: string;
 };
 
 export type BuildPlanCharacterV1 = {

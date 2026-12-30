@@ -78,7 +78,7 @@ close(layout.beam.lengthMm, 14 * 8 + 8, 'the strip reaches half a hole spacing p
 close(layout.beam.widthMm, 7.2, 'nobody measured the strips, so they are nine tenths of a hole spacing wide');
 const measuredLego = applyProjectAction(createLessonProject('waving-arm'), { type: 'set_build_kit', kit: LEGO_TECHNIC, stripWidthMm: 7.4 });
 close(kitLayoutForPlan(createBuildPlanV1(measuredLego))!.beam!.widthMm, 7.4, 'measured strips are drawn as wide as they are');
-assert.deepEqual(layout.characterPins.map(pin => [pin.partName, pin.groundHole]), [['Torso', 5], ['Torso', 8]]);
+assert.deepEqual(layout.characterPins.map(pin => [pin.partName, pin.groundHole]), [['Torso', 6], ['Torso', 7]]);
 assert(lego.motions.some(item => item.id === layout.paths[0]?.id), 'the path drawn is the plan motion of the built mechanism');
 const { frame } = layout;
 const inFrame = (point: Point, reach = 0) => point.x - reach >= frame.xMm && point.x + reach <= frame.xMm + frame.widthMm
@@ -191,6 +191,7 @@ const alongLine = (line: readonly Point[]) => line.slice(1).flatMap((to, index) 
 const alongCircle = ({ xMm, yMm }: { xMm: number; yMm: number }, radius: number) => Array.from({ length: 360 }, (_, step) => step * Math.PI / 180)
     .map(angle => ({ x: xMm + Math.cos(angle) * radius, y: yMm + Math.sin(angle) * radius }));
 type Rect = { left: number; top: number; right: number; bottom: number };
+const isIn = ({ x, y }: Point, place: Rect) => x > place.left && x < place.right && y > place.top && y < place.bottom;
 type Sheet = { labels: Array<Rect & { text: string }>; pages: Rect[] };
 /** The box of a text around its center: its letters are a little lower than their size. */
 const labelBox = (text: string, x: number, y: number, size: number) => {
@@ -235,15 +236,21 @@ const labelled = [
 for (const { name, plan } of labelled) {
     const { beam, gears, pivots, characterPins, paths, holeDiameterMm } = kitLayoutForPlan(plan)!;
     const path = paths.flatMap(({ pointsMm, closed }) => alongLine(closed ? [...pointsMm, pointsMm[0]] : pointsMm));
-    const notUnderNumbers = [...beam!.holes.flatMap(hole => alongCircle(hole, holeDiameterMm / 2)), ...[...pivots, ...characterPins].map(({ xMm: x, yMm: y }) => ({ x, y })), ...path];
-    const notUnderNames = [...notUnderNumbers, ...alongLine([beam!.startMm, beam!.endMm]), ...gears.flatMap(gear => alongCircle(gear, gear.pitchRadiusMm))];
+    const marks = [...beam!.holes.flatMap(hole => alongCircle(hole, holeDiameterMm / 2)), ...[...pivots, ...characterPins].map(({ xMm: x, yMm: y }) => ({ x, y }))];
+    const notUnderNames = [...marks, ...path, ...alongLine([beam!.startMm, beam!.endMm]), ...gears.flatMap(gear => alongCircle(gear, gear.pitchRadiusMm))];
     for (const [where, { labels, pages }] of [['on the screen', labelsOnScreen(plan)], ['on paper', labelsOnPaper(plan)]] as const) {
         const numbers = labels.slice(0, beam!.holes.length);
+        // A line around a gear on the beam can run through the row of numbers on either side. Then they lie on it, with their white edge.
+        const otherRow = beam!.holes.map(({ xMm, yMm }, index) => {
+            const { left, top, right, bottom } = numbers[index];
+            return { left: 2 * xMm - right, top: 2 * yMm - bottom, right: 2 * xMm - left, bottom: 2 * yMm - top };
+        });
+        const notUnderNumbers = otherRow.some(place => path.some(point => isIn(point, place))) ? marks : [...marks, ...path];
         assert.deepEqual(numbers.map(label => label.text), beam!.holes.map(hole => String(hole.number)), `${name}: every hole has its number ${where}`);
         for (const wanted of [...gears.map(gear => gear.label), ...characterPins.map(pin => `${pin.partName} ${pin.groundHole ? 'pin' : 'mark'}`)]) assert(labels.some(({ text }) => text.startsWith(wanted)), `${name}: ${wanted} is named ${where}`);
         for (const [index, label] of labels.entries()) {
             for (const other of labels.slice(index + 1)) assert(other.left >= label.right || other.right <= label.left || other.top >= label.bottom || other.bottom <= label.top, `${name}: ${label.text} and ${other.text} lie apart ${where}`);
-            const under = (index < numbers.length ? notUnderNumbers : notUnderNames).find(({ x, y }) => x > label.left && x < label.right && y > label.top && y < label.bottom);
+            const under = (index < numbers.length ? notUnderNumbers : notUnderNames).find(point => isIn(point, label));
             assert(!under, `${name}: ${label.text} covers something at ${under?.x}, ${under?.y} ${where}`);
             assert(pages.some(page => label.left >= page.left && label.right <= page.right && label.top >= page.top && label.bottom <= page.bottom), `${name}: ${label.text} is whole ${where}`);
         }
@@ -296,7 +303,7 @@ assert.equal(kitLayoutForPlan(createBuildPlanV1(pathless)), undefined, 'no marks
 assert.equal(kitSheetPrintLine(characterAlonePlan, 0), 'Print: 14 cut pieces at 40%');
 const characterAlonePdf = makeKitSheetPdf(characterAlonePlan);
 assert.match(characterAlonePdf ?? '', /\/Count 1 /, 'the kit sheet is one page');
-assert(pdfWords(characterAlonePdf ?? '').includes('13 x Pin without Friction Ridges \\(3673\\)'), 'its joints take kit pins');
+assert(pdfWords(characterAlonePdf ?? '').includes('13x Pin without Friction Ridges \\(3673\\)'), 'its joints take kit pins');
 assert(!/NaN|Infinity/.test(characterAlonePdf ?? ''), 'no page with numbers that are not numbers');
 // A board kit lays no ground beam, so its layout page does not ask for one.
 const boardPdf = makeKitSheetPdf(planFor('waving-arm', MOTIONCRAFT_PARTS)) ?? '';

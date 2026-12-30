@@ -5,10 +5,11 @@ Read this before a release or a deploy.
 | Site | What is there | How it gets there |
 |---|---|---|
 | <https://alansynn.com/ms/> | the home page, and the app at `/ms/app/`. Files only | GitHub Pages, from a version tag (`.github/workflows/deploy.yml`) |
-| <https://motionsmith.org/> | the same at `/` and `/app/`. Files only | Cloudflare builds every push to `main` (`deploy/cloudflare/`) |
-| <https://motioncraft.org/> | the same with the [class space](class-space.md): the pages and the API are one Worker | `bunx cf deploy` in `workers/class/` ([Operations](class-space.md#operations)) |
+| <https://motioncraft.org/> | the same at `/` and `/app/`, with the [class space](class-space.md): the pages and the API are one Worker | `bunx cf deploy` in `workers/class/` ([Operations](class-space.md#operations)) |
 
-The [feedback relay](feedback-relay.md) is a Worker of its own that all three use. A browser keeps its backups for each site
+<https://motionsmith.org/> is the old address and [leads to motioncraft.org](#motionsmithorg).
+
+The [feedback relay](feedback-relay.md) is a Worker of its own that both sites use. A browser keeps its backups for each site
 separately, so work moves from one site to another as a file.
 
 ## Release
@@ -16,11 +17,11 @@ separately, so work moves from one site to another as a file.
 1. Give `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock` the same new version.
 2. Tell students what changed for them ([What's new](student-support.md#whats-new)).
 3. Run `bun run test:all`. A pull request runs only a part of it, and the tag workflow stops at the first failure.
-4. Merge the pull request into `main`. That deploys motionsmith.org.
+4. Merge the pull request into `main`.
 5. Tag the merged commit `v<version>` and push the tag. That deploys alansynn.com/ms/. The workflow refuses a tag that
    does not match `package.json`. When it fails, the tag stays where it is and the repair gets the next version.
 6. Deploy motioncraft.org from the same commit.
-7. Open `app/version.json` on each site and look for the commit.
+7. Open `app/version.json` on both sites and look for the commit.
 
 A change to documents or tests alone needs no version and no deploy.
 
@@ -28,8 +29,7 @@ A change to documents or tests alone needs no version and no deploy.
 
 - GitHub Pages deploys only from `v*.*.*` tags, never from a branch or by hand, and GitHub Actions has no Cloudflare job. What a
   school opens has passed its checks.
-- Cloudflare is used through the `cf` CLI, not Wrangler. motionsmith.org is the one left: its builds run a pinned Wrangler
-  until the owner decides to move it.
+- Cloudflare is used through the `cf` CLI, not Wrangler.
 - **Each site is built after its last deploy.** The build asks the live site for its release, and brings what changed since that
   one and the nine before it (`scripts/build-updates.ts`). When the site does not answer, the build goes on without: then
   computers download the changed files whole.
@@ -65,20 +65,31 @@ VITE_BASE_PATH=/ms/ bun run preview -- --host 127.0.0.1 --port 4175
 
 Browser tests take the address of the app and of the home page from `VITE_BASE_PATH` (`playwright.config.ts`).
 
+The headers of motioncraft.org (`deploy/class/headers`) let a browser keep the hashed files and the pictures of What's new for
+good, and the font for a month. So a picture of What's new that changes gets a new name. The HTML is sent with `no-transform`,
+so that Cloudflare does not add its analytics script to a page that children open.
+
 ## motionsmith.org
 
-The Worker `motionsmith-site` serves static files and runs no code. `deploy/cloudflare/builds.json` describes its build, and
-`bun scripts/cloudflare-site.mjs status` reads its state without changing it. The scripts that set it up refuse to change
-anything while the account is on a paid plan, which it has been since 2026-12-19 for the class space. Builds do not run them
-and go on.
+This was an address of the app until December 2026. The domain ends on 2027-08-17 and is not renewed. Until then two rules in
+its Cloudflare zone lead to motioncraft.org. Nothing in this repository belongs to it any more.
 
-- The HTML is sent with `no-transform` (`deploy/cloudflare/headers`), so that Cloudflare does not add its analytics script to
-  a page that children open. `deploy/class/headers` does the same for motioncraft.org.
-- Both header files let a browser keep the hashed files and the pictures of What's new for good, and the font for a month.
-  So a picture of What's new that changes gets a new name.
-- To go back: `wrangler rollback <version id> --config deploy/cloudflare/wrangler.jsonc`, then
-  `bun scripts/smoke-cloudflare-site.ts https://motionsmith.org/`.
-- How it was set up, with its tokens and checks: `git show eb2a433:docs/cloudflare-site.md`.
+- **Every page is a 301** to the same path at motioncraft.org, with its query. Two things are left out: `/app/?work`, and the
+  files below `/app/`, which the old app and a tab that is still open need.
+- **`/app/files.json` is a 404.** From that the service worker of the old app knows that it has to take itself away
+  (`workers/keepsTheApp.ts`). Otherwise a computer that kept the app would go on opening it from its own store.
+
+A browser keeps its backups for each address, so the app at motioncraft.org cannot see one from here. When a student misses
+work, open <https://motionsmith.org/app/?work> on that computer, in the browser that was used. That is the old app: 0.0.26, from
+the Worker `motionsmith-site`, which nothing builds any more. Choose Recover browser backup, save the project, and open the
+file at motioncraft.org.
+
+To read the two rules, in `workers/class/`:
+
+```bash
+bunx cf rulesets entrypoint get http_request_dynamic_redirect --zone motionsmith.org
+bunx cf rulesets entrypoint get http_request_transform --zone motionsmith.org
+```
 
 ## Desktop app
 

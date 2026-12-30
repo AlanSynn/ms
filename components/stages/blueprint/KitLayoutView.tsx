@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from "react";
 import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
 import type { Point, ProjectState } from "../../../types";
 import type { BuildPlanV1 } from "../../../utils/buildPlan";
-import { validStateFor } from "../../../utils/buildPlanGeometry";
+import { validStateFor } from "../../../utils/kinematics";
 import { SCENE_PX_PER_MM } from "../../../utils/coordinates";
 import { boardGrid, kitLayoutForPlan, withKitLayoutLabels, type KitLayoutV1 } from "../../../utils/kitLayout";
 import { mechanismParts, PART_COLORS, partEnds, placeParts } from "../../../utils/mechanismParts";

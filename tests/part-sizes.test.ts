@@ -85,8 +85,8 @@ for (const [kitName, change] of Object.entries(KITS)) {
     of('gear').forEach((gear, index) => {
       const radiusMm = radii[index] / SCENE_PX_PER_MM;
       // Two gears that touch share the depth of their teeth.
-      assert(sizeOf(gear.outlineMm).x > radiusMm * 2 && sizeOf(gear.outlineMm).x < radiusMm * 2.2, `${what}: ${gear.id} is as large as it turns`);
-      assert.equal(Number(gear.name.match(/\d+/)![0]), 24, `${what}: ${gear.name}`);
+      assert(sizeOf(gear.outlineMm).x > radiusMm * 2 && sizeOf(gear.outlineMm).x < radiusMm * 2 + 5, `${what}: ${gear.id} is as large as it turns`);
+      assert.equal(Number(gear.name.match(/\d+/)![0]), type === 'gear' ? 24 : [24, 8, 8, 24][index], `${what}: ${gear.name}`);
     });
     if (kit.buildKit) near(parts[0].holeMm, kit.buildKit.joint.widthMm * kit.gridPitchMm / kit.buildKit.holes.pitchMm, `${what}: a hole is as wide as the pin of the kit`);
 
@@ -100,7 +100,7 @@ for (const [kitName, change] of Object.entries(KITS)) {
       assert(pin.zMm < held[0].zMm + 1e-6 && pin.zMm + pin.thicknessMm > held.at(-1)!.zMm + held.at(-1)!.thicknessMm - 1e-6, `${what}: ${pin.id} goes through what it holds`);
     }
     // MotionCraft's own parts have a spacer between two layers (`docs/mechanism-reference/03-mechanism-unit-specs.md`); a kit has none.
-    const spacers = kit.buildKit ? [] : { '4bar': ['A', 'B', 'D', 'C'], gear: ['G1', 'G2'], gear_linkage: ['G1', 'B', 'G2', 'C', 'C', 'R'] }[type];
+    const spacers = kit.buildKit ? [] : { '4bar': ['A', 'B', 'D', 'C'], gear: ['G1', 'G2'], gear_linkage: ['G1', 'B', 'G2', 'G3', 'G4', 'C', 'C', 'R'] }[type];
     assert.deepEqual(of('spacer').map(({ on }) => on[0]), spacers, `${what}: a spacer on each pin, for every layer`);
 
     // In every position a pin goes through a hole of each part that it holds, and no part is longer or shorter than it is cut.
@@ -255,7 +255,7 @@ const CASES: Record<string, MechanismConfig> = {
 };
 /** The last picture of the printed guide has the whole build. Each part is as large as in the list, and all of them have one scale. */
 const checkGuide = (what: string, plan: BuildPlanV1, parts: readonly MechanismPart[]) => {
-  const shown = guideSections(plan).at(-1)!.steps.at(-1)!.scene!.shapes.filter(({ kind }) => kind !== 'pin');
+  const shown = guideSections(plan).at(-1)!.steps.at(-1)!.scenes![0].shapes.filter(({ kind }) => kind !== 'pin');
   const picture = assemblyGuidePages(plan, what).at(-1)!.split(' W n\n').at(-1)!;
   const drawn = [...picture.matchAll(/ g \S+ w ((?:\S+ \S+ [ml] )+)h/g)].map(([, line]) => sizeOf([...line.matchAll(/(\S+) (\S+) [ml]/g)].map(([, x, y]) => ({ x: Number(x), y: Number(y) }))));
   assert.equal(drawn.length, shown.length, `${what}: the guide draws every part`);
@@ -325,12 +325,13 @@ assert.deepEqual(
   'the kits build everything but these',
 );
 
-// A pin holds everything on its hole, also what the mechanism moves. The character's joints need fasteners too.
+// A pin holds everything on its hole, also what the mechanism moves. The character's other joints need fasteners too, and the
+// torso stands in front of the links on two more, with spacers behind it.
 const lines = (mechanism: MechanismConfig) => partLines(mechanismParts(mechanism, defaultPhysicalKit())).map(({ name, quantity }) => `${quantity} ${name}`).slice(-2);
 assert.deepEqual([lines(CASES['moved at C']), lines(CASES['moved in the middle of the coupler'])], [['5 10 mm spacer', '4 Paper fastener'], ['5 10 mm spacer', '5 Paper fastener']]);
 const wavingArm = createLessonProject('waving-arm');
 assert.deepEqual(counted(buildPlanPartLines(createBuildPlanV1(wavingArm)).map(({ name, quantity }) => [name, quantity])),
-  { '3-hole link': 1, '5-hole link': 1, '9-hole link': 1, '10 mm spacer': 5, 'Paper fastener': 19 }, 'Waving arm: everything that somebody cuts and gathers');
+  { '3-hole link': 1, '5-hole link': 1, '9-hole link': 1, '10 mm spacer': 5 + 2 * 6, 'Paper fastener': 4 + 12 + 2 }, 'Waving arm: everything that somebody cuts and gathers');
 
 // A list that an older version saved with a mechanism is not read any more.
 const older = { ...wavingArm, mechanisms: wavingArm.mechanisms.map((mechanism) => ({ ...mechanism, fabricationMetadata: { ...mechanism.fabricationMetadata, requiredParts: [{ name: 'S10 spacer', quantity: 9 }] } })) };

@@ -81,6 +81,8 @@ export interface MechanismConfig {
     crankLength: number;
     groundLength: number;
     couplerLength: number;
+    /** The output link of a gear linkage, when it is not as long as the drive link (`couplerLength`). */
+    outputLinkLength?: number;
     rockerLength: number;
     sliderOffset: number;
     couplerPointDist: number;
@@ -316,6 +318,14 @@ export interface AssemblyStepStackItem {
     partId?: string;
 }
 
+/** How the two end gears of a gear linkage stand while somebody does a step, as its sentence says it. */
+export interface EndGearsStand {
+    /** What shows it on the drive gear: its holes, which are over board holes, or the pin in one of them. */
+    drive: 'holes' | 'pin';
+    /** By how many teeth a hole of the output gear is past this quarter of a turn, with the words for it. Both count to the left, the quarters from the right. */
+    output?: { quarter: number; teeth: number; text: string };
+}
+
 export interface FabricationRecipe {
     mechanismId: string;
     type: MechanismType;
@@ -336,6 +346,9 @@ export interface FabricationRecipe {
         targetSceneObjectId?: string;
         targetAnchorJointId?: string;
         targetName?: string;
+        /** The pieces of the character that go onto the pin of this output, from the back to the front, and their ids. */
+        pieceNames?: string[];
+        pieceIds?: string[];
         targetPathPointCount?: number;
     }>;
     boardCoordinate: string;
@@ -356,6 +369,7 @@ export interface FabricationRecipe {
         coordRoles?: string[];
         /** The moving joint that the step fastens: `B`, `C` or `R` (`utils/kinematics.ts`). It has no board hole. */
         joint?: string;
+        ends?: EndGearsStand;
         check?: string;
         stack?: AssemblyStepStackItem[];
     }>;

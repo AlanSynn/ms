@@ -25,7 +25,7 @@ Snapping by family:
 | `four_bar` | `input_link`, `coupler_link`, `output_link` → a whole number of spaces between holes, `20` to `160` mm. The part is the smallest printed link with that many holes, and a spare hole stays behind the first pin. `ground_link` → two holes of the board. |
 | `slider_crank` | `crank_length`, `rod_length` → nearest `{40,80,120,160}` mm. |
 | `gear_train` | `gear1_teeth`, `gear2_teeth` → nearest `{8,24,40,56}`; radii aliases filled. |
-| `gear_linkage` | gear train as above; drive/output endpoint gears must have attachment holes; `linkage_pin_radius` → shared fabricated attachment radius on both endpoint gears; `linkage_arm_length` → paired linkage length. |
+| `gear_linkage` | gear train as above; drive/output endpoint gears must have attachment holes; `linkage_pin_radius` → shared fabricated attachment radius on both endpoint gears; `linkage_arm_length`, `output_arm_length` → nearest printed link; `output_phase` → whole teeth of the output gear. |
 | `planetary_gear` | forced to `sun=g8/8T`, `planet=g24/24T`, `ring=ring-g8-g24`; `planet_count` fixed at `1` until the multi-planet carrier recipe exists; carrier length snapped; ring/sun/planet gear teeth stay coplanar. |
 | `cam_follower` | keep the 15×15 pegboard as the only base; snap the axis, guide cartridge, and follower module to board holes; only the swappable cam disk/profile changes. |
 
@@ -37,7 +37,7 @@ Mechanism Foundry and Mechanism Design edit the same `MechanismConfig` fields. A
 |---|---|---|
 | `4bar` | input link, coupler link, output link, output hole, ground angle/position | each link is pinned in two of its holes, 1 to 8 spaces apart, so L4 also serves 3 spaces; A and D sit in holes of the board, with a kit in one row or column; the part sits at B, at C or in a hole of the coupler between them. |
 | `gear` | drive gear size, output gear size and hole, zero or more idler gear sizes, ground angle/position | the output is a hole of the output gear, which has to be G3/G5/G7 to move a part because G1 has none; every gear snaps to G1/G3/G5/G7 (`8/24/40/56` teeth); centre distances, gear ratio, and speed ratio derive from the ordered gear list. |
-| `gear_linkage` | drive/output/idler gear sizes, paired linkage size, crank-pin radius, ground angle/position | drive and output gears must be G3/G5/G7 because G1 has no attachment holes; both crank pins snap to a shared real endpoint-gear attachment radius; paired linkages snap to L2/L4/L6/L8. |
+| `gear_linkage` | drive/output/idler gear sizes, one or more idler gears, output gear turned by a tooth, drive link and output link size, ground angle/position | drive and output gears must be G3/G5/G7 because G1 has no attachment holes; both crank pins snap to a shared real endpoint-gear attachment radius; each link snaps to L2/L4/L6/L8; the output gear only turns by whole teeth, because the idlers hold it. |
 | `cam` | swappable cam profile samples, phase | visible cam edits update `camProfileSamples`; fabrication keeps the axle module, U-channel guide cartridge, and preassembled gravity follower module fixed while swapping only the cam disk. |
 | `planetary_gear` | phase and driver grouping only until alternate ring/carrier recipes exist | physical recipe remains fixed to R56 + G1 + G3 + L2 so the assembly stack stays buildable. |
 
@@ -225,7 +225,7 @@ B = off-centre crank pin on drive gear G_a, at F9
 C = off-centre crank pin on output gear G_b, near K9
 R = shared moving linkage/output connector reference, near H6
 ρ = linkage_pin_radius = |A-B| = |D-C|
-L = linkage_arm_length = |B-R| = |C-R|
+L = linkage_arm_length = |B-R|, and |C-R| unless output_arm_length says another length
 θ = input gear angle
 ```
 
@@ -235,9 +235,11 @@ L = linkage_arm_length = |B-R| = |C-R|
 |---|---:|---|
 | `gear1_teeth` / drive size | `24` | one of `{24,40,56}` teeth; `G1` rejected at endpoints because it has no attachment holes |
 | `gear2_teeth` / output size | `24` | one of `{24,40,56}` teeth; same endpoint attachment rule |
-| `idler_teeth[]` | `[]` | each idler one of `{8,24,40,56}` teeth; idlers change centre spacing and output parity but do not carry crank pins |
+| `idler_teeth[]` | `[8, 8]` | at least one; each one of `{8,24,40,56}` teeth; idlers change centre spacing and output parity but do not carry crank pins |
 | `linkage_pin_radius` | `20 mm` | nearest shared fabricated attachment radius on both endpoint gears |
-| `linkage_arm_length` | `80 mm` | nearest linkage length; instantiated twice |
+| `linkage_arm_length` | `80 mm` | nearest linkage length; the drive link, and the output link too unless it has a length of its own |
+| `output_arm_length` | none | nearest linkage length, stored only when it differs from the drive link |
+| `output_phase` | `0°` | whole teeth of the output gear, `360° / gear2_teeth` each |
 | `gear_linkage_enabled` | `1.0` | flag |
 | `input_angle` | `30°` | angle only |
 
@@ -272,14 +274,15 @@ B-R = C-R = selected fabricated linkage length
 Rules:
 
 1. B and C attach to off-centre gear handle holes, not to board axles.
-2. Gear A and gear D are separated endpoint board axles; inserted idlers fill the pitch-chain distance and do not carry crank links.
+2. Gear A and gear D do not touch. The idlers between them fill the pitch-chain distance, turn one with the other and do not carry crank links. Without an idler nothing turns gear D, so the mechanism is not ready to build; older files with two separate gears still open.
 3. The drive/output/idler gears remain coplanar on their fixed board axles; each centre stack is `board > S10 > gear > fastener-head`.
 4. The B crank stack passes through the real drive gear plate hole, then `S10`, then the lower drive linkage plane.
 5. The C crank stack passes through the real output gear plate hole, then two `S10` spacers, then the upper output linkage plane.
 6. R is the only moving output connector; it stacks the two linkage ends with one S10 clearance spacer and a shared fastener, and it is not pinned to the board.
 7. `linkage_pin_radius` must be a radius available on both selected endpoint gears.
-8. The paired link arms should be real linkage bar lengths, usually `L4` in the default recipe.
-9. Simulation succeeds only when R is the circle intersection of the two equal linkage lengths around B and C.
+8. Both link arms should be real linkage bar lengths, `L4` in the default recipe. They may differ.
+9. Simulation succeeds only when R is the circle intersection of the two linkage lengths around B and C.
+10. Another tooth or another hole of gear D makes another motion. A build step has to say how gear D stands when it goes on, and which of its holes takes the link (`endGearsStand` in `utils/fabricationRecipes.ts`).
 
 ## 3.5 Cam follower — `cam_follower`
 
@@ -619,7 +622,7 @@ Then optionally add:
 
 Mechanisms connect back to one input driver through intermediate gear trains. The durable metadata contract (implemented in `types.ts` and `utils/kinematics.ts`):
 
-- `gearTrainRadii`: ordered external spur gear pitch radii. Two values preserve the drive/output pair; more values are idlers between them. `gearTrainPitchRadii` in `utils/kinematics.ts` derives the effective radii, preferring the explicit list over preset lengths.
+- `gearTrainRadii`: ordered external spur gear pitch radii. Two values preserve the drive/output pair; more values are idlers between them. A gear linkage needs three or more. `gearTrainPitchRadii` in `utils/kinematics.ts` derives the effective radii, preferring the explicit list over preset lengths.
 - `driverGroupId`: mechanisms sharing a group id are driven by the same virtual input shaft.
 - `driverPhaseOffset`: per-mechanism phase relative to the group driver, shifting the mechanism's local input phase before the kinematic constraints are sampled.
 

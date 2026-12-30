@@ -162,8 +162,8 @@ export const checkDesign = (mechanism: MechanismConfig, physicalKit: KitSettings
 
     // A four-bar moves with its lengths as typed, and the kit builds them only when MotionCraft would. The kinematics of the
     // other two move the built mechanism, so the two agree.
-    const { crankLength, couplerLength, rockerLength, groundLength } = type === '4bar' ? mechanism : built;
-    const lengths: Record<string, number> = { input: crankLength, output: rockerLength, coupler: couplerLength, 'link-1': couplerLength, 'link-2': couplerLength };
+    const { crankLength, couplerLength, rockerLength, groundLength, outputLinkLength = couplerLength } = type === '4bar' ? mechanism : built;
+    const lengths: Record<string, number> = { input: crankLength, output: rockerLength, coupler: couplerLength, 'link-1': couplerLength, 'link-2': outputLinkLength };
     const strips = parts.filter(({ id }) => id in lengths);
     if (strips.some(({ id, spanMm }) => !closePhysicalValue(Math.abs(lengths[id]), spanMm! * SCENE_PX_PER_MM))) blockers.push(kitWholeHolesFix);
     if (!closePhysicalValue(Math.abs(groundLength), Math.abs(built.groundLength))) blockers.push(kitGroundSpacingFix);
@@ -178,7 +178,7 @@ export const checkDesign = (mechanism: MechanismConfig, physicalKit: KitSettings
     // the ground: one fix, and none when the ground already asks for a strip at least as long.
     const longestLink = Math.max(0, ...strips.map(({ spanMm }) => Math.round(spanMm! / gridPitchMm) + 1).filter(holes => kitStripForHoles(kit, holes) === undefined));
     if (longestLink > needsHoles) blockers.push(kitStripFix(longestLink));
-    if (type === '4bar' && sampleFeasibleRange(mechanism, physicalKit).stripsTouch) blockers.push(stripsTouchFix);
+    if (sampleFeasibleRange(mechanism, physicalKit).stripsTouch) blockers.push(stripsTouchFix);
     blockers.push(...gearFixes(type, built, parts, physicalKit));
     if (pins.some(({ hit }) => hit)) blockers.push(kitCranksFix);
     // An axle holds what locks on it, however many parts a pin of the kit holds.

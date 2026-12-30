@@ -1,6 +1,7 @@
 import type { FabricationRecipe, PhysicalKitSettings } from '../types';
 import { fabricationBoardCoordinateCallout } from './fabricationContract';
 import { isBoardFixedCoordRole } from './mechanismReference';
+import type { StandStepV1 } from './buildPlanCharacter';
 import type { BuildPlanLaneV1, BuildPlanPartV1, BuildPlanStackItemV1, BuildPlanStepV1 } from './buildPlanTypes';
 
 export const buildPlanLaneForExportMode = (mode: PhysicalKitSettings['exportMode']): BuildPlanLaneV1 =>
@@ -19,7 +20,9 @@ export const buildMechanismBuildStepsV1 = (
     recipe: FabricationRecipe,
     lane: BuildPlanLaneV1,
     mechanismRef: string,
-    parts: BuildPlanPartV1[]
+    parts: BuildPlanPartV1[],
+    /** Only for the last mechanism: what stands in front of them all. */
+    stand?: StandStepV1
 ): BuildPlanStepV1[] => {
     const sectionId = mechanismRef;
     const boardCoords = uniqueRecipeCoords(recipe);
@@ -51,6 +54,7 @@ export const buildMechanismBuildStepsV1 = (
             coords: [...(step.coords ?? [step.boardCoordinate])],
             coordRoles: [...(step.coordRoles ?? [step.role])],
             joint: step.joint,
+            ends: step.ends,
             zMm: step.zMm,
             instruction: step.instruction,
             check: step.check,
@@ -119,14 +123,14 @@ export const buildMechanismBuildStepsV1 = (
         phase: 'connect-character',
         motion: 'connect_travel_xy',
         action: 'connect',
-        coords: [recipe.boardCoordinate],
-        coordRoles: ['output'],
+        coords: stand?.coords ?? [recipe.boardCoordinate],
+        coordRoles: stand?.coords.map(() => 'board') ?? ['output'],
         zMm: 0,
-        instruction: 'Connect output.',
-        check: recipe.targetPathId ? 'Path follows.' : 'Output moves.',
-        stack: [],
-        partRefs: [],
-        pinIds: []
+        instruction: stand?.instruction ?? 'Connect output.',
+        check: stand?.check ?? (recipe.targetPathId ? 'Path follows.' : 'Output moves.'),
+        stack: (stand?.stack ?? []).map(item => ({ ...item, ref: `${stepId(connectIndex, 'connect')}:stack:${item.order}` })),
+        partRefs: stand?.partRefs ?? [],
+        pinIds: stand?.pinIds ?? []
     };
     const testIndex = connectIndex + 1;
     const test: BuildPlanStepV1 = {

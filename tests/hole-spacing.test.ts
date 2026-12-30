@@ -10,9 +10,9 @@ import { makeBlueprintPdfFromBuildPlan, makeBlueprintPdfPageContentsFromBuildPla
 import { gearTrainPitchRadii } from '../utils/kinematics';
 import { LEGO_TECHNIC } from '../utils/kitCatalog';
 import { mechanismParts } from '../utils/mechanismParts';
-import { fitMechanismToTargetPath } from '../utils/mechanismRecommendations';
+import { fitMechanismToTargetPath, placeMechanismOnBoard } from '../utils/mechanismRecommendations';
 import { isBoardFixedCoordRole } from '../utils/mechanismReference';
-import { applyProjectAction, createDefaultMechanism, createLessonProject, lessonOnBoard, loadProjectSnapshot, mechanismWithGeneratedPath, resetProjectToLessonBaseline } from '../utils/project';
+import { applyProjectAction, createDefaultMechanism, createLessonProject, lessonOnBoard, loadProjectSnapshot, resetProjectToLessonBaseline } from '../utils/project';
 import { serializeProject } from '../utils/projectSerialization';
 import { PDF_POINTS_PER_MM, pdfTextWidth } from '../utils/simplePdf';
 
@@ -20,9 +20,9 @@ import { PDF_POINTS_PER_MM, pdfTextWidth } from '../utils/simplePdf';
 // of spaces in every link and the same holes, everything larger or smaller together. The drawing of the student stays as it is.
 const walkingLeg = (): ProjectState => {
   const project = createLessonProject('waving-arm');
-  const [{ id, targetPartId, targetPathId, targetAnchorJointId, outputs }] = project.mechanisms;
-  const crank = { ...createDefaultMechanism('gear_linkage', id), targetPartId, targetPathId, targetAnchorJointId, outputs };
-  return { ...project, mechanisms: [mechanismWithGeneratedPath(crank)] };
+  const [{ id, targetPartId, targetPathId, targetAnchorJointId, outputs, anchorX, anchorY }] = project.mechanisms;
+  const crank = { ...createDefaultMechanism('gear_linkage', id), targetPartId, targetPathId, targetAnchorJointId, outputs, anchorX, anchorY };
+  return { ...project, mechanisms: [placeMechanismOnBoard(project, crank)] };
 };
 const PROJECTS: Record<string, () => ProjectState> = {
   'a four-bar': () => createLessonProject('waving-arm'), gears: () => createLessonProject('spin-gears'), 'a gear crank': walkingLeg,
@@ -60,7 +60,8 @@ for (const [name, make] of Object.entries(PROJECTS)) {
   assert.deepEqual(teethOf(at25), teethOf(at20), `${name}: the same teeth`);
   assert.deepEqual([at25.parts, at25.paths, at25.skeleton], [at20.parts, at20.paths, at20.skeleton], `${name}: the drawing stays`);
   assert.notDeepEqual(larger.generatedPath, made.generatedPath, `${name}: its line is drawn again`);
-  for (const mm of [10, 25, 50]) assert.deepEqual(blockersOf(changeSpacing(at20, mm)), blockersOf(at20), `${name}, ${mm} mm: it can be built as before`);
+  // The smallest and the largest spacing that a new board can have, and 25. With 50 mm the torso has no free holes left.
+  for (const mm of [10, 25, 30]) assert.deepEqual(blockersOf(changeSpacing(at20, mm)), blockersOf(at20), `${name}, ${mm} mm: it can be built as before`);
 
   // Somebody who types 50 passes 5 on the way.
   for (const typed of [[25, 20], [5, 50, 20], [50, 12.7, 20]]) {

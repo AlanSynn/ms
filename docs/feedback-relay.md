@@ -60,7 +60,7 @@ One Send action can therefore make several HTTP requests. Upload and issue creat
 | `FEEDBACK_RECEIPT_SECRET` | Worker secret; at least 32 random bytes, used for signed receipts/markers and ephemeral rate keys |
 | `GITHUB_OWNER` / `GITHUB_REPO` | Trusted Worker config; fixed to `AlanSynn` / `ms` |
 | `GITHUB_REPOSITORY_ID` | Trusted Worker config; pinned to `1283287676`; never accepted from the client |
-| `ALLOWED_ORIGINS` | Exact trusted origins: the three sites (`workers/feedback/cloudflare.config.ts`) |
+| `ALLOWED_ORIGINS` | Exact trusted origins: the two sites and `https://motionsmith.org` (`workers/feedback/cloudflare.config.ts`) |
 | `VITE_FEEDBACK_ENDPOINT` | Public frontend submission URL ending `/feedback`; contains no secret |
 
 Issue creation and upload require separate verification. [The issue API](https://docs.github.com/en/rest/issues/issues#create-an-issue) documents **Issues: write** for fine-grained PATs and GitHub App tokens. [Attachment documentation](https://docs.github.com/en/github-cli/github-cli/attaching-files-with-github-cli) requires push access. The [released attachment tests](https://github.com/cli/cli/blob/v2.99.0/internal/attachments/client_test.go) allow OAuth, classic PAT, and fine-grained PAT credentials and WRITE/MAINTAIN/ADMIN repository access; they reject App user and installation tokens. The announcement does not establish every fine-grained token permission required by the direct upload request.

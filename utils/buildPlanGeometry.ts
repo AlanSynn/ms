@@ -1,7 +1,7 @@
 import type { FabricationRecipe, MechanismConfig, PhysicalKitSettings, Point, ProjectState } from '../types';
 import { SCENE_PX_PER_MM, sceneToBoardRaw } from './coordinates';
 import { fabricationGearOutputHole, fabricationGearSpecForPitchRadius } from './fabricationContract';
-import { calculateLinkage, gearTrainCenters } from './kinematics';
+import { gearTrainCenters, validStateFor } from './kinematics';
 import { fabricationPitchMmForMechanism } from './mechanismReference';
 import { motionPathsInProjectOrder, motionPreviewForProject } from './motion';
 import { partsOnBoard } from './partsOnBoard';
@@ -22,16 +22,6 @@ const fnv1a32 = (value: string) => {
         hash = Math.imul(hash, 0x01000193);
     }
     return (hash >>> 0).toString(16).padStart(8, '0');
-};
-
-/** The first moment of a turn at which the mechanism holds together: a drawing that stands still shows this one. */
-export const validStateFor = (mechanism: MechanismConfig) => {
-    for (let index = 0; index < 96; index += 1) {
-        const phase = (index / 96) * Math.PI * 2;
-        const state = calculateLinkage(mechanism, phase);
-        if (state.isValid) return { state, phase };
-    }
-    return { state: calculateLinkage(mechanism, 0), phase: 0 };
 };
 
 const signed = (geometry: Omit<BuildPlanMechanismGeometryV1, 'units' | 'signature'>): BuildPlanMechanismGeometryV1 =>

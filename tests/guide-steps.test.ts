@@ -5,15 +5,19 @@ import { prepareAssemblyGuideModel } from '../components/stages/assembly/assembl
 import type { MechanismConfig, Point, ProjectState } from '../types';
 import { createDrawableObject } from '../utils/artworkTargets';
 import { buildPlanPartLines, createBuildPlanV1, type BuildPlanV1 } from '../utils/buildPlan';
+import { physicalKitPreset } from '../utils/coordinates';
 import { assemblyGuidePages, makeAssemblyGuidePdfFromBuildPlan } from '../utils/fabricationAssemblyGuide';
+import { asGearLinkage } from '../utils/gearLinkagePathFit';
 import type { GuideScene, GuideShape } from '../utils/guideScene';
 import { guideParts, guideSections, type GuideStep } from '../utils/guideSteps';
 import { DAZZLINKS_BEAMS, LEGO_TECHNIC, MOTIONCRAFT_PARTS } from '../utils/kitCatalog';
 import type { KitDefinition } from '../utils/kitDefinition';
 import { makeKitSheetPdf } from '../utils/kitSheetPdf';
 import { mechanismParts, type MechanismPart } from '../utils/mechanismParts';
+import { fitMechanismToTargetPath, placeMechanismOnBoard } from '../utils/mechanismRecommendations';
 import { REFERENCE_EXPORT_READY_TYPES } from '../utils/mechanismReference';
 import { isMechanismTypeEnabled } from '../utils/mechanismTemplates';
+import { pointInsideOutline } from '../utils/outlineContainment';
 import { pdfBytes } from '../utils/pdfDownload';
 import { applyProjectAction, createDefaultMechanism, createDefaultSceneObject, createLessonProject } from '../utils/project';
 import { LETTER_PDF_PAGE, pdfText, pdfTextWidth } from '../utils/simplePdf';
@@ -36,13 +40,26 @@ const CARD_STRIPS: KitDefinition = {
 };
 
 const wave = createLessonProject('waving-arm');
+const walk = createLessonProject('walking-leg');
+const spin = createLessonProject('spin-gears');
 const withKit = (project: ProjectState, kit: KitDefinition) => applyProjectAction(project, { type: 'set_build_kit', kit });
+/** The same lesson on the board with 12 holes in a row, where its mechanism has another place. */
+const onSmallBoard = (project: ProjectState): ProjectState => {
+    const small = { ...project, settings: { ...project.settings, physicalKit: physicalKitPreset('letter-12x12-2cm', project.settings.physicalKit) } };
+    return { ...small, mechanisms: small.mechanisms.map(mechanism => fitMechanismToTargetPath(small, mechanism, mechanism.targetPathId)) };
+};
 /** The waving arm with another mechanism, which moves the same hand along the same path. */
 const waving = (type: MechanismConfig['type'], change: Partial<MechanismConfig> = {}): ProjectState => {
     const { targetPartId, targetPathId, targetAnchorJointId } = wave.mechanisms[0];
     return { ...wave, mechanisms: [{ ...createDefaultMechanism(type, `other-${type}`), targetPartId, targetPathId, targetAnchorJointId, ...change }] };
 };
 const gearLinkage = waving('gear_linkage');
+/** Six gears, and links of 5 and 7 holes. The output gear stands two teeth past a hole of the board. */
+const sixGears = (kit?: KitDefinition): ProjectState => {
+    const project = kit ? withKit(gearLinkage, kit) : gearLinkage;
+    const linkage = asGearLinkage(project.mechanisms[0], { linkage: { teeth: [24, 8, 8, 8, 8, 24], driveLink: 4, outputLink: 6 }, phase: Math.PI / 4, assemblyMode: 'open' }, project.settings.physicalKit.gridPitchMm);
+    return { ...project, mechanisms: [placeMechanismOnBoard(project, linkage, true)] };
+};
 const leftHand = { targetPartId: 'left_hand_part', targetPathId: 'left-hand-path', targetAnchorJointId: 'left_hand' };
 const twoMechanisms: ProjectState = {
     ...wave,
@@ -54,16 +71,22 @@ const twoMechanisms: ProjectState = {
 };
 const projects: Array<[string, ProjectState]> = [
     ['Waving arm', wave],
-    ['Walking leg', createLessonProject('walking-leg')],
-    ['Spin gears', createLessonProject('spin-gears')],
+    ['Waving arm on the small board', onSmallBoard(wave)],
+    ['Walking leg', walk],
+    ['Walking leg on the small board', onSmallBoard(walk)],
+    ['Spin gears', spin],
     ['a gear linkage', gearLinkage],
+    ['six gears', sixGears()],
     ['two mechanisms', twoMechanisms],
     ['Waving arm with LEGO', withKit(wave, LEGO_TECHNIC)],
-    ['Spin gears with LEGO', withKit(createLessonProject('spin-gears'), LEGO_TECHNIC)],
+    ['Walking leg with LEGO', withKit(walk, LEGO_TECHNIC)],
+    ['Spin gears with LEGO', withKit(spin, LEGO_TECHNIC)],
     ['a gear linkage with LEGO', withKit(gearLinkage, LEGO_TECHNIC)],
+    ['six gears with LEGO', sixGears(LEGO_TECHNIC)],
+    ['Waving arm with DazzLinks', withKit(wave, DAZZLINKS)],
     ['a gear linkage with DazzLinks', withKit(gearLinkage, DAZZLINKS)],
     ['Waving arm with card strips', withKit(wave, CARD_STRIPS)],
-    ['Spin gears with printed parts', withKit(createLessonProject('spin-gears'), MOTIONCRAFT_PARTS)]
+    ['Spin gears with printed parts', withKit(spin, MOTIONCRAFT_PARTS)]
 ];
 
 const isAt = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) < 0.01;
@@ -116,27 +139,31 @@ for (const [name, project] of projects) {
     const comesWith = new Map<string, GuideStep>();
     let before: GuideScene | undefined;
     for (const step of steps) {
-        const { items, scene } = step;
+        const { items, scenes = [] } = step;
         const at = `${name}, ${step.number}. ${step.label}`;
-        assert(items ? items.length : scene.shapes.some(({ isActive }) => isActive), `${at}: a picture that shows something new`);
-        if (!scene) continue;
-        assert(!/null/.test(JSON.stringify(scene)), `${at}: every number of the picture is a number`);
-        const ids = new Set(scene.shapes.map(({ id }) => id));
-        assert.equal(ids.size, scene.shapes.length, `${at}: nothing is drawn twice`);
-        for (const id of ids) if (!comesWith.has(id)) comesWith.set(id, step);
-        // What is joined on the table lies there until a step hangs it on the mechanism.
-        if (!scene.ground) continue;
-        for (const { id } of before?.shapes ?? []) assert(ids.has(id), `${at}: ${id} is still there`);
-        before = scene;
+        assert(items?.length || scenes.length, `${at}: a picture`);
+        for (const scene of scenes) {
+            assert(scene.shapes.some(({ isActive }) => isActive), `${at}: a picture that shows something new`);
+            assert(!/null/.test(JSON.stringify(scene)), `${at}: every number of the picture is a number`);
+            const ids = new Set(scene.shapes.map(({ id }) => id));
+            assert.equal(ids.size, scene.shapes.length, `${at}: nothing is drawn twice`);
+            for (const id of ids) if (!comesWith.has(id)) comesWith.set(id, step);
+            // What is joined on the table lies there until a step hangs it on the mechanism.
+            if (!scene.ground) continue;
+            for (const { id } of before?.shapes ?? []) assert(ids.has(id), `${at}: ${id} is still there`);
+            before = scene;
+        }
     }
     const pins = plan.kitBuild ? plan.kitBuild.characterPins : plan.character.fixedPins;
     const wanted = [
         ...[...partsOf].flatMap(([ref, parts]) => parts.map(({ id }) => `${ref}:${id}`)),
         ...plan.character.parts.map(({ ref }) => ref),
-        ...plan.character.freePivots.map(({ ref }) => ref)
+        // A joint on a mechanism has the pin of the mechanism.
+        ...plan.character.freePivots.filter(({ mechanismId }) => !mechanismId).map(({ ref }) => ref)
     ];
     const built: readonly GuideShape[] = before?.shapes ?? [];
-    for (const id of wanted) assert(comesWith.get(id)?.scene?.shapes.find(shape => shape.id === id)?.isActive && built.some(shape => shape.id === id), `${name}: a step adds ${id}`);
+    for (const id of wanted) assert(comesWith.get(id)?.scenes?.flatMap(({ shapes }) => shapes).find(shape => shape.id === id)?.isActive && built.some(shape => shape.id === id), `${name}: a step adds ${id}`);
+    for (const { mechanismId, ref } of plan.character.freePivots) if (mechanismId) assert(!comesWith.has(ref), `${name}: ${ref} is the pin of the mechanism`);
     assert(pins.length && plan.character.freePivots.length, `${name}: the character is part of the build`);
 
     // The joints are where the plan has them.
@@ -149,13 +176,24 @@ for (const [name, project] of projects) {
         }
     }
 
+    // The still pieces lie in front of the mechanisms, and what a mechanism moves lies between them.
+    const pieceIds = new Map(plan.character.parts.map(({ id, ref }) => [ref, id]));
+    const moved = new Set(plan.character.freePivots.filter(({ mechanismId }) => mechanismId).flatMap(({ partIds }) => partIds));
+    const still = new Set(pins.flatMap(pin => 'partId' in pin ? [pin.partId] : pin.partIds));
+    const placesOf = (isOne: (shape: GuideShape) => boolean) => built.flatMap((shape, index) => isOne(shape) ? [index] : []);
+    const [ofMechanism, ofMoved, ofStill] = [placesOf(({ kind }) => kind === 'part'), placesOf(({ id }) => moved.has(pieceIds.get(id) ?? '')), placesOf(({ id }) => still.has(pieceIds.get(id) ?? ''))];
+    assert(ofMoved.length && ofStill.length && Math.max(...ofMechanism) < Math.min(...ofMoved) && Math.max(...ofMoved) < Math.min(...ofStill), `${name}: the still pieces are in front`);
+
     // What a sentence names is in its picture, at that place and with that number.
-    let [ofGround, ofStrips, ofGears, ofSpacers] = [0, 0, 0, 0];
+    let [ofGround, ofStrips, ofGears, ofSpacers, ofPieces, ofTeeth] = [0, 0, 0, 0, 0, 0];
     for (const step of steps) {
-        const { instruction, scene } = step;
-        if (!scene) continue;
+        const { instruction, scenes } = step;
+        if (!scenes) continue;
+        // The last picture has what the step adds. One before it shows what the sentence asks for first.
+        const scene: GuideScene = { ...scenes.at(-1)!, rings: scenes.flatMap(({ rings }) => rings) };
         const says = `${name}, ${step.number}. ${step.label}: "${instruction}"`;
         const isRinged = (at: Point) => scene.rings.some(ring => isAt(ring.at, at));
+        const layers = scenes.flatMap(({ stacks }) => stacks).flatMap(stack => stack.layers);
 
         for (const hole of groundHolesIn(instruction)) {
             const at = holeInGround(plan, hole);
@@ -186,21 +224,73 @@ for (const [name, project] of projects) {
             ofGears += 1;
         }
 
+        // "with a spacer", "with 6 spacers on each fastener", "with 3 bushes behind it on each". One side view stands for equal pins.
+        const [, count, , each] = /with (a|\d+) (spacers?|bush(?:es)?)( .*on each)?/.exec(instruction) ?? [];
+        const spacers = count ? Number(count) || 1 : 0;
         if (!plan.kitBuild) {
-            const [, count] = /with (a|\d+) spacers?/.exec(instruction) ?? [];
-            const spacers = count ? Number(count) || 1 : 0;
-            assert.equal(scene.shapes.filter(({ id, kind }) => kind === 'spacer' && comesWith.get(id) === step).length, spacers, `${says}: as many spacers as it says`);
-            assert.equal(scene.stacks.flatMap(({ layers }) => layers).filter(({ kind, isNew }) => kind === 'spacer' && isNew).length, spacers, `${says}: the side view has them`);
-            ofSpacers += spacers;
+            assert.equal(scene.shapes.filter(({ id, kind }) => kind === 'spacer' && comesWith.get(id) === step).length, each ? 0 : spacers, `${says}: as many spacers as it says`);
+            assert.equal(layers.filter(({ kind, isNew }) => kind === 'spacer' && isNew).length, spacers, `${says}: the side view has them`);
+            if (!each) ofSpacers += spacers;
+        } else if (spacers) {
+            const kinds = layers.map(({ kind }) => kind);
+            assert.equal(kinds.indexOf('piece') - kinds.indexOf('ground') - 1, spacers, `${says}: the side view has them between the beam and the piece`);
+        }
+
+        // "Put Right hand, then Right lower arm, on": from the back to the front, in the picture and on the pin.
+        const [, one, other] = /(?:Put|Pin|Fasten) ([^,.]+), then ([^,]+),/.exec(instruction) ?? [];
+        if (one) {
+            const refs = [one, other].map(piece => plan.character.parts.find(part => part.name === piece)!.ref);
+            const places = refs.map(ref => scene.shapes.findIndex(({ id, isActive }) => id === ref && isActive));
+            assert(places[0] >= 0 && places[0] < places[1], `${says}: both pieces are in the picture, in that order`);
+            assert.deepEqual(layers.filter(({ kind }) => kind === 'piece'), [one, other].map(piece => ({ kind: 'piece', name: piece, isNew: true })), `${says}: so are they on the pin`);
+            ofPieces += 1;
+        }
+
+        // "Leave Right hand and Right lower arm apart."
+        for (const [, left, right] of instruction.matchAll(/Leave ([^.]+?) and ([^.]+?) apart/g)) {
+            const [a, b] = [left, right].map(piece => scene.shapes.find(({ id }) => id === plan.character.parts.find(part => part.name === piece)!.ref)!);
+            assert(!a.outline.some(point => pointInsideOutline(point, b.outline)) && !b.outline.some(point => pointInsideOutline(point, a.outline)), `${says}: they lie apart`);
+            ofPieces += 1;
+        }
+
+        // "at its marks": where the layout sheet has them, and no hole is ringed.
+        if (instruction.includes('at its marks')) {
+            const marks = plan.kitBuild!.characterPins.map(({ xMm, yMm }) => ({ x: xMm / plan.kitBuild!.scale, y: yMm / plan.kitBuild!.scale }));
+            assert(marks.length && marks.length === scene.marks.length && marks.every(mark => scene.marks.some(at => isAt(at, mark))) && !scene.rings.length, `${says}: the marks are in the picture`);
+        } else assert(!scene.marks.length, `${says}: no marks`);
+
+        // "1 tooth to the left of a board hole", "to the right and half a tooth up": how far the output gear is turned, and which way.
+        const [, words, way] = /(half a tooth|\d+(?: and a half)? (?:tooth|teeth)) (?:to the )?(left|right|up|down)/.exec(instruction) ?? [];
+        assert.equal(Boolean(scene.turned), Boolean(words), `${says}: the picture says how far the gear is turned`);
+        if (scene.turned) {
+            const { axle, from, to, text } = scene.turned;
+            const said = parseFloat(words) + (words.includes('and a half') ? 0.5 : 0) || 0.5;
+            const angle = Math.abs(Math.atan2((from.x - axle.x) * (to.y - axle.y) - (from.y - axle.y) * (to.x - axle.x), (from.x - axle.x) * (to.x - axle.x) + (from.y - axle.y) * (to.y - axle.y)));
+            // Every output gear here has 24 teeth. The sentence rounds, and the picture has the place itself.
+            assert(Math.abs(angle * 24 / (Math.PI * 2) - said) <= 0.51, `${says}: the picture has ${angle * 24 / (Math.PI * 2)} teeth`);
+            const moves = { left: from.x - to.x, right: to.x - from.x, up: to.y - from.y, down: from.y - to.y }[way as 'left' | 'right' | 'up' | 'down'];
+            assert(text === words && moves > 0, `${says}: that way`);
+            assert.equal(scenes.length, 2, `${says}: the drive gear has a picture too`);
+            ofTeeth += 1;
+        }
+        if (instruction.includes('until its holes are over board holes')) assert.equal(scenes[0].rings.filter(ring => ring.name).length, 4, `${says}: the holes under the drive gear`);
+        const [, side] = /fastener is (?:on the|at the) (right|left|top|bottom)/.exec(instruction) ?? [];
+        if (side) {
+            const axle = scenes[0].shapes.find(({ id }) => id.endsWith(':gear-1'))!.holes[0];
+            const [{ at }] = scenes[0].rings;
+            const [x, y] = [at.x - axle.x, at.y - axle.y].map(value => Math.round(value));
+            assert(({ right: x > 0 && !y, left: x < 0 && !y, top: y > 0 && !x, bottom: y < 0 && !x })[side], `${says}: the pin is there`);
         }
     }
+    assert.equal(ofPieces, plan.mechanisms.length * 2, `${name}: the pieces of each shared joint lie apart, and then on one pin`);
+    assert.equal(ofTeeth, plan.mechanisms.some(({ recipe }) => recipe.type === 'gear_linkage') ? 1 : 0, `${name}: the teeth`);
     assert(ofGround > 1 && (ofStrips > 3 || ofGears), `${name}: the sentences name holes`);
     if (!plan.kitBuild) assert.equal(ofSpacers, [...partsOf.values()].flat().filter(({ kind }) => kind === 'spacer').length, `${name}: every spacer is in a sentence`);
 
     // The legs of a fastener are open when the step says so, and not before.
     if (!plan.kitBuild) {
         const said = plan.mechanisms.flatMap(({ sectionId }) => plan.steps.filter(step => step.sectionId === sectionId)).map(step => step.stack.some(({ role }) => role === 'fastener-tabs'));
-        const drawn = sections.slice(1).flatMap(section => section.steps).map(({ scene }) => Boolean(scene?.stacks.some(({ pin }) => pin.isOpen)));
+        const drawn = sections.slice(1).flatMap(section => section.steps).map(({ scenes = [] }) => scenes.some(({ stacks }) => stacks.some(({ pin }) => pin.isOpen)));
         assert.deepEqual(drawn, said, `${name}: the legs of the fasteners`);
         assert(said.some(Boolean));
     }
@@ -231,7 +321,7 @@ for (const [name, project] of projects) {
     for (const page of document.getPages()) assert.deepEqual(page.getSize(), { width: LETTER_PDF_PAGE.width, height: LETTER_PDF_PAGE.height });
     // A row of holes is a dashed line with a dash for each hole, and there is a letter over each of them.
     const rows = [...pdf.matchAll(/^0\.35 g (BT .*)\nBT .*\nq .* W n\n(?:.* re S\n)?1 J \[(\S+) (\S+)\] 0 d .*\n(\S+) \S+ m (\S+) \S+ l S/gm)];
-    assert.equal(rows.length, steps.filter(({ scene }) => scene?.ground?.kind === 'board').length, `${name}: the holes of the board`);
+    assert.equal(rows.length, steps.flatMap(({ scenes = [] }) => scenes).filter(({ ground }) => ground?.kind === 'board').length, `${name}: the holes of the board`);
     for (const [, letters, dash, gap, start, end] of rows) assert.equal(Math.floor((Number(end) - Number(start)) / (Number(dash) + Number(gap))) + 1, letters.match(/ Tj/g)?.length, `${name}: a hole under each letter`);
     if (!plan.kitBuild) assert(!/\b(?:rg|RG|k|K|sc|SC|scn|SCN|cs|CS)\b/.test(pdf.replace(/\((?:\\.|[^\\)])*\)/g, '')), `${name}: no color`);
 }
@@ -239,7 +329,7 @@ for (const [name, project] of projects) {
 // The hand of the waving arm goes back the way it came. The last picture has that line once, or its dashes would fill their gaps.
 {
     const plan = createBuildPlanV1(wave);
-    const { paths = [] } = guideSections(plan).at(-1)!.steps.at(-1)!.scene ?? {};
+    const { paths = [] } = guideSections(plan).at(-1)!.steps.at(-1)!.scenes?.[0] ?? {};
     const { xMm, yMm } = plan.mechanisms[0].geometry.points.find(({ label }) => label === 'D')!;
     const angles = paths.flat().map(({ x, y }) => Math.atan2(y - yMm, x - xMm));
     const arc = (Math.max(...angles) - Math.min(...angles)) * Math.hypot(paths[0][0].x - xMm, paths[0][0].y - yMm);
@@ -274,7 +364,7 @@ for (const object of [{ ...createDrawableObject('trophy'), name: 'Class trophy' 
         paths: { [pathId]: { ...wave.paths[wave.mechanisms[0].targetPathId!], id: pathId, partId: '', sceneObjectId: 'trophy', targetAnchorJointId: undefined } },
         mechanisms: [{ ...wave.mechanisms[0], outputs: undefined, targetPartId: undefined, targetAnchorJointId: undefined, targetSceneObjectId: 'trophy', targetPathId: pathId }]
     });
-    const { scene } = guideSections(plan).flatMap(section => section.steps).find(({ label }) => label === 'Attach Class trophy') ?? {};
+    const [scene] = guideSections(plan).flatMap(section => section.steps).find(({ label }) => label === 'Attach Class trophy')?.scenes ?? [];
     assert.equal(scene?.stacks[0].layers.at(-1)?.name, 'Class trophy', 'the side view has the object in front');
     assert.equal(scene.shapes.some(({ kind, isActive }) => kind === 'piece' && isActive), object.fabrication === 'cuttable', 'the picture has the outline of what is cut');
 }
@@ -282,7 +372,7 @@ for (const object of [{ ...createDrawableObject('trophy'), name: 'Class trophy' 
 // An older file can have a mechanism that nobody can choose any more. Each of its steps has a picture too.
 for (const type of REFERENCE_EXPORT_READY_TYPES.filter(candidate => !isMechanismTypeEnabled(candidate))) {
     const plan = createBuildPlanV1(waving(type));
-    for (const { label, items, scene } of guideSections(plan).flatMap(section => section.steps)) assert((items ?? scene.shapes).length && !/null/.test(JSON.stringify(items ?? scene)), `${type}: ${label} has a picture`);
+    for (const { label, items, scenes } of guideSections(plan).flatMap(section => section.steps)) assert((items ?? scenes[0].shapes).length && !/null/.test(JSON.stringify(items ?? scenes)), `${type}: ${label} has a picture`);
     assert(!/NaN|Infinity/.test(makeAssemblyGuidePdfFromBuildPlan(plan)), `${type}: numbers`);
 }
 

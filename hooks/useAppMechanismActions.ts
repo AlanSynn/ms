@@ -56,6 +56,7 @@ const GENERATED_PATH_GEOMETRY_KEYS = new Set<keyof MechanismConfig>([
   "crankLength",
   "groundLength",
   "couplerLength",
+  "outputLinkLength",
   "rockerLength",
   "sliderOffset",
   "couplerPointDist",

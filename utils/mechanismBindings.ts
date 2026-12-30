@@ -305,7 +305,8 @@ export const replacePrimaryMechanismOutputBinding = (
 
 type BindingTargetProject = Pick<ProjectState, 'paths'> & Partial<Pick<ProjectState, 'parts' | 'skeleton'>>;
 
-const bindingMotionChain = (project: BindingTargetProject, binding: MechanismOutputBinding) => {
+/** The joints of the limb that an output moves, from the one that stays to the one on the output. Undefined for an object. */
+export const bindingMotionChain = (project: BindingTargetProject, binding: MechanismOutputBinding) => {
     const path = project.paths[binding.pathId];
     const partId = binding.targetPartId ?? path?.partId;
     if (binding.targetSceneObjectId || path?.sceneObjectId || !partId || !project.parts || !project.skeleton) return undefined;
@@ -414,7 +415,7 @@ export const assignMechanismOutputBinding = (
 };
 
 const PHYSICAL_CONFIGURATION_KEYS: Array<keyof MechanismConfig> = [
-    'anchorX', 'anchorY', 'groundAngle', 'groundLength', 'crankLength', 'couplerLength',
+    'anchorX', 'anchorY', 'groundAngle', 'groundLength', 'crankLength', 'couplerLength', 'outputLinkLength',
     'rockerLength', 'sliderOffset', 'couplerPointDist', 'couplerPointAngle', 'assemblyMode',
     'speed1', 'speed2', 'gearRatio', 'gearTrainRadii', 'camProfileSamples', 'rodLength',
     'phase', 'showOutputGear', 'outputGearRadius',

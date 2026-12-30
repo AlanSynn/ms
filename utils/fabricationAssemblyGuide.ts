@@ -1,7 +1,8 @@
 import type { Point } from '../types';
 import type { BuildPlanV1 } from './buildPlan';
-import type { GuidePinKind, GuideScene, GuideShape, GuideStack } from './guideScene';
+import type { GuideLayer, GuidePinKind, GuideScene, GuideShape, GuideStack } from './guideScene';
 import { guideParts, guideSections, type GuideItem, type GuideStep } from './guideSteps';
+import { nearestOnOutline, pointInsideOutline } from './outlineContainment';
 import { LETTER_PDF_PAGE, circlePath, makePdfDocument, pdfTextAt, pdfTextCentred, pdfTextWidth, wrapPdfText } from './simplePdf';
 
 /**
@@ -44,13 +45,13 @@ const boundsOf = (points: readonly Point[]) => {
     return { left, right, bottom, top, width: right - left, height: top - bottom, x: (left + right) / 2, y: (bottom + top) / 2 };
 };
 
-const shapeCommands = (shape: GuideShape, at: (point: Point) => Point, scale: number, isClear = false): string[] => {
+const shapeCommands = (shape: GuideShape, at: (point: Point) => Point, scale: number): string[] => {
     if (shape.kind === 'pin') {
         const { x, y, width } = boundsOf(shape.outline);
         return [`1 J ${shape.isActive ? 0 : 0.5} G ${n(width * scale)} w ${dot(at({ x, y }))} 0 J`];
     }
     const outline = line(withoutCrowds(shape.outline.map(at)), true);
-    if (isClear) return [`0.62 G 0.5 w ${outline} S`];
+    if (shape.isClear) return [`0.62 G 0.5 w ${outline} S`];
     const opening = shape.opening ? ` ${line(shape.opening.map(at), true)}` : '';
     return [
         `${shape.isActive ? '0 G 1 g 1.2 w' : '0.62 G 0.94 g 0.5 w'} ${outline}${opening} ${opening ? 'B*' : 'B'}`,
@@ -71,34 +72,34 @@ const SENTENCE = 10;
 const SMALL = 7.5;
 const NAME_SIZE = 8;
 const NUMBER_SIZE = 6.5;
+/** The radius of a ring around a small hole. */
 const RING = 6.4;
 
 type Label = { at: Point; size: number; text: string; ink?: number };
 
-/** The numbers of the holes of a strip, along one side of it: where they are on fewer of the others. */
-const holeNumbers = ({ outline, holes }: GuideShape, at: (point: Point) => Point, others: readonly Point[], names?: readonly string[]): Label[] => {
-    const [from, to] = [holes[0], holes.at(-1)!];
-    const length = Math.hypot(to.x - from.x, to.y - from.y) || 1;
-    const across = { x: -(to.y - from.y) / length, y: (to.x - from.x) / length };
-    const reach = Math.max(...outline.map(({ x, y }) => (x - from.x) * across.x + (y - from.y) * across.y));
-    // Above a strip that lies flat, and left of one that stands.
-    const first = across.y > 0.3 || (Math.abs(across.y) <= 0.3 && across.x < 0) ? 1 : -1;
-    const sides = [first, -first].map(side => holes.map((hole, index) => {
-        const edge = at({ x: hole.x + across.x * reach * side, y: hole.y + across.y * reach * side });
-        return { at: { x: edge.x + across.x * side * NUMBER_SIZE * 0.8, y: edge.y + across.y * side * NUMBER_SIZE * 0.8 }, size: NUMBER_SIZE, text: names?.[index] ?? String(index + 1) };
-    }));
-    const covered = sides.map(side => side.filter(number => others.some(({ x, y }) => Math.hypot(x - number.at.x, y - number.at.y) < NUMBER_SIZE)).length);
-    return covered[1] < covered[0] ? sides[1] : sides[0];
+/** Half the width and half the height of a text. */
+const halfOf = (text: string, size = NAME_SIZE): Point => ({ x: pdfTextWidth(text, size) / 2, y: size / 2 });
+/** Whether two texts are so close that they read as one. */
+const meet = (a: Label, b: Label) => {
+    const [one, other] = [halfOf(a.text, a.size), halfOf(b.text, b.size)];
+    return Math.abs(a.at.x - b.at.x) < one.x + other.x + 2 && Math.abs(a.at.y - b.at.y) < one.y + other.y;
 };
+/** Whether an outline runs through the place of a text. */
+const crosses = (outline: readonly Point[], { x, y }: Point, half: Point) => {
+    const near = nearestOnOutline({ x: 0, y: 0 }, outline.map(point => ({ x: (point.x - x) / half.x, y: (point.y - y) / half.y })));
+    return Math.max(Math.abs(near.x), Math.abs(near.y)) < 1;
+};
+const hides = (outline: readonly Point[], place: Point, half: Point) => pointInsideOutline(place, outline) || crosses(outline, place, half);
+
+const circle = ({ x, y }: Point, radius: number): Point[] => Array.from({ length: 12 }, (_, step) => step * Math.PI / 6).map(angle => ({ x: x + Math.cos(angle) * radius, y: y + Math.sin(angle) * radius }));
 
 /** Which ways a name can lie from its ring, first choice first, and how far away. */
 const NAME_WAYS = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.8, 0.8], [-0.8, 0.8], [0.8, -0.8], [-0.8, -0.8]] as const;
 const NAME_GAPS = [2, 9, 16];
-
-const isInside = ({ x, y }: Point, outline: readonly Point[]) => outline.reduce((inside, a, index) => {
-    const b = outline[(index + 1) % outline.length];
-    return (a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x ? !inside : inside;
-}, false);
+const placesAround = ({ x, y }: Point, reach: number, name: string) => {
+    const half = halfOf(name);
+    return NAME_GAPS.flatMap(gap => NAME_WAYS.map(([right, up]) => ({ x: x + right * (reach + gap + half.x), y: y + up * (reach + gap + half.y), gap })));
+};
 
 const sceneCommands = (scene: GuideScene, box: Box, { gridPitchMm: pitchMm, holeDiameterMm: holeMm }: BuildPlanV1['profile']): string[] => {
     const isBoard = scene.ground?.kind === 'board';
@@ -106,7 +107,8 @@ const sceneCommands = (scene: GuideScene, box: Box, { gridPitchMm: pitchMm, hole
     const active = scene.shapes.filter(({ isActive }) => isActive);
     const focus = boundsOf([
         ...(active.length && !scene.isWhole ? active : scene.shapes).flatMap(({ outline }) => outline),
-        ...scene.rings.map(({ at }) => at), ...scene.marks, ...scene.measures.flatMap(({ from, to }) => [from, to]), ...scene.paths.flat()
+        ...scene.rings.map(({ at }) => at), ...scene.marks, ...scene.measures.flatMap(({ from, to }) => [from, to]), ...scene.paths.flat(),
+        ...(scene.turned ? turnedReach(scene.turned) : [])
     ]);
     const scale = Math.min(...([['width', view.width], ['height', view.height]] as const).map(([side, room]) => room / Math.max(focus[side] + pitchMm * 1.6, pitchMm * 6)));
     // No room is given to what lies outside the board.
@@ -127,40 +129,77 @@ const sceneCommands = (scene: GuideScene, box: Box, { gridPitchMm: pitchMm, hole
     const holes = scene.ground?.holes ?? [];
 
     const rings = scene.rings.map(ring => ({ ...ring, at: at(ring.at) }));
-    const seen = (numbers: readonly Label[], ink: number) => numbers.filter(number => isIn(number.at, 3)).map(number => ({ ...number, ink }));
-    const groundNumbers = ground ? seen(holeNumbers(ground, at, [], holes.map(({ name }) => name)), 0.35) : [];
+    const ringRadius = Math.max(RING, ...shapes.map(({ holeMm }) => holeMm * scale / 2 + 1.8));
+    const turned = scene.turned && turnedOnPaper(scene.turned, at, scale);
+    const arrows = turned?.along.map(spot => circle(spot, 5)) ?? [];
     const numbers: Label[] = [];
+    /**
+     * The numbers of the holes of a strip, beside it: above one that lies flat, and left of one that stands, if fewer are in the way
+     * there. A single one can go to the other side. A hole that something hides has a number only when the step uses it.
+     */
+    const numberHoles = (shape: GuideShape, ink: number, names?: readonly string[]) => {
+        const centers = shape.holes.map(at);
+        const front = [...arrows, ...shapes.slice(shapes.indexOf(shape) + 1).filter(({ kind, isClear }) => kind !== 'pin' && !isClear).map(({ outline }) => outline.map(at))];
+        const [from, to] = [centers[0], centers.at(-1)!];
+        const length = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+        const across = { x: -(to.y - from.y) / length, y: (to.x - from.x) / length };
+        const reach = Math.max(...shape.outline.map(at).map(({ x, y }) => (x - from.x) * across.x + (y - from.y) * across.y));
+        const first = across.y > 0.3 || (Math.abs(across.y) <= 0.3 && across.x < 0) ? 1 : -1;
+        const found = centers.flatMap((center, index) => {
+            const isUsed = rings.some(ring => Math.hypot(ring.at.x - center.x, ring.at.y - center.y) < 1);
+            if (!isIn(center) || (!isUsed && front.some(outline => pointInsideOutline(center, outline)))) return [];
+            const text = names?.[index] ?? String(index + 1);
+            const size = isUsed && names ? NAME_SIZE : NUMBER_SIZE;
+            const half = halfOf(text, size);
+            const away = (isUsed ? Math.max(reach, ringRadius) : reach) + Math.abs(across.x) * half.x + Math.abs(across.y) * half.y + 2;
+            return [{ isUsed, sides: [first, -first].map(side => {
+                const number: Label = { at: { x: center.x + across.x * side * away, y: center.y + across.y * side * away }, size, text, ink: isUsed && names ? 0 : ink };
+                return { number, isFree: isIn(number.at, 3) && !numbers.some(other => meet(number, other)) && !front.some(outline => hides(outline, number.at, half)) };
+            }) }];
+        });
+        const freeOn = (side: number) => found.filter(({ sides }) => sides[side].isFree).length;
+        const best = freeOn(1) > freeOn(0) ? 1 : 0;
+        numbers.push(...found.flatMap(({ isUsed, sides }) => {
+            const place = [sides[best], sides[1 - best]].find(({ isFree }) => isFree) ?? (isUsed && !names ? sides[best] : undefined);
+            return place ? [place.number] : [];
+        }));
+    };
     // Those of a new strip are black, so that nobody takes the ones of the strip behind it for them.
-    const counted = shapes.filter(({ isNumbered }) => isNumbered).sort((a, b) => Number(b.isActive) - Number(a.isActive));
-    counted.forEach(shape => numbers.push(...seen(holeNumbers(shape, at, numbers.map(number => number.at)), shape.isActive || !counted[0].isActive ? 0 : 0.5)));
+    const strips = shapes.filter(({ isNumbered }) => isNumbered).sort((a, b) => Number(b.isActive) - Number(a.isActive));
+    strips.forEach(shape => numberHoles(shape, shape.isActive || !strips[0].isActive ? 0 : 0.5));
+    // Whoever turns the mechanism looks for no hole.
+    if (ground && !scene.turns.length) numberHoles(ground, 0.35, holes.map(({ name }) => name));
     // A name lies beside its ring, where it covers the least of the other names, the numbers, the holes and what is black.
     const solid = active.filter(({ kind }) => kind !== 'pin').map(({ outline }) => outline.map(at));
     const open = shapes.flatMap(shape => shape.holes.map(hole => ({ ...at(hole), r: shape.holeMm * scale / 2 })));
-    const taken = [...rings.map(ring => ({ ...ring.at, r: RING })), ...[...numbers, ...groundNumbers].map(number => ({ ...number.at, r: NUMBER_SIZE / 2 }))];
+    const taken = [
+        ...rings.map(ring => ({ ...ring.at, r: ringRadius })), ...numbers.map(number => ({ ...number.at, r: NUMBER_SIZE / 2 })),
+        ...(turned?.along ?? []).map(spot => ({ ...spot, r: 4 }))
+    ];
     const lay = (text: string, places: ReadonlyArray<Point & { gap: number }>): Label => {
-        const half = { x: pdfTextWidth(text, NAME_SIZE) / 2, y: NAME_SIZE / 2 };
+        const half = halfOf(text);
         const cost = (place: Point & { gap: number }) => {
-            const covers = ({ x, y }: Point, r: number) => Math.abs(x - place.x) < half.x + r && Math.abs(y - place.y) < half.y + r;
-            return (isIn(place, half.x) ? 0 : 100) + place.gap / 10 + taken.filter(spot => covers(spot, spot.r)).length * 10 + open.filter(hole => covers(hole, hole.r)).length * 3
-                + solid.filter(outline => outline.some(point => covers(point, 3))).length * 4
-                + solid.filter(outline => [-1, 0, 1].some(side => isInside({ x: place.x + side * half.x, y: place.y }, outline))).length;
+            const covers = ({ x, y, r }: Point & { r: number }) => Math.abs(x - place.x) < half.x + r && Math.abs(y - place.y) < half.y + r;
+            return (isIn(place, half.x) ? 0 : 100) + place.gap / 10 + taken.filter(covers).length * 10 + open.filter(covers).length * 3
+                + solid.filter(outline => crosses(outline, place, { x: half.x + 3, y: half.y + 3 })).length * 4 + solid.filter(outline => pointInsideOutline(place, outline)).length;
         };
         const { x, y } = places.reduce((a, b) => cost(b) < cost(a) ? b : a);
         taken.push({ x: x - half.x / 2, y, r: half.x / 2 }, { x: x + half.x / 2, y, r: half.x / 2 });
         return { at: { x, y }, size: NAME_SIZE, text };
     };
     const names = [
-        ...rings.flatMap(({ at: { x, y }, name }) => {
-            if (!name) return [];
+        ...rings.flatMap(({ at: center, name }) => {
+            // On a beam the number of the hole is its name.
+            if (!name || (ground && numbers.some(number => number.text === name && number.size === NAME_SIZE))) return [];
             const text = isBoard ? name : `hole ${name}`;
-            const half = { x: pdfTextWidth(text, NAME_SIZE) / 2, y: NAME_SIZE / 2 };
-            return [lay(text, NAME_GAPS.flatMap(gap => NAME_WAYS.map(([right, up]) => ({ x: x + right * (RING + gap + half.x), y: y + up * (RING + gap + half.y), gap }))))];
+            return [lay(text, placesAround(center, ringRadius, text))];
         }),
         ...scene.measures.map(({ from, to, text }) => {
             const [a, b] = [at(from), at(to)];
             const across = Math.atan2(b.y - a.y, b.x - a.x) + Math.PI / 2;
             return lay(text, [8, 14, 20].flatMap(gap => [-1, 1].map(side => ({ x: (a.x + b.x) / 2 + Math.cos(across) * gap * side, y: (a.y + b.y) / 2 + Math.sin(across) * gap * side, gap }))));
-        })
+        }),
+        ...(turned ? [lay(turned.text, placesAround(turned.middle, 4, turned.text))] : [])
     ];
 
     const edge = isBoard ? holes.map(hole => ({ ...hole, at: at(hole.at) })) : [];
@@ -177,22 +216,61 @@ const sceneCommands = (scene: GuideScene, box: Box, { gridPitchMm: pitchMm, hole
         `q ${clip} W n`,
         ...(isBoard && corners ? [`0.75 G 0.6 w ${n(corners[0].x)} ${n(corners[0].y)} ${n(corners[1].x - corners[0].x)} ${n(corners[1].y - corners[0].y)} re S`] : []),
         ...(isBoard ? dotRows(rowsOfHoles, pitchMm * scale, holeMm * scale, 0.75) : []),
-        ...(ground ? [...shapeCommands(ground, at, scale), ...labels(groundNumbers)] : []),
-        // Paper in front of a new part of the mechanism is only an outline, so that it hides nothing.
-        ...shapes.filter(shape => shape !== ground).flatMap((shape, index, all) => shapeCommands(shape, at, scale,
-            !scene.isWhole && shape.kind === 'piece' && !shape.isActive && all.slice(0, index).some(({ kind, isActive }) => kind === 'part' && isActive))),
+        ...(ground ? shapeCommands(ground, at, scale) : []),
+        ...shapes.filter(shape => shape !== ground).flatMap(shape => shapeCommands(shape, at, scale)),
         // What a later part hides of a new one.
         ...active.filter(({ kind }) => kind === 'part').map(({ outline }) => `0 G 0.6 w [2 1.6] 0 d ${line(outline.map(at), true)} S [] 0 d`),
         ...scene.paths.map(path => line(path.map(at))).map(path => `1 G 3 w 1 j ${path} S 0 G 1.3 w [4 2.5] 0 d ${path} S [] 0 d 0 j`),
         ...scene.marks.map(at).flatMap(({ x, y }) => [`0 G 1.2 w ${circlePath(x, y, 5)} S ${line([{ x: x - 7, y }, { x: x + 7, y }])} ${line([{ x, y: y - 7 }, { x, y: y + 7 }])} S`]),
         ...scene.turns.flatMap((turn, index, all) => turnCommands(at(turn.at), turn.isLeft, turn.radiusMm * scale, all[index ? index - 1 : 1] && at(all[index ? index - 1 : 1].at))),
-        ...rings.map(ring => `1 G 3 w ${circlePath(ring.at.x, ring.at.y, RING)} S 0 G 1.2 w ${circlePath(ring.at.x, ring.at.y, RING)} S`),
+        ...(turned ? turned.commands(holeOf(active) * scale / 2) : []),
+        ...rings.map(ring => circlePath(ring.at.x, ring.at.y, ringRadius)).map(ring => `1 G 2.4 w ${ring} S 0 G 1.2 w ${ring} S`),
         ...scene.measures.map(({ from, to }) => `1 G 2.6 w ${line([at(from), at(to)])} S 0 G 0.9 w ${line([at(from), at(to)])} S`),
         ...labels(numbers),
         ...labels(names),
         'Q',
         `0.7 G 0.5 w ${clip} S`
     ];
+};
+
+const holeOf = (shapes: readonly GuideShape[]) => shapes[0]?.holeMm ?? 0;
+
+type Turned = NonNullable<GuideScene['turned']>;
+/** How far from the axle the picture says how far a gear is turned, as a share of the gear. */
+const OUTSIDE_TEETH = 1.12;
+/** What a picture has to show for that. */
+const turnedReach = ({ axle, from, to, reachMm }: Turned): Point[] => [from, to].map(hole => {
+    const share = reachMm * OUTSIDE_TEETH / Math.hypot(hole.x - axle.x, hole.y - axle.y);
+    return { x: axle.x + (hole.x - axle.x) * share, y: axle.y + (hole.y - axle.y) * share };
+});
+/**
+ * How far a gear is turned, outside its teeth: from a dashed line, through the place where its hole would be over a hole of the board,
+ * to a line through its hole.
+ */
+const turnedOnPaper = (turned: Turned, at: (point: Point) => Point, scale: number) => {
+    const [axle, a, b] = [turned.axle, turned.from, turned.to].map(at);
+    const [from, end] = [a, b].map(({ x, y }) => Math.atan2(y - axle.y, x - axle.x));
+    const to = from + ((end - from + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+    const radius = turned.reachMm * scale * OUTSIDE_TEETH + 7;
+    const point = (angle: number, r: number): Point => ({ x: axle.x + Math.cos(angle) * r, y: axle.y + Math.sin(angle) * r });
+    const way = Math.sign(to - from);
+    const spokes = [[a, from, '[2 1.6] 0 d'], [b, to, '[] 0 d']] as const;
+    // Two small arrows point at the two lines from outside, because the arc between them can be shorter than an arrow.
+    const tail = ([angle, side]: readonly [number, number], length: number, r = radius) => point(angle + side * length / radius, r);
+    const ends = [[from, -way], [to, way]] as const;
+    const arc = Array.from({ length: 9 }, (_, step) => point(from + (to - from) * step / 8, radius));
+    return {
+        text: turned.text, middle: arc[4], along: [...arc, ...ends.map(end => tail(end, 7))],
+        commands: (hole: number) => [
+            `1 g 0 G 0.8 w [2 1.6] 0 d ${circlePath(a.x, a.y, hole)} S`,
+            ...spokes.map(([hollow, angle, dash]) => {
+                const spoke = line([point(angle, Math.hypot(hollow.x - axle.x, hollow.y - axle.y) + hole), point(angle, radius + 3)]);
+                return `[] 0 d 1 G 2.4 w ${spoke} S ${dash} 0 G 0.8 w ${spoke} S`;
+            }),
+            `[] 0 d 0 G 1.2 w ${line(arc)} S`,
+            ...ends.map(end => `${line([tail(end, 11), tail(end, 4)])} S 0 g ${line([tail(end, 5, radius - 2.6), point(end[0], radius), tail(end, 5, radius + 2.6)], true)} f`)
+        ]
+    };
 };
 
 /** An arrow around an axle: which way to turn. It lies on a large gear, and around a small one, open toward the gear beside it. */
@@ -224,36 +302,58 @@ const fastenerCommands = ({ x, y }: Point) => [
     `0 G 1.8 w ${line([{ x: x - 1.2, y: y + 6 }, { x: x - 2.6, y: y - 10 }])} ${line([{ x: x + 1.2, y: y + 6 }, { x: x + 2.6, y: y - 10 }])} S 1 J 5 w ${line([{ x: x - 3.5, y: y + 8 }, { x: x + 3.5, y: y + 8 }])} S 0 J`
 ];
 
+/** With a space before the x, eight spacers of 10 mm would read as a size. */
+const counted = (count: number, name: string) => `${count}x ${name}`;
+
 const LAYERS = {
     ground: { half: 25, height: 7 }, part: { half: 22, height: 6 }, spacer: { half: 7, height: 6 }, piece: { half: 22, height: 3 }
 };
 
-/** What lies on a pin, seen from the side: the board below and the front above. */
-const stackCommands = (stacks: readonly GuideStack[], box: Box): string[] => {
-    const x = box.x + 26;
-    const textX = box.x + 54;
+const STACK_WIDTH = 116;
+/** The rows of each side view, and how much room all of them take. */
+const stackLayout = (stacks: readonly GuideStack[]) => {
     const drawings = stacks.map(({ layers, pin }) => {
-        const rows = layers.map(layer => ({ ...layer, ...LAYERS[layer.kind], lines: wrapPdfText(layer.name, SMALL, box.width - 54) }))
-            .map(row => ({ ...row, room: Math.max(row.height + 4, row.lines.length * (SMALL + 1) + 2) }));
-        const isNamed = pin.isNew;
-        const below = isNamed ? 13 : 7;
+        // Equal things in a row lie close together and have one name.
+        const runs = layers.reduce<GuideLayer[][]>((found, layer) => {
+            const last = found.at(-1);
+            if (last?.[0].name === layer.name && last[0].isNew === layer.isNew) last.push(layer);
+            else found.push([layer]);
+            return found;
+        }, []);
+        const rows = runs.map(run => {
+            const [layer] = run;
+            const { half, height } = LAYERS[layer.kind];
+            const lines = wrapPdfText(run.length > 1 ? counted(run.length, layer.name) : layer.name, SMALL, STACK_WIDTH - 54);
+            const apart = height + 1.5;
+            return { isNew: layer.isNew, count: run.length, half, thick: height, apart, lines, room: Math.max(run.length * apart + 2.5, lines.length * (SMALL + 1) + 2) };
+        });
+        const names = pin.isNew ? wrapPdfText(pin.name, SMALL, STACK_WIDTH - 54) : [];
+        const below = names.length ? 4.5 + names.length * (SMALL + 1) : 7;
         const above = 14;
-        return { rows, pin, isNamed, below, height: below + rows.reduce((sum, { room }) => sum + room, 0) + above };
+        return { rows, pin, names, below, height: below + rows.reduce((sum, { room }) => sum + room, 0) + above };
     });
     const total = drawings.reduce((sum, { height }) => sum + height, 0) + (drawings.length - 1) * 8;
+    return { drawings, total, height: total + 10 };
+};
+/** What lies on a pin, seen from the side: the board below and the front above. */
+const stackCommands = (stacks: readonly GuideStack[], box: Box): string[] => {
+    const { drawings, total } = stackLayout(stacks);
+    const x = box.x + 26;
+    const textX = box.x + 54;
     let bottom = box.y + Math.max(0, (box.height - 10 - total) / 2) + total;
     const text = (value: string, y: number) => pdfTextAt(textX, y - SMALL * 0.36, SMALL, value);
     return [
         `0.35 g ${pdfTextAt(box.x + 2, box.y + box.height - 6, SMALL, 'Side view, front on top')}`,
-        ...drawings.flatMap(({ rows, pin, isNamed, below, height }) => {
+        ...drawings.flatMap(({ rows, pin, names, below, height }) => {
             bottom -= height;
             let y = bottom + below;
             const first = y;
-            const layers = rows.flatMap(({ half, height: thick, room, isNew, lines }) => {
+            const layers = rows.flatMap(({ half, thick, apart, count, room, isNew, lines }) => {
                 const center = y + room / 2;
                 y += room;
                 return [
-                    `${isNew ? '0 G 1 g 1.1 w' : '0.55 G 0.92 g 0.6 w'} ${n(x - half)} ${n(center - thick / 2)} ${n(half * 2)} ${n(thick)} re B`,
+                    ...Array.from({ length: count }, (_, index) =>
+                        `${isNew ? '0 G 1 g 1.1 w' : '0.55 G 0.92 g 0.6 w'} ${n(x - half)} ${n(center + (index - (count - 1) / 2) * apart - thick / 2)} ${n(half * 2)} ${n(thick)} re B`),
                     `${isNew ? 0 : 0.35} g`,
                     ...lines.map((value, index) => text(value, center + ((lines.length - 1) / 2 - index) * (SMALL + 1)))
                 ];
@@ -261,7 +361,7 @@ const stackCommands = (stacks: readonly GuideStack[], box: Box): string[] => {
             const commands = [
                 ...layers,
                 ...pinCommands(x, first, y, { kind: pin.kind, isOpen: pin.isOpen, ink: pin.isNew ? 0 : 0.5 }),
-                ...(isNamed ? [`0 g ${text(pin.name, first - 5)}`] : []),
+                '0 g', ...names.map((name, index) => text(name, first - 5 - index * (SMALL + 1))),
                 ...(pin.isOpen && pin.tabs ? [`0 g ${text(pin.tabs, y + 5)}`] : [])
             ];
             bottom -= 8;
@@ -270,20 +370,27 @@ const stackCommands = (stacks: readonly GuideStack[], box: Box): string[] => {
     ];
 };
 
+/** A strip to take lies flat, however it stands in the build. */
+const lying = (shape: GuideShape): GuideShape => {
+    const { width, height } = boundsOf(shape.outline);
+    const turn = ({ x, y }: Point) => ({ x: y, y: -x });
+    return shape.kind === 'piece' || height < width * 1.5 ? shape : { ...shape, outline: shape.outline.map(turn), holes: shape.holes.map(turn) };
+};
+
 /** Parts side by side, each with its count and its name. They keep their sizes to each other, but a small one is not smaller than this. */
 const SMALLEST_ITEM = 11;
 const itemsBlock = (items: readonly GuideItem[]) => {
     const isPieces = items.every(({ shape }) => shape?.kind === 'piece');
     const columns = Math.min(isPieces ? 7 : 5, Math.max(items.length, 4));
     const width = CONTENT.width / columns;
-    const bounds = items.map(({ shape }) => shape && boundsOf(shape.outline));
+    const cells = items.map(item => {
+        const shape = item.shape && lying(item.shape);
+        return { ...item, shape, bound: shape && boundsOf(shape.outline), lines: wrapPdfText(isPieces ? item.name : counted(item.quantity, item.name), SMALL, width - 6) };
+    });
     const room = isPieces ? 62 : 44;
-    const scale = Math.min(...bounds.flatMap(bound => bound ? [(width - 12) / bound.width, room / bound.height] : []), 1.2);
-    const cells = items.map((item, index) => ({
-        ...item, bound: bounds[index], lines: wrapPdfText(isPieces ? item.name : `${item.quantity} x ${item.name}`, SMALL, width - 6)
-    }));
+    const scale = Math.min(...cells.flatMap(({ bound }) => bound ? [(width - 12) / bound.width, room / bound.height] : []), 1.2);
     const rows = Array.from({ length: Math.ceil(cells.length / columns) }, (_, row) => cells.slice(row * columns, (row + 1) * columns)).map(row => {
-        const height = Math.max(26, ...row.map(({ bound }) => bound ? bound.height * scale : 0));
+        const height = row.some(({ bound, pin }) => bound || pin) ? Math.max(26, ...row.map(({ bound }) => bound ? bound.height * scale : 0)) : 0;
         return { row, picture: height, height: height + 6 + Math.max(...row.map(({ lines }) => lines.length)) * (SMALL + 1.5) + 6 };
     });
     return {
@@ -325,17 +432,24 @@ const stepText = ({ number, label, instruction, takes }: GuideStep, width: numbe
     };
 };
 
-const STACK_WIDTH = 116;
+/** The text of a step across its pictures, and the least height that its side views leave it. */
+const cardText = (step: GuideStep) => stepText(step, step.scenes && step.scenes.length > 1 ? CONTENT.width : CARD_WIDTH);
+const cardHeight = (step: GuideStep) =>
+    Math.max(CARD_HEIGHT.min, cardText(step).height + Math.max(0, ...(step.scenes ?? []).map(({ stacks }) => stacks.length ? stackLayout(stacks).height : 0)));
+/** The pictures of a step under its sentence, one in each column. */
 const cardCommands = (step: GuideStep, x: number, top: number, height: number, profile: BuildPlanV1['profile']) => {
-    const text = stepText(step, CARD_WIDTH);
-    const box = { x, y: top - height, width: CARD_WIDTH, height: height - text.height };
-    const { scene } = step;
-    if (!scene) return text.draw(x, top);
-    const side = scene.stacks.length ? STACK_WIDTH + 6 : 0;
+    const { scenes = [] } = step;
+    const text = cardText(step);
     return [
         ...text.draw(x, top),
-        ...sceneCommands(scene, { ...box, width: box.width - side }, profile),
-        ...(side ? stackCommands(scene.stacks, { ...box, x: x + CARD_WIDTH - STACK_WIDTH, width: STACK_WIDTH }) : [])
+        ...scenes.flatMap((scene, index) => {
+            const box = { x: x + index * (CARD_WIDTH + GAP), y: top - height, width: CARD_WIDTH, height: height - text.height };
+            const side = scene.stacks.length ? STACK_WIDTH + 6 : 0;
+            return [
+                ...sceneCommands(scene, { ...box, width: box.width - side }, profile),
+                ...(side ? stackCommands(scene.stacks, { ...box, x: box.x + CARD_WIDTH - STACK_WIDTH, width: STACK_WIDTH }) : [])
+            ];
+        })
     ];
 };
 
@@ -369,7 +483,7 @@ export const assemblyGuidePages = (plan: BuildPlanV1, title: string, notes: read
         const flush = () => {
             const pair = cards;
             if (pair.length) rows.push({
-                height: CARD_HEIGHT.min, isCards: true,
+                height: Math.max(...pair.map(cardHeight)), isCards: true,
                 draw: (top, height) => pair.flatMap((step, index) => cardCommands(step, MARGIN + index * (CARD_WIDTH + GAP), top, height, plan.profile))
             });
             cards = [];
@@ -380,8 +494,9 @@ export const assemblyGuidePages = (plan: BuildPlanV1, title: string, notes: read
                 rows.push(itemsRow(step.items, step));
                 continue;
             }
+            if (step.scenes.length > 1) flush();
             cards.push(step);
-            if (cards.length === 2) flush();
+            if (cards.length === 2 || step.scenes.length > 1) flush();
         }
         flush();
     }
@@ -402,7 +517,7 @@ export const assemblyGuidePages = (plan: BuildPlanV1, title: string, notes: read
             bold(pdfTextAt(MARGIN, LETTER_PDF_PAGE.height - MARGIN - 6, TITLE, wrapPdfText(title, TITLE, CONTENT.width - PAGE_NUMBER)[0])),
             ...(pages.length > 1 ? [`0.35 g ${pdfTextAt(MARGIN + CONTENT.width - PAGE_NUMBER, LETTER_PDF_PAGE.height - MARGIN - 6, 8, `Page ${index + 1} of ${pages.length}`)}`] : []),
             ...page.flatMap(row => {
-                const height = row.isCards ? Math.min(CARD_HEIGHT.max, row.height + spare) : row.height;
+                const height = row.isCards ? Math.max(row.height, Math.min(CARD_HEIGHT.max, row.height + spare)) : row.height;
                 const commands = row.draw(top, height);
                 top -= height + (row.isCards ? GAP : 0);
                 return commands;
