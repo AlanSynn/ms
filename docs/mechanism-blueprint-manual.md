@@ -2,20 +2,31 @@
 
 This manual describes what Blueprint exports.
 
-In Blueprint, **Download Build PDF** creates the normal complete packet: painted character and cuttable object sheets, existing native-size mechanism drawings, and assembly/placement steps. It preserves both the student's artwork and physical cut geometry. A character piece gets a round tab, in its base color, wherever a pin hole would have less than 2 mm of card around it. Print at 100% scale. The separate clean character outline PDF and SVG are cutting references; they do not replace the painted packet. Save Project remains the portable editable project file.
+In Blueprint, **Download Build PDF** creates the normal complete packet: painted character and cuttable object sheets, native-size mechanism drawings, and the guide. It preserves both the student's artwork and physical cut geometry. A character piece gets a round tab, in its base color, wherever a pin hole would have less than 2 mm of card around it. Print at 100% scale. The separate clean character outline PDF and SVG are cutting references; they do not replace the painted packet. Save Project remains the portable editable project file.
 
 ## Files
 
 Blueprint gives these files, in millimetres. Their mechanisms are drawn from the same parts list as the screen (`utils/mechanismParts.ts`).
 
 - `*-build.pdf`, **Download Build PDF**: everything on paper, at 100% scale.
-- `*-kit-sheet.pdf`, **Kit sheet PDF**: with another kit, the ground beam with its hole numbers, and the gears to print.
+- `*-kit-sheet.pdf`, **Kit sheet PDF**: with another kit, the guide, the ground beam with its hole numbers, and the gears to print.
 - `*-character.pdf` and `*-character.svg`: the outlines of the character pieces with their holes, to cut from.
 - `*.svg`, **Mechanism SVG**: the board, the mechanism's parts where they lie on it, and the motion path.
 - `*-cut-pieces.svg`: the character pieces and cuttable objects with their pictures.
 - `*-custom-parts.stl`: the character pieces for a 3D printer.
 
 With another kit, the files that are drawn at MotionCraft's size (Mechanism SVG, Character SVG and the STL) are not offered.
+
+## The guide
+
+The guide is for a group that builds without a screen. It prints on Letter pages in black and gray.
+
+- It starts with what to gather: every part with its count and a small drawing.
+- Then it has every step of Assembly, in the same order and with the same words, each with one picture. What the step adds is black, and what is there already is gray.
+- A ring marks each hole that the step uses. A hole of the board has its name beside it, a link has its holes numbered, and a line shows how far a hole of a gear is from its axle.
+- Where things lie behind each other, a side view shows the stack, with the front on top.
+
+The pictures come from the build plan (`utils/guideScene.ts`), so they show the parts, the holes and the counts of the screen.
 
 ## Workflow
 

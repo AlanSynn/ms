@@ -12,10 +12,11 @@ cannot disagree:
 - **Every drawing, list, step and file takes a mechanism's parts from one list,** `mechanismParts` (`utils/mechanismParts.ts`).
   It has every link, gear, spacer and pin with its outline, its holes, its place in the stack, its name and its color, for
   the MotionCraft kit and for any other. `components/ui/MechanismDrawing.tsx` draws the list flat,
-  `components/stages/foundry/foundryThreeParts.ts` in 3D, and `utils/partsOnBoard.ts` lays it out for paper and files. A new
-  view has no size, count or color of its own: it sets one scale for the whole picture, and joins `tests/part-sizes.test.ts`
-  in the same pull request. `tests/real-part-shapes.test.ts` holds the list against the sheet that the MotionCraft kit is cut
-  from (`fabrication/complete-kit-cut-sheet.svg`) and against real LEGO parts.
+  `components/stages/foundry/foundryThreeParts.ts` in 3D, and `utils/partsOnBoard.ts` lays it out for paper and files. The
+  printed guide shows how it comes together, step by step (`utils/guideScene.ts`). A new view has no size, count or color of
+  its own: it sets one scale for the whole picture, and joins `tests/part-sizes.test.ts` in the same pull request.
+  `tests/real-part-shapes.test.ts` holds the list against the sheet that the MotionCraft kit is cut from
+  (`fabrication/complete-kit-cut-sheet.svg`) and against real LEGO parts.
 - **Foundry, Design, Blueprint and Assembly also share the motion** (`utils/kinematics.ts`), which decides how a mechanism
   moves. The physics engine only checks contact, and it is fetched when someone presses Push. Foundry works on a copy of the
   project's mechanism, and the two never show different sizes: that would be a wrong cut sheet.
