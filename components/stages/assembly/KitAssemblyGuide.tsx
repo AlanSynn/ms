@@ -30,7 +30,7 @@ const clampIndex = (index: number, count: number) => Math.max(0, Math.min(index,
  * its ground-beam holes ringed (the step names them, so the right pane does not list
  * them again), and the step itself on the right. The kit steps join the character with
  * the kit's pins, so MotionCraft's Character steps, written for its board and fasteners,
- * are not shown. The player dock steps through them, and Play pulses the step's holes.
+ * are not shown. The player under the canvas steps through them, and Play pulses the step's holes.
  */
 export const KitAssemblyGuide = ({
   project,

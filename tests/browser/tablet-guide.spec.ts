@@ -126,7 +126,6 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('A finger and a pen carry the Waving arm guide from Character to Assembly', async ({ page }) => {
-  const narrow = (page.viewportSize()?.width ?? 0) < 1100;
   await page.goto(`${APP_PATH}?lesson=waving-arm`);
   await dismissStartupAnnouncement(page);
   await expect(page.getByTestId('character-screen')).toBeVisible();
@@ -199,19 +198,14 @@ test('A finger and a pen carry the Waving arm guide from Character to Assembly',
     return moved ? Math.hypot(moved.x - handle.x, moved.y - handle.y) : 0;
   }, { message: 'the point followed the finger' }).toBeGreaterThan(10);
 
-  // Fit frames the character at 1180px. At 1024px the Path view stays cut off and Fit keeps 100%:
-  // an open owner decision (locked by the Reset View tests), recorded here rather than changed.
+  // Fit shows the whole character at both sizes.
   await page.getByTestId('view-fit').tap();
-  if (narrow) {
-    test.info().annotations.push({ type: 'owner-decision', description: 'Path at 1024px: the 2D view stays cut off after Fit (open owner decision).' });
-  } else {
-    const canvasBox = (await page.getByTestId('path-three-puppet-canvas').boundingBox())!;
-    await expect.poll(async () => {
-      const parts = JSON.parse(await pathState(page).getAttribute('data-three-part-screen-targets') ?? '[]') as ScreenTarget[];
-      return parts.length > 0 && parts.every(part => part.x >= canvasBox.x && part.x <= canvasBox.x + canvasBox.width
-        && part.y >= canvasBox.y && part.y <= canvasBox.y + canvasBox.height);
-    }, { message: 'after Fit every part sits inside the Path view' }).toBe(true);
-  }
+  const canvasBox = (await page.getByTestId('path-three-puppet-canvas').boundingBox())!;
+  await expect.poll(async () => {
+    const parts = JSON.parse(await pathState(page).getAttribute('data-three-part-screen-targets') ?? '[]') as ScreenTarget[];
+    return parts.length > 0 && parts.every(part => part.x >= canvasBox.x && part.x <= canvasBox.x + canvasBox.width
+      && part.y >= canvasBox.y && part.y <= canvasBox.y + canvasBox.height);
+  }, { message: 'after Fit every part sits inside the Path view' }).toBe(true);
 
   // A finger drags the ground pivot from just outside its drawn halo.
   await openStage(page, 'foundry');
