@@ -143,9 +143,12 @@ const ClassroomGeneratedLoop = ({
 export const ClassroomExampleVideo = ({
   example,
   kit,
+  titled = true,
 }: {
   example?: ClassroomMechanismUseExample;
   kit: PhysicalKitSettings;
+  /** Off in a section that has the title already. */
+  titled?: boolean;
 }) => {
   const [open, setOpen] = useState(false);
   const [videoStatus, setVideoStatus] = useState<"idle" | "loading" | "loaded" | "fallback">("idle");
@@ -180,7 +183,7 @@ export const ClassroomExampleVideo = ({
     >
       <div className="flex items-start justify-between gap-3">
         <div>
-          <div className="font-bold text-slate-800">{CLASSROOM_COPY.useExampleTitle}</div>
+          {titled && <div className="font-bold text-slate-800">{CLASSROOM_COPY.useExampleTitle}</div>}
           <span className="classroom-use-label">
             {formatClassroomUseExampleLabel(example)}
           </span>

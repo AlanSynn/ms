@@ -1,7 +1,7 @@
 import React, { startTransition, useEffect, useState, type ReactNode } from "react";
 import type { MechanismConfig, MechanismType, PhysicalKitSettings } from "../../../types";
 import { DeferredClassroomExampleVideo } from "../../ui/DeferredClassroomExampleVideo";
-import { classroomUseExampleFor } from "../../../utils/classroomContent";
+import { CLASSROOM_COPY, classroomUseExampleFor } from "../../../utils/classroomContent";
 import { mechanismParts } from "../../../utils/mechanismParts";
 import {
   ENABLED_FOUNDRY_MECHANISM_TYPES,
@@ -199,8 +199,8 @@ export const FoundryInspectorPanel = ({
         </div>
       </div>
       {/* Closed, because a mechanism that moves can answer the question. */}
-      <LatePanel summary="Use example">
-        <DeferredClassroomExampleVideo example={classroomUseExampleFor(foundry.type)} kit={physicalKit} />
+      <LatePanel summary={CLASSROOM_COPY.useExampleTitle}>
+        <DeferredClassroomExampleVideo example={classroomUseExampleFor(foundry.type)} kit={physicalKit} titled={false} />
       </LatePanel>
       <LatePanel summary="Mechanism options">
         <select
