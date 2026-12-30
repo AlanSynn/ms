@@ -4,7 +4,7 @@
 import { ChevronRight } from 'lucide-react';
 import { useId, useState } from 'react';
 import { appLink, asTyped, goPath } from '../landing/lessons/address';
-import { READY_LESSONS, type ReadyLesson } from '../landing/lessons/lessons';
+import { asksForCard, READY_LESSONS, startTitle, type ReadyLesson } from '../landing/lessons/lessons';
 import type { ClassDetailResponse } from '../shared/classProtocol';
 import { CLASSROOM_ASSESSMENT_BUNDLES } from '../utils/classroomContent';
 import { isMechanismTypeEnabled } from '../utils/mechanismTemplates';
@@ -27,13 +27,15 @@ type OwnChoice = { guide?: string; questions?: string };
 export const TodaySection = ({ detail, tools }: { detail: ClassDetailResponse; tools: PageTools }) => {
   const { busy, message, run, setMessage } = useAction(tools.onError);
   const [lesson, setLesson] = useState<ReadyLesson | undefined>(READY_LESSONS[0]);
+  const [classIndex, setClassIndex] = useState(0);
   const [own, setOwn] = useState<OwnChoice>({});
   const [showingQr, setShowingQr] = useState(false);
   const id = useId();
   const { name: className, archivedAt } = detail.class;
   if (archivedAt !== null) return null;
 
-  const { guide: lessonGuide = '', questions: lessonQuestions = '', word, cardless = false } = lesson?.starts[0] ?? {};
+  const start = lesson?.starts[classIndex];
+  const { guide: lessonGuide = '', questions: lessonQuestions = '', word, cardless = false } = start ?? {};
   const { guide: guideId = lessonGuide, questions = lessonQuestions } = own;
   const guide = GUIDES.find(item => item.id === guideId);
   const changed = guideId !== lessonGuide || questions !== lessonQuestions;
@@ -43,6 +45,7 @@ export const TodaySection = ({ detail, tools }: { detail: ClassDetailResponse; t
   const { cards, missing } = printableCards(detail.groups);
   const startCards = guide !== undefined && !cardless && cards.length > 0;
 
+  const choose = (item: ReadyLesson | undefined, index = 0) => { setLesson(item); setClassIndex(index); setOwn({}); setMessage(null); };
   const change = (choice: OwnChoice) => { setOwn({ ...own, ...choice }); setMessage(null); };
   const copy = () => run('copy', async () => {
     try {
@@ -65,13 +68,19 @@ export const TodaySection = ({ detail, tools }: { detail: ClassDetailResponse; t
     <div className="today">
       <fieldset className="lessons" aria-labelledby="today-title">
         {[...READY_LESSONS, undefined].map(item => <label key={item?.id ?? ''} className="lesson-row">
-          <input type="radio" name={`${id}-lesson`} checked={item === lesson} onChange={() => { setLesson(item); setOwn({}); setMessage(null); }} />
+          <input type="radio" name={`${id}-lesson`} checked={item === lesson} onChange={() => choose(item)} />
           <strong>{item?.title ?? STUDENTS_CHOOSE}</strong>
           <span className="row-meta">{item ? `${item.time}. ${item.kit}.` : 'A guide, or their own project.'}</span>
         </label>)}
       </fieldset>
       <div className="chosen" role="group" aria-label={lesson?.title ?? STUDENTS_CHOOSE}>
         {lesson && <p>{lesson.does}</p>}
+        {lesson && lesson.starts.length > 1 && <div className="field">
+          <label className="field-label" htmlFor={`${id}-class`}>Today</label>
+          <select id={`${id}-class`} value={classIndex} onChange={event => choose(lesson, Number(event.target.value))}>
+            {lesson.starts.map(({ title }, index) => <option key={title} value={index}>{title}</option>)}
+          </select>
+        </div>}
         <div className="field">
           <label className="field-label" htmlFor={`${id}-link`}>{board ? 'Address for the board' : 'Link for the class'}</label>
           <input id={`${id}-link`} readOnly value={board ? asTyped(link) : link} className={board ? 'board-address' : undefined} aria-describedby={`${id}-hint`}
@@ -80,14 +89,14 @@ export const TodaySection = ({ detail, tools }: { detail: ClassDetailResponse; t
         <div className="row-actions">
           <button type="button" className="button primary" disabled={busy !== null} onClick={() => void copy()}>Copy link</button>
           <button type="button" className="button" onClick={() => setShowingQr(true)}>Show QR code</button>
-          {lesson && <a className="button" href={`${tools.siteUrl}lessons/${lesson.id}/${cardless ? '' : '#card'}`} target="_blank" rel="noopener">Print pages</a>}
+          {lesson && <a className="button" href={`${tools.siteUrl}lessons/${lesson.id}/${asksForCard(lesson) ? '#card' : ''}`} target="_blank" rel="noopener">Print pages</a>}
           <a className="button" href={`https://classroom.google.com/share?url=${encodeURIComponent(link)}`} target="_blank" rel="noopener noreferrer">Share to Google Classroom</a>
           {startCards && <button type="button" className="button" disabled={busy !== null} aria-busy={busy === 'print' || undefined}
             onClick={() => void printStartCards()}>{busy === 'print' ? 'Making cards…' : 'Print start cards'}</button>}
         </div>
         <ActionLine message={message} testId="teacher-today-status" />
         <p className="hint" id={`${id}-hint`}>{cardless
-          ? `Opens ${guide?.label ?? 'the app'} without a group card, for a station where people come and go.`
+          ? `Opens ${guide?.label ?? 'the app'} without asking for a group card. A group uses its card to save.`
           : `Each group signs in with its card, then ${guide ? `starts ${guide.label}` : 'chooses a guide'} or continues its project.`}{
           startCards && ' With a start card, one scan does both.'}</p>
         <details className="own-start">
@@ -109,7 +118,7 @@ export const TodaySection = ({ detail, tools }: { detail: ClassDetailResponse; t
         </details>
       </div>
     </div>
-    {showingQr && <QrDialog title={board ? lesson!.title : guide?.label ?? className} link={link} onClose={() => setShowingQr(false)}>
+    {showingQr && <QrDialog title={board ? startTitle(lesson!, start!) : guide?.label ?? className} link={link} onClose={() => setShowingQr(false)}>
       {board && <p className="board-address">{asTyped(link)}</p>}
       <p className="dialog-body">{board ? 'Scan this or type the address.' : 'Scan this.'}{!cardless && " Then type the code on the group's card."}{
         !cardless && !board && <> Without a camera, open <strong>{asTyped(tools.siteUrl)}/app</strong> and choose Group card.</>}</p>

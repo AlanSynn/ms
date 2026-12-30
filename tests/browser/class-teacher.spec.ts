@@ -306,7 +306,23 @@ test.describe('teacher page', () => {
     await expect(page.getByTestId('teacher-today-status')).toHaveText('');
     await expect(link).toHaveValue(typed('go/hand'));
     await expect(startCards).toHaveCount(0);
+
+    // A lesson of several classes has an address for each. Everybody opens the first one without a card and saves with it,
+    // so its pages are the ones for cards too.
+    const part = today.getByLabel('Today', { exact: true });
+    await expect(part).toHaveCount(0);
+    await lesson('From me to us').check();
+    await expect(link).toHaveValue(typed('go/mine'));
+    await expect(printPages).toHaveAttribute('href', `${site}lessons/us/#card`);
+    await part.selectOption({ label: 'Class 2: the group chooses one' });
+    await expect(link).toHaveValue(typed('go/choose/card'));
+    await expect(startCards).toHaveCount(0);
+    await showQr.click();
+    await expect(screen.getByRole('heading')).toHaveText('From me to us. Class 2: the group chooses one');
+    await page.keyboard.press('Escape');
+
     await lesson('Students choose').check();
+    await expect(part).toHaveCount(0);
     await expect(link).toHaveValue(`${app}#join=card`);
     await expect(printPages).toHaveCount(0);
 
