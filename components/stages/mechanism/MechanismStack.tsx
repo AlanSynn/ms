@@ -7,20 +7,19 @@ export const MechanismStack = ({ mechanism, physicalKit }: { mechanism: Mechanis
   const parts = mechanismParts(mechanism, physicalKit);
   const plates = partLayers(parts).flat();
   const plateIds = plates.map(({ id }) => id);
-  const lines = [
-    ...plates.map(({ id, label, name }) => ({ key: id, label, name })),
-    ...partLines(parts)
-      .filter(({ partIds = [] }) => !partIds.some((id) => plateIds.includes(id)))
-      .map(({ name, quantity }) => ({ key: name, label: `${quantity} ×`, name })),
-  ];
   return (
-    <dl className="mechanism-stack">
-      {lines.map(({ key, label, name }) => (
-        <Fragment key={key}>
-          <dt>{label}</dt>
-          <dd>{name}</dd>
-        </Fragment>
-      ))}
-    </dl>
+    <div className="mechanism-stack">
+      <dl>
+        {plates.map(({ id, label, name }) => (
+          <Fragment key={id}>
+            <dt>{label}</dt>
+            <dd>{name}</dd>
+          </Fragment>
+        ))}
+      </dl>
+      {partLines(parts)
+        .filter(({ partIds = [] }) => !partIds.some((id) => plateIds.includes(id)))
+        .map(({ name, quantity }) => <div key={name}>{`${quantity} × ${name}`}</div>)}
+    </div>
   );
 };

@@ -715,8 +715,11 @@
       .compact-fabrication-stack { display: grid; gap: .3rem; border: 1px solid var(--ms-line); border-radius: var(--ms-radius-md); background: var(--ms-bg); color: var(--ms-text-soft); padding: .6rem .75rem; font-size: var(--ms-text-sm); font-weight: 500; }
       .compact-fabrication-stack strong { color: var(--ms-text-soft); font-size: var(--ms-text-sm); font-weight: 700; letter-spacing: 0; text-transform: none; }
       /* A long name of a kit's part wraps rather than ending in an ellipsis, so keyboard and touch users see all of it. */
-      .mechanism-stack { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .1rem .75rem; margin: 0; color: var(--ms-text-soft); font-size: var(--ms-text-sm); font-weight: 500; }
-      .mechanism-stack dd { margin: 0; color: var(--ms-text); overflow-wrap: anywhere; }
+      .mechanism-stack, .mechanism-stack dl { display: grid; gap: .1rem .75rem; margin: 0; }
+      .mechanism-stack { color: var(--ms-text); font-size: var(--ms-text-sm); font-weight: 500; overflow-wrap: anywhere; }
+      .mechanism-stack dl { grid-template-columns: auto minmax(0, 1fr); }
+      .mechanism-stack dt { color: var(--ms-text-soft); }
+      .mechanism-stack dd { margin: 0; }
       .foundry-motion-warning { left: 50%; bottom: 4.5rem; transform: translateX(-50%); width: min(31rem, calc(100% - 2rem)); margin: 0; background: var(--ms-warn-soft); color: var(--ms-warn); border-color: var(--ms-warn-line); pointer-events: none; }
       .foundry-playback-hud { left: 50%; bottom: .75rem; transform: translateX(-50%); display: flex; flex-wrap: nowrap; align-items: center; gap: .5rem; width: min(30rem, calc(100% - 2rem)); border-radius: var(--ms-radius-lg); padding: .375rem .5rem; }
       .foundry-playback-hud button { min-height: 2rem; padding: .3rem .7rem; font-size: var(--ms-text-sm); }

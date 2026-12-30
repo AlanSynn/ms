@@ -271,8 +271,9 @@ for (const [kitName, change] of Object.entries(KITS)) for (const [name, made] of
   const ids = items.filter(({ partId, action }) => partId && action !== 'test-motion').map(({ partId }) => partId);
   assert.equal(new Set(ids).size, ids.length, `${what}: each part is added in one step`);
 
-  const stack = [...renderToStaticMarkup(createElement(MechanismStack, { mechanism, physicalKit: kit })).matchAll(/<dt>([^<]*)<\/dt><dd>([^<]*)<\/dd>/g)];
-  assert.deepEqual(counted(stack.map(([, label, part]) => [part, label.endsWith('×') ? parseInt(label, 10) : 1])), listed, `${what}: Foundry's Stack has what the list has`);
+  // A line for each link and gear, and one with a count for each kind of pin and spacer.
+  const stack = [...renderToStaticMarkup(createElement(MechanismStack, { mechanism, physicalKit: kit })).matchAll(/<d(?:d|iv)>(?:(\d+) × )?([^<]*)<\/d/g)];
+  assert.deepEqual(counted(stack.map(([, count = 1, part]) => [part, Number(count)])), listed, `${what}: Foundry's Stack has what the list has`);
 
   // The build of a kit: the same parts beside the ground beam and its stand. One step adds each of them, in the color of an action.
   if (!kit.buildKit) continue;

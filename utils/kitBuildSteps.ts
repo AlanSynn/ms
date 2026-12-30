@@ -74,7 +74,7 @@ const fourBarSteps = (build: KitBuildV1, targets: readonly KitStepTarget[], adds
     ];
 };
 
-const gearTrainSteps = (build: KitBuildV1, targets: readonly KitStepTarget[], adds: Adds, hasCranks: boolean): StepDraft[] => [
+const gearTrainSteps = (build: KitBuildV1, targets: readonly KitStepTarget[], adds: Adds, has: (id: string) => boolean): StepDraft[] => [
     ...gearSteps(build, adds),
     {
         label: 'Check gears',
@@ -83,15 +83,15 @@ const gearTrainSteps = (build: KitBuildV1, targets: readonly KitStepTarget[], ad
         groundHoles: []
     },
     ...targets.map(({ portId, name }) => {
-        const [gear, index] = portId === 'B' ? ['drive', 1] : ['output', build.gears.length];
+        const [gear, crank] = portId === 'B' ? ['drive', 'crank-1'] : ['output', `crank-${build.gears.length}`];
         // A gear without holes holds no pin.
         const holes = build.joints.find(joint => joint.id === portId)?.holesAway;
         return {
             label: `Attach ${name}`,
             instruction: !holes ? `Attach ${name} to the ${gear} gear.`
-                : hasCranks ? `Fix a crank beam on the ${gear} axle. Pin ${name} to it, ${fromAxle(holes)} from the axle.`
+                : has(crank) ? `Fix a crank beam on the ${gear} axle. Pin ${name} to it, ${fromAxle(holes)} from the axle.`
                     : `Pin ${name} to the ${gear} gear, ${Math.round(holes * build.pitchMm)} mm from its center.`,
-            ...adds(holes ? [...(hasCranks ? [`crank-${index}`] : []), `pin-${portId}`] : [], name),
+            ...adds(holes ? [...(has(crank) ? [crank] : []), `pin-${portId}`] : [], name),
             groundHoles: []
         };
     })
@@ -147,11 +147,11 @@ const characterSteps = (pins: readonly KitCharacterPinV1[], fixPin: string | und
 /** The steps that build the mechanism, and the part a student turns to test it. */
 const mechanismSteps = (build: KitBuildV1, type: KitMechanismType, targets: readonly KitStepTarget[], parts: readonly MechanismPart[]) => {
     const adds = addsFrom(parts);
-    const hasCranks = parts.some(({ id }) => id.startsWith('crank-'));
+    const has = (id: string) => parts.some(part => part.id === id);
     switch (type) {
     case '4bar': return { steps: fourBarSteps(build, targets, adds), drive: 'the input beam' };
-    case 'gear': return { steps: gearTrainSteps(build, targets, adds, hasCranks), drive: 'the drive gear' };
-    case 'gear_linkage': return { steps: gearCrankSteps(build, targets, adds, hasCranks), drive: 'the drive gear' };
+    case 'gear': return { steps: gearTrainSteps(build, targets, adds, has), drive: 'the drive gear' };
+    case 'gear_linkage': return { steps: gearCrankSteps(build, targets, adds, has('crank-1')), drive: 'the drive gear' };
     default: return kitUnhandled(type, 'kit mechanism type');
     }
 };

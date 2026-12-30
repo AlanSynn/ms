@@ -4,6 +4,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { LEGO_TECHNIC } from '../../utils/kitCatalog';
 import { createLessonProject, createSampleProject } from '../../utils/project';
+import { ACTION_COLORS } from '../../utils/sceneColors';
 import { KIT_PILOT, buildWith, gearCrankArm, goOptions, openLesson, openProjectFile, pageErrors, teacherKit, withKit } from './kitHarness';
 
 const consoleErrors = (page: Page) => {
@@ -106,7 +107,7 @@ test.describe('kit views', () => {
     expect(errors).toEqual([]);
   });
 
-  test('a step lists a repeated part once, with its count', async ({ page }, testInfo) => {
+  test('a step lists a repeated part once, with its count, and lights up what it adds', async ({ page }, testInfo) => {
     const errors = pageErrors(page);
     const console = consoleErrors(page);
     await openProjectFile(page, testInfo, 'crank-lego', withKit(gearCrankArm(), LEGO_TECHNIC));
@@ -117,6 +118,8 @@ test.describe('kit views', () => {
       '2 × Liftarm 1×5 (32316)',
       '2 × Pin without Friction Ridges (3673)',
     ]);
+    const lit = page.getByTestId('assembly-kit-layout-mechanism').locator(`[data-part]:has(path[fill="${ACTION_COLORS.base}"])`);
+    expect(await lit.evaluateAll(parts => parts.map(part => part.getAttribute('data-part')).sort())).toEqual(['link-1', 'link-2', 'pin-B', 'pin-C']);
     expect(errors).toEqual([]);
     expect(console.filter(text => text.includes('same key'))).toEqual([]);
   });

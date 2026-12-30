@@ -187,6 +187,15 @@ assert(attachStep(bigGearDazzlinks)?.partNames.includes('3-in dowel'), 'the pin 
 const slantedHole = gearTrain(50, Math.hypot(20, 20));
 assert.deepEqual(kitBuildForPlan(slantedHole, LEGO_TECHNIC).blockers, ['Fix: choose another output hole'], 'a beam has no hole between two spaces');
 assert.deepEqual(kitBuildForPlan(slantedHole, DAZZLINKS).blockers, [], 'a printed gear has one');
+// One gear can need a crank beam where the other holds its pin itself.
+const slantedGears: KitDefinition = { ...LEGO_TECHNIC, id: 'slanted-gears', gears: { ...LEGO_TECHNIC.gears!, faceHoleRadii: { 40: [1.414] } } };
+const spinGears = createLessonProject('spin-gears');
+const movingAtBoth = createBuildPlanV1(withMechanism(spinGears, {
+    crankLength: 30 * SCENE_PX_PER_MM, rockerLength: 50 * SCENE_PX_PER_MM, couplerPointDist: Math.hypot(20, 20) * SCENE_PX_PER_MM, gearTrainRadii: undefined,
+    outputs: ['B', 'C'].map(portId => ({ id: portId, portId, enabled: true, pathId: spinGears.mechanisms[0].targetPathId! }))
+}));
+assert.deepEqual(kitBuildForPlan(movingAtBoth, slantedGears).steps.filter(step => step.label.startsWith('Attach')).map(step => step.instruction),
+    ['Fix a crank beam on the drive axle. Pin Right hand to it, 1 hole from the axle.', 'Pin Right hand to the output gear, 11 mm from its center.']);
 
 // Printed gears keep card around every hole. At LEGO scale an 8-tooth gear has under 1 mm between a 4.8 mm
 // axle hole and its teeth, and a 24-tooth gear has no room for a pin hole one hole out: no crank hole.
