@@ -61,7 +61,8 @@ const mapJoints = (state: JointState, map: (point: Point) => Point): JointState 
   j1: map(state.j1),
   j2: map(state.j2),
   aux: state.aux ? map(state.aux) : undefined,
-  effector: map(state.effector)
+  effector: map(state.effector),
+  ...(state.places ? { places: Object.fromEntries(Object.entries(state.places).map(([id, place]) => [id, { ...place, ...map(place) }])) } : {})
 });
 
 /** The room around the drawing, for the dot on the part that moves and for the line that it draws. */

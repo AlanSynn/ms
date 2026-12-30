@@ -166,6 +166,8 @@ export interface JointState {
     j2: Point;
     aux?: Point;
     effector: Point;
+    /** The holes in use besides the joints, by their ids (`mechanismPlaces.ts`), with how far their link or gear is turned to the left. */
+    places?: Readonly<Record<string, Point & { angle: number }>>;
     isValid: boolean;
 }
 

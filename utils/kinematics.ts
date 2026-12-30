@@ -3,6 +3,7 @@ import { Point, MechanismConfig, JointState, AppSettings } from '../types';
 import { SCENE_PX_PER_MM } from './coordinates';
 import { fabricationGearOutputHole, fabricationGearSpecForPitchRadius } from './fabricationContract';
 import { holdsPartOnCoupler } from './mechanismBindings';
+import { isMechanismHole, placeOfHole } from './mechanismPlaces';
 import { fabricationPitchMmForMechanism, normalizeGearLinkageToReference } from './mechanismReference';
 
 const toRad = (deg: number) => (deg * Math.PI) / 180;
@@ -242,7 +243,7 @@ export function getCircleIntersection(p0: Point, r0: number, p1: Point, r1: numb
  * One mechanism's joints as a function of the crank angle. What the angle does not change (gear radii,
  * fixed pivots, slide directions) is worked out once, so code that samples a turn makes one solver for it.
  */
-export const linkageSolver = (config: MechanismConfig): ((crankAngleRad: number) => JointState) => {
+const jointSolver = (config: MechanismConfig): ((crankAngleRad: number) => JointState) => {
     // P1: Anchor Point (Main Crank Pivot)
     const p1: Point = { x: config.anchorX ?? 0, y: config.anchorY ?? 0 };
     const s1 = config.speed1 ?? 1;
@@ -556,6 +557,40 @@ export const linkageSolver = (config: MechanismConfig): ((crankAngleRad: number)
     }
 };
 
+/** Where a hole of a link or of a gear is, and how far that part is turned, from where the joints are. */
+const holeFinder = (config: MechanismConfig, id: string): ((state: JointState, crankAngleRad: number) => Point & { angle: number }) | undefined => {
+    const place = placeOfHole(config, id);
+    if (!place) return undefined;
+    if ('gear' in place) {
+        const { x, y } = gearTrainCenters(config)[place.gear];
+        const radius = Math.hypot(place.x, place.y) * fabricationPitchMmForMechanism(config) * SCENE_PX_PER_MM;
+        const inGear = Math.atan2(place.y, place.x);
+        return (_, crankAngleRad) => {
+            const angle = gearTrainRotations(config, crankAngleRad * (config.speed1 ?? 1) + (config.driverPhaseOffset ?? 0))[place.gear];
+            return { x: x + radius * Math.cos(angle + inGear), y: y + radius * Math.sin(angle + inGear), angle };
+        };
+    }
+    const share = place.hole / place.spaces;
+    return state => {
+        const [from, to] = [state[place.from], state[place.to]];
+        return { x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share, angle: Math.atan2(to.y - from.y, to.x - from.x) };
+    };
+};
+
+/** The holes that the parts of a mechanism are in, besides its joints. */
+const holesInUse = ({ outputs = [] }: MechanismConfig) => outputs.flatMap(({ portId, enabled }) => enabled !== false && isMechanismHole(portId) ? [portId] : []);
+
+/** The joints of a mechanism and the holes that hold a part, as a function of the crank angle. A choice of holes asks for others too. */
+export const linkageSolver = (config: MechanismConfig, holes: readonly string[] = holesInUse(config)): ((crankAngleRad: number) => JointState) => {
+    const jointsAt = jointSolver(config);
+    const finders = holes.flatMap(id => { const find = holeFinder(config, id); return find ? [[id, find] as const] : []; });
+    if (!finders.length) return jointsAt;
+    return crankAngleRad => {
+        const state = jointsAt(crankAngleRad);
+        return state.isValid ? { ...state, places: Object.fromEntries(finders.map(([id, find]) => [id, find(state, crankAngleRad)])) } : state;
+    };
+};
+
 export const calculateLinkage = (config: MechanismConfig, crankAngleRad: number): JointState =>
     linkageSolver(config)(crankAngleRad);
 
@@ -590,9 +625,12 @@ export const gearStand = (axle: Point, pin: Point, teeth: number) => {
 // Mechanisms whose output repeats only after several turns of the crank are sampled over eight turns.
 const sampledTurns = (type: MechanismConfig['type']) => type === '5bar' || type === '6bar' || type === 'planetary_gear' ? 8 : 1;
 
-/** How many turns of the crank turn the output gear of a gear train once. That is all of the line it draws. */
-export const crankTurnsForOutput = (config: MechanismConfig) =>
-    config.type === 'gear' ? 1 / Math.abs(gearTrainOutputRatio(config)) : 1;
+/** How many turns of the crank turn a gear of a gear train once: the output gear, or the one with this hole. That is all of the line it draws. */
+export const crankTurnsForOutput = (config: MechanismConfig, hole?: string) => {
+    if (config.type !== 'gear') return 1;
+    const place = hole === undefined ? undefined : placeOfHole(config, hole);
+    return 1 / Math.abs(place && 'gear' in place ? gearTrainRotationRatioAt(gearTrainPitchRadii(config), place.gear) : gearTrainOutputRatio(config));
+};
 
 export const generateCurvePoints = (config: MechanismConfig, resolution: number = 36): { points: Point[], percentValid: number } => {
     const points: Point[] = [];
@@ -677,7 +715,8 @@ export const mechanismTracePointForState = (
 ): Point => {
     const traces = traceDefinitions(type);
     const pointOf = (trace: TraceDefinition | undefined) => trace && state[trace.joint];
-    return pointOf(traces.find((trace) => trace.id === traceId))
+    return (traceId === undefined ? undefined : state.places?.[traceId])
+        ?? pointOf(traces.find((trace) => trace.id === traceId))
         ?? pointOf(traces.find((trace) => trace.primary && state[trace.joint]))
         ?? state.effector;
 };
@@ -697,10 +736,12 @@ export const collectPointTraces = (
     config: MechanismConfig,
     count: number,
     angleAt: (index: number) => number,
+    holes: readonly string[] = holesInUse(config),
 ): { traces: MechanismPointTrace[], percentValid: number } => {
     const definitions = traceDefinitions(config.type);
     const traces = definitions.map(({ id, label, primary }): MechanismPointTrace => ({ id, label, points: [], primary: Boolean(primary) }));
-    const solve = linkageSolver(config);
+    const solve = linkageSolver(config, holes);
+    const holeTraces = holes.map(id => ({ turns: crankTurnsForOutput(config, id), trace: { id, label: id, points: [] as Point[], primary: false } }));
     const outputTurns = crankTurnsForOutput(config);
     let validCount = 0;
 
@@ -713,14 +754,18 @@ export const collectPointTraces = (
             const point = (joint === 'j2' ? outputState : state)[joint];
             if (point && Number.isFinite(point.x) && Number.isFinite(point.y)) traces[index].points.push(point);
         });
+        holeTraces.forEach(({ turns, trace }) => {
+            const place = (turns === 1 ? state : solve(angleAt(i) * turns)).places?.[trace.id];
+            if (place) trace.points.push({ x: place.x, y: place.y });
+        });
     }
 
-    const allTraces = traces.filter(trace => trace.points.length > 1);
+    const allTraces = [...traces, ...holeTraces.map(({ trace }) => trace)].filter(trace => trace.points.length > 1);
     const primary = allTraces.find(trace => trace.primary) ?? allTraces[allTraces.length - 1];
     allTraces.forEach(trace => { trace.primary = trace === primary; });
     return { traces: allTraces, percentValid: validCount / count };
 };
 
 /** The line of each joint or gear hole that can move a part; `generateCurvePoints` has only the usual one. */
-export const generateMechanismPointTraces = (config: MechanismConfig, resolution: number = 36): { traces: MechanismPointTrace[], percentValid: number } =>
-    collectPointTraces(config, resolution * sampledTurns(config.type), index => (index / resolution) * 2 * Math.PI);
+export const generateMechanismPointTraces = (config: MechanismConfig, resolution: number = 36, holes?: readonly string[]): { traces: MechanismPointTrace[], percentValid: number } =>
+    collectPointTraces(config, resolution * sampledTurns(config.type), index => (index / resolution) * 2 * Math.PI, holes);

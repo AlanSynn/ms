@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict';
+import type { MechanismConfig, Point } from '../types';
+import { crankTurnsForOutput, gearTrainCenters, generateMechanismPointTraces, linkageSolver, mechanismTracePointForState } from '../utils/kinematics';
+import { assignMechanismOutputBinding, mechanismOutputBindings } from '../utils/mechanismBindings';
+import { isMechanismHole, mechanismSpot, mechanismSpots } from '../utils/mechanismPlaces';
+import { fitMechanismSimulationWithContext, boardFitContext } from '../utils/mechanismPreview';
+import { normalizeMechanismToFabricationSet } from '../utils/mechanismReference';
+import { createDefaultMechanism, createSampleProject } from '../utils/project';
+
+const near = (a: number, b: number, what: string) => assert.ok(Math.abs(a - b) < 1e-6, `${what}: ${a} is not ${b}`);
+const apart = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+const at = (mechanism: MechanismConfig, angle: number, hole: string) => {
+    const place = linkageSolver(mechanism, [hole])(angle).places?.[hole];
+    assert.ok(place, `${hole} is on the ${mechanism.type}`);
+    return place;
+};
+const angles = Array.from({ length: 12 }, (_, step) => step / 12 * 2 * Math.PI);
+
+// A coupler of six spaces that holds its first part three spaces from joint B.
+const fourBar: MechanismConfig = { ...createDefaultMechanism('4bar', 'bars'), groundLength: 240, crankLength: 40, couplerLength: 240, rockerLength: 160, couplerPointDist: 120, couplerPointAngle: 0 };
+assert.deepEqual(mechanismSpots(fourBar), ['B', 'E1', 'E2', 'E3', 'E4', 'E5', 'C']);
+assert.deepEqual(['E0', 'E3', 'E4', 'E6', 'E7', 'C'].map(id => mechanismSpot(fourBar, id)), ['B', 'E', 'E4', 'C', undefined, 'C'], 'a hole has one name, and none beyond the link');
+for (const angle of angles) {
+    const { j1, j2 } = linkageSolver(fourBar)(angle);
+    const hole = at(fourBar, angle, 'E2');
+    near(apart(j1, hole), 80, 'E2 is two spaces from B');
+    near(apart(hole, j2), 160, 'and four from C, on the straight way between them');
+    near(Math.cos(hole.angle), (j2.x - j1.x) / 240, 'it is turned as the coupler is');
+}
+
+// Three gears with 24, 40 and 24 teeth: the middle one turns the other way, and more slowly.
+const gears = normalizeMechanismToFabricationSet({ ...createDefaultMechanism('gear', 'gears'), gearTrainRadii: [60, 100, 60], crankLength: 60, rockerLength: 60, couplerPointDist: 40 });
+assert.equal(mechanismSpots(gears).length, 4 + 12 + 4);
+assert.deepEqual(['G1:1:0', 'G3:1:0', 'G1:-1:0', 'G2:2:0', 'G1:2:0', 'G4:1:0'].map(id => mechanismSpot(gears, id)), ['B', 'C', 'G1:-1:0', 'G2:2:0', undefined, undefined]);
+for (const angle of angles) {
+    const state = linkageSolver(gears)(angle);
+    near(apart(at(gears, angle, 'G1:1:0'), state.j1), 0, 'the hole that B stands for');
+    near(apart(at(gears, angle, 'G3:1:0'), state.j2), 0, 'the hole that C stands for');
+    const [right, left] = ['G2:2:0', 'G2:-2:0'].map(id => at(gears, angle, id));
+    near(apart(right, left), 160, 'opposite holes');
+    near(apart(right, gearTrainCenters(gears)[1]), 80, 'around the axle of the middle gear');
+}
+near(at(gears, 1, 'G2:2:0').angle - at(gears, 0, 'G2:2:0').angle, -0.6, 'the middle gear turns 24/40 as fast');
+near(crankTurnsForOutput(gears, 'G2:2:0'), 40 / 24, 'so its hole has gone round after more than one turn of the crank');
+const circle = generateMechanismPointTraces(gears, 36, ['G2:0:1']).traces.find(({ id }) => id === 'G2:0:1')!;
+assert.equal(circle.points.length, 36);
+near(circle.points.reduce((sum, { x }) => sum + x, 0) / 36, gearTrainCenters(gears)[1].x, 'its line is the whole circle');
+assert.equal(circle.primary, false);
+
+const linkage = normalizeMechanismToFabricationSet({ ...createDefaultMechanism('gear_linkage', 'linkage'), couplerLength: 160, outputLinkLength: 240 });
+assert.deepEqual(mechanismSpots(linkage), ['B', 'B1', 'B2', 'B3', 'R', 'C5', 'C4', 'C3', 'C2', 'C1', 'C']);
+assert.deepEqual(['B0', 'B4', 'C0', 'C6', 'C7'].map(id => mechanismSpot(linkage, id)), ['B', 'R', 'C', 'R', undefined]);
+for (const angle of angles) {
+    const { j2, effector } = linkageSolver(linkage)(angle);
+    near(apart(at(linkage, angle, 'C2'), j2), 80, 'C2 is two spaces from C');
+    near(apart(at(linkage, angle, 'C2'), effector), 160, 'and four from the shared pin');
+}
+
+// An output in a hole: its line, its point at a moment, and the same point on the board.
+assert.deepEqual(['E3', 'G2:-1:0', 'B2', 'B', 'E', 'direct-target', undefined].map(isMechanismHole), [true, true, true, false, false, false, false]);
+const project = createSampleProject();
+const [pathId] = Object.keys(project.paths);
+const held: MechanismConfig = { ...fourBar, outputs: [{ id: 'one', portId: 'E4', pathId, enabled: true }] };
+assert.equal(mechanismOutputBindings(held)[0].outputTraceId, 'E4');
+const state = linkageSolver(held)(1);
+const { angle: _angle, ...point } = state.places!.E4;
+assert.deepEqual(mechanismTracePointForState('4bar', state, 'E4'), state.places!.E4);
+const onBoard = fitMechanismSimulationWithContext(held, 1, boardFitContext());
+near(onBoard.output.x, point.x / 2, 'millimetres from the middle of the board');
+near(onBoard.output.y, -point.y / 2, 'with y down');
+assert.equal(linkageSolver(fourBar)(1).places, undefined, 'a mechanism without such an output has nothing more to work out');
+
+// One part for each hole, whatever the hole is called.
+const others = Object.values(project.paths).filter(({ id }) => id !== pathId);
+const second = others[0] ?? { ...project.paths[pathId], id: 'second', partId: 'left_foot_part', targetAnchorJointId: 'left_foot', chainRootJointId: undefined };
+const withTwo = { ...project, paths: { ...project.paths, [second.id]: second }, mechanisms: [{ ...fourBar, outputs: [{ id: 'one', portId: 'C', outputTraceId: 'C', pathId, enabled: true }] }] };
+const assign = (portId: string) => assignMechanismOutputBinding(withTwo, fourBar.id, { id: 'two', portId, outputTraceId: portId, pathId: second.id, enabled: true });
+assert.deepEqual(['E6', 'E2', 'E9'].map(portId => { const result = assign(portId); return result.ok ? 'ok' : result.code; }), ['port-capacity', 'ok', 'unknown-port']);
+console.log('Mechanism places tests passed.');
