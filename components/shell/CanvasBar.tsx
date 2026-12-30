@@ -53,6 +53,7 @@ type ViewControlsProps = {
 export const ViewButtons = ({ mode, onMode, onFit, zoomBy, layers, looks = [], onFullScene }: ViewControlsProps) => {
   const [shown, setShown] = useShownLayers();
   const listRef = useRef<HTMLDetailsElement>(null);
+  const turnable = mode === '3d' && looks.length > 0;
   useEffect(() => {
     const view = { fit: onFit, zoomBy };
     canvasView.current = view;
@@ -73,7 +74,7 @@ export const ViewButtons = ({ mode, onMode, onFit, zoomBy, layers, looks = [], o
         aria-pressed={mode === each} onClick={() => onMode(each)}>{each.toUpperCase()}</button>)}
     </div>
     <button type="button" data-testid="view-fit" onClick={onFit}>Fit</button>
-    {(layers.length > 0 || looks.length > 0) && <details ref={listRef} className="show-list" onKeyDown={event => {
+    {(layers.length > 0 || turnable) && <details ref={listRef} className="show-list" onKeyDown={event => {
       const list = event.currentTarget;
       if (event.key !== 'Escape' || !list.open) return;
       event.stopPropagation();
@@ -88,7 +89,7 @@ export const ViewButtons = ({ mode, onMode, onFit, zoomBy, layers, looks = [], o
             <span className="show-list-box">{shown[id] && <Check size={14} strokeWidth={3} aria-hidden="true" />}</span>{LAYERS[id]}
           </button>)}
         </div>
-        {mode === '3d' && looks.length > 0 && <div className="show-list-looks" role="group" aria-label="Look from">
+        {turnable && <div className="show-list-looks" role="group" aria-label="Look from">
           <span>Look from</span>
           {looks.map(({ label, on, look }) => <button key={label} type="button" aria-pressed={on} onClick={look}>{label}</button>)}
         </div>}
