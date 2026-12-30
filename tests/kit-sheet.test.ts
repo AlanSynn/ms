@@ -28,7 +28,7 @@ import {
 import { createFabricationPackage } from '../utils/fabrication';
 import { pdfBytes } from '../utils/pdfDownload';
 import { applyProjectAction, createDefaultMechanism, createLessonProject } from '../utils/project';
-import { LETTER_PDF_PAGE, PDF_POINTS_PER_MM, circlePath, num, pdfText } from '../utils/simplePdf';
+import { LETTER_PDF_PAGE, PDF_POINTS_PER_MM, circlePath, num, pdfText, pdfTextWidth } from '../utils/simplePdf';
 
 // Measured stand-ins: the DazzLinks preset stays unmeasured until a ruler check.
 const DAZZLINKS: KitDefinition = {
@@ -251,6 +251,22 @@ const boardHoles = points(boardMarkup.matchAll(/data-board-hole="[^"]+" cx="(?<x
 const { labels: boardNames } = labelsOnScreen(boardPlan);
 assert.equal(boardNames.length, 4, 'two gears and two pins have names');
 for (const { text, left, top, right, bottom } of boardNames) assert(!boardHoles.some(({ x, y }) => x > left && x < right && y > top && y < bottom), `${text} covers no hole of the board`);
+// On paper too: a hole that the steps name is where its letter, above and below it, and its number, on both sides, say it is.
+const boardPage = makeKitSheetPdf(boardPlan)!;
+const written = [...boardPage.matchAll(/BT \/F1 8 Tf (\S+) (\S+) Td \(([A-O]|\d+)\) Tj ET/g)]
+    .map(([, x, y, name]) => ({ name, x: Number(x) + pdfTextWidth(name, 8) / 2, y: Number(y) + 8 * 0.36 }));
+const fixedOnPaper = [
+    ...points(boardPage.matchAll(/\[3 2\] 0 d \S+ (?<y>\S+) m \S+ \S+ \S+ \S+ (?<x>\S+) \S+ c/g)),
+    ...points(boardPage.matchAll(/RG 0\.8 w \S+ (?<y>\S+) m \S+ \S+ \S+ \S+ (?<x>\S+) \S+ c .+ h S/g))
+];
+const fixedHoles = [...boardPlan.kitBuild!.gears, ...boardPlan.kitBuild!.characterPins].map(({ boardHole }) => boardHole!);
+assert.deepEqual([fixedOnPaper.length, fixedHoles.length], [4, 4], 'two axles and two pins of the torso');
+fixedOnPaper.forEach((mark, index) => {
+    const [letters, numbers] = [/[A-O]/, /\d+/].map(part => written.filter(({ name }) => name === part.exec(fixedHoles[index])![0]));
+    const beside = (names: Point[], along: 'x' | 'y', across: 'x' | 'y') => names.length === 2 && names.every(name => Math.abs(name[along] - mark[along]) < 0.02)
+        && (names[0][across] - mark[across]) * (names[1][across] - mark[across]) < 0;
+    assert(beside(letters, 'x', 'y') && beside(numbers, 'y', 'x'), `${fixedHoles[index]} is read off the edges of the sheet`);
+});
 // Two pins of one part with no room for a name each share one.
 const flatPins = kitLayoutForPlan(planFor('spin-gears', CARD_STRIPS))!;
 const spinNames = (size: number) => withKitLayoutLabels(flatPins, size).labels.map(label => label.text).filter(text => text.startsWith('Torso'));

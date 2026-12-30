@@ -27,6 +27,6 @@ With another kit, the files that are drawn at MotionCraft's size (Mechanism SVG,
 
 ## Board coordinates
 
-Board holes use the shared physical-kit transform from `utils/coordinates.ts`. The center of the default 15×15 letter board is `H8`; all export, preview, and validation surfaces use the same grid transform.
+Board holes use the shared physical-kit transform from `utils/coordinates.ts`. The center of the default 15×15 letter board is `H8`; all export, preview, and validation surfaces use the same grid transform. The printed board has the names of its holes along all four edges, letters for the columns and numbers for the rows, so that a part that lies over one name leaves the other.
 
 A part that stays still, such as the torso, is pinned to two holes of the board. Each is the nearest hole to its joint that leaves 2 mm of card around the pin, and the piece is cut and shown with its holes exactly there (`utils/characterPinPlan.ts`).

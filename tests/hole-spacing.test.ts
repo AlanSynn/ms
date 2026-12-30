@@ -14,6 +14,7 @@ import { fitMechanismToTargetPath } from '../utils/mechanismRecommendations';
 import { isBoardFixedCoordRole } from '../utils/mechanismReference';
 import { applyProjectAction, createDefaultMechanism, createLessonProject, lessonOnBoard, loadProjectSnapshot, mechanismWithGeneratedPath, resetProjectToLessonBaseline } from '../utils/project';
 import { serializeProject } from '../utils/projectSerialization';
+import { PDF_POINTS_PER_MM, pdfTextWidth } from '../utils/simplePdf';
 
 // A class can have a board with any hole spacing. A mechanism stays the same mechanism on it: the same teeth, the same number
 // of spaces in every link and the same holes, everything larger or smaller together. The drawing of the student stays as it is.
@@ -85,13 +86,35 @@ for (const [name, make] of Object.entries(PROJECTS)) {
   }
 
   // The whole board and all parts are on the sheet in their real size.
-  for (const [mm, boardInches] of [[20, 12], [25, 15], [30, 18], [50, 30]]) {
+  for (const [mm, boardInches] of [[5, 12], [10, 12], [20, 12], [25, 15], [30, 18], [50, 30]]) {
     const plan = createBuildPlanV1(changeSpacing(at20, mm));
     const side = Number(makeBlueprintPdfFromBuildPlan(plan).match(/\/MediaBox \[0 0 (\d+) \1\]/)![1]);
     // Only the links of the gear crank reach over the edge of the board.
     assert(name === 'a gear crank' ? side >= boardInches * 72 : side === boardInches * 72, `${name}: ${side / 72} in for ${mm} mm`);
-    for (const page of makeBlueprintPdfPageContentsFromBuildPlan(plan)) for (const [, x, y] of page.matchAll(/(-?[\d.]+) (-?[\d.]+) [ml]\b/g))
+    const pages = makeBlueprintPdfPageContentsFromBuildPlan(plan);
+    for (const page of pages) for (const [, x, y] of page.matchAll(/(-?[\d.]+) (-?[\d.]+) [ml]\b/g))
       assert(Number(x) >= 0 && Number(x) <= side && Number(y) >= 0 && Number(y) <= side, `${name}, ${mm} mm: ${x} ${y} is on the sheet`);
+
+    // Every hole has its letter above and below it and its number on both sides of it, clear of the holes and of the edge of the board.
+    const { boardCells, holeDiameterMm } = plan.profile;
+    const nameMm = 8 / PDF_POINTS_PER_MM;
+    const written = [...pages[0].matchAll(/BT \/F1 8 Tf (\S+) (\S+) Td \((\w+)\) Tj/g)].map(([, x, y, text]) => ({
+      text, x: (Number(x) + pdfTextWidth(text, 8) / 2 - side / 2) / PDF_POINTS_PER_MM, y: (Number(y) + 8 * 0.36 - side / 2) / PDF_POINTS_PER_MM
+    }));
+    assert.equal(written.length, 4 * boardCells);
+    const outerHole = (boardCells - 1) / 2 * mm;
+    for (let cell = 0; cell < boardCells; cell += 1) for (const [text, across, along] of [
+      [String.fromCharCode(65 + cell), 'y', 'x'], [String(cell + 1), 'x', 'y']
+    ] as const) {
+      const places = written.filter(place => place.text === text).sort((a, b) => a[across] - b[across]);
+      assert.deepEqual(places.map(place => Math.sign(place[across])), [-1, 1], `${mm} mm: ${text} stands on both sides of the board`);
+      for (const place of places) {
+        assert(Math.abs(place[along] - (along === 'x' ? 1 : -1) * (cell * mm - outerHole)) < 0.01, `${mm} mm: ${text} is level with its holes`);
+        const [from, to] = [Math.abs(place[across]) - nameMm * 0.6, Math.abs(place[across]) + nameMm * 0.6];
+        assert(from > outerHole + holeDiameterMm / 2 && to < side / 2 / PDF_POINTS_PER_MM, `${mm} mm: ${text} is beside the holes and on the sheet`);
+        assert(to < boardCells * mm / 2 || from > boardCells * mm / 2, `${mm} mm: the edge of the board does not run through ${text}`);
+      }
+    }
   }
 }
 

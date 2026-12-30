@@ -34,6 +34,12 @@ export const makePdfDocument = (content: string | string[], pageSize: PdfPageSiz
 /** At most this many characters in one PDF string, escapes included. */
 const PDF_TEXT_LIMIT = 120;
 
+const asciiText = (value: unknown) => String(value)
+    .replace(/·/g, '/').replace(/®/g, '(R)').replace(/™/g, '(TM)').replace(/×/g, 'x').replace(/→/g, '->')
+    .replace(/[–—]/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...')
+    .normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^\x20-\x7E]/g, '?');
+
 /**
  * Text for a PDF string. The writer's Helvetica takes printable ASCII only, so
  * common symbols are spelled out (`LEGO(R)`, `1x3`), accents are dropped and
@@ -42,13 +48,8 @@ const PDF_TEXT_LIMIT = 120;
  * string's closing parenthesis.
  */
 export const pdfText = (value: unknown) => {
-    const ascii = String(value)
-        .replace(/·/g, '/').replace(/®/g, '(R)').replace(/™/g, '(TM)').replace(/×/g, 'x').replace(/→/g, '->')
-        .replace(/[–—]/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...')
-        .normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
-        .replace(/[^\x20-\x7E]/g, '?');
     let text = '';
-    for (const character of ascii) {
+    for (const character of asciiText(value)) {
         const escaped = character === '(' || character === ')' || character === '\\' ? `\\${character}` : character;
         if (text.length + escaped.length > PDF_TEXT_LIMIT) break;
         text += escaped;
@@ -61,6 +62,20 @@ export const num = (value: number) => Number.isFinite(value) ? value.toFixed(2) 
 /** Text at a point of the page, in ASCII. */
 export const pdfTextAt = (x: number, y: number, size: number, value: unknown) =>
     `BT /F1 ${size} Tf ${num(x)} ${num(y)} Td (${pdfText(value)}) Tj ET`;
+
+/** How wide the letters of Helvetica are, from the space to the tilde, in thousandths of their size. */
+const HELVETICA_WIDTHS = [
+    278, 278, 355, 556, 556, 889, 667, 222, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556,
+    556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778,
+    667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 222, 556, 556, 500, 556, 556, 278, 556,
+    556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584
+];
+export const pdfTextWidth = (value: unknown, size: number) =>
+    [...asciiText(value)].reduce((sum, letter) => sum + HELVETICA_WIDTHS[letter.charCodeAt(0) - 32], 0) * size / 1000;
+
+/** Text with its middle at a point of the page. */
+export const pdfTextCentred = ({ x, y }: { x: number; y: number }, size: number, value: unknown) =>
+    pdfTextAt(x - pdfTextWidth(value, size) / 2, y - size * 0.36, size, value);
 
 export const circlePath = (x: number, y: number, r: number) => {
     const k = r * 0.5522847498;
