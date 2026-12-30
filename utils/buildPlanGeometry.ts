@@ -2,6 +2,7 @@ import type { FabricationRecipe, MechanismConfig, PhysicalKitSettings, Point, Pr
 import { SCENE_PX_PER_MM, sceneToBoardRaw } from './coordinates';
 import { fabricationGearOutputHole, fabricationGearSpecForPitchRadius } from './fabricationContract';
 import { gearTrainCenters, validStateFor } from './kinematics';
+import { isMechanismHole } from './mechanismPlaces';
 import { fabricationPitchMmForMechanism } from './mechanismReference';
 import { motionPathsInProjectOrder } from './motion';
 import { partsOnBoard } from './partsOnBoard';
@@ -69,10 +70,10 @@ export const buildMechanismGeometryV1 = (
 
 /**
  * One letter for each place of a drawing: the first and the last gear of a train turn on A and D, which are points of their own
- * too. The hole of a gear that holds one part more has no letter.
+ * too. A hole that is no joint has no letter: the steps count it.
  */
 export const pivotLetters = ({ points }: BuildPlanMechanismGeometryV1) => points.filter((point, index) =>
-    !point.label.includes(':') && points.findIndex(({ xMm, yMm }) => xMm === point.xMm && yMm === point.yMm) === index);
+    !isMechanismHole(point.label) && points.findIndex(({ xMm, yMm }) => xMm === point.xMm && yMm === point.yMm) === index);
 
 export const buildPlanMotionPathsV1 = (
     project: ProjectState,
