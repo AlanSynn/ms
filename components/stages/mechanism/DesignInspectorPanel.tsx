@@ -69,16 +69,15 @@ export const DesignInspectorPanel = ({
   const selectedRange = selectedMechanism
     ? getInspectorFeasibleRange(selectedMechanism, project.settings.physicalKit)
     : undefined;
+  const gearFix = selectedMechanism && gearOutputFix(selectedMechanism, project.settings.physicalKit);
   const selectedFeasibilityStatus = selectedRange
-    ? feasibilityStatusForRange(selectedRange)
+    ? feasibilityStatusForRange(selectedRange, gearFix)
     : undefined;
   const motionAdvice = useMemo(
     () => selectedMechanism && motionFix(selectedMechanism, project.settings.physicalKit),
     [selectedMechanism, project.settings.physicalKit],
   );
-  const motionWarning =
-    motionAdvice ??
-    (selectedMechanism && gearOutputFix(selectedMechanism, project.settings.physicalKit));
+  const motionWarning = gearFix ?? motionAdvice;
   const bindingWarnings = getInspectorBindingWarnings(project);
   const selectedBindingReady = selectedMechanism
     ? resolvedMechanismOutputBindings(project, selectedMechanism).some((binding) => {

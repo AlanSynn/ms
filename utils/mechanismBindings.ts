@@ -415,7 +415,7 @@ export const assignMechanismOutputBinding = (
 };
 
 const PHYSICAL_CONFIGURATION_KEYS: Array<keyof MechanismConfig> = [
-    'anchorX', 'anchorY', 'groundAngle', 'groundLength', 'crankLength', 'couplerLength',
+    'anchorX', 'anchorY', 'groundAngle', 'groundLength', 'crankLength', 'couplerLength', 'outputLinkLength',
     'rockerLength', 'sliderOffset', 'couplerPointDist', 'couplerPointAngle', 'assemblyMode',
     'speed1', 'speed2', 'gearRatio', 'gearTrainRadii', 'camProfileSamples', 'rodLength',
     'phase', 'showOutputGear', 'outputGearRadius',

@@ -7,7 +7,7 @@ import { mechanismBindingWarnings } from './motion';
 import { FIT_MOTION_FIRST, NOTHING_FITS } from './pathTargets';
 import { mechanismOutputBindings, mechanismWithOutputBindings, resolvedMechanismOutputBindings } from './mechanismBindings';
 import { offBoardFixedAssemblyCoordinatesForMechanism } from './boardHoleConstraints';
-import { closePhysicalValue, closeToFabricationLinkage, motionFix, physicalTolerance, sampleFeasibleRange, stripsTouchFix } from './fabricationReadiness';
+import { closePhysicalValue, closeToFabricationLinkage, motionFix, sampleFeasibleRange, stripsTouchFix } from './fabricationReadiness';
 import { characterFabricationOutlineIssues, cuttableObjectHasOutline } from './fabricationOutlineIssues';
 import { mechanismsInUse } from './characterOnMechanism';
 import { characterPinPlan } from './characterPinPlan';
@@ -57,19 +57,9 @@ export const validateMechanismPreviewReadiness = (mechanism: MechanismConfig, ph
             errors.push('snap gear pitch.');
         }
     }
-    if (mechanism.type === 'gear_linkage') {
-        const radii = gearTrainPitchRadii(mechanism);
-        const pitchSpan = gearTrainPitchCenterDistance(mechanism);
-        const resolvedSpan = gearTrainResolvedCenterDistance(mechanism);
-        const actualGround = Math.abs(mechanism.groundLength);
-        if (radii.length > 2) {
-            if (!closePhysicalValue(actualGround, pitchSpan) || !closePhysicalValue(resolvedSpan, pitchSpan)) errors.push('snap gear pitch.');
-        } else {
-            if (actualGround <= pitchSpan + physicalTolerance(pitchSpan)) {
-                errors.push('gear linkage endpoint gears must be separated; add idler gears for meshing.');
-            }
-            if (!closePhysicalValue(actualGround, resolvedSpan)) errors.push('snap gear pitch.');
-        }
+    // Of two gears with nothing between them, `gearOutputFix` says all there is to say.
+    if (mechanism.type === 'gear_linkage' && gearTrainPitchRadii(mechanism).length > 2) {
+        if (!closePhysicalValue(Math.abs(mechanism.groundLength), gearTrainPitchCenterDistance(mechanism))) errors.push('snap gear pitch.');
     }
     if (mechanism.type === 'planetary_gear') {
         const expectedCarrier = Math.abs(mechanism.crankLength) + Math.abs(mechanism.rockerLength);
@@ -83,25 +73,27 @@ export const validateMechanismPreviewReadiness = (mechanism: MechanismConfig, ph
 };
 
 /**
- * A gear moves a part or a link that is fastened in one of its holes. The gear with 8 teeth has none. Gears cut from card for a
+ * What a student has to change about the gears. The end gears of a gear linkage turn together only when other gears join them. A
+ * gear moves a part or a link that is fastened in one of its holes, and the gear with 8 teeth has none. Gears cut from card for a
  * board with a small hole spacing keep too little card around the outer holes, and the one with 8 teeth around its axle.
  */
 export const gearOutputFix = (mechanism: MechanismConfig, { buildKit }: Pick<PhysicalKitSettings, 'buildKit'>): string | undefined => {
     if (mechanism.type !== 'gear' && mechanism.type !== 'gear_linkage') return undefined;
     // A gear crank moves as the one that is built.
-    const { crankLength, rockerLength, couplerPointDist } = mechanism.type === 'gear' ? mechanism : normalizeGearLinkageToReference(mechanism);
-    const gearOf = (radius: number) => fabricationGearSpecForPitchRadius(radius / SCENE_PX_PER_MM, fabricationPitchMmForMechanism(mechanism));
-    const [drive, output] = [crankLength, rockerLength].map(gearOf);
+    const built = mechanism.type === 'gear' ? mechanism : normalizeGearLinkageToReference(mechanism);
+    const gears = gearTrainPitchRadii(built).map(radius => fabricationGearSpecForPitchRadius(radius / SCENE_PX_PER_MM, fabricationPitchMmForMechanism(mechanism)));
+    if (mechanism.type === 'gear_linkage' && gears.length < 3) return 'Fix: add idler gears between the two gears.';
+    const [drive, output] = [gears[0], gears.at(-1)!];
     const keepsCard = (gear: typeof drive, distanceMm: number) => Boolean(buildKit) || fabricationGearHoleKeepsCard(gear, distanceMm);
     const holds = (gear: typeof drive, distance: number) => {
         const hole = fabricationGearOutputHole(gear, distance / SCENE_PX_PER_MM);
         return Boolean(hole && keepsCard(gear, Math.hypot(hole.x, hole.y)));
     };
+    if (!gears.every(gear => keepsCard(gear, 0))) return 'Fix: use larger gears.';
     if (mechanism.type === 'gear_linkage')
-        return [drive, output].every(gear => holds(gear, couplerPointDist)) ? undefined : 'Fix: use larger gears.';
-    if (!gearTrainPitchRadii(mechanism).every(radius => keepsCard(gearOf(radius), 0))) return 'Fix: use larger gears.';
+        return [drive, output].every(gear => holds(gear, built.couplerPointDist)) ? undefined : 'Fix: use larger gears.';
     const ports = mechanismOutputBindings(mechanism).filter(binding => binding.enabled).map(({ portId }) => portId);
-    if (ports.includes('C') && !holds(output, couplerPointDist))
+    if (ports.includes('C') && !holds(output, built.couplerPointDist))
         return fabricationGearHoleDistancesMm(output).some(distance => keepsCard(output, distance))
             ? 'Fix: choose another output hole.' : 'Fix: use a larger output gear.';
     // The drive gear moves a part with its outermost hole, which has as little card around it in every gear.
@@ -282,10 +274,10 @@ const checkFabricationRules = (project: ProjectState, kitCheck: KitMechanismChec
         if (m.type === 'rack-pinion' && Math.abs(m.sliderOffset) < Math.max(2, m.crankLength * 0.8)) add('warning', `${m.id}: rack guide too close.`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: 'Move rack guide' });
         if (m.type === 'rack-pinion' && m.rockerLength < m.crankLength * (2 * Math.PI + 2)) add(fabricationSeverity, `${m.id}: rack too short.`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: 'Lengthen rack' });
         const range = sampleFeasibleRange(m, project.settings.physicalKit);
-        // The kit check has the line for strips that touch.
-        const rangeWarning = range.stripsTouch ? null : range.warning;
+        // The kit check has the line for strips that touch. Gears that have to change first change the motion too.
+        const rangeWarning = range.stripsTouch || gearFix ? null : range.warning;
         if (rangeWarning?.startsWith('No motion')) add('error', `${m.id}: ${rangeWarning}.`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: 'Adjust' });
-        else if (rangeWarning) add('warning', `${m.id}: ${motionFix(m, project.settings.physicalKit, range)}`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: m.type === '4bar' ? 'Change links' : 'Review partial motion' });
+        else if (rangeWarning) add('warning', `${m.id}: ${motionFix(m, project.settings.physicalKit, range)}`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: m.type === '4bar' || m.type === 'gear_linkage' ? 'Change links' : 'Review partial motion' });
         if (m.type === 'cam' && project.settings.physicalKit.boardCells !== 15) {
             add('error', `${m.id}: cam module needs 15x15 board.`, { mechanismId: m.id, recoveryStage: 'blueprint', recoveryAction: 'Use 15x15 kit' });
         }

@@ -12,6 +12,7 @@ import { fabricationGearHoleDistancesMm, fabricationGearSpecs } from "./fabricat
 import { sampleFeasibleRange, stripsTouchFix } from "./fabricationReadiness";
 import { mechanismBoardPlacementErrors, mechanismBuildBlockers } from "./fabricationValidation";
 import { fitFourBarKitMechanismToPath, rejectedFourBarPathFit } from "./fourBarPathFit";
+import { fitGearLinkageToPath } from "./gearLinkagePathFit";
 import type { KitSupport } from "./kitDefinition";
 import { kitCheckForMechanism, kitOneMechanismFix, kitTypeBlocker } from "./kitDesignCheck";
 import { gearTrainPitchRadii } from "./kinematics";
@@ -66,23 +67,20 @@ export const snapMechanismAnchor = (mechanism: MechanismConfig, project: Project
 
 /**
  * Makes a mechanism for the board and puts it in the nearest hole where all its fixed holes are on the board, or in the nearest
- * hole when there is none.
+ * hole when there is none. Nobody chose the place of a new one, so it goes where nothing else is in the way of building it.
  */
-export const placeMechanismOnBoard = (project: ProjectState, made: MechanismConfig) => {
+export const placeMechanismOnBoard = (project: ProjectState, made: MechanismConfig, isNew = false) => {
   const mechanism = mechanismForSpacing(made, project.settings.physicalKit.gridPitchMm);
   const wanted = {
     x: Number.isFinite(mechanism.anchorX) ? mechanism.anchorX! : 0,
     y: Number.isFinite(mechanism.anchorY) ? mechanism.anchorY! : 0,
   };
   const distance = (hole: Point) => Math.hypot(hole.x - wanted.x, hole.y - wanted.y);
-  const place = boardHoles(project.settings.physicalKit)
-    .sort((a, b) => distance(a) - distance(b))
-    .find((hole) => !mechanismBoardPlacementErrors(project, mechanismAt(mechanism, hole)).length);
+  const holes = boardHoles(project.settings.physicalKit).sort((a, b) => distance(a) - distance(b));
+  const nearestWithout = (faults: typeof mechanismBuildBlockers) => holes.find((hole) => !faults(project, mechanismAt(mechanism, hole)).length);
+  const place = (isNew ? nearestWithout(mechanismBuildBlockers) : undefined) ?? nearestWithout(mechanismBoardPlacementErrors);
   return snapMechanismAnchor(place ? mechanismAt(mechanism, place) : mechanism, project);
 };
-
-/** The build steps of these follow the direction in which the mechanism lies. */
-const TURNS_ON_BOARD: ReadonlySet<MechanismType> = new Set(["gear", "gear_linkage"]);
 
 /**
  * The sizes that a fit may choose. An output on a gear goes round in a circle, and only that gear and its hole say how
@@ -105,7 +103,7 @@ const placeMechanismOnPath = (
 ): MechanismConfig | undefined => {
   const middles = pathCycles(path).map((points) => middleOf(evenlyAlong(points, PATH_SAMPLES)));
   const holes = boardHoles(project.settings.physicalKit);
-  const directions = TURNS_ON_BOARD.has(mechanism.type) ? [0, 90, 180, 270] : [mechanism.groundAngle ?? 0];
+  const directions = mechanism.type === "gear" ? [0, 90, 180, 270] : [mechanism.groundAngle ?? 0];
   // In whole millimetres: of two that run equally close, the first one stays, which has the smaller gear.
   const inMm = (distance: number) => Math.round(distance / SCENE_PX_PER_MM);
   let best: { mechanism: MechanismConfig; score: number } | undefined;
@@ -168,7 +166,8 @@ export const fitMechanismToTargetPath = (
     return fitFourBarKitMechanismToPath(project, mechanism, path) ?? rejectedFourBarPathFit(project, mechanism, path);
   }
   const bound = mechanismForPath({ ...normalizeMechanismToReference(mechanism), warnings: [] }, path);
-  return placeMechanismOnPath(project, bound, path) ?? placeMechanismOnBoard(project, normalizeGearMeshMechanism(bound));
+  const fitted = mechanism.type === "gear_linkage" ? fitGearLinkageToPath(project, bound, path) : placeMechanismOnPath(project, bound, path);
+  return fitted ?? placeMechanismOnBoard(project, normalizeGearMeshMechanism(bound));
 };
 
 // With a kit, cards built from kit parts come before cards that need printed gears; score order within each.
@@ -210,7 +209,7 @@ const CANDIDATES: ReadonlyArray<{ type: MechanismType; reason: string }> = [
   { type: "gear", reason: "Reverse rotation" },
 ];
 
-/** Mechanisms that a student can build and that make the drawn motion: the closest four-bar, and others that follow the path. */
+/** Mechanisms that a student can build for the drawn motion: the closest four-bar, the closest gear linkage, and a gear train that follows it. */
 export const buildMechanismRecommendationSet = (
   project: ProjectState,
   selectedPart?: BodyPartLayer,
@@ -248,8 +247,8 @@ export const buildMechanismRecommendationSet = (
       const lacksForThisPath = missingForFourBar(project, start, selectedPath);
       if (lacksForThisPath) missing.push(lacksForThisPath);
     }
-    if (type === "4bar" ? !isBuildableFit(mechanism.fabricationMetadata?.pathFit) : offPath || mechanismBuildBlockers(project, mechanism).length)
-      return [];
+    if (type === "4bar" ? !isBuildableFit(mechanism.fabricationMetadata?.pathFit)
+      : (type === "gear" && offPath) || mechanismBuildBlockers(project, mechanism).length) return [];
     const support = buildKit && kitCheckForMechanism(mechanism, kit).support;
     const worstMm = distanceFromPath(mechanism.generatedPath!, selectedPath).maxError / SCENE_PX_PER_MM;
     return [{

@@ -56,8 +56,8 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 1024, height: 700
     await expect(sheet).toHaveAttribute('data-recommendation-state', 'ready', { timeout: 60_000 });
     await expect(sheet.getByTestId('recommendation-card-gear')).toBeVisible();
     const cards = sheet.locator('.recommendation-option');
-    // Two mechanisms make this circle; wait for the progressive card mount.
-    const count = 2;
+    // A four-bar, a gear linkage and a gear train make this circle; wait for the progressive card mount.
+    const count = 3;
     await expect(cards).toHaveCount(count);
     await expect(sheet.locator('svg.recommendation-preview')).toHaveCount(count);
     await expect(sheet).not.toContainText(/Fit score|\/100|%/);

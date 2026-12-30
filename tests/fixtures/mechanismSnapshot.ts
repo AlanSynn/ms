@@ -37,6 +37,7 @@ export interface MechanismSnapshotMechanism {
     crankLength: number;
     groundLength: number;
     couplerLength: number;
+    outputLinkLength?: number;
     rockerLength: number;
     sliderOffset: number;
     couplerPointDist: number;
@@ -156,6 +157,7 @@ const snapshotMechanism = (mechanism: MechanismConfig): MechanismSnapshotMechani
     crankLength: finite(mechanism.crankLength),
     groundLength: finite(mechanism.groundLength),
     couplerLength: finite(mechanism.couplerLength),
+    outputLinkLength: mechanism.outputLinkLength,
     rockerLength: finite(mechanism.rockerLength),
     sliderOffset: finite(mechanism.sliderOffset),
     couplerPointDist: finite(mechanism.couplerPointDist),

@@ -12,7 +12,7 @@ import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
 import type { KitDefinition, KitMechanismType } from '../utils/kitDefinition';
 import { kitCheckForMechanism, kitTypeBlocker } from '../utils/kitDesignCheck';
 import { kitPrintedGearShape } from '../utils/kitPrintedGears';
-import { fitMechanismToTargetPath } from '../utils/mechanismRecommendations';
+import { placeMechanismOnBoard } from '../utils/mechanismRecommendations';
 import { applyProjectAction, createDefaultMechanism, createLessonProject } from '../utils/project';
 
 const DAZZLINKS: KitDefinition = {
@@ -175,10 +175,11 @@ assert.deepEqual(spinDazzlinks.printed.map(part => [part.teeth, part.quantity, p
 ], 'printed gear radius is teeth x 1.25 mm x s, centre hole is the dowel');
 assert(spinDazzlinks.steps.some(step => step.instruction === 'Put the printed 24-tooth gear on an axle through ground-beam hole 5.' && step.partNames.includes('3-in dowel')));
 
-// A gear crank, fitted to the waving-arm path as the Foundry does it.
+// A gear crank as it is made new, which moves the waving arm.
 const wavingProject = createLessonProject('waving-arm');
 const bare = { ...wavingProject, mechanisms: [] };
-const gearCrank = fitMechanismToTargetPath(bare, createDefaultMechanism('gear_linkage', 'gear-crank'), 'path-right-arm');
+const { partId: targetPartId, targetAnchorJointId } = wavingProject.paths['path-right-arm'];
+const gearCrank = placeMechanismOnBoard(bare, { ...createDefaultMechanism('gear_linkage', 'gear-crank'), targetPathId: 'path-right-arm', targetPartId, targetAnchorJointId });
 const crankPlan = createBuildPlanV1({ ...bare, mechanisms: [gearCrank] });
 const crankLego = kitBuildForPlan(crankPlan, LEGO_TECHNIC);
 assert.equal(crankLego.support, 'kit', 'LEGO cranks a gear with a liftarm locked on its axle');
@@ -188,12 +189,13 @@ assert.deepEqual(gearSteps(crankLego), [
     ['Keep it in place behind the beam. The crank goes in front.', 'Axle 4L (3705)', 'Bush (3713)'],
     ['Keep it in place behind the beam and in front of the gear.', 'Axle 5L (32073)', 'Bush (3713)', 'Bush (3713)']
 ], 'the second crank turns in front of the first one, so its axle is longer');
-const longCranks: KitDefinition = { ...LEGO_TECHNIC, id: 'long-cranks', holes: { made: 'ready', pitchMm: 8, strips: [5, 11, 15] }, names: undefined };
-assert.deepEqual(kitBuildForPlan(crankPlan, longCranks).blockers, ['Fix: use larger gears'], 'a crank that reaches the axle of the other one runs into it');
+const longCranks: KitDefinition = { ...LEGO_TECHNIC, id: 'long-cranks', holes: { made: 'ready', pitchMm: 8, strips: [7, 11, 15] }, names: undefined };
+assert.deepEqual(kitBuildForPlan(crankPlan, longCranks).blockers, ['Fix: input and output strips must not touch', 'Fix: use larger gears'], 'a crank that reaches the axle of the other one runs into it, and into the drive link');
 close(crankLego.joints.find(joint => joint.id === 'R')!.xMm, point(crankPlan, 'OUT').xMm * 0.4, 'shared joint x');
 const crankDazzlinks = kitBuildForPlan(crankPlan, DAZZLINKS);
 assert.equal(crankDazzlinks.support, 'hybrid');
-for (const part of crankDazzlinks.printed) {
+assert.deepEqual(crankDazzlinks.printed.map(({ teeth, quantity }) => [teeth, quantity]), [[24, 2], [8, 2]], 'the gears between the end gears are printed as well');
+for (const part of crankDazzlinks.printed.filter(({ teeth }) => teeth === 24)) {
     const shape = kitPrintedGearShape(part);
     assert(shape.pinHolesMm.some(hole => Math.abs(Math.hypot(hole.x, hole.y) - 25.4) < 1e-6), `the printed ${part.teeth}-tooth gear has its crank hole one hole from the axle`);
 }
@@ -229,7 +231,7 @@ assert.deepEqual(kitBuildForPlan(movingAtBoth, slantedGears).steps.filter(step =
 const legoPrinting: KitDefinition = { ...LEGO_TECHNIC, id: 'lego-printing', name: 'LEGO, printed gears', gears: null };
 assert.deepEqual(kitBuildForPlan(spinPlan, legoPrinting).blockers,
     ['Fix: a printed 8-tooth gear is too small for a 4.8 mm hole', 'Fix: no crank hole in a printed 24-tooth gear'], 'the 24-tooth gear would hold the hand');
-assert.deepEqual(kitBuildForPlan(crankPlan, legoPrinting).blockers, ['Fix: no crank hole in a printed 24-tooth gear']);
+assert.deepEqual(kitBuildForPlan(crankPlan, legoPrinting).blockers, ['Fix: no crank hole in a printed 24-tooth gear', 'Fix: a printed 8-tooth gear is too small for a 4.8 mm hole']);
 assert.deepEqual(kitBuildForPlan(crankPlan, legoPrinting).steps, [], 'a gear crank without its crank hole has no steps');
 // A target on a crank pin is put "on the drive crank pin", never "pin pin".
 const atDriveGear = { ...gearCrank, outputs: [{ id: 'hand', portId: 'B', enabled: true, pathId: gearCrank.targetPathId! }] };

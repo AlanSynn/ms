@@ -98,7 +98,7 @@ const editableParametersForType = (type: MechanismType): Array<keyof MechanismCo
         case 'gear':
             return ['gearTrainRadii', 'driverGroupId', 'driverPhaseOffset', 'phase'];
         case 'gear_linkage':
-            return ['gearTrainRadii', 'couplerPointDist', 'couplerLength', 'driverGroupId', 'driverPhaseOffset', 'phase'];
+            return ['gearTrainRadii', 'couplerPointDist', 'couplerLength', 'outputLinkLength', 'driverGroupId', 'driverPhaseOffset', 'phase'];
         case 'planetary_gear':
             return ['phase'];
         case 'cam':

@@ -81,6 +81,8 @@ export interface MechanismConfig {
     crankLength: number;
     groundLength: number;
     couplerLength: number;
+    /** The output link of a gear linkage, when it is not as long as the drive link (`couplerLength`). */
+    outputLinkLength?: number;
     rockerLength: number;
     sliderOffset: number;
     couplerPointDist: number;

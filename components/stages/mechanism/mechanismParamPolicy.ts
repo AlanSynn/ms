@@ -74,8 +74,9 @@ const shouldShowMechanismParam = (
   if (type === "planetary_gear") return key === "phase";
   if (compactParametricKeys[type]?.includes(key)) return false;
   if (key === "speed2") return type === "5bar";
+  // The output gear of a gear linkage is turned by whole teeth, next to the sizes of the gears.
   if (key === "phase")
-    return ["5bar", "gear", "gear_linkage", "planetary_gear"].includes(type);
+    return ["5bar", "gear", "planetary_gear"].includes(type);
   if (key === "gearRatio") return false;
   if (key === "rodLength") return ["5bar", "6bar", "piston"].includes(type);
   if (key === "groundLength")

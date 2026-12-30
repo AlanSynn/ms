@@ -198,7 +198,7 @@ const foundryConstraintError = (mechanism: MechanismConfig, simulation: FoundryP
         Math.abs(fittedDistance(s.p1, s.j1) - scaledLength(mechanism.couplerPointDist)),
         Math.abs(fittedDistance(s.p2, s.j2) - scaledLength(mechanism.couplerPointDist)),
         Math.abs(fittedDistance(s.j1, s.effector) - scaledLength(mechanism.couplerLength)),
-        Math.abs(fittedDistance(s.j2, s.effector) - scaledLength(mechanism.couplerLength))
+        Math.abs(fittedDistance(s.j2, s.effector) - scaledLength(mechanism.outputLinkLength ?? mechanism.couplerLength))
       ]
     : mechanism.type === 'planetary_gear'
       ? [Math.abs(fittedDistance(s.p1, s.p2) - scaledLength(mechanism.groundLength)), Math.abs(fittedDistance(s.p2, s.j2) - scaledLength(mechanism.rockerLength)), Math.abs(fittedDistance(s.p1, s.effector) - scaledLength(mechanism.couplerPointDist))]
@@ -421,8 +421,8 @@ export const buildKinematicPhysicsSession = (
         addConstraint(constraints, `/physics/constraints/${mechanism.id}/drive-handle-radius`, 'rod', current.p1, current.j1, finite(mechanism.couplerPointDist), 'off-center drive gear handle radius', mechanism.id);
         addConstraint(constraints, `/physics/constraints/${mechanism.id}/output-handle-radius`, 'rod', current.p2, current.j2, finite(mechanism.couplerPointDist), 'off-center output gear handle radius', mechanism.id);
         addConstraint(constraints, `/physics/constraints/${mechanism.id}/gear-span`, 'guide', current.p1, current.p2, finite(gearTrainResolvedCenterDistance(mechanism)), 'gear endpoint span', mechanism.id);
-        addConstraint(constraints, `/physics/constraints/${mechanism.id}/drive-linkage-arm`, 'rod', current.j1, current.effector, finite(mechanism.couplerLength), 'drive L4 linkage arm', mechanism.id);
-        addConstraint(constraints, `/physics/constraints/${mechanism.id}/output-linkage-arm`, 'rod', current.j2, current.effector, finite(mechanism.couplerLength), 'output L4 linkage arm', mechanism.id);
+        addConstraint(constraints, `/physics/constraints/${mechanism.id}/drive-linkage-arm`, 'rod', current.j1, current.effector, finite(mechanism.couplerLength), 'drive link', mechanism.id);
+        addConstraint(constraints, `/physics/constraints/${mechanism.id}/output-linkage-arm`, 'rod', current.j2, current.effector, finite(mechanism.outputLinkLength ?? mechanism.couplerLength), 'output link', mechanism.id);
       } else if (mechanism.type === 'planetary_gear') {
         addCrankConstraint();
         addConstraint(constraints, `/physics/constraints/${mechanism.id}/carrier`, 'guide', current.p1, current.p2, finite(mechanism.groundLength), 'planet carrier radius', mechanism.id);

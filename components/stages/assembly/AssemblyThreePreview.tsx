@@ -24,6 +24,7 @@ import type {
   CharacterAssemblyStep,
 } from "../../../utils/assemblyPlayback";
 import type { AssemblySceneFrame } from "../../../utils/assemblySceneFrame";
+import { validStateFor } from "../../../utils/kinematics";
 import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
 import type { WorkingPreviewFit } from "../../../utils/workingPreviewCamera";
 import { highResolutionSessionController } from "../../../runtime/render/adaptiveHighResolutionController";
@@ -385,7 +386,9 @@ export const AssemblyMechanismThreePreview = ({
   sceneFrame: AssemblySceneFrame;
   playbackClock: PlaybackClock;
 }) => {
-  const angle = progress * Math.PI * 2;
+  // Play begins where the steps and the pictures show the mechanism.
+  const start = useMemo(() => validStateFor(mechanism).phase, [mechanism]);
+  const angle = start + progress * Math.PI * 2;
   const explode = stepLift(step.motion, progress, playing);
   const {
     camera,
@@ -435,7 +438,7 @@ export const AssemblyMechanismThreePreview = ({
       const sampleProgress = (((phase / (Math.PI * 2)) % 1) + 1) % 1;
       const sampleModel = sampleReusableAutomataSceneRuntime(
         sceneRuntime,
-        sampleProgress * Math.PI * 2,
+        start + sampleProgress * Math.PI * 2,
       );
       const samplePreview = sampleModel.foundryPreview;
       if (!samplePreview) return undefined;
@@ -457,7 +460,7 @@ export const AssemblyMechanismThreePreview = ({
         explode: stepLift(sceneFrame.motion, sampleProgress, playing),
       };
     },
-    [mechanism, playing, project, sceneFrame, sceneRuntime, step.phase],
+    [mechanism, playing, project, sceneFrame, sceneRuntime, start, step.phase],
   );
 
   if (!previewModel) {

@@ -83,8 +83,8 @@ for (const [kitName, change] of Object.entries(KITS)) {
     of('gear').forEach((gear, index) => {
       const radiusMm = radii[index] / SCENE_PX_PER_MM;
       // Two gears that touch share the depth of their teeth.
-      assert(sizeOf(gear.outlineMm).x > radiusMm * 2 && sizeOf(gear.outlineMm).x < radiusMm * 2.2, `${what}: ${gear.id} is as large as it turns`);
-      assert.equal(Number(gear.name.match(/\d+/)![0]), 24, `${what}: ${gear.name}`);
+      assert(sizeOf(gear.outlineMm).x > radiusMm * 2 && sizeOf(gear.outlineMm).x < radiusMm * 2 + 5, `${what}: ${gear.id} is as large as it turns`);
+      assert.equal(Number(gear.name.match(/\d+/)![0]), type === 'gear' ? 24 : [24, 8, 8, 24][index], `${what}: ${gear.name}`);
     });
     if (kit.buildKit) near(parts[0].holeMm, kit.buildKit.joint.widthMm * kit.gridPitchMm / kit.buildKit.holes.pitchMm, `${what}: a hole is as wide as the pin of the kit`);
 
@@ -98,7 +98,7 @@ for (const [kitName, change] of Object.entries(KITS)) {
       assert(pin.zMm < held[0].zMm + 1e-6 && pin.zMm + pin.thicknessMm > held.at(-1)!.zMm + held.at(-1)!.thicknessMm - 1e-6, `${what}: ${pin.id} goes through what it holds`);
     }
     // MotionCraft's own parts have a spacer between two layers (`docs/mechanism-reference/03-mechanism-unit-specs.md`); a kit has none.
-    const spacers = kit.buildKit ? [] : { '4bar': ['A', 'B', 'D', 'C'], gear: ['G1', 'G2'], gear_linkage: ['G1', 'B', 'G2', 'C', 'C', 'R'] }[type];
+    const spacers = kit.buildKit ? [] : { '4bar': ['A', 'B', 'D', 'C'], gear: ['G1', 'G2'], gear_linkage: ['G1', 'B', 'G2', 'G3', 'G4', 'C', 'C', 'R'] }[type];
     assert.deepEqual(of('spacer').map(({ on }) => on[0]), spacers, `${what}: a spacer on each pin, for every layer`);
 
     // In every position a pin goes through a hole of each part that it holds, and no part is longer or shorter than it is cut.
