@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import type { MechanismConfig, MechanismOutputBinding, ProjectAction, ProjectState } from "../../../types";
 import { mechanismWithOutputBindings, resolvedMechanismOutputBindings } from "../../../utils/mechanismBindings";
-import { isMechanismHole } from "../../../utils/mechanismPlaces";
+import { isMechanismHole } from "../../../utils/mechanismHoles";
 import { offPathNote } from "../../../utils/pathAlignment";
 import { addPart, partsToAdd, placeLabel } from "../../../utils/partChoices";
 import { holeFix, lineAsPath, otherPlaces, targetName, type PartTarget } from "../../../utils/severalParts";

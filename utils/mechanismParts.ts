@@ -16,7 +16,8 @@ import { gearTrainPitchRadii, gearTrainRotations, planetaryPlanetSpinRatio, samp
 import type { KitDefinition } from './kitDefinition';
 import { kitAxleName, kitCrank, kitGearName, kitGearTeethForRadius, kitPinName, kitPrintsGears, kitScale, kitStripName, linkWidthMm } from './kitStrips';
 import { mechanismOutputBindings } from './mechanismBindings';
-import { mechanismSpot, placeOfHole, type MechanismHole } from './mechanismPlaces';
+import type { MechanismHole } from './mechanismHoles';
+import { mechanismSpot, placeOfHole } from './mechanismPlaces';
 import type { MechanismPreviewSimulation } from './mechanismPreview';
 import { fabricationPitchMmForMechanism } from './mechanismReference';
 

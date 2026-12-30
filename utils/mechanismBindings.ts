@@ -7,7 +7,8 @@ import type {
     ProjectMotionPath,
     ProjectState,
 } from '../types';
-import { isMechanismHole, mechanismSpot, ownHoleOf } from './mechanismPlaces';
+import { isMechanismHole } from './mechanismHoles';
+import { mechanismSpot, ownHoleOf } from './mechanismPlaces';
 import { describeMotionChain, motionMovingJointIds } from './motionChains';
 
 /** Existing authored bindings that this same mechanism would lose on commit. */
@@ -83,10 +84,12 @@ export const mechanismOutputPortForBinding = (
 /** An output in a hole that is no joint, when the mechanism has that hole. */
 const holePort = (mechanism: MechanismConfig, id: string) => mechanismSpot(mechanism, id) ? port(id, 'Hole') : undefined;
 
+const jointPort = (type: MechanismType, id: string | undefined) =>
+    mechanismOutputPortsForType(type).find(candidate => candidate.id === id || candidate.outputTraceId === id);
+
 /** The output with this id or this line. */
-const outputPort = (mechanism: MechanismConfig, id: string | undefined): MechanismOutputPort | undefined => id !== undefined && isMechanismHole(id)
-    ? holePort(mechanism, id)
-    : mechanismOutputPortsForType(mechanism.type).find(candidate => candidate.id === id || candidate.outputTraceId === id);
+const outputPort = (mechanism: MechanismConfig, id: string | undefined): MechanismOutputPort | undefined =>
+    id !== undefined && isMechanismHole(id) ? holePort(mechanism, id) : jointPort(mechanism.type, id);
 
 const legacyBinding = (mechanism: MechanismConfig): MechanismOutputBinding | undefined => {
     if (!mechanism.targetPathId) return undefined;
@@ -117,7 +120,7 @@ export const mechanismOutputBindings = (mechanism: MechanismConfig): MechanismOu
     const source = mechanism.outputs?.length ? mechanism.outputs : [legacyBinding(mechanism)].filter(Boolean) as MechanismOutputBinding[];
     return source.map((binding, index) => {
         const requestedPortId = binding.portId || binding.outputTraceId || binding.fit?.outputTraceId;
-        const declaredTraceId = isMechanismHole(requestedPortId) ? requestedPortId : outputPort(mechanism, requestedPortId)?.outputTraceId;
+        const declaredTraceId = isMechanismHole(requestedPortId) ? requestedPortId : jointPort(mechanism.type, requestedPortId)?.outputTraceId;
         const fallbackPort = primaryMechanismOutputPort(mechanism.type);
         const isLegacyPrimary = index === 0 && binding.pathId === mechanism.targetPathId;
         return {

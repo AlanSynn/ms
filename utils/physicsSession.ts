@@ -1,7 +1,7 @@
 import type { MechanismConfig, MechanismType, Point, ProjectState } from '../types';
 import { calculateLinkage, gearTrainResolvedCenterDistance, mechanismTracePointForState } from './kinematics';
 import { mechanismOutputBindings } from './mechanismBindings';
-import { isMechanismHole } from './mechanismPlaces';
+import { isMechanismHole } from './mechanismHoles';
 import { mechanismTemplateLabel } from './mechanismTemplates';
 import type { ProjectionSourceType, ToonSceneProjection } from './sceneProjection';
 import { HIGH_THROUGHPUT_SCENE_POLICY, PHYSICS_KERNEL_ENGINE, PHYSICS_RENDER_STACK, PHYSICS_UPDATE_POLICY } from './physicsKernel';
