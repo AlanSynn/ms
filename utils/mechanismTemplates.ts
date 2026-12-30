@@ -241,18 +241,18 @@ export const MECHANISM_TEMPLATE_LIBRARY: Record<MechanismType, MechanismTemplate
     },
     gear_linkage: {
         label: 'Gear linkage',
-        sense: 'paired G3 gears drive two L4 crank links that meet at one moving point',
+        sense: 'gears between two end gears turn both, and each end gear moves a link to one shared point',
         goodFor: 'Gear crank',
         constraint: 'both linkages attach to off-center gear handle holes and share one floating output point',
         authorable: true,
         classroomSensemaking: {
-            directTranslation: 'Two driven gears -> linked point moves',
+            directTranslation: 'Gears turn two links -> linked point moves',
             applicationCue: 'Coordinated arms',
             tryThis: 'Watch both crank holes',
-            commonHint: 'Link holes miss -> use matched length',
-            teacherTakeaway: 'Two rotary drivers can guide one point.',
-            studentCheck: 'Which gears are drivers?',
-            expectedAnswer: 'Both separated gears drive linkage holes',
+            commonHint: 'Links do not meet -> use a longer link',
+            teacherTakeaway: 'Two turning gears can guide one point.',
+            studentCheck: 'Which gears move a link?',
+            expectedAnswer: 'The drive gear and the output gear each move one',
             evidenceCue: 'two gear cranks move one coupler point',
             clipSlot: 'generated-loop'
         }

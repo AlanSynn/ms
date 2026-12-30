@@ -140,9 +140,7 @@ export const gearTrainResolvedCenterDistance = (config: Pick<MechanismConfig, 'g
     if (radii.length > 2) return pitchChainDistance;
     if (config.type !== 'gear_linkage') return pitchChainDistance;
     const requested = Number.isFinite(config.groundLength) ? Math.abs(config.groundLength ?? 0) : pitchChainDistance;
-    // Gear-linkage endpoint gears are intentionally separated: each gear is a
-    // driving crank, and inserted idlers are the only optional mesh path. Plain
-    // gear trains use direct pitch contact instead.
+    // An older gear linkage can have two gears with nothing between them, which stand apart. Two gears of a gear train touch.
     if (requested <= pitchChainDistance + 1e-6) return pitchChainDistance * 2;
     return Math.max(requested, pitchChainDistance);
 };
@@ -350,9 +348,8 @@ export const linkageSolver = (config: MechanismConfig): ((crankAngleRad: number)
 
         // --- GEAR-DRIVEN TWO-LINK COUPLER ---
         case 'gear_linkage': {
-            // Paper-style gear linkage: separated endpoint gear crank pins drive two
-            // fabricated rods; inserted idlers are the only gear-coupling path. Both
-            // crank pins are real off-center attachment holes.
+            // Each end gear holds a link in one of its holes, and the gears between them turn both. The two gears of an older
+            // file, with nothing between them, turn by the ratio that it says.
             const referencePair = normalizeGearLinkageToReference(config);
             const radii = gearTrainPitchRadii(referencePair);
             const centers = gearTrainCenters(referencePair);

@@ -36,7 +36,7 @@ The startup bundle holds no kit code (`bun run test:bundle-budget` fails otherwi
 ## Screens
 
 - Options › Build with: the MotionCraft kit, the built-in kits, this device's kits, the project's kit, and New kit…. DazzLinks asks for a ruler measurement; a teacher kit has Edit kit. A built-in kit says that it has not been tested with real parts, until its bench test (`kitUntestedLine`).
-- Foundry and Design: Motion counts the kit's strips. Where they touch it is not Valid and a line says what to fix. Fit motion takes only four-bars whose strips stay apart.
+- Foundry and Design: Motion counts the kit's strips. Where they touch it is not Valid and a line says what to fix. Fit motion takes only four-bars and gear linkages whose strips stay apart.
 - Design › Recommend: cards built from kit parts come first, then cards that need printed gears (Printed gears chip); one line says what the kit removed.
 - Blueprint: the kit parts and what to print on the left, the whole build from the front on the canvas, and the ground-beam holes and kit-scale size in the Build spot. The picture has the marks of the layout sheet, and on them the mechanism's parts and, pale, the pieces of the character (`KitLayoutView.tsx`); the printed sheet has the marks alone. Download Build PDF gives the kit sheet and the cut pieces, Kit sheet PDF the kit sheet alone. A blocked build shows its fixes only in the left pane and the status bar; the one about strips that touch leads to Fit motion.
 - Assembly: the kit steps on the left, the same picture with the step's parts in blue and its holes ringed (Play pulses them), and the step with its parts counted on the right. A blocked build shows its fixes there with Review.
@@ -53,6 +53,6 @@ Nothing has been built on a bench: each built-in kit stays `verified: false` unt
 - the DazzLinks hole spacing (about 1 in, from photos), dowel width and strip width (taken as 0.9 of the spacing);
 - that a LEGO pin holds a card piece and a liftarm, and how the 8-tooth gear attaches;
 - that a card gear turns on a dowel through a hole the dowel's width and stays in mesh;
-- gear cranks (`gear_linkage`): MotionCraft sets the two gears apart with no gear between them while its motion assumes they turn together, so do not bench-test them until that is fixed;
+- gear cranks (`gear_linkage`): that the output gear can be put on in the tooth that the step names, that the gears between hold it there, and that a real kit's teeth stand half a tooth apart as the step says (the screen draws MotionCraft's own teeth);
 - that DazzLinks pieces at 1.27× fit Letter and taped layout pages line up;
 - that a teacher new to MotionCraft can describe a kit in about five minutes.

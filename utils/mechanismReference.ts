@@ -219,8 +219,8 @@ const endpointSpanForRadii = (radii: number[], requested: number | undefined, fa
     if (radii.length > 2) return pitchDistance;
     const requestedSpan = Number.isFinite(requested) ? Math.abs(requested ?? 0) : fallback;
     if (requestedSpan > pitchDistance + 1e-6) return requestedSpan;
-    // Two endpoint gears are intentionally separated, so a pitch-contact request gets the reference span. Gears that would
-    // mesh there as well are in the next hole.
+    // Two gears with nothing between them stand apart. A distance at which they would touch becomes the usual one, and gears that
+    // would touch there as well are in the next hole.
     return Math.max(fallback, (Math.floor(pitchDistance / holeSpacing + 1e-6) + 1) * holeSpacing);
 };
 
@@ -375,7 +375,7 @@ export const REFERENCE_MECHANISM_RECIPES: Record<MechanismType, ReferenceMechani
         appType: 'gear_linkage',
         canonicalKey: 'gear_linkage',
         title: 'Gear crank linkage',
-        physicsRule: 'endpoint gear axle forces + optional idler crank-link reaction',
+        physicsRule: 'gear axle forces + idler gear mesh + crank-link reaction',
         foundryVisible: true,
         exportReady: true,
         support: 'fabrication-ready',

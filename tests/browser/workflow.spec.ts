@@ -5180,7 +5180,7 @@ test('Mechanism Design library chips, target filters, delete, and enabled export
   await expect(instance).toContainText('Gear linkage');
   await expectProjectCounts(page, 14, 1, 1);
   await expect(page.getByTestId('design-mechanism-library')).toContainText('Gear linkage');
-  await expect(page.getByTestId('design-visible-sensemaking')).toContainText('Two driven gears');
+  await expect(page.getByTestId('design-visible-sensemaking')).toContainText('Gears turn two links');
   await expect(page.getByLabel('Drive gear size')).toBeVisible();
   await expect(page.getByLabel('Drive link length')).toBeVisible();
   await expect(page.getByLabel('Mechanism target')).toHaveValue('right_arm_lower');
