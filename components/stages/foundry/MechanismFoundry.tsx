@@ -90,6 +90,7 @@ import {
   normalizeGearMeshMechanism,
 } from "../../../utils/mechanismRecommendations";
 import { FABRICATION_DEFAULT_GRID_PITCH_MM } from "../../../utils/fabricationContract";
+import type { FeatureId } from "../../../utils/featureDestinations";
 import { mechanismForSpacing } from "../../../utils/mechanismReference";
 import { createDefaultMechanism, keepFourBarMadeByHand, lessonStartMechanism, mechanismWithGeneratedPath, uid } from "../../../utils/project";
 import { isBuildableFit, TOO_LARGE_FOR_BOARD } from "../../../utils/pathTargets";
@@ -152,6 +153,7 @@ export const MechanismFoundry = ({
   playbackClock,
   goStage,
   onExport,
+  onShowFeature,
 }: {
   project: ProjectState;
   foundry: MechanismConfig;
@@ -163,6 +165,7 @@ export const MechanismFoundry = ({
   playbackClock: PlaybackClock;
   goStage: (stage: AppStage) => void;
   onExport: (pkg: FoundryExportPackage, options?: { reuseMechanismId?: string }) => void;
+  onShowFeature: (id: FeatureId) => void;
 }) => {
   const renderPolicy = resolveRenderPerformancePolicy(
     project.settings.performancePreset,
@@ -244,7 +247,6 @@ export const MechanismFoundry = ({
   const [selectedOutputTraceId, setSelectedOutputTraceId] = useState<string | null>(null);
   const [reuseMechanismId, setReuseMechanismId] = useState<string>();
   const [showFoundryGrid, setShowFoundryGrid] = useState(true);
-  const [showSensemaking, setShowSensemaking] = useState(false);
   const [pathFitBusy, setPathFitBusy] = useState(false);
   const [pathFitJobError, setPathFitJobError] = useState<string>();
   const [boardPlacementWarning, setBoardPlacementWarning] = useState<string | null>(null);
@@ -409,8 +411,6 @@ export const MechanismFoundry = ({
   );
   const gearFix = gearOutputFix(foundry, project.settings.physicalKit);
   const feasibilityStatus = feasibilityStatusForRange(range, gearFix);
-  const library = MECHANISM_LIBRARY[foundry.type];
-  const classroomSensemaking = library.classroomSensemaking;
   const feasibilityText = range.warning ?? "360°";
   const motionWarning = boardPlacementWarning ?? gearFix ?? motionAdvice;
   const foundryFitContext = useMemo(
@@ -1368,23 +1368,21 @@ export const MechanismFoundry = ({
         ),
         inspector: inspectorPane(
           <FoundryInspectorPanel
+            projectId={project.metadata.id}
             foundry={foundry}
             physicalKit={project.settings.physicalKit}
             outputPortId={primaryOutputTrace?.id}
-            libraryLabel={library.label}
             classroomAssessmentKey={project.settings.classroomAssessmentKey}
-            classroomSensemaking={classroomSensemaking}
             foundryRigOpacity={foundryRigOpacity}
             foundryExplode={foundryExplode}
             feasibilityStatus={feasibilityStatus}
-            showSensemaking={showSensemaking}
             onRigOpacityChange={setFoundryRigOpacity}
             onExplodeChange={setFoundryExplode}
             onUpdateParams={updateFoundryParams}
             onChangeParam={updateFoundryParam}
             onSetMechanismType={selectFoundryMechanismType}
             onSetPreset={selectFoundryPreset}
-            onToggleSensemaking={() => setShowSensemaking((value) => !value)}
+            onShowTool={onShowFeature}
           />,
         ),
       }}

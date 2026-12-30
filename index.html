@@ -329,38 +329,29 @@
       .rig-helper { display: grid; gap: .75rem; border-top: 1px solid var(--ms-line); padding-top: .85rem; }
       .fold-picker { display: grid; gap: .6rem; border-radius: var(--ms-radius-md); background: var(--ms-bg-soft); padding: .75rem; }
       .advanced-panel { border-top: 1px solid var(--ms-line); padding-top: .75rem; }
-      .advanced-panel summary { display: flex; align-items: center; gap: .4rem; width: fit-content; min-height: 2rem; cursor: pointer; list-style: none; border-radius: var(--ms-radius-sm); color: var(--ms-text-soft); font-size: var(--ms-text-sm); font-weight: 700; letter-spacing: 0; text-transform: none; }
-      .advanced-panel summary::before { content: ""; width: .4rem; height: .4rem; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform var(--ms-duration) var(--ms-ease); }
-      .advanced-panel[open] > summary::before { transform: rotate(45deg); }
-      .advanced-panel summary:hover { color: var(--ms-text); }
+      .advanced-panel summary, .question-card-change { display: flex; align-items: center; gap: .4rem; width: fit-content; min-height: 2rem; cursor: pointer; list-style: none; border-radius: var(--ms-radius-sm); color: var(--ms-text-soft); font-size: var(--ms-text-sm); font-weight: 700; letter-spacing: 0; text-transform: none; }
+      .advanced-panel summary::before, .question-card-change::before { content: ""; width: .4rem; height: .4rem; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform var(--ms-duration) var(--ms-ease); }
+      .advanced-panel[open] > summary::before, .question-card-change[aria-expanded="true"]::before { transform: rotate(45deg); }
+      .advanced-panel summary:hover, .question-card-change:hover { color: var(--ms-text); }
       .advanced-panel summary::-webkit-details-marker { display: none; }
       details.advanced-panel:not([open]) > :not(summary) { display: none !important; }
       .recommendation-card { border: 1px solid var(--ms-line); border-radius: var(--ms-radius-lg); background: var(--ms-bg); padding: .85rem; color: var(--ms-text-soft); font-size: var(--ms-text-base); line-height: 1.45; }
       .sensemaking-cue { border: 1px solid var(--ms-note-line); border-radius: var(--ms-radius-lg); background: var(--ms-note-soft); padding: .75rem; color: var(--ms-text); }
-      .sensemaking-cue-button { width: 100%; text-align: left; cursor: pointer; font: inherit; appearance: none; transition: border-color var(--ms-duration) var(--ms-ease); }
-      .sensemaking-cue-button:hover { border-color: var(--ms-note-deep); }
-      .sensemaking-cue-button:focus-visible { border-color: var(--ms-note-deep); outline: 2px solid var(--ms-accent); outline-offset: 2px; }
-      .sensemaking-action-pill { margin-top: .6rem; }
       .sensemaking-cue .cue-title { color: var(--ms-note-ink); font-size: var(--ms-text-xs); font-weight: 700; letter-spacing: 0; text-transform: none; }
       .sensemaking-cue strong { display: block; margin-top: .2rem; font-size: var(--ms-text-md); line-height: 1.25; letter-spacing: -.005em; }
       .sensemaking-cue small { display: block; margin-top: .3rem; color: var(--ms-text-soft); font-size: var(--ms-text-sm); font-weight: 500; }
-      .foundry-sensemaking-panel { gap: .75rem; }
-      .foundry-question-card { width: 100%; border: 1px solid var(--ms-note-line); border-radius: var(--ms-radius-lg); background: var(--ms-note-soft); color: var(--ms-text); padding: .85rem; text-align: left; cursor: pointer; transition: border-color var(--ms-duration) var(--ms-ease); }
-      .foundry-question-card:hover { border-color: var(--ms-note-deep); }
-      .foundry-question-label { display: block; color: var(--ms-note-ink); font-size: var(--ms-text-xs); font-weight: 700; letter-spacing: 0; text-transform: none; }
-      .foundry-question-text { display: block; margin-top: .25rem; color: var(--ms-text); font-size: var(--ms-text-md); font-weight: 700; line-height: 1.25; letter-spacing: -.005em; }
-      .foundry-motion-line { display: block; margin-top: .4rem; color: var(--ms-text-soft); font-size: var(--ms-text-sm); font-weight: 500; line-height: 1.3; }
-      .foundry-question-chips { display: grid; gap: .2rem; margin-top: .55rem; border-left: 2px solid var(--ms-note); padding-left: .55rem; }
-      .foundry-question-chips span { color: var(--ms-note-ink); font-size: var(--ms-text-xs); font-weight: 600; line-height: 1.35; }
-      .foundry-hint-pill { display: inline-flex; align-items: center; min-height: 2rem; margin-top: .6rem; cursor: pointer; }
-      .foundry-hint-pill:hover { border-color: var(--ms-line-strong); color: var(--ms-text); }
-      .foundry-hint-card { display: grid; gap: .7rem; padding: .85rem; }
-      .foundry-hint-card strong { display: block; margin-top: .15rem; color: var(--ms-text); font-size: var(--ms-text-md); letter-spacing: -.005em; }
-      .foundry-hint-card dl { display: grid; gap: .5rem; margin: 0; }
-      .foundry-hint-card dl div { display: grid; grid-template-columns: 4rem 1fr; gap: .5rem; align-items: baseline; }
-      .foundry-hint-card dt { color: var(--ms-muted); font-size: var(--ms-text-xs); font-weight: 700; letter-spacing: 0; text-transform: none; }
-      .foundry-hint-card dd { margin: 0; color: var(--ms-text); font-size: var(--ms-text-sm); font-weight: 500; line-height: 1.35; }
-      .foundry-use-example > [data-testid="classroom-example-video"] { border-style: dashed; background: var(--ms-bg); }
+      .question-card { border: 1px solid var(--ms-note-line); border-radius: var(--ms-radius-lg); background: var(--ms-note-soft); padding: .75rem .85rem; color: var(--ms-text); }
+      .question-card p { margin: 0; }
+      .question-card-label { color: var(--ms-note-ink); font-size: var(--ms-text-xs); font-weight: 700; }
+      .question-card .question-card-text { margin-top: .2rem; font-size: var(--ms-text-md); font-weight: 700; line-height: 1.25; letter-spacing: -.005em; }
+      .question-card .question-card-cues { display: grid; gap: .2rem; margin-top: .5rem; border-left: 2px solid var(--ms-note); padding-left: .55rem; color: var(--ms-note-ink); font-size: var(--ms-text-sm); font-weight: 600; line-height: 1.35; }
+      .question-card-look { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+      .question-card-look button { flex: none; }
+      .question-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .4rem; margin-top: .5rem; }
+      .question-card-actions .blueprint-pill { min-height: 2rem; padding-inline: .7rem; }
+      .question-card-change { background: none; padding: 0; }
+      /* What Find a feature or Show me points at (utils/featureReveal.ts). */
+      [data-feature-highlighted="true"] { outline: 3px solid var(--ms-note-deep) !important; outline-offset: 3px; }
       .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
       .status-chip { display: inline-flex; align-items: center; gap: .35rem; width: fit-content; border-radius: 999px; background: var(--ms-bg-strong); padding: .2rem .65rem; color: var(--ms-text-soft); font-size: var(--ms-text-sm); font-weight: 650; }
       .warn { border: 1px solid var(--ms-warn-line); border-radius: var(--ms-radius-md); background: var(--ms-warn-soft); padding: .5rem .7rem; color: var(--ms-warn); font-size: var(--ms-text-sm); font-weight: 650; }
@@ -935,7 +926,7 @@
       @media (pointer: coarse) {
         .btn-primary, .btn-secondary, .field, .compact-number, select, .toggle-row, .support-entry, .app-header-home, .command-menu button, .assembly-step-button, .character-part-list-item, .blueprint-preview-tabs button { min-height: 2.75rem; }
         button.chip, button.blueprint-pill, .command-bar summary, .canvas-zoom-toolbar button, .path-view-switch button, .three-puppet-view-toolbar button, .foundry-camera-hud button, .player-actions button { min-width: 2.75rem; min-height: 2.75rem; }
-        .lesson-ownership-actions .btn-secondary, .cut-outline-view-tools .btn-secondary, .cut-outline-mode-buttons .btn-secondary, .foundry-playback-hud button, .advanced-panel summary { min-height: 2.75rem; }
+        .lesson-ownership-actions .btn-secondary, .cut-outline-view-tools .btn-secondary, .cut-outline-mode-buttons .btn-secondary, .foundry-playback-hud button, .advanced-panel summary, .question-card-actions .blueprint-pill, .question-card-change { min-height: 2.75rem; }
         .command-bar summary { display: inline-flex; align-items: center; }
         .player-drag-handle { width: 2.75rem; height: 2.75rem; }
         .context-help-trigger::after { inset: -.75rem; }

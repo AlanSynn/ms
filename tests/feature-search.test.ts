@@ -60,6 +60,14 @@ export const FEATURE_QUERY_CASES: readonly [string, readonly FeatureId[]][] = [
   ['choose a machine', ['foundry.templates']],
   ['machanism choises', ['foundry.templates']],
   ['foundry templates', ['foundry.templates']],
+  ['line that my mechanism draws', ['foundry.mechPath']],
+  ['mech paht', ['foundry.mechPath']],
+  ['push arrow', ['foundry.push']],
+  ['forc', ['foundry.push']],
+  ['speed', ['options.animationSpeed', 'foundry.speed']],
+  ['velocty', ['foundry.speed']],
+  ['trial', ['foundry.trail']],
+  ['where has it been', ['foundry.trail']],
   ['something broke', ['help.feedback']],
   ['suggest an improvement', ['help.feedback']],
   ['what changed', ['help.whatsNew']],
@@ -112,9 +120,9 @@ const annotationFiles: Record<string, string> = {
   playback: 'components/shell/WorkspacePlayerDock.tsx',
 };
 for (const feature of FEATURE_DESTINATIONS.filter(feature => !feature.commandId)) {
-  const source = feature.id === 'character.drawPaint' || feature.id === 'character.drawObject'
-    ? readFileSync('components/stages/character/CharacterSelection.tsx', 'utf8') + readFileSync(annotationFiles.character, 'utf8')
-    : readFileSync(annotationFiles[feature.stage!], 'utf8');
+  const source = readFileSync(annotationFiles[feature.stage!], 'utf8')
+    + (feature.stage === 'character' ? readFileSync('components/stages/character/CharacterSelection.tsx', 'utf8') : '')
+    + (feature.stage === 'foundry' ? readFileSync('components/stages/foundry/FoundryCanvasChrome.tsx', 'utf8') : '');
   assert(source.includes(`data-feature-id="${feature.id}"`) || source.includes(`featureId="${feature.id}"`), `${feature.id} is explicitly annotated in its stage's actual control source`);
 }
 const foundryChrome = readFileSync('components/stages/foundry/FoundryCanvasChrome.tsx', 'utf8');

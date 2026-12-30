@@ -12,8 +12,8 @@ import {
 } from "../../../utils/mechanismTemplates";
 import { referenceRecipeForType } from "../../../utils/mechanismReference";
 import {
+  CLASSROOM_COPY,
   classroomAssessmentFor,
-  classroomCueTitleFor,
   classroomUseExampleFor,
   formatClassroomAssessmentPrompt,
 } from "../../../utils/classroomContent";
@@ -158,7 +158,7 @@ export const AssemblyInspectorPanel = ({
               Edit
             </button>
           </div>
-          {selectedSensemaking && (
+          {selectedSensemaking && selectedAssessment && (
             <div
               className="sensemaking-cue mt-3"
               data-testid="assembly-sensemaking-label"
@@ -167,23 +167,19 @@ export const AssemblyInspectorPanel = ({
               data-sensemaking-evidence={selectedSensemaking.evidenceCue}
               data-sensemaking-clip={selectedSensemaking.clipSlot}
             >
-              <span className="cue-title">{classroomCueTitleFor("assembly")}</span>
+              <span className="cue-title">{CLASSROOM_COPY.cueTitle}</span>
               <strong>{selectedSensemaking.directTranslation}</strong>
-              {/* The lesson question replaces the template's generic check, so the card asks one question. */}
-              {!selectedAssessment && <small>{selectedSensemaking.studentCheck}</small>}
-              {selectedAssessment && (
-                <small
-                  data-testid="classroom-assessment-prompt"
-                  data-assessment-key={assessmentKey}
-                  data-assessment-kind={selectedAssessment.kind}
-                >
-                  {formatClassroomAssessmentPrompt(selectedAssessment)}
-                </small>
-              )}
+              <small
+                data-testid="classroom-assessment-prompt"
+                data-assessment-key={assessmentKey}
+                data-assessment-kind={selectedAssessment.kind}
+              >
+                {formatClassroomAssessmentPrompt(selectedAssessment)}
+              </small>
             </div>
           )}
           {selectedUseExample && (
-            <DeferredClassroomExampleVideo example={selectedUseExample} kit={physicalKit} showQuestion={!selectedAssessment} />
+            <DeferredClassroomExampleVideo example={selectedUseExample} kit={physicalKit} />
           )}
           {selectedMechanism && (
             <details className="blueprint-more-exports mt-3">

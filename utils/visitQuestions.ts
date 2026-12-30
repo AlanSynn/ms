@@ -3,14 +3,14 @@
 // well as a new guide, so a whole class sees the same questions; a group card
 // that names a guide asks only for that guide (docs/class-space.md, "Lesson links").
 import type { ProjectState } from '../types';
-import { CLASSROOM_ASSESSMENT_KEYS, classroomAssessmentKeyFromSearch, normalizeClassroomAssessmentKey } from './classroomContent';
+import { classroomAssessmentKeyFromSearch, isClassroomAssessmentKey, normalizeClassroomAssessmentKey } from './questionSets';
 
 type VisitQuestions = { key: string; lesson?: string };
 
 /** A set this app does not have is ignored: the project keeps its own questions. */
 export const visitQuestionsFromSearch = (search: string): VisitQuestions | undefined => {
   const key = classroomAssessmentKeyFromSearch(search);
-  return key && CLASSROOM_ASSESSMENT_KEYS.includes(key) ? { key } : undefined;
+  return key && isClassroomAssessmentKey(key) ? { key } : undefined;
 };
 
 let visit = typeof window === 'undefined' ? undefined : visitQuestionsFromSearch(window.location?.search ?? '');

@@ -143,12 +143,12 @@ const ClassroomGeneratedLoop = ({
 export const ClassroomExampleVideo = ({
   example,
   kit,
-  showQuestion = true,
+  titled = true,
 }: {
   example?: ClassroomMechanismUseExample;
   kit: PhysicalKitSettings;
-  /** Off where the stage already shows the lesson question, so it appears once. */
-  showQuestion?: boolean;
+  /** Off in a section that has the title already. */
+  titled?: boolean;
 }) => {
   const [open, setOpen] = useState(false);
   const [videoStatus, setVideoStatus] = useState<"idle" | "loading" | "loaded" | "fallback">("idle");
@@ -183,7 +183,7 @@ export const ClassroomExampleVideo = ({
     >
       <div className="flex items-start justify-between gap-3">
         <div>
-          <div className="font-bold text-slate-800">{CLASSROOM_COPY.useExampleTitle}</div>
+          {titled && <div className="font-bold text-slate-800">{CLASSROOM_COPY.useExampleTitle}</div>}
           <span className="classroom-use-label">
             {formatClassroomUseExampleLabel(example)}
           </span>
@@ -205,11 +205,6 @@ export const ClassroomExampleVideo = ({
       <div className="classroom-cue">
         Look: {example.lookAt}
       </div>
-      {showQuestion && (
-        <p className="classroom-cue">
-          Think: {example.studentQuestion}
-        </p>
-      )}
       <ClassroomGeneratedLoop example={example} kit={kit} />
       {open && embedUrl && (
         <div className="mt-3 overflow-hidden rounded-2xl border border-slate-200 bg-slate-950">

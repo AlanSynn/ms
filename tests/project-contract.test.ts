@@ -65,7 +65,8 @@ import { smoothTrackingPoints, trackingPointsToWorldPath } from '../utils/tracki
 import { ALL_MECHANISM_TYPES, AUTHORABLE_MECHANISM_TYPES, ENABLED_AUTHORABLE_MECHANISM_TYPES, ENABLED_FOUNDRY_MECHANISM_TYPES, ENABLED_MECHANISM_TYPES, FOUNDRY_MECHANISM_TYPES, MECHANISM_TEMPLATE_LIBRARY, isMechanismTypeEnabled, mechanismTemplateLabel } from '../utils/mechanismTemplates';
 import { createFabricationReadyFourBarProject } from './fixtures/fabricationProject';
 import { FIT_MOTION_FIRST, NOTHING_FITS, TOO_LARGE_FOR_BOARD } from '../utils/pathTargets';
-import { CLASSROOM_ASSESSMENT_KEYS, CLASSROOM_COPY, classroomAssessmentFor, classroomAssessmentKeyFromSearch, classroomAssessmentKeyHint, classroomAssessmentStatusText, classroomCueTitleFor, classroomUseExampleFor, DEFAULT_CLASSROOM_ASSESSMENT_KEY, formatClassroomAssessmentPrompt, formatClassroomUseExampleLabel, normalizeClassroomAssessmentKey, resolveClassroomAssessmentBundle, youtubeNoCookieEmbedUrl } from '../utils/classroomContent';
+import { CLASSROOM_COPY, classroomAssessmentFor, classroomUseExampleFor, formatClassroomAssessmentPrompt, formatClassroomUseExampleLabel, resolveClassroomAssessmentBundle, youtubeNoCookieEmbedUrl } from '../utils/classroomContent';
+import { classroomAssessmentKeyFromSearch, DEFAULT_CLASSROOM_ASSESSMENT_KEY, normalizeClassroomAssessmentKey } from '../utils/questionSets';
 import { MECHANISM_TYPES as SANITIZE_MECHANISM_TYPES, sanitizeMechanismRuntime } from '../utils/sanitize';
 import { isBoardFixedCoordRole, normalizeGearLinkageToReference, normalizeGearTrainToFabrication, normalizeMechanismToFabricationSet, normalizeMechanismToReference, REFERENCE_DEFAULTS, REFERENCE_EXPORT_READY_TYPES, REFERENCE_FOUNDRY_TYPES, REFERENCE_MECHANISM_RECIPES, referenceRecipeForType } from '../utils/mechanismReference';
 import type { AppStage, BodyPartLayer, FoundryExportPackage, MechanismConfig, MechanismType, Point, ProjectAction, ProjectState, SceneObject } from '../types';
@@ -874,7 +875,6 @@ assert.equal(normalizeClassroomAssessmentKey(' Motion Journal!! '), 'motion-jour
 assert.equal(normalizeClassroomAssessmentKey('School A 2026!'), 'school-a-2026', 'custom school assessment keys preserve a shareable slug');
 assert.equal(classroomAssessmentKeyFromSearch('?assessment=Motion%20Journal'), 'motion-journal', 'assessment query parameter selects a teacher prompt bundle');
 assert.equal(classroomAssessmentKeyFromSearch('?assessmentKey=School%20A'), 'school-a', 'assessmentKey query parameter is also supported');
-assert(CLASSROOM_ASSESSMENT_KEYS.includes('default') && CLASSROOM_ASSESSMENT_KEYS.includes('motion-journal'), 'classroom assessment bundles expose the default and motion-journal presets');
 const customAssessment = loadProjectSnapshot({
   ...deserializePortableProject(emptyProject),
   settings: { ...emptyProject.settings, classroomAssessmentKey: 'School A 2026!' }
@@ -884,18 +884,14 @@ const fallbackAssessment = resolveClassroomAssessmentBundle(customAssessment.set
 assert.equal(fallbackAssessment.requestedKey, 'school-a-2026', 'unknown classroom assessment slug stays recoverable for teacher pack handoff');
 assert.equal(fallbackAssessment.activeKey, 'default', 'unknown classroom assessment slug falls back to the bundled default prompts');
 assert.equal(fallbackAssessment.isFallback, true, 'unknown classroom assessment slug reports fallback status');
-assert.equal(classroomAssessmentStatusText(fallbackAssessment), CLASSROOM_COPY.assessmentFallback, 'fallback assessment status copy is owned by the classroom content seam');
-assert.equal(classroomAssessmentKeyHint(), 'Try: default, motion-journal', 'assessment key hint copy is owned by the classroom content seam');
-assert(classroomAssessmentFor('4bar', 'motion-journal').prompt.includes('motion'), 'alternate assessment bundle changes the prompt copy');
-assert.equal(classroomCueTitleFor('foundry'), CLASSROOM_COPY.cueTitle.foundry, 'classroom cue titles are centralized for stage use');
-assert.equal(formatClassroomAssessmentPrompt(classroomAssessmentFor('4bar', 'default')), 'Check: Which two pivots stay fixed on the board?', 'assessment prompt prefix formatting is centralized');
+assert.equal(formatClassroomAssessmentPrompt(classroomAssessmentFor('4bar', 'default')!), 'Check: Which two pivots stay fixed on the board?', 'assessment prompt prefix formatting is centralized');
 const serializedLessonForContentCheck = serializeProject(createLessonProject('waving-arm'));
 assert(!serializedLessonForContentCheck.includes('youtube.com') && !serializedLessonForContentCheck.includes('youtube-nocookie'), 'serialized ProjectState does not store external classroom video URLs');
 assert(!serializedLessonForContentCheck.includes('What changed in the') && !serializedLessonForContentCheck.includes('Which two pivots stay fixed'), 'serialized ProjectState stores assessment keys, not assessment prompt copy');
 for (const type of ALL_MECHANISM_TYPES) {
   const example = classroomUseExampleFor(type);
   assert.equal(example.mechanismType, type, `${type} classroom use example matches its mechanism type`);
-  assert(example.useCase && example.generatedSummary && example.watchFor && example.lookAt && example.studentQuestion, `${type} has a generated/local mechanism-use explanation, a teacher's observation cue, a place for students to look, and a student question`);
+  assert(example.useCase && example.generatedSummary && example.watchFor && example.lookAt, `${type} has a generated/local mechanism-use explanation, a teacher's observation cue, and a place for students to look`);
   assert.doesNotMatch(example.lookAt, /fixed|still|straight|line|faster|opposite|reverse|swing|slide|orbit|lift/i, `${type}: Look says where to look, not what happens there`);
   assert(formatClassroomUseExampleLabel(example).startsWith(`${CLASSROOM_COPY.useExamplePrefix}:`), `${type} use-example label formatting is centralized`);
   assert.equal(example.clipSlot, 'generated-loop', `${type} keeps generated/local loops as the primary classroom video path`);
@@ -906,7 +902,7 @@ for (const type of ALL_MECHANISM_TYPES) {
   assert(!embedUrl?.includes('autoplay'), `${type} optional browser video does not autoplay`);
 }
 assert(deferredClassroomExampleVideoSource.includes('part(async') && deferredClassroomExampleVideoSource.includes('import("./ClassroomExampleVideo")'), 'classroom example code stays out of startup behind its shared deferred boundary');
-assert(classroomExampleVideoSource.includes('Look: {example.lookAt}') && !classroomExampleVideoSource.includes('watchFor') && classroomExampleVideoSource.includes('Think:') && classroomExampleVideoSource.includes('data-youtube-id'), 'classroom example video exposes a compact observation cue, student question, and explicit YouTube source id');
+assert(classroomExampleVideoSource.includes('Look: {example.lookAt}') && !classroomExampleVideoSource.includes('watchFor') && classroomExampleVideoSource.includes('data-youtube-id'), 'classroom example video exposes a compact observation cue and an explicit YouTube source id');
 assert.equal(CLASSROOM_COPY.videoUnavailable, 'Video unavailable. Use the generated loop.', 'video fallback copy is owned by the classroom content seam');
 assert(classroomExampleVideoSource.includes('data-testid="classroom-video-fallback"') && classroomExampleVideoSource.includes('CLASSROOM_COPY.videoUnavailable'), 'classroom example video component keeps a local fallback if an optional external video is blocked');
 assert(classroomExampleVideoSource.includes('sandbox="allow-scripts allow-same-origin allow-presentation"') && classroomExampleVideoSource.includes('referrerPolicy="strict-origin-when-cross-origin"') && !classroomExampleVideoSource.includes('clipboard-write') && !classroomExampleVideoSource.includes('gyroscope') && !classroomExampleVideoSource.includes('web-share'), 'optional classroom video embeds use restricted iframe permissions');
@@ -3367,9 +3363,7 @@ assert(
   'gear linkage Fit moves the shared linkage trace near the user path instead of leaving the default pose',
 );
 assert(mechanismFoundryText.includes('<FoundryInspectorPanel') && foundryInspectorPanelText.includes('testId="foundry-parametric-editor"') && foundryInspectorPanelText.includes('Mechanism options') && foundryInspectorPanelText.includes('data-testid="foundry-view-controls"'), 'MechanismFoundry delegates the right Foundry inspector without changing parametric editor, compact view controls, or advanced options');
-assert(!foundryInspectorPanelText.includes('Answer:') && foundryInspectorPanelText.split('.expectedAnswer').length === 2 && foundryInspectorPanelText.split('.evidenceCue').length === 2 && foundryInspectorPanelText.includes('Look: {useExample.lookAt}'), 'the question card asks and points; the answer and the evidence stay in data attributes and the teacher notes');
-assert(foundryInspectorPanelText.includes('data-testid="foundry-visible-sensemaking"') && foundryInspectorPanelText.includes('showSensemaking &&') && foundryInspectorPanelText.includes('<DeferredClassroomExampleVideo') && designWorkflowPanelText.includes('<DeferredClassroomExampleVideo') && assemblyInspectorPanelText.includes('<DeferredClassroomExampleVideo') && [foundryInspectorPanelText, designWorkflowPanelText, assemblyInspectorPanelText].every(source => !source.includes('from "../../ui/ClassroomExampleVideo"')) && !foundryWorkflowPanelText.includes('data-testid="foundry-visible-sensemaking"') && !foundryInspectorPanelText.includes('Preview overlays') && !foundryInspectorPanelText.includes('foundry-physics-readout'), 'Foundry right inspector owns sensemaking first, every preloaded stage keeps the heavy example behind one deferred module boundary, and the existing Hint action owns Foundry example loading');
-assert(workflowSpecText.includes('classroomExampleModuleRequests') && workflowSpecText.includes('Foundry idle-preloads the next Design adapter') && workflowSpecText.includes('preloading Design cannot fetch the click-owned classroom example chunk') && workflowSpecText.includes('Hint owns the classroom example chunk request'), 'the production browser flow proves next-stage preload cannot fetch ClassroomExampleVideo before the Foundry Hint click');
+assert([foundryInspectorPanelText, designWorkflowPanelText, assemblyInspectorPanelText].every(source => source.includes('<DeferredClassroomExampleVideo') && !source.includes('from "../../ui/ClassroomExampleVideo"')), 'every preloaded stage keeps the heavy example behind one deferred module boundary');
 assert(mechanismFoundryText.includes('<FoundryCanvasPane') && foundryCanvasPaneText.includes('<DeferredThreeFoundryPreview') && foundryCanvasPaneText.includes('<FoundryOverlayLayer') && foundryCanvasChromeText.includes('data-testid="foundry-toolbar"') && foundryCanvasChromeText.includes('data-testid="foundry-camera-controls"') && foundryOverlayLayerText.includes('data-testid="foundry-preview-overlay"') && foundryOverlayLayerText.includes('data-testid="foundry-param-handles"') && foundryCanvasPaneText.includes('data-testid="foundry-toolbar-state"') && foundryCanvasPaneText.includes('data-testid="foundry-motion-warning"'), 'MechanismFoundry delegates the center Foundry canvas while warning overlays live above playback controls');
 assert(foundryOverlayLayerText.includes('data-handle-contract="move-anchor-plus-shape-handles"') && foundryOverlayLayerText.includes('data-handle-ids=') && mechanismFoundryText.includes('id: "M"') && foundryHandleGestureText.includes("handle === 'M'") && mechanismFoundryText.includes('setSelectedOutputTraceId') && foundryCanvasChromeText.includes('data-testid="foundry-cycle-output-trace"'), 'Foundry exposes a shared move handle and a selectable Mech Path target instead of limiting direct manipulation to 4bar B/C/D handles');
 assert(foundryWorkflowPanelText.includes('ghostSimulations') && foundryWorkflowPanelText.includes('foundry-mini-ghost'), 'Foundry gallery cards show moving front-view mechanism poses instead of a single static icon');
@@ -3954,12 +3948,6 @@ assert(threeFoundryPreviewText.includes('reportedProjectionSizeRef') && threeFou
 const paneWheelCaptureCount = stageLayoutText.match(/onWheelCapture={keepPaneWheelOnPane}/g)?.length ?? 0;
 assert(stageLayoutText.includes('keepPaneWheelOnPane') && paneWheelCaptureCount >= 2, 'workflow and inspector panes keep wheel scrolling on their panes even when the pointer is over sliders or number fields');
 assert(stageLayoutText.includes("const COMPACT_STAGE_NAV_QUERY = '(max-width: 900px)'") && stageLayoutText.includes('useSyncExternalStore(') && stageLayoutText.includes('goStage && showCompactNavigation'), 'desktop stage commits omit the CSS-hidden mobile navigation while the existing 900px breakpoint mounts the same accessible controls');
-assert(mechanismFoundryText.includes('const [showSensemaking, setShowSensemaking] = useState(false)'), 'Foundry starts in compact tinkerable mode with sensemaking collapsed');
-assert(foundryStageText.includes('data-testid="foundry-visible-sensemaking"') && mechanismDesignStageText.includes('data-testid="design-visible-sensemaking"'), 'Foundry and Design show compact visible sensemaking by default instead of hiding all meaning behind details');
-assert(`${mechanismDesignStageText}
-${foundryStageText}`.includes('data-sensemaking-evidence') && `${mechanismDesignStageText}
-${foundryStageText}`.includes('data-sensemaking-answer') && `${mechanismDesignStageText}
-${foundryStageText}`.includes('data-sensemaking-clip'), 'Visible sensemaking cues expose teacher-pack check/evidence metadata through compact attributes, not extra prose');
 assert(foundryInspectorPanelText.includes('compact-fabrication-stack') && foundryInspectorPanelText.includes('data-testid="foundry-fabrication-stack"') && !foundryWorkflowPanelText.includes('data-testid="foundry-fabrication-stack"'), 'Foundry keeps fabrication Stack in the right inspector instead of the left workflow pane');
 assert(typesText.includes("'assembly'"), 'AppStage includes a dedicated Assembly tab');
 assert(appUiText.includes("{ id: 'assembly', label: 'Assembly' }"), 'workflow rail exposes Assembly as a separate stage');

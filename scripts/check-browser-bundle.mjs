@@ -75,6 +75,14 @@ for (const file of coreFiles) {
   const text = await readFile(file, 'utf8');
   if (KIT_CODE_MARKERS.some((marker) => text.includes(marker))) kitCodeCoreFiles.push(file.slice(DIST.length + 1));
 }
+// The questions and the examples (utils/classroomContent.ts) load with the steps that show them; startup knows only the
+// keys of the question sets (utils/questionSets.ts).
+const QUESTION_MARKERS = ['Which two pivots stay fixed', 'toy gearbox'];
+const questionCoreFiles = [];
+for (const file of coreFiles) {
+  const text = await readFile(file, 'utf8');
+  if (QUESTION_MARKERS.some((marker) => text.includes(marker))) questionCoreFiles.push(file.slice(DIST.length + 1));
+}
 
 // The startup chunks import each other in one direction (vite.config.ts, chunkNames). In a cycle,
 // one of them would run before code it might read while it loads.
@@ -237,6 +245,11 @@ const report = {
     coreFiles: kitCodeCoreFiles,
     passed: kitCodeCoreFiles.length === 0,
   },
+  questionTexts: {
+    basis: 'core files that contain the questions or the examples of the mechanisms',
+    coreFiles: questionCoreFiles,
+    passed: questionCoreFiles.length === 0,
+  },
   startupOrder: {
     basis: 'core files that import each other in a cycle',
     cycle: coreImportCycle.map((file) => file.slice(DIST.length + 1)),
@@ -285,6 +298,7 @@ if (
   !report.initialShell.passed ||
   !report.releaseCatalog.passed ||
   !report.kitCode.passed ||
+  !report.questionTexts.passed ||
   !report.startupOrder.passed ||
   !report.startPage.passed ||
   !report.compileAhead.passed ||

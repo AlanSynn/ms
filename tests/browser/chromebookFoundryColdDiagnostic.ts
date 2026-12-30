@@ -313,7 +313,7 @@ export const installFoundryColdMountProbe = (page: Page) => page.evaluate(() => 
     setOnce("stageContent", Boolean(stage));
     setOnce(
       "inspector",
-      Boolean(stage?.querySelector('[data-testid="foundry-sensemaking-panel"]')),
+      Boolean(stage?.querySelector('[data-testid="question-card"]')),
     );
     const gallery = stage?.querySelector<HTMLElement>(
       '[data-testid="foundry-mechanism-gallery"]',

@@ -14,7 +14,7 @@ import { encodeQr, qrPath } from '../class/qr';
 import { JOURNAL_QUESTIONS } from '../class/TodaySection';
 import { crc32, safeFileName, zipStored } from '../class/zip';
 import { JOURNAL_KEY } from '../landing/content';
-import { CLASSROOM_ASSESSMENT_KEYS } from '../utils/classroomContent';
+import { CLASSROOM_ASSESSMENT_KEYS } from '../utils/questionSets';
 
 // ---- QR: `qrencode -t ASCII -l M -m 0 -8 <text>` (libqrencode 4.1.1), as SHA-256 of the
 // row-major modules ('1' dark), with the mask libqrencode chose.

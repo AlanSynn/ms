@@ -38,6 +38,7 @@ import {
 import { preloadThreePuppetPreview, warmThreePreviews } from "./DeferredThreePuppetPreview";
 import { CharacterSelection, preloadCharacterStage } from "./stages/character/CharacterSelection";
 import type { AppCommandHandlerMap } from "../utils/appCommands";
+import type { FeatureId } from "../utils/featureDestinations";
 import type { FoundryCamera } from "../utils/foundryCamera";
 import type { BrowserRecoveryCandidate, ProjectBackupStatus } from "../runtime/persistence/projectDecisionBoundary";
 import type { ProjectVersionsView } from '../runtime/versions/versionTypes';
@@ -90,6 +91,7 @@ export type AppStageRouterProps = {
   setFoundry: (mechanism: MechanismConfig) => void;
   onFoundryDraftChange: (mechanism: MechanismConfig) => boolean | void;
   onFoundryExport: (pkg: FoundryExportPackage) => void;
+  onShowFeature: (id: FeatureId) => void;
 
   selectedMechanism?: MechanismConfig;
   updateMechanism: (
@@ -186,6 +188,7 @@ export const AppStageRouter = ({
   setFoundry,
   onFoundryDraftChange,
   onFoundryExport,
+  onShowFeature,
   selectedMechanism,
   updateMechanism,
   showTrace,
@@ -294,6 +297,7 @@ export const AppStageRouter = ({
         playbackClock={playbackClock}
         goStage={goStage}
         onExport={onFoundryExport}
+        onShowFeature={onShowFeature}
       />
     )}
     {mountedStage === "design" && (
