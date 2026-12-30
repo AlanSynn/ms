@@ -5041,6 +5041,14 @@ const requiredPartQuantities = (type: Parameters<typeof createDefaultMechanism>[
   assert.equal(mechanism.rockerLength, REFERENCE_DEFAULTS.gearLinkage.outputRadius, 'gear-linkage output gear radius uses the reference G3 pitch radius');
   assert.equal(mechanism.groundLength, REFERENCE_DEFAULTS.gearLinkage.centerDistance, 'gear-linkage endpoints leave a one-idler span instead of forcing A/B to mesh');
   assert(mechanism.groundLength > gearTrainPitchCenterDistance(mechanism), 'gear-linkage default endpoint gears are separated until an idler closes the pitch chain');
+  // The 3D view stays empty for a mechanism with an error, so the gear menus make none, whichever gears somebody chooses.
+  for (const drive of ['g24', 'g40', 'g56']) for (const output of ['g24', 'g40', 'g56']) for (const idlers of [[], ['g8']]) {
+    const gearTrainRadii = [drive, ...idlers, output].map(gearSceneRadiusByKey);
+    const chosen = normalizeMechanismToReference({
+      ...mechanism, gearTrainRadii, crankLength: gearTrainRadii[0], rockerLength: gearTrainRadii.at(-1)!, couplerLength: linkageSceneLengthByCells(8)
+    });
+    assert.deepEqual(validateMechanismPreviewReadiness(chosen, sample.settings.physicalKit), [], `gears ${[drive, ...idlers, output].join(', ')} can be shown`);
+  }
   assert.equal(mechanism.couplerPointDist, REFERENCE_DEFAULTS.gearLinkage.handleRadius, 'gear-linkage shared crank-pin radius uses the reference one-cell offset');
   assert.equal(mechanism.couplerLength, REFERENCE_DEFAULTS.gearLinkage.outputLinkage, 'gear-linkage paired links use the reference L4 linkage');
   const linkageStart = calculateLinkage(mechanism, 0);
