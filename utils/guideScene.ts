@@ -215,7 +215,7 @@ export const growingBuild = (plan: BuildPlanV1) => {
     const placeOf = (pin: MechanismPart) => middleOf(pin.outlineMm);
     /** What each output holds, from the back to the front. */
     const outputsOf = (mechanism: BuildPlanMechanismV1) => mechanism.recipe.outputBindings.map(({ portId, targetPartId, targetSceneObjectId, targetName, pathId, pieceIds, pieceNames }) => {
-        const joint = mechanism.mechanism ? jointOfOutput(mechanism.mechanism, portId) : portId;
+        const joint = mechanism.mechanism ? jointOfOutput(mechanism.mechanism, portId) ?? portId : portId;
         const second = partsIn(mechanism).find(({ id }) => id === `pin-${joint}`)?.second;
         return {
             joints: [joint, ...(second ? [second.joint] : [])],
@@ -306,12 +306,19 @@ export const growingBuild = (plan: BuildPlanV1) => {
     const ringsAt = (names: readonly string[]) => [...new Set(names)].flatMap(name => ground.holes.filter(hole => hole.name === name));
     const gearsOf = (mechanism?: BuildPlanMechanismV1) => partsIn(mechanism).filter(({ kind }) => kind === 'gear');
     const around = (axle: Point, awayMm: number, quarters: number): Point => ({ x: axle.x + Math.cos(quarters * Math.PI / 2) * awayMm, y: axle.y + Math.sin(quarters * Math.PI / 2) * awayMm });
-    const turnedOf = (mechanism: BuildPlanMechanismV1, { quarter, teeth, text }: NonNullable<EndGearsStand['output']>): GuideScene['turned'] => {
-        const [gear, pin] = [gearsOf(mechanism).at(-1)!, partsIn(mechanism).find(({ id }) => id === 'pin-C')!];
+    /** The pin that turns with a gear, in a hole of it or on its crank. */
+    const pinOn = (mechanism: BuildPlanMechanismV1, gear: MechanismPart) => partsIn(mechanism).find(({ kind, zMm, holds = [] }) =>
+        kind === 'pin' && zMm > 0 && partsIn(mechanism).some(({ id, on }) => holds.includes(id) && on[0] === gear.on[0]));
+    /** How far from its axle a gear has the holes that lie on the lines of the board. */
+    const holesAway = ({ holesMm: [axle, ...holes] }: MechanismPart) => Math.min(...holes.map(hole => distance(axle, hole)));
+    const turnedOf = (mechanism: BuildPlanMechanismV1, { quarter, teeth, text, gear: index = -1 }: NonNullable<EndGearsStand['output']>): GuideScene['turned'] => {
+        const gear = gearsOf(mechanism).at(index)!;
+        const pin = kitBuild && pinOn(mechanism, gear);
+        const awayMm = pin?.awayMm ?? holesAway(gear);
         const [axle] = gear.holesMm;
         // The words have whole teeth, and the gear stands where its teeth hold it: the picture shows its own hole.
-        const to = nearest([placeOf(pin), ...gear.holesMm], hole => hole, around(axle, pin.awayMm!, quarter + teeth * 4 / gear.teeth!));
-        return { axle, from: around(axle, pin.awayMm!, quarter), to, reachMm: gear.radiusMm!, text };
+        const to = nearest([...(pin ? [placeOf(pin)] : []), ...gear.holesMm], hole => hole, around(axle, awayMm, quarter + teeth * 4 / gear.teeth!));
+        return { axle, from: around(axle, awayMm, quarter), to, reachMm: gear.radiusMm!, text };
     };
     const scene = (shown: Partial<GuideScene>): GuideScene => ({ shapes: [], rings: [], marks: [], measures: [], paths: [], turns: [], stacks: [], ...shown });
 
@@ -395,10 +402,10 @@ export const growingBuild = (plan: BuildPlanV1) => {
 
         /** The drive gear as it has to stand before the step goes on: its holes over holes of the board, or its pin on this side. */
         driveGear: (mechanism: BuildPlanMechanismV1, drive: EndGearsStand['drive']): GuideScene => {
-            const [gear, pin] = [gearsOf(mechanism)[0], partsIn(mechanism).find(({ id }) => id === 'pin-B')!];
+            const [gear, pin] = [gearsOf(mechanism)[0], partsIn(mechanism).find(({ id }) => id === 'pin-B')];
             return scene({
                 ground, shapes: drawnBehindCharacter(new Set([partRef(mechanism, gear.id)])),
-                rings: drive === 'pin' ? [{ at: placeOf(pin) }] : [0, 1, 2, 3].map(quarters => holeAt(around(gear.holesMm[0], pin.awayMm!, quarters)))
+                rings: drive === 'pin' && pin ? [{ at: placeOf(pin) }] : [0, 1, 2, 3].map(quarters => holeAt(around(gear.holesMm[0], holesAway(gear), quarters)))
             });
         },
 

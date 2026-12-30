@@ -1307,15 +1307,15 @@ REFERENCE_EXPORT_READY_TYPES.forEach(type => {
   const referenceBoardCoordinate = mainHoleOf(type);
   const fixedHoles = boardFixedAssemblyCoordinatesForMechanism(mechanism, referenceBoardCoordinate);
   assert(fixedHoles.length > 0, `${type} exposes at least one board-fixed assembly hole`);
-  assert(fixedHoles.every(hole => isBoardCoordinateWithin(hole.coordinate, 15)), `${type} default board-fixed holes fit the 15x15 board`);
+  assert.deepEqual([...fixedHoles].sort(), [...new Set(prefabAssemblySteps(mechanism, referenceBoardCoordinate).flatMap(step => (step.coords ?? []).filter((_, index) => isBoardFixedCoordRole(step.coordRoles![index]))))].sort(),
+    `${type}: the check of the board and the steps name the same holes`);
+  assert(fixedHoles.every(hole => isBoardCoordinateWithin(hole, 15)), `${type} default board-fixed holes fit the 15x15 board`);
   assert.equal(offBoardFixedAssemblyCoordinatesForMechanism(mechanism, referenceBoardCoordinate).length, 0, `${type} default board placement has no off-board fixed holes`);
   const edgeHoles = offBoardFixedAssemblyCoordinatesForMechanism(mechanism, 'O15');
   assert(edgeHoles.length > 0, `${type} reports translated fixed holes that leave the board at O15`);
 });
 const movingHoleSteps = prefabAssemblySteps(createDefaultMechanism('gear_linkage', 'moving-hole-role-contract'), 'H8').filter(step => !step.coords?.length);
 assert.deepEqual(movingHoleSteps.map(step => step.label), ['Add drive crank link', 'Add output crank link', 'Join moving connector'], 'a step that joins moving parts names no board hole, because the board does not hold them');
-const movingHoleFixedCoordinates = boardFixedAssemblyCoordinatesForMechanism(createDefaultMechanism('gear_linkage', 'moving-hole-role-contract-fixed'), 'H8');
-assert(movingHoleFixedCoordinates.length > 0 && movingHoleFixedCoordinates.every(hole => isBoardFixedCoordRole(hole.role)), 'moving gear/link holes are excluded from board-fixed hole validation');
 const edgeCamForRecommendation = createDefaultMechanism('cam', 'recommendation-board-hole-contract');
 const edgeCamBoardPoint = boardToScene(14, 14, sample.settings.physicalKit);
 const fittedCamForRecommendation = placeMechanismOnBoard(sample, { ...edgeCamForRecommendation, anchorX: edgeCamBoardPoint.x, anchorY: edgeCamBoardPoint.y });
@@ -1944,7 +1944,7 @@ assert(
 });
 assert.deepEqual(
   staticImportModules(fabricationRecipesText),
-  ['../types', './characterOnMechanism', './characterPinPlan', './coordinates', './fabricationContract', './fabricationReadiness', './kinematics', './kitStrips', './mechanismBindings', './mechanismParts', './mechanismReference', './motion', './objectSteps'].sort(),
+  ['../types', './boardHoleConstraints', './characterOnMechanism', './characterPinPlan', './coordinates', './fabricationContract', './fabricationReadiness', './kinematics', './kitStrips', './mechanismBindings', './mechanismParts', './mechanismReference', './motion', './objectSteps'].sort(),
   'fabricationRecipes owns package recipe derivation with an exact focused import set'
 );
 [

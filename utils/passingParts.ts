@@ -2,6 +2,7 @@ import type { BodyPartLayer, Point, ProjectState } from '../types';
 import { drivenLimbs, mechanismsInUse } from './characterOnMechanism';
 import { SCENE_PX_PER_MM } from './coordinates';
 import { crankTurnsForOutput } from './kinematics';
+import { mechanismOutputBindings } from './mechanismBindings';
 import { mechanismParts, partEnds, placeParts } from './mechanismParts';
 import { boardFitContext, fitMechanismSimulationWithContext } from './mechanismPreview';
 import { motionPreviewForProject } from './motion';
@@ -49,10 +50,11 @@ const bandsOf = (project: ProjectState): Band[] => mechanismsInUse(project).flat
 /** A piece that a mechanism moves, in its own coordinates, and its places during a turn. */
 type MovingPiece = { outline: Point[]; joints: Point[]; middle: Point; reach: number; places: BodyPartLayer[] };
 
-const movingPiecesOf = (project: ProjectState): MovingPiece[] => drivenLimbs(project).flatMap(({ mechanismId, partIds }) => {
+const movingPiecesOf = (project: ProjectState): MovingPiece[] => drivenLimbs(project).flatMap(({ mechanismId, bindingId, partIds }) => {
     const mechanism = project.mechanisms.find(({ id }) => id === mechanismId)!;
     // What hangs on a slow gear has been everywhere only when that gear has gone round.
-    const turns = Math.max(1, crankTurnsForOutput(mechanism));
+    const output = mechanismOutputBindings(mechanism).find(({ id }) => id === bindingId);
+    const turns = Math.max(1, crankTurnsForOutput(mechanism, output?.portId));
     const moments = Array.from({ length: STEPS_PER_TURN }, (_, step) => motionPreviewForProject(project, [mechanism], step / STEPS_PER_TURN * turns * 2 * Math.PI).parts);
     return partIds.map(id => project.parts[id]).filter(({ visible }) => visible !== false).map(part => {
         const joints = partLandmarkLocalPoints(part, project.skeleton);

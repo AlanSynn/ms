@@ -53,7 +53,7 @@ const outside = ({ x, y }: Point, outline: readonly Point[]) => {
 /** The outlines of everything that moves, at every third degree until all of it has been everywhere. */
 const movingOutlines = (project: ProjectState) => {
     const { mechanisms, parts, skeleton, settings } = project;
-    const steps = 120 * Math.max(1, ...mechanisms.map(crankTurnsForOutput));
+    const steps = 120 * Math.max(1, ...mechanisms.map(mechanism => crankTurnsForOutput(mechanism)));
     return Array.from({ length: Math.round(steps) }, (_, step) => step * Math.PI / 60).flatMap(angle => [
         ...mechanisms.flatMap(mechanism => partsOnBoard(mechanism, settings.physicalKit, angle))
             .filter(({ kind }) => kind !== 'pin' && kind !== 'spacer').map(({ outlineMm }) => outlineMm),
