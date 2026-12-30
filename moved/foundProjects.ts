@@ -5,8 +5,9 @@ import { runAutosaveRecoveryJob, type AutosaveRecoveryStorageSnapshot } from '..
 import { captureAutosaveRecoveryStorage } from '../runtime/persistence/autosaveRecoveryStorage';
 import { projectHoldsWork, type UnopenedBackup } from '../runtime/persistence/projectDecisionBoundary';
 import { backupFile } from '../runtime/versions/versionActions';
-import { encodeVersion } from '../runtime/versions/versionCodec';
+import { encodeVersion, versionHash } from '../runtime/versions/versionCodec';
 import { runVersionJob, type VersionJobRequest, type VersionJobs } from '../runtime/versions/versionJobs';
+import { readStoredVersion } from '../runtime/versions/versionStore';
 import type { ProjectState } from '../types';
 import { unpaintedStarter } from '../utils/artworkTargets';
 import { createEmptyProject, createSampleProject, resetProjectToLessonBaseline } from '../utils/project';
@@ -32,12 +33,32 @@ const backups = (storage: AutosaveRecoveryStorageSnapshot) => {
   return found.filter(({ project }) => projectHoldsWork(project));
 };
 
-/** The app also keeps a version of a guide that nobody changed, and a version does not say so. It equals the guide as the app makes it. */
-const isUnchangedGuide = async (project: ProjectState, snapshotId: string) => {
+/**
+ * The guides and the starter as this address made them, in every release with Earlier versions: what `contentOf` makes of each.
+ * The app keeps a version of one also when nobody changed it, and a version does not say so.
+ */
+const UNCHANGED_GUIDES = new Set((
+  'd50ffa9b8fb375fe 9e61a826a17811b0 d2bbf3ac634ed219 9818483f3c8f5c03 faaa10e0e163b8fa e5ac9cbc9c72d306' +
+  ' e450efa03d4f1e6b f7bc3d4cc80b557a e55acca4bbc975f5 2e80712450ecbc61 3e894e5bde0de516 64db462fa3d37721' +
+  ' f103647abb2a8453 2b70550cf0a988b7 bdf8d818661b752f 9e588c8daf1cb33b 983c942e43e66cc2 ed6ce8a03949e3e6'
+).split(' '));
+
+/**
+ * What was made in a project: all but its id and its times, and the settings, which come from the computer. Browsers compute a
+ * sine with other last digits, so the numbers are rounded.
+ */
+const contentOf = async (snapshot: string) => {
+  const { metadata, settings, characterPackage, ...made } = JSON.parse(snapshot);
+  const content = JSON.stringify([metadata.name, made, { ...characterPackage, createdAt: '' }],
+    (_key, value) => typeof value === 'number' ? Math.round(value * 1e6) / 1e6 : value);
+  return (await versionHash(content)).slice(0, 16);
+};
+
+const isUnchangedGuide = async (snapshot: string, project: ProjectState) => {
+  const content = await contentOf(snapshot);
+  if (UNCHANGED_GUIDES.has(content)) return true;
   const made = resetProjectToLessonBaseline(project) ?? (project.metadata.status === 'sample' ? unpaintedStarter(createSampleProject()) : undefined);
-  if (!made) return false;
-  const characterPackage = made.characterPackage && { ...made.characterPackage, createdAt: project.characterPackage?.createdAt ?? '' };
-  return (await encodeVersion({ ...made, metadata: project.metadata, characterPackage })).snapshotId === snapshotId;
+  return made !== undefined && await contentOf((await encodeVersion(made)).snapshot) === content;
 };
 
 /** Every project with work in it, the last one first, and whether there was something that could not be read. */
@@ -54,9 +75,9 @@ export const findProjects = async () => {
   for (const { branchId } of await look(() => versions('catalog', {})) ?? []) {
     if (withBackup.has(branchId)) continue; // Its versions are in the file of the backup.
     for (const { id } of await look(() => versions('list', { branchId })) ?? []) {
-      const version = await look(() => versions('read', { branchId, id }));
+      const version = await look(async () => ({ ...await versions('read', { branchId, id }), snapshot: (await readStoredVersion(branchId, id)).snapshot }));
       // A guide that somebody changed and then reset has the work in an earlier version.
-      if (!version || await isUnchangedGuide(version.project, version.entry.snapshotId).catch(() => false)) continue;
+      if (!version || await isUnchangedGuide(version.snapshot, version.project).catch(() => false)) continue;
       projects.push({ project: version.project, backedUpAt: version.entry.createdAt, branchId });
       break;
     }
