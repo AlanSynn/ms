@@ -210,6 +210,7 @@ assert.deepEqual({ terms: textOf(pages.terms), privacy: textOf(pages.privacy) },
 // A school files the page for schools, so its date moves with its words too.
 const SCHOOLS_TEXT: Record<string, string> = {
   '2026-12-25': 'ac818742b0c66c1732cea5da1b9319d0645dad60b15cf248f448b16d2b1a9d99',
+  '2026-12-30': '24ec88bceb76083e562eeedc39324ae8bf61defa3d24a92a504269560b54003d',
 };
 assert.equal(textOf(pages.schools), SCHOOLS_TEXT[SCHOOLS_PAGE_DATE],
   'the page for schools changed: set SCHOOLS_PAGE_DATE to the day of the change, then record the new hash here');

@@ -5,7 +5,9 @@ build it from cardboard. It runs in the browser without an account.
 
 - <https://motioncraft.org/>: the home page for teachers, the app, and the class space, where a group's project continues on
   any device
-- <https://alansynn.com/ms/> and <https://motionsmith.org/>: the same app with project files only
+- <https://alansynn.com/ms/>: the same app with project files only
+
+<https://motionsmith.org/> is the old address and leads to motioncraft.org.
 
 A project goes through Character (parts and joints), Path (the motion), Foundry (a mechanism that makes it), Design (its
 sizes), Blueprint (what to print and cut) and Assembly (how to build it).
