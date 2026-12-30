@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { SITE, assertSiteEnvironment, assertStaticSiteConfig, cloudflareApi, inspectSite, readToken, requireFreeSite, selectBuildToken } from '../scripts/cloudflare-site-account.mjs';
 import { contextHelpFor } from '../utils/contextHelp';
 import { appendFeedbackOrigin } from '../scripts/cloudflare-feedback-origin.mjs';
@@ -28,32 +31,45 @@ const workflow = readFileSync('.github/workflows/deploy.yml', 'utf8');
 assert.match(workflow, /tags:\s*\n\s*- "v\*\.\*\.\*"/);
 assert.match(workflow, /VITE_BASE_PATH: \/ms\//);
 assert.doesNotMatch(workflow, /cloudflare|wrangler|branches:/i);
+const classHeaders = readFileSync('deploy/class/headers', 'utf8');
+assert.ok(classHeaders.includes('/app/release-notes/*\n  Cache-Control: public, max-age=31536000, immutable\n'), 'a published picture of What\'s new never changes');
+assert.ok(classHeaders.includes('/app/fonts/*\n  Cache-Control: public, max-age=2592000\n'), 'the font stays for a month');
+assert.ok(classHeaders.includes('/app/files.json\n  Cache-Control: public, no-cache\n') && classHeaders.includes('/app/sw.js\n  Cache-Control: public, no-cache\n'),
+  'a new release is seen at the next opening');
+
+// motionsmith.org has one page, at / and at /app/. It looks for projects in the browser before it goes on (moved/), so no
+// rule may send a browser past it. Cloudflare takes the first rule that fits; scripts/smoke-cloudflare-site.ts asks the real thing.
+const site = mkdtempSync(join(tmpdir(), 'motionsmith-site-'));
+execFileSync(process.execPath, ['scripts/build-moved-page.ts', site]);
+const rules = readFileSync('deploy/cloudflare/redirects', 'utf8').split('\n').filter(line => line && !line.startsWith('#')).map(line => line.split(' '));
+const answer = (path: string) => {
+  const [from, to, status] = rules.find(([from]) => from.endsWith('*') ? path.startsWith(from.slice(0, -1)) : path === from)!;
+  const target = to.replace(':splat', path.slice(from.length - 1));
+  if (status !== '200') return `${status} ${target}`;
+  return existsSync(join(site, target.replace(/\/$/, '/index.html'))) ? 'served' : 'missing';
+};
+for (const path of ['/', '/app/', '/app/moved.js', '/app/icon.png']) assert.equal(answer(path), 'served', path);
+assert.equal(answer('/app'), '302 /app/', 'and no browser remembers it');
+for (const path of ['/version.json', '/app/version.json']) assert.equal(answer(path), 'served', `an open tab with the old app asks for ${path}`);
+for (const path of ['/app/files.json', '/app/sw.js', '/app/assets/index-old.js']) assert.equal(answer(path), 'missing', `without ${path} the service worker of the old app takes itself away`);
+for (const path of ['/studies/', '/studio/kit.html', '/index.html', '/nothing.png']) assert.equal(answer(path), `301 https://motioncraft.org${path}`);
+const pages = ['index.html', 'app/index.html'].map(file => readFileSync(join(site, file), 'utf8'));
+assert.equal(pages[0], pages[1]);
+for (const [, address] of pages[0].matchAll(/(?:src|href)="([^"]+)"/g)) {
+  assert.ok(address === 'https://motioncraft.org/' || answer(address) === 'served', `the page needs ${address}`);
+}
+rmSync(site, { recursive: true });
 const headers = readFileSync('deploy/cloudflare/headers', 'utf8');
-// The landing page is the root; the app is under /app/ (scripts/build-landing.ts).
-for (const route of ['/', '/index.html', '/app/', '/app/index.html']) {
+for (const route of ['/', '/app/']) {
   assert.ok(headers.includes(`${route}\n  Cache-Control: public, no-cache, no-transform`),
     'HTML stays fresh and prevents Cloudflare automatic beacon injection');
 }
 for (const route of ['/version.json', '/app/version.json']) {
   assert.ok(headers.includes(`${route}\n  Cache-Control: no-store`), `${route} is never cached`);
 }
-assert.ok(headers.includes('/app/assets/*\n  Cache-Control: public, max-age=31536000, immutable'), 'hashed app assets are immutable');
-for (const site of ['cloudflare', 'class']) {
-  const rules = readFileSync(`deploy/${site}/headers`, 'utf8');
-  assert.ok(rules.includes('/app/release-notes/*\n  Cache-Control: public, max-age=31536000, immutable\n'), 'a published picture of What\'s new never changes');
-  assert.ok(rules.includes('/app/fonts/*\n  Cache-Control: public, max-age=2592000\n'), 'the font stays for a month');
-  assert.ok(rules.includes('/app/files.json\n  Cache-Control: public, no-cache\n') && rules.includes('/app/sw.js\n  Cache-Control: public, no-cache\n'),
-    'a new release is seen at the next opening');
-}
-assert.ok(!/^\/landing/m.test(headers), 'unhashed landing images and downloads keep revalidating');
 const build = readFileSync('scripts/build-cloudflare-site.mjs', 'utf8');
 assert.match(build, /assertStaticSiteConfig\(JSON\.parse/, 'native build checks the same dedicated static target');
-assert.match(build, /VITE_BASE_PATH: '\/'/);
 assert.match(build, /'install', '--frozen-lockfile'/);
-assert.match(build, /'run', 'build'/, 'reuse validated TypeScript/exclusion/Vite build');
-assert.match(build, /src="\/app\/assets\//, 'native build checks the app is served under /app/');
-assert.match(build, /data-motioncraft-landing=/, 'native build checks the landing page is served at /');
-assert.match(build, /VITE_FEEDBACK_ENDPOINT: publicBuild\.VITE_FEEDBACK_ENDPOINT\.value/, 'local and native builds use the same public endpoint without .env');
 assert.match(build, /process\.versions\.bun !== bunVersion/, 'exact repository Bun pin');
 assert.match(build, /\['--no-env-file', \.\.\.args\]/, 'build subprocesses do not load the local setup token');
 for (const key of ['CF_TOKEN', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_API_KEY', 'MS_CLOUDFLARE_TOKEN_FILE']) {

@@ -1,0 +1,7 @@
+# The two pages look for projects in the browser before they go on (moved/), so nothing sends a browser past them. Of /app/,
+# only what is there answers: the app's service worker takes itself away once files.json is missing.
+/ / 200
+/version.json /version.json 200
+/app /app/ 302
+/app/* /app/:splat 200
+/* https://motioncraft.org/:splat 301
