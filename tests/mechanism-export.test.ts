@@ -53,7 +53,7 @@ const rising = { anchorX: -160, anchorY: -120, groundAngle: Math.atan2(3, 4) * 1
 const cases: Array<{ type: '4bar' | 'gear' | 'gear_linkage'; sizes: Partial<MechanismConfig>; groundMm: number; inputMm: number }> = [
     { type: '4bar', sizes: { groundLength: 400, crankLength: 80, couplerLength: 320, rockerLength: 240 }, groundMm: 200, inputMm: 40 },
     { type: 'gear', sizes: { groundLength: 80, crankLength: 60, rockerLength: 20, gearTrainRadii: [60, 20] }, groundMm: 40, inputMm: 20 },
-    { type: 'gear_linkage', sizes: { groundLength: 320 }, groundMm: 160, inputMm: 20 }
+    { type: 'gear_linkage', sizes: { crankLength: 140, rockerLength: 140, gearTrainRadii: [140, 20, 140], groundLength: 320 }, groundMm: 160, inputMm: 20 }
 ];
 const kit = defaultPhysicalKit();
 // The DXF writes hundredths of a millimetre.

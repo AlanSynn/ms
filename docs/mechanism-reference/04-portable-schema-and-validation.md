@@ -245,7 +245,7 @@ Rules:
 
 - [ ] `four_bar`: exactly two board pivots and two floating joints.
 - [ ] `gear_train`: centre distance matches gear radii sum within tolerance.
-- [ ] `gear_linkage`: crank pin is a gear attachment hole, not board axle.
+- [ ] `gear_linkage`: one or more idlers join the endpoint gears; crank pin is a gear attachment hole, not board axle.
 - [ ] `cam_follower`: cam preset and follower guide are compatible with sliding travel.
 - [ ] `planetary_gear`: planet axle is carrier-mounted, ring is fixed.
 - [ ] `slider_crank`: guide fixed, slider block moving.

@@ -48,9 +48,11 @@ const kit = sample.settings.physicalKit;
 const pitchPx = kit.gridPitchMm * SCENE_PX_PER_MM;
 const centre = boardToScene(7, 7, kit);
 const turn = (index: number) => (index / 36) * 2 * Math.PI;
+// Beside the torso: links that go round behind it leave no hole for its pins.
+const besideTorso = boardToScene(11, 7, kit);
 const circleAround = (radius: number, startDeg = 0) => Array.from({ length: 36 }, (_, index) => ({
-  x: centre.x + radius * Math.cos((startDeg * Math.PI) / 180 + turn(index)),
-  y: centre.y + radius * Math.sin((startDeg * Math.PI) / 180 + turn(index)),
+  x: besideTorso.x + radius * Math.cos((startDeg * Math.PI) / 180 + turn(index)),
+  y: besideTorso.y + radius * Math.sin((startDeg * Math.PI) / 180 + turn(index)),
 }));
 const eight = Array.from({ length: 36 }, (_, index) => ({
   x: centre.x + 2 * pitchPx * Math.sin(turn(index)),

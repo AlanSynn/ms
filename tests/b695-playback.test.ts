@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { drawFoundryOverlay } from "../components/stages/foundry/FoundryOverlayLayer";
 import { subscribeCadencedPlaybackSampler } from "../runtime/playback/cadencedPlaybackSampler";
-import { createPlaybackClock } from "../runtime/playback/externalPlaybackClock";
+import { createPlaybackClock, sliderTurn } from "../runtime/playback/externalPlaybackClock";
 import { motionPreviewForPath, preferredMotionJointId } from "../utils/motion";
 import { createLessonProject } from "../utils/project";
 
@@ -157,6 +157,8 @@ const playbackHook = source("hooks/useWorkspacePlaybackLoop.ts");
 const puppetPreview = source("components/ThreePuppetPreview.tsx");
 const pathCanvasPane = source("components/stages/path/PathCanvasPane.tsx");
 const pathEditor = source("components/stages/path/PathEditor.tsx");
+assert.deepEqual([0, 180, 360, 450, 720].map((degrees) => sliderTurn((degrees * Math.PI) / 180)), [0, 0.5, 1, 0.25, 1], "a slider that is dragged to its end stays there");
+
 const externalClock = source("runtime/playback/externalPlaybackClock.ts");
 const foundryPreview = source("components/stages/foundry/ThreeFoundryPreview.tsx");
 const playerDock = source("components/shell/WorkspacePlayerDock.tsx");

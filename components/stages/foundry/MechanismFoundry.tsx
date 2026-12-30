@@ -9,7 +9,7 @@ import {
 import { FoundryCanvasPane } from "./FoundryCanvasPane";
 import type { FoundryPlaybackFrame as ThreeFoundryPlaybackFrame } from "./ThreeFoundryPreview";
 import { useWorkspacePlaybackLoop } from "../../../hooks/useWorkspacePlaybackLoop";
-import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
+import { sliderTurn, type PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
 import { FoundryInspectorPanel } from "./FoundryInspectorPanel";
 import { FoundryWorkflowPanel } from "./FoundryWorkflowPanel";
 import type {
@@ -409,9 +409,10 @@ export const MechanismFoundry = ({
       ),
     [gestureFoundry, landedFoundry, project.settings.physicalKit],
   );
-  const feasibilityStatus = feasibilityStatusForRange(range);
+  const gearFix = gearOutputFix(foundry, project.settings.physicalKit);
+  const feasibilityStatus = feasibilityStatusForRange(range, gearFix);
   const feasibilityText = range.warning ?? "360°";
-  const motionWarning = boardPlacementWarning ?? gearOutputFix(foundry, project.settings.physicalKit) ?? motionAdvice;
+  const motionWarning = boardPlacementWarning ?? gearFix ?? motionAdvice;
   const foundryFitContext = useMemo(
     () =>
       retainFoundryGestureAnalysis(
@@ -677,11 +678,9 @@ export const MechanismFoundry = ({
     foundryCamera.preset === "custom"
       ? "Custom view"
       : FOUNDRY_VIEW_PRESETS[foundryCamera.preset].label;
-  const foundryPhaseDegrees = Math.round(
-    ((((foundryPhase / (Math.PI * 2)) % 1) + 1) % 1) * 360,
-  );
-  const setFoundryDraft = (mechanism: MechanismConfig) => {
-    const fitted = placeMechanismOnBoard(project, mechanism);
+  const foundryPhaseDegrees = Math.round(sliderTurn(foundryPhase) * 360);
+  const setFoundryDraft = (mechanism: MechanismConfig, isNew = false) => {
+    const fitted = placeMechanismOnBoard(project, mechanism, isNew);
     if (mechanismBoardPlacementErrors(project, fitted).length) {
       setBoardPlacementWarning(TOO_LARGE_FOR_BOARD);
       return undefined;
@@ -1072,7 +1071,7 @@ export const MechanismFoundry = ({
     },
   });
   const setAnchoredFoundry = (mechanism: MechanismConfig) =>
-    setFoundryDraft(invalidatePathFit(normalizeGearMeshMechanism(keepCurrentAnchor(mechanism))));
+    setFoundryDraft(invalidatePathFit(normalizeGearMeshMechanism(keepCurrentAnchor(mechanism))), true);
   const createPathFitCandidate = (mechanism: MechanismConfig) => {
     const anchored = keepCurrentAnchor(mechanism);
     return normalizeGearMeshMechanism({

@@ -1,12 +1,14 @@
 import type { FabricationRecipe, MechanismConfig, ProjectState } from '../types';
 import { createFabricationRecipe, mechanismTypeLabel } from './fabricationRecipes';
 import { buildCharacterBuildSectionV1, characterPartsWithPinTabs } from './buildPlanCharacter';
+import { mechanismsInUse } from './characterOnMechanism';
+import { characterPinPlan, clearHoles } from './characterPinPlan';
 import { buildMechanismBuildStepsV1, buildPlanLaneForExportMode } from './buildPlanSteps';
 import { buildMechanismGeometryV1, buildPlanMotionPathsV1 } from './buildPlanGeometry';
 import { buildPlanArtworkSourceDigest } from './buildPlanArtwork';
 import { buildObjectBuildSectionV1 } from './buildPlanObjects';
 import { kitBuildForPlan } from './kitBuild';
-import { PAPER_FASTENER } from './mechanismParts';
+import { mechanismParts, PAPER_FASTENER, partLines, standParts } from './mechanismParts';
 import {
     BUILD_PLAN_SCHEMA_V1,
     type BuildPlanLaneV1,
@@ -57,9 +59,6 @@ const fnv1a32 = (value: string) => {
     return (hash >>> 0).toString(16).padStart(8, '0');
 };
 
-const activeMechanismsForBuild = (project: ProjectState) =>
-    project.mechanisms.filter(mechanism => mechanism.visible && mechanism.enabled !== false);
-
 const buildSourceProjection = (
     project: ProjectState,
     scope: BuildPlanScopeV1,
@@ -90,7 +89,7 @@ const buildSourceProjection = (
         : {};
     // A kit project's character pieces take ground-beam holes from its mechanism, so its character digest covers them.
     const mechanisms = scope === 'complete' || project.settings.physicalKit.buildKit
-        ? activeMechanismsForBuild(project).map(mechanism => {
+        ? mechanismsInUse(project).map(mechanism => {
             const { foundryExport: _foundryExport, ...buildMechanism } = mechanism;
             return buildMechanism;
         })
@@ -108,12 +107,14 @@ const buildSourceProjection = (
         partOrder: project.partOrder,
         parts,
         skeleton: project.skeleton,
+        // The mechanisms decide in which holes the board holds the character, also on its own sheets.
+        boardPins: characterPinPlan(project).fixedPins.map(({ scene }) => scene),
         sceneObjectOrder: scope === 'complete' ? project.sceneObjectOrder : [],
         sceneObjects,
         paths: scope === 'complete' ? project.paths : {},
         mechanisms,
         recipes: scope === 'complete'
-            ? activeMechanismsForBuild(project).map(mechanism => createFabricationRecipe(project, mechanism))
+            ? mechanismsInUse(project).map(mechanism => createFabricationRecipe(project, mechanism))
             : []
     };
 };
@@ -166,7 +167,7 @@ export const createBuildPlanV1 = (
         if (!providedByMechanismId.has(recipe.mechanismId)) providedByMechanismId.set(recipe.mechanismId, recipe);
     }
 
-    const activeMechanisms = scope === 'complete' ? activeMechanismsForBuild(project) : [];
+    const activeMechanisms = scope === 'complete' ? mechanismsInUse(project) : [];
     const activeIds = new Set(activeMechanisms.map(mechanism => mechanism.id));
     const candidates: Array<{ mechanism?: MechanismConfig; recipe: FabricationRecipe }> = activeMechanisms.map(mechanism => ({
         mechanism,
@@ -194,7 +195,8 @@ export const createBuildPlanV1 = (
         const recipe = cloneSerializable(candidate.recipe);
         const mechanismRef = stableMechanismRef(recipe.mechanismId);
         const parts = mechanismPartLines(recipe, mechanismRef);
-        const steps = buildMechanismBuildStepsV1(recipe, lane, mechanismRef, parts)
+        const isLast = candidate.mechanism !== undefined && candidate.mechanism === activeMechanisms.at(-1);
+        const steps = buildMechanismBuildStepsV1(recipe, lane, mechanismRef, parts, isLast ? characterBuild.stand : undefined)
             .map(step => ({ ...step, order: nextOrder++ }));
         const partRefs = parts.map(part => part.ref);
         const stepIds = steps.map(step => step.id);
@@ -257,7 +259,7 @@ export const createBuildPlanV1 = (
     // Character cut sheets carry it too: their pieces print at the kit's scale with holes for its pins, the
     // ground-beam pins taken from the complete plan, so Character outlines match the Build PDF.
     if (buildKit) {
-        const kitBuild = kitBuildForPlan(plan, buildKit);
+        const kitBuild = kitBuildForPlan(plan, buildKit, clearHoles(project));
         plan.kitBuild = scope === 'complete' ? kitBuild : {
             ...kitBuild,
             characterPins: createBuildPlanV1(project, { ...options, scope: 'complete' }).kitBuild?.characterPins ?? []
@@ -281,14 +283,17 @@ export const buildPlanSectionSteps = (plan: BuildPlanV1, sectionId: string) => {
     return plan.steps.filter(step => stepIds.has(step.id));
 };
 
-/** What to gather for the whole build, each name once: the parts of every mechanism, and what holds the joints of the character. */
-export const buildPlanPartLines = ({ kitBuild, mechanisms, character }: BuildPlanV1): Array<{ name: string; quantity: number }> => {
+/** What to gather for the whole build, each name once: the parts of every mechanism, and what joins and holds the character. */
+export const buildPlanPartLines = ({ kitBuild, mechanisms, character, profile }: BuildPlanV1): Array<{ name: string; quantity: number }> => {
     if (kitBuild) return kitBuild.parts;
     const lines = new Map<string, number>();
-    const add = (name: string, quantity: number) => lines.set(name, (lines.get(name) ?? 0) + quantity);
-    mechanisms.forEach(({ recipe }) => recipe.requiredParts.forEach(({ name, quantity }) => add(name, quantity)));
-    const joints = character.fixedPins.length + character.freePivots.length;
-    if (joints) add(PAPER_FASTENER, joints);
+    const add = ({ name, quantity }: { name: string; quantity: number }) => lines.set(name, (lines.get(name) ?? 0) + quantity);
+    mechanisms.forEach(({ recipe }) => recipe.requiredParts.forEach(add));
+    const parts = mechanisms.flatMap(({ mechanism }) => mechanism ? mechanismParts(mechanism, profile) : []);
+    partLines(standParts(parts, profile, character.fixedPins.length)).forEach(add);
+    // A joint on the pin of a mechanism has its fastener there.
+    const joints = character.freePivots.filter(({ mechanismId }) => !mechanismId).length;
+    if (joints) add({ name: PAPER_FASTENER, quantity: joints });
     return [...lines].map(([name, quantity]) => ({ name, quantity }));
 };
 

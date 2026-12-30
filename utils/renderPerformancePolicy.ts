@@ -27,7 +27,6 @@ export interface InteractiveDetailPolicy {
   readonly mechanismTraceSamples: number;
   readonly maxPathLinePoints: number;
   readonly maxPathHandles: number;
-  readonly overlayPointStride: number;
   readonly maxMediaEdgePx: number;
   readonly maxMediaFrames: number;
   readonly maxMediaFramesPerSecond: number;
@@ -108,7 +107,6 @@ const RENDER_PERFORMANCE_POLICIES: Readonly<Record<RenderPerformancePreset, Rend
       mechanismTraceSamples: 24,
       maxPathLinePoints: 96,
       maxPathHandles: 32,
-      overlayPointStride: 5,
       maxMediaEdgePx: 640,
       maxMediaFrames: 120,
       maxMediaFramesPerSecond: 15,
@@ -137,7 +135,6 @@ const RENDER_PERFORMANCE_POLICIES: Readonly<Record<RenderPerformancePreset, Rend
       mechanismTraceSamples: 32,
       maxPathLinePoints: 128,
       maxPathHandles: 48,
-      overlayPointStride: 4,
       maxMediaEdgePx: 800,
       maxMediaFrames: 180,
       maxMediaFramesPerSecond: 20,
@@ -170,7 +167,6 @@ const RENDER_PERFORMANCE_POLICIES: Readonly<Record<RenderPerformancePreset, Rend
       mechanismTraceSamples: 32,
       maxPathLinePoints: 128,
       maxPathHandles: 48,
-      overlayPointStride: 4,
       maxMediaEdgePx: 800,
       maxMediaFrames: 180,
       maxMediaFramesPerSecond: 20,

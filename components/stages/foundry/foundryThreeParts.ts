@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { disposePartArtMaterial } from "../../../runtime/render/partArtMaterial";
 import type { Point } from "../../../types";
 import { SCENE_PX_PER_MM } from "../../../utils/coordinates";
-import { PART_COLORS, type MechanismPart, type PartPlace } from "../../../utils/mechanismParts";
+import { CARD_MM, type MechanismPart, type PartPlace } from "../../../utils/mechanismParts";
 import { cachedThreeResource, disposeThreeObjectGraph } from "../../../utils/threeResourceKit";
 import type { FoundryThreeObjectPool } from "./foundryThreeObjectPool";
 
@@ -146,7 +146,7 @@ export const renderFoundryParts = ({ pool, geometryCache, materialCache, parts, 
   });
 };
 
-/** How high the parts reach in the scene: the front of the links, the front of all pins, and that of the pin at one joint. */
+/** How high things reach in the scene: the front of all pins, that of the pin at one joint, and that of a piece of card so far from the board. */
 export const foundryStackHeights = (parts: readonly MechanismPart[], simulationScale: number, explodeMm: number) => {
   const units = threeUnitsPerMm(simulationScale);
   const { backMm, pinLengthMm } = stackOf(parts, explodeMm);
@@ -154,9 +154,9 @@ export const foundryStackHeights = (parts: readonly MechanismPart[], simulationS
     backMm(part.zMm) + (part.kind === "pin" ? pinLengthMm(part) + HEAD_MM : part.thicknessMm))) * units;
   const pins = parts.filter(({ kind }) => kind === "pin");
   return {
-    links: highest(parts.filter(({ kind }) => kind !== "pin")),
     pins: highest(pins),
     at: (joint: string | undefined) => highest(pins.filter(({ on }) => on[0] === joint)) || highest(parts),
+    card: (zMm: number) => (backMm(zMm) + CARD_MM) * units,
   };
 };
 

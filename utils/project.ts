@@ -397,7 +397,8 @@ export const createDefaultMechanism = (type: MechanismConfig['type'] = '4bar', i
     speed1: 1,
     speed2: type === '5bar' ? -2 : type === 'gear' || type === 'gear_linkage' ? gearTrainOutputRatio([DEFAULT_DRIVE_GEAR_RADIUS, DEFAULT_OUTPUT_GEAR_RADIUS]) : type === 'planetary_gear' ? planetaryPlanetSpinRatio(DEFAULT_PLANETARY_SUN_RADIUS, DEFAULT_PLANETARY_PLANET_RADIUS) : 1,
     gearRatio: type === 'gear' || type === 'gear_linkage' ? gearTrainOutputRatio([DEFAULT_DRIVE_GEAR_RADIUS, DEFAULT_OUTPUT_GEAR_RADIUS]) : type === 'planetary_gear' ? planetaryCarrierOutputRatio(DEFAULT_PLANETARY_SUN_RADIUS, DEFAULT_PLANETARY_PLANET_RADIUS) : undefined,
-    gearTrainRadii: type === 'gear' || type === 'gear_linkage' ? [DEFAULT_DRIVE_GEAR_RADIUS, DEFAULT_OUTPUT_GEAR_RADIUS] : undefined,
+    gearTrainRadii: type === 'gear' ? [DEFAULT_DRIVE_GEAR_RADIUS, DEFAULT_OUTPUT_GEAR_RADIUS]
+        : type === 'gear_linkage' ? [DEFAULT_DRIVE_GEAR_RADIUS, ...REFERENCE_DEFAULTS.gearLinkage.idlerRadii, DEFAULT_OUTPUT_GEAR_RADIUS] : undefined,
     camProfileSamples: type === 'cam' ? defaultCamProfileSamples() : undefined,
     driverGroupId: 'driver-1',
     driverPhaseOffset: 0,
@@ -1142,26 +1143,6 @@ export const createLessonProject = (lessonId: ClassroomLessonId): ProjectState =
         selectedMechanismId = legFourBar.id;
     } else if (lesson.id === 'spin-gears') {
         const pathId = 'path-gear-spin';
-        paths = {
-            [pathId]: {
-                id: pathId,
-                partId: 'right_hand_part',
-                targetAnchorJointId: 'right_hand',
-                chainRootJointId: 'right_shoulder',
-                points: [
-                    { x: 118, y: 40 },
-                    { x: 150, y: 72 },
-                    { x: 118, y: 104 },
-                    { x: 86, y: 72 }
-                ],
-                duration: 1600,
-                closed: true,
-                enabled: true,
-                visible: true,
-                source: 'drawn',
-                warnings: []
-            }
-        };
         const gear = createDefaultMechanism('gear', 'mech-spin-gears');
         // The hand is fastened in a hole of the output gear, and the small gear has none.
         const gearRadii: [number, number] = [20, 60];
@@ -1185,7 +1166,24 @@ export const createLessonProject = (lessonId: ClassroomLessonId): ProjectState =
             presetId: 'lesson-spin-gears',
             recommendation: lesson.description
         } satisfies Partial<MechanismConfig>);
-        mechanisms = [mechanismWithGeneratedPath(normalizeMechanismToFabricationSet(gear))];
+        const spinning = mechanismWithGeneratedPath(normalizeMechanismToFabricationSet(gear));
+        mechanisms = [spinning];
+        paths = {
+            [pathId]: {
+                id: pathId,
+                partId: 'right_hand_part',
+                targetAnchorJointId: 'right_hand',
+                chainRootJointId: 'right_shoulder',
+                // The circle of the pin that holds the hand.
+                points: (spinning.generatedPath ?? []).map(point => ({ ...point })),
+                duration: 1600,
+                closed: true,
+                enabled: true,
+                visible: true,
+                source: 'drawn',
+                warnings: []
+            }
+        };
         selectedPartId = 'right_hand_part';
         selectedPathId = pathId;
         selectedMechanismId = gear.id;
@@ -1303,6 +1301,7 @@ const mechanismScaleKeys: Array<keyof MechanismConfig> = [
     'crankLength',
     'groundLength',
     'couplerLength',
+    'outputLinkLength',
     'rockerLength',
     'sliderOffset',
     'couplerPointDist',
@@ -2142,9 +2141,11 @@ const normalizeMechanismSnapshot = (value: unknown): MechanismConfig => {
         } as MechanismConfig['fabricationMetadata'],
         foundryExport: raw.foundryExport && typeof raw.foundryExport === 'object' ? raw.foundryExport as FoundryExportPackage : undefined,
         groundAngle: finiteNumber(raw.groundAngle, base.groundAngle ?? 0),
-        groundLength: finiteNumber(raw.groundLength, base.groundLength),
+        // The gears of a gear linkage say how far apart its ends are, or the normalizer does.
+        groundLength: finiteNumber(raw.groundLength, type === 'gear_linkage' ? Number.NaN : base.groundLength),
         crankLength,
         couplerLength: clampNumber(raw.couplerLength, base.couplerLength, 0, 10000),
+        outputLinkLength: raw.outputLinkLength === undefined ? undefined : clampNumber(raw.outputLinkLength, finiteNumber(raw.couplerLength, base.couplerLength), 0, 10000),
         rockerLength,
         sliderOffset: finiteNumber(raw.sliderOffset, base.sliderOffset),
         couplerPointDist: finiteNumber(raw.couplerPointDist, base.couplerPointDist),
@@ -2192,8 +2193,10 @@ const normalizeMechanismSnapshot = (value: unknown): MechanismConfig => {
         mechanismOutputBindings({ ...normalized, outputs }),
     );
     const built = hasFittedGeometry ? normalizeMechanismToFabricationSet(bindingNormalized) : normalizeMechanismToReference(bindingNormalized);
-    // Up to 0.0.24 the output of a gear was on its rim, where no hole is. Such a gear train takes a hole, and its line is drawn anew.
-    return type === 'gear' && built.couplerPointDist !== normalized.couplerPointDist ? mechanismWithGeneratedPath(built) : built;
+    // Up to 0.0.24 the output of a gear was on its rim, where no hole is, and up to 0.0.26 the last gear of a gear linkage could
+    // stand between two teeth. Such a file takes the nearest hole or tooth, and its line is drawn anew.
+    const moved = type === 'gear' ? built.couplerPointDist !== normalized.couplerPointDist : type === 'gear_linkage' && built.phase !== normalized.phase;
+    return moved ? mechanismWithGeneratedPath(built) : built;
 };
 
 export const migrateProjectSnapshot = (raw: unknown): ProjectState => {

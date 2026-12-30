@@ -7,7 +7,7 @@ import type {
 import { FOUNDRY_VIEW_PRESETS } from "../../../utils/foundryCamera";
 import { VIEWER3D_CONTRACT_VERSION } from "../../../utils/viewer3d";
 import { ContextHelp } from "../../ui/ContextHelp";
-import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
+import { sliderTurn, type PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
 
 // The play state sits inside the playback bar, so one floating bar carries all playback chrome.
 const FoundrySimBadge = ({ foundryPlaying }: { foundryPlaying: boolean }) => (
@@ -201,7 +201,7 @@ export const FoundryPlaybackPanel = ({
     const update = (phase: number, time: number) => {
       if (time !== 0 && time - lastUpdate < 100) return;
       lastUpdate = time;
-      const degrees = (((phase / (Math.PI * 2)) % 1 + 1) % 1) * 360;
+      const degrees = sliderTurn(phase) * 360;
       if (phaseInputRef.current) phaseInputRef.current.value = String(degrees);
       if (phasePercentRef.current) phasePercentRef.current.textContent = `${Math.round((degrees / 360) * 100)}%`;
     };

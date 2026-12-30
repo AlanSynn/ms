@@ -33,7 +33,10 @@ export const changedParts = async (rig: Locator, before: readonly DrawnPart[]) =
   return now.filter(part => numbers(part).some((value, index) => Math.abs(value - old.get(part.id)![index]) > 0.01)).map(({ id }) => id);
 };
 
-const drawnSizes = async (rig: Locator) => Object.fromEntries((await drawnParts(rig)).map(({ id, sizeMm }) => [id, sizeMm]));
+/** What holds the character in front of a mechanism is drawn with the character. It is no part of the mechanism. */
+export const holdsCharacter = ({ id }: Pick<DrawnPart, 'id'>) => /^(pin|spacer)-T\d/.test(id);
+
+const drawnSizes = async (rig: Locator) => Object.fromEntries((await drawnParts(rig)).filter(part => !holdsCharacter(part)).map(({ id, sizeMm }) => [id, sizeMm]));
 
 const listedSizes = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings) => {
   const extent = (values: number[]) => expect.closeTo(Math.max(...values) - Math.min(...values), 2);

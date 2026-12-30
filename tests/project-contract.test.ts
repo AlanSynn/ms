@@ -47,6 +47,7 @@ import { canvasPanOffset, canvasViewBoxForViewport, zoomCanvasViewportAtPoint } 
 import { resolveRenderPerformancePolicy } from '../utils/renderPerformancePolicy';
 import { cachedThreeResource, clearThreeGroup, disposeThreeObjectGraph, resizeRendererToPerformancePolicy } from '../utils/threeResourceKit';
 import { APP_COMMANDS, APP_MENU_GROUPS, commandById, commandIdForKeyboardEvent, validateAppCommandRegistry } from '../utils/appCommands';
+import { contextHelpFor } from '../utils/contextHelp';
 import { HIGH_THROUGHPUT_SCENE_POLICY, PHYSICS_KERNEL_ENGINE, PHYSICS_KERNEL_IMPORT, PHYSICS_RENDER_STACK, PHYSICS_UPDATE_POLICY, physicsKernelCapability, runRapierFrictionProbe } from '../utils/physicsKernel';
 import { formatGridLabel, formatGridPitch, formatGridReadout } from '../utils/units';
 import { pendingRecipeForMechanism } from '../utils/assemblyPlayback';
@@ -692,7 +693,7 @@ assert.deepEqual(tauriConfig.bundle.icon, ['icons/icon.png', 'icons/icon.ico', '
 assert(cargoTomlText.includes(`version = "${packageJson.version}"`), 'Cargo.toml version stays aligned with package.json');
 assert(cargoLockText.includes('name = "motioncraft"') && cargoLockText.includes(`version = "${packageJson.version}"`), 'Cargo.lock MotionCraft package version stays aligned with package.json');
 assert.equal(packageJson.packageManager, 'bun@1.3.14', 'Bun is the canonical package manager');
-assert.equal(packageJson.scripts['test:contracts'], 'bun tests/project-contract.test.ts && bun tests/classroom-persistence.test.ts && bun tests/session-performance-persistence.test.ts && bun tests/import-state-safety.test.ts && bun tests/build-plan.test.ts && bun tests/part-sizes.test.ts && bun tests/real-part-shapes.test.ts && bun tests/hole-spacing.test.ts && bun tests/mechanism-bindings.test.ts && bun tests/orphan-mechanism-migration.test.ts && bun tests/motion-chains.test.ts && bun tests/motion-pose.test.ts && bun tests/motion-solver.test.ts && bun tests/multiple-motion-paths.test.ts && bun tests/adaptive-high-resolution-controller.test.ts && bun tests/assembly-guide-model.test.ts && bun tests/no-image-recognition-runtime.test.ts && bun tests/b695-blueprint.test.ts && bun tests/b695-fit.test.ts && bun tests/blueprint-package-worker.test.ts && bun tests/autosave-recovery-worker.test.ts && bun tests/worker-or-here.test.ts && bun tests/later-files.test.ts && bun tests/older-browsers.test.ts && bun tests/four-bar-fit-retention.test.ts && bun tests/foundry-handle-gesture.test.ts && bun tests/foundry-workflow-progressive-mount.test.ts && bun tests/mechanism-fit-worker.test.ts && bun tests/mechanism-recommendation-worker.test.ts && bun tests/project-import-worker.test.ts && bun tests/scene-object-image-worker.test.ts && bun tests/tracking-media-policy.test.ts && bun tests/chromebook-audit-contract.test.ts && bun tests/render-performance-policy.test.ts && bun tests/renderer-interaction-seams.test.ts && bun tests/interactive-sampling.test.ts && bun tests/path-gesture-draft.test.ts && bun tests/automata-scene-runtime.test.ts && bun tests/three-resource-retention.test.ts && bun tests/puppet-scene.test.ts && bun tests/scene-palette.test.ts && bun tests/cadenced-playback-sampler.test.ts && bun tests/transient-value-controller.test.ts && bun tests/update-check.test.ts && bun tests/updates.test.ts && bun tests/landing-page.test.ts && bun tests/tablet-support.test.ts && bun run test:support && bun run test:classroom-return && bun tests/artwork-domain.test.ts && bun tests/artwork-compositor.test.ts && bun tests/artwork-three.test.ts && bun tests/painted-build-packet.test.ts && bun tests/shape-editing.test.ts && bun tests/character-piece-outline.test.ts && bun tests/character-pin-plan.test.ts && bun tests/fabrication-validation.test.ts && bun run test:kits && bun run test:versions && bun run test:class', 'contract tests include classroom persistence, build planning, mechanism bindings, multiple motion paths, adaptive resolution, cold autosave recovery, image-recognition exclusion, deterministic Assembly, Blueprint/export, fit, worker, bounded import and artwork, media-memory, Chromebook, render-policy, direct renderer interaction, Path/Foundry gesture-draft and progressive mount, sampling, retention, scene palette, transient-value, update-check, landing-page, tablet-support, kit, and class space Worker gates');
+assert.equal(packageJson.scripts['test:contracts'], 'bun tests/project-contract.test.ts && bun tests/classroom-persistence.test.ts && bun tests/session-performance-persistence.test.ts && bun tests/import-state-safety.test.ts && bun tests/build-plan.test.ts && bun tests/part-sizes.test.ts && bun tests/real-part-shapes.test.ts && bun tests/hole-spacing.test.ts && bun tests/gear-linkage.test.ts && bun tests/gear-linkage-fit.test.ts && bun tests/mechanism-bindings.test.ts && bun tests/orphan-mechanism-migration.test.ts && bun tests/motion-chains.test.ts && bun tests/motion-pose.test.ts && bun tests/motion-solver.test.ts && bun tests/multiple-motion-paths.test.ts && bun tests/adaptive-high-resolution-controller.test.ts && bun tests/assembly-guide-model.test.ts && bun tests/no-image-recognition-runtime.test.ts && bun tests/b695-blueprint.test.ts && bun tests/b695-fit.test.ts && bun tests/blueprint-package-worker.test.ts && bun tests/autosave-recovery-worker.test.ts && bun tests/worker-or-here.test.ts && bun tests/later-files.test.ts && bun tests/older-browsers.test.ts && bun tests/four-bar-fit-retention.test.ts && bun tests/foundry-handle-gesture.test.ts && bun tests/foundry-workflow-progressive-mount.test.ts && bun tests/mechanism-fit-worker.test.ts && bun tests/mechanism-recommendation-worker.test.ts && bun tests/project-import-worker.test.ts && bun tests/scene-object-image-worker.test.ts && bun tests/tracking-media-policy.test.ts && bun tests/chromebook-audit-contract.test.ts && bun tests/render-performance-policy.test.ts && bun tests/renderer-interaction-seams.test.ts && bun tests/interactive-sampling.test.ts && bun tests/path-gesture-draft.test.ts && bun tests/automata-scene-runtime.test.ts && bun tests/three-resource-retention.test.ts && bun tests/puppet-scene.test.ts && bun tests/scene-palette.test.ts && bun tests/cadenced-playback-sampler.test.ts && bun tests/transient-value-controller.test.ts && bun tests/update-check.test.ts && bun tests/updates.test.ts && bun tests/landing-page.test.ts && bun tests/tablet-support.test.ts && bun run test:support && bun run test:classroom-return && bun tests/artwork-domain.test.ts && bun tests/artwork-compositor.test.ts && bun tests/artwork-three.test.ts && bun tests/painted-build-packet.test.ts && bun tests/shape-editing.test.ts && bun tests/character-piece-outline.test.ts && bun tests/character-pin-plan.test.ts && bun tests/fabrication-validation.test.ts && bun tests/character-on-board.test.ts && bun run test:kits && bun run test:versions && bun run test:class', 'contract tests include classroom persistence, build planning, mechanism bindings, multiple motion paths, adaptive resolution, cold autosave recovery, image-recognition exclusion, deterministic Assembly, Blueprint/export, fit, worker, bounded import and artwork, media-memory, Chromebook, render-policy, direct renderer interaction, Path/Foundry gesture-draft and progressive mount, sampling, retention, scene palette, transient-value, update-check, landing-page, tablet-support, kit, and class space Worker gates');
 assert.equal(packageJson.scripts['test:kits'], 'bun tests/kit-definition.test.ts && bun tests/kit-catalog.test.ts && bun tests/kit-build.test.ts && bun tests/kit-persistence.test.ts && bun tests/kit-recommendations.test.ts && bun tests/kit-sheet.test.ts && bun tests/kit-startup.test.ts && bun tests/kit-teacher.test.ts', 'the kit definition, catalog, kit build, kit persistence, kit recommendation, kit sheet, kit startup split, and teacher kit suites run with the contracts');
 assert.equal(packageJson.scripts['test:class'], 'bun tests/class-worker.test.ts && bun tests/class-sync.test.ts && bun tests/class-links.test.ts && bun tests/class-cards.test.ts && bun tests/class-policies.test.ts', 'the class space Worker, sync engine, group cards and lesson links, teacher page file, and teacher terms and privacy notice suites run with the contracts');
 assert.equal(packageJson.scripts['test:all'], 'bun scripts/run-unit-tests.mjs', 'release verification uses the checked deterministic unit-test manifest');
@@ -782,8 +783,7 @@ assert(classBoundarySource.includes("process.env.VITE_CLASS_SPACE === '1' && pro
 assert(packageJson.scripts['build:tauri-frontend'].endsWith('bun scripts/check-feedback-boundary.mjs'), 'the Tauri frontend build runs the class space and feedback boundary check');
 // The class space site (docs/class-space.md, Operations): one Worker serves the root site build and the API at motioncraft.org.
 // Both Workers are cf CLI projects (cloudflare.config.ts, built by the Cloudflare Vite plugin) and workspace
-// members whose build tools the root installs. Only motionsmith.org's Git-connected build keeps its pinned
-// Wrangler deploy (docs/deployment.md), because its deploy command lives in the Workers Builds trigger.
+// members whose build tools the root installs.
 const classWorker = (await classWorkerConfig({ mode: 'production', isPreview: false })).worker;
 const classDevelopmentWorker = (await classWorkerConfig({ mode: 'development', isPreview: false })).worker;
 // The config returns the production or the development env, so its type is a union; this test reads the production one.
@@ -804,8 +804,7 @@ assert(JSON.stringify(packageJson.workspaces) === '["workers/class","workers/fee
   && workerPackages.every(worker => worker.private === true && worker.devDependencies.cf === '1.2.0' && worker.devDependencies['@cloudflare/vite-plugin'] === '2.2.0'),
   'each Worker package pins the cf CLI and the Cloudflare Vite plugin, and the root installs them');
 const trackedFiles = execFileSync('git', ['ls-files'], { encoding: 'utf8' }).split('\n');
-assert.deepEqual(trackedFiles.filter(file => /(?:^|\/)wrangler\.(?:toml|json|jsonc|config\.ts)$/.test(file)), ['deploy/cloudflare/wrangler.jsonc'],
-  'no Worker keeps a Wrangler configuration; only the motionsmith.org Git build does');
+assert.deepEqual(trackedFiles.filter(file => /(?:^|\/)wrangler\.(?:toml|json|jsonc|config\.ts)$/.test(file)), [], 'no Worker keeps a Wrangler configuration');
 assert.equal(packageJson.scripts['build:class-site'], 'bun --no-env-file scripts/build-class-site.mjs', 'the class space site has one build command');
 const classSiteBuildSource = readFileSync(join(process.cwd(), 'scripts', 'build-class-site.mjs'), 'utf8');
 assert(classSiteBuildSource.includes("VITE_BASE_PATH: '/'") && classSiteBuildSource.includes("VITE_CLASS_SPACE: '1'") && classSiteBuildSource.includes("['run', 'test:bundle-budget']")
@@ -816,6 +815,11 @@ const classHeaderRules = classHeaders.split('\n').filter(line => line.startsWith
 for (const page of ['/', '/app/', '/class/', '/class/terms/', '/class/privacy/', '/class/schools/']) for (const address of [page, `${page}index.html`]) {
   assert(classHeaders.includes(`${address}\n  Cache-Control: public, no-cache, no-transform\n`), `${address} keeps Cloudflare from adding its analytics script`);
 }
+for (const [rule, value] of [
+  ['/app/assets/*', 'public, max-age=31536000, immutable'], ['/app/release-notes/*', 'public, max-age=31536000, immutable'], ['/app/fonts/*', 'public, max-age=2592000'],
+  ['/version.json', 'no-store'], ['/app/version.json', 'no-store'], ['/app/files.json', 'public, no-cache'], ['/app/sw.js', 'public, no-cache'],
+]) assert(classHeaders.includes(`${rule}\n  Cache-Control: ${value}\n`), `${rule}: files that never change stay, and a new release is seen at the next opening`);
+assert(!classHeaderRules.some(rule => rule.startsWith('/landing')), 'unhashed landing images and downloads keep revalidating');
 assert(classSiteBuildSource.includes('No rule for ${address} in deploy/class/headers.'), 'the class space site build stops when a page has no header rule');
 assert.equal(new Set(classHeaderRules).size, classHeaderRules.length, 'each class site header rule appears once');
 for (const rule of classHeaderRules.filter(item => item.endsWith('*'))) {
@@ -833,6 +837,8 @@ assert(classBoundarySource.includes('A build without VITE_CLASS_SPACE=1 has a te
 assert(classBoundarySource.includes("const browserRoots = ['components', 'hooks', 'utils', 'runtime', 'shared', 'class'];"), 'the teacher page source is checked for Worker secrets like the app');
 assert(contextHelpSource.includes('export type HelpLocale = "en"') && contextHelpSource.includes('Record<') && contextHelpSource.includes('ContextHelpId') && contextHelpSource.includes('DEFAULT_HELP_LOCALE'), 'contextual help copy is locale-ready and centrally registered');
 assert(contextHelpComponentSource.includes('contextHelpFor') && contextHelpComponentSource.includes('data-testid="context-help-trigger"') && contextHelpComponentSource.includes('role="tooltip"') && contextHelpComponentSource.includes('createPortal') && contextHelpComponentSource.includes('position: "fixed"') && contextHelpComponentSource.includes('window.innerHeight'), 'contextual help renders compact reusable question-mark popovers from the registry as body-level overlays that do not affect layout');
+assert.equal(contextHelpFor('project.moveBetweenSites').body,
+  'Autosave is separate for each site. To move your work, save a project file from the original site and open it on the other site.');
 assert(!contextHelpSource.includes('character.keepMechanisms') && !contextHelpSource.includes('Keep mechanisms'), 'removed Character keep-mechanisms help copy stays out of the central help registry');
 assert(!contextHelpComponentSource.includes('Turn one picture') && !contextHelpComponentSource.includes('Block exports when'), 'contextual help component does not inline copy outside the central registry');
 const contextHelpConsumerSource = [
@@ -1387,7 +1393,7 @@ assert.deepEqual(
 );
 assert.equal(referenceRecipeForType('gear').title, 'Gear train', 'gear recipe title matches the visible gear-only Foundry label');
 assert.deepEqual(stepOf('gear', 'Add 24-tooth output gear').coords, ['H9'], 'gear train output gear sits at direct pitch contact with the drive gear');
-assert.deepEqual(stepOf('gear_linkage', 'Add 24-tooth output gear').coords, ['K9'], 'gear-linkage output endpoint is separated until idlers fill the span');
+assert.deepEqual(stepOf('gear_linkage', 'Add 24-tooth output gear').coords, ['J9'], 'the output gear of a gear linkage is as far from its drive gear as the gears between them are wide');
 assert.deepEqual(stepOf('gear_linkage', 'Add drive crank link').takes, ['gear-handle-hole', 'spacer', 'moving-part', 'paper-fastener', 'fastener-tabs'], 'gear-linkage drive link goes on an off-centre hole of its gear, one spacer in front of it');
 assert.deepEqual(stepOf('gear_linkage', 'Add output crank link').takes, ['gear-handle-hole', 'spacer', 'spacer', 'moving-part', 'paper-fastener', 'fastener-tabs'], 'gear-linkage output link needs two spacers to clear the drive link');
 assert.deepEqual(stepOf('gear_linkage', 'Join moving connector'), { coords: [], coordRoles: [], joint: 'R', takes: ['link-joint-hole', 'spacer', 'link-joint-hole', 'paper-fastener', 'fastener-tabs'] }, 'gear-linkage R joins the two link ends, not the board');
@@ -1440,9 +1446,9 @@ assert(validateMechanismPreviewReadiness(blockedGearTrain, sample.settings.physi
 const blockedGearLinkageBase = normalizeMechanismToReference(createDefaultMechanism('gear_linkage', 'preview-blocked-gear-linkage'));
 const blockedGearLinkage = mechanismWithGeneratedPath({
   ...blockedGearLinkageBase,
-  groundLength: gearTrainPitchCenterDistance(blockedGearLinkageBase)
+  groundLength: gearTrainPitchCenterDistance(blockedGearLinkageBase) * 1.5
 });
-assert(validateMechanismPreviewReadiness(blockedGearLinkage, sample.settings.physicalKit).some(error => error.includes('endpoint gears must be separated')), 'preview readiness rejects gear-linkage endpoints that collapse into a direct gear mesh');
+assert(validateMechanismPreviewReadiness(blockedGearLinkage, sample.settings.physicalKit).some(error => error.includes('snap gear pitch')), 'preview readiness rejects a gear linkage whose gears do not reach each other');
 const blockedPlanetaryBase = normalizeMechanismToReference(createDefaultMechanism('planetary_gear', 'preview-blocked-planetary'));
 const blockedPlanetary = mechanismWithGeneratedPath({
   ...blockedPlanetaryBase,
@@ -1455,6 +1461,8 @@ assert(readinessRange.percentValid > 0 && readinessRange.percentValid <= 1, 'fab
 assert.equal(feasibilityStatusForRange({ percentValid: 1, warning: null }), 'valid', 'feasible-range status marks a complete sweep as valid');
 assert.equal(feasibilityStatusForRange({ percentValid: 0.5, warning: 'Motion 50% · 0°–180°' }), 'may-jam', 'feasible-range status marks a partial sweep as may jam');
 assert.equal(feasibilityStatusForRange({ percentValid: 0, warning: 'No motion' }), 'no-motion', 'feasible-range status marks an empty sweep as no motion');
+assert.deepEqual([{ percentValid: 1, warning: null }, { percentValid: 0.5, warning: 'Motion 50% · 0°–180°' }].map(range => feasibilityStatusForRange(range, 'Fix: use larger gears.')), ['not-ready', 'may-jam'], 'a mechanism that needs a fix first is not valid, however far it turns');
+assert.equal(feasibilityLabelForStatus('not-ready'), 'Not ready', 'feasibility status exposes a novice-readable label for a mechanism that needs a fix');
 assert.equal(feasibilityLabelForStatus('valid'), 'Valid', 'feasibility status exposes a novice-readable valid label');
 assert.equal(feasibilityLabelForStatus('may-jam'), 'May jam', 'feasibility status exposes a novice-readable partial-motion label');
 assert.equal(feasibilityLabelForStatus('no-motion'), 'No motion', 'feasibility status exposes a novice-readable blocked label');
@@ -1634,11 +1642,11 @@ assert.deepEqual(
     project: 'e3aaca2f48a92af1986e7dd216198faf2674138605f02940cfa70aab3108d1f0',
     lesson: '52f0d34cb45f4df57fc4a33809acd4e5916b1c5eeb6378ee82972f00d2d7f26f',
     mechanismSnapshot: '930f031ca4973a4b47968277d29fd9d133c4099d8592e6650d5ff8c25390a2a3',
-    allMechanismSnapshots: '8cac2a6c24d5261f105d3324bc85e3d0217c301596f1b808e3bc888fa0dd0155',
+    allMechanismSnapshots: '5dbe9488d18f1b575e0a3663188315abea733b8d7e97dbb4fcc0075d76f618c5',
     sceneProjection: '0451da6a39d835405ad46e0367986d88a009a50e670c3c3dabe43d4573600d8f',
     svg: 'da8acfab6574ae95f4bc2971abf5243c212b04abdc23ccccc87c42da289615fd',
     dxf: '16dfda331a726b5561ebd64fee3d3f17e77928a56a8b2c32c25e35d7db34e583',
-    fabricationRecipes: 'affe2f78d3fbbc7910baf4b3fc77203987c8c858fecdc04973917cec316a7fc8'
+    fabricationRecipes: '5699f53f148108009fd0623d9d10d2c49d7637529ce17e8d05632828a732b228'
   },
   'golden master locks ProjectState, mechanism snapshot, scene projection, export, and recipe behavior before App.tsx refactors'
 );
@@ -1935,7 +1943,7 @@ assert.deepEqual(
 });
 assert.deepEqual(
   staticImportModules(fabricationRecipesText),
-  ['../types', './coordinates', './fabricationContract', './fabricationReadiness', './kinematics', './kitStrips', './mechanismBindings', './mechanismParts', './mechanismReference', './motion'].sort(),
+  ['../types', './characterOnMechanism', './characterPinPlan', './coordinates', './fabricationContract', './fabricationReadiness', './kinematics', './kitStrips', './mechanismBindings', './mechanismParts', './mechanismReference', './motion'].sort(),
   'fabricationRecipes owns package recipe derivation with an exact focused import set'
 );
 [
@@ -3179,14 +3187,6 @@ assert(
   'Foundry skips redundant pointerdown rendering, submits the first changed lightweight draft during layout, commits pointerup once, and resumes full topology only after the final draft can paint',
 );
 assert(foundryHandleGestureText.includes("handle === 'M'") && foundryHandleGestureText.includes("handle === 'B'") && foundryHandleGestureText.includes("handle === 'D'") && foundryHandleGestureText.includes("couplerLength"), 'Foundry M/B/C/D handle calculations share one pure gesture helper');
-assert(
-  mechanismFoundryText.includes('placeMechanismOnBoard(project, mechanism)') &&
-    mechanismFoundryText.includes('mechanismBoardPlacementErrors(project, fitted).length') &&
-    mechanismFoundryText.includes('setBoardPlacementWarning(TOO_LARGE_FOR_BOARD)') &&
-    mechanismFoundryText.includes('return undefined;') &&
-    mechanismFoundryText.includes('onDraftChange(fitted)'),
-  'Foundry commits only a draft that the board can hold, and says what to do about a larger one',
-);
 assert(appProjectHistoryHookText.includes('recordProjectAction(action.type)') && workflowSpecText.includes('Foundry M B C D drags stay local until one pointerup commit'), 'runtime audit counters prove every Foundry handle gesture has zero pointermove actions and one pointerup commit');
 assert(mechanismFoundryText.includes('useState(false);\n  const [showVelocity') && mechanismFoundryText.includes('setShowForces(false)') && mechanismFoundryText.includes('setShowVelocity(false)'), 'Foundry keeps optional force and velocity overlays off at entry and reset');
 assert(threeFoundryPreviewText.includes('if (!showForces) return;') && threeFoundryPreviewText.includes('setPhysicsKernelRuntime("loading")') && threeFoundryPreviewText.includes('}, [showForces]);'), 'Foundry loads the Rapier WASM kernel only after the student requests physics diagnostics');
@@ -3371,7 +3371,6 @@ assert(threeFoundryPreviewText.includes('<FoundryPreviewStateProbe') && foundryP
 assert(!existsSync(join(process.cwd(), 'components', 'Canvas.tsx')) && !existsSync(join(process.cwd(), 'components', 'stages', 'path', 'SceneSketch.tsx')) && !existsSync(join(process.cwd(), 'components', 'stages', 'path', 'PartShape.tsx')), 'legacy Canvas and SVG-only Path renderers stay deleted; active views use ThreePuppetPreview, ThreeFoundryPreview, and export-only blueprint SVG renderers');
 assert(foundryStageText.includes('foundry-parametric-editor') && mechanismDesignStageText.includes('design-parametric-editor'), 'Foundry and Design both mount the same compact parametric mechanism editor');
 assert(mechanismFoundryText.includes('refreshEditedFoundryMechanism') && mechanismFoundryText.includes('keepFourBarMadeByHand(') && !mechanismFoundryText.includes('createPathFittedFoundry({ ...foundry, ...updates }'), 'a size that a student picks in Foundry stays as it is, and the line of the mechanism is drawn anew');
-assert(mechanismParametricEditorText.includes('Paired link length') && mechanismInspectorAnalysisText.includes('Drive gear size') && mechanismInspectorAnalysisText.includes('Output gear size'), 'parametric editor exposes gear and linkage fabrication selectors instead of hidden generic numbers');
 assert(foundryInspectorPanelText.includes('<MechanismParametricEditor') && mechanismDesignStageText.includes('<MechanismParametricEditor') && mechanismInspectorAnalysisText.includes('gearTrainPitchRadii') && mechanismParametricEditorText.includes('defaultCamProfileSamples'), 'Foundry and Design delegate compact parametric gear/link/cam controls to a mechanism stage seam');
 assert(inspectorControlsText.includes('data-gesture-commit="pointerup"') && inspectorControlsText.includes('pointerActiveRef.current') && inspectorControlsText.includes('commitPointerDraft') && workflowSpecText.includes('Shared inspector sliders keep pointer moves local until one canonical commit'), 'shared Character, Path, Foundry, Design, and Options sliders paint a local draft while pointerup performs the only canonical write');
 assert(mechanismParametricEditorText.includes('draftProfileRef') && mechanismParametricEditorText.includes('commitDraft') && workflowSpecText.includes("cam pointermove has no ProjectAction") && workflowSpecText.includes("cam pointerup performs one canonical commit"), 'legacy cam profile editing keeps pointer moves inside its leaf and commits one mechanism update on pointerup');
@@ -4533,7 +4532,7 @@ ALL_MECHANISM_TYPES.forEach(type => {
     cam: 'cam follower contact',
     'rack-pinion': 'rack linear guide',
     gear: 'gear mesh pair',
-    gear_linkage: 'drive L4 linkage arm',
+    gear_linkage: 'drive link',
     planetary_gear: 'planet gear mesh',
     piston: 'slider guide',
     yoke: 'pin-in-slot guide',
@@ -4742,8 +4741,8 @@ const partQuantities = (mechanism: MechanismConfig) =>
   });
   assert.equal(mechanism.crankLength, REFERENCE_DEFAULTS.gearLinkage.driveRadius, 'gear-linkage drive radius uses the reference G3 pitch radius');
   assert.equal(mechanism.rockerLength, REFERENCE_DEFAULTS.gearLinkage.outputRadius, 'gear-linkage output gear radius uses the reference G3 pitch radius');
-  assert.equal(mechanism.groundLength, REFERENCE_DEFAULTS.gearLinkage.centerDistance, 'gear-linkage endpoints leave a one-idler span instead of forcing A/B to mesh');
-  assert(mechanism.groundLength > gearTrainPitchCenterDistance(mechanism), 'gear-linkage default endpoint gears are separated until an idler closes the pitch chain');
+  assert.equal(mechanism.groundLength, REFERENCE_DEFAULTS.gearLinkage.centerDistance, 'gear-linkage endpoints have room for the gears between them');
+  assert.equal(mechanism.groundLength, gearTrainPitchCenterDistance(mechanism), 'gear-linkage default endpoint gears are joined by the gears between them');
   // The 3D view stays empty for a mechanism with an error, so the gear menus make none, whichever gears somebody chooses.
   for (const drive of ['g24', 'g40', 'g56']) for (const output of ['g24', 'g40', 'g56']) for (const idlers of [[], ['g8']]) {
     const gearTrainRadii = [drive, ...idlers, output].map(gearSceneRadiusByKey);
@@ -4757,7 +4756,7 @@ const partQuantities = (mechanism: MechanismConfig) =>
   const linkageStart = calculateLinkage(mechanism, 0);
   const linkageQuarter = calculateLinkage(mechanism, Math.PI / 2);
   assert(Math.hypot(linkageQuarter.j2.x - linkageStart.j2.x, linkageQuarter.j2.y - linkageStart.j2.y) > 1, 'gear-linkage output endpoint is a second driving crank, not a stationary placeholder');
-  assert.deepEqual(partQuantities(mechanism), { 'Gear with 24 teeth': 2, '5-hole link': 2, '10 mm spacer': 6, 'Paper fastener': 5 }, 'gear-linkage parts are two gears, two links, five joints and the spacers between their layers');
+  assert.deepEqual(partQuantities(mechanism), { 'Gear with 24 teeth': 2, 'Gear with 8 teeth': 2, '5-hole link': 2, '10 mm spacer': 8, 'Paper fastener': 7 }, 'gear-linkage parts are four gears, two links, seven joints and the spacers between their layers');
   const compoundGearLinkage = normalizeGearLinkageToReference({
     ...mechanism,
     crankLength: gearSceneRadiusByKey('g40'),
