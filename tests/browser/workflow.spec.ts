@@ -1632,6 +1632,7 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await expect(page.getByTestId('assembly-step-list')).toContainText('Mount module to board');
   const assemblyWorkbench = page.getByTestId('assembly-readonly-step-strip');
   await page.getByTestId('assembly-step-list').getByRole('button', { name: /Add coupler/i }).click();
+  await expect(page.getByTestId('prefab-assembly-steps'), 'the coupler lies in front of the other two links').toContainText('Layer 2');
   await expect(assemblyWorkbench).toHaveAttribute('data-step-phase', 'assemble-module');
   await expect(assemblyWorkbench).toHaveAttribute('data-board-mode', 'hidden');
   await expect(assemblyWorkbench).toHaveAttribute('data-active-board-coords', '');
@@ -1655,7 +1656,6 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await expect(page.getByTestId('stage-right-inspector')).toContainText(/row \d+, column \d+/);
   await expect(page.getByTestId('prefab-assembly-steps')).toContainText(/Step \d+/);
   await expect(page.getByTestId('prefab-assembly-steps')).toContainText(/board/i);
-  await expect(page.getByTestId('prefab-assembly-steps')).toContainText(/Layer \d+/);
   await expect(assemblyWorkbench).toHaveAttribute('data-step-phase', 'mount-to-board');
   await expect(assemblyWorkbench).toHaveAttribute('data-board-mode', 'active');
   await expect(assemblyWorkbench).toHaveAttribute('data-assembly-motion-kind', 'mount_travel_xy');
