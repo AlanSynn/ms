@@ -113,7 +113,7 @@ delete page.window.__TAURI_INTERNALS__;
   connected = true;
   assert.equal(await openHere('Path.js', 'Path.css'), 'runs');
   assert.deepEqual(asked, [], 'no file is fetched ahead of the import, which would get it a second time');
-  assert.deepEqual(styles.map(({ href, rel }) => `${rel} ${href.split('/').pop()}`), ['modulepreload Path.js', 'stylesheet Path.css']);
+  assert.deepEqual(styles.map(({ href, rel }) => `${rel} ${href.split('/').pop()}`), ['stylesheet Path.css'], 'and no link asks for code, because WebKit would remember its failure over a reload');
   globalThis.fetch = fetch;
 }
 site.close();
