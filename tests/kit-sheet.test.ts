@@ -236,7 +236,7 @@ for (const { name, plan } of labelled) {
     for (const [where, { labels, pages }] of [['on the screen', labelsOnScreen(plan)], ['on paper', labelsOnPaper(plan)]] as const) {
         const numbers = labels.slice(0, beam!.holes.length);
         assert.deepEqual(numbers.map(label => label.text), beam!.holes.map(hole => String(hole.number)), `${name}: every hole has its number ${where}`);
-        for (const wanted of [...gears.map(gear => gear.label), ...characterPins.map(pin => `${pin.partName} pin`)]) assert(labels.some(({ text }) => text.startsWith(wanted)), `${name}: ${wanted} is named ${where}`);
+        for (const wanted of [...gears.map(gear => gear.label), ...characterPins.map(pin => `${pin.partName} ${pin.groundHole ? 'pin' : 'mark'}`)]) assert(labels.some(({ text }) => text.startsWith(wanted)), `${name}: ${wanted} is named ${where}`);
         for (const [index, label] of labels.entries()) {
             for (const other of labels.slice(index + 1)) assert(other.left >= label.right || other.right <= label.left || other.top >= label.bottom || other.bottom <= label.top, `${name}: ${label.text} and ${other.text} lie apart ${where}`);
             const under = (index < numbers.length ? notUnderNumbers : notUnderNames).find(({ x, y }) => x > label.left && x < label.right && y > label.top && y < label.bottom);
