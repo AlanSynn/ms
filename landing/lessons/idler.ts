@@ -9,9 +9,9 @@ ${todo([
   ['Open it', `<p>${openGuide(site, 'Spin gears')} Press ${ui('Foundry')} on the left, scroll down there, and press ${ui('Gear linkage')}.</p>`],
   ['Set it up, then look', `${picture(LESSON_PICTURES.idler, [
     `${ui('M')} is on the <b>drive gear</b>. The other big gear is the <b>output gear</b>.`,
-    'Here the two links meet. The orange dashed line is what this point draws.',
+    'Here the two links meet. The orange line is what this point draws.',
     `${ui('+ idler')} puts a gear into the row. ${ui('− idler')} takes one out.`,
-  ], `<p>At the bottom, press ${ui('2D')}, then ${ui('Show')}. Turn ${ui('Your path')} off. Then press ${ui('Fit')}.</p>
+  ], `<p>At the bottom, press ${ui('2D')}. Press ${ui('Show')}, turn ${ui('Your path')} off, and press ${ui('Show')} again.</p>
 <p>Press the play button. Copy the line of point 2 onto the squares. One square is one on the screen.</p>`)}
 <div class="figures">${['Start', 'Our change'].map(name => `<p class="row"><b>${name}</b>${squares(6, 3)}</p>`).join('')}
 <p>Then fill in the first row of the table in step 5.</p></div>`],

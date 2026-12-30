@@ -79,7 +79,7 @@ const middle = async (...things: Locator[]): Promise<Place> => {
 };
 // Without green, purple gears and blue links come out light, and the orange lines that they draw come out dark.
 const GRAY = '.3 0 .7';
-// Foundry beside its sizes, gray for paper. Each number stands beside what it names, with a line to it.
+// Foundry's canvas with its bar, and its sizes beside it, gray for paper. Each number stands beside what it names, with a line to it.
 const shootFoundry = async (page: Page, image: LandingImage, numbers: ReadonlyArray<{ of: Place; dx: number; dy: number }>) => {
   await page.evaluate(marks => {
     // The line stops beside the thing and does not cover it.
@@ -92,7 +92,7 @@ const shootFoundry = async (page: Page, image: LandingImage, numbers: ReadonlyAr
       ${marks.map(({ of: { x, y }, dx, dy }, index) => `<g transform="translate(${x + dx} ${y + dy})"><circle r="30" stroke="white" stroke-width="4"/>
       <text y="13" fill="white" text-anchor="middle" style="font:800 38px var(--ms-font-sans)">${index + 1}</text></g>`).join('')}</svg>`);
   }, numbers);
-  await shoot(page, image, { x: VIEWPORT.width - image.width, y: HEADER + 8, width: image.width, height: image.height },
+  await shoot(page, image, { x: VIEWPORT.width - image.width, y: HEADER, width: image.width, height: image.height },
     ['-color-matrix', `${GRAY} ${GRAY} ${GRAY}`, '-colorspace', 'Gray', '-sigmoidal-contrast', '3x50%']);
 };
 
@@ -117,7 +117,7 @@ try {
       page, editor,
       press: async (...names: string[]) => { for (const name of names) await page.getByTestId(name).click(); },
       handle: (joint: string) => page.getByTestId(`foundry-param-handle-${joint}`),
-      dot: page.getByTestId('foundry-playhead'), sizes: editor.locator('label').first(), slider: page.getByLabel('Workspace scrubber'),
+      dot: page.getByTestId('foundry-playhead'), sizes: editor.locator('label').first(), slider: page.getByRole('slider', { name: 'Motion', exact: true }),
     };
   };
   const gears = await foundry('gears');
@@ -142,8 +142,7 @@ try {
   const idler = await foundry('idler');
   await idler.page.getByTestId('stage-left-pane').getByText('Gear linkage').click();
   await idler.page.waitForTimeout(1500);
-  await idler.press('view-2d', 'view-show', 'show-yourPath', 'view-fit');
-  await idler.page.keyboard.press('Escape');
+  await idler.press('view-2d', 'view-show', 'show-yourPath', 'view-show');
   await idler.page.waitForTimeout(1500);
   const less = await middle(idler.editor.getByRole('button', { name: 'Remove idler gear' }));
   await shootFoundry(idler.page, LESSON_PICTURES.idler, [

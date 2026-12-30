@@ -118,7 +118,7 @@ const middle = async (thing: Locator): Promise<Place> => {
 };
 /** Looks at some things while the slider at the bottom goes from the left to the right in so many steps. */
 const across = async (page: Page, things: readonly Locator[], steps: number) => {
-  const slider = page.getByLabel('Workspace scrubber');
+  const slider = page.getByRole('slider', { name: 'Motion', exact: true });
   const end = Number(await slider.getAttribute('max'));
   const seen: Place[][] = [];
   for (let step = 0; step < steps; step++) {
@@ -180,7 +180,7 @@ testWithoutCards('"Does a bigger gear make it faster?" goes as its pages say', a
   // Stuck?
   await press('Reset', button('Reset'));
   await expect(size(page, 'Drive gear')).toHaveValue(/./);
-  await expect(sizes(page).locator('select')).toHaveCount(2);
+  await expect(sizes(page).locator('label', { hasText: / gear/ })).toHaveCount(2);
   await expect(size(page, 'Drive gear').locator('option:checked')).toHaveText('8 teeth');
   await expect(size(page, 'Output gear').locator('option:checked')).toHaveText('24 teeth');
   // Another size?
@@ -261,15 +261,14 @@ testWithoutCards('"One more gear, another motion" goes as its pages say', async 
   await press('Gear linkage', page.getByTestId('stage-left-pane').getByRole('button').filter({ hasText: 'Gear linkage' }));
   await see('M', page.getByTestId('foundry-param-handle-group-M'));
   const canvas = page.getByTestId('foundry-canvas-pane');
-  const setUp = async () => {
-    await press('2D', button('2D'));
-    await press('Show', page.getByTestId('view-show'));
-    await press('Your path', button('Your path'));
-    await press('Fit', button('Fit'));
-    await expect(canvas).toHaveAttribute('data-user-path-preview', 'hidden');
-    await expect(canvas).toHaveAttribute('data-mechanism-path-preview', 'shown');
-  };
-  await setUp();
+  await press('2D', button('2D'));
+  await press('Show', page.getByTestId('view-show'));
+  await press('Your path', button('Your path'));
+  // The list covers a gear until it is closed.
+  await page.getByTestId('view-show').click();
+  await expect(button('Your path')).toBeHidden();
+  await expect(canvas).toHaveAttribute('data-user-path-preview', 'hidden');
+  await expect(canvas).toHaveAttribute('data-mechanism-path-preview', 'shown');
   await playBelow(page);
   await pauseBelow(page);
   const gears = () => sizes(page).locator('label', { hasText: / gear/ }).count();
@@ -277,7 +276,7 @@ testWithoutCards('"One more gear, another motion" goes as its pages say', async 
   const remove = sizes(page).getByRole('button', { name: 'Remove idler gear' });
   /** How high the point goes for its way from side to side: 1 for a circle. */
   const shape = async () => {
-    await button('Fit').click();
+    await press('Fit', button('Fit'));
     await page.waitForTimeout(400);
     const places = (await across(page, [page.getByTestId('foundry-playhead')], 20)).map(([place]) => place);
     const far = (values: number[]) => Math.max(...values) - Math.min(...values);
