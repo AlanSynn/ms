@@ -1,6 +1,7 @@
 import type { Point } from '../types';
 import type { BuildPlanV1 } from './buildPlanTypes';
-import { kitLayoutForPlan, withKitLayoutLabels, type KitLayoutLabelV1, type KitLayoutV1, type LabelledKitLayoutV1 } from './kitLayout';
+import { assemblyGuidePages } from './fabricationAssemblyGuide';
+import { boardGrid, kitLayoutForPlan, withKitLayoutLabels, type KitLayoutLabelV1, type KitLayoutV1, type LabelledKitLayoutV1 } from './kitLayout';
 import { KIT_GEAR_LABEL_MM, kitGearSheetPlacements, type KitGearPlacementV1 } from './kitPrintedGears';
 import {
     KIT_SHEET_CHECK_BAR_MM,
@@ -17,13 +18,13 @@ import {
     circlePath,
     hexRgb,
     makePdfDocument,
-    makeSimplePdfPageContents,
     num,
-    pdfText
+    pdfTextAt as text,
+    pdfTextCentred
 } from './simplePdf';
 
 /**
- * The kit sheet of a kit build: the parts to gather, what to print, the steps,
+ * The kit sheet of a kit build: what to print, the steps with their pictures,
  * then the layout sheet at actual size, tiled over Letter pages, then any
  * printed gears at actual size, with a 50 mm check bar on each of those pages.
  * Layout millimetres are y down like the screen; PDF points are y up, so every
@@ -31,6 +32,7 @@ import {
  */
 
 const K = PDF_POINTS_PER_MM;
+const LABEL_MM = KIT_SHEET_LABEL_SIZE / K;
 const PAGE_HEIGHT = LETTER_PDF_PAGE.height;
 const MARGIN_MM = KIT_SHEET_MARGIN_MM;
 const HEADER_MM = KIT_SHEET_HEADER_MM;
@@ -73,39 +75,28 @@ export const kitSheetGearPlacements = (plan: BuildPlanV1) => plan.kitBuild
     : [];
 const pageCount = (placements: readonly KitGearPlacementV1[]) => Math.max(0, ...placements.map(placement => placement.page));
 
-/**
- * The first pages: the kit parts, what to print, and the steps; a section with nothing in it is left out.
- * How to print at actual size is said once, beside the check bar on each page drawn at actual size.
- */
-export const kitSheetLines = (plan: BuildPlanV1, tileCount: number): string[] => {
+/** What to print, on one line under the title. How to print at actual size is said once, beside the check bar on each page drawn at actual size. */
+export const kitSheetPrintLine = (plan: BuildPlanV1, tileCount: number): string | undefined => {
     const build = plan.kitBuild;
-    if (!build) return [];
+    if (!build) return undefined;
     const pieces = plan.character.parts.length + (plan.objects?.parts.length ?? 0);
     const pages = (count: number) => (count === 1 ? '1 page' : `${count} pages`);
     const gearPages = pageCount(kitSheetGearPlacements(plan));
     const print = [
-        ...(pieces ? [`  ${pieces} cut ${pieces === 1 ? 'piece' : 'pieces'} at ${Math.round(build.scale * 100)}%`] : []),
-        ...build.printed.map(part => `  ${part.quantity} x ${part.name}`),
-        ...(tileCount ? [`  Layout sheet: ${pages(tileCount)}`] : []),
-        ...(gearPages ? [`  Gear sheet: ${pages(gearPages)}`] : [])
+        ...(pieces ? [`${pieces} cut ${pieces === 1 ? 'piece' : 'pieces'} at ${Math.round(build.scale * 100)}%`] : []),
+        ...build.printed.map(part => `${part.quantity} x ${part.name}`),
+        ...(tileCount ? [`Layout sheet: ${pages(tileCount)}`] : []),
+        ...(gearPages ? [`Gear sheet: ${pages(gearPages)}`] : [])
     ];
-    const sections = [
-        build.parts.length ? [`${build.kit.name} parts`, ...build.parts.map(part => `  ${part.quantity} x ${part.name}`)] : [],
-        print.length ? ['Print', ...print] : [],
-        build.steps.length ? ['Steps', ...build.steps.map(step => `  ${step.order}. ${step.label}: ${step.instruction}`)] : []
-    ].filter(section => section.length);
-    return sections.flatMap((section, index) => (index ? ['', ...section] : section));
+    return print.length ? `Print: ${print.join(' / ')}` : undefined;
 };
 
 const INK = hexRgb(HINGE_COLORS.ring);
 const HINGE = hexRgb(HINGE_COLORS.core);
 const PATH = hexRgb(PATH_COLORS.core);
 const BEAM = hexRgb(KIT_BEAM_COLOR);
-/** Helvetica text at a page point, in ASCII. Shared with the kit test sheet. */
-export const kitSheetText = (x: number, y: number, size: number, value: unknown) =>
-    `BT /F1 ${size} Tf ${num(x)} ${num(y)} Td (${pdfText(value)}) Tj ET`;
-export const kitSheetCentredText = (point: Point, size: number, value: string) => kitSheetText(point.x - kitTextWidth(value, size) / 2, point.y - size * 0.35, size, value);
-const text = kitSheetText;
+/** Text with its middle at a page point. Shared with the kit test sheet. */
+export const kitSheetCentredText = (point: Point, size: number, value: string) => text(point.x - kitTextWidth(value, size) / 2, point.y - size * 0.35, size, value);
 const centredText = kitSheetCentredText;
 
 const beamCommands = (layout: KitLayoutV1, at: (point: Point) => Point) => {
@@ -154,6 +145,28 @@ const markCommands = (layout: KitLayoutV1, at: (point: Point) => Point) => [
     })
 ];
 
+/** The board of a kit that has one: the holes that the sheet shows, and their names along all four of its edges. */
+type SheetBoard = { holes: Point[]; names: KitLayoutLabelV1[] };
+const boardOnSheet = (layout: KitLayoutV1, cells: number): SheetBoard => {
+    const { xMm, yMm, widthMm, heightMm } = layout.frame;
+    const [right, bottom] = [xMm + widthMm - LABEL_MM, yMm + heightMm - LABEL_MM];
+    const grid = boardGrid(layout, cells, LABEL_MM);
+    const cols = grid.cols.filter(({ x }) => x <= right - LABEL_MM);
+    const rows = grid.rows.filter(({ y }) => y <= bottom - LABEL_MM);
+    return {
+        holes: grid.holes.filter(({ x, y }) => x <= right - LABEL_MM && y <= bottom - LABEL_MM),
+        names: [...cols, ...cols.map(col => ({ ...col, y: bottom })), ...rows, ...rows.map(row => ({ ...row, x: right }))]
+            .map(({ label, x, y }) => ({ id: `board-${label}`, text: label, xMm: x, yMm: y }))
+    };
+};
+/** Pale, as on the board sheet of the Build PDF: they say where the sheet belongs, and nothing is cut along them. */
+const boardCommands = ({ holes, names }: SheetBoard, holeMm: number, at: (point: Point) => Point) => [
+    '0.58 0.63 0.70 RG 1 1 1 rg 0.35 w',
+    ...holes.map(at).map(({ x, y }) => `${circlePath(x, y, holeMm / 2 * K)} B`),
+    `${hexRgb('#475569')} rg`,
+    ...names.map(({ text: name, xMm, yMm }) => pdfTextCentred(at({ x: xMm, y: yMm }), KIT_SHEET_LABEL_SIZE, name))
+];
+
 /** Nobody can read a label in two halves: one that lies on a cut line moves to the page that has most of it, a millimetre from the cut. */
 const offCutLines = (labels: readonly KitLayoutLabelV1[], tiles: readonly KitSheetTileV1[]) => labels.map(label => {
     const beside = (at: number, halfMm: number, cuts: number[]) => {
@@ -192,7 +205,7 @@ export const kitSheetCheckBar = () => {
     ];
 };
 
-const tilePage = (layout: LabelledKitLayoutV1, tile: KitSheetTileV1, title: string) => {
+const tilePage = (layout: LabelledKitLayoutV1, board: SheetBoard | undefined, tile: KitSheetTileV1, title: string) => {
     const at = (point: Point) => kitSheetPagePoint(tile, point);
     const corner = at({ x: tile.xMm, y: tile.yMm });
     const width = tile.widthMm * K;
@@ -205,6 +218,7 @@ const tilePage = (layout: LabelledKitLayoutV1, tile: KitSheetTileV1, title: stri
             : 'Yellow marks take pins.'),
         'q',
         `${num(corner.x)} ${num(corner.y - height)} ${num(width)} ${num(height)} re W n`,
+        ...(board ? boardCommands(board, layout.holeDiameterMm, at) : []),
         ...beamCommands(layout, at),
         ...markCommands(layout, at),
         ...labelCommands(layout.labels, at),
@@ -250,20 +264,22 @@ const gearPage = (placements: readonly KitGearPlacementV1[], page: number, pages
     ].join('\n');
 };
 
-/** The kit sheet PDF, or nothing when the plan has no buildable kit build. Without a layout it is the summary alone. */
+/** The kit sheet PDF, or nothing when the plan has no buildable kit build. Without a layout it is what to gather and print. */
 export const makeKitSheetPdf = (plan: BuildPlanV1): string | undefined => {
     if (!plan.kitBuild || plan.kitBuild.blockers.length) return undefined;
     const marks = kitLayoutForPlan(plan);
-    const placed = marks && withKitLayoutLabels(marks, KIT_SHEET_LABEL_SIZE / K);
+    const board = marks && plan.kitBuild.ground?.kind === 'board' ? boardOnSheet(marks, plan.profile.boardCells) : undefined;
+    const placed = marks && withKitLayoutLabels(marks, LABEL_MM, [...board?.holes ?? [], ...(board?.names ?? []).map(({ xMm, yMm }) => ({ x: xMm, y: yMm }))]
+        .map(mark => ({ line: [mark], radius: marks.holeDiameterMm / 2 })));
     const title = `${plan.projectName} / ${plan.kitBuild.kit.name}`;
     const tiles = placed ? kitSheetTiles(placed) : [];
     const layout = placed && { ...placed, labels: offCutLines(placed.labels, tiles) };
     const gears = kitSheetGearPlacements(plan);
     const gearPages = pageCount(gears);
-    const summary = makeSimplePdfPageContents(title, kitSheetLines(plan, tiles.length));
+    const print = kitSheetPrintLine(plan, tiles.length);
     return makePdfDocument([
-        ...summary,
-        ...(layout ? tiles.map(tile => tilePage(layout, tile, title)) : []),
+        ...assemblyGuidePages(plan, title, print ? [print] : []),
+        ...(layout ? tiles.map(tile => tilePage(layout, board && { ...board, names: offCutLines(board.names, tiles) }, tile, title)) : []),
         ...Array.from({ length: gearPages }, (_, index) => gearPage(gears.filter(gear => gear.page === index + 1), index + 1, gearPages, title))
     ], LETTER_PDF_PAGE, { title: `${title} kit sheet` });
 };

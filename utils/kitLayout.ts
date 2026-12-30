@@ -111,6 +111,26 @@ export const kitLayoutForPlan = (plan: BuildPlanV1): KitLayoutV1 | undefined => 
     };
 };
 
+/**
+ * The design board's holes at the kit's spacing, named the way the steps name them: a column
+ * letter and a row number (utils/coordinates.ts). Only holes inside the sheet are drawn, and the
+ * label bands along the top and left edges stay clear of holes.
+ */
+export const boardGrid = (layout: KitLayoutV1, cells: number, text: number) => {
+    const centre = (cells - 1) / 2;
+    const { xMm, yMm, widthMm, heightMm } = layout.frame;
+    const band = text * 2;
+    const indices = Array.from({ length: Math.max(0, cells) }, (_, index) => index);
+    const cols = indices
+        .map(col => ({ label: String.fromCharCode(65 + col), x: (col - centre) * layout.pitchMm, y: yMm + text }))
+        .filter(({ x }) => x >= xMm + band && x <= xMm + widthMm - text / 2);
+    const rows = indices
+        .map(row => ({ label: String(row + 1), x: xMm + text, y: (row - centre) * layout.pitchMm }))
+        .filter(({ y }) => y >= yMm + band && y <= yMm + heightMm - text / 2);
+    const holes = cols.flatMap(col => rows.map(row => ({ label: `${col.label}${row.label}`, x: col.x, y: row.y })));
+    return { cols, rows, holes };
+};
+
 export type KitLayoutLabelV1 = { id: string; text: string; xMm: number; yMm: number };
 export type LabelledKitLayoutV1 = KitLayoutV1 & { labels: KitLayoutLabelV1[] };
 

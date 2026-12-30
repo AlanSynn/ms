@@ -53,7 +53,7 @@ export type AssemblySceneFrame = {
 const unique = (values: string[]) => [...new Set(values.filter(Boolean))];
 
 const boardModeForMechanismStep = (step: AssemblyPlaybackStep, activeBoardCoords: string[]): AssemblyBoardMode => {
-    if (['mount-to-board', 'connect-character', 'test-motion'].includes(step.phase)) return 'active';
+    if (['connect-character', 'test-motion'].includes(step.phase)) return 'active';
     if (activeBoardCoords.length) return 'reference';
     return 'hidden';
 };

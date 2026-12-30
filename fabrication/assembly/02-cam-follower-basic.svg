@@ -54,14 +54,14 @@
   <rect x="19" y="184" width="103" height="9" class="layout-box" style="fill:none;stroke:none" data-layout-box="5,stack,19,184,103,9" data-step="5" data-zone="stack"/>
   <rect x="19" y="194" width="103" height="8" class="layout-box" style="fill:none;stroke:none" data-layout-box="5,check,19,194,103,8" data-step="5" data-zone="check"/>
   <g id="layer-board-grid">
-  <circle cx="106" cy="64" r="1.15" class="drill board-hole active-board-hole" data-step="1" data-board-coord="J7"/>
-  <circle cx="238" cy="64" r="1.15" class="drill board-hole active-board-hole" data-step="2" data-board-coord="J7"/>
-  <circle cx="106" cy="122" r="1.15" class="drill board-hole active-board-hole" data-step="3" data-board-coord="J11"/>
-  <circle cx="111" cy="122" r="1.15" class="drill board-hole active-board-hole" data-step="3" data-board-coord="J9"/>
-  <circle cx="238" cy="122" r="1.15" class="drill board-hole active-board-hole" data-step="4" data-board-coord="J7"/>
-  <circle cx="243" cy="122" r="1.15" class="drill board-hole reference-coordinate" data-step="4" data-board-coord="J9"/>
-  <circle cx="106" cy="180" r="1.15" class="drill board-hole active-board-hole" data-step="5" data-board-coord="J7"/>
-  <circle cx="111" cy="180" r="1.15" class="drill board-hole reference-coordinate" data-step="5" data-board-coord="J9"/>
+  <circle cx="106" cy="64" r="1.15" class="drill board-hole active-board-hole" data-step="1" data-board-coord="G10"/>
+  <circle cx="238" cy="64" r="1.15" class="drill board-hole active-board-hole" data-step="2" data-board-coord="G10"/>
+  <circle cx="106" cy="122" r="1.15" class="drill board-hole active-board-hole" data-step="3" data-board-coord="K10"/>
+  <circle cx="111" cy="122" r="1.15" class="drill board-hole active-board-hole" data-step="3" data-board-coord="I10"/>
+  <circle cx="238" cy="122" r="1.15" class="drill board-hole active-board-hole" data-step="4" data-board-coord="G10"/>
+  <circle cx="243" cy="122" r="1.15" class="drill board-hole reference-coordinate" data-step="4" data-board-coord="I10"/>
+  <circle cx="106" cy="180" r="1.15" class="drill board-hole active-board-hole" data-step="5" data-board-coord="G10"/>
+  <circle cx="111" cy="180" r="1.15" class="drill board-hole reference-coordinate" data-step="5" data-board-coord="I10"/>
   </g>
   <g id="layer-previous-step-ghost">
   </g>
@@ -84,14 +84,14 @@
   <text x="57" y="179" class="tiny" text-anchor="middle">Gravity follo…</text>
   </g>
   <g id="layer-new-part-highlight">
-  <circle cx="106" cy="64" r="1.8" class="score new-part-highlight" data-step="1" data-board-coord="J7" data-app-mechanism="cam_follower"/>
-  <circle cx="238" cy="64" r="1.8" class="score new-part-highlight" data-step="2" data-board-coord="J7" data-app-mechanism="cam_follower"/>
-  <circle cx="106" cy="122" r="1.8" class="score new-part-highlight" data-step="3" data-board-coord="J11" data-app-mechanism="cam_follower"/>
-  <circle cx="111" cy="122" r="1.8" class="score new-part-highlight" data-step="3" data-board-coord="J9" data-app-mechanism="cam_follower"/>
-  <circle cx="238" cy="122" r="1.8" class="score new-part-highlight" data-step="4" data-board-coord="J7" data-app-mechanism="cam_follower"/>
-  <circle cx="243" cy="122" r="1.8" class="score reference-marker" data-step="4" data-reference-coord="J9" data-app-mechanism="cam_follower"/>
-  <circle cx="106" cy="180" r="1.8" class="score new-part-highlight" data-step="5" data-board-coord="J7" data-app-mechanism="cam_follower"/>
-  <circle cx="111" cy="180" r="1.8" class="score reference-marker" data-step="5" data-reference-coord="J9" data-app-mechanism="cam_follower"/>
+  <circle cx="106" cy="64" r="1.8" class="score new-part-highlight" data-step="1" data-board-coord="G10" data-app-mechanism="cam_follower"/>
+  <circle cx="238" cy="64" r="1.8" class="score new-part-highlight" data-step="2" data-board-coord="G10" data-app-mechanism="cam_follower"/>
+  <circle cx="106" cy="122" r="1.8" class="score new-part-highlight" data-step="3" data-board-coord="K10" data-app-mechanism="cam_follower"/>
+  <circle cx="111" cy="122" r="1.8" class="score new-part-highlight" data-step="3" data-board-coord="I10" data-app-mechanism="cam_follower"/>
+  <circle cx="238" cy="122" r="1.8" class="score new-part-highlight" data-step="4" data-board-coord="G10" data-app-mechanism="cam_follower"/>
+  <circle cx="243" cy="122" r="1.8" class="score reference-marker" data-step="4" data-reference-coord="I10" data-app-mechanism="cam_follower"/>
+  <circle cx="106" cy="180" r="1.8" class="score new-part-highlight" data-step="5" data-board-coord="G10" data-app-mechanism="cam_follower"/>
+  <circle cx="111" cy="180" r="1.8" class="score reference-marker" data-step="5" data-reference-coord="I10" data-app-mechanism="cam_follower"/>
   </g>
   <g id="layer-fasteners">
   </g>
@@ -112,21 +112,21 @@
   <text x="30" y="165.6" class="part-card-label" text-anchor="start">Test cam contact</text>
   </g>
   <g id="layer-labels">
-  <text x="72" y="57" class="tiny" text-anchor="start">Board holes: J7</text>
-  <text x="204" y="57" class="tiny" text-anchor="start">Board holes: J7</text>
-  <text x="72" y="115" class="tiny" text-anchor="start">Board holes: J11, J9</text>
-  <text x="204" y="115" class="tiny" text-anchor="start">Board/ref: J9, J7</text>
-  <text x="72" y="173" class="tiny" text-anchor="start">Board/ref: J7, J9</text>
+  <text x="72" y="57" class="tiny" text-anchor="start">Board holes: G10</text>
+  <text x="204" y="57" class="tiny" text-anchor="start">Board holes: G10</text>
+  <text x="72" y="115" class="tiny" text-anchor="start">Board holes: K10, I10</text>
+  <text x="204" y="115" class="tiny" text-anchor="start">Board/ref: I10, G10</text>
+  <text x="72" y="173" class="tiny" text-anchor="start">Board/ref: G10, I10</text>
   </g>
   <g id="layer-stack-diagram">
   <rect x="21" y="69" width="9" height="4.6" class="score stack-layer" data-step="1" data-stack-layer="1" data-stack-role="board" data-part-key=""/>
-  <text x="33" y="73" class="tiny" text-anchor="start">15x15 pegboard hole J7</text>
+  <text x="33" y="73" class="tiny" text-anchor="start">15x15 pegboard hole G10</text>
   <rect x="153" y="69" width="9" height="4.6" class="score stack-layer" data-step="2" data-stack-layer="1" data-stack-role="board" data-part-key=""/>
-  <text x="165" y="73" class="tiny" text-anchor="start">15x15 pegboard hole J7</text>
+  <text x="165" y="73" class="tiny" text-anchor="start">15x15 pegboard hole G10</text>
   <rect x="21" y="127" width="9" height="4.6" class="score stack-layer" data-step="3" data-stack-layer="1" data-stack-role="board" data-part-key=""/>
-  <text x="33" y="131" class="tiny" text-anchor="start">15x15 pegboard holes J1…</text>
+  <text x="33" y="131" class="tiny" text-anchor="start">15x15 pegboard holes K1…</text>
   <rect x="153" y="127" width="9" height="4.6" class="score stack-layer" data-step="4" data-stack-layer="1" data-stack-role="guide" data-part-key="cam_modules:u-channel-guide-cartridge"/>
-  <text x="165" y="131" class="tiny" text-anchor="start">Guide channel J9</text>
+  <text x="165" y="131" class="tiny" text-anchor="start">Guide channel I10</text>
   <rect x="21" y="185" width="9" height="4.6" class="score stack-layer" data-step="5" data-stack-layer="1" data-stack-role="cam" data-part-key="cam_modules:swappable-cam-disk"/>
   <text x="33" y="189" class="tiny" text-anchor="start">Swappable cam disk</text>
   </g>

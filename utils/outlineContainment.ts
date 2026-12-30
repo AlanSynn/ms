@@ -5,7 +5,7 @@ export const SAME_POINT = 1e-6;
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
-export const pointInsideOutline = (point: Point, outline: Point[], tolerance = 1e-6) => {
+export const pointInsideOutline = (point: Point, outline: readonly Point[], tolerance = 1e-6) => {
     if (outline.length < 3) return false;
     const nearSegment = (a: Point, b: Point) => {
         const dx = b.x - a.x;

@@ -1,31 +1,22 @@
 import type { FabricationRecipe, PhysicalKitSettings } from '../types';
-import { fabricationBoardCoordinateCallout } from './fabricationContract';
-import { isBoardFixedCoordRole } from './mechanismReference';
+import { listWords } from './kitBuildSteps';
 import type { StandStepV1 } from './buildPlanCharacter';
 import type { BuildPlanLaneV1, BuildPlanPartV1, BuildPlanStackItemV1, BuildPlanStepV1 } from './buildPlanTypes';
 
 export const buildPlanLaneForExportMode = (mode: PhysicalKitSettings['exportMode']): BuildPlanLaneV1 =>
     mode === 'custom-parts' ? 'custom' : 'kit';
 
-const uniqueRecipeCoords = (recipe: FabricationRecipe, role = 'board') => [...new Set(
-    recipe.assemblySteps.flatMap(step =>
-        (step.coords ?? [step.boardCoordinate]).filter((_, index) => {
-            const coordRole = step.coordRoles?.[index] ?? step.role;
-            return role === 'board' ? isBoardFixedCoordRole(coordRole) : coordRole === role;
-        })
-    )
-)];
-
 export const buildMechanismBuildStepsV1 = (
     recipe: FabricationRecipe,
     lane: BuildPlanLaneV1,
     mechanismRef: string,
     parts: BuildPlanPartV1[],
+    /** What somebody turns to move the mechanism. */
+    drive: string,
     /** Only for the last mechanism: what stands in front of them all. */
     stand?: StandStepV1
 ): BuildPlanStepV1[] => {
     const sectionId = mechanismRef;
-    const boardCoords = uniqueRecipeCoords(recipe);
     /** The line of the list that each part is on. */
     const partRefs = new Map(recipe.requiredParts.flatMap(({ partIds = [] }, index) => partIds.map(id => [id, parts[index].ref] as const)));
     const stepId = (index: number, action: string) =>
@@ -54,6 +45,7 @@ export const buildMechanismBuildStepsV1 = (
             coords: [...(step.coords ?? [step.boardCoordinate])],
             coordRoles: [...(step.coordRoles ?? [step.role])],
             joint: step.joint,
+            ends: step.ends,
             zMm: step.zMm,
             instruction: step.instruction,
             check: step.check,
@@ -83,34 +75,8 @@ export const buildMechanismBuildStepsV1 = (
         partRefs: parts.map(part => part.ref),
         pinIds: []
     };
-    const mountIndex = recipeSteps.length + 2;
-    const mount: BuildPlanStepV1 = {
-        id: stepId(mountIndex, 'mount'),
-        order: mountIndex,
-        index: mountIndex,
-        sectionId,
-        scope: 'mechanism',
-        mechanismId: recipe.mechanismId,
-        mechanismRef,
-        label: lane === 'kit' ? 'Mount module to board' : 'Mount custom module',
-        phase: 'mount-to-board',
-        motion: 'mount_travel_xy',
-        action: 'mount',
-        coords: boardCoords.length ? boardCoords : [recipe.boardCoordinate],
-        coordRoles: boardCoords.length
-            ? boardCoords.map(() => lane === 'kit' ? 'board' : 'custom-base')
-            : [lane === 'kit' ? 'board' : 'custom-base'],
-        zMm: 0,
-        instruction: lane === 'kit'
-            ? `Mount at ${fabricationBoardCoordinateCallout(recipe.boardCoordinate, recipe.board)}.`
-            : 'Place module.',
-        check: lane === 'kit' ? 'Module seated.' : 'Holes line up.',
-        stack: [],
-        partRefs: parts.map(part => part.ref),
-        pinIds: []
-    };
-    const connectIndex = mountIndex + 1;
-    const connect: BuildPlanStepV1 = {
+    const connectIndex = recipeSteps.length + 2;
+    const connect: BuildPlanStepV1[] = !stand ? [] : [{
         id: stepId(connectIndex, 'connect'),
         order: connectIndex,
         index: connectIndex,
@@ -122,16 +88,17 @@ export const buildMechanismBuildStepsV1 = (
         phase: 'connect-character',
         motion: 'connect_travel_xy',
         action: 'connect',
-        coords: stand?.coords ?? [recipe.boardCoordinate],
-        coordRoles: stand?.coords.map(() => 'board') ?? ['output'],
+        coords: stand.coords,
+        coordRoles: stand.coords.map(() => 'board'),
         zMm: 0,
-        instruction: stand?.instruction ?? 'Connect output.',
-        check: stand?.check ?? (recipe.targetPathId ? 'Path follows.' : 'Output moves.'),
-        stack: (stand?.stack ?? []).map(item => ({ ...item, ref: `${stepId(connectIndex, 'connect')}:stack:${item.order}` })),
-        partRefs: stand?.partRefs ?? [],
-        pinIds: stand?.pinIds ?? []
-    };
-    const testIndex = connectIndex + 1;
+        instruction: stand.instruction,
+        check: stand.check,
+        stack: stand.stack.map(item => ({ ...item, ref: `${stepId(connectIndex, 'connect')}:stack:${item.order}` })),
+        partRefs: stand.partRefs,
+        pinIds: stand.pinIds
+    }];
+    const moved = recipe.outputBindings.flatMap(({ targetName }) => targetName ?? []);
+    const testIndex = connectIndex + connect.length;
     const test: BuildPlanStepV1 = {
         id: stepId(testIndex, 'test'),
         order: testIndex,
@@ -147,12 +114,12 @@ export const buildMechanismBuildStepsV1 = (
         coords: [recipe.boardCoordinate],
         coordRoles: ['motion'],
         zMm: 0,
-        instruction: 'Scrub once.',
+        instruction: `Turn ${drive} slowly.${moved.length ? ` ${listWords(moved)} should move as shown.` : ''}`,
         check: recipe.warnings[0] ?? 'Motion OK.',
         stack: [],
         partRefs: [],
         pinIds: []
     };
-    return [first, ...recipeSteps, mount, connect, test];
+    return [first, ...recipeSteps, ...connect, test];
 };
 

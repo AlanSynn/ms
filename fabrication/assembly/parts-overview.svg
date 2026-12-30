@@ -72,14 +72,14 @@
   <circle cx="193" cy="80.5" r="3.2" class="score part-token" data-part-key="linkages:linkage-4-cell" data-part-index="12"/>
   <text x="200" y="80" class="part-card-label" text-anchor="start">L4</text>
   <text x="200" y="84" class="tiny" text-anchor="start">linkages:linkage-4-cell</text>
-  <rect x="12" y="90" width="80" height="11" class="score part-card" style="fill:#f59e0b;fill-opacity:0.2;stroke:#f59e0b;stroke-width:0.6" data-part-key="ring_gears:ring-g8-g24" data-part-index="13"/>
-  <circle cx="19" cy="95.5" r="3.2" class="score part-token" data-part-key="ring_gears:ring-g8-g24" data-part-index="13"/>
-  <text x="26" y="95" class="part-card-label" text-anchor="start">G8/G24 Ring</text>
-  <text x="26" y="99" class="tiny" text-anchor="start">ring_gears:ring-g8-g24</text>
-  <rect x="99" y="90" width="80" height="11" class="score part-card" style="fill:#fbbf24;fill-opacity:0.2;stroke:#fbbf24;stroke-width:0.6" data-part-key="gears:g8" data-part-index="14"/>
-  <circle cx="106" cy="95.5" r="3.2" class="score part-token" data-part-key="gears:g8" data-part-index="14"/>
-  <text x="113" y="95" class="part-card-label" text-anchor="start">G8</text>
-  <text x="113" y="99" class="tiny" text-anchor="start">gears:g8</text>
+  <rect x="12" y="90" width="80" height="11" class="score part-card" style="fill:#fbbf24;fill-opacity:0.2;stroke:#fbbf24;stroke-width:0.6" data-part-key="gears:g8" data-part-index="13"/>
+  <circle cx="19" cy="95.5" r="3.2" class="score part-token" data-part-key="gears:g8" data-part-index="13"/>
+  <text x="26" y="95" class="part-card-label" text-anchor="start">G8</text>
+  <text x="26" y="99" class="tiny" text-anchor="start">gears:g8</text>
+  <rect x="99" y="90" width="80" height="11" class="score part-card" style="fill:#f59e0b;fill-opacity:0.2;stroke:#f59e0b;stroke-width:0.6" data-part-key="ring_gears:ring-g8-g24" data-part-index="14"/>
+  <circle cx="106" cy="95.5" r="3.2" class="score part-token" data-part-key="ring_gears:ring-g8-g24" data-part-index="14"/>
+  <text x="113" y="95" class="part-card-label" text-anchor="start">G8/G24 Ring</text>
+  <text x="113" y="99" class="tiny" text-anchor="start">ring_gears:ring-g8-g24</text>
   <rect x="186" y="90" width="80" height="11" class="score part-card" style="fill:#60a5fa;fill-opacity:0.2;stroke:#60a5fa;stroke-width:0.6" data-part-key="linkages:linkage-6-cell" data-part-index="15"/>
   <circle cx="193" cy="95.5" r="3.2" class="score part-token" data-part-key="linkages:linkage-6-cell" data-part-index="15"/>
   <text x="200" y="95" class="part-card-label" text-anchor="start">L6</text>

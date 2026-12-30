@@ -4,7 +4,7 @@ import { fabricationGearOutputHole, fabricationGearSpecForPitchRadius } from './
 import { gearTrainCenters, validStateFor } from './kinematics';
 import { isMechanismHole } from './mechanismPlaces';
 import { fabricationPitchMmForMechanism } from './mechanismReference';
-import { motionPathsInProjectOrder } from './motion';
+import { motionPathsInProjectOrder, motionPreviewForProject } from './motion';
 import { partsOnBoard } from './partsOnBoard';
 import { pathOwnerLabel } from './pathTargets';
 import type {
@@ -66,6 +66,12 @@ export const buildMechanismGeometryV1 = (
     });
     const parts = partsOnBoard(mechanism, kit, phase).filter(({ kind }) => kind !== 'pin' && kind !== 'spacer');
     return signed({ points, parts });
+};
+
+/** What a mechanism moves, where it holds it at the moment of its geometry. */
+export const heldByMechanism = (project: ProjectState, mechanism: MechanismConfig): BuildPlanMechanismV1['moves'] => {
+    const { parts, sceneObjects = {} } = motionPreviewForProject(project, [mechanism], validStateFor(mechanism).phase);
+    return Object.entries({ ...parts, ...sceneObjects }).map(([id, { transform }]) => ({ id, localToScene: { ...transform } }));
 };
 
 /**

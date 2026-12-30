@@ -49,11 +49,11 @@
   <rect x="151" y="126" width="103" height="9" class="layout-box" style="fill:none;stroke:none" data-layout-box="4,stack,151,126,103,9" data-step="4" data-zone="stack"/>
   <rect x="151" y="136" width="103" height="8" class="layout-box" style="fill:none;stroke:none" data-layout-box="4,check,151,136,103,8" data-step="4" data-zone="check"/>
   <g id="layer-board-grid">
-  <circle cx="106" cy="64" r="1.15" class="drill board-hole active-board-hole" data-step="1" data-board-coord="H6"/>
-  <circle cx="238" cy="64" r="1.15" class="drill board-hole active-board-hole" data-step="2" data-board-coord="H6"/>
-  <circle cx="106" cy="122" r="1.15" class="drill board-hole active-board-hole" data-step="3" data-board-coord="H9"/>
-  <circle cx="238" cy="122" r="1.15" class="drill board-hole active-board-hole" data-step="4" data-board-coord="H6"/>
-  <circle cx="243" cy="122" r="1.15" class="drill board-hole active-board-hole" data-step="4" data-board-coord="H9"/>
+  <circle cx="106" cy="64" r="1.15" class="drill board-hole active-board-hole" data-step="1" data-board-coord="F8"/>
+  <circle cx="238" cy="64" r="1.15" class="drill board-hole active-board-hole" data-step="2" data-board-coord="F8"/>
+  <circle cx="106" cy="122" r="1.15" class="drill board-hole active-board-hole" data-step="3" data-board-coord="I8"/>
+  <circle cx="238" cy="122" r="1.15" class="drill board-hole active-board-hole" data-step="4" data-board-coord="F8"/>
+  <circle cx="243" cy="122" r="1.15" class="drill board-hole active-board-hole" data-step="4" data-board-coord="I8"/>
   </g>
   <g id="layer-previous-step-ghost">
   </g>
@@ -72,11 +72,11 @@
   <text x="189" y="121" class="tiny" text-anchor="middle">G24</text>
   </g>
   <g id="layer-new-part-highlight">
-  <circle cx="106" cy="64" r="1.8" class="score new-part-highlight" data-step="1" data-board-coord="H6" data-app-mechanism="gear_train"/>
-  <circle cx="238" cy="64" r="1.8" class="score new-part-highlight" data-step="2" data-board-coord="H6" data-app-mechanism="gear_train"/>
-  <circle cx="106" cy="122" r="1.8" class="score new-part-highlight" data-step="3" data-board-coord="H9" data-app-mechanism="gear_train"/>
-  <circle cx="238" cy="122" r="1.8" class="score new-part-highlight" data-step="4" data-board-coord="H6" data-app-mechanism="gear_train"/>
-  <circle cx="243" cy="122" r="1.8" class="score new-part-highlight" data-step="4" data-board-coord="H9" data-app-mechanism="gear_train"/>
+  <circle cx="106" cy="64" r="1.8" class="score new-part-highlight" data-step="1" data-board-coord="F8" data-app-mechanism="gear_train"/>
+  <circle cx="238" cy="64" r="1.8" class="score new-part-highlight" data-step="2" data-board-coord="F8" data-app-mechanism="gear_train"/>
+  <circle cx="106" cy="122" r="1.8" class="score new-part-highlight" data-step="3" data-board-coord="I8" data-app-mechanism="gear_train"/>
+  <circle cx="238" cy="122" r="1.8" class="score new-part-highlight" data-step="4" data-board-coord="F8" data-app-mechanism="gear_train"/>
+  <circle cx="243" cy="122" r="1.8" class="score new-part-highlight" data-step="4" data-board-coord="I8" data-app-mechanism="gear_train"/>
   </g>
   <g id="layer-fasteners">
   <rect x="21" y="58" width="34" height="7.5" class="score part-card" style="fill:#f97316;fill-opacity:0.18;stroke:#f97316;stroke-width:0.5" data-step="1" data-part-key="hardware:paper-fastener" data-part-index="1"/>
@@ -88,7 +88,7 @@
   </g>
   <g id="layer-callouts">
   <text x="19" y="50" class="coord-label" text-anchor="start">1</text>
-  <text x="30" y="49.6" class="part-card-label" text-anchor="start">Start at H6</text>
+  <text x="30" y="49.6" class="part-card-label" text-anchor="start">Start at F8</text>
   <text x="151" y="50" class="coord-label" text-anchor="start">2</text>
   <text x="162" y="49.6" class="part-card-label" text-anchor="start">Add drive G3 gear</text>
   <text x="19" y="108" class="coord-label" text-anchor="start">3</text>
@@ -97,19 +97,19 @@
   <text x="162" y="107.6" class="part-card-label" text-anchor="start">Turn the handle hole</text>
   </g>
   <g id="layer-labels">
-  <text x="72" y="57" class="tiny" text-anchor="start">Board holes: H6</text>
-  <text x="204" y="57" class="tiny" text-anchor="start">Board holes: H6</text>
-  <text x="72" y="115" class="tiny" text-anchor="start">Board holes: H9</text>
-  <text x="204" y="115" class="tiny" text-anchor="start">Board holes: H6, H9</text>
+  <text x="72" y="57" class="tiny" text-anchor="start">Board holes: F8</text>
+  <text x="204" y="57" class="tiny" text-anchor="start">Board holes: F8</text>
+  <text x="72" y="115" class="tiny" text-anchor="start">Board holes: I8</text>
+  <text x="204" y="115" class="tiny" text-anchor="start">Board holes: F8, I8</text>
   </g>
   <g id="layer-stack-diagram">
   <rect x="21" y="69" width="9" height="4.6" class="score stack-layer" data-step="1" data-stack-layer="1" data-stack-role="board" data-part-key=""/>
-  <text x="33" y="73" class="tiny" text-anchor="start">Board hole H6</text>
+  <text x="33" y="73" class="tiny" text-anchor="start">Board hole F8</text>
   <rect x="153" y="69" width="9" height="4.6" class="score stack-layer" data-step="2" data-stack-layer="1" data-stack-role="board" data-part-key=""/>
-  <text x="165" y="73" class="tiny" text-anchor="start">Board hole H6</text>
+  <text x="165" y="73" class="tiny" text-anchor="start">Board hole F8</text>
   <rect x="21" y="127" width="9" height="4.6" class="score stack-layer" data-step="3" data-stack-layer="1" data-stack-role="board" data-part-key=""/>
-  <text x="33" y="131" class="tiny" text-anchor="start">Board hole H9</text>
+  <text x="33" y="131" class="tiny" text-anchor="start">Board hole I8</text>
   <rect x="153" y="127" width="9" height="4.6" class="score stack-layer" data-step="4" data-stack-layer="1" data-stack-role="board" data-part-key=""/>
-  <text x="165" y="131" class="tiny" text-anchor="start">Board hole H6</text>
+  <text x="165" y="131" class="tiny" text-anchor="start">Board hole F8</text>
   </g>
 </svg>

@@ -5,7 +5,7 @@ import type { Point, ProjectState } from "../../../types";
 import type { BuildPlanV1 } from "../../../utils/buildPlan";
 import { validStateFor } from "../../../utils/kinematics";
 import { SCENE_PX_PER_MM } from "../../../utils/coordinates";
-import { kitLayoutForPlan, withKitLayoutLabels, type KitLayoutV1 } from "../../../utils/kitLayout";
+import { boardGrid, kitLayoutForPlan, withKitLayoutLabels, type KitLayoutV1 } from "../../../utils/kitLayout";
 import { mechanismParts, PART_COLORS, partEnds, placeParts } from "../../../utils/mechanismParts";
 import { boardFitContext, fitMechanismSimulationWithContext } from "../../../utils/mechanismPreview";
 import { ACTION_COLORS, HINGE_COLORS, KIT_BEAM_COLOR, PATH_COLORS, SCENE_BACKGROUND } from "../../../utils/sceneColors";
@@ -24,26 +24,6 @@ const frameAround = (dots: readonly Dot[], room: number): KitLayoutV1["frame"] =
   const right = Math.max(...dots.map(({ x, radius }) => x + radius)) + room;
   const bottom = Math.max(...dots.map(({ y, radius }) => y + radius)) + room;
   return { xMm: left, yMm: top, widthMm: right - left, heightMm: bottom - top };
-};
-
-/**
- * The design board's holes at the kit's spacing, named the way the steps name them: a column
- * letter and a row number (utils/coordinates.ts). Only holes inside the sheet are drawn, and the
- * label bands along the top and left edges stay clear of holes.
- */
-const boardGrid = (layout: KitLayoutV1, cells: number, text: number) => {
-  const centre = (cells - 1) / 2;
-  const { xMm, yMm, widthMm, heightMm } = layout.frame;
-  const band = text * 2;
-  const indices = Array.from({ length: Math.max(0, cells) }, (_, index) => index);
-  const cols = indices
-    .map((col) => ({ label: String.fromCharCode(65 + col), x: (col - centre) * layout.pitchMm, y: yMm + text }))
-    .filter(({ x }) => x >= xMm + band && x <= xMm + widthMm - text / 2);
-  const rows = indices
-    .map((row) => ({ label: String(row + 1), x: xMm + text, y: (row - centre) * layout.pitchMm }))
-    .filter(({ y }) => y >= yMm + band && y <= yMm + heightMm - text / 2);
-  const holes = cols.flatMap((col) => rows.map((row) => ({ label: `${col.label}${row.label}`, x: col.x, y: row.y })));
-  return { cols, rows, holes };
 };
 
 /** A mechanism where it stands on the ground, in kit millimetres, and the room that each of its parts takes. */

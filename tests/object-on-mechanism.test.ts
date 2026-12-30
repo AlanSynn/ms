@@ -115,17 +115,17 @@ const objectSteps = (project: ProjectState) => createBuildPlanV1(project).steps.
 assert.deepEqual(objectSteps(holding(drawn, PLACES[1])), ['Cut Fish along the outer line and make its holes.'], 'the mechanism attaches it, so nothing else says where it goes');
 assert.deepEqual(objectSteps(alone), ['Cut Fish along the outer line.', 'Place Fish to match the scene.']);
 
-// The steps say which hole of the object goes where, because the other way round it would be upside down.
+// The two holes of an object look the same, and the other way round it would be upside down, so the steps point at the picture.
 const attachStep = (project: ProjectState) => {
     const { kitBuild, steps } = createBuildPlanV1(project);
     return (kitBuild?.steps ?? steps).find(({ label }) => label === 'Attach Fish')!.instruction;
 };
 for (const [object, place, kit, instruction] of [
-    [drawn, PLACES[0], undefined, 'Put the middle hole of Fish on the fastener in hole 1 of the coupler and fasten its other hole to hole 2, with a spacer on each.'],
-    [drawn, PLACES[2], undefined, 'Fasten the middle hole of Fish to hole 3 of the coupler and its other hole to hole 2, with a spacer on each.'],
-    [drawn, PLACES[4], undefined, 'Fasten the middle hole of Fish to the output gear, 20 mm from its center, and its other hole to the next hole clockwise, with a spacer on each.'],
-    [drawn, PLACES[2], LEGO_TECHNIC, 'Pin the middle hole of Fish to hole 3 of the coupler beam and its other hole to hole 2.'],
-    [drawn, PLACES[4], LEGO_TECHNIC, 'Fix a crank beam on the output axle. Pin the middle hole of Fish to hole 2 of the crank beam, counted from the axle, and its other hole to hole 3.'],
+    [drawn, PLACES[0], undefined, 'Put Fish on the fastener in hole 1 of the coupler and fasten it to hole 2, as in the picture, with a spacer on each.'],
+    [drawn, PLACES[2], undefined, 'Fasten Fish to holes 2 and 3 of the coupler, as in the picture, with a spacer on each.'],
+    [drawn, PLACES[4], undefined, 'Fasten Fish to the output gear, 20 mm from its center, and to the next hole clockwise, as in the picture, with a spacer on each.'],
+    [drawn, PLACES[2], LEGO_TECHNIC, 'Pin Fish to holes 2 and 3 of the coupler beam, as in the picture.'],
+    [drawn, PLACES[4], LEGO_TECHNIC, 'Fix a crank beam on the output axle. Pin Fish to it, 1 and 2 holes from the axle, as in the picture.'],
     [onOne, PLACES[2], undefined, 'Fasten Fish to hole 3 of the coupler, with a spacer.'],
     [onOne, PLACES[2], LEGO_TECHNIC, 'Pin Fish to hole 3 of the coupler beam.']
 ] as const) assert.equal(attachStep(holding(object, place, kit)), instruction);
