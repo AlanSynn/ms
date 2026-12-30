@@ -13,10 +13,9 @@ import {
 } from "../../../utils/foundryCamera";
 import { SCENE_PX_PER_MM } from "../../../utils/coordinates";
 import { pointsToSvgPath, type MechanismPreviewSimulation } from "../../../utils/mechanismPreview";
-import {
-  FoundryCameraControls,
-  FoundryPlaybackPanel,
-} from "./FoundryCanvasChrome";
+import { InCanvasBar, ViewControls } from "../../shell/CanvasBar";
+import { WorkspacePlayerDock } from "../../shell/WorkspacePlayerDock";
+import { foundryLooks } from "./FoundryCanvasChrome";
 import {
   FoundryOverlayLayer,
   type FoundryOverlayFrame,
@@ -245,40 +244,34 @@ export const FoundryCanvasPane = ({
         pathFitError === undefined ? "missing" : pathFitError.toFixed(2)
       }
     >
-    <FoundryCameraControls
-      foundryCamera={foundryCamera}
-      foundryCameraLabel={foundryCameraLabel}
-      showFoundryGrid={showFoundryGrid}
-      showUserPathPreview={showUserPathPreview}
-      showPathPreview={showPathPreview}
-      showForces={showForces}
-      showVelocity={showVelocity}
-      showTrail={showTrail}
-      onSetCameraPreset={onSetCameraPreset}
-      onFitView={onFitView}
-      onToggleGrid={onToggleGrid}
-      onToggleUserPathPreview={onToggleUserPathPreview}
-      onTogglePathPreview={onTogglePathPreview}
-      onToggleForces={onToggleForces}
-      outputTraceLabel={outputTraceLabel}
-      canCycleOutputTrace={canCycleOutputTrace}
-      onToggleVelocity={onToggleVelocity}
-      onCycleOutputTrace={onCycleOutputTrace}
-      onToggleTrail={onToggleTrail}
+    <ViewControls
+      testId="foundry-view"
+      mode={foundryCamera.preset === "front" ? "2d" : "3d"}
+      onMode={(mode) => onSetCameraPreset(mode === "2d" ? "front" : "iso")}
+      onFit={onFitView}
+      layers={[
+        { label: "Grid", on: showFoundryGrid, toggle: onToggleGrid, testId: "foundry-toggle-grid" },
+        { label: "Your path", on: showUserPathPreview, toggle: onToggleUserPathPreview, testId: "foundry-toggle-user-path" },
+        { label: "Mechanism path", on: showPathPreview, toggle: onTogglePathPreview, testId: "foundry-toggle-paths", featureId: "foundry.mechPath" },
+        { label: "Speed arrow", on: showVelocity, toggle: onToggleVelocity, testId: "foundry-toggle-velocity", featureId: "foundry.speed" },
+        { label: "Push arrow", on: showForces, toggle: onToggleForces, testId: "foundry-toggle-forces", featureId: "foundry.push" },
+      ]}
+      looks={foundryLooks(foundryCamera, onSetCameraPreset)}
     />
     {motionWarning && (
       <div className="warning foundry-motion-warning" data-testid="foundry-motion-warning">
         {motionWarning}
       </div>
     )}
-    <FoundryPlaybackPanel
-      foundryPlaying={foundryPlaying}
-      foundryPhaseDegrees={foundryPhaseDegrees}
-      playbackClock={playbackClock}
-      onTogglePlaying={onTogglePlaying}
-      onResetPreview={onResetPreview}
-      onPhaseChange={onPhaseChange}
-    />
+    <InCanvasBar>
+      <WorkspacePlayerDock
+        isPlaying={foundryPlaying}
+        setIsPlaying={onTogglePlaying}
+        angle={foundryPhase}
+        setAngle={(phase) => onPhaseChange((Number(phase) * 180) / Math.PI)}
+        playbackClock={playbackClock}
+      />
+    </InCanvasBar>
     <DeferredThreeFoundryPreview
       mechanism={landedFoundry}
       performancePreset={performancePreset}

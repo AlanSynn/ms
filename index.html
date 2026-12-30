@@ -243,6 +243,28 @@
       .path-panel { height: 100%; overflow: auto; overscroll-behavior: contain; padding-right: .15rem; }
       .stage-canvas-pane { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--ms-scene-bg); }
       .stage-canvas-pane > .workspace, .stage-canvas-pane > .canvas-workspace { height: 100%; min-height: 0; }
+      /* The work fills the canvas, and everything that is pressed for it stands in one bar below (DESIGN.md, The canvas bar). */
+      .stage-canvas-pane { display: flex; flex-direction: column; }
+      .stage-canvas-pane > * { flex: 1 1 0; min-height: 0; }
+      .stage-canvas-pane > .canvas-bar { flex: none; position: relative; z-index: 45; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .375rem .75rem; border-top: 1px solid var(--ms-line); background: var(--ms-bg); padding: .375rem .625rem; }
+      .stage-canvas-pane > .canvas-bar:empty { display: none; }
+      .canvas-bar .player { order: 0; flex: 1 1 15rem; display: flex; align-items: center; gap: .625rem; min-width: 0; }
+      .canvas-bar .player input { flex: 1 1 5rem; width: auto; min-width: 0; }
+      .view-controls { order: 1; flex: none; display: flex; align-items: center; gap: .25rem; }
+      .view-switch { display: flex; margin-right: .25rem; border-radius: var(--ms-radius-md); background: var(--ms-bg-strong); padding: .1875rem; }
+      .view-controls button, .show-list > summary { display: inline-flex; align-items: center; justify-content: center; gap: .375rem; min-width: 2.5rem; min-height: 2.25rem; border: 1px solid transparent; border-radius: var(--ms-radius-md); background: transparent; color: var(--ms-text); padding: 0 .625rem; font-size: var(--ms-text-base); font-weight: 650; white-space: nowrap; cursor: pointer; }
+      .view-controls button:hover, .show-list > summary:hover, .show-list[open] > summary { background: var(--ms-bg-strong); }
+      .view-switch button { min-height: 1.875rem; color: var(--ms-text-soft); }
+      .view-switch button[aria-pressed=true], .show-list-looks button[aria-pressed=true] { background: var(--ms-accent-soft); border-color: var(--ms-accent); box-shadow: inset 0 0 0 1px var(--ms-accent); color: var(--ms-accent-strong); font-weight: 750; }
+      .show-list > summary { list-style: none; }
+      .show-list > summary::-webkit-details-marker { display: none; }
+      .show-list-items { position: absolute; right: .625rem; bottom: calc(100% + .5rem); width: 12.5rem; display: grid; border: 1px solid var(--ms-line); border-radius: var(--ms-radius-lg); background: var(--ms-bg); box-shadow: var(--ms-shadow-float); padding: .375rem; }
+      .show-list-items button { justify-content: flex-start; gap: .625rem; font-weight: 600; }
+      .show-list-box { display: grid; place-items: center; flex: none; width: 1.25rem; height: 1.25rem; border: 1.5px solid var(--ms-line-control); border-radius: 5px; color: #fff; }
+      [aria-checked=true] > .show-list-box { border-color: var(--ms-accent); background: var(--ms-accent); }
+      .show-list-looks { display: grid; grid-template-columns: repeat(3, 1fr); gap: .25rem; margin-top: .25rem; border-top: 1px solid var(--ms-line); padding: .375rem .25rem 0; }
+      .show-list-looks span { grid-column: 1 / -1; color: var(--ms-muted); font-size: var(--ms-text-sm); font-weight: 600; }
+      .show-list-looks button { justify-content: center; padding: 0 .25rem; }
       .stage-canvas-pane > .workspace { border: 0; border-radius: 0; }
       .canvas-workspace { position: relative; background: transparent; border: 0; border-radius: 0; box-shadow: none; overflow: hidden; }
       .canvas-workspace > .canvas-surface { border-radius: 0; border-color: transparent; background: transparent; box-shadow: none; }
@@ -925,6 +947,7 @@
       /* A finger gets a press target at least 44px across. */
       @media (pointer: coarse) {
         .btn-primary, .btn-secondary, .field, .compact-number, select, .toggle-row, .support-entry, .app-header-home, .command-menu button, .assembly-step-button, .character-part-list-item, .blueprint-preview-tabs button { min-height: 2.75rem; }
+        .view-controls button, .show-list > summary { min-width: 2.75rem; min-height: 2.75rem; }
         button.chip, button.blueprint-pill, .command-bar summary, .canvas-zoom-toolbar button, .path-view-switch button, .three-puppet-view-toolbar button, .foundry-camera-hud button, .player-actions button { min-width: 2.75rem; min-height: 2.75rem; }
         .lesson-ownership-actions .btn-secondary, .cut-outline-view-tools .btn-secondary, .cut-outline-mode-buttons .btn-secondary, .foundry-playback-hud button, .advanced-panel summary, .question-card-actions .blueprint-pill, .question-card-change { min-height: 2.75rem; }
         .command-bar summary { display: inline-flex; align-items: center; }

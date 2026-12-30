@@ -315,8 +315,6 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
     angle,
     setAngle,
     playbackClock,
-    speed: project.settings.animationSpeed,
-    drawMode,
   });
 
   useModalInertEffect(appShellRef, modalOpen || !!support.surface);

@@ -1,3 +1,4 @@
+import { SharedPlayer } from "./shell/CanvasBar";
 import { PartBoundary } from "./ui/part";
 import {
   startTransition,
@@ -234,6 +235,7 @@ export const AppStageRouter = ({
     {mountedStage === null && (
       <StageTransitionFrame />
     )}
+    <SharedPlayer.Provider value={playerDock}>
     <PartBoundary of={mountedStage}>
     {mountedStage === "project" && (
       <ProjectStage project={project} commandHandlers={commandHandlers} goStage={goStage}
@@ -346,14 +348,6 @@ export const AppStageRouter = ({
       <Options project={project} dispatch={dispatch} goStage={goStage} />
     )}
     </PartBoundary>
-    {playerDock && (
-      <div
-        className="stage-player-row"
-        data-testid="stage-player-row"
-        aria-label="Shared playback controls"
-      >
-        {playerDock}
-      </div>
-    )}
+    </SharedPlayer.Provider>
   </div>;
 };

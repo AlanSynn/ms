@@ -1,6 +1,7 @@
 import React, { startTransition, useEffect, useState, useSyncExternalStore } from 'react';
 import { Cog, DraftingCompass, FolderOpen, Hammer, PersonStanding, Settings, SlidersHorizontal, Spline } from 'lucide-react';
 import type { AppStage, ProjectState } from '../../types';
+import { CanvasBarHost, SharedPlayerSlot } from '../shell/CanvasBar';
 
 export type StageIconName = 'project' | 'character' | 'path' | 'foundry' | 'design' | 'blueprint' | 'assembly' | 'options';
 
@@ -94,6 +95,7 @@ export const EditorStageFrame = ({
     const initiallyReady = !progressivePanes || typeof window === 'undefined';
     const [inspectorReady, setInspectorReady] = useState(initiallyReady);
     const [workflowReady, setWorkflowReady] = useState(initiallyReady);
+    const [bar, setBar] = useState<HTMLDivElement | null>(null);
 
     useEffect(() => {
         if (!progressivePanes) return;
@@ -114,7 +116,10 @@ export const EditorStageFrame = ({
         <aside className="stage-left-pane workspace p-5" data-pane-kind={layout.workflow.kind} data-testid={EDITOR_PANE_CONTRACT.left.testId} data-pane-content-ready={workflowReady ? 'true' : 'false'} aria-busy={!workflowReady} aria-label={EDITOR_PANE_CONTRACT.left.ariaLabel} onWheelCapture={keepPaneWheelOnPane}>
             <div className="stage-left-pane-content" data-testid="editor-sidebar">{workflowReady ? layout.workflow.content : null}</div>
         </aside>
-        <section className="stage-canvas-pane" data-pane-kind={layout.canvas.kind} data-testid={EDITOR_PANE_CONTRACT.center.testId} aria-label={EDITOR_PANE_CONTRACT.center.ariaLabel}>{layout.canvas.content}</section>
+        <section className="stage-canvas-pane" data-pane-kind={layout.canvas.kind} data-testid={EDITOR_PANE_CONTRACT.center.testId} aria-label={EDITOR_PANE_CONTRACT.center.ariaLabel}>
+            <CanvasBarHost.Provider value={bar}>{layout.canvas.content}</CanvasBarHost.Provider>
+            <div ref={setBar} className="canvas-bar"><SharedPlayerSlot /></div>
+        </section>
         <aside className="stage-right-inspector workspace p-5" data-pane-kind={layout.inspector.kind} data-testid={EDITOR_PANE_CONTRACT.right.testId} data-pane-content-ready={inspectorReady ? 'true' : 'false'} aria-busy={!inspectorReady} aria-label={EDITOR_PANE_CONTRACT.right.ariaLabel} onWheelCapture={keepPaneWheelOnPane}>{inspectorReady ? layout.inspector.content : null}</aside>
     </div>;
 };

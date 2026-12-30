@@ -761,7 +761,7 @@ export const MechanismFoundry = ({
       ? "zoom"
       : event.shiftKey || event.button === 1 || event.button === 2
         ? "pan"
-        : "orbit";
+        : foundryCamera.preset === "front" ? "pan" : "orbit";
     foundryOrbitStartRef.current = {
       pointerId: event.pointerId,
       x: event.clientX,
@@ -790,7 +790,7 @@ export const MechanismFoundry = ({
         yaw: start.yaw,
         pitch: start.pitch,
         zoom: clampFoundryZoom(start.zoom + (start.y - event.clientY) * 0.006),
-        preset: "custom",
+        preset: foundryCamera.preset === "front" ? "front" : "custom",
         pan: start.pan,
       });
       return;
@@ -801,7 +801,7 @@ export const MechanismFoundry = ({
         yaw: start.yaw,
         pitch: start.pitch,
         zoom: start.zoom,
-        preset: "custom",
+        preset: foundryCamera.preset === "front" ? "front" : "custom",
         pan: {
           x: start.pan.x - (event.clientX - start.x) * scale,
           y: start.pan.y + (event.clientY - start.y) * scale,
@@ -838,7 +838,7 @@ export const MechanismFoundry = ({
     setFoundryCamera((prev) => ({
       ...prev,
       zoom: clampFoundryZoom(prev.zoom * (event.deltaY < 0 ? 1.1 : 0.9)),
-      preset: "custom",
+      preset: prev.preset === "front" ? "front" : "custom",
     }));
   };
   const invalidatePathFit = (mechanism: MechanismConfig): MechanismConfig => {
@@ -1335,7 +1335,7 @@ export const MechanismFoundry = ({
             landingBoardLabel={landingBoard.label}
             gestureActive={Boolean(gestureFoundry)}
             gestureEmissionCount={foundryGestureDraft.getEmissionCount()}
-            onSetCameraPreset={setCameraPreset}
+            onSetCameraPreset={(preset) => { setCameraPreset(preset); fitFoundryView(); }}
             foundryCameraFit={foundryCameraFit}
             onFitView={fitFoundryView}
             onCameraFit={setFoundryCamera}

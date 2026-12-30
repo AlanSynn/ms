@@ -17,7 +17,6 @@ import type {
 } from "../../../types";
 import { type ClassroomLessonTemplate, uid } from "../../../utils/project";
 import { createSceneObjectImageWorkerClient } from "../../../runtime/import/sceneObjectImageWorkerClient";
-import { CanvasZoomToolbar } from "../../AppShell";
 import { DeferredThreePuppetPreview } from "../../DeferredThreePuppetPreview";
 import {
   EditorStageFrame,
@@ -108,8 +107,6 @@ export const CharacterSelection = ({
   const [draftObject, setDraftObject] = useState<SceneObject>();
   // Edit rig opens the skeleton tools in the inspector instead of only switching stage.
   const [rigEditRequest, setRigEditRequest] = useState(0);
-  const [toolbarHost, setToolbarHost] = useState<HTMLDivElement | null>(null);
-  const [viewFitRequest, setViewFitRequest] = useState(0);
   const onEditCharacter = () => {
     setRigEditRequest((request) => request + 1);
     onEditCharacterCommand();
@@ -378,18 +375,7 @@ export const CharacterSelection = ({
                 data-testid="character-preview-pane"
               >
                 <div className="inset-0" style={{ position: "absolute", visibility: creativeOpen ? "hidden" : "visible" }} inert={creativeOpen}>
-                {/* One wrapping row: view and layers, then zoom, so no control covers another at any width. */}
-                <div className="canvas-toolbar-row">
-                  <div ref={setToolbarHost} className="canvas-toolbar-slot" />
-                  <CanvasZoomToolbar
-                    viewport={viewport}
-                    setViewport={setViewport}
-                    onFit={() => setViewFitRequest((count) => count + 1)}
-                  />
-                </div>
                 <DeferredThreePuppetPreview
-                  toolbarHost={toolbarHost}
-                  viewFitRequest={viewFitRequest}
                   project={project}
                   skeleton={project.skeleton}
                   viewport={viewport}

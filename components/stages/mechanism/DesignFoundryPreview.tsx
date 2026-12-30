@@ -9,6 +9,8 @@ import {
   sampleReusableAutomataSceneRuntime,
 } from "../../../utils/automataSceneModel";
 import { DeferredThreeFoundryPreview } from "../foundry/DeferredThreeFoundryPreview";
+import { ViewControls } from "../../shell/CanvasBar";
+import { foundryLooks } from "../foundry/FoundryCanvasChrome";
 import type { FoundryPlaybackFrame } from "../foundry/ThreeFoundryPreview";
 import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
 import { useWorkingPreviewCamera, type WorkingPreviewCameraProps } from "./useWorkingPreviewCamera";
@@ -160,60 +162,19 @@ export const DesignFoundryPreview = React.memo(({
       data-design-trace-layer={showTrace ? "shown" : "hidden"}
       data-design-foundry-contract-source="automata-scene-runtime"
     >
-      <div
-        className="foundry-camera-hud design-foundry-camera-hud"
-        data-testid="design-foundry-camera-controls"
-        aria-label="Automata viewer controls"
-      >
-        <div className="viewer-toolbar-group" role="group" aria-label="View">
-        <span className="foundry-camera-readout" data-testid="design-foundry-camera-readout">
-          3D {cameraLabel(camera)} · {Math.round(camera.zoom * 100)}%
-        </span>
-        {(["front", "iso", "side", "top"] as const).map((preset) => (
-          <button
-            key={preset}
-            type="button"
-            className={camera.preset === preset ? "active" : ""}
-            aria-pressed={camera.preset === preset}
-            onClick={() => setCameraPreset(preset)}
-          >
-            {FOUNDRY_VIEW_PRESETS[preset].label}
-          </button>
-        ))}
-        <button type="button" onClick={() => requestFit("content")}>Fit</button>
-        <button type="button" onClick={() => requestFit("scene")}>Full scene</button>
-        </div>
-        <div className="viewer-toolbar-group" role="group" aria-label="Layers">
-        <button
-          type="button"
-          className={showGrid ? "active" : ""}
-          aria-pressed={showGrid}
-          onClick={() => setShowGrid((value) => !value)}
-        >
-          Grid
-        </button>
-        <button
-          type="button"
-          data-testid="design-toggle-user-path"
-          className={showUserPath ? "active" : ""}
-          aria-pressed={showUserPath}
-          disabled={!showTrace}
-          onClick={() => setShowUserPathPreview((value) => !value)}
-        >
-          User path
-        </button>
-        <button
-          type="button"
-          data-testid="design-toggle-mechanism-path"
-          className={showMechanismPath ? "active" : ""}
-          aria-pressed={showMechanismPath}
-          disabled={!showTrace}
-          onClick={() => setShowMechanismPathPreview((value) => !value)}
-        >
-          Mech path
-        </button>
-        </div>
-      </div>
+      <ViewControls
+        testId="design-view"
+        mode={camera.preset === "front" ? "2d" : "3d"}
+        onMode={(mode) => setCameraPreset(mode === "2d" ? "front" : "iso")}
+        onFit={() => requestFit("content")}
+        layers={[
+          { label: "Grid", on: showGrid, toggle: () => setShowGrid((value) => !value), testId: "design-toggle-grid" },
+          { label: "Your path", on: showUserPath, toggle: () => setShowUserPathPreview((value) => !value), testId: "design-toggle-user-path" },
+          { label: "Mechanism path", on: showMechanismPath, toggle: () => setShowMechanismPathPreview((value) => !value), testId: "design-toggle-mechanism-path" },
+        ]}
+        looks={foundryLooks(camera, setCameraPreset)}
+        more={<button type="button" onClick={() => requestFit("scene")}>Full scene</button>}
+      />
       <DeferredThreeFoundryPreview
         mechanism={sceneModel.foundryPreview.mechanism}
         performancePreset={project.settings.performancePreset}

@@ -1,6 +1,5 @@
 import React from "react";
 
-import { CanvasZoomToolbar } from "../../AppShell";
 import { DeferredThreePuppetPreview } from "../../DeferredThreePuppetPreview";
 import type {
   CanvasViewport,
@@ -77,48 +76,13 @@ export const PathCanvasPane = ({
     () => motionPaths.filter((path) => path.visible),
     [motionPaths],
   );
-  const [toolbarHost, setToolbarHost] = React.useState<HTMLDivElement | null>(null);
-  const [viewFitRequest, setViewFitRequest] = React.useState(0);
 
   return <div
     className="path-canvas-shell canvas-workspace overflow-hidden p-0"
     data-path-held-phase={E2E_DIAGNOSTICS && !isPlaying ? angle : undefined}
   >
-    {/* One wrapping row: view mode, then layers, then zoom, so no control covers another at any width. */}
-    <div className="canvas-toolbar-row">
-    <div
-      className="path-view-switch"
-      data-testid="path-view-switch"
-      role="group"
-      aria-label="Path view mode"
-      onMouseDown={(event) => event.stopPropagation()}
-      onPointerDown={(event) => event.stopPropagation()}
-    >
-      <button
-        type="button"
-        data-testid="path-view-2d"
-        className={pathViewMode === "2d" ? "active" : ""}
-        aria-pressed={pathViewMode === "2d"}
-        onClick={() => switchPathView("2d")}
-      >
-        2D
-      </button>
-      <button
-        type="button"
-        data-testid="path-view-3d"
-        className={pathViewMode === "3d" ? "active" : ""}
-        aria-pressed={pathViewMode === "3d"}
-        onClick={() => switchPathView("3d")}
-      >
-        3D
-      </button>
-    </div>
-    <div ref={setToolbarHost} className="canvas-toolbar-slot" />
-    <CanvasZoomToolbar viewport={viewport} setViewport={setViewport} onFit={() => setViewFitRequest((count) => count + 1)} />
-    </div>
     <DeferredThreePuppetPreview
-      toolbarHost={toolbarHost}
-      viewFitRequest={viewFitRequest}
+      onViewMode={switchPathView}
       project={project}
       animatedParts={pathPreview?.parts ?? {}}
       animatedSceneObjects={pathPreview?.sceneObjects ?? {}}
@@ -134,9 +98,7 @@ export const PathCanvasPane = ({
       setViewport={setViewport}
       inputMode="always"
       testId="path-three-puppet"
-      cameraPresets={[pathViewMode === "2d" ? "front" : "iso"]}
       initialCameraPreset={pathViewMode === "2d" ? "front" : "iso"}
-      showCameraPresets={false}
       drawMode={pathViewMode === "2d" && drawMode && !pathLocked}
       onDrawPoint={onDrawPoint}
       onDrawEnd={onDrawEnd}

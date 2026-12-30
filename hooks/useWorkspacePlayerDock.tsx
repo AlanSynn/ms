@@ -28,8 +28,6 @@ type UseWorkspacePlayerDockOptions = {
   angle: number;
   setAngle: Dispatch<SetStateAction<number>>;
   playbackClock: PlaybackClock;
-  speed: number;
-  drawMode: boolean;
   projectHasMotion?: boolean;
 };
 
@@ -41,8 +39,6 @@ export const useWorkspacePlayerDock = ({
   angle,
   setAngle,
   playbackClock,
-  speed,
-  drawMode,
   projectHasMotion = true,
 }: UseWorkspacePlayerDockOptions): WorkspacePlayerDockState => {
   const [assemblyPlaying, setAssemblyPlaying] = useState(false);
@@ -93,15 +89,13 @@ export const useWorkspacePlayerDock = ({
     editorStage === "design" ||
     editorStage === "assembly";
   const playerDock =
-    !modalOpen && showsWorkspacePlayer ? (
+    showsWorkspacePlayer ? (
       <WorkspacePlayerDock
         isPlaying={isAssemblyStage ? assemblyPlaying : isPlaying}
         setIsPlaying={isAssemblyStage ? setAssemblyPlaying : setIsPlaying}
         angle={angle}
         setAngle={setAngle}
         playbackClock={playbackClock}
-        speed={speed}
-        drawMode={drawMode}
         stepPlayback={
           isAssemblyStage
             ? {

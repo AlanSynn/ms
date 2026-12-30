@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import * as THREE from 'three';
+import { ViewControls } from './shell/CanvasBar';
 import { registerCanvasCapture } from '../utils/canvasCapture';
 import { fitPuppetViewport, visibleObjectBounds, workingPreviewFrame, type WorkingPreviewFit } from '../utils/workingPreviewCamera';
 import type { BodyPartLayer, CanvasViewport, Point, ProjectMotionPath, ProjectState, SceneObject, StandardSkeleton } from '../types';
@@ -123,7 +123,7 @@ const SHEET_Z = -0.18;
 const RENDER_ORDER = { sheet: -5, grid: -4, bones: -3, art: -2, outlines: -1 } as const;
 const PUPPET_CAMERA_PRESETS: Viewer3DCameraPreset[] = ['front', 'iso'];
 // Visible toggle words; each accessible name starts with the same word (WCAG 2.5.3).
-const PUPPET_LAYER_LABELS: Record<keyof typeof DEFAULT_PUPPET_VIEWER_LAYERS, string> = { grid: 'Grid', character: 'Body', skeleton: 'Rig' };
+const PUPPET_LAYER_LABELS: Record<keyof typeof DEFAULT_PUPPET_VIEWER_LAYERS, string> = { grid: 'Grid', character: 'Character', skeleton: 'Joints' };
 const EMPTY_ANIMATED_PARTS: Record<string, BodyPartLayer> = {};
 const EMPTY_ANIMATED_SCENE_OBJECTS: Record<string, SceneObject> = {};
 const E2E_DIAGNOSTICS = typeof __MOTIONSMITH_E2E_DIAGNOSTICS__ === 'boolean'
@@ -341,7 +341,7 @@ const createExtrudedMesh = (shape: THREE.Shape, material: THREE.Material, edgeMa
   return mesh;
 };
 
-export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PARTS, animatedSceneObjects = EMPTY_ANIMATED_SCENE_OBJECTS, skeleton, paths, selectedPathId, selectedPathPointIndex, showPathHandles = true, playback, viewport, setViewport, fitRequest, viewFitRequest, inputMode = 'always', testId = 'three-puppet', cameraPresets = PUPPET_CAMERA_PRESETS, showToolbar = true, toolbarHost, showCameraPresets = true, showLayerControls = true, initialCameraPreset, initialLayers, assemblyOverlay, drawMode = false, onDrawPoint, onDrawEnd, onDrawCancel, onSelectPathPoint, onMovePathPoint, onEndPathPointEdit, onCancelPathPointEdit, pathGestureDraft, onSelectPart, onSelectSceneObject, onSelectJoint, selectableJointIds, onSelectOnlyPointerDown, onSelectOnlyPointerMove, onSelectOnlyPointerUp, onSelectOnlyPointerCancel, onSelectOnlyWheel }: {
+export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PARTS, animatedSceneObjects = EMPTY_ANIMATED_SCENE_OBJECTS, skeleton, paths, selectedPathId, selectedPathPointIndex, showPathHandles = true, playback, viewport, setViewport, fitRequest: outerFitRequest, onViewMode, inputMode = 'always', testId = 'three-puppet', showToolbar = true, showLayerControls = true, fullScene = false, initialCameraPreset, initialLayers, assemblyOverlay, drawMode = false, onDrawPoint, onDrawEnd, onDrawCancel, onSelectPathPoint, onMovePathPoint, onEndPathPointEdit, onCancelPathPointEdit, pathGestureDraft, onSelectPart, onSelectSceneObject, onSelectJoint, selectableJointIds, onSelectOnlyPointerDown, onSelectOnlyPointerMove, onSelectOnlyPointerUp, onSelectOnlyPointerCancel, onSelectOnlyWheel }: {
   project?: ProjectState;
   animatedParts?: Record<string, BodyPartLayer>;
   animatedSceneObjects?: Record<string, SceneObject>;
@@ -353,16 +353,14 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   playback?: PuppetPlayback;
   viewport?: CanvasViewport;
   fitRequest?: WorkingPreviewFit;
-  /** Bumped by the canvas zoom toolbar's Fit: the front view keeps the sheet reset, 3D frames the content. */
-  viewFitRequest?: number;
+  /** The step holds the view itself, because something else in it changes it as well. */
+  onViewMode?: (mode: '2d' | '3d') => void;
   setViewport?: React.Dispatch<React.SetStateAction<CanvasViewport>>;
   inputMode?: 'always' | '3d-only' | 'select-only' | 'none';
   testId?: string;
-  cameraPresets?: Viewer3DCameraPreset[];
   showToolbar?: boolean;
-  /** The stage's canvas toolbar row; the view toolbar joins it so the row can wrap instead of overlapping. */
-  toolbarHost?: HTMLElement | null;
-  showCameraPresets?: boolean;
+  /** Fit can also show the whole board. */
+  fullScene?: boolean;
   showLayerControls?: boolean;
   initialCameraPreset?: Viewer3DCameraPreset;
   initialLayers?: Partial<typeof DEFAULT_PUPPET_VIEWER_LAYERS>;
@@ -494,6 +492,16 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     if (!initialLayers) return;
     setVisibleLayers(prev => ({ ...prev, ...initialLayers }));
   }, [initialLayers?.grid, initialLayers?.character, initialLayers?.skeleton]);
+  const [ownFitRequest, setFitRequest] = useState<WorkingPreviewFit | undefined>(() =>
+    viewport && viewport.zoom === 1 && !viewport.offset.x && !viewport.offset.y ? { id: 0, scope: 'content' } : undefined);
+  const fitRequest = outerFitRequest ?? ownFitRequest;
+  const fit = (scope: WorkingPreviewFit['scope']) => setFitRequest(previous => ({ id: (previous?.id ?? 0) + 1, scope }));
+  const setViewMode = (mode: '2d' | '3d') => {
+    const preset = mode === '2d' ? 'front' : 'iso';
+    setCameraPreset(preset);
+    setCameraOrbit(cameraOrbitFromPreset(preset));
+    onViewMode?.(mode);
+  };
   const toggleLayer = (layer: keyof typeof DEFAULT_PUPPET_VIEWER_LAYERS) => setVisibleLayers(prev => ({ ...prev, [layer]: !prev[layer] }));
 
   const activeSkeleton = skeleton ?? project?.skeleton ?? null;
@@ -1592,24 +1600,6 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   };
   useEffect(() => { applyCameraFitRef.current?.(); }, [fitRequest, rendererStatus]);
 
-  // Runs after the camera effect above has applied the toolbar's sheet reset, so the camera and
-  // the viewport agree before the content is framed.
-  const completedViewFitRef = useRef(viewFitRequest);
-  useEffect(() => {
-    if (viewFitRequest === completedViewFitRef.current) return;
-    completedViewFitRef.current = viewFitRequest;
-    if (cameraPresetRef.current === 'front') return;
-    const roots = rootsRef.current, camera = cameraRef.current;
-    if (!roots || !camera || !viewportRef.current || !setViewport || rendererStatus !== 'webgl') return;
-    const bounds = new THREE.Box3();
-    [roots.partsLayer, roots.objectsLayer, roots.pathsLayer].forEach(layer => {
-      if (layer.visible) bounds.union(visibleObjectBounds(layer));
-    });
-    if (bounds.isEmpty()) return;
-    setViewport(fitPuppetViewport(camera, bounds, viewportRef.current, VIEW_SCALE,
-      hostRef.current ? workingPreviewFrame(hostRef.current) : undefined));
-  }, [viewFitRequest, rendererStatus, setViewport]);
-
   const handleViewerWheel = (event: React.WheelEvent<HTMLDivElement>) => {
     if (inputMode === 'select-only') {
       event.stopPropagation();
@@ -2010,8 +2000,6 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     forces: 'absent',
     velocity: 'absent'
   }, activeCamera.mode), [activeCamera.mode, cameraPreset, pathsToRender.length, testId, visibleLayers.character, visibleLayers.grid, visibleLayers.skeleton]);
-  const portalToolbar = (toolbar: React.ReactNode) => toolbarHost ? createPortal(toolbar, toolbarHost) : toolbar;
-
   return <div
     ref={previewRef}
     className="three-puppet-overlay"
@@ -2068,44 +2056,16 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
         <span>snap {project.settings.physicsSnapMode}</span>
       </div>
     )}
-    {showToolbar && portalToolbar(
-      <div
-        className="canvas-zoom-toolbar three-puppet-view-toolbar"
-        data-testid={`${testId}-view-toolbar`}
-        role="toolbar"
-        aria-label="View"
-        data-viewer-contract={VIEWER3D_CONTRACT_VERSION}
-        onMouseDown={event => event.stopPropagation()}
-        onPointerDown={event => event.stopPropagation()}
-      >
-        {showCameraPresets && <>
-          {cameraPresets.map(preset => (
-            <button
-              key={preset}
-              type="button"
-              data-testid={`${testId}-view-${preset === 'front' ? '2d' : preset === 'iso' ? '3d' : preset}`}
-              className={cameraPreset === preset ? 'active' : ''}
-              aria-pressed={cameraPreset === preset}
-              onClick={() => { setCameraPreset(preset); setCameraOrbit(cameraOrbitFromPreset(preset)); }}
-            >{VIEWER3D_CAMERA_PRESETS[preset].label}</button>
-          ))}
-          <span className="viewer-toolbar-divider" aria-hidden="true" />
-        </>}
-        {(['grid', 'character', 'skeleton'] as Array<keyof typeof DEFAULT_PUPPET_VIEWER_LAYERS>)
-          .filter(layer => showLayerControls || layer === 'grid')
-          .map(layer => (
-            <button
-              key={layer}
-              type="button"
-              data-testid={`${testId}-toggle-${layer}`}
-              className={visibleLayers[layer] ? 'active' : ''}
-              aria-pressed={visibleLayers[layer]}
-              aria-label={`${PUPPET_LAYER_LABELS[layer]} layer`}
-              onClick={() => toggleLayer(layer)}
-            >{PUPPET_LAYER_LABELS[layer]}</button>
-          ))}
-      </div>
-    )}
+    {showToolbar && <ViewControls
+      testId={`${testId}-view`}
+      mode={cameraPreset === 'front' ? '2d' : '3d'}
+      onMode={setViewMode}
+      onFit={() => fit('content')}
+      layers={(['grid', 'character', 'skeleton'] as const)
+        .filter(layer => showLayerControls || layer === 'grid')
+        .map(layer => ({ label: PUPPET_LAYER_LABELS[layer], on: visibleLayers[layer], toggle: () => toggleLayer(layer), testId: `${testId}-toggle-${layer}` }))}
+      more={fullScene && <button type="button" onClick={() => fit('scene')}>Full scene</button>}
+    />}
     {E2E_DIAGNOSTICS && <div
       ref={stateRef}
       data-testid={`${testId}-state`}
