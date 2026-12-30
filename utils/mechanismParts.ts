@@ -43,8 +43,6 @@ export type MechanismPart = {
     radiusMm?: number;
     /** A gear that is cut from card, because the kit has none for this place. */
     printed?: boolean;
-    /** The joints that it holds in its other holes: the pin on a gear, the part on a coupler. */
-    also?: readonly PartJoint[];
     /** The ids of the parts that a pin goes through, from the board to the front. */
     holds?: readonly string[];
     /** How many things are on a pin: the parts that it holds, the board, and what the mechanism moves. */
@@ -124,6 +122,8 @@ type Shape = Pick<MechanismPart, 'outlineMm' | 'holesMm' | 'openingMm'> & { shap
 /** A part before its place in the stack is known: `level` 0 lies on the board, and parts on one pin have levels of their own. */
 type Row = Omit<MechanismPart, 'zMm' | 'thicknessMm' | 'shape' | 'holeMm'> & Shape & {
     level: number;
+    /** Joints that it holds in its other holes: the pin on a gear, the part on a coupler. */
+    also?: readonly PartJoint[];
 };
 
 type Stack = {
@@ -391,7 +391,7 @@ const make = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings): Mec
     const { thicknessMm, gapMm, holeMm, headMm } = sizes;
     const { board, rows, awayMm, linkHoles = {}, own } = rowsOf(mechanism, physicalKit, sizes);
     const backOf = (level: number) => gapMm + level * (thicknessMm + gapMm);
-    const parts = rows.map(({ level, shape, ...row }): MechanismPart =>
+    const parts = rows.map(({ level, also: _also, shape, ...row }): MechanismPart =>
         ({ ...row, holeMm, zMm: backOf(level), thicknessMm, shape: `${shape} ${shapeKey('', holeMm, thicknessMm)}` }));
 
     const jointsOf = ({ on, also = [] }: Row) => [...on, ...also].filter((joint): joint is PartJoint => Boolean(joint));

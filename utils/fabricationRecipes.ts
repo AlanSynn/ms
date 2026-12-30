@@ -221,7 +221,11 @@ const gearsStand = (from: StepsFromParts, mechanism: MechanismConfig, portIds: r
     const axles = gearTrainCenters(mechanism);
     const turned = gearTrainRotations(mechanism, phase * (mechanism.speed1 ?? 1) + (mechanism.driverPhaseOffset ?? 0));
     const gears = from.parts.filter(({ kind }) => kind === 'gear');
-    const gearOf = (portId: string) => { const joint = jointOfOutput(mechanism, portId); return gears.findIndex(({ also }) => joint && also?.includes(joint)); };
+    // The first thing on the pin of a part is its gear, or the crank of that gear.
+    const gearOf = (portId: string) => {
+        const [held] = from.parts.find(({ id }) => id === `pin-${jointOfOutput(mechanism, portId)}`)?.holds ?? [];
+        return held ? Number(held.split('-').at(-1)) - 1 : -1;
+    };
     const topHole = (gear: number) => pastBoardHole(gearStand({ x: 0, y: 0 }, { x: Math.cos(turned[gear]), y: Math.sin(turned[gear]) }, gears[gear].teeth!).teeth);
     const inUse = [...new Set(portIds.map(gearOf))].filter(gear => gear > 0).sort((a, b) => a - b);
     const radii = gearTrainPitchRadii(mechanism);
