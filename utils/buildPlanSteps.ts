@@ -1,5 +1,5 @@
 import type { FabricationRecipe, PhysicalKitSettings } from '../types';
-import { fabricationBoardCoordinateCallout, fabricationPartDisplayLabel } from './fabricationContract';
+import { fabricationBoardCoordinateCallout } from './fabricationContract';
 import { isBoardFixedCoordRole } from './mechanismReference';
 import type { BuildPlanLaneV1, BuildPlanPartV1, BuildPlanStackItemV1, BuildPlanStepV1 } from './buildPlanTypes';
 
@@ -15,16 +15,6 @@ const uniqueRecipeCoords = (recipe: FabricationRecipe, role = 'board') => [...ne
     )
 )];
 
-const normalizedPartName = (value: string) => fabricationPartDisplayLabel(value)
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
-
-const referencedPart = (value: string, parts: BuildPlanPartV1[], partNames: string[]) => {
-    const normalized = normalizedPartName(value);
-    return parts[partNames.findIndex(candidate => candidate.includes(normalized) || normalized.includes(candidate))];
-};
-
 export const buildMechanismBuildStepsV1 = (
     recipe: FabricationRecipe,
     lane: BuildPlanLaneV1,
@@ -33,20 +23,18 @@ export const buildMechanismBuildStepsV1 = (
 ): BuildPlanStepV1[] => {
     const sectionId = mechanismRef;
     const boardCoords = uniqueRecipeCoords(recipe);
-    const partNames = parts.map(part => normalizedPartName(part.name));
+    /** The line of the list that each part is on. */
+    const partRefs = new Map(recipe.requiredParts.flatMap(({ partIds = [] }, index) => partIds.map(id => [id, parts[index].ref] as const)));
     const stepId = (index: number, action: string) =>
         `${mechanismRef}:step:${index}:${encodeURIComponent(action)}`;
     const recipeSteps: BuildPlanStepV1[] = recipe.assemblySteps.map((step, sourceIndex) => {
         const index = sourceIndex + 2;
         const action = step.action ?? 'stack';
-        const stack: BuildPlanStackItemV1[] = (step.stack ?? []).map((item, stackIndex) => {
-            const part = referencedPart(item.part ?? item.label, parts, partNames);
-            return {
-                ...item,
-                ref: `${stepId(index, action)}:stack:${item.order}:${stackIndex + 1}`,
-                partRef: part?.ref
-            };
-        });
+        const stack: BuildPlanStackItemV1[] = (step.stack ?? []).map((item, stackIndex) => ({
+            ...item,
+            ref: `${stepId(index, action)}:stack:${item.order}:${stackIndex + 1}`,
+            partRef: partRefs.get(item.partId ?? '')
+        }));
         return {
             id: stepId(index, action),
             order: index,

@@ -1515,14 +1515,12 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await expect(foundryInspector.getByTestId('foundry-visible-sensemaking')).toContainText('rocker swings');
   await expect(foundryInspector).not.toContainText('Preview overlays');
   await expect(page.getByTestId('foundry-mechanism-library')).toHaveCount(0);
-  await expect(page.getByTestId('foundry-fabrication-stack')).toContainText(/^Stack\s*Back Clip.*Spacer 10mm.*Front Clip/);
-  await expect(page.getByTestId('foundry-fabrication-stack')).not.toContainText(/Base board/);
+  await expect(page.getByTestId('foundry-fabrication-stack')).toContainText(/^Stack\s*Input link\s*3-hole link.*Coupler\s*7-hole link\s*5 ×\s*10 mm spacer\s*4 ×\s*Paper fastener$/);
   await page.getByRole('button', { name: 'Hint' }).click();
   await expect(page.getByTestId('foundry-mechanism-library')).toContainText('Four-bar linkage');
   await expect(page.getByTestId('foundry-mechanism-library')).not.toContainText('pin reactions');
   await expect(page.getByTestId('foundry-mechanism-library')).toContainText('Which pivot stays fixed?');
-  await expect(page.getByTestId('foundry-mechanism-library')).not.toContainText('Back Clip');
-  await expect(page.getByTestId('foundry-mechanism-library')).not.toContainText('Spacer 10mm');
+  await expect(page.getByTestId('foundry-mechanism-library')).not.toContainText('spacer');
   await expect(page.getByTestId('foundry-sensemaking-panel'), 'neither the question card nor its hint answers the question').not.toContainText(/Answer|board pivots|stay still/);
   await page.getByRole('button', { name: 'Hide hint' }).click();
   await expect(page.getByTestId('foundry-anchor-marker'), 'Default sandbox shows only path and mechanism').toHaveCount(0);
@@ -1657,10 +1655,8 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await expect(page.getByTestId('assembly-guide-preview')).toContainText(/OK|Fix:/);
   const assemblyPartsDetails = page.getByTestId('assembly-guide-preview').locator('details.blueprint-more-exports').first();
   if (!(await assemblyPartsDetails.evaluate((element: HTMLDetailsElement) => element.open))) await assemblyPartsDetails.locator('summary').click();
-  await expect(page.getByTestId('assembly-stack-summary')).toContainText(/^Back Clip.*Spacer 10mm OD \/ 4mm hole.*Front Clip/);
-  await expect(page.getByTestId('assembly-stack-summary')).toContainText(/Input 3-hole link and Output 5-hole link.*Coupler 7-hole link/);
+  await expect(page.getByTestId('assembly-stack-summary')).toContainText(/^Input link\s*3-hole link\s*Output link\s*5-hole link\s*Coupler\s*7-hole link\s*5 ×\s*10 mm spacer\s*4 ×\s*Paper fastener$/);
   await expect(page.getByTestId('stage-right-inspector')).toContainText(/row \d+, column \d+/);
-  await expect(page.getByTestId('assembly-stack-summary')).not.toContainText(/Base board/);
   await expect(page.getByTestId('prefab-assembly-steps')).toContainText(/Step \d+/);
   await expect(page.getByTestId('prefab-assembly-steps')).toContainText(/board/i);
   await expect(page.getByTestId('prefab-assembly-steps')).toContainText(/Layer \d+/);
@@ -1717,21 +1713,21 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   expect(metadata.recipes).toHaveLength(1);
   expect(new Set(metadata.recipes.map((recipe: { mechanismId: string }) => recipe.mechanismId)).size).toBe(1);
   expect(metadata.recipes.every((recipe: { board: unknown; sceneAnchor: unknown; boardCoordinate?: string; requiredParts?: unknown[] }) => recipe.board && recipe.sceneAnchor && recipe.boardCoordinate && recipe.requiredParts?.length)).toBe(true);
-  expect(metadata.recipes.some((recipe: { targetPartId?: string; targetPathId?: string; targetAnchorJointId?: string; targetPartName?: string; steps?: string[]; assemblySteps?: Array<{ instruction?: string }>; warnings?: string[] }) =>
+  expect(metadata.recipes.some((recipe: { targetPartId?: string; targetPathId?: string; targetAnchorJointId?: string; targetPartName?: string; assemblySteps?: Array<{ instruction?: string }>; warnings?: string[] }) =>
     recipe.targetPartId === 'right_arm_lower' &&
     recipe.targetPathId === 'fabrication-fit-path' &&
     recipe.targetAnchorJointId === 'right_hand' &&
     recipe.targetPartName === 'Right lower arm' &&
-    recipe.steps?.some(step => /Stack:|Connect output/.test(step)) &&
     recipe.assemblySteps?.some((step: { instruction?: string }) => /3-hole input link/.test(step.instruction ?? '')) &&
     Array.isArray(recipe.warnings)
   )).toBe(true);
 
   const exportedPackage = await readBlueprintPackage(page);
-  expect(exportedPackage.assemblyGuideHtml).toContain('assembly guide');
-  expect(exportedPackage.assemblyGuideHtml).toContain('Right lower arm');
   expect(exportedPackage.assemblyGuidePdf).toMatch(/^data:application\/pdf;base64,/);
-  expect(Buffer.from(exportedPackage.assemblyGuidePdf.split(',')[1], 'base64').subarray(0, 5).toString()).toBe('%PDF-');
+  const assemblyGuide = Buffer.from(exportedPackage.assemblyGuidePdf.split(',')[1], 'base64').toString('latin1');
+  expect(assemblyGuide.slice(0, 5)).toBe('%PDF-');
+  expect(assemblyGuide).toContain('assembly guide');
+  expect(assemblyGuide).toContain('Right lower arm');
 
   expect(exportedPackage.customPartsStl, 'ordinary package state does not retain the optional STL').toBe('');
   const [stlDownload] = await Promise.all([
@@ -2994,8 +2990,7 @@ test('Foundry sensemaking shows library, partial range, and exported metadata', 
   await expect(page.getByTestId('foundry-mechanism-library')).toContainText('Four-bar linkage');
   await expect(page.getByTestId('foundry-mechanism-library')).not.toContainText('pin reactions');
   await expect(page.getByTestId('foundry-mechanism-library')).toContainText('Which pivot stays fixed?');
-  await expect(page.getByTestId('foundry-mechanism-library')).not.toContainText('Back Clip');
-  await expect(page.getByTestId('foundry-mechanism-library')).not.toContainText('Spacer 10mm');
+  await expect(page.getByTestId('foundry-mechanism-library')).not.toContainText('spacer');
   await expect(page.getByTestId('foundry-sensemaking-panel'), 'neither the question card nor its hint answers the question').not.toContainText(/Answer|board pivots|stay still/);
   await page.getByRole('button', { name: 'Hide hint' }).click();
   await expect(page.getByTestId('foundry-target-summary')).toHaveCount(0);
@@ -3561,7 +3556,7 @@ test('Foundry toolbar toggles preview, forces, velocity, trail, and sensemaking'
   const inspector = page.getByTestId('stage-right-inspector');
   await expect(inspector.getByTestId('foundry-visible-sensemaking')).toContainText('Crank turns');
   await expect(inspector).not.toContainText('Preview overlays');
-  await expect(inspector.getByTestId('foundry-fabrication-stack')).toContainText(/^Stack\s*Back Clip.*Spacer 10mm.*Front Clip/);
+  await expect(inspector.getByTestId('foundry-fabrication-stack')).toContainText(/^Stack\s*Input link.*Coupler.*Paper fastener$/);
   await expect(page.getByTestId('stage-left-pane').getByTestId('foundry-fabrication-stack')).toHaveCount(0);
   await expect(inspector.getByTestId('foundry-view-controls')).toBeVisible();
   await expect(inspector.getByTestId('foundry-parametric-editor')).toContainText('Link holes');

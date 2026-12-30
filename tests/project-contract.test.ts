@@ -10,20 +10,18 @@ import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { boardGridLines, boardToScene, bodyPartPivotScene, physicalKitPreset, placeBodyPartPivotAt, SCENE_PX_PER_MM, SCENE_VIEW, sceneToBoard, sceneToBoardRaw, sceneToSheetMm, sheetMmToScene } from '../utils/coordinates';
 import { createBuildPlanV1 } from '../utils/buildPlan';
-import { CLASSROOM_LESSONS, classroomLessonById, createDefaultMechanism, createDefaultSceneObject, createEmptyProject, createLessonProject, lessonStartMechanism, createSampleProject, handoffGate, loadProjectSnapshot, serializeProject, applyProjectAction, projectSelfCheck, mechanismRequiredParts, mechanismWithGeneratedPath, replaceCharacterProject, resetProjectToLessonBaseline } from '../utils/project';
-import { boardFixedAssemblyCoordinatesForMechanism, createFabricationPackage, FABRICATION_GEAR_SPECS, FABRICATION_HOLE_RADIUS_MM, FABRICATION_LINKAGE_ROLE_MIN_HOLES, FABRICATION_LINKAGE_SPECS, FABRICATION_LINKAGE_WIDTH_MM, FABRICATION_RENDER_LAYER_Z_STEP, FABRICATION_RENDER_MIN_CLEARANCE, FABRICATION_RENDER_PART_DEPTH, FABRICATION_RING_GEAR_SPEC, FABRICATION_SOURCE_SSOT, FABRICATION_SPACER_SPEC, isBoardCoordinateWithin, mechanismBoardPlacementErrors, offBoardFixedAssemblyCoordinatesForMechanism, PLANETARY_GEAR_PLANET_COUNT, fabricationBoardColumnLabel, fabricationBoardCoordinateCallout, fabricationBoardRowLabel, fabricationGearProfileForPitchRadius, fabricationGearSpecForPitchRadius, fabricationLinkageHoleCountsForMechanism, fabricationLinkageSceneLengthsForMechanism, fabricationLinkageSpecForSceneLength, fabricationPartDisplayLabel, makeBlueprintPreviewSvg, makeBlueprintSvg, fabricationRingGearProfileForPitchRadius, fabricationRenderPlanForMechanism, fabricationStackForMechanism, fabricationStackSummary, planetaryGearConventionForMechanism, planetaryPlanetCenters, prefabAssemblySteps, readableFabricationStackSummary, sampleFeasibleRange, validateFabricationStack, validateForFabrication, validateMechanismPreviewReadiness } from '../utils/fabrication';
+import { CLASSROOM_LESSONS, classroomLessonById, createDefaultMechanism, createDefaultSceneObject, createEmptyProject, createLessonProject, lessonStartMechanism, createSampleProject, handoffGate, loadProjectSnapshot, serializeProject, applyProjectAction, projectSelfCheck, mechanismWithGeneratedPath, replaceCharacterProject, resetProjectToLessonBaseline } from '../utils/project';
+import { boardFixedAssemblyCoordinatesForMechanism, createFabricationPackage, FABRICATION_GEAR_SPECS, FABRICATION_HOLE_RADIUS_MM, FABRICATION_LINKAGE_SPECS, FABRICATION_LINKAGE_WIDTH_MM, FABRICATION_RING_GEAR_SPEC, FABRICATION_SOURCE_SSOT, FABRICATION_SPACER_SPEC, isBoardCoordinateWithin, mechanismBoardPlacementErrors, offBoardFixedAssemblyCoordinatesForMechanism, fabricationBoardColumnLabel, fabricationBoardCoordinateCallout, fabricationBoardRowLabel, fabricationGearProfileForPitchRadius, fabricationGearSpecForPitchRadius, fabricationLinkageSpecForSceneLength, fabricationRingGearProfileForPitchRadius, prefabAssemblySteps, sampleFeasibleRange, validateForFabrication, validateMechanismPreviewReadiness } from '../utils/fabrication';
 import { FABRICATION_GEAR_ROOT_WEB_MM, fabricationGearEngravingLabel, fabricationLinkageEngravingLabel, fabricationRingGearEngravingLabel, fabricationSpacerEngravingLabel } from '../utils/fabricationContract';
-import { makeAssemblyGuideHtml as directMakeAssemblyGuideHtml, makeAssemblyGuidePdf as directMakeAssemblyGuidePdf } from '../utils/fabricationAssemblyGuide';
-import { makeBlueprintPreviewSvg as directMakeBlueprintPreviewSvg, makeBlueprintSvg as directMakeBlueprintSvg } from '../utils/fabricationBlueprintSvg';
+import { makeAssemblyGuidePdfFromBuildPlan as directMakeAssemblyGuidePdf } from '../utils/fabricationAssemblyGuide';
+import { makeBlueprintSvg as directMakeBlueprintSvg } from '../utils/fabricationBlueprintSvg';
 import { buildCharacterPrintLayout as directBuildCharacterPrintLayout } from '../utils/fabricationCharacterPrintLayout';
 import { makeCutSheetPdf as directMakeCutSheetPdf } from '../utils/fabricationCutSheetPdf';
 import { makeCustomPartsPdf as directMakeCustomPartsPdf, makeCustomPartsStl as directMakeCustomPartsStl, makeCustomPartsSvg as directMakeCustomPartsSvg } from '../utils/fabricationCustomParts';
 import { fabricationGearProfileForPitchRadius as profileFabricationGearProfileForPitchRadius, fabricationRingGearProfileForPitchRadius as profileFabricationRingGearProfileForPitchRadius } from '../utils/fabricationProfiles';
 import { createFabricationRecipe as directCreateFabricationRecipe } from '../utils/fabricationRecipes';
 import { closePhysicalValue as readinessClosePhysicalValue, closeToFabricationLinkage as readinessCloseToFabricationLinkage, feasibilityLabelForStatus, feasibilityStatusForRange, physicalTolerance as readinessPhysicalTolerance, sampleFeasibleRange as readinessSampleFeasibleRange } from '../utils/fabricationReadiness';
-import { FABRICATION_RENDER_LAYER_Z_STEP as renderPlanLayerZStep, FABRICATION_RENDER_MIN_CLEARANCE as renderPlanMinClearance, FABRICATION_RENDER_PART_DEPTH as renderPlanPartDepth, fabricationRenderPlanForMechanism as renderPlanForMechanism, validateFabricationStack as renderPlanValidateFabricationStack } from '../utils/fabricationRenderPlan';
-import { FABRICATION_LINKAGE_ROLE_MIN_HOLES as sizingRoleMinHoles, PLANETARY_GEAR_PLANET_COUNT as sizingPlanetCount, fabricationLinkageHoleCountsForMechanism as sizingFabricationLinkageHoleCountsForMechanism, fabricationLinkageSceneLengthsForMechanism as sizingFabricationLinkageSceneLengthsForMechanism, planetaryGearConventionForMechanism as sizingPlanetaryGearConventionForMechanism, planetaryPlanetCenters as sizingPlanetaryPlanetCenters } from '../utils/fabricationSizing';
-import { fabricationLinkageSpecForSceneLength as stackModelFabricationLinkageSpecForSceneLength, fabricationStackForMechanism as stackModelFabricationStackForMechanism, fabricationStackSummary as stackModelFabricationStackSummary, readableFabricationStackSummary as stackModelReadableFabricationStackSummary } from '../utils/fabricationStackModel';
+import { fabricationLinkageSpecForSceneLength as stackModelFabricationLinkageSpecForSceneLength } from '../utils/fabricationStackModel';
 import { circlePath as simplePdfCirclePath, hexRgb as simplePdfHexRgb, makePdfDocument as simplePdfDocument, makeSimplePdf as simplePdfMakeSimplePdf, num as simplePdfNum, pdfText as simplePdfEscapeText } from '../utils/simplePdf';
 import { generateDXF, generateSVG } from '../utils/exporter';
 import { createProjectFromPackageData, parseCharConfig } from '../utils/packageLoader';
@@ -38,6 +36,7 @@ import { pointInsideOutline } from '../utils/outlineContainment';
 import { characterFabricationHoles } from '../utils/characterFabricationHoles';
 import { ownerLocalToScene } from '../utils/artwork';
 import { preparePuppetPartTopology } from '../runtime/render/puppetPartTopology';
+import { mechanismParts, partLines } from '../utils/mechanismParts';
 import { MECHANISM_FEATURE_REGISTRY, mechanismFeature, validateMechanismFeatureRegistry, type MechanismDragHandle } from '../utils/mechanismFeatureRegistry';
 import { buildMechanismSnapshot, buildMechanismSnapshots } from './fixtures/mechanismSnapshot';
 import { createFoundryPlaybackFrame, foundryPlaybackPhaseToInputAngle, generateFoundryPlaybackPointTraces } from '../utils/foundryPlayback';
@@ -50,7 +49,7 @@ import { cachedThreeResource, clearThreeGroup, disposeThreeObjectGraph, resizeRe
 import { APP_COMMANDS, APP_MENU_GROUPS, commandById, commandIdForKeyboardEvent, validateAppCommandRegistry } from '../utils/appCommands';
 import { HIGH_THROUGHPUT_SCENE_POLICY, PHYSICS_KERNEL_ENGINE, PHYSICS_KERNEL_IMPORT, PHYSICS_RENDER_STACK, PHYSICS_UPDATE_POLICY, physicsKernelCapability, runRapierFrictionProbe } from '../utils/physicsKernel';
 import { formatGridLabel, formatGridPitch, formatGridReadout } from '../utils/units';
-import { buildAssemblyPlaybackSteps, buildCharacterAssemblyPlan, pendingRecipeForMechanism, type CharacterAssemblyPlan } from '../utils/assemblyPlayback';
+import { pendingRecipeForMechanism } from '../utils/assemblyPlayback';
 import { buildCharacterAssemblySceneFrame, buildMechanismAssemblySceneFrame } from '../utils/assemblySceneFrame';
 import { buildAssemblyGuideModel } from '../components/stages/assembly/assemblyGuideModel';
 import { selectBlueprintRecipe } from '../components/stages/blueprint/BlueprintExport';
@@ -499,9 +498,7 @@ const visibleUiSource = [
   'utils/fabricationCustomParts.ts',
   'utils/fabricationProfiles.ts',
   'utils/fabricationReadiness.ts',
-  'utils/fabricationRenderPlan.ts',
   'utils/fabricationRecipes.ts',
-  'utils/fabricationSizing.ts',
   'utils/fabricationStackModel.ts',
   'utils/simplePdf.ts',
   'utils/assemblyPlayback.ts',
@@ -933,11 +930,10 @@ for (const lesson of CLASSROOM_LESSONS) {
   assert.equal(feasibleRange.percentValid, 1, `${lesson.id} has 100% valid sampled motion`);
   const liveRecipe = pendingRecipeForMechanism(roundTrip, roundTrip.mechanisms[0]);
   assert.deepEqual(liveRecipe.warnings, [], `${lesson.id} assembly recipe has no warnings`);
-  assert(buildAssemblyPlaybackSteps(liveRecipe, 'kit').length > 0, `${lesson.id} has kit mechanism assembly steps`);
   const lessonAssemblyModel = buildAssemblyGuideModel({ project: roundTrip, selectedRecipeId: roundTrip.mechanisms[0].id, assemblyMode: 'mechanism', lane: 'kit', stepIndex: 0 });
   assert.equal(lessonAssemblyModel.selectedRecipe?.mechanismId, roundTrip.mechanisms[0].id, `${lesson.id} assembly selects its live mechanism recipe`);
   assert(lessonAssemblyModel.activeStepCount > 0, `${lesson.id} assembly has playable steps`);
-  assert(buildCharacterAssemblyPlan(roundTrip).steps.length > 0, `${lesson.id} keeps character assembly steps`);
+  assert(lessonAssemblyModel.characterPlaybackSteps.length > 0, `${lesson.id} keeps character assembly steps`);
 }
 assert.equal(classroomLesson.metadata.classroomLessonId, 'waving-arm', 'lesson ProjectState carries resettable classroom lesson metadata');
 assert.equal(classroomLesson.metadata.classroomLessonLabel, 'Waving arm', 'lesson ProjectState keeps the English-only classroom label');
@@ -1262,33 +1258,24 @@ unsupportedLegacyMechanismTypes.forEach(type => {
   const recipe = referenceRecipeForType(type);
   assert.equal(recipe.exportReady, false, `${type} is not export-ready in mechanism-reference`);
   assert.equal(recipe.foundryVisible, false, `${type} is hidden from Foundry until a physical recipe exists`);
-  assert.deepEqual(recipe.requiredParts, [], `${type} has no required fabrication parts without a reference recipe`);
 });
+const mainHoleOf = (type: MechanismType) => referenceRecipeForType(type).assemblySteps[0]?.coords[0] ?? 'E9';
 REFERENCE_EXPORT_READY_TYPES.forEach(type => {
   const recipe = referenceRecipeForType(type);
-  recipe.assemblySteps.forEach(step => {
-    assert.equal(step.coordRoles.length, step.coords.length, `${type} step ${step.index} keeps coord_roles aligned with coords`);
-    const firstBoardIndex = step.coordRoles.findIndex(isBoardFixedCoordRole);
-    const expectedBoardCoordinate = step.coords[firstBoardIndex >= 0 ? firstBoardIndex : 0] ?? '';
-    assert.equal(step.boardCoordinate, expectedBoardCoordinate, `${type} step ${step.index} boardCoordinate follows the first board role, not a moving reference`);
-    const orders = step.stack.map(layer => layer.order);
-    assert.deepEqual(orders, [...new Set(orders)].sort((a, b) => a - b), `${type} step ${step.index} stack orders are strictly increasing`);
-    if (type === 'cam') {
-      assert(step.coords.every(coord => /^[A-O](?:[1-9]|1[0-5])$/.test(coord)), `cam step ${step.index} stays on the 15x15 pegboard coordinate frame`);
-      assert(!JSON.stringify(step.stack).match(/S10 spacer|Eccentric cam|Round follower|2-hole bracket/i), `cam step ${step.index} does not use the old generic cam stack`);
-    } else {
-      assert(step.stack.some(layer => layer.role === 'paper-fastener'), `${type} step ${step.index} stack includes a paper fastener`);
-      step.stack
-        .filter(layer => layer.role === 'spacer' || layer.role === 'top-spacer')
-        .forEach(layer => assert.equal(layer.part, 'spacers:s10', `${type} step ${step.index} spacer layer uses S10`));
-    }
-  });
+  const mainHole = mainHoleOf(type);
   const prefabMechanism = createDefaultMechanism(type, `prefab-${type}-contract`);
-  const prefabSteps = prefabAssemblySteps(prefabMechanism, recipe.assemblySteps[0].boardCoordinate);
+  const prefabSteps = prefabAssemblySteps(prefabMechanism, mainHole);
+  prefabSteps.forEach(step => {
+    const [coords, roles] = [step.coords!, step.coordRoles!];
+    assert.equal(roles.length, coords.length, `${type} step ${step.index} says of each hole what it is`);
+    assert.equal(step.boardCoordinate, coords[Math.max(0, roles.findIndex(isBoardFixedCoordRole))] ?? mainHole, `${type} step ${step.index} boardCoordinate follows the first board role, not a moving reference`);
+    assert.deepEqual(step.stack!.map(({ order }) => order), step.stack!.map((_, index) => index + 1), `${type} step ${step.index} counts what it takes`);
+    assert(coords.every(coord => isBoardCoordinateWithin(coord, 15)), `${type} step ${step.index} stays on the 15x15 board`);
+  });
   if (isMechanismTypeEnabled(type)) {
     // The steps name the holes that the screen shows, so they follow the size and the direction of the mechanism.
     const kit = sample.settings.physicalKit;
-    const [column, row] = [recipe.assemblySteps[0].boardCoordinate.charCodeAt(0) - 65, Number(recipe.assemblySteps[0].boardCoordinate.slice(1)) - 1];
+    const [column, row] = [mainHole.charCodeAt(0) - 65, Number(mainHole.slice(1)) - 1];
     const main = boardToScene(column, row, kit);
     const placed = { ...prefabMechanism, anchorX: main.x, anchorY: main.y };
     const { p1, p2 } = calculateLinkage(placed, 0);
@@ -1301,15 +1288,15 @@ REFERENCE_EXPORT_READY_TYPES.forEach(type => {
     );
   } else {
     assert.deepEqual(
-      prefabSteps.map(step => step.boardCoordinate),
-      recipe.assemblySteps.map(step => step.boardCoordinate),
+      prefabSteps.map(step => step.coords),
+      recipe.assemblySteps.map(step => step.coords),
       `${type} prefab assembly keeps mechanism-reference board/moving coordinate semantics`
     );
   }
 });
 REFERENCE_EXPORT_READY_TYPES.forEach(type => {
   const mechanism = createDefaultMechanism(type, `board-hole-contract-${type}`);
-  const referenceBoardCoordinate = referenceRecipeForType(type).assemblySteps[0]?.boardCoordinate ?? 'H8';
+  const referenceBoardCoordinate = mainHoleOf(type);
   const fixedHoles = boardFixedAssemblyCoordinatesForMechanism(mechanism, referenceBoardCoordinate);
   assert(fixedHoles.length > 0, `${type} exposes at least one board-fixed assembly hole`);
   assert(fixedHoles.every(hole => isBoardCoordinateWithin(hole.coordinate, 15)), `${type} default board-fixed holes fit the 15x15 board`);
@@ -1358,8 +1345,8 @@ const shiftedFourBarSteps = prefabAssemblySteps({
   couplerLength: linkageSceneLengthByCells(6),
   rockerLength: linkageSceneLengthByCells(4)
 }, 'H8');
-assert(shiftedFourBarSteps.some(step => step.stack?.some(item => item.label === 'Input L4 linkage')), '4bar assembly stack labels follow edited input link size');
-assert(shiftedFourBarSteps.some(step => step.stack?.some(item => item.label === 'Coupler L6 linkage')), '4bar assembly stack labels follow edited coupler link size');
+assert(shiftedFourBarSteps.some(step => step.instruction.includes('5-hole input link')), '4bar assembly steps follow the edited input link size');
+assert(shiftedFourBarSteps.some(step => step.instruction.includes('7-hole coupler')), '4bar assembly steps follow the edited coupler size');
 const twoCellGroundFourBarSteps = prefabAssemblySteps({
   ...createDefaultMechanism('4bar', 'prefab-fourbar-ground-2'),
   groundLength: linkageSceneLengthByCells(2)
@@ -1391,27 +1378,26 @@ assert(isBoardFixedCoordRole('board'), 'mechanism-reference board role is board-
 assert(isBoardFixedCoordRole('board_axle'), 'mechanism-reference compatibility board_axle role is board-fixed');
 assert(!isBoardFixedCoordRole('link_joint_reference'), 'mechanism-reference floating link joints are not board-fixed');
 assert(!isBoardFixedCoordRole('gear_handle_reference'), 'mechanism-reference gear handle references are not board-fixed');
-assert.equal(referenceRecipeForType('4bar').assemblySteps.find(step => step.label === 'Close output link')?.boardCoordinate, 'I9', '4bar output link closes on board pivot I9, not floating G10');
-assert.equal(referenceRecipeForType('4bar').assemblySteps.find(step => step.label === 'Add coupler')?.stack[0]?.role, 'link-joint-hole', '4bar G6 coupler joint is a floating link joint');
-assert.equal(referenceRecipeForType('4bar').assemblySteps.find(step => step.label === 'Join output to coupler')?.stack[0]?.role, 'link-joint-hole', '4bar G10 output/coupler joint remains floating');
+const stepOf = (type: MechanismType, label: string) => {
+  const step = prefabAssemblySteps(createDefaultMechanism(type, `step-${type}`), mainHoleOf(type)).find(step => step.label === label);
+  assert(step, `${type} has the step ${label}`);
+  return { coords: step.coords, coordRoles: step.coordRoles, joint: step.joint, takes: step.stack!.map(({ role }) => role) };
+};
+assert.deepEqual(stepOf('4bar', 'Add output link').coords, ['I9'], '4bar output link goes onto the board pivot I9, not onto the floating joint');
+assert.deepEqual(
+  (['Add coupler', 'Join output to coupler'] as const).map(label => [stepOf('4bar', label).joint, stepOf('4bar', label).takes[0]]),
+  [['B', 'link-joint-hole'], ['C', 'link-joint-hole']],
+  'both joints of the coupler are floating link joints'
+);
 assert.equal(referenceRecipeForType('gear').title, 'Gear train', 'gear recipe title matches the visible gear-only Foundry label');
-assert.equal(referenceRecipeForType('gear').assemblySteps.find(step => step.label === 'Add output G3 gear')?.boardCoordinate, 'H9', 'gear train output G3 sits at direct pitch contact with the drive G3');
-assert.equal(referenceRecipeForType('gear_linkage').assemblySteps.find(step => step.label === 'Add output G3 gear')?.boardCoordinate, 'I12', 'gear-linkage output endpoint is separated at I12 until idlers fill the span');
-assert.equal(referenceRecipeForType('gear_linkage').assemblySteps.find(step => step.label === 'Join moving connector')?.coordRoles[0], 'link_end_reference', 'gear-linkage R connector is a moving link-end reference, not a board axle');
-const gearLinkageDriveCrankStack = referenceRecipeForType('gear_linkage').assemblySteps.find(step => step.label === 'Add drive crank link')?.stack ?? [];
-const gearLinkageOutputCrankStack = referenceRecipeForType('gear_linkage').assemblySteps.find(step => step.label === 'Add output crank link')?.stack ?? [];
-const gearLinkageConnectorStack = referenceRecipeForType('gear_linkage').assemblySteps.find(step => step.label === 'Join moving connector')?.stack ?? [];
-assert.equal(gearLinkageDriveCrankStack[0]?.role, 'gear-handle-hole', 'gear-linkage drive arm starts at an off-centre gear handle hole');
-assert.equal(gearLinkageOutputCrankStack[0]?.role, 'gear-handle-hole', 'gear-linkage output arm starts at an off-centre gear handle hole');
-assert.deepEqual(gearLinkageDriveCrankStack.slice(0, 4).map(item => item.role), ['gear-handle-hole', 'spacer', 'moving-part', 'paper-fastener'], 'gear-linkage drive crank stack keeps only the endpoint gear, S10 clearance, linkage, and fastener on the local pin');
-assert.deepEqual(gearLinkageOutputCrankStack.slice(0, 5).map(item => item.role), ['gear-handle-hole', 'spacer', 'spacer', 'moving-part', 'paper-fastener'], 'gear-linkage output crank stack uses two S10 spacers to reach the upper output-link plane without an extra top spacer');
-assert.equal(gearLinkageConnectorStack[0]?.role, 'link-end-hole', 'gear-linkage shared connector is a moving link-end reference');
-assert.deepEqual(gearLinkageConnectorStack.slice(1, 5).map(item => item.role), ['moving-part', 'spacer', 'moving-part', 'paper-fastener'], 'gear-linkage R connector stacks only the two linkage ends with S10 clearance before the fastener');
-assert.equal(referenceRecipeForType('planetary_gear').assemblySteps.find(step => step.label === 'Add G3 moving planet gear')?.stack[0]?.role, 'carrier-hole', 'planetary planet axle sits on the moving carrier, not the board');
-assert.equal(referenceRecipeForType('planetary_gear').assemblySteps.find(step => step.label === 'Add G3 moving planet gear')?.coordRoles[0], 'carrier_reference', 'planetary planet gear is located by the carrier reference, not recomputed as a board axle');
-assert(referenceRecipeForType('planetary_gear').stackLabels.includes('L2 carrier linkage'), 'planetary stack labels the L2 part as the carrier so renderers do not draw a generic floating linkage');
-assert.equal(referenceRecipeForType('piston').assemblySteps.find(step => step.label === 'Add connecting rod')?.stack[0]?.role, 'link-joint-hole', 'slider-crank G6 rod joint is a floating link joint');
-assert.equal(referenceRecipeForType('piston').assemblySteps.find(step => step.label === 'Add slider block')?.stack[0]?.role, 'link-end-hole', 'slider-crank block is a moving slider/link reference');
+assert.deepEqual(stepOf('gear', 'Add 24-tooth output gear').coords, ['H9'], 'gear train output gear sits at direct pitch contact with the drive gear');
+assert.deepEqual(stepOf('gear_linkage', 'Add 24-tooth output gear').coords, ['K9'], 'gear-linkage output endpoint is separated until idlers fill the span');
+assert.deepEqual(stepOf('gear_linkage', 'Add drive crank link').takes, ['gear-handle-hole', 'spacer', 'moving-part', 'paper-fastener', 'fastener-tabs'], 'gear-linkage drive link goes on an off-centre hole of its gear, one spacer in front of it');
+assert.deepEqual(stepOf('gear_linkage', 'Add output crank link').takes, ['gear-handle-hole', 'spacer', 'spacer', 'moving-part', 'paper-fastener', 'fastener-tabs'], 'gear-linkage output link needs two spacers to clear the drive link');
+assert.deepEqual(stepOf('gear_linkage', 'Join moving connector'), { coords: [], coordRoles: [], joint: 'R', takes: ['link-joint-hole', 'spacer', 'link-joint-hole', 'paper-fastener', 'fastener-tabs'] }, 'gear-linkage R joins the two link ends, not the board');
+assert.deepEqual(stepOf('planetary_gear', 'Add planet gear').coordRoles, ['carrier_reference'], 'planetary planet gear is located by the carrier, not by a board axle');
+assert.equal(stepOf('piston', 'Add connecting rod').coordRoles?.[0], 'link_joint_reference', 'slider-crank rod joint is a floating link joint');
+assert.deepEqual(stepOf('piston', 'Add slider block').coordRoles, ['slider_reference'], 'slider-crank block is a moving slider');
 const previewReadyTypes: MechanismType[] = ['4bar', 'piston', 'cam', 'gear', 'gear_linkage', 'planetary_gear'];
 previewReadyTypes.forEach(type => {
   const mechanism = mechanismWithGeneratedPath(normalizeMechanismToReference(createDefaultMechanism(type, `preview-ready-${type}`)));
@@ -1447,11 +1433,7 @@ const roleMinimumFourBar = mechanismWithGeneratedPath(normalizeMechanismToFabric
   couplerLength: 80,
   rockerLength: 80
 }));
-const roleMinimumFourBarHoleCounts = fabricationLinkageHoleCountsForMechanism(roleMinimumFourBar);
-assert.deepEqual(sizingRoleMinHoles, FABRICATION_LINKAGE_ROLE_MIN_HOLES, 'fabricationSizing preserves public linkage role minimum holes behind the fabrication facade');
-assert.deepEqual(sizingFabricationLinkageSceneLengthsForMechanism(roleMinimumFourBar), fabricationLinkageSceneLengthsForMechanism(roleMinimumFourBar), 'fabricationSizing preserves public linkage scene lengths behind the fabrication facade');
-assert.deepEqual(sizingFabricationLinkageHoleCountsForMechanism(roleMinimumFourBar), roleMinimumFourBarHoleCounts, 'fabricationSizing preserves public linkage hole counts behind the fabrication facade');
-assert([roleMinimumFourBarHoleCounts.driver, roleMinimumFourBarHoleCounts.coupler, roleMinimumFourBarHoleCounts.output].every(holes => holes === 3), 'two spaces take the shortest printed link, which has 3 holes, in every role');
+assert.deepEqual(mechanismParts(roleMinimumFourBar, sample.settings.physicalKit).filter(({ kind }) => kind === 'strip').map(({ holesMm }) => holesMm.length), [3, 3, 3], 'two spaces take the shortest printed link, which has 3 holes, in every role');
 assert.deepEqual(validateMechanismPreviewReadiness(roleMinimumFourBar, sample.settings.physicalKit), [], 'role-minimum four-bar normalization creates a preview-ready fabricated mechanism');
 const blockedGearTrainBase = normalizeMechanismToReference(createDefaultMechanism('gear', 'preview-blocked-gear'));
 const blockedGearTrain = mechanismWithGeneratedPath({
@@ -1493,16 +1475,13 @@ ALL_MECHANISM_TYPES.forEach(type => {
   const mechanism = feature.defaults(`${type}-registry-test`);
   assert.equal(mechanism.type, type, `${type} feature creates a default mechanism of the same type`);
   assert.equal(feature.label, MECHANISM_TEMPLATE_LIBRARY[type].label, `${type} feature label mirrors shared metadata`);
-  assert.deepEqual(feature.requiredParts(mechanism), mechanismRequiredParts(mechanism), `${type} feature required parts use canonical project helper`);
-  assert.deepEqual(feature.fabricationStack(mechanism), fabricationStackForMechanism(mechanism), `${type} feature stack uses canonical fabrication helper`);
-  assert.equal(feature.fabricationPlan(mechanism).roleSummary, fabricationRenderPlanForMechanism(mechanism).roleSummary, `${type} feature render plan uses canonical fabrication helper`);
   assert.equal(feature.sampleKinematics(mechanism, 0).isValid, calculateLinkage(mechanism, 0).isValid, `${type} feature kinematics use canonical solver`);
   const feasibleRange = feature.sampleFeasibleRange(mechanism, sample.settings.physicalKit, 12);
   assert.equal(feasibleRange.percentValid, sampleFeasibleRange(mechanism, sample.settings.physicalKit, 12).percentValid, `${type} feature feasible range uses canonical sampler`);
   assert(feasibleRange.startDeg >= 0 && feasibleRange.endDeg <= 360 && feasibleRange.intervals.every(interval => interval.startDeg >= 0 && interval.endDeg <= 360), `${type} feasible range reports one normalized 0–360° cycle`);
   assert(feature.interactionPolicy(mechanism).writesProjectState, `${type} feature declares ProjectState-backed edits`);
   assert.deepEqual(feature.interactionPolicy(mechanism).draggableHandles, expectedCanvasDragHandles[type], `${type} feature preserves legacy Canvas drag handles`);
-  assert(feature.projectionHints(mechanism).every(hint => hint.source === 'mechanism-feature-registry' && hint.zStackUsesFabricationPlan), `${type} feature declares fabrication-backed projection`);
+  assert(feature.projectionHints(mechanism).every(hint => hint.source === 'mechanism-feature-registry'), `${type} feature declares its projection`);
   assert(feature.physicsHints(mechanism).every(hint => hint.solver === 'kinematic-derived' && hint.preservesProjectState), `${type} feature declares derived physics sidecar behavior`);
 });
 assert(mechanismFeature('gear').interactionPolicy(createDefaultMechanism('gear')).editableParameters.includes('gearTrainRadii'), 'gear Foundry/Design editing exposes ordered fabrication gear sizes');
@@ -1522,13 +1501,11 @@ const snapshotB = buildMechanismSnapshot(sample, sampleMechanismId);
 assert(snapshotA && snapshotB, 'mechanism snapshot builder returns a snapshot for an existing mechanism id');
 assert.deepEqual(snapshotA, snapshotB, 'mechanism snapshot builder is deterministic for the same project and mechanism');
 assert.equal(serializeProjectCompact(sample), snapshotBeforeProject, 'mechanism snapshot builder does not mutate ProjectState');
-assert(Object.isFrozen(snapshotA) && Object.isFrozen(snapshotA.fabricationPlan.layers), 'mechanism snapshot is recursively frozen for adapter safety');
+assert(Object.isFrozen(snapshotA) && Object.isFrozen(snapshotA.projectionHints), 'mechanism snapshot is recursively frozen for adapter safety');
 assert.equal(snapshotA.sourceIds.mechanismId, sampleMechanismId, 'mechanism snapshot records mechanism source id');
 assert(snapshotA.feasibleRange.percentValid >= 0 && snapshotA.feasibleRange.percentValid <= 1, 'mechanism snapshot includes feasible range');
 assert(snapshotA.interactionPolicy.writesProjectState, 'mechanism snapshot includes interaction policy');
-assert(snapshotA.projectionHints.every(hint => hint.zStackUsesFabricationPlan), 'mechanism snapshot includes fabrication-backed projection hints');
 assert(snapshotA.physicsHints.every(hint => hint.preservesProjectState), 'mechanism snapshot includes derived physics hints');
-assert(Array.isArray(snapshotA.fabricationPlan.validationErrors), 'mechanism snapshot includes fabrication plan validation result');
 const snapshotOffPresetLinkNoop = buildMechanismSnapshot({
   ...sample,
   mechanisms: sample.mechanisms.map(mechanism => mechanism.id === sampleMechanismId ? { ...mechanism, crankLength: mechanism.crankLength + 1 } : mechanism)
@@ -1627,7 +1604,6 @@ assert.equal(allMechanismSnapshots.length, ALL_MECHANISM_TYPES.length, 'snapshot
 allMechanismSnapshots.forEach(snapshot => {
   assert.equal(snapshot.version, 1, `${snapshot.mechanism.type} snapshot carries schema version`);
   assert(snapshot.fingerprint.startsWith('ms-'), `${snapshot.mechanism.type} snapshot carries a stable fingerprint`);
-  assert(Array.isArray(snapshot.fabricationPlan.validationErrors), `${snapshot.mechanism.type} snapshot carries fabrication validation results`);
   assert(snapshot.projectionHints.length > 0 && snapshot.physicsHints.length > 0, `${snapshot.mechanism.type} snapshot carries adapter hints`);
 });
 const goldenSample = createFabricationReadyFourBarProject();
@@ -1652,29 +1628,23 @@ const goldenMaster = {
   sceneProjection: buildToonSceneProjection(goldenSample),
   svg: generateSVG(goldenSample.mechanisms, goldenSample.settings.physicalKit, Math.PI / 4),
   dxf: generateDXF(goldenSample.mechanisms, goldenSample.settings.physicalKit, Math.PI / 4),
-  fabricationRecipes: createFabricationPackage(goldenSample).recipes,
-  foundryRenderPlans: ALL_MECHANISM_TYPES.map(type => fabricationRenderPlanForMechanism(createDefaultMechanism(type, `${type}-golden`))),
-  stacks: goldenSample.mechanisms.map(fabricationStackForMechanism)
+  fabricationRecipes: createFabricationPackage(goldenSample).recipes
 };
 assert.deepEqual(
   Object.fromEntries(Object.entries(goldenMaster).map(([key, value]) => [key, goldenMasterHash(value)])),
   {
     // Starters color parts by body role (DESIGN.md Character parts).
-    // The sample is a four-bar of 6, 2, 6 and 4 spaces: the one before it was a parallelogram, which cannot be built
-    // reliably. Of the same sample, the code before that change gives the same values here, except for two on purpose:
-    // the build steps name the holes that the screen shows, and the output of a gear train sits in a hole of its gear.
+    // The sample is a four-bar of 6, 2, 6 and 4 spaces: a parallelogram cannot be built reliably.
     project: 'e3aaca2f48a92af1986e7dd216198faf2674138605f02940cfa70aab3108d1f0',
-    lesson: 'dd1e902fe39e939de0ada343211b1ec83ffec45bf3e2afb7f65f3d07c221de7c',
-    mechanismSnapshot: '024eba3a8cb7ed68b14866b05a97f1c601eab5a224edf4045128d386f90c0d40',
-    allMechanismSnapshots: '15644de740485c5ae563c78928924e5d164e2d1c31e46e3297df16dd7928ebc6',
+    lesson: '52f0d34cb45f4df57fc4a33809acd4e5916b1c5eeb6378ee82972f00d2d7f26f',
+    mechanismSnapshot: '930f031ca4973a4b47968277d29fd9d133c4099d8592e6650d5ff8c25390a2a3',
+    allMechanismSnapshots: '8cac2a6c24d5261f105d3324bc85e3d0217c301596f1b808e3bc888fa0dd0155',
     sceneProjection: '0451da6a39d835405ad46e0367986d88a009a50e670c3c3dabe43d4573600d8f',
     svg: 'da8acfab6574ae95f4bc2971abf5243c212b04abdc23ccccc87c42da289615fd',
     dxf: '16dfda331a726b5561ebd64fee3d3f17e77928a56a8b2c32c25e35d7db34e583',
-    fabricationRecipes: '5938be12fa48ff090308429113372ea99c76cb95c273f9f51f4917b9873e6fc5',
-    foundryRenderPlans: '089b7d2e9163cc070923923f9e1e56382ab7c1d14aa8157a8c85eebc801d72c6',
-    stacks: '56b797c659cdb568281fca6034cd9f4360766302039f325b0c9d73ced144987f'
+    fabricationRecipes: 'affe2f78d3fbbc7910baf4b3fc77203987c8c858fecdc04973917cec316a7fc8'
   },
-  'golden master locks ProjectState, mechanism snapshot, scene projection, export, and fabrication stack behavior before App.tsx refactors'
+  'golden master locks ProjectState, mechanism snapshot, scene projection, export, and recipe behavior before App.tsx refactors'
 );
 assert.deepEqual(directCreateFabricationRecipe(goldenSample, goldenSample.mechanisms[0]), createFabricationPackage(goldenSample).recipes[0], 'fabricationRecipes preserves package recipe output behind the fabrication facade');
 const gearMetadataMechanism = {
@@ -1810,8 +1780,6 @@ const fabricationCustomPartsText = readFileSync(join(process.cwd(), 'utils', 'fa
 const fabricationProfilesText = readFileSync(join(process.cwd(), 'utils', 'fabricationProfiles.ts'), 'utf8');
 const fabricationRecipesText = readFileSync(join(process.cwd(), 'utils', 'fabricationRecipes.ts'), 'utf8');
 const fabricationReadinessText = readFileSync(join(process.cwd(), 'utils', 'fabricationReadiness.ts'), 'utf8');
-const fabricationRenderPlanText = readFileSync(join(process.cwd(), 'utils', 'fabricationRenderPlan.ts'), 'utf8');
-const fabricationSizingText = readFileSync(join(process.cwd(), 'utils', 'fabricationSizing.ts'), 'utf8');
 const fabricationStackModelText = readFileSync(join(process.cwd(), 'utils', 'fabricationStackModel.ts'), 'utf8');
 const simplePdfSourceText = readFileSync(join(process.cwd(), 'utils', 'simplePdf.ts'), 'utf8');
 const fabricationCharacterPrintLayoutText = readFileSync(join(process.cwd(), 'utils', 'fabricationCharacterPrintLayout.ts'), 'utf8');
@@ -1831,15 +1799,13 @@ assert(
   fabricationRuntimeText.includes("from './fabricationBlueprintSvg'")
   && fabricationRuntimeText.includes("from './fabricationAssemblyGuide'")
   && fabricationRuntimeText.includes("from './fabricationBlueprintPdf'")
-  && fabricationRuntimeText.includes("from './fabricationSizing'")
   && fabricationRuntimeText.includes("from './fabricationProfiles'")
   && fabricationRuntimeText.includes("from './fabricationReadiness'")
-  && fabricationRuntimeText.includes("from './fabricationRenderPlan'")
   && fabricationRuntimeText.includes("from './fabricationCustomParts'")
   && fabricationRuntimeText.includes("from './fabricationRecipes'")
   && fabricationRuntimeText.includes("from './fabricationStackModel'")
   && fabricationProfilesText.includes("from './fabricationContract'"),
-  'fabrication runtime consumes extracted profile/stack/render/recipe/custom-parts/assembly-guide/true-scale Blueprint helpers, PDF primitives, and Blueprint SVG renderers from focused seams'
+  'fabrication runtime consumes extracted profile/stack/recipe/custom-parts/assembly-guide/true-scale Blueprint helpers, PDF primitives, and Blueprint SVG renderers from focused seams'
 );
 [
   './fabrication',
@@ -1898,8 +1864,6 @@ assert(
   'FabricationPackage',
   'createFabricationPackage',
   'validateForFabrication',
-  'validateFabricationStack',
-  'fabricationRenderPlanForMechanism',
   'document.',
   'window.',
   'localStorage',
@@ -1908,11 +1872,8 @@ assert(
   assert(!fabricationReadinessText.includes(forbiddenText), `fabricationReadiness stays math-only and must not reference ${forbiddenText}`);
 });
 assert(
-  fabricationStackModelText.includes("from './fabricationContract'")
-  && fabricationStackModelText.includes("from './mechanismReference'")
-  && fabricationStackModelText.includes("from './kinematics'")
-  && !fabricationStackModelText.includes("from './fabrication'"),
-  'fabricationStackModel owns stack modeling without importing the broad fabrication facade'
+  fabricationStackModelText.includes("from './fabricationContract'") && !fabricationStackModelText.includes("from './fabrication'"),
+  'fabricationStackModel owns the links without importing the broad fabrication facade'
 );
 [
   './fabrication',
@@ -1935,8 +1896,6 @@ assert(
   'FabricationPackage',
   'createFabricationPackage',
   'validateForFabrication',
-  'validateFabricationStack',
-  'fabricationRenderPlanForMechanism',
   'document.',
   'window.',
   'localStorage',
@@ -1946,7 +1905,7 @@ assert(
 });
 assert.deepEqual(
   staticImportModules(fabricationAssemblyGuideText),
-  ['../types', './buildPlan', './fabricationContract', './fabricationRecipes', './fabricationStackModel', './kinematics', './simplePdf'].sort(),
+  ['../types', './buildPlan', './fabricationRecipes', './simplePdf'].sort(),
   'fabricationAssemblyGuide owns assembly guide artifacts with an exact focused import set'
 );
 [
@@ -1972,51 +1931,15 @@ assert.deepEqual(
   'makeCutSheetPdf',
   'makeCustomPartsSvg',
   'document.',
-  'window.open',
+  'window.',
   'localStorage',
   'createElement'
 ].forEach(forbiddenText => {
   assert(!fabricationAssemblyGuideText.includes(forbiddenText), `fabricationAssemblyGuide stays assembly-artifact-only and must not reference ${forbiddenText}`);
 });
-assert(fabricationAssemblyGuideText.includes('window.print()'), 'assembly guide artifact keeps the explicit print button behavior');
-assert(
-  fabricationRenderPlanText.includes("from './fabricationContract'")
-  && fabricationRenderPlanText.includes("from './fabricationStackModel'")
-  && fabricationRenderPlanText.includes("from './mechanismReference'")
-  && !fabricationRenderPlanText.includes("from './fabrication'"),
-  'fabricationRenderPlan owns stack validation and z-order plans without importing the broad fabrication facade'
-);
-[
-  './fabrication',
-  './project',
-  './exporter',
-  './physicsKernel',
-  './sanitize',
-  '../components',
-  'react',
-  'three',
-  '@dimforge/rapier3d-compat'
-].forEach(moduleName => {
-  assert(
-    !fabricationRenderPlanText.includes(`from '${moduleName}'`) && !fabricationRenderPlanText.includes(`from "${moduleName}"`),
-    `fabricationRenderPlan stays pure and must not import ${moduleName}`
-  );
-});
-[
-  'ProjectState',
-  'FabricationPackage',
-  'createFabricationPackage',
-  'validateForFabrication',
-  'document.',
-  'window.',
-  'localStorage',
-  'createElement'
-].forEach(forbiddenText => {
-  assert(!fabricationRenderPlanText.includes(forbiddenText), `fabricationRenderPlan stays render-plan-only and must not reference ${forbiddenText}`);
-});
 assert.deepEqual(
   staticImportModules(fabricationRecipesText),
-  ['../types', './coordinates', './fabricationContract', './fabricationReadiness', './fabricationRenderPlan', './fabricationStackModel', './kinematics', './mechanismBindings', './mechanismReference', './motion'].sort(),
+  ['../types', './coordinates', './fabricationContract', './fabricationReadiness', './kinematics', './kitStrips', './mechanismBindings', './mechanismParts', './mechanismReference', './motion'].sort(),
   'fabricationRecipes owns package recipe derivation with an exact focused import set'
 );
 [
@@ -2040,7 +1963,6 @@ assert.deepEqual(
   'createFabricationPackage',
   'validateForFabrication',
   'makeCutSheetPdf',
-  'makeAssemblyGuideHtml',
   'makeCustomPartsSvg',
   'document.',
   'window.',
@@ -2048,41 +1970,6 @@ assert.deepEqual(
   'createElement'
 ].forEach(forbiddenText => {
   assert(!fabricationRecipesText.includes(forbiddenText), `fabricationRecipes stays recipe-only and must not reference ${forbiddenText}`);
-});
-assert.deepEqual(
-  staticImportModules(fabricationSizingText),
-  ['../types', './fabricationContract', './fabricationStackModel', './kinematics'].sort(),
-  'fabricationSizing owns planetary/linkage sizing with an exact pure import set'
-);
-[
-  './fabrication',
-  './project',
-  './exporter',
-  './physicsKernel',
-  './sanitize',
-  '../components',
-  'react',
-  'three',
-  '@dimforge/rapier3d-compat'
-].forEach(moduleName => {
-  assert(
-    !fabricationSizingText.includes(`from '${moduleName}'`) && !fabricationSizingText.includes(`from "${moduleName}"`),
-    `fabricationSizing stays pure and must not import ${moduleName}`
-  );
-});
-[
-  'ProjectState',
-  'FabricationPackage',
-  'createFabricationPackage',
-  'validateForFabrication',
-  'validateMechanismPreviewReadiness',
-  'fabricationRenderPlanForMechanism',
-  'document.',
-  'window.',
-  'localStorage',
-  'createElement'
-].forEach(forbiddenText => {
-  assert(!fabricationSizingText.includes(forbiddenText), `fabricationSizing stays sizing-only and must not reference ${forbiddenText}`);
 });
 assert.deepEqual(
   staticImportModules(fabricationCutSheetPdfText),
@@ -2109,7 +1996,6 @@ assert.deepEqual(
   'FabricationPackage',
   'createFabricationPackage',
   'validateForFabrication',
-  'makeAssemblyGuideHtml',
   'makeCustomPartsSvg',
   'document.',
   'window.',
@@ -2145,7 +2031,6 @@ assert.deepEqual(
   'MechanismConfig',
   'createFabricationPackage',
   'validateForFabrication',
-  'makeAssemblyGuideHtml',
   'document.',
   'window.',
   'localStorage',
@@ -2206,7 +2091,6 @@ assert.deepEqual(
   'makeCustomPartsSvg',
   'makeCustomPartsPdf',
   'makeCustomPartsStl',
-  'makeAssemblyGuideHtml',
   'document.',
   'window.',
   'localStorage',
@@ -2820,20 +2704,10 @@ const ringProfile = fabricationRingGearProfileForPitchRadius(70);
 assert.equal(ringProfile.mountHoleRadius, FABRICATION_HOLE_RADIUS_MM * (ringProfile.pitchRadius / FABRICATION_RING_GEAR_SPEC.pitchRadiusMm), 'ring gear profile preserves scaled mount-hole radius from the fabrication facade');
 assert.deepEqual(profileFabricationGearProfileForPitchRadius(60, 30), g24Profile, 'fabricationProfiles preserves public gear profile behavior behind the fabrication facade');
 assert.deepEqual(profileFabricationRingGearProfileForPitchRadius(70), ringProfile, 'fabricationProfiles preserves public ring gear profile behavior behind the fabrication facade');
-const stackModelGearLinkage = {
-  ...createDefaultMechanism('gear_linkage', 'stack-model-contract'),
-  gearTrainRadii: [100, 20, 140],
-  couplerLength: 3 * 20 * SCENE_PX_PER_MM
-};
-assert.deepEqual(stackModelFabricationStackForMechanism(stackModelGearLinkage), fabricationStackForMechanism(stackModelGearLinkage), 'fabricationStackModel preserves public stack layer behavior behind the fabrication facade');
-assert.equal(stackModelFabricationStackSummary(stackModelGearLinkage), fabricationStackSummary(stackModelGearLinkage), 'fabricationStackModel preserves public compact stack summary behavior behind the fabrication facade');
-assert.equal(stackModelReadableFabricationStackSummary(stackModelGearLinkage), readableFabricationStackSummary(stackModelGearLinkage), 'fabricationStackModel preserves public readable stack summary behavior behind the fabrication facade');
-assert.deepEqual(stackModelFabricationLinkageSpecForSceneLength(stackModelGearLinkage.couplerLength, 20, 4), fabricationLinkageSpecForSceneLength(stackModelGearLinkage.couplerLength, 20, 4), 'fabricationStackModel preserves linkage blank spec selection behind the fabrication facade');
+assert.deepEqual(stackModelFabricationLinkageSpecForSceneLength(3 * 20 * SCENE_PX_PER_MM, 20, 4), fabricationLinkageSpecForSceneLength(3 * 20 * SCENE_PX_PER_MM, 20, 4), 'fabricationStackModel preserves linkage blank spec selection behind the fabrication facade');
 const defaultPlanetary = createDefaultMechanism('planetary_gear');
-const planetaryLinkLengths = fabricationLinkageSceneLengthsForMechanism(defaultPlanetary);
-assert.equal(planetaryLinkLengths.driver, defaultPlanetary.groundLength, 'planetary carrier linkage blank uses carrier radius, not short sun or planet radius');
 assert.equal(
-  fabricationLinkageHoleCountsForMechanism(defaultPlanetary).driver,
+  mechanismParts(defaultPlanetary, sample.settings.physicalKit).find(({ id }) => id === 'carrier')?.holesMm.length,
   fabricationLinkageSpecForSceneLength(defaultPlanetary.groundLength).holeCentersMm.length,
   'planetary carrier blank drills the nearest generator linkage for its actual carrier radius'
 );
@@ -3512,7 +3386,6 @@ assert(physicsSessionText.includes('velocityBetween') && physicsSessionText.incl
 assert(assemblySceneFrameText.includes('isBoardFixedCoordRole') && assemblySceneFrameComponentText.includes('data-floating-reference-coords'), 'AssemblySceneFrame separates board-fixed holes from moving reference coordinates');
 assert(assemblySceneFrameComponentText.includes('assembly-floating-references') && assemblySceneFrameComponentText.includes('data-active-board-coords'), 'AssemblySceneFrame visualizes moving references as compact callouts without turning them into board holes');
 assert(assemblySceneFrameText.includes("boardMode: boardModeForMechanismStep") && !assemblySceneFrameComponentText.includes('<svg'), 'AssemblySceneFrame keeps board state in a pure frame and does not render a second SVG workspace');
-assert(!assemblyWorkbenchText.includes('{fabricationPartDisplayLabel(layer.label)}</text>'), 'assembly scene frame does not draw long labels over the board workspace');
 assert(assemblySceneFrameComponentText.includes('data-testid="assembly-readonly-step-strip"') && assemblySceneFrameComponentText.includes('data-testid="assembly-visual-progress"'), 'AssemblySceneFrame exposes a compact read-only step strip beside the Three build scene');
 assert(!assemblyWorkbenchText.includes('Build module</text>') && !assemblyWorkbenchText.includes('Moving refs</text>'), 'assembly canvas avoids long overlay labels; details stay in inspector/metadata');
 assert(threeResourceKitText.includes('export const cachedThreeResource') && threeResourceKitText.includes('export const disposeThreeObjectGraph') && threeResourceKitText.includes('export const resizeRendererToPerformancePolicy'), '3D previews share Three resource cache/disposal/atomic-resize helpers instead of duplicating renderer plumbing');
@@ -4099,7 +3972,7 @@ const blueprintInspectorBlock = blueprintDetailPanelText;
 assert(blueprintCanvasBlock.includes('<BlueprintBuildPreview') && blueprintCanvasBlock.includes('buildPlan={buildPlan}') && blueprintCanvasBlock.includes('selectedMechanism={selectedBuildMechanism}'), 'Blueprint center canvas renders the canonical BuildPlan geometry directly');
 assert(!blueprintCanvasBlock.includes('<img') && !blueprintCanvasBlock.includes('alt="Cut sheet"'), 'Blueprint center preview does not expose a broken cut-sheet image placeholder');
 assert(blueprintCanvasBlock.includes('data-visual-level="canonical-build-plan"') && !blueprintControlPanelText.includes('blueprint-more-exports') && !blueprintControlPanelText.includes('Assembly guide') && !blueprintControlPanelText.includes('Teacher files'), 'Blueprint keeps canonical physical build geometry central and removes teacher/assembly exports from the primary workflow');
-assert(blueprintExportText.includes('<BlueprintControlPanel') && blueprintControlPanelText.includes('data-testid="blueprint-control-panel"') && blueprintControlPanelText.includes('data-testid="blueprint-build-print"') && blueprintExportText.includes('<BlueprintDetailPanel') && blueprintDetailPanelText.includes('data-testid="blueprint-stack-summary"'), 'Blueprint workflow controls/downloads and Blueprint recipe detail live outside the stage wrapper behind tested panel seams');
+assert(blueprintExportText.includes('<BlueprintControlPanel') && blueprintControlPanelText.includes('data-testid="blueprint-control-panel"') && blueprintControlPanelText.includes('data-testid="blueprint-build-print"') && blueprintExportText.includes('<BlueprintDetailPanel'), 'Blueprint workflow controls/downloads and Blueprint recipe detail live outside the stage wrapper behind tested panel seams');
 assert(blueprintExportText.includes('createBlueprintPackageWorkerClient()') && !blueprintExportText.includes('createBlueprintPackage(project)') && blueprintControlPanelText.includes('data-blueprint-package-worker="on-demand"') && blueprintControlPanelText.includes('packageStatus === "running" ? "Cancel" : "Download Build PDF"') && blueprintExportText.includes('fabricationPackage.buildPacketPdf') && blueprintExportText.includes('downloadPdf('), 'Blueprint exposes one direct, cancelable, binary-safe complete Build PDF action');
 assert(blueprintControlPanelText.includes('data-testid="blueprint-character-template"') && blueprintExportText.includes('requestCharacterTemplate(project') && !blueprintControlPanelText.includes('Blueprint first.'), 'Clean character outlines remain independently downloadable from a character-only BuildPlan');
 assert(blueprintPackageWorkerClientText.includes('new URL("../../workers/blueprintPackageWorker.ts", import.meta.url)') && blueprintPackageWorkerClientText.includes('active.firstFrame') && blueprintPackageWorkerClientText.includes('active.secondFrame') && blueprintPackageWorkerClientText.includes('lastExport: undefined') && blueprintPackageWorkerClientText.includes('lastFoundryExport: undefined') && blueprintPackageWorkerClientText.includes('characterPackage: undefined') && blueprintPackageWorkerClientText.includes('projectWithoutBlueprintArtwork(base)') && blueprintPackageWorkerClientText.includes('restoreBlueprintPackageSceneArtwork') && blueprintPackageTransferText.includes('textureUrl: _textureUrl') && blueprintPackageTransferText.includes('blueprintPackageWithoutSceneArtwork') && blueprintPackageWorkerClientText.includes('worker.terminate()') && blueprintPackageWorkerText.includes('await import('), 'Blueprint package work waits for two paints, keeps canonical artwork out of both worker transfer directions, restores shared references on main, lazy-loads generation code, and releases ownership');
@@ -4108,18 +3981,9 @@ assert(blueprintExportText.includes('currentPackage && exposePackageDiagnostics'
 assert(fabricationCustomPartsText.includes('const boundaryColumns = new Set(') && fabricationCustomPartsText.includes('Math.max(1.5, Math.min(2.75, holeRadiusMm * 1.375))') && fabricationCustomPartsText.includes('maxCells: 100_000') && fabricationCustomPartsText.includes('maxFacets: 20_000') && fabricationCustomPartsText.includes('maxBytes: 1_300_000') && fabricationCustomPartsText.includes('fixedBytes + nextBytes') && b695BlueprintTestText.includes('compacted classroom STL has no open mesh edges'), 'custom-parts STL preflights cell work and bounds conforming strip facets and output bytes');
 assert(blueprintModelRuntimeText.includes('const liveRecipes = activeMechanisms.map') && blueprintModelRuntimeText.includes('const recipes = liveRecipes.length ? liveRecipes : (pkg?.recipes ?? [])') && !blueprintModelRuntimeText.includes('previewSvg'), 'Blueprint model prepares live fabrication recipes while SVG remains an export-only artifact');
 assert(blueprintExportText.includes('selectBlueprintRecipe(recipes, selectedRecipeId, project.selectedMechanismId)') && blueprintExportText.includes('recipes.find((recipe) => recipe.mechanismId === selectedMechanismId)'), 'Blueprint defaults the detail recipe to the selected live mechanism so fitted mechanisms carry into print/build views');
-assert(blueprintExportText.includes('<BlueprintDetailPanel') && blueprintDetailPanelText.includes('data-testid="blueprint-sensemaking-label"') && blueprintDetailPanelText.includes('requiredPartCount') && assemblySceneFrameComponentText.includes('data-testid="assembly-scene-sensemaking"') && assemblyInspectorPanelText.includes('data-testid="assembly-sensemaking-label"'), 'Blueprint delegates detail inspector rendering while Blueprint and Assembly reuse mechanism sensemaking metadata for compact visual cues');
+assert(blueprintExportText.includes('<BlueprintDetailPanel') && blueprintDetailPanelText.includes('data-testid="blueprint-sensemaking-label"') && assemblySceneFrameComponentText.includes('data-testid="assembly-scene-sensemaking"') && assemblyInspectorPanelText.includes('data-testid="assembly-sensemaking-label"'), 'Blueprint delegates detail inspector rendering while Blueprint and Assembly reuse mechanism sensemaking metadata for compact visual cues');
 assert(blueprintCanvasBlock.includes('<BlueprintBuildPreview') && !blueprintCanvasBlock.includes('<DeferredThreePuppetPreview'), 'Blueprint center canvas renders the canonical physical BuildPlan drawing instead of a mutable project scene');
 assert(!blueprintCanvasBlock.includes('assembly-guide-web-preview') && !blueprintInspectorBlock.includes('assembly-guide-web-preview'), 'Blueprint no longer embeds the assembly guide document');
-const blueprintSvgStart = fabricationBlueprintSvgText.indexOf('export const makeBlueprintPreviewSvg');
-const blueprintSvgEnd = fabricationBlueprintSvgText.length;
-assert(blueprintSvgStart >= 0 && blueprintSvgEnd > blueprintSvgStart, 'fabricationBlueprintSvg exposes a dedicated readable blueprint preview renderer');
-const blueprintSvgBlock = fabricationBlueprintSvgText.slice(blueprintSvgStart, blueprintSvgEnd);
-assert(blueprintSvgBlock.includes('data-print-character-part') && blueprintSvgBlock.includes('data-print-mechanism-part'), 'Blueprint preview SVG shows printable character and mechanism parts as first-class elements');
-assert(blueprintSvgBlock.includes('data-blueprint-icon="cam-module"') && blueprintSvgBlock.includes('data-blueprint-icon="guide-cartridge"') && blueprintSvgBlock.includes('data-blueprint-icon="gravity-follower"'), 'Blueprint preview SVG has distinct student-readable icons for cam, guide, and follower modules');
-assert(blueprintSvgBlock.includes('data-blueprint-visual-mode="print-sheet-hero"') && blueprintSvgBlock.includes('data-blueprint-visual-density="student-simple"') && blueprintSvgBlock.includes('data-blueprint-print-hero') && blueprintSvgBlock.includes('data-blueprint-board-summary') && blueprintSvgBlock.includes('CHARACTER SHEET') && blueprintSvgBlock.includes('MECHANISM PARTS') && blueprintSvgBlock.includes('PRINT · CUT · BUILD') && !blueprintSvgBlock.includes('fabricationBoardColumnLabel(c)') && !blueprintSvgBlock.includes('fabricationBoardRowLabel(r)'), 'Blueprint preview SVG is a student-simple print-sheet-first layout, not a dense board report');
-assert(!blueprintSvgBlock.includes('generateCurvePoints') && !blueprintSvgBlock.includes('opacity="0.22"'), 'Blueprint preview SVG avoids foundry path overlays and translucent character ghosts');
-assert(blueprintSvgBlock.includes('buildCharacterPrintLayout(project)') && blueprintSvgBlock.includes('layout.pageCount'), 'Blueprint part cut previews reuse the printable character sheet layout instead of a separate screen-only packer');
 assert(appStageRouterText.includes('<AssemblyGuide') && !appText.includes('<AssemblyGuide') && !appStageRouterText.includes('const AssemblyGuide = ({') && assemblyGuideText.includes('export const AssemblyGuide'), 'AppStageRouter delegates Assembly Guide stage to an extracted stage seam');
 const assemblyBlock = assemblyGuideText;
 assert(assemblyBlock.includes('<AssemblyControlPanel') && assemblyBlock.includes('<AssemblyCanvasPane') && assemblyBlock.includes('<AssemblyInspectorPanel') && !assemblyBlock.includes('data-testid="assembly-control-panel"') && !assemblyBlock.includes('data-testid="assembly-guide-preview"'), 'Assembly Guide stage wrapper delegates workflow, canvas, and inspector panes to extracted leaf seams');
@@ -4135,20 +3999,19 @@ assert(assemblyGuideModelText.includes('activeAssemblyMode === "character"') && 
 assert(!existsSync(join(process.cwd(), 'components', 'stages', 'assembly', 'AssemblyWorkbench.tsx')) && !existsSync(join(process.cwd(), 'components', 'stages', 'assembly', 'MechanismAssemblyWorkbench.tsx')) && !existsSync(join(process.cwd(), 'components', 'stages', 'assembly', 'CharacterAssemblyWorkbench.tsx')), 'legacy Assembly SVG workbench files are deleted rather than preserved as a second scene authority');
 assert(assemblySceneFrameComponentText.includes('data-testid="assembly-readonly-step-strip"') && assemblySceneFrameComponentText.includes('data-assembly-motion-kind'), 'AssemblySceneFrame exposes a testable read-only step strip');
 assert(assemblySceneFrameText.includes('export const buildMechanismAssemblySceneFrame') && assemblySceneFrameText.includes('export const buildCharacterAssemblySceneFrame') && !assemblySceneFrameText.includes('document.') && !assemblySceneFrameText.includes('window.'), 'AssemblySceneFrame builders are DOM-free deterministic helpers');
-assert(assemblyPlaybackText.includes('export const pendingRecipeForMechanism') && assemblyPlaybackText.includes('createFabricationRecipe(project, mechanism)') && assemblyPlaybackText.includes('buildAssemblyPlaybackSteps'), 'Assembly recipe/playback derivation lives outside App.tsx and reuses the export fabrication recipe seam');
+assert(assemblyPlaybackText.includes('export const pendingRecipeForMechanism') && assemblyPlaybackText.includes('createFabricationRecipe(project, mechanism)'), 'Assembly recipe/playback derivation lives outside App.tsx and reuses the export fabrication recipe seam');
 assert(assemblyGuideModelText.includes('export const prepareAssemblyGuideModel') && assemblyGuideModelText.includes('export const selectAssemblyGuideStep') && assemblyGuideModelText.includes('export const buildAssemblyGuideModel') && assemblyGuideModelText.includes('pendingRecipeForMechanism') && assemblyGuideModelText.includes('createBuildPlanV1') && assemblyGuideModelText.includes('characterAssemblyPlanFromBuildPlan') && assemblyGuideModelText.includes('resetKey: `${activeAssemblyMode}:${selectedRecipe?.mechanismId ?? "none"}:${lane}`') && !assemblyGuideModelText.includes('useState') && !assemblyGuideModelText.includes('window.') && !assemblyGuideModelText.includes('document.') && !assemblyGuideModelText.includes('dispatch('), 'Assembly guide model helper derives screen steps from BuildPlan and separates static preparation from pure current-step selection');
 assert(assemblyBlock.includes('const preparedModel = useMemo(') && assemblyBlock.includes('selectAssemblyGuideStep(preparedModel, stepIndex)') && assemblyBlock.includes('projectContentFingerprint(project)') && assemblyBlock.includes('buildPlanSourceDigest(project, "complete", lane)') && !assemblyBlock.includes('createBlueprintPackageWorkerClient') && !assemblyBlock.includes('downloadText(') && !assemblyControlPanelText.includes('Download Blueprint PDF') && !assemblyControlPanelText.includes('Download Character PDF'), 'Assembly memoizes its semantic BuildPlan while Blueprint exclusively owns packet and template downloads');
-assert(assemblyPlaybackText.includes("motion: 'explode_z'") && assemblyPlaybackText.includes("motion: 'mount_travel_xy'") && assemblyPlaybackText.includes("motion: 'connect_travel_xy'") && assemblyPlaybackText.includes("motion: 'scrub_time'"), 'Assembly playback declares canonical visual motion modes for every build phase');
 assert(assemblyControlPanelText.includes('data-testid="assembly-mode-switch"') && assemblyInspectorPanelText.includes('data-testid="character-assembly-inspector"'), 'Assembly tab exposes a character assembly sub-stage with a compact inspector');
 assert(assemblySceneFrameText.includes("step.phase === 'fixed-pins'") && assemblySceneFrameText.includes("step.phase === 'free-pivots'") && assemblySceneFrameText.includes('activePins'), 'Character assembly frame separates fixed board pins from free limb pivots without a second SVG scene');
 assert(assemblyControlPanelText.includes('activeAssemblyMode === "mechanism" &&') && assemblyControlPanelText.includes('data-testid="assembly-lane-switch"') && assemblyControlPanelText.includes('assembly-recipe-card text-left'), 'Character assembly mode hides mechanism-only lane and recipe controls');
-assert(assemblyPlaybackText.includes('export const buildCharacterAssemblyPlan') && assemblyPlaybackText.includes("kind: 'character'") && assemblyPlaybackText.includes('mechanismAssemblySteps: []') && assemblyPlaybackText.includes('sceneToBoardRaw(joint.position') && assemblyPlaybackText.includes('board?.valid ? board.label : undefined'), 'Character assembly plan is derived separately from mechanism recipe steps and does not fake clamped board holes');
 assert(assemblyBlock.includes('useAssemblyGuidePlayback') && !assemblyBlock.includes('stepProgressRef') && !assemblyBlock.includes('window.requestAnimationFrame(tick)'), 'Assembly Guide delegates playback timing/reset choreography to a harnessable hook seam');
 assert(assemblyGuidePlaybackHookText.includes('export const useAssemblyGuidePlayback') && assemblyGuidePlaybackHookText.includes('setStepCount(activeStepCount)') && assemblyGuidePlaybackHookText.includes('playbackClock') && assemblyGuidePlaybackHookText.includes('phaseAdvance') && assemblyGuidePlaybackHookText.includes('1400') && !assemblyGuidePlaybackHookText.includes('window.requestAnimationFrame(tick)') && assemblyGuidePlaybackHookText.includes('setPlaying(false)') && !assemblyGuidePlaybackHookText.includes('setStepIndex((index) => (index >= activeStepCount - 1'), 'Assembly playback loops the selected step on the external clock without React step commits and preserves reset-to-stopped behavior');
 const assemblyGuideLiveModel = buildAssemblyGuideModel({ project: sample, selectedRecipeId: null, assemblyMode: 'mechanism', lane: 'kit', stepIndex: 0 });
 assert.equal(assemblyGuideLiveModel.selectedRecipe?.mechanismId, sample.mechanisms[0].id, 'Assembly guide model prefers live project mechanisms before package recipes');
 assert.equal(assemblyGuideLiveModel.activeAssemblyMode, 'mechanism', 'Assembly guide model defaults to mechanism mode when a live recipe exists');
 assert(assemblyGuideLiveModel.activeStepCount > 0 && assemblyGuideLiveModel.resetKey.includes(sample.mechanisms[0].id), 'Assembly guide model exposes active steps and a recipe-keyed reset key');
+assert.deepEqual([...new Set(assemblyGuideLiveModel.playbackSteps.map(({ motion }) => motion))], ['none', 'explode_z', 'mount_travel_xy', 'connect_travel_xy', 'scrub_time'], 'each build phase moves in its own way');
 const secondAssemblyMechanism = mechanismWithGeneratedPath({ ...createDefaultMechanism('4bar', 'selected-assembly-mech'), anchorX: 80, anchorY: 40 });
 const selectedAssemblyProject = { ...sample, mechanisms: [...sample.mechanisms, secondAssemblyMechanism], selectedMechanismId: secondAssemblyMechanism.id };
 const selectedAssemblyModel = buildAssemblyGuideModel({ project: selectedAssemblyProject, selectedRecipeId: null, assemblyMode: 'mechanism', lane: 'kit', stepIndex: 0 });
@@ -4175,7 +4038,7 @@ assert.deepEqual(
   [{ x: -90, y: 45 }, { x: 90, y: 45 }, { x: 90, y: -45 }, { x: -90, y: -45 }, { x: -90, y: 45 }],
   'tracking path transfer centers, scales, flips Y, and closes the polyline exactly once'
 );
-const characterAssemblyPlan = buildCharacterAssemblyPlan(starterSample);
+const { characterAssemblyPlan } = buildAssemblyGuideModel({ project: starterSample, selectedRecipeId: null, assemblyMode: 'character', lane: 'kit', stepIndex: 0 });
 assert.equal(characterAssemblyPlan.kind, 'character', 'character assembly plan carries a distinct stage kind');
 assert(characterAssemblyPlan.parts.length >= 10, 'character assembly plan includes the full starter body-part set');
 assert(characterAssemblyPlan.fixedPins.length > 0, 'character assembly plan identifies board-fixed pins');
@@ -4324,7 +4187,6 @@ const twoFourBars = {
 const pkg = createFabricationPackage(twoFourBars);
 const pkgWithExplicitStl = createFabricationPackage(twoFourBars, { includeCustomPartsStl: true });
 assert.equal(directMakeBlueprintSvg(createBuildPlanV1(twoFourBars, { recipes: pkg.recipes })), pkg.svg, 'the package holds the Blueprint sheet of its plan');
-assert.equal(directMakeBlueprintPreviewSvg(twoFourBars, pkg.recipes), makeBlueprintPreviewSvg(twoFourBars, pkg.recipes), 'fabrication facade preserves the direct readable Blueprint preview renderer');
 assert.equal(selectBlueprintRecipe(pkg.recipes, null, 'b')?.mechanismId, 'b', 'Blueprint detail recipe selection follows the selected live mechanism when no recipe tile was clicked');
 assert.equal(selectBlueprintRecipe(pkg.recipes, 'a', 'b')?.mechanismId, 'a', 'Blueprint detail recipe selection lets an explicit recipe tile override the selected live mechanism');
 const editedAssemblyMechanism = {
@@ -4334,44 +4196,20 @@ const editedAssemblyMechanism = {
   rockerLength: linkageSceneLengthByCells(4)
 };
 const editedAssemblyProject = { ...sample, mechanisms: [editedAssemblyMechanism] };
-const editedAssemblyRecipe = directCreateFabricationRecipe(editedAssemblyProject, editedAssemblyMechanism);
-const editedAssemblyHtml = directMakeAssemblyGuideHtml(editedAssemblyProject, [editedAssemblyRecipe], []);
-assert(editedAssemblyHtml.includes('Input 5-hole link') && editedAssemblyHtml.includes('Coupler 7-hole link') && !editedAssemblyHtml.includes('Input 3-hole link'), 'Assembly exploded guide reads edited recipe stack labels instead of recomputing default four-bar sizes');
+/** The text of a PDF, without the ends of its lines. */
+const pdfWords = (pdf: string) => [...pdf.matchAll(/\(((?:\\.|[^\\)])*)\) Tj/g)].map(([, line]) => line).join(' ');
+const editedAssemblyGuide = pdfWords(directMakeAssemblyGuidePdf(createBuildPlanV1(editedAssemblyProject)));
+assert(editedAssemblyGuide.includes('5-hole input link') && editedAssemblyGuide.includes('7-hole coupler') && !editedAssemblyGuide.includes('3-hole input link'), 'the assembly guide reads the edited link sizes instead of recomputing default four-bar sizes');
 const camBlueprintProject = { ...sample, mechanisms: [boundMechanism('cam', 'blueprint-cam-module')] };
-const camBlueprintRecipe = directCreateFabricationRecipe(camBlueprintProject, camBlueprintProject.mechanisms[0]);
-const camBlueprintPreview = directMakeBlueprintPreviewSvg(camBlueprintProject, [camBlueprintRecipe]);
-assert(camBlueprintPreview.includes('data-blueprint-icon="cam-module"'), 'Blueprint preview draws cam module parts with a distinct cam icon');
-assert(camBlueprintPreview.includes('data-blueprint-icon="guide-cartridge"'), 'Blueprint preview draws the U-channel guide cartridge with a distinct guide icon');
-assert(camBlueprintPreview.includes('data-blueprint-icon="gravity-follower"'), 'Blueprint preview draws the gravity follower with a distinct follower icon');
 const editedCamBlueprintProject = { ...sample, mechanisms: [{ ...boundMechanism('cam', 'blueprint-cam-edited'), camProfileSamples: [0.72, 1.48, 0.7, 0.56, 0.82, 1.08, 0.74, 0.62] }] };
-const editedCamBlueprintRecipe = directCreateFabricationRecipe(editedCamBlueprintProject, editedCamBlueprintProject.mechanisms[0]);
 const camOutlines = (project: ProjectState) => directMakeBlueprintSvg(createBuildPlanV1(project)).match(/data-part="cam" d="[^"]+"/g) ?? [];
-const editedCamPreviewBlueprint = directMakeBlueprintPreviewSvg(editedCamBlueprintProject, [editedCamBlueprintRecipe]);
-const editedCamAssemblyHtml = directMakeAssemblyGuideHtml(editedCamBlueprintProject, [editedCamBlueprintRecipe], []);
-assert.deepEqual(editedCamBlueprintRecipe.camProfileSamples, editedCamBlueprintProject.mechanisms[0].camProfileSamples, 'fabrication recipe carries edited cam profile samples into Blueprint and Assembly');
 assert.notDeepEqual(camOutlines(camBlueprintProject), camOutlines(editedCamBlueprintProject), 'the Blueprint sheet shows the cam that was drawn');
-assert(editedCamPreviewBlueprint.includes('data-cam-profile=') && editedCamPreviewBlueprint.includes(editedCamBlueprintProject.mechanisms[0].camProfileSamples!.join(',')), 'readable Blueprint preview labels the edited cam disk profile');
-assert(editedCamAssemblyHtml.includes('data-assembly-cam-profile') && editedCamAssemblyHtml.includes(editedCamBlueprintProject.mechanisms[0].camProfileSamples!.join(',')), 'Assembly guide exploded cam disk uses the edited cam profile');
-const secondCamProfile = [0.88, 1.36, 1.05, 0.68, 0.74, 1.22, 1.1, 0.82];
-const multiCamBlueprintProject = {
-  ...sample,
-  mechanisms: [
-    boundMechanism('4bar', 'blueprint-fourbar-first'),
-    { ...boundMechanism('cam', 'blueprint-cam-second'), camProfileSamples: secondCamProfile }
-  ]
-};
-const multiCamBlueprintRecipes = multiCamBlueprintProject.mechanisms.map(mechanism => directCreateFabricationRecipe(multiCamBlueprintProject, mechanism));
-const multiCamAssemblyHtml = directMakeAssemblyGuideHtml(multiCamBlueprintProject, multiCamBlueprintRecipes, []);
-assert(multiCamAssemblyHtml.includes(secondCamProfile.join(',')), 'Assembly guide includes the edited cam profile even when the cam recipe is not the first recipe');
 const twoCamProfiles = [[0.82, 1.4, 0.74, 0.66, 0.92, 1.18, 0.9, 0.72], [1.08, 0.8, 1.34, 0.7, 0.86, 1.26, 0.76, 0.94]];
 const twoCamBlueprintProject = {
   ...sample,
   mechanisms: twoCamProfiles.map((profile, index) => ({ ...boundMechanism('cam', `blueprint-cam-${index + 1}`), camProfileSamples: profile }))
 };
-const twoCamBlueprintRecipes = twoCamBlueprintProject.mechanisms.map(mechanism => directCreateFabricationRecipe(twoCamBlueprintProject, mechanism));
-const twoCamPreviewBlueprint = directMakeBlueprintPreviewSvg(twoCamBlueprintProject, twoCamBlueprintRecipes);
 assert.equal(new Set(camOutlines(twoCamBlueprintProject)).size, 2, 'the Blueprint sheet shows each cam as it was drawn');
-assert(twoCamProfiles.every(profile => twoCamPreviewBlueprint.includes(profile.join(','))), 'readable Blueprint preview keeps every edited cam profile instead of using first-cam-wins');
 const idlerGearBlueprintProject = {
   ...sample,
   mechanisms: [{
@@ -4381,9 +4219,6 @@ const idlerGearBlueprintProject = {
     gearTrainRadii: [gearSceneRadiusByKey('g40'), gearSceneRadiusByKey('g8'), gearSceneRadiusByKey('g24')]
   }]
 };
-const idlerGearBlueprintRecipe = directCreateFabricationRecipe(idlerGearBlueprintProject, idlerGearBlueprintProject.mechanisms[0]);
-const idlerGearBlueprintPreview = directMakeBlueprintPreviewSvg(idlerGearBlueprintProject, [idlerGearBlueprintRecipe]);
-assert((idlerGearBlueprintPreview.match(/data-blueprint-board-coordinate=/g)?.length ?? 0) >= 3, 'Blueprint preview marks every board build spot from inserted gear train idlers, not just the main axle');
 assert.deepEqual([...directMakeBlueprintSvg(createBuildPlanV1(idlerGearBlueprintProject)).matchAll(/data-board-hole="[^"]+">(\w+)</g)].map(([, pin]) => pin), ['A', 'D', 'G2'], 'the Blueprint sheet marks each gear in its hole of the board');
 const visibleCharacterPartIds = twoFourBars.partOrder.filter(partId => twoFourBars.parts[partId]?.visible);
 const characterPrintLayout = directBuildCharacterPrintLayout(twoFourBars);
@@ -4451,8 +4286,7 @@ assert(pkg.sceneSnapshot.skeleton, 'fabrication snapshot includes skeleton');
 assert(pkg.blueprintPdf?.startsWith('%PDF-') && pkg.blueprintPdf.includes('Blueprint') && pkg.cutSheetPdf === '' && pkg.buildPacketPdf === undefined, 'fabrication package carries one canonical true-scale Blueprint PDF without duplicate legacy payloads');
 assert.equal(directMakeCutSheetPdf(twoFourBars, pkg.recipes), pkg.blueprintPdf, 'fabrication package Blueprint PDF matches the direct canonical generator');
 assert(pkg.assemblyGuidePdf.startsWith('%PDF-'), 'fabrication package includes a PDF assembly artifact');
-assert.equal(directMakeAssemblyGuideHtml(twoFourBars, pkg.recipes, pkg.warnings), pkg.assemblyGuideHtml, 'fabrication package preserves the direct assembly guide HTML artifact');
-assert.equal(directMakeAssemblyGuidePdf(twoFourBars, pkg.recipes, pkg.warnings), pkg.assemblyGuidePdf, 'fabrication package preserves the direct assembly guide PDF artifact');
+assert.equal(directMakeAssemblyGuidePdf(createBuildPlanV1(twoFourBars, { recipes: pkg.recipes, warnings: pkg.warnings })), pkg.assemblyGuidePdf, 'fabrication package preserves the direct assembly guide PDF artifact');
 assert.equal(directMakeCustomPartsSvg(twoFourBars), pkg.customPartsSvg, 'fabrication package preserves the direct custom parts SVG artifact');
 assert.equal(directMakeCustomPartsPdf(twoFourBars), pkg.customPartsPdf, 'fabrication package preserves the direct custom parts PDF artifact');
 assert.equal(pkg.customPartsStl, '', 'ordinary fabrication packages omit the optional custom-parts STL');
@@ -4471,91 +4305,21 @@ assert(pkgWithExplicitStl.customPartsStl.startsWith('solid motionsmith_custom_pa
 assert(pkgWithExplicitStl.customPartsStl.includes('mm_holes') && (pkgWithExplicitStl.customPartsStl.match(/facet normal/g) ?? []).length > 100, 'custom parts STL meshes extruded plates with joint-hole voids');
 assert(pkg.metadataJson.includes('validationIssues'), 'fabrication metadata includes structured validation issues');
 assert(pkg.recipes.every(r => r.requiredParts.length > 0), 'fabrication recipes include explicit required parts');
-const baseMechanismParts = mechanismRequiredParts(twoFourBars.mechanisms[0]);
-assert(baseMechanismParts.every(required => {
-  const actual = pkg.recipes[0].requiredParts.find(part => part.name === required.name);
-  return actual && actual.quantity >= required.quantity;
-}), 'recipe required parts include every mechanism metadata default');
-assert(pkg.recipes[0].requiredParts.some(part => part.name === 'S10 spacer' && part.quantity === 9) && pkg.recipes[0].requiredParts.some(part => part.name === 'Paper fastener' && part.quantity === 1), 'recipe required parts add the physical output attachment spacer and fastener');
-assert(pkg.recipes[0].requiredParts.some(part => part.name === FABRICATION_SPACER_SPEC.label), 'required parts name the S10 spacer explicitly');
+assert.deepEqual(
+  Object.fromEntries(pkg.recipes[0].requiredParts.map(({ name, quantity }) => [name, quantity])),
+  { '3-hole link': 1, '5-hole link': 1, '7-hole link': 1, '10 mm spacer': 5, 'Paper fastener': 4 },
+  'a recipe lists every part once, and what the mechanism moves goes onto the fastener that is there already'
+);
 assert(pkg.recipes[0].assemblySteps.some(step => step.label === 'Set ground pivots' || step.instruction.includes('Pin ground pivots')), 'prefab board workflow uses mechanism-reference assembly steps');
-assert(pkg.recipes[0].assemblySteps.some(step => step.stack?.some(item => item.label === FABRICATION_SPACER_SPEC.label)), 'prefab board workflow calls out S10 spacer layers in the reference stack');
+assert(pkg.recipes[0].assemblySteps.some(step => step.stack?.some(item => item.role === 'spacer' && item.label === '10 mm spacer')), 'the steps say where a spacer goes');
 assert(pkg.metadataJson.includes('assemblySteps'), 'fabrication metadata includes structured kit assembly steps');
-assert.equal(fabricationPartDisplayLabel('G3 / 3-space gear'), 'Gear with 24 teeth', 'builder-facing gear labels name teeth count instead of G-codes');
-assert.equal(fabricationPartDisplayLabel('Drive G5 / 5-space gear'), 'Drive gear with 40 teeth', 'builder-facing drive gear labels name selected teeth count instead of fixed G3 copy');
-assert.equal(fabricationPartDisplayLabel('L4 linkage'), '5-hole link', 'builder-facing linkage labels name hole count instead of L-codes or cell jargon');
-assert.equal(fabricationPartDisplayLabel('S10 spacer'), 'Spacer 10mm OD / 4mm hole', 'builder-facing spacer labels name physical dimensions instead of S-codes');
 assert.equal(fabricationBoardCoordinateCallout('H8'), 'H8 · row 8, column 8', 'board coordinates include row and column callouts for assembly');
 assert(pkg.svg.includes('>A<') && pkg.svg.includes('>15<'), 'blueprint SVG labels pegboard columns A-O and rows 1-15');
 assert(pkg.svg.includes('row') && pkg.svg.includes('column'), 'blueprint SVG recipe anchors include row/column callouts');
-assert(pkg.assemblyGuideHtml.includes('3-hole link'), 'assembly guide uses readable hole-count linkage names');
-assert(pkg.assemblyGuideHtml.includes('Spacer 10mm OD / 4mm hole'), 'assembly guide uses readable spacer names');
-assert(pkg.assemblyGuideHtml.includes('row') && pkg.assemblyGuideHtml.includes('column'), 'assembly guide includes row/column callouts');
-assert(pkg.assemblyGuideHtml.includes('<strong>Target:</strong> Right lower arm') && pkg.assemblyGuideHtml.includes('fabrication-fit-path') && pkg.assemblyGuideHtml.includes('right_hand'), 'assembly guide keeps compact target/path/anchor connection details');
+assert(pkg.assemblyGuidePdf.includes('3-hole link'), 'assembly guide uses readable hole-count linkage names');
+assert(pkg.assemblyGuidePdf.includes('10 mm spacer'), 'assembly guide uses readable spacer names');
+assert(pkg.assemblyGuidePdf.includes('row') && pkg.assemblyGuidePdf.includes('column'), 'assembly guide includes row/column callouts');
 assert(pkg.assemblyGuidePdf.includes('Target: Right lower arm') && pkg.assemblyGuidePdf.includes('fabrication-fit-path'), 'assembly guide PDF keeps offline target/path connection details');
-assert(FABRICATION_RENDER_LAYER_Z_STEP >= FABRICATION_RENDER_PART_DEPTH + FABRICATION_RENDER_MIN_CLEARANCE, 'fabrication render z step includes part thickness plus spacer clearance');
-assert.equal(renderPlanLayerZStep, FABRICATION_RENDER_LAYER_Z_STEP, 'fabricationRenderPlan preserves public layer z-step behind the fabrication facade');
-assert.equal(renderPlanPartDepth, FABRICATION_RENDER_PART_DEPTH, 'fabricationRenderPlan preserves public part depth behind the fabrication facade');
-assert.equal(renderPlanMinClearance, FABRICATION_RENDER_MIN_CLEARANCE, 'fabricationRenderPlan preserves public spacer clearance behind the fabrication facade');
-
-AUTHORABLE_MECHANISM_TYPES.forEach(type => {
-  const stack = fabricationStackForMechanism({ type });
-  assert.equal(validateFabricationStack(stack).join('; '), '', `${type} fabrication stack validates against its mechanism-reference module contract`);
-  assert.deepEqual(renderPlanValidateFabricationStack(stack), validateFabricationStack(stack), `${type} fabricationRenderPlan preserves public stack validation behind the facade`);
-  assert(!stack.some(layer => layer.role === 'base'), `${type} moving stack excludes the base board`);
-  if (type === 'cam') {
-    const labels = stack.map(layer => layer.label);
-    ['Crank handle', 'Axle peg', 'Paper washer', 'Cam spacer', 'Swappable cam disk', 'Cam lock disk', 'U-channel guide cartridge', 'Preassembled gravity follower module'].forEach(label => {
-      assert(labels.includes(label), `cam module stack includes ${label}`);
-    });
-    assert(!labels.some(label => /Back Clip|Front Clip|S10 spacer|Eccentric cam|Round follower|2-hole bracket/i.test(label)), 'cam stack rejects the old generic clip/S10/eccentric/round-follower recipe');
-  } else {
-    assert.equal(stack[0].role, 'clip', `${type} moving stack starts with a clip`);
-    assert.equal(stack.at(-1)?.role, 'clip', `${type} moving stack ends with a clip`);
-    assert(stack.filter(layer => layer.role === 'spacer').every(layer => layer.label === FABRICATION_SPACER_SPEC.label), `${type} stack uses the S10 spacer convention`);
-    const moving = (role: string) => !['clip', 'spacer', 'base'].includes(role);
-    stack.slice(1, -1).forEach((layer, index, middle) => {
-      const next = index < middle.length - 1 ? middle[index + 1] : stack.at(-1);
-      assert(!(moving(layer.role) && next && moving(next.role)), `${type} stack separates adjacent moving layers with spacers`);
-    });
-  }
-  const plan = fabricationRenderPlanForMechanism({ type });
-  assert.deepEqual(renderPlanForMechanism({ type }), plan, `${type} fabricationRenderPlan preserves public render plan behind the facade`);
-  assert.equal(plan.validationErrors.join('; '), '', `${type} render plan is validated against fabrication stack`);
-  assert.equal(plan.base.label, 'Base board', `${type} render plan keeps base board separate`);
-  assert.deepEqual(plan.layers.map(layer => layer.label), stack.map(layer => layer.label), `${type} render plan labels mirror fabrication stack`);
-  assert.deepEqual(plan.layers.map(layer => layer.role), stack.map(layer => layer.role), `${type} render plan roles mirror fabrication stack`);
-  assert.deepEqual(plan.layers.map(layer => layer.color), stack.map(layer => layer.color), `${type} render plan colors mirror fabrication stack`);
-  assert(plan.layers.every(layer => layer.source === 'fabrication-stack'), `${type} render layers declare fabrication stack source`);
-  const zValues = plan.layers.map(layer => layer.z);
-  if (type === 'cam') {
-    const zForLabel = (label: string) => plan.layers.find(layer => layer.label === label)?.z;
-    const camDiskZ = zForLabel('Swappable cam disk');
-    const camGuideZ = zForLabel('U-channel guide cartridge');
-    const camFollowerZ = zForLabel('Preassembled gravity follower module');
-    assert(typeof camDiskZ === 'number' && typeof camGuideZ === 'number' && typeof camFollowerZ === 'number', 'cam render plan exposes disk, guide, and follower z layers');
-    assert(Math.max(Math.abs(camGuideZ - camDiskZ), Math.abs(camFollowerZ - camDiskZ)) < FABRICATION_RENDER_LAYER_Z_STEP, 'cam module render plan keeps guide/follower near the cam disk instead of serially floating out from the board');
-  } else {
-    assert.deepEqual(zValues, [...zValues].sort((a, b) => a - b), `${type} render plan z order follows stack order`);
-    const zGaps = zValues.slice(1).map((z, index) => Number((z - zValues[index]).toFixed(2)));
-    assert(zGaps.every(gap => gap >= FABRICATION_RENDER_LAYER_Z_STEP), `${type} render plan leaves spacer clearance between every z layer`);
-  }
-  const movingZValues = plan.layers.filter(layer => !['clip', 'spacer', 'base'].includes(layer.role)).map(layer => layer.z.toFixed(2));
-  assert.equal(new Set(movingZValues).size, movingZValues.length, `${type} moving mechanism layers occupy distinct z planes`);
-});
-
-{
-  const validStack = fabricationStackForMechanism(createDefaultMechanism('4bar', 'invalid-stack-source'));
-  const expectStackError = (stack: typeof validStack, message: string, label: string) => {
-    assert(validateFabricationStack(stack).some(error => error.includes(message)), label);
-  };
-  expectStackError(validStack.slice(1), 'start with a back clip', 'fabrication stack validation rejects missing first clip');
-  expectStackError(validStack.slice(0, -1), 'end with a front clip', 'fabrication stack validation rejects missing final clip');
-  expectStackError(validStack.filter(layer => layer.role !== 'spacer'), 'S10 spacer', 'fabrication stack validation rejects adjacent moving layers without S10 spacers');
-  expectStackError(validStack.map(layer => layer.role === 'spacer' ? { ...layer, label: 'Wrong spacer' } : layer), 'S10 spacer', 'fabrication stack validation rejects non-S10 spacer labels');
-  expectStackError([{ ...validStack[1], label: 'Base board', role: 'base' }, ...validStack], 'moving stack must not include Base board', 'fabrication stack validation keeps the base board out of moving stacks');
-}
-
 const assertFiniteDeep = (value: unknown, label: string): void => {
   if (typeof value === 'number') {
     assert(Number.isFinite(value), `${label} is finite`);
@@ -4811,12 +4575,15 @@ const localTrack = (mechanism: ReturnType<typeof createDefaultMechanism>, point:
     y: dx * Math.sin(-angle) + dy * Math.cos(-angle)
   };
 };
-const requiredParts = (type: Parameters<typeof createDefaultMechanism>[0]) =>
-  mechanismRequiredParts(createDefaultMechanism(type, `parts-${type}`));
-const requiredPartNames = (type: Parameters<typeof createDefaultMechanism>[0]) =>
-  requiredParts(type).map(part => part.name);
-const requiredPartQuantities = (type: Parameters<typeof createDefaultMechanism>[0]) =>
-  Object.fromEntries(requiredParts(type).map(part => [part.name, part.quantity]));
+const partQuantities = (mechanism: MechanismConfig) =>
+  Object.fromEntries(partLines(mechanismParts(mechanism, sample.settings.physicalKit)).map(({ name, quantity }) => [name, quantity]));
+([
+  ['yoke', 'Scotch yoke needs recipe'], ['quick-return', 'Quick-return needs recipe'], ['5bar', 'Five-bar needs recipe'],
+  ['6bar', 'Six-bar needs recipe'], ['rack-pinion', 'Rack-pinion has no mechanism-reference recipe']
+] as const).forEach(([type, reason]) => {
+  assert.deepEqual(partQuantities(createDefaultMechanism(type, `no-parts-${type}`)), {}, `${type} has no parts until somebody can build it`);
+  assert(validateForFabrication({ ...sample, mechanisms: [boundMechanism(type, `unsupported-${type}`)] }).errors.some(error => error.includes(reason)), `${type} says why it cannot be built instead of pretending to be ready`);
+});
 
 {
   const mechanism = createDefaultMechanism('4bar', 'contract-4bar-physical');
@@ -4830,33 +4597,14 @@ const requiredPartQuantities = (type: Parameters<typeof createDefaultMechanism>[
   const negativeOutputAngleState = calculateLinkage({ ...mechanism, couplerPointAngle: -40 }, 0);
   assert(negativeOutputAngleState.isValid, '4bar remains valid when the coupler output angle is negative');
   assert(negativeOutputAngleState.j2.y >= negativeOutputAngleState.p1.y, '4bar assembly branch is independent of output-point angle');
-  assert.deepEqual(requiredPartQuantities('4bar'), { 'L2 linkage': 2, 'L4 linkage': 1, [FABRICATION_SPACER_SPEC.label]: 8 }, '4bar recipe defaults use L2/L4/S10 required parts from mechanism-reference');
-  assert.deepEqual(
-    fabricationStackForMechanism(mechanism).filter(layer => layer.role === 'linkage').map(layer => layer.label),
-    ['Input L2 linkage', 'Coupler L4 linkage', 'Output L2 linkage'],
-    '4bar fabrication stack exposes exactly L2/L4/L2 moving bars around the A-D ground link'
-  );
+  assert.deepEqual(partQuantities(mechanism), { '3-hole link': 2, '5-hole link': 1, '10 mm spacer': 4, 'Paper fastener': 4 }, '4bar parts are its three links, and a spacer and a fastener on each joint');
   const resizedFourBar = {
     ...mechanism,
     crankLength: linkageSceneLengthByCells(4),
     couplerLength: linkageSceneLengthByCells(6),
     rockerLength: linkageSceneLengthByCells(4)
   };
-  assert.deepEqual(
-    mechanismRequiredParts(resizedFourBar).filter(part => part.category === 'linkages').map(part => `${part.name}:${part.quantity}`).sort(),
-    ['L4 linkage:2', 'L6 linkage:1'],
-    '4bar required parts follow selected link-hole sizes instead of the static recipe'
-  );
-  assert.deepEqual(
-    fabricationStackForMechanism(resizedFourBar).filter(layer => layer.role === 'linkage').map(layer => layer.label),
-    ['Input L4 linkage', 'Coupler L6 linkage', 'Output L4 linkage'],
-    '4bar fabrication stack follows selected link-hole sizes'
-  );
-  assert.equal(
-    fabricationRenderPlanForMechanism(resizedFourBar).stackSummary,
-    fabricationStackForMechanism(resizedFourBar).map(layer => layer.label).join(' → '),
-    '4bar render plan is derived from the resized fabrication stack'
-  );
+  assert.deepEqual(partQuantities(resizedFourBar), { '5-hole link': 2, '7-hole link': 1, '10 mm spacer': 4, 'Paper fastener': 4 }, '4bar parts follow the selected link sizes');
 }
 
 {
@@ -4869,26 +4617,11 @@ const requiredPartQuantities = (type: Parameters<typeof createDefaultMechanism>[
     assert(Math.abs(localTrack(mechanism, state.j2).y - mechanism.sliderOffset) < 1e-6, 'piston slider stays on its guide offset');
   });
   assert.equal(referenceRecipeForType('piston').canonicalKey, 'slider_crank', 'piston recipe is normalized to slider_crank in mechanism-reference');
-  assert(requiredPartNames('piston').includes('3-hole bracket'), 'piston slider_crank recipe includes a fixed guide bracket');
-  assert(requiredPartNames('piston').includes('2-hole bracket'), 'piston slider_crank recipe includes a moving slider block');
-}
-
-{
-  const mechanism = createDefaultMechanism('yoke', 'contract-yoke-unsupported');
-  assert.deepEqual(requiredParts('yoke'), [], 'scotch yoke has no required parts until a mechanism-reference recipe exists');
-  assert(fabricationRenderPlanForMechanism(mechanism).validationErrors.some(error => error.includes('Scotch yoke needs recipe')), 'scotch yoke produces a fabrication validation error instead of pretending to be ready');
-}
-
-{
-  const mechanism = createDefaultMechanism('quick-return', 'contract-quick-return-unsupported');
-  assert.deepEqual(requiredParts('quick-return'), [], 'quick-return has no required parts until a mechanism-reference recipe exists');
-  assert(fabricationRenderPlanForMechanism(mechanism).validationErrors.some(error => error.includes('Quick-return needs recipe')), 'quick-return produces a fabrication validation error instead of pretending to be ready');
+  assert.deepEqual(partQuantities(mechanism), { '3-hole link': 1, '7-hole link': 1, '3-hole bracket': 1, '2-hole bracket': 1, '10 mm spacer': 6, 'Paper fastener': 6 }, 'piston parts include a fixed guide bracket and a moving slider block');
 }
 
 {
   const mechanism = createDefaultMechanism('5bar', 'contract-5bar-simulation-only');
-  assert.deepEqual(requiredParts('5bar'), [], '5bar has no required parts until synchronized dual-driver fabrication is specified');
-  assert(fabricationRenderPlanForMechanism(mechanism).validationErrors.some(error => error.includes('Five-bar needs recipe')), '5bar produces a fabrication validation error instead of pretending to be ready');
   const topology = {
     ...mechanism,
     anchorX: 0,
@@ -4911,13 +4644,6 @@ const requiredPartQuantities = (type: Parameters<typeof createDefaultMechanism>[
   assertDistance(pose.j2, pose.aux, topology.rodLength, '5bar C-D right floating rod length is preserved');
   assertDistance(pose.aux, pose.p2, topology.rockerLength, '5bar D-E right crank length is preserved');
   assertDistance(pose.p1, pose.p2, topology.groundLength, '5bar A-E ground linkage length is preserved');
-}
-
-{
-  const mechanism = createDefaultMechanism('6bar', 'contract-6bar-simulation-only');
-  assert.deepEqual(requiredParts('6bar'), [], '6bar has no required parts until a real board/part/stack recipe is specified');
-  assert(fabricationRenderPlanForMechanism(mechanism).validationErrors.some(error => error.includes('Six-bar needs recipe')), '6bar produces a fabrication validation error instead of pretending to be ready');
-  assert.deepEqual(fabricationStackForMechanism(mechanism), [], '6bar has no fabrication stack without a mechanism-reference recipe');
 }
 
 {
@@ -4951,7 +4677,7 @@ const requiredPartQuantities = (type: Parameters<typeof createDefaultMechanism>[
   const camRecipe = referenceRecipeForType('cam');
   assert.equal(camRecipe.title, 'Pegboard-mounted gravity cam follower module', 'cam recipe exposes the pegboard-mounted gravity module name');
   assert.equal(camRecipe.physicsRule, 'rotating cam contact + vertical prismatic follower + gravity preload', 'cam physics rule maps to rotating cam, prismatic follower, contact, and gravity');
-  assert.deepEqual(requiredPartQuantities('cam'), {
+  assert.deepEqual(partQuantities(mechanism), {
     'Axle peg': 1,
     'Crank handle': 1,
     'Cam lock disk': 1,
@@ -4961,21 +4687,8 @@ const requiredPartQuantities = (type: Parameters<typeof createDefaultMechanism>[
     'U-channel guide cartridge': 1,
     'Preassembled gravity follower module': 1
   }, 'cam recipe uses pegboard axle, swappable disk, guide cartridge, and gravity follower modules');
-  const camRenderPlan = fabricationRenderPlanForMechanism(mechanism);
-  const camDiskZ = camRenderPlan.layers.find(layer => layer.label === 'Swappable cam disk')?.z;
-  const camGuideZ = camRenderPlan.layers.find(layer => layer.label === 'U-channel guide cartridge')?.z;
-  const camFollowerZ = camRenderPlan.layers.find(layer => layer.label === 'Preassembled gravity follower module')?.z;
-  assert(typeof camDiskZ === 'number' && typeof camGuideZ === 'number' && typeof camFollowerZ === 'number', 'cam render plan exposes disk, guide, and follower module layers');
-  assert(Math.max(Math.abs(camGuideZ - camDiskZ), Math.abs(camFollowerZ - camDiskZ)) < FABRICATION_RENDER_LAYER_Z_STEP, 'cam guide and gravity follower stay in the compact board-mounted cam plane instead of floating as a full serial z-stack');
-  assert.deepEqual(camRecipe.stackLabels, ['15x15 pegboard base', 'Axle peg', 'Crank handle', 'Paper washer', 'Cam spacer', 'Swappable cam disk', 'Paper washer', 'Cam lock disk', 'U-channel guide cartridge', 'Preassembled gravity follower module'], 'cam stack labels document the pegboard base plus plug-in modules');
   const camRecipeText = JSON.stringify(camRecipe);
   assert(!/S10 spacer|Eccentric cam|Round follower|2-hole bracket|rubber band|spring|metal bearing|plastic spacer|backplate|free-floating loose rail/i.test(camRecipeText), 'cam recipe data blocks the old stack and excluded hardware');
-}
-
-{
-  const mechanism = createDefaultMechanism('rack-pinion', 'contract-rack-pinion-unsupported');
-  assert.deepEqual(requiredParts('rack-pinion'), [], 'rack-pinion has no required parts until a kit part contract exists');
-  assert(fabricationRenderPlanForMechanism(mechanism).validationErrors.some(error => error.includes('Rack-pinion has no mechanism-reference recipe')), 'rack-pinion produces a fabrication validation error instead of pretending to be ready');
 }
 
 {
@@ -5014,10 +4727,7 @@ const requiredPartQuantities = (type: Parameters<typeof createDefaultMechanism>[
   assertDistance(compoundQuarter.p1, compoundQuarter.p2, g5 + g1 + g1 + g3, 'compound gear train pitch centers accumulate adjacent fabrication gear radii');
   assert(Math.abs(compoundOutputTurn - gearTrainOutputRatio(compoundGear) * Math.PI / 2) < 1e-6, 'compound gear train output follows idler parity and endpoint pitch-radius ratio');
   assert.equal(gearTrainOutputRatio(compoundGear), g5 / g3, 'three-gear train has same output direction because the idler flips twice');
-  assert(fabricationStackForMechanism(compoundGear).some(layer => layer.label === 'Idler G1 / 1-space gear 1'), 'compound gear fabrication stack preserves the selected idler gear size');
-  assert.equal(mechanismRequiredParts(compoundGear).find(part => part.name === 'G5 / 5-space gear')?.quantity, 1, 'compound gear train parts include the selected drive gear size');
-  assert.equal(mechanismRequiredParts(compoundGear).find(part => part.name === 'G1 / 1-space gear')?.quantity, 1, 'compound gear train parts include the selected idler gear size');
-  assert.equal(mechanismRequiredParts(compoundGear).find(part => part.name === 'G3 / 3-space gear')?.quantity, 1, 'compound gear train parts include the selected output gear size');
+  assert.deepEqual(mechanismParts(compoundGear, sample.settings.physicalKit).filter(({ kind }) => kind === 'gear').map(({ label, name }) => `${label}: ${name}`), ['Drive gear: Gear with 40 teeth', 'Idler gear: Gear with 8 teeth', 'Output gear: Gear with 24 teeth'], 'compound gear train parts preserve the selected gear sizes in order');
   const driverOffsetState = calculateLinkage({ ...mechanism, driverPhaseOffset: Math.PI / 4 }, 0);
   assert(Math.abs(turned(driverOffsetState.p1, calculateLinkage(mechanism, 0).j1, driverOffsetState.j1) - Math.PI / 4) < 1e-6, 'driver phase offset rotates the input driver before downstream constraints solve');
   // Gears of 24 and 56 teeth: the output goes round once in 7/3 turns of the drive gear, and its line is that whole circle.
@@ -5028,7 +4738,7 @@ const requiredPartQuantities = (type: Parameters<typeof createDefaultMechanism>[
   const slowSteps = slowLine.map((point, index) => turned(slowOutput, point, slowLine[(index + 1) % slowLine.length]));
   assert(Math.abs(Math.abs(slowSteps.reduce((sum, step) => sum + step, 0)) - 2 * Math.PI) < 1e-6 && Math.max(...slowSteps.map(Math.abs)) < 0.2, 'the line of a slow output gear is its whole circle, without a gap');
   assert.deepEqual([...generateSVG([mechanism], sample.settings.physicalKit, 0).matchAll(/data-part="([^"]+)"/g)].map(([, id]) => id), ['gear-1', 'gear-2'], 'the export of a gear train has its gears and no links');
-  assert.deepEqual(requiredPartQuantities('gear'), { 'G3 / 3-space gear': 2, [FABRICATION_SPACER_SPEC.label]: 8 }, 'gear train recipe uses two G3 gears and S10 spacers from mechanism-reference');
+  assert.deepEqual(partQuantities(mechanism), { 'Gear with 24 teeth': 2, '10 mm spacer': 2, 'Paper fastener': 2 }, 'gear train parts are its two gears, each on a fastener with a spacer');
 }
 
 {
@@ -5059,12 +4769,7 @@ const requiredPartQuantities = (type: Parameters<typeof createDefaultMechanism>[
   const linkageStart = calculateLinkage(mechanism, 0);
   const linkageQuarter = calculateLinkage(mechanism, Math.PI / 2);
   assert(Math.hypot(linkageQuarter.j2.x - linkageStart.j2.x, linkageQuarter.j2.y - linkageStart.j2.y) > 1, 'gear-linkage output endpoint is a second driving crank, not a stationary placeholder');
-  assert.deepEqual(requiredPartQuantities('gear_linkage'), { 'G3 / 3-space gear': 2, 'L4 linkage': 2, [FABRICATION_SPACER_SPEC.label]: 8 }, 'gear-linkage recipe uses two G3 gears, two L4 crank links, and S10 spacers without an output bracket');
-  const dynamicGearLinkageParts = mechanismRequiredParts({ ...mechanism, gearTrainRadii: [gearSceneRadiusByKey('g40'), gearSceneRadiusByKey('g8'), gearSceneRadiusByKey('g56')], couplerLength: linkageSceneLengthByCells(6) });
-  assert.equal(dynamicGearLinkageParts.find(part => part.name === 'G5 / 5-space gear')?.quantity, 1, 'gear-linkage required parts preserve a selected large drive gear');
-  assert.equal(dynamicGearLinkageParts.find(part => part.name === 'G1 / 1-space gear')?.quantity, 1, 'gear-linkage required parts preserve selected idler gears');
-  assert.equal(dynamicGearLinkageParts.find(part => part.name === 'G7 / 7-space gear')?.quantity, 1, 'gear-linkage required parts preserve a selected attachment-capable output gear');
-  assert.equal(dynamicGearLinkageParts.find(part => part.name === 'L6 linkage')?.quantity, 2, 'gear-linkage required parts preserve the selected paired linkage size');
+  assert.deepEqual(partQuantities(mechanism), { 'Gear with 24 teeth': 2, '5-hole link': 2, '10 mm spacer': 6, 'Paper fastener': 5 }, 'gear-linkage parts are two gears, two links, five joints and the spacers between their layers');
   const compoundGearLinkage = normalizeGearLinkageToReference({
     ...mechanism,
     crankLength: gearSceneRadiusByKey('g40'),
@@ -5074,6 +4779,7 @@ const requiredPartQuantities = (type: Parameters<typeof createDefaultMechanism>[
     gearTrainRadii: [gearSceneRadiusByKey('g40'), gearSceneRadiusByKey('g8'), gearSceneRadiusByKey('g56')],
     groundLength: 999
   });
+  assert.deepEqual(partQuantities(compoundGearLinkage), { 'Gear with 40 teeth': 1, 'Gear with 8 teeth': 1, 'Gear with 56 teeth': 1, '7-hole link': 2, '10 mm spacer': 7, 'Paper fastener': 6 }, 'gear-linkage parts preserve the selected gears and the size of the paired links');
   const compoundGearLinkageState = calculateLinkage(compoundGearLinkage, Math.PI / 2);
   assert.equal(compoundGearLinkage.gearRatio, gearTrainOutputRatio(compoundGearLinkage), 'gear-linkage derives output speed from the ordered gear train instead of locking gears to one speed');
   assertDistance(compoundGearLinkageState.p1, compoundGearLinkageState.p2, gearTrainResolvedCenterDistance(compoundGearLinkage), 'gear-linkage preserves selected fabrication gear sizes and resolves the endpoint/idler center span');
@@ -5086,20 +4792,10 @@ const requiredPartQuantities = (type: Parameters<typeof createDefaultMechanism>[
   assert.notEqual(fabricationGearSpecForPitchRadius((rejectedG1Drive.crankLength ?? 0) / SCENE_PX_PER_MM).key, 'g8', 'gear-linkage rejects G1 as a drive gear because it has no attachment holes');
   const rejectedG1Output = normalizeGearLinkageToReference({ ...mechanism, gearTrainRadii: [gearSceneRadiusByKey('g24'), gearSceneRadiusByKey('g8')], rockerLength: gearSceneRadiusByKey('g8') });
   assert.notEqual(fabricationGearSpecForPitchRadius((rejectedG1Output.rockerLength ?? 0) / SCENE_PX_PER_MM).key, 'g8', 'gear-linkage rejects G1 as an output gear because it has no attachment holes');
-  assert.deepEqual(
-    fabricationStackForMechanism(mechanism).filter(layer => ['gear', 'linkage', 'guide'].includes(layer.role)).map(layer => layer.label),
-    ['Drive G3 / 3-space gear', 'Output G3 / 3-space gear', 'Drive L4 linkage', 'Output L4 linkage'],
-    'gear-linkage fabrication stack exposes G3→G3→two L4 links in mechanism-reference order without a bracket'
-  );
 }
 
 {
   const mechanism = createDefaultMechanism('planetary_gear', 'contract-planetary-physical');
-  assert.equal(sizingPlanetCount, PLANETARY_GEAR_PLANET_COUNT, 'fabricationSizing preserves public planetary planet count behind the fabrication facade');
-  assert.equal(PLANETARY_GEAR_PLANET_COUNT, 1, 'planetary gear recipe is intentionally fixed to one fabricated planet until multi-planet carriers exist');
-  assert.deepEqual(sizingPlanetaryPlanetCenters({ x: 0, y: 0 }, mechanism, Math.PI / 4), planetaryPlanetCenters({ x: 0, y: 0 }, mechanism, Math.PI / 4), 'fabricationSizing preserves public planetary center sampling behind the fabrication facade');
-  assert.deepEqual(sizingPlanetaryGearConventionForMechanism(mechanism), planetaryGearConventionForMechanism(mechanism), 'fabricationSizing preserves public planetary convention behind the fabrication facade');
-  assert.equal(planetaryPlanetCenters({ x: 0, y: 0 }, mechanism, 0).length, 1, 'planetary planet center helper matches the single-planet fabrication recipe');
   [0, Math.PI / 2, Math.PI].forEach(angle => {
     const state = calculateLinkage(mechanism, angle);
     assert(state.isValid && state.aux, 'planetary gear default has valid carrier samples');
@@ -5173,12 +4869,7 @@ const requiredPartQuantities = (type: Parameters<typeof createDefaultMechanism>[
     onSelectMechanismType: () => undefined
   }));
   assert(!offsetFoundryWorkflow.includes('foundry-mini-simulation-planetary_gear'), 'Foundry hides the disabled planetary template card while retaining its renderer and imported-project contracts');
-  assert.deepEqual(requiredPartQuantities('planetary_gear'), { 'R56 internal ring gear': 1, 'G1 / 1-space gear': 1, 'G3 / 3-space gear': 1, 'L2 linkage': 1, [FABRICATION_SPACER_SPEC.label]: 8 }, 'planetary recipe uses R56 ring, G1 sun, G3 planet, L2 carrier, and S10 from mechanism-reference');
-  assert.deepEqual(
-    referenceRecipeForType('planetary_gear').stackLabels,
-    ['R56 internal ring gear', 'G1 / 1-space gear', 'L2 carrier linkage', 'G3 / 3-space gear'],
-    'planetary reference stack distinguishes the fixed ring, rotating sun, separate carrier, and moving planet'
-  );
+  assert.deepEqual(partQuantities(mechanism), { 'Ring gear with 56 teeth': 1, 'Gear with 8 teeth': 1, 'Gear with 24 teeth': 1, '3-hole link': 1, '10 mm spacer': 7, 'Paper fastener': 6 }, 'planetary parts are the fixed ring with its four fasteners, the sun, one planet and its carrier');
 }
 
 const gearDefault = createDefaultMechanism('gear', 'contract-gear-endpoints');
@@ -5475,23 +5166,21 @@ assert.equal(objectRecipe.targetPathId, 'path-object-piggy', 'fabrication recipe
 assert.equal(objectRecipe.targetPathPointCount, 3, 'fabrication recipe counts object-owned path points');
 assert(objectRecipePackage.sceneSnapshot.sceneObjects['object-piggy'], 'fabrication package snapshot includes scene objects');
 assert.equal(objectRecipePackage.sceneSnapshot.paths['path-object-piggy'].sceneObjectId, 'object-piggy', 'fabrication package snapshot preserves object path ownership');
-assert(objectRecipePackage.assemblyGuideHtml.includes('<strong>Target:</strong> Class trophy') && objectRecipePackage.assemblyGuideHtml.includes('path-object-piggy'), 'object-target assembly guide HTML keeps compact target/path details');
 assert(objectRecipePackage.assemblyGuidePdf.includes('Target: Class trophy') && objectRecipePackage.assemblyGuidePdf.includes('path-object-piggy'), 'object-target assembly guide PDF keeps offline target/path details');
 const objectAssemblyGuideModel = buildAssemblyGuideModel({ project: objectPathMechanismProject, selectedRecipeId: 'object-path-driver', assemblyMode: 'mechanism', lane: 'kit', stepIndex: 0 });
 assert.equal(objectAssemblyGuideModel.selectedRecipe?.targetSceneObjectId, 'object-piggy', 'Assembly guide model keeps the selected object-target recipe id');
 assert.equal(objectAssemblyGuideModel.selectedRecipe?.targetSceneObjectName, 'Class trophy', 'Assembly guide model keeps the selected object-target display name');
 assert(recipeWithPath.sceneAnchor && 'x' in recipeWithPath.sceneAnchor, 'fabrication recipe includes explicit scene anchor');
-const sampleAssemblyGuideHtml = createFabricationPackage(fabricationSample).assemblyGuideHtml;
-assert(sampleAssemblyGuideHtml.includes('assembly guide'), 'fabrication package includes printable assembly guide');
-assert(sampleAssemblyGuideHtml.includes('<strong>Board:</strong>'), 'assembly guide labels the mechanism board explicitly');
-assert(!sampleAssemblyGuideHtml.includes('Board coordinate:'), 'assembly guide does not label moving-reference callouts as board coordinates');
-assert(sampleAssemblyGuideHtml.includes('Fasten hole 1 of the 7-hole coupler to hole 3 of the input link.') && !sampleAssemblyGuideHtml.includes('link joint reference'), 'assembly guide names the holes of moving links, which the board does not hold');
+const sampleAssemblyGuide = pdfWords(createFabricationPackage(fabricationSample).assemblyGuidePdf);
+assert(sampleAssemblyGuide.includes('assembly guide'), 'fabrication package includes printable assembly guide');
+assert(!sampleAssemblyGuide.includes('Board coordinate:'), 'assembly guide does not label moving-reference callouts as board coordinates');
+assert(sampleAssemblyGuide.includes('Fasten hole 1 of the 7-hole coupler to hole 3 of the input link, with a spacer.') && !sampleAssemblyGuide.includes('link joint reference'), 'assembly guide names the holes of moving links, which the board does not hold');
 const warningPackage = createFabricationPackage({
   ...fabricationSample,
   mechanisms: [{ ...fabricationSample.mechanisms[0], warnings: ['project warning should appear in guide'] }]
 });
 assert(warningPackage.recipes[0].warnings.includes('project warning should appear in guide'), 'fabrication recipe preserves mechanism warnings');
-assert(warningPackage.assemblyGuideHtml.includes('project warning should appear in guide'), 'assembly guide preserves mechanism warnings');
+assert(warningPackage.assemblyGuidePdf.includes('project warning should appear in guide'), 'assembly guide preserves mechanism warnings');
 const boardCircles = [...pkg.svg.matchAll(/<circle cx="([^"]+)" cy="([^"]+)" r="(?:2|5)"/g)].map(m => ({ x: Number(m[1]), y: Number(m[2]) }));
 assert.equal(boardCircles.length, sample.settings.physicalKit.boardCells ** 2, 'fabrication SVG renders one board hole per cell');
 assert(Math.abs(boardCircles[0].x - boardToScene(0, 0, sample.settings.physicalKit).x / SCENE_PX_PER_MM) < 1e-9, 'fabrication board hole uses shared boardToScene x');

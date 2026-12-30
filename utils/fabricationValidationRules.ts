@@ -2,29 +2,26 @@ import type { FabricationIssue, MechanismConfig, PhysicalKitSettings, Point, Pro
 import { gearTrainCenters, gearTrainPitchCenterDistance, gearTrainResolvedCenterDistance, gearTrainPitchRadii } from './kinematics';
 import { boardToScene, SCENE_PX_PER_MM, sceneToBoardRaw, sceneBoundsForSheet } from './coordinates';
 import { fabricationGearHoleDistancesMm, fabricationGearHoleKeepsCard, fabricationGearOutputHole, fabricationGearSpecForPitchRadius } from './fabricationContract';
-import { fabricationPitchMmForMechanism, mechanismForSpacing, normalizeGearLinkageToReference, referenceRecipeForType } from './mechanismReference';
+import { fabricationPitchMmForMechanism, mechanismForSpacing, normalizeGearLinkageToReference, referenceRecipeForType, referenceSupportWarning } from './mechanismReference';
 import { mechanismBindingWarnings } from './motion';
 import { FIT_MOTION_FIRST, NOTHING_FITS } from './pathTargets';
 import { mechanismOutputBindings, mechanismWithOutputBindings, resolvedMechanismOutputBindings } from './mechanismBindings';
 import { offBoardFixedAssemblyCoordinatesForMechanism } from './boardHoleConstraints';
-import { planetaryRingPitchRadius } from './fabricationSizing';
 import { closePhysicalValue, closeToFabricationLinkage, physicalTolerance, sampleFeasibleRange, stripsTouchFix } from './fabricationReadiness';
-import { validateFabricationStack } from './fabricationRenderPlan';
 import { characterFabricationOutlineIssues, cuttableObjectHasOutline } from './fabricationOutlineIssues';
-import type { KitDefinition } from './kitDefinition';
 
 /**
- * A kit build's check of one mechanism (kitDesignCheck.kitCheckForProjectMechanism). It is passed
+ * A kit build's check of one mechanism (kitDesignCheck.kitCheckForMechanism). It is passed
  * in, not imported, so the startup bundle can hold these rules and load the kit check on demand.
  */
-export type KitMechanismCheck = (project: ProjectState, mechanism: MechanismConfig, kit: KitDefinition) => { blockers: string[] };
+export type KitMechanismCheck = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings) => { blockers: string[] };
 
 export const kitOneMechanismFix = 'Fix: build one mechanism at a time';
 /** A kit project's blocker until its kit check has loaded; it never stands in for the check. */
 export const kitCheckPendingFix = 'Checking kit';
 
 export const validateMechanismPreviewReadiness = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings): string[] => {
-    const errors = [...validateFabricationStack(mechanism)];
+    const errors = [referenceSupportWarning(mechanism.type)].filter((error): error is string => Boolean(error));
     const recipe = referenceRecipeForType(mechanism.type);
     if (!recipe.exportReady) errors.push(recipe.reason ?? 'not fabrication-ready.');
 
@@ -74,9 +71,7 @@ export const validateMechanismPreviewReadiness = (mechanism: MechanismConfig, ph
     }
     if (mechanism.type === 'planetary_gear') {
         const expectedCarrier = Math.abs(mechanism.crankLength) + Math.abs(mechanism.rockerLength);
-        const expectedRing = Math.abs(mechanism.crankLength) + Math.abs(mechanism.rockerLength) * 2;
         if (!closePhysicalValue(Math.abs(mechanism.groundLength), expectedCarrier)) errors.push('planetary carrier radius must equal sun plus planet.');
-        if (!closePhysicalValue(planetaryRingPitchRadius(mechanism), expectedRing)) errors.push('planetary ring radius must equal sun plus two planet radii.');
     }
 
     const range = sampleFeasibleRange(mechanism, physicalKit);
@@ -120,8 +115,8 @@ export type MechanismBoardPlacementIssue = {
 const BOARD_GRID_EPSILON_PX = 0.01;
 
 /** Where the board holds a mechanism as it moves on the screen: both ground pivots of a four-bar, or each gear. */
-const fixedPins = (mechanism: MechanismConfig): Point[] => {
-    const anchor = { x: mechanism.anchorX!, y: mechanism.anchorY! };
+export const fixedPins = (mechanism: MechanismConfig): Point[] => {
+    const anchor = { x: mechanism.anchorX ?? 0, y: mechanism.anchorY ?? 0 };
     if (mechanism.type === '4bar') {
         const angle = (mechanism.groundAngle ?? 0) * Math.PI / 180;
         return [anchor, { x: anchor.x + mechanism.groundLength * Math.cos(angle), y: anchor.y + mechanism.groundLength * Math.sin(angle) }];
@@ -247,7 +242,7 @@ const checkFabricationRules = (project: ProjectState, kitCheck: KitMechanismChec
         const gearFix = gearOutputFix(m, project.settings.physicalKit);
         if (gearFix) add('error', `${m.id}: ${gearFix}`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: gearFix === NOTHING_FITS ? 'Choose mechanism' : 'Change gears' });
         if (buildKit && kitCheck) {
-            kitCheck(project, m, buildKit)
+            kitCheck(m, project.settings.physicalKit)
                 .blockers.forEach(blocker => add('error', `${m.id}: ${blocker}`, { mechanismId: m.id, recoveryStage: 'design', recoveryAction: blocker === stripsTouchFix ? 'Fit motion' : 'Review item' }));
         }
         outputBindings.forEach(binding => {

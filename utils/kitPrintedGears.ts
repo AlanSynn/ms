@@ -1,6 +1,7 @@
 import type { Point } from '../types';
 import { fabricationGearRadiusForTeeth, KIT_PIN_MATERIAL_MM } from './fabricationContract';
 import { fabricationGearProfileForPitchRadius } from './fabricationProfiles';
+import type { KitDefinition } from './kitDefinition';
 import { KIT_SHEET_LABEL_SIZE, KIT_SHEET_TILE_AREA_MM, kitTextWidth } from './kitSheetPage';
 import { PDF_POINTS_PER_MM } from './simplePdf';
 
@@ -61,6 +62,12 @@ export const kitPrintedGearShape = (part: KitPrintedGearPartInput): KitPrintedGe
     };
 };
 
+/** MotionCraft's gear with this many teeth and a radius of so many holes, as it is printed for a kit. */
+export const kitPrintedGearFor = (kit: KitDefinition, teeth: number, radiusHoles: number) => kitPrintedGearShape({
+    ref: `gear-${teeth}`, name: `Printed ${teeth}-tooth gear`, teeth, quantity: 1,
+    pitchRadiusMm: radiusHoles * kit.holes.pitchMm, centerHoleMm: kit.joint.widthMm
+});
+
 /** Whether card at least KIT_PIN_MATERIAL_MM wide stays between a printed gear's axle hole and its tooth roots. */
 export const kitPrintedGearHoldsAxle = (shape: Pick<KitPrintedGearShapeV1, 'rootRadiusMm' | 'holeDiameterMm'>) =>
     shape.rootRadiusMm - shape.holeDiameterMm / 2 >= KIT_PIN_MATERIAL_MM - EPSILON_MM;
@@ -75,6 +82,12 @@ const footprint = ({ outerRadiusMm, name }: Pick<KitPrintedGearShapeV1, 'outerRa
 export const kitPrintedGearFits = (shape: Pick<KitPrintedGearShapeV1, 'outerRadiusMm' | 'name'>) => {
     const size = footprint(shape);
     return size.width <= KIT_SHEET_TILE_AREA_MM.width && size.height <= KIT_SHEET_TILE_AREA_MM.height;
+};
+
+/** Whether a kit build can have this gear in card. */
+export const kitCanPrintGear = (kit: KitDefinition, teeth: number, radiusHoles: number) => {
+    const shape = kitPrintedGearFor(kit, teeth, radiusHoles);
+    return Boolean(kit.printing) && kitPrintedGearFits(shape) && kitPrintedGearHoldsAxle(shape);
 };
 
 /**

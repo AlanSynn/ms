@@ -95,10 +95,7 @@ export const buildCharacterBuildSectionV1 = (project: ProjectState): CharacterBu
             boardCoordinate: board?.valid ? board.label : undefined,
             board: board ? { ...board } : undefined,
             partIds: pin.partIds,
-            partNames: pin.partNames,
-            stack: role === 'fixed_pin'
-                ? ['board', 'paper fastener', 'spacer', 'character part', 'retaining clip']
-                : ['character part', 'free washer', 'retaining clip']
+            partNames: pin.partNames
         };
     };
     const fixedPins = pinPlan.fixedPins.map(pin => buildPin(pin, 'fixed_pin'));
@@ -135,7 +132,7 @@ export const buildCharacterBuildSectionV1 = (project: ProjectState): CharacterBu
         { index: 1, label: 'Parts', phase: 'character-parts' as const, action: 'layout-parts', pinIds: [] as string[], instruction: 'Lay out character parts.', check: `${characterParts.length} parts.` },
         { index: 2, label: 'Fixed pins', phase: 'fixed-pins' as const, action: 'pin-to-board', pinIds: fixedPins.map(pin => pin.id), instruction: 'Pin fixed joints to the board.', check: `${fixedPins.length} fixed.` },
         { index: 3, label: 'Free pivots', phase: 'free-pivots' as const, action: 'leave-free', pinIds: freePivots.map(pin => pin.id), instruction: 'Keep limb pivots free.', check: `${freePivots.length} free.` },
-        { index: 4, label: 'Attach character', phase: 'attach-character' as const, action: 'stack-character', pinIds: [...fixedPins, ...freePivots].map(pin => pin.id), instruction: 'Stack spacer, part, clip.', check: 'No blocked pivots.' },
+        { index: 4, label: 'Attach character', phase: 'attach-character' as const, action: 'stack-character', pinIds: [...fixedPins, ...freePivots].map(pin => pin.id), instruction: 'Put each part on its fastener.', check: 'No blocked pivots.' },
         { index: 5, label: 'Test character', phase: 'test-character' as const, action: 'test-motion', pinIds: [...fixedPins, ...freePivots].map(pin => pin.id), instruction: 'Scrub once.', check: 'Fixed pins stay put.' }
     ] : [];
     const pinsById = new Map([...fixedPins, ...freePivots].map(pin => [pin.id, pin]));

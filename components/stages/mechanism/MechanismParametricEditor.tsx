@@ -3,6 +3,7 @@ import React, { useMemo, useRef, useState } from "react";
 import type { MechanismConfig, PhysicalKitSettings } from "../../../types";
 import { SCENE_PX_PER_MM } from "../../../utils/coordinates";
 import { fabricationGearSpecs } from "../../../utils/fabricationContract";
+import { kitScale } from "../../../utils/kitStrips";
 import { couplerHoleOf, getInspectorParametricModel } from "../../../utils/mechanismInspectorAnalysis";
 import { mechanismForSpacing } from "../../../utils/mechanismReference";
 import {
@@ -13,7 +14,6 @@ import {
 const gearSceneRadiusForKey = (key: string, pitchMm: number) =>
   fabricationGearSpecs(pitchMm).find((spec) => spec.key === key)!.pitchRadiusMm * SCENE_PX_PER_MM;
 const gearOptionLabel = (teeth: number) => `${teeth} teeth`;
-const linkageOptionLabel = (holeCount: number) => `${holeCount}-hole`;
 
 export const MechanismParametricEditor = ({
   mechanism: saved,
@@ -33,7 +33,7 @@ export const MechanismParametricEditor = ({
   // A choice here is one for this board, also when an older file has the mechanism for another hole spacing.
   const mechanism = useMemo(() => mechanismForSpacing(saved, physicalKit.gridPitchMm), [physicalKit.gridPitchMm, saved]);
   const inspectorModel = getInspectorParametricModel(mechanism, physicalKit);
-  const { radii, renderGearControls, renderLinkageControls, outputHolesMm } = inspectorModel;
+  const { radii, renderGearControls, renderLinkageControls, outputHolesMm, newIdlerGear } = inspectorModel;
   const updateGearRadius = (index: number, key: string) => {
     const next =
       radii.length >= 2
@@ -47,11 +47,12 @@ export const MechanismParametricEditor = ({
     });
   };
   const addIdlerGear = () => {
+    if (!newIdlerGear) return;
     const next =
       radii.length >= 2
         ? [...radii]
         : [mechanism.crankLength, mechanism.rockerLength];
-    next.splice(Math.max(1, next.length - 1), 0, gearSceneRadiusForKey("g8", physicalKit.gridPitchMm));
+    next.splice(Math.max(1, next.length - 1), 0, gearSceneRadiusForKey(newIdlerGear.key, physicalKit.gridPitchMm));
     onChange({
       crankLength: next[0],
       rockerLength: next.at(-1) ?? next[0],
@@ -88,11 +89,7 @@ export const MechanismParametricEditor = ({
                 <select
                   aria-label={label}
                   className="field mt-1"
-                  value={
-                    options.some((spec) => spec.key === selected)
-                      ? selected
-                      : options[0].key
-                  }
+                  value={selected}
                   onChange={(event) =>
                     updateGearRadius(index, event.target.value)
                   }
@@ -119,7 +116,7 @@ export const MechanismParametricEditor = ({
               >
                 {outputHolesMm.map((mm, index) => (
                   <option key={mm} value={index}>
-                    {`${Math.round(mm)} mm from center`}
+                    {`${Math.round(mm * kitScale(physicalKit))} mm from center`}
                   </option>
                 ))}
               </select>
@@ -130,6 +127,7 @@ export const MechanismParametricEditor = ({
               type="button"
               className="btn-secondary"
               aria-label="Add idler gear"
+              disabled={!newIdlerGear}
               onClick={addIdlerGear}
             >
               + idler
@@ -203,9 +201,9 @@ export const MechanismParametricEditor = ({
                   onChange({ couplerLength: Number(event.target.value) * physicalKit.gridPitchMm * SCENE_PX_PER_MM })
                 }
               >
-                {inspectorModel.pairedLinkOptions.map((spec) => (
-                  <option key={spec.key} value={spec.cells}>
-                    {linkageOptionLabel(spec.holeCentersMm.length)}
+                {inspectorModel.pairedLinkOptions.map(({ spaces, label }) => (
+                  <option key={spaces} value={spaces}>
+                    {label}
                   </option>
                 ))}
               </select>

@@ -79,7 +79,7 @@ Before building any mechanism:
    - brackets,
    - spacers,
    - handles.
-5. Count at least 8 `S10` spacers for each recipe unless the exported package says otherwise.
+5. Count the `S10` spacers and the fasteners that the parts list names. It counts those of every joint.
 6. Keep paper fasteners loose for moving joints.
 7. Cut character body parts separately from the character blueprint/cut sheet.
 8. Keep extra spacers available between moving character parts, linkage layers, and the board/brackets.
@@ -246,7 +246,7 @@ Build sequence:
    - Coordinates: `G6(link_joint_reference)`, `G10(link_end_reference)`.
    - Stack: `J_link@G6 > F > S10 > L4_coupler > S10 > tabs-loose`.
    - Check: coupler moves without scraping.
-4. **Close output link**
+4. **Add output link**
    - Coordinates: `G10(link_joint_reference)`, `I9(board)`.
    - Stack: `B@I9 > S10 > L2_output > fastener-head`.
    - Check: all pivots move when input link turns.

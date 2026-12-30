@@ -1,5 +1,4 @@
 import type { JointState, MechanismConfig, MechanismType, PhysicalKitSettings, Point, ProjectMotionPath, ProjectState } from '../../types';
-import type { FabricationRenderPlan } from '../../utils/fabrication';
 import type { MechanismFeatureIssue, MechanismInteractionPolicy, MechanismPhysicsHint, MechanismProjectionHint, MechanismFeasibleRange } from '../../utils/mechanismFeatureRegistry';
 import { normalizeMechanismToFabricationSet } from '../../utils/mechanismReference';
 import { mechanismFeature } from '../../utils/mechanismFeatureRegistry';
@@ -92,7 +91,6 @@ export interface MechanismSnapshot {
     interactionPolicy: MechanismInteractionPolicy;
     projectionHints: MechanismProjectionHint[];
     physicsHints: MechanismPhysicsHint[];
-    fabricationPlan: FabricationRenderPlan;
     issues: MechanismFeatureIssue[];
 }
 
@@ -252,7 +250,6 @@ export const buildMechanismSnapshot = (project: ProjectState, mechanismId: strin
         interactionPolicy: cloneData(feature.interactionPolicy(resolvedMechanism)),
         projectionHints: cloneData(feature.projectionHints(resolvedMechanism)),
         physicsHints: cloneData(feature.physicsHints(resolvedMechanism)),
-        fabricationPlan: cloneData(feature.fabricationPlan(resolvedMechanism)),
         issues: cloneData(feature.validate(resolvedMechanism, project.settings.physicalKit))
     };
 

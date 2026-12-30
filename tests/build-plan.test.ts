@@ -7,7 +7,7 @@ import {
     createBuildPlanV1,
     createCharacterBuildPlanV1
 } from '../utils/buildPlan';
-import { makeAssemblyGuideHtml, makeAssemblyGuidePdf } from '../utils/fabricationAssemblyGuide';
+import { makeAssemblyGuidePdfFromBuildPlan } from '../utils/fabricationAssemblyGuide';
 import { makeBuildPacketPdfFromBuildPlan } from '../utils/fabricationBuildPacketPdf';
 import { makeCharacterTemplatePdfFromBuildPlan } from '../utils/fabricationCustomParts';
 import { makeCutSheetPdf } from '../utils/fabricationCutSheetPdf';
@@ -76,14 +76,12 @@ assert.equal(
     'the global semantic sequence contains every section step exactly once'
 );
 
-const assemblyHtml = makeAssemblyGuideHtml(manyProject, manyRecipes, []);
-const assemblyPdf = makeAssemblyGuidePdf(manyProject, manyRecipes, []);
+const assemblyPdf = makeAssemblyGuidePdfFromBuildPlan(manyPlan);
 const cutSheetPdf = makeCutSheetPdf(manyProject, manyRecipes);
 const sourceFingerprint = 'classroom-source-fingerprint';
 const characterTemplatePdf = makeCharacterTemplatePdfFromBuildPlan(characterOnly, sourceFingerprint);
 const buildPacketPdf = makeBuildPacketPdfFromBuildPlan(manyPlan, createCharacterBuildPlanV1(manyProject), sourceFingerprint);
-assert(assemblyHtml.includes('Character assembly'), 'assembly HTML includes character assembly');
-assert(assemblyHtml.includes(lastMechanismId), 'assembly HTML includes the last mechanism');
+assert(assemblyPdf.includes('Character assembly'), 'assembly PDF includes character assembly');
 assert(assemblyPdf.includes(lastMechanismId), 'assembly PDF includes the last mechanism');
 assert(cutSheetPdf.includes(lastMechanismId), 'cut-sheet PDF includes the last mechanism');
 assert(characterTemplatePdf.includes(characterOnly.sourceDigest), 'character template carries its character BuildPlan digest');

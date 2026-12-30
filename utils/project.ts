@@ -19,7 +19,7 @@ import {
 } from '../types';
 import { boardToScene, defaultPhysicalKit, localPivotOffsetForScene, SCENE_PX_PER_MM, sceneBoundsForSheet, sceneToBoard, sceneToBoardRaw } from './coordinates';
 import { FABRICATION_GEAR_SPECS, FABRICATION_RING_GEAR_SPEC } from './fabricationContract';
-import { fabricationPitchMmForMechanism, REFERENCE_DEFAULTS, isReferenceFoundryVisible, mechanismForSpacing, normalizeMechanismToFabricationSet, normalizeMechanismToReference, referenceRequiredPartsForMechanism } from './mechanismReference';
+import { fabricationPitchMmForMechanism, REFERENCE_DEFAULTS, isReferenceFoundryVisible, mechanismForSpacing, normalizeMechanismToFabricationSet, normalizeMechanismToReference } from './mechanismReference';
 import { describeMotionChain, preferredMotionJointId } from './motionChains';
 import { defaultCamProfileSamples, gearTrainOutputRatio, generateCurvePoints, normalizeCamProfileSamples, planetaryCarrierOutputRatio, planetaryPlanetSpinRatio } from './kinematics';
 import { generateFoundryPlaybackPointTraces } from './foundryPlayback';
@@ -176,10 +176,6 @@ export const wouldCreateCycle = (joints: Record<string, StandardJoint>, jointId:
         current = joints[current]?.parentId ?? null;
     }
     return false;
-};
-
-export const mechanismRequiredParts = (mechanism: Pick<MechanismConfig, 'type'> & Partial<Pick<MechanismConfig, 'crankLength' | 'rockerLength' | 'couplerLength' | 'gearTrainRadii' | 'fabricationMetadata'>>) => {
-    return referenceRequiredPartsForMechanism(mechanism);
 };
 
 const defaultSkeleton = () => {
@@ -431,8 +427,7 @@ export const mechanismWithGeneratedPath = (mechanism: MechanismConfig, options: 
     fabricationMetadata: {
         ...(mechanism.fabricationMetadata ?? {}),
         sceneAnchor: { x: mechanism.anchorX ?? 0, y: mechanism.anchorY ?? 0 },
-        targetPathId: mechanism.targetPathId,
-        requiredParts: mechanismRequiredParts(mechanism)
+        targetPathId: mechanism.targetPathId
     },
     generatedPath:
         mechanism.type === '4bar' &&
@@ -2071,7 +2066,7 @@ const normalizeMechanismSnapshot = (value: unknown): MechanismConfig => {
         const fit = asRecord(value);
         return fit.status === 'rejected' ? { ...fit, status: 'unfitted' } : fit;
     };
-    const fabricationMetadata = asRecord(raw.fabricationMetadata);
+    const { requiredParts: _listOfAnotherVersion, ...fabricationMetadata } = asRecord(raw.fabricationMetadata);
     const optionalNumber = (v: unknown): number | undefined => {
         if (v === undefined || v === null || v === '') return undefined;
         const parsed = finiteNumber(v, Number.NaN);
