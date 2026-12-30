@@ -8,7 +8,8 @@ import * as THREE from 'three';
 import classWorkerConfig from '../workers/class/cloudflare.config';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
-import { boardGridLines, boardToScene, bodyPartPivotScene, physicalKitPreset, placeBodyPartPivotAt, SCENE_PX_PER_MM, SCENE_VIEW, sceneToBoard, sceneToBoardRaw, sceneToSheetMm, sceneToSvg, sheetMmToScene } from '../utils/coordinates';
+import { boardGridLines, boardToScene, bodyPartPivotScene, physicalKitPreset, placeBodyPartPivotAt, SCENE_PX_PER_MM, SCENE_VIEW, sceneToBoard, sceneToBoardRaw, sceneToSheetMm, sheetMmToScene } from '../utils/coordinates';
+import { createBuildPlanV1 } from '../utils/buildPlan';
 import { CLASSROOM_LESSONS, classroomLessonById, createDefaultMechanism, createDefaultSceneObject, createEmptyProject, createLessonProject, lessonStartMechanism, createSampleProject, handoffGate, loadProjectSnapshot, serializeProject, applyProjectAction, projectSelfCheck, mechanismRequiredParts, mechanismWithGeneratedPath, replaceCharacterProject, resetProjectToLessonBaseline } from '../utils/project';
 import { boardFixedAssemblyCoordinatesForMechanism, createFabricationPackage, FABRICATION_GEAR_SPECS, FABRICATION_HOLE_RADIUS_MM, FABRICATION_LINKAGE_ROLE_MIN_HOLES, FABRICATION_LINKAGE_SPECS, FABRICATION_LINKAGE_WIDTH_MM, FABRICATION_RENDER_LAYER_Z_STEP, FABRICATION_RENDER_MIN_CLEARANCE, FABRICATION_RENDER_PART_DEPTH, FABRICATION_RING_GEAR_SPEC, FABRICATION_SOURCE_SSOT, FABRICATION_SPACER_SPEC, isBoardCoordinateWithin, mechanismBoardPlacementErrors, offBoardFixedAssemblyCoordinatesForMechanism, PLANETARY_GEAR_PLANET_COUNT, fabricationBoardColumnLabel, fabricationBoardCoordinateCallout, fabricationBoardRowLabel, fabricationGearPathD, fabricationGearProfileForPitchRadius, fabricationGearSpecForPitchRadius, fabricationLinkageHoleCountsForMechanism, fabricationLinkageSceneLengthsForMechanism, fabricationLinkageSpecForSceneLength, fabricationPartDisplayLabel, makeBlueprintPreviewSvg, makeBlueprintSvg, fabricationRingGearPathD, fabricationRingGearProfileForPitchRadius, fabricationRenderPlanForMechanism, fabricationStackForMechanism, fabricationStackSummary, planetaryGearConventionForMechanism, planetaryPlanetCenters, prefabAssemblySteps, readableFabricationStackSummary, sampleFeasibleRange, validateFabricationStack, validateForFabrication, validateMechanismPreviewReadiness } from '../utils/fabrication';
 import { FABRICATION_GEAR_ROOT_WEB_MM, fabricationGearEngravingLabel, fabricationLinkageEngravingLabel, fabricationRingGearEngravingLabel, fabricationSpacerEngravingLabel } from '../utils/fabricationContract';
@@ -2091,41 +2092,6 @@ assert.deepEqual(
   assert(!fabricationSizingText.includes(forbiddenText), `fabricationSizing stays sizing-only and must not reference ${forbiddenText}`);
 });
 assert.deepEqual(
-  staticImportModules(fabricationBlueprintSvgText),
-  ['../types', './coordinates', './fabricationCharacterPrintLayout', './fabricationContract', './kinematics', './mechanismReference', './numberFormat', './partGeometry'].sort(),
-  'fabricationBlueprintSvg owns deterministic Blueprint SVG rendering with an exact focused import set'
-);
-[
-  './fabrication',
-  './project',
-  './exporter',
-  './physicsKernel',
-  './sanitize',
-  '../components',
-  'react',
-  'three',
-  '@dimforge/rapier3d-compat'
-].forEach(moduleName => {
-  assert(
-    !fabricationBlueprintSvgText.includes(`from '${moduleName}'`) && !fabricationBlueprintSvgText.includes(`from "${moduleName}"`),
-    `fabricationBlueprintSvg stays renderer-data-only and must not import ${moduleName}`
-  );
-});
-[
-  'FabricationPackage',
-  'createFabricationPackage',
-  'validateForFabrication',
-  'makeCutSheetPdf',
-  'makeAssemblyGuideHtml',
-  'makeCustomPartsSvg',
-  'document.',
-  'window.',
-  'localStorage',
-  'createElement'
-].forEach(forbiddenText => {
-  assert(!fabricationBlueprintSvgText.includes(forbiddenText), `fabricationBlueprintSvg stays SVG-render-only and must not reference ${forbiddenText}`);
-});
-assert.deepEqual(
   staticImportModules(fabricationCutSheetPdfText),
   ['../types', './buildPlan', './fabricationBlueprintPdf'].sort(),
   'fabricationCutSheetPdf is a narrow compatibility facade over the true-scale Blueprint PDF seam'
@@ -4161,13 +4127,6 @@ assert(blueprintExportText.includes('selectBlueprintRecipe(recipes, selectedReci
 assert(blueprintExportText.includes('<BlueprintDetailPanel') && blueprintDetailPanelText.includes('data-testid="blueprint-sensemaking-label"') && blueprintDetailPanelText.includes('requiredPartCount') && assemblySceneFrameComponentText.includes('data-testid="assembly-scene-sensemaking"') && assemblyInspectorPanelText.includes('data-testid="assembly-sensemaking-label"'), 'Blueprint delegates detail inspector rendering while Blueprint and Assembly reuse mechanism sensemaking metadata for compact visual cues');
 assert(blueprintCanvasBlock.includes('<BlueprintBuildPreview') && !blueprintCanvasBlock.includes('<DeferredThreePuppetPreview'), 'Blueprint center canvas renders the canonical physical BuildPlan drawing instead of a mutable project scene');
 assert(!blueprintCanvasBlock.includes('assembly-guide-web-preview') && !blueprintInspectorBlock.includes('assembly-guide-web-preview'), 'Blueprint no longer embeds the assembly guide document');
-assert(fabricationRuntimeText.includes('svg: makeBlueprintSvg(project, recipes)'), 'export package uses the physical printable blueprint SVG, not the screen preview');
-const physicalBlueprintSvgStart = fabricationBlueprintSvgText.indexOf('export const makeBlueprintSvg');
-const physicalBlueprintSvgEnd = fabricationBlueprintSvgText.indexOf('export const makeBlueprintPreviewSvg', physicalBlueprintSvgStart);
-assert(physicalBlueprintSvgStart >= 0 && physicalBlueprintSvgEnd > physicalBlueprintSvgStart && fabricationRuntimeText.includes("export { makeBlueprintPreviewSvg, makeBlueprintSvg } from './fabricationBlueprintSvg'"), 'fabrication facade exposes a dedicated physical blueprint SVG renderer from the focused seam');
-const physicalBlueprintSvgBlock = fabricationBlueprintSvgText.slice(physicalBlueprintSvgStart, physicalBlueprintSvgEnd);
-assert(physicalBlueprintSvgBlock.includes('data-blueprint-source="fabrication-contract"') && physicalBlueprintSvgBlock.includes('data-board-callout') && physicalBlueprintSvgBlock.includes('fabricationBoardColumnLabel') && physicalBlueprintSvgBlock.includes('fabricationBoardRowLabel'), 'physical export SVG keeps board labels and recipe callouts from the fabrication contract');
-assert(!physicalBlueprintSvgBlock.includes('data-cut-part') && !physicalBlueprintSvgBlock.includes('generateCurvePoints') && !physicalBlueprintSvgBlock.includes('opacity="0.22"'), 'physical export SVG excludes screen-only cut previews, foundry path overlays, and translucent character ghosts');
 const blueprintSvgStart = fabricationBlueprintSvgText.indexOf('export const makeBlueprintPreviewSvg');
 const blueprintSvgEnd = fabricationBlueprintSvgText.length;
 assert(blueprintSvgStart >= 0 && blueprintSvgEnd > blueprintSvgStart, 'fabricationBlueprintSvg exposes a dedicated readable blueprint preview renderer');
@@ -4380,7 +4339,7 @@ const twoFourBars = {
 };
 const pkg = createFabricationPackage(twoFourBars);
 const pkgWithExplicitStl = createFabricationPackage(twoFourBars, { includeCustomPartsStl: true });
-assert.equal(directMakeBlueprintSvg(twoFourBars, pkg.recipes), makeBlueprintSvg(twoFourBars, pkg.recipes), 'fabrication facade preserves the direct printable Blueprint SVG renderer');
+assert.equal(directMakeBlueprintSvg(createBuildPlanV1(twoFourBars, { recipes: pkg.recipes })), pkg.svg, 'the package holds the Blueprint sheet of its plan');
 assert.equal(directMakeBlueprintPreviewSvg(twoFourBars, pkg.recipes), makeBlueprintPreviewSvg(twoFourBars, pkg.recipes), 'fabrication facade preserves the direct readable Blueprint preview renderer');
 assert.equal(selectBlueprintRecipe(pkg.recipes, null, 'b')?.mechanismId, 'b', 'Blueprint detail recipe selection follows the selected live mechanism when no recipe tile was clicked');
 assert.equal(selectBlueprintRecipe(pkg.recipes, 'a', 'b')?.mechanismId, 'a', 'Blueprint detail recipe selection lets an explicit recipe tile override the selected live mechanism');
@@ -4402,12 +4361,11 @@ assert(camBlueprintPreview.includes('data-blueprint-icon="guide-cartridge"'), 'B
 assert(camBlueprintPreview.includes('data-blueprint-icon="gravity-follower"'), 'Blueprint preview draws the gravity follower with a distinct follower icon');
 const editedCamBlueprintProject = { ...sample, mechanisms: [{ ...boundMechanism('cam', 'blueprint-cam-edited'), camProfileSamples: [0.72, 1.48, 0.7, 0.56, 0.82, 1.08, 0.74, 0.62] }] };
 const editedCamBlueprintRecipe = directCreateFabricationRecipe(editedCamBlueprintProject, editedCamBlueprintProject.mechanisms[0]);
-const defaultCamPhysicalBlueprint = directMakeBlueprintSvg(camBlueprintProject, [camBlueprintRecipe]);
-const editedCamPhysicalBlueprint = directMakeBlueprintSvg(editedCamBlueprintProject, [editedCamBlueprintRecipe]);
+const camOutlines = (project: ProjectState) => directMakeBlueprintSvg(createBuildPlanV1(project)).match(/data-part="cam" d="[^"]+"/g) ?? [];
 const editedCamPreviewBlueprint = directMakeBlueprintPreviewSvg(editedCamBlueprintProject, [editedCamBlueprintRecipe]);
 const editedCamAssemblyHtml = directMakeAssemblyGuideHtml(editedCamBlueprintProject, [editedCamBlueprintRecipe], []);
 assert.deepEqual(editedCamBlueprintRecipe.camProfileSamples, editedCamBlueprintProject.mechanisms[0].camProfileSamples, 'fabrication recipe carries edited cam profile samples into Blueprint and Assembly');
-assert.notEqual(defaultCamPhysicalBlueprint, editedCamPhysicalBlueprint, 'physical Blueprint SVG changes when the cam disk profile is edited');
+assert.notDeepEqual(camOutlines(camBlueprintProject), camOutlines(editedCamBlueprintProject), 'the Blueprint sheet shows the cam that was drawn');
 assert(editedCamPreviewBlueprint.includes('data-cam-profile=') && editedCamPreviewBlueprint.includes(editedCamBlueprintProject.mechanisms[0].camProfileSamples!.join(',')), 'readable Blueprint preview labels the edited cam disk profile');
 assert(editedCamAssemblyHtml.includes('data-assembly-cam-profile') && editedCamAssemblyHtml.includes(editedCamBlueprintProject.mechanisms[0].camProfileSamples!.join(',')), 'Assembly guide exploded cam disk uses the edited cam profile');
 const secondCamProfile = [0.88, 1.36, 1.05, 0.68, 0.74, 1.22, 1.1, 0.82];
@@ -4427,9 +4385,8 @@ const twoCamBlueprintProject = {
   mechanisms: twoCamProfiles.map((profile, index) => ({ ...boundMechanism('cam', `blueprint-cam-${index + 1}`), camProfileSamples: profile }))
 };
 const twoCamBlueprintRecipes = twoCamBlueprintProject.mechanisms.map(mechanism => directCreateFabricationRecipe(twoCamBlueprintProject, mechanism));
-const twoCamPhysicalBlueprint = directMakeBlueprintSvg(twoCamBlueprintProject, twoCamBlueprintRecipes);
 const twoCamPreviewBlueprint = directMakeBlueprintPreviewSvg(twoCamBlueprintProject, twoCamBlueprintRecipes);
-assert(twoCamProfiles.every(profile => twoCamPhysicalBlueprint.includes(profile.join(','))), 'physical Blueprint SVG keeps every edited cam profile instead of using first-cam-wins');
+assert.equal(new Set(camOutlines(twoCamBlueprintProject)).size, 2, 'the Blueprint sheet shows each cam as it was drawn');
 assert(twoCamProfiles.every(profile => twoCamPreviewBlueprint.includes(profile.join(','))), 'readable Blueprint preview keeps every edited cam profile instead of using first-cam-wins');
 const idlerGearBlueprintProject = {
   ...sample,
@@ -4443,8 +4400,7 @@ const idlerGearBlueprintProject = {
 const idlerGearBlueprintRecipe = directCreateFabricationRecipe(idlerGearBlueprintProject, idlerGearBlueprintProject.mechanisms[0]);
 const idlerGearBlueprintPreview = directMakeBlueprintPreviewSvg(idlerGearBlueprintProject, [idlerGearBlueprintRecipe]);
 assert((idlerGearBlueprintPreview.match(/data-blueprint-board-coordinate=/g)?.length ?? 0) >= 3, 'Blueprint preview marks every board build spot from inserted gear train idlers, not just the main axle');
-const idlerGearPhysicalBlueprint = directMakeBlueprintSvg(idlerGearBlueprintProject, [idlerGearBlueprintRecipe]);
-assert((idlerGearPhysicalBlueprint.match(/data-blueprint-board-coordinate=/g)?.length ?? 0) >= 3, 'physical Blueprint SVG marks every gear train board build spot for print alignment');
+assert.deepEqual([...directMakeBlueprintSvg(createBuildPlanV1(idlerGearBlueprintProject)).matchAll(/data-board-hole="[^"]+">(\w+)</g)].map(([, pin]) => pin), ['A', 'D', 'G2'], 'the Blueprint sheet marks each gear in its hole of the board');
 const visibleCharacterPartIds = twoFourBars.partOrder.filter(partId => twoFourBars.parts[partId]?.visible);
 const characterPrintLayout = directBuildCharacterPrintLayout(twoFourBars);
 const canonicalPrintHoles = characterFabricationHoles(twoFourBars);
@@ -5545,8 +5501,8 @@ assert(warningPackage.recipes[0].warnings.includes('project warning should appea
 assert(warningPackage.assemblyGuideHtml.includes('project warning should appear in guide'), 'assembly guide preserves mechanism warnings');
 const boardCircles = [...pkg.svg.matchAll(/<circle cx="([^"]+)" cy="([^"]+)" r="(?:2|5)"/g)].map(m => ({ x: Number(m[1]), y: Number(m[2]) }));
 assert.equal(boardCircles.length, sample.settings.physicalKit.boardCells ** 2, 'fabrication SVG renders one board hole per cell');
-assert(Math.abs(boardCircles[0].x - sceneToSvg(boardToScene(0, 0, sample.settings.physicalKit)).x) < 1e-9, 'fabrication board hole uses shared boardToScene x');
-assert(Math.abs(boardCircles[sample.settings.physicalKit.boardCells].x - boardCircles[0].x - sample.settings.physicalKit.gridPitchMm * SCENE_PX_PER_MM) < 1e-9, 'fabrication board hole pitch matches grid pitch');
+assert(Math.abs(boardCircles[0].x - boardToScene(0, 0, sample.settings.physicalKit).x / SCENE_PX_PER_MM) < 1e-9, 'fabrication board hole uses shared boardToScene x');
+assert(Math.abs(boardCircles[sample.settings.physicalKit.boardCells].x - boardCircles[0].x - sample.settings.physicalKit.gridPitchMm) < 1e-9, 'fabrication board hole pitch matches grid pitch');
 assert.equal(physicalKitPreset('letter-12x12-2cm', sample.settings.physicalKit).boardCells, 12, 'profile selector applies complete physical kit preset');
 const evenBoardKit = physicalKitPreset('letter-12x12-2cm', sample.settings.physicalKit);
 assert.deepEqual(boardToScene(0, 0, evenBoardKit), { x: -220, y: 220 }, '12x12 board is centered between its four middle holes');

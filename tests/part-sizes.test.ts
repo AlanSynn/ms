@@ -5,16 +5,21 @@ import * as THREE from 'three';
 
 import { FoundryThreeObjectPool } from '../components/stages/foundry/foundryThreeObjectPool';
 import { disposeFoundryThreeObject, foundryStackHeights, renderFoundryParts, threeUnitsPerMm } from '../components/stages/foundry/foundryThreeParts';
+import { BlueprintBuildPreview } from '../components/stages/blueprint/BlueprintBuildPreview';
 import { MechanismDrawing } from '../components/ui/MechanismDrawing';
 import type { MechanismConfig, PhysicalKitSettings, Point } from '../types';
+import { createBuildPlanV1 } from '../utils/buildPlan';
 import { defaultPhysicalKit, SCENE_PX_PER_MM } from '../utils/coordinates';
+import { makeBlueprintPdfFromBuildPlan } from '../utils/fabricationBlueprintPdf';
+import { makeBlueprintSvg } from '../utils/fabricationBlueprintSvg';
 import { gearTrainPitchRadii } from '../utils/kinematics';
 import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
 import type { KitDefinition } from '../utils/kitDefinition';
 import { linkWidthMm } from '../utils/kitStrips';
 import { mechanismParts, PART_COLORS, partPathD, placeParts, type MechanismPart, type PartPlace } from '../utils/mechanismParts';
 import { createMechanismFitContext, fitMechanismSimulationWithContext, type MechanismPreviewSimulation } from '../utils/mechanismPreview';
-import { createDefaultMechanism } from '../utils/project';
+import { createDefaultMechanism, createSampleProject } from '../utils/project';
+import { num, PDF_POINTS_PER_MM } from '../utils/simplePdf';
 
 // A mechanism has the same parts wherever it is shown: `mechanismParts` lists them, and this test holds every view, drawing,
 // file and list against that one list, with every way to have a kit.
@@ -121,6 +126,32 @@ for (const [kitName, change] of Object.entries(KITS)) {
       assert.deepEqual([drawn![1], drawn![4]], [partPathD(part), PART_COLORS[part.kind]], `${what}: ${part.id} has its outline and its color`);
       near(Number(drawn![2]) / pxPerMm, 1, `${what}: ${part.id} is drawn at the one scale`);
       near(Number(drawn![3]) / pxPerMm, 1, `${what}: ${part.id} is drawn at the one scale`);
+    }
+
+    // The Blueprint: the same parts where they lie on the board, in millimetres, on the screen, in the PDF and in the file.
+    const sample = createSampleProject();
+    const project = { ...sample, mechanisms: [mechanism], settings: { ...sample.settings, physicalKit: kit } };
+    const plan = createBuildPlanV1(project);
+    const { points, parts: placed } = plan.mechanisms[0].geometry;
+    const plates = parts.filter(({ kind }) => kind !== 'pin' && kind !== 'spacer');
+    assert.deepEqual(placed.map(({ id }) => id).sort(), plates.map(({ id }) => id).sort(), `${what}: the Blueprint has every part`);
+    const [screen, file, pdf] = [
+      renderToStaticMarkup(createElement(BlueprintBuildPreview, { buildPlan: plan, project, onSelectMechanism: () => {} })), makeBlueprintSvg(plan), makeBlueprintPdfFromBuildPlan(plan),
+    ];
+    assert(/^<svg [^>]*width="(\d+)mm" height="\1mm" viewBox="-?\d+ -?\d+ \1 \1"/.test(file), `${what}: one unit of the file is a millimetre`);
+    for (const part of placed) {
+      const listed = byId.get(part.id)!;
+      const all = (one: MechanismPart) => [...one.holesMm, ...one.outlineMm];
+      const [first, ...others] = all(part);
+      others.forEach((point, index) => near(Math.hypot(point.x - first.x, point.y - first.y), Math.hypot(all(listed)[index + 1].x - all(listed)[0].x, all(listed)[index + 1].y - all(listed)[0].y),
+        `${what}: ${part.id} has its size on the Blueprint`));
+      for (const pin of of('pin').filter(({ holds }) => holds!.includes(part.id))) {
+        const point = points.find(({ label }) => label === pin.on[0] || (label === 'OUT' && pin.on[0] === 'R'))!;
+        assert(part.holesMm.some(({ x, y }) => Math.hypot(x - point.xMm, y - point.yMm) < 0.01), `${what}: ${pin.on[0]} is in a hole of ${part.id} on the Blueprint`);
+      }
+      for (const drawing of [screen, file]) assert(drawing.includes(`data-part="${part.id}" d="${partPathD(part)}"`), `${what}: ${part.id} is drawn as it is cut`);
+      const [corner] = part.outlineMm;
+      assert(pdf.includes(`${num((corner.x + 152.4) * PDF_POINTS_PER_MM)} ${num((corner.y + 152.4) * PDF_POINTS_PER_MM)} m `), `${what}: ${part.id} is printed where it lies`);
     }
 
     // The 3D view: the same outlines, as thick and as far from the board as the list says, at the one scale of the picture.

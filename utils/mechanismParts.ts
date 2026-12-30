@@ -362,7 +362,7 @@ export const mechanismParts = (mechanism: MechanismConfig, physicalKit: Physical
 const pathData = new WeakMap<MechanismPart, string>();
 const pathOf = (points: readonly Point[]) => `M${points.map(({ x, y }) => `${Number(x.toFixed(3))} ${Number((-y).toFixed(3))}`).join('L')}Z`;
 
-/** A part as the data of an SVG path (`fill-rule: evenodd`), in its own millimetres: its first joint is at 0,0 and y runs down. */
+/** A part as the data of an SVG path (`fill-rule: evenodd`), in the millimetres of its outline with y running down: its first joint is at 0,0, or where `partsOnBoard` put it. */
 export const partPathD = (part: MechanismPart): string => {
     const known = pathData.get(part);
     if (known) return known;

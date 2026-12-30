@@ -223,7 +223,7 @@ export const createFabricationPackage = (
         cutList,
         warnings: validation.warnings,
         validationIssues: validation.issues,
-        svg: makeBlueprintSvg(project, recipes),
+        svg: makeBlueprintSvg(buildPlan),
         cutSheetPdf: '',
         customPartsSvg: makeCustomPartsSvg(project),
         customPartsPdf: characterTemplatePdf,

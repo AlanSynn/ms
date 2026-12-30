@@ -1,7 +1,11 @@
 import type { Point } from '../types';
 import type { BuildPlanMechanismV1, BuildPlanMotionPathV1, BuildPlanV1 } from './buildPlan';
-import { circlePath, makePdfDocument, num, PDF_POINTS_PER_MM, pdfText } from './simplePdf';
+import { pivotLetters } from './buildPlanGeometry';
+import { HINGE_COLORS, PATH_COLORS } from './sceneColors';
+import { circlePath, hexRgb, makePdfDocument, num, PDF_POINTS_PER_MM, pdfText } from './simplePdf';
 
+const INK = hexRgb(HINGE_COLORS.ring);
+const PATH = hexRgb(PATH_COLORS.core);
 const BLUEPRINT_SHEET_MM = 12 * 25.4;
 export const BLUEPRINT_PDF_PAGE = Object.freeze({ width: 12 * 72, height: 12 * 72 });
 
@@ -38,7 +42,7 @@ export const blueprintTilesForBuildPlan = (plan: BuildPlanV1): BlueprintTile[] =
         heightMm: BLUEPRINT_PRINT.heightMm
     }));
 
-const linePath = (points: Point[], toPdf: (point: Point) => Point, close = false) => {
+const linePath = (points: readonly Point[], toPdf: (point: Point) => Point, close = false) => {
     const mapped = points.map(toPdf);
     if (!mapped.length) return '';
     return `${num(mapped[0].x)} ${num(mapped[0].y)} m ${mapped.slice(1).map(point => `${num(point.x)} ${num(point.y)} l`).join(' ')}${close ? ' h' : ''}`;
@@ -84,24 +88,26 @@ const pageForTile = (plan: BuildPlanV1, mechanism: BuildPlanMechanismV1, tile: B
             commands.push(`${circlePath(mapped.x, mapped.y, kit.holeDiameterMm * PDF_POINTS_PER_MM / 2)} B`);
         }
     }
-    mechanism.geometry.outlines.forEach(outline => {
-        if (outline.pointsMm.length < 2) return;
-        commands.push('0.08 0.14 0.23 RG 0.97 0.98 1 rg 0.7 w');
-        commands.push(`${linePath(outline.pointsMm, toPdf, outline.closed)} B`);
-        outline.holesMm.map(toPdf).forEach(({ x, y }) =>
-            commands.push(`1 1 1 rg 0.35 w ${circlePath(x, y, kit.holeDiameterMm * PDF_POINTS_PER_MM / 2)} B`));
+    mechanism.geometry.parts.forEach(({ outlineMm, openingMm, holesMm, holeMm }) => {
+        commands.push(`${INK} RG 1 1 1 rg 0.7 w`);
+        // Even-odd: the board shows through each hole.
+        commands.push([
+            ...[outlineMm, openingMm ?? []].map(line => linePath(line, toPdf, true)),
+            ...holesMm.map(toPdf).map(({ x, y }) => circlePath(x, y, holeMm * PDF_POINTS_PER_MM / 2)),
+            'B*'
+        ].join(' '));
     });
     paths.forEach(path => {
         if (path.pointsMm.length < 2) return;
-        commands.push('[4 3] 0 d 0.05 0.48 0.49 RG 0.75 w');
+        commands.push(`[4 3] 0 d ${PATH} RG 0.75 w`);
         commands.push(`${linePath(path.pointsMm, toPdf, path.closed)} S`);
         commands.push('[] 0 d');
     });
-    mechanism.geometry.points.forEach(point => {
+    pivotLetters(mechanism.geometry).forEach(point => {
         const mapped = toPdf({ x: point.xMm, y: point.yMm });
-        commands.push('0.08 0.14 0.23 RG 1 1 1 rg 0.55 w');
+        commands.push(`${INK} RG 1 1 1 rg 0.55 w`);
         commands.push(`${circlePath(mapped.x, mapped.y, kit.holeDiameterMm * PDF_POINTS_PER_MM / 2)} B`);
-        commands.push(`0.08 0.14 0.23 rg BT /F1 6 Tf ${num(mapped.x + 5)} ${num(mapped.y + 5)} Td (${pdfText(point.label)}) Tj ET`);
+        commands.push(`${INK} rg BT /F1 6 Tf ${num(mapped.x + 5)} ${num(mapped.y + 5)} Td (${pdfText(point.label)}) Tj ET`);
     });
     commands.push('Q');
     return commands.join('\n');

@@ -76,11 +76,11 @@ for (const { spaces, hole } of [{ spaces: 8, hole: 4 }, { spaces: 7, hole: 5 }])
   assert.deepEqual([reopened.couplerPointDist, outputs(reopened)], [3 * pitch, [['E', 'E']]], 'a saved file keeps the hole');
 
   const plan = createBuildPlanV1(own);
-  const { points, outlines, links } = plan.mechanisms[0].geometry;
+  const { points, parts } = plan.mechanisms[0].geometry;
   const e = points.find((point) => point.label === 'E')!;
-  const coupler = outlines.find((outline) => outline.label === 'Coupler')!;
+  const coupler = parts.find(({ id }) => id === 'coupler')!;
   near({ x: e.xMm, y: e.yMm }, coupler.holesMm[hole - 1], `E is hole ${hole} of the cut link`);
-  assert.deepEqual(links.map(({ label }) => label), ['Input link', 'Coupler', 'Output link'], 'no part comes with the hole');
+  assert.deepEqual(parts.map(({ label }) => label), ['Input link', 'Output link', 'Coupler'], 'no part comes with the hole');
   assert(plan.mechanisms[0].recipe.assemblySteps.at(-1)!.instruction.endsWith(` to hole ${hole} of the coupler.`));
 
   const { couplerHoles } = getInspectorParametricModel(own.mechanisms[0], kit);

@@ -6,6 +6,7 @@ import {
 import { referenceRecipeForType } from "../../../utils/mechanismReference";
 import { MECHANISM_TEMPLATE_LIBRARY } from "../../../utils/mechanismTemplates";
 import { kitBuildMechanismId, type BuildPlanV1 } from "../../../utils/buildPlan";
+import { pivotLetters } from "../../../utils/buildPlanGeometry";
 import { kitSpotLine } from "./kitSpot";
 
 export const BlueprintDetailPanel = ({
@@ -113,8 +114,8 @@ export const BlueprintDetailPanel = ({
           {selectedBuildMechanism && (
             <div className="mt-3 text-xs font-bold text-slate-500" data-testid="blueprint-geometry-summary" data-geometry-signature={selectedBuildMechanism.geometry.signature}>
               {kitBuild
-                ? `${kitBuild.buildSizeMm.width} × ${kitBuild.buildSizeMm.height} mm / ${Math.round(kitBuild.scale * 100)}% scale / ${selectedBuildMechanism.geometry.points.length} pivots`
-                : `12 x 12 in / 100% scale / ${selectedBuildMechanism.geometry.points.length} pivots`}
+                ? `${kitBuild.buildSizeMm.width} × ${kitBuild.buildSizeMm.height} mm / ${Math.round(kitBuild.scale * 100)}% scale / ${pivotLetters(selectedBuildMechanism.geometry).length} pivots`
+                : `12 x 12 in / 100% scale / ${pivotLetters(selectedBuildMechanism.geometry).length} pivots`}
             </div>
           )}
           {selectedRecipe.warnings.length ? (

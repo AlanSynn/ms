@@ -19,7 +19,7 @@ export const buildPlanPreviewFrame = (
   for (const motion of plan.motions) if (!mechanism || motion.mechanismRefs.includes(mechanism.ref)) {
     motion.pointsMm.forEach(include);
   }
-  mechanism?.geometry.outlines.forEach(outline => outline.pointsMm.forEach(include));
+  mechanism?.geometry.parts.forEach(part => part.outlineMm.forEach(include));
   mechanism?.geometry.points.forEach(point => include({ x: point.xMm, y: point.yMm }));
   const padding = 18;
   return { x: minX - padding, y: minY - padding,
