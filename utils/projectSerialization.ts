@@ -134,12 +134,14 @@ const projectBuildKit = (project: unknown): unknown => {
 
 /**
  * A project is stored everywhere (portable files, browser autosave, earlier versions, class saves) with the
- * version of the first app that reads all of it, so an earlier one refuses it instead of dropping the kit or the
- * length of a link. In memory every project is version 2.
+ * version of the first app that reads all of it, so an earlier one refuses it instead of dropping the kit, the
+ * length of a link or the second fastener of an object. In memory every project is version 2.
  */
 export const portableSchemaVersion = (project: unknown): StoredProjectVersion => {
   const mechanisms = isRecord(project) && Array.isArray(project.mechanisms) ? project.mechanisms : [];
-  if (mechanisms.some((item) => isRecord(item) && item.type === "gear_linkage" && item.outputLinkLength !== undefined)) return BUILD_FIELDS_PROJECT_VERSION;
+  const objects = isRecord(project) && isRecord(project.sceneObjects) ? Object.values(project.sceneObjects) : [];
+  if (mechanisms.some((item) => isRecord(item) && item.type === "gear_linkage" && item.outputLinkLength !== undefined)
+    || objects.some((item) => isRecord(item) && item.fasteners !== undefined)) return BUILD_FIELDS_PROJECT_VERSION;
   return projectBuildKit(project) === undefined ? APP_STATE_VERSION : KIT_PROJECT_SCHEMA_VERSION;
 };
 

@@ -7,6 +7,7 @@ import { decodeVersion, encodeVersion, versionHash } from '../runtime/versions/v
 import { restoreAuthoredSettings, versionContentChanged } from '../runtime/versions/versionPolicy';
 import { createVersionedProjectBlob, readPortableProjectBundle } from '../runtime/versions/versionPortable';
 import type { VersionArchive } from '../runtime/versions/versionTypes';
+import { createDrawableObject } from '../utils/artworkTargets';
 import { buildPlanSourceDigest, createBuildPlanV1, stableBuildPlanJson } from '../utils/buildPlan';
 import { createFabricationPackage } from '../utils/fabrication';
 import { buildPlanCharacterPrintLayout } from '../utils/fabricationCustomParts';
@@ -179,6 +180,13 @@ for (const [project, oneLength] of [[lesson, APP_STATE_VERSION], [legoProject, K
         for (const other of [APP_STATE_VERSION, KIT_PROJECT_SCHEMA_VERSION, BUILD_FIELDS_PROJECT_VERSION].filter(one => one !== version))
             assert.throws(() => readProjectFileCandidate({ ...document, schemaVersion: other }), /version disagrees with its content/);
     }
+}
+// An object on two fasteners turns with its link. An app from before would show and build it as one that does not.
+for (const fasteners of [undefined, 2] as const) {
+    const stored = applyProjectAction(lesson, { type: 'upsert_scene_object', object: { ...createDrawableObject('fish'), fasteners } });
+    const document = JSON.parse(serializeProject(stored));
+    assert.equal(document.schemaVersion, fasteners ? BUILD_FIELDS_PROJECT_VERSION : APP_STATE_VERSION);
+    assert.equal(readProjectFileCandidate(document).sceneObjects.fish.fasteners, fasteners);
 }
 assert.equal(NEWEST_PROJECT_VERSION, BUILD_FIELDS_PROJECT_VERSION, 'a release says it, so that a computer with an earlier one fetches it before it opens such a file');
 assert.throws(() => readProjectFileCandidate({ ...JSON.parse(serializeProjectCompact(lesson)), version: BUILD_FIELDS_PROJECT_VERSION }), /version disagrees with its content/);

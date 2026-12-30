@@ -8,6 +8,7 @@ import { kitScale } from './kitStrips';
 import { jointOfOutput, mechanismParts, partLines, type MechanismPart, type PartJoint } from './mechanismParts';
 import { isBoardFixedCoordRole, referenceRecipeForType, referenceStepCoordinateCallout, type ReferenceAssemblyStep } from './mechanismReference';
 import { preferredMotionJointId } from './motion';
+import { objectOnTwoPins } from './objectSteps';
 import { sampleFeasibleRange } from './fabricationReadiness';
 import { mechanismOutputPortForBinding, resolvedMechanismOutputBindings } from './mechanismBindings';
 
@@ -94,7 +95,7 @@ const stepsFromParts = (mechanism: MechanismConfig, kit: PhysicalKitSettings) =>
     const withSpacers = ({ length }: readonly MechanismPart[]) => length > 1 ? `, with ${length} spacers` : length ? ', with a spacer' : '';
 
     const holeNumber = ({ holesMm, on, spanMm }: MechanismPart, joint: PartJoint) => {
-        const alongMm = joint === on[0] ? 0 : joint === on[1] ? spanMm! : pinAt(joint)!.awayMm!;
+        const alongMm = joint === on[0] ? 0 : joint === on[1] ? spanMm! : pinAt(joint)!.inHole?.at.x ?? pinAt(joint)!.awayMm!;
         return holesMm.reduce((best, { x }, index) => Math.abs(x - alongMm) < Math.abs(holesMm[best].x - alongMm) ? index : best, 0) + 1;
     };
     const fromCenter = (joint: PartJoint) => `${Math.round(pinAt(joint)!.awayMm! * kitScale(kit))} mm from`;
@@ -154,7 +155,7 @@ const stepsFromParts = (mechanism: MechanismConfig, kit: PhysicalKitSettings) =>
         },
         /** The check of a gear train is about its drive gear, which is there already. */
         turn: (coords: string[], instruction: string) => step(coords, 'G1', 0, instruction, [boardHoles(coords.slice(0, 1)), ...take(parts[0])]),
-        /** What the mechanism moves goes onto the pin of its joint, in front. A pin that holds one part and nothing else comes with it. */
+        /** What the mechanism moves goes onto the pin of its joint, in front. A pin that holds one part and nothing else comes with it. An object can have a second one. */
         attach: (joint: PartJoint, names: readonly string[], alreadyThere: number) => {
             const front = heldAt(joint).at(-1);
             if (!front) return undefined;
@@ -162,6 +163,12 @@ const stepsFromParts = (mechanism: MechanismConfig, kit: PhysicalKitSettings) =>
             const spacers = spacersAt(joint);
             const own = spacers.slice(alreadyThere, alreadyThere + 1);
             const pieces = oneAfterAnother(names);
+            if (pinAt(joint)!.second) {
+                const { instruction, second, newPins } = objectOnTwoPins(parts, joint, pieces, { verb: 'Fasten', pin: pinWord(joint), holder: ({ label }) => label.toLowerCase(), scale: kitScale(kit) });
+                const items = [joint, second].map(at => placeItem(front, at));
+                return step([], joint, front.zMm + parts[0].zMm + parts[0].thicknessMm, `${instruction}${own.length ? ', with a spacer on each' : ''}.`,
+                    [...items, ...take(...own, ...spacersAt(second)), ...names.map(label => ({ label, role: 'motion-target' })), ...take(...newPins.map(at => pinAt(at)!)), ...openTabs(true)]);
+            }
             return step([], joint, front.zMm + (alreadyThere + 1) * (parts[0].zMm + parts[0].thicknessMm),
                 `${isNew ? `Fasten ${pieces} to` : `Put ${pieces} on the ${pinWord(joint)} in`} ${placeOn(front, joint)}${withSpacers(own)}.`,
                 [placeItem(front, joint), ...take(...own), ...names.map(label => ({ label, role: 'motion-target' })), ...(isNew && !alreadyThere ? take(pinAt(joint)!) : []), ...openTabs(alreadyThere + 1 >= spacers.length)]);

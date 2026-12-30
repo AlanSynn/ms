@@ -117,7 +117,7 @@ import { createMechanismFitWorkerClient } from "../../../runtime/fitting/mechani
 import { NO_CONNECTION } from "../../../runtime/siteAnswers";
 import { highResolutionSessionController } from "../../../runtime/render/adaptiveHighResolutionController";
 import { createTransientValueController } from "../../../runtime/render/transientValueController";
-import { compatibleMechanismsForBinding, fourBarWithPartOnCoupler, holdsPartOnCoupler } from "../../../utils/mechanismBindings";
+import { compatibleMechanismsForBinding, fourBarWithPartOnCoupler, holdsPartOnCoupler, mechanismWithObjects } from "../../../utils/mechanismBindings";
 import { couplerHoleOf } from "../../../utils/mechanismInspectorAnalysis";
 
 const traceDistanceToGeneratedPath = (
@@ -208,7 +208,12 @@ export const MechanismFoundry = ({
   const retainedPhysicsOverlayRef = useRef<
     ReturnType<typeof buildFoundryPhysicsOverlay> | null
   >(null);
-  const foundry = gestureFoundry ?? committedFoundry;
+  const draftFoundry = gestureFoundry ?? committedFoundry;
+  // A draft that is not in the project yet does not know how its object is fastened.
+  const foundry = useMemo(
+    () => mechanismWithObjects(draftFoundry, project.sceneObjects),
+    [draftFoundry, project.sceneObjects],
+  );
   useEffect(
     () => foundryGestureDraft.subscribe(setGestureFoundry),
     [foundryGestureDraft],

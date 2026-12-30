@@ -7,8 +7,8 @@ export const APP_STATE_VERSION = 2 as const;
  */
 export const KIT_PROJECT_SCHEMA_VERSION = 3 as const;
 /**
- * Projects with a gear linkage whose two links have different lengths, with a kit or without. An app from before them would
- * make both as long as the drive link, which is another motion, and save it like that.
+ * Projects that an app up to 0.0.26 would build with another motion and save like that, with a kit or without: a gear linkage
+ * whose two links have different lengths, or an object that a mechanism holds with two fasteners.
  */
 export const BUILD_FIELDS_PROJECT_VERSION = 4 as const;
 /** The newest project that this app opens. */

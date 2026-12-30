@@ -226,6 +226,7 @@ const buildSceneObject = (
     ...importedObjectName(file.name, mimeType),
     shape: "block",
     fabrication: "decoration",
+    fasteners: 2,
     textureUrl,
     contourPoints: contourPoints ?? fallbackContour(bounds.width, bounds.height),
     contourSource: "imported",

@@ -5,7 +5,7 @@ import { createDefaultSceneObject } from './project';
 export const createDrawableObject = (id: string): SceneObject => ({
   ...createDefaultSceneObject('block', id), name: 'My object',
   bounds: { width: 80, height: 80 }, fillColor: '#ffffff', opacity: 1,
-  contourSource: 'user', fabrication: 'cuttable',
+  contourSource: 'user', fabrication: 'cuttable', fasteners: 2,
   contourPoints: [{ x: -40, y: -40 }, { x: 40, y: -40 }, { x: 40, y: 40 }, { x: -40, y: 40 }],
 });
 

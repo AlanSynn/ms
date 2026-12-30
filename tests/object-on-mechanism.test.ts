@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import type { MechanismConfig, Point, ProjectMotionPath, ProjectState, SceneObject } from '../types';
+import { ownerLocalToScene, sceneToOwnerLocal } from '../utils/artwork';
 import { createDrawableObject } from '../utils/artworkTargets';
 import { createBuildPlanV1 } from '../utils/buildPlan';
 import { SCENE_PX_PER_MM } from '../utils/coordinates';
@@ -10,6 +11,7 @@ import { kitWithMeasurement, type KitDefinition } from '../utils/kitDefinition';
 import { validStateFor } from '../utils/kinematics';
 import { jointOfOutput, mechanismParts, placeParts } from '../utils/mechanismParts';
 import { boardFitContext, fitMechanismSimulationWithContext } from '../utils/mechanismPreview';
+import { motionPreviewForProject } from '../utils/motion';
 import { validateForFabrication } from '../utils/fabricationValidation';
 import { nearestOnOutline, pointInsideOutline } from '../utils/outlineContainment';
 import { applyProjectAction, createDefaultMechanism, createEmptyProject } from '../utils/project';
@@ -42,11 +44,13 @@ const holding = (object: SceneObject, { type, portId, sizes }: typeof PLACES[num
     } });
 };
 
-/** The pins of a mechanism at the start of a turn, in the scene. */
-const pinsAtStart = ({ mechanisms: [mechanism], settings: { physicalKit } }: ProjectState) => {
+/** The pins that hold the object, in the scene. */
+const pinsOfObject = ({ mechanisms: [mechanism], settings: { physicalKit } }: ProjectState, portId: string, angle: number) => {
     const parts = mechanismParts(mechanism, physicalKit);
-    const places = placeParts(parts, mechanism, fitMechanismSimulationWithContext(mechanism, validStateFor(mechanism).phase, boardFitContext(SCENE_PX_PER_MM)));
-    return new Map(parts.flatMap(({ id, kind }, index) => kind === 'pin' ? [[id, { x: places[index].x, y: -places[index].y }] as const] : []));
+    const places = placeParts(parts, mechanism, fitMechanismSimulationWithContext(mechanism, angle, boardFitContext(SCENE_PX_PER_MM)));
+    const placeOf = (id: string) => places[parts.findIndex(part => part.id === id)];
+    const first = parts.find(({ id }) => id === `pin-${jointOfOutput(mechanism, portId)}`)!;
+    return [first.id, ...(first.second ? [`pin-${first.second.joint}`] : [])].map(placeOf).map(({ x, y }) => ({ x, y: -y }));
 };
 
 const outline = [{ x: -90, y: -40 }, { x: 60, y: -50 }, { x: 110, y: 0 }, { x: 60, y: 50 }, { x: -90, y: 40 }];
@@ -54,20 +58,34 @@ const drawn: SceneObject = { ...createDrawableObject('fish'), name: 'Fish', cont
 // The hole is at the edge of this one.
 const offCentre: SceneObject = { ...drawn, contourPoints: outline.map(({ x, y }) => ({ x: x + 95, y })) };
 
-for (const [kitName, kit] of Object.entries(KITS)) for (const place of PLACES) for (const object of [drawn, offCentre]) {
-    const what = `${place.type} ${place.portId} with ${kitName}`;
+// A file from before objects had two fasteners.
+const onOne: SceneObject = { ...drawn, fasteners: undefined };
+
+for (const [kitName, kit] of Object.entries(KITS)) for (const place of PLACES) for (const object of [drawn, offCentre, onOne]) {
+    const count = object.fasteners ?? 1;
+    const what = `${place.type} ${place.portId} with ${kitName}, ${count} fastener${count > 1 ? 's' : ''}`;
     const project = holding(object, place, kit);
     const [mechanism] = project.mechanisms;
     const plan = createBuildPlanV1(project);
     const [piece] = plan.objects.parts;
-    const pin = pinsAtStart(project).get(`pin-${jointOfOutput(mechanism, place.portId)}`)!;
-    assert.equal(piece.holes.length, 1, `${what}: the piece has a hole for its fastener`);
-    near(far(piece.holes[0], pin), 0, `${what}: the hole is on the pin`);
+    const start = validStateFor(mechanism).phase;
+    const pins = pinsOfObject(project, place.portId, start);
+    assert.deepEqual([piece.holes.length, pins.length], [count, count], `${what}: the piece has a hole for each fastener`);
+    piece.holes.forEach((hole, index) => near(far(hole, pins[index]), 0, `${what}: hole ${index + 1} is on its pin`));
+    for (const angle of [start, start + 1, start + 2.5, start + 4]) {
+        const { transform } = motionPreviewForProject(project, project.mechanisms, angle).sceneObjects!.fish;
+        const now = pinsOfObject(project, place.portId, angle);
+        piece.holes.map(hole => ownerLocalToScene(sceneToOwnerLocal(hole, piece.localToScene), transform)).forEach((hole, index) =>
+            near(far(hole, now[index]), 0, `${what}: at ${angle.toFixed(1)} hole ${index + 1} is still on its pin`));
+        if (count === 1) assert.equal(transform.rotation, 25, `${what}: it does not turn`);
+    }
     assert.equal(piece.localToScene.rotation, 25, `${what}: at the start of a turn it is turned as it is drawn`);
     const { parts: [printed], holeRadiusMm } = buildPlanCharacterPrintLayout(plan);
-    assert.equal(printed.holeMm.length, 1, `${what}: the hole is on the cut sheet`);
-    assert(pointInsideOutline(printed.holeMm[0], printed.outlineMm), `${what}: the hole is in the piece`);
-    assert(far(printed.holeMm[0], nearestOnOutline(printed.holeMm[0], printed.outlineMm)) >= holeRadiusMm + KIT_PIN_MATERIAL_MM - 0.05, `${what}: with card around it`);
+    assert.equal(printed.holeMm.length, count, `${what}: the holes are on the cut sheet`);
+    for (const hole of printed.holeMm) {
+        assert(pointInsideOutline(hole, printed.outlineMm), `${what}: the hole is in the piece`);
+        assert(far(hole, nearestOnOutline(hole, printed.outlineMm)) >= holeRadiusMm + KIT_PIN_MATERIAL_MM - 0.05, `${what}: with card around it`);
+    }
     if (object === drawn && !kit) assert.equal(printed.outlineMm.length, outline.length, `${what}: a piece with enough card keeps its shape`);
 }
 

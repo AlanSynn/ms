@@ -64,6 +64,10 @@ const mapJoints = (state: JointState, map: (point: Point) => Point): JointState 
   effector: map(state.effector)
 });
 
+/** What `placeParts` needs to say where parts are in the scene. The places have the y of a drawing, which runs down. */
+export const momentInScene = (mechanism: MechanismConfig, state: JointState, angle: number) =>
+  ({ state: mapJoints(state, ({ x, y }) => ({ x, y: -y })), scale: 1, driveAngleRad: driveAngleAt(mechanism, angle) });
+
 /** The room around the drawing, for the dot on the part that moves and for the line that it draws. */
 const FIT_MARGIN = 12;
 
@@ -77,8 +81,7 @@ export const createMechanismFitContext = (mechanism: MechanismConfig, kit: Physi
     const angle = (index / steps) * Math.PI * 2;
     const state = stateAt(angle);
     const { p1, p2, j1, j2, aux, effector } = state;
-    const moment = { state: mapJoints(state, ({ x, y }) => ({ x, y: -y })), scale: 1, driveAngleRad: driveAngleAt(mechanism, angle) };
-    const ends = placeParts(parts, mechanism, moment).flatMap((place, part) => partEnds(parts[part], place, 1));
+    const ends = placeParts(parts, mechanism, momentInScene(mechanism, state, angle)).flatMap((place, part) => partEnds(parts[part], place, 1));
     return [
       ...[p1, p2, j1, j2, aux, effector].filter((point): point is Point => Boolean(point)),
       ...ends.flatMap(({ x, y, radius }) => [{ x: x - radius, y: -y - radius }, { x: x + radius, y: -y + radius }])

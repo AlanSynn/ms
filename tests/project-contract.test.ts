@@ -1943,7 +1943,7 @@ assert.deepEqual(
 });
 assert.deepEqual(
   staticImportModules(fabricationRecipesText),
-  ['../types', './characterOnMechanism', './characterPinPlan', './coordinates', './fabricationContract', './fabricationReadiness', './kinematics', './kitStrips', './mechanismBindings', './mechanismParts', './mechanismReference', './motion'].sort(),
+  ['../types', './characterOnMechanism', './characterPinPlan', './coordinates', './fabricationContract', './fabricationReadiness', './kinematics', './kitStrips', './mechanismBindings', './mechanismParts', './mechanismReference', './motion', './objectSteps'].sort(),
   'fabricationRecipes owns package recipe derivation with an exact focused import set'
 );
 [
