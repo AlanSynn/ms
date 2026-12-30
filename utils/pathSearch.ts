@@ -9,7 +9,7 @@ import { alignWith, cannotBeat, evenlyAlong, leastScore, LINE_SAMPLES, lineExten
 
 /**
  * Lays the lines of mechanisms that can be built on a path, in whole holes of the board, and finds the one that runs closest
- * to it. What the mechanisms are and which lines they draw comes from a list (`fourBarShapes.ts`).
+ * to it. What the mechanisms are and which lines they draw comes from a list (`fourBarShapes.ts`, `gearLinkageShapes.ts`).
  */
 
 /** A line that a mechanism draws. All lengths are spaces between holes, and the first fixed pin is at 0,0. */
@@ -19,6 +19,8 @@ export type MechanismLine = {
   groundAngle: 0 | 90 | 180 | 270;
   /** The last fixed pin. */
   outputPin: Point;
+  /** How many holes the fixed pins stay away from the edge of the board, for parts that turn on them. */
+  rim?: number;
   /** One turn, evenly spaced along the line. Its extent is that of the places that an alignment passes. */
   points: Point[];
   extent: LineExtent;
@@ -127,11 +129,12 @@ export const closestMechanismOnPath = <Line extends MechanismLine>(
 
   // The distance between two lines is least where their centres meet, so each line is tried in the holes around that place.
   const half = (kit.boardCells - 1) / 2;
-  const holesAround = (place: number, pin: number) => {
-    const nearest = (hole: number) => Math.max(0, -pin, Math.min(kit.boardCells - 1, kit.boardCells - 1 - pin, hole));
+  const holesAround = (place: number, pin: number, rim = 0) => {
+    const last = kit.boardCells - 1 - rim;
+    const nearest = (hole: number) => Math.max(rim, rim - pin, Math.min(last, last - pin, hole));
     return [...new Set([nearest(Math.floor(place)), nearest(Math.ceil(place))])];
   };
-  const fitsOnBoard = ({ outputPin: { x, y } }: Line) => Math.max(Math.abs(x), Math.abs(y)) < kit.boardCells;
+  const fitsOnBoard = ({ outputPin: { x, y }, rim = 0 }: Line) => Math.max(Math.abs(x), Math.abs(y)) < kit.boardCells - 2 * rim;
   const buildable = new Map<string, boolean>();
   const kitHasPartsFor = (line: Line) => {
     const key = partsOf(line);
@@ -150,8 +153,8 @@ export const closestMechanismOnPath = <Line extends MechanismLine>(
       .sort((a, b) => a.spread - b.spread);
     for (const { line, spread } of bySize) {
       if (outOfReach(leastScore(0, 0, spread))) break;
-      for (const column of holesAround(extent.x / pitch - line.extent.x + half, Math.round(line.outputPin.x))) {
-        for (const row of holesAround(extent.y / pitch - line.extent.y + half, Math.round(line.outputPin.y))) {
+      for (const column of holesAround(extent.x / pitch - line.extent.x + half, Math.round(line.outputPin.x), line.rim)) {
+        for (const row of holesAround(extent.y / pitch - line.extent.y + half, Math.round(line.outputPin.y), line.rim)) {
           const anchor = { x: (column - half) * pitch, y: (row - half) * pitch };
           if (outOfReach(leastScore(anchor.x + line.extent.x * pitch - extent.x, anchor.y + line.extent.y * pitch - extent.y, spread))) continue;
           const fit = align(
