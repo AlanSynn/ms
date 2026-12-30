@@ -6,14 +6,18 @@ import { circlePath, hexRgb, makePdfDocument, num, PDF_POINTS_PER_MM, pdfText } 
 
 const INK = hexRgb(HINGE_COLORS.ring);
 const PATH = hexRgb(PATH_COLORS.core);
-const BLUEPRINT_SHEET_MM = 12 * 25.4;
-export const BLUEPRINT_PDF_PAGE = Object.freeze({ width: 12 * 72, height: 12 * 72 });
-
-export const BLUEPRINT_PRINT = Object.freeze({
-    widthMm: BLUEPRINT_SHEET_MM,
-    heightMm: BLUEPRINT_SHEET_MM,
-    scale: 1
-});
+const MM_PER_INCH = 25.4;
+/**
+ * The side of the square sheets in inches. A board with 15 holes 20 mm apart takes 12. The sheets are larger when the board is,
+ * or when a part reaches over its edge, so that everything is on them in its real size.
+ */
+export const blueprintSheetInches = ({ profile, mechanisms }: Pick<BuildPlanV1, 'profile' | 'mechanisms'>) => {
+    const furthestMm = mechanisms.flatMap(({ geometry }) => geometry.parts).reduce(
+        (furthest, { outlineMm }) => Math.max(furthest, ...outlineMm.flatMap(({ x, y }) => [Math.abs(x), Math.abs(y)])),
+        profile.boardCells * profile.gridPitchMm / 2
+    );
+    return Math.max(12, Math.ceil(2 * furthestMm / MM_PER_INCH));
+};
 
 export type BlueprintTile = {
     mechanismIndex: number;
@@ -28,8 +32,9 @@ export type BlueprintTile = {
     heightMm: number;
 };
 
-export const blueprintTilesForBuildPlan = (plan: BuildPlanV1): BlueprintTile[] =>
-    plan.mechanisms.map((mechanism, mechanismIndex) => ({
+export const blueprintTilesForBuildPlan = (plan: BuildPlanV1): BlueprintTile[] => {
+    const sideMm = blueprintSheetInches(plan) * MM_PER_INCH;
+    return plan.mechanisms.map((mechanism, mechanismIndex) => ({
         mechanismIndex,
         mechanismId: mechanism.sourceMechanismId,
         tileId: 'SHEET',
@@ -37,10 +42,11 @@ export const blueprintTilesForBuildPlan = (plan: BuildPlanV1): BlueprintTile[] =
         row: 0,
         columns: 1,
         rows: 1,
-        originMm: { x: -BLUEPRINT_PRINT.widthMm / 2, y: -BLUEPRINT_PRINT.heightMm / 2 },
-        widthMm: BLUEPRINT_PRINT.widthMm,
-        heightMm: BLUEPRINT_PRINT.heightMm
+        originMm: { x: -sideMm / 2, y: -sideMm / 2 },
+        widthMm: sideMm,
+        heightMm: sideMm
     }));
+};
 
 const linePath = (points: readonly Point[], toPdf: (point: Point) => Point, close = false) => {
     const mapped = points.map(toPdf);
@@ -61,12 +67,13 @@ const pageForTile = (plan: BuildPlanV1, mechanism: BuildPlanMechanismV1, tile: B
         y: bottom + (point.y - tile.originMm.y) * PDF_POINTS_PER_MM
     });
     const kit = plan.profile;
+    const sheet = blueprintSheetInches(plan);
     const boardSizeMm = kit.boardCells * kit.gridPitchMm;
     const boardHalf = boardSizeMm / 2;
     const paths = motionForMechanism(plan.motions, mechanism);
     const target = paths.map(path => `${path.label} / ${path.id}`).join(', ') || 'Unassigned motion';
     const commands: string[] = [
-        `%MS_BLUEPRINT_PAGE document=Blueprint sheet=12x12in scale=1 points_per_mm=${PDF_POINTS_PER_MM.toFixed(9)} mechanism=${mechanism.sourceMechanismId} build=${plan.sourceDigest} geometry=${mechanism.geometry.signature} project=${pdfText(plan.projectName)} target=${pdfText(target)}`,
+        `%MS_BLUEPRINT_PAGE document=Blueprint sheet=${sheet}x${sheet}in scale=1 points_per_mm=${PDF_POINTS_PER_MM.toFixed(9)} mechanism=${mechanism.sourceMechanismId} build=${plan.sourceDigest} geometry=${mechanism.geometry.signature} project=${pdfText(plan.projectName)} target=${pdfText(target)}`,
         'q',
         `${num(left)} ${num(bottom)} ${num(width)} ${num(height)} re W n`,
         '0.78 0.82 0.87 RG 0.35 w',
@@ -119,5 +126,7 @@ export const makeBlueprintPdfPageContentsFromBuildPlan = (plan: BuildPlanV1) => 
     return tiles.map(tile => pageForTile(plan, plan.mechanisms[tile.mechanismIndex], tile));
 };
 
-export const makeBlueprintPdfFromBuildPlan = (plan: BuildPlanV1) =>
-    makePdfDocument(makeBlueprintPdfPageContentsFromBuildPlan(plan), BLUEPRINT_PDF_PAGE);
+export const makeBlueprintPdfFromBuildPlan = (plan: BuildPlanV1) => {
+    const side = blueprintSheetInches(plan) * 72;
+    return makePdfDocument(makeBlueprintPdfPageContentsFromBuildPlan(plan), { width: side, height: side });
+};

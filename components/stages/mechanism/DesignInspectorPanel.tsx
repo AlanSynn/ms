@@ -74,7 +74,7 @@ export const DesignInspectorPanel = ({
     : undefined;
   const motionWarning =
     (selectedRange && motionFix(selectedRange)) ??
-    (selectedMechanism && gearOutputFix(selectedMechanism));
+    (selectedMechanism && gearOutputFix(selectedMechanism, project.settings.physicalKit));
   const bindingWarnings = getInspectorBindingWarnings(project);
   const selectedBindingReady = selectedMechanism
     ? resolvedMechanismOutputBindings(project, selectedMechanism).some((binding) => {

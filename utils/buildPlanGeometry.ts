@@ -2,6 +2,7 @@ import type { FabricationRecipe, MechanismConfig, PhysicalKitSettings, Point, Pr
 import { SCENE_PX_PER_MM, sceneToBoardRaw } from './coordinates';
 import { fabricationGearOutputHole, fabricationGearSpecForPitchRadius } from './fabricationContract';
 import { calculateLinkage, gearTrainCenters } from './kinematics';
+import { fabricationPitchMmForMechanism } from './mechanismReference';
 import { motionPathsInProjectOrder } from './motion';
 import { partsOnBoard } from './partsOnBoard';
 import { pathOwnerLabel } from './pathTargets';
@@ -48,9 +49,11 @@ export const buildMechanismGeometryV1 = (
 
     const { state, phase } = validStateFor(mechanism);
     const { type } = mechanism;
+    // The hole spacing that its gears are cut for.
+    const gearPitchMm = fabricationPitchMmForMechanism(mechanism);
     // The outputs of these are joints and gear holes with a name of their own, and each idler gear has its center.
     const named = type === '4bar' || type === 'gear';
-    const holds = (gearRadius: number) => type !== 'gear' || fabricationGearOutputHole(fabricationGearSpecForPitchRadius(gearRadius / SCENE_PX_PER_MM));
+    const holds = (gearRadius: number) => type !== 'gear' || fabricationGearOutputHole(fabricationGearSpecForPitchRadius(gearRadius / SCENE_PX_PER_MM, gearPitchMm));
     const sourcePoints: Array<{ key: string; label: string; role: BuildPlanMechanismGeometryV1['points'][number]['role']; point?: Point }> = [
         { key: 'A', label: 'A', role: 'fixed-pivot', point: state.p1 },
         { key: 'B', label: 'B', role: 'moving-pivot', point: holds(mechanism.crankLength) ? state.j1 : undefined },

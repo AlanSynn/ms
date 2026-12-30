@@ -12,7 +12,7 @@ import {
 import { gearTrainPitchRadii } from './kinematics';
 import type { KitDefinition } from './kitDefinition';
 import { kitStripForHoles } from './kitStrips';
-import { REFERENCE_DEFAULTS, referenceRecipeForType } from './mechanismReference';
+import { fabricationPitchMmForMechanism, REFERENCE_DEFAULTS, referenceRecipeForType } from './mechanismReference';
 
 export type FabricationStackLayer = {
     label: string;
@@ -68,8 +68,9 @@ export const fabricationStackForMechanism = (mechanism: FabricationStackMechanis
     const spacer = () => layer(FABRICATION_SPACER_SPEC.label, 'spacer');
     const recipe = referenceRecipeForType(mechanism.type);
     if (!recipe.exportReady) return [];
+    const pitchMm = fabricationPitchMmForMechanism(mechanism);
     const gearLabelForRadius = (role: 'Drive' | 'Output' | 'Idler', radius: number, index?: number) => {
-        const spec = fabricationGearSpecForPitchRadius(Math.abs(radius) / SCENE_PX_PER_MM);
+        const spec = fabricationGearSpecForPitchRadius(Math.abs(radius) / SCENE_PX_PER_MM, pitchMm);
         return `${role} ${spec.label}${role === 'Idler' && index ? ` ${index}` : ''}`;
     };
     const gearStackLayers = (fallbackDrive: number, fallbackOutput: number) => {
@@ -87,7 +88,7 @@ export const fabricationStackForMechanism = (mechanism: FabricationStackMechanis
         return linked(...gearStackLayers(REFERENCE_DEFAULTS.gearTrain.driveRadius, REFERENCE_DEFAULTS.gearTrain.outputRadius));
     }
     if (mechanism.type === 'gear_linkage') {
-        const linkageSpec = fabricationLinkageSpecForSceneLength(mechanism.couplerLength ?? REFERENCE_DEFAULTS.gearLinkage.outputLinkage);
+        const linkageSpec = fabricationLinkageSpecForSceneLength(mechanism.couplerLength ?? REFERENCE_DEFAULTS.gearLinkage.outputLinkage, pitchMm);
         return linked(
             ...gearStackLayers(REFERENCE_DEFAULTS.gearLinkage.driveRadius, REFERENCE_DEFAULTS.gearLinkage.outputRadius),
             spacer(),
@@ -97,9 +98,6 @@ export const fabricationStackForMechanism = (mechanism: FabricationStackMechanis
         );
     }
     if (mechanism.type === '4bar') {
-        const pitchMm = typeof mechanism.fabricationMetadata?.gridPitchMm === 'number' && mechanism.fabricationMetadata.gridPitchMm > 0
-            ? mechanism.fabricationMetadata.gridPitchMm
-            : REFERENCE_DEFAULTS.pitchMm;
         const inputSpec = fabricationLinkageSpecForSceneLength(mechanism.crankLength ?? REFERENCE_DEFAULTS.fourBar.input, pitchMm, 3);
         const couplerSpec = fabricationLinkageSpecForSceneLength(mechanism.couplerLength ?? REFERENCE_DEFAULTS.fourBar.coupler, pitchMm, 3);
         const outputSpec = fabricationLinkageSpecForSceneLength(mechanism.rockerLength ?? REFERENCE_DEFAULTS.fourBar.output, pitchMm, 3);

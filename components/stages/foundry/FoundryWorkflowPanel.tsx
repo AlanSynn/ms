@@ -13,6 +13,7 @@ import {
 } from "../../../utils/mechanismTemplates";
 import { createFoundryPlaybackFrame } from "../../../utils/foundryPlayback";
 import { createMechanismFitContext } from "../../../utils/mechanismPreview";
+import { mechanismForSpacing } from "../../../utils/mechanismReference";
 import { FIT_MOTION_FIRST, isBuildableFit, NOTHING_FITS } from "../../../utils/pathTargets";
 import { createDefaultMechanism } from "../../../utils/project";
 import { MechanismDrawing } from "../../ui/MechanismDrawing";
@@ -50,7 +51,7 @@ const FoundryGalleryPreview = memo(({
   }, []);
   const preview = useMemo(() => {
     const mechanism = {
-      ...(current ?? createDefaultMechanism(type, `foundry-card-${type}`)),
+      ...(current ?? mechanismForSpacing(createDefaultMechanism(type, `foundry-card-${type}`), kit.gridPitchMm)),
       id: `foundry-card-${type}`,
       color,
     };

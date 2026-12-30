@@ -3,7 +3,7 @@ import { Point, MechanismConfig, JointState, AppSettings } from '../types';
 import { SCENE_PX_PER_MM } from './coordinates';
 import { fabricationGearOutputHole, fabricationGearSpecForPitchRadius } from './fabricationContract';
 import { holdsPartOnCoupler } from './mechanismBindings';
-import { normalizeGearLinkageToReference } from './mechanismReference';
+import { fabricationPitchMmForMechanism, normalizeGearLinkageToReference } from './mechanismReference';
 
 const toRad = (deg: number) => (deg * Math.PI) / 180;
 
@@ -96,33 +96,34 @@ export const gearTrainRotationRatioAt = (radii: number[], index: number) => {
     return (index % 2 === 1 ? -1 : 1) * drive / current;
 };
 
-export const gearTrainMeshPhaseDegAt = (radii: number[], index: number) => {
+export const gearTrainMeshPhaseDegAt = (radii: number[], index: number, pitchMm?: number) => {
     if (index % 2 === 0) return 0;
     const sceneRadius = Math.max(1, Math.abs(radii[index] ?? radii.at(-1) ?? radii[0] ?? 1));
     const pitchRadiusMm = sceneRadius / SCENE_PX_PER_MM;
     // ponytail: preview phase follows the generated kit gear preset; move to a render helper if non-kit gears become real.
-    const teeth = Math.max(1, fabricationGearSpecForPitchRadius(pitchRadiusMm).teeth);
+    const teeth = Math.max(1, fabricationGearSpecForPitchRadius(pitchRadiusMm, pitchMm).teeth);
     return 270 / teeth;
 };
 
-export const gearTrainMeshPhaseRadAt = (radii: number[], index: number) =>
-    (gearTrainMeshPhaseDegAt(radii, index) * Math.PI) / 180;
+export const gearTrainMeshPhaseRadAt = (radii: number[], index: number, pitchMm?: number) =>
+    (gearTrainMeshPhaseDegAt(radii, index, pitchMm) * Math.PI) / 180;
 
 /** How far each gear of a train has turned, in radians. The two gears of a gear crank without idlers do not mesh. */
 export const gearTrainRotations = (config: MechanismConfig, driveAngleRad: number): number[] => {
     const radii = gearTrainPitchRadii(config);
+    const pitchMm = fabricationPitchMmForMechanism(config);
     const mesh = config.type !== 'gear_linkage' || radii.length > 2;
     return radii.map((_, index) => {
         if (index === 0) return driveAngleRad;
         const ratio = mesh ? gearTrainRotationRatioAt(radii, index) : config.speed2 ?? gearTrainRotationRatioAt(radii, index);
         const phase = index === radii.length - 1 ? config.phase ?? 0 : 0;
-        return driveAngleRad * ratio + (mesh ? gearTrainMeshPhaseRadAt(radii, index) : 0) + phase;
+        return driveAngleRad * ratio + (mesh ? gearTrainMeshPhaseRadAt(radii, index, pitchMm) : 0) + phase;
     });
 };
 
 /** An output on a gear: a real hole of it, and for a gear without holes its rim. */
-const gearOutput = (pitchRadius: number, wantedDistance?: number) => {
-    const hole = fabricationGearOutputHole(fabricationGearSpecForPitchRadius(pitchRadius / SCENE_PX_PER_MM), (wantedDistance ?? 0) / SCENE_PX_PER_MM);
+const gearOutput = (pitchRadius: number, pitchMm: number, wantedDistance?: number) => {
+    const hole = fabricationGearOutputHole(fabricationGearSpecForPitchRadius(pitchRadius / SCENE_PX_PER_MM, pitchMm), (wantedDistance ?? 0) / SCENE_PX_PER_MM);
     return hole
         ? { radius: Math.hypot(hole.x, hole.y) * SCENE_PX_PER_MM, angle: Math.atan2(hole.y, hole.x) }
         : { radius: pitchRadius, angle: 0 };
@@ -328,17 +329,18 @@ export const linkageSolver = (config: MechanismConfig): ((crankAngleRad: number)
         // --- SIMPLE GEAR OUTPUT ---
         case 'gear': {
             const radii = gearTrainPitchRadii(config);
+            const pitchMm = fabricationPitchMmForMechanism(config);
             const centers = gearTrainCenters(config);
             const p2 = centers.at(-1) ?? p1;
             const aux = centers.length > 2 ? centers[1] : undefined;
-            const drive = gearOutput(radii[0]);
-            const output = gearOutput(radii.at(-1) ?? radii[0], config.couplerPointDist);
+            const drive = gearOutput(radii[0], pitchMm);
+            const output = gearOutput(radii.at(-1) ?? radii[0], pitchMm, config.couplerPointDist);
             const on = (center: Point, { radius, angle }: typeof output, turned: number): Point => ({
                 x: center.x + radius * Math.cos(turned + angle),
                 y: center.y + radius * Math.sin(turned + angle)
             });
             const lastRatio = gearTrainOutputRatio(radii);
-            const lastPhase = gearTrainMeshPhaseRadAt(radii, radii.length - 1) + (config.phase ?? 0);
+            const lastPhase = gearTrainMeshPhaseRadAt(radii, radii.length - 1, pitchMm) + (config.phase ?? 0);
             return crankAngleRad => {
                 const angle1 = crankAngle(crankAngleRad);
                 const j2 = on(p2, output, angle1 * lastRatio + lastPhase);
@@ -363,7 +365,7 @@ export const linkageSolver = (config: MechanismConfig): ((crankAngleRad: number)
                     ? (referencePair.gearRatio ?? 1)
                     : gearTrainOutputRatio(radii);
             const ratio = hasInsertedIdlers ? gearTrainOutputRatio(radii) : directOutputRatio;
-            const meshPhase = hasInsertedIdlers ? gearTrainMeshPhaseRadAt(radii, radii.length - 1) : 0;
+            const meshPhase = hasInsertedIdlers ? gearTrainMeshPhaseRadAt(radii, radii.length - 1, fabricationPitchMmForMechanism(config)) : 0;
             const phase = config.phase ?? 0;
             const handleRadius = Math.max(1, Math.abs(referencePair.couplerPointDist));
             const linkLength = Math.max(1, Math.abs(referencePair.couplerLength));
