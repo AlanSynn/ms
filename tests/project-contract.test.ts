@@ -22,7 +22,7 @@ import { fabricationGearProfileForPitchRadius as profileFabricationGearProfileFo
 import { createFabricationRecipe as directCreateFabricationRecipe } from '../utils/fabricationRecipes';
 import { closePhysicalValue as readinessClosePhysicalValue, closeToFabricationLinkage as readinessCloseToFabricationLinkage, feasibilityLabelForStatus, feasibilityStatusForRange, physicalTolerance as readinessPhysicalTolerance, sampleFeasibleRange as readinessSampleFeasibleRange } from '../utils/fabricationReadiness';
 import { fabricationLinkageSpecForSceneLength as stackModelFabricationLinkageSpecForSceneLength } from '../utils/fabricationStackModel';
-import { circlePath as simplePdfCirclePath, hexRgb as simplePdfHexRgb, makePdfDocument as simplePdfDocument, makeSimplePdf as simplePdfMakeSimplePdf, num as simplePdfNum, pdfText as simplePdfEscapeText } from '../utils/simplePdf';
+import { circlePath as simplePdfCirclePath, hexRgb as simplePdfHexRgb, makePdfDocument as simplePdfDocument, num as simplePdfNum, pdfText as simplePdfEscapeText } from '../utils/simplePdf';
 import { generateDXF, generateSVG } from '../utils/exporter';
 import { createProjectFromPackageData, parseCharConfig } from '../utils/packageLoader';
 import { animationDeltaRadians, calculateLinkage, camFollowerRise, camProfileScale, gearPairOutputRatio, gearTrainMeshPhaseDegAt, gearTrainMeshPhaseRadAt, gearTrainOutputRatio, gearTrainCenters, gearTrainPitchCenterDistance, gearTrainPitchRadii, gearTrainResolvedCenterDistance, gearTrainRotationRatioAt, generateCurvePoints, generateMechanismPointTraces, mechanismTracePointForState, planetaryCarrierOutputRatio, planetaryPlanetSpinRatio, planetaryRingPitchRadius, sampledCamProfileScale } from '../utils/kinematics';
@@ -4290,8 +4290,6 @@ assert.equal(lowerArmPrintLayout?.outlineMm.length, 14, 'character print layout 
 assert.equal(lowerArmPrintLayout?.holeMm.length, 2, 'character print layout preserves the right lower arm joint holes');
 assert(simplePdfDocument('BT ET').startsWith('%PDF-1.4'), 'simplePdf creates a PDF document');
 assert(simplePdfDocument(['BT (A) Tj ET', 'BT (B) Tj ET']).includes('/Count 2'), 'simplePdf supports bounded two-page character sheets');
-const simplePdfSinglePage = simplePdfMakeSimplePdf('Title', ['Line']);
-assert(simplePdfSinglePage.startsWith('%PDF-1.4') && simplePdfSinglePage.includes('(Title)') && simplePdfSinglePage.includes('(Line)'), 'simplePdf single-page helper preserves visible text lines');
 assert.equal(simplePdfEscapeText('A · B (C) \\ D'), 'A / B \\(C\\) \\\\ D', 'simplePdf text escapes PDF syntax and middle dots');
 assert.equal(simplePdfNum(Number.NaN), '0', 'simplePdf number helper clamps non-finite values');
 assert(simplePdfCirclePath(1, 2, 3).endsWith(' c h'), 'simplePdf circle helper emits a closed Bezier path');
