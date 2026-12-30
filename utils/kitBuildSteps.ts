@@ -291,7 +291,7 @@ export const kitBuildSteps = (
         ...characterSteps(build.characterPins, held, canStand),
         {
             label: 'Test motion',
-            instruction: `Turn ${mechanism.drive} slowly.${hasPath && targets[0] ? ` ${targets[0].name} should follow the path line on the layout sheet.` : ''}`,
+            instruction: `Turn ${mechanism.drive} slowly.${!hasPath || !targets.length ? '' : ` ${listWords(targets.map(({ name }) => name))} should ${targets.length > 1 ? 'each follow its' : 'follow the'} path line on the layout sheet.`}`,
             partNames: [],
             groundHoles: []
         }
