@@ -161,13 +161,13 @@ assert.deepEqual([0, 180, 360, 450, 720].map((degrees) => sliderTurn((degrees * 
 
 const externalClock = source("runtime/playback/externalPlaybackClock.ts");
 const foundryPreview = source("components/stages/foundry/ThreeFoundryPreview.tsx");
-const playerDock = source("components/shell/WorkspacePlayerDock.tsx");
+const playerDock = source("components/shell/Player.tsx");
 
 assert(playbackHook.includes("playbackClock.start") && !playbackHook.includes("requestAnimationFrame("), "the workspace hook delegates scheduling to the external clock");
 assert(!playbackHook.includes("setAngle("), "the workspace frame driver does not enqueue React phase state");
 assert(puppetPreview.includes("subscribeCadencedPlaybackSampler") && puppetPreview.includes("partMeshesRef.current"), "the 3D puppet preview updates retained transforms from the cadenced external clock");
 assert(foundryPreview.includes("subscribeCadencedPlaybackSampler") && foundryPreview.includes("renderDynamicRef"), "the shared Foundry renderer consumes cadenced playback outside React");
-assert(playerDock.includes("time - lastControlUpdate < 100"), "the playback control readout is throttled to at most 10 Hz");
+assert(playerDock.includes("time - shownAt < 100"), "the playback control readout is throttled to at most 10 Hz");
 assert(
   pathCanvasPane.includes("playback={{") &&
     !pathCanvasPane.includes("playback={isPlaying ?") &&

@@ -39,8 +39,7 @@ export const canvasView: { current?: { fit: () => void; zoomBy: (factor: number)
 
 export type LookFrom = { label: string; on: boolean; look: () => void };
 
-/** What every canvas offers for looking at the work: flat or turning, all of it, closer, and what is drawn. */
-export const ViewControls = ({ mode, onMode, onFit, zoomBy, layers, looks = [], onFullScene }: {
+type ViewControlsProps = {
   mode: '2d' | '3d';
   onMode: (mode: '2d' | '3d') => void;
   onFit: () => void;
@@ -49,7 +48,9 @@ export const ViewControls = ({ mode, onMode, onFit, zoomBy, layers, looks = [], 
   /** The sides from which a turning view can be seen. */
   looks?: readonly LookFrom[];
   onFullScene?: () => void;
-}) => {
+};
+
+export const ViewButtons = ({ mode, onMode, onFit, zoomBy, layers, looks = [], onFullScene }: ViewControlsProps) => {
   const [shown, setShown] = useShownLayers();
   const listRef = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
@@ -66,7 +67,7 @@ export const ViewControls = ({ mode, onMode, onFit, zoomBy, layers, looks = [], 
     document.addEventListener('pointerdown', close, true);
     return () => document.removeEventListener('pointerdown', close, true);
   }, []);
-  return <InCanvasBar place="view">
+  return <>
     <div className="view-switch" role="group" aria-label="2D or 3D">
       {(['2d', '3d'] as const).map(each => <button key={each} type="button" data-testid={`view-${each}`}
         aria-pressed={mode === each} onClick={() => onMode(each)}>{each.toUpperCase()}</button>)}
@@ -94,5 +95,8 @@ export const ViewControls = ({ mode, onMode, onFit, zoomBy, layers, looks = [], 
         {onFullScene && <button type="button" onClick={onFullScene}>Full scene</button>}
       </div>
     </details>}
-  </InCanvasBar>;
+  </>;
 };
+
+/** What every canvas offers for looking at the work: flat or turning, all of it, closer, and what is drawn. */
+export const ViewControls = (props: ViewControlsProps) => <InCanvasBar place="view"><ViewButtons {...props} /></InCanvasBar>;

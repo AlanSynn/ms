@@ -144,24 +144,14 @@ assert(
 );
 for (const [name, text] of [
   ["Foundry", foundryStage],
-  ["Design", `${design}\n${workingCamera}`],
+  ["Design", design],
   ["Assembly", assembly],
 ] as const) {
-  assert(text.includes("transientCamera") || text.includes("transientFoundryCamera"), `${name} uses the shared transient camera seam`);
-  assert(text.includes("finish()"), `${name} commits its final camera on release`);
+  assert(text.includes("useWorkingPreviewCamera("), `${name} uses the shared transient camera seam`);
 }
-const foundryOrbitRelease = foundryStage.slice(
-  foundryStage.indexOf("const finishFoundryOrbit ="),
-  foundryStage.indexOf("const handleFoundryWheel ="),
-);
 assert(
-  foundryOrbitRelease.indexOf("transientFoundryCamera.finish()") <
-    foundryOrbitRelease.indexOf("startTransition(() => {") &&
-    foundryOrbitRelease.includes("setIsOrbitingFoundry(false)") &&
-    foundryOrbitRelease.includes("setIsZoomingFoundry(false)") &&
-    foundryOrbitRelease.includes("setIsPanningFoundry(false)") &&
-    foundryOrbitRelease.includes("setFoundryCamera(finalCamera)"),
-  "Foundry camera release presents the exact retained-scene camera before deferring nonvisual React state commits",
+  workingCamera.includes("transientCamera.begin(") && workingCamera.includes("transientCamera.finish()"),
+  "the shared view commits its final camera on release",
 );
 assert(
   foundry.includes("previousCamera === camera") && foundry.includes("cameraStateRef.current = view"),
