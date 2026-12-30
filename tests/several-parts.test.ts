@@ -68,6 +68,12 @@ for (const target of targets) {
     const next = upsert(waving, more.mechanism, more.path);
     assert.deepEqual(errorsOf(next).filter(error => !errorsOf(waving).includes(error)), [], nameOf(waving, target));
 }
+
+// A fit finds a place for the first part only. Where another one comes out of reach, the build waits.
+const beyond = addPart(waving, fourBar, targets[0])!;
+const away = upsert(upsert(waving, beyond.mechanism, beyond.path), { ...beyond.mechanism, anchorX: (fourBar.anchorX ?? 0) + 240 });
+assert(errorsOf(away).some(error => /Fix: (choose another hole for|move the mechanism, or take) /.test(error)));
+
 const object = applyProjectAction(waving, { type: 'upsert_scene_object', object: createDefaultSceneObject('star', 'cup') });
 const cup = addPart(object, object.mechanisms[0], { sceneObjectId: 'cup' })!;
 const withCup = upsert(object, cup.mechanism, cup.path);

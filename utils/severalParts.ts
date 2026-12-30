@@ -50,10 +50,6 @@ export const holeHoldsPart = (mechanism: MechanismConfig, binding: MechanismOutp
     return new Set(cranks).size === cranks.length && (parts.find(({ id }) => id === `pin-${spot}`)?.layers ?? 0) <= kit.buildKit.joint.partsPerPin;
 };
 
-/** What to do when it cannot. */
-export const OTHER_HOLE = 'Fix: choose another hole for';
-export const otherHoleFix = (name: string) => `${OTHER_HOLE} ${name}.`;
-
 export type PartTarget = { partId: string } | { sceneObjectId: string };
 export const targetName = (project: ProjectState, { targetPartId, targetSceneObjectId }: Pick<MechanismOutputBinding, 'targetPartId' | 'targetSceneObjectId'>) =>
     (targetSceneObjectId ? project.sceneObjects[targetSceneObjectId]?.name : targetPartId ? project.parts[targetPartId]?.name : undefined) ?? 'the part';
@@ -152,15 +148,35 @@ export const addPart = (project: ProjectState, mechanism: MechanismConfig, targe
 
 /** The places that a further part of a mechanism could take instead, in the order of the mechanism's parts, and the one it has. */
 export const otherPlaces = (project: ProjectState, mechanism: MechanismConfig, binding: MechanismOutputBinding): string[] => {
-    const { targetPartId, targetSceneObjectId } = binding;
-    const target: PartTarget | undefined = targetSceneObjectId && project.sceneObjects[targetSceneObjectId] ? { sceneObjectId: targetSceneObjectId }
-        : targetPartId && project.parts[targetPartId] ? { partId: targetPartId } : undefined;
+    const target = targetOf(project, binding);
     if (!target) return [];
     const reached = placesFor(project, mechanism, target, project.paths[binding.pathId]);
     const others = mechanismOutputBindings(mechanism).filter(({ id }) => id !== binding.id);
     const taken = others.map(({ portId }) => mechanismSpot(mechanism, portId));
     return mechanismSpots(mechanism).filter(portId => portId === binding.portId || (reached.includes(portId) && !taken.includes(mechanismSpot(mechanism, portId))
         && holeHoldsPart({ ...mechanism, outputs: [...others, { ...binding, portId, outputTraceId: portId }] }, { ...binding, portId }, project.settings.physicalKit)));
+};
+
+const targetOf = (project: ProjectState, { targetPartId, targetSceneObjectId }: MechanismOutputBinding): PartTarget | undefined =>
+    targetSceneObjectId && project.sceneObjects[targetSceneObjectId] ? { sceneObjectId: targetSceneObjectId }
+        : targetPartId && project.parts[targetPartId] && project.skeleton ? { partId: targetPartId } : undefined;
+
+export const OTHER_HOLE = 'Fix: choose another hole for';
+/**
+ * What to do about a part after the first one that its hole cannot hold, or whose joints do not reach it all the way round. A fit
+ * finds a place for the first part only, so another part can come out of reach.
+ */
+export const holeFix = (project: ProjectState, mechanism: MechanismConfig, binding: MechanismOutputBinding): string | undefined => {
+    // Mechanisms that only older files have cannot be changed here.
+    if (!mechanismSpots(mechanism).length) return undefined;
+    const first = mechanismOutputBindings(mechanism).find(({ enabled }) => enabled);
+    const target = targetOf(project, binding);
+    const holds = holeHoldsPart(mechanism, binding, project.settings.physicalKit);
+    if (holds && (first?.id === binding.id || !target)) return undefined;
+    const line = holds && target ? linesOf(mechanism, [binding.portId]).get(binding.portId) : undefined;
+    if (line && line.every(reachOf(project, target!, project.paths[binding.pathId]).reaches)) return undefined;
+    const name = targetName(project, binding);
+    return otherPlaces(project, mechanism, binding).some(portId => portId !== binding.portId) ? `${OTHER_HOLE} ${name}.` : `Fix: move the mechanism, or take ${name} off it.`;
 };
 
 /** What a mechanism could move besides what it moves already: parts that nothing else moves and whose joints reach one of its holes. */

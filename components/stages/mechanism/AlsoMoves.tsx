@@ -4,7 +4,7 @@ import type { MechanismConfig, MechanismOutputBinding, ProjectAction, ProjectSta
 import { mechanismWithOutputBindings, resolvedMechanismOutputBindings } from "../../../utils/mechanismBindings";
 import { isMechanismHole } from "../../../utils/mechanismPlaces";
 import { offPathNote } from "../../../utils/pathAlignment";
-import { addPart, holeHoldsPart, lineAsPath, otherHoleFix, otherPlaces, partsToAdd, placeLabel, targetName, type PartTarget } from "../../../utils/severalParts";
+import { addPart, holeFix, lineAsPath, otherPlaces, partsToAdd, placeLabel, targetName, type PartTarget } from "../../../utils/severalParts";
 import { ENABLED_AUTHORABLE_MECHANISM_TYPES } from "../../../utils/mechanismTemplates";
 
 type AlsoMovesProps = {
@@ -24,7 +24,7 @@ const FurtherPart = ({ project, mechanism, binding, change, remove }: Omit<AlsoM
   const kit = project.settings.physicalKit;
   const name = targetName(project, binding);
   const places = useMemo(() => otherPlaces(project, mechanism, binding), [project, mechanism, binding]);
-  const isHeld = holeHoldsPart(mechanism, binding, kit);
+  const fix = useMemo(() => holeFix(project, mechanism, binding), [project, mechanism, binding]);
   const path = project.paths[binding.pathId];
   const note = useMemo(
     () => path?.source === "generated" ? undefined : offPathNote(lineAsPath(mechanism, binding.portId), path, kit),
@@ -38,11 +38,11 @@ const FurtherPart = ({ project, mechanism, binding, change, remove }: Omit<AlsoM
           <select
             aria-label={`${name} hole`}
             className="field mt-1"
-            value={isHeld ? binding.portId : ""}
+            value={fix ? "" : binding.portId}
             onChange={(event) => change(event.target.value)}
           >
-            {!isHeld && <option value="" disabled>Choose a hole</option>}
-            {places.filter((portId) => isHeld || portId !== binding.portId).map((portId) => (
+            {fix && <option value="" disabled>Choose a hole</option>}
+            {places.filter((portId) => !fix || portId !== binding.portId).map((portId) => (
               <option key={portId} value={portId}>{placeLabel(mechanism, portId, kit)}</option>
             ))}
           </select>
@@ -53,8 +53,8 @@ const FurtherPart = ({ project, mechanism, binding, change, remove }: Omit<AlsoM
           </button>
         )}
       </div>
-      {!isHeld && <div className="warning">{otherHoleFix(name)}</div>}
-      {isHeld && note && <div className="free-draw-status">{note}</div>}
+      {fix && <div className="warning">{fix}</div>}
+      {!fix && note && <div className="free-draw-status">{note}</div>}
     </div>
   );
 };

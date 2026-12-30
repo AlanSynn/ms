@@ -20,7 +20,7 @@ import {
 } from './mechanismBindings';
 
 import { isMechanismHole, mechanismSpot } from './mechanismPlaces';
-import { holeHoldsPart, otherHoleFix, targetName } from './severalParts';
+import { holeFix } from './severalParts';
 import {
     descendantJoints, describeMotionChain, motionAnchorJointIds, motionChainRootJointIds,
     motionMovingJointIds, preferredMotionJointId,
@@ -611,7 +611,8 @@ export const mechanismBindingWarnings = (project: ProjectState, mechanisms: Mech
         resolvedMechanismOutputBindings(project, m).filter(binding => binding.enabled !== false).forEach(binding => {
         const boundMechanism = mechanismWithOutputBindings(m, [binding]);
         const pathFit = binding.fit ?? boundMechanism.fabricationMetadata?.pathFit;
-        if (!holeHoldsPart(m, binding, project.settings.physicalKit)) add(m.id, otherHoleFix(targetName(project, binding)));
+        const fix = holeFix(project, m, binding);
+        if (fix) add(m.id, fix);
         else if (!mechanismOutputPortForBinding(m, binding)) add(m.id, `Output ${binding.portId} is unavailable.`);
         const pathOwner = drivenPaths.get(binding.pathId);
         if (pathOwner) {
