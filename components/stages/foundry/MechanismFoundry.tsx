@@ -255,7 +255,8 @@ export const MechanismFoundry = ({
     setPathFitBusy(false);
   }, [pathFitClient, project]);
   const [foundryExplode, setFoundryExplode] = useState(0);
-  const view = useWorkingPreviewCamera(`foundry:${project.metadata.id}`, "mechanism");
+  const view = useWorkingPreviewCamera(`foundry:${project.metadata.id}`, "mechanism",
+    () => isPickingAnchor || foundryParamDragRef.current !== null);
   const foundryCamera = view.camera;
   const [foundryRigOpacity, setFoundryRigOpacity] = useState(85);
   const [foundryProjectionSize, setFoundryProjectionSize] =

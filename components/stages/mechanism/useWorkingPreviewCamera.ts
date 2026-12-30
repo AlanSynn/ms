@@ -15,9 +15,10 @@ type Gesture = 'orbit' | 'zoom' | 'pan';
 
 /**
  * The view of a mechanism in 3D, for every step that shows one: Project and Design share theirs, Foundry and Assembly have
- * their own. The first time a view opens it frames the work, and later it is as somebody left it.
+ * their own. The first time a view opens it frames the work, and later it is as somebody left it. While something else has
+ * the pointer (`busy`), such as a handle that another finger drags, the view stays where it is.
  */
-export const useWorkingPreviewCamera = (viewKey: string, scope: 'content' | 'mechanism' = 'content') => {
+export const useWorkingPreviewCamera = (viewKey: string, scope: 'content' | 'mechanism' = 'content', busy?: () => boolean) => {
   const [kept, setCamera] = useKept<FoundryCamera | undefined>(viewKey, undefined);
   const camera = kept ?? (scope === 'content' ? WORK : CORNER);
   const [fitRequest, setFitRequest] = useState<WorkingPreviewFit | undefined>(() => kept ? undefined : { id: 0, scope });
@@ -59,7 +60,7 @@ export const useWorkingPreviewCamera = (viewKey: string, scope: 'content' | 'mec
   };
 
   const onPointerDown: PointerEventHandler<HTMLDivElement> = event => {
-    if (event.button !== 0 && event.button !== 1 && event.button !== 2) return;
+    if ((event.button !== 0 && event.button !== 1 && event.button !== 2) || busy?.()) return;
     const active = startRef.current;
     if (active && active.pointerId !== event.pointerId && event.currentTarget.hasPointerCapture(active.pointerId)) {
       event.preventDefault();

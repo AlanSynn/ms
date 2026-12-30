@@ -228,9 +228,9 @@ test('Two fingers bring the mechanism closer in Foundry, Design and Assembly', a
     const view = page.locator(`[data-stage="${step}"]`).getByTestId('foundry-camera-rig').first();
     await expect(view).toHaveAttribute('data-three-renderer', 'webgl');
     const before = Number(await view.getAttribute('data-camera-zoom'));
-    const middle = await center(picture);
-    // One finger rests first, so the second makes a pinch out of what would have been a turn.
-    const hand = (spread: number) => [{ x: middle.x - spread, y: middle.y + 70, id: 1 }, { x: middle.x + spread, y: middle.y + 70, id: 2 }];
+    const box = (await picture.boundingBox())!;
+    // One finger rests first beside the mechanism, so the second makes a pinch out of what would have been a turn.
+    const hand = (spread: number) => [{ x: box.x + 60 - spread, y: box.y + box.height - 30, id: 1 }, { x: box.x + 60 + spread, y: box.y + box.height - 30, id: 2 }];
     await touch(client, 'touchStart', hand(30).slice(0, 1));
     await touch(client, 'touchStart', hand(30));
     for (const spread of [36, 42, 48]) {
