@@ -189,7 +189,7 @@ export const buildCharacterBuildSectionV1 = (project: ProjectState): CharacterBu
         }] : []),
         ...(stand && !hasMechanism ? [
             { label: 'Fixed pins', phase: 'fixed-pins' as const, action: 'pin-to-board', ...stand },
-            { label: 'Test character', phase: 'test-character' as const, action: 'test-motion', ...withPins([...fixedPins, ...freePivots]), instruction: 'Scrub once.', check: 'Fixed pins stay put.' }
+            { label: 'Test character', phase: 'test-character' as const, action: 'test-motion', ...withPins([...fixedPins, ...freePivots]), instruction: 'Move each joint by hand. It should turn freely.', check: 'Fixed pins stay put.' }
         ] : [])
     ];
     const steps = stepSpecs.map(({ coords = [], stack = [], ...spec }, at): BuildPlanStepV1 => {

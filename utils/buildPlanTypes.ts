@@ -26,11 +26,10 @@ export type BuildPlanStepPhaseV1 =
     | 'test-character'
     | 'prepare-parts'
     | 'assemble-module'
-    | 'mount-to-board'
     | 'connect-character'
     | 'test-motion'
     | 'export';
-export type BuildPlanMotionV1 = 'none' | 'explode_z' | 'mount_travel_xy' | 'connect_travel_xy' | 'scrub_time';
+export type BuildPlanMotionV1 = 'none' | 'explode_z' | 'connect_travel_xy' | 'scrub_time';
 
 export type BuildPlanPartV1 = {
     ref: string;

@@ -4016,7 +4016,7 @@ const assemblyGuideLiveModel = buildAssemblyGuideModel({ project: sample, select
 assert.equal(assemblyGuideLiveModel.selectedRecipe?.mechanismId, sample.mechanisms[0].id, 'Assembly guide model prefers live project mechanisms before package recipes');
 assert.equal(assemblyGuideLiveModel.activeAssemblyMode, 'mechanism', 'Assembly guide model defaults to mechanism mode when a live recipe exists');
 assert(assemblyGuideLiveModel.activeStepCount > 0 && assemblyGuideLiveModel.resetKey.includes(sample.mechanisms[0].id), 'Assembly guide model exposes active steps and a recipe-keyed reset key');
-assert.deepEqual([...new Set(assemblyGuideLiveModel.playbackSteps.map(({ motion }) => motion))], ['none', 'explode_z', 'mount_travel_xy', 'connect_travel_xy', 'scrub_time'], 'each build phase moves in its own way');
+assert.deepEqual([...new Set(assemblyGuideLiveModel.playbackSteps.map(({ motion }) => motion))], ['none', 'explode_z', 'connect_travel_xy', 'scrub_time'], 'each build phase moves in its own way');
 const secondAssemblyMechanism = mechanismWithGeneratedPath({ ...createDefaultMechanism('4bar', 'selected-assembly-mech'), anchorX: 80, anchorY: 40 });
 const selectedAssemblyProject = { ...sample, mechanisms: [...sample.mechanisms, secondAssemblyMechanism], selectedMechanismId: secondAssemblyMechanism.id };
 const selectedAssemblyModel = buildAssemblyGuideModel({ project: selectedAssemblyProject, selectedRecipeId: null, assemblyMode: 'mechanism', lane: 'kit', stepIndex: 0 });
@@ -4317,7 +4317,7 @@ assert(pkg.metadataJson.includes('assemblySteps'), 'fabrication metadata include
 assert.equal(fabricationBoardCoordinateCallout('H8'), 'H8 · row 8, column 8', 'board coordinates include row and column callouts for assembly');
 assert(pkg.svg.includes('>A<') && pkg.svg.includes('>15<'), 'blueprint SVG labels pegboard columns A-O and rows 1-15');
 assert(pkg.svg.includes('row') && pkg.svg.includes('column'), 'blueprint SVG recipe anchors include row/column callouts');
-for (const text of ['x 3-hole link', 'x 10 mm spacer', 'row', 'column', 'Attach Right lower arm']) assert(pdfWords(pkg.assemblyGuidePdf).includes(text), `the assembly guide says ${text}`);
+for (const text of ['x 3-hole link', 'x 10 mm spacer', 'Attach Right lower arm']) assert(pdfWords(pkg.assemblyGuidePdf).includes(text), `the assembly guide says ${text}`);
 assert(!pdfWords(pkg.assemblyGuidePdf).includes('fabrication-fit-path'), 'the assembly guide names a part and not the id of its path');
 const assertFiniteDeep = (value: unknown, label: string): void => {
   if (typeof value === 'number') {

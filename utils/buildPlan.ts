@@ -1,4 +1,4 @@
-import type { FabricationRecipe, MechanismConfig, ProjectState } from '../types';
+import type { FabricationRecipe, MechanismConfig, PhysicalKitSettings, ProjectState } from '../types';
 import { createFabricationRecipe, mechanismTypeLabel } from './fabricationRecipes';
 import { buildCharacterBuildSectionV1, characterPartsWithPinTabs } from './buildPlanCharacter';
 import { mechanismsInUse } from './characterOnMechanism';
@@ -57,6 +57,13 @@ const fnv1a32 = (value: string) => {
         hash = Math.imul(hash, 0x01000193);
     }
     return (hash >>> 0).toString(16).padStart(8, '0');
+};
+
+/** What somebody turns to move a mechanism: the part on its first axle. */
+const drivePart = (mechanism: MechanismConfig | undefined, physicalKit: PhysicalKitSettings) => {
+    const parts = mechanism ? mechanismParts(mechanism, physicalKit) : [];
+    const [drive] = parts.find(({ kind, zMm }) => kind === 'pin' && zMm === 0)?.holds ?? [];
+    return `the ${parts.find(({ id }) => id === drive)?.label.toLowerCase() ?? 'mechanism'}`;
 };
 
 const buildSourceProjection = (
@@ -196,7 +203,7 @@ export const createBuildPlanV1 = (
         const mechanismRef = stableMechanismRef(recipe.mechanismId);
         const parts = mechanismPartLines(recipe, mechanismRef);
         const isLast = candidate.mechanism !== undefined && candidate.mechanism === activeMechanisms.at(-1);
-        const steps = buildMechanismBuildStepsV1(recipe, lane, mechanismRef, parts, isLast ? characterBuild.stand : undefined)
+        const steps = buildMechanismBuildStepsV1(recipe, lane, mechanismRef, parts, drivePart(candidate.mechanism, project.settings.physicalKit), isLast ? characterBuild.stand : undefined)
             .map(step => ({ ...step, order: nextOrder++ }));
         const partRefs = parts.map(part => part.ref);
         const stepIds = steps.map(step => step.id);

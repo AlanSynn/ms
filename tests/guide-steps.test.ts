@@ -224,6 +224,9 @@ for (const [name, project] of projects) {
             ofGears += 1;
         }
 
+        // Nobody is asked for what is done already.
+        if (!plan.kitBuild) assert(/^(?:Turn|Move) /.test(instruction) || scene.shapes.some(({ id, isActive }) => isActive && comesWith.get(id) === step), `${says}: it adds something, or something moves`);
+
         // "with a spacer", "with 6 spacers on each fastener", "with 3 bushes behind it on each". One side view stands for equal pins.
         const [, count, , each] = /with (a|\d+) (spacers?|bush(?:es)?)( .*on each)?/.exec(instruction) ?? [];
         const spacers = count ? Number(count) || 1 : 0;

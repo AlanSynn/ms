@@ -314,7 +314,6 @@ export const growingBuild = (plan: BuildPlanV1) => {
     return {
         refOf,
         outputsOf,
-        partRefs: (mechanism: BuildPlanMechanismV1) => partsIn(mechanism).map(({ id }) => partRef(mechanism, id)),
         /** Those of these parts that are on a joint. */
         onlyOn: (mechanism: BuildPlanMechanismV1 | undefined, joint: string, ids: readonly string[]) =>
             partsIn(mechanism).filter(({ id, on }) => ids.includes(id) && on.some(own => own === joint)).map(({ id }) => id),
@@ -381,11 +380,11 @@ export const growingBuild = (plan: BuildPlanV1) => {
         },
 
         /** A step that adds nothing. It is about what has a hole for these joints, or else about everything that is there. */
-        look: ({ mechanism, joints = [], holes = [], turned }: Pick<GuideChange, 'mechanism' | 'joints' | 'holes' | 'turned'> = {}): GuideScene => {
+        look: ({ mechanism, joints = [], turned }: Pick<GuideChange, 'mechanism' | 'joints' | 'turned'> = {}): GuideScene => {
             const pins = partsIn(mechanism).filter(({ kind, on }) => kind === 'pin' && joints.includes(on[0]));
             const shown = new Set(pins.length ? pins.flatMap(({ holds = [] }) => holds.map(id => partRef(mechanism, id))) : there);
             return scene({
-                ground, shapes: pins.length ? drawnBehindCharacter(shown) : drawn(there, shown), rings: [...ringsAt(holes), ...pins.map(pin => ({ at: placeOf(pin) }))],
+                ground, shapes: pins.length ? drawnBehindCharacter(shown) : drawn(there, shown), rings: pins.map(pin => ({ at: placeOf(pin) })),
                 measures: measuresOf(partsIn(mechanism), pins), turned: mechanism && turned && turnedOf(mechanism, turned)
             });
         },

@@ -56,10 +56,7 @@ const ownSections = (plan: BuildPlanV1): GuideSection[] => {
         case 'free-pivots':
             return { scenes: [build.join()] };
         case 'test-character':
-        case 'mount-to-board':
-            return { scenes: [build.look({ holes })] };
-        case 'connect-character':
-            return { scenes: [step.pinIds.length ? pinned() : build.look()] };
+            return { scenes: [build.look()] };
         case 'test-motion':
             return { scenes: [build.turn(mechanism)] };
         case 'assemble-module': {
