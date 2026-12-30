@@ -347,8 +347,9 @@ testWithoutCards('"From me to us" goes as its pages say, with files', async ({ p
   // Class 1: two letters on one computer. The second one draws twice.
   const again = await openAt(page, steps, 'mine', 'Waving arm');
   await stage('Blueprint');
-  const parts = await pane.getByTestId('blueprint-parts').getByRole('listitem').allInnerTexts();
-  expect(teacherCard, 'the kit for a group is what Blueprint lists').toContain(`as it opens: ${parts.join(', ')}.`);
+  const parts = pane.getByTestId('blueprint-parts').getByRole('listitem');
+  await expect(parts.first()).toBeVisible();
+  expect(teacherCard, 'the kit for a group is what Blueprint lists').toContain(`as it opens: ${(await parts.allInnerTexts()).join(', ')}.`);
   await drawAndFit(page, steps);
   await save();
   const [copy] = await Promise.all([page.waitForEvent('download'), again()]);
