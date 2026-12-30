@@ -1,0 +1,185 @@
+import type { MechanismConfig, Point, ProjectMotionPath, ProjectState } from '../types';
+import { SCENE_PX_PER_MM } from './coordinates';
+import { mechanismBuildBlockers } from './fabricationValidation';
+import { compareFourBarFitRanks, retainFourBarFitCandidate } from './fourBarFitRanking';
+import { kitCheckForMechanism } from './kitDesignCheck';
+import { generateMechanismPointTraces } from './kinematics';
+import { mechanismWithPartAt } from './mechanismBindings';
+import { alignWith, cannotBeat, evenlyAlong, leastScore, LINE_SAMPLES, lineExtent, PATH_SAMPLES, pathCycles, pathTolerance, positionScore, type LineExtent, type PathAlignment } from './pathAlignment';
+
+/**
+ * Lays the lines of mechanisms that can be built on a path, in whole holes of the board, and finds the one that runs closest
+ * to it. What the mechanisms are and which lines they draw comes from a list (`fourBarShapes.ts`).
+ */
+
+/** A line that a mechanism draws. All lengths are spaces between holes, and the first fixed pin is at 0,0. */
+export type MechanismLine = {
+  /** The joint or the hole that draws it. */
+  traceId: string;
+  groundAngle: 0 | 90 | 180 | 270;
+  /** The last fixed pin. */
+  outputPin: Point;
+  /** One turn, evenly spaced along the line. Its extent is that of the places that an alignment passes. */
+  points: Point[];
+  extent: LineExtent;
+};
+
+/** What the search asks about one kind of mechanism. */
+export type MechanismKind<Line extends MechanismLine> = {
+  /** The mechanism that draws a line, with its first fixed pin in this hole. */
+  mechanismFor: (line: Line, anchor: Point) => MechanismConfig;
+  /** Names the parts that a line needs: a kit has them for all lines with the same name or for none. */
+  partsOf: (line: Line) => string;
+  /** Of two that run as close to the path, the one with the smaller numbers comes first. */
+  orderOf: (line: Line, anchor: Point) => number[];
+  /** Notes on the mechanism how well it follows the path. */
+  finish: (mechanism: MechanismConfig, line: Line, fit: PathAlignment) => MechanismConfig;
+};
+
+/** In how many points a list gives its lines. The best ones are measured again, with the lines that their mechanisms draw. */
+export const COARSE_LINE_SAMPLES = 12;
+const OUTPUT_RESOLUTION = 96;
+const TOP_CANDIDATE_COUNT = 64;
+
+/** Of two lines that run as close to the path, the one that bends as the path does comes first. */
+const rankScore = (fit: PathAlignment) => positionScore(fit) + fit.tangentError * 0.25;
+
+/** The crank angle at which a joint has gone this share of its line, for a line of evenly spaced crank angles. */
+const crankAngleAlong = (line: Point[], share: number) => {
+  const lengths = line.map((point, index) => {
+    const next = line[(index + 1) % line.length];
+    return Math.hypot(next.x - point.x, next.y - point.y);
+  });
+  let left = share * lengths.reduce((sum, length) => sum + length, 0);
+  const index = lengths.findIndex((length) => (left -= length) < 0);
+  if (index < 0) return 0;
+  return ((index + 1 + left / lengths[index]) / line.length) * 2 * Math.PI;
+};
+
+/** A mechanism for a path: it moves what the path belongs to, and its first fixed pin is in this hole. */
+export const mechanismOnPath = (
+  { settings: { physicalKit } }: ProjectState,
+  mechanism: MechanismConfig,
+  path: ProjectMotionPath,
+  { groundAngle }: Pick<MechanismLine, 'groundAngle'>,
+  anchor: Point,
+): MechanismConfig => {
+  const targetPartId = path.sceneObjectId
+    ? undefined
+    : (mechanism.targetPartId ?? path.partId);
+  return {
+    ...mechanism,
+    anchorX: anchor.x,
+    anchorY: anchor.y,
+    sceneAnchor: anchor,
+    transform: {
+      ...(mechanism.transform ?? { scale: 1 }),
+      x: anchor.x,
+      y: anchor.y,
+      rotation: groundAngle,
+    },
+    groundAngle,
+    targetPartId,
+    targetSceneObjectId: path.sceneObjectId,
+    targetPathId: path.id,
+    targetAnchorJointId: path.sceneObjectId
+      ? undefined
+      : (mechanism.targetAnchorJointId ?? path.targetAnchorJointId),
+    activeVisualPartIds: targetPartId ? [targetPartId] : [],
+    source: 'optimized',
+    recommendation: 'Fit path',
+    speed1: 1,
+    driverPhaseOffset: 0,
+    fabricationMetadata: { ...(mechanism.fabricationMetadata ?? {}), gridPitchMm: physicalKit.gridPitchMm },
+  };
+};
+
+/** The mechanism that runs closest to the path and can be built where it is, on this board and with the project's kit. */
+export const closestMechanismOnPath = <Line extends MechanismLine>(
+  project: ProjectState,
+  path: ProjectMotionPath,
+  allLines: readonly Line[],
+  { mechanismFor, partsOf, orderOf, finish }: MechanismKind<Line>,
+): MechanismConfig | undefined => {
+  const kit = project.settings.physicalKit;
+  const pitch = kit.gridPitchMm * SCENE_PX_PER_MM;
+  const tolerance = pathTolerance(kit);
+  const follows = ({ maxError }: Pick<PathAlignment, 'maxError'>) => maxError <= tolerance;
+  type Candidate = { line: Line; anchor: Point; cycle: number; score: number; geometryOrder: readonly number[] };
+  const cycles = pathCycles(path).map((points) => {
+    const target = evenlyAlong(points, PATH_SAMPLES);
+    return { align: alignWith(target), extent: lineExtent(target) };
+  });
+
+  // The distance between two lines is least where their centres meet, so each line is tried in the holes around that place.
+  const half = (kit.boardCells - 1) / 2;
+  const holesAround = (place: number, pin: number) => {
+    const nearest = (hole: number) => Math.max(0, -pin, Math.min(kit.boardCells - 1, kit.boardCells - 1 - pin, hole));
+    return [...new Set([nearest(Math.floor(place)), nearest(Math.ceil(place))])];
+  };
+  const fitsOnBoard = ({ outputPin: { x, y } }: Line) => Math.max(Math.abs(x), Math.abs(y)) < kit.boardCells;
+  const buildable = new Map<string, boolean>();
+  const kitHasPartsFor = (line: Line) => {
+    const key = partsOf(line);
+    if (!buildable.has(key)) {
+      buildable.set(key, kitCheckForMechanism(mechanismWithPartAt(mechanismFor(line, { x: 0, y: 0 }), line.traceId), kit).blockers.length === 0);
+    }
+    return buildable.get(key)!;
+  };
+  const best: Candidate[] = [];
+  const outOfReach = (score: number) => best.length === TOP_CANDIDATE_COUNT && cannotBeat(score, best[best.length - 1].score);
+  const lines = allLines.filter((line) => fitsOnBoard(line) && (!kit.buildKit || kitHasPartsFor(line)));
+  cycles.forEach(({ align, extent }, cycle) => {
+    // Lines of the same size as the path come first. From the first one that is too small or too large to matter, all are.
+    const bySize = lines
+      .map((line) => ({ line, spread: Math.abs(line.extent.spread * pitch - extent.spread) }))
+      .sort((a, b) => a.spread - b.spread);
+    for (const { line, spread } of bySize) {
+      if (outOfReach(leastScore(0, 0, spread))) break;
+      for (const column of holesAround(extent.x / pitch - line.extent.x + half, Math.round(line.outputPin.x))) {
+        for (const row of holesAround(extent.y / pitch - line.extent.y + half, Math.round(line.outputPin.y))) {
+          const anchor = { x: (column - half) * pitch, y: (row - half) * pitch };
+          if (outOfReach(leastScore(anchor.x + line.extent.x * pitch - extent.x, anchor.y + line.extent.y * pitch - extent.y, spread))) continue;
+          const fit = align(
+            line.points.map((point) => ({ x: anchor.x + point.x * pitch, y: anchor.y + point.y * pitch })),
+            best.length < TOP_CANDIDATE_COUNT ? Number.POSITIVE_INFINITY : best[best.length - 1].score,
+          );
+          if (!fit) continue;
+          retainFourBarFitCandidate(best, {
+            line, anchor, cycle,
+            score: rankScore(fit),
+            geometryOrder: [...orderOf(line, anchor), cycle],
+          }, TOP_CANDIDATE_COUNT);
+        }
+      }
+    }
+  });
+
+  // The best candidates again, with the lines that their mechanisms draw.
+  const measured = best.flatMap(({ line, anchor, cycle, geometryOrder }) => {
+    const built = mechanismFor(line, anchor);
+    const trace = generateMechanismPointTraces(built, LINE_SAMPLES).traces
+      .find((item) => item.id === line.traceId);
+    if (!trace) return [];
+    const fit = cycles[cycle].align(evenlyAlong(trace.points, LINE_SAMPLES))!;
+    return [{
+      built, fit, line,
+      phaseOffset: crankAngleAlong(trace.points, fit.phaseOffset / (2 * Math.PI)),
+      score: rankScore(fit),
+      geometryOrder,
+    }];
+  }).sort(compareFourBarFitRanks);
+
+  // Within the tolerance the best comes first; without one that close, the closest does.
+  const inOrder = [
+    ...measured.filter(({ fit }) => follows(fit)),
+    ...measured.filter(({ fit }) => !follows(fit)),
+  ];
+  for (const { built, fit, line, phaseOffset } of inOrder) {
+    const turned = { ...built, speed1: fit.direction, driverPhaseOffset: phaseOffset };
+    const output = generateMechanismPointTraces(turned, OUTPUT_RESOLUTION).traces.find((item) => item.id === line.traceId);
+    const finished = finish({ ...turned, generatedPath: output?.points }, line, fit);
+    if (!mechanismBuildBlockers(project, finished).length) return finished;
+  }
+  return undefined;
+};

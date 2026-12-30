@@ -2,7 +2,8 @@ import type { MechanismConfig, Point } from '../types';
 import { FABRICATION_LONGEST_LINKAGE_CELLS } from './fabricationContract';
 import { boardLinkDistance } from './fabricationReadiness';
 import { getCircleIntersection } from './kinematics';
-import { evenlyAlong, lineExtent, PATH_SAMPLES, type LineExtent } from './pathAlignment';
+import { evenlyAlong, lineExtent, PATH_SAMPLES } from './pathAlignment';
+import type { MechanismLine } from './pathSearch';
 
 /**
  * Every four-bar that can be built and turned by hand, and the lines that its joints and the holes of its coupler draw. All
@@ -12,18 +13,12 @@ import { evenlyAlong, lineExtent, PATH_SAMPLES, type LineExtent } from './pathAl
 
 export type FourBarLinkage = { ground: number; crank: number; coupler: number; rocker: number };
 
-export type FourBarLine = {
+export type FourBarLine = MechanismLine & {
   linkage: FourBarLinkage;
-  groundAngle: 0 | 90 | 180 | 270;
   assemblyMode: NonNullable<MechanismConfig['assemblyMode']>;
   traceId: 'B' | 'C' | 'E';
   /** Where E is: the hole of the coupler that lies so many spaces from B. */
   couplerHole?: number;
-  /** The output's fixed pin. */
-  outputPin: Point;
-  /** One turn, evenly spaced along the line. Its extent is that of the places that an alignment passes. */
-  points: Point[];
-  extent: LineExtent;
 };
 
 const TURN = 72;
