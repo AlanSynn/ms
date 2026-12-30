@@ -12,6 +12,7 @@ import { mechanismParts } from '../../utils/mechanismParts';
 import { ACTION_COLORS } from '../../utils/sceneColors';
 import type { ProjectState } from '../../types';
 import { createFabricationReadyFourBarProject } from '../fixtures/fabricationProject';
+import { pdfWords } from '../fixtures/pdfWords';
 import { APP_MENU_GROUPS, commandById, type AppCommandId } from '../../utils/appCommands';
 import {
   installChromebookAuditInstrumentation,
@@ -492,7 +493,7 @@ test('Character tab owns separate scene objects and later tabs only render them'
   await expect(page.getByTestId('character-scene-object-list')).toBeVisible();
   await expect(page.getByTestId('character-workflow-summary')).toContainText('0 objects');
   await addTrophyObject(page, 'Class trophy');
-  await expect(page.getByTestId('character-workflow-summary')).toContainText('1 objects');
+  await expect(page.getByTestId('character-workflow-summary')).toContainText('1 object');
   const characterPuppet = page.getByTestId('character-three-puppet-state');
   await expect(characterPuppet).toHaveAttribute('data-scene-object-count', '1');
   await expect(characterPuppet).toHaveAttribute('data-three-scene-prop-count', '1');
@@ -1342,6 +1343,7 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   const guidedLibrary = gettingStarted.getByTestId('guided-project-library');
   await expect(guidedLibrary).toBeVisible();
   await expect(gettingStarted.getByTestId('getting-started-gallery')).toHaveCount(0);
+  await expect(guidedLibrary).toContainText('Make a bird fly');
   await expect(guidedLibrary).toContainText('Make a hand wave');
   await expect(guidedLibrary).not.toContainText('Make a head bob');
   await expect(guidedLibrary).toContainText('Make a foot step');
@@ -1353,7 +1355,7 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await expect(guidedLibrary.getByTestId('guided-project-card-walking-leg')).toContainText('Build four-bar');
   await expect(guidedLibrary.getByTestId('guided-project-card-spin-gears')).toContainText('Change gear size');
   await expect(guidedLibrary.getByTestId('guided-project-card-spin-gears')).toContainText('Build gear pair');
-  await expect(guidedLibrary.locator('[data-testid^="guided-project-card-"]')).toHaveCount(3);
+  await expect(guidedLibrary.locator('[data-testid^="guided-project-card-"]')).toHaveCount(ENABLED_CLASSROOM_LESSONS.length);
   for (const lesson of ENABLED_CLASSROOM_LESSONS) {
     const preview = guidedLibrary.getByTestId(`guided-project-preview-${lesson.id}`);
     await expect(preview, `${lesson.id} rendered preview is visible`).toBeVisible();
@@ -1684,7 +1686,7 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await expect(page.getByTestId('assembly-sensemaking-label')).toContainText('Crank turns');
   await expect(page.getByTestId('assembly-sensemaking-label')).toHaveAttribute('data-sensemaking-answer', 'The board pivots stay fixed');
   await expect(page.getByTestId('assembly-visual-progress')).toBeVisible();
-  await expect(page.getByTestId('assembly-step-list')).toContainText('Mount module to board');
+  await expect(page.getByTestId('assembly-step-list')).toContainText('Connect character');
   const assemblyWorkbench = page.getByTestId('assembly-readonly-step-strip');
   await page.getByTestId('assembly-step-list').getByRole('button', { name: /Add coupler/i }).click();
   await expect(page.getByTestId('prefab-assembly-steps'), 'the coupler lies in front of the other two links').toContainText('Layer 2');
@@ -1696,26 +1698,23 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await expect(assemblyRig, 'the marker is on the moving joint, which is in no hole of the board').toHaveAttribute('data-three-assembly-rendered-floating-marker-count', '1');
   await expect(assemblyRig).toHaveAttribute('data-three-assembly-board-surface', 'hidden');
   await expect(page.getByTestId('assembly-floating-references')).toHaveCount(0);
-  await page.getByTestId('assembly-step-list').getByRole('button', { name: /Mount module to board/i }).click();
-  await expect(page.getByTestId('assembly-guide-preview')).toContainText('Mount module to board');
+  await page.getByTestId('assembly-step-list').getByRole('button', { name: /Connect character/i }).click();
+  await expect(page.getByTestId('assembly-guide-preview')).toContainText('Connect character');
   const sharedAssemblyPlayer = page.getByTestId('workspace-player-dock');
   await expect(sharedAssemblyPlayer).toBeVisible();
   await expect(page.getByTestId('assembly-player-overlay')).toHaveCount(0);
   await expect(sharedAssemblyPlayer.getByTestId('workspace-player-prev-step')).toBeVisible();
   await expect(sharedAssemblyPlayer.getByTestId('workspace-player-next-step')).toBeVisible();
   await expect(page.getByTestId('assembly-readonly-step-strip')).toBeVisible();
-  const assemblyPartsDetails = page.getByTestId('assembly-guide-preview').locator('details.blueprint-more-exports').first();
-  if (!(await assemblyPartsDetails.evaluate((element: HTMLDetailsElement) => element.open))) await assemblyPartsDetails.locator('summary').click();
-  await expect(page.getByTestId('assembly-stack-summary')).toContainText(/^Input link\s*3-hole link\s*Output link\s*5-hole link\s*Coupler\s*7-hole link\s*5 × 10 mm spacer\s*4 × Paper fastener$/);
   await expect(page.getByTestId('stage-right-inspector')).toContainText(/row \d+, column \d+/);
   await expect(page.getByTestId('prefab-assembly-steps')).toContainText(/Step \d+/);
   await expect(page.getByTestId('prefab-assembly-steps')).toContainText(/board/i);
-  await expect(assemblyWorkbench).toHaveAttribute('data-step-phase', 'mount-to-board');
+  await expect(assemblyWorkbench).toHaveAttribute('data-step-phase', 'connect-character');
   await expect(assemblyWorkbench).toHaveAttribute('data-board-mode', 'active');
-  await expect(assemblyWorkbench).toHaveAttribute('data-assembly-motion-kind', 'mount_travel_xy');
+  await expect(assemblyWorkbench).toHaveAttribute('data-assembly-motion-kind', 'connect_travel_xy');
   await expect(assemblyWorkbench).toHaveAttribute('data-active-board-coords', /[A-O](?:[1-9]|1[0-5]).*[A-O](?:[1-9]|1[0-5])/);
   await expect(assemblyWorkbench).toHaveAttribute('data-floating-reference-coords', '');
-  await expect(assemblyRig).toHaveAttribute('data-three-assembly-motion-kind', 'mount_travel_xy');
+  await expect(assemblyRig).toHaveAttribute('data-three-assembly-motion-kind', 'connect_travel_xy');
   await expect(assemblyRig).toHaveAttribute('data-three-assembly-active-board-coords', /[A-O](?:[1-9]|1[0-5]).*[A-O](?:[1-9]|1[0-5])/);
   await expect(assemblyRig).toHaveAttribute('data-three-assembly-rendered-board-marker-count', '2');
   await expect(assemblyRig).toHaveAttribute('data-three-assembly-board-surface', '15x15-hole-board');
@@ -1733,10 +1732,11 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await sharedAssemblyPlayer.getByRole('button', { name: 'Start over' }).click();
   await expect(page.getByLabel('Assembly scrubber')).toHaveValue('0');
   await expect.poll(async () => Number(await assemblyWorkbench.getAttribute('data-progress')), { message: 'shared player start-over resets assembly progress' }).toBe(0);
-  await page.getByTestId('assembly-step-list').getByRole('button', { name: /Connect character/i }).click();
-  await expect(assemblyWorkbench).toHaveAttribute('data-assembly-motion-kind', 'connect_travel_xy');
-  await expect(assemblyRig).toHaveAttribute('data-three-assembly-motion-kind', 'connect_travel_xy');
   await page.getByTestId('assembly-step-list').getByRole('button', { name: /Test motion/i }).click();
+  await expect(assemblyWorkbench).toContainText('Turn the input link slowly.');
+  const assemblyPartsDetails = page.getByTestId('assembly-guide-preview').locator('details.blueprint-more-exports').first();
+  if (!(await assemblyPartsDetails.evaluate((element: HTMLDetailsElement) => element.open))) await assemblyPartsDetails.locator('summary').click();
+  await expect(page.getByTestId('assembly-stack-summary')).toContainText(/^Input link\s*3-hole link\s*Output link\s*5-hole link\s*Coupler\s*7-hole link\s*5 × 10 mm spacer\s*4 × Paper fastener$/);
   await expect(assemblyWorkbench).toHaveAttribute('data-assembly-motion-kind', 'scrub_time');
   await expect(assemblyRig).toHaveAttribute('data-three-assembly-motion-kind', 'scrub_time');
   await clickStage(page, 'Blueprint');
@@ -1776,8 +1776,9 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   expect(exportedPackage.assemblyGuidePdf).toMatch(/^data:application\/pdf;base64,/);
   const assemblyGuide = Buffer.from(exportedPackage.assemblyGuidePdf.split(',')[1], 'base64').toString('latin1');
   expect(assemblyGuide.slice(0, 5)).toBe('%PDF-');
-  expect(assemblyGuide).toContain('assembly guide');
-  expect(assemblyGuide).toContain('Right lower arm');
+  const { assemblySteps } = metadata.recipes[0] as { assemblySteps: Array<{ label: string; instruction: string }> };
+  for (const { label, instruction } of assemblySteps) expect(pdfWords(assemblyGuide)).toContain(`${label} ${instruction}`);
+  expect(assemblyGuide.match(/ re W n\n/g)?.length, 'each of them has a picture').toBeGreaterThan(assemblySteps.length);
 
   expect(exportedPackage.customPartsStl, 'ordinary package state does not retain the optional STL').toBe('');
   const [stlDownload] = await Promise.all([

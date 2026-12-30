@@ -1,10 +1,10 @@
-import type { MechanismType, Point } from '../types';
+import type { EndGearsStand, MechanismType, Point } from '../types';
 import type { BuildPlanV1 } from './buildPlanTypes';
 import { FABRICATION_DEFAULT_GRID_PITCH_MM, KIT_PIN_MATERIAL_MM } from './fabricationContract';
 import { KIT_LIMITS, parseKitDefinition, type KitDefinition, type KitSupport } from './kitDefinition';
 import { kitBuildSteps, leaveApart } from './kitBuildSteps';
 import { kitPinName, kitStripName, kitUsesBoard, linkWidthMm } from './kitStrips';
-import { partLines, standParts, type MechanismPart, type PartJoint } from './mechanismParts';
+import { jointOfOutput, partLines, standParts, type MechanismPart, type PartJoint } from './mechanismParts';
 import { SCENE_PX_PER_MM } from './coordinates';
 import { isBoardPin } from './characterPinPlan';
 import { hasCardAround } from './outlineContainment';
@@ -36,7 +36,7 @@ export type KitGearUseV1 = {
 export type KitJointV1 = {
     id: string; role: 'ground' | 'moving';
     xMm: number; yMm: number; groundHole?: number; boardHole?: string; pin: string;
-    /** For a pin on a gear: how many holes from the gear's axle. For one in the middle of the coupler: from joint B. */
+    /** For a pin on a gear: how many holes from the gear's axle. For one in the middle of a link: from its first joint. */
     holesAway?: number;
 };
 export type KitGroundV1 =
@@ -50,6 +50,13 @@ export type KitStepV1 = {
     id: string; order: number; label: string; instruction: string; partNames: string[]; groundHoles: number[];
     /** The strips, gears, cranks and pins of the mechanism that this step adds, by their ids in `mechanismParts`. */
     partIds?: readonly string[];
+    /** What the step does, for its picture. */
+    phase: 'gather' | 'ground' | 'join' | 'build' | 'fix' | 'turn';
+    /** The pieces of the character or the object that it puts in place, by their ids in the project. */
+    pieceIds?: readonly string[];
+    /** The joints of the mechanism that it uses. Their pins can come with another step. */
+    joints?: readonly string[];
+    ends?: EndGearsStand;
 };
 
 export type KitBuildV1 = {
@@ -292,7 +299,8 @@ export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition, isCl
 
     build.blockers = check.blockers;
     build.support = check.support;
-    const targets = mechanismPlan.recipe.outputBindings.map(({ portId, targetName = 'the part', pieceNames = [targetName] }) => ({ portId, name: targetName, pieces: pieceNames }));
+    const targets = mechanismPlan.recipe.outputBindings.map(({ portId, targetPartId, targetSceneObjectId, targetName = 'the part', pieceNames = [targetName], pieceIds = [targetPartId ?? targetSceneObjectId ?? ''] }) =>
+        ({ joint: jointOfOutput(mechanism, portId) ?? portId, name: targetName, pieces: pieceNames, pieceIds }));
     build.steps = build.blockers.length ? [] : kitBuildSteps(build, check.type, targets, {
         parts: check.parts,
         hasPath: plan.motions.length > 0,

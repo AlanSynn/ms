@@ -6,7 +6,7 @@ import { ClassSlot } from '../classSpace/ClassSpaceSlot';
 import { ahead } from '../../runtime/onDemand';
 import type { BodyPartLayer, Point, ProjectState } from '../../types';
 import { pathFromPoints, SCENE_PX_PER_MM, sceneToSvg } from '../../utils/coordinates';
-import { unpaintedStarter } from '../../utils/artworkTargets';
+import { sceneObjectOutline, unpaintedStarter } from '../../utils/artworkTargets';
 import { type ClassroomLessonId, createLessonProject, createSampleProject } from '../../utils/project';
 import type { MechanismPicture } from '../../utils/mechanismPicture';
 import { fabricablePartOutlinePoints, partLandmarkLocalPoints, partOutlinePathD } from '../../utils/partGeometry';
@@ -31,7 +31,7 @@ export type GuidedLessonTile = {
 
 const sceneDistance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
-const transformPartLocalToScene = (part: BodyPartLayer, point: Point): Point => {
+const transformPartLocalToScene = (part: Pick<BodyPartLayer, 'transform'>, point: Point): Point => {
     const angle = (part.transform.rotation * Math.PI) / 180;
     const scale = part.transform.scale || 1;
     const x = point.x * scale;
@@ -104,6 +104,11 @@ const GuidedLessonMotionPreview = ({ lessonId, project, drawMechanism }: {
         svgPoints.push(...fabricablePartOutlinePoints(part, landmarks).map(point => sceneToSvg(transformPartLocalToScene(part, point))));
         return { part, landmarks, outlineD: partOutlinePathD(part, landmarks, { scale: part.transform.scale, flipY: true }) };
     });
+    const objects = (project?.sceneObjectOrder ?? []).map(id => project!.sceneObjects[id]).filter(object => object?.visible).map(object => {
+        const outline = sceneObjectOutline(object).map(point => sceneToSvg(transformPartLocalToScene(object, point)));
+        svgPoints.push(...outline);
+        return { id: object.id, fill: object.fillColor, points: outline.map(({ x, y }) => `${x},${y}`).join(' ') };
+    });
     mechanism.forEach(({ outlineMm }) => svgPoints.push(...outlineMm.map(({ x, y }) => sceneToSvg({ x: x * SCENE_PX_PER_MM, y: y * SCENE_PX_PER_MM }))));
     const board = sceneToSvg({ x: 0, y: 0 });
     const box = previewViewBox(svgPoints);
@@ -127,6 +132,7 @@ const GuidedLessonMotionPreview = ({ lessonId, project, drawMechanism }: {
             <g transform={`translate(${board.x} ${board.y}) scale(${SCENE_PX_PER_MM})`} stroke="#334155" fillRule="evenodd">
                 {mechanism.map(({ id, d, fill }) => <path key={id} data-part={id} d={d} fill={fill} vectorEffect="non-scaling-stroke" />)}
             </g>
+            {objects.map(({ id, fill, points }) => <polygon key={id} points={points} fill={fill} stroke={ACTION_COLORS.base} strokeWidth="3.6" strokeLinejoin="round" />)}
             {/* Cased like every student path (DESIGN.md, Paths): ink edge, white band, violet core. */}
             {traceD && <g>
                 <path d={traceD} fill="none" stroke={PATH_COLORS.edge} strokeWidth="10.6" strokeLinecap="round" strokeLinejoin="round" />
@@ -177,7 +183,7 @@ export const GettingStartedDialog = ({ guidedLessons, startsWithGuides = false, 
     useEffect(() => {
         if (!showGuided) return;
         let cancelled = false;
-        // Without the file a card shows the character and its path.
+        // Without the file a card shows the character or the object, and its path.
         pictureCode().then(({ mechanismPicture }) => { if (!cancelled) setDrawMechanism(() => mechanismPicture); }, () => undefined);
         let index = 0;
         let idleHandle = 0;

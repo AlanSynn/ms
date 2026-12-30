@@ -100,7 +100,7 @@ export const AssemblySceneFrame = ({
         data-testid="assembly-scene-sensemaking"
       >
         {frame.kind === "mechanism" ? "Mechanism stack"
-          : frame.phase === "cut-object" || frame.phase === "place-object" ? "Object placement"
+          : frame.phase === "cut-object" || frame.phase === "place-object" ? "Object"
           : "Character pins"}
       </strong>
       {frame.boardMode !== "hidden" && <span data-testid="assembly-active-board-coords">Board: {frameBoardText(frame)}</span>}

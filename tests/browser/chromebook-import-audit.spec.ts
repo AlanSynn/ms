@@ -314,7 +314,7 @@ const auditSceneObjectImage = async (
   );
   await expect(input).toHaveAttribute("data-audit-superseded-on-dispatch", "true");
   await expect(page.getByTestId("character-workflow-summary")).toContainText(
-    "1 objects",
+    "1 object",
   );
   const inspector = page.getByTestId("scene-object-inspector");
   await expect(inspector).toContainText("body");

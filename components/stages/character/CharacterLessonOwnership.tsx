@@ -2,12 +2,12 @@ import type { ClassroomLessonTemplate } from "../../../utils/project";
 
 export const CharacterLessonOwnership = ({
   activeClassroomLesson,
-  partPanelDisabled,
+  hasCharacter,
   onEditCharacter,
   onResetLesson,
 }: {
   activeClassroomLesson?: ClassroomLessonTemplate;
-  partPanelDisabled: boolean;
+  hasCharacter: boolean;
   onEditCharacter: () => void;
   onResetLesson: () => void;
 }) => {
@@ -26,20 +26,17 @@ export const CharacterLessonOwnership = ({
         <span>{activeClassroomLesson.outcome}</span>
       </div>
       <div className="lesson-ownership-cues">
-        <span>Edit parts</span>
-        <span>Place joints</span>
+        <span>{hasCharacter ? "Edit parts" : "Paint it"}</span>
+        <span>{hasCharacter ? "Place joints" : "Change shape"}</span>
         <span>Change path</span>
         <span>Fit mechanism</span>
       </div>
       <div className="lesson-ownership-actions">
-        <button
-          type="button"
-          className="btn-secondary"
-          disabled={partPanelDisabled}
-          onClick={onEditCharacter}
-        >
-          Edit rig
-        </button>
+        {hasCharacter && (
+          <button type="button" className="btn-secondary" onClick={onEditCharacter}>
+            Edit rig
+          </button>
+        )}
         <button type="button" className="btn-secondary" onClick={onResetLesson}>
           Reset
         </button>

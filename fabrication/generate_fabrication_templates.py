@@ -84,8 +84,9 @@ class PhysicalKitProfile:
 DEFAULT_GRID_CELL_CM = 2.0
 DEFAULT_GRID_PITCH_MM = 20.0
 ASSEMBLY_SCHEMA_VERSION = "automataii.fabrication.assembly.v1"
-BOARD_COLUMNS = tuple(range(1, 16))
-BOARD_ROWS = tuple(chr(ord("A") + index) for index in range(15))
+# A hole is named as on the board in the app: its column's letter, then its row's number.
+BOARD_COLUMNS = tuple(chr(ord("A") + index) for index in range(15))
+BOARD_ROWS = tuple(range(1, 16))
 DEFAULT_PHYSICAL_KIT_PROFILE = PhysicalKitProfile(
     key="motioncraft-kit",
     default_pitch_mm=DEFAULT_GRID_PITCH_MM,
@@ -246,11 +247,11 @@ def default_cam_attachment_offsets_from_manifest(key: str) -> tuple[tuple[float,
 
 def board_coord_to_svg_xy(coord: str, *, x: float, y: float, size: float) -> tuple[float, float]:
     label = coord.strip().upper()
-    row_label = label[:1]
-    col_label = label[1:]
-    row = BOARD_ROWS.index(row_label) if row_label in BOARD_ROWS else 0
-    col_number = int(col_label) if col_label.isdigit() else 1
-    col = BOARD_COLUMNS.index(col_number) if col_number in BOARD_COLUMNS else 0
+    col_label = label[:1]
+    row_label = label[1:]
+    col = BOARD_COLUMNS.index(col_label) if col_label in BOARD_COLUMNS else 0
+    row_number = int(row_label) if row_label.isdigit() else 1
+    row = BOARD_ROWS.index(row_number) if row_number in BOARD_ROWS else 0
     pitch = size / max(1, len(BOARD_COLUMNS) - 1)
     return x + col * pitch, y + row * pitch
 
@@ -2911,13 +2912,17 @@ def _assembly_board_grid_elements(
     references = references or []
     pitch = size / max(1, len(BOARD_COLUMNS) - 1)
     elements: list[str] = [_rect(x - 4.0, y - 4.0, size + 8.0, size + 8.0, "score board-outline")]
-    for col in BOARD_COLUMNS:
-        elements.append(_text(x + (col - 1) * pitch, y - 7.0, str(col), class_name="tiny"))
+    for col_index, col in enumerate(BOARD_COLUMNS):
+        for label_y in (y - 7.0, y + size + 9.0):
+            elements.append(_text(x + col_index * pitch, label_y, col, class_name="tiny"))
     for row_index, row in enumerate(BOARD_ROWS):
-        elements.append(_text(x - 7.0, y + row_index * pitch + 1.0, row, class_name="tiny"))
+        for label_x in (x - 7.0, x + size + 7.0):
+            elements.append(
+                _text(label_x, y + row_index * pitch + 1.0, str(row), class_name="tiny")
+            )
     for row in BOARD_ROWS:
         for col in BOARD_COLUMNS:
-            label = f"{row}{col}"
+            label = f"{col}{row}"
             cx, cy = _coord_to_board_xy(label, x, y, size)
             class_name = "drill board-hole"
             extra: dict[str, object] = {"board_coord": label}
@@ -2945,8 +2950,7 @@ def _assembly_board_grid_elements(
 
 def _assembly_board_template(spec: FabricationSpec) -> SvgTemplate:
     board_size = spec.pitch_mm * (len(BOARD_COLUMNS) - 1)
-    width_mm = 300.0
-    height_mm = 300.0
+    width_mm = height_mm = board_size + 24.0
     elements = [
         '  <g id="layer-board-grid">',
         *_assembly_board_grid_elements(
@@ -3646,8 +3650,8 @@ the 15x15 hole board (15 rows x 15 columns = 225 board holes).
 2. Use this committed `fabrication/assembly/` folder as the source template set only:
    `board-15x15.svg`, `index.html`, and per-mechanism SVGs are generator/debug inputs for
    the PDF package.
-3. Open `board-15x15.svg` only when you need to inspect the 225 row-letter/column-number
-   holes directly.
+3. Open `board-15x15.svg` only when you need to inspect the 225 holes directly. A hole has
+   the letter of its column and the number of its row, as in the app.
 4. Follow one step card at a time: place the fastener at the called-out hole, then add spacers
    and parts in the exact `Stack` row order before running the check.
 5. Keep paper fasteners loose enough for rotation or sliding before flattening the tabs.
@@ -3786,8 +3790,8 @@ def _assembly_index_html(
     <h1>MotionCraft board assembly</h1>
     <p>
       15 x 15 means 225 board holes. This is the board-coordinate assembly guide,
-      not the cut sheet. Make the character/mechanism parts first, then use row
-      letters and column numbers on the board map.
+      not the cut sheet. Make the character/mechanism parts first, then use column
+      letters and row numbers on the board map.
     </p>
   </header>
   <section class="callout">

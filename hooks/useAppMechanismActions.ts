@@ -43,6 +43,7 @@ import {
   mechanismOutputBindings,
   mechanismOwnerForDraft,
   mechanismWithOutputBindings,
+  otherOutputs,
   replacePrimaryMechanismOutputBinding,
   replacedMechanismPathIds,
   resolvedMechanismOutputBindings,
@@ -254,9 +255,7 @@ export const useAppMechanismActions = ({
             { ...boundDraft, id: existingTarget.id },
             [
               ...mechanismOutputBindings(boundDraft),
-              ...mechanismOutputBindings(existingTarget).filter(
-                (binding) => binding.pathId !== draft.targetPathId,
-              ),
+              ...otherOutputs(existingTarget, draft.targetPathId),
             ],
           )
         : { ...boundDraft, id: draftOwner?.id ?? boundDraft.id };
@@ -689,9 +688,7 @@ export const useAppMechanismActions = ({
                   { ...fittedBinding, id: existingTarget.id },
                   [
                     ...mechanismOutputBindings(fittedBinding),
-                    ...mechanismOutputBindings(existingTarget).filter(
-                      (binding) => binding.pathId !== pkg.targetPathId,
-                    ),
+                    ...otherOutputs(existingTarget, pkg.targetPathId),
                   ],
                 )
               : fittedBinding;

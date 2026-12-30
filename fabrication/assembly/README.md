@@ -11,8 +11,8 @@ the 15x15 hole board (15 rows x 15 columns = 225 board holes).
 2. Use this committed `fabrication/assembly/` folder as the source template set only:
    `board-15x15.svg`, `index.html`, and per-mechanism SVGs are generator/debug inputs for
    the PDF package.
-3. Open `board-15x15.svg` only when you need to inspect the 225 row-letter/column-number
-   holes directly.
+3. Open `board-15x15.svg` only when you need to inspect the 225 holes directly. A hole has
+   the letter of its column and the number of its row, as in the app.
 4. Follow one step card at a time: place the fastener at the called-out hole, then add spacers
    and parts in the exact `Stack` row order before running the check.
 5. Keep paper fasteners loose enough for rotation or sliding before flattening the tabs.

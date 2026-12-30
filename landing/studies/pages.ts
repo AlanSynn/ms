@@ -1,12 +1,12 @@
 import { CLASSROOM_STUDY as study, KIT_DIR, LANDING_IMAGES, LANDING_KIT_GROUPS, LANDING_STEPS,
-  landingExamples, landingJournal, landingMechanisms, type LandingImage } from '../content';
+  characterExamples, landingJournal, landingMechanisms, type LandingImage } from '../content';
 import { escapeHtml as text } from '../page';
 import { stageIconSvg } from '../icons';
 import { studies, type Study } from './studies';
 import { plate } from './plate/page';
 import { figure } from './instrument/hero';
 
-const guides = landingExamples();
+const guides = characterExamples();
 const image = (img: LandingImage, lazy = true) =>
   `<img src="../../landing/images/${img.file}" width="${img.width}" height="${img.height}" alt="${text(img.alt)}"${lazy ? ' loading="lazy"' : ''}>`;
 const ordered = (slug: Study) => [...guides].sort((a, b) =>

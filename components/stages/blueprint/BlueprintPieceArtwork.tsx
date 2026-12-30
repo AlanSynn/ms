@@ -17,11 +17,10 @@ const BlueprintPieceArtwork = ({ piece, owner, buildPlan, holeDiameterMm }: {
 }) => {
     const localOutline = useMemo(() => piece.outline.map(point => sceneToOwnerLocal(point, piece.localToScene)), [piece]);
     const bounds = useMemo(() => partOutlineBounds(localOutline), [localOutline]);
-    const holes = useMemo(() => piece.artwork.ownerKind === 'part'
-        ? printedPinHoles(buildPlan, owner.id).map(hole => ({
-            center: sceneToOwnerLocal(hole, piece.localToScene),
-            radius: holeDiameterMm * SCENE_PX_PER_MM / (2 * Math.abs(piece.localToScene.scale)),
-        })) : [], [buildPlan, owner.id, piece, holeDiameterMm]);
+    const holes = useMemo(() => ('sourcePartId' in piece ? printedPinHoles(buildPlan, piece.sourcePartId) : piece.holes).map(hole => ({
+        center: sceneToOwnerLocal(hole, piece.localToScene),
+        radius: holeDiameterMm * SCENE_PX_PER_MM / (2 * Math.abs(piece.localToScene.scale)),
+    })), [buildPlan, piece, holeDiameterMm]);
     const { sourceImage, operations } = useMemo(() => artworkForOwner(owner), [owner]);
     // Without paint the browser shows the original picture by itself, at any size. Only paint has to be composed.
     const original = operations.length === 0 && owner.textureUrl?.startsWith('data:image/') ? sourceImage : undefined;

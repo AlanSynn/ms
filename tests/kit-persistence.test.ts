@@ -7,6 +7,7 @@ import { decodeVersion, encodeVersion, versionHash } from '../runtime/versions/v
 import { restoreAuthoredSettings, versionContentChanged } from '../runtime/versions/versionPolicy';
 import { createVersionedProjectBlob, readPortableProjectBundle } from '../runtime/versions/versionPortable';
 import type { VersionArchive } from '../runtime/versions/versionTypes';
+import { createDrawableObject } from '../utils/artworkTargets';
 import { buildPlanSourceDigest, createBuildPlanV1, stableBuildPlanJson } from '../utils/buildPlan';
 import { createFabricationPackage } from '../utils/fabrication';
 import { buildPlanCharacterPrintLayout } from '../utils/fabricationCustomParts';
@@ -14,6 +15,7 @@ import { stripsTouchFix } from '../utils/fabricationReadiness';
 import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
 import type { KitDefinition } from '../utils/kitDefinition';
 import { KIT_PILOT_ENABLED } from '../utils/kitPilot';
+import { mechanismOutputBindings } from '../utils/mechanismBindings';
 import { normalizeMechanismToFabricationSet } from '../utils/mechanismReference';
 import { applyProjectAction, createDefaultMechanism, createLessonProject, loadProjectSnapshot, mechanismWithGeneratedPath } from '../utils/project';
 import { loadedSnapshot } from '../utils/projectAutosaveFormat';
@@ -22,7 +24,7 @@ import {
     APP_STATE_VERSION,
     KIT_PROJECT_SCHEMA_VERSION,
     KIT_PROJECT_UNAVAILABLE,
-    TWO_LINKS_PROJECT_VERSION,
+    BUILD_FIELDS_PROJECT_VERSION,
     assertProjectRoundTrip,
     assertReadableProjectKit,
     serializeProject,
@@ -168,7 +170,7 @@ for (const [project, oneLength] of [[lesson, APP_STATE_VERSION], [legoProject, K
     const withLinks = (outputLinkLength?: number): ProjectState => ({ ...project, mechanisms: [gearLinkage(outputLinkLength)] });
     const [equal, different] = [withLinks(), withLinks(240)];
     assert.deepEqual([different.mechanisms[0].couplerLength, different.mechanisms[0].outputLinkLength], [160, 240]);
-    for (const [stored, version] of [[equal, oneLength], [different, TWO_LINKS_PROJECT_VERSION]] as const) {
+    for (const [stored, version] of [[equal, oneLength], [different, BUILD_FIELDS_PROJECT_VERSION]] as const) {
         const document = JSON.parse(serializeProject(stored));
         assert.deepEqual([document.schemaVersion, document.project.version, JSON.parse(serializeProjectCompact(stored)).version], [version, version, version]);
         assert.equal(JSON.parse((await encodeVersion(stored)).snapshot).version, version, 'earlier versions and class saves say it too');
@@ -176,17 +178,36 @@ for (const [project, oneLength] of [[lesson, APP_STATE_VERSION], [legoProject, K
         assert(autosaved.status === 'loaded' && autosaved.sourceVersion === 2);
         for (const { mechanisms: [{ outputLinkLength }] } of [readProjectFileCandidate(document), autosaved.project])
             assert.equal(outputLinkLength, stored.mechanisms[0].outputLinkLength);
-        for (const other of [APP_STATE_VERSION, KIT_PROJECT_SCHEMA_VERSION, TWO_LINKS_PROJECT_VERSION].filter(one => one !== version))
+        for (const other of [APP_STATE_VERSION, KIT_PROJECT_SCHEMA_VERSION, BUILD_FIELDS_PROJECT_VERSION].filter(one => one !== version))
             assert.throws(() => readProjectFileCandidate({ ...document, schemaVersion: other }), /version disagrees with its content/);
     }
 }
-assert.equal(NEWEST_PROJECT_VERSION, TWO_LINKS_PROJECT_VERSION, 'a release says it, so that a computer with an earlier one fetches it before it opens such a file');
-assert.throws(() => readProjectFileCandidate({ ...JSON.parse(serializeProjectCompact(lesson)), version: TWO_LINKS_PROJECT_VERSION }), /version disagrees with its content/);
+// A part in a hole of its own is stored as version 4: an app from before would hang it on another place. Two parts at joints are not.
+const secondAt = (portId: string): ProjectState => {
+    const [mechanism] = lesson.mechanisms;
+    const path = { ...lesson.paths[mechanism.targetPathId!], id: 'second', partId: 'left_foot_part', targetAnchorJointId: 'left_foot', chainRootJointId: undefined };
+    const outputs = [...mechanismOutputBindings(mechanism), { id: 'second', portId, outputTraceId: portId, pathId: path.id, enabled: true }];
+    return { ...lesson, paths: { ...lesson.paths, second: path }, mechanisms: [{ ...mechanism, outputs }] };
+};
+for (const [portId, version] of [['B', APP_STATE_VERSION], ['E1', BUILD_FIELDS_PROJECT_VERSION]] as const) {
+    const document = JSON.parse(serializeProject(secondAt(portId)));
+    assert.equal(document.schemaVersion, version);
+    assert.equal(mechanismOutputBindings(readProjectFileCandidate(document).mechanisms[0])[1].portId, portId, 'and the part is in the same place again');
+}
+// An object on two fasteners turns with its link. An app from before would show and build it as one that does not.
+for (const fasteners of [undefined, 2] as const) {
+    const stored = applyProjectAction(lesson, { type: 'upsert_scene_object', object: { ...createDrawableObject('fish'), fasteners } });
+    const document = JSON.parse(serializeProject(stored));
+    assert.equal(document.schemaVersion, fasteners ? BUILD_FIELDS_PROJECT_VERSION : APP_STATE_VERSION);
+    assert.equal(readProjectFileCandidate(document).sceneObjects.fish.fasteners, fasteners);
+}
+assert.equal(NEWEST_PROJECT_VERSION, BUILD_FIELDS_PROJECT_VERSION, 'a release says it, so that a computer with an earlier one fetches it before it opens such a file');
+assert.throws(() => readProjectFileCandidate({ ...JSON.parse(serializeProjectCompact(lesson)), version: BUILD_FIELDS_PROJECT_VERSION }), /version disagrees with its content/);
 
 // The version must agree with the content, and a kit must be usable, or the file is refused.
 assert.throws(() => readProjectFileCandidate({ ...clone(kitDocument), schemaVersion: APP_STATE_VERSION }), /version disagrees with its content/);
 assert.throws(() => readProjectFileCandidate({ ...JSON.parse(serializeProject(lesson)), schemaVersion: KIT_PROJECT_SCHEMA_VERSION }), /version disagrees with its content/);
-assert.throws(() => readProjectFileCandidate({ ...clone(kitDocument), schemaVersion: 5 }), /newer MotionCraft version/);
+assert.throws(() => readProjectFileCandidate({ ...clone(kitDocument), schemaVersion: 6 }), /newer MotionCraft version/);
 const unmeasured = clone(kitDocument);
 unmeasured.project.settings.physicalKit.buildKit.holes.pitchMm = 0;
 assert.throws(() => readProjectFileCandidate(reseal(unmeasured)), /kit cannot be used\. Fix: measure the hole spacing\. The original project is unchanged\./);
@@ -234,4 +255,4 @@ const movedPlain = { ...lesson, mechanisms: lesson.mechanisms.map(mechanism => (
 assert.equal(buildPlanSourceDigest(movedPlain, 'character'), buildPlanSourceDigest(lesson, 'character'), 'without a kit the character digest ignores mechanisms');
 assert.equal(stableBuildPlanJson(createBuildPlanV1(legoProject)), stableBuildPlanJson(plan), 'the kit build is deterministic');
 
-console.log('kit persistence ok: schema 2 files unchanged, kit projects save and store as version 3, two different links as version 4, mismatched or unusable kits refused');
+console.log('kit persistence ok: schema 2 files unchanged, kit projects save and store as version 3, two different links as version 4, a part in a hole of its own as version 5, mismatched or unusable kits refused');

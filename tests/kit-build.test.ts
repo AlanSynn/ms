@@ -224,7 +224,7 @@ const movingAtBoth = createBuildPlanV1(withMechanism(spinGears, {
     outputs: ['B', 'C'].map(portId => ({ id: portId, portId, enabled: true, pathId: spinGears.mechanisms[0].targetPathId! }))
 }));
 assert.deepEqual(kitBuildForPlan(movingAtBoth, slantedGears).steps.filter(step => step.label.startsWith('Attach')).map(step => step.instruction),
-    ['Fix a crank beam on the drive axle. Pin Right hand, then Right lower arm, to it, 1 hole from the axle.', 'Pin Right hand, then Right lower arm, to the output gear, 11 mm from its center.']);
+    ['Fix a crank beam on the drive axle. Point it to the right. Pin Right hand, then Right lower arm, to it, 1 hole from the axle.', 'Pin Right hand, then Right lower arm, to the output gear, 11 mm from its center, in the hole that points up and 4 and a half teeth to the right. To turn one gear alone, pull it forward, free of the others.']);
 
 // Printed gears keep card around every hole. At LEGO scale an 8-tooth gear has under 1 mm between a 4.8 mm
 // axle hole and its teeth, and a 24-tooth gear has no room for a pin hole one hole out: no crank hole.

@@ -160,3 +160,22 @@ test('drawn rocket retains ink through custom cuts, files, painted builds and ob
     expect(repaintedPdf.getPages().map(p => p.getSize())).toEqual(reopenedPdf.getPages().map(p => p.getSize()));
   } finally { await clean.close(); }
 });
+
+test('the guide with one object is painted, checked and built without a character', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(`${APP_PATH}?lesson=flying-bird`); await dismissStartupAnnouncement(page);
+  await expect(page.getByTestId('character-make-it-yours')).toContainText('Paint it');
+  await expect(page.getByRole('button', { name: 'Edit rig', exact: true })).toHaveCount(0);
+  await page.getByTestId('character-draw-paint').click();
+  await drawMark(page, [{ x: -60, y: -20 }, { x: -20, y: -40 }]);
+  await expect.poll(() => pixel(page, { x: -40, y: -30 })).toEqual([239, 71, 111, 255]);
+  await page.getByTestId('paint-workspace').getByRole('button', { name: 'Done', exact: true }).click();
+
+  await page.getByTestId('workflow-stage-blueprint').click();
+  await expect(page.getByTestId('blueprint-control-panel')).toContainText('Ready.');
+  await page.getByTestId('workflow-stage-assembly').click();
+  await page.getByTestId('assembly-step-list').getByRole('button', { name: /Attach Bird/ }).click();
+  await expect(page.getByText('Fasten Bird to holes 5 and 6 of the coupler, as in the picture, with a spacer on each.').first()).toBeVisible();
+  expect(errors).toEqual([]);
+});

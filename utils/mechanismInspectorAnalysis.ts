@@ -190,6 +190,8 @@ export const couplerHoleOf = (
   portId = mechanismOutputBindings(mechanism)[0]?.portId,
 ) => {
   if (portId === "B") return 0;
+  const own = /^E(\d+)$/.exec(portId ?? "");
+  if (own) return Number(own[1]);
   const length = holdsPartOnCoupler(mechanism) && portId !== "C" ? mechanism.couplerPointDist : mechanism.couplerLength;
   return fabricationLinkageSpacesForSceneLength(length, gridPitchMm);
 };
