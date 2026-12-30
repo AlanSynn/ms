@@ -45,7 +45,7 @@ export type CharacterAssemblyPartVisual = {
 export type CharacterAssemblyStep = {
     index: number;
     label: string;
-    phase: 'character-parts' | 'fixed-pins' | 'free-pivots' | 'attach-character' | 'test-character' | 'cut-object' | 'place-object';
+    phase: 'character-parts' | 'fixed-pins' | 'free-pivots' | 'test-character' | 'cut-object' | 'place-object';
     action: string;
     pinIds: string[];
     partIds?: string[];

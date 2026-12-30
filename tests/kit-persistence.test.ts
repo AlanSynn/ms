@@ -224,7 +224,7 @@ assert.equal(createBuildPlanV1(legoProject, { scope: 'character' }).kitBuild?.sc
 const characterPlan = createBuildPlanV1(legoProject, { scope: 'character' });
 const pinsOf = (build: typeof plan.kitBuild) => (build?.characterPins ?? []).map(pin => [pin.partName, pin.groundHole, pin.xMm, pin.yMm]);
 assert.deepEqual(pinsOf(characterPlan.kitBuild), pinsOf(plan.kitBuild), 'the character plan carries the ground-beam pins');
-assert.deepEqual(pinsOf(characterPlan.kitBuild).map(pin => pin.slice(0, 2)), [['Torso', 5], ['Torso', 8]]);
+assert.deepEqual(pinsOf(characterPlan.kitBuild).map(pin => pin.slice(0, 2)), [['Torso', 6], ['Torso', 7]]);
 const holesOf = (buildPlan: typeof plan) => buildPlanCharacterPrintLayout(buildPlan).parts.find(part => part.part.name === 'Torso')?.holeMm.length;
 assert.equal(holesOf(characterPlan), holesOf(plan), 'the character outlines punch the torso where the Build PDF does');
 // Its digest follows the mechanism the pins come from, for kit projects only.

@@ -45,7 +45,8 @@ test.describe('kit pilot', () => {
     await page.getByTestId('workflow-stage-blueprint').click();
     const parts = page.getByTestId('blueprint-kit-parts');
     await expect(parts).toContainText('1 × Liftarm 1×3 (32523)');
-    await expect(parts).toContainText('18 × Pin without Friction Ridges (3673)');
+    // The torso stands in front of the mechanism on two axles, with bushes behind it.
+    await expect(parts).toContainText('15 × Pin without Friction Ridges (3673)1 × Pin 3L without Friction Ridges (32556)2 × Axle 6L (3706)10 × Bush (3713)');
     await expect(page.getByTestId('blueprint-kit-print')).toContainText('14 cut pieces at 40%');
     await expect(page.getByTestId('blueprint-kit-layout')).toBeVisible();
     await expect(page.getByTestId('blueprint-kit-layout').locator('[data-hole]')).toHaveCount(15);
@@ -69,7 +70,8 @@ test.describe('kit pilot', () => {
     await expect(page.getByTestId('assembly-kit-instruction')).toHaveText('Pin hole 1 of a 3-hole beam to ground-beam hole 12.');
     await expect(page.getByTestId('assembly-kit-layout')).toHaveAttribute('data-highlight-holes', '12');
     await steps.getByRole('button', { name: /Fix Torso/ }).click();
-    await expect(page.getByTestId('assembly-kit-layout')).toHaveAttribute('data-highlight-holes', '5 8');
+    await expect(page.getByTestId('assembly-kit-instruction')).toContainText('Put Torso on axles through ground-beam holes 6 and 7, with 3 bushes behind it on each.');
+    await expect(page.getByTestId('assembly-kit-layout')).toHaveAttribute('data-highlight-holes', '6 7');
     expect(errors).toEqual([]);
   });
 

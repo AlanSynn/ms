@@ -485,22 +485,23 @@ Process:
 
 1. Cut character body components from the character blueprint/cut sheet.
 2. Identify each character drive hole or body-part pivot that will attach to a mechanism output.
-3. Align the character drive hole to the mechanism output in the assembly guide.
-4. Use a paper fastener through the mechanism output and character part.
-5. Add `S10` between moving character part and mechanism/board/bracket layer.
-6. Keep the character layer loose enough to move.
-7. Run the mechanism by hand before tightening any non-moving tabs.
+3. Join the pieces at their other joints. The pieces that meet at the drive hole stay apart: the fastener of the mechanism output joins them, and the character needs none of its own there.
+4. Build the mechanism.
+5. Put one `S10` and then those pieces on the fastener of the mechanism output, the last piece of the limb (a hand) first. Each piece of a limb lies behind the one that it hangs on, so none has to bend.
+6. Pin a part that stays still, such as the torso, in front of the mechanism: in two board holes that no link, gear, or moving piece passes during a turn, with enough `S10` behind it on each fastener to stand clear of the longest fastener of the mechanism.
+7. Keep the character layer loose enough to move.
+8. Run the mechanism by hand before tightening any non-moving tabs.
 
-Recommended character stack when attaching a moving body part to mechanism output:
+Stack where a mechanism output moves a limb:
 
 ```text
-mechanism-output-hole > F > S10 > character-part > S10 > tabs-loose
+mechanism-output-hole > S10 > last-piece > piece-before-it > fastener-head
 ```
 
-If a character part is fixed to the board for registration only:
+Stack of a character part that stays still, with as many `S10` as the parts list counts:
 
 ```text
-B@coord > F > S10 > character-part > tabs-behind-board
+B@coord > S10 (repeated) > character-part > fastener-head
 ```
 
 ## 5.8 Troubleshooting guide

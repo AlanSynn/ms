@@ -23,7 +23,9 @@ import { fabricationPitchMmForMechanism } from './mechanismReference';
  * millimetres of the design. The 3D view, the flat drawings, the files for cutting, the lists and the steps all read this
  * one list, so none of them has a size, a count or a name of its own.
  */
-export type PartJoint = 'A' | 'B' | 'C' | 'D' | 'E' | 'R' | `G${number}`;
+export type PartJoint = 'A' | 'B' | 'C' | 'D' | 'E' | 'R' | `G${number}` | StandJoint;
+/** A hole of the board that holds a still piece of the character. */
+export type StandJoint = `T${number}`;
 
 export type MechanismPart = {
     id: string;
@@ -76,7 +78,7 @@ export const PART_COLORS: Record<MechanismPart['kind'], string> = {
 };
 
 /** The card that MotionCraft's own parts are cut from. Only the 3D view shows it. */
-const CARD_MM = 3;
+export const CARD_MM = 3;
 export const PAPER_FASTENER = 'Paper fastener';
 const CARD_SPACER = `${FABRICATION_SPACER_SPEC.outerDiameterMm} mm spacer`;
 /** How thick a strip is that somebody punches the holes into. Only the 3D view shows it. */
@@ -437,6 +439,41 @@ export const mechanismParts = (mechanism: MechanismConfig, physicalKit: Physical
     return parts;
 };
 
+/** How far the front of the longest pin is from the board. */
+export const stackHeightMm = (parts: readonly MechanismPart[]) => Math.max(0, ...parts.map(({ zMm, thicknessMm }) => zMm + thicknessMm));
+
+/**
+ * What holds a still piece of the character in front of these parts of mechanisms: in each hole a pin, and on it as many spacers
+ * as the longest pin of a mechanism is high. Without them the piece would lie in the layers where the links turn. Empty when no
+ * pin of the kit is that long.
+ */
+export const standParts = (behind: readonly MechanismPart[], physicalKit: PhysicalKitSettings, holes: number): MechanismPart[] => {
+    const { buildKit } = physicalKit;
+    const { thicknessMm, gapMm, widthMm, holeMm, headMm, spacers } = sizesOf(physicalKit);
+    const heightMm = stackHeightMm(behind);
+    const layers = Math.round(heightMm / (thicknessMm + gapMm));
+    // On a kit's axle its keepers are the spacers, about as wide as a beam. One more goes behind the ground and one in front of the piece.
+    const keeper = layers ? buildKit?.names?.axleKeeper : undefined;
+    if (buildKit && !keeper && layers + 2 > buildKit.joint.partsPerPin) return [];
+    const count = spacers ? Math.round(heightMm / gapMm) : keeper ? layers : 0;
+    const spacerMm = heightMm / count;
+    const ring = disc((keeper ? widthMm : FABRICATION_SPACER_SPEC.outerDiameterMm) / 2);
+    const head = disc(headMm / 2);
+    return Array.from({ length: holes }, (_, hole) => `T${hole + 1}` as const).flatMap((joint): MechanismPart[] => [
+        {
+            id: `pin-${joint}`, kind: 'pin', label: keeper ? 'Axle' : 'Pin', on: [joint], layers: layers + 2,
+            name: !buildKit ? PAPER_FASTENER : keeper ? kitAxleName(buildKit, layers + 3) : kitPinName(buildKit, layers + 2),
+            ...(keeper ? { extras: [keeper, keeper], behind: 1 } : {}),
+            ...head, holeMm, zMm: 0, thicknessMm: heightMm + thicknessMm, shape: `${head.shape} ${shapeKey('', holeMm)}`
+        },
+        ...Array.from({ length: count }, (_, index): MechanismPart => ({
+            id: `spacer-${joint}-${index + 1}`, kind: 'spacer', label: 'Spacer', name: keeper ?? CARD_SPACER, on: [joint],
+            ...ring, holesMm: [{ x: 0, y: 0 }], holeMm, zMm: index * spacerMm, thicknessMm: spacerMm,
+            shape: `${ring.shape} ${shapeKey('', holeMm, spacerMm)}`
+        }))
+    ]);
+};
+
 /** The parts as a list has them: each name once, with its count. */
 export const partLines = (parts: readonly MechanismPart[]): FabricationPartRequirement[] => {
     const lines = new Map<string, FabricationPartRequirement & { partIds: string[] }>();
@@ -491,15 +528,18 @@ const axlesOf = (radii: readonly number[], first: Point, last: Point): Point[] =
 
 /**
  * Where each part is at one moment, in the coordinates of the simulation: its y runs down, and `scale` is how large one unit
- * of the scene is there. The order is that of `parts`.
+ * of the scene is there. The order is that of `parts`. `holes` says where the joints are that are not in the mechanism.
  */
-export const placeParts = (parts: readonly MechanismPart[], mechanism: MechanismConfig, { state, scale, driveAngleRad }: Moment): PartPlace[] => {
+export const placeParts = (
+    parts: readonly MechanismPart[], mechanism: MechanismConfig, { state, scale, driveAngleRad }: Moment, holes: Partial<Record<PartJoint, Point>> = {}
+): PartPlace[] => {
     const isTrain = mechanism.type === 'gear' || mechanism.type === 'gear_linkage';
     const axles = isTrain ? axlesOf(gearTrainPitchRadii(mechanism), state.p1, state.p2) : [];
     const turns = isTrain ? gearTrainRotations(mechanism, driveAngleRad) : [];
     const points: Partial<Record<PartJoint, Point>> = {
         A: state.p1, B: state.j1, C: state.j2, D: state.p2, E: state.aux, R: state.effector,
-        ...Object.fromEntries(axles.map((axle, index) => [`G${index + 1}`, axle]))
+        ...Object.fromEntries(axles.map((axle, index) => [`G${index + 1}`, axle])),
+        ...holes
     };
     const turnOf = ({ id, kind, on }: MechanismPart) => {
         if (kind === 'gear' && isTrain) return turns[Number(on[0].slice(1)) - 1];

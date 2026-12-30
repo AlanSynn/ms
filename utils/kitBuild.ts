@@ -2,9 +2,9 @@ import type { MechanismType, Point } from '../types';
 import type { BuildPlanV1 } from './buildPlanTypes';
 import { FABRICATION_DEFAULT_GRID_PITCH_MM, KIT_PIN_MATERIAL_MM } from './fabricationContract';
 import { KIT_LIMITS, parseKitDefinition, type KitDefinition, type KitSupport } from './kitDefinition';
-import { kitBuildSteps } from './kitBuildSteps';
+import { kitBuildSteps, leaveApart } from './kitBuildSteps';
 import { kitPinName, kitStripName, kitUsesBoard, linkWidthMm } from './kitStrips';
-import { partLines, type MechanismPart, type PartJoint } from './mechanismParts';
+import { partLines, standParts, type MechanismPart, type PartJoint } from './mechanismParts';
 import { SCENE_PX_PER_MM } from './coordinates';
 import { isBoardPin } from './characterPinPlan';
 import { hasCardAround } from './outlineContainment';
@@ -142,15 +142,17 @@ const cutGroundStrip = (frame: GroundFrame, usedHoles: readonly number[]): Groun
     return { ...frame, offset: frame.offset - (first - 1), holes: Math.max(KIT_LIMITS.holes.min, Math.max(...usedHoles) - first + 1) };
 };
 
-/** Parts on each pin between character parts: the kit steps join the character with the kit's pins too. */
-const characterPivotPins = (plan: BuildPlanV1) => plan.character.freePivots.map(pin => Math.max(2, pin.partIds.length));
+/** Parts on each pin between character parts: the kit steps join the character with the kit's pins too. A joint on the mechanism has its pin there. */
+const characterPivotPins = (plan: BuildPlanV1) => plan.character.freePivots.filter(({ mechanismId }) => !mechanismId).map(pin => Math.max(2, pin.partIds.length));
 
 /**
  * Turn a build plan into a build with a kit: the scale, ground beam (or board) with
  * hole numbers, strips and spare holes, gears (kit or printed), the parts on every
  * pin, character pins, the parts list, steps, and blockers. One mechanism per build.
+ * A plan does not turn its mechanism, so `isClear` says whether something passes a
+ * place where a part would be pinned (`clearHoles`), in the coordinates of the scene.
  */
-export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition): KitBuildV1 => {
+export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition, isClear: (partId: string, at: Point) => boolean = () => true): KitBuildV1 => {
     // Startup code checks only a kit's envelope, so the whole kit is read here and only the copy it returns is used.
     const parsed = parseKitDefinition(kitInput);
     if (!parsed.ok) return unreadableBuild(kitInput, plan, parsed.error);
@@ -168,7 +170,8 @@ export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition): Kit
     build.mechanismRef = mechanismPlan.ref;
     build.mechanismType = mechanism.type;
     const { scale, designPitchMm } = build;
-    const check = checkDesign(mechanism, { ...plan.profile, gridPitchMm: designPitchMm, buildKit: kit });
+    const physicalKit = { ...plan.profile, gridPitchMm: designPitchMm, buildKit: kit };
+    const check = checkDesign(mechanism, physicalKit);
     if (!check) return { ...build, support: 'none', blockers: [kitUnavailableFix(mechanism.type, kit)] };
 
     const { fixed } = check;
@@ -180,9 +183,11 @@ export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition): Kit
     const [cranks, strips] = [partsOn('strip', true), partsOn('strip', false)];
     const kitMm = (designMm: number) => round(designMm / designPitchMm * kit.holes.pitchMm);
 
-    // A part the design fixes in place is pinned to the two free ground-beam holes farthest apart under it, each with
-    // card around it, to the part's edge and to its joints. The printed piece gets holes there instead of its pins to
-    // MotionCraft's board. Without two such holes the part is fixed at its marks.
+    // A part the design fixes in place stands in front of the mechanism, on pins in the two free ground-beam holes farthest
+    // apart under it: each with card around it, to the part's edge and to its joints, and nothing passes there. The printed
+    // piece gets holes there instead of its pins to MotionCraft's board. Without two such holes, or without pins that reach
+    // to the front, somebody holds the part at its marks.
+    const canStand = standParts(check.parts, physicalKit, 1).length > 0;
     const pivotPoints = fixed.map(({ point }) => point);
     const outlines = new Map(plan.character.parts.map(part => [part.sourcePartId, part.outline]));
     const joints = [...plan.character.fixedPins.filter(pin => !isBoardPin(pin)), ...plan.character.freePivots];
@@ -190,7 +195,7 @@ export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition): Kit
     const cardPx = (KIT_PIN_MATERIAL_MM / scale) * SCENE_PX_PER_MM;
     const hasRoom = (partId: string, at: Point) => {
         const hole = { x: at.x * SCENE_PX_PER_MM, y: at.y * SCENE_PX_PER_MM };
-        return hasCardAround(outlines.get(partId) ?? [], hole, pinPx / 2 + cardPx) && joints.every(({ partIds, scene }) =>
+        return isClear(partId, hole) && hasCardAround(outlines.get(partId) ?? [], hole, pinPx / 2 + cardPx) && joints.every(({ partIds, scene }) =>
             !partIds.includes(partId) || Math.hypot(scene.x - hole.x, scene.y - hole.y) >= pinPx + cardPx);
     };
     const fixedParts = new Map<string, { name: string; pins: typeof plan.character.fixedPins }>();
@@ -202,7 +207,7 @@ export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition): Kit
     });
     const characterPinsOn = (beam: GroundFrame | undefined): KitCharacterPinV1[] => {
         const pivotHoles = new Set(pivotPoints.map(point => groundHoleFor(beam, point, designPitchMm)));
-        const freeHoles = beam && !usesBoard
+        const freeHoles = beam && !usesBoard && canStand
             ? Array.from({ length: beam.holes }, (_, index) => index + 1).filter(hole => !pivotHoles.has(hole))
                 .map(hole => ({ hole, at: groundHolePoint(beam, hole, designPitchMm) }))
             : [];
@@ -215,7 +220,7 @@ export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition): Kit
             return pins.map(pin => ({
                 id: pin.id, label: pin.label, partId, partName: name,
                 ...scaled(kitSceneToMm(pin.scene), scale),
-                boardHole: usesBoard ? pin.boardCoordinate : undefined
+                boardHole: usesBoard && canStand ? pin.boardCoordinate : undefined
             }));
         });
     };
@@ -262,22 +267,20 @@ export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition): Kit
         ({ id, role: zMm === 0 ? 'ground' : 'moving', ...placeOf(id), pin: name, ...(awayMm ? { holesAway: awayMm / designPitchMm } : {}) }));
 
     build.characterPins = characterPinsOn(frame);
+    const stand = standParts(check.parts, physicalKit, build.characterPins.filter(pin => pin.groundHole !== undefined || pin.boardHole !== undefined).length);
+    const [standPins, standAxles] = ['Pin', 'Axle'].map(label => stand.filter(part => part.kind === 'pin' && part.label === label));
 
     const parts = new Map<string, KitPartLineV1>();
     const add = (kind: KitPartLineV1['kind'], names: readonly string[]) => names.forEach(name => addPart(parts, kind, name, 1));
     const namesOf = (lines: readonly { name: string }[]) => lines.map(({ name }) => name);
     add('strip', namesOf([...strips.map(({ name, holesMm }) => ({ name, holes: holesMm.length })), ...(build.ground?.kind === 'beam' ? [build.ground] : [])]
         .sort((a, b) => a.holes - b.holes)));
-    // A pin for every mechanism joint, for every character pin in a ground-beam or board hole (a part fixed at its
+    // A pin for every mechanism joint, for every character pin in a ground-beam or board hole (a part held at its
     // marks takes none), and for every joint between character parts.
-    add('pin', [
-        ...namesOf(pins),
-        ...build.characterPins.filter(pin => pin.groundHole !== undefined || pin.boardHole !== undefined).map(() => kitPinName(kit, 2)),
-        ...characterPivotPins(plan).map(held => kitPinName(kit, held))
-    ]);
+    add('pin', [...namesOf([...pins, ...standPins]), ...characterPivotPins(plan).map(held => kitPinName(kit, held))]);
     add('gear', namesOf(gears.filter(({ printed }) => !printed)));
-    add('axle', namesOf(axles));
-    add('axle-keeper', axles.flatMap(({ extras = [] }) => extras));
+    add('axle', namesOf([...axles, ...standAxles]));
+    add('axle-keeper', [...namesOf(stand.filter(({ kind }) => kind === 'spacer')), ...[...axles, ...standAxles].flatMap(({ extras = [] }) => extras)]);
     add('crank', namesOf(cranks));
     if (!usesBoard) (kit.stand ?? []).forEach(item => addPart(parts, 'stand', item.name, item.quantity));
     build.parts = [...parts.values()].sort((a, b) => PART_ORDER.indexOf(a.kind) - PART_ORDER.indexOf(b.kind));
@@ -289,13 +292,14 @@ export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition): Kit
 
     build.blockers = check.blockers;
     build.support = check.support;
-    const targets = mechanismPlan.recipe.outputBindings.map(({ portId, targetName }) => ({ portId, name: targetName ?? 'the part' }));
+    const targets = mechanismPlan.recipe.outputBindings.map(({ portId, targetName = 'the part', pieceNames = [targetName] }) => ({ portId, name: targetName, pieces: pieceNames }));
     build.steps = build.blockers.length ? [] : kitBuildSteps(build, check.type, targets, {
         parts: check.parts,
         hasPath: plan.motions.length > 0,
         characterJointPins: characterPivotPins(plan).map(held => kitPinName(kit, held)),
-        // A fixed character pin holds its piece and the ground beam or board.
-        characterFixPin: kitPinName(kit, 2),
+        leftApart: leaveApart(plan.character.freePivots),
+        held: stand,
+        canStand,
         stand: usesBoard ? [] : kit.stand ?? []
     });
     return build;
