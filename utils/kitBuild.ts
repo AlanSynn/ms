@@ -1,12 +1,12 @@
 import type { MechanismType, Point } from '../types';
 import type { BuildPlanV1 } from './buildPlanTypes';
-import { FABRICATION_DEFAULT_GRID_PITCH_MM } from './fabricationContract';
+import { FABRICATION_DEFAULT_GRID_PITCH_MM, KIT_PIN_MATERIAL_MM } from './fabricationContract';
 import { KIT_LIMITS, kitGearTeethForRadius, parseKitDefinition, type KitDefinition, type KitSupport } from './kitDefinition';
 import { kitBuildSteps, type KitStepTarget } from './kitBuildSteps';
-import { KIT_PIN_MATERIAL_MM } from './kitPrintedGears';
 import { kitGearName, kitPinName, kitStripName, linkWidthMm } from './kitStrips';
 import { SCENE_PX_PER_MM } from './coordinates';
-import { pointInsideOutline } from './outlineContainment';
+import { isBoardPin } from './characterPinPlan';
+import { hasCardAround } from './outlineContainment';
 import {
     checkDesign,
     designModel,
@@ -22,7 +22,7 @@ import {
 } from './kitDesignCheck';
 
 export type { KitStripUseV1 } from './kitDesignCheck';
-export { KIT_PIN_MATERIAL_MM } from './kitPrintedGears';
+export { KIT_PIN_MATERIAL_MM } from './fabricationContract';
 
 /**
  * A kit build is a scaled copy of the 20 mm-grid design: every distance is
@@ -181,19 +181,21 @@ export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition): Kit
     const { usesBoard, printed, crankPart } = check;
     const boardLabel = (label: string) => mechanismPlan.geometry.points.find(point => point.label === label)?.boardCoordinate;
 
-    // A part the design fixes in place is pinned to the two free ground-beam holes farthest apart under it, each
-    // with material around it; its printed piece gets holes there. Without two such holes it is fixed at its marks.
+    // A part the design fixes in place is pinned to the two free ground-beam holes farthest apart under it, each with
+    // card around it, to the part's edge and to its joints. The printed piece gets holes there instead of its pins to
+    // MotionCraft's board. Without two such holes the part is fixed at its marks.
     const pivotPoints = [
         ...check.joints.filter(spec => spec.role === 'ground' && spec.point).map(spec => spec.point as Point),
         ...model.gears.map(gear => gear.center)
     ];
     const outlines = new Map(plan.character.parts.map(part => [part.sourcePartId, part.outline]));
-    const materialPx = ((kit.joint.widthMm / 2 + KIT_PIN_MATERIAL_MM) / scale) * SCENE_PX_PER_MM;
-    const underPart = (partId: string, at: Point) => {
-        const outline = outlines.get(partId);
-        const centre = { x: at.x * SCENE_PX_PER_MM, y: at.y * SCENE_PX_PER_MM };
-        return Boolean(outline) && Array.from({ length: 8 }, (_, step) => step * Math.PI / 4)
-            .every(angle => pointInsideOutline({ x: centre.x + Math.cos(angle) * materialPx, y: centre.y + Math.sin(angle) * materialPx }, outline!));
+    const joints = [...plan.character.fixedPins.filter(pin => !isBoardPin(pin)), ...plan.character.freePivots];
+    const pinPx = (kit.joint.widthMm / scale) * SCENE_PX_PER_MM;
+    const cardPx = (KIT_PIN_MATERIAL_MM / scale) * SCENE_PX_PER_MM;
+    const hasRoom = (partId: string, at: Point) => {
+        const hole = { x: at.x * SCENE_PX_PER_MM, y: at.y * SCENE_PX_PER_MM };
+        return hasCardAround(outlines.get(partId) ?? [], hole, pinPx / 2 + cardPx) && joints.every(({ partIds, scene }) =>
+            !partIds.includes(partId) || Math.hypot(scene.x - hole.x, scene.y - hole.y) >= pinPx + cardPx);
     };
     const fixedParts = new Map<string, { name: string; pins: typeof plan.character.fixedPins }>();
     plan.character.fixedPins.forEach(pin => {
@@ -209,7 +211,7 @@ export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition): Kit
                 .map(hole => ({ hole, at: groundHolePoint(beam, hole, designPitchMm) }))
             : [];
         return [...fixedParts.entries()].flatMap(([partId, { name, pins }]): KitCharacterPinV1[] => {
-            const under = freeHoles.filter(item => underPart(partId, item.at));
+            const under = freeHoles.filter(item => hasRoom(partId, item.at));
             if (under.length >= 2) return [under[0], under[under.length - 1]].map(({ hole, at }) => ({
                 id: `${partId}:beam-hole-${hole}`, label: `${name} pin`, partId, partName: name,
                 ...scaled(at, scale), groundHole: hole

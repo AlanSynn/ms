@@ -702,6 +702,22 @@ assert.equal(nearestPuppetJointOnScreen({
   pointer: { x: 200 - 24, y: 150 },
   size: canvasSize,
 }), 'shoulder', 'zoomed in, the target grows with the drawn hinge (0.35 units = 24.5px at 70px per unit)');
+// Over the wide pin hole of a kit the hinge is drawn wider, as deep as before, and its press target grows with it.
+updatePuppetJointHardwareInstances({
+  hardware: nearHardware,
+  joints: [{ id: 'shoulder', position: { x: 0, y: 0 } }],
+  viewScale: 35,
+  pinZ: 0.35,
+  washerZ: 0.55,
+  scale: 1.4,
+});
+for (const [mesh, scales] of [[nearHardware.pins, [1.4, 1, 1.4]], [nearHardware.washers, [1.4, 1.4, 1]]] as const) {
+  const matrix = new THREE.Matrix4();
+  mesh.getMatrixAt(0, matrix);
+  assert.deepEqual(new THREE.Vector3().setFromMatrixScale(matrix).toArray().map((value) => Number(value.toFixed(3))), scales, `${mesh.name} at 1.4`);
+}
+assert.equal(pressAt(-17), 'shoulder', 'a press 17px from a hinge that is 1.4 times as wide reaches it');
+assert.equal(pressAt(-18), undefined);
 const hingeRing = createHingeRingGeometry(8);
 const ringColors = hingeRing.getAttribute('color');
 const ringPositions = hingeRing.getAttribute('position');

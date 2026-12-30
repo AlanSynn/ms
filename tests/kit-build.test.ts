@@ -129,8 +129,8 @@ const spinLego = kitBuildForPlan(spinPlan, LEGO_TECHNIC);
 assert.equal(spinLego.support, 'kit');
 assert.deepEqual(partsOf(spinLego), [
     ['Liftarm 1×15 (32278)', 1],
-    // The crank pin, the torso's two ground-beam pins and the character's 13 joints.
-    ['Pin without Friction Ridges (3673)', 1 + 2 + 13],
+    // The crank pin and the character's 13 joints.
+    ['Pin without Friction Ridges (3673)', 1 + 13],
     ['Gear 8 Tooth (3647)', 1],
     ['Gear 24 Tooth (3648)', 1],
     ['Axle 4L (3705)', 2],
@@ -138,6 +138,8 @@ assert.deepEqual(partsOf(spinLego), [
     ['Liftarm Thin 1×5 - Axle Holes (11478)', 1],
     ['Open frame 5×11 (64178)', 1]
 ]);
+assert(spinLego.steps.some(step => step.instruction === 'Fix Torso in place at its marks on the layout sheet.'),
+    'the ground-beam holes under this torso lie 4.3 mm from its shoulder pins, and two 4.8 mm holes with card between them need 6.8 mm');
 assert.deepEqual(spinLego.gears.map(gear => [gear.teeth, gear.groundHole, gear.pitchRadiusMm]), [[8, 9, 4], [24, 7, 12]], 'gears mesh two holes apart at 0.4 scale');
 for (const gear of spinLego.gears) {
     const source = point(spinPlan, gear.id);

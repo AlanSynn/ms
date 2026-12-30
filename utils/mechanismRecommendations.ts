@@ -6,7 +6,7 @@ import type {
   ProjectMotionPath,
   ProjectState,
 } from "../types";
-import { boardToScene, sceneToBoard, SCENE_PX_PER_MM } from "./coordinates";
+import { boardHoles, boardToScene, sceneToBoard, SCENE_PX_PER_MM } from "./coordinates";
 import { fabricationGearHoleDistancesMm, fabricationGearSpecs } from "./fabricationContract";
 import { sampleFeasibleRange, stripsTouchFix } from "./fabricationReadiness";
 import { mechanismBoardPlacementErrors, mechanismBuildBlockers } from "./fabricationValidation";
@@ -57,12 +57,6 @@ const mechanismAt = (mechanism: MechanismConfig, anchor: Point): MechanismConfig
   },
 });
 
-const boardHoles = (project: ProjectState): Point[] => {
-  const kit = project.settings.physicalKit;
-  return Array.from({ length: kit.boardCells ** 2 }, (_, index) =>
-    boardToScene(Math.floor(index / kit.boardCells), index % kit.boardCells, kit));
-};
-
 export const snapMechanismAnchor = (mechanism: MechanismConfig, project: ProjectState) => {
   const kit = project.settings.physicalKit;
   const board = sceneToBoard({ x: mechanism.anchorX ?? 0, y: mechanism.anchorY ?? 0 }, kit);
@@ -80,7 +74,7 @@ export const placeMechanismOnBoard = (project: ProjectState, made: MechanismConf
     y: Number.isFinite(mechanism.anchorY) ? mechanism.anchorY! : 0,
   };
   const distance = (hole: Point) => Math.hypot(hole.x - wanted.x, hole.y - wanted.y);
-  const place = boardHoles(project)
+  const place = boardHoles(project.settings.physicalKit)
     .sort((a, b) => distance(a) - distance(b))
     .find((hole) => !mechanismBoardPlacementErrors(project, mechanismAt(mechanism, hole)).length);
   return snapMechanismAnchor(place ? mechanismAt(mechanism, place) : mechanism, project);
@@ -109,7 +103,7 @@ const placeMechanismOnPath = (
   path: ProjectMotionPath,
 ): MechanismConfig | undefined => {
   const middles = pathCycles(path).map((points) => middleOf(evenlyAlong(points, PATH_SAMPLES)));
-  const holes = boardHoles(project);
+  const holes = boardHoles(project.settings.physicalKit);
   const directions = TURNS_ON_BOARD.has(mechanism.type) ? [0, 90, 180, 270] : [mechanism.groundAngle ?? 0];
   // In whole millimetres: of two that run equally close, the first one stays, which has the smaller gear.
   const inMm = (distance: number) => Math.round(distance / SCENE_PX_PER_MM);

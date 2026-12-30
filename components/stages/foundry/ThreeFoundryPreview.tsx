@@ -8,8 +8,8 @@ import React, {
 import * as THREE from "three";
 import { countPendingArtwork, createPartArtMaterial, updatePartArtMaterial } from "../../../runtime/render/partArtMaterial";
 import {
-  artworkSurfaceFrame, artworkSurfaceFrameKey, collectArtworkSurfaceState, mapArtworkSurfaceUvs,
-  retainArtworkGroup, type ArtworkSurfaceOwner,
+  artworkSurfaceFrame, artworkSurfaceFrameKey, characterPieceSurface, collectArtworkSurfaceState,
+  mapArtworkSurfaceUvs, retainArtworkGroup, type ArtworkSurfaceOwner,
 } from "../../../runtime/render/artworkSurface";
 import { registerCanvasCapture } from "../../../utils/canvasCapture";
 import { fitWorkingPreviewCamera, visibleObjectBounds, workingPreviewFrame, type WorkingPreviewFit } from "../../../utils/workingPreviewCamera";
@@ -26,12 +26,9 @@ import type {
 import { validateMechanismPreviewReadiness } from "../../../utils/fabrication";
 import { mechanismParts, placeParts, type MechanismPart } from "../../../utils/mechanismParts";
 import { SCENE_PX_PER_MM, SCENE_VIEW, boardToScene, sceneBoundsForSheet } from "../../../utils/coordinates";
-import {
-  fabricablePartOutlinePoints,
-  partLandmarkLocalPoints,
-} from "../../../utils/partGeometry";
 import { characterFabricationHoles, type CharacterFabricationHole } from "../../../utils/characterFabricationHoles";
 import { sceneObjectOutline } from "../../../utils/artworkTargets";
+import { discOutline } from "../../../utils/shapeEditing";
 import {
   loadRapierPhysicsKernel,
   physicsKernelErrorMessage,
@@ -308,11 +305,9 @@ const sceneLocalFromFoundryGeometry = (x: number, y: number): Point => ({
   y: (y * 18) / SCENE_TO_FOUNDRY_SCALE,
 });
 
-const foundryLocalHole = (x: number, y: number, r: number) => {
-  const hole = new THREE.Path();
-  hole.absellipse(x, y, r, r, 0, Math.PI * 2, true);
-  return hole;
-};
+// With corners of its own: a curve gets so few of them from the detail setting that it is drawn as a square.
+const foundryLocalHole = (x: number, y: number, r: number) =>
+  new THREE.Path(discOutline({ x, y }, r).map((point) => new THREE.Vector2(point.x, point.y)));
 
 const foundryLocalShape = (points: Point[]) => {
   const shape = new THREE.Shape(
@@ -484,7 +479,7 @@ const renderFoundryAutomataContext = ({
         skeleton: StandardSkeleton | null | undefined;
         pathTopologyKey: string;
         topologyDetailKey: string;
-        holeDiameterMm: number;
+        physicalKit: ProjectState["settings"]["physicalKit"];
       }
     | undefined;
   const topologyMatches = Boolean(
@@ -497,7 +492,7 @@ const renderFoundryAutomataContext = ({
       topologyRefs.pathTopologyKey === pathTopologyKey &&
       topologyRefs.topologyDetailKey ===
         `${partTopology.bevelEnabled}:${partTopology.edgeGeometryEnabled}:${partTopology.curveSegments}` &&
-      topologyRefs.holeDiameterMm === project.settings.physicalKit.holeDiameterMm,
+      topologyRefs.physicalKit === project.settings.physicalKit,
   );
   const edge = partTopology.edgeGeometryEnabled
     ? foundryAutomataMaterial("#334155", 0.58, materialCache)
@@ -527,7 +522,7 @@ const renderFoundryAutomataContext = ({
       skeleton,
       pathTopologyKey,
       topologyDetailKey: `${partTopology.bevelEnabled}:${partTopology.edgeGeometryEnabled}:${partTopology.curveSegments}`,
-      holeDiameterMm: project.settings.physicalKit.holeDiameterMm,
+      physicalKit: project.settings.physicalKit,
     };
     topologyChanged = true;
 
@@ -535,22 +530,21 @@ const renderFoundryAutomataContext = ({
     project.partOrder.forEach((partId) => {
       const base = project.parts[partId];
       if (!base) return;
-      const landmarks = partLandmarkLocalPoints(base, skeleton);
-      const outline = fabricablePartOutlinePoints(base, landmarks);
+      const physicalHoles = physicalHolesByPart.get(partId) ?? [];
+      const { outline, owner } = characterPieceSurface(base, skeleton, physicalHoles);
       if (outline.length < 3) return;
       const shape = foundrySceneLocalShape(outline);
-      const physicalHoles = physicalHolesByPart.get(partId) ?? [];
       const localHoles = physicalHoles.map(hole => hole.center);
       physicalHoles.forEach(hole =>
         shape.holes.push(foundrySceneLocalHole(hole.center, hole.radius))
       );
       const geometryKey = `automata-part:${partId}:${foundryTopologyPointKey(outline)}:${foundryTopologyPointKey(localHoles)}:${physicalHoles.map(hole => hole.radius).join(',')}:${partTopology.bevelEnabled}:${partTopology.curveSegments}`;
-      const artOptions = foundryArtworkOptions(base, outline, physicalHoles);
+      const artOptions = { ...foundryArtworkOptions(base, outline, physicalHoles), targetFrame: artworkSurfaceFrame(owner, outline) };
       const ownerGeometryKey = `${geometryKey}:art:${artworkSurfaceFrameKey(artOptions.targetFrame)}:${Boolean(base.textureUrl || base.artwork)}:${partTopology.edgeGeometryEnabled}`;
       const retained = retainArtworkGroup(automataRoot!, `foundry-automata-part-${partId}`, ownerGeometryKey, disposeFoundryThreeObject);
       if (retained) {
         const art = retained.getObjectByName(`foundry-automata-art-${partId}`) as THREE.Mesh | undefined;
-        if (art) updatePartArtMaterial(art.material as THREE.MeshBasicMaterial, base, onLoaded, artOptions);
+        if (art) updatePartArtMaterial(art.material as THREE.MeshBasicMaterial, owner, onLoaded, artOptions);
         return;
       }
       const geometry = cachedThreeResource(
@@ -605,7 +599,7 @@ const renderFoundryAutomataContext = ({
         );
         const art = new THREE.Mesh(
           artGeometry,
-          createPartArtMaterial(base, onLoaded, artOptions),
+          createPartArtMaterial(owner, onLoaded, artOptions),
         );
         art.name = `foundry-automata-art-${partId}`;
         art.position.z = 0.09;

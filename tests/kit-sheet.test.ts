@@ -252,7 +252,8 @@ const { labels: boardNames } = labelsOnScreen(boardPlan);
 assert.equal(boardNames.length, 4, 'two gears and two pins have names');
 for (const { text, left, top, right, bottom } of boardNames) assert(!boardHoles.some(({ x, y }) => x > left && x < right && y > top && y < bottom), `${text} covers no hole of the board`);
 // Two pins of one part with no room for a name each share one.
-const spinNames = (size: number) => withKitLayoutLabels(spin, size).labels.map(label => label.text).filter(text => text.startsWith('Torso'));
+const flatPins = kitLayoutForPlan(planFor('spin-gears', CARD_STRIPS))!;
+const spinNames = (size: number) => withKitLayoutLabels(flatPins, size).labels.map(label => label.text).filter(text => text.startsWith('Torso'));
 assert.deepEqual(spinNames(4), ['Torso pins']);
 assert.deepEqual(spinNames(1), ['Torso pin', 'Torso pin']);
 

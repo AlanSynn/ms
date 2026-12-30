@@ -2,7 +2,6 @@ import type { Bounds, Point } from '../types';
 import { ARTWORK_LIMITS } from './artwork';
 
 export const PHYSICAL_OUTLINE_POINT_LIMIT = 512;
-export type OutlineAttachment = { jointId: string; center: Readonly<Point>; radius: number };
 export type PhysicalOutlineValidation =
   | { ok: true; points: Point[]; bounds: Bounds }
   | { ok: false; blocker: string };
@@ -17,27 +16,9 @@ const intersects = (a: Point, b: Point, c: Point, d: Point) => {
   return ((abC > 0 && abD < 0 || abC < 0 && abD > 0) && (cdA > 0 && cdB < 0 || cdA < 0 && cdB > 0))
     || onSegment(a, b, c) || onSegment(a, b, d) || onSegment(c, d, a) || onSegment(c, d, b);
 };
-const segmentDistanceSquared = (point: Point, a: Point, b: Point) => {
-  const dx = b.x - a.x, dy = b.y - a.y;
-  const t = Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / (dx * dx + dy * dy)));
-  return (point.x - a.x - t * dx) ** 2 + (point.y - a.y - t * dy) ** 2;
-};
-const inside = (point: Point, outline: Point[]) => {
-  let result = false;
-  for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
-    const a = outline[i], b = outline[j];
-    if (onSegment(a, b, point)) return true;
-    if ((a.y > point.y) !== (b.y > point.y)
-      && point.x < (b.x - a.x) * (point.y - a.y) / (b.y - a.y) + a.x) result = !result;
-  }
-  return result;
-};
 
 /** An implicit final edge closes the single outer cut contour. No smoothing or repair. */
-export const validatePhysicalOutline = (
-  candidate: unknown,
-  { attachments = [] }: { attachments?: readonly OutlineAttachment[] } = {},
-): PhysicalOutlineValidation => {
+export const validatePhysicalOutline = (candidate: unknown): PhysicalOutlineValidation => {
   if (!Array.isArray(candidate) || candidate.length < 3) return { ok: false, blocker: 'Draw one closed outline.' };
   if (candidate.length > PHYSICAL_OUTLINE_POINT_LIMIT + 1) return { ok: false, blocker: 'Use fewer outline points.' };
   if (candidate.some(point => !point || typeof point !== 'object'
@@ -66,14 +47,6 @@ export const validatePhysicalOutline = (
     return area + point.x * next.y - next.x * point.y;
   }, 0);
   if (!Number.isFinite(twiceArea) || twiceArea === 0) return { ok: false, blocker: 'Give the shape some width.' };
-  for (const attachment of attachments) {
-    if (!Number.isFinite(attachment.center.x) || !Number.isFinite(attachment.center.y)
-      || !Number.isFinite(attachment.radius) || attachment.radius < 0) return { ok: false, blocker: 'Fix the attachment position.' };
-    if (!inside(attachment.center, points) || points.some((point, index) =>
-      segmentDistanceSquared(attachment.center, point, points[(index + 1) % points.length]) < attachment.radius ** 2)) {
-      return { ok: false, blocker: 'Keep the outline outside each attachment ring.' };
-    }
-  }
   const xs = points.map(point => point.x), ys = points.map(point => point.y);
   const x = Math.min(...xs), y = Math.min(...ys);
   return { ok: true, points, bounds: { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y } };
@@ -113,9 +86,8 @@ export const convexOutline = (points: readonly Point[]): Point[] => {
   return lower.concat(upper);
 };
 
-/** Circumscribed vertices enclose the actual hole circle, rather than inscribing it. */
-export const attachmentRingOutline = ({ center, radius }: OutlineAttachment): Point[] => {
-  const sides = 16;
+/** Circumscribed vertices enclose the actual circle, rather than inscribing it. */
+export const discOutline = (center: Readonly<Point>, radius: number, sides = 16): Point[] => {
   // Only floating-point arithmetic headroom; no additional physical clearance.
   const roundoff = Number.EPSILON * Math.max(1, Math.abs(center.x), Math.abs(center.y), radius) * 32;
   const vertexRadius = (radius + roundoff) / Math.cos(Math.PI / sides);
