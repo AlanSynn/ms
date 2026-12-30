@@ -247,7 +247,7 @@ const rowsOf = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings, si
             rows: [
                 ...rows,
                 strip('link-1', 'Drive link', ['B', 'R'], mechanism.couplerLength, pinLevel + 1),
-                strip('link-2', 'Output link', ['C', 'R'], mechanism.couplerLength, pinLevel + 2)
+                strip('link-2', 'Output link', ['C', 'R'], mechanism.outputLinkLength ?? mechanism.couplerLength, pinLevel + 2)
             ]
         };
     }

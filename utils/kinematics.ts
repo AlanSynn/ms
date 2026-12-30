@@ -368,7 +368,8 @@ export const linkageSolver = (config: MechanismConfig): ((crankAngleRad: number)
             const meshPhase = hasInsertedIdlers ? gearTrainMeshPhaseRadAt(radii, radii.length - 1, fabricationPitchMmForMechanism(config)) : 0;
             const phase = config.phase ?? 0;
             const handleRadius = Math.max(1, Math.abs(referencePair.couplerPointDist));
-            const linkLength = Math.max(1, Math.abs(referencePair.couplerLength));
+            const driveLink = Math.max(1, Math.abs(referencePair.couplerLength));
+            const outputLink = Math.max(1, Math.abs(referencePair.outputLinkLength ?? driveLink));
             return crankAngleRad => {
                 const angle1 = crankAngle(crankAngleRad);
                 const outAngle = angle1 * ratio + meshPhase + phase;
@@ -380,7 +381,7 @@ export const linkageSolver = (config: MechanismConfig): ((crankAngleRad: number)
                     x: p2.x + handleRadius * Math.cos(outAngle),
                     y: p2.y + handleRadius * Math.sin(outAngle)
                 };
-                const effector = getCircleIntersection(drivePin, linkLength, outputPin, linkLength, flip);
+                const effector = getCircleIntersection(drivePin, driveLink, outputPin, outputLink, flip);
                 const fallbackEffector = { x: (drivePin.x + outputPin.x) / 2, y: (drivePin.y + outputPin.y) / 2 };
                 return { p1, p2, j1: drivePin, j2: outputPin, aux, effector: effector ?? fallbackEffector, isValid: Boolean(effector) };
             };

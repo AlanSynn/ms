@@ -142,6 +142,7 @@ export const mechanismForSpacing = (mechanism: MechanismConfig, pitchMm: number)
         crankLength: sized(mechanism.crankLength),
         rockerLength: sized(mechanism.rockerLength),
         couplerLength: sized(mechanism.couplerLength),
+        outputLinkLength: mechanism.outputLinkLength && sized(mechanism.outputLinkLength),
         couplerPointDist: sized(mechanism.couplerPointDist),
         groundLength: sized(mechanism.groundLength),
         fabricationMetadata: { ...mechanism.fabricationMetadata, gridPitchMm: pitchMm }
@@ -410,13 +411,16 @@ export const normalizeGearLinkageToReference = <T extends Partial<MechanismConfi
     const output = radii.at(-1) ?? REFERENCE_DEFAULTS.gearLinkage.outputRadius;
     const ratio = outputRatioForRadii(radii);
     const pitchMm = fabricationPitchMmForMechanism(mechanism);
+    const driveLink = nearestWholeLinkLength(mechanism.couplerLength ?? REFERENCE_DEFAULTS.gearLinkage.outputLinkage, pitchMm);
+    const outputLink = nearestWholeLinkLength(mechanism.outputLinkLength ?? driveLink, pitchMm);
     return {
         ...mechanism,
         crankLength: radii[0],
         rockerLength: output,
         groundLength: endpointSpanForRadii(radii, mechanism.groundLength, REFERENCE_DEFAULTS.gearLinkage.centerDistance * pitchMm / REFERENCE_DEFAULTS.pitchMm, mmToScene(pitchMm)),
         couplerPointDist: nearestSharedAttachmentRadiusForScene(drive, output, mechanism.couplerPointDist ?? 0, pitchMm),
-        couplerLength: nearestWholeLinkLength(mechanism.couplerLength ?? REFERENCE_DEFAULTS.gearLinkage.outputLinkage, pitchMm),
+        couplerLength: driveLink,
+        outputLinkLength: outputLink === driveLink ? undefined : outputLink,
         gearTrainRadii: radii,
         gearRatio: ratio,
         speed2: ratio

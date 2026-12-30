@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+
+import type { MechanismConfig, ProjectState } from '../types';
+import { createBuildPlanV1 } from '../utils/buildPlan';
+import { SCENE_PX_PER_MM } from '../utils/coordinates';
+import { calculateLinkage } from '../utils/kinematics';
+import { kitBuildForPlan } from '../utils/kitBuild';
+import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
+import type { KitDefinition } from '../utils/kitDefinition';
+import { mechanismParts } from '../utils/mechanismParts';
+import { mechanismsSharePhysicalConfiguration } from '../utils/mechanismBindings';
+import { mechanismForSpacing, normalizeMechanismToFabricationSet } from '../utils/mechanismReference';
+import { placeMechanismOnBoard } from '../utils/mechanismRecommendations';
+import { createDefaultMechanism, createLessonProject, loadProjectSnapshot } from '../utils/project';
+import { serializeProject } from '../utils/projectSerialization';
+
+// A gear linkage: two gears that other gears join, each with a link, and the pin where both links meet.
+
+const DAZZLINKS: KitDefinition = {
+  ...DAZZLINKS_BEAMS,
+  holes: { made: 'ready', pitchMm: 25.4, strips: [5, 11] },
+  joint: { ...DAZZLINKS_BEAMS.joint, widthMm: 6.35 },
+};
+const project = createLessonProject('waving-arm');
+const [lesson] = project.mechanisms;
+const kit = project.settings.physicalKit;
+const mm = (millimetres: number) => millimetres * SCENE_PX_PER_MM;
+const radius: Record<number, number> = { 8: 10, 24: 30, 40: 50, 56: 70 };
+const { targetPartId, targetPathId, targetAnchorJointId } = lesson;
+/** A gear linkage for the waving arm, on holes of the board. */
+const linkage = (teeth: number[], change: Partial<MechanismConfig> = {}) => {
+  const radii = teeth.map((count) => mm(radius[count]));
+  return placeMechanismOnBoard(project, normalizeMechanismToFabricationSet({
+    ...createDefaultMechanism('gear_linkage', 'linkage'), targetPartId, targetPathId, targetAnchorJointId,
+    gearTrainRadii: radii, crankLength: radii[0], rockerLength: radii.at(-1)!, ...change,
+  }));
+};
+const withLinkage = (mechanism: MechanismConfig): ProjectState => ({ ...project, mechanisms: [mechanism] });
+const ANGLES = Array.from({ length: 24 }, (_, index) => (index * Math.PI) / 12);
+
+// The two links can have different lengths. Everything takes them from the same two fields.
+const [drive, output] = [mm(120), mm(80)];
+const twoLinks = linkage([24, 8, 8, 24], { couplerLength: drive, outputLinkLength: output });
+for (const angle of ANGLES) {
+  const { j1, j2, effector, isValid } = calculateLinkage(twoLinks, angle);
+  assert(isValid);
+  assert(Math.abs(Math.hypot(effector.x - j1.x, effector.y - j1.y) - drive) < 1e-6, 'the drive link keeps its length');
+  assert(Math.abs(Math.hypot(effector.x - j2.x, effector.y - j2.y) - output) < 1e-6, 'and the output link its own');
+}
+const linksOf = (mechanism: MechanismConfig, physicalKit = kit) =>
+  mechanismParts(mechanism, physicalKit).filter(({ id }) => id.startsWith('link-')).map(({ label, spanMm, holesMm }) => [label, spanMm, holesMm.length]);
+assert.deepEqual(linksOf(twoLinks), [['Drive link', 120, 7], ['Output link', 80, 5]]);
+
+// It is saved only when it says something, so a linkage with two equal links stays what earlier versions wrote.
+const reopened = (mechanism: MechanismConfig) => loadProjectSnapshot(JSON.parse(serializeProject(withLinkage(mechanism)))).mechanisms[0];
+assert.deepEqual([reopened(twoLinks).couplerLength, reopened(twoLinks).outputLinkLength], [drive, output]);
+const equalLinks = linkage([24, 8, 8, 24], { couplerLength: drive, outputLinkLength: mm(118) });
+assert.equal(equalLinks.outputLinkLength, undefined, 'the nearest real link is as long as the drive link');
+assert(!serializeProject(withLinkage(equalLinks)).includes('outputLinkLength'));
+assert(!mechanismsSharePhysicalConfiguration(twoLinks, equalLinks), 'two linkages with another output link are two mechanisms');
+const onOtherBoard = mechanismForSpacing(twoLinks, 25);
+assert.deepEqual([onOtherBoard.couplerLength, onOtherBoard.outputLinkLength], [mm(150), mm(100)], 'a board with another hole spacing keeps the holes of both links');
+
+// A kit gets two strips, and its steps say which one goes where. The spare holes of a strip lie behind its first pin, as on the screen.
+const stepsWith = (mechanism: MechanismConfig, buildKit: KitDefinition = LEGO_TECHNIC) => {
+  const build = kitBuildForPlan(createBuildPlanV1(withLinkage(mechanism)), buildKit);
+  assert.deepEqual(build.blockers, []);
+  return build.steps.filter(({ label }) => /links$/.test(label)).map(({ instruction }) => instruction);
+};
+assert.deepEqual(stepsWith(twoLinks), [
+  'Pin hole 1 of a 7-hole beam to the drive crank pin, and hole 1 of a 5-hole beam to the output crank pin.',
+  'Pin hole 7 of the drive beam to hole 5 of the output beam.',
+]);
+assert.deepEqual(stepsWith(equalLinks), ['Pin hole 1 of a 7-hole beam to each crank pin.', 'Pin hole 7 of both beams together.']);
+assert.deepEqual(stepsWith(twoLinks, DAZZLINKS), [
+  'Pin hole 5 of an 11-hole beam to the drive crank pin, and hole 1 of a 5-hole beam to the output crank pin.',
+  'Pin hole 11 of the drive beam to hole 5 of the output beam.',
+]);
+
+// A file from before has two gears with nothing between them. It opens, and every joint moves as it did.
+const old = { ...createDefaultMechanism('gear_linkage', 'old'), anchorX: -120, anchorY: -40, groundLength: 240, gearTrainRadii: [60, 60], couplerLength: 160, couplerPointDist: 40, speed2: -1, gearRatio: -1 };
+for (const phase of [0, 0.4]) {
+  const opened = reopened({ ...old, phase });
+  for (const angle of ANGLES) {
+    const { j1, j2, effector } = calculateLinkage(opened, angle);
+    const pins = [{ x: -120 + 40 * Math.cos(angle), y: -40 + 40 * Math.sin(angle) }, { x: 120 + 40 * Math.cos(phase - angle), y: -40 + 40 * Math.sin(phase - angle) }];
+    const [b, c] = pins;
+    const [halfX, halfY] = [(c.x - b.x) / 2, (c.y - b.y) / 2];
+    const up = Math.sqrt(160 ** 2 - halfX ** 2 - halfY ** 2) / Math.hypot(halfX, halfY);
+    [[j1, b], [j2, c], [effector, { x: b.x + halfX - halfY * up, y: b.y + halfY + halfX * up }]].forEach(([now, before]) =>
+      assert(Math.hypot(now.x - before.x, now.y - before.y) < 1e-6));
+  }
+}
+
+console.log('gear linkage ok: two links');

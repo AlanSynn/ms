@@ -111,15 +111,28 @@ const gearTrainSteps = (build: KitBuildV1, targets: readonly KitStepTarget[], ad
 const fromAxle = (holes: number) => `${Math.round(holes)} ${Math.round(holes) === 1 ? 'hole' : 'holes'}`;
 
 const gearCrankSteps = (build: KitBuildV1, targets: readonly KitStepTarget[], adds: Adds, parts: readonly MechanismPart[]): StepDraft[] => {
-    const [link] = build.strips;
+    const [drive, output] = ['link-1', 'link-2'].map(id => build.strips.find(strip => strip.id === id)!);
+    const [driveLink, outputLink] = [drive, output].map(strip => ({ beam: counted(strip.holes, 'hole beam'), ...pinHoles(strip) }));
+    const alike = drive.holes === output.holes && drive.spareHoles === output.spareHoles;
     const radius = fromAxle(build.joints.find(({ id }) => id === 'B')!.holesAway!);
     return [
         ...gearSteps(build, adds, parts),
         has(parts, 'crank-1')
             ? { label: 'Add cranks', instruction: `Fix a crank beam on each gear axle. Use its hole ${radius} from the axle.`, ...adds(['crank-1', `crank-${build.gears.length}`]), groundHoles: [] }
             : { label: 'Add cranks', instruction: `Use the gear hole ${radius} from each gear center as a crank pin.`, partNames: [], groundHoles: [] },
-        { label: 'Add links', instruction: `Pin hole 1 of ${counted(link.holes, 'hole beam')} to each crank pin.`, ...adds(['link-1', 'link-2', 'pin-B', 'pin-C']), groundHoles: [] },
-        { label: 'Join links', instruction: `Pin hole ${link.usedHoles} of both beams together.`, ...adds(['pin-R']), groundHoles: [] },
+        {
+            label: 'Add links',
+            instruction: alike ? `Pin hole ${driveLink.first} of ${driveLink.beam} to each crank pin.`
+                : `Pin hole ${driveLink.first} of ${driveLink.beam} to the drive crank pin, and hole ${outputLink.first} of ${outputLink.beam} to the output crank pin.`,
+            ...adds(['link-1', 'link-2', 'pin-B', 'pin-C']),
+            groundHoles: []
+        },
+        {
+            label: 'Join links',
+            instruction: alike ? `Pin hole ${driveLink.last} of both beams together.` : `Pin hole ${driveLink.last} of the drive beam to hole ${outputLink.last} of the output beam.`,
+            ...adds(['pin-R']),
+            groundHoles: []
+        },
         ...attachSteps(targets, 'R', 'that pin too'),
         ...attachSteps(targets, 'B', 'the drive crank pin'),
         ...attachSteps(targets, 'C', 'the output crank pin')
