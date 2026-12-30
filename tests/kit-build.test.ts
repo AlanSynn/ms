@@ -12,7 +12,7 @@ import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
 import type { KitDefinition, KitMechanismType } from '../utils/kitDefinition';
 import { kitCheckForMechanism, kitTypeBlocker } from '../utils/kitDesignCheck';
 import { kitPrintedGearShape } from '../utils/kitPrintedGears';
-import { fitMechanismToTargetPath } from '../utils/mechanismRecommendations';
+import { placeMechanismOnBoard } from '../utils/mechanismRecommendations';
 import { applyProjectAction, createDefaultMechanism, createLessonProject } from '../utils/project';
 
 const DAZZLINKS: KitDefinition = {
@@ -162,10 +162,11 @@ assert.deepEqual(spinDazzlinks.printed.map(part => [part.teeth, part.quantity, p
 ], 'printed gear radius is teeth x 1.25 mm x s, centre hole is the dowel');
 assert(spinDazzlinks.steps.some(step => step.instruction === 'Put the printed 24-tooth gear on an axle through ground-beam hole 5.' && step.partNames.includes('3-in dowel')));
 
-// A gear crank, fitted to the waving-arm path as the Foundry does it.
+// A gear crank as it is made new, which moves the waving arm.
 const wavingProject = createLessonProject('waving-arm');
 const bare = { ...wavingProject, mechanisms: [] };
-const gearCrank = fitMechanismToTargetPath(bare, createDefaultMechanism('gear_linkage', 'gear-crank'), 'path-right-arm');
+const { partId: targetPartId, targetAnchorJointId } = wavingProject.paths['path-right-arm'];
+const gearCrank = placeMechanismOnBoard(bare, { ...createDefaultMechanism('gear_linkage', 'gear-crank'), targetPathId: 'path-right-arm', targetPartId, targetAnchorJointId });
 const crankPlan = createBuildPlanV1({ ...bare, mechanisms: [gearCrank] });
 const crankLego = kitBuildForPlan(crankPlan, LEGO_TECHNIC);
 assert.equal(crankLego.support, 'kit', 'LEGO cranks a gear with a liftarm locked on its axle');
