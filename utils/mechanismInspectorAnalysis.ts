@@ -18,8 +18,8 @@ import {
 import { sampleFeasibleRange } from "./fabricationReadiness";
 import { SCENE_PX_PER_MM } from "./coordinates";
 import { gearTrainPitchRadii } from "./kinematics";
-import { kitCanPrintGear } from "./kitPrintedGears";
-import { kitGearMatches, kitGearTeethForRadius } from "./kitStrips";
+import { kitCanPrintGear, kitPrintedGearFor } from "./kitPrintedGears";
+import { kitCanCrankGear, kitGearMatches, kitGearTeethForRadius } from "./kitStrips";
 import { holdsPartOnCoupler, mechanismOutputBindings } from "./mechanismBindings";
 import { mechanismBindingWarnings } from "./motion";
 
@@ -128,7 +128,7 @@ export type InspectorParametricModel = Readonly<{
   gearControls: readonly InspectorGearControl[];
   /** The smallest gear that can go between two others. */
   newIdlerGear?: GearOption;
-  /** How far from its center the output gear of a gear train has holes; empty for one without holes. */
+  /** How far from its center the output gear of a gear train can hold a pin; empty for one without holes. */
   outputHolesMm: readonly number[];
   linkageControls: readonly InspectorLinkageControl[];
   /** The holes of a four-bar's coupler that can hold its part, by the spaces between them and joint B. */
@@ -152,6 +152,18 @@ const gearOptions = (
     const offered = madeWith && (!needsHoles || attachmentHoleCentersMm.length);
     return offered || key === current ? [{ key, teeth: madeWith ?? teeth }] : [];
   });
+};
+
+/** How far from its center the output gear can hold a pin, with the project's kit. The hole in use is always there. */
+const outputHoles = (radius: number, couplerPointDist: number, { buildKit, gridPitchMm }: PhysicalKitSettings) => {
+  const gear = fabricationGearSpecForPitchRadius(Math.abs(radius) / SCENE_PX_PER_MM, gridPitchMm);
+  const holesMm = fabricationGearHoleDistancesMm(gear);
+  if (!buildKit) return holesMm;
+  const radiusHoles = gear.pitchRadiusMm / gridPitchMm;
+  const own = kitGearTeethForRadius(buildKit, radiusHoles);
+  const printed = kitPrintedGearFor(buildKit, gear.teeth, radiusHoles).pinHolesMm.map(({ x, y }) => Math.hypot(x, y) / buildKit.holes.pitchMm);
+  const holdsPin = (holes: number) => own ? kitCanCrankGear(buildKit, [own], holes) : printed.some((hole) => Math.abs(hole - holes) < 0.01);
+  return holesMm.filter((mm) => holdsPin(mm / gridPitchMm) || Math.abs(mm - couplerPointDist / SCENE_PX_PER_MM) < 0.5);
 };
 
 /** The links that a kit has, or that MotionCraft prints, by the distance between their two pins. */
@@ -239,7 +251,7 @@ export const getInspectorParametricModel = (
       : [];
   const outputHolesMm =
     mechanism.type === "gear"
-      ? fabricationGearHoleDistancesMm(fabricationGearSpecForPitchRadius(Math.abs(radii.at(-1) ?? 0) / SCENE_PX_PER_MM, physicalKit.gridPitchMm))
+      ? outputHoles(radii.at(-1) ?? 0, mechanism.couplerPointDist, physicalKit)
       : [];
   const pairedLinkValue = fabricationLinkageSpacesForSceneLength(mechanism.couplerLength, physicalKit.gridPitchMm);
   const model = Object.freeze({

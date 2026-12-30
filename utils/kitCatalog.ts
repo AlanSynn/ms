@@ -8,6 +8,7 @@ import {
     fabricationGearRadiusForTeeth
 } from './fabricationContract';
 import { KIT_FORMAT, KIT_VERSION, type KitDefinition } from './kitDefinition';
+import { AXLE_HOLE_STRIPS } from './kitStrips';
 
 /**
  * Built-in kits as plain KitDefinition values. Part numbers come from the BrickLink
@@ -22,15 +23,20 @@ export const LEGO_TECHNIC: KitDefinition = {
     format: KIT_FORMAT,
     version: KIT_VERSION,
     id: 'lego-technic',
-    revision: 1,
+    revision: 2,
     name: 'LEGO® Technic',
     holes: { made: 'ready', pitchMm: 8, strips: [3, 5, 7, 9, 11, 13, 15] },
     // 3673 holds two beams; 32556 holds three.
     joint: { kind: 'pin', widthMm: 4.8, partsPerPin: 3 },
-    // A thin liftarm with axle holes (11478) locks on a gear axle as a crank.
+    // A thin liftarm with axle holes locks on a gear axle as a crank.
     fixedOnAxle: true,
-    // Module 1: 8, 24 and 40 teeth are 0.5, 1.5 and 2.5 holes in radius. No 56-tooth gear.
-    gears: { teeth: [8, 24, 40], meshCheck: { teethA: 24, teethB: 8, holesApart: 2 } },
+    gears: {
+        // Module 1: 8, 24 and 40 teeth are 0.5, 1.5 and 2.5 holes in radius. No 56-tooth gear.
+        teeth: [8, 24, 40],
+        meshCheck: { teethA: 24, teethB: 8, holesApart: 2 },
+        // Their round holes lie half a hole beside the lines through the axle, so a pin that has to be a whole number of holes away needs a crank.
+        faceHoleRadii: { 24: [0.707], 40: [0.707, 1.581] }
+    },
     board: null,
     printing: true,
     stand: [{ name: 'Open frame 5×11 (64178)', quantity: 1 }],
@@ -46,7 +52,7 @@ export const LEGO_TECHNIC: KitDefinition = {
         joint: { 2: 'Pin without Friction Ridges (3673)', 3: 'Pin 3L without Friction Ridges (32556)' },
         axle: 'Axle 4L (3705)',
         axleKeeper: 'Bush (3713)',
-        crank: 'Liftarm Thin 1×5 - Axle Holes (11478)'
+        crank: AXLE_HOLE_STRIPS[3]
     }
 };
 

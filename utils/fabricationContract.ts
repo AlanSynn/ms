@@ -175,6 +175,14 @@ export const fabricationGearSpecForPitchRadius = (pitchRadius: number, pitchMm =
 export const fabricationGearHoleKeepsCard = ({ rootRadiusMm }: Pick<FabricationGearSpec, 'rootRadiusMm'>, distanceMm: number) =>
     rootRadiusMm - distanceMm - FABRICATION_HOLE_RADIUS_MM >= KIT_PIN_MATERIAL_MM;
 
+const EPSILON_MM = 1e-9;
+/** The holes of a gear that keep card to the roots of its teeth, to its axle and to each other. The inner ones come first. */
+export const gearHolesWithCard = (holesMm: readonly Point[], rootRadiusMm: number, holeMm: number, cardMm: number): Point[] => {
+    const clear = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) - holeMm >= cardMm - EPSILON_MM;
+    return holesMm.reduce<Point[]>((kept, hole) =>
+        rootRadiusMm - Math.hypot(hole.x, hole.y) - holeMm / 2 >= cardMm - EPSILON_MM && [{ x: 0, y: 0 }, ...kept].every(other => clear(hole, other)) ? [...kept, hole] : kept, []);
+};
+
 /** How far from a gear's center it has holes. The gear with 8 teeth has none. */
 export const fabricationGearHoleDistancesMm = ({ attachmentHoleCentersMm }: Pick<FabricationGearSpec, 'attachmentHoleCentersMm'>) =>
     [...new Set(attachmentHoleCentersMm.map(({ x, y }) => roundHalfEven(Math.hypot(x, y))))].sort((a, b) => a - b);

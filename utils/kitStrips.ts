@@ -82,10 +82,29 @@ export const kitGearTeethForRadius = (kit: KitDefinition, radiusHoles: number) =
 /** Crank pins of MotionCraft gear cranks sit one hole from the gear axle. */
 export const KIT_CRANK_RADIUS_HOLES = 1;
 
+/**
+ * Strips that lock on an axle with the hole at either end and hold a pin only between their ends, by how many holes they have.
+ * A kit names one of them, because an earlier version opens no file whose kit has a field that it does not know.
+ */
+export const AXLE_HOLE_STRIPS: Readonly<Record<number, string>> = {
+    3: 'Liftarm Thin 1×3 - Axle Holes (6632)',
+    5: 'Liftarm Thin 1×5 - Axle Holes (11478)'
+};
+
+/** The shortest strip of a kit that locks on an axle and holds a pin so many holes from it, if the kit has one. */
+export const kitCrank = (kit: KitDefinition, radiusHoles: number): { holes: number; name: string } | undefined => {
+    const spaces = Math.round(radiusHoles);
+    if (!kit.fixedOnAxle || Math.abs(radiusHoles - spaces) > GEAR_RADIUS_TOLERANCE_HOLES) return undefined;
+    const name = kit.names?.crank ?? 'Crank beam';
+    const strips = Object.entries(AXLE_HOLE_STRIPS).map(([holes, strip]) => ({ holes: Number(holes), name: strip }));
+    if (strips.some(strip => strip.name === name)) return strips.find(({ holes }) => holes >= spaces + 2);
+    const holes = kitStripForHoles(kit, spaces + 1);
+    return holes ? { holes, name } : undefined;
+};
+
 /** Can this kit hold a pin on a turning gear: in a strip locked on the axle, or in a face hole at that radius. */
 export const kitCanCrankGear = (kit: KitDefinition, gearTeeth: readonly number[], radiusHoles = KIT_CRANK_RADIUS_HOLES) => {
-    const onStrip = Math.abs(radiusHoles - Math.round(radiusHoles)) <= GEAR_RADIUS_TOLERANCE_HOLES;
-    if (kit.fixedOnAxle && onStrip && kitLongestStripHoles(kit) > radiusHoles) return true;
+    if (kitCrank(kit, radiusHoles)) return true;
     return gearTeeth.length > 0 && gearTeeth.every(teeth =>
         (kit.gears?.faceHoleRadii?.[String(teeth)] ?? []).some(radius => Math.abs(radius - radiusHoles) <= GEAR_RADIUS_TOLERANCE_HOLES));
 };
