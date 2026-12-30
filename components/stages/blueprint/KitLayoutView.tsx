@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from "react";
 
 import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
 import type { BuildPlanV1 } from "../../../utils/buildPlan";
-import { kitLayoutForPlan, type KitLayoutV1 } from "../../../utils/kitLayout";
+import { kitLayoutForPlan, withKitLayoutLabels, type KitLayoutV1 } from "../../../utils/kitLayout";
 import { ACTION_COLORS, HINGE_COLORS, KIT_BEAM_COLOR, PATH_COLORS, SCENE_BACKGROUND } from "../../../utils/sceneColors";
 
 const finiteFrame = ({ frame }: KitLayoutV1) =>
@@ -19,12 +19,23 @@ const boardGrid = (layout: KitLayoutV1, cells: number, text: number) => {
   const band = text * 2;
   const indices = Array.from({ length: Math.max(0, cells) }, (_, index) => index);
   const cols = indices
-    .map((col) => ({ label: String.fromCharCode(65 + col), xMm: (col - centre) * layout.pitchMm }))
-    .filter(({ xMm: x }) => x >= xMm + band && x <= xMm + widthMm - text / 2);
+    .map((col) => ({ label: String.fromCharCode(65 + col), x: (col - centre) * layout.pitchMm, y: yMm + text }))
+    .filter(({ x }) => x >= xMm + band && x <= xMm + widthMm - text / 2);
   const rows = indices
-    .map((row) => ({ label: String(row + 1), yMm: (centre - row) * layout.pitchMm }))
-    .filter(({ yMm: y }) => y >= yMm + band && y <= yMm + heightMm - text / 2);
-  return { cols, rows };
+    .map((row) => ({ label: String(row + 1), x: xMm + text, y: (row - centre) * layout.pitchMm }))
+    .filter(({ y }) => y >= yMm + band && y <= yMm + heightMm - text / 2);
+  const holes = cols.flatMap((col) => rows.map((row) => ({ label: `${col.label}${row.label}`, x: col.x, y: row.y })));
+  return { cols, rows, holes };
+};
+
+/** What the sheet of a plan shows, or nothing when there is nothing to lay out. */
+const drawingForPlan = (plan: BuildPlanV1) => {
+  const layout = kitLayoutForPlan(plan);
+  if (!layout || !finiteFrame(layout)) return undefined;
+  // Labels and lines keep one on-screen size whatever the kit's scale, and the numbers of a long beam stay apart.
+  const text = Math.min(Math.max(layout.frame.widthMm, layout.frame.heightMm) / 40, layout.pitchMm * 0.8);
+  const board = plan.kitBuild?.ground?.kind === "board" ? boardGrid(layout, plan.profile.boardCells, text) : undefined;
+  return { text, board, layout: withKitLayoutLabels(layout, text, board && [...board.cols, ...board.rows, ...board.holes]) };
 };
 
 /**
@@ -47,7 +58,7 @@ export const KitLayoutView = ({
   playbackClock?: PlaybackClock;
   playing?: boolean;
 }) => {
-  const layout = useMemo(() => kitLayoutForPlan(plan), [plan]);
+  const drawing = useMemo(() => drawingForPlan(plan), [plan]);
   const pulseRef = useRef<SVGGElement>(null);
   useEffect(() => {
     const node = pulseRef.current;
@@ -64,36 +75,27 @@ export const KitLayoutView = ({
       node.removeAttribute("opacity");
       node.setAttribute("data-progress", "0");
     };
-  }, [layout, playbackClock, playing]);
+  }, [drawing, playbackClock, playing]);
 
-  const build = plan.kitBuild;
   // A blocked build has nothing to lay out; its fixes are in the left pane and the status bar.
-  if (build?.blockers.length) {
+  if (plan.kitBuild?.blockers.length) {
     return <div className="blueprint-empty-state" data-testid={`${testId}-blocked`} data-kit-pilot="layout" />;
   }
-  if (!layout || !finiteFrame(layout)) {
+  if (!drawing) {
     return (
       <div className="blueprint-empty-state" data-testid={`${testId}-empty`} data-kit-pilot="layout">
         Add a mechanism.
       </div>
     );
   }
+  const { layout, text, board } = drawing;
   const { frame, beam } = layout;
-  // Labels and lines keep one on-screen size whatever the kit's scale.
-  const text = Math.max(frame.widthMm, frame.heightMm) / 40;
   const line = text / 8;
   const ink = HINGE_COLORS.ring;
   const highlighted = new Set(highlightHoles);
-  const board = build?.ground?.kind === "board" ? boardGrid(layout, plan.profile.boardCells, text) : undefined;
-  const side = beam
-    ? (() => {
-        const length = Math.hypot(beam.endMm.x - beam.startMm.x, beam.endMm.y - beam.startMm.y) || 1;
-        return { x: -(beam.endMm.y - beam.startMm.y) / length, y: (beam.endMm.x - beam.startMm.x) / length };
-      })()
-    : { x: -1, y: 0 };
-  const reach = beam ? layout.pitchMm / 2 - beam.widthMm / 2 : 0;
-  const direction = { x: side.y, y: -side.x };
-  const holeLabelOffset = (beam?.widthMm ?? 0) / 2 + text;
+  const span = beam && { x: beam.endMm.x - beam.startMm.x, y: beam.endMm.y - beam.startMm.y };
+  // Round caps add half the strip width, so the strip ends half a hole spacing past its end holes.
+  const reach = beam && span ? (layout.pitchMm - beam.widthMm) / 2 / (Math.hypot(span.x, span.y) || 1) : 0;
   const highlightRing = layout.holeDiameterMm / 2 + line * 3;
   return (
     <svg
@@ -112,37 +114,35 @@ export const KitLayoutView = ({
       {board && (
         <g data-testid={`${testId}-board`} fill={ink}>
           {board.cols.map((col) => (
-            <text key={`col-${col.label}`} data-board-col={col.label} x={col.xMm} y={frame.yMm + text} fontSize={text} textAnchor="middle" dominantBaseline="central">
+            <text key={`col-${col.label}`} data-board-col={col.label} x={col.x} y={col.y} fontSize={text} textAnchor="middle" dominantBaseline="central">
               {col.label}
             </text>
           ))}
           {board.rows.map((row) => (
-            <text key={`row-${row.label}`} data-board-row={row.label} x={frame.xMm + text} y={row.yMm} fontSize={text} textAnchor="middle" dominantBaseline="central">
+            <text key={`row-${row.label}`} data-board-row={row.label} x={row.x} y={row.y} fontSize={text} textAnchor="middle" dominantBaseline="central">
               {row.label}
             </text>
           ))}
-          {board.cols.flatMap((col) =>
-            board.rows.map((row) => (
-              <circle
-                key={`${col.label}${row.label}`}
-                data-board-hole={`${col.label}${row.label}`}
-                cx={col.xMm}
-                cy={row.yMm}
-                r={layout.holeDiameterMm / 2}
-                fill="#ffffff"
-                stroke={ink}
-                strokeWidth={line}
-              />
-            )),
-          )}
+          {board.holes.map((hole) => (
+            <circle
+              key={hole.label}
+              data-board-hole={hole.label}
+              cx={hole.x}
+              cy={hole.y}
+              r={layout.holeDiameterMm / 2}
+              fill="#ffffff"
+              stroke={ink}
+              strokeWidth={line}
+            />
+          ))}
         </g>
       )}
-      {beam && (
+      {beam && span && (
         <line
-          x1={beam.startMm.x - direction.x * reach}
-          y1={beam.startMm.y - direction.y * reach}
-          x2={beam.endMm.x + direction.x * reach}
-          y2={beam.endMm.y + direction.y * reach}
+          x1={beam.startMm.x - span.x * reach}
+          y1={beam.startMm.y - span.y * reach}
+          x2={beam.endMm.x + span.x * reach}
+          y2={beam.endMm.y + span.y * reach}
           stroke={KIT_BEAM_COLOR}
           strokeWidth={beam.widthMm}
           strokeLinecap="round"
@@ -165,16 +165,6 @@ export const KitLayoutView = ({
                 stroke={ink}
                 strokeWidth={line}
               />
-              <text
-                x={hole.xMm + side.x * holeLabelOffset}
-                y={hole.yMm + side.y * holeLabelOffset}
-                fontSize={text}
-                textAnchor="middle"
-                dominantBaseline="central"
-                fill={ink}
-              >
-                {hole.number}
-              </text>
             </g>
           ))}
         </g>
@@ -192,12 +182,17 @@ export const KitLayoutView = ({
         );
       })}
       {layout.gears.map((gear) => (
-        <g key={gear.id} data-gear={gear.id}>
-          <circle cx={gear.xMm} cy={gear.yMm} r={gear.pitchRadiusMm} fill="none" stroke={ink} strokeWidth={line} strokeDasharray={`${line * 4} ${line * 3}`} />
-          <text x={gear.xMm} y={gear.yMm + gear.pitchRadiusMm + text * 1.2} fontSize={text} textAnchor="middle" fill={ink}>
-            {gear.printed ? `${gear.label} (printed)` : gear.label}
-          </text>
-        </g>
+        <circle
+          key={gear.id}
+          data-gear={gear.id}
+          cx={gear.xMm}
+          cy={gear.yMm}
+          r={gear.pitchRadiusMm}
+          fill="none"
+          stroke={ink}
+          strokeWidth={line}
+          strokeDasharray={`${line * 4} ${line * 3}`}
+        />
       ))}
       {layout.pivots.map((pivot) => (
         <circle
@@ -213,26 +208,21 @@ export const KitLayoutView = ({
       ))}
       {layout.characterPins.map((pin) => {
         const arm = text * 0.7;
-        const away = pin.groundHole !== undefined ? { x: -side.x, y: -side.y } : { x: -1, y: 0 };
-        const offset = pin.groundHole !== undefined ? holeLabelOffset : text;
         return (
-          <g key={pin.id} data-character-pin={pin.id} stroke={ink} strokeWidth={line * 1.5}>
-            <circle cx={pin.xMm} cy={pin.yMm} r={text * 0.5} fill="none" />
+          <g key={pin.id} data-character-pin={pin.id} fill="none" stroke={ink} strokeWidth={line * 1.5}>
+            <circle cx={pin.xMm} cy={pin.yMm} r={text * 0.5} />
             <path d={`M${pin.xMm - arm} ${pin.yMm}H${pin.xMm + arm}M${pin.xMm} ${pin.yMm - arm}V${pin.yMm + arm}`} />
-            <text
-              x={pin.xMm + away.x * offset}
-              y={pin.yMm + away.y * offset}
-              fontSize={text}
-              textAnchor={Math.abs(away.x) < 0.5 ? "middle" : away.x > 0 ? "start" : "end"}
-              dominantBaseline="central"
-              fill={ink}
-              stroke="none"
-            >
-              {`${pin.partName} pin`}
-            </text>
           </g>
         );
       })}
+      {/* On top of everything, each with an edge in the sheet's color, so that a line behind it does not run through its letters. */}
+      <g fill={ink} stroke={SCENE_BACKGROUND} strokeWidth={line * 3} strokeLinejoin="round" paintOrder="stroke" fontSize={text} textAnchor="middle" dominantBaseline="central">
+        {layout.labels.map((label) => (
+          <text key={label.id} data-label={label.id} x={label.xMm} y={label.yMm}>
+            {label.text}
+          </text>
+        ))}
+      </g>
     </svg>
   );
 };

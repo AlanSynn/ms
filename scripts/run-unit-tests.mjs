@@ -58,6 +58,7 @@ const UNIT_TEST_FILES = [
   'landing-page.test.ts',
   'later-files.test.ts',
   'mechanism-bindings.test.ts',
+  'mechanism-export.test.ts',
   'mechanism-fit-worker.test.ts',
   'mechanism-recommendation-worker.test.ts',
   'motion-chains.test.ts',
