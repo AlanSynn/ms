@@ -94,5 +94,7 @@ export const mechanismSpots = (mechanism: MechanismConfig): string[] => {
         const [drive, output] = linksOf(mechanism);
         return ['B', ...along(drive), 'R', ...along(output).reverse(), 'C'];
     }
-    return gearsOf(mechanism).flatMap(({ holes }, gear) => holes.map(({ x, y }) => `G${gear + 1}:${x}:${y}`));
+    // A step names a hole of a gear by one of eight directions, and two holes in between have the same.
+    const isNamed = ({ x, y }: Point) => !x || !y || Math.abs(x) === Math.abs(y);
+    return gearsOf(mechanism).flatMap(({ holes }, gear) => holes.filter(isNamed).map(({ x, y }) => `G${gear + 1}:${x}:${y}`));
 };

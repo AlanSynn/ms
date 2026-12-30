@@ -594,15 +594,19 @@ export const linkageSolver = (config: MechanismConfig, holes: readonly string[] 
 export const calculateLinkage = (config: MechanismConfig, crankAngleRad: number): JointState =>
     linkageSolver(config)(crankAngleRad);
 
+/** Whether how the gears of a train stand to each other decides how its parts move together. */
+export const turnsSeveralParts = ({ type, outputs = [] }: MechanismConfig) =>
+    type === 'gear' && outputs.filter(({ enabled }) => enabled !== false).length > 1;
+
 /**
  * The first moment of a turn at which the mechanism holds together: a drawing that stands still shows this one. A gear linkage
- * is shown with the holes of its drive gear over holes of the board, because that is where a student can see how its output
- * gear has to stand.
+ * and a gear train that moves several parts are shown with the holes of the drive gear over holes of the board, because that is
+ * where a student can see how the other gears have to stand.
  */
 export const validStateFor = (mechanism: MechanismConfig) => {
     const quarter = Math.PI / 2;
     const start = mechanism.driverPhaseOffset ?? 0;
-    const quarterTurns = mechanism.type === 'gear_linkage' && gearTrainPitchRadii(mechanism).length > 2
+    const quarterTurns = (mechanism.type === 'gear_linkage' && gearTrainPitchRadii(mechanism).length > 2) || turnsSeveralParts(mechanism)
         ? [0, 1, -1, 2].map(turns => ((Math.round(start / quarter) + turns) * quarter - start) / (mechanism.speed1 || 1)) : [];
     const solve = linkageSolver(mechanism);
     for (const phase of [...quarterTurns, ...Array.from({ length: 96 }, (_, index) => (index / 96) * Math.PI * 2)]) {

@@ -4,6 +4,8 @@ import { crankTurnsForOutput, gearTrainCenters, generateMechanismPointTraces, li
 import { assignMechanismOutputBinding, mechanismOutputBindings } from '../utils/mechanismBindings';
 import { isMechanismHole, mechanismSpot, mechanismSpots } from '../utils/mechanismPlaces';
 import { fitMechanismSimulationWithContext, boardFitContext } from '../utils/mechanismPreview';
+import { createFabricationRecipe } from '../utils/fabricationRecipes';
+import { mechanismParts } from '../utils/mechanismParts';
 import { normalizeMechanismToFabricationSet } from '../utils/mechanismReference';
 import { createDefaultMechanism, createSampleProject } from '../utils/project';
 
@@ -76,4 +78,29 @@ const second = others[0] ?? { ...project.paths[pathId], id: 'second', partId: 'l
 const withTwo = { ...project, paths: { ...project.paths, [second.id]: second }, mechanisms: [{ ...fourBar, outputs: [{ id: 'one', portId: 'C', outputTraceId: 'C', pathId, enabled: true }] }] };
 const assign = (portId: string) => assignMechanismOutputBinding(withTwo, fourBar.id, { id: 'two', portId, outputTraceId: portId, pathId: second.id, enabled: true });
 assert.deepEqual(['E6', 'E2', 'E9'].map(portId => { const result = assign(portId); return result.ok ? 'ok' : result.code; }), ['port-capacity', 'ok', 'unknown-port']);
+// What is built: a pin for each hole in use, and steps that say which one.
+const build = (type: 'gear' | 'gear_linkage' | '4bar', mechanism: MechanismConfig, portIds: string[]) => {
+    const outputs = portIds.map((portId, index) => ({ id: `output-${index}`, portId, outputTraceId: portId, pathId: index ? second.id : pathId, enabled: true }));
+    const built = { ...mechanism, type, outputs };
+    const parts = mechanismParts(built, project.settings.physicalKit);
+    const steps = createFabricationRecipe({ ...withTwo, mechanisms: [built] }, built).assemblySteps.map(({ instruction }) => instruction ?? '');
+    return { parts, pin: (joint: string) => parts.find(({ id }) => id === `pin-${joint}`), steps };
+};
+const bars = build('4bar', fourBar, ['E', 'E5']);
+assert.deepEqual([bars.pin('E')?.awayMm, bars.pin('E5')?.awayMm, bars.pin('E5')?.holds], [60, 100, ['coupler']]);
+assert.match(bars.steps.at(-1)!, /^Fasten .* to hole 6 of the coupler, with a spacer\.$/);
+const links = build('gear_linkage', linkage, ['R', 'B2', 'C3']);
+assert.match(links.steps.at(-2)!, /to hole 3 of the drive link, with 2 spacers\.$/, 'in front of the output link, which passes there');
+assert.match(links.steps.at(-1)!, /to hole 4 of the output link, with a spacer\.$/);
+const spacersIn = ({ parts }: ReturnType<typeof build>) => parts.filter(({ kind }) => kind === 'spacer').length;
+assert.equal(spacersIn(links) - spacersIn(build('gear_linkage', linkage, ['R'])), 3);
+
+const threeEqual = normalizeMechanismToFabricationSet({ ...gears, gearTrainRadii: [60, 60, 60] });
+const train = build('gear', threeEqual, ['C', 'G2:-1:0']);
+assert.deepEqual(train.pin('G2:-1:0')?.holds, ['gear-2']);
+assert.match(train.steps[2], /Its top hole must be 1 tooth to the left of a board hole\.$/, 'the idler gear goes on in the right teeth');
+assert.match(train.steps.at(-2)!, /^Turn the drive gear until its holes are over board holes\. Fasten .* to the hole on the right of the output gear, 20 mm from its center/);
+assert.match(train.steps.at(-1)!, /to the hole on the left of the idler gear, 20 mm from its center/);
+assert.doesNotMatch(build('gear', threeEqual, ['C']).steps.join(' '), /top hole|hole on the/, 'one part goes into any hole');
+
 console.log('Mechanism places tests passed.');
