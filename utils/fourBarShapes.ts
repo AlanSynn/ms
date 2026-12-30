@@ -1,6 +1,6 @@
 import type { MechanismConfig, Point } from '../types';
 import { FABRICATION_LONGEST_LINKAGE_CELLS } from './fabricationContract';
-import { boardLinkDistance } from './fabricationReadiness';
+import { boardLinkDistance, turnsAllTheWay, type FourBarLinkage } from './fabricationReadiness';
 import { getCircleIntersection } from './kinematics';
 import { evenlyAlong, lineExtent, PATH_SAMPLES, type LineExtent } from './pathAlignment';
 
@@ -9,8 +9,6 @@ import { evenlyAlong, lineExtent, PATH_SAMPLES, type LineExtent } from './pathAl
  * lengths are spaces between holes, and the input's fixed pin is at 0,0. The fitter only has to lay these lines on a path
  * (`fourBarPathFit.ts`).
  */
-
-export type FourBarLinkage = { ground: number; crank: number; coupler: number; rocker: number };
 
 export type FourBarLine = {
   linkage: FourBarLinkage;
@@ -36,12 +34,6 @@ const crankAngles = Array.from({ length: TURN }, (_, index) => (index / TURN) * 
 const jointsAt = ({ ground, crank, coupler, rocker }: FourBarLinkage, angle: number) => {
   const input = { x: crank * Math.cos(angle), y: crank * Math.sin(angle) };
   return { input, output: getCircleIntersection(input, coupler, { x: ground, y: 0 }, rocker, true)! };
-};
-
-/** The input link goes all the way round and never lines up with the others, where a linkage could flip or stick. */
-const turnsAllTheWay = ({ ground, crank, coupler, rocker }: FourBarLinkage) => {
-  const longest = Math.max(ground, coupler, rocker);
-  return crank < Math.min(ground, coupler, rocker) && crank + 2 * longest < ground + coupler + rocker;
 };
 
 /** The coupler always meets the output link at an angle that still pushes it: the angle is flattest where the crank lines up with the ground. */

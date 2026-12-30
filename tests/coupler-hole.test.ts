@@ -133,10 +133,26 @@ for (const preset of Object.values(FOUNDRY_PRESETS)) {
   const { groundLength, crankLength, couplerLength, rockerLength } = { ...createDefaultMechanism('4bar'), ...preset };
   assert(buildable.has([groundLength, crankLength, couplerLength, rockerLength].map((length) => length / pitch).join('/')), preset.label);
 }
-// Input and output link lie on the board, so the turn ends where one runs into the other.
-assert.deepEqual([status(fourBar(4, 3, 4, 3)), status(fourBar(1, 3, 3, 3))], ['may-jam', 'no-motion']);
-assert.deepEqual([[4, 3, 4, 3], [1, 3, 3, 3], [8, 2, 8, 4]].map(([ground, crank, coupler, rocker]) => motionFix(sampleFeasibleRange(fourBar(ground, crank, coupler, rocker), kit))),
-  ['Motion may jam. Try a smaller move.', 'No full motion. Try reset or smaller links.', null]);
+// Input and output link lie on the board, so the turn ends where one runs into the other. Where all links line up, a real one can flip.
+const [jams, stands, flips] = [fourBar(4, 3, 4, 3), fourBar(1, 3, 3, 3), fourBar(4, 2, 4, 2)];
+assert.deepEqual([jams, stands, flips].map(status), ['may-jam', 'no-motion', 'may-jam']);
+assert.equal(sampleFeasibleRange(flips, kit).percentValid, 1, 'on the screen it goes all the way round');
+assert.deepEqual([jams, stands, flips, fourBar(4, 1, 4, 2)].map((mechanism) => motionFix(mechanism, kit)),
+  ['Fix: shorten the input link.', 'No full motion. Try reset or smaller links.', 'Fix: shorten the input link.', null]);
+
+// Whoever does what it says, one length after another, gets a four-bar that turns all the way.
+const lengthNamed = { 'input link': 'crankLength', 'output link': 'rockerLength', 'coupler link': 'couplerLength' } as const;
+for (const ground of [3, 6]) for (let crank = 1; crank <= 8; crank += 1) for (let coupler = 1; coupler <= 8; coupler += 1) for (let rocker = 1; rocker <= 8; rocker += 1) {
+  let mechanism = fourBar(ground, crank, coupler, rocker);
+  let changes = 0;
+  for (let fix = motionFix(mechanism, kit); fix; fix = motionFix(mechanism, kit)) {
+    const [, change, link] = fix.match(/^Fix: (shorten|lengthen) the (.+)\.$/) ?? [];
+    const key = lengthNamed[link as keyof typeof lengthNamed];
+    assert(key && ++changes < 24, `${ground}/${crank}/${coupler}/${rocker}: ${fix}`);
+    mechanism = { ...mechanism, [key]: mechanism[key] + (change === 'shorten' ? -pitch : pitch) };
+  }
+  assert.equal(status(mechanism), 'valid');
+}
 
 // With a kit the links are its strips, as wide as somebody measured them and with the holes that the kit leaves over. Of all
 // four-bars that turn and push, Fit motion chooses from exactly those that the range calls valid and that the kit check lets pass.
@@ -152,7 +168,7 @@ for (const [name, buildKit, stripWidthMm] of [
     const mechanism = fourBar(ground, crank, coupler, rocker);
     const range = sampleFeasibleRange(mechanism, physicalKit);
     const expected = choice.has([ground, crank, coupler, rocker].join('/')) ? [true, null, []] : [false, stripsTouchFix, [stripsTouchFix]];
-    assert.deepEqual([range.warning === null, motionFix(range), kitCheckForMechanism(mechanism, physicalKit).blockers], expected,
+    assert.deepEqual([range.warning === null, motionFix(mechanism, physicalKit), kitCheckForMechanism(mechanism, physicalKit).blockers], expected,
       `${name}: ${ground}/${crank}/${coupler}/${rocker}`);
   }
 }
