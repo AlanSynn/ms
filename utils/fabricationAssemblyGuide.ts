@@ -17,7 +17,7 @@ const GAP = 14;
 const CONTENT = { width: LETTER_PDF_PAGE.width - MARGIN * 2, top: LETTER_PDF_PAGE.height - MARGIN - 16, bottom: MARGIN };
 const CARD_WIDTH = (CONTENT.width - GAP) / 2;
 /** A page has as many rows of cards as fit in this height, and the cards share the room that is left. */
-const CARD_HEIGHT = { min: 184, max: 262 };
+const CARD_HEIGHT = { min: 164, max: 262 };
 
 const n = (value: number) => (Math.round(value * 10) / 10).toString();
 const line = (points: readonly Point[], isClosed = false) =>
@@ -387,7 +387,7 @@ const itemsBlock = (items: readonly GuideItem[]) => {
         const shape = item.shape && lying(item.shape);
         return { ...item, shape, bound: shape && boundsOf(shape.outline), lines: wrapPdfText(isPieces ? item.name : counted(item.quantity, item.name), SMALL, width - 6) };
     });
-    const room = isPieces ? 62 : 44;
+    const room = isPieces ? 52 : 34;
     const scale = Math.min(...cells.flatMap(({ bound }) => bound ? [(width - 12) / bound.width, room / bound.height] : []), 1.2);
     const rows = Array.from({ length: Math.ceil(cells.length / columns) }, (_, row) => cells.slice(row * columns, (row + 1) * columns)).map(row => {
         const height = row.some(({ bound, pin }) => bound || pin) ? Math.max(26, ...row.map(({ bound }) => bound ? bound.height * scale : 0)) : 0;

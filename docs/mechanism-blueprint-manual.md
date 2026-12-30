@@ -24,7 +24,7 @@ The guide is for a group that builds without a screen. It prints on Letter pages
 - It starts with what to gather: every part with its count and a small drawing.
 - Then it has every step of Assembly, in the same order and with the same words, each with one picture. What the step adds is black, and what is there already is gray.
 - A ring marks each hole that the step uses. A hole of the board has its name beside it, a link has its holes numbered, and a line shows how far a hole of a gear is from its axle.
-- Where things lie behind each other, a side view shows the stack, with the front on top.
+- Where things lie behind each other, a side view shows the stack, with the front on top. A step that first asks to turn a gear has a picture for that as well.
 
 The pictures come from the build plan (`utils/guideScene.ts`), so they show the parts, the holes and the counts of the screen.
 

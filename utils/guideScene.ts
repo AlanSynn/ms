@@ -370,7 +370,8 @@ export const growingBuild = (plan: BuildPlanV1) => {
             const counted = new Set(own.filter(part => hasNumbers(part) && (isNew(part.id)
                 || moving.some(({ id, holds = [] }) => (isNew(id) ? holds : holds.slice(-1)).includes(part.id)))).map(({ id }) => partRef(mechanism, id)));
             return scene({
-                ground, marks: [...marks], measures: measuresOf(own, moving), turned: mechanism && turned && turnedOf(mechanism, turned),
+                // The links of a kit go on the hole of a gear that the step before has shown.
+                ground, marks: [...marks], measures: kitBuild && !joints.length ? [] : measuresOf(own, moving), turned: mechanism && turned && turnedOf(mechanism, turned),
                 shapes: mechanism ? drawnBehindCharacter(active).map(shape => counted.has(shape.id) ? { ...shape, isNumbered: true } : shape) : drawn(there, active),
                 rings: [...ringsAt([...holes, ...inGround]), ...moving.map(pin => ({ at: placeOf(pin) }))],
                 stacks: worthDrawing(mechanism
