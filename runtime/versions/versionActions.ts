@@ -105,7 +105,7 @@ export const download = async (context: VersionActionContext, source: ProjectSta
 const backupNeedsKeeping = async ({ latest }: Pick<VersionActionContext, 'latest'>, backup: UnopenedBackup | undefined): Promise<boolean> =>
   Boolean(backup && projectHoldsWork(backup.project)) && !(await latest.current.backupInClass?.(backup!));
 /** The backup as a file, with its Earlier versions when the browser still has them. */
-const backupFile = async ({ client }: Pick<VersionActionContext, 'client'>, { project, branchId }: UnopenedBackup) =>
+export const backupFile = async ({ client }: { client: Pick<VersionActionContext['client'], 'request'> }, { project, branchId }: UnopenedBackup) =>
   await (branchId ? client.request('download', { branchId, project }).catch(() => undefined) : undefined) ?? createPortableProjectBlob(project);
 const saveBackupFile = ({ project }: UnopenedBackup, file: Blob) =>
   downloadBlob(projectSnapshotFileName(project.metadata.name, `-recovery-${Date.now()}`), file);

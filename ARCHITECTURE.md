@@ -43,6 +43,7 @@ cannot disagree:
 | `components/stages/` | one folder for each step, with `shell/`, `ui/`, `support/` and `classSpace/` beside them |
 | `hooks/`, `App.tsx` | the wiring: `useMotionCraftAppController.ts` connects state, commands and steps |
 | `landing/`, `class/` | the pages for teachers: the home page, and the class space with its policies |
+| `moved/` | the page at motionsmith.org, which gives out the projects that a browser kept there |
 | `workers/class/`, `workers/feedback/` | the two Cloudflare Workers, which share their protocols with the app in `shared/` |
 | `fabrication/` | the generator of the printable parts. Its output is never edited by hand |
 

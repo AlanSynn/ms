@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MotionCraft has moved</title>
+    <link rel="canonical" href="https://motioncraft.org/" />
+    <link rel="icon" type="image/png" href="/app/icon.png" />
+    <style><!-- moved.css --></style>
+  </head>
+  <body>
+    <main>
+      <p id="looking">Looking for projects in this browser…</p>
+      <section id="moved" hidden>
+        <img src="/app/icon.png" alt="" width="64" height="64" />
+        <h1>MotionCraft has moved to motioncraft.org</h1>
+        <p id="message">This page could not check this browser for projects.</p>
+        <ul id="projects"></ul>
+        <p class="actions">
+          <button id="again" class="button primary" type="button" onclick="location.reload()">Try again</button>
+          <a id="go-on" class="button quiet" href="https://motioncraft.org/">Go on anyway</a>
+        </p>
+      </section>
+      <noscript><p>MotionCraft has moved to <a href="https://motioncraft.org/">motioncraft.org</a>.</p></noscript>
+    </main>
+    <script>
+      // Shows the page instead of going on. As it stands here, it is for a search that failed or a script that did not come.
+      function stay() {
+        document.getElementById('looking').hidden = true;
+        document.getElementById('moved').hidden = false;
+      }
+      document.getElementById('go-on').href = 'https://motioncraft.org' + location.pathname + location.search + location.hash;
+      window.onerror = stay;
+    </script>
+    <script defer src="/app/moved.js" onerror="stay()"></script>
+  </body>
+</html>

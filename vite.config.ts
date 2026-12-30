@@ -134,7 +134,7 @@ const workersWithThePage = (workers: Set<string>): Plugin => ({
 
 // iPads that stay on iPadOS 15, and school computers and tablets whose browser is no longer updated.
 // What JavaScript they lack is in runtime/olderBrowserCalls.ts.
-const OLDEST_BROWSERS = ['safari15', 'chrome80', 'firefox80'];
+export const OLDEST_BROWSERS = ['safari15', 'chrome80', 'firefox80'];
 // Without `dvh`, a dialog's `max-height` in it is dropped and its buttons end up below the screen.
 const vhBeforeDvh = {
   postcssPlugin: 'motioncraft-vh-before-dvh',
