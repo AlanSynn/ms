@@ -164,7 +164,6 @@ export type ThreeFoundryPreviewProps = {
   }>;
   showGrid: boolean;
   showPathPreview: boolean;
-  showTrail: boolean;
   showForces: boolean;
   showVelocity: boolean;
   explode: number;
@@ -174,7 +173,6 @@ export type ThreeFoundryPreviewProps = {
   frictionCoefficient: number;
   frictionMagnitude: number;
   constraintError: number;
-  cameraLabel: string;
   isPickingAnchor: boolean;
   isOrbiting: boolean;
   isZooming: boolean;
@@ -822,7 +820,6 @@ export const ThreeFoundryPreview = ({
   pathTraces,
   showGrid,
   showPathPreview,
-  showTrail,
   showForces,
   showVelocity,
   explode,
@@ -832,7 +829,6 @@ export const ThreeFoundryPreview = ({
   frictionCoefficient,
   frictionMagnitude,
   constraintError,
-  cameraLabel,
   isPickingAnchor,
   isOrbiting,
   isZooming,
@@ -1018,7 +1014,6 @@ export const ThreeFoundryPreview = ({
         paths: showPathPreview,
         forces: showForces,
         velocity: showVelocity,
-        trail: showTrail,
       }),
     [
       camera.preset,
@@ -1028,7 +1023,6 @@ export const ThreeFoundryPreview = ({
       showForces,
       showGrid,
       showPathPreview,
-      showTrail,
       showVelocity,
     ],
   );
@@ -1687,13 +1681,10 @@ export const ThreeFoundryPreview = ({
     }
     const shown = parts.slice(0, initialTopologySettlement?.visiblePartCount);
     const materialCache = materialCacheRef.current;
-    if (showTrail || showPathPreview) {
-      const trail = cachedThreeResource(materialCache, `trail:${color}`,
+    if (showPathPreview) {
+      const line = cachedThreeResource(materialCache, `path:${color}`,
         () => new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.7 }), FOUNDRY_CACHE_MARKER);
-      const preview = cachedThreeResource(materialCache, `path:${color}`,
-        () => new THREE.LineDashedMaterial({ color, dashSize: 0.25, gapSize: 0.16 }), FOUNDRY_CACHE_MARKER);
-      if (showTrail) visiblePathTraces.forEach(({ points }) => renderFoundryPath(objectPool, points, heights.pins + 0.03, trail));
-      if (showPathPreview) visiblePathTraces.forEach(({ points }) => renderFoundryPath(objectPool, points, heights.pins + 0.08, preview));
+      visiblePathTraces.forEach(({ points }) => renderFoundryPath(objectPool, points, heights.pins + 0.08, line));
     }
     renderFoundryParts({
       pool: objectPool,
@@ -1995,7 +1986,6 @@ export const ThreeFoundryPreview = ({
     color,
     visiblePathTraces,
     showPathPreview,
-    showTrail,
     explode,
     rigOpacity,
     physicalValidationErrors,
@@ -2068,7 +2058,6 @@ export const ThreeFoundryPreview = ({
       data-layer-paths={viewer3DLayerDataValue(showPathPreview)}
       data-layer-forces={viewer3DLayerDataValue(showForces)}
       data-layer-velocity={viewer3DLayerDataValue(showVelocity)}
-      data-layer-trail={viewer3DLayerDataValue(showTrail)}
       data-three-renderer-status={rendererStatus}
       data-three-topology-ready={
         initialTopologyCompleteRef.current ? "true" : "false"
@@ -2086,7 +2075,6 @@ export const ThreeFoundryPreview = ({
         showPathPreview={showPathPreview}
         showForces={showForces}
         showVelocity={showVelocity}
-        showTrail={showTrail}
         rigOpacity={rigOpacity}
         physicsKernelRuntime={physicsKernelRuntime}
         physicsKernelVersion={physicsKernelVersion}
@@ -2100,7 +2088,6 @@ export const ThreeFoundryPreview = ({
         frictionCoefficient={frictionCoefficient}
         frictionMagnitude={frictionMagnitude}
         constraintError={constraintError}
-        cameraLabel={cameraLabel}
         dynamicBuildCount={dynamicBuildCountRef.current}
         geometryCacheSize={geometryCacheRef.current.size}
         materialCacheSize={materialCacheRef.current.size}

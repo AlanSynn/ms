@@ -60,6 +60,8 @@ cannot disagree:
 | a kit | `utils/kitCatalog.ts`; `docs/kit-pilot.md` says when it counts as tested |
 | a command, menu entry or shortcut | `utils/appCommands.ts` and `utils/appCommandHandlers.ts`. `utils/featureDestinations.ts` makes it findable |
 | help | `utils/contextHelp.ts` |
+| something that the canvas can show or hide | `utils/shownLayers.ts`, and the `layers` of the steps that draw it. The list under the canvas, the search and the question cards take its name from there |
+| a control for a canvas | `components/shell/CanvasBar.tsx`, the one bar under every canvas. What a step should find again when somebody comes back to it goes through `hooks/useKept.ts`, which nothing saves |
 | a field in the project | `types.ts`, and a default for old files in `migrateProjectSnapshot`, which drops every field it does not read. A setting that changes the design also goes into `AUTHORED_SETTINGS` in `runtime/versions/versionPolicy.ts`. Where an app from before would build something else without the field, such projects get a version of their own (`utils/projectFormat.ts`, `portableSchemaVersion`), which it refuses |
 | a change that Undo takes back | an action in `applyProjectAction` in `utils/project.ts` |
 | a way to bring in a picture | through `runtime/import/importedPicture.ts`, which removes place, date and camera |
@@ -95,7 +97,7 @@ a type that is not there still opens in old projects.
 Hard to change today, so take a piece out whenever you work there:
 
 - the branches on the mechanism type;
-- `components/stages/foundry/ThreeFoundryPreview.tsx` (2,130 lines), `utils/project.ts` (2,330),
-  `components/ThreePuppetPreview.tsx` (2,190), `components/stages/foundry/MechanismFoundry.tsx` (1,390) and
+- `components/stages/foundry/ThreeFoundryPreview.tsx` (2,110 lines), `utils/project.ts` (2,330),
+  `components/ThreePuppetPreview.tsx` (2,140), `components/stages/foundry/MechanismFoundry.tsx` (1,170) and
   `tests/project-contract.test.ts`;
 - `tests/browser/workflow.spec.ts`, where one test walks through many steps.

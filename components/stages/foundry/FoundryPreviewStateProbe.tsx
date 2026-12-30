@@ -31,7 +31,6 @@ type FoundryPreviewStateProbeProps = {
   showPathPreview: boolean;
   showForces: boolean;
   showVelocity: boolean;
-  showTrail: boolean;
   rigOpacity: number;
   physicsKernelRuntime: "idle" | "loading" | "ready" | "unavailable";
   physicsKernelVersion: string;
@@ -45,7 +44,6 @@ type FoundryPreviewStateProbeProps = {
   frictionCoefficient: number;
   frictionMagnitude: number;
   constraintError: number;
-  cameraLabel: string;
   dynamicBuildCount: number;
   geometryCacheSize: number;
   materialCacheSize: number;
@@ -66,7 +64,6 @@ export const FoundryPreviewStateProbe = ({
   showPathPreview,
   showForces,
   showVelocity,
-  showTrail,
   rigOpacity,
   physicsKernelRuntime,
   physicsKernelVersion,
@@ -80,7 +77,6 @@ export const FoundryPreviewStateProbe = ({
   frictionCoefficient,
   frictionMagnitude,
   constraintError,
-  cameraLabel,
   dynamicBuildCount,
   geometryCacheSize,
   materialCacheSize,
@@ -133,7 +129,6 @@ export const FoundryPreviewStateProbe = ({
       data-layer-paths={viewer3DLayerDataValue(showPathPreview)}
       data-layer-forces={viewer3DLayerDataValue(showForces)}
       data-layer-velocity={viewer3DLayerDataValue(showVelocity)}
-      data-layer-trail={viewer3DLayerDataValue(showTrail)}
       data-camera-yaw={camera.yaw.toFixed(1)}
       data-camera-pitch={camera.pitch.toFixed(1)}
       data-camera-zoom={camera.zoom.toFixed(3)}
@@ -168,7 +163,6 @@ export const FoundryPreviewStateProbe = ({
       data-three-primary-path-id={primaryPath?.id ?? ""}
       data-three-primary-path-bounds={primaryPathBounds}
       data-path-preview={showPathPreview ? "shown" : "hidden"}
-      data-trail={showTrail ? "shown" : "hidden"}
       data-forces={showForces ? "shown" : "hidden"}
       data-velocity={showVelocity ? "shown" : "hidden"}
       data-pinion-rotation-deg={pinionRotation.toFixed(2)}
@@ -178,7 +172,6 @@ export const FoundryPreviewStateProbe = ({
       data-friction-coefficient={frictionCoefficient.toFixed(3)}
       data-friction-magnitude={frictionMagnitude.toFixed(3)}
       data-constraint-error={constraintError.toFixed(3)}
-      data-camera-label={cameraLabel}
       data-anchor-pick-mode="three-raycaster-plane"
       data-three-hole-mode="extruded-cut-through"
       data-three-render-loop="camera-only-orbit"

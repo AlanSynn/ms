@@ -3,6 +3,7 @@ import { Loader2, Target, Trash2 } from "lucide-react";
 import { MechanismParametricEditor } from "./MechanismParametricEditor";
 import { AlsoMoves } from "./AlsoMoves";
 import { OffPathNote } from "./OffPathNote";
+import type { FeatureId } from "../../../utils/featureDestinations";
 import { QuestionCard } from "./QuestionCard";
 import { MiniNumber, Toggle } from "../../ui/InspectorControls";
 import type {
@@ -41,6 +42,7 @@ type DesignInspectorPanelProps = {
   onCancelFit: () => void;
   exportSvg: () => void;
   exportDxf: () => void;
+  onShowTool: (tool: FeatureId) => void;
   onBlueprint: () => void;
 };
 
@@ -54,6 +56,7 @@ export const DesignInspectorPanel = ({
   onCancelFit,
   exportSvg,
   exportDxf,
+  onShowTool,
   onBlueprint,
 }: DesignInspectorPanelProps) => {
   const [pendingBinding, setPendingBinding] = useState<{
@@ -208,6 +211,7 @@ export const DesignInspectorPanel = ({
           assessmentKey={project.settings.classroomAssessmentKey}
           mechanismType={selectedMechanism.type}
           step="design"
+          onShowTool={onShowTool}
         />
       )}
       <div className="flex items-start justify-between gap-3">

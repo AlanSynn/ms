@@ -126,27 +126,25 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('A finger and a pen carry the Waving arm guide from Character to Assembly', async ({ page }) => {
-  const narrow = (page.viewportSize()?.width ?? 0) < 1100;
   await page.goto(`${APP_PATH}?lesson=waving-arm`);
   await dismissStartupAnnouncement(page);
   await expect(page.getByTestId('character-screen')).toBeVisible();
   expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), 'the iPad reports a coarse pointer').toBe(true);
   await expectNoSidewaysScroll(page, 'Character');
 
-  // A finger gets a 44px press target on the rail, the canvas toolbars, and the player.
+  // A finger gets a 44px press target on the rail, the bar under the canvas.
   for (const stage of ['project', 'character', 'path', 'foundry', 'design', 'blueprint', 'assembly']) {
     await expectPressTarget(page.getByTestId(`workflow-stage-${stage}`), `the ${stage} step`);
   }
-  for (const button of await page.locator('.canvas-zoom-toolbar button').all()) {
-    await expectPressTarget(button, `zoom control ${await button.getAttribute('aria-label') ?? await button.textContent()}`);
+  for (const button of await page.locator('.canvas-bar button:visible').all()) {
+    await expectPressTarget(button, `the control ${await button.getAttribute('aria-label') ?? await button.textContent()}`);
   }
   const canvasTouchAction = await page.getByTestId('character-three-puppet-canvas').evaluate((element) => getComputedStyle(element).touchAction);
   expect(canvasTouchAction, 'a finger on the character never scrolls or zooms the page').toBe('none');
 
   await openStage(page, 'path');
   await expect(pathState(page)).toHaveAttribute('data-three-renderer', 'webgl');
-  await expectPressTarget(page.getByTestId('workspace-player-drag-handle'), 'the player handle');
-  for (const button of await page.locator('.player-actions button').all()) {
+  for (const button of await page.locator('.player button').all()) {
     await expectPressTarget(button, `player control ${await button.getAttribute('aria-label')}`);
   }
   const helpTrigger = page.getByTestId('context-help-trigger').first();
@@ -200,19 +198,14 @@ test('A finger and a pen carry the Waving arm guide from Character to Assembly',
     return moved ? Math.hypot(moved.x - handle.x, moved.y - handle.y) : 0;
   }, { message: 'the point followed the finger' }).toBeGreaterThan(10);
 
-  // Fit frames the character at 1180px. At 1024px the Path view stays cut off and Fit keeps 100%:
-  // an open owner decision (locked by the Reset View tests), recorded here rather than changed.
-  await page.locator('.canvas-zoom-toolbar').getByRole('button', { name: 'Fit', exact: true }).tap();
-  if (narrow) {
-    test.info().annotations.push({ type: 'owner-decision', description: 'Path at 1024px: the 2D view stays cut off after Fit (open owner decision).' });
-  } else {
-    const canvasBox = (await page.getByTestId('path-three-puppet-canvas').boundingBox())!;
-    await expect.poll(async () => {
-      const parts = JSON.parse(await pathState(page).getAttribute('data-three-part-screen-targets') ?? '[]') as ScreenTarget[];
-      return parts.length > 0 && parts.every(part => part.x >= canvasBox.x && part.x <= canvasBox.x + canvasBox.width
-        && part.y >= canvasBox.y && part.y <= canvasBox.y + canvasBox.height);
-    }, { message: 'after Fit every part sits inside the Path view' }).toBe(true);
-  }
+  // Fit shows the whole character at both sizes.
+  await page.getByTestId('view-fit').tap();
+  const canvasBox = (await page.getByTestId('path-three-puppet-canvas').boundingBox())!;
+  await expect.poll(async () => {
+    const parts = JSON.parse(await pathState(page).getAttribute('data-three-part-screen-targets') ?? '[]') as ScreenTarget[];
+    return parts.length > 0 && parts.every(part => part.x >= canvasBox.x && part.x <= canvasBox.x + canvasBox.width
+      && part.y >= canvasBox.y && part.y <= canvasBox.y + canvasBox.height);
+  }, { message: 'after Fit every part sits inside the Path view' }).toBe(true);
 
   // A finger drags the ground pivot from just outside its drawn halo.
   await openStage(page, 'foundry');
@@ -247,7 +240,7 @@ test('A finger and a pen carry the Waving arm guide from Character to Assembly',
   await expect(steps).toBeVisible();
   const activeStep = steps.locator('.assembly-step-button.active');
   await expect(activeStep).toContainText('1');
-  await page.getByTestId('workspace-player-next-step').tap();
+  await page.getByTestId('player-next-step').tap();
   await expect(activeStep).toContainText('2');
   await steps.locator('.assembly-step-button').nth(2).tap();
   await expect(activeStep).toContainText('3');

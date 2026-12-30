@@ -6,14 +6,12 @@ type BaseRouterProps = Pick<
   | "project"
   | "dispatch"
   | "goStage"
-  | "playerDock"
+  | "player"
   | "playbackClock"
   | "commandHandlers"
   | "projectBackup"
   | "projectVersions"
   | "recoveryCandidate"
-  | "workingCamera"
-  | "onWorkingCameraChange"
 >;
 
 type CharacterRouterProps = Pick<
@@ -51,11 +49,6 @@ type PathRouterProps = Pick<
   | "setAngle"
 >;
 
-type ViewportRouterProps = Pick<
-  AppStageRouterProps,
-  "viewport" | "setViewport"
->;
-
 type FoundryRouterProps = Pick<
   AppStageRouterProps,
   "foundry" | "setFoundry" | "onFoundryDraftChange" | "onFoundryExport" | "onShowFeature"
@@ -64,8 +57,6 @@ type FoundryRouterProps = Pick<
 type MechanismRouterProps = Pick<
   AppStageRouterProps,
   | "updateMechanism"
-  | "showTrace"
-  | "setShowTrace"
   | "onFit"
   | "onCancelFit"
   | "onApplyRecommendation"
@@ -89,7 +80,6 @@ export type AppStageRouterPropGroups = BaseRouterProps & {
   character: CharacterRouterProps;
   selection: SelectionRouterProps;
   path: PathRouterProps;
-  viewport: ViewportRouterProps;
   foundryStage: FoundryRouterProps;
   mechanism: MechanismRouterProps;
   assembly: AssemblyRouterProps;
@@ -100,18 +90,15 @@ export const buildAppStageRouterProps = ({
   project,
   dispatch,
   goStage,
-  playerDock,
+  player,
   playbackClock,
   commandHandlers,
   projectBackup,
   projectVersions,
   recoveryCandidate,
-  workingCamera,
-  onWorkingCameraChange,
   character,
   selection,
   path,
-  viewport,
   foundryStage,
   mechanism,
   assembly,
@@ -120,18 +107,15 @@ export const buildAppStageRouterProps = ({
   project,
   dispatch,
   goStage,
-  playerDock,
+  player,
   playbackClock,
   commandHandlers,
   projectBackup,
   projectVersions,
   recoveryCandidate,
-  workingCamera,
-  onWorkingCameraChange,
   ...character,
   ...selection,
   ...path,
-  ...viewport,
   ...foundryStage,
   ...mechanism,
   ...assembly,

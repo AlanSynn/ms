@@ -76,7 +76,8 @@ A question set decides what is asked, and in which order. A lesson link brings o
 - A step opens on the question of the set that fits it. Next question goes on, and Change question offers the four kinds.
   What somebody took stays for each step until the page closes, and is saved nowhere. Assembly shows the set's question
   in its note.
-- Where Look names a tool of Foundry's canvas, Show me outlines its button, like a result in Find a feature.
+- Where Look names a line or an arrow, Show me opens Show below the canvas and marks its row, like a result in Find a
+  feature. The card says to turn it on only while it is off.
 
 To add a question, write it in `utils/classroomQuestions.ts` with its own Try, Look, hint, expected answer and evidence.
 It asks how the mechanism works, and a student can find the answer by trying. `tests/question-sets.test.ts` works the

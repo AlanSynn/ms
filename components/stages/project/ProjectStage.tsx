@@ -20,7 +20,7 @@ const ProjectWorkingPreview = part(async () => (await import('./ProjectWorkingPr
 const BACKUP_LABELS = { waiting: 'Waiting', off: 'Off', saving: 'Writing', saved: 'Written', failed: 'Failed' } as const;
 
 export const ProjectStage = ({ project, commandHandlers, goStage, angle, isPlaying,
-  playbackClock, viewport, setViewport, camera, onCameraChange, backup = { state: 'waiting' }, recoveryCandidate,
+  playbackClock, backup = { state: 'waiting' }, recoveryCandidate,
   versions,
 }: {
   project: ProjectState;
@@ -29,8 +29,6 @@ export const ProjectStage = ({ project, commandHandlers, goStage, angle, isPlayi
   angle: number;
   isPlaying: boolean;
   playbackClock: PlaybackClock;
-  viewport: CanvasViewport;
-  setViewport: Dispatch<SetStateAction<CanvasViewport>>;
   camera?: FoundryCamera;
   onCameraChange?: (camera: FoundryCamera) => void;
   backup?: ProjectBackupStatus;
@@ -105,8 +103,7 @@ export const ProjectStage = ({ project, commandHandlers, goStage, angle, isPlayi
             onRestore={versions.restore}
             onBack={returnFromEarlierPreview}
           /> : hasWork ? <ProjectWorkingPreview project={project} angle={angle} isPlaying={isPlaying}
-            playbackClock={playbackClock} viewport={viewport} setViewport={setViewport}
-            camera={camera} onCameraChange={onCameraChange} /> : <div className="project-preview-empty" data-testid="project-empty-state">
+            playbackClock={playbackClock} /> : <div className="project-preview-empty" data-testid="project-empty-state">
             <FolderOpen size={36} aria-hidden="true" /><span>No project open</span>
             <button className="btn-secondary" onClick={commandHandlers['project.open']}>Choose file</button>
           </div>}

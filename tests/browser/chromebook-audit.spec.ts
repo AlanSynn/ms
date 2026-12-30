@@ -120,11 +120,11 @@ test.describe("Chromebook workflow audit", () => {
     await measureStage(page, actions, "Foundry", page.getByRole("heading", { name: "Foundry" }));
     await expect(page.locator("canvas.foundry-three-canvas")).toBeVisible();
 
-    const toolbar = page.getByTestId("foundry-toolbar");
+    const toolbar = page.getByTestId("player");
     const play = toolbar.getByRole("button", { name: "Play", exact: true });
     await expect(play).toBeVisible();
     const playback = await collectPlaybackAudit(page, PLAYBACK_MS, {
-      controlsTestId: "foundry-toolbar",
+      controlsTestId: "player",
     });
     if (!playback.controlActions) {
       throw new Error("Foundry playback did not record control latency");
@@ -142,8 +142,8 @@ test.describe("Chromebook workflow audit", () => {
       },
     );
 
-    const phase = page.getByLabel("Foundry phase");
-    for (const value of [30, 90, 150, 210, 270]) {
+    const phase = page.getByLabel("Motion", { exact: true });
+    for (const value of [10, 25, 40, 60, 75]) {
       actions.push(await measureAction(
         page,
         `foundry-scrub-${value}`,
@@ -157,7 +157,7 @@ test.describe("Chromebook workflow audit", () => {
     const preview = page.getByTestId("foundry-preview");
     const previewBox = await preview.boundingBox();
     expect(previewBox, "Foundry preview has a drag target").toBeTruthy();
-    const cameraReadout = page.getByTestId("foundry-camera-readout");
+    const rig = page.getByTestId("foundry-camera-rig");
     actions.push(await measureAction(
       page,
       "foundry-orbit",
@@ -170,7 +170,7 @@ test.describe("Chromebook workflow audit", () => {
         await page.mouse.move(box.x + box.width * 0.62, box.y + box.height * 0.42);
         await page.mouse.up();
       },
-      () => expect(cameraReadout).toContainText("Custom view"),
+      () => expect(rig).toHaveAttribute("data-camera-preset", "custom"),
     ));
 
     await measureStage(page, actions, "Design", page.getByRole("heading", { name: "Mechanism Design" }));

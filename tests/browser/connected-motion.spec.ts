@@ -113,7 +113,7 @@ test('drawn hand motion keeps the arm connected and custom joints survive files 
   await page.getByTestId('motion-item-path-right-arm').click();
   await page.getByTestId('novice-path-panel').getByText('More', { exact: true }).click();
   await page.getByTestId('novice-path-panel').getByRole('button', { name: 'Disable', exact: true }).click();
-  await page.getByTestId('path-view-2d').click();
+  await page.getByTestId('view-2d').click();
   const id = await createPath(page, 'right_hand_part');
   await expect(chainSummary(page)).toHaveAttribute('data-chain-root', 'right_shoulder');
   await expect(chainSummary(page)).toHaveAttribute('data-chain-handle', 'right_hand');

@@ -11,14 +11,9 @@ export type WorkingPreviewFrame = { left: number; right: number; top: number; bo
 export const workingPreviewFrame = (host: HTMLElement): WorkingPreviewFrame => {
   const rect = host.getBoundingClientRect();
   let top = rect.top + 12, bottom = rect.bottom - 12;
-  const root = host.closest('.canvas-workspace');
-  // Every control that floats over the canvas: Fit frames the scene in the space they leave free.
-  const overlays = Array.from(root?.querySelectorAll<HTMLElement>(
-    '.foundry-camera-hud, .three-puppet-view-toolbar, [aria-label="Project framing"], .foundry-sim-badge, .foundry-playback-hud, .foundry-motion-warning',
-  ) ?? []);
-  const player = host.ownerDocument.querySelector<HTMLElement>('[data-testid="workspace-player-dock"]');
-  if (player) overlays.push(player);
-  for (const overlay of overlays) {
+  // Only a warning floats over the canvas: Fit frames the scene in the space that it leaves free.
+  const overlays = host.closest('.canvas-workspace')?.querySelectorAll<HTMLElement>('.canvas-floating-warning') ?? [];
+  for (const overlay of Array.from(overlays)) {
     const box = overlay.getBoundingClientRect();
     if (!box.width || !box.height || box.right <= rect.left || box.left >= rect.right || box.bottom <= rect.top || box.top >= rect.bottom) continue;
     if ((box.top + box.bottom) / 2 < (rect.top + rect.bottom) / 2) top = Math.max(top, box.bottom + 10);

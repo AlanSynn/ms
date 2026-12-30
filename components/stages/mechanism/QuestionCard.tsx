@@ -1,7 +1,9 @@
 import { useReducer, useRef, useState } from "react";
 import type { MechanismType } from "../../../types";
 import { questionCardFor, type QuestionChoice } from "../../../utils/classroomContent";
-import { QUESTION_KIND_NAMES, QUESTION_TOOLS } from "../../../utils/classroomQuestions";
+import { QUESTION_KIND_NAMES } from "../../../utils/classroomQuestions";
+import { LAYERS, LAYER_FEATURES } from "../../../utils/shownLayers";
+import { useShownLayers } from "../../shell/CanvasBar";
 import type { FeatureId } from "../../../utils/featureDestinations";
 
 /**
@@ -22,19 +24,20 @@ export const QuestionCard = ({
   assessmentKey: string;
   mechanismType: MechanismType;
   step: "foundry" | "design";
-  /** Marks a tool of the canvas and does not press it. Design has none that a question names: its lines are there. */
-  onShowTool?: (tool: FeatureId) => void;
+  /** Opens the list Show under the canvas at the layer and does not switch it. */
+  onShowTool: (tool: FeatureId) => void;
 }) => {
   const place = `${step} ${assessmentKey} ${projectId}`;
   const [, redraw] = useReducer((count: number) => count + 1, 0);
   const [hintFor, setHintFor] = useState<string>();
   const [choosing, setChoosing] = useState(false);
+  const [shown] = useShownLayers();
   const questionRef = useRef<HTMLParagraphElement>(null);
   const card = questionCardFor(mechanismType, assessmentKey, step, taken.get(place));
   if (!card) return null;
   const { question, number, count, next, kinds } = card;
   const showHint = hintFor === question.prompt;
-  const tool = onShowTool && question.tool;
+  const layer = (Object.keys(LAYER_FEATURES) as Array<keyof typeof LAYER_FEATURES>).find((id) => LAYER_FEATURES[id] === question.tool);
   const take = ({ stage, kind }: QuestionChoice) => {
     taken.set(place, { stage, kind });
     setChoosing(false);
@@ -61,13 +64,13 @@ export const QuestionCard = ({
       <div className="question-card-cues">
         <p>Try: {question.tryThis}</p>
         <div className="question-card-look">
-          <p>Look: {question.lookAt}{tool && `. Turn on ${QUESTION_TOOLS[tool]}.`}</p>
-          {tool && (
+          <p>Look: {question.lookAt}{layer && !shown[layer] && `. Turn on ${LAYERS[layer]}.`}</p>
+          {layer && (
             <button
               type="button"
               className="blueprint-pill"
-              aria-label={`Show me ${QUESTION_TOOLS[tool]}`}
-              onClick={() => onShowTool?.(tool)}
+              aria-label={`Show me ${LAYERS[layer]}`}
+              onClick={() => onShowTool(LAYER_FEATURES[layer])}
             >
               Show me
             </button>

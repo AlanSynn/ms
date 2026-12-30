@@ -5,10 +5,11 @@ import {
   inspectorPane,
   workflowPane,
 } from "../stageLayout";
+import { useKept } from "../../../hooks/useKept";
+import { PUPPET_VIEWS, viewKeyFor, type PuppetView } from "../../../utils/viewer3d";
 import type {
   AppStage,
   BodyPartLayer,
-  CanvasViewport,
   Point,
   ProjectAction,
   ProjectMotionPath,
@@ -53,8 +54,6 @@ export const PathEditor = ({
   setAngle,
   playbackClock,
   goStage,
-  viewport,
-  setViewport,
 }: {
   project: ProjectState;
   sortedParts: BodyPartLayer[];
@@ -77,8 +76,6 @@ export const PathEditor = ({
   setAngle: React.Dispatch<React.SetStateAction<number>>;
   playbackClock: PlaybackClock;
   goStage: (stage: AppStage) => void;
-  viewport: CanvasViewport;
-  setViewport: React.Dispatch<React.SetStateAction<CanvasViewport>>;
 }) => {
   const pathGestureDraft = useMemo(() => createPathGestureDraft(), []);
   const freeDraftRef = useRef<DrawSamplePoint[] | null>(null);
@@ -91,7 +88,6 @@ export const PathEditor = ({
   const [isFreeDrawing, setIsFreeDrawing] = useState(false);
   const [clearedPath, setClearedPath] = useState<ProjectMotionPath | null>(null);
   // Path opens in the locked 2.5D view (UI.md); 3D is an explicit inspection switch.
-  const [pathViewMode, setPathViewMode] = useState<"2d" | "3d">("2d");
   const pathLocked = Boolean(selectedSceneObject?.locked ?? selectedPart?.locked);
   const targetKind: PathTargetKind = selectedSceneObject ? "scene-object" : "part";
   const targetId = selectedSceneObject?.id ?? selectedPart?.id;
@@ -359,15 +355,15 @@ export const PathEditor = ({
     dispatch({ type: "upsert_path", path });
     setDrawMode(false);
   };
-  const switchPathView = (mode: "2d" | "3d") => {
-    setPathViewMode(mode);
-    if (mode === "3d" && drawMode) {
-      stopDrawing();
-      setDrawMode(false);
-    }
-  };
+  const [view, setView] = useKept<PuppetView>(viewKeyFor("path", project.metadata.id), PUPPET_VIEWS["2d"]);
+  const flat = view.preset === "front";
+  useEffect(() => {
+    if (flat || !drawMode) return;
+    stopDrawing();
+    setDrawMode(false);
+  }, [flat]);
   const togglePathDrawing = () => {
-    setPathViewMode("2d");
+    if (!flat) setView(PUPPET_VIEWS["2d"]);
     if (drawMode) stopDrawing();
     else {
       setSelectedPoint(null);
@@ -469,10 +465,7 @@ export const PathEditor = ({
                   )
                 : undefined
             }
-            viewport={viewport}
-            setViewport={setViewport}
-            pathViewMode={pathViewMode}
-            switchPathView={switchPathView}
+            flat={flat}
             pathPreview={pathPreview}
             pathGestureDraft={pathGestureDraft}
           />,

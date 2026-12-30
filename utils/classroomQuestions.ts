@@ -4,7 +4,7 @@
 // A student reads the question, Try, Look and the hint, and none of them says what happens. The expected answer and the
 // evidence are for the teacher. Every answer can be found in the app by trying, and tests/question-sets.test.ts works
 // each one out again from the app's own functions, so a change to a default mechanism cannot make one wrong unnoticed.
-import type { LocalFeatureId } from './featureDestinations';
+import type { LAYER_FEATURES } from './shownLayers';
 import type { ENABLED_MECHANISM_TYPES } from './mechanismTemplates';
 
 export type ClassroomAssessmentStage = 'foundry' | 'design' | 'assembly';
@@ -18,14 +18,6 @@ export const QUESTION_KIND_NAMES: Record<ClassroomAssessmentKind, string> = {
   reflection: 'Reflect',
 };
 
-/** The buttons over Foundry's canvas that a question can point at, with the word on each. */
-export const QUESTION_TOOLS = {
-  'foundry.mechPath': 'Mech path',
-  'foundry.push': 'Push',
-  'foundry.speed': 'Speed',
-  'foundry.trail': 'Trail',
-} as const satisfies Partial<Record<LocalFeatureId, string>>;
-
 export interface ClassroomAssessmentPrompt {
   /** The step that the question fits. Any other step can ask it too. */
   stage: ClassroomAssessmentStage;
@@ -33,8 +25,8 @@ export interface ClassroomAssessmentPrompt {
   prompt: string;
   tryThis: string;
   lookAt: string;
-  /** What shows it. */
-  tool?: keyof typeof QUESTION_TOOLS;
+  /** What shows it, in the list Show under the canvas. */
+  tool?: (typeof LAYER_FEATURES)[keyof typeof LAYER_FEATURES];
   hint: string;
   expectedAnswer: string;
   /** What a teacher sees or hears when a student has understood it. */

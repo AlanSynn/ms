@@ -97,7 +97,6 @@ const touchSurfaces: Array<[string, string, string]> = [
   ['index.html', indexCss, '.foundry-preview'],
   ['index.html', indexCss, '.trace-canvas'],
   ['index.html', indexCss, '.cut-outline-canvas'],
-  ['index.html', indexCss, '.player-dock'],
   ['index.html', indexCss, '.touch-none'],
   ['paintWorkspace.css', paintCss, '.paint-surface canvas'],
   ['shapeEditor.css', shapeCss, '.shape-editor-canvas'],
@@ -121,13 +120,10 @@ assert.doesNotMatch(viewport, /user-scalable\s*=\s*(?:no|0)|maximum-scale/i, 'pi
 // A second finger never takes over a drag in progress, and the trace canvas takes pointer input.
 for (const file of [
   'components/ThreePuppetPreview.tsx',
-  'components/stages/foundry/MechanismFoundry.tsx',
   'components/stages/mechanism/useWorkingPreviewCamera.ts',
-  'components/stages/assembly/AssemblyThreePreview.tsx',
 ]) {
   assert.match(read(file).replace(/\s+/g, ' '), /active\.pointerId !== event\.pointerId && event\.currentTarget\.hasPointerCapture\(active\.pointerId\)/, `${file}: a second pointer leaves the active drag alone`);
 }
-assert.match(read('components/shell/WorkspacePlayerDock.tsx'), /moveEvent\.pointerId === pointerId/, 'only the finger that grabbed the player handle moves it');
 const tracking = read('components/TrackingModal.tsx');
 assert.doesNotMatch(tracking, /onMouse(?:Down|Move|Up|Leave)=/, 'the trace canvas takes pointer events, so a finger or pen places and drags points');
 for (const handler of ['onPointerDown', 'onPointerMove', 'onPointerUp', 'onPointerCancel']) {
@@ -137,15 +133,14 @@ for (const handler of ['onPointerDown', 'onPointerMove', 'onPointerUp', 'onPoint
 // Coarse pointers: 44px press targets (2.75rem at the 16px root), with no new colors.
 const indexCoarse = atRuleBodies(indexCss, '@media (pointer: coarse)');
 assert(indexCoarse.length > 0, 'index.html has a coarse-pointer block');
-for (const selector of ['.btn-primary', '.btn-secondary', '.field', 'select', '.toggle-row', '.support-entry', '.assembly-step-button', '.character-part-list-item', '.lesson-ownership-actions .btn-secondary', '.foundry-playback-hud button', '.advanced-panel summary']) {
+for (const selector of ['.btn-primary', '.btn-secondary', '.field', 'select', '.toggle-row', '.support-entry', '.assembly-step-button', '.character-part-list-item', '.lesson-ownership-actions .btn-secondary', '.advanced-panel summary']) {
   assert.match(declarationsFor(indexCoarse, selector), /min-height:\s*2\.75rem/, `${selector} is at least 44px tall for a finger`);
 }
-for (const selector of ['button.chip', '.command-bar summary', '.canvas-zoom-toolbar button', '.path-view-switch button', '.three-puppet-view-toolbar button', '.foundry-camera-hud button', '.player-actions button']) {
+for (const selector of ['button.chip', '.command-bar summary', '.canvas-bar button', '.show-list > summary']) {
   const declarations = declarationsFor(indexCoarse, selector);
   assert.match(declarations, /min-width:\s*2\.75rem/, `${selector} is at least 44px wide for a finger`);
   assert.match(declarations, /min-height:\s*2\.75rem/, `${selector} is at least 44px tall for a finger`);
 }
-assert.match(declarationsFor(indexCoarse, '.player-drag-handle'), /width:\s*2\.75rem;\s*height:\s*2\.75rem/, 'the player handle is 44px square');
 assert.match(declarationsFor(indexCoarse, '.context-help-trigger::after'), /inset:\s*-\.75rem/, 'the 20px help button takes a 44px press');
 assert.match(declarationsFor(indexCoarse, 'input[type=range]'), /height:\s*2\.75rem/, 'a slider is 44px tall for a finger');
 assert.match(declarationsFor(atRuleBodies(indexCss, '@supports (height: 100dvh)'), '.app-shell'), /height:\s*100dvh/, 'the shell fits the visible Safari viewport, not the toolbar-covered 100vh');

@@ -242,7 +242,35 @@
       .stage-left-pane-content { height: 100%; }
       .path-panel { height: 100%; overflow: auto; overscroll-behavior: contain; padding-right: .15rem; }
       .stage-canvas-pane { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--ms-scene-bg); }
-      .stage-canvas-pane > .workspace, .stage-canvas-pane > .canvas-workspace { height: 100%; min-height: 0; }
+      .stage-canvas-pane > .workspace, .stage-canvas-pane .canvas-workspace { height: 100%; min-height: 0; }
+      /* The work fills the canvas, and everything that is pressed for it stands in one bar below (DESIGN.md, The canvas bar). */
+      .stage-canvas-pane { display: flex; flex-direction: column; }
+      .stage-canvas-pane > * { flex: 1 1 0; min-height: 0; }
+      .canvas-bar.canvas-bar { position: relative; z-index: 45; flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; background: var(--ms-bg); box-shadow: 0 -1px 0 var(--ms-line); }
+      .canvas-bar > div { display: flex; align-items: center; gap: .25rem; padding: .375rem .625rem; }
+      .canvas-bar > div:empty { display: none; }
+      .canvas-bar-player { flex: 1 1 15rem; min-width: 0; }
+      .player { flex: 1; min-width: 0; display: flex; align-items: center; gap: .625rem; }
+      .player button { display: grid; place-items: center; flex: none; min-width: 2.25rem; min-height: 2.25rem; border: 1px solid var(--ms-line-control); border-radius: var(--ms-radius-md); background: var(--ms-bg); color: var(--ms-text); }
+      .player button:hover:not(:disabled) { border-color: var(--ms-text-soft); background: var(--ms-bg-soft); }
+      .player .player-play { min-width: 2.75rem; border-color: transparent; background: var(--ms-accent); color: #fff; }
+      .player .player-play:hover:not(:disabled) { border-color: transparent; background: var(--ms-accent-hover); }
+      .player input { flex: 1 1 5rem; width: auto; min-width: 0; }
+      .canvas-bar-view button, .show-list > summary { display: inline-flex; align-items: center; justify-content: center; gap: .375rem; min-width: 2.5rem; min-height: 2.25rem; border: 1px solid transparent; border-radius: var(--ms-radius-md); background: transparent; color: var(--ms-text); padding: 0 .625rem; font-size: var(--ms-text-base); font-weight: 650; white-space: nowrap; cursor: pointer; }
+      .canvas-bar-view button:hover, .show-list > summary:hover, .show-list[open] > summary { background: var(--ms-bg-strong); }
+      .view-switch { display: flex; margin-right: .25rem; border-radius: var(--ms-radius-md); background: var(--ms-bg-strong); padding: .1875rem; }
+      .view-switch button { min-height: 1.875rem; color: var(--ms-text-soft); }
+      .canvas-bar-view button[aria-pressed=true] { background: var(--ms-accent-soft); border-color: var(--ms-accent); box-shadow: inset 0 0 0 1px var(--ms-accent); color: var(--ms-accent-strong); font-weight: 750; }
+      .show-list > summary { list-style: none; }
+      .show-list > summary::-webkit-details-marker { display: none; }
+      .show-list-panel { position: absolute; right: .625rem; bottom: calc(100% + .5rem); width: 12.5rem; display: grid; border: 1px solid var(--ms-line); border-radius: var(--ms-radius-lg); background: var(--ms-bg); box-shadow: var(--ms-shadow-float); padding: .375rem; }
+      .show-list-panel > div { display: grid; }
+      .show-list-panel button { justify-content: flex-start; gap: .625rem; font-weight: 600; }
+      .show-list-box { display: grid; place-items: center; flex: none; width: 1.25rem; height: 1.25rem; border: 1.5px solid var(--ms-line-control); border-radius: 5px; color: #fff; }
+      [aria-checked=true] > .show-list-box { border-color: var(--ms-accent); background: var(--ms-accent); }
+      .show-list-panel > .show-list-looks { grid-template-columns: repeat(3, 1fr); gap: .25rem; margin-top: .25rem; border-top: 1px solid var(--ms-line); padding: .375rem .25rem 0; }
+      .show-list-looks span { grid-column: 1 / -1; color: var(--ms-muted); font-size: var(--ms-text-sm); font-weight: 600; }
+      .show-list-looks button { justify-content: center; padding: 0 .25rem; }
       .stage-canvas-pane > .workspace { border: 0; border-radius: 0; }
       .canvas-workspace { position: relative; background: transparent; border: 0; border-radius: 0; box-shadow: none; overflow: hidden; }
       .canvas-workspace > .canvas-surface { border-radius: 0; border-color: transparent; background: transparent; box-shadow: none; }
@@ -251,9 +279,7 @@
       .stage-workflow-block > .section-title:not(:first-child) + * { margin-top: -.375rem; }
       .stage-left-pane h3, .stage-right-inspector h3 { margin: 0; color: var(--ms-text); font-size: var(--ms-text-md); font-weight: 750; line-height: 1.25; letter-spacing: -.005em; }
       .stage-workflow-block > h3 { color: var(--ms-text-soft); font-size: var(--ms-text-sm); font-weight: 700; }
-      .stage-player-row { position: absolute; left: calc(var(--ms-left-pane-width) + var(--ms-stage-gap)); right: calc(var(--ms-right-pane-width) + var(--ms-stage-gap)); bottom: .75rem; z-index: 45; display: flex; justify-content: center; pointer-events: none; }
       /* The dock follows the canvas width, which pane resizing changes, so it reflows on its own row's width. */
-      .stage-player-row { container: player-row / inline-size; }
       .stage-nav-compact { display: none; border-top: 1px solid var(--ms-line); border-bottom: 1px solid var(--ms-line); padding: .75rem 0; }
       .stage-option-list { display: grid; gap: .25rem; margin-top: .75rem; }
       .options-stage-frame { grid-template-columns: minmax(245px, var(--ms-left-pane-width)) minmax(0, 1fr); grid-template-areas: "left canvas"; }
@@ -278,7 +304,6 @@
       .settings-group { min-width: 0; }
       .settings-group-title { margin: 0 0 .6rem; color: var(--ms-text-soft); font-size: var(--ms-text-sm); font-weight: 700; line-height: 1.3; }
       @media (prefers-reduced-motion: reduce) { .settings-advanced-summary::before { transition: none; } }
-      .foundry-canvas-shell { display: grid; place-items: stretch; }
       .foundry-canvas-shell .foundry-preview { height: 100%; min-height: 0; }
       .settings-section { scroll-margin-top: 1rem; }
       .app-shell .path-canvas-shell { height: 100%; min-height: 0; }
@@ -529,7 +554,6 @@
       .recommendation-preview { width: 100%; height: 7.5rem; border: 1px solid var(--ms-line); border-radius: var(--ms-radius-md); background: var(--ms-scene-bg); }
       .recommendation-score { min-width: 2.4rem; border-radius: 999px; background: var(--ms-accent-soft); color: var(--ms-accent-strong); padding: .35rem .55rem; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
       .recommendation-empty { margin-top: 1rem; border: 1px dashed var(--ms-line-strong); border-radius: var(--ms-radius-lg); background: var(--ms-bg-soft); padding: 1rem; color: var(--ms-text-soft); font-weight: 600; }
-      .foundry-toolbar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
       .command-bar { display: flex; align-items: center; justify-content: flex-end; gap: .125rem; color: var(--ms-text-soft); font-size: var(--ms-text-base); font-weight: 600; }
       .command-bar details { position: relative; }
       .command-bar summary { list-style: none; border-radius: var(--ms-radius-md); padding: .4rem .6rem; cursor: pointer; transition: background-color var(--ms-duration) var(--ms-ease), color var(--ms-duration) var(--ms-ease); }
@@ -588,15 +612,6 @@
       .skip-link:not(:focus) { width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
       #workspace:focus { outline: none; }
       .workflow-status-fix:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-      .canvas-zoom-toolbar { position: absolute; right: .75rem; top: .75rem; z-index: 30; display: inline-flex; align-items: center; gap: .125rem; border: 1px solid var(--ms-line); border-radius: var(--ms-radius-lg); background: var(--ms-bg); box-shadow: var(--ms-shadow-float); padding: .25rem; pointer-events: auto; }
-      .canvas-zoom-toolbar button, .canvas-zoom-toolbar span { min-width: 2rem; min-height: 2rem; border-radius: var(--ms-radius-sm); padding: .3rem .5rem; color: var(--ms-text-soft); font-size: var(--ms-text-sm); font-weight: 650; font-variant-numeric: tabular-nums; text-align: center; }
-      .canvas-zoom-toolbar span { display: inline-grid; place-items: center; }
-      .canvas-zoom-toolbar button { background: transparent; border: 1px solid transparent; transition: background-color var(--ms-duration) var(--ms-ease), color var(--ms-duration) var(--ms-ease); }
-      .canvas-zoom-toolbar button:hover { color: var(--ms-text); background: var(--ms-bg-strong); }
-      .path-view-switch { position: absolute; left: .75rem; top: .75rem; z-index: 31; display: inline-flex; gap: .125rem; border: 1px solid var(--ms-line); border-radius: var(--ms-radius-lg); background: var(--ms-bg); box-shadow: var(--ms-shadow-float); padding: .25rem; pointer-events: auto; }
-      .path-view-switch button { min-width: 2.5rem; min-height: 2rem; border-radius: var(--ms-radius-sm); border: 1px solid transparent; background: transparent; padding: .3rem .65rem; color: var(--ms-text-soft); font-size: var(--ms-text-sm); font-weight: 650; }
-      .path-view-switch button:hover { color: var(--ms-text); background: var(--ms-bg-strong); }
-      .path-view-switch button.active { color: var(--ms-accent-strong); background: var(--ms-accent-soft); border-color: var(--ms-accent); }
       .assembly-recipe-card { border: 1px solid var(--ms-line); border-radius: var(--ms-radius-lg); background: var(--ms-bg); padding: .85rem; }
       .stage-right-inspector .assembly-recipe-card { border-width: 1px 0 0; border-radius: 0; padding: .85rem 0 0; }
       .blueprint-pill { border: 1px solid var(--ms-line); border-radius: 999px; background: var(--ms-bg-soft); color: var(--ms-text-soft); padding: .3rem .6rem; font-size: var(--ms-text-xs); font-weight: 650; }
@@ -604,30 +619,16 @@
       .blueprint-more-exports summary::-webkit-details-marker { display: none; }
       .blueprint-more-exports[open] summary, .blueprint-more-exports summary:hover { border-color: var(--ms-text-soft); background: var(--ms-bg-soft); }
       .blueprint-document-preview, .assembly-canvas-document { position: relative; height: 100%; min-height: 0; padding: .75rem; }
-      /* The bottom padding keeps the player dock clear of the step card. */
-      .assembly-canvas-document { padding-bottom: 4.5rem; container: assembly-canvas / inline-size; }
-      .blueprint-legend { position: absolute; left: 1.5rem; bottom: 1.25rem; z-index: 34; display: flex; flex-wrap: wrap; gap: .5rem; max-width: calc(100% - 3rem); border: 1px solid var(--ms-line); border-radius: var(--ms-radius-md); background: var(--ms-bg); box-shadow: var(--ms-shadow-float); padding: .3rem .55rem; color: var(--ms-text-soft); font-size: var(--ms-text-xs); font-weight: 600; pointer-events: none; }
-      .blueprint-legend span { display: inline-flex; align-items: center; gap: .3rem; white-space: nowrap; }
-      .blueprint-legend-swatch { display: inline-block; width: .65rem; height: .65rem; border-radius: 50%; border: 1px solid rgba(27,35,47,.2); }
-      .blueprint-legend-swatch.character { background: #cbd5e1; }
-      .blueprint-legend-swatch.mechanism { background: #fff; border-color: var(--ms-text); }
-      .blueprint-legend-swatch.board { border-radius: 0; background: var(--ms-bg-soft); border-color: var(--ms-line-control); }
-      .blueprint-legend-swatch.path { background: var(--ms-path); }
-      .blueprint-document-title { position: absolute; left: 1.5rem; top: 1.4rem; z-index: 2; border: 1px solid var(--ms-line); border-radius: var(--ms-radius-md); background: var(--ms-bg); color: var(--ms-text-soft); padding: .3rem .6rem; font-size: var(--ms-text-xs); font-weight: 650; box-shadow: var(--ms-shadow-float); }
       .blueprint-document-preview > .three-puppet-overlay { overflow: hidden; border: 1px solid var(--ms-line); border-radius: var(--ms-radius-lg); background: var(--ms-bg); }
       .blueprint-empty-state { display: grid; place-items: center; height: 100%; min-height: 24rem; border: 1px dashed var(--ms-line-strong); border-radius: var(--ms-radius-lg); background: var(--ms-bg); color: var(--ms-muted); padding: 2rem; text-align: center; font-weight: 600; }
       /* The step card keeps its full height; the build animation takes the rest, down to a floor that still shows the mechanism.
-         A canvas too short for both (125-150% zoom) scrolls the stack, which ends above the dock, instead of cutting card lines off. */
+         A canvas too short for both (125-150% zoom) scrolls the stack instead of cutting card lines off. */
       .assembly-simulation-stack { height: 100%; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(min(18rem, 30vh), 1fr) auto; gap: .75rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--ms-line-strong) transparent; }
-      /* A canvas of 24rem or less wraps the player dock onto two rows (see @container player-row), so the stack ends higher.
-         The query measures the content box, which is the canvas width less the 1.5rem side padding. */
-      @container assembly-canvas (max-width: 22.5rem) { .assembly-simulation-stack { height: calc(100% - 1.75rem); } }
       /* Chrome focuses the stack from the keyboard when it scrolls; it takes the same ring as every other focusable control. */
       .assembly-simulation-stack:focus-visible { outline: 2px solid var(--ms-accent); outline-offset: 2px; }
       .assembly-three-preview { position: relative; min-height: 0; overflow: hidden; border: 1px solid var(--ms-line); border-radius: var(--ms-radius-lg); background: var(--ms-bg); }
       .assembly-three-preview .three-puppet-overlay { z-index: 1; pointer-events: auto; }
       .assembly-three-preview .foundry-preview { height: 100% !important; min-height: 0; border: 0; border-radius: inherit; }
-      .assembly-three-hud { position: absolute; left: .75rem; top: .75rem; z-index: 34; border: 1px solid var(--ms-line); border-radius: var(--ms-radius-md); background: var(--ms-bg); color: var(--ms-text-soft); box-shadow: var(--ms-shadow-float); padding: .3rem .6rem; font-size: var(--ms-text-xs); font-weight: 650; pointer-events: none; }
       .assembly-scene-frame { position: relative; z-index: 1; display: grid; gap: .55rem; overflow-wrap: break-word; border: 1px solid var(--ms-line); border-radius: var(--ms-radius-lg); background: var(--ms-bg); padding: .85rem; }
       .assembly-scene-frame-head { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; }
       .assembly-scene-frame-head h3 { margin: .15rem 0 0; color: var(--ms-text); font-size: var(--ms-text-lg); line-height: 1.2; letter-spacing: -.01em; font-weight: 750; }
@@ -656,8 +657,6 @@
       .nav-active-dot { background: #fff; }
       .progress-icon { color: var(--ms-accent); }
       .body-preview-label { fill: var(--ms-accent-strong); }
-      .canvas-overlay-toolbar { position: absolute; left: .75rem; top: .75rem; z-index: 18; display: inline-flex; align-items: center; gap: .5rem; border: 1px solid var(--ms-line); border-radius: var(--ms-radius-lg); background: var(--ms-bg); box-shadow: var(--ms-shadow-float); padding: .35rem .5rem; }
-      .canvas-overlay-toolbar h4 { margin: 0; }
       .three-puppet-overlay { position: absolute; inset: 0; z-index: 12; pointer-events: none; opacity: .96; mix-blend-mode: normal; }
       .three-puppet-host, .three-puppet-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
       .three-puppet-canvas { display: block; }
@@ -667,45 +666,16 @@
       .three-puppet-overlay[data-input-mode="always"] .three-puppet-host, .three-puppet-overlay[data-input-mode="always"] .three-puppet-canvas, .three-puppet-overlay[data-input-mode="3d-only"][data-view-mode="3d"] .three-puppet-host, .three-puppet-overlay[data-input-mode="3d-only"][data-view-mode="3d"] .three-puppet-canvas { pointer-events: auto; touch-action: none; cursor: grab; }
       .three-puppet-overlay[data-input-mode="select-only"] .three-puppet-host, .three-puppet-overlay[data-input-mode="select-only"] .three-puppet-canvas { pointer-events: auto; cursor: pointer; }
       .three-puppet-overlay[data-is-dragging="true"] .three-puppet-host, .three-puppet-overlay[data-is-dragging="true"] .three-puppet-canvas { cursor: grabbing; }
-      .three-puppet-view-toolbar { left: 50%; right: auto; top: .75rem; transform: translateX(-50%); z-index: 31; pointer-events: auto; }
-      .three-puppet-view-toolbar { gap: .125rem; padding: .25rem; }
-      .three-puppet-view-toolbar button, .three-puppet-view-toolbar span { min-width: 2rem; padding: .3rem .5rem; font-size: var(--ms-text-sm); }
-      .three-puppet-view-toolbar button.active { background: var(--ms-accent-soft); color: var(--ms-accent-strong); border-color: var(--ms-accent); }
-      /* Canvas toolbar row: view mode, layers and zoom flow in one row that wraps on a narrow canvas (125% zoom, 1024px projectors), so no control covers another. */
-      .canvas-toolbar-row { position: absolute; top: .75rem; left: .75rem; right: .75rem; z-index: 31; display: flex; flex-wrap: wrap; align-items: flex-start; gap: .5rem; pointer-events: none; }
-      .canvas-toolbar-slot { display: flex; flex: 1 1 auto; justify-content: center; }
-      .canvas-toolbar-row .canvas-zoom-toolbar, .canvas-toolbar-row .path-view-switch, .canvas-toolbar-row .three-puppet-view-toolbar { position: static; transform: none; pointer-events: auto; }
-      /* On a narrow canvas (both panes open at 125-150% zoom) the view toolbar wraps instead of running under the inspector. */
-      .canvas-toolbar-row .three-puppet-view-toolbar { flex-wrap: wrap; justify-content: center; max-width: 100%; }
       .three-puppet-debug-overlay { position: absolute; right: .75rem; top: 4.5rem; z-index: 32; display: flex; flex-direction: column; gap: .12rem; padding: .55rem .7rem; border: 1px solid var(--ms-ink); border-radius: var(--ms-radius-md); background: var(--ms-ink); color: #fff; box-shadow: var(--ms-shadow-float); font-size: var(--ms-text-xs); font-weight: 500; pointer-events: none; }
       .three-puppet-debug-overlay strong { font-size: var(--ms-text-xs); color: var(--ms-kraft); letter-spacing: 0; text-transform: none; }
-      .viewer-toolbar-divider { width: 1px; min-width: 1px !important; height: 1.25rem; padding: 0 !important; margin: 0 .25rem; background: var(--ms-line); }
       .three-puppet-state { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
       .path-canvas-shell > svg[data-testid="path-canvas"], .canvas-surface > svg[data-testid="design-canvas"] { position: relative; z-index: 10; }
       .foundry-preview { position: relative; overflow: hidden; background-color: var(--ms-scene-bg); border: 0; cursor: grab; touch-action: none; }
-      .foundry-camera-hud, .foundry-opacity-panel, .foundry-playback-hud, .foundry-motion-warning { position: absolute; z-index: 28; border: 1px solid var(--ms-line); background: var(--ms-bg); box-shadow: var(--ms-shadow-float); pointer-events: auto; }
-      .foundry-camera-hud { left: 50%; top: .75rem; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: .25rem; width: max-content; max-width: calc(100% - 1.5rem); border-radius: var(--ms-radius-lg); padding: .25rem; }
-      .viewer-toolbar-group { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .125rem; }
-      .viewer-toolbar-group + .viewer-toolbar-group { align-self: stretch; border-top: 1px solid var(--ms-line); padding-top: .25rem; }
-      /* Layers and Motion share the second row when the canvas is wide and stack below 1180px. */
-      .viewer-toolbar-row { display: flex; justify-content: center; align-items: center; gap: .25rem; align-self: stretch; border-top: 1px solid var(--ms-line); padding-top: .25rem; }
-      .viewer-toolbar-row > .viewer-toolbar-group + .viewer-toolbar-group { align-self: auto; border-top: 0; padding-top: 0; border-left: 1px solid var(--ms-line); padding-left: .25rem; }
-      .foundry-camera-hud { pointer-events: none; }
-      .foundry-camera-hud button { pointer-events: auto; }
-      .foundry-camera-hud button { flex: 0 0 auto; min-height: 1.875rem; border: 1px solid transparent; border-radius: var(--ms-radius-sm); background: transparent; color: var(--ms-text-soft); padding: .25rem .5rem; font-size: var(--ms-text-sm); font-weight: 650; line-height: 1.1; white-space: nowrap; transition: background-color var(--ms-duration) var(--ms-ease), color var(--ms-duration) var(--ms-ease); }
-      .foundry-camera-hud button:hover:not(:disabled) { background: var(--ms-bg-strong); color: var(--ms-text); }
-      .foundry-camera-hud button.active { background: var(--ms-accent-soft); color: var(--ms-accent-strong); border-color: var(--ms-accent); }
-      .foundry-camera-readout { border-right: 1px solid var(--ms-line); color: var(--ms-muted); padding: .25rem .6rem .25rem .4rem; font-size: var(--ms-text-xs); font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
-      /* The play state is the first item of the playback bar, set off from Play by a hairline. */
-      .foundry-sim-badge { display: inline-flex; flex: 0 0 auto; align-items: center; gap: .45rem; border-right: 1px solid var(--ms-line); color: var(--ms-text-soft); padding: .25rem .5rem .25rem .25rem; font-size: var(--ms-text-xs); font-weight: 650; white-space: nowrap; }
-      .foundry-sim-badge span { width: .5rem; height: .5rem; border-radius: 999px; background: var(--ms-line-control); }
-      .foundry-sim-badge span.status-pulse { background: var(--ms-ok); }
-      .foundry-opacity-panel { right: .75rem; top: 5.5rem; display: grid; gap: .45rem; width: 10.5rem; border-radius: var(--ms-radius-lg); padding: .6rem .75rem; }
+      .foundry-opacity-panel { display: grid; gap: .45rem; border-radius: var(--ms-radius-md); background: var(--ms-bg-soft); padding: .6rem .75rem; }
       .foundry-opacity-panel div { display: flex; align-items: center; justify-content: space-between; gap: .5rem; color: var(--ms-text-soft); font-size: var(--ms-text-xs); font-weight: 650; }
       .foundry-opacity-panel strong { color: var(--ms-text); font-variant-numeric: tabular-nums; }
       .foundry-view-controls { display: grid; gap: .55rem; }
       .foundry-view-controls-grid, .mechanism-menus { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; }
-      .stage-right-inspector .foundry-opacity-panel { position: static; width: 100%; border-radius: var(--ms-radius-md); background: var(--ms-bg-soft); border-color: transparent; box-shadow: none; }
       .compact-fabrication-stack { display: grid; gap: .3rem; border: 1px solid var(--ms-line); border-radius: var(--ms-radius-md); background: var(--ms-bg); color: var(--ms-text-soft); padding: .6rem .75rem; font-size: var(--ms-text-sm); font-weight: 500; }
       .compact-fabrication-stack strong { color: var(--ms-text-soft); font-size: var(--ms-text-sm); font-weight: 700; letter-spacing: 0; text-transform: none; }
       /* A long name of a kit's part wraps rather than ending in an ellipsis, so keyboard and touch users see all of it. */
@@ -714,40 +684,6 @@
       .mechanism-stack dl { grid-template-columns: auto minmax(0, 1fr); }
       .mechanism-stack dt { color: var(--ms-text-soft); }
       .mechanism-stack dd { margin: 0; }
-      .foundry-motion-warning { left: 50%; bottom: 4.5rem; transform: translateX(-50%); width: min(31rem, calc(100% - 2rem)); margin: 0; background: var(--ms-warn-soft); color: var(--ms-warn); border-color: var(--ms-warn-line); pointer-events: none; }
-      .foundry-playback-hud { left: 50%; bottom: .75rem; transform: translateX(-50%); display: flex; flex-wrap: nowrap; align-items: center; gap: .5rem; width: min(30rem, calc(100% - 2rem)); border-radius: var(--ms-radius-lg); padding: .375rem .5rem; }
-      .foundry-playback-hud button { min-height: 2rem; padding: .3rem .7rem; font-size: var(--ms-text-sm); }
-      .foundry-playback-hud input, .foundry-playback-hud input[type=range] { flex: 1 1 auto; width: auto; min-width: 8rem; }
-      .foundry-playback-hud > span { min-width: 2.5rem; color: var(--ms-muted); font-size: var(--ms-text-xs); font-weight: 650; font-variant-numeric: tabular-nums; text-align: right; }
-      @media (max-width: 1180px) {
-        /* Narrow canvas: each toolbar group stays one line and scrolls with a visible bar only if it cannot fit. */
-        .foundry-camera-hud { align-items: stretch; width: calc(100% - 1.7rem); max-width: max-content; }
-        .foundry-camera-hud .viewer-toolbar-group { display: flex; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
-        .foundry-camera-hud button { width: auto; min-width: max-content; padding: .3rem .48rem; }
-        .foundry-camera-readout { display: none; }
-        .foundry-opacity-panel { left: .75rem; right: auto; top: 8rem; width: min(8.5rem, calc(100% - 1.5rem)); }
-        .foundry-motion-warning { bottom: 6.25rem; width: min(18rem, calc(100% - 2rem)); }
-        .foundry-playback-hud { flex-wrap: wrap; justify-content: center; width: min(18rem, calc(100% - 2rem)); }
-        .foundry-playback-hud input, .foundry-playback-hud input[type=range] { flex-basis: 6rem; min-width: 6rem; }
-        /* A short or narrow canvas: the toolbar docks above the 3D view and the playback bar docks below it as a
-           full-width strip, so neither hides a mechanism handle.
-           minmax(0, 1fr) keeps the column at the canvas width, so a wide toolbar group cannot widen the canvas. */
-        .foundry-canvas-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
-        .foundry-canvas-shell > .foundry-camera-hud { grid-row: 1; position: static; transform: none; justify-self: center; margin: .5rem 0; box-shadow: none; }
-        .foundry-canvas-shell > .foundry-preview { grid-row: 2; }
-        .foundry-canvas-shell > .foundry-playback-hud { grid-row: 3; position: static; transform: none; width: auto; border-width: 1px 0 0; border-radius: 0; box-shadow: none; }
-      }
-      @media (min-width: 901px) and (max-width: 1180px) {
-        /* Beside the panes the canvas is narrow: Layers and Motion get their own rows. A group wraps instead of
-           scrolling, because Chromebook overlay scrollbars stay hidden until hover and would hide the last buttons. */
-        .foundry-camera-hud .viewer-toolbar-row { flex-direction: column; align-items: stretch; }
-        .foundry-camera-hud .viewer-toolbar-group { flex-wrap: wrap; justify-content: center; overflow: visible; }
-        /* The playback strip takes two fixed lines here: state, Play and Reset, then the scrubber. */
-        .foundry-canvas-shell > .foundry-playback-hud { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: .375rem .5rem; }
-        .foundry-canvas-shell > .foundry-playback-hud > .foundry-sim-badge { justify-self: start; }
-        .foundry-canvas-shell > .foundry-playback-hud > input[type=range] { grid-column: 1 / 3; width: 100%; min-width: 0; }
-        .viewer-toolbar-row > .viewer-toolbar-group + .viewer-toolbar-group { border-left: 0; padding-left: 0; border-top: 1px solid var(--ms-line); padding-top: .25rem; }
-      }
       .foundry-three-host, .foundry-three-canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; }
       .foundry-three-canvas { display: block; }
       .foundry-preview-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -769,7 +705,6 @@
       .foundry-preview.is-orbiting { cursor: grabbing; }
       .foundry-preview.is-zooming { cursor: ns-resize; }
       .foundry-preview.is-picking-anchor { cursor: crosshair; outline: 3px solid var(--ms-accent-line); outline-offset: -3px; }
-      .foundry-camera-chip { color: var(--ms-accent-strong); border-color: var(--ms-accent-line); background: var(--ms-accent-soft); }
       .foundry-preview-label { fill: var(--ms-text); }
       .foundry-exploded-guide, .foundry-z-layer-labels { filter: drop-shadow(0 2px 6px rgba(27,35,47,.12)); }
       .physics-vector line { vector-effect: non-scaling-stroke; filter: drop-shadow(0 2px 4px rgba(27,35,47,.18)); }
@@ -806,28 +741,7 @@
       .workspace-side-link:hover { color: var(--ms-text); background: var(--ms-bg-soft); }
       .workspace-side-link.active { color: var(--ms-accent-strong); background: var(--ms-accent-soft); }
       /* Selected state never relies on color alone (WCAG 1.4.1): Cobalt Tint plus a 2px cobalt edge and a heavier label. */
-      .btn-secondary.active, .chip.active, .assembly-step-button.active, .character-part-list-item.active, .motion-item.active, .path-view-switch button.active, .three-puppet-view-toolbar button.active, .foundry-camera-hud button.active { box-shadow: inset 0 0 0 1px var(--ms-accent); font-weight: 750; }
-      .player-dock { position: relative; z-index: 5; width: min(100%, 26rem); display: grid; grid-template-columns: auto auto minmax(5rem, 1fr); align-items: center; gap: .5rem; border: 1px solid var(--ms-line); border-radius: var(--ms-radius-lg); background: var(--ms-bg); box-shadow: var(--ms-shadow-float); padding: .375rem .625rem .375rem .375rem; pointer-events: auto; transform: translate(var(--player-x, 0), var(--player-y, 0)); touch-action: none; transition: opacity var(--ms-duration) var(--ms-ease); }
-      .player-drag-handle { display: grid; place-items: center; width: 1.5rem; height: 2.25rem; border-radius: var(--ms-radius-sm); background: transparent; color: var(--ms-muted); padding: 0; cursor: grab; }
-      .player-drag-handle:hover { background: var(--ms-bg-strong); color: var(--ms-text); }
-      .player-dock.is-moving .player-drag-handle { cursor: grabbing; }
-      .player-actions { display: flex; align-items: center; gap: .25rem; margin: 0; pointer-events: auto; }
-      .player-actions button { display: inline-grid; place-items: center; min-width: 2.25rem; min-height: 2.25rem; border-radius: var(--ms-radius-md); padding: 0 .5rem; background: var(--ms-bg); border: 1px solid var(--ms-line-control); color: var(--ms-text); transition: background-color var(--ms-duration) var(--ms-ease), border-color var(--ms-duration) var(--ms-ease); }
-      .player-actions button:hover:not(:disabled) { background: var(--ms-bg-soft); border-color: var(--ms-text-soft); }
-      .player-actions button[data-feature-id="playback.play"] { min-width: 2.75rem; border-color: transparent; background: var(--ms-accent); color: #fff; }
-      .player-actions button[data-feature-id="playback.play"]:hover { background: var(--ms-accent-hover); }
-      .player-actions span { min-width: 2.25rem; padding: 0 .15rem; color: var(--ms-muted); font-size: var(--ms-text-sm); font-weight: 650; font-variant-numeric: tabular-nums; text-align: center; }
-      .player-dock input { pointer-events: auto; }
-      .player-dock.is-drawing { opacity: .28; transform: translate(var(--player-x, 0), calc(var(--player-y, 0) + 1.25rem)); pointer-events: none; }
-      .player-dock.is-drawing .player-actions, .player-dock.is-drawing input { pointer-events: none; }
-      @container player-row (max-width: 24rem) {
-        /* Too narrow for one row: the buttons stay on top, and the scrubber always takes the second row with the speed beside
-           it, so the dock's height is known from the canvas width (Assembly reserves room for it). */
-        .player-dock { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .375rem .25rem; }
-        .player-actions { display: contents; }
-        .player-dock > input[type=range] { order: 1; flex: 1 1 calc(100% - 4rem); min-width: 0; }
-        .player-actions > span { order: 2; }
-      }
+      .btn-secondary.active, .chip.active, .assembly-step-button.active, .character-part-list-item.active, .motion-item.active { box-shadow: inset 0 0 0 1px var(--ms-accent); font-weight: 750; }
       @media (min-width: 901px) and (max-width: 1180px) {
         .brand-kicker { display: none; }
         .app-header { gap: .7rem; padding: 0 .6rem; }
@@ -864,11 +778,6 @@
         .stage-nav-compact .workspace-side-link .stage-tile svg { width: 1rem; height: 1rem; }
         .stage-nav-compact .workspace-side-link.active { color: var(--ms-text); background: var(--ms-rail-active); box-shadow: inset .1875rem 0 0 var(--ms-ink); }
         .app-bottom-bar { margin-left: 0; }
-        .stage-player-row { left: .75rem; right: .75rem; bottom: .75rem; }
-        /* Stacked layout: the dock gets its own strip below the panes instead of covering the inspector's last controls.
-           !important because the shell rule above zeroes stage-body padding with !important. */
-        .app-shell .stage-body:has(> .stage-player-row) { padding-bottom: 5rem !important; }
-        .player-dock { width: min(100%, 26rem); }
         .template-gallery { grid-template-columns: 1fr; }
         .getting-started-dialog .template-gallery, .guided-project-library { grid-template-columns: 1fr; }
         .getting-started-dialog .template-gallery .template-tile, .getting-started-dialog .template-gallery .template-tile.primary { grid-column: auto; }
@@ -877,7 +786,9 @@
         .template-tile.guided-project-card { min-height: 16rem; }
         .import-status { margin-top: 1rem; }
         .path-panel { order: 1; }
-        .stage-canvas-pane > .path-canvas-shell.canvas-workspace { order: 2; height: 58vh; min-height: 360px; }
+        .stage-canvas-pane > * { flex: none; }
+        .stage-canvas-pane > .canvas-workspace { height: 58vh; min-height: 360px; }
+        .stage-canvas-pane > .blueprint-document-preview, .stage-canvas-pane > .assembly-canvas-document { height: auto; }
         .character-stage { height: auto; min-height: calc(100vh - var(--ms-bottom-bars-height) - 1rem); overflow: visible; }
         .character-status-dock { left: .75rem; right: .75rem; bottom: calc(var(--ms-bottom-bars-height) + 10px); width: auto; }
         .character-status-dock .import-status { max-height: 46vh; }
@@ -928,20 +839,15 @@
       /* A finger gets a press target at least 44px across. */
       @media (pointer: coarse) {
         .btn-primary, .btn-secondary, .field, .compact-number, select, .toggle-row, .support-entry, .app-header-home, .command-menu button, .assembly-step-button, .character-part-list-item, .blueprint-preview-tabs button { min-height: 2.75rem; }
-        button.chip, button.blueprint-pill, .command-bar summary, .canvas-zoom-toolbar button, .path-view-switch button, .three-puppet-view-toolbar button, .foundry-camera-hud button, .player-actions button { min-width: 2.75rem; min-height: 2.75rem; }
-        .lesson-ownership-actions .btn-secondary, .cut-outline-view-tools .btn-secondary, .cut-outline-mode-buttons .btn-secondary, .foundry-playback-hud button, .advanced-panel summary, .question-card-actions .blueprint-pill, .question-card-change { min-height: 2.75rem; }
+        button.chip, button.blueprint-pill, .command-bar summary, .canvas-bar button, .show-list > summary { min-width: 2.75rem; min-height: 2.75rem; }
+        .lesson-ownership-actions .btn-secondary, .cut-outline-view-tools .btn-secondary, .cut-outline-mode-buttons .btn-secondary, .advanced-panel summary, .question-card-actions .blueprint-pill, .question-card-change { min-height: 2.75rem; }
         .command-bar summary { display: inline-flex; align-items: center; }
-        .player-drag-handle { width: 2.75rem; height: 2.75rem; }
         .context-help-trigger::after { inset: -.75rem; }
         input[type=checkbox], input[type=radio] { width: 1.375rem; height: 1.375rem; }
         input[type=range] { height: 2.75rem; }
         input[type=range]::-webkit-slider-thumb { width: 28px; height: 28px; margin-top: -12px; }
         input[type=range]::-moz-range-thumb { width: 28px; height: 28px; }
         .foundry-param-hit { stroke: transparent; stroke-width: 18px; }
-      }
-      /* The docked camera toolbar spends its side margins so 44px buttons keep one row per group. */
-      @media (pointer: coarse) and (max-width: 1180px) {
-        .foundry-canvas-shell > .foundry-camera-hud { width: calc(100% - .5rem); }
       }
   </style>
 </head>

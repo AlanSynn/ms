@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { build } from 'esbuild';
 import { readFile, writeFile } from 'node:fs/promises';
 import { validateScreenshotPng } from '../../workers/feedback/png';
+import { lookFrom } from './canvasBar';
 
 const captureScript = build({
   stdin: { contents: `import {freezeAppView} from './utils/appCapture';
@@ -278,7 +279,7 @@ for (const stage of ['character', 'path', 'foundry', 'assembly']) {
     const scene = puppet ? page.getByTestId(`${stage}-three-puppet`) : page.getByTestId('foundry-preview');
     await expect(scene).toHaveAttribute('data-three-renderer-status', 'webgl');
     await expect(scene).toHaveAttribute(puppet ? 'data-three-initial-scene-ready' : 'data-three-topology-ready', 'true');
-    if (stage === 'foundry') await page.getByTestId('foundry-camera-preset-iso').click();
+    if (stage === 'foundry') await lookFrom(page, 'Corner');
     const before = await authoredSnapshot(page);
     if (stage === 'character') {
       await page.getByTestId('find-feature-entry').click();

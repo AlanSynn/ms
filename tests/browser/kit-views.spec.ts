@@ -32,7 +32,6 @@ test.describe('kit views', () => {
     // The coupler needs no longer strip than the ground, so it adds no second fix.
     await expect(page.getByTestId('blueprint-control-panel')).not.toContainText('Fix: needs a 9-hole strip');
     await expect(page.getByTestId('blueprint-kit-layout-blocked')).toBeEmpty();
-    await expect(page.getByTestId('blueprint-legend')).toHaveCount(0);
     const spot = page.getByTestId('blueprint-detail-preview');
     await expect(spot).not.toContainText('Fix:');
     await expect(spot).not.toContainText('Board H');
@@ -97,7 +96,7 @@ test.describe('kit views', () => {
     await page.getByTestId('assembly-step-list').getByRole('button', { name: /Add input link/ }).click();
     const highlight = page.getByTestId('assembly-kit-layout-highlight');
     await expect(highlight.locator('circle')).toHaveCount(1);
-    const dock = page.getByTestId('workspace-player-dock');
+    const dock = page.getByTestId('player');
     await dock.getByRole('button', { name: 'Play' }).click();
     await expect(highlight).toHaveAttribute('data-progress', /^[1-9]\d*$/);
     await expect(highlight).toHaveAttribute('opacity', /^0\.\d+$/);

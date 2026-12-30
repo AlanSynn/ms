@@ -4,20 +4,17 @@ import {
   useMemo,
   useRef,
   useState,
-  type Dispatch,
-  type SetStateAction,
 } from "react";
 import type {
   AppStage,
   BodyPartLayer,
-  CanvasViewport,
   ProjectAction,
   ProjectState,
   SceneObject,
 } from "../../../types";
 import { type ClassroomLessonTemplate, uid } from "../../../utils/project";
 import { createSceneObjectImageWorkerClient } from "../../../runtime/import/sceneObjectImageWorkerClient";
-import { CanvasZoomToolbar } from "../../AppShell";
+import { viewKeyFor } from "../../../utils/viewer3d";
 import { DeferredThreePuppetPreview } from "../../DeferredThreePuppetPreview";
 import {
   EditorStageFrame,
@@ -78,8 +75,6 @@ export const CharacterSelection = ({
   activeClassroomLesson,
   resetLesson,
   goStage,
-  viewport,
-  setViewport,
   commandHandlers,
   onPause,
 }: {
@@ -96,8 +91,6 @@ export const CharacterSelection = ({
   activeClassroomLesson?: ClassroomLessonTemplate;
   resetLesson: () => void;
   goStage: (stage: AppStage) => void;
-  viewport: CanvasViewport;
-  setViewport: Dispatch<SetStateAction<CanvasViewport>>;
   commandHandlers: AppCommandHandlerMap;
   onPause: () => void;
 }) => {
@@ -109,8 +102,6 @@ export const CharacterSelection = ({
   const [draftObject, setDraftObject] = useState<SceneObject>();
   // Edit rig opens the skeleton tools in the inspector instead of only switching stage.
   const [rigEditRequest, setRigEditRequest] = useState(0);
-  const [toolbarHost, setToolbarHost] = useState<HTMLDivElement | null>(null);
-  const [viewFitRequest, setViewFitRequest] = useState(0);
   const onEditCharacter = () => {
     setRigEditRequest((request) => request + 1);
     onEditCharacterCommand();
@@ -382,22 +373,11 @@ export const CharacterSelection = ({
                 data-testid="character-preview-pane"
               >
                 <div className="inset-0" style={{ position: "absolute", visibility: creativeOpen ? "hidden" : "visible" }} inert={creativeOpen}>
-                {/* One wrapping row: view and layers, then zoom, so no control covers another at any width. */}
-                <div className="canvas-toolbar-row">
-                  <div ref={setToolbarHost} className="canvas-toolbar-slot" />
-                  <CanvasZoomToolbar
-                    viewport={viewport}
-                    setViewport={setViewport}
-                    onFit={() => setViewFitRequest((count) => count + 1)}
-                  />
-                </div>
                 <DeferredThreePuppetPreview
-                  toolbarHost={toolbarHost}
-                  viewFitRequest={viewFitRequest}
                   project={project}
                   skeleton={project.skeleton}
-                  viewport={viewport}
-                  setViewport={setViewport}
+                  viewKey={viewKeyFor('character', project.metadata.id)}
+                  viewControls={!creativeOpen}
                   inputMode="always"
                   testId="character-three-puppet"
                   onSelectPart={(partId) => dispatch({ type: "select_part", partId })}

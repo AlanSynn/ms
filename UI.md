@@ -16,8 +16,9 @@ What every change to the interface keeps. The exact colors, sizes and components
 
 ## Where things go
 
-Left: the steps, the lists and the next action. Center: the work and nothing else. Right: the selected thing and its
-numbers. Bottom: the state, the playback and what blocks it. A pane has at most one solid blue button, the next step.
+Left: the steps, the lists and the next action. Center: the work with nothing on it, and one bar below it to play it and to
+look at it. Right: the selected thing and its numbers. Bottom: the state and what blocks it. A pane has at most one solid
+blue button, the next step; in the bar it is Play.
 
 | Step | Its one job |
 |---|---|

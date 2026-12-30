@@ -50,7 +50,6 @@ test.describe('kit pilot', () => {
     await expect(page.getByTestId('blueprint-kit-print')).toContainText('14 cut pieces at 40%');
     await expect(page.getByTestId('blueprint-kit-layout')).toBeVisible();
     await expect(page.getByTestId('blueprint-kit-layout').locator('[data-hole]')).toHaveCount(15);
-    await expect(page.getByTestId('blueprint-legend')).toHaveCount(0);
     const spot = page.getByTestId('blueprint-detail-preview');
     await expect(spot).toContainText('Ground-beam holes 4, 12');
     // The kit parts are listed once, in the left pane.
