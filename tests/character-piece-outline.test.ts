@@ -3,14 +3,15 @@ import assert from 'node:assert/strict';
 import type { Point, ProjectState } from '../types';
 import { characterPieceSurface } from '../runtime/render/artworkSurface';
 import { preparePuppetPartTopology } from '../runtime/render/puppetPartTopology';
-import { createBuildPlanV1 } from '../utils/buildPlan';
+import { createBuildPlanV1, type BuildPlanV1 } from '../utils/buildPlan';
 import { characterFabricationHoles } from '../utils/characterFabricationHoles';
+import { characterPinPlan } from '../utils/characterPinPlan';
 import { characterPieceOutline, outlineWithPinTabs } from '../utils/characterPieceOutline';
 import { SCENE_PX_PER_MM } from '../utils/coordinates';
 import { ownerLocalToScene } from '../utils/artwork';
 import { buildPlanCharacterPrintLayout, makeCharacterTemplatePdfPageContentsFromBuildPlan } from '../utils/fabricationCustomParts';
 import { characterFabricationOutlineIssues } from '../utils/fabricationOutlineIssues';
-import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
+import { DAZZLINKS_BEAMS, LEGO_TECHNIC, MOTIONCRAFT_PARTS } from '../utils/kitCatalog';
 import type { KitDefinition } from '../utils/kitDefinition';
 import { isMechanismTypeEnabled } from '../utils/mechanismTemplates';
 import { applyProjectAction, CLASSROOM_LESSONS, createLessonProject } from '../utils/project';
@@ -92,10 +93,13 @@ const KITS: [string, KitDefinition | undefined, number][] = [
     ['12 mm sticks', {
         format: 'motioncraft-kit', version: 1, id: 'kit-craft', revision: 1, name: 'Craft sticks', holes: { made: 'punch', pitchMm: 12, longestStripMm: 114 },
         joint: { kind: 'fastener', widthMm: 3, partsPerPin: 4 }, fixedOnAxle: false, gears: null, board: null, printing: true
-    }, 3]
+    }, 3],
+    ['a kit with a board', MOTIONCRAFT_PARTS, 4]
 ];
 const { partTopology } = resolveRenderPerformancePolicy('balanced');
-for (const lesson of CLASSROOM_LESSONS.filter(item => isMechanismTypeEnabled(item.mechanismType))) {
+const LESSONS = CLASSROOM_LESSONS.filter(item => isMechanismTypeEnabled(item.mechanismType));
+const torsoOf = (plan: BuildPlanV1) => buildPlanCharacterPrintLayout(plan).parts.find(({ part }) => 'sourcePartId' in part && part.sourcePartId === 'torso')!;
+for (const lesson of LESSONS) {
     for (const [kitName, kit, holeMm] of KITS) {
         const label = `${lesson.id} with ${kitName}`;
         const started = createLessonProject(lesson.id);
@@ -145,11 +149,74 @@ assert.deepEqual(surface(hand.id).owner.artwork?.sourceImage?.frame, hand.bounds
 assert.equal(surface(leg.id).owner, leg, 'a piece without a tab keeps its picture as it is');
 
 // Between two pins the app cannot add card. Blueprint asks the student for room.
-const { left_elbow: elbow, left_hand: wrist } = lesson.skeleton!.joints;
-const withWristAt = (position: Point): ProjectState => ({ ...lesson, skeleton: { ...lesson.skeleton!, joints: { ...lesson.skeleton!.joints, [wrist.id]: { ...wrist, position } } } });
+const { left_elbow: elbow } = lesson.skeleton!.joints;
+const withJointAt = (project: ProjectState, id: string, position: Point): ProjectState =>
+    ({ ...project, skeleton: { ...project.skeleton!, joints: { ...project.skeleton!.joints, [id]: { ...project.skeleton!.joints[id], position } } } });
+const withWristAt = (position: Point) => withJointAt(lesson, 'left_hand', position);
 assert.deepEqual(characterFabricationOutlineIssues(withWristAt({ x: elbow.position.x + 11.9, y: elbow.position.y }))
     .map(({ partId, message, recoveryAction }) => [partId, message, recoveryAction]),
 [['left_arm_lower', 'Left lower arm: Move its joints farther apart.', 'Move joints']]);
 assert.deepEqual(characterFabricationOutlineIssues(withWristAt({ x: elbow.position.x + 12.1, y: elbow.position.y })), [], '2 mm between two 4 mm holes is enough');
+
+// A pin that goes into the board lies at a hole of the board: in the plan, in the card and on the screen.
+const onBoard = (project: ProjectState, gridPitchMm: number): ProjectState =>
+    ({ ...project, settings: { ...project.settings, physicalKit: { ...project.settings.physicalKit, gridPitchMm } } });
+const inMm = ({ x, y }: Point) => ({ x: x / SCENE_PX_PER_MM, y: y / SCENE_PX_PER_MM });
+for (const { id } of LESSONS) {
+    for (const spacing of [20, 25]) {
+        const project = onBoard(createLessonProject(id), spacing);
+        const plan = createBuildPlanV1(project);
+        const { fixedPins, freePivots } = plan.character;
+        const pins = [...fixedPins, ...freePivots].filter(pin => pin.partIds.includes('torso'));
+        const { holeMm } = torsoOf(plan);
+        // The neck is a joint and stays where it is, so it tells where the torso lies on the page.
+        const neck = holeMm[pins.findIndex(pin => pin.jointId === 'neck')];
+        const neckInScene = inMm(project.skeleton!.joints.neck.position);
+        for (const pin of fixedPins) {
+            const [, column, row] = /^([A-O])(\d+)$/.exec(pin.boardCoordinate!)!;
+            const named = { x: (column.charCodeAt(0) - 'H'.charCodeAt(0)) * spacing, y: (8 - Number(row)) * spacing };
+            const printed = holeMm[pins.indexOf(pin)];
+            const drawn = characterFabricationHoles(project).get('torso')!.find(({ jointId }) => jointId === pin.jointId)!;
+            for (const [what, at] of [
+                ['the pin', inMm(pin.scene)],
+                ['the printed hole', { x: printed.x - neck.x + neckInScene.x, y: neck.y - printed.y + neckInScene.y }],
+                ['the hole on the screen', inMm(ownerLocalToScene(drawn.center, project.parts.torso.transform))]
+            ] as const) assert(Math.hypot(at.x - named.x, at.y - named.y) < 1e-6, `${id}, ${spacing} mm: ${what} of ${pin.label} is at ${pin.boardCoordinate}`);
+        }
+        assert.deepEqual(fixedPins.map(pin => pin.boardCoordinate), spacing === 20 ? ['H10', 'H7'] : ['H9', 'H7'], id);
+    }
+}
+const off = { x: 0, y: -400 };
+const [offBoard] = createBuildPlanV1(withJointAt(lesson, 'hip', off)).character.fixedPins;
+assert.deepEqual([offBoard.scene, offBoard.boardCoordinate], [off, undefined], 'off the board a pin stays at its joint');
+
+// Where the nearest hole is taken, or leaves too little card to a joint or to the edge, the pin goes into the next one.
+const movedTo = (project: ProjectState, size: number, x: number, y: number): ProjectState => {
+    const moved = (point: Point) => ({ x: point.x * size + x, y: point.y * size + y });
+    const { parts, skeleton } = project;
+    return {
+        ...project,
+        parts: Object.fromEntries(Object.entries(parts).map(([id, part]) =>
+            [id, { ...part, transform: { ...part.transform, ...moved(part.transform), scale: part.transform.scale * size } }])),
+        skeleton: { ...skeleton!, joints: Object.fromEntries(Object.entries(skeleton!.joints).map(([id, joint]) => [id, { ...joint, position: moved(joint.position) }])) }
+    };
+};
+for (const [spacing, size] of [[20, 1], [20, 0.6], [25, 1], [25, 0.7]]) {
+    for (let x = 0; x < spacing; x += 7) {
+        for (let y = 0; y < spacing; y += 7) {
+            const project = movedTo(onBoard(lesson, spacing), size, x * SCENE_PX_PER_MM, y * SCENE_PX_PER_MM);
+            const where = `at size ${size}, ${x} and ${y} mm away, on a board with ${spacing} mm`;
+            const pins = characterPinPlan(project).fixedPins;
+            assert(Math.hypot(pins[0].scene.x - pins[1].scene.x, pins[0].scene.y - pins[1].scene.y) >= spacing * SCENE_PX_PER_MM - 1e-6, `two pins, two holes ${where}`);
+            const holes = characterFabricationHoles(project).get('torso')!;
+            const outline = characterPieceOutline(project.parts.torso, project.skeleton);
+            for (const pinHole of holes.filter(({ jointId }) => pins.some(pin => pin.jointId === jointId))) {
+                assert(card(pinHole.center, outline) >= pinHole.cardRadius - 1e-6, `${pinHole.jointId} needs no tab ${where}`);
+                holes.filter(other => other !== pinHole).forEach(other => assert(Math.hypot(pinHole.center.x - other.center.x, pinHole.center.y - other.center.y)
+                    >= pinHole.cardRadius + other.radius - 1e-6, `${pinHole.jointId} has card to ${other.jointId} ${where}`));
+            }
+        }
+    }
+}
 
 console.log('character pieces: a tab wherever a pin hole has too little card, the same on paper and on the screen');

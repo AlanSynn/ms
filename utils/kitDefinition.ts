@@ -10,7 +10,7 @@ import { KIT_STRIP_HOLES, kitLongestStripHoles, kitStripForHoles } from './kitSt
  */
 
 export { KIT_FORMAT, KIT_VERSION } from './kitEnvelope';
-export { kitLongestStripHoles, kitStripForHoles } from './kitStrips';
+export { kitLongestStripHoles, kitStripForHoles, kitUsesBoard } from './kitStrips';
 export const KIT_MM_PER_INCH = 25.4;
 
 export const KIT_LIMITS = {
@@ -33,8 +33,6 @@ export const KIT_LIMITS = {
 
 export const KIT_STANDARD_PITCHES_MM = [8, 12.7, 20, 25.4] as const;
 export const KIT_STANDARD_PITCH_TOLERANCE = 0.03;
-/** A kit board replaces the ground beam only at the strip spacing and at least this many holes a side. */
-export const KIT_BOARD_MIN_HOLES = 15;
 
 export type KitJointKind = 'fastener' | 'pin' | 'dowel' | 'bolt';
 export type KitLengthUnit = 'mm' | 'in';
@@ -339,12 +337,6 @@ export const kitGearMatches = (kit: KitDefinition): KitGearMatch[] => {
 /** The kit gear (tooth count) that stands in for a MotionCraft gear of this radius in holes. */
 export const kitGearTeethForRadius = (kit: KitDefinition, radiusHoles: number) =>
     kitGearMatches(kit).find(match => match.designKey && Math.abs(match.radiusHoles - radiusHoles) <= GEAR_RADIUS_TOLERANCE_HOLES)?.teeth;
-
-/** A board at the strip spacing and at least 15 x 15 holes replaces the ground beam. */
-export const kitUsesBoard = (kit: KitDefinition) => Boolean(kit.board
-    && Math.abs(kit.board.pitchMm - kit.holes.pitchMm) <= kit.holes.pitchMm * 0.01
-    && kit.board.cols >= KIT_BOARD_MIN_HOLES
-    && kit.board.rows >= KIT_BOARD_MIN_HOLES);
 
 export type KitSupport = 'kit' | 'hybrid' | 'none';
 export type KitMechanismSupport = { support: KitSupport; fix?: string };

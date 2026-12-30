@@ -3,7 +3,8 @@ import { createSampleProject, createDefaultSceneObject, loadProjectSnapshot } fr
 import { artworkForOwner, artworkOwnerFrame } from '../utils/artwork';
 import { fabricablePartOutlinePoints } from '../utils/partGeometry';
 import { characterFabricationHoles } from '../utils/characterFabricationHoles';
-import { characterPieceOutline, hasCardAround } from '../utils/characterPieceOutline';
+import { characterPieceOutline } from '../utils/characterPieceOutline';
+import { hasCardAround } from '../utils/outlineContainment';
 import { ellipseOutline, PHYSICAL_OUTLINE_POINT_LIMIT, rectangleOutline, scalePhysicalOutline, validatePhysicalOutline } from '../utils/shapeEditing';
 import { createPortableProjectBlob } from '../runtime/persistence/projectDownloadJob';
 import { readProjectFileCandidate } from '../runtime/import/projectFileCandidate';

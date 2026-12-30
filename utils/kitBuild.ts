@@ -5,8 +5,8 @@ import { KIT_LIMITS, kitGearTeethForRadius, parseKitDefinition, type KitDefiniti
 import { kitBuildSteps, type KitStepTarget } from './kitBuildSteps';
 import { linkWidthMm } from './kitStrips';
 import { SCENE_PX_PER_MM } from './coordinates';
-import { hasCardAround } from './characterPieceOutline';
 import { isBoardPin } from './characterPinPlan';
+import { hasCardAround } from './outlineContainment';
 import {
     checkDesign,
     designModel,

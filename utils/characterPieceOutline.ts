@@ -1,31 +1,13 @@
 import type { BodyPartLayer, Point, StandardSkeleton } from '../types';
-import type { CharacterFabricationHole } from './characterFabricationHoles';
-import { pointInsideOutline } from './outlineContainment';
+import type { PinHole } from './characterPinPlan';
+import { hasCardAround, nearestOnEdge, nearestOnOutline, pointInsideOutline, SAME_POINT } from './outlineContainment';
 import { fabricablePartOutlinePoints, partLandmarkLocalPoints } from './partGeometry';
 import { convexOutline, discOutline } from './shapeEditing';
 
-/** Points this close are one corner: far less than a printer can show, far more than a rounding error. */
-const SAME_POINT = 1e-6;
 /** Corners of a tab: round in print and on the screen. */
 const TAB_SIDES = 32;
 
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
-
-const nearestOnEdge = (point: Point, a: Point, b: Point): Point => {
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const t = ((point.x - a.x) * dx + (point.y - a.y) * dy) / (dx * dx + dy * dy || 1);
-    const clamped = Math.max(0, Math.min(1, t));
-    return { x: a.x + clamped * dx, y: a.y + clamped * dy };
-};
-
-const nearestOnOutline = (point: Point, outline: readonly Point[]): Point => outline
-    .map((a, index) => nearestOnEdge(point, a, outline[(index + 1) % outline.length]))
-    .reduce((best, candidate) => distance(point, candidate) < distance(point, best) ? candidate : best);
-
-/** Whether the piece has card everywhere within this radius of a point. */
-export const hasCardAround = (outline: Point[], center: Point, radius: number) =>
-    pointInsideOutline(center, outline) && distance(center, nearestOnOutline(center, outline)) >= radius - SAME_POINT;
 
 /**
  * The outside of closed loops that overlap, as one loop. Every place where two edges meet becomes a corner of both; a
@@ -110,10 +92,7 @@ const outsideOf = (loops: readonly (readonly Point[])[]): Point[] => {
  * A piece's outline with a round tab wherever a pin hole has less card around it than it needs. An outline with enough
  * card comes back unchanged. A hole outside the piece gets a tab that starts at the nearest edge, as wide as its end.
  */
-export const outlineWithPinTabs = (
-    outline: Point[],
-    holes: readonly Pick<CharacterFabricationHole, 'center' | 'cardRadius'>[]
-): Point[] => {
+export const outlineWithPinTabs = (outline: Point[], holes: readonly Pick<PinHole, 'center' | 'cardRadius'>[]): Point[] => {
     if (outline.length < 3) return outline;
     const tabs = holes.filter(({ center, cardRadius }) => !hasCardAround(outline, center, cardRadius)).map(({ center, cardRadius }) => {
         const disc = (at: Point) => discOutline(at, cardRadius, TAB_SIDES);
@@ -128,5 +107,5 @@ export const outlineWithPinTabs = (
 export const characterPieceOutline = (
     part: BodyPartLayer,
     skeleton: StandardSkeleton | null | undefined,
-    holes: readonly CharacterFabricationHole[] = []
+    holes: readonly PinHole[] = []
 ): Point[] => outlineWithPinTabs(fabricablePartOutlinePoints(part, partLandmarkLocalPoints(part, skeleton)), holes);

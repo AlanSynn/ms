@@ -24,6 +24,8 @@ In Blueprint, **Download Build PDF** creates the normal complete packet: painted
 
 Board holes use the shared physical-kit transform from `utils/coordinates.ts`. The center of the default 15×15 letter board is `H8`; all export, preview, and validation surfaces use the same grid transform.
 
+A part that stays still, such as the torso, is pinned to two holes of the board. Each is the nearest hole to its joint that leaves 2 mm of card around the pin, and the piece is cut and shown with its holes exactly there (`utils/characterPinPlan.ts`).
+
 ## Metadata boundary
 
 The main `*.json` package is the complete local artifact. The `*-metadata.json` file is intentionally smaller so teachers and tests can inspect recipes, paths, mechanisms, scene objects, warnings, and kit settings without loading every character part and skeleton field. Do not use metadata-only files as project import or round-trip truth unless the schema is explicitly expanded.

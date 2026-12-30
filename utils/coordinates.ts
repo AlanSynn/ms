@@ -62,6 +62,9 @@ export const boardToScene = (col: number, row: number, kit: PhysicalKitSettings)
     };
 };
 
+export const boardHoles = (kit: PhysicalKitSettings): Point[] => Array.from({ length: kit.boardCells ** 2 }, (_, index) =>
+    boardToScene(Math.floor(index / kit.boardCells), index % kit.boardCells, kit));
+
 export const boardGridLines = (kit: PhysicalKitSettings) => {
     const lines: Array<{ key: string; a: Point; b: Point }> = [];
     for (let col = 0; col < kit.boardCells; col++) {
