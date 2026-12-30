@@ -16,7 +16,7 @@ const MARGIN = 36;
 const GAP = 14;
 const CONTENT = { width: LETTER_PDF_PAGE.width - MARGIN * 2, top: LETTER_PDF_PAGE.height - MARGIN - 16, bottom: MARGIN };
 const CARD_WIDTH = (CONTENT.width - GAP) / 2;
-/** A page has as many rows of cards as fit in this height, and the cards share the room that is left. */
+/** The cards are as high as they can be without one more page, and those of a page share the room that is left. */
 const CARD_HEIGHT = { min: 164, max: 262 };
 
 const n = (value: number) => (Math.round(value * 10) / 10).toString();
@@ -501,14 +501,20 @@ export const assemblyGuidePages = (plan: BuildPlanV1, title: string, notes: read
         flush();
     }
 
-    const pages: Row[][] = [[]];
     const room = CONTENT.top - CONTENT.bottom;
     const used = (page: readonly Row[]) => page.reduce((sum, row) => sum + row.height + (row.isCards ? GAP : 0), 0);
-    rows.forEach((row, index) => {
-        const next = row.keepsNext ? rows[index + 1]?.height ?? 0 : 0;
-        if (pages.at(-1)!.length && used(pages.at(-1)!) + row.height + next > room) pages.push([]);
-        pages.at(-1)!.push(row);
-    });
+    const pagesOf = (cardHeight: number) => rows.map(row => row.isCards ? { ...row, height: Math.max(row.height, cardHeight) } : row).reduce<Row[][]>((found, row, index, all) => {
+        const next = row.keepsNext ? all[index + 1]?.height ?? 0 : 0;
+        if (found.at(-1)!.length && used(found.at(-1)!) + row.height + next > room) found.push([]);
+        found.at(-1)!.push(row);
+        return found;
+    }, [[]]);
+    const fewest = pagesOf(CARD_HEIGHT.min);
+    let pages = fewest;
+    for (let height = CARD_HEIGHT.max; pages === fewest && height > CARD_HEIGHT.min; height -= 10) {
+        const roomier = pagesOf(height);
+        if (roomier.length === fewest.length) pages = roomier;
+    }
     return pages.map((page, index) => {
         const cards = page.filter(({ isCards }) => isCards).length;
         const spare = cards ? (room - used(page) + GAP) / cards : 0;
