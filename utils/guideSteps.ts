@@ -64,7 +64,7 @@ const ownSections = (plan: BuildPlanV1): GuideSection[] => {
             const targets = step.stack.filter(({ role }) => role === 'motion-target').map(({ label }) => label).join();
             const output = outputs.find(({ names }) => names.join() === targets);
             const first = mechanism && step.ends ? [build.driveGear(mechanism, step.ends.drive)] : [];
-            return { scenes: [...first, build.add({ mechanism, parts, holes, turned: step.ends?.output, tabs, ...(output ? { pieces: output.refs, joints: [output.joint] } : {}) })] };
+            return { scenes: [...first, build.add({ mechanism, parts, holes, turned: step.ends?.output, tabs, ...(output ? { pieces: output.refs, joints: output.joints } : {}) })] };
         }
         default:
             return { scenes: [pinned()] };

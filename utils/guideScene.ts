@@ -133,7 +133,7 @@ export type GuideChange = {
     /** The pieces and the pins of the character that it puts in place, by their refs in the plan. The pieces of one output come together. */
     pieces?: readonly string[];
     pins?: readonly string[];
-    /** The joints of the mechanism that it uses. Its pieces go on the first one. */
+    /** The joints of the mechanism that it uses. Its pieces go on all of them. */
     joints?: readonly string[];
     /** Holes in the ground, by their names. */
     holes?: readonly string[];
@@ -195,8 +195,8 @@ export const growingBuild = (plan: BuildPlanV1) => {
         const ref = partRef(mechanism, part.id);
         shapes.set(ref, { draw: () => shapeOfPart(part, ref), front: () => part.kind === 'pin' ? inFrontOf((onJoint.get(partRef(mechanism, part.on[0])) ?? []).flat()) : -Infinity });
     }));
-    pieces.forEach(({ id, ref, outline }) => shapes.set(ref, {
-        draw: () => ({ id: ref, kind: 'piece', holeMm, outline: outline.map(point => pose(point, ref)), holes: printedPinHoles(plan, id).map(point => pose(point, ref)) }),
+    pieces.forEach(({ id, ref, outline, ...piece }) => shapes.set(ref, {
+        draw: () => ({ id: ref, kind: 'piece', holeMm, outline: outline.map(point => pose(point, ref)), holes: ('holes' in piece ? piece.holes : printedPinHoles(plan, id)).map(point => pose(point, ref)) }),
         front: () => levels.get(ref)!
     }));
     // A pin moves with the piece that a mechanism holds.
@@ -214,10 +214,14 @@ export const growingBuild = (plan: BuildPlanV1) => {
 
     const placeOf = (pin: MechanismPart) => middleOf(pin.outlineMm);
     /** What each output holds, from the back to the front. */
-    const outputsOf = (mechanism: BuildPlanMechanismV1) => mechanism.recipe.outputBindings.map(({ portId, targetPartId, targetSceneObjectId, targetName, pathId, pieceIds, pieceNames }) => ({
-        joint: mechanism.mechanism ? jointOfOutput(mechanism.mechanism, portId) : portId,
-        refs: (pieceIds ?? [targetPartId ?? targetSceneObjectId]).map(refOf), names: pieceNames ?? [targetName ?? pathId]
-    }));
+    const outputsOf = (mechanism: BuildPlanMechanismV1) => mechanism.recipe.outputBindings.map(({ portId, targetPartId, targetSceneObjectId, targetName, pathId, pieceIds, pieceNames }) => {
+        const joint = mechanism.mechanism ? jointOfOutput(mechanism.mechanism, portId) : portId;
+        const second = partsIn(mechanism).find(({ id }) => id === `pin-${joint}`)?.second;
+        return {
+            joints: [joint, ...(second ? [second.joint] : [])],
+            refs: (pieceIds ?? [targetPartId ?? targetSceneObjectId]).map(refOf), names: pieceNames ?? [targetName ?? pathId]
+        };
+    });
 
     /** What keeps something of a kit on its axle: some behind the ground, and the others in front. */
     const keepersOf = ({ extras = [], behind = 0 }: MechanismPart, isNew: boolean) => {
@@ -236,7 +240,7 @@ export const growingBuild = (plan: BuildPlanV1) => {
                 : hasNumbers(part) ? `${part.label}, hole ${part.holesMm.indexOf(nearest(part.holesMm, hole => hole, placeOf(pin))) + 1}` : part.label,
             kind: part.kind === 'spacer' ? 'spacer' : 'part', isNew: isNew(part.id)
         });
-        const outputs = outputsOf(mechanism).filter(output => output.joint === joint);
+        const outputs = outputsOf(mechanism).filter(({ joints: own }) => own.includes(joint));
         const hung = onJoint.get(partRef(mechanism, joint)) ?? [];
         const names = new Map(outputs.flatMap(output => output.refs.map((ref, index) => [ref, output.names[index]])));
         const pieceLayer = (ref: string): GuideLayer => ({ name: names.get(ref) ?? '', kind: 'piece', isNew: isNew(ref) });
@@ -355,8 +359,7 @@ export const growingBuild = (plan: BuildPlanV1) => {
             [...active, ...added.flatMap(groupOf)].filter(id => shapes.has(id)).forEach(id => there.add(id));
             if (mechanism && added.length) {
                 mechanism.moves.forEach(({ id, localToScene }) => held.set(refOf(id), localToScene));
-                const key = partRef(mechanism, joints[0]);
-                onJoint.set(key, [...onJoint.get(key) ?? [], [...added]]);
+                joints.map(joint => partRef(mechanism, joint)).forEach(key => onJoint.set(key, [...onJoint.get(key) ?? [], [...added]]));
             }
 
             const isNew = (id: string) => active.has(id) || active.has(partRef(mechanism, id));

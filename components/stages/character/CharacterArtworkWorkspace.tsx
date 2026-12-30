@@ -5,6 +5,7 @@ import { artworkForOwner, assertArtworkEditWithinProjectLimits } from '../../../
 import { sceneObjectOutline } from '../../../utils/artworkTargets';
 import { characterFabricationHoles } from '../../../utils/characterFabricationHoles';
 import { outlineWithPinTabs } from '../../../utils/characterPieceOutline';
+import { heldObjects } from '../../../utils/objectOnMechanism';
 import { fabricablePartOutlinePoints, partLandmarkLocalPoints } from '../../../utils/partGeometry';
 import { PaintWorkspace } from './PaintWorkspace';
 import { ShapeEditor } from './ShapeEditor';
@@ -22,7 +23,7 @@ export const CharacterArtworkWorkspace = ({ project, sourceOwner, kind, draft = 
   const [history, setHistory] = useState({ past: [] as SceneObject[], current: sourceOwner as SceneObject, future: [] as SceneObject[] });
   const [shaping, setShaping] = useState(false);
   const owner = draft ? history.current : sourceOwner;
-  const holes = useMemo(() => kind === 'part' ? characterFabricationHoles(project).get(owner.id) ?? [] : [], [project, kind, owner.id]);
+  const holes = useMemo(() => (kind === 'part' ? characterFabricationHoles(project).get(owner.id) : heldObjects(project).get(owner.id)?.holes) ?? [], [project, kind, owner.id]);
   const outline = useMemo(() => kind === 'part'
     ? fabricablePartOutlinePoints(owner as BodyPartLayer, partLandmarkLocalPoints(owner as BodyPartLayer, project.skeleton))
     : sceneObjectOutline(owner as SceneObject), [owner, kind, project.skeleton]);

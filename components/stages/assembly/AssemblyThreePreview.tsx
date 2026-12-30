@@ -25,6 +25,7 @@ import type {
 } from "../../../utils/assemblyPlayback";
 import type { AssemblySceneFrame } from "../../../utils/assemblySceneFrame";
 import { validStateFor } from "../../../utils/kinematics";
+import { mechanismOutputBindings } from "../../../utils/mechanismBindings";
 import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
 import type { WorkingPreviewFit } from "../../../utils/workingPreviewCamera";
 import { highResolutionSessionController } from "../../../runtime/render/adaptiveHighResolutionController";
@@ -266,7 +267,7 @@ export const AssemblyCharacterThreePreview = ({
     [mechanism, playing, project, sceneFrame, sceneRuntime, step.phase],
   );
 
-  if (!previewModel || !mechanism) {
+  if (!previewModel || !mechanism || step.phase === "cut-object") {
     return (
       <section
         className="assembly-three-preview assembly-character-three-preview"
@@ -413,7 +414,11 @@ export const AssemblyMechanismThreePreview = ({
     [angle, sceneRuntime],
   );
   const previewModel = sceneModel.foundryPreview;
-  const showAutomataContext =
+  // The step that attaches an object points at the picture, so it is there, without what comes later.
+  const attached = useMemo(() => mechanismOutputBindings(mechanism).flatMap(({ targetSceneObjectId: id }) =>
+    id && step.stack.some(({ role, label }) => role === "motion-target" && label === project.sceneObjects[id]?.name) ? [id] : []), [mechanism, project.sceneObjects, step]);
+  const shownProject = useMemo(() => attached.length ? { ...project, partOrder: [], sceneObjectOrder: attached } : project, [attached, project]);
+  const showAutomataContext = attached.length > 0 ||
     step.phase === "connect-character" || step.phase === "test-motion";
   // The parts fill the picture, and again when the character comes to them. A view that somebody turned stays.
   const cameraFit = useMemo<WorkingPreviewFit>(() => ({ id: 0, scope: "mechanism" }), [mechanism.id, showAutomataContext]);
@@ -421,7 +426,7 @@ export const AssemblyMechanismThreePreview = ({
     () =>
       previewModel
         ? {
-            project,
+            project: shownProject,
             animatedParts: sceneModel.animatedParts,
             animatedSceneObjects: sceneModel.animatedSceneObjects,
             geometrySkeleton: project.skeleton,
@@ -431,7 +436,7 @@ export const AssemblyMechanismThreePreview = ({
             showSkeleton: false,
           }
         : undefined,
-    [previewModel, project, sceneModel, showAutomataContext],
+    [previewModel, project, sceneModel, showAutomataContext, shownProject],
   );
   const playbackSample = useMemo(
     () => (phase: number): FoundryPlaybackFrame | undefined => {
@@ -442,25 +447,23 @@ export const AssemblyMechanismThreePreview = ({
       );
       const samplePreview = sampleModel.foundryPreview;
       if (!samplePreview) return undefined;
-      const sampleShowAutomataContext =
-        step.phase === "connect-character" || step.phase === "test-motion";
       return {
         simulation: samplePreview.physicalSimulation,
         automataContext: {
-          project,
+          project: shownProject,
           animatedParts: sampleModel.animatedParts,
           animatedSceneObjects: sampleModel.animatedSceneObjects,
           geometrySkeleton: project.skeleton,
           skeleton: sampleModel.skeleton,
           paths: [],
-          showCharacter: sampleShowAutomataContext,
+          showCharacter: showAutomataContext,
           showSkeleton: false,
         },
         assemblySceneFrame: { ...sceneFrame, progress: sampleProgress },
         explode: stepLift(sceneFrame.motion, sampleProgress, playing),
       };
     },
-    [mechanism, playing, project, sceneFrame, sceneRuntime, start, step.phase],
+    [mechanism, playing, project, sceneFrame, sceneRuntime, showAutomataContext, shownProject, start],
   );
 
   if (!previewModel) {

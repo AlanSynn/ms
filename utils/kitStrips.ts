@@ -100,13 +100,13 @@ export const LEGO_AXLES = [
     { holes: 8, name: 'Axle 8L (3707)' }
 ] as const;
 
-/** The shortest strip of a kit that locks on an axle and holds a pin so many holes from it, if the kit has one. */
-export const kitCrank = (kit: KitDefinition, radiusHoles: number): { holes: number; name: string } | undefined => {
+/** The shortest strip of a kit that locks on an axle and holds a pin so many holes from it, if the kit has one. `reach` asks for one that holds a pin further out too. */
+export const kitCrank = (kit: KitDefinition, radiusHoles: number, reach = 0): { holes: number; name: string } | undefined => {
     const spaces = Math.round(radiusHoles);
     if (!kit.fixedOnAxle || Math.abs(radiusHoles - spaces) > GEAR_RADIUS_TOLERANCE_HOLES) return undefined;
     const name = kit.names?.crank ?? 'Crank beam';
-    if (LEGO_CRANKS.some(crank => crank.name === name)) return LEGO_CRANKS.find(({ reachHoles }) => reachHoles >= spaces);
-    const holes = kitStripForHoles(kit, spaces + 1);
+    if (LEGO_CRANKS.some(crank => crank.name === name)) return LEGO_CRANKS.find(({ reachHoles }) => reachHoles >= Math.max(spaces, reach));
+    const holes = kitStripForHoles(kit, Math.max(spaces, reach) + 1);
     return holes ? { holes, name } : undefined;
 };
 

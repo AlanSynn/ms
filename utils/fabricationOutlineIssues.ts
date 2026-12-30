@@ -1,9 +1,11 @@
 import type { ProjectState, SceneObject } from '../types';
 import { characterFabricationHoles, type CharacterFabricationHole } from './characterFabricationHoles';
+import { sceneObjectOutline } from './artworkTargets';
 import { validatePhysicalOutline } from './shapeEditing';
 
+/** Can it be cut as the screen draws it? */
 export const cuttableObjectHasOutline = (object: SceneObject) =>
-    validatePhysicalOutline(object.contourPoints).ok;
+    validatePhysicalOutline(sceneObjectOutline(object)).ok;
 
 /** Two holes with too little card between them. Joints in the same place share one hole. */
 const holesTooClose = (holes: readonly CharacterFabricationHole[]) => holes.some((hole, index) => holes.slice(index + 1).some(other => {

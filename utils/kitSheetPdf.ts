@@ -83,7 +83,7 @@ export const kitSheetPrintLine = (plan: BuildPlanV1, tileCount: number): string 
     const pages = (count: number) => (count === 1 ? '1 page' : `${count} pages`);
     const gearPages = pageCount(kitSheetGearPlacements(plan));
     const print = [
-        ...(pieces ? [`${pieces} cut pieces at ${Math.round(build.scale * 100)}%`] : []),
+        ...(pieces ? [`${pieces} cut ${pieces === 1 ? 'piece' : 'pieces'} at ${Math.round(build.scale * 100)}%`] : []),
         ...build.printed.map(part => `${part.quantity} x ${part.name}`),
         ...(tileCount ? [`Layout sheet: ${pages(tileCount)}`] : []),
         ...(gearPages ? [`Gear sheet: ${pages(gearPages)}`] : [])
