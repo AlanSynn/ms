@@ -33,18 +33,18 @@ for (const angle of angles) {
 // Three gears with 24, 40 and 24 teeth: the middle one turns the other way, and more slowly.
 const gears = normalizeMechanismToFabricationSet({ ...createDefaultMechanism('gear', 'gears'), gearTrainRadii: [60, 100, 60], crankLength: 60, rockerLength: 60, couplerPointDist: 40 });
 assert.equal(mechanismSpots(gears).length, 4 + 12 + 4);
-assert.deepEqual(['G1:1:0', 'G3:1:0', 'G1:-1:0', 'G2:2:0', 'G1:2:0', 'G4:1:0'].map(id => mechanismSpot(gears, id)), ['B', 'C', 'G1:-1:0', 'G2:2:0', undefined, undefined]);
+assert.deepEqual(['H1:1:0', 'H3:1:0', 'H1:-1:0', 'H2:2:0', 'H1:2:0', 'H4:1:0'].map(id => mechanismSpot(gears, id)), ['B', 'C', 'H1:-1:0', 'H2:2:0', undefined, undefined]);
 for (const angle of angles) {
     const state = linkageSolver(gears)(angle);
-    near(apart(at(gears, angle, 'G1:1:0'), state.j1), 0, 'the hole that B stands for');
-    near(apart(at(gears, angle, 'G3:1:0'), state.j2), 0, 'the hole that C stands for');
-    const [right, left] = ['G2:2:0', 'G2:-2:0'].map(id => at(gears, angle, id));
+    near(apart(at(gears, angle, 'H1:1:0'), state.j1), 0, 'the hole that B stands for');
+    near(apart(at(gears, angle, 'H3:1:0'), state.j2), 0, 'the hole that C stands for');
+    const [right, left] = ['H2:2:0', 'H2:-2:0'].map(id => at(gears, angle, id));
     near(apart(right, left), 160, 'opposite holes');
     near(apart(right, gearTrainCenters(gears)[1]), 80, 'around the axle of the middle gear');
 }
-near(at(gears, 1, 'G2:2:0').angle - at(gears, 0, 'G2:2:0').angle, -0.6, 'the middle gear turns 24/40 as fast');
-near(crankTurnsForOutput(gears, 'G2:2:0'), 40 / 24, 'so its hole has gone round after more than one turn of the crank');
-const circle = generateMechanismPointTraces(gears, 36, ['G2:0:1']).traces.find(({ id }) => id === 'G2:0:1')!;
+near(at(gears, 1, 'H2:2:0').angle - at(gears, 0, 'H2:2:0').angle, -0.6, 'the middle gear turns 24/40 as fast');
+near(crankTurnsForOutput(gears, 'H2:2:0'), 40 / 24, 'so its hole has gone round after more than one turn of the crank');
+const circle = generateMechanismPointTraces(gears, 36, ['H2:0:1']).traces.find(({ id }) => id === 'H2:0:1')!;
 assert.equal(circle.points.length, 36);
 near(circle.points.reduce((sum, { x }) => sum + x, 0) / 36, gearTrainCenters(gears)[1].x, 'its line is the whole circle');
 assert.equal(circle.primary, false);
@@ -59,7 +59,7 @@ for (const angle of angles) {
 }
 
 // An output in a hole: its line, its point at a moment, and the same point on the board.
-assert.deepEqual(['E3', 'G2:-1:0', 'B2', 'B', 'E', 'direct-target', undefined].map(isMechanismHole), [true, true, true, false, false, false, false]);
+assert.deepEqual(['E3', 'H2:-1:0', 'B2', 'B', 'E', 'direct-target', undefined].map(isMechanismHole), [true, true, true, false, false, false, false]);
 const project = createSampleProject();
 const [pathId] = Object.keys(project.paths);
 const held: MechanismConfig = { ...fourBar, outputs: [{ id: 'one', portId: 'E4', pathId, enabled: true }] };
@@ -96,8 +96,8 @@ const spacersIn = ({ parts }: ReturnType<typeof build>) => parts.filter(({ kind 
 assert.equal(spacersIn(links) - spacersIn(build('gear_linkage', linkage, ['R'])), 3);
 
 const threeEqual = normalizeMechanismToFabricationSet({ ...gears, gearTrainRadii: [60, 60, 60] });
-const train = build('gear', threeEqual, ['C', 'G2:-1:0']);
-assert.deepEqual(train.pin('G2:-1:0')?.holds, ['gear-2']);
+const train = build('gear', threeEqual, ['C', 'H2:-1:0']);
+assert.deepEqual(train.pin('H2:-1:0')?.holds, ['gear-2']);
 assert.match(train.steps[2], /Its top hole must be 1 tooth to the left of a board hole\.$/, 'the idler gear goes on in the right teeth');
 assert.match(train.steps.at(-2)!, /^Turn the drive gear until its holes are over board holes\. Fasten .* to the hole on the right of the output gear, 20 mm from its center/);
 assert.match(train.steps.at(-1)!, /to the hole on the left of the idler gear, 20 mm from its center/);

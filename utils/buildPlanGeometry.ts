@@ -51,6 +51,7 @@ export const buildMechanismGeometryV1 = (
         { key: 'D', label: 'D', role: 'fixed-pivot', point: state.p2 },
         { key: 'E', label: 'E', role: 'moving-pivot', point: type === 'gear' || type === 'gear_linkage' ? undefined : state.aux },
         { key: 'OUT', label: 'OUT', role: 'output', point: named ? undefined : state.effector },
+        ...Object.entries(state.places ?? {}).map(([id, point]) => ({ key: id, label: id, role: 'moving-pivot' as const, point })),
         ...(type === 'gear' || type === 'gear_linkage' || type === 'planetary_gear' ? gearTrainCenters(mechanism) : [])
             .map((point, index) => ({ key: `gear-center:${index + 1}`, label: `G${index + 1}`, role: 'gear-center' as const, point }))
     ];
@@ -66,9 +67,12 @@ export const buildMechanismGeometryV1 = (
     return signed({ points, parts });
 };
 
-/** One letter for each place of a drawing: the first and the last gear of a train turn on A and D, which are points of their own too. */
+/**
+ * One letter for each place of a drawing: the first and the last gear of a train turn on A and D, which are points of their own
+ * too. The hole of a gear that holds one part more has no letter.
+ */
 export const pivotLetters = ({ points }: BuildPlanMechanismGeometryV1) => points.filter((point, index) =>
-    points.findIndex(({ xMm, yMm }) => xMm === point.xMm && yMm === point.yMm) === index);
+    !point.label.includes(':') && points.findIndex(({ xMm, yMm }) => xMm === point.xMm && yMm === point.yMm) === index);
 
 export const buildPlanMotionPathsV1 = (
     project: ProjectState,

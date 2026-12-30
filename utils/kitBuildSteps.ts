@@ -12,8 +12,8 @@ import type { MechanismPart } from './mechanismParts';
  */
 
 type StepDraft = Omit<KitStepV1, 'id' | 'order'>;
-/** What an output moves, and the pieces that go onto its pin, from the back to the front. */
-export type KitStepTarget = { portId: string; name: string; pieces: readonly string[] };
+/** What an output moves, the joint or the hole that it is in, and the pieces that go onto its pin, from the back to the front. */
+export type KitStepTarget = { joint: string; name: string; pieces: readonly string[] };
 
 /** What a step adds: parts of the mechanism by their ids, with their names from the parts list, and what else it takes. */
 type Adds = (ids: readonly string[], ...others: string[]) => Pick<StepDraft, 'partIds' | 'partNames'>;
@@ -64,12 +64,22 @@ const gearSteps = (build: KitBuildV1, adds: Adds, parts: readonly MechanismPart[
 }));
 
 /** What the mechanism moves goes on a pin that is there already. */
-const attachSteps = (targets: readonly KitStepTarget[], portId: string, pin: string): StepDraft[] => targets
-    .filter(target => target.portId === portId)
+const attachSteps = (targets: readonly KitStepTarget[], joint: string, pin: string): StepDraft[] => targets
+    .filter(target => target.joint === joint)
     .map(({ name, pieces }) => ({ label: `Attach ${name}`, instruction: `Put ${oneAfterAnother(pieces)} on ${pin}.`, partNames: [...pieces], groundHoles: [] }));
 
 /** A beam's hole for its first pin and for its second. As on the screen, spare holes stay behind the first pin. */
 const pinHoles = ({ holes, spareHoles }: KitBuildV1['strips'][number]) => ({ first: spareHoles + 1, last: holes });
+
+/** What the mechanism moves in the middle of a link comes with a pin of its own. */
+const attachToLink = (build: KitBuildV1, targets: readonly KitStepTarget[], letter: string, link: { id: string; name: string }, adds: Adds): StepDraft[] => {
+    const strip = build.strips.find(({ id }) => id === link.id)!;
+    return targets.filter(({ joint }) => joint.startsWith(letter) && build.joints.some(({ id }) => id === joint)).map(({ joint, name, pieces }) => ({
+        label: `Attach ${name}`,
+        instruction: `Pin ${oneAfterAnother(pieces)} to hole ${pinHoles(strip).first + Math.round(build.joints.find(({ id }) => id === joint)!.holesAway!)} of the ${link.name} beam.`,
+        ...adds([`pin-${joint}`], ...pieces), groundHoles: []
+    }));
+};
 
 const fourBarSteps = (build: KitBuildV1, targets: readonly KitStepTarget[], adds: Adds): StepDraft[] => {
     const strip = (id: string) => build.strips.find(item => item.id === id)!;
@@ -82,9 +92,7 @@ const fourBarSteps = (build: KitBuildV1, targets: readonly KitStepTarget[], adds
         { label: 'Add output link', instruction: `Pin hole ${pinHoles(output).first} of ${counted(output.holes, 'hole beam')} to ${place(d)}.`, ...adds(['output', 'pin-D']), groundHoles: holesOf(d) },
         { label: 'Join output to coupler', instruction: `Pin hole ${pinHoles(output).last} of the output beam to hole ${pinHoles(coupler).last} of the coupler beam.`, ...adds(['pin-C']), groundHoles: [] },
         ...attachSteps(targets, 'C', 'that pin too'),
-        ...targets.filter(target => target.portId === 'E').map(({ name, pieces }) => ({
-            label: `Attach ${name}`, instruction: `Pin ${oneAfterAnother(pieces)} to hole ${pinHoles(coupler).first + Math.round(joint('E').holesAway!)} of the coupler beam.`, ...adds(['pin-E'], ...pieces), groundHoles: []
-        })),
+        ...attachToLink(build, targets, 'E', { id: 'coupler', name: 'coupler' }, adds),
         ...attachSteps(targets, 'B', 'the input joint pin')
     ];
 };
@@ -99,16 +107,22 @@ const gearTrainSteps = (build: KitBuildV1, targets: readonly KitStepTarget[], ad
         partNames: [],
         groundHoles: []
     },
-    ...targets.map(({ portId, name, pieces }) => {
-        const [gear, crank] = portId === 'B' ? ['drive', 'crank-1'] : ['output', `crank-${build.gears.length}`];
+    ...targets.map(({ joint, name, pieces }, target) => {
+        const index = joint === 'B' ? 0 : joint === 'C' ? build.gears.length - 1 : Number(/^H(\d+)/.exec(joint)?.[1]) - 1;
+        const gear = build.gears[index].label.toLowerCase();
+        const crank = `crank-${index + 1}`;
         // A gear without holes holds no pin.
-        const holes = build.joints.find(joint => joint.id === portId)?.holesAway;
+        const pin = build.joints.find(({ id }) => id === joint);
+        const holes = pin?.holesAway;
+        // Two parts on one train move together as on the screen only when their pins point like this at one moment.
+        const points = pin && targets.length > 1 ? standOf(build, build.gears[index], pin).words : '';
+        const still = points && target ? ` ${PULL_FORWARD}` : '';
         return {
             label: `Attach ${name}`,
-            instruction: !holes ? `Attach ${name} to the ${gear} gear.`
-                : has(parts, crank) ? `Fix a crank beam on the ${gear} axle. Pin ${oneAfterAnother(pieces)} to it, ${fromAxle(holes)} from the axle.`
-                    : `Pin ${oneAfterAnother(pieces)} to the ${gear} gear, ${Math.round(holes * build.pitchMm)} mm from its center.`,
-            ...adds(holes ? [...(has(parts, crank) ? [crank] : []), `pin-${portId}`] : [], ...pieces),
+            instruction: !holes ? `Attach ${name} to the ${gear}.`
+                : has(parts, crank) ? `Fix a crank beam on the ${gear.replace(' gear', '')} axle.${points ? ` Point it ${points}.${still}` : ''} Pin ${oneAfterAnother(pieces)} to it, ${fromAxle(holes)} from the axle.`
+                    : `Pin ${oneAfterAnother(pieces)} to the ${gear}, ${Math.round(holes * build.pitchMm)} mm from its center${points ? `, in the hole that points ${points}` : ''}.${still}`,
+            ...adds(holes ? [...(has(parts, crank) ? [crank] : []), `pin-${joint}`] : [], ...pieces),
             groundHoles: []
         };
     })
@@ -124,19 +138,24 @@ const DIRECTIONS = ['to the right', 'up', 'to the left', 'down'];
 const teethWords = (teeth: number) => teeth === 0.5 ? 'half a tooth'
     : `${Math.floor(teeth)}${teeth % 1 ? ' and a half' : ''} ${teeth === 1 ? 'tooth' : 'teeth'}`;
 
-/** How the two cranks point to each other decides the motion. The layout sheet shows the same moment. */
-const cranksPoint = ({ gears, joints }: KitBuildV1, crank: string) => {
-    const stand = (gear: KitBuildV1['gears'][number], pin: string) => {
-        const [axle, at] = [gear, joints.find(({ id }) => id === pin)!].map(({ xMm, yMm }) => ({ x: xMm, y: yMm }));
-        return gearStand(axle, at, gear.teeth);
-    };
-    const [drive, output] = [stand(gears[0], 'B'), stand(gears.at(-1)!, 'C')];
+const PULL_FORWARD = 'To turn one gear alone, pull it forward, free of the others.';
+
+/** Where the pin of a gear stands, in the moment that the layout is made for. */
+const standOf = ({ gears }: KitBuildV1, gear: KitBuildV1['gears'][number], pin: KitJointV1) => {
+    const [axle, at] = [gear, pin].map(({ xMm, yMm }) => ({ x: xMm, y: yMm }));
+    const { quarter, teeth: past } = gearStand(axle, at, gear.teeth);
     // The screen draws the teeth of MotionCraft's own gears, which can be printed. The gears of a kit have a tooth or a gap in line
-    // with each hole, so an even number of them ends half a tooth on.
-    const teeth = gears.at(-1)!.printed || gears.length % 2 ? Math.round(output.teeth) : Math.floor(output.teeth) + 0.5;
-    if (!teeth && drive.quarter === output.quarter) return `Point both ${crank}s ${DIRECTIONS[drive.quarter]}.`;
-    const past = teeth ? ` and ${teethWords(Math.abs(teeth))} ${DIRECTIONS[(output.quarter + (teeth > 0 ? 1 : 3)) % 4]}` : '';
-    return `Point the drive ${crank} ${DIRECTIONS[drive.quarter]}, and the output ${crank} ${DIRECTIONS[output.quarter]}${past}.`;
+    // with each hole, so every second one ends half a tooth on.
+    const teeth = gear.printed || gears.indexOf(gear) % 2 === 0 ? Math.round(past) : Math.floor(past) + 0.5;
+    return { quarter, teeth, words: `${DIRECTIONS[quarter]}${teeth ? ` and ${teethWords(Math.abs(teeth))} ${DIRECTIONS[(quarter + (teeth > 0 ? 1 : 3)) % 4]}` : ''}` };
+};
+
+/** How the two cranks point to each other decides the motion. */
+const cranksPoint = (build: KitBuildV1, crank: string) => {
+    const stand = (gear: KitBuildV1['gears'][number], pin: string) => standOf(build, gear, build.joints.find(({ id }) => id === pin)!);
+    const [drive, output] = [stand(build.gears[0], 'B'), stand(build.gears.at(-1)!, 'C')];
+    return !output.teeth && drive.quarter === output.quarter ? `Point both ${crank}s ${drive.words}.`
+        : `Point the drive ${crank} ${drive.words}, and the output ${crank} ${output.words}.`;
 };
 
 const gearCrankSteps = (build: KitBuildV1, targets: readonly KitStepTarget[], adds: Adds, parts: readonly MechanismPart[]): StepDraft[] => {
@@ -146,7 +165,7 @@ const gearCrankSteps = (build: KitBuildV1, targets: readonly KitStepTarget[], ad
     const radius = fromAxle(build.joints.find(({ id }) => id === 'B')!.holesAway!);
     const onAxles = has(parts, 'crank-1');
     // Two gears with nothing between them do not turn each other.
-    const point = build.gears.length > 2 ? ` ${cranksPoint(build, onAxles ? 'crank' : 'crank pin')} To turn one gear alone, pull it forward, free of the others.` : '';
+    const point = build.gears.length > 2 ? ` ${cranksPoint(build, onAxles ? 'crank' : 'crank pin')} ${PULL_FORWARD}` : '';
     return [
         ...gearSteps(build, adds, parts),
         {
@@ -169,6 +188,8 @@ const gearCrankSteps = (build: KitBuildV1, targets: readonly KitStepTarget[], ad
             groundHoles: []
         },
         ...attachSteps(targets, 'R', 'that pin too'),
+        ...attachToLink(build, targets.filter(({ joint }) => joint !== 'B'), 'B', { id: 'link-1', name: 'drive' }, adds),
+        ...attachToLink(build, targets.filter(({ joint }) => joint !== 'C'), 'C', { id: 'link-2', name: 'output' }, adds),
         ...attachSteps(targets, 'B', 'the drive crank pin'),
         ...attachSteps(targets, 'C', 'the output crank pin')
     ];

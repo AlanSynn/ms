@@ -9,11 +9,11 @@ import { fabricationPitchMmForMechanism, normalizeGearLinkageToReference } from 
 /**
  * The holes of a mechanism that can hold a part besides its joints. The id of a hole is the id of the output there and of the
  * line that it draws: `E3` is three spaces from joint B on the coupler of a four-bar, `B2` and `C2` are two spaces from that
- * joint on the links of a gear linkage, and `G2:1:0` is a hole of the second gear, so many spaces to the right of its axle and
+ * joint on the links of a gear linkage, and `H2:1:0` is a hole of the second gear, so many spaces to the right of its axle and
  * above it while the gear has not turned.
  */
 export type LinkHole = `${'B' | 'C' | 'E'}${number}`;
-export type GearHole = `G${number}:${number}:${number}`;
+export type GearHole = `H${number}:${number}:${number}`;
 export type MechanismHole = LinkHole | GearHole;
 
 type Place =
@@ -21,7 +21,7 @@ type Place =
     | { gear: number; x: number; y: number };
 
 const LINK_HOLE = /^([BCE])(\d+)$/;
-const GEAR_HOLE = /^G(\d+):(-?\d+):(-?\d+)$/;
+const GEAR_HOLE = /^H(\d+):(-?\d+):(-?\d+)$/;
 
 /** Whether an output is in a hole of its own, not at a joint. */
 export const isMechanismHole = (portId: string | undefined): portId is MechanismHole =>
@@ -96,5 +96,5 @@ export const mechanismSpots = (mechanism: MechanismConfig): string[] => {
     }
     // A step names a hole of a gear by one of eight directions, and two holes in between have the same.
     const isNamed = ({ x, y }: Point) => !x || !y || Math.abs(x) === Math.abs(y);
-    return gearsOf(mechanism).flatMap(({ holes }, gear) => holes.filter(isNamed).map(({ x, y }) => `G${gear + 1}:${x}:${y}`));
+    return gearsOf(mechanism).flatMap(({ holes }, gear) => holes.filter(isNamed).map(({ x, y }) => `H${gear + 1}:${x}:${y}`));
 };
