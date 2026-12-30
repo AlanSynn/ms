@@ -766,11 +766,12 @@ def _attachment_hole_pattern(
 def _gear_outline_path(
     cx: float, cy: float, teeth: int, root_radius: float, outer_radius: float
 ) -> str:
+    # SVG counts y downward. The minus keeps the teeth where the app shows them, seen from the engraved side.
     points: list[tuple[float, float]] = []
     for idx in range(teeth * 4):
         theta = 2.0 * math.pi * idx / (teeth * 4)
         radius = outer_radius if idx % 4 in (1, 2) else root_radius
-        points.append((cx + radius * math.cos(theta), cy + radius * math.sin(theta)))
+        points.append((cx + radius * math.cos(theta), cy - radius * math.sin(theta)))
     first_x, first_y = points[0]
     commands = [f"M {_fmt(first_x)} {_fmt(first_y)}"]
     commands.extend(f"L {_fmt(x)} {_fmt(y)}" for x, y in points[1:])
