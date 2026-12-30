@@ -131,11 +131,11 @@ export const createAutomataSceneRuntime = (
             renderPolicy.interactiveDetail.mechanismTraceSamples,
             'scene'
         ),
-        mechanismContract: buildMechanismSceneContract(normalizedMechanism),
+        mechanismContract: buildMechanismSceneContract(normalizedMechanism, project.settings.physicalKit),
         userPath,
         mechanismPath: generatedPathForMechanism(normalizedMechanism),
         featureLabel: feature.label,
-        featureIssues: feature.validate(normalizedMechanism),
+        featureIssues: feature.validate(normalizedMechanism, project.settings.physicalKit),
         warnings: mechanismBindingWarnings(project, mechanisms),
     };
 };

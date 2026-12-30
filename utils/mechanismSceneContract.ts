@@ -1,4 +1,4 @@
-import type { FabricationRecipe, MechanismConfig, MechanismType } from '../types';
+import type { FabricationRecipe, MechanismConfig, MechanismType, PhysicalKitSettings } from '../types';
 import { fabricationRenderPlanForMechanism, type FabricationRenderKind } from './fabricationRenderPlan';
 import { readableFabricationStackSummary } from './fabricationStackModel';
 import { validateMechanismPreviewReadiness } from './fabricationValidation';
@@ -38,12 +38,13 @@ export type MechanismSceneContract = {
 
 export const buildMechanismSceneContract = (
     mechanism: MechanismConfig,
+    physicalKit: PhysicalKitSettings,
     recipe?: FabricationRecipe,
 ): MechanismSceneContract => {
     const renderPlan = fabricationRenderPlanForMechanism(mechanism);
     const validationErrors = [
         ...renderPlan.validationErrors,
-        ...validateMechanismPreviewReadiness(mechanism),
+        ...validateMechanismPreviewReadiness(mechanism, physicalKit),
         ...(recipe?.warnings ?? []),
         ...(mechanism.warnings ?? [])
     ].filter(Boolean);

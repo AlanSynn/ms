@@ -1,7 +1,8 @@
 // Build with in Options (docs/kit-pilot.md): the kit list, its revisions, the kit form's load, other
-// tabs, and where focus goes. Kits are on by default, so the default browser suite runs it.
+// tabs, where focus goes, and what a chosen kit makes the app say. Kits are on by default, so the
+// default browser suite runs it.
 import { expect, test } from '@playwright/test';
-import { LEGO_TECHNIC } from '../../utils/kitCatalog';
+import { BUILT_IN_KITS, LEGO_TECHNIC } from '../../utils/kitCatalog';
 import { createLessonProject } from '../../utils/project';
 import {
   APP_PATH,
@@ -186,6 +187,63 @@ test.describe('Build with', () => {
     await page.getByTestId('build-with-readout').getByRole('button', { name: 'Measure again' }).click();
     await expect(measure.getByLabel('First to last hole')).toHaveValue('254');
     await expect(buildWith(page)).toBeFocused();
+    expect(errors).toEqual([]);
+  });
+
+  test('a built-in kit says that nobody has built with it until its bench test', async ({ page }) => {
+    const errors = pageErrors(page);
+    await openLesson(page);
+    await setDeviceKits(page, [roomA(1, 'Room A', 12)]);
+    await goOptions(page);
+    const untested = page.getByTestId('build-with-untested');
+    await expect(untested).toHaveCount(0);
+    for (const { kit, verified } of BUILT_IN_KITS) {
+      await buildWith(page).selectOption(kit.id);
+      await expect(untested).toHaveText(verified ? [] : ['Not tested with real parts yet. Build one mechanism before a lesson.']);
+    }
+    for (const id of [ROOM_A_ID, 'motioncraft-parts']) {
+      await buildWith(page).selectOption(id);
+      await expect(buildWith(page)).toHaveValue(id);
+      await expect(untested).toHaveCount(0);
+    }
+    expect(errors).toEqual([]);
+  });
+
+  test('strips that would run into each other say what to fix in every tab, until Fit motion finds others', async ({ page }) => {
+    const errors = pageErrors(page);
+    const fix = 'Fix: input and output strips must not touch';
+    const goStage = (stage: string) => page.getByTestId(`workflow-stage-${stage}`).click();
+    await openLesson(page, 'walking-leg');
+    await goStage('design');
+    const design = page.getByTestId('stage-right-inspector');
+    const motion = page.getByTestId('design-feasibility-status');
+    await expect(motion).toHaveAttribute('data-status', 'valid');
+
+    // DazzLinks has strips with 5 and 11 holes, and the input link of this lesson needs 3.
+    await goOptions(page);
+    await buildWith(page).selectOption('dazzlinks-beams');
+    const measure = page.getByTestId('kit-measure');
+    await measure.getByLabel('Holes on one strip').fill('11');
+    await measure.getByLabel('First to last hole').fill('254');
+    await measure.getByLabel('Dowel width').fill('6.35');
+    await measure.getByRole('button', { name: 'Use kit' }).click();
+    await goStage('foundry');
+    await expect(page.getByTestId('foundry-motion-warning')).toHaveText(fix);
+    await expect(page.getByTestId('foundry-feasibility-status')).toHaveAttribute('data-status', 'may-jam');
+    await goStage('blueprint');
+    const outputs = page.getByTestId('blueprint-control-panel');
+    await expect(outputs).toContainText(fix);
+    await expect(page.getByTestId('blueprint-kit-sheet')).toBeDisabled();
+
+    await outputs.getByRole('button', { name: 'Fit motion' }).click();
+    await expect(motion).toHaveAttribute('data-status', 'may-jam');
+    await expect(design).toContainText(fix);
+    await page.getByTestId('design-fit-button').click();
+    await expect(motion).toHaveAttribute('data-status', 'valid');
+    await expect(design).not.toContainText('Fix:');
+    await goStage('blueprint');
+    await expect(outputs).not.toContainText('Fix:');
+    await expect(page.getByTestId('blueprint-kit-sheet')).toBeEnabled();
     expect(errors).toEqual([]);
   });
 });

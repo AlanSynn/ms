@@ -13,6 +13,7 @@ import {
     MOTIONCRAFT_KIT_ID,
     MOTIONCRAFT_PARTS,
     builtInKit,
+    kitUntestedLine,
     motionCraftKitDefinition
 } from '../utils/kitCatalog';
 import { kitGearMatches, kitStripForHoles, parseKitDefinition, type KitDefinition } from '../utils/kitDefinition';
@@ -73,5 +74,11 @@ for (const a of legoMatches) {
     }
 }
 assert(!legoMatches.some(match => match.designKey === 'g56'), 'LEGO Technic has no 56-tooth gear');
+
+// Choosing a kit says when nobody has built with it, until its bench test. Only the catalog's own kits are tested.
+for (const { kit, verified } of BUILT_IN_KITS) assert.equal(Boolean(kitUntestedLine(kit.id)), !verified, kit.name);
+const benchTested = BUILT_IN_KITS.map(entry => entry.kit === LEGO_TECHNIC ? { ...entry, verified: true, measuredOn: '2027-01-15' } : entry);
+assert.equal(kitUntestedLine(LEGO_TECHNIC.id, benchTested), undefined, 'the line goes with the bench test');
+assert.deepEqual([MOTIONCRAFT_KIT_ID, 'kit-0a1b2c3d4e5f'].map(id => kitUntestedLine(id)), [undefined, undefined], "MotionCraft parts and a teacher's own kit have no line");
 
 console.log('kit catalog ok: MotionCraft entry from the fabrication contract, built-in kits, part names and LEGO gear spacing');

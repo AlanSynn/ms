@@ -31,6 +31,7 @@ import { DEFAULT_CLASSROOM_ASSESSMENT_KEY, normalizeClassroomAssessmentKey } fro
 import { DEFAULT_RENDER_PERFORMANCE_PRESET } from './sessionSettings';
 import { APP_STATE_VERSION, assertReadableProjectKit, projectStateFromPortableDocument, serializeProject } from './projectSerialization';
 import { kitEnvelopeError } from './kitEnvelope';
+import { isStripWidthMm } from './kitStrips';
 import type { KitDefinition } from './kitDefinition';
 import { STARTER_PART_COLORS } from './sceneColors';
 import {
@@ -87,11 +88,12 @@ const normalizeBuildKit = (value: unknown): KitDefinition | undefined =>
 
 const normalizePhysicalKitSettings = (value: unknown, fallback = defaultPhysicalKit()): AppSettings['physicalKit'] => {
     const raw = asRecord(value);
-    const { buildKit: _fallbackKit, ...base } = fallback;
+    const { buildKit: _fallbackKit, stripWidthMm: _fallbackWidth, ...base } = fallback;
     const buildKit = normalizeBuildKit(raw.buildKit);
     return {
         ...base,
         ...(buildKit ? { buildKit } : {}),
+        ...(buildKit && isStripWidthMm(raw.stripWidthMm, buildKit.holes.pitchMm) ? { stripWidthMm: raw.stripWidthMm } : {}),
         profileKey: typeof raw.profileKey === 'string' && raw.profileKey.trim() ? raw.profileKey : fallback.profileKey,
         gridPitchMm: clampNumber(raw.gridPitchMm, fallback.gridPitchMm, 5, 50),
         sheetWidthMm: clampNumber(raw.sheetWidthMm, fallback.sheetWidthMm, 80, 1200),
@@ -1768,14 +1770,15 @@ export const applyProjectAction = (project: ProjectState, action: ProjectAction)
         case 'set_build_kit': {
             // A kit changes the parts, not the design: path fits stay valid, exports do not.
             // Build with passes kits its reader accepted; the envelope check keeps any other value out.
-            const { buildKit: previous, ...physicalKit } = project.settings.physicalKit;
+            const { buildKit: previous, stripWidthMm: previousWidth, ...physicalKit } = project.settings.physicalKit;
             if (action.kit && kitEnvelopeError(action.kit)) return project;
+            const width = action.kit && isStripWidthMm(action.stripWidthMm, action.kit.holes.pitchMm) ? { stripWidthMm: action.stripWidthMm } : {};
             // Choosing the kit the project already has changes nothing: no new revision, the export stays.
-            if (JSON.stringify(action.kit ?? null) === JSON.stringify(previous ?? null)) return project;
+            if (JSON.stringify(action.kit ?? null) === JSON.stringify(previous ?? null) && width.stripWidthMm === previousWidth) return project;
             return touch({
                 ...project,
                 // The project keeps its own copy, never the catalog's or the device list's object.
-                settings: { ...project.settings, physicalKit: action.kit ? { ...physicalKit, buildKit: structuredClone(action.kit) } : physicalKit }
+                settings: { ...project.settings, physicalKit: action.kit ? { ...physicalKit, buildKit: structuredClone(action.kit), ...width } : physicalKit }
             });
         }
         case 'set_export':

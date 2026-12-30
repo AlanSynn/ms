@@ -6,11 +6,10 @@ import type {
   ProjectState,
 } from '../types';
 import { sceneToBoardRaw, SCENE_PX_PER_MM } from './coordinates';
-import { FABRICATION_LINKAGE_WIDTH_MM } from './fabricationContract';
 import { linkHoleCount } from './fabricationStackModel';
 import { mechanismBuildBlockers } from './fabricationValidation';
 import { kitCheckForProjectMechanism } from './kitDesignCheck';
-import { KIT_LAYOUT_STRIP_WIDTH } from './kitLayout';
+import { linkWidthMm } from './kitStrips';
 import { generateMechanismPointTraces } from './kinematics';
 import { mechanismWithPartAt, replacePrimaryMechanismOutputBinding } from './mechanismBindings';
 import { normalizeMechanismToFabricationSet } from './mechanismReference';
@@ -162,17 +161,17 @@ const kitCanBuild = (project: ProjectState, mechanism: MechanismConfig) => {
 };
 
 /** How many holes the link for a distance has to spare, and how wide links are, in spaces: the kit's strips or printed links. */
-const linkShape = ({ buildKit, gridPitchMm }: PhysicalKitSettings) => ({
-  spareHoles: (spaces: number) => (linkHoleCount(spaces, buildKit) ?? spaces + 1) - spaces - 1,
-  linkWidth: buildKit ? KIT_LAYOUT_STRIP_WIDTH : FABRICATION_LINKAGE_WIDTH_MM / gridPitchMm,
+const linkShape = (kit: PhysicalKitSettings) => ({
+  spareHoles: (spaces: number) => (linkHoleCount(spaces, kit.buildKit) ?? spaces + 1) - spaces - 1,
+  linkWidth: linkWidthMm(kit) / kit.gridPitchMm,
 });
 
 /** The lines of all linkages for one kind of link. They do not depend on the path, so the last ones are kept. */
 let lastLines: { key: string; lines: FourBarLine[] } | undefined;
 const linesForKit = (kit: PhysicalKitSettings) => {
-  const key = JSON.stringify([kit.buildKit, kit.buildKit ? 0 : kit.gridPitchMm]);
+  const { spareHoles, linkWidth } = linkShape(kit);
+  const key = JSON.stringify([kit.buildKit, linkWidth]);
   if (lastLines?.key !== key) {
-    const { spareHoles, linkWidth } = linkShape(kit);
     lastLines = { key, lines: fourBarLines(buildableFourBars(spareHoles, linkWidth), COARSE_LINE_SAMPLES) };
   }
   return lastLines.lines;

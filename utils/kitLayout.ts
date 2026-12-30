@@ -27,8 +27,6 @@ export type KitLayoutV1 = {
     paths: Array<{ id: string; label: string; closed: boolean; pointsMm: Point[] }>;
 };
 
-/** Strip width drawn on the sheet, as a share of the hole spacing (a LEGO liftarm is 7.2 mm on 8 mm). */
-export const KIT_LAYOUT_STRIP_WIDTH = 0.9;
 /** Room around the marks for labels such as "Right hand path", or one hole spacing when that is larger. */
 export const KIT_LAYOUT_LABEL_ROOM_MM = 24;
 
@@ -61,7 +59,7 @@ export const kitLayoutForPlan = (plan: BuildPlanV1): KitLayoutV1 | undefined => 
             name: ground.name,
             startMm: ground.startMm,
             endMm: ground.endMm,
-            widthMm: round(pitch * KIT_LAYOUT_STRIP_WIDTH),
+            widthMm: round(build.stripWidthMm),
             // Half a hole spacing of strip past the end holes on each side.
             lengthMm: round(Math.hypot(ground.endMm.x - ground.startMm.x, ground.endMm.y - ground.startMm.y) + pitch),
             holes
