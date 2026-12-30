@@ -951,7 +951,8 @@ def _ring_inner_outline_path(
     for idx in range(teeth * 4):
         theta = 2.0 * math.pi * idx / (teeth * 4)
         radius = tip_radius if idx % 4 in (1, 2) else root_radius
-        points.append((cx + radius * math.cos(theta), cy + radius * math.sin(theta)))
+        # Up is a minus here, as in _gear_outline_path.
+        points.append((cx + radius * math.cos(theta), cy - radius * math.sin(theta)))
     return _polygon_path(tuple(points))
 
 
