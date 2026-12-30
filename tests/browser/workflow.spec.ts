@@ -1511,7 +1511,7 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await expect(foundryInspector.getByTestId('foundry-visible-sensemaking')).toContainText('rocker swings');
   await expect(foundryInspector).not.toContainText('Preview overlays');
   await expect(page.getByTestId('foundry-mechanism-library')).toHaveCount(0);
-  await expect(page.getByTestId('foundry-fabrication-stack')).toContainText(/^Stack\s*Input link\s*3-hole link.*Coupler\s*7-hole link\s*5 ×\s*10 mm spacer\s*4 ×\s*Paper fastener$/);
+  await expect(page.getByTestId('foundry-fabrication-stack')).toContainText(/^Stack\s*Input link\s*3-hole link.*Coupler\s*7-hole link\s*5 × 10 mm spacer\s*4 × Paper fastener$/);
   await page.getByRole('button', { name: 'Hint' }).click();
   await expect(page.getByTestId('foundry-mechanism-library')).toContainText('Four-bar linkage');
   await expect(page.getByTestId('foundry-mechanism-library')).not.toContainText('pin reactions');
@@ -1651,7 +1651,7 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await expect(page.getByTestId('assembly-guide-preview')).toContainText(/OK|Fix:/);
   const assemblyPartsDetails = page.getByTestId('assembly-guide-preview').locator('details.blueprint-more-exports').first();
   if (!(await assemblyPartsDetails.evaluate((element: HTMLDetailsElement) => element.open))) await assemblyPartsDetails.locator('summary').click();
-  await expect(page.getByTestId('assembly-stack-summary')).toContainText(/^Input link\s*3-hole link\s*Output link\s*5-hole link\s*Coupler\s*7-hole link\s*5 ×\s*10 mm spacer\s*4 ×\s*Paper fastener$/);
+  await expect(page.getByTestId('assembly-stack-summary')).toContainText(/^Input link\s*3-hole link\s*Output link\s*5-hole link\s*Coupler\s*7-hole link\s*5 × 10 mm spacer\s*4 × Paper fastener$/);
   await expect(page.getByTestId('stage-right-inspector')).toContainText(/row \d+, column \d+/);
   await expect(page.getByTestId('prefab-assembly-steps')).toContainText(/Step \d+/);
   await expect(page.getByTestId('prefab-assembly-steps')).toContainText(/board/i);
