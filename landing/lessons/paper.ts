@@ -32,7 +32,7 @@ export const byCard = ({ classSpace }: LessonSite, without: string, withCard: st
 export const openGuide = (site: LessonSite, guide: string) =>
   `Scan the code or type the address. If you see ${ui("What's new")}, press ${ui('Continue')}. ${byCard(site,
     `If you see ${ui('Start')}, press ${ui(`Start ${guide}`)}, then ${ui('OK')}.`,
-    `Type the code on your group's card and press ${ui('Join')}, then press ${ui(`Start ${guide}`)}.`)}`;
+    `If you see another group's name, press ${ui('Use another card')}. Type the code on your group's card, press ${ui('Join')}, then ${ui(`Start ${guide}`)}.`)}`;
 
 const startOf = (word: string): LessonStart => READY_LESSONS.flatMap(lesson => lesson.starts).find(start => start.word === word)!;
 const about = (word: string) => `data-word="${word}"${startOf(word).cardless ? ' data-cardless' : ''}`;

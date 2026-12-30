@@ -97,7 +97,7 @@ ${table('answers', [
 <p><b>If the connection drops,</b> go on. A page that is open works without it.</p>
 <p><b>Shared devices.</b> ${byCard(site,
   'If this class changed its gears, the next class sees Start; step 1 covers it. The app first saves this class\'s gears as a recovery file in Downloads. Delete those files at the end of the day.',
-  'The next class chooses Use another card and types its own code.')}</p>
+  `The next class presses ${ui('Use another card')} and types its own code.`)}</p>
 <p><b>A longer class?</b> Press ${ui('Character')}, then ${ui('Draw & paint')}. Decorate the right hand and press ${ui('Done')}. Press ${ui('Project')} on the left, then play: the gears move the hand.</p>
 <p><b>Next time, start with:</b> “Last time, teeth set the number of turns. Today, links set how far a hand waves.”</p>`, 'teacher');
 

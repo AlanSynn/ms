@@ -331,10 +331,12 @@ test.describe('teacher page', () => {
       expect(layout, `at ${width}px`).toEqual({ overflow: 0, small: [] });
     }
 
-    // A student types the address from the board, then the card's code, and starts the lesson. In the next class the same
-    // device opens the teacher's own link and has its questions.
+    // A student types the address from the board, then the card's code, and starts the lesson, with the buttons that the
+    // printed page names. In the next class the same device opens the teacher's own link and has its questions.
     const student = await browser.newContext({ baseURL, viewport: { width: 1366, height: 768 } });
     const studentPage = await student.newPage();
+    await studentPage.goto(`${site}lessons/gears/#card`);
+    expect(await studentPage.locator('#gears-student .with-card .ui').allTextContents()).toEqual(['Use another card', 'Join', 'Start Spin gears']);
     await studentPage.goto(`${site}go/gears/card/`);
     await dismissStartupAnnouncement(studentPage);
     const join = studentPage.getByTestId('class-group-dialog');
@@ -345,6 +347,7 @@ test.describe('teacher page', () => {
     await expect(chip).toHaveAttribute('data-class-status', 'saved');
     await studentPage.goto('about:blank');
     await studentPage.goto(own);
+    await expect(join.getByRole('button', { name: 'Use another card' })).toBeVisible();
     await join.getByRole('button', { name: `Continue as ${groupName}` }).click();
     await join.getByRole('button', { name: 'Start Walking leg' }).click();
     await expect(chip).toHaveAttribute('data-class-status', 'saved');
