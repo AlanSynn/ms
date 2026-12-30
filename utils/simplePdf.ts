@@ -77,13 +77,28 @@ export const pdfTextWidth = (value: unknown, size: number) =>
 export const pdfTextCentred = ({ x, y }: { x: number; y: number }, size: number, value: unknown) =>
     pdfTextAt(x - pdfTextWidth(value, size) / 2, y - size * 0.36, size, value);
 
-/** The lines of a text that is this wide, broken between its words. */
-export const wrapPdfText = (value: unknown, size: number, width: number) =>
-    String(value).trim().split(/\s+/).reduce<string[]>((lines, word) => {
-        const last = lines.at(-1);
-        if (last !== undefined && pdfTextWidth(`${last} ${word}`, size) <= width) return [...lines.slice(0, -1), `${last} ${word}`];
-        return [...lines, word];
-    }, []);
+/** The lines of a text that is this wide, broken between its words, or inside a word that is wider than a line. */
+export const wrapPdfText = (value: unknown, size: number, width: number) => {
+    const fits = (text: string) => pdfText(text).length < PDF_TEXT_LIMIT && pdfTextWidth(text, size) <= width;
+    const lines: string[] = [];
+    for (const word of String(value).trim().split(/\s+/)) {
+        const last = lines.length - 1;
+        if (last >= 0 && fits(`${lines[last]} ${word}`)) {
+            lines[last] += ` ${word}`;
+            continue;
+        }
+        let line = '';
+        for (const letter of word) {
+            if (line && !fits(line + letter)) {
+                lines.push(line);
+                line = '';
+            }
+            line += letter;
+        }
+        lines.push(line);
+    }
+    return lines;
+};
 
 export const circlePath = (x: number, y: number, r: number) => {
     const k = r * 0.5522847498;

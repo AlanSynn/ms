@@ -5,7 +5,7 @@ import { prepareAssemblyGuideModel } from '../components/stages/assembly/assembl
 import type { MechanismConfig, Point, ProjectState } from '../types';
 import { createDrawableObject } from '../utils/artworkTargets';
 import { buildPlanPartLines, createBuildPlanV1, type BuildPlanV1 } from '../utils/buildPlan';
-import { makeAssemblyGuidePdfFromBuildPlan } from '../utils/fabricationAssemblyGuide';
+import { assemblyGuidePages, makeAssemblyGuidePdfFromBuildPlan } from '../utils/fabricationAssemblyGuide';
 import type { GuideScene, GuideShape } from '../utils/guideScene';
 import { guideParts, guideSections, type GuideStep } from '../utils/guideSteps';
 import { DAZZLINKS_BEAMS, LEGO_TECHNIC, MOTIONCRAFT_PARTS } from '../utils/kitCatalog';
@@ -16,7 +16,7 @@ import { REFERENCE_EXPORT_READY_TYPES } from '../utils/mechanismReference';
 import { isMechanismTypeEnabled } from '../utils/mechanismTemplates';
 import { pdfBytes } from '../utils/pdfDownload';
 import { applyProjectAction, createDefaultMechanism, createDefaultSceneObject, createLessonProject } from '../utils/project';
-import { LETTER_PDF_PAGE, pdfText } from '../utils/simplePdf';
+import { LETTER_PDF_PAGE, pdfText, pdfTextWidth } from '../utils/simplePdf';
 import { pdfWords } from './fixtures/pdfWords';
 
 /**
@@ -245,6 +245,24 @@ for (const [name, project] of projects) {
     const arc = (Math.max(...angles) - Math.min(...angles)) * Math.hypot(paths[0][0].x - xMm, paths[0][0].y - yMm);
     const drawn = paths.flatMap(line => line.slice(1).map((to, index) => awayFrom(line[index])(to))).reduce((sum, length) => sum + length, 0);
     assert(arc > 50 && drawn > arc * 0.95 && drawn < arc * 1.05, `the line of the hand is ${drawn} mm long, its arc ${arc} mm`);
+}
+
+// A name can be long. No text runs into another one or over the edge of the page, and a sentence has all of its letters.
+for (const kit of [undefined, LEGO_TECHNIC]) {
+    const long = { ...wave, parts: Object.fromEntries(Object.entries(wave.parts).map(([id, part]) => [id, { ...part, name: `${part.name} ${'M'.repeat(45)}` }])) };
+    const plan = createBuildPlanV1(kit ? withKit(long, kit) : long);
+    const pages = assemblyGuidePages(plan, `${'W'.repeat(80)} assembly guide`);
+    for (const page of pages) {
+        const texts = [...page.matchAll(/BT \/F1 (\S+) Tf (\S+) (\S+) Td \(((?:\\.|[^\\)])*)\) Tj ET/g)]
+            .map(([, size, x, y, text]) => ({ size: Number(size), from: Number(x), to: Number(x) + pdfTextWidth(text.replaceAll('\\', ''), Number(size)), y: Number(y), text }))
+            .filter(({ size, text }) => [7.5, 10, 10.5, 13].includes(size) || text.startsWith('Page '));
+        for (const [index, text] of texts.entries()) {
+            assert(text.from >= 0 && text.to <= LETTER_PDF_PAGE.width - 30, `${text.text} is on the page`);
+            for (const other of texts.slice(index + 1)) assert(Math.abs(other.y - text.y) > 5 || other.from > text.to || other.to < text.from, `${text.text} and ${other.text} lie apart`);
+        }
+    }
+    const letters = pages.map(pdfWords).join(' ').replace(/ /g, '');
+    for (const { instruction } of guideSections(plan).flatMap(section => section.steps)) assert(letters.includes(asPrinted(instruction).replace(/ /g, '')), `the guide has all of: ${instruction}`);
 }
 
 // The mechanism can move an object. One that somebody cuts has its outline in the picture, and one that is brought along its name.

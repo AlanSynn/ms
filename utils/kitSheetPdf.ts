@@ -264,7 +264,7 @@ const gearPage = (placements: readonly KitGearPlacementV1[], page: number, pages
     ].join('\n');
 };
 
-/** The kit sheet PDF, or nothing when the plan has no buildable kit build. Without a layout it is the summary alone. */
+/** The kit sheet PDF, or nothing when the plan has no buildable kit build. Without a layout it is what to gather and print. */
 export const makeKitSheetPdf = (plan: BuildPlanV1): string | undefined => {
     if (!plan.kitBuild || plan.kitBuild.blockers.length) return undefined;
     const marks = kitLayoutForPlan(plan);

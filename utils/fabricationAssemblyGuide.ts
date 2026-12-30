@@ -65,6 +65,8 @@ const labels = (texts: readonly Label[]) => {
 };
 
 /** The sizes of the texts, in points. */
+const TITLE = 13;
+const LABEL = 10.5;
 const SENTENCE = 10;
 const SMALL = 7.5;
 const NAME_SIZE = 8;
@@ -317,7 +319,7 @@ const stepText = ({ number, label, instruction, takes }: GuideStep, width: numbe
         height: height + 5,
         draw: (x: number, top: number) => [
             bold(pdfTextAt(x, top - 11, 15, String(number))),
-            bold(pdfTextAt(x + NUMBER_ROOM, top - 10, 10.5, label)),
+            bold(pdfTextAt(x + NUMBER_ROOM, top - 10, LABEL, wrapPdfText(label, LABEL, width - NUMBER_ROOM)[0])),
             ...placed.map(({ text, size, ink, down }) => `${ink} g ${pdfTextAt(x + NUMBER_ROOM, top - down, size, text)}`)
         ]
     };
@@ -350,6 +352,9 @@ const itemsRow = (items: readonly GuideItem[], step?: GuideStep): Row => {
     const above = text?.height ?? 0;
     return { height: above + block.height + 4, draw: top => [...text?.draw(MARGIN, top) ?? [], ...block.draw(MARGIN, top - above)] };
 };
+
+/** How much of the first line the number of the page takes. */
+const PAGE_NUMBER = 56;
 
 /** The pages of the guide, each as the content of a PDF page. `notes` are lines under the title. */
 export const assemblyGuidePages = (plan: BuildPlanV1, title: string, notes: readonly string[] = []): string[] => {
@@ -394,8 +399,8 @@ export const assemblyGuidePages = (plan: BuildPlanV1, title: string, notes: read
         const spare = cards ? (room - used(page) + GAP) / cards : 0;
         let top = CONTENT.top;
         return [
-            bold(pdfTextAt(MARGIN, LETTER_PDF_PAGE.height - MARGIN - 6, 13, title)),
-            ...(pages.length > 1 ? [`0.35 g ${pdfTextAt(MARGIN + CONTENT.width - 52, LETTER_PDF_PAGE.height - MARGIN - 6, 8, `Page ${index + 1} of ${pages.length}`)}`] : []),
+            bold(pdfTextAt(MARGIN, LETTER_PDF_PAGE.height - MARGIN - 6, TITLE, wrapPdfText(title, TITLE, CONTENT.width - PAGE_NUMBER)[0])),
+            ...(pages.length > 1 ? [`0.35 g ${pdfTextAt(MARGIN + CONTENT.width - PAGE_NUMBER, LETTER_PDF_PAGE.height - MARGIN - 6, 8, `Page ${index + 1} of ${pages.length}`)}`] : []),
             ...page.flatMap(row => {
                 const height = row.isCards ? Math.min(CARD_HEIGHT.max, row.height + spare) : row.height;
                 const commands = row.draw(top, height);
