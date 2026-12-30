@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import type { MechanismConfig, PhysicalKitSettings, ProjectState } from '../types';
 import { createBuildPlanV1 } from '../utils/buildPlan';
 import { SCENE_PX_PER_MM } from '../utils/coordinates';
+import { fabricationGearSpecs } from '../utils/fabricationContract';
+import { gearToothOutline } from '../utils/fabricationProfiles';
 import { mechanismBuildBlockers, validateForFabrication } from '../utils/fabricationValidation';
 import { makeBlueprintPdfFromBuildPlan, makeBlueprintPdfPageContentsFromBuildPlan } from '../utils/fabricationBlueprintPdf';
 import { gearTrainPitchRadii } from '../utils/kinematics';
@@ -114,12 +116,16 @@ const withLego = { ...lego, settings: { ...lego.settings, physicalKit: { ...lego
 assert.deepEqual(blockersOf(withLego), []);
 assert.deepEqual(gearTrainPitchRadii(withLego.mechanisms[0]).map((radius) => radius / SCENE_PX_PER_MM), [4, 12]);
 
-// A small spacing leaves too little card between the hole that holds a pin and the teeth. Then it says which gear to use.
+// A small spacing leaves too little card between the teeth and a hole near them: the axle of the gear with 8 teeth and the outer
+// holes of the others. Then it says which gear to use.
 const small = changeSpacing(createLessonProject('spin-gears'), 8);
-assert.deepEqual(blockersOf(small), ['Fix: use a larger output gear.']);
 assert.deepEqual(validateForFabrication(small).errors.filter((error) => error.includes('gear')).length, 1);
 const radius = (teeth: number) => teeth / 8 * 0.5 * 8 * SCENE_PX_PER_MM;
-assert.deepEqual(blockersOf(drives(small, { gearTrainRadii: undefined, crankLength: radius(8), rockerLength: radius(40), groundLength: radius(48) })), []);
+const withTeeth = (drive: number, output: number) =>
+  blockersOf(drives(small, { gearTrainRadii: undefined, crankLength: radius(drive), rockerLength: radius(output), groundLength: radius(drive + output) }));
+assert.deepEqual([withTeeth(8, 40), withTeeth(24, 24), withTeeth(24, 40)], [['Fix: use larger gears.'], ['Fix: use a larger output gear.'], []]);
+for (const { teeth, pitchRadiusMm, rootRadiusMm } of [5, 8, 10, 20, 50].flatMap((mm) => fabricationGearSpecs(mm)))
+  assert(Math.abs(rootRadiusMm - Math.min(...gearToothOutline(teeth, pitchRadiusMm).map(({ x, y }) => Math.hypot(x, y)))) < 0.001, `${teeth} teeth, ${pitchRadiusMm} mm: the roots are where they are cut`);
 assert.deepEqual(blockersOf(changeSpacing(walkingLeg(), 8)), ['Fix: use larger gears.']);
 
 console.log('hole spacing ok');

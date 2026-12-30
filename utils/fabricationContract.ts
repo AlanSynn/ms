@@ -120,7 +120,7 @@ export const fabricationGearRadiusForTeeth = (teeth: number, pitchMm = FABRICATI
 export const fabricationGearAttachmentOffsetsMm = (pitchRadiusMm: number, pitchMm = FABRICATION_DEFAULT_GRID_PITCH_MM): Point[] => {
     const scale = pitchMm / FABRICATION_DEFAULT_GRID_PITCH_MM;
     const toothDepth = FABRICATION_GEAR_RADIUS_PER_TOOTH_MM * scale;
-    const rootRadius = Math.max(FABRICATION_HOLE_RADIUS_MM + FABRICATION_GEAR_ROOT_WEB_MM * scale, pitchRadiusMm - toothDepth * 1.25);
+    const rootRadius = Math.max((FABRICATION_HOLE_RADIUS_MM + FABRICATION_GEAR_ROOT_WEB_MM) * scale, pitchRadiusMm - toothDepth * 1.25);
     const usableRadius = rootRadius - (FABRICATION_HOLE_RADIUS_MM + 4) * scale;
     if (usableRadius < pitchMm) return [];
     const maxCells = Math.floor(usableRadius / pitchMm);
@@ -142,7 +142,7 @@ const fabricationGearSpecFromPreset = (preset: GearPreset, pitchMm = FABRICATION
     const scale = pitchMm / FABRICATION_DEFAULT_GRID_PITCH_MM;
     const pitchRadiusMm = fabricationGearRadiusForTeeth(preset.teeth, pitchMm);
     const toothDepth = FABRICATION_GEAR_RADIUS_PER_TOOTH_MM * scale;
-    const rootRadiusMm = Math.max(FABRICATION_HOLE_RADIUS_MM + FABRICATION_GEAR_ROOT_WEB_MM * scale, pitchRadiusMm - toothDepth * 1.25);
+    const rootRadiusMm = Math.max((FABRICATION_HOLE_RADIUS_MM + FABRICATION_GEAR_ROOT_WEB_MM) * scale, pitchRadiusMm - toothDepth * 1.25);
     const outerRadiusMm = pitchRadiusMm + toothDepth * 1.2;
     return {
         ...preset,
