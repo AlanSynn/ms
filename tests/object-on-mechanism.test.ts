@@ -14,7 +14,7 @@ import { boardFitContext, fitMechanismSimulationWithContext } from '../utils/mec
 import { motionPreviewForProject } from '../utils/motion';
 import { validateForFabrication } from '../utils/fabricationValidation';
 import { nearestOnOutline, pointInsideOutline } from '../utils/outlineContainment';
-import { applyProjectAction, createDefaultMechanism, createEmptyProject } from '../utils/project';
+import { applyProjectAction, createDefaultMechanism, createDefaultSceneObject, createEmptyProject } from '../utils/project';
 
 const far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const near = (a: number, b: number, what: string, off = 1e-3) => assert(Math.abs(a - b) <= off, `${what}: ${a} is not ${b}`);
@@ -92,6 +92,18 @@ for (const [kitName, kit] of Object.entries(KITS)) for (const place of PLACES) f
 const alone = applyProjectAction(createEmptyProject(), { type: 'upsert_scene_object', object: drawn });
 const [lying] = createBuildPlanV1(alone).objects.parts;
 assert.deepEqual([lying.holes, lying.localToScene], [[], drawn.transform], 'an object that no mechanism holds has no hole and stays where it is');
+
+// What a mechanism holds has to be cut, also a picture that came in as decoration and a shape that has no outline of its own.
+const decoration: SceneObject = { ...drawn, fabrication: 'decoration', contourSource: 'imported' };
+const piggy: SceneObject = { ...createDefaultSceneObject('piggy-bank', 'fish'), transform: drawn.transform };
+const crossed: SceneObject = { ...decoration, contourPoints: [outline[0], outline[3], outline[1], outline[4]] };
+for (const [object, isCut] of [[decoration, true], [piggy, true], [crossed, false]] as const) {
+    const project = holding(object, PLACES[1]);
+    const [piece] = createBuildPlanV1(project).objects.parts;
+    assert.equal(Boolean(piece), isCut);
+    assert.deepEqual(validateForFabrication(project).errors.filter(error => error.includes('Fix shape')), isCut ? [] : ['Fish: Fix shape before printing.']);
+    assert.deepEqual(createBuildPlanV1(applyProjectAction(createEmptyProject(), { type: 'upsert_scene_object', object })).objects.parts, [], 'decoration that no mechanism holds is not cut');
+}
 
 // Another line, or another board, asks for another fit, as it does for a part of the character.
 const fitted = (project: ProjectState): ProjectState => {

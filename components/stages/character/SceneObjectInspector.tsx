@@ -24,6 +24,7 @@ export const SceneObjectInspector = ({
   dispatch: (action: ProjectAction) => void;
 }) => {
   const isImageObject = Boolean(object.textureUrl);
+  const held = heldObjects(project).get(object.id);
   const [shaping, setShaping] = useState(false);
   const update = (updates: Partial<SceneObject>) =>
     dispatch({ type: "update_scene_object", objectId: object.id, updates });
@@ -73,15 +74,16 @@ export const SceneObjectInspector = ({
         ) : null}
         <button type="button" className="btn-secondary w-full" disabled={object.locked} onClick={() => setShaping(true)}>Change shape</button>
         <label className="block text-xs font-bold">Build
-          <select className="field mt-1" aria-label="Object build use" disabled={object.locked}
-            value={object.fabrication ?? "decoration"} onChange={event => {
+          <select className="field mt-1" aria-label="Object build use" disabled={object.locked || Boolean(held)}
+            value={held ? "cuttable" : object.fabrication ?? "decoration"} onChange={event => {
               const fabrication = event.currentTarget.value as "cuttable" | "decoration";
               update(fabrication === "cuttable" ? { fabrication, contourSource: "user", contourPoints: sceneObjectOutline(object), artwork: artworkForOwner(object) } : { fabrication });
             }}>
             <option value="cuttable">Cuttable prop</option><option value="decoration">Scene decoration</option>
           </select>
+          {held && <span className="mt-1 block font-normal text-slate-600">A mechanism holds it, so it gets cut.</span>}
         </label>
-        {shaping && <ShapeEditor key={object.id} owner={object} outline={sceneObjectOutline(object)} holes={heldObjects(project).get(object.id)?.holes ?? []}
+        {shaping && <ShapeEditor key={object.id} owner={object} outline={sceneObjectOutline(object)} holes={held?.holes ?? []}
           onCommit={contourPoints => { update({ contourPoints, contourSource: "user", artwork: artworkForOwner(object) }); setShaping(false); }}
           onClose={() => setShaping(false)} />}
         <Toggle

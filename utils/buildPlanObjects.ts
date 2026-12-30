@@ -1,20 +1,17 @@
 import type { Point, ProjectState } from '../types';
 import { ownerLocalToScene } from './artwork';
+import { sceneObjectOutline } from './artworkTargets';
 import { buildTargetArtworkReference } from './buildPlanArtwork';
 import { outlineWithPinTabs } from './characterPieceOutline';
 import { cuttableObjectHasOutline } from './fabricationOutlineIssues';
-import { heldObjects } from './objectOnMechanism';
+import { cutObjects, heldObjects } from './objectOnMechanism';
 import type { BuildPlanObjectsV1, BuildPlanPartV1, BuildPlanSectionV1, BuildPlanStepV1 } from './buildPlanTypes';
 
 export { cuttableObjectHasOutline } from './fabricationOutlineIssues';
 
 /** An unattached prop receives a cut/placement step, never invented hardware. */
 export const buildObjectBuildSectionV1 = (project: ProjectState) => {
-    const owners = project.sceneObjectOrder.flatMap(id => {
-        const object = project.sceneObjects[id];
-        return object && object.visible !== false && object.fabrication === 'cuttable' && cuttableObjectHasOutline(object)
-            ? [object] : [];
-    });
+    const owners = cutObjects(project).filter(cuttableObjectHasOutline);
     const held = heldObjects(project);
     const parts: BuildPlanObjectsV1['parts'] = owners.map(object => {
         const { transform, holes } = held.get(object.id) ?? { transform: object.transform, holes: [] };
@@ -25,7 +22,7 @@ export const buildObjectBuildSectionV1 = (project: ProjectState) => {
             sourceSceneObjectId: object.id,
             name: object.name,
             fillColor: object.fillColor,
-            outline: inScene(outlineWithPinTabs(object.contourPoints!, holes)),
+            outline: inScene(outlineWithPinTabs(sceneObjectOutline(object), holes)),
             holes: inScene(holes.map(({ center }) => center)),
             pivot: ownerLocalToScene({ x: 0, y: 0 }, transform),
             localToScene: { ...transform },
