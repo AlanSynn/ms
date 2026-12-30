@@ -80,7 +80,7 @@ export default defineConfig({
   ],
   projects: tabletEnabled ? [
     // iPad landscape in WebKit: Safari layout, coarse-pointer styles, taps, and touch or pen drags.
-    { name: 'tablet-webkit-1180', testMatch: /tablet-guide\.spec\.ts$/, use: { ...devices['iPad Pro 11 landscape'], viewport: { width: 1180, height: 820 } } },
+    { name: 'tablet-webkit-1180', testMatch: /tablet-(?:guide|lost-file)\.spec\.ts$/, use: { ...devices['iPad Pro 11 landscape'], viewport: { width: 1180, height: 820 } } },
     { name: 'tablet-webkit-1024', testMatch: /tablet-guide\.spec\.ts$/, use: { ...devices['iPad Pro 11 landscape'], viewport: { width: 1024, height: 768 } } },
     // Chromium sends real touch and pen input through the browser, so touch-action and pointer capture are exercised.
     { name: 'tablet-chromium-touch', testMatch: /tablet-touch\.spec\.ts$/, use: { ...devices['Desktop Chrome'], hasTouch: true, viewport: { width: 1180, height: 820 } } },

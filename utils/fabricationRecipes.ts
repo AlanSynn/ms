@@ -1,15 +1,17 @@
-import type { AssemblyStepStackItem, FabricationRecipe, MechanismConfig, PhysicalKitSettings, Point, ProjectState } from '../types';
+import type { EndGearsStand, AssemblyStepStackItem, FabricationRecipe, MechanismConfig, PhysicalKitSettings, ProjectState } from '../types';
+import { fourBarBoardHoles, gearBoardHoles, translateBoardCoordinate } from './boardHoleConstraints';
 import { drivenLimbs, oneAfterAnother } from './characterOnMechanism';
 import { characterPinPlan } from './characterPinPlan';
 import { boardToScene, defaultPhysicalKit, sceneToBoardRaw, SCENE_PX_PER_MM } from './coordinates';
 import { fabricationBoardCoordinateCallout } from './fabricationContract';
-import { gearStand, gearTrainCenters, gearTrainOutputRatio, validStateFor } from './kinematics';
+import { directionFrom, GEAR_DIRECTIONS, gearStand, gearTrainCenters, gearTrainOutputRatio, gearTrainRotationRatioAt, gearTrainPitchRadii, gearTrainRotations, mechanismTracePointForState, turnsSeveralParts, validStateFor } from './kinematics';
 import { kitScale } from './kitStrips';
 import { jointOfOutput, mechanismParts, partLines, type MechanismPart, type PartJoint } from './mechanismParts';
 import { isBoardFixedCoordRole, referenceRecipeForType, referenceStepCoordinateCallout, type ReferenceAssemblyStep } from './mechanismReference';
 import { preferredMotionJointId } from './motion';
+import { objectOnTwoPins } from './objectSteps';
 import { sampleFeasibleRange } from './fabricationReadiness';
-import { mechanismOutputPortForBinding, resolvedMechanismOutputBindings } from './mechanismBindings';
+import { mechanismOutputBindings, mechanismOutputPortForBinding, resolvedMechanismOutputBindings } from './mechanismBindings';
 
 export const recipeBoardCallout = (recipe: Pick<FabricationRecipe, 'boardCoordinate' | 'board'>) =>
     fabricationBoardCoordinateCallout(recipe.boardCoordinate, recipe.board);
@@ -26,49 +28,8 @@ export const mechanismTypeLabel = (type: MechanismConfig['type']) =>
 export const readableStepCoordinateCallout = (step: FabricationRecipe['assemblySteps'][number]) =>
     referenceStepCoordinateCallout(step).replace(/\b([A-O](?:[1-9]|1[0-5]))\b/g, coord => fabricationBoardCoordinateCallout(coord));
 
-const BOARD_COORD_RE = /^([A-O])([1-9]|1[0-5])$/;
-
-const parseBoardCoordinate = (coord: string) => {
-    const match = BOARD_COORD_RE.exec(coord);
-    if (!match) return null;
-    return { col: match[1].charCodeAt(0) - 65, row: Number(match[2]) - 1 };
-};
-
-const formatBoardCoordinate = (col: number, row: number, boardCells = 15) =>
-    col >= 0 && col < boardCells && row >= 0 && row < boardCells
-        ? `${String.fromCharCode(65 + col)}${row + 1}`
-        : `off-board(${col},${row})`;
-
-const offsetBoardCoordinate = (coord: string, dc: number, dr: number, boardCells = 15) => {
-    const point = parseBoardCoordinate(coord);
-    return point ? formatBoardCoordinate(point.col + dc, point.row + dr, boardCells) : coord;
-};
-
-const translateBoardCoordinate = (coord: string, from: string, to: string, boardCells = 15) => {
-    const point = parseBoardCoordinate(coord);
-    const origin = parseBoardCoordinate(from);
-    const target = parseBoardCoordinate(to);
-    if (!point || !origin || !target) return coord;
-    return formatBoardCoordinate(
-        point.col + target.col - origin.col,
-        point.row + target.row - origin.row,
-        boardCells,
-    );
-};
-
 type AssemblyStep = FabricationRecipe['assemblySteps'][number];
 type StackItem = Omit<AssemblyStepStackItem, 'order'>;
-
-/** The board hole at this offset from the mechanism's own hole. A step names a hole as the drawing does. */
-const boardHoleAt = (mechanism: MechanismConfig, boardCoordinate: string, offset: Point, kit: PhysicalKitSettings) => {
-    const holeAt = (x: number, y: number) => sceneToBoardRaw({ x: (mechanism.anchorX ?? 0) + x, y: (mechanism.anchorY ?? 0) + y }, kit);
-    const [own, hole] = [holeAt(0, 0), holeAt(offset.x, offset.y)];
-    return offsetBoardCoordinate(boardCoordinate, hole.col - own.col, hole.row - own.row, kit.boardCells);
-};
-
-/** The holes of the gears, from the geometry that the screen shows. */
-const gearBoardHoles = (mechanism: MechanismConfig, boardCoordinate: string, kit: PhysicalKitSettings) =>
-    gearTrainCenters({ ...mechanism, anchorX: 0, anchorY: 0 }).map(center => boardHoleAt(mechanism, boardCoordinate, center, kit));
 
 /** A part in a sentence: "3-hole input link". Nobody says how long a kit's crank beam is. */
 const partWords = ({ kind, on, label, teeth, holesMm }: MechanismPart) =>
@@ -94,7 +55,7 @@ const stepsFromParts = (mechanism: MechanismConfig, kit: PhysicalKitSettings) =>
     const withSpacers = ({ length }: readonly MechanismPart[]) => length > 1 ? `, with ${length} spacers` : length ? ', with a spacer' : '';
 
     const holeNumber = ({ holesMm, on, spanMm }: MechanismPart, joint: PartJoint) => {
-        const alongMm = joint === on[0] ? 0 : joint === on[1] ? spanMm! : pinAt(joint)!.awayMm!;
+        const alongMm = joint === on[0] ? 0 : joint === on[1] ? spanMm! : pinAt(joint)!.inHole?.at.x ?? pinAt(joint)!.awayMm!;
         return holesMm.reduce((best, { x }, index) => Math.abs(x - alongMm) < Math.abs(holesMm[best].x - alongMm) ? index : best, 0) + 1;
     };
     const fromCenter = (joint: PartJoint) => `${Math.round(pinAt(joint)!.awayMm! * kitScale(kit))} mm from`;
@@ -154,17 +115,31 @@ const stepsFromParts = (mechanism: MechanismConfig, kit: PhysicalKitSettings) =>
         },
         /** The check of a gear train is about its drive gear, which is there already. */
         turn: (coords: string[], instruction: string) => step(coords, 'G1', 0, instruction, [boardHoles(coords.slice(0, 1)), ...take(parts[0])]),
-        /** What the mechanism moves goes onto the pin of its joint, in front. A pin that holds one part and nothing else comes with it. */
-        attach: (joint: PartJoint, names: readonly string[], alreadyThere: number) => {
-            const front = heldAt(joint).at(-1);
+        /**
+         * What the mechanism moves goes onto the pin of its joint, in front. A pin that holds one part and nothing else comes with it.
+         * An object can have a second one.
+         */
+        attach: (joint: PartJoint | undefined, names: readonly string[], alreadyThere: number, at?: { moment: string; hole: string }) => {
+            const front = joint && heldAt(joint).at(-1);
             if (!front) return undefined;
             const isNew = heldAt(joint).length === 1 && pinAt(joint)!.zMm > 0;
             const spacers = spacersAt(joint);
-            const own = spacers.slice(alreadyThere, alreadyThere + 1);
+            // The first part takes the spacers of the layers that it does not reach by itself, too.
+            const gap = Math.max(0, spacers.length - (pinAt(joint)!.layers! - heldAt(joint).length - (pinAt(joint)!.zMm > 0 ? 0 : 1)));
+            const own = spacers.slice(alreadyThere ? gap + alreadyThere : 0, gap + alreadyThere + 1);
             const pieces = oneAfterAnother(names);
-            return step([], joint, front.zMm + (alreadyThere + 1) * (parts[0].zMm + parts[0].thicknessMm),
-                `${isNew ? `Fasten ${pieces} to` : `Put ${pieces} on the ${pinWord(joint)} in`} ${placeOn(front, joint)}${withSpacers(own)}.`,
-                [placeItem(front, joint), ...take(...own), ...names.map(label => ({ label, role: 'motion-target' })), ...(isNew && !alreadyThere ? take(pinAt(joint)!) : []), ...openTabs(alreadyThere + 1 >= spacers.length)]);
+            if (pinAt(joint)!.second) {
+                const { instruction, second, newPins } = objectOnTwoPins(parts, joint, pieces, {
+                    verb: 'Fasten', pin: pinWord(joint), holder: ({ label }) => `${at ? `hole ${at.hole} of the ` : ''}${label.toLowerCase()}`, scale: kitScale(kit)
+                });
+                const items = [joint, second].map(hole => placeItem(front, hole));
+                return step([], joint, front.zMm + (gap + alreadyThere + 1) * (parts[0].zMm + parts[0].thicknessMm),
+                    `${at?.moment ?? ''}${instruction}${own.length ? `, with ${own.length > 1 ? `${own.length} spacers` : 'a spacer'} on each` : ''}.`,
+                    [...items, ...take(...own, ...spacersAt(second)), ...names.map(label => ({ label, role: 'motion-target' })), ...take(...newPins.map(hole => pinAt(hole)!)), ...openTabs(true)]);
+            }
+            return step([], joint, front.zMm + (gap + alreadyThere + 1) * (parts[0].zMm + parts[0].thicknessMm),
+                `${at?.moment ?? ''}${isNew ? `Fasten ${pieces} to` : `Put ${pieces} on the ${pinWord(joint)} in`} ${at ? `the hole ${at.hole} of ` : ''}${placeOn(front, joint)}${withSpacers(own)}.`,
+                [placeItem(front, joint), ...take(...own), ...names.map(label => ({ label, role: 'motion-target' })), ...(isNew && !alreadyThere ? take(pinAt(joint)!) : []), ...openTabs(gap + alreadyThere + 1 >= spacers.length)]);
         },
         /** A step of a mechanism that only older files have. The list has no spacers for it while a kit is chosen. */
         about: (coords: string[], coordRoles: string[], instruction: string, ids: string[]) => {
@@ -179,11 +154,7 @@ type StepsFromParts = ReturnType<typeof stepsFromParts>;
 const named = (label: string, action: string, check: string, does: ReturnType<StepsFromParts['pins']>) => ({ label, role: action, action, check, ...does });
 
 const fourBarBuildSteps = (from: StepsFromParts, mechanism: MechanismConfig, a: string, kit: PhysicalKitSettings) => {
-    const angle = (mechanism.groundAngle ?? 0) * Math.PI / 180;
-    const d = boardHoleAt(mechanism, a, {
-        x: Math.abs(mechanism.groundLength) * Math.cos(angle),
-        y: Math.abs(mechanism.groundLength) * Math.sin(angle)
-    }, kit);
+    const [, d] = fourBarBoardHoles(mechanism, a, kit);
     return [
         named('Set ground pivots', 'place-ground', 'Both ground pivots are fixed.', from.pins([a, d], ['A', 'D'], `Pin ground pivots at ${a} and ${d}.`)),
         named('Add input link', 'add-linkage', 'The input link swings freely.', from.put(a, 'A', true)),
@@ -203,14 +174,56 @@ const gearBuildSteps = (from: StepsFromParts, holes: string[]) => {
     ];
 };
 
-const gearTrainBuildSteps = (from: StepsFromParts, mechanism: MechanismConfig, holes: string[]) => [
-    ...gearBuildSteps(from, holes),
+/** How far the holes of a gear are past those of the board, for a gear whose holes are over them when it stands straight. */
+const pastBoardHole = (teeth: number): { topHole: string; turned: { output?: EndGearsStand['output'] } } => {
+    const past = Math.round(teeth);
+    const text = `${Math.abs(past)} ${Math.abs(past) === 1 ? 'tooth' : 'teeth'}`;
+    return { topHole: `${past ? `${text} to the ${past > 0 ? 'left' : 'right'} of` : 'over'} a board hole`, turned: past ? { output: { quarter: 1, teeth: past, text } } : {} };
+};
+const DRIVE_GEAR_STRAIGHT = 'Turn the drive gear until its holes are over board holes';
+
+/**
+ * Several parts on one gear train move together as on the screen when each gear goes on in the right teeth and each part into the
+ * right hole. A drawing shows the same moment (`validStateFor`).
+ */
+const gearsStand = (from: StepsFromParts, mechanism: MechanismConfig, portIds: readonly string[]) => {
+    const { state, phase } = validStateFor(mechanism);
+    const axles = gearTrainCenters(mechanism);
+    const turned = gearTrainRotations(mechanism, phase * (mechanism.speed1 ?? 1) + (mechanism.driverPhaseOffset ?? 0));
+    const gears = from.parts.filter(({ kind }) => kind === 'gear');
+    // The first thing on the pin of a part is its gear, or the crank of that gear.
+    const gearOf = (portId: string) => {
+        const [held] = from.parts.find(({ id }) => id === `pin-${jointOfOutput(mechanism, portId)}`)?.holds ?? [];
+        return held ? Number(held.split('-').at(-1)) - 1 : -1;
+    };
+    const standsAt = (gear: number) => {
+        const { topHole, turned: { output } } = pastBoardHole(gearStand({ x: 0, y: 0 }, { x: Math.cos(turned[gear]), y: Math.sin(turned[gear]) }, gears[gear].teeth!).teeth);
+        return { topHole, ends: { drive: 'holes' as const, ...(output ? { output: { ...output, gear } } : {}) } };
+    };
+    const inUse = [...new Set(portIds.map(gearOf))].filter(gear => gear > 0).sort((a, b) => a - b);
+    const radii = gearTrainPitchRadii(mechanism);
+    // Gears of different sizes stand like this only once in a few turns.
+    const others = inUse.filter(gear => Math.abs(gearTrainRotationRatioAt(radii, gear)) !== 1);
+    return {
+        inUse, standsAt,
+        /** For the first step that takes a part. */
+        ends: others.length ? standsAt(others[0]).ends : { drive: 'holes' as const },
+        moment: `${[DRIVE_GEAR_STRAIGHT, ...others.map(gear => `the ${gears[gear].label.toLowerCase()}'s top hole is ${standsAt(gear).topHole}`)].join(' and ')}. `,
+        hole: (portId: string) => {
+            const gear = gearOf(portId);
+            if (gear < 0) return undefined;
+            const pin = mechanismTracePointForState(mechanism.type, state, portId);
+            return directionFrom(axles[gear], pin);
+        }
+    };
+};
+
+const gearTrainBuildSteps = (from: StepsFromParts, mechanism: MechanismConfig, holes: string[], stand?: ReturnType<typeof gearsStand>) => [
+    ...gearBuildSteps(from, holes).map((step, index) => stand && index > 1 && stand.inUse.includes(index - 1)
+        ? { ...step, instruction: `${DRIVE_GEAR_STRAIGHT}. ${step.instruction} Its top hole must be ${stand.standsAt(index - 1).topHole}.`, ends: stand.standsAt(index - 1).ends } : step),
     named('Check gear mesh', 'test-motion', 'The axles stay in place and the teeth stay meshed.',
         from.turn([holes[0], holes.at(-1)!], `Turn the drive gear. The output gear turns the ${gearTrainOutputRatio(mechanism) < 0 ? 'other' : 'same'} way.`))
 ];
-
-/** Where a hole of a gear is, counted from the right and to the left. */
-const PLACES = ['on the right', 'at the top right', 'at the top', 'at the top left', 'on the left', 'at the bottom left', 'at the bottom', 'at the bottom right'];
 
 /**
  * How the two end gears stand to each other decides the motion: the teeth in which the output gear goes on, and the hole that its
@@ -219,14 +232,16 @@ const PLACES = ['on the right', 'at the top right', 'at the top', 'at the top le
 const endGearsStand = (mechanism: MechanismConfig, { teeth = 0 }: MechanismPart) => {
     const { p1, p2, j1, j2 } = validStateFor(mechanism).state;
     const output = gearStand(p2, j2, teeth);
-    const past = Math.round(output.teeth);
-    const topHole = `${past ? `${Math.abs(past)} ${Math.abs(past) === 1 ? 'tooth' : 'teeth'} to the ${past > 0 ? 'left' : 'right'} of` : 'over'} a board hole`;
+    const { topHole, turned } = pastBoardHole(output.teeth);
     // Two gears of different sizes stand like this only once in a few turns.
-    const andTopHole = Math.abs(gearTrainOutputRatio(mechanism)) === 1 ? '' : ` and the output gear's top hole is ${topHole}`;
+    const isOnlyOnce = Math.abs(gearTrainOutputRatio(mechanism)) !== 1;
+    const andTopHole = isOnlyOnce ? ` and the output gear's top hole is ${topHole}` : '';
     return {
         topHole,
-        moment: `the drive link's fastener is ${PLACES[2 * gearStand(p1, j1, teeth).quarter]}${andTopHole}`,
-        hole: PLACES[(2 * output.quarter + Math.round((8 * output.teeth) / teeth) + 8) % 8]
+        onGear: { drive: 'holes' as const, ...turned },
+        onLink: { drive: 'pin' as const, ...(isOnlyOnce ? turned : {}) },
+        moment: `the drive link's fastener is ${GEAR_DIRECTIONS[2 * gearStand(p1, j1, teeth).quarter]}${andTopHole}`,
+        hole: GEAR_DIRECTIONS[(2 * output.quarter + Math.round((8 * output.teeth) / teeth) + 8) % 8]
     };
 };
 
@@ -236,9 +251,9 @@ const gearCrankBuildSteps = (from: StepsFromParts, mechanism: MechanismConfig, h
     const stand = holes.length > 2 ? endGearsStand(mechanism, from.parts.filter(({ kind }) => kind === 'gear').at(-1)!) : undefined;
     return [
         ...gears.map(step => stand && step === gears.at(-1)
-            ? { ...step, instruction: `Turn the drive gear until its holes are over board holes. ${step.instruction} Its top hole must be ${stand.topHole}.` } : step),
+            ? { ...step, instruction: `${DRIVE_GEAR_STRAIGHT}. ${step.instruction} Its top hole must be ${stand.topHole}.`, ends: stand.onGear } : step),
         named('Add drive crank link', 'add-linkage', 'The link moves with the gear.', from.fasten('B')),
-        named('Add output crank link', 'add-linkage', 'The link moves with the gear.', from.fasten('C', stand)),
+        { ...named('Add output crank link', 'add-linkage', 'The link moves with the gear.', from.fasten('C', stand)), ...(stand ? { ends: stand.onLink } : {}) },
         named('Join moving connector', 'join-linkages', 'The joint moves with the links.', from.join('R'))
     ];
 };
@@ -248,6 +263,9 @@ const olderBuildSteps = (from: StepsFromParts, steps: readonly ReferenceAssembly
     return steps.map(({ label, action, coords, coordRoles, instruction, check, parts }) =>
         named(label, action, placed(check), from.about(coords.map(placed), coordRoles, placed(instruction), parts)));
 };
+
+const standOf = (from: StepsFromParts, mechanism: MechanismConfig) => turnsSeveralParts(mechanism)
+    ? gearsStand(from, mechanism, mechanismOutputBindings(mechanism).filter(({ enabled }) => enabled).map(({ portId }) => portId)) : undefined;
 
 export const prefabAssemblySteps = (mechanism: MechanismConfig, boardCoordinate: string, kit = defaultPhysicalKit()): AssemblyStep[] => {
     const { exportReady, assemblySteps } = referenceRecipeForType(mechanism.type);
@@ -265,7 +283,7 @@ export const prefabAssemblySteps = (mechanism: MechanismConfig, boardCoordinate:
     const from = stepsFromParts(mechanism, kit);
     const gearHoles = () => gearBoardHoles(mechanism, boardCoordinate, kit);
     const steps = mechanism.type === '4bar' ? fourBarBuildSteps(from, mechanism, boardCoordinate, kit)
-        : mechanism.type === 'gear' ? gearTrainBuildSteps(from, mechanism, gearHoles())
+        : mechanism.type === 'gear' ? gearTrainBuildSteps(from, mechanism, gearHoles(), standOf(from, mechanism))
             : mechanism.type === 'gear_linkage' ? gearCrankBuildSteps(from, mechanism, gearHoles())
                 : olderBuildSteps(from, assemblySteps, boardCoordinate, kit.boardCells);
     return steps.map((step, index) => ({
@@ -306,13 +324,15 @@ export const createFabricationRecipe = (project: ProjectState, mechanism: Mechan
             targetSceneObjectId: binding.targetSceneObjectId,
             targetAnchorJointId: binding.targetAnchorJointId,
             targetName: part?.name ?? sceneObject?.name,
-            ...(pieces ? { pieceNames: pieces.partNames } : {}),
+            ...(pieces ? { pieceNames: pieces.partNames, pieceIds: pieces.partIds } : {}),
             targetPathPointCount: project.paths[binding.pathId]?.points.length,
         };
     });
+    const stand = standOf(from, mechanism);
     const attachmentSteps = outputBindings.map(({ portId, portLabel, outputTraceId, targetName, pieceNames, pathId }, index): AssemblyStep => {
         const name = targetName ?? pathId;
         const joint = jointOfOutput(mechanism, portId);
+        const hole = stand?.hole(portId);
         return {
             index: baseAssemblySteps.length + index + 1,
             label: `Attach ${name}`,
@@ -320,10 +340,11 @@ export const createFabricationRecipe = (project: ProjectState, mechanism: Mechan
             boardCoordinate: board.label,
             check: `${targetName ?? 'The part'} follows the path.`,
             // Older files have outputs where no part has a hole.
-            ...(from.attach(joint, pieceNames ?? [name], outputBindings.slice(0, index).filter(before => jointOfOutput(mechanism, before.portId) === joint).length) ?? {
+            ...(from.attach(joint, pieceNames ?? [name], outputBindings.slice(0, index).filter(before => jointOfOutput(mechanism, before.portId) === joint).length, stand && hole ? { moment: index ? '' : stand.moment, hole } : undefined) ?? {
                 coords: [], coordRoles: [], zMm: 0, instruction: `Attach ${name} to the ${portLabel.toLowerCase()}.`, stack: [{ order: 1, label: name, role: 'motion-target' }]
             }),
-            joint: outputTraceId
+            joint: outputTraceId,
+            ...(stand && !index ? { ends: stand.ends } : {})
         };
     });
     const assemblySteps = [...baseAssemblySteps, ...attachmentSteps];

@@ -3,7 +3,7 @@
 // same guides; enabling a guide adds its card here (and its screenshot must be
 // captured, see docs/landing-page.md). Pure data: scripts/build-landing.ts
 // writes the files these entries name.
-import { CLASSROOM_LESSONS } from '../utils/project';
+import { CLASSROOM_LESSONS, createLessonProject } from '../utils/project';
 import { CLASSROOM_ASSESSMENT_BUNDLES, MECHANISM_USE_EXAMPLES } from '../utils/classroomContent';
 import { ENABLED_MECHANISM_TYPES, isMechanismTypeEnabled } from '../utils/mechanismTemplates';
 import type { StageIconName } from '../components/stages/stageLayout';
@@ -35,6 +35,10 @@ export const LANDING_IMAGES = {
 
 // One image per enabled guide: its Blueprint build drawing.
 export const EXAMPLE_IMAGES: Record<string, LandingImage> = {
+  'flying-bird': {
+    file: 'example-flying-bird.webp', width: 720, height: 720,
+    alt: 'Flying bird build drawing: an orange bird fastened to the middle link of a four-bar linkage on the 15 by 15 hole board, and the violet loop it follows.',
+  },
   'waving-arm': {
     file: 'example-waving-arm.webp', width: 720, height: 720,
     alt: 'Waving arm build drawing: the character on the 15 by 15 hole board, with a four-bar linkage joined to the right arm and the violet arc the hand follows.',
@@ -163,6 +167,9 @@ export const landingExamples = () => enabledLessons().map(lesson => {
     ] as const,
   };
 });
+
+/** The guides with a character: the studies compare how its limbs and its cut parts are shown. */
+export const characterExamples = () => landingExamples().filter(({ id }) => createLessonProject(id).skeleton);
 
 export const landingMechanisms = () => ENABLED_MECHANISM_TYPES.map(type => {
   const example = MECHANISM_USE_EXAMPLES[type];

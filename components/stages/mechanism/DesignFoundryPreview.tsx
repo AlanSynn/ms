@@ -1,34 +1,30 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo } from "react";
 import type { MechanismConfig, ProjectAction, ProjectState } from "../../../types";
-import {
-  FOUNDRY_VIEW_PRESETS,
-  type FoundryCamera,
-} from "../../../utils/foundryCamera";
 import {
   reuseAutomataSceneRuntime,
   sampleReusableAutomataSceneRuntime,
 } from "../../../utils/automataSceneModel";
 import { DeferredThreeFoundryPreview } from "../foundry/DeferredThreeFoundryPreview";
+import { useShownLayers } from "../../shell/CanvasBar";
+import { MechanismViewControls } from "./MechanismViewControls";
 import type { FoundryPlaybackFrame } from "../foundry/ThreeFoundryPreview";
 import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
-import { useWorkingPreviewCamera, type WorkingPreviewCameraProps } from "./useWorkingPreviewCamera";
+import { useWorkingPreviewCamera } from "./useWorkingPreviewCamera";
 import { visibleWorkingProjectPaths } from "../../../utils/workingProjectPreview";
 
-type DesignFoundryPreviewProps = WorkingPreviewCameraProps & {
+type DesignFoundryPreviewProps = {
   project: ProjectState;
   mechanism?: MechanismConfig;
   angle: number;
   playbackClock: PlaybackClock;
   isPlaying: boolean;
-  showTrace: boolean;
   dispatch?: (action: ProjectAction) => void;
   presentation?: "design" | "project";
+  /** Under this name the view is found again. Project and Design share the one of the open project. */
+  viewKey?: string;
 };
 
-const cameraLabel = (camera: FoundryCamera) =>
-  camera.preset === "custom"
-    ? "Custom view"
-    : FOUNDRY_VIEW_PRESETS[camera.preset].label;
+const LAYERS_HERE = ["grid", "yourPath", "mechanismPath"] as const;
 
 export const DesignFoundryPreview = React.memo(({
   project,
@@ -36,22 +32,14 @@ export const DesignFoundryPreview = React.memo(({
   angle,
   playbackClock,
   isPlaying,
-  showTrace,
   dispatch,
   presentation = "design",
-  camera: controlledCamera,
-  onCameraChange,
+  viewKey = `work:${project.metadata.id}`,
 }: DesignFoundryPreviewProps) => {
-  const [showGrid, setShowGrid] = useState(true);
-  const [showUserPathPreview, setShowUserPathPreview] = useState(true);
-  const [showMechanismPathPreview, setShowMechanismPathPreview] = useState(true);
-  const {
-    camera, setCamera, transientCamera, fitRequest, requestFit, setCameraPreset,
-    isOrbiting, isZooming, isPanning, ...cameraEvents
-  } = useWorkingPreviewCamera({ camera: controlledCamera, onCameraChange });
+  const [shown] = useShownLayers();
+  const view = useWorkingPreviewCamera(viewKey);
   const authoredPaths = useMemo(() => visibleWorkingProjectPaths(project), [project.paths, project.pathOrder]);
-  const showUserPath = showTrace && showUserPathPreview;
-  const showMechanismPath = showTrace && showMechanismPathPreview;
+  const showUserPath = shown.yourPath;
 
   const sceneRuntime = useMemo(
     () => reuseAutomataSceneRuntime(project, mechanism, "design-live"),
@@ -114,8 +102,7 @@ export const DesignFoundryPreview = React.memo(({
 
   return (
     <section
-      className="design-automata-preview foundry-canvas-shell canvas-workspace"
-      style={{ height: "100%" }}
+      className="foundry-canvas-shell canvas-workspace"
       data-testid={presentation === "project" ? "project-working-preview" : "design-shared-foundry-preview"}
       data-renderer-source="ThreeFoundryPreview"
       data-shared-with="foundry-renderer"
@@ -129,11 +116,11 @@ export const DesignFoundryPreview = React.memo(({
       data-guided-context-part-count={project.partOrder.length}
       data-guided-context-path-count={authoredPaths.length}
       data-authored-path-ids={authoredPaths.map(path => path.id).join(",")}
-      data-working-camera={JSON.stringify(camera)}
+      data-working-camera={JSON.stringify(view.camera)}
       data-working-phase={angle}
       data-guided-context-path-id={sceneModel.userPath?.id ?? ""}
       data-user-path-preview={showUserPath ? "shown" : "hidden"}
-      data-mechanism-path-preview={showMechanismPath ? "shown" : "hidden"}
+      data-mechanism-path-preview={shown.mechanismPath ? "shown" : "hidden"}
       data-design-motion-source={sceneModel.motionSource}
       data-design-generated-path-count={sceneModel.mechanism.generatedPath?.length ?? 0}
       data-design-generated-path-error={
@@ -156,64 +143,9 @@ export const DesignFoundryPreview = React.memo(({
       data-design-target-y={target ? target.y.toFixed(2) : "missing"}
       data-design-animated-part-count={Object.keys(sceneModel.animatedParts).length}
       data-design-animated-object-count={Object.keys(sceneModel.animatedSceneObjects).length}
-      data-design-show-trace={showTrace ? "true" : "false"}
-      data-design-trace-layer={showTrace ? "shown" : "hidden"}
       data-design-foundry-contract-source="automata-scene-runtime"
     >
-      <div
-        className="foundry-camera-hud design-foundry-camera-hud"
-        data-testid="design-foundry-camera-controls"
-        aria-label="Automata viewer controls"
-      >
-        <div className="viewer-toolbar-group" role="group" aria-label="View">
-        <span className="foundry-camera-readout" data-testid="design-foundry-camera-readout">
-          3D {cameraLabel(camera)} · {Math.round(camera.zoom * 100)}%
-        </span>
-        {(["front", "iso", "side", "top"] as const).map((preset) => (
-          <button
-            key={preset}
-            type="button"
-            className={camera.preset === preset ? "active" : ""}
-            aria-pressed={camera.preset === preset}
-            onClick={() => setCameraPreset(preset)}
-          >
-            {FOUNDRY_VIEW_PRESETS[preset].label}
-          </button>
-        ))}
-        <button type="button" onClick={() => requestFit("content")}>Fit</button>
-        <button type="button" onClick={() => requestFit("scene")}>Full scene</button>
-        </div>
-        <div className="viewer-toolbar-group" role="group" aria-label="Layers">
-        <button
-          type="button"
-          className={showGrid ? "active" : ""}
-          aria-pressed={showGrid}
-          onClick={() => setShowGrid((value) => !value)}
-        >
-          Grid
-        </button>
-        <button
-          type="button"
-          data-testid="design-toggle-user-path"
-          className={showUserPath ? "active" : ""}
-          aria-pressed={showUserPath}
-          disabled={!showTrace}
-          onClick={() => setShowUserPathPreview((value) => !value)}
-        >
-          User path
-        </button>
-        <button
-          type="button"
-          data-testid="design-toggle-mechanism-path"
-          className={showMechanismPath ? "active" : ""}
-          aria-pressed={showMechanismPath}
-          disabled={!showTrace}
-          onClick={() => setShowMechanismPathPreview((value) => !value)}
-        >
-          Mech path
-        </button>
-        </div>
-      </div>
+      <MechanismViewControls view={view} layers={LAYERS_HERE} fullScene />
       <DeferredThreeFoundryPreview
         mechanism={sceneModel.foundryPreview.mechanism}
         performancePreset={project.settings.performancePreset}
@@ -227,17 +159,13 @@ export const DesignFoundryPreview = React.memo(({
             : undefined
         }
         kit={project.settings.physicalKit}
-        camera={camera}
-        cameraFit={fitRequest}
-        onCameraFit={setCamera}
-        transientCamera={transientCamera}
+        {...view.preview}
         rigOpacity={0.94}
         color={sceneModel.foundryPreview.mechanism.color}
         pathPoints={sceneModel.foundryPreview.previewPoints}
         pathTraces={sceneModel.foundryPreview.pointTraces}
-        showGrid={showGrid}
-        showPathPreview={showMechanismPath}
-        showTrail={showMechanismPath}
+        showGrid={shown.grid}
+        showPathPreview={shown.mechanismPath}
         showForces={false}
         showVelocity={false}
         explode={0}
@@ -247,13 +175,8 @@ export const DesignFoundryPreview = React.memo(({
         frictionCoefficient={project.settings.simulationFriction}
         frictionMagnitude={physicsOverlay.frictionMagnitude}
         constraintError={physicsOverlay.constraintError}
-        cameraLabel={cameraLabel(camera)}
         isPickingAnchor={false}
-        isOrbiting={isOrbiting}
-        isZooming={isZooming}
-        isPanning={isPanning}
         onAnchorPick={() => {}}
-        {...cameraEvents}
         onProjectionSizeChange={() => {}}
         onAutomataPartSelect={dispatch ? (partId) => dispatch({ type: "select_part", partId }) : undefined}
         onAutomataSceneObjectSelect={dispatch ? (objectId) => dispatch({ type: "select_scene_object", objectId }) : undefined}

@@ -2,6 +2,7 @@ import type { AppStage, ProjectState } from '../types';
 import { STAGES } from '../components/shell/workflowStages';
 import { APP_COMMANDS, APP_MENU_GROUPS, commandById, type AppCommandId, type AppMenuId } from './appCommands';
 import { contextHelpFor, type ContextHelpId } from './contextHelp';
+import { LAYERS, LAYER_FEATURES } from './shownLayers';
 import { handoffGate } from './project';
 
 export type LocalFeatureId =
@@ -9,7 +10,7 @@ export type LocalFeatureId =
   | 'character.drawPaint' | 'character.drawObject'
   | 'path.draw' | 'path.target' | 'path.addMotion' | 'path.switchMotion' | 'path.trace' | 'path.smoothness'
   | 'foundry.fitPath' | 'foundry.templates' | 'foundry.attach' | 'foundry.use'
-  | 'foundry.mechPath' | 'foundry.push' | 'foundry.speed' | 'foundry.trail'
+  | 'foundry.mechPath' | 'foundry.push' | 'foundry.speed' | 'view.show'
   | 'design.mechanism' | 'blueprint.pdf' | 'blueprint.customParts' | 'assembly.steps'
   | 'playback.play' | 'playback.scrub' | 'options.animationSpeed';
 export type FeatureId = AppCommandId | LocalFeatureId;
@@ -23,7 +24,8 @@ export type FeatureDestination = {
   helpId?: ContextHelpId;
   commandId?: AppCommandId;
   targetId: FeatureId;
-  stage?: AppStage | 'playback';
+  /** Of several steps the open one counts, or else the first. */
+  stage?: AppStage | readonly AppStage[];
   menu?: AppMenuId;
   surface?: SupportFeatureSurface;
   unavailable?: string;
@@ -82,6 +84,8 @@ const commandDestinations: FeatureDestination[] = APP_COMMANDS
     };
   });
 
+const PLAYBACK_STEPS = ['path', 'design', 'assembly', 'foundry'] as const;
+
 type LocalDestination = Omit<FeatureDestination, 'id' | 'targetId' | 'description'> & {
   id: LocalFeatureId;
   description?: string;
@@ -102,16 +106,16 @@ const localDefinitions: LocalDestination[] = [
   { id: 'foundry.templates', label: 'Mechanism templates', description: 'Choose a mechanism to try.', stage: 'foundry', aliases: ['choose a mechanism', 'mechanism choices', 'choose a machine', 'different mechanism', 'gear or linkage', 'machine types'] },
   { id: 'foundry.attach', label: 'Attach to part', stage: 'foundry', aliases: ['connect mechanism', 'attach machine', 'attach to body', 'move attachment'] },
   { id: 'foundry.use', label: 'Use this mechanism', stage: 'foundry', aliases: ['use fitted mechanism', 'keep mechanism', 'assign mechanism', 'finish fit'] },
-  { id: 'foundry.mechPath', label: 'Mech path', description: 'Show the line that the mechanism draws.', stage: 'foundry', aliases: ['mechanism path', 'mechanism line', 'what the mechanism draws'] },
-  { id: 'foundry.push', label: 'Push', description: 'Show an arrow for the push on the moving point.', stage: 'foundry', aliases: ['force', 'forces', 'force arrow', 'how hard it pushes'] },
-  { id: 'foundry.speed', label: 'Speed', description: 'Show an arrow that points where the moving point goes.', stage: 'foundry', aliases: ['velocity', 'speed arrow', 'which way it moves', 'direction arrow'] },
-  { id: 'foundry.trail', label: 'Trail', description: 'Show a pale line where the moving point goes.', stage: 'foundry', aliases: ['trail of the motion', 'leave a trail', 'where it has been'] },
+  { id: 'view.show', label: 'Show', description: 'Choose what the canvas shows: grid, paths, joints and arrows.', stage: ['path', 'character', 'foundry', 'design', 'project', 'assembly'], unavailable: 'Load a character first.', aliases: ['show or hide', 'hide the grid', 'hide the lines', 'layers', 'what is shown', 'look from the side', 'look from the top', 'side view', 'top view', 'full scene'] },
+  { id: LAYER_FEATURES.mechanismPath, label: LAYERS.mechanismPath, description: 'Show the line that the mechanism draws.', stage: ['foundry', 'design'], aliases: ['mechanism line', 'what the mechanism draws', 'mech path', 'trail', 'leave a trail', 'trail of the motion', 'where it has been'] },
+  { id: LAYER_FEATURES.push, label: LAYERS.push, description: 'Show an arrow for the push on the moving point.', stage: 'foundry', aliases: ['push', 'force', 'forces', 'force arrow', 'how hard it pushes'] },
+  { id: LAYER_FEATURES.speed, label: LAYERS.speed, description: 'Show an arrow that points where the moving point goes.', stage: 'foundry', aliases: ['velocity', 'which way it moves', 'direction arrow'] },
   { id: 'design.mechanism', label: 'Mechanism instance', description: 'Select a mechanism to adjust.', stage: 'design', aliases: ['edit mechanism', 'choose existing mechanism', 'change machine settings'] },
   { id: 'blueprint.pdf', label: 'Download Build PDF', description: 'Print painted pieces, mechanism drawings, and build steps.', stage: 'blueprint', aliases: ['print', 'pdf', 'print my painting', 'print my prop', 'print my character', 'cut out mechanism', 'print mechanism', 'download build files', 'paper mechanism', 'blueprint pdf'] },
-  { id: 'blueprint.customParts', label: 'Character outlines PDF', helpId: 'blueprint.customParts', stage: 'blueprint', aliases: ['body template', 'cut out', 'paper body pieces', 'cut out my person', 'character pdf', 'print body parts', 'character sheet', 'clean outlines'] },
+  { id: 'blueprint.customParts', label: 'Character outlines PDF', helpId: 'blueprint.customParts', stage: 'blueprint', unavailable: 'Add a character first.', aliases: ['body template', 'cut out', 'paper body pieces', 'cut out my person', 'character pdf', 'print body parts', 'character sheet', 'clean outlines'] },
   { id: 'assembly.steps', label: 'Assembly steps', helpId: 'assembly.steps', stage: 'assembly', unavailable: 'Add a character, cuttable object, or mechanism first.', aliases: ['assemble', 'build steps', 'put it together', 'put the parts together', 'build instructions', 'how to build', 'assemble parts', 'place my prop'] },
-  { id: 'playback.play', label: 'Play / Pause', description: 'Watch the current motion.', stage: 'playback', aliases: ['play', 'pause', 'watch it move', 'stop animation', 'run motion', 'preview movement'] },
-  { id: 'playback.scrub', label: 'Playback scrubber', description: 'Move through the motion or build steps.', stage: 'playback', aliases: ['scrub', 'timeline', 'skip ahead', 'animation position'] },
+  { id: 'playback.play', label: 'Play / Pause', description: 'Watch the current motion.', stage: PLAYBACK_STEPS, aliases: ['play', 'pause', 'watch it move', 'stop animation', 'run motion', 'preview movement'] },
+  { id: 'playback.scrub', label: 'Playback scrubber', description: 'Move through the motion or build steps.', stage: PLAYBACK_STEPS, aliases: ['scrub', 'timeline', 'skip ahead', 'animation position'] },
   { id: 'options.animationSpeed', label: 'Animation speed', description: 'Change playback speed.', stage: 'options', aliases: ['speed', 'make it slower', 'slow down', 'make it faster', 'speed up', 'animation speed'] },
 ];
 
@@ -127,8 +131,8 @@ export const FEATURE_DESTINATIONS: readonly FeatureDestination[] = [
 export const featureDestinationById = (id: FeatureId) => FEATURE_DESTINATIONS.find(feature => feature.id === id);
 
 export const resolveFeatureDestination = (feature: FeatureDestination, currentStage: AppStage) => {
-  const stage = feature.stage === 'playback'
-    ? (['path', 'design', 'assembly', 'foundry'].includes(currentStage) ? currentStage : 'path')
+  const stage = typeof feature.stage === 'object'
+    ? feature.stage.includes(currentStage) ? currentStage : feature.stage[0]
     : feature.stage;
   const stageLabel = STAGES.find(item => item.id === stage)?.label ?? stage;
   const menuLabel = APP_MENU_GROUPS.find(group => group.id === feature.menu)?.label;

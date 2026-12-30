@@ -1,6 +1,7 @@
 import type { BodyPartLayer, Bounds, ProjectState, SceneObject } from '../types';
 import { artworkForOwner } from './artwork';
 import type { BuildPlanArtworkV1, BuildPlanScopeV1 } from './buildPlanTypes';
+import { cutObjects } from './objectOnMechanism';
 
 const hashText = (value: string) => {
     let hash = 0x811c9dc5;
@@ -44,9 +45,5 @@ export const buildPlanArtworkSourceDigest = (
         const part = project.parts[id];
         return part && part.visible !== false ? [[id, buildTargetArtworkRevision(part)]] : [];
     }),
-    objects: scope === 'complete' ? project.sceneObjectOrder.flatMap(id => {
-        const object = project.sceneObjects[id];
-        return object && object.visible !== false && object.fabrication === 'cuttable'
-            ? [[id, buildTargetArtworkRevision(object)]] : [];
-    }) : [],
+    objects: scope === 'complete' ? cutObjects(project).map(object => [object.id, buildTargetArtworkRevision(object)]) : [],
 }));

@@ -12,10 +12,11 @@ cannot disagree:
 - **Every drawing, list, step and file takes a mechanism's parts from one list,** `mechanismParts` (`utils/mechanismParts.ts`).
   It has every link, gear, spacer and pin with its outline, its holes, its place in the stack, its name and its color, for
   the MotionCraft kit and for any other. `components/ui/MechanismDrawing.tsx` draws the list flat,
-  `components/stages/foundry/foundryThreeParts.ts` in 3D, and `utils/partsOnBoard.ts` lays it out for paper and files. A new
-  view has no size, count or color of its own: it sets one scale for the whole picture, and joins `tests/part-sizes.test.ts`
-  in the same pull request. `tests/real-part-shapes.test.ts` holds the list against the sheet that the MotionCraft kit is cut
-  from (`fabrication/complete-kit-cut-sheet.svg`) and against real LEGO parts.
+  `components/stages/foundry/foundryThreeParts.ts` in 3D, and `utils/partsOnBoard.ts` lays it out for paper and files. The
+  printed guide shows how it comes together, step by step (`utils/guideScene.ts`). A new view has no size, count or color of
+  its own: it sets one scale for the whole picture, and joins `tests/part-sizes.test.ts` in the same pull request.
+  `tests/real-part-shapes.test.ts` holds the list against the sheet that the MotionCraft kit is cut from
+  (`fabrication/complete-kit-cut-sheet.svg`) and against real LEGO parts.
 - **How the character sits on the board is one plan as well,** `characterPinPlan` (`utils/characterPinPlan.ts`): its joints, the
   board holes and spacers that hold the parts that stay still, and which piece lies in front of which. It turns the mechanisms
   once to find holes that nothing passes, and keeps its answer for a project state.
@@ -55,10 +56,13 @@ cannot disagree:
 |---|---|
 | a guide | `CLASSROOM_LESSONS` in `utils/project.ts` and its picture in `EXAMPLE_IMAGES` in `landing/content.ts`. The home page, the lesson link and the teacher page follow |
 | a question or a question set | `utils/classroomQuestions.ts`, with its answer in `tests/question-sets.test.ts`; `CLASSROOM_ASSESSMENT_BUNDLES` in `utils/classroomContent.ts`, with its key in `utils/questionSets.ts`. [The question card](docs/student-support.md#the-question-card) lists the sets |
+| a place that holds a part | `mechanismSpots` and `placeOfHole` in `utils/mechanismPlaces.ts` say which holes a mechanism has, and the id of a hole (`E3`, `H2:1:0`) is the `portId` of the output there. Traces and `placeParts` say where it is. `utils/severalParts.ts` decides which holes a further part can take, and `utils/partChoices.ts`, which loads with Design, picks one |
 | a kit | `utils/kitCatalog.ts`; `docs/kit-pilot.md` says when it counts as tested |
 | a ready lesson | `READY_LESSONS` in `landing/lessons/lessons.ts`, and its pages beside it. The home page, the teacher page, the lesson's page and its short address follow (`docs/lessons.md`) |
 | a command, menu entry or shortcut | `utils/appCommands.ts` and `utils/appCommandHandlers.ts`. `utils/featureDestinations.ts` makes it findable |
 | help | `utils/contextHelp.ts` |
+| something that the canvas can show or hide | `utils/shownLayers.ts`, and the `layers` of the steps that draw it. The list under the canvas, the search and the question cards take its name from there |
+| a control for a canvas | `components/shell/CanvasBar.tsx`, the one bar under every canvas. What a step should find again when somebody comes back to it goes through `hooks/useKept.ts`, which nothing saves |
 | a field in the project | `types.ts`, and a default for old files in `migrateProjectSnapshot`, which drops every field it does not read. A setting that changes the design also goes into `AUTHORED_SETTINGS` in `runtime/versions/versionPolicy.ts`. Where an app from before would build something else without the field, such projects get a version of their own (`utils/projectFormat.ts`, `portableSchemaVersion`), which it refuses |
 | a change that Undo takes back | an action in `applyProjectAction` in `utils/project.ts` |
 | a way to bring in a picture | through `runtime/import/importedPicture.ts`, which removes place, date and camera |
@@ -94,7 +98,7 @@ a type that is not there still opens in old projects.
 Hard to change today, so take a piece out whenever you work there:
 
 - the branches on the mechanism type;
-- `components/stages/foundry/ThreeFoundryPreview.tsx` (2,130 lines), `utils/project.ts` (2,330),
-  `components/ThreePuppetPreview.tsx` (2,190), `components/stages/foundry/MechanismFoundry.tsx` (1,390) and
+- `components/stages/foundry/ThreeFoundryPreview.tsx` (2,110 lines), `utils/project.ts` (2,330),
+  `components/ThreePuppetPreview.tsx` (2,140), `components/stages/foundry/MechanismFoundry.tsx` (1,170) and
   `tests/project-contract.test.ts`;
 - `tests/browser/workflow.spec.ts`, where one test walks through many steps.

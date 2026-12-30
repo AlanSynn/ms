@@ -25,7 +25,7 @@ const playUntilSlowNotice = async (page: Page) => {
   // 12x still kept a 40 fps Foundry on an M1 Pro; 60x gives about 150 ms frames,
   // slow at every rung but well under the one-second suspended-tab cutoff.
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 60 });
-  await page.getByTestId('foundry-toolbar').getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByTestId('player').getByRole('button', { name: 'Play', exact: true }).click();
   await expect(notice, 'slow playback at the lowest High resolution raises the suggestion').toBeVisible({ timeout: 180_000 });
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   await expect(canvas, 'High had already lowered itself to its floor').toHaveAttribute('data-three-requested-dpr-cap', '0.50');

@@ -188,7 +188,7 @@ const runtime = async (session: Session) => {
   const before = await page.evaluate(() => (window as typeof window & { __siteWasm: number }).__siteWasm);
   assert.equal(before, 0, 'Rapier must stay lazy until Push is requested');
   const loaded = page.waitForResponse(response => /\/assets\/rapier-[^/]+\.js(?:\?|$)/.test(response.url()), { timeout: 120_000 });
-  const push = page.getByTestId('foundry-toggle-forces');
+  const push = page.getByTestId('show-push');
   await push.click();
   await expect(push).toHaveAttribute('aria-pressed', 'true');
   await expect(preview).toHaveAttribute('data-layer-forces', 'shown');

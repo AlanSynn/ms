@@ -1,6 +1,7 @@
 import type {
     AssemblyStepStackItem,
     Bounds,
+    EndGearsStand,
     FabricationRecipe,
     MechanismConfig,
     PhysicalKitSettings,
@@ -25,11 +26,10 @@ export type BuildPlanStepPhaseV1 =
     | 'test-character'
     | 'prepare-parts'
     | 'assemble-module'
-    | 'mount-to-board'
     | 'connect-character'
     | 'test-motion'
     | 'export';
-export type BuildPlanMotionV1 = 'none' | 'explode_z' | 'mount_travel_xy' | 'connect_travel_xy' | 'scrub_time';
+export type BuildPlanMotionV1 = 'none' | 'explode_z' | 'connect_travel_xy' | 'scrub_time';
 
 export type BuildPlanPartV1 = {
     ref: string;
@@ -63,6 +63,7 @@ export type BuildPlanStepV1 = {
     coords: string[];
     coordRoles: string[];
     joint?: string;
+    ends?: EndGearsStand;
     zMm: number;
     instruction: string;
     check?: string;
@@ -82,6 +83,8 @@ export type BuildPlanCharacterPartV1 = {
     /** Authoritative owner-local Y-up to scene transform, shared with print placement. */
     localToScene: Transform;
     artwork: BuildPlanArtworkV1;
+    /** How far in front it is (`pieceLevels`). What a mechanism moves lies behind what stays still. */
+    level: number;
 };
 
 export type BuildPlanArtworkV1 = {
@@ -91,8 +94,10 @@ export type BuildPlanArtworkV1 = {
     frame: Bounds;
 };
 
-export type BuildPlanObjectPartV1 = Omit<BuildPlanCharacterPartV1, 'sourcePartId'> & {
+export type BuildPlanObjectPartV1 = Omit<BuildPlanCharacterPartV1, 'sourcePartId' | 'level'> & {
     sourceSceneObjectId: string;
+    /** Where a mechanism holds it, in the scene. */
+    holes: Point[];
 };
 
 export type BuildPlanObjectsV1 = {
@@ -178,6 +183,8 @@ export type BuildPlanMechanismV1 = {
     mechanism?: MechanismConfig;
     recipe: FabricationRecipe;
     geometry: BuildPlanMechanismGeometryV1;
+    /** The pieces of the character and the objects that it moves, by their ids in the project, where it holds them in that drawing. */
+    moves: Array<{ id: string; localToScene: Transform }>;
     partRefs: string[];
     stepIds: string[];
 };

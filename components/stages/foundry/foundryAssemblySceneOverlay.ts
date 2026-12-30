@@ -49,9 +49,9 @@ const SCENE_TO_FOUNDRY_SCALE = Math.min(
   FOUNDRY_PREVIEW_HEIGHT / SCENE_VIEW.height,
 );
 
-/** The parts that the step is about stand out; while the whole mechanism is mounted or tried out, none of them does. */
+/** The parts that the step is about stand out; while the whole mechanism is tried out, none of them does. */
 export const assemblyPartColor = (frame: AssemblySceneFrame | undefined, part: MechanismPart) =>
-  frame?.kind === "mechanism" && frame.motion !== "mount_travel_xy" && frame.motion !== "scrub_time" &&
+  frame?.kind === "mechanism" && frame.motion !== "scrub_time" &&
   frame.visibleParts.some(({ active, partId }) => active && partId === part.id)
     ? ACTIVE_COLOR
     : PART_COLORS[part.kind];
@@ -435,10 +435,7 @@ export const renderFoundryAssemblySceneOverlay = ({
         boardMaterial,
       ),
     );
-  } else if (
-    frame.motion === "mount_travel_xy" ||
-    frame.motion === "connect_travel_xy"
-  ) {
+  } else if (frame.motion === "connect_travel_xy") {
     travelTargets.forEach((point) =>
       addTravelLine(
         runtime,

@@ -1,14 +1,14 @@
 import { part } from "../../ui/part";
-import { Pause, Play, RotateCcw } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { CanvasViewport, ProjectState } from '../../../types';
+import type { ProjectState } from '../../../types';
 import type { PlaybackClock } from '../../../runtime/playback/externalPlaybackClock';
 import { createPlaybackClock } from '../../../runtime/playback/externalPlaybackClock';
 import type { ProjectVersionsView } from '../../../runtime/versions/versionTypes';
 import { animationDeltaRadians } from '../../../utils/kinematics';
-import { sharedMotionPlaybackDurationMs, motionAngleAtTimelineMs } from '../../../utils/motion';
-import { DEFAULT_CANVAS_VIEWPORT } from '../../../utils/viewport';
-import { FOUNDRY_VIEW_PRESETS, type FoundryCamera } from '../../../utils/foundryCamera';
+import { sharedMotionPlaybackDurationMs } from '../../../utils/motion';
+import { CanvasWithBar } from '../../shell/CanvasBar';
+import { Player } from '../../shell/Player';
 import { withSessionPerformance } from '../../../utils/sessionSettings';
 
 const ProjectWorkingPreview = part(async () => (await import('./ProjectWorkingPreview')).ProjectWorkingPreview,
@@ -22,14 +22,6 @@ export type EarlierVersionPreviewProps = {
   /** A class share link reuses this read-only view with its own words. */
   labels?: { heading: string; action: string; actionTitle: string; actionIcon: ReactNode; back: string };
 };
-
-const initialPreviewCamera = (): FoundryCamera => ({
-  ...FOUNDRY_VIEW_PRESETS.iso,
-  yaw: -24,
-  pitch: 18,
-  preset: 'iso',
-  pan: { x: 0, y: 0 },
-});
 
 const previewAdvance = (
   elapsedMs: number,
@@ -52,9 +44,6 @@ export const EarlierVersionPreview = ({ preview, onRestore, onBack, labels }: Ea
   const playbackClock = useMemo<PlaybackClock>(() => createPlaybackClock(), []);
   const [angle, setAngle] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [timelineMs, setTimelineMs] = useState(0);
-  const [viewport, setViewport] = useState<CanvasViewport>(DEFAULT_CANVAS_VIEWPORT);
-  const [camera, setCamera] = useState<FoundryCamera>(initialPreviewCamera);
   const durationMs = useMemo(() => sharedMotionPlaybackDurationMs(project), [project]);
 
   useEffect(() => {
@@ -63,28 +52,11 @@ export const EarlierVersionPreview = ({ preview, onRestore, onBack, labels }: Ea
 
   useEffect(() => () => playbackClock.stop(), [playbackClock]);
 
-  // ThreePuppetPreview already samples the external clock at its render cadence.
-  // Refresh only the small UI readout periodically instead of scheduling React
-  // state work for every playback frame.
-  useEffect(() => {
-    const readTimeline = () => setTimelineMs(Math.max(0, Math.min(durationMs, playbackClock.getTimelineMs())));
-    if (!isPlaying) {
-      readTimeline();
-      return;
-    }
-    readTimeline();
-    const interval = window.setInterval(readTimeline, 180);
-    return () => window.clearInterval(interval);
-  }, [durationMs, isPlaying, playbackClock]);
-
   useEffect(() => {
     playbackClock.stop();
     playbackClock.setPhase(0);
     setAngle(0);
-    setTimelineMs(0);
     setIsPlaying(false);
-    setViewport(DEFAULT_CANVAS_VIEWPORT);
-    setCamera(initialPreviewCamera());
   }, [playbackClock, preview.entry.id]);
 
   useEffect(() => {
@@ -98,15 +70,6 @@ export const EarlierVersionPreview = ({ preview, onRestore, onBack, labels }: Ea
     });
     return () => playbackClock.stop();
   }, [durationMs, isPlaying, playbackClock, project]);
-
-  const scrub = (nextTimelineMs: number) => {
-    const value = Math.max(0, Math.min(durationMs, nextTimelineMs));
-    playbackClock.stop();
-    setIsPlaying(false);
-    playbackClock.setPhase(motionAngleAtTimelineMs(value, durationMs));
-    setAngle(playbackClock.getPhase());
-    setTimelineMs(value);
-  };
 
   const restore = () => {
     playbackClock.stop();
@@ -161,18 +124,17 @@ export const EarlierVersionPreview = ({ preview, onRestore, onBack, labels }: Ea
     }}
     style={{ height: '100%', display: 'flex', flexDirection: 'column' }}
   >
-    <div style={{ minHeight: 0, flex: '1 1 0', position: 'relative', zIndex: 0 }}>
-    <ProjectWorkingPreview
-      project={project}
-      angle={angle}
-      isPlaying={isPlaying}
-      playbackClock={playbackClock}
-      viewport={viewport}
-      setViewport={setViewport}
-      camera={camera}
-      onCameraChange={setCamera}
-    />
-    </div>
+    <CanvasWithBar player={<Player isPlaying={isPlaying} setIsPlaying={setIsPlaying} angle={angle} setAngle={setAngle} playbackClock={playbackClock} />}>
+      <div style={{ minHeight: 0, flex: '1 1 0', position: 'relative', zIndex: 0 }}>
+        <ProjectWorkingPreview
+          project={project}
+          angle={angle}
+          isPlaying={isPlaying}
+          playbackClock={playbackClock}
+          viewKey={`earlier:${preview.entry.id}`}
+        />
+      </div>
+    </CanvasWithBar>
     <div
       className="rounded-2xl border p-3 shadow-xl"
       data-testid="earlier-version-controls"
@@ -193,31 +155,6 @@ export const EarlierVersionPreview = ({ preview, onRestore, onBack, labels }: Ea
           <span className="block text-xs text-slate-500" title={timestamp}>{previewName}</span>
         </div>
         <span className="status-chip">Read-only</span>
-      </div>
-      <div className="mt-2 flex items-center gap-2" data-testid="earlier-version-playback">
-        <button
-          type="button"
-          className="btn-secondary"
-          aria-label={isPlaying ? 'Pause earlier version' : 'Play earlier version'}
-          aria-pressed={isPlaying}
-          onClick={() => setIsPlaying(value => !value)}
-          data-testid="earlier-version-play"
-        >
-          {isPlaying ? <Pause size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
-          {isPlaying ? 'Pause' : 'Play'}
-        </button>
-        <input
-          type="range"
-          min={0}
-          max={durationMs}
-          step={1}
-          value={timelineMs}
-          onChange={event => scrub(Number(event.target.value))}
-          aria-label="Earlier version timeline"
-          data-testid="earlier-version-scrubber"
-          style={{ minWidth: '7rem', flex: 1 }}
-        />
-        <output className="text-xs text-slate-500" aria-live="off">{(timelineMs / 1000).toFixed(1)}s</output>
       </div>
       <div className="mt-2 flex flex-wrap justify-end gap-2">
         <button type="button" className="btn-secondary" onClick={backToCurrent} data-testid="earlier-version-back">

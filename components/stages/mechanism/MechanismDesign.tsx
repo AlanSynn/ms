@@ -7,12 +7,12 @@ import type {
   ProjectMotionPath,
   ProjectState,
 } from "../../../types";
+import type { FeatureId } from "../../../utils/featureDestinations";
 import { DesignFoundryPreview } from "./DesignFoundryPreview";
 import { DesignInspectorPanel } from "./DesignInspectorPanel";
 import { DesignWorkflowPanel } from "./DesignWorkflowPanel";
 import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
 import type { MechanismUpdateCallbacks } from "../../../hooks/useAppMechanismActions";
-import type { FoundryCamera } from "../../../utils/foundryCamera";
 
 export const MechanismDesign = ({
   project,
@@ -21,19 +21,16 @@ export const MechanismDesign = ({
   selectedMechanism,
   updateMechanism,
   dispatch,
-  showTrace,
-  setShowTrace,
   isPlaying,
   angle,
   playbackClock,
-  camera,
-  onCameraChange,
   onFit,
   onCancelFit,
   onApplyRecommendation,
   fitBusy,
   exportSvg,
   exportDxf,
+  onShowTool,
   onBlueprint,
   goStage,
 }: {
@@ -47,19 +44,16 @@ export const MechanismDesign = ({
     callbacks?: MechanismUpdateCallbacks,
   ) => void;
   dispatch: (action: ProjectAction) => void;
-  showTrace: boolean;
-  setShowTrace: (v: boolean) => void;
   isPlaying: boolean;
   angle: number;
   playbackClock: PlaybackClock;
-  camera?: FoundryCamera;
-  onCameraChange?: (camera: FoundryCamera) => void;
   onFit: () => void;
   onCancelFit: () => void;
   onApplyRecommendation: (mechanism: MechanismConfig) => void;
   fitBusy: boolean;
   exportSvg: () => void;
   exportDxf: () => void;
+  onShowTool: (tool: FeatureId) => void;
   onBlueprint: () => void;
   goStage: (stage: AppStage) => void;
 }) => (
@@ -73,8 +67,6 @@ export const MechanismDesign = ({
           selectedPart={selectedPart}
           selectedPath={selectedPath}
           selectedMechanism={selectedMechanism}
-          showTrace={showTrace}
-          setShowTrace={setShowTrace}
           onApplyRecommendation={onApplyRecommendation}
           onBlueprint={onBlueprint}
           goStage={goStage}
@@ -87,10 +79,7 @@ export const MechanismDesign = ({
           mechanism={selectedMechanism}
           angle={angle}
           playbackClock={playbackClock}
-          camera={camera}
-          onCameraChange={onCameraChange}
           isPlaying={isPlaying}
-          showTrace={showTrace}
           dispatch={dispatch}
         />,
       ),
@@ -105,6 +94,7 @@ export const MechanismDesign = ({
           onCancelFit={onCancelFit}
           exportSvg={exportSvg}
           exportDxf={exportDxf}
+          onShowTool={onShowTool}
           onBlueprint={onBlueprint}
         />,
       ),

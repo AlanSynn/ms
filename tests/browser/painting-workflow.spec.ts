@@ -79,8 +79,8 @@ test('retained paint erases chronologically, returns through a file, and reaches
   await expect(page.getByTestId('foundry-preview')).toHaveAttribute('data-three-topology-ready', 'true');
   await installedArtwork(page, 'head', painted.project.parts.head.artwork!.revision);
   await installedArtwork(page, 'right_arm_lower', painted.project.parts.right_arm_lower.artwork!.revision);
-  await page.getByTestId('design-foundry-camera-controls').getByRole('button', { name: 'Front', exact: true }).click();
-  await page.getByRole('slider', { name: 'Workspace scrubber' }).fill('30');
+  await page.getByTestId('view-2d').click();
+  await page.getByRole('slider', { name: 'Motion', exact: true }).fill('30');
   await page.screenshot({ path: testInfo.outputPath('painted-project.png') });
   await page.getByTestId('workflow-stage-assembly').click();
   await page.getByTestId('assembly-mode-switch').getByRole('button', { name: 'Character', exact: true }).click();

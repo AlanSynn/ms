@@ -40,8 +40,8 @@ const run = (command: string, args: string[]) => {
 };
 // Captures run at device pixel ratio 2 and are scaled to the declared size.
 const encode = (png: string, image: LandingImage, look: string[] = []) => run('magick', [
-  png, '-filter', 'Lanczos', '-resize', `${image.width}x${image.height}!`, ...look, '-strip',
-  '-quality', '88', '-define', 'webp:method=6', join(root, 'landing', 'images', image.file),
+  png, '-filter', 'Lanczos', '-resize', `${image.width}x${image.height}!`, '-strip', '-quality', '88',
+  ...look, '-define', 'webp:method=6', join(root, 'landing', 'images', image.file),
 ]);
 
 const browser = await chromium.launch();
@@ -115,7 +115,7 @@ try {
     const editor = page.getByTestId('foundry-parametric-editor');
     return {
       page, editor,
-      press: async (...names: string[]) => { for (const name of names) await page.getByTestId(`foundry-${name}`).click(); },
+      press: async (...names: string[]) => { for (const name of names) await page.getByTestId(name).click(); },
       handle: (joint: string) => page.getByTestId(`foundry-param-handle-${joint}`),
       dot: page.getByTestId('foundry-playhead'), sizes: editor.locator('label').first(), slider: page.getByLabel('Workspace scrubber'),
     };
@@ -142,9 +142,7 @@ try {
   const idler = await foundry('idler');
   await idler.page.getByTestId('stage-left-pane').getByText('Gear linkage').click();
   await idler.page.waitForTimeout(1500);
-  await idler.press('view-2d');
-  await idler.page.getByText('Show', { exact: true }).click();
-  await idler.press('toggle-user-path', 'toggle-paths', 'view-fit');
+  await idler.press('view-2d', 'view-show', 'show-yourPath', 'view-fit');
   await idler.page.keyboard.press('Escape');
   await idler.page.waitForTimeout(1500);
   const less = await middle(idler.editor.getByRole('button', { name: 'Remove idler gear' }));
@@ -155,7 +153,7 @@ try {
   ]);
 
   // Each example card shows its guide's Blueprint build drawing: the board and
-  // everything on it.
+  // everything on it. Its flat colors stay clean in a smaller file.
   for (const example of landingExamples()) {
     const page = await openGuide({ guide: example.id }, DRAWING_VIEWPORT);
     await openStage(page, 'blueprint');
@@ -165,7 +163,7 @@ try {
     await shoot(page, example.image, {
       x: Math.round(board.x - margin), y: Math.round(board.y - margin),
       width: Math.round(board.width + margin * 2), height: Math.round(board.height + margin * 2),
-    });
+    }, ['-quality', '75']);
   }
 } finally {
   await browser.close();

@@ -42,7 +42,6 @@ import {
   HIGH_RESOLUTION_NATIVE_PROMOTION_MINIMUM_MS,
   HIGH_RESOLUTION_NATIVE_PROMOTION_SUBMISSIONS,
   HIGH_RESOLUTION_NATIVE_PROMOTION_UPSHIFTS,
-  playbackControlTestIdForSurface,
   sharedRendererContextPredatesStageClick,
   initialHighResolutionWarmPlateauState,
   partitionScenarioLongTasks,
@@ -158,16 +157,6 @@ assert.equal(mayStartAdjacentStagePreload("safe-fallback", false), false);
 assert.equal(mayStartAdjacentStagePreload("safe-fallback", true), true);
 assert.equal(mayStartAdjacentStagePreload("ready", false), true);
 assert.equal(HIGH_RESOLUTION_NATIVE_PROMOTION_UPSHIFTS, 3);
-assert.equal(
-  playbackControlTestIdForSurface("path"),
-  "workspace-player-dock",
-  "Path playback remains owned by the shared workspace clock",
-);
-assert.equal(
-  playbackControlTestIdForSurface("foundry"),
-  "foundry-toolbar",
-  "Foundry playback drives the local Foundry simulation clock",
-);
 assert.equal(
   sharedRendererContextPredatesStageClick(10, 10),
   true,
@@ -2394,16 +2383,10 @@ assert(
 );
 assert(
   highPlaybackHelperSource.includes("surface: HighResolutionSurface") &&
-    highPlaybackHelperSource.includes(
-      "playbackControlTestIdForSurface(surface)",
-    ) &&
     /measureSettledPlayback\(\s*page,\s*"path"/.test(highResolutionSpec) &&
     /measureSettledPlayback\(\s*page,\s*"foundry"/.test(highResolutionSpec) &&
-    highResolutionSpec.includes(
-      'playbackControlTestIdForSurface("foundry")',
-    ) &&
     highResolutionSpec.includes("syntheticPressure"),
-  "High audit routes Path to the workspace clock and all Foundry settled/pressure playback to the Foundry clock",
+  "High audit measures settled playback in Path and in Foundry",
 );
 assert(
   highResolutionSpec.includes("entry.startTime < foundryEndedAtMs") &&
@@ -2437,15 +2420,6 @@ assert(interactionAudit.includes('"D-move"') && interactionAudit.includes('"M-mo
 const foundryInteractionSource = interactionSpec.slice(
   interactionSpec.indexOf("const auditFoundryGestures"),
   interactionSpec.indexOf("const auditDesignControls"),
-);
-const foundryBaselineHelperSource = interactionAudit.slice(
-  interactionAudit.indexOf("export const waitForFoundryInteractionBaseline"),
-  interactionAudit.indexOf("const liveResources"),
-);
-assert(
-  foundryBaselineHelperSource.includes('getByTestId("foundry-toolbar")') &&
-    !foundryBaselineHelperSource.includes("workspace-player-dock"),
-  "Foundry cold-baseline playback advances the local Foundry simulation rather than the workspace clock",
 );
 assert(
   foundryInteractionSource.indexOf("await waitForFoundryInteractionBaseline(page)") <

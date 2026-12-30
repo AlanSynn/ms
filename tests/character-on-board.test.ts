@@ -31,7 +31,8 @@ const onSmallBoard = (project: ProjectState): ProjectState => {
     return { ...small, mechanisms: small.mechanisms.map(mechanism => fitMechanismToTargetPath(small, mechanism, mechanism.targetPathId)) };
 };
 const PROJECTS: [string, ProjectState][] = [
-    ...CLASSROOM_LESSONS.filter(({ mechanismType }) => isMechanismTypeEnabled(mechanismType)).map(({ id }): [string, ProjectState] => [id, createLessonProject(id)]),
+    ...CLASSROOM_LESSONS.filter(({ mechanismType }) => isMechanismTypeEnabled(mechanismType)).map(({ id }): [string, ProjectState] => [id, createLessonProject(id)])
+        .filter(([, project]) => project.skeleton),
     ['gear linkage', gearLinkage()]
 ];
 
@@ -52,7 +53,7 @@ const outside = ({ x, y }: Point, outline: readonly Point[]) => {
 /** The outlines of everything that moves, at every third degree until all of it has been everywhere. */
 const movingOutlines = (project: ProjectState) => {
     const { mechanisms, parts, skeleton, settings } = project;
-    const steps = 120 * Math.max(1, ...mechanisms.map(crankTurnsForOutput));
+    const steps = 120 * Math.max(1, ...mechanisms.map(mechanism => crankTurnsForOutput(mechanism)));
     return Array.from({ length: Math.round(steps) }, (_, step) => step * Math.PI / 60).flatMap(angle => [
         ...mechanisms.flatMap(mechanism => partsOnBoard(mechanism, settings.physicalKit, angle))
             .filter(({ kind }) => kind !== 'pin' && kind !== 'spacer').map(({ outlineMm }) => outlineMm),
@@ -155,7 +156,7 @@ saysInOrder(lesson, [
 ]);
 const unpowered = { ...lesson, mechanisms: [] };
 assert.deepEqual(stepsOf(unpowered).map(({ instruction }) => instruction),
-    ['Lay out character parts.', 'Join the parts with 13 fasteners.', `Pin Torso to the board at ${holesOf(unpowered)}.`, 'Scrub once.']);
+    ['Lay out character parts.', 'Join the parts with 13 fasteners.', `Pin Torso to the board at ${holesOf(unpowered)}.`, 'Move each joint by hand. It should turn freely.']);
 const walking = createLessonProject('walking-leg');
 const armAndLeg = { ...lesson, paths: { ...lesson.paths, ...walking.paths }, mechanisms: [...lesson.mechanisms, ...walking.mechanisms] };
 saysInOrder(armAndLeg, [

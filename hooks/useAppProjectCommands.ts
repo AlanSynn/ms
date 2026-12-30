@@ -11,7 +11,6 @@ import {
 } from "react";
 import type {
   AppStage,
-  CanvasViewport,
   MechanismConfig,
   ProjectAction,
   ProjectState,
@@ -35,7 +34,9 @@ import {
   readWorkspaceLayoutSnapshot,
   writeWorkspaceLayoutSnapshot,
 } from "../utils/projectPersistence";
-import { clampCanvasZoom, DEFAULT_CANVAS_VIEWPORT } from "../utils/viewport";
+import { canvasView } from "../components/shell/CanvasBar";
+import { PUPPET_VIEWS, viewKeyFor, type PuppetView } from "../utils/viewer3d";
+import { keep, keptValue } from "./useKept";
 import { createProjectDownloadWorkerClient } from "../runtime/persistence/projectDownloadWorkerClient";
 import { createAutosaveRecoveryWorkerClient } from "../runtime/persistence/autosaveRecoveryWorkerClient";
 import { projectHasStudentWork, type ProjectDecisionBoundary } from "../runtime/persistence/projectDecisionBoundary";
@@ -53,6 +54,10 @@ const APP_STAGE_IDS: AppStage[] = [
   "options",
 ];
 
+/** The steps of which a saved layout holds the view. */
+const DRAWING_STEPS: AppStage[] = ["character", "path"];
+const NO_VIEW = "This step has no view to change";
+
 const isAppStage = (value: unknown): value is AppStage =>
   typeof value === "string" && APP_STAGE_IDS.includes(value as AppStage);
 
@@ -66,7 +71,6 @@ type UseAppProjectCommandsOptions = {
   project: ProjectState;
   projectDecision: ProjectDecisionBoundary;
   stage: AppStage;
-  canvasViewport: CanvasViewport;
   setProject: SetProject;
   dispatch: (action: ProjectAction) => void;
   undoProjectHistory: () => boolean;
@@ -75,7 +79,6 @@ type UseAppProjectCommandsOptions = {
   setFoundry: Dispatch<SetStateAction<MechanismConfig>>;
   setAngle: Dispatch<SetStateAction<number>>;
   setIsPlaying: Dispatch<SetStateAction<boolean>>;
-  setCanvasViewport: Dispatch<SetStateAction<CanvasViewport>>;
   setPendingCharacter: (pending: PendingCharacterReview | null) => void;
   setShowGettingStarted: Dispatch<SetStateAction<boolean>>;
   setShowAbout: Dispatch<SetStateAction<boolean>>;
@@ -104,7 +107,6 @@ export const useAppProjectCommands = ({
   project,
   projectDecision,
   stage,
-  canvasViewport,
   setProject,
   dispatch,
   undoProjectHistory,
@@ -113,7 +115,6 @@ export const useAppProjectCommands = ({
   setFoundry,
   setAngle,
   setIsPlaying,
-  setCanvasViewport,
   setPendingCharacter,
   setShowGettingStarted,
   setShowAbout,
@@ -220,7 +221,6 @@ export const useAppProjectCommands = ({
     setFoundry(foundryPreviewFromProject(lessonProject));
     setAngle(0);
     setIsPlaying(false);
-    setCanvasViewport(DEFAULT_CANVAS_VIEWPORT);
     setShowGettingStarted(false);
     setStage(startStage);
     return true;
@@ -242,7 +242,6 @@ export const useAppProjectCommands = ({
     startTransition(() => {
       setPendingCharacter(null);
       setProject((current) => projectDecision.isCurrent(token) ? next : current, { resetHistory: true });
-      setCanvasViewport(DEFAULT_CANVAS_VIEWPORT);
       setShowGettingStarted(false);
       setStage("character");
     });
@@ -351,7 +350,7 @@ export const useAppProjectCommands = ({
   const saveWorkspaceLayout = () => {
     writeWorkspaceLayoutSnapshot({
       stage,
-      viewport: canvasViewport,
+      viewport: DRAWING_STEPS.includes(stage) ? keptValue<PuppetView>(viewKeyFor(stage, project.metadata.id))?.viewport : undefined,
       toolbarVisible: project.settings.toolbarVisible,
       partPanelVisible: project.settings.partPanelVisible,
     });
@@ -369,7 +368,10 @@ export const useAppProjectCommands = ({
         setCommandStatus("No workspace layout saved");
         return;
       }
-      if (layout.viewport) setCanvasViewport(layout.viewport);
+      const layoutStage = layout.stage ?? stage;
+      if (layout.viewport && DRAWING_STEPS.includes(layoutStage)) {
+        keep<PuppetView>(viewKeyFor(layoutStage, project.metadata.id), { ...PUPPET_VIEWS["2d"], viewport: layout.viewport });
+      }
       if (layout.visibility) {
         dispatch({
           type: "update_settings",
@@ -390,7 +392,7 @@ export const useAppProjectCommands = ({
   };
 
   const resetWorkspaceLayout = () => {
-    setCanvasViewport(DEFAULT_CANVAS_VIEWPORT);
+    canvasView.current?.fit();
     dispatch({
       type: "update_settings",
       settings: { toolbarVisible: true, partPanelVisible: true },
@@ -399,17 +401,13 @@ export const useAppProjectCommands = ({
   };
 
   const zoomCanvas = (factor: number) => {
-    const nextZoom = clampCanvasZoom(canvasViewport.zoom * factor);
-    setCanvasViewport((prev) => ({
-      ...prev,
-      zoom: clampCanvasZoom(prev.zoom * factor),
-    }));
-    setCommandStatus(`Canvas zoom ${Math.round(nextZoom * 100)}%`);
+    canvasView.current?.zoomBy(factor);
+    setCommandStatus(canvasView.current ? (factor > 1 ? "Zoomed in" : "Zoomed out") : NO_VIEW);
   };
 
   const fitCanvas = () => {
-    setCanvasViewport(DEFAULT_CANVAS_VIEWPORT);
-    setCommandStatus("Canvas fitted to sheet");
+    canvasView.current?.fit();
+    setCommandStatus(canvasView.current ? "All in view" : NO_VIEW);
   };
 
   const undoProject = () => {

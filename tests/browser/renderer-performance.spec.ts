@@ -40,7 +40,7 @@ test('retained Three scenes batch the grid and submit one render per camera move
   const characterState = page.getByTestId('character-three-puppet-state');
   // Character opens in the locked 2D view (UI.md); orbit needs the explicit 3D switch.
   await expect(characterState).toHaveAttribute('data-camera-preset', 'front');
-  await page.getByTestId('character-three-puppet-view-3d').click();
+  await page.getByTestId('view-3d').click();
   await expect(characterState).toHaveAttribute('data-camera-preset', 'iso');
   await expect(characterState).toHaveAttribute('data-three-topology-ready', 'true');
   await expect(characterState).toHaveAttribute('data-three-grid-draw-object-count', '1');
@@ -166,7 +166,7 @@ test('retained Three scenes batch the grid and submit one render per camera move
 
   const topologyBeforePlayback = await numericAttribute(rig, 'data-three-dynamic-build-count');
   const submissionsBeforePlayback = await numericAttribute(rig, 'data-three-render-submissions');
-  const toolbar = page.getByTestId('foundry-toolbar');
+  const toolbar = page.getByTestId('player');
   await toolbar.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(toolbar.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
   await expect.poll(

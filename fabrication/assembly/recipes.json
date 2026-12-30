@@ -1,25 +1,6 @@
 {
   "board": {
     "column_labels": [
-      "1",
-      "2",
-      "3",
-      "4",
-      "5",
-      "6",
-      "7",
-      "8",
-      "9",
-      "10",
-      "11",
-      "12",
-      "13",
-      "14",
-      "15"
-    ],
-    "columns": 15,
-    "origin": "top-left",
-    "row_labels": [
       "A",
       "B",
       "C",
@@ -35,6 +16,25 @@
       "M",
       "N",
       "O"
+    ],
+    "columns": 15,
+    "origin": "top-left",
+    "row_labels": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8",
+      "9",
+      "10",
+      "11",
+      "12",
+      "13",
+      "14",
+      "15"
     ],
     "rows": 15
   },
@@ -60,11 +60,11 @@
           "board_distance_mm": 60.0,
           "compatible": true,
           "error_mm": 0.0,
-          "first_coord": "H6",
+          "first_coord": "F8",
           "first_coord_role": "board_axle",
           "first_part": "gears:g24",
           "required_center_distance_mm": 60.0,
-          "second_coord": "H9",
+          "second_coord": "I8",
           "second_coord_role": "board_axle",
           "second_part": "gears:g24",
           "tolerance_mm": 3.6
@@ -102,14 +102,14 @@
             "board"
           ],
           "coords": [
-            "H6"
+            "F8"
           ],
-          "instruction": "Place a paper fastener at H6.",
+          "instruction": "Place a paper fastener at F8.",
           "n": 1,
           "parts": [],
           "stack": [
             {
-              "label": "Board hole H6",
+              "label": "Board hole F8",
               "order": 1,
               "role": "board"
             },
@@ -124,12 +124,12 @@
               "role": "fastener-tabs"
             }
           ],
-          "title": "Start at H6",
+          "title": "Start at F8",
           "visual_state": {
             "active_parts": [],
             "ghost_parts": [],
             "highlight_coords": [
-              "H6"
+              "F8"
             ]
           }
         },
@@ -148,9 +148,9 @@
             "board"
           ],
           "coords": [
-            "H6"
+            "F8"
           ],
-          "instruction": "Add one S10 spacer, then place drive G3 on H6.",
+          "instruction": "Add one S10 spacer, then place drive G3 on F8.",
           "n": 2,
           "parts": [
             {
@@ -170,7 +170,7 @@
           ],
           "stack": [
             {
-              "label": "Board hole H6",
+              "label": "Board hole F8",
               "order": 1,
               "role": "board"
             },
@@ -207,7 +207,7 @@
               "gears:g24"
             ],
             "highlight_coords": [
-              "H6"
+              "F8"
             ]
           }
         },
@@ -226,9 +226,9 @@
             "board"
           ],
           "coords": [
-            "H9"
+            "I8"
           ],
-          "instruction": "Place output G3 at H9 so it touches drive G3 lightly.",
+          "instruction": "Place output G3 at I8 so it touches drive G3 lightly.",
           "n": 3,
           "parts": [
             {
@@ -248,7 +248,7 @@
           ],
           "stack": [
             {
-              "label": "Board hole H9",
+              "label": "Board hole I8",
               "order": 1,
               "role": "board"
             },
@@ -285,7 +285,7 @@
               "gears:g24"
             ],
             "highlight_coords": [
-              "H9"
+              "I8"
             ]
           }
         },
@@ -305,8 +305,8 @@
             "board"
           ],
           "coords": [
-            "H6",
-            "H9"
+            "F8",
+            "I8"
           ],
           "instruction": "Use a handle hole on drive G3 and rotate slowly.",
           "n": 4,
@@ -328,7 +328,7 @@
           ],
           "stack": [
             {
-              "label": "Board hole H6",
+              "label": "Board hole F8",
               "order": 1,
               "role": "board"
             },
@@ -366,8 +366,8 @@
               "gears:g24"
             ],
             "highlight_coords": [
-              "H6",
-              "H9"
+              "F8",
+              "I8"
             ]
           }
         }
@@ -467,9 +467,9 @@
             "board"
           ],
           "coords": [
-            "J7"
+            "G10"
           ],
-          "instruction": "Put the axle peg through board hole J7, then add the crank handle on the back side.",
+          "instruction": "Put the axle peg through board hole G10, then add the crank handle on the back side.",
           "n": 1,
           "parts": [
             {
@@ -496,7 +496,7 @@
           ],
           "stack": [
             {
-              "label": "15x15 pegboard hole J7",
+              "label": "15x15 pegboard hole G10",
               "order": 1,
               "role": "board"
             },
@@ -528,7 +528,7 @@
             ],
             "ghost_parts": [],
             "highlight_coords": [
-              "J7"
+              "G10"
             ]
           }
         },
@@ -549,7 +549,7 @@
             "board"
           ],
           "coords": [
-            "J7"
+            "G10"
           ],
           "instruction": "Slide on a paper washer, cam spacer, cam disk, another paper washer, and cam lock disk.",
           "n": 2,
@@ -585,7 +585,7 @@
           ],
           "stack": [
             {
-              "label": "15x15 pegboard hole J7",
+              "label": "15x15 pegboard hole G10",
               "order": 1,
               "role": "board"
             },
@@ -632,7 +632,7 @@
               "cam_modules:swappable-cam-disk"
             ],
             "highlight_coords": [
-              "J7"
+              "G10"
             ]
           }
         },
@@ -651,10 +651,10 @@
             "board"
           ],
           "coords": [
-            "J11",
-            "J9"
+            "K10",
+            "I10"
           ],
-          "instruction": "Plug the U-channel guide cartridge into board holes J11 and J9 above the cam.",
+          "instruction": "Plug the U-channel guide cartridge into board holes K10 and I10 above the cam.",
           "n": 3,
           "parts": [
             {
@@ -667,7 +667,7 @@
           ],
           "stack": [
             {
-              "label": "15x15 pegboard holes J11 and J9",
+              "label": "15x15 pegboard holes K10 and I10",
               "order": 1,
               "role": "board"
             },
@@ -687,8 +687,8 @@
               "cam_modules:u-channel-guide-cartridge"
             ],
             "highlight_coords": [
-              "J11",
-              "J9"
+              "K10",
+              "I10"
             ]
           }
         },
@@ -707,8 +707,8 @@
             "board"
           ],
           "coords": [
-            "J9",
-            "J7"
+            "I10",
+            "G10"
           ],
           "instruction": "Drop the preassembled follower into the guide with its rounded head touching the cam.",
           "n": 4,
@@ -723,7 +723,7 @@
           ],
           "stack": [
             {
-              "label": "Guide channel J9",
+              "label": "Guide channel I10",
               "order": 1,
               "part": "cam_modules:u-channel-guide-cartridge",
               "role": "guide"
@@ -750,8 +750,8 @@
               "cam_modules:gravity-follower-module"
             ],
             "highlight_coords": [
-              "J9",
-              "J7"
+              "I10",
+              "G10"
             ]
           }
         },
@@ -771,8 +771,8 @@
             "guide_reference"
           ],
           "coords": [
-            "J7",
-            "J9"
+            "G10",
+            "I10"
           ],
           "instruction": "Turn the crank slowly and watch the follower move up and down inside the guide.",
           "n": 5,
@@ -823,8 +823,8 @@
               "cam_modules:gravity-follower-module"
             ],
             "highlight_coords": [
-              "J7",
-              "J9"
+              "G10",
+              "I10"
             ]
           }
         }
@@ -881,15 +881,15 @@
             "board"
           ],
           "coords": [
-            "I5",
+            "E9",
             "I9"
           ],
-          "instruction": "Pin ground pivots at I5 and I9.",
+          "instruction": "Pin ground pivots at E9 and I9.",
           "n": 1,
           "parts": [],
           "stack": [
             {
-              "label": "Board hole I5",
+              "label": "Board hole E9",
               "order": 1,
               "role": "board"
             },
@@ -904,7 +904,7 @@
               "role": "fastener-tabs"
             },
             {
-              "label": "Repeat this stack at I5, I9",
+              "label": "Repeat this stack at E9, I9",
               "order": 4,
               "role": "repeat-fastener-sites"
             }
@@ -914,7 +914,7 @@
             "active_parts": [],
             "ghost_parts": [],
             "highlight_coords": [
-              "I5",
+              "E9",
               "I9"
             ]
           }
@@ -935,10 +935,10 @@
             "link_end_reference"
           ],
           "coords": [
-            "I5",
-            "G6"
+            "E9",
+            "F7"
           ],
-          "instruction": "Place L2 from I5 toward G6 with spacers.",
+          "instruction": "Place L2 from E9 toward F7 with spacers.",
           "n": 2,
           "parts": [
             {
@@ -958,7 +958,7 @@
           ],
           "stack": [
             {
-              "label": "Board hole I5",
+              "label": "Board hole E9",
               "order": 1,
               "role": "board"
             },
@@ -993,8 +993,8 @@
             ],
             "ghost_parts": [],
             "highlight_coords": [
-              "I5",
-              "G6"
+              "E9",
+              "F7"
             ]
           }
         },
@@ -1014,10 +1014,10 @@
             "link_end_reference"
           ],
           "coords": [
-            "G6",
-            "G10"
+            "F7",
+            "J7"
           ],
-          "instruction": "Join L4 to the free input-link hole near G6, then point the other end toward G10.",
+          "instruction": "Join L4 to the free input-link hole near F7, then point the other end toward J7.",
           "n": 3,
           "parts": [
             {
@@ -1037,7 +1037,7 @@
           ],
           "stack": [
             {
-              "label": "Moving joint near G6",
+              "label": "Moving joint near F7",
               "order": 1,
               "role": "link-joint-hole"
             },
@@ -1080,8 +1080,8 @@
               "linkages:linkage-2-cell"
             ],
             "highlight_coords": [
-              "G6",
-              "G10"
+              "F7",
+              "J7"
             ]
           }
         },
@@ -1101,10 +1101,10 @@
             "board"
           ],
           "coords": [
-            "G10",
+            "J7",
             "I9"
           ],
-          "instruction": "Place L2 from G10 back to I9.",
+          "instruction": "Place L2 from J7 back to I9.",
           "n": 4,
           "parts": [
             {
@@ -1162,7 +1162,7 @@
               "linkages:linkage-4-cell"
             ],
             "highlight_coords": [
-              "G10",
+              "J7",
               "I9"
             ]
           }
@@ -1177,14 +1177,14 @@
             ],
             "mechanism_type": "four_bar"
           },
-          "check": "The G10 joint floats with the links and is not pinned to the board.",
+          "check": "The J7 joint floats with the links and is not pinned to the board.",
           "coord_roles": [
             "link_joint_reference"
           ],
           "coords": [
-            "G10"
+            "J7"
           ],
-          "instruction": "Fasten the L4 coupler to the free output-link hole near G10 only (not the board).",
+          "instruction": "Fasten the L4 coupler to the free output-link hole near J7 only (not the board).",
           "n": 5,
           "parts": [
             {
@@ -1204,7 +1204,7 @@
           ],
           "stack": [
             {
-              "label": "Moving joint near G10",
+              "label": "Moving joint near J7",
               "order": 1,
               "role": "link-joint-hole"
             },
@@ -1248,7 +1248,7 @@
               "linkages:linkage-4-cell"
             ],
             "highlight_coords": [
-              "G10"
+              "J7"
             ]
           }
         }
@@ -1260,6 +1260,8 @@
         "component_role": "recipe",
         "highlight_ids": [
           "gears:g24",
+          "gears:g8",
+          "gears:g8",
           "gears:g24",
           "linkages:linkage-4-cell",
           "linkages:linkage-4-cell"
@@ -1268,15 +1270,43 @@
       },
       "compatibility": [
         {
-          "board_distance_cells": 3.0,
-          "board_distance_mm": 60.0,
+          "board_distance_cells": 2.0,
+          "board_distance_mm": 40.0,
           "compatible": true,
           "error_mm": 0.0,
-          "first_coord": "I6",
+          "first_coord": "E9",
           "first_coord_role": "board_axle",
           "first_part": "gears:g24",
-          "required_center_distance_mm": 60.0,
-          "second_coord": "I9",
+          "required_center_distance_mm": 40.0,
+          "second_coord": "G9",
+          "second_coord_role": "board_axle",
+          "second_part": "gears:g8",
+          "tolerance_mm": 3.6
+        },
+        {
+          "board_distance_cells": 1.0,
+          "board_distance_mm": 20.0,
+          "compatible": true,
+          "error_mm": 0.0,
+          "first_coord": "G9",
+          "first_coord_role": "board_axle",
+          "first_part": "gears:g8",
+          "required_center_distance_mm": 20.0,
+          "second_coord": "H9",
+          "second_coord_role": "board_axle",
+          "second_part": "gears:g8",
+          "tolerance_mm": 3.6
+        },
+        {
+          "board_distance_cells": 2.0,
+          "board_distance_mm": 40.0,
+          "compatible": true,
+          "error_mm": 0.0,
+          "first_coord": "H9",
+          "first_coord_role": "board_axle",
+          "first_part": "gears:g8",
+          "required_center_distance_mm": 40.0,
+          "second_coord": "J9",
           "second_coord_role": "board_axle",
           "second_part": "gears:g24",
           "tolerance_mm": 3.6
@@ -1292,6 +1322,13 @@
           "key": "g24",
           "label": "G3 / 3-space gear",
           "part": "gears:g24"
+        },
+        {
+          "category": "gears",
+          "count": 2,
+          "key": "g8",
+          "label": "G1 / 1-space gear",
+          "part": "gears:g8"
         },
         {
           "category": "linkages",
@@ -1310,49 +1347,6 @@
       ],
       "steps": [
         {
-          "action": "place-fastener",
-          "app_mapping": {
-            "component_role": "drive-axle",
-            "highlight_ids": [],
-            "mechanism_type": "gear_linkage"
-          },
-          "check": "The axle is straight.",
-          "coord_roles": [
-            "board"
-          ],
-          "coords": [
-            "I6"
-          ],
-          "instruction": "Place the drive gear fastener at I6.",
-          "n": 1,
-          "parts": [],
-          "stack": [
-            {
-              "label": "Board hole I6",
-              "order": 1,
-              "role": "board"
-            },
-            {
-              "label": "Paper fastener",
-              "order": 2,
-              "role": "paper-fastener"
-            },
-            {
-              "label": "Open tabs behind board",
-              "order": 3,
-              "role": "fastener-tabs"
-            }
-          ],
-          "title": "Mount drive gear",
-          "visual_state": {
-            "active_parts": [],
-            "ghost_parts": [],
-            "highlight_coords": [
-              "I6"
-            ]
-          }
-        },
-        {
           "action": "add-part",
           "app_mapping": {
             "component_role": "drive-gear",
@@ -1367,10 +1361,10 @@
             "board"
           ],
           "coords": [
-            "I6"
+            "E9"
           ],
-          "instruction": "Add S10 spacer, then place drive G3 at I6.",
-          "n": 2,
+          "instruction": "Add S10 spacer, then place drive G3 at E9.",
+          "n": 1,
           "parts": [
             {
               "category": "spacers",
@@ -1389,7 +1383,7 @@
           ],
           "stack": [
             {
-              "label": "Board hole I6",
+              "label": "Board hole E9",
               "order": 1,
               "role": "board"
             },
@@ -1422,11 +1416,95 @@
               "spacers:s10",
               "gears:g24"
             ],
+            "ghost_parts": [],
+            "highlight_coords": [
+              "E9"
+            ]
+          }
+        },
+        {
+          "action": "add-part",
+          "app_mapping": {
+            "component_role": "idler-gear",
+            "highlight_ids": [
+              "spacers:s10",
+              "gears:g8"
+            ],
+            "mechanism_type": "gear_linkage"
+          },
+          "check": "Each gear turns the next one.",
+          "coord_roles": [
+            "board",
+            "board"
+          ],
+          "coords": [
+            "G9",
+            "H9"
+          ],
+          "instruction": "Place one G1 at G9 and one at H9, each on an S10 spacer, so that the teeth mesh.",
+          "n": 2,
+          "parts": [
+            {
+              "category": "spacers",
+              "count": 8,
+              "key": "s10",
+              "label": "S10 spacer",
+              "part": "spacers:s10"
+            },
+            {
+              "category": "gears",
+              "count": 2,
+              "key": "g8",
+              "label": "G1 / 1-space gear",
+              "part": "gears:g8"
+            }
+          ],
+          "stack": [
+            {
+              "label": "Board hole G9",
+              "order": 1,
+              "role": "board"
+            },
+            {
+              "label": "S10 spacer",
+              "order": 2,
+              "part": "spacers:s10",
+              "role": "spacer"
+            },
+            {
+              "label": "G1 / 1-space gear",
+              "order": 3,
+              "part": "gears:g8",
+              "role": "moving-part"
+            },
+            {
+              "label": "Paper fastener head",
+              "order": 4,
+              "role": "paper-fastener"
+            },
+            {
+              "label": "Open tabs behind board",
+              "order": 5,
+              "role": "fastener-tabs"
+            },
+            {
+              "label": "Repeat this stack at G9, H9",
+              "order": 6,
+              "role": "repeat-fastener-sites"
+            }
+          ],
+          "title": "Add two G1 gears between",
+          "visual_state": {
+            "active_parts": [
+              "spacers:s10",
+              "gears:g8"
+            ],
             "ghost_parts": [
               "gears:g24"
             ],
             "highlight_coords": [
-              "I6"
+              "G9",
+              "H9"
             ]
           }
         },
@@ -1440,14 +1518,14 @@
             ],
             "mechanism_type": "gear_linkage"
           },
-          "check": "The gears move together.",
+          "check": "All four gears move together.",
           "coord_roles": [
             "board"
           ],
           "coords": [
-            "I9"
+            "J9"
           ],
-          "instruction": "Place output G3 at I9 and mesh it with drive G3.",
+          "instruction": "Turn drive G3 until an off-center hole lies at F9. Place output G3 at J9 with an off-center hole near K9 and mesh it with the G1 at H9.",
           "n": 3,
           "parts": [
             {
@@ -1467,7 +1545,7 @@
           ],
           "stack": [
             {
-              "label": "Board hole I9",
+              "label": "Board hole J9",
               "order": 1,
               "role": "board"
             },
@@ -1501,10 +1579,12 @@
               "gears:g24"
             ],
             "ghost_parts": [
-              "gears:g24"
+              "gears:g24",
+              "gears:g8",
+              "gears:g8"
             ],
             "highlight_coords": [
-              "I9"
+              "J9"
             ]
           }
         },
@@ -1524,10 +1604,10 @@
             "link_end_reference"
           ],
           "coords": [
-            "I6",
-            "I12"
+            "F9",
+            "H6"
           ],
-          "instruction": "Fasten L4 through an off-center drive G3 handle hole only (not the board), then point the free end toward I12.",
+          "instruction": "Fasten L4 through the drive G3 handle hole at F9 only (not the board), then point the free end toward H6.",
           "n": 4,
           "parts": [
             {
@@ -1547,7 +1627,7 @@
           ],
           "stack": [
             {
-              "label": "Drive G3 handle hole near I6",
+              "label": "Drive G3 handle hole near F9",
               "order": 1,
               "role": "gear-handle-hole"
             },
@@ -1569,14 +1649,8 @@
               "role": "moving-part"
             },
             {
-              "label": "S10 spacer",
-              "order": 5,
-              "part": "spacers:s10",
-              "role": "top-spacer"
-            },
-            {
               "label": "Open tabs loosely",
-              "order": 6,
+              "order": 5,
               "role": "fastener-tabs"
             }
           ],
@@ -1588,11 +1662,13 @@
             ],
             "ghost_parts": [
               "gears:g24",
+              "gears:g8",
+              "gears:g8",
               "gears:g24"
             ],
             "highlight_coords": [
-              "I6",
-              "I12"
+              "F9",
+              "H6"
             ]
           }
         },
@@ -1612,10 +1688,10 @@
             "link_end_reference"
           ],
           "coords": [
-            "I9",
-            "I12"
+            "K9",
+            "H6"
           ],
-          "instruction": "Fasten a second L4 through an off-center output G3 handle hole only (not the board), then meet the first L4 at I12.",
+          "instruction": "Fasten a second L4 through the output G3 handle hole near K9 only (not the board), with two S10 spacers below it, then meet the first L4 near H6.",
           "n": 5,
           "parts": [
             {
@@ -1635,7 +1711,7 @@
           ],
           "stack": [
             {
-              "label": "Output G3 handle hole near I9",
+              "label": "Output G3 handle hole near K9",
               "order": 1,
               "role": "gear-handle-hole"
             },
@@ -1651,16 +1727,16 @@
               "role": "spacer"
             },
             {
-              "label": "L4 linkage",
+              "label": "S10 spacer",
               "order": 4,
-              "part": "linkages:linkage-4-cell",
-              "role": "moving-part"
+              "part": "spacers:s10",
+              "role": "spacer"
             },
             {
-              "label": "S10 spacer",
+              "label": "L4 linkage",
               "order": 5,
-              "part": "spacers:s10",
-              "role": "top-spacer"
+              "part": "linkages:linkage-4-cell",
+              "role": "moving-part"
             },
             {
               "label": "Open tabs loosely",
@@ -1676,12 +1752,14 @@
             ],
             "ghost_parts": [
               "gears:g24",
+              "gears:g8",
+              "gears:g8",
               "gears:g24",
               "linkages:linkage-4-cell"
             ],
             "highlight_coords": [
-              "I9",
-              "I12"
+              "K9",
+              "H6"
             ]
           }
         },
@@ -1699,9 +1777,9 @@
             "link_end_reference"
           ],
           "coords": [
-            "I12"
+            "H6"
           ],
-          "instruction": "Fasten the two free L4 ends near I12 with one S10 spacer between them.",
+          "instruction": "Fasten the two free L4 ends near H6 with one S10 spacer between them.",
           "n": 6,
           "parts": [
             {
@@ -1754,12 +1832,14 @@
             ],
             "ghost_parts": [
               "gears:g24",
+              "gears:g8",
+              "gears:g8",
               "gears:g24",
               "linkages:linkage-4-cell",
               "linkages:linkage-4-cell"
             ],
             "highlight_coords": [
-              "I12"
+              "H6"
             ]
           }
         }
@@ -1787,7 +1867,7 @@
           "first_coord_role": "board_axle",
           "first_part": "gears:g8",
           "required_center_distance_mm": 40.0,
-          "second_coord": "H10",
+          "second_coord": "J8",
           "second_coord_role": "carrier_reference",
           "second_part": "gears:g24",
           "tolerance_mm": 3.6
@@ -1895,12 +1975,12 @@
             "board"
           ],
           "coords": [
-            "D8",
             "H4",
-            "H12",
-            "L8"
+            "D8",
+            "L8",
+            "H12"
           ],
-          "instruction": "Center R56 internal ring gear around H8 and fasten its outer mount holes at D8, H4, H12, and L8.",
+          "instruction": "Center R56 internal ring gear around H8 and fasten its outer mount holes at H4, D8, L8, and H12.",
           "n": 2,
           "parts": [
             {
@@ -1920,7 +2000,7 @@
           ],
           "stack": [
             {
-              "label": "Board hole D8",
+              "label": "Board hole H4",
               "order": 1,
               "role": "board"
             },
@@ -1947,7 +2027,7 @@
               "role": "fastener-tabs"
             },
             {
-              "label": "Repeat this stack at D8, H4, H12, L8",
+              "label": "Repeat this stack at H4, D8, L8, H12",
               "order": 6,
               "role": "repeat-fastener-sites"
             }
@@ -1960,10 +2040,10 @@
             ],
             "ghost_parts": [],
             "highlight_coords": [
-              "D8",
               "H4",
-              "H12",
-              "L8"
+              "D8",
+              "L8",
+              "H12"
             ]
           }
         },
@@ -2062,9 +2142,9 @@
           ],
           "coords": [
             "H8",
-            "H10"
+            "J8"
           ],
-          "instruction": "Place L2 from H8 toward H10 as the carrier.",
+          "instruction": "Place L2 from H8 toward J8 as the carrier.",
           "n": 4,
           "parts": [
             {
@@ -2123,7 +2203,7 @@
             ],
             "highlight_coords": [
               "H8",
-              "H10"
+              "J8"
             ]
           }
         },
@@ -2142,9 +2222,9 @@
             "carrier_reference"
           ],
           "coords": [
-            "H10"
+            "J8"
           ],
-          "instruction": "Align the free carrier hole near H10, then fasten G3 through the carrier hole only (not the board) so it meshes with both G1 and R56 internal ring gear.",
+          "instruction": "Align the free carrier hole near J8, then fasten G3 through the carrier hole only (not the board) so it meshes with both G1 and R56 internal ring gear.",
           "n": 5,
           "parts": [
             {
@@ -2164,7 +2244,7 @@
           ],
           "stack": [
             {
-              "label": "Carrier hole near H10",
+              "label": "Carrier hole near J8",
               "order": 1,
               "role": "carrier-hole"
             },
@@ -2209,7 +2289,7 @@
               "linkages:linkage-2-cell"
             ],
             "highlight_coords": [
-              "H10"
+              "J8"
             ]
           }
         },
@@ -2231,7 +2311,7 @@
           ],
           "coords": [
             "H8",
-            "H10"
+            "J8"
           ],
           "instruction": "Hold the ring fixed and use the carrier end/handle hole to orbit the planet around H8.",
           "n": 6,
@@ -2260,7 +2340,7 @@
           ],
           "stack": [
             {
-              "label": "Carrier hole near H10",
+              "label": "Carrier hole near J8",
               "order": 1,
               "role": "carrier-hole"
             },
@@ -2308,7 +2388,7 @@
             ],
             "highlight_coords": [
               "H8",
-              "H10"
+              "J8"
             ]
           }
         }
@@ -2380,14 +2460,14 @@
             "board"
           ],
           "coords": [
-            "I5"
+            "E9"
           ],
-          "instruction": "Place the crank axle fastener at I5.",
+          "instruction": "Place the crank axle fastener at E9.",
           "n": 1,
           "parts": [],
           "stack": [
             {
-              "label": "Board hole I5",
+              "label": "Board hole E9",
               "order": 1,
               "role": "board"
             },
@@ -2407,7 +2487,7 @@
             "active_parts": [],
             "ghost_parts": [],
             "highlight_coords": [
-              "I5"
+              "E9"
             ]
           }
         },
@@ -2427,10 +2507,10 @@
             "link_end_reference"
           ],
           "coords": [
-            "I5",
-            "G6"
+            "E9",
+            "F7"
           ],
-          "instruction": "Place L2 on I5 with its free hole near G6.",
+          "instruction": "Place L2 on E9 with its free hole near F7.",
           "n": 2,
           "parts": [
             {
@@ -2450,7 +2530,7 @@
           ],
           "stack": [
             {
-              "label": "Board hole I5",
+              "label": "Board hole E9",
               "order": 1,
               "role": "board"
             },
@@ -2485,8 +2565,8 @@
             ],
             "ghost_parts": [],
             "highlight_coords": [
-              "I5",
-              "G6"
+              "E9",
+              "F7"
             ]
           }
         },
@@ -2506,10 +2586,10 @@
             "slider_reference"
           ],
           "coords": [
-            "G6",
-            "G12"
+            "F7",
+            "L7"
           ],
-          "instruction": "Fasten L6 to the crank free hole near G6, then point it toward G12.",
+          "instruction": "Fasten L6 to the crank free hole near F7, then point it toward L7.",
           "n": 3,
           "parts": [
             {
@@ -2529,7 +2609,7 @@
           ],
           "stack": [
             {
-              "label": "Moving joint near G6",
+              "label": "Moving joint near F7",
               "order": 1,
               "role": "link-joint-hole"
             },
@@ -2572,8 +2652,8 @@
               "linkages:linkage-2-cell"
             ],
             "highlight_coords": [
-              "G6",
-              "G12"
+              "F7",
+              "L7"
             ]
           }
         },
@@ -2594,11 +2674,11 @@
             "board"
           ],
           "coords": [
-            "G11",
-            "G12",
-            "G13"
+            "K7",
+            "L7",
+            "M7"
           ],
-          "instruction": "Fasten the 3-hole bracket along G11, G12, and G13 as the straight guide.",
+          "instruction": "Fasten the 3-hole bracket along K7, L7, and M7 as the straight guide.",
           "n": 4,
           "parts": [
             {
@@ -2618,7 +2698,7 @@
           ],
           "stack": [
             {
-              "label": "Board hole G11",
+              "label": "Board hole K7",
               "order": 1,
               "role": "board"
             },
@@ -2645,7 +2725,7 @@
               "role": "fastener-tabs"
             },
             {
-              "label": "Repeat this stack at G11, G12, G13",
+              "label": "Repeat this stack at K7, L7, M7",
               "order": 6,
               "role": "repeat-fastener-sites"
             }
@@ -2661,9 +2741,9 @@
               "linkages:linkage-6-cell"
             ],
             "highlight_coords": [
-              "G11",
-              "G12",
-              "G13"
+              "K7",
+              "L7",
+              "M7"
             ]
           }
         },
@@ -2682,9 +2762,9 @@
             "slider_reference"
           ],
           "coords": [
-            "G12"
+            "L7"
           ],
-          "instruction": "Fasten the 2-hole bracket to the free L6 end near G12 only (not the board).",
+          "instruction": "Fasten the 2-hole bracket to the free L6 end near L7 only (not the board).",
           "n": 5,
           "parts": [
             {
@@ -2704,7 +2784,7 @@
           ],
           "stack": [
             {
-              "label": "Link output hole near G12",
+              "label": "Link output hole near L7",
               "order": 1,
               "role": "link-end-hole"
             },
@@ -2749,7 +2829,7 @@
               "brackets:3-hole-straight"
             ],
             "highlight_coords": [
-              "G12"
+              "L7"
             ]
           }
         },
@@ -2764,16 +2844,16 @@
             ],
             "mechanism_type": "slider_crank"
           },
-          "check": "If it binds, loosen the G6 and G12 moving joints.",
+          "check": "If it binds, loosen the F7 and L7 moving joints.",
           "coord_roles": [
             "board",
             "slider_reference"
           ],
           "coords": [
-            "I5",
-            "G12"
+            "E9",
+            "L7"
           ],
-          "instruction": "Rotate the L2 crank slowly; the slider block should move left-right along G11-G13.",
+          "instruction": "Rotate the L2 crank slowly; the slider block should move left-right along K7-M7.",
           "n": 6,
           "parts": [
             {
@@ -2800,7 +2880,7 @@
           ],
           "stack": [
             {
-              "label": "Link output hole near G12",
+              "label": "Link output hole near L7",
               "order": 1,
               "role": "link-end-hole"
             },
@@ -2847,8 +2927,8 @@
               "brackets:3-hole-straight"
             ],
             "highlight_coords": [
-              "I5",
-              "G12"
+              "E9",
+              "L7"
             ]
           }
         }

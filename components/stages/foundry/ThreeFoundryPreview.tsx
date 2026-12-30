@@ -8,7 +8,7 @@ import React, {
 import * as THREE from "three";
 import { countPendingArtwork, createPartArtMaterial, updatePartArtMaterial } from "../../../runtime/render/partArtMaterial";
 import {
-  artworkSurfaceFrame, artworkSurfaceFrameKey, characterPieceSurface, collectArtworkSurfaceState,
+  artworkSurfaceFrame, artworkSurfaceFrameKey, characterPieceSurface, collectArtworkSurfaceState, objectPieceSurface,
   mapArtworkSurfaceUvs, retainArtworkGroup, type ArtworkSurfaceOwner,
 } from "../../../runtime/render/artworkSurface";
 import { registerCanvasCapture } from "../../../utils/canvasCapture";
@@ -24,11 +24,11 @@ import type {
   StandardSkeleton,
 } from "../../../types";
 import { validateMechanismPreviewReadiness } from "../../../utils/fabrication";
-import { characterPinPlan, type CharacterPinPlan } from "../../../utils/characterPinPlan";
+import { characterPinPlan, type CharacterPinPlan, type PinHole } from "../../../utils/characterPinPlan";
 import { mechanismParts, placeParts, stackHeightMm, type MechanismPart } from "../../../utils/mechanismParts";
 import { SCENE_PX_PER_MM, SCENE_VIEW, boardToScene, sceneBoundsForSheet } from "../../../utils/coordinates";
-import { characterFabricationHoles, type CharacterFabricationHole } from "../../../utils/characterFabricationHoles";
-import { sceneObjectOutline } from "../../../utils/artworkTargets";
+import { characterFabricationHoles } from "../../../utils/characterFabricationHoles";
+import { heldObjects } from "../../../utils/objectOnMechanism";
 import { discOutline } from "../../../utils/shapeEditing";
 import {
   loadRapierPhysicsKernel,
@@ -164,7 +164,6 @@ export type ThreeFoundryPreviewProps = {
   }>;
   showGrid: boolean;
   showPathPreview: boolean;
-  showTrail: boolean;
   showForces: boolean;
   showVelocity: boolean;
   explode: number;
@@ -174,7 +173,6 @@ export type ThreeFoundryPreviewProps = {
   frictionCoefficient: number;
   frictionMagnitude: number;
   constraintError: number;
-  cameraLabel: string;
   isPickingAnchor: boolean;
   isOrbiting: boolean;
   isZooming: boolean;
@@ -328,8 +326,6 @@ const foundrySceneLocalHole = (point: Point, radius: number) =>
     (radius * SCENE_TO_FOUNDRY_SCALE) / 18,
   );
 
-const foundrySceneObjectShape = (object: SceneObject) => foundrySceneLocalShape(sceneObjectOutline(object));
-
 type FoundryScreenTarget = {
   kind: "object" | "part";
   id: string;
@@ -402,7 +398,7 @@ const foundryPathBandMaterial = (
 /** The picture on a piece of the character is this far in front of the middle of its card. */
 const PIECE_FRONT = 0.09;
 
-const foundryArtworkOptions = (owner: ArtworkSurfaceOwner, outline: Point[], holes: readonly CharacterFabricationHole[] = []) => ({
+const foundryArtworkOptions = (owner: ArtworkSurfaceOwner, outline: Point[], holes: readonly PinHole[]) => ({
   targetFrame: artworkSurfaceFrame(owner, outline),
   clip: outline.length >= 3 ? { kind: "contour" as const, points: outline,
     holes }
@@ -482,6 +478,7 @@ const renderFoundryAutomataContext = ({
     | {
         pinPlan: CharacterPinPlan;
         sceneObjects: ProjectState["sceneObjects"];
+        mechanisms: ProjectState["mechanisms"];
         sceneObjectOrder: ProjectState["sceneObjectOrder"];
         skeleton: StandardSkeleton | null | undefined;
         pathTopologyKey: string;
@@ -492,6 +489,7 @@ const renderFoundryAutomataContext = ({
     automataRoot &&
       topologyRefs?.pinPlan === pinPlan &&
       topologyRefs.sceneObjects === project.sceneObjects &&
+      topologyRefs.mechanisms === project.mechanisms &&
       topologyRefs.sceneObjectOrder === project.sceneObjectOrder &&
       topologyRefs.skeleton === skeleton &&
       topologyRefs.pathTopologyKey === pathTopologyKey &&
@@ -521,6 +519,7 @@ const renderFoundryAutomataContext = ({
     automataRoot.userData.topologyRefs = {
       pinPlan,
       sceneObjects: project.sceneObjects,
+      mechanisms: project.mechanisms,
       sceneObjectOrder: project.sceneObjectOrder,
       skeleton,
       pathTopologyKey,
@@ -611,12 +610,15 @@ const renderFoundryAutomataContext = ({
       automataRoot?.add(group);
     });
 
+    const held = heldObjects(project);
     project.sceneObjectOrder.forEach((objectId) => {
-      const base = project.sceneObjects[objectId];
-      if (!base) return;
-      const shape = foundrySceneObjectShape(base);
-      const geometryKey = `automata-object:${objectId}:${base.shape}:${foundryTopologyPointKey(base.contourPoints ?? [])}:${base.bounds.width.toFixed(2)}:${base.bounds.height.toFixed(2)}:${partTopology.bevelEnabled}:${partTopology.curveSegments}`;
-      const artOptions = foundryArtworkOptions(base, sceneObjectOutline(base));
+      if (!project.sceneObjects[objectId]) return;
+      const holes = held.get(objectId)?.holes ?? [];
+      const { outline, owner: base } = objectPieceSurface(project.sceneObjects[objectId], holes);
+      const shape = foundrySceneLocalShape(outline);
+      holes.forEach(({ center, radius }) => shape.holes.push(foundrySceneLocalHole(center, radius)));
+      const geometryKey = `automata-object:${objectId}:${foundryTopologyPointKey(outline)}:${foundryTopologyPointKey(holes.map(({ center }) => center))}:${holes.map(({ radius }) => radius).join(',')}:${partTopology.bevelEnabled}:${partTopology.curveSegments}`;
+      const artOptions = foundryArtworkOptions(base, outline, holes);
       const ownerGeometryKey = `${geometryKey}:art:${artworkSurfaceFrameKey(artOptions.targetFrame)}:${base.artwork ? 'document' : Boolean(base.textureUrl)}:${partTopology.edgeGeometryEnabled}`;
       const retained = retainArtworkGroup(automataRoot!, `foundry-automata-object-${objectId}`, ownerGeometryKey, disposeFoundryThreeObject);
       if (retained) {
@@ -779,16 +781,7 @@ const renderFoundryAutomataContext = ({
     if (!base || !object || !group) return;
     group.visible = object.visible;
     const mesh = group.children[0] as THREE.Mesh | undefined;
-    if (mesh) {
-      mesh.material =
-        objectId === project.selectedSceneObjectId
-          ? selected
-          : foundryAutomataMaterial(
-              base.fillColor,
-              Math.min(0.76, base.opacity),
-              materialCache,
-            );
-    }
+    if (mesh) mesh.material = foundryAutomataMaterial(base.fillColor, Math.min(0.76, base.opacity), materialCache);
     placeSceneLocalGroup(group, object.transform, baseZ + 0.12 + object.zIndex * 0.045);
   });
 
@@ -827,7 +820,6 @@ export const ThreeFoundryPreview = ({
   pathTraces,
   showGrid,
   showPathPreview,
-  showTrail,
   showForces,
   showVelocity,
   explode,
@@ -837,7 +829,6 @@ export const ThreeFoundryPreview = ({
   frictionCoefficient,
   frictionMagnitude,
   constraintError,
-  cameraLabel,
   isPickingAnchor,
   isOrbiting,
   isZooming,
@@ -1023,7 +1014,6 @@ export const ThreeFoundryPreview = ({
         paths: showPathPreview,
         forces: showForces,
         velocity: showVelocity,
-        trail: showTrail,
       }),
     [
       camera.preset,
@@ -1033,7 +1023,6 @@ export const ThreeFoundryPreview = ({
       showForces,
       showGrid,
       showPathPreview,
-      showTrail,
       showVelocity,
     ],
   );
@@ -1692,13 +1681,10 @@ export const ThreeFoundryPreview = ({
     }
     const shown = parts.slice(0, initialTopologySettlement?.visiblePartCount);
     const materialCache = materialCacheRef.current;
-    if (showTrail || showPathPreview) {
-      const trail = cachedThreeResource(materialCache, `trail:${color}`,
+    if (showPathPreview) {
+      const line = cachedThreeResource(materialCache, `path:${color}`,
         () => new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.7 }), FOUNDRY_CACHE_MARKER);
-      const preview = cachedThreeResource(materialCache, `path:${color}`,
-        () => new THREE.LineDashedMaterial({ color, dashSize: 0.25, gapSize: 0.16 }), FOUNDRY_CACHE_MARKER);
-      if (showTrail) visiblePathTraces.forEach(({ points }) => renderFoundryPath(objectPool, points, heights.pins + 0.03, trail));
-      if (showPathPreview) visiblePathTraces.forEach(({ points }) => renderFoundryPath(objectPool, points, heights.pins + 0.08, preview));
+      visiblePathTraces.forEach(({ points }) => renderFoundryPath(objectPool, points, heights.pins + 0.08, line));
     }
     renderFoundryParts({
       pool: objectPool,
@@ -2000,7 +1986,6 @@ export const ThreeFoundryPreview = ({
     color,
     visiblePathTraces,
     showPathPreview,
-    showTrail,
     explode,
     rigOpacity,
     physicalValidationErrors,
@@ -2073,7 +2058,6 @@ export const ThreeFoundryPreview = ({
       data-layer-paths={viewer3DLayerDataValue(showPathPreview)}
       data-layer-forces={viewer3DLayerDataValue(showForces)}
       data-layer-velocity={viewer3DLayerDataValue(showVelocity)}
-      data-layer-trail={viewer3DLayerDataValue(showTrail)}
       data-three-renderer-status={rendererStatus}
       data-three-topology-ready={
         initialTopologyCompleteRef.current ? "true" : "false"
@@ -2091,7 +2075,6 @@ export const ThreeFoundryPreview = ({
         showPathPreview={showPathPreview}
         showForces={showForces}
         showVelocity={showVelocity}
-        showTrail={showTrail}
         rigOpacity={rigOpacity}
         physicsKernelRuntime={physicsKernelRuntime}
         physicsKernelVersion={physicsKernelVersion}
@@ -2105,7 +2088,6 @@ export const ThreeFoundryPreview = ({
         frictionCoefficient={frictionCoefficient}
         frictionMagnitude={frictionMagnitude}
         constraintError={constraintError}
-        cameraLabel={cameraLabel}
         dynamicBuildCount={dynamicBuildCountRef.current}
         geometryCacheSize={geometryCacheRef.current.size}
         materialCacheSize={materialCacheRef.current.size}

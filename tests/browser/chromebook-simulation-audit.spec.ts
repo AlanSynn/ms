@@ -60,7 +60,7 @@ const prepareStage = async (page: Page, stage: SimulationStage) => {
   await page.evaluate(() => new Promise<void>((resolve) => {
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
   }));
-  const dock = page.getByTestId("workspace-player-dock");
+  const dock = page.getByTestId("player");
   const play = dock.getByRole("button", { name: "Play", exact: true });
   await play.click();
   const pause = dock.getByRole("button", { name: "Pause", exact: true });
@@ -109,12 +109,12 @@ for (const stage of ["path", "design", "assembly"] as const) {
 
         try {
           const requestOffset = requests.length;
-          const dock = page.getByTestId("workspace-player-dock");
+          const dock = page.getByTestId("player");
           const play = dock.getByRole("button", { name: "Play", exact: true });
           const actions: ActionLatency[] = [];
           await expect(play).toBeVisible();
           const playback = await collectPlaybackAudit(page, PLAYBACK_MS, {
-            controlsTestId: "workspace-player-dock",
+            controlsTestId: "player",
           });
           if (!playback.controlActions) {
             throw new Error(`${stage} playback did not record control latency`);

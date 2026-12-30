@@ -20,6 +20,9 @@ export const MechanismParametricEditor = ({
   mechanism: saved,
   physicalKit,
   outputPortId,
+  outputPoints = [],
+  onOutputPointChange,
+  onReset,
   onChange,
   testId,
 }: {
@@ -27,6 +30,11 @@ export const MechanismParametricEditor = ({
   physicalKit: PhysicalKitSettings;
   /** The output that a draft uses. A mechanism of the project says it itself. */
   outputPortId?: string;
+  /** The points of a draft of which one can carry the part. */
+  outputPoints?: ReadonlyArray<{ id: string; label: string }>;
+  onOutputPointChange?: (id: string) => void;
+  /** Puts a draft back to the sizes and the place that it began with. */
+  onReset?: () => void;
   /** For a four-bar `couplerPointDist` says where its part goes: so far from joint B, up to joint C. */
   onChange: (updates: Partial<MechanismConfig>) => void;
   testId?: string;
@@ -73,6 +81,12 @@ export const MechanismParametricEditor = ({
     onChange(Object.fromEntries(inspectorModel.linkageControls.map((link) => [link.key, (link.key === key ? spaces : link.value) * pitch])));
   if (!renderGearControls && !renderLinkageControls && mechanism.type !== "cam")
     return null;
+  const title = (text: string, first: boolean) => (
+    <div className="flex items-center justify-between gap-2">
+      <div className="section-title">{text}</div>
+      {first && onReset && <button type="button" className="btn-secondary" onClick={onReset}>Reset</button>}
+    </div>
+  );
   return (
     <div
       className="inspector-control-card compact-parametric-editor"
@@ -80,7 +94,7 @@ export const MechanismParametricEditor = ({
     >
       {renderGearControls && (
         <div className="space-y-2">
-          <div className="section-title">Gear sizes</div>
+          {title("Gear sizes", true)}
           <div className="mechanism-menus">
             {inspectorModel.gearControls.map(({ index, label, options, selected }) => (
               <label
@@ -171,7 +185,7 @@ export const MechanismParametricEditor = ({
       )}
       {renderLinkageControls && (
         <div className="mt-3 space-y-2">
-          <div className="section-title">Link holes</div>
+          {title("Link holes", !renderGearControls)}
           <div className={mechanism.type === "gear_linkage" ? "mechanism-menus" : "space-y-2"}>
             {inspectorModel.linkageControls.map(({ label, key, value, options }) => (
               <label
@@ -212,6 +226,19 @@ export const MechanismParametricEditor = ({
             </label>
           )}
         </div>
+      )}
+      {outputPoints.length > 1 && (
+        <label className="field-label mt-3">
+          <span>Output point</span>
+          <select
+            aria-label="Output point"
+            className="field mt-1"
+            value={outputPortId}
+            onChange={(event) => onOutputPointChange?.(event.target.value)}
+          >
+            {outputPoints.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+          </select>
+        </label>
       )}
       {mechanism.type === "cam" && (
         <div className="mt-3">

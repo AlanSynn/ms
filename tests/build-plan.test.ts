@@ -11,8 +11,8 @@ import { makeAssemblyGuidePdfFromBuildPlan } from '../utils/fabricationAssemblyG
 import { makeBuildPacketPdfFromBuildPlan } from '../utils/fabricationBuildPacketPdf';
 import { makeCharacterTemplatePdfFromBuildPlan } from '../utils/fabricationCustomParts';
 import { makeCutSheetPdf } from '../utils/fabricationCutSheetPdf';
-import { makeSimplePdf } from '../utils/simplePdf';
 import { createFabricationReadyFourBarProject } from './fixtures/fabricationProject';
+import { pdfWords } from './fixtures/pdfWords';
 
 const project = createFabricationReadyFourBarProject();
 const firstPlan = createBuildPlanV1(project);
@@ -81,8 +81,9 @@ const cutSheetPdf = makeCutSheetPdf(manyProject, manyRecipes);
 const sourceFingerprint = 'classroom-source-fingerprint';
 const characterTemplatePdf = makeCharacterTemplatePdfFromBuildPlan(characterOnly, sourceFingerprint);
 const buildPacketPdf = makeBuildPacketPdfFromBuildPlan(manyPlan, createCharacterBuildPlanV1(manyProject), sourceFingerprint);
-assert(assemblyPdf.includes('Character assembly'), 'assembly PDF includes character assembly');
-assert(assemblyPdf.includes(lastMechanismId), 'assembly PDF includes the last mechanism');
+assert(assemblyPdf.includes('(Character) Tj'), 'assembly PDF includes character assembly');
+assert.equal(pdfWords(assemblyPdf).match(/\d+ Test motion/g)?.length, manyMechanisms.length, 'assembly PDF includes every mechanism to its last step');
+assert(!assemblyPdf.includes(lastMechanismId), 'assembly PDF names no mechanism by its id');
 assert(cutSheetPdf.includes(lastMechanismId), 'cut-sheet PDF includes the last mechanism');
 assert(characterTemplatePdf.includes(characterOnly.sourceDigest), 'character template carries its character BuildPlan digest');
 assert(characterTemplatePdf.includes(sourceFingerprint), 'character template carries its project fingerprint');
@@ -92,12 +93,6 @@ assert(buildPacketPdf.includes(lastMechanismId), 'Blueprint PDF contains every m
 assert(manyPlan.character.parts.every(part => !buildPacketPdf.includes(part.ref)), 'Blueprint PDF excludes character cut-sheet parts');
 assert(manyPlan.steps.every(step => !buildPacketPdf.includes(step.id)), 'Blueprint PDF excludes the verbose ordered tutorial');
 
-const longPdf = makeSimplePdf(
-    'Pagination contract',
-    Array.from({ length: 100 }, (_, index) => `Line ${index + 1} marker-${index + 1}`)
-);
-assert(longPdf.includes('marker-100'), 'simple PDF does not truncate after 46 lines');
-assert.match(longPdf, /\/Count [3-9]/, 'long simple PDF contains multiple pages');
 const assemblyPdfPageCount = Number(assemblyPdf.match(/\/Count (\d+)/)?.[1] ?? 0);
 const cutSheetPdfPageCount = Number(cutSheetPdf.match(/\/Count (\d+)/)?.[1] ?? 0);
 assert(assemblyPdfPageCount >= 2, 'large assembly guide is multi-page');

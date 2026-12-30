@@ -5,21 +5,21 @@ import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { FoundryCameraControls } from '../components/stages/foundry/FoundryCanvasChrome';
+import { ViewButtons } from '../components/shell/CanvasBar';
 import { DesignInspectorPanel } from '../components/stages/mechanism/DesignInspectorPanel';
 import { QuestionCard } from '../components/stages/mechanism/QuestionCard';
 import type { MechanismConfig, Point } from '../types';
 import { CLASSROOM_ASSESSMENT_BUNDLES, classroomAssessmentFor, questionCardFor } from '../utils/classroomContent';
-import { MECHANISM_QUESTIONS, QUESTION_TOOLS, type ClassroomAssessmentKind, type ClassroomAssessmentStage } from '../utils/classroomQuestions';
+import { MECHANISM_QUESTIONS, type ClassroomAssessmentKind, type ClassroomAssessmentStage } from '../utils/classroomQuestions';
 import { SCENE_PX_PER_MM } from '../utils/coordinates';
 import { fabricationGearSpecs } from '../utils/fabricationContract';
 import { featureDestinationById, type FeatureId } from '../utils/featureDestinations';
-import { FOUNDRY_VIEW_PRESETS } from '../utils/foundryCamera';
 import { gearTrainRotations, linkageSolver } from '../utils/kinematics';
 import { mechanismParts } from '../utils/mechanismParts';
 import { ALL_MECHANISM_TYPES, ENABLED_MECHANISM_TYPES } from '../utils/mechanismTemplates';
 import { createDefaultMechanism, createLessonProject } from '../utils/project';
 import { CLASSROOM_ASSESSMENT_KEYS } from '../utils/questionSets';
+import { LAYERS, LAYER_FEATURES, type LayerId } from '../utils/shownLayers';
 
 // Every set, for every mechanism that a project can hold.
 for (const key of CLASSROOM_ASSESSMENT_KEYS) {
@@ -87,8 +87,8 @@ assert.equal(classroomAssessmentFor('4bar', 'motion-journal', 'assembly')!.kind,
 
 // The card. Each set opens on a question of its own kind, so together they show every question of every mechanism.
 const nothing = () => {};
-const cardFor = (assessmentKey: string, mechanismType: (typeof ALL_MECHANISM_TYPES)[number], step: 'foundry' | 'design', onShowTool?: () => void) =>
-  renderToStaticMarkup(createElement(QuestionCard, { projectId: 'project', assessmentKey, mechanismType, step, onShowTool }));
+const cardFor = (assessmentKey: string, mechanismType: (typeof ALL_MECHANISM_TYPES)[number], step: 'foundry' | 'design') =>
+  renderToStaticMarkup(createElement(QuestionCard, { projectId: 'project', assessmentKey, mechanismType, step, onShowTool: nothing }));
 const shown = new Set<string>();
 for (const type of ENABLED_MECHANISM_TYPES) {
   for (const key of CLASSROOM_ASSESSMENT_KEYS.filter(key => key !== 'no-questions' && key !== 'motion-journal')) {
@@ -107,19 +107,21 @@ assert(!cardFor('diagnose-the-build', 'gear', 'foundry').includes(' of 1') && !c
 assert(cardFor('default', 'cam', 'foundry').includes('Where does the follower touch the cam?') && !cardFor('default', 'cam', 'foundry').includes('Change question'));
 assert.equal(cardFor('no-questions', 'gear', 'design'), '');
 
-// Show me: only where the tool is, by the word that is on its button.
-assert(cardFor('observe-and-explain', '4bar', 'foundry', nothing).includes('Turn on Speed.') && cardFor('observe-and-explain', '4bar', 'foundry', nothing).includes('aria-label="Show me Speed"'));
-assert(!/Turn on|Show me/.test(cardFor('observe-and-explain', '4bar', 'design')), 'Design has no such tool');
-assert(!cardFor('predict-then-test', 'gear', 'foundry', nothing).includes('Show me'), 'a question without a tool points at none');
-const toolbar = renderToStaticMarkup(createElement(FoundryCameraControls, {
-  foundryCamera: { ...FOUNDRY_VIEW_PRESETS.front, preset: 'front', pan: { x: 0, y: 0 } }, foundryCameraLabel: 'Front', showFoundryGrid: false, showUserPathPreview: false, showPathPreview: false,
-  showForces: false, showVelocity: false, showTrail: false, outputTraceLabel: 'C', canCycleOutputTrace: false, onSetCameraPreset: nothing,
-  onFitView: nothing, onToggleGrid: nothing, onToggleUserPathPreview: nothing, onTogglePathPreview: nothing, onToggleForces: nothing,
-  onToggleVelocity: nothing, onCycleOutputTrace: nothing, onToggleTrail: nothing,
+// Show me, by the word that is in the list under the canvas. It says to turn on only what is not on yet.
+const observes = cardFor('observe-and-explain', '4bar', 'foundry');
+assert(observes.includes('Turn on Speed arrow.') && observes.includes('aria-label="Show me Speed arrow"'));
+for (const type of ENABLED_MECHANISM_TYPES) for (const key of CLASSROOM_ASSESSMENT_KEYS.filter(key => key !== 'no-questions')) for (const step of ['foundry', 'design'] as const) {
+  const tool = questionCardFor(type, key, step)?.question.tool;
+  const card = cardFor(key, type, step);
+  assert.equal(card.includes('Show me'), !!tool, `${key}, ${type}, ${step}: Show me exactly where the question has a tool`);
+  if (tool === 'foundry.mechPath') assert(card.includes('aria-label="Show me Mechanism path"') && !card.includes('Turn on'), 'the mechanism path is on from the start');
+}
+const list = renderToStaticMarkup(createElement(ViewButtons, {
+  mode: '3d', onMode: nothing, onFit: nothing, zoomBy: nothing, layers: Object.keys(LAYERS) as LayerId[],
 }));
-for (const [id, word] of Object.entries(QUESTION_TOOLS)) {
-  assert.match(toolbar, new RegExp(`<button[^>]*data-feature-id="${id}"[^>]*>${word}</button>`), `the canvas has ${word}`);
-  assert.equal(featureDestinationById(id as FeatureId)?.label, word, `and the search calls it ${word}`);
+for (const [layer, id] of Object.entries(LAYER_FEATURES) as Array<[LayerId, FeatureId]>) {
+  assert.match(list, new RegExp(`<button[^>]*role="checkbox"[^>]*data-feature-id="${id}"[^>]*>.*?</span>${LAYERS[layer]}</button>`), `the list has ${LAYERS[layer]}`);
+  assert.equal(featureDestinationById(id)?.label, LAYERS[layer], `and the search calls it ${LAYERS[layer]}`);
 }
 
 // Design shows it in the right panel, and the sizes that it asks about come next.
@@ -129,7 +131,7 @@ const designPanel = (assessmentKey: string) => {
   project.settings.classroomAssessmentKey = assessmentKey;
   return renderToStaticMarkup(createElement(DesignInspectorPanel, {
     project, selectedMechanism: project.mechanisms[0], updateMechanism: nothing, dispatch: nothing, fitBusy: false, onFit: nothing,
-    onCancelFit: nothing, exportSvg: nothing, exportDxf: nothing, onBlueprint: nothing,
+    onCancelFit: nothing, exportSvg: nothing, exportDxf: nothing, onBlueprint: nothing, onShowTool: nothing,
   }));
 };
 const inOrder = ['question-card', 'design-fit-button', 'design-parametric-editor', 'design-feasibility-status', 'Mechanism target'].map(part => designPanel('default').indexOf(part));

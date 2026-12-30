@@ -1,9 +1,9 @@
 import type { Point } from '../types';
 import { kitGearRadiusPerTooth, kitHoleSpacing, kitLongestStripHoles, type KitDefinition } from './kitDefinition';
 import { KIT_SHEET_HEADER_MM, KIT_SHEET_MARGIN_MM, KIT_SHEET_TILE_AREA_MM } from './kitSheetPage';
-import { kitSheetCentredText, kitSheetCheckBar, kitSheetPageHeader, kitSheetText } from './kitSheetPdf';
+import { kitSheetCentredText, kitSheetCheckBar, kitSheetPageHeader } from './kitSheetPdf';
 import { HINGE_COLORS } from './sceneColors';
-import { LETTER_PDF_PAGE, PDF_POINTS_PER_MM, circlePath, hexRgb, makePdfDocument, num } from './simplePdf';
+import { LETTER_PDF_PAGE, PDF_POINTS_PER_MM, circlePath, hexRgb, makePdfDocument, num, pdfTextAt } from './simplePdf';
 
 /**
  * The kit test sheet (docs/kit-pilot.md): one Letter page, printed at actual
@@ -28,7 +28,7 @@ export const KIT_TEST_SHEET_ROWS_MM = { holes: 22, joint: 42, gears: 64, line: 5
 const line = (from: Point, to: Point) => `${num(from.x)} ${num(from.y)} m ${num(to.x)} ${num(to.y)} l S`;
 const label = (x: number, y: number, size: number, value: string) => {
     const point = at(x, y);
-    return kitSheetText(point.x, point.y, size, value);
+    return pdfTextAt(point.x, point.y, size, value);
 };
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 /** "an 8-tooth", "a 24-tooth": the article English reads before a tooth count. */

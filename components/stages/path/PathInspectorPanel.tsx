@@ -72,17 +72,8 @@ export const PathInspectorPanel = ({
           </div>
         </div>
       )}
-      <div className="rig-helper" data-testid="quick-rig-helper">
-        <h3>{selectedSceneObjectId ? "Move object" : "Move part"}</h3>
-        {selectedSceneObjectId && (
-          <div
-            className="rounded-2xl border p-3 text-sm text-slate-600"
-            data-testid="object-path-summary"
-          >
-            <div className="font-bold text-slate-800">Object path</div>
-            <div>Drag the curve.</div>
-          </div>
-        )}
+      {!selectedSceneObjectId && <div className="rig-helper" data-testid="quick-rig-helper">
+        <h3>Move part</h3>
         {selectedPartId && (
           <>
             <div
@@ -168,7 +159,7 @@ export const PathInspectorPanel = ({
             </details>
           </>
         )}
-        {!selectedSceneObjectId && ikDescriptor?.canFold && bendJoint && (
+        {ikDescriptor?.canFold && bendJoint && (
           <div className="fold-picker" data-testid="fold-direction-control">
             <div>
               <div className="field-label">
@@ -202,7 +193,7 @@ export const PathInspectorPanel = ({
             </div>
           </div>
         )}
-      </div>
+      </div>}
     </div>
   );
 };

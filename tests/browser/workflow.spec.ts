@@ -12,6 +12,7 @@ import { mechanismParts } from '../../utils/mechanismParts';
 import { ACTION_COLORS } from '../../utils/sceneColors';
 import type { ProjectState } from '../../types';
 import { createFabricationReadyFourBarProject } from '../fixtures/fabricationProject';
+import { pdfWords } from '../fixtures/pdfWords';
 import { APP_MENU_GROUPS, commandById, type AppCommandId } from '../../utils/appCommands';
 import {
   installChromebookAuditInstrumentation,
@@ -26,6 +27,7 @@ import {
   readBrowserAutosaveProject,
 } from './autosaveIndexedDbProbe';
 import { changedParts, drawnPart, drawnParts, expectPartsOf, expectPartsOfProject, holdsCharacter } from './drawnParts';
+import { lookFrom, toggleLayer } from './canvasBar';
 
 const ENABLED_CLASSROOM_LESSONS = CLASSROOM_LESSONS.filter(lesson => isMechanismTypeEnabled(lesson.mechanismType));
 
@@ -492,7 +494,7 @@ test('Character tab owns separate scene objects and later tabs only render them'
   await expect(page.getByTestId('character-scene-object-list')).toBeVisible();
   await expect(page.getByTestId('character-workflow-summary')).toContainText('0 objects');
   await addTrophyObject(page, 'Class trophy');
-  await expect(page.getByTestId('character-workflow-summary')).toContainText('1 objects');
+  await expect(page.getByTestId('character-workflow-summary')).toContainText('1 object');
   const characterPuppet = page.getByTestId('character-three-puppet-state');
   await expect(characterPuppet).toHaveAttribute('data-scene-object-count', '1');
   await expect(characterPuppet).toHaveAttribute('data-three-scene-prop-count', '1');
@@ -523,7 +525,7 @@ test('Character tab owns separate scene objects and later tabs only render them'
   const sceneObjectId = await pathTarget.evaluate((select: HTMLSelectElement) => select.value);
   const sceneObjectPathId = `path-${sceneObjectId}`;
   await page.getByRole('button', { name: 'Draw free path', exact: true }).click();
-  await expect(page.getByTestId('path-view-2d')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('view-2d')).toHaveAttribute('aria-pressed', 'true');
   const objectPathCanvas = page.getByTestId('path-three-puppet-canvas');
   const objectPathBox = await objectPathCanvas.boundingBox();
   expect(objectPathBox, 'object path canvas box').toBeTruthy();
@@ -535,7 +537,7 @@ test('Character tab owns separate scene objects and later tabs only render them'
   await expect(page.getByTestId('free-draw-status')).toContainText('Path ready');
   const objectPathPuppet = page.getByTestId('path-three-puppet-state');
   await expect(objectPathPuppet).toHaveAttribute('data-scene-object-count', '1');
-  await page.getByTestId('path-view-3d').click();
+  await page.getByTestId('view-3d').click();
   const pathPuppet = page.getByTestId('path-three-puppet-state');
   await expect(pathPuppet).toHaveAttribute('data-scene-object-count', '1');
   await expect(pathPuppet).toHaveAttribute('data-three-scene-prop-count', '1');
@@ -716,7 +718,7 @@ test('Getting Started guided project opens a real editable lesson', async ({ pag
   expect(Number(await designPreview.getAttribute('data-design-target-error'))).toBeLessThan(0.1);
   expect(Number(await designPreview.getAttribute('data-design-animated-part-count'))).toBeGreaterThanOrEqual(3);
   const guidedHandBefore = await waitForThreePartTarget(guidedFoundryRig, 'right_hand_part');
-  await page.getByLabel('Workspace scrubber').fill('35');
+  await page.getByLabel('Motion', { exact: true }).fill('35');
   await expect.poll(async () => {
     const moved = (await readThreeScreenTargets(guidedFoundryRig, 'data-three-part-screen-targets'))
       .find(item => item.id === 'right_hand_part' && item.visible);
@@ -759,17 +761,22 @@ test('Show me outlines the tool that a question names and leaves pressing it to 
   await dismissStartupAnnouncement(page);
   await waitForBootLoader(page);
   await clickStage(page, 'Foundry');
-  await expect(questionCard(page)).toContainText('Turn on Mech path.');
-  await questionCard(page).getByRole('button', { name: 'Show me Mech path' }).click();
-  const tool = page.getByTestId('foundry-toggle-paths');
+  await expect(questionCard(page)).not.toContainText('Turn on');
+  await questionCard(page).getByRole('button', { name: 'Show me Mechanism path' }).click();
+  const tool = page.getByTestId('show-mechanismPath');
   await expect(tool).toHaveAttribute('data-feature-highlighted', 'true');
   expect(await tool.evaluate(button => getComputedStyle(button).outlineStyle), 'the outline shows although nobody opened the search').toBe('solid');
   await expect(tool).toBeFocused();
-  await expect(tool).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.getByTestId('status-bar')).toContainText('Mech path · Mechanism Foundry');
+  await expect(tool).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('status-bar')).toContainText('Mechanism path · Mechanism Foundry');
   await clickStage(page, 'Mechanism Design');
   await expect(questionCard(page), 'Design draws the line already').toContainText('Look: the line of the mechanism beside your path');
-  await expect(questionCard(page)).not.toContainText('Show me');
+  await questionCard(page).getByRole('button', { name: 'Show me Mechanism path' }).click();
+  await expect(tool).toBeFocused();
+  await tool.press('Space');
+  await expect(questionCard(page), 'the card says to turn on what is off').toContainText('Turn on Mechanism path.');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('view-show')).toBeFocused();
 });
 
 test('classroom assessment slug and mechanism example video work end-to-end', async ({ page }) => {
@@ -1342,6 +1349,7 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   const guidedLibrary = gettingStarted.getByTestId('guided-project-library');
   await expect(guidedLibrary).toBeVisible();
   await expect(gettingStarted.getByTestId('getting-started-gallery')).toHaveCount(0);
+  await expect(guidedLibrary).toContainText('Make a bird fly');
   await expect(guidedLibrary).toContainText('Make a hand wave');
   await expect(guidedLibrary).not.toContainText('Make a head bob');
   await expect(guidedLibrary).toContainText('Make a foot step');
@@ -1353,7 +1361,7 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await expect(guidedLibrary.getByTestId('guided-project-card-walking-leg')).toContainText('Build four-bar');
   await expect(guidedLibrary.getByTestId('guided-project-card-spin-gears')).toContainText('Change gear size');
   await expect(guidedLibrary.getByTestId('guided-project-card-spin-gears')).toContainText('Build gear pair');
-  await expect(guidedLibrary.locator('[data-testid^="guided-project-card-"]')).toHaveCount(3);
+  await expect(guidedLibrary.locator('[data-testid^="guided-project-card-"]')).toHaveCount(ENABLED_CLASSROOM_LESSONS.length);
   for (const lesson of ENABLED_CLASSROOM_LESSONS) {
     const preview = guidedLibrary.getByTestId(`guided-project-preview-${lesson.id}`);
     await expect(preview, `${lesson.id} rendered preview is visible`).toBeVisible();
@@ -1414,7 +1422,7 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await expect(page.getByTestId('project-compact-stats')).toContainText('20mm');
   await expect(page.getByTestId('project-compact-stats')).not.toBeVisible();
   await expect(page.getByTestId('shared-workbench')).toBeVisible();
-  await expect(page.getByTestId('workspace-player-dock')).toBeVisible();
+  await expect(page.getByTestId('player')).toBeVisible();
   await expect(page.getByTestId('novice-path-panel')).toContainText('Edit Right hand');
   await expect(page.getByRole('heading', { name: 'Edit Right hand' })).toBeVisible();
   await expect(page.getByTestId('free-draw-status')).toContainText('Path ready');
@@ -1423,21 +1431,18 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await expect(pathPuppet).toHaveAttribute('data-three-renderer', 'webgl');
   // UI.md: Path opens in the locked 2.5D authoring view; 3D is an explicit inspection switch.
   await expect(pathPuppet).toHaveAttribute('data-camera-preset', 'front');
-  await expect(page.getByTestId('path-view-2d')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('view-2d')).toHaveAttribute('aria-pressed', 'true');
   await expect(pathPuppet).toHaveAttribute('data-layer-paths', 'shown');
   await expect(pathPuppet).toHaveAttribute('data-three-path-count', '1');
   await expect(pathPuppet).toHaveAttribute('data-three-selected-path-id', 'path-right-arm');
-  await expect(page.getByTestId('path-three-puppet-view-top')).toHaveCount(0);
-  await expect(page.getByTestId('path-three-puppet-view-2d')).toHaveCount(0);
-  await page.getByTestId('path-view-2d').click();
-  await expect(page.getByTestId('path-view-2d')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('view-2d').click();
+  await expect(page.getByTestId('view-2d')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('path-three-puppet-canvas')).toBeVisible();
   await expect(pathPuppet).toHaveAttribute('data-camera-preset', 'front');
   await expect(pathPuppet).toHaveAttribute('data-view-mode', '2d');
   await expect(page.getByTestId('path-shape-controls')).toBeVisible();
   await expect(page.getByLabel('Smoothness number')).toBeVisible();
-  const zoomReadout = page.getByTestId('canvas-zoom-readout');
-  const readZoomPercent = async () => Number((await zoomReadout.textContent())?.replace('%', '') ?? '0');
+  const readZoomPercent = async () => Number(await pathPuppet.getAttribute('data-camera-zoom'));
   const zoomBefore = await readZoomPercent();
   const pathCanvasForZoom = page.getByTestId('path-three-puppet-canvas');
   const pathBox = await pathCanvasForZoom.boundingBox();
@@ -1445,7 +1450,7 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await page.mouse.move(pathBox.x + pathBox.width * 0.55, pathBox.y + pathBox.height * 0.45);
   await page.mouse.wheel(0, -360);
   await expect.poll(readZoomPercent).toBeGreaterThan(zoomBefore);
-  await page.getByTestId('path-view-3d').click();
+  await page.getByTestId('view-3d').click();
   await expect(page.getByTestId('path-three-puppet-canvas')).toBeVisible();
   await expect(pathPuppet).toHaveAttribute('data-camera-preset', 'iso');
   await expect(pathPuppet).toHaveAttribute('data-view-mode', '3d');
@@ -1460,13 +1465,13 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await expect.poll(async () => Number(await pathPuppet.getAttribute('data-camera-yaw'))).toBeGreaterThan(yawBefore + 5);
   await expect(pathPuppet).toHaveAttribute('data-viewer-contract', 'shared-viewer3d:v1');
   await expect(pathPuppet).toHaveAttribute('data-layer-skeleton', 'shown');
-  await page.getByTestId('path-three-puppet-toggle-skeleton').click();
+  await toggleLayer(page, 'joints');
   await expect(pathPuppet).toHaveAttribute('data-layer-skeleton', 'hidden');
-  await page.getByTestId('path-three-puppet-toggle-skeleton').click();
+  await toggleLayer(page, 'joints');
   await expect(pathPuppet).toHaveAttribute('data-layer-skeleton', 'shown');
-  await page.getByTestId('path-three-puppet-toggle-grid').click();
+  await toggleLayer(page, 'grid');
   await expect(pathPuppet).toHaveAttribute('data-layer-grid', 'hidden');
-  await page.getByTestId('path-three-puppet-toggle-grid').click();
+  await toggleLayer(page, 'grid');
   await expect(pathPuppet).toHaveAttribute('data-layer-grid', 'shown');
   await expect(pathPuppet).toHaveAttribute('data-puppet-mode', 'thick-flat-assembly');
   await expect(pathPuppet).toHaveAttribute('data-three-part-surface', 'solid-cut-plates');
@@ -1505,10 +1510,10 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await page.getByTestId('project-file-input').setInputFiles(projectDownloadPath!);
   await expect(page.getByRole('heading', { name: 'Path Editor' })).toBeVisible();
 
-  await page.getByTestId('path-view-3d').click();
+  await page.getByTestId('view-3d').click();
   await expect(page.getByTestId('path-three-puppet-canvas')).toBeVisible();
   await page.getByRole('button', { name: 'Draw free path', exact: true }).click();
-  await expect(page.getByTestId('path-view-2d')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('view-2d')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('path-three-puppet-canvas')).toHaveCount(1);
   const pathCanvas = page.getByTestId('path-three-puppet-canvas');
   await expect(pathCanvas).toBeVisible();
@@ -1535,7 +1540,6 @@ test('character → path → foundry → design → blueprint runs end-to-end in
 
   await clickStage(page, 'Foundry');
   await expect(page.getByRole('heading', { name: 'Foundry' })).toBeVisible();
-  await expect(page.getByTestId('foundry-camera-readout')).toContainText('3D Isometric');
   await expect(page.getByTestId('foundry-three-canvas')).toBeVisible();
   const foundryRig = page.getByTestId('foundry-camera-rig');
   await expect(foundryRig).toHaveAttribute('data-three-renderer', 'webgl');
@@ -1625,9 +1629,9 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await expect(page.getByTestId('design-fit-button')).toBeVisible();
   const playback = page.getByRole('button', { name: /Play|Pause/ }).first();
   await expect(playback).toBeVisible();
-  const sharedTransport = page.getByTestId('workspace-player-dock').getByRole('button', { name: /Pause|Play/ });
+  const sharedTransport = page.getByTestId('player').getByRole('button', { name: /Pause|Play/ });
   if ((await sharedTransport.getAttribute('aria-label')) === 'Pause') await sharedTransport.click();
-  const scrubber = page.getByLabel('Workspace scrubber');
+  const scrubber = page.getByLabel('Motion', { exact: true });
   await scrubber.fill('0');
   const partsAtStart = await drawnParts(designRig);
   await scrubber.fill('25');
@@ -1684,7 +1688,7 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await expect(page.getByTestId('assembly-sensemaking-label')).toContainText('Crank turns');
   await expect(page.getByTestId('assembly-sensemaking-label')).toHaveAttribute('data-sensemaking-answer', 'The board pivots stay fixed');
   await expect(page.getByTestId('assembly-visual-progress')).toBeVisible();
-  await expect(page.getByTestId('assembly-step-list')).toContainText('Mount module to board');
+  await expect(page.getByTestId('assembly-step-list')).toContainText('Connect character');
   const assemblyWorkbench = page.getByTestId('assembly-readonly-step-strip');
   await page.getByTestId('assembly-step-list').getByRole('button', { name: /Add coupler/i }).click();
   await expect(page.getByTestId('prefab-assembly-steps'), 'the coupler lies in front of the other two links').toContainText('Layer 2');
@@ -1696,26 +1700,23 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await expect(assemblyRig, 'the marker is on the moving joint, which is in no hole of the board').toHaveAttribute('data-three-assembly-rendered-floating-marker-count', '1');
   await expect(assemblyRig).toHaveAttribute('data-three-assembly-board-surface', 'hidden');
   await expect(page.getByTestId('assembly-floating-references')).toHaveCount(0);
-  await page.getByTestId('assembly-step-list').getByRole('button', { name: /Mount module to board/i }).click();
-  await expect(page.getByTestId('assembly-guide-preview')).toContainText('Mount module to board');
-  const sharedAssemblyPlayer = page.getByTestId('workspace-player-dock');
+  await page.getByTestId('assembly-step-list').getByRole('button', { name: /Connect character/i }).click();
+  await expect(page.getByTestId('assembly-guide-preview')).toContainText('Connect character');
+  const sharedAssemblyPlayer = page.getByTestId('player');
   await expect(sharedAssemblyPlayer).toBeVisible();
   await expect(page.getByTestId('assembly-player-overlay')).toHaveCount(0);
-  await expect(sharedAssemblyPlayer.getByTestId('workspace-player-prev-step')).toBeVisible();
-  await expect(sharedAssemblyPlayer.getByTestId('workspace-player-next-step')).toBeVisible();
+  await expect(sharedAssemblyPlayer.getByTestId('player-prev-step')).toBeVisible();
+  await expect(sharedAssemblyPlayer.getByTestId('player-next-step')).toBeVisible();
   await expect(page.getByTestId('assembly-readonly-step-strip')).toBeVisible();
-  const assemblyPartsDetails = page.getByTestId('assembly-guide-preview').locator('details.blueprint-more-exports').first();
-  if (!(await assemblyPartsDetails.evaluate((element: HTMLDetailsElement) => element.open))) await assemblyPartsDetails.locator('summary').click();
-  await expect(page.getByTestId('assembly-stack-summary')).toContainText(/^Input link\s*3-hole link\s*Output link\s*5-hole link\s*Coupler\s*7-hole link\s*5 × 10 mm spacer\s*4 × Paper fastener$/);
   await expect(page.getByTestId('stage-right-inspector')).toContainText(/row \d+, column \d+/);
   await expect(page.getByTestId('prefab-assembly-steps')).toContainText(/Step \d+/);
   await expect(page.getByTestId('prefab-assembly-steps')).toContainText(/board/i);
-  await expect(assemblyWorkbench).toHaveAttribute('data-step-phase', 'mount-to-board');
+  await expect(assemblyWorkbench).toHaveAttribute('data-step-phase', 'connect-character');
   await expect(assemblyWorkbench).toHaveAttribute('data-board-mode', 'active');
-  await expect(assemblyWorkbench).toHaveAttribute('data-assembly-motion-kind', 'mount_travel_xy');
+  await expect(assemblyWorkbench).toHaveAttribute('data-assembly-motion-kind', 'connect_travel_xy');
   await expect(assemblyWorkbench).toHaveAttribute('data-active-board-coords', /[A-O](?:[1-9]|1[0-5]).*[A-O](?:[1-9]|1[0-5])/);
   await expect(assemblyWorkbench).toHaveAttribute('data-floating-reference-coords', '');
-  await expect(assemblyRig).toHaveAttribute('data-three-assembly-motion-kind', 'mount_travel_xy');
+  await expect(assemblyRig).toHaveAttribute('data-three-assembly-motion-kind', 'connect_travel_xy');
   await expect(assemblyRig).toHaveAttribute('data-three-assembly-active-board-coords', /[A-O](?:[1-9]|1[0-5]).*[A-O](?:[1-9]|1[0-5])/);
   await expect(assemblyRig).toHaveAttribute('data-three-assembly-rendered-board-marker-count', '2');
   await expect(assemblyRig).toHaveAttribute('data-three-assembly-board-surface', '15x15-hole-board');
@@ -1731,12 +1732,13 @@ test('character → path → foundry → design → blueprint runs end-to-end in
     return Math.abs(filled - Number(track.closest('section')!.dataset.progress));
   }), { message: 'the progress bar stands where the step was paused' }).toBeLessThan(1);
   await sharedAssemblyPlayer.getByRole('button', { name: 'Start over' }).click();
-  await expect(page.getByLabel('Assembly scrubber')).toHaveValue('0');
+  await expect(page.getByLabel('Step', { exact: true })).toHaveValue('0');
   await expect.poll(async () => Number(await assemblyWorkbench.getAttribute('data-progress')), { message: 'shared player start-over resets assembly progress' }).toBe(0);
-  await page.getByTestId('assembly-step-list').getByRole('button', { name: /Connect character/i }).click();
-  await expect(assemblyWorkbench).toHaveAttribute('data-assembly-motion-kind', 'connect_travel_xy');
-  await expect(assemblyRig).toHaveAttribute('data-three-assembly-motion-kind', 'connect_travel_xy');
   await page.getByTestId('assembly-step-list').getByRole('button', { name: /Test motion/i }).click();
+  await expect(assemblyWorkbench).toContainText('Turn the input link slowly.');
+  const assemblyPartsDetails = page.getByTestId('assembly-guide-preview').locator('details.blueprint-more-exports').first();
+  if (!(await assemblyPartsDetails.evaluate((element: HTMLDetailsElement) => element.open))) await assemblyPartsDetails.locator('summary').click();
+  await expect(page.getByTestId('assembly-stack-summary')).toContainText(/^Input link\s*3-hole link\s*Output link\s*5-hole link\s*Coupler\s*7-hole link\s*5 × 10 mm spacer\s*4 × Paper fastener$/);
   await expect(assemblyWorkbench).toHaveAttribute('data-assembly-motion-kind', 'scrub_time');
   await expect(assemblyRig).toHaveAttribute('data-three-assembly-motion-kind', 'scrub_time');
   await clickStage(page, 'Blueprint');
@@ -1776,8 +1778,9 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   expect(exportedPackage.assemblyGuidePdf).toMatch(/^data:application\/pdf;base64,/);
   const assemblyGuide = Buffer.from(exportedPackage.assemblyGuidePdf.split(',')[1], 'base64').toString('latin1');
   expect(assemblyGuide.slice(0, 5)).toBe('%PDF-');
-  expect(assemblyGuide).toContain('assembly guide');
-  expect(assemblyGuide).toContain('Right lower arm');
+  const { assemblySteps } = metadata.recipes[0] as { assemblySteps: Array<{ label: string; instruction: string }> };
+  for (const { label, instruction } of assemblySteps) expect(pdfWords(assemblyGuide)).toContain(`${label} ${instruction}`);
+  expect(assemblyGuide.match(/ re W n\n/g)?.length, 'each of them has a picture').toBeGreaterThan(assemblySteps.length);
 
   expect(exportedPackage.customPartsStl, 'ordinary package state does not retain the optional STL').toBe('');
   const [stlDownload] = await Promise.all([
@@ -1993,11 +1996,10 @@ test('animation performance: Foundry playback stays responsive without runaway T
   const poolSizeBefore = Number(await foundryRig.getAttribute('data-three-pool-size') ?? '0');
   const rendererGeometryBefore = Number(await foundryRig.getAttribute('data-three-renderer-geometry-count') ?? '0');
   const rendererTextureBefore = Number(await foundryRig.getAttribute('data-three-renderer-texture-count') ?? '0');
-  const phaseControl = page.getByLabel('Foundry phase');
+  const phaseControl = page.getByLabel('Motion', { exact: true });
   const phaseBefore = Number(await phaseControl.inputValue());
-  await page.getByTestId('foundry-toolbar').getByRole('button', { name: 'Play', exact: true }).click();
-  await expect(page.getByTestId('foundry-toolbar-state')).toContainText('playing');
-  await expect(page.getByTestId('foundry-toolbar-state')).not.toBeVisible();
+  await page.getByTestId('player').getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.getByTestId('player').getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
   await expect.poll(async () => Number(await phaseControl.inputValue()), {
     message: 'Foundry advances external-clock samples while retaining its Three topology',
   }).not.toBe(phaseBefore);
@@ -2018,7 +2020,7 @@ test('animation performance: Foundry playback stays responsive without runaway T
   expect(rendererTextureAfter - rendererTextureBefore, 'steady playback does not retain new renderer textures').toBe(0);
   expect(Math.abs(phaseAfter - phaseBefore), 'Foundry phase advances during optimized playback').toBeGreaterThan(0);
 
-  await page.getByTestId('foundry-toolbar').getByRole('button', { name: 'Pause', exact: true }).click();
+  await page.getByTestId('player').getByRole('button', { name: 'Pause', exact: true }).click();
   expectCleanPage(pageErrors, consoleErrors);
 });
 
@@ -2418,11 +2420,11 @@ test('Options parity updates the full-width settings workspace and blueprint def
   await page.getByRole('button', { name: /Use this mechanism/i }).click();
   const smallBoardPreview = page.getByTestId('design-shared-foundry-preview');
   await expect(smallBoardPreview).toHaveAttribute('data-design-fit-status', 'fit');
-  await page.getByLabel('Workspace scrubber').fill('15');
+  await page.getByLabel('Motion', { exact: true }).fill('15');
   await expect(smallBoardPreview).toHaveAttribute('data-design-motion-source', 'linkage-trace');
   expect(Number(await smallBoardPreview.getAttribute('data-design-animated-part-count'))).toBeGreaterThan(0);
   const targetBefore = `${await smallBoardPreview.getAttribute('data-design-target-x')},${await smallBoardPreview.getAttribute('data-design-target-y')}`;
-  await page.getByLabel('Workspace scrubber').fill('35');
+  await page.getByLabel('Motion', { exact: true }).fill('35');
   await expect.poll(async () => `${await smallBoardPreview.getAttribute('data-design-target-x')},${await smallBoardPreview.getAttribute('data-design-target-y')}`, { message: 'the hand moves with the mechanism' }).not.toBe(targetBefore);
   await clickStage(page, 'Blueprint');
   await expect(page.getByTestId('blueprint-control-panel')).toContainText('Ready.');
@@ -2731,10 +2733,10 @@ test('Path Editor sensemaking follows selected part, lock state, and anchor hand
   await expect(page.getByTestId('free-draw-status')).toContainText('No path yet');
   await expect(page.getByText('Draw a path.')).toBeVisible();
 
-  await page.getByTestId('path-view-3d').click();
+  await page.getByTestId('view-3d').click();
   await expect(page.getByTestId('path-three-puppet-canvas')).toBeVisible();
   await page.getByRole('button', { name: 'Draw free path', exact: true }).click();
-  await expect(page.getByTestId('path-view-2d')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('view-2d')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('path-three-puppet-canvas')).toHaveCount(1);
   const pathCanvas = page.getByTestId('path-three-puppet-canvas');
   const canvasBox = await pathCanvas.boundingBox();
@@ -2813,7 +2815,7 @@ test('Path Editor sensemaking follows selected part, lock state, and anchor hand
   await expect(page.getByLabel('Part pivot')).toHaveValue('right_elbow');
   await partLocked.check();
   await page.getByRole('button', { name: /Path Editor/i }).click();
-  await page.getByTestId('path-view-2d').click();
+  await page.getByTestId('view-2d').click();
   await expect(page.getByTestId('path-three-puppet-canvas')).toBeVisible();
   await expect(page.getByTestId('path-three-puppet-state')).toHaveAttribute('data-camera-preset', 'front');
   await expect(page.getByTestId('path-part-art-right_arm_lower')).toHaveCount(0);
@@ -2896,18 +2898,18 @@ test('Mechanism target ownership stays on the arm when a foot path is added', as
   });
 
   await clickStage(page, 'Foundry');
-  const foundryToolbar = page.getByTestId('foundry-toolbar');
+  const foundryToolbar = page.getByTestId('player');
   await foundryToolbar.getByRole('button', { name: 'Play', exact: true }).click();
-  await expect(page.getByTestId('foundry-toolbar-state')).toContainText('playing');
-  await foundryToolbar.getByRole('button', { name: 'Reset', exact: true }).click();
-  await expect(page.getByTestId('foundry-toolbar-state')).toContainText('paused');
+  await expect(page.getByTestId('player').getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
+  await foundryToolbar.getByRole('button', { name: 'Pause', exact: true }).click();
+  await expect(page.getByTestId('player').getByRole('button', { name: 'Play', exact: true })).toBeVisible();
 
   await clickStage(page, 'Path');
   await page.getByLabel('Motion target').selectOption('right_foot_part');
   await expect(page.getByLabel('Motion target')).toHaveValue('right_foot_part');
   await expect(page.getByTestId('free-draw-status')).toContainText('No path yet');
   await page.getByRole('button', { name: 'Draw free path', exact: true }).click();
-  await expect(page.getByTestId('path-view-2d')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('view-2d')).toHaveAttribute('aria-pressed', 'true');
   const pathCanvas = page.getByTestId('path-three-puppet-canvas');
   const canvasBox = await pathCanvas.boundingBox();
   expect(canvasBox, 'foot path canvas receives a second target stroke').toBeTruthy();
@@ -2991,15 +2993,15 @@ test('Foundry sensemaking shows library, partial range, and exported metadata', 
   await expect(threeScene).toHaveAttribute('data-anchor-pick-mode', 'three-raycaster-plane');
   const hasWebgl = await page.getByTestId('foundry-three-canvas').evaluate((canvas: HTMLCanvasElement) => Boolean(canvas.getContext('webgl2') || canvas.getContext('webgl')));
   expect(hasWebgl, 'Foundry uses an actual WebGL canvas, not a flat SVG-only preview').toBe(true);
-  await expect(page.getByTestId('workspace-player-dock')).toHaveCount(0);
+  await expect(page.getByTestId('player'), 'one player').toHaveCount(1);
   await expect(page.getByTestId('foundry-depth-overlay'), 'Foundry hides the confusing floating board plane').toHaveCount(0);
   await expect(page.getByTestId('foundry-cad-plane')).toHaveCount(0);
   await expect(page.getByTestId('foundry-angle-strip'), 'Foundry no longer adds extra multi-view mini canvases over the work area').toHaveCount(0);
   await expect(page.getByTestId('foundry-z-spacer')).toHaveCount(0);
   await expect(page.getByTestId('foundry-velocity-overlay'), 'Velocity vectors stay off until requested').toHaveCount(0);
   await expect(page.getByTestId('foundry-forces-overlay'), 'Force vectors stay off until requested').toHaveCount(0);
-  await page.getByTestId('foundry-toggle-velocity').click();
-  await page.getByTestId('foundry-toggle-forces').click();
+  await toggleLayer(page, 'speed');
+  await toggleLayer(page, 'push');
   await expect(page.getByTestId('foundry-velocity-overlay')).toBeVisible();
   await expect(page.getByTestId('foundry-forces-overlay')).toBeVisible();
   await expect(page.getByTestId('foundry-velocity-vector')).toBeVisible();
@@ -3012,7 +3014,7 @@ test('Foundry sensemaking shows library, partial range, and exported metadata', 
   await expect(page.getByTestId('foundry-forces-overlay'), 'Four-bar force originates from C, the real coupler/output joint, not a floating coupler trace point').toHaveAttribute('data-origin-source', 'coupler-output-joint');
   await expect(page.getByTestId('foundry-playhead'), 'The live playhead is drawn at the projected physical output joint, not raw path coordinates').toHaveAttribute('data-projection', 'three-camera');
   await expect(page.getByTestId('foundry-playhead')).toHaveAttribute('data-origin-source', 'coupler-output-joint');
-  await expect(threeScene, 'Generated trace/path is hidden until explicitly requested so it does not read as a floating mechanism part').toHaveAttribute('data-path-preview', 'hidden');
+  await expect(threeScene, 'the line that the mechanism draws is part of the picture').toHaveAttribute('data-path-preview', 'shown');
   await expect(page.getByTestId('foundry-physics-readout')).toHaveCount(0);
   await expect(page.getByTestId('stage-right-inspector')).not.toContainText('Preview overlays');
   await expect(threeScene).toHaveAttribute('data-friction-coefficient', /0\.\d+/);
@@ -3061,14 +3063,12 @@ test('Foundry sensemaking shows library, partial range, and exported metadata', 
   await expect(page.getByTestId('foundry-param-handles'), '4bar exposes direct A/B/C/D joint handles in the WebGL overlay').toHaveAttribute('data-handle-contract', 'move-anchor-plus-shape-handles');
   await expect(page.getByTestId('foundry-param-handles'), '4bar overlay handles keep board pivots on the low board-side stack and floating joints on top').toHaveAttribute('data-handle-z-contract', 'board-pivots-bottom-floating-top');
   await expect(page.getByTestId('foundry-param-handles'), '4bar exposes move plus A/B/C/D handles in the WebGL overlay').toHaveAttribute('data-handle-ids', 'M,A,B,C,D');
-  await expect(page.getByTestId('foundry-cycle-output-trace'), 'Foundry can switch among candidate motion target points for Mech Path').toBeEnabled();
-  await page.getByTestId('foundry-toggle-paths').click();
-  // From joint C to joint B, along the holes of the coupler, and back to C.
-  for (const trace of ['B', 'E', 'E', 'E', 'E', 'E', 'C']) {
-    await page.getByTestId('foundry-cycle-output-trace').click();
+  // The hole of the coupler that moves the target is the end of the mechanism path.
+  const foundryHole = page.locator('[data-stage="foundry"]').getByLabel('Output hole');
+  for (const [hole, trace] of [['Hole 1 (B)', 'B'], ['Hole 3', 'E'], ['Hole 7 (C)', 'C']]) {
+    await foundryHole.selectOption({ label: hole });
     await expect(threeScene).toHaveAttribute('data-three-primary-path-id', trace);
   }
-  await page.getByTestId('foundry-toggle-paths').click();
   const handleZMap = await page.getByTestId('foundry-param-handles').getAttribute('data-handle-z-map') ?? '';
   const handleZ = Object.fromEntries(handleZMap.split(',').map(item => { const [id, value] = item.split(':'); return [id, Number(value)]; }));
   expect(handleZ.A, 'A handle is projected on its short board-pivot stack, not the global top layer').toBeLessThan(handleZ.B);
@@ -3097,7 +3097,6 @@ test('Foundry sensemaking shows library, partial range, and exported metadata', 
   await page.getByLabel('Foundry mechanism type').selectOption('gear_linkage');
   await expect(page.getByTestId('foundry-parametric-editor'), 'Gear linkage exposes the shared parametric editor').toBeVisible();
   await expect(page.getByTestId('foundry-param-handles'), 'Gear linkage keeps the shared move handle even without 4bar-only shape handles').toHaveAttribute('data-handle-ids', 'M');
-  await page.getByTestId('foundry-toggle-paths').click();
   await expect(threeScene, 'Gear linkage shows all selectable Mech Path candidates').toHaveAttribute('data-three-path-trace-ids', 'B,C,R');
   await expect(threeScene, 'Gear linkage defaults to the shared linkage output as the Mech Path target').toHaveAttribute('data-three-primary-path-id', 'R');
   const gearLinkageCanvasPane = page.getByTestId('foundry-canvas-pane');
@@ -3109,7 +3108,6 @@ test('Foundry sensemaking shows library, partial range, and exported metadata', 
   await page.mouse.move(moveHandleBox!.x + moveHandleBox!.width / 2 + 80, moveHandleBox!.y + moveHandleBox!.height / 2 + 20);
   await page.mouse.up();
   await expect.poll(async () => gearLinkageCanvasPane.getAttribute('data-fit-anchor-grid'), { message: 'dragging the M handle repositions gear linkage on the fabrication board' }).not.toBe(gearLinkageAnchorBefore);
-  await page.getByTestId('foundry-toggle-paths').click();
 
   await page.getByLabel('Foundry mechanism type').selectOption('4bar');
   await expect(page.getByLabel('Input link length'), '4bar exposes visible linkage blank selectors instead of hidden generic numbers').toBeVisible();
@@ -3205,13 +3203,6 @@ test('Blueprint renders the four visual layers from the canonical build plan', a
   await dismissStartupAnnouncement(page);
   await openFabricationReadyFourBar(page);
   await clickStage(page, 'Blueprint');
-  const legend = page.getByTestId('blueprint-legend');
-  await expect(legend).toBeVisible();
-  await expect(legend).toContainText('Character');
-  await expect(legend).toContainText('Mechanism');
-  await expect(legend).toContainText('Board');
-  await expect(legend).toContainText('Motion path');
-  await expect(legend.locator('.blueprint-legend-swatch')).toHaveCount(4);
   const preview = page.getByTestId('blueprint-build-preview');
   await expect(preview).toBeVisible();
   await expect(preview).toContainText('12 x 12 in / 100% physical model');
@@ -3545,7 +3536,7 @@ test('Recommendation sheet replaces the path owner and blueprint recipe', async 
   await expect(designPreview).toHaveAttribute('data-design-target-joint-id', /\S/);
   expect(Number(await designPreview.getAttribute('data-design-animated-part-count'))).toBeGreaterThan(0);
   const targetBeforeScrub = `${await designPreview.getAttribute('data-design-target-x')},${await designPreview.getAttribute('data-design-target-y')}`;
-  await page.getByLabel('Workspace scrubber').fill('28');
+  await page.getByLabel('Motion', { exact: true }).fill('28');
   await expect.poll(async () => `${await designPreview.getAttribute('data-design-target-x')},${await designPreview.getAttribute('data-design-target-y')}`, { message: 'Design character target follows the physical linkage trace through scrubber changes' }).not.toBe(targetBeforeScrub);
   expect(Number(await designPreview.getAttribute('data-design-generated-path-error')), 'the arm reaches the output here, and the hand is on it').toBeLessThan(1);
   await expect(designPreview.getByTestId('foundry-camera-rig')).toHaveAttribute('data-path-preview', 'shown');
@@ -3599,12 +3590,12 @@ test('Foundry toolbar toggles preview, forces, velocity, trail, and sensemaking'
   await openWavingArmTemplate(page);
   await page.getByRole('button', { name: /Foundry/i }).click();
 
-  await expect(page.getByTestId('foundry-toolbar')).toBeVisible();
+  await expect(page.getByTestId('player')).toBeVisible();
   const threeScene = page.getByTestId('foundry-camera-rig');
-  await expect(threeScene).toHaveAttribute('data-path-preview', 'hidden');
+  await expect(threeScene).toHaveAttribute('data-path-preview', 'shown');
   const foundryCanvasPane = page.getByTestId('foundry-canvas-pane');
   await expect(foundryCanvasPane).toHaveAttribute('data-user-path-preview', 'shown');
-  await expect(foundryCanvasPane).toHaveAttribute('data-mechanism-path-preview', 'hidden');
+  await expect(foundryCanvasPane).toHaveAttribute('data-mechanism-path-preview', 'shown');
   await expect(foundryCanvasPane).toHaveAttribute('data-user-path-basis', 'mechanism-fit-context');
   await expect(foundryCanvasPane).toHaveAttribute('data-user-path-bounds', /-?\d+\.\d{2},-?\d+\.\d{2},-?\d+\.\d{2},-?\d+\.\d{2}/);
   const foundryFitError = Number(await foundryCanvasPane.getAttribute('data-user-to-mech-fit-error'));
@@ -3624,28 +3615,23 @@ test('Foundry toolbar toggles preview, forces, velocity, trail, and sensemaking'
       && topOf('foundry-parametric-editor') < topOf('foundry-fabrication-stack')
       && topOf('foundry-fabrication-stack') < topOf('foundry-view-controls');
   }), 'Foundry right pane orders the question, the sizes that it asks about, Stack, then compact view controls').toBe(true);
-  await page.getByTestId('foundry-toggle-user-path').click();
+  await toggleLayer(page, 'yourPath');
   await expect(foundryCanvasPane).toHaveAttribute('data-user-path-preview', 'hidden');
   await expect(page.getByTestId('foundry-user-path-overlay')).toHaveCount(0);
-  await page.getByTestId('foundry-toggle-user-path').click();
+  await toggleLayer(page, 'yourPath');
   await expect(foundryCanvasPane).toHaveAttribute('data-user-path-preview', 'shown');
   await expect(page.getByTestId('foundry-user-path-overlay')).toBeVisible();
-  await page.getByTestId('foundry-toggle-paths').click();
-  await expect(foundryCanvasPane).toHaveAttribute('data-mechanism-path-preview', 'shown');
-  await expect(threeScene).toHaveAttribute('data-path-preview', 'shown');
   await expect(threeScene).toHaveAttribute('data-three-primary-path-bounds', /-?\d+\.\d{2},-?\d+\.\d{2},-?\d+\.\d{2},-?\d+\.\d{2}/);
   await expect(threeScene).toHaveAttribute('data-three-path-trace-ids', 'B,C');
   await expect(threeScene).toHaveAttribute('data-three-primary-path-id', 'C');
-  await page.getByTestId('foundry-toggle-paths').click();
+  await toggleLayer(page, 'mechanismPath');
   await expect(foundryCanvasPane).toHaveAttribute('data-mechanism-path-preview', 'hidden');
   await expect(threeScene).toHaveAttribute('data-path-preview', 'hidden');
-  await page.getByTestId('foundry-toggle-trail').click();
-  await expect(threeScene).toHaveAttribute('data-trail', 'shown');
   await expect(page.getByTestId('foundry-forces-overlay')).toHaveCount(0);
-  await page.getByTestId('foundry-toggle-forces').click();
+  await toggleLayer(page, 'push');
   await expect(page.getByTestId('foundry-forces-overlay')).toBeVisible();
   await expect(page.getByTestId('foundry-velocity-overlay')).toHaveCount(0);
-  await page.getByTestId('foundry-toggle-velocity').click();
+  await toggleLayer(page, 'speed');
   await expect(page.getByTestId('foundry-velocity-overlay')).toBeVisible();
   await page.getByRole('button', { name: 'Hint' }).click();
   await expect(questionCard(page)).toContainText('Hint:');
@@ -3654,8 +3640,7 @@ test('Foundry toolbar toggles preview, forces, velocity, trail, and sensemaking'
   const velocityBeforePlay = await page.getByTestId('foundry-velocity-vector').evaluate((line: SVGLineElement) => [line.getAttribute('x1'), line.getAttribute('y1'), line.getAttribute('x2'), line.getAttribute('y2')].join(','));
   const partsBeforePlay = await drawnParts(threeScene);
   await page.getByRole('button', { name: 'Play' }).click();
-  await expect(page.getByTestId('foundry-toolbar-state')).toContainText('playing');
-  await expect(page.getByTestId('foundry-toolbar-state')).not.toBeVisible();
+  await expect(page.getByTestId('player').getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
   await expect.poll(() => changedParts(threeScene, partsBeforePlay), { message: 'every link moves while it plays' })
     .toEqual(expect.arrayContaining(['input', 'coupler', 'output']));
   await expect.poll(async () => page.getByTestId('foundry-velocity-vector').evaluate((line: SVGLineElement) => [line.getAttribute('x1'), line.getAttribute('y1'), line.getAttribute('x2'), line.getAttribute('y2')].join(',')), { message: 'live velocity vector follows the running mechanism' }).not.toBe(velocityBeforePlay);
@@ -3671,19 +3656,14 @@ test('Foundry toolbar toggles preview, forces, velocity, trail, and sensemaking'
   await expect.poll(() => wentFromFirst('B'), { message: 'the handle on the turning crank goes with it while it plays' }).toBeGreaterThan(8);
   await expect.poll(() => wentFromFirst('C'), { message: 'the handle on the output joint goes with it while it plays' }).toBeGreaterThan(4);
   expect(await wentFromFirst('D'), 'the handle on the fixed pivot stays').toBeLessThan(0.5);
-  await page.getByRole('button', { name: 'Reset' }).click();
-  await expect(page.getByTestId('foundry-toolbar-state')).toContainText('paused');
-  await expect(page.getByTestId('foundry-toolbar-state')).not.toBeVisible();
+  const cameraBeforeReset = await threeScene.getAttribute('data-camera-yaw');
+  await page.getByTestId('foundry-parametric-editor').getByRole('button', { name: 'Reset', exact: true }).click();
+  await expect(page.getByTestId('player').getByRole('button', { name: 'Pause', exact: true }), 'Reset is for the sizes, and the motion goes on').toBeVisible();
   await expect(threeScene).toHaveAttribute('data-path-preview', 'hidden');
   await expect(foundryCanvasPane).toHaveAttribute('data-user-path-preview', 'shown');
-  await expect(page.getByTestId('foundry-user-path-overlay')).toBeVisible();
-  await expect(threeScene).toHaveAttribute('data-trail', 'hidden');
-  await expect(threeScene).toHaveAttribute('data-layer-forces', 'hidden');
-  await expect(threeScene).toHaveAttribute('data-layer-velocity', 'hidden');
-  await expect(threeScene).toHaveAttribute('data-camera-preset', 'iso');
-  await expect(page.getByTestId('foundry-camera-readout')).toContainText('3D Isometric');
-  await expect(page.getByTestId('foundry-forces-overlay')).toHaveCount(0);
-  await expect(page.getByTestId('foundry-velocity-overlay')).toHaveCount(0);
+  await expect(threeScene).toHaveAttribute('data-layer-forces', 'shown');
+  await expect(threeScene).toHaveAttribute('data-layer-velocity', 'shown');
+  await expect(threeScene).toHaveAttribute('data-camera-yaw', cameraBeforeReset!);
 });
 
 test('The example loop moves only while it can be seen, and holds for Pause and reduced motion', async ({ page }) => {
@@ -3745,7 +3725,7 @@ test('Foundry defers Rapier until physics diagnostics are requested', async ({ p
   await expect(rig).toHaveAttribute('data-physics-kernel-runtime', 'idle');
   expect(rapierBytes).toEqual([]);
 
-  await page.getByTestId('foundry-toggle-forces').click();
+  await toggleLayer(page, 'push');
   await expect(rig).toHaveAttribute('data-physics-kernel-runtime', 'ready', {
     timeout: 60_000,
   });
@@ -3871,7 +3851,7 @@ test('Classroom playback is opt-in and pauses across stage or hidden-tab boundar
   await page.goto(process.env.PLAYWRIGHT_BASE_PATH || '/');
   await dismissStartupAnnouncement(page);
   await openWavingArmTemplate(page);
-  const player = page.getByTestId('workspace-player-dock');
+  const player = page.getByTestId('player');
   await expect(player.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
   await player.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(player.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
@@ -4073,17 +4053,14 @@ test('Foundry supports CAD-style 3D camera presets and drag orbit', async ({ pag
   await expect(rig).toHaveAttribute('data-camera-preset', 'iso');
   await expect(rig).toHaveAttribute('data-viewer-contract', 'shared-viewer3d:v1');
   await expect(rig).toHaveAttribute('data-layer-grid', 'shown');
-  await expect(rig).toHaveAttribute('data-layer-paths', 'hidden');
+  await expect(rig).toHaveAttribute('data-layer-paths', 'shown');
   await expect(rig).toHaveAttribute('data-anchor-pick-mode', 'three-raycaster-plane');
   await expect.poll(async () => {
     const pane = (await page.getByTestId('foundry-canvas-pane').boundingBox())!;
     const joints = await Promise.all(['A', 'B', 'C', 'D'].map(id => page.getByTestId(`foundry-param-handle-${id}`).boundingBox()));
     return joints.every(box => box && box.x > pane.x && box.x + box.width < pane.x + pane.width && box.y > pane.y && box.y + box.height < pane.y + pane.height);
   }, { message: 'the first view shows every joint' }).toBe(true);
-  await page.getByTestId('foundry-canvas-pane').getByRole('button', { name: 'Isometric', exact: true }).click();
-  await expect(rig, 'a preset is the reference view').toHaveAttribute('data-camera-zoom', '0.820');
-  await expect(page.getByTestId('foundry-camera-readout')).toContainText('3D Isometric');
-  await expect(page.getByTestId('foundry-sim-badge')).toBeVisible();
+  await expect(rig).toHaveAttribute('data-camera-preset', 'iso');
   await expect(page.getByTestId('foundry-opacity-panel')).toBeVisible();
   await expect(page.getByTestId('stage-right-inspector').getByTestId('foundry-opacity-panel')).toBeVisible();
   await expect(page.getByTestId('foundry-explode-panel')).toBeVisible();
@@ -4110,33 +4087,9 @@ test('Foundry supports CAD-style 3D camera presets and drag orbit', async ({ pag
   });
   await expect(rig).toHaveAttribute('data-three-exploded', 'false');
   await expect.poll(couplerFromBoardMm, { message: 'and brings it back' }).toBeCloseTo(assembledMm, 2);
-  await expect(page.getByTestId('foundry-toolbar')).toBeVisible();
-  const centerPaneBox = await page.getByTestId('stage-canvas-pane').boundingBox();
-  expect(centerPaneBox, 'center pane box for overlay containment').toBeTruthy();
-  const overlayBoxes = await Promise.all([
-    ['camera', page.getByTestId('foundry-camera-controls')] as const,
-    ['sim', page.getByTestId('foundry-sim-badge')] as const,
-    ['playback', page.getByTestId('foundry-toolbar')] as const
-  ].map(async ([name, locator]) => [name, await locator.boundingBox()] as const));
-  for (const [name, box] of overlayBoxes) {
-    expect(box, `${name} overlay box`).toBeTruthy();
-    expect(box!.x, `${name} overlay stays inside center left`).toBeGreaterThanOrEqual(centerPaneBox!.x - 1);
-    expect(box!.x + box!.width, `${name} overlay stays inside center right`).toBeLessThanOrEqual(centerPaneBox!.x + centerPaneBox!.width + 1);
-    expect(box!.y, `${name} overlay stays inside center top`).toBeGreaterThanOrEqual(centerPaneBox!.y - 1);
-    expect(box!.y + box!.height, `${name} overlay stays inside center bottom`).toBeLessThanOrEqual(centerPaneBox!.y + centerPaneBox!.height + 1);
-  }
-  const topOverlays = overlayBoxes.filter(([name]) => name !== 'playback');
-  for (let i = 0; i < topOverlays.length; i++) {
-    for (let j = i + 1; j < topOverlays.length; j++) {
-      const [aName, a] = topOverlays[i];
-      const [bName, b] = topOverlays[j];
-      const intersect = a!.x < b!.x + b!.width
-        && a!.x + a!.width > b!.x
-        && a!.y < b!.y + b!.height
-        && a!.y + a!.height > b!.y;
-      expect(intersect, `${aName} overlay does not block ${bName}`).toBe(false);
-    }
-  }
+  await expect(page.getByTestId('player')).toBeVisible();
+  const [barBox, sceneBox] = [await page.locator('.canvas-bar').boundingBox(), await preview.boundingBox()];
+  expect(barBox!.y, 'the bar stands under the picture and not on it').toBeGreaterThanOrEqual(sceneBox!.y + sceneBox!.height - 1);
   await preview.evaluate((el: HTMLElement) => { el.style.height = '389px'; });
   await expect.poll(async () => {
     const box = await preview.boundingBox();
@@ -4147,7 +4100,7 @@ test('Foundry supports CAD-style 3D camera presets and drag orbit', async ({ pag
   expect(nonStandardBox, 'preview was resized to exercise a non-1.5 projection aspect').toBeTruthy();
   expect(Math.abs((nonStandardBox!.width / nonStandardBox!.height) - 1.5), 'test covers non-360/240 preview proportions').toBeGreaterThan(0.05);
   const overlayCenter = async () => overlay.evaluate((svg: SVGSVGElement) => ({ x: svg.viewBox.baseVal.width / 2, y: svg.viewBox.baseVal.height / 2 }));
-  await page.getByTestId('foundry-toggle-velocity').click();
+  await toggleLayer(page, 'speed');
   await expect(page.getByTestId('foundry-velocity-vector')).toBeVisible();
   const isoYaw = await rig.getAttribute('data-camera-yaw');
   const vectorOrigin = async () => page.getByTestId('foundry-velocity-vector').evaluate((line: SVGLineElement) => [
@@ -4172,7 +4125,6 @@ test('Foundry supports CAD-style 3D camera presets and drag orbit', async ({ pag
   await preview.hover();
   await page.mouse.wheel(0, -360);
   await expect.poll(async () => Number(await rig.getAttribute('data-camera-zoom')), { message: 'wheel zoom changes the actual Three camera distance' }).toBeGreaterThan(zoomBeforeWheel);
-  await expect(page.getByTestId('foundry-camera-readout')).toContainText('%');
   const zoomAfterWheel = Number(await rig.getAttribute('data-camera-zoom'));
   const panBeforeShiftDrag = {
     x: Number(await rig.getAttribute('data-camera-pan-x')),
@@ -4191,27 +4143,29 @@ test('Foundry supports CAD-style 3D camera presets and drag orbit', async ({ pag
   expect(Number(await rig.getAttribute('data-camera-zoom')), 'shift-pan keeps dolly zoom stable').toBeCloseTo(zoomAfterWheel, 2);
 
   for (const preset of ['front', 'side', 'top', 'iso', 'front'] as const) {
-    await page.getByTestId(`foundry-camera-preset-${preset}`).click();
+    if (preset === 'front') await page.getByTestId('view-2d').click();
+    else {
+      await page.getByTestId('view-3d').click();
+      await lookFrom(page, preset === 'side' ? 'Side' : preset === 'top' ? 'Top' : 'Corner');
+    }
     await expect(rig).toHaveAttribute('data-camera-preset', preset);
-    await expect(rig, 'camera presets recenter the workplane after pan so the screen matches the reference view').toHaveAttribute('data-camera-pan-x', '0.000');
-    await expect(rig, 'camera presets recenter the workplane after pan so the screen matches the reference view').toHaveAttribute('data-camera-pan-y', '0.000');
     if (preset === 'side') {
       const contract = JSON.parse(await rig.getAttribute('data-viewer-contract-state') ?? '{}');
       expect(contract).toMatchObject({ tab: 'foundry', cameraPreset: 'side', mode: '3d' });
     }
   }
-  await expect(page.getByTestId('foundry-camera-readout')).toContainText('3D Front');
-  await page.getByTestId('foundry-toggle-grid').click();
+  await toggleLayer(page, 'grid');
   await expect(rig).toHaveAttribute('data-layer-grid', 'hidden');
-  await page.getByTestId('foundry-toggle-paths').click();
-  await expect(rig).toHaveAttribute('data-layer-paths', 'shown');
-  await page.getByTestId('foundry-toggle-paths').click();
+  await toggleLayer(page, 'mechanismPath');
   await expect(rig).toHaveAttribute('data-layer-paths', 'hidden');
-  await page.getByTestId('foundry-toggle-grid').click();
+  await toggleLayer(page, 'mechanismPath');
+  await expect(rig).toHaveAttribute('data-layer-paths', 'shown');
+  await toggleLayer(page, 'grid');
   await expect(rig).toHaveAttribute('data-layer-grid', 'shown');
   await expect(rig).not.toHaveAttribute('data-camera-yaw', isoYaw ?? '');
   await expect.poll(vectorOrigin, { message: 'physics vector origin is camera-projected with the 3D mechanism joints' }).not.toBe(isoVectorOrigin);
 
+  await page.getByTestId('view-3d').click();
   const yawBeforeDrag = await rig.getAttribute('data-camera-yaw');
   await page.mouse.move(previewBox!.x + previewBox!.width * 0.5, previewBox!.y + previewBox!.height * 0.5);
   await page.mouse.down();
@@ -4219,7 +4173,6 @@ test('Foundry supports CAD-style 3D camera presets and drag orbit', async ({ pag
   await page.mouse.up();
 
   await expect(rig).toHaveAttribute('data-camera-preset', 'custom');
-  await expect(page.getByTestId('foundry-camera-readout')).toContainText('3D Custom view');
   expect(await rig.getAttribute('data-camera-yaw')).not.toBe(yawBeforeDrag);
 
   const orbitAnchorMarker = page.getByTestId('foundry-anchor-marker');
@@ -4365,7 +4318,7 @@ test('Mobile path editor keeps Draw free path action above the canvas', async ({
   const drawButton = page.getByRole('button', { name: 'Draw free path', exact: true });
   const canvas = page.getByTestId('path-three-puppet-canvas');
   await expect(drawButton).toBeVisible();
-  await expect(page.getByTestId('path-view-switch')).toBeVisible();
+  await expect(page.getByTestId('view-2d')).toBeVisible();
   await expect(canvas).toBeVisible();
   const drawBox = await drawButton.boundingBox();
   const canvasBox = await canvas.boundingBox();
@@ -4432,39 +4385,6 @@ test('Mobile startup shows compact Getting Started with a session opt-out', asyn
   await expect(page.getByTestId('getting-started-hide-session')).toBeVisible();
   await page.getByTestId('getting-started-dialog').getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page.getByTestId('project-lifecycle-panel')).toBeVisible();
-});
-
-test('Shared player dock overlays the canvas, does not take layout space, and can be dragged', async ({ page }) => {
-  for (const width of [901, 950, 1024]) {
-    await page.setViewportSize({ width, height: 768 });
-    await page.goto(process.env.PLAYWRIGHT_BASE_PATH || '/');
-    await dismissStartupAnnouncement(page);
-    await openWavingArmTemplate(page);
-    await page.getByTestId('workspace-steps').getByRole('button', { name: 'Mechanism Design' }).click();
-    await expect(page.locator('[data-stage="design"]')).toBeVisible();
-
-    const leftBox = await page.getByTestId('stage-left-pane').boundingBox();
-    const rightBox = await page.getByTestId('stage-right-inspector').boundingBox();
-    const dockBox = await page.getByTestId('workspace-player-dock').boundingBox();
-    const workbenchBox = await page.getByTestId('shared-workbench').boundingBox();
-    const frameBox = await page.locator('.editor-stage-frame').boundingBox();
-    expect(leftBox, `left pane layout box at ${width}px`).toBeTruthy();
-    expect(rightBox, `right inspector layout box at ${width}px`).toBeTruthy();
-    expect(dockBox, `player dock layout box at ${width}px`).toBeTruthy();
-    expect(workbenchBox, `workbench layout box at ${width}px`).toBeTruthy();
-    expect(frameBox, `stage frame layout box at ${width}px`).toBeTruthy();
-    await expect(page.getByTestId('stage-player-row')).toHaveCSS('position', 'absolute');
-    expect(frameBox!.height, `player dock does not reserve a lower flex row at ${width}px`).toBeGreaterThan(workbenchBox!.height - 40);
-    const overlaps = (a: NonNullable<typeof dockBox>, b: NonNullable<typeof dockBox>) =>
-      a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
-    expect(overlaps(dockBox!, leftBox!), `player dock does not geometrically overlap the workflow pane at ${width}px`).toBe(false);
-    expect(overlaps(dockBox!, rightBox!), `player dock does not geometrically overlap the right inspector at ${width}px`).toBe(false);
-  }
-
-  const before = await page.getByTestId('workspace-player-dock').boundingBox();
-  await page.getByTestId('workspace-player-drag-handle').dragTo(page.getByTestId('stage-canvas-pane'), { targetPosition: { x: 40, y: 40 } });
-  const after = await page.getByTestId('workspace-player-dock').boundingBox();
-  expect(Math.abs((after!.x - before!.x)) + Math.abs((after!.y - before!.y)), 'player dock moves by dragging the title handle').toBeGreaterThan(20);
 });
 
 test('Options settings scroll inside the center workspace without moving its panes', async ({ page }) => {
@@ -4634,7 +4554,7 @@ test('Workflow tabs keep their stage-owned pane roles', async ({ page }) => {
   await expect(workflowRail.getByRole('button', { name: 'Path Editor' })).toHaveAttribute('aria-current', 'step');
   expect(await workflowRail.evaluate(element => getComputedStyle(element).position)).toBe('fixed');
 
-  const assertPaneContract = async (leftText: RegExp | string, centerText: RegExp | string, rightText: RegExp | string, allowedCenterControlSelector = '.canvas-zoom-toolbar', surfaceSelector = 'svg, canvas') => {
+  const assertPaneContract = async (leftText: RegExp | string, centerText: RegExp | string, rightText: RegExp | string, allowedCenterControlSelector = '.canvas-bar', surfaceSelector = 'svg, canvas') => {
     const left = page.getByTestId('stage-left-pane');
     const center = page.getByTestId('stage-canvas-pane');
     const right = page.getByTestId('stage-right-inspector');
@@ -4670,25 +4590,25 @@ test('Workflow tabs keep their stage-owned pane roles', async ({ page }) => {
     expect(centerBox!.width, 'center workspace dominates the inspector').toBeGreaterThan(rightBox!.width);
   };
 
-  await assertPaneContract('Edit Right hand', '3D', 'Right hand', '.canvas-zoom-toolbar, .path-view-switch');
+  await assertPaneContract('Edit Right hand', '3D', 'Right hand');
   await expect(page.getByTestId('stage-left-pane')).not.toContainText('Rig setup');
   await expect(page.getByTestId('stage-left-pane')).not.toContainText(/Add layer|Remove layer|New handle/);
 
   await page.getByRole('button', { name: /Foundry/i }).click();
-  await assertPaneContract('Templates', '3D Isometric', 'Question', '.canvas-zoom-toolbar, .foundry-camera-hud, .foundry-playback-hud');
+  await assertPaneContract('Templates', '3D', 'Question');
   await expect(page.getByTestId('stage-left-pane')).toContainText('Use this mechanism');
 
   await page.getByTestId('foundry-fit-path').click();
   await expect(page.getByRole('button', { name: /Use this mechanism/i })).toBeEnabled();
   await page.getByRole('button', { name: /Use this mechanism/i }).click();
   await expect(page.getByRole('heading', { name: 'Mechanism Design' })).toBeVisible();
-  await assertPaneContract('Mechanisms', '3D', 'Parameters', '.canvas-zoom-toolbar, .foundry-camera-hud, .foundry-opacity-panel, [data-testid="foundry-explode-panel"]');
+  await assertPaneContract('Mechanisms', '3D', 'Parameters');
   await expect(page.getByTestId('design-shared-foundry-preview')).toBeVisible();
 
   await clickStage(page, 'Blueprint');
   await assertPaneContract('Blueprint', '', 'Build spot', '.blueprint-document-preview', '.blueprint-document-preview');
   await clickStage(page, 'Assembly');
-  await assertPaneContract('Steps', 'Build animation', 'Assembly', '.assembly-readonly-step-strip', '.assembly-readonly-step-strip');
+  await assertPaneContract('Steps', '3D', 'Assembly', '.canvas-bar, .assembly-readonly-step-strip', '.assembly-readonly-step-strip');
 
   await page.getByRole('button', { name: /Options/i }).click();
   const optionsLeft = page.getByTestId('stage-left-pane');
@@ -4724,7 +4644,7 @@ test('Fullscreen desktop layouts keep every workflow pane inside the viewport', 
     await page.goto(process.env.PLAYWRIGHT_BASE_PATH || '/');
     await dismissStartupAnnouncement(page);
     await openWavingArmTemplate(page);
-    const pauseButton = page.getByTestId('workspace-player-dock').getByRole('button', { name: 'Pause', exact: true });
+    const pauseButton = page.getByTestId('player').getByRole('button', { name: 'Pause', exact: true });
     if (await pauseButton.count()) await pauseButton.click();
 
     for (const [stageName, heading] of stages) {
@@ -4815,8 +4735,8 @@ test('Animation resumes after leaving path drawing mode', async ({ page }) => {
   await page.goto(process.env.PLAYWRIGHT_BASE_PATH || '/');
   await dismissStartupAnnouncement(page);
   await openWavingArmTemplate(page);
-  const playerDock = page.getByTestId('workspace-player-dock');
-  const scrubber = page.getByLabel('Workspace scrubber');
+  const playerDock = page.getByTestId('player');
+  const scrubber = page.getByLabel('Motion', { exact: true });
   await playerDock.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(playerDock.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Draw free path', exact: true }).click();
@@ -4840,48 +4760,37 @@ test('Command menu and shared canvas zoom persist across workflow stages', async
   await page.goto(process.env.PLAYWRIGHT_BASE_PATH || '/');
   await dismissStartupAnnouncement(page);
   await openWavingArmTemplate(page);
-  const assertZoomInClickable = async (expectedAfterClick: string) => {
-    const zoomIn = page.getByLabel('Zoom in');
-    await expect(zoomIn).toBeVisible();
-    await zoomIn.scrollIntoViewIfNeeded();
-    const zoomBox = await zoomIn.boundingBox();
-    expect(zoomBox, 'zoom-in button box').toBeTruthy();
-    const hitLabel = await page.evaluate(({ x, y }) => {
-      const target = document.elementFromPoint(x, y);
-      return target?.closest('button')?.getAttribute('aria-label') ?? '';
-    }, { x: zoomBox!.x + zoomBox!.width / 2, y: zoomBox!.y + zoomBox!.height / 2 });
-    expect(hitLabel, 'zoom toolbar is topmost at its click point').toBe('Zoom in');
-    await zoomIn.click();
-    await expect(page.getByTestId('canvas-zoom-readout')).toHaveText(expectedAfterClick);
+  const pathState = page.getByTestId('path-three-puppet-state');
+  const pathZoom = async () => Number(await pathState.getAttribute('data-camera-zoom'));
+  const viewMenu = async (command: string) => {
+    await page.getByTestId('top-command-bar').getByText('View', { exact: true }).click();
+    await page.getByRole('button', { name: command, exact: true }).click();
   };
-
   await expect(page.getByTestId('top-command-bar')).toBeVisible();
-  await expect(page.getByTestId('canvas-zoom-readout')).toHaveText('100%');
-  await assertZoomInClickable('120%');
+  await expect(page.getByTestId('path-three-puppet')).toHaveAttribute('data-three-initial-scene-ready', 'true');
+  const wholePath = await pathZoom();
+  await viewMenu('Zoom In');
+  await expect.poll(pathZoom).toBeCloseTo(wholePath * 1.2, 2);
 
   await page.getByRole('button', { name: /Mechanism Design/i }).click();
   await expect(page.getByRole('heading', { name: 'Mechanism Design' })).toBeVisible();
-  await expect(page.getByTestId('canvas-zoom-readout')).toHaveCount(0);
   const designSharedPreview = page.getByTestId('design-shared-foundry-preview');
   await expect(designSharedPreview).toBeVisible();
   const designSharedRig = designSharedPreview.getByTestId('foundry-camera-rig');
-  const foundryZoomBefore = Number(await designSharedRig.getAttribute('data-camera-zoom'));
+  const designZoom = async () => Number(await designSharedRig.getAttribute('data-camera-zoom'));
+  const wholeDesign = await designZoom();
   await designSharedPreview.hover();
   await page.mouse.wheel(0, -10000);
-  await expect.poll(async () => Number(await designSharedRig.getAttribute('data-camera-zoom')), { message: 'Design uses the integrated automata wheel zoom instead of the legacy 2D canvas zoom' }).toBeGreaterThan(foundryZoomBefore);
+  await expect.poll(designZoom).toBeGreaterThan(wholeDesign);
+  const byWheel = await designZoom();
+  await viewMenu('Zoom In');
+  await expect.poll(designZoom, 'the menu works on the canvas that is open').toBeGreaterThan(byWheel);
   await page.getByRole('button', { name: /Path Editor/i }).click();
-  await expect(page.getByTestId('canvas-zoom-readout')).toHaveText('120%');
-  await assertZoomInClickable('144%');
-  await page.getByRole('button', { name: /Mechanism Design/i }).click();
-  await expect(page.getByTestId('design-shared-foundry-preview')).toBeVisible();
-  await expect(page.getByTestId('canvas-zoom-readout')).toHaveCount(0);
-  await page.getByRole('button', { name: /Path Editor/i }).click();
-  await expect(page.getByTestId('canvas-zoom-readout')).toHaveText('144%');
-
-  await page.getByTestId('top-command-bar').getByText('View', { exact: true }).click();
-  await page.getByRole('button', { name: 'Reset View' }).click();
-  await expect(page.getByTestId('canvas-zoom-readout')).toHaveText('100%');
-  await expect(page.getByTestId('status-bar')).toContainText('Canvas fitted to sheet');
+  await expect(pathState).toBeVisible();
+  await expect.poll(pathZoom, 'Path is as it was left').toBeCloseTo(wholePath * 1.2, 2);
+  await viewMenu('Reset View');
+  await expect.poll(pathZoom).toBeCloseTo(wholePath, 2);
+  await expect(page.getByTestId('status-bar')).toContainText('All in view');
 
   await page.evaluate(() => localStorage.setItem('motionsmith.workspace', JSON.stringify({
     stage: 'not-a-stage',
@@ -4893,12 +4802,11 @@ test('Command menu and shared canvas zoom persist across workflow stages', async
   await expect(page.getByRole('heading', { name: 'Path Editor' })).toBeVisible();
   await expect(page.getByTestId('status-bar')).toContainText('ignored invalid workspace viewport');
   await expect(page.getByTestId('status-bar')).toContainText('ignored invalid workspace stage');
-  await expect(page.getByTestId('canvas-zoom-readout')).toHaveText('100%');
+  await expect.poll(pathZoom).toBeCloseTo(wholePath, 2);
 
   await page.setViewportSize({ width: 899, height: 720 });
   await page.getByRole('button', { name: 'Path', exact: true }).click();
-  await expect(page.getByTestId('canvas-zoom-readout')).toHaveText('100%');
-  await assertZoomInClickable('120%');
+  await page.getByTestId('view-fit').click();
   await page.getByRole('button', { name: 'Design', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Mechanism Design' })).toBeVisible();
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -4974,11 +4882,11 @@ test('Command menu and shared canvas zoom persist across workflow stages', async
 
   await page.getByTestId('workspace-steps').getByRole('button', { name: 'Path Editor' }).click();
   await expect(page.getByRole('heading', { name: 'Path Editor' })).toBeVisible();
-  const zoomBeforeShiftPlus = await page.getByTestId('canvas-zoom-readout').textContent();
+  const zoomBeforeShiftPlus = await pathZoom();
   await page.keyboard.press('Control+Shift+=');
-  await expect.poll(async () => page.getByTestId('canvas-zoom-readout').textContent(), { message: 'shifted plus zoom shortcut updates the shared canvas' }).not.toBe(zoomBeforeShiftPlus);
+  await expect.poll(pathZoom, { message: 'shifted plus zoom shortcut updates the shared canvas' }).not.toBe(zoomBeforeShiftPlus);
   await page.keyboard.press('Control+=');
-  await expect(page.getByTestId('status-bar')).toContainText(/Canvas zoom/);
+  await expect(page.getByTestId('status-bar')).toContainText('Zoomed in');
   await page.evaluate(() => {
     const input = document.createElement('input');
     input.setAttribute('data-testid', 'shortcut-typing-guard-input');
@@ -5066,15 +4974,20 @@ test('Every top menu command is wired to a visible result', async ({ page }) => 
   }
 
   await run('stage.path');
-  await expect(page.getByTestId('canvas-zoom-readout')).toHaveText('100%');
+  await expect(page.getByTestId('path-three-puppet')).toHaveAttribute('data-three-initial-scene-ready', 'true');
+  const pathZoom = async () => Number(await page.getByTestId('path-three-puppet-state').getAttribute('data-camera-zoom'));
+  const whole = await pathZoom();
   await run('view.zoomIn');
-  await expect(page.getByTestId('canvas-zoom-readout')).toHaveText('120%');
+  await expect.poll(pathZoom).toBeCloseTo(whole * 1.2, 2);
   await run('view.zoomOut');
-  await expect(page.getByTestId('canvas-zoom-readout')).toHaveText('100%');
+  await expect.poll(pathZoom).toBeCloseTo(whole, 2);
+  await run('view.zoomIn');
   await run('view.fit');
-  await expect(page.getByTestId('status-bar')).toContainText('Canvas fitted to sheet');
+  await expect(page.getByTestId('status-bar')).toContainText('All in view');
+  await expect.poll(pathZoom).toBeCloseTo(whole, 2);
+  await run('view.zoomIn');
   await run('view.reset');
-  await expect(page.getByTestId('canvas-zoom-readout')).toHaveText('100%');
+  await expect.poll(pathZoom).toBeCloseTo(whole, 2);
   await run('workspace.saveLayout');
   await expect(page.getByTestId('status-bar')).toContainText('Workspace layout saved');
   await page.evaluate(() => localStorage.setItem('motionsmith.workspace', JSON.stringify({ stage: 'blueprint', viewport: { offset: { x: 10, y: 12 }, zoom: 1.44 }, toolbarVisible: true, partPanelVisible: true })));
@@ -5201,7 +5114,7 @@ test('a four-bar is not built before its motion is fitted, and then is the neare
   await expect(designPreview).toHaveAttribute('data-design-generated-path-count', '0');
   expect(Number(await designPreview.getAttribute('data-design-animated-part-count'))).toBeGreaterThan(0);
   const targetBefore = `${await designPreview.getAttribute('data-design-target-x')},${await designPreview.getAttribute('data-design-target-y')}`;
-  await page.getByLabel('Workspace scrubber').fill('35');
+  await page.getByLabel('Motion', { exact: true }).fill('35');
   await expect.poll(async () => `${await designPreview.getAttribute('data-design-target-x')},${await designPreview.getAttribute('data-design-target-y')}`, { message: 'the mechanism still moves' }).not.toBe(targetBefore);
 
   await page.getByRole('button', { name: /Foundry/i }).click();
@@ -5346,18 +5259,10 @@ test('Mechanism Design center workspace renders the integrated Foundry automata 
   await expect(designPreview).toHaveAttribute('data-mechanism-path-preview', 'shown');
   await expect(designPuppet).toHaveAttribute('data-layer-paths', 'shown');
   await expect(designRig).toHaveAttribute('data-path-preview', 'shown');
-  await page.getByTestId('design-toggle-trace').click();
-  await expect(designPreview).toHaveAttribute('data-design-trace-layer', 'hidden');
-  await expect(designPuppet).toHaveAttribute('data-layer-paths', 'hidden');
-  await expect(page.getByTestId('design-toggle-user-path')).toBeDisabled();
-  await expect(page.getByTestId('design-toggle-mechanism-path')).toBeDisabled();
-  await page.getByTestId('design-toggle-trace').click();
-  await expect(designPreview).toHaveAttribute('data-design-trace-layer', 'shown');
-  await expect(designPuppet).toHaveAttribute('data-layer-paths', 'shown');
-  await page.getByTestId('design-toggle-user-path').click();
+  await toggleLayer(page, 'yourPath');
   await expect(designPreview).toHaveAttribute('data-user-path-preview', 'hidden');
   await expect(designPuppet).toHaveAttribute('data-layer-paths', 'shown');
-  await page.getByTestId('design-toggle-mechanism-path').click();
+  await toggleLayer(page, 'mechanismPath');
   await expect(designPreview).toHaveAttribute('data-mechanism-path-preview', 'hidden');
   await expect(designRig).toHaveAttribute('data-path-preview', 'hidden');
   await expect(designRig).toHaveAttribute('data-three-renderer', 'webgl');
@@ -5370,7 +5275,7 @@ test('Mechanism Design center workspace renders the integrated Foundry automata 
   await expect(designRig).toHaveAttribute('data-physics-authority', 'motionsmith-kinematics');
   await expect(designRig).toHaveAttribute('data-three-exploded', 'false');
   await expect(designPreview.locator('canvas.foundry-three-canvas')).toBeVisible();
-  await page.getByTestId('design-foundry-camera-controls').getByRole('button', { name: 'Front', exact: true }).click();
+  await page.getByTestId('view-2d').click();
   await expect(designRig).toHaveAttribute('data-camera-preset', 'front');
   await expect(designPreview).toHaveAttribute('data-design-motion-source', 'linkage-trace');
   await expect(designPreview).toHaveAttribute('data-design-fit-status', 'fit');
@@ -5388,7 +5293,7 @@ test('Mechanism Design center workspace renders the integrated Foundry automata 
   const designGeometryCacheBefore = Number(await designRig.getAttribute('data-three-geometry-cache-size') ?? '0');
   const designMaterialCacheBefore = Number(await designRig.getAttribute('data-three-material-cache-size') ?? '0');
   const designPoolBefore = Number(await designRig.getAttribute('data-three-pool-size') ?? '0');
-  await page.getByLabel('Workspace scrubber').fill('28');
+  await page.getByLabel('Motion', { exact: true }).fill('28');
   await expect.poll(async () => {
     const moved = (await readThreeScreenTargets(designRig, 'data-three-part-screen-targets'))
       .find(item => item.id === 'right_hand_part' && item.visible);
@@ -5430,7 +5335,7 @@ test('Mechanism Design center workspace renders the integrated Foundry automata 
       await expect(designRig, 'Design keeps rendering the selected editable Foundry instance after inspector edits').toHaveAttribute('data-three-preview-renderable', 'ready');
     }
     if (type === 'gear') {
-      const scrubber = page.getByLabel('Workspace scrubber');
+      const scrubber = page.getByLabel('Motion', { exact: true });
       await scrubber.fill('10');
       const partsAtStart = await drawnParts(designRig);
       await scrubber.fill('35');
@@ -5470,13 +5375,12 @@ test('Simplified shared canvas stays non-destructive and exports blueprint', asy
   await expect(page.getByTestId('view-lens-hud')).toHaveCount(0);
   await expect(page.getByTestId('toon-renderer-shell')).toHaveCount(0);
   await expect(page.getByTestId('path-three-puppet-canvas')).toBeVisible();
-  await page.getByTestId('path-view-2d').click();
+  await page.getByTestId('view-2d').click();
   await expect(page.getByTestId('path-three-puppet-canvas')).toBeVisible();
   await expect(page.getByTestId('path-three-puppet-state')).toHaveAttribute('data-camera-preset', 'front');
-  await page.getByTestId('path-view-3d').click();
+  await page.getByTestId('view-3d').click();
   await expect(page.getByTestId('path-three-puppet-canvas')).toBeVisible();
   await expect(page.getByTestId('path-three-puppet-state')).toHaveAttribute('data-camera-preset', 'iso');
-  await expect(page.getByTestId('canvas-zoom-readout')).toHaveText('100%');
 
   const before = await saveSnapshot();
 
@@ -5543,15 +5447,14 @@ test('Shared path view supports 2D zoom and 3D direct orbit', async ({ page }) =
   await dismissStartupAnnouncement(page);
   await openWavingArmTemplate(page);
   // Path opens in the locked 2D view; the orbit half of this test starts from the explicit 3D switch.
-  await expect(page.getByTestId('path-view-2d')).toHaveAttribute('aria-pressed', 'true');
-  await page.getByTestId('path-view-3d').click();
+  await expect(page.getByTestId('view-2d')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('view-3d').click();
   await expect(page.getByTestId('path-three-puppet-state')).toHaveAttribute('data-camera-preset', 'iso');
 
   await expect(page.getByTestId('path-three-puppet-canvas')).toBeVisible();
   const canvas = page.getByTestId('path-three-puppet-canvas');
   const box = await canvas.boundingBox();
   expect(box, 'path 3D canvas can receive direct viewport gestures').toBeTruthy();
-  const zoomBefore = await page.getByTestId('canvas-zoom-readout').textContent();
   const state = page.getByTestId('path-three-puppet-state');
   await expect(state).toHaveAttribute('data-layer-paths', 'shown');
   await expect(state).toHaveAttribute('data-three-path-count', '1');
@@ -5560,7 +5463,6 @@ test('Shared path view supports 2D zoom and 3D direct orbit', async ({ page }) =
 
   await page.mouse.move(box!.x + box!.width * 0.22, box!.y + box!.height * 0.22);
   await page.mouse.wheel(0, -500);
-  await expect(page.getByTestId('canvas-zoom-readout')).not.toHaveText(zoomBefore ?? '100%');
   await expect(state).not.toHaveAttribute('data-camera-zoom', cameraZoomBefore ?? '1.000');
 
   const yawBefore = Number(await state.getAttribute('data-camera-yaw'));
@@ -5570,8 +5472,8 @@ test('Shared path view supports 2D zoom and 3D direct orbit', async ({ page }) =
   await page.mouse.up();
   await expect.poll(async () => Math.abs(Number(await state.getAttribute('data-camera-yaw')) - yawBefore)).toBeGreaterThan(1);
 
-  await page.getByTestId('path-view-2d').click();
-  await expect(page.getByTestId('path-view-2d')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('view-2d').click();
+  await expect(page.getByTestId('view-2d')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('path-three-puppet-canvas')).toBeVisible();
   await expect(state).toHaveAttribute('data-camera-preset', 'front');
   const frontCanvas = page.getByTestId('path-three-puppet-canvas');
@@ -5588,12 +5490,12 @@ test('Draw mode forces the front Path view and accepts free path strokes on Thre
   await page.goto(process.env.PLAYWRIGHT_BASE_PATH || '/');
   await dismissStartupAnnouncement(page);
   await openWavingArmTemplate(page);
-  await page.getByTestId('path-view-3d').click();
+  await page.getByTestId('view-3d').click();
   await expect(page.getByTestId('path-three-puppet-canvas')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Draw free path', exact: true })).toHaveClass(/btn-secondary/);
   await page.getByRole('button', { name: 'Draw free path', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Drawing free path', exact: true })).toHaveClass(/btn-primary active/);
-  await expect(page.getByTestId('path-view-2d')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('view-2d')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('path-three-puppet-canvas')).toBeVisible();
   await expect(page.getByTestId('path-three-puppet-state')).toHaveAttribute('data-camera-preset', 'front');
 
@@ -5650,7 +5552,7 @@ test('A press on a path point\'s white band or ink edge drags that point', async
   await page.goto(process.env.PLAYWRIGHT_BASE_PATH || '/');
   await dismissStartupAnnouncement(page);
   await openWavingArmTemplate(page);
-  await page.getByTestId('path-view-2d').click();
+  await page.getByTestId('view-2d').click();
   const state = page.getByTestId('path-three-puppet-state');
   type PathPointTarget = { id: string; x: number; y: number; visible: boolean };
   const readTargets = async () => JSON.parse(
@@ -5684,7 +5586,7 @@ test('Path point drag stays transient and commits one undo entry', async ({ page
   await page.goto(process.env.PLAYWRIGHT_BASE_PATH || '/');
   await dismissStartupAnnouncement(page);
   await openWavingArmTemplate(page);
-  await page.getByTestId('path-view-2d').click();
+  await page.getByTestId('view-2d').click();
 
   const state = page.getByTestId('path-three-puppet-state');
   type PathPointTarget = {

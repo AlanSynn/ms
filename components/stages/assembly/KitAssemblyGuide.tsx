@@ -3,6 +3,7 @@ import type { Dispatch, SetStateAction } from "react";
 import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
 import type { AppStage, ProjectState } from "../../../types";
 import type { BuildPlanV1 } from "../../../utils/buildPlan";
+import { countedParts } from "../../../utils/kitBuildSteps";
 import { ContextHelp } from "../../ui/ContextHelp";
 import { KitBlockedState } from "../blueprint/KitBlockedState";
 import { KitLayoutView } from "../blueprint/KitLayoutView";
@@ -15,13 +16,6 @@ import {
 } from "../stageLayout";
 import { useAssemblyGuidePlayback } from "./useAssemblyGuidePlayback";
 
-/** A step's parts with repeats counted, so a pin named twice reads "2 × Pin" once. */
-const countedParts = (names: readonly string[]) => {
-  const counts = new Map<string, number>();
-  names.forEach((name) => counts.set(name, (counts.get(name) ?? 0) + 1));
-  return [...counts].map(([name, count]) => ({ name, label: count > 1 ? `${count} × ${name}` : name }));
-};
-
 const clampIndex = (index: number, count: number) => Math.max(0, Math.min(index, count - 1));
 
 /**
@@ -30,7 +24,7 @@ const clampIndex = (index: number, count: number) => Math.max(0, Math.min(index,
  * its ground-beam holes ringed (the step names them, so the right pane does not list
  * them again), and the step itself on the right. The kit steps join the character with
  * the kit's pins, so MotionCraft's Character steps, written for its board and fasteners,
- * are not shown. The player dock steps through them, and Play pulses the step's holes.
+ * are not shown. The player under the canvas steps through them, and Play pulses the step's holes.
  */
 export const KitAssemblyGuide = ({
   project,

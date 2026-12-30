@@ -87,8 +87,6 @@ type DesignWorkflowPanelProps = {
   selectedPart?: BodyPartLayer;
   selectedPath?: ProjectMotionPath;
   selectedMechanism?: MechanismConfig;
-  showTrace: boolean;
-  setShowTrace: (v: boolean) => void;
   onApplyRecommendation: (mechanism: MechanismConfig) => void;
   onBlueprint: () => void;
   goStage: (stage: AppStage) => void;
@@ -100,8 +98,6 @@ export const DesignWorkflowPanel = ({
   selectedPart,
   selectedPath,
   selectedMechanism,
-  showTrace,
-  setShowTrace,
   onApplyRecommendation,
   onBlueprint,
   goStage,
@@ -169,15 +165,6 @@ export const DesignWorkflowPanel = ({
         goStage={goStage}
       >
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            className={`btn-secondary ${showTrace ? "active" : ""}`}
-            aria-pressed={showTrace}
-            data-testid="design-toggle-trace"
-            onClick={() => setShowTrace(!showTrace)}
-          >
-            Paths
-          </button>
           <DesignRecommendationControl
             project={project}
             selectedPart={selectedPart}

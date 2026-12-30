@@ -123,7 +123,7 @@ for (const [fixtureName, create] of [
 }
 
 check('all starter limb targets preserve their authored rest pose', () => {
-    const starters = [() => createSampleProject(), ...CLASSROOM_LESSONS.map(lesson => () => createLessonProject(lesson.id))];
+    const starters = [() => createSampleProject(), ...CLASSROOM_LESSONS.map(lesson => () => createLessonProject(lesson.id)).filter(create => create().skeleton)];
     for (const create of starters) {
         const project = fresh(create());
         for (const limb of limbs) for (const partId of limb.parts) {
@@ -358,8 +358,8 @@ check('public topology traversal terminates on a cyclic legacy skeleton', () => 
     assert(['a', 'b', 'c'].includes(preferredMotionJointId(project, 'piece-a')!));
 });
 
-check('every available classroom template moves within its connected rig reach', () => {
-    for (const lesson of CLASSROOM_LESSONS.filter(value => isMechanismTypeEnabled(value.mechanismType))) {
+check('every available classroom template with a character moves within its connected rig reach', () => {
+    for (const lesson of CLASSROOM_LESSONS.filter(value => isMechanismTypeEnabled(value.mechanismType) && createLessonProject(value.id).skeleton)) {
         const project = freeze(createLessonProject(lesson.id));
         for (let index = 0; index < 96; index += 1) {
             const phase = index * Math.PI * 2 / 96;

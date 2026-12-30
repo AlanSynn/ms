@@ -263,9 +263,8 @@ testWithoutCards('"One more gear, another motion" goes as its pages say', async 
   const canvas = page.getByTestId('foundry-canvas-pane');
   const setUp = async () => {
     await press('2D', button('2D'));
-    await press('Show', page.getByText('Show', { exact: true }));
+    await press('Show', page.getByTestId('view-show'));
     await press('Your path', button('Your path'));
-    await press('Mechanism path', button('Mechanism path'));
     await press('Fit', button('Fit'));
     await expect(canvas).toHaveAttribute('data-user-path-preview', 'hidden');
     await expect(canvas).toHaveAttribute('data-mechanism-path-preview', 'shown');
@@ -300,7 +299,6 @@ testWithoutCards('"One more gear, another motion" goes as its pages say', async 
   // Stuck?
   await press('Reset', button('Reset'));
   await expect.poll(gears).toBe(4);
-  await setUp();
   await press('− idler', remove);
   await answer(3, 'round');
   // The yellow question card

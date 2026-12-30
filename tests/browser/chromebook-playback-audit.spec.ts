@@ -96,11 +96,11 @@ test.describe('Chromebook Foundry playback audit', () => {
       try {
         await client.send('HeapProfiler.collectGarbage').catch(() => undefined);
         const actions: ActionLatency[] = [];
-        const toolbar = page.getByTestId('foundry-toolbar');
+        const toolbar = page.getByTestId('player');
         const play = toolbar.getByRole('button', { name: 'Play', exact: true });
         await expect(play).toBeVisible();
         const playback = await collectPlaybackAudit(page, PLAYBACK_MS, {
-          controlsTestId: 'foundry-toolbar',
+          controlsTestId: 'player',
         });
         if (!playback.controlActions) {
           throw new Error('Foundry playback audit did not record control latency');

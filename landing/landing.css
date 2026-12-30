@@ -140,11 +140,10 @@ ul, ol { padding: 0; }
 .example { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--ms-line-strong); border-radius: var(--ms-radius-lg); background: var(--ms-bg); }
 .example-image { width: 100%; aspect-ratio: 1; object-fit: cover; border-bottom: 1px solid var(--ms-line); background: var(--ms-scene-bg); }
 .example-body { display: flex; flex: 1; flex-direction: column; gap: .75rem; min-width: 0; padding: 1.25rem; }
-/* Three across once three fit. Narrower, one card per row, so no card sits alone
-   beside an empty half row; on a tablet its drawing stands beside its text, whole
-   (the drawing's white margin meets the card's white). */
-@media (min-width: 60rem) { .examples { grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); } }
-@media (min-width: 40rem) and (max-width: 59.99rem) {
+/* Two across on a laptop, so that four cards fill two rows. Narrower, one card per
+   row. Beside its text a drawing stands whole (its white margin meets the card's white). */
+@media (min-width: 60rem) { .examples { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 40rem) {
   .example { flex-direction: row; }
   .example-image { flex: none; width: 40%; object-fit: contain; border-bottom: 0; border-right: 1px solid var(--ms-line); background: var(--ms-bg); }
 }

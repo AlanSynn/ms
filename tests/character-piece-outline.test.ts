@@ -97,7 +97,7 @@ const KITS: [string, KitDefinition | undefined, number][] = [
     ['a kit with a board', MOTIONCRAFT_PARTS, 4]
 ];
 const { partTopology } = resolveRenderPerformancePolicy('balanced');
-const LESSONS = CLASSROOM_LESSONS.filter(item => isMechanismTypeEnabled(item.mechanismType));
+const LESSONS = CLASSROOM_LESSONS.filter(item => isMechanismTypeEnabled(item.mechanismType) && createLessonProject(item.id).skeleton);
 const torsoOf = (plan: BuildPlanV1) => buildPlanCharacterPrintLayout(plan).parts.find(({ part }) => 'sourcePartId' in part && part.sourcePartId === 'torso')!;
 for (const lesson of LESSONS) {
     for (const [kitName, kit, holeMm] of KITS) {

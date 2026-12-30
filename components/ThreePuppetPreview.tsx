@@ -1,13 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import * as THREE from 'three';
+import { ViewControls, useShownLayers } from './shell/CanvasBar';
+import { useKept } from '../hooks/useKept';
+import type { LayerId } from '../utils/shownLayers';
 import { registerCanvasCapture } from '../utils/canvasCapture';
 import { fitPuppetViewport, visibleObjectBounds, workingPreviewFrame, type WorkingPreviewFit } from '../utils/workingPreviewCamera';
 import type { BodyPartLayer, CanvasViewport, Point, ProjectMotionPath, ProjectState, SceneObject, StandardSkeleton } from '../types';
 import { boardGridLines, defaultPhysicalKit, SCENE_PX_PER_MM, sceneBoundsForSheet } from '../utils/coordinates';
-import { clampCanvasZoom } from '../utils/viewport';
+import { clampCanvasZoom, DEFAULT_CANVAS_VIEWPORT } from '../utils/viewport';
 import { HIGH_THROUGHPUT_SCENE_POLICY, PHYSICS_KERNEL_ENGINE, PHYSICS_RENDER_STACK, PHYSICS_UPDATE_POLICY } from '../utils/physicsKernel';
-import { DEFAULT_PUPPET_VIEWER_LAYERS, VIEWER3D_CAMERA_PRESETS, VIEWER3D_CONTRACT_VERSION, createViewer3DContract, viewer3DLayerDataValue, type Viewer3DCameraPreset, type Viewer3DTabKey } from '../utils/viewer3d';
+import { VIEWER3D_CAMERA_PRESETS, VIEWER3D_CONTRACT_VERSION, createViewer3DContract, viewer3DLayerDataValue, PUPPET_VIEWS, type PuppetView, type Viewer3DCameraPreset, type Viewer3DTabKey } from '../utils/viewer3d';
 import type { MotionPreview } from '../utils/motion';
 import type { PlaybackClock } from '../runtime/playback/externalPlaybackClock';
 import type { PathGestureDraft } from '../runtime/path/pathGestureDraft';
@@ -39,7 +41,7 @@ import {
   disposePartArtMaterial,
   updatePartArtMaterial,
 } from '../runtime/render/partArtMaterial';
-import { artworkSurfaceFrame, artworkSurfaceFrameKey, collectArtworkSurfaceState, mapArtworkSurfaceUvs, retainArtworkGroup } from '../runtime/render/artworkSurface';
+import { artworkSurfaceFrame, artworkSurfaceFrameKey, collectArtworkSurfaceState, mapArtworkSurfaceUvs, objectPieceSurface, retainArtworkGroup } from '../runtime/render/artworkSurface';
 import { disposePuppetObjectGraph, releasePuppetScene } from '../runtime/render/puppetSceneDisposal';
 import {
   cachedPuppetGeometry as cachedGeometry,
@@ -52,8 +54,8 @@ import { createPuppetBones, type PuppetBones } from '../runtime/render/puppetBon
 import { createPuppetPartMarks, type PuppetPartMarks } from '../runtime/render/puppetPartMarks';
 import { puppetProgramsReady, requestPuppetPrograms } from '../runtime/render/puppetPrograms';
 import { characterFabricationHoles } from '../utils/characterFabricationHoles';
-import { characterPinPlan, pinHoleMm } from '../utils/characterPinPlan';
-import { sceneObjectOutline } from '../utils/artworkTargets';
+import { characterPinPlan, pinHoleMm, type PinHole } from '../utils/characterPinPlan';
+import { heldObjects } from '../utils/objectOnMechanism';
 import { discOutline } from '../utils/shapeEditing';
 import {
   acquireSharedWebGLRenderer,
@@ -121,9 +123,8 @@ const THICKNESS = 0.22;
 const SHEET_Z = -0.18;
 // See-through layers blend with what is already there, so they are drawn from the board up in every view.
 const RENDER_ORDER = { sheet: -5, grid: -4, bones: -3, art: -2, outlines: -1 } as const;
-const PUPPET_CAMERA_PRESETS: Viewer3DCameraPreset[] = ['front', 'iso'];
 // Visible toggle words; each accessible name starts with the same word (WCAG 2.5.3).
-const PUPPET_LAYER_LABELS: Record<keyof typeof DEFAULT_PUPPET_VIEWER_LAYERS, string> = { grid: 'Grid', character: 'Body', skeleton: 'Rig' };
+const PUPPET_LAYERS: readonly LayerId[] = ['grid', 'character', 'joints'];
 const EMPTY_ANIMATED_PARTS: Record<string, BodyPartLayer> = {};
 const EMPTY_ANIMATED_SCENE_OBJECTS: Record<string, SceneObject> = {};
 const E2E_DIAGNOSTICS = typeof __MOTIONSMITH_E2E_DIAGNOSTICS__ === 'boolean'
@@ -178,15 +179,6 @@ type AppliedPuppetCamera = PuppetTransientCamera & {
 };
 
 const to3 = (point: Point, z = 0) => new THREE.Vector3(point.x / VIEW_SCALE, point.y / VIEW_SCALE, z);
-
-const cameraOrbitFromPreset = (preset: Viewer3DCameraPreset) => {
-  const [x, y, z] = VIEWER3D_CAMERA_PRESETS[preset].position;
-  const flat = Math.max(0.0001, Math.hypot(x, y));
-  return {
-    yaw: Math.atan2(x, -y) * 180 / Math.PI,
-    pitch: Math.atan2(z, flat) * 180 / Math.PI
-  };
-};
 
 const orbitPosition = (yaw: number, pitch: number): [number, number, number] => {
   const yawRad = yaw * Math.PI / 180;
@@ -268,33 +260,29 @@ const shapeFromLocalOutline = (points: Point[]) => {
   return shape;
 };
 
-const sceneObjectShape = (object: SceneObject) => shapeFromLocalOutline(sceneObjectOutline(object));
+const sceneObjectArtOptions = (object: SceneObject, outline: Point[], holes: readonly PinHole[]) => ({
+  targetFrame: artworkSurfaceFrame(object, outline),
+  clip: { kind: 'contour' as const, points: outline, holes },
+  opacity: Math.max(0, Math.min(1, object.opacity)),
+});
 
-const sceneObjectArtOptions = (object: SceneObject) => {
-  const outline = sceneObjectOutline(object);
-  return {
-    targetFrame: artworkSurfaceFrame(object, outline),
-    clip: { kind: 'contour' as const, points: outline },
-    opacity: Math.max(0, Math.min(1, object.opacity)),
-  };
-};
-const createSceneObjectArtMaterial = (object: SceneObject, onLoaded: () => void) =>
-  createPartArtMaterial(object, onLoaded, sceneObjectArtOptions(object));
-
-const sceneObjectGeometryKey = (object: SceneObject) => [object.shape, object.bounds.width, object.bounds.height,
-  object.contourPoints?.map(point => `${point.x},${point.y}`).join(';') ?? '',
-  artworkSurfaceFrameKey(artworkSurfaceFrame(object, sceneObjectOutline(object))),
+const sceneObjectGeometryKey = (object: SceneObject, outline: Point[], holes: readonly PinHole[]) => [object.shape, object.bounds.width, object.bounds.height,
+  outline.map(point => `${point.x},${point.y}`).join(';'),
+  holesKey(holes),
+  artworkSurfaceFrameKey(artworkSurfaceFrame(object, outline)),
   Boolean(object.textureUrl || object.artwork),
 ].join(':');
+const holesKey = (holes: readonly PinHole[]) => holes.map(({ center, radius }) => [center.x, center.y, radius].map(geometryKeyNumber).join(',')).join(';');
 
-const createSceneObjectVisual = (object: SceneObject, materials: PuppetMaterialKit, selected: boolean, onLoaded: () => void) => {
+const createSceneObjectVisual = (object: SceneObject, outline: Point[], holes: readonly PinHole[], materials: PuppetMaterialKit, onLoaded: () => void) => {
   const group = new THREE.Group();
   group.name = `scene-object-${object.id}`;
-  group.userData.geometryKey = sceneObjectGeometryKey(object);
-  const shape = sceneObjectShape(object);
-  const fill = createSceneObjectMaterial(selected ? '#8aace4' : object.fillColor, object.opacity);
-  const contourKey = object.contourPoints?.map(point => `${geometryKeyNumber(point.x)}:${geometryKeyNumber(point.y)}`).join(';') ?? '';
-  const key = `scene-object:${object.shape}:${geometryKeyNumber(object.bounds.width)}:${geometryKeyNumber(object.bounds.height)}:${contourKey}`;
+  group.userData.geometryKey = sceneObjectGeometryKey(object, outline, holes);
+  const shape = shapeFromLocalOutline(outline);
+  holes.forEach(({ center, radius }) => shape.holes.push(holePath(center.x / VIEW_SCALE, center.y / VIEW_SCALE, radius / VIEW_SCALE)));
+  const fill = createSceneObjectMaterial(object.fillColor, object.opacity);
+  const contourKey = outline.map(point => `${geometryKeyNumber(point.x)}:${geometryKeyNumber(point.y)}`).join(';');
+  const key = `scene-object:${contourKey}:${holesKey(holes)}`;
   group.add(createExtrudedMesh(shape, fill, materials.edge, 0.12, key));
   group.userData.sceneObjectId = object.id;
   group.traverse(child => {
@@ -302,9 +290,9 @@ const createSceneObjectVisual = (object: SceneObject, materials: PuppetMaterialK
   });
   if (object.textureUrl || object.artwork) {
     const artGeometry = new THREE.ShapeGeometry(shape);
-    mapArtworkSurfaceUvs(artGeometry, artworkSurfaceFrame(object, sceneObjectOutline(object)),
+    mapArtworkSurfaceUvs(artGeometry, artworkSurfaceFrame(object, outline),
       (x, y) => ({ x: x * VIEW_SCALE, y: y * VIEW_SCALE }));
-    const art = new THREE.Mesh(artGeometry, createSceneObjectArtMaterial(object, onLoaded));
+    const art = new THREE.Mesh(artGeometry, createPartArtMaterial(object, onLoaded, sceneObjectArtOptions(object, outline, holes)));
     art.name = `scene-object-art-${object.id}`;
     art.position.set(0, 0, 0.15);
     art.userData.sceneObjectId = object.id;
@@ -324,8 +312,6 @@ const createSceneObjectVisual = (object: SceneObject, materials: PuppetMaterialK
     snout.position.set(Math.max(0.18, object.bounds.width / VIEW_SCALE / 2 - 0.18), 0.03, 0.09);
     group.add(snout);
   }
-  group.name = `scene-object-${object.id}`;
-  group.renderOrder = 30 + object.zIndex;
   return group;
 };
 
@@ -341,7 +327,7 @@ const createExtrudedMesh = (shape: THREE.Shape, material: THREE.Material, edgeMa
   return mesh;
 };
 
-export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PARTS, animatedSceneObjects = EMPTY_ANIMATED_SCENE_OBJECTS, skeleton, paths, selectedPathId, selectedPathPointIndex, showPathHandles = true, playback, viewport, setViewport, fitRequest, viewFitRequest, inputMode = 'always', testId = 'three-puppet', cameraPresets = PUPPET_CAMERA_PRESETS, showToolbar = true, toolbarHost, showCameraPresets = true, showLayerControls = true, initialCameraPreset, initialLayers, assemblyOverlay, drawMode = false, onDrawPoint, onDrawEnd, onDrawCancel, onSelectPathPoint, onMovePathPoint, onEndPathPointEdit, onCancelPathPointEdit, pathGestureDraft, onSelectPart, onSelectSceneObject, onSelectJoint, selectableJointIds, onSelectOnlyPointerDown, onSelectOnlyPointerMove, onSelectOnlyPointerUp, onSelectOnlyPointerCancel, onSelectOnlyWheel }: {
+export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PARTS, animatedSceneObjects = EMPTY_ANIMATED_SCENE_OBJECTS, skeleton, paths, selectedPathId, selectedPathPointIndex, showPathHandles = true, playback, viewKey, startsIn = '2d', inputMode = 'always', testId = 'three-puppet', viewControls = true, layers = PUPPET_LAYERS, fullScene = false, assemblyOverlay, drawMode = false, onDrawPoint, onDrawEnd, onDrawCancel, onSelectPathPoint, onMovePathPoint, onEndPathPointEdit, onCancelPathPointEdit, pathGestureDraft, onSelectPart, onSelectSceneObject, onSelectJoint, selectableJointIds, onSelectOnlyPointerDown, onSelectOnlyPointerMove, onSelectOnlyPointerUp, onSelectOnlyPointerCancel, onSelectOnlyWheel }: {
   project?: ProjectState;
   animatedParts?: Record<string, BodyPartLayer>;
   animatedSceneObjects?: Record<string, SceneObject>;
@@ -351,21 +337,16 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   selectedPathPointIndex?: number | null;
   showPathHandles?: boolean;
   playback?: PuppetPlayback;
-  viewport?: CanvasViewport;
-  fitRequest?: WorkingPreviewFit;
-  /** Bumped by the canvas zoom toolbar's Fit: the front view keeps the sheet reset, 3D frames the content. */
-  viewFitRequest?: number;
-  setViewport?: React.Dispatch<React.SetStateAction<CanvasViewport>>;
+  /** Under this name the step finds its view again (useKept). */
+  viewKey: string;
+  startsIn?: '2d' | '3d';
   inputMode?: 'always' | '3d-only' | 'select-only' | 'none';
   testId?: string;
-  cameraPresets?: Viewer3DCameraPreset[];
-  showToolbar?: boolean;
-  /** The stage's canvas toolbar row; the view toolbar joins it so the row can wrap instead of overlapping. */
-  toolbarHost?: HTMLElement | null;
-  showCameraPresets?: boolean;
-  showLayerControls?: boolean;
-  initialCameraPreset?: Viewer3DCameraPreset;
-  initialLayers?: Partial<typeof DEFAULT_PUPPET_VIEWER_LAYERS>;
+  viewControls?: boolean;
+  /** What Show offers here. Joints that it does not offer stay hidden. */
+  layers?: readonly LayerId[];
+  /** Show can also frame the whole board. */
+  fullScene?: boolean;
   assemblyOverlay?: PuppetAssemblyOverlay;
   drawMode?: boolean;
   /** `time` is when the finger was there, in the time of `performance.now()`. */
@@ -441,8 +422,10 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   const physicsKernelVersion = 'pending';
   const physicsKernelError = 'none';
   // UI.md: the locked 2.5D camera is the main authoring view; 3D only unlocks orbit and inspection.
-  const [cameraPreset, setCameraPreset] = useState<Viewer3DCameraPreset>(() => initialCameraPreset ?? 'front');
-  const [cameraOrbit, setCameraOrbit] = useState(() => cameraOrbitFromPreset(initialCameraPreset ?? 'front'));
+  const [{ preset: cameraPreset, orbit: cameraOrbit, viewport }, setView] = useKept<PuppetView>(viewKey, PUPPET_VIEWS[startsIn]);
+  const setCameraOrbit = (orbit: PuppetView['orbit']) => setView(view => ({ ...view, orbit }));
+  const setViewport = (change: (viewport: CanvasViewport) => CanvasViewport) =>
+    setView(view => ({ ...view, viewport: change(view.viewport ?? DEFAULT_CANVAS_VIEWPORT) }));
   const cameraPresetRef = useRef(cameraPreset);
   const cameraOrbitRef = useRef(cameraOrbit);
   const viewportRef = useRef(viewport);
@@ -481,20 +464,23 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     directDragActiveRef.current = false;
     highResolutionSessionController.setGestureActive(directDragOwnerRef.current, false);
   }, []);
-  const [visibleLayers, setVisibleLayers] = useState(() => ({ ...DEFAULT_PUPPET_VIEWER_LAYERS, ...(initialLayers ?? {}) }));
+  const [shown] = useShownLayers();
+  const visibleLayers = {
+    grid: layers.includes('grid') && shown.grid,
+    character: !layers.includes('character') || shown.character,
+    skeleton: layers.includes('joints') && shown.joints,
+  };
   cameraPresetRef.current = cameraPreset;
   cameraOrbitRef.current = cameraOrbit;
   viewportRef.current = viewport;
+  const [fitRequest, setFitRequest] = useState<WorkingPreviewFit | undefined>(() => viewport ? undefined : { id: 0, scope: 'content' });
+  const fit = (scope: WorkingPreviewFit['scope']) => setFitRequest(previous => ({ id: (previous?.id ?? 0) + 1, scope }));
+  // A view without a place frames the work: the first one, one from another side, and that of another project.
+  const openedRef = useRef(false);
   useEffect(() => {
-    if (!initialCameraPreset) return;
-    setCameraPreset(initialCameraPreset);
-    setCameraOrbit(cameraOrbitFromPreset(initialCameraPreset));
-  }, [initialCameraPreset]);
-  useEffect(() => {
-    if (!initialLayers) return;
-    setVisibleLayers(prev => ({ ...prev, ...initialLayers }));
-  }, [initialLayers?.grid, initialLayers?.character, initialLayers?.skeleton]);
-  const toggleLayer = (layer: keyof typeof DEFAULT_PUPPET_VIEWER_LAYERS) => setVisibleLayers(prev => ({ ...prev, [layer]: !prev[layer] }));
+    if (openedRef.current && !viewport) fit('content');
+    openedRef.current = true;
+  }, [viewKey, cameraPreset, !viewport]);
 
   const activeSkeleton = skeleton ?? project?.skeleton ?? null;
   const canonicalSkeleton = project?.skeleton ?? activeSkeleton;
@@ -512,6 +498,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   // A new plan only when the character, or what moves it, has changed.
   const pinPlan = project && characterPinPlan(project);
   const physicalHolesByPart = useMemo(() => project ? characterFabricationHoles(project) : new Map(), [pinPlan]);
+  const objectHoles = useMemo(() => project && heldObjects(project), [project?.mechanisms, project?.paths, project?.sceneObjects, project?.settings.physicalKit]);
   /** The parts lie on the sheet in the order of the build, so a limb that a mechanism moves is behind the body. */
   const partDepths = useMemo(() => {
     const levels = [...pinPlan?.levels ?? []];
@@ -1186,9 +1173,10 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     object.locked ? 'locked' : 'free',
     object.visible ? '1' : '0',
     object.bounds.width.toFixed(2),
-    object.bounds.height.toFixed(2)
+    object.bounds.height.toFixed(2),
+    holesKey(objectHoles?.get(object.id)?.holes ?? [])
   ].join(':');
-  }).join('|'), [sceneObjects, project?.sceneObjects]);
+  }).join('|'), [sceneObjects, project?.sceneObjects, objectHoles]);
   useEffect(() => {
     const roots = rootsRef.current;
     const materials = materialsRef.current;
@@ -1202,29 +1190,28 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       sceneObjectRefs.current.delete(id);
     });
     sceneObjects.forEach(animatedObject => {
-      const object = project?.sceneObjects[animatedObject.id] ?? animatedObject;
+      const holes = objectHoles?.get(animatedObject.id)?.holes ?? [];
+      const { outline, owner: object } = objectPieceSurface(project?.sceneObjects[animatedObject.id] ?? animatedObject, holes);
       const onLoaded = () => {
           render();
           initialSceneSettlementCheckRef.current?.check();
       };
       let group = retainArtworkGroup(roots.objectsLayer, `scene-object-${object.id}`,
-        sceneObjectGeometryKey(object), disposePuppetObjectGraph);
-      if (!group) group = createSceneObjectVisual(
-        object, materials, object.id === project?.selectedSceneObjectId, onLoaded,
-      );
+        sceneObjectGeometryKey(object, outline, holes), disposePuppetObjectGraph);
+      if (!group) group = createSceneObjectVisual(object, outline, holes, materials, onLoaded);
       else {
         const fill = (group.children[0] as THREE.Mesh).material as THREE.MeshLambertMaterial;
-        fill.color.set(object.id === project?.selectedSceneObjectId ? '#8aace4' : object.fillColor);
+        fill.color.set(object.fillColor);
         fill.opacity = Math.max(0, Math.min(1, object.opacity));
         const art = group.getObjectByName(`scene-object-art-${object.id}`) as THREE.Mesh | undefined;
-        if (art) updatePartArtMaterial(art.material as THREE.MeshBasicMaterial, object, onLoaded, sceneObjectArtOptions(object));
+        if (art) updatePartArtMaterial(art.material as THREE.MeshBasicMaterial, object, onLoaded, sceneObjectArtOptions(object, outline, holes));
       }
       roots.objectsLayer.add(group);
       sceneObjectRefs.current.set(object.id, group);
     });
     render();
     initialSceneSettlementCheckRef.current?.check();
-  }, [project?.selectedSceneObjectId, rendererStatus, sceneObjectSignature]);
+  }, [rendererStatus, sceneObjectSignature]);
 
   useEffect(() => {
     if (rendererStatus !== 'webgl') return;
@@ -1235,7 +1222,6 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       group.position.set(object.transform.x / VIEW_SCALE, object.transform.y / VIEW_SCALE, object.zIndex * 0.035 + 0.12);
       group.rotation.z = (object.transform.rotation * Math.PI) / 180;
       group.scale.set(object.transform.scale, object.transform.scale, 1);
-      group.renderOrder = 30 + object.zIndex;
     });
     render();
   }, [rendererStatus, sceneObjects]);
@@ -1441,7 +1427,6 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
         group.position.set(object.transform.x / VIEW_SCALE, object.transform.y / VIEW_SCALE, object.zIndex * 0.035 + 0.12);
         group.rotation.z = (object.transform.rotation * Math.PI) / 180;
         group.scale.set(object.transform.scale, object.transform.scale, 1);
-        group.renderOrder = 30 + object.zIndex;
       });
 
       const previewSkeleton = preview?.skeleton ?? activeSkeleton;
@@ -1578,7 +1563,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   applyCameraFitRef.current = () => {
     const roots = rootsRef.current, camera = cameraRef.current;
     if (!fitRequest || completedCameraFitRef.current === fitRequest || !initialSceneReadyRef.current ||
-        !roots || !camera || !viewportRef.current || !setViewport) return;
+        !roots || !camera) return;
     const bounds = fitRequest.scope === 'scene' ? visibleObjectBounds(roots.root) : new THREE.Box3();
     if (fitRequest.scope === 'content') {
       [roots.partsLayer, roots.objectsLayer, roots.pathsLayer].forEach(layer => {
@@ -1587,38 +1572,20 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     }
     if (bounds.isEmpty()) return;
     completedCameraFitRef.current = fitRequest;
-    setViewport(fitPuppetViewport(camera, bounds, viewportRef.current, VIEW_SCALE,
+    setViewport(from => fitPuppetViewport(camera, bounds, from, VIEW_SCALE,
       hostRef.current ? workingPreviewFrame(hostRef.current) : undefined));
   };
   useEffect(() => { applyCameraFitRef.current?.(); }, [fitRequest, rendererStatus]);
 
-  // Runs after the camera effect above has applied the toolbar's sheet reset, so the camera and
-  // the viewport agree before the content is framed.
-  const completedViewFitRef = useRef(viewFitRequest);
-  useEffect(() => {
-    if (viewFitRequest === completedViewFitRef.current) return;
-    completedViewFitRef.current = viewFitRequest;
-    if (cameraPresetRef.current === 'front') return;
-    const roots = rootsRef.current, camera = cameraRef.current;
-    if (!roots || !camera || !viewportRef.current || !setViewport || rendererStatus !== 'webgl') return;
-    const bounds = new THREE.Box3();
-    [roots.partsLayer, roots.objectsLayer, roots.pathsLayer].forEach(layer => {
-      if (layer.visible) bounds.union(visibleObjectBounds(layer));
-    });
-    if (bounds.isEmpty()) return;
-    setViewport(fitPuppetViewport(camera, bounds, viewportRef.current, VIEW_SCALE,
-      hostRef.current ? workingPreviewFrame(hostRef.current) : undefined));
-  }, [viewFitRequest, rendererStatus, setViewport]);
-
+  const zoomBy = (factor: number) => setViewport(prev => ({ ...prev, zoom: clampCanvasZoom(prev.zoom * factor) }));
   const handleViewerWheel = (event: React.WheelEvent<HTMLDivElement>) => {
     if (inputMode === 'select-only') {
       event.stopPropagation();
       onSelectOnlyWheel?.(event);
       return;
     }
-    if (!setViewport) return;
     event.stopPropagation();
-    setViewport(prev => ({ ...prev, zoom: clampCanvasZoom(prev.zoom * (event.deltaY < 0 ? 1.12 : 1 / 1.12)) }));
+    zoomBy(event.deltaY < 0 ? 1.12 : 1 / 1.12);
   };
 
   const scenePointAtPointer = (event: Pick<React.PointerEvent<HTMLDivElement>, 'clientX' | 'clientY'>) => {
@@ -1670,7 +1637,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     event: React.PointerEvent<HTMLDivElement>,
     active: NonNullable<typeof viewerDragRef.current>,
   ) => {
-    if (!setViewport || event.pointerType !== 'touch' || active.pointerType !== 'touch') return;
+    if (event.pointerType !== 'touch' || active.pointerType !== 'touch') return;
     if (active.mode !== 'orbit' && active.mode !== 'pan') return;
     const from = transientCamera.current();
     const gesture = beginTouchPinch({ pointerId: active.pointerId, clientX: active.lastX, clientY: active.lastY }, event);
@@ -1758,7 +1725,6 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       }
     }
     const mode = cameraPreset === 'front' || event.shiftKey || event.button === 1 || event.button === 2 ? 'pan' : 'orbit';
-    if (mode === 'pan' && !setViewport) return;
     viewerDragRef.current = {
       pointerId: event.pointerId,
       pointerType: event.pointerType,
@@ -1952,7 +1918,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       if (finalCamera) {
         cameraOrbitRef.current = finalCamera.orbit;
         setCameraOrbit(finalCamera.orbit);
-        setViewport?.((prev) => ({ ...prev, zoom: finalCamera.zoom ?? prev.zoom, offset: finalCamera.offset }));
+        setViewport((prev) => ({ ...prev, zoom: finalCamera.zoom ?? prev.zoom, offset: finalCamera.offset }));
       }
       viewerDragRef.current = null;
       setIsViewerDragging(false);
@@ -1970,7 +1936,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
           cameraOrbitRef.current = finalCamera.orbit;
           setCameraOrbit(finalCamera.orbit);
         } else {
-          setViewport?.((prev) => ({ ...prev, offset: finalCamera.offset }));
+          setViewport((prev) => ({ ...prev, offset: finalCamera.offset }));
         }
       }
     }
@@ -2010,8 +1976,6 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     forces: 'absent',
     velocity: 'absent'
   }, activeCamera.mode), [activeCamera.mode, cameraPreset, pathsToRender.length, testId, visibleLayers.character, visibleLayers.grid, visibleLayers.skeleton]);
-  const portalToolbar = (toolbar: React.ReactNode) => toolbarHost ? createPortal(toolbar, toolbarHost) : toolbar;
-
   return <div
     ref={previewRef}
     className="three-puppet-overlay"
@@ -2068,44 +2032,18 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
         <span>snap {project.settings.physicsSnapMode}</span>
       </div>
     )}
-    {showToolbar && portalToolbar(
-      <div
-        className="canvas-zoom-toolbar three-puppet-view-toolbar"
-        data-testid={`${testId}-view-toolbar`}
-        role="toolbar"
-        aria-label="View"
-        data-viewer-contract={VIEWER3D_CONTRACT_VERSION}
-        onMouseDown={event => event.stopPropagation()}
-        onPointerDown={event => event.stopPropagation()}
-      >
-        {showCameraPresets && <>
-          {cameraPresets.map(preset => (
-            <button
-              key={preset}
-              type="button"
-              data-testid={`${testId}-view-${preset === 'front' ? '2d' : preset === 'iso' ? '3d' : preset}`}
-              className={cameraPreset === preset ? 'active' : ''}
-              aria-pressed={cameraPreset === preset}
-              onClick={() => { setCameraPreset(preset); setCameraOrbit(cameraOrbitFromPreset(preset)); }}
-            >{VIEWER3D_CAMERA_PRESETS[preset].label}</button>
-          ))}
-          <span className="viewer-toolbar-divider" aria-hidden="true" />
-        </>}
-        {(['grid', 'character', 'skeleton'] as Array<keyof typeof DEFAULT_PUPPET_VIEWER_LAYERS>)
-          .filter(layer => showLayerControls || layer === 'grid')
-          .map(layer => (
-            <button
-              key={layer}
-              type="button"
-              data-testid={`${testId}-toggle-${layer}`}
-              className={visibleLayers[layer] ? 'active' : ''}
-              aria-pressed={visibleLayers[layer]}
-              aria-label={`${PUPPET_LAYER_LABELS[layer]} layer`}
-              onClick={() => toggleLayer(layer)}
-            >{PUPPET_LAYER_LABELS[layer]}</button>
-          ))}
-      </div>
-    )}
+    {viewControls && <ViewControls
+      mode={activeCamera.mode}
+      onMode={mode => {
+        // From the place where it is, so that the picture does not jump to the full sheet in between.
+        setView(view => ({ ...PUPPET_VIEWS[mode], viewport: view.viewport }));
+        fit('content');
+      }}
+      onFit={() => fit('content')}
+      zoomBy={zoomBy}
+      layers={layers}
+      onFullScene={fullScene ? () => fit('scene') : undefined}
+    />}
     {E2E_DIAGNOSTICS && <div
       ref={stateRef}
       data-testid={`${testId}-state`}

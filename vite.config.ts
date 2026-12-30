@@ -414,6 +414,8 @@ export default defineConfig(() => {
     worker: {
       // For the worker that Vite builds by itself (workersWithThePage).
       format: 'es' as const,
+      // Nobody imports a module of utils/ only to run it, so the worker carries nothing of one that it does not use.
+      rolldownOptions: { treeshake: { moduleSideEffects: [{ test: /[\\/]utils[\\/][^\\/]+\.ts$/, sideEffects: false }] } },
     },
     publicDir: 'public',
     resolve: {

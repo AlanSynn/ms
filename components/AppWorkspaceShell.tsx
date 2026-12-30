@@ -1,7 +1,6 @@
 import { part } from "./ui/part";
 import {
   useEffect,
-  type ReactNode,
   type RefObject,
 } from "react";
 import { Download, Upload } from "lucide-react";
@@ -114,7 +113,6 @@ export const AppWorkspaceShell = ({
   onTransferTracking,
 }: AppWorkspaceShellProps) => {
   const stageMeta = STAGES.find((item) => item.id === stage);
-  const playerDock: ReactNode = stageRouterProps.playerDock;
   const beforeFirstStage = booting || showGettingStarted || support.startupAnnouncement;
 
   useEffect(() => {
@@ -202,7 +200,6 @@ export const AppWorkspaceShell = ({
           </header>
           <AppStageRouter
             {...stageRouterProps}
-            playerDock={playerDock}
             suspendStageContent={beforeFirstStage}
           />
           <div className="app-bottom-bar">

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Circle, Expand, Hand, Minimize2, MousePointer2, Pencil, Plus, Redo2, RotateCcw, Square, Trash2, Undo2 } from 'lucide-react';
 import type { BodyPartLayer, Bounds, Point, SceneObject } from '../../../types';
 import { artworkForOwner, artworkOwnerFrame } from '../../../utils/artwork';
-import type { CharacterFabricationHole } from '../../../utils/characterFabricationHoles';
+import type { PinHole } from '../../../utils/characterPinPlan';
 import { outlineWithPinTabs } from '../../../utils/characterPieceOutline';
 import { clientPointToCutPoint } from '../../../utils/cutEditorViewport';
 import { contourPathD } from '../../../utils/partGeometry';
@@ -21,7 +21,7 @@ type ShapeEditorProps = {
   owner: BodyPartLayer | SceneObject;
   sourceTextureUrl?: string;
   outline: readonly Readonly<Point>[];
-  holes: readonly CharacterFabricationHole[];
+  holes: readonly PinHole[];
   onCommit: (points: Point[]) => void;
   onClose: () => void;
 };
@@ -238,7 +238,7 @@ export const ShapeEditor = ({ owner, outline, holes, sourceTextureUrl, onCommit,
         <path d={contourPathD(clonePoints(outline), true)} className="shape-original" vectorEffect="non-scaling-stroke" />
         <path d={contourPathD(candidate, true)} className={`shape-candidate ${validation.ok ? '' : 'invalid'}`} vectorEffect="non-scaling-stroke" />
         {draft.length > 1 && <path d={`M ${draft.map(point => `${point.x} ${-point.y}`).join(' L ')}`} className="shape-draft" vectorEffect="non-scaling-stroke" />}
-        {holes.map(hole => <g key={hole.jointId} className="shape-attachment" pointerEvents="none">
+        {holes.map((hole, index) => <g key={index} className="shape-attachment" pointerEvents="none">
           <circle cx={hole.center.x} cy={-hole.center.y} r={hole.radius} vectorEffect="non-scaling-stroke" />
           <path d={`M ${hole.center.x - 5 / scale} ${-hole.center.y} h ${10 / scale} M ${hole.center.x} ${-hole.center.y - 5 / scale} v ${10 / scale}`} vectorEffect="non-scaling-stroke" />
         </g>)}

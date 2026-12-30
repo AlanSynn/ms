@@ -1,5 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
+import type { AppStage } from '../types';
+import { LAYER_FEATURES } from '../utils/shownLayers';
 import { APP_COMMANDS, commandById } from '../utils/appCommands';
 import { createEmptyProject, createSampleProject } from '../utils/project';
 import { FEATURE_DESTINATIONS, featureDestinationById, planFeatureReveal, resolveFeatureDestination, validateFeatureDestinations, type FeatureId } from '../utils/featureDestinations';
@@ -66,8 +68,11 @@ export const FEATURE_QUERY_CASES: readonly [string, readonly FeatureId[]][] = [
   ['forc', ['foundry.push']],
   ['speed', ['options.animationSpeed', 'foundry.speed']],
   ['velocty', ['foundry.speed']],
-  ['trial', ['foundry.trail']],
-  ['where has it been', ['foundry.trail']],
+  ['trial', ['foundry.mechPath']],
+  ['where has it been', ['foundry.mechPath']],
+  ['leave a trail', ['foundry.mechPath']],
+  ['side view', ['view.show']],
+  ['hide the grid', ['view.show']],
   ['something broke', ['help.feedback']],
   ['suggest an improvement', ['help.feedback']],
   ['what changed', ['help.whatsNew']],
@@ -109,7 +114,7 @@ assert.equal(searchFeatures('portable copy')[0].id, 'project.save', 'historical 
 assert.deepEqual(searchFeatures('dev mode'), [], 'developer controls remain excluded');
 assert.deepEqual(searchFeatures('image recognition'), [], 'excluded recognition is not resurrected');
 
-const annotationFiles: Record<string, string> = {
+const annotationFiles: Partial<Record<AppStage, string>> = {
   character: 'components/stages/character/CharacterImportControls.tsx',
   path: 'components/stages/path/PathWorkflowPanel.tsx',
   foundry: 'components/stages/foundry/FoundryWorkflowPanel.tsx',
@@ -117,16 +122,16 @@ const annotationFiles: Record<string, string> = {
   blueprint: 'components/stages/blueprint/BlueprintControlPanel.tsx',
   assembly: 'components/stages/assembly/AssemblyControlPanel.tsx',
   options: 'components/stages/options/Options.tsx',
-  playback: 'components/shell/WorkspacePlayerDock.tsx',
 };
-for (const feature of FEATURE_DESTINATIONS.filter(feature => !feature.commandId)) {
-  const source = readFileSync(annotationFiles[feature.stage!], 'utf8')
-    + (feature.stage === 'character' ? readFileSync('components/stages/character/CharacterSelection.tsx', 'utf8') : '')
-    + (feature.stage === 'foundry' ? readFileSync('components/stages/foundry/FoundryCanvasChrome.tsx', 'utf8') : '');
+const layerFeatures: readonly string[] = Object.values(LAYER_FEATURES);
+for (const feature of FEATURE_DESTINATIONS.filter(feature => !feature.commandId && !layerFeatures.includes(feature.id))) {
+  // What several steps have stands in the bar under the canvas.
+  const source = typeof feature.stage === 'object'
+    ? readFileSync('components/shell/Player.tsx', 'utf8') + readFileSync('components/shell/CanvasBar.tsx', 'utf8')
+    : readFileSync(annotationFiles[feature.stage!]!, 'utf8')
+      + (feature.stage === 'character' ? readFileSync('components/stages/character/CharacterSelection.tsx', 'utf8') : '');
   assert(source.includes(`data-feature-id="${feature.id}"`) || source.includes(`featureId="${feature.id}"`), `${feature.id} is explicitly annotated in its stage's actual control source`);
 }
-const foundryChrome = readFileSync('components/stages/foundry/FoundryCanvasChrome.tsx', 'utf8');
-assert(foundryChrome.includes('data-feature-id="playback.play"') && foundryChrome.includes('data-feature-id="playback.scrub"'), 'Foundry playback has the same reveal targets');
 
 const sample = createSampleProject();
 const before = JSON.stringify(sample);

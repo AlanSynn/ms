@@ -83,6 +83,8 @@ export interface MechanismConfig {
     couplerLength: number;
     /** The output link of a gear linkage, when it is not as long as the drive link (`couplerLength`). */
     outputLinkLength?: number;
+    /** The objects that it holds with two fasteners. Not read from a file: `mechanismWithObjects` takes it from the objects. */
+    objectsWithTwoFasteners?: string[];
     rockerLength: number;
     sliderOffset: number;
     couplerPointDist: number;
@@ -166,6 +168,8 @@ export interface JointState {
     j2: Point;
     aux?: Point;
     effector: Point;
+    /** The holes in use besides the joints, by their ids (`mechanismPlaces.ts`). */
+    places?: Readonly<Record<string, Point>>;
     isValid: boolean;
 }
 
@@ -318,6 +322,14 @@ export interface AssemblyStepStackItem {
     partId?: string;
 }
 
+/** How the drive gear and another one, the last one if nothing else is said, stand while somebody does a step, as its sentence says it. */
+export interface EndGearsStand {
+    /** What shows it on the drive gear: its holes, which are over board holes, or the pin in one of them. */
+    drive: 'holes' | 'pin';
+    /** By how many teeth a hole of the other gear is past this quarter of a turn, with the words for it. Both count to the left, the quarters from the right. */
+    output?: { quarter: number; teeth: number; text: string; gear?: number };
+}
+
 export interface FabricationRecipe {
     mechanismId: string;
     type: MechanismType;
@@ -338,8 +350,9 @@ export interface FabricationRecipe {
         targetSceneObjectId?: string;
         targetAnchorJointId?: string;
         targetName?: string;
-        /** The pieces of the character that go onto the pin of this output, from the back to the front. */
+        /** The pieces of the character that go onto the pin of this output, from the back to the front, and their ids. */
         pieceNames?: string[];
+        pieceIds?: string[];
         targetPathPointCount?: number;
     }>;
     boardCoordinate: string;
@@ -360,6 +373,7 @@ export interface FabricationRecipe {
         coordRoles?: string[];
         /** The moving joint that the step fastens: `B`, `C` or `R` (`utils/kinematics.ts`). It has no board hole. */
         joint?: string;
+        ends?: EndGearsStand;
         check?: string;
         stack?: AssemblyStepStackItem[];
     }>;
@@ -411,6 +425,8 @@ export interface SceneObject {
     textureUrl?: string;
     artwork?: ArtworkDocument;
     fabrication?: 'cuttable' | 'decoration';
+    /** A mechanism holds it in two holes side by side, so it turns with that link or gear. Without this, in one hole, and it does not turn. */
+    fasteners?: 2;
     contourPoints?: Point[];
     contourSource?: 'imported' | 'user';
     sourceImageName?: string;
@@ -495,7 +511,8 @@ export type ProjectAction =
     | { type: 'upsert_path'; path: ProjectMotionPath }
     | { type: 'delete_path'; pathId: string }
     | { type: 'set_mechanisms'; mechanisms: MechanismConfig[]; selectedMechanismId?: string }
-    | { type: 'upsert_mechanism'; mechanism: MechanismConfig }
+    /** `path` is a new one, for a part that the mechanism moves from now on. */
+    | { type: 'upsert_mechanism'; mechanism: MechanismConfig; path?: ProjectMotionPath }
     | { type: 'delete_mechanism'; mechanismId: string }
     | { type: 'update_settings'; settings: Partial<AppSettings> }
     | { type: 'set_build_kit'; kit: KitDefinition | null; stripWidthMm?: number }

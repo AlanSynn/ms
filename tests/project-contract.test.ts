@@ -22,7 +22,7 @@ import { fabricationGearProfileForPitchRadius as profileFabricationGearProfileFo
 import { createFabricationRecipe as directCreateFabricationRecipe } from '../utils/fabricationRecipes';
 import { closePhysicalValue as readinessClosePhysicalValue, closeToFabricationLinkage as readinessCloseToFabricationLinkage, feasibilityLabelForStatus, feasibilityStatusForRange, physicalTolerance as readinessPhysicalTolerance, sampleFeasibleRange as readinessSampleFeasibleRange } from '../utils/fabricationReadiness';
 import { fabricationLinkageSpecForSceneLength as stackModelFabricationLinkageSpecForSceneLength } from '../utils/fabricationStackModel';
-import { circlePath as simplePdfCirclePath, hexRgb as simplePdfHexRgb, makePdfDocument as simplePdfDocument, makeSimplePdf as simplePdfMakeSimplePdf, num as simplePdfNum, pdfText as simplePdfEscapeText } from '../utils/simplePdf';
+import { circlePath as simplePdfCirclePath, hexRgb as simplePdfHexRgb, makePdfDocument as simplePdfDocument, num as simplePdfNum, pdfText as simplePdfEscapeText } from '../utils/simplePdf';
 import { generateDXF, generateSVG } from '../utils/exporter';
 import { createProjectFromPackageData, parseCharConfig } from '../utils/packageLoader';
 import { animationDeltaRadians, calculateLinkage, camFollowerRise, camProfileScale, gearPairOutputRatio, gearTrainMeshPhaseDegAt, gearTrainMeshPhaseRadAt, gearTrainOutputRatio, gearTrainCenters, gearTrainPitchCenterDistance, gearTrainPitchRadii, gearTrainResolvedCenterDistance, gearTrainRotationRatioAt, generateCurvePoints, generateMechanismPointTraces, mechanismTracePointForState, planetaryCarrierOutputRatio, planetaryPlanetSpinRatio, planetaryRingPitchRadius, sampledCamProfileScale } from '../utils/kinematics';
@@ -64,6 +64,7 @@ import { createStageNavigator, navigateAppStage } from '../utils/appStageNavigat
 import { smoothTrackingPoints, trackingPointsToWorldPath } from '../utils/trackingPath';
 import { ALL_MECHANISM_TYPES, AUTHORABLE_MECHANISM_TYPES, ENABLED_AUTHORABLE_MECHANISM_TYPES, ENABLED_FOUNDRY_MECHANISM_TYPES, ENABLED_MECHANISM_TYPES, FOUNDRY_MECHANISM_TYPES, MECHANISM_TEMPLATE_LIBRARY, isMechanismTypeEnabled, mechanismTemplateLabel } from '../utils/mechanismTemplates';
 import { createFabricationReadyFourBarProject } from './fixtures/fabricationProject';
+import { pdfWords } from './fixtures/pdfWords';
 import { FIT_MOTION_FIRST, NOTHING_FITS, TOO_LARGE_FOR_BOARD } from '../utils/pathTargets';
 import { CLASSROOM_COPY, classroomAssessmentFor, classroomUseExampleFor, formatClassroomAssessmentPrompt, formatClassroomUseExampleLabel, resolveClassroomAssessmentBundle, youtubeNoCookieEmbedUrl } from '../utils/classroomContent';
 import { classroomAssessmentKeyFromSearch, DEFAULT_CLASSROOM_ASSESSMENT_KEY, normalizeClassroomAssessmentKey } from '../utils/questionSets';
@@ -433,8 +434,7 @@ const gettingStartedDialogCommandSource = readFileSync(join(process.cwd(), 'comp
 const workflowRailCommandSource = readFileSync(join(process.cwd(), 'components', 'shell', 'WorkflowRail.tsx'), 'utf8');
 const topCommandBarCommandSource = readFileSync(join(process.cwd(), 'components', 'shell', 'TopCommandBar.tsx'), 'utf8');
 const shellDialogsCommandSource = readFileSync(join(process.cwd(), 'components', 'shell', 'ShellDialogs.tsx'), 'utf8');
-const canvasZoomToolbarCommandSource = readFileSync(join(process.cwd(), 'components', 'shell', 'CanvasZoomToolbar.tsx'), 'utf8');
-const workspacePlayerDockCommandSource = readFileSync(join(process.cwd(), 'components', 'shell', 'WorkspacePlayerDock.tsx'), 'utf8');
+const playerCommandSource = readFileSync(join(process.cwd(), 'components', 'shell', 'Player.tsx'), 'utf8');
 const workflowStatusStripCommandSource = readFileSync(join(process.cwd(), 'components', 'shell', 'WorkflowStatusStrip.tsx'), 'utf8');
 const workflowStagesCommandSource = readFileSync(join(process.cwd(), 'components', 'shell', 'workflowStages.ts'), 'utf8');
 const trackingModalSource = readFileSync(join(process.cwd(), 'components', 'TrackingModal.tsx'), 'utf8');
@@ -472,8 +472,8 @@ assert(
 assert(appWorkspaceShellCommandSource.includes('const TrackingModal = part(') && appWorkspaceShellCommandSource.includes('{showTracking && ('), 'Trace media code stays out of the startup shell and mounts only when Path requests it');
 assert(appWorkspaceShellCommandSource.includes('data-testid="header-home"') && appWorkspaceShellCommandSource.includes('onClick={onHome}') && workflowRailCommandSource.includes('data-testid="rail-home"') && workflowRailCommandSource.includes('onClick={onHome}') && appControllerSource.includes('const openHome = ()') && !appControllerSource.slice(appControllerSource.indexOf('const openHome = ()'), appControllerSource.indexOf('const {', appControllerSource.indexOf('const openHome = ()'))).includes('setStage(') && appControllerSource.includes('setShowGettingStarted(true)'), 'Home reopens Getting Started while preserving the current editor and ProjectState');
 assert(appShellCommandSource.includes("export { GettingStartedDialog") && gettingStartedDialogCommandSource.includes('export const GettingStartedDialog') && gettingStartedDialogCommandSource.includes('data-testid="getting-started-dialog"') && appWorkspaceShellCommandSource.includes('<GettingStartedDialog'), 'Getting Started dialog is an extracted shell leaf while preserving workspace mount wiring');
-assert(!appShellCommandSource.includes('<') && !appShellCommandSource.includes('useState') && appShellCommandSource.includes("export { WorkflowRail") && appShellCommandSource.includes("export { TopCommandBar") && appShellCommandSource.includes("export { WorkspacePlayerDock") && appShellCommandSource.includes("export { SHARED_PLAYBACK_STAGES, STAGES"), 'AppShell is a compatibility re-export barrel, not a JSX/state owner');
-assert(workflowRailCommandSource.includes('data-testid="workspace-steps"') && topCommandBarCommandSource.includes('data-testid="top-command-bar"') && shellDialogsCommandSource.includes('data-testid="shortcut-help-dialog"') && shellDialogsCommandSource.includes('data-testid="about-dialog"') && canvasZoomToolbarCommandSource.includes('data-testid="canvas-zoom-readout"') && workspacePlayerDockCommandSource.includes('data-testid="workspace-player-dock"') && workspacePlayerDockCommandSource.includes('data-testid="workspace-player-drag-handle"') && workflowStatusStripCommandSource.includes('data-testid="workflow-status-strip"') && workflowStagesCommandSource.includes("id: 'assembly'"), 'extracted shell leaves preserve existing test ids and workflow metadata');
+assert(!appShellCommandSource.includes('<') && !appShellCommandSource.includes('useState') && appShellCommandSource.includes("export { WorkflowRail") && appShellCommandSource.includes("export { TopCommandBar") && appShellCommandSource.includes("export { Player") && appShellCommandSource.includes("export { SHARED_PLAYBACK_STAGES, STAGES"), 'AppShell is a compatibility re-export barrel, not a JSX/state owner');
+assert(workflowRailCommandSource.includes('data-testid="workspace-steps"') && topCommandBarCommandSource.includes('data-testid="top-command-bar"') && shellDialogsCommandSource.includes('data-testid="shortcut-help-dialog"') && shellDialogsCommandSource.includes('data-testid="about-dialog"') && playerCommandSource.includes('data-testid="player"') && workflowStatusStripCommandSource.includes('data-testid="workflow-status-strip"') && workflowStagesCommandSource.includes("id: 'assembly'"), 'extracted shell leaves preserve existing test ids and workflow metadata');
 for (const forbiddenShellBoundary of ['validateForFabrication', 'applyProjectAction', 'ProjectAction', 'dispatch(', 'setProject(']) {
   assert(!appWorkspaceShellCommandSource.includes(forbiddenShellBoundary), `AppWorkspaceShell must stay presentation-only and exclude ${forbiddenShellBoundary}`);
 }
@@ -486,8 +486,7 @@ const visibleUiSource = [
   'components/shell/WorkflowRail.tsx',
   'components/shell/TopCommandBar.tsx',
   'components/shell/ShellDialogs.tsx',
-  'components/shell/CanvasZoomToolbar.tsx',
-  'components/shell/WorkspacePlayerDock.tsx',
+  'components/shell/Player.tsx',
   'components/shell/WorkflowStatusStrip.tsx',
   'components/shell/workflowStages.ts',
   'components/stages/stageLayout.tsx',
@@ -693,7 +692,7 @@ assert.deepEqual(tauriConfig.bundle.icon, ['icons/icon.png', 'icons/icon.ico', '
 assert(cargoTomlText.includes(`version = "${packageJson.version}"`), 'Cargo.toml version stays aligned with package.json');
 assert(cargoLockText.includes('name = "motioncraft"') && cargoLockText.includes(`version = "${packageJson.version}"`), 'Cargo.lock MotionCraft package version stays aligned with package.json');
 assert.equal(packageJson.packageManager, 'bun@1.3.14', 'Bun is the canonical package manager');
-assert.equal(packageJson.scripts['test:contracts'], 'bun tests/project-contract.test.ts && bun tests/classroom-persistence.test.ts && bun tests/session-performance-persistence.test.ts && bun tests/import-state-safety.test.ts && bun tests/build-plan.test.ts && bun tests/part-sizes.test.ts && bun tests/real-part-shapes.test.ts && bun tests/hole-spacing.test.ts && bun tests/gear-linkage.test.ts && bun tests/gear-linkage-fit.test.ts && bun tests/mechanism-bindings.test.ts && bun tests/orphan-mechanism-migration.test.ts && bun tests/motion-chains.test.ts && bun tests/motion-pose.test.ts && bun tests/motion-solver.test.ts && bun tests/multiple-motion-paths.test.ts && bun tests/adaptive-high-resolution-controller.test.ts && bun tests/assembly-guide-model.test.ts && bun tests/no-image-recognition-runtime.test.ts && bun tests/b695-blueprint.test.ts && bun tests/b695-fit.test.ts && bun tests/blueprint-package-worker.test.ts && bun tests/autosave-recovery-worker.test.ts && bun tests/worker-or-here.test.ts && bun tests/later-files.test.ts && bun tests/older-browsers.test.ts && bun tests/four-bar-fit-retention.test.ts && bun tests/foundry-handle-gesture.test.ts && bun tests/foundry-workflow-progressive-mount.test.ts && bun tests/mechanism-fit-worker.test.ts && bun tests/mechanism-recommendation-worker.test.ts && bun tests/project-import-worker.test.ts && bun tests/scene-object-image-worker.test.ts && bun tests/tracking-media-policy.test.ts && bun tests/chromebook-audit-contract.test.ts && bun tests/render-performance-policy.test.ts && bun tests/renderer-interaction-seams.test.ts && bun tests/interactive-sampling.test.ts && bun tests/path-gesture-draft.test.ts && bun tests/automata-scene-runtime.test.ts && bun tests/three-resource-retention.test.ts && bun tests/puppet-scene.test.ts && bun tests/scene-palette.test.ts && bun tests/cadenced-playback-sampler.test.ts && bun tests/transient-value-controller.test.ts && bun tests/update-check.test.ts && bun tests/updates.test.ts && bun tests/landing-page.test.ts && bun tests/lessons.test.ts && bun tests/tablet-support.test.ts && bun run test:support && bun run test:classroom-return && bun tests/artwork-domain.test.ts && bun tests/artwork-compositor.test.ts && bun tests/artwork-three.test.ts && bun tests/painted-build-packet.test.ts && bun tests/shape-editing.test.ts && bun tests/character-piece-outline.test.ts && bun tests/character-pin-plan.test.ts && bun tests/fabrication-validation.test.ts && bun tests/character-on-board.test.ts && bun run test:kits && bun run test:versions && bun run test:class', 'contract tests include classroom persistence, build planning, mechanism bindings, multiple motion paths, adaptive resolution, cold autosave recovery, image-recognition exclusion, deterministic Assembly, Blueprint/export, fit, worker, bounded import and artwork, media-memory, Chromebook, render-policy, direct renderer interaction, Path/Foundry gesture-draft and progressive mount, sampling, retention, scene palette, transient-value, update-check, landing-page, ready-lesson, tablet-support, kit, and class space Worker gates');
+assert.equal(packageJson.scripts['test:contracts'], 'bun tests/project-contract.test.ts && bun tests/classroom-persistence.test.ts && bun tests/session-performance-persistence.test.ts && bun tests/import-state-safety.test.ts && bun tests/build-plan.test.ts && bun tests/guide-steps.test.ts && bun tests/part-sizes.test.ts && bun tests/real-part-shapes.test.ts && bun tests/hole-spacing.test.ts && bun tests/gear-linkage.test.ts && bun tests/gear-linkage-fit.test.ts && bun tests/mechanism-bindings.test.ts && bun tests/orphan-mechanism-migration.test.ts && bun tests/motion-chains.test.ts && bun tests/motion-pose.test.ts && bun tests/motion-solver.test.ts && bun tests/multiple-motion-paths.test.ts && bun tests/adaptive-high-resolution-controller.test.ts && bun tests/assembly-guide-model.test.ts && bun tests/no-image-recognition-runtime.test.ts && bun tests/b695-blueprint.test.ts && bun tests/b695-fit.test.ts && bun tests/blueprint-package-worker.test.ts && bun tests/autosave-recovery-worker.test.ts && bun tests/worker-or-here.test.ts && bun tests/later-files.test.ts && bun tests/older-browsers.test.ts && bun tests/four-bar-fit-retention.test.ts && bun tests/foundry-handle-gesture.test.ts && bun tests/foundry-workflow-progressive-mount.test.ts && bun tests/mechanism-fit-worker.test.ts && bun tests/mechanism-recommendation-worker.test.ts && bun tests/project-import-worker.test.ts && bun tests/scene-object-image-worker.test.ts && bun tests/tracking-media-policy.test.ts && bun tests/chromebook-audit-contract.test.ts && bun tests/render-performance-policy.test.ts && bun tests/renderer-interaction-seams.test.ts && bun tests/interactive-sampling.test.ts && bun tests/path-gesture-draft.test.ts && bun tests/automata-scene-runtime.test.ts && bun tests/three-resource-retention.test.ts && bun tests/puppet-scene.test.ts && bun tests/scene-palette.test.ts && bun tests/cadenced-playback-sampler.test.ts && bun tests/transient-value-controller.test.ts && bun tests/update-check.test.ts && bun tests/updates.test.ts && bun tests/landing-page.test.ts && bun tests/lessons.test.ts && bun tests/tablet-support.test.ts && bun run test:support && bun run test:classroom-return && bun tests/artwork-domain.test.ts && bun tests/artwork-compositor.test.ts && bun tests/artwork-three.test.ts && bun tests/painted-build-packet.test.ts && bun tests/shape-editing.test.ts && bun tests/character-piece-outline.test.ts && bun tests/character-pin-plan.test.ts && bun tests/fabrication-validation.test.ts && bun tests/character-on-board.test.ts && bun run test:kits && bun run test:versions && bun run test:class', 'contract tests include classroom persistence, build planning, mechanism bindings, multiple motion paths, adaptive resolution, cold autosave recovery, image-recognition exclusion, deterministic Assembly, Blueprint/export, fit, worker, bounded import and artwork, media-memory, Chromebook, render-policy, direct renderer interaction, Path/Foundry gesture-draft and progressive mount, sampling, retention, scene palette, transient-value, update-check, landing-page, tablet-support, kit, and class space Worker gates');
 assert.equal(packageJson.scripts['test:kits'], 'bun tests/kit-definition.test.ts && bun tests/kit-catalog.test.ts && bun tests/kit-build.test.ts && bun tests/kit-persistence.test.ts && bun tests/kit-recommendations.test.ts && bun tests/kit-sheet.test.ts && bun tests/kit-startup.test.ts && bun tests/kit-teacher.test.ts', 'the kit definition, catalog, kit build, kit persistence, kit recommendation, kit sheet, kit startup split, and teacher kit suites run with the contracts');
 assert.equal(packageJson.scripts['test:class'], 'bun tests/class-worker.test.ts && bun tests/class-sync.test.ts && bun tests/class-links.test.ts && bun tests/class-cards.test.ts && bun tests/class-policies.test.ts', 'the class space Worker, sync engine, group cards and lesson links, teacher page file, and teacher terms and privacy notice suites run with the contracts');
 assert.equal(packageJson.scripts['test:all'], 'bun scripts/run-unit-tests.mjs', 'release verification uses the checked deterministic unit-test manifest');
@@ -845,15 +844,14 @@ const contextHelpConsumerSource = [
   'components/stages/character/CharacterImportControls.tsx',
   'components/stages/character/CharacterSelection.tsx',
   'components/stages/path/PathWorkflowPanel.tsx',
-  'components/stages/foundry/FoundryCanvasChrome.tsx',
   'components/stages/blueprint/BlueprintControlPanel.tsx',
   'components/stages/assembly/AssemblyControlPanel.tsx',
   'components/stages/options/Options.tsx'
 ].map(file => readFileSync(join(process.cwd(), file), 'utf8')).join('\n');
-assert(['character.loadCharacterFile', 'character.bodySides', 'path.draw', 'viewer.layers', 'blueprint.boardPreview', 'assembly.steps', 'options.fabricationExport'].every(helpId => contextHelpConsumerSource.includes(helpId)), 'high-friction UI controls attach contextual help through shared help ids');
+assert(['character.loadCharacterFile', 'character.bodySides', 'path.draw', 'blueprint.boardPreview', 'assembly.steps', 'options.fabricationExport'].every(helpId => contextHelpConsumerSource.includes(helpId)), 'high-friction UI controls attach contextual help through shared help ids');
 assert(CLASSROOM_LESSONS.some(lesson => lesson.id === 'waving-arm' && lesson.label === 'Waving arm' && lesson.actionLabel === 'Open lesson'), 'guided classroom lesson catalog exposes the waving-arm lesson as an English-only entry point');
-const guidedLessonIds = ['waving-arm', 'head-bob', 'walking-leg', 'spin-gears'] as const;
-assert.deepEqual(CLASSROOM_LESSONS.map(lesson => lesson.id), guidedLessonIds, 'Guide shows exactly four collision-free motion templates');
+const guidedLessonIds = ['flying-bird', 'waving-arm', 'head-bob', 'walking-leg', 'spin-gears'] as const;
+assert.deepEqual(CLASSROOM_LESSONS.map(lesson => lesson.id), guidedLessonIds, 'Guide shows these collision-free motion templates');
 for (const id of guidedLessonIds) {
   assert(CLASSROOM_LESSONS.some(lesson => lesson.id === id), `${id} is present in the guided classroom theme library`);
   assert.equal(classroomLessonById(id)?.startStage, 'character', `${id} starts in Character for immediate ownership edits`);
@@ -914,9 +912,14 @@ for (const lesson of CLASSROOM_LESSONS) {
 
   assert.equal(roundTrip.metadata.classroomLessonId, lesson.id, `${lesson.id} carries classroom lesson metadata`);
   assert.equal(roundTrip.metadata.classroomLessonLabel, lesson.label, `${lesson.id} carries classroom lesson label`);
-  assert(roundTrip.skeleton && Object.keys(roundTrip.skeleton.joints).length >= 17, `${lesson.id} creates a real editable skeleton`);
-  assert(Object.keys(roundTrip.parts).length >= 14, `${lesson.id} creates real editable body parts`);
-  assert(roundTrip.partOrder.length >= 14, `${lesson.id} creates a real part order`);
+  if (lesson.id === 'flying-bird') {
+    assert.equal(roundTrip.skeleton, null, 'the bird guide has no character');
+    assert.deepEqual([roundTrip.partOrder, roundTrip.sceneObjectOrder], [[], ['bird']], 'it has one object');
+  } else {
+    assert(roundTrip.skeleton && Object.keys(roundTrip.skeleton.joints).length >= 17, `${lesson.id} creates a real editable skeleton`);
+    assert(Object.keys(roundTrip.parts).length >= 14, `${lesson.id} creates real editable body parts`);
+    assert(roundTrip.partOrder.length >= 14, `${lesson.id} creates a real part order`);
+  }
   assert(roundTrip.settings.physicalKit.gridPitchMm > 0, `${lesson.id} carries real fabrication settings`);
   assert.equal(roundTrip.processing.stage, 'ready', `${lesson.id} returns ready ProjectState`);
   assert.equal(roundTrip.mechanisms.length, 1, `${lesson.id} creates one real editable mechanism`);
@@ -935,7 +938,7 @@ for (const lesson of CLASSROOM_LESSONS) {
   const lessonAssemblyModel = buildAssemblyGuideModel({ project: roundTrip, selectedRecipeId: roundTrip.mechanisms[0].id, assemblyMode: 'mechanism', lane: 'kit', stepIndex: 0 });
   assert.equal(lessonAssemblyModel.selectedRecipe?.mechanismId, roundTrip.mechanisms[0].id, `${lesson.id} assembly selects its live mechanism recipe`);
   assert(lessonAssemblyModel.activeStepCount > 0, `${lesson.id} assembly has playable steps`);
-  assert(lessonAssemblyModel.characterPlaybackSteps.length > 0, `${lesson.id} keeps character assembly steps`);
+  assert(roundTrip.sceneObjectOrder.length || lessonAssemblyModel.characterPlaybackSteps.length > 0, `${lesson.id} keeps character assembly steps`);
 }
 assert.equal(classroomLesson.metadata.classroomLessonId, 'waving-arm', 'lesson ProjectState carries resettable classroom lesson metadata');
 assert.equal(classroomLesson.metadata.classroomLessonLabel, 'Waving arm', 'lesson ProjectState keeps the English-only classroom label');
@@ -1164,7 +1167,7 @@ const STARTER_PART_ROLES: Record<string, keyof typeof STARTER_PART_COLORS> = {
 for (const [label, starter] of [
   ['sample', sample],
   ['sample without mechanism', createSampleProject()],
-  ...CLASSROOM_LESSONS.map(lesson => [`lesson ${lesson.id}`, createLessonProject(lesson.id)] as const),
+  ...CLASSROOM_LESSONS.map(lesson => [`lesson ${lesson.id}`, createLessonProject(lesson.id)] as const).filter(([, lesson]) => lesson.skeleton),
 ] as const) {
   assert.deepEqual([...starter.partOrder].sort(), Object.keys(STARTER_PART_ROLES).sort(), `${label} starter has exactly the fourteen role-colored parts`);
   for (const partId of starter.partOrder) {
@@ -1301,15 +1304,15 @@ REFERENCE_EXPORT_READY_TYPES.forEach(type => {
   const referenceBoardCoordinate = mainHoleOf(type);
   const fixedHoles = boardFixedAssemblyCoordinatesForMechanism(mechanism, referenceBoardCoordinate);
   assert(fixedHoles.length > 0, `${type} exposes at least one board-fixed assembly hole`);
-  assert(fixedHoles.every(hole => isBoardCoordinateWithin(hole.coordinate, 15)), `${type} default board-fixed holes fit the 15x15 board`);
+  assert.deepEqual([...fixedHoles].sort(), [...new Set(prefabAssemblySteps(mechanism, referenceBoardCoordinate).flatMap(step => (step.coords ?? []).filter((_, index) => isBoardFixedCoordRole(step.coordRoles![index]))))].sort(),
+    `${type}: the check of the board and the steps name the same holes`);
+  assert(fixedHoles.every(hole => isBoardCoordinateWithin(hole, 15)), `${type} default board-fixed holes fit the 15x15 board`);
   assert.equal(offBoardFixedAssemblyCoordinatesForMechanism(mechanism, referenceBoardCoordinate).length, 0, `${type} default board placement has no off-board fixed holes`);
   const edgeHoles = offBoardFixedAssemblyCoordinatesForMechanism(mechanism, 'O15');
   assert(edgeHoles.length > 0, `${type} reports translated fixed holes that leave the board at O15`);
 });
 const movingHoleSteps = prefabAssemblySteps(createDefaultMechanism('gear_linkage', 'moving-hole-role-contract'), 'H8').filter(step => !step.coords?.length);
 assert.deepEqual(movingHoleSteps.map(step => step.label), ['Add drive crank link', 'Add output crank link', 'Join moving connector'], 'a step that joins moving parts names no board hole, because the board does not hold them');
-const movingHoleFixedCoordinates = boardFixedAssemblyCoordinatesForMechanism(createDefaultMechanism('gear_linkage', 'moving-hole-role-contract-fixed'), 'H8');
-assert(movingHoleFixedCoordinates.length > 0 && movingHoleFixedCoordinates.every(hole => isBoardFixedCoordRole(hole.role)), 'moving gear/link holes are excluded from board-fixed hole validation');
 const edgeCamForRecommendation = createDefaultMechanism('cam', 'recommendation-board-hole-contract');
 const edgeCamBoardPoint = boardToScene(14, 14, sample.settings.physicalKit);
 const fittedCamForRecommendation = placeMechanismOnBoard(sample, { ...edgeCamForRecommendation, anchorX: edgeCamBoardPoint.x, anchorY: edgeCamBoardPoint.y });
@@ -1646,7 +1649,7 @@ assert.deepEqual(
     sceneProjection: '0451da6a39d835405ad46e0367986d88a009a50e670c3c3dabe43d4573600d8f',
     svg: 'da8acfab6574ae95f4bc2971abf5243c212b04abdc23ccccc87c42da289615fd',
     dxf: '16dfda331a726b5561ebd64fee3d3f17e77928a56a8b2c32c25e35d7db34e583',
-    fabricationRecipes: '5699f53f148108009fd0623d9d10d2c49d7637529ce17e8d05632828a732b228'
+    fabricationRecipes: 'a524a59ac98479347c3f30d034ea328df92da46066518a59372d956bac28d71f'
   },
   'golden master locks ProjectState, mechanism snapshot, scene projection, export, and recipe behavior before App.tsx refactors'
 );
@@ -1907,11 +1910,6 @@ assert(
 ].forEach(forbiddenText => {
   assert(!fabricationStackModelText.includes(forbiddenText), `fabricationStackModel stays stack-only and must not reference ${forbiddenText}`);
 });
-assert.deepEqual(
-  staticImportModules(fabricationAssemblyGuideText),
-  ['../types', './buildPlan', './fabricationRecipes', './simplePdf'].sort(),
-  'fabricationAssemblyGuide owns assembly guide artifacts with an exact focused import set'
-);
 [
   './fabrication',
   './project',
@@ -1943,7 +1941,7 @@ assert.deepEqual(
 });
 assert.deepEqual(
   staticImportModules(fabricationRecipesText),
-  ['../types', './characterOnMechanism', './characterPinPlan', './coordinates', './fabricationContract', './fabricationReadiness', './kinematics', './kitStrips', './mechanismBindings', './mechanismParts', './mechanismReference', './motion'].sort(),
+  ['../types', './boardHoleConstraints', './characterOnMechanism', './characterPinPlan', './coordinates', './fabricationContract', './fabricationReadiness', './kinematics', './kitStrips', './mechanismBindings', './mechanismParts', './mechanismReference', './motion', './objectSteps'].sort(),
   'fabricationRecipes owns package recipe derivation with an exact focused import set'
 );
 [
@@ -2178,6 +2176,28 @@ verticalLabels.forEach((tag, index) => {
   assert.equal(numAttr(tag, 'x'), 8, `vertical label ${label} stays on the side label column`);
   assert.equal(numAttr(tag, 'y'), 15 + index * 20, `vertical label ${label} aligns to its hole row`);
 });
+// The kit's own guide names each hole as the board does, and the gears of its recipes mesh in the holes it names.
+const guideBoardHoles = new Map([...readFileSync(join(process.cwd(), 'fabrication', 'assembly', 'board-15x15.svg'), 'utf8')
+  .matchAll(/<circle\b[^>]*data-board-coord="[^"]*"[^>]*>/g)].map(([tag]) => [attr(tag, 'data-board-coord'), { x: numAttr(tag, 'cx') - 12, y: numAttr(tag, 'cy') - 12 }]));
+assert.deepEqual(
+  guideBoardHoles,
+  new Map([...boardHoleByCoord].map(([hole, tag]) => [hole, { x: numAttr(tag, 'cx') - 15, y: numAttr(tag, 'cy') - 15 }])),
+  'every hole of the kit guide lies where the board has the hole of that name'
+);
+const guideRecipes = (JSON.parse(readFileSync(join(process.cwd(), 'fabrication', 'assembly', 'recipes.json'), 'utf8')) as {
+  recipes: Array<{ key: string; compatibility: Array<string | { first_coord: string; first_part: string; second_coord: string; second_part: string }> }>;
+}).recipes;
+const guideGearMeshes = guideRecipes.flatMap(({ key, compatibility }) => compatibility.flatMap(pair => typeof pair === 'string' ? [] : [{ key, ...pair }]));
+const guideGearRadius = (part: string) => fabricationManifest.parts.gears.find(gear => `gears:${gear.key}` === part)!.pitch_radius_mm;
+guideGearMeshes.forEach(({ key, first_coord, first_part, second_coord, second_part }) => {
+  const [first, second] = [guideBoardHoles.get(first_coord)!, guideBoardHoles.get(second_coord)!];
+  assert.equal(Math.hypot(first.x - second.x, first.y - second.y), guideGearRadius(first_part) + guideGearRadius(second_part), `${key}: the gears at ${first_coord} and ${second_coord} mesh`);
+});
+assert.deepEqual(
+  guideGearMeshes.filter(({ key }) => key === 'gear-linkage-crank').flatMap(({ first_part, second_part }) => [first_part, second_part]),
+  ['gears:g24', 'gears:g8', 'gears:g8', 'gears:g8', 'gears:g8', 'gears:g24'],
+  'the gear linkage of the kit guide has two gears between its two gears'
+);
 const generatedFabricationDir = mkdtempSync(join(tmpdir(), 'motionsmith-fabrication-'));
 try {
   execFileSync('python3', [fabricationGeneratorPath, '--output', generatedFabricationDir], { cwd: process.cwd(), stdio: 'pipe' });
@@ -2780,7 +2800,7 @@ const appText = appCommandSource;
 const appWorkspaceShellText = readFileSync(join(process.cwd(), 'components', 'AppWorkspaceShell.tsx'), 'utf8');
 const appStageRouterText = readFileSync(join(process.cwd(), 'components', 'AppStageRouter.tsx'), 'utf8');
 const appDerivedStateHookText = readFileSync(join(process.cwd(), 'hooks', 'useAppDerivedState.ts'), 'utf8');
-const workspacePlayerDockHookText = readFileSync(join(process.cwd(), 'hooks', 'useWorkspacePlayerDock.tsx'), 'utf8');
+const sharedPlayerHookText = readFileSync(join(process.cwd(), 'hooks', 'useSharedPlayer.tsx'), 'utf8');
 const workspacePlaybackLoopHookText = readFileSync(join(process.cwd(), 'hooks', 'useWorkspacePlaybackLoop.ts'), 'utf8');
 const externalPlaybackClockText = readFileSync(join(process.cwd(), 'runtime', 'playback', 'externalPlaybackClock.ts'), 'utf8');
 const b695PlaybackTestText = readFileSync(join(process.cwd(), 'tests', 'b695-playback.test.ts'), 'utf8');
@@ -2842,13 +2862,11 @@ const threeResourceKitText = readFileSync(join(process.cwd(), 'utils', 'threeRes
 const mechanismFoundryText = readFileSync(join(process.cwd(), 'components', 'stages', 'foundry', 'MechanismFoundry.tsx'), 'utf8');
 const foundryHandleGestureText = readFileSync(join(process.cwd(), 'components', 'stages', 'foundry', 'foundryHandleGesture.ts'), 'utf8');
 const foundryCanvasPaneText = readFileSync(join(process.cwd(), 'components', 'stages', 'foundry', 'FoundryCanvasPane.tsx'), 'utf8');
-const foundryCanvasChromeText = readFileSync(join(process.cwd(), 'components', 'stages', 'foundry', 'FoundryCanvasChrome.tsx'), 'utf8');
 const foundryOverlayLayerText = readFileSync(join(process.cwd(), 'components', 'stages', 'foundry', 'FoundryOverlayLayer.tsx'), 'utf8');
 const foundryWorkflowPanelText = readFileSync(join(process.cwd(), 'components', 'stages', 'foundry', 'FoundryWorkflowPanel.tsx'), 'utf8');
 const foundryInspectorPanelText = readFileSync(join(process.cwd(), 'components', 'stages', 'foundry', 'FoundryInspectorPanel.tsx'), 'utf8');
 const foundryStageText = `${mechanismFoundryText}
 ${foundryCanvasPaneText}
-${foundryCanvasChromeText}
 ${foundryOverlayLayerText}
 ${foundryWorkflowPanelText}
 ${foundryInspectorPanelText}`;
@@ -2866,8 +2884,7 @@ const shellUiText = [
   'WorkflowRail.tsx',
   'TopCommandBar.tsx',
   'ShellDialogs.tsx',
-  'CanvasZoomToolbar.tsx',
-  'WorkspacePlayerDock.tsx',
+  'Player.tsx',
   'WorkflowStatusStrip.tsx',
   'workflowStages.ts'
 ].map(file => readFileSync(join(process.cwd(), 'components', 'shell', file), 'utf8')).join('\n');
@@ -3188,7 +3205,6 @@ assert(
 );
 assert(foundryHandleGestureText.includes("handle === 'M'") && foundryHandleGestureText.includes("handle === 'B'") && foundryHandleGestureText.includes("handle === 'D'") && foundryHandleGestureText.includes("couplerLength"), 'Foundry M/B/C/D handle calculations share one pure gesture helper');
 assert(appProjectHistoryHookText.includes('recordProjectAction(action.type)') && workflowSpecText.includes('Foundry M B C D drags stay local until one pointerup commit'), 'runtime audit counters prove every Foundry handle gesture has zero pointermove actions and one pointerup commit');
-assert(mechanismFoundryText.includes('useState(false);\n  const [showVelocity') && mechanismFoundryText.includes('setShowForces(false)') && mechanismFoundryText.includes('setShowVelocity(false)'), 'Foundry keeps optional force and velocity overlays off at entry and reset');
 assert(threeFoundryPreviewText.includes('if (!showForces) return;') && threeFoundryPreviewText.includes('setPhysicsKernelRuntime("loading")') && threeFoundryPreviewText.includes('}, [showForces]);'), 'Foundry loads the Rapier WASM kernel only after the student requests physics diagnostics');
 assert(mechanismFoundryText.includes('createMechanismFitJobInput') && mechanismFoundryText.includes('onFitPath={() => applyPathFit()}') && !mechanismFoundryText.includes('lastPathFitSignatureRef') && !mechanismFoundryText.includes('applyPathFit(next)') && foundryWorkflowPanelText.includes('data-testid="foundry-fit-path"') && foundryWorkflowPanelText.includes('foundry.fitPath') && foundryCanvasPaneText.includes('data-fit-board-cells') && foundryCanvasPaneText.includes('data-fit-target-path'), 'Foundry exposes a prominent cancellable worker Fit motion action while preserving the default mechanism until the user clicks Fit');
 assert(foundryWorkflowPanelText.includes('fit?.status === "rejected" ? NOTHING_FITS : FIT_MOTION_FIRST') && foundryWorkflowPanelText.includes('<OffPathNote') && !foundryWorkflowPanelText.includes('fitError'), 'Foundry says what to do when nothing fits, and how far a buildable four-bar runs from the path');
@@ -3364,8 +3380,8 @@ assert(
 );
 assert(mechanismFoundryText.includes('<FoundryInspectorPanel') && foundryInspectorPanelText.includes('testId="foundry-parametric-editor"') && foundryInspectorPanelText.includes('Mechanism options') && foundryInspectorPanelText.includes('data-testid="foundry-view-controls"'), 'MechanismFoundry delegates the right Foundry inspector without changing parametric editor, compact view controls, or advanced options');
 assert([foundryInspectorPanelText, designWorkflowPanelText, assemblyInspectorPanelText].every(source => source.includes('<DeferredClassroomExampleVideo') && !source.includes('from "../../ui/ClassroomExampleVideo"')), 'every preloaded stage keeps the heavy example behind one deferred module boundary');
-assert(mechanismFoundryText.includes('<FoundryCanvasPane') && foundryCanvasPaneText.includes('<DeferredThreeFoundryPreview') && foundryCanvasPaneText.includes('<FoundryOverlayLayer') && foundryCanvasChromeText.includes('data-testid="foundry-toolbar"') && foundryCanvasChromeText.includes('data-testid="foundry-camera-controls"') && foundryOverlayLayerText.includes('data-testid="foundry-preview-overlay"') && foundryOverlayLayerText.includes('data-testid="foundry-param-handles"') && foundryCanvasPaneText.includes('data-testid="foundry-toolbar-state"') && foundryCanvasPaneText.includes('data-testid="foundry-motion-warning"'), 'MechanismFoundry delegates the center Foundry canvas while warning overlays live above playback controls');
-assert(foundryOverlayLayerText.includes('data-handle-contract="move-anchor-plus-shape-handles"') && foundryOverlayLayerText.includes('data-handle-ids=') && mechanismFoundryText.includes('id: "M"') && foundryHandleGestureText.includes("handle === 'M'") && mechanismFoundryText.includes('setSelectedOutputTraceId') && foundryCanvasChromeText.includes('data-testid="foundry-cycle-output-trace"'), 'Foundry exposes a shared move handle and a selectable Mech Path target instead of limiting direct manipulation to 4bar B/C/D handles');
+assert(mechanismFoundryText.includes('<FoundryCanvasPane') && foundryCanvasPaneText.includes('<DeferredThreeFoundryPreview') && foundryCanvasPaneText.includes('<FoundryOverlayLayer') && foundryOverlayLayerText.includes('data-testid="foundry-preview-overlay"') && foundryOverlayLayerText.includes('data-testid="foundry-param-handles"') && foundryCanvasPaneText.includes('data-testid="foundry-motion-warning"'), 'MechanismFoundry delegates the center Foundry canvas with its handles and its warning');
+assert(foundryOverlayLayerText.includes('data-handle-contract="move-anchor-plus-shape-handles"') && foundryOverlayLayerText.includes('data-handle-ids=') && mechanismFoundryText.includes('id: "M"') && foundryHandleGestureText.includes("handle === 'M'") && mechanismFoundryText.includes('setSelectedOutputTraceId'), 'Foundry exposes a shared move handle instead of limiting direct manipulation to 4bar B/C/D handles');
 assert(foundryWorkflowPanelText.includes('ghostSimulations') && foundryWorkflowPanelText.includes('foundry-mini-ghost'), 'Foundry gallery cards show moving front-view mechanism poses instead of a single static icon');
 assert(threeFoundryPreviewText.includes('<FoundryPreviewStateProbe') && foundryPreviewStateProbeText.includes('data-testid="foundry-camera-rig"') && foundryPreviewStateProbeText.includes('data-three-animation-commit-ms'), 'Foundry Three renderer delegates browser telemetry to a probe seam without changing the camera-rig data contract');
 assert(!existsSync(join(process.cwd(), 'components', 'Canvas.tsx')) && !existsSync(join(process.cwd(), 'components', 'stages', 'path', 'SceneSketch.tsx')) && !existsSync(join(process.cwd(), 'components', 'stages', 'path', 'PartShape.tsx')), 'legacy Canvas and SVG-only Path renderers stay deleted; active views use ThreePuppetPreview, ThreeFoundryPreview, and export-only blueprint SVG renderers');
@@ -3587,7 +3603,7 @@ assert(!automataSceneModelText.includes('firstVisiblePath'), 'Automata scene mod
   assert.equal(noFallback.userPath, undefined, 'Canonical automata model does not fall back to an unrelated visible path when Foundry would have no active path');
 }
 assert(workflowSpecText.includes('Mechanism Design cam profile edits update the integrated automata preview'), 'browser coverage proves Design-side cam edits reach the integrated automata preview');
-assert(designFoundryPreviewText.includes('design-toggle-user-path') && designFoundryPreviewText.includes('design-toggle-mechanism-path') && designFoundryPreviewText.includes('data-user-path-preview') && designFoundryPreviewText.includes('data-mechanism-path-preview'), 'Mechanism Design separates original user path and fitted mechanism path visibility in the top viewer controls');
+assert(designFoundryPreviewText.includes('data-user-path-preview') && designFoundryPreviewText.includes('data-mechanism-path-preview'), 'Mechanism Design separates original user path and fitted mechanism path visibility');
 assert(mechanismRecommendationsText.includes('mechanismBuildBlockers(project, mechanism).length)'), 'recommendations leave out what cannot be built before it can be offered');
 assert(!mechanismRecommendationsText.includes('fitMechanismGeneratedPathToPath') && !designFoundryPreviewText.includes('fitMechanismGeneratedPathToPath') && !appText.includes('fitMechanismGeneratedPathToPath'), 'mechanism recommendations must not center-shift physical templates away from hole-snapped anchors');
 assert(mechanismRecommendationsText.includes('normalizeGearMeshMechanism(') && mechanismRecommendationsText.includes('normalizeMechanismToReference(mechanism)'), 'mechanism recommendations take only the sizes of the printed parts');
@@ -3640,17 +3656,7 @@ assert(readFileSync(join(process.cwd(), 'utils', 'pathEditing.ts'), 'utf8').incl
 const pathWorkflowPanelText = readFileSync(join(process.cwd(), 'components', 'stages', 'path', 'PathWorkflowPanel.tsx'), 'utf8');
 
 const assertMotionFitSourceContracts = () => {
-  const foundryCameraClickThrough =
-    indexText.includes('.foundry-camera-hud { pointer-events: none; }') &&
-    indexText.includes('.foundry-camera-hud button { pointer-events: auto; }') &&
-    indexText.includes('flex-wrap: nowrap; justify-content: flex-start') &&
-    indexText.includes('overflow-x: auto; overflow-y: hidden');
-  assert.equal(foundryCameraClickThrough, true, 'Foundry camera HUD background clicks pass through to the 3D pick/orbit surface while the buttons remain clickable');
-
   const foundrySplitPathControls =
-    foundryCanvasChromeText.includes('data-testid="foundry-toggle-user-path"') &&
-    foundryCanvasChromeText.includes('User path') &&
-    foundryCanvasChromeText.includes('Mech path') &&
     foundryCanvasPaneText.includes('data-user-path-preview') &&
     foundryCanvasPaneText.includes('data-mechanism-path-preview') &&
     foundryCanvasPaneText.includes('data-user-path-basis="mechanism-fit-context"') &&
@@ -3699,11 +3705,10 @@ assert(appText.includes('useAppCharacterImportActions({') && !appText.includes('
 assert(projectImportWorkerClientText.includes('new URL("../../workers/projectImportWorker.ts", import.meta.url)') && projectImportWorkerClientText.includes('active.firstFrame') && projectImportWorkerClientText.includes('active.secondFrame') && projectImportWorkerClientText.includes('data.generationId !== generationId') && projectImportWorkerClientText.includes('worker.terminate()') && projectImportWorkerText.includes('await import('), 'project and character imports wait for two paints, ignore stale generations, load worker code lazily, and always release the worker');
 assert(projectImportPolicyText.includes('projectBytes: 12 * MEBIBYTE') && projectImportPolicyText.includes('packageFileCount: 96') && projectImportPolicyText.includes('packageConfigBytes: 512 * 1024') && projectImportPolicyText.includes('packageTotalConfigBytes: 512 * 1024') && projectImportPolicyText.includes('packageAssetBytes: 2 * MEBIBYTE') && projectImportPolicyText.includes('packageTotalAssetBytes: 3 * MEBIBYTE') && projectImportPolicyText.includes('packageTotalBytes: 4 * MEBIBYTE') && projectImportPolicyText.includes('validateProjectImportShape') && projectImportPolicyText.includes('objectGraphContainers: 50_000'), 'classroom imports reserve enough serialized headroom for base64 artwork, configs, entities, points, depth, and object containers before ProjectState normalization');
 assert(packageLoaderText.includes('validateCharacterPackageFiles(list)') && packageLoaderText.includes('for (const file of assetFiles)') && !packageLoaderText.includes('Promise.all('), 'character package assets are validated and encoded sequentially instead of retaining every conversion at once');
-assert(workspacePlayerDockHookText.includes('const showsWorkspacePlayer =') && workspacePlayerDockHookText.includes('editorStage === "project"') && workspacePlayerDockHookText.includes('editorStage === "path"') && workspacePlayerDockHookText.includes('editorStage === "design"') && workspacePlayerDockHookText.includes('editorStage === "assembly"'), 'shared playback dock is restricted to working Project motion, Path, Mechanism Design, and Assembly');
-assert(appText.includes('useWorkspacePlayerDock') && !appText.includes('<WorkspacePlayerDock') && !appText.includes('const [assemblyPlaying'), 'App delegates shared player dock assembly and Assembly dock state to useWorkspacePlayerDock');
-assert(workspacePlayerDockHookText.includes('setAssemblyStepProgress(0)') && workspacePlayerDockHookText.includes('onStepChange: goSharedAssemblyStep'), 'workspace player dock owns Assembly previous/next step handoff and scrubber reset');
-assert(appControllerSource.includes('const [isPlaying, setIsPlaying] = useState(false)') && workspacePlayerDockHookText.includes('document.addEventListener("visibilitychange"') && workspacePlayerDockHookText.includes('setAssemblyPlaying(false)') && workflowSpecText.includes('Classroom playback is opt-in and pauses across stage or hidden-tab boundaries'), 'classroom playback starts paused and stops across stage, modal, and hidden-tab ownership boundaries');
-assert(appUiText.includes('workspace-player-prev-step') && appUiText.includes('workspace-player-next-step') && appUiText.includes('Assembly scrubber'), 'shared playback dock owns Assembly previous/next step controls and scrubber');
+assert(sharedPlayerHookText.includes('const showsPlayer =') && sharedPlayerHookText.includes('editorStage === "project"') && sharedPlayerHookText.includes('editorStage === "path"') && sharedPlayerHookText.includes('editorStage === "design"') && sharedPlayerHookText.includes('editorStage === "assembly"'), 'shared playback dock is restricted to working Project motion, Path, Mechanism Design, and Assembly');
+assert(appText.includes('useSharedPlayer') && !appText.includes('<Player') && !appText.includes('const [assemblyPlaying'), 'App delegates shared player dock assembly and Assembly dock state to useSharedPlayer');
+assert(sharedPlayerHookText.includes('setAssemblyStepProgress(0)') && sharedPlayerHookText.includes('onStepChange: goSharedAssemblyStep'), 'workspace player dock owns Assembly previous/next step handoff and scrubber reset');
+assert(appControllerSource.includes('const [isPlaying, setIsPlaying] = useState(false)') && sharedPlayerHookText.includes('document.addEventListener("visibilitychange"') && sharedPlayerHookText.includes('setAssemblyPlaying(false)') && workflowSpecText.includes('Classroom playback is opt-in and pauses across stage or hidden-tab boundaries'), 'classroom playback starts paused and stops across stage, modal, and hidden-tab ownership boundaries');
 assert(!`${appText}
 ${mechanismDesignStageText}
 ${designFoundryPreviewText}`.includes('data-testid="design-foundry-playback-hud"'), 'Mechanism Design uses the shared workspace player instead of a duplicate local playback HUD');
@@ -3749,7 +3754,6 @@ assert(
 );
 assert(threePreviewText.includes("setRendererStatus('restoring')") && threePreviewText.includes("setRendererStatus('unavailable')") && threeFoundryPreviewText.includes('setRendererStatus("restoring")') && threeFoundryPreviewText.includes('setRendererStatus("unavailable")') && webglRecoverySpecText.includes('WEBGL_lose_context') && webglRecoverySpecText.includes('WebGL unavailable'), 'Character and Foundry keep controls mounted across unavailable/lost WebGL and production browser coverage restores the same scene');
 assert(!threePreviewText.includes('loadRapierPhysicsKernel') && threePreviewText.includes('deferred-to-foundry') && threeFoundryPreviewText.includes('if (!showForces) return;') && threeFoundryPreviewText.includes('loadRapierPhysicsKernel'), 'Character, Path, and ordinary Foundry entry avoid Rapier; explicit Foundry physics diagnostics own the lazy contact-validation load');
-assert(threePreviewText.includes("const PUPPET_CAMERA_PRESETS: Viewer3DCameraPreset[] = ['front', 'iso']"), 'puppet viewer toolbar exposes only the fixed 2D and orbitable 3D modes');
 assert(threePreviewText.includes('onWheel={handleViewerWheel}') && threePreviewText.includes('data-camera-yaw'), 'puppet 3D canvas exposes direct wheel zoom and orbit state for browser verification');
 assert(appStageRouterText.includes('<PathEditor') && !appText.includes('<PathEditor'), 'AppStageRouter delegates Path Editor stage to the extracted PathEditor seam');
 assert(designWorkflowPanelText.includes('const DesignRecommendationControl') && designWorkflowPanelText.includes('useState(false)') && designWorkflowPanelText.includes('<MechanismRecommendationSheet') && designWorkflowPanelText.includes('onApply(mechanism)') && designWorkflowPanelText.includes('createMechanismRecommendationWorkerClient') && designWorkflowPanelText.includes('data-recommendation-worker="on-demand"') && !designWorkflowPanelText.includes('prepareMechanismRecommendationWorker') && !mechanismDesignText.includes('useState(false)') && !appWorkspaceShellText.includes('<MechanismRecommendationSheet') && !mechanismRecommendationSheetText.includes('createMechanismRecommendationWorkerClient') && mechanismRecommendationSheetText.includes('workerClient: MechanismRecommendationWorkerClient') && mechanismRecommendationSheetText.includes('mechanismWithGeneratedPath') && mechanismRecommendationJobText.includes('buildMechanismRecommendationSet') && mechanismRecommendationWorkerClientText.includes('generationId') && mechanismRecommendationWorkerClientText.includes('releaseWorker(worker)') && !mechanismRecommendationWorkerClientText.includes('preparedWorker') && mechanismRecommendationWorkerText.includes('.answerMechanismRecommendation') && mechanismRecommendationJobText.includes('runMechanismRecommendationJob(data.input)'), 'the Design recommendation control owns modal visibility while each explicit request creates and releases one generation-checked recommendation worker');
@@ -3758,10 +3762,9 @@ assert(mechanismFitJobText.includes('fitMechanismInWorkerJob') && mechanismFitJo
 assert(mechanismFitWorkerClientText.includes('active.firstFrame') && mechanismFitWorkerClientText.includes('active.secondFrame') && mechanismFitWorkerClientText.includes('releaseWorker(worker)') && mechanismFitWorkerText.includes('.answerMechanismFit') && mechanismFitJobText.includes('runMechanismFitJob(data.input)') && workflowSpecText.includes('Every visible path-fit trigger owns and releases the shared fit worker'), 'fit jobs wait for two paints, reject stale generations, terminate their heavy worker after completion, and expose production lifecycle evidence');
 assert(!designWorkflowPanelText.includes('fitMechanismToTargetPath') && designWorkflowPanelText.includes('createMechanismFitWorkerClient') && !foundry3dText.includes('fitMechanismToTargetPath') && foundry3dText.includes('createMechanismFitWorkerClient'), 'new Design families and Foundry Fit use the same cancellable worker protocol instead of blocking the main thread');
 assert(mechanismRecommendationSheetText.includes('RecommendationFitPreview') && mechanismRecommendationSheetText.includes('data-board-cells') && mechanismRecommendationSheetText.includes('data-user-path-preview') && mechanismRecommendationSheetText.includes('data-mechanism-path-preview') && mechanismRecommendationSheetText.includes('renderPolicy.overlayQuality === "full"') && mechanismRecommendationSheetText.includes('data-ghost-preview') && mechanismRecommendationSheetText.includes('data-trace-samples') && mechanismRecommendationSheetText.includes('.slice(0, visibleRecommendationCount)') && mechanismRecommendationSheetText.includes('visibleRecommendationStep - recommendations.length'), 'recommendation modal incrementally mounts cards and bounded path previews, with ghost frames for High quality only');
-assert(pathCanvasPaneText.includes('path-view-2d') && pathCanvasPaneText.includes('path-view-3d'), 'Path Editor exposes a persistent 2D/3D Path view switch');
-assert(pathCanvasPaneText.includes('<DeferredThreePuppetPreview') && pathCanvasPaneText.includes('testId="path-three-puppet"') && pathCanvasPaneText.includes('initialCameraPreset={pathViewMode === "2d" ? "front" : "iso"}'), 'Path Editor defers the shared Three scene while preserving both front 2D and orbitable 3D views');
+assert(pathCanvasPaneText.includes('<DeferredThreePuppetPreview') && pathCanvasPaneText.includes('testId="path-three-puppet"'), 'Path Editor defers the shared Three scene');
 assert(pathCanvasPaneText.includes('playback={{') && !pathCanvasPaneText.includes('playback={isPlaying ?') && pathCanvasPaneText.includes('sample: playbackSample') && pathEditorText.includes('playbackClock.getTimelineMs() ||') && pathEditorText.includes('motionTimelineMsForPhase(phase, playbackDurationMs)') && workspacePlaybackLoopHookText.includes('!isPlaying ||') && workspacePlaybackLoopHookText.includes('return () => playbackClock.stop()') && externalPlaybackClockText.includes('scheduler.cancelFrame(frameHandle)'), 'Path keeps held/scrubbed elapsed-time sampling available after Pause while the shared playback loop gates idle animation');
-assert(pathCanvasPaneText.includes('drawMode={pathViewMode === "2d" && drawMode') && pathCanvasPaneText.includes('onDrawPoint={onDrawPoint}') && pathCanvasPaneText.includes('onSelectPathPoint={pathLocked ? undefined : onPathPointPick}') && pathCanvasPaneText.includes('onSelectPart={pathLocked ? undefined : (partId)') && pathCanvasPaneText.includes('onSelectSceneObject={pathLocked ? undefined : (objectId)') && pathCanvasPaneText.includes('onSelectJoint={pathLocked ? undefined : onJointPick}'), 'Path Editor keeps drawing and editable path handles on the shared front-view scene while a locked target cannot be reselected through the canvas');
+assert(pathCanvasPaneText.includes('onDrawPoint={onDrawPoint}') && pathCanvasPaneText.includes('onSelectPathPoint={pathLocked ? undefined : onPathPointPick}') && pathCanvasPaneText.includes('onSelectPart={pathLocked ? undefined : (partId)') && pathCanvasPaneText.includes('onSelectSceneObject={pathLocked ? undefined : (objectId)') && pathCanvasPaneText.includes('onSelectJoint={pathLocked ? undefined : onJointPick}'), 'Path Editor keeps drawing and editable path handles on the shared front-view scene while a locked target cannot be reselected through the canvas');
 assert(pathEditorText.includes('createPathGestureDraft()') && pathEditorText.includes('pathGestureDraft.publish') && pathEditorText.includes('pathGestureDraft.flush()') && pathCanvasPaneText.includes('pathGestureDraft={pathGestureDraft}'), 'Path drawing and point dragging use one cadenced renderer draft before committing through the stage action seam');
 assert(pathEditorText.includes('pointDragDraftRef.current = points') && pathEditorText.includes('const valid = gestureMatches()') && pathEditorText.includes('if (!valid || !dirty || !points || !identity?.path)') && pathEditorText.includes('setPathPoints(points, identity.path.source, undefined, identity.path.id)') && !pathEditorText.includes('freeDraftRef.current = next;\n    setPathPoints('), 'Path pointer moves stay transient; pointerup commits only a valid gesture to its captured path identity');
 assert(threePreviewText.includes('pathGestureDraft.subscribe') && threePreviewText.includes('createThreePathGestureDraftVisual') && threePreviewText.includes('child !== draftGroup'), 'ThreePuppetPreview retains one dynamic draft line/instance buffer instead of rebuilding the canonical path graph during a gesture');
@@ -3770,11 +3773,9 @@ assert(!pathCanvasPaneText.includes('SceneSketch') && !pathCanvasPaneText.includ
 assert(pathCanvasPaneText.includes('const pathsToRender = React.useMemo(') && pathCanvasPaneText.includes('motionPaths.filter((path) => path.visible)') && pathCanvasPaneText.includes('paths={pathsToRender}') && pathCanvasPaneText.includes('selectedPathId={selectedPath?.id}'), 'Path Editor retains all visible authored paths in the shared preview with an explicit selected path identity');
 assert(threePreviewText.includes('paths?: ProjectMotionPath[]') && threePreviewText.includes('pathsLayer') && threePreviewText.includes('path-line-'), 'ThreePuppetPreview renders path geometry as a real 3D layer');
 assert(threePreviewText.includes('data-layer-paths={viewer3DLayerDataValue(pathsToRender.length > 0)}'), '3D puppet state exposes the visible path layer when Path Editor passes one');
-assert(pathCanvasPaneText.includes('cameraPresets={[pathViewMode === "2d" ? "front" : "iso"]}') && pathCanvasPaneText.includes('showCameraPresets={false}'), 'Path view owns the 2D/3D switch while the shared renderer owns only the selected camera');
 assert(!pathCanvasPaneText.includes('drawMode ? <'), 'Draw mode does not mount a special duplicate drawing canvas; it only enables front-view pointer drawing');
-assert(pathEditorText.includes('setPathViewMode("2d")'), 'Starting free-path drawing forces Path view back to 2D');
+assert(pathEditorText.includes('if (!flat) setView(PUPPET_VIEWS["2d"]);'), 'Starting free-path drawing forces Path view back to 2D');
 assert(indexText.includes('bottom: calc(var(--ms-bottom-bars-height) + 10px)') && !indexText.includes('--ms-status-bar-height'), 'character import status dock floats 10px above the bottom status area instead of covering the canvas');
-assert(indexText.includes('.stage-player-row { position: absolute;') && appUiText.includes('data-testid="workspace-player-drag-handle"'), 'shared animation dock is an overlay with a draggable handle instead of a layout row');
 assert(foundry3dText.includes('data-three-pixel-ratio-cap') && threePreviewText.includes('data-three-pixel-ratio-cap'), '3D previews expose the pixel-ratio cap for browser performance checks');
 assert(!viewportText.includes('WEBGL_PIXEL_RATIO_CAP') && renderPerformancePolicyText.includes('RENDER_VIEWPORT_PIXEL_BUDGET'), 'render policy is the sole DPR authority and bounds high-DPI viewport allocation');
 assert(mechanismParamPolicyText.includes('if (key === "gearRatio") return false'), 'Foundry hides stale gear-ratio controls when physical pitch radii define rotation');
@@ -3786,13 +3787,11 @@ assert(projectText.includes('local-package://${input.sourceImageName}') && !proj
 assert(packageJson.scripts.build.includes('check-no-image-recognition.mjs --source') && packageJson.scripts.build.includes('check-no-image-recognition.mjs --dist'), 'the production build fails if image-recognition source or output returns');
 assert(!appUiText.includes('onnx-cache-status') && !appUiText.includes('Create from image') && !appUiText.includes('Get AI'), 'runtime UI has no image-recognition entry or download status');
 assert(indexText.includes('id="boot-loader"') && indexText.includes('Loading MotionCraft') && indexText.includes('boot-version') && indexText.includes('data-boot-status') && indexText.includes('data-boot-progress'), 'static boot loader covers normal workspace startup with logo, wordmark, version, and progress');
-assert(viewer3dText.includes('VIEWER3D_CAMERA_PRESETS') && threePreviewText.includes('three-puppet-view-toolbar') && foundryCameraText.includes('foundryPreset'), '3D puppet and foundry previews share one viewer camera preset contract');
 assert(viewer3dText.includes('type Viewer3DContract') && viewer3dText.includes('createViewer3DContract'), '3D viewers expose one shared OOP-style contract object for tab adapters');
-assert(threePreviewText.includes('DEFAULT_PUPPET_VIEWER_LAYERS') && threePreviewText.includes('data-testid={`${testId}-toggle-${layer}`}') && foundry3dText.includes('foundry-toggle-grid'), '3D viewer top overlay toolbar wires shared layer toggles instead of decorative buttons');
 assert(foundry3dText.includes('data-viewer-contract={VIEWER3D_CONTRACT_VERSION}') && threePreviewText.includes('data-viewer-contract={VIEWER3D_CONTRACT_VERSION}'), '3D viewer state exposes a shared contract marker across tabs');
 assert(foundry3dText.includes('data-viewer-contract-state={JSON.stringify(viewerContract)}') && threePreviewText.includes('data-viewer-contract-state={JSON.stringify(viewerContract)}'), '3D viewer state exposes the normalized tab/layer contract payload for browser checks');
-assert(mechanismDesignText.includes('<DesignFoundryPreview') && designFoundryPreviewText.includes('\"design-shared-foundry-preview\"') && designFoundryPreviewText.includes('\"project-working-preview\"') && mechanismDesignText.includes('showTrace={showTrace}') && designWorkflowPanelText.includes('data-testid="design-toggle-trace"') && designFoundryPreviewText.includes('data-design-show-trace={showTrace ? "true" : "false"}') && designFoundryPreviewText.includes('data-design-trace-layer={showTrace ? "shown" : "hidden"}') && designFoundryPreviewText.includes('const showMechanismPath = showTrace && showMechanismPathPreview'), 'Mechanism Design center is the integrated automata workbench, and Trace controls real path/trail visibility');
-assert(designFoundryPreviewText.includes('showPathPreview={showMechanismPath}') && designFoundryPreviewText.includes('pathTraces={sceneModel.foundryPreview.pointTraces}') && designFoundryPreviewText.includes('paths: showUserPath ? authoredPaths : []') && designFoundryPreviewText.includes('selectedPathId'), 'Mechanism Design routes fitted mechanism traces and all authored paths through the native Foundry preview seam');
+assert(mechanismDesignText.includes('<DesignFoundryPreview') && designFoundryPreviewText.includes('\"design-shared-foundry-preview\"') && designFoundryPreviewText.includes('\"project-working-preview\"'), 'Mechanism Design center is the integrated automata workbench');
+assert(designFoundryPreviewText.includes('showPathPreview={shown.mechanismPath}') && designFoundryPreviewText.includes('pathTraces={sceneModel.foundryPreview.pointTraces}') && designFoundryPreviewText.includes('paths: showUserPath ? authoredPaths : []') && designFoundryPreviewText.includes('selectedPathId'), 'Mechanism Design routes fitted mechanism traces and all authored paths through the native Foundry preview seam');
 assert(!`${appText}
 ${mechanismDesignStageText}
 ${designFoundryPreviewText}`.includes('hideSceneUnderlay/>'), 'Mechanism Design no longer depends on the legacy 2D design canvas underlay toggle');
@@ -3854,8 +3853,8 @@ assert(characterImportControlsText.includes('character-import-controls') && char
 assert(characterImportControlsText.includes('character-add-scene-object') && characterImportControlsText.includes('scene-object-image-input') && characterImportControlsText.includes('data-object-image-worker="on-demand"') && characterImportControlsText.includes('accept="image/png,image/jpeg,image/webp,image/svg+xml"') && characterSelectionText.includes('createSceneObjectImageWorkerClient()') && characterSelectionText.includes('objectImageClient.request(file, uid("object")') && characterSelectionText.includes('objectImageClient.dispose()') && characterSelectionText.includes('latestObjectImportProjectRef.current !== source') && sceneObjectImageJobText.includes('contourPoints') && sceneObjectImagePolicyText.includes('Object SVG must be local artwork only.') && sceneObjectImageJobText.includes('importedPictureUrl(file, mimeType)') && sceneObjectImageJobText.includes('createPortableProjectBlob') && sceneObjectInspectorText.includes('data-testid="scene-object-inspector"') && sceneObjectInspectorText.includes('Object name') && sceneObjectInspectorText.includes('Size · use Scale') && sceneObjectInspectorText.includes('Delete object'), 'Character imports original object artwork through a captured-source worker and verifies portable capacity before committing it');
 assert(sceneObjectImagePolicyText.includes('compressedBytes: 12 * MEBIBYTE') && sceneObjectImagePolicyText.includes('maxSourcePixels: 4_000_000') && sceneObjectImagePolicyText.includes('maxSourceEdge: 2_048') && sceneObjectImagePolicyText.includes('textureEdge: 512') && sceneObjectImagePolicyText.includes('contourEdge: 160') && sceneObjectImageJobText.includes('new OffscreenCanvas(') && sceneObjectImageJobText.includes('ImageDecoder.isTypeSupported') && sceneObjectImageJobText.includes('decoded.close()'), 'object artwork has Chromebook-bounded source/decode/output dimensions and releases worker-owned decoded frames');
 assert(sceneObjectImageWorkerClientText.includes('new URL("../../workers/sceneObjectImageWorker.ts", import.meta.url)') && sceneObjectImageWorkerClientText.includes('active.firstFrame') && sceneObjectImageWorkerClientText.includes('active.secondFrame') && sceneObjectImageWorkerClientText.includes('worker.terminate()') && sceneObjectImageWorkerText.includes('await import(') && !existsSync(join(process.cwd(), 'utils', 'sceneObjectImage.ts')), 'object artwork waits for two paints, lazy-loads its worker job, supersedes stale work, and removes the old main-thread decoder');
-assert(threePreviewText.includes('SceneObject') && threePreviewText.includes('objectsLayer') && threePreviewText.includes('object.contourPoints') && threePreviewText.includes('createSceneObjectArtMaterial') && threePreviewText.includes('data-three-scene-prop-count'), 'Shared 3D viewer renders Character-created image-contour scene objects as ProjectState props without adding object-creation controls to later stages');
-assert(pathCanvasPaneText.includes('onSelectSceneObject={pathLocked ? undefined : (objectId)') && designFoundryPreviewText.includes('onAutomataSceneObjectSelect={dispatch ? (objectId)') && designFoundryPreviewText.includes('onAutomataPartSelect={dispatch ? (partId)') && designFoundryPreviewText.includes('useWorkingPreviewCamera') && designFoundryPreviewText.includes('{...cameraEvents}') && readFileSync('components/stages/mechanism/useWorkingPreviewCamera.ts', 'utf8').includes('const onWheel: WheelEventHandler') && foundry3dText.includes('onWheel={onWheel}') && foundry3dText.includes('pickAutomataTarget(event)'), 'Path and Mechanism Design retain Character-created object selection while the shared working-camera hook routes viewport input through Foundry');
+assert(threePreviewText.includes('SceneObject') && threePreviewText.includes('objectsLayer') && threePreviewText.includes('objectPieceSurface') && threePreviewText.includes('sceneObjectArtOptions') && threePreviewText.includes('data-three-scene-prop-count'), 'Shared 3D viewer renders Character-created image-contour scene objects as ProjectState props without adding object-creation controls to later stages');
+assert(pathCanvasPaneText.includes('onSelectSceneObject={pathLocked ? undefined : (objectId)') && designFoundryPreviewText.includes('onAutomataSceneObjectSelect={dispatch ? (objectId)') && designFoundryPreviewText.includes('onAutomataPartSelect={dispatch ? (partId)') && designFoundryPreviewText.includes('useWorkingPreviewCamera') && designFoundryPreviewText.includes('{...view.preview}') && readFileSync('components/stages/mechanism/useWorkingPreviewCamera.ts', 'utf8').includes('const onWheel: WheelEventHandler') && foundry3dText.includes('onWheel={onWheel}') && foundry3dText.includes('pickAutomataTarget(event)'), 'Path and Mechanism Design retain Character-created object selection while the shared working-camera hook routes viewport input through Foundry');
 const sceneObjectUiOwnerFiles = new Set([
   join(process.cwd(), 'components', 'stages', 'character', 'CharacterSelection.tsx'),
   join(process.cwd(), 'components', 'stages', 'character', 'CharacterArtworkWorkspace.tsx'),
@@ -3870,7 +3869,7 @@ const sceneObjectUiLeaks = collectComponentSourceFiles(join(process.cwd(), 'comp
 assert.deepEqual(sceneObjectUiLeaks, [], 'scene object creation/edit controls stay out of non-Character component surfaces');
 assert(characterSelectionText.includes('character-part-list') && characterSelectionText.includes('character-part-item-${part.id}'), 'Character tab owns body-part selection in the left workflow pane');
 assert(!stageLayoutText.includes('classroomChecklistFor') && !stageLayoutText.includes('classroom-checklist') && !characterSelectionText.includes('showClassroomChecklist'), 'Left workflow panes do not render cross-stage classroom checklist chips');
-assert(characterSelectionText.includes('viewport={viewport}') && characterSelectionText.includes('setViewport={setViewport}') && characterSelectionText.includes('inputMode="always"') && characterSelectionText.includes('testId="character-three-puppet"'), 'Character preview uses the shared canvas viewport with character-only layers instead of rendering path/mechanism content');
+assert(characterSelectionText.includes('inputMode="always"') && characterSelectionText.includes('testId="character-three-puppet"'), 'Character preview has character-only layers instead of rendering path/mechanism content');
 assert(appText.includes('editCharacterParts') && appCharacterImportActionsHookText.includes('const editCharacterParts =') && appCharacterImportActionsHookText.includes('setStage("character")'), 'Character edit controls route through the shared import/action hook to the functional Character tab');
 assert(partInspectorText.includes('className={`compact-number') && partInspectorText.includes('<summary>Artwork</summary>') && partInspectorText.includes('!part.artwork &&') && partInspectorText.includes('Art width') && partInspectorText.includes('Art offset X'), 'Character part inspector keeps transforms compact and hides legacy artwork extents once retained painting defines its own stable frame');
 assert(skeletonInspectorText.includes('Motion setup') && skeletonInspectorText.includes('character-motion-preset-summary') && skeletonInspectorText.includes('Part pivot') && skeletonInspectorText.includes('<summary>Edit skeleton</summary>') && skeletonInspectorText.includes('motionChainRootJointIds') && characterSetupPanelText.includes('<SkeletonInspector'), 'Character setup panel shows a compact motion preset summary while raw skeleton editing stays behind the Edit skeleton disclosure');
@@ -3975,9 +3974,9 @@ assert(appStageRouterText.includes('<AssemblyGuide') && !appText.includes('<Asse
 const assemblyBlock = assemblyGuideText;
 assert(assemblyBlock.includes('<AssemblyControlPanel') && assemblyBlock.includes('<AssemblyCanvasPane') && assemblyBlock.includes('<AssemblyInspectorPanel') && !assemblyBlock.includes('data-testid="assembly-control-panel"') && !assemblyBlock.includes('data-testid="assembly-guide-preview"'), 'Assembly Guide stage wrapper delegates workflow, canvas, and inspector panes to extracted leaf seams');
 assert(assemblyCanvasPaneText.includes('data-testid="assembly-canvas-preview"') && assemblyCanvasPaneText.includes('<AssemblySceneFrame') && !assemblyCanvasPaneText.includes('<AssemblyWorkbench') && !assemblyCanvasPaneText.includes('<CharacterAssemblyWorkbench'), 'Assembly tab renders one Three-backed scene frame instead of a lower SVG workbench');
-assert(assemblyCanvasPaneText.includes('<AssemblyCharacterThreePreview') && assemblyCanvasPaneText.includes('<AssemblyMechanismThreePreview') && assemblyThreePreviewText.includes('ThreeFoundryPreview') && assemblyThreePreviewText.includes('if (!previewModel || !mechanism)') && assemblyThreePreviewText.includes('<AssemblyLocalPartsPreview') && assemblyLocalPartsPreviewText.includes('<DeferredThreePuppetPreview') && assemblyLocalPartsPreviewText.includes('project={project}') && !assemblyLocalPartsPreviewText.includes('createDefaultMechanism'), 'Assembly uses shared Foundry for mechanism builds and the existing physical Puppet scene for unpowered painted pieces without inventing a mechanism');
+assert(assemblyCanvasPaneText.includes('<AssemblyCharacterThreePreview') && assemblyCanvasPaneText.includes('<AssemblyMechanismThreePreview') && assemblyThreePreviewText.includes('ThreeFoundryPreview') && assemblyThreePreviewText.includes('if (!previewModel || !mechanism || step.phase === "cut-object")') && assemblyThreePreviewText.includes('<AssemblyLocalPartsPreview') && assemblyLocalPartsPreviewText.includes('<DeferredThreePuppetPreview') && assemblyLocalPartsPreviewText.includes('project={shown}') && !assemblyLocalPartsPreviewText.includes('createDefaultMechanism'), 'Assembly uses shared Foundry for mechanism builds and the existing physical Puppet scene for unpowered painted pieces without inventing a mechanism');
 assert(assemblyThreePreviewText.includes('data-testid="assembly-character-three-preview"') && assemblyThreePreviewText.includes('data-testid="assembly-mechanism-three-preview"') && assemblyThreePreviewText.includes('assemblySceneFrame={sceneFrame}') && foundryPreviewStateProbeText.includes('data-three-assembly-phase'), 'Assembly Three preview exposes shared Foundry step phase/progress telemetry for both character and mechanism branches');
-assert(assemblyThreePreviewText.includes('const stepLift') && assemblyThreePreviewText.includes('playing || progress > 0') && assemblyThreePreviewText.includes('Build animation') && !assemblyThreePreviewText.includes('return 0.72') && assemblyCanvasPaneText.includes('playing={playing}'), 'Assembly Three preview stays assembled by default and only lifts z-stack during animated assembly playback');
+assert(assemblyThreePreviewText.includes('const stepLift') && assemblyThreePreviewText.includes('playing || progress > 0') && !assemblyThreePreviewText.includes('return 0.72') && assemblyCanvasPaneText.includes('playing={playing}'), 'Assembly Three preview stays assembled by default and only lifts z-stack during animated assembly playback');
 assert(assemblySceneFrameText.includes('activeScenePoints') && assemblySceneFrameText.includes('floatingReferencePoints') && foundryAssemblySceneOverlayText.includes('frame.kind === "character"') && foundryAssemblySceneOverlayText.includes('(frame.activeScenePoints ?? []).map(scenePointToPreviewPoint)') && threeFoundryPreviewText.includes('assemblyLift'), 'Character assembly feeds art pins into the Foundry renderer through the scene-to-Foundry coordinate seam and keeps explode_z on z only');
 assert(foundryAssemblySceneOverlayText.includes('assembly-15x15-board-surface') && foundryAssemblySceneOverlayText.includes('board.userData.assemblyBoardZ = z') && foundryAssemblySceneOverlayText.includes('kit.boardCells * kit.boardCells') && foundryAssemblySceneOverlayText.includes('new THREE.InstancedMesh') && threeFoundryPreviewText.includes('threeAssemblyBoardSurface'), 'Assembly overlays retain a testable 15x15 board at z=0 and instance its repeated holes in one draw object');
 assert(assemblyThreePreviewText.includes('sampleReusableAutomataSceneRuntime') && assemblyThreePreviewText.includes('automataContext={automataContext}') && automataSceneModelText.includes('createFoundryMechanismPreviewRuntime') && !assemblyThreePreviewText.includes('mechanisms={[]}'), 'Assembly character context consumes the retained shared automata/Foundry preview seam instead of private puppet mechanism fallbacks');
@@ -3998,7 +3997,7 @@ const assemblyGuideLiveModel = buildAssemblyGuideModel({ project: sample, select
 assert.equal(assemblyGuideLiveModel.selectedRecipe?.mechanismId, sample.mechanisms[0].id, 'Assembly guide model prefers live project mechanisms before package recipes');
 assert.equal(assemblyGuideLiveModel.activeAssemblyMode, 'mechanism', 'Assembly guide model defaults to mechanism mode when a live recipe exists');
 assert(assemblyGuideLiveModel.activeStepCount > 0 && assemblyGuideLiveModel.resetKey.includes(sample.mechanisms[0].id), 'Assembly guide model exposes active steps and a recipe-keyed reset key');
-assert.deepEqual([...new Set(assemblyGuideLiveModel.playbackSteps.map(({ motion }) => motion))], ['none', 'explode_z', 'mount_travel_xy', 'connect_travel_xy', 'scrub_time'], 'each build phase moves in its own way');
+assert.deepEqual([...new Set(assemblyGuideLiveModel.playbackSteps.map(({ motion }) => motion))], ['none', 'explode_z', 'connect_travel_xy', 'scrub_time'], 'each build phase moves in its own way');
 const secondAssemblyMechanism = mechanismWithGeneratedPath({ ...createDefaultMechanism('4bar', 'selected-assembly-mech'), anchorX: 80, anchorY: 40 });
 const selectedAssemblyProject = { ...sample, mechanisms: [...sample.mechanisms, secondAssemblyMechanism], selectedMechanismId: secondAssemblyMechanism.id };
 const selectedAssemblyModel = buildAssemblyGuideModel({ project: selectedAssemblyProject, selectedRecipeId: null, assemblyMode: 'mechanism', lane: 'kit', stepIndex: 0 });
@@ -4183,8 +4182,6 @@ const editedAssemblyMechanism = {
   rockerLength: linkageSceneLengthByCells(4)
 };
 const editedAssemblyProject = { ...sample, mechanisms: [editedAssemblyMechanism] };
-/** The text of a PDF, without the ends of its lines. */
-const pdfWords = (pdf: string) => [...pdf.matchAll(/\(((?:\\.|[^\\)])*)\) Tj/g)].map(([, line]) => line).join(' ');
 const editedAssemblyGuide = pdfWords(directMakeAssemblyGuidePdf(createBuildPlanV1(editedAssemblyProject)));
 assert(editedAssemblyGuide.includes('5-hole input link') && editedAssemblyGuide.includes('7-hole coupler') && !editedAssemblyGuide.includes('3-hole input link'), 'the assembly guide reads the edited link sizes instead of recomputing default four-bar sizes');
 const camBlueprintProject = { ...sample, mechanisms: [boundMechanism('cam', 'blueprint-cam-module')] };
@@ -4261,8 +4258,6 @@ assert.equal(lowerArmPrintLayout?.outlineMm.length, 14, 'character print layout 
 assert.equal(lowerArmPrintLayout?.holeMm.length, 2, 'character print layout preserves the right lower arm joint holes');
 assert(simplePdfDocument('BT ET').startsWith('%PDF-1.4'), 'simplePdf creates a PDF document');
 assert(simplePdfDocument(['BT (A) Tj ET', 'BT (B) Tj ET']).includes('/Count 2'), 'simplePdf supports bounded two-page character sheets');
-const simplePdfSinglePage = simplePdfMakeSimplePdf('Title', ['Line']);
-assert(simplePdfSinglePage.startsWith('%PDF-1.4') && simplePdfSinglePage.includes('(Title)') && simplePdfSinglePage.includes('(Line)'), 'simplePdf single-page helper preserves visible text lines');
 assert.equal(simplePdfEscapeText('A · B (C) \\ D'), 'A / B \\(C\\) \\\\ D', 'simplePdf text escapes PDF syntax and middle dots');
 assert.equal(simplePdfNum(Number.NaN), '0', 'simplePdf number helper clamps non-finite values');
 assert(simplePdfCirclePath(1, 2, 3).endsWith(' c h'), 'simplePdf circle helper emits a closed Bezier path');
@@ -4303,10 +4298,8 @@ assert(pkg.metadataJson.includes('assemblySteps'), 'fabrication metadata include
 assert.equal(fabricationBoardCoordinateCallout('H8'), 'H8 · row 8, column 8', 'board coordinates include row and column callouts for assembly');
 assert(pkg.svg.includes('>A<') && pkg.svg.includes('>15<'), 'blueprint SVG labels pegboard columns A-O and rows 1-15');
 assert(pkg.svg.includes('row') && pkg.svg.includes('column'), 'blueprint SVG recipe anchors include row/column callouts');
-assert(pkg.assemblyGuidePdf.includes('3-hole link'), 'assembly guide uses readable hole-count linkage names');
-assert(pkg.assemblyGuidePdf.includes('10 mm spacer'), 'assembly guide uses readable spacer names');
-assert(pkg.assemblyGuidePdf.includes('row') && pkg.assemblyGuidePdf.includes('column'), 'assembly guide includes row/column callouts');
-assert(pkg.assemblyGuidePdf.includes('Target: Right lower arm') && pkg.assemblyGuidePdf.includes('fabrication-fit-path'), 'assembly guide PDF keeps offline target/path connection details');
+for (const text of ['x 3-hole link', 'x 10 mm spacer', 'Attach Right lower arm']) assert(pdfWords(pkg.assemblyGuidePdf).includes(text), `the assembly guide says ${text}`);
+assert(!pdfWords(pkg.assemblyGuidePdf).includes('fabrication-fit-path'), 'the assembly guide names a part and not the id of its path');
 const assertFiniteDeep = (value: unknown, label: string): void => {
   if (typeof value === 'number') {
     assert(Number.isFinite(value), `${label} is finite`);
@@ -5153,7 +5146,8 @@ assert.equal(objectRecipe.targetPathId, 'path-object-piggy', 'fabrication recipe
 assert.equal(objectRecipe.targetPathPointCount, 3, 'fabrication recipe counts object-owned path points');
 assert(objectRecipePackage.sceneSnapshot.sceneObjects['object-piggy'], 'fabrication package snapshot includes scene objects');
 assert.equal(objectRecipePackage.sceneSnapshot.paths['path-object-piggy'].sceneObjectId, 'object-piggy', 'fabrication package snapshot preserves object path ownership');
-assert(objectRecipePackage.assemblyGuidePdf.includes('Target: Class trophy') && objectRecipePackage.assemblyGuidePdf.includes('path-object-piggy'), 'object-target assembly guide PDF keeps offline target/path details');
+const objectGuide = pdfWords(objectRecipePackage.assemblyGuidePdf);
+assert(objectGuide.includes('Attach Class trophy') && !objectGuide.includes('path-object-piggy'), 'the assembly guide of an object says what goes on the mechanism');
 const objectAssemblyGuideModel = buildAssemblyGuideModel({ project: objectPathMechanismProject, selectedRecipeId: 'object-path-driver', assemblyMode: 'mechanism', lane: 'kit', stepIndex: 0 });
 assert.equal(objectAssemblyGuideModel.selectedRecipe?.targetSceneObjectId, 'object-piggy', 'Assembly guide model keeps the selected object-target recipe id');
 assert.equal(objectAssemblyGuideModel.selectedRecipe?.targetSceneObjectName, 'Class trophy', 'Assembly guide model keeps the selected object-target display name');

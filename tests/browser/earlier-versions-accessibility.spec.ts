@@ -115,7 +115,7 @@ const expectPreviewControlsFit = async (page: Page, preview: Locator) => {
   expect(fit.bottom).toBeLessThanOrEqual(fit.viewportHeight);
   for (const testId of [
     'earlier-version-viewing',
-    'earlier-version-playback',
+    'player',
     'earlier-version-back',
     'earlier-version-restore',
   ]) {
@@ -190,12 +190,12 @@ for (const viewport of VIEWPORTS) {
     await page.waitForTimeout(150);
     await page.screenshot({ path: testInfo.outputPath(`earlier-versions-ready-${viewport.width}.png`) });
 
-    await preview.getByTestId('earlier-version-play').click();
-    await expect(preview.getByTestId('earlier-version-play')).toHaveAttribute('aria-pressed', 'true');
+    const player = preview.getByTestId('player');
+    await player.getByRole('button', { name: 'Play', exact: true }).click();
     await page.waitForTimeout(220);
-    await preview.getByTestId('earlier-version-play').click();
-    await preview.getByTestId('earlier-version-scrubber').fill('500');
-    await expect(preview.getByTestId('earlier-version-scrubber')).toHaveValue('500');
+    await player.getByRole('button', { name: 'Pause', exact: true }).click();
+    await player.getByLabel('Motion', { exact: true }).fill('50');
+    await expect(player.getByLabel('Motion', { exact: true })).toHaveValue('50');
 
     const viewerBox = await viewer.boundingBox();
     expect(viewerBox).toBeTruthy();

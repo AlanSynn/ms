@@ -11,7 +11,7 @@ ${todo([
     `${ui('M')} is on the <b>drive gear</b>. The other big gear is the <b>output gear</b>.`,
     'Here the two links meet. The orange dashed line is what this point draws.',
     `${ui('+ idler')} puts a gear into the row. ${ui('− idler')} takes one out.`,
-  ], `<p>At the bottom, press ${ui('2D')}, then ${ui('Show')}. Turn ${ui('Your path')} off and ${ui('Mechanism path')} on. Then press ${ui('Fit')}.</p>
+  ], `<p>At the bottom, press ${ui('2D')}, then ${ui('Show')}. Turn ${ui('Your path')} off. Then press ${ui('Fit')}.</p>
 <p>Press the play button. Copy the line of point 2 onto the squares. One square is one on the screen.</p>`)}
 <div class="figures">${['Start', 'Our change'].map(name => `<p class="row"><b>${name}</b>${squares(6, 3)}</p>`).join('')}
 <p>Then fill in the first row of the table in step 5.</p></div>`],
@@ -25,7 +25,7 @@ ${todo([
   ['', `<p class="write"><b>Before you go.</b> Ten gears in a row: does the last one turn like the first? Why? ${line()}</p>`],
 ])}
 <div class="foot"><div><h3>Stuck?</h3>
-<p>Press ${ui('Reset')} above the sizes on the right. Then do step 2 again.</p></div>
+<p>Press ${ui('Reset')} above the sizes on the right. The four gears of the start come back.</p></div>
 <div><h3>Done early?</h3>
 <p>Press ${ui('Use this mechanism')} on the left, then the play button at the bottom. What could the hand be doing?</p></div></div>`);
 

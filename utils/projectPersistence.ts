@@ -62,7 +62,7 @@ export const projectSnapshotFileName = (projectName: string, suffix: string) =>
 
 export type WorkspaceLayoutSnapshot = {
   stage: AppStage;
-  viewport: CanvasViewport;
+  viewport?: CanvasViewport;
   toolbarVisible: boolean;
   partPanelVisible: boolean;
 };

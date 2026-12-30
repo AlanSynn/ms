@@ -7,7 +7,7 @@ import { loadArtworkImage } from "../../../runtime/artwork/artworkRaster";
 import { clientPointToCutPoint } from "../../../utils/cutEditorViewport";
 import { partOutlineBounds } from "../../../utils/partGeometry";
 import { uid } from "../../../utils/project";
-import type { CharacterFabricationHole } from "../../../utils/characterFabricationHoles";
+import type { PinHole } from "../../../utils/characterPinPlan";
 import "./paintWorkspace.css";
 
 type PaintTool = "brush" | "erase" | "line" | "rectangle" | "ellipse";
@@ -19,7 +19,7 @@ const SWATCHES = ["#172033", "#ffffff", "#ef476f", "#ff9f1c", "#ffd166", "#06a77
 export const PaintWorkspace = ({ owner, outline, holes, onArtwork, onBaseColor, onDone, onUndo, onRedo, onChangeShape, onCancel, onNameChange }: {
   owner: Owner;
   outline: Point[];
-  holes: readonly CharacterFabricationHole[];
+  holes: readonly PinHole[];
   onArtwork: (document: ArtworkDocument, expectedRevision: string) => void;
   onBaseColor: (color: string) => void;
   onDone: () => void;

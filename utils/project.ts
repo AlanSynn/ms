@@ -34,10 +34,14 @@ import { kitEnvelopeError } from './kitEnvelope';
 import { isStripWidthMm } from './kitStrips';
 import type { KitDefinition } from './kitDefinition';
 import { STARTER_PART_COLORS } from './sceneColors';
+import { flyingBird } from './flyingBird';
 import {
     mechanismOutputBindings,
+    mechanismWithObjects,
     mechanismWithOutputBindings,
+    mechanismWithoutOutputBindings,
 } from './mechanismBindings';
+import { pathsAfterChange, withFitForAll } from './severalParts';
 import { isBuildableFit, isSavedFitWarning } from './pathTargets';
 
 export { APP_STATE_VERSION, serializeProject, serializeProjectCompact } from './projectSerialization';
@@ -464,7 +468,8 @@ export const invalidateMechanismPathFit = (mechanism: MechanismConfig): Mechanis
     };
     return mechanismWithOutputBindings(invalidated, bindings.map((binding): MechanismOutputBinding => {
         const fit = binding.fit ?? (binding.pathId === mechanism.targetPathId ? pathFit : undefined);
-        return mechanism.type === '4bar' && !binding.targetSceneObjectId
+        // Older files hold objects without ever having fitted them, and that goes on.
+        return mechanism.type === '4bar' && (fit || !binding.targetSceneObjectId)
             ? {
                 ...binding,
                 fit: {
@@ -652,7 +657,7 @@ const reconcileMechanismTargets = (
     const disableForOrphan = droppedEnabledBinding || !hasResolvedBinding;
     const reconciled = outputs.length
         ? {
-            ...mechanismWithOutputBindings(mechanism, outputs),
+            ...mechanismWithObjects(mechanismWithOutputBindings(mechanism, outputs), sceneObjects),
             enabled: disableForOrphan ? false : mechanism.enabled,
             warnings,
         }
@@ -805,6 +810,27 @@ export const createSampleProject = (options: { includeMechanism?: boolean } = {}
 
 export const CLASSROOM_LESSONS = [
     {
+        id: 'flying-bird',
+        label: 'Flying bird',
+        shortLabel: 'Flying bird',
+        description: 'Bird path + board-ready four-bar baseline.',
+        actionLabel: 'Open lesson',
+        outcome: 'Make a bird fly',
+        changeCue: 'bird path',
+        buildCue: 'four-bar',
+        startStage: 'character' as AppStage,
+        mechanismType: '4bar' as MechanismConfig['type'],
+        sensemaking: {
+            directTranslation: 'Crank turns -> bird flies a loop',
+            tryThis: 'Paint your own bird',
+            teacherTakeaway: 'The middle link of a four-bar moves around and tilts at the same time.',
+            studentCheck: 'When does the bird point up?',
+            expectedAnswer: 'The bird points up while it rises',
+            evidenceCue: 'bird tilts with the link it is fastened to',
+            clipSlot: 'generated-loop' as const
+        }
+    },
+    {
         id: 'waving-arm',
         label: 'Waving arm',
         shortLabel: 'Waving arm',
@@ -897,7 +923,7 @@ export const classroomLessonById = (id?: string): ClassroomLessonTemplate | unde
     CLASSROOM_LESSONS.find(lesson => lesson.id === id);
 
 const createBoardReadyLessonFourBar = (
-    project: ProjectState,
+    kit: PhysicalKitSettings,
     mechanism: MechanismConfig,
     path: ProjectMotionPath,
     placement: {
@@ -909,12 +935,13 @@ const createBoardReadyLessonFourBar = (
         couplerCells: number;
         rockerCells: number;
         assemblyMode: NonNullable<MechanismConfig['assemblyMode']>;
-        outputTraceId: 'B' | 'C';
+        outputTraceId: 'B' | 'C' | 'E';
+        /** For E: how many holes from the crank the coupler holds the part. */
+        couplerHole?: number;
         phaseOffset: number;
         direction: 1 | -1;
     }
 ) => {
-    const kit = project.settings.physicalKit;
     const cell = kit.gridPitchMm * SCENE_PX_PER_MM;
     const sceneAnchor = boardToScene(placement.col, placement.row, kit);
     const candidate = normalizeMechanismToFabricationSet({
@@ -926,6 +953,7 @@ const createBoardReadyLessonFourBar = (
         crankLength: cell * placement.crankCells,
         couplerLength: cell * placement.couplerCells,
         rockerLength: cell * placement.rockerCells,
+        ...(placement.couplerHole ? { couplerPointDist: cell * placement.couplerHole, couplerPointAngle: 0 } : {}),
         assemblyMode: placement.assemblyMode,
         speed1: placement.direction,
         driverPhaseOffset: placement.phaseOffset,
@@ -999,11 +1027,72 @@ const createBoardReadyLessonFourBar = (
     };
 };
 
+/** What the guide with a bird and no character has. Nothing has to reach the mechanism, so it is made ready for any board. */
+const birdLesson = (settings: AppSettings) => {
+    const bird = flyingBird('bird');
+    const pathId = 'path-bird';
+    const fourBar = createDefaultMechanism('4bar', 'mech-flying-bird');
+    const lastHole = settings.physicalKit.boardCells - 1;
+    const { mechanism, path } = createBoardReadyLessonFourBar(
+        settings.physicalKit,
+        {
+            ...fourBar,
+            targetSceneObjectId: bird.id,
+            targetPathId: pathId,
+            presetId: 'lesson-flying-bird-board-fit',
+            fabricationMetadata: { gridPitchMm: settings.physicalKit.gridPitchMm }
+        },
+        {
+            id: pathId,
+            partId: '',
+            sceneObjectId: bird.id,
+            points: [],
+            duration: 2400,
+            closed: true,
+            enabled: true,
+            visible: true,
+            source: 'drawn',
+            warnings: []
+        },
+        // The bird starts level at the bottom of its loop, near the middle of the board, and points up while it rises.
+        {
+            col: Math.round(lastHole / 2 + 2),
+            row: Math.round(lastHole / 2 + 3),
+            groundAngle: 90,
+            groundCells: 8,
+            crankCells: 2,
+            couplerCells: 8,
+            rockerCells: 6,
+            couplerHole: 5,
+            assemblyMode: 'open',
+            outputTraceId: 'E',
+            phaseOffset: (304 / 360) * Math.PI * 2,
+            direction: 1
+        }
+    );
+    // On a board with holes close together the bird is smaller, so that it stays on the board.
+    const scale = Math.min(1, settings.physicalKit.gridPitchMm / 20);
+    const [{ x, y }] = path.points;
+    const sceneObjects = { [bird.id]: { ...bird, transform: { x: Math.round(x), y: Math.round(y), rotation: 0, scale } } };
+    return {
+        settings,
+        sceneObjects,
+        sceneObjectOrder: [bird.id],
+        paths: { [pathId]: path },
+        mechanisms: [mechanismWithObjects(mechanism, sceneObjects)],
+        selectedSceneObjectId: bird.id,
+        selectedPathId: pathId,
+        selectedMechanismId: mechanism.id
+    };
+};
+
 export const createLessonProject = (lessonId: ClassroomLessonId): ProjectState => {
     const lesson = classroomLessonById(lessonId);
     if (!lesson) throw new Error(`Unknown classroom lesson: ${lessonId}`);
 
-    let project = createSampleProject({ includeMechanism: lesson.id === 'waving-arm' });
+    const project: ProjectState = lesson.id === 'flying-bird'
+        ? { ...createEmptyProject(), ...birdLesson(defaultSettings()) }
+        : createSampleProject({ includeMechanism: lesson.id === 'waving-arm' });
     const lessonSkeleton = project.skeleton ?? defaultSkeleton();
     let paths = project.paths;
     let mechanisms = project.mechanisms;
@@ -1016,7 +1105,7 @@ export const createLessonProject = (lessonId: ClassroomLessonId): ProjectState =
         const armFourBar = mechanisms[0];
         if (armPath && armFourBar) {
             const baseline = createBoardReadyLessonFourBar(
-                project,
+                project.settings.physicalKit,
                 {
                     ...armFourBar,
                     presetId: 'lesson-waving-arm-board-fit',
@@ -1109,7 +1198,7 @@ export const createLessonProject = (lessonId: ClassroomLessonId): ProjectState =
         };
         const legFourBar = createDefaultMechanism('4bar', 'mech-walking-leg');
         const baseline = createBoardReadyLessonFourBar(
-            project,
+            project.settings.physicalKit,
             {
                 ...legFourBar,
                 targetPartId: 'right_foot_part',
@@ -1187,8 +1276,6 @@ export const createLessonProject = (lessonId: ClassroomLessonId): ProjectState =
         selectedPartId = 'right_hand_part';
         selectedPathId = pathId;
         selectedMechanismId = gear.id;
-    } else {
-        mechanisms = project.mechanisms.map(mechanism => mechanismWithGeneratedPath(mechanism));
     }
 
     const lessonProject: ProjectState = {
@@ -1196,6 +1283,7 @@ export const createLessonProject = (lessonId: ClassroomLessonId): ProjectState =
         metadata: {
             ...project.metadata,
             name: lesson.label,
+            status: 'sample',
             classroomLessonId: lesson.id,
             classroomLessonLabel: lesson.label
         },
@@ -1226,7 +1314,8 @@ export const resetProjectToLessonBaseline = (project: ProjectState): ProjectStat
 export const lessonOnBoard = (lesson: ProjectState, settings: AppSettings): ProjectState => ({
     ...lesson,
     settings,
-    mechanisms: lesson.mechanisms.map(mechanism => mechanismForBoard(mechanism, settings.physicalKit))
+    mechanisms: lesson.mechanisms.map(mechanism => mechanismForBoard(mechanism, settings.physicalKit)),
+    ...(lesson.metadata.classroomLessonId === 'flying-bird' ? birdLesson(settings) : {})
 });
 
 /** The mechanism this project's guide starts with, while the project still has the path it drives. */
@@ -1552,6 +1641,27 @@ export const handoffGate = (project: ProjectState, targetStage: import('../types
     return { ok: true as const, message: 'Ready' };
 };
 
+/** The project with these mechanisms, and with the paths that are the lines of their holes where those are now. */
+const followMechanisms = (project: ProjectState, mechanisms: MechanismConfig[], changes: Partial<ProjectState> = {}): ProjectState => {
+    const paths = project.mechanisms.reduce((known, before) => {
+        const after = mechanisms.find(({ id }) => id === before.id);
+        return after ? pathsAfterChange(known, before, after) : known;
+    }, project.paths);
+    const next = { ...project, ...changes, mechanisms };
+    if (Object.keys(paths).every(id => paths[id] === project.paths[id]) && Object.keys(paths).length === Object.keys(project.paths).length) return next;
+    return {
+        ...next, paths,
+        pathOrder: (project.pathOrder ?? Object.keys(project.paths)).filter(id => paths[id]),
+        selectedPathId: paths[project.selectedPathId ?? ''] ? project.selectedPathId : undefined
+    };
+};
+
+/** A mechanism goes on with the others when the part after the first one is gone. */
+const withoutLostParts = (mechanism: MechanismConfig, paths: Record<string, ProjectMotionPath>) => {
+    const [first] = mechanismOutputBindings(mechanism);
+    return mechanismWithoutOutputBindings(mechanism, ({ id, pathId }) => id !== first?.id && !paths[pathId]);
+};
+
 export const applyProjectAction = (project: ProjectState, action: ProjectAction): ProjectState => {
     switch (action.type) {
         case 'load_project':
@@ -1654,7 +1764,7 @@ export const applyProjectAction = (project: ProjectState, action: ProjectAction)
                         binding.targetSceneObjectId === action.objectId || !paths[binding.pathId]);
                 return affected
                     ? reconcileMechanismTargets(
-                        m,
+                        withoutLostParts(m, paths),
                         project.parts,
                         paths,
                         sceneObjects,
@@ -1725,15 +1835,17 @@ export const applyProjectAction = (project: ProjectState, action: ProjectAction)
             const pathOrder = project.paths[path.id]
                 ? (project.pathOrder ?? Object.keys(project.paths))
                 : [...(project.pathOrder ?? Object.keys(project.paths)), path.id];
+            // Only the path of its first part decides where a mechanism is and how it is made.
+            const isFirst = (m: MechanismConfig) => (mechanismOutputBindings(m).find(({ enabled }) => enabled) ?? mechanismOutputBindings(m)[0])?.pathId === path.id;
             const mechanisms = project.mechanisms.map(m => mechanismOutputBindings(m).some(binding => binding.pathId === path.id)
                 ? reconcileMechanismTargets(
-                    { ...m, targetPartId: path.sceneObjectId ? undefined : m.targetPartId, targetSceneObjectId: path.sceneObjectId },
+                    isFirst(m) ? { ...m, targetPartId: path.sceneObjectId ? undefined : m.targetPartId, targetSceneObjectId: path.sceneObjectId } : m,
                     project.parts,
                     paths,
                     project.sceneObjects,
                     {
-                        preserveGeneratedPath: preserveGeneratedPathFor(m) && pathGeneratedGeometryUnchanged(previousPath, path),
-                        preserveRejectedPathFit: pathGeneratedGeometryUnchanged(previousPath, path),
+                        preserveGeneratedPath: preserveGeneratedPathFor(m) && (!isFirst(m) || pathGeneratedGeometryUnchanged(previousPath, path)),
+                        preserveRejectedPathFit: !isFirst(m) || pathGeneratedGeometryUnchanged(previousPath, path),
                     },
                     project.skeleton
                 )
@@ -1747,7 +1859,7 @@ export const applyProjectAction = (project: ProjectState, action: ProjectAction)
             const mechanisms = project.mechanisms.map(m =>
                 mechanismOutputBindings(m).some(binding => binding.pathId === action.pathId)
                     ? reconcileMechanismTargets(
-                        m,
+                        withoutLostParts(m, paths),
                         project.parts,
                         paths,
                         project.sceneObjects,
@@ -1767,12 +1879,15 @@ export const applyProjectAction = (project: ProjectState, action: ProjectAction)
             });
         }
         case 'set_mechanisms':
-            return touch({ ...project, mechanisms: action.mechanisms.map(m => reconcileMechanismTargets(m, project.parts, project.paths, project.sceneObjects, { preserveGeneratedPath: preserveGeneratedPathFor(m), preserveRejectedPathFit: true }, project.skeleton)), selectedMechanismId: action.selectedMechanismId ?? project.selectedMechanismId });
+            return touch(followMechanisms(project, action.mechanisms.map(m => withFitForAll(reconcileMechanismTargets(m, project.parts, project.paths, project.sceneObjects, { preserveGeneratedPath: preserveGeneratedPathFor(m), preserveRejectedPathFit: true }, project.skeleton))), { selectedMechanismId: action.selectedMechanismId ?? project.selectedMechanismId }));
         case 'upsert_mechanism': {
-            const mechanism = reconcileMechanismTargets(action.mechanism, project.parts, project.paths, project.sceneObjects, { preserveGeneratedPath: preserveGeneratedPathFor(action.mechanism), preserveRejectedPathFit: true }, project.skeleton);
+            const newPath = action.path && validatePath(action.path);
+            const paths = newPath ? { ...project.paths, [newPath.id]: newPath } : project.paths;
+            const mechanism = withFitForAll(reconcileMechanismTargets(action.mechanism, project.parts, paths, project.sceneObjects, { preserveGeneratedPath: preserveGeneratedPathFor(action.mechanism), preserveRejectedPathFit: true }, project.skeleton));
             const exists = project.mechanisms.some(m => m.id === mechanism.id);
             const mechanisms = exists ? project.mechanisms.map(m => m.id === mechanism.id ? mechanism : m) : [...project.mechanisms, mechanism];
-            return touch({ ...project, mechanisms, selectedMechanismId: mechanism.id });
+            const pathOrder = newPath && !project.paths[newPath.id] ? { pathOrder: [...(project.pathOrder ?? Object.keys(project.paths)), newPath.id] } : {};
+            return touch(followMechanisms({ ...project, paths, ...pathOrder }, mechanisms, { selectedMechanismId: mechanism.id }));
         }
         case 'delete_mechanism':
             return touch({ ...project, mechanisms: project.mechanisms.filter(m => m.id !== action.mechanismId), selectedMechanismId: project.selectedMechanismId === action.mechanismId ? undefined : project.selectedMechanismId });
@@ -1786,7 +1901,8 @@ export const applyProjectAction = (project: ProjectState, action: ProjectAction)
             const mechanisms = action.settings.physicalKit
                 ? project.mechanisms.map(mechanism => invalidateMechanismPathFit(mechanismForBoard(mechanism, settings.physicalKit)))
                 : project.mechanisms;
-            return invalidatesExport ? touch({ ...project, settings, mechanisms }) : { ...project, settings, mechanisms };
+            const next = action.settings.physicalKit ? followMechanisms(project, mechanisms, { settings }) : { ...project, settings };
+            return invalidatesExport ? touch(next) : next;
         }
         case 'set_build_kit': {
             // A kit changes the parts, not the design: path fits stay valid, exports do not.
@@ -2037,6 +2153,7 @@ const normalizeSceneObjectSnapshot = (id: string, value: unknown): SceneObject =
         textureUrl,
         artwork: normalizeArtworkDocument(raw.artwork, { textureUrl: raw.textureUrl, label: `Scene object ${id} artwork` }),
         fabrication: raw.fabrication === 'cuttable' || raw.fabrication === 'decoration' ? raw.fabrication : undefined,
+        fasteners: raw.fasteners === 2 ? 2 : undefined,
         contourPoints,
         contourSource,
         sourceImageName: typeof raw.sourceImageName === 'string' ? raw.sourceImageName.slice(0, 120) : typeof raw.source_image_name === 'string' ? raw.source_image_name.slice(0, 120) : undefined,

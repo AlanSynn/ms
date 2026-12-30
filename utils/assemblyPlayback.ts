@@ -3,12 +3,12 @@ import type { sceneToBoardRaw } from './coordinates';
 import { createFabricationRecipe } from './fabricationRecipes';
 
 export type AssemblyLane = 'kit' | 'custom';
-export type AssemblyMotionKind = 'none' | 'explode_z' | 'mount_travel_xy' | 'connect_travel_xy' | 'scrub_time';
+export type AssemblyMotionKind = 'none' | 'explode_z' | 'connect_travel_xy' | 'scrub_time';
 
 export type AssemblyPlaybackStep = {
     index: number;
     label: string;
-    phase: 'prepare-parts' | 'assemble-module' | 'mount-to-board' | 'connect-character' | 'test-motion' | 'export';
+    phase: 'prepare-parts' | 'assemble-module' | 'connect-character' | 'test-motion' | 'export';
     motion: AssemblyMotionKind;
     action: string;
     coords: string[];

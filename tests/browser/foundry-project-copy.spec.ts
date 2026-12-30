@@ -36,13 +36,13 @@ for (const guide of ['spin-gears', 'waving-arm', 'walking-leg']) {
     await expect(drives).toHaveCount(0);
 
     // Reset gives a guide's own sizes back and still drives its path.
-    await page.getByTestId('foundry-toolbar').getByRole('button', { name: 'Reset', exact: true }).click();
+    await page.getByTestId('foundry-parametric-editor').getByRole('button', { name: 'Reset', exact: true }).click();
     await bothShow(page, start, 'after Reset on an untouched guide');
     await changeFirst(page, 'foundry');
     const changed = await sizes(page, 'foundry');
     expect(changed).not.toEqual(start);
     await bothShow(page, changed, 'after a change in Foundry');
-    await page.getByTestId('foundry-toolbar').getByRole('button', { name: 'Reset', exact: true }).click();
+    await page.getByTestId('foundry-parametric-editor').getByRole('button', { name: 'Reset', exact: true }).click();
     await bothShow(page, start, 'after Reset');
     await expect(drives).toHaveCount(0);
 
@@ -72,14 +72,11 @@ test('the hand goes into a hole of the middle link, and every step names the sam
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   };
 
-  // Point goes on hole by hole, from joint C to joint B and along the link.
   await open(page, 'foundry');
   await isIn('foundry', 'Hole 9 (C)');
   await expect(page.getByTestId('foundry-param-handle-E')).toHaveCount(0);
-  for (const hole of ['Hole 1 (B)', 'Hole 2', 'Hole 3']) {
-    await page.getByTestId('foundry-cycle-output-trace').click();
-    await isIn('foundry', hole);
-  }
+  await outputHole('foundry').selectOption({ label: 'Hole 3' });
+  await isIn('foundry', 'Hole 3');
   // The hole can be dragged along the link: from two spaces to four, half way to C.
   const [from, b, c] = [await middleOf('E'), await middleOf('B'), await middleOf('C')];
   await page.mouse.move(from.x, from.y);

@@ -20,7 +20,7 @@ const ProjectWorkingPreview = part(async () => (await import('./ProjectWorkingPr
 const BACKUP_LABELS = { waiting: 'Waiting', off: 'Off', saving: 'Writing', saved: 'Written', failed: 'Failed' } as const;
 
 export const ProjectStage = ({ project, commandHandlers, goStage, angle, isPlaying,
-  playbackClock, viewport, setViewport, camera, onCameraChange, backup = { state: 'waiting' }, recoveryCandidate,
+  playbackClock, backup = { state: 'waiting' }, recoveryCandidate,
   versions,
 }: {
   project: ProjectState;
@@ -29,8 +29,6 @@ export const ProjectStage = ({ project, commandHandlers, goStage, angle, isPlayi
   angle: number;
   isPlaying: boolean;
   playbackClock: PlaybackClock;
-  viewport: CanvasViewport;
-  setViewport: Dispatch<SetStateAction<CanvasViewport>>;
   camera?: FoundryCamera;
   onCameraChange?: (camera: FoundryCamera) => void;
   backup?: ProjectBackupStatus;
@@ -38,7 +36,9 @@ export const ProjectStage = ({ project, commandHandlers, goStage, angle, isPlayi
   versions?: ProjectVersionsView;
 }) => {
   const pathCount = Object.keys(project.paths).length;
-  const hasWork = project.partOrder.length > 0 || project.sceneObjectOrder.length > 0
+  const partCount = project.partOrder.length;
+  const objectCount = project.sceneObjectOrder.length;
+  const hasWork = partCount > 0 || objectCount > 0
     || pathCount > 0 || project.mechanisms.length > 0;
   const earlierVersionsButtonRef = useRef<HTMLButtonElement>(null);
   const previousVersionsOpen = useRef(Boolean(versions?.open));
@@ -103,8 +103,7 @@ export const ProjectStage = ({ project, commandHandlers, goStage, angle, isPlayi
             onRestore={versions.restore}
             onBack={returnFromEarlierPreview}
           /> : hasWork ? <ProjectWorkingPreview project={project} angle={angle} isPlaying={isPlaying}
-            playbackClock={playbackClock} viewport={viewport} setViewport={setViewport}
-            camera={camera} onCameraChange={onCameraChange} /> : <div className="project-preview-empty" data-testid="project-empty-state">
+            playbackClock={playbackClock} /> : <div className="project-preview-empty" data-testid="project-empty-state">
             <FolderOpen size={36} aria-hidden="true" /><span>No project open</span>
             <button className="btn-secondary" onClick={commandHandlers['project.open']}>Choose file</button>
           </div>}
@@ -116,7 +115,8 @@ export const ProjectStage = ({ project, commandHandlers, goStage, angle, isPlayi
           {hasWork && <>
             <h3 data-capture-mask>{project.metadata.name}</h3>
             <div className="assembly-recipe-card">
-              <strong>{project.partOrder.length} part{project.partOrder.length === 1 ? "" : "s"}</strong>
+              {partCount > 0 && <strong>{partCount} part{partCount === 1 ? "" : "s"}</strong>}
+              {objectCount > 0 && <strong className="block">{objectCount} object{objectCount === 1 ? "" : "s"}</strong>}
               <div>{pathCount} path{pathCount === 1 ? "" : "s"}</div>
               <div>{project.mechanisms.length} mechanism{project.mechanisms.length === 1 ? "" : "s"}</div>
             </div>

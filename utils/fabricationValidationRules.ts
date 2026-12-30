@@ -10,7 +10,9 @@ import { offBoardFixedAssemblyCoordinatesForMechanism } from './boardHoleConstra
 import { closePhysicalValue, closeToFabricationLinkage, motionFix, sampleFeasibleRange, stripsTouchFix } from './fabricationReadiness';
 import { characterFabricationOutlineIssues, cuttableObjectHasOutline } from './fabricationOutlineIssues';
 import { mechanismsInUse } from './characterOnMechanism';
+import { cutObjects } from './objectOnMechanism';
 import { characterPinPlan } from './characterPinPlan';
+import { OTHER_HOLE } from './severalParts';
 
 /**
  * A kit build's check of one mechanism (kitDesignCheck.kitCheckForMechanism). It is passed
@@ -152,10 +154,7 @@ export const mechanismBoardPlacementIssues = (
 
     const offBoardHoles = offBoardFixedAssemblyCoordinatesForMechanism(mechanism, board.label, kit);
     if (offBoardHoles.length) {
-        const coordinates = [...new Set(
-            offBoardHoles.map((hole) => hole.coordinate),
-        )].join(', ');
-        return misplaced(`assembly holes off board near ${coordinates}.`, 'Move inward');
+        return misplaced(`assembly holes off board near ${offBoardHoles.join(', ')}.`, 'Move inward');
     }
 
     return [];
@@ -185,10 +184,7 @@ const checkFabricationRules = (project: ProjectState, kitCheck: KitMechanismChec
     const sheet = sceneBoundsForSheet(project.settings.physicalKit);
     const fabricationSeverity: FabricationIssue['severity'] = project.settings.fabricationReadyMode ? 'error' : 'warning';
     const insideSheet = (p: { x: number; y: number }) => p.x >= sheet.x && p.x <= sheet.x + sheet.width && p.y >= sheet.y && p.y <= sheet.y + sheet.height;
-    const visibleCuttableObjects = project.sceneObjectOrder.flatMap(id => {
-        const object = project.sceneObjects[id];
-        return object && object.visible !== false && object.fabrication === 'cuttable' ? [object] : [];
-    });
+    const visibleCuttableObjects = cutObjects(project);
     const visibleCharacterParts = project.partOrder.some(id => project.parts[id]?.visible !== false && Boolean(project.parts[id]));
     if (!visibleCharacterParts && !visibleCuttableObjects.length) add('error', 'No cuttable pieces.', { recoveryStage: 'character', recoveryAction: 'Draw an object' });
     for (const object of visibleCuttableObjects) {
@@ -233,7 +229,7 @@ const checkFabricationRules = (project: ProjectState, kitCheck: KitMechanismChec
         (bindingWarnings[m.id] ?? []).forEach(message => add('error', `${m.id}: ${message}`, {
             mechanismId: m.id,
             recoveryStage: 'design',
-            recoveryAction: message === FIT_MOTION_FIRST ? 'Fit motion' : message === NOTHING_FITS ? 'Choose mechanism' : 'Rebind mechanism target'
+            recoveryAction: message === FIT_MOTION_FIRST ? 'Fit motion' : message === NOTHING_FITS ? 'Choose mechanism' : message.startsWith(OTHER_HOLE) ? 'Choose hole' : 'Rebind mechanism target'
         }));
         if (!m.id) add('error', 'Mechanism missing per-instance id.', { recoveryStage: 'design', recoveryAction: 'Select or recreate mechanism' });
         if (!outputBindings.length) add('error', `${m.id}: choose target + path.`, { mechanismId: m.id, recoveryStage: 'design', recoveryAction: 'Choose target + path' });
