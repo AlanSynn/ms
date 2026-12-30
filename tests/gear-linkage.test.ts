@@ -10,6 +10,7 @@ import { kitBuildForPlan } from '../utils/kitBuild';
 import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
 import type { KitDefinition } from '../utils/kitDefinition';
 import { kitCheckForMechanism } from '../utils/kitDesignCheck';
+import { getInspectorParametricModel } from '../utils/mechanismInspectorAnalysis';
 import { mechanismParts } from '../utils/mechanismParts';
 import { mechanismsSharePhysicalConfiguration } from '../utils/mechanismBindings';
 import { mechanismForSpacing, normalizeMechanismToFabricationSet } from '../utils/mechanismReference';
@@ -53,6 +54,15 @@ for (const angle of ANGLES) {
 const linksOf = (mechanism: MechanismConfig, physicalKit = kit) =>
   mechanismParts(mechanism, physicalKit).filter(({ id }) => id.startsWith('link-')).map(({ label, spanMm, holesMm }) => [label, spanMm, holesMm.length]);
 assert.deepEqual(linksOf(twoLinks), [['Drive link', 120, 7], ['Output link', 80, 5]]);
+
+// The editor has the sizes of all gears and a menu for each link, with the links that MotionCraft prints or the strips of the kit.
+const menus = (mechanism: MechanismConfig, physicalKit = kit) => {
+  const { gearControls, linkageControls } = getInspectorParametricModel(mechanism, physicalKit);
+  return [gearControls.map(({ label, selected }) => [label, selected]), linkageControls.map(({ label, value, options }) => [label, options.find(({ spaces }) => spaces === value)!.label, options.length])];
+};
+const gearMenus = [['Drive gear size', 'g24'], ['Idler gear 1 size', 'g8'], ['Idler gear 2 size', 'g8'], ['Output gear size', 'g24']];
+assert.deepEqual(menus(twoLinks), [gearMenus, [['Drive link length', '7-hole', 4], ['Output link length', '5-hole', 4]]]);
+assert.deepEqual(menus(twoLinks, { ...kit, buildKit: DAZZLINKS }), [gearMenus, [['Drive link length', '11-hole, 4 spare', 4], ['Output link length', '5-hole', 4]]]);
 
 // It is saved only when it says something, so a linkage with two equal links stays what earlier versions wrote.
 const reopened = (mechanism: MechanismConfig) => loadProjectSnapshot(JSON.parse(serializeProject(withLinkage(mechanism)))).mechanisms[0];

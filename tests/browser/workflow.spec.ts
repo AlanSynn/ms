@@ -5182,7 +5182,7 @@ test('Mechanism Design library chips, target filters, delete, and enabled export
   await expect(page.getByTestId('design-mechanism-library')).toContainText('Gear linkage');
   await expect(page.getByTestId('design-visible-sensemaking')).toContainText('Two driven gears');
   await expect(page.getByLabel('Drive gear size')).toBeVisible();
-  await expect(page.getByLabel('Paired link length')).toBeVisible();
+  await expect(page.getByLabel('Drive link length')).toBeVisible();
   await expect(page.getByLabel('Mechanism target')).toHaveValue('right_arm_lower');
   await expect(page.getByLabel('Mechanism motion path')).toHaveValue('fabrication-fit-path');
   await page.getByRole('button', { name: 'Delete', exact: true }).click();

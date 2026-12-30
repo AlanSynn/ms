@@ -1,11 +1,10 @@
 import type {
   MechanismConfig,
+  MechanismType,
   PhysicalKitSettings,
   ProjectState,
 } from "../types";
 import {
-  FABRICATION_LINKAGE_LENGTH_CELLS,
-  FABRICATION_LONGEST_LINKAGE_CELLS,
   fabricationGearHoleDistancesMm,
   fabricationGearSpecForPitchRadius,
   fabricationGearSpecs,
@@ -14,6 +13,7 @@ import {
   fabricationLinkageSpacesForSceneLength,
   fabricationPinnedLink,
   linkHoleCount,
+  linkLengthChoices,
 } from "./fabricationStackModel";
 import { sampleFeasibleRange } from "./fabricationReadiness";
 import { SCENE_PX_PER_MM } from "./coordinates";
@@ -114,7 +114,7 @@ export type InspectorGearControl = Readonly<{
 type LinkOptions = ReadonlyArray<{ spaces: number; label: string }>;
 
 export type InspectorLinkageControl = Readonly<{
-  key: "crankLength" | "couplerLength" | "rockerLength";
+  key: "crankLength" | "couplerLength" | "rockerLength" | "outputLinkLength";
   label: string;
   /** How many spaces lie between the link's two pins. */
   value: number;
@@ -128,13 +128,13 @@ export type InspectorParametricModel = Readonly<{
   gearControls: readonly InspectorGearControl[];
   /** The smallest gear that can go between two others. */
   newIdlerGear?: GearOption;
+  /** The fewest gears that still turn together: those of a gear linkage have others between them. */
+  fewestGears: number;
   /** How far from its center the output gear of a gear train can hold a pin; empty for one without holes. */
   outputHolesMm: readonly number[];
   linkageControls: readonly InspectorLinkageControl[];
   /** The holes of a four-bar's coupler that can hold its part, by the spaces between them and joint B. */
   couplerHoles: LinkOptions;
-  pairedLinkValue: number;
-  pairedLinkOptions: LinkOptions;
 }>;
 
 /** The gears that MotionCraft prints, or those that the kit has or that are printed for it. The one in use is always there. */
@@ -166,12 +166,12 @@ const outputHoles = (radius: number, couplerPointDist: number, { buildKit, gridP
   return holesMm.filter((mm) => holdsPin(mm / gridPitchMm) || Math.abs(mm - couplerPointDist / SCENE_PX_PER_MM) < 0.5);
 };
 
-/** The links that a kit has, or that MotionCraft prints, by the distance between their two pins. */
-const linkOptions = ({ buildKit }: Pick<PhysicalKitSettings, "buildKit">, current: number): LinkOptions =>
-  Array.from({ length: FABRICATION_LONGEST_LINKAGE_CELLS }, (_, index) => index + 1).flatMap((spaces) => {
-    const holes = linkHoleCount(spaces, buildKit) ?? (spaces === current ? spaces + 1 : 0);
+/** The links that a kit has, or that MotionCraft prints, by the distance between their two pins. The one in use is always there. */
+const linkOptions = (type: MechanismType, { buildKit }: Pick<PhysicalKitSettings, "buildKit">, current: number): LinkOptions =>
+  [...new Set([...linkLengthChoices(type, buildKit), current])].sort((a, b) => a - b).map((spaces) => {
+    const holes = linkHoleCount(spaces, buildKit) ?? spaces + 1;
     const spare = holes - spaces - 1;
-    return holes ? [{ spaces, label: `${holes}-hole${spare ? `, ${spare} spare` : ""}` }] : [];
+    return { spaces, label: `${holes}-hole${spare ? `, ${spare} spare` : ""}` };
   });
 
 /** The holes of the coupler from joint B to joint C, with the numbers that they have in the build steps. */
@@ -192,6 +192,19 @@ export const couplerHoleOf = (
   if (portId === "B") return 0;
   const length = holdsPartOnCoupler(mechanism) && portId !== "C" ? mechanism.couplerPointDist : mechanism.couplerLength;
   return fabricationLinkageSpacesForSceneLength(length, gridPitchMm);
+};
+
+/** The links that a student chooses, in the order in which the motion goes through them. */
+const LINK_NAMES: Partial<Record<MechanismType, ReadonlyArray<readonly [label: string, key: InspectorLinkageControl["key"]]>>> = {
+  "4bar": [
+    ["Input link length", "crankLength"],
+    ["Coupler link length", "couplerLength"],
+    ["Output link length", "rockerLength"],
+  ],
+  gear_linkage: [
+    ["Drive link length", "couplerLength"],
+    ["Output link length", "outputLinkLength"],
+  ],
 };
 
 const parametricCache = new BoundedInspectorCache<InspectorParametricModel>();
@@ -234,39 +247,26 @@ export const getInspectorParametricModel = (
         };
       })
     : [];
-  const linkageControls =
-    mechanism.type === "4bar"
-      ? (
-          [
-            ["Input link length", "crankLength"],
-            ["Coupler link length", "couplerLength"],
-            ["Output link length", "rockerLength"],
-          ] as const
-        ).map(([label, key]) => {
-          const value = fabricationLinkageSpacesForSceneLength(Number(mechanism[key] ?? 0), physicalKit.gridPitchMm);
-          // A coupler that holds a part between its joints has a hole there.
-          const least = key === "couplerLength" && holdsPartOnCoupler(mechanism) ? 2 : 1;
-          return { label, key, value, options: linkOptions(physicalKit, value).filter(({ spaces }) => spaces >= least) };
-        })
-      : [];
+  const linkageControls = (LINK_NAMES[mechanism.type] ?? []).map(([label, key]) => {
+    const value = fabricationLinkageSpacesForSceneLength(mechanism[key] ?? mechanism.couplerLength, physicalKit.gridPitchMm);
+    // A coupler that holds a part between its joints has a hole there.
+    const least = key === "couplerLength" && holdsPartOnCoupler(mechanism) ? 2 : 1;
+    return { label, key, value, options: linkOptions(mechanism.type, physicalKit, value).filter(({ spaces }) => spaces >= least) };
+  });
   const outputHolesMm =
     mechanism.type === "gear"
       ? outputHoles(radii.at(-1) ?? 0, mechanism.couplerPointDist, physicalKit)
       : [];
-  const pairedLinkValue = fabricationLinkageSpacesForSceneLength(mechanism.couplerLength, physicalKit.gridPitchMm);
   const model = Object.freeze({
     radii,
     renderGearControls,
     renderLinkageControls,
     gearControls,
     newIdlerGear: gearOptions(physicalKit)[0],
+    fewestGears: mechanism.type === "gear_linkage" ? 3 : 2,
     outputHolesMm,
     linkageControls,
     couplerHoles: mechanism.type === "4bar" ? couplerHoles(mechanism, physicalKit) : [],
-    pairedLinkValue,
-    // Both links are held at their end holes, so they are as long as a link that MotionCraft prints.
-    pairedLinkOptions: linkOptions(physicalKit, pairedLinkValue)
-      .filter(({ spaces }) => spaces === pairedLinkValue || FABRICATION_LINKAGE_LENGTH_CELLS.some((cells) => cells === spaces)),
   });
   parametricCache.set(key, model);
   return model;
