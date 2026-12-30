@@ -10,6 +10,7 @@ import { kitWithMeasurement, type KitDefinition } from '../utils/kitDefinition';
 import { validStateFor } from '../utils/kinematics';
 import { jointOfOutput, mechanismParts, placeParts } from '../utils/mechanismParts';
 import { boardFitContext, fitMechanismSimulationWithContext } from '../utils/mechanismPreview';
+import { validateForFabrication } from '../utils/fabricationValidation';
 import { nearestOnOutline, pointInsideOutline } from '../utils/outlineContainment';
 import { applyProjectAction, createDefaultMechanism, createEmptyProject } from '../utils/project';
 
@@ -73,5 +74,21 @@ for (const [kitName, kit] of Object.entries(KITS)) for (const place of PLACES) f
 const alone = applyProjectAction(createEmptyProject(), { type: 'upsert_scene_object', object: drawn });
 const [lying] = createBuildPlanV1(alone).objects.parts;
 assert.deepEqual([lying.holes, lying.localToScene], [[], drawn.transform], 'an object that no mechanism holds has no hole and stays where it is');
+
+// Another line, or another board, asks for another fit, as it does for a part of the character.
+const fitted = (project: ProjectState): ProjectState => {
+    const [mechanism] = project.mechanisms;
+    const fit = { status: 'fit' as const, targetPathId: 'path', outputTraceId: 'C', kitProfileKey: project.settings.physicalKit.profileKey };
+    return applyProjectAction(project, { type: 'upsert_mechanism', mechanism: {
+        ...mechanism, outputs: mechanism.outputs!.map(output => ({ ...output, fit })), fabricationMetadata: { ...mechanism.fabricationMetadata, pathFit: fit }
+    } });
+};
+const newLine = (project: ProjectState) => applyProjectAction(project, { type: 'upsert_path', path: { ...project.paths.path, points: project.paths.path.points.map(({ x, y }) => ({ x: x * 2, y: y - 30 })) } });
+const fitErrors = (project: ProjectState) => validateForFabrication(project).errors.filter(error => error.includes('Fit motion first.')).length;
+const onFit = fitted(holding(drawn, PLACES[1]));
+assert.equal(onFit.mechanisms[0].fabricationMetadata?.pathFit?.status, 'fit');
+assert.equal(fitErrors(onFit), 0);
+assert.equal(fitErrors(newLine(onFit)), 1, 'an object on another line is not ready before the mechanism is fitted to it');
+assert.equal(fitErrors(newLine(holding(drawn, PLACES[1]))), 0, 'a file whose mechanism was never fitted to its object opens as before');
 
 console.log('objects on mechanisms ok');

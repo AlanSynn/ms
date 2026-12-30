@@ -464,7 +464,8 @@ export const invalidateMechanismPathFit = (mechanism: MechanismConfig): Mechanis
     };
     return mechanismWithOutputBindings(invalidated, bindings.map((binding): MechanismOutputBinding => {
         const fit = binding.fit ?? (binding.pathId === mechanism.targetPathId ? pathFit : undefined);
-        return mechanism.type === '4bar' && !binding.targetSceneObjectId
+        // Older files hold objects without ever having fitted them, and that goes on.
+        return mechanism.type === '4bar' && (fit || !binding.targetSceneObjectId)
             ? {
                 ...binding,
                 fit: {
