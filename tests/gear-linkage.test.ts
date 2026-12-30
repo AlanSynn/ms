@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { MechanismConfig, Point, ProjectState } from '../types';
 import { createBuildPlanV1 } from '../utils/buildPlan';
 import { SCENE_PX_PER_MM } from '../utils/coordinates';
-import { feasibilityStatusForRange, sampleFeasibleRange, stripsTouchFix } from '../utils/fabricationReadiness';
+import { feasibilityStatusForRange, motionFix, sampleFeasibleRange, stripsTouchFix } from '../utils/fabricationReadiness';
 import { gearOutputFix, mechanismBuildBlockers, validateForFabrication, validateMechanismPreviewReadiness } from '../utils/fabricationValidation';
 import { calculateLinkage, gearTrainRotations } from '../utils/kinematics';
 import { kitBuildForPlan } from '../utils/kitBuild';
@@ -151,6 +151,10 @@ for (const buildKit of [undefined, LEGO_TECHNIC, DAZZLINKS]) {
   assert.equal(feasibilityStatusForRange(sampleFeasibleRange(separate, physicalKit), gearOutputFix(separate, physicalKit)), 'not-ready');
   assert.equal(feasibilityStatusForRange(sampleFeasibleRange(made, physicalKit), gearOutputFix(made, physicalKit)), 'valid');
 }
+const jamsToo = mechanismWithGeneratedPath({ ...separate, couplerLength: mm(40), outputLinkLength: mm(80) });
+assert.equal(feasibilityStatusForRange(sampleFeasibleRange(jamsToo, kit)), 'may-jam');
+const { errors, warnings } = validateForFabrication({ ...withKit(), mechanisms: [jamsToo] });
+assert.deepEqual([errors, warnings.filter((line) => line.startsWith('old:'))], [[`old: ${FIX}`], []], 'one line at a time: other gears change the motion too');
 assert.deepEqual(validateMechanismPreviewReadiness(separate, kit), [], 'the 3D view still shows an old one');
 // On a board with its holes close together the smallest gear keeps too little card around its axle, also between two large ones.
 const largeEnds = linkage([40, 8, 8, 40]);
@@ -169,4 +173,33 @@ for (const mechanism of [short, near]) {
 const cleared = linkage([24, 8, 8, 24], { couplerLength: mm(40), outputLinkLength: mm(120), phase: (18 * Math.PI) / 12 });
 assert.deepEqual(kitCheckForMechanism(cleared, { ...kit, buildKit: LEGO_TECHNIC }).blockers, [], 'with the short link at the drive gear nothing meets');
 
-console.log('gear linkage ok: two links, gears between the end gears, whole teeth, old files, what cannot be built');
+// A linkage that jams says which link to change. So does one whose links lie in one line somewhere, where a real one can go on to either
+// side, and one with two different end gears that only jams in a later turn.
+const holes = (drive: number, output: number) => ({ couplerLength: mm((drive - 1) * 20), outputLinkLength: mm((output - 1) * 20) });
+const inOneLine = linkage([24, 24, 24], { ...holes(5, 5), phase: Math.PI });
+const laterTurn = linkage([24, 8, 40], holes(3, 5));
+assert.equal(sampleFeasibleRange(inOneLine, kit).percentValid, 1, 'on the screen it goes all the way round');
+for (const angle of ANGLES) assert(calculateLinkage(laterTurn, angle).isValid, 'the first turn goes well');
+assert.deepEqual(
+  [made, linkage([24, 8, 8, 24], holes(3, 3)), linkage([24, 8, 8, 24], holes(9, 3)), inOneLine, laterTurn, linkage([56, 56, 56], { ...holes(9, 9), phase: Math.PI })]
+    .map((mechanism) => [feasibilityStatusForRange(sampleFeasibleRange(mechanism, kit)), motionFix(mechanism, kit)]),
+  [['valid', null], ['no-motion', 'Fix: lengthen the output link.'], ['no-motion', 'Fix: shorten the drive link.'], ['may-jam', 'Fix: lengthen the output link.'],
+    ['may-jam', 'Fix: lengthen the drive link.'], ['may-jam', 'Fix: use fewer or smaller gears.']],
+);
+
+// Whoever does what it says, one length after another, gets a linkage that goes round and round.
+for (const teeth of [[24, 8, 24], [24, 24, 24], [24, 8, 8, 24], [24, 8, 24, 24], [40, 8, 24]]) for (let tooth = 0; tooth < 24; tooth += 3) for (const drive of [3, 5, 7, 9]) for (const output of [3, 5, 7, 9]) {
+  const phase = (tooth * Math.PI) / 12;
+  const at = { drive, output };
+  let changes = 0;
+  let mechanism = linkage(teeth, { ...holes(at.drive, at.output), phase });
+  for (let fix = motionFix(mechanism, kit); fix; fix = motionFix(mechanism, kit)) {
+    const [, change, link] = fix.match(/^Fix: (shorten|lengthen) the (drive|output) link\.$/) ?? [];
+    assert(link && ++changes <= 6, `${teeth} ${drive}/${output} holes, tooth ${tooth}: ${fix}`);
+    at[link as keyof typeof at] += change === 'shorten' ? -2 : 2;
+    mechanism = linkage(teeth, { ...holes(at.drive, at.output), phase });
+  }
+  for (let turn = 0; turn < 3; turn += 1) for (const angle of ANGLES) assert(calculateLinkage(mechanism, angle + turn * 2 * Math.PI).isValid);
+}
+
+console.log('gear linkage ok: two links, gears between the end gears, whole teeth, old files, what cannot be built, which link to change');

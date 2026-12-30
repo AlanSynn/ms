@@ -1,8 +1,7 @@
-import type { MechanismConfig, PhysicalKitSettings, Point } from '../types';
+import type { MechanismConfig, MechanismType, PhysicalKitSettings, Point } from '../types';
 import { SCENE_PX_PER_MM } from './coordinates';
-import { FABRICATION_LONGEST_LINKAGE_CELLS } from './fabricationContract';
-import { fabricationLinkageSpacesForSceneLength, fabricationPinnedLink, linkHoleCount } from './fabricationStackModel';
-import { camProfileSmoothnessWarning, linkageSolver } from './kinematics';
+import { fabricationLinkageSpacesForSceneLength, fabricationPinnedLink, linkLengthChoices } from './fabricationStackModel';
+import { camProfileSmoothnessWarning, gearTrainOutputRatio, linkageSolver } from './kinematics';
 import { linkWidthMm } from './kitStrips';
 import { mechanismParts, type MechanismPart } from './mechanismParts';
 import { fabricationPitchMmForMechanism, REFERENCE_DEFAULTS } from './mechanismReference';
@@ -96,8 +95,10 @@ export const driveLinkDistance = (link: BoardLink, axle: Point, pin: Point, cran
     ? segmentDistance(farEnd(link), link.joint, axle, { x: axle.x + (pin.x - axle.x) * crank, y: axle.y + (pin.y - axle.y) * crank })
     : distanceToSegment(pin, farEnd(link), link.joint);
 
+type SolvedState = ReturnType<ReturnType<typeof linkageSolver>>;
+
 /** Whether two parts of one layer run into each other where the solver puts them. */
-const partsTouch = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings): (state: ReturnType<ReturnType<typeof linkageSolver>>) => boolean => {
+const partsTouch = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings): (state: SolvedState) => boolean => {
     if (mechanism.type === 'gear_linkage') {
         const { past, crank, leastMm } = driveLinkLayer(mechanism, physicalKit);
         return ({ p2, j1, j2, effector }) => driveLinkDistance({ pin: j1, joint: effector, past }, p2, j2, crank) < leastMm * SCENE_PX_PER_MM;
@@ -115,20 +116,24 @@ const partsTouch = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings
         boardLinkDistance({ pin: p1, joint: j1, past: inputPast }, { pin: p2, joint: j2, past: outputPast }) < width;
 };
 
-const fourBarInSpaces = (mechanism: MechanismConfig, pitchMm: number): FourBarLinkage => {
-    const spaces = (sceneLength: number) => Math.round(Math.abs(sceneLength) / SCENE_PX_PER_MM / pitchMm);
-    return {
-        ground: spaces(mechanism.groundLength), crank: spaces(mechanism.crankLength),
-        coupler: spaces(mechanism.couplerLength), rocker: spaces(mechanism.rockerLength)
-    };
+/** The joints of a real linkage give about this much. */
+const JOINT_PLAY_MM = 1;
+
+/** Two links meet in the output joint. Where both lie in one line, it can go on to either side; on the screen it always takes the same one. */
+const linksLineUp = (type: MechanismType, { j1, j2, p2, effector }: SolvedState) => {
+    if (type !== '4bar' && type !== 'gear_linkage') return false;
+    const [from, joint, to] = type === '4bar' ? [j1, j2, p2] : [j1, effector, j2];
+    const [first, second, apart] = [[from, joint], [joint, to], [from, to]].map(([a, b]) => Math.hypot(a.x - b.x, a.y - b.y));
+    return Math.min(first + second - apart, apart - Math.abs(first - second)) < JOINT_PLAY_MM * SCENE_PX_PER_MM;
 };
 
-/** Where all links of a four-bar line up, the output link can go on either way. On the screen it always takes the same one. */
-const canFlip = (mechanism: MechanismConfig, { gridPitchMm, buildKit }: PhysicalKitSettings) => {
-    if (mechanism.type !== '4bar') return false;
-    const { ground, crank, coupler, rocker } = fourBarInSpaces(mechanism, buildKit ? gridPitchMm : fabricationPitchMmForMechanism(mechanism));
-    const links = [ground, crank, coupler, rocker];
-    return 2 * (Math.min(...links) + Math.max(...links)) === ground + crank + coupler + rocker;
+/** After how many turns of the drive gear both end gears of a gear linkage stand as they did at the start. */
+const turnsToRepeat = (mechanism: MechanismConfig) => {
+    if (mechanism.type !== 'gear_linkage') return 1;
+    const ratio = gearTrainOutputRatio(mechanism);
+    let turns = 1;
+    while (Math.abs(turns * ratio - Math.round(turns * ratio)) > 1e-6 && turns < 7) turns++;
+    return turns;
 };
 
 /** How far a mechanism turns when it is built with MotionCraft's links or with the project's kit (`settings.physicalKit`). */
@@ -139,17 +144,20 @@ export const sampleFeasibleRange = (mechanism: MechanismConfig, physicalKit: Phy
     let valid = 0;
     const validSamples: boolean[] = [];
     const loops = mechanism.type === '5bar' || mechanism.type === '6bar' || mechanism.type === 'planetary_gear' ? 8 : 1;
+    const turns = turnsToRepeat(mechanism);
     const baseSamples = Math.max(1, Math.round(samples));
-    const totalSamples = baseSamples * loops;
+    const totalSamples = baseSamples * loops * turns;
     const solve = linkageSolver(mechanism);
     const touch = partsTouch(mechanism, physicalKit);
     let touched = false;
+    let linedUp = false;
     for (let i = 0; i <= totalSamples; i++) {
-        const state = solve((i / totalSamples) * Math.PI * 2);
+        const state = solve((i / totalSamples) * Math.PI * 2 * turns);
         const touches = state.isValid && touch(state);
         if (touches) touched = true;
         validSamples[i] = state.isValid && !touches;
         if (validSamples[i]) valid++;
+        if (state.isValid && linksLineUp(mechanism.type, state)) linedUp = true;
     }
     const allTheWay = valid === totalSamples + 1;
     const intervals: Array<{ startDeg: number; endDeg: number }> = [];
@@ -158,7 +166,7 @@ export const sampleFeasibleRange = (mechanism: MechanismConfig, physicalKit: Phy
         if (ok && start === null) start = i;
         if ((!ok || i === totalSamples) && start !== null) {
             const end = ok && i === totalSamples ? i : i - 1;
-            intervals.push({ startDeg: Math.round(start * 360 / totalSamples), endDeg: Math.round(end * 360 / totalSamples) });
+            intervals.push({ startDeg: Math.round(start * 360 * turns / totalSamples), endDeg: Math.round(end * 360 * turns / totalSamples) });
             start = null;
         }
     });
@@ -168,33 +176,39 @@ export const sampleFeasibleRange = (mechanism: MechanismConfig, physicalKit: Phy
         startDeg: intervals[0]?.startDeg ?? 0,
         endDeg: intervals.at(-1)?.endDeg ?? 0,
         intervals,
-        warning: profileWarning ?? (allTheWay ? canFlip(mechanism, physicalKit) ? 'Links can flip' : null : valid === 0 ? 'No motion' : `Motion ${Math.round((valid / (totalSamples + 1)) * 100)}% · ${intervalText}`),
+        warning: profileWarning ?? (allTheWay ? linedUp ? 'Links can flip' : null : valid === 0 ? 'No motion' : `Motion ${Math.round((valid / (totalSamples + 1)) * 100)}% · ${intervalText}`),
         ...(touched && physicalKit.buildKit ? { stripsTouch: true } : {})
     };
 };
 
-/** The links of a four-bar that a student can change, the one that helps most often first. */
-const FOUR_BAR_LINKS = [['crank', 'input link'], ['rocker', 'output link'], ['coupler', 'coupler link']] as const;
+/** The links that a student can change, the one that helps most often first. */
+const CHANGEABLE_LINKS: Partial<Record<MechanismType, ReadonlyArray<readonly [key: 'crankLength' | 'rockerLength' | 'couplerLength' | 'outputLinkLength', name: string]>>> = {
+    '4bar': [['crankLength', 'input link'], ['rockerLength', 'output link'], ['couplerLength', 'coupler link']],
+    gear_linkage: [['couplerLength', 'drive link'], ['outputLinkLength', 'output link']]
+};
 
 /**
- * Which link to change so that a four-bar comes closer to the nearest one that turns all the way round. Whoever follows it
+ * Which link to change so that a mechanism comes closer to the nearest one that turns all the way round. Whoever follows it
  * gets there, because each change leaves fewer to make.
  */
 const linkToChange = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings): string | undefined => {
-    const pitchMm = physicalKit.buildKit ? physicalKit.gridPitchMm : fabricationPitchMmForMechanism(mechanism);
-    const now = fourBarInSpaces(mechanism, pitchMm);
-    const lengths = Array.from({ length: FABRICATION_LONGEST_LINKAGE_CELLS }, (_, index) => index + 1)
-        .filter(spaces => linkHoleCount(spaces, physicalKit.buildKit));
-    const changes = (to: FourBarLinkage) => FOUR_BAR_LINKS.reduce((sum, [link]) => sum + Math.abs(to[link] - now[link]), 0);
-    const nearest = lengths.flatMap(crank => lengths.flatMap(rocker => lengths.map(coupler => ({ ...now, crank, rocker, coupler }))))
-        .filter(turnsAllTheWay)
+    const links = CHANGEABLE_LINKS[mechanism.type];
+    if (!links) return undefined;
+    const pitch = (physicalKit.buildKit ? physicalKit.gridPitchMm : fabricationPitchMmForMechanism(mechanism)) * SCENE_PX_PER_MM;
+    const spaces = (sceneLength: number) => Math.round(Math.abs(sceneLength) / pitch);
+    const now = links.map(([key]) => spaces(mechanism[key] ?? mechanism.couplerLength));
+    const changes = (to: number[]) => to.reduce((sum, length, link) => sum + Math.abs(length - now[link]), 0);
+    const lengths = linkLengthChoices(mechanism.type, physicalKit.buildKit);
+    const nearest = links.reduce<number[][]>(choices => choices.flatMap(choice => lengths.map(length => [...choice, length])), [[]])
         .sort((a, b) => changes(a) - changes(b))
-        .find(({ crank, rocker, coupler }) => {
-            const [crankLength, rockerLength, couplerLength] = [crank, rocker, coupler].map(spaces => spaces * pitchMm * SCENE_PX_PER_MM);
-            return sampleFeasibleRange({ ...mechanism, crankLength, rockerLength, couplerLength }, physicalKit).warning === null;
+        .find(choice => {
+            const [crank, rocker, coupler] = choice;
+            if (mechanism.type === '4bar' && !turnsAllTheWay({ ground: spaces(mechanism.groundLength), crank, coupler, rocker })) return false;
+            const changed = Object.fromEntries(links.map(([key], link) => [key, choice[link] * pitch]));
+            return sampleFeasibleRange({ ...mechanism, ...changed }, physicalKit).warning === null;
         });
-    const change = nearest && FOUR_BAR_LINKS.find(([link]) => nearest[link] !== now[link]);
-    return change && `Fix: ${nearest[change[0]] < now[change[0]] ? 'shorten' : 'lengthen'} the ${change[1]}.`;
+    const link = nearest?.findIndex((length, index) => length !== now[index]) ?? -1;
+    return nearest && links[link] && `Fix: ${nearest[link] < now[link] ? 'shorten' : 'lengthen'} the ${links[link][1]}.`;
 };
 
 /** What to do about a mechanism that does not go all the way round, or null for one that does. */
@@ -205,8 +219,11 @@ export const motionFix = (
 ) => {
     if (stripsTouch) return stripsTouchFix;
     if (!warning) return null;
-    return (mechanism.type === '4bar' && linkToChange(mechanism, physicalKit))
-        || (warning.startsWith('No motion') ? 'No full motion. Try reset or smaller links.' : 'Motion may jam. Try a smaller move.');
+    const link = linkToChange(mechanism, physicalKit);
+    if (link) return link;
+    // The longest links do not reach from one end gear to the other.
+    if (mechanism.type === 'gear_linkage') return 'Fix: use fewer or smaller gears.';
+    return warning.startsWith('No motion') ? 'No full motion. Try reset or smaller links.' : 'Motion may jam. Try a smaller move.';
 };
 
 export const physicalTolerance = (value: number) => Math.max(1, Math.abs(value) * 0.03);

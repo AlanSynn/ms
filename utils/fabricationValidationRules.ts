@@ -268,10 +268,10 @@ const checkFabricationRules = (project: ProjectState, kitCheck: KitMechanismChec
         if (m.type === 'rack-pinion' && Math.abs(m.sliderOffset) < Math.max(2, m.crankLength * 0.8)) add('warning', `${m.id}: rack guide too close.`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: 'Move rack guide' });
         if (m.type === 'rack-pinion' && m.rockerLength < m.crankLength * (2 * Math.PI + 2)) add(fabricationSeverity, `${m.id}: rack too short.`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: 'Lengthen rack' });
         const range = sampleFeasibleRange(m, project.settings.physicalKit);
-        // The kit check has the line for strips that touch.
-        const rangeWarning = range.stripsTouch ? null : range.warning;
+        // The kit check has the line for strips that touch. Gears that have to change first change the motion too.
+        const rangeWarning = range.stripsTouch || gearFix ? null : range.warning;
         if (rangeWarning?.startsWith('No motion')) add('error', `${m.id}: ${rangeWarning}.`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: 'Adjust' });
-        else if (rangeWarning) add('warning', `${m.id}: ${motionFix(m, project.settings.physicalKit, range)}`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: m.type === '4bar' ? 'Change links' : 'Review partial motion' });
+        else if (rangeWarning) add('warning', `${m.id}: ${motionFix(m, project.settings.physicalKit, range)}`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: m.type === '4bar' || m.type === 'gear_linkage' ? 'Change links' : 'Review partial motion' });
         if (m.type === 'cam' && project.settings.physicalKit.boardCells !== 15) {
             add('error', `${m.id}: cam module needs 15x15 board.`, { mechanismId: m.id, recoveryStage: 'blueprint', recoveryAction: 'Use 15x15 kit' });
         }
