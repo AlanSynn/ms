@@ -22,7 +22,6 @@ export type BuildPlanStepPhaseV1 =
     | 'place-object'
     | 'fixed-pins'
     | 'free-pivots'
-    | 'attach-character'
     | 'test-character'
     | 'prepare-parts'
     | 'assemble-module'

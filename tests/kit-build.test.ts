@@ -35,8 +35,8 @@ const withMechanism = (project: ProjectState, change: Partial<MechanismConfig>):
 
 // Pins: three two-part mechanism joints and the three-part output joint, the torso's two ground-beam pins when
 // it runs over the beam (waving arm; the walking leg's torso is fixed at its marks and takes none), and one for
-// each of the character's 13 joints between parts.
-const lessonPins = { 'waving-arm': 3 + 2 + 13, 'walking-leg': 3 + 0 + 13 };
+// each of the character's joints between parts: 13, less the one that is on the output joint.
+const lessonPins = { 'waving-arm': 3 + 2 + 12, 'walking-leg': 3 + 0 + 12 };
 const fourBarLego = (lesson: keyof typeof lessonPins) => [
     ['Liftarm 1×3 (32523)', 1],
     ['Liftarm 1×5 (32316)', 1],
@@ -66,7 +66,7 @@ for (const lesson of ['waving-arm', 'walking-leg'] as const) {
     assert.equal(input?.instruction, 'Pin hole 1 of a 3-hole beam to ground-beam hole 12.', 'the input pivot is the lower one, and holes count from the top');
     assert.deepEqual(input?.groundHoles, [12]);
     assert(lego.steps.every(step => step.groundHoles.every(hole => hole >= 1 && hole <= 15)), 'step holes are on the beam');
-    assert.equal(lego.joints.find(joint => joint.id === 'C')?.pin, 'Pin 3L without Friction Ridges (32556)', 'the output joint holds two beams and the character part');
+    assert.equal(lego.joints.find(joint => joint.id === 'C')?.pin, 'Pin 3L without Friction Ridges (32556)', 'the output joint holds two beams and, in front, the pieces of the character');
 
     const dazzlinks = kitBuildForPlan(plan, DAZZLINKS);
     // The walking leg's 3-hole input takes a 5-hole strip here, and its two spare holes reach into the output strip.
@@ -98,10 +98,13 @@ const waving = kitBuildForPlan(createBuildPlanV1(createLessonProject('waving-arm
 assert.deepEqual(waving.characterPins.map(pin => [pin.partName, pin.groundHole]), [['Torso', 5], ['Torso', 8]], 'the torso pins to the ground beam when it runs under it');
 assert(waving.steps.some(step => step.instruction === 'Pin Torso to ground-beam holes 5 and 8.'));
 // The character's own joints take the kit's pins, so a kit step joins them, one pin named per joint, before the
-// mechanism steps attach the character; nothing in the kit steps names MotionCraft's board, spacers or clips.
+// mechanism steps attach the character. Two pieces meet on the mechanism's own pin, so that joint stays open until then.
+// Nothing in the kit steps names MotionCraft's board, spacers or clips.
 const joinStep = waving.steps.find(step => step.label === 'Join the character');
-assert.equal(joinStep?.instruction, "Pin the character's parts together at its 13 joints. Each should turn freely.");
-assert.deepEqual(joinStep?.partNames, Array(13).fill('Pin without Friction Ridges (3673)'));
+assert.equal(joinStep?.instruction, "Pin the character's parts together at 12 joints. Each should turn freely. Leave Right hand and Right lower arm apart.");
+assert.deepEqual(joinStep?.partNames, Array(12).fill('Pin without Friction Ridges (3673)'));
+assert.deepEqual(waving.steps.filter(step => step.label === 'Attach Right hand').map(({ instruction, partNames }) => [instruction, partNames]),
+    [['Put Right hand, then Right lower arm, on that pin too.', ['Right hand', 'Right lower arm']]]);
 assert(waving.steps.indexOf(joinStep!) < waving.steps.findIndex(step => step.label === 'Add input link'), 'the character is joined first');
 assert(waving.steps.every(step => !/spacer|clip|board/i.test(step.instruction)), 'kit steps name only the kit');
 const wavingKitPlan = createBuildPlanV1(applyProjectAction(createLessonProject('waving-arm'), { type: 'set_build_kit', kit: LEGO_TECHNIC }));
@@ -129,8 +132,8 @@ const spinLego = kitBuildForPlan(spinPlan, LEGO_TECHNIC);
 assert.equal(spinLego.support, 'kit');
 assert.deepEqual(partsOf(spinLego), [
     ['Liftarm 1×15 (32278)', 1],
-    // The crank pin and the character's 13 joints.
-    ['Pin without Friction Ridges (3673)', 1 + 13],
+    // The crank pin, where the hand and the arm meet, and the character's other 12 joints.
+    ['Pin without Friction Ridges (3673)', 1 + 12],
     ['Gear 8 Tooth (3647)', 1],
     ['Gear 24 Tooth (3648)', 1],
     ['Axle 4L (3705)', 2],
@@ -154,8 +157,8 @@ for (const gear of spinLego.gears) {
 }
 const spinDazzlinks = kitBuildForPlan(spinPlan, DAZZLINKS);
 assert.equal(spinDazzlinks.support, 'hybrid');
-// Dowels: the torso's two, the character's 13 joints, the two gear axles and the one that holds the hand.
-assert.deepEqual(partsOf(spinDazzlinks), [['11-hole beam', 3], ['3-in dowel', 2 + 13 + 2 + 1], ['9-in dowel', 1]]);
+// Dowels: the torso's two, the character's 12 joints, the two gear axles and the one that holds the hand and the arm.
+assert.deepEqual(partsOf(spinDazzlinks), [['11-hole beam', 3], ['3-in dowel', 2 + 12 + 2 + 1], ['9-in dowel', 1]]);
 assert.deepEqual(spinDazzlinks.printed.map(part => [part.teeth, part.quantity, part.pitchRadiusMm, part.centerHoleMm]), [
     [24, 1, 24 * 1.25 * 1.27, 6.35],
     [8, 1, 8 * 1.25 * 1.27, 6.35]
@@ -193,10 +196,10 @@ const gearTrain = (outputRadiusMm: number, holeMm: number) => createBuildPlanV1(
 const attachStep = (build: KitBuildV1) => build.steps.find(step => step.label.startsWith('Attach'));
 const bigGear = gearTrain(50, 40);
 const bigGearLego = kitBuildForPlan(bigGear, LEGO_TECHNIC);
-assert.equal(attachStep(bigGearLego)?.instruction, 'Fix a crank beam on the output axle. Pin Right hand to it, 2 holes from the axle.');
+assert.equal(attachStep(bigGearLego)?.instruction, 'Fix a crank beam on the output axle. Pin Right hand, then Right lower arm, to it, 2 holes from the axle.');
 assert.deepEqual(gearSteps(bigGearLego)[0], ['Keep it in place behind the beam. A crank turns in front of it.', 'Axle 4L (3705)', 'Bush (3713)', 'Bush (3713)'], 'the other end of that crank passes over the drive gear');
 const bigGearDazzlinks = kitBuildForPlan(bigGear, DAZZLINKS);
-assert.equal(attachStep(bigGearDazzlinks)?.instruction, 'Pin Right hand to the output gear, 51 mm from its center.');
+assert.equal(attachStep(bigGearDazzlinks)?.instruction, 'Pin Right hand, then Right lower arm, to the output gear, 51 mm from its center.');
 assert(attachStep(bigGearDazzlinks)?.partNames.includes('3-in dowel'), 'the pin in the gear is on the parts list and in the step');
 const slantedHole = gearTrain(50, Math.hypot(20, 20));
 assert.deepEqual(kitBuildForPlan(slantedHole, LEGO_TECHNIC).blockers, ['Fix: choose another output hole'], 'a beam has no hole between two spaces');
@@ -209,7 +212,7 @@ const movingAtBoth = createBuildPlanV1(withMechanism(spinGears, {
     outputs: ['B', 'C'].map(portId => ({ id: portId, portId, enabled: true, pathId: spinGears.mechanisms[0].targetPathId! }))
 }));
 assert.deepEqual(kitBuildForPlan(movingAtBoth, slantedGears).steps.filter(step => step.label.startsWith('Attach')).map(step => step.instruction),
-    ['Fix a crank beam on the drive axle. Pin Right hand to it, 1 hole from the axle.', 'Pin Right hand to the output gear, 11 mm from its center.']);
+    ['Fix a crank beam on the drive axle. Pin Right hand, then Right lower arm, to it, 1 hole from the axle.', 'Pin Right hand, then Right lower arm, to the output gear, 11 mm from its center.']);
 
 // Printed gears keep card around every hole. At LEGO scale an 8-tooth gear has under 1 mm between a 4.8 mm
 // axle hole and its teeth, and a 24-tooth gear has no room for a pin hole one hole out: no crank hole.
@@ -220,7 +223,7 @@ assert.deepEqual(kitBuildForPlan(crankPlan, legoPrinting).blockers, ['Fix: no cr
 assert.deepEqual(kitBuildForPlan(crankPlan, legoPrinting).steps, [], 'a gear crank without its crank hole has no steps');
 // A target on a crank pin is put "on the drive crank pin", never "pin pin".
 const atDriveGear = { ...gearCrank, outputs: [{ id: 'hand', portId: 'B', enabled: true, pathId: gearCrank.targetPathId! }] };
-assert.equal(attachStep(kitBuildForPlan(createBuildPlanV1({ ...bare, mechanisms: [atDriveGear] }), LEGO_TECHNIC))?.instruction, 'Put Right hand on the drive crank pin.');
+assert.equal(attachStep(kitBuildForPlan(createBuildPlanV1({ ...bare, mechanisms: [atDriveGear] }), LEGO_TECHNIC))?.instruction, 'Put Right hand, then Right lower arm, on the drive crank pin.');
 // Every part on the parts list is named in the steps as often as the list counts it (Gather parts aside), so a class
 // that follows the steps uses the whole list: the fixed part's pins, both crank beams and links, a keeper on each side
 // of a gear, and a stand whose beams share a strip's name (DazzLinks).

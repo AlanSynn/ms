@@ -1,6 +1,6 @@
 import type { BodyPartLayer, PhysicalKitSettings, Point, ProjectState } from '../types';
 import { ownerLocalToScene } from './artwork';
-import { drivenLimbs, mechanismsInUse } from './characterOnMechanism';
+import { drivenLimbs, mechanismsInUse, pieceLevels, type DrivenLimb } from './characterOnMechanism';
 import { boardHoles, SCENE_PX_PER_MM, sceneToBoardRaw } from './coordinates';
 import { KIT_PIN_MATERIAL_MM } from './fabricationContract';
 import { kitUsesBoard } from './kitStrips';
@@ -14,6 +14,9 @@ export type CharacterPin = Pick<BuildPlanCharacterPinV1, 'jointId' | 'scene' | '
 
 /** Of the fixed pins, one that holds a single part still. The others are joints, where two parts meet. */
 export const isBoardPin = (pin: Pick<CharacterPin, 'partIds'>) => pin.partIds.length < 2;
+
+/** A joint on the pin of a mechanism: its pieces stay apart until the mechanism is built. */
+export const isOpenJoint = ({ mechanismId, partIds }: Pick<CharacterPin, 'mechanismId' | 'partIds'>) => Boolean(mechanismId) && partIds.length > 1;
 
 /**
  * Whether those pins go into a board: MotionCraft's, or one that the kit has when its pins reach from there to the front of the
@@ -103,13 +106,13 @@ const boardHolesFor = ({ part, joints, turns, others, isClear }: {
 };
 
 /** The pins that hold a part, each in its hole of the board, and the parts for which the mechanisms leave no such hole. */
-const pinnedToBoard = (pins: readonly CharacterPin[], joints: readonly CharacterPin[], project: ProjectState) => {
+const pinnedToBoard = (pins: readonly CharacterPin[], joints: readonly CharacterPin[], limbs: readonly DrivenLimb[], project: ProjectState) => {
     const { physicalKit } = project.settings;
     const mechanisms = mechanismsInUse(project);
     const stand = standParts(mechanisms, physicalKit, 1);
     const reachMm = Math.max(...stand.flatMap(({ outlineMm }) => outlineMm.map(({ x }) => x)));
     const passing = mechanisms.length ? passingParts(project, reachMm, pinHoleMm(physicalKit).cardRadius) : undefined;
-    const moving = new Set(drivenLimbs(project).flatMap(({ partIds }) => partIds));
+    const moving = new Set(limbs.flatMap(({ partIds }) => partIds));
     const others = joints.map(({ scene }) => scene);
     const inBoard = new Map<CharacterPin, CharacterPin>();
     const jammed: BodyPartLayer[] = [];
@@ -137,11 +140,13 @@ export type CharacterPinPlan = {
     freePivots: CharacterPin[];
     /** Parts that no pin can hold on the board, because the mechanisms pass behind them everywhere. */
     jammed: BodyPartLayer[];
+    /** How far in front each part is, by its id (`pieceLevels`). */
+    levels: ReadonlyMap<string, number>;
 };
 
 const makePlan = (project: ProjectState): CharacterPinPlan => {
     const skeleton = project.skeleton;
-    if (!skeleton) return { visibleParts: [], fixedPins: [], freePivots: [], jammed: [] };
+    if (!skeleton) return { visibleParts: [], fixedPins: [], freePivots: [], jammed: [], levels: new Map() };
     const visibleParts = project.partOrder
         .map(id => project.parts[id])
         .filter((part): part is BodyPartLayer => Boolean(part) && part.visible !== false);
@@ -165,14 +170,17 @@ const makePlan = (project: ProjectState): CharacterPinPlan => {
         'torso',
         ...skeleton.rootJointIds,
         anchorJointIds[0]
-    ].filter((jointId): jointId is string => Boolean(jointId && skeleton.joints[jointId])))]
+    ].filter((jointId): jointId is string => Boolean(jointId) && jointToParts.has(jointId)))]
         .slice(0, Math.min(2, Math.max(1, anchorJointIds.length)));
     const limbs = drivenLimbs(project);
+    const levels = pieceLevels(project, limbs);
     const onMechanism = new Map(limbs.flatMap(({ jointId, pin, mechanismId }) => pin ? [[jointId, mechanismId] as const] : []));
     const createPin = (jointId: string): CharacterPin => {
         const joint = skeleton.joints[jointId];
-        const parts = jointToParts.get(jointId) ?? visibleParts.filter(part => part.anchorJointId === jointId);
+        const parts = jointToParts.get(jointId)!;
         const mechanismId = onMechanism.get(jointId);
+        // The pieces on the pin of a mechanism go onto it in this order.
+        if (mechanismId) parts.sort((a, b) => levels.get(a.id)! - levels.get(b.id)!);
         return {
             jointId,
             scene: { ...joint.position },
@@ -190,9 +198,9 @@ const makePlan = (project: ProjectState): CharacterPinPlan => {
         // The mechanism can hold a piece where it has no joint with another one.
         ...[...onMechanism.keys()].filter(jointId => !anchorJointIds.includes(jointId) && jointToParts.has(jointId))
     ].map(createPin);
-    if (!pinsToBoard(project)) return { visibleParts, fixedPins: pins, freePivots, jammed: [] };
-    const { inBoard, jammed } = pinnedToBoard(pins.filter(isBoardPin), [...pins.filter(pin => !isBoardPin(pin)), ...freePivots], project);
-    return { visibleParts, fixedPins: pins.map(pin => inBoard.get(pin) ?? pin), freePivots, jammed };
+    if (!pinsToBoard(project)) return { visibleParts, fixedPins: pins, freePivots, jammed: [], levels };
+    const { inBoard, jammed } = pinnedToBoard(pins.filter(isBoardPin), [...pins.filter(pin => !isBoardPin(pin)), ...freePivots], limbs, project);
+    return { visibleParts, fixedPins: pins.map(pin => inBoard.get(pin) ?? pin), freePivots, jammed, levels };
 };
 
 const plans = new WeakMap<ProjectState['mechanisms'], { of: readonly unknown[]; plan: CharacterPinPlan }>();

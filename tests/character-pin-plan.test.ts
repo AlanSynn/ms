@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import type { ProjectState } from '../types';
 import { createEmptyProject, createSampleProject } from '../utils/project';
+import { stableBuildPlanJson } from '../utils/buildPlan';
 import { buildCharacterBuildSectionV1 } from '../utils/buildPlanCharacter';
 import { characterPinPlan, type CharacterPin } from '../utils/characterPinPlan';
-import { sceneToBoardRaw } from '../utils/coordinates';
 
 const sample = createSampleProject();
 const varied = structuredClone(sample);
@@ -20,28 +19,17 @@ single.partOrder = ['head'];
 single.skeleton!.rootJointIds = ['neck'];
 const fixtures = { empty: createEmptyProject(), sample, varied, single,
   noSkeleton: { ...sample, skeleton: null } };
-// A pin that holds a part to the board lies at a hole of the board (tests/character-on-board.test.ts). The hashes hold it at its joint.
-const sectionWithPinsAtJoints = (project: ProjectState) => {
-  const section = buildCharacterBuildSectionV1(project);
-  for (const pin of section.character.fixedPins) {
-    pin.scene = { ...project.skeleton!.joints[pin.jointId].position };
-    pin.board = sceneToBoardRaw(pin.scene, project.settings.physicalKit);
-    pin.boardCoordinate = pin.board.valid ? pin.board.label : undefined;
-  }
-  for (const step of section.steps) if (step.phase === 'fixed-pins') step.coords = section.character.fixedPins.flatMap(({ boardCoordinate }) => boardCoordinate ?? []);
-  return section;
-};
 // The complete build section keeps the pin order, the places, the art and the step refs. Platforms differ in the last digits of
 // a coordinate, so numbers are rounded as in the golden master of `project-contract.test.ts`.
 const hashes = Object.fromEntries(Object.entries(fixtures).map(([name, project]) => [name, createHash('sha256')
-  .update(JSON.stringify(sectionWithPinsAtJoints(project), (_key, value) => typeof value === 'number' ? Number(value.toFixed(6)) : value))
+  .update(stableBuildPlanJson(JSON.parse(JSON.stringify(buildCharacterBuildSectionV1(project), (_key, value) => typeof value === 'number' ? Number(value.toFixed(6)) : value))))
   .digest('hex')]));
 assert.deepEqual(hashes, {
-  empty: '33fa7d046760cd91ccfd3c878253bf06833067839a35d0f4d94aff03ade47b00',
-  sample: '07f909d5bc467d260b40123e4faafba6ab29abf5f42ae721fa9fe07b6ddd03f6',
-  varied: 'b2e4311e544469e4bb11270ebb3130456fb0de222f9b434989bbe9a312f97da7',
-  single: 'b21e100b816c2f8a322ff03cedcd30b58d36b6582f4fef62bb91a52df0ed55ee',
-  noSkeleton: '33fa7d046760cd91ccfd3c878253bf06833067839a35d0f4d94aff03ade47b00',
+  empty: '08e8f7e89dc9730ef8d96276caabad686bc5b38c8c804fd9bee0be88f6f7bdba',
+  sample: '12c214f290ec4ed6c9d3104fa03f5d9cf9a84f6fa0a51d31449d70eb5b39b4ef',
+  varied: 'e0accfd87f5008f23004cccdb73da370d3c9f0b9cc7b7e555d726f2e1560300f',
+  single: 'bdeda367a702c54e596f1a5f37d0b7a445961d73c4c9c8c0b96d058cca28bdf5',
+  noSkeleton: '08e8f7e89dc9730ef8d96276caabad686bc5b38c8c804fd9bee0be88f6f7bdba',
 });
 for (const project of Object.values(fixtures)) {
   const { fixedPins, freePivots } = characterPinPlan(project);

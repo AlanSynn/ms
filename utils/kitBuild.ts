@@ -2,7 +2,7 @@ import type { MechanismType, Point } from '../types';
 import type { BuildPlanV1 } from './buildPlanTypes';
 import { FABRICATION_DEFAULT_GRID_PITCH_MM, KIT_PIN_MATERIAL_MM } from './fabricationContract';
 import { KIT_LIMITS, parseKitDefinition, type KitDefinition, type KitSupport } from './kitDefinition';
-import { kitBuildSteps } from './kitBuildSteps';
+import { kitBuildSteps, leaveApart } from './kitBuildSteps';
 import { kitPinName, kitStripName, kitUsesBoard, linkWidthMm } from './kitStrips';
 import { partLines, type MechanismPart, type PartJoint } from './mechanismParts';
 import { SCENE_PX_PER_MM } from './coordinates';
@@ -142,8 +142,8 @@ const cutGroundStrip = (frame: GroundFrame, usedHoles: readonly number[]): Groun
     return { ...frame, offset: frame.offset - (first - 1), holes: Math.max(KIT_LIMITS.holes.min, Math.max(...usedHoles) - first + 1) };
 };
 
-/** Parts on each pin between character parts: the kit steps join the character with the kit's pins too. */
-const characterPivotPins = (plan: BuildPlanV1) => plan.character.freePivots.map(pin => Math.max(2, pin.partIds.length));
+/** Parts on each pin between character parts: the kit steps join the character with the kit's pins too. A joint on the mechanism has its pin there. */
+const characterPivotPins = (plan: BuildPlanV1) => plan.character.freePivots.filter(({ mechanismId }) => !mechanismId).map(pin => Math.max(2, pin.partIds.length));
 
 /**
  * Turn a build plan into a build with a kit: the scale, ground beam (or board) with
@@ -289,11 +289,12 @@ export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition): Kit
 
     build.blockers = check.blockers;
     build.support = check.support;
-    const targets = mechanismPlan.recipe.outputBindings.map(({ portId, targetName }) => ({ portId, name: targetName ?? 'the part' }));
+    const targets = mechanismPlan.recipe.outputBindings.map(({ portId, targetName = 'the part', pieceNames = [targetName] }) => ({ portId, name: targetName, pieces: pieceNames }));
     build.steps = build.blockers.length ? [] : kitBuildSteps(build, check.type, targets, {
         parts: check.parts,
         hasPath: plan.motions.length > 0,
         characterJointPins: characterPivotPins(plan).map(held => kitPinName(kit, held)),
+        leftApart: leaveApart(plan.character.freePivots),
         // A fixed character pin holds its piece and the ground beam or board.
         characterFixPin: kitPinName(kit, 2),
         stand: usesBoard ? [] : kit.stand ?? []

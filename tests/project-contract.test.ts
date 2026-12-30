@@ -1642,7 +1642,7 @@ assert.deepEqual(
     sceneProjection: '0451da6a39d835405ad46e0367986d88a009a50e670c3c3dabe43d4573600d8f',
     svg: 'da8acfab6574ae95f4bc2971abf5243c212b04abdc23ccccc87c42da289615fd',
     dxf: '16dfda331a726b5561ebd64fee3d3f17e77928a56a8b2c32c25e35d7db34e583',
-    fabricationRecipes: 'affe2f78d3fbbc7910baf4b3fc77203987c8c858fecdc04973917cec316a7fc8'
+    fabricationRecipes: '5699f53f148108009fd0623d9d10d2c49d7637529ce17e8d05632828a732b228'
   },
   'golden master locks ProjectState, mechanism snapshot, scene projection, export, and recipe behavior before App.tsx refactors'
 );
@@ -1939,7 +1939,7 @@ assert.deepEqual(
 });
 assert.deepEqual(
   staticImportModules(fabricationRecipesText),
-  ['../types', './coordinates', './fabricationContract', './fabricationReadiness', './kinematics', './kitStrips', './mechanismBindings', './mechanismParts', './mechanismReference', './motion'].sort(),
+  ['../types', './characterOnMechanism', './characterPinPlan', './coordinates', './fabricationContract', './fabricationReadiness', './kinematics', './kitStrips', './mechanismBindings', './mechanismParts', './mechanismReference', './motion'].sort(),
   'fabricationRecipes owns package recipe derivation with an exact focused import set'
 );
 [

@@ -336,11 +336,11 @@ assert.match(pdf, /\/Type \/Pages \/Kids \[[^\]]+\] \/Count 2 /, 'one summary pa
 for (const text of [
     'LEGO\\(R\\) Technic parts',
     '1 x Liftarm 1x3 \\(32523\\)',
-    '18 x Pin without Friction Ridges \\(3673\\)',
+    '17 x Pin without Friction Ridges \\(3673\\)',
     '(14 cut pieces at 40%) Tj',
     '(Layout sheet: 1 page) Tj',
-    "(3. Join the character: Pin the character's parts together at its 13 joints. Each should) Tj",
-    '(turn freely.) Tj',
+    "(3. Join the character: Pin the character's parts together at 12 joints. Each should turn) Tj",
+    '(freely. Leave Right hand and Right lower arm apart.) Tj',
     '9. Fix Torso: Pin Torso to ground-beam holes 5 and 8.',
     'Waving arm / LEGO\\(R\\) Technic / layout sheet',
     '(Yellow marks take pins.) Tj'

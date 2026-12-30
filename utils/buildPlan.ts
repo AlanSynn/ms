@@ -8,7 +8,7 @@ import { buildMechanismGeometryV1, buildPlanMotionPathsV1 } from './buildPlanGeo
 import { buildPlanArtworkSourceDigest } from './buildPlanArtwork';
 import { buildObjectBuildSectionV1 } from './buildPlanObjects';
 import { kitBuildForPlan } from './kitBuild';
-import { PAPER_FASTENER } from './mechanismParts';
+import { PAPER_FASTENER, partLines, standParts } from './mechanismParts';
 import {
     BUILD_PLAN_SCHEMA_V1,
     type BuildPlanLaneV1,
@@ -195,7 +195,8 @@ export const createBuildPlanV1 = (
         const recipe = cloneSerializable(candidate.recipe);
         const mechanismRef = stableMechanismRef(recipe.mechanismId);
         const parts = mechanismPartLines(recipe, mechanismRef);
-        const steps = buildMechanismBuildStepsV1(recipe, lane, mechanismRef, parts)
+        const isLast = candidate.mechanism !== undefined && candidate.mechanism === activeMechanisms.at(-1);
+        const steps = buildMechanismBuildStepsV1(recipe, lane, mechanismRef, parts, isLast ? characterBuild.stand : undefined)
             .map(step => ({ ...step, order: nextOrder++ }));
         const partRefs = parts.map(part => part.ref);
         const stepIds = steps.map(step => step.id);
@@ -282,14 +283,16 @@ export const buildPlanSectionSteps = (plan: BuildPlanV1, sectionId: string) => {
     return plan.steps.filter(step => stepIds.has(step.id));
 };
 
-/** What to gather for the whole build, each name once: the parts of every mechanism, and what holds the joints of the character. */
-export const buildPlanPartLines = ({ kitBuild, mechanisms, character }: BuildPlanV1): Array<{ name: string; quantity: number }> => {
+/** What to gather for the whole build, each name once: the parts of every mechanism, and what joins and holds the character. */
+export const buildPlanPartLines = ({ kitBuild, mechanisms, character, profile }: BuildPlanV1): Array<{ name: string; quantity: number }> => {
     if (kitBuild) return kitBuild.parts;
     const lines = new Map<string, number>();
-    const add = (name: string, quantity: number) => lines.set(name, (lines.get(name) ?? 0) + quantity);
-    mechanisms.forEach(({ recipe }) => recipe.requiredParts.forEach(({ name, quantity }) => add(name, quantity)));
-    const joints = character.fixedPins.length + character.freePivots.length;
-    if (joints) add(PAPER_FASTENER, joints);
+    const add = ({ name, quantity }: { name: string; quantity: number }) => lines.set(name, (lines.get(name) ?? 0) + quantity);
+    mechanisms.forEach(({ recipe }) => recipe.requiredParts.forEach(add));
+    partLines(standParts(mechanisms.flatMap(({ mechanism }) => mechanism ?? []), profile, character.fixedPins.length)).forEach(add);
+    // A joint on the pin of a mechanism has its fastener there.
+    const joints = character.freePivots.filter(({ mechanismId }) => !mechanismId).length;
+    if (joints) add({ name: PAPER_FASTENER, quantity: joints });
     return [...lines].map(([name, quantity]) => ({ name, quantity }));
 };
 

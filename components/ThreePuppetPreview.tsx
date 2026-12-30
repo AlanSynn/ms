@@ -140,7 +140,7 @@ type SceneRoots = {
 };
 
 type PuppetAssemblyOverlay = {
-  phase: 'character-parts' | 'fixed-pins' | 'free-pivots' | 'attach-character' | 'test-character';
+  phase: 'character-parts' | 'fixed-pins' | 'free-pivots' | 'test-character';
   progress?: number;
   activePartIds?: string[];
   activeJointIds?: string[];
@@ -247,9 +247,8 @@ const viewerTabFromTestId = (testId: string): Viewer3DTabKey => {
   return 'path';
 };
 
-const assemblyExplodeAmountForPhase = (phase?: PuppetAssemblyOverlay['phase'], progress = 0) => {
+const assemblyExplodeAmountForPhase = (phase?: PuppetAssemblyOverlay['phase']) => {
   if (!phase || phase === 'test-character') return 0;
-  if (phase === 'attach-character') return Math.max(0, Math.min(1, 1 - progress));
   if (phase === 'free-pivots') return 0.5;
   if (phase === 'fixed-pins') return 0.68;
   return 1;
@@ -564,7 +563,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   const selectedRenderedPath = pathsToRender.find(path => path.id === selectedPathId);
   const assemblyPhase = assemblyOverlay?.phase;
   const assemblyProgress = Math.max(0, Math.min(1, assemblyOverlay?.progress ?? 0));
-  const assemblyExplodeAmount = assemblyExplodeAmountForPhase(assemblyPhase, assemblyProgress);
+  const assemblyExplodeAmount = assemblyExplodeAmountForPhase(assemblyPhase);
   renderedPartsRef.current = parts;
   selectedPartIdRef.current = project?.selectedPartId;
   assemblyExplodeAmountRef.current = assemblyExplodeAmount;

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 
 import type { Point, ProjectState } from '../types';
 import { ownerLocalToScene } from '../utils/artwork';
+import { buildPlanPartLines, createBuildPlanV1 } from '../utils/buildPlan';
 import { characterPinPlan } from '../utils/characterPinPlan';
 import { boardHoles, boardToScene, physicalKitPreset, SCENE_PX_PER_MM, sceneToBoardRaw } from '../utils/coordinates';
 import { mechanismBuildBlockers, validateForFabrication } from '../utils/fabricationValidation';
@@ -130,9 +131,44 @@ assert.deepEqual(nodding.freePivots.filter(({ mechanismId }) => mechanismId).map
 
 // The joint on the mechanism is found from what it moves, not from a name. Where a piece has no joint there it still gets its hole.
 const onMechanism = (project: ProjectState) => characterPinPlan(project).freePivots.filter(({ mechanismId }) => mechanismId).map(({ jointId, partIds }) => [jointId, partIds]);
-assert.deepEqual(onMechanism(lesson), [['right_hand', ['right_arm_lower', 'right_hand_part']]]);
-assert.deepEqual(onMechanism(createLessonProject('walking-leg')), [['right_foot', ['right_leg_lower', 'right_foot_part']]]);
-assert.deepEqual(onMechanism(moves('right_arm_upper', 'right_elbow')), [['right_elbow', ['right_arm_upper', 'right_arm_lower']]]);
+assert.deepEqual(onMechanism(lesson), [['right_hand', ['right_hand_part', 'right_arm_lower']]]);
+assert.deepEqual(onMechanism(createLessonProject('walking-leg')), [['right_foot', ['right_foot_part', 'right_leg_lower']]]);
+assert.deepEqual(onMechanism(moves('right_arm_upper', 'right_elbow')), [['right_elbow', ['right_arm_lower', 'right_arm_upper']]]);
 assert.deepEqual(onMechanism(moves('head', 'head_top')), [['head_top', ['head']]]);
 
-console.log('character on the board: the torso hangs in the two free holes that are farthest apart');
+// The steps. The pieces that meet on the mechanism stay apart until it is there, and the torso comes last, in front of the links.
+const stepsOf = (project: ProjectState) => createBuildPlanV1(project).steps;
+const saysInOrder = (project: ProjectState, sentences: string[]) => {
+    const said = stepsOf(project).map(({ instruction }) => instruction).filter(sentence => sentences.includes(sentence));
+    assert.deepEqual(said, sentences);
+};
+const holesOf = (project: ProjectState) => characterPinPlan(project).fixedPins.map(({ scene }) => sceneToBoardRaw(scene, project.settings.physicalKit).label).join(' and ');
+saysInOrder(lesson, [
+    'Join the parts with 12 fasteners. Leave Right hand and Right lower arm apart.',
+    'Pin ground pivots at H13 and H5.',
+    'Put Right hand, then Right lower arm, on the fastener in hole 9 of the coupler, with a spacer.',
+    `Pin Torso in front of the mechanism at ${holesOf(lesson)}, with 6 spacers on each fastener.`
+]);
+const unpowered = { ...lesson, mechanisms: [] };
+assert.deepEqual(stepsOf(unpowered).map(({ instruction }) => instruction),
+    ['Lay out character parts.', 'Join the parts with 13 fasteners.', `Pin Torso to the board at ${holesOf(unpowered)}.`, 'Scrub once.']);
+const walking = createLessonProject('walking-leg');
+const armAndLeg = { ...lesson, paths: { ...lesson.paths, ...walking.paths }, mechanisms: [...lesson.mechanisms, ...walking.mechanisms] };
+saysInOrder(armAndLeg, [
+    'Join the parts with 11 fasteners. Leave Right foot and Right lower leg apart. Leave Right hand and Right lower arm apart.',
+    'Put Right hand, then Right lower arm, on the fastener in hole 9 of the coupler, with a spacer.',
+    'Put Right foot, then Right lower leg, on the fastener in hole 5 of the coupler, with a spacer.',
+    `Pin Torso in front of the mechanisms at ${holesOf(armAndLeg)}, with 6 spacers on each fastener.`
+]);
+
+// The list has as many fasteners and spacers as the steps use.
+for (const [name, project] of [...PROJECTS, ['no mechanism', unpowered], ['arm and leg', armAndLeg]] as [string, ProjectState][]) {
+    const plan = createBuildPlanV1(project);
+    const items = plan.steps.filter(({ action }) => action !== 'test-motion').flatMap(({ stack }) => stack);
+    const joined = Number(plan.steps.find(({ action }) => action === 'join-parts')!.instruction.match(/with (\d+) fasteners/)![1]);
+    const listed = (part: string) => buildPlanPartLines(plan).find(line => line.name === part)?.quantity ?? 0;
+    const used = [items.filter(({ role }) => role === 'spacer').length, items.filter(({ role }) => role === 'paper-fastener').length + joined];
+    assert.deepEqual([listed('10 mm spacer'), listed('Paper fastener')], used, `${name}: spacers and fasteners`);
+}
+
+console.log('character on the board: the torso hangs in the two free holes that are farthest apart, and one fastener joins the limb to the link');
