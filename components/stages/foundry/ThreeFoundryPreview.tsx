@@ -1740,18 +1740,14 @@ export const ThreeFoundryPreview = ({
     pruneFoundryResourceCaches(root);
 
     const requestedFit = cameraFitRef.current;
-    const character = root.getObjectByName("foundry-automata-context");
-    const fitsMechanism = requestedFit?.scope === "mechanism";
     if (requestedFit && requestedFit !== completedCameraFitRef.current &&
-        (fitsMechanism || activeAutomataContext?.showCharacter)) {
-      const contentBounds = character ? visibleObjectBounds(character) : new THREE.Box3();
-      if (fitsMechanism) contentBounds.union(visibleObjectBounds(mechanismRoot));
-      const bounds = requestedFit.scope === "scene" || contentBounds.isEmpty()
-        ? visibleObjectBounds(scene) : contentBounds;
+        (requestedFit.scope === "mechanism" || activeAutomataContext?.showCharacter)) {
+      const character = root.getObjectByName("foundry-automata-context");
+      // Without the grid and the white ground behind it, which go on far beyond the board.
+      const bounds = visibleObjectBounds(mechanismRoot);
+      if (character) bounds.union(visibleObjectBounds(character));
       if (requestedFit.scope === "scene") {
         const sheet = sceneBoundsForSheet(kit);
-        // The workbench grid can be CSS-backed; use its existing physical-kit
-        // extent even when the retained Three board surface is hidden.
         [sheet, { x: sheet.x + sheet.width, y: sheet.y + sheet.height },
           boardToScene(0, 0, kit), boardToScene(kit.boardCells - 1, kit.boardCells - 1, kit)]
           .forEach(point => bounds.expandByPoint(sceneTo3(point)));

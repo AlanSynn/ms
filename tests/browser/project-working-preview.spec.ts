@@ -93,6 +93,7 @@ test('Project and Design share real geometry, all authored paths, camera and pha
   await controls.getByRole('button', { name: 'Fit', exact: true }).click();
   await expect(page.getByTestId('project-working-preview')).not.toHaveAttribute('data-working-camera', fullCamera!);
   await expect.poll(zoom).toBeGreaterThanOrEqual(fullZoom - 1e-9);
+  expect(fullZoom, 'Full scene shows the character and the board, not the endless ground around them').toBeGreaterThan(await zoom() / 2);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect.poll(async () => JSON.stringify((await foundryPose(page)).parts)).not.toBe(JSON.stringify(projectPose.parts));
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
