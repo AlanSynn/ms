@@ -2034,7 +2034,11 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     )}
     {viewControls && <ViewControls
       mode={activeCamera.mode}
-      onMode={mode => setView(PUPPET_VIEWS[mode])}
+      onMode={mode => {
+        // From the place where it is, so that the picture does not jump to the full sheet in between.
+        setView(view => ({ ...PUPPET_VIEWS[mode], viewport: view.viewport }));
+        fit('content');
+      }}
       onFit={() => fit('content')}
       zoomBy={zoomBy}
       layers={layers}

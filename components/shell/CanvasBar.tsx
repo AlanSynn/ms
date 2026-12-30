@@ -71,7 +71,7 @@ export const ViewButtons = ({ mode, onMode, onFit, zoomBy, layers, looks = [], o
   return <>
     <div className="view-switch" role="group" aria-label="2D or 3D">
       {(['2d', '3d'] as const).map(each => <button key={each} type="button" data-testid={`view-${each}`}
-        aria-pressed={mode === each} onClick={() => onMode(each)}>{each.toUpperCase()}</button>)}
+        aria-pressed={mode === each} onClick={() => { if (mode !== each) onMode(each); }}>{each.toUpperCase()}</button>)}
     </div>
     <button type="button" data-testid="view-fit" onClick={onFit}>Fit</button>
     {(layers.length > 0 || turnable) && <details ref={listRef} className="show-list" onKeyDown={event => {
