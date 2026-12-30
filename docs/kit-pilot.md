@@ -29,7 +29,7 @@ A measured strip width lies beside the kit and not in it, because an earlier ver
 
 ## Saving
 
-`set_build_kit` (undoable) puts a copy of the kit in `settings.physicalKit.buildKit`, and the width of its strips beside it where somebody measured them. Another kit or the MotionCraft kit takes that width away, and an earlier version opens the file without it. A kit project stores version 3 wherever it is kept (file, autosave, earlier versions, class saves), so apps from before kits refuse it instead of dropping the kit; a project without a kit stays version 2 and byte-identical. A file whose kit does not parse is refused.
+`set_build_kit` (undoable) puts a copy of the kit in `settings.physicalKit.buildKit`, and the width of its strips beside it where somebody measured them. Another kit or the MotionCraft kit takes that width away, and an earlier version opens the file without it. A kit project stores version 3 wherever it is kept (file, autosave, earlier versions, class saves), so apps from before kits refuse it instead of dropping the kit; a project without a kit stays version 2 and byte-identical. Version 4 is a project with a gear linkage whose two links differ, with a kit or without. A file whose kit does not parse is refused.
 
 The startup bundle holds no kit code (`bun run test:bundle-budget` fails otherwise): startup checks only a kit's envelope (`utils/kitEnvelope.ts`), opening a file reads the kit in full (`utils/projectKitReader.ts`), and the status dock loads the kit check on demand.
 

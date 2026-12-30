@@ -35,7 +35,7 @@ export const encodeVersion = async (source: ProjectState | string, preservePrese
   if (versionBytes(serialized) > VERSION_POLICY.snapshotBytes) throw new Error('Version exceeds the 12 MB state limit. Save current only.');
   const project = readProjectFileCandidate(JSON.parse(serialized));
   const neutral = preservePresentation ? JSON.parse(serialized) : {
-    // A kit project is stored as version 3 (projectSerialization.portableSchemaVersion).
+    // What the project holds decides its version (projectSerialization.portableSchemaVersion).
     ...project, version: portableSchemaVersion(project), revision: 0,
     metadata: { ...project.metadata, updatedAt: project.metadata.createdAt },
     selectedPartId: undefined, selectedPathId: undefined, selectedMechanismId: undefined, selectedSceneObjectId: undefined,

@@ -4,6 +4,7 @@ import {
   autosaveByteLength,
   autosaveFingerprint,
 } from "./autosaveFingerprint";
+import { isStoredProjectVersion } from "./projectSerialization";
 
 export type ProjectSnapshotLoadResult =
   | { status: "loaded"; project: ProjectState; sourceVersion: 1 | 2 }
@@ -351,8 +352,8 @@ export const loadedSnapshot = (
     return {
       status: "loaded",
       project: readProjectFileCandidate(raw),
-      // Kit projects are stored as version 3 and read into the version 2 state.
-      sourceVersion: raw && typeof raw === "object" && "version" in raw && (raw.version === 2 || raw.version === 3) ? 2 : 1,
+      // Every later version is read into the version 2 state.
+      sourceVersion: "version" in raw && isStoredProjectVersion(raw.version) ? 2 : 1,
     };
   } catch {
     return {
