@@ -2164,7 +2164,7 @@ assert.deepEqual(
 });
 assert.deepEqual(
   staticImportModules(fabricationCustomPartsText),
-  ['../types', './buildPlan', './characterFabricationHoles', './characterPieceOutline', './characterPinPlan', './coordinates', './fabricationCharacterPrintLayout', './fabricationOutlineIssues', './numberFormat', './outlineContainment', './partGeometry', './projectSerialization', './simplePdf'].sort(),
+  ['../types', './buildPlan', './buildPlanCharacter', './characterFabricationHoles', './characterPieceOutline', './coordinates', './fabricationCharacterPrintLayout', './fabricationOutlineIssues', './numberFormat', './outlineContainment', './partGeometry', './projectSerialization', './simplePdf'].sort(),
   'fabricationCustomParts owns custom character cut-sheet artifacts with an exact focused import set'
 );
 [

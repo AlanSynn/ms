@@ -134,6 +134,9 @@ for (const lesson of LESSONS) {
                 point.y - onPaper[0].y - outlineMm[index].y + outlineMm[0].y) < 1e-6, `${label}: ${part.name} is the same on the screen`));
             assert(Math.abs(drawn.holeRadius * project.parts[part.id].transform.scale / SCENE_PX_PER_MM * layout.scale - layout.holeRadiusMm) < 1e-9);
         }
+        // Two pins hold the torso still. The screen has their holes when they go into a board, not when a ground beam takes them.
+        assert.equal(torsoOf(plan).holeMm.length, 5 + 2, `${label}: the torso is printed with five joints and two pins`);
+        assert.equal(pinHoles.get('torso')!.length, !kit || kit.board ? 5 + 2 : 5, `${label}: the holes of the torso on the screen`);
         assert.equal(JSON.stringify(project), saved, `${label}: tabs are never saved`);
     }
 }
@@ -218,5 +221,15 @@ for (const [spacing, size] of [[20, 1], [20, 0.6], [25, 1], [25, 0.7]]) {
         }
     }
 }
+
+// The sheet of a kit without a board has a tab at a mark near the edge, and none at a mark that the ground beam replaces.
+const withLego = (id: typeof LESSONS[number]['id'], hipY: number) => createBuildPlanV1(
+    withJointAt(applyProjectAction(createLessonProject(id), { type: 'set_build_kit', kit: LEGO_TECHNIC }), 'hip', { x: 0, y: hipY }));
+const [atMarks, onBeam] = [withLego('spin-gears', -84), withLego('waving-arm', -84)];
+assert.deepEqual([atMarks, onBeam].map(plan => plan.kitBuild!.characterPins.map(pin => Boolean(pin.groundHole))), [[false, false], [true, true]]);
+const marked = torsoOf(atMarks);
+assert(marked.holeMm.every(at => card(at, marked.outlineMm) - LEGO_TECHNIC.joint.widthMm / 2 >= CARD_MM - 1e-6), 'card around every mark');
+assert.notDeepEqual(marked.outlineMm, torsoOf(withLego('spin-gears', -70)).outlineMm, 'the low mark needs a tab');
+assert.deepEqual(torsoOf(onBeam).outlineMm, torsoOf(withLego('waving-arm', -70)).outlineMm, 'no tab without a hole');
 
 console.log('character pieces: a tab wherever a pin hole has too little card, the same on paper and on the screen');

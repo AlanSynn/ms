@@ -266,7 +266,7 @@ export const createBuildPlanV1 = (
         };
     }
     // After the kit build, which looks for room for its ground-beam holes in the pieces themselves.
-    plan.character.parts = characterPartsWithPinTabs(project, plan.character.parts);
+    plan.character.parts = characterPartsWithPinTabs(project, plan);
     return cloneSerializable(plan);
 };
 

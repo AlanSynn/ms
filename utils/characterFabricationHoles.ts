@@ -1,17 +1,15 @@
 import type { ProjectState } from '../types';
-import { characterPinPlan, isBoardPin, pinHoleInPart, type PinHole } from './characterPinPlan';
+import { characterPinPlan, isBoardPin, pinHoleInPart, pinsToBoard, type PinHole } from './characterPinPlan';
 
-export type CharacterFabricationHole = PinHole & {
-  jointId: string;
-  /** Holds the part to MotionCraft's board and joins it to nothing. */
-  boardPin: boolean;
-};
+export type CharacterFabricationHole = PinHole & { jointId: string };
 
 const cache = new WeakMap<ProjectState, ReadonlyMap<string, readonly CharacterFabricationHole[]>>();
 
 /**
  * Assembly's canonical fixed/free pins define real cut holes. Skeleton landmarks
  * may guide silhouette editing, but are never additional drilling instructions.
+ * A kit without a board holds a still part with its ground beam. Only the kit build knows in which holes, so they are on
+ * the sheet (buildPlanCharacter.printedPinHoles) and not here.
  */
 export const characterFabricationHoles = (
   project: ProjectState,
@@ -21,14 +19,13 @@ export const characterFabricationHoles = (
   const { fixedPins, freePivots } = characterPinPlan(project);
   const { physicalKit } = project.settings;
   const result = new Map<string, CharacterFabricationHole[]>();
-  for (const pin of [...fixedPins, ...freePivots]) {
-    const boardPin = fixedPins.includes(pin) && isBoardPin(pin);
+  for (const pin of [...fixedPins.filter(pin => !isBoardPin(pin) || pinsToBoard(physicalKit)), ...freePivots]) {
     for (const partId of pin.partIds) {
       const part = project.parts[partId];
       if (!part || part.visible === false) continue;
       const holes = result.get(partId) ?? [];
       if (!holes.some(hole => hole.jointId === pin.jointId)) {
-        holes.push({ jointId: pin.jointId, ...pinHoleInPart(part, pin.scene, physicalKit), boardPin });
+        holes.push({ jointId: pin.jointId, ...pinHoleInPart(part, pin.scene, physicalKit) });
       }
       result.set(partId, holes);
     }

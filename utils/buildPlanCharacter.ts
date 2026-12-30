@@ -1,16 +1,16 @@
 import type { BodyPartLayer, Point, ProjectState } from '../types';
-import { bodyPartPivotScene, sceneToBoardRaw } from './coordinates';
+import { bodyPartPivotScene, SCENE_PX_PER_MM, sceneToBoardRaw } from './coordinates';
 import { fabricablePartOutlinePoints, partLandmarkLocalPoints } from './partGeometry';
 import { buildTargetArtworkReference } from './buildPlanArtwork';
-import { characterFabricationHoles } from './characterFabricationHoles';
 import { characterPieceOutline } from './characterPieceOutline';
-import { characterPinPlan, type CharacterPin } from './characterPinPlan';
+import { characterPinPlan, isBoardPin, pinHoleInPart, type CharacterPin } from './characterPinPlan';
 import type {
     BuildPlanCharacterV1,
     BuildPlanCharacterPinV1,
     BuildPlanPartV1,
     BuildPlanSectionV1,
-    BuildPlanStepV1
+    BuildPlanStepV1,
+    BuildPlanV1
 } from './buildPlanTypes';
 
 const characterPartRef = (partId: string) => `character:part:${encodeURIComponent(partId)}`;
@@ -30,15 +30,24 @@ const transformPartLocalPoint = (part: BodyPartLayer, point: Point): Point => {
     };
 };
 
+type PinnedCharacter = Pick<BuildPlanV1, 'character' | 'kitBuild'>;
+
+/** Where a printed piece has holes, in the scene: at its joints, and where it is held still: over the holes of a kit's ground beam, or at its pins to the board. */
+export const printedPinHoles = ({ character, kitBuild }: PinnedCharacter, partId: string): Point[] => {
+    const onBeam = (kitBuild?.characterPins ?? []).filter(pin => pin.partId === partId && pin.groundHole !== undefined)
+        .map(({ xMm, yMm }) => ({ x: (xMm / kitBuild!.scale) * SCENE_PX_PER_MM, y: (yMm / kitBuild!.scale) * SCENE_PX_PER_MM }));
+    const pins = [...character.fixedPins.filter(pin => !onBeam.length || !isBoardPin(pin)), ...character.freePivots];
+    return [...pins.filter(pin => pin.partIds.includes(partId)).map(pin => pin.scene), ...onBeam];
+};
+
 /** The pieces as they are printed and cut: with a round tab where a pin hole has too little card around it. */
-export const characterPartsWithPinTabs = (project: ProjectState, parts: BuildPlanCharacterV1['parts']): BuildPlanCharacterV1['parts'] => {
-    const holes = characterFabricationHoles(project);
-    return parts.map(item => {
+export const characterPartsWithPinTabs = (project: ProjectState, plan: PinnedCharacter): BuildPlanCharacterV1['parts'] =>
+    plan.character.parts.map(item => {
         const part = project.parts[item.sourcePartId];
-        const outline = characterPieceOutline(part, project.skeleton, holes.get(part.id));
+        const holes = printedPinHoles(plan, part.id).map(scene => pinHoleInPart(part, scene, project.settings.physicalKit));
+        const outline = characterPieceOutline(part, project.skeleton, holes);
         return { ...item, outline: outline.map(point => transformPartLocalPoint(part, point)) };
     });
-};
 
 export type CharacterBuildSectionV1 = {
     character: BuildPlanCharacterV1;

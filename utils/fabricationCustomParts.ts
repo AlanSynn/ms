@@ -13,7 +13,7 @@ import { pointInsideOutline } from './outlineContainment';
 import { projectContentFingerprint } from './projectSerialization';
 import { characterFabricationHoles } from './characterFabricationHoles';
 import { characterPieceOutline } from './characterPieceOutline';
-import { isBoardPin } from './characterPinPlan';
+import { printedPinHoles } from './buildPlanCharacter';
 import { characterFabricationOutlineIssues } from './fabricationOutlineIssues';
 import { circlePath, hexRgb, LETTER_PDF_PAGE, makePdfDocument, num, PDF_POINTS_PER_MM, pdfText } from './simplePdf';
 
@@ -235,19 +235,8 @@ export const buildPlanCharacterPrintLayout = (plan: BuildPlanV1) => {
     const footerBand = 10;
     const partPaddingMm = 4;
     const kit = plan.profile;
-    // A kit build is the whole design at the kit's scale, so its character pieces are too, with holes for its pins;
-    // a part pinned to the ground beam has its holes there (kitBuild.characterPins) and none for MotionCraft's board.
+    // A kit build is the whole design at the kit's scale, so its character pieces are too, with holes for its pins.
     const kitBuild = plan.kitBuild && plan.kitBuild.scale > 0 && plan.kitBuild.pinHoleMm > 0 ? plan.kitBuild : undefined;
-    const holesOf = (partId: string): Point[] => {
-        const beamHoles = (kitBuild?.characterPins ?? [])
-            .filter(pin => pin.partId === partId && pin.groundHole !== undefined)
-            .map(pin => ({ x: (pin.xMm / kitBuild!.scale) * SCENE_PX_PER_MM, y: (pin.yMm / kitBuild!.scale) * SCENE_PX_PER_MM }));
-        const fixedPins = plan.character.fixedPins.filter(pin => !(beamHoles.length && isBoardPin(pin)));
-        return [
-            ...[...fixedPins, ...plan.character.freePivots].filter(pin => pin.partIds.includes(partId)).map(pin => pin.scene),
-            ...beamHoles
-        ];
-    };
     const rawParts = [...plan.character.parts, ...(plan.objects?.parts ?? [])].flatMap(part => {
         if (part.outline.length < 3) return [];
         const toRawMm = (point: Point) => ({
@@ -258,7 +247,7 @@ export const buildPlanCharacterPrintLayout = (plan: BuildPlanV1) => {
         return [{
             part,
             outlineRawMm,
-            holeRawMm: ('sourcePartId' in part ? holesOf(part.sourcePartId) : []).map(toRawMm),
+            holeRawMm: ('sourcePartId' in part ? printedPinHoles(plan, part.sourcePartId) : []).map(toRawMm),
             bounds: buildPlanPrintBounds(outlineRawMm)
         }];
     });

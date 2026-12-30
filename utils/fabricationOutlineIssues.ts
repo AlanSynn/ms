@@ -17,15 +17,12 @@ const holesTooClose = (holes: readonly CharacterFabricationHole[]) => holes.some
  */
 export const characterFabricationOutlineIssues = (project: ProjectState) => {
     const holes = characterFabricationHoles(project);
-    const { buildKit } = project.settings.physicalKit;
-    // With a kit that has no board, a pin to MotionCraft's board is at most a mark on the piece.
-    const holdsPin = (hole: CharacterFabricationHole) => !hole.boardPin || !buildKit || Boolean(buildKit.board);
     return project.partOrder.flatMap(partId => {
         const part = project.parts[partId];
         if (!part?.visible) return [];
         const result = part.contourSource === 'user' ? validatePhysicalOutline(part.contourPoints) : undefined;
         if (result && !result.ok) return [{ partId, message: `${part.name}: ${result.blocker}`, recoveryAction: 'Change shape' }];
-        return holesTooClose((holes.get(partId) ?? []).filter(holdsPin))
+        return holesTooClose(holes.get(partId) ?? [])
             ? [{ partId, message: `${part.name}: Move its joints farther apart.`, recoveryAction: 'Move joints' }]
             : [];
     });
