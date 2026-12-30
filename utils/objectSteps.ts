@@ -20,8 +20,8 @@ const besideOnGear = (from: Point, to: Point) => {
 };
 
 /**
- * The sentence for an object on two pins of one part, and which of the pins it brings. It says which hole of the object goes
- * where: the other way round, it would be upside down.
+ * The sentence for an object on two pins of one part, and which of the pins it brings. Its two holes look the same, and the other
+ * way round it would be upside down, so the sentence points at the picture.
  */
 export const objectOnTwoPins = (parts: readonly MechanismPart[], joint: PartJoint, name: string, { verb, pin, holder, scale }: Words) => {
     const pinAt = (at: PartJoint) => parts.find(({ id }) => id === `pin-${at}`)!;
@@ -29,15 +29,15 @@ export const objectOnTwoPins = (parts: readonly MechanismPart[], joint: PartJoin
     const { joint: second, from, to } = first.second!;
     const part = parts.find(({ id }) => id === first.holds!.at(-1))!;
     // A pin that holds this one part and nothing else comes with the object.
-    const [firstIsNew, secondIsNew] = [first, pinAt(second)].map(({ holds }) => holds!.length === 1);
-    const hole = ({ x }: Point) => `hole ${part.holesMm.findIndex(at => Math.abs(at.x - x) < FABRICATION_HOLE_DIAMETER_MM) + 1}`;
-    const fromCenter = (at: Point) => `${Math.round(Math.hypot(at.x, at.y) * scale)} mm from its center`;
-    const [here, there] = part.kind !== 'gear' ? [`${hole(from)} of the ${holder(part)}`, hole(to)]
-        : [`the ${holder(part)}, ${fromCenter(from)},`, besideOnGear(from, to) + (fromCenter(to) === fromCenter(from) ? '' : `, ${fromCenter(to)}`)];
-    return {
-        part, second,
-        instruction: `${firstIsNew ? `${verb} the middle hole of ${name} to ${here}` : `Put the middle hole of ${name} on the ${pin} in ${here}`} and ${
-            secondIsNew ? `${firstIsNew ? '' : `${verb.toLowerCase()} `}its other hole to ${there}` : `${firstIsNew ? 'put ' : ''}its other hole on the ${pin} in ${there}`}`,
-        newPins: [...(firstIsNew ? [joint] : []), ...(secondIsNew ? [second] : [])]
-    };
+    const newPins = [joint, second].filter(at => pinAt(at).holds!.length === 1);
+    const holeNumber = ({ x }: Point) => part.holesMm.findIndex(at => Math.abs(at.x - x) < FABRICATION_HOLE_DIAMETER_MM) + 1;
+    const both = `holes ${[from, to].map(holeNumber).sort((a, b) => a - b).join(' and ')} of the ${holder(part)}`;
+    const [thereAlready, free] = newPins[0] === joint ? [to, from] : [from, to];
+    // Nobody counts the holes of a strip that turns with a gear.
+    const sentence = part.on[0].startsWith('G') && part.kind === 'strip' ? `${verb} ${name} to it, ${[from, to].map(at => holeNumber(at) - 1).sort((a, b) => a - b).join(' and ')} holes from the axle`
+        : part.kind === 'gear' ? `${verb} ${name} to the ${holder(part)}, ${Math.round(Math.hypot(from.x, from.y) * scale)} mm from its center, and to ${besideOnGear(from, to)}`
+            : newPins.length === 2 ? `${verb} ${name} to ${both}`
+                : newPins.length ? `Put ${name} on the ${pin} in hole ${holeNumber(thereAlready)} of the ${holder(part)} and ${verb.toLowerCase()} it to hole ${holeNumber(free)}`
+                    : `Put ${name} on the ${pin}s in ${both}`;
+    return { second, newPins, instruction: `${sentence}, as in the picture` };
 };
