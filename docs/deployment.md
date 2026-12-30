@@ -17,6 +17,7 @@ separately, so work moves from one site to another as a file.
 1. Give `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock` the same new version.
 2. Tell students what changed for them ([What's new](student-support.md#whats-new)).
 3. Run `bun run test:all`. A pull request runs only a part of it, and the tag workflow stops at the first failure.
+   Then run `bun audit`: GitHub does not read Bun's lockfile, so it may not warn of a hole in a package of the app.
 4. Merge the pull request into `main`.
 5. Tag the merged commit `v<version>` and push the tag. That deploys alansynn.com/ms/. The workflow refuses a tag that
    does not match `package.json`. When it fails, the tag stays where it is and the repair gets the next version.

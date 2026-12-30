@@ -246,7 +246,7 @@ const renderTeaching = (content: LandingContent, classSpace: boolean) => `<secti
 <div>
 <h3>Run a class</h3>
 <ol class="flow">
-<li>Share this page or an example link. Students need only a browser.</li>
+<li>Share this page or an example link. Students need only a browser. After the first visit, an example link also opens without a connection in the same browser.</li>
 <li>Students open an example, or choose Guide or Starter rig in Getting Started.</li>
 <li>Before class ends, students choose Save Project. It saves a&nbsp;.motioncraft file.</li>
 <li>Next class, students choose Open Project and pick that file.</li>
