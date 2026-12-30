@@ -143,20 +143,29 @@ const joinCharacterSteps = (jointPins: readonly string[], leftApart: readonly st
     groundHoles: []
 }] : [];
 
-/** One step per fixed part, named for it, with the kit pin for each of its holes. */
-const characterSteps = (pins: readonly KitCharacterPinV1[], fixPin: string | undefined): StepDraft[] => {
-    const byPart = new Map<string, KitCharacterPinV1[]>();
-    pins.forEach(pin => byPart.set(pin.partName, [...(byPart.get(pin.partName) ?? []), pin]));
-    return [...byPart.entries()].map(([part, partPins]) => {
-        const beamHoles = partPins.map(pin => pin.groundHole).filter((hole): hole is number => hole !== undefined).sort((a, b) => a - b);
-        const boardHoles = partPins.map(pin => pin.boardHole).filter((hole): hole is string => Boolean(hole));
-        const instruction = beamHoles.length === partPins.length
-            ? `Pin ${part} to ${holesPhrase('ground-beam', beamHoles)}.`
-            : boardHoles.length === partPins.length
-                ? `Pin ${part} to ${holesPhrase('board', boardHoles)}.`
-                : `Fix ${part} in place at its marks on the layout sheet.`;
-        const pinned = partPins.filter(pin => pin.groundHole !== undefined || pin.boardHole !== undefined);
-        return { label: `Fix ${part}`, instruction, partNames: [part, ...(fixPin ? pinned.map(() => fixPin) : [])], groundHoles: beamHoles };
+/** A kit's word for a small part, without its number, and how many of them: "3 bushes" of "Bush (3713)". */
+const countedKeepers = (name: string, count: number) => {
+    const word = name.replace(/ \(.*\)$/, '').toLowerCase();
+    return `${count} ${word}${count === 1 ? '' : /(?:s|x|ch|sh)$/.test(word) ? 'es' : 's'}`;
+};
+
+/** One step per still part, named for it, with what holds it in front of the mechanism in each of its holes (`standParts`). */
+const characterSteps = (pins: readonly KitCharacterPinV1[], held: readonly MechanismPart[], canStand: boolean): StepDraft[] => {
+    const pinned = pins.filter(pin => pin.groundHole !== undefined || pin.boardHole !== undefined);
+    return [...new Set(pins.map(({ partName }) => partName))].map((part): StepDraft => {
+        const own = pinned.filter(({ partName }) => partName === part);
+        if (!own.length) return {
+            label: `Fix ${part}`, partNames: [part], groundHoles: [],
+            instruction: `Hold ${part} in front of the mechanism at its marks on the layout sheet.${canStand ? '' : ' The kit has no part for this.'}`
+        };
+        const beamHoles = own.flatMap(({ groundHole }) => groundHole ?? []).sort((a, b) => a - b);
+        const holes = beamHoles.length ? holesPhrase('ground-beam', beamHoles) : holesPhrase('board', own.map(({ boardHole }) => boardHole!));
+        const parts = held.filter(({ on }) => own.some(pin => on[0] === `T${pinned.indexOf(pin) + 1}`));
+        const spacers = parts.filter(({ kind }) => kind === 'spacer');
+        const instruction = !spacers.length ? `Pin ${part} to ${holes}, in front of the mechanism.`
+            : `Put ${part} on ${own.length > 1 ? 'axles' : 'an axle'} through ${holes}, with ${countedKeepers(spacers[0].name, spacers.length / own.length)} behind it${own.length > 1 ? ' on each' : ''}. ${
+                `Keep it in place behind the ${beamHoles.length ? 'beam' : 'board'} and in front of ${part}.`}`;
+        return { label: `Fix ${part}`, instruction, partNames: [part, ...parts.flatMap(({ name, extras = [] }) => [name, ...extras])], groundHoles: beamHoles };
     });
 };
 
@@ -173,9 +182,9 @@ const mechanismSteps = (build: KitBuildV1, type: KitMechanismType, targets: read
 
 /**
  * What the steps need besides the build: the mechanism's parts, whether a path is drawn, the kit pin
- * for each joint between character parts and for each fixed character pin (as the parts list counts
- * them), and the ground beam's stand from the kit (its parts can share a name with a strip, which the
- * parts list then counts on one line).
+ * for each joint between character parts and what holds its still parts (as the parts list counts them),
+ * and the ground beam's stand from the kit (its parts can share a name with a strip, which the parts list
+ * then counts on one line).
  */
 export type KitStepOptions = {
     parts: readonly MechanismPart[];
@@ -183,7 +192,9 @@ export type KitStepOptions = {
     characterJointPins?: readonly string[];
     /** One line for each joint that stays open until the mechanism is built. */
     leftApart?: readonly string[];
-    characterFixPin?: string;
+    /** The parts that hold the character's still parts, T1 in the first hole that has a pin, and whether the kit has such parts. */
+    held?: readonly MechanismPart[];
+    canStand?: boolean;
     stand?: ReadonlyArray<{ name: string; quantity: number }>;
 };
 
@@ -191,7 +202,7 @@ export const kitBuildSteps = (
     build: KitBuildV1,
     type: KitMechanismType,
     targets: readonly KitStepTarget[],
-    { parts, hasPath, characterJointPins = [], leftApart = [], characterFixPin, stand = [] }: KitStepOptions
+    { parts, hasPath, characterJointPins = [], leftApart = [], held = [], canStand = true, stand = [] }: KitStepOptions
 ): KitStepV1[] => {
     const ground = build.ground;
     const mechanism = mechanismSteps(build, type, targets, parts);
@@ -214,7 +225,7 @@ export const kitBuildSteps = (
         // The character is joined first, up to the joints that are on the mechanism, so the steps after it attach and fix it.
         ...joinCharacterSteps(characterJointPins, leftApart),
         ...mechanism.steps,
-        ...characterSteps(build.characterPins, characterFixPin),
+        ...characterSteps(build.characterPins, held, canStand),
         {
             label: 'Test motion',
             instruction: `Turn ${mechanism.drive} slowly.${hasPath && targets[0] ? ` ${targets[0].name} should follow the path line on the layout sheet.` : ''}`,

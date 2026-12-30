@@ -440,14 +440,14 @@ export const mechanismParts = (mechanism: MechanismConfig, physicalKit: Physical
 };
 
 /**
- * What holds a still piece of the character in front of these mechanisms: in each hole a pin, and on it as many spacers as the
- * longest pin of a mechanism is high. Without them the piece would lie in the layers where the links turn. Empty when no pin of
- * the kit is that long.
+ * What holds a still piece of the character in front of these parts of mechanisms: in each hole a pin, and on it as many spacers
+ * as the longest pin of a mechanism is high. Without them the piece would lie in the layers where the links turn. Empty when no
+ * pin of the kit is that long.
  */
-export const standParts = (mechanisms: readonly MechanismConfig[], physicalKit: PhysicalKitSettings, holes: number): MechanismPart[] => {
+export const standParts = (behind: readonly MechanismPart[], physicalKit: PhysicalKitSettings, holes: number): MechanismPart[] => {
     const { buildKit } = physicalKit;
     const { thicknessMm, gapMm, widthMm, holeMm, headMm, spacers } = sizesOf(physicalKit);
-    const heightMm = Math.max(0, ...mechanisms.flatMap(mechanism => mechanismParts(mechanism, physicalKit).map(part => part.zMm + part.thicknessMm)));
+    const heightMm = Math.max(0, ...behind.map(part => part.zMm + part.thicknessMm));
     const layers = Math.round(heightMm / (thicknessMm + gapMm));
     // On a kit's axle its keepers are the spacers, about as wide as a beam. One more goes behind the ground and one in front of the piece.
     const keeper = layers ? buildKit?.names?.axleKeeper : undefined;
@@ -457,17 +457,17 @@ export const standParts = (mechanisms: readonly MechanismConfig[], physicalKit: 
     const ring = disc((keeper ? widthMm : FABRICATION_SPACER_SPEC.outerDiameterMm) / 2);
     const head = disc(headMm / 2);
     return Array.from({ length: holes }, (_, hole) => `T${hole + 1}` as const).flatMap((joint): MechanismPart[] => [
-        ...Array.from({ length: count }, (_, index): MechanismPart => ({
-            id: `spacer-${joint}-${index + 1}`, kind: 'spacer', label: 'Spacer', name: keeper ?? CARD_SPACER, on: [joint],
-            ...ring, holesMm: [{ x: 0, y: 0 }], holeMm, zMm: index * spacerMm, thicknessMm: spacerMm,
-            shape: `${ring.shape} ${shapeKey('', holeMm, spacerMm)}`
-        })),
         {
             id: `pin-${joint}`, kind: 'pin', label: keeper ? 'Axle' : 'Pin', on: [joint], layers: layers + 2,
             name: !buildKit ? PAPER_FASTENER : keeper ? kitAxleName(buildKit, layers + 3) : kitPinName(buildKit, layers + 2),
             ...(keeper ? { extras: [keeper, keeper], behind: 1 } : {}),
             ...head, holeMm, zMm: 0, thicknessMm: heightMm + thicknessMm, shape: `${head.shape} ${shapeKey('', holeMm)}`
-        }
+        },
+        ...Array.from({ length: count }, (_, index): MechanismPart => ({
+            id: `spacer-${joint}-${index + 1}`, kind: 'spacer', label: 'Spacer', name: keeper ?? CARD_SPACER, on: [joint],
+            ...ring, holesMm: [{ x: 0, y: 0 }], holeMm, zMm: index * spacerMm, thicknessMm: spacerMm,
+            shape: `${ring.shape} ${shapeKey('', holeMm, spacerMm)}`
+        }))
     ]);
 };
 

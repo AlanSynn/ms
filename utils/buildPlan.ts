@@ -2,13 +2,13 @@ import type { FabricationRecipe, MechanismConfig, ProjectState } from '../types'
 import { createFabricationRecipe, mechanismTypeLabel } from './fabricationRecipes';
 import { buildCharacterBuildSectionV1, characterPartsWithPinTabs } from './buildPlanCharacter';
 import { mechanismsInUse } from './characterOnMechanism';
-import { characterPinPlan } from './characterPinPlan';
+import { characterPinPlan, clearHoles } from './characterPinPlan';
 import { buildMechanismBuildStepsV1, buildPlanLaneForExportMode } from './buildPlanSteps';
 import { buildMechanismGeometryV1, buildPlanMotionPathsV1 } from './buildPlanGeometry';
 import { buildPlanArtworkSourceDigest } from './buildPlanArtwork';
 import { buildObjectBuildSectionV1 } from './buildPlanObjects';
 import { kitBuildForPlan } from './kitBuild';
-import { PAPER_FASTENER, partLines, standParts } from './mechanismParts';
+import { mechanismParts, PAPER_FASTENER, partLines, standParts } from './mechanismParts';
 import {
     BUILD_PLAN_SCHEMA_V1,
     type BuildPlanLaneV1,
@@ -259,7 +259,7 @@ export const createBuildPlanV1 = (
     // Character cut sheets carry it too: their pieces print at the kit's scale with holes for its pins, the
     // ground-beam pins taken from the complete plan, so Character outlines match the Build PDF.
     if (buildKit) {
-        const kitBuild = kitBuildForPlan(plan, buildKit);
+        const kitBuild = kitBuildForPlan(plan, buildKit, clearHoles(project));
         plan.kitBuild = scope === 'complete' ? kitBuild : {
             ...kitBuild,
             characterPins: createBuildPlanV1(project, { ...options, scope: 'complete' }).kitBuild?.characterPins ?? []
@@ -289,7 +289,8 @@ export const buildPlanPartLines = ({ kitBuild, mechanisms, character, profile }:
     const lines = new Map<string, number>();
     const add = ({ name, quantity }: { name: string; quantity: number }) => lines.set(name, (lines.get(name) ?? 0) + quantity);
     mechanisms.forEach(({ recipe }) => recipe.requiredParts.forEach(add));
-    partLines(standParts(mechanisms.flatMap(({ mechanism }) => mechanism ?? []), profile, character.fixedPins.length)).forEach(add);
+    const parts = mechanisms.flatMap(({ mechanism }) => mechanism ? mechanismParts(mechanism, profile) : []);
+    partLines(standParts(parts, profile, character.fixedPins.length)).forEach(add);
     // A joint on the pin of a mechanism has its fastener there.
     const joints = character.freePivots.filter(({ mechanismId }) => !mechanismId).length;
     if (joints) add({ name: PAPER_FASTENER, quantity: joints });

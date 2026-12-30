@@ -1,6 +1,6 @@
 import type { BodyPartLayer, PhysicalKitSettings, Point, ProjectState } from '../types';
 import { ownerLocalToScene } from './artwork';
-import { drivenLimbs, mechanismsInUse, pieceLevels, type DrivenLimb } from './characterOnMechanism';
+import { drivenLimbs, partsInUse, pieceLevels, type DrivenLimb } from './characterOnMechanism';
 import { boardHoles, SCENE_PX_PER_MM, sceneToBoardRaw } from './coordinates';
 import { KIT_PIN_MATERIAL_MM } from './fabricationContract';
 import { kitUsesBoard } from './kitStrips';
@@ -25,7 +25,7 @@ export const isOpenJoint = ({ mechanismId, partIds }: Pick<CharacterPin, 'mechan
 export const pinsToBoard = (project: ProjectState) => {
     const { physicalKit } = project.settings;
     const { buildKit } = physicalKit;
-    return !buildKit || (kitUsesBoard(buildKit) && standParts(mechanismsInUse(project), physicalKit, 1).length > 0);
+    return !buildKit || (kitUsesBoard(buildKit) && standParts(partsInUse(project), physicalKit, 1).length > 0);
 };
 
 /**
@@ -73,7 +73,7 @@ const farthestApart = (holes: readonly Point[], middleX: number): Point[] => {
  * that turns around its pin needs it next to the joint, and so does one that is too small for all this: it gets a tab there.
  */
 const boardHolesFor = ({ part, joints, turns, others, isClear }: {
-    part: BodyPartLayer | undefined;
+    part: BodyPartLayer;
     joints: readonly Point[];
     turns: boolean;
     others: readonly Point[];
@@ -81,16 +81,15 @@ const boardHolesFor = ({ part, joints, turns, others, isClear }: {
 }, { skeleton, settings: { physicalKit: kit } }: ProjectState): Point[] => {
     const { radius, cardRadius } = pinHoleMm(kit);
     const holes = boardHoles(kit).filter(hole => others.every(other => distance(hole, other) >= (radius + cardRadius) * SCENE_PX_PER_MM));
-    const outline = part ? fabricablePartOutlinePoints(part, partLandmarkLocalPoints(part, skeleton)) : [];
+    const outline = fabricablePartOutlinePoints(part, partLandmarkLocalPoints(part, skeleton));
     const withCard = new Set(holes.filter(hole => {
-        if (!part) return false;
         const { center, cardRadius: card } = pinHoleInPart(part, hole, kit);
         return hasCardAround(outline, center, card);
     }));
     const isLarge = withCard.size >= joints.length;
     const free = holes.filter(hole => (!isLarge || withCard.has(hole)) && isClear(hole));
     if (isLarge && joints.length === 2) {
-        const xs = outline.map(point => ownerLocalToScene(point, part!.transform).x);
+        const xs = outline.map(point => ownerLocalToScene(point, part.transform).x);
         const [a, b] = farthestApart(free, (Math.min(...xs) + Math.max(...xs)) / 2);
         if (!a) return [];
         return distance(a, joints[0]) + distance(b, joints[1]) <= distance(b, joints[0]) + distance(a, joints[1]) ? [a, b] : [b, a];
@@ -105,28 +104,34 @@ const boardHolesFor = ({ part, joints, turns, others, isClear }: {
     return found.length === joints.length ? found : [];
 };
 
+/** Whether nothing passes a hole where a piece is pinned: no link, no gear, and behind a piece that stays still no moving one. */
+export const clearHoles = (project: ProjectState, limbs: readonly DrivenLimb[] = drivenLimbs(project)): (partId: string, hole: Point) => boolean => {
+    const { physicalKit } = project.settings;
+    const parts = partsInUse(project);
+    if (!parts.length) return () => true;
+    const reachMm = Math.max(0, ...standParts(parts, physicalKit, 1).flatMap(({ outlineMm }) => outlineMm.map(({ x }) => x)));
+    const passing = passingParts(project, reachMm, pinHoleMm(physicalKit).cardRadius);
+    const moving = new Set(limbs.flatMap(({ partIds }) => partIds));
+    return (partId, hole) => !passing.links(hole) && (moving.has(partId) || !passing.pieces(hole));
+};
+
 /** The pins that hold a part, each in its hole of the board, and the parts for which the mechanisms leave no such hole. */
 const pinnedToBoard = (pins: readonly CharacterPin[], joints: readonly CharacterPin[], limbs: readonly DrivenLimb[], project: ProjectState) => {
-    const { physicalKit } = project.settings;
-    const mechanisms = mechanismsInUse(project);
-    const stand = standParts(mechanisms, physicalKit, 1);
-    const reachMm = Math.max(...stand.flatMap(({ outlineMm }) => outlineMm.map(({ x }) => x)));
-    const passing = mechanisms.length ? passingParts(project, reachMm, pinHoleMm(physicalKit).cardRadius) : undefined;
+    const isClear = clearHoles(project, limbs);
     const moving = new Set(limbs.flatMap(({ partIds }) => partIds));
     const others = joints.map(({ scene }) => scene);
     const inBoard = new Map<CharacterPin, CharacterPin>();
     const jammed: BodyPartLayer[] = [];
     for (const partId of new Set(pins.map(({ partIds }) => partIds[0]))) {
-        const part: BodyPartLayer | undefined = project.parts[partId];
+        const part = project.parts[partId];
         const own = pins.filter(({ partIds }) => partIds[0] === partId);
         const turns = moving.has(partId);
-        const holesWhere = (isClear: (hole: Point) => boolean) =>
-            boardHolesFor({ part, joints: own.map(({ scene }) => scene), turns, others, isClear }, project);
-        // The pieces that move lie behind the ones that stay still.
-        const clear = holesWhere(hole => !passing?.links(hole) && (turns || !passing?.pieces(hole)));
+        const holesWhere = (isFree: (hole: Point) => boolean) =>
+            boardHolesFor({ part, joints: own.map(({ scene }) => scene), turns, others, isClear: isFree }, project);
+        const clear = holesWhere(hole => isClear(partId, hole));
         // A pin that would be in the way is still drawn. Off the board one stays at its joint.
         const found = clear.length ? clear : holesWhere(() => true);
-        if (part && !clear.length && found.length) jammed.push(part);
+        if (!clear.length && found.length) jammed.push(part);
         found.forEach((scene, index) => inBoard.set(own[index], { ...own[index], scene }));
         others.push(...found);
     }

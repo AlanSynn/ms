@@ -1,12 +1,16 @@
 import type { MechanismConfig, ProjectState } from '../types';
 import { bindingMotionChain, resolvedMechanismOutputBindings } from './mechanismBindings';
-import { jointOfOutput, mechanismParts, type PartJoint } from './mechanismParts';
+import { jointOfOutput, mechanismParts, type MechanismPart, type PartJoint } from './mechanismParts';
 import { motionJointChain, motionMovingJointIds } from './motionChains';
 import { partLandmarkJointIds } from './partGeometry';
 
 /** The mechanisms that get built: those that are on. */
 export const mechanismsInUse = ({ mechanisms }: Pick<ProjectState, 'mechanisms'>): MechanismConfig[] =>
     mechanisms.filter(({ visible, enabled }) => visible && enabled !== false);
+
+/** What those are made of. */
+export const partsInUse = (project: Pick<ProjectState, 'mechanisms' | 'settings'>): MechanismPart[] =>
+    mechanismsInUse(project).flatMap(mechanism => mechanismParts(mechanism, project.settings.physicalKit));
 
 /** A limb of the character that a mechanism moves. */
 export type DrivenLimb = {

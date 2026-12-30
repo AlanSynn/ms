@@ -74,7 +74,7 @@ close(layout.beam.lengthMm, 14 * 8 + 8, 'the strip reaches half a hole spacing p
 close(layout.beam.widthMm, 7.2, 'nobody measured the strips, so they are nine tenths of a hole spacing wide');
 const measuredLego = applyProjectAction(createLessonProject('waving-arm'), { type: 'set_build_kit', kit: LEGO_TECHNIC, stripWidthMm: 7.4 });
 close(kitLayoutForPlan(createBuildPlanV1(measuredLego))!.beam!.widthMm, 7.4, 'measured strips are drawn as wide as they are');
-assert.deepEqual(layout.characterPins.map(pin => [pin.partName, pin.groundHole]), [['Torso', 5], ['Torso', 8]]);
+assert.deepEqual(layout.characterPins.map(pin => [pin.partName, pin.groundHole]), [['Torso', 6], ['Torso', 7]]);
 assert(lego.motions.some(item => item.id === layout.paths[0]?.id), 'the path drawn is the plan motion of the built mechanism');
 const { frame } = layout;
 const inFrame = (point: Point, reach = 0) => point.x - reach >= frame.xMm && point.x + reach <= frame.xMm + frame.widthMm
@@ -336,12 +336,15 @@ assert.match(pdf, /\/Type \/Pages \/Kids \[[^\]]+\] \/Count 2 /, 'one summary pa
 for (const text of [
     'LEGO\\(R\\) Technic parts',
     '1 x Liftarm 1x3 \\(32523\\)',
-    '17 x Pin without Friction Ridges \\(3673\\)',
+    '15 x Pin without Friction Ridges \\(3673\\)',
+    '2 x Axle 6L \\(3706\\)',
+    '10 x Bush \\(3713\\)',
     '(14 cut pieces at 40%) Tj',
     '(Layout sheet: 1 page) Tj',
     "(3. Join the character: Pin the character's parts together at 12 joints. Each should turn) Tj",
     '(freely. Leave Right hand and Right lower arm apart.) Tj',
-    '9. Fix Torso: Pin Torso to ground-beam holes 5 and 8.',
+    '(9. Fix Torso: Put Torso on axles through ground-beam holes 6 and 7, with 3 bushes behind) Tj',
+    '(it on each. Keep it in place behind the beam and in front of Torso.) Tj',
     'Waving arm / LEGO\\(R\\) Technic / layout sheet',
     '(Yellow marks take pins.) Tj'
 ]) assert(pdf.includes(text), `the kit sheet says ${text}`);

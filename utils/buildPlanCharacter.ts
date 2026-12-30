@@ -3,7 +3,7 @@ import { bodyPartPivotScene, SCENE_PX_PER_MM, sceneToBoardRaw } from './coordina
 import { fabricablePartOutlinePoints, partLandmarkLocalPoints } from './partGeometry';
 import { buildTargetArtworkReference } from './buildPlanArtwork';
 import { characterPieceOutline } from './characterPieceOutline';
-import { mechanismsInUse } from './characterOnMechanism';
+import { mechanismsInUse, partsInUse } from './characterOnMechanism';
 import { characterPinPlan, isBoardPin, isOpenJoint, pinHoleInPart, type CharacterPin } from './characterPinPlan';
 import { leaveApart, listWords } from './kitBuildSteps';
 import { standParts } from './mechanismParts';
@@ -77,7 +77,7 @@ const partsOnPins = (parts: readonly BuildPlanPartV1[], pins: readonly BuildPlan
 /** Each still piece with its holes, and with as many spacers as hold it in front of the mechanisms (`standParts`). */
 const standStep = (project: ProjectState, pins: readonly BuildPlanCharacterPinV1[], parts: readonly BuildPlanPartV1[]): StandStepV1 => {
     const mechanisms = mechanismsInUse(project);
-    const hardware = standParts(mechanisms, project.settings.physicalKit, pins.length);
+    const hardware = standParts(partsInUse(project), project.settings.physicalKit, pins.length);
     const spacers = hardware.filter(({ kind }) => kind === 'spacer');
     const fasteners = hardware.filter(({ kind }) => kind === 'pin');
     const place = !mechanisms.length ? 'to the board' : `in front of the mechanism${mechanisms.length > 1 ? 's' : ''}`;
