@@ -52,7 +52,7 @@ import { createPuppetBones, type PuppetBones } from '../runtime/render/puppetBon
 import { createPuppetPartMarks, type PuppetPartMarks } from '../runtime/render/puppetPartMarks';
 import { puppetProgramsReady, requestPuppetPrograms } from '../runtime/render/puppetPrograms';
 import { characterFabricationHoles } from '../utils/characterFabricationHoles';
-import { pinHoleMm } from '../utils/characterPinPlan';
+import { characterPinPlan, pinHoleMm } from '../utils/characterPinPlan';
 import { sceneObjectOutline } from '../utils/artworkTargets';
 import { discOutline } from '../utils/shapeEditing';
 import {
@@ -408,6 +408,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   const renderedPartsRef = useRef<BodyPartLayer[]>([]);
   const selectedPartIdRef = useRef<string | undefined>(undefined);
   const assemblyExplodeAmountRef = useRef(0);
+  const partDepthsRef = useRef<ReadonlyMap<string, number>>(new Map());
   const sceneObjectRefs = useRef<Map<string, THREE.Group>>(new Map());
   const jointHardwareRef = useRef<PuppetJointHardwareInstances | null>(null);
   const bonesRef = useRef<PuppetBones | null>(null);
@@ -508,8 +509,15 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     .map(id => project?.parts[id])
     .filter((part): part is BodyPartLayer => Boolean(part?.visible)), [project?.partOrder, project?.parts]);
   const geometryParts = topologyParts.length ? topologyParts : parts;
-  const physicalHolesByPart = useMemo(() => project ? characterFabricationHoles(project) : new Map(),
-    [project?.parts, project?.partOrder, project?.skeleton, project?.settings.physicalKit]);
+  // A new plan only when the character, or what moves it, has changed.
+  const pinPlan = project && characterPinPlan(project);
+  const physicalHolesByPart = useMemo(() => project ? characterFabricationHoles(project) : new Map(), [pinPlan]);
+  /** The parts lie on the sheet in the order of the build, so a limb that a mechanism moves is behind the body. */
+  const partDepths = useMemo(() => {
+    const levels = [...pinPlan?.levels ?? []];
+    const last = Math.min(...levels.map(([, level]) => level));
+    return new Map(levels.map(([id, level]) => [id, (level - last) * 0.035]));
+  }, [pinPlan]);
   const preparedPartTopologies = useMemo(
     () => geometryParts.map((part) =>
       preparePuppetPartTopology(part, canonicalSkeleton, renderPolicy.partTopology, physicalHolesByPart.get(part.id), visibleLayers.skeleton),
@@ -567,6 +575,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   renderedPartsRef.current = parts;
   selectedPartIdRef.current = project?.selectedPartId;
   assemblyExplodeAmountRef.current = assemblyExplodeAmount;
+  partDepthsRef.current = partDepths;
   const holeCount = preparedPartTopologies.reduce(
     (sum, topology) => sum + topology.localHoles.length,
     0,
@@ -922,7 +931,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       plate.position.set(
         part.transform.x / VIEW_SCALE,
         part.transform.y / VIEW_SCALE,
-        part.zIndex * 0.035 + assemblyLift(index, assemblyExplodeAmountRef.current),
+        (partDepthsRef.current.get(part.id) ?? 0) + assemblyLift(index, assemblyExplodeAmountRef.current),
       );
       plate.rotation.z = (part.transform.rotation * Math.PI) / 180;
       plate.scale.set(part.transform.scale, part.transform.scale, 1);

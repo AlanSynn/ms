@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 
+import { foundryStackHeights } from '../components/stages/foundry/foundryThreeParts';
 import type { Point, ProjectState } from '../types';
 import { ownerLocalToScene } from '../utils/artwork';
 import { buildPlanPartLines, createBuildPlanV1 } from '../utils/buildPlan';
@@ -7,6 +8,8 @@ import { characterPinPlan } from '../utils/characterPinPlan';
 import { boardHoles, boardToScene, physicalKitPreset, SCENE_PX_PER_MM, sceneToBoardRaw } from '../utils/coordinates';
 import { mechanismBuildBlockers, validateForFabrication } from '../utils/fabricationValidation';
 import { crankTurnsForOutput } from '../utils/kinematics';
+import { mechanismParts, placeParts } from '../utils/mechanismParts';
+import { createMechanismFitContext, fitMechanismSimulationWithContext } from '../utils/mechanismPreview';
 import { fitMechanismToTargetPath } from '../utils/mechanismRecommendations';
 import { isMechanismTypeEnabled } from '../utils/mechanismTemplates';
 import { motionPreviewForProject } from '../utils/motion';
@@ -160,6 +163,27 @@ saysInOrder(armAndLeg, [
     'Put Right foot, then Right lower leg, on the fastener in hole 5 of the coupler, with a spacer.',
     `Pin Torso in front of the mechanisms at ${holesOf(armAndLeg)}, with 6 spacers on each fastener.`
 ]);
+
+// In 3D the torso stands on its spacers in front of the longest pin of the mechanism, with the heads of its fasteners on it.
+for (const [name, project] of PROJECTS) {
+    const { mechanisms: [mechanism], settings: { physicalKit } } = project;
+    const { stand, standMm } = characterPinPlan(project);
+    const parts = mechanismParts(mechanism, physicalKit);
+    for (const explodeMm of [0, physicalKit.gridPitchMm]) {
+        const front = foundryStackHeights(parts, 1, explodeMm);
+        assert(front.card(standMm) > front.pins, `${name}: the torso is in front`);
+        assert(foundryStackHeights([...parts, ...stand], 1, explodeMm).at('T1') > front.card(standMm), `${name}: its fastener holds it`);
+    }
+    const spacers = stand.filter(({ kind, on }) => kind === 'spacer' && on[0] === 'T1');
+    spacers.forEach(({ zMm, thicknessMm }, index) => assert.equal(zMm + thicknessMm, spacers[index + 1]?.zMm ?? standMm, `${name}: no room between the spacers`));
+    const simulation = fitMechanismSimulationWithContext(mechanism, 1, createMechanismFitContext(mechanism, physicalKit, 360, 240, 72));
+    placeParts(stand, mechanism, simulation, { T1: { x: 1, y: 2 }, T2: { x: 3, y: 4 } }).forEach(({ x, y }, index) =>
+        assert.deepEqual([x, y], stand[index].on[0] === 'T1' ? [1, 2] : [3, 4], `${name}: ${stand[index].id} is in its hole`));
+}
+// The limb that moves lies behind the torso, one piece after the other up to the link, and the others stay in front as they are drawn.
+const levels = [...plan.levels].sort(([, a], [, b]) => a - b);
+assert.deepEqual(levels.slice(0, 4), [['right_hand_part', -3], ['right_arm_lower', -2], ['right_arm_upper', -1], ['torso', 0]]);
+assert(levels.slice(4).every(([id, level]) => level === lesson.parts[id].zIndex - lesson.parts.torso.zIndex && level > 0));
 
 // The list has as many fasteners and spacers as the steps use.
 for (const [name, project] of [...PROJECTS, ['no mechanism', unpowered], ['arm and leg', armAndLeg]] as [string, ProjectState][]) {

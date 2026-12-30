@@ -3,10 +3,9 @@ import { bodyPartPivotScene, SCENE_PX_PER_MM, sceneToBoardRaw } from './coordina
 import { fabricablePartOutlinePoints, partLandmarkLocalPoints } from './partGeometry';
 import { buildTargetArtworkReference } from './buildPlanArtwork';
 import { characterPieceOutline } from './characterPieceOutline';
-import { mechanismsInUse, partsInUse } from './characterOnMechanism';
+import { mechanismsInUse } from './characterOnMechanism';
 import { characterPinPlan, isBoardPin, isOpenJoint, pinHoleInPart, type CharacterPin } from './characterPinPlan';
 import { leaveApart, listWords } from './kitBuildSteps';
-import { standParts } from './mechanismParts';
 import type {
     BuildPlanCharacterV1,
     BuildPlanCharacterPinV1,
@@ -77,9 +76,9 @@ const partsOnPins = (parts: readonly BuildPlanPartV1[], pins: readonly BuildPlan
 /** Each still piece with its holes, and with as many spacers as hold it in front of the mechanisms (`standParts`). */
 const standStep = (project: ProjectState, pins: readonly BuildPlanCharacterPinV1[], parts: readonly BuildPlanPartV1[]): StandStepV1 => {
     const mechanisms = mechanismsInUse(project);
-    const hardware = standParts(partsInUse(project), project.settings.physicalKit, pins.length);
-    const spacers = hardware.filter(({ kind }) => kind === 'spacer');
-    const fasteners = hardware.filter(({ kind }) => kind === 'pin');
+    const { stand } = characterPinPlan(project);
+    const spacers = stand.filter(({ kind }) => kind === 'spacer');
+    const fasteners = stand.filter(({ kind }) => kind === 'pin');
     const place = !mechanisms.length ? 'to the board' : `in front of the mechanism${mechanisms.length > 1 ? 's' : ''}`;
     const held = partsOnPins(parts, pins);
     const holesOf = (names: string) => pins.filter(({ partNames }) => listWords(partNames) === names).flatMap(({ boardCoordinate }) => boardCoordinate ?? []);

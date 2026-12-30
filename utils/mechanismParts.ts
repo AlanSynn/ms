@@ -78,7 +78,7 @@ export const PART_COLORS: Record<MechanismPart['kind'], string> = {
 };
 
 /** The card that MotionCraft's own parts are cut from. Only the 3D view shows it. */
-const CARD_MM = 3;
+export const CARD_MM = 3;
 export const PAPER_FASTENER = 'Paper fastener';
 const CARD_SPACER = `${FABRICATION_SPACER_SPEC.outerDiameterMm} mm spacer`;
 /** How thick a strip is that somebody punches the holes into. Only the 3D view shows it. */
@@ -439,6 +439,9 @@ export const mechanismParts = (mechanism: MechanismConfig, physicalKit: Physical
     return parts;
 };
 
+/** How far the front of the longest pin is from the board. */
+export const stackHeightMm = (parts: readonly MechanismPart[]) => Math.max(0, ...parts.map(({ zMm, thicknessMm }) => zMm + thicknessMm));
+
 /**
  * What holds a still piece of the character in front of these parts of mechanisms: in each hole a pin, and on it as many spacers
  * as the longest pin of a mechanism is high. Without them the piece would lie in the layers where the links turn. Empty when no
@@ -447,7 +450,7 @@ export const mechanismParts = (mechanism: MechanismConfig, physicalKit: Physical
 export const standParts = (behind: readonly MechanismPart[], physicalKit: PhysicalKitSettings, holes: number): MechanismPart[] => {
     const { buildKit } = physicalKit;
     const { thicknessMm, gapMm, widthMm, holeMm, headMm, spacers } = sizesOf(physicalKit);
-    const heightMm = Math.max(0, ...behind.map(part => part.zMm + part.thicknessMm));
+    const heightMm = stackHeightMm(behind);
     const layers = Math.round(heightMm / (thicknessMm + gapMm));
     // On a kit's axle its keepers are the spacers, about as wide as a beam. One more goes behind the ground and one in front of the piece.
     const keeper = layers ? buildKit?.names?.axleKeeper : undefined;
@@ -525,15 +528,18 @@ const axlesOf = (radii: readonly number[], first: Point, last: Point): Point[] =
 
 /**
  * Where each part is at one moment, in the coordinates of the simulation: its y runs down, and `scale` is how large one unit
- * of the scene is there. The order is that of `parts`.
+ * of the scene is there. The order is that of `parts`. `holes` says where the joints are that are not in the mechanism.
  */
-export const placeParts = (parts: readonly MechanismPart[], mechanism: MechanismConfig, { state, scale, driveAngleRad }: Moment): PartPlace[] => {
+export const placeParts = (
+    parts: readonly MechanismPart[], mechanism: MechanismConfig, { state, scale, driveAngleRad }: Moment, holes: Partial<Record<PartJoint, Point>> = {}
+): PartPlace[] => {
     const isTrain = mechanism.type === 'gear' || mechanism.type === 'gear_linkage';
     const axles = isTrain ? axlesOf(gearTrainPitchRadii(mechanism), state.p1, state.p2) : [];
     const turns = isTrain ? gearTrainRotations(mechanism, driveAngleRad) : [];
     const points: Partial<Record<PartJoint, Point>> = {
         A: state.p1, B: state.j1, C: state.j2, D: state.p2, E: state.aux, R: state.effector,
-        ...Object.fromEntries(axles.map((axle, index) => [`G${index + 1}`, axle]))
+        ...Object.fromEntries(axles.map((axle, index) => [`G${index + 1}`, axle])),
+        ...holes
     };
     const turnOf = ({ id, kind, on }: MechanismPart) => {
         if (kind === 'gear' && isTrain) return turns[Number(on[0].slice(1)) - 1];

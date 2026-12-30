@@ -4,7 +4,7 @@ import { drivenLimbs, partsInUse, pieceLevels, type DrivenLimb } from './charact
 import { boardHoles, SCENE_PX_PER_MM, sceneToBoardRaw } from './coordinates';
 import { KIT_PIN_MATERIAL_MM } from './fabricationContract';
 import { kitUsesBoard } from './kitStrips';
-import { standParts } from './mechanismParts';
+import { standParts, stackHeightMm, type MechanismPart } from './mechanismParts';
 import { hasCardAround } from './outlineContainment';
 import { fabricablePartOutlinePoints, partLandmarkJointIds, partLandmarkLocalPoints, partWorldPointToLocal } from './partGeometry';
 import { passingParts } from './passingParts';
@@ -145,13 +145,18 @@ export type CharacterPinPlan = {
     freePivots: CharacterPin[];
     /** Parts that no pin can hold on the board, because the mechanisms pass behind them everywhere. */
     jammed: BodyPartLayer[];
-    /** How far in front each part is, by its id (`pieceLevels`). */
+    /** What holds the parts that stay still (`standParts`), `T1` at the first fixed pin, and how far from the board they are. */
+    stand: readonly MechanismPart[];
+    standMm: number;
+    /** How far in front each part is, by its id (`pieceLevels`), counted from the first one that stays still. */
     levels: ReadonlyMap<string, number>;
 };
 
 const makePlan = (project: ProjectState): CharacterPinPlan => {
     const skeleton = project.skeleton;
-    if (!skeleton) return { visibleParts: [], fixedPins: [], freePivots: [], jammed: [], levels: new Map() };
+    const behind = partsInUse(project);
+    const standMm = stackHeightMm(behind);
+    if (!skeleton) return { visibleParts: [], fixedPins: [], freePivots: [], jammed: [], stand: [], standMm, levels: pieceLevels(project, []) };
     const visibleParts = project.partOrder
         .map(id => project.parts[id])
         .filter((part): part is BodyPartLayer => Boolean(part) && part.visible !== false);
@@ -203,9 +208,12 @@ const makePlan = (project: ProjectState): CharacterPinPlan => {
         // The mechanism can hold a piece where it has no joint with another one.
         ...[...onMechanism.keys()].filter(jointId => !anchorJointIds.includes(jointId) && jointToParts.has(jointId))
     ].map(createPin);
-    if (!pinsToBoard(project)) return { visibleParts, fixedPins: pins, freePivots, jammed: [], levels };
+    const still = pins.length ? pins.flatMap(({ partIds }) => partIds) : [...levels.keys()];
+    const first = Math.min(...still.map(id => levels.get(id)!));
+    const plan = { visibleParts, freePivots, standMm, levels: new Map([...levels].map(([id, level]) => [id, level - first])) };
+    if (!pinsToBoard(project)) return { ...plan, fixedPins: pins, jammed: [], stand: [] };
     const { inBoard, jammed } = pinnedToBoard(pins.filter(isBoardPin), [...pins.filter(pin => !isBoardPin(pin)), ...freePivots], limbs, project);
-    return { visibleParts, fixedPins: pins.map(pin => inBoard.get(pin) ?? pin), freePivots, jammed, levels };
+    return { ...plan, fixedPins: pins.map(pin => inBoard.get(pin) ?? pin), jammed, stand: standParts(behind, project.settings.physicalKit, pins.length) };
 };
 
 const plans = new WeakMap<ProjectState['mechanisms'], { of: readonly unknown[]; plan: CharacterPinPlan }>();
