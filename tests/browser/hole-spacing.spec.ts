@@ -45,3 +45,19 @@ test('a file with gears for another board says what to do, and that makes them b
   await expect(buildPdf).toBeEnabled();
   expect(errors).toEqual([]);
 });
+
+test('a new hole spacing is 10 to 30 mm, and an older file keeps the one it has', async ({ page }, testInfo) => {
+  const errors = pageErrors(page);
+  const project = createLessonProject('spin-gears');
+  project.settings.physicalKit = { ...project.settings.physicalKit, profileKey: 'custom', gridPitchMm: 8 };
+  await openProjectFile(page, testInfo, 'narrow-board', project);
+  await page.getByTestId('workflow-stage-options').click();
+  const spacing = page.getByLabel('Hole spacing number');
+  await expect(spacing).toHaveValue('8');
+  for (const [typed, taken] of [['45', '30'], ['6', '10'], ['12', '12']]) {
+    await spacing.fill(typed);
+    await spacing.press('Enter');
+    await expect(spacing).toHaveValue(taken);
+  }
+  expect(errors).toEqual([]);
+});

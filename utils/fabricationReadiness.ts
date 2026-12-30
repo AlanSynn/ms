@@ -93,8 +93,12 @@ const fourBarInSpaces = (mechanism: MechanismConfig, pitchMm: number): FourBarLi
 };
 
 /** Where all links of a four-bar line up, the output link can go on either way. On the screen it always takes the same one. */
-const canFlip = (mechanism: MechanismConfig, { gridPitchMm, buildKit }: LinkSettings) =>
-    mechanism.type === '4bar' && !turnsAllTheWay(fourBarInSpaces(mechanism, buildKit ? gridPitchMm : fabricationPitchMmForMechanism(mechanism)));
+const canFlip = (mechanism: MechanismConfig, { gridPitchMm, buildKit }: LinkSettings) => {
+    if (mechanism.type !== '4bar') return false;
+    const { ground, crank, coupler, rocker } = fourBarInSpaces(mechanism, buildKit ? gridPitchMm : fabricationPitchMmForMechanism(mechanism));
+    const links = [ground, crank, coupler, rocker];
+    return 2 * (Math.min(...links) + Math.max(...links)) === ground + crank + coupler + rocker;
+};
 
 /** How far a mechanism turns when it is built with MotionCraft's links or with the project's kit (`settings.physicalKit`). */
 export const sampleFeasibleRange = (mechanism: MechanismConfig, physicalKit: LinkSettings, samples = 96): FabricationFeasibleRange => {

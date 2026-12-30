@@ -3083,8 +3083,8 @@ test('Foundry sensemaking shows library, partial range, and exported metadata', 
   await page.getByLabel('Input link length').selectOption('2');
   await page.getByLabel('Coupler link length').selectOption('4');
   await page.getByLabel('Output link length').selectOption('2');
-  await expect(page.getByTestId('foundry-motion-warning')).toContainText(/Motion may jam|No full motion/);
-  await expect(page.getByTestId('stage-left-pane')).not.toContainText(/Motion may jam|No full motion/);
+  await expect(page.getByTestId('foundry-motion-warning')).toHaveText('Fix: shorten the input link.');
+  await expect(page.getByTestId('stage-left-pane')).not.toContainText('Fix:');
   await expect(page.getByTestId('stage-left-pane')).not.toContainText(/Motion [0-9]+%/);
   await expect(page.getByTestId('stage-left-pane')).not.toContainText(/Range|Status/i);
   await page.getByLabel('Input link length').selectOption('4');
