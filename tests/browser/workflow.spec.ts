@@ -5200,9 +5200,8 @@ test('Mechanism Design library chips, target filters, delete, and enabled export
   const headPathOptions = await page.getByLabel('Mechanism motion path').evaluate((select: HTMLSelectElement) => Array.from(select.options).map(option => option.textContent ?? ''));
   expect(headPathOptions).toEqual(['No path']);
   await page.getByLabel('Mechanism target').selectOption('right_arm_lower');
-  const armPathOptions = await page.getByLabel('Mechanism motion path').evaluate((select: HTMLSelectElement) => Array.from(select.options).map(option => option.textContent ?? ''));
-  expect(armPathOptions.join(' ')).toContain('Right lower arm path');
-  expect(armPathOptions.join(' ')).not.toContain('pts');
+  await expect(page.getByLabel('Mechanism motion path')).toContainText('Right lower arm path');
+  await expect(page.getByLabel('Mechanism motion path')).not.toContainText('pts');
   const anchorOptionValues = await page.getByLabel('Motion handle').evaluate((select: HTMLSelectElement) => Array.from(select.options).map(option => option.value));
   expect(anchorOptionValues).toEqual(['', 'right_elbow', 'right_hand']);
   const anchorOptions = await page.getByLabel('Motion handle').evaluate((select: HTMLSelectElement) => Array.from(select.options).map(option => option.textContent ?? ''));

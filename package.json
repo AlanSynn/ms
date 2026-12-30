@@ -1,7 +1,7 @@
 {
   "name": "motioncraft-character-motion-designer",
   "private": true,
-  "version": "0.0.25",
+  "version": "0.0.26",
   "type": "module",
   "workspaces": [
     "workers/class",

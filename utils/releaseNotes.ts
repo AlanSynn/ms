@@ -19,6 +19,25 @@ export type ReleaseNote = ReleaseNoteRef & {
 // removal. Older releases remain bundled and readable.
 // Versions record when an update shipped, not which build may display it.
 export const RELEASE_NOTES: readonly ReleaseNote[] = [{
+  id: 'kit-shapes-v1',
+  version: '0.0.26',
+  highlights: [{
+    title: "Every step shows your kit's real parts",
+    text: 'Links, gears and holes have the shape and size of the parts you build with, from Foundry to Assembly. Choose another kit in Options, Build with, and they all change.',
+    destination: 'options.preferences',
+    image: { path: 'release-notes/kit-shapes-v1.png', size: [1000, 412], alt: 'Part of a four-bar in Foundry, built with LEGO Technic beams: they have round ends and a row of large holes.' },
+  }, {
+    title: 'See your whole kit build from the front',
+    text: 'With a kit such as LEGO, Blueprint and Assembly show the whole mechanism, and a number at every hole of the base. The numbers are new: print your kit sheet again.',
+    destination: 'stage.blueprint',
+    image: { path: 'release-notes/kit-front-v1.png', size: [1000, 320], alt: 'A LEGO beam with the numbers 1 to 15 at its holes. On it, a small drive gear turns a large output gear in front of the pale character.' },
+  }, {
+    title: 'Round tabs around the pins',
+    text: 'Every pin hole in a body part has card all around it. A hand or a foot has a round tab for it. You see the shape that you cut.',
+    destination: 'blueprint.customParts',
+    image: { path: 'release-notes/round-tabs-v1.png', size: [1020, 396], alt: 'A pink hand on an orange arm. A round tab of the hand holds the pin hole between them.' },
+  }],
+}, {
   id: 'output-hole-v1',
   version: '0.0.25',
   highlights: [{
