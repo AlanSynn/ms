@@ -5,6 +5,7 @@ import type { MechanismConfig } from '../../types';
 import { SCENE_PX_PER_MM } from '../../utils/coordinates';
 import { FABRICATION_GEAR_SPECS } from '../../utils/fabricationContract';
 import { LEGO_TECHNIC } from '../../utils/kitCatalog';
+import { mechanismParts } from '../../utils/mechanismParts';
 import { ENABLED_MECHANISM_TYPES } from '../../utils/mechanismTemplates';
 import { createDefaultMechanism } from '../../utils/project';
 import { ACTION_COLORS } from '../../utils/sceneColors';
@@ -20,16 +21,20 @@ const VIEWS = {
 } as const;
 
 for (const kit of [undefined, LEGO_TECHNIC]) {
-  // With a kit, Assembly shows the kit's layout sheet in place of the 3D view.
-  const steps = (Object.keys(VIEWS) as (keyof typeof VIEWS)[]).filter(step => !kit || step !== 'assembly');
-  test(`${kit?.name ?? 'MotionCraft parts'}: the same parts in the same sizes in ${steps.join(', ')}`, async ({ page }, testInfo) => {
+  test(`${kit?.name ?? 'MotionCraft parts'}: Foundry, Design, Project and Assembly show the same parts`, async ({ page }, testInfo) => {
     test.skip(Boolean(kit) && !KIT_PILOT, 'kits are off in this build (VITE_KIT_PILOT=0)');
     const project = kit ? withKit(gearCrankArm(), kit) : gearCrankArm();
+    const { mechanisms: [mechanism], settings: { physicalKit } } = project;
     await openProjectFile(page, testInfo, 'gear-crank', project);
-    for (const step of steps) {
+    for (const [step, view] of Object.entries(VIEWS)) {
       await page.getByTestId(`workflow-stage-${step}`).click();
-      const rig = page.getByTestId(VIEWS[step]).getByTestId('foundry-camera-rig');
-      await expectPartsOf(rig, project.mechanisms[0], project.settings.physicalKit, `${step} shows the parts of the list`);
+      const message = `${step} shows the parts of the list`;
+      if (kit && step === 'assembly') {
+        // With a kit it lays them on the kit's own ground, in a flat drawing that tests/part-sizes.test.ts measures.
+        const drawn = page.getByTestId('assembly-kit-layout-mechanism').locator('[data-part]');
+        await expect.poll(() => drawn.evaluateAll(parts => parts.map(part => part.getAttribute('data-part')).sort()), { message })
+          .toEqual(mechanismParts(mechanism, physicalKit).map(({ id }) => id).sort());
+      } else await expectPartsOf(page.getByTestId(view).getByTestId('foundry-camera-rig'), mechanism, physicalKit, message);
     }
   });
 }
