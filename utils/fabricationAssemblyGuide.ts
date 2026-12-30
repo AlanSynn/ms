@@ -32,10 +32,11 @@ const dot = ({ x, y }: Point) => `${n(x)} ${n(y)} m ${n(x)} ${n(y)} l S`;
 const dots = (at: readonly Point[], size: number, ink: number, paper = 1) => at.length ? [
     `1 J ${ink} G ${n(size + 1)} w`, ...at.map(dot), `${paper} G ${n(size)} w`, ...at.map(dot), '0 J'
 ] : [];
-/** Dots in a row, this far apart: a dashed line whose dashes have next to no length. */
-const dotRows = (rows: ReadonlyArray<readonly [Point, Point]>, apart: number, size: number, ink: number) => [
-    `1 J [0.01 ${(apart - 0.01).toFixed(3)}] 0 d ${ink} G ${n(size + 1)} w`, ...rows.map(row => `${line(row)} S`), `1 G ${n(size)} w`, ...rows.map(row => `${line(row)} S`), '[] 0 d 0 J'
-];
+/** Dots in level rows, this far apart: dashed lines whose dashes have next to no length. They end a little after their last dot, or rounding loses it. */
+const dotRows = (rows: ReadonlyArray<{ from: number; to: number; y: number }>, apart: number, size: number, ink: number) => {
+    const lines = rows.map(({ from, to, y }) => `${line([{ x: from, y }, { x: to + 0.3, y }])} S`);
+    return [`1 J [0.01 ${(apart - 0.01).toFixed(3)}] 0 d ${ink} G ${n(size + 1)} w`, ...lines, `1 G ${n(size)} w`, ...lines, '[] 0 d 0 J'];
+};
 const bold = (text: string) => `0 g 0 G 0.35 w 2 Tr ${text} 0 Tr`;
 const boundsOf = (points: readonly Point[]) => {
     const [xs, ys] = [points.map(({ x }) => x), points.map(({ y }) => y)];
@@ -165,10 +166,8 @@ const sceneCommands = (scene: GuideScene, box: Box, { gridPitchMm: pitchMm, hole
         .filter(([, along]) => side ? along > view.y + 3 && along < view.y + view.height - 3 : along > view.x + 3 && along < view.x + view.width - 3));
     const corners = board && [at({ x: board.left - pitchMm / 2, y: board.bottom - pitchMm / 2 }), at({ x: board.right + pitchMm / 2, y: board.top + pitchMm / 2 })];
     // Each row from its first hole that can be seen to its last one.
-    const rowsOfHoles = rows.flatMap(([, y]): Array<readonly [Point, Point]> => {
-        const seen = columns.map(([, x]) => x);
-        return seen.length ? [[{ x: Math.min(...seen), y }, { x: Math.max(...seen), y }]] : [];
-    });
+    const across = columns.map(([, x]) => x);
+    const rowsOfHoles = across.length ? rows.map(([, y]) => ({ from: Math.min(...across), to: Math.max(...across), y })) : [];
     const clip = `${n(view.x)} ${n(view.y)} ${n(view.width)} ${n(view.height)} re`;
     return [
         `0.35 g ${columns.map(([name, x]) => pdfTextCentred({ x, y: view.y + view.height + 5 }, NUMBER_SIZE, name)).join(' ')}`,

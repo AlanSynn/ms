@@ -229,6 +229,10 @@ for (const [name, project] of projects) {
     for (const text of inside) assert(!words.includes(text), `${name}: the guide does not print ${text}`);
     const document = await PDFDocument.load(pdfBytes(pdf));
     for (const page of document.getPages()) assert.deepEqual(page.getSize(), { width: LETTER_PDF_PAGE.width, height: LETTER_PDF_PAGE.height });
+    // A row of holes is a dashed line with a dash for each hole, and there is a letter over each of them.
+    const rows = [...pdf.matchAll(/^0\.35 g (BT .*)\nBT .*\nq .* W n\n(?:.* re S\n)?1 J \[(\S+) (\S+)\] 0 d .*\n(\S+) \S+ m (\S+) \S+ l S/gm)];
+    assert.equal(rows.length, steps.filter(({ scene }) => scene?.ground?.kind === 'board').length, `${name}: the holes of the board`);
+    for (const [, letters, dash, gap, start, end] of rows) assert.equal(Math.floor((Number(end) - Number(start)) / (Number(dash) + Number(gap))) + 1, letters.match(/ Tj/g)?.length, `${name}: a hole under each letter`);
     if (!plan.kitBuild) assert(!/\b(?:rg|RG|k|K|sc|SC|scn|SCN|cs|CS)\b/.test(pdf.replace(/\((?:\\.|[^\\)])*\)/g, '')), `${name}: no color`);
 }
 
