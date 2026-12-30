@@ -20,7 +20,8 @@ import { isMechanismTypeEnabled } from '../utils/mechanismTemplates';
 import { pointInsideOutline } from '../utils/outlineContainment';
 import { pdfBytes } from '../utils/pdfDownload';
 import { applyProjectAction, createDefaultMechanism, createDefaultSceneObject, createEmptyProject, createLessonProject, createSampleProject } from '../utils/project';
-import { addPart, lineAsPath } from '../utils/severalParts';
+import { addPart } from '../utils/partChoices';
+import { lineAsPath } from '../utils/severalParts';
 import { LETTER_PDF_PAGE, pdfText, pdfTextWidth } from '../utils/simplePdf';
 import { pdfWords } from './fixtures/pdfWords';
 

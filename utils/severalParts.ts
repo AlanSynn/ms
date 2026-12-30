@@ -1,15 +1,13 @@
 import type { MechanismConfig, MechanismOutputBinding, PhysicalKitSettings, Point, ProjectMotionPath, ProjectState } from '../types';
 import { SCENE_PX_PER_MM } from './coordinates';
 import { FABRICATION_SPACER_SPEC } from './fabricationContract';
-import { fabricationPinnedLink } from './fabricationStackModel';
-import { directionFrom, gearTrainCenters, gearTrainPitchRadii, generateMechanismPointTraces, linkageSolver, validStateFor } from './kinematics';
-import { kitScale, linkWidthMm } from './kitStrips';
-import { mechanismBindingsConflict, mechanismOutputBindings, mechanismOutputPortForBinding, mechanismWithObjects, mechanismWithOutputBindings, resolvedMechanismOutputBindings } from './mechanismBindings';
+import { generateMechanismPointTraces, linkageSolver } from './kinematics';
+import { linkWidthMm } from './kitStrips';
+import { mechanismOutputBindings, mechanismWithOutputBindings } from './mechanismBindings';
 import { jointOfOutput, mechanismParts } from './mechanismParts';
-import { isMechanismHole, mechanismSpot, mechanismSpots, placeOfHole } from './mechanismPlaces';
-import { describeMotionChain, motionMovingJointIds } from './motionChains';
+import { isMechanismHole, mechanismSpot, mechanismSpots } from './mechanismPlaces';
+import { describeMotionChain } from './motionChains';
 import { nearestOnEdge } from './outlineContainment';
-import { distanceFromPath, positionScore } from './pathAlignment';
 import { isBuildableFit } from './pathTargets';
 
 /** One mechanism can move several parts, each in a hole of its own. Everything here is about those after the first one. */
@@ -64,7 +62,7 @@ export const targetName = (project: ProjectState, { targetPartId, targetSceneObj
     (targetSceneObjectId ? project.sceneObjects[targetSceneObjectId]?.name : targetPartId ? project.parts[targetPartId]?.name : undefined) ?? 'the part';
 
 /** Where a part stands before anything moves it, and whether its joints reach a point. */
-const reachOf = (project: ProjectState, target: PartTarget, path?: ProjectMotionPath) => {
+export const reachOf = (project: ProjectState, target: PartTarget, path?: ProjectMotionPath) => {
     if ('sceneObjectId' in target) {
         const { x, y } = project.sceneObjects[target.sceneObjectId].transform;
         return { rest: { x, y }, reaches: () => true };
@@ -81,85 +79,20 @@ const reachOf = (project: ProjectState, target: PartTarget, path?: ProjectMotion
 export const pathOf = (project: ProjectState, target: PartTarget) => Object.values(project.paths).find(path => path.enabled && path.points.length >= 3
     && ('sceneObjectId' in target ? path.sceneObjectId === target.sceneObjectId : !path.sceneObjectId && path.partId === target.partId));
 
-/**
- * The places of a mechanism that a part can follow all the way round, the best one first: the one whose line is closest to the
- * path that the part has, or else to where it stands. Of the holes of a gear, which all draw one line, it is the one that starts there.
- */
-export const placesFor = (project: ProjectState, mechanism: MechanismConfig, target: PartTarget, path = pathOf(project, target)): string[] => {
-    const { rest, reaches } = reachOf(project, target, path);
-    return [...linesOf(mechanism, mechanismSpots(mechanism))].filter(([, line]) => line.length === LINE_POINTS && line.every(reaches))
-        .map(([portId, line]) => ({
-            portId,
-            off: Math.round(path && path.source !== 'generated' ? positionScore(distanceFromPath(line, path)) : Math.min(...line.map(point => distance(point, rest)))),
-            start: distance(line[0], rest)
-        }))
-        .sort((a, b) => a.off - b.off || a.start - b.start).map(({ portId }) => portId);
+/** The places of a mechanism that a part can follow all the way round, with the line that each one draws. */
+export const reachedPlaces = (project: ProjectState, mechanism: MechanismConfig, target: PartTarget, path = pathOf(project, target)) => {
+    const { reaches } = reachOf(project, target, path);
+    return [...linesOf(mechanism, mechanismSpots(mechanism))].filter(([, line]) => line.length === LINE_POINTS && line.every(reaches));
 };
 
 /** The path of a part that has none: the line of its hole. */
 export const lineAsPath = (mechanism: MechanismConfig, portId: string) => linesOf(mechanism, [portId]).get(portId) ?? [];
 
-/** What a place is called in a choice: the number that the hole has in the build steps, or where it is on its gear. */
-export const placeLabel = (mechanism: MechanismConfig, portId: string, kit: PhysicalKitSettings): string => {
-    const spot = mechanismSpot(mechanism, portId);
-    const place = placeOfHole(mechanism, portId);
-    if (place && 'gear' in place) {
-        const { state } = validStateFor({ ...mechanism, outputs: [{ id: 'a', portId: 'C', pathId: '', enabled: true }, { id: 'b', portId, pathId: '', enabled: true }] });
-        const last = gearTrainPitchRadii(mechanism).length - 1;
-        const gear = place.gear === 0 ? 'Drive gear' : place.gear === last ? 'Output gear' : last > 2 ? `Idler gear ${place.gear}` : 'Idler gear';
-        const awayMm = Math.hypot(place.x, place.y) * kit.gridPitchMm * kitScale(kit);
-        return `${gear}, ${Math.round(awayMm)} mm ${directionFrom(gearTrainCenters(mechanism)[place.gear], state.places![portId])}`;
-    }
-    const holeNumber = (length: number, spaces: number) => fabricationPinnedLink(length, kit).holes.indexOf(spaces) + 1;
-    const { couplerLength, outputLinkLength = couplerLength } = mechanism;
-    if (mechanism.type === '4bar') {
-        const { spaces } = fabricationPinnedLink(couplerLength, kit);
-        return `Hole ${holeNumber(couplerLength, spot === 'B' ? 0 : spot === 'C' ? spaces : place!.hole)}${spot === 'B' || spot === 'C' ? ` (${spot})` : ''}`;
-    }
-    if (mechanism.type === 'gear_linkage' && place) return portId.startsWith('B') ? `Drive link, hole ${holeNumber(couplerLength, place.hole)}` : `Output link, hole ${holeNumber(outputLinkLength, place.hole)}`;
-    return mechanismOutputPortForBinding(mechanism, { portId, outputTraceId: portId })?.label ?? portId;
-};
-
-const withPart = (project: ProjectState, mechanism: MechanismConfig, target: PartTarget, portId: string, id: string) => {
-    const own = pathOf(project, target);
-    const chain = 'partId' in target ? describeMotionChain(project, target.partId) : undefined;
-    const path: ProjectMotionPath = own ?? {
-        id, partId: chain && 'partId' in target ? target.partId : '', sceneObjectId: 'sceneObjectId' in target ? target.sceneObjectId : undefined,
-        targetAnchorJointId: chain?.targetJointId, chainRootJointId: chain?.rootJointId, smoothness: 0, points: lineAsPath(mechanism, portId),
-        duration: Math.max(1, project.settings.animationDurationMs), closed: true, enabled: true, visible: true, source: 'generated', warnings: []
-    };
-    const binding: MechanismOutputBinding = {
-        id: `${mechanism.id}:${id}`, portId, outputTraceId: portId, pathId: path.id, enabled: true,
-        targetPartId: path.sceneObjectId ? undefined : path.partId, targetSceneObjectId: path.sceneObjectId, targetAnchorJointId: path.targetAnchorJointId
-    };
-    return { path: own ? undefined : path, binding, mechanism: mechanismWithObjects(mechanismWithOutputBindings(mechanism, [...resolvedMechanismOutputBindings(project, mechanism), binding]), project.sceneObjects) };
-};
-
-export type AddedPart = ReturnType<typeof withPart>;
-
-/** The mechanism with one part more, in the best hole that can hold it. Undefined when none can. */
-export const addPart = (project: ProjectState, mechanism: MechanismConfig, target: PartTarget): AddedPart | undefined => {
-    const kit = project.settings.physicalKit;
-    const taken = new Set(mechanismOutputBindings(mechanism).map(({ portId }) => mechanismSpot(mechanism, portId)));
-    const wasPrinted = mechanismParts(mechanism, kit).some(({ printed }) => printed);
-    const wanted = 'partId' in target ? target.partId : target.sceneObjectId;
-    let id = `path-${wanted}`;
-    for (let suffix = 2; project.paths[id]; suffix += 1) id = `path-${wanted}-${suffix}`;
-    for (const portId of placesFor(project, mechanism, target)) {
-        if (taken.has(mechanismSpot(mechanism, portId))) continue;
-        const added = withPart(project, mechanism, target, portId, id);
-        if (holeHoldsPart(added.mechanism, added.binding, kit)
-            // A hole that no gear of the kit has would make all its gears printed ones.
-            && mechanismParts(added.mechanism, kit).some(({ printed }) => printed) === wasPrinted) return added;
-    }
-    return undefined;
-};
-
 /** The places that a further part of a mechanism could take instead, in the order of the mechanism's parts, and the one it has. */
 export const otherPlaces = (project: ProjectState, mechanism: MechanismConfig, binding: MechanismOutputBinding): string[] => {
     const target = targetOf(project, binding);
     if (!target) return [];
-    const reached = placesFor(project, mechanism, target, project.paths[binding.pathId]);
+    const reached = reachedPlaces(project, mechanism, target, project.paths[binding.pathId]).map(([portId]) => portId);
     const others = mechanismOutputBindings(mechanism).filter(({ id }) => id !== binding.id);
     const taken = others.map(({ portId }) => mechanismSpot(mechanism, portId));
     return mechanismSpots(mechanism).filter(portId => portId === binding.portId || (reached.includes(portId) && !taken.includes(mechanismSpot(mechanism, portId))
@@ -186,29 +119,6 @@ export const holeFix = (project: ProjectState, mechanism: MechanismConfig, bindi
     if (line && line.every(reachOf(project, target!, project.paths[binding.pathId]).reaches)) return undefined;
     const name = targetName(project, binding);
     return otherPlaces(project, mechanism, binding).some(portId => portId !== binding.portId) ? `${OTHER_HOLE} ${name}.` : `Fix: move the mechanism, or take ${name} off it.`;
-};
-
-/** What a mechanism could move besides what it moves already: parts that nothing else moves and whose joints reach one of its holes. */
-export const partsToAdd = (project: ProjectState, mechanism: MechanismConfig): PartTarget[] => {
-    const inUse = project.mechanisms.flatMap(item => resolvedMechanismOutputBindings(project, item));
-    const limbs = new Map<string, string>();
-    for (const id of project.skeleton ? project.partOrder : []) {
-        const chain = describeMotionChain(project, id);
-        // A pin holds the end of a limb, so its last piece stands for all of it. A part without a joint to turn around is no limb.
-        if (project.parts[id].visible === false || chain.jointCount < 2 || motionMovingJointIds(project.skeleton!, chain.jointIds).some(joint => project.skeleton!.joints[joint]?.locked)) continue;
-        const known = limbs.get(chain.targetJointId!);
-        const isFurther = !known || describeMotionChain(project, id, chain.targetJointId).jointIds.includes(project.parts[id].anchorJointId)
-            && motionMovingJointIds(project.skeleton!, [project.parts[id].anchorJointId]).length < motionMovingJointIds(project.skeleton!, [project.parts[known].anchorJointId]).length;
-        if (isFurther) limbs.set(chain.targetJointId!, id);
-    }
-    const targets: PartTarget[] = [
-        ...[...limbs.values()].sort((a, b) => project.partOrder.indexOf(a) - project.partOrder.indexOf(b)).map(partId => ({ partId })),
-        ...project.sceneObjectOrder.filter(id => project.sceneObjects[id]?.visible).map(sceneObjectId => ({ sceneObjectId }))
-    ];
-    return targets.filter(target => {
-        const added = addPart(project, mechanism, target);
-        return added && !inUse.some(binding => mechanismBindingsConflict({ ...project, paths: { ...project.paths, ...(added.path ? { [added.path.id]: added.path } : {}) } }, binding, added.binding));
-    });
 };
 
 const isLine = ({ points, closed }: ProjectMotionPath, line: readonly Point[]) =>

@@ -4,7 +4,8 @@ import type { MechanismConfig, MechanismOutputBinding, ProjectAction, ProjectSta
 import { mechanismWithOutputBindings, resolvedMechanismOutputBindings } from "../../../utils/mechanismBindings";
 import { isMechanismHole } from "../../../utils/mechanismPlaces";
 import { offPathNote } from "../../../utils/pathAlignment";
-import { addPart, holeFix, lineAsPath, otherPlaces, partsToAdd, placeLabel, targetName, type PartTarget } from "../../../utils/severalParts";
+import { addPart, partsToAdd, placeLabel } from "../../../utils/partChoices";
+import { holeFix, lineAsPath, otherPlaces, targetName, type PartTarget } from "../../../utils/severalParts";
 import { ENABLED_AUTHORABLE_MECHANISM_TYPES } from "../../../utils/mechanismTemplates";
 
 type AlsoMovesProps = {

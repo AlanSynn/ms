@@ -9,7 +9,8 @@ import { mechanismBindingWarnings, motionPreviewForProject } from '../utils/moti
 import { applyProjectAction, createDefaultSceneObject, createLessonProject, createSampleProject } from '../utils/project';
 import { normalizeMechanismToFabricationSet } from '../utils/mechanismReference';
 import { createDefaultMechanism } from '../utils/project';
-import { addPart, holeHoldsPart, lineAsPath, partsToAdd, placesFor, type PartTarget } from '../utils/severalParts';
+import { addPart, partsToAdd, placesFor } from '../utils/partChoices';
+import { holeHoldsPart, lineAsPath, type PartTarget } from '../utils/severalParts';
 
 const nameOf = (project: ProjectState, target: PartTarget) => 'partId' in target ? project.parts[target.partId].name : project.sceneObjects[target.sceneObjectId].name;
 const upsert = (project: ProjectState, mechanism: MechanismConfig, path?: ProjectMotionPath) =>
