@@ -63,6 +63,7 @@ import { createStageNavigator, navigateAppStage } from '../utils/appStageNavigat
 import { smoothTrackingPoints, trackingPointsToWorldPath } from '../utils/trackingPath';
 import { ALL_MECHANISM_TYPES, AUTHORABLE_MECHANISM_TYPES, ENABLED_AUTHORABLE_MECHANISM_TYPES, ENABLED_FOUNDRY_MECHANISM_TYPES, ENABLED_MECHANISM_TYPES, FOUNDRY_MECHANISM_TYPES, MECHANISM_TEMPLATE_LIBRARY, isMechanismTypeEnabled, mechanismTemplateLabel } from '../utils/mechanismTemplates';
 import { createFabricationReadyFourBarProject } from './fixtures/fabricationProject';
+import { pdfWords } from './fixtures/pdfWords';
 import { FIT_MOTION_FIRST, NOTHING_FITS, TOO_LARGE_FOR_BOARD } from '../utils/pathTargets';
 import { CLASSROOM_ASSESSMENT_KEYS, CLASSROOM_COPY, classroomAssessmentFor, classroomAssessmentKeyFromSearch, classroomAssessmentKeyHint, classroomAssessmentStatusText, classroomCueTitleFor, classroomUseExampleFor, DEFAULT_CLASSROOM_ASSESSMENT_KEY, formatClassroomAssessmentPrompt, formatClassroomUseExampleLabel, normalizeClassroomAssessmentKey, resolveClassroomAssessmentBundle, youtubeNoCookieEmbedUrl } from '../utils/classroomContent';
 import { MECHANISM_TYPES as SANITIZE_MECHANISM_TYPES, sanitizeMechanismRuntime } from '../utils/sanitize';
@@ -1903,11 +1904,6 @@ assert(
 ].forEach(forbiddenText => {
   assert(!fabricationStackModelText.includes(forbiddenText), `fabricationStackModel stays stack-only and must not reference ${forbiddenText}`);
 });
-assert.deepEqual(
-  staticImportModules(fabricationAssemblyGuideText),
-  ['../types', './buildPlan', './fabricationRecipes', './simplePdf'].sort(),
-  'fabricationAssemblyGuide owns assembly guide artifacts with an exact focused import set'
-);
 [
   './fabrication',
   './project',
@@ -4218,8 +4214,6 @@ const editedAssemblyMechanism = {
   rockerLength: linkageSceneLengthByCells(4)
 };
 const editedAssemblyProject = { ...sample, mechanisms: [editedAssemblyMechanism] };
-/** The text of a PDF, without the ends of its lines. */
-const pdfWords = (pdf: string) => [...pdf.matchAll(/\(((?:\\.|[^\\)])*)\) Tj/g)].map(([, line]) => line).join(' ');
 const editedAssemblyGuide = pdfWords(directMakeAssemblyGuidePdf(createBuildPlanV1(editedAssemblyProject)));
 assert(editedAssemblyGuide.includes('5-hole input link') && editedAssemblyGuide.includes('7-hole coupler') && !editedAssemblyGuide.includes('3-hole input link'), 'the assembly guide reads the edited link sizes instead of recomputing default four-bar sizes');
 const camBlueprintProject = { ...sample, mechanisms: [boundMechanism('cam', 'blueprint-cam-module')] };
@@ -4338,10 +4332,8 @@ assert(pkg.metadataJson.includes('assemblySteps'), 'fabrication metadata include
 assert.equal(fabricationBoardCoordinateCallout('H8'), 'H8 · row 8, column 8', 'board coordinates include row and column callouts for assembly');
 assert(pkg.svg.includes('>A<') && pkg.svg.includes('>15<'), 'blueprint SVG labels pegboard columns A-O and rows 1-15');
 assert(pkg.svg.includes('row') && pkg.svg.includes('column'), 'blueprint SVG recipe anchors include row/column callouts');
-assert(pkg.assemblyGuidePdf.includes('3-hole link'), 'assembly guide uses readable hole-count linkage names');
-assert(pkg.assemblyGuidePdf.includes('10 mm spacer'), 'assembly guide uses readable spacer names');
-assert(pkg.assemblyGuidePdf.includes('row') && pkg.assemblyGuidePdf.includes('column'), 'assembly guide includes row/column callouts');
-assert(pkg.assemblyGuidePdf.includes('Target: Right lower arm') && pkg.assemblyGuidePdf.includes('fabrication-fit-path'), 'assembly guide PDF keeps offline target/path connection details');
+for (const text of ['x 3-hole link', 'x 10 mm spacer', 'row', 'column', 'Attach Right lower arm']) assert(pdfWords(pkg.assemblyGuidePdf).includes(text), `the assembly guide says ${text}`);
+assert(!pdfWords(pkg.assemblyGuidePdf).includes('fabrication-fit-path'), 'the assembly guide names a part and not the id of its path');
 const assertFiniteDeep = (value: unknown, label: string): void => {
   if (typeof value === 'number') {
     assert(Number.isFinite(value), `${label} is finite`);
@@ -5188,7 +5180,8 @@ assert.equal(objectRecipe.targetPathId, 'path-object-piggy', 'fabrication recipe
 assert.equal(objectRecipe.targetPathPointCount, 3, 'fabrication recipe counts object-owned path points');
 assert(objectRecipePackage.sceneSnapshot.sceneObjects['object-piggy'], 'fabrication package snapshot includes scene objects');
 assert.equal(objectRecipePackage.sceneSnapshot.paths['path-object-piggy'].sceneObjectId, 'object-piggy', 'fabrication package snapshot preserves object path ownership');
-assert(objectRecipePackage.assemblyGuidePdf.includes('Target: Class trophy') && objectRecipePackage.assemblyGuidePdf.includes('path-object-piggy'), 'object-target assembly guide PDF keeps offline target/path details');
+const objectGuide = pdfWords(objectRecipePackage.assemblyGuidePdf);
+assert(objectGuide.includes('Attach Class trophy') && !objectGuide.includes('path-object-piggy'), 'the assembly guide of an object says what goes on the mechanism');
 const objectAssemblyGuideModel = buildAssemblyGuideModel({ project: objectPathMechanismProject, selectedRecipeId: 'object-path-driver', assemblyMode: 'mechanism', lane: 'kit', stepIndex: 0 });
 assert.equal(objectAssemblyGuideModel.selectedRecipe?.targetSceneObjectId, 'object-piggy', 'Assembly guide model keeps the selected object-target recipe id');
 assert.equal(objectAssemblyGuideModel.selectedRecipe?.targetSceneObjectName, 'Class trophy', 'Assembly guide model keeps the selected object-target display name');

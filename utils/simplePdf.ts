@@ -77,6 +77,14 @@ export const pdfTextWidth = (value: unknown, size: number) =>
 export const pdfTextCentred = ({ x, y }: { x: number; y: number }, size: number, value: unknown) =>
     pdfTextAt(x - pdfTextWidth(value, size) / 2, y - size * 0.36, size, value);
 
+/** The lines of a text that is this wide, broken between its words. */
+export const wrapPdfText = (value: unknown, size: number, width: number) =>
+    String(value).trim().split(/\s+/).reduce<string[]>((lines, word) => {
+        const last = lines.at(-1);
+        if (last !== undefined && pdfTextWidth(`${last} ${word}`, size) <= width) return [...lines.slice(0, -1), `${last} ${word}`];
+        return [...lines, word];
+    }, []);
+
 export const circlePath = (x: number, y: number, r: number) => {
     const k = r * 0.5522847498;
     return `${num(x + r)} ${num(y)} m ${num(x + r)} ${num(y + k)} ${num(x + k)} ${num(y + r)} ${num(x)} ${num(y + r)} c ${num(x - k)} ${num(y + r)} ${num(x - r)} ${num(y + k)} ${num(x - r)} ${num(y)} c ${num(x - r)} ${num(y - k)} ${num(x - k)} ${num(y - r)} ${num(x)} ${num(y - r)} c ${num(x + k)} ${num(y - r)} ${num(x + r)} ${num(y - k)} ${num(x + r)} ${num(y)} c h`;

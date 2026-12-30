@@ -13,6 +13,7 @@ import { makeCharacterTemplatePdfFromBuildPlan } from '../utils/fabricationCusto
 import { makeCutSheetPdf } from '../utils/fabricationCutSheetPdf';
 import { makeSimplePdf } from '../utils/simplePdf';
 import { createFabricationReadyFourBarProject } from './fixtures/fabricationProject';
+import { pdfWords } from './fixtures/pdfWords';
 
 const project = createFabricationReadyFourBarProject();
 const firstPlan = createBuildPlanV1(project);
@@ -81,8 +82,9 @@ const cutSheetPdf = makeCutSheetPdf(manyProject, manyRecipes);
 const sourceFingerprint = 'classroom-source-fingerprint';
 const characterTemplatePdf = makeCharacterTemplatePdfFromBuildPlan(characterOnly, sourceFingerprint);
 const buildPacketPdf = makeBuildPacketPdfFromBuildPlan(manyPlan, createCharacterBuildPlanV1(manyProject), sourceFingerprint);
-assert(assemblyPdf.includes('Character assembly'), 'assembly PDF includes character assembly');
-assert(assemblyPdf.includes(lastMechanismId), 'assembly PDF includes the last mechanism');
+assert(assemblyPdf.includes('(Character) Tj'), 'assembly PDF includes character assembly');
+assert.equal(pdfWords(assemblyPdf).split('10 Test motion').length - 1, manyMechanisms.length, 'assembly PDF includes every mechanism to its last step');
+assert(!assemblyPdf.includes(lastMechanismId), 'assembly PDF names no mechanism by its id');
 assert(cutSheetPdf.includes(lastMechanismId), 'cut-sheet PDF includes the last mechanism');
 assert(characterTemplatePdf.includes(characterOnly.sourceDigest), 'character template carries its character BuildPlan digest');
 assert(characterTemplatePdf.includes(sourceFingerprint), 'character template carries its project fingerprint');

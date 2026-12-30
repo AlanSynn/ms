@@ -1,0 +1,256 @@
+import assert from 'node:assert/strict';
+import { PDFDocument } from 'pdf-lib';
+
+import { prepareAssemblyGuideModel } from '../components/stages/assembly/assemblyGuideModel';
+import type { MechanismConfig, Point, ProjectState } from '../types';
+import { createDrawableObject } from '../utils/artworkTargets';
+import { buildPlanPartLines, createBuildPlanV1, type BuildPlanV1 } from '../utils/buildPlan';
+import { makeAssemblyGuidePdfFromBuildPlan } from '../utils/fabricationAssemblyGuide';
+import type { GuideScene, GuideShape } from '../utils/guideScene';
+import { guideParts, guideSections, type GuideStep } from '../utils/guideSteps';
+import { DAZZLINKS_BEAMS, LEGO_TECHNIC, MOTIONCRAFT_PARTS } from '../utils/kitCatalog';
+import type { KitDefinition } from '../utils/kitDefinition';
+import { makeKitSheetPdf } from '../utils/kitSheetPdf';
+import { mechanismParts, type MechanismPart } from '../utils/mechanismParts';
+import { REFERENCE_EXPORT_READY_TYPES } from '../utils/mechanismReference';
+import { isMechanismTypeEnabled } from '../utils/mechanismTemplates';
+import { pdfBytes } from '../utils/pdfDownload';
+import { applyProjectAction, createDefaultMechanism, createDefaultSceneObject, createLessonProject } from '../utils/project';
+import { LETTER_PDF_PAGE, pdfText } from '../utils/simplePdf';
+import { pdfWords } from './fixtures/pdfWords';
+
+/**
+ * The printed guide: it has the steps of the screen, and what a sentence names is where the picture shows it. The places are
+ * worked out here from the board, the beam and the joints of the plan, so that the pictures are not compared with themselves.
+ */
+const DAZZLINKS: KitDefinition = {
+    ...DAZZLINKS_BEAMS,
+    holes: { made: 'ready', pitchMm: 25.4, strips: [5, 11] },
+    joint: { ...DAZZLINKS_BEAMS.joint, widthMm: 6.35 }
+};
+const CARD_STRIPS: KitDefinition = {
+    format: 'motioncraft-kit', version: 1, id: 'kit-card-strips', revision: 1, name: 'Card strips',
+    holes: { made: 'punch', pitchMm: 10, longestStripMm: 200 },
+    joint: { kind: 'fastener', widthMm: 3, partsPerPin: 4 },
+    fixedOnAxle: false, gears: null, board: null, printing: true
+};
+
+const wave = createLessonProject('waving-arm');
+const withKit = (project: ProjectState, kit: KitDefinition) => applyProjectAction(project, { type: 'set_build_kit', kit });
+/** The waving arm with another mechanism, which moves the same hand along the same path. */
+const waving = (type: MechanismConfig['type'], change: Partial<MechanismConfig> = {}): ProjectState => {
+    const { targetPartId, targetPathId, targetAnchorJointId } = wave.mechanisms[0];
+    return { ...wave, mechanisms: [{ ...createDefaultMechanism(type, `other-${type}`), targetPartId, targetPathId, targetAnchorJointId, ...change }] };
+};
+const gearLinkage = waving('gear_linkage');
+const leftHand = { targetPartId: 'left_hand_part', targetPathId: 'left-hand-path', targetAnchorJointId: 'left_hand' };
+const twoMechanisms: ProjectState = {
+    ...wave,
+    paths: {
+        ...wave.paths,
+        'left-hand-path': { ...wave.paths[wave.mechanisms[0].targetPathId!], id: 'left-hand-path', partId: 'left_hand_part', targetAnchorJointId: 'left_hand', chainRootJointId: 'left_shoulder' }
+    },
+    mechanisms: [...wave.mechanisms, { ...createDefaultMechanism('gear', 'second-mechanism'), ...leftHand, anchorX: -200, anchorY: 40 }]
+};
+const projects: Array<[string, ProjectState]> = [
+    ['Waving arm', wave],
+    ['Walking leg', createLessonProject('walking-leg')],
+    ['Spin gears', createLessonProject('spin-gears')],
+    ['a gear linkage', gearLinkage],
+    ['two mechanisms', twoMechanisms],
+    ['Waving arm with LEGO', withKit(wave, LEGO_TECHNIC)],
+    ['Spin gears with LEGO', withKit(createLessonProject('spin-gears'), LEGO_TECHNIC)],
+    ['a gear linkage with LEGO', withKit(gearLinkage, LEGO_TECHNIC)],
+    ['a gear linkage with DazzLinks', withKit(gearLinkage, DAZZLINKS)],
+    ['Waving arm with card strips', withKit(wave, CARD_STRIPS)],
+    ['Spin gears with printed parts', withKit(createLessonProject('spin-gears'), MOTIONCRAFT_PARTS)]
+];
+
+const isAt = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) < 0.01;
+const awayFrom = (a: Point) => (b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+const middleOf = ({ outline }: GuideShape): Point => {
+    const middle = (values: number[]) => (Math.min(...values) + Math.max(...values)) / 2;
+    return { x: middle(outline.map(({ x }) => x)), y: middle(outline.map(({ y }) => y)) };
+};
+/** A hole of the board: letters go from the left, and numbers from the top. Of a beam: numbers go from its start. */
+const holeInGround = ({ profile: { boardCells, gridPitchMm }, kitBuild }: BuildPlanV1, name: string): Point => {
+    if (kitBuild?.ground?.kind === 'beam') {
+        const { startMm, endMm, holes } = kitBuild.ground;
+        const along = (Number(name) - 1) / (holes - 1);
+        return { x: (startMm.x + (endMm.x - startMm.x) * along) / kitBuild.scale, y: (startMm.y + (endMm.y - startMm.y) * along) / kitBuild.scale };
+    }
+    const middle = (boardCells - 1) / 2;
+    return { x: (name.charCodeAt(0) - 65 - middle) * gridPitchMm, y: (middle - Number(name.slice(1)) + 1) * gridPitchMm };
+};
+/** The holes of the ground that a sentence names: "H13 and H5", "ground-beam holes 5 and 8". */
+const groundHolesIn = (sentence: string) => [
+    ...[...sentence.matchAll(/\b[A-O]\d{1,2}\b/g)].map(([name]) => name),
+    ...[...sentence.matchAll(/ground-beam holes? (\d+(?:(?:,| and) \d+)*)/g)].flatMap(([, names]) => names.match(/\d+/g)!)
+];
+const asPrinted = (sentence: string) => sentence.split(' ').map(word => pdfText(word)).join(' ');
+
+for (const [name, project] of projects) {
+    const plan = createBuildPlanV1(project);
+    const sections = guideSections(plan);
+    const steps = sections.flatMap(section => section.steps);
+
+    // The steps, their order and their words are those of the screen.
+    const onScreen = (assemblyMode: 'character' | 'mechanism', selectedRecipeId: string | null) =>
+        prepareAssemblyGuideModel({ project, selectedRecipeId, assemblyMode, lane: 'kit' }).activePlaybackSteps.map(({ index, label, instruction }) => [index, label, instruction]);
+    assert.deepEqual(
+        sections.map(section => section.steps.map(({ number, label, instruction }) => [number, label, instruction])),
+        plan.kitBuild ? [plan.kitBuild.steps.map(({ order, label, instruction }) => [order, label, instruction])]
+            : [onScreen('character', null), ...project.mechanisms.map(({ id }) => onScreen('mechanism', id))],
+        `${name}: the steps of the screen`
+    );
+    assert(steps.length > 7, `${name}: the build has steps`);
+
+    // What to gather is the list of the plan, and a part that the lists of parts know has its drawing.
+    const gathered = plan.kitBuild ? steps[0].items ?? [] : guideParts(plan);
+    assert.deepEqual(gathered.map(item => [item.name, item.quantity]), [...buildPlanPartLines(plan), ...plan.kitBuild?.printed ?? []].map(line => [line.name, line.quantity]), `${name}: what to gather`);
+    const partsOf = new Map(plan.mechanisms.map(({ ref, mechanism }): [string, readonly MechanismPart[]] => [ref, mechanismParts(mechanism!, plan.profile)]));
+    const known = new Set([...partsOf.values()].flat().map(part => part.name));
+    for (const item of gathered.filter(item => known.has(item.name))) assert(item.shape?.outline.length || item.pin, `${name}: ${item.name} has a drawing`);
+
+    // Every step has a picture of what it adds, and what is there stays there.
+    const comesWith = new Map<string, GuideStep>();
+    let before: GuideScene | undefined;
+    for (const step of steps) {
+        const { items, scene } = step;
+        const at = `${name}, ${step.number}. ${step.label}`;
+        assert(items ? items.length : scene.shapes.some(({ isActive }) => isActive), `${at}: a picture that shows something new`);
+        if (!scene) continue;
+        assert(!/null/.test(JSON.stringify(scene)), `${at}: every number of the picture is a number`);
+        const ids = new Set(scene.shapes.map(({ id }) => id));
+        assert.equal(ids.size, scene.shapes.length, `${at}: nothing is drawn twice`);
+        for (const id of ids) if (!comesWith.has(id)) comesWith.set(id, step);
+        // What is joined on the table lies there until a step hangs it on the mechanism.
+        if (!scene.ground) continue;
+        for (const { id } of before?.shapes ?? []) assert(ids.has(id), `${at}: ${id} is still there`);
+        before = scene;
+    }
+    const pins = plan.kitBuild ? plan.kitBuild.characterPins : plan.character.fixedPins;
+    const wanted = [
+        ...[...partsOf].flatMap(([ref, parts]) => parts.map(({ id }) => `${ref}:${id}`)),
+        ...plan.character.parts.map(({ ref }) => ref),
+        ...plan.character.freePivots.map(({ ref }) => ref)
+    ];
+    const built: readonly GuideShape[] = before?.shapes ?? [];
+    for (const id of wanted) assert(comesWith.get(id)?.scene?.shapes.find(shape => shape.id === id)?.isActive && built.some(shape => shape.id === id), `${name}: a step adds ${id}`);
+    assert(pins.length && plan.character.freePivots.length, `${name}: the character is part of the build`);
+
+    // The joints are where the plan has them.
+    for (const { ref, geometry } of plan.mechanisms) {
+        for (const { id, on: [joint], kind } of partsOf.get(ref)!.filter(part => part.kind === 'pin')) {
+            const point = geometry.points.find(candidate => candidate.label === (joint === 'R' ? 'OUT' : joint));
+            assert(point, `${name}: the plan has joint ${joint}`);
+            const shape = built.find(candidate => candidate.id === `${ref}:${id}`)!;
+            assert(isAt(middleOf(shape), { x: point.xMm, y: point.yMm }), `${name}: the ${kind} of joint ${joint} is where the plan has it`);
+        }
+    }
+
+    // What a sentence names is in its picture, at that place and with that number.
+    let [ofGround, ofStrips, ofGears, ofSpacers] = [0, 0, 0, 0];
+    for (const step of steps) {
+        const { instruction, scene } = step;
+        if (!scene) continue;
+        const says = `${name}, ${step.number}. ${step.label}: "${instruction}"`;
+        const isRinged = (at: Point) => scene.rings.some(ring => isAt(ring.at, at));
+
+        for (const hole of groundHolesIn(instruction)) {
+            const at = holeInGround(plan, hole);
+            assert(scene.rings.some(ring => ring.name === hole && isAt(ring.at, at)), `${says}: ${hole} has a ring and its name`);
+            assert(scene.shapes.some(shape => shape.kind === 'pin' && isAt(middleOf(shape), at)), `${says}: a pin is in ${hole}`);
+            ofGround += 1;
+        }
+        for (const { name: hole, at } of scene.rings) if (hole) assert(isAt(at, holeInGround(plan, hole)), `${says}: the ring at ${hole} is there`);
+
+        // "hole 3 of the input link", "hole 1 of a 9-hole beam", "hole 5 of both beams".
+        for (const [, hole, count, strip] of instruction.matchAll(/hole (\d+) of (?:the |an? )?(?:(\d+)-hole )?((?:\w+ )?(?:links?|beams?)|coupler(?: beam)?)/g)) {
+            const role = /^(input|output|drive|coupler)/.exec(strip)?.[1];
+            const labelOf = ({ id }: GuideShape) => [...partsOf].flatMap(([ref, parts]) => parts.filter(part => id === `${ref}:${part.id}`))[0].label.toLowerCase();
+            const strips: GuideShape[] = scene.shapes.filter(shape => shape.isNumbered && (!count || shape.holes.length === Number(count)) && (!role || labelOf(shape).startsWith(role)));
+            assert(strips.length, `${says}: the ${strip} has numbers on its holes`);
+            for (const { holes } of strips) assert(holes[Number(hole) - 1] && isRinged(holes[Number(hole) - 1]), `${says}: hole ${hole} of the ${strip} has a ring`);
+            ofStrips += 1;
+        }
+
+        // "20 mm from its center", "1 hole from the axle".
+        const [, away, unit] = /(\d+) (mm|holes?) from (?:its center|the axle|each gear center)/.exec(instruction) ?? [];
+        if (away) {
+            const awayMm = unit === 'mm' ? Number(away) : Number(away) * plan.profile.gridPitchMm;
+            const axles = scene.shapes.filter(({ id }) => /:gear-\d+$/.test(id)).map(({ holes }) => holes[0]);
+            const moving = scene.rings.filter(ring => !ring.name);
+            assert(moving.length && moving.every(({ at }) => axles.some(axle => Math.abs(awayFrom(axle)(at) - awayMm) < 0.01)), `${says}: the ring is that far from an axle`);
+            assert(unit !== 'mm' || scene.measures.some(({ from, to, text }) => text === `${away} mm` && Math.abs(awayFrom(from)(to) - awayMm) < 0.01), `${says}: the picture has the distance`);
+            ofGears += 1;
+        }
+
+        if (!plan.kitBuild) {
+            const [, count] = /with (a|\d+) spacers?/.exec(instruction) ?? [];
+            const spacers = count ? Number(count) || 1 : 0;
+            assert.equal(scene.shapes.filter(({ id, kind }) => kind === 'spacer' && comesWith.get(id) === step).length, spacers, `${says}: as many spacers as it says`);
+            assert.equal(scene.stacks.flatMap(({ layers }) => layers).filter(({ kind, isNew }) => kind === 'spacer' && isNew).length, spacers, `${says}: the side view has them`);
+            ofSpacers += spacers;
+        }
+    }
+    assert(ofGround > 1 && (ofStrips > 3 || ofGears), `${name}: the sentences name holes`);
+    if (!plan.kitBuild) assert.equal(ofSpacers, [...partsOf.values()].flat().filter(({ kind }) => kind === 'spacer').length, `${name}: every spacer is in a sentence`);
+
+    // The legs of a fastener are open when the step says so, and not before.
+    if (!plan.kitBuild) {
+        const said = plan.mechanisms.flatMap(({ sectionId }) => plan.steps.filter(step => step.sectionId === sectionId)).map(step => step.stack.some(({ role }) => role === 'fastener-tabs'));
+        const drawn = sections.slice(1).flatMap(section => section.steps).map(({ scene }) => Boolean(scene?.stacks.some(({ pin }) => pin.isOpen)));
+        assert.deepEqual(drawn, said, `${name}: the legs of the fasteners`);
+        assert(said.some(Boolean));
+    }
+
+    // What the mechanism moves hangs on it by one of its own holes.
+    for (const { ref, recipe, geometry } of plan.mechanisms) {
+        for (const { portId, targetPartId } of recipe.outputBindings) {
+            const piece = built.find(({ id }) => id === plan.character.parts.find(part => part.id === targetPartId)?.ref)!;
+            const joints = partsOf.get(ref)!.filter(part => part.kind === 'pin' && part.on[0] === portId);
+            const point = geometry.points.find(({ label }) => label === (portId === 'R' ? 'OUT' : portId))!;
+            assert(joints.length && piece.holes.some(hole => isAt(hole, { x: point.xMm, y: point.yMm })), `${name}: ${targetPartId} hangs on joint ${portId}`);
+        }
+    }
+
+    // On paper: every step with its number, its name and its whole sentence, one after the other, in black and gray.
+    const pdf = plan.kitBuild ? makeKitSheetPdf(plan)! : makeAssemblyGuidePdfFromBuildPlan(plan);
+    const words = pdfWords(pdf);
+    let from = 0;
+    for (const { number, label, instruction } of steps) {
+        const at = words.indexOf(`${number} ${asPrinted(label)} ${asPrinted(instruction)}`, from);
+        assert(at >= from, `${name}: step ${number}, ${label}, is on paper after the one before it`);
+        from = at + 1;
+    }
+    const inside = [plan.sourceDigest, plan.artworkSourceDigest, ...plan.steps.map(({ id }) => id), ...plan.mechanisms.flatMap(mechanism => [mechanism.ref, mechanism.sourceMechanismId]),
+        ...plan.motions.map(({ id }) => id), ...plan.character.freePivots.flatMap(pin => [pin.ref, pin.jointId])];
+    for (const text of inside) assert(!words.includes(text), `${name}: the guide does not print ${text}`);
+    const document = await PDFDocument.load(pdfBytes(pdf));
+    for (const page of document.getPages()) assert.deepEqual(page.getSize(), { width: LETTER_PDF_PAGE.width, height: LETTER_PDF_PAGE.height });
+    if (!plan.kitBuild) assert(!/\b(?:rg|RG|k|K|sc|SC|scn|SCN|cs|CS)\b/.test(pdf.replace(/\((?:\\.|[^\\)])*\)/g, '')), `${name}: no color`);
+}
+
+// The mechanism can move an object. One that somebody cuts has its outline in the picture, and one that is brought along its name.
+for (const object of [{ ...createDrawableObject('trophy'), name: 'Class trophy' }, { ...createDefaultSceneObject('piggy-bank', 'trophy'), name: 'Class trophy' }]) {
+    const pathId = 'trophy-path';
+    const plan = createBuildPlanV1({
+        ...wave,
+        sceneObjects: { trophy: object }, sceneObjectOrder: ['trophy'],
+        paths: { [pathId]: { ...wave.paths[wave.mechanisms[0].targetPathId!], id: pathId, partId: '', sceneObjectId: 'trophy', targetAnchorJointId: undefined } },
+        mechanisms: [{ ...wave.mechanisms[0], outputs: undefined, targetPartId: undefined, targetAnchorJointId: undefined, targetSceneObjectId: 'trophy', targetPathId: pathId }]
+    });
+    const { scene } = guideSections(plan).flatMap(section => section.steps).find(({ label }) => label === 'Attach Class trophy') ?? {};
+    assert.equal(scene?.stacks[0].layers.at(-1)?.name, 'Class trophy', 'the side view has the object in front');
+    assert.equal(scene.shapes.some(({ kind, isActive }) => kind === 'piece' && isActive), object.fabrication === 'cuttable', 'the picture has the outline of what is cut');
+}
+
+// An older file can have a mechanism that nobody can choose any more. Each of its steps has a picture too.
+for (const type of REFERENCE_EXPORT_READY_TYPES.filter(candidate => !isMechanismTypeEnabled(candidate))) {
+    const plan = createBuildPlanV1(waving(type));
+    for (const { label, items, scene } of guideSections(plan).flatMap(section => section.steps)) assert((items ?? scene.shapes).length && !/null/.test(JSON.stringify(items ?? scene)), `${type}: ${label} has a picture`);
+    assert(!/NaN|Infinity/.test(makeAssemblyGuidePdfFromBuildPlan(plan)), `${type}: numbers`);
+}
+
+console.log('printed guide ok: the steps of the screen, each with its picture, its holes and its spacers, for every kit');

@@ -1,5 +1,6 @@
 import type { Point } from '../types';
 import type { BuildPlanV1 } from './buildPlanTypes';
+import { assemblyGuidePages } from './fabricationAssemblyGuide';
 import { boardGrid, kitLayoutForPlan, withKitLayoutLabels, type KitLayoutLabelV1, type KitLayoutV1, type LabelledKitLayoutV1 } from './kitLayout';
 import { KIT_GEAR_LABEL_MM, kitGearSheetPlacements, type KitGearPlacementV1 } from './kitPrintedGears';
 import {
@@ -17,14 +18,13 @@ import {
     circlePath,
     hexRgb,
     makePdfDocument,
-    makeSimplePdfPageContents,
     num,
     pdfTextAt as text,
     pdfTextCentred
 } from './simplePdf';
 
 /**
- * The kit sheet of a kit build: the parts to gather, what to print, the steps,
+ * The kit sheet of a kit build: what to print, the steps with their pictures,
  * then the layout sheet at actual size, tiled over Letter pages, then any
  * printed gears at actual size, with a 50 mm check bar on each of those pages.
  * Layout millimetres are y down like the screen; PDF points are y up, so every
@@ -75,28 +75,20 @@ export const kitSheetGearPlacements = (plan: BuildPlanV1) => plan.kitBuild
     : [];
 const pageCount = (placements: readonly KitGearPlacementV1[]) => Math.max(0, ...placements.map(placement => placement.page));
 
-/**
- * The first pages: the kit parts, what to print, and the steps; a section with nothing in it is left out.
- * How to print at actual size is said once, beside the check bar on each page drawn at actual size.
- */
-export const kitSheetLines = (plan: BuildPlanV1, tileCount: number): string[] => {
+/** What to print, on one line under the title. How to print at actual size is said once, beside the check bar on each page drawn at actual size. */
+export const kitSheetPrintLine = (plan: BuildPlanV1, tileCount: number): string | undefined => {
     const build = plan.kitBuild;
-    if (!build) return [];
+    if (!build) return undefined;
     const pieces = plan.character.parts.length + (plan.objects?.parts.length ?? 0);
     const pages = (count: number) => (count === 1 ? '1 page' : `${count} pages`);
     const gearPages = pageCount(kitSheetGearPlacements(plan));
     const print = [
-        ...(pieces ? [`  ${pieces} cut pieces at ${Math.round(build.scale * 100)}%`] : []),
-        ...build.printed.map(part => `  ${part.quantity} x ${part.name}`),
-        ...(tileCount ? [`  Layout sheet: ${pages(tileCount)}`] : []),
-        ...(gearPages ? [`  Gear sheet: ${pages(gearPages)}`] : [])
+        ...(pieces ? [`${pieces} cut pieces at ${Math.round(build.scale * 100)}%`] : []),
+        ...build.printed.map(part => `${part.quantity} x ${part.name}`),
+        ...(tileCount ? [`Layout sheet: ${pages(tileCount)}`] : []),
+        ...(gearPages ? [`Gear sheet: ${pages(gearPages)}`] : [])
     ];
-    const sections = [
-        build.parts.length ? [`${build.kit.name} parts`, ...build.parts.map(part => `  ${part.quantity} x ${part.name}`)] : [],
-        print.length ? ['Print', ...print] : [],
-        build.steps.length ? ['Steps', ...build.steps.map(step => `  ${step.order}. ${step.label}: ${step.instruction}`)] : []
-    ].filter(section => section.length);
-    return sections.flatMap((section, index) => (index ? ['', ...section] : section));
+    return print.length ? `Print: ${print.join(' / ')}` : undefined;
 };
 
 const INK = hexRgb(HINGE_COLORS.ring);
@@ -284,9 +276,9 @@ export const makeKitSheetPdf = (plan: BuildPlanV1): string | undefined => {
     const layout = placed && { ...placed, labels: offCutLines(placed.labels, tiles) };
     const gears = kitSheetGearPlacements(plan);
     const gearPages = pageCount(gears);
-    const summary = makeSimplePdfPageContents(title, kitSheetLines(plan, tiles.length));
+    const print = kitSheetPrintLine(plan, tiles.length);
     return makePdfDocument([
-        ...summary,
+        ...assemblyGuidePages(plan, title, print ? [print] : []),
         ...(layout ? tiles.map(tile => tilePage(layout, board && { ...board, names: offCutLines(board.names, tiles) }, tile, title)) : []),
         ...Array.from({ length: gearPages }, (_, index) => gearPage(gears.filter(gear => gear.page === index + 1), index + 1, gearPages, title))
     ], LETTER_PDF_PAGE, { title: `${title} kit sheet` });
