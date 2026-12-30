@@ -21,7 +21,7 @@ const VIEWS = {
 } as const;
 
 for (const kit of [undefined, LEGO_TECHNIC]) {
-  test(`${kit?.name ?? 'MotionCraft parts'}: Foundry, Design, Project and Assembly show the same parts`, async ({ page }, testInfo) => {
+  test(`${kit?.name ?? 'MotionCraft kit'}: Foundry, Design, Project and Assembly show the same parts`, async ({ page }, testInfo) => {
     test.skip(Boolean(kit) && !KIT_PILOT, 'kits are off in this build (VITE_KIT_PILOT=0)');
     const project = kit ? withKit(gearCrankArm(), kit) : gearCrankArm();
     const { mechanisms: [mechanism], settings: { physicalKit } } = project;

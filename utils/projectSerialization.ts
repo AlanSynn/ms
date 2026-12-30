@@ -50,7 +50,7 @@ const persistedMetadata = (metadata: ProjectState["metadata"]) => {
 /**
  * Kit projects are stored as version 3 everywhere (portable files, browser autosave, earlier
  * versions, class saves), so apps from before kits, which read only 1 and 2, refuse them instead
- * of dropping the kit and printing MotionCraft parts. In memory every project is version 2.
+ * of dropping the kit and printing the MotionCraft kit. In memory every project is version 2.
  */
 export const portableSchemaVersion = (project: Pick<ProjectState, "settings">): StoredProjectVersion =>
   project.settings.physicalKit.buildKit ? KIT_PROJECT_SCHEMA_VERSION : APP_STATE_VERSION;
@@ -140,11 +140,11 @@ const projectBuildKit = (project: unknown): unknown => {
   return isRecord(settings.physicalKit) ? settings.physicalKit.buildKit : undefined;
 };
 
-/** A file whose kit this app cannot build with is refused, never opened with MotionCraft parts in its place. */
+/** A file whose kit this app cannot build with is refused, never opened with the MotionCraft kit in its place. */
 export const KIT_PROJECT_UNAVAILABLE = "This project builds with a kit, which this MotionCraft cannot open. The original project is unchanged.";
 export const projectKitError = (error: string) => `This project's kit cannot be used. ${error}. The original project is unchanged.`;
 /**
- * A build without kits refuses kit projects instead of printing MotionCraft parts for a kit design.
+ * A build without kits refuses kit projects instead of printing the MotionCraft kit for its design.
  * This checks the kit's envelope only (kitEnvelope.ts), so the startup bundle holds no kit reader;
  * readers of files, versions and class saves also run the full reader (projectKitReader.projectWithReadKit).
  */

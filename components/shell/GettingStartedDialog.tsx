@@ -3,11 +3,12 @@ import { ArrowRight, FileJson, FolderOpen, PersonStanding } from 'lucide-react';
 import type { BrowserRecoveryCandidate } from '../../hooks/useColdAutosaveRecovery';
 import { BrowserRecoveryAction } from './BrowserRecoveryAction';
 import { ClassSlot } from '../classSpace/ClassSpaceSlot';
-import type { BodyPartLayer, MechanismConfig, Point, ProjectState } from '../../types';
-import { pathFromPoints, sceneToSvg } from '../../utils/coordinates';
-import { gearTrainCenters, gearTrainPitchRadii } from '../../utils/kinematics';
+import { ahead } from '../../runtime/onDemand';
+import type { BodyPartLayer, Point, ProjectState } from '../../types';
+import { pathFromPoints, SCENE_PX_PER_MM, sceneToSvg } from '../../utils/coordinates';
 import { unpaintedStarter } from '../../utils/artworkTargets';
 import { type ClassroomLessonId, createLessonProject, createSampleProject } from '../../utils/project';
+import type { MechanismPicture } from '../../utils/mechanismPicture';
 import { fabricablePartOutlinePoints, partLandmarkLocalPoints, partOutlinePathD } from '../../utils/partGeometry';
 import { ACTION_COLORS, HINGE_COLORS, PATH_COLORS, SCENE_BACKGROUND } from '../../utils/sceneColors';
 
@@ -62,27 +63,8 @@ const previewViewBox = (points: Point[]) => {
 };
 
 
-const mechanismSceneAnchor = (mechanism: MechanismConfig): Point =>
-    mechanism.sceneAnchor ?? mechanism.transform ?? { x: mechanism.anchorX ?? 0, y: mechanism.anchorY ?? 0 };
-
-const lessonGearGlyphs = (project: ProjectState | null) => (project?.mechanisms ?? [])
-    .filter(mechanism => mechanism.type === 'gear' || mechanism.type === 'planetary_gear')
-    .map(mechanism => {
-        const centers = mechanism.type === 'gear' ? gearTrainCenters(mechanism) : [mechanismSceneAnchor(mechanism)];
-        const radii = mechanism.type === 'gear' ? gearTrainPitchRadii(mechanism) : (mechanism.gearTrainRadii ?? [38, mechanism.outputGearRadius ?? 38]);
-        const r1 = Math.max(24, Math.min(62, radii[0] ?? 38));
-        const r2 = Math.max(24, Math.min(62, radii[1] ?? r1));
-        const c1 = sceneToSvg(centers[0] ?? mechanismSceneAnchor(mechanism));
-        const c2 = sceneToSvg(centers.at(-1) ?? { x: (centers[0]?.x ?? 0) + r1 + r2 + 8, y: centers[0]?.y ?? 0 });
-        return {
-            id: mechanism.id,
-            color: mechanism.color || '#7c3aed',
-            c1,
-            c2,
-            r1,
-            r2
-        };
-    });
+/** The first download has no code that draws parts. A card gets its mechanism a moment later. */
+const pictureCode = ahead(() => import('../../utils/mechanismPicture'));
 
 const lessonPreviewProject = (lessonId: string): ProjectState | null => {
     try {
@@ -103,59 +85,28 @@ const starterRigPreviewProject = (project: ProjectState): ProjectState => {
     };
 };
 
-const GuidedLessonMotionPreview = ({ lessonId, project }: { lessonId: string; project: ProjectState | null }) => {
-    const allVisibleParts = project?.partOrder
-        .map(id => project.parts[id])
-        .filter((part): part is BodyPartLayer => Boolean(part) && part.visible !== false) ?? [];
+const GuidedLessonMotionPreview = ({ lessonId, project, drawMechanism }: {
+    lessonId: string;
+    project: ProjectState | null;
+    drawMechanism?: (project: ProjectState) => MechanismPicture;
+}) => {
+    const mechanism = useMemo(() => project && drawMechanism ? drawMechanism(project) : [], [drawMechanism, project]);
     const selectedPath = project?.selectedPathId ? project.paths[project.selectedPathId] : Object.values(project?.paths ?? {})[0];
     const generatedPath = !selectedPath ? project?.mechanisms.find(mechanism => mechanism.generatedPath?.length)?.generatedPath : undefined;
     const tracePoints = selectedPath?.points?.length ? selectedPath.points : generatedPath;
-    const svgPoints: Point[] = [];
-    const focusPoints: Point[] = [];
+    const svgPoints: Point[] = tracePoints?.map(sceneToSvg) ?? [];
     const highlightedPartIds = new Set(
         [selectedPath?.partId, project?.selectedPartId]
             .filter((id): id is string => Boolean(id))
     );
-    const previewPartIds = new Set(highlightedPartIds);
-    const preferredPreviewParts = [
-        'torso',
-        'head',
-        'left_arm_upper',
-        'right_arm_upper',
-        'left_leg_upper',
-        'right_leg_upper'
-    ];
-    for (const id of preferredPreviewParts) {
-        if (allVisibleParts.some(part => part.id === id)) previewPartIds.add(id);
-    }
-    for (const part of allVisibleParts) {
-        if (previewPartIds.size >= 8) break;
-        previewPartIds.add(part.id);
-    }
-    const visibleParts = allVisibleParts.filter(part => previewPartIds.has(part.id));
-    const parts = visibleParts.map(part => {
-        const landmarks = partLandmarkLocalPoints(part, project?.skeleton);
-        const outline = fabricablePartOutlinePoints(part, landmarks);
-        const outlineSvgPoints = outline.map(point => sceneToSvg(transformPartLocalToScene(part, point)));
-        svgPoints.push(...outlineSvgPoints);
-        if (highlightedPartIds.has(part.id)) focusPoints.push(...outlineSvgPoints);
+    const parts = (project?.partOrder ?? []).map(id => project!.parts[id]).filter(part => part?.visible).map(part => {
+        const landmarks = partLandmarkLocalPoints(part, project!.skeleton);
+        svgPoints.push(...fabricablePartOutlinePoints(part, landmarks).map(point => sceneToSvg(transformPartLocalToScene(part, point))));
         return { part, landmarks, outlineD: partOutlinePathD(part, landmarks, { scale: part.transform.scale, flipY: true }) };
     });
-    const traceSvgPoints = tracePoints?.map(sceneToSvg) ?? [];
-    svgPoints.push(...traceSvgPoints);
-    focusPoints.push(...traceSvgPoints);
-    const gearGlyphs = lessonGearGlyphs(project);
-    for (const glyph of gearGlyphs) {
-        const gearPoints = [
-            { x: glyph.c1.x - glyph.r1, y: glyph.c1.y - glyph.r1 },
-            { x: glyph.c1.x + glyph.r1, y: glyph.c1.y + glyph.r1 },
-            { x: glyph.c2.x - glyph.r2, y: glyph.c2.y - glyph.r2 },
-            { x: glyph.c2.x + glyph.r2, y: glyph.c2.y + glyph.r2 }
-        ];
-        svgPoints.push(...gearPoints);
-        focusPoints.push(...gearPoints);
-    }
-    const box = previewViewBox(focusPoints.length >= 2 ? focusPoints : svgPoints);
+    mechanism.forEach(({ outlineMm }) => svgPoints.push(...outlineMm.map(({ x, y }) => sceneToSvg({ x: x * SCENE_PX_PER_MM, y: y * SCENE_PX_PER_MM }))));
+    const board = sceneToSvg({ x: 0, y: 0 });
+    const box = previewViewBox(svgPoints);
     const traceD = tracePoints?.length ? pathFromPoints(tracePoints, Boolean(selectedPath?.closed), selectedPath?.smoothness ?? 42) : '';
     const traceLength = tracePoints?.slice(1).reduce((sum, point, index) => sum + sceneDistance(tracePoints[index] ?? point, point), 0) ?? 0;
 
@@ -173,12 +124,9 @@ const GuidedLessonMotionPreview = ({ lessonId, project }: { lessonId: string; pr
                     </g>;
                 })}
             </g>
-            {gearGlyphs.map(glyph => <g key={glyph.id} opacity="0.92">
-                <circle cx={glyph.c1.x} cy={glyph.c1.y} r={glyph.r1} fill="#e9f2ff" stroke={glyph.color} strokeWidth="5" strokeDasharray="4 6" />
-                <circle cx={glyph.c2.x} cy={glyph.c2.y} r={glyph.r2} fill="#fceedb" stroke="#b76b1c" strokeWidth="5" strokeDasharray="4 6" />
-                <path d={`M ${glyph.c1.x - glyph.r1 * 0.48} ${glyph.c1.y} A ${glyph.r1 * 0.48} ${glyph.r1 * 0.48} 0 1 0 ${glyph.c1.x + glyph.r1 * 0.48} ${glyph.c1.y}`} fill="none" stroke="#475569" strokeWidth="3" strokeLinecap="round" />
-                <path d={`M ${glyph.c2.x + glyph.r2 * 0.48} ${glyph.c2.y} A ${glyph.r2 * 0.48} ${glyph.r2 * 0.48} 0 1 1 ${glyph.c2.x - glyph.r2 * 0.48} ${glyph.c2.y}`} fill="none" stroke="#475569" strokeWidth="3" strokeLinecap="round" />
-            </g>)}
+            <g transform={`translate(${board.x} ${board.y}) scale(${SCENE_PX_PER_MM})`} stroke="#334155" fillRule="evenodd">
+                {mechanism.map(({ id, d, fill }) => <path key={id} data-part={id} d={d} fill={fill} vectorEffect="non-scaling-stroke" />)}
+            </g>
             {/* Cased like every student path (DESIGN.md, Paths): ink edge, white band, violet core. */}
             {traceD && <g>
                 <path d={traceD} fill="none" stroke={PATH_COLORS.edge} strokeWidth="10.6" strokeLinecap="round" strokeLinejoin="round" />
@@ -212,6 +160,7 @@ export const GettingStartedDialog = ({ guidedLessons, startsWithGuides = false, 
     const packageInputRef = useRef<HTMLInputElement>(null);
     const [showGuided, setShowGuided] = useState(startsWithGuides);
     const [previewProjects, setPreviewProjects] = useState<Record<string, ProjectState | null>>({});
+    const [drawMechanism, setDrawMechanism] = useState<(project: ProjectState) => MechanismPicture>();
     const starterRigProject = useMemo(() => unpaintedStarter(createSampleProject()), []);
     const starterRigPreview = useMemo(
         () => starterRigPreviewProject(starterRigProject),
@@ -228,6 +177,8 @@ export const GettingStartedDialog = ({ guidedLessons, startsWithGuides = false, 
     useEffect(() => {
         if (!showGuided) return;
         let cancelled = false;
+        // Without the file a card shows the character and its path.
+        pictureCode().then(({ mechanismPicture }) => { if (!cancelled) setDrawMechanism(() => mechanismPicture); }, () => undefined);
         let index = 0;
         let idleHandle = 0;
         let timeoutHandle = 0;
@@ -294,7 +245,7 @@ export const GettingStartedDialog = ({ guidedLessons, startsWithGuides = false, 
             </div>
             {showGuided ? <div className="guided-project-library" data-testid="guided-project-library">
                 {guidedLessons.map(lesson => <button key={lesson.id} type="button" className="template-tile primary guided-project-card" data-testid={`guided-project-card-${lesson.id}`} aria-label={`${lesson.actionLabel}: ${lesson.outcome}`} data-change-cue={lesson.changeCue} data-build-cue={lesson.buildCue} data-direct-translation={lesson.sensemaking?.directTranslation ?? ''} data-evidence-cue={lesson.sensemaking?.evidenceCue ?? ''} data-expected-answer={lesson.sensemaking?.expectedAnswer ?? ''} data-clip-slot={lesson.sensemaking?.clipSlot ?? ''} onClick={() => onLesson(lesson.id, previewProjects[lesson.id] ?? undefined)}>
-                    <GuidedLessonMotionPreview lessonId={lesson.id} project={previewProjects[lesson.id]} />
+                    <GuidedLessonMotionPreview lessonId={lesson.id} project={previewProjects[lesson.id]} drawMechanism={drawMechanism} />
                     <strong>{lesson.outcome}</strong>
                     <span className="guided-card-cues" aria-hidden="true">
                         <span><em>Change</em> {lesson.changeCue}</span>

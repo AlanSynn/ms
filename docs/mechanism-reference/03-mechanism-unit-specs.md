@@ -8,7 +8,7 @@ Before a mechanism becomes user-visible, exported, or fabricated, normalize it t
 
 ```pseudo
 ready = params
-ready.physical_profile_key = "motionsmith-ms4n"
+ready.physical_profile_key = "motioncraft-kit"
 ready.grid_system_enabled = true unless explicitly false
 ready.grid_cell_cm = 2.0 unless another pitch choice is selected
 ready.hole_diameter_mm = 4.0

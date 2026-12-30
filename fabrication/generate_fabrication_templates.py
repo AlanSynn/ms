@@ -87,7 +87,7 @@ ASSEMBLY_SCHEMA_VERSION = "automataii.fabrication.assembly.v1"
 BOARD_COLUMNS = tuple(range(1, 16))
 BOARD_ROWS = tuple(chr(ord("A") + index) for index in range(15))
 DEFAULT_PHYSICAL_KIT_PROFILE = PhysicalKitProfile(
-    key="motionsmith-ms4n",
+    key="motioncraft-kit",
     default_pitch_mm=DEFAULT_GRID_PITCH_MM,
     hole_diameter_mm=4.0,
     gear_radius_per_tooth_mm=1.25,
@@ -3855,9 +3855,8 @@ sort the parts, then use the matching `assembly/` guide.
 - Spacer preset: S10 only, a 10 mm outside-diameter stackable washer.
 - Handle preset: triangular paper-tent glue handle only; previous crank/tripod
   handles are intentionally removed from the generated package.
-- Default profile key: `{spec.profile.key}`. Legacy `ms4n` / `motionsmith-ms4n`
-  identifiers are compatibility labels; the committed fabrication contract is
-  this 20.0 mm / {spec.hole_diameter_mm:.1f} mm board unless a custom output directory is generated.
+- Profile key: `{spec.profile.key}`. The committed files are for this 20.0 mm / {spec.hole_diameter_mm:.1f} mm board;
+  generate another board into a directory of its own.
 - Red paths are cuts, blue circles are drill/cut holes, gray lines are score/reference geometry.
 - Gear attachment-hole pattern: gears expose only axle holes or board-grid attachment holes;
   no gear uses non-grid fallback holes. Cams may use radial crank/linkage/handle holes only
@@ -3869,13 +3868,9 @@ sort the parts, then use the matching `assembly/` guide.
 
 These files are nominal geometry, not material-specific kerf compensation. Before a workshop run, cut a small test coupon and adjust hole scaling/kerf for the chosen material, fasteners, printer, bit, or laser. The gears are educational/prototyping gears for automata experiments, not certified power-transmission gears.
 
-## Relationship to `kit/`
+## The kit and the app
 
-`kit/` and `fabrication/` are intentionally separate physical-asset packages:
-
-- `kit/` contains the existing educational/module-oriented MS4N activity sheets, prompt cards, checks, and broad classroom materials.
-- `fabrication/` is the nominal-millimetre manufacturing package for the constrained physical parts requested here: gears, planetary ring gears, linkage bars, cams, followers, brackets, spacers, handles, and workshop cut sheets.
-- Shared physical assumptions come from `fabrication/generate_fabrication_templates.py` and are mirrored by `utils/fabrication.ts`; do not hand-edit generated `fabrication/` SVGs without updating the generator and drift test.
+The sizes come from `fabrication/generate_fabrication_templates.py`, and `utils/fabricationContract.ts` has the same ones for the app. Change both together and generate the files again; do not edit a generated SVG by hand. The tests compare the two.
 
 ## Contents
 
@@ -3906,7 +3901,7 @@ python3 fabrication/generate_fabrication_templates.py --output fabrication
 For a custom 2.5 cm board pitch, generate to a separate directory instead of overwriting the committed package:
 
 ```bash
-python3 fabrication/generate_fabrication_templates.py --output /tmp/automataii-fabrication-2_5cm --grid-cell-cm 2.5
+python3 fabrication/generate_fabrication_templates.py --output /tmp/motioncraft-kit-2_5cm --grid-cell-cm 2.5
 ```
 """
 

@@ -59,8 +59,8 @@ const exported = applyProjectAction(lego, { type: 'set_export', fabricationPacka
 assert(exported.lastExport);
 assert.equal(withKit(exported, LEGO_TECHNIC), exported, 'choosing the kit the project has changes nothing: same revision, export kept');
 assert.equal(withKit(exported, structuredClone(LEGO_TECHNIC)), exported, 'an equal copy is the same kit');
-assert.notEqual(withKit(exported, null), exported, 'MotionCraft parts is a change');
-assert.equal(withKit(lesson, null), lesson, 'MotionCraft parts on a project without a kit changes nothing');
+assert.notEqual(withKit(exported, null), exported, 'the MotionCraft kit is a change');
+assert.equal(withKit(lesson, null), lesson, 'the MotionCraft kit on a project without another one changes nothing');
 
 // Fabrication validation: a kit project's mechanisms get the kit check, or a pending blocker until it loads.
 const pending = validateForFabricationWith(lego, undefined);

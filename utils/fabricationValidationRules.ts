@@ -81,15 +81,15 @@ export const validateMechanismPreviewReadiness = (mechanism: MechanismConfig, ph
 };
 
 /**
- * A gear moves a part or a link that is fastened in one of its holes. The gear with 8 teeth has none, and a gear cut from card for
- * a board with a small hole spacing keeps too little card around its outer holes.
+ * A gear moves a part or a link that is fastened in one of its holes. The gear with 8 teeth has none. Gears cut from card for a
+ * board with a small hole spacing keep too little card around the outer holes, and the one with 8 teeth around its axle.
  */
 export const gearOutputFix = (mechanism: MechanismConfig, { buildKit }: Pick<PhysicalKitSettings, 'buildKit'>): string | undefined => {
     if (mechanism.type !== 'gear' && mechanism.type !== 'gear_linkage') return undefined;
     // A gear crank moves as the one that is built.
     const { crankLength, rockerLength, couplerPointDist } = mechanism.type === 'gear' ? mechanism : normalizeGearLinkageToReference(mechanism);
-    const [drive, output] = [crankLength, rockerLength].map(radius =>
-        fabricationGearSpecForPitchRadius(radius / SCENE_PX_PER_MM, fabricationPitchMmForMechanism(mechanism)));
+    const gearOf = (radius: number) => fabricationGearSpecForPitchRadius(radius / SCENE_PX_PER_MM, fabricationPitchMmForMechanism(mechanism));
+    const [drive, output] = [crankLength, rockerLength].map(gearOf);
     const keepsCard = (gear: typeof drive, distanceMm: number) => Boolean(buildKit) || fabricationGearHoleKeepsCard(gear, distanceMm);
     const holds = (gear: typeof drive, distance: number) => {
         const hole = fabricationGearOutputHole(gear, distance / SCENE_PX_PER_MM);
@@ -97,6 +97,7 @@ export const gearOutputFix = (mechanism: MechanismConfig, { buildKit }: Pick<Phy
     };
     if (mechanism.type === 'gear_linkage')
         return [drive, output].every(gear => holds(gear, couplerPointDist)) ? undefined : 'Fix: use larger gears.';
+    if (!gearTrainPitchRadii(mechanism).every(radius => keepsCard(gearOf(radius), 0))) return 'Fix: use larger gears.';
     const ports = mechanismOutputBindings(mechanism).filter(binding => binding.enabled).map(({ portId }) => portId);
     if (ports.includes('C') && !holds(output, couplerPointDist))
         return fabricationGearHoleDistancesMm(output).some(distance => keepsCard(output, distance))

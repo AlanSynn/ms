@@ -135,7 +135,7 @@ assert.deepEqual(partsOf(spinLego), [
     ['Gear 24 Tooth (3648)', 1],
     ['Axle 4L (3705)', 2],
     ['Bush (3713)', 4],
-    ['Liftarm Thin 1×5 - Axle Holes (11478)', 1],
+    ['Liftarm Thin 1×3 - Axle Holes (6632)', 1],
     ['Open frame 5×11 (64178)', 1]
 ]);
 assert(spinLego.steps.some(step => step.instruction === 'Fix Torso in place at its marks on the layout sheet.'),

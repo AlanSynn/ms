@@ -221,7 +221,7 @@ export const BlueprintControlPanel = ({
         </div>
         {kitBuild ? <KitBuildSummary plan={buildPlan} /> : (
           <div className="mt-4">
-            <BuildList title="MotionCraft parts" lines={buildPlanPartLines(buildPlan).map(countedLine)} testId="blueprint-parts" />
+            <BuildList title="MotionCraft kit parts" lines={buildPlanPartLines(buildPlan).map(countedLine)} testId="blueprint-parts" />
           </div>
         )}
         <div className="mt-5 grid gap-2">

@@ -2,7 +2,6 @@ import type { Point } from '../types';
 
 export const FABRICATION_SOURCE_SSOT = 'fabrication/generate_fabrication_templates.py' as const;
 export const FABRICATION_SCHEMA_VERSION = 'automataii.fabrication.v1' as const;
-export const FABRICATION_PROFILE_KEY = 'motionsmith-ms4n' as const;
 export const FABRICATION_DEFAULT_GRID_PITCH_MM = 20;
 export const FABRICATION_HOLE_DIAMETER_MM = 4;
 export const FABRICATION_HOLE_RADIUS_MM = FABRICATION_HOLE_DIAMETER_MM / 2;
@@ -10,8 +9,6 @@ export const FABRICATION_HOLE_RADIUS_MM = FABRICATION_HOLE_DIAMETER_MM / 2;
 export const KIT_PIN_MATERIAL_MM = 2;
 export const FABRICATION_GEAR_RADIUS_PER_TOOTH_MM = 1.25;
 export const FABRICATION_GEAR_ROOT_WEB_MM = 6;
-/** The card that stays between a hole of a gear and the roots of its teeth. */
-const FABRICATION_GEAR_HOLE_CARD_MM = 4;
 export const FABRICATION_LINKAGE_WIDTH_MM = 14;
 export const FABRICATION_LINKAGE_RADIUS_MM = FABRICATION_LINKAGE_WIDTH_MM / 2;
 export const FABRICATION_LINKAGE_MARGIN_MM = 7;
@@ -122,8 +119,8 @@ export const fabricationGearRadiusForTeeth = (teeth: number, pitchMm = FABRICATI
 export const fabricationGearAttachmentOffsetsMm = (pitchRadiusMm: number, pitchMm = FABRICATION_DEFAULT_GRID_PITCH_MM): Point[] => {
     const scale = pitchMm / FABRICATION_DEFAULT_GRID_PITCH_MM;
     const toothDepth = FABRICATION_GEAR_RADIUS_PER_TOOTH_MM * scale;
-    const rootRadius = Math.max(FABRICATION_HOLE_RADIUS_MM + FABRICATION_GEAR_ROOT_WEB_MM * scale, pitchRadiusMm - toothDepth * 1.25);
-    const usableRadius = rootRadius - (FABRICATION_HOLE_RADIUS_MM + FABRICATION_GEAR_HOLE_CARD_MM) * scale;
+    const rootRadius = Math.max((FABRICATION_HOLE_RADIUS_MM + FABRICATION_GEAR_ROOT_WEB_MM) * scale, pitchRadiusMm - toothDepth * 1.25);
+    const usableRadius = rootRadius - (FABRICATION_HOLE_RADIUS_MM + 4) * scale;
     if (usableRadius < pitchMm) return [];
     const maxCells = Math.floor(usableRadius / pitchMm);
     const points: Point[] = [];
@@ -144,7 +141,7 @@ const fabricationGearSpecFromPreset = (preset: GearPreset, pitchMm = FABRICATION
     const scale = pitchMm / FABRICATION_DEFAULT_GRID_PITCH_MM;
     const pitchRadiusMm = fabricationGearRadiusForTeeth(preset.teeth, pitchMm);
     const toothDepth = FABRICATION_GEAR_RADIUS_PER_TOOTH_MM * scale;
-    const rootRadiusMm = Math.max(FABRICATION_HOLE_RADIUS_MM + FABRICATION_GEAR_ROOT_WEB_MM * scale, pitchRadiusMm - toothDepth * 1.25);
+    const rootRadiusMm = Math.max((FABRICATION_HOLE_RADIUS_MM + FABRICATION_GEAR_ROOT_WEB_MM) * scale, pitchRadiusMm - toothDepth * 1.25);
     const outerRadiusMm = pitchRadiusMm + toothDepth * 1.2;
     return {
         ...preset,
@@ -176,7 +173,15 @@ export const fabricationGearSpecForPitchRadius = (pitchRadius: number, pitchMm =
 
 /** Whether a gear cut from card can hold a pin this far from its center. A small hole spacing leaves too little card there. */
 export const fabricationGearHoleKeepsCard = ({ rootRadiusMm }: Pick<FabricationGearSpec, 'rootRadiusMm'>, distanceMm: number) =>
-    rootRadiusMm - distanceMm - FABRICATION_HOLE_RADIUS_MM >= FABRICATION_GEAR_HOLE_CARD_MM;
+    rootRadiusMm - distanceMm - FABRICATION_HOLE_RADIUS_MM >= KIT_PIN_MATERIAL_MM;
+
+const EPSILON_MM = 1e-9;
+/** The holes of a gear that keep card to the roots of its teeth, to its axle and to each other. The inner ones come first. */
+export const gearHolesWithCard = (holesMm: readonly Point[], rootRadiusMm: number, holeMm: number, cardMm: number): Point[] => {
+    const clear = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) - holeMm >= cardMm - EPSILON_MM;
+    return holesMm.reduce<Point[]>((kept, hole) =>
+        rootRadiusMm - Math.hypot(hole.x, hole.y) - holeMm / 2 >= cardMm - EPSILON_MM && [{ x: 0, y: 0 }, ...kept].every(other => clear(hole, other)) ? [...kept, hole] : kept, []);
+};
 
 /** How far from a gear's center it has holes. The gear with 8 teeth has none. */
 export const fabricationGearHoleDistancesMm = ({ attachmentHoleCentersMm }: Pick<FabricationGearSpec, 'attachmentHoleCentersMm'>) =>

@@ -46,10 +46,11 @@ const toothedOutline = (teeth: number, rootRadius: number, tipRadius: number): P
     ].map(({ angle, radius }) => ({ x: Math.cos(angle) * radius, y: Math.sin(angle) * radius })));
 };
 
-/** The outline of a gear as MotionCraft cuts it, for any number of teeth. */
-export const gearToothOutline = (teeth: number, pitchRadius: number): Point[] => {
+/** The outline of a gear, for any number of teeth. MotionCraft cuts low teeth, which card can keep; a gear from a box has teeth of the usual height. */
+export const gearToothOutline = (teeth: number, pitchRadius: number, fromBox = false): Point[] => {
     const toothDepth = pitchRadius / teeth;
-    return toothedOutline(teeth, pitchRadius - toothDepth * 1.25, pitchRadius + toothDepth * 1.2);
+    const [below, above] = fromBox ? [2.5, 2] : [1.25, 1.2];
+    return toothedOutline(teeth, pitchRadius - toothDepth * below, pitchRadius + toothDepth * above);
 };
 
 export const fabricationGearProfileForPitchRadius = (pitchRadius: number, presetPitchRadiusMm = pitchRadius): FabricationGearProfile => {

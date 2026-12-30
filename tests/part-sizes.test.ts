@@ -83,7 +83,7 @@ for (const [kitName, change] of Object.entries(KITS)) {
     of('gear').forEach((gear, index) => {
       const radiusMm = radii[index] / SCENE_PX_PER_MM;
       // Two gears that touch share the depth of their teeth.
-      assert(sizeOf(gear.outlineMm).x > radiusMm * 2 && sizeOf(gear.outlineMm).x < radiusMm * 2.12, `${what}: ${gear.id} is as large as it turns`);
+      assert(sizeOf(gear.outlineMm).x > radiusMm * 2 && sizeOf(gear.outlineMm).x < radiusMm * 2.2, `${what}: ${gear.id} is as large as it turns`);
       assert.equal(Number(gear.name.match(/\d+/)![0]), 24, `${what}: ${gear.name}`);
     });
     if (kit.buildKit) near(parts[0].holeMm, kit.buildKit.joint.widthMm * kit.gridPitchMm / kit.buildKit.holes.pitchMm, `${what}: a hole is as wide as the pin of the kit`);
@@ -318,6 +318,7 @@ assert.deepEqual([gearMenu(gears, {}), gearMenu(gears, KITS.LEGO), gearMenu(gear
 const outputHoles = (change: Partial<PhysicalKitSettings>) => [...renderToStaticMarkup(createElement(MechanismParametricEditor, {
   mechanism: { ...gears, rockerLength: larger(gears.rockerLength), gearTrainRadii: [gears.crankLength, larger(gears.rockerLength)] }, physicalKit: { ...defaultPhysicalKit(), ...change }, onChange: () => {},
 })).matchAll(/>(\d+) mm from center</g)].map(([, millimetres]) => Number(millimetres));
-assert.deepEqual([outputHoles({}), outputHoles(KITS.LEGO)], [[20, 28, 40], [8, 11, 16]]);
+// A LEGO crank holds a pin only a whole number of holes from the axle.
+assert.deepEqual([outputHoles({}), outputHoles(KITS.LEGO)], [[20, 28, 40], [8, 16]]);
 
 console.log('part sizes ok');

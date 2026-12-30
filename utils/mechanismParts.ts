@@ -5,13 +5,15 @@ import {
     FABRICATION_RING_GEAR_SPEC,
     FABRICATION_SPACER_SPEC,
     fabricationGearAttachmentOffsetsMm,
-    fabricationGearSpecForPitchRadius
+    fabricationGearSpecForPitchRadius,
+    gearHolesWithCard,
+    KIT_PIN_MATERIAL_MM
 } from './fabricationContract';
 import { fabricationRingInnerGearOutlinePoints, gearToothOutline } from './fabricationProfiles';
 import { fabricationPinnedLink } from './fabricationStackModel';
 import { gearTrainPitchRadii, gearTrainRotations, planetaryPlanetSpinRatio, sampledCamProfileScale } from './kinematics';
 import type { KitDefinition } from './kitDefinition';
-import { kitGearName, kitGearTeethForRadius, kitPinName, kitPrintsGears, kitStripForHoles, kitStripName, linkWidthMm } from './kitStrips';
+import { kitCrank, kitGearName, kitGearTeethForRadius, kitPinName, kitPrintsGears, kitScale, kitStripName, linkWidthMm } from './kitStrips';
 import { mechanismOutputBindings } from './mechanismBindings';
 import type { MechanismPreviewSimulation } from './mechanismPreview';
 import { fabricationPitchMmForMechanism } from './mechanismReference';
@@ -156,9 +158,9 @@ const plate = (holeXs: readonly number[], widthMm: number): Shape => ({
     outlineMm: capsule(Math.min(...holeXs), Math.max(...holeXs), widthMm),
     holesMm: holeXs.map(x => ({ x, y: 0 }))
 });
-const gearShape = (teeth: number, pitchRadiusMm: number, holesMm: Point[]): Shape => ({
-    shape: shapeKey('gear', teeth, pitchRadiusMm, holesMm.length),
-    outlineMm: gearToothOutline(teeth, pitchRadiusMm),
+const gearShape = (teeth: number, pitchRadiusMm: number, holesMm: readonly Point[], fromBox = false): Shape => ({
+    shape: shapeKey(fromBox ? 'gear from a box' : 'gear', teeth, pitchRadiusMm, holesMm.length),
+    outlineMm: gearToothOutline(teeth, pitchRadiusMm, fromBox),
     holesMm: [{ x: 0, y: 0 }, ...holesMm]
 });
 
@@ -185,32 +187,31 @@ const rowsOf = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings, si
         const printed = !buildKit || kitPrintsGears(buildKit, radiiMm.map(radius => radius / pitchMm),
             pins.map(({ joint, fromAxleMm }) => ({ gear: gearOf(joint), radiusHoles: fromAxleMm / pitchMm })));
         // A strip that locks on the axle holds the pin where the kit's own gear cannot.
-        const cranks = Boolean(buildKit?.fixedOnAxle) && !printed;
+        const held = pins.map(({ joint, fromAxleMm }) => ({ joint, gear: gearOf(joint), fromAxleMm, crank: printed ? undefined : kitCrank(buildKit!, fromAxleMm / pitchMm) }));
         const gears = radiiMm.map((radiusMm, index): Row => {
             const own = printed ? undefined : kitGearTeethForRadius(buildKit!, radiusMm / pitchMm);
-            const teeth = own ?? fabricationGearSpecForPitchRadius(radiusMm, gearPitchMm).teeth;
+            const cut = fabricationGearSpecForPitchRadius(radiusMm, gearPitchMm);
+            const teeth = own ?? cut.teeth;
+            const holesMm = own ? kitGearHoles(buildKit!, own, pitchMm) : fabricationGearAttachmentOffsetsMm(radiusMm, gearPitchMm);
             return {
                 id: `gear-${index + 1}`, kind: 'gear', on: [`G${index + 1}`], level: 0, teeth, radiusMm, printed: Boolean(buildKit) && printed,
-                ...gearShape(teeth, radiusMm, own ? kitGearHoles(buildKit!, teeth, pitchMm) : fabricationGearAttachmentOffsetsMm(radiusMm, gearPitchMm)),
+                // The holes of a gear that is printed for a kit are as wide as the pin of the kit, so some have no room.
+                ...gearShape(teeth, radiusMm, !buildKit || own ? holesMm : gearHolesWithCard(holesMm, cut.rootRadiusMm, sizes.holeMm, KIT_PIN_MATERIAL_MM / kitScale(physicalKit)), Boolean(own)),
                 label: index === 0 ? 'Drive gear' : index === radiiMm.length - 1 ? 'Output gear' : radiiMm.length > 3 ? `Idler gear ${index}` : 'Idler gear',
                 name: !buildKit ? `Gear with ${teeth} teeth` : printed ? `Printed ${teeth}-tooth gear` : kitGearName(buildKit, teeth),
-                also: cranks ? [] : pins.filter(({ joint }) => gearOf(joint) === index).map(({ joint }) => joint)
+                also: held.filter(({ gear, crank }) => gear === index && !crank).map(({ joint }) => joint)
             };
         });
-        const arms = cranks ? pins.map(({ joint, fromAxleMm }, index): Row => {
-            const spaces = Math.max(1, Math.round(fromAxleMm / pitchMm));
-            const count = kitStripForHoles(buildKit!, spaces + 1) ?? spaces + 1;
-            return {
-                // Two cranks in one layer would run into each other's links.
-                id: `crank-${gearOf(joint) + 1}`, kind: 'strip', label: joint === 'B' ? 'Drive crank' : 'Output crank', level: index + 1,
-                on: [`G${gearOf(joint) + 1}`, joint], spanMm: spaces * pitchMm,
-                // It locks on the axle with its end hole, so its spare holes lie beyond the pin.
-                ...plate(Array.from({ length: count }, (_, hole) => hole * pitchMm), widthMm),
-                name: buildKit!.names?.crank ?? 'Crank beam'
-            };
-        }) : [];
+        const arms = held.flatMap(({ joint, gear, fromAxleMm, crank }, index): Row[] => crank ? [{
+            // Two cranks in one layer would run into each other's links.
+            id: `crank-${gear + 1}`, kind: 'strip', label: joint === 'B' ? 'Drive crank' : 'Output crank', level: index + 1,
+            on: [`G${gear + 1}`, joint], spanMm: Math.round(fromAxleMm / pitchMm) * pitchMm,
+            // It locks on the axle with its end hole, so its spare holes lie beyond the pin.
+            ...plate(Array.from({ length: crank.holes }, (_, hole) => hole * pitchMm), widthMm),
+            name: crank.name
+        }] : []);
         return {
-            rows: [...gears, ...arms], pinLevel: cranks ? 1 : 0,
+            rows: [...gears, ...arms], pinLevel: arms.length ? 1 : 0,
             awayMm: Object.fromEntries(pins.map(({ joint, fromAxleMm }) => [joint, fromAxleMm]))
         };
     };
@@ -251,13 +252,15 @@ const rowsOf = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings, si
     }
 };
 
-/** The holes in the face of a kit's gear: its definition says how far from the axle they are, so they lie on the board's lines. */
+/** The holes in the face of a kit's gear: its definition says how far from the axle they are, so they lie on the board's lines or in the middle between them. */
 const kitGearHoles = (kit: KitDefinition, teeth: number, pitchMm: number): Point[] =>
     (kit.gears?.faceHoleRadii?.[String(teeth)] ?? []).flatMap(radius => {
-        const reach = Math.floor(radius + 1e-6);
-        const steps = Array.from({ length: reach * 2 + 1 }, (_, index) => index - reach);
-        const onLines = steps.flatMap(x => steps.map(y => ({ x, y }))).filter(({ x, y }) => Math.abs(Math.hypot(x, y) - radius) < 0.02);
-        const holes = onLines.length ? onLines : [{ x: radius, y: 0 }, { x: 0, y: radius }, { x: -radius, y: 0 }, { x: 0, y: -radius }];
+        const onLines = (offset: number) => {
+            const reach = Math.ceil(radius);
+            const steps = Array.from({ length: reach * 2 + 1 }, (_, index) => index - reach + offset);
+            return steps.flatMap(x => steps.map(y => ({ x, y }))).filter(({ x, y }) => Math.abs(Math.hypot(x, y) - radius) < 0.02);
+        };
+        const holes = [onLines(0), onLines(0.5), [{ x: radius, y: 0 }, { x: 0, y: radius }, { x: -radius, y: 0 }, { x: 0, y: -radius }]].find(({ length }) => length > 0)!;
         return holes.map(({ x, y }) => ({ x: x * pitchMm, y: y * pitchMm }));
     });
 

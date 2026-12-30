@@ -37,7 +37,7 @@ const withChange = (change: (kit: Record<string, any>) => void): unknown => {
 const lego = accepted(clone(LEGO_TECHNIC));
 assert.deepEqual(lego, LEGO_TECHNIC, 'LEGO Technic parses unchanged');
 assert.notEqual(lego.holes, LEGO_TECHNIC.holes, 'parsing returns a fresh copy');
-assert.deepEqual(accepted(clone(MOTIONCRAFT_PARTS)), MOTIONCRAFT_PARTS, 'MotionCraft parts parse unchanged');
+assert.deepEqual(accepted(clone(MOTIONCRAFT_PARTS)), MOTIONCRAFT_PARTS, 'the MotionCraft kit parses unchanged');
 
 // DazzLinks stays unusable until its hole spacing and dowel width are measured.
 assert.equal(errorOf(DAZZLINKS_BEAMS), 'Fix: measure the hole spacing');
