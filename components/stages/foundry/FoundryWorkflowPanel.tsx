@@ -277,7 +277,7 @@ export const FoundryWorkflowPanel = ({
         className={`btn-secondary w-full ${isPickingAnchor ? "active" : ""}`}
         onClick={onToggleAnchorPick}
       >
-        {isPickingAnchor ? "Cancel attach" : "Attach to part"}
+        {isPickingAnchor ? "Cancel attach" : foundry.targetSceneObjectId ? "Attach to object" : "Attach to part"}
       </button>
       {isPickingAnchor && <div className="free-draw-status">Click the canvas.</div>}
       {reusableMechanisms.length > 0 && (
