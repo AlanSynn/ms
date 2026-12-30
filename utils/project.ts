@@ -27,7 +27,7 @@ import { clampNumber, finiteNumber, sanitizeHexColor, sanitizeMechanismType, san
 import { isUsableContourPoints } from './partGeometry';
 import { normalizeArtworkDocument } from './artwork';
 import { validatePhysicalOutline } from './shapeEditing';
-import { DEFAULT_CLASSROOM_ASSESSMENT_KEY, normalizeClassroomAssessmentKey } from './classroomContent';
+import { DEFAULT_CLASSROOM_ASSESSMENT_KEY, normalizeClassroomAssessmentKey } from './questionSets';
 import { DEFAULT_RENDER_PERFORMANCE_PRESET } from './sessionSettings';
 import { APP_STATE_VERSION, assertReadableProjectKit, projectStateFromPortableDocument, serializeProject } from './projectSerialization';
 import { kitEnvelopeError } from './kitEnvelope';

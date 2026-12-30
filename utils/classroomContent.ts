@@ -1,8 +1,12 @@
 import type { MechanismType } from '../types';
 import { ALL_MECHANISM_TYPES } from './mechanismTemplates';
-
-export const DEFAULT_CLASSROOM_ASSESSMENT_KEY = 'default';
-export const CLASSROOM_ASSESSMENT_KEY_MAX_LENGTH = 64;
+import {
+    CLASSROOM_ASSESSMENT_KEYS,
+    DEFAULT_CLASSROOM_ASSESSMENT_KEY,
+    isClassroomAssessmentKey,
+    normalizeClassroomAssessmentKey,
+    type ClassroomAssessmentKey
+} from './questionSets';
 
 export type ClassroomAssessmentStage = 'foundry' | 'design' | 'assembly';
 export type ClassroomAssessmentKind = 'prediction' | 'observation' | 'debugging' | 'comparison' | 'reflection';
@@ -69,28 +73,6 @@ export const formatClassroomAssessmentPrompt = (assessment: ClassroomAssessmentP
 
 export const formatClassroomUseExampleLabel = (example: ClassroomMechanismUseExample) =>
     `${CLASSROOM_COPY.useExamplePrefix}: ${example.useCase}`;
-
-export const normalizeClassroomAssessmentKey = (
-    value: unknown,
-    fallback = DEFAULT_CLASSROOM_ASSESSMENT_KEY
-): string => {
-    if (typeof value !== 'string') return fallback;
-    const normalized = value
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '')
-        .slice(0, CLASSROOM_ASSESSMENT_KEY_MAX_LENGTH)
-        .replace(/-+$/g, '');
-    return normalized || fallback;
-};
-
-export const classroomAssessmentKeyFromSearch = (search: string): string | undefined => {
-    const query = search.startsWith('?') ? search.slice(1) : search;
-    const params = new URLSearchParams(query);
-    const key = params.get('assessment') ?? params.get('assessmentKey');
-    return key === null ? undefined : normalizeClassroomAssessmentKey(key);
-};
 
 const prompt = (
     mechanismType: MechanismType,
@@ -314,7 +296,7 @@ export const MECHANISM_USE_EXAMPLES: Record<MechanismType, ClassroomMechanismUse
     }
 };
 
-export const CLASSROOM_ASSESSMENT_BUNDLES: Record<string, ClassroomAssessmentBundle> = {
+export const CLASSROOM_ASSESSMENT_BUNDLES: Record<ClassroomAssessmentKey, ClassroomAssessmentBundle> = {
     default: {
         key: 'default',
         label: 'Default check',
@@ -327,8 +309,6 @@ export const CLASSROOM_ASSESSMENT_BUNDLES: Record<string, ClassroomAssessmentBun
     }
 };
 
-export const CLASSROOM_ASSESSMENT_KEYS = Object.keys(CLASSROOM_ASSESSMENT_BUNDLES);
-
 export const classroomAssessmentStatusText = (assessment: ResolvedClassroomAssessmentBundle) =>
     assessment.isFallback ? CLASSROOM_COPY.assessmentFallback : CLASSROOM_COPY.assessmentActive;
 
@@ -336,7 +316,7 @@ export const classroomAssessmentKeyHint = () => `Try: ${CLASSROOM_ASSESSMENT_KEY
 
 export const resolveClassroomAssessmentBundle = (key: unknown): ResolvedClassroomAssessmentBundle => {
     const requestedKey = normalizeClassroomAssessmentKey(key);
-    const bundle = CLASSROOM_ASSESSMENT_BUNDLES[requestedKey] ?? CLASSROOM_ASSESSMENT_BUNDLES[DEFAULT_CLASSROOM_ASSESSMENT_KEY];
+    const bundle = CLASSROOM_ASSESSMENT_BUNDLES[isClassroomAssessmentKey(requestedKey) ? requestedKey : DEFAULT_CLASSROOM_ASSESSMENT_KEY];
     return {
         requestedKey,
         activeKey: bundle.key,

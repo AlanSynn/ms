@@ -12,6 +12,7 @@ import {
   landingTokens, renderLandingPage,
 } from '../landing/page';
 import { CLASSROOM_ASSESSMENT_BUNDLES } from '../utils/classroomContent';
+import { classroomAssessmentKeyFromSearch } from '../utils/questionSets';
 import { ENABLED_MECHANISM_TYPES } from '../utils/mechanismTemplates';
 import { CLASSROOM_LESSONS } from '../utils/project';
 
@@ -94,7 +95,9 @@ assert.equal(forward('?_rs=abc&_ms_boot_retry=1'), 'app/?_rs=abc&_ms_boot_retry=
 assert.equal(forward(''), undefined);
 assert.equal(forward('?ref=newsletter'), undefined, 'other queries stay on the landing page');
 // Every query key the app reads is forwarded.
-assert.match(read('utils/classroomContent.ts'), /params\.get\('assessment'\) \?\? params\.get\('assessmentKey'\)/);
+for (const key of ['assessment', 'assessmentKey']) {
+  assert.equal(classroomAssessmentKeyFromSearch(`?${key}=motion-journal`), 'motion-journal', `the app reads ${key}`);
+}
 assert.match(read('hooks/useUpdateCheck.ts'), /searchParams\.set\('_rs'/);
 assert.match(read('index.html'), /var RETRY_PARAM = '_ms_boot_retry';/);
 assert.match(read('utils/startupFlow.ts'), /new URLSearchParams\(search\)\.get\('lesson'\)/);

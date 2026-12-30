@@ -1,7 +1,7 @@
 // The question set a link asks for (utils/visitQuestions.ts): every project the
 // visit opens shows it, a card's set only its guide, and Options has the last word.
 import assert from 'node:assert/strict';
-import { CLASSROOM_ASSESSMENT_KEYS } from '../utils/classroomContent';
+import { CLASSROOM_ASSESSMENT_KEYS } from '../utils/questionSets';
 import { encodeVersion } from '../runtime/versions/versionCodec';
 import { createEmptyProject, createLessonProject } from '../utils/project';
 import { limitVisitQuestions, rememberVisitQuestions, startVisitForTests, visitQuestionsFromSearch, withVisitQuestions } from '../utils/visitQuestions';
