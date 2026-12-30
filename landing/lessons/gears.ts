@@ -13,7 +13,7 @@ const TITLE = 'Does a bigger gear make it faster?';
 
 const student = (site: LessonSite) => paper('gears-student', `${studentHead({ title: TITLE, word: 'gears', letters: ['A', 'B', 'C'] })}
 ${todo([
-  ['Open it', `<p>${openGuide(site, 'Spin gears')} Then press ${ui('Foundry')} on the left. Press ${ui('Play')}, look around, then ${ui('Pause')}.</p>`],
+  ['Open it', `<p>${openGuide(site, 'Spin gears')} Press ${ui('Foundry')} on the left, then the play button at the bottom. Look, then stop it.</p>`],
   ['Set it up, then count', picture(LESSON_PICTURES.gears, [
     `${ui('Gear sizes')}. Set ${ui('Drive gear')} to ${ui('24 teeth')}. Now both gears are the same.`,
     `${ui('M')} is on the <b>drive gear</b>.`,
@@ -34,10 +34,10 @@ ${todo([
   ['Before you go', `<p>Change <b>one word</b> to make this true for every group: “The last gear turns opposite the first.” ${line('word')}</p>`],
 ])}
 <div class="foot"><div><h3>Stuck?</h3>
-<p>Gears look wrong? Press ${ui('Reset')} beside ${ui('Play')}. The guide's gears come back. Then do step 2 again.</p></div>
+<p>Press ${ui('Reset')} above the sizes on the right. Then do step 2 again.</p></div>
 <div><h3>Done early?</h3>
 <ul><li>Find the slowest dot. How many times does the drive gear turn while the dot goes around once?</li>
-<li>Drive gear 40, output gear 24: where is the dot at 0% and at 50%? Which way did it really go?</li></ul></div></div>`);
+<li>Drive gear 40, output gear 24: put the slider in the middle. Which way did the dot really go?</li></ul></div></div>`);
 
 // The gears of the no-network page are the ones that the app shows and the cut sheets have. A millimeter is a unit here.
 const spinGears = createLessonProject('spin-gears');
@@ -89,7 +89,7 @@ ${table('answers', [
   ['B, 24 drives 56', 'less than half (3 of 7)', 'opposite'],
   ['C, one idler of any size', 'still once', 'the same way as the drive gear'],
 ], ['Answers', 'The dot goes around', 'Output gear turns'])}
-<p>Another size? Divide: drive teeth ÷ output teeth. An output gear with 8 teeth has no hole for the hand, so the app says ${ui('Fix: use a larger output gear.')} <b>Step 6:</b> change “last” to “second” or “next”. <b>The 0% and 50% puzzle:</b> 20 teeth push past, so the output gear goes 20 of 24, five sixths of a turn, opposite the drive gear. It only looks like one sixth the other way. <b>The slowest dot:</b> 8 drives 56, and the drive gear turns 7 times.</p>
+<p>Another size? Divide: drive teeth ÷ output teeth. An output gear with 8 teeth has no hole for the hand, so the app says ${ui('Fix: use a larger output gear.')} <b>Step 6:</b> change “last” to “second” or “next”. <b>The slider in the middle:</b> 20 teeth push past, so the output gear goes 20 of 24, five sixths of a turn, opposite the drive gear. It only looks like one sixth the other way. <b>The slowest dot:</b> 8 drives 56, and the drive gear turns 7 times.</p>
 <p><b>Jobs.</b> One drives, one counts, one writes. Trade before step 4. The slider also moves with the arrow keys. Read the steps aloud for anyone who wants it.</p>
 <p><b>Listen for.</b> “Every tooth pushes one tooth, so 56 teeth push the 24-tooth gear around more than twice.” “The middle gear turns it back.”</p>
 <p><b>Score it.</b> <b>1</b> says what happened. <b>2</b> gives both counts. <b>3</b> explains the counts with teeth.</p>

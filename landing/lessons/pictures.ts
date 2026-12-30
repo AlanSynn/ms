@@ -5,11 +5,11 @@ import type { LandingImage } from '../content';
 export const LESSON_PICTURES = {
   gears: {
     file: 'lesson-gears.webp', width: 956, height: 668,
-    alt: 'Foundry with two gears of 24 teeth. The numbers show the gear sizes, the M on the drive gear, the dot on the output gear, and the slider beside Play.',
+    alt: 'Foundry with two gears of 24 teeth. The numbers show the gear sizes, the M on the drive gear, the dot on the output gear, and the slider at the bottom.',
   },
   wave: {
     file: 'lesson-wave.webp', width: 956, height: 668,
-    alt: 'Foundry with the four-bar linkage of the waving arm from the front. The numbers show the input link, joint C, the slider beside Play, and Link holes.',
+    alt: 'Foundry with the four-bar linkage of the waving arm from the front. The numbers show the input link, joint C, the slider at the bottom, and Link holes.',
   },
   idler: {
     file: 'lesson-idler.webp', width: 956, height: 668,

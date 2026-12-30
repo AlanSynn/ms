@@ -112,12 +112,12 @@ try {
   const foundry = async (id: string) => {
     const page = await openGuide(READY_LESSONS.find(lesson => lesson.id === id)!.starts[0]);
     await openStage(page, 'foundry');
-    const canvas = page.getByTestId('foundry-canvas-pane'), editor = page.getByTestId('foundry-parametric-editor');
+    const editor = page.getByTestId('foundry-parametric-editor');
     return {
       page, editor,
-      press: async (...names: string[]) => { for (const name of names) await canvas.getByRole('button', { name, exact: true }).click(); },
+      press: async (...names: string[]) => { for (const name of names) await page.getByTestId(`foundry-${name}`).click(); },
       handle: (joint: string) => page.getByTestId(`foundry-param-handle-${joint}`),
-      dot: page.getByTestId('foundry-playhead'), sizes: editor.locator('label').first(), slider: page.getByLabel('Foundry phase'),
+      dot: page.getByTestId('foundry-playhead'), sizes: editor.locator('label').first(), slider: page.getByLabel('Workspace scrubber'),
     };
   };
   const gears = await foundry('gears');
@@ -131,7 +131,7 @@ try {
   ]);
   const wave = await foundry('wave');
   await wave.editor.getByLabel('Output link length').selectOption({ label: '7-hole' });
-  await wave.press('Front', 'Fit');
+  await wave.press('view-2d', 'view-fit');
   await wave.page.waitForTimeout(1500);
   await shootFoundry(wave.page, LESSON_PICTURES.wave, [
     { of: await middle(wave.handle('A'), wave.handle('B')), dx: 90, dy: 0 },
@@ -142,7 +142,10 @@ try {
   const idler = await foundry('idler');
   await idler.page.getByTestId('stage-left-pane').getByText('Gear linkage').click();
   await idler.page.waitForTimeout(1500);
-  await idler.press('Front', 'User path layer', 'Mech path layer', 'Fit');
+  await idler.press('view-2d');
+  await idler.page.getByText('Show', { exact: true }).click();
+  await idler.press('toggle-user-path', 'toggle-paths', 'view-fit');
+  await idler.page.keyboard.press('Escape');
   await idler.page.waitForTimeout(1500);
   const less = await middle(idler.editor.getByRole('button', { name: 'Remove idler gear' }));
   await shootFoundry(idler.page, LESSON_PICTURES.idler, [

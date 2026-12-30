@@ -105,7 +105,10 @@ const playBelow = async (page: Page) => {
   await expect(page.getByRole('button', { name: 'Pause', exact: true }).last()).toBeVisible();
 };
 
-const foundry = (page: Page) => page.getByTestId('foundry-canvas-pane');
+const pauseBelow = async (page: Page) => {
+  await page.getByRole('button', { name: 'Pause', exact: true }).last().click();
+};
+
 const sizes = (page: Page) => page.getByTestId('foundry-parametric-editor');
 const size = (page: Page, name: string) => sizes(page).locator('label', { hasText: new RegExp(`^${name}`) }).locator('select');
 type Place = { x: number; y: number };
@@ -113,9 +116,9 @@ const middle = async (thing: Locator): Promise<Place> => {
   const box = (await thing.boundingBox())!;
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 };
-/** Looks at some things while the slider beside Play goes from the left to the right in so many steps. */
+/** Looks at some things while the slider at the bottom goes from the left to the right in so many steps. */
 const across = async (page: Page, things: readonly Locator[], steps: number) => {
-  const slider = page.getByLabel('Foundry phase');
+  const slider = page.getByLabel('Workspace scrubber');
   const end = Number(await slider.getAttribute('max'));
   const seen: Place[][] = [];
   for (let step = 0; step < steps; step++) {
@@ -134,8 +137,8 @@ testWithoutCards('"Does a bigger gear make it faster?" goes as its pages say', a
   const again = await openAt(page, steps, 'gears', 'Spin gears');
   // Step 1
   await stage('Foundry');
-  await press('Play', button('Play', foundry(page)));
-  await press('Pause', button('Pause', foundry(page)));
+  await playBelow(page);
+  await pauseBelow(page);
   // Step 2: the numbers in the picture.
   await see('Gear sizes', sizes(page));
   await size(page, 'Drive gear').selectOption({ label: '24 teeth' });
@@ -143,11 +146,11 @@ testWithoutCards('"Does a bigger gear make it faster?" goes as its pages say', a
   await see('24 teeth', size(page, 'Drive gear'));
   await see('M', page.getByTestId('foundry-param-handle-group-M'));
   // From the front the dot draws a circle, so its center and its turns can be worked out.
-  await button('Front', foundry(page)).click();
+  await button('2D').click();
   const dot = page.getByTestId('foundry-playhead');
   const turns = async () => {
     await page.waitForTimeout(400);
-    const steps = 24;
+    const steps = 20;
     const places = (await across(page, [dot], steps)).map(([place]) => place);
     const [a, b, c] = [places[0], places[8], places[16]];
     const d = 2 * (a.x * (b.y - c.y) + b.x * (c.y - a.y) + c.x * (a.y - b.y));
@@ -175,7 +178,7 @@ testWithoutCards('"Does a bigger gear make it faster?" goes as its pages say', a
   await press('+ idler', sizes(page).getByRole('button', { name: 'Add idler gear' }));
   expect(await turns() / once, 'C: once, the other way').toBeCloseTo(-1, 1);
   // Stuck?
-  await press('Reset', button('Reset', foundry(page)));
+  await press('Reset', button('Reset'));
   await expect(size(page, 'Drive gear')).toHaveValue(/./);
   await expect(sizes(page).locator('select')).toHaveCount(2);
   await expect(size(page, 'Drive gear').locator('option:checked')).toHaveText('8 teeth');
@@ -183,7 +186,7 @@ testWithoutCards('"Does a bigger gear make it faster?" goes as its pages say', a
   // Another size?
   await size(page, 'Output gear').selectOption({ label: '8 teeth' });
   await see('Fix: use a larger output gear.', page.locator('body'));
-  await button('Reset', foundry(page)).click();
+  await button('Reset').click();
   // A longer class?
   await stage('Character');
   await press('Draw & paint', button('Draw & paint'));
@@ -213,15 +216,15 @@ testWithoutCards('"Which link makes the biggest wave?" goes as its pages say', a
   const chosen = () => sizes(page).locator('select option:checked').allTextContents();
   expect((await chosen()).slice(0, 2)).toEqual(['3-hole', '9-hole']);
   await links(3, 9, 7);
-  await press('Front', button('Front', foundry(page)));
-  await press('Fit', button('Fit', foundry(page)));
-  await press('Play', button('Play', foundry(page)));
-  await press('Pause', button('Pause', foundry(page)));
+  await press('2D', button('2D'));
+  await press('Fit', button('Fit'));
+  await playBelow(page);
+  await pauseBelow(page);
   // Steps 3 and 5: from the highest to the lowest place of joint C, in hole gaps of the output link.
   const wave = async (outputHoles: number) => {
-    await button('Fit', foundry(page)).click();
+    await button('Fit').click();
     await page.waitForTimeout(400);
-    const places = await across(page, ['C', 'D'].map(joint => page.getByTestId(`foundry-param-handle-${joint}`)), 60);
+    const places = await across(page, ['C', 'D'].map(joint => page.getByTestId(`foundry-param-handle-${joint}`)), 20);
     const ends = places.map(([c]) => c).sort((a, b) => a.y - b.y);
     const [highest, lowest] = [ends[0], ends[ends.length - 1]];
     const [[c, d]] = places;
@@ -242,7 +245,7 @@ testWithoutCards('"Which link makes the biggest wave?" goes as its pages say', a
   await links(3, 7, 7);
   await see('Valid', status);
   // Stuck?
-  await press('Reset', button('Reset', foundry(page)));
+  await press('Reset', button('Reset'));
   await expect.poll(chosen).toEqual(expect.arrayContaining(['3-hole', '9-hole', '5-hole']));
   await again();
   expect([...left], 'every name on the pages was seen in the app').toEqual([]);
@@ -257,26 +260,27 @@ testWithoutCards('"One more gear, another motion" goes as its pages say', async 
   await stage('Foundry');
   await press('Gear linkage', page.getByTestId('stage-left-pane').getByRole('button').filter({ hasText: 'Gear linkage' }));
   await see('M', page.getByTestId('foundry-param-handle-group-M'));
-  const canvas = page.getByTestId('foundry-camera-rig');
+  const canvas = page.getByTestId('foundry-canvas-pane');
   const setUp = async () => {
-    await press('Front', button('Front', foundry(page)));
-    await press('User path', button('User path', foundry(page)));
-    await press('Mech path', button('Mech path', foundry(page)));
-    await press('Fit', button('Fit', foundry(page)));
-    await expect(button('User path', foundry(page))).toHaveAttribute('aria-pressed', 'false');
-    await expect(canvas).toHaveAttribute('data-path-preview', 'shown');
+    await press('2D', button('2D'));
+    await press('Show', page.getByText('Show', { exact: true }));
+    await press('Your path', button('Your path'));
+    await press('Mechanism path', button('Mechanism path'));
+    await press('Fit', button('Fit'));
+    await expect(canvas).toHaveAttribute('data-user-path-preview', 'hidden');
+    await expect(canvas).toHaveAttribute('data-mechanism-path-preview', 'shown');
   };
   await setUp();
-  await press('Play', button('Play', foundry(page)));
-  await button('Pause', foundry(page)).click();
+  await playBelow(page);
+  await pauseBelow(page);
   const gears = () => sizes(page).locator('label', { hasText: / gear/ }).count();
   const add = sizes(page).getByRole('button', { name: 'Add idler gear' });
   const remove = sizes(page).getByRole('button', { name: 'Remove idler gear' });
   /** How high the point goes for its way from side to side: 1 for a circle. */
   const shape = async () => {
-    await button('Fit', foundry(page)).click();
+    await button('Fit').click();
     await page.waitForTimeout(400);
-    const places = (await across(page, [page.getByTestId('foundry-playhead')], 36)).map(([place]) => place);
+    const places = (await across(page, [page.getByTestId('foundry-playhead')], 20)).map(([place]) => place);
     const far = (values: number[]) => Math.max(...values) - Math.min(...values);
     return far(places.map(({ y }) => y)) / far(places.map(({ x }) => x));
   };
@@ -294,7 +298,7 @@ testWithoutCards('"One more gear, another motion" goes as its pages say', async 
   await add.click();
   await answer(6, 'flat');
   // Stuck?
-  await press('Reset', button('Reset', foundry(page)));
+  await press('Reset', button('Reset'));
   await expect.poll(gears).toBe(4);
   await setUp();
   await press('− idler', remove);

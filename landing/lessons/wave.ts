@@ -12,9 +12,9 @@ ${todo([
     '<b>Joint C</b>, the end of the output link.',
     'The slider: all the way across is one full turn.',
     `${ui('Link holes')}: the sizes of the three links.`,
-  ], `<p>Set ${ui('Output link')} to ${ui('7-hole')}. At the top, press ${ui('Front')}, then ${ui('Fit')}.</p>
-<p>Press ${ui('Play')}. Which link goes all the way around? ${line('word')}</p>`)],
-  ['Measure', `<p>Press ${ui('Pause')}. Hold a paper strip against the screen. Drag the slider slowly. Mark where joint C is <b>highest</b> and where it is <b>lowest</b>. Now lay the strip along a link. How many hole gaps long is the wave? ${line('number')}</p>`],
+  ], `<p>Set ${ui('Output link')} to ${ui('7-hole')}. At the bottom, press ${ui('2D')}, then ${ui('Fit')}.</p>
+<p>Press the play button. Which link goes all the way around? ${line('word')}</p>`)],
+  ['Measure', `<p>Press the play button again to stop. Hold a paper strip against the screen. Drag the slider slowly. Mark where joint C is <b>highest</b> and where it is <b>lowest</b>. Now lay the strip along a link. How many hole gaps long is the wave? ${line('number')}</p>`],
   ['Predict, before you change a link', `${table('choices', [
     ['A', `${ui('Input link')}, one size longer: ${ui('5-hole')}`],
     ['B', `${ui('Coupler link')}, one size shorter: ${ui('7-hole')}`],
@@ -27,7 +27,7 @@ ${todo([
 <p class="write alone">${line()}</p>`],
 ])}
 <div class="foot"><div><h3>Stuck?</h3>
-<p>Links look wrong? Press ${ui('Reset')} beside ${ui('Play')}. The first links come back. Then do step 2 again.</p></div>
+<p>Press ${ui('Reset')} above the sizes on the right. Then do step 2 again.</p></div>
 <div><h3>Done early?</h3>
 <p>Set all three links to ${ui('7-hole')}. The app says ${ui('May jam')} and names a link to change. Change it until the app says ${ui('Valid')}. Then find three other links that jam. Can another link fix those?</p></div></div>`);
 

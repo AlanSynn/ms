@@ -11,8 +11,8 @@ ${todo([
     `${ui('M')} is on the <b>drive gear</b>. The other big gear is the <b>output gear</b>.`,
     'Here the two links meet. The orange dashed line is what this point draws.',
     `${ui('+ idler')} puts a gear into the row. ${ui('− idler')} takes one out.`,
-  ], `<p>At the top, press ${ui('Front')}. Turn ${ui('User path')} off and ${ui('Mech path')} on. Then press ${ui('Fit')}.</p>
-<p>Press ${ui('Play')}. Copy the line of point 2 onto the squares for the start. One square is one square on the screen.</p>`)}
+  ], `<p>At the bottom, press ${ui('2D')}, then ${ui('Show')}. Turn ${ui('Your path')} off and ${ui('Mechanism path')} on. Then press ${ui('Fit')}.</p>
+<p>Press the play button. Copy the line of point 2 onto the squares. One square is one on the screen.</p>`)}
 <div class="figures">${['Start', 'Our change'].map(name => `<p class="row"><b>${name}</b>${squares(6, 3)}</p>`).join('')}
 <p>Then fill in the first row of the table in step 5.</p></div>`],
   ['Predict, before you touch the gears', `<p>Our change: <b>A</b> press ${ui('+ idler')} once, <b>B</b> press ${ui('− idler')} once, <b>C</b> press ${ui('+ idler')} twice.</p>
@@ -25,7 +25,7 @@ ${todo([
   ['', `<p class="write"><b>Before you go.</b> Ten gears in a row: does the last one turn like the first? Why? ${line()}</p>`],
 ])}
 <div class="foot"><div><h3>Stuck?</h3>
-<p>Gears look wrong? Press ${ui('Reset')} beside ${ui('Play')}. The first gears come back. Then do step 2 again.</p></div>
+<p>Press ${ui('Reset')} above the sizes on the right. Then do step 2 again.</p></div>
 <div><h3>Done early?</h3>
 <p>Press ${ui('Use this mechanism')} on the left, then the play button at the bottom. What could the hand be doing?</p></div></div>`);
 
@@ -34,7 +34,7 @@ const teacher = (site: LessonSite) => paper('idler-teacher', `${teacherHead(`Tea
 <p><b>Big idea.</b> Each gear turns the next one the other way. So the number of gears decides which way the last one turns: with an odd number it turns like the first, with an even number the other way. That changes the motion of the links, too.</p>
 <p><b>One week before.</b> Open ${address('idler')} on a student device, on the school network. <b>Print</b> one student page for each group.</p>
 ${plan([
-  ['0 to 12', 'Steps 1 and 2: open it, set it up, draw the first line.', `Give neighbors different letters. A white and purple ring on the gears? ${ui('User path')} is still on.`],
+  ['0 to 12', 'Steps 1 and 2: open it, set it up, draw the first line.', `Give neighbors different letters. A white and purple ring on the gears? ${ui('Your path')} is still on.`],
   ['12 to 19', 'Step 3: everyone draws a line in the air, then the group agrees on one.', 'Count to three for the class. Do not say who is right.'],
   ['19 to 27', 'Step 4: one change, draw again.', 'Watch for groups that also change the size of a gear.'],
   ['27 to 40', 'Step 5: fill the table with the other groups, then explain.', 'Ask: “A puts a gear in and B takes one out. Why do both get the same line?”'],
