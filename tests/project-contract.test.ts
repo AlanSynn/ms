@@ -47,6 +47,7 @@ import { canvasPanOffset, canvasViewBoxForViewport, zoomCanvasViewportAtPoint } 
 import { resolveRenderPerformancePolicy } from '../utils/renderPerformancePolicy';
 import { cachedThreeResource, clearThreeGroup, disposeThreeObjectGraph, resizeRendererToPerformancePolicy } from '../utils/threeResourceKit';
 import { APP_COMMANDS, APP_MENU_GROUPS, commandById, commandIdForKeyboardEvent, validateAppCommandRegistry } from '../utils/appCommands';
+import { contextHelpFor } from '../utils/contextHelp';
 import { HIGH_THROUGHPUT_SCENE_POLICY, PHYSICS_KERNEL_ENGINE, PHYSICS_KERNEL_IMPORT, PHYSICS_RENDER_STACK, PHYSICS_UPDATE_POLICY, physicsKernelCapability, runRapierFrictionProbe } from '../utils/physicsKernel';
 import { formatGridLabel, formatGridPitch, formatGridReadout } from '../utils/units';
 import { pendingRecipeForMechanism } from '../utils/assemblyPlayback';
@@ -781,8 +782,7 @@ assert(classBoundarySource.includes("process.env.VITE_CLASS_SPACE === '1' && pro
 assert(packageJson.scripts['build:tauri-frontend'].endsWith('bun scripts/check-feedback-boundary.mjs'), 'the Tauri frontend build runs the class space and feedback boundary check');
 // The class space site (docs/class-space.md, Operations): one Worker serves the root site build and the API at motioncraft.org.
 // Both Workers are cf CLI projects (cloudflare.config.ts, built by the Cloudflare Vite plugin) and workspace
-// members whose build tools the root installs. Only motionsmith.org's Git-connected build keeps its pinned
-// Wrangler deploy (docs/deployment.md), because its deploy command lives in the Workers Builds trigger.
+// members whose build tools the root installs.
 const classWorker = (await classWorkerConfig({ mode: 'production', isPreview: false })).worker;
 const classDevelopmentWorker = (await classWorkerConfig({ mode: 'development', isPreview: false })).worker;
 // The config returns the production or the development env, so its type is a union; this test reads the production one.
@@ -803,8 +803,7 @@ assert(JSON.stringify(packageJson.workspaces) === '["workers/class","workers/fee
   && workerPackages.every(worker => worker.private === true && worker.devDependencies.cf === '1.2.0' && worker.devDependencies['@cloudflare/vite-plugin'] === '2.2.0'),
   'each Worker package pins the cf CLI and the Cloudflare Vite plugin, and the root installs them');
 const trackedFiles = execFileSync('git', ['ls-files'], { encoding: 'utf8' }).split('\n');
-assert.deepEqual(trackedFiles.filter(file => /(?:^|\/)wrangler\.(?:toml|json|jsonc|config\.ts)$/.test(file)), ['deploy/cloudflare/wrangler.jsonc'],
-  'no Worker keeps a Wrangler configuration; only the motionsmith.org Git build does');
+assert.deepEqual(trackedFiles.filter(file => /(?:^|\/)wrangler\.(?:toml|json|jsonc|config\.ts)$/.test(file)), [], 'no Worker keeps a Wrangler configuration');
 assert.equal(packageJson.scripts['build:class-site'], 'bun --no-env-file scripts/build-class-site.mjs', 'the class space site has one build command');
 const classSiteBuildSource = readFileSync(join(process.cwd(), 'scripts', 'build-class-site.mjs'), 'utf8');
 assert(classSiteBuildSource.includes("VITE_BASE_PATH: '/'") && classSiteBuildSource.includes("VITE_CLASS_SPACE: '1'") && classSiteBuildSource.includes("['run', 'test:bundle-budget']")
@@ -815,6 +814,11 @@ const classHeaderRules = classHeaders.split('\n').filter(line => line.startsWith
 for (const page of ['/', '/app/', '/class/', '/class/terms/', '/class/privacy/', '/class/schools/']) for (const address of [page, `${page}index.html`]) {
   assert(classHeaders.includes(`${address}\n  Cache-Control: public, no-cache, no-transform\n`), `${address} keeps Cloudflare from adding its analytics script`);
 }
+for (const [rule, value] of [
+  ['/app/assets/*', 'public, max-age=31536000, immutable'], ['/app/release-notes/*', 'public, max-age=31536000, immutable'], ['/app/fonts/*', 'public, max-age=2592000'],
+  ['/version.json', 'no-store'], ['/app/version.json', 'no-store'], ['/app/files.json', 'public, no-cache'], ['/app/sw.js', 'public, no-cache'],
+]) assert(classHeaders.includes(`${rule}\n  Cache-Control: ${value}\n`), `${rule}: files that never change stay, and a new release is seen at the next opening`);
+assert(!classHeaderRules.some(rule => rule.startsWith('/landing')), 'unhashed landing images and downloads keep revalidating');
 assert(classSiteBuildSource.includes('No rule for ${address} in deploy/class/headers.'), 'the class space site build stops when a page has no header rule');
 assert.equal(new Set(classHeaderRules).size, classHeaderRules.length, 'each class site header rule appears once');
 for (const rule of classHeaderRules.filter(item => item.endsWith('*'))) {
@@ -832,6 +836,8 @@ assert(classBoundarySource.includes('A build without VITE_CLASS_SPACE=1 has a te
 assert(classBoundarySource.includes("const browserRoots = ['components', 'hooks', 'utils', 'runtime', 'shared', 'class'];"), 'the teacher page source is checked for Worker secrets like the app');
 assert(contextHelpSource.includes('export type HelpLocale = "en"') && contextHelpSource.includes('Record<') && contextHelpSource.includes('ContextHelpId') && contextHelpSource.includes('DEFAULT_HELP_LOCALE'), 'contextual help copy is locale-ready and centrally registered');
 assert(contextHelpComponentSource.includes('contextHelpFor') && contextHelpComponentSource.includes('data-testid="context-help-trigger"') && contextHelpComponentSource.includes('role="tooltip"') && contextHelpComponentSource.includes('createPortal') && contextHelpComponentSource.includes('position: "fixed"') && contextHelpComponentSource.includes('window.innerHeight'), 'contextual help renders compact reusable question-mark popovers from the registry as body-level overlays that do not affect layout');
+assert.equal(contextHelpFor('project.moveBetweenSites').body,
+  'Autosave is separate for each site. To move your work, save a project file from the original site and open it on the other site.');
 assert(!contextHelpSource.includes('character.keepMechanisms') && !contextHelpSource.includes('Keep mechanisms'), 'removed Character keep-mechanisms help copy stays out of the central help registry');
 assert(!contextHelpComponentSource.includes('Turn one picture') && !contextHelpComponentSource.includes('Block exports when'), 'contextual help component does not inline copy outside the central registry');
 const contextHelpConsumerSource = [
