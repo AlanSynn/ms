@@ -86,6 +86,18 @@ export const mechanismSpot = (mechanism: MechanismConfig, portId: string): strin
     return holdsPartOnCoupler(mechanism) && spacesOf(mechanism.couplerPointDist, mechanism) === place.hole ? 'E' : portId;
 };
 
+/**
+ * The same hole without the length that says where the first part is (`couplerPointDist`), so that it stays the same one when
+ * that part takes another hole. The joints keep their names.
+ */
+export const ownHoleOf = (mechanism: MechanismConfig, portId: string): string => {
+    if (mechanism.type === '4bar' && portId === 'E' && holdsPartOnCoupler(mechanism)) return `E${spacesOf(mechanism.couplerPointDist, mechanism)}`;
+    if (mechanism.type !== 'gear' || portId !== 'C') return portId;
+    const gears = gearsOf(mechanism);
+    const usual = gears.at(-1)?.usual;
+    return usual ? `H${gears.length}:${usual.x}:${usual.y}` : portId;
+};
+
 /** Every place of a mechanism that can hold one part more, in the order of its parts. */
 export const mechanismSpots = (mechanism: MechanismConfig): string[] => {
     const along = ({ letter, spaces }: { letter: string; spaces: number }) => Array.from({ length: spaces - 1 }, (_, index) => `${letter}${index + 1}`);

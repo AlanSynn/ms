@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import type { MechanismConfig, MechanismOutputBinding, ProjectAction, ProjectState } from "../../../types";
 import { mechanismWithOutputBindings, resolvedMechanismOutputBindings } from "../../../utils/mechanismBindings";
+import { isMechanismHole } from "../../../utils/mechanismPlaces";
 import { offPathNote } from "../../../utils/pathAlignment";
 import { addPart, holeHoldsPart, lineAsPath, otherHoleFix, otherPlaces, partsToAdd, placeLabel, targetName, type PartTarget } from "../../../utils/severalParts";
 import { ENABLED_AUTHORABLE_MECHANISM_TYPES } from "../../../utils/mechanismTemplates";
@@ -14,10 +15,11 @@ type AlsoMovesProps = {
 
 const NOTHING_REACHES = "No other part reaches this. Move the mechanism, or add an object in Character.";
 
-const FurtherPart = ({ project, mechanism, binding, change }: Omit<AlsoMovesProps, "dispatch"> & {
+const FurtherPart = ({ project, mechanism, binding, change, remove }: Omit<AlsoMovesProps, "dispatch"> & {
   binding: MechanismOutputBinding;
-  /** The same output in another place, or none. */
-  change: (portId?: string) => void;
+  /** The same output in another place. */
+  change: (portId: string) => void;
+  remove?: () => void;
 }) => {
   const kit = project.settings.physicalKit;
   const name = targetName(project, binding);
@@ -45,9 +47,11 @@ const FurtherPart = ({ project, mechanism, binding, change }: Omit<AlsoMovesProp
             ))}
           </select>
         </label>
-        <button type="button" className="btn-secondary" aria-label={`Remove ${name}`} title={`Remove ${name}`} onClick={() => change()}>
-          <Trash2 size={16} aria-hidden="true" />
-        </button>
+        {remove && (
+          <button type="button" className="btn-secondary" aria-label={`Remove ${name}`} title={`Remove ${name}`} onClick={remove}>
+            <Trash2 size={16} aria-hidden="true" />
+          </button>
+        )}
       </div>
       {!isHeld && <div className="warning">{otherHoleFix(name)}</div>}
       {isHeld && note && <div className="free-draw-status">{note}</div>}
@@ -60,12 +64,11 @@ export const AlsoMoves = ({ project, mechanism, dispatch }: AlsoMovesProps) => {
   const [isChoosing, setIsChoosing] = useState(false);
   const offered = useMemo(() => isChoosing ? partsToAdd(project, mechanism) : [], [isChoosing, project, mechanism]);
   if (!ENABLED_AUTHORABLE_MECHANISM_TYPES.includes(mechanism.type)) return null;
-  const [first, ...others] = resolvedMechanismOutputBindings(project, mechanism);
-  const change = (id: string, portId?: string) => dispatch({
-    type: "upsert_mechanism",
-    mechanism: mechanismWithOutputBindings(mechanism, [first, ...others.flatMap((binding) =>
-      binding.id !== id ? [binding] : portId ? [{ ...binding, portId, outputTraceId: portId, fit: binding.fit && { ...binding.fit, outputTraceId: portId } }] : [])]),
-  });
+  const bindings = resolvedMechanismOutputBindings(project, mechanism);
+  const [first, ...others] = bindings;
+  const save = (outputs: MechanismOutputBinding[]) => dispatch({ type: "upsert_mechanism", mechanism: mechanismWithOutputBindings(mechanism, outputs) });
+  const change = (id: string, portId: string) => save(bindings.map((binding) =>
+    binding.id === id ? { ...binding, portId, outputTraceId: portId, fit: binding.fit && { ...binding.fit, outputTraceId: portId } } : binding));
   const add = (target: PartTarget) => {
     const added = addPart(project, mechanism, target);
     if (added) dispatch({ type: "upsert_mechanism", mechanism: added.mechanism, path: added.path });
@@ -73,9 +76,14 @@ export const AlsoMoves = ({ project, mechanism, dispatch }: AlsoMovesProps) => {
   };
   return (
     <div className="space-y-2" data-testid="also-moves">
+      {/* The part that is left when the first one is taken off keeps its gear hole, which has no other control. */}
+      {mechanism.type !== "4bar" && isMechanismHole(first?.portId) && (
+        <FurtherPart project={project} mechanism={mechanism} binding={first} change={(portId) => change(first.id, portId)} />
+      )}
       {others.length > 0 && <div className="section-title">Also moves</div>}
       {others.map((binding) => (
-        <FurtherPart key={binding.id} project={project} mechanism={mechanism} binding={binding} change={(portId) => change(binding.id, portId)} />
+        <FurtherPart key={binding.id} project={project} mechanism={mechanism} binding={binding} change={(portId) => change(binding.id, portId)}
+          remove={() => save(bindings.filter(({ id }) => id !== binding.id))} />
       ))}
       <button type="button" className="btn-secondary" aria-expanded={isChoosing} onClick={() => setIsChoosing(!isChoosing)}>
         <Plus size={16} aria-hidden="true" /> Another part

@@ -2,7 +2,7 @@ import type { MechanismConfig, MechanismOutputBinding, PhysicalKitSettings, Poin
 import { SCENE_PX_PER_MM } from './coordinates';
 import { FABRICATION_SPACER_SPEC } from './fabricationContract';
 import { fabricationPinnedLink } from './fabricationStackModel';
-import { gearTrainCenters, gearTrainPitchRadii, generateMechanismPointTraces, linkageSolver, validStateFor } from './kinematics';
+import { directionFrom, gearTrainCenters, gearTrainPitchRadii, generateMechanismPointTraces, linkageSolver, validStateFor } from './kinematics';
 import { kitScale, linkWidthMm } from './kitStrips';
 import { mechanismBindingsConflict, mechanismOutputBindings, mechanismOutputPortForBinding, mechanismWithOutputBindings, resolvedMechanismOutputBindings } from './mechanismBindings';
 import { mechanismParts } from './mechanismParts';
@@ -33,14 +33,15 @@ const outputLinkPasses = (mechanism: MechanismConfig, hole: string, kit: Physica
 
 /**
  * Whether an output is in a hole that can hold its part. The mechanism may have lost that hole with a shorter link or a smaller
- * gear, or another output has the same one. In the middle of a drive link the pin has to pass the layer of the output link: no
+ * gear, or an output before it has the same one. In the middle of a drive link the pin has to pass the layer of the output link: no
  * kit has a pin and a spacer for that, and MotionCraft's only fit where that link never comes.
  */
 export const holeHoldsPart = (mechanism: MechanismConfig, binding: MechanismOutputBinding, kit: PhysicalKitSettings): boolean => {
-    if (!isMechanismHole(binding.portId)) return true;
     const spot = mechanismSpot(mechanism, binding.portId);
-    const others = mechanismOutputBindings(mechanism).filter(({ id, enabled }) => enabled && id !== binding.id);
-    if (!spot || others.some(({ portId }) => mechanismSpot(mechanism, portId) === spot)) return false;
+    const outputs = mechanismOutputBindings(mechanism).filter(({ enabled }) => enabled);
+    const before = outputs.slice(0, Math.max(0, outputs.findIndex(({ id }) => id === binding.id)));
+    if (!spot || before.some(({ portId }) => mechanismSpot(mechanism, portId) === spot)) return false;
+    if (!isMechanismHole(binding.portId)) return true;
     if (mechanism.type === 'gear_linkage' && isMechanismHole(spot) && spot.startsWith('B') && (kit.buildKit || outputLinkPasses(mechanism, spot, kit))) return false;
     if (!kit.buildKit) return true;
     // On a kit's axle there is room for one crank, and a pin holds only so many parts.
@@ -92,10 +93,6 @@ export const placesFor = (project: ProjectState, mechanism: MechanismConfig, tar
 
 /** The path of a part that has none: the line of its hole. */
 export const lineAsPath = (mechanism: MechanismConfig, portId: string) => linesOf(mechanism, [portId]).get(portId) ?? [];
-
-/** Where a hole of a gear is, counted from the right and to the left. */
-export const GEAR_DIRECTIONS = ['on the right', 'at the top right', 'at the top', 'at the top left', 'on the left', 'at the bottom left', 'at the bottom', 'at the bottom right'];
-export const directionFrom = (axle: Point, hole: Point) => GEAR_DIRECTIONS[(Math.round(Math.atan2(hole.y - axle.y, hole.x - axle.x) / (Math.PI / 4)) + 8) % 8];
 
 /** What a place is called in a choice: the number that the hole has in the build steps, or where it is on its gear. */
 export const placeLabel = (mechanism: MechanismConfig, portId: string, kit: PhysicalKitSettings): string => {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import type { MechanismConfig, ProjectMotionPath, ProjectState } from '../types';
 import { validateForFabrication } from '../utils/fabricationValidation';
 import { LEGO_TECHNIC } from '../utils/kitCatalog';
-import { mechanismOutputBindings, mechanismWithOutputBindings } from '../utils/mechanismBindings';
+import { compatibleMechanismsForBinding, mechanismOutputBindings, mechanismWithOutputBindings, otherOutputs } from '../utils/mechanismBindings';
 import { mechanismSpot } from '../utils/mechanismPlaces';
 import { mechanismBindingWarnings, motionPreviewForProject } from '../utils/motion';
 import { applyProjectAction, createDefaultSceneObject, createLessonProject, createSampleProject } from '../utils/project';
@@ -82,4 +82,12 @@ const holds = (portId: string, buildKit?: object) => holeHoldsPart({ ...linkage,
 assert.deepEqual(['B2', 'C2'].map(portId => holds(portId)), [true, true]);
 assert.equal(holds('B4'), false, 'the shared pin is taken');
 assert.deepEqual(['B2', 'C2'].map(portId => holds(portId, LEGO_TECHNIC)), [false, true], 'no kit pin reaches past the output link');
+
+// Foundry offers a mechanism that differs only in the hole of its first part, and a part keeps its hole when another one is first.
+const shared = (couplerPointDist: number) => compatibleMechanismsForBinding(alone, { ...mechanism, id: 'draft', outputs: undefined, crankLength: 60, couplerPointDist }, 'another').map(({ port }) => port.id);
+assert.deepEqual(shared(40), [], 'the same hole is taken');
+const wide = upsert(alone, normalizeMechanismToFabricationSet({ ...mechanism, gearTrainRadii: [60, 60, 100], rockerLength: 100, couplerPointDist: 40 }));
+const wider = { ...wide.mechanisms[0], id: 'draft', couplerPointDist: 80 };
+assert.deepEqual(compatibleMechanismsForBinding(wide, wider, 'another').map(({ port }) => port.id), ['H3:2:0']);
+assert.deepEqual(otherOutputs(wide.mechanisms[0], 'another').map(({ portId, outputTraceId }) => [portId, outputTraceId]), [['H3:1:0', 'H3:1:0']]);
 console.log('several parts ok');

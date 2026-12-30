@@ -3,13 +3,12 @@ import { drivenLimbs, oneAfterAnother } from './characterOnMechanism';
 import { characterPinPlan } from './characterPinPlan';
 import { boardToScene, defaultPhysicalKit, sceneToBoardRaw, SCENE_PX_PER_MM } from './coordinates';
 import { fabricationBoardCoordinateCallout } from './fabricationContract';
-import { gearStand, gearTrainCenters, gearTrainOutputRatio, gearTrainRotationRatioAt, gearTrainPitchRadii, gearTrainRotations, mechanismTracePointForState, turnsSeveralParts, validStateFor } from './kinematics';
+import { directionFrom, GEAR_DIRECTIONS, gearStand, gearTrainCenters, gearTrainOutputRatio, gearTrainRotationRatioAt, gearTrainPitchRadii, gearTrainRotations, mechanismTracePointForState, turnsSeveralParts, validStateFor } from './kinematics';
 import { kitScale } from './kitStrips';
 import { jointOfOutput, mechanismParts, partLines, type MechanismPart, type PartJoint } from './mechanismParts';
 import { isBoardFixedCoordRole, referenceRecipeForType, referenceStepCoordinateCallout, type ReferenceAssemblyStep } from './mechanismReference';
 import { preferredMotionJointId } from './motion';
 import { sampleFeasibleRange } from './fabricationReadiness';
-import { directionFrom, GEAR_DIRECTIONS as PLACES } from './severalParts';
 import { mechanismOutputBindings, mechanismOutputPortForBinding, resolvedMechanismOutputBindings } from './mechanismBindings';
 
 export const recipeBoardCallout = (recipe: Pick<FabricationRecipe, 'boardCoordinate' | 'board'>) =>
@@ -259,8 +258,8 @@ const endGearsStand = (mechanism: MechanismConfig, { teeth = 0 }: MechanismPart)
     const andTopHole = Math.abs(gearTrainOutputRatio(mechanism)) === 1 ? '' : ` and the output gear's top hole is ${topHole}`;
     return {
         topHole,
-        moment: `the drive link's fastener is ${PLACES[2 * gearStand(p1, j1, teeth).quarter]}${andTopHole}`,
-        hole: PLACES[(2 * output.quarter + Math.round((8 * output.teeth) / teeth) + 8) % 8]
+        moment: `the drive link's fastener is ${GEAR_DIRECTIONS[2 * gearStand(p1, j1, teeth).quarter]}${andTopHole}`,
+        hole: GEAR_DIRECTIONS[(2 * output.quarter + Math.round((8 * output.teeth) / teeth) + 8) % 8]
     };
 };
 

@@ -626,6 +626,10 @@ export const gearStand = (axle: Point, pin: Point, teeth: number) => {
     return { quarter: (nearest + 4) % 4, teeth: ((quarters - nearest) * teeth) / 4 };
 };
 
+/** Where a hole of a gear is, counted from the right and to the left. */
+export const GEAR_DIRECTIONS = ['on the right', 'at the top right', 'at the top', 'at the top left', 'on the left', 'at the bottom left', 'at the bottom', 'at the bottom right'];
+export const directionFrom = (axle: Point, hole: Point) => GEAR_DIRECTIONS[(Math.round(Math.atan2(hole.y - axle.y, hole.x - axle.x) / (Math.PI / 4)) + 8) % 8];
+
 // Mechanisms whose output repeats only after several turns of the crank are sampled over eight turns.
 const sampledTurns = (type: MechanismConfig['type']) => type === '5bar' || type === '6bar' || type === 'planetary_gear' ? 8 : 1;
 
