@@ -239,7 +239,7 @@ The palette has two layers. Chrome colors style the interface and are the `--ms-
 - **Action Blue** (#0071e3): primary buttons, selection, focus rings, slider thumbs, and active toggles (as a tint). On the canvas it marks only selection outlines, drag points, and the mechanism anchor. White text on it measures 4.70:1. Hover is #0068d6 (5.31:1), pressed is #0058b9, and text on tint uses Action Strong (#0058b9, 5.95:1 on Action Tint #e8f1fc).
 
 #### Notes
-- **Note Yellow** (#ffd966): the left rule of a cue line. Note Soft (#fff4c2) with Note Line (#ffe380) is the surface of every classroom prompt: "Make it yours", the Foundry question card, sensemaking cues, and the Assembly motion check. Note Ink (#6b4e00, 6.99:1 on Note Soft) is the prompt title color, and Note Deep (#9a6b00, 4.69:1 on paper) draws bullet dots, hover edges, and the feature-search highlight outline.
+- **Note Yellow** (#ffd966): the left rule of a cue line. Note Soft (#fff4c2) with Note Line (#ffe380) is the surface of every classroom prompt: "Make it yours", the question card of Foundry and Design, and the checks in Blueprint and Assembly. Note Ink (#6b4e00, 6.99:1 on Note Soft) is the prompt title color, and Note Deep (#9a6b00, 4.69:1 on paper) draws bullet dots, hover edges, and the feature-search highlight outline.
 
 #### Step tiles
 - Each workflow step has one fixed tile color, shown only as the white-icon tile beside its name in the rail and in the stacked step list: Project indigo (#5856d6), Character orange (#e8590c), Path violet (#7c3aed), Foundry teal (#0e8fa3), Design pink (#e0306a), Blueprint blue (#1f6fe0), Assembly brown (#a0622a), and Options grey (#636366). White icons measure 3.58:1 to 5.99:1 on them. A tile color never tints a pane, a button, or a heading.
@@ -360,7 +360,8 @@ Pill-shaped, 30px tall, Ground Strong fill, Ink Soft text. Active filter chips u
 ### Cards and notes
 - **Selection card** (template tiles, mechanism choices, body-part rows): Paper with a Line border. Hover strengthens the border; selected adds Action Tint and an action-blue border.
 - **Classroom note** (yellow): Note Soft fill, Note Line border, 14px corners, with a Note Ink caption title and an Ink statement. One note per question; never stack two notes that ask the same thing.
-- **Cue line:** observation and question lines inside an example card use a 3px Note Yellow left rule instead of another boxed note.
+- **Question card:** the classroom note at the top of the right panel in Foundry and Design. The caption counts the question and names its kind, Try and Look stand behind a 2px Note Yellow rule, Hint and Next question are pills, and Change question is a disclosure. The sizes that it asks about come right under it, so that both fit a 1366×768 screen and an iPad.
+- **Cue line:** the observation line inside an example card uses a 3px Note Yellow left rule instead of another boxed note.
 
 ### Inputs
 Fields are 36px tall with a Line Control border and 8px corners. Labels sit above the field as Ink Soft Labels. Number readouts in a label row are tabular and Ink. Toggles are full-width toggle rows (Ground fill, label left, checkbox right, 40px tall), so the whole row is the hit target. A help trigger never sits inside a `<label>`: it sits beside the label text, and the label stays with its control.

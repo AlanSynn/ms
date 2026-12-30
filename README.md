@@ -50,7 +50,7 @@ keeps, [RULES.md](RULES.md) what must not happen, and [HYPOTHESIS.md](HYPOTHESIS
 | [class-space.md](docs/class-space.md) | the class space: groups, protocol, what is kept and how long, running it |
 | [kit-pilot.md](docs/kit-pilot.md) | building with LEGO Technic, DazzLinks or a teacher's own kit |
 | [tablet-support.md](docs/tablet-support.md) | iPad, finger and pencil |
-| [student-support.md](docs/student-support.md) | Find a feature, What's new and Feedback |
+| [student-support.md](docs/student-support.md) | Find a feature, What's new, Feedback, and the questions beside the simulation |
 | [feedback-relay.md](docs/feedback-relay.md) | the server behind Feedback |
 | [connected-motion-defaults.md](docs/connected-motion-defaults.md) | which joints move with a part |
 | [mechanism-reference/](docs/mechanism-reference/README.md) | sizes, layers and build steps of every mechanism |
