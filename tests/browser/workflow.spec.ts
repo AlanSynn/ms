@@ -753,6 +753,24 @@ test('A project keeps a question set that this version does not have, until some
   }
 });
 
+test('Show me outlines the tool that a question names and leaves pressing it to the student', async ({ page }) => {
+  await page.goto(`${process.env.PLAYWRIGHT_BASE_PATH || '/'}?lesson=waving-arm&assessment=compare-two-designs`);
+  await dismissStartupAnnouncement(page);
+  await waitForBootLoader(page);
+  await clickStage(page, 'Foundry');
+  await expect(questionCard(page)).toContainText('Turn on Mech path.');
+  await questionCard(page).getByRole('button', { name: 'Show me Mech path' }).click();
+  const tool = page.getByTestId('foundry-toggle-paths');
+  await expect(tool).toHaveAttribute('data-feature-highlighted', 'true');
+  expect(await tool.evaluate(button => getComputedStyle(button).outlineStyle), 'the outline shows although nobody opened the search').toBe('solid');
+  await expect(tool).toBeFocused();
+  await expect(tool).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByTestId('status-bar')).toContainText('Mech path · Mechanism Foundry');
+  await clickStage(page, 'Mechanism Design');
+  await expect(questionCard(page), 'Design draws the line already').toContainText('Look: the line of the mechanism beside your path');
+  await expect(questionCard(page)).not.toContainText('Show me');
+});
+
 test('classroom assessment slug and mechanism example video work end-to-end', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const pageErrors: string[] = [];

@@ -4,6 +4,7 @@
 // A student reads the question, Try, Look and the hint, and none of them says what happens. The expected answer and the
 // evidence are for the teacher. Every answer can be found in the app by trying, and tests/question-sets.test.ts works
 // each one out again from the app's own functions, so a change to a default mechanism cannot make one wrong unnoticed.
+import type { LocalFeatureId } from './featureDestinations';
 import type { ENABLED_MECHANISM_TYPES } from './mechanismTemplates';
 
 export type ClassroomAssessmentStage = 'foundry' | 'design' | 'assembly';
@@ -17,8 +18,13 @@ export const QUESTION_KIND_NAMES: Record<ClassroomAssessmentKind, string> = {
   reflection: 'Reflect',
 };
 
-/** A button over Foundry's canvas that shows what a cue asks to look at, by the word on it. */
-export type QuestionTool = 'Mech path' | 'Push' | 'Speed' | 'Trail';
+/** The buttons over Foundry's canvas that a question can point at, with the word on each. */
+export const QUESTION_TOOLS = {
+  'foundry.mechPath': 'Mech path',
+  'foundry.push': 'Push',
+  'foundry.speed': 'Speed',
+  'foundry.trail': 'Trail',
+} as const satisfies Partial<Record<LocalFeatureId, string>>;
 
 export interface ClassroomAssessmentPrompt {
   /** The step that the question fits. Any other step can ask it too. */
@@ -27,7 +33,8 @@ export interface ClassroomAssessmentPrompt {
   prompt: string;
   tryThis: string;
   lookAt: string;
-  tool?: QuestionTool;
+  /** What shows it. */
+  tool?: keyof typeof QUESTION_TOOLS;
   hint: string;
   expectedAnswer: string;
   /** What a teacher sees or hears when a student has understood it. */
@@ -52,7 +59,7 @@ export const MECHANISM_QUESTIONS: Record<(typeof ENABLED_MECHANISM_TYPES)[number
       prompt: 'How far does the output link swing with a longer input link? With a shorter one?',
       tryThis: 'Make the input link one size longer. Set it back, then make it one size shorter.',
       lookAt: 'both ends of the swing',
-      tool: 'Mech path',
+      tool: 'foundry.mechPath',
       hint: 'The end of the input link goes round in a circle. When is that circle bigger?',
       expectedAnswer: 'Further with a longer input link, less far with a shorter one. The end of the input link goes round in a bigger circle, so the coupler pushes and pulls the output link further. In the Waving arm it swings 62 degrees, 99 with one size longer and 30 with one size shorter.',
       evidenceCue: 'The student changes only the input link and names its circle as the reason.',
@@ -63,7 +70,7 @@ export const MECHANISM_QUESTIONS: Record<(typeof ENABLED_MECHANISM_TYPES)[number
       prompt: 'The input link goes all the way round. What does the output link do? Why?',
       tryThis: 'Drag the slider beside Play slowly from one end to the other.',
       lookAt: 'the pin between the coupler and the output link',
-      tool: 'Speed',
+      tool: 'foundry.speed',
       hint: 'The coupler never gets longer. When does it push, and when does it pull?',
       expectedAnswer: 'It swings to and fro. The input link is the shortest link, so it can go all the way round. The coupler keeps its length, so it pushes the output link away and then pulls it back.',
       evidenceCue: 'The student sees the output link turn back at both ends and explains it with the lengths of the links.',
@@ -84,7 +91,7 @@ export const MECHANISM_QUESTIONS: Record<(typeof ENABLED_MECHANISM_TYPES)[number
       prompt: 'Which link makes the motion longer? Which links only move it off your path?',
       tryThis: 'Change one link by one size, then set it back. Do this with every link.',
       lookAt: 'the line of the mechanism beside your path',
-      tool: 'Mech path',
+      tool: 'foundry.mechPath',
       hint: 'Change only one link at a time. Then you know which one did it.',
       expectedAnswer: 'The input link. One size longer makes the motion about two hole spaces longer. The coupler and the output link hardly change its length and move it by about one hole space. So the input link sets the length of the motion, and the other two set its place.',
       evidenceCue: 'The student tells the length of the motion from its place.',
@@ -137,7 +144,7 @@ export const MECHANISM_QUESTIONS: Record<(typeof ENABLED_MECHANISM_TYPES)[number
       prompt: 'What makes the motion bigger: a bigger output gear, or a pin farther from its center?',
       tryThis: 'Choose an output gear with 40 teeth. Then choose another output hole.',
       lookAt: 'the line of the mechanism and your path',
-      tool: 'Mech path',
+      tool: 'foundry.mechPath',
       hint: 'The pin goes round the axle. How far is it from the axle?',
       expectedAnswer: 'The pin. It draws a circle round the axle that is twice as wide as the pin is far from the center: 20 mm makes a circle of 40 mm, 40 mm one of 80 mm. A bigger gear with the pin 20 mm from the center draws the same circle in another place.',
       evidenceCue: 'The student measures from the axle to the pin, not to the edge of the gear.',
@@ -160,7 +167,7 @@ export const MECHANISM_QUESTIONS: Record<(typeof ENABLED_MECHANISM_TYPES)[number
       prompt: 'What does one more idler gear do to the line that the links draw? Why?',
       tryThis: 'Press + idler and look. Press − idler and look again.',
       lookAt: 'the line of the point where the two links meet',
-      tool: 'Mech path',
+      tool: 'foundry.mechPath',
       hint: 'Which way does the output gear turn now?',
       expectedAnswer: 'The long flat line becomes a circle. With one more gear the output gear turns the same way as the drive gear, so both pins go round together and carry the links with them. The circle is as big as the one that each pin draws.',
       evidenceCue: 'The student names the direction of the output gear as the reason.',
@@ -171,7 +178,7 @@ export const MECHANISM_QUESTIONS: Record<(typeof ENABLED_MECHANISM_TYPES)[number
       prompt: 'What line does the point draw where the two links meet? Why?',
       tryThis: 'Drag the slider beside Play slowly from one end to the other.',
       lookAt: 'the two pins on the gears at the same moment',
-      tool: 'Mech path',
+      tool: 'foundry.mechPath',
       hint: 'When do the two pins go the same way, and when opposite ways?',
       expectedAnswer: 'A long flat line from side to side, 61 mm long and 11 mm high. The gears turn opposite ways, so both pins go left and right together, but one goes up while the other goes down. The two links even that out.',
       evidenceCue: 'The student compares the two pins at the same moment of the turn.',
@@ -192,7 +199,7 @@ export const MECHANISM_QUESTIONS: Record<(typeof ENABLED_MECHANISM_TYPES)[number
       prompt: 'What do longer links do to the motion: make it longer, move it, or both?',
       tryThis: 'Choose the next longer size for both links.',
       lookAt: 'the line of the mechanism and your path',
-      tool: 'Mech path',
+      tool: 'foundry.mechPath',
       hint: 'How far from the gears do the links meet now?',
       expectedAnswer: 'Both. With 7 holes instead of 5 in both links the line is 90 mm long instead of 61 mm, and the links meet 46 mm farther from the gears.',
       evidenceCue: 'The student sees that one change does two things.',

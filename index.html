@@ -345,9 +345,13 @@
       .question-card-label { color: var(--ms-note-ink); font-size: var(--ms-text-xs); font-weight: 700; }
       .question-card .question-card-text { margin-top: .2rem; font-size: var(--ms-text-md); font-weight: 700; line-height: 1.25; letter-spacing: -.005em; }
       .question-card .question-card-cues { display: grid; gap: .2rem; margin-top: .5rem; border-left: 2px solid var(--ms-note); padding-left: .55rem; color: var(--ms-note-ink); font-size: var(--ms-text-sm); font-weight: 600; line-height: 1.35; }
+      .question-card-look { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+      .question-card-look button { flex: none; }
       .question-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .4rem; margin-top: .5rem; }
       .question-card-actions .blueprint-pill { min-height: 2rem; padding-inline: .7rem; }
       .question-card-change { background: none; padding: 0; }
+      /* What Find a feature or Show me points at (utils/featureReveal.ts). */
+      [data-feature-highlighted="true"] { outline: 3px solid var(--ms-note-deep) !important; outline-offset: 3px; }
       .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
       .status-chip { display: inline-flex; align-items: center; gap: .35rem; width: fit-content; border-radius: 999px; background: var(--ms-bg-strong); padding: .2rem .65rem; color: var(--ms-text-soft); font-size: var(--ms-text-sm); font-weight: 650; }
       .warn { border: 1px solid var(--ms-warn-line); border-radius: var(--ms-radius-md); background: var(--ms-warn-soft); padding: .5rem .7rem; color: var(--ms-warn); font-size: var(--ms-text-sm); font-weight: 650; }

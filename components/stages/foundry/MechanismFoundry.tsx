@@ -90,6 +90,7 @@ import {
   normalizeGearMeshMechanism,
 } from "../../../utils/mechanismRecommendations";
 import { FABRICATION_DEFAULT_GRID_PITCH_MM } from "../../../utils/fabricationContract";
+import type { FeatureId } from "../../../utils/featureDestinations";
 import { mechanismForSpacing } from "../../../utils/mechanismReference";
 import { createDefaultMechanism, keepFourBarMadeByHand, lessonStartMechanism, mechanismWithGeneratedPath, uid } from "../../../utils/project";
 import { isBuildableFit, TOO_LARGE_FOR_BOARD } from "../../../utils/pathTargets";
@@ -152,6 +153,7 @@ export const MechanismFoundry = ({
   playbackClock,
   goStage,
   onExport,
+  onShowFeature,
 }: {
   project: ProjectState;
   foundry: MechanismConfig;
@@ -163,6 +165,7 @@ export const MechanismFoundry = ({
   playbackClock: PlaybackClock;
   goStage: (stage: AppStage) => void;
   onExport: (pkg: FoundryExportPackage, options?: { reuseMechanismId?: string }) => void;
+  onShowFeature: (id: FeatureId) => void;
 }) => {
   const renderPolicy = resolveRenderPerformancePolicy(
     project.settings.performancePreset,
@@ -1380,6 +1383,7 @@ export const MechanismFoundry = ({
             onChangeParam={updateFoundryParam}
             onSetMechanismType={selectFoundryMechanismType}
             onSetPreset={selectFoundryPreset}
+            onShowTool={onShowFeature}
           />,
         ),
       }}

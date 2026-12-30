@@ -109,6 +109,7 @@ const initialInspectorMarkup = renderToStaticMarkup(
     onChangeParam: () => {},
     onSetMechanismType: () => {},
     onSetPreset: () => {},
+    onShowTool: () => {},
   }),
 );
 assert(!initialInspectorMarkup.includes('data-testid="foundry-view-controls"'));

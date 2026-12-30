@@ -14,6 +14,7 @@ import { MechanismFeasibilityStatus } from "../mechanism/MechanismFeasibilitySta
 import { MechanismStack } from "../mechanism/MechanismStack";
 import { QuestionCard } from "../mechanism/QuestionCard";
 import type { FabricationFeasibilityStatus } from "../../../utils/fabrication";
+import type { FeatureId } from "../../../utils/featureDestinations";
 import { mechanismParams } from "../mechanism/mechanismParamPolicy";
 
 export const FOUNDRY_INSPECTOR_IDLE_TIMEOUT_MS = 160;
@@ -89,6 +90,7 @@ export const FoundryInspectorPanel = ({
   onChangeParam,
   onSetMechanismType,
   onSetPreset,
+  onShowTool,
 }: {
   projectId: string;
   foundry: MechanismConfig;
@@ -104,6 +106,7 @@ export const FoundryInspectorPanel = ({
   onChangeParam: (key: keyof MechanismConfig, value: number) => void;
   onSetMechanismType: (type: MechanismType) => void;
   onSetPreset: (presetId: string) => void;
+  onShowTool: (tool: FeatureId) => void;
 }) => {
   const [sizesReady, setSizesReady] = useState(false);
   const [restReady, setRestReady] = useState(false);
@@ -129,6 +132,7 @@ export const FoundryInspectorPanel = ({
       assessmentKey={classroomAssessmentKey}
       mechanismType={foundry.type}
       step="foundry"
+      onShowTool={onShowTool}
     />
     {/* The sizes follow the question, because that is what a student changes to find the answer. */}
     {sizesReady && <>

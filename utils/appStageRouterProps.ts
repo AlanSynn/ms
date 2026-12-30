@@ -58,7 +58,7 @@ type ViewportRouterProps = Pick<
 
 type FoundryRouterProps = Pick<
   AppStageRouterProps,
-  "foundry" | "setFoundry" | "onFoundryDraftChange" | "onFoundryExport"
+  "foundry" | "setFoundry" | "onFoundryDraftChange" | "onFoundryExport" | "onShowFeature"
 >;
 
 type MechanismRouterProps = Pick<

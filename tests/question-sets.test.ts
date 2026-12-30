@@ -5,13 +5,16 @@ import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
+import { FoundryCameraControls } from '../components/stages/foundry/FoundryCanvasChrome';
 import { DesignInspectorPanel } from '../components/stages/mechanism/DesignInspectorPanel';
 import { QuestionCard } from '../components/stages/mechanism/QuestionCard';
 import type { MechanismConfig, Point } from '../types';
 import { CLASSROOM_ASSESSMENT_BUNDLES, classroomAssessmentFor, questionCardFor } from '../utils/classroomContent';
-import { MECHANISM_QUESTIONS, type ClassroomAssessmentKind, type ClassroomAssessmentStage } from '../utils/classroomQuestions';
+import { MECHANISM_QUESTIONS, QUESTION_TOOLS, type ClassroomAssessmentKind, type ClassroomAssessmentStage } from '../utils/classroomQuestions';
 import { SCENE_PX_PER_MM } from '../utils/coordinates';
 import { fabricationGearSpecs } from '../utils/fabricationContract';
+import { featureDestinationById, type FeatureId } from '../utils/featureDestinations';
+import { FOUNDRY_VIEW_PRESETS } from '../utils/foundryCamera';
 import { gearTrainRotations, linkageSolver } from '../utils/kinematics';
 import { mechanismParts } from '../utils/mechanismParts';
 import { ALL_MECHANISM_TYPES, ENABLED_MECHANISM_TYPES } from '../utils/mechanismTemplates';
@@ -84,8 +87,8 @@ assert.equal(classroomAssessmentFor('4bar', 'motion-journal', 'assembly')!.kind,
 
 // The card. Each set opens on a question of its own kind, so together they show every question of every mechanism.
 const nothing = () => {};
-const cardFor = (assessmentKey: string, mechanismType: (typeof ALL_MECHANISM_TYPES)[number], step: 'foundry' | 'design') =>
-  renderToStaticMarkup(createElement(QuestionCard, { projectId: 'project', assessmentKey, mechanismType, step }));
+const cardFor = (assessmentKey: string, mechanismType: (typeof ALL_MECHANISM_TYPES)[number], step: 'foundry' | 'design', onShowTool?: () => void) =>
+  renderToStaticMarkup(createElement(QuestionCard, { projectId: 'project', assessmentKey, mechanismType, step, onShowTool }));
 const shown = new Set<string>();
 for (const type of ENABLED_MECHANISM_TYPES) {
   for (const key of CLASSROOM_ASSESSMENT_KEYS.filter(key => key !== 'no-questions' && key !== 'motion-journal')) {
@@ -103,6 +106,21 @@ assert(cardFor('predict-then-test', '4bar', 'foundry').includes('Question 1 of 3
 assert(!cardFor('diagnose-the-build', 'gear', 'foundry').includes(' of 1') && !cardFor('diagnose-the-build', 'gear', 'foundry').includes('Next question'), 'one question is not counted');
 assert(cardFor('default', 'cam', 'foundry').includes('Where does the follower touch the cam?') && !cardFor('default', 'cam', 'foundry').includes('Change question'));
 assert.equal(cardFor('no-questions', 'gear', 'design'), '');
+
+// Show me: only where the tool is, by the word that is on its button.
+assert(cardFor('observe-and-explain', '4bar', 'foundry', nothing).includes('Turn on Speed.') && cardFor('observe-and-explain', '4bar', 'foundry', nothing).includes('aria-label="Show me Speed"'));
+assert(!/Turn on|Show me/.test(cardFor('observe-and-explain', '4bar', 'design')), 'Design has no such tool');
+assert(!cardFor('predict-then-test', 'gear', 'foundry', nothing).includes('Show me'), 'a question without a tool points at none');
+const toolbar = renderToStaticMarkup(createElement(FoundryCameraControls, {
+  foundryCamera: { ...FOUNDRY_VIEW_PRESETS.front, preset: 'front', pan: { x: 0, y: 0 } }, foundryCameraLabel: 'Front', showFoundryGrid: false, showUserPathPreview: false, showPathPreview: false,
+  showForces: false, showVelocity: false, showTrail: false, outputTraceLabel: 'C', canCycleOutputTrace: false, onSetCameraPreset: nothing,
+  onFitView: nothing, onToggleGrid: nothing, onToggleUserPathPreview: nothing, onTogglePathPreview: nothing, onToggleForces: nothing,
+  onToggleVelocity: nothing, onCycleOutputTrace: nothing, onToggleTrail: nothing,
+}));
+for (const [id, word] of Object.entries(QUESTION_TOOLS)) {
+  assert.match(toolbar, new RegExp(`<button[^>]*data-feature-id="${id}"[^>]*>${word}</button>`), `the canvas has ${word}`);
+  assert.equal(featureDestinationById(id as FeatureId)?.label, word, `and the search calls it ${word}`);
+}
 
 // Design shows it in the right panel, and the sizes that it asks about come next.
 Object.assign(globalThis, { __MOTIONCRAFT_KIT_PILOT__: true });

@@ -1,7 +1,8 @@
 import { useReducer, useRef, useState } from "react";
 import type { MechanismType } from "../../../types";
 import { questionCardFor, type QuestionChoice } from "../../../utils/classroomContent";
-import { QUESTION_KIND_NAMES } from "../../../utils/classroomQuestions";
+import { QUESTION_KIND_NAMES, QUESTION_TOOLS } from "../../../utils/classroomQuestions";
+import type { FeatureId } from "../../../utils/featureDestinations";
 
 /**
  * The question that somebody took last, for each step of a project. It stands above the steps, so whoever comes back to
@@ -15,11 +16,14 @@ export const QuestionCard = ({
   assessmentKey,
   mechanismType,
   step,
+  onShowTool,
 }: {
   projectId: string;
   assessmentKey: string;
   mechanismType: MechanismType;
   step: "foundry" | "design";
+  /** Marks a tool of the canvas and does not press it. Design has none that a question names: its lines are there. */
+  onShowTool?: (tool: FeatureId) => void;
 }) => {
   const place = `${step} ${assessmentKey} ${projectId}`;
   const [, redraw] = useReducer((count: number) => count + 1, 0);
@@ -30,6 +34,7 @@ export const QuestionCard = ({
   if (!card) return null;
   const { question, number, count, next, kinds } = card;
   const showHint = hintFor === question.prompt;
+  const tool = onShowTool && question.tool;
   const take = ({ stage, kind }: QuestionChoice) => {
     taken.set(place, { stage, kind });
     setChoosing(false);
@@ -55,7 +60,19 @@ export const QuestionCard = ({
       </p>
       <div className="question-card-cues">
         <p>Try: {question.tryThis}</p>
-        <p>Look: {question.lookAt}</p>
+        <div className="question-card-look">
+          <p>Look: {question.lookAt}{tool && `. Turn on ${QUESTION_TOOLS[tool]}.`}</p>
+          {tool && (
+            <button
+              type="button"
+              className="blueprint-pill"
+              aria-label={`Show me ${QUESTION_TOOLS[tool]}`}
+              onClick={() => onShowTool?.(tool)}
+            >
+              Show me
+            </button>
+          )}
+        </div>
       </div>
       <div className="question-card-actions">
         <button
