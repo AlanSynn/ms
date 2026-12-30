@@ -20,14 +20,15 @@ single.partOrder = ['head'];
 single.skeleton!.rootJointIds = ['neck'];
 const fixtures = { empty: createEmptyProject(), sample, varied, single,
   noSkeleton: { ...sample, skeleton: null } };
-// A pin that holds a part to the board lies at a hole of the board (tests/character-piece-outline.test.ts).
-// The hashes hold such a pin at its joint, and the board coordinate that both places have.
+// A pin that holds a part to the board lies at a hole of the board (tests/character-on-board.test.ts). The hashes hold it at its joint.
 const sectionWithPinsAtJoints = (project: ProjectState) => {
   const section = buildCharacterBuildSectionV1(project);
   for (const pin of section.character.fixedPins) {
     pin.scene = { ...project.skeleton!.joints[pin.jointId].position };
     pin.board = sceneToBoardRaw(pin.scene, project.settings.physicalKit);
+    pin.boardCoordinate = pin.board.valid ? pin.board.label : undefined;
   }
+  for (const step of section.steps) if (step.phase === 'fixed-pins') step.coords = section.character.fixedPins.flatMap(({ boardCoordinate }) => boardCoordinate ?? []);
   return section;
 };
 // The complete build section keeps the pin order, the places, the art and the step refs. Platforms differ in the last digits of

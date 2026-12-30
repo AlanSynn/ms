@@ -29,4 +29,4 @@ With another kit, the files that are drawn at MotionCraft's size (Mechanism SVG,
 
 Board holes use the shared physical-kit transform from `utils/coordinates.ts`. The center of the default 15×15 letter board is `H8`; all export, preview, and validation surfaces use the same grid transform.
 
-A part that stays still, such as the torso, is pinned to two holes of the board. Each is the nearest hole to its joint that leaves 2 mm of card around the pin, and the piece is cut and shown with its holes exactly there (`utils/characterPinPlan.ts`).
+A part that stays still, such as the torso, lies in front of the links and is pinned to two holes of the board behind it: the two that are farthest apart of those that no link, gear or moving piece passes during a whole turn (`utils/passingParts.ts`) and that leave 2 mm of card around the pin. The piece is cut and shown with its holes exactly there (`utils/characterPinPlan.ts`), so another mechanism, or the same one in another place, can give the torso other holes.

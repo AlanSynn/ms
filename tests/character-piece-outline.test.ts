@@ -134,9 +134,10 @@ for (const lesson of LESSONS) {
                 point.y - onPaper[0].y - outlineMm[index].y + outlineMm[0].y) < 1e-6, `${label}: ${part.name} is the same on the screen`));
             assert(Math.abs(drawn.holeRadius * project.parts[part.id].transform.scale / SCENE_PX_PER_MM * layout.scale - layout.holeRadiusMm) < 1e-9);
         }
-        // Two pins hold the torso still. The screen has their holes when they go into a board, not when a ground beam takes them.
+        // Two pins hold the torso still. The screen has their holes when they go into a board. A pin of a kit that holds four parts reaches
+        // in front of a gear and what the gear moves, and not in front of a four-bar.
         assert.equal(torsoOf(plan).holeMm.length, 5 + 2, `${label}: the torso is printed with five joints and two pins`);
-        assert.equal(pinHoles.get('torso')!.length, !kit || kit.board ? 5 + 2 : 5, `${label}: the holes of the torso on the screen`);
+        assert.equal(pinHoles.get('torso')!.length, !kit || (kit.board && lesson.mechanismType === 'gear') ? 5 + 2 : 5, `${label}: the holes of the torso on the screen`);
         assert.equal(preparePuppetPartTopology(project.parts.torso, project.skeleton, partTopology, pinHoles.get('torso'), true).localHoles.length, 5,
             `${label}: Character and Path mark the joints, and show no other holes`);
         assert.equal(JSON.stringify(project), saved, `${label}: tabs are never saved`);
@@ -188,14 +189,10 @@ for (const { id } of LESSONS) {
                 ['the hole on the screen', inMm(ownerLocalToScene(drawn.center, project.parts.torso.transform))]
             ] as const) assert(Math.hypot(at.x - named.x, at.y - named.y) < 1e-6, `${id}, ${spacing} mm: ${what} of ${pin.label} is at ${pin.boardCoordinate}`);
         }
-        assert.deepEqual(fixedPins.map(pin => pin.boardCoordinate), spacing === 20 ? ['H10', 'H7'] : ['H9', 'H7'], id);
     }
 }
-const off = { x: 0, y: -400 };
-const [offBoard] = createBuildPlanV1(withJointAt(lesson, 'hip', off)).character.fixedPins;
-assert.deepEqual([offBoard.scene, offBoard.boardCoordinate], [off, undefined], 'off the board a pin stays at its joint');
 
-// Where the nearest hole is taken, or leaves too little card to a joint or to the edge, the pin goes into the next one.
+// A pin goes into a hole that leaves enough card to every joint and to the edge.
 const movedTo = (project: ProjectState, size: number, x: number, y: number): ProjectState => {
     const moved = (point: Point) => ({ x: point.x * size + x, y: point.y * size + y });
     const { parts, skeleton } = project;

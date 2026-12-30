@@ -1,6 +1,8 @@
 import type { FabricationRecipe, MechanismConfig, ProjectState } from '../types';
 import { createFabricationRecipe, mechanismTypeLabel } from './fabricationRecipes';
 import { buildCharacterBuildSectionV1, characterPartsWithPinTabs } from './buildPlanCharacter';
+import { mechanismsInUse } from './characterOnMechanism';
+import { characterPinPlan } from './characterPinPlan';
 import { buildMechanismBuildStepsV1, buildPlanLaneForExportMode } from './buildPlanSteps';
 import { buildMechanismGeometryV1, buildPlanMotionPathsV1 } from './buildPlanGeometry';
 import { buildPlanArtworkSourceDigest } from './buildPlanArtwork';
@@ -57,9 +59,6 @@ const fnv1a32 = (value: string) => {
     return (hash >>> 0).toString(16).padStart(8, '0');
 };
 
-const activeMechanismsForBuild = (project: ProjectState) =>
-    project.mechanisms.filter(mechanism => mechanism.visible && mechanism.enabled !== false);
-
 const buildSourceProjection = (
     project: ProjectState,
     scope: BuildPlanScopeV1,
@@ -90,7 +89,7 @@ const buildSourceProjection = (
         : {};
     // A kit project's character pieces take ground-beam holes from its mechanism, so its character digest covers them.
     const mechanisms = scope === 'complete' || project.settings.physicalKit.buildKit
-        ? activeMechanismsForBuild(project).map(mechanism => {
+        ? mechanismsInUse(project).map(mechanism => {
             const { foundryExport: _foundryExport, ...buildMechanism } = mechanism;
             return buildMechanism;
         })
@@ -108,12 +107,14 @@ const buildSourceProjection = (
         partOrder: project.partOrder,
         parts,
         skeleton: project.skeleton,
+        // The mechanisms decide in which holes the board holds the character, also on its own sheets.
+        boardPins: characterPinPlan(project).fixedPins.map(({ scene }) => scene),
         sceneObjectOrder: scope === 'complete' ? project.sceneObjectOrder : [],
         sceneObjects,
         paths: scope === 'complete' ? project.paths : {},
         mechanisms,
         recipes: scope === 'complete'
-            ? activeMechanismsForBuild(project).map(mechanism => createFabricationRecipe(project, mechanism))
+            ? mechanismsInUse(project).map(mechanism => createFabricationRecipe(project, mechanism))
             : []
     };
 };
@@ -166,7 +167,7 @@ export const createBuildPlanV1 = (
         if (!providedByMechanismId.has(recipe.mechanismId)) providedByMechanismId.set(recipe.mechanismId, recipe);
     }
 
-    const activeMechanisms = scope === 'complete' ? activeMechanismsForBuild(project) : [];
+    const activeMechanisms = scope === 'complete' ? mechanismsInUse(project) : [];
     const activeIds = new Set(activeMechanisms.map(mechanism => mechanism.id));
     const candidates: Array<{ mechanism?: MechanismConfig; recipe: FabricationRecipe }> = activeMechanisms.map(mechanism => ({
         mechanism,

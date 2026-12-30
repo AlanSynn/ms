@@ -23,7 +23,9 @@ import { fabricationPitchMmForMechanism } from './mechanismReference';
  * millimetres of the design. The 3D view, the flat drawings, the files for cutting, the lists and the steps all read this
  * one list, so none of them has a size, a count or a name of its own.
  */
-export type PartJoint = 'A' | 'B' | 'C' | 'D' | 'E' | 'R' | `G${number}`;
+export type PartJoint = 'A' | 'B' | 'C' | 'D' | 'E' | 'R' | `G${number}` | StandJoint;
+/** A hole of the board that holds a still piece of the character. */
+export type StandJoint = `T${number}`;
 
 export type MechanismPart = {
     id: string;
@@ -435,6 +437,38 @@ export const mechanismParts = (mechanism: MechanismConfig, physicalKit: Physical
     const parts = make(mechanism, physicalKit);
     made.set(mechanism, { physicalKit, parts });
     return parts;
+};
+
+/**
+ * What holds a still piece of the character in front of these mechanisms: in each hole a pin, and on it as many spacers as the
+ * longest pin of a mechanism is high. Without them the piece would lie in the layers where the links turn. Empty when no pin of
+ * the kit is that long.
+ */
+export const standParts = (mechanisms: readonly MechanismConfig[], physicalKit: PhysicalKitSettings, holes: number): MechanismPart[] => {
+    const { buildKit } = physicalKit;
+    const { thicknessMm, gapMm, widthMm, holeMm, headMm, spacers } = sizesOf(physicalKit);
+    const heightMm = Math.max(0, ...mechanisms.flatMap(mechanism => mechanismParts(mechanism, physicalKit).map(part => part.zMm + part.thicknessMm)));
+    const layers = Math.round(heightMm / (thicknessMm + gapMm));
+    // On a kit's axle its keepers are the spacers, about as wide as a beam. One more goes behind the ground and one in front of the piece.
+    const keeper = layers ? buildKit?.names?.axleKeeper : undefined;
+    if (buildKit && !keeper && layers + 2 > buildKit.joint.partsPerPin) return [];
+    const count = spacers ? Math.round(heightMm / gapMm) : keeper ? layers : 0;
+    const spacerMm = heightMm / count;
+    const ring = disc((keeper ? widthMm : FABRICATION_SPACER_SPEC.outerDiameterMm) / 2);
+    const head = disc(headMm / 2);
+    return Array.from({ length: holes }, (_, hole) => `T${hole + 1}` as const).flatMap((joint): MechanismPart[] => [
+        ...Array.from({ length: count }, (_, index): MechanismPart => ({
+            id: `spacer-${joint}-${index + 1}`, kind: 'spacer', label: 'Spacer', name: keeper ?? CARD_SPACER, on: [joint],
+            ...ring, holesMm: [{ x: 0, y: 0 }], holeMm, zMm: index * spacerMm, thicknessMm: spacerMm,
+            shape: `${ring.shape} ${shapeKey('', holeMm, spacerMm)}`
+        })),
+        {
+            id: `pin-${joint}`, kind: 'pin', label: keeper ? 'Axle' : 'Pin', on: [joint], layers: layers + 2,
+            name: !buildKit ? PAPER_FASTENER : keeper ? kitAxleName(buildKit, layers + 3) : kitPinName(buildKit, layers + 2),
+            ...(keeper ? { extras: [keeper, keeper], behind: 1 } : {}),
+            ...head, holeMm, zMm: 0, thicknessMm: heightMm + thicknessMm, shape: `${head.shape} ${shapeKey('', holeMm)}`
+        }
+    ]);
 };
 
 /** The parts as a list has them: each name once, with its count. */
