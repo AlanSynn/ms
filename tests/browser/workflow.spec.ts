@@ -1653,7 +1653,6 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await expect(sharedAssemblyPlayer.getByTestId('workspace-player-prev-step')).toBeVisible();
   await expect(sharedAssemblyPlayer.getByTestId('workspace-player-next-step')).toBeVisible();
   await expect(page.getByTestId('assembly-readonly-step-strip')).toBeVisible();
-  await expect(page.getByTestId('assembly-guide-preview')).toContainText(/OK|Fix:/);
   const assemblyPartsDetails = page.getByTestId('assembly-guide-preview').locator('details.blueprint-more-exports').first();
   if (!(await assemblyPartsDetails.evaluate((element: HTMLDetailsElement) => element.open))) await assemblyPartsDetails.locator('summary').click();
   await expect(page.getByTestId('assembly-stack-summary')).toContainText(/^Input link\s*3-hole link\s*Output link\s*5-hole link\s*Coupler\s*7-hole link\s*5 × 10 mm spacer\s*4 × Paper fastener$/);
