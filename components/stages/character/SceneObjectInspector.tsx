@@ -1,8 +1,9 @@
 import { part } from "../../ui/part";
 import { useState } from "react";
-import type { ProjectAction, SceneObject } from "../../../types";
+import type { ProjectAction, ProjectState, SceneObject } from "../../../types";
 import { artworkForOwner } from "../../../utils/artwork";
 import { sceneObjectOutline } from "../../../utils/artworkTargets";
+import { heldObjects } from "../../../utils/objectOnMechanism";
 import { MiniNumber, Toggle } from "../../ui/InspectorControls";
 const ShapeEditor = part(async () => (await import("./ShapeEditor")).ShapeEditor, { close: ({ onClose }) => onClose });
 
@@ -14,9 +15,11 @@ const SHAPE_LABELS: Record<SceneObject["shape"], string> = {
 };
 
 export const SceneObjectInspector = ({
+  project,
   object,
   dispatch,
 }: {
+  project: ProjectState;
   object: SceneObject;
   dispatch: (action: ProjectAction) => void;
 }) => {
@@ -78,7 +81,7 @@ export const SceneObjectInspector = ({
             <option value="cuttable">Cuttable prop</option><option value="decoration">Scene decoration</option>
           </select>
         </label>
-        {shaping && <ShapeEditor key={object.id} owner={object} outline={sceneObjectOutline(object)} holes={[]}
+        {shaping && <ShapeEditor key={object.id} owner={object} outline={sceneObjectOutline(object)} holes={heldObjects(project).get(object.id)?.holes ?? []}
           onCommit={contourPoints => { update({ contourPoints, contourSource: "user", artwork: artworkForOwner(object) }); setShaping(false); }}
           onClose={() => setShaping(false)} />}
         <Toggle

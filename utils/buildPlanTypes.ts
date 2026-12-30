@@ -93,6 +93,8 @@ export type BuildPlanArtworkV1 = {
 
 export type BuildPlanObjectPartV1 = Omit<BuildPlanCharacterPartV1, 'sourcePartId'> & {
     sourceSceneObjectId: string;
+    /** Where a mechanism holds it, in the scene. */
+    holes: Point[];
 };
 
 export type BuildPlanObjectsV1 = {

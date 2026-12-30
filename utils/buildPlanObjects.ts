@@ -1,7 +1,9 @@
-import type { ProjectState } from '../types';
+import type { Point, ProjectState } from '../types';
 import { ownerLocalToScene } from './artwork';
 import { buildTargetArtworkReference } from './buildPlanArtwork';
+import { outlineWithPinTabs } from './characterPieceOutline';
 import { cuttableObjectHasOutline } from './fabricationOutlineIssues';
+import { heldObjects } from './objectOnMechanism';
 import type { BuildPlanObjectsV1, BuildPlanPartV1, BuildPlanSectionV1, BuildPlanStepV1 } from './buildPlanTypes';
 
 export { cuttableObjectHasOutline } from './fabricationOutlineIssues';
@@ -13,17 +15,23 @@ export const buildObjectBuildSectionV1 = (project: ProjectState) => {
         return object && object.visible !== false && object.fabrication === 'cuttable' && cuttableObjectHasOutline(object)
             ? [object] : [];
     });
-    const parts: BuildPlanObjectsV1['parts'] = owners.map(object => ({
-        id: object.id,
-        ref: `object:part:${encodeURIComponent(object.id)}`,
-        sourceSceneObjectId: object.id,
-        name: object.name,
-        fillColor: object.fillColor,
-        outline: object.contourPoints!.map(point => ownerLocalToScene(point, object.transform)),
-        pivot: ownerLocalToScene({ x: 0, y: 0 }, object.transform),
-        localToScene: { ...object.transform },
-        artwork: buildTargetArtworkReference(object, 'scene-object'),
-    }));
+    const held = heldObjects(project);
+    const parts: BuildPlanObjectsV1['parts'] = owners.map(object => {
+        const { transform, holes } = held.get(object.id) ?? { transform: object.transform, holes: [] };
+        const inScene = (points: readonly Point[]) => points.map(point => ownerLocalToScene(point, transform));
+        return {
+            id: object.id,
+            ref: `object:part:${encodeURIComponent(object.id)}`,
+            sourceSceneObjectId: object.id,
+            name: object.name,
+            fillColor: object.fillColor,
+            outline: inScene(outlineWithPinTabs(object.contourPoints!, holes)),
+            holes: inScene(holes.map(({ center }) => center)),
+            pivot: ownerLocalToScene({ x: 0, y: 0 }, transform),
+            localToScene: { ...transform },
+            artwork: buildTargetArtworkReference(object, 'scene-object'),
+        };
+    });
     const steps: BuildPlanStepV1[] = parts.flatMap((part, index) => [
         { phase: 'cut-object' as const, label: `Cut ${part.name}`, instruction: `Cut ${part.name} along the outer line.` },
         { phase: 'place-object' as const, label: `Place ${part.name}`, instruction: `Place ${part.name} to match the scene.` },

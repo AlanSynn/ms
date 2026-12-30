@@ -418,6 +418,7 @@ export const CharacterSelection = ({
                 </section> : toolsReady ? (
                   selectedSceneObject && !partPanelDisabled ? (
                     <SceneObjectInspector
+                      project={project}
                       object={selectedSceneObject}
                       dispatch={dispatch}
                     />
