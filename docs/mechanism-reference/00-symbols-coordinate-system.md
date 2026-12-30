@@ -31,8 +31,8 @@ All portable implementations should store canonical lengths in millimetres and o
 The default physical profile is:
 
 ```text
-profile_key = motionsmith-ms4n
-profile_label = MotionCraft 2cm pegboard kit (legacy MS4N pitch available)
+profile_key = motioncraft-kit
+profile_label = MotionCraft kit, 2 cm pegboard
 p = 20.0 mm
 h = 4.0 mm
 board = 15 × 15 holes
@@ -47,7 +47,6 @@ Supported pitch choices from the current app are:
 | Pitch key | Label | Pitch `p` | Use |
 |---|---|---:|---|
 | `2cm` | `2.0 cm board` | `20.0 mm` | Default fabrication package. |
-| `ms4n` | `Legacy MS4N kit — 2.04 cm` | `20.4 mm` | Legacy board compatibility. |
 | `2_5cm` | `2.5 cm board` | `25.0 mm` | Alternate profile; fabrication JSON currently generated at 20 mm. |
 
 ## 0.3 Board coordinate system

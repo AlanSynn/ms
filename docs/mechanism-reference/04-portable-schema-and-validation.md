@@ -11,7 +11,7 @@ This file gives an app-neutral schema for porting mechanism units and assembly g
   "mechanism_type": "four_bar",
   "physical_context": {
     "enabled": true,
-    "profile_key": "motionsmith-ms4n",
+    "profile_key": "motioncraft-kit",
     "grid_pitch_choice": "2cm",
     "grid_cell_cm": 2.0,
     "grid_pitch_mm": 20.0,
