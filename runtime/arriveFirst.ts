@@ -47,9 +47,9 @@ const fetchFile = async (address: string, how?: "low", cache?: "reload"): Promis
   if (!answer.ok || !/javascript|css/.test(answer.headers.get("content-type") ?? "")) throw new Error(NO_CONNECTION);
 };
 
-const addLink = (rel: "stylesheet" | "modulepreload", address: string) => new Promise<void>((resolve, reject) => {
+const addSheet = (address: string) => new Promise<void>((resolve, reject) => {
   const link = document.createElement("link");
-  link.rel = rel;
+  link.rel = "stylesheet";
   link.href = address;
   link.onload = () => resolve();
   link.onerror = () => { link.remove(); reject(new Error(NO_CONNECTION)); };
@@ -67,12 +67,10 @@ let kept: Promise<boolean> | undefined;
 const keepsFiles = () => kept ??= fetch(import.meta.url, { cache: "only-if-cached", mode: "same-origin" }).then((answer) => answer.ok, () => false);
 
 const bring = async (address: string, how?: "low") => {
-  const styles = address.endsWith(".css");
-  if (!onDevice()) {
-    if (await keepsFiles()) await fetchFile(address, how);
-    else if (!styles) void addLink("modulepreload", address).catch(() => undefined); // The import says when it does not come.
-  }
-  if (styles) await addLink("stylesheet", address);
+  // Where nothing is kept, the import gets the code itself. A preload link would bring it one round trip earlier, but
+  // WebKit remembers that such a link failed, and refuses the file after a reload, too.
+  if (!onDevice() && await keepsFiles()) await fetchFile(address, how);
+  if (address.endsWith(".css")) await addSheet(address);
 };
 
 /** Files that came or are on their way. One that did not come is asked for again next time. */

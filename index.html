@@ -969,7 +969,14 @@
           var early = document.querySelector('#boot-loader > .modal-backdrop');
           if (early) early.remove();
           document.querySelector('[data-boot-status]').textContent = text;
-          bar.outerHTML = reload ? '<button type="button" onclick="location.reload()">Reload</button>' : '';
+          bar.outerHTML = reload ? '<button type="button">Reload</button>' : '';
+          if (reload) document.querySelector('#boot-loader button').onclick = function () { askAgain(); window.location.reload(); };
+        };
+        // WebKit remembers that a preload link failed, and refuses its file after a reload, too, until the page asks in another way.
+        var askAgain = function () {
+          document.querySelectorAll('link[rel=modulepreload], link[rel=preload], script[src]').forEach(function (file) {
+            fetch(file.href || file.src, { method: 'HEAD' }).catch(function () {});
+          });
         };
         if (!window.knowsTheSyntax) return stop('This browser is too old for MotionCraft. Open it in a newer one.');
         var retryMarkerPresent = false;
@@ -994,6 +1001,7 @@
           var url = new URL(window.location.href);
           url.searchParams.set('_rs', Date.now().toString(36));
           url.searchParams.set(RETRY_PARAM, '1');
+          askAgain();
           window.location.replace(url.href);
         };
         var disarm = function () {
