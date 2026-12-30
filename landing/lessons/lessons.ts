@@ -72,6 +72,21 @@ const lessons = [
     ],
   },
   {
+    id: 'idler',
+    title: 'One more gear, another motion',
+    does: 'Put a gear in or take one out, and predict the line that the links draw.',
+    time: '45 minutes',
+    grades: 'Grades 5 to 8',
+    groups: 'Groups of two or three, one computer or iPad for each group',
+    gather: 'A pencil for each group',
+    kit: 'No kit',
+    starts: [{ word: 'idler', guide: 'spin-gears', questions: 'compare-two-designs' }],
+    pages: [
+      { id: 'idler-student', name: 'Student page', copies: 'one for each group' },
+      { id: 'idler-teacher', name: 'Teacher card', copies: 'one for you' },
+    ],
+  },
+  {
     id: 'hand',
     title: 'Make the hand wave your way',
     does: 'Draw a wave and see how closely a machine can follow it.',

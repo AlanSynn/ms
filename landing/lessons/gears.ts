@@ -93,7 +93,7 @@ ${table('answers', [
 <p><b>Jobs.</b> One drives, one counts, one writes. Trade before step 4. The slider also moves with the arrow keys. Read the steps aloud for anyone who wants it.</p>
 <p><b>Listen for.</b> “Every tooth pushes one tooth, so 56 teeth push the 24-tooth gear around more than twice.” “The middle gear turns it back.”</p>
 <p><b>Score it.</b> <b>1</b> says what happened. <b>2</b> gives both counts. <b>3</b> explains the counts with teeth.</p>
-<p><b>The yellow Question card</b> asks about the same gears. Leave it for groups that are done early, so that groups A and B change only their own gear.</p>
+<p><b>The yellow question card</b> asks the same two things: which way the gears turn, and how far. Its third question is for groups that are done early: a pin farther from the center makes the motion bigger, a bigger output gear does not.</p>
 <p><b>If the connection drops,</b> go on. A page that is open works without it.</p>
 <p><b>Shared devices.</b> ${byCard(site,
   'If this class changed its gears, the next class sees Start; step 1 covers it. The app first saves this class\'s gears as a recovery file in Downloads. Delete those files at the end of the day.',

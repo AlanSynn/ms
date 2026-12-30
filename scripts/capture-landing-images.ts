@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // Captures the teacher landing page's pictures from the production app, so every
 // screenshot on the page is the shipped app, and renders one real cut sheet. Also
-// the two pictures of Foundry on the pages of the ready lessons (docs/lessons.md).
+// the pictures of Foundry on the pages of the ready lessons (docs/lessons.md).
 // Run against a production preview (docs/landing-page.md):
 //   bun run build && bun run preview -- --host 127.0.0.1 --port 5410 --strictPort
 //   bun scripts/capture-landing-images.ts http://127.0.0.1:5410/app/
@@ -13,6 +13,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LANDING_IMAGES, landingExamples, type LandingImage } from '../landing/content';
+import { appLink } from '../landing/lessons/address';
+import { READY_LESSONS } from '../landing/lessons/lessons';
 import { LESSON_PICTURES } from '../landing/lessons/pictures';
 import { createCharacterTemplateArtifact } from '../utils/fabrication';
 import { createLessonProject } from '../utils/project';
@@ -46,12 +48,12 @@ const browser = await chromium.launch();
 // Each guide opens in a fresh browser profile: a browser backup left by the
 // previous guide would make the lesson link show Getting Started instead. The
 // current release's What's new is marked read so the guide opens directly.
-const openGuide = async (id: string, viewport = VIEWPORT) => {
+const openGuide = async (start: { guide?: string; questions?: string }, viewport = VIEWPORT) => {
   const context = await browser.newContext({ viewport, deviceScaleFactor: 2 });
   await context.addInitScript(({ key, ids }) => localStorage.setItem(key, JSON.stringify(ids)),
     { key: RELEASE_READ_KEY, ids: releaseNotesForVersion(version).map(note => note.id) });
   const page = await context.newPage();
-  await page.goto(`${appUrl}?lesson=${id}`);
+  await page.goto(appLink(appUrl.replace(/app\/$/, ''), start, false));
   await page.locator('#boot-loader').waitFor({ state: 'detached', timeout: 180_000 });
   await page.getByTestId('character-make-it-yours').waitFor({ timeout: 60_000 });
   return page;
@@ -75,6 +77,8 @@ const middle = async (...things: Locator[]): Promise<Place> => {
   const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
   return { x: mean(boxes.map(box => box.x + box.width / 2)), y: mean(boxes.map(box => box.y + box.height / 2)) };
 };
+// Without green, purple gears and blue links come out light, and the orange lines that they draw come out dark.
+const GRAY = '.3 0 .7';
 // Foundry beside its sizes, gray for paper. Each number stands beside what it names, with a line to it.
 const shootFoundry = async (page: Page, image: LandingImage, numbers: ReadonlyArray<{ of: Place; dx: number; dy: number }>) => {
   await page.evaluate(marks => {
@@ -89,11 +93,11 @@ const shootFoundry = async (page: Page, image: LandingImage, numbers: ReadonlyAr
       <text y="13" fill="white" text-anchor="middle" style="font:800 38px var(--ms-font-sans)">${index + 1}</text></g>`).join('')}</svg>`);
   }, numbers);
   await shoot(page, image, { x: VIEWPORT.width - image.width, y: HEADER + 8, width: image.width, height: image.height },
-    ['-colorspace', 'Gray', '-sigmoidal-contrast', '3x50%']);
+    ['-color-matrix', `${GRAY} ${GRAY} ${GRAY}`, '-colorspace', 'Gray', '-sigmoidal-contrast', '3x50%']);
 };
 
 try {
-  const page = await openGuide('waving-arm');
+  const page = await openGuide({ guide: 'waving-arm' });
   await openStage(page, 'path');
   await shoot(page, LANDING_IMAGES.hero, { x: 0, y: 0, width: VIEWPORT.width, height: VIEWPORT.height - STATUS });
 
@@ -104,38 +108,53 @@ try {
   await page.waitForTimeout(2500);
   await shoot(page, LANDING_IMAGES.assembly, { x: RAIL, y: HEADER, width: VIEWPORT.width - RAIL - INSPECTOR, height: VIEWPORT.height - HEADER - STATUS });
 
-  const foundry = async (guide: string, size: string, holes: string) => {
-    const page = await openGuide(guide);
+  // Foundry as step 2 of a lesson leaves it, with the lesson's own question.
+  const foundry = async (id: string) => {
+    const page = await openGuide(READY_LESSONS.find(lesson => lesson.id === id)!.starts[0]);
     await openStage(page, 'foundry');
-    const editor = page.getByTestId('foundry-parametric-editor');
-    await editor.getByLabel(size, { exact: true }).selectOption({ label: holes });
+    const canvas = page.getByTestId('foundry-canvas-pane'), editor = page.getByTestId('foundry-parametric-editor');
     return {
-      page, handle: (joint: string) => page.getByTestId(`foundry-param-handle-${joint}`),
-      sizes: await middle(editor.locator('label').first()), slider: await middle(page.getByLabel('Foundry phase')),
+      page, editor,
+      press: async (...names: string[]) => { for (const name of names) await canvas.getByRole('button', { name, exact: true }).click(); },
+      handle: (joint: string) => page.getByTestId(`foundry-param-handle-${joint}`),
+      dot: page.getByTestId('foundry-playhead'), sizes: editor.locator('label').first(), slider: page.getByLabel('Foundry phase'),
     };
   };
-  const gears = await foundry('spin-gears', 'Drive gear size', '24 teeth');
+  const gears = await foundry('gears');
+  await gears.editor.getByLabel('Drive gear size').selectOption({ label: '24 teeth' });
   await gears.page.waitForTimeout(1500);
   await shootFoundry(gears.page, LESSON_PICTURES.gears, [
-    { of: gears.sizes, dx: 40, dy: -46 },
+    { of: await middle(gears.sizes), dx: 40, dy: -46 },
     { of: await middle(gears.handle('M')), dx: 84, dy: -84 },
-    { of: await middle(gears.page.getByTestId('foundry-playhead')), dx: -30, dy: 120 },
-    { of: gears.slider, dx: 40, dy: -62 },
+    { of: await middle(gears.dot), dx: -30, dy: 120 },
+    { of: await middle(gears.slider), dx: 40, dy: -62 },
   ]);
-  const wave = await foundry('waving-arm', 'Output link length', '7-hole');
-  for (const view of ['Front', 'Fit']) await wave.page.getByTestId('foundry-canvas-pane').getByRole('button', { name: view, exact: true }).click();
+  const wave = await foundry('wave');
+  await wave.editor.getByLabel('Output link length').selectOption({ label: '7-hole' });
+  await wave.press('Front', 'Fit');
   await wave.page.waitForTimeout(1500);
   await shootFoundry(wave.page, LESSON_PICTURES.wave, [
     { of: await middle(wave.handle('A'), wave.handle('B')), dx: 90, dy: 0 },
     { of: await middle(wave.handle('C')), dx: 70, dy: 70 },
-    { of: wave.slider, dx: 40, dy: -62 },
-    { of: wave.sizes, dx: 40, dy: -56 },
+    { of: await middle(wave.slider), dx: 40, dy: -62 },
+    { of: await middle(wave.sizes), dx: 40, dy: -56 },
+  ]);
+  const idler = await foundry('idler');
+  await idler.page.getByTestId('stage-left-pane').getByText('Gear linkage').click();
+  await idler.page.waitForTimeout(1500);
+  await idler.press('Front', 'User path layer', 'Mech path layer', 'Fit');
+  await idler.page.waitForTimeout(1500);
+  const less = await middle(idler.editor.getByRole('button', { name: 'Remove idler gear' }));
+  await shootFoundry(idler.page, LESSON_PICTURES.idler, [
+    { of: await middle(idler.handle('M')), dx: -20, dy: 130 },
+    { of: await middle(idler.dot), dx: 120, dy: -20 },
+    { of: { x: less.x + 25, y: less.y }, dx: 66, dy: 0 },
   ]);
 
   // Each example card shows its guide's Blueprint build drawing: the board and
   // everything on it.
   for (const example of landingExamples()) {
-    const page = await openGuide(example.id, DRAWING_VIEWPORT);
+    const page = await openGuide({ guide: example.id }, DRAWING_VIEWPORT);
     await openStage(page, 'blueprint');
     const board = await page.locator('[data-testid="blueprint-build-preview"] svg .blueprint-board-fill').boundingBox();
     if (!board) throw new Error(`No Blueprint board for ${example.id}.`);

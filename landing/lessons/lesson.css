@@ -72,9 +72,10 @@ html:not([data-cards]) .with-card, html[data-cards] .without-card { display: non
 .plan tr > :first-child { width: 13%; }
 .answers tr > :first-child { width: 27%; }
 .paper .compare tbody > tr > * { height: 24pt; vertical-align: bottom; }
-.paper .compare tbody th, .paper .classes tbody th { font-weight: 700; }
+.paper .compare tbody th, .paper .tally tbody th, .paper .classes tbody th { font-weight: 700; }
 .compare tr > :first-child { width: 6%; }
-.compare tr > :last-child { width: 38%; }
+.compare tr > :last-child, .tally tr > :last-child { width: 38%; }
+.tally tr > :first-child { width: 9%; }
 .classes tr > :first-child { width: 13%; }
 .classes tr > :nth-child(n + 2) { width: 29%; }
 
@@ -103,6 +104,8 @@ html:not([data-cards]) .with-card, html[data-cards] .without-card { display: non
 .figure path { fill: var(--ms-bg); stroke: var(--ms-line-control); stroke-width: 2; }
 .grid { display: block; width: 100%; height: auto; margin: 3pt 0 5pt; }
 .grid path { fill: none; stroke: var(--ms-line-control); stroke-width: .025; }
+.row b { white-space: nowrap; }
+.row .grid { flex: none; width: 38mm; margin: 0; }
 .school { display: flex; gap: 12pt; margin-top: 12pt; padding-top: 6pt; border-top: 1.5pt solid; }
 .school > div { flex: 1; min-width: 0; }
 

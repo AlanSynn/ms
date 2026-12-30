@@ -11,7 +11,7 @@ ${todo([
     'The <b>input link</b>, from A to B.',
     '<b>Joint C</b>, the end of the output link.',
     'The slider: all the way across is one full turn.',
-    `${ui('Link holes')}. Scroll down for the output link.`,
+    `${ui('Link holes')}: the sizes of the three links.`,
   ], `<p>Set ${ui('Output link')} to ${ui('7-hole')}. At the top, press ${ui('Front')}, then ${ui('Fit')}.</p>
 <p>Press ${ui('Play')}. Which link goes all the way around? ${line('word')}</p>`)],
   ['Measure', `<p>Press ${ui('Pause')}. Hold a paper strip against the screen. Drag the slider slowly. Mark where joint C is <b>highest</b> and where it is <b>lowest</b>. Now lay the strip along a link. How many hole gaps long is the wave? ${line('number')}</p>`],
@@ -54,7 +54,7 @@ ${table('answers', [
 <p><b>Jobs.</b> One drags the slider, one marks the strip, one writes. Trade before step 5. The slider also moves with the arrow keys.</p>
 <p><b>Listen for.</b> “The small link goes around, so it pushes by its own length and pulls by its own length.”</p>
 <p><b>Score it.</b> <b>1</b> says which wave was bigger. <b>2</b> gives both numbers. <b>3</b> explains with the link that goes all the way around.</p>
-<p><b>The yellow Question card</b> asks about the same links. Leave it for groups that are done early.</p>
+<p><b>The yellow question card</b> asks about the same links. Leave it for groups that are done early.</p>
 <p><b>If the connection drops,</b> go on. A page that is open works without it.</p>
 <p><b>No network at all?</b> Build the same three links from a kit, with the two board pivots 8 hole gaps apart, and measure the real wave. No kit either? Use the no-network page of the gear lesson.</p>
 <p><b>Next time, start with:</b> “Which motion does your own character need: far, fast, or the other way?”</p>`, 'teacher');

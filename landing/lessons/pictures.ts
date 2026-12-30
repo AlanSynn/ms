@@ -11,4 +11,8 @@ export const LESSON_PICTURES = {
     file: 'lesson-wave.webp', width: 956, height: 668,
     alt: 'Foundry with the four-bar linkage of the waving arm from the front. The numbers show the input link, joint C, the slider beside Play, and Link holes.',
   },
+  idler: {
+    file: 'lesson-idler.webp', width: 956, height: 668,
+    alt: 'Foundry with the gear linkage from the front: a row of four gears and two links. The numbers show the M on the drive gear, the point where the two links meet, and the buttons + idler and − idler.',
+  },
 } satisfies Record<string, LandingImage>;
