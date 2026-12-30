@@ -4,7 +4,7 @@ import { expect, type Page, type TestInfo } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 import type { ProjectState } from '../../types';
 import type { KitDefinition } from '../../utils/kitDefinition';
-import { applyProjectAction, serializeProject } from '../../utils/project';
+import { applyProjectAction, createDefaultMechanism, createLessonProject, serializeProject } from '../../utils/project';
 import { writeAutosaveSnapshot } from '../../utils/projectAutosaveTransactions';
 import { dismissStartupAnnouncement } from './startupHarness';
 
@@ -60,6 +60,15 @@ export const recoverBrowserBackup = async (page: Page, project: ProjectState) =>
 };
 
 export const withKit = (project: ProjectState, kit: KitDefinition) => applyProjectAction(project, { type: 'set_build_kit', kit });
+
+/** The waving arm driven by a gear crank, whose links share one kind of pin. */
+export const gearCrankArm = (): ProjectState => {
+  const project = createLessonProject('waving-arm');
+  const [old] = project.mechanisms;
+  const { targetPartId, targetPathId, targetAnchorJointId, outputs, visible, enabled } = old;
+  const crank = { ...createDefaultMechanism('gear_linkage', old.id), targetPartId, targetPathId, targetAnchorJointId, outputs, visible, enabled };
+  return { ...project, mechanisms: [crank] };
+};
 
 /** A teacher kit of punched strips, in the reader's key order. */
 export const teacherKit = (

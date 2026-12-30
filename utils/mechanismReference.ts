@@ -208,14 +208,14 @@ const normalizeGearTrainRadii = (
 
 const pitchDistanceForRadii = (radii: number[]) => radii.slice(1).reduce((sum, radius, index) => sum + radii[index] + radius, 0);
 
-const endpointSpanForRadii = (radii: number[], requested: number | undefined, fallback: number) => {
+const endpointSpanForRadii = (radii: number[], requested: number | undefined, fallback: number, holeSpacing: number) => {
     const pitchDistance = pitchDistanceForRadii(radii);
     if (radii.length > 2) return pitchDistance;
     const requestedSpan = Number.isFinite(requested) ? Math.abs(requested ?? 0) : fallback;
-    // Two endpoint gears are intentionally separated; a pitch-contact request is
-    // treated as a legacy no-idler snapshot and normalized to the reference span.
-    if (requestedSpan <= pitchDistance + 1e-6) return Math.max(fallback, pitchDistance);
-    return Math.max(requestedSpan, pitchDistance);
+    if (requestedSpan > pitchDistance + 1e-6) return requestedSpan;
+    // Two endpoint gears are intentionally separated, so a pitch-contact request gets the reference span. Gears that would
+    // mesh there as well are in the next hole.
+    return Math.max(fallback, (Math.floor(pitchDistance / holeSpacing + 1e-6) + 1) * holeSpacing);
 };
 
 const outputRatioForRadii = (radii: number[]) => {
@@ -414,7 +414,7 @@ export const normalizeGearLinkageToReference = <T extends Partial<MechanismConfi
         ...mechanism,
         crankLength: radii[0],
         rockerLength: output,
-        groundLength: endpointSpanForRadii(radii, mechanism.groundLength, REFERENCE_DEFAULTS.gearLinkage.centerDistance * pitchMm / REFERENCE_DEFAULTS.pitchMm),
+        groundLength: endpointSpanForRadii(radii, mechanism.groundLength, REFERENCE_DEFAULTS.gearLinkage.centerDistance * pitchMm / REFERENCE_DEFAULTS.pitchMm, mmToScene(pitchMm)),
         couplerPointDist: nearestSharedAttachmentRadiusForScene(drive, output, mechanism.couplerPointDist ?? 0, pitchMm),
         couplerLength: nearestWholeLinkLength(mechanism.couplerLength ?? REFERENCE_DEFAULTS.gearLinkage.outputLinkage, pitchMm),
         gearTrainRadii: radii,

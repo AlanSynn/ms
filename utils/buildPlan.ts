@@ -1,6 +1,6 @@
 import type { FabricationRecipe, MechanismConfig, ProjectState } from '../types';
 import { createFabricationRecipe, mechanismTypeLabel } from './fabricationRecipes';
-import { buildCharacterBuildSectionV1 } from './buildPlanCharacter';
+import { buildCharacterBuildSectionV1, characterPartsWithPinTabs } from './buildPlanCharacter';
 import { buildMechanismBuildStepsV1, buildPlanLaneForExportMode } from './buildPlanSteps';
 import { buildMechanismGeometryV1, buildPlanMotionPathsV1 } from './buildPlanGeometry';
 import { buildPlanArtworkSourceDigest } from './buildPlanArtwork';
@@ -263,6 +263,8 @@ export const createBuildPlanV1 = (
             characterPins: createBuildPlanV1(project, { ...options, scope: 'complete' }).kitBuild?.characterPins ?? []
         };
     }
+    // After the kit build, which looks for room for its ground-beam holes in the pieces themselves.
+    plan.character.parts = characterPartsWithPinTabs(project, plan);
     return cloneSerializable(plan);
 };
 

@@ -3,8 +3,8 @@ import { FABRICATION_DEFAULT_GRID_PITCH_MM, FABRICATION_GEAR_SPECS, FABRICATION_
 import type { KitDefinition, KitGears } from './kitDefinition';
 
 /**
- * The parts of a kit: which strips, gears and pins it has for a mechanism, and what they are called. On its own, because the
- * drawings need them and the startup bundle cannot hold the whole kit reader.
+ * The parts of a kit: which strips, gears and pins it has for a mechanism, what they are called, and whether its board
+ * replaces the ground beam. On its own, because the drawings need them and the startup bundle cannot hold the whole kit reader.
  */
 
 export const KIT_STRIP_HOLES = { min: 2, max: 40 };
@@ -20,6 +20,13 @@ export const kitStripForHoles = (kit: KitDefinition, holes: number) => {
     if (kit.holes.made === 'punch') return needed <= kitLongestStripHoles(kit) ? needed : undefined;
     return kit.holes.strips.find(strip => strip >= needed);
 };
+
+const KIT_BOARD_MIN_HOLES = 15;
+/** A board at the strip spacing and at least 15 x 15 holes replaces the ground beam. */
+export const kitUsesBoard = (kit: KitDefinition) => Boolean(kit.board
+    && Math.abs(kit.board.pitchMm - kit.holes.pitchMm) <= kit.holes.pitchMm * 0.01
+    && kit.board.cols >= KIT_BOARD_MIN_HOLES
+    && kit.board.rows >= KIT_BOARD_MIN_HOLES);
 
 /** A strip is this wide when nobody measured it, as a share of the hole spacing: a LEGO liftarm is 7.2 mm on 8 mm. */
 export const KIT_STRIP_WIDTH = 0.9;

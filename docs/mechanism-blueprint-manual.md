@@ -2,7 +2,7 @@
 
 This manual describes the exported fabrication package produced by MotionCraft.
 
-In Blueprint, **Download Build PDF** creates the normal complete packet: painted character and cuttable object sheets, existing native-size mechanism drawings, and assembly/placement steps. It preserves both the student's artwork and physical cut geometry. Print at 100% scale. The separate clean character outline PDF and SVG are cutting references; they do not replace the painted packet. Save Project remains the portable editable project file.
+In Blueprint, **Download Build PDF** creates the normal complete packet: painted character and cuttable object sheets, existing native-size mechanism drawings, and assembly/placement steps. It preserves both the student's artwork and physical cut geometry. A character piece gets a round tab, in its base color, wherever a pin hole would have less than 2 mm of card around it. Print at 100% scale. The separate clean character outline PDF and SVG are cutting references; they do not replace the painted packet. Save Project remains the portable editable project file.
 
 ## Package contents
 
@@ -23,6 +23,8 @@ In Blueprint, **Download Build PDF** creates the normal complete packet: painted
 ## Board coordinates
 
 Board holes use the shared physical-kit transform from `utils/coordinates.ts`. The center of the default 15×15 letter board is `H8`; all export, preview, and validation surfaces use the same grid transform.
+
+A part that stays still, such as the torso, is pinned to two holes of the board. Each is the nearest hole to its joint that leaves 2 mm of card around the pin, and the piece is cut and shown with its holes exactly there (`utils/characterPinPlan.ts`).
 
 ## Metadata boundary
 

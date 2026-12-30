@@ -1,5 +1,5 @@
 import type { Point } from '../types';
-import { fabricationGearRadiusForTeeth } from './fabricationContract';
+import { fabricationGearRadiusForTeeth, KIT_PIN_MATERIAL_MM } from './fabricationContract';
 import { fabricationGearProfileForPitchRadius } from './fabricationProfiles';
 import type { KitDefinition } from './kitDefinition';
 import { KIT_SHEET_LABEL_SIZE, KIT_SHEET_TILE_AREA_MM, kitTextWidth } from './kitSheetPage';
@@ -12,9 +12,6 @@ import { PDF_POINTS_PER_MM } from './simplePdf';
  * wide as the kit's pin or dowel, and a pin hole is cut only where card stays
  * around it. Millimetres, y down, centred on the axle. Pure: no clock, storage or DOM.
  */
-
-/** Card a printed hole keeps to the edge of its piece: the tooth roots, other holes, a character part's outline. */
-export const KIT_PIN_MATERIAL_MM = 2;
 
 /** One printed gear: MotionCraft's gear with this tooth count at the build's pitch radius, every hole `centerHoleMm` wide. */
 export type KitPrintedGearPartInput = { ref: string; name: string; teeth: number; quantity: number; pitchRadiusMm: number; centerHoleMm: number };

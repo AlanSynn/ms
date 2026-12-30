@@ -108,7 +108,7 @@ export const groundHolePoint = (frame: GroundFrame, hole: number, designPitchMm:
     return { x: frame.origin.x + frame.axis.x * along, y: frame.origin.y + frame.axis.y * along };
 };
 
-export type KitSettings = PhysicalKitSettings & { buildKit: KitDefinition };
+type KitSettings = PhysicalKitSettings & { buildKit: KitDefinition };
 
 /** What is wrong with the gears: the kit lacks one, a printed one cannot be cut, or nothing holds a pin where the mechanism needs it. */
 const gearFixes = (type: KitMechanismType, built: MechanismConfig, parts: readonly MechanismPart[], { buildKit: kit, gridPitchMm }: KitSettings): string[] => {

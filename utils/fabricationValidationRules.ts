@@ -202,7 +202,7 @@ const checkFabricationRules = (project: ProjectState, kitCheck: KitMechanismChec
     if (buildKit && activeMechanisms.length > 1) add('error', kitOneMechanismFix, { recoveryStage: 'design', recoveryAction: 'Review item' });
     if (buildKit && activeMechanisms.length && !kitCheck) add('error', kitCheckPendingFix, { recoveryStage: 'design', recoveryAction: 'Review item' });
     for (const issue of characterFabricationOutlineIssues(project)) {
-        add('error', issue.message, { partId: issue.partId, recoveryStage: 'character', recoveryAction: 'Change shape' });
+        add('error', issue.message, { partId: issue.partId, recoveryStage: 'character', recoveryAction: issue.recoveryAction });
     }
     project.partOrder.forEach(partId => {
         const part = project.parts[partId];

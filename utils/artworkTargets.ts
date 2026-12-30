@@ -1,8 +1,5 @@
 import type { BodyPartLayer, Point, ProjectState, SceneObject } from '../types';
 import { createDefaultSceneObject } from './project';
-import { characterFabricationHoles } from './characterFabricationHoles';
-import { fabricablePartOutlinePoints, partLandmarkLocalPoints } from './partGeometry';
-import { attachmentRingOutline, convexOutline, validatePhysicalOutline } from './shapeEditing';
 
 /** Every newly drawn prop starts with a real, editable, cuttable outline. */
 export const createDrawableObject = (id: string): SceneObject => ({
@@ -33,23 +30,12 @@ export const sceneObjectOutline = (object: SceneObject): Point[] => {
 };
 
 /** Starter rig is an unpainted scaffold; lesson baselines retain their own art. */
-export const unpaintedStarter = (project: ProjectState): ProjectState => {
-  const holes = characterFabricationHoles(project);
-  return {
-    ...project,
-    parts: Object.fromEntries(Object.entries(project.parts).map(([id, part]) => {
-      const { textureUrl: _texture, maskUrl: _mask, originalSvgPath: _original, enhancedSvgPath: _enhanced,
-        sourceImageFrame: _sourceFrame, artwork: _artwork, ...physical } = part;
-      const attachments = holes.get(id) ?? [];
-      const outline = fabricablePartOutlinePoints(part, partLandmarkLocalPoints(part, project.skeleton));
-      if (validatePhysicalOutline(outline, { attachments }).ok) return [id, { ...physical, opacity: 1 } satisfies BodyPartLayer];
-      // This is explicit scaffold creation only. Existing lessons and Save/Print
-      // never call this constructor to repair the student's authoritative shape.
-      const candidate = convexOutline([...outline, ...attachments.flatMap(attachmentRingOutline)]);
-      const checked = validatePhysicalOutline(candidate, { attachments });
-      if (!checked.ok) throw new Error(`Cannot create ${part.name}: ${checked.blocker}`);
-      return [id, { ...physical, opacity: 1, contourPoints: checked.points, contourSource: 'user' } satisfies BodyPartLayer];
-    })),
-    characterPackage: undefined,
-  };
-};
+export const unpaintedStarter = (project: ProjectState): ProjectState => ({
+  ...project,
+  parts: Object.fromEntries(Object.entries(project.parts).map(([id, part]) => {
+    const { textureUrl: _texture, maskUrl: _mask, originalSvgPath: _original, enhancedSvgPath: _enhanced,
+      sourceImageFrame: _sourceFrame, artwork: _artwork, ...physical } = part;
+    return [id, { ...physical, opacity: 1 } satisfies BodyPartLayer];
+  })),
+  characterPackage: undefined,
+});

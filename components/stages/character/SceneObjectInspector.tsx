@@ -78,7 +78,7 @@ export const SceneObjectInspector = ({
             <option value="cuttable">Cuttable prop</option><option value="decoration">Scene decoration</option>
           </select>
         </label>
-        {shaping && <ShapeEditor key={object.id} owner={object} outline={sceneObjectOutline(object)} attachments={[]}
+        {shaping && <ShapeEditor key={object.id} owner={object} outline={sceneObjectOutline(object)} holes={[]}
           onCommit={contourPoints => { update({ contourPoints, contourSource: "user", artwork: artworkForOwner(object) }); setShaping(false); }}
           onClose={() => setShaping(false)} />}
         <Toggle
