@@ -24,7 +24,7 @@
   </defs>
   <text x="12" y="12" class="label" text-anchor="start">Complete kit cut sheet</text>
   <text x="12" y="18" class="tiny" text-anchor="start">Gears, linkages, and spacer washers for the classroom starter kit</text>
-  <text x="12" y="24" class="tiny" text-anchor="start">Actual size. Includes two gear sets, two linkage sets, and extra spacers.</text>
+  <text x="12" y="24" class="tiny" text-anchor="start">Actual size. Has three gears with 24 teeth, two of each other gear and link, and 48 spacers.</text>
   <g class="complete-cut-part" data-part-id="gears:g56" data-rotated="false" transform="translate(8 26)">
   <path d="M 147.938 79.5 L 150.972 77.495 L 150.888 75.491 L 147.695 73.748 L 147.507 71.837 L 150.298 69.505 L 149.99 67.523 L 146.622 66.149 L 146.222 64.271 L 148.734 61.641 L 148.206 59.706 L 144.706 58.717 L 144.097 56.897 L 146.299 54.002 L 145.557 52.138 L 141.969 51.547 L 141.16 49.806 L 143.024 46.683 L 142.078 44.914 L 138.446 44.729 L 137.448 43.089 L 138.95 39.777 L 137.813 38.125 L 134.182 38.347 L 133.007 36.83 L 134.129 33.37 L 132.813 31.856 L 129.231 32.484 L 127.893 31.107 L 128.62 27.544 L 127.144 26.187 L 123.654 27.211 L 122.17 25.993 L 122.494 22.371 L 120.875 21.187 L 117.522 22.596 L 115.911 21.552 L 115.827 17.916 L 114.086 16.922 L 110.912 18.697 L 109.194 17.84 L 108.704 14.236 L 106.862 13.443 L 103.906 15.562 L 102.103 14.903 L 101.213 11.377 L 99.294 10.794 L 96.594 13.232 L 94.729 12.778 L 93.449 9.374 L 91.477 9.01 L 89.067 11.734 L 87.163 11.493 L 85.51 8.253 L 83.509 8.112 L 81.419 11.089 L 79.5 11.062 L 77.495 8.028 L 75.491 8.112 L 73.748 11.305 L 71.837 11.493 L 69.505 8.702 L 67.523 9.01 L 66.149 12.378 L 64.271 12.778 L 61.641 10.266 L 59.706 10.794 L 58.717 14.294 L 56.897 14.903 L 54.002 12.701 L 52.138 13.443 L 51.547 17.031 L 49.806 17.84 L 46.683 15.976 L 44.914 16.922 L 44.729 20.554 L 43.089 21.552 L 39.777 20.05 L 38.125 21.187 L 38.347 24.818 L 36.83 25.993 L 33.37 24.871 L 31.856 26.187 L 32.484 29.769 L 31.107 31.107 L 27.544 30.38 L 26.187 31.856 L 27.211 35.346 L 25.993 36.83 L 22.371 36.506 L 21.187 38.125 L 22.596 41.478 L 21.552 43.089 L 17.916 43.173 L 16.922 44.914 L 18.697 48.088 L 17.84 49.806 L 14.236 50.296 L 13.443 52.138 L 15.562 55.094 L 14.903 56.897 L 11.377 57.787 L 10.794 59.706 L 13.232 62.406 L 12.778 64.271 L 9.374 65.551 L 9.01 67.523 L 11.734 69.933 L 11.493 71.837 L 8.253 73.49 L 8.112 75.491 L 11.089 77.581 L 11.062 79.5 L 8.028 81.505 L 8.112 83.509 L 11.305 85.252 L 11.493 87.163 L 8.702 89.495 L 9.01 91.477 L 12.378 92.851 L 12.778 94.729 L 10.266 97.359 L 10.794 99.294 L 14.294 100.283 L 14.903 102.103 L 12.701 104.998 L 13.443 106.862 L 17.031 107.453 L 17.84 109.194 L 15.976 112.317 L 16.922 114.086 L 20.554 114.271 L 21.552 115.911 L 20.05 119.223 L 21.187 120.875 L 24.818 120.653 L 25.993 122.17 L 24.871 125.63 L 26.187 127.144 L 29.769 126.516 L 31.107 127.893 L 30.38 131.456 L 31.856 132.813 L 35.346 131.789 L 36.83 133.007 L 36.506 136.629 L 38.125 137.813 L 41.478 136.404 L 43.089 137.448 L 43.173 141.084 L 44.914 142.078 L 48.088 140.303 L 49.806 141.16 L 50.296 144.764 L 52.138 145.557 L 55.094 143.438 L 56.897 144.097 L 57.787 147.623 L 59.706 148.206 L 62.406 145.768 L 64.271 146.222 L 65.551 149.626 L 67.523 149.99 L 69.933 147.266 L 71.837 147.507 L 73.49 150.747 L 75.491 150.888 L 77.581 147.911 L 79.5 147.938 L 81.505 150.972 L 83.509 150.888 L 85.252 147.695 L 87.163 147.507 L 89.495 150.298 L 91.477 149.99 L 92.851 146.622 L 94.729 146.222 L 97.359 148.734 L 99.294 148.206 L 100.283 144.706 L 102.103 144.097 L 104.998 146.299 L 106.862 145.557 L 107.453 141.969 L 109.194 141.16 L 112.317 143.024 L 114.086 142.078 L 114.271 138.446 L 115.911 137.448 L 119.223 138.95 L 120.875 137.813 L 120.653 134.182 L 122.17 133.007 L 125.63 134.129 L 127.144 132.813 L 126.516 129.231 L 127.893 127.893 L 131.456 128.62 L 132.813 127.144 L 131.789 123.654 L 133.007 122.17 L 136.629 122.494 L 137.813 120.875 L 136.404 117.522 L 137.448 115.911 L 141.084 115.827 L 142.078 114.086 L 140.303 110.912 L 141.16 109.194 L 144.764 108.704 L 145.557 106.862 L 143.438 103.906 L 144.097 102.103 L 147.623 101.213 L 148.206 99.294 L 145.768 96.594 L 146.222 94.729 L 149.626 93.449 L 149.99 91.477 L 147.266 89.067 L 147.507 87.163 L 150.747 85.51 L 150.888 83.509 L 147.911 81.419 Z" class="cut gear-outline" data-teeth="56" data-pitch-radius-mm="70" data-root-radius-mm="68.438" data-outer-radius-mm="71.5" data-attachment-hole-pattern="grid"/>
   <circle cx="79.5" cy="79.5" r="2" class="drill axle-hole" data-hole-role="axle" data-hole-diameter-mm="4"/>
@@ -149,7 +149,17 @@
   <circle cx="39.5" cy="59.5" r="2" class="drill linkage-hole bracket-hole crank-hole handle-hole" data-hole-role="linkage-bracket-crank-handle" data-attachment-kinds="linkage bracket crank handle" data-hole-diameter-mm="4" data-hole-index="3" data-hole-x-offset-mm="0" data-hole-y-offset-mm="20" data-hole-radius-mm="20"/>
   <text x="39.5" y="49.5" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="24 Tooth Gear" style="font-size:5px">24 Tooth Gear</text>
   </g>
-  <g class="complete-cut-part" data-part-id="linkages:linkage-8-cell" data-rotated="false" transform="translate(172 310)">
+  <g class="complete-cut-part" data-part-id="gears:g24" data-rotated="false" transform="translate(172 310)">
+  <path d="M 67.938 39.5 L 70.933 37.44 L 70.731 35.388 L 67.391 33.952 L 66.969 32.14 L 69.328 29.375 L 68.602 27.445 L 65.005 26.922 L 64.128 25.281 L 65.691 22 L 64.491 20.324 L 60.88 20.75 L 59.608 19.392 L 60.269 15.817 L 58.676 14.509 L 55.299 15.855 L 53.719 14.872 L 53.432 11.249 L 51.555 10.398 L 48.641 12.572 L 46.86 12.031 L 45.645 8.605 L 43.612 8.269 L 41.36 11.123 L 39.5 11.062 L 37.44 8.067 L 35.388 8.269 L 33.952 11.609 L 32.14 12.031 L 29.375 9.672 L 27.445 10.398 L 26.922 13.995 L 25.281 14.872 L 22 13.309 L 20.324 14.509 L 20.75 18.12 L 19.392 19.392 L 15.817 18.731 L 14.509 20.324 L 15.855 23.701 L 14.872 25.281 L 11.249 25.568 L 10.398 27.445 L 12.572 30.359 L 12.031 32.14 L 8.605 33.355 L 8.269 35.388 L 11.123 37.64 L 11.062 39.5 L 8.067 41.56 L 8.269 43.612 L 11.609 45.048 L 12.031 46.86 L 9.672 49.625 L 10.398 51.555 L 13.995 52.078 L 14.872 53.719 L 13.309 57 L 14.509 58.676 L 18.12 58.25 L 19.392 59.608 L 18.731 63.183 L 20.324 64.491 L 23.701 63.145 L 25.281 64.128 L 25.568 67.751 L 27.445 68.602 L 30.359 66.428 L 32.14 66.969 L 33.355 70.395 L 35.388 70.731 L 37.64 67.877 L 39.5 67.938 L 41.56 70.933 L 43.612 70.731 L 45.048 67.391 L 46.86 66.969 L 49.625 69.328 L 51.555 68.602 L 52.078 65.005 L 53.719 64.128 L 57 65.691 L 58.676 64.491 L 58.25 60.88 L 59.608 59.608 L 63.183 60.269 L 64.491 58.676 L 63.145 55.299 L 64.128 53.719 L 67.751 53.432 L 68.602 51.555 L 66.428 48.641 L 66.969 46.86 L 70.395 45.645 L 70.731 43.612 L 67.877 41.36 Z" class="cut gear-outline" data-teeth="24" data-pitch-radius-mm="30" data-root-radius-mm="28.438" data-outer-radius-mm="31.5" data-attachment-hole-pattern="grid"/>
+  <circle cx="39.5" cy="39.5" r="2" class="drill axle-hole" data-hole-role="axle" data-hole-diameter-mm="4"/>
+  <circle cx="39.5" cy="39.5" r="30" class="score pitch-circle"/>
+  <circle cx="39.5" cy="19.5" r="2" class="drill linkage-hole bracket-hole crank-hole handle-hole" data-hole-role="linkage-bracket-crank-handle" data-attachment-kinds="linkage bracket crank handle" data-hole-diameter-mm="4" data-hole-index="0" data-hole-x-offset-mm="0" data-hole-y-offset-mm="-20" data-hole-radius-mm="20"/>
+  <circle cx="19.5" cy="39.5" r="2" class="drill linkage-hole bracket-hole crank-hole handle-hole" data-hole-role="linkage-bracket-crank-handle" data-attachment-kinds="linkage bracket crank handle" data-hole-diameter-mm="4" data-hole-index="1" data-hole-x-offset-mm="-20" data-hole-y-offset-mm="0" data-hole-radius-mm="20"/>
+  <circle cx="59.5" cy="39.5" r="2" class="drill linkage-hole bracket-hole crank-hole handle-hole" data-hole-role="linkage-bracket-crank-handle" data-attachment-kinds="linkage bracket crank handle" data-hole-diameter-mm="4" data-hole-index="2" data-hole-x-offset-mm="20" data-hole-y-offset-mm="0" data-hole-radius-mm="20"/>
+  <circle cx="39.5" cy="59.5" r="2" class="drill linkage-hole bracket-hole crank-hole handle-hole" data-hole-role="linkage-bracket-crank-handle" data-attachment-kinds="linkage bracket crank handle" data-hole-diameter-mm="4" data-hole-index="3" data-hole-x-offset-mm="0" data-hole-y-offset-mm="20" data-hole-radius-mm="20"/>
+  <text x="39.5" y="49.5" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="24 Tooth Gear" style="font-size:5px">24 Tooth Gear</text>
+  </g>
+  <g class="complete-cut-part" data-part-id="linkages:linkage-8-cell" data-rotated="false" transform="translate(254 310)">
   <path d="M 14 7 L 174 7 A 7 7 0 0 1 174 21 L 14 21 A 7 7 0 0 1 14 7 Z" class="cut linkage-outline" data-cells="8" data-length-mm="160" data-pitch-mm="20" data-hole-count="9"/>
   <circle cx="14" cy="14" r="2" class="drill linkage-hole bracket-hole" data-hole-role="linkage-bracket" data-hole-diameter-mm="4" data-hole-index="0"/>
   <circle cx="34" cy="14" r="2" class="drill linkage-hole bracket-hole" data-hole-role="linkage-bracket" data-hole-diameter-mm="4" data-hole-index="1"/>
@@ -163,7 +173,7 @@
   <text x="94" y="9.5" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="9 Hole Linkage" textLength="16.5" lengthAdjust="spacingAndGlyphs" style="font-size:3.8px">9 Hole</text>
   <text x="94" y="18.5" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="9 Hole Linkage" textLength="16.5" lengthAdjust="spacingAndGlyphs" style="font-size:3.8px">Linkage</text>
   </g>
-  <g class="complete-cut-part" data-part-id="linkages:linkage-8-cell" data-rotated="false" transform="translate(172 341)">
+  <g class="complete-cut-part" data-part-id="linkages:linkage-8-cell" data-rotated="false" transform="translate(254 341)">
   <path d="M 14 7 L 174 7 A 7 7 0 0 1 174 21 L 14 21 A 7 7 0 0 1 14 7 Z" class="cut linkage-outline" data-cells="8" data-length-mm="160" data-pitch-mm="20" data-hole-count="9"/>
   <circle cx="14" cy="14" r="2" class="drill linkage-hole bracket-hole" data-hole-role="linkage-bracket" data-hole-diameter-mm="4" data-hole-index="0"/>
   <circle cx="34" cy="14" r="2" class="drill linkage-hole bracket-hole" data-hole-role="linkage-bracket" data-hole-diameter-mm="4" data-hole-index="1"/>
@@ -201,7 +211,7 @@
   <text x="74" y="9.5" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="7 Hole Linkage" textLength="16.5" lengthAdjust="spacingAndGlyphs" style="font-size:3.8px">7 Hole</text>
   <text x="74" y="18.5" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="7 Hole Linkage" textLength="16.5" lengthAdjust="spacingAndGlyphs" style="font-size:3.8px">Linkage</text>
   </g>
-  <g class="complete-cut-part" data-part-id="linkages:linkage-4-cell" data-rotated="false" transform="translate(363 310)">
+  <g class="complete-cut-part" data-part-id="linkages:linkage-4-cell" data-rotated="false" transform="translate(281 188)">
   <path d="M 14 7 L 94 7 A 7 7 0 0 1 94 21 L 14 21 A 7 7 0 0 1 14 7 Z" class="cut linkage-outline" data-cells="4" data-length-mm="80" data-pitch-mm="20" data-hole-count="5"/>
   <circle cx="14" cy="14" r="2" class="drill linkage-hole bracket-hole" data-hole-role="linkage-bracket" data-hole-diameter-mm="4" data-hole-index="0"/>
   <circle cx="34" cy="14" r="2" class="drill linkage-hole bracket-hole" data-hole-role="linkage-bracket" data-hole-diameter-mm="4" data-hole-index="1"/>
@@ -211,7 +221,7 @@
   <text x="54" y="9.5" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="5 Hole Linkage" textLength="16.5" lengthAdjust="spacingAndGlyphs" style="font-size:3.8px">5 Hole</text>
   <text x="54" y="18.5" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="5 Hole Linkage" textLength="16.5" lengthAdjust="spacingAndGlyphs" style="font-size:3.8px">Linkage</text>
   </g>
-  <g class="complete-cut-part" data-part-id="linkages:linkage-4-cell" data-rotated="false" transform="translate(363 341)">
+  <g class="complete-cut-part" data-part-id="linkages:linkage-4-cell" data-rotated="true" transform="translate(454 26) rotate(90) translate(0 -28)">
   <path d="M 14 7 L 94 7 A 7 7 0 0 1 94 21 L 14 21 A 7 7 0 0 1 14 7 Z" class="cut linkage-outline" data-cells="4" data-length-mm="80" data-pitch-mm="20" data-hole-count="5"/>
   <circle cx="14" cy="14" r="2" class="drill linkage-hole bracket-hole" data-hole-role="linkage-bracket" data-hole-diameter-mm="4" data-hole-index="0"/>
   <circle cx="34" cy="14" r="2" class="drill linkage-hole bracket-hole" data-hole-role="linkage-bracket" data-hole-diameter-mm="4" data-hole-index="1"/>
@@ -221,7 +231,7 @@
   <text x="54" y="9.5" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="5 Hole Linkage" textLength="16.5" lengthAdjust="spacingAndGlyphs" style="font-size:3.8px">5 Hole</text>
   <text x="54" y="18.5" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="5 Hole Linkage" textLength="16.5" lengthAdjust="spacingAndGlyphs" style="font-size:3.8px">Linkage</text>
   </g>
-  <g class="complete-cut-part" data-part-id="linkages:linkage-2-cell" data-rotated="false" transform="translate(281 188)">
+  <g class="complete-cut-part" data-part-id="linkages:linkage-2-cell" data-rotated="false" transform="translate(392 188)">
   <path d="M 14 7 L 54 7 A 7 7 0 0 1 54 21 L 14 21 A 7 7 0 0 1 14 7 Z" class="cut linkage-outline" data-cells="2" data-length-mm="40" data-pitch-mm="20" data-hole-count="3"/>
   <circle cx="14" cy="14" r="2" class="drill linkage-hole bracket-hole" data-hole-role="linkage-bracket" data-hole-diameter-mm="4" data-hole-index="0"/>
   <circle cx="34" cy="14" r="2" class="drill linkage-hole bracket-hole" data-hole-role="linkage-bracket" data-hole-diameter-mm="4" data-hole-index="1"/>
@@ -229,7 +239,7 @@
   <text x="34" y="9.5" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="3 Hole Linkage" textLength="16.5" lengthAdjust="spacingAndGlyphs" style="font-size:3.8px">3 Hole</text>
   <text x="34" y="18.5" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="3 Hole Linkage" textLength="16.5" lengthAdjust="spacingAndGlyphs" style="font-size:3.8px">Linkage</text>
   </g>
-  <g class="complete-cut-part" data-part-id="linkages:linkage-2-cell" data-rotated="false" transform="translate(352 188)">
+  <g class="complete-cut-part" data-part-id="linkages:linkage-2-cell" data-rotated="true" transform="translate(130 219) rotate(90) translate(0 -28)">
   <path d="M 14 7 L 54 7 A 7 7 0 0 1 54 21 L 14 21 A 7 7 0 0 1 14 7 Z" class="cut linkage-outline" data-cells="2" data-length-mm="40" data-pitch-mm="20" data-hole-count="3"/>
   <circle cx="14" cy="14" r="2" class="drill linkage-hole bracket-hole" data-hole-role="linkage-bracket" data-hole-diameter-mm="4" data-hole-index="0"/>
   <circle cx="34" cy="14" r="2" class="drill linkage-hole bracket-hole" data-hole-role="linkage-bracket" data-hole-diameter-mm="4" data-hole-index="1"/>
@@ -237,29 +247,19 @@
   <text x="34" y="9.5" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="3 Hole Linkage" textLength="16.5" lengthAdjust="spacingAndGlyphs" style="font-size:3.8px">3 Hole</text>
   <text x="34" y="18.5" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="3 Hole Linkage" textLength="16.5" lengthAdjust="spacingAndGlyphs" style="font-size:3.8px">Linkage</text>
   </g>
-  <g class="complete-cut-part" data-part-id="gears:g8" data-rotated="false" transform="translate(130 219)">
+  <g class="complete-cut-part" data-part-id="gears:g8" data-rotated="false" transform="translate(161 219)">
   <path d="M 27.938 19.5 L 30.779 17.256 L 30.125 15.099 L 26.516 14.812 L 25.466 13.534 L 25.889 9.938 L 23.901 8.875 L 21.146 11.225 L 19.5 11.062 L 17.256 8.221 L 15.099 8.875 L 14.812 12.484 L 13.534 13.534 L 9.938 13.111 L 8.875 15.099 L 11.225 17.854 L 11.062 19.5 L 8.221 21.744 L 8.875 23.901 L 12.484 24.188 L 13.534 25.466 L 13.111 29.062 L 15.099 30.125 L 17.854 27.775 L 19.5 27.938 L 21.744 30.779 L 23.901 30.125 L 24.188 26.516 L 25.466 25.466 L 29.062 25.889 L 30.125 23.901 L 27.775 21.146 Z" class="cut gear-outline" data-teeth="8" data-pitch-radius-mm="10" data-root-radius-mm="8.438" data-outer-radius-mm="11.5" data-attachment-hole-pattern="none"/>
   <circle cx="19.5" cy="19.5" r="2" class="drill axle-hole" data-hole-role="axle" data-hole-diameter-mm="4"/>
   <circle cx="19.5" cy="19.5" r="10" class="score pitch-circle"/>
   <text x="19.5" y="14.6" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="8 Tooth Gear" style="font-size:2.7px">8 Tooth</text>
   <text x="19.5" y="24.4" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="8 Tooth Gear" style="font-size:2.7px">Gear</text>
   </g>
-  <g class="complete-cut-part" data-part-id="gears:g8" data-rotated="false" transform="translate(172 219)">
+  <g class="complete-cut-part" data-part-id="gears:g8" data-rotated="false" transform="translate(203 219)">
   <path d="M 27.938 19.5 L 30.779 17.256 L 30.125 15.099 L 26.516 14.812 L 25.466 13.534 L 25.889 9.938 L 23.901 8.875 L 21.146 11.225 L 19.5 11.062 L 17.256 8.221 L 15.099 8.875 L 14.812 12.484 L 13.534 13.534 L 9.938 13.111 L 8.875 15.099 L 11.225 17.854 L 11.062 19.5 L 8.221 21.744 L 8.875 23.901 L 12.484 24.188 L 13.534 25.466 L 13.111 29.062 L 15.099 30.125 L 17.854 27.775 L 19.5 27.938 L 21.744 30.779 L 23.901 30.125 L 24.188 26.516 L 25.466 25.466 L 29.062 25.889 L 30.125 23.901 L 27.775 21.146 Z" class="cut gear-outline" data-teeth="8" data-pitch-radius-mm="10" data-root-radius-mm="8.438" data-outer-radius-mm="11.5" data-attachment-hole-pattern="none"/>
   <circle cx="19.5" cy="19.5" r="2" class="drill axle-hole" data-hole-role="axle" data-hole-diameter-mm="4"/>
   <circle cx="19.5" cy="19.5" r="10" class="score pitch-circle"/>
   <text x="19.5" y="14.6" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="8 Tooth Gear" style="font-size:2.7px">8 Tooth</text>
   <text x="19.5" y="24.4" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="8 Tooth Gear" style="font-size:2.7px">Gear</text>
-  </g>
-  <g class="complete-cut-part" data-part-id="spacers:s10" data-rotated="false" transform="translate(474 310)">
-  <circle cx="9" cy="9" r="5" class="cut spacer-outline washer-outline" data-spacer-key="s10" data-outer-diameter-mm="10" data-inner-diameter-mm="4"/>
-  <circle cx="9" cy="9" r="2" class="drill spacer-hole axle-hole linkage-hole bracket-hole" data-hole-role="spacer" data-hole-diameter-mm="4" data-hole-index="0"/>
-  <text x="12.2" y="9" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="Spacer" style="font-size:1.6px" transform="rotate(90 12.2 9)">Spacer</text>
-  </g>
-  <g class="complete-cut-part" data-part-id="spacers:s10" data-rotated="false" transform="translate(474 341)">
-  <circle cx="9" cy="9" r="5" class="cut spacer-outline washer-outline" data-spacer-key="s10" data-outer-diameter-mm="10" data-inner-diameter-mm="4"/>
-  <circle cx="9" cy="9" r="2" class="drill spacer-hole axle-hole linkage-hole bracket-hole" data-hole-role="spacer" data-hole-diameter-mm="4" data-hole-index="0"/>
-  <text x="12.2" y="9" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="Spacer" style="font-size:1.6px" transform="rotate(90 12.2 9)">Spacer</text>
   </g>
   <g class="complete-cut-part" data-part-id="spacers:s10" data-rotated="false" transform="translate(8 392)">
   <circle cx="9" cy="9" r="5" class="cut spacer-outline washer-outline" data-spacer-key="s10" data-outer-diameter-mm="10" data-inner-diameter-mm="4"/>
@@ -367,6 +367,136 @@
   <text x="12.2" y="9" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="Spacer" style="font-size:1.6px" transform="rotate(90 12.2 9)">Spacer</text>
   </g>
   <g class="complete-cut-part" data-part-id="spacers:s10" data-rotated="false" transform="translate(449 392)">
+  <circle cx="9" cy="9" r="5" class="cut spacer-outline washer-outline" data-spacer-key="s10" data-outer-diameter-mm="10" data-inner-diameter-mm="4"/>
+  <circle cx="9" cy="9" r="2" class="drill spacer-hole axle-hole linkage-hole bracket-hole" data-hole-role="spacer" data-hole-diameter-mm="4" data-hole-index="0"/>
+  <text x="12.2" y="9" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="Spacer" style="font-size:1.6px" transform="rotate(90 12.2 9)">Spacer</text>
+  </g>
+  <g class="complete-cut-part" data-part-id="spacers:s10" data-rotated="false" transform="translate(470 392)">
+  <circle cx="9" cy="9" r="5" class="cut spacer-outline washer-outline" data-spacer-key="s10" data-outer-diameter-mm="10" data-inner-diameter-mm="4"/>
+  <circle cx="9" cy="9" r="2" class="drill spacer-hole axle-hole linkage-hole bracket-hole" data-hole-role="spacer" data-hole-diameter-mm="4" data-hole-index="0"/>
+  <text x="12.2" y="9" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="Spacer" style="font-size:1.6px" transform="rotate(90 12.2 9)">Spacer</text>
+  </g>
+  <g class="complete-cut-part" data-part-id="spacers:s10" data-rotated="false" transform="translate(161 261)">
+  <circle cx="9" cy="9" r="5" class="cut spacer-outline washer-outline" data-spacer-key="s10" data-outer-diameter-mm="10" data-inner-diameter-mm="4"/>
+  <circle cx="9" cy="9" r="2" class="drill spacer-hole axle-hole linkage-hole bracket-hole" data-hole-role="spacer" data-hole-diameter-mm="4" data-hole-index="0"/>
+  <text x="12.2" y="9" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="Spacer" style="font-size:1.6px" transform="rotate(90 12.2 9)">Spacer</text>
+  </g>
+  <g class="complete-cut-part" data-part-id="spacers:s10" data-rotated="false" transform="translate(182 261)">
+  <circle cx="9" cy="9" r="5" class="cut spacer-outline washer-outline" data-spacer-key="s10" data-outer-diameter-mm="10" data-inner-diameter-mm="4"/>
+  <circle cx="9" cy="9" r="2" class="drill spacer-hole axle-hole linkage-hole bracket-hole" data-hole-role="spacer" data-hole-diameter-mm="4" data-hole-index="0"/>
+  <text x="12.2" y="9" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="Spacer" style="font-size:1.6px" transform="rotate(90 12.2 9)">Spacer</text>
+  </g>
+  <g class="complete-cut-part" data-part-id="spacers:s10" data-rotated="false" transform="translate(203 261)">
+  <circle cx="9" cy="9" r="5" class="cut spacer-outline washer-outline" data-spacer-key="s10" data-outer-diameter-mm="10" data-inner-diameter-mm="4"/>
+  <circle cx="9" cy="9" r="2" class="drill spacer-hole axle-hole linkage-hole bracket-hole" data-hole-role="spacer" data-hole-diameter-mm="4" data-hole-index="0"/>
+  <text x="12.2" y="9" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="Spacer" style="font-size:1.6px" transform="rotate(90 12.2 9)">Spacer</text>
+  </g>
+  <g class="complete-cut-part" data-part-id="spacers:s10" data-rotated="false" transform="translate(224 261)">
+  <circle cx="9" cy="9" r="5" class="cut spacer-outline washer-outline" data-spacer-key="s10" data-outer-diameter-mm="10" data-inner-diameter-mm="4"/>
+  <circle cx="9" cy="9" r="2" class="drill spacer-hole axle-hole linkage-hole bracket-hole" data-hole-role="spacer" data-hole-diameter-mm="4" data-hole-index="0"/>
+  <text x="12.2" y="9" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="Spacer" style="font-size:1.6px" transform="rotate(90 12.2 9)">Spacer</text>
+  </g>
+  <g class="complete-cut-part" data-part-id="spacers:s10" data-rotated="false" transform="translate(245 261)">
+  <circle cx="9" cy="9" r="5" class="cut spacer-outline washer-outline" data-spacer-key="s10" data-outer-diameter-mm="10" data-inner-diameter-mm="4"/>
+  <circle cx="9" cy="9" r="2" class="drill spacer-hole axle-hole linkage-hole bracket-hole" data-hole-role="spacer" data-hole-diameter-mm="4" data-hole-index="0"/>
+  <text x="12.2" y="9" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="Spacer" style="font-size:1.6px" transform="rotate(90 12.2 9)">Spacer</text>
+  </g>
+  <g class="complete-cut-part" data-part-id="spacers:s10" data-rotated="false" transform="translate(266 261)">
+  <circle cx="9" cy="9" r="5" class="cut spacer-outline washer-outline" data-spacer-key="s10" data-outer-diameter-mm="10" data-inner-diameter-mm="4"/>
+  <circle cx="9" cy="9" r="2" class="drill spacer-hole axle-hole linkage-hole bracket-hole" data-hole-role="spacer" data-hole-diameter-mm="4" data-hole-index="0"/>
+  <text x="12.2" y="9" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="Spacer" style="font-size:1.6px" transform="rotate(90 12.2 9)">Spacer</text>
+  </g>
+  <g class="complete-cut-part" data-part-id="spacers:s10" data-rotated="false" transform="translate(287 261)">
+  <circle cx="9" cy="9" r="5" class="cut spacer-outline washer-outline" data-spacer-key="s10" data-outer-diameter-mm="10" data-inner-diameter-mm="4"/>
+  <circle cx="9" cy="9" r="2" class="drill spacer-hole axle-hole linkage-hole bracket-hole" data-hole-role="spacer" data-hole-diameter-mm="4" data-hole-index="0"/>
+  <text x="12.2" y="9" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="Spacer" style="font-size:1.6px" transform="rotate(90 12.2 9)">Spacer</text>
+  </g>
+  <g class="complete-cut-part" data-part-id="spacers:s10" data-rotated="false" transform="translate(308 261)">
+  <circle cx="9" cy="9" r="5" class="cut spacer-outline washer-outline" data-spacer-key="s10" data-outer-diameter-mm="10" data-inner-diameter-mm="4"/>
+  <circle cx="9" cy="9" r="2" class="drill spacer-hole axle-hole linkage-hole bracket-hole" data-hole-role="spacer" data-hole-diameter-mm="4" data-hole-index="0"/>
+  <text x="12.2" y="9" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="Spacer" style="font-size:1.6px" transform="rotate(90 12.2 9)">Spacer</text>
+  </g>
+  <g class="complete-cut-part" data-part-id="spacers:s10" data-rotated="false" transform="translate(329 261)">
+  <circle cx="9" cy="9" r="5" class="cut spacer-outline washer-outline" data-spacer-key="s10" data-outer-diameter-mm="10" data-inner-diameter-mm="4"/>
+  <circle cx="9" cy="9" r="2" class="drill spacer-hole axle-hole linkage-hole bracket-hole" data-hole-role="spacer" data-hole-diameter-mm="4" data-hole-index="0"/>
+  <text x="12.2" y="9" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="Spacer" style="font-size:1.6px" transform="rotate(90 12.2 9)">Spacer</text>
+  </g>
+  <g class="complete-cut-part" data-part-id="spacers:s10" data-rotated="false" transform="translate(350 261)">
+  <circle cx="9" cy="9" r="5" class="cut spacer-outline washer-outline" data-spacer-key="s10" data-outer-diameter-mm="10" data-inner-diameter-mm="4"/>
+  <circle cx="9" cy="9" r="2" class="drill spacer-hole axle-hole linkage-hole bracket-hole" data-hole-role="spacer" data-hole-diameter-mm="4" data-hole-index="0"/>
+  <text x="12.2" y="9" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="Spacer" style="font-size:1.6px" transform="rotate(90 12.2 9)">Spacer</text>
+  </g>
+  <g class="complete-cut-part" data-part-id="spacers:s10" data-rotated="false" transform="translate(371 261)">
+  <circle cx="9" cy="9" r="5" class="cut spacer-outline washer-outline" data-spacer-key="s10" data-outer-diameter-mm="10" data-inner-diameter-mm="4"/>
+  <circle cx="9" cy="9" r="2" class="drill spacer-hole axle-hole linkage-hole bracket-hole" data-hole-role="spacer" data-hole-diameter-mm="4" data-hole-index="0"/>
+  <text x="12.2" y="9" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="Spacer" style="font-size:1.6px" transform="rotate(90 12.2 9)">Spacer</text>
+  </g>
+  <g class="complete-cut-part" data-part-id="spacers:s10" data-rotated="false" transform="translate(392 261)">
+  <circle cx="9" cy="9" r="5" class="cut spacer-outline washer-outline" data-spacer-key="s10" data-outer-diameter-mm="10" data-inner-diameter-mm="4"/>
+  <circle cx="9" cy="9" r="2" class="drill spacer-hole axle-hole linkage-hole bracket-hole" data-hole-role="spacer" data-hole-diameter-mm="4" data-hole-index="0"/>
+  <text x="12.2" y="9" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="Spacer" style="font-size:1.6px" transform="rotate(90 12.2 9)">Spacer</text>
+  </g>
+  <g class="complete-cut-part" data-part-id="spacers:s10" data-rotated="false" transform="translate(413 261)">
+  <circle cx="9" cy="9" r="5" class="cut spacer-outline washer-outline" data-spacer-key="s10" data-outer-diameter-mm="10" data-inner-diameter-mm="4"/>
+  <circle cx="9" cy="9" r="2" class="drill spacer-hole axle-hole linkage-hole bracket-hole" data-hole-role="spacer" data-hole-diameter-mm="4" data-hole-index="0"/>
+  <text x="12.2" y="9" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="Spacer" style="font-size:1.6px" transform="rotate(90 12.2 9)">Spacer</text>
+  </g>
+  <g class="complete-cut-part" data-part-id="spacers:s10" data-rotated="false" transform="translate(434 261)">
+  <circle cx="9" cy="9" r="5" class="cut spacer-outline washer-outline" data-spacer-key="s10" data-outer-diameter-mm="10" data-inner-diameter-mm="4"/>
+  <circle cx="9" cy="9" r="2" class="drill spacer-hole axle-hole linkage-hole bracket-hole" data-hole-role="spacer" data-hole-diameter-mm="4" data-hole-index="0"/>
+  <text x="12.2" y="9" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="Spacer" style="font-size:1.6px" transform="rotate(90 12.2 9)">Spacer</text>
+  </g>
+  <g class="complete-cut-part" data-part-id="spacers:s10" data-rotated="false" transform="translate(455 261)">
+  <circle cx="9" cy="9" r="5" class="cut spacer-outline washer-outline" data-spacer-key="s10" data-outer-diameter-mm="10" data-inner-diameter-mm="4"/>
+  <circle cx="9" cy="9" r="2" class="drill spacer-hole axle-hole linkage-hole bracket-hole" data-hole-role="spacer" data-hole-diameter-mm="4" data-hole-index="0"/>
+  <text x="12.2" y="9" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="Spacer" style="font-size:1.6px" transform="rotate(90 12.2 9)">Spacer</text>
+  </g>
+  <g class="complete-cut-part" data-part-id="spacers:s10" data-rotated="false" transform="translate(463 188)">
+  <circle cx="9" cy="9" r="5" class="cut spacer-outline washer-outline" data-spacer-key="s10" data-outer-diameter-mm="10" data-inner-diameter-mm="4"/>
+  <circle cx="9" cy="9" r="2" class="drill spacer-hole axle-hole linkage-hole bracket-hole" data-hole-role="spacer" data-hole-diameter-mm="4" data-hole-index="0"/>
+  <text x="12.2" y="9" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="Spacer" style="font-size:1.6px" transform="rotate(90 12.2 9)">Spacer</text>
+  </g>
+  <g class="complete-cut-part" data-part-id="spacers:s10" data-rotated="false" transform="translate(445 310)">
+  <circle cx="9" cy="9" r="5" class="cut spacer-outline washer-outline" data-spacer-key="s10" data-outer-diameter-mm="10" data-inner-diameter-mm="4"/>
+  <circle cx="9" cy="9" r="2" class="drill spacer-hole axle-hole linkage-hole bracket-hole" data-hole-role="spacer" data-hole-diameter-mm="4" data-hole-index="0"/>
+  <text x="12.2" y="9" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="Spacer" style="font-size:1.6px" transform="rotate(90 12.2 9)">Spacer</text>
+  </g>
+  <g class="complete-cut-part" data-part-id="spacers:s10" data-rotated="false" transform="translate(466 310)">
+  <circle cx="9" cy="9" r="5" class="cut spacer-outline washer-outline" data-spacer-key="s10" data-outer-diameter-mm="10" data-inner-diameter-mm="4"/>
+  <circle cx="9" cy="9" r="2" class="drill spacer-hole axle-hole linkage-hole bracket-hole" data-hole-role="spacer" data-hole-diameter-mm="4" data-hole-index="0"/>
+  <text x="12.2" y="9" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="Spacer" style="font-size:1.6px" transform="rotate(90 12.2 9)">Spacer</text>
+  </g>
+  <g class="complete-cut-part" data-part-id="spacers:s10" data-rotated="false" transform="translate(445 341)">
+  <circle cx="9" cy="9" r="5" class="cut spacer-outline washer-outline" data-spacer-key="s10" data-outer-diameter-mm="10" data-inner-diameter-mm="4"/>
+  <circle cx="9" cy="9" r="2" class="drill spacer-hole axle-hole linkage-hole bracket-hole" data-hole-role="spacer" data-hole-diameter-mm="4" data-hole-index="0"/>
+  <text x="12.2" y="9" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="Spacer" style="font-size:1.6px" transform="rotate(90 12.2 9)">Spacer</text>
+  </g>
+  <g class="complete-cut-part" data-part-id="spacers:s10" data-rotated="false" transform="translate(466 341)">
+  <circle cx="9" cy="9" r="5" class="cut spacer-outline washer-outline" data-spacer-key="s10" data-outer-diameter-mm="10" data-inner-diameter-mm="4"/>
+  <circle cx="9" cy="9" r="2" class="drill spacer-hole axle-hole linkage-hole bracket-hole" data-hole-role="spacer" data-hole-diameter-mm="4" data-hole-index="0"/>
+  <text x="12.2" y="9" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="Spacer" style="font-size:1.6px" transform="rotate(90 12.2 9)">Spacer</text>
+  </g>
+  <g class="complete-cut-part" data-part-id="spacers:s10" data-rotated="false" transform="translate(245 219)">
+  <circle cx="9" cy="9" r="5" class="cut spacer-outline washer-outline" data-spacer-key="s10" data-outer-diameter-mm="10" data-inner-diameter-mm="4"/>
+  <circle cx="9" cy="9" r="2" class="drill spacer-hole axle-hole linkage-hole bracket-hole" data-hole-role="spacer" data-hole-diameter-mm="4" data-hole-index="0"/>
+  <text x="12.2" y="9" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="Spacer" style="font-size:1.6px" transform="rotate(90 12.2 9)">Spacer</text>
+  </g>
+  <g class="complete-cut-part" data-part-id="spacers:s10" data-rotated="false" transform="translate(266 219)">
+  <circle cx="9" cy="9" r="5" class="cut spacer-outline washer-outline" data-spacer-key="s10" data-outer-diameter-mm="10" data-inner-diameter-mm="4"/>
+  <circle cx="9" cy="9" r="2" class="drill spacer-hole axle-hole linkage-hole bracket-hole" data-hole-role="spacer" data-hole-diameter-mm="4" data-hole-index="0"/>
+  <text x="12.2" y="9" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="Spacer" style="font-size:1.6px" transform="rotate(90 12.2 9)">Spacer</text>
+  </g>
+  <g class="complete-cut-part" data-part-id="spacers:s10" data-rotated="false" transform="translate(287 219)">
+  <circle cx="9" cy="9" r="5" class="cut spacer-outline washer-outline" data-spacer-key="s10" data-outer-diameter-mm="10" data-inner-diameter-mm="4"/>
+  <circle cx="9" cy="9" r="2" class="drill spacer-hole axle-hole linkage-hole bracket-hole" data-hole-role="spacer" data-hole-diameter-mm="4" data-hole-index="0"/>
+  <text x="12.2" y="9" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="Spacer" style="font-size:1.6px" transform="rotate(90 12.2 9)">Spacer</text>
+  </g>
+  <g class="complete-cut-part" data-part-id="spacers:s10" data-rotated="false" transform="translate(308 219)">
+  <circle cx="9" cy="9" r="5" class="cut spacer-outline washer-outline" data-spacer-key="s10" data-outer-diameter-mm="10" data-inner-diameter-mm="4"/>
+  <circle cx="9" cy="9" r="2" class="drill spacer-hole axle-hole linkage-hole bracket-hole" data-hole-role="spacer" data-hole-diameter-mm="4" data-hole-index="0"/>
+  <text x="12.2" y="9" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="Spacer" style="font-size:1.6px" transform="rotate(90 12.2 9)">Spacer</text>
+  </g>
+  <g class="complete-cut-part" data-part-id="spacers:s10" data-rotated="false" transform="translate(329 219)">
   <circle cx="9" cy="9" r="5" class="cut spacer-outline washer-outline" data-spacer-key="s10" data-outer-diameter-mm="10" data-inner-diameter-mm="4"/>
   <circle cx="9" cy="9" r="2" class="drill spacer-hole axle-hole linkage-hole bracket-hole" data-hole-role="spacer" data-hole-diameter-mm="4" data-hole-index="0"/>
   <text x="12.2" y="9" class="engrave" text-anchor="middle" dominant-baseline="middle" data-engrave-role="part-label" data-engrave-label="Spacer" style="font-size:1.6px" transform="rotate(90 12.2 9)">Spacer</text>

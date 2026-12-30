@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 
 import type { MechanismConfig, PhysicalKitSettings, Point } from '../types';
+import { buildPlanPartLines, createBuildPlanV1 } from '../utils/buildPlan';
 import { defaultPhysicalKit, SCENE_PX_PER_MM } from '../utils/coordinates';
 import { FABRICATION_GEAR_SPECS, FABRICATION_LINKAGE_LENGTH_CELLS } from '../utils/fabricationContract';
 import { gearToothOutline } from '../utils/fabricationProfiles';
@@ -10,7 +11,8 @@ import type { KitDefinition } from '../utils/kitDefinition';
 import { kitPrintedGearFor } from '../utils/kitPrintedGears';
 import { kitCrank, kitScale } from '../utils/kitStrips';
 import { mechanismParts, type MechanismPart } from '../utils/mechanismParts';
-import { createDefaultMechanism } from '../utils/project';
+import { fitMechanismToTargetPath, placeMechanismOnBoard } from '../utils/mechanismRecommendations';
+import { createDefaultMechanism, createLessonProject } from '../utils/project';
 
 // `mechanismParts` is the one list that every view draws (`part-sizes.test.ts`). This test holds that list against the parts that
 // somebody has in the hand: MotionCraft's kit as `fabrication/complete-kit-cut-sheet.svg` cuts it, the gears that a kit sheet
@@ -112,11 +114,28 @@ for (const folder of ['.', 'gears', 'sheets', 'kit-print']) for (const name of r
   gearsIn[name] = teeth.sort((a, b) => a - b).join(' ');
 }
 assert.deepEqual(gearsIn, {
-  'complete-kit-cut-sheet.svg': '8 8 24 24 40 40 56 56',
+  'complete-kit-cut-sheet.svg': '8 8 24 24 24 40 40 56 56',
   'gear-8t.svg': '8', 'gear-24t.svg': '24', 'gear-40t.svg': '40', 'gear-56t.svg': '56',
   '01-gear-set.svg': '8 24 40', '04-prototype-set-a.svg': '8 24', '05-prototype-set-b.svg': '40', '10-gear-set-large.svg': '56',
   'kit-12x12-sheet2-parts-1x56t-max-linkages.svg': '8 8 8 8 24 24 24 40 40 56',
 }, 'the gears in each file');
+
+// One large sheet has the parts for every build that the app proposes. On paper a gear linkage takes Gear set A, with one gear of each
+// size, two or three times, as `landing/content.ts` tells a teacher.
+const onLargeSheet: Record<string, number> = JSON.parse(readFileSync('fabrication/manifest.json', 'utf8')).complete_cut_sheet.part_quantities;
+const sheetPart = (name: string) => name.replace(/^Gear with (\d+) teeth$/, 'gears:g$1').replace(/^(\d+)-hole link$/, (_, holes) => `linkages:linkage-${holes - 1}-cell`).replace('10 mm spacer', 'spacers:s10');
+for (const lessonId of ['waving-arm', 'walking-leg', 'spin-gears'] as const) {
+  const lesson = createLessonProject(lessonId);
+  const [guide] = lesson.mechanisms;
+  const { id, targetPartId, targetPathId, targetAnchorJointId } = guide;
+  const linkage = placeMechanismOnBoard(lesson, { ...createDefaultMechanism('gear_linkage', id), targetPartId, targetPathId, targetAnchorJointId });
+  for (const mechanism of [guide, linkage, fitMechanismToTargetPath(lesson, linkage, targetPathId)]) {
+    const parts = buildPlanPartLines(createBuildPlanV1({ ...lesson, mechanisms: [mechanism] })).filter(({ name }) => name !== 'Paper fastener');
+    for (const { name, quantity } of parts) assert(quantity <= onLargeSheet[sheetPart(name)], `${lessonId}, ${mechanism.type}: ${quantity} x ${name}, and the large sheet has ${onLargeSheet[sheetPart(name)]}`);
+    const mostGears = Math.max(...parts.filter(({ name }) => name.startsWith('Gear')).map(({ quantity }) => quantity));
+    if (mechanism.type === 'gear_linkage') assert([2, 3].includes(mostGears), `a gear linkage takes ${mostGears} gears of one size`);
+  }
+}
 
 // LEGO, from the LDraw library (https://library.ldraw.org), where a liftarm is 18 units wide and one unit is 0.4 mm.
 const lego = { ...own, buildKit: LEGO_TECHNIC };
