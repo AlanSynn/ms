@@ -7,6 +7,7 @@ import {
   enabledLessons, landingExamples, landingJournal, landingMechanisms, type LandingImage,
 } from '../landing/content';
 import { stageIconSvg } from '../landing/icons';
+import { READY_LESSONS } from '../landing/lessons/lessons';
 import {
   LANDING_FORWARDED_QUERY_KEYS, escapeHtml, keepUnitsTogether, landingForwarderScript, landingInteractionScript,
   landingTokens, renderLandingPage,
@@ -23,6 +24,7 @@ const indexHtml = read('index.html');
 const tokens = landingTokens(indexHtml, css);
 const examples = landingExamples();
 const content = {
+  lessons: READY_LESSONS,
   examples,
   mechanisms: landingMechanisms(),
   journal: landingJournal(),
@@ -48,7 +50,7 @@ assert.doesNotMatch(main, /·/, 'no middle-dot meta strings');
 assert.equal(APP_HREF, 'app/');
 assert.match(main, /<a class="button primary" href="app\/">Open MotionCraft<\/a>/);
 assert.equal(html.match(/class="button primary"/g)?.length, 1, 'one solid primary action on the page');
-for (const id of ['examples', 'build', 'teaching', 'privacy']) {
+for (const id of ['lessons', 'examples', 'build', 'teaching', 'privacy']) {
   assert.match(main, new RegExp(`<section[^>]+id="${id}"`), `the ${id} section exists`);
   assert.match(html, new RegExp(`href="#${id}"`), `the ${id} section is linked`);
 }
@@ -186,6 +188,18 @@ assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{[^@]*\.photo-stri
 assert.deepEqual(CLASSROOM_STUDY.quotes.map(quote => quote.by), ['Grade 6 STEAM teacher', 'Grade 6 STEAM teacher', 'Grade 8 engineering teacher']);
 assert.match(main, /<p class="quote">Students <q>really like the simulation\.<\/q><\/p>/, 'the quotation marks hold only the teacher\'s words');
 assert.match(main, /<p class="strip-note">Photos from these classes, with faces and names hidden\. The screens show the earlier version\.<\/p>/);
+
+// The ready lessons come next: each row says what the lesson is and what to print, and leads to its page.
+const lessonRows = main.slice(main.indexOf('id="lessons"'), main.indexOf('id="steps-title"')).split('<li class="lesson">').slice(1);
+assert.ok(main.indexOf('id="lessons"') > main.indexOf('id="classrooms"'), 'the lessons follow the classrooms');
+assert.equal(lessonRows.length, READY_LESSONS.length);
+READY_LESSONS.forEach((lesson, index) => {
+  for (const part of [lesson.title, lesson.does, lesson.time, lesson.grades, lesson.kit, ...lesson.pages.map(page => page.name.toLowerCase())]) {
+    assert.ok(lessonRows[index].includes(shown(part)), `the row of ${lesson.id} says: ${part}`);
+  }
+  assert.ok(lessonRows[index].includes(`href="lessons/${lesson.id}/"`), `the row of ${lesson.id} leads to its page`);
+});
+assert.match(main, /<p class="hint">No class has tried these lessons yet\.<\/p>/, 'right under the classroom study, the page says what is true of these lessons');
 
 // The step strip names the app's steps in rail order, with the rail's icons and
 // each step's tile color.

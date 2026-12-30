@@ -256,60 +256,116 @@ test.describe('teacher page', () => {
     await deleteClass(page, className);
   });
 
-  test("today's link carries the guide and the questions, and a group's card starts them", async ({ browser, page, context, baseURL }) => {
+  test("today's lesson has an address for the board, its pages, and a link for a start of the teacher's own", async ({ browser, page, context, baseURL }) => {
     await signIn(context, baseURL);
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     const className = runName('Today');
     await createClass(page, className);
     const today = page.getByTestId('teacher-today');
     const link = today.getByTestId('teacher-today-link');
+    const lesson = (name: string) => today.getByRole('radio', { name });
+    const printPages = today.getByRole('link', { name: 'Print pages' });
+    const startCards = today.getByRole('button', { name: 'Print start cards' });
+    const site = new URL(SITE_PATH, baseURL).href;
     const app = new URL(APP_PATH, baseURL).href;
-    // Without a guide the link still asks for the card; without a card there are no start cards to print.
-    await expect(link).toHaveValue(`${app}#join=card`);
-    await today.getByLabel('Guide').selectOption({ label: 'Walking leg' });
-    await expect(link).toHaveValue(`${app}?lesson=walking-leg#join=card`);
-    await expect(today.getByRole('button', { name: 'Print start cards' })).toHaveCount(0);
-    const groupName = runName('Table');
-    const code = await addGroup(page, groupName);
+    const typed = (path: string) => (site + path).replace(/^https?:\/\//, '');
 
-    await today.getByLabel('Journal questions').check();
-    const address = `${app}?lesson=walking-leg&assessment=motion-journal#join=card`;
-    await expect(link).toHaveValue(address);
+    // A teacher who chooses nothing has the first lesson. Without a group there is no start card to print.
+    await expect(lesson('Does a bigger gear make it faster?')).toBeChecked();
+    await expect(link).toHaveValue(typed('go/gears/card'));
+    await expect(printPages).toHaveAttribute('href', `${site}lessons/gears/#card`);
+    await expect(startCards).toHaveCount(0);
     await today.getByRole('button', { name: 'Copy link' }).click();
     await expect(page.getByTestId('teacher-today-status')).toHaveText('Link copied.');
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(address);
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${site}go/gears/card/`);
     await expect(today.getByRole('link', { name: 'Share to Google Classroom' }))
-      .toHaveAttribute('href', `https://classroom.google.com/share?url=${encodeURIComponent(address)}`);
-    // Another choice makes another link, so the old result goes.
-    await today.getByLabel('Journal questions').uncheck();
-    await expect(page.getByTestId('teacher-today-status')).toHaveText('');
-    await today.getByLabel('Journal questions').check();
-
-    const [cards] = await Promise.all([page.waitForEvent('download'), today.getByRole('button', { name: 'Print start cards' }).click()]);
-    expect(cards.suggestedFilename()).toBe(`${className} Walking leg start cards.pdf`);
-    expect((await PDFDocument.load(readFileSync(await cards.path()))).getTitle()).toBe(`${className} start cards: Walking leg`);
+      .toHaveAttribute('href', `https://classroom.google.com/share?url=${encodeURIComponent(`${site}go/gears/card/`)}`);
+    const groupName = runName('Table');
+    const code = await addGroup(page, groupName);
+    const print = async (guide: string) => {
+      const [cards] = await Promise.all([page.waitForEvent('download'), startCards.click()]);
+      expect(cards.suggestedFilename()).toBe(`${className} ${guide} start cards.pdf`);
+      expect((await PDFDocument.load(readFileSync(await cards.path()))).getTitle()).toBe(`${className} start cards: ${guide}`);
+    };
+    await print('Spin gears');
 
     // The code for the classroom screen: the whole dialog fits, and Escape leads back.
     const showQr = today.getByRole('button', { name: 'Show QR code' });
     await showQr.click();
     const screen = page.getByTestId('teacher-qr');
-    await expect(screen.getByRole('heading')).toHaveText('Walking leg');
+    await expect(screen.getByRole('heading')).toHaveText('Does a bigger gear make it faster?');
+    await expect(screen).toContainText(typed('go/gears/card'));
     await expect(screen.getByRole('button', { name: 'Close' })).toBeInViewport({ ratio: 1 });
     expect((await screen.getByRole('img').boundingBox())!.width).toBeGreaterThan(300);
     await page.keyboard.press('Escape');
     await expect(screen).toHaveCount(0);
     await expect(showQr).toBeFocused();
 
-    // A student opens the link, types the card's code, and starts the guide with its questions.
+    // Another lesson makes another address, so the old result goes. A station asks for no card.
+    await lesson('Make the hand wave your way').check();
+    await expect(page.getByTestId('teacher-today-status')).toHaveText('');
+    await expect(link).toHaveValue(typed('go/hand'));
+    await expect(startCards).toHaveCount(0);
+
+    // A lesson of several classes has an address for each. Everybody opens the first one without a card and saves with it,
+    // so its pages are the ones for cards too.
+    const part = today.getByLabel('Today', { exact: true });
+    await expect(part).toHaveCount(0);
+    await lesson('From me to us').check();
+    await expect(link).toHaveValue(typed('go/mine'));
+    await expect(printPages).toHaveAttribute('href', `${site}lessons/us/#card`);
+    await part.selectOption({ label: 'Class 2: the group chooses one' });
+    await expect(link).toHaveValue(typed('go/choose/card'));
+    await expect(startCards).toHaveCount(0);
+    await showQr.click();
+    await expect(screen.getByRole('heading')).toHaveText('From me to us. Class 2: the group chooses one');
+    await page.keyboard.press('Escape');
+
+    await lesson('Students choose').check();
+    await expect(part).toHaveCount(0);
+    await expect(link).toHaveValue(`${app}#join=card`);
+    await expect(printPages).toHaveCount(0);
+
+    // A start of the teacher's own has a link and no address for the board.
+    await lesson('Which link makes the biggest wave?').check();
+    await expect(link).toHaveValue(typed('go/wave/card'));
+    await expect(today.getByLabel('Questions')).toBeHidden();
+    await today.getByText('Change start or questions').click();
+    await today.getByLabel('Start', { exact: true }).selectOption({ label: 'Walking leg' });
+    await today.getByLabel('Questions').selectOption({ label: 'Motion journal' });
+    const own = `${app}?lesson=walking-leg&assessment=motion-journal#join=card`;
+    await expect(link).toHaveValue(own);
+    await expect(today.getByLabel('Link for the class')).toBeVisible();
+    await print('Walking leg');
+    for (const width of [390, 810]) {
+      await page.setViewportSize({ width, height: 844 });
+      const layout = await page.evaluate(() => ({
+        overflow: document.documentElement.scrollWidth - innerWidth,
+        small: [...document.querySelectorAll('[data-testid=teacher-today] :is(label:has(input[type=radio]), a, button, summary, select, input:not([type=radio]))')]
+          .filter(control => control.getBoundingClientRect().height < 44).map(control => control.textContent),
+      }));
+      expect(layout, `at ${width}px`).toEqual({ overflow: 0, small: [] });
+    }
+
+    // A student types the address from the board, then the card's code, and starts the lesson, with the buttons that the
+    // printed page names. In the next class the same device opens the teacher's own link and has its questions.
     const student = await browser.newContext({ baseURL, viewport: { width: 1366, height: 768 } });
     const studentPage = await student.newPage();
-    await studentPage.goto(address);
+    await studentPage.goto(`${site}lessons/gears/#card`);
+    expect(await studentPage.locator('#gears-student .with-card .ui').allTextContents()).toEqual(['Use another card', 'Join', 'Start Spin gears']);
+    await studentPage.goto(`${site}go/gears/card/`);
     await dismissStartupAnnouncement(studentPage);
     const join = studentPage.getByTestId('class-group-dialog');
     await join.getByTestId('class-code-input').fill(code);
     await join.getByTestId('class-join').click();
-    await join.getByRole('button', { name: 'Start Walking leg' }).click();
+    await join.getByRole('button', { name: 'Start Spin gears' }).click();
     const chip = studentPage.getByTestId('status-bar').getByTestId('class-status');
+    await expect(chip).toHaveAttribute('data-class-status', 'saved');
+    await studentPage.goto('about:blank');
+    await studentPage.goto(own);
+    await expect(join.getByRole('button', { name: 'Use another card' })).toBeVisible();
+    await join.getByRole('button', { name: `Continue as ${groupName}` }).click();
+    await join.getByRole('button', { name: 'Start Walking leg' }).click();
     await expect(chip).toHaveAttribute('data-class-status', 'saved');
     await studentPage.getByTestId('workflow-stage-foundry').click();
     await expect(studentPage.getByTestId('classroom-assessment-prompt').first()).toHaveAttribute('data-assessment-key', 'motion-journal');

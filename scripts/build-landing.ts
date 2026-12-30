@@ -11,12 +11,14 @@ import {
 } from '../landing/content';
 import type { ProjectState } from '../types';
 import { stageIconSvg } from '../landing/icons';
+import { READY_LESSONS } from '../landing/lessons/lessons';
 import { landingTokens, renderLandingPage } from '../landing/page';
 import { createBuildPlanV1 } from '../utils/buildPlan';
 import { makeBuildPlanCutSvg } from '../utils/buildPlanCutSvg';
 import { createCharacterTemplateArtifact } from '../utils/fabrication';
 import { makeCharacterTemplatePdfFromBuildPlan } from '../utils/fabricationCustomParts';
 import { createLessonProject } from '../utils/project';
+import { buildLessons } from './build-lessons';
 import { buildStudies } from './build-studies';
 import { buildStudio } from './build-studio';
 
@@ -88,6 +90,7 @@ writeFileSync(join(dist, 'index.html'), renderLandingPage({
   classSpace,
   tokens: landingTokens(readFileSync(join(root, 'index.html'), 'utf8'), css),
   content: {
+    lessons: READY_LESSONS,
     examples,
     mechanisms: landingMechanisms(),
     journal: landingJournal(),
@@ -99,5 +102,6 @@ writeFileSync(join(dist, 'index.html'), renderLandingPage({
   },
 }));
 console.log(`Landing page written beside the app (v${version}): ${examples.length} examples, downloads in ${DOWNLOAD_DIR}.`);
+await buildLessons(version, classSpace);
 await buildStudies(version, classSpace);
 await buildStudio(version, classSpace);

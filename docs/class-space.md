@@ -9,7 +9,7 @@ A teacher opens a class space so that a student group can continue one project o
 **Teacher**
 1. On the teacher page (`<site base>class/`), sign in with Google (the first sign-in makes the teacher account), create a class, and add groups.
 2. Print the group cards PDF: one card per group, with its QR code and 8-character code.
-3. For each lesson, choose the guide under Today's lesson and give the class the link it makes: copy it, show its QR code on the classroom screen, or share it to Google Classroom. Start cards put the group and the guide in one code instead.
+3. Under Today's lesson, choose a [ready lesson](lessons.md) and print its pages. Write its address on the board, copy the link, show its QR code on the classroom screen, or share it to Google Classroom. Start cards put the group and the guide in one code instead.
 4. During class, see each group's last save time and device. View any saved version read-only, download it, or restore an earlier one as the group's newest version.
 5. If a card leaks, issue a new card for that group; every device signed in with the old code is signed out. "Sign out all devices" ends every group session in the class.
 6. At the end of the term, export every group's project as `.motioncraft` files, then archive or delete the class. Delete account deletes every class and the account at once.
@@ -183,6 +183,7 @@ A group card names the group; a link names today's lesson ([ADR](adr/2026-12-25-
 | `app/#join=<code>` | The Group card dialog with the code filled in. |
 | `app/?lesson=<guide id>&assessment=<set>#join=<code>` | The same, and the dialog offers that guide. A start card holds this address. |
 | `app/?lesson=<guide id>&assessment=<set>#join=card` | The same with an empty code field: today's link, one for the whole class. `#join=` alone also works, but a site that carries links may drop an empty value. |
+| `go/<word>/card/` | The same for a [ready lesson](lessons.md), short enough for the board. `go/<word>/` opens it without a card. |
 | `app/#view=<token>` | A shared version, read-only. |
 | `app/#version=<project id>.<version id>` | A saved version, read-only, for the signed-in teacher of its class. |
 
@@ -208,9 +209,9 @@ A group card names the group; a link names today's lesson ([ADR](adr/2026-12-25-
 - **Sign-in.** Sign in with Google is a link to `<api>teacher/login?return=<this page>&terms=<TEACHER_TERMS_VERSION>`. Below it: "Your first sign-in makes your teacher account. By signing in, you agree to the teacher terms. The privacy notice says what a class space keeps.", with both linked; one version, `TEACHER_TERMS_VERSION`, covers both pages. The footer links them too, and the page for schools as "For schools". When sign-in does not finish, the Worker returns `?signin=` with `cancelled`, `expired`, `rejected`, `unavailable`, `terms`, or `suspended`. The page says why once and removes it from the address. A 401 from any request returns to sign-in with "Your sign-in ended."
 - **Classes.** The list, Create class (30 per teacher), Rename, and both deletion dates: 13 months after creation at the latest, or 30 days after archiving.
 - **Today's lesson.** One link for the whole class, `class/TodaySection.tsx`; the class it belongs to is not in the link, because each group's card says that (Lesson links).
-  - Guide lists the enabled guides from the app's registry, after "Students choose". Journal questions adds `&assessment=motion-journal`, the set the landing page offers.
-  - Copy link; Show QR code, a dialog sized for the classroom screen; and Share to Google Classroom, a link to `https://classroom.google.com/share?url=<link>` ([Google's share button guide](https://developers.google.com/classroom/guides/sharebutton)). The page itself loads nothing from Google.
-  - Print start cards appears once a guide is chosen and a group has a code: the group cards PDF, with the guide in each QR code and in the line below it.
+  - The list is `READY_LESSONS` ([Ready lessons](lessons.md)), with the first one chosen, and Students choose. In a lesson of several classes, the field Today says which one it is, and each has an address of its own. A chosen lesson gives its address for the board, Copy link, Show QR code, Print pages (the lesson's own page, in a new tab), and Share to Google Classroom, a link to `https://classroom.google.com/share?url=<link>` ([Google's share button guide](https://developers.google.com/classroom/guides/sharebutton)). The page itself loads nothing from Google.
+  - Change start or questions makes a link of the teacher's own from the enabled guides and the question sets of the app's registries. It is long, so it is not for the board, and the printed pages keep the lesson's own address.
+  - Print start cards appears when the lesson starts a guide with cards and a group has a code: the group cards PDF, with the guide in each QR code and in the line below it.
   - The choice is not stored. An archived class has no such section, because its cards do not work.
 - **Groups and cards.**
   - Add group (40 per class): the field says "Leave out student names" and suggests the next name, "Table 1", then "Table 2".
@@ -421,7 +422,8 @@ Suspension ends the account's sessions, so lifting it never brings back a sessio
   - build with `VITE_CLASS_SPACE=1 bun run build`, then run `MOTIONCRAFT_CLASS_API=http://127.0.0.1:8788 bun run preview` and open `/app/`.
 - To try the teacher page locally, add the seed's `teacherToken` as the `mc_teacher` cookie for the preview origin and open `/class/`. `vite --config vite.class.config.ts` serves the page alone (port 1422), with the terms and privacy notice at `terms/` and `privacy/`, proxying `<site base>api/` to `MOTIONCRAFT_CLASS_API`.
 - `POST /__dev/teacher` on the dev server (never on the Worker) makes another teacher with a one-day session and returns `{ teacherToken, email }`; the browser test of Delete account uses it so the seeded teacher stays.
-- `bun run test:browser:class` builds a class space build, starts the local Worker, and runs two files:
+- `bun run test:browser:class` builds a class space build, starts the local Worker, and runs three files:
   - `tests/browser/class-space.spec.ts`: two browser contexts are two devices of one group, first with a plain card, then with start cards and today's link;
-  - `tests/browser/class-teacher.spec.ts`: the teacher page, signed in with the seed's session.
-  - Each run creates its own group or class, so runs can repeat in parallel. The default browser suite runs both files' absence checks against a build without the flag.
+  - `tests/browser/class-teacher.spec.ts`: the teacher page, signed in with the seed's session;
+  - `tests/browser/lessons.spec.ts`: the pages of the [ready lessons](lessons.md) for groups with cards.
+  - Each run creates its own group or class, so runs can repeat in parallel. The default browser suite runs the absence checks of the first two against a build without the flag.

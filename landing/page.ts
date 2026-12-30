@@ -4,6 +4,7 @@
 // the same page works at https://alansynn.com/ms/ and at the root of another site.
 import { APP_HREF, IMAGE_DIR, JOURNAL_KEY, KIT_DIR, type LandingImage } from './content';
 import type { CLASSROOM_STUDY, LANDING_IMAGES, LANDING_KIT_GROUPS, LANDING_STEPS, landingExamples, landingJournal, landingMechanisms } from './content';
+import type { ReadyLesson } from './lessons/lessons';
 import { chromeTokens } from './tokens';
 
 export { APP_HREF };
@@ -58,6 +59,7 @@ pause.addEventListener('click',function(){var paused=strip.classList.toggle('is-
 })();`;
 
 export type LandingContent = {
+  lessons: readonly ReadyLesson[];
   examples: ReturnType<typeof landingExamples>;
   mechanisms: ReturnType<typeof landingMechanisms>;
   journal: ReturnType<typeof landingJournal>;
@@ -95,9 +97,9 @@ const renderHeader = (classSpace: boolean) => `<header class="site-header">
 <div class="inner header-inner">
 <a class="brand" href="./"><img src="landing/icon.png" alt="" width="32" height="32"><span>MotionCraft</span></a>
 <nav class="site-nav" aria-label="Sections">
+<a href="#lessons">Lessons</a>
 <a href="#examples">Examples</a>
-<a href="#build">Cut and build</a>
-<a href="#teaching">Teaching</a>${classSpace ? `\n<a href="${TEACHER_HREF}">Class space</a>` : ''}
+<a href="#build">Cut and build</a>${classSpace ? `\n<a href="${TEACHER_HREF}">Class space</a>` : ''}
 </nav>
 <a class="button" href="${APP_HREF}">Open MotionCraft</a>
 </div>
@@ -112,7 +114,7 @@ const renderHero = (content: LandingContent) => `<section class="hero" aria-labe
 <p class="lead">MotionCraft is a browser workbench for classrooms. Students draw the motion they want, fit a linkage or gears to make it, and print the parts to cut out and build.</p>
 <div class="actions">
 <a class="button primary" href="${APP_HREF}">Open MotionCraft</a>
-<a class="button" href="#examples">See examples</a>
+<a class="button" href="#lessons">See lessons</a>
 </div>
 </div>
 <figure class="hero-figure">${img(content.images.hero, 'shot', true)}</figure>
@@ -150,7 +152,23 @@ ${study.quotes.map(quote => `<li><p class="quote">${quote.lead ? `${text(quote.l
 </section>`;
 };
 
-const renderSteps = (content: LandingContent) => `<section class="section" aria-labelledby="steps-title">
+// What to teach tomorrow: each row leads to the lesson's own page (landing/lessons/page.ts), which has its pages to print.
+const renderLessons = (content: LandingContent) => `<section class="section" id="lessons" aria-labelledby="lessons-title">
+<div class="inner">
+<h2 id="lessons-title">Ready lessons</h2>
+<p class="section-lead">Choose one, print its pages, and write its address on the board. The address opens MotionCraft where the lesson starts.</p>
+<ul class="lesson-list">
+${content.lessons.map(lesson => `<li class="lesson">
+<div><h3>${text(lesson.title)}</h3><p>${text(lesson.does)}</p></div>
+<div><p>${text(`${lesson.time}. ${lesson.grades}. ${lesson.kit}.`)}</p><p>Print: ${text(lesson.pages.map(page => page.name.toLowerCase()).join(', '))}</p></div>
+<a class="button" href="lessons/${lesson.id}/" aria-label="Open lesson: ${text(lesson.title)}">Open lesson</a>
+</li>`).join('\n')}
+</ul>
+<p class="hint">No class has tried these lessons yet.</p>
+</div>
+</section>`;
+
+const renderSteps = (content: LandingContent) => `<section class="section band" aria-labelledby="steps-title">
 <div class="inner">
 <h2 id="steps-title">How a project goes</h2>
 <ol class="steps">
@@ -187,7 +205,7 @@ ${example.notes.map(([term, detail]) => `<div><dt>${text(term)}</dt><dd>${text(d
 </li>`;
 };
 
-const renderExamples = (content: LandingContent) => `<section class="section band" id="examples" aria-labelledby="examples-title">
+const renderExamples = (content: LandingContent) => `<section class="section" id="examples" aria-labelledby="examples-title">
 <div class="inner">
 <h2 id="examples-title">Examples</h2>
 <p class="section-lead">Each example opens in MotionCraft as a ready project with a character or one object, a motion, and a mechanism. Students change it to make it their own, then print the parts.</p>
@@ -201,7 +219,7 @@ ${content.examples.map(renderExample).join('\n')}
 </div>
 </section>`;
 
-const renderBuild = (content: LandingContent) => `<section class="section" id="build" aria-labelledby="build-title">
+const renderBuild = (content: LandingContent) => `<section class="section band" id="build" aria-labelledby="build-title">
 <div class="inner">
 <h2 id="build-title">Cut and build</h2>
 <div class="build-grid">
@@ -239,14 +257,14 @@ ${group.files.map(file => `<li class="file"><span class="file-name"><strong>${te
 const BACKUP_ASIDE = 'MotionCraft also keeps a browser backup, but another computer or browser cannot open it, so students bring the saved file to the next class.';
 const GROUP_CARD_ASIDE = ' With a class space, each group gets a printed card instead. Joining with the card on any computer or iPad opens the project as the group last saved it. To open a class space, sign in with Google on the Class space page.';
 
-const renderTeaching = (content: LandingContent, classSpace: boolean) => `<section class="section band" id="teaching" aria-labelledby="teaching-title">
+const renderTeaching = (content: LandingContent, classSpace: boolean) => `<section class="section" id="teaching" aria-labelledby="teaching-title">
 <div class="inner">
 <h2 id="teaching-title">Teaching with MotionCraft</h2>
 <div class="teach-grid">
 <div>
 <h3>Run a class</h3>
 <ol class="flow">
-<li>Share this page or an example link. Students need only a browser. After the first visit, an example link also opens without a connection in the same browser.</li>
+<li>Choose a ready lesson or an example, and share its link. Students need only a browser. After the first visit, an example link also opens without a connection in the same browser.</li>
 <li>Students open an example, or choose Guide or Starter rig in Getting Started.</li>
 <li>Before class ends, students choose Save Project. It saves a&nbsp;.motioncraft file.</li>
 <li>Next class, students choose Open Project and pick that file.</li>
@@ -283,7 +301,7 @@ const PRIVACY_STORAGE = {
 <li><strong>Classes are deleted automatically.</strong> A class is deleted 30 days after it is archived, or 13 months after it was made, whichever comes first. A teacher can also delete a class, or the whole account, at any time.</li>`,
 };
 
-const renderPrivacy = (classSpace: boolean) => `<section class="section" id="privacy" aria-labelledby="privacy-title">
+const renderPrivacy = (classSpace: boolean) => `<section class="section band" id="privacy" aria-labelledby="privacy-title">
 <div class="inner">
 <h2 id="privacy-title">Privacy</h2>
 <ul class="privacy">
@@ -300,6 +318,7 @@ const renderFooter = (version: string, classSpace: boolean) => `<footer class="s
 <p>MotionCraft v${text(version)}</p>
 <nav aria-label="Footer">
 <a href="${APP_HREF}">Open MotionCraft</a>
+<a href="#lessons">Lessons</a>
 <a href="#examples">Examples</a>
 <a href="#build">Cut and build</a>
 <a href="#teaching">Teaching</a>${classSpace ? `\n<a href="${TEACHER_HREF}">Class space</a>` : ''}
@@ -315,7 +334,7 @@ export const renderLandingPage = ({ version, css, tokens, content, classSpace = 
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script>${landingForwarderScript()}</script>
 <title>MotionCraft for classrooms</title>
-<meta name="description" content="Students draw a motion, fit a linkage or gears to make it, and print the parts to cut out and build. Examples, cut sheets, and class steps for teachers.">
+<meta name="description" content="Students draw a motion, fit a linkage or gears to make it, and print the parts to cut out and build. Ready lessons, examples, and cut sheets for teachers.">
 <meta name="color-scheme" content="light">
 <link rel="icon" type="image/png" href="landing/icon.png">
 <style>${tokens}${css}</style>
@@ -324,7 +343,7 @@ export const renderLandingPage = ({ version, css, tokens, content, classSpace = 
 <a class="skip-link" href="#main">Skip to content</a>
 ${renderHeader(classSpace)}
 <main id="main">
-${keepUnitsTogether([renderHero(content), renderClassrooms(content), renderSteps(content), renderExamples(content), renderBuild(content), renderTeaching(content, classSpace), renderPrivacy(classSpace)].join('\n'))}
+${keepUnitsTogether([renderHero(content), renderClassrooms(content), renderLessons(content), renderSteps(content), renderExamples(content), renderBuild(content), renderTeaching(content, classSpace), renderPrivacy(classSpace)].join('\n'))}
 </main>
 ${renderFooter(version, classSpace)}
 <script>${landingInteractionScript()}</script>

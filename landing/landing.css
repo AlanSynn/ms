@@ -106,6 +106,20 @@ ul, ol { padding: 0; }
 .quote { color: var(--ms-ink); font-size: 1.1875rem; font-weight: 650; line-height: 1.4; }
 .quote-by { margin-top: .5rem; color: var(--ms-muted); font-size: .9375rem; }
 
+/* Ready lessons: the lesson, what it needs, and its page, in rows like the kit files. */
+.lesson-list { margin-top: 2rem; border-top: 1px solid var(--ms-line-strong); list-style: none; }
+.lesson { display: grid; justify-items: start; align-items: center; gap: .75rem 2.5rem; padding: 1.125rem 0; border-bottom: 1px solid var(--ms-line-strong); }
+.lesson p { max-width: 36rem; color: var(--ms-text-soft); }
+.lesson-list + .hint { margin-top: 1rem; }
+@media (min-width: 40rem) {
+  .lesson { grid-template-columns: minmax(0, 1fr) auto; }
+  .lesson .button { grid-area: 1 / 2 / span 2; }
+}
+@media (min-width: 60rem) {
+  .lesson { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; }
+  .lesson .button { grid-area: auto; }
+}
+
 .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 1.5rem 2.5rem; margin-top: 2rem; list-style: none; }
 .step { display: flex; align-items: flex-start; gap: .875rem; }
 .step-tile { flex: none; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: var(--ms-radius-sm); color: var(--ms-bg); }

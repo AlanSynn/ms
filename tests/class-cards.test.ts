@@ -11,8 +11,8 @@ import { CARD_QR, groupCardsPdf } from '../class/cardsPdf';
 import { projectFileName } from '../class/projectFiles';
 import { nextGroupName } from '../class/GroupsSection';
 import { encodeQr, qrPath } from '../class/qr';
-import { JOURNAL_QUESTIONS } from '../class/TodaySection';
 import { crc32, safeFileName, zipStored } from '../class/zip';
+import { CLASSROOM_LESSONS } from '../utils/project';
 import { JOURNAL_KEY } from '../landing/content';
 import { CLASSROOM_ASSESSMENT_KEYS } from '../utils/questionSets';
 
@@ -40,10 +40,15 @@ for (const golden of QR_GOLDENS) {
 }
 assert.throws(() => encodeQr('w'.repeat(300)), /too long/i, 'a text beyond version 10 is refused instead of misprinted');
 
-// A card's QR code stays over 30 mm (85 pt) across for a long site address.
+// A card's QR code stays over 30 mm (85 pt) across for a long site address, also with the longest guide and set of questions.
+const longest = (names: readonly string[]) => names.reduce((long, name) => name.length > long.length ? name : long);
+const longestStart = {
+  lesson: longest(CLASSROOM_LESSONS.map(guide => guide.id)),
+  assessment: longest(CLASSROOM_ASSESSMENT_KEYS),
+};
 for (const site of ['https://alansynn.com/ms/', 'https://motionsmith.org/', 'https://a-longer-school-domain.example.org/ms/']) {
   // A start card's address is longer, so its modules are smaller; the symbol stays as large.
-  for (const start of [{}, { lesson: 'walking-leg', assessment: JOURNAL_QUESTIONS }]) {
+  for (const start of [{}, longestStart]) {
     const symbol = encodeQr(classJoinUrl(site, 'ABCDEFGH', start));
     const module = CARD_QR.box / (symbol.size + CARD_QR.quiet * 2);
     assert(module * symbol.size >= 85.04, `${site}: the printed symbol is at least 30 mm across (${(module * symbol.size).toFixed(1)} pt)`);
@@ -61,9 +66,8 @@ for (const site of ['https://alansynn.com/ms/', 'https://motionsmith.org/', 'htt
   assert.deepEqual(drawn, symbol.modules);
 }
 
-// ---- What today's link offers is what the app has, and a row of groups names itself.
-assert(CLASSROOM_ASSESSMENT_KEYS.includes(JOURNAL_QUESTIONS), "the journal questions are one of the app's question sets");
-assert.equal(JOURNAL_QUESTIONS, JOURNAL_KEY, 'and the set the landing page offers');
+// ---- The journal questions of the home page are one of the app's question sets, and a row of groups names itself.
+assert(CLASSROOM_ASSESSMENT_KEYS.includes(JOURNAL_KEY));
 assert.deepEqual([[], ['Table 1'], ['Table 9'], ['Table 2', 'Table 1'], ['Period 3 Table 4'], ['Blue team']].map(nextGroupName),
   ['Table 1', 'Table 2', 'Table 10', 'Table 3', 'Period 3 Table 5', ''], 'the next name counts up, skips a name in use, and guesses nothing else');
 
