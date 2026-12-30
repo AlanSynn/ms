@@ -1,4 +1,5 @@
-import type { EndGearsStand, AssemblyStepStackItem, FabricationRecipe, MechanismConfig, PhysicalKitSettings, Point, ProjectState } from '../types';
+import type { EndGearsStand, AssemblyStepStackItem, FabricationRecipe, MechanismConfig, PhysicalKitSettings, ProjectState } from '../types';
+import { fourBarBoardHoles, gearBoardHoles, translateBoardCoordinate } from './boardHoleConstraints';
 import { drivenLimbs, oneAfterAnother } from './characterOnMechanism';
 import { characterPinPlan } from './characterPinPlan';
 import { boardToScene, defaultPhysicalKit, sceneToBoardRaw, SCENE_PX_PER_MM } from './coordinates';
@@ -27,49 +28,8 @@ export const mechanismTypeLabel = (type: MechanismConfig['type']) =>
 export const readableStepCoordinateCallout = (step: FabricationRecipe['assemblySteps'][number]) =>
     referenceStepCoordinateCallout(step).replace(/\b([A-O](?:[1-9]|1[0-5]))\b/g, coord => fabricationBoardCoordinateCallout(coord));
 
-const BOARD_COORD_RE = /^([A-O])([1-9]|1[0-5])$/;
-
-const parseBoardCoordinate = (coord: string) => {
-    const match = BOARD_COORD_RE.exec(coord);
-    if (!match) return null;
-    return { col: match[1].charCodeAt(0) - 65, row: Number(match[2]) - 1 };
-};
-
-const formatBoardCoordinate = (col: number, row: number, boardCells = 15) =>
-    col >= 0 && col < boardCells && row >= 0 && row < boardCells
-        ? `${String.fromCharCode(65 + col)}${row + 1}`
-        : `off-board(${col},${row})`;
-
-const offsetBoardCoordinate = (coord: string, dc: number, dr: number, boardCells = 15) => {
-    const point = parseBoardCoordinate(coord);
-    return point ? formatBoardCoordinate(point.col + dc, point.row + dr, boardCells) : coord;
-};
-
-const translateBoardCoordinate = (coord: string, from: string, to: string, boardCells = 15) => {
-    const point = parseBoardCoordinate(coord);
-    const origin = parseBoardCoordinate(from);
-    const target = parseBoardCoordinate(to);
-    if (!point || !origin || !target) return coord;
-    return formatBoardCoordinate(
-        point.col + target.col - origin.col,
-        point.row + target.row - origin.row,
-        boardCells,
-    );
-};
-
 type AssemblyStep = FabricationRecipe['assemblySteps'][number];
 type StackItem = Omit<AssemblyStepStackItem, 'order'>;
-
-/** The board hole at this offset from the mechanism's own hole. A step names a hole as the drawing does. */
-const boardHoleAt = (mechanism: MechanismConfig, boardCoordinate: string, offset: Point, kit: PhysicalKitSettings) => {
-    const holeAt = (x: number, y: number) => sceneToBoardRaw({ x: (mechanism.anchorX ?? 0) + x, y: (mechanism.anchorY ?? 0) + y }, kit);
-    const [own, hole] = [holeAt(0, 0), holeAt(offset.x, offset.y)];
-    return offsetBoardCoordinate(boardCoordinate, hole.col - own.col, hole.row - own.row, kit.boardCells);
-};
-
-/** The holes of the gears, from the geometry that the screen shows. */
-const gearBoardHoles = (mechanism: MechanismConfig, boardCoordinate: string, kit: PhysicalKitSettings) =>
-    gearTrainCenters({ ...mechanism, anchorX: 0, anchorY: 0 }).map(center => boardHoleAt(mechanism, boardCoordinate, center, kit));
 
 /** A part in a sentence: "3-hole input link". Nobody says how long a kit's crank beam is. */
 const partWords = ({ kind, on, label, teeth, holesMm }: MechanismPart) =>
@@ -194,11 +154,7 @@ type StepsFromParts = ReturnType<typeof stepsFromParts>;
 const named = (label: string, action: string, check: string, does: ReturnType<StepsFromParts['pins']>) => ({ label, role: action, action, check, ...does });
 
 const fourBarBuildSteps = (from: StepsFromParts, mechanism: MechanismConfig, a: string, kit: PhysicalKitSettings) => {
-    const angle = (mechanism.groundAngle ?? 0) * Math.PI / 180;
-    const d = boardHoleAt(mechanism, a, {
-        x: Math.abs(mechanism.groundLength) * Math.cos(angle),
-        y: Math.abs(mechanism.groundLength) * Math.sin(angle)
-    }, kit);
+    const [, d] = fourBarBoardHoles(mechanism, a, kit);
     return [
         named('Set ground pivots', 'place-ground', 'Both ground pivots are fixed.', from.pins([a, d], ['A', 'D'], `Pin ground pivots at ${a} and ${d}.`)),
         named('Add input link', 'add-linkage', 'The input link swings freely.', from.put(a, 'A', true)),

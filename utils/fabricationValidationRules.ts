@@ -154,10 +154,7 @@ export const mechanismBoardPlacementIssues = (
 
     const offBoardHoles = offBoardFixedAssemblyCoordinatesForMechanism(mechanism, board.label, kit);
     if (offBoardHoles.length) {
-        const coordinates = [...new Set(
-            offBoardHoles.map((hole) => hole.coordinate),
-        )].join(', ');
-        return misplaced(`assembly holes off board near ${coordinates}.`, 'Move inward');
+        return misplaced(`assembly holes off board near ${offBoardHoles.join(', ')}.`, 'Move inward');
     }
 
     return [];
