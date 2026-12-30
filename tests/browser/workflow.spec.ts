@@ -11,6 +11,7 @@ import { ENABLED_MECHANISM_TYPES, isMechanismTypeEnabled } from '../../utils/mec
 import { mechanismParts } from '../../utils/mechanismParts';
 import type { ProjectState } from '../../types';
 import { createFabricationReadyFourBarProject } from '../fixtures/fabricationProject';
+import { pdfWords } from '../fixtures/pdfWords';
 import { APP_MENU_GROUPS, commandById, type AppCommandId } from '../../utils/appCommands';
 import {
   installChromebookAuditInstrumentation,
@@ -1725,8 +1726,9 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   expect(exportedPackage.assemblyGuidePdf).toMatch(/^data:application\/pdf;base64,/);
   const assemblyGuide = Buffer.from(exportedPackage.assemblyGuidePdf.split(',')[1], 'base64').toString('latin1');
   expect(assemblyGuide.slice(0, 5)).toBe('%PDF-');
-  expect(assemblyGuide).toContain('assembly guide');
-  expect(assemblyGuide).toContain('Right lower arm');
+  const { assemblySteps } = metadata.recipes[0] as { assemblySteps: Array<{ label: string; instruction: string }> };
+  for (const { label, instruction } of assemblySteps) expect(pdfWords(assemblyGuide)).toContain(`${label} ${instruction}`);
+  expect(assemblyGuide.match(/ re W n\n/g)?.length, 'each of them has a picture').toBeGreaterThan(assemblySteps.length);
 
   expect(exportedPackage.customPartsStl, 'ordinary package state does not retain the optional STL').toBe('');
   const [stlDownload] = await Promise.all([
