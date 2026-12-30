@@ -9,7 +9,7 @@ import type { BuildPlanObjectsV1, BuildPlanPartV1, BuildPlanSectionV1, BuildPlan
 
 export { cuttableObjectHasOutline } from './fabricationOutlineIssues';
 
-/** An unattached prop receives a cut/placement step, never invented hardware. */
+/** An object that stands by itself gets a place in the scene, never invented hardware. The steps of a mechanism attach what it holds. */
 export const buildObjectBuildSectionV1 = (project: ProjectState) => {
     const owners = cutObjects(project).filter(cuttableObjectHasOutline);
     const held = heldObjects(project);
@@ -29,20 +29,23 @@ export const buildObjectBuildSectionV1 = (project: ProjectState) => {
             artwork: buildTargetArtworkReference(object, 'scene-object'),
         };
     });
-    const steps: BuildPlanStepV1[] = parts.flatMap((part, index) => [
-        { phase: 'cut-object' as const, label: `Cut ${part.name}`, instruction: `Cut ${part.name} along the outer line.` },
-        { phase: 'place-object' as const, label: `Place ${part.name}`, instruction: `Place ${part.name} to match the scene.` },
-    ].map((step, stepIndex) => ({
+    const steps = parts.flatMap(part => [
+        {
+            part, phase: 'cut-object' as const, label: `Cut ${part.name}`,
+            instruction: `Cut ${part.name} along the outer line${part.holes.length ? ` and make its ${part.holes.length > 1 ? 'holes' : 'hole'}` : ''}.`
+        },
+        ...(held.has(part.id) ? [] : [{ part, phase: 'place-object' as const, label: `Place ${part.name}`, instruction: `Place ${part.name} to match the scene.` }]),
+    ]).map(({ part, ...step }, index): BuildPlanStepV1 => ({
         ...step,
         id: `${part.ref}:step:${step.phase}`,
-        order: index * 2 + stepIndex + 1,
-        index: index * 2 + stepIndex + 1,
+        order: index + 1,
+        index: index + 1,
         sectionId: 'objects',
-        scope: 'object' as const,
+        scope: 'object',
         action: step.phase,
-        motion: 'none' as const,
+        motion: 'none',
         coords: [], coordRoles: [], zMm: 0, stack: [], partRefs: [part.ref], pinIds: [],
-    })));
+    }));
     const partRefs = parts.map(part => part.ref);
     const stepIds = steps.map(step => step.id);
     const objects: BuildPlanObjectsV1 = { id: 'objects', parts, partRefs, stepIds };

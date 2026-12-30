@@ -105,6 +105,25 @@ for (const [object, isCut] of [[decoration, true], [piggy, true], [crossed, fals
     assert.deepEqual(createBuildPlanV1(applyProjectAction(createEmptyProject(), { type: 'upsert_scene_object', object })).objects.parts, [], 'decoration that no mechanism holds is not cut');
 }
 
+const objectSteps = (project: ProjectState) => createBuildPlanV1(project).steps.filter(({ scope }) => scope === 'object').map(({ instruction }) => instruction);
+assert.deepEqual(objectSteps(holding(drawn, PLACES[1])), ['Cut Fish along the outer line and make its holes.'], 'the mechanism attaches it, so nothing else says where it goes');
+assert.deepEqual(objectSteps(alone), ['Cut Fish along the outer line.', 'Place Fish to match the scene.']);
+
+// The steps say which hole of the object goes where, because the other way round it would be upside down.
+const attachStep = (project: ProjectState) => {
+    const { kitBuild, steps } = createBuildPlanV1(project);
+    return (kitBuild?.steps ?? steps).find(({ label }) => label === 'Attach Fish')!.instruction;
+};
+for (const [object, place, kit, instruction] of [
+    [drawn, PLACES[0], undefined, 'Put the middle hole of Fish on the fastener in hole 1 of the coupler and fasten its other hole to hole 2, with a spacer on each.'],
+    [drawn, PLACES[2], undefined, 'Fasten the middle hole of Fish to hole 3 of the coupler and its other hole to hole 2, with a spacer on each.'],
+    [drawn, PLACES[4], undefined, 'Fasten the middle hole of Fish to the output gear, 20 mm from its center, and its other hole to the next hole clockwise, with a spacer on each.'],
+    [drawn, PLACES[2], LEGO_TECHNIC, 'Pin the middle hole of Fish to hole 3 of the coupler beam and its other hole to hole 2.'],
+    [drawn, PLACES[4], LEGO_TECHNIC, 'Fix a crank beam on the output axle. Pin the middle hole of Fish to hole 2 of the crank beam, counted from the axle, and its other hole to hole 3.'],
+    [onOne, PLACES[2], undefined, 'Fasten Fish to hole 3 of the coupler, with a spacer.'],
+    [onOne, PLACES[2], LEGO_TECHNIC, 'Pin Fish to hole 3 of the coupler beam.']
+] as const) assert.equal(attachStep(holding(object, place, kit)), instruction);
+
 // Another line, or another board, asks for another fit, as it does for a part of the character.
 const fitted = (project: ProjectState): ProjectState => {
     const [mechanism] = project.mechanisms;
