@@ -169,7 +169,7 @@ const gearCrankSteps = (build: KitBuildV1, targets: readonly KitStepTarget[], ad
         ...gearSteps(build, adds, parts),
         {
             label: 'Add cranks',
-            instruction: `${onAxles ? `Fix a crank beam on each gear axle. Use its hole ${radius} from the axle.` : `Use the gear hole ${radius} from each gear center as a crank pin.`}${
+            instruction: `${onAxles ? `Fix a crank beam on each gear axle. The link goes ${radius} from the axle.` : `Use the gear hole ${radius} from each gear center as a crank pin.`}${
                 point ? ` ${point.words} To turn one gear alone, pull it forward, free of the others.` : ''}`,
             ...adds(onAxles ? ['crank-1', `crank-${build.gears.length}`] : []),
             joints: ['B', 'C'], ends: point?.ends,
@@ -295,7 +295,7 @@ export const kitBuildSteps = (
         {
             phase: 'turn',
             label: 'Test motion',
-            instruction: `Turn ${mechanism.drive} slowly.${hasPath && targets[0] ? ` ${targets[0].name} should follow the path line on the layout sheet.` : ''}`,
+            instruction: `Turn ${mechanism.drive} slowly.${hasPath && targets[0] ? ` ${targets[0].name} should move as shown.` : ''}`,
             partNames: [],
             groundHoles: []
         }
