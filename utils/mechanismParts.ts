@@ -33,12 +33,15 @@ export type MechanismPart = {
     /** The joints that hold it. The first one is at 0,0 of the outline, the second one `spanMm` along its x axis. */
     on: readonly [PartJoint, PartJoint?];
     spanMm?: number;
-    /** The teeth of a gear. */
+    /** The teeth of a gear, and how far from its axle they meet those of the next gear. */
     teeth?: number;
+    radiusMm?: number;
     /** A gear that is cut from card, because the kit has none for this place. */
     printed?: boolean;
     /** The ids of the parts that a pin goes through, from the board to the front. */
     holds?: readonly string[];
+    /** How many things are on a pin: the parts that it holds, the board, and what the mechanism moves. */
+    layers?: number;
     /** For a pin in the middle of a part: how far it is from the axle of its gear, or from joint B on the coupler. */
     awayMm?: number;
     /** The names of small parts that come with it and that no view draws. */
@@ -187,7 +190,7 @@ const rowsOf = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings, si
             const own = printed ? undefined : kitGearTeethForRadius(buildKit!, radiusMm / pitchMm);
             const teeth = own ?? fabricationGearSpecForPitchRadius(radiusMm, gearPitchMm).teeth;
             return {
-                id: `gear-${index + 1}`, kind: 'gear', on: [`G${index + 1}`], level: 0, teeth, printed: Boolean(buildKit) && printed,
+                id: `gear-${index + 1}`, kind: 'gear', on: [`G${index + 1}`], level: 0, teeth, radiusMm, printed: Boolean(buildKit) && printed,
                 ...gearShape(teeth, radiusMm, own ? kitGearHoles(buildKit!, teeth, pitchMm) : fabricationGearAttachmentOffsetsMm(radiusMm, gearPitchMm)),
                 label: index === 0 ? 'Drive gear' : index === radiiMm.length - 1 ? 'Output gear' : radiiMm.length > 3 ? `Idler gear ${index}` : 'Idler gear',
                 name: !buildKit ? `Gear with ${teeth} teeth` : printed ? `Printed ${teeth}-tooth gear` : kitGearName(buildKit, teeth),
@@ -267,7 +270,7 @@ const olderRows = (
     const { widthMm } = sizes;
     const gear = (id: string, label: string, on: PartJoint, sceneRadius: number): Row => {
         const { teeth, pitchRadiusMm, attachmentHoleCentersMm } = fabricationGearSpecForPitchRadius(mm(sceneRadius));
-        return { id, kind: 'gear', label, name: `Gear with ${teeth} teeth`, on: [on], level: 0, teeth, ...gearShape(teeth, pitchRadiusMm, attachmentHoleCentersMm) };
+        return { id, kind: 'gear', label, name: `Gear with ${teeth} teeth`, on: [on], level: 0, teeth, radiusMm: pitchRadiusMm, ...gearShape(teeth, pitchRadiusMm, attachmentHoleCentersMm) };
     };
     /** A part that does not move is fastened to the board in all of its holes. */
     const mounts = (holes: number) => [PAPER_FASTENER, CARD_SPACER].flatMap(name => Array.from({ length: holes }, () => name));
@@ -281,7 +284,7 @@ const olderRows = (
                     id: 'ring', kind: 'gear', label: 'Ring gear', name: `Ring gear with ${ring.internalTeeth} teeth`, on: ['A'], level: 0,
                     shape: 'ring', outlineMm: arc({ x: 0, y: 0 }, ring.outerRadiusMm, 0, Math.PI * 2, 72).slice(1),
                     openingMm: fabricationRingInnerGearOutlinePoints(ring.pitchRadiusMm), holesMm: ring.mountHoleCentersMm,
-                    teeth: ring.internalTeeth, extras: mounts(ring.mountHoleCentersMm.length)
+                    teeth: ring.internalTeeth, radiusMm: ring.pitchRadiusMm, extras: mounts(ring.mountHoleCentersMm.length)
                 },
                 gear('sun', 'Sun gear', 'A', mechanism.crankLength),
                 gear('planet', 'Planet gear', 'D', mechanism.rockerLength),
@@ -384,7 +387,7 @@ const make = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings): Mec
                 };
             }),
             {
-                id: pin, kind: 'pin', label: isAxle ? 'Axle' : 'Pin', on: [joint], holds: through.map(({ id }) => id), awayMm: awayMm?.[joint],
+                id: pin, kind: 'pin', label: isAxle ? 'Axle' : 'Pin', on: [joint], holds: through.map(({ id }) => id), layers: levels.length, awayMm: awayMm?.[joint],
                 name: isAxle ? axle : buildKit ? kitPinName(buildKit, levels.length) : PAPER_FASTENER,
                 // One on each side of the gear.
                 extras: isAxle && keeper ? [keeper, keeper] : undefined,
