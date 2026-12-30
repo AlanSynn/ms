@@ -103,7 +103,7 @@ const sceneCommands = (scene: GuideScene, box: Box, { gridPitchMm: pitchMm, hole
     const active = scene.shapes.filter(({ isActive }) => isActive);
     const focus = boundsOf([
         ...(active.length && !scene.isWhole ? active : scene.shapes).flatMap(({ outline }) => outline),
-        ...scene.rings.map(({ at }) => at), ...scene.marks, ...scene.measures.flatMap(({ from, to }) => [from, to]), ...scene.paths.flatMap(({ points }) => points)
+        ...scene.rings.map(({ at }) => at), ...scene.marks, ...scene.measures.flatMap(({ from, to }) => [from, to]), ...scene.paths.flat()
     ]);
     const scale = Math.min(...([['width', view.width], ['height', view.height]] as const).map(([side, room]) => room / Math.max(focus[side] + pitchMm * 1.6, pitchMm * 6)));
     // No room is given to what lies outside the board.
@@ -182,7 +182,7 @@ const sceneCommands = (scene: GuideScene, box: Box, { gridPitchMm: pitchMm, hole
             !scene.isWhole && shape.kind === 'piece' && !shape.isActive && all.slice(0, index).some(({ kind, isActive }) => kind === 'part' && isActive))),
         // What a later part hides of a new one.
         ...active.filter(({ kind }) => kind === 'part').map(({ outline }) => `0 G 0.6 w [2 1.6] 0 d ${line(outline.map(at), true)} S [] 0 d`),
-        ...scene.paths.map(({ points, closed }) => `1 G 3 w 1 j ${line(points.map(at), closed)} S 0 G 1.3 w [4 2.5] 0 d ${line(points.map(at), closed)} S [] 0 d 0 j`),
+        ...scene.paths.map(path => line(path.map(at))).map(path => `1 G 3 w 1 j ${path} S 0 G 1.3 w [4 2.5] 0 d ${path} S [] 0 d 0 j`),
         ...scene.marks.map(at).flatMap(({ x, y }) => [`0 G 1.2 w ${circlePath(x, y, 5)} S ${line([{ x: x - 7, y }, { x: x + 7, y }])} ${line([{ x, y: y - 7 }, { x, y: y + 7 }])} S`]),
         ...scene.turns.flatMap((turn, index, all) => turnCommands(at(turn.at), turn.isLeft, turn.radiusMm * scale, all[index ? index - 1 : 1] && at(all[index ? index - 1 : 1].at))),
         ...rings.map(ring => `1 G 3 w ${circlePath(ring.at.x, ring.at.y, RING)} S 0 G 1.2 w ${circlePath(ring.at.x, ring.at.y, RING)} S`),

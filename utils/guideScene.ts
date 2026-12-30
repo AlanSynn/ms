@@ -47,8 +47,8 @@ export type GuideScene = {
     marks: Point[];
     /** How far a hole of a gear is from its axle. */
     measures: Array<{ from: Point; to: Point; text: string }>;
-    /** Where the mechanism takes what hangs on it. */
-    paths: Array<{ points: Point[]; closed: boolean }>;
+    /** The lines along which the mechanism takes what hangs on it. */
+    paths: Point[][];
     /** Which way something turns around its axle, and how large it is there. */
     turns: Array<{ at: Point; isLeft: boolean; radiusMm: number }>;
     stacks: GuideStack[];
@@ -58,6 +58,8 @@ export type GuideScene = {
 
 /** Enough points for a smooth line. */
 const PATH_POINTS = 60;
+/** Two lines that are closer than this are one on paper. */
+const ONE_LINE_MM = 0.3;
 
 const toMm = ({ x, y }: Point): Point => ({ x: x / SCENE_PX_PER_MM, y: y / SCENE_PX_PER_MM });
 const nearest = <T>(items: readonly T[], at: (item: T) => Point, to: Point) => {
@@ -72,6 +74,25 @@ const arc = (center: Point, radius: number, from: number, to: number, steps: num
     const angle = from + (to - from) * step / steps;
     return { x: center.x + Math.cos(angle) * radius, y: center.y + Math.sin(angle) * radius };
 });
+
+const awayFromLine = (point: Point, from: Point, to: Point) => {
+    const [x, y] = [to.x - from.x, to.y - from.y];
+    const along = Math.max(0, Math.min(1, ((point.x - from.x) * x + (point.y - from.y) * y) / (x * x + y * y || 1)));
+    return Math.hypot(point.x - from.x - x * along, point.y - from.y - y * along);
+};
+/** A line without the parts where it runs along itself: a link that swings goes back the way it came, and dashes would fill each other's gaps. */
+const drawnOnce = (points: readonly Point[]) => {
+    const pieces: Point[][] = [[points[0]]];
+    points.slice(1).forEach(to => {
+        const piece = pieces.at(-1)!;
+        const from = piece.at(-1)!;
+        if (Math.hypot(to.x - from.x, to.y - from.y) < ONE_LINE_MM * 4) return;
+        const middle = middleOf([from, to]);
+        if (pieces.some(line => line.some((point, index) => index > 0 && awayFromLine(middle, line[index - 1], point) < ONE_LINE_MM))) pieces.push([to]);
+        else piece.push(to);
+    });
+    return pieces.filter(({ length }) => length > 1);
+};
 
 export const shapeOfPart = (part: MechanismPart, id = part.id): GuideShape => ({
     id, kind: part.kind === 'pin' || part.kind === 'spacer' ? part.kind : 'part',
@@ -223,7 +244,7 @@ export const growingBuild = (plan: BuildPlanV1) => {
         if (!mechanism) return [];
         const { traces, percentValid } = generateMechanismPointTraces(mechanism, PATH_POINTS);
         return traces.filter(({ id }) => recipe.outputBindings.some(({ outputTraceId }) => outputTraceId === id))
-            .map(({ points }) => ({ points: points.map(toMm), closed: percentValid === 1 }));
+            .flatMap(({ points }) => drawnOnce((percentValid === 1 ? [...points, points[0]] : points).map(toMm)));
     };
     const ringsAt = (names: readonly string[]) => [...new Set(names)].flatMap(name => ground.holes.filter(hole => hole.name === name));
     const scene = (shown: Partial<GuideScene>): GuideScene => ({ shapes: [], rings: [], marks: [], measures: [], paths: [], turns: [], stacks: [], ...shown });

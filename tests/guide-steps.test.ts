@@ -232,6 +232,17 @@ for (const [name, project] of projects) {
     if (!plan.kitBuild) assert(!/\b(?:rg|RG|k|K|sc|SC|scn|SCN|cs|CS)\b/.test(pdf.replace(/\((?:\\.|[^\\)])*\)/g, '')), `${name}: no color`);
 }
 
+// The hand of the waving arm goes back the way it came. The last picture has that line once, or its dashes would fill their gaps.
+{
+    const plan = createBuildPlanV1(wave);
+    const { paths = [] } = guideSections(plan).at(-1)!.steps.at(-1)!.scene ?? {};
+    const { xMm, yMm } = plan.mechanisms[0].geometry.points.find(({ label }) => label === 'D')!;
+    const angles = paths.flat().map(({ x, y }) => Math.atan2(y - yMm, x - xMm));
+    const arc = (Math.max(...angles) - Math.min(...angles)) * Math.hypot(paths[0][0].x - xMm, paths[0][0].y - yMm);
+    const drawn = paths.flatMap(line => line.slice(1).map((to, index) => awayFrom(line[index])(to))).reduce((sum, length) => sum + length, 0);
+    assert(arc > 50 && drawn > arc * 0.95 && drawn < arc * 1.05, `the line of the hand is ${drawn} mm long, its arc ${arc} mm`);
+}
+
 // The mechanism can move an object. One that somebody cuts has its outline in the picture, and one that is brought along its name.
 for (const object of [{ ...createDrawableObject('trophy'), name: 'Class trophy' }, { ...createDefaultSceneObject('piggy-bank', 'trophy'), name: 'Class trophy' }]) {
     const pathId = 'trophy-path';
