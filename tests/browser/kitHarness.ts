@@ -61,6 +61,12 @@ export const recoverBrowserBackup = async (page: Page, project: ProjectState) =>
 
 export const withKit = (project: ProjectState, kit: KitDefinition) => applyProjectAction(project, { type: 'set_build_kit', kit });
 
+/** A guide that somebody made their own: it stays as it is when the kit changes, so a kit can be wrong for it. */
+export const ownProject = (id: Parameters<typeof createLessonProject>[0]): ProjectState => {
+  const project = createLessonProject(id);
+  return { ...project, metadata: { ...project.metadata, classroomLessonId: undefined } };
+};
+
 /** The waving arm driven by a gear crank, whose links share one kind of pin. */
 export const gearCrankArm = (): ProjectState => {
   const project = createLessonProject('waving-arm');

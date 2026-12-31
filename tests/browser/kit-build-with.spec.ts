@@ -12,6 +12,7 @@ import {
   goOptions,
   openLesson,
   openProjectFile,
+  ownProject,
   pageErrors,
   recoverBrowserBackup,
   reopenOptions,
@@ -209,11 +210,11 @@ test.describe('Build with', () => {
     expect(errors).toEqual([]);
   });
 
-  test('strips that would run into each other say what to fix in every tab, until Fit motion finds others', async ({ page }) => {
+  test('strips that would run into each other say what to fix in every tab, until Fit motion finds others', async ({ page }, testInfo) => {
     const errors = pageErrors(page);
     const fix = 'Fix: input and output strips must not touch';
     const goStage = (stage: string) => page.getByTestId(`workflow-stage-${stage}`).click();
-    await openLesson(page, 'walking-leg');
+    await openProjectFile(page, testInfo, 'own-leg', ownProject('walking-leg'));
     await goStage('design');
     const design = page.getByTestId('stage-right-inspector');
     const motion = page.getByTestId('design-feasibility-status');

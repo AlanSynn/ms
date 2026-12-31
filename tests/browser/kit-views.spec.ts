@@ -5,7 +5,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { LEGO_TECHNIC } from '../../utils/kitCatalog';
 import { createLessonProject, createSampleProject } from '../../utils/project';
 import { ACTION_COLORS } from '../../utils/sceneColors';
-import { KIT_PILOT, buildWith, gearCrankArm, goOptions, openLesson, openProjectFile, pageErrors, teacherKit, withKit } from './kitHarness';
+import { KIT_PILOT, buildWith, gearCrankArm, goOptions, openLesson, openProjectFile, ownProject, pageErrors, teacherKit, withKit } from './kitHarness';
 
 const consoleErrors = (page: Page) => {
   const errors: string[] = [];
@@ -25,7 +25,7 @@ test.describe('kit views', () => {
 
   test("a blocked kit build shows its fixes once, never MotionCraft's board build", async ({ page }, testInfo) => {
     const errors = pageErrors(page);
-    await openProjectFile(page, testInfo, 'short-sticks', withKit(createLessonProject('waving-arm'), shortSticks));
+    await openProjectFile(page, testInfo, 'short-sticks', withKit(ownProject('waving-arm'), shortSticks));
     await goStage(page, 'blueprint');
     // The fixes show once, in the left pane; the canvas and the Build spot draw no board build.
     await expect(page.getByTestId('blueprint-control-panel')).toContainText('Fix: ground needs a 9-hole strip');

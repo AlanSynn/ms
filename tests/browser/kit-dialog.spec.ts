@@ -75,11 +75,11 @@ test.describe('teacher kits', () => {
     await dialog.getByLabel('Print card parts').uncheck();
     await expect(builds.locator('[data-guide="spin-gears"]')).toContainText('No gears in Room 12 sticks');
     await dialog.getByLabel('Print card parts').check();
-    await dialog.getByLabel('Longest strip (mm)').fill('80');
+    await dialog.getByLabel('Longest strip (mm)').fill('70');
     await expect(builds.locator('[data-guide="waving-arm"]')).toContainText('Fix: ground needs a 9-hole strip');
     await dialog.getByLabel('Longest strip (mm)').fill('114');
 
-    // Strip width is optional: the field shows what counts while it is empty. Wide strips can run into each other.
+    // Strip width is optional: the field shows what counts while it is empty. With wide strips a guide takes links that do not run into each other.
     const width = dialog.getByLabel('Strip width (mm)');
     await expect(width).toHaveValue('');
     await expect(width).toHaveAttribute('placeholder', '10.8');
@@ -87,7 +87,7 @@ test.describe('teacher kits', () => {
     await expect(fix).toHaveText('Fix: check the strip width');
     await expect(width).toHaveAttribute('aria-invalid', 'true');
     await width.fill('24');
-    await expect(builds.locator('[data-guide="walking-leg"]')).toContainText('Fix: input and output strips must not touch');
+    await expect(builds.locator('[data-guide="walking-leg"]')).toContainText('Your kit');
     await width.fill('10');
     await expect(builds.locator('[data-guide="walking-leg"]')).toContainText('Your kit');
 
