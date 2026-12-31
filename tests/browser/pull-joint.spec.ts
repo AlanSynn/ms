@@ -49,6 +49,22 @@ test('a pulled hand takes its arm along in one piece, and swings back when it is
   expect((await saveFile(page, info, 'after')).project, 'the project is as it was').toEqual(saved.project);
 });
 
+test('the trunk of the elephant goes along when somebody pulls its head', async ({ page }) => {
+  await page.goto(`${APP_PATH}?lesson=elephant-trunk`);
+  await dismissStartupAnnouncement(page);
+  await expect(page.getByTestId('character-three-puppet')).toHaveAttribute('data-three-initial-scene-ready', 'true');
+  await expect.poll(async () => (await jointsOf(page)).head_top).toBeDefined();
+  const rest = await jointsOf(page);
+  await page.mouse.move(rest.head_top.x, rest.head_top.y);
+  await page.mouse.down();
+  await page.mouse.move(rest.head_top.x + 30, rest.head_top.y + 25, { steps: 6 });
+  await expect.poll(async () => between((await jointsOf(page)).head_top, rest.head_top), { message: 'the head turns' }).toBeGreaterThan(8);
+  const now = await jointsOf(page);
+  expect(between(now.trunk_base, rest.trunk_base), 'the trunk came along').toBeGreaterThan(8);
+  for (const id of ['head_top', 'trunk_base']) expect(Math.abs(between(now.neck, now[id]) - between(rest.neck, rest[id])), `the head holds the ${id}`).toBeLessThan(1);
+  await page.mouse.up();
+});
+
 test('a joint that the body holds moves the view, and a press on a joint still selects', async ({ page }) => {
   await page.goto(`${APP_PATH}?lesson=waving-arm`);
   await dismissStartupAnnouncement(page);
@@ -59,7 +75,10 @@ test('a joint that the body holds moves the view, and a press on a joint still s
   await page.mouse.move(rest.right_shoulder.x + 40, rest.right_shoulder.y + 30, { steps: 4 });
   await page.mouse.up();
   const moved = await jointsOf(page);
-  for (const { id, x } of Object.values(rest)) expect(moved[id].x - x, `${id} moved with the view`).toBeGreaterThan(20);
+  for (const { id, x, y } of Object.values(rest)) {
+    expect(moved[id].x - x, `${id} moved with the view`).toBeGreaterThan(20);
+    expect(moved[id].y - y, `${id} went down with the pointer`).toBeGreaterThan(15);
+  }
   await page.mouse.click(moved.right_hand.x, moved.right_hand.y);
   await expect(page.locator('[data-testid^="character-part-item-right_"][aria-pressed="true"]')).toHaveCount(1);
 });

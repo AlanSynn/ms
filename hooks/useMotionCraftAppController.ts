@@ -212,7 +212,7 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
       openWhatsNew: () => support.open('whatsNew'),
     });
   currentOnlySaveRef.current = commandHandlers['project.saveCurrentOnly'];
-  openKeptRef.current = kept => void importProject(new File([serializeProject(kept)], `${kept.metadata.name}.motioncraft`, { type: 'application/json' }));
+  openKeptRef.current = kept => void importProject(new File([serializeProject(kept)], `${kept.metadata.name}.motioncraft`, { type: 'application/json' }), { label: `Open ${kept.metadata.name}` });
   // A project opened or was saved from the Group card dialog, or the student picks a start: the linked
   // guide does not open by itself as well. Closed without a choice, the link works as it does without a group.
   const finishLink: ClassAppView['finishLink'] = (outcome) => {

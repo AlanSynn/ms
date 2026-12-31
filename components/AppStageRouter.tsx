@@ -267,6 +267,7 @@ export const AppStageRouter = ({
         setAngle={setAngle}
         playbackClock={playbackClock}
         goStage={goStage}
+        undo={commandHandlers["edit.undo"]}
       />
     )}
     {mountedStage === "foundry" && (

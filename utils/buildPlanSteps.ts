@@ -1,6 +1,7 @@
 import type { FabricationRecipe, PhysicalKitSettings } from '../types';
 import { listWords } from './kitBuildSteps';
 import type { StandStepV1 } from './buildPlanCharacter';
+import type { PlacedObjectV1 } from './buildPlanObjects';
 import type { BuildPlanLaneV1, BuildPlanPartV1, BuildPlanStackItemV1, BuildPlanStepV1 } from './buildPlanTypes';
 
 export const buildPlanLaneForExportMode = (mode: PhysicalKitSettings['exportMode']): BuildPlanLaneV1 =>
@@ -14,7 +15,9 @@ export const buildMechanismBuildStepsV1 = (
     /** What somebody turns to move the mechanism. */
     drive: string,
     /** Only for the last mechanism: what stands in front of them all. */
-    stand?: StandStepV1
+    stand?: StandStepV1,
+    /** Only for the last mechanism: the objects that nothing holds. */
+    placed: readonly PlacedObjectV1[] = []
 ): BuildPlanStepV1[] => {
     const sectionId = mechanismRef;
     /** The line of the list that each part is on. */
@@ -98,7 +101,17 @@ export const buildMechanismBuildStepsV1 = (
         pinIds: stand.pinIds
     }];
     const moved = recipe.outputBindings.flatMap(({ targetName }) => targetName ?? []);
-    const testIndex = connectIndex + connect.length;
+    const place = placed.map(({ part, phase, label, instruction }, position): BuildPlanStepV1 => {
+        const index = connectIndex + connect.length + position;
+        const id = stepId(index, 'place');
+        return {
+            id, order: index, index, sectionId, scope: 'mechanism', mechanismId: recipe.mechanismId, mechanismRef,
+            label, phase, motion: 'none', action: phase, coords: [], coordRoles: [], zMm: 0, instruction,
+            stack: [{ ref: `${id}:stack:1`, order: 1, label: part.name, role: 'object', partRef: part.ref }],
+            partRefs: [part.ref], pinIds: []
+        };
+    });
+    const testIndex = connectIndex + connect.length + place.length;
     const test: BuildPlanStepV1 = {
         id: stepId(testIndex, 'test'),
         order: testIndex,
@@ -120,6 +133,6 @@ export const buildMechanismBuildStepsV1 = (
         partRefs: [],
         pinIds: []
     };
-    return [first, ...recipeSteps, ...connect, test];
+    return [first, ...recipeSteps, ...connect, ...place, test];
 };
 

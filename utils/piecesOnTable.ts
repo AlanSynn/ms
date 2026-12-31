@@ -1,4 +1,4 @@
-import type { Point, ProjectState } from '../types';
+import type { Point, ProjectState, StandardSkeleton } from '../types';
 import type { CharacterAssemblyPlan } from './assemblyPlayback';
 import { SCENE_PX_PER_MM } from './coordinates';
 
@@ -19,10 +19,10 @@ const joinedWith = (id: string, joints: readonly { partIds: readonly string[] }[
     return group;
 };
 
-/** The project as its pieces lie on the table: all of them apart, or joined except where a mechanism holds two of them together. */
-export const piecesOnTable = (project: ProjectState, { freePivots }: CharacterAssemblyPlan, isJoined: boolean): ProjectState => {
+/** The project as its pieces lie on the table, and its joints as they are drawn there: all of them apart, or joined except where a mechanism holds two of them together. */
+export const piecesOnTable = (project: ProjectState, { freePivots }: CharacterAssemblyPlan, isJoined: boolean): { project: ProjectState; skeleton: StandardSkeleton | null } => {
     const ids = project.partOrder.filter(id => project.parts[id]);
-    if (!ids.length) return project;
+    if (!ids.length) return { project, skeleton: project.skeleton };
     const at = (id: string): Point => project.parts[id].transform;
     const moves = new Map<string, Point>();
     if (isJoined) {
@@ -39,11 +39,32 @@ export const piecesOnTable = (project: ProjectState, { freePivots }: CharacterAs
         const middle = middleOf(ids.map(at));
         ids.forEach(id => moves.set(id, { x: (at(id).x - middle.x) * (SPREAD - 1), y: (at(id).y - middle.y) * (SPREAD - 1) }));
     }
-    return {
-        ...project, sceneObjectOrder: [],
+    // A joint goes along with the pieces that it joins on the table.
+    const { skeleton } = project;
+    const joints = skeleton && { ...skeleton.joints, ...Object.fromEntries(freePivots.flatMap(({ jointId, mechanismId, partIds }) => {
+        const [joint, move] = [skeleton.joints[jointId], moves.get(partIds[0])];
+        return joint && move && isJoined && !mechanismId ? [[jointId, { ...joint, position: { ...joint.position, x: joint.position.x + move.x, y: joint.position.y + move.y } }]] : [];
+    })) };
+    return { skeleton: skeleton && { ...skeleton, joints: joints! }, project: {
+        // Nothing is selected on the table.
+        ...project, sceneObjectOrder: [], selectedPartId: undefined, selectedSceneObjectId: undefined,
         parts: { ...project.parts, ...Object.fromEntries([...moves].map(([id, move]) => {
             const { transform } = project.parts[id];
             return [id, { ...project.parts[id], transform: { ...transform, x: transform.x + move.x, y: transform.y + move.y } }];
         })) }
-    };
+    } };
+};
+
+/** The share of the step after which the pieces lie together and the fasteners go in. */
+const TOGETHER_AT = 0.75;
+
+/** The pieces on their way from apart to joined, and the joints that have a fastener by then, each where its piece lies. */
+export const joiningOnTable = (apart: ProjectState, joined: ProjectState, { freePivots }: CharacterAssemblyPlan, progress: number) => {
+    const share = Math.min(1, progress / TOGETHER_AT);
+    const eased = share * share * (3 - 2 * share);
+    const parts = Object.fromEntries(joined.partOrder.filter(id => joined.parts[id]).map(id => {
+        const [from, to] = [apart.parts[id].transform, joined.parts[id].transform];
+        return [id, { ...joined.parts[id], transform: { ...to, x: from.x + (to.x - from.x) * eased, y: from.y + (to.y - from.y) * eased } }];
+    }));
+    return { parts, skeleton: null, pinnedJointIds: share < 1 ? [] : freePivots.filter(({ mechanismId }) => !mechanismId).map(({ jointId }) => jointId) };
 };

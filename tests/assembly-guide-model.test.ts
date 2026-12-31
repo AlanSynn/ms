@@ -9,7 +9,8 @@ import { createFabricationPackage } from '../utils/fabrication';
 import { assemblyLaneForExportMode } from '../utils/assemblyPlayback';
 import { createBuildPlanV1 } from '../utils/buildPlan';
 import { createGuideProject } from '../utils/guideFigures';
-import { CLASSROOM_LESSONS, createEmptyProject } from '../utils/project';
+import { applyProjectAction, CLASSROOM_LESSONS, createDefaultMechanism, createEmptyProject } from '../utils/project';
+import { fitMechanismToTargetPath } from '../utils/mechanismRecommendations';
 import { createDrawableObject } from '../utils/artworkTargets';
 import { buildCharacterAssemblySceneFrame, buildMechanismAssemblySceneFrame } from '../utils/assemblySceneFrame';
 import { SCENE_PX_PER_MM } from '../utils/coordinates';
@@ -123,10 +124,34 @@ for (const lesson of CLASSROOM_LESSONS) {
     assert(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top, `${lesson.id}: no part lies on another before the build`)));
 
   if (!plan.freePivots.length) continue;
-  const joined = piecesOnTable(guide, plan, true);
+  const { project: joined } = piecesOnTable(guide, plan, true);
   const moved = guide.partOrder.filter(id => joined.parts[id].transform.x !== guide.parts[id].transform.x || joined.parts[id].transform.y !== guide.parts[id].transform.y);
   const apart = plan.freePivots.filter(({ mechanismId, partIds }) => mechanismId && partIds.length > 1);
   assert.equal(moved.length > 0, apart.length > 0, `${lesson.id}: only what the mechanism joins lies apart`);
+}
+
+// Two mechanisms: the first one stands there while the second is built, and the body, and an object that nothing holds, come after both.
+{
+  const waving = createGuideProject('waving-arm');
+  const [wave] = Object.values(waving.paths), [first] = waving.mechanisms;
+  const star = createDrawableObject('star');
+  let both = applyProjectAction(waving, { type: 'upsert_scene_object', object: star });
+  both = applyProjectAction(both, { type: 'upsert_path', path: { ...wave, id: 'left', partId: 'left_hand_part', targetAnchorJointId: 'left_hand', chainRootJointId: 'left_shoulder', points: wave.points.map(({ x, y }) => ({ x: -x, y })), timedPoints: undefined } });
+  const second = { ...createDefaultMechanism('4bar', 'second'), targetPathId: 'left', targetPartId: 'left_hand_part', targetAnchorJointId: 'left_hand' };
+  both = applyProjectAction(both, { type: 'upsert_mechanism', mechanism: fitMechanismToTargetPath(both, second, 'left') });
+  const kit = both.settings.physicalKit;
+  const [one, two] = [first.id, 'second'].map(selectedRecipeId => {
+    const { playbackSteps: steps, selectedRecipe, selectedBuildMechanism, recipes, characterPlaybackSteps } = prepareAssemblyGuideModel({ project: both, selectedRecipeId, assemblyMode: 'mechanism', lane: 'kit' });
+    assert(!characterPlaybackSteps.some(({ phase }) => phase === 'place-object'), 'nothing is placed before there is a scene to match');
+    const before = recipes.slice(0, recipes.indexOf(selectedRecipe!));
+    return steps.map(step => buildMechanismAssemblySceneFrame({ recipe: selectedRecipe!, mechanism: selectedBuildMechanism!.mechanism!, step, steps, before, lane: 'kit', kit }));
+  });
+  assert.deepEqual(one.at(-1)!.hungPieceIds, ['right_hand_part', 'right_arm_lower'], 'the body does not stand on the board when the first mechanism is tested');
+  assert.deepEqual(two.slice(-3).map(({ phase }) => phase), ['connect-character', 'place-object', 'test-motion']);
+  const attach = two.find(({ label }) => label.startsWith('Attach'))!;
+  assert(['right_hand_part', 'left_hand_part'].every(id => attach.hungPieceIds!.includes(id)), 'both hands hang on their mechanisms');
+  assert.deepEqual(two.map(({ laterPieceIds }) => laterPieceIds!.length), two.map((_, index) => index < two.length - 2 ? 1 : 0), 'the object is there from its own step on');
+  assert.deepEqual(two.slice(-3).map(({ hungPieceIds }) => hungPieceIds), [[], [], []], 'then the character stands');
 }
 
 console.log('assembly guide prepared model contract ok');

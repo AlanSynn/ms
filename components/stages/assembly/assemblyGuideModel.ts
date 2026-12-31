@@ -57,7 +57,7 @@ const characterAssemblyPlanFromBuildPlan = (
     phase: step.phase as CharacterAssemblyStep["phase"],
     action: step.action,
     pinIds: step.pinIds,
-    partIds: buildPlan.parts.filter(part => step.partRefs.includes(part.ref)).flatMap(part => part.sourceSceneObjectId ?? part.sourcePartId ?? []),
+    partIds: pieceIdsOf(buildPlan, step),
     instruction: step.instruction,
     check: step.check,
   })),
@@ -65,7 +65,12 @@ const characterAssemblyPlanFromBuildPlan = (
   boardCells: buildPlan.character.boardCells,
 });
 
+/** The pieces and objects of a step. */
+const pieceIdsOf = ({ parts }: BuildPlanV1, { partRefs }: BuildPlanStepV1) => parts.filter(({ ref }) => partRefs.includes(ref))
+  .flatMap(({ sourceSceneObjectId, sourcePartId }) => sourceSceneObjectId ?? sourcePartId ?? []);
+
 const mechanismPlaybackStepsFromBuildPlan = (
+  buildPlan: BuildPlanV1,
   steps: BuildPlanStepV1[],
 ): AssemblyPlaybackStep[] => steps.map((step) => ({
   index: step.index,
@@ -79,6 +84,7 @@ const mechanismPlaybackStepsFromBuildPlan = (
   zMm: step.zMm,
   instruction: step.instruction,
   check: step.check,
+  pieceIds: pieceIdsOf(buildPlan, step),
   stack: step.stack.map(({ ref: _ref, partRef: _partRef, ...item }) => item),
 }));
 
@@ -149,7 +155,7 @@ export const prepareAssemblyGuideModel = ({
   const mechanismBuildSteps = selectedBuildMechanism
     ? buildPlanSectionSteps(buildPlan, selectedBuildMechanism.sectionId)
     : [];
-  const playbackSteps = mechanismPlaybackStepsFromBuildPlan(mechanismBuildSteps);
+  const playbackSteps = mechanismPlaybackStepsFromBuildPlan(buildPlan, mechanismBuildSteps);
   const characterPlaybackSteps = characterAssemblyPlan.steps;
   const activeBuildSteps =
     activeAssemblyMode === "character" ? characterBuildSteps : mechanismBuildSteps;

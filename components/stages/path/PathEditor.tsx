@@ -54,6 +54,7 @@ export const PathEditor = ({
   setAngle,
   playbackClock,
   goStage,
+  undo,
 }: {
   project: ProjectState;
   sortedParts: BodyPartLayer[];
@@ -76,6 +77,7 @@ export const PathEditor = ({
   setAngle: React.Dispatch<React.SetStateAction<number>>;
   playbackClock: PlaybackClock;
   goStage: (stage: AppStage) => void;
+  undo: () => void;
 }) => {
   const pathGestureDraft = useMemo(() => createPathGestureDraft(), []);
   const freeDraftRef = useRef<DrawSamplePoint[] | null>(null);
@@ -86,7 +88,6 @@ export const PathEditor = ({
   const [dragPoint, setDragPoint] = useState<number | null>(null);
   const [selectedPoint, setSelectedPoint] = useState<number | null>(null);
   const [isFreeDrawing, setIsFreeDrawing] = useState(false);
-  const [clearedPath, setClearedPath] = useState<ProjectMotionPath | null>(null);
   // Path opens in the locked 2.5D view (UI.md); 3D is an explicit inspection switch.
   const pathLocked = Boolean(selectedSceneObject?.locked ?? selectedPart?.locked);
   const targetKind: PathTargetKind = selectedSceneObject ? "scene-object" : "part";
@@ -168,7 +169,6 @@ export const PathEditor = ({
     );
   };
   const appendFreePoint = (point: Point, time: number, seed = false) => {
-    if (seed) setClearedPath(null);
     const next = addDrawSamplePoint(
       freeDraftRef.current,
       point,
@@ -322,20 +322,10 @@ export const PathEditor = ({
   };
   const clearPath = () => {
     if (!selectedPath || pathLocked) return;
-    setClearedPath({
-      ...selectedPath,
-      points: selectedPath.points.map((point) => ({ ...point })),
-      timedPoints: selectedPath.timedPoints?.map((point) => ({ ...point })),
-    });
     dispatch({
       type: "upsert_path",
       path: clearMotionPathGeometry(selectedPath),
     });
-  };
-  const undoClearPath = () => {
-    if (!clearedPath || pathLocked || selectedPath?.id !== clearedPath.id) return;
-    dispatch({ type: "upsert_path", path: clearedPath });
-    setClearedPath(null);
   };
   const selectMotion = (pathId: string) => {
     setDrawMode(false);
@@ -353,7 +343,7 @@ export const PathEditor = ({
       dispatch({ type: "select_part", partId: targetId });
     }
     dispatch({ type: "upsert_path", path });
-    setDrawMode(false);
+    startDrawing();
   };
   const [view, setView] = useKept<PuppetView>(viewKeyFor("path", project.metadata.id), PUPPET_VIEWS["2d"]);
   const flat = view.preset === "front";
@@ -362,16 +352,18 @@ export const PathEditor = ({
     stopDrawing();
     setDrawMode(false);
   }, [flat]);
-  const togglePathDrawing = () => {
+  const startDrawing = () => {
     if (!flat) setView(PUPPET_VIEWS["2d"]);
-    if (drawMode) stopDrawing();
-    else {
-      setSelectedPoint(null);
-      if (!gestureIdentityRef.current) gestureCancelledRef.current = false;
-      // Below the list of steps, as on an upright tablet, the canvas can be off the screen.
-      document.querySelector(".stage-canvas-pane")?.scrollIntoView({ block: "nearest" });
-    }
-    setDrawMode(!drawMode);
+    setSelectedPoint(null);
+    if (!gestureIdentityRef.current) gestureCancelledRef.current = false;
+    // Below the list of steps, as on an upright tablet, the canvas can be off the screen.
+    document.querySelector(".stage-canvas-pane")?.scrollIntoView({ block: "nearest" });
+    setDrawMode(true);
+  };
+  const togglePathDrawing = () => {
+    if (!drawMode) return startDrawing();
+    stopDrawing();
+    setDrawMode(false);
   };
   const motionPaths = useMemo(
     () => motionPathsInProjectOrder(project),
@@ -416,8 +408,7 @@ export const PathEditor = ({
             goStage={goStage}
             togglePathDrawing={togglePathDrawing}
             clearPath={clearPath}
-            undoClearPath={undoClearPath}
-            canUndoClear={Boolean(clearedPath && selectedPath?.id === clearedPath.id)}
+            undo={undo}
             selectMotion={selectMotion}
             addMotion={addMotion}
             updatePath={updatePath}

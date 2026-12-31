@@ -110,7 +110,7 @@ export const AssemblyInspectorPanel = ({
             className="mt-3 flex flex-wrap gap-2"
             data-testid="character-free-pivot-callouts"
           >
-            {characterAssemblyPlan.freePivots.slice(0, 8).map((pin) => (
+            {characterAssemblyPlan.freePivots.map((pin) => (
               <span className="blueprint-pill" key={pin.id}>
                 {pin.label}
               </span>

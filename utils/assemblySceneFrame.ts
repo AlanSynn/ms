@@ -48,8 +48,10 @@ export type AssemblySceneFrame = {
     laterPartIds?: string[];
     /** The parts lie side by side, to be counted. */
     isLaidOut?: boolean;
-    /** What hangs on the mechanism by now, while the rest of the character does not stand on the board yet. */
+    /** What hangs on the mechanisms by now, while the rest of the character does not stand on the board yet. */
     hungPieceIds?: string[];
+    /** The objects that a later step puts there. */
+    laterPieceIds?: string[];
     kitProfileKey?: PhysicalKitSettings['profileKey'];
     lane?: AssemblyLane;
 };
@@ -58,9 +60,13 @@ const unique = (values: string[]) => [...new Set(values.filter(Boolean))];
 
 /** The build stands on its board from the first pin on, also where a step uses no hole of it. */
 const boardModeForMechanismStep = (step: AssemblyPlaybackStep): AssemblyBoardMode =>
-    ['connect-character', 'test-motion'].includes(step.phase) ? 'active' : step.phase === 'prepare-parts' ? 'hidden' : 'reference';
+    ['connect-character', 'place-object', 'test-motion'].includes(step.phase) ? 'active' : step.phase === 'prepare-parts' ? 'hidden' : 'reference';
 
 const partsOf = (steps: readonly AssemblyPlaybackStep[]) => unique(steps.flatMap(({ stack }) => stack.map(({ partId = '' }) => partId)));
+
+/** Everything that hangs on a mechanism when it is done. */
+const targetsOf = ({ outputBindings }: FabricationRecipe) =>
+    (outputBindings ?? []).flatMap(({ pieceIds, targetPartId, targetSceneObjectId }) => pieceIds ?? [targetPartId ?? targetSceneObjectId ?? '']);
 
 /** The pieces and objects that these steps put on the mechanism. A step names them as the student does. */
 const hungBy = (steps: readonly AssemblyPlaybackStep[], { outputBindings }: FabricationRecipe) => {
@@ -76,6 +82,7 @@ export const buildMechanismAssemblySceneFrame = ({
     mechanism,
     step,
     steps,
+    before = [],
     lane,
     kit,
     progress = 0
@@ -85,12 +92,15 @@ export const buildMechanismAssemblySceneFrame = ({
     step: AssemblyPlaybackStep;
     /** All of them, in order. */
     steps: readonly AssemblyPlaybackStep[];
+    /** The mechanisms that stand on the board already. */
+    before?: readonly FabricationRecipe[];
     lane: AssemblyLane;
     kit: PhysicalKitSettings;
     progress?: number;
 }): AssemblySceneFrame => {
     const soFar = steps.filter(({ index }) => index <= step.index);
     const there = partsOf(soFar);
+    const hung = [...hungBy(soFar, recipe), ...soFar.flatMap(({ phase, pieceIds = [] }) => phase === 'place-object' ? pieceIds : [])];
     const motion = step.action === 'test-motion' ? 'scrub_time' : step.motion;
     const isGathering = step.phase === 'prepare-parts';
     const activeBoardCoords = unique(step.coords.filter((_, index) => isBoardFixedCoordRole(step.coordRoles[index] ?? '')));
@@ -132,7 +142,8 @@ export const buildMechanismAssemblySceneFrame = ({
         visibleParts,
         laterPartIds: isGathering ? [] : partsOf(steps).filter(id => !there.includes(id)),
         isLaidOut: isGathering,
-        hungPieceIds: soFar.some(({ phase }) => phase === 'connect-character' || phase === 'test-motion') ? [] : hungBy(soFar, recipe),
+        hungPieceIds: soFar.some(({ phase }) => phase === 'connect-character') || !hung.length ? [] : unique([...before.flatMap(targetsOf), ...hung]),
+        laterPieceIds: steps.filter(({ index, phase }) => index > step.index && phase === 'place-object').flatMap(({ pieceIds = [] }) => pieceIds),
         kitProfileKey: kit.profileKey,
         lane
     };

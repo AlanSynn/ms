@@ -28,6 +28,7 @@ export const AssemblyCanvasPane = ({
   activeAssemblyMode,
   characterAssemblyPlan,
   currentCharacterStep,
+  recipes,
   selectedRecipe,
   selectedBuildMechanism,
   buildPlanDigest,
@@ -44,6 +45,8 @@ export const AssemblyCanvasPane = ({
   activeAssemblyMode: AssemblyMode;
   characterAssemblyPlan: CharacterAssemblyPlan;
   currentCharacterStep?: CharacterAssemblyStep;
+  /** All of them, in the order in which they are built. */
+  recipes: readonly FabricationRecipe[];
   selectedRecipe?: FabricationRecipe;
   selectedBuildMechanism?: BuildPlanMechanismV1;
   buildPlanDigest: string;
@@ -72,6 +75,7 @@ export const AssemblyCanvasPane = ({
           mechanism: selectedMechanism,
           step: currentStep,
           steps,
+          before: recipes.slice(0, recipes.indexOf(selectedRecipe)),
           lane,
           kit,
           progress,

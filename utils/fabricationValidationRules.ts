@@ -4,7 +4,7 @@ import { boardToScene, SCENE_PX_PER_MM, sceneToBoardRaw, sceneBoundsForSheet } f
 import { fabricationGearHoleDistancesMm, fabricationGearHoleKeepsCard, fabricationGearOutputHole, fabricationGearSpecForPitchRadius } from './fabricationContract';
 import { fabricationPitchMmForMechanism, mechanismForSpacing, normalizeGearLinkageToReference, referenceRecipeForType, referenceSupportWarning } from './mechanismReference';
 import { mechanismBindingWarnings } from './motion';
-import { FIT_MOTION_FIRST, NOTHING_FITS } from './pathTargets';
+import { FIT_MOTION_FIRST, isPathFirst, NOTHING_FITS } from './pathTargets';
 import { mechanismOutputBindings, mechanismWithOutputBindings, resolvedMechanismOutputBindings } from './mechanismBindings';
 import { offBoardFixedAssemblyCoordinatesForMechanism } from './boardHoleConstraints';
 import { closePhysicalValue, closeToFabricationLinkage, motionFix, sampleFeasibleRange, stripsTouchFix } from './fabricationReadiness';
@@ -237,8 +237,8 @@ const checkFabricationRules = (project: ProjectState, kitCheck: KitMechanismChec
         validateMechanismPreviewReadiness(m, project.settings.physicalKit).forEach(message => add('error', `${m.id}: ${message}`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: 'Choose ready template' }));
         (bindingWarnings[m.id] ?? []).forEach(message => add('error', `${m.id}: ${message}`, {
             mechanismId: m.id,
-            recoveryStage: message.startsWith(OTHER_PART) ? 'path' : 'design',
-            recoveryAction: message.startsWith(OTHER_PART) ? 'Draw path' : message === FIT_MOTION_FIRST ? 'Fit motion' : message === NOTHING_FITS ? 'Choose mechanism' : message.startsWith(OTHER_HOLE) ? 'Choose hole' : message.startsWith(FIT_AGAIN) ? 'Fit motion' : 'Rebind mechanism target'
+            recoveryStage: message.startsWith(OTHER_PART) || isPathFirst(message) ? 'path' : 'design',
+            recoveryAction: message.startsWith(OTHER_PART) || isPathFirst(message) ? 'Draw path' : message === FIT_MOTION_FIRST ? 'Fit motion' : message === NOTHING_FITS ? 'Choose mechanism' : message.startsWith(OTHER_HOLE) ? 'Choose hole' : message.startsWith(FIT_AGAIN) ? 'Fit motion' : 'Rebind mechanism target'
         }));
         if (!m.id) add('error', 'Mechanism missing per-instance id.', { recoveryStage: 'design', recoveryAction: 'Select or recreate mechanism' });
         if (!outputBindings.length) add('error', `${m.id}: choose target + path.`, { mechanismId: m.id, recoveryStage: 'design', recoveryAction: 'Choose target + path' });

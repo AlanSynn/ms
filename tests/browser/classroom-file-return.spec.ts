@@ -67,8 +67,8 @@ const addArtwork = async (page: Page) => {
   await inspector.getByLabel('Y number', { exact: true }).fill('-100');
 };
 
-const draw = async (page: Page, side: 'left' | 'right', lower = 0) => {
-  await page.getByTestId('novice-path-panel').getByRole('button', { name: 'Draw free path', exact: true }).click();
+const draw = async (page: Page, side: 'left' | 'right', lower = 0, isNew = false) => {
+  if (!isNew) await page.getByTestId('novice-path-panel').getByRole('button', { name: 'Draw free path', exact: true }).click(); // A new path can be drawn at once.
   const state = page.getByTestId('path-three-puppet-state');
   await expect(state).toHaveAttribute('data-three-renderer', 'webgl');
   await expect(state).toHaveAttribute('data-camera-preset', 'front');
@@ -88,7 +88,7 @@ const addLeftPath = async (page: Page) => {
   await page.getByTestId('novice-path-panel').getByRole('button', { name: 'Add path', exact: true }).click();
   await page.getByLabel('New path target').selectOption('part:left_arm_lower');
   await page.getByTestId('add-path-chooser').getByRole('button', { name: 'Create path', exact: true }).click();
-  await draw(page, 'left');
+  await draw(page, 'left', 0, true);
   await expect(page.getByTestId('motion-count')).toHaveText('2');
 };
 

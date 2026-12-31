@@ -123,7 +123,6 @@ test('drawn hand motion keeps the arm connected and custom joints survive files 
   expect(Number.isFinite(units) && units > 0).toBe(true);
   const hand = rest.targets.find(target => target.id === 'right_hand_part')!;
   expect(hand.visible).toBe(true);
-  await page.getByRole('button', { name: 'Draw free path', exact: true }).click();
   await expect(state(page)).toHaveAttribute('data-camera-preset', 'front');
   await page.mouse.move(hand.x - 18, hand.y - 15); await page.mouse.down();
   await page.mouse.move(hand.x - 42, hand.y - 40, { steps: 6 });

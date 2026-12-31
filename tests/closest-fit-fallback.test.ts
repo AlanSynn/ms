@@ -244,6 +244,8 @@ assert.deepEqual(
 );
 const reopened = { ...project, mechanisms: [reloadedRejected!] };
 assert(mechanismBindingWarnings(reopened, reopened.mechanisms)[refit!.id].includes(FIT_MOTION_FIRST), 'the student reads what to do');
+const cleared = { ...reopened, paths: { ...reopened.paths, [refit!.targetPathId!]: { ...reopened.paths[refit!.targetPathId!], points: [], timedPoints: undefined } } };
+assert(mechanismBindingWarnings(cleared, cleared.mechanisms)[refit!.id].includes('Fix the path first: Draw 3 points.'), 'without a path no fit helps, so the line names the path');
 assert.equal(fitMechanismToTargetPath(reopened, reloadedRejected!, path.id).fabricationMetadata?.pathFit?.status, 'closest');
 
 // The whole way of a closest four-bar: Foundry package -> action hook -> cancellable fit worker -> committed ProjectState ->

@@ -43,7 +43,6 @@ test('a single painted figure moves, saves and prints without a character rig', 
   await page.getByTestId('novice-path-panel').getByRole('button', { name: 'Add path', exact: true }).click();
   await page.getByLabel('New path target').selectOption(`scene-object:${id}`);
   await page.getByTestId('add-path-chooser').getByRole('button', { name: 'Create path', exact: true }).click();
-  await page.getByRole('button', { name: 'Draw free path', exact: true }).click();
   const box = (await page.getByTestId('path-three-puppet-canvas').boundingBox())!;
   await page.mouse.move(box.x + box.width * .4, box.y + box.height * .6); await page.mouse.down();
   await page.mouse.move(box.x + box.width * .5, box.y + box.height * .4, { steps: 4 });

@@ -764,7 +764,7 @@ const renderFoundryAutomataContext = ({
     const isFaint = activeAssemblyPartIds.size > 0 && !activeAssemblyPartIds.has(partId);
     if (mesh) {
       mesh.material =
-        partId === project.selectedPartId
+        partId === project.selectedPartId && !assemblySceneFrame
           ? selected
           : foundryAutomataMaterial(
               base.fillColor,
@@ -1583,9 +1583,9 @@ export const ThreeFoundryPreview = ({
     // A type that nobody can cut has no parts, and one with wrong sizes would show what cannot be built.
     const canBeShown = physicalValidationErrors.every((error) => error === NO_MOTION);
     const rigParts = canBeShown ? mechanismParts(activeMechanism, kit) : [];
-    // With the character comes what holds it in front of the mechanism.
+    // With the character comes what holds it in front of the mechanism, once it stands there.
     const pinPlan = activeAutomataContext?.showCharacter ? characterPinPlan(activeAutomataContext.project) : undefined;
-    const parts = pinPlan ? [...rigParts, ...pinPlan.stand] : rigParts;
+    const parts = pinPlan && !activeAssemblySceneFrame?.hungPieceIds?.length ? [...rigParts, ...pinPlan.stand] : rigParts;
     const standHoles = Object.fromEntries(pinPlan?.fixedPins.map(({ scene }, index) => [`T${index + 1}`, sceneToFoundryPreview(scene)]) ?? []);
     // While it is built, the parts of the step come down onto what is there. Otherwise every layer moves, and Explode ends
     // with one space of the board between two of them.

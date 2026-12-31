@@ -5,13 +5,23 @@ import { buildTargetArtworkReference } from './buildPlanArtwork';
 import { outlineWithPinTabs } from './characterPieceOutline';
 import { characterPinPlan } from './characterPinPlan';
 import { cuttableObjectHasOutline } from './fabricationOutlineIssues';
+import { mechanismsInUse } from './characterOnMechanism';
 import { cutObjects, heldObjects } from './objectOnMechanism';
 import type { BuildPlanObjectsV1, BuildPlanPartV1, BuildPlanSectionV1, BuildPlanStepV1 } from './buildPlanTypes';
 
 export { cuttableObjectHasOutline } from './fabricationOutlineIssues';
 
-/** An object that stands by itself gets a place in the scene, never invented hardware. The steps of a mechanism attach what it holds. */
+type ObjectPart = BuildPlanObjectsV1['parts'][number];
+export type PlacedObjectV1 = { part: ObjectPart; phase: 'place-object'; label: string; instruction: string };
+const placeStep = (part: ObjectPart): PlacedObjectV1 =>
+    ({ part, phase: 'place-object', label: `Place ${part.name}`, instruction: `Place ${part.name} to match the scene.` });
+
+/**
+ * An object that stands by itself gets a place in the scene, never invented hardware. The steps of a mechanism attach what it
+ * holds. With a mechanism, `placed` comes after it, as `stand` does: before that there is no scene to match.
+ */
 export const buildObjectBuildSectionV1 = (project: ProjectState) => {
+    const hasMechanism = mechanismsInUse(project).length > 0;
     const owners = cutObjects(project).filter(cuttableObjectHasOutline);
     const held = heldObjects(project);
     const parts: BuildPlanObjectsV1['parts'] = owners.map(object => {
@@ -36,7 +46,7 @@ export const buildObjectBuildSectionV1 = (project: ProjectState) => {
             part, phase: 'cut-object' as const, label: `Cut ${part.name}`,
             instruction: `Cut ${part.name} along the outer line${part.holes.length ? ` and make its ${part.holes.length > 1 ? 'holes' : 'hole'}` : ''}.`
         },
-        ...(held.has(part.id) ? [] : [{ part, phase: 'place-object' as const, label: `Place ${part.name}`, instruction: `Place ${part.name} to match the scene.` }]),
+        ...(held.has(part.id) || hasMechanism ? [] : [placeStep(part)]),
     ]).map(({ part, ...step }, index): BuildPlanStepV1 => ({
         ...step,
         id: `${part.ref}:step:${step.phase}`,
@@ -56,5 +66,5 @@ export const buildObjectBuildSectionV1 = (project: ProjectState) => {
         quantity: 1, sourceSceneObjectId: part.sourceSceneObjectId,
     }));
     const section: BuildPlanSectionV1 = { id: 'objects', kind: 'object', label: 'Objects', partRefs, stepIds };
-    return { objects, parts: buildParts, steps, section };
+    return { objects, parts: buildParts, steps, section, placed: hasMechanism ? parts.filter(part => !held.has(part.id)).map(placeStep) : [] };
 };

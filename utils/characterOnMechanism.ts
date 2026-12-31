@@ -46,7 +46,7 @@ export const drivenLimbs = (project: ProjectState): DrivenLimb[] => {
         if (!chain) return [];
         const [rootJointId] = chain.jointIds;
         const jointId = chain.jointIds.at(-1)!;
-        const movingJointIds = motionMovingJointIds(skeleton, chain.jointIds);
+        const movingJointIds = motionMovingJointIds(project, chain.jointIds);
         const pin = pinOfOutput(mechanism, binding, project.settings.physicalKit);
         // The first piece of the limb turns around the joint that stays.
         const turning = new Set([...chain.jointIds.slice(0, -1), ...movingJointIds]);

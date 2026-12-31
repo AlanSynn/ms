@@ -1742,6 +1742,7 @@ export const applyProjectAction = (project: ProjectState, action: ProjectAction)
             return { ...project, selectedSceneObjectId: action.objectId, selectedPartId: action.objectId ? undefined : project.selectedPartId, selectedPathId: nextPath?.id };
         }
         case 'upsert_scene_object': {
+            if (action.projectId && action.projectId !== project.metadata.id) return project;
             const exists = Boolean(project.sceneObjects[action.object.id]);
             const sceneObjects = { ...project.sceneObjects, [action.object.id]: action.object };
             const sceneObjectOrder = exists ? project.sceneObjectOrder : [...project.sceneObjectOrder, action.object.id];

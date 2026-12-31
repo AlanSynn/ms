@@ -17,6 +17,7 @@ import type {
   CharacterAssemblyStep,
 } from "../../../utils/assemblyPlayback";
 import type { AssemblySceneFrame } from "../../../utils/assemblySceneFrame";
+import { mechanismsInUse } from "../../../utils/characterOnMechanism";
 import { validStateFor } from "../../../utils/kinematics";
 import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
 import { useShownLayers } from "../../shell/CanvasBar";
@@ -130,7 +131,7 @@ export const AssemblyCharacterThreePreview = ({
         aria-label="3D character assembly preview"
       >
         <AssemblyLocalPartsPreview project={project} plan={plan} step={step} sceneFrame={sceneFrame}
-          progress={progress} playing={playing} />
+          progress={progress} playing={playing} playbackClock={playbackClock} />
       </section>
     );
   }
@@ -230,9 +231,15 @@ export const AssemblyMechanismThreePreview = ({
     if (framedMechanism) view.requestFit();
   }, [mechanism.id]);
   const [shown] = useShownLayers();
+  // What stands on the board: the mechanisms before this one, and never one that comes later.
+  const built = useMemo(() => {
+    const inUse = mechanismsInUse(project);
+    const at = inUse.findIndex(({ id }) => id === mechanism.id);
+    return at < 0 || at === inUse.length - 1 ? project : { ...project, mechanisms: inUse.slice(0, at + 1) };
+  }, [mechanism, project]);
   const sceneRuntime = useMemo(
-    () => reuseAutomataSceneRuntime(project, mechanism, "assembly-live"),
-    [mechanism, project],
+    () => reuseAutomataSceneRuntime(built, mechanism, "assembly-live"),
+    [built, mechanism],
   );
   const sceneModel = useMemo(
     () => sampleReusableAutomataSceneRuntime(sceneRuntime, angle),
@@ -242,13 +249,13 @@ export const AssemblyMechanismThreePreview = ({
   // From the step on that puts a piece on the mechanism, the picture has it. The character is joined by then, so all of it
   // comes along, and objects come one by one.
   const hung = sceneFrame.hungPieceIds?.join() ?? "";
+  const later = sceneFrame.laterPieceIds?.join() ?? "";
   const shownProject = useMemo(() => {
-    if (!hung) return project;
-    const ids = hung.split(",");
+    const ids = hung.split(","), laterIds = later.split(",");
+    if (!hung) return later ? { ...project, sceneObjectOrder: project.sceneObjectOrder.filter((id) => !laterIds.includes(id)) } : project;
     return { ...project, partOrder: ids.some((id) => project.parts[id]) ? project.partOrder : [], sceneObjectOrder: ids.filter((id) => project.sceneObjects[id]) };
-  }, [hung, project]);
-  const showAutomataContext = Boolean(hung) ||
-    step.phase === "connect-character" || step.phase === "test-motion";
+  }, [hung, later, project]);
+  const showAutomataContext = Boolean(hung) || ["connect-character", "place-object", "test-motion"].includes(step.phase);
   // The parts fill the picture again when the character comes to them. A view that somebody turned stays.
   const framed = useRef(showAutomataContext);
   useEffect(() => {
@@ -261,6 +268,7 @@ export const AssemblyMechanismThreePreview = ({
       previewModel
         ? {
             project: shownProject,
+            beside: sceneFrame.isLaidOut ? [] : sceneModel.beside,
             animatedParts: sceneModel.animatedParts,
             animatedSceneObjects: sceneModel.animatedSceneObjects,
             geometrySkeleton: project.skeleton,
@@ -270,7 +278,7 @@ export const AssemblyMechanismThreePreview = ({
             showSkeleton: false,
           }
         : undefined,
-    [previewModel, project, sceneModel, showAutomataContext, shownProject],
+    [previewModel, project, sceneFrame.isLaidOut, sceneModel, showAutomataContext, shownProject],
   );
   const playbackSample = useMemo(
     () => (phase: number): FoundryPlaybackFrame | undefined => {
@@ -285,6 +293,7 @@ export const AssemblyMechanismThreePreview = ({
         simulation: samplePreview.physicalSimulation,
         automataContext: {
           project: shownProject,
+          beside: sceneFrame.isLaidOut ? [] : sampleModel.beside,
           animatedParts: sampleModel.animatedParts,
           animatedSceneObjects: sampleModel.animatedSceneObjects,
           geometrySkeleton: project.skeleton,

@@ -25,7 +25,7 @@ import {
   type MechanismFitWorkerClient,
 } from "../runtime/fitting/mechanismFitWorkerClient";
 import { mechanismPathFitIsUsable, motionPathReadiness, preferredMotionJointId } from "../utils/motion";
-import { FIT_MOTION_FIRST, isBuildableFit, NOTHING_FITS, pathOwnerLabel, TOO_LARGE_FOR_BOARD } from "../utils/pathTargets";
+import { FIT_MOTION_FIRST, isBuildableFit, NOTHING_FITS, pathFirst, pathOwnerLabel, TOO_LARGE_FOR_BOARD } from "../utils/pathTargets";
 import {
   createDefaultMechanism,
   downloadText,
@@ -513,12 +513,14 @@ export const useAppMechanismActions = ({
 
   const fitSelectedMechanism = useCallback(() => {
     if (!selectedMechanism) return;
-    const path = project.paths[selectedMechanism.targetPathId ?? ""];
-    if (path && motionPathReadiness(project, path).playable) requestFit(selectedMechanism, path.id);
+    const own = project.paths[selectedMechanism.targetPathId ?? ""];
     // A mechanism without a path first takes the one that the student has open, which fits it too.
-    else if (!path && selectedPath && motionPathReadiness(project, selectedPath).playable)
-      updateMechanism(selectedMechanism.id, { targetPathId: selectedPath.id });
-  }, [project, requestFit, selectedMechanism, selectedPath, updateMechanism]);
+    const path = own ?? selectedPath;
+    const readiness = path && motionPathReadiness(project, path);
+    if (!readiness?.playable) setCommandStatus(pathFirst(readiness?.reason));
+    else if (own) requestFit(selectedMechanism, own.id);
+    else updateMechanism(selectedMechanism.id, { targetPathId: path!.id });
+  }, [project, requestFit, selectedMechanism, selectedPath, setCommandStatus, updateMechanism]);
 
   const exportMechanismSvg = useCallback(async () => {
     try {

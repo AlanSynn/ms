@@ -402,6 +402,10 @@ export const CharacterSelection = ({
                   onSelectSceneObject={(objectId) =>
                     dispatch({ type: "select_scene_object", objectId })
                   }
+                  onMoveSceneObject={(objectId, place) => {
+                    dispatch({ type: "select_scene_object", objectId });
+                    dispatch({ type: "update_scene_object", objectId, updates: { transform: { ...project.sceneObjects[objectId].transform, ...place } } });
+                  }}
                 />
                 </div>
                 {creativeOpen && paintOwner && (

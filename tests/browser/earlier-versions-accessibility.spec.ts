@@ -252,8 +252,9 @@ for (const viewport of VIEWPORTS) {
 
     // Work that something else replaced opens again, as a project of its own.
     await storageToggle.click();
+    page.once('dialog', dialog => void dialog.accept());
     await branch.getByRole('button', { name: `Open ${firstProjectName!.trim()}`, exact: true }).click();
-    await expect(page.getByTestId('project-summary').locator('h3')).toHaveText(firstProjectName!);
+    await expect(page.getByTestId('status-bar')).toContainText(`Loaded project ${firstProjectName!.trim()}`);
     expect(errors).toEqual([]);
   });
 }

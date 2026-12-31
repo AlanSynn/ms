@@ -101,6 +101,10 @@ const pathChainRootIsValid = (project: ProjectState, path: ProjectMotionPath) =>
 
 /** What a four-bar needs that was never laid on its path, or whose path, board or place changed since. */
 export const FIT_MOTION_FIRST = "Fit motion first.";
+const PATH_FIRST = "Fix the path first";
+/** What to do before a fit, with what the path itself needs. */
+export const pathFirst = (reason = "Draw a path") => `${PATH_FIRST}: ${reason}.`;
+export const isPathFirst = (message: string) => message.startsWith(PATH_FIRST);
 /** What to do when the kit has no parts for any four-bar. */
 export const NOTHING_FITS = "Fix: choose another mechanism or kit.";
 /** What to do when a mechanism fits nowhere on the board. Only a gear train can become that long. */

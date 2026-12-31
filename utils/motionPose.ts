@@ -11,7 +11,8 @@ const segmentRotation = (beforeA: Point, beforeB: Point, afterA: Point, afterB: 
 };
 
 /**
- * Off-chain branches inherit their attachment joint's incoming segment rotation.
+ * Off-chain branches inherit their attachment joint's incoming segment rotation, or the outgoing one where the piece on the
+ * joint is one of `turning`: a piece takes along all that it holds.
  * Every point in a branch gets the same rigid transform. A fixed chain root has
  * no inherited rotation, so its unrelated branches stay still. A one-joint chain
  * translates the whole root subtree. Supplied solved points remain authoritative;
@@ -21,6 +22,7 @@ export const propagateSolvedChainUpdates = (
     rest: StandardSkeleton,
     chain: readonly string[],
     solved: Readonly<Record<string, Readonly<Point>>>,
+    turning?: ReadonlySet<string>,
 ): MotionJointUpdates => {
     const updates = Object.fromEntries(Object.entries(solved).map(([id, point]) => [id, { ...point }]));
     const chainIds = new Set(chain);
@@ -29,12 +31,9 @@ export const propagateSolvedChainUpdates = (
         const before = rest.joints[jointId]?.position;
         if (!before) return;
         const after = solved[jointId] ?? before;
-        const parentId = chain[index - 1];
-        const beforeParent = parentId ? rest.joints[parentId]?.position : undefined;
-        const afterParent = parentId ? solved[parentId] ?? beforeParent : undefined;
-        const rotation = beforeParent && afterParent
-            ? segmentRotation(beforeParent, before, afterParent, after) ?? 0
-            : 0;
+        const [fromId, toId] = turning?.has(jointId) && chain[index + 1] ? [jointId, chain[index + 1]] : [chain[index - 1], jointId];
+        const [from, to] = [fromId, toId].map(id => id ? rest.joints[id]?.position : undefined);
+        const rotation = from && to ? segmentRotation(from, to, solved[fromId] ?? from, solved[toId] ?? to) ?? 0 : 0;
         if (before.x === after.x && before.y === after.y && rotation === 0) return;
         const cos = Math.cos(rotation), sin = Math.sin(rotation);
         const pending = [...(rest.hierarchy[jointId] ?? [])];

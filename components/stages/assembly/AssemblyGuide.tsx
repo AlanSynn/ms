@@ -144,6 +144,7 @@ const MotionCraftAssemblyGuide = ({
             activeAssemblyMode={activeAssemblyMode}
             characterAssemblyPlan={characterAssemblyPlan}
             currentCharacterStep={currentCharacterStep}
+            recipes={recipes}
             selectedRecipe={selectedRecipe}
             selectedBuildMechanism={selectedBuildMechanism}
             buildPlanDigest={buildPlan.sourceDigest}

@@ -299,6 +299,7 @@ const duplicate = { ...armA, id: "overlapping-right-arm" };
 const conflicting = { ...twoArms, paths: { ...twoArms.paths, [duplicate.id]: duplicate } };
 assert.equal(motionPathReadiness(conflicting, armA).status, "Conflict");
 assert.equal(motionPathReadiness(conflicting, duplicate).status, "Conflict");
+assert.equal(motionPathReadiness(conflicting, duplicate).reason, "Disable this path or the one of Right lower arm");
 assert.deepEqual(playableMotionPaths(conflicting).map(path => path.id), [armB.id], "an independent limb still plays while both conflicting paths are excluded");
 const conflictPreview = motionPreviewForPaths(conflicting, Object.values(conflicting.paths), 300);
 assert(conflictPreview.warnings?.[armA.id]);
