@@ -337,6 +337,8 @@ test.describe('class space', () => {
     await page.getByTestId('workflow-stage-project').click();
     await expect(chip(page)).toHaveAttribute('data-class-status', 'saved');
     await expect.poll(() => page.evaluate(async () => Boolean(await (await caches.open('motioncraft-app')).match(new URL('files.json', location.href)))), 'the computer keeps the app').toBe(true);
+    // Closing a page here gives it no time, as a browser does, to write what is left.
+    await expect(page.getByText('Browser backup: Written')).toBeVisible();
     await page.close();
 
     await context.setOffline(true);

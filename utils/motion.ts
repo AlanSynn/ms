@@ -23,6 +23,7 @@ import {
 
 import { isMechanismHole } from './mechanismHoles';
 import { mechanismSpot } from './mechanismPlaces';
+import { pathTolerance } from './pathAlignment';
 import { holeFix, FIT_AGAIN, OTHER_PART } from './severalParts';
 import {
     descendantJoints, describeMotionChain, JOINT_PLAY, limbReaches, motionAnchorJointIds, motionChainRootJointIds,
@@ -334,8 +335,8 @@ const baseMotionPathReadiness = (project: ProjectState, path: ProjectMotionPath)
         const [automaticStart] = motionChainRootJointIds(project, path.partId, targetJointId);
         if (chain.rootJointId !== automaticStart) return { ...result, status: 'Fix', reason: 'Press Automatic to move the whole limb' };
         if (onlyTurns(chain.jointIds)) return { ...result, status: 'Fix', reason: 'Choose a part that bends' };
-        // A drawn path is a wish: a fit follows it as far as the limb goes.
-        return { ...result, reason: 'Move path within reach' };
+        // A drawn path is a wish: a fit follows it as far as the limb goes, which is close enough up to its tolerance.
+        if (!path.points.every(limbReaches(skeleton, chain.jointIds, pathTolerance(project.settings.physicalKit)))) return { ...result, reason: 'Move path within reach' };
     }
     return result;
 };

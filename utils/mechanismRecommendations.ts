@@ -21,7 +21,7 @@ import { fabricationPitchMmForMechanism, mechanismForSpacing, normalizeGearMeshM
 import { isMechanismTypeEnabled, MECHANISM_TEMPLATE_LIBRARY as MECHANISM_LIBRARY } from "./mechanismTemplates";
 import { nearestInReach } from "./motionChains";
 import { describeMotionChain, motionPathReadiness } from "./motion";
-import { distanceFromPath, evenlyAlong, LINE_SAMPLES, middleOf, offPathNote, pathCycles, PATH_SAMPLES, positionScore } from "./pathAlignment";
+import { distanceFromPath, evenlyAlong, LINE_SAMPLES, middleOf, offPathNote, pathCycles, PATH_SAMPLES, pathTolerance, positionScore } from "./pathAlignment";
 import { isBuildableFit, NOTHING_FITS } from "./pathTargets";
 import { createDefaultMechanism, mechanismWithGeneratedPath } from "./project";
 
@@ -175,7 +175,15 @@ export const fitMechanismToTargetPath = (
     }, path.id);
   }
   if (mechanism.type === "4bar") {
-    return fitFourBarKitMechanismToPath(project, mechanism, path) ?? rejectedFourBarPathFit(project, mechanism, path);
+    const fitted = fitFourBarKitMechanismToPath(project, mechanism, path) ?? rejectedFourBarPathFit(project, mechanism, path);
+    const pathFit = fitted.fabricationMetadata?.pathFit;
+    const isClose = path === drawn || pathFit?.status !== "fit" || distanceFromPath(fitted.generatedPath!, drawn!).maxError <= pathTolerance(project.settings.physicalKit);
+    if (isClose) return fitted;
+    const closest = { ...pathFit, status: "closest" as const };
+    return {
+      ...fitted, fabricationMetadata: { ...fitted.fabricationMetadata, pathFit: closest },
+      outputs: fitted.outputs?.map((output, index) => index || !output.fit ? output : { ...output, fit: closest }),
+    };
   }
   const bound = mechanismForPath({ ...normalizeMechanismToReference(mechanism), warnings: [] }, path);
   const fitted = mechanism.type === "gear_linkage" ? fitGearLinkageToPath(project, bound, path) : placeMechanismOnPath(project, bound, path);

@@ -522,8 +522,9 @@ export const keepFourBarMadeByHand = (mechanism: MechanismConfig, kit: PhysicalK
 const preserveGeneratedPathFor = (mechanism: MechanismConfig) =>
     Boolean(mechanism.foundryExport || mechanism.generatedPath?.length);
 
+/** Two browsers differ in the last digit of a sine, so a line that a guide drew in one of them is not the same number in another. */
 const samePoint = (a: Point | undefined, b: Point | undefined) =>
-    (!a && !b) || Boolean(a && b && a.x === b.x && a.y === b.y);
+    (!a && !b) || Boolean(a && b && pointDistance(a, b) < 1e-6);
 
 const samePoints = (a: Point[] = [], b: Point[] = []) =>
     a.length === b.length && a.every((point, index) => samePoint(point, b[index]));

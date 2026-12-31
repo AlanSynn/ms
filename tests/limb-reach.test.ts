@@ -42,6 +42,12 @@ for (const type of ['4bar', 'gear_linkage', 'gear'] as const) {
     assert(mechanismBuildBlockers(farProject, away).includes('Fix: use Fit motion for Left hand, or change its path. The mechanism pulls it too far.'), type);
 }
 
+// It says how close it comes to the line as it is drawn.
+const beyond = pathFor('left_hand_part', 'left_hand', loop({ x: shoulder.x - 180, y: shoulder.y - 40 }, 60, 40));
+const beyondProject = withPath(sample, beyond);
+assert.equal(motionPathReadiness(beyondProject, beyond).reason, 'Move path within reach');
+assert.equal(fitted(beyondProject, beyond, '4bar').fabricationMetadata?.pathFit?.status, 'closest');
+
 // A head turns on its neck and does nothing else, so no fit helps.
 const nod = pathFor('head', 'head_top', loop(joints.head_top.position, 30, 15));
 const headProject = withPath(sample, nod);
