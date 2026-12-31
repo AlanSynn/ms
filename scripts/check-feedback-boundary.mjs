@@ -37,9 +37,11 @@ const classSpaceBuild = process.env.VITE_CLASS_SPACE === '1' && process.env.TAUR
 const classMarkers = /X-MotionCraft-Class|motionsmith\.(?:classSpace|gallery)|getting-started-group-card/;
 const appDist = existsSync(join('dist', 'app', 'index.html')) ? join('dist', 'app') : 'dist';
 if (!classSpaceBuild) {
-  if (existsSync(join('dist', 'class'))) errors.push('A build without VITE_CLASS_SPACE=1 has a teacher page: dist/class');
+  for (const page of ['class', 'gallery']) {
+    if (existsSync(join('dist', page))) errors.push(`A build without VITE_CLASS_SPACE=1 has a page that needs it: dist/${page}`);
+  }
   for (const file of filesIn('dist')) {
-    if (/classSpace|ClassSpace|gallery|Gallery/.test(file)) errors.push(`Class space file in a build without VITE_CLASS_SPACE=1: ${file}`);
+    if (/classSpace|ClassSpace|GalleryDialog/.test(file)) errors.push(`Class space file in a build without VITE_CLASS_SPACE=1: ${file}`);
     else if (/\.(?:js|map|html|json|css)$/.test(file) && classMarkers.test(readFileSync(file, 'utf8'))) {
       errors.push(`Class space code in a build without VITE_CLASS_SPACE=1: ${file}`);
     }
