@@ -26,6 +26,10 @@ cannot disagree:
   project's mechanism, and the two never show different sizes: that would be a wrong cut sheet.
   Everything that shows a mechanism asks `standSolver`, which holds it at the last angle that its links reach, and everything
   that judges one asks `linkageSolver`. What a view has to leave room for is in `utils/motionRoom.ts` and `roomAt`.
+- **What is ready moves the limb all the way round.** `reachFix` in `utils/severalParts.ts` names a mechanism that pulls a limb
+  further than its bones go, and `utils/pathSearch.ts` takes no line that would. A drawn path is a wish: a fit follows it as far
+  as the limb comes. A part between two joints, such as a head on its neck, only turns, so no fit is offered for it.
+- **Each path has its own mechanism.** Foundry shows the mechanism of the selected path, or a new one (`mechanismToChange`).
 - **A fit is always something that can be built.** `utils/fourBarShapes.ts` and `utils/gearLinkageShapes.ts` list what
   printed links or a kit's strips make, and `utils/pathSearch.ts` lays both on the path. A new rule about building goes into
   those lists or into `mechanismBuildBlockers`, so that Fit motion, Recommend and Blueprint keep saying the same. For sizes
