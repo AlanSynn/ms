@@ -1,0 +1,57 @@
+/* The home page, behind landing.css. What moves on it has its own frame, colors and styles (landing/stage/). */
+/* The header has no button here: Open MotionCraft is right below. So its links fit beside the icon on a phone. */
+.site-nav { order: 0; width: auto; margin-left: 0; }
+.site-header { border-bottom: 0; }
+@media (max-width: 31.99rem) {
+  .brand span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .site-nav a { padding: 0 .5rem; }
+}
+
+.hero { padding: 1.5rem 0 1.75rem; }
+/* Paper with a little of the cardboard in it, where the browser can mix the two tokens. */
+@supports (background: color-mix(in srgb, red, blue)) { .hero { background: color-mix(in srgb, var(--ms-kraft-soft) 18%, var(--ms-bg)); } }
+.hero h1 { font-size: clamp(2.75rem, 6vw, 5rem); line-height: .94; letter-spacing: -.033em; }
+.drawn { position: relative; white-space: nowrap; }
+.drawn svg { position: absolute; left: 0; bottom: -.16em; width: 100%; overflow: visible; color: var(--ms-path); }
+.hero-top { display: grid; gap: 2rem 2.5rem; }
+.hero .lead { margin: 0; line-height: 1.4; }
+.actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.25rem; }
+.hero .button { min-height: 48px; }
+.hero-stage { margin-top: 2rem; }
+@media (min-width: 48rem) { .hero-top { grid-template-columns: 1.1fr 1fr; align-items: end; } }
+
+.three { display: grid; gap: 1.5rem; margin-top: 1.75rem; list-style: none; }
+.hero-stage svg, .guide-stage svg { display: block; width: 100%; height: auto; }
+.guide-foot { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-top: .75rem; }
+.shot { aspect-ratio: 4 / 3; }
+.shot > * { display: block; width: 100%; height: 100%; object-fit: cover; }
+.shot .photo { border: 1px solid var(--ms-line-strong); border-radius: var(--ms-radius-lg); }
+.side p { margin-top: .75rem; }
+.study { max-width: 36rem; margin-top: 1.625rem; color: var(--ms-text-soft); }
+.more { display: inline-flex; align-items: center; min-height: 44px; font-weight: 650; }
+.three + .more { margin-top: 1rem; }
+@media (min-width: 48rem) { .three { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* On a phone the way from a drawing to cardboard is one row to push, and the edge of the next picture says so. */
+@media (max-width: 47.99rem) {
+  .side { grid-auto-flow: column; grid-auto-columns: 78%; gap: 1rem; margin-right: calc(-1 * clamp(1rem, 4vw, 3rem)); margin-left: calc(-1 * clamp(1rem, 4vw, 3rem)); padding: 0 clamp(1rem, 4vw, 3rem); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding: 0 clamp(1rem, 4vw, 3rem); }
+  .side > li { scroll-snap-align: start; }
+}
+
+.rows { margin-top: 1.25rem; border-top: 1px solid var(--ms-line-strong); list-style: none; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .125rem 1.25rem; min-height: 62px; padding: .75rem 0; border-bottom: 1px solid var(--ms-line-strong); color: var(--ms-text-soft); text-decoration: none; }
+.row strong { color: var(--ms-ink); font-size: 1.1875rem; font-weight: 750; line-height: 1.3; }
+.row span { grid-row: 2; }
+.row::after { grid-area: 1 / 2 / span 2; color: var(--ms-accent-strong); content: '→'; content: '→' / ''; font-weight: 700; }
+.row:hover strong { color: var(--ms-accent-strong); }
+@media (min-width: 48rem) {
+  .row { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) auto; }
+  .row span { grid-row: auto; }
+  .row::after { grid-area: auto; }
+}
+.next { margin-top: 2rem; }
+.next-text { max-width: 36rem; margin-top: .25rem; color: var(--ms-text-soft); }
+
+#privacy { padding: 2.25rem 0; }
+#privacy h2 { font-size: 1.3125rem; }
+.privacy { max-width: 36rem; margin-top: .375rem; color: var(--ms-text-soft); }
+.privacy-links { margin-top: .625rem; }

@@ -73,5 +73,14 @@
 /lessons/*
   Cache-Control: public, no-cache, no-transform
 
+/guides/*
+  Cache-Control: public, no-cache, no-transform
+
+/kit/*
+  Cache-Control: public, no-cache, no-transform
+
+/classrooms/*
+  Cache-Control: public, no-cache, no-transform
+
 /go/*
   Cache-Control: public, no-cache, no-transform

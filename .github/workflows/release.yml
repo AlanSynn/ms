@@ -52,7 +52,7 @@ jobs:
           --grep
           'WebGL unavailable|Foundry restores the same scene|Foundry defers Rapier|Getting Started guided project|Load package review|Legacy storage namespace|Trace lazily streams|School build has no image-recognition'
 
-      - name: Check the teacher landing page and the app address
+      - name: Check the home page, what it leads to and the app address
         env:
           PLAYWRIGHT_SERVER: preview
           PLAYWRIGHT_WORKERS: 3

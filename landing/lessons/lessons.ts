@@ -1,6 +1,6 @@
 // The ready lessons: a start (`?lesson=`), a set of questions (`&assessment=`) and pages to print. A lesson lives in its
-// link and on paper, and nowhere else. The home page, the teacher page, the pages of the lessons (`lessons/<id>/`) and the
-// short addresses (`go/<word>/`) all read this list. docs/lessons.md says how to add one.
+// link and on paper, and nowhere else. The page `lessons/`, the home page, the teacher page, the pages of the lessons
+// (`lessons/<id>/`) and the short addresses (`go/<word>/`) all read this list. docs/lessons.md says how to add one.
 import type { ClassroomLessonId } from '../../utils/project';
 import type { ClassroomAssessmentKey } from '../../utils/questionSets';
 
@@ -39,7 +39,7 @@ export type ReadyLesson = {
   pages: readonly [LessonPage, ...LessonPage[]];
 };
 
-/** The files of this kit are on the home page. */
+/** The files of this kit are on the page `kit/`. */
 export const MOTIONCRAFT_KIT = 'MotionCraft kit';
 
 const lessons = [
@@ -137,6 +137,10 @@ const lessons = [
 
 export type LessonPageId = typeof lessons[number]['pages'][number]['id'];
 export const READY_LESSONS: readonly ReadyLesson[] = lessons;
+
+/** The three on the home page: the question that a turning linkage raises, the one that gears raise, and a whole project. */
+const HOME_LESSONS: readonly string[] = ['wave', 'gears', 'us'] satisfies ReadonlyArray<typeof lessons[number]['id']>;
+export const homeLessons = () => HOME_LESSONS.map(id => READY_LESSONS.find(lesson => lesson.id === id)!);
 
 /** A class space has cards for its groups, and its teacher prints the pages that say so. */
 export const asksForCard = ({ starts }: ReadyLesson) => starts.some(({ cardless }) => !cardless);

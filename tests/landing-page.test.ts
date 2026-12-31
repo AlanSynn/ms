@@ -2,17 +2,21 @@ import { PDFDocument } from 'pdf-lib';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { schoolsBody } from '../class/schools';
 import { stageNavLabel } from '../components/shell/workflowStages';
+import { renderClassroomsPage } from '../landing/classrooms';
 import {
   APP_HREF, CLASSROOM_STUDY, EXAMPLE_IMAGES, JOURNAL_KEY, LANDING_IMAGES, LANDING_KIT_GROUPS, LANDING_STEPS,
-  enabledLessons, landingExamples, landingJournal, landingMechanisms, type LandingImage,
+  enabledLessons, homeGuides, landingExamples, landingJournal, landingMechanisms, type LandingImage,
 } from '../landing/content';
+import { guidesScript, renderGuidesPage } from '../landing/guides';
 import { stageIconSvg } from '../landing/icons';
-import { READY_LESSONS } from '../landing/lessons/lessons';
-import {
-  LANDING_FORWARDED_QUERY_KEYS, escapeHtml, keepUnitsTogether, landingForwarderScript, landingInteractionScript,
-  landingTokens, renderLandingPage,
-} from '../landing/page';
+import { renderKitPage } from '../landing/kit';
+import { homeLessons, READY_LESSONS } from '../landing/lessons/lessons';
+import { renderLessonsPage } from '../landing/lessons/list';
+import { LANDING_FORWARDED_QUERY_KEYS, landingForwarderScript, landingTokens, renderLandingPage } from '../landing/page';
+import { escapeHtml, keepUnitsTogether } from '../landing/shell';
+import { STAGE_SCRIPT } from '../landing/stage/markup';
 import { CLASSROOM_ASSESSMENT_BUNDLES } from '../utils/classroomContent';
 import { classroomAssessmentKeyFromSearch } from '../utils/questionSets';
 import { ENABLED_MECHANISM_TYPES } from '../utils/mechanismTemplates';
@@ -20,64 +24,87 @@ import { CLASSROOM_LESSONS } from '../utils/project';
 
 const root = process.cwd();
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
-const css = read('landing/landing.css');
+const css = read('landing/landing.css') + read('landing/home.css');
+const pagesCss = read('landing/landing.css') + read('landing/pages.css');
 const indexHtml = read('index.html');
 const tokens = landingTokens(indexHtml, css);
 const examples = landingExamples();
-const content = {
-  lessons: READY_LESSONS,
-  examples,
-  mechanisms: landingMechanisms(),
-  journal: landingJournal(),
-  kitGroups: LANDING_KIT_GROUPS,
-  steps: LANDING_STEPS,
-  images: LANDING_IMAGES,
-  classroom: CLASSROOM_STUDY,
-  stageIcons: Object.fromEntries(LANDING_STEPS.map(step => [step.stage, stageIconSvg(step.stage)])),
-};
-const html = renderLandingPage({ version: '9.8.7', css, tokens, content });
-const main = html.slice(html.indexOf('<main id="main">'), html.indexOf('</main>'));
+const shown = (value: string) => keepUnitsTogether(escapeHtml(value));
+const mainOf = (html: string) => html.slice(html.indexOf('<main id="main">'), html.indexOf('</main>'));
 
-// The page is one plain document: English, one h1, a skip link to main.
-assert.ok(html.startsWith('<!DOCTYPE html>\n<html lang="en">'));
-assert.equal(html.match(/<h1[\s>]/g)?.length, 1, 'one h1');
-assert.match(html, /<a class="skip-link" href="#main">/);
-assert.match(html, /<main id="main">/);
+// The home page and the pages beside it, in a build without the class space and in one with it.
+const render = (classSpace: boolean) => {
+  const site = { version: '9.8.7', classSpace };
+  return {
+    home: renderLandingPage({ ...site, css, tokens }),
+    lessons: renderLessonsPage(site), guides: renderGuidesPage(site), kit: renderKitPage(site), classrooms: renderClassroomsPage(site),
+  };
+};
+const pages = render(false);
+const classPages = render(true);
+const everyPage = [...Object.entries(pages), ...Object.entries(classPages)];
+const html = pages.home;
+const main = mainOf(html);
+
+// Each page is one plain document: English, one h1, a skip link to main, and headings that never skip a level.
+for (const [name, page] of everyPage) {
+  assert.ok(page.startsWith('<!DOCTYPE html>\n<html lang="en">'), name);
+  assert.equal(page.match(/<h1[\s>]/g)?.length, 1, `${name}: one h1`);
+  assert.match(page, /<a class="skip-link" href="#main">/, name);
+  assert.match(page, /<main id="main">/, name);
+  assert.match(page, /MotionCraft v9\.8\.7/, name);
+  assert.doesNotMatch(page, new RegExp('[\\u1100-\\u11ff\\u3130-\\u318f\\uac00-\\ud7af]'), `${name}: English only`);
+  assert.doesNotMatch(page, new RegExp(['Motion', 'Smith'].join('')), `${name}: the product is MotionCraft`);
+  assert.doesNotMatch(mainOf(page), /·/, `${name}: no middle-dot meta strings`);
+  const levels = [...page.matchAll(/<h([1-6])[\s>]/g)].map(([, level]) => Number(level));
+  levels.forEach((level, index) => index > 0 && assert.ok(level <= levels[index - 1] + 1, `${name}: h${level} follows h${levels[index - 1]}`));
+  assert.doesNotMatch(page, /\sstyle="/, `${name}: no inline styles`);
+  // Every address is relative, so the same page works at /ms/ and at a site root, and nothing loads from another site.
+  // The only outside links are videos, and the only email address is the one that the owner allows.
+  for (const [, attribute, value] of page.matchAll(/\s(href|src)="([^"]*)"/g)) {
+    assert.doesNotMatch(value, /^\//, `${name}: ${attribute}="${value}" must not be root-relative`);
+    if (attribute === 'src') assert.doesNotMatch(value, /^[a-z]+:/i, `${name}: ${value} must be local`);
+    if (/^[a-z]+:/i.test(value)) assert.match(value, /^(?:https:\/\/www\.youtube\.com\/watch\?v=[\w-]+|mailto:hello@motioncraft\.org)$/, `${name}: ${value} is a reviewed link`);
+  }
+  assert.doesNotMatch(page, /<link[^>]+href="https?:/i, `${name}: no external stylesheets, fonts, or icons`);
+  // The owner rejected reassurance lists such as "No accounts or installs" and the
+  // claim that work "stays on the computer", which the saved file contradicts (2026-12-19).
+  assert.doesNotMatch(page, /class="facts"|or installs|stays on (the|each) computer/i, `${name}: no reassurance list and no "stays on the computer" claim`);
+}
 assert.match(html, /data-motioncraft-landing="9\.8\.7"/);
-assert.match(html, /MotionCraft v9\.8\.7/);
-assert.doesNotMatch(html, new RegExp('[\\u1100-\\u11ff\\u3130-\\u318f\\uac00-\\ud7af]'), 'English only');
-assert.doesNotMatch(html, new RegExp(['Motion', 'Smith'].join('')), 'the product is MotionCraft');
-assert.doesNotMatch(main, /·/, 'no middle-dot meta strings');
+
+// The home page has one solid action, and the pages beside it lead on with plain buttons.
 assert.equal(APP_HREF, 'app/');
 assert.match(main, /<a class="button primary" href="app\/">Open MotionCraft<\/a>/);
-assert.equal(html.match(/class="button primary"/g)?.length, 1, 'one solid primary action on the page');
-for (const id of ['lessons', 'examples', 'build', 'teaching', 'privacy']) {
-  assert.match(main, new RegExp(`<section[^>]+id="${id}"`), `the ${id} section exists`);
-  assert.match(html, new RegExp(`href="#${id}"`), `the ${id} section is linked`);
+for (const { home, ...others } of [pages, classPages]) {
+  assert.equal(home.match(/class="button primary"/g)?.length, 1, 'one solid primary action on the home page');
+  for (const [name, page] of Object.entries(others)) {
+    assert.doesNotMatch(page, /class="button primary"/, name);
+    assert.match(page, /<a class="button" href="\.\.\/app\/">Open MotionCraft<\/a>\n<\/div>\n<\/header>/, `${name}: the header opens the app`);
+  }
 }
-// Every section heading is an h2 under the page's one h1, and headings never
-// skip a level.
-const levels = [...html.matchAll(/<h([1-6])[\s>]/g)].map(([, level]) => Number(level));
-levels.forEach((level, index) => index > 0 && assert.ok(level <= levels[index - 1] + 1, `h${level} follows h${levels[index - 1]}`));
+for (const id of ['guides', 'classrooms', 'lessons']) assert.match(main, new RegExp(`<section[^>]+id="${id}"`), `the ${id} section exists`);
+for (const page of ['lessons/', 'guides/', 'kit/', 'classrooms/']) assert.match(html, new RegExp(`href="${page}"`), `the home page leads to ${page}`);
 
-// Every address is relative, so the same page works at /ms/ and at a site root,
-// and nothing loads from another site. The only outside links are videos.
-for (const [, attribute, value] of html.matchAll(/\s(href|src)="([^"]*)"/g)) {
-  assert.doesNotMatch(value, /^\//, `${attribute}="${value}" must not be root-relative`);
-  if (attribute === 'src') assert.doesNotMatch(value, /^[a-z]+:/i, `${value} must be local`);
-  if (/^[a-z]+:/i.test(value)) assert.match(value, /^https:\/\/www\.youtube\.com\/watch\?v=[\w-]+$/, `${value} is a reviewed video link`);
+// The home page stays small: a new thing on it takes the place of another one (docs/landing-page.md).
+for (const { home } of [pages, classPages]) {
+  const seen = home.slice(home.indexOf('<header'), home.indexOf('</footer>')).replace(/<(title|desc)>.*?<\/\1>/g, '');
+  const words = seen.replace(/<[^>]*>/g, ' ').split(/\s+/).filter(Boolean).length;
+  const controls = (seen.match(/<[a-z][^>]*>/g) ?? []).filter(tag => /^<(?:a|button|summary|input|select)\b/.test(tag) || /\srole="(?:button|slider)"/.test(tag)).length;
+  assert.ok(words <= 320, `the home page has at most 320 words, and has ${words}`);
+  assert.ok(controls <= 24, `the home page has at most 24 things to press, and has ${controls}`);
 }
-assert.doesNotMatch(html, /<link[^>]+href="https?:/i, 'no external stylesheets, fonts, or icons');
-assert.doesNotMatch(css, /url\(\s*['"]?(?:https?:|\/)/i, 'CSS loads only relative files');
-assert.match(css, /url\('app\/fonts\/atkinson-hyperlegible-next-latin\.woff2'\)/, 'the landing reuses the app font file');
 
-// The page uses the app's chrome tokens and adds no color of its own.
-assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b|rgba?\(/i, 'landing.css names no colors; it uses --ms-* tokens');
-assert.doesNotMatch(html, /\sstyle="/, 'no inline styles');
-for (const [, name] of css.matchAll(/var\((--ms-[\w-]+)/g)) {
-  const value = indexHtml.match(new RegExp(`${name}:\\s*([^;]+);`))?.[1];
-  assert.ok(value, `${name} is an index.html token`);
-  assert.ok(tokens.includes(`${name}:${value.trim()};`), `${name} is copied with its app value`);
+// The pages use the app's chrome tokens and add no color of their own.
+for (const styles of [css, pagesCss]) {
+  assert.doesNotMatch(styles, /url\(\s*['"]?(?:https?:|\/)/i, 'CSS loads only relative files');
+  assert.match(styles, /url\('app\/fonts\/atkinson-hyperlegible-next-latin\.woff2'\)/, 'the pages reuse the app font file');
+  assert.doesNotMatch(styles, /#[0-9a-f]{3,8}\b|rgba?\(/i, 'the styles name no colors; they use --ms-* tokens');
+  for (const [, name] of styles.matchAll(/var\((--ms-[\w-]+)/g)) {
+    const value = indexHtml.match(new RegExp(`${name}:\\s*([^;]+);`))?.[1];
+    assert.ok(value, `${name} is an index.html token`);
+    assert.ok(landingTokens(indexHtml, styles).includes(`${name}:${value.trim()};`), `${name} is copied with its app value`);
+  }
 }
 assert.throws(() => landingTokens(indexHtml, '.x { color: var(--ms-not-a-token); }'), /does not define/);
 
@@ -96,7 +123,17 @@ assert.equal(forward('?lesson=waving-arm&assessment=motion-journal'), 'app/?less
 assert.equal(forward('?_rs=abc'), 'app/?_rs=abc', 'an update reload from a tab opened at the old address reaches the app');
 assert.equal(forward('?_rs=abc&_ms_boot_retry=1'), 'app/?_rs=abc&_ms_boot_retry=1');
 assert.equal(forward(''), undefined);
-assert.equal(forward('?ref=newsletter'), undefined, 'other queries stay on the landing page');
+assert.equal(forward('?ref=newsletter'), undefined, 'other queries stay on the home page');
+// Links to what stood on this page lead to where it is now.
+assert.equal(forward('', '#examples'), 'guides/');
+for (const { id } of examples) {
+  assert.equal(forward('', `#example-${id}`), `guides/#example-${id}`);
+  assert.ok(pages.guides.includes(`id="example-${id}"`), `the card of ${id} keeps its id`);
+}
+assert.equal(forward('', '#build'), 'kit/');
+assert.equal(forward('', '#teaching'), 'lessons/#run-a-class');
+assert.match(pages.lessons, /<section[^>]+id="run-a-class"/);
+for (const place of ['#lessons', '#classrooms', '#privacy', '#main', '#toString']) assert.equal(forward('', place), undefined, `${place} stays here`);
 // Every query key the app reads is forwarded.
 for (const key of ['assessment', 'assessmentKey']) {
   assert.equal(classroomAssessmentKeyFromSearch(`?${key}=motion-journal`), 'motion-journal', `the app reads ${key}`);
@@ -106,36 +143,43 @@ assert.match(read('index.html'), /var RETRY_PARAM = '_ms_boot_retry';/);
 assert.match(read('utils/startupFlow.ts'), /new URLSearchParams\(search\)\.get\('lesson'\)/);
 assert.deepEqual([...LANDING_FORWARDED_QUERY_KEYS].sort(), ['_ms_boot_retry', '_rs', 'assessment', 'assessmentKey', 'lesson']);
 
-// One example card per guide the app offers, in the app's order, each opening
+// One card per guide the app offers, in the app's order, each opening
 // that guide by its lesson link; a guide whose mechanism is off has no card.
+const guidesMain = mainOf(pages.guides);
 const offered = CLASSROOM_LESSONS.filter(lesson => enabledLessons().includes(lesson));
 assert.deepEqual(examples.map(example => example.id), offered.map(lesson => lesson.id));
-assert.ok(examples.length >= 3, 'the page shows at least three examples');
+assert.ok(examples.length >= 3, 'the page shows at least three guides');
 assert.ok(!examples.some(example => example.id === 'head-bob'), 'the cam guide stays off while cams are disabled');
-assert.doesNotMatch(main, /head-bob|Head bob/);
-const shown = (value: string) => keepUnitsTogether(escapeHtml(value));
-const cards = Object.fromEntries(main.split('<li class="example" id="example-').slice(1)
+assert.doesNotMatch(main + guidesMain, /head-bob|Head bob/);
+const cards = Object.fromEntries(guidesMain.split('<li class="example" id="example-').slice(1)
   .map(segment => [segment.slice(0, segment.indexOf('"')), segment.split('</ul>\n</div>\n</section>')[0]]));
 assert.deepEqual(Object.keys(cards), examples.map(example => example.id));
 for (const example of examples) {
   const lesson = CLASSROOM_LESSONS.find(item => item.id === example.id)!;
   const card = cards[example.id];
-  assert.match(card, new RegExp(`href="app/\\?lesson=${example.id}" data-lesson="${example.id}"`), `${example.id} opens its guide`);
-  assert.match(card, new RegExp(`<h3>${lesson.label}</h3>`));
+  assert.match(card, new RegExp(`href="\\.\\./app/\\?lesson=${example.id}" data-lesson="${example.id}"`), `${example.id} opens its guide`);
+  assert.match(card, new RegExp(`<h2>${lesson.label}</h2>`));
   assert.match(card, new RegExp(`<p class="outcome">${lesson.outcome}</p>`));
   assert.ok(card.includes(`<strong>Change</strong> ${shown(lesson.changeCue)}`) && card.includes(`<strong>Build</strong> ${shown(lesson.buildCue)}`),
     'cards use the app\'s two novice cues');
   assert.ok(card.includes(shown(lesson.sensemaking.teacherTakeaway)) && card.includes(shown(lesson.sensemaking.studentCheck)),
     'teacher notes come from the guide');
   assert.match(card, /<details class="notes">\n<summary>Teacher notes<\/summary>/, 'teacher notes stay folded');
-  assert.match(card, new RegExp(`href="${example.downloads.pdf}" download`));
-  assert.match(card, new RegExp(`href="${example.downloads.svg}" download`));
+  assert.match(card, new RegExp(`href="../${example.downloads.pdf}" download`));
+  assert.match(card, new RegExp(`href="../${example.downloads.svg}" download`));
 }
 assert.throws(() => {
   const saved = EXAMPLE_IMAGES['waving-arm'];
   delete EXAMPLE_IMAGES['waving-arm'];
   try { landingExamples(); } finally { EXAMPLE_IMAGES['waving-arm'] = saved; }
 }, /no landing screenshot/, 'a guide without a screenshot fails the build');
+
+// Three of them move on the home page, and each opens its guide.
+assert.equal(homeGuides().length, 3);
+for (const guide of homeGuides()) {
+  assert.ok(main.includes(`<h3>${shown(guide.title)}</h3><a class="button" href="app/?lesson=${guide.id}" aria-label="Make this: ${shown(guide.title)}">Make this</a>`), guide.id);
+}
+assert.ok(html.includes(`<script defer src="${STAGE_SCRIPT}"></script>`), 'the pictures turn by script, and stand still without it');
 
 // Pictures are real captures at their declared size, with descriptions.
 const webpSize = (bytes: Buffer) => {
@@ -150,82 +194,106 @@ const webpSize = (bytes: Buffer) => {
   }
   throw new Error(`Unknown WebP chunk ${chunk}`);
 };
-const images: LandingImage[] = [...Object.values(LANDING_IMAGES), ...examples.map(example => example.image), ...CLASSROOM_STUDY.photos];
-for (const image of images) {
-  const file = join(root, 'landing', 'images', image.file);
-  assert.ok(existsSync(file), `${image.file} exists (scripts/capture-landing-images.ts)`);
-  assert.deepEqual(webpSize(readFileSync(file)), { width: image.width, height: image.height }, `${image.file} matches its declared size`);
-  assert.ok(image.alt.length >= 40 && image.alt.length <= 240, `${image.file} has a description`);
-  assert.ok(main.includes(`width="${image.width}" height="${image.height}" alt="`), `${image.file} reserves its size`);
+const pictures: Record<Exclude<keyof typeof pages, 'home'>, LandingImage[]> = {
+  lessons: [LANDING_IMAGES.hero],
+  guides: examples.map(example => example.image),
+  kit: [LANDING_IMAGES.assembly, LANDING_IMAGES.cutSheet],
+  classrooms: [...CLASSROOM_STUDY.photos],
+};
+for (const [name, images] of Object.entries(pictures)) {
+  const page = mainOf(pages[name as keyof typeof pages]);
+  for (const image of images) {
+    const file = join(root, 'landing', 'images', image.file);
+    assert.ok(existsSync(file), `${image.file} exists (scripts/capture-landing-images.ts)`);
+    assert.deepEqual(webpSize(readFileSync(file)), { width: image.width, height: image.height }, `${image.file} matches its declared size`);
+    assert.ok(image.alt.length >= 40 && image.alt.length <= 240, `${image.file} has a description`);
+    assert.ok(page.includes(`src="../landing/images/${image.file}" width="${image.width}" height="${image.height}" alt="${shown(image.alt)}"`), `${image.file} reserves its size on ${name}/`);
+  }
+  assert.equal(page.match(/<img /g)?.length, images.length, `every picture of ${name}/ appears once`);
 }
-assert.equal(main.match(/fetchpriority="high"/g)?.length, 1, 'only the first screenshot loads eagerly');
-assert.equal(main.match(/<img /g)?.length, images.length, 'every picture appears once');
+assert.match(main, /<img class="photo" src="landing\/images\/classroom-automaton\.webp"[^>]* loading="lazy"/, 'the home page has one photo from the classes, and it waits');
+assert.equal(main.match(/<img /g)?.length, 1);
 
-// Sections alternate Paper and Ground bands, starting from the Paper hero.
-const bands = [...main.matchAll(/<section class="([^"]+)"/g)].map(([, classes]) => classes.split(' ').includes('band'));
-assert.equal(bands[0], false, 'the hero is Paper');
-bands.forEach((band, index) => index > 0 && assert.notEqual(band, bands[index - 1], `section ${index + 1} alternates with the one before it`));
+// Sections alternate Paper and Ground bands. On the home page the opening has a ground of its own.
+for (const [name, page] of everyPage) {
+  const bands = [...mainOf(page).matchAll(/<section class="([^"]+)"/g)].map(([, classes]) => classes.split(' ')).filter(classes => !classes.includes('hero')).map(classes => classes.includes('band'));
+  assert.equal(bands[0], false, `${name}: the first section is Paper`);
+  bands.forEach((band, index) => index > 0 && assert.notEqual(band, bands[index - 1], `${name}: section ${index + 1} alternates with the one before it`));
+}
 
-// Real classes follow the hero: the classroom study's numbers, its photos with
-// captions, and the teachers' words, each from that study (landing/content.ts).
-assert.ok(main.indexOf('id="classrooms"') > main.indexOf('id="hero-title"') && main.indexOf('id="classrooms"') < main.indexOf('id="steps-title"'), 'the classroom section follows the hero');
-assert.match(main, /<h2 id="classrooms-title">Used in real classrooms<\/h2>/);
+// The classroom study in full: its numbers, its photos with captions, standing still, and the teachers' words, each from
+// that study (landing/content.ts). The home page says in one line what the numbers say.
+const classrooms = mainOf(pages.classrooms);
+assert.match(classrooms, /<h1>Used in real classrooms<\/h1>/);
+assert.ok(classrooms.includes(`<p class="lead">${shown(CLASSROOM_STUDY.lead)}</p>`));
 assert.deepEqual(CLASSROOM_STUDY.stats.map(stat => `${stat.value} ${stat.label}`), [
   '129 students, in groups of two or three', '4 classes, in grades 6 and 8', '2 schools', '3–4 class periods for a project',
 ], 'the study counts: 58 + 35 + 36 students in four classes at two schools');
-for (const stat of CLASSROOM_STUDY.stats) assert.ok(main.includes(`<li><strong>${shown(stat.value)}</strong> ${shown(stat.label)}</li>`));
+for (const stat of CLASSROOM_STUDY.stats) assert.ok(classrooms.includes(`<li><strong>${shown(stat.value)}</strong> ${shown(stat.label)}</li>`));
+assert.equal(CLASSROOM_STUDY.short, 'Three teachers taught 129 students in grades 6 and 8 with an earlier version, and all three said they would use it again.');
+assert.ok(main.includes(`<p class="study">${CLASSROOM_STUDY.short}</p>`));
 assert.equal(CLASSROOM_STUDY.photos.length, 9);
 assert.equal(new Set(CLASSROOM_STUDY.photos.map(photo => photo.file)).size, 9);
 for (const photo of CLASSROOM_STUDY.photos) {
   assert.match(photo.file, /^classroom-[a-z-]+\.webp$/);
   assert.ok(photo.caption.length <= 40, `${photo.file} has a short caption`);
-  assert.ok(main.includes(`<figcaption>${shown(photo.caption)}</figcaption>`), `${photo.file} shows its caption`);
+  assert.ok(classrooms.includes(`<figcaption>${shown(photo.caption)}</figcaption>`), `${photo.file} shows its caption`);
 }
-assert.match(main, /<div class="photo-strip" data-photo-strip role="region" aria-label="Photos from the classes" tabindex="0">/, 'without script the strip is a row to scroll, from the keyboard too');
-assert.match(main, /<button class="button" type="button" hidden data-strip-toggle>Pause photos<\/button>/, 'Pause photos needs script, so it starts hidden');
-assert.ok(landingInteractionScript().includes("matchMedia('(prefers-reduced-motion: reduce)')"), 'with reduced motion the strip stays a row to scroll');
-assert.match(css, /\.photo-strip\.is-moving:hover \.photos, \.photo-strip\.is-moving:focus-within \.photos, \.photo-strip\.is-paused \.photos, \.photo-strip\.is-away \.photos \{ animation-play-state: paused; \}/, 'the strip stops on hover, on focus, with Pause photos, and out of view');
-assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{[^@]*\.photo-strip\.is-moving \.photos \{ animation: none; \}/, 'reduced motion stops the strip');
+assert.doesNotMatch(css + pagesCss, /animation|@keyframes/, 'nothing in these styles moves by itself');
 assert.deepEqual(CLASSROOM_STUDY.quotes.map(quote => quote.by), ['Grade 6 STEAM teacher', 'Grade 6 STEAM teacher', 'Grade 8 engineering teacher']);
-assert.match(main, /<p class="quote">Students <q>really like the simulation\.<\/q><\/p>/, 'the quotation marks hold only the teacher\'s words');
-assert.match(main, /<p class="strip-note">Photos from these classes, with faces and names hidden\. The screens show the earlier version\.<\/p>/);
+for (const quote of CLASSROOM_STUDY.quotes) assert.ok(classrooms.includes(`<q>${shown(quote.quote)}</q></p><p class="quote-by">${shown(quote.by)}</p>`));
+assert.match(classrooms, /<p class="quote">Students <q>really like the simulation\.<\/q><\/p>/, 'the quotation marks hold only the teacher\'s words');
+assert.match(classrooms, /<p class="section-lead">Photos from these classes, with faces and names hidden\. The screens show the earlier version\.<\/p>/);
 
-// The ready lessons come next: each row says what the lesson is and what to print, and leads to its page.
-const lessonRows = main.slice(main.indexOf('id="lessons"'), main.indexOf('id="steps-title"')).split('<li class="lesson">').slice(1);
-assert.ok(main.indexOf('id="lessons"') > main.indexOf('id="classrooms"'), 'the lessons follow the classrooms');
+// The ready lessons: each row says what the lesson is and what to print, and leads to its page.
+const lessonsMain = mainOf(pages.lessons);
+const lessonRows = lessonsMain.split('<li class="lesson">').slice(1);
 assert.equal(lessonRows.length, READY_LESSONS.length);
 READY_LESSONS.forEach((lesson, index) => {
   for (const part of [lesson.title, lesson.does, lesson.time, lesson.grades, lesson.kit, ...lesson.pages.map(page => page.name.toLowerCase())]) {
     assert.ok(lessonRows[index].includes(shown(part)), `the row of ${lesson.id} says: ${part}`);
   }
-  assert.ok(lessonRows[index].includes(`href="lessons/${lesson.id}/"`), `the row of ${lesson.id} leads to its page`);
+  assert.ok(lessonRows[index].includes(`href="${lesson.id}/"`), `the row of ${lesson.id} leads to its page`);
 });
-assert.match(main, /<p class="hint">No class has tried these lessons yet\.<\/p>/, 'right under the classroom study, the page says what is true of these lessons');
+assert.match(lessonsMain, /<p class="hint">No class has tried these lessons yet\.<\/p>/);
+// The home page has three of them. The study above them is about other lessons, so it says what is true of these.
+const homeRows = [...main.matchAll(/<a class="row" href="lessons\/(\w+)\/"><strong>([^<]*)<\/strong><span>([^<]*)<\/span><\/a>/g)].map(([, id, title, needs]) => [id, title, needs]);
+assert.deepEqual(homeRows, [
+  ['wave', 'Which link makes the biggest wave?', '45 minutes, no kit'],
+  ['gears', 'Does a bigger gear make it faster?', '45 minutes, no kit'],
+  ['us', 'From me to us', 'Three classes, MotionCraft kit'],
+]);
+assert.deepEqual(homeRows.map(([, title]) => title), homeLessons().map(({ title }) => escapeHtml(title)));
+assert.match(main, /For grades 5 to 8\. Choose one and print its pages\. No class has tried these lessons yet\./);
+assert.ok(READY_LESSONS.every(({ grades }) => grades.startsWith('Grades 5 to 8')), 'the home page says the grades once for all lessons');
+assert.equal(READY_LESSONS.length, 6, 'the button on the home page says: All six lessons');
+assert.match(main, /<a class="button" href="lessons\/">All six lessons<\/a>/);
 
 // The step strip names the app's steps in rail order, with the rail's icons and
 // each step's tile color.
 assert.deepEqual(LANDING_STEPS.map(step => step.title), LANDING_STEPS.map(step => stageNavLabel(step.stage)));
 for (const step of LANDING_STEPS) {
-  assert.match(css, new RegExp(`\\.step-tile\\[data-stage='${step.stage}'\\] \\{ background: var\\(--ms-tile-${step.stage}\\); \\}`));
+  assert.match(pagesCss, new RegExp(`\\.step-tile\\[data-stage='${step.stage}'\\] \\{ background: var\\(--ms-tile-${step.stage}\\); \\}`));
   assert.match(stageIconSvg(step.stage), /^<svg [^>]*aria-hidden="true"/, `${step.stage} icon is decorative`);
-  assert.ok(main.includes(`<span class="step-tile" data-stage="${step.stage}">${stageIconSvg(step.stage)}</span>`));
+  assert.ok(lessonsMain.includes(`<span class="step-tile" data-stage="${step.stage}">${stageIconSvg(step.stage)}</span>`));
 }
 
 // Mechanisms are the ones the app offers, with their reviewed examples.
 assert.deepEqual(landingMechanisms().map(mechanism => mechanism.type), [...ENABLED_MECHANISM_TYPES]);
-for (const mechanism of landingMechanisms()) assert.ok(main.includes(`<h4>${shown(mechanism.label)}</h4>`));
+for (const mechanism of landingMechanisms()) assert.ok(guidesMain.includes(`<h3>${shown(mechanism.label)}</h3>`));
 
-// The journal toggle adds the motion-journal assessment to every example link.
+// The journal toggle adds the motion-journal assessment to every guide's link.
 assert.equal(JOURNAL_KEY, 'motion-journal');
 assert.equal(landingJournal().label, CLASSROOM_ASSESSMENT_BUNDLES[JOURNAL_KEY].label);
-assert.ok(landingInteractionScript().includes(`"&assessment=${JOURNAL_KEY}"`));
-assert.match(main, /<div class="journal" data-journal hidden>/, 'the toggle needs script, so it starts hidden');
-assert.equal(main.match(/<button class="button" type="button" hidden data-copy=/g)?.length, examples.length, 'Copy link starts hidden');
-assert.ok(html.lastIndexOf('<script>') > html.indexOf('</footer>'), 'interaction script runs after the page');
+assert.ok(guidesScript().includes(`"&assessment=${JOURNAL_KEY}"`));
+assert.match(guidesMain, /<div class="journal" data-journal hidden>/, 'the toggle needs script, so it starts hidden');
+assert.equal(guidesMain.match(/<button class="button" type="button" hidden data-copy=/g)?.length, examples.length, 'Copy link starts hidden');
+assert.ok(pages.guides.lastIndexOf('<script>') > pages.guides.indexOf('</footer>'), 'the script runs after the page');
 
 // Kit files are the generated fabrication sheets, and each row says what is on it.
 const allKitFiles = LANDING_KIT_GROUPS.flatMap(group => group.files);
 const kitFiles = allKitFiles.filter(file => file.source !== undefined);
+for (const file of allKitFiles) for (const name of [file.pdf, file.file]) if (name) assert.ok(pages.kit.includes(`href="../landing/kit/${name}" download`), `kit/ offers ${name}`);
 assert.equal(new Set(allKitFiles.flatMap(({ file, pdf }) => [file, pdf].filter(Boolean))).size, kitFiles.length + allKitFiles.filter(({ pdf }) => pdf).length);
 // A printer gets PDFs: a browser prints an SVG smaller than it is, and the holes then miss the board.
 assert.ok(LANDING_KIT_GROUPS.find(group => group.title === 'Printer')!.files.every(({ pdf }) => pdf));
@@ -251,56 +319,69 @@ assert.deepEqual([24, 40, 56].map(teeth => copiesOf('Large sheet', `${teeth} Too
 
 assert.equal(keepUnitsTogether('a 4 mm hole, 12 × 12 in, 56 tooth'), 'a 4&nbsp;mm hole, 12&nbsp;×&nbsp;12&nbsp;in, 56&nbsp;tooth');
 
-// A class space build (VITE_CLASS_SPACE=1) links the teacher page and says what a class
-// stores; any other build never mentions a class space and says nothing is uploaded.
-const classHtml = renderLandingPage({ version: '9.8.7', css, tokens, content, classSpace: true });
-assert.doesNotMatch(html, /href="class\/"|class space/i, 'a build without the class space never mentions it');
-assert.match(html, /<strong>No accounts\.<\/strong>/);
-assert.match(html, /<strong>Projects are never uploaded\.<\/strong>/, 'a build without the class space says nothing is uploaded');
-assert.equal(classHtml.match(/href="class\/"/g)?.length, 2, 'the header and the footer link the teacher page, each a full-size control');
-assert.doesNotMatch(classHtml, /never uploaded|<strong>No accounts\.<\/strong>/, 'a class space build claims no account-free, upload-free flow');
-assert.match(classHtml, /<strong>No student accounts\.<\/strong>/);
-assert.match(classHtml, /<strong>Projects are uploaded only when a group joins with its printed card\.<\/strong> From then on, the group's project is saved to its class, where the teacher can export or delete it\./);
-for (const page of [html, classHtml]) assert.match(page, /<strong>Photos keep only the picture\.<\/strong>/, 'every build drops where and when a photo was taken (runtime/import/importedPicture.ts)');
-for (const page of [html, classHtml]) assert.match(page, /After the first visit, an example link also opens without a connection in the same browser\./, 'every build keeps the app after one visit (tests/browser/kept-app.spec.ts)');
-assert.match(classHtml, /deleted 30 days after it is archived, or 13 months after it was made, whichever comes first\. A teacher can also delete a class, or the whole account, at any time\./);
-assert.match(classHtml, /To open a class space, sign in with Google on the Class space page\./, 'the class flow says how a teacher gets a class space');
-// Google's sign-in review asks the homepage to link the privacy notice that the consent screen names.
-assert.match(classHtml, /<p class="privacy-links"><a href="class\/privacy\/">Class space privacy notice<\/a><a href="class\/terms\/">Teacher terms<\/a><a href="class\/schools\/">Privacy and security for schools<\/a><\/p>/, 'the privacy section links the class space privacy notice, the teacher terms, and the page for schools');
-assert.doesNotMatch(html, /<p class="privacy-links"|href="class\/(?:privacy|terms|schools)\/"/, 'a build without the class space links no class space policy');
-assert.match(classHtml, /Joining with the card on any computer or iPad opens the project as the group last saved it\./, 'the class flow says how a group card brings a project back');
-// The owner rejected reassurance lists such as "No accounts or installs" and the
-// claim that work "stays on the computer", which the saved file contradicts (2026-12-19).
-for (const page of [html, classHtml]) assert.doesNotMatch(page, /class="facts"|or installs|stays on (the|each) computer/i, 'no reassurance list and no "stays on the computer" claim');
-assert.equal(classHtml.match(/class="button primary"/g)?.length, 1, 'a class space build keeps one solid primary action');
+// A class space build (VITE_CLASS_SPACE=1) links the teacher page and says when a project is uploaded; any other build never
+// mentions a class space and says nothing is uploaded.
+for (const [name, page] of Object.entries(pages)) assert.doesNotMatch(page, /href="[^"]*class\/|class space|group card|#join/i, `${name}: a build without the class space never mentions it`);
+for (const [name, page] of Object.entries(classPages)) assert.match(page, /<nav class="site-nav"[\s\S]*href="(?:\.\.\/)?class\/">Class space<\/a>\n<\/nav>/, `${name}: the header links the teacher page`);
+const classHtml = classPages.home;
+const privacyOf = (page: string) => page.slice(page.indexOf('<footer class="site-footer" id="privacy">'), page.indexOf('</footer>'));
+const [privacy, classPrivacy] = [html, classHtml].map(privacyOf);
+assert.match(privacy, /MotionCraft has no accounts and no analytics/);
+assert.match(privacy, /Projects are never uploaded\. They are kept only in the browser backup and in the files students save\./, 'a build without the class space says nothing is uploaded');
+assert.match(privacy, /anyone can read it on GitHub, so leave out names\. Watch video plays a YouTube clip in privacy-enhanced mode only when pressed\./, 'this build has no page for schools, so all of it stands here');
+// The accepted privacy notice covers the class space only, and says that this section covers the rest (class/policies.ts).
+assert.doesNotMatch(classHtml, /never uploaded|has no accounts/, 'a class space build claims no account-free, upload-free flow');
+for (const fact of [
+  'asks students for no name, email or birthday, and has no analytics',
+  'A project is uploaded only after a group joins with its card. Any other is kept only in the browser backup and in saved files.',
+  'Feedback is public on GitHub and is sent only when someone presses Send.', 'YouTube loads only when someone presses Watch video.',
+]) assert.ok(classPrivacy.includes(fact), `the privacy section says: ${fact}`);
+for (const section of [privacy, classPrivacy]) assert.match(section, /MotionCraft removes where and when an imported photo was taken, and the camera\./, 'every build drops them (runtime/import/importedPicture.ts)');
+// What the section no longer spells out stands on the page for schools, which it links.
+const schools = schoolsBody();
+for (const fact of [
+  'Students have no accounts', 'asks them for a name, email address, or birthday', 'saved to the class as well as on the device', 'the teacher can delete it at any time',
+  '30 days after it is archived, or 13 months after it was made, whichever comes first', 'The teacher deletes the account', 'We ask students to leave out names',
+  'anyone can read on GitHub', 'privacy-enhanced mode',
+]) assert.ok(schools.includes(fact), `the page for schools says: ${fact}`);
+// Google's sign-in review asks the home page to link the privacy notice that the consent screen names, and to say why MotionCraft asks teachers to sign in.
+assert.match(classPrivacy, /<a href="class\/privacy\/">Privacy notice<\/a>\n<a href="class\/terms\/">Teacher terms<\/a>\n<a href="class\/schools\/">For schools<\/a>/, 'the privacy section links the class space privacy notice, the teacher terms, and the page for schools');
+assert.match(classHtml, /Teachers sign in with Google on the Class space page and print the cards/);
+assert.match(classHtml, /<a class="button" href="app\/#join=card">Group card<\/a>/, 'a student with a card starts here (shared/classProtocol.ts, ANY_CARD)');
+for (const page of [pages.lessons, classPages.lessons]) assert.match(page, /After the first visit, a guide link also opens without a connection in the same browser\./, 'every build keeps the app after one visit (tests/browser/kept-app.spec.ts)');
+assert.match(classPages.lessons, /To open a class space, sign in with Google on the Class space page\./, 'the class flow says how a teacher gets a class space');
+assert.match(classPages.lessons, /Joining with the card on any computer or iPad opens the project as the group last saved it\./, 'the class flow says how a group card brings a project back');
 
-// Pull-request CI and the tag release both exercise the landing page and the
+// Pull-request CI and the tag release both exercise these pages and the
 // app address on the production preview.
 for (const workflow of ['.github/workflows/ci.yml', '.github/workflows/release.yml']) {
   assert.match(read(workflow), /PLAYWRIGHT_SERVER: preview[\s\S]*bunx playwright test tests\/browser\/landing\.spec\.ts/, `${workflow} runs the landing browser check`);
 }
-assert.match(read('package.json'), /vite build && bun scripts\/build-landing\.ts && /, 'the site build writes the landing page after the app');
+assert.match(read('package.json'), /vite build && bun scripts\/build-landing\.ts && /, 'the site build writes these pages after the app');
 assert.doesNotMatch(JSON.parse(read('package.json')).scripts['build:tauri-frontend'], /build-landing/, 'desktop builds contain only the app');
-assert.match(read('scripts/check-browser-bundle.mjs'), /landingPage/, 'the bundle budget covers the landing page');
+assert.match(read('scripts/check-browser-bundle.mjs'), /landingPage/, 'the bundle budget covers these pages');
 
-// A built site (bun run build) serves the landing page at the root and the app
-// under app/; every address the landing page names exists in the build.
+// A built site (bun run build) serves the home page at the root and the app
+// under app/; every address on the home page and the pages beside it exists in the build.
 const dist = join(root, 'dist');
 if (existsSync(join(dist, 'app', 'index.html'))) {
   const built = readFileSync(join(dist, 'index.html'), 'utf8');
-  assert.match(built, /data-motioncraft-landing="\d+\.\d+\.\d+"/, 'dist/index.html is the landing page');
+  assert.match(built, /data-motioncraft-landing="\d+\.\d+\.\d+"/, 'dist/index.html is the home page');
   assert.match(readFileSync(join(dist, 'app', 'index.html'), 'utf8'), /class="boot-version"/, 'dist/app/index.html is the app');
   assert.equal(built.includes('href="class/"'), existsSync(join(dist, 'class', 'index.html')),
-    'the built landing page links the teacher page exactly when the build has one');
+    'the built home page links the teacher page exactly when the build has one');
   assert.deepEqual(JSON.parse(readFileSync(join(dist, 'version.json'), 'utf8')), JSON.parse(readFileSync(join(dist, 'app', 'version.json'), 'utf8')),
     'the root version.json names the same release as the app');
-  const addresses = [...built.matchAll(/\s(?:href|src)="([^"#?]+)[^"]*"/g)].map(([, value]) => value)
-    .concat([...built.matchAll(/url\('([^']+)'\)/g)].map(([, value]) => value))
-    .filter(value => !/^[a-z]+:/i.test(value));
-  assert.ok(addresses.length > 0);
-  for (const address of addresses) {
-    const file = join(dist, address === './' ? 'index.html' : address.endsWith('/') ? `${address}index.html` : address);
-    assert.ok(existsSync(file) && statSync(file).isFile(), `${address} exists in the build`);
+  for (const folder of ['', 'lessons/', 'guides/', 'kit/', 'classrooms/']) {
+    const page = readFileSync(join(dist, folder, 'index.html'), 'utf8');
+    const addresses = [...page.matchAll(/\s(?:href|src)="([^"#?]+)[^"]*"/g)].map(([, value]) => value)
+      .concat([...page.matchAll(/url\('([^']+)'\)/g)].map(([, value]) => value))
+      .filter(value => !/^[a-z]+:/i.test(value));
+    assert.ok(addresses.length > 0);
+    for (const address of addresses) {
+      const file = join(dist, folder, address.endsWith('/') ? `${address}index.html` : address);
+      assert.ok(existsSync(file) && statSync(file).isFile(), `${address} on /${folder} exists in the build`);
+    }
   }
   // Each cut sheet is a Letter PDF of one or two pages and its SVG twin, like Blueprint's.
   for (const example of examples) {

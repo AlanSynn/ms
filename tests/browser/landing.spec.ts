@@ -5,18 +5,19 @@ import { releaseNoteForVersion } from '../../utils/releaseNotes';
 import { RELEASE_READ_KEY } from '../../utils/releaseReadState';
 import { GETTING_STARTED_SESSION_KEY } from '../../utils/startupFlow';
 
-// The production preview serves the teacher landing page at the site base and the
-// app under app/ (vite.config.ts, scripts/build-landing.ts).
+// The production preview serves the home page at the site base, a folder for each page beside it, and the app under app/
+// (vite.config.ts, scripts/build-landing.ts).
 const SITE_PATH = process.env.PLAYWRIGHT_SITE_PATH ?? '/';
 const APP_PATH = process.env.PLAYWRIGHT_BASE_PATH ?? `${SITE_PATH}app/`;
+const PAGES = [['the home page', ''], ['lessons/', 'lessons/'], ['guides/', 'guides/'], ['kit/', 'kit/'], ['classrooms/', 'classrooms/']] as const;
 
-test('the site root is the teacher landing page and opens the app', async ({ page, baseURL }) => {
+test('the site root is the home page and opens the app', async ({ page, baseURL }) => {
   const failures: string[] = [];
   page.on('pageerror', error => failures.push(error.message));
   page.on('requestfailed', request => failures.push(`${request.url()}: ${request.failure()?.errorText}`));
   page.on('response', response => {
     if (response.status() >= 400) failures.push(`${response.status()}: ${response.url()}`);
-    expect(new URL(response.url()).origin, 'the landing page loads nothing from another site').toBe(new URL(baseURL!).origin);
+    expect(new URL(response.url()).origin, 'the home page loads nothing from another site').toBe(new URL(baseURL!).origin);
   });
   await page.goto(SITE_PATH);
   await expect(page.locator('body')).toHaveAttribute('data-motioncraft-landing', /^\d+\.\d+\.\d+$/);
@@ -51,7 +52,7 @@ test('tabs opened at the old root address still find the release version', async
   expect(await root.json()).toEqual(await app.json());
 });
 
-// The landing page's example cards link to app/?lesson=<guide id>.
+// Make this on the home page and the cards on guides/ link to app/?lesson=<guide id>.
 const recordGettingStarted = (page: Page) => page.addInitScript(() => {
   const target = window as typeof window & { __gettingStartedShown?: boolean };
   target.__gettingStartedShown = false;
@@ -164,116 +165,139 @@ test('an untouched guide in the browser backup does not hold up a lesson link', 
   await expect(page.getByTestId('options-assessment-status')).toHaveAttribute('data-active-assessment-key', 'motion-journal');
 });
 
-// The landing page's own content: examples, cut sheets, and class steps.
-test('the landing page shows each example with its cut sheet and teacher notes', async ({ page }) => {
+// The places that the home page had until 0.0.32, and the short address, lead to where their content is now.
+for (const [old, now, seen] of [
+  ['#examples', 'guides/', 'h1'],
+  ['#example-spin-gears', 'guides/#example-spin-gears', '#example-spin-gears'],
+  ['#build', 'kit/', 'h1'],
+  ['#teaching', 'lessons/#run-a-class', '#run-a-class'],
+  ['go/', 'lessons/', 'h1'],
+] as const) {
+  test(`${old} leads to ${now}`, async ({ page, baseURL }) => {
+    await page.goto(SITE_PATH + old);
+    await expect(page).toHaveURL(new URL(SITE_PATH + now, baseURL).href);
+    await expect(page.locator(seen)).toBeInViewport();
+  });
+}
+
+test('the opening of the home page fits the first screen of a laptop', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto(SITE_PATH);
-  for (const name of ['Used in real classrooms', 'Ready lessons', 'Examples', 'Cut and build', 'Teaching with MotionCraft', 'Privacy']) {
-    await expect(page.getByRole('heading', { level: 2, name })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const bottom = await page.locator('.hero-stage').evaluate(element => element.getBoundingClientRect().bottom);
+  expect(bottom, 'title, sentence, buttons and moving picture, with the header').toBeLessThanOrEqual(768);
+});
+
+test('Group card opens the dialog for the printed card', async ({ page, request }) => {
+  await page.goto(SITE_PATH);
+  const card = page.getByRole('link', { name: 'Group card' });
+  if ((await request.get(`${SITE_PATH}class/schools/`)).status() !== 200) {
+    await expect(card, 'a build without the class space has no group cards').toHaveCount(0);
+    return;
   }
-  const examples = page.locator('li.example');
-  await expect(examples.getByRole('heading', { level: 3 })).toHaveText(['Flying bird', 'Waving arm', 'Walking leg', 'Stepping tiger', 'Elephant trunk', 'Spin gears']);
+  await card.click();
+  await dismissStartupAnnouncement(page);
+  await expect(page.getByRole('dialog', { name: 'Group card' })).toBeVisible();
+});
+
+const scrollThrough = (page: Page) => page.evaluate(async () => {
+  for (let top = 0; top < document.documentElement.scrollHeight; top += 400) {
+    window.scrollTo(0, top);
+    await new Promise(resolve => setTimeout(resolve, 30));
+  }
+});
+const imagesLoaded = (page: Page) => page.evaluate(() => Array.from(document.images).every(image => image.complete && image.naturalWidth > 0));
+
+for (const [name, path] of PAGES) {
+  test(`every picture of ${name} loads, and nothing on it fails`, async ({ page, baseURL }) => {
+    const failures: string[] = [];
+    page.on('pageerror', error => failures.push(error.message));
+    page.on('response', response => {
+      if (response.status() >= 400) failures.push(`${response.status()}: ${response.url()}`);
+      if (new URL(response.url()).origin !== new URL(baseURL!).origin) failures.push(`from another site: ${response.url()}`);
+    });
+    await page.goto(SITE_PATH + path);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+    await scrollThrough(page);
+    await expect.poll(() => imagesLoaded(page)).toBe(true);
+    expect(failures).toEqual([]);
+  });
+}
+
+test('guides/ shows each guide with its cut sheet and teacher notes', async ({ page }) => {
+  await page.goto(`${SITE_PATH}guides/`);
+  const guides = page.locator('li.example');
+  await expect(guides.getByRole('heading', { level: 2 })).toHaveText(['Flying bird', 'Waving arm', 'Walking leg', 'Stepping tiger', 'Elephant trunk', 'Spin gears']);
   const waving = page.locator('#example-waving-arm');
   await expect(waving.getByText('Big idea')).toBeHidden();
   await waving.getByText('Teacher notes').click();
   await expect(waving.getByText('Big idea')).toBeVisible();
   await expect(waving.getByText('Rotary motion can become swinging motion.')).toBeVisible();
-
-  // Every picture is a loaded image, including the ones below the first screen.
-  await page.evaluate(async () => {
-    for (let top = 0; top < document.documentElement.scrollHeight; top += 400) {
-      window.scrollTo(0, top);
-      await new Promise(resolve => setTimeout(resolve, 30));
-    }
-  });
-  await expect.poll(() => page.evaluate(() => Array.from(document.images).every(image => image.complete && image.naturalWidth > 0))).toBe(true);
 });
 
-// Photos from real classes run past slowly below the hero; Pause photos stops
-// them, and with reduced motion they stand still as a row to scroll.
-test('the classroom photos move, and Pause photos stops them', async ({ page }) => {
-  await page.goto(SITE_PATH);
-  await expect(page.getByRole('heading', { level: 2, name: 'Used in real classrooms' })).toBeVisible();
-  const strip = page.getByRole('region', { name: 'Photos from the classes' });
-  const list = strip.locator('.photos');
-  await expect(list.locator('li:not([aria-hidden="true"])')).toHaveCount(9);
-  await expect(list.locator('li[aria-hidden="true"] img[alt=""]'), 'the copies that close the loop are hidden from screen readers').toHaveCount(9);
-  await strip.scrollIntoViewIfNeeded();
-  const offset = () => list.evaluate(element => new DOMMatrix(getComputedStyle(element).transform).m41);
-  const start = await offset();
-  await expect.poll(offset, { message: 'the strip moves to the left' }).toBeLessThan(start);
-  // Every photo, and every copy, loads once the strip comes near.
-  await expect.poll(() => list.locator('img').evaluateAll(images => images.every(image => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0))).toBe(true);
-
-  await page.getByRole('button', { name: 'Pause photos' }).click();
-  await expect(page.getByRole('button', { name: 'Play photos' })).toBeVisible();
-  await expect.poll(() => list.evaluate(element => getComputedStyle(element).animationPlayState)).toBe('paused');
-  await page.getByRole('button', { name: 'Play photos' }).click();
-  await expect.poll(() => list.evaluate(element => getComputedStyle(element).animationPlayState)).toBe('running');
-  await strip.hover();
-  await expect.poll(() => list.evaluate(element => getComputedStyle(element).animationPlayState), { message: 'hovering stops the strip' }).toBe('paused');
+test('the photos on classrooms/ stand still, all of them in view of a reader', async ({ page }) => {
+  await page.goto(`${SITE_PATH}classrooms/`);
+  const photos = page.locator('.photos li');
+  await expect(photos).toHaveCount(9);
+  for (const photo of await photos.all()) await expect(photo.locator('figcaption')).toBeVisible();
+  expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+  await expect(page.getByRole('button')).toHaveCount(0);
 });
 
-test('with reduced motion the classroom photos are a row to scroll', async ({ browser, baseURL }) => {
-  const context = await browser.newContext({ baseURL, reducedMotion: 'reduce' });
-  const page = await context.newPage();
-  await page.goto(SITE_PATH);
-  const strip = page.getByRole('region', { name: 'Photos from the classes' });
-  await expect(strip.locator('li')).toHaveCount(9);
-  await expect(strip).not.toHaveClass(/is-moving/);
-  await expect(page.getByRole('button', { name: 'Pause photos' })).toBeHidden();
-  expect(await strip.locator('.photos').evaluate(element => getComputedStyle(element).animationName)).toBe('none');
-  await strip.focus();
-  await page.keyboard.press('ArrowRight');
-  await expect.poll(() => strip.evaluate(element => element.scrollLeft), { message: 'the arrow keys scroll the photos' }).toBeGreaterThan(0);
-  await context.close();
-});
-
-test('every landing download is the file its link names', async ({ page, request }) => {
-  await page.goto(SITE_PATH);
-  const links = await page.locator('a[download]').evaluateAll(anchors => anchors.map(anchor => (anchor as HTMLAnchorElement).href));
-  expect(links.length).toBe(6 * 2 + 12);
-  for (const link of links) {
-    const response = await request.get(link);
-    expect(response.status(), link).toBe(200);
-    const body = await response.body();
-    if (link.endsWith('.pdf')) {
-      expect(response.headers()['content-type']).toContain('application/pdf');
-      expect(body.subarray(0, 5).toString('latin1')).toBe('%PDF-');
-    } else {
-      expect(response.headers()['content-type']).toContain('image/svg+xml');
-      expect(body.toString('utf8')).toMatch(/<svg[\s>]/);
+test('every download is the file its link names', async ({ page, request }) => {
+  for (const [path, count] of [['guides/', 6 * 2], ['kit/', 12]] as const) {
+    await page.goto(SITE_PATH + path);
+    const links = await page.locator('a[download]').evaluateAll(anchors => anchors.map(anchor => (anchor as HTMLAnchorElement).href));
+    expect(links.length, path).toBe(count);
+    for (const link of links) {
+      const response = await request.get(link);
+      expect(response.status(), link).toBe(200);
+      const body = await response.body();
+      if (link.endsWith('.pdf')) {
+        expect(response.headers()['content-type']).toContain('application/pdf');
+        expect(body.subarray(0, 5).toString('latin1')).toBe('%PDF-');
+      } else {
+        expect(response.headers()['content-type']).toContain('image/svg+xml');
+        expect(body.toString('utf8')).toMatch(/<svg[\s>]/);
+      }
     }
   }
 });
 
-test('a ready lesson leads from its row to its page, and from there into the app', async ({ page, baseURL }) => {
+test('a ready lesson leads from the home page and from lessons/ to its page, and from there into the app', async ({ page, baseURL }) => {
+  const lesson = new URL(`${SITE_PATH}lessons/gears/`, baseURL).href;
   await page.goto(SITE_PATH);
-  await page.getByRole('main').getByRole('link', { name: 'See lessons' }).click();
-  await expect(page.getByRole('heading', { level: 2, name: 'Ready lessons' })).toBeInViewport();
+  await page.getByRole('link', { name: 'Does a bigger gear make it faster?' }).click();
+  await expect(page).toHaveURL(lesson);
+  await page.goto(SITE_PATH);
+  await page.getByRole('link', { name: 'All six lessons' }).click();
+  await expect(page.locator('li.lesson')).toHaveCount(6);
   await page.getByRole('link', { name: 'Open lesson: Does a bigger gear make it faster?' }).click();
-  await expect(page).toHaveURL(new URL(`${SITE_PATH}lessons/gears/`, baseURL).href);
+  await expect(page).toHaveURL(lesson);
   await page.getByRole('link', { name: 'Open it' }).click();
   await expect(page).toHaveURL(new URL(`${APP_PATH}?lesson=spin-gears&assessment=predict-then-test`, baseURL).href);
 });
 
-test('Open example opens that guide in the app', async ({ page, baseURL }) => {
-  await page.goto(SITE_PATH);
-  await page.getByRole('link', { name: 'Open example: Walking leg' }).click();
-  await expect(page).toHaveURL(new URL(`${APP_PATH}?lesson=walking-leg`, baseURL).href);
-  await dismissStartupAnnouncement(page);
-  await expect(page.getByTestId('character-make-it-yours')).toBeVisible();
-  await expect(page.getByTestId('status-bar')).toContainText('Make a foot step ready');
-});
+for (const [path, button, id, ready] of [['', 'Make this: Elephant trunk', 'elephant-trunk', 'Make a trunk lift ready'], ['guides/', 'Open guide: Walking leg', 'walking-leg', 'Make a foot step ready']] as const) {
+  test(`${button} opens that guide in the app`, async ({ page, baseURL }) => {
+    await page.goto(SITE_PATH + path);
+    await page.getByRole('link', { name: button }).click();
+    await expect(page).toHaveURL(new URL(`${APP_PATH}?lesson=${id}`, baseURL).href);
+    await dismissStartupAnnouncement(page);
+    await expect(page.getByTestId('character-make-it-yours')).toBeVisible();
+    await expect(page.getByTestId('status-bar')).toContainText(ready);
+  });
+}
 
 test('journal questions and Copy link carry the assessment to the app', async ({ page, baseURL }) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await page.goto(SITE_PATH);
+  await page.goto(`${SITE_PATH}guides/`);
   const card = page.locator('#example-spin-gears');
-  const open = card.getByRole('link', { name: 'Open example: Spin gears' });
-  await expect(open).toHaveAttribute('href', 'app/?lesson=spin-gears');
+  const open = card.getByRole('link', { name: 'Open guide: Spin gears' });
+  await expect(open).toHaveAttribute('href', '../app/?lesson=spin-gears');
 
   await page.getByLabel('Add journal questions to these links').check();
-  await expect(open).toHaveAttribute('href', 'app/?lesson=spin-gears&assessment=motion-journal');
+  await expect(open).toHaveAttribute('href', '../app/?lesson=spin-gears&assessment=motion-journal');
   await card.getByRole('button', { name: 'Copy link: Spin gears' }).click();
   await expect(card.getByRole('status')).toHaveText('Link copied.');
   const copied = await page.evaluate(() => navigator.clipboard.readText());
@@ -286,87 +310,94 @@ test('journal questions and Copy link carry the assessment to the app', async ({
   await expect(page.getByTestId('classroom-assessment-prompt').first()).toHaveAttribute('data-assessment-key', 'motion-journal');
 });
 
-test('the landing page fits a phone and works from the keyboard', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(SITE_PATH);
-  await page.keyboard.press('Tab');
-  const skip = page.getByRole('link', { name: 'Skip to content' });
-  await expect(skip).toBeFocused();
-  await expect(skip).toBeInViewport();
-  await expect(page.locator('header').getByRole('link', { name: 'Open MotionCraft' })).toBeVisible();
+for (const [name, path] of PAGES) {
+  test(`${name} fits a phone and works from the keyboard`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(SITE_PATH + path);
+    await page.keyboard.press('Tab');
+    const skip = page.getByRole('link', { name: 'Skip to content' });
+    await expect(skip).toBeFocused();
+    await expect(skip).toBeInViewport();
+    await expect(page.getByRole('link', { name: 'Open MotionCraft' }), 'one way into the app, on the first screen').toBeInViewport();
 
-  const layout = await page.evaluate(() => {
-    const small = Array.from(document.querySelectorAll<HTMLElement>('a, button, summary, label'))
-      .filter(element => element.offsetParent !== null && !element.classList.contains('skip-link'))
-      .filter(element => element.getBoundingClientRect().height < 44)
-      .map(element => element.textContent?.trim());
-    return { scrollWidth: document.documentElement.scrollWidth, small };
+    const layout = await page.evaluate(() => {
+      const small = Array.from(document.querySelectorAll<HTMLElement>('a, button, summary, label'))
+        .filter(element => element.offsetParent !== null && !element.classList.contains('skip-link'))
+        .filter(element => element.getBoundingClientRect().height < 44)
+        .map(element => element.textContent?.trim());
+      return { scrollWidth: document.documentElement.scrollWidth, small };
+    });
+    expect(layout.scrollWidth, 'nothing scrolls sideways at 390px').toBeLessThanOrEqual(390);
+    expect(layout.small, 'every control is at least 44px tall').toEqual([]);
   });
-  expect(layout.scrollWidth, 'nothing scrolls sideways at 390px').toBeLessThanOrEqual(390);
-  expect(layout.small, 'every control is at least 44px tall').toEqual([]);
-});
+}
 
 // From a phone to a laptop every row stays whole (DESIGN.md "Landing page"): the
-// example cards share their rows evenly, no header link sits alone on a row, and
-// Open MotionCraft stays beside the brand. A class space build adds a fourth
+// cards share their rows evenly, no header link sits alone on a row, and
+// Open MotionCraft stays beside the brand. A class space build adds a third
 // header link, so this runs on builds with and without it.
 for (const viewport of [{ width: 1440, height: 900 }, { width: 1180, height: 820 }, { width: 1024, height: 768 }, { width: 820, height: 1180 }, { width: 390, height: 844 }]) {
-  test(`the landing page keeps its rows whole at ${viewport.width}px`, async ({ page }) => {
+  test(`the pages keep their rows whole at ${viewport.width}px`, async ({ page }) => {
     await page.setViewportSize(viewport);
-    await page.goto(SITE_PATH);
-    await page.evaluate(() => document.fonts.ready);
-    const layout = await page.evaluate(() => {
-      const perRow = (elements: Element[]) => {
-        const rows = new Map<number, number>();
-        for (const element of elements) {
-          const top = Math.round(element.getBoundingClientRect().top);
-          rows.set(top, (rows.get(top) ?? 0) + 1);
-        }
-        return [...rows.values()];
-      };
-      const middle = (element: Element) => {
-        const box = element.getBoundingClientRect();
-        return (box.top + box.bottom) / 2;
-      };
-      const header = document.querySelector('.site-header')!;
-      return {
-        cards: perRow(Array.from(document.querySelectorAll('li.example'))),
-        links: perRow(Array.from(header.querySelectorAll('nav a'))),
-        buttonOffset: Math.abs(middle(header.querySelector('.brand')!) - middle(header.querySelector('a.button')!)),
-      };
-    });
-    expect(new Set(layout.cards).size, `every row holds as many example cards as the others (${layout.cards.join(', ')})`).toBe(1);
-    expect(Math.min(...layout.links), `no header link sits alone on a row (${layout.links.join(', ')})`).toBeGreaterThan(1);
-    expect(layout.buttonOffset, 'Open MotionCraft stays beside the brand').toBeLessThan(4);
+    for (const [name, path] of PAGES) {
+      await page.goto(SITE_PATH + path);
+      await page.evaluate(() => document.fonts.ready);
+      const layout = await page.evaluate(() => {
+        const perRow = (elements: Element[]) => {
+          const rows = new Map<number, number>();
+          for (const element of elements) {
+            const top = Math.round(element.getBoundingClientRect().top);
+            rows.set(top, (rows.get(top) ?? 0) + 1);
+          }
+          return [...rows.values()];
+        };
+        const middle = (element: Element) => {
+          const box = element.getBoundingClientRect();
+          return (box.top + box.bottom) / 2;
+        };
+        const header = document.querySelector('.site-header')!;
+        const button = header.querySelector('a.button');
+        return {
+          cards: Array.from(document.querySelectorAll('.three, .examples, .photos'), list => perRow(Array.from(list.children))),
+          links: perRow(Array.from(header.querySelectorAll('nav a'))),
+          buttonOffset: button ? Math.abs(middle(header.querySelector('.brand')!) - middle(button)) : 0,
+        };
+      });
+      for (const cards of layout.cards) expect(new Set(cards).size, `${name}: every row holds as many cards as the others (${cards.join(', ')})`).toBe(1);
+      expect(Math.min(...layout.links), `${name}: no header link sits alone on a row (${layout.links.join(', ')})`).toBeGreaterThan(1);
+      expect(layout.buttonOffset, `${name}: Open MotionCraft stays beside the brand`).toBeLessThan(4);
+    }
   });
 
   test(`running text stays within 36rem a line at ${viewport.width}px`, async ({ page }) => {
     await page.setViewportSize(viewport);
-    await page.goto(SITE_PATH);
-    await page.evaluate(() => document.fonts.ready);
-    const tooWide = await page.evaluate(() => {
-      const limit = 36 * parseFloat(getComputedStyle(document.documentElement).fontSize);
-      const range = document.createRange();
-      // The widest rendered line of an element's text, not the width of its box.
-      const widestLine = (element: Element) => {
-        const lines = new Map<number, { left: number; right: number }>();
-        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-          range.selectNodeContents(node);
-          for (const rect of Array.from(range.getClientRects())) {
-            if (!rect.width) continue;
-            const top = Math.round(rect.top);
-            const line = lines.get(top);
-            lines.set(top, { left: Math.min(line?.left ?? rect.left, rect.left), right: Math.max(line?.right ?? rect.right, rect.right) });
+    for (const [name, path] of PAGES) {
+      await page.goto(SITE_PATH + path);
+      await page.evaluate(() => document.fonts.ready);
+      const tooWide = await page.evaluate(() => {
+        const limit = 36 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+        const range = document.createRange();
+        // The widest rendered line of an element's text, not the width of its box.
+        const widestLine = (element: Element) => {
+          const lines = new Map<number, { left: number; right: number }>();
+          const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            range.selectNodeContents(node);
+            for (const rect of Array.from(range.getClientRects())) {
+              if (!rect.width) continue;
+              const top = Math.round(rect.top);
+              const line = lines.get(top);
+              lines.set(top, { left: Math.min(line?.left ?? rect.left, rect.left), right: Math.max(line?.right ?? rect.right, rect.right) });
+            }
           }
-        }
-        return Math.max(0, ...Array.from(lines.values(), line => line.right - line.left));
-      };
-      // The rows of the lessons and of the kit files are tables, not running text. The paragraphs in them count.
-      return Array.from(document.querySelectorAll('main p, main li:not(.lesson-list > li, .file-list > li)'))
-        .map(element => ({ text: element.textContent!.replace(/\s+/g, ' ').trim().slice(0, 48), width: Math.round(widestLine(element)) }))
-        .filter(block => block.width > limit + 1);
-    });
-    expect(tooWide, 'no paragraph or list item runs wider than 36rem, about 75 characters').toEqual([]);
+          return Math.max(0, ...Array.from(lines.values(), line => line.right - line.left));
+        };
+        // The rows of the lessons and of the kit files are tables, not running text. The paragraphs in them count.
+        return Array.from(document.querySelectorAll('main p, footer p, main li:not(.lesson-list > li, .rows > li, .file-list > li)'))
+          .map(element => ({ text: element.textContent!.replace(/\s+/g, ' ').trim().slice(0, 48), width: Math.round(widestLine(element)) }))
+          .filter(block => block.width > limit + 1);
+      });
+      expect(tooWide, `${name}: no paragraph or list item runs wider than 36rem, about 75 characters`).toEqual([]);
+    }
   });
 }

@@ -5,7 +5,7 @@ import { collectStaticImportClosure } from './browser-bundle-graph.mjs';
 
 const filesIn = directory => existsSync(directory) ? readdirSync(directory, { withFileTypes: true })
   .flatMap(entry => entry.isDirectory() ? filesIn(join(directory, entry.name)) : [join(directory, entry.name)]) : [];
-const browserRoots = ['components', 'hooks', 'utils', 'runtime', 'shared', 'class'];
+const browserRoots = ['components', 'hooks', 'utils', 'runtime', 'shared', 'class', 'landing'];
 const errors = [];
 for (const file of browserRoots.flatMap(filesIn).filter(file => /\.[jt]sx?$/.test(file))) {
   const source = readFileSync(file, 'utf8');
@@ -56,7 +56,7 @@ if (!classSpaceBuild) {
   if (!assets.some(name => /^classSpaceEntry-[\w-]+\.js$/.test(name))) errors.push('A class space build emitted no class entry chunk.');
   if (/classSpace/.test(readFileSync(join(appDist, 'index.html'), 'utf8'))) errors.push('index.html preloads class space code.');
   // A site build carries the teacher page (vite.class.config.ts) and, beside it, the teacher terms, the privacy notice,
-  // and the page for schools (class/policies.ts); like the landing page, they load nothing from another site, and the
+  // and the page for schools (class/policies.ts); like the home page, they load nothing from another site, and the
   // three static pages run no script.
   if (appDist !== 'dist') {
     const outside = /<(?:script|link|img|iframe|source|video|audio)\b[^>]*\b(?:src|href)=["']?(?:https?:)?\/\//i;

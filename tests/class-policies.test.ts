@@ -50,7 +50,7 @@ assert(existsSync(new URL('../public/fonts/atkinson-hyperlegible-next-latin.woff
 // ---- Every page.
 const pages = Object.fromEntries(POLICY_PAGES.map(page => [page, renderPolicyPage({ page, version: '1.2.3', head })])) as Record<typeof POLICY_PAGES[number], string>;
 assert.deepEqual([...POLICY_PAGES], ['terms', 'privacy', 'schools']);
-// Addresses a site build serves: the landing page, its privacy section, the teacher page, the app, these pages, and the icon.
+// Addresses a site build serves: the home page, its privacy section, the teacher page, the app, these pages, and the icon.
 const served = new Set(['/ms/', '/ms/class/', '/ms/app/', '/ms/class/terms/', '/ms/class/privacy/', '/ms/class/schools/', '/ms/landing/icon.png']);
 for (const page of POLICY_PAGES) {
   const html = pages[page];

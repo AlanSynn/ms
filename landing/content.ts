@@ -1,7 +1,7 @@
-// What the teacher landing page says. Examples, teacher notes, and mechanisms
-// come from the app's own registries, so the page and the app always offer the
-// same guides; enabling a guide adds its card here (and its screenshot must be
-// captured, see docs/landing-page.md). Pure data: scripts/build-landing.ts
+// What the home page and the pages beside it say. Guides, teacher notes, and mechanisms
+// come from the app's own registries, so the pages and the app always offer the
+// same guides; enabling a guide adds its card to the guides page (and its screenshot
+// must be captured, see docs/landing-page.md). Pure data: scripts/build-landing.ts
 // writes the files these entries name.
 import { CLASSROOM_LESSONS, hasOwnFigure } from '../utils/project';
 import { CLASSROOM_ASSESSMENT_BUNDLES, MECHANISM_USE_EXAMPLES } from '../utils/classroomContent';
@@ -64,6 +64,8 @@ export const EXAMPLE_IMAGES: Record<string, LandingImage> = {
 export type ClassroomPhoto = LandingImage & { caption: string };
 export type ClassroomStudy = {
   lead: string;
+  /** The home page's line about the study. */
+  short: string;
   stats: ReadonlyArray<{ value: string; label: string }>;
   photos: readonly ClassroomPhoto[];
   note: string;
@@ -77,6 +79,7 @@ export type ClassroomStudy = {
 // names, and class documents hidden, so they are never recaptured.
 export const CLASSROOM_STUDY: ClassroomStudy = {
   lead: 'Four K–8 STEM teachers helped design MotionCraft. Three of them then taught with an earlier version, and all three said they would use it again.',
+  short: 'Three teachers taught 129 students in grades 6 and 8 with an earlier version, and all three said they would use it again.',
   stats: [
     { value: '129', label: 'students, in groups of two or three' },
     { value: '4', label: 'classes, in grades 6 and 8' },
@@ -175,6 +178,10 @@ export const landingExamples = () => enabledLessons().map(lesson => {
     ] as const,
   };
 });
+
+/** The three guides on the home page: a linkage that carries a whole figure, one that moves a part of it, and gears. */
+const HOME_GUIDES = ['flying-bird', 'elephant-trunk', 'spin-gears'];
+export const homeGuides = () => HOME_GUIDES.map(id => landingExamples().find(example => example.id === id)!);
 
 /** The guides with the character that everybody starts with: the studies compare how its limbs and its cut parts are shown. */
 export const characterExamples = () => landingExamples().filter(({ id }) => !hasOwnFigure(id));

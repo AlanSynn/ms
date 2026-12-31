@@ -1,5 +1,5 @@
 // The page at a short address (`go/<word>/`): it goes straight to the app. scripts/build-lessons.ts writes them.
-import { escapeHtml } from '../page';
+import { escapeHtml } from '../shell';
 
 /** The title is what a message or a class page shows for the link. A browser without script follows the refresh or the link. */
 export const renderGoPage = (title: string, href: string) => `<!DOCTYPE html>

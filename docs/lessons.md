@@ -8,9 +8,10 @@ it, so it works for a class with files only as well as in a [class space](class-
 
 | What | Where |
 |---|---|
-| The list | `READY_LESSONS` in `landing/lessons/lessons.ts`. The home page, Today's lesson on the teacher page, the lesson's page and the short addresses all read it |
+| The list | `READY_LESSONS` in `landing/lessons/lessons.ts`. `lessons/`, the home page (three of them), Today's lesson on the teacher page, the lesson's page and the short addresses all read it |
 | The pages to print | one file for each lesson beside the list (`gears.ts`, `wave.ts`, …), named in `sheets.ts`. `paper.ts` has what they are made of |
-| The lesson's own page | `landing/lessons/page.ts`, with `client.ts` for its addresses, Copy link and Print pages, and `lesson.css` behind the home page's styles |
+| The lesson's own page | `landing/lessons/page.ts`, with `client.ts` for its addresses, Copy link and Print pages, and `lesson.css` behind the styles that all pages share |
+| The page of all lessons | `landing/lessons/list.ts` |
 | Pictures of the app | `pictures.ts`. `scripts/capture-landing-images.ts` takes them ([Recapture pictures](landing-page.md#recapture-pictures)) |
 | The build | `scripts/build-lessons.ts`, which `scripts/build-landing.ts` calls |
 
@@ -21,7 +22,8 @@ it, so it works for a class with files only as well as in a [class space](class-
 | `lessons/<id>/` | The lesson's page. `#card` shows it for a class whose groups have cards |
 | `go/<word>` | The lesson in the app, for a class without group cards |
 | `go/<word>/card` | The Group card dialog, then the lesson. Only a build with the class space has it |
-| `lessons/`, `go/` | The list on the home page |
+| `lessons/` | All lessons, and how to run a class |
+| `go/` | Goes on to `lessons/` |
 
 - **A word never changes and never goes away.** It is on paper in classrooms. `tests/lessons.test.ts` lists the words.
 - **Two addresses, because the address is all that the app knows.** With cards, the app has to ask for the card before the

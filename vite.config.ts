@@ -33,7 +33,7 @@ if (studySummaryEnabled && e2eDiagnosticsEnabled) {
 }
 
 // A site build puts the app under app/ so scripts/build-landing.ts can write the
-// teacher landing page at the site root. A relative-base build (Tauri, `--base ./`)
+// home page at the site root and the pages beside it. A relative-base build (Tauri, `--base ./`)
 // keeps the app at the dist root, and the dev server keeps serving it at the base.
 // Preview serves the whole dist at the site base, so it serves both pages, and
 // like the static hosts it answers a missing file with 404 instead of a page.
