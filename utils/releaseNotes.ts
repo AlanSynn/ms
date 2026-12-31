@@ -19,6 +19,25 @@ export type ReleaseNote = ReleaseNoteRef & {
 // removal. Older releases remain bundled and readable.
 // Versions record when an update shipped, not which build may display it.
 export const RELEASE_NOTES: readonly ReleaseNote[] = [{
+  id: 'one-each-v1',
+  version: '0.0.31',
+  highlights: [{
+    title: 'One more path, one more mechanism',
+    text: 'Draw a second path and press Add mechanism in Blueprint. The first mechanism stays as it is. To take a path away, press Delete path under More in Path.',
+    destination: 'path.addMotion',
+    image: { path: 'release-notes/add-mechanism-v1.png', size: [1000, 500], alt: 'Blueprint says Fix: Add a mechanism for Right foot, with the button Add mechanism. Beside it, a character with a mechanism on its left hand.' },
+  }, {
+    title: 'See all your mechanisms move together',
+    text: 'Design shows every mechanism of your project at once. Press Fit to see the whole motion.',
+    destination: 'design.mechanism',
+    image: { path: 'release-notes/together-v1.png', size: [1000, 500], alt: 'Design with one character and two four-bar linkages, one that moves the left hand and one that moves the right foot.' },
+  }, {
+    title: 'Ready means the arm can reach',
+    text: 'Fit motion goes only as far as an arm or a leg reaches. When a mechanism pulls too far, Blueprint says what to do before you cut.',
+    destination: 'foundry.fitPath',
+    image: { path: 'release-notes/in-reach-v1.png', size: [1000, 500], alt: 'A red note in Blueprint: Fix: use Fit motion for Left hand, or change its path. The mechanism pulls it too far. The button under it says Fit motion.' },
+  }],
+}, {
   id: 'tiger-elephant-v1',
   version: '0.0.30',
   highlights: [{
