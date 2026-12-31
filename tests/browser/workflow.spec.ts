@@ -1792,7 +1792,7 @@ test('character → path → foundry → design → blueprint runs end-to-end in
     page.waitForEvent('download'),
     page.getByRole('button', { name: 'Download character STL' }).click()
   ]);
-  expect(stlDownload.suggestedFilename()).toMatch(/custom-parts\.stl$/);
+  expect(stlDownload.suggestedFilename()).toMatch(/-character\.stl$/);
   const stlPath = await stlDownload.path();
   expect(stlPath, 'STL download path').toBeTruthy();
   const stlText = await readFile(stlPath!, 'utf8');
@@ -2189,7 +2189,7 @@ test('Options and validation gates update browser blueprint output', async ({ pa
   await page.locator('label').filter({ hasText: 'anchor X' }).locator('input[type="number"]').press('Enter');
   await clickStage(page, 'Blueprint');
   await expect(page.getByTestId('blueprint-control-panel').getByText(/pin off grid/)).toBeVisible();
-  await expect(page.getByRole('button', { name: /Snap to hole/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Fit motion/ })).toBeVisible();
   await expect(page.getByTestId('blueprint-build-print')).toBeDisabled();
 
   expectCleanPage(pageErrors, consoleErrors);
