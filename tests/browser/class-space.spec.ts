@@ -3,7 +3,7 @@
 // class Worker (scripts/class-dev-server.ts); two browser contexts are two
 // devices of one group. The default browser suite runs against a build without
 // the class space and checks that nothing of it is there.
-import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { dismissStartupAnnouncement } from './startupHarness';
 
@@ -14,6 +14,12 @@ const IPAD_UA = 'Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1
 
 const chip = (page: Page) => page.getByTestId('status-bar').getByTestId('class-status');
 const entry = (page: Page) => page.getByTestId('getting-started-dialog');
+/** The read-only view shows the work: a canvas without height is there for every other check, and empty for a teacher. */
+const expectWorkToFill = async (dialog: Locator) => {
+  const [canvas, sheet] = [dialog.locator('canvas'), dialog.getByTestId('earlier-version-preview')];
+  await expect(canvas).toBeVisible();
+  await expect.poll(async () => (await canvas.boundingBox())!.height / (await sheet.boundingBox())!.height).toBeGreaterThan(0.4);
+};
 const classRequests = (page: Page) => {
   const seen: string[] = [];
   page.on('request', request => { if (new URL(request.url()).pathname.includes('/api/')) seen.push(request.url()); });
@@ -147,6 +153,7 @@ test.describe('class space', () => {
     const viewer = b.page.getByTestId('class-view-dialog');
     await expect(viewer.getByTestId('earlier-version-preview')).toBeVisible();
     await expect(viewer.getByTestId('earlier-version-preview')).toHaveAttribute('data-preview-read-only', 'true');
+    await expectWorkToFill(viewer);
     await viewer.getByTestId('earlier-version-back').click();
     await expect(viewer).toHaveCount(0);
     // B has not chosen yet: closing the view returns to the group's choices.
@@ -156,6 +163,10 @@ test.describe('class space', () => {
     await expect(chip(b.page)).toHaveAttribute('data-class-status', 'saved');
     // The group's project opens like a project file and lands where Open Project lands.
     await expect(b.page.getByTestId('workflow-stage-path')).toHaveAttribute('aria-current', 'step');
+    // It goes on at the path that the group has, so nothing asks for another one.
+    await expect(b.page.getByTestId('selected-motion-target')).toHaveValue('right_hand_part');
+    await b.page.getByTestId('workflow-stage-foundry').click();
+    await expect(b.page.getByRole('button', { name: 'Fit motion', exact: true })).toBeEnabled();
     await b.page.getByTestId('workflow-stage-project').click();
     await expect(b.page.getByTestId('class-space-card')).toContainText(group.name);
 
@@ -186,7 +197,12 @@ test.describe('class space', () => {
     // Pasted into the iPad's open app, the link arrives as a fragment change.
     await b.page.goto(shared);
     const view = b.page.getByTestId('class-view-dialog');
-    await expect(view.getByTestId('earlier-version-preview')).toBeVisible();
+    for (const width of [390, 1024, 1366]) {
+      await b.page.setViewportSize({ width, height: 768 });
+      await expectWorkToFill(view);
+      const sheet = (await view.getByTestId('earlier-version-preview').boundingBox())!;
+      expect(sheet.x + sheet.width, `the view fits ${width}px`).toBeLessThanOrEqual(width);
+    }
     await view.getByTestId('earlier-version-restore').click();
     await expect(view).toHaveCount(0);
     expect(new URL(b.page.url()).hash).toBe('');
@@ -215,6 +231,7 @@ test.describe('class space', () => {
     const saved = teacher.page.getByTestId('class-view-dialog');
     await expect(saved.getByTestId('earlier-version-preview')).toHaveAttribute('data-preview-read-only', 'true');
     await expect(saved).toContainText(group.name);
+    await expectWorkToFill(saved);
     await saved.getByTestId('earlier-version-back').click();
     await expect(entry(teacher.page), 'closing it leaves an ordinary app').toBeVisible();
     await expect(chip(teacher.page)).toHaveCount(0);
