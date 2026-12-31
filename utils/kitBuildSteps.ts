@@ -32,6 +32,12 @@ const addsFrom = (parts: readonly MechanismPart[]): Adds => (ids, ...others) => 
     partNames: [...ids.flatMap(id => { const { name, extras = [] } = parts.find(part => part.id === id)!; return [name, ...extras]; }), ...others]
 });
 
+/** Whether a still part has a hole that takes a pin there. Otherwise it has a mark, and somebody holds it. */
+export const isPinned = ({ groundHole, crossHole, boardHole }: Pick<KitCharacterPinV1, 'groundHole' | 'crossHole' | 'boardHole'>) =>
+    groundHole !== undefined || crossHole !== undefined || Boolean(boardHole);
+/** Which of these pins, counted from 0, go into the cross beam, for `standParts`. */
+export const inCrossBeam = (pins: readonly Pick<KitCharacterPinV1, 'crossHole'>[]) => pins.flatMap(({ crossHole }, index) => crossHole === undefined ? [] : [index]);
+
 export const listWords = (items: readonly (string | number)[]) =>
     items.length <= 1 ? `${items[0] ?? ''}` : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 
@@ -258,7 +264,7 @@ const countedKeepers = (name: string, count: number) => {
 
 /** One step per still part, named for it, with what holds it in front of the mechanism in each of its holes (`standParts`). */
 const characterSteps = (pins: readonly KitCharacterPinV1[], held: readonly MechanismPart[], canStand: boolean): StepDraft[] => {
-    const pinned = pins.filter(pin => pin.groundHole !== undefined || pin.boardHole !== undefined);
+    const pinned = pins.filter(isPinned);
     return [...new Set(pins.map(({ partName }) => partName))].map((part): StepDraft => {
         const own = pinned.filter(({ partName }) => partName === part);
         const fixes = { phase: 'fix' as const, pieceIds: [...new Set(pins.filter(({ partName }) => partName === part).map(({ partId }) => partId))], label: `Fix ${part}` };
@@ -267,14 +273,36 @@ const characterSteps = (pins: readonly KitCharacterPinV1[], held: readonly Mecha
             instruction: `Hold ${part} in front of the mechanism at its marks on the layout sheet.${canStand ? '' : ' The kit has no part for this.'}`
         };
         const beamHoles = own.flatMap(({ groundHole }) => groundHole ?? []).sort((a, b) => a - b);
-        const holes = beamHoles.length ? holesPhrase('ground-beam', beamHoles) : holesPhrase('board', own.map(({ boardHole }) => boardHole!));
+        const crossHoles = own.flatMap(({ crossHole }) => crossHole ?? []);
+        const holes = beamHoles.length ? holesPhrase('ground-beam', beamHoles) : crossHoles.length ? holesPhrase('cross-beam', crossHoles) : holesPhrase('board', own.map(({ boardHole }) => boardHole!));
         const parts = held.filter(({ on }) => own.some(pin => on[0] === `T${pinned.indexOf(pin) + 1}`));
         const spacers = parts.filter(({ kind }) => kind === 'spacer');
-        const instruction = !spacers.length ? `Pin ${part} to ${holes}, in front of the mechanism.`
+        const keepers = parts.find(({ kind, extras }) => kind === 'pin' && extras);
+        const instruction = !spacers.length && keepers ? `Put ${part} on ${keepers.name}s through ${holes}, in front of the mechanism. ${
+            `Wrap a ${keepers.extras![0].toLowerCase()} around each one behind ${part} and one in front of it, so that it stays there.`}`
+            : !spacers.length ? `Pin ${part} to ${holes}, in front of the mechanism.`
             : `Put ${part} on ${own.length > 1 ? 'axles' : 'an axle'} through ${holes}, with ${countedKeepers(spacers[0].name, spacers.length / own.length)} behind it${own.length > 1 ? ' on each' : ''}. ${
-                `Keep it in place behind the ${beamHoles.length ? 'beam' : 'board'} and in front of ${part}.`}`;
-        return { ...fixes, instruction, partNames: [part, ...parts.flatMap(({ name, extras = [] }) => [name, ...extras])], groundHoles: beamHoles };
+                `Keep it in place behind the ${beamHoles.length ? 'beam' : crossHoles.length ? 'cross beam' : 'board'} and in front of ${part}.`}`;
+        return { ...fixes, instruction, partNames: [part, ...parts.flatMap(({ name, extras = [] }) => [name, ...extras])], groundHoles: beamHoles, ...(crossHoles.length ? { crossHoles } : {}) };
     });
+};
+
+/** The two beams that make the ground reach under a still part, and the pins that make them stiff. */
+const frameSteps = ({ frame }: KitBuildV1): StepDraft[] => {
+    if (!frame) return [];
+    const [cross, brace] = frame.beams;
+    const [atGround, braced, corner] = frame.joints;
+    return [
+        {
+            phase: 'ground', label: 'Add cross beam', beamIds: [cross.id], groundHoles: holesOf(atGround), crossHoles: [atGround.crossHole!], partNames: [cross.name, atGround.pin],
+            instruction: `Pin hole ${atGround.crossHole} of ${counted(cross.holes, 'hole beam')} behind ground-beam hole ${atGround.groundHole}. Line it up with the layout sheet.`
+        },
+        {
+            phase: 'ground', label: 'Add brace', beamIds: [brace.id], groundHoles: holesOf(braced), crossHoles: [corner.crossHole!], partNames: [brace.name, corner.pin, braced.pin],
+            instruction: `Behind both, pin hole ${corner.braceHole} of ${counted(brace.holes, 'hole beam')} to cross-beam hole ${corner.crossHole} and hole ${braced.braceHole} to ground-beam hole ${braced.groundHole}. ${
+                'At the ground beam, leave room for one beam between them.'} No pin may stand out in front.`
+        }
+    ];
 };
 
 /** The steps that build the mechanism, and the part a student turns to test it. */
@@ -332,6 +360,7 @@ export const kitBuildSteps = (
             partNames: [ground.name, ...standParts],
             groundHoles: ground.usedHoles
         }] : []),
+        ...frameSteps(build),
         // The character is joined first, up to the joints that are on the mechanism, so the steps after it attach and fix it.
         ...joinCharacterSteps(characterJointPins, leftApart),
         ...mechanism.steps,

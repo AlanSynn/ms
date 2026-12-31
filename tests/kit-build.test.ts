@@ -38,18 +38,21 @@ const withMechanism = (project: ProjectState, change: Partial<MechanismConfig>):
 // Pins: three two-part mechanism joints and the three-part output joint, and one for each of the character's joints
 // between parts: 13, less the one that is on the output joint. The torso stands in front of the links, on two axles when
 // it runs over the ground beam (waving arm): a bush on both ends of each, and three behind the torso. The walking leg's
-// torso is held at its marks and takes none, and no dowel is long enough to hold one there.
+// torso is beside that beam, so it stands on a cross beam behind it, one bush further, and two pins and a pin 3L hold that
+// beam and its brace. A 9-in dowel reaches to the front and has a rubber band on both sides of the torso.
 const fourBarLego = (lesson: 'waving-arm' | 'walking-leg') => [
     ['Liftarm 1×3 (32523)', 1],
     ['Liftarm 1×5 (32316)', 1],
+    ...(lesson === 'waving-arm' ? [] : [['Liftarm 1×7 (32524)', 2]]),
     ['Liftarm 1×9 (40490)', 1],
     ['Liftarm 1×15 (32278)', 1],
-    ['Pin without Friction Ridges (3673)', 3 + 12],
-    ['Pin 3L without Friction Ridges (32556)', 1],
-    ...(lesson === 'waving-arm' ? [['Axle 6L (3706)', 2], ['Bush (3713)', 2 * (2 + 3)]] : []),
+    ['Pin without Friction Ridges (3673)', 3 + 12 + (lesson === 'waving-arm' ? 0 : 2)],
+    ['Pin 3L without Friction Ridges (32556)', lesson === 'waving-arm' ? 1 : 2],
+    ...(lesson === 'waving-arm' ? [['Axle 6L (3706)', 2], ['Bush (3713)', 2 * (2 + 3)]] : [['Axle 7L (44294)', 2], ['Bush (3713)', 2 * (2 + 4)]]),
     ['Open frame 5×11 (64178)', 1]
 ];
 const fourBarDazzlinks = [['5-hole beam', 2], ['11-hole beam', 4], ['3-in dowel', 3 + 1 + 12], ['9-in dowel', 1]];
+const heldByDazzlinks = [...fourBarDazzlinks.slice(0, 3), ['9-in dowel', 1 + 2], ['Rubber band', 4]];
 
 for (const lesson of ['waving-arm', 'walking-leg'] as const) {
     const plan = createBuildPlanV1(createLessonProject(lesson));
@@ -76,7 +79,7 @@ for (const lesson of ['waving-arm', 'walking-leg'] as const) {
     assert.deepEqual(dazzlinks.blockers, lesson === 'waving-arm' ? [] : [stripsTouchFix]);
     assert.equal(dazzlinks.scale, 1.27);
     assert.deepEqual(dazzlinks.buildSizeMm, { width: 355.6, height: 355.6 });
-    assert.deepEqual(partsOf(dazzlinks), fourBarDazzlinks, `${lesson}: DazzLinks parts list`);
+    assert.deepEqual(partsOf(dazzlinks), lesson === 'waving-arm' ? heldByDazzlinks : fourBarDazzlinks, `${lesson}: DazzLinks parts list`);
     assert.deepEqual(dazzlinks.ground?.kind === 'beam' && dazzlinks.ground.usedHoles, [2, 10]);
     assert.deepEqual(dazzlinks.strips.map(strip => [strip.id, strip.holes, strip.spareHoles]), lesson === 'waving-arm'
         ? [['input', 5, 2], ['output', 5, 0], ['coupler', 11, 2]]
@@ -130,21 +133,25 @@ beamPair.forEach(hole => assert(edgeDistance(hole, printedTorso.outlineMm) >= LE
 // gear crank's (and a new type fails to compile first).
 assert.throws(() => kitBuildSteps(waving, 'piston' as KitMechanismType, [], { parts: [], hasPath: true }), /Unhandled kit mechanism type: piston/);
 const walking = buildWith(LEGO_TECHNIC, createLessonProject('walking-leg'));
-assert(walking.characterPins.every(pin => pin.groundHole === undefined), 'a torso beside the ground beam is held at its layout marks');
-assert(walking.steps.some(step => step.instruction === 'Hold Torso in front of the mechanism at its marks on the layout sheet.'));
+assert(walking.characterPins.every(pin => pin.groundHole === undefined && pin.crossHole !== undefined), 'a torso beside the ground beam stands on the cross beam');
+assert.deepEqual(walking.steps.slice(1, 4).map(step => step.label), ['Set up ground beam', 'Add cross beam', 'Add brace'], 'the ground is stiff before anything goes on it');
 
 // Spin gears: LEGO gears stand in for G3 + G1; DazzLinks prints them at its scale.
 const spinPlan = createBuildPlanV1(createLessonProject('spin-gears'));
 const spinLego = kitBuildForPlan(spinPlan, LEGO_TECHNIC);
 assert.equal(spinLego.support, 'kit');
 assert.deepEqual(partsOf(spinLego), [
+    ['Liftarm 1×7 (32524)', 1],
+    ['Liftarm 1×9 (40490)', 1],
     ['Liftarm 1×15 (32278)', 1],
-    // The crank pin, where the hand and the arm meet, and the character's other 12 joints.
-    ['Pin without Friction Ridges (3673)', 1 + 12],
+    // The crank pin, where the hand and the arm meet, the character's other 12 joints, and two for the cross beam and its brace.
+    ['Pin without Friction Ridges (3673)', 1 + 12 + 2],
+    ['Pin 3L without Friction Ridges (32556)', 1],
     ['Gear 8 Tooth (3647)', 1],
     ['Gear 24 Tooth (3648)', 1],
     ['Axle 4L (3705)', 2],
-    ['Bush (3713)', 3],
+    ['Axle 7L (44294)', 2],
+    ['Bush (3713)', 3 + 2 * (2 + 4)],
     ['Liftarm 1×2 - Axle Hole (60483)', 1],
     ['Open frame 5×11 (64178)', 1]
 ]);
@@ -154,8 +161,8 @@ assert.deepEqual(gearSteps(spinLego), [
     ['Keep it in place behind the beam and in front of the gear.', 'Axle 4L (3705)', 'Bush (3713)', 'Bush (3713)'],
     ['Keep it in place behind the beam. The crank goes in front.', 'Axle 4L (3705)', 'Bush (3713)']
 ]);
-assert(spinLego.steps.some(step => step.instruction === 'Hold Torso in front of the mechanism at its marks on the layout sheet.'),
-    'the ground-beam holes under this torso lie 4.3 mm from its shoulder pins, and two 4.8 mm holes with card between them need 6.8 mm');
+assert(spinLego.characterPins.length === 2 && spinLego.characterPins.every(pin => pin.groundHole === undefined && pin.crossHole !== undefined),
+    'the torso stands on the cross beam: the ground-beam holes under this torso lie 4.3 mm from its shoulder pins, and two 4.8 mm holes with card between them need 6.8 mm');
 assert.deepEqual(spinLego.gears.map(gear => [gear.teeth, gear.groundHole, gear.pitchRadiusMm]), [[8, 9, 4], [24, 7, 12]], 'gears mesh two holes apart at 0.4 scale');
 for (const gear of spinLego.gears) {
     const source = point(spinPlan, gear.id);
@@ -164,11 +171,14 @@ for (const gear of spinLego.gears) {
 }
 const spinDazzlinks = kitBuildForPlan(spinPlan, DAZZLINKS);
 assert.equal(spinDazzlinks.support, 'hybrid');
-// Dowels: the character's 12 joints, the two gear axles and the one that holds the hand and the arm. A dowel holds three
-// parts. The one that would hold the torso in front of the gears has to hold four, so the build says so and lists none.
-assert.deepEqual(partsOf(spinDazzlinks), [['11-hole beam', 3], ['3-in dowel', 12 + 2 + 1], ['9-in dowel', 1]]);
+// Dowels: the character's 12 joints, the two gear axles and the one that holds the hand and the arm. A 3-in dowel holds
+// three parts. The two that hold the torso in front of the gears have to hold four, so they are 9-in ones.
+assert.deepEqual(partsOf(spinDazzlinks), [['11-hole beam', 3], ['3-in dowel', 12 + 2 + 1], ['9-in dowel', 1 + 2], ['Rubber band', 4]]);
 assert.deepEqual(spinDazzlinks.steps.filter(step => step.label === 'Fix Torso').map(({ instruction, partNames }) => [instruction, partNames]),
-    [['Hold Torso in front of the mechanism at its marks on the layout sheet. The kit has no part for this.', ['Torso']]]);
+    [[
+        'Put Torso on 9-in dowels through ground-beam holes 1 and 3, in front of the mechanism. Wrap a rubber band around each one behind Torso and one in front of it, so that it stays there.',
+        ['Torso', ...[1, 2].flatMap(() => ['9-in dowel', 'Rubber band', 'Rubber band'])]
+    ]]);
 assert.deepEqual(spinDazzlinks.printed.map(part => [part.teeth, part.quantity, part.pitchRadiusMm, part.centerHoleMm]), [
     [24, 1, 24 * 1.25 * 1.27, 6.35],
     [8, 1, 8 * 1.25 * 1.27, 6.35]

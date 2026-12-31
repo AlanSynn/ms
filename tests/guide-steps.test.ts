@@ -139,13 +139,13 @@ const middleOf = ({ outline }: GuideShape): Point => {
     const middle = (values: number[]) => (Math.min(...values) + Math.max(...values)) / 2;
     return { x: middle(outline.map(({ x }) => x)), y: middle(outline.map(({ y }) => y)) };
 };
+const holeInBeam = ({ startMm, endMm, holes }: { startMm: Point; endMm: Point; holes: number }, scale: number, hole: number): Point => {
+    const along = (hole - 1) / (holes - 1);
+    return { x: (startMm.x + (endMm.x - startMm.x) * along) / scale, y: (startMm.y + (endMm.y - startMm.y) * along) / scale };
+};
 /** A hole of the board: letters go from the left, and numbers from the top. Of a beam: numbers go from its start. */
 const holeInGround = ({ profile: { boardCells, gridPitchMm }, kitBuild }: BuildPlanV1, name: string): Point => {
-    if (kitBuild?.ground?.kind === 'beam') {
-        const { startMm, endMm, holes } = kitBuild.ground;
-        const along = (Number(name) - 1) / (holes - 1);
-        return { x: (startMm.x + (endMm.x - startMm.x) * along) / kitBuild.scale, y: (startMm.y + (endMm.y - startMm.y) * along) / kitBuild.scale };
-    }
+    if (kitBuild?.ground?.kind === 'beam') return holeInBeam(kitBuild.ground, kitBuild.scale, Number(name));
     const middle = (boardCells - 1) / 2;
     return { x: (name.charCodeAt(0) - 65 - middle) * gridPitchMm, y: (middle - Number(name.slice(1)) + 1) * gridPitchMm };
 };
@@ -231,7 +231,7 @@ for (const [name, project] of projects) {
     if (hasCharacter) assert(ofMoved.length && ofStill.length && Math.max(...ofMechanism) < Math.min(...ofMoved) && Math.max(...ofMoved) < Math.min(...ofStill), `${name}: the still pieces are in front`);
 
     // What a sentence names is in its picture, at that place and with that number.
-    let [ofGround, ofStrips, ofGears, ofSpacers, ofPieces, ofTeeth] = [0, 0, 0, 0, 0, 0];
+    let [ofGround, ofCross, ofStrips, ofGears, ofSpacers, ofPieces, ofTeeth] = [0, 0, 0, 0, 0, 0, 0];
     for (const step of steps) {
         const { instruction, scenes } = step;
         if (!scenes) continue;
@@ -253,10 +253,21 @@ for (const [name, project] of projects) {
         for (const [, hole, count, strip] of instruction.matchAll(/hole (\d+) of (?:the |an? )?(?:(\d+)-hole )?((?:\w+ )?(?:links?|beams?)|coupler(?: beam)?)/g)) {
             const role = /^(input|output|drive|coupler)/.exec(strip)?.[1];
             const labelOf = ({ id }: GuideShape) => [...partsOf].flatMap(([ref, parts]) => parts.filter(part => id === `${ref}:${part.id}`))[0].label.toLowerCase();
-            const strips: GuideShape[] = scene.shapes.filter(shape => shape.isNumbered && (!count || shape.holes.length === Number(count)) && (!role || labelOf(shape).startsWith(role)));
+            const strips: GuideShape[] = scene.shapes.filter(shape => shape.isNumbered && (shape.kind !== 'ground' || shape.isActive) && (!count || shape.holes.length === Number(count)) && (!role || labelOf(shape).startsWith(role)));
             assert(strips.length, `${says}: the ${strip} has numbers on its holes`);
             for (const { holes } of strips) assert(holes[Number(hole) - 1] && isRinged(holes[Number(hole) - 1]), `${says}: hole ${hole} of the ${strip} has a ring`);
             ofStrips += 1;
+        }
+
+        // "cross-beam hole 5", "cross-beam holes 4 and 7": the beam behind the ground beam has numbers, a ring and a pin there.
+        for (const [, names] of instruction.matchAll(/cross-beam holes? (\d+(?: and \d+)?)/g)) for (const hole of names.match(/\d+/g)!) {
+            const at = holeInBeam(plan.kitBuild!.frame!.beams[0], plan.kitBuild!.scale, Number(hole));
+            const beam = scene.shapes.find(({ id }) => id === 'cross')!;
+            assert(beam.isNumbered && isAt(beam.holes[Number(hole) - 1], at), `${says}: hole ${hole} has its number`);
+            assert(isRinged(at) && scene.shapes.some(shape => shape.kind === 'pin' && shape.isActive && isAt(middleOf(shape), at)), `${says}: a pin is in cross-beam hole ${hole}`);
+            // One side view stands for equal pins.
+            assert(layers.some(({ name: layer }) => layer === `Cross beam, hole${names.includes('and') ? 's' : ''} ${names}`), `${says}: the side view has the cross beam`);
+            ofCross += 1;
         }
 
         // "holes 2 and 3 of the coupler beam", "the pin in hole 5 of the coupler and fasten it to hole 4": both holes have a number and a ring.
@@ -346,6 +357,7 @@ for (const [name, project] of projects) {
     }
     assert.equal(ofPieces, hasCharacter ? plan.mechanisms.flatMap(({ recipe }) => recipe.outputBindings).length * 2 : 0, `${name}: the pieces of each shared joint lie apart, and then on one pin`);
     assert.equal(ofTeeth, plan.mechanisms.some(({ recipe }) => recipe.type === 'gear_linkage' || recipe.outputBindings.some(({ portId }) => portId.startsWith('H2'))) ? 1 : 0, `${name}: the teeth`);
+    assert.equal(ofCross, plan.kitBuild?.frame ? 1 + plan.kitBuild.characterPins.filter(pin => pin.crossHole !== undefined).length : 0, `${name}: the holes of the cross beam`);
     assert(ofGround > 1 && (ofStrips > 3 || ofGears), `${name}: the sentences name holes`);
     if (!plan.kitBuild) assert.equal(ofSpacers, [...partsOf.values()].flat().filter(({ kind }) => kind === 'spacer').length, `${name}: every spacer is in a sentence`);
 

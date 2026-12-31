@@ -106,6 +106,25 @@ test.describe('kit views', () => {
     expect(errors).toEqual([]);
   });
 
+  test('the torso stands on a cross beam where the ground beam does not pass under it', async ({ page }, testInfo) => {
+    const errors = pageErrors(page);
+    await openProjectFile(page, testInfo, 'spin-lego', withKit(createLessonProject('spin-gears'), LEGO_TECHNIC));
+    await goStage(page, 'blueprint');
+    const sheet = page.getByTestId('blueprint-kit-layout');
+    await expect(sheet).toContainText('Cross beam');
+    await expect(sheet).toContainText('Brace');
+    if (process.env.KIT_PICTURES) await page.screenshot({ path: `${process.env.KIT_PICTURES}/blueprint.png` });
+
+    await goStage(page, 'assembly');
+    const layout = page.getByTestId('assembly-kit-layout');
+    for (const [step, beam, holes] of [['Add cross beam', 'cross', 1], ['Add brace', 'cross', 1], ['Fix Torso', 'cross', 2]] as const) {
+      await page.getByRole('button', { name: step }).first().click();
+      await expect(layout.getByTestId(`assembly-kit-layout-${beam}`).locator('[data-highlight]')).toHaveCount(holes);
+      if (process.env.KIT_PICTURES) await page.screenshot({ path: `${process.env.KIT_PICTURES}/assembly-${step.replaceAll(' ', '-')}.png` });
+    }
+    expect(errors).toEqual([]);
+  });
+
   test('a step lists a repeated part once, with its count, and lights up what it adds', async ({ page }, testInfo) => {
     const errors = pageErrors(page);
     const console = consoleErrors(page);

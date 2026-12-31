@@ -4,8 +4,10 @@ import { printedPinHoles } from './buildPlanCharacter';
 import type { BuildPlanMechanismV1, BuildPlanV1 } from './buildPlanTypes';
 import { pinHoleMm } from './characterPinPlan';
 import { boardHoles, SCENE_PX_PER_MM, sceneToBoardRaw } from './coordinates';
+import { inCrossBeam, isPinned } from './kitBuildSteps';
 import { gearTrainRotations, generateMechanismPointTraces, validStateFor } from './kinematics';
-import { jointOfOutput, mechanismParts, PAPER_FASTENER, standParts, type MechanismPart } from './mechanismParts';
+import { kitStandParts } from './kitStand';
+import { jointOfOutput, mechanismParts, PAPER_FASTENER, type MechanismPart } from './mechanismParts';
 import { nearestOnEdge, pointInsideOutline } from './outlineContainment';
 import { partsOnBoard } from './partsOnBoard';
 
@@ -33,7 +35,8 @@ export type GuideShape = {
 /** What holds things together: a paper fastener, the pin of a kit, or the axle of a gear. */
 export type GuidePinKind = 'fastener' | 'bolt' | 'pin' | 'dowel' | 'axle';
 
-export type GuideLayer = { name: string; kind: 'ground' | 'part' | 'spacer' | 'piece'; isNew: boolean };
+/** A `gap` is a layer that stays empty. */
+export type GuideLayer = { name: string; kind: 'ground' | 'part' | 'spacer' | 'gap' | 'piece'; isNew: boolean };
 /** What lies on one pin, from the back to the front. A fastener is open when nothing else goes on it; `tabs` is what the step says then. */
 export type GuideStack = { layers: GuideLayer[]; pin: { name: string; kind: GuidePinKind; isNew: boolean; isOpen: boolean; tabs?: string } };
 
@@ -104,24 +107,32 @@ export const pinKindOf = ({ profile: { buildKit } }: BuildPlanV1, pin?: Mechanis
     buildKit ? pin?.label === 'Axle' ? 'axle' : buildKit.joint.kind
         : pin && pin.name !== PAPER_FASTENER ? 'axle' : 'fastener';
 
-/** What holds the still pieces of the character in front of the mechanisms, in so many holes of the ground (`standParts`). */
-export const standPartsOf = ({ mechanisms, profile }: BuildPlanV1, holes: number) =>
-    standParts(mechanisms.flatMap(({ mechanism }) => mechanism ? mechanismParts(mechanism, profile) : []), profile, holes);
+/** What holds the still pieces of the character in front of the mechanisms, in so many holes of the ground (`kitStandParts`). */
+export const standPartsOf = ({ mechanisms, profile }: BuildPlanV1, holes: number, inCross?: readonly number[]) =>
+    kitStandParts(mechanisms.flatMap(({ mechanism }) => mechanism ? mechanismParts(mechanism, profile) : []), profile, holes, inCross);
 
-/** The beam that a kit stands on, with its holes numbered as the steps number them. */
-export const groundBeamOf = ({ kitBuild }: BuildPlanV1): { name: string; holes: GuideHole[]; shape: GuideShape } | undefined => {
-    if (kitBuild?.ground?.kind !== 'beam') return undefined;
-    const { ground, scale, stripWidthMm, pinHoleMm: holeMm } = kitBuild;
-    const [from, to] = [ground.startMm, ground.endMm].map(({ x, y }) => ({ x: x / scale, y: y / scale }));
-    const holes = Array.from({ length: ground.holes }, (_, index) => {
-        const along = index / Math.max(1, ground.holes - 1);
+type GuideBeam = { id: string; label: string; name: string; holes: GuideHole[]; shape: GuideShape };
+
+/** The beam that a kit stands on, and the beams behind it, each with its holes numbered as the steps number them. From the front to the back. */
+export const groundBeamsOf = ({ kitBuild }: BuildPlanV1): GuideBeam[] => {
+    if (kitBuild?.ground?.kind !== 'beam') return [];
+    return [{ id: 'ground', label: 'Ground beam', ...kitBuild.ground }, ...kitBuild.frame?.beams ?? []].map(beam => beamShape(beam, kitBuild));
+};
+
+const beamShape = (
+    beam: { id: string; label: string; name: string; holes: number; startMm: Point; endMm: Point },
+    { scale, stripWidthMm, pinHoleMm: holeMm }: NonNullable<BuildPlanV1['kitBuild']>
+): GuideBeam => {
+    const [from, to] = [beam.startMm, beam.endMm].map(({ x, y }) => ({ x: x / scale, y: y / scale }));
+    const holes = Array.from({ length: beam.holes }, (_, index) => {
+        const along = index / Math.max(1, beam.holes - 1);
         return { name: String(index + 1), at: { x: from.x + (to.x - from.x) * along, y: from.y + (to.y - from.y) * along } };
     });
     const angle = Math.atan2(to.y - from.y, to.x - from.x);
     const end = (center: Point, middle: number) => arc(center, stripWidthMm / scale / 2, middle - Math.PI / 2, middle + Math.PI / 2, 12);
     return {
-        name: ground.name, holes,
-        shape: { id: 'ground', kind: 'ground', outline: [...end(to, angle), ...end(from, angle + Math.PI)], holes: holes.map(({ at }) => at), holeMm: holeMm / scale }
+        id: beam.id, label: beam.label, name: beam.name, holes,
+        shape: { id: beam.id, kind: 'ground', outline: [...end(to, angle), ...end(from, angle + Math.PI)], holes: holes.map(({ at }) => at), holeMm: holeMm / scale }
     };
 };
 
@@ -146,7 +157,8 @@ export type GuideChange = {
 
 export const growingBuild = (plan: BuildPlanV1) => {
     const { character, kitBuild, profile } = plan;
-    const beam = groundBeamOf(plan);
+    const beams = groundBeamsOf(plan);
+    const [beam] = beams;
     const ground: NonNullable<GuideScene['ground']> = beam ? { kind: 'beam', holes: beam.holes }
         : { kind: 'board', holes: boardHoles(profile).map(hole => ({ name: sceneToBoardRaw(hole, profile).label, at: toMm(hole) })) };
     const holeAt = (point: Point) => nearest(ground.holes, ({ at }) => at, point);
@@ -165,10 +177,15 @@ export const growingBuild = (plan: BuildPlanV1) => {
         return [...group];
     };
     /** The pins that hold the still pieces, each in its hole of the ground, and what is on them: `T1` is in the first hole. */
-    const standing = kitBuild ? kitBuild.characterPins.filter(({ groundHole, boardHole }) => groundHole !== undefined || boardHole)
-        .map(({ id, partId, xMm, yMm }) => ({ ref: id, partIds: [partId], at: { x: xMm / kitBuild.scale, y: yMm / kitBuild.scale } }))
+    const standing: Array<{ ref: string; partIds: readonly string[]; at: Point; crossHole?: number }> = kitBuild ? kitBuild.characterPins.filter(isPinned)
+        .map(({ id, partId, xMm, yMm, crossHole }) => ({ ref: id, partIds: [partId], crossHole, at: { x: xMm / kitBuild.scale, y: yMm / kitBuild.scale } }))
         : character.fixedPins.map(({ ref, partIds, scene }) => ({ ref, partIds, at: toMm(scene) }));
-    const stand = standPartsOf(plan, standing.length);
+    const stand = standPartsOf(plan, standing.length, inCrossBeam(standing));
+    /** The pins that hold the beams of the ground together, each with its hole in every beam that it holds. */
+    const beamPins = (kitBuild?.frame?.joints ?? []).map(({ id, xMm, yMm, pin, groundHole, crossHole, braceHole }) => ({
+        ref: id, at: { x: xMm / kitBuild!.scale, y: yMm / kitBuild!.scale }, pin,
+        holes: new Map([['brace', braceHole], ['cross', crossHole], ['ground', groundHole]].filter((entry): entry is [string, number] => entry[1] !== undefined))
+    }));
 
     const partsOf = new Map(plan.mechanisms.map(({ ref, mechanism }) =>
         [ref, mechanism ? partsOnBoard(mechanism, profile, validStateFor(mechanism).phase) : []]));
@@ -190,7 +207,8 @@ export const growingBuild = (plan: BuildPlanV1) => {
     const shapes = new Map<string, { draw: () => GuideShape; front: () => number }>();
     const levels = new Map<string, number>(pieces.map((piece, index) => [piece.ref, 'level' in piece ? piece.level : 1e6 + index]));
     const inFrontOf = (refs: readonly string[]) => Math.max(-Infinity, ...refs.flatMap(ref => levels.get(ref) ?? [])) + 0.5;
-    if (beam) shapes.set('ground', { draw: () => beam.shape, front: () => -Infinity });
+    [...beams].reverse().forEach(({ id, shape }) => shapes.set(id, { draw: () => shape, front: () => -Infinity }));
+    beamPins.forEach(({ ref, at }) => shapes.set(ref, { draw: () => pinShape(ref, at), front: () => -Infinity }));
     plan.mechanisms.forEach(mechanism => partsIn(mechanism).forEach(part => {
         const ref = partRef(mechanism, part.id);
         shapes.set(ref, { draw: () => shapeOfPart(part, ref), front: () => part.kind === 'pin' ? inFrontOf((onJoint.get(partRef(mechanism, part.on[0])) ?? []).flat()) : -Infinity });
@@ -259,14 +277,18 @@ export const growingBuild = (plan: BuildPlanV1) => {
 
     /** Everything on a pin that holds a still piece in front of the mechanisms. */
     const stackInHole = (index: number, tabs?: string): GuideStack => {
-        const { at, partIds } = standing[index];
+        const { at, partIds, crossHole } = standing[index];
         const own = stand.filter(({ on }) => on[0] === `T${index + 1}`);
         const pin = own.find(({ kind }) => kind === 'pin')!;
+        // What nothing holds apart from the mechanism has one keeper on each side.
+        const around = pin.extras && !own.some(({ kind }) => kind === 'spacer');
         const [behind, inFront] = keepersOf(pin, true);
+        const nextTo = around ? inFront.splice(0, 1) : [];
         return {
             layers: [
-                ...behind, groundLayer(at),
+                ...behind, crossHole === undefined ? groundLayer(at) : { name: `Cross beam, hole ${crossHole}`, kind: 'ground', isNew: false },
                 ...own.filter(({ kind }) => kind === 'spacer').map(({ name }): GuideLayer => ({ name, kind: 'spacer', isNew: true })),
+                ...nextTo,
                 ...partIds.map((id): GuideLayer => ({ name: pieces.find(piece => piece.id === id)!.name, kind: 'piece', isNew: true })),
                 ...inFront
             ],
@@ -360,6 +382,24 @@ export const growingBuild = (plan: BuildPlanV1) => {
             return scene({ ground, shapes: drawn(['ground'], new Set(['ground'])), rings: ringsAt(holes) });
         },
 
+        /** The beams behind the ground beam, with the pins that join them, seen from the side as well: which one is at the back decides where they fit. */
+        addBeams: (ids: readonly string[]): GuideScene => {
+            ids.forEach(id => there.add(id));
+            const joined = beamPins.filter(({ holes }) => ids.some(id => holes.has(id)) && [...holes.keys()].every(id => there.has(id)));
+            joined.forEach(({ ref }) => there.add(ref));
+            return scene({
+                ground, rings: joined.map(({ at, holes }) => ({ at, ...(holes.has('ground') ? { name: String(holes.get('ground')) } : {}) })),
+                shapes: drawn(there, new Set([...ids, ...joined.map(({ ref }) => ref)])).map(shape => shape.kind === 'ground' && shape.id !== 'ground' ? { ...shape, isNumbered: true } : shape),
+                stacks: joined.map(({ pin, holes }): GuideStack => {
+                    const layers = [...beams].reverse().flatMap(({ id, label }): GuideLayer[] => {
+                        return holes.has(id) ? [{ name: `${label}, hole ${holes.get(id)}`, kind: 'part', isNew: ids.includes(id) }]
+                            : id === 'cross' ? [{ name: 'Room for one beam', kind: 'gap', isNew: false }] : [];
+                    });
+                    return { layers, pin: { name: pin, kind: pinKindOf(plan), isNew: true, isOpen: false } };
+                })
+            });
+        },
+
         add: ({ mechanism, parts = [], pieces: added = [], pins = [], joints = [], holes = [], marks = [], turned, tabs }: GuideChange): GuideScene => {
             const own = partsIn(mechanism);
             const active = new Set([...parts.map(id => partRef(mechanism, id)), ...added, ...pins]);
@@ -375,6 +415,7 @@ export const growingBuild = (plan: BuildPlanV1) => {
             // A step can also use the hole of a pin that comes later.
             const used = own.filter(({ id, kind, on }) => kind === 'pin' && (joints.includes(on[0]) || (newAt.has(on[0]) && there.has(partRef(mechanism, id)))));
             const moving = used.filter(({ zMm }) => zMm > 0);
+            const inCross = standing.filter(({ ref, crossHole }) => crossHole !== undefined && pins.includes(ref));
             const inGround = used.filter(({ zMm }) => zMm === 0).map(pin => holeAt(placeOf(pin)).name);
             // The strips whose holes the sentence counts: the new ones, all on a new pin, and the front one on a pin that is there already.
             const counted = new Set(own.filter(part => hasNumbers(part) && (isNew(part.id)
@@ -382,8 +423,9 @@ export const growingBuild = (plan: BuildPlanV1) => {
             return scene({
                 // The links of a kit go on the hole of a gear that the step before has shown.
                 ground, marks: [...marks], measures: kitBuild && !joints.length ? [] : measuresOf(own, moving), turned: mechanism && turned && turnedOf(mechanism, turned),
-                shapes: mechanism ? drawnBehindCharacter(active).map(shape => counted.has(shape.id) ? { ...shape, isNumbered: true } : shape) : drawn(there, active),
-                rings: [...ringsAt([...holes, ...inGround]), ...moving.map(pin => ({ at: placeOf(pin) }))],
+                shapes: mechanism ? drawnBehindCharacter(active).map(shape => counted.has(shape.id) ? { ...shape, isNumbered: true } : shape)
+                    : drawn(there, active).map(shape => shape.id === 'cross' && inCross.length ? { ...shape, isNumbered: true } : shape),
+                rings: [...ringsAt([...holes, ...inGround]), ...inCross.map(({ at }) => ({ at })), ...moving.map(pin => ({ at: placeOf(pin) }))],
                 stacks: worthDrawing(mechanism
                     ? used.filter(({ id }) => there.has(partRef(mechanism, id))).filter(hasKnownStack(mechanism)).map(pin => stackOn(pin, mechanism, isNew, tabs))
                     : standing.flatMap(({ ref }, index) => pins.includes(ref) ? [stackInHole(index, tabs)] : []))

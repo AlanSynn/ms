@@ -125,7 +125,7 @@ const sceneCommands = (scene: GuideScene, box: Box, { gridPitchMm: pitchMm, hole
         return right >= view.x && left <= view.x + view.width && top >= view.y && bottom <= view.y + view.height;
     };
     const shapes = scene.shapes.filter(isSeen);
-    const ground = shapes.find(({ kind }) => kind === 'ground');
+    const ground = shapes.find(({ id }) => id === 'ground');
     const holes = scene.ground?.holes ?? [];
 
     const rings = scene.rings.map(ring => ({ ...ring, at: at(ring.at) }));
@@ -306,7 +306,7 @@ const fastenerCommands = ({ x, y }: Point) => [
 const counted = (count: number, name: string) => `${count}x ${name}`;
 
 const LAYERS = {
-    ground: { half: 25, height: 7 }, part: { half: 22, height: 6 }, spacer: { half: 7, height: 6 }, piece: { half: 22, height: 3 }
+    ground: { half: 25, height: 7 }, part: { half: 22, height: 6 }, spacer: { half: 7, height: 6 }, gap: { half: 0, height: 6 }, piece: { half: 22, height: 3 }
 };
 
 const STACK_WIDTH = 116;
@@ -352,7 +352,8 @@ const stackCommands = (stacks: readonly GuideStack[], box: Box): string[] => {
                 const center = y + room / 2;
                 y += room;
                 return [
-                    ...Array.from({ length: count }, (_, index) =>
+                    // Nothing is drawn where a layer stays empty.
+                    ...Array.from({ length: half ? count : 0 }, (_, index) =>
                         `${isNew ? '0 G 1 g 1.1 w' : '0.55 G 0.92 g 0.6 w'} ${n(x - half)} ${n(center + (index - (count - 1) / 2) * apart - thick / 2)} ${n(half * 2)} ${n(thick)} re B`),
                     `${isNew ? 0 : 0.35} g`,
                     ...lines.map((value, index) => text(value, center + ((lines.length - 1) / 2 - index) * (SMALL + 1)))
