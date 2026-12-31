@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { PDFDocument, PDFName } from 'pdf-lib';
 import type { Point } from '../../types';
 import { createBuildPlanV1 } from '../../utils/buildPlan';
+import { openMechanismSteps } from './assemblyMode';
 import { dismissStartupAnnouncement } from './startupHarness';
 import { APP_PATH, saveFile, drawMark, pixel, installedArtwork } from './paintingHarness';
 
@@ -119,7 +120,7 @@ test('drawn rocket retains ink through custom cuts, files, painted builds and ob
   const pdf = await PDFDocument.load(await readFile(pdfPath));
   expect(pdf.getPages().some(p => p.node.Resources()?.has(PDFName.of('XObject')))).toBe(true);
   await page.getByTestId('workflow-stage-assembly').click();
-  await expect(page.getByTestId('assembly-canvas-preview')).toBeVisible();
+  await page.getByTestId('assembly-step-list').getByRole('button', { name: 'Cut Rocket' }).click();
   await installedArtwork(page, id, initialObject.artwork!.revision);
   await page.screenshot({ path: info.outputPath('rocket-assembly.png') });
 
@@ -175,6 +176,7 @@ test('the guide with one object is painted, checked and built without a characte
   await page.getByTestId('workflow-stage-blueprint').click();
   await expect(page.getByTestId('blueprint-control-panel')).toContainText('Ready.');
   await page.getByTestId('workflow-stage-assembly').click();
+  await openMechanismSteps(page);
   await page.getByTestId('assembly-step-list').getByRole('button', { name: /Attach Bird/ }).click();
   await expect(page.getByText('Fasten Bird to holes 5 and 6 of the coupler, as in the picture, with a spacer on each.').first()).toBeVisible();
   expect(errors).toEqual([]);

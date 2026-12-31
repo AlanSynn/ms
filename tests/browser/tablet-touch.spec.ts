@@ -1,3 +1,4 @@
+import { openMechanismSteps } from './assemblyMode';
 import { expect, test, type CDPSession, type Locator, type Page } from '@playwright/test';
 import { dismissStartupAnnouncement } from './startupHarness';
 
@@ -224,6 +225,7 @@ test('Two fingers bring the mechanism closer in Foundry, Design and Assembly', a
   const client = await page.context().newCDPSession(page);
   for (const step of ['foundry', 'design', 'assembly']) {
     await page.getByTestId(`workflow-stage-${step}`).tap();
+    if (step === 'assembly') await openMechanismSteps(page);
     const picture = page.locator(`[data-stage="${step}"] canvas.foundry-three-canvas`).first();
     const view = page.locator(`[data-stage="${step}"]`).getByTestId('foundry-camera-rig').first();
     await expect(view).toHaveAttribute('data-three-renderer', 'webgl');

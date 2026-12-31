@@ -1,5 +1,6 @@
 // Foundry edits a copy of the project's mechanism. The two must never disagree: a size put back
 // without a word is a wrong cut sheet (ARCHITECTURE.md).
+import { openMechanismSteps } from './assemblyMode';
 import { expect, test, type Page } from '@playwright/test';
 
 import { APP_PATH } from './paintingHarness';
@@ -93,6 +94,7 @@ test('the hand goes into a hole of the middle link, and every step names the sam
   await isIn('design', 'Hole 5');
 
   await page.getByTestId('workflow-stage-assembly').click();
+  await openMechanismSteps(page);
   await page.getByTestId('assembly-step-list').getByRole('button', { name: /Attach Right hand/ }).click();
   await expect(page.locator('.editor-stage-frame[data-stage="assembly"]')).toContainText('Fasten Right hand, then Right lower arm, to hole 5 of the coupler, with a spacer.');
 });

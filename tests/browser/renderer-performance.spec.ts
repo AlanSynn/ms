@@ -199,9 +199,9 @@ test('a step opens with one picture, and nothing is left to compile or to wait f
       counts.programs += 1;
       linkProgram.call(this, program);
     };
-    // Three clears the canvas once for each picture.
+    // Three clears the canvas once for each picture. One that is cut to a single pixel only sends hidden things to the graphics card.
     WebGL2RenderingContext.prototype.clear = function (mask) {
-      counts.pictures += 1;
+      if (!this.isEnabled(this.SCISSOR_TEST)) counts.pictures += 1;
       clear.call(this, mask);
     };
     const watch = () => {

@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef } from "react";
 import type { Dispatch, SetStateAction } from "react";
+import { useKept } from "../../../hooks/useKept";
 import { useWorkspacePlaybackLoop } from "../../../hooks/useWorkspacePlaybackLoop";
 import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
 
 type AssemblyGuidePlaybackOptions = {
   activeStepCount: number;
+  /** What the steps are of. Another one begins at its first step; the same one goes on where somebody left it. */
   resetKey: string;
   playing: boolean;
   setPlaying: Dispatch<SetStateAction<boolean>>;
@@ -35,6 +37,7 @@ export const useAssemblyGuidePlayback = ({
   playbackClock,
 }: AssemblyGuidePlaybackOptions) => {
   const stepProgressRef = useRef(0);
+  const [startedKey, setStartedKey] = useKept("assembly-steps-of", "");
 
   useEffect(() => {
     setStepCount(activeStepCount);
@@ -59,7 +62,8 @@ export const useAssemblyGuidePlayback = ({
   useEffect(() => {
     stepProgressRef.current = 0;
     playbackClock.setPhase(0);
-    setStepIndex(0);
+    if (startedKey !== resetKey) setStepIndex(0);
+    setStartedKey(resetKey);
     setStepProgress(0);
     setPlaying(false);
   }, [playbackClock, resetKey, setPlaying, setStepIndex, setStepProgress]);

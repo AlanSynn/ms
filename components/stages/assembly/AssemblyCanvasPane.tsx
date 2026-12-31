@@ -32,6 +32,7 @@ export const AssemblyCanvasPane = ({
   selectedBuildMechanism,
   buildPlanDigest,
   currentStep,
+  steps,
   lane,
   kit,
   progress,
@@ -47,6 +48,7 @@ export const AssemblyCanvasPane = ({
   selectedBuildMechanism?: BuildPlanMechanismV1;
   buildPlanDigest: string;
   currentStep?: AssemblyPlaybackStep;
+  steps: AssemblyPlaybackStep[];
   lane: AssemblyLane;
   kit: PhysicalKitSettings;
   progress: number;
@@ -69,6 +71,7 @@ export const AssemblyCanvasPane = ({
           recipe: selectedRecipe,
           mechanism: selectedMechanism,
           step: currentStep,
+          steps,
           lane,
           kit,
           progress,
@@ -87,6 +90,7 @@ export const AssemblyCanvasPane = ({
         <div className="assembly-simulation-stack" data-testid="assembly-character-simulation-stack" role="region" aria-label="Assembly step">
           <AssemblyCharacterThreePreview
             project={project}
+            plan={characterAssemblyPlan}
             step={currentCharacterStep}
             progress={progress}
             playing={playing}

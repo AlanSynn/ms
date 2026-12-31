@@ -30,6 +30,11 @@ export const pointToThree = ({ x, y }: Point, z = 0) => new THREE.Vector3((x - 1
 /** One millimetre of a part, for its sizes and for its heights. */
 export const threeUnitsPerMm = (simulationScale: number) => (SCENE_PX_PER_MM * simulationScale) / PX_PER_UNIT;
 
+const EDGE_COLOR = "#334155";
+/** What a later step adds: light enough that only what is there looks built. */
+const TRACE_COLOR = "#94a3b8";
+const TRACE_OPACITY = 0.12;
+
 const HOLE_CORNERS = 16;
 /** The head of a fastener is about this thick, and a pin without a head stands out this far. */
 const HEAD_MM = 0.8;
@@ -101,7 +106,7 @@ const stackOf = (parts: readonly MechanismPart[], explodeMm: number) => {
  * The parts of a mechanism in the 3D view. Every geometry is in millimetres, and one scale brings all of it into the scene:
  * width, holes, teeth and heights keep their proportions, whatever the kit is and however large the picture.
  */
-export const renderFoundryParts = ({ pool, geometryCache, materialCache, parts, places, simulationScale, explodeMm, opacity, colorOf, mechanismId = "" }: {
+export const renderFoundryParts = ({ pool, geometryCache, materialCache, parts, places, simulationScale, explodeMm, opacity, colorOf, isLater, liftOf, mechanismId = "" }: {
   pool: FoundryThreeObjectPool;
   geometryCache: Map<string, THREE.BufferGeometry>;
   materialCache: Map<string, THREE.Material>;
@@ -112,6 +117,10 @@ export const renderFoundryParts = ({ pool, geometryCache, materialCache, parts, 
   explodeMm: number;
   opacity: number;
   colorOf: (part: MechanismPart) => string;
+  /** Nobody has put it in place yet: only a trace of it shows where it will be. */
+  isLater?: (part: MechanismPart) => boolean;
+  /** How many millimetres a part is still in front of its place. */
+  liftOf?: (part: MechanismPart) => number;
   /** Of a mechanism that is drawn beside the one that is open. */
   mechanismId?: string;
 }) => {
@@ -119,11 +128,15 @@ export const renderFoundryParts = ({ pool, geometryCache, materialCache, parts, 
   const material = <T extends THREE.Material>(key: string, create: () => T) => cachedThreeResource(materialCache, key, create, FOUNDRY_CACHE_MARKER);
   // Card is matt, so its light is diffuse only: the physically based material looks the same here and
   // costs a weak GPU several times as much per pixel and per compiled program.
-  const matt = (color: string) => material(`matt:${color}:${opacity.toFixed(3)}`, () => new THREE.MeshLambertMaterial({
-    color, transparent: opacity < 0.995, opacity,
+  const matt = (color: string, shown = opacity) => material(`matt:${color}:${shown.toFixed(3)}`, () => new THREE.MeshLambertMaterial({
+    color, transparent: shown < 0.995, opacity: shown,
+    // A trace hides nothing that lies behind it.
+    depthWrite: shown > TRACE_OPACITY,
     // The edges lie on the front: without this the two fight for one depth.
     polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
   }));
+  // Without blending it has the shader program of the other lines, which is ready before the view opens (warmRenderer.ts).
+  const edges = (color: string) => material(`edges:${color}`, () => new THREE.LineBasicMaterial({ color, blending: THREE.NoBlending }));
   const units = threeUnitsPerMm(simulationScale);
   const { backMm, pinLengthMm } = stackOf(parts, explodeMm);
 
@@ -136,13 +149,15 @@ export const renderFoundryParts = ({ pool, geometryCache, materialCache, parts, 
       const mesh = new THREE.Mesh(geometry(key, () => partGeometry(part)));
       return mesh.add(new THREE.LineSegments(
         geometry(`edges ${key}`, () => edgeGeometry(part)),
-        // Without blending it has the shader program of the other lines, which is ready before the view opens (warmRenderer.ts).
-        material("edges", () => new THREE.LineBasicMaterial({ color: "#334155", blending: THREE.NoBlending })),
+        edges(EDGE_COLOR),
       ));
     });
+    const isTrace = isLater?.(part) ?? false;
     object.name = mechanismId + part.id;
-    object.material = matt(colorOf(part));
-    object.position.copy(pointToThree({ x, y }, backMm(part.zMm) * units));
+    object.material = isTrace ? matt(TRACE_COLOR, TRACE_OPACITY) : matt(colorOf(part));
+    const [outline] = object.children as THREE.LineSegments[];
+    if (outline) outline.material = edges(isTrace ? TRACE_COLOR : EDGE_COLOR);
+    object.position.copy(pointToThree({ x, y }, (backMm(part.zMm) + (liftOf?.(part) ?? 0)) * units));
     object.rotation.z = angle;
     object.scale.set(units * stretch, units, units);
   });

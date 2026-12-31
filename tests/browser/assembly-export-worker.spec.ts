@@ -1,3 +1,4 @@
+import { openMechanismSteps } from './assemblyMode';
 import { dismissStartupAnnouncement } from './startupHarness';
 import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
@@ -134,6 +135,7 @@ test("Blueprint owns reusable export jobs and keeps Character outputs separate",
   expect(stl).toContain("solid motionsmith_custom_parts");
   expect(stl).toContain("facet normal");
   await page.getByTestId("workflow-stage-assembly").click();
+  await openMechanismSteps(page);
   await expect(page.getByTestId("assembly-stack-summary")).toContainText(/^Input link.*Coupler.*Paper fastener$/);
   await expect(page.getByRole("button", { name: "Download Build PDF" })).toHaveCount(0);
   await expect.poll(async () => page.evaluate(() => {

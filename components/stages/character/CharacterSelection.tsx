@@ -8,6 +8,7 @@ import {
 import type {
   AppStage,
   BodyPartLayer,
+  Point,
   ProjectAction,
   ProjectState,
   SceneObject,
@@ -29,6 +30,8 @@ import { ContextHelp } from "../../ui/ContextHelp";
 import type { CharacterImportProgressStore } from "../../../runtime/import/characterImportProgressStore";
 import type { AppCommandHandlerMap } from "../../../utils/appCommands";
 import { createDrawableObject } from "../../../utils/artworkTargets";
+import { motionPreviewForTarget } from "../../../utils/motion";
+import { pulledLimb } from "../../../utils/motionChains";
 import { cutObjects } from "../../../utils/objectOnMechanism";
 import { Paintbrush } from "lucide-react";
 
@@ -162,6 +165,19 @@ export const CharacterSelection = ({
       ? project.parts[project.selectedPartId]
       : undefined) ?? editableParts[0];
   const selectedPartId = selectedEditablePart?.id ?? "";
+  const { pullableJointIds, pullJoint } = useMemo(() => {
+    const limbs = new Map(Object.keys(project.skeleton?.joints ?? {}).flatMap((id) => {
+      const limb = pulledLimb(project, id);
+      return limb ? [[id, limb] as const] : [];
+    }));
+    return {
+      pullableJointIds: new Set(limbs.keys()),
+      pullJoint: (jointId: string, target: Point) => {
+        const { partId, jointIds } = limbs.get(jointId)!;
+        return motionPreviewForTarget(project, partId, jointId, target, undefined, { rootJointId: jointIds[0] });
+      },
+    };
+  }, [project]);
   const cutObjectIds = new Set(cutObjects(project).map(({ id }) => id));
   const paintOwner = draftObject ?? selectedSceneObject ?? selectedEditablePart;
   const paintKind = draftObject || selectedSceneObject ? "object" : "part";
@@ -380,6 +396,8 @@ export const CharacterSelection = ({
                   viewControls={!creativeOpen}
                   inputMode="always"
                   testId="character-three-puppet"
+                  pullableJointIds={pullableJointIds}
+                  pullJoint={pullJoint}
                   onSelectPart={(partId) => dispatch({ type: "select_part", partId })}
                   onSelectSceneObject={(objectId) =>
                     dispatch({ type: "select_scene_object", objectId })

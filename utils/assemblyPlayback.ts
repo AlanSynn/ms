@@ -32,6 +32,8 @@ export type CharacterAssemblyPin = {
     board?: ReturnType<typeof sceneToBoardRaw>;
     partIds: string[];
     partNames: string[];
+    /** The mechanism whose pin this is: nobody joins it on the table. */
+    mechanismId?: string;
 };
 
 export type CharacterAssemblyPartVisual = {

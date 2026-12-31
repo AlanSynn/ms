@@ -11,7 +11,11 @@ import { createBuildPlanV1 } from '../utils/buildPlan';
 import { createGuideProject } from '../utils/guideFigures';
 import { CLASSROOM_LESSONS, createEmptyProject } from '../utils/project';
 import { createDrawableObject } from '../utils/artworkTargets';
-import { buildCharacterAssemblySceneFrame } from '../utils/assemblySceneFrame';
+import { buildCharacterAssemblySceneFrame, buildMechanismAssemblySceneFrame } from '../utils/assemblySceneFrame';
+import { SCENE_PX_PER_MM } from '../utils/coordinates';
+import { mechanismParts } from '../utils/mechanismParts';
+import { partsLaidOut } from '../utils/partsLaidOut';
+import { piecesOnTable } from '../utils/piecesOnTable';
 
 const project = createFabricationReadyFourBarProject();
 const pkg = createFabricationPackage(project);
@@ -89,6 +93,40 @@ assert.equal(JSON.stringify(objectOnly), objectBefore, 'assembly invents no body
     }
   }
   assert.ok(checked > 0, 'the doubled-word check reads real assembly instructions');
+}
+
+// The picture of a step has what is there by then, and only a trace of what comes later.
+for (const lesson of CLASSROOM_LESSONS) {
+  const guide = createGuideProject(lesson.id);
+  const kit = guide.settings.physicalKit;
+  const model = prepareAssemblyGuideModel({ project: guide, selectedRecipeId: null, assemblyMode: 'mechanism', lane: assemblyLaneForExportMode(kit.exportMode) });
+  const { playbackSteps: steps, selectedRecipe: recipe, selectedBuildMechanism, characterAssemblyPlan: plan } = model;
+  const mechanism = selectedBuildMechanism!.mechanism!;
+  const frames = steps.map(step => buildMechanismAssemblySceneFrame({ recipe: recipe!, mechanism, step, steps, lane: 'kit', kit }));
+  assert(frames[0].isLaidOut && !frames[0].laterPartIds!.length, `${lesson.id}: the first step has every part side by side`);
+  const later = frames.slice(1).map(({ laterPartIds }) => laterPartIds!.length);
+  assert(later[0] > 0 && later.at(-1) === 0 && later.every((count, index) => !index || count <= later[index - 1]), `${lesson.id}: the build grows and ends complete`);
+  frames.slice(1).forEach(({ visibleParts, laterPartIds, boardMode, label }) => {
+    assert.notEqual(boardMode, 'hidden', `${lesson.id}: ${label} has the board that the build stands on`);
+    visibleParts.forEach(({ partId = '' }) => assert(!laterPartIds!.includes(partId), `${lesson.id}: ${label} shows what it adds`));
+  });
+  const hangs = frames.find(({ label }) => label.startsWith('Attach'))!;
+  assert(hangs.hungPieceIds!.length > 0 && hangs.hungPieceIds!.every(id => guide.parts[id] || guide.sceneObjects[id]), `${lesson.id}: the picture has what the step attaches`);
+
+  const parts = mechanismParts(mechanism, kit);
+  const laidOut = partsLaidOut(parts, parts.map(() => ({ x: 0, y: 0, angle: 0, stretch: 1 })), 1);
+  const boxes = parts.map(({ outlineMm }, index) => {
+    const [xs, ys] = [outlineMm.map(({ x }) => laidOut[index].x + x * SCENE_PX_PER_MM), outlineMm.map(({ y }) => laidOut[index].y - y * SCENE_PX_PER_MM)];
+    return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+  });
+  boxes.forEach((a, index) => boxes.slice(index + 1).forEach(b =>
+    assert(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top, `${lesson.id}: no part lies on another before the build`)));
+
+  if (!plan.freePivots.length) continue;
+  const joined = piecesOnTable(guide, plan, true);
+  const moved = guide.partOrder.filter(id => joined.parts[id].transform.x !== guide.parts[id].transform.x || joined.parts[id].transform.y !== guide.parts[id].transform.y);
+  const apart = plan.freePivots.filter(({ mechanismId, partIds }) => mechanismId && partIds.length > 1);
+  assert.equal(moved.length > 0, apart.length > 0, `${lesson.id}: only what the mechanism joins lies apart`);
 }
 
 console.log('assembly guide prepared model contract ok');

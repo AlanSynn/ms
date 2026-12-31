@@ -52,6 +52,7 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${serverPort}`,
     acceptDownloads: true,
+    actionTimeout: 30_000, // Tests have no limit, so a click on something that is not there would wait forever.
     serviceWorkers: 'block', // Requests that it answers pass by page.route. tests/browser/kept-app.spec.ts lets it in.
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',

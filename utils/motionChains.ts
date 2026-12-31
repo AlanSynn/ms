@@ -257,6 +257,20 @@ export const describeMotionChain = (project: MotionRig, partId: string | undefin
     };
 };
 
+/**
+ * What comes along when somebody pulls a joint: the limb from where it hangs on the body. The body itself holds joints such
+ * as a shoulder, so nothing follows those: it would come apart.
+ */
+export const pulledLimb = (project: MotionRig, jointId: string): { partId: string; jointIds: string[] } | undefined => {
+    const { skeleton, parts } = project;
+    const heldAt = (id?: string | null) => Object.values(parts).find(({ anchorJointId }) => anchorJointId === id);
+    const part = heldAt(skeleton?.joints[jointId]?.parentId);
+    if (!skeleton || !part) return undefined;
+    const { jointIds } = describeMotionChain(project, part.id, jointId);
+    const isFree = jointIds.length > 1 && heldAt(jointIds[0]) && !motionMovingJointIds(skeleton, jointIds).some(id => skeleton.joints[id].locked);
+    return isFree ? { partId: part.id, jointIds } : undefined;
+};
+
 export const motionChainOptionLabel = (project: MotionRig, partId: string | undefined, jointId: string, options: { rootJointId?: string } = {}): string => {
     const rootJointId = options.rootJointId && motionChainRootJointIds(project, partId, jointId).includes(options.rootJointId)
         ? options.rootJointId : undefined;

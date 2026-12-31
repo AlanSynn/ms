@@ -103,6 +103,7 @@ try {
 
   // Step 2 names its board holes and the order to stack the parts.
   await openStage(page, 'assembly');
+  await page.getByTestId('assembly-mode-switch').getByRole('button', { name: 'Mechanism', exact: true }).click();
   await page.getByTestId('assembly-step-list').getByRole('button', { name: /Set ground pivots/ }).click();
   await page.mouse.move(2, 760);
   await page.waitForTimeout(2500);

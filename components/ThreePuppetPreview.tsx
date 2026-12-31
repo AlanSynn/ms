@@ -249,6 +249,12 @@ const assemblyExplodeAmountForPhase = (phase?: PuppetAssemblyOverlay['phase']) =
   return 1;
 };
 
+/** How far in front of the paper the pins of the joints lie. */
+const PIN_Z = 0.35;
+
+/** How long a limb takes to swing back when it is let go. */
+const SWING_BACK_MS = 260;
+
 /** How far an exploded assembly lifts the part at this place in the stack. */
 const assemblyLift = (index: number, amount: number) => (0.26 + index * 0.055) * amount;
 
@@ -330,7 +336,7 @@ const createExtrudedMesh = (shape: THREE.Shape, material: THREE.Material, edgeMa
   return mesh;
 };
 
-export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PARTS, animatedSceneObjects = EMPTY_ANIMATED_SCENE_OBJECTS, skeleton, paths, selectedPathId, selectedPathPointIndex, showPathHandles = true, playback, motionAt, viewKey, startsIn = '2d', inputMode = 'always', testId = 'three-puppet', viewControls = true, layers = PUPPET_LAYERS, fullScene = false, assemblyOverlay, drawMode = false, onDrawPoint, onDrawEnd, onDrawCancel, onSelectPathPoint, onMovePathPoint, onEndPathPointEdit, onCancelPathPointEdit, pathGestureDraft, onSelectPart, onSelectSceneObject, onSelectJoint, selectableJointIds, onSelectOnlyPointerDown, onSelectOnlyPointerMove, onSelectOnlyPointerUp, onSelectOnlyPointerCancel, onSelectOnlyWheel }: {
+export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PARTS, animatedSceneObjects = EMPTY_ANIMATED_SCENE_OBJECTS, skeleton, paths, selectedPathId, selectedPathPointIndex, showPathHandles = true, playback, motionAt, viewKey, startsIn = '2d', inputMode = 'always', testId = 'three-puppet', viewControls = true, layers = PUPPET_LAYERS, fullScene = false, assemblyOverlay, drawMode = false, onDrawPoint, onDrawEnd, onDrawCancel, onSelectPathPoint, onMovePathPoint, onEndPathPointEdit, onCancelPathPointEdit, pathGestureDraft, onSelectPart, onSelectSceneObject, onSelectJoint, selectableJointIds, pullableJointIds, pullJoint, onSelectOnlyPointerDown, onSelectOnlyPointerMove, onSelectOnlyPointerUp, onSelectOnlyPointerCancel, onSelectOnlyWheel }: {
   project?: ProjectState;
   animatedParts?: Record<string, BodyPartLayer>;
   animatedSceneObjects?: Record<string, SceneObject>;
@@ -368,6 +374,10 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   onSelectJoint?: (jointId: string) => void;
   /** Joints whose hinges take presses; a press near any other hinge goes on to the part underneath. All joints when omitted. */
   selectableJointIds?: readonly string[];
+  /** Joints that a drag pulls instead of the view. The limb follows as far as it comes, and swings back when it is let go. */
+  pullableJointIds?: ReadonlySet<string>;
+  /** The character with this joint pulled to a point. */
+  pullJoint?: (jointId: string, target: Point) => MotionPreview;
   onSelectOnlyPointerDown?: React.PointerEventHandler<HTMLDivElement>;
   onSelectOnlyPointerMove?: React.PointerEventHandler<HTMLDivElement>;
   onSelectOnlyPointerUp?: React.PointerEventHandler<HTMLDivElement>;
@@ -438,8 +448,10 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   const viewerDragRef = useRef<{
     pointerId: number; pointerType: string; button: number; x: number; y: number; lastX: number; lastY: number;
     maxDistance: number; yaw: number; pitch: number; offset: Point;
-    mode: 'orbit' | 'pan' | 'select' | 'draw' | 'path-point' | 'pinch';
+    mode: 'orbit' | 'pan' | 'select' | 'draw' | 'path-point' | 'pinch' | 'joint';
     pinch?: { gesture: TouchPinch; from: PuppetTransientCamera; zoom: number };
+    /** The joint, and where it was from the finger when the drag began. */
+    joint?: { id: string; from: Point };
   } | null>(null);
   const transientCamera = useMemo(
     () => createTransientValueController<PuppetTransientCamera>({
@@ -1277,7 +1289,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
         hardware: jointHardware,
         joints,
         viewScale: VIEW_SCALE,
-        pinZ: 0.35,
+        pinZ: PIN_Z,
         washerZ: 0.55,
         scale: hingeScale,
         isVisible: (jointId) => !assemblyOverlay || (
@@ -1417,42 +1429,68 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     });
   }, [pathGestureDraft, pathsToRender.length, renderPolicy.interactiveDetail.maxPathHandles, renderPolicy.interactiveDetail.maxPathLinePoints, rendererStatus]);
 
+  /** Draws the character in a pose. Without one it stands as it is saved. */
+  const showPose = (preview: MotionPreview | undefined, frameTime?: number) => {
+    if (project) {
+      poseParts(project.partOrder.flatMap(id => preview?.parts[id] ?? project.parts[id] ?? []));
+    }
+
+    const animatedObjects = preview?.sceneObjects ?? {};
+    poseObjects((project?.sceneObjectOrder ?? []).flatMap(id => animatedObjects[id] ?? project?.sceneObjects[id] ?? []));
+
+    const previewSkeleton = preview?.skeleton ?? activeSkeleton;
+    if (previewSkeleton) {
+      bonesRef.current?.place(assemblyOverlay ? undefined : previewSkeleton.joints);
+      const jointHardware = jointHardwareRef.current;
+      if (jointHardware) {
+        const assemblyActiveJoints = new Set(
+          assemblyOverlay?.activeJointIds ?? [],
+        );
+        updatePuppetJointHardwareInstances({
+          hardware: jointHardware,
+          joints: Object.values(previewSkeleton.joints),
+          viewScale: VIEW_SCALE,
+          pinZ: PIN_Z,
+          washerZ: 0.55,
+          scale: hingeScale,
+          isVisible: (jointId) => !assemblyOverlay || (
+            assemblyPhase !== 'character-parts' &&
+            assemblyActiveJoints.has(jointId)
+          ),
+        });
+      }
+    }
+    render(true, frameTime);
+  };
+
+  /** The way back of a limb that somebody let go. */
+  const swingBackRef = useRef<{ frame: number } | null>(null);
+  const stopSwinging = () => {
+    if (swingBackRef.current) cancelAnimationFrame(swingBackRef.current.frame);
+    swingBackRef.current = null;
+  };
+  useEffect(() => stopSwinging, []);
+  const swingBack = (jointId: string, from: Point) => {
+    const home = activeSkeleton?.joints[jointId]?.position;
+    if (!home || !pullJoint || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return showPose(undefined);
+    let start: number | undefined;
+    const swing = { frame: 0 };
+    const step = (time: number) => {
+      start ??= time;
+      const left = Math.max(0, 1 - (time - start) / SWING_BACK_MS) ** 3;
+      showPose(left ? pullJoint(jointId, { x: home.x + (from.x - home.x) * left, y: home.y + (from.y - home.y) * left }) : undefined, time);
+      if (left) swing.frame = requestAnimationFrame(step);
+      else swingBackRef.current = null;
+    };
+    swing.frame = requestAnimationFrame(step);
+    swingBackRef.current = swing;
+  };
+
   useEffect(() => {
     const playbackClock = playback?.clock;
     if (!playbackClock || rendererStatus !== 'webgl') return;
-    const applyPreview = (preview: MotionPreview | undefined, time: number, forced: boolean) => {
-      if (project) {
-        poseParts(project.partOrder.flatMap(id => preview?.parts[id] ?? project.parts[id] ?? []));
-      }
-
-      const animatedObjects = preview?.sceneObjects ?? {};
-      poseObjects((project?.sceneObjectOrder ?? []).flatMap(id => animatedObjects[id] ?? project?.sceneObjects[id] ?? []));
-
-      const previewSkeleton = preview?.skeleton ?? activeSkeleton;
-      if (previewSkeleton) {
-        bonesRef.current?.place(assemblyOverlay ? undefined : previewSkeleton.joints);
-        const jointHardware = jointHardwareRef.current;
-        if (jointHardware) {
-          const assemblyActiveJoints = new Set(
-            assemblyOverlay?.activeJointIds ?? [],
-          );
-          updatePuppetJointHardwareInstances({
-            hardware: jointHardware,
-            joints: Object.values(previewSkeleton.joints),
-            viewScale: VIEW_SCALE,
-            pinZ: 0.35,
-            washerZ: 0.55,
-            scale: hingeScale,
-            isVisible: (jointId) => !assemblyOverlay || (
-              assemblyPhase !== 'character-parts' &&
-              assemblyActiveJoints.has(jointId)
-            ),
-          });
-        }
-      }
-      // The clock forces a sample when its slider moves, which is an event and not a frame.
-      render(true, forced ? undefined : time);
-    };
+    // The clock forces a sample when its slider moves, which is an event and not a frame.
+    const applyPreview = (preview: MotionPreview | undefined, time: number, forced: boolean) => showPose(preview, forced ? undefined : time);
 
     if (renderPolicy.preset === 'high') {
       highResolutionSessionController.resetSubmissionWindow();
@@ -1589,7 +1627,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     zoomBy(event.deltaY < 0 ? 1.12 : 1 / 1.12);
   };
 
-  const scenePointAtPointer = (event: Pick<React.PointerEvent<HTMLDivElement>, 'clientX' | 'clientY'>) => {
+  const scenePointAtPointer = (event: Pick<React.PointerEvent<HTMLDivElement>, 'clientX' | 'clientY'>, z = 0) => {
     const renderer = rendererRef.current;
     const camera = cameraRef.current;
     const roots = rootsRef.current;
@@ -1603,7 +1641,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     const raycaster = new THREE.Raycaster();
     raycaster.setFromCamera(pointer, camera);
     if (Math.abs(raycaster.ray.direction.z) < 0.0001) return null;
-    const distance = -raycaster.ray.origin.z / raycaster.ray.direction.z;
+    const distance = (z - raycaster.ray.origin.z) / raycaster.ray.direction.z;
     if (distance < 0) return null;
     const worldPoint = raycaster.ray.origin.clone().addScaledVector(raycaster.ray.direction, distance);
     const rootPosition = new THREE.Vector3();
@@ -1645,6 +1683,22 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     if (!from || !gesture) return;
     viewerDragRef.current = { ...active, mode: 'pinch', pinch: { gesture, from, zoom: from.zoom ?? viewportRef.current?.zoom ?? 1 } };
     event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  /** Where the finger takes a joint that it can pull. */
+  const pullableJointAtPointer = (event: Pick<React.PointerEvent<HTMLDivElement>, 'clientX' | 'clientY' | 'pointerType'>) => {
+    const [renderer, camera, hardware] = [rendererRef.current, cameraRef.current, jointHardwareRef.current];
+    if (!pullJoint || !pullableJointIds?.size || !renderer || !camera || !hardware || !rootsRef.current?.skeletonLayer.visible) return undefined;
+    const rect = renderer.domElement.getBoundingClientRect();
+    const id = nearestPuppetJointOnScreen({
+      hardware, camera, pointer: { x: event.clientX - rect.left, y: event.clientY - rect.top }, size: { width: rect.width, height: rect.height },
+      minRadiusPx: pressTargetRadius(event.pointerType, HINGE_MIN_TARGET_RADIUS_PX), jointIds: pullableJointIds,
+    });
+    return id ? activeSkeleton?.joints[id] : undefined;
+  };
+  const pulledTo = (event: Pick<React.PointerEvent<HTMLDivElement>, 'clientX' | 'clientY'>, { from }: { from: Point }) => {
+    const point = scenePointAtPointer(event, PIN_Z);
+    return point && { x: point.x + from.x, y: point.y + from.y };
   };
 
   const handleViewerPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -1725,6 +1779,31 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
         return;
       }
     }
+    const joint = event.button === 0 && inputMode !== 'none' && !drawMode ? pullableJointAtPointer(event) : undefined;
+    const from = joint && scenePointAtPointer(event, PIN_Z);
+    if (joint && from) {
+      stopSwinging();
+      viewerDragRef.current = {
+        pointerId: event.pointerId,
+        pointerType: event.pointerType,
+        button: event.button,
+        x: event.clientX,
+        y: event.clientY,
+        lastX: event.clientX,
+        lastY: event.clientY,
+        maxDistance: 0,
+        yaw: cameraOrbit.yaw,
+        pitch: cameraOrbit.pitch,
+        offset: viewport?.offset ?? { x: 0, y: 0 },
+        mode: 'joint',
+        joint: { id: joint.id, from: { x: joint.position.x - from.x, y: joint.position.y - from.y } },
+      };
+      setIsViewerDragging(true);
+      event.preventDefault();
+      event.currentTarget.setPointerCapture(event.pointerId);
+      event.currentTarget.style.cursor = 'grabbing';
+      return;
+    }
     const mode = cameraPreset === 'front' || event.shiftKey || event.button === 1 || event.button === 2 ? 'pan' : 'orbit';
     viewerDragRef.current = {
       pointerId: event.pointerId,
@@ -1763,12 +1842,13 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       });
       return;
     }
+    if (!start && event.pointerType === 'mouse' && pullableJointIds) event.currentTarget.style.cursor = pullableJointAtPointer(event) ? 'grab' : '';
     if (!start || start.pointerId !== event.pointerId) return;
     start.lastX = event.clientX;
     start.lastY = event.clientY;
     const dragDistance = recordViewerDragDistance(start, event.clientX, event.clientY);
     if (
-      (start.mode === 'select' || start.mode === 'draw' || start.mode === 'path-point')
+      (start.mode === 'select' || start.mode === 'draw' || start.mode === 'path-point' || start.mode === 'joint')
       && dragDistance >= tapSlopPx(start.pointerType)
     ) setDirectDragActive(true);
     if (start.mode === 'select') {
@@ -1783,6 +1863,13 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
         const point = scenePointAtPointer(each);
         if (point) onDrawPoint?.(point, each.timeStamp);
       }
+      event.preventDefault();
+      return;
+    }
+    if (start.mode === 'joint' && start.joint) {
+      const target = pulledTo(event, start.joint);
+      // A press that trembles still selects the piece, so nothing moves before it is a drag.
+      if (target && pullJoint && dragDistance >= tapSlopPx(start.pointerType)) showPose(pullJoint(start.joint.id, target));
       event.preventDefault();
       return;
     }
@@ -1965,6 +2052,11 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       return;
     }
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    if (start.mode === 'joint' && start.joint) {
+      event.currentTarget.style.cursor = '';
+      const target = pulledTo(event, start.joint);
+      if (target && moved >= tapSlopPx(start.pointerType)) swingBack(start.joint.id, target);
+    }
     if (moved < tapSlopPx(start.pointerType) && event.type === 'pointerup') pickViewerTarget(event);
   };
 
