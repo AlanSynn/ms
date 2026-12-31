@@ -27,7 +27,7 @@ const twoGears = normalizeMechanismToFabricationSet({
 const alone = upsert({ ...sample, paths: { [hand.id]: hand }, pathOrder: [hand.id], mechanisms: [] }, twoGears);
 const mechanism = alone.mechanisms[0];
 const offered = partsToAdd(alone, mechanism).map(target => nameOf(alone, target));
-assert.deepEqual(offered.sort(), ['Left foot', 'Left hand', 'Right foot'], 'the end of each limb that reaches a gear, and no head');
+assert.deepEqual(offered.sort(), ['Left foot', 'Left hand'], 'the end of each limb that reaches a gear, no head, and not the right foot, which runs into the right hand');
 const other = partsToAdd(alone, mechanism).find(target => 'partId' in target && placesFor(alone, mechanism, target).some(id => id.startsWith('H1')))!;
 const added = addPart(alone, mechanism, other)!;
 const both = upsert(alone, added.mechanism, added.path);

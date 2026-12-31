@@ -35,6 +35,7 @@ const UNIT_TEST_FILES = [
   'classroom-loop-motion.test.ts',
   'classroom-persistence.test.ts',
   'closest-fit-fallback.test.ts',
+  'colliding-parts.test.ts',
   'coupler-hole.test.ts',
   'fabrication-validation.test.ts',
   'feature-search.test.ts',
