@@ -14,6 +14,8 @@ import { BlueprintPieces } from "./BlueprintPieceArtwork";
 
 /** The pieces lie in front of the mechanism. They are pale, so that it and the ground beam can be read through them. */
 const PIECE_OPACITY = 0.35;
+/** What a later step adds. It shows where the build goes. */
+const LATER_OPACITY = 0.12;
 
 type Dot = Point & { radius: number };
 
@@ -69,6 +71,7 @@ const drawingForPlan = (plan: BuildPlanV1) => {
  * A kit build from the front (docs/kit-pilot.md): the marks of the printed layout sheet, and what is built on them, in kit
  * millimetres, y down like SVG. Blueprint and every step of Assembly show the same picture; Assembly gives the parts of the
  * step the color of an action and rings the holes of the ground beam that it needs, and the rings pulse while Play runs.
+ * What a later step adds is only a trace, so the picture grows from step to step.
  * A blocked build shows nothing, and a build with nothing to place asks for a mechanism.
  */
 export const KitLayoutView = ({
@@ -76,6 +79,7 @@ export const KitLayoutView = ({
   project,
   activePartIds = [],
   activeBeamIds = [],
+  later,
   highlightHoles = [],
   highlightCrossHoles = [],
   testId = "kit-layout",
@@ -87,6 +91,8 @@ export const KitLayoutView = ({
   activePartIds?: readonly string[];
   /** The beams behind the ground beam that the step adds. */
   activeBeamIds?: readonly string[];
+  /** What the steps after this one add. */
+  later?: { partIds: readonly string[]; beamIds: readonly string[]; hasPieces: boolean };
   highlightHoles?: readonly number[];
   highlightCrossHoles?: readonly number[];
   testId?: string;
@@ -183,7 +189,7 @@ export const KitLayoutView = ({
           strokeLinecap: "round" as const,
         };
         return (
-          <g key={strip.id} data-testid={`${testId}-${strip.id}`}>
+          <g key={strip.id} data-testid={`${testId}-${strip.id}`} opacity={later?.beamIds.includes(strip.id) ? LATER_OPACITY : undefined}>
             {/* An edge, so that a beam can be told from the one behind it. */}
             {layout.behind.length > 0 && <line {...ends} stroke={activeBeamIds.includes(strip.id) ? ACTION_COLORS.base : ink} strokeWidth={strip.widthMm + line} />}
             <line {...ends} stroke={KIT_BEAM_COLOR} strokeWidth={strip.widthMm - (layout.behind.length ? line : 0)} />
@@ -206,10 +212,11 @@ export const KitLayoutView = ({
         <MechanismDrawing
           {...drawn}
           colorOf={({ id, kind }) => (activePartIds.includes(id) ? ACTION_COLORS.base : PART_COLORS[kind])}
+          opacityOf={({ id }) => (later?.partIds.includes(id) ? LATER_OPACITY : undefined)}
           testId={`${testId}-mechanism`}
         />
       )}
-      <g opacity={PIECE_OPACITY} transform={`scale(${scale})`}>
+      <g opacity={later?.hasPieces ? LATER_OPACITY : PIECE_OPACITY} transform={`scale(${scale})`}>
         <BlueprintPieces buildPlan={plan} project={project} holeDiameterMm={layout.holeDiameterMm / scale} />
       </g>
       {layout.paths.map((path) => {
