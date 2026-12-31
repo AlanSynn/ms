@@ -80,6 +80,8 @@ export const FEATURE_QUERY_CASES: readonly [string, readonly FeatureId[]][] = [
   ['pizza oven', []],
   ['save my pizza', []],
   ['cloud sync account', []],
+  ['another person', ['character.changePerson']],
+  ['change character', ['character.changePerson']],
   ['import a photo', []],
   ['paint bucket flood fill', []],
   ['xyzqv', []],

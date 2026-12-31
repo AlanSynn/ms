@@ -6,7 +6,7 @@ import { LAYERS, LAYER_FEATURES } from './shownLayers';
 import { handoffGate } from './project';
 
 export type LocalFeatureId =
-  | 'character.gettingStarted'
+  | 'character.gettingStarted' | 'character.changePerson'
   | 'character.drawPaint' | 'character.drawObject'
   | 'path.draw' | 'path.target' | 'path.addMotion' | 'path.switchMotion' | 'path.trace' | 'path.smoothness'
   | 'foundry.fitPath' | 'foundry.templates' | 'foundry.attach' | 'foundry.use'
@@ -97,6 +97,7 @@ const groupDefinitions: LocalDestination[] = typeof __MOTIONCRAFT_CLASS_SPACE__ 
 const localDefinitions: LocalDestination[] = [
   ...groupDefinitions,
   { id: 'character.gettingStarted', label: 'Getting Started', stage: 'character', aliases: ['choose a starter', 'guided project', 'starter rig', 'guide', 'start with example'] },
+  { id: 'character.changePerson', label: 'Change person', helpId: 'character.changePerson', stage: 'character', unavailable: 'The motions of this character fit no person.', aliases: ['pick a person', 'another person', 'other person', 'people', 'change character', 'replace character', 'new character', 'different character'] },
   { id: 'character.drawPaint', label: 'Draw & paint', helpId: 'character.drawPaint', stage: 'character', unavailable: 'Choose a part or object to paint.', aliases: ['paint', 'paint a face', 'paint eyes', 'paint clothes', 'paint details', 'brush', 'pencil', 'erase paint', 'erase the middle', 'paint a line', 'filled rectangle', 'filled ellipse', 'base color', 'change shape', 'edit cut outline'] },
   { id: 'character.drawObject', label: 'Draw object', helpId: 'character.drawObject', stage: 'character', aliases: ['draw a prop', 'make a prop', 'add a prop', 'draw a star', 'draw my own object', 'draw a sign', 'single piece figure'] },
   { id: 'path.draw', label: 'Draw path', helpId: 'path.draw', stage: 'path', aliases: ['draw', 'motion', 'pathway', 'move an arm', 'make the hand move', 'sketch movement', 'draw a curve', 'change movement', 'draw a line', 'make character wave'] },

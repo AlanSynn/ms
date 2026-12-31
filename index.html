@@ -487,12 +487,16 @@
       .workflow-rail-app-icon { width: 2.25rem; height: 2.25rem; }
       .starter-backdrop { background: rgba(27,35,47,.45); }
       .getting-started-dialog { width: min(94vw, 46rem); min-height: 0; max-height: calc(100dvh - 2rem); display: grid; grid-auto-rows: max-content; align-content: start; gap: 1rem; padding: 1.25rem; overflow: auto; overscroll-behavior: contain; }
-      /* The guides stand side by side. */
-      .getting-started-dialog:has(.guided-project-library) { width: min(94vw, 60rem); }
+      /* The guides and the people stand side by side. */
+      .getting-started-dialog.wide { width: min(94vw, 60rem); }
+      .people-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); gap: .5rem; min-height: 22rem; align-content: start; }
+      .people-grid .template-tile { padding: .25rem; }
+      .people-grid .guided-project-preview { aspect-ratio: 5 / 7; min-height: 0; border: 0; }
       .getting-started-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
       .getting-started-head h2 { max-width: 24rem; margin: 0; color: var(--ms-text); font-size: var(--ms-text-xl); line-height: 1.2; letter-spacing: -.01em; font-weight: 800; }
       .getting-started-dialog .template-gallery { grid-template-columns: repeat(6, minmax(0, 1fr)); align-content: stretch; }
       .getting-started-foot { display: grid; gap: .85rem; border-top: 1px solid var(--ms-line); padding-top: 1rem; }
+      .getting-started-file-actions:empty { display: none; }
       .getting-started-file-actions { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .75rem; }
       .getting-started-open-project { display: flex; align-items: center; gap: .9rem; width: 100%; border: 1px solid var(--ms-line-control); border-radius: var(--ms-radius-lg); background: var(--ms-bg); color: var(--ms-text); padding: 1rem; text-align: left; transition: border-color var(--ms-duration) var(--ms-ease), background-color var(--ms-duration) var(--ms-ease); }
       .getting-started-open-project > svg { flex: none; color: var(--ms-text-soft); }

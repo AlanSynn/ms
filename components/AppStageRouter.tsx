@@ -58,6 +58,7 @@ export type AppStageRouterProps = {
   onOpenGettingStarted: () => void;
   onImportProject: (file: File) => void;
   onEditCharacter: () => void;
+  onChangePerson: (project: ProjectState) => void;
   activeClassroomLesson?: ClassroomLessonTemplate;
   resetLesson: () => void;
 
@@ -150,6 +151,7 @@ export const AppStageRouter = ({
   onOpenGettingStarted,
   onImportProject,
   onEditCharacter,
+  onChangePerson,
   activeClassroomLesson,
   resetLesson,
   sortedParts,
@@ -228,6 +230,7 @@ export const AppStageRouter = ({
         onOpenGettingStarted={onOpenGettingStarted}
         onImport={onImportProject}
         onEditCharacter={onEditCharacter}
+        onChangePerson={onChangePerson}
         activeClassroomLesson={activeClassroomLesson}
         resetLesson={resetLesson}
         goStage={goStage}

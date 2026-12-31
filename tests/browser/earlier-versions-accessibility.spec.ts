@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
-import { dismissStartupAnnouncement } from './startupHarness';
+import { dismissStartupAnnouncement, openStarterRig } from './startupHarness';
 import { createSampleProject, serializeProject } from '../../utils/project';
 import type { ProjectState } from '../../types';
 
@@ -20,7 +20,7 @@ const openApp = async (page: Page) => {
 };
 
 const openStarter = async (page: Page) => {
-  await entry(page).getByRole('button', { name: 'Open starter rig', exact: true }).click();
+  await openStarterRig(page);
   await expect(entry(page)).toHaveCount(0);
   await expect(page.getByTestId('character-screen')).toBeVisible();
 };

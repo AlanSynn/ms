@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import type { ProjectState } from '../../types';
 import { createSampleProject, serializeProject } from '../../utils/project';
 import { createFabricationReadyFourBarProject } from '../fixtures/fabricationProject';
-import { dismissStartupAnnouncement } from './startupHarness';
+import { dismissStartupAnnouncement, openStarterRig } from './startupHarness';
 
 const APP_PATH = process.env.PLAYWRIGHT_BASE_PATH ?? process.env.VITE_BASE_PATH ?? '/';
 const pathState = (page: Page) => page.getByTestId('path-three-puppet-state');
@@ -78,7 +78,7 @@ for (const size of [{ width: 1366, height: 768 }, { width: 1280, height: 720 }])
   test(`two arm paths draw, edit, play, hold, and reopen at ${size.width}x${size.height}`, async ({ page, browser }) => {
     await page.setViewportSize(size);
     await start(page, true);
-    await page.getByTestId('getting-started-dialog').getByRole('button', { name: 'Open starter rig', exact: true }).click();
+    await openStarterRig(page);
     await expect(page.getByTestId('getting-started-dialog')).toHaveCount(0);
     await expect(page.getByTestId('character-screen')).toBeVisible();
     await enterPath(page);

@@ -1,4 +1,4 @@
-import { dismissStartupAnnouncement } from './startupHarness';
+import { dismissStartupAnnouncement, openStarterRig } from './startupHarness';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const nextTwoFrames = (page: Page) =>
@@ -274,7 +274,7 @@ test('a step that nothing prepared shows as soon as its files are here', async (
   }, clicked);
   await page.goto(process.env.PLAYWRIGHT_BASE_PATH ?? '/');
   await dismissStartupAnnouncement(page);
-  await page.getByTestId('getting-started-card-humanoid').click();
+  await openStarterRig(page);
   await expect(page.getByTestId('character-three-puppet')).toHaveAttribute('data-three-initial-scene-ready', 'true');
   for (const [step, shown] of [['project', 'project-working-preview'], ['path', 'path-three-puppet'], ['foundry', 'foundry-preview'],
     ['blueprint', 'blueprint-canvas-preview'], ['assembly', 'assembly-canvas-preview'], ['options', 'options-settings-workspace']] as const) {

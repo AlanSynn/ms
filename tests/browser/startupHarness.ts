@@ -19,3 +19,9 @@ export const dismissStartupAnnouncement = async (page: Page) => {
     await expect(announcement).toHaveCount(0);
   }
 };
+
+/** Getting Started, Starter rig, and there the plain figure. */
+export const openStarterRig = async (page: Page) => {
+  await page.getByTestId('getting-started-card-humanoid').click();
+  await page.getByTestId('person-plain').click();
+};

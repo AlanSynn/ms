@@ -1,6 +1,5 @@
 import { createPortableProjectBlob } from '../runtime/persistence/projectDownloadJob';
 import { confirmProjectReplacement } from '../runtime/persistence/projectReplacementSafety';
-import { unpaintedStarter } from '../utils/artworkTargets';
 import {
   startTransition,
   useEffect,
@@ -21,7 +20,6 @@ import {
   classroomLessonById,
   createDefaultMechanism,
   createEmptyProject,
-  createSampleProject,
   downloadBlob,
   lessonOnBoard,
 } from "../utils/project";
@@ -97,7 +95,8 @@ export type AppProjectCommands = {
     preparedProject?: ProjectState,
     options?: Pick<ReplacementOptions, 'inClass'>,
   ) => Promise<boolean>;
-  openSampleProject: (preparedProject?: ProjectState) => void;
+  /** Starts with the plain starter rig or, with `person`, with someone else (`utils/people.ts`). */
+  openSampleProject: (next: ProjectState, person?: boolean) => Promise<void>;
 };
 
 export const useAppProjectCommands = ({
@@ -263,10 +262,9 @@ export const useAppProjectCommands = ({
     return opened;
   };
 
-  const openSampleProject = async (preparedProject?: ProjectState) => {
+  const openSampleProject: AppProjectCommands['openSampleProject'] = async (next, person) => {
     const token = projectDecision.begin();
-    const next = preparedProject ?? unpaintedStarter(createSampleProject());
-    if (!await confirmReplacement("Open the starter rig", () => openSampleProject(preparedProject), { next })) return;
+    if (!await confirmReplacement(person ? "Start with this person" : "Open the starter rig", () => void openSampleProject(next, person), { next })) return;
     if (!projectDecision.complete(token)) return;
     versions?.choose(next);
     setProject((current) => projectDecision.isCurrent(token) ? next : current, { resetHistory: true });

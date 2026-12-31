@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { dismissStartupAnnouncement } from './startupHarness';
+import { dismissStartupAnnouncement, openStarterRig } from './startupHarness';
 import type { VersionEntry } from '../../runtime/versions/versionTypes';
 
 const APP_PATH = process.env.PLAYWRIGHT_BASE_PATH ?? process.env.VITE_BASE_PATH ?? '/';
@@ -137,7 +137,7 @@ test('automatic versions retain classroom time coverage through a burst and brow
   await dismissStartupAnnouncement(page);
   const entry = page.getByTestId('getting-started-dialog');
   await expect(entry).toBeVisible();
-  await entry.getByRole('button', { name: 'Open starter rig', exact: true }).click();
+  await openStarterRig(page);
   await expect(entry).toHaveCount(0);
   await expect(page.getByTestId('character-screen')).toBeVisible();
 

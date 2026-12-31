@@ -19,6 +19,7 @@ type CharacterRouterProps = Pick<
   | "onOpenGettingStarted"
   | "onImportProject"
   | "onEditCharacter"
+  | "onChangePerson"
   | "activeClassroomLesson"
   | "resetLesson"
 >;

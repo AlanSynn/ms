@@ -16,18 +16,23 @@ switched it off for this visit, then the work.
 
 - What's new counts as seen only after its content was on the screen and the student closed it. That memory, and the choice
   about Getting Started, live outside the project and its history.
-- Guide and Starter rig are the two ways to start. Open Project is always prominent beneath them and opens the same file
-  picker as the menu. A browser backup appears only when it can be opened, with its project
-  name and its time; a time that is not known is not invented.
+- Guide and Starter rig are the two ways to start. Starter rig shows the plain figure and twelve people
+  (`utils/people.ts`), and one press starts with one of them, painted and without a path. Open Project is always
+  prominent beneath them and opens the same file picker as the menu. A browser backup appears only when it can be
+  opened, with its project name and its time; a time that is not known is not invented.
 - On a first visit Getting Started is part of the page itself, so on a slow line it stands there seconds before the app
   (`runtime/firstScreen.ts`). Guide and its list, Starter rig and Close answer at once, and the app does what was pressed
   when it is here, with every question it would ask otherwise. Files and the checkbox wait for the app.
 - Opening or closing Getting Started loads, recovers, resets and replaces nothing. When it is switched off and nothing is
   open, Project shows Open Project as its main action.
-- A `?lesson=<guide id>` link opens that guide in place of Getting Started, once the search for a backup has found none with
-  work in it. With such a backup, Getting Started offers Start <guide> beside Recover, and the student chooses. An
-  unknown guide id is ignored. `&assessment=<set>` shows that question set on every project opened in the visit. A link
-  with `#join=` opens the Group card dialog first ([Lesson links](class-space.md#lesson-links)).
+- A `?lesson=<guide id>` link opens that guide, and a `?person=<id>` link starts with that person, in place of Getting
+  Started, once the search for a backup has found none with work in it. With such a backup, Getting Started offers the
+  start of the link beside Recover, and the student chooses. An unknown id is ignored. `&assessment=<set>` shows that
+  question set on every project opened in the visit. A link with `#join=` opens the Group card dialog first ([Lesson
+  links](class-space.md#lesson-links)).
+- Change person in Character puts another person in the place of this one (`withPerson` in `utils/people.ts`). Objects,
+  paths, mechanisms and moved joints stay, and Undo brings the old one back, so it asks nothing. A character whose
+  motions fit no person, such as the tiger, has no such button.
 
 ## Files and recovery
 

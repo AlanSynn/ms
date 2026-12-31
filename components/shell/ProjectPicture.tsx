@@ -73,6 +73,8 @@ export const ProjectPicture = ({ lessonId, project, draw }: {
     mechanism.forEach(({ outlineMm }) => svgPoints.push(...outlineMm.map(({ x, y }) => sceneToSvg({ x: x * SCENE_PX_PER_MM, y: y * SCENE_PX_PER_MM }))));
     const board = sceneToSvg({ x: 0, y: 0 });
     const box = previewViewBox(svgPoints);
+    /** An unpainted figure stays pale behind its path. */
+    const painted = parts.some(({ part }) => part.artwork);
     const traceD = tracePoints?.length ? pathFromPoints(tracePoints, Boolean(selectedPath?.closed), selectedPath?.smoothness ?? 42) : '';
     const traceLength = tracePoints?.slice(1).reduce((sum, point, index) => sum + sceneDistance(tracePoints[index] ?? point, point), 0) ?? 0;
 
@@ -84,7 +86,7 @@ export const ProjectPicture = ({ lessonId, project, draw }: {
                 {parts.map(({ part, landmarks, outlineD }) => {
                     const origin = sceneToSvg(part.transform);
                     const highlighted = highlightedPartIds.has(part.id);
-                    return <g key={part.id} transform={`translate(${origin.x} ${origin.y}) rotate(${-part.transform.rotation})`} opacity={highlighted || part.artwork ? 0.98 : 0.58}>
+                    return <g key={part.id} transform={`translate(${origin.x} ${origin.y}) rotate(${-part.transform.rotation})`} opacity={highlighted || painted ? 0.98 : 0.58}>
                         <path d={outlineD} fill={part.fillColor} stroke={highlighted ? ACTION_COLORS.base : '#475569'} strokeWidth={highlighted ? 3.6 : 1.35} />
                         {drawing(part, partOutlinePathD(part, landmarks, { flipY: true }))}
                         {part.artwork && <path d={outlineD} fill="none" stroke={highlighted ? ACTION_COLORS.base : '#475569'} strokeWidth={highlighted ? 3.6 : 1.35} />}

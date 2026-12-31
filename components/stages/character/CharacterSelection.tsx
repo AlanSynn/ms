@@ -12,7 +12,7 @@ import type {
   ProjectState,
   SceneObject,
 } from "../../../types";
-import { type ClassroomLessonTemplate, uid } from "../../../utils/project";
+import { type ClassroomLessonTemplate, defaultSkeleton, uid } from "../../../utils/project";
 import { viewKeyFor } from "../../../utils/viewer3d";
 import { DeferredThreePuppetPreview } from "../../DeferredThreePuppetPreview";
 import {
@@ -30,7 +30,7 @@ import { createDrawableObject } from "../../../utils/artworkTargets";
 import { motionPreviewForTarget } from "../../../utils/motion";
 import { pulledLimb } from "../../../utils/motionChains";
 import { cutObjects } from "../../../utils/objectOnMechanism";
-import { Paintbrush } from "lucide-react";
+import { Paintbrush, PersonStanding } from "lucide-react";
 
 const CharacterInspectorPlaceholder = ({
   name,
@@ -52,6 +52,8 @@ const CharacterArtworkWorkspace = part(async () => (await import("./CharacterArt
   close: ({ onClose }) => onClose,
 });
 
+const ChangePersonDialog = part(async () => (await import("./ChangePersonDialog")).ChangePersonDialog, { close: ({ onClose }) => onClose });
+
 const CharacterSetupPanel = part(async () => (await import("./CharacterSetupPanel")).CharacterSetupPanel,
   { waiting: ({ selectedEditablePart }) => <CharacterInspectorPlaceholder name={selectedEditablePart?.name ?? "No part"} /> });
 const SceneObjectInspector = part(async () => (await import("./SceneObjectInspector")).SceneObjectInspector,
@@ -65,6 +67,7 @@ export const CharacterSelection = ({
   onOpenGettingStarted,
   onImport,
   onEditCharacter: onEditCharacterCommand,
+  onChangePerson,
   activeClassroomLesson,
   resetLesson,
   goStage,
@@ -76,6 +79,7 @@ export const CharacterSelection = ({
   onOpenGettingStarted: () => void;
   onImport: (file: File) => void;
   onEditCharacter: () => void;
+  onChangePerson: (project: ProjectState) => void;
   activeClassroomLesson?: ClassroomLessonTemplate;
   resetLesson: () => void;
   goStage: (stage: AppStage) => void;
@@ -85,6 +89,7 @@ export const CharacterSelection = ({
   const [toolsReady, setToolsReady] = useState(false);
   const [painting, setPainting] = useState(false);
   const [draftObject, setDraftObject] = useState<SceneObject>();
+  const [changingPerson, setChangingPerson] = useState(false);
   // Edit rig opens the skeleton tools in the inspector instead of only switching stage.
   const [rigEditRequest, setRigEditRequest] = useState(0);
   const onEditCharacter = () => {
@@ -137,6 +142,12 @@ export const CharacterSelection = ({
       },
     };
   }, [project]);
+  // Each motion has to find its joint on the other person, so the tiger stays a tiger.
+  const canChangePerson = useMemo(() => {
+    const { joints } = defaultSkeleton();
+    return Object.values(project.paths).every(({ sceneObjectId, partId, targetAnchorJointId }) =>
+      sceneObjectId || joints[targetAnchorJointId ?? project.parts[partId]?.anchorJointId ?? ""]);
+  }, [project.paths, project.parts]);
   const cutObjectIds = new Set(cutObjects(project).map(({ id }) => id));
   const paintOwner = draftObject ?? selectedSceneObject ?? selectedEditablePart;
   const paintKind = draftObject || selectedSceneObject ? "object" : "part";
@@ -179,6 +190,11 @@ export const CharacterSelection = ({
                   data-feature-id="character.drawPaint" disabled={paintOwner.locked} data-feature-blocker={paintOwner.locked ? "Unlock the selected piece." : undefined}
                   onClick={() => { onPause(); setPainting(true); }}>
                   <Paintbrush size={16} /> Draw &amp; paint
+                </button>}
+                {canChangePerson && !creativeOpen && <button type="button" className={`${editableParts.length ? "btn-secondary mt-2" : "btn-primary mt-4"} w-full`}
+                  data-testid="character-change-person" data-feature-id="character.changePerson"
+                  onClick={() => { onPause(); setChangingPerson(true); }}>
+                  <PersonStanding size={16} /> {editableParts.length ? "Change person" : "Pick a person"}
                 </button>}
                 {(editableParts.length > 0 || !sceneObjects.length) && (
                   <section
@@ -356,6 +372,7 @@ export const CharacterSelection = ({
           }}
         />
       </section>
+      {changingPerson && <ChangePersonDialog project={project} onChange={onChangePerson} onClose={() => setChangingPerson(false)} />}
     </>
   );
 };

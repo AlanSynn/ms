@@ -49,7 +49,7 @@ Write for a teacher deciding whether and how to use MotionCraft: say what studen
 - `lessons/`, `guides/`, `kit/` and `classrooms/` are the pages above, and `guides/#example-<guide id>` is one card.
 - `lessons/<id>/` is the page of a ready lesson, and `go/<word>` its address for the board ([Ready lessons](lessons.md#addresses)).
 - `app/` opens the app at Getting Started.
-- `app/?lesson=<guide id>` opens that guide on Character, unless the browser holds a backup; then Getting Started offers both.
+- `app/?lesson=<guide id>` opens that guide on Character, unless the browser holds a backup; then Getting Started offers both. `app/?person=<id>` does the same with a person of `utils/people.ts`.
 - `&assessment=motion-journal` (or `?assessment=` on its own) asks the Motion journal questions in Foundry and Assembly. Any other [question set](student-support.md#the-question-card) works the same way.
 - Older links keep working: the home page forwards any query that the app reads to `app/`, and the places that it had until 0.0.32 to their new pages (`MOVED_PLACES` in `landing/page.ts`).
 

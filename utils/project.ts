@@ -180,7 +180,7 @@ export const wouldCreateCycle = (joints: Record<string, StandardJoint>, jointId:
     return false;
 };
 
-const defaultSkeleton = () => {
+export const defaultSkeleton = () => {
     const skeleton = buildSkeleton([
         joint('root', 0, -70),
         joint('hip', 0, -70, 'root'),

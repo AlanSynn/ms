@@ -196,6 +196,7 @@ const openCharacterScreen = async (page: Page, options: { loadStarter?: boolean 
         starterRig = dialog.getByRole('button', { name: /Open starter rig/i });
       }
       await starterRig.click();
+      await dialog.getByTestId('person-plain').click();
     } else {
       let close = dialog.getByRole('button', { name: 'Close', exact: true });
       if (!(await close.count())) {

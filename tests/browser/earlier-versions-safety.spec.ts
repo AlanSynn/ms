@@ -4,7 +4,7 @@ import type { ProjectState } from '../../types';
 import { createSampleProject, loadProjectSnapshot, serializeProject } from '../../utils/project';
 import { readPortableProjectBundle } from '../../runtime/versions/versionPortable';
 import { readBrowserAutosaveProbe, type BrowserAutosaveProbe } from './autosaveIndexedDbProbe';
-import { dismissStartupAnnouncement } from './startupHarness';
+import { dismissStartupAnnouncement, openStarterRig } from './startupHarness';
 
 const APP_PATH = process.env.PLAYWRIGHT_BASE_PATH ?? process.env.VITE_BASE_PATH ?? '/';
 const DATABASE_NAME = 'motionsmith-persistence';
@@ -256,7 +256,7 @@ const startStarter = async (page: Page) => {
   await dismissStartupAnnouncement(page);
   const dialog = page.getByTestId('getting-started-dialog');
   await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Open starter rig', exact: true }).click();
+  await openStarterRig(page);
   await expect(dialog).toHaveCount(0);
   await expect(page.getByTestId('character-screen')).toBeVisible();
 };
@@ -419,7 +419,7 @@ test('an initial version storage failure opens Earlier versions with recovery ac
   const dialog = page.getByTestId('getting-started-dialog');
   await expect(dialog).toBeVisible();
   await page.evaluate(() => window.__versionSafety.setWriteFailure('install-quota'));
-  await dialog.getByRole('button', { name: 'Open starter rig', exact: true }).click();
+  await openStarterRig(page);
 
   const failure = page.getByTestId('earlier-versions-failure');
   await expect(failure).toBeVisible();

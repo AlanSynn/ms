@@ -4,6 +4,7 @@ import type { BrowserRecoveryCandidate } from '../../hooks/useColdAutosaveRecove
 import { BrowserRecoveryAction } from './BrowserRecoveryAction';
 import { ClassSlot } from '../classSpace/ClassSpaceSlot';
 import { ahead } from '../../runtime/onDemand';
+import { part } from '../ui/part';
 import type { ProjectState } from '../../types';
 import { unpaintedStarter } from '../../utils/artworkTargets';
 import { guideProject } from '../../runtime/guideProject';
@@ -28,27 +29,23 @@ export type GuidedLessonTile = {
 
 /** The first download has no code that draws parts. A card gets its mechanism a moment later. */
 const pictureCode = ahead(() => import('../../utils/mechanismPicture'));
+const PeopleGrid = part(async () => (await import('./PeopleGrid')).PeopleGrid, { waiting: () => <div className="people-grid" aria-busy="true" /> });
 
-const starterRigPreviewProject = (project: ProjectState): ProjectState => {
-    return {
-        ...project,
-        paths: {},
-        mechanisms: [],
-        selectedPartId: undefined,
-        selectedPathId: undefined,
-        selectedMechanismId: undefined
-    };
-};
+type Page = 'starters' | 'guides' | 'people';
+const TITLES: Record<Page, string> = { starters: 'Start.', guides: 'Pick a project.', people: 'Pick a person.' };
 
-export const GettingStartedDialog = ({ guidedLessons, startsWithGuides = false, linkedLesson, hideForSession, onLesson, onSample, onOpenProject, recoveryCandidate, onRecover, status, onHideForSessionChange, onClose }: {
+/** What a link names, offered beside the browser backup that kept it from opening by itself. */
+export type LinkedStart = { label: string; outcome: string; lesson?: string; person?: ProjectState };
+
+export const GettingStartedDialog = ({ guidedLessons, startsWith = 'starters', linkedStart, hideForSession, onLesson, onSample, onOpenProject, recoveryCandidate, onRecover, status, onHideForSessionChange, onClose }: {
     guidedLessons: readonly GuidedLessonTile[];
-    /** Shows its second page first, for scripts/first-screen.tsx. */
-    startsWithGuides?: boolean;
-    /** The guide a link names, offered beside the browser backup that kept it from opening by itself. */
-    linkedLesson?: GuidedLessonTile;
+    /** The page it shows first, for scripts/first-screen.tsx. */
+    startsWith?: Page;
+    linkedStart?: LinkedStart;
     hideForSession: boolean;
     onLesson: (lessonId: string, preparedProject?: ProjectState) => void;
-    onSample: (preparedProject?: ProjectState) => void;
+    /** Starts with the plain starter rig or, with a person, with them. */
+    onSample: (project: ProjectState, person?: boolean) => void;
     onOpenProject: () => void;
     recoveryCandidate?: BrowserRecoveryCandidate;
     onRecover: () => void;
@@ -58,15 +55,12 @@ export const GettingStartedDialog = ({ guidedLessons, startsWithGuides = false, 
 }) => {
     const dialogRef = useRef<HTMLElement>(null);
     const returnFocus = useRef(typeof document === 'undefined' ? null : document.activeElement);
-    const [showGuided, setShowGuided] = useState(startsWithGuides);
+    const [page, setPage] = useState(startsWith);
+    const showGuided = page === 'guides';
     const [previewProjects, setPreviewProjects] = useState<Record<string, ProjectState | null>>({});
     const [draw, setDraw] = useState<PictureCode>();
-    const starterRigProject = useMemo(() => unpaintedStarter(createSampleProject()), []);
-    const starterRigPreview = useMemo(
-        () => starterRigPreviewProject(starterRigProject),
-        [starterRigProject]
-    );
-    useLayoutEffect(() => { dialogRef.current?.focus(); }, [showGuided]);
+    const starterRigPreview = useMemo(() => ({ ...unpaintedStarter(createSampleProject()), paths: {}, selectedPartId: undefined }), []);
+    useLayoutEffect(() => { dialogRef.current?.focus(); }, [page]);
     useEffect(() => () => {
         queueMicrotask(() => {
             const previous = returnFocus.current;
@@ -142,13 +136,14 @@ export const GettingStartedDialog = ({ guidedLessons, startsWithGuides = false, 
     const message = status && <div className="text-sm" role="status" data-testid="entry-file-status" data-capture-mask>{status}</div>;
 
     return <div className="modal-backdrop starter-backdrop" role="presentation">
-        <section ref={dialogRef} className="modal-sheet getting-started-dialog animate-rise" role="dialog" aria-modal="true" aria-labelledby="getting-started-title" data-testid="getting-started-dialog" tabIndex={-1} onKeyDown={trapDialogFocus}>
+        <section ref={dialogRef} className={`modal-sheet getting-started-dialog animate-rise ${page === 'starters' ? '' : 'wide'}`} role="dialog" aria-modal="true" aria-labelledby="getting-started-title" data-testid="getting-started-dialog" tabIndex={-1} onKeyDown={trapDialogFocus}>
             <div className="getting-started-head">
-                <h2 id="getting-started-title">{showGuided ? 'Pick a project.' : 'Start.'}</h2>
-                <button type="button" className="btn-secondary" data-testid="getting-started-close" onClick={showGuided ? () => setShowGuided(false) : onClose}>{showGuided ? 'Starters' : 'Close'}</button>
+                <h2 id="getting-started-title">{TITLES[page]}</h2>
+                <button type="button" className="btn-secondary" data-testid="getting-started-close" onClick={page === 'starters' ? onClose : () => setPage('starters')}>{page === 'starters' ? 'Close' : 'Starters'}</button>
             </div>
-            {showGuided && message}
-            {showGuided ? <div className="guided-project-library" data-testid="guided-project-library">
+            {page !== 'starters' && message}
+            {page === 'people' ? <PeopleGrid onPick={(project, person) => onSample(project, Boolean(person))} />
+            : showGuided ? <div className="guided-project-library" data-testid="guided-project-library">
                 {guidedLessons.map(lesson => <button key={lesson.id} type="button" className="template-tile primary guided-project-card" data-testid={`guided-project-card-${lesson.id}`} aria-label={`${lesson.actionLabel}: ${lesson.outcome}`} data-change-cue={lesson.changeCue} data-build-cue={lesson.buildCue} data-direct-translation={lesson.sensemaking?.directTranslation ?? ''} data-evidence-cue={lesson.sensemaking?.evidenceCue ?? ''} data-expected-answer={lesson.sensemaking?.expectedAnswer ?? ''} data-clip-slot={lesson.sensemaking?.clipSlot ?? ''} onClick={() => onLesson(lesson.id, previewProjects[lesson.id] ?? undefined)}>
                     <ProjectPicture lessonId={lesson.id} project={previewProjects[lesson.id]} draw={draw} />
                     <strong>{lesson.outcome}</strong>
@@ -159,25 +154,25 @@ export const GettingStartedDialog = ({ guidedLessons, startsWithGuides = false, 
                     <b>Open <ArrowRight size={16} aria-hidden="true"/></b>
                 </button>)}
             </div> : <>
-                {linkedLesson && <div className="getting-started-linked" data-testid="getting-started-linked-lesson">
-                    <button type="button" className="btn-secondary browser-recovery-action" data-testid="getting-started-start-lesson" onClick={() => onLesson(linkedLesson.id)}>
+                {linkedStart && <div className="getting-started-linked" data-testid="getting-started-linked-lesson">
+                    <button type="button" className="btn-secondary browser-recovery-action" data-testid="getting-started-start-lesson" onClick={() => linkedStart.person ? onSample(linkedStart.person, true) : onLesson(linkedStart.lesson!)}>
                         <ArrowRight size={16} aria-hidden="true" />
-                        <span><strong>Start {linkedLesson.label}</strong><small>{linkedLesson.outcome}</small></span>
+                        <span><strong>Start {linkedStart.label}</strong><small>{linkedStart.outcome}</small></span>
                     </button>
                     {recoveryCandidate && <BrowserRecoveryAction candidate={recoveryCandidate} onRecover={onRecover} />}
                 </div>}
                 <div className="template-gallery" data-testid="getting-started-gallery">
-                    <button type="button" className="template-tile primary" data-testid="getting-started-card-guided" aria-label="Open Guide" onClick={() => setShowGuided(true)}>
+                    <button type="button" className="template-tile primary" data-testid="getting-started-card-guided" aria-label="Open Guide" onClick={() => setPage('guides')}>
                         <span className="template-icon-slot guide-preview-slot" data-testid="getting-started-guide-preview">
                             <ProjectPicture lessonId="starter-rig" project={starterRigPreview} />
                         </span>
                         <strong>Guide</strong>
                         <b>Open <ArrowRight size={16} aria-hidden="true"/></b>
                     </button>
-                    <button type="button" className="template-tile primary" data-testid="getting-started-card-humanoid" aria-label="Open starter rig" onClick={() => onSample(starterRigProject)}>
+                    <button type="button" className="template-tile primary" data-testid="getting-started-card-humanoid" aria-label="Open starter rig" onClick={() => setPage('people')}>
                         <span className="template-icon-slot"><PersonStanding size={18} aria-hidden="true"/></span>
                         <strong>Starter rig</strong>
-                        <b>Start <ArrowRight size={16} aria-hidden="true"/></b>
+                        <b>Open <ArrowRight size={16} aria-hidden="true"/></b>
                     </button>
                 </div>
                 <button type="button" className="getting-started-open-project"
@@ -190,7 +185,7 @@ export const GettingStartedDialog = ({ guidedLessons, startsWithGuides = false, 
                 <div className="getting-started-foot">
                     <div className="getting-started-file-actions" data-testid="getting-started-file-actions">
                         {__MOTIONCRAFT_CLASS_SPACE__ && <ClassSlot name="entry" />}
-                        {recoveryCandidate && !linkedLesson && <BrowserRecoveryAction candidate={recoveryCandidate} onRecover={onRecover} />}
+                        {recoveryCandidate && !linkedStart && <BrowserRecoveryAction candidate={recoveryCandidate} onRecover={onRecover} />}
                     </div>
                     <label className="flex items-center gap-2 text-sm font-bold text-slate-600" data-testid="getting-started-hide-session">
                         <input type="checkbox" checked={hideForSession} onChange={event => onHideForSessionChange(event.currentTarget.checked)}/>

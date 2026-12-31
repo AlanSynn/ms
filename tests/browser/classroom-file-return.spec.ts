@@ -1,7 +1,7 @@
 import { chromium, expect, test, type Page, type TestInfo } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import type { ProjectState } from '../../types';
-import { dismissStartupAnnouncement } from './startupHarness';
+import { dismissStartupAnnouncement, openStarterRig } from './startupHarness';
 import { drawMark } from './paintingHarness';
 import { readPortableProjectBundle } from '../../runtime/versions/versionPortable';
 
@@ -173,7 +173,7 @@ for (const kind of ['character-only', 'path-only'] as const) {
         await page.getByTestId('character-rig-actions').getByRole('button', { name: 'Add layer', exact: true }).click();
         await page.getByTestId('stage-right-inspector').getByLabel('Rotation number', { exact: true }).fill('21');
       } else {
-        await entry(page).getByRole('button', { name: 'Open starter rig', exact: true }).click();
+        await openStarterRig(page);
         await editHead(page, 21);
       }
       await addArtwork(page);

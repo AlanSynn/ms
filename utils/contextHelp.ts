@@ -3,6 +3,7 @@ export type HelpLocale = "en";
 export type ContextHelpId =
   | "project.moveBetweenSites"
   | "project.versions"
+  | "character.changePerson"
   | "character.drawPaint"
   | "character.drawObject"
   | "character.bodySides"
@@ -40,6 +41,12 @@ export const CONTEXT_HELP: Record<
     en: {
       title: "Earlier versions",
       body: "Preview a retained project state without changing your current work.",
+    },
+  },
+  "character.changePerson": {
+    en: {
+      title: "Change person",
+      body: "Pick another person. Paths and mechanisms stay. Undo brings the old one back.",
     },
   },
   "character.drawPaint": {
