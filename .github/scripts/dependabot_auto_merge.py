@@ -12,7 +12,7 @@ variables set by the workflow file:
   ALLOW_PATCH_NO_CI      "true"/"false"          patch updates may merge without any CI evidence
   CI_WORKFLOWS           JSON list               names of workflows that act as CI on pull requests
   REQUIRED_CHECKS        JSON list               job-name prefixes that must be present and green
-  DEPLOY_WORKFLOW        e.g. "deploy.yml"       workflow_dispatch target after a merge ("" = none)
+  DEPLOY_WORKFLOW        e.g. "site.yml"         workflow_dispatch target after a merge ("" = none)
   DEPLOY_INPUT           e.g. "deploy_only=true" input passed to the dispatch ("" = none)
   MERGE_METHOD           squash|merge|rebase
   MENTION                login to @mention when a PR needs a human

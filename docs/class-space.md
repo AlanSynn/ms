@@ -345,7 +345,7 @@ Estimates, not measurements. A **busy lesson** is 8 groups saving once a minute 
 
 ## Operations
 
-The class space site is `https://motioncraft.org/`. One Worker, `motioncraft-class` (`workers/class/cloudflare.config.ts`), serves all of it. The site build (`VITE_BASE_PATH=/` with `VITE_CLASS_SPACE=1`) is the Worker's static assets, and only `/api/*` runs the Worker code. So the landing page, the app, the teacher page, the teacher terms and privacy notice, and the API always deploy together, as one Worker version. The GitHub Pages release under `https://alansynn.com/ms/`, an [old address](deployment.md#old-addresses), stays file-first: its tag build pins `VITE_CLASS_SPACE` to `0`.
+The class space site is `https://motioncraft.org/`. One Worker, `motioncraft-class` (`workers/class/cloudflare.config.ts`), serves all of it. The site build (`VITE_BASE_PATH=/` with `VITE_CLASS_SPACE=1`) is the Worker's static assets, and only `/api/*` runs the Worker code. So the landing page, the app, the teacher page, the teacher terms and privacy notice, and the API always deploy together, as one Worker version. A build without `VITE_CLASS_SPACE=1` contains none of it, which every pull request checks.
 
 Owner setup, once. Run every command from `workers/class/` with the cf CLI the repository pins (`bunx cf`, the version in `workers/class/package.json`), signed in with `cf auth login`. `cf deploy` uses the production configuration in `cloudflare.config.ts`, and `cf dev` the development one. Each step changes the account, so do it deliberately.
 

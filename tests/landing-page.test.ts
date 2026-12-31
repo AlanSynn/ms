@@ -272,7 +272,7 @@ assert.equal(classHtml.match(/class="button primary"/g)?.length, 1, 'a class spa
 
 // Pull-request CI and the tag release both exercise the landing page and the
 // app address on the production preview.
-for (const workflow of ['.github/workflows/ci.yml', '.github/workflows/deploy.yml']) {
+for (const workflow of ['.github/workflows/ci.yml', '.github/workflows/release.yml']) {
   assert.match(read(workflow), /PLAYWRIGHT_SERVER: preview[\s\S]*bunx playwright test tests\/browser\/landing\.spec\.ts/, `${workflow} runs the landing browser check`);
 }
 assert.match(read('package.json'), /vite build && bun scripts\/build-landing\.ts && /, 'the site build writes the landing page after the app');

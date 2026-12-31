@@ -6,7 +6,7 @@ A design can be built with a classroom kit instead of MotionCraft's printed card
 
 ## Switch
 
-Kits are on unless a build sets `VITE_KIT_PILOT=0` (`vite.config.ts`); the Pages release and the class space site pin `1`. A build with kits off contains no kit code (`scripts/check-feedback-boundary.mjs` checks both ways, and CI builds once with kits off) and refuses kit projects with `KIT_PROJECT_UNAVAILABLE`. The switch is for pulling kits quickly.
+Kits are on unless a build sets `VITE_KIT_PILOT=0` (`vite.config.ts`); the site build pins `1`. A build with kits off contains no kit code (`scripts/check-feedback-boundary.mjs` checks both ways, and CI builds once with kits off) and refuses kit projects with `KIT_PROJECT_UNAVAILABLE`. The switch is for pulling kits quickly.
 
 ## Model
 
