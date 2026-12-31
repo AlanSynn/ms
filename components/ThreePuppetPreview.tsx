@@ -1681,11 +1681,17 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
     active: NonNullable<typeof viewerDragRef.current>,
   ) => {
     if (event.pointerType !== 'touch' || active.pointerType !== 'touch') return;
-    if (active.mode !== 'orbit' && active.mode !== 'pan') return;
+    if (active.mode !== 'orbit' && active.mode !== 'pan' && !active.held) return;
+    if (active.held) {
+      // An object can fill the view. Two fingers are for the view, so what the first one held goes back.
+      showPose(undefined);
+      setDirectDragActive(false);
+      transientCamera.begin({ orbit: { yaw: cameraOrbit.yaw, pitch: cameraOrbit.pitch }, offset: viewport?.offset ?? { x: 0, y: 0 } });
+    }
     const from = transientCamera.current();
     const gesture = beginTouchPinch({ pointerId: active.pointerId, clientX: active.lastX, clientY: active.lastY }, event);
     if (!from || !gesture) return;
-    viewerDragRef.current = { ...active, mode: 'pinch', pinch: { gesture, from, zoom: from.zoom ?? viewportRef.current?.zoom ?? 1 } };
+    viewerDragRef.current = { ...active, held: undefined, mode: 'pinch', pinch: { gesture, from, zoom: from.zoom ?? viewportRef.current?.zoom ?? 1 } };
     event.currentTarget.setPointerCapture(event.pointerId);
   };
 

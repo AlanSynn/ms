@@ -120,6 +120,30 @@ test('Real touch and pen draw paths, and two fingers zoom the Path view without 
   expect((await pointerLog(page)).cancel, 'the pinch was not taken over by the browser').toBe(0);
 });
 
+test('a second finger lets go of a pulled hand and zooms the view', async ({ page }) => {
+  await page.goto(`${APP_PATH}?lesson=waving-arm`);
+  await dismissStartupAnnouncement(page);
+  const joints = async () => {
+    const targets = JSON.parse(await page.getByTestId('character-three-puppet-state').getAttribute('data-three-joint-screen-targets') || '[]') as ScreenTarget[];
+    return Object.fromEntries(targets.map(({ id, x, y }) => [id, { x, y }]));
+  };
+  const lengthOf = ({ right_elbow: a, right_hand: b }: Record<string, Point>) => Math.hypot(a.x - b.x, a.y - b.y);
+  const angleOf = ({ right_elbow: a, right_hand: b }: Record<string, Point>) => Math.atan2(b.y - a.y, b.x - a.x);
+  await expect.poll(async () => Boolean((await joints()).right_hand)).toBe(true);
+  await page.getByTestId('character-three-puppet').scrollIntoViewIfNeeded();
+  const client = await page.context().newCDPSession(page);
+  const rest = await joints(), hand = rest.right_hand;
+  await touch(client, 'touchStart', [{ ...hand, id: 1 }]);
+  for (const by of [15, 30, 45]) { await touch(client, 'touchMove', [{ x: hand.x + by, y: hand.y - by, id: 1 }]); await nextFrame(page); }
+  await expect.poll(async () => Math.abs(angleOf(await joints()) - angleOf(rest)), { message: 'the hand follows the finger' }).toBeGreaterThan(0.1);
+  const first = { x: hand.x + 45, y: hand.y - 45 };
+  await touch(client, 'touchStart', [{ ...first, id: 1 }, { x: first.x - 60, y: first.y, id: 2 }]);
+  for (const by of [15, 30, 45, 60]) { await touch(client, 'touchMove', [{ x: first.x + by, y: first.y, id: 1 }, { x: first.x - 60 - by, y: first.y, id: 2 }]); await nextFrame(page); }
+  await touch(client, 'touchEnd', []);
+  await expect.poll(async () => lengthOf(await joints()) / lengthOf(rest), { message: 'the two fingers zoomed the view' }).toBeGreaterThan(1.5);
+  expect(Math.abs(angleOf(await joints()) - angleOf(rest)), 'the arm is back').toBeLessThan(0.02);
+});
+
 /** A 1280×640 GIF of twelve one-pixel frames: enough for Trace to show a frame and take points. */
 const traceGif = () => {
   const bytes = [...Array.from('GIF89a', character => character.charCodeAt(0)), 0x00, 0x05, 0x80, 0x02, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff];
