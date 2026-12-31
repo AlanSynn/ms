@@ -12,7 +12,7 @@ import { ACTION_COLORS, HINGE_COLORS, KIT_BEAM_COLOR, PATH_COLORS, SCENE_BACKGRO
 import { MechanismDrawing } from "../../ui/MechanismDrawing";
 import { BlueprintPieces } from "./BlueprintPieceArtwork";
 
-/** The pieces of the character are pale, so that the ground beam behind them can be read. */
+/** The pieces lie in front of the mechanism. They are pale, so that it and the ground beam can be read through them. */
 const PIECE_OPACITY = 0.35;
 
 type Dot = Point & { radius: number };
@@ -195,9 +195,6 @@ export const KitLayoutView = ({
           ))}
         </g>
       )}
-      <g opacity={PIECE_OPACITY} transform={`scale(${scale})`}>
-        <BlueprintPieces buildPlan={plan} project={project} holeDiameterMm={layout.holeDiameterMm / scale} />
-      </g>
       {drawn && (
         <MechanismDrawing
           {...drawn}
@@ -205,6 +202,9 @@ export const KitLayoutView = ({
           testId={`${testId}-mechanism`}
         />
       )}
+      <g opacity={PIECE_OPACITY} transform={`scale(${scale})`}>
+        <BlueprintPieces buildPlan={plan} project={project} holeDiameterMm={layout.holeDiameterMm / scale} />
+      </g>
       {layout.paths.map((path) => {
         const points = path.pointsMm.map((point) => `${point.x},${point.y}`).join(" ");
         const Shape = path.closed ? "polygon" : "polyline";
