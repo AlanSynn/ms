@@ -1354,7 +1354,15 @@ export const resetProjectToLessonBaseline = (project: ProjectState): ProjectStat
 /** A lesson with these settings. Its mechanism is one that can be built on the board and with the kit of that classroom. */
 export const lessonOnBoard = (lesson: ProjectState, settings: AppSettings): ProjectState => {
     if (lesson.metadata.classroomLessonId === 'flying-bird') return { ...lesson, ...birdLesson(settings) };
-    const start = guideStart(lesson, settings);
+    let start: GuideStart | undefined;
+    try {
+        start = guideStart(lesson, settings);
+    }
+    catch (error) {
+        // A browser backup can hold a kit that nobody can read, and the start bundle has no reader to tell. Options says what is
+        // wrong with it, and until somebody chooses another one the guide stays as it is.
+        if (!settings.physicalKit.buildKit) throw error;
+    }
     return {
         ...lesson,
         settings,

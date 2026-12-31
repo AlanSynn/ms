@@ -63,4 +63,8 @@ const bird = createLessonProject('flying-bird');
 const pushed = applyProjectAction(bird, { type: 'upsert_scene_object', object: { ...bird.sceneObjects.bird, fillColor: '#123456' } });
 assert.equal(withBoard(pushed, '12 x 12').sceneObjects.bird.fillColor, '#123456');
 
+// A browser backup can hold a kit that nobody can read. Another kit can still be chosen, and the guide is ready with it.
+const unreadable = { ...LEGO_TECHNIC, id: 'kit-d0d0d0d0d0d0', holes: { made: 'ready', pitchMm: 8 } } as unknown as KitDefinition;
+for (const { id } of guides) assert.deepEqual(validateForFabrication(withKit(withKit(createLessonProject(id), unreadable), LEGO_TECHNIC)).errors, [], `${id}: after a kit that nobody can read`);
+
 console.log('guides on every board ok');

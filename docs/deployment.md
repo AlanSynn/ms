@@ -4,12 +4,10 @@ Read this before a release or a deploy.
 
 | Site | What is there | How it gets there |
 |---|---|---|
-| <https://alansynn.com/ms/> | the home page, and the app at `/ms/app/`. Files only | GitHub Pages, from a version tag (`.github/workflows/deploy.yml`) |
-| <https://motioncraft.org/> | the same at `/` and `/app/`, with the [class space](class-space.md): the pages and the API are one Worker | `bunx cf deploy` in `workers/class/` ([Operations](class-space.md#operations)) |
+| <https://motioncraft.org/> | the home page at `/` and the app at `/app/`, with the [class space](class-space.md): the pages and the API are one Worker | `bunx cf deploy` in `workers/class/` ([Operations](class-space.md#operations)) |
+| <https://alansynn.com/ms/app/?work> | the app with files only, for work that a browser kept at this [old address](#old-addresses) | GitHub Pages, from a version tag (`.github/workflows/deploy.yml`) |
 
-<https://motionsmith.org/> is the old address and [leads to motioncraft.org](#motionsmithorg).
-
-The [feedback relay](feedback-relay.md) is a Worker of its own that both sites use. A browser keeps its backups for each site
+The [feedback relay](feedback-relay.md) is a Worker of its own that both use. A browser keeps its backups for each site
 separately, so work moves from one site to another as a file.
 
 ## Release
@@ -19,7 +17,7 @@ separately, so work moves from one site to another as a file.
 3. Run `bun run test:all`. A pull request runs only a part of it, and the tag workflow stops at the first failure.
    Then run `bun audit`: GitHub does not read Bun's lockfile, so it may not warn of a hole in a package of the app.
 4. Merge the pull request into `main`.
-5. Tag the merged commit `v<version>` and push the tag. That deploys alansynn.com/ms/. The workflow refuses a tag that
+5. Tag the merged commit `v<version>` and push the tag. That runs every check and deploys alansynn.com/ms/. The workflow refuses a tag that
    does not match `package.json`. When it fails, the tag stays where it is and the repair gets the next version.
 6. Deploy motioncraft.org from the same commit.
 7. Open `app/version.json` on both sites and look for the commit.
@@ -70,26 +68,30 @@ The headers of motioncraft.org (`deploy/class/headers`) let a browser keep the h
 good, and the font for a month. So a picture of What's new that changes gets a new name. The HTML is sent with `no-transform`,
 so that Cloudflare does not add its analytics script to a page that children open.
 
-## motionsmith.org
+## Old addresses
 
-This was an address of the app until December 2026. The domain ends on 2027-08-17 and is not renewed. Until then two rules in
-its Cloudflare zone lead to motioncraft.org. Nothing in this repository belongs to it any more.
+Rules in the Cloudflare zones of motionsmith.org and alansynn.com lead to motioncraft.org. Nothing in this repository belongs to
+them.
 
-- **Every page is a 301** to the same path at motioncraft.org, with its query. Two things are left out: `/app/?work`, and the
-  files below `/app/`, which the old app and a tab that is still open need.
-- **`/app/files.json` is a 404.** From that the service worker of the old app knows that it has to take itself away
+- **Every page is a 301** to the same place at motioncraft.org, with its query. Two things are left out: `app/?work`, and the
+  files below `app/`, which the old app and a tab that is still open need.
+- **`app/files.json` is a 404.** From that the service worker of the old app knows that it has to take itself away
   (`workers/keepsTheApp.ts`). Otherwise a computer that kept the app would go on opening it from its own store.
 
 A browser keeps its backups for each address, so the app at motioncraft.org cannot see one from here. When a student misses
-work, open <https://motionsmith.org/app/?work> on that computer, in the browser that was used. That is the old app: 0.0.26, from
-the Worker `motionsmith-site`, which nothing builds any more. Choose Recover browser backup, save the project, and open the
-file at motioncraft.org.
+work, open the app at the old address on that computer, in the browser that was used. Choose Recover browser backup, save the
+project, and open the file at motioncraft.org.
 
-To read the two rules, in `workers/class/`:
+| Old address | Since | Where the work is |
+|---|---|---|
+| alansynn.com/ms/ | 2026-12-31 | <https://alansynn.com/ms/app/?work>, the newest release |
+| motionsmith.org | 2026-12-31 | <https://motionsmith.org/app/?work>, which is 0.0.26 from the Worker `motionsmith-site`. Nothing builds it any more, and the domain ends on 2027-08-17 |
+
+To read the rules of a zone, in `workers/class/`:
 
 ```bash
-bunx cf rulesets entrypoint get http_request_dynamic_redirect --zone motionsmith.org
-bunx cf rulesets entrypoint get http_request_transform --zone motionsmith.org
+bunx cf rulesets entrypoint get http_request_dynamic_redirect --zone alansynn.com
+bunx cf rulesets entrypoint get http_request_transform --zone alansynn.com
 ```
 
 ## Desktop app

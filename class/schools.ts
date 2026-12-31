@@ -42,8 +42,7 @@ const kept = () => table('What a class space keeps', ['What', 'Until'], [
 
 const network = () => table('Addresses MotionCraft uses', ['Address', 'What for'], [
   ['motioncraft.org', 'All of MotionCraft: the home page, the app, the Class space page, and class saves'],
-  ['alansynn.com/ms/', 'The same app with files only, for a class that uses this address'],
-  ['motionsmith.org', 'The old address. It leads to motioncraft.org.'],
+  ['alansynn.com/ms/, motionsmith.org', 'Old addresses. They lead to motioncraft.org.'],
   ['accounts.google.com', 'Sign in with Google, for teachers'],
   ['classroom.google.com', 'Share to Google Classroom, when a teacher presses it'],
   [FEEDBACK_HOST, 'Send, in Feedback. Blocking it turns off only Feedback.'],

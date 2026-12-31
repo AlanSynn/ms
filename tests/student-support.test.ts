@@ -85,6 +85,9 @@ assert.deepEqual(releaseNotesForVersion('0.0.26').slice(1), releaseNotesForVersi
 assert.equal(releaseNoteForVersion('0.0.27')?.id, 'clear-view-v1');
 assert.deepEqual(releaseNotesForVersion('0.0.27').slice(2), releaseNotesForVersion('0.0.26'),
   'the clear view release adds to the archive and keeps every published entry');
+assert.equal(releaseNoteForVersion('0.0.28')?.id, 'ready-guides-v1');
+assert.deepEqual(releaseNotesForVersion('0.0.28').slice(1), releaseNotesForVersion('0.0.27'),
+  'the ready guides release adds to the archive and keeps every published entry');
 assert.deepEqual(releaseNotesForVersion('0.0.13'), [], 'future updates are not shown in older builds');
 assert.deepEqual(releaseNotesForVersion('invalid'), []);
 const fixture = (id: string, version: string): ReleaseNote => ({
