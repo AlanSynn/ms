@@ -10,11 +10,12 @@ import { motionPreviewForProject } from '../utils/motion';
 import { pointInsideOutline } from '../utils/outlineContainment';
 import { addPart, partsToAdd } from '../utils/partChoices';
 import { fabricablePartOutlinePoints, partLandmarkLocalPoints, partWorldPointToLocal } from '../utils/partGeometry';
-import { applyProjectAction, CLASSROOM_LESSONS, createDefaultMechanism, createDefaultSceneObject, createLessonProject, createSampleProject, type ClassroomLessonId } from '../utils/project';
+import { createGuideProject } from '../utils/guideFigures';
+import { applyProjectAction, CLASSROOM_LESSONS, createDefaultMechanism, createDefaultSceneObject, createSampleProject, type ClassroomLessonId } from '../utils/project';
 
 /** A guide whose mechanism moves a star too, in this hole or in the one that the app chooses. */
 const withStar = (lesson: ClassroomLessonId, portId?: string): ProjectState => {
-    const project = applyProjectAction(createLessonProject(lesson), { type: 'upsert_scene_object', object: { ...createDefaultSceneObject('star', 'star'), name: 'Star' } });
+    const project = applyProjectAction(createGuideProject(lesson), { type: 'upsert_scene_object', object: { ...createDefaultSceneObject('star', 'star'), name: 'Star' } });
     const added = addPart(project, project.mechanisms[0], { sceneObjectId: 'star' })!;
     const both = applyProjectAction(project, { type: 'upsert_mechanism', mechanism: added.mechanism, path: added.path });
     const [first, second] = resolvedMechanismOutputBindings(both, both.mechanisms[0]);
@@ -33,7 +34,7 @@ const free = freePlaces(beside, beside.mechanisms[0], starOf(beside));
 assert.deepEqual(free, ['B', 'E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7'], 'the hole that it has, and those where it runs into nothing');
 for (const portId of free.slice(0, -1)) assert.deepEqual(errorsOf(withStar('waving-arm', portId)), [], portId);
 for (const { id } of CLASSROOM_LESSONS) {
-    const guide = createLessonProject(id);
+    const guide = createGuideProject(id);
     assert.deepEqual(errorsOf(guide), [], `${id}: one part runs into nothing`);
     for (const target of partsToAdd(guide, guide.mechanisms[0])) {
         const { mechanism, path } = addPart(guide, guide.mechanisms[0], target)!;
@@ -50,7 +51,7 @@ assert(Array.from({ length: 90 }, (_, step) => motionPreviewForProject(under, un
 assert.deepEqual(collisionsOf(under, under.mechanisms[0]), []);
 
 // Where no hole is free, the line says so. The two feet of the character are in one layer and cross.
-const walking = createLessonProject('walking-leg');
+const walking = createGuideProject('walking-leg');
 assert(!partsToAdd(walking, walking.mechanisms[0]).some(target => 'partId' in target && target.partId === 'left_foot_part'));
 const [foot] = resolvedMechanismOutputBindings(walking, walking.mechanisms[0]);
 const feet = applyProjectAction(walking, {
@@ -90,8 +91,8 @@ assert.deepEqual(linesOf(hands(circle(110, 20, 30), circle(-110, 20, 30))), { er
 const sideBySide = hands(circle(60, 20, 40), circle(-60, 20, 40));
 assert.deepEqual(linesOf(sideBySide), { errors: [], warnings: ['mech-left: Fix: turn both mechanisms together. Left hand can run into Right hand.'] });
 
-const waving = createLessonProject('waving-arm'), wave = Object.values(waving.paths)[0].points;
-const step = createLessonProject('walking-leg');
+const waving = createGuideProject('waving-arm'), wave = Object.values(waving.paths)[0].points;
+const step = createGuideProject('walking-leg');
 assert.deepEqual(linesOf({ ...waving, paths: { ...waving.paths, ...step.paths }, mechanisms: [...waving.mechanisms, ...step.mechanisms] }), { errors: [], warnings: [] }, 'an arm and a leg');
 const starBeside = (away: number) => withMechanism(applyProjectAction(waving, { type: 'upsert_scene_object', object: { ...createDefaultSceneObject('star', 'star'), name: 'Star' } }),
     'star', wave.map(({ x, y }) => ({ x: x + away, y })), { objectId: 'star' });

@@ -48,6 +48,7 @@ const UNIT_TEST_FILES = [
   'four-bar-path-fit-geometry.test.ts',
   'gear-linkage-fit.test.ts',
   'gear-linkage.test.ts',
+  'guide-figures.test.ts',
   'guide-steps.test.ts',
   'guides-on-every-board.test.ts',
   'hole-spacing.test.ts',

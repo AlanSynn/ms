@@ -8,7 +8,8 @@ import { createFabricationReadyFourBarProject } from './fixtures/fabricationProj
 import { createFabricationPackage } from '../utils/fabrication';
 import { assemblyLaneForExportMode } from '../utils/assemblyPlayback';
 import { createBuildPlanV1 } from '../utils/buildPlan';
-import { CLASSROOM_LESSONS, createEmptyProject, createLessonProject } from '../utils/project';
+import { createGuideProject } from '../utils/guideFigures';
+import { CLASSROOM_LESSONS, createEmptyProject } from '../utils/project';
 import { createDrawableObject } from '../utils/artworkTargets';
 import { buildCharacterAssemblySceneFrame } from '../utils/assemblySceneFrame';
 
@@ -77,7 +78,7 @@ assert.equal(JSON.stringify(objectOnly), objectBefore, 'assembly invents no body
 
 // Students cut cardboard from these sentences: no instruction may repeat a word ("Place Input Input ...").
 {
-  const lessonProjects = CLASSROOM_LESSONS.map(lesson => createLessonProject(lesson.id));
+  const lessonProjects = CLASSROOM_LESSONS.map(lesson => createGuideProject(lesson.id));
   const fixtures = [project, ...lessonProjects];
   let checked = 0;
   for (const fixture of fixtures) {

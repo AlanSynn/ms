@@ -11,7 +11,8 @@ import { createClassSync } from '../../runtime/classSpace/classSync';
 import type { ClassLesson, EncodedClassVersion, LinkOutcome } from '../../runtime/classSpace/classSyncModel';
 import type { UnopenedBackup } from '../../runtime/persistence/projectDecisionBoundary';
 import { decodeVersion, encodeVersion } from '../../runtime/versions/versionCodec';
-import { createEmptyProject, createLessonProject, type ClassroomLessonId } from '../../utils/project';
+import { createGuideProject } from '../../utils/guideFigures';
+import { createEmptyProject, type ClassroomLessonId } from '../../utils/project';
 import type { ProjectState } from '../../types';
 
 export const SITE = 'https://alansynn.com';
@@ -142,7 +143,7 @@ export const createClassWorld = async (start = Date.UTC(2026, 11, 18, 15, 0, 0))
       app: {
         branchId: () => app.branchId, project: () => app.project, stage: () => app.stage,
         openVersion: async (next, label, inClass) => replace(next, label, inClass),
-        openLesson: async (lessonId, inClass) => replace(createLessonProject(lessonId as ClassroomLessonId), `Guide ${lessonId}`, inClass),
+        openLesson: async (lessonId, inClass) => replace(createGuideProject(lessonId as ClassroomLessonId), `Guide ${lessonId}`, inClass),
         lesson: () => app.lesson,
         findBackup: async () => app.backup,
         recoverBackup: () => { if (app.backup) open(app.backup.project, app.backup.branchId); },

@@ -243,7 +243,7 @@ export const AppWorkspaceShell = ({
           onOpenProject={commandHandlers['project.open']}
           recoveryCandidate={recoveryCandidate}
           onRecover={commandHandlers['project.recoverAutosave']}
-          status={/^(Opening |Project import failed:|Open cancelled:|Project changed while opening|Checking browser backup|Browser recovery failed:|Browser backup unavailable|No browser backup|Project or backup changed)/.test(commandStatus) ? commandStatus : undefined}
+          status={/^(Opening |Project import failed:|Open cancelled:|Project changed while opening|Checking browser backup|Browser recovery failed:|Browser backup unavailable|No browser backup|Project or backup changed|No connection|Lesson unavailable)/.test(commandStatus) ? commandStatus : undefined}
           onHideForSessionChange={onHideGettingStartedThisSessionChange}
           onClose={onCloseGettingStarted}
         />

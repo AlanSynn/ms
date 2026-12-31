@@ -6,20 +6,21 @@ import assert from 'node:assert/strict';
 import { CLASS_LIMITS, type ProjectSummary } from '../shared/classProtocol';
 import { CLASS_SAVE_IDLE_MS, CLASS_SAVE_MAX_WAIT_MS, classChoices, type ClassOffer } from '../runtime/classSpace/classSyncModel';
 import { projectHoldsWork, projectIsUntouchedStarter } from '../runtime/persistence/projectDecisionBoundary';
-import { CLASSROOM_LESSONS, createEmptyProject, createLessonProject, createSampleProject } from '../utils/project';
+import { createGuideProject } from '../utils/guideFigures';
+import { CLASSROOM_LESSONS, createEmptyProject, createSampleProject } from '../utils/project';
 import { createClassWorld, edited } from './fixtures/classDevices';
 
 const WAVE = { id: 'waving-arm', label: 'Waving arm' };
 const BOB = { id: 'head-bob', label: 'Head bob' };
 
 // Two devices that start a guide meet under its name, whichever way they started it.
-for (const lesson of CLASSROOM_LESSONS) assert.equal(createLessonProject(lesson.id).metadata.name, lesson.label);
+for (const lesson of CLASSROOM_LESSONS) assert.equal(createGuideProject(lesson.id).metadata.name, lesson.label);
 
 // ---- what counts as a student's work ------------------------------------------------
 assert.equal(projectHoldsWork(createEmptyProject()), false);
-assert.equal(projectHoldsWork(createLessonProject('waving-arm')), false, 'an untouched guide is not work');
+assert.equal(projectHoldsWork(createGuideProject('waving-arm')), false, 'an untouched guide is not work');
 assert.equal(projectHoldsWork(createSampleProject()), false, 'nor is an untouched starter rig');
-assert.equal(projectHoldsWork(edited(createLessonProject('waving-arm'), 'Ours')), true);
+assert.equal(projectHoldsWork(edited(createGuideProject('waving-arm'), 'Ours')), true);
 assert.equal(projectIsUntouchedStarter(createEmptyProject()), false, 'an empty project is no start to add to a group');
 
 // ---- the choices and their order ------------------------------------------------------
@@ -139,7 +140,7 @@ clock.now += 24 * 3_600_000;
 
 // ---- open work of no group comes first; a guide link asks before it goes ------------------
 {
-  const own = createDevice('windows', edited(createLessonProject('spin-gears'), 'My gears'));
+  const own = createDevice('windows', edited(createGuideProject('spin-gears'), 'My gears'));
   await scan(own, three.code, WAVE);
   assert.deepEqual(choices(own), ['save', 'continue Head bob', 'start Waving arm']);
   own.app.accept = false;
@@ -189,7 +190,7 @@ clock.now += 24 * 3_600_000;
   await closes.render();
   closes.app.gettingStarted = false;
   await closes.render();
-  closes.open(createLessonProject('waving-arm'));
+  closes.open(createGuideProject('waving-arm'));
   await closes.render();
   assert.equal(closes.sync.getState().status, 'none');
   // So does a file, which is somebody's work and not a start.
@@ -197,7 +198,7 @@ clock.now += 24 * 3_600_000;
   await scan(file, group.code);
   await file.sync.startLesson(null);
   await file.render();
-  file.open(edited(createLessonProject('waving-arm'), 'From a file'));
+  file.open(edited(createGuideProject('waving-arm'), 'From a file'));
   await file.render();
   assert.equal(file.sync.getState().status, 'none', 'a file waits for Save to group');
   assert.equal(projectsOf(group.id).length, 1);
@@ -206,7 +207,7 @@ clock.now += 24 * 3_600_000;
 // ---- a shared device: its backup may be someone else's --------------------------------------
 {
   const group = await addGroup('Group 6');
-  const backup = { project: edited(createLessonProject('spin-gears'), 'Left on this computer'), backedUpAt: clock.now - 3_600_000, branchId: crypto.randomUUID() };
+  const backup = { project: edited(createGuideProject('spin-gears'), 'Left on this computer'), backedUpAt: clock.now - 3_600_000, branchId: crypto.randomUUID() };
   const shared = createDevice('chromebook');
   shared.app.backup = backup;
   await scan(shared, group.code, WAVE);
@@ -226,7 +227,7 @@ clock.now += 24 * 3_600_000;
 
   // An untouched guide in the backup is nothing to recover or ask about.
   const idle = createDevice('chromebook');
-  idle.app.backup = { project: createLessonProject('spin-gears'), branchId: crypto.randomUUID() };
+  idle.app.backup = { project: createGuideProject('spin-gears'), branchId: crypto.randomUUID() };
   await scan(idle, group.code, WAVE);
   assert.deepEqual(choices(idle), ['start Waving arm']);
   await idle.sync.startLesson(WAVE);
@@ -337,7 +338,7 @@ clock.now += 24 * 3_600_000;
   assert.deepEqual(choices(device), ['start Waving arm']);
   // A guide opened meanwhile is not the group's until someone says so.
   device.sync.closeDialog();
-  device.open(createLessonProject('waving-arm'));
+  device.open(createGuideProject('waving-arm'));
   await device.render();
   assert.equal(device.sync.getState().status, 'none');
   assert.equal(device.sync.getState().open, true);
@@ -365,7 +366,7 @@ clock.now += 24 * 3_600_000;
 // ---- twelve projects: the dialog says why, and a teacher can delete one ------------------------------
 {
   const group = await addGroup('Group 11');
-  const device = createDevice('chromebook', edited(createLessonProject('head-bob'), 'One more'));
+  const device = createDevice('chromebook', edited(createGuideProject('head-bob'), 'One more'));
   for (let index = 0; index < CLASS_LIMITS.projectsPerGroup; index++) {
     db.sqlite.query(`INSERT INTO projects (id, class_id, group_id, name, rev, created_at, updated_at)
       SELECT ?, class_id, id, ?, 0, ?, ? FROM groups WHERE id = ?`).run(crypto.randomUUID(), `Project ${index}`, clock.now + index, clock.now, group.id);
@@ -396,7 +397,7 @@ clock.now += 24 * 3_600_000;
 // ---- View on the teacher page: read-only, for the class's teacher ----------------------------------------
 {
   const versionId = (db.sqlite.query('SELECT head_version_id AS id FROM projects WHERE id = ?').get(first.id) as { id: string }).id;
-  const desk = createDevice('windows', edited(createLessonProject('spin-gears'), 'My own test'));
+  const desk = createDevice('windows', edited(createGuideProject('spin-gears'), 'My own test'));
   desk.sync.start();
   await desk.sync.openVersion({ projectId: first.id, versionId });
   assert.deepEqual(desk.sync.getState().view, { state: 'failed', action: 'teacher', message: 'Sign in on the Class space page, then open this again.' });

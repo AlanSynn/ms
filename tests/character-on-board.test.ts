@@ -18,11 +18,12 @@ import { isMechanismTypeEnabled } from '../utils/mechanismTemplates';
 import { motionPreviewForProject } from '../utils/motion';
 import { fabricablePartOutlinePoints, partLandmarkLocalPoints } from '../utils/partGeometry';
 import { partsOnBoard } from '../utils/partsOnBoard';
-import { applyProjectAction, CLASSROOM_LESSONS, createDefaultMechanism, createDefaultSceneObject, createLessonProject, createSampleProject } from '../utils/project';
+import { createGuideProject } from '../utils/guideFigures';
+import { applyProjectAction, CLASSROOM_LESSONS, createDefaultMechanism, createDefaultSceneObject, createSampleProject } from '../utils/project';
 
 // How the character sits on the board: the torso in front of the links, on pins that nothing runs into.
 
-const lesson = createLessonProject('waving-arm');
+const lesson = createGuideProject('waving-arm');
 /** A lesson's character and path with the gear linkage that a student gets first. */
 const gearLinkage = (): ProjectState => {
     const [{ id, targetPartId, targetPathId, targetAnchorJointId, outputs, visible, enabled }] = lesson.mechanisms;
@@ -34,7 +35,7 @@ const onSmallBoard = (project: ProjectState): ProjectState => {
     return { ...small, mechanisms: small.mechanisms.map(mechanism => fitMechanismToTargetPath(small, mechanism, mechanism.targetPathId)) };
 };
 const PROJECTS: [string, ProjectState][] = [
-    ...CLASSROOM_LESSONS.filter(({ mechanismType }) => isMechanismTypeEnabled(mechanismType)).map(({ id }): [string, ProjectState] => [id, createLessonProject(id)])
+    ...CLASSROOM_LESSONS.filter(({ mechanismType }) => isMechanismTypeEnabled(mechanismType)).map(({ id }): [string, ProjectState] => [id, createGuideProject(id)])
         .filter(([, project]) => project.skeleton),
     ['gear linkage', gearLinkage()]
 ];
@@ -77,7 +78,7 @@ const freeHoles = (project: ProjectState, room: (scene: Point) => number, roomMm
     const { torso } = project.parts;
     const card = fabricablePartOutlinePoints(torso, partLandmarkLocalPoints(torso, project.skeleton)).map(point => mm(ownerLocalToScene(point, torso.transform)));
     return boardHoles(project.settings.physicalKit).filter(hole => outside(mm(hole), card) <= -4
-        && characterPinPlan(project).freePivots.every(({ scene }) => between(mm(hole), mm(scene)) >= 6) && room(hole) > roomMm);
+        && characterPinPlan(project).freePivots.every(({ scene }) => between(mm(hole), mm(scene)) >= 9) && room(hole) > roomMm);
 };
 
 for (const [name, project] of PROJECTS.flatMap(([name, project]) => [[name, project], [`${name}, 12 x 12`, onSmallBoard(project)]] as [string, ProjectState][])) {
@@ -165,7 +166,7 @@ assert.deepEqual(nodding.freePivots.filter(({ mechanismId }) => mechanismId).map
 // The joint on the mechanism is found from what it moves, not from a name. Where a piece has no joint there it still gets its hole.
 const onMechanism = (project: ProjectState) => characterPinPlan(project).freePivots.filter(({ mechanismId }) => mechanismId).map(({ jointId, partIds }) => [jointId, partIds]);
 assert.deepEqual(onMechanism(lesson), [['right_hand', ['right_hand_part', 'right_arm_lower']]]);
-assert.deepEqual(onMechanism(createLessonProject('walking-leg')), [['right_foot', ['right_foot_part', 'right_leg_lower']]]);
+assert.deepEqual(onMechanism(createGuideProject('walking-leg')), [['right_foot', ['right_foot_part', 'right_leg_lower']]]);
 assert.deepEqual(onMechanism(moves('right_arm_upper', 'right_elbow')), [['right_elbow', ['right_arm_lower', 'right_arm_upper']]]);
 assert.deepEqual(onMechanism(moves('head', 'head_top')), [['head_top', ['head']]]);
 
@@ -185,7 +186,7 @@ saysInOrder(lesson, [
 const unpowered = { ...lesson, mechanisms: [] };
 assert.deepEqual(stepsOf(unpowered).map(({ instruction }) => instruction),
     ['Lay out character parts.', 'Join the parts with 13 fasteners.', `Pin Torso to the board at ${holesOf(unpowered)}.`, 'Move each joint by hand. It should turn freely.']);
-const walking = createLessonProject('walking-leg');
+const walking = createGuideProject('walking-leg');
 const armAndLeg = { ...lesson, paths: { ...lesson.paths, ...walking.paths }, mechanisms: [...lesson.mechanisms, ...walking.mechanisms] };
 saysInOrder(armAndLeg, [
     'Join the parts with 11 fasteners. Leave Right foot and Right lower leg apart. Leave Right hand and Right lower arm apart.',

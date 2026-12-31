@@ -22,12 +22,12 @@ import {
   classroomLessonById,
   createDefaultMechanism,
   createEmptyProject,
-  createLessonProject,
   createSampleProject,
   downloadBlob,
   lessonOnBoard,
-  resetProjectToLessonBaseline,
 } from "../utils/project";
+import { guideProject } from "../runtime/guideProject";
+import { isNoConnection, NO_CONNECTION } from "../runtime/siteAnswers";
 import { isMechanismTypeEnabled } from "../utils/mechanismTemplates";
 import {
   projectSnapshotFileName,
@@ -247,6 +247,9 @@ export const useAppProjectCommands = ({
     });
   };
 
+  /** A guide whose character did not arrive. Pressing again tries again. */
+  const notHere = (error: unknown) => setCommandStatus(isNoConnection(error) ? NO_CONNECTION : "Lesson unavailable");
+
   const openClassroomLesson: AppProjectCommands['openClassroomLesson'] = async (lessonId, preparedProject, options = {}) => {
     const token = projectDecision.begin();
     const lesson = classroomLessonById(lessonId);
@@ -254,7 +257,8 @@ export const useAppProjectCommands = ({
       setCommandStatus("Lesson unavailable");
       return false;
     }
-    const lessonProjectBase = preparedProject ?? createLessonProject(lesson.id);
+    const lessonProjectBase = preparedProject ?? await guideProject(lesson.id).catch(notHere);
+    if (!lessonProjectBase) return false;
     // Guides open as fresh projects, but session settings the user already
     // chose (e.g. the performance preset) must survive the swap.
     const lessonProject = lessonOnBoard(lessonProjectBase, { ...lessonProjectBase.settings, ...project.settings });
@@ -279,11 +283,13 @@ export const useAppProjectCommands = ({
   const resetLesson = async () => {
     const token = projectDecision.begin();
     const lesson = classroomLessonById(project.metadata.classroomLessonId);
-    const resetProject = resetProjectToLessonBaseline(project);
-    if (!lesson || !resetProject) {
+    if (!lesson) {
       setCommandStatus("No lesson");
       return;
     }
+    const guide = await guideProject(lesson.id).catch(notHere);
+    if (!guide) return;
+    const resetProject = lessonOnBoard(guide, project.settings);
     if (!await confirmReplacement("Reset this lesson to its original start", resetLesson, { reason: 'before-reset' }, project)) {
       return;
     }

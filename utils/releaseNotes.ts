@@ -19,6 +19,20 @@ export type ReleaseNote = ReleaseNoteRef & {
 // removal. Older releases remain bundled and readable.
 // Versions record when an update shipped, not which build may display it.
 export const RELEASE_NOTES: readonly ReleaseNote[] = [{
+  id: 'tiger-elephant-v1',
+  version: '0.0.30',
+  highlights: [{
+    title: 'A tiger that steps, an elephant that lifts its trunk',
+    text: 'Two new guides, ready to build. All their edges are straight, so they are easy to cut with scissors. Each one prints on two pages.',
+    destination: 'project.new',
+    image: { path: 'release-notes/tiger-elephant-v1.png', size: [1000, 500], alt: 'A tiger that lifts a front paw and an elephant that lifts its trunk, each moved by a four-bar linkage.' },
+  }, {
+    title: 'Move any leg or tail',
+    text: 'Each leg, tail and trunk folds in the middle. Pick one in Path and draw how it should move.',
+    destination: 'path.draw',
+    image: { path: 'release-notes/animal-joints-v1.png', size: [1000, 500], alt: 'Path with the tiger and its joints: the legs, the tail and the neck fold.' },
+  }],
+}, {
   id: 'natural-folds-v1',
   version: '0.0.29',
   highlights: [{

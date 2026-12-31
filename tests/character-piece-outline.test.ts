@@ -14,7 +14,8 @@ import { characterFabricationOutlineIssues } from '../utils/fabricationOutlineIs
 import { DAZZLINKS_BEAMS, LEGO_TECHNIC, MOTIONCRAFT_PARTS } from '../utils/kitCatalog';
 import type { KitDefinition } from '../utils/kitDefinition';
 import { isMechanismTypeEnabled } from '../utils/mechanismTemplates';
-import { applyProjectAction, CLASSROOM_LESSONS, createLessonProject } from '../utils/project';
+import { createGuideProject } from '../utils/guideFigures';
+import { applyProjectAction, CLASSROOM_LESSONS, hasOwnFigure } from '../utils/project';
 import { resolveRenderPerformancePolicy } from '../utils/renderPerformancePolicy';
 import { rectangleOutline, validatePhysicalOutline } from '../utils/shapeEditing';
 import { ownWave } from './ownWave';
@@ -98,12 +99,12 @@ const KITS: [string, KitDefinition | undefined, number][] = [
     ['a kit with a board', MOTIONCRAFT_PARTS, 4]
 ];
 const { partTopology } = resolveRenderPerformancePolicy('balanced');
-const LESSONS = CLASSROOM_LESSONS.filter(item => isMechanismTypeEnabled(item.mechanismType) && createLessonProject(item.id).skeleton);
+const LESSONS = CLASSROOM_LESSONS.filter(item => isMechanismTypeEnabled(item.mechanismType) && createGuideProject(item.id).skeleton);
 const torsoOf = (plan: BuildPlanV1) => buildPlanCharacterPrintLayout(plan).parts.find(({ part }) => 'sourcePartId' in part && part.sourcePartId === 'torso')!;
 for (const lesson of LESSONS) {
     for (const [kitName, kit, holeMm] of KITS) {
         const label = `${lesson.id} with ${kitName}`;
-        const started = createLessonProject(lesson.id);
+        const started = createGuideProject(lesson.id);
         const project = kit ? applyProjectAction(started, { type: 'set_build_kit', kit }) : started;
         const saved = JSON.stringify(project);
         const plan = createBuildPlanV1(project);
@@ -137,16 +138,17 @@ for (const lesson of LESSONS) {
         }
         // Two pins hold the torso still. The screen has their holes when they go into a board. A pin of a kit that holds four parts reaches
         // in front of a gear and what the gear moves, and not in front of a four-bar.
-        assert.equal(torsoOf(plan).holeMm.length, 5 + 2, `${label}: the torso is printed with five joints and two pins`);
-        assert.equal(pinHoles.get('torso')!.length, !kit || (kit.board && lesson.mechanismType === 'gear') ? 5 + 2 : 5, `${label}: the holes of the torso on the screen`);
-        assert.equal(preparePuppetPartTopology(project.parts.torso, project.skeleton, partTopology, pinHoles.get('torso'), true).localHoles.length, 5,
+        const joints = hasOwnFigure(lesson.id) ? 6 : 5; // An animal has a tail.
+        assert.equal(torsoOf(plan).holeMm.length, joints + 2, `${label}: the torso is printed with its joints and two pins`);
+        assert.equal(pinHoles.get('torso')!.length, !kit || (kit.board && lesson.mechanismType === 'gear') ? joints + 2 : joints, `${label}: the holes of the torso on the screen`);
+        assert.equal(preparePuppetPartTopology(project.parts.torso, project.skeleton, partTopology, pinHoles.get('torso'), true).localHoles.length, joints,
             `${label}: Character and Path mark the joints, and show no other holes`);
         assert.equal(JSON.stringify(project), saved, `${label}: tabs are never saved`);
     }
 }
 
 // An imported picture covers the part's own outline. Where there is a tab, the part's color goes under it.
-const lesson = createLessonProject('waving-arm');
+const lesson = createGuideProject('waving-arm');
 const pinHoles = characterFabricationHoles(lesson);
 const surface = (id: string) => characterPieceSurface(lesson.parts[id], lesson.skeleton, pinHoles.get(id)!);
 const { left_hand_part: hand, left_leg_lower: leg } = lesson.parts;
@@ -171,7 +173,7 @@ const onBoard = (project: ProjectState, gridPitchMm: number): ProjectState =>
 const inMm = ({ x, y }: Point) => ({ x: x / SCENE_PX_PER_MM, y: y / SCENE_PX_PER_MM });
 for (const { id } of LESSONS) {
     for (const spacing of [20, 25]) {
-        const project = onBoard(createLessonProject(id), spacing);
+        const project = onBoard(createGuideProject(id), spacing);
         const plan = createBuildPlanV1(project);
         const { fixedPins, freePivots } = plan.character;
         const pins = [...fixedPins, ...freePivots].filter(pin => pin.partIds.includes('torso'));

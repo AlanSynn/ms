@@ -3,7 +3,7 @@
 // same guides; enabling a guide adds its card here (and its screenshot must be
 // captured, see docs/landing-page.md). Pure data: scripts/build-landing.ts
 // writes the files these entries name.
-import { CLASSROOM_LESSONS, createLessonProject } from '../utils/project';
+import { CLASSROOM_LESSONS, hasOwnFigure } from '../utils/project';
 import { CLASSROOM_ASSESSMENT_BUNDLES, MECHANISM_USE_EXAMPLES } from '../utils/classroomContent';
 import { ENABLED_MECHANISM_TYPES, isMechanismTypeEnabled } from '../utils/mechanismTemplates';
 import type { StageIconName } from '../components/stages/stageLayout';
@@ -46,6 +46,14 @@ export const EXAMPLE_IMAGES: Record<string, LandingImage> = {
   'walking-leg': {
     file: 'example-walking-leg.webp', width: 720, height: 720,
     alt: 'Walking leg build drawing: the character on the 15 by 15 hole board, with a four-bar linkage joined to a lower leg and the violet path the foot follows.',
+  },
+  'stepping-tiger': {
+    file: 'example-stepping-tiger.webp', width: 720, height: 720,
+    alt: 'Stepping tiger build drawing: an orange tiger with black stripes on the 15 by 15 hole board, with a four-bar linkage joined to a front leg and the violet loop the paw follows.',
+  },
+  'elephant-trunk': {
+    file: 'example-elephant-trunk.webp', width: 720, height: 720,
+    alt: 'Elephant trunk build drawing: a blue elephant on the 15 by 15 hole board, with a four-bar linkage joined to its trunk and the violet path the tip of the trunk follows.',
   },
   'spin-gears': {
     file: 'example-spin-gears.webp', width: 720, height: 720,
@@ -168,8 +176,8 @@ export const landingExamples = () => enabledLessons().map(lesson => {
   };
 });
 
-/** The guides with a character: the studies compare how its limbs and its cut parts are shown. */
-export const characterExamples = () => landingExamples().filter(({ id }) => createLessonProject(id).skeleton);
+/** The guides with the character that everybody starts with: the studies compare how its limbs and its cut parts are shown. */
+export const characterExamples = () => landingExamples().filter(({ id }) => !hasOwnFigure(id));
 
 export const landingMechanisms = () => ENABLED_MECHANISM_TYPES.map(type => {
   const example = MECHANISM_USE_EXAMPLES[type];

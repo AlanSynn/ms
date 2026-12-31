@@ -230,12 +230,14 @@ assert.equal(errorOf(named({ ...blank, holes: '11', distance: '200', board: true
 // Builds: the guided lessons students can open, each with kit parts alone, with printed gears, or its first fix.
 const guideIds = kitGuideBuilds({ kit: sticks }).map(({ id }) => id);
 assert.deepEqual(guideIds, CLASSROOM_LESSONS.filter(lesson => isMechanismTypeEnabled(lesson.mechanismType)).map(lesson => lesson.id));
-assert.deepEqual(guideIds, ['flying-bird', 'waving-arm', 'walking-leg', 'spin-gears'], 'the enabled guides today');
+assert.deepEqual(guideIds, ['flying-bird', 'waving-arm', 'walking-leg', 'stepping-tiger', 'elephant-trunk', 'spin-gears'], 'the enabled guides today');
 const builds = (kit: KitDefinition, stripWidthMm?: number) => Object.fromEntries(kitGuideBuilds({ kit, stripWidthMm }).map(({ id, ...build }) => [id, build]));
 assert.deepEqual(builds(sticks), {
     'flying-bird': { label: 'Flying bird', support: 'kit' },
     'waving-arm': { label: 'Waving arm', support: 'kit' },
     'walking-leg': { label: 'Walking leg', support: 'kit' },
+    'stepping-tiger': { label: 'Stepping tiger', support: 'kit' },
+    'elephant-trunk': { label: 'Elephant trunk', support: 'kit' },
     'spin-gears': { label: 'Spin gears', support: 'hybrid' }
 });
 const shortSticks = (longestStripMm: string) => builds(kitOf(named({ ...kitFormStart('craft-sticks'), longestStripMm })))['waving-arm'];

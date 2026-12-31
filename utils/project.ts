@@ -34,7 +34,6 @@ import { kitEnvelopeError } from './kitEnvelope';
 import { isStripWidthMm } from './kitStrips';
 import type { KitDefinition } from './kitDefinition';
 import { STARTER_PART_COLORS } from './sceneColors';
-import { flyingBird } from './flyingBird';
 import {
     mechanismOutputBindings,
     mechanismWithObjects,
@@ -250,20 +249,6 @@ const guidedHeadBobPath = (skeleton: StandardSkeleton): Point[] => {
         { x: headTop.x, y: headTop.y - lift * 0.05 },
         { x: headTop.x, y: headTop.y - lift * 0.35 },
         { x: headTop.x, y: headTop.y - lift * 0.65 }
-    ];
-};
-
-const guidedFootStepPath = (skeleton: StandardSkeleton): Point[] => {
-    const foot = skeletonPoint(skeleton, 'right_foot');
-    const reach = chainReach(skeleton, ['right_hip', 'right_knee', 'right_foot']);
-    const stride = Math.min(reach * 0.24, 36);
-    const lift = Math.min(reach * 0.2, 30);
-    return [
-        { x: foot.x - stride * 0.7, y: foot.y + 2 },
-        { x: foot.x + stride * 0.2, y: foot.y + lift * 0.25 },
-        { x: foot.x + stride * 0.75, y: foot.y + lift },
-        { x: foot.x + stride * 0.15, y: foot.y + lift * 1.25 },
-        { x: foot.x - stride * 0.85, y: foot.y + lift * 0.55 }
     ];
 };
 
@@ -895,6 +880,48 @@ export const CLASSROOM_LESSONS = [
         }
     },
     {
+        id: 'stepping-tiger',
+        label: 'Stepping tiger',
+        shortLabel: 'Stepping tiger',
+        description: 'Paw path + board-ready four-bar baseline.',
+        actionLabel: 'Open lesson',
+        outcome: 'Make a tiger step',
+        changeCue: 'paw path',
+        buildCue: 'four-bar',
+        startStage: 'character' as AppStage,
+        mechanismType: '4bar' as MechanismConfig['type'],
+        sensemaking: {
+            directTranslation: 'Crank turns -> paw steps',
+            tryThis: 'Move the paw loop',
+            teacherTakeaway: 'A hole of the middle link goes around a loop, and takes the paw with it.',
+            studentCheck: 'Which link holds the paw?',
+            expectedAnswer: 'The middle link holds the paw',
+            evidenceCue: 'paw follows a hole of the middle link',
+            clipSlot: 'generated-loop' as const
+        }
+    },
+    {
+        id: 'elephant-trunk',
+        label: 'Elephant trunk',
+        shortLabel: 'Elephant trunk',
+        description: 'Trunk path + board-ready four-bar baseline.',
+        actionLabel: 'Open lesson',
+        outcome: 'Make a trunk lift',
+        changeCue: 'trunk path',
+        buildCue: 'four-bar',
+        startStage: 'character' as AppStage,
+        mechanismType: '4bar' as MechanismConfig['type'],
+        sensemaking: {
+            directTranslation: 'Crank turns -> trunk lifts',
+            tryThis: 'Move the trunk path',
+            teacherTakeaway: 'A trunk of two pieces bends, so its tip can follow the middle link.',
+            studentCheck: 'Which link holds the trunk?',
+            expectedAnswer: 'The middle link holds the trunk',
+            evidenceCue: 'trunk follows a hole of the middle link',
+            clipSlot: 'generated-loop' as const
+        }
+    },
+    {
         id: 'spin-gears',
         label: 'Spin gears',
         shortLabel: 'Spin gears',
@@ -1061,6 +1088,7 @@ const GUIDE_FOUR_BARS = {
         ]
     },
     'walking-leg': {
+        path: { id: 'path-right-foot-step', partId: 'right_foot_part', targetAnchorJointId: 'right_foot', chainRootJointId: 'right_hip', duration: 1900 },
         at: { x: 240, y: 40 },
         fourBars: [
             { groundAngle: 180, groundCells: 5, crankCells: 1, couplerCells: 7, rockerCells: 6, assemblyMode: 'open', outputTraceId: 'C', phaseOffset: (30 / 36) * Math.PI * 2, direction: 1, forKit: true },
@@ -1070,8 +1098,30 @@ const GUIDE_FOUR_BARS = {
             { groundAngle: 180, groundCells: 6, crankCells: 1, couplerCells: 6, rockerCells: 7, assemblyMode: 'open', outputTraceId: 'C', phaseOffset: (31 / 36) * Math.PI * 2, direction: 1 },
             { groundAngle: 90, groundCells: 8, crankCells: 1, couplerCells: 3, rockerCells: 8, assemblyMode: 'crossed', outputTraceId: 'C', phaseOffset: (25 / 36) * Math.PI * 2, direction: 1 }
         ]
+    },
+    'stepping-tiger': {
+        path: { id: 'path-paw', partId: 'far_front_lower', targetAnchorJointId: 'far_front_foot', chainRootJointId: 'far_front_top', duration: 2400 },
+        at: { x: 240, y: 0 },
+        fourBars: [
+            { groundAngle: 180, groundCells: 6, crankCells: 1, couplerCells: 8, rockerCells: 5, assemblyMode: 'open', outputTraceId: 'E', couplerHole: 4, phaseOffset: (25 / 36) * Math.PI * 2, direction: -1 },
+            { groundAngle: 180, groundCells: 6, crankCells: 1, couplerCells: 8, rockerCells: 6, assemblyMode: 'open', outputTraceId: 'E', couplerHole: 4, phaseOffset: (25 / 36) * Math.PI * 2, direction: -1 },
+            { groundAngle: 0, groundCells: 5, crankCells: 1, couplerCells: 5, rockerCells: 3, assemblyMode: 'open', outputTraceId: 'E', couplerHole: 4, phaseOffset: (25 / 36) * Math.PI * 2, direction: -1 },
+            { groundAngle: 180, groundCells: 6, crankCells: 1, couplerCells: 8, rockerCells: 6, assemblyMode: 'open', outputTraceId: 'E', couplerHole: 3, phaseOffset: (25 / 36) * Math.PI * 2, direction: -1 },
+            { groundAngle: 0, groundCells: 6, crankCells: 1, couplerCells: 6, rockerCells: 2, assemblyMode: 'open', outputTraceId: 'E', couplerHole: 5, phaseOffset: (25 / 36) * Math.PI * 2, direction: -1 }
+        ]
+    },
+    'elephant-trunk': {
+        path: { id: 'path-trunk', partId: 'nose_lower', targetAnchorJointId: 'trunk_tip', chainRootJointId: 'trunk_base', duration: 2400 },
+        at: { x: 80, y: -200 },
+        fourBars: [
+            { groundAngle: 90, groundCells: 7, crankCells: 2, couplerCells: 8, rockerCells: 4, assemblyMode: 'crossed', outputTraceId: 'E', couplerHole: 7, phaseOffset: (23 / 36) * Math.PI * 2, direction: 1 },
+            { groundAngle: 90, groundCells: 6, crankCells: 2, couplerCells: 6, rockerCells: 3, assemblyMode: 'crossed', outputTraceId: 'E', couplerHole: 5, phaseOffset: (23 / 36) * Math.PI * 2, direction: 1 },
+            { groundAngle: 90, groundCells: 6, crankCells: 1, couplerCells: 7, rockerCells: 4, assemblyMode: 'crossed', outputTraceId: 'E', couplerHole: 5, phaseOffset: (23 / 36) * Math.PI * 2, direction: 1 }
+        ]
     }
-} as const satisfies Record<string, { at: Point; fourBars: readonly GuideFourBar[] }>;
+} satisfies Record<string, { at: Point; fourBars: GuideFourBar[]; path?: Pick<ProjectMotionPath, 'id' | 'partId' | 'targetAnchorJointId' | 'chainRootJointId' | 'duration'> }>;
+
+const guideFourBars = (id?: string) => id && id in GUIDE_FOUR_BARS ? GUIDE_FOUR_BARS[id as keyof typeof GUIDE_FOUR_BARS] : undefined;
 
 /** So far a guide's mechanism moves to find a hole where it can be built. Further away the character would stand in another way. */
 const GUIDE_ROOM_PX = 40 * SCENE_PX_PER_MM;
@@ -1101,7 +1151,7 @@ const guideStart = (guide: ProjectState, settings: AppSettings): GuideStart | un
     const path = guide.paths[mechanism?.targetPathId ?? ''];
     if (!path) return undefined;
     const fourBar = { ...mechanism, fabricationMetadata: { ...mechanism.fabricationMetadata, gridPitchMm: kit.gridPitchMm } };
-    const fourBars: readonly GuideFourBar[] = id === 'waving-arm' || id === 'walking-leg' ? GUIDE_FOUR_BARS[id].fourBars : [];
+    const fourBars: readonly GuideFourBar[] = guideFourBars(id)?.fourBars ?? [];
     const zero = { x: 0, y: 0 };
     // Each with the line that it draws when its first hole is in the middle of the board.
     const designs: Array<{ line: Point[]; behind: number; make: (hole: Point) => GuideStart | undefined }> = id === 'spin-gears'
@@ -1138,8 +1188,7 @@ const guideGearsAt = (kit: PhysicalKitSettings, mechanism: MechanismConfig, path
 };
 
 /** What the guide with a bird and no character has. Nothing has to reach the mechanism, so it is made ready for any board. */
-const birdLesson = (settings: AppSettings) => {
-    const bird = flyingBird('bird');
+const birdLesson = (settings: AppSettings, { bird }: ProjectState['sceneObjects']) => {
     const pathId = 'path-bird';
     const fourBar = createDefaultMechanism('4bar', 'mech-flying-bird');
     const lastHole = settings.physicalKit.boardCells - 1;
@@ -1195,17 +1244,27 @@ const birdLesson = (settings: AppSettings) => {
     };
 };
 
-export const createLessonProject = (lessonId: ClassroomLessonId): ProjectState => {
+/** What a guide moves when that is not the character that everybody starts with (`utils/guideFigures.ts`). */
+export type GuideFigure = Partial<Pick<ProjectState, 'parts' | 'partOrder' | 'skeleton' | 'sceneObjects'>>;
+
+/** Guides whose figure loads when somebody opens them. */
+export const hasOwnFigure = (lessonId?: string) => lessonId === 'flying-bird' || lessonId === 'stepping-tiger' || lessonId === 'elephant-trunk';
+
+export const createLessonProject = (lessonId: ClassroomLessonId, figure?: GuideFigure): ProjectState => {
     const lesson = classroomLessonById(lessonId);
     if (!lesson) throw new Error(`Unknown classroom lesson: ${lessonId}`);
 
+    if (hasOwnFigure(lesson.id) && !figure) throw new Error(`No figure for ${lessonId}`);
     const project: ProjectState = lesson.id === 'flying-bird'
-        ? { ...createEmptyProject(), ...birdLesson(defaultSettings()) }
+        ? { ...createEmptyProject(), ...birdLesson(defaultSettings(), figure!.sceneObjects!) }
+        : hasOwnFigure(lesson.id) ? { ...createEmptyProject(), parts: figure!.parts!, partOrder: figure!.partOrder!, skeleton: figure!.skeleton! }
         : createSampleProject({ includeMechanism: lesson.id === 'waving-arm' });
     const lessonSkeleton = project.skeleton ?? defaultSkeleton();
     // An arm that waves or turns a crank keeps its elbow down, and a leg that steps bends its knee to the front.
-    lessonSkeleton.joints.right_elbow.bendDirection = -1;
-    lessonSkeleton.joints.right_knee.bendDirection = 1;
+    if (lessonSkeleton.joints.right_elbow) {
+        lessonSkeleton.joints.right_elbow.bendDirection = -1;
+        lessonSkeleton.joints.right_knee.bendDirection = 1;
+    }
     let paths = project.paths;
     let mechanisms = project.mechanisms;
     let selectedPartId = project.selectedPartId;
@@ -1280,44 +1339,28 @@ export const createLessonProject = (lessonId: ClassroomLessonId): ProjectState =
         selectedPartId = 'head';
         selectedPathId = pathId;
         selectedMechanismId = cam.id;
-    } else if (lesson.id === 'walking-leg') {
-        const pathId = 'path-right-foot-step';
-        paths = {
-            [pathId]: {
-                id: pathId,
-                partId: 'right_foot_part',
-                targetAnchorJointId: 'right_foot',
-                chainRootJointId: 'right_hip',
-                points: guidedFootStepPath(lessonSkeleton),
-                duration: 1900,
-                closed: true,
-                enabled: true,
-                visible: true,
-                source: 'drawn',
-                warnings: []
-            }
-        };
-        const legFourBar = createDefaultMechanism('4bar', 'mech-walking-leg');
+    } else if (lesson.id === 'walking-leg' || lesson.id === 'stepping-tiger' || lesson.id === 'elephant-trunk') {
+        const { path, at, fourBars } = GUIDE_FOUR_BARS[lesson.id];
         const baseline = guideFourBarAt(
             project.settings.physicalKit,
             {
-                ...legFourBar,
-                targetPartId: 'right_foot_part',
-                targetPathId: pathId,
-                targetAnchorJointId: 'right_foot',
-                activeVisualPartIds: ['right_foot_part'],
-                presetId: 'lesson-walking-leg-board-fit',
+                ...createDefaultMechanism('4bar', `mech-${lesson.id}`),
+                targetPartId: path.partId,
+                targetPathId: path.id,
+                targetAnchorJointId: path.targetAnchorJointId,
+                activeVisualPartIds: [path.partId],
+                presetId: `lesson-${lesson.id}-board-fit`,
                 recommendation: lesson.description
             },
-            paths[pathId],
-            GUIDE_FOUR_BARS['walking-leg'].fourBars[0],
-            GUIDE_FOUR_BARS['walking-leg'].at
+            { ...path, points: [], closed: true, enabled: true, visible: true, source: 'drawn', warnings: [] },
+            fourBars[0],
+            at
         )!;
-        paths = { [pathId]: baseline.path };
+        paths = { [path.id]: baseline.path };
         mechanisms = [baseline.mechanism];
-        selectedPartId = 'right_foot_part';
-        selectedPathId = pathId;
-        selectedMechanismId = legFourBar.id;
+        selectedPartId = path.partId;
+        selectedPathId = path.id;
+        selectedMechanismId = baseline.mechanism.id;
     } else if (lesson.id === 'spin-gears') {
         const pathId = 'path-gear-spin';
         const gear = createDefaultMechanism('gear', 'mech-spin-gears');
@@ -1392,15 +1435,17 @@ export const createLessonProject = (lessonId: ClassroomLessonId): ProjectState =
     return lessonProject;
 };
 
+/** The guide of a project as it opens, around what the project has where that is not everybody's character. */
 export const resetProjectToLessonBaseline = (project: ProjectState): ProjectState | undefined => {
     const lesson = classroomLessonById(project.metadata.classroomLessonId);
     if (!lesson) return undefined;
-    return lessonOnBoard(createLessonProject(lesson.id), project.settings);
+    if (lesson.id === 'flying-bird' && !project.sceneObjects.bird) return undefined;
+    return lessonOnBoard(createLessonProject(lesson.id, project), project.settings);
 };
 
 /** A lesson with these settings. Its mechanism is one that can be built on the board and with the kit of that classroom. */
 export const lessonOnBoard = (lesson: ProjectState, settings: AppSettings): ProjectState => {
-    if (lesson.metadata.classroomLessonId === 'flying-bird') return { ...lesson, ...birdLesson(settings) };
+    if (lesson.metadata.classroomLessonId === 'flying-bird') return { ...lesson, ...birdLesson(settings, lesson.sceneObjects) };
     let start: GuideStart | undefined;
     try {
         start = guideStart(lesson, settings);
@@ -1431,8 +1476,8 @@ const madeAs = (mechanism: MechanismConfig) => JSON.stringify([
  */
 const guideFollowsBoard = (before: ProjectState, after: ProjectState): ProjectState => {
     const lesson = classroomLessonById(before.metadata.classroomLessonId);
-    if (!lesson) return after;
-    const own = createLessonProject(lesson.id);
+    if (!lesson || (lesson.id === 'flying-bird' && !before.sceneObjects.bird)) return after;
+    const own = createLessonProject(lesson.id, before);
     const guide = lesson.id === 'flying-bird' ? own : { ...own, parts: before.parts, partOrder: before.partOrder, skeleton: before.skeleton };
     const was = lessonOnBoard(guide, before.settings);
     const [mechanism] = was.mechanisms;

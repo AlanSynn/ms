@@ -4,7 +4,8 @@ import { expect, type Page, type TestInfo } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 import type { ProjectState } from '../../types';
 import type { KitDefinition } from '../../utils/kitDefinition';
-import { applyProjectAction, createDefaultMechanism, createLessonProject, serializeProject } from '../../utils/project';
+import { createGuideProject } from '../../utils/guideFigures';
+import { applyProjectAction, createDefaultMechanism, serializeProject } from '../../utils/project';
 import { writeAutosaveSnapshot } from '../../utils/projectAutosaveTransactions';
 import { dismissStartupAnnouncement } from './startupHarness';
 
@@ -62,14 +63,14 @@ export const recoverBrowserBackup = async (page: Page, project: ProjectState) =>
 export const withKit = (project: ProjectState, kit: KitDefinition) => applyProjectAction(project, { type: 'set_build_kit', kit });
 
 /** A guide that somebody made their own: it stays as it is when the kit changes, so a kit can be wrong for it. */
-export const ownProject = (id: Parameters<typeof createLessonProject>[0]): ProjectState => {
-  const project = createLessonProject(id);
+export const ownProject = (id: Parameters<typeof createGuideProject>[0]): ProjectState => {
+  const project = createGuideProject(id);
   return { ...project, metadata: { ...project.metadata, classroomLessonId: undefined } };
 };
 
 /** The waving arm driven by a gear crank, whose links share one kind of pin. */
 export const gearCrankArm = (): ProjectState => {
-  const project = createLessonProject('waving-arm');
+  const project = createGuideProject('waving-arm');
   const [old] = project.mechanisms;
   const { targetPartId, targetPathId, targetAnchorJointId, outputs, visible, enabled } = old;
   const crank = { ...createDefaultMechanism('gear_linkage', old.id), targetPartId, targetPathId, targetAnchorJointId, outputs, visible, enabled };

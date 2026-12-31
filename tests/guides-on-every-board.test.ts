@@ -6,7 +6,8 @@ import { validateForFabrication } from '../utils/fabricationValidation';
 import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
 import { kitWithMeasurement, type KitDefinition } from '../utils/kitDefinition';
 import { motionPreviewForProject } from '../utils/motion';
-import { applyProjectAction, CLASSROOM_LESSONS, createEmptyProject, createLessonProject, lessonOnBoard, loadProjectSnapshot, resetProjectToLessonBaseline } from '../utils/project';
+import { createGuideProject } from '../utils/guideFigures';
+import { applyProjectAction, CLASSROOM_LESSONS, createEmptyProject, lessonOnBoard, loadProjectSnapshot, resetProjectToLessonBaseline } from '../utils/project';
 import { serializeProject } from '../utils/projectSerialization';
 import { isMechanismTypeEnabled } from '../utils/mechanismTemplates';
 
@@ -25,10 +26,11 @@ const BOARDS = {
 const withBoard = (project: ProjectState, board: keyof typeof BOARDS) => applyProjectAction(project, { type: 'update_settings', settings: { physicalKit: { ...project.settings.physicalKit, ...BOARDS[board] } } });
 const withKit = (project: ProjectState, kit: KitDefinition | undefined) => applyProjectAction(project, { type: 'set_build_kit', kit: kit ?? null });
 const guides = CLASSROOM_LESSONS.filter(({ mechanismType }) => isMechanismTypeEnabled(mechanismType));
-assert.equal(guides.length, 4);
+assert.equal(guides.length, 6);
 /** The elbow or the knee of a guide: the joint that folds, and the way it folds at an angle of the crank. Left is positive. */
 const LIMBS: Record<string, [string, string, string]> = {
-    'waving-arm': ['right_shoulder', 'right_elbow', 'right_hand'], 'spin-gears': ['right_shoulder', 'right_elbow', 'right_hand'], 'walking-leg': ['right_hip', 'right_knee', 'right_foot']
+    'waving-arm': ['right_shoulder', 'right_elbow', 'right_hand'], 'spin-gears': ['right_shoulder', 'right_elbow', 'right_hand'], 'walking-leg': ['right_hip', 'right_knee', 'right_foot'],
+    'stepping-tiger': ['far_front_top', 'far_front_knee', 'far_front_foot'], 'elephant-trunk': ['trunk_base', 'trunk_bend', 'trunk_tip']
 };
 const foldAt = (project: ProjectState, limb: [string, string, string], angle: number) => {
     const { joints } = motionPreviewForProject(project, project.mechanisms, angle).skeleton!;
@@ -40,13 +42,13 @@ const made = ({ mechanisms, paths }: ProjectState) => JSON.stringify([mechanisms
 
 for (const { id } of guides) for (const board of Object.keys(BOARDS) as Array<keyof typeof BOARDS>) for (const [kitName, kit] of Object.entries(KITS)) {
     const settings = withKit(withBoard(createEmptyProject(), board), kit).settings;
-    const opened = lessonOnBoard(createLessonProject(id), settings);
+    const opened = lessonOnBoard(createGuideProject(id), settings);
     const ways = {
         'opened there': opened,
-        'the board changed': withBoard(withKit(createLessonProject(id), kit), board),
-        'the kit changed': withKit(withBoard(createLessonProject(id), board), kit),
-        'after a file': withBoard(loadProjectSnapshot(JSON.parse(serializeProject(withKit(createLessonProject(id), kit)))), board),
-        Reset: resetProjectToLessonBaseline(withKit(withBoard(createLessonProject(id), board), kit))!
+        'the board changed': withBoard(withKit(createGuideProject(id), kit), board),
+        'the kit changed': withKit(withBoard(createGuideProject(id), board), kit),
+        'after a file': withBoard(loadProjectSnapshot(JSON.parse(serializeProject(withKit(createGuideProject(id), kit)))), board),
+        Reset: resetProjectToLessonBaseline(withKit(withBoard(createGuideProject(id), board), kit))!
     };
     for (const [way, project] of Object.entries(ways)) {
         const what = `${id}, ${board}, ${kitName}, ${way}`;
@@ -55,18 +57,18 @@ for (const { id } of guides) for (const board of Object.keys(BOARDS) as Array<ke
         assert.equal(made(project), made(opened), `${what}: the same build, however it came to this`);
         for (let step = 0; step < 24; step += 1) assert.deepEqual(motionPreviewForProject(project, project.mechanisms, step * Math.PI / 12).warnings, {}, `${what}: the character reaches it all the way round`);
     }
-    // An elbow stays down and a knee in front all the way round, never folded shut, and never so straight that it can snap over.
+    // An elbow stays down, a knee in front and a trunk up all the way round, never folded shut, and never so straight that it can snap over.
     const limb = LIMBS[id];
     if (limb) for (let step = 0; step < 48; step += 1) {
-        const fold = foldAt(opened, limb, step * Math.PI / 24) * (id === 'walking-leg' ? -1 : 1);
+        const fold = foldAt(opened, limb, step * Math.PI / 24) * (['walking-leg', 'stepping-tiger'].includes(id) ? -1 : 1);
         assert(fold > 7 && fold < 111, `${id}, ${board}, ${kitName}: the limb folds ${fold.toFixed(0)} degrees`);
     }
     // Back on the board and with the kit it had, it is what it was.
-    assert.equal(made(withKit(withBoard(ways['the board changed'], '15 x 15'), undefined)), made(createLessonProject(id)), `${id}: back from ${board} and ${kitName}`);
+    assert.equal(made(withKit(withBoard(ways['the board changed'], '15 x 15'), undefined)), made(createGuideProject(id)), `${id}: back from ${board} and ${kitName}`);
 }
 
 // What a student made of it stays: the paint and the joints of the character with the guide's motion, a changed path or mechanism as it is.
-const leg = createLessonProject('walking-leg');
+const leg = createGuideProject('walking-leg');
 const ownKnee = applyProjectAction(leg, { type: 'update_joint', jointId: 'right_knee', updates: { bendDirection: -1 } });
 assert.deepEqual(withBoard(ownKnee, '12 x 12').skeleton, ownKnee.skeleton);
 assert.deepEqual(validateForFabrication(withBoard(ownKnee, '12 x 12')).errors, []);
@@ -75,12 +77,12 @@ const redrawn = applyProjectAction(leg, { type: 'upsert_path', path: { ...path, 
 assert.deepEqual(withBoard(redrawn, '12 x 12').paths, redrawn.paths, 'a path that somebody changed stays');
 const moved = applyProjectAction(leg, { type: 'upsert_mechanism', mechanism: { ...leg.mechanisms[0], anchorX: -120, transform: { ...leg.mechanisms[0].transform!, x: -120 } } });
 assert.equal(withBoard(moved, '12 x 12').mechanisms[0].anchorX, -120, 'a mechanism that somebody moved stays');
-const bird = createLessonProject('flying-bird');
+const bird = createGuideProject('flying-bird');
 const pushed = applyProjectAction(bird, { type: 'upsert_scene_object', object: { ...bird.sceneObjects.bird, fillColor: '#123456' } });
 assert.equal(withBoard(pushed, '12 x 12').sceneObjects.bird.fillColor, '#123456');
 
 // A browser backup can hold a kit that nobody can read. Another kit can still be chosen, and the guide is ready with it.
 const unreadable = { ...LEGO_TECHNIC, id: 'kit-d0d0d0d0d0d0', holes: { made: 'ready', pitchMm: 8 } } as unknown as KitDefinition;
-for (const { id } of guides) assert.deepEqual(validateForFabrication(withKit(withKit(createLessonProject(id), unreadable), LEGO_TECHNIC)).errors, [], `${id}: after a kit that nobody can read`);
+for (const { id } of guides) assert.deepEqual(validateForFabrication(withKit(withKit(createGuideProject(id), unreadable), LEGO_TECHNIC)).errors, [], `${id}: after a kit that nobody can read`);
 
 console.log('guides on every board ok');

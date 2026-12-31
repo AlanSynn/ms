@@ -10,11 +10,12 @@ import { kitWithMeasurement } from '../utils/kitDefinition';
 import { motionPreviewForProject } from '../utils/motion';
 import { heldObjects } from '../utils/objectOnMechanism';
 import { nearestOnOutline, pointInsideOutline } from '../utils/outlineContainment';
-import { applyProjectAction, createLessonProject, lessonOnBoard, loadProjectSnapshot, resetProjectToLessonBaseline } from '../utils/project';
+import { createGuideProject } from '../utils/guideFigures';
+import { applyProjectAction, lessonOnBoard, loadProjectSnapshot } from '../utils/project';
 import { serializeProject } from '../utils/projectSerialization';
 
 // The guide with one object and no character: ready to build as it opens, on every board and with every kit that has links.
-const guide = createLessonProject('flying-bird');
+const guide = createGuideProject('flying-bird');
 const onBoard = (change: Partial<PhysicalKitSettings>) =>
     lessonOnBoard(guide, { ...guide.settings, physicalKit: { ...guide.settings.physicalKit, ...change } });
 const measured = kitWithMeasurement(DAZZLINKS_BEAMS, { pitchMm: 25.4, jointWidthMm: 6.35 });
@@ -72,7 +73,7 @@ const painted = applyProjectAction(builds['12 x 12 holes'], {
     object: { ...bird, artwork: appendArtworkOperation(artworkForOwner(bird), { id: 'mine', kind: 'brush', points: [{ x: 0, y: 0 }, { x: 20, y: 0 }], width: 12, color: '#2fbf4f' }) }
 });
 assert.equal(painted.sceneObjects.bird.artwork!.operations.length, bird.artwork!.operations.length + 1);
-const again = resetProjectToLessonBaseline(painted)!;
+const again = lessonOnBoard(createGuideProject('flying-bird'), painted.settings);
 assert.deepEqual([again.sceneObjects.bird.artwork, again.settings.physicalKit.boardCells], [bird.artwork, 12]);
 assert.deepEqual(validateForFabrication(again).errors, []);
 

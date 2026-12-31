@@ -5,7 +5,8 @@ import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { PDFDocument } from 'pdf-lib';
-import { applyProjectAction, CLASSROOM_LESSONS, createLessonProject, serializeProject } from '../../utils/project';
+import { createGuideProject } from '../../utils/guideFigures';
+import { applyProjectAction, CLASSROOM_LESSONS, serializeProject } from '../../utils/project';
 import { serializeProjectCompact } from '../../utils/projectSerialization';
 import { ENABLED_MECHANISM_TYPES, isMechanismTypeEnabled } from '../../utils/mechanismTemplates';
 import { mechanismParts } from '../../utils/mechanismParts';
@@ -396,7 +397,7 @@ test('Imported shape editing retains its source guide and Cancel keeps the outli
   const pageErrors: string[] = [], consoleErrors: string[] = [];
   page.on('pageerror', error => pageErrors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()); });
-  const project = createLessonProject('head-bob');
+  const project = createGuideProject('head-bob');
   const sourceImageFrame = { x: -120, y: -160, width: 240, height: 200 };
   const sourceTextureUrl = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="200"><rect width="240" height="200" fill="#ffca42"/><rect width="120" height="100" fill="#134e8c"/></svg>').toString('base64')}`;
   project.parts.head = { ...project.parts.head, contourSource: 'imported', sourceImageFrame };
@@ -728,7 +729,7 @@ test('Getting Started guided project opens a real editable lesson', async ({ pag
 });
 
 test('A project keeps a question set that this version does not have, until somebody chooses another one', async ({ page }) => {
-  const lesson = createLessonProject('waving-arm');
+  const lesson = createGuideProject('waving-arm');
   const path = join(await mkdtemp(join(tmpdir(), 'motionsmith-questions-')), 'school.motionsmith.json');
   await writeFile(path, serializeProject({ ...lesson, settings: { ...lesson.settings, classroomAssessmentKey: 'school-a-2026' } }), 'utf8');
   await page.goto(process.env.PLAYWRIGHT_BASE_PATH || '/');
@@ -896,13 +897,13 @@ test('classroom assessment slug and mechanism example video work end-to-end', as
 const writeWavingArmLessonProject = async () => {
   const dir = await mkdtemp(join(tmpdir(), 'motionsmith-lesson-'));
   const path = join(dir, 'waving-arm.motionsmith.json');
-  await writeFile(path, serializeProject(createLessonProject('waving-arm')), 'utf8');
+  await writeFile(path, serializeProject(createGuideProject('waving-arm')), 'utf8');
   return path;
 };
 
 /** The path was drawn anew, beyond the board, and its four-bar was never fitted to it. */
 const writeUnfittedWavingArmLessonProject = async () => {
-  const lesson = createLessonProject('waving-arm');
+  const lesson = createGuideProject('waving-arm');
   const project = applyProjectAction(lesson, { type: 'upsert_path', path: {
     ...lesson.paths['path-right-arm'],
     points: [
@@ -920,7 +921,7 @@ const writeUnfittedWavingArmLessonProject = async () => {
 };
 
 const writeClosestFitWavingArmLessonProject = async () => {
-  const lesson = createLessonProject('waving-arm');
+  const lesson = createGuideProject('waving-arm');
   const project = applyProjectAction(lesson, { type: 'upsert_path', path: {
     ...lesson.paths['path-right-arm'],
     points: [
@@ -939,7 +940,7 @@ const writeClosestFitWavingArmLessonProject = async () => {
 };
 
 const writeNonsenseFitLessonProject = async () => {
-  const lesson = createLessonProject('waving-arm');
+  const lesson = createGuideProject('waving-arm');
   const project = applyProjectAction(lesson, { type: 'upsert_path', path: {
     ...lesson.paths['path-right-arm'],
     // A scribble that no four-bar can follow.
@@ -958,7 +959,7 @@ const writeNonsenseFitLessonProject = async () => {
 const writeHeadBobLessonProject = async () => {
   const dir = await mkdtemp(join(tmpdir(), 'motionsmith-hidden-lesson-'));
   const path = join(dir, 'head-bob.motionsmith.json');
-  await writeFile(path, serializeProject(createLessonProject('head-bob')), 'utf8');
+  await writeFile(path, serializeProject(createGuideProject('head-bob')), 'utf8');
   return path;
 };
 
@@ -973,7 +974,7 @@ const writeFabricationReadyFourBarProject = async () => {
 };
 
 const largeAutosaveProjectFile = (megabytes: number, generation: 'a' | 'b' = 'a') => {
-  const project = createLessonProject('waving-arm');
+  const project = createGuideProject('waving-arm');
   const partId = project.partOrder[0];
   project.parts[partId] = {
     ...project.parts[partId],
@@ -1047,7 +1048,7 @@ const applyFourBarFromFoundry = async (page: Page) => {
 
 /** Up to 0.0.24 the app often found nothing for a path, and saved that. */
 const writeRejectedFitLessonProject = async () => {
-  const project = createLessonProject('waving-arm');
+  const project = createGuideProject('waving-arm');
   const mechanism = project.mechanisms[0];
   const path = project.paths[mechanism.targetPathId!];
   const pathFit = {
@@ -1371,7 +1372,7 @@ test('character → path → foundry → design → blueprint runs end-to-end in
     await expect(preview, `${lesson.id} rendered preview is visible`).toBeVisible();
     await expect(preview).toHaveAttribute('data-preview-mode', 'rendered-character-motion');
     await expect(preview.locator('svg')).toHaveAttribute('data-motion-preview', 'character-path');
-    const { mechanisms: [mechanism], settings: { physicalKit } } = createLessonProject(lesson.id);
+    const { mechanisms: [mechanism], settings: { physicalKit } } = createGuideProject(lesson.id);
     const seen = mechanismParts(mechanism, physicalKit).filter(({ kind }) => kind !== 'spacer');
     await expect(preview.locator('[data-part]'), `${lesson.id} shows the parts that it builds`).toHaveCount(seen.length);
     await expect(gettingStarted, `${lesson.id} direct translation stays out of Getting Started`).not.toContainText(lesson.sensemaking.directTranslation);
