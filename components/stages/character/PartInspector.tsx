@@ -93,11 +93,9 @@ export const PartInspector = ({
   const cutSource =
     part.contourSource === "user"
       ? "Custom"
-      : part.contourSource === "onnx-mask"
+      : part.contourSource === "onnx-mask" || part.sourceImageFrame
         ? "Imported"
-        : part.contourSource === "imported"
-          ? "Imported"
-          : "Starter";
+        : "Starter";
   return (
     <div className={`${compact ? "mt-3" : "mt-4"} space-y-3`}>
       <div className="grid grid-cols-2 gap-2">
