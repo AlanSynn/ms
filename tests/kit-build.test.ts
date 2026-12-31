@@ -7,7 +7,7 @@ import { buildPlanCharacterPrintLayout } from '../utils/fabricationCustomParts';
 import { stripsTouchFix } from '../utils/fabricationReadiness';
 import { validateMechanismPreviewReadiness } from '../utils/fabricationValidationRules';
 import { KIT_PIN_MATERIAL_MM, kitBuildForPlan, type KitBuildV1 } from '../utils/kitBuild';
-import { kitBuildSteps } from '../utils/kitBuildSteps';
+import { countedParts, kitBuildSteps } from '../utils/kitBuildSteps';
 import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
 import type { KitDefinition, KitMechanismType } from '../utils/kitDefinition';
 import { kitCheckForMechanism, kitTypeBlocker } from '../utils/kitDesignCheck';
@@ -260,6 +260,8 @@ const wavingDazzlinks = kitBuildForPlan(createBuildPlanV1(createLessonProject('w
 for (const build of [waving, wavingDazzlinks, kitBuildForPlan(spinPlan, LEGO_TECHNIC), kitBuildForPlan(spinPlan, DAZZLINKS), crankLego, crankDazzlinks]) {
     assert(build.steps.length, `${build.kit.name}: steps`);
     assert.deepEqual(namedInSteps(build), build.parts.map(part => [part.name, part.quantity]), `${build.kit.name}: the steps use the whole parts list`);
+    const gathered = countedParts(build.steps[0].partNames).map(({ label }) => label);
+    assert.deepEqual(gathered, [...build.parts, ...build.printed].map(({ name, quantity }) => quantity > 1 ? `${quantity} × ${name}` : name), `${build.kit.name}: Gather parts has the counts of the list`);
 }
 assert.deepEqual(wavingDazzlinks.steps.find(step => step.label === 'Set up ground beam')?.partNames,
     ['11-hole beam', '11-hole beam', '11-hole beam', '9-in dowel'], 'the ground beam and its stand of two beams and a dowel');
