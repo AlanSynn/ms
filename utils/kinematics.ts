@@ -381,8 +381,7 @@ const jointSolver = (config: MechanismConfig): ((crankAngleRad: number) => Joint
                     y: p2.y + handleRadius * Math.sin(outAngle)
                 };
                 const effector = getCircleIntersection(drivePin, driveLink, outputPin, outputLink, flip);
-                const fallbackEffector = { x: (drivePin.x + outputPin.x) / 2, y: (drivePin.y + outputPin.y) / 2 };
-                return { p1, p2, j1: drivePin, j2: outputPin, aux, effector: effector ?? fallbackEffector, isValid: Boolean(effector) };
+                return { p1, p2, j1: drivePin, j2: outputPin, aux, effector: effector ?? betweenEnds(drivePin, driveLink, outputPin, outputLink), isValid: Boolean(effector) };
             };
         }
 
@@ -422,7 +421,10 @@ const jointSolver = (config: MechanismConfig): ((crankAngleRad: number) => Joint
             return crankAngleRad => {
                 const j1 = crankTip(crankAngle(crankAngleRad));
                 const j2 = getCircleIntersection(j1, config.couplerLength, p2, config.rockerLength, flip);
-                if (!j2) return { p1, p2, j1, j2: p1, effector: p1, isValid: false };
+                if (!j2) {
+                    const between = betweenEnds(j1, config.couplerLength, p2, config.rockerLength);
+                    return { p1, p2, j1, j2: between, effector: between, isValid: false };
+                }
                 if (share === undefined) return { p1, p2, j1, j2, effector: j2, isValid: true };
                 const aux = { x: j1.x + (j2.x - j1.x) * share, y: j1.y + (j2.y - j1.y) * share };
                 return { p1, p2, j1, j2, aux, effector: aux, isValid: true };
@@ -558,6 +560,18 @@ const jointSolver = (config: MechanismConfig): ((crankAngleRad: number) => Joint
     }
 };
 
+/**
+ * Between the ends of two links that do not meet, when they turn to each other: where the pin would have to be. `placeParts` leaves
+ * both links as long as they are, so they stand apart.
+ */
+const betweenEnds = (from: Point, length: number, to: Point, otherLength: number): Point => {
+    const apart = Math.hypot(to.x - from.x, to.y - from.y);
+    const own = otherLength > length + apart ? -length : length;
+    const other = apart + (length > otherLength + apart ? otherLength : -otherLength);
+    const share = (own + other) / 2 / Math.max(1e-6, apart);
+    return { x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share };
+};
+
 /** Where a hole of a link or of a gear is, from where the joints are. How far that part is turned, `placeParts` says. */
 const holeFinder = (config: MechanismConfig, id: string): ((state: JointState, crankAngleRad: number) => Point) | undefined => {
     const place = placeOfHole(config, id);
@@ -595,6 +609,36 @@ export const linkageSolver = (config: MechanismConfig, holes: readonly string[] 
 export const calculateLinkage = (config: MechanismConfig, crankAngleRad: number): JointState =>
     linkageSolver(config)(crankAngleRad);
 
+const TURN = Math.PI * 2;
+/** The moments of a turn at which `validStateFor`, `sampleFeasibleRange` and `standSolver` ask whether a mechanism holds together. */
+const MOMENTS = 96;
+
+/**
+ * Where a mechanism stands when the crank is asked to go to an angle: there, or where its links jammed on the way, at the last angle
+ * that they reach. Everything that shows a mechanism or what it moves asks this, and what judges it asks `linkageSolver`. The state
+ * stays invalid only for links that never meet.
+ */
+export const standSolver = (config: MechanismConfig) => {
+    const solve = linkageSolver(config);
+    return (asked: number): { state: JointState; angle: number } => {
+        const state = solve(asked);
+        if (state.isValid) return { state, angle: asked };
+        const step = TURN / MOMENTS;
+        const last = Math.floor(asked / step);
+        for (let moment = last; moment > last - MOMENTS; moment -= 1) {
+            let reached = moment * step;
+            if (!solve(reached).isValid) continue;
+            let beyond = Math.min(asked, reached + step);
+            for (let half = 0; half < 12; half += 1) {
+                const middle = (reached + beyond) / 2;
+                if (solve(middle).isValid) reached = middle; else beyond = middle;
+            }
+            return { state: solve(reached), angle: reached };
+        }
+        return { state, angle: asked };
+    };
+};
+
 /** Whether how the gears of a train stand to each other decides how its parts move together. */
 export const turnsSeveralParts = ({ type, outputs = [] }: MechanismConfig) =>
     type === 'gear' && outputs.filter(({ enabled }) => enabled !== false).length > 1;
@@ -610,7 +654,7 @@ export const validStateFor = (mechanism: MechanismConfig) => {
     const quarterTurns = (mechanism.type === 'gear_linkage' && gearTrainPitchRadii(mechanism).length > 2) || turnsSeveralParts(mechanism)
         ? [0, 1, -1, 2].map(turns => ((Math.round(start / quarter) + turns) * quarter - start) / (mechanism.speed1 || 1)) : [];
     const solve = linkageSolver(mechanism);
-    for (const phase of [...quarterTurns, ...Array.from({ length: 96 }, (_, index) => (index / 96) * Math.PI * 2)]) {
+    for (const phase of [...quarterTurns, ...Array.from({ length: MOMENTS }, (_, index) => (index / MOMENTS) * TURN)]) {
         const state = solve(phase);
         if (state.isValid) return { state, phase };
     }

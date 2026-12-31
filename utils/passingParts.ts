@@ -4,11 +4,11 @@ import { sceneObjectOutline } from './artworkTargets';
 import { drivenLimbs, mechanismsInUse } from './characterOnMechanism';
 import { SCENE_PX_PER_MM } from './coordinates';
 import { turnsToRepeat } from './fabricationReadiness';
-import { crankTurnsForOutput } from './kinematics';
+import { crankTurnsForOutput, linkageSolver } from './kinematics';
 import { enabledOutputs } from './mechanismBindings';
 import { mechanismSpot } from './mechanismPlaces';
 import { mechanismParts, partEnds, placeParts, type MechanismPart } from './mechanismParts';
-import { boardFitContext, fitMechanismSimulationWithContext } from './mechanismPreview';
+import { momentInScene } from './mechanismPreview';
 import { motionPreviewForProject, type MotionPreview } from './motion';
 import { heldObjects } from './objectOnMechanism';
 import { nearestOnEdge, nearestOnOutline, pointInsideOutline } from './outlineContainment';
@@ -49,10 +49,10 @@ export const partBands = (mechanism: MechanismConfig, parts: readonly MechanismP
         const [from, to] = partEnds(part, { x: 0, y: 0, angle: 0, stretch: 1 }, 1);
         return { from, to, radius: from.radius };
     });
-    const context = boardFitContext(SCENE_PX_PER_MM);
+    const solve = linkageSolver(mechanism);
     return angles.map(turn => {
-        const moment = fitMechanismSimulationWithContext(mechanism, turn, context);
-        return moment.state.isValid ? placeParts(parts, mechanism, moment).map(({ x, y, angle, stretch }, index) => {
+        const state = solve(turn);
+        return state.isValid ? placeParts(parts, mechanism, momentInScene(mechanism, state, turn)).map(({ x, y, angle, stretch }, index) => {
             const { from, to, radius } = rooms[index];
             const [cos, sin] = [Math.cos(angle) * stretch, Math.sin(angle) * stretch];
             const at = (end: Point) => ({ x: x + end.x * cos, y: end.x * sin - y });
