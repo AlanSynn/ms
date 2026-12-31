@@ -18,8 +18,9 @@ cannot disagree:
   `tests/real-part-shapes.test.ts` holds the list against the sheet that the MotionCraft kit is cut from
   (`fabrication/complete-kit-cut-sheet.svg`) and against real LEGO parts.
 - **How the character sits on the board is one plan as well,** `characterPinPlan` (`utils/characterPinPlan.ts`): its joints, the
-  board holes and spacers that hold the parts that stay still, and which piece lies in front of which. It turns the mechanisms
-  once to find holes that nothing passes, and keeps its answer for a project state.
+  board holes and spacers that hold the parts that stay still, and how far in front each piece and each object is
+  (`pieceLevels`), which every view and the check for collisions read. It turns the mechanisms once to find holes that nothing
+  passes, and keeps its answer for a project state.
 - **Foundry, Design, Blueprint and Assembly also share the motion** (`utils/kinematics.ts`), which decides how a mechanism
   moves. The physics engine only checks contact, and it is fetched when someone presses Push. Foundry works on a copy of the
   project's mechanism, and the two never show different sizes: that would be a wrong cut sheet.
@@ -54,9 +55,9 @@ cannot disagree:
 
 | What | Where |
 |---|---|
-| a guide | `CLASSROOM_LESSONS` in `utils/project.ts` and its picture in `EXAMPLE_IMAGES` in `landing/content.ts`. The home page, the lesson link and the teacher page follow. One with a character also gets its four-bars in `GUIDE_FOUR_BARS`: the first that can be built (`utils/readyToBuild.ts`) is made for the board and the kit of the class, and made again when these change, until somebody changes its path or its mechanism. `tests/guides-on-every-board.test.ts` holds every guide to that |
+| a guide | `CLASSROOM_LESSONS` in `utils/project.ts` and its picture in `EXAMPLE_IMAGES` in `landing/content.ts`. The home page, the lesson link and the teacher page follow. One with a character also gets its four-bars in `GUIDE_FOUR_BARS`: the one closest to its line that can be built (`utils/readyToBuild.ts`) and folds the limb as in life is made for the board and the kit of the class, and made again when these change, until somebody changes its path or its mechanism. `tests/guides-on-every-board.test.ts` holds every guide to that |
 | a question or a question set | `utils/classroomQuestions.ts`, with its answer in `tests/question-sets.test.ts`; `CLASSROOM_ASSESSMENT_BUNDLES` in `utils/classroomContent.ts`, with its key in `utils/questionSets.ts`. [The question card](docs/student-support.md#the-question-card) lists the sets |
-| a place that holds a part | `mechanismSpots` and `placeOfHole` in `utils/mechanismPlaces.ts` say which holes a mechanism has, and the id of a hole (`E3`, `H2:1:0`) is the `portId` of the output there. Traces and `placeParts` say where it is. `utils/severalParts.ts` decides which holes a further part can take, `utils/collidingParts.ts` where it runs into another part of the mechanism, and `utils/partChoices.ts`, which loads with Design, picks one |
+| a place that holds a part | `mechanismSpots` and `placeOfHole` in `utils/mechanismPlaces.ts` say which holes a mechanism has, and the id of a hole (`E3`, `H2:1:0`) is the `portId` of the output there. Traces and `placeParts` say where it is. `utils/severalParts.ts` decides which holes a further part can take, `utils/collidingParts.ts` where it runs into something else that this or another mechanism moves, and `utils/partChoices.ts`, which loads with Design, picks one |
 | a kit | `utils/kitCatalog.ts`; `docs/kit-pilot.md` says when it counts as tested |
 | a ready lesson | `READY_LESSONS` in `landing/lessons/lessons.ts`, and its pages beside it. The home page, the teacher page, the lesson's page and its short address follow (`docs/lessons.md`) |
 | a command, menu entry or shortcut | `utils/appCommands.ts` and `utils/appCommandHandlers.ts`. `utils/featureDestinations.ts` makes it findable |

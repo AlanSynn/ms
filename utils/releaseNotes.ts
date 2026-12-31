@@ -19,6 +19,25 @@ export type ReleaseNote = ReleaseNoteRef & {
 // removal. Older releases remain bundled and readable.
 // Versions record when an update shipped, not which build may display it.
 export const RELEASE_NOTES: readonly ReleaseNote[] = [{
+  id: 'natural-folds-v1',
+  version: '0.0.29',
+  highlights: [{
+    title: 'Knees and elbows fold like yours',
+    text: 'The leg of Walking leg bends its knee forward, and the elbow of Waving arm points down. A guide that you have changed stays as it is.',
+    destination: 'project.new',
+    image: { path: 'release-notes/natural-folds-v1.png', size: [1000, 500], alt: 'Two characters side by side. One waves with its elbow down. The other lifts its foot with its knee bent forward.' },
+  }, {
+    title: 'Press a knee to fold it the other way',
+    text: 'The same works for an elbow. Path also says which joint follows the path and which one stays in place.',
+    destination: 'path.draw',
+    image: { path: 'release-notes/press-to-fold-v1.png', size: [1000, 500], alt: 'Path with the leg of the character and the panel beside it: Right foot follows the path, Right hip stays in place, and the Fold buttons Left and Right.' },
+  }, {
+    title: 'Two mechanisms in each other\'s way',
+    text: 'When two mechanisms move parts into each other, Blueprint names the parts and says what to change, before you cut.',
+    destination: 'design.mechanism',
+    image: { path: 'release-notes/two-mechanisms-v1.png', size: [1000, 500], alt: 'A red note in Blueprint: Fix: change the path of Left foot. Left foot runs into Right foot. Beside it, a character with a mechanism on its left foot.' },
+  }],
+}, {
   id: 'ready-guides-v1',
   version: '0.0.28',
   highlights: [{

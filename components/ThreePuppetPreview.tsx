@@ -54,7 +54,8 @@ import { createPuppetBones, type PuppetBones } from '../runtime/render/puppetBon
 import { createPuppetPartMarks, type PuppetPartMarks } from '../runtime/render/puppetPartMarks';
 import { puppetProgramsReady, requestPuppetPrograms } from '../runtime/render/puppetPrograms';
 import { characterFabricationHoles } from '../utils/characterFabricationHoles';
-import { characterPinPlan, pinHoleMm, type PinHole } from '../utils/characterPinPlan';
+import { characterPinPlan, type PinHole } from '../utils/characterPinPlan';
+import { pinHoleMm } from '../utils/kitStrips';
 import { heldObjects } from '../utils/objectOnMechanism';
 import { discOutline } from '../utils/shapeEditing';
 import {
@@ -120,6 +121,7 @@ const VIEW_SCALE = 35;
 /** Building a character stays within this much of a frame, so that the page keeps answering. */
 const TOPOLOGY_FRAME_BUDGET_MS = 8;
 const THICKNESS = 0.22;
+const OBJECT_THICKNESS = 0.12;
 const SHEET_Z = -0.18;
 // See-through layers blend with what is already there, so they are drawn from the board up in every view.
 const RENDER_ORDER = { sheet: -5, grid: -4, bones: -3, art: -2, outlines: -1 } as const;
@@ -283,7 +285,7 @@ const createSceneObjectVisual = (object: SceneObject, outline: Point[], holes: r
   const fill = createSceneObjectMaterial(object.fillColor, object.opacity);
   const contourKey = outline.map(point => `${geometryKeyNumber(point.x)}:${geometryKeyNumber(point.y)}`).join(';');
   const key = `scene-object:${contourKey}:${holesKey(holes)}`;
-  group.add(createExtrudedMesh(shape, fill, materials.edge, 0.12, key));
+  group.add(createExtrudedMesh(shape, fill, materials.edge, OBJECT_THICKNESS, key));
   group.userData.sceneObjectId = object.id;
   group.traverse(child => {
     child.userData.sceneObjectId = object.id;
@@ -294,7 +296,7 @@ const createSceneObjectVisual = (object: SceneObject, outline: Point[], holes: r
       (x, y) => ({ x: x * VIEW_SCALE, y: y * VIEW_SCALE }));
     const art = new THREE.Mesh(artGeometry, createPartArtMaterial(object, onLoaded, sceneObjectArtOptions(object, outline, holes)));
     art.name = `scene-object-art-${object.id}`;
-    art.position.set(0, 0, 0.15);
+    art.position.set(0, 0, OBJECT_THICKNESS / 2 + 0.018);
     art.userData.sceneObjectId = object.id;
     group.add(art);
   }
@@ -303,13 +305,13 @@ const createSceneObjectVisual = (object: SceneObject, outline: Point[], holes: r
       cachedGeometry('scene-object-piggy-slot:0.36:0.035', () => flatGeometry(new THREE.PlaneGeometry(0.36, 0.035))),
       materials.objectDetail
     );
-    slot.position.set(0, 0.22, 0.09);
+    slot.position.set(0, 0.22, OBJECT_THICKNESS / 2 + 0.02);
     group.add(slot);
     const snout = new THREE.Mesh(
       cachedGeometry('scene-object-piggy-snout:0.11:18', () => flatGeometry(new THREE.CircleGeometry(0.11, 18))),
       materials.objectDetail
     );
-    snout.position.set(Math.max(0.18, object.bounds.width / VIEW_SCALE / 2 - 0.18), 0.03, 0.09);
+    snout.position.set(Math.max(0.18, object.bounds.width / VIEW_SCALE / 2 - 0.18), 0.03, OBJECT_THICKNESS / 2 + 0.02);
     group.add(snout);
   }
   return group;
@@ -389,7 +391,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   const renderedPartsRef = useRef<BodyPartLayer[]>([]);
   const selectedPartIdRef = useRef<string | undefined>(undefined);
   const assemblyExplodeAmountRef = useRef(0);
-  const partDepthsRef = useRef<ReadonlyMap<string, number>>(new Map());
+  const pieceDepthsRef = useRef<ReadonlyMap<string, number>>(new Map());
   const sceneObjectRefs = useRef<Map<string, THREE.Group>>(new Map());
   const jointHardwareRef = useRef<PuppetJointHardwareInstances | null>(null);
   const bonesRef = useRef<PuppetBones | null>(null);
@@ -499,8 +501,8 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   const pinPlan = project && characterPinPlan(project);
   const physicalHolesByPart = useMemo(() => project ? characterFabricationHoles(project) : new Map(), [pinPlan]);
   const objectHoles = useMemo(() => project && heldObjects(project), [project?.mechanisms, project?.paths, project?.sceneObjects, project?.settings.physicalKit]);
-  /** The parts lie on the sheet in the order of the build, so a limb that a mechanism moves is behind the body. */
-  const partDepths = useMemo(() => {
+  /** The parts and the objects lie on the sheet in the order of the build, so what a mechanism moves is behind the body. */
+  const pieceDepths = useMemo(() => {
     const levels = [...pinPlan?.levels ?? []];
     const last = Math.min(...levels.map(([, level]) => level));
     return new Map(levels.map(([id, level]) => [id, (level - last) * 0.035]));
@@ -562,7 +564,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   renderedPartsRef.current = parts;
   selectedPartIdRef.current = project?.selectedPartId;
   assemblyExplodeAmountRef.current = assemblyExplodeAmount;
-  partDepthsRef.current = partDepths;
+  pieceDepthsRef.current = pieceDepths;
   const holeCount = preparedPartTopologies.reduce(
     (sum, topology) => sum + topology.localHoles.length,
     0,
@@ -908,6 +910,15 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   }, [kitSignature, rendererStatus]);
 
   /** Puts every plate, and the marks on it, where its part is now. */
+  const poseObjects = (objects: readonly SceneObject[]) => objects.forEach(object => {
+    const group = sceneObjectRefs.current.get(object.id);
+    if (!group) return;
+    group.visible = object.visible;
+    // Its front is as high as that of a part in the same layer.
+    group.position.set(object.transform.x / VIEW_SCALE, object.transform.y / VIEW_SCALE, (pieceDepthsRef.current.get(object.id) ?? 0) + THICKNESS - OBJECT_THICKNESS / 2);
+    group.rotation.z = (object.transform.rotation * Math.PI) / 180;
+    group.scale.set(object.transform.scale, object.transform.scale, 1);
+  });
   const poseParts = (posedParts: readonly BodyPartLayer[]) => {
     const materials = materialsRef.current;
     if (!materials) return;
@@ -918,7 +929,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       plate.position.set(
         part.transform.x / VIEW_SCALE,
         part.transform.y / VIEW_SCALE,
-        (partDepthsRef.current.get(part.id) ?? 0) + assemblyLift(index, assemblyExplodeAmountRef.current),
+        (pieceDepthsRef.current.get(part.id) ?? 0) + assemblyLift(index, assemblyExplodeAmountRef.current),
       );
       plate.rotation.z = (part.transform.rotation * Math.PI) / 180;
       plate.scale.set(part.transform.scale, part.transform.scale, 1);
@@ -1215,16 +1226,9 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
 
   useEffect(() => {
     if (rendererStatus !== 'webgl') return;
-    sceneObjects.forEach(object => {
-      const group = sceneObjectRefs.current.get(object.id);
-      if (!group) return;
-      group.visible = object.visible;
-      group.position.set(object.transform.x / VIEW_SCALE, object.transform.y / VIEW_SCALE, object.zIndex * 0.035 + 0.12);
-      group.rotation.z = (object.transform.rotation * Math.PI) / 180;
-      group.scale.set(object.transform.scale, object.transform.scale, 1);
-    });
+    poseObjects(sceneObjects);
     render();
-  }, [rendererStatus, sceneObjects]);
+  }, [rendererStatus, sceneObjects, pieceDepths]);
 
   const skeletonTopology = `${bones.map(([a, b]) => `${a}-${b}`).join('|')}::${joints.map(joint => joint.id).sort().join('|')}`;
   useEffect(() => {
@@ -1419,15 +1423,7 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       }
 
       const animatedObjects = preview?.sceneObjects ?? {};
-      (project?.sceneObjectOrder ?? []).forEach(id => {
-        const object = animatedObjects[id] ?? project?.sceneObjects[id];
-        const group = sceneObjectRefs.current.get(id);
-        if (!object || !group) return;
-        group.visible = object.visible;
-        group.position.set(object.transform.x / VIEW_SCALE, object.transform.y / VIEW_SCALE, object.zIndex * 0.035 + 0.12);
-        group.rotation.z = (object.transform.rotation * Math.PI) / 180;
-        group.scale.set(object.transform.scale, object.transform.scale, 1);
-      });
+      poseObjects((project?.sceneObjectOrder ?? []).flatMap(id => animatedObjects[id] ?? project?.sceneObjects[id] ?? []));
 
       const previewSkeleton = preview?.skeleton ?? activeSkeleton;
       if (previewSkeleton) {

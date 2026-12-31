@@ -168,6 +168,10 @@ export const resolvedMechanismOutputBindings = (
     };
 });
 
+/** Those that move something. */
+export const enabledOutputs = (project: Pick<ProjectState, 'paths'>, mechanism: MechanismConfig) =>
+    resolvedMechanismOutputBindings(project, mechanism).filter(({ enabled }) => enabled !== false);
+
 export const mechanismWithOutputBindings = (
     mechanism: MechanismConfig,
     bindings: MechanismOutputBinding[],

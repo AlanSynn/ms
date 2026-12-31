@@ -63,14 +63,14 @@ assert(
   "authoritative readiness or the bounded explicit fallback is checked before the first idle request",
 );
 
-// The status dock passes the kit check it loads on demand (hooks/useKitMechanismCheck.ts).
+// The status dock passes the checks it loads on demand (hooks/useFabricationChecks.ts).
 assert.equal(
-  workflowStatus.match(/validateForFabricationWith\(project, kitCheck\)/g)?.length,
+  workflowStatus.match(/validateForFabricationWith\(project, kitCheck, collisionCheck\)/g)?.length,
   2,
   "workflow status validates only the two fabrication-owned stages",
 );
 assert(
-  workflowStatus.indexOf("validateForFabricationWith(project, kitCheck)") > workflowStatus.indexOf('stage === "blueprint"'),
+  workflowStatus.indexOf("validateForFabricationWith(project, kitCheck, collisionCheck)") > workflowStatus.indexOf('stage === "blueprint"'),
   "Character, Path, Foundry, and Design avoid fabrication validation",
 );
 

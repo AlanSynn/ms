@@ -1,9 +1,10 @@
 import type { MechanismConfig, ProjectState, SceneObject, Transform } from '../types';
 import { sceneToOwnerLocal } from './artwork';
 import { mechanismsInUse } from './characterOnMechanism';
-import { pinHoleMm, type PinHole } from './characterPinPlan';
+import type { PinHole } from './characterPinPlan';
 import { SCENE_PX_PER_MM } from './coordinates';
 import { validStateFor } from './kinematics';
+import { pinHoleMm } from './kitStrips';
 import { resolvedMechanismOutputBindings } from './mechanismBindings';
 import { jointOfOutput, mechanismParts, placeParts } from './mechanismParts';
 import { momentInScene } from './mechanismPreview';

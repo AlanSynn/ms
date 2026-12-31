@@ -12,7 +12,7 @@ import {
 } from "../utils/project";
 import { isMechanismTypeEnabled } from "../utils/mechanismTemplates";
 import { workflowStatusFor } from "../utils/workflowStatus";
-import { useKitMechanismCheck } from "./useKitMechanismCheck";
+import { useFabricationChecks } from "./useFabricationChecks";
 import { createStageNavigator } from "../utils/appStageNavigation";
 import { buildAppStageRouterProps } from "../utils/appStageRouterProps";
 import { useAppCharacterImportActions } from "./useAppCharacterImportActions";
@@ -312,7 +312,10 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
 
   const stageLabel =
     STAGES.find((item) => item.id === editorStage)?.label ?? editorStage;
-  const kitCheck = useKitMechanismCheck(Boolean(project.settings.physicalKit.buildKit));
+  const { kitCheck, collisionCheck } = useFabricationChecks(
+    Boolean(project.settings.physicalKit.buildKit),
+    editorStage === "blueprint" || editorStage === "assembly",
+  );
   const workflowStatus = workflowStatusFor(
     editorStage,
     stageLabel,
@@ -321,6 +324,7 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
     selectedPath,
     foundry,
     kitCheck,
+    collisionCheck,
   );
 
   const stageRouterProps: AppStageRouterProps = buildAppStageRouterProps({

@@ -1,5 +1,5 @@
 import type { PhysicalKitSettings } from '../types';
-import { FABRICATION_DEFAULT_GRID_PITCH_MM, FABRICATION_GEAR_SPECS, FABRICATION_LINKAGE_WIDTH_MM, type FabricationGearKey } from './fabricationContract';
+import { FABRICATION_DEFAULT_GRID_PITCH_MM, FABRICATION_GEAR_SPECS, FABRICATION_LINKAGE_WIDTH_MM, KIT_PIN_MATERIAL_MM, type FabricationGearKey } from './fabricationContract';
 import type { KitDefinition, KitGears } from './kitDefinition';
 
 /**
@@ -27,6 +27,17 @@ export const kitUsesBoard = (kit: KitDefinition) => Boolean(kit.board
     && Math.abs(kit.board.pitchMm - kit.holes.pitchMm) <= kit.holes.pitchMm * 0.01
     && kit.board.cols >= KIT_BOARD_MIN_HOLES
     && kit.board.rows >= KIT_BOARD_MIN_HOLES);
+
+/**
+ * The radius of a pin hole and of the card it needs, in millimetres of the design. A kit build is the design scaled to
+ * the kit's hole spacing, so what the kit's pin takes on the paper is larger or smaller in the design.
+ */
+export const pinHoleMm = ({ buildKit, gridPitchMm, holeDiameterMm }: PhysicalKitSettings) => {
+    // Startup reads only the envelope of a kit (kitEnvelope.ts), so its pin may be missing. Nothing is built with such a kit.
+    const pinMm = buildKit?.joint?.widthMm ?? 0;
+    const [holeMm, scale] = buildKit && pinMm > 0 ? [pinMm, buildKit.holes.pitchMm / gridPitchMm] : [holeDiameterMm, 1];
+    return { radius: holeMm / 2 / scale, cardRadius: (holeMm / 2 + KIT_PIN_MATERIAL_MM) / scale };
+};
 
 /** A strip is this wide when nobody measured it, as a share of the hole spacing: a LEGO liftarm is 7.2 mm on 8 mm. */
 export const KIT_STRIP_WIDTH = 0.9;

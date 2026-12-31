@@ -12,7 +12,6 @@ import { characterFabricationOutlineIssues, cuttableObjectHasOutline } from './f
 import { mechanismsInUse } from './characterOnMechanism';
 import { cutObjects } from './objectOnMechanism';
 import { characterPinPlan } from './characterPinPlan';
-import { collisionFix } from './collidingParts';
 import { OTHER_HOLE } from './severalParts';
 
 /**
@@ -20,6 +19,12 @@ import { OTHER_HOLE } from './severalParts';
  * in, not imported, so the startup bundle can hold these rules and load the kit check on demand.
  */
 export type KitMechanismCheck = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings) => { blockers: string[] };
+
+/**
+ * What the mechanisms move into each other (collidingParts.collisionIssues), passed in for the same reason. It turns every mechanism,
+ * and only the steps after Design ask for it.
+ */
+export type CollisionCheck = (project: ProjectState) => FabricationIssue[];
 
 export const kitOneMechanismFix = 'Fix: build one mechanism at a time';
 /** A kit project's blocker until its kit check has loaded; it never stands in for the check. */
@@ -172,14 +177,7 @@ export const mechanismBoardPlacementErrors = (
 export const jammedPartIssues = (project: ProjectState) => characterPinPlan(project).jammed
     .map(({ id, name }) => ({ partId: id, message: `Fix: move the mechanism away from ${name}.` }));
 
-/** The parts of a mechanism that run into each other while it turns, each with what to do about it. */
-export const collidingPartIssues = (project: ProjectState, mechanism: MechanismConfig) =>
-    resolvedMechanismOutputBindings(project, mechanism).flatMap(binding => {
-        const message = collisionFix(project, mechanism, binding);
-        return message ? [{ partId: binding.targetPartId, message }] : [];
-    });
-
-const checkFabricationRules = (project: ProjectState, kitCheck: KitMechanismCheck | undefined) => {
+const checkFabricationRules = (project: ProjectState, kitCheck: KitMechanismCheck | undefined, collisionCheck: CollisionCheck | undefined) => {
     const warnings: string[] = [];
     const errors: string[] = [];
     const issues: FabricationIssue[] = [];
@@ -292,25 +290,24 @@ const checkFabricationRules = (project: ProjectState, kitCheck: KitMechanismChec
                 recoveryAction: issue.recoveryAction,
             });
         });
-        collidingPartIssues(project, m).forEach(({ partId, message }) => add('error', `${m.id}: ${message}`, {
-            mechanismId: m.id, partId, recoveryStage: 'design', recoveryAction: message.startsWith(OTHER_HOLE) ? 'Choose hole' : 'Move mechanism'
-        }));
     });
+    collisionCheck?.(project).forEach(({ severity, message, ...issue }) => add(severity, message, issue));
     jammedPartIssues(project).forEach(({ partId, message }) => add('error', message, { partId, recoveryStage: 'design', recoveryAction: 'Move mechanism' }));
     return { warnings, errors, issues };
 };
 
-const checkedProjects = new WeakMap<ProjectState, { kitCheck?: KitMechanismCheck; result: ReturnType<typeof checkFabricationRules> }>();
+const checkedProjects = new WeakMap<ProjectState, { kitCheck?: KitMechanismCheck; collisionCheck?: CollisionCheck; result: ReturnType<typeof checkFabricationRules> }>();
 
 /**
- * Every fabrication rule; a kit project's mechanisms also get kitCheck, or one pending blocker while it loads.
+ * Every fabrication rule; a kit project's mechanisms also get kitCheck, or one pending blocker while it loads. What runs into each
+ * other is there once collisionCheck is.
  * The status dock and Blueprint ask about the same project state on every render, and it never changes.
  */
-export const validateForFabricationWith = (project: ProjectState, kitCheck: KitMechanismCheck | undefined) => {
+export const validateForFabricationWith = (project: ProjectState, kitCheck: KitMechanismCheck | undefined, collisionCheck?: CollisionCheck) => {
     const check = project.settings.physicalKit.buildKit ? kitCheck : undefined;
     let checked = checkedProjects.get(project);
-    if (!checked || checked.kitCheck !== check) {
-        checked = { kitCheck: check, result: checkFabricationRules(project, check) };
+    if (!checked || checked.kitCheck !== check || checked.collisionCheck !== collisionCheck) {
+        checked = { kitCheck: check, collisionCheck, result: checkFabricationRules(project, check, collisionCheck) };
         checkedProjects.set(project, checked);
     }
     return checked.result;

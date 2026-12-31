@@ -79,6 +79,6 @@ export const BlueprintPieces = ({ buildPlan, project, holeDiameterMm }: {
     project: ProjectState;
     holeDiameterMm: number;
 }) => [
-    ...[...buildPlan.character.parts].sort((a, b) => a.level - b.level).map(piece => ({ piece, owner: project.parts[piece.sourcePartId] })),
+    ...buildPlan.character.parts.map(piece => ({ piece, owner: project.parts[piece.sourcePartId] })),
     ...buildPlan.objects.parts.map(piece => ({ piece, owner: project.sceneObjects[piece.sourceSceneObjectId] })),
-].map(({ piece, owner }) => owner && <BlueprintPieceArtwork key={piece.ref} piece={piece} owner={owner} buildPlan={buildPlan} holeDiameterMm={holeDiameterMm} />);
+].sort((a, b) => a.piece.level - b.piece.level).map(({ piece, owner }) => owner && <BlueprintPieceArtwork key={piece.ref} piece={piece} owner={owner} buildPlan={buildPlan} holeDiameterMm={holeDiameterMm} />);

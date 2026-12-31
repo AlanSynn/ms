@@ -94,7 +94,7 @@ export type BuildPlanArtworkV1 = {
     frame: Bounds;
 };
 
-export type BuildPlanObjectPartV1 = Omit<BuildPlanCharacterPartV1, 'sourcePartId' | 'level'> & {
+export type BuildPlanObjectPartV1 = Omit<BuildPlanCharacterPartV1, 'sourcePartId'> & {
     sourceSceneObjectId: string;
     /** Where a mechanism holds it, in the scene. */
     holes: Point[];
