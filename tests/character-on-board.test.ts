@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { ownWave } from './ownWave';
 
 import { foundryStackHeights } from '../components/stages/foundry/foundryThreeParts';
 import type { MechanismConfig, Point, ProjectState } from '../types';
@@ -110,10 +111,11 @@ const starPath = {
 };
 const flies = { ...createSampleProject(), mechanisms: [], paths: { 'star-path': starPath }, pathOrder: ['star-path'], sceneObjects: { star }, sceneObjectOrder: ['star'] };
 missesPins('star', applyProjectAction(flies, { type: 'upsert_mechanism', mechanism: fitMechanismToTargetPath(flies, { ...createDefaultMechanism('4bar', 'star-mechanism'), targetPathId: 'star-path', targetSceneObjectId: 'star' }, 'star-path') }));
-// The links of these gears come by at another place in each of five turns.
+// The links of these gears come by at another place in each of five turns. With the elbow up they leave room for the torso.
 const [uneven] = gearLinkage().mechanisms;
 const radii = [60, 60, 100];
-missesPins('uneven gears', { ...lesson, mechanisms: [placeMechanismOnBoard(lesson, {
+const elbowUp = ownWave();
+missesPins('uneven gears', { ...elbowUp, mechanisms: [placeMechanismOnBoard(elbowUp, {
     ...uneven, crankLength: radii[0], rockerLength: radii[2], gearTrainRadii: radii, groundLength: 280, anchorX: -80, anchorY: -80
 } satisfies MechanismConfig)] });
 
