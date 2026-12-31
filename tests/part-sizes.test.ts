@@ -140,6 +140,8 @@ for (const [kitName, change] of Object.entries(KITS)) {
       renderToStaticMarkup(createElement(BlueprintBuildPreview, { buildPlan: plan, project, onSelectMechanism: () => {} })), makeBlueprintSvg(plan), makeBlueprintPdfFromBuildPlan(plan),
     ];
     assert(/^<svg [^>]*width="(\d+)mm" height="\1mm" viewBox="-?\d+ -?\d+ \1 \1"/.test(file), `${what}: one unit of the file is a millimetre`);
+    const at = (mark: string) => screen.lastIndexOf(mark);
+    assert(at('data-part="') < screen.indexOf('data-blueprint-artwork-owner="') && at('data-blueprint-artwork-owner="') < at('class="blueprint-covered"'), `${what}: the character lies in front of the mechanism, and what it covers is dashed`);
     for (const part of placed) {
       const listed = byId.get(part.id)!;
       const all = (one: MechanismPart) => [...one.holesMm, ...one.outlineMm];
