@@ -2,10 +2,10 @@ import type { MechanismConfig, MechanismOutputBinding, Point, ProjectState } fro
 import { ownerLocalToScene } from './artwork';
 import { sceneObjectOutline } from './artworkTargets';
 import { drivenLimbs, pieceLevels } from './characterOnMechanism';
-import { pinHoleMm } from './characterPinPlan';
 import { SCENE_PX_PER_MM } from './coordinates';
 import { segmentDistance, turnsToRepeat } from './fabricationReadiness';
 import { crankTurnsForOutput } from './kinematics';
+import { pinHoleMm } from './kitStrips';
 import { resolvedMechanismOutputBindings } from './mechanismBindings';
 import { CARD_MM, jointOfOutput, mechanismParts } from './mechanismParts';
 import { mechanismSpot } from './mechanismPlaces';

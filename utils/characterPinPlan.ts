@@ -2,8 +2,7 @@ import type { BodyPartLayer, PhysicalKitSettings, Point, ProjectState } from '..
 import { ownerLocalToScene } from './artwork';
 import { drivenLimbs, partsInUse, pieceLevels, type DrivenLimb } from './characterOnMechanism';
 import { boardHoles, SCENE_PX_PER_MM, sceneToBoardRaw } from './coordinates';
-import { KIT_PIN_MATERIAL_MM } from './fabricationContract';
-import { kitUsesBoard } from './kitStrips';
+import { kitUsesBoard, pinHoleMm } from './kitStrips';
 import { standParts, stackHeightMm, type MechanismPart } from './mechanismParts';
 import { hasCardAround } from './outlineContainment';
 import { fabricablePartOutlinePoints, partLandmarkJointIds, partLandmarkLocalPoints, partWorldPointToLocal } from './partGeometry';
@@ -26,17 +25,6 @@ export const pinsToBoard = (project: ProjectState) => {
     const { physicalKit } = project.settings;
     const { buildKit } = physicalKit;
     return !buildKit || (kitUsesBoard(buildKit) && standParts(partsInUse(project), physicalKit, 1).length > 0);
-};
-
-/**
- * The radius of a pin hole and of the card it needs, in millimetres of the design. A kit build is the design scaled to
- * the kit's hole spacing, so what the kit's pin takes on the paper is larger or smaller in the design.
- */
-export const pinHoleMm = ({ buildKit, gridPitchMm, holeDiameterMm }: PhysicalKitSettings) => {
-    // Startup reads only the envelope of a kit (kitEnvelope.ts), so its pin may be missing. Nothing is built with such a kit.
-    const pinMm = buildKit?.joint?.widthMm ?? 0;
-    const [holeMm, scale] = buildKit && pinMm > 0 ? [pinMm, buildKit.holes.pitchMm / gridPitchMm] : [holeDiameterMm, 1];
-    return { radius: holeMm / 2 / scale, cardRadius: (holeMm / 2 + KIT_PIN_MATERIAL_MM) / scale };
 };
 
 /** A hole for a pin, in the units of the part that has it. */

@@ -54,7 +54,8 @@ import { createPuppetBones, type PuppetBones } from '../runtime/render/puppetBon
 import { createPuppetPartMarks, type PuppetPartMarks } from '../runtime/render/puppetPartMarks';
 import { puppetProgramsReady, requestPuppetPrograms } from '../runtime/render/puppetPrograms';
 import { characterFabricationHoles } from '../utils/characterFabricationHoles';
-import { characterPinPlan, pinHoleMm, type PinHole } from '../utils/characterPinPlan';
+import { characterPinPlan, type PinHole } from '../utils/characterPinPlan';
+import { pinHoleMm } from '../utils/kitStrips';
 import { heldObjects } from '../utils/objectOnMechanism';
 import { discOutline } from '../utils/shapeEditing';
 import {
