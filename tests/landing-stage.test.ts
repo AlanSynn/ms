@@ -5,13 +5,13 @@ import { SAMPLES, pack, placeAt, unpack } from '../landing/stage/draw';
 import { HOME_GUIDES } from '../landing/content';
 import { guideStage, heroStage, stageData, stepStage } from '../landing/stage/markup';
 import { CAST, CAST_SIZE, castProject } from '../landing/stage/moves';
-import { PERSON_NAMES } from '../utils/people';
+import { PEOPLE } from '../utils/people';
 import { validateForFabrication } from '../utils/fabricationValidation';
 import { createGuideProject } from '../utils/guideFigures';
 
 const starter = createGuideProject('waving-arm');
-assert.deepEqual([...new Set(CAST.map(({ person }) => person))].sort(), [...PERSON_NAMES].sort(), 'everybody who is drawn is in the cast, once');
-assert.equal(CAST.length, PERSON_NAMES.length);
+assert.deepEqual([...new Set(CAST.map(({ person }) => person))].sort(), PEOPLE.map(({ id }) => id).sort(), 'everybody who is drawn is in the cast, once');
+assert.equal(CAST.length, PEOPLE.length);
 assert.equal(CAST.length % CAST_SIZE, 0, 'the stage is always full');
 for (const member of CAST) {
   const project = castProject(member);

@@ -434,7 +434,7 @@ const createClassroomProject = (): ProjectState => {
   const replacement = createSampleProject({ includeMechanism: false });
   const previousBefore = structuredClone(previous);
   const replacementBefore = structuredClone(replacement);
-  const replaced = replaceCharacterProject(replacement, previous, "path");
+  const replaced = replaceCharacterProject(replacement, previous);
 
   assert.deepEqual(
     Object.keys(replaced.paths).sort(),
@@ -476,7 +476,7 @@ const createClassroomProject = (): ProjectState => {
   const replacement = createEmptyProject();
   const previousBefore = structuredClone(previous);
   const replacementBefore = structuredClone(replacement);
-  const replaced = replaceCharacterProject(replacement, previous, "character");
+  const replaced = replaceCharacterProject(replacement, previous);
 
   assert(replaced.paths[unresolvedPath.id], "replacement retains an unmatched path");
   assert.equal(replaced.paths[unresolvedPath.id].enabled, false);

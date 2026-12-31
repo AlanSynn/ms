@@ -3,14 +3,14 @@
 // positions: SAMPLES for each turn, in tenths of a millimetre and of a degree, y down.
 import type { ArtworkOperation, BodyPartLayer, MechanismConfig, Point, ProjectState, SceneObject } from '../../types';
 import { createAutomataSceneRuntime, sampleAutomataSceneRuntime } from '../../utils/automataSceneModel';
-import { SCENE_PX_PER_MM, localPivotOffsetForScene } from '../../utils/coordinates';
+import { SCENE_PX_PER_MM } from '../../utils/coordinates';
 import { createGuideProject } from '../../utils/guideFigures';
 import { mechanismParts, partPathD, partsFromBack, placeParts } from '../../utils/mechanismParts';
 import { boardFitContext, fitMechanismSimulationWithContext } from '../../utils/mechanismPreview';
 import { fitMechanismToTargetPath } from '../../utils/mechanismRecommendations';
 import { applyProjectAction, createDefaultMechanism, type ClassroomLessonId } from '../../utils/project';
 import { SAMPLES, type Actor, type Link, type Pin, type Stroke, type Track } from './draw';
-import { lookOf, type Look, type Paint, type PersonName, type XY } from '../../utils/people';
+import { dressed, lookOf, type Look, type Paint, type PersonId, type XY } from '../../utils/people';
 
 type Limb = 'right hand' | 'left hand' | 'right foot' | 'left foot';
 /**
@@ -28,17 +28,17 @@ const LIMBS: Record<Limb, { partId: string; joint: string; root: string }> = {
 
 /** Who does what. The stage shows CAST_SIZE of them at a time, in this order, so that the links of two neighbors keep apart. */
 export const CAST_SIZE = 4;
-export const CAST: ReadonlyArray<{ person: PersonName; does: string; swings: readonly Swing[] }> = [
-  { person: 'round glasses', does: 'waves', swings: [['right hand', 105, -25, 55, 6]] },
-  { person: 'two buns', does: 'raises both hands', swings: [['right hand', 112, 30, 85, 30], ['left hand', 112, 150, 95, 30]] },
+export const CAST: ReadonlyArray<{ person: PersonId; does: string; swings: readonly Swing[] }> = [
+  { person: 'round-glasses', does: 'waves', swings: [['right hand', 105, -25, 55, 6]] },
+  { person: 'two-buns', does: 'raises both hands', swings: [['right hand', 112, 30, 85, 30], ['left hand', 112, 150, 95, 30]] },
   { person: 'ponytail', does: 'kicks', swings: [['right foot', 105, -90, -20, 16]] },
   { person: 'headscarf', does: 'waves', swings: [['left hand', 105, 205, 125, 6]] },
-  { person: 'hearing implant', does: 'marches', swings: [['right foot', 105, -70, -30, 30], ['left hand', 105, 175, 105, 16]] },
+  { person: 'spiky-hair', does: 'marches', swings: [['right foot', 105, -70, -30, 30], ['left hand', 105, 175, 105, 16]] },
   { person: 'afro', does: 'does a jumping jack', swings: [['right hand', 105, 30, 85, 6], ['left hand', 105, 150, 95, 6], ['right foot', 105, -75, -20, 16], ['left foot', 105, 255, 200, 16]] },
-  { person: 'silver bun', does: 'waves', swings: [['right hand', 105, 5, 75, 16]] },
-  { person: 'ginger curls', does: 'dances', swings: [['right hand', 105, -25, 55, 6], ['left foot', 105, 255, 200, 16]] },
+  { person: 'silver-bun', does: 'waves', swings: [['right hand', 105, 5, 75, 16]] },
+  { person: 'ginger-curls', does: 'dances', swings: [['right hand', 105, -25, 55, 6], ['left foot', 105, 255, 200, 16]] },
   { person: 'patka', does: 'kicks', swings: [['right foot', 105, -90, -20, 16]] },
-  { person: 'white beard', does: 'raises both hands', swings: [['right hand', 105, 30, 85, 6], ['left hand', 105, 150, 95, 6]] },
+  { person: 'white-beard', does: 'raises both hands', swings: [['right hand', 105, 30, 85, 6], ['left hand', 105, 150, 95, 6]] },
   { person: 'braids', does: 'dances', swings: [['right hand', 132, 30, 85, 6], ['left foot', 105, 270, 200, 16]] },
   { person: 'locs', does: 'marches', swings: [['right foot', 105, -75, -20, 16], ['left hand', 132, 150, 95, 6]] },
 ];
@@ -64,26 +64,6 @@ const strokeOfArtwork = (operation: ArtworkOperation): Stroke | undefined => {
   const { from, to, color } = operation;
   if (operation.kind === 'line') return { path: through([[from.x, from.y], [to.x, to.y]]), width: operation.width, color };
   return { dot: [short((from.x + to.x) / 2), short(-(from.y + to.y) / 2), short(Math.abs(to.x - from.x) / 2), short(Math.abs(to.y - from.y) / 2)], color };
-};
-
-/** The starter figure with the cut lines of this person: what the app checks before it calls the build ready. */
-const dressed = (project: ProjectState, person: PersonName): ProjectState => {
-  const looks = lookOf(person);
-  const parts = Object.fromEntries(Object.entries(project.parts).map(([id, part]): [string, BodyPartLayer] => {
-    const { cut, fill } = looks[id];
-    if (!cut) return [id, { ...part, fillColor: fill }];
-    const [xs, ys] = [cut.map(([x]) => x), cut.map(([, y]) => y)];
-    const [left, right, low, high] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    const middle = { x: (left + right) / 2, y: (low + high) / 2 };
-    const piece: BodyPartLayer = {
-      ...part, fillColor: fill, contourSource: 'user',
-      transform: { ...part.transform, x: part.transform.x + middle.x, y: part.transform.y + middle.y },
-      contourPoints: cut.map(([x, y]) => ({ x: x - middle.x, y: y - middle.y })),
-      bounds: { x: (left - right) / 2, y: (low - high) / 2, width: right - left, height: high - low },
-    };
-    return [id, { ...piece, localPivotJointId: part.anchorJointId, localPivotOffset: localPivotOffsetForScene(piece, project.skeleton!.joints[part.anchorJointId].position) }];
-  }));
-  return { ...project, parts };
 };
 
 /** The project of one of the cast, as a student would have it after drawing the paths and pressing Fit motion. */

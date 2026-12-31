@@ -85,6 +85,7 @@ const UNIT_TEST_FILES = [
   'painted-build-packet.test.ts',
   'part-sizes.test.ts',
   'path-gesture-draft.test.ts',
+  'people.test.ts',
   'pictures-from-files.test.ts',
   'project-contract.test.ts',
   'project-file-authority.test.ts',

@@ -12,8 +12,8 @@ import { STARTER_PART_COLORS } from './sceneColors';
  * Every limb is two pieces, so that a four-bar can move its end around. `tests/guide-figures.test.ts` holds them to that.
  */
 
-type XY = readonly [number, number];
-type Art = ArtworkOperation extends infer Operation ? Operation extends { id: string } ? Omit<Operation, 'id'> : never : never;
+export type XY = readonly [number, number];
+export type Art = ArtworkOperation extends infer Operation ? Operation extends { id: string } ? Omit<Operation, 'id'> : never : never;
 type Piece = { id: string; name: string; at: string; z: number; color: string; outline: readonly XY[]; art?: readonly Art[] };
 /** Where a joint is, what it hangs on, and for one that folds the side to which it does. */
 type Joint = readonly [name: string, x: number, y: number, parent: string | null, bend?: 1 | -1];
@@ -24,26 +24,32 @@ const YELLOW = '#ffd60a';
 const WHITE = '#ffffff';
 
 const point = ([x, y]: XY): Point => ({ x, y });
-const line = (from: XY, to: XY, width: number, color = INK): Art => ({ kind: 'line', from: point(from), to: point(to), width, color });
-const dot = ([x, y]: XY, rx: number, ry: number, color = INK): Art => ({ kind: 'ellipse', from: { x: x - rx, y: y - ry }, to: { x: x + rx, y: y + ry }, color });
-const brush = (points: readonly XY[], width: number, color = INK): Art => ({ kind: 'brush', points: points.map(point), width, color });
+export const line = (from: XY, to: XY, width: number, color = INK): Art => ({ kind: 'line', from: point(from), to: point(to), width, color });
+export const dot = ([x, y]: XY, rx: number, ry: number, color = INK): Art => ({ kind: 'ellipse', from: { x: x - rx, y: y - ry }, to: { x: x + rx, y: y + ry }, color });
+export const brush = (points: readonly XY[], width: number, color = INK): Art => ({ kind: 'brush', points: points.map(point), width, color });
 
-/** A filled shape with corners: one brush that goes to and fro inside it, and one along its edge. */
-const filled = (corners: readonly XY[], color: string, edge = 3, width = 5): Art[] => {
+/** A filled shape with corners: a brush that goes to and fro inside it, one more for each arm of the shape, and one along its edge. */
+export const filled = (corners: readonly XY[], color: string, edge = 3, width = 5): Art[] => {
     const ys = corners.map(([, y]) => y);
     const [low, high] = [Math.min(...ys) + width / 2, Math.max(...ys) - width / 2];
     const rows = Math.max(1, Math.ceil((high - low) / (width * 0.6)));
-    const inside = Array.from({ length: rows + 1 }, (_, row): XY[] => {
+    const strokes: Array<{ row: number; left: number; right: number; points: XY[] }> = [];
+    for (let row = 0; row <= rows; row += 1) {
         const y = low + (high - low) * row / rows;
         const xs = corners.flatMap(([ax, ay], index) => {
             const [bx, by] = corners[(index + 1) % corners.length];
             return (ay <= y) === (by <= y) ? [] : [ax + (bx - ax) * (y - ay) / (by - ay)];
-        });
-        const [left, right] = [Math.min(...xs) + width / 2, Math.max(...xs) - width / 2];
-        if (!(left <= right)) return [];
-        return row % 2 ? [[right, y], [left, y]] : [[left, y], [right, y]];
-    }).flat();
-    return [brush(inside, width, color), brush([...corners, corners[0]], edge, color)];
+        }).sort((a, b) => a - b);
+        for (let arm = 0; arm + 1 < xs.length; arm += 2) {
+            const [left, right] = [xs[arm] + width / 2, xs[arm + 1] - width / 2];
+            if (left > right) continue;
+            const ends: XY[] = row % 2 ? [[right, y], [left, y]] : [[left, y], [right, y]];
+            const below = strokes.find(stroke => stroke.row === row - 1 && stroke.left < right && stroke.right > left);
+            if (below) Object.assign(below, { row, left, right, points: [...below.points, ...ends] });
+            else strokes.push({ row, left, right, points: ends });
+        }
+    }
+    return [...strokes.map(({ points }) => brush(points, width, color)), brush([...corners, corners[0]], edge, color)];
 };
 
 /** A stripe of a tiger: wide where it starts, with a bend, and a point at its end. */
