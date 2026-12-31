@@ -105,7 +105,7 @@ export const EarlierVersionPreview = ({ preview, onRestore, onBack, labels }: Ea
   const timestamp = entryDate && !Number.isNaN(entryDate.getTime())
     ? entryDate.toLocaleString()
     : 'Time unavailable';
-  const previewName = preview.entry.name || preview.entry.description || 'Unnamed version';
+  const previewName = preview.entry.name || preview.entry.description || (labels ? '' : 'Unnamed version');
 
   return <section
     ref={previewRef}
@@ -152,7 +152,7 @@ export const EarlierVersionPreview = ({ preview, onRestore, onBack, labels }: Ea
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <strong className="block text-sm text-slate-800" data-testid="earlier-version-viewing">{labels?.heading ?? 'Viewing earlier version'}</strong>
-          <span className="block text-xs text-slate-500" title={timestamp}>{previewName}</span>
+          {previewName && <span className="block text-xs text-slate-500" title={timestamp}>{previewName}</span>}
         </div>
         <span className="status-chip">Read-only</span>
       </div>

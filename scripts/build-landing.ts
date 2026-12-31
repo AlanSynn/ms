@@ -17,10 +17,12 @@ import { createBuildPlanV1 } from '../utils/buildPlan';
 import { makeBuildPlanCutSvg } from '../utils/buildPlanCutSvg';
 import { createCharacterTemplateArtifact } from '../utils/fabrication';
 import { makeCharacterTemplatePdfFromBuildPlan } from '../utils/fabricationCustomParts';
+import { defaultPhysicalKit } from '../utils/coordinates';
 import { createGuideProject } from '../utils/guideFigures';
 import { buildLessons } from './build-lessons';
 import { buildStudies } from './build-studies';
 import { buildStudio } from './build-studio';
+import { boardSheetsPdf, kitSheetPdf } from './kit-sheet-pdf';
 
 const root = process.cwd();
 const dist = join(root, 'dist');
@@ -43,7 +45,7 @@ for (const entry of readdirSync(dist)) {
   if (entry !== 'app') rmSync(join(dist, entry), { recursive: true, force: true });
 }
 
-const write = (path: string, contents: string) => {
+const write = (path: string, contents: string | Uint8Array) => {
   mkdirSync(dirname(join(dist, path)), { recursive: true });
   writeFileSync(join(dist, path), contents);
 };
@@ -79,7 +81,11 @@ for (const lesson of enabledLessons()) {
   write(downloads.pdf, pdf);
   write(downloads.svg, svg);
 }
-for (const file of LANDING_KIT_GROUPS.flatMap(group => group.files)) copy(file.source, `${KIT_DIR}${file.file}`);
+for (const { title, source, file, pdf } of LANDING_KIT_GROUPS.flatMap(group => group.files)) {
+  if (source) copy(source, `${KIT_DIR}${file}`);
+  if (pdf) write(`${KIT_DIR}${pdf}`, source ? await kitSheetPdf(readFileSync(join(root, source), 'utf8'), `MotionCraft kit: ${title}`)
+    : await boardSheetsPdf(defaultPhysicalKit()));
+}
 
 const css = readFileSync(join(root, 'landing', 'landing.css'), 'utf8');
 // The same rule as vite.config.ts: only a web build with VITE_CLASS_SPACE=1 has the class space.

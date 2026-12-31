@@ -2,7 +2,7 @@
 // prints the sheets and nothing else. scripts/build-lessons.ts writes the pages.
 import { escapeHtml, keepUnitsTogether } from '../page';
 import { goPath } from './address';
-import { asksForCard, type LessonPageId, type LessonStart, type ReadyLesson } from './lessons';
+import { asksForCard, MOTIONCRAFT_KIT, type LessonPageId, type LessonStart, type ReadyLesson } from './lessons';
 import { address, qrCode, type LessonSite } from './paper';
 import { LESSON_SHEETS } from './sheets';
 
@@ -57,7 +57,7 @@ export const renderLessonPage = (lesson: ReadyLesson, site: LessonSite) => `<!DO
 <h1>${text(lesson.title)}</h1>
 <p class="lead">${text(lesson.does)}</p>
 <dl class="facts">
-${facts(lesson).map(([term, detail]) => `<div><dt>${term}</dt><dd>${keepUnitsTogether(text(detail))}</dd></div>`).join('\n')}
+${facts(lesson).map(([term, detail]) => `<div><dt>${term}</dt><dd>${detail === MOTIONCRAFT_KIT ? `<a href="${ROOT}#build">${text(detail)}</a>: files to print or cut` : keepUnitsTogether(text(detail))}</dd></div>`).join('\n')}
 </dl>
 <ol class="run-steps">
 <li>

@@ -1,3 +1,4 @@
+import { PDFDocument } from 'pdf-lib';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -223,8 +224,11 @@ assert.equal(main.match(/<button class="button" type="button" hidden data-copy=/
 assert.ok(html.lastIndexOf('<script>') > html.indexOf('</footer>'), 'interaction script runs after the page');
 
 // Kit files are the generated fabrication sheets, and each row says what is on it.
-const kitFiles = LANDING_KIT_GROUPS.flatMap(group => group.files);
-assert.equal(new Set(kitFiles.map(file => file.file)).size, kitFiles.length);
+const allKitFiles = LANDING_KIT_GROUPS.flatMap(group => group.files);
+const kitFiles = allKitFiles.filter(file => file.source !== undefined);
+assert.equal(new Set(allKitFiles.flatMap(({ file, pdf }) => [file, pdf].filter(Boolean))).size, kitFiles.length + allKitFiles.filter(({ pdf }) => pdf).length);
+// A printer gets PDFs: a browser prints an SVG smaller than it is, and the holes then miss the board.
+assert.ok(LANDING_KIT_GROUPS.find(group => group.title === 'Printer')!.files.every(({ pdf }) => pdf));
 const svgText = (svg: string) => [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map(([, value]) => value).join('\n');
 for (const file of kitFiles) {
   const svg = read(file.source);
@@ -310,6 +314,13 @@ if (existsSync(join(dist, 'app', 'index.html'))) {
   }
   for (const file of kitFiles) {
     assert.equal(readFileSync(join(dist, 'landing', 'kit', file.file), 'utf8'), read(file.source), `${file.file} is the fabrication sheet unchanged`);
+  }
+  // Each PDF has the size of its sheet, so the parts have theirs at Actual size.
+  for (const { title, pdf, source } of allKitFiles) {
+    if (!pdf) continue;
+    const pages = (await PDFDocument.load(readFileSync(join(dist, 'landing', 'kit', pdf)))).getPages().map(page => page.getSize());
+    const sizes = source ? [read(source).match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/)!.slice(1).map(Number)] : Array(4).fill([215.9, 279.4]);
+    assert.deepEqual(pages.map(({ width, height }) => [width, height].map(Math.round)), sizes.map(size => size.map((mm: number) => Math.round(mm * 72 / 25.4))), `${title} is a PDF in its real size`);
   }
 }
 

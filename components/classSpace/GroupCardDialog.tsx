@@ -2,9 +2,9 @@
 // group this is, a card's code, and what the group does next.
 import { useState, type ReactNode } from 'react';
 import { ArrowRight, LogOut, Plus, RotateCcw, Upload, Users } from 'lucide-react';
-import { DEVICE_KIND_LABELS, type ProjectSummary } from '../../shared/classProtocol';
+import type { ProjectSummary } from '../../shared/classProtocol';
 import type { ClassSync } from '../../runtime/classSpace/classSync';
-import { classChoices, savedProjects, type ClassChoice, type ClassDialog, type ClassSyncState } from '../../runtime/classSpace/classSyncModel';
+import { classChoices, savedProjects, savedWhere, type ClassChoice, type ClassDialog, type ClassSyncState } from '../../runtime/classSpace/classSyncModel';
 import { backupTime, savedTime } from './classTime';
 
 /** Uppercase, card characters only, shown as two groups of four. */
@@ -12,7 +12,7 @@ const typedCode = (value: string) => {
   const compact = value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 8);
   return compact.length > 4 ? `${compact.slice(0, 4)}-${compact.slice(4)}` : compact;
 };
-const savedOn = ({ head }: ProjectSummary) => head ? `Saved ${savedTime(head.savedAt)} on ${DEVICE_KIND_LABELS[head.deviceKind]}` : '';
+const savedOn = (project: ProjectSummary) => project.head ? `Saved ${savedTime(project.head.savedAt)} on ${savedWhere(project)}` : '';
 
 /** The title takes focus when a step opens, so that no choice is made for the student. */
 const Head = ({ sync, title, detail, focus = true }: { sync: ClassSync; title: string; detail?: string; focus?: boolean }) =>
@@ -74,7 +74,7 @@ const CardCode = ({ sync, dialog }: { sync: ClassSync; dialog: { code: string; e
 };
 
 type ChoiceView = { testId: string; icon: ReactNode; label: ReactNode; detail?: string; projectId?: string; run: () => void };
-const choiceView = (sync: ClassSync, group: string, choice: ClassChoice): ChoiceView => {
+const choiceView = (sync: ClassSync, group: string, projects: readonly ProjectSummary[], choice: ClassChoice): ChoiceView => {
   switch (choice.kind) {
     case 'save': return {
       testId: 'class-save-current', icon: <Upload size={16} aria-hidden="true" />, label: <>Save current work to {group}</>,
@@ -86,7 +86,8 @@ const choiceView = (sync: ClassSync, group: string, choice: ClassChoice): Choice
       run: () => void sync.openProject(choice.project),
     };
     case 'start': return {
-      testId: 'class-start', icon: <Plus size={16} aria-hidden="true" />, label: choice.lesson ? `Start ${choice.lesson.label}` : 'Choose a start',
+      testId: 'class-start', icon: <Plus size={16} aria-hidden="true" />, label: !choice.lesson ? 'Choose a start'
+        : `Start ${savedProjects(projects).some(project => project.name === choice.lesson!.label) ? 'another ' : ''}${choice.lesson.label}`,
       run: () => void sync.startLesson(choice.lesson),
     };
     case 'recover': return {
@@ -108,7 +109,7 @@ const Choose = ({ sync, state }: { sync: ClassSync; state: ClassSyncState }) => 
     {state.notice && <p role="alert" data-testid="class-dialog-notice">{state.notice}</p>}
     <div className="grid gap-2" data-testid="class-choices">
       {classChoices(state.projects, state.offer).map((choice, index) => {
-        const view = choiceView(sync, groupName, choice);
+        const view = choiceView(sync, groupName, state.projects, choice);
         return <button key={choice.kind} type="button" className={`${index ? 'btn-secondary' : 'btn-primary'} class-choice`} disabled={busy}
           data-testid={view.testId} data-project-id={view.projectId} onClick={view.run}>
           {view.icon}<strong>{view.label}</strong>{view.detail && <span>{view.detail}</span>}

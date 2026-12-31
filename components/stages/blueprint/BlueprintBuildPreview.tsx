@@ -90,7 +90,7 @@ export const BlueprintBuildPreview = ({
         {mechanism?.geometry.parts.map(part => (
           <path key={part.id} data-part={part.id} d={partPathD(part)} fillRule="evenodd" className={`blueprint-part blueprint-${part.kind}`} />
         ))}
-        <BlueprintPieces buildPlan={buildPlan} project={project} holeDiameterMm={holeDiameterMm} />
+        <BlueprintPieces buildPlan={buildPlan} project={project} mechanism={mechanism} holeDiameterMm={holeDiameterMm} />
         {/* The pieces lie in front of the mechanism, so what they cover is dashed, as in any drawing of a build. */}
         {mechanism && <path className="blueprint-covered" d={mechanism.geometry.parts.map(partPathD).join('')} />}
         {motions.map(({ ref, closed, pointsMm }) => {

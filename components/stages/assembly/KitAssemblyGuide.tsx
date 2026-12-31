@@ -133,6 +133,7 @@ export const KitAssemblyGuide = ({
               project={project}
               activePartIds={current?.partIds}
               activeBeamIds={current?.beamIds}
+              activePieceIds={current?.pieceIds}
               later={later}
               highlightHoles={current?.groundHoles}
               highlightCrossHoles={current?.crossHoles}

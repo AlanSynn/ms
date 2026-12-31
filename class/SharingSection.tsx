@@ -51,7 +51,7 @@ export const SharingSection = ({ detail, tools, reload }: { detail: ClassDetailR
     <label className="toggle-row">
       <span>
         <strong>Allow links outside the class</strong>
-        <span className="hint">Off: a link opens only on a device signed in to this class. Links end after 14 days.</span>
+        <span className="hint">{detail.class.shareOutside ? 'New links open for anybody who has them. Earlier links stay in the class.' : 'Links open only on devices signed in to this class.'} Links end after 14 days.</span>
       </span>
       <input type="checkbox" checked={detail.class.shareOutside} disabled={busy !== null || archived}
         onChange={event => toggle(event.target.checked)} />

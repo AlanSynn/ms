@@ -11,7 +11,7 @@ import { projectHasStudentWork, projectHoldsWork, projectIsUntouchedStarter, typ
 import { ClassApiError } from './classApi';
 import type { ClassLink } from './classLinks';
 import {
-  CLASS_RETRY_MS, CLASS_SAVE_IDLE_MS, CLASS_SAVE_MAX_WAIT_MS, isRetryable, joinMessage, retryAfterMs, savedProjects, shareFailure,
+  CLASS_RETRY_MS, CLASS_SAVE_IDLE_MS, CLASS_SAVE_MAX_WAIT_MS, isRetryable, joinMessage, nextProjectName, retryAfterMs, savedProjects, shareFailure,
   versionFailure, type ClassDialog, type ClassLesson, type ClassSyncDeps, type ClassSyncState, type ClassSyncStatus, type ClassView,
   type ClassWork, type ReadyView,
 } from './classSyncModel';
@@ -25,7 +25,7 @@ const codeStep = (code: string, error?: string): ClassDialog => ({ kind: 'group'
 export const createClassSync = (deps: ClassSyncDeps) => {
   const transfer = createClassTransfer(deps);
   let state: ClassSyncState = {
-    session: null, connection: 'idle', projects: [], link: undefined, status: 'none', open: false, savedAt: null, dialog: null,
+    session: null, connection: 'idle', projects: [], link: undefined, status: 'none', editor: null, open: false, savedAt: null, dialog: null,
     offer: { lesson: null, work: { open: false, starter: null, backup: null } }, race: null, view: null, share: null, busy: null, notice: null,
   };
   const listeners = new Set<() => void>();
@@ -79,17 +79,24 @@ export const createClassSync = (deps: ClassSyncDeps) => {
     return link && link.groupId === state.session?.groupId ? link : undefined;
   };
   const hasPending = () => Boolean(pending) || (currentLink()?.pendingSince ?? null) !== null;
+  const groupProject = (link: ClassLink) => state.projects.find(item => item.id === link.projectId);
+  /** The other device that has this project open for editing. */
+  const editorOf = (link: ClassLink | undefined) => {
+    const lease = link && state.session?.groupId === link.groupId ? groupProject(link)?.lease : null;
+    return lease && lease.deviceId !== deps.device.id && lease.until > deps.now() ? lease.deviceKind : null;
+  };
   const statusOf = (link: ClassLink | undefined): ClassSyncStatus => {
     if (!member || (!link && !wanted)) return 'none';
     if (!state.session) return state.connection === 'lost' ? 'offline' : state.connection === 'known' ? 'signed-out' : 'none';
     if (link && link.groupId !== state.session.groupId) return 'other-group';
-    return !link || pending || link.pendingSince !== null ? 'saving' : 'saved';
+    if (!link || pending || link.pendingSince !== null) return 'saving';
+    return (groupProject(link)?.rev ?? 0) > link.rev ? 'newer' : 'saved';
   };
   /** Shows where the open project stands, with `patch`. */
   const show = (patch: Partial<ClassSyncState> = {}) => {
     state = { ...state, ...patch };
     const link = member ? currentLink() : undefined;
-    set({ link, status: patch.status ?? statusOf(link) });
+    set({ link, status: patch.status ?? statusOf(link), editor: editorOf(link) });
   };
   const rememberProject = (project: ProjectSummary) => set({
     projects: state.projects.some(item => item.id === project.id)
@@ -144,7 +151,10 @@ export const createClassSync = (deps: ClassSyncDeps) => {
     const want = wanted!;
     // A guide keeps its name even when the student was faster, so that two devices starting it meet.
     const name = (want.start?.name ?? content.metadata.name).trim().slice(0, 80) || 'Group project';
-    const { project } = await deps.api.createProject(name, want.start?.seen);
+    // Another one of the same name is the group's second: only the projects this student saw count.
+    const seenIds = want.start?.seen;
+    const known = seenIds ? state.projects.filter(item => seenIds.includes(item.id)) : state.projects;
+    const { project } = await deps.api.createProject(nextProjectName(known, name), seenIds);
     rememberProject(project);
     const link = linkFor(project, { rev: 0, versionId: null, snapshotId: null, pendingSince: deps.now() });
     deps.links.set(branchId, link);
@@ -261,8 +271,14 @@ export const createClassSync = (deps: ClassSyncDeps) => {
     deps.app.finishLink('done');
   };
 
+  const askLease = async (project: ProjectSummary, force = false) => {
+    const answer = await deps.api.lease(project.id, deps.device.id, deps.device.kind, force);
+    rememberProject({ ...project, lease: answer.lease });
+    return answer;
+  };
+  /** Tells the group's other devices that this one edits; asks first when another device does. */
   const takeLease = async (project: ProjectSummary, force: boolean) => {
-    const lease = await deps.api.lease(project.id, deps.device.id, deps.device.kind, force);
+    const lease = await askLease(project, force);
     if (lease.granted || !lease.lease) return true;
     set({ dialog: { kind: 'lease', project, lease: lease.lease, back: state.dialog?.kind === 'group' }, busy: null });
     return false;
@@ -295,8 +311,11 @@ export const createClassSync = (deps: ClassSyncDeps) => {
     if (await takeLease(project, false)) await openHead(project, `Open ${project.name}`, { unlink: deps.app.branchId(), inClass: true });
   };
 
-  /** After a join or at start: is the current branch's group project newer, and is anyone else editing? */
-  const checkLinked = async () => {
+  /**
+   * After a join, at start, or for a project that just opened: is the group's project newer, and is
+   * anyone else editing? `chosen`: the student just chose to continue it here, so it asks nothing more.
+   */
+  const checkLinked = async (chosen = false) => {
     const branchId = deps.app.branchId();
     show();
     let link = ownLink();
@@ -315,8 +334,25 @@ export const createClassSync = (deps: ClassSyncDeps) => {
     rememberProject(project);
     const waiting = pending || link.pendingSince !== null;
     if (project.head && project.rev > link.rev && !waiting) { await openLatest(project); return; }
-    if (!(await takeLease(project, false))) return;
+    if (chosen) { await askLease(project); show(); }
+    else if (!(await takeLease(project, false))) return;
+    else show();
     if (waiting) void save('resume');
+  };
+
+  /**
+   * What the group did elsewhere, for a device that has nothing to send: a newer version, or another
+   * device that edits. It opens nothing by itself, and without a connection what the chip says stands.
+   */
+  const look = async () => {
+    const link = ownLink();
+    if (!link || hasPending() || state.race || state.dialog || saving || state.busy) return;
+    try {
+      const { projects } = await deps.api.projects();
+      show({ projects });
+    } catch (error) {
+      if (!isRetryable(error)) throw error;
+    }
   };
 
   /** Asks the class which group this device is in, and continues the open project there. */
@@ -437,12 +473,14 @@ export const createClassSync = (deps: ClassSyncDeps) => {
       const left = branchId && branchId !== lastBranch ? deps.links.get(lastBranch) : undefined;
       // A branch the student chose to replace with the group's latest sends nothing more.
       let replaced: string | undefined;
+      let chosen = false;
       if (awaiting && branchId && branchId !== awaiting.previous) {
         // The student may have opened something else first: that closes the old branch as usual.
         if (deps.app.project().metadata.id === awaiting.projectId) {
           deps.links.set(branchId, awaiting.link);
           if (awaiting.unlink && awaiting.unlink !== branchId) deps.links.remove(awaiting.unlink);
           replaced = awaiting.unlink;
+          chosen = true;
           pending = null;
         }
         awaiting = null;
@@ -463,7 +501,7 @@ export const createClassSync = (deps: ClassSyncDeps) => {
         }
         if (branchId) lastBranch = branchId;
         show({ race: null, share: null, dialog: state.dialog?.kind === 'race' ? null : state.dialog });
-        if (link && state.session) void guarded(checkLinked, link.projectId);
+        if (link && state.session) void guarded(() => checkLinked(chosen), link.projectId);
       }
       if (start && branchId && state.session) void addToGroupNow(branchId, start);
       const nextStage = deps.app.stage();
@@ -482,7 +520,7 @@ export const createClassSync = (deps: ClassSyncDeps) => {
       if (!link) return;
       if (link.pendingSince === null) deps.links.update(branchId, { pendingSince: deps.now() });
       if (state.race) return;
-      if (state.status === 'saved') set({ status: 'saving' });
+      if (state.status === 'saved' || state.status === 'newer') set({ status: 'saving' });
       if (state.session?.groupId === link.groupId) schedule();
     },
 
@@ -494,7 +532,19 @@ export const createClassSync = (deps: ClassSyncDeps) => {
     retryNow: () => {
       if (state.connection === 'lost') void resume();
       else if (state.status === 'offline' && hasPending()) void save('online');
+      else void guarded(look);
     },
+    /** The class space calls this now and then while the app is on the screen. */
+    look: () => guarded(look),
+    /** Opens what another device of the group saved after this one. */
+    openNewer: () => guarded(async () => {
+      const link = ownLink();
+      if (!link) return;
+      const { project } = await deps.api.project(link.projectId);
+      rememberProject(project);
+      if (project.head && project.rev > link.rev && !hasPending()) await openLatest(project);
+      else show();
+    }, ownLink()?.projectId),
     saveNow: () => save('manual'),
 
     /** The Group card button: a card's code, or this group's choices. */
@@ -564,7 +614,7 @@ export const createClassSync = (deps: ClassSyncDeps) => {
       if (link) finish();
       // Work that another group was about to get waits for the student's choice again.
       else pending = wanted = null;
-      await guarded(link ? checkLinked : showChoices, link?.projectId);
+      await guarded(link ? () => checkLinked() : () => showChoices(), link?.projectId);
     },
 
     leave: () => guarded(async () => {
@@ -674,10 +724,15 @@ export const createClassSync = (deps: ClassSyncDeps) => {
 
     /** Share link: saves first, then copies a read-only link to the latest saved version. */
     share: () => guarded(async () => {
+      set({ share: null, notice: null });
       if (hasPending()) await save('share');
       const link = ownLink();
-      if (!link?.versionId) { set({ notice: 'Save to class first.' }); return; }
-      const { share } = await deps.api.share(link.projectId, link.versionId);
+      const answer = link?.versionId && await deps.api.share(link.projectId, link.versionId).catch(error => {
+        if (!isRetryable(error)) throw error;
+        return null;
+      });
+      if (!answer) { set({ notice: state.notice ?? UNREACHABLE }); return; }
+      const { share } = answer;
       const url = deps.shareUrl(share.token);
       const copied = await deps.copy(url).then(() => true, () => false);
       set({

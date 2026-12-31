@@ -21,7 +21,7 @@ export const storedAssetKey = async (db: D1Database, classId: string, projectId:
 export type ProjectRow = {
   id: string; name: string; rev: number; head_version_id: string | null; created_at: number; updated_at: number;
   lease_device: string | null; lease_kind: string | null; lease_until: number | null; class_id: string; group_id: string;
-  stored_bytes: number; thin_after: number | null; head_saved_at: number | null; head_device_kind: string | null;
+  stored_bytes: number; thin_after: number | null; head_saved_at: number | null; head_device_kind: string | null; head_kind: string | null;
   teacher_id: string; class_stored_bytes: number; teacher_save_day: number; teacher_saves_today: number;
 };
 
@@ -37,7 +37,7 @@ export const OPEN_CLASS_TEACHER = 'JOIN teachers t ON t.id = c.teacher_id AND t.
  */
 export const PROJECT_SELECT = `SELECT p.id, p.name, p.rev, p.head_version_id, p.created_at, p.updated_at, p.lease_device,
     p.lease_kind, p.lease_until, p.class_id, p.group_id, p.stored_bytes, p.thin_after, hv.created_at AS head_saved_at,
-    hv.device_kind AS head_device_kind, c.teacher_id, c.stored_bytes AS class_stored_bytes,
+    hv.device_kind AS head_device_kind, hv.kind AS head_kind, c.teacher_id, c.stored_bytes AS class_stored_bytes,
     t.save_day AS teacher_save_day, t.saves_today AS teacher_saves_today
   FROM projects p JOIN classes c ON c.id = p.class_id AND c.deleted_at IS NULL
   ${OPEN_CLASS_TEACHER}
@@ -87,7 +87,7 @@ export const projectSummary = (row: ProjectRow, now: number): ProjectSummary => 
   return {
     id: row.id, name: row.name, rev: Number(row.rev),
     head: row.head_version_id && row.head_saved_at !== null
-      ? { versionId: row.head_version_id, savedAt: Number(row.head_saved_at), deviceKind: row.head_device_kind as DeviceKind } : null,
+      ? { versionId: row.head_version_id, savedAt: Number(row.head_saved_at), deviceKind: row.head_device_kind as DeviceKind, ...(row.head_kind === 'restored' ? { restored: true as const } : {}) } : null,
     lease, createdAt: Number(row.created_at), updatedAt: Number(row.updated_at),
   };
 };

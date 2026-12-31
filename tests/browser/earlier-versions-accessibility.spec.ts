@@ -245,10 +245,15 @@ for (const viewport of VIEWPORTS) {
     await expect(branch).toBeVisible();
     if (firstProjectName) await expect(branch).toContainText(firstProjectName.trim());
     await expect(branch).toContainText(/\d+(?:\.\d+)? (?:B|KiB|MiB)/);
-    await expect(branch).toContainText(/\d+ versions/);
+    await expect(branch).toContainText(/\d+ versions?/);
     await expect(branch.getByRole('button', { name: /Delete browser versions for/ })).toBeVisible();
     await storageToggle.click();
     await expect(page.getByTestId('earlier-browser-storage')).toHaveCount(0);
+
+    // Work that something else replaced opens again, as a project of its own.
+    await storageToggle.click();
+    await branch.getByRole('button', { name: `Open ${firstProjectName!.trim()}`, exact: true }).click();
+    await expect(page.getByTestId('project-summary').locator('h3')).toHaveText(firstProjectName!);
     expect(errors).toEqual([]);
   });
 }

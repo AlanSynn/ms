@@ -3,12 +3,13 @@ import { startTransition, useRef, useState, useEffect } from "react";
 import type { AppStageRouterProps } from "../components/AppStageRouter";
 import type { AppWorkspaceShellProps } from "../components/AppWorkspaceShell";
 import { STAGES } from "../components/AppShell";
-import type { AppStage, MechanismConfig } from "../types";
+import type { AppStage, MechanismConfig, ProjectState } from "../types";
 import {
   CLASSROOM_LESSONS,
   classroomLessonById,
   createDefaultMechanism,
   createEmptyProject,
+  serializeProject,
 } from "../utils/project";
 import { isMechanismTypeEnabled } from "../utils/mechanismTemplates";
 import { workflowStatusFor } from "../utils/workflowStatus";
@@ -91,10 +92,12 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
   const projectInputRef = useRef<HTMLInputElement>(null);
   const appShellRef = useRef<HTMLDivElement>(null);
   const currentOnlySaveRef = useRef<() => void>(() => undefined);
+  const openKeptRef = useRef<(project: ProjectState) => void>(() => undefined);
   const versions = useProjectVersions({
     project, decision: autosaveRecovery.decision, setProject, onStatus: setCommandStatus,
     showProject: () => setStage('project'),
     saveCurrentOnly: () => currentOnlySaveRef.current(),
+    openProject: kept => openKeptRef.current(kept),
     findBackup: autosaveRecovery.findBackup,
     backupInClass: __MOTIONCRAFT_CLASS_SPACE__ ? backupInClass : undefined,
     onRestored: restored => {
@@ -209,6 +212,7 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
       openWhatsNew: () => support.open('whatsNew'),
     });
   currentOnlySaveRef.current = commandHandlers['project.saveCurrentOnly'];
+  openKeptRef.current = kept => void importProject(new File([serializeProject(kept)], `${kept.metadata.name}.motioncraft`, { type: 'application/json' }));
   // A project opened or was saved from the Group card dialog, or the student picks a start: the linked
   // guide does not open by itself as well. Closed without a choice, the link works as it does without a group.
   const finishLink: ClassAppView['finishLink'] = (outcome) => {

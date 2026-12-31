@@ -30,6 +30,8 @@ export type VersionOptions = {
   showProject: () => void;
   onRestored: (project: ProjectState) => void;
   saveCurrentOnly: () => void;
+  /** Opens a kept project the way a project file opens. */
+  openProject: (project: ProjectState) => void;
   /** The browser backup nobody opened yet, once the search for it is done (hooks/useColdAutosaveRecovery.ts). */
   findBackup?: () => Promise<UnopenedBackup | undefined>;
   /** Whether the class already has that backup as it is (docs/class-space.md). */
@@ -136,7 +138,11 @@ export const keepReplacedBackup = async (context: VersionActionContext, backup: 
 export const protectReplacement = async (context: VersionActionContext, source: ProjectState, label: string, options: ReplacementOptions = {}) => {
   const { scopeRef, latest, view } = context;
   if (scopeRef.current !== context.scope || latest.current.project !== source) return false;
-  if (options.inClass) return true;
+  if (options.inClass) {
+    // The class has it, but only its teacher can open an earlier version there. So the student finds it in this browser.
+    if (context.scope?.dirty) await capture(context, source, options.reason ?? 'before-replace').catch(() => undefined);
+    return scopeRef.current === context.scope && latest.current.project === source;
+  }
   if (!projectHasStudentWork(source) && !scopeRef.current?.dirty && !view.entries.length) {
     return !options.next?.settings.autosave || protectUnopenedBackup(context, source, label);
   }

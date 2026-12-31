@@ -171,7 +171,7 @@ The API base is `<site base>api` (`/api` on motioncraft.org). Bodies are JSON un
   - Startup carries only `ClassSpaceSlot.tsx`: the hook the controller calls and the slots the class space draws into. The same check fails a class space build whose startup bundle holds more of it.
   - After startup, the class entry (`runtime/classSpace/classSpaceEntry.tsx`) adds the Group card action and reads `#join=`, `#view=`, and `#version=` links. It makes no request.
   - The class space (`classSpaceHost.tsx`: sync engine, API client, views, encoding worker) loads only for a device that joined a group, a Group card click, or a class link.
-- **Slots.** `entry` in Getting Started beside Character file, `project` in the Project pane above browser recovery, and `status` in the status bar. Class dialogs render into the page body from the status slot, outside the part of the app that turns inert while a dialog is open.
+- **Slots.** `entry` in Getting Started beside Character file, `project` in the Project pane below the file buttons, where a device in no group finds the Group card, and `status` in the status bar. Class dialogs render into the page body from the status slot, outside the part of the app that turns inert while a dialog is open.
 - **What it reads.** The open project, the step, the browser branch, the startup state, the enabled guides, the browser backup nobody opened, and the app's own ways to open something: Open Project's file path (`importProject`), a guide, and the backup. It notices edits by itself: after each render it compares the project's revision (every edit advances it; selecting does not) and its settings.
 
 ## Lesson links
@@ -193,7 +193,7 @@ A group card names the group; a link names today's lesson ([ADR](adr/2026-12-25-
 - **Choices** (`classChoices` in `classSyncModel.ts`), in order:
   1. Save current work: the open project belongs to no group and holds a student's work.
   2. Continue: the project with the latest save. Others are listed below the choices.
-  3. Start: the link's guide, else the untouched guide that is already open, else Choose a start, which opens Getting Started; the untouched guide or starter rig picked there becomes the group's project, and a file does not.
+  3. Start (Start another, when the group has one of that name; it is then called "Waving arm 2"): the link's guide, else the untouched guide that is already open, else Choose a start, which opens Getting Started; the untouched guide or starter rig picked there becomes the group's project, and a file does not.
   4. Recover: an unopened browser backup that belongs to no group, or to this one with changes it has not received.
 - **What is work.** `projectHoldsWork` in `runtime/persistence/projectDecisionBoundary.ts`: a project with something in it, except a guide or starter rig at revision 0. Every edit advances the revision. A version from the class, and a file a teacher downloads, is at revision 1 or more (`asSavedWork`), so it always counts.
 - **Before something else opens,** the app sends the open group project's last change, then asks only if the class still lacks something: the open work or the unopened backup. The comparison is by content (`snapshotId`), so nothing is asked about work the class has.
@@ -248,7 +248,7 @@ A group card names the group; a link names today's lesson ([ADR](adr/2026-12-25-
 - **Encoding.** `workers/classSpaceWorker.ts` runs `encodeVersion` on the autosave's prepared serialization and gzips the snapshot with `CompressionStream`. The app asks which images are missing, uploads only those, then commits.
 - **After a 409.**
   - If this device has no unsaved change, or only an untouched guide, it opens the group's latest version.
-  - If both sides changed, it commits its work as a `fork` and offers the choice: **Use the group's latest** (this device's work stays in the class history and the browser's Earlier versions), or **Keep mine** (a new head made from this device's work; the other version stays in history).
+  - If both sides changed, it commits its work as a `fork` and offers the choice: **Use the group's latest** (this device's work stays in the class history, and in this browser's Earlier versions under Browser storage, where **Open** makes it a project of its own), or **Keep mine** (a new head made from this device's work; the other version stays in history).
 - **Opening.** The app downloads the head's snapshot and images and decodes them in the worker with the file validator. It then opens the result the way Open Project opens a file (`importProject`): the same validation, the same replacement safeguard, and the same landing step. Like any project file, the version brings its own settings. The new branch joins the group project only if the project that opens is that project, so a declined safeguard links nothing.
 - **Closing a group project.** Opening another project, a file, or a guide first sends the closing branch's unsaved change, then releases the lease, in that order, so another device can continue at once. A branch the student replaced with the group's latest sends nothing more.
 - **The class link.** Each local project branch remembers its group project, head revision, and last saved snapshot (`runtime/classSpace/classLinks.ts`, browser storage outside `ProjectState`). Recovering a browser backup resumes syncing for that branch. Opening a file or a guide starts an unlinked branch. The link stays when the device leaves the group or joins another one, so no other group is offered that work.
@@ -260,8 +260,9 @@ A group card names the group; a link names today's lesson ([ADR](adr/2026-12-25-
   - when the page becomes visible.
 
   Only the latest state uploads, as one version; the intermediate states stay in this browser's Earlier versions.
+- **What the group does elsewhere.** A device with nothing to send asks for the group's projects when its page becomes visible and every 60 seconds while it is (`look` in `classSync.ts`). The chip then says that there is a newer version or who is editing. Nothing opens by itself, and without a connection the chip stays as it is.
 - **Leases.** Opening a group project takes the five-minute lease. Each save renews it, and leaving the group or closing the project releases it.
-- **Status chip.** `Saved to class`, `Saving to class…`, `Saved on this computer` (no connection), `Group card needed` (session ended), `Choose a version` (after a race), `Not in class` with **Save to <group>** (a device in a group whose open project is not in the class), `Another group's work` (a project of a group this device has left), the group's name (nothing open), or `Working on this computer` (a device in a group that cannot reach the class).
+- **Status chip.** `Saved to class`, `<device> is editing` (saved, and another device holds the lease), `Newer version on <device>` with **Open** (another device saved after this one, or the teacher restored a version), `Saving to class…`, `Saved on this computer` (no connection), `Group card needed` (session ended), `Choose a version` (after a race), `Not in class` with **Save to <group>** (a device in a group whose open project is not in the class), `Another group's work` (a project of a group this device has left), the group's name (nothing open), or `Working on this computer` (a device in a group that cannot reach the class).
 
 ## Retention and deletion
 

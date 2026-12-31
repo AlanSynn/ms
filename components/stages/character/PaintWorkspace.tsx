@@ -118,7 +118,7 @@ export const PaintWorkspace = ({ owner, outline, holes, onArtwork, onBaseColor, 
     const observer = new ResizeObserver(([entry]) => setSize({ width: Math.max(1, entry.contentRect.width), height: Math.max(1, entry.contentRect.height) }));
     observer.observe(surface);
     canvasRef.current?.focus();
-    return () => { observer.disconnect(); gestureRef.current = null; cancelAnimationFrame(animationRef.current); };
+    return () => { observer.disconnect(); gestureRef.current = null; cancelAnimationFrame(animationRef.current); animationRef.current = 0; };
   }, []);
   useEffect(() => {
     let current = true;

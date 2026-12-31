@@ -76,7 +76,8 @@ export type GroupSessionInfo = {
 };
 export type TeacherInfo = { id: string; name: string; email: string };
 export type LeaseInfo = { deviceId: string; deviceKind: DeviceKind; until: number };
-export type HeadInfo = { versionId: string; savedAt: number; deviceKind: DeviceKind };
+/** `restored`: the teacher made an earlier version the latest one again. */
+export type HeadInfo = { versionId: string; savedAt: number; deviceKind: DeviceKind; restored?: true };
 export type ProjectSummary = {
   id: string; name: string; rev: number; head: HeadInfo | null; lease: LeaseInfo | null;
   createdAt: number; updatedAt: number;

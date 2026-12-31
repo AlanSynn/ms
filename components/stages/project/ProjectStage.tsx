@@ -89,11 +89,11 @@ export const ProjectStage = ({ project, commandHandlers, goStage, angle, isPlayi
               Keep version
             </button>}
           </div>
+          {__MOTIONCRAFT_CLASS_SPACE__ && <ClassSlot name="project" />}
           {hasWork && <div className="grid gap-2">
             <button className="btn-secondary justify-start" onClick={() => goStage('path')}>Edit paths</button>
             <button className="btn-secondary justify-start" onClick={() => goStage('blueprint')}>Build / Print</button>
           </div>}
-          {__MOTIONCRAFT_CLASS_SPACE__ && <ClassSlot name="project" />}
           {recoveryCandidate && <BrowserRecoveryAction candidate={recoveryCandidate} onRecover={commandHandlers['project.recoverAutosave']} />}
         </section>}
       </>),

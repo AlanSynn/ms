@@ -14,6 +14,7 @@ import { createClassApi } from './classApi';
 import { classDeviceId, createLinkStore, detectDeviceKind } from './classLinks';
 import { CLASS_JOINED_KEY } from './classSpaceEntry';
 import { createClassSync } from './classSync';
+import { CLASS_LOOK_MS } from './classSyncModel';
 import { createClassWorkerClient } from './classSpaceWorkerClient';
 
 export type ClassHost = {
@@ -90,6 +91,7 @@ export const startClassSpace = (app: () => ClassAppView, refresh: () => void): C
     else sync.retryNow();
   });
   window.addEventListener('pagehide', () => sync.hidden());
+  window.setInterval(() => { if (document.visibilityState === 'visible') void sync.look(); }, CLASS_LOOK_MS);
   // The app treats a class dialog like its other dialogs: playback pauses and shortcuts wait.
   let modal = false;
   sync.subscribe(() => {

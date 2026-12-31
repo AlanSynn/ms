@@ -11,7 +11,7 @@ import { isMechanismTypeEnabled } from '../utils/mechanismTemplates';
 import { CLASSROOM_LESSONS } from '../utils/project';
 import { groupCardsFile, printableCards } from './cardsPdf';
 import { downloadBlob } from './download';
-import { plural } from './format';
+import { cardsMade } from './format';
 import { QrDialog } from './QrDialog';
 import { ActionLine, type PageTools } from './ui';
 import { useAction } from './useAction';
@@ -60,7 +60,7 @@ export const TodaySection = ({ detail, tools }: { detail: ClassDetailResponse; t
     const title = `${className} start cards: ${guide!.label}`;
     downloadBlob(await groupCardsFile({ className, siteUrl: tools.siteUrl, groups: cards, title, start: { lesson: guideId, assessment: questions, label: guide!.label } }),
       `${safeFileName(className, 'Class')} ${guide!.label} start cards.pdf`);
-    return missing ? `Printed ${plural(cards.length, 'card')}. ${plural(missing, 'group')} need a new card first.` : undefined;
+    return cardsMade(cards.length, missing);
   }, 'Could not make the cards.');
 
   return <section className="section-block" aria-labelledby="today-title" data-testid="teacher-today">

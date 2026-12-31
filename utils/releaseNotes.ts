@@ -19,6 +19,20 @@ export type ReleaseNote = ReleaseNoteRef & {
 // removal. Older releases remain bundled and readable.
 // Versions record when an update shipped, not which build may display it.
 export const RELEASE_NOTES: readonly ReleaseNote[] = [{
+  id: 'builds-up-v1',
+  version: '0.0.32',
+  highlights: [{
+    title: 'Pictures that build up with you',
+    text: 'Each step in Assembly shows what is built so far and what comes next. First you join the character on the table, then you build the mechanism on the board.',
+    destination: 'assembly.steps',
+    image: { path: 'release-notes/builds-up-v1.png', size: [1000, 500], alt: 'Three steps of one build: the parts side by side, the second link on the board, and the character in front of the finished mechanism.' },
+  }, {
+    title: 'Pull a hand, and the arm follows',
+    text: 'Drag a yellow joint in Character. The arm or the leg goes along as far as it reaches, and swings back when you let go.',
+    destination: 'character.drawPaint',
+    image: { path: 'release-notes/pull-hand-v1.png', size: [1000, 500], alt: 'A pointer holds the hand of the character. The arm folds at the elbow to follow it, and the body stays in place.' },
+  }],
+}, {
   id: 'one-each-v1',
   version: '0.0.31',
   highlights: [{
