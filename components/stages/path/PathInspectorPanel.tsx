@@ -24,6 +24,8 @@ interface PathInspectorPanelProps {
   setBendDirection: (bendDirection: number) => void;
 }
 
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
 export const PathInspectorPanel = ({
   project,
   selectedPartId,
@@ -82,8 +84,8 @@ export const PathInspectorPanel = ({
               {!selectedPath && <div className="font-bold text-slate-800">New path defaults</div>}
               {ikDescriptor?.jointCount ? (
                 <>
-                  <div className="font-bold text-slate-800 first-letter:uppercase">{jointLabel(targetJointId)} follows the path</div>
-                  {rootJointId !== targetJointId && <div className="first-letter:uppercase">{jointLabel(rootJointId)} stays in place</div>}
+                  <div className="font-bold text-slate-800">{sentence(jointLabel(targetJointId))} follows the path</div>
+                  {rootJointId !== targetJointId && <div>{sentence(jointLabel(rootJointId))} stays in place</div>}
                 </>
               ) : <div>Pick a part with joints.</div>}
               {ikDescriptor?.warning && <div className="mt-1 text-xs text-amber-800" role="status">{ikDescriptor.warning}</div>}

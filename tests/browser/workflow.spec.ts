@@ -2785,7 +2785,7 @@ test('Path Editor sensemaking follows selected part, lock state, and anchor hand
   await expect(pathState).toHaveAttribute('data-three-selected-path-closed', 'false');
 
   await expect(pathState).toHaveAttribute('data-three-selected-path-point-count', /[3-9]/);
-  await expect(page.getByTestId('free-draw-status')).toContainText('Path ready');
+  await expect(page.getByTestId('free-draw-status')).toContainText('Press Automatic to move the whole limb');
 
   await page.getByTestId('novice-path-panel').getByText('More', { exact: true }).click();
   const stopButtonBeforePreview = page.getByTestId('novice-path-panel').getByRole('button', { name: 'Pause all paths', exact: true });

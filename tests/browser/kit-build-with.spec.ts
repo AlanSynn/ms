@@ -12,7 +12,6 @@ import {
   goOptions,
   openLesson,
   openProjectFile,
-  ownProject,
   pageErrors,
   recoverBrowserBackup,
   reopenOptions,
@@ -20,6 +19,7 @@ import {
   teacherKit,
   withKit,
 } from './kitHarness';
+import { earlierLeg } from '../ownWave';
 
 // The retry asks for the same chunk with a query, so the pattern takes one.
 const KIT_DIALOG_CHUNK = '**/assets/KitDialog-*.js*';
@@ -214,7 +214,7 @@ test.describe('Build with', () => {
     const errors = pageErrors(page);
     const fix = 'Fix: input and output strips must not touch';
     const goStage = (stage: string) => page.getByTestId(`workflow-stage-${stage}`).click();
-    await openProjectFile(page, testInfo, 'own-leg', ownProject('walking-leg'));
+    await openProjectFile(page, testInfo, 'own-leg', earlierLeg());
     await goStage('design');
     const design = page.getByTestId('stage-right-inspector');
     const motion = page.getByTestId('design-feasibility-status');

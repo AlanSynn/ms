@@ -335,7 +335,7 @@ check('independent limb paths and sequential bindings keep the same pose in eith
     }
 });
 
-check('a path that the limb does not come to says what to do, and still plays', () => {
+check('a limb that a later start made too short for its path says what to do, and still plays', () => {
     const project = fresh(createSampleProject());
     const limb = limbs[1];
     const { x, y } = project.skeleton!.joints[limb.chain[0]].position;
@@ -346,7 +346,7 @@ check('a path that the limb does not come to says what to do, and still plays', 
     };
     const near = [{ x: x + 90, y }, { x: x + 100, y: y + 20 }, { x: x + 90, y: y + 40 }];
     assert.deepEqual(say({ points: near }), [true, 'Ready', undefined]);
-    assert.deepEqual(say({ points: near.map(point => ({ ...point, x: point.x + 200 })) }), [true, 'Fix', 'Move path within reach']);
+    assert.deepEqual(say({ points: near.map(point => ({ ...point, x: point.x + 200 })) }), [true, 'Ready', undefined], 'a drawn path is a wish: the fitted mechanism is what has to be in reach');
     assert.deepEqual(say({ points: near, chainRootJointId: 'right_elbow' }), [true, 'Fix', 'Press Automatic to move the whole limb']);
 });
 

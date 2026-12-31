@@ -147,12 +147,12 @@ test.describe('kit views', () => {
     await openProjectFile(page, testInfo, 'gears-board', withKit(createLessonProject('spin-gears'), pegBoard));
     await goStage(page, 'blueprint');
     const board = page.getByTestId('blueprint-kit-layout-board');
-    await expect(board.locator('[data-board-hole="M6"]')).toHaveCount(1);
-    await expect(board.locator('[data-board-hole="K6"]')).toHaveCount(1);
+    await expect(board.locator('[data-board-hole="M7"]')).toHaveCount(1);
+    await expect(board.locator('[data-board-hole="K7"]')).toHaveCount(1);
     await expect(board.locator('[data-board-col="M"]')).toHaveText('M');
-    await expect(board.locator('[data-board-row="6"]')).toHaveText('6');
-    await expect(page.getByTestId('blueprint-detail-preview')).toContainText('Board holes M6, K6');
-    await expect(page.getByTestId('blueprint-control-panel').locator('.assembly-recipe-card')).toContainText('Board holes M6, K6');
+    await expect(board.locator('[data-board-row="7"]')).toHaveText('7');
+    await expect(page.getByTestId('blueprint-detail-preview')).toContainText('Board holes M7, K7');
+    await expect(page.getByTestId('blueprint-control-panel').locator('.assembly-recipe-card')).toContainText('Board holes M7, K7');
     expect(errors).toEqual([]);
   });
 

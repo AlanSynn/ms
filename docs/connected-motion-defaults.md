@@ -17,9 +17,15 @@ three degrees of independent rotation.
 Both sides use the same rule. Starter fold signs come from the authored rest
 geometry, so beginning at the resting hand or foot does not flip a joint. Existing
 imported and manually chosen fold signs remain unchanged. The torso never chooses an arbitrary arm as its
-default handle. Character shows **New path defaults**. Path shows its actual
-**Start → Handle**. **Change joints** contains manual overrides; **Automatic**
-restores the current rig's defaults without changing the path or physical pivots.
+default handle. Character shows **New path defaults**. Path says which joint
+**follows the path** and which **stays in place**. **Change joints** contains
+manual overrides. When they differ from the defaults, **Automatic** restores those
+without changing the path or physical pivots.
+
+A press on the elbow or the knee in Path folds the limb the other way. It never
+changes the start: a start below the hip would leave the thigh still, and that is
+only chosen under **Change joints**. A limb that such a start makes too short for
+its path still plays, and the path says **Press Automatic to move the whole limb**.
 
 ## Rules for other rigs
 

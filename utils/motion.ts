@@ -322,11 +322,10 @@ const baseMotionPathReadiness = (project: ProjectState, path: ProjectMotionPath)
     result.fixedRootJointId = chain.jointCount > 1 ? chain.rootJointId : undefined;
     result.movingJointIds = motionMovingJointIds(skeleton, chain.jointIds);
     if (result.movingJointIds.some(id => skeleton.joints[id]?.locked)) return blocked('Fix', 'Unlock moving joints');
-    // The part still plays and comes as close as it can. One bone alone, such as a head, only turns toward its path.
+    // A limb that a later start made shorter still plays, and comes as close to the path as it can.
     const [automaticStart] = motionChainRootJointIds(project, path.partId, targetJointId);
-    const shortened = chain.rootJointId !== automaticStart;
-    if ((shortened || chain.jointCount > 2) && !path.points.every(limbReaches(skeleton, chain.jointIds))) {
-        return { ...result, status: 'Fix', reason: shortened ? 'Press Automatic to move the whole limb' : 'Move path within reach' };
+    if (chain.rootJointId !== automaticStart && !path.points.every(limbReaches(skeleton, chain.jointIds))) {
+        return { ...result, status: 'Fix', reason: 'Press Automatic to move the whole limb' };
     }
     return result;
 };

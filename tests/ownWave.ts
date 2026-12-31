@@ -1,4 +1,5 @@
 import type { ProjectState } from '../types';
+import { generateMechanismPointTraces } from '../utils/kinematics';
 import { createLessonProject } from '../utils/project';
 
 /**
@@ -21,3 +22,17 @@ const own = (guide: 'waving-arm' | 'spin-gears', up: number): ProjectState => {
 
 export const ownWave = () => own('waving-arm', 0);
 export const ownGears = () => own('spin-gears', 40);
+
+/** The leg of the guide until 0.0.28 (8/2/4/8), as a file that somebody saved: its links are too close for a kit with few lengths. */
+export const earlierLeg = (): ProjectState => {
+    const { metadata: { classroomLessonId: _id, classroomLessonLabel: _label, ...metadata }, ...project } = createLessonProject('walking-leg');
+    const [guide] = project.mechanisms;
+    const at = { x: -80, y: -200 };
+    const mechanism = {
+        ...guide, anchorX: at.x, anchorY: at.y, sceneAnchor: at, transform: { ...guide.transform!, ...at, rotation: 90 }, groundAngle: 90,
+        groundLength: 320, crankLength: 80, couplerLength: 160, rockerLength: 320, assemblyMode: 'crossed' as const
+    };
+    const points = generateMechanismPointTraces(mechanism, 96).traces.find(({ id }) => id === 'C')!.points;
+    const path = project.paths[guide.targetPathId!];
+    return { ...project, metadata, mechanisms: [{ ...mechanism, generatedPath: points }], paths: { [path.id]: { ...path, points } } };
+};
