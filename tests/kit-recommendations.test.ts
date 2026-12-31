@@ -86,8 +86,10 @@ assert.deepEqual(kitLines(withKit(createLessonProject('head-bob'), LEGO_TECHNIC)
 const twoPartPins: KitDefinition = { ...LEGO_TECHNIC, joint: { ...LEGO_TECHNIC.joint, partsPerPin: 2 } };
 assert.deepEqual(kitLines(withKit(createLessonProject('waving-arm'), twoPartPins)), ['mech-1: Fix: 3 parts on one pin; pins hold 2']);
 assert.deepEqual(kitLines(withKit(createLessonProject('waving-arm'), LEGO_TECHNIC)), [], 'the waving-arm lesson builds with LEGO');
-// The walking leg jams with DazzLinks: one line says what to fix, and Fit motion finds a four-bar that these strips can make.
-const jammed = withKit(createLessonProject('walking-leg'), DAZZLINKS);
+// A four-bar like the one of the walking leg jams with DazzLinks: one line says what to fix, and Fit motion finds one that these
+// strips can make. The guide itself takes another one with that kit (tests/guides-on-every-board.test.ts).
+const leg = createLessonProject('walking-leg');
+const jammed = withKit({ ...leg, metadata: { ...leg.metadata, classroomLessonId: undefined } }, DAZZLINKS);
 const jam = validateForFabrication(jammed);
 assert.deepEqual(jam.issues.map(issue => [issue.severity, issue.message, issue.recoveryAction]),
     [['error', 'mech-walking-leg: Fix: input and output strips must not touch', 'Fit motion']]);
@@ -132,7 +134,7 @@ assert(shortStrips.ok);
 const shortWalking = recommend(withKit(walking.project, shortStrips.kit), walking.pathId);
 assert.deepEqual(cards(shortWalking), [['4bar', 94, 'kit'], ['gear_linkage', 85, 'hybrid']]);
 assert.equal(shortWalking.kitNotice, undefined, 'nothing is missing when a four-bar follows the path');
-assert.deepEqual(kitLines(withKit(createLessonProject('walking-leg'), shortStrips.kit)).length, 1, 'the lesson itself needs longer strips');
+assert.deepEqual(kitLines(withKit(createLessonProject('walking-leg'), shortStrips.kit)), [], 'the guide has a four-bar for them too');
 
 // One strip length makes no four-bar at all: its spare holes always reach into the other link. The sheet shows no strips, so it
 // says what to choose, not what touches.
