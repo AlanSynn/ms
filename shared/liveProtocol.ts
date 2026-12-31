@@ -1,0 +1,90 @@
+// What a computer and a room say to each other when several computers work in one project (docs/class-space.md,
+// Working together). The room gives every edit its place in one order and does not read what is in it.
+import { CLASS_CODE_ALPHABET } from './classProtocol';
+
+const MIB = 1024 * 1024;
+export const LIVE_LIMITS = Object.freeze({
+  /** A whole project, with its pictures. The app says so before it sends a larger one. */
+  roomBytes: 8 * MIB,
+  /** One thing, such as a picture. */
+  thingBytes: 4 * MIB,
+  things: 4000,
+  keyLength: 200,
+  /** A line may say this much at once, and this much more each second. Pictures cost one more for each 64 KiB. */
+  burst: 300,
+  perSecond: 20,
+});
+export const LIVE_TIMES = Object.freeze({
+  /** A room is erased this long after the last computer left. */
+  keepMs: 24 * 3_600_000,
+  /** A computer says that it is there this often, and the room answers without waking up. */
+  pingMs: 20_000,
+  /** A line that was silent this long is dead. */
+  silentMs: 65_000,
+  /** How often a room asks whether the group may still be there. */
+  checkMs: 10 * 60_000,
+});
+/** Goes up when an older app could not read the messages or things of a newer one. */
+const MESSAGES = 1;
+export const liveVersion = (projectVersion: number) => projectVersion * 1000 + MESSAGES;
+export const LIVE_PING = 'ping';
+export const LIVE_PONG = 'pong';
+
+/** Nobody has a name here: a computer is a color. */
+export const LIVE_COLORS = ['Blue', 'Orange', 'Green', 'Pink', 'Purple', 'Brown'] as const;
+export type LiveColor = (typeof LIVE_COLORS)[number];
+/** Where somebody is: the step, and the thing that they chose there. `away`: their page is not on the screen. */
+export type LivePlace = { stage: string; key?: string; away?: boolean };
+export type LivePerson = { color: LiveColor; place?: LivePlace };
+/** One thing of a project as somebody left it (utils/sharedEdits.ts). `null` takes it away. */
+export type LiveEdit = { key: string; value: unknown };
+/** The version of the class that has everything up to `seq`. */
+export type LiveSaved = { rev: number; versionId: string | null; seq: number };
+
+/** What a computer says of itself in the address of its line. `open` starts a room with a code, and without it there has to be one. */
+export type LiveHello = {
+  client: string;
+  /** Of the project and of these messages (`liveVersion`). All computers of a room have the same. */
+  version: number;
+  /** Lets a computer that was here before in again, without counting as another try of a code. */
+  pass?: string;
+  open?: boolean;
+};
+
+export type ToRoom =
+  /** The project of the first computer. Replaces what the room has only while nobody else is there. */
+  | { type: 'open'; version: number; things: LiveEdit[]; saved?: LiveSaved }
+  /** `n` counts the edits of this computer, so that one that is sent again counts once. */
+  | { type: 'edit'; n: number; edits: LiveEdit[]; whole?: boolean }
+  | { type: 'place'; place: LivePlace }
+  /** The class has the project of a group without this computer having saved it: somebody chose the version of the class. */
+  | { type: 'saved'; saved: LiveSaved };
+
+export type FromRoom =
+  /** `things` is not there while the room is empty. `n` is the last edit of this computer that the room has. `pass` is empty the second time. */
+  | { type: 'joined'; color: LiveColor; pass: string; n: number; seq: number; things?: LiveEdit[]; saved?: LiveSaved; people: LivePerson[] }
+  /** Everybody gets every edit. The computer that sent it gets only its place in the order. */
+  | { type: 'edit'; seq: number; from: LiveColor; n: number; edits?: LiveEdit[]; whole?: boolean }
+  | { type: 'people'; people: LivePerson[] }
+  | { type: 'saved'; saved: LiveSaved };
+
+/** Why the room closed a line. Anything else is a lost connection, and the computer tries again. */
+export const LIVE_CLOSED = Object.freeze({
+  notFound: 4404, taken: 4408, full: 4409, version: 4426, tooLarge: 4413, tooMany: 4429, denied: 4401, bad: 4400,
+});
+
+export const LIVE_CODE_LENGTH = 6;
+const CODE = new RegExp(`^[${CLASS_CODE_ALPHABET}]{${LIVE_CODE_LENGTH}}$`);
+/** Uppercases and drops spaces and hyphens; null unless it is a code of a room. */
+export const normalizeLiveCode = (input: unknown): string | null => {
+  const code = typeof input === 'string' && input.length < 40 ? input.toUpperCase().replace(/[\s-]/g, '') : '';
+  return CODE.test(code) ? code : null;
+};
+/** 31 letters go into 248 of the 256 values of a byte; the others are drawn again. */
+export const newLiveCode = (random: (bytes: number) => Uint8Array = bytes => crypto.getRandomValues(new Uint8Array(bytes))) => {
+  let code = '';
+  while (code.length < LIVE_CODE_LENGTH) {
+    for (const byte of random(LIVE_CODE_LENGTH)) if (byte < 248 && code.length < LIVE_CODE_LENGTH) code += CLASS_CODE_ALPHABET[byte % 31];
+  }
+  return code;
+};

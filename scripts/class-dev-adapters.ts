@@ -1,11 +1,12 @@
-// In-memory stand-ins for the class space Worker's D1 and R2 bindings, used by
-// tests/class-worker.test.ts and scripts/class-dev-server.ts. D1 is SQLite, so
-// the adapter runs the Worker's real SQL on bun:sqlite with D1's call shapes.
+// In-memory stand-ins for the class space Worker's D1, R2 and Durable Object bindings,
+// used by tests/class-worker.test.ts and scripts/class-dev-server.ts. D1 and the storage of a
+// Durable Object are SQLite, so the adapters run the Worker's real SQL on bun:sqlite.
 import { Database, type SQLQueryBindings } from 'bun:sqlite';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { D1Database, D1PreparedStatement, D1Result, R2Bucket, R2ObjectBody, RateLimiter } from '../workers/class/platform';
+import { LiveRoom } from '../workers/class/liveRoom';
+import type { ClassEnv, D1Database, D1PreparedStatement, D1Result, R2Bucket, R2ObjectBody, RateLimiter, RoomContext, RoomLine, RoomNamespace } from '../workers/class/platform';
 
 const MIGRATIONS = fileURLToPath(new URL('../workers/class/migrations/', import.meta.url));
 
@@ -106,4 +107,120 @@ export const allowAll = (): RateLimiter & { calls: string[]; deny: boolean } => 
     limit: async ({ key }: { key: string }) => { limiter.calls.push(key); return { success: !limiter.deny }; },
   };
   return limiter;
+};
+
+/** The end of a line that the browser has. What comes before somebody listens waits. */
+export type OutsideLine = {
+  send: (message: string) => void;
+  close: (code?: number) => void;
+  listen: (message: (text: string) => void, closed: (code: number) => void) => void;
+};
+type InsideLine = RoomLine & { accept(): void; attachment: string | null; answered: Date | null; heard: (message: string) => void; left: (code: number) => void; open: boolean };
+
+const createLine = (): { 0: OutsideLine; 1: InsideLine } => {
+  const waiting: string[] = [];
+  let message: ((text: string) => void) | undefined;
+  let closed: ((code: number) => void) | undefined;
+  let code: number | undefined;
+  const end = (next: number) => { if (code !== undefined) return; code = next; inside.open = false; closed?.(next); };
+  const inside: InsideLine = {
+    attachment: null, answered: null, open: true, heard: () => undefined, left: () => undefined,
+    accept: () => undefined,
+    send: text => { if (!inside.open) throw new TypeError("Can't call WebSocket send() after close()."); if (message) message(text); else waiting.push(text); },
+    close: (next = 1005) => end(next),
+    serializeAttachment: value => { inside.attachment = value === null ? null : JSON.stringify(value); },
+    deserializeAttachment: () => inside.attachment === null ? null : JSON.parse(inside.attachment) as unknown,
+  };
+  return {
+    0: {
+      send: text => { if (inside.open) inside.heard(text); },
+      close: (next = 1005) => { if (!inside.open) return; end(next); inside.left(next); },
+      listen: (onMessage, onClosed) => {
+        message = onMessage;
+        closed = onClosed;
+        waiting.splice(0).forEach(onMessage);
+        if (code !== undefined) onClosed(code);
+      },
+    },
+    1: inside,
+  };
+};
+
+/** What workerd has and Bun does not: both ends of a WebSocket in the Worker, and a Response that carries one of them. */
+Object.assign(globalThis, {
+  WebSocketPair: function WebSocketPair() { return createLine(); },
+  WebSocketRequestResponsePair: class { constructor(readonly request: string, readonly response: string) {} },
+  Response: new Proxy(Response, {
+    construct: (target, [body, init]: [BodyInit | null, (ResponseInit & { webSocket?: OutsideLine }) | undefined]) =>
+      Object.assign(new target(body, init), init?.webSocket && { webSocket: init.webSocket }),
+  }),
+});
+
+export type LocalRooms = RoomNamespace & {
+  /** What Cloudflare would bill: requests, messages that woke a room, and rows written. */
+  billed: { requests: number; messages: number; rowsWritten: number };
+  /** Forgets everything in memory, as a room does that nobody spoke to for ten seconds. */
+  sleep: () => void;
+  runAlarms: () => Promise<void>;
+  /** The rooms that keep something. */
+  kept: () => string[];
+  settled: () => Promise<unknown>;
+};
+
+export const createLocalRooms = (env: () => ClassEnv, now: () => number = () => Date.now()): LocalRooms => {
+  type Local = { sqlite: Database; lines: Set<InsideLine>; alarm: number | null; pair?: { request: string; response: string }; room?: LiveRoom; work: Promise<unknown> };
+  const rooms = new Map<string, Local>();
+  const billed = { requests: 0, messages: 0, rowsWritten: 0 };
+  const of = (name: string) => {
+    let local = rooms.get(name);
+    if (!local) rooms.set(name, local = { sqlite: new Database(':memory:'), lines: new Set(), alarm: null, work: Promise.resolve() });
+    return local;
+  };
+  const awake = (local: Local): LiveRoom => {
+    const context: RoomContext = {
+      storage: {
+        sql: {
+          exec: <T,>(sql: string, ...values: unknown[]) => {
+            if (values.some(value => value === undefined)) throw new Error(`undefined binding in ${sql}`);
+            const statement = local.sqlite.query(sql);
+            const rows = /^SELECT/.test(sql) ? statement.all(...values as SQLQueryBindings[]) : [];
+            if (!/^SELECT/.test(sql)) billed.rowsWritten += statement.run(...values as SQLQueryBindings[]).changes;
+            return { toArray: () => rows as T[] };
+          },
+        },
+        setAlarm: async time => { local.alarm = time; billed.rowsWritten += 1; },
+        deleteAll: async () => { local.sqlite = new Database(':memory:'); local.alarm = null; },
+      },
+      acceptWebSocket: line => {
+        const inside = line as InsideLine;
+        local.lines.add(inside);
+        inside.heard = message => {
+          if (message === local.pair?.request) { inside.answered = new Date(now()); inside.send(local.pair.response); return; }
+          billed.messages += 1;
+          local.work = local.work.then(() => awake(local).webSocketMessage(inside, message));
+        };
+        inside.left = () => { local.work = local.work.then(() => awake(local).webSocketClose(inside)); };
+      },
+      getWebSockets: () => [...local.lines].filter(line => line.open),
+      setWebSocketAutoResponse: pair => { local.pair = pair as Local['pair']; },
+      getWebSocketAutoResponseTimestamp: line => (line as InsideLine).answered,
+    };
+    return local.room ??= new LiveRoom(context, env(), now);
+  };
+  return {
+    billed,
+    getByName: name => ({
+      fetch: async (url, init) => { billed.requests += 1; return awake(of(name)).fetch(new Request(url, init)); },
+    }),
+    sleep: () => rooms.forEach(local => { local.room = undefined; }),
+    runAlarms: async () => {
+      for (const local of rooms.values()) {
+        if (local.alarm === null || local.alarm > now()) continue;
+        local.alarm = null;
+        await awake(local).alarm();
+      }
+    },
+    kept: () => [...rooms].filter(([, { sqlite }]) => sqlite.query("SELECT 1 FROM sqlite_master WHERE type = 'table'").get()).map(([name]) => name),
+    settled: () => Promise.all([...rooms.values()].map(({ work }) => work)),
+  };
 };

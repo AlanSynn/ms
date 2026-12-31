@@ -1,10 +1,13 @@
 // The class space Worker (docs/class-space.md): same-origin API under
 // `<site base>api/`, one D1 database, one R2 bucket, and a cleanup every ten minutes.
 import { CLASS_API_HEADER, CLASS_LIMITS, CLASS_TIMES, ClassInputError, parseJoinRequest, type JoinResponse, type SessionResponse } from '../../shared/classProtocol';
+import { LIVE_CLOSED } from '../../shared/liveProtocol';
 import { hmacHex } from './crypto';
 import { finishTeacherLogin, startTeacherLogin } from './google';
 import { clearCookie, fail, isLocalHost, json, readJson, setCookie, splitList, type Ctx } from './http';
-import { defaultDeps, type ClassDeps, type ClassEnv } from './platform';
+import { joinInvitedRoom, joinProjectRoom } from './live';
+import { refuseLine } from './liveRoom';
+import { defaultDeps, type ClassDeps, type ClassEnv, type RoomNamespace } from './platform';
 import {
   commitVersion, createProject, createShare, getAsset, getProject, getSnapshot, getVersion, listProjects, listVersions,
   missingAssets, putAsset, releaseLease, takeLease,
@@ -19,6 +22,7 @@ import {
 } from './teacher';
 
 export type { ClassEnv } from './platform';
+export { LiveRoom } from './liveRoom';
 
 // Without a Google client (docs/class-space.md, Operations), GOOGLE_CLIENT_ID is empty and a sign-in
 // would reach Google with no client, so the whole API answers not_configured instead.
@@ -115,7 +119,13 @@ const ROUTES: [method: string, pattern: string, route: Route][] = [
   ['DELETE', '/teacher/projects/:id', deleteProject],
   ['POST', '/teacher/projects/:id/restore', restoreVersion],
   ['DELETE', '/teacher/shares/:id', revokeShare],
+  ['GET', '/live/project/:id', joinProjectRoom],
+  ['GET', '/live/with/:code', async (ctx, code) => joinInvitedRoom(ctx, code, await addressKey(ctx))],
 ];
+
+/** An HMAC of the address and the UTC day: a rate key, never stored or logged. */
+const addressKey = (ctx: Ctx) => hmacHex(ctx.env.CLASS_SECRET, 'rate',
+  `${utcDay(ctx.deps.now)}:${rateAddress(ctx.request.headers.get('CF-Connecting-IP') || 'local-development')}`);
 
 const match = (pattern: string, path: string): string[] | null => {
   const expected = pattern.split('/');
@@ -144,10 +154,14 @@ export async function handleClass(request: Request, env: ClassEnv, deps: ClassDe
   };
   if (!configured(env)) return fail('not_configured', 'The class space is not set up yet.', 503);
   const navigation = request.method === 'GET' && NAVIGATIONS.has(ctx.path);
+  // A browser gives a WebSocket no header of the page's choice, but it always says which site the page is from.
+  const live = ctx.path.startsWith('/live/');
+  if (live && !env.ROOMS) return fail('not_configured', 'Working together is not set up yet.', 503);
+  if (live && request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return fail('bad_request', 'Not available.', 426);
   if (!navigation) {
-    if (request.headers.get(CLASS_API_HEADER) !== '1') return fail('forbidden', 'Open this from MotionCraft.', 403);
+    if (!live && request.headers.get(CLASS_API_HEADER) !== '1') return fail('forbidden', 'Open this from MotionCraft.', 403);
     const origin = request.headers.get('Origin');
-    if (origin !== null && !splitList(env.ALLOWED_ORIGINS).includes(origin)) return fail('origin_denied', 'Open this from MotionCraft.', 403);
+    if (origin === null ? live : !splitList(env.ALLOWED_ORIGINS).includes(origin)) return fail('origin_denied', 'Open this from MotionCraft.', 403);
   }
   const found = ROUTES.map(([method, pattern, route]) => ({ method, route, params: match(pattern, ctx.path) }))
     .filter(item => item.params);
@@ -155,11 +169,9 @@ export async function handleClass(request: Request, env: ClassEnv, deps: ClassDe
   const route = found.find(item => item.method === request.method);
   if (!route) return fail('bad_request', 'Not available.', 405);
   try {
-    // An HMAC of the address and the UTC day: a rate key, never stored or logged.
-    const address = rateAddress(request.headers.get('CF-Connecting-IP') || 'local-development');
-    const key = await hmacHex(env.CLASS_SECRET, 'rate', `${utcDay(deps.now)}:${address}`);
+    const key = await addressKey(ctx);
     const limiter = ctx.path === '/join' ? env.JOIN_RATE_LIMITER : navigation ? env.AUTH_RATE_LIMITER : env.API_RATE_LIMITER;
-    if (!(await limiter.limit({ key })).success) return fail('rate_limited', 'Wait a minute, then try again.', 429, {}, 60);
+    if (!(await limiter.limit({ key })).success) return live ? refuseLine(LIVE_CLOSED.tooMany) : fail('rate_limited', 'Wait a minute, then try again.', 429, {}, 60);
     return await route.route(ctx, ...route.params!);
   } catch (error) {
     if (error instanceof ClassInputError) return fail(error.code, error.message, error.status);
@@ -191,10 +203,14 @@ export const rateAddress = (address: string) => {
   return `${full.slice(0, 4).map(group => group.replace(/^0+(?=.)/, '')).join(':')}::/64`;
 };
 
+/** A Worker reaches a Durable Object class of its own through `exports`, without a binding (cloudflare.config.ts). */
+type Context = { waitUntil(promise: Promise<unknown>): void; exports?: { LiveRoom?: RoomNamespace } };
+const withRooms = (env: ClassEnv, context: Context): ClassEnv => ({ ...env, ROOMS: context.exports?.LiveRoom });
+
 export default {
-  fetch: (request: Request, env: ClassEnv, context: { waitUntil(promise: Promise<unknown>): void }) =>
-    handleClass(request, env, defaultDeps(promise => context.waitUntil(promise))),
-  scheduled: (_controller: unknown, env: ClassEnv, context: { waitUntil(promise: Promise<unknown>): void }) => {
-    context.waitUntil(runRetention(env, Date.now(), cleanupCalls(env)));
+  fetch: (request: Request, env: ClassEnv, context: Context) =>
+    handleClass(request, withRooms(env, context), defaultDeps(promise => context.waitUntil(promise))),
+  scheduled: (_controller: unknown, env: ClassEnv, context: Context) => {
+    context.waitUntil(runRetention(withRooms(env, context), Date.now(), cleanupCalls(env)));
   },
 };

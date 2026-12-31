@@ -7,6 +7,7 @@ import {
 } from '../../shared/classProtocol';
 import { hmacHex, openText, sealText } from './crypto';
 import { clearCookie, fail, json, readJson, type Ctx } from './http';
+import { endProjectRooms, endRoomsOf } from './live';
 import { endSession, readTeacherSession, TEACHER_COOKIE, type TeacherSession } from './sessions';
 import {
   countSave, loadProject, loadVersion, PROJECT_SELECT, projectSummary, savesLeftToday, secondsToNextSaveDay, teacherEvent, versionRecorded,
@@ -75,6 +76,7 @@ export const deleteTeacher = (ctx: Ctx) => withTeacher(ctx, async teacher => {
     db.prepare(`UPDATE teachers SET google_sub = 'deleted:' || id, email = '', name = '', terms_version = NULL,
       terms_accepted_at = NULL, deleted_at = ? WHERE id = ?`).bind(now, teacher.id),
   ]);
+  endRoomsOf(ctx, 'class_id IN (SELECT id FROM classes WHERE teacher_id = ?)', teacher.id);
   return json({ deleted: true }, 200, {}, [clearCookie(ctx, TEACHER_COOKIE)]);
 });
 
@@ -166,6 +168,7 @@ export const patchClass = (ctx: Ctx, classId: string) => withTeacher(ctx, async 
     .bind(next.name, next.share_outside, next.archived_at, next.delete_after, classId));
   statements.push(teacherEvent(db, teacher.id, classId, 'class.update', JSON.stringify(Object.keys(patch)), now));
   await db.batch(statements);
+  if (patch.archived === true) endRoomsOf(ctx, 'class_id = ?', classId);
   const groupCount = await db.prepare('SELECT COUNT(*) AS n FROM groups WHERE class_id = ?').bind(classId).first<{ n: number }>();
   return json({ class: classSummary({ ...next, group_count: Number(groupCount?.n ?? 0) }) });
 });
@@ -183,6 +186,7 @@ export const deleteClass = (ctx: Ctx, classId: string) => withTeacher(ctx, async
     db.prepare('UPDATE projects SET deleted_at = ? WHERE class_id = ? AND deleted_at IS NULL').bind(now, classId),
     db.prepare('UPDATE shares SET revoked_at = ? WHERE class_id = ? AND revoked_at IS NULL').bind(now, classId),
   ]);
+  endRoomsOf(ctx, 'class_id = ?', classId);
   return json({ deleted: true });
 });
 
@@ -252,6 +256,7 @@ export const deleteGroup = (ctx: Ctx, groupId: string) => withTeacher(ctx, async
     db.prepare('DELETE FROM groups WHERE id = ?').bind(groupId),
     teacherEvent(db, teacher.id, group.class_id, 'group.delete', groupId, now),
   ]);
+  endRoomsOf(ctx, 'group_id = ?', groupId);
   return json({ deleted: true });
 });
 
@@ -269,6 +274,7 @@ export const newCard = (ctx: Ctx, groupId: string) => withTeacher(ctx, async tea
         db.prepare('DELETE FROM sessions WHERE subject_id = ?').bind(groupId),
         teacherEvent(db, teacher.id, group.class_id, 'group.card', groupId, now),
       ]);
+      endRoomsOf(ctx, 'group_id = ?', groupId);
       const detail: Partial<GroupDetail> = { id: groupId, name: group.name, code: card.code, cardRound: Number(group.card_round) + 1, activeSessions: 0 };
       return json({ group: detail });
     } catch (error) {
@@ -285,6 +291,7 @@ export const signOutClass = (ctx: Ctx, classId: string) => withTeacher(ctx, asyn
     ctx.env.DB.prepare(`DELETE FROM sessions WHERE class_id = ? AND kind = 'group'`).bind(classId),
     teacherEvent(ctx.env.DB, teacher.id, classId, 'class.sign-out', null, ctx.deps.now),
   ]);
+  endRoomsOf(ctx, 'class_id = ?', classId);
   return json({ ended: result.meta.changes });
 });
 
@@ -308,6 +315,7 @@ export const deleteProject = (ctx: Ctx, projectId: string) => withTeacher(ctx, a
     db.prepare('UPDATE projects SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL').bind(now, projectId),
     teacherEvent(db, teacher.id, row.class_id, 'project.delete', projectId, now),
   ]);
+  ctx.deps.waitUntil(endProjectRooms(ctx.env, [projectId]));
   return json({ deleted: true });
 });
 

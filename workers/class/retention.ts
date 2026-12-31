@@ -5,6 +5,7 @@
 // also thinned right after it saves (thinSoon), so thinning keeps pace with
 // saving however many classes there are.
 import { addCalendarMonths, CLASS_TIMES, TEACHER_IDLE_MONTHS } from '../../shared/classProtocol';
+import { endProjectRooms } from './live';
 import type { ClassEnv } from './platform';
 import { assetKey, classPrefix, projectPrefix, type ProjectRow } from './store';
 
@@ -70,8 +71,13 @@ const deletePrefix = async (env: ClassEnv, budget: Budget, prefix: string) => {
   }
 };
 
-/** Removes one deleted project's objects, then its rows; true when it is gone. A typical project takes four calls. */
+/**
+ * Removes one deleted project's room and objects, then its rows; true when it is gone. A typical project takes five calls.
+ * The rooms of a class end when it is deleted, and one that did not hear of it ends by itself within two days (liveRoom.ts).
+ */
 const purgeProject = async (env: ClassEnv, budget: Budget, project: { id: string; class_id: string }) => {
+  if (!spend(budget)) return false;
+  await endProjectRooms(env, [project.id]);
   if (!(await deletePrefix(env, budget, projectPrefix(project.class_id, project.id)))) return false;
   const db = env.DB;
   for (;;) {
