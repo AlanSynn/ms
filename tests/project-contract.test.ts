@@ -10,7 +10,8 @@ import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { boardGridLines, boardToScene, bodyPartPivotScene, physicalKitPreset, placeBodyPartPivotAt, SCENE_PX_PER_MM, SCENE_VIEW, sceneToBoard, sceneToBoardRaw, sceneToSheetMm, sheetMmToScene } from '../utils/coordinates';
 import { createBuildPlanV1 } from '../utils/buildPlan';
-import { CLASSROOM_LESSONS, classroomLessonById, createDefaultMechanism, createDefaultSceneObject, createEmptyProject, createLessonProject, lessonStartMechanism, createSampleProject, handoffGate, loadProjectSnapshot, serializeProject, applyProjectAction, projectSelfCheck, mechanismWithGeneratedPath, replaceCharacterProject, resetProjectToLessonBaseline } from '../utils/project';
+import { createGuideProject } from '../utils/guideFigures';
+import { hasOwnFigure, CLASSROOM_LESSONS, classroomLessonById, createDefaultMechanism, createDefaultSceneObject, createEmptyProject, lessonStartMechanism, createSampleProject, handoffGate, loadProjectSnapshot, serializeProject, applyProjectAction, projectSelfCheck, mechanismWithGeneratedPath, replaceCharacterProject, resetProjectToLessonBaseline } from '../utils/project';
 import { boardFixedAssemblyCoordinatesForMechanism, createFabricationPackage, FABRICATION_GEAR_SPECS, FABRICATION_HOLE_RADIUS_MM, FABRICATION_LINKAGE_SPECS, FABRICATION_LINKAGE_WIDTH_MM, FABRICATION_RING_GEAR_SPEC, FABRICATION_SOURCE_SSOT, FABRICATION_SPACER_SPEC, isBoardCoordinateWithin, mechanismBoardPlacementErrors, offBoardFixedAssemblyCoordinatesForMechanism, fabricationBoardColumnLabel, fabricationBoardCoordinateCallout, fabricationBoardRowLabel, fabricationGearProfileForPitchRadius, fabricationGearSpecForPitchRadius, fabricationLinkageSpecForSceneLength, fabricationRingGearProfileForPitchRadius, prefabAssemblySteps, sampleFeasibleRange, validateForFabrication, validateMechanismPreviewReadiness } from '../utils/fabrication';
 import { FABRICATION_GEAR_ROOT_WEB_MM, fabricationGearEngravingLabel, fabricationLinkageEngravingLabel, fabricationRingGearEngravingLabel, fabricationSpacerEngravingLabel } from '../utils/fabricationContract';
 import { makeAssemblyGuidePdfFromBuildPlan as directMakeAssemblyGuidePdf } from '../utils/fabricationAssemblyGuide';
@@ -266,7 +267,7 @@ const renderMechanismActionHarness = (overrides: {
   };
 };
 
-const classroomLesson = createLessonProject('waving-arm');
+const classroomLesson = createGuideProject('waving-arm');
 const expectedCanvasDragHandles: Record<MechanismType, MechanismDragHandle[]> = {
   crank: ['P1', 'J1'],
   '4bar': ['P1', 'J1', 'P2', 'J2', 'Effector'],
@@ -685,7 +686,7 @@ assert(playwrightConfigText.includes('Number.isInteger'), 'browser worker overri
 assert(playwrightConfigText.includes('PLAYWRIGHT_SERVER') && playwrightConfigText.includes('preview'), 'browser tests can run against production preview without Vite HMR noise');
 assert(playwrightConfigText.includes('reuseExistingServer: false'), 'browser tests never reuse an unrelated process occupying the preview port');
 assert(playwrightConfigText.includes('delete process.env.NO_COLOR') && playwrightConfigText.includes('env -u NO_COLOR'), 'Playwright normalizes conflicting FORCE_COLOR/NO_COLOR env to avoid worker/webserver warning spam');
-assert.equal(packageJson.version, '0.0.29', 'the natural folds release advances without moving existing release tags');
+assert.equal(packageJson.version, '0.0.30', 'the tiger and elephant release advances without moving existing release tags');
 assert.equal(tauriConfig.version, packageJson.version, 'Tauri config version stays aligned with package.json');
 assert(viteConfigText.includes('__APP_VERSION__') && viteConfigText.includes('packageVersion'), 'Vite exposes package.json version to the browser UI');
 assert.deepEqual(tauriConfig.bundle.icon, ['icons/icon.png', 'icons/icon.ico', 'icons/icon.icns'], 'Tauri bundle references the tracked MotionCraft png, ico, and icns icons');
@@ -850,7 +851,7 @@ const contextHelpConsumerSource = [
 ].map(file => readFileSync(join(process.cwd(), file), 'utf8')).join('\n');
 assert(['character.loadCharacterFile', 'character.bodySides', 'path.draw', 'blueprint.boardPreview', 'assembly.steps', 'options.fabricationExport'].every(helpId => contextHelpConsumerSource.includes(helpId)), 'high-friction UI controls attach contextual help through shared help ids');
 assert(CLASSROOM_LESSONS.some(lesson => lesson.id === 'waving-arm' && lesson.label === 'Waving arm' && lesson.actionLabel === 'Open lesson'), 'guided classroom lesson catalog exposes the waving-arm lesson as an English-only entry point');
-const guidedLessonIds = ['flying-bird', 'waving-arm', 'head-bob', 'walking-leg', 'spin-gears'] as const;
+const guidedLessonIds = ['flying-bird', 'waving-arm', 'head-bob', 'walking-leg', 'stepping-tiger', 'elephant-trunk', 'spin-gears'] as const;
 assert.deepEqual(CLASSROOM_LESSONS.map(lesson => lesson.id), guidedLessonIds, 'Guide shows these collision-free motion templates');
 for (const id of guidedLessonIds) {
   assert(CLASSROOM_LESSONS.some(lesson => lesson.id === id), `${id} is present in the guided classroom theme library`);
@@ -883,7 +884,7 @@ assert.equal(fallbackAssessment.requestedKey, 'school-a-2026', 'unknown classroo
 assert.equal(fallbackAssessment.activeKey, 'default', 'unknown classroom assessment slug falls back to the bundled default prompts');
 assert.equal(fallbackAssessment.isFallback, true, 'unknown classroom assessment slug reports fallback status');
 assert.equal(formatClassroomAssessmentPrompt(classroomAssessmentFor('4bar', 'default')!), 'Check: Which two pivots stay fixed on the board?', 'assessment prompt prefix formatting is centralized');
-const serializedLessonForContentCheck = serializeProject(createLessonProject('waving-arm'));
+const serializedLessonForContentCheck = serializeProject(createGuideProject('waving-arm'));
 assert(!serializedLessonForContentCheck.includes('youtube.com') && !serializedLessonForContentCheck.includes('youtube-nocookie'), 'serialized ProjectState does not store external classroom video URLs');
 assert(!serializedLessonForContentCheck.includes('What changed in the') && !serializedLessonForContentCheck.includes('Which two pivots stay fixed'), 'serialized ProjectState stores assessment keys, not assessment prompt copy');
 for (const type of ALL_MECHANISM_TYPES) {
@@ -907,7 +908,7 @@ assert(classroomExampleVideoSource.includes('sandbox="allow-scripts allow-same-o
 
 assert.equal(classroomLessonById('waving-arm')?.startStage, 'character', 'classroom lesson opens in Character so students inspect/edit the rig before drawing');
 for (const lesson of CLASSROOM_LESSONS) {
-  const lessonProjectState = createLessonProject(lesson.id);
+  const lessonProjectState = createGuideProject(lesson.id);
   const roundTrip = loadProjectSnapshot(JSON.parse(serializeProject(lessonProjectState)));
 
   assert.equal(roundTrip.metadata.classroomLessonId, lesson.id, `${lesson.id} carries classroom lesson metadata`);
@@ -917,8 +918,8 @@ for (const lesson of CLASSROOM_LESSONS) {
     assert.deepEqual([roundTrip.partOrder, roundTrip.sceneObjectOrder], [[], ['bird']], 'it has one object');
   } else {
     assert(roundTrip.skeleton && Object.keys(roundTrip.skeleton.joints).length >= 17, `${lesson.id} creates a real editable skeleton`);
-    assert(Object.keys(roundTrip.parts).length >= 14, `${lesson.id} creates real editable body parts`);
-    assert(roundTrip.partOrder.length >= 14, `${lesson.id} creates a real part order`);
+    assert(Object.keys(roundTrip.parts).length >= 13, `${lesson.id} creates real editable body parts`);
+    assert(roundTrip.partOrder.length >= 13, `${lesson.id} creates a real part order`);
   }
   assert(roundTrip.settings.physicalKit.gridPitchMm > 0, `${lesson.id} carries real fabrication settings`);
   assert.equal(roundTrip.processing.stage, 'ready', `${lesson.id} returns ready ProjectState`);
@@ -1065,7 +1066,7 @@ const assertGuidedPathUsesReach = (project: ProjectState, pathId: string, chainJ
   assert(min >= reach * 0.25, `${pathId} keeps the template away from the root joint instead of collapsing onto the shoulder/hip`);
 };
 assertGuidedPathUsesReach(classroomLesson, 'path-right-arm', ['right_shoulder', 'right_elbow', 'right_hand'], 0.78);
-const headBobLesson = createLessonProject('head-bob');
+const headBobLesson = createGuideProject('head-bob');
 const headBobMechanism = headBobLesson.mechanisms[0];
 assert(headBobMechanism, 'head-bob has a mechanism');
 assert.equal(headBobMechanism.type, 'cam', 'head-bob guided theme creates a real cam mechanism baseline');
@@ -1073,7 +1074,7 @@ assert.equal(headBobLesson.selectedPathId, 'path-head-bob', 'head-bob guided the
 assert.equal(headBobLesson.paths['path-head-bob'].targetAnchorJointId, 'head_top', 'head-bob drives the top head joint instead of collapsing to the neck');
 assert((headBobMechanism.anchorX ?? -Infinity) > Math.max(...headBobLesson.paths['path-head-bob'].points.map(point => point.x)), 'head-bob keeps the cam driver to the outside of the head path');
 assertGuidedPathUsesReach(headBobLesson, 'path-head-bob', ['neck', 'head_top'], 0.45);
-const walkingLegLesson = createLessonProject('walking-leg');
+const walkingLegLesson = createGuideProject('walking-leg');
 const walkingLegMechanism = walkingLegLesson.mechanisms[0];
 assert(walkingLegMechanism, 'walking-leg has a mechanism');
 assert.equal(walkingLegMechanism.type, '4bar', 'walking-leg guided theme creates a real four-bar mechanism baseline');
@@ -1098,7 +1099,7 @@ assert(
   'walking-leg keeps every moving pin inside the 15x15 board for the complete sweep',
 );
 assertGuidedPathUsesReach(walkingLegLesson, 'path-right-foot-step', ['right_hip', 'right_knee', 'right_foot'], 0.7);
-const spinGearsLesson = createLessonProject('spin-gears');
+const spinGearsLesson = createGuideProject('spin-gears');
 assert.equal(spinGearsLesson.mechanisms[0]?.type, 'gear', 'spin-gears guided theme creates a real gear mechanism baseline');
 assert.equal(spinGearsLesson.selectedPathId, 'path-gear-spin', 'spin-gears guided theme includes a visible hand path for Design/Assembly validation');
 assert.equal(spinGearsLesson.mechanisms[0]?.targetPartId, 'right_hand_part', 'spin-gears lesson binds the gear motion to the hand part');
@@ -1111,7 +1112,7 @@ assert.equal(spinGearsLesson.mechanisms[0]?.couplerPointDist, 40, 'the hand is i
 const handOnSmallGear = { ...spinGearsLesson, mechanisms: [{ ...spinGearsLesson.mechanisms[0], crankLength: 60, rockerLength: 20, gearTrainRadii: [60, 20], couplerPointDist: 0 }] };
 assert.deepEqual(validateForFabrication(handOnSmallGear).errors, ['mech-spin-gears: Fix: use a larger output gear.']);
 assert(spinGearCenters[0].x > spinGearRightHandX && (spinGearCenters.at(-1)?.x ?? Infinity) <= spinGearRightHandX, 'spin-gears orders character, moving gear, then outside drive gear');
-assert.throws(() => createLessonProject('missing' as never), /Unknown classroom lesson/, 'invalid classroom lesson IDs fail loudly instead of silently creating blank projects');
+assert.throws(() => createGuideProject('missing' as never), /Unknown classroom lesson/, 'invalid classroom lesson IDs fail loudly instead of silently creating blank projects');
 const resetLessonState = resetProjectToLessonBaseline({
   ...classroomLesson,
   selectedPartId: 'head',
@@ -1123,7 +1124,7 @@ assert.equal(resetLessonState?.settings.animationSpeed, 1.7, 'lesson reset prese
 assert.equal(resetLessonState?.mechanisms.length, 1, 'lesson reset restores the fitted mechanism');
 assert.equal(resetLessonState?.selectedPartId, 'right_hand_part', 'lesson reset restores the lesson selection baseline');
 for (const { id } of CLASSROOM_LESSONS) {
-  const guide = createLessonProject(id), [start] = guide.mechanisms;
+  const guide = createGuideProject(id), [start] = guide.mechanisms;
   const changed = { ...guide, mechanisms: [{ ...start, crankLength: start.crankLength + 24, gearTrainRadii: [24, 24] }] };
   assert.deepEqual(lessonStartMechanism(changed, start.type), start, `Foundry Reset has the sizes ${id} starts with, whatever a student changed`);
   assert.equal(lessonStartMechanism(changed, start.type === 'cam' ? 'gear' : 'cam'), undefined, 'another kind of mechanism is not the guide\'s own');
@@ -1167,7 +1168,7 @@ const STARTER_PART_ROLES: Record<string, keyof typeof STARTER_PART_COLORS> = {
 for (const [label, starter] of [
   ['sample', sample],
   ['sample without mechanism', createSampleProject()],
-  ...CLASSROOM_LESSONS.map(lesson => [`lesson ${lesson.id}`, createLessonProject(lesson.id)] as const).filter(([, lesson]) => lesson.skeleton),
+  ...CLASSROOM_LESSONS.map(lesson => [`lesson ${lesson.id}`, createGuideProject(lesson.id)] as const).filter(([, { metadata }]) => !hasOwnFigure(metadata.classroomLessonId)),
 ] as const) {
   assert.deepEqual([...starter.partOrder].sort(), Object.keys(STARTER_PART_ROLES).sort(), `${label} starter has exactly the fourteen role-colored parts`);
   for (const partId of starter.partOrder) {
@@ -1614,7 +1615,7 @@ allMechanismSnapshots.forEach(snapshot => {
   assert(snapshot.projectionHints.length > 0 && snapshot.physicsHints.length > 0, `${snapshot.mechanism.type} snapshot carries adapter hints`);
 });
 const goldenSample = createFabricationReadyFourBarProject();
-const goldenLesson = createLessonProject('waving-arm');
+const goldenLesson = createGuideProject('waving-arm');
 const goldenSnapshot = buildMechanismSnapshot(goldenSample, goldenSample.mechanisms[0].id);
 assert(goldenSnapshot, 'golden master sample has a mechanism snapshot');
 const goldenAllMechanismSnapshots = buildMechanismSnapshots({
@@ -3828,7 +3829,7 @@ assert(gettingStartedDialogCommandSource.includes('createSampleProject') && gett
 assert(appUiText.includes('Change') && appUiText.includes('Build') && appUiText.includes('data-change-cue') && appUiText.includes('data-direct-translation') && appUiText.includes('data-evidence-cue') && appUiText.includes('data-expected-answer') && appUiText.includes('data-clip-slot') && gettingStartedDialogCommandSource.includes('guided-card-cues') && !gettingStartedDialogCommandSource.includes('starter-card-cues'), 'Guided result cards retain two novice cues and teacher metadata; top creation choices stay compact');
 assert(characterLessonOwnershipText.includes('character-make-it-yours') && characterLessonOwnershipText.includes('Make it yours') && characterLessonOwnershipText.includes('data-change-cue={activeClassroomLesson.changeCue}') && characterLessonOwnershipText.includes('data-build-cue={activeClassroomLesson.buildCue}') && characterLessonOwnershipText.includes('Edit parts') && characterLessonOwnershipText.includes('Place joints') && characterLessonOwnershipText.includes('Change path') && characterLessonOwnershipText.includes('Fit mechanism') && characterSelectionText.includes('<CharacterLessonOwnership') && !appText.includes('Change {activeClassroomLesson.changeCue}') && !appText.includes('Build {activeClassroomLesson.buildCue}'), 'Guided lessons land on Character with compact ownership cues for parts, joints, path, and mechanism fit');
 assert(gettingStartedDialogCommandSource.includes('getting-started-card-humanoid') && !gettingStartedDialogCommandSource.includes('getting-started-card-character') && gettingStartedDialogCommandSource.includes('getting-started-file-actions') && gettingStartedDialogCommandSource.includes('getting-started-open-character') && gettingStartedDialogCommandSource.includes('getting-started-package-input') && indexText.includes('.getting-started-file-actions') && !gettingStartedDialogCommandSource.includes('getting-started-card-image') && !appWorkspaceShellText.includes('showStarterImages'), 'Getting Started keeps only Guide and Starter rig in the gallery while pairing local character and project file actions below');
-assert(gettingStartedDialogCommandSource.includes('onSample(starterRigProject)') && gettingStartedDialogCommandSource.includes('starterRigPreviewProject(starterRigProject)') && gettingStartedDialogCommandSource.includes('onLesson(lesson.id, previewProjects[lesson.id]') && appProjectCommandsHookText.includes('preparedProject ?? unpaintedStarter(createSampleProject())') && appProjectCommandsHookText.includes('preparedProject ?? createLessonProject(lesson.id)'), 'starter clicks reuse their already-prepared full serializable ProjectState while rendering a lightweight preview projection instead of rebuilding the project on the interaction path');
+assert(gettingStartedDialogCommandSource.includes('onSample(starterRigProject)') && gettingStartedDialogCommandSource.includes('starterRigPreviewProject(starterRigProject)') && gettingStartedDialogCommandSource.includes('onLesson(lesson.id, previewProjects[lesson.id]') && appProjectCommandsHookText.includes('preparedProject ?? unpaintedStarter(createSampleProject())') && appProjectCommandsHookText.includes('preparedProject ?? await guideProject(lesson.id)'), 'starter clicks reuse their already-prepared full serializable ProjectState while rendering a lightweight preview projection instead of rebuilding the project on the interaction path');
 assert(!appUiText.includes('Local browser processing') && !appUiText.includes('Load art + skeleton') && !appUiText.includes('Full body rig'), 'Getting Started avoids process/explanation copy');
 assert(!appUiText.includes('Crank turns -> rocker swings') && !appUiText.includes('Cam shape -> follower lifts') && !appUiText.includes('Two cranks -> one trace point') && !appUiText.includes('Touching teeth -> spin transfers') && !appUiText.includes('Parts + joints -> motion rig'), 'Getting Started keeps direct-translation sensemaking out of visible first-run copy');
 assert(!appUiText.includes('lesson-template-'), 'Getting Started does not use legacy lesson-template cards');

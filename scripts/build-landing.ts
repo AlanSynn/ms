@@ -17,7 +17,7 @@ import { createBuildPlanV1 } from '../utils/buildPlan';
 import { makeBuildPlanCutSvg } from '../utils/buildPlanCutSvg';
 import { createCharacterTemplateArtifact } from '../utils/fabrication';
 import { makeCharacterTemplatePdfFromBuildPlan } from '../utils/fabricationCustomParts';
-import { createLessonProject } from '../utils/project';
+import { createGuideProject } from '../utils/guideFigures';
 import { buildLessons } from './build-lessons';
 import { buildStudies } from './build-studies';
 import { buildStudio } from './build-studio';
@@ -74,7 +74,7 @@ const cutSheet = (project: ProjectState) => {
   return { pdf: makeCharacterTemplatePdfFromBuildPlan(plan), svg: makeBuildPlanCutSvg(plan) };
 };
 for (const lesson of enabledLessons()) {
-  const { pdf, svg } = cutSheet(createLessonProject(lesson.id));
+  const { pdf, svg } = cutSheet(createGuideProject(lesson.id));
   const downloads = examples.find(example => example.id === lesson.id)!.downloads;
   write(downloads.pdf, pdf);
   write(downloads.svg, svg);

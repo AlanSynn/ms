@@ -298,13 +298,15 @@ if (existsSync(join(dist, 'app', 'index.html'))) {
     const file = join(dist, address === './' ? 'index.html' : address.endsWith('/') ? `${address}index.html` : address);
     assert.ok(existsSync(file) && statSync(file).isFile(), `${address} exists in the build`);
   }
-  // Each cut sheet is a one-page Letter PDF and its SVG twin, like Blueprint's.
+  // Each cut sheet is a Letter PDF of one or two pages and its SVG twin, like Blueprint's.
   for (const example of examples) {
     const pdf = readFileSync(join(dist, example.downloads.pdf), 'latin1');
     assert.ok(pdf.startsWith('%PDF-') && pdf.trimEnd().endsWith('%%EOF'), `${example.id} cut sheet is a PDF`);
     assert.match(pdf, /\/MediaBox \[0 0 612 792\]/, `${example.id} cut sheet is Letter`);
+    const pages = pdf.match(/\/MediaBox/g)!.length;
+    assert.ok(pages <= 2, `${example.id} is cut from two pages at most`);
     assert.match(pdf, /Print at 100% scale/, `${example.id} cut sheet says how to print`);
-    assert.match(readFileSync(join(dist, example.downloads.svg), 'utf8'), /^<svg [^>]*width="215\.9mm" height="279\.4mm"/, `${example.id} SVG is Letter`);
+    assert.match(readFileSync(join(dist, example.downloads.svg), 'utf8'), new RegExp(`^<svg [^>]*width="215\\.9mm" height="${pages === 1 ? '279\\.4' : '558\\.8'}mm"`), `${example.id} SVG has its Letter pages`);
   }
   for (const file of kitFiles) {
     assert.equal(readFileSync(join(dist, 'landing', 'kit', file.file), 'utf8'), read(file.source), `${file.file} is the fabrication sheet unchanged`);

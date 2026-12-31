@@ -69,7 +69,8 @@ const boardHolesFor = ({ part, joints, turns, others, isClear }: {
     isClear: (hole: Point) => boolean;
 }, { skeleton, settings: { physicalKit: kit } }: ProjectState): Point[] => {
     const { radius, cardRadius } = pinHoleMm(kit);
-    const holes = boardHoles(kit).filter(hole => others.every(other => distance(hole, other) >= (radius + cardRadius) * SCENE_PX_PER_MM));
+    const isOff = (hole: Point, mm: number) => others.every(other => distance(hole, other) >= mm * SCENE_PX_PER_MM);
+    const holes = boardHoles(kit).filter(hole => isOff(hole, radius + cardRadius));
     const outline = fabricablePartOutlinePoints(part, partLandmarkLocalPoints(part, skeleton));
     const withCard = new Set(holes.filter(hole => {
         const { center, cardRadius: card } = pinHoleInPart(part, hole, kit);
@@ -79,7 +80,10 @@ const boardHolesFor = ({ part, joints, turns, others, isClear }: {
     const free = holes.filter(hole => (!isLarge || withCard.has(hole)) && isClear(hole));
     if (isLarge && joints.length === 2) {
         const xs = outline.map(point => ownerLocalToScene(point, part.transform).x);
-        const [a, b] = farthestApart(free, (Math.min(...xs) + Math.max(...xs)) / 2);
+        const middleX = (Math.min(...xs) + Math.max(...xs)) / 2;
+        // Cardboard tears between two holes that are close together, so first those with 5 mm of it on every side.
+        const roomy = farthestApart(free.filter(hole => isOff(hole, 2 * radius + 5)), middleX);
+        const [a, b] = roomy.length ? roomy : farthestApart(free, middleX);
         if (!a) return [];
         return distance(a, joints[0]) + distance(b, joints[1]) <= distance(b, joints[0]) + distance(a, joints[1]) ? [a, b] : [b, a];
     }

@@ -162,7 +162,7 @@ try {
     await shoot(page, example.image, {
       x: Math.round(board.x - margin), y: Math.round(board.y - margin),
       width: Math.round(board.width + margin * 2), height: Math.round(board.height + margin * 2),
-    }, ['-quality', '75']);
+    }, ['-quality', '60']);
   }
 } finally {
   await browser.close();

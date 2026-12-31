@@ -5,7 +5,8 @@ import {
     motionJointChain, motionPathReadiness, motionPreviewForPath, motionPreviewForPaths,
     motionPreviewForTarget, motionPreviewForProject, pointOnProjectPath, preferredMotionJointId, type MotionPreview,
 } from '../utils/motion';
-import { buildSkeleton, CLASSROOM_LESSONS, createEmptyProject, createLessonProject, createSampleProject, replaceCharacterProject, loadProjectSnapshot, serializeProject } from '../utils/project';
+import { createGuideProject } from '../utils/guideFigures';
+import { buildSkeleton, CLASSROOM_LESSONS, createEmptyProject, createSampleProject, replaceCharacterProject, loadProjectSnapshot, serializeProject } from '../utils/project';
 import { isMechanismTypeEnabled } from '../utils/mechanismTemplates';
 
 const near = (actual: number, expected: number, label: string, tolerance = 1e-6) =>
@@ -67,7 +68,7 @@ const cases: Array<[string, () => void]> = [];
 const check = (label: string, run: () => void) => cases.push([label, run]);
 
 for (const [fixtureName, create] of [
-    ['sample', () => createSampleProject()], ['waving lesson', () => createLessonProject('waving-arm')],
+    ['sample', () => createSampleProject()], ['waving lesson', () => createGuideProject('waving-arm')],
 ] as const) {
     for (const [partId, expected] of Object.entries(expectedChains)) check(`${fixtureName}: ${partId}`, () => {
         const project = fresh(create());
@@ -124,7 +125,7 @@ for (const [fixtureName, create] of [
 
 check('all starter limb targets preserve their authored rest pose', () => {
     // A guide folds the limb that its mechanism moves the way that its motion needs. All others keep the starter's side.
-    const starters = [() => createSampleProject(), () => createLessonProject('head-bob')];
+    const starters = [() => createSampleProject(), () => createGuideProject('head-bob')];
     for (const create of starters) {
         const project = fresh(create());
         for (const limb of limbs) for (const partId of limb.parts) {
@@ -376,8 +377,8 @@ check('public topology traversal terminates on a cyclic legacy skeleton', () => 
 });
 
 check('every available classroom template with a character moves within its connected rig reach', () => {
-    for (const lesson of CLASSROOM_LESSONS.filter(value => isMechanismTypeEnabled(value.mechanismType) && createLessonProject(value.id).skeleton)) {
-        const project = freeze(createLessonProject(lesson.id));
+    for (const lesson of CLASSROOM_LESSONS.filter(value => isMechanismTypeEnabled(value.mechanismType) && createGuideProject(value.id).skeleton)) {
+        const project = freeze(createGuideProject(lesson.id));
         for (let index = 0; index < 96; index += 1) {
             const phase = index * Math.PI * 2 / 96;
             for (const path of Object.values(project.paths)) {

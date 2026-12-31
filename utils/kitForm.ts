@@ -16,7 +16,8 @@ import { kitCheckForMechanism } from './kitDesignCheck';
 import type { MeasuredKit } from './kitLibrary';
 import { KIT_STRIP_WIDTH, isStripWidthMm } from './kitStrips';
 import { isMechanismTypeEnabled } from './mechanismTemplates';
-import { CLASSROOM_LESSONS, createLessonProject, lessonOnBoard, type ClassroomLessonId } from './project';
+import { createGuideProject } from './guideFigures';
+import { CLASSROOM_LESSONS, lessonOnBoard, type ClassroomLessonId } from './project';
 
 /**
  * The New kit form (docs/kit-pilot.md): what a teacher types, kept as text, and
@@ -285,7 +286,7 @@ export type KitGuideBuild = { id: ClassroomLessonId; label: string; support: Kit
 export const kitGuideBuilds = ({ kit, stripWidthMm }: MeasuredKit): KitGuideBuild[] => CLASSROOM_LESSONS
     .filter(({ mechanismType }) => isMechanismTypeEnabled(mechanismType))
     .map(({ id, label }) => {
-        const guide = createLessonProject(id);
+        const guide = createGuideProject(id);
         const physicalKit = { ...guide.settings.physicalKit, buildKit: kit, stripWidthMm };
         // As it opens in a class with this kit.
         const [mechanism] = lessonOnBoard(guide, { ...guide.settings, physicalKit }).mechanisms;

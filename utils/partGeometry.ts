@@ -123,7 +123,7 @@ export const partLandmarkJointIds = (part: BodyPartLayer, skeleton?: StandardSke
     const label = partLabel(part);
     const explicit: Array<[RegExp, string[]]> = [
         [/head/, ['neck', 'head_top']],
-        [/(torso|body|trunk|chest)/, ['neck', 'torso', 'hip', 'left_shoulder', 'right_shoulder', 'left_hip', 'right_hip']],
+        [/torso|body|chest|trunk(?!,)/, ['neck', 'torso', 'hip', 'left_shoulder', 'right_shoulder', 'left_hip', 'right_hip']],
         [/(left).*arm.*upper|left.*upper.*arm/, ['left_shoulder', 'left_elbow']],
         [/(right).*arm.*upper|right.*upper.*arm/, ['right_shoulder', 'right_elbow']],
         [/(left).*arm.*(lower|forearm)|left.*(lower|forearm).*arm/, ['left_elbow', 'left_hand']],
@@ -140,9 +140,11 @@ export const partLandmarkJointIds = (part: BodyPartLayer, skeleton?: StandardSke
     const matched = explicit.find(([pattern]) => pattern.test(label))?.[1] ?? [];
     const available = (ids: string[]) => ids.filter(id => Boolean(skeleton?.joints[id]));
     const direct = available(matched);
-    if (direct.length >= 2) return direct;
+    const own = skeleton?.hierarchy?.[part.anchorJointId] ?? [];
+    // An animal's body has legs and a tail that no name tells of.
+    if (direct.length >= 2) return [...new Set([...direct, ...available(own)])];
 
-    const fallback = [part.anchorJointId, ...(skeleton?.hierarchy?.[part.anchorJointId] ?? [])];
+    const fallback = [part.anchorJointId, ...own];
     const seen = new Set<string>();
     const resolved = fallback.filter(id => id && !seen.has(id) && seen.add(id) && Boolean(skeleton?.joints[id]));
     if (resolved.length >= 2) return resolved.slice(0, 3);

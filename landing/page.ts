@@ -236,7 +236,7 @@ const renderBuild = (content: LandingContent) => `<section class="section band" 
 <figure class="build-figure">${img(content.images.assembly, 'shot')}</figure>
 </div>
 <div class="kit">
-<figure class="sheet-figure">${img(content.images.cutSheet, 'sheet')}<figcaption>A cut sheet: the cut parts of each example fit one Letter page.</figcaption></figure>
+<figure class="sheet-figure">${img(content.images.cutSheet, 'sheet')}<figcaption>A cut sheet: the cut parts of each example fit one or two Letter pages.</figcaption></figure>
 <div>
 <h3>MotionCraft kit</h3>
 <p class="kit-lead">Every build sits on a board of 15 × 15 holes, 20 mm apart. Gears, links, and spacers use 4 mm holes at the same spacing.</p>

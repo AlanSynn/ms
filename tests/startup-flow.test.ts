@@ -20,7 +20,7 @@ assert(createReleaseReadState(() => storage, () => undefined).read().has('stable
 assert.equal(initialStartupStep(false, false), 'entry', 'new session entry preference is independent of persistent acknowledgement');
 
 // A landing-page example link names one enabled guide; anything else is ignored.
-const enabledLessons = ['flying-bird', 'waving-arm', 'walking-leg', 'spin-gears'];
+const enabledLessons = ['flying-bird', 'waving-arm', 'walking-leg', 'stepping-tiger', 'elephant-trunk', 'spin-gears'];
 assert.equal(startupLessonFromSearch('?lesson=waving-arm', enabledLessons), 'waving-arm');
 assert.equal(startupLessonFromSearch('?assessment=motion-journal&lesson=spin-gears', enabledLessons), 'spin-gears');
 assert.equal(startupLessonFromSearch('?lesson=head-bob', enabledLessons), undefined, 'a guide whose mechanism is disabled stays closed');

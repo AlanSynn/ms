@@ -12,21 +12,22 @@ import { LEGO_TECHNIC } from '../utils/kitCatalog';
 import { mechanismParts } from '../utils/mechanismParts';
 import { fitMechanismToTargetPath, placeMechanismOnBoard } from '../utils/mechanismRecommendations';
 import { isBoardFixedCoordRole } from '../utils/mechanismReference';
-import { applyProjectAction, createDefaultMechanism, createLessonProject, lessonOnBoard, loadProjectSnapshot, resetProjectToLessonBaseline } from '../utils/project';
+import { createGuideProject } from '../utils/guideFigures';
+import { applyProjectAction, createDefaultMechanism, lessonOnBoard, loadProjectSnapshot, resetProjectToLessonBaseline } from '../utils/project';
 import { serializeProject } from '../utils/projectSerialization';
 import { PDF_POINTS_PER_MM, pdfTextWidth } from '../utils/simplePdf';
 
 // A class can have a board with any hole spacing. A mechanism stays the same mechanism on it: the same teeth, the same number
 // of spaces in every link and the same holes, everything larger or smaller together. The drawing of the student stays as it is.
 const walkingLeg = (): ProjectState => {
-  const project = createLessonProject('waving-arm');
+  const project = createGuideProject('waving-arm');
   const [{ id, targetPartId, targetPathId, targetAnchorJointId, outputs, anchorX, anchorY }] = project.mechanisms;
   const crank = { ...createDefaultMechanism('gear_linkage', id), targetPartId, targetPathId, targetAnchorJointId, outputs, anchorX, anchorY };
   return { ...project, mechanisms: [placeMechanismOnBoard(project, crank)] };
 };
 /** The project of a guide as a student's own one: nothing makes it ready for another board (tests/guides-on-every-board.test.ts). */
-const ownProject = (lesson: Parameters<typeof createLessonProject>[0]): ProjectState => {
-  const { metadata: { classroomLessonId: _guide, ...metadata }, ...project } = createLessonProject(lesson);
+const ownProject = (lesson: Parameters<typeof createGuideProject>[0]): ProjectState => {
+  const { metadata: { classroomLessonId: _guide, ...metadata }, ...project } = createGuideProject(lesson);
   return { ...project, metadata };
 };
 const PROJECTS: Record<string, () => ProjectState> = {
@@ -126,28 +127,28 @@ for (const [name, make] of Object.entries(PROJECTS)) {
 
 // A lesson that is opened or started again in a class with another board has a mechanism for that board.
 for (const lesson of ['waving-arm', 'spin-gears'] as const) {
-  const settings = changeSpacing(createLessonProject(lesson), 25).settings;
-  const opened = lessonOnBoard(createLessonProject(lesson), settings);
+  const settings = changeSpacing(createGuideProject(lesson), 25).settings;
+  const opened = lessonOnBoard(createGuideProject(lesson), settings);
   assert.deepEqual(blockersOf(opened), []);
   assert.deepEqual(resetProjectToLessonBaseline(opened)!.mechanisms[0].crankLength, opened.mechanisms[0].crankLength);
 }
 
 const drives = (project: ProjectState, sizes: Partial<MechanismConfig>): ProjectState => ({ ...project, mechanisms: [{ ...project.mechanisms[0], ...sizes }] });
 // Older versions put gears made for 20 mm on a board with 10 mm, where their axles are in holes too. They stay what they were.
-const olderGears = open(olderFile(drives(createLessonProject('spin-gears'), { anchorX: 40, anchorY: 40 }), 10));
-assert.deepEqual([teethOf(olderGears), blockersOf(olderGears), namedHoles(olderGears)], [teethOf(createLessonProject('spin-gears')), [], { steps: ['F6', 'J6'], drawn: ['F6', 'J6'] }]);
+const olderGears = open(olderFile(drives(createGuideProject('spin-gears'), { anchorX: 40, anchorY: 40 }), 10));
+assert.deepEqual([teethOf(olderGears), blockersOf(olderGears), namedHoles(olderGears)], [teethOf(createGuideProject('spin-gears')), [], { steps: ['F6', 'J6'], drawn: ['F6', 'J6'] }]);
 const outputGear = mechanismParts(olderGears.mechanisms[0], olderGears.settings.physicalKit).find(({ id }) => id === 'gear-2')!;
 assert.deepEqual([...new Set(outputGear.holesMm.map(({ x, y }) => Math.hypot(x, y)))], [0, 20], 'the holes of a gear are where they were cut');
 
 // On a board with LEGO's own spacing the gears are those of the box.
-const lego = changeSpacing(createLessonProject('spin-gears'), 8);
+const lego = changeSpacing(createGuideProject('spin-gears'), 8);
 const withLego = { ...lego, settings: { ...lego.settings, physicalKit: { ...lego.settings.physicalKit, buildKit: LEGO_TECHNIC } } };
 assert.deepEqual(blockersOf(withLego), []);
 assert.deepEqual(gearTrainPitchRadii(withLego.mechanisms[0]).map((radius) => radius / SCENE_PX_PER_MM), [4, 12]);
 
 // A small spacing leaves too little card between the teeth and a hole near them: the axle of the gear with 8 teeth and the outer
 // holes of the others. Then it says which gear to use.
-const small = changeSpacing(createLessonProject('spin-gears'), 8);
+const small = changeSpacing(createGuideProject('spin-gears'), 8);
 assert.deepEqual(validateForFabrication(small).errors.filter((error) => error.includes('gear')).length, 1);
 const radius = (teeth: number) => teeth / 8 * 0.5 * 8 * SCENE_PX_PER_MM;
 const withTeeth = (drive: number, output: number) =>
