@@ -245,12 +245,15 @@ export const GettingStartedDialog = ({ guidedLessons, startsWithGuides = false, 
         }
     };
 
+    const message = status && <div className="text-sm" role="status" data-testid="entry-file-status" data-capture-mask>{status}</div>;
+
     return <div className="modal-backdrop starter-backdrop" role="presentation">
         <section ref={dialogRef} className="modal-sheet getting-started-dialog animate-rise" role="dialog" aria-modal="true" aria-labelledby="getting-started-title" data-testid="getting-started-dialog" tabIndex={-1} onKeyDown={trapDialogFocus}>
             <div className="getting-started-head">
                 <h2 id="getting-started-title">{showGuided ? 'Pick a project.' : 'Start.'}</h2>
                 <button type="button" className="btn-secondary" data-testid="getting-started-close" onClick={showGuided ? () => setShowGuided(false) : onClose}>{showGuided ? 'Starters' : 'Close'}</button>
             </div>
+            {showGuided && message}
             {showGuided ? <div className="guided-project-library" data-testid="guided-project-library">
                 {guidedLessons.map(lesson => <button key={lesson.id} type="button" className="template-tile primary guided-project-card" data-testid={`guided-project-card-${lesson.id}`} aria-label={`${lesson.actionLabel}: ${lesson.outcome}`} data-change-cue={lesson.changeCue} data-build-cue={lesson.buildCue} data-direct-translation={lesson.sensemaking?.directTranslation ?? ''} data-evidence-cue={lesson.sensemaking?.evidenceCue ?? ''} data-expected-answer={lesson.sensemaking?.expectedAnswer ?? ''} data-clip-slot={lesson.sensemaking?.clipSlot ?? ''} onClick={() => onLesson(lesson.id, previewProjects[lesson.id] ?? undefined)}>
                     <GuidedLessonMotionPreview lessonId={lesson.id} project={previewProjects[lesson.id]} draw={draw} />
@@ -289,7 +292,7 @@ export const GettingStartedDialog = ({ guidedLessons, startsWithGuides = false, 
                     <span><strong>Open Project</strong><small>Open a project file you saved.</small></span>
                     <span className="open-project-choose" aria-hidden="true">Choose file</span>
                 </button>
-                {status && <div className="text-sm" role="status" data-testid="entry-file-status" data-capture-mask>{status}</div>}
+                {message}
                 <div className="getting-started-foot">
                     <div className="getting-started-file-actions" data-testid="getting-started-file-actions">
                         <button type="button" className="btn-secondary cursor-pointer" data-testid="getting-started-open-character" onClick={() => packageInputRef.current?.click()}><FileJson size={16}/> Character file</button>
