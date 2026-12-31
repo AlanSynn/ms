@@ -219,4 +219,10 @@ assert.equal(restored.selectedPartId, current.selectedPartId);
 assert.equal(restored.selectedPathId, current.selectedPathId);
 assert.equal(restored.selectedMechanismId, current.selectedMechanismId);
 
+const withoutHead = { ...selected, selectedPartId: 'right_arm_lower', selectedPathId: 'path-right-arm', parts: { ...selected.parts } };
+delete withoutHead.parts.head;
+const elsewhere = restoredProjectState(current, withoutHead, now + minute);
+assert.deepEqual([elsewhere.selectedPartId, elsewhere.selectedPathId], ['right_arm_lower', 'path-right-arm'],
+  'a version without the selected part opens at its own path');
+
 console.log('version policy retention, change detection, and restoration contracts ok');

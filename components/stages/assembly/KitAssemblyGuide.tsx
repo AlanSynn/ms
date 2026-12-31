@@ -14,7 +14,7 @@ import {
   inspectorPane,
   workflowPane,
 } from "../stageLayout";
-import { useAssemblyGuidePlayback } from "./useAssemblyGuidePlayback";
+import { showStepInPane, useAssemblyGuidePlayback } from "./useAssemblyGuidePlayback";
 
 const clampIndex = (index: number, count: number) => Math.max(0, Math.min(index, count - 1));
 
@@ -103,6 +103,7 @@ export const KitAssemblyGuide = ({
                     {steps.map((step, index) => (
                       <button
                         key={step.id}
+                        ref={index === activeIndex ? showStepInPane : undefined}
                         type="button"
                         aria-current={index === activeIndex ? "step" : undefined}
                         className={`assembly-step-button ${index === activeIndex ? "active" : ""}`}

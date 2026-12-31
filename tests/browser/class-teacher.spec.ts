@@ -207,6 +207,21 @@ test.describe('teacher page', () => {
     await expect(groups.getByRole('button', { name: 'Add group' })).not.toHaveClass(/primary/);
     await expect(groups.getByTestId('teacher-group')).toHaveCount(2);
 
+    // Two groups with one name are two cards that nobody can tell apart.
+    await groups.getByLabel('Group name').fill('Table 1');
+    await expect(groups.getByRole('button', { name: 'Add group' })).toBeDisabled();
+    await expect(groups.getByText('Table 1 is there already. Use another name.')).toBeVisible();
+    await groups.getByLabel('Group name').fill('Table 3');
+
+    // Without a connection Refresh says that the list may be old, and the next one that works takes it back.
+    const old = page.getByTestId('teacher-groups-old');
+    await context.setOffline(true);
+    await groups.getByRole('button', { name: 'Refresh' }).click();
+    await expect(old).toHaveText('This list may be old. No connection. Check the network, then try again.');
+    await context.setOffline(false);
+    await groups.getByRole('button', { name: 'Refresh' }).click();
+    await expect(old).toHaveText('');
+
     const [cards] = await Promise.all([page.waitForEvent('download'), groups.getByRole('button', { name: 'Print cards' }).click()]);
     expect(cards.suggestedFilename()).toBe(`${className} cards.pdf`);
     const pdf = await PDFDocument.load(readFileSync(await cards.path()));
@@ -231,8 +246,17 @@ test.describe('teacher page', () => {
 
     // Rename, then delete with Error text behind a confirmation.
     await table1.getByRole('button', { name: 'Rename' }).click();
-    await table1.getByLabel('Group name').fill('Table 1A');
+    // The page says before printing that a card cannot show a name.
+    const misprinted = page.getByTestId('teacher-names-misprinted');
+    await expect(misprinted).toHaveCount(0);
+    await table1.getByLabel('Group name').fill('Αλεπού 🦊');
     await table1.getByRole('button', { name: 'Save' }).click();
+    await expect(misprinted).toHaveText('Cards print ? for some letters of Αλεπού 🦊. Rename with the letters A to Z.');
+    const fox = groups.getByTestId('teacher-group').filter({ hasText: 'Αλεπού' });
+    await fox.getByRole('button', { name: 'Rename' }).click();
+    await fox.getByLabel('Group name').fill('Table 1A');
+    await fox.getByRole('button', { name: 'Save' }).click();
+    await expect(misprinted).toHaveCount(0);
     await expect(groups.getByTestId('teacher-group').filter({ hasText: 'Table 1A' })).toHaveCount(1);
     const table2 = groups.getByTestId('teacher-group').filter({ hasText: 'Table 2' });
     await table2.locator('summary').click();

@@ -2370,6 +2370,19 @@ export const migrateProjectSnapshot = (raw: unknown): ProjectState => {
         progress: clampNumber(rawProcessing.progress, fallback.processing.progress, 0, 100),
         error: typeof rawProcessing.error === 'string' ? rawProcessing.error.slice(0, 500) : undefined
     };
+    const pathOrder = [
+        ...(Array.isArray(data.pathOrder) ? data.pathOrder : []).filter((id): id is string => typeof id === 'string' && Boolean(paths[id])),
+        ...Object.keys(paths).filter(id => !(Array.isArray(data.pathOrder) ? data.pathOrder : []).includes(id))
+    ];
+    let selectedPartId = data.selectedPartId && parts[data.selectedPartId] ? data.selectedPartId : undefined;
+    let selectedPathId = data.selectedPathId && paths[data.selectedPathId] ? data.selectedPathId : undefined;
+    let selectedSceneObjectId = data.selectedSceneObjectId && sceneObjects[data.selectedSceneObjectId] ? data.selectedSceneObjectId : undefined;
+    if (!selectedPartId && !selectedSceneObjectId) {
+        // A saved version holds no selection. The work goes on at what moves first.
+        const drawn = pathOrder.map(id => paths[id]).find(path => path.enabled && path.points.length > 2);
+        if (drawn) ({ id: selectedPathId, sceneObjectId: selectedSceneObjectId } = drawn);
+        if (drawn && !selectedSceneObjectId) selectedPartId = drawn.partId;
+    }
     return {
         version: APP_STATE_VERSION,
         revision: Number.isInteger(data.revision) && Number(data.revision) >= 0 ? Number(data.revision) : 0,
@@ -2378,16 +2391,13 @@ export const migrateProjectSnapshot = (raw: unknown): ProjectState => {
         partOrder,
         sceneObjects,
         sceneObjectOrder,
-        selectedPartId: data.selectedPartId && parts[data.selectedPartId] ? data.selectedPartId : undefined,
-        selectedPathId: data.selectedPathId && paths[data.selectedPathId] ? data.selectedPathId : undefined,
+        selectedPartId,
+        selectedPathId,
         selectedMechanismId: data.selectedMechanismId && mechanisms.some(mechanism => mechanism.id === data.selectedMechanismId) ? data.selectedMechanismId : undefined,
-        selectedSceneObjectId: data.selectedSceneObjectId && sceneObjects[data.selectedSceneObjectId] ? data.selectedSceneObjectId : undefined,
+        selectedSceneObjectId,
         skeleton,
         paths,
-        pathOrder: [
-            ...(Array.isArray(data.pathOrder) ? data.pathOrder : []).filter((id): id is string => typeof id === 'string' && Boolean(paths[id])),
-            ...Object.keys(paths).filter(id => !(Array.isArray(data.pathOrder) ? data.pathOrder : []).includes(id))
-        ],
+        pathOrder,
         motionTimeline: data.motionTimeline && typeof data.motionTimeline === 'object' ? data.motionTimeline : undefined,
         mechanisms,
         settings: normalizeAppSettings(data.settings, fallback.settings),

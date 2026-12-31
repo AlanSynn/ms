@@ -1,6 +1,7 @@
 import type { Dispatch, SetStateAction } from "react";
 
 import { StageLeftSummary } from "../stageLayout";
+import { showStepInPane } from "./useAssemblyGuidePlayback";
 import type { AppStage, FabricationRecipe, ProjectState } from "../../../types";
 import {
   type AssemblyLane,
@@ -149,6 +150,7 @@ export const AssemblyControlPanel = ({
             {activePlaybackSteps.map((step, index) => (
               <button
                 key={`${step.phase}-${step.index}`}
+                ref={index === stepIndex ? showStepInPane : undefined}
                 type="button"
                 aria-current={index === stepIndex ? "step" : undefined}
                 className={`assembly-step-button ${index === stepIndex ? "active" : ""}`}

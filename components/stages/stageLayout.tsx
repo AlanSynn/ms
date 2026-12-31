@@ -122,6 +122,16 @@ export const EditorStageFrame = ({
     </div>;
 };
 
+/** The list of steps where the rail has no room. */
+export const CompactStageNav = ({ stage, goStage }: { stage: AppStage; goStage: (stage: AppStage) => void }) => {
+    const linkClass = (targets: AppStage[]) => `workspace-side-link ${targets.includes(stage) ? 'active' : ''}`;
+    if (!useCompactStageNavigation()) return null;
+    return <nav className="stage-nav-compact">
+        <div className="section-title">Flow</div>
+        {STAGE_PANE_NAV_ITEMS.map(item => <button key={item.ariaLabel} aria-label={item.ariaLabel} aria-current={item.activeStages.includes(stage) ? 'step' : undefined} className={linkClass(item.activeStages)} onClick={() => goStage(item.target)}><span className="stage-tile" aria-hidden="true" style={{ background: `var(--ms-tile-${item.target})` }}><StagePaneNavIcon icon={item.icon}/></span> {item.label}</button>)}
+    </nav>;
+};
+
 export const StageLeftSummary = ({ project, title, stage, goStage, children }: {
     project: ProjectState;
     title: string;
@@ -129,16 +139,11 @@ export const StageLeftSummary = ({ project, title, stage, goStage, children }: {
     goStage?: (stage: AppStage) => void;
     children: React.ReactNode;
 }) => {
-    const showCompactNavigation = useCompactStageNavigation();
-    const linkClass = (targets: AppStage[]) => `workspace-side-link ${targets.includes(stage) ? 'active' : ''}`;
     return <>
         <div hidden className="stage-project-card" data-testid="stage-project-card" aria-label={`${project.metadata.name}: ${project.partOrder.length} parts, ${Object.keys(project.paths).length} paths, ${project.mechanisms.length} mechanisms, ${project.settings.physicalKit.gridPitchMm} millimeter grid`}>
             <span data-testid="project-compact-stats">{project.partOrder.length} parts · {Object.keys(project.paths).length} paths · {project.mechanisms.length} mechanisms · {project.settings.physicalKit.gridPitchMm}mm</span>
         </div>
-        {goStage && showCompactNavigation && <nav className="stage-nav-compact">
-            <div className="section-title">Flow</div>
-            {STAGE_PANE_NAV_ITEMS.map(item => <button key={item.ariaLabel} aria-label={item.ariaLabel} aria-current={item.activeStages.includes(stage) ? 'step' : undefined} className={linkClass(item.activeStages)} onClick={() => goStage(item.target)}><span className="stage-tile" aria-hidden="true" style={{ background: `var(--ms-tile-${item.target})` }}><StagePaneNavIcon icon={item.icon}/></span> {item.label}</button>)}
-        </nav>}
+        {goStage && <CompactStageNav stage={stage} goStage={goStage} />}
         <div className="stage-workflow-block">
             <div className="section-title">{title}</div>
             {children}

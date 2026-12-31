@@ -43,4 +43,6 @@
 .class-project-option strong { font-size: var(--ms-text-base); font-weight: 700; }
 .class-project-option span { color: var(--ms-muted); font-size: var(--ms-text-sm); }
 
-.class-view-sheet { display: flex; flex-direction: column; width: min(96vw, 68rem); height: min(88vh, 48rem); padding: 0; overflow: hidden; }
+/* The canvas has its height from its stage pane, and this dialog has none. */
+.class-view-sheet .canvas-workspace { height: 100%; min-height: 0; }
+.class-view-sheet { display: flex; flex-direction: column; width: min(100vw - 2.5rem, 68rem); height: min(88vh, 48rem); padding: 0; overflow: hidden; }

@@ -437,10 +437,10 @@
       .aspect-video { aspect-ratio: 16 / 9; }
       .h-4 { height: 1rem; } .w-4 { width: 1rem; }
       .classroom-cue { margin: .5rem 0 0; border-left: 3px solid var(--ms-note); padding: .1rem 0 .1rem .65rem; color: var(--ms-text); font-size: var(--ms-text-sm); font-weight: 650; line-height: 1.35; }
-      .classroom-loop { position: relative; margin-top: .75rem; }
+      .classroom-loop { margin-top: .75rem; }
       /* The scene fill sets the loop apart inside its card; a second border would box it twice. */
       .classroom-generated-loop { display: block; margin-top: 0; width: 100%; height: auto; border: 0; border-radius: var(--ms-radius-lg); background: var(--ms-scene-bg); }
-      .classroom-loop-toggle { position: absolute; top: .375rem; right: .375rem; }
+      .classroom-loop-toggle { display: flex; margin: .375rem 0 0 auto; }
       [data-testid="classroom-example-video-toggle"] { flex: none; white-space: nowrap; }
       .classroom-use-label { display: block; margin-top: .35rem; max-width: 100%; color: var(--ms-note-ink); font-size: var(--ms-text-sm); font-weight: 650; line-height: 1.3; }
       .modal-backdrop { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 1.25rem; background: rgba(27,35,47,.45); }
@@ -839,7 +839,7 @@
       }
       /* A finger gets a press target at least 44px across. */
       @media (pointer: coarse) {
-        .btn-primary, .btn-secondary, .field, .compact-number, select, .toggle-row, .support-entry, .app-header-home, .command-menu button, .assembly-step-button, .character-part-list-item, .blueprint-preview-tabs button { min-height: 2.75rem; }
+        .btn-primary, .btn-secondary, .field, .compact-number, select, .toggle-row, .support-entry, .app-header-home, .command-menu button, .assembly-step-button, .character-part-list-item, .workspace-side-link, .blueprint-preview-tabs button { min-height: 2.75rem; }
         button.chip, button.blueprint-pill, .command-bar summary, .canvas-bar button, .show-list > summary { min-width: 2.75rem; min-height: 2.75rem; }
         .lesson-ownership-actions .btn-secondary, .cut-outline-view-tools .btn-secondary, .cut-outline-mode-buttons .btn-secondary, .advanced-panel summary, .question-card-actions .blueprint-pill, .question-card-change { min-height: 2.75rem; }
         .command-bar summary { display: inline-flex; align-items: center; }

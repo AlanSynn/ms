@@ -14,6 +14,16 @@ type AssemblyGuidePlaybackOptions = {
   playbackClock: PlaybackClock;
 };
 
+/** The ref of the current step in the list: its pane, and never the page, scrolls until the step is seen. */
+export const showStepInPane = (step: HTMLElement | null) => {
+  const pane = step?.closest(".stage-left-pane");
+  if (!step || !pane) return;
+  const at = step.getBoundingClientRect();
+  const seen = pane.getBoundingClientRect();
+  if (at.top < seen.top) pane.scrollTop += at.top - seen.top;
+  else if (at.bottom > seen.bottom) pane.scrollTop += at.bottom - seen.bottom;
+};
+
 export const useAssemblyGuidePlayback = ({
   activeStepCount,
   resetKey,
