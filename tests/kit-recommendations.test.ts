@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 
+import { besidesReach } from './besidesReach';
 import type { MechanismConfig, ProjectState } from '../types';
 import { validateForFabrication } from '../utils/fabricationValidation';
 import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
@@ -74,7 +75,7 @@ assert.deepEqual(ordered.map(option => [option.kitSupport, option.score]), [['ki
 assert.deepEqual([{ score: 60 }, { score: 75 }].sort(compareMechanismRecommendations), [{ score: 75 }, { score: 60 }], 'without a kit only the score orders cards');
 
 // Kit blockers reach fabrication validation with their own line, and only when the kit is chosen.
-const kitLines = (project: ProjectState) => validateForFabrication(project).errors.filter(error => /^(?:[^:]+: )?Fix: /.test(error));
+const kitLines = (project: ProjectState) => besidesReach(validateForFabrication(project).errors.filter(error => /^(?:[^:]+: )?Fix: /.test(error)));
 const g7 = withMechanism(ownGears(), { crankLength: 140, gearTrainRadii: undefined });
 assert.deepEqual(kitLines(g7), [], 'the MotionCraft kit has the 56-tooth gear');
 assert.deepEqual(kitLines(withKit(g7, LEGO_TECHNIC)), ['mech-spin-gears: Fix: no 56-tooth gear in LEGO® Technic']);
@@ -149,7 +150,8 @@ const joints = waving.project.skeleton!.joints;
 const [shoulder, hand] = [joints.right_shoulder.position, joints.right_hand.position];
 const highWave = Array.from({ length: 24 }, (_, index) => {
     const angle = Math.atan2(hand.y - shoulder.y, hand.x - shoulder.x) + (index / 23) * 110 * Math.PI / 180;
-    const arm = Math.hypot(hand.x - shoulder.x, hand.y - shoulder.y);
+    // With the elbow bent: a straight arm goes no further, and a link would pull at it.
+    const arm = 0.85 * Math.hypot(hand.x - shoulder.x, hand.y - shoulder.y);
     return { x: shoulder.x + arm * Math.cos(angle), y: shoulder.y + arm * Math.sin(angle) };
 });
 const high = { ...waving.project, paths: { [waving.pathId]: { ...waving.project.paths[waving.pathId], points: highWave, closed: false } } };

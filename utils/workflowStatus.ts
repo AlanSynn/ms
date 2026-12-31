@@ -7,6 +7,7 @@ import type {
 } from "../types";
 import { validateForFabricationWith, type CollisionCheck, type KitMechanismCheck } from "./fabricationValidationRules";
 import { resolvedMechanismOutputBindings } from "./mechanismBindings";
+import { pathsWithoutMechanism } from "./motion";
 
 export type WorkflowStatus = {
   stageLabel: string;
@@ -100,12 +101,7 @@ export const workflowStatusFor = (
   } else if (stage === "blueprint") {
     const validation = validateForFabricationWith(project, kitCheck, collisionCheck);
     // A drawn motion with no mechanism prints pieces that cannot make that motion.
-    const boundPathIds = new Set(
-      enabledMechanisms.flatMap((mechanism) =>
-        resolvedMechanismOutputBindings(project, mechanism).map((binding) => binding.pathId),
-      ),
-    );
-    const hasUnboundPath = Object.keys(project.paths).some((pathId) => !boundPathIds.has(pathId));
+    const hasUnboundPath = pathsWithoutMechanism(project).length > 0;
     blocker = stripLine(project, validation.errors[0] ?? validation.warnings[0]) ?? (hasUnboundPath ? "No mechanism" : "OK");
     nextAction = validation.errors.length ? "Fix" : hasUnboundPath ? "Add mechanism" : "Download PDF";
   } else if (stage === "assembly") {

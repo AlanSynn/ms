@@ -342,6 +342,16 @@ export const PathWorkflowPanel = ({
                 {selectedPath.enabled ? "Disable" : "Enable"}
               </button>
             )}
+            {selectedPath && (
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={pathLocked}
+                onClick={() => dispatch({ type: "delete_path", pathId: selectedPath.id })}
+              >
+                Delete path
+              </button>
+            )}
             {selectedPoint !== null && (
               <button
                 type="button"

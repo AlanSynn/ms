@@ -9,7 +9,7 @@ import { CARD_MM } from './mechanismParts';
 import { motionPreviewForProject } from './motion';
 import { outlinesMeet, SAME_POINT } from './outlineContainment';
 import { cycleAngles, movingObject, movingPieces, outputsOf, ROOM_MM, type Output } from './passingParts';
-import { OTHER_HOLE, otherPlaces, targetName } from './severalParts';
+import { FIT_AGAIN, OTHER_HOLE, otherPlaces, targetName } from './severalParts';
 
 /**
  * Whether two things that the mechanisms move run into each other.
@@ -171,7 +171,6 @@ const linksRunInto = (project: ProjectState, { first, second, ours, theirs }: Me
     const [name, other] = [second, first].map(mechanism => targetName(project, enabledOutputs(project, mechanism)[0]));
     return `${ours ? `The ${ours.label.toLowerCase()} of ${name}` : name} ${how} ${theirs ? `the ${theirs.label.toLowerCase()} of ${other}` : other}.`;
 };
-const FIT_AGAIN = 'Fix: use Fit motion for';
 const linkCollisionFix = (project: ProjectState, collision: MechanismCollision) =>
     `${FIT_AGAIN} ${targetName(project, enabledOutputs(project, collision.second)[0])}, or change its path. ${linksRunInto(project, collision)}`;
 

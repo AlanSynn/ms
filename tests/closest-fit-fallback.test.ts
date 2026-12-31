@@ -48,8 +48,8 @@ const kit = sample.settings.physicalKit;
 const pitchPx = kit.gridPitchMm * SCENE_PX_PER_MM;
 const centre = boardToScene(7, 7, kit);
 const turn = (index: number) => (index / 36) * 2 * Math.PI;
-// Beside the torso: links that go round behind it leave no hole for its pins.
-const besideTorso = boardToScene(11, 7, kit);
+// Beside the torso and where the hand comes to: links that go round behind it leave no hole for its pins.
+const besideTorso = boardToScene(10, 6, kit);
 const circleAround = (radius: number, startDeg = 0) => Array.from({ length: 36 }, (_, index) => ({
   x: besideTorso.x + radius * Math.cos((startDeg * Math.PI) / 180 + turn(index)),
   y: besideTorso.y + radius * Math.sin((startDeg * Math.PI) / 180 + turn(index)),
@@ -109,7 +109,7 @@ assert(fourBarFitCacheEntryCount() <= 32, 'the fit cache stays bounded');
 // starting phase with a compensating phase offset.
 clearFourBarFitCache();
 for (const phaseDeg of [0, 61.875, 137.4, 211.7]) {
-  const circlePath = { ...path, id: `circle-phase-${phaseDeg}`, points: circleAround(2 * pitchPx, phaseDeg), closed: true };
+  const circlePath = { ...path, id: `circle-phase-${phaseDeg}`, points: circleAround(pitchPx, phaseDeg), closed: true };
   const circleProject = { ...project, paths: { [circlePath.id]: circlePath }, mechanisms: [] };
   const circleSeed = {
     ...createDefaultMechanism('4bar', `circle-seed-${phaseDeg}`),

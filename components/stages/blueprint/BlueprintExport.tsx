@@ -280,6 +280,10 @@ export const BlueprintExport = ({
             buildPlan={buildPlan}
             selectedRecipe={selectedRecipe}
             onSelectRecipe={setSelectedRecipeId}
+            onAddMechanism={(pathId) => {
+              dispatch({ type: "select_path", pathId });
+              goStage("foundry");
+            }}
             onRecoverIssue={recoverIssue}
             onRecoverMechanism={recoverInactiveMechanism}
           />,

@@ -1085,6 +1085,7 @@ export const MechanismFoundry = ({
             foundryPhase={foundryPhase}
             targetReady={targetReady}
             targetBlocker={targetReadiness?.reason ?? "Draw path first"}
+            pathFix={targetReadiness?.reason}
             fitRequired={fitRequired}
             fitBusy={pathFitBusy}
             fitJobError={pathFitJobError}

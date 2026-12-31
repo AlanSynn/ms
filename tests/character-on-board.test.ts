@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { besidesReach } from './besidesReach';
 import { ownWave } from './ownWave';
 
 import { foundryStackHeights } from '../components/stages/foundry/foundryThreeParts';
@@ -126,10 +127,11 @@ const answers = Array.from({ length: 15 }, (_, col) => {
     const mechanism = { ...lesson.mechanisms[0], anchorX: x, anchorY: y, sceneAnchor: { x, y }, transform: undefined };
     const moved = { ...lesson, mechanisms: [mechanism] };
     const room = roomIn(moved);
-    const blockers = mechanismBuildBlockers(lesson, mechanism);
+    const blockers = besidesReach(validateForFabrication(moved).errors);
     if (freeHoles(moved, room, SPACER_RADIUS_MM + 1.5).length >= 2) assert.deepEqual(blockers, [], `column ${col}`);
     if (freeHoles(moved, room, SPACER_RADIUS_MM).length < 2) assert.deepEqual(blockers, ['Fix: move the mechanism away from Torso.'], `column ${col}`);
-    assert.deepEqual(validateForFabrication(moved).errors, blockers, 'the Blueprint says the same');
+    const fitSays = mechanismBuildBlockers(lesson, mechanism);
+    if (besidesReach(fitSays).length === fitSays.length) assert.deepEqual(fitSays, blockers, 'a fit says the same');
     return blockers.length;
 });
 assert(answers.includes(0) && answers.includes(1), 'the board has places of both kinds');

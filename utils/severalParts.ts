@@ -3,11 +3,11 @@ import { SCENE_PX_PER_MM } from './coordinates';
 import { FABRICATION_SPACER_SPEC } from './fabricationContract';
 import { generateMechanismPointTraces, linkageSolver } from './kinematics';
 import { linkWidthMm } from './kitStrips';
-import { mechanismOutputBindings, mechanismWithOutputBindings } from './mechanismBindings';
+import { enabledOutputs, mechanismOutputBindings, mechanismWithOutputBindings } from './mechanismBindings';
 import { jointOfOutput, mechanismParts } from './mechanismParts';
 import { isMechanismHole } from './mechanismHoles';
 import { mechanismSpot, mechanismSpots } from './mechanismPlaces';
-import { describeMotionChain, limbReaches } from './motionChains';
+import { describeMotionChain, JOINT_PLAY, limbReaches, onlyTurns } from './motionChains';
 import { nearestOnEdge } from './outlineContainment';
 import { isBuildableFit } from './pathTargets';
 
@@ -62,14 +62,15 @@ export type PartTarget = { partId: string } | { sceneObjectId: string };
 export const targetName = (project: ProjectState, { targetPartId, targetSceneObjectId }: Pick<MechanismOutputBinding, 'targetPartId' | 'targetSceneObjectId'>) =>
     (targetSceneObjectId ? project.sceneObjects[targetSceneObjectId]?.name : targetPartId ? project.parts[targetPartId]?.name : undefined) ?? 'the part';
 
-/** Where a part stands before anything moves it, and whether its joints reach a point. */
-export const reachOf = (project: ProjectState, target: PartTarget, path?: ProjectMotionPath) => {
+/** Where a part stands before anything moves it, and whether its joints reach a point, or come as close as `play`. */
+export const reachOf = (project: ProjectState, target: PartTarget, path?: ProjectMotionPath, play?: number) => {
     if ('sceneObjectId' in target) {
         const { x, y } = project.sceneObjects[target.sceneObjectId].transform;
-        return { rest: { x, y }, reaches: () => true };
+        return { rest: { x, y }, reaches: () => true, onlyTurns: false };
     }
     const { jointIds } = describeMotionChain(project, target.partId, path?.targetAnchorJointId, { rootJointId: path?.chainRootJointId });
-    return { rest: project.skeleton!.joints[jointIds.at(-1)!].position, reaches: limbReaches(project.skeleton!, jointIds) };
+    // A path of another part, which some files name, gives no joints.
+    return { rest: project.skeleton!.joints[jointIds.at(-1)!]?.position ?? { x: 0, y: 0 }, reaches: limbReaches(project.skeleton!, jointIds, play), onlyTurns: onlyTurns(jointIds) };
 };
 
 /** The path that a part has already. */
@@ -98,12 +99,36 @@ export const otherPlaces = (project: ProjectState, mechanism: MechanismConfig, b
 
 const targetOf = (project: ProjectState, { targetPartId, targetSceneObjectId }: MechanismOutputBinding): PartTarget | undefined =>
     targetSceneObjectId && project.sceneObjects[targetSceneObjectId] ? { sceneObjectId: targetSceneObjectId }
-        : targetPartId && project.parts[targetPartId] && project.skeleton ? { partId: targetPartId } : undefined;
+        : targetPartId && project.skeleton?.joints[project.parts[targetPartId]?.anchorJointId] ? { partId: targetPartId } : undefined;
+
+export const FIT_AGAIN = 'Fix: use Fit motion for';
+/** What to do about a path that no mechanism can take this part along, because the part turns on one joint. */
+export const OTHER_PART = 'Fix: draw the path for a part with two bones, such as an arm.';
+const followed = new WeakMap<MechanismConfig, { of: readonly unknown[]; fix?: string }>();
+
+/** What to do about the first part of a mechanism when the mechanism pulls it further than its joints go. What is built then jams or tears. */
+export const reachFix = (project: ProjectState, mechanism: MechanismConfig): string | undefined => {
+    const [first] = enabledOutputs(project, mechanism);
+    const target = first && targetOf(project, first);
+    if (!target || 'sceneObjectId' in target || !mechanismSpots(mechanism).length) return undefined;
+    const path = project.paths[first.pathId];
+    const of = [project.skeleton, project.parts, path, first.portId, first.targetPartId];
+    let known = followed.get(mechanism);
+    if (!known?.of.every((value, index) => value === of[index])) {
+        const line = linesOf(mechanism, [first.portId]).get(first.portId) ?? [];
+        const { reaches, onlyTurns: turns } = reachOf(project, target, path, JOINT_PLAY);
+        const name = targetName(project, first);
+        known = { of, fix: line.every(reaches) ? undefined : turns ? `${OTHER_PART} ${name} only turns.`
+            : `${FIT_AGAIN} ${name}, or change its path. The mechanism pulls it too far.` };
+        followed.set(mechanism, known);
+    }
+    return known.fix;
+};
 
 export const OTHER_HOLE = 'Fix: choose another hole for';
 /**
- * What to do about a part after the first one that its hole cannot hold, or whose joints do not reach it all the way round. A fit
- * finds a place for the first part only, so another part can come out of reach.
+ * What to do about a part that its hole cannot hold, or whose joints do not reach it all the way round. A fit finds a place for the
+ * first part only, so another part can come out of reach.
  */
 export const holeFix = (project: ProjectState, mechanism: MechanismConfig, binding: MechanismOutputBinding): string | undefined => {
     // Mechanisms that only older files have cannot be changed here.
@@ -111,7 +136,8 @@ export const holeFix = (project: ProjectState, mechanism: MechanismConfig, bindi
     const first = mechanismOutputBindings(mechanism).find(({ enabled }) => enabled);
     const target = targetOf(project, binding);
     const holds = holeHoldsPart(mechanism, binding, project.settings.physicalKit);
-    if (holds && (first?.id === binding.id || !target)) return undefined;
+    if (holds && first?.id === binding.id) return reachFix(project, mechanism);
+    if (holds && !target) return undefined;
     const line = holds && target ? linesOf(mechanism, [binding.portId]).get(binding.portId) : undefined;
     if (line && line.every(reachOf(project, target!, project.paths[binding.pathId]).reaches)) return undefined;
     const name = targetName(project, binding);

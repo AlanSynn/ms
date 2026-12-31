@@ -8,7 +8,6 @@ interface PathInspectorPanelProps {
   selectedPartName?: string;
   selectedPath?: ProjectMotionPath;
   pointCount: number;
-  motionWarning?: string;
   selectedPoint: number | null;
   pathLocked: boolean;
   selectedChainRootId?: string;
@@ -33,7 +32,6 @@ export const PathInspectorPanel = ({
   selectedPartName,
   selectedPath,
   selectedPoint,
-  motionWarning,
   pathLocked,
   selectedChainRootId,
   chainRootOptions,
@@ -62,7 +60,6 @@ export const PathInspectorPanel = ({
           <div>
             {readiness?.reason ?? (selectedPath.closed ? "Loop ready" : "Curve ready")}
           </div>
-          {motionWarning && !readiness?.reason && <div role="status" className="text-amber-800" data-testid="path-motion-warning">{motionWarning}</div>}
           <div>
             {selectedPoint !== null && selectedPath.points[selectedPoint]
               ? "Point selected."

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 
+import { besidesReach } from './besidesReach';
 import { foundryMechanismForHandleGesture } from '../components/stages/foundry/foundryHandleGesture';
 import type { MechanismConfig, Point, ProjectState } from '../types';
 import { createBuildPlanV1 } from '../utils/buildPlan';
@@ -71,7 +72,7 @@ assert.equal(mechanismOutputPortForBinding(old, { portId: 'E', outputTraceId: 'E
 // The screen, the cut sheet, the steps and the kit all name the same hole, also behind a spare one.
 for (const { spaces, hole } of [{ spaces: 8, hole: 4 }, { spaces: 7, hole: 5 }]) {
   const own = withFourBar(fourBarWithPartOnCoupler(normalizeMechanismToFabricationSet({ ...lesson, couplerLength: spaces * pitch }), 3 * pitch));
-  assert.deepEqual([mechanismBuildBlockers(own, own.mechanisms[0]), mechanismBindingWarnings(own)], [[], {}]);
+  assert.deepEqual([mechanismBuildBlockers(own, own.mechanisms[0]), Object.values(mechanismBindingWarnings(own)).flat()].map(besidesReach), [[], []]);
   const reopened = loadProjectSnapshot(JSON.parse(serializeProject(own))).mechanisms[0];
   assert.deepEqual([reopened.couplerPointDist, outputs(reopened)], [3 * pitch, [['E', 'E']]], 'a saved file keeps the hole');
 

@@ -1637,14 +1637,14 @@ assert.deepEqual(
   {
     // Starters color parts by body role (DESIGN.md Character parts).
     // The sample is a four-bar of 6, 2, 6 and 4 spaces: a parallelogram cannot be built reliably.
-    project: 'e3aaca2f48a92af1986e7dd216198faf2674138605f02940cfa70aab3108d1f0',
+    project: '8ee513f8e6273460cc9249ced70bbf2c979a732a9873745972d36197152ed3f5',
     lesson: '584ce01cd4adfc6e731adc19a317f59bf0a2cb5fa0faf6165cd2857cbbbd8c4f',
-    mechanismSnapshot: '930f031ca4973a4b47968277d29fd9d133c4099d8592e6650d5ff8c25390a2a3',
-    allMechanismSnapshots: '5dbe9488d18f1b575e0a3663188315abea733b8d7e97dbb4fcc0075d76f618c5',
-    sceneProjection: '0451da6a39d835405ad46e0367986d88a009a50e670c3c3dabe43d4573600d8f',
-    svg: 'da8acfab6574ae95f4bc2971abf5243c212b04abdc23ccccc87c42da289615fd',
-    dxf: '16dfda331a726b5561ebd64fee3d3f17e77928a56a8b2c32c25e35d7db34e583',
-    fabricationRecipes: 'a524a59ac98479347c3f30d034ea328df92da46066518a59372d956bac28d71f'
+    mechanismSnapshot: '43f4165e4d883dd91caf6ef8bab60667ccfb9f58c90aa535b00de2827d67dba8',
+    allMechanismSnapshots: 'b87845ae6384122515406b0ddd633b840d4b11041941e297671b2485fd58b571',
+    sceneProjection: 'e4d356a039456e28a9c3d131fbed6f78506b7b173ae68c0063b7dd70cb2e6801',
+    svg: 'eebe51e3091987d2a41f8df43f24004435eed92e0234773d8d4d7a7ef11b72f2',
+    dxf: '3161c71d7e1d26f5a74cc9c398be3d9484ffd1abd6c87ced9ed63db43cee050b',
+    fabricationRecipes: '3b58f0767d9200d7b5c57da9190d7a9fcf03291291e418f1a4daf64372df13b3'
   },
   'golden master locks ProjectState, mechanism snapshot, scene projection, export, and recipe behavior before App.tsx refactors'
 );
@@ -3202,7 +3202,7 @@ assert(foundryHandleGestureText.includes("handle === 'M'") && foundryHandleGestu
 assert(appProjectHistoryHookText.includes('recordProjectAction(action.type)') && workflowSpecText.includes('Foundry M B C D drags stay local until one pointerup commit'), 'runtime audit counters prove every Foundry handle gesture has zero pointermove actions and one pointerup commit');
 assert(threeFoundryPreviewText.includes('if (!showForces) return;') && threeFoundryPreviewText.includes('setPhysicsKernelRuntime("loading")') && threeFoundryPreviewText.includes('}, [showForces]);'), 'Foundry loads the Rapier WASM kernel only after the student requests physics diagnostics');
 assert(mechanismFoundryText.includes('createMechanismFitJobInput') && mechanismFoundryText.includes('onFitPath={() => applyPathFit()}') && !mechanismFoundryText.includes('lastPathFitSignatureRef') && !mechanismFoundryText.includes('applyPathFit(next)') && foundryWorkflowPanelText.includes('data-testid="foundry-fit-path"') && foundryWorkflowPanelText.includes('foundry.fitPath') && foundryCanvasPaneText.includes('data-fit-board-cells') && foundryCanvasPaneText.includes('data-fit-target-path'), 'Foundry exposes a prominent cancellable worker Fit motion action while preserving the default mechanism until the user clicks Fit');
-assert(foundryWorkflowPanelText.includes('fit?.status === "rejected" ? NOTHING_FITS : FIT_MOTION_FIRST') && foundryWorkflowPanelText.includes('<OffPathNote') && !foundryWorkflowPanelText.includes('fitError'), 'Foundry says what to do when nothing fits, and how far a buildable four-bar runs from the path');
+assert(foundryWorkflowPanelText.includes('fit?.status !== "rejected" ? FIT_MOTION_FIRST : pathFix ? `Fix: ${pathFix}` : NOTHING_FITS') && foundryWorkflowPanelText.includes('<OffPathNote') && !foundryWorkflowPanelText.includes('fitError'), 'Foundry says what to do when nothing fits, and how far a buildable four-bar runs from the path');
 assert(foundryWorkflowPanelText.includes('ENABLED_FOUNDRY_MECHANISM_TYPES.map') && foundryInspectorPanelText.includes('ENABLED_FOUNDRY_MECHANISM_TYPES.map') && designWorkflowPanelText.includes('ENABLED_AUTHORABLE_MECHANISM_TYPES.map') && mechanismFoundryText.includes('if (!isMechanismTypeEnabled(type)) return') && mechanismRecommendationsText.includes('.filter(({ type }) => isMechanismTypeEnabled(type))') && appControllerSource.includes('const ENABLED_GUIDED_LESSONS = CLASSROOM_LESSONS.filter') && appProjectCommandsHookText.includes('!isMechanismTypeEnabled(lesson.mechanismType)'), 'all new-work mechanism entry points share the central linkage-and-gear availability gate');
 const foundryFitContractSeed = createDefaultMechanism('4bar', 'foundry-fit-contract');
 const foundryFitContract = fitMechanismToTargetPath(sample, foundryFitContractSeed, 'path-right-arm');
@@ -3221,7 +3221,7 @@ assert(['B', 'C', 'E'].includes(foundryFitContract.fabricationMetadata?.pathFit?
 
 const exactFourBarSeed = {
   ...createDefaultMechanism('4bar', 'exact-fit-contract'),
-  anchorX: 0,
+  anchorX: -160,
   anchorY: 0,
   groundLength: 240,
   crankLength: 80,

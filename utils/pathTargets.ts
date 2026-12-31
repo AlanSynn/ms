@@ -111,7 +111,7 @@ export const isSavedFitWarning = (warning: string) =>
   warning.startsWith("Closest kit fit:") || warning === "No fabrication-valid path fit.";
 
 /**
- * Both can be built. A `fit` stays within the tolerance everywhere; `closest` is the nearest of all that can be built, or a
+ * Both can be built. A `fit` stays within the tolerance everywhere that the limb reaches; `closest` is the nearest of all that can be built, or a
  * four-bar that a student changed by hand. How far it runs from the path is measured where it is shown (`distanceFromPath`).
  */
 export const isBuildableFit = (fit?: MechanismPathFitMetadata) => fit?.status === "fit" || fit?.status === "closest";

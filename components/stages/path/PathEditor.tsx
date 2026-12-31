@@ -489,7 +489,6 @@ export const PathEditor = ({
             jointLabel={jointLabel}
             updateChainRoot={updateChainRoot}
             updateIkHandle={updateIkHandle}
-            motionWarning={selectedPath ? pathPreview?.warnings?.[selectedPath.id]?.[0]?.replace("Move target", "Move path") : undefined}
             resetMotionJoints={resetMotionJoints}
             setBendDirection={setBendDirection}
           />,

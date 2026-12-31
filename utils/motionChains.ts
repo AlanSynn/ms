@@ -1,4 +1,5 @@
 import type { Point, ProjectState, StandardSkeleton } from '../types';
+import { SCENE_PX_PER_MM } from './coordinates';
 
 export type MotionChainKind = 'invalid' | 'root-only' | 'two-joint-direct' | 'three-joint-ik' | 'multi-joint';
 
@@ -117,14 +118,41 @@ function motionRootOptionsFor(skeleton: StandardSkeleton, partRootJointId: strin
     return lastLocked >= 0 ? chain.slice(lastLocked) : chain;
 }
 
-/** Whether the end of a limb that keeps its first joint in place comes to a point. A single joint goes anywhere. */
-export const limbReaches = (skeleton: StandardSkeleton, jointIds: readonly string[]) => {
+/** What the joints of a real limb give: a millimeter. */
+export const JOINT_PLAY = SCENE_PX_PER_MM;
+
+/** How far the end of a limb that keeps its first joint in place comes. Undefined for a single joint, which goes anywhere. */
+const limbRoom = (skeleton: StandardSkeleton, jointIds: readonly string[]) => {
     const joints = jointIds.map(id => skeleton.joints[id].position);
-    const away = (point: Point) => Math.hypot(point.x - joints[0].x, point.y - joints[0].y);
     const lengths = joints.slice(1).map(({ x, y }, index) => Math.hypot(x - joints[index].x, y - joints[index].y));
+    if (!lengths.length) return undefined;
     const longest = lengths.reduce((sum, length) => sum + length, 0);
-    const shortest = Math.max(0, 2 * Math.max(...lengths) - longest);
-    return (point: Point) => !lengths.length || away(point) <= longest + 0.5 && away(point) >= shortest - 0.5;
+    return { root: joints[0], longest, shortest: Math.max(0, 2 * Math.max(...lengths) - longest) };
+};
+
+/** Whether the end of a limb comes to a point, or as close as `play`. */
+export const limbReaches = (skeleton: StandardSkeleton, jointIds: readonly string[], play = 0.5) => {
+    const room = limbRoom(skeleton, jointIds);
+    return ({ x, y }: Point) => {
+        if (!room) return true;
+        const away = Math.hypot(x - room.root.x, y - room.root.y);
+        return away <= room.longest + play && away >= room.shortest - play;
+    };
+};
+
+/** A part between two joints, such as a head on its neck, turns and does nothing else: its end stays on one circle. */
+export const onlyTurns = (jointIds: readonly string[]) => jointIds.length === 2;
+
+/** The point that the end of a limb comes to on the way to this one. */
+export const nearestInReach = (skeleton: StandardSkeleton, jointIds: readonly string[]) => {
+    const room = limbRoom(skeleton, jointIds);
+    return <Place extends Point>(point: Place): Place => {
+        if (!room) return point;
+        const { root, longest, shortest } = room;
+        const away = Math.hypot(point.x - root.x, point.y - root.y);
+        const share = away ? Math.min(longest, Math.max(shortest, away)) / away : 1;
+        return share === 1 ? point : { ...point, x: root.x + (point.x - root.x) * share, y: root.y + (point.y - root.y) * share };
+    };
 };
 
 /** Joints that move include every branch attached below the fixed start. */

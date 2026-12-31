@@ -10,7 +10,8 @@ import { fabricationBoardCoordinateCallout } from "../../../utils/fabrication";
 import { referenceRecipeForType } from "../../../utils/mechanismReference";
 import { mechanismTemplateLabel } from "../../../utils/mechanismTemplates";
 import { resolvedMechanismOutputBindings } from "../../../utils/mechanismBindings";
-import { playableMotionPaths } from "../../../utils/motion";
+import { pathsWithoutMechanism, playableMotionPaths } from "../../../utils/motion";
+import { pathOwnerLabel } from "../../../utils/pathTargets";
 import { downloadText } from "../../../utils/project";
 import { downloadPdf } from "../../../utils/pdfDownload";
 import { makeKitSheetPdf } from "../../../utils/kitSheetPdf";
@@ -45,6 +46,7 @@ export const BlueprintControlPanel = ({
   buildPlan,
   selectedRecipe,
   onSelectRecipe,
+  onAddMechanism,
   onRecoverIssue,
   onRecoverMechanism,
 }: {
@@ -65,6 +67,7 @@ export const BlueprintControlPanel = ({
   buildPlan: BuildPlanV1;
   selectedRecipe?: FabricationRecipe;
   onSelectRecipe: (mechanismId: string) => void;
+  onAddMechanism: (pathId: string) => void;
   onRecoverIssue: (issue: FabricationIssue) => void;
   onRecoverMechanism: (mechanismId: string) => void;
 }) => {
@@ -99,7 +102,7 @@ export const BlueprintControlPanel = ({
     return hasDetachedWarning || !hasUsableBinding;
   });
   // Pieces print without a mechanism, but they cannot make the drawn motion: say so and point to Foundry.
-  const unassignedMotions = buildPlan.motions.filter((motion) => !motion.mechanismRefs.length);
+  const unassignedMotions = pathsWithoutMechanism(project);
   const piecesOnly = !validation.errors.length && unassignedMotions.length > 0;
   const recoveryLabel = (issue: FabricationIssue) =>
     issue.recoveryAction === "Choose target + path"
@@ -212,7 +215,7 @@ export const BlueprintControlPanel = ({
           {piecesOnly && (
             <div className="warning" data-testid="blueprint-pieces-only">
               {recipes.length ? "" : "Pieces only. "}Fix: Add a mechanism for{" "}
-              {unassignedMotions.length === 1 ? unassignedMotions[0].label : `${unassignedMotions.length} motions`}.
+              {unassignedMotions.length === 1 ? pathOwnerLabel(project, unassignedMotions[0]) : `${unassignedMotions.length} motions`}.
             </div>
           )}
           {!validation.errors.length && !validation.warnings.length && !inactiveMechanisms.length && !unassignedMotions.length && (
@@ -230,7 +233,7 @@ export const BlueprintControlPanel = ({
               type="button"
               className="btn-primary"
               data-testid="blueprint-add-mechanism"
-              onClick={() => goStage("foundry")}
+              onClick={() => onAddMechanism(unassignedMotions[0].id)}
             >
               Add mechanism
             </button>

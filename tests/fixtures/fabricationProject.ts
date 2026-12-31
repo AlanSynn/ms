@@ -10,8 +10,8 @@ import type { ProjectState } from '../../types';
 
 /**
  * A deterministic fitted four-bar for export/renderer contracts: a 3-hole input link, a 7-hole coupler and a 5-hole output
- * link, which can be built and turned all the way round, on a path that is exactly the motion of its output joint. The hand
- * reaches part of that path.
+ * link, which can be built and turned all the way round, on a path that is exactly the motion of its output joint and
+ * that the hand can follow all the way round.
  * Keep this independent from the certified classroom baseline so export tests
  * retain a small, purpose-built mechanism and path fixture.
  */
@@ -19,7 +19,7 @@ export const createFabricationReadyFourBarProject = (): ProjectState => {
   const project = createSampleProject();
   const seed = {
     ...createDefaultMechanism('4bar', 'fabrication-fit-fixture'),
-    anchorX: 0,
+    anchorX: -160,
     anchorY: 160,
     groundLength: 240,
     crankLength: 80,

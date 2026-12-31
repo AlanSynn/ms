@@ -199,6 +199,7 @@ export const FoundryWorkflowPanel = ({
   foundryPhase,
   targetReady,
   targetBlocker,
+  pathFix,
   fitRequired,
   fitBusy = false,
   fitJobError,
@@ -220,6 +221,8 @@ export const FoundryWorkflowPanel = ({
   foundryPhase: number;
   targetReady: boolean;
   targetBlocker?: string;
+  /** What to do about the path when nothing fits it. */
+  pathFix?: string;
   fitRequired?: boolean;
   fitBusy?: boolean;
   fitJobError?: string;
@@ -311,7 +314,7 @@ export const FoundryWorkflowPanel = ({
       {!targetReady && <div className="warning">{targetBlocker ?? "Draw path first"}</div>}
       {fitJobError && <div className="warning">{fitJobError}</div>}
       {fitRequired && targetReady && !isBuildableFit(fit) && (
-        <div className="warning">{fit?.status === "rejected" ? NOTHING_FITS : FIT_MOTION_FIRST}</div>
+        <div className="warning">{fit?.status !== "rejected" ? FIT_MOTION_FIRST : pathFix ? `Fix: ${pathFix}` : NOTHING_FITS}</div>
       )}
       <OffPathNote project={project} mechanism={foundry} />
       <h4 className="section-title mt-4">Templates</h4>

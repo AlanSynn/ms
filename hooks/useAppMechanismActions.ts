@@ -32,6 +32,7 @@ import {
   keepFourBarMadeByHand,
   mechanismForBoard,
   mechanismWithGeneratedPath,
+  uid,
 } from "../utils/project";
 import { normalizeGearMeshMechanism } from "../utils/mechanismReference";
 import {
@@ -42,6 +43,7 @@ import {
   mechanismBindingsConflict,
   mechanismOutputBindings,
   mechanismOwnerForDraft,
+  mechanismToChange,
   mechanismWithOutputBindings,
   otherOutputs,
   replacePrimaryMechanismOutputBinding,
@@ -208,7 +210,8 @@ export const useAppMechanismActions = ({
             dispatch({ type: "upsert_mechanism", mechanism: fitted });
             const fit = fitted.fabricationMetadata?.pathFit;
             setCommandStatus(!targetPathId ? "Choose a motion path."
-              : fit && !isBuildableFit(fit) ? NOTHING_FITS : "Fit ready");
+              : !fit || isBuildableFit(fit) ? "Fit ready"
+                : motionPathReadiness(project, project.paths[targetPathId]).reason ?? NOTHING_FITS);
           });
         },
         failed: (error) => {
@@ -242,8 +245,8 @@ export const useAppMechanismActions = ({
           (binding) => binding.pathId === draft.targetPathId,
         ),
       );
-      const draftOwner = existingTarget ?? mechanismOwnerForDraft(project, draft) ??
-        project.mechanisms.find(mechanism => mechanism.id === foundryOwnerIdRef.current);
+      const draftOwner = mechanismToChange(project, draft.targetPathId, mechanismOwnerForDraft(project, draft) ??
+        project.mechanisms.find(mechanism => mechanism.id === foundryOwnerIdRef.current));
       const boundDraft = draft.targetPathId
         ? replacePrimaryMechanismOutputBinding(project, draft, draft.targetPathId, {
             outputTraceId: draft.fabricationMetadata?.pathFit?.outputTraceId,
@@ -258,15 +261,14 @@ export const useAppMechanismActions = ({
               ...otherOutputs(existingTarget, draft.targetPathId),
             ],
           )
-        : { ...boundDraft, id: draftOwner?.id ?? boundDraft.id };
-      if (!confirmBindingReplacement(committedDraft)) return false;
+        : { ...boundDraft, id: draftOwner?.id ?? uid("mech") };
       dispatch({
         type: "upsert_mechanism",
         mechanism: committedDraft,
       });
       return true;
     },
-    [confirmBindingReplacement, dispatch, foundry, project, setCommandStatus],
+    [dispatch, foundry, project, setCommandStatus],
   );
 
   const updateMechanism = useCallback(
@@ -589,7 +591,7 @@ export const useAppMechanismActions = ({
       const rawCandidate: MechanismConfig = {
           ...foundry,
           ...fittedFoundryParameters,
-          id: existingTarget?.id ?? foundryOwnerIdRef.current ?? pkg.mechanismId,
+          id: mechanismToChange(project, pkg.targetPathId, project.mechanisms.find(({ id }) => id === foundryOwnerIdRef.current))?.id ?? pkg.mechanismId,
           anchorX: pkg.pivot.x,
           anchorY: pkg.pivot.y,
           color: fittedFoundryParameters.color ?? foundry.color,
@@ -616,7 +618,6 @@ export const useAppMechanismActions = ({
         return;
       }
       const replacementOwner = project.mechanisms.find(candidate => candidate.id === boundCandidate.id);
-      if (!confirmBindingReplacement(boundCandidate)) return;
       const rawMechanism = mechanismWithGeneratedPath(
         boundCandidate,
         { preserveGeneratedPath: true },
@@ -733,7 +734,6 @@ export const useAppMechanismActions = ({
     },
     [
       dispatch,
-      confirmBindingReplacement,
       foundry,
       mechanismFitClient,
       project,

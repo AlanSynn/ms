@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 
+import { besidesReach } from './besidesReach';
 import type { MechanismConfig, Point, ProjectState } from '../types';
 import { createBuildPlanV1 } from '../utils/buildPlan';
 import { SCENE_PX_PER_MM } from '../utils/coordinates';
@@ -167,7 +168,7 @@ for (const buildKit of [undefined, LEGO_TECHNIC, DAZZLINKS]) {
 const jamsToo = mechanismWithGeneratedPath({ ...separate, couplerLength: mm(40), outputLinkLength: mm(80) });
 assert.equal(feasibilityStatusForRange(sampleFeasibleRange(jamsToo, kit)), 'may-jam');
 const { errors, warnings } = validateForFabrication({ ...withKit(), mechanisms: [jamsToo] });
-assert.deepEqual([errors, warnings].map((lines) => lines.filter((line) => line.startsWith('old:'))), [[`old: ${FIX}`], []], 'one line at a time: other gears change the motion too');
+assert.deepEqual([errors, warnings].map((lines) => besidesReach(lines.filter((line) => line.startsWith('old:')))), [[`old: ${FIX}`], []], 'one line at a time: other gears change the motion too');
 assert.deepEqual(validateMechanismPreviewReadiness(separate, kit), [], 'the 3D view still shows an old one');
 // On a board with its holes close together the smallest gear keeps too little card around its axle, also between two large ones.
 const largeEnds = linkage([40, 8, 8, 40]);

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 
+import { besidesReach } from './besidesReach';
 import type { MechanismConfig, PhysicalKitSettings, ProjectState } from '../types';
 import { createBuildPlanV1 } from '../utils/buildPlan';
 import { SCENE_PX_PER_MM } from '../utils/coordinates';
@@ -41,7 +42,7 @@ const changeSpacing = (project: ProjectState, gridPitchMm: number) =>
 const olderFile = (project: ProjectState, gridPitchMm: number): ProjectState =>
   ({ ...project, settings: { ...project.settings, physicalKit: kitAt(project, gridPitchMm) } });
 const open = (project: ProjectState) => loadProjectSnapshot(JSON.parse(serializeProject(project)));
-const blockersOf = (project: ProjectState) => mechanismBuildBlockers(project, project.mechanisms[0]);
+const blockersOf = (project: ProjectState) => besidesReach(mechanismBuildBlockers(project, project.mechanisms[0]));
 
 const LENGTHS = ['groundLength', 'crankLength', 'couplerLength', 'rockerLength', 'couplerPointDist', 'anchorX', 'anchorY'] as const;
 const inSpaces = (mechanism: MechanismConfig, pitchMm: number) =>

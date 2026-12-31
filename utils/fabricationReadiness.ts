@@ -5,6 +5,7 @@ import { camProfileSmoothnessWarning, gearTrainOutputRatio, linkageSolver } from
 import { linkWidthMm } from './kitStrips';
 import { mechanismParts, type MechanismPart } from './mechanismParts';
 import { fabricationPitchMmForMechanism, REFERENCE_DEFAULTS } from './mechanismReference';
+import { JOINT_PLAY } from './motionChains';
 import { segmentDistance } from './outlineContainment';
 
 export type FabricationFeasibleRange = {
@@ -106,15 +107,13 @@ const partsTouch = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings
         boardLinkDistance({ pin: p1, joint: j1, past: inputPast }, { pin: p2, joint: j2, past: outputPast }) < width;
 };
 
-/** The joints of a real linkage give about this much. */
-const JOINT_PLAY_MM = 1;
 
 /** Two links meet in the output joint. Where both lie in one line, it can go on to either side; on the screen it always takes the same one. */
 const linksLineUp = (type: MechanismType, { j1, j2, p2, effector }: SolvedState) => {
     if (type !== '4bar' && type !== 'gear_linkage') return false;
     const [from, joint, to] = type === '4bar' ? [j1, j2, p2] : [j1, effector, j2];
     const [first, second, apart] = [[from, joint], [joint, to], [from, to]].map(([a, b]) => Math.hypot(a.x - b.x, a.y - b.y));
-    return Math.min(first + second - apart, apart - Math.abs(first - second)) < JOINT_PLAY_MM * SCENE_PX_PER_MM;
+    return Math.min(first + second - apart, apart - Math.abs(first - second)) < JOINT_PLAY;
 };
 
 /** After how many turns of the drive gear both end gears of a gear linkage stand as they did at the start. */

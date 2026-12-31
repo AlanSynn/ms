@@ -7,7 +7,9 @@ import { compareFourBarFitRanks, retainFourBarFitCandidate } from './fourBarFitR
 import { kitCheckForMechanism } from './kitDesignCheck';
 import { generateMechanismPointTraces } from './kinematics';
 import { mechanismWithPartAt } from './mechanismBindings';
+import { JOINT_PLAY } from './motionChains';
 import { alignWith, cannotBeat, evenlyAlong, leastScore, LINE_SAMPLES, lineExtent, PATH_SAMPLES, pathCycles, pathTolerance, positionScore, type LineExtent, type PathAlignment } from './pathAlignment';
+import { reachOf } from './severalParts';
 
 /**
  * Lays the lines of mechanisms that can be built on a path, in whole holes of the board, and finds the one that runs closest
@@ -148,6 +150,8 @@ export const closestMechanismOnPath = <Line extends MechanismLine>(
   };
   const lines = allLines.filter((line) => fitsOnBoard(line) && (!kit.buildKit || kitHasPartsFor(line)));
   const count = lines.length && mechanismsBeside(project, mechanismFor(lines[0], { x: 0, y: 0 })).length ? CANDIDATES.beside : CANDIDATES.alone;
+  // A line that the limb cannot follow is none, however close to the path it is.
+  const { reaches } = reachOf(project, path.sceneObjectId ? { sceneObjectId: path.sceneObjectId } : { partId: path.partId }, path, JOINT_PLAY);
   const best: Candidate[] = [];
   const outOfReach = (score: number) => best.length === count && cannotBeat(score, best[best.length - 1].score);
   cycles.forEach(({ align, extent }, cycle) => {
@@ -160,6 +164,7 @@ export const closestMechanismOnPath = <Line extends MechanismLine>(
       for (const column of holesAround(extent.x / pitch - line.extent.x + half, Math.round(line.outputPin.x), line.rim)) {
         for (const row of holesAround(extent.y / pitch - line.extent.y + half, Math.round(line.outputPin.y), line.rim)) {
           const anchor = { x: (column - half) * pitch, y: (row - half) * pitch };
+          if (!line.points.every((point) => reaches({ x: anchor.x + point.x * pitch, y: anchor.y + point.y * pitch }))) continue;
           if (outOfReach(leastScore(anchor.x + line.extent.x * pitch - extent.x, anchor.y + line.extent.y * pitch - extent.y, spread))) continue;
           const fit = align(
             line.points.map((point) => ({ x: anchor.x + point.x * pitch, y: anchor.y + point.y * pitch })),
