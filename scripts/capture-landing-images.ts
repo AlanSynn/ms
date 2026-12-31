@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Captures the teacher landing page's pictures from the production app, so every
+// Captures the pictures of the home page and the pages beside it from the production app, so every
 // screenshot on the page is the shipped app, and renders one real cut sheet. Also
 // the pictures of Foundry on the pages of the ready lessons (docs/lessons.md).
 // Run against a production preview (docs/landing-page.md):
@@ -152,7 +152,7 @@ try {
     { of: { x: less.x + 25, y: less.y }, dx: 66, dy: 0 },
   ]);
 
-  // Each example card shows its guide's Blueprint build drawing: the board and
+  // Each card on guides/ shows its guide's Blueprint build drawing: the board and
   // everything on it. Its flat colors stay clean in a smaller file.
   for (const example of landingExamples()) {
     const page = await openGuide({ guide: example.id }, DRAWING_VIEWPORT);

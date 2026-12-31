@@ -40,16 +40,19 @@ A change to documents or tests alone needs no version and no deploy.
 
 ## Site layout
 
-A site build writes two pages into `dist/`:
+A site build writes the app and the pages beside it into `dist/`:
 
 - `dist/app/` is the app, built by Vite for `<site base>app/` (the `motioncraft-site-layout` plugin in `vite.config.ts`), with
   its own `version.json`.
 - `dist/index.html` is the [home page for teachers](landing-page.md), written by `scripts/build-landing.ts`, with its
   pictures and downloads under `dist/landing/`. The script also copies `app/version.json` to the root, so that a tab opened
   at the old root address still sees a new release.
+- `dist/lessons/`, `dist/guides/`, `dist/kit/` and `dist/classrooms/` are the pages that the home page leads to, from the same
+  script. A new folder needs a rule in `deploy/class/headers` and its name in `scripts/build-class-site.mjs`.
 
 The home page forwards a link that carries a query of the app (`lesson`, `assessment`, `assessmentKey`, `_rs`,
-`_ms_boot_retry`) to `app/`, so links made for the old root address keep working. Tauri builds and the dev server have only
+`_ms_boot_retry`) to `app/`, so links made for the old root address keep working. The places that it had until 0.0.32 (`#examples`, `#build`,
+`#teaching`) go on to the pages that have their content now. Tauri builds and the dev server have only
 the app. To look at the real layout on this machine:
 
 ```bash

@@ -1,6 +1,6 @@
-/* Teacher landing page (DESIGN.md, "Landing page"). Colors, radii, motion, and
-   the font are the app's --ms-* chrome tokens, which scripts/build-landing.ts
-   copies from index.html; this file adds no color of its own. */
+/* The frame of every page beside the app (docs/DESIGN.md, "Landing page"): type, buttons, header and footer. The home page
+   adds home.css, the pages beside it pages.css, and the page of a lesson lessons/lesson.css. Colors, radii, motion, and
+   the font are the app's --ms-* chrome tokens, which the build copies from index.html; no color is named here. */
 @font-face {
   font-family: 'Atkinson Hyperlegible Next';
   font-style: normal;
@@ -16,14 +16,13 @@ img { display: block; max-width: 100%; height: auto; }
 a { color: var(--ms-accent-strong); text-underline-offset: .18em; }
 a:hover { text-decoration-thickness: 2px; }
 :focus-visible { outline: 2px solid var(--ms-accent); outline-offset: 2px; }
-h1, h2, h3, h4 { margin: 0; color: var(--ms-ink); text-wrap: balance; }
+h1, h2, h3 { margin: 0; color: var(--ms-ink); text-wrap: balance; }
 /* No paragraph ends on a lone word where the browser can help. */
 p, li, dd, figcaption { text-wrap: pretty; }
 h1 { font-size: clamp(2.125rem, 4.4vw, 2.875rem); line-height: 1.1; font-weight: 800; letter-spacing: -.025em; }
 h2 { font-size: clamp(1.625rem, 3.2vw, 2.125rem); line-height: 1.15; font-weight: 800; letter-spacing: -.015em; }
 h3 { font-size: 1.1875rem; line-height: 1.3; font-weight: 750; letter-spacing: -.005em; }
-h4 { font-size: 1.0625rem; line-height: 1.3; font-weight: 750; }
-p, ul, ol, dl, figure { margin: 0; }
+p, ul, ol, dl, dd, figure { margin: 0; }
 ul, ol { padding: 0; }
 
 .skip-link { position: absolute; left: 1rem; top: -4rem; z-index: 10; padding: .75rem 1rem; border-radius: var(--ms-radius-md); background: var(--ms-bg); color: var(--ms-text); font-weight: 650; }
@@ -32,10 +31,10 @@ ul, ol { padding: 0; }
 .inner { max-width: 72rem; margin: 0 auto; padding: 0 clamp(1rem, 4vw, 3rem); }
 .section { padding: clamp(3rem, 7vw, 5rem) 0; }
 .band { background: var(--ms-bg-soft); }
+.lead { max-width: 36rem; margin-top: 1.25rem; color: var(--ms-text-soft); font-size: clamp(1.125rem, 1.8vw, 1.3125rem); line-height: 1.5; }
 .section-lead { margin-top: .75rem; color: var(--ms-text-soft); }
-/* Running text keeps the hero lead's width, about 75 characters a line, also
-   where a two-column row has stacked to full width. */
-.section-lead, .kit-lead, .hint, .build-steps, .after-steps, .flow, .aside, .privacy { max-width: 36rem; }
+/* Running text keeps the lead's width, about 75 characters a line, also where a two-column row has stacked to full width. */
+.section-lead, .hint { max-width: 36rem; }
 /* A hint is a line or two: two even lines read better than a long one and a stub. */
 .hint { margin-top: .375rem; color: var(--ms-muted); font-size: .9375rem; text-wrap: balance; }
 
@@ -44,171 +43,32 @@ ul, ol { padding: 0; }
 .button.primary { border-color: var(--ms-accent); background: var(--ms-accent); color: var(--ms-bg); }
 .button.primary:hover { border-color: var(--ms-accent-hover); background: var(--ms-accent-hover); }
 .button.primary:active { border-color: var(--ms-accent-press); background: var(--ms-accent-press); }
+.toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 48px; padding: .5rem .875rem; border-radius: var(--ms-radius-md); background: var(--ms-bg-soft); font-weight: 650; cursor: pointer; }
+.toggle-row input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--ms-accent); cursor: pointer; }
+.copy-status { color: var(--ms-text-soft); font-size: .9375rem; font-weight: 650; overflow-wrap: anywhere; }
+.copy-status:empty { display: none; }
+dt { color: var(--ms-muted); font-size: .9375rem; font-weight: 650; }
 
 .site-header { border-bottom: 1px solid var(--ms-line); background: var(--ms-bg); }
 .header-inner { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.25rem; padding-top: .625rem; padding-bottom: .625rem; }
 .brand { display: inline-flex; align-items: center; gap: .625rem; min-height: 44px; margin-right: auto; color: var(--ms-ink); font-size: 1.1875rem; font-weight: 800; text-decoration: none; }
-.site-nav { display: flex; flex-wrap: wrap; gap: .25rem; }
-.site-nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .75rem; border-radius: var(--ms-radius-md); color: var(--ms-text); font-weight: 650; text-decoration: none; }
-.site-nav a:hover { background: var(--ms-bg-soft); }
-@media (max-width: 47.99rem) {
-  .site-nav { order: 3; width: 100%; margin-left: -.75rem; }
-}
-/* Four links share a row with the brand and the button only from 60rem. Below
-   that they take their own row, and on a phone two rows of two, so the button
-   stays beside the brand and no link sits alone. (This file ships inside the
-   page, so its comments never name the build that adds the fourth link.) */
-@media (max-width: 59.99rem) {
-  .site-nav:has(> :nth-child(4)) { order: 3; width: 100%; margin-left: -.75rem; }
-}
-/* On a phone the gaps, the brand and the button tighten so the button keeps its
-   place beside the brand at 360px, and with wider text rendering at 390px. */
+.site-nav { display: flex; gap: .25rem; }
+.site-nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .75rem; border-radius: var(--ms-radius-md); color: var(--ms-text); font-weight: 650; text-decoration: none; white-space: nowrap; }
+.site-nav a:hover, .site-nav a[aria-current] { background: var(--ms-bg-soft); }
+/* Narrower, the links take their own row, so that Open MotionCraft stays beside the brand. */
+@media (max-width: 47.99rem) { .site-nav { order: 3; width: 100%; margin-left: -.75rem; } }
 @media (max-width: 31.99rem) {
-  .site-nav:has(> :nth-child(4)) { display: grid; grid-template-columns: repeat(2, max-content); }
   .header-inner { column-gap: .75rem; }
   .brand { gap: .5rem; font-size: 1.0625rem; }
   .header-inner > .button { padding: 0 .875rem; }
 }
 
-.hero-inner { display: grid; gap: 2.5rem 3.5rem; align-items: center; padding-top: clamp(2.5rem, 6vw, 4.5rem); padding-bottom: clamp(3rem, 7vw, 5rem); }
-@media (min-width: 60rem) { .hero-inner { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.lead { max-width: 36rem; margin-top: 1.25rem; color: var(--ms-text-soft); font-size: clamp(1.125rem, 1.8vw, 1.3125rem); line-height: 1.5; }
-.actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.75rem; }
-.shot { width: 100%; border: 1px solid var(--ms-line-strong); border-radius: var(--ms-radius-lg); background: var(--ms-bg); }
-
-/* Used in real classrooms: the numbers (two by two on a phone, one row of four
-   from a tablet up), photos from the classes, and what the teachers said. */
-.stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem 1.5rem; margin-top: 2rem; list-style: none; }
-@media (min-width: 48rem) { .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.25rem 2rem; } }
-.stats li { padding-top: .875rem; border-top: 1px solid var(--ms-line-strong); color: var(--ms-text-soft); }
-.stats strong { display: block; margin-bottom: .375rem; color: var(--ms-ink); font-size: clamp(2.125rem, 4vw, 2.75rem); font-weight: 800; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-/* The one row that runs the page's full width. With script it moves slowly to
-   the left, and it stops on hover, on focus, out of view, and with Pause photos;
-   without script or with reduced motion it is a row to scroll. Each photo keeps
-   a margin, not a gap, so half the doubled row is exactly one turn. The first
-   photo starts at the column's left edge, in line with the text above it. */
-.photo-strip { --strip-start: calc(max(0px, (100% - 72rem) / 2) + clamp(1rem, 4vw, 3rem)); margin-top: 2.5rem; padding: 0 clamp(1rem, 4vw, 3rem) .75rem var(--strip-start); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding: 0 clamp(1rem, 4vw, 3rem) 0 var(--strip-start); }
-.photos { display: flex; width: max-content; list-style: none; }
-.photos li { flex: none; width: 18rem; margin-right: 1rem; scroll-snap-align: start; }
-@media (max-width: 31.99rem) { .photos li { width: 15rem; } }
-.photo { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border: 1px solid var(--ms-line-strong); border-radius: var(--ms-radius-lg); background: var(--ms-bg-strong); }
-.photos figcaption { max-width: none; margin-top: .5rem; color: var(--ms-text-soft); }
-.photo-strip.is-moving { overflow: hidden; }
-.photo-strip.is-moving .photos { animation: photo-strip 90s linear infinite; }
-.photo-strip.is-moving:hover .photos, .photo-strip.is-moving:focus-within .photos, .photo-strip.is-paused .photos, .photo-strip.is-away .photos { animation-play-state: paused; }
-@keyframes photo-strip { to { transform: translateX(-50%); } }
-.strip-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; margin-top: 1rem; }
-.strip-note { max-width: 36rem; color: var(--ms-muted); font-size: .9375rem; }
-.quotes { display: grid; gap: 1.5rem 2.5rem; margin-top: 2.5rem; list-style: none; }
-@media (min-width: 60rem) { .quotes { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-/* Stacked below 60rem, a quote keeps the running-text width. */
-.quotes li { max-width: 36rem; padding-top: .875rem; border-top: 1px solid var(--ms-line-strong); }
-.quote { color: var(--ms-ink); font-size: 1.1875rem; font-weight: 650; line-height: 1.4; }
-.quote-by { margin-top: .5rem; color: var(--ms-muted); font-size: .9375rem; }
-
-/* Ready lessons: the lesson, what it needs, and its page, in rows like the kit files. */
-.lesson-list { margin-top: 2rem; border-top: 1px solid var(--ms-line-strong); list-style: none; }
-.lesson { display: grid; justify-items: start; align-items: center; gap: .75rem 2.5rem; padding: 1.125rem 0; border-bottom: 1px solid var(--ms-line-strong); }
-.lesson p { max-width: 36rem; color: var(--ms-text-soft); }
-.lesson-list + .hint { margin-top: 1rem; }
-@media (min-width: 40rem) {
-  .lesson { grid-template-columns: minmax(0, 1fr) auto; }
-  .lesson .button { grid-area: 1 / 2 / span 2; }
-}
-@media (min-width: 60rem) {
-  .lesson { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; }
-  .lesson .button { grid-area: auto; }
-}
-
-.steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 1.5rem 2.5rem; margin-top: 2rem; list-style: none; }
-.step { display: flex; align-items: flex-start; gap: .875rem; }
-.step-tile { flex: none; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: var(--ms-radius-sm); color: var(--ms-bg); }
-.step-tile svg { width: 1.375rem; height: 1.375rem; }
-/* The rail's step tiles: each step's own color, shown only on its tile. */
-.step-tile[data-stage='character'] { background: var(--ms-tile-character); }
-.step-tile[data-stage='path'] { background: var(--ms-tile-path); }
-.step-tile[data-stage='foundry'] { background: var(--ms-tile-foundry); }
-.step-tile[data-stage='design'] { background: var(--ms-tile-design); }
-.step-tile[data-stage='blueprint'] { background: var(--ms-tile-blueprint); }
-.step-tile[data-stage='assembly'] { background: var(--ms-tile-assembly); }
-.step p { margin-top: .25rem; color: var(--ms-text-soft); }
-
-.journal { max-width: 34rem; margin-top: 1.5rem; }
-.toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 48px; padding: .5rem .875rem; border-radius: var(--ms-radius-md); background: var(--ms-bg-soft); font-weight: 650; cursor: pointer; }
-.toggle-row input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--ms-accent); cursor: pointer; }
-.examples { display: grid; gap: 1.5rem; margin-top: 2rem; list-style: none; }
-.example { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--ms-line-strong); border-radius: var(--ms-radius-lg); background: var(--ms-bg); }
-.example-image { width: 100%; aspect-ratio: 1; object-fit: cover; border-bottom: 1px solid var(--ms-line); background: var(--ms-scene-bg); }
-.example-body { display: flex; flex: 1; flex-direction: column; gap: .75rem; min-width: 0; padding: 1.25rem; }
-/* Two across on a laptop, so that four cards fill two rows. Narrower, one card per
-   row. Beside its text a drawing stands whole (its white margin meets the card's white). */
-@media (min-width: 60rem) { .examples { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (min-width: 40rem) {
-  .example { flex-direction: row; }
-  .example-image { flex: none; width: 40%; object-fit: contain; border-bottom: 0; border-right: 1px solid var(--ms-line); background: var(--ms-bg); }
-}
-.outcome { color: var(--ms-text-soft); }
-.cues { display: flex; flex-wrap: wrap; gap: .5rem; list-style: none; }
-.cues li { display: inline-flex; align-items: center; gap: .3em; min-height: 32px; padding: .25rem .75rem; border-radius: 999px; background: var(--ms-bg-strong); color: var(--ms-text-soft); font-size: .9375rem; }
-.cues strong { color: var(--ms-ink); font-weight: 750; }
-.example-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: auto; padding-top: .25rem; }
-.copy-status { color: var(--ms-text-soft); font-size: .9375rem; font-weight: 650; overflow-wrap: anywhere; }
-.copy-status:empty { display: none; }
-.downloads { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .75rem; color: var(--ms-text-soft); font-size: .9375rem; }
-.downloads a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .25rem; font-weight: 650; }
-.notes { border-top: 1px solid var(--ms-line); }
-.notes summary { padding: .75rem 0 .5rem; font-weight: 650; cursor: pointer; }
-.notes dl { display: grid; gap: .625rem; padding-bottom: .25rem; }
-.notes dl div, .mechanism dl div { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); align-items: baseline; gap: .75rem; }
-dt { color: var(--ms-muted); font-size: .9375rem; font-weight: 650; }
-dd { margin: 0; }
-
-.build-grid { display: grid; gap: 2rem 3.5rem; align-items: start; margin-top: 2rem; }
-@media (min-width: 60rem) { .build-grid { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); } }
-.build-steps { display: grid; gap: .875rem; padding-left: 1.5rem; }
-.build-steps li::marker, .flow li::marker { color: var(--ms-ink); font-weight: 800; }
-.build-steps strong { color: var(--ms-ink); }
-.after-steps { margin-top: 1.25rem; color: var(--ms-text-soft); }
-.kit { display: grid; gap: 2rem 3.5rem; align-items: start; margin-top: 3.5rem; }
-/* The cut sheet stands beside the file list from 48rem, not alone above it. */
-@media (min-width: 48rem) { .kit { grid-template-columns: 15rem minmax(0, 1fr); } }
-.sheet { width: 100%; max-width: 15rem; border: 1px solid var(--ms-line-strong); border-radius: var(--ms-radius-sm); background: var(--ms-bg); }
-figcaption { max-width: 15rem; margin-top: .625rem; color: var(--ms-muted); font-size: .9375rem; }
-.kit-lead { margin-top: .5rem; color: var(--ms-text-soft); }
-.file-group { margin-top: 1.75rem; }
-.file-list { margin-top: .75rem; border-top: 1px solid var(--ms-line-strong); list-style: none; }
-.file { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'name link' 'size link'; align-items: center; gap: 0 1rem; padding: .625rem 0; border-bottom: 1px solid var(--ms-line-strong); }
-@media (min-width: 40rem) { .file { grid-template-columns: minmax(0, 1fr) 8rem 9.5rem; grid-template-areas: 'name size link'; } }
-.file-name { grid-area: name; }
-.file-name strong { display: block; color: var(--ms-ink); font-weight: 750; }
-.file-name span { color: var(--ms-muted); font-size: .9375rem; }
-.file-size { grid-area: size; color: var(--ms-text-soft); font-size: .9375rem; font-variant-numeric: tabular-nums; }
-.file-links { grid-area: link; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
-.file-links .button { min-width: 4.5rem; }
-
-.teach-grid { display: grid; gap: 2.5rem 3.5rem; margin-top: 2rem; }
-@media (min-width: 60rem) { .teach-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.flow { display: grid; gap: .75rem; margin-top: 1rem; padding-left: 1.5rem; }
-.aside { margin-top: 1.25rem; padding: 1rem 1.125rem; border-radius: var(--ms-radius-md); background: var(--ms-bg-soft); color: var(--ms-text-soft); }
-.mechanisms { margin-top: 1rem; border-top: 1px solid var(--ms-line); list-style: none; }
-.mechanism { display: grid; gap: .5rem; padding: 1rem 0; border-bottom: 1px solid var(--ms-line); }
-.mechanism > p:first-of-type { color: var(--ms-text-soft); }
-.mechanism dl { display: grid; gap: .375rem; }
-.mechanism a { display: inline-flex; align-items: center; min-height: 44px; }
-.privacy { display: grid; gap: 1rem; margin-top: 1.5rem; list-style: none; color: var(--ms-text-soft); }
-.privacy strong { color: var(--ms-ink); }
-.privacy-links { display: flex; flex-wrap: wrap; gap: 0 1.5rem; margin-top: 1rem; }
-.privacy-links a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 650; }
-
 .site-footer { border-top: 1px solid var(--ms-line); color: var(--ms-muted); font-size: .9375rem; }
 .footer-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1.5rem; padding-top: 1rem; padding-bottom: 1rem; }
-.site-footer nav { display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
+.site-footer nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.25rem; }
 .site-footer a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ms-text-soft); }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   * { transition: none !important; }
-  /* If the setting changes after the page loads, the strip stops and scrolls. */
-  .photo-strip.is-moving { overflow-x: auto; }
-  .photo-strip.is-moving .photos { animation: none; }
 }

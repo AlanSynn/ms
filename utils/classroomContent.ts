@@ -30,7 +30,7 @@ export interface ClassroomMechanismUseExample {
     mechanismType: MechanismType;
     label: string;
     useCase: string;
-    /** What a teacher should see happen (landing page). It can answer the question, so students never see it. */
+    /** What a teacher should see happen (guides/). It can answer the question, so students never see it. */
     watchFor: string;
     /** Where a student should look. It never says what happens there. */
     lookAt: string;

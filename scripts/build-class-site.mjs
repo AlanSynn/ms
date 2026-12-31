@@ -37,9 +37,9 @@ const read = path => readFileSync(path, 'utf8');
 if (!read('dist/app/index.html').includes('src="/app/assets/') || read('dist/app/index.html').includes('/ms/')) {
   throw new Error('The class space site serves the app at /app/ under the / base path.');
 }
-const landing = read('dist/index.html');
-if (!landing.includes('data-motioncraft-landing=') || !landing.includes('href="class/privacy/"')) {
-  throw new Error('The home page is the landing page of a class space build, and links the class space privacy notice.');
+const home = read('dist/index.html');
+if (!home.includes('data-motioncraft-landing=') || !home.includes('href="class/privacy/"')) {
+  throw new Error('The home page is the one of a class space build, and links the class space privacy notice.');
 }
 for (const page of ['dist/class/index.html', 'dist/class/terms/index.html', 'dist/class/privacy/index.html', 'dist/class/schools/index.html']) {
   if (!existsSync(page)) throw new Error(`Missing ${page}: the teacher page and its policies are part of the site.`);
@@ -48,7 +48,7 @@ for (const page of ['dist/class/index.html', 'dist/class/terms/index.html', 'dis
 const headers = read('dist/_headers');
 for (const page of assets.filter(file => file.endsWith('.html')).map(file => file.slice('dist'.length))) {
   for (const address of [page.replace(/index\.html$/, ''), page]) {
-    const folder = address.match(/^\/(?:(?:class\/)?(?:studies|studio)|lessons|go)\//)?.[0];
+    const folder = address.match(/^\/(?:(?:class\/)?(?:studies|studio)|lessons|guides|kit|classrooms|go)\//)?.[0];
     const rules = folder ? [address, folder + '*'] : [address];
     if (!rules.some(rule => headers.includes(`\n${rule}\n  Cache-Control: public, no-cache, no-transform\n`))) throw new Error(`No rule for ${address} in deploy/class/headers.`);
   }

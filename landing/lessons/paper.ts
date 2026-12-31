@@ -1,15 +1,11 @@
 // What the printed pages of the lessons are made of (docs/lessons.md). They print in black on white, and Safari prints no
 // background of an element, so a mark or a number is a line, text or part of a picture, and never a filled box.
 import { encodeQr, qrPath, qrViewBox } from '../../class/qr';
-import { escapeHtml, keepUnitsTogether } from '../page';
+import { escapeHtml, keepUnitsTogether, type Site } from '../shell';
 import { asTyped, goPath } from './address';
 import { READY_LESSONS, type LessonPageId, type LessonStart } from './lessons';
 
-export type LessonSite = {
-  version: string;
-  /** A build with the class space, where a group can have a card (docs/class-space.md). */
-  classSpace: boolean;
-};
+export type LessonSite = Site;
 
 /** Where the pages say they are until their script (landing/lessons/client.ts) puts in the site that they came from. */
 export const HOME_SITE = 'https://motioncraft.org/';

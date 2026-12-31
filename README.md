@@ -45,7 +45,7 @@ keeps, [RULES.md](RULES.md) what must not happen, and [HYPOTHESIS.md](HYPOTHESIS
 |---|---|
 | [DESIGN.md](docs/DESIGN.md) | colors, type, sizes and components, with the reasons |
 | [PRODUCT.md](docs/PRODUCT.md) | the summary that the design tool impeccable reads |
-| [landing-page.md](docs/landing-page.md) | the home page for teachers: where its content comes from, adding an example, new pictures |
+| [landing-page.md](docs/landing-page.md) | the home page and the pages beside it: where their content comes from, adding a guide, new pictures |
 | [lessons.md](docs/lessons.md) | the ready lessons: where one lives, its addresses, adding one, checking and printing its pages |
 | [classroom-return-ux.md](docs/classroom-return-ux.md) | opening, saving, recovery, a lost connection, more than one path |
 | [earlier-versions-design.md](docs/earlier-versions-design.md) | earlier versions of a project and going back to one |

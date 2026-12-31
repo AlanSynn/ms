@@ -1,0 +1,42 @@
+/* The moving pictures of the home page (landing/stage/). The figures bring the colors of the canvas; everything here is chrome. */
+/* The room at both ends is 10 of 820 mm, and 30 of 460 mm on a phone, where the wide ones stand at the end. Holes are 20 mm apart, so they stay under the pins. */
+.film-board { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 0 calc(100% * 10 / 820); border: 1px solid var(--ms-line-strong); border-radius: 14px; background: var(--ms-bg); overflow: hidden; }
+.film-board svg { display: block; width: 100%; user-select: none; -webkit-user-select: none; }
+.film-board .actor { position: relative; overflow: visible; }
+.film-board .holes { position: absolute; inset: 0; height: 100%; fill: var(--ms-line-strong); transition: opacity .4s; }
+.film-foot { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-top: .75rem; min-height: 2.75rem; }
+.beats { display: flex; flex-wrap: wrap; gap: .25rem 2.25rem; margin: 0; padding: 0; list-style: none; font-size: 1.1875rem; font-weight: 750; color: var(--ms-muted); }
+.beats li { padding-bottom: .125rem; border-bottom: 3px solid transparent; transition: color .2s, border-color .2s; }
+.film[data-beat='draw'] .beats li:nth-child(1), .film[data-beat='find'] .beats li:nth-child(2), .film[data-beat='build'] .beats li:nth-child(3) { color: var(--ms-ink); border-color: var(--ms-tile-path); }
+.film .wheel, .step-stage .wheel { opacity: 0; transition: opacity .2s; }
+.film.is-held .wheel { opacity: 1; }
+.film .links > g { transition: opacity .25s; }
+.film .pin { transition: transform .3s; }
+.film .joint { transform: scale(1); }
+.film[data-beat='draw'] .links > g { opacity: 0; }
+.film[data-beat='draw'] .joint, .film[data-beat='find'] .joint { transform: scale(0); }
+.film[data-beat='draw'] .holes, .film[data-beat='find'] .holes { opacity: 0; }
+.film[data-beat='find'] .links > g:nth-child(2) { transition-delay: .15s; }
+.film[data-beat='find'] .links > g:nth-child(3) { transition-delay: .3s; }
+.film[data-beat='find'] .links > g:nth-child(n + 4) { transition-delay: .45s; }
+.trace path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.trace .edge { stroke: var(--ms-ink); stroke-width: 5; }
+.trace .band { stroke: var(--ms-bg); stroke-width: 4; }
+.trace .core { stroke: var(--ms-tile-path); stroke-width: 2.6; }
+.film .trace { transition: opacity .3s; }
+.film[data-beat='build'] .trace { opacity: 0; }
+.stage svg, .step-stage svg { display: block; width: 100%; user-select: none; -webkit-user-select: none; }
+.stage svg { aspect-ratio: 1; }
+.step-stage svg { height: 100%; }
+.step-stage .joint, .step-stage[data-step-stage='draw'] .links { display: none; }
+.step-stage[data-step-stage='find'] .figure { opacity: .3; }
+.grab { fill: transparent; cursor: grab; touch-action: none; outline: none; }
+.grab:active { cursor: grabbing; }
+.grab:focus-visible { stroke: var(--ms-accent); stroke-width: 3; }
+.stage .figure, .film .figure { cursor: pointer; }
+@media (max-width: 47.99rem) {
+  .film-board { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0 calc(100% * 30 / 460); }
+  .film-board .actor:nth-of-type(n + 4) { display: none; }
+  .film-foot { align-items: flex-start; }
+  .beats { flex-direction: column; font-size: 1.0625rem; }
+}

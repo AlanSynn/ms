@@ -18,7 +18,7 @@ const IPAD_UA = 'Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1
 test.describe('teacher page absent', () => {
   test.skip(CLASS_SPACE, 'the class space build runs the teacher page flows instead');
 
-  test('a build without the class space has no teacher page, and the landing page names none', async ({ page, request }) => {
+  test('a build without the class space has no teacher page, and the home page names none', async ({ page, request }) => {
     expect((await request.get(TEACHER_PATH)).status()).toBe(404);
     await page.goto(SITE_PATH);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -68,9 +68,9 @@ test.describe('teacher page', () => {
     await expect(page.getByTestId('teacher-class').filter({ hasText: name })).toHaveCount(0);
   };
 
-  test('the landing page of a class space build leads to the teacher page', async ({ page }) => {
+  test('the home page of a class space build leads to the teacher page', async ({ page }) => {
     await page.goto(SITE_PATH);
-    const link = page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: 'Class space' });
+    const link = page.getByRole('navigation', { name: 'Site' }).getByRole('link', { name: 'Class space' });
     await expect(link).toHaveAttribute('href', 'class/');
     await link.click();
     await expect(page.getByTestId('teacher-sign-in')).toBeVisible();

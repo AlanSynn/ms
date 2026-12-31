@@ -85,7 +85,7 @@ ${table('classes', [
   ['You ask', '“What should people understand when they see it?”', '“Which one do others understand?” “Which one can the machine do?”', '“Which link is different from the screen?” Let them find it.'],
   ['If the bell rings early', 'A motion on paper is enough. It can go into the app next time.', 'The choice and its reason are enough. Painting can wait.', 'The group writes down its step. Plan a fourth class.'],
 ], ['', 'Class 1: make', 'Class 2: choose', 'Class 3: build'])}
-<p><b>The kit for a group.</b> The board with holes, and for the Waving arm as it opens: ${parts}. Other motions take other links, so have links with ${linkHoles.slice(0, -1).join(', ')}, and ${linkHoles.at(-1)} holes. ${ui('Blueprint')} lists what a project takes. The files are on the home page under Cut and build, for a laser cutter or a printer. Without a laser cutter, print the board on four sheets and tape them on cardboard.</p>
+<p><b>The kit for a group.</b> The board with holes, and for the Waving arm as it opens: ${parts}. Other motions take other links, so have links with ${linkHoles.slice(0, -1).join(', ')}, and ${linkHoles.at(-1)} holes. ${ui('Blueprint')} lists what a project takes. The files are at <span data-host translate="no">motioncraft.org</span>/kit, for a laser cutter or a printer. Without a laser cutter, print the board on four sheets and tape them on cardboard.</p>
 <p><b>Another kit?</b> Everybody chooses it in ${ui('Options')} under ${ui('Build with')}, before ${ui('Fit motion')}. ${ui('Blueprint')} then lists its parts, and Assembly has one list of steps.</p>
 <p><b>A group has no pieces yet?</b> ${byCard(site,
   `Open its newest file with ${ui('Open Project')}, then press ${ui('Blueprint')} and ${ui('Download Build PDF')}.`,

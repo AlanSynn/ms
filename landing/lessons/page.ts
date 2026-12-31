@@ -1,6 +1,6 @@
 // The page of a ready lesson (`lessons/<id>/`): what a teacher needs to run it, then its pages as they print. Print pages
 // prints the sheets and nothing else. scripts/build-lessons.ts writes the pages.
-import { escapeHtml, keepUnitsTogether } from '../page';
+import { KIT_HREF, escapeHtml, keepUnitsTogether, renderFooter, renderHeader } from '../shell';
 import { goPath } from './address';
 import { asksForCard, MOTIONCRAFT_KIT, type LessonPageId, type LessonStart, type ReadyLesson } from './lessons';
 import { address, qrCode, type LessonSite } from './paper';
@@ -43,21 +43,14 @@ export const renderLessonPage = (lesson: ReadyLesson, site: LessonSite) => `<!DO
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
-<header class="site-header">
-<div class="inner header-inner">
-<a class="brand" href="${ROOT}"><img src="${ROOT}landing/icon.png" alt="" width="32" height="32"><span>MotionCraft</span></a>
-<nav class="site-nav" aria-label="Site">
-<a href="${ROOT}#lessons">Lessons</a>${site.classSpace ? `\n<a href="${ROOT}class/">Class space</a>` : ''}
-</nav>
-</div>
-</header>
+${renderHeader(site, ROOT)}
 <main id="main">
 <section class="run">
 <div class="inner">
 <h1>${text(lesson.title)}</h1>
 <p class="lead">${text(lesson.does)}</p>
 <dl class="facts">
-${facts(lesson).map(([term, detail]) => `<div><dt>${term}</dt><dd>${detail === MOTIONCRAFT_KIT ? `<a href="${ROOT}#build">${text(detail)}</a>: files to print or cut` : keepUnitsTogether(text(detail))}</dd></div>`).join('\n')}
+${facts(lesson).map(([term, detail]) => `<div><dt>${term}</dt><dd>${detail === MOTIONCRAFT_KIT ? `<a href="${ROOT}${KIT_HREF}">${text(detail)}</a>: files to print or cut` : keepUnitsTogether(text(detail))}</dd></div>`).join('\n')}
 </dl>
 <ol class="run-steps">
 <li>
@@ -87,16 +80,7 @@ ${several(lesson) ? starts(lesson) : ''}
 ${lesson.pages.map(({ id }) => LESSON_SHEETS[id as LessonPageId](site)).join('\n')}
 </section>
 </main>
-<footer class="site-footer">
-<div class="inner footer-inner">
-<p>MotionCraft v${text(site.version)}</p>
-<nav aria-label="Footer">
-<a href="${ROOT}app/">Open MotionCraft</a>
-<a href="${ROOT}#lessons">Lessons</a>
-<a href="${ROOT}#privacy">Privacy</a>
-</nav>
-</div>
-</footer>
+${renderFooter(site, ROOT)}
 </body>
 </html>
 `;

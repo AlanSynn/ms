@@ -53,7 +53,7 @@ cannot disagree:
 | `workers/*.ts` | one small file for each browser worker, which runs its job from `runtime/`. The build lets it use the page's own files (`workersWithThePage` in `vite.config.ts`) |
 | `components/stages/` | one folder for each step, with `shell/`, `ui/`, `support/` and `classSpace/` beside them |
 | `hooks/`, `App.tsx` | the wiring: `useMotionCraftAppController.ts` connects state, commands and steps |
-| `landing/`, `class/` | the pages for teachers: the home page, and the class space with its policies |
+| `landing/`, `class/` | the pages for teachers: the home page with lessons, guides, kit and classrooms beside it, and the class space with its policies |
 | `workers/class/`, `workers/feedback/` | the two Cloudflare Workers, which share their protocols with the app in `shared/` |
 | `fabrication/` | the generator of the printable parts. Its output is never edited by hand |
 
@@ -61,11 +61,12 @@ cannot disagree:
 
 | What | Where |
 |---|---|
-| a guide | `CLASSROOM_LESSONS` in `utils/project.ts` and its picture in `EXAMPLE_IMAGES` in `landing/content.ts`. The home page, the lesson link and the teacher page follow. A character or an object of its own is drawn in `utils/guideFigures.ts`, which loads with its guide (`hasOwnFigure`). `tests/guide-figures.test.ts` holds a character to what children can cut and pin. One with a character also gets its four-bars in `GUIDE_FOUR_BARS`: the one closest to its line that can be built (`utils/readyToBuild.ts`) and folds the limb as in life is made for the board and the kit of the class, and made again when these change, until somebody changes its path or its mechanism. `tests/guides-on-every-board.test.ts` holds every guide to that |
+| a guide | `CLASSROOM_LESSONS` in `utils/project.ts` and its picture in `EXAMPLE_IMAGES` in `landing/content.ts`. `guides/`, the lesson link and the teacher page follow. A character or an object of its own is drawn in `utils/guideFigures.ts`, which loads with its guide (`hasOwnFigure`). `tests/guide-figures.test.ts` holds a character to what children can cut and pin. One with a character also gets its four-bars in `GUIDE_FOUR_BARS`: the one closest to its line that can be built (`utils/readyToBuild.ts`) and folds the limb as in life is made for the board and the kit of the class, and made again when these change, until somebody changes its path or its mechanism. `tests/guides-on-every-board.test.ts` holds every guide to that |
 | a question or a question set | `utils/classroomQuestions.ts`, with its answer in `tests/question-sets.test.ts`; `CLASSROOM_ASSESSMENT_BUNDLES` in `utils/classroomContent.ts`, with its key in `utils/questionSets.ts`. [The question card](docs/student-support.md#the-question-card) lists the sets |
 | a place that holds a part | `mechanismSpots` and `placeOfHole` in `utils/mechanismPlaces.ts` say which holes a mechanism has, and the id of a hole (`E3`, `H2:1:0`) is the `portId` of the output there. Traces and `placeParts` say where it is. `utils/severalParts.ts` decides which holes a further part can take, `utils/collidingParts.ts` where it runs into something else that this or another mechanism moves, `utils/collidingLinks.ts` where the links of two mechanisms do, and `utils/partChoices.ts`, which loads with Design, picks one |
 | a kit | `utils/kitCatalog.ts`; `docs/kit-pilot.md` says when it counts as tested |
-| a ready lesson | `READY_LESSONS` in `landing/lessons/lessons.ts`, and its pages beside it. The home page, the teacher page, the lesson's page and its short address follow (`docs/lessons.md`) |
+| somebody or something that moves on the home page | `landing/stage/` ([the moving pictures](docs/landing-page.md#the-moving-pictures)) |
+| a ready lesson | `READY_LESSONS` in `landing/lessons/lessons.ts`, and its pages beside it. `lessons/`, the teacher page, the lesson's page and its short address follow (`docs/lessons.md`) |
 | a command, menu entry or shortcut | `utils/appCommands.ts` and `utils/appCommandHandlers.ts`. `utils/featureDestinations.ts` makes it findable |
 | help | `utils/contextHelp.ts` |
 | something that the canvas can show or hide | `utils/shownLayers.ts`, and the `layers` of the steps that draw it. The list under the canvas, the search and the question cards take its name from there |

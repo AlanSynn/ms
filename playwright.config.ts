@@ -23,9 +23,9 @@ const serverPort = Number(process.env.PLAYWRIGHT_PORT ?? 5173);
 if (!Number.isInteger(serverPort) || serverPort < 1 || serverPort > 65535) {
   throw new Error('PLAYWRIGHT_PORT must be a valid TCP port');
 }
-// A production preview serves the teacher landing page at the site base and the
+// A production preview serves the home page at the site base and the
 // app under app/ (vite.config.ts); the dev server serves only the app, at the base.
-// Specs open the app at PLAYWRIGHT_BASE_PATH and the landing page at PLAYWRIGHT_SITE_PATH.
+// Specs open the app at PLAYWRIGHT_BASE_PATH and the home page at PLAYWRIGHT_SITE_PATH.
 const siteBasePath = process.env.VITE_BASE_PATH ?? '/';
 process.env.PLAYWRIGHT_SITE_PATH ??= siteBasePath.endsWith('/') ? siteBasePath : `${siteBasePath}/`;
 process.env.PLAYWRIGHT_BASE_PATH ??= serverMode === 'preview' ? `${process.env.PLAYWRIGHT_SITE_PATH}app/` : process.env.PLAYWRIGHT_SITE_PATH;

@@ -14,7 +14,7 @@ import { POLICY_PAGES, policyHead, renderPolicyPage } from './class/policies';
 const packageVersion = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version;
 const root = path.resolve(__dirname, 'class');
 
-// The chrome tokens the stylesheet uses, the app's font, and the landing page's
+// The chrome tokens the stylesheet uses, the app's font, and the home page's
 // icon; all relative to <site base>class/, so the page loads nothing from another site.
 const teacherHead = (): Plugin => ({
   name: 'motioncraft-teacher-head',

@@ -19,7 +19,7 @@ ${todo([
 <p><b>Ask, do not show.</b> “What did you want it to do?” “What did it do instead?” “What could you change?”</p>
 <p><b>After each visitor.</b> At the top, press ${ui('Project')}, then ${ui('Reset Lesson')}, then ${ui('OK')}. Then press ${ui('Project')} on the left and the play button. Each reset also saves a small recovery file in Downloads; delete those files at the end of the day.</p>
 <p><b>A long line?</b> Stop resetting. Leave one machine running and ask everyone in line: “It is about to turn back. When? Raise your hand at the moment you think it will.” The machine gives the answer.</p>
-<p><b>To take home.</b> The Waving arm cut sheet from the home page, not cut yet, and the address.</p>
+<p><b>To take home.</b> The Waving arm cut sheet from <span data-host translate="no">motioncraft.org</span>/guides, not cut yet, and the address.</p>
 </div>`, 'halves');
 
 export const handSheets = { 'hand-station': station };

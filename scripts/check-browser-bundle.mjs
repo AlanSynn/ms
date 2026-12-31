@@ -6,7 +6,7 @@ import { gzipSync } from 'node:zlib';
 
 import { collectStaticImportClosure, staticImportSpecifiers } from './browser-bundle-graph.mjs';
 
-// A site build puts the app under dist/app beside the teacher landing page; a
+// A site build puts the app under dist/app beside the home page; a
 // relative-base (Tauri) build keeps it at dist. The budgets measure the app.
 const DIST = existsSync(join(process.cwd(), 'dist', 'app', 'index.html'))
   ? join(process.cwd(), 'dist', 'app')
@@ -22,10 +22,11 @@ const WORKERS_GZIP_LIMIT_BYTES = 80_000;
 const RAPIER_JS_GZIP_LIMIT_BYTES = 900_000;
 // Every computer downloads all of this once and keeps it (scripts/kept-files.ts).
 const KEPT_LIMIT_BYTES = 850_000;
-// The teacher landing page at the site root: what the first screen loads, and
-// everything the page shows once scrolled (downloads excluded).
-const LANDING_FIRST_VIEW_LIMIT_BYTES = 180_000;
-const LANDING_PAGE_LIMIT_BYTES = 450_000;
+// The home page: what its first screen loads, and everything that it shows once scrolled. Below them, everything that each
+// page beside it shows (downloads excluded).
+const HOME_FIRST_VIEW_LIMIT_BYTES = 110_000;
+const HOME_PAGE_LIMIT_BYTES = 125_000;
+const SITE_PAGE_LIMIT_BYTES = { lessons: 90_000, guides: 200_000, kit: 95_000, classrooms: 185_000 };
 
 const oneMatching = (files, pattern, label) => {
   const matches = files.filter((file) => pattern.test(file));
@@ -170,40 +171,42 @@ const optionalJs = await Promise.all(
 );
 optionalJs.sort((left, right) => left.file.localeCompare(right.file));
 
-// scripts/build-landing.ts writes the landing page beside the app in a site
-// build: its HTML carries the CSS inline, and it loads its pictures, the app
-// icon, and the app font.
-const measureLandingPage = async () => {
+// scripts/build-landing.ts writes the home page and the pages beside it. A page loads its HTML, its stylesheet and script
+// (the home page has its CSS in its HTML), its pictures, the app icon, and the app font.
+const measureSitePages = async () => {
   const site = join(process.cwd(), 'dist');
-  const landingPath = join(site, 'index.html');
-  if (DIST === site || !existsSync(landingPath)) return { basis: 'no landing page in this build', passed: true };
-  const landingHtml = await readFile(landingPath, 'utf8');
-  const images = [...landingHtml.matchAll(/<img\s[^>]*>/g)].map(([tag]) => ({
-    file: tag.match(/\ssrc="([^"]+)"/)[1],
-    lazy: /\sloading="lazy"/.test(tag),
-  }));
-  const shared = [
-    ...[...landingHtml.matchAll(/<link rel="icon"[^>]*href="([^"]+)"/g)].map(([, file]) => file),
-    ...[...landingHtml.matchAll(/url\('([^']+\.woff2)'\)/g)].map(([, file]) => file),
-  ];
-  const htmlBytes = await compressedBytes(landingPath);
-  const measure = async (files, limitBytes) => {
-    const unique = [...new Set(files)];
-    const sizes = await Promise.all(unique.map(async (file) => ({ file, compressedBytes: await compressedBytes(join(site, file)) })));
-    const compressed = htmlBytes + sizes.reduce((sum, item) => sum + item.compressedBytes, 0);
+  if (DIST === site || !existsSync(join(site, 'index.html'))) return { basis: 'no home page in this build', passed: true };
+  const measure = async (folder, limitBytes, { firstView = false } = {}) => {
+    const page = join(site, folder, 'index.html');
+    const pageHtml = await readFile(page, 'utf8');
+    const stylesheets = [...pageHtml.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map(([, file]) => join(site, folder, file));
+    const css = (await Promise.all(stylesheets.map(async (file) => [dirname(file), await readFile(file, 'utf8')])))
+      .concat([[join(site, folder), pageHtml]]);
+    const files = [...new Set([
+      page,
+      ...stylesheets,
+      ...[...pageHtml.matchAll(/<script\s[^>]*src="([^"]+)"/g)].map(([, file]) => join(site, folder, file)),
+      ...[...pageHtml.matchAll(/<link rel="icon"[^>]*href="([^"]+)"/g)].map(([, file]) => join(site, folder, file)),
+      ...css.flatMap(([base, text]) => [...text.matchAll(/url\(['"]?([^'")]+\.woff2)['"]?\)/g)].map(([, file]) => join(base, file))),
+      ...[...pageHtml.matchAll(/<img\s[^>]*>/g)].filter(([tag]) => !firstView || !/\sloading="lazy"/.test(tag))
+        .map(([tag]) => join(site, folder, tag.match(/\ssrc="([^"]+)"/)[1])),
+    ])];
+    const sizes = await Promise.all(files.map(async (file) => ({ file: file.slice(site.length + 1), compressedBytes: await compressedBytes(file) })));
+    const compressed = sizes.reduce((sum, item) => sum + item.compressedBytes, 0);
     return { files: sizes, compressedBytes: compressed, limitBytes, passed: compressed <= limitBytes };
   };
-  const firstView = await measure([...images.filter((image) => !image.lazy).map((image) => image.file), ...shared], LANDING_FIRST_VIEW_LIMIT_BYTES);
-  const wholePage = await measure([...images.map((image) => image.file), ...shared], LANDING_PAGE_LIMIT_BYTES);
+  const pages = {
+    homeFirstView: await measure('', HOME_FIRST_VIEW_LIMIT_BYTES, { firstView: true }),
+    home: await measure('', HOME_PAGE_LIMIT_BYTES),
+  };
+  for (const [folder, limitBytes] of Object.entries(SITE_PAGE_LIMIT_BYTES)) pages[folder] = await measure(folder, limitBytes);
   return {
-    basis: 'landing HTML with inline CSS (gzip) plus the pictures, icon, and font it loads',
-    htmlGzipBytes: htmlBytes,
-    firstView,
-    wholePage,
-    passed: firstView.passed && wholePage.passed,
+    basis: 'HTML, stylesheet and script (gzip) plus the pictures, icon, and font that the page loads',
+    pages,
+    passed: Object.values(pages).every((page) => page.passed),
   };
 };
-const landingPage = await measureLandingPage();
+const landingPage = await measureSitePages();
 
 // The desktop app has its files with it, and no list.
 const listPath = join(DIST, 'files.json');
