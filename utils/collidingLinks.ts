@@ -2,7 +2,7 @@ import type { MechanismConfig, PhysicalKitSettings } from '../types';
 import type { Piece } from './collidingParts';
 import { SCENE_PX_PER_MM } from './coordinates';
 import { CARD_MM, mechanismParts, type MechanismPart } from './mechanismParts';
-import { outlinesMeet, segmentDistance } from './outlineContainment';
+import { outlinesMeet, SAME_POINT, segmentDistance } from './outlineContainment';
 import { partBands, ROOM_MM, type Band } from './passingParts';
 
 /**
@@ -23,6 +23,8 @@ const areInOneLayer = (a: { backMm: number; frontMm: number }, b: { backMm: numb
 /** So many moments apart a mechanism is tried against every place of the other one: a joint then goes no further than a link is wide. */
 const STRIDE = 3;
 const room = ROOM_MM * SCENE_PX_PER_MM;
+/** Links in holes side by side touch along their edges, in one mechanism (`boardLinkDistance`) and in two. That is no collision. */
+const TOUCH = SAME_POINT;
 
 type Solid = { part: MechanismPart; backMm: number; frontMm: number; at: Array<Band | undefined>; left: number; right: number; low: number; high: number };
 const known = new WeakMap<MechanismConfig, { angles: readonly number[]; kit: PhysicalKitSettings; solids: Solid[] }>();
@@ -66,8 +68,8 @@ export const linksCollide = (kit: PhysicalKitSettings, ours: Side, theirs: Side,
         areInOneLayer(solid, { frontMm: piece.frontMm, backMm: piece.frontMm - CARD_MM }) && everMeet(solid.at, piece.at, atAnyMoments, ({ from, to, radius }, place) =>
             segmentDistance(from, to, place.middle, place.middle) < radius + piece.reach + room && outlinesMeet([from, to], place.outline(), radius + room))))?.part;
     for (const one of byName(own)) for (const other of byName(others)) {
-        if (areInOneLayer(one, other) && one.left < other.right + room && other.left < one.right + room && one.low < other.high + room && other.low < one.high + room
-            && everMeet(one.at, other.at, atAnyMoments, (a, b) => segmentDistance(a.from, a.to, b.from, b.to) < a.radius + b.radius + room)) return { ours: one.part, theirs: other.part };
+        if (areInOneLayer(one, other) && one.left < other.right && other.left < one.right && one.low < other.high && other.low < one.high
+            && everMeet(one.at, other.at, atAnyMoments, (a, b) => segmentDistance(a.from, a.to, b.from, b.to) < a.radius + b.radius - TOUCH)) return { ours: one.part, theirs: other.part };
     }
     const ourLink = pieceMeets(own, theirs.pieces);
     if (ourLink) return { ours: ourLink };

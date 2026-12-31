@@ -146,11 +146,8 @@ const linksAt = (mechanism: typeof right, turn: number) => {
 };
 const cross = ({ mechanisms: [one, other] }: ProjectState) => Array.from({ length: 180 }, (_, step) => step / 90 * Math.PI).some(turn =>
     linksAt(one, turn).some(a => linksAt(other, turn).some(b => a.z === b.z && outlinesMeet(a.outline, b.outline, 0))));
-// An arm and a leg are never in each other's way. The mechanisms of these two guides are, and Fit motion finds the leg another one.
+// The links of these two guides touch along their edges, as links in holes side by side do.
 const armAndLeg: ProjectState = { ...waving, paths: { ...waving.paths, ...step.paths }, mechanisms: [...waving.mechanisms, ...step.mechanisms] };
-assert.deepEqual(linesOf(armAndLeg).errors, ['mech-walking-leg: Fix: use Fit motion for Right foot, or change its path. The output link of Right foot runs into the input link of Right hand.']);
-const [arm, legLinks] = armAndLeg.mechanisms;
-const refitted: ProjectState = { ...armAndLeg, mechanisms: [arm, fitMechanismToTargetPath(armAndLeg, legLinks, legLinks.targetPathId)] };
-assert.deepEqual(linesOf(refitted).errors, []);
-assert.deepEqual([crossing, apart, armAndLeg, refitted].map(cross), [true, false, true, false]);
+assert.deepEqual(linesOf(armAndLeg), { errors: [], warnings: ['mech-walking-leg: Fix: turn both mechanisms together. The output link of Right foot can run into the input link of Right hand.'] });
+assert.deepEqual([crossing, apart, armAndLeg].map(cross), [true, false, false]);
 console.log('colliding parts ok');
