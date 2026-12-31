@@ -368,6 +368,8 @@ export const PathEditor = ({
     else {
       setSelectedPoint(null);
       if (!gestureIdentityRef.current) gestureCancelledRef.current = false;
+      // Below the list of steps, as on an upright tablet, the canvas can be off the screen.
+      document.querySelector(".stage-canvas-pane")?.scrollIntoView({ block: "nearest" });
     }
     setDrawMode(!drawMode);
   };
