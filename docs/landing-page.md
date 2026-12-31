@@ -1,6 +1,6 @@
 # Home page for teachers
 
-The site root of a site build (`https://alansynn.com/ms/`) is a static page for teachers; the app opens at `app/`. Like Tinkercad's site beside its editor, the page explains what students make, offers ready examples and printable files, and says how to run a class, without accounts or uploads. Tauri builds and the dev server contain only the app. [Deployment](deployment.md#site-layout) covers the layout, the forwarding of old app links, and the release checks; `docs/DESIGN.md` ("Landing page") covers the look.
+The site root of a site build (`https://motioncraft.org/`) is a static page for teachers; the app opens at `app/`. Like Tinkercad's site beside its editor, the page explains what students make, offers ready examples and printable files, and says how to run a class, without accounts or uploads. Tauri builds and the dev server contain only the app. [Deployment](deployment.md#site-layout) covers the layout, the forwarding of old app links, and the release checks; `docs/DESIGN.md` ("Landing page") covers the look.
 
 ## Where the content comes from
 
