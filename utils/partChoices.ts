@@ -1,4 +1,5 @@
 import type { MechanismConfig, MechanismOutputBinding, PhysicalKitSettings, Point, ProjectMotionPath, ProjectState } from '../types';
+import { collides } from './collidingParts';
 import { fabricationPinnedLink } from './fabricationStackModel';
 import { directionFrom, gearTrainCenters, gearTrainPitchRadii, validStateFor } from './kinematics';
 import { kitScale } from './kitStrips';
@@ -66,7 +67,7 @@ const withPart = (project: ProjectState, mechanism: MechanismConfig, target: Par
 
 export type AddedPart = ReturnType<typeof withPart>;
 
-/** The mechanism with one part more, in the best hole that can hold it. Undefined when none can. */
+/** The mechanism with one part more, in the best hole that can hold it and where it runs into nothing. Undefined when there is none. */
 export const addPart = (project: ProjectState, mechanism: MechanismConfig, target: PartTarget): AddedPart | undefined => {
     const kit = project.settings.physicalKit;
     const taken = new Set(mechanismOutputBindings(mechanism).map(({ portId }) => mechanismSpot(mechanism, portId)));
@@ -77,9 +78,11 @@ export const addPart = (project: ProjectState, mechanism: MechanismConfig, targe
     for (const portId of placesFor(project, mechanism, target)) {
         if (taken.has(mechanismSpot(mechanism, portId))) continue;
         const added = withPart(project, mechanism, target, portId, id);
+        const withPath = added.path ? { ...project, paths: { ...project.paths, [added.path.id]: added.path } } : project;
         if (holeHoldsPart(added.mechanism, added.binding, kit)
             // A hole that no gear of the kit has would make all its gears printed ones.
-            && mechanismParts(added.mechanism, kit).some(({ printed }) => printed) === wasPrinted) return added;
+            && mechanismParts(added.mechanism, kit).some(({ printed }) => printed) === wasPrinted
+            && !collides(withPath, added.mechanism, added.binding)) return added;
     }
     return undefined;
 };
