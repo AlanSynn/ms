@@ -101,7 +101,7 @@ const onGears = (gearTrainRadii: number[], anchor: Point, partId: string, target
     return applyProjectAction({ ...rest, paths: { [first.id]: first }, pathOrder: [first.id], mechanisms: [] }, { type: 'upsert_mechanism', mechanism: gears });
 };
 const bothHands = alsoMoving(onGears([60, 20, 60], { x: -80, y: 0 }, 'right_hand_part', 'right_hand'), 'left_hand_part');
-const bothFeet = alsoMoving(onGears([60, 60, 60], { x: -200, y: -160 }, 'right_foot_part', 'right_foot'), 'left_foot_part');
+const bothFeet = alsoMoving(onGears([60, 60, 60], { x: -120, y: -120 }, 'right_foot_part', 'right_foot'), 'left_foot_part');
 const projects: Array<[string, ProjectState]> = [
     ['Waving arm', wave],
     ['Waving arm on the small board', onSmallBoard(wave)],

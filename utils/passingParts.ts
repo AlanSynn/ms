@@ -5,14 +5,14 @@ import { crankTurnsForOutput } from './kinematics';
 import { mechanismOutputBindings } from './mechanismBindings';
 import { mechanismParts, partEnds, placeParts } from './mechanismParts';
 import { boardFitContext, fitMechanismSimulationWithContext } from './mechanismPreview';
-import { motionPreviewForProject } from './motion';
+import { motionPreviewForProject, type MotionPreview } from './motion';
 import { nearestOnEdge, nearestOnOutline, pointInsideOutline } from './outlineContainment';
 import { fabricablePartOutlinePoints, partLandmarkLocalPoints, partWorldPointToLocal } from './partGeometry';
 
 /** In two degrees a joint goes less far than a link is wide. */
-const STEPS_PER_TURN = 180;
+export const STEPS_PER_TURN = 180;
 /** Card is cut by hand, and a pin has some play in its hole. */
-const ROOM_MM = 1;
+export const ROOM_MM = 1;
 
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const reachFrom = (middle: Point, points: readonly Point[]) => Math.max(...points.map(point => distance(point, middle)));
@@ -50,18 +50,22 @@ const bandsOf = (project: ProjectState): Band[] => mechanismsInUse(project).flat
 /** A piece that a mechanism moves, in its own coordinates, and its places during a turn. */
 type MovingPiece = { outline: Point[]; joints: Point[]; middle: Point; reach: number; places: BodyPartLayer[] };
 
+/** The pieces with these ids, and where each is at every one of these moments. */
+export const movingPieces = (project: ProjectState, partIds: readonly string[], moments: readonly MotionPreview[]): MovingPiece[] =>
+    partIds.map(id => project.parts[id]).filter(({ visible }) => visible !== false).map(part => {
+        const joints = partLandmarkLocalPoints(part, project.skeleton);
+        const outline = fabricablePartOutlinePoints(part, joints);
+        const middle = { x: part.bounds.x + part.bounds.width / 2, y: part.bounds.y + part.bounds.height / 2 };
+        return { outline, joints, middle, reach: reachFrom(middle, [...outline, ...joints]), places: moments.flatMap(({ parts }) => parts[part.id] ?? []) };
+    });
+
 const movingPiecesOf = (project: ProjectState): MovingPiece[] => drivenLimbs(project).flatMap(({ mechanismId, bindingId, partIds }) => {
     const mechanism = project.mechanisms.find(({ id }) => id === mechanismId)!;
     // What hangs on a slow gear has been everywhere only when that gear has gone round.
     const output = mechanismOutputBindings(mechanism).find(({ id }) => id === bindingId);
     const turns = Math.max(1, crankTurnsForOutput(mechanism, output?.portId));
-    const moments = Array.from({ length: STEPS_PER_TURN }, (_, step) => motionPreviewForProject(project, [mechanism], step / STEPS_PER_TURN * turns * 2 * Math.PI).parts);
-    return partIds.map(id => project.parts[id]).filter(({ visible }) => visible !== false).map(part => {
-        const joints = partLandmarkLocalPoints(part, project.skeleton);
-        const outline = fabricablePartOutlinePoints(part, joints);
-        const middle = { x: part.bounds.x + part.bounds.width / 2, y: part.bounds.y + part.bounds.height / 2 };
-        return { outline, joints, middle, reach: reachFrom(middle, [...outline, ...joints]), places: moments.flatMap(moved => moved[part.id] ?? []) };
-    });
+    return movingPieces(project, partIds, Array.from({ length: STEPS_PER_TURN }, (_, step) =>
+        motionPreviewForProject(project, [mechanism], step / STEPS_PER_TURN * turns * 2 * Math.PI)));
 });
 
 /**

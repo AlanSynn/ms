@@ -50,7 +50,7 @@ const distanceToSegment = (point: Point, a: Point, b: Point) => {
     return Math.hypot(point.x - a.x - t * dx, point.y - a.y - t * dy);
 };
 const side = (a: Point, b: Point, point: Point) => (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x);
-const segmentDistance = (a: Point, b: Point, c: Point, d: Point) =>
+export const segmentDistance = (a: Point, b: Point, c: Point, d: Point) =>
     side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0
         ? 0
         : Math.min(distanceToSegment(a, c, d), distanceToSegment(b, c, d), distanceToSegment(c, a, b), distanceToSegment(d, a, b));
@@ -128,7 +128,7 @@ const linksLineUp = (type: MechanismType, { j1, j2, p2, effector }: SolvedState)
 };
 
 /** After how many turns of the drive gear both end gears of a gear linkage stand as they did at the start. */
-const turnsToRepeat = (mechanism: MechanismConfig) => {
+export const turnsToRepeat = (mechanism: MechanismConfig) => {
     if (mechanism.type !== 'gear_linkage') return 1;
     const ratio = gearTrainOutputRatio(mechanism);
     let turns = 1;
