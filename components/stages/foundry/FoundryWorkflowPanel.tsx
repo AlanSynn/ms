@@ -14,7 +14,7 @@ import {
 import { createFoundryPlaybackFrame } from "../../../utils/foundryPlayback";
 import { createMechanismFitContext } from "../../../utils/mechanismPreview";
 import { mechanismForSpacing } from "../../../utils/mechanismReference";
-import { FIT_MOTION_FIRST, isBuildableFit, NOTHING_FITS } from "../../../utils/pathTargets";
+import { FIT_MOTION_FIRST, isBuildableFit, NOTHING_FITS, pathOwnerLabel } from "../../../utils/pathTargets";
 import { createDefaultMechanism } from "../../../utils/project";
 import { MechanismDrawing } from "../../ui/MechanismDrawing";
 import { OffPathNote } from "../mechanism/OffPathNote";
@@ -199,6 +199,7 @@ export const FoundryWorkflowPanel = ({
   foundryPhase,
   targetReady,
   targetBlocker,
+  pathFix,
   fitRequired,
   fitBusy = false,
   fitJobError,
@@ -220,6 +221,8 @@ export const FoundryWorkflowPanel = ({
   foundryPhase: number;
   targetReady: boolean;
   targetBlocker?: string;
+  /** What to do about the path when nothing fits it. */
+  pathFix?: string;
   fitRequired?: boolean;
   fitBusy?: boolean;
   fitJobError?: string;
@@ -236,11 +239,12 @@ export const FoundryWorkflowPanel = ({
   const previewResolution = resolveRenderPerformancePolicy(
     project.settings.performancePreset,
   ).interactiveDetail.mechanismTraceSamples;
+  const selectedPath = project.paths[project.selectedPathId ?? ""];
   const targetLabel = foundry.targetSceneObjectId
     ? project.sceneObjects[foundry.targetSceneObjectId]?.name
     : foundry.targetPartId
       ? project.parts[foundry.targetPartId]?.name
-      : undefined;
+      : selectedPath && pathOwnerLabel(project, selectedPath);
   const fit = foundry.fabricationMetadata?.pathFit;
   // One emphasized action at a time: Fit motion leads until Use this mechanism unlocks.
   const fitIsNextStep = hardBlocked && !fitBusy;
@@ -311,7 +315,7 @@ export const FoundryWorkflowPanel = ({
       {!targetReady && <div className="warning">{targetBlocker ?? "Draw path first"}</div>}
       {fitJobError && <div className="warning">{fitJobError}</div>}
       {fitRequired && targetReady && !isBuildableFit(fit) && (
-        <div className="warning">{fit?.status === "rejected" ? NOTHING_FITS : FIT_MOTION_FIRST}</div>
+        <div className="warning">{fit?.status !== "rejected" ? FIT_MOTION_FIRST : pathFix ? `Fix: ${pathFix}` : NOTHING_FITS}</div>
       )}
       <OffPathNote project={project} mechanism={foundry} />
       <h4 className="section-title mt-4">Templates</h4>

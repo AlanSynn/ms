@@ -11,6 +11,7 @@ import { clampCanvasZoom, DEFAULT_CANVAS_VIEWPORT } from '../utils/viewport';
 import { HIGH_THROUGHPUT_SCENE_POLICY, PHYSICS_KERNEL_ENGINE, PHYSICS_RENDER_STACK, PHYSICS_UPDATE_POLICY } from '../utils/physicsKernel';
 import { VIEWER3D_CAMERA_PRESETS, VIEWER3D_CONTRACT_VERSION, createViewer3DContract, viewer3DLayerDataValue, PUPPET_VIEWS, type PuppetView, type Viewer3DCameraPreset, type Viewer3DTabKey } from '../utils/viewer3d';
 import type { MotionPreview } from '../utils/motion';
+import { momentsOfMotion, roomOfPieces } from '../utils/motionRoom';
 import type { PlaybackClock } from '../runtime/playback/externalPlaybackClock';
 import type { PathGestureDraft } from '../runtime/path/pathGestureDraft';
 import {
@@ -329,7 +330,7 @@ const createExtrudedMesh = (shape: THREE.Shape, material: THREE.Material, edgeMa
   return mesh;
 };
 
-export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PARTS, animatedSceneObjects = EMPTY_ANIMATED_SCENE_OBJECTS, skeleton, paths, selectedPathId, selectedPathPointIndex, showPathHandles = true, playback, viewKey, startsIn = '2d', inputMode = 'always', testId = 'three-puppet', viewControls = true, layers = PUPPET_LAYERS, fullScene = false, assemblyOverlay, drawMode = false, onDrawPoint, onDrawEnd, onDrawCancel, onSelectPathPoint, onMovePathPoint, onEndPathPointEdit, onCancelPathPointEdit, pathGestureDraft, onSelectPart, onSelectSceneObject, onSelectJoint, selectableJointIds, onSelectOnlyPointerDown, onSelectOnlyPointerMove, onSelectOnlyPointerUp, onSelectOnlyPointerCancel, onSelectOnlyWheel }: {
+export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PARTS, animatedSceneObjects = EMPTY_ANIMATED_SCENE_OBJECTS, skeleton, paths, selectedPathId, selectedPathPointIndex, showPathHandles = true, playback, motionAt, viewKey, startsIn = '2d', inputMode = 'always', testId = 'three-puppet', viewControls = true, layers = PUPPET_LAYERS, fullScene = false, assemblyOverlay, drawMode = false, onDrawPoint, onDrawEnd, onDrawCancel, onSelectPathPoint, onMovePathPoint, onEndPathPointEdit, onCancelPathPointEdit, pathGestureDraft, onSelectPart, onSelectSceneObject, onSelectJoint, selectableJointIds, onSelectOnlyPointerDown, onSelectOnlyPointerMove, onSelectOnlyPointerUp, onSelectOnlyPointerCancel, onSelectOnlyWheel }: {
   project?: ProjectState;
   animatedParts?: Record<string, BodyPartLayer>;
   animatedSceneObjects?: Record<string, SceneObject>;
@@ -339,6 +340,8 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
   selectedPathPointIndex?: number | null;
   showPathHandles?: boolean;
   playback?: PuppetPlayback;
+  /** What plays here, at any moment of a turn: Fit leaves room for all of it. */
+  motionAt?: (phase: number) => MotionPreview | undefined;
   /** Under this name the step finds its view again (useKept). */
   viewKey: string;
   startsIn?: '2d' | '3d';
@@ -1565,6 +1568,8 @@ export const ThreePuppetPreview = ({ project, animatedParts = EMPTY_ANIMATED_PAR
       [roots.partsLayer, roots.objectsLayer, roots.pathsLayer].forEach(layer => {
         if (layer.visible) bounds.union(visibleObjectBounds(layer));
       });
+      if (project && motionAt) roomOfPieces(project, momentsOfMotion().map(phase => motionAt(phase)))
+        .forEach(point => bounds.expandByPoint(roots.partsLayer.localToWorld(to3(point))));
     }
     if (bounds.isEmpty()) return;
     completedCameraFitRef.current = fitRequest;

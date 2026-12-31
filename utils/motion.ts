@@ -1,6 +1,6 @@
 import { solveChainTargets } from './motionSolver';
 import { BodyPartLayer, JointState, MechanismConfig, MechanismOutputBinding, Point, PhysicalKitSettings, ProjectMotionPath, ProjectState, SceneObject, StandardJoint, StandardSkeleton } from '../types';
-import { linkageSolver, mechanismTracePointForState, validStateFor } from './kinematics';
+import { mechanismTracePointForState, standSolver, validStateFor } from './kinematics';
 import { jointOfOutput, mechanismParts, placeParts } from './mechanismParts';
 import { momentInScene } from './mechanismPreview';
 import { partWithAnimatedSegment, partWithTranslatedAnchor, propagateSolvedChainUpdates } from './motionPose';
@@ -23,10 +23,11 @@ import {
 
 import { isMechanismHole } from './mechanismHoles';
 import { mechanismSpot } from './mechanismPlaces';
-import { holeFix } from './severalParts';
+import { pathTolerance } from './pathAlignment';
+import { holeFix, FIT_AGAIN, OTHER_PART } from './severalParts';
 import {
-    descendantJoints, describeMotionChain, limbReaches, motionAnchorJointIds, motionChainRootJointIds,
-    motionMovingJointIds, preferredMotionJointId,
+    descendantJoints, describeMotionChain, JOINT_PLAY, limbReaches, motionAnchorJointIds, motionChainRootJointIds,
+    motionMovingJointIds, onlyTurns, preferredMotionJointId,
 } from './motionChains';
 export {
     describeMotionChain, motionAnchorJointIds, motionChainOptionLabel,
@@ -75,6 +76,13 @@ export const motionAngleAtTimelineMs = (timelineMs: number, durationMs: number) 
 export const motionPathsInProjectOrder = (project: ProjectState) =>
     [...new Set([...(project.pathOrder ?? []), ...Object.keys(project.paths)])]
         .map(id => project.paths[id]).filter((path): path is ProjectMotionPath => Boolean(path));
+
+/** The drawn motions that no mechanism makes. A path that is empty or switched off asks for none. */
+export const pathsWithoutMechanism = (project: ProjectState) => {
+    const driven = new Set(project.mechanisms.filter(({ visible, enabled }) => visible && enabled !== false)
+        .flatMap(mechanism => resolvedMechanismOutputBindings(project, mechanism).map(({ pathId }) => pathId)));
+    return motionPathsInProjectOrder(project).filter(({ id, enabled, points }) => enabled && points.length >= 3 && !driven.has(id));
+};
 
 export const playableMotionPaths = (
     project: ProjectState,
@@ -322,10 +330,13 @@ const baseMotionPathReadiness = (project: ProjectState, path: ProjectMotionPath)
     result.fixedRootJointId = chain.jointCount > 1 ? chain.rootJointId : undefined;
     result.movingJointIds = motionMovingJointIds(skeleton, chain.jointIds);
     if (result.movingJointIds.some(id => skeleton.joints[id]?.locked)) return blocked('Fix', 'Unlock moving joints');
-    // A limb that a later start made shorter still plays, and comes as close to the path as it can.
-    const [automaticStart] = motionChainRootJointIds(project, path.partId, targetJointId);
-    if (chain.rootJointId !== automaticStart && !path.points.every(limbReaches(skeleton, chain.jointIds))) {
-        return { ...result, status: 'Fix', reason: 'Press Automatic to move the whole limb' };
+    // A limb that does not reach its path still plays, and comes as close to it as it can.
+    if (!path.points.every(limbReaches(skeleton, chain.jointIds, JOINT_PLAY))) {
+        const [automaticStart] = motionChainRootJointIds(project, path.partId, targetJointId);
+        if (chain.rootJointId !== automaticStart) return { ...result, status: 'Fix', reason: 'Press Automatic to move the whole limb' };
+        if (onlyTurns(chain.jointIds)) return { ...result, status: 'Fix', reason: 'Choose a part that bends' };
+        // A drawn path is a wish: a fit follows it as far as the limb goes, which is close enough up to its tolerance.
+        if (!path.points.every(limbReaches(skeleton, chain.jointIds, pathTolerance(project.settings.physicalKit)))) return { ...result, reason: 'Move path within reach' };
     }
     return result;
 };
@@ -421,7 +432,7 @@ const applyMotionTargetPose = (
             : partWithAnimatedSegment(part, rest, nextSkeleton);
     });
     const solvedTarget = nextSkeleton.joints[targetJointId].position;
-    const unreachable = Math.hypot(solvedTarget.x - target.x, solvedTarget.y - target.y) > 0.5;
+    const unreachable = Math.hypot(solvedTarget.x - target.x, solvedTarget.y - target.y) > JOINT_PLAY;
     const warnings = { ...existing.warnings };
     delete warnings[warningId];
     if (unreachable) warnings[warningId] = ['Move target within reach'];
@@ -638,8 +649,12 @@ export const mechanismBindingWarnings = (project: ProjectState, mechanisms: Mech
         const boundMechanism = mechanismWithOutputBindings(m, [binding]);
         const pathFit = binding.fit ?? boundMechanism.fabricationMetadata?.pathFit;
         const fix = holeFix(project, m, binding);
-        if (fix) add(m.id, fix);
-        else if (!mechanismOutputPortForBinding(m, binding)) add(m.id, `Output ${binding.portId} is unavailable.`);
+        const needsFit = m.type === '4bar' && binding.pathId && !binding.targetSceneObjectId
+            ? !isBuildableFit(pathFit) || mechanismPathFitBindingIssues(project, boundMechanism).length > 0
+            : pathFit?.status === 'unfitted' || pathFit?.status === 'rejected';
+        // One line at a time: a mechanism that was never fitted pulls too far too, and no fit helps a part that only turns.
+        if (fix && !(needsFit && fix.startsWith(FIT_AGAIN))) add(m.id, fix);
+        else if (!fix && !mechanismOutputPortForBinding(m, binding)) add(m.id, `Output ${binding.portId} is unavailable.`);
         const pathOwner = drivenPaths.get(binding.pathId);
         if (pathOwner) {
             add(pathOwner.mechanismId, `${m.id} also drives path ${binding.pathId}; each motion can have only one output.`);
@@ -647,10 +662,7 @@ export const mechanismBindingWarnings = (project: ProjectState, mechanisms: Mech
         } else {
             drivenPaths.set(binding.pathId, { mechanismId: m.id, bindingId: binding.id });
         }
-        const needsFit = m.type === '4bar' && binding.pathId && !binding.targetSceneObjectId
-            ? !isBuildableFit(pathFit) || mechanismPathFitBindingIssues(project, boundMechanism).length > 0
-            : pathFit?.status === 'unfitted' || pathFit?.status === 'rejected';
-        if (needsFit) add(m.id, pathFit?.status === 'rejected' ? NOTHING_FITS : FIT_MOTION_FIRST);
+        if (needsFit && !fix?.startsWith(OTHER_PART)) add(m.id, pathFit?.status === 'rejected' ? NOTHING_FITS : FIT_MOTION_FIRST);
         if (binding.targetSceneObjectId) {
             const object = project.sceneObjects[binding.targetSceneObjectId];
             if (!object) {
@@ -732,7 +744,7 @@ const createMechanismMotion = (project: ProjectState, mechanisms: MechanismConfi
                     ? applyMotionTargetPose(project, prepared, existing.skeleton, target, existing) : existing : undefined,
             });
         });
-        return { mechanism, stateAt: linkageSolver(mechanism), drives: drives.slice(first) };
+        return { mechanism, standAt: standSolver(mechanism), drives: drives.slice(first) };
     });
 
     let last: { angle: number; preview: MotionPreview } | undefined;
@@ -741,20 +753,19 @@ const createMechanismMotion = (project: ProjectState, mechanisms: MechanismConfi
         const warnings = { ...bindingWarnings };
         const moving = new Set<MechanismDrive>();
         let preview: MotionPreview = { parts: {}, sceneObjects: {}, skeleton: project.skeleton, warnings };
-        for (const { mechanism: { id, type }, stateAt, drives: outputs } of movers) {
-            let state: JointState | undefined;
+        for (const { mechanism: { id, type }, standAt, drives: outputs } of movers) {
+            let stand: ReturnType<typeof standAt> | undefined;
             for (const drive of outputs) {
                 if (drive.rivals.some(rival => moving.has(rival))) continue;
-                state ??= stateAt(angle);
-                if (!state.isValid) {
+                stand ??= standAt(angle);
+                const { state } = stand;
+                if (stand.angle !== angle || !state.isValid)
                     warnings[id] = [...(warnings[id] ?? []), 'Current mechanism angle is outside the valid motion range.'];
-                    continue;
-                }
-                if (!drive.poseAt) continue;
+                if (!drive.poseAt || !state.isValid) continue;
                 moving.add(drive);
                 const { binding } = drive;
                 const physicalTarget = mechanismTracePointForState(type, state, binding.outputTraceId ?? binding.fit?.outputTraceId);
-                preview = drive.poseAt(physicalTarget, preview, state, angle);
+                preview = drive.poseAt(physicalTarget, preview, state, stand.angle);
                 const poseWarning = drive.partId ? preview.warnings?.[drive.partId] : undefined;
                 if (poseWarning?.length) warnings[id] = [...new Set([...(warnings[id] ?? []), ...poseWarning])];
             }

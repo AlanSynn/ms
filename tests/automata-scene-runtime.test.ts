@@ -12,6 +12,7 @@ import {
 import { bodyPartPivotScene } from '../utils/coordinates';
 import { calculateLinkage, mechanismTracePointForState } from '../utils/kinematics';
 import { pointOnProjectPath } from '../utils/motion';
+import { besidesReach } from './besidesReach';
 import { createFabricationReadyFourBarProject } from './fixtures/fabricationProject';
 import type { Point } from '../types';
 
@@ -51,7 +52,11 @@ const expectedMechanismHashes = new Map<number, string>([
   [3.14, '9a1280bf1dad5289737a08252e842ae14f0d1a9c385f0a422fab25de6061e90c'],
   [5.9, 'cb73e7f13fe27be6dd0df6e3c680f1ccb2d4651b666efae6811d327fe89db02e'],
 ]);
-const mechanismProjection = (model: AutomataSceneModel) => {
+/** The golden is older than the line that says that a mechanism pulls a limb too far. */
+const withoutReach = <Model extends Pick<AutomataSceneModel, 'warnings'>>(model: Model) => ({
+  ...model, warnings: Object.fromEntries(Object.entries(model.warnings).map(([id, lines]) => [id, besidesReach(lines)]).filter(([, lines]) => lines.length)),
+});
+const mechanismProjection = (model: Omit<AutomataSceneModel, 'beside'>) => {
   const { animatedParts: _parts, skeleton: _skeleton, target: _target, targetError: _targetError,
     generatedPathError: _generatedPathError, warnings: _warnings, ...mechanism } = model;
   return mechanism;
@@ -60,7 +65,17 @@ const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const near = (actual: number, expected: number, label: string) =>
   assert(Math.abs(actual - expected) < 1e-7, `${label}: ${actual} versus ${expected}`);
 
-const fixtureProject = createFabricationReadyFourBarProject();
+// Moved four holes to the right, where a file from before 0.0.31 can have it, the hand reaches only a part of the motion.
+const moved = <P extends { x: number }>(point: P): P => ({ ...point, x: point.x + 160 });
+const reached = createFabricationReadyFourBarProject();
+const fixtureProject = {
+  ...reached,
+  paths: Object.fromEntries(Object.entries(reached.paths).map(([id, path]) => [id, { ...path, points: path.points.map(moved) }])),
+  mechanisms: reached.mechanisms.map((fitted) => ({
+    ...fitted, anchorX: 0, transform: moved(fitted.transform!), sceneAnchor: moved(fitted.sceneAnchor!), generatedPath: fitted.generatedPath!.map(moved),
+    fabricationMetadata: { ...fitted.fabricationMetadata!, boardCoordinate: 'H4', sceneAnchor: moved(fitted.fabricationMetadata!.sceneAnchor!) },
+  })),
+};
 const project = {
   ...fixtureProject,
   settings: {
@@ -95,9 +110,11 @@ const samples = [...expectedHashes.keys()].map((angle) => ({
   model: sampleAutomataSceneRuntime(runtime, angle),
 }));
 
-samples.forEach(({ angle, model }) => {
-  const runtimeHash = hash(model);
-  const buildHash = hash(buildAutomataSceneModel(project, mechanism, angle, 'design-live'));
+samples.forEach(({ angle, model: { beside, ...model } }) => {
+  assert.deepEqual(beside, [], 'the only mechanism has none beside it');
+  const { beside: _built, ...built } = buildAutomataSceneModel(project, mechanism, angle, 'design-live');
+  const runtimeHash = hash(withoutReach(model));
+  const buildHash = hash(withoutReach(built));
   const expectedRuntimeHashes = expectedHashes.get(angle);
   assert(expectedRuntimeHashes, `expected hash exists for angle ${angle}`);
   const expectedRuntimeList = Array.isArray(expectedRuntimeHashes)

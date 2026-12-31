@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 
+import { besidesReach } from './besidesReach';
 import type { MechanismConfig, PhysicalKitSettings, ProjectState } from '../types';
 import { createBuildPlanV1 } from '../utils/buildPlan';
 import { SCENE_PX_PER_MM } from '../utils/coordinates';
@@ -41,7 +42,7 @@ const changeSpacing = (project: ProjectState, gridPitchMm: number) =>
 const olderFile = (project: ProjectState, gridPitchMm: number): ProjectState =>
   ({ ...project, settings: { ...project.settings, physicalKit: kitAt(project, gridPitchMm) } });
 const open = (project: ProjectState) => loadProjectSnapshot(JSON.parse(serializeProject(project)));
-const blockersOf = (project: ProjectState) => mechanismBuildBlockers(project, project.mechanisms[0]);
+const blockersOf = (project: ProjectState) => besidesReach(mechanismBuildBlockers(project, project.mechanisms[0]));
 
 const LENGTHS = ['groundLength', 'crankLength', 'couplerLength', 'rockerLength', 'couplerPointDist', 'anchorX', 'anchorY'] as const;
 const inSpaces = (mechanism: MechanismConfig, pitchMm: number) =>
@@ -159,3 +160,9 @@ for (const { teeth, pitchRadiusMm, rootRadiusMm } of [5, 8, 10, 20, 50].flatMap(
 assert.deepEqual(blockersOf(changeSpacing(walkingLeg(), 8)), ['Fix: use larger gears.']);
 
 console.log('hole spacing ok');
+
+// Another browser can differ in the last digit of a line that a guide drew. The guide still follows the board.
+const saved = createGuideProject('spin-gears');
+const elsewhere = { ...saved, paths: Object.fromEntries(Object.entries(saved.paths).map(([id, path]) =>
+  [id, { ...path, points: path.points.map(({ x, y }) => ({ x: x + 1e-13 * Math.max(1, Math.abs(x)), y })) }])) };
+assert.deepEqual(changeSpacing(elsewhere, 25).mechanisms, changeSpacing(saved, 25).mechanisms);

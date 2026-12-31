@@ -12,7 +12,7 @@ import { characterFabricationOutlineIssues, cuttableObjectHasOutline } from './f
 import { mechanismsInUse } from './characterOnMechanism';
 import { cutObjects } from './objectOnMechanism';
 import { characterPinPlan } from './characterPinPlan';
-import { OTHER_HOLE } from './severalParts';
+import { FIT_AGAIN, OTHER_HOLE, OTHER_PART } from './severalParts';
 
 /**
  * A kit build's check of one mechanism (kitDesignCheck.kitCheckForMechanism). It is passed
@@ -29,6 +29,9 @@ export type CollisionCheck = (project: ProjectState) => FabricationIssue[];
 export const kitOneMechanismFix = 'Fix: build one mechanism at a time';
 /** A kit project's blocker until its kit check has loaded; it never stands in for the check. */
 export const kitCheckPendingFix = 'Checking kit';
+
+/** The links never meet. Views show them apart, and nothing can be built. */
+export const NO_MOTION = 'No motion.';
 
 export const validateMechanismPreviewReadiness = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings): string[] => {
     const errors = [referenceSupportWarning(mechanism.type)].filter((error): error is string => Boolean(error));
@@ -76,7 +79,7 @@ export const validateMechanismPreviewReadiness = (mechanism: MechanismConfig, ph
 
     const range = sampleFeasibleRange(mechanism, physicalKit);
     // Strips of a kit that touch all the way round are drawn, so that a student sees what the kit check says about them.
-    if (range.warning?.startsWith('No motion') && !range.stripsTouch) errors.push('No motion.');
+    if (range.warning?.startsWith('No motion') && !range.stripsTouch) errors.push(NO_MOTION);
     return [...new Set(errors.filter(Boolean))];
 };
 
@@ -154,7 +157,7 @@ export const mechanismBoardPlacementIssues = (
         const { col, row, label } = sceneToBoardRaw(pin, kit);
         const hole = boardToScene(col, row, kit);
         if (Math.hypot(hole.x - pin.x, hole.y - pin.y) > BOARD_GRID_EPSILON_PX) {
-            return misplaced(`pin off grid at ${label}.`, 'Snap to hole');
+            return misplaced(`pin off grid at ${label}.`, 'Fit motion');
         }
     }
 
@@ -234,8 +237,8 @@ const checkFabricationRules = (project: ProjectState, kitCheck: KitMechanismChec
         validateMechanismPreviewReadiness(m, project.settings.physicalKit).forEach(message => add('error', `${m.id}: ${message}`, { mechanismId: m.id, recoveryStage: 'foundry', recoveryAction: 'Choose ready template' }));
         (bindingWarnings[m.id] ?? []).forEach(message => add('error', `${m.id}: ${message}`, {
             mechanismId: m.id,
-            recoveryStage: 'design',
-            recoveryAction: message === FIT_MOTION_FIRST ? 'Fit motion' : message === NOTHING_FITS ? 'Choose mechanism' : message.startsWith(OTHER_HOLE) ? 'Choose hole' : 'Rebind mechanism target'
+            recoveryStage: message.startsWith(OTHER_PART) ? 'path' : 'design',
+            recoveryAction: message.startsWith(OTHER_PART) ? 'Draw path' : message === FIT_MOTION_FIRST ? 'Fit motion' : message === NOTHING_FITS ? 'Choose mechanism' : message.startsWith(OTHER_HOLE) ? 'Choose hole' : message.startsWith(FIT_AGAIN) ? 'Fit motion' : 'Rebind mechanism target'
         }));
         if (!m.id) add('error', 'Mechanism missing per-instance id.', { recoveryStage: 'design', recoveryAction: 'Select or recreate mechanism' });
         if (!outputBindings.length) add('error', `${m.id}: choose target + path.`, { mechanismId: m.id, recoveryStage: 'design', recoveryAction: 'Choose target + path' });

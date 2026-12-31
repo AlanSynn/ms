@@ -4,11 +4,11 @@ import { sceneObjectOutline } from './artworkTargets';
 import { drivenLimbs, mechanismsInUse } from './characterOnMechanism';
 import { SCENE_PX_PER_MM } from './coordinates';
 import { turnsToRepeat } from './fabricationReadiness';
-import { crankTurnsForOutput } from './kinematics';
+import { crankTurnsForOutput, linkageSolver } from './kinematics';
 import { enabledOutputs } from './mechanismBindings';
 import { mechanismSpot } from './mechanismPlaces';
-import { mechanismParts, partEnds, placeParts } from './mechanismParts';
-import { boardFitContext, fitMechanismSimulationWithContext } from './mechanismPreview';
+import { mechanismParts, partEnds, placeParts, type MechanismPart } from './mechanismParts';
+import { momentInScene } from './mechanismPreview';
 import { motionPreviewForProject, type MotionPreview } from './motion';
 import { heldObjects } from './objectOnMechanism';
 import { nearestOnEdge, nearestOnOutline, pointInsideOutline } from './outlineContainment';
@@ -39,34 +39,39 @@ export const cycleAngles = (outputs: readonly Output[]) => {
 };
 
 /** The room that a part takes at one moment, in the scene: everything within the radius of the line between its ends. */
-type Band = { from: Point; to: Point; radius: number };
+export type Band = { from: Point; to: Point; radius: number };
 
-/** The room of every link and gear at each step of a turn. What stays in its place is there once. */
-const bandsOf = (project: ProjectState): Band[] => mechanismsInUse(project).flatMap(mechanism => {
-    const parts = mechanismParts(mechanism, project.settings.physicalKit).filter(({ kind }) => kind !== 'pin' && kind !== 'spacer');
+/** The room of these parts of a mechanism at each angle of its crank, in the order of the parts. Undefined where it does not turn. */
+export const partBands = (mechanism: MechanismConfig, parts: readonly MechanismPart[], angles: readonly number[]): Array<Band[] | undefined> => {
     const rooms = parts.map((part): Band => {
         // A gear and a cam turn on their axle, so all around it is theirs.
         if (part.kind === 'gear' || part.kind === 'cam') return { from: { x: 0, y: 0 }, to: { x: 0, y: 0 }, radius: reachFrom({ x: 0, y: 0 }, part.outlineMm) * SCENE_PX_PER_MM };
         const [from, to] = partEnds(part, { x: 0, y: 0, angle: 0, stretch: 1 }, 1);
         return { from, to, radius: from.radius };
     });
-    const context = boardFitContext(SCENE_PX_PER_MM);
-    const last: Band[] = [];
-    // The links of two gears that turn at different speeds have been everywhere only after several turns.
-    return Array.from({ length: STEPS_PER_TURN * turnsToRepeat(mechanism) }, (_, step) => {
-        const moment = fitMechanismSimulationWithContext(mechanism, step / STEPS_PER_TURN * 2 * Math.PI, context);
-        if (!moment.state.isValid) return [];
-        return placeParts(parts, mechanism, moment).flatMap(({ x, y, angle, stretch }, index) => {
+    const solve = linkageSolver(mechanism);
+    return angles.map(turn => {
+        const state = solve(turn);
+        return state.isValid ? placeParts(parts, mechanism, momentInScene(mechanism, state, turn)).map(({ x, y, angle, stretch }, index) => {
             const { from, to, radius } = rooms[index];
             const [cos, sin] = [Math.cos(angle) * stretch, Math.sin(angle) * stretch];
             const at = (end: Point) => ({ x: x + end.x * cos, y: end.x * sin - y });
-            const band = { from: at(from), to: at(to), radius };
-            const before = last[index];
-            if (before && distance(before.from, band.from) + distance(before.to, band.to) === 0) return [];
-            last[index] = band;
-            return [band];
-        });
-    }).flat();
+            return { from: at(from), to: at(to), radius };
+        }) : undefined;
+    });
+};
+
+/** The room of every link and gear at each step of a turn. What stays in its place is there once. */
+const bandsOf = (project: ProjectState): Band[] => mechanismsInUse(project).flatMap(mechanism => {
+    const parts = mechanismParts(mechanism, project.settings.physicalKit).filter(({ kind }) => kind !== 'pin' && kind !== 'spacer');
+    const last: Band[] = [];
+    // The links of two gears that turn at different speeds have been everywhere only after several turns.
+    const angles = Array.from({ length: STEPS_PER_TURN * turnsToRepeat(mechanism) }, (_, step) => step / STEPS_PER_TURN * 2 * Math.PI);
+    return partBands(mechanism, parts, angles).flatMap(bands => bands?.filter((band, index) => {
+        const before = last[index];
+        last[index] = band;
+        return !before || distance(before.from, band.from) + distance(before.to, band.to) !== 0;
+    }) ?? []);
 });
 
 /** A piece or an object that a mechanism moves, in its own coordinates, and its places during a turn. */

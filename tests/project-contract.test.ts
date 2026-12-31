@@ -11,7 +11,8 @@ import { renderToString } from 'react-dom/server';
 import { boardGridLines, boardToScene, bodyPartPivotScene, physicalKitPreset, placeBodyPartPivotAt, SCENE_PX_PER_MM, SCENE_VIEW, sceneToBoard, sceneToBoardRaw, sceneToSheetMm, sheetMmToScene } from '../utils/coordinates';
 import { createBuildPlanV1 } from '../utils/buildPlan';
 import { createGuideProject } from '../utils/guideFigures';
-import { hasOwnFigure, CLASSROOM_LESSONS, classroomLessonById, createDefaultMechanism, createDefaultSceneObject, createEmptyProject, lessonStartMechanism, createSampleProject, handoffGate, loadProjectSnapshot, serializeProject, applyProjectAction, projectSelfCheck, mechanismWithGeneratedPath, replaceCharacterProject, resetProjectToLessonBaseline } from '../utils/project';
+import { hasOwnFigure, CLASSROOM_LESSONS, classroomLessonById, createDefaultMechanism, createDefaultSceneObject, createEmptyProject, lessonStartMechanism, createSampleProject, handoffGate, loadProjectSnapshot, serializeProject, applyProjectAction, projectSelfCheck, mechanismWithGeneratedPath, resetProjectToLessonBaseline } from '../utils/project';
+import { replaceCharacterProject } from '../utils/replaceCharacter';
 import { boardFixedAssemblyCoordinatesForMechanism, createFabricationPackage, FABRICATION_GEAR_SPECS, FABRICATION_HOLE_RADIUS_MM, FABRICATION_LINKAGE_SPECS, FABRICATION_LINKAGE_WIDTH_MM, FABRICATION_RING_GEAR_SPEC, FABRICATION_SOURCE_SSOT, FABRICATION_SPACER_SPEC, isBoardCoordinateWithin, mechanismBoardPlacementErrors, offBoardFixedAssemblyCoordinatesForMechanism, fabricationBoardColumnLabel, fabricationBoardCoordinateCallout, fabricationBoardRowLabel, fabricationGearProfileForPitchRadius, fabricationGearSpecForPitchRadius, fabricationLinkageSpecForSceneLength, fabricationRingGearProfileForPitchRadius, prefabAssemblySteps, sampleFeasibleRange, validateForFabrication, validateMechanismPreviewReadiness } from '../utils/fabrication';
 import { FABRICATION_GEAR_ROOT_WEB_MM, fabricationGearEngravingLabel, fabricationLinkageEngravingLabel, fabricationRingGearEngravingLabel, fabricationSpacerEngravingLabel } from '../utils/fabricationContract';
 import { makeAssemblyGuidePdfFromBuildPlan as directMakeAssemblyGuidePdf } from '../utils/fabricationAssemblyGuide';
@@ -686,7 +687,7 @@ assert(playwrightConfigText.includes('Number.isInteger'), 'browser worker overri
 assert(playwrightConfigText.includes('PLAYWRIGHT_SERVER') && playwrightConfigText.includes('preview'), 'browser tests can run against production preview without Vite HMR noise');
 assert(playwrightConfigText.includes('reuseExistingServer: false'), 'browser tests never reuse an unrelated process occupying the preview port');
 assert(playwrightConfigText.includes('delete process.env.NO_COLOR') && playwrightConfigText.includes('env -u NO_COLOR'), 'Playwright normalizes conflicting FORCE_COLOR/NO_COLOR env to avoid worker/webserver warning spam');
-assert.equal(packageJson.version, '0.0.30', 'the tiger and elephant release advances without moving existing release tags');
+assert.equal(packageJson.version, '0.0.31', 'the release advances without moving existing release tags');
 assert.equal(tauriConfig.version, packageJson.version, 'Tauri config version stays aligned with package.json');
 assert(viteConfigText.includes('__APP_VERSION__') && viteConfigText.includes('packageVersion'), 'Vite exposes package.json version to the browser UI');
 assert.deepEqual(tauriConfig.bundle.icon, ['icons/icon.png', 'icons/icon.ico', 'icons/icon.icns'], 'Tauri bundle references the tracked MotionCraft png, ico, and icns icons');
@@ -1636,14 +1637,14 @@ assert.deepEqual(
   {
     // Starters color parts by body role (DESIGN.md Character parts).
     // The sample is a four-bar of 6, 2, 6 and 4 spaces: a parallelogram cannot be built reliably.
-    project: 'e3aaca2f48a92af1986e7dd216198faf2674138605f02940cfa70aab3108d1f0',
+    project: '8ee513f8e6273460cc9249ced70bbf2c979a732a9873745972d36197152ed3f5',
     lesson: '584ce01cd4adfc6e731adc19a317f59bf0a2cb5fa0faf6165cd2857cbbbd8c4f',
-    mechanismSnapshot: '930f031ca4973a4b47968277d29fd9d133c4099d8592e6650d5ff8c25390a2a3',
-    allMechanismSnapshots: '5dbe9488d18f1b575e0a3663188315abea733b8d7e97dbb4fcc0075d76f618c5',
-    sceneProjection: '0451da6a39d835405ad46e0367986d88a009a50e670c3c3dabe43d4573600d8f',
-    svg: 'da8acfab6574ae95f4bc2971abf5243c212b04abdc23ccccc87c42da289615fd',
-    dxf: '16dfda331a726b5561ebd64fee3d3f17e77928a56a8b2c32c25e35d7db34e583',
-    fabricationRecipes: 'a524a59ac98479347c3f30d034ea328df92da46066518a59372d956bac28d71f'
+    mechanismSnapshot: '43f4165e4d883dd91caf6ef8bab60667ccfb9f58c90aa535b00de2827d67dba8',
+    allMechanismSnapshots: 'b87845ae6384122515406b0ddd633b840d4b11041941e297671b2485fd58b571',
+    sceneProjection: 'e4d356a039456e28a9c3d131fbed6f78506b7b173ae68c0063b7dd70cb2e6801',
+    svg: 'eebe51e3091987d2a41f8df43f24004435eed92e0234773d8d4d7a7ef11b72f2',
+    dxf: '3161c71d7e1d26f5a74cc9c398be3d9484ffd1abd6c87ced9ed63db43cee050b',
+    fabricationRecipes: '3b58f0767d9200d7b5c57da9190d7a9fcf03291291e418f1a4daf64372df13b3'
   },
   'golden master locks ProjectState, mechanism snapshot, scene projection, export, and recipe behavior before App.tsx refactors'
 );
@@ -3201,7 +3202,7 @@ assert(foundryHandleGestureText.includes("handle === 'M'") && foundryHandleGestu
 assert(appProjectHistoryHookText.includes('recordProjectAction(action.type)') && workflowSpecText.includes('Foundry M B C D drags stay local until one pointerup commit'), 'runtime audit counters prove every Foundry handle gesture has zero pointermove actions and one pointerup commit');
 assert(threeFoundryPreviewText.includes('if (!showForces) return;') && threeFoundryPreviewText.includes('setPhysicsKernelRuntime("loading")') && threeFoundryPreviewText.includes('}, [showForces]);'), 'Foundry loads the Rapier WASM kernel only after the student requests physics diagnostics');
 assert(mechanismFoundryText.includes('createMechanismFitJobInput') && mechanismFoundryText.includes('onFitPath={() => applyPathFit()}') && !mechanismFoundryText.includes('lastPathFitSignatureRef') && !mechanismFoundryText.includes('applyPathFit(next)') && foundryWorkflowPanelText.includes('data-testid="foundry-fit-path"') && foundryWorkflowPanelText.includes('foundry.fitPath') && foundryCanvasPaneText.includes('data-fit-board-cells') && foundryCanvasPaneText.includes('data-fit-target-path'), 'Foundry exposes a prominent cancellable worker Fit motion action while preserving the default mechanism until the user clicks Fit');
-assert(foundryWorkflowPanelText.includes('fit?.status === "rejected" ? NOTHING_FITS : FIT_MOTION_FIRST') && foundryWorkflowPanelText.includes('<OffPathNote') && !foundryWorkflowPanelText.includes('fitError'), 'Foundry says what to do when nothing fits, and how far a buildable four-bar runs from the path');
+assert(foundryWorkflowPanelText.includes('fit?.status !== "rejected" ? FIT_MOTION_FIRST : pathFix ? `Fix: ${pathFix}` : NOTHING_FITS') && foundryWorkflowPanelText.includes('<OffPathNote') && !foundryWorkflowPanelText.includes('fitError'), 'Foundry says what to do when nothing fits, and how far a buildable four-bar runs from the path');
 assert(foundryWorkflowPanelText.includes('ENABLED_FOUNDRY_MECHANISM_TYPES.map') && foundryInspectorPanelText.includes('ENABLED_FOUNDRY_MECHANISM_TYPES.map') && designWorkflowPanelText.includes('ENABLED_AUTHORABLE_MECHANISM_TYPES.map') && mechanismFoundryText.includes('if (!isMechanismTypeEnabled(type)) return') && mechanismRecommendationsText.includes('.filter(({ type }) => isMechanismTypeEnabled(type))') && appControllerSource.includes('const ENABLED_GUIDED_LESSONS = CLASSROOM_LESSONS.filter') && appProjectCommandsHookText.includes('!isMechanismTypeEnabled(lesson.mechanismType)'), 'all new-work mechanism entry points share the central linkage-and-gear availability gate');
 const foundryFitContractSeed = createDefaultMechanism('4bar', 'foundry-fit-contract');
 const foundryFitContract = fitMechanismToTargetPath(sample, foundryFitContractSeed, 'path-right-arm');
@@ -3220,7 +3221,7 @@ assert(['B', 'C', 'E'].includes(foundryFitContract.fabricationMetadata?.pathFit?
 
 const exactFourBarSeed = {
   ...createDefaultMechanism('4bar', 'exact-fit-contract'),
-  anchorX: 0,
+  anchorX: -160,
   anchorY: 0,
   groundLength: 240,
   crankLength: 80,
@@ -3311,7 +3312,7 @@ const shiftedFit = fitMechanismToTargetPath(
 assert.equal(shiftedFit.fabricationMetadata?.pathFit?.status, 'fit', 'changing a closed path starting point still finds a phase-aligned fit');
 assert.notEqual(shiftedFit.fabricationMetadata?.pathFit?.phaseOffset, undefined, 'phase-aligned fit records the phase offset');
 const evenKit = physicalKitPreset('letter-12x12-2cm', sample.settings.physicalKit);
-const evenAnchor = boardToScene(5, 5, evenKit);
+const evenAnchor = boardToScene(3, 5, evenKit);
 const evenFitSeed = {
   ...exactFourBarSeed,
   id: 'exact-fit-12x12',
@@ -3615,7 +3616,7 @@ assert(
   'shared playback uses one external phase clock, keeps Path draw reset behavior, and leaves frame-rate phase updates out of React'
 );
 assert(
-  mechanismRecommendationsText.includes('return fitFourBarKitMechanismToPath(project, mechanism, path) ?? rejectedFourBarPathFit(project, mechanism, path);') &&
+  mechanismRecommendationsText.includes('fitFourBarKitMechanismToPath(project, mechanism, path) ?? rejectedFourBarPathFit(project, mechanism, path);') &&
     b695FitTestText.includes("'sample four-bar golden'") &&
     b695FitTestText.includes('tied pool cutoff is independent of insertion order') &&
     b695FitTestText.includes('short-path four-bar fitting records an explicit rejection'),
@@ -3940,7 +3941,7 @@ assert(appStageRouterText.includes('startTransition(() => setMountedStage(editor
 assert(threeFoundryPreviewText.includes('reportedProjectionSizeRef') && threeFoundryPreviewText.includes('Math.abs(reportedProjectionSize.width - width) >= 1'), 'adaptive DPR changes do not enqueue a React projection-size update when the CSS viewport is unchanged');
 const paneWheelCaptureCount = stageLayoutText.match(/onWheelCapture={keepPaneWheelOnPane}/g)?.length ?? 0;
 assert(stageLayoutText.includes('keepPaneWheelOnPane') && paneWheelCaptureCount >= 2, 'workflow and inspector panes keep wheel scrolling on their panes even when the pointer is over sliders or number fields');
-assert(stageLayoutText.includes("const COMPACT_STAGE_NAV_QUERY = '(max-width: 900px)'") && stageLayoutText.includes('useSyncExternalStore(') && stageLayoutText.includes('goStage && showCompactNavigation'), 'desktop stage commits omit the CSS-hidden mobile navigation while the existing 900px breakpoint mounts the same accessible controls');
+assert(stageLayoutText.includes("const COMPACT_STAGE_NAV_QUERY = '(max-width: 900px)'") && stageLayoutText.includes('useSyncExternalStore(') && stageLayoutText.includes('if (!useCompactStageNavigation()) return null'), 'desktop stage commits omit the CSS-hidden mobile navigation while the existing 900px breakpoint mounts the same accessible controls');
 assert(foundryInspectorPanelText.includes('compact-fabrication-stack') && foundryInspectorPanelText.includes('data-testid="foundry-fabrication-stack"') && !foundryWorkflowPanelText.includes('data-testid="foundry-fabrication-stack"'), 'Foundry keeps fabrication Stack in the right inspector instead of the left workflow pane');
 assert(typesText.includes("'assembly'"), 'AppStage includes a dedicated Assembly tab');
 assert(appUiText.includes("{ id: 'assembly', label: 'Assembly' }"), 'workflow rail exposes Assembly as a separate stage');
@@ -4132,23 +4133,20 @@ const secondFourBarPath = {
   partId: 'left_arm_lower',
   targetAnchorJointId: 'left_hand',
   chainRootJointId: 'left_shoulder',
-  points: fabricationSample.paths['fabrication-fit-path'].points.map(point => ({ x: point.x - 320, y: point.y })),
+  // A smaller line on the left hand's own side, clear of the right arm.
+  points: fabricationSample.paths['fabrication-fit-path'].points.map(point => ({ x: -130 - point.x / 2, y: 46 + point.y / 2 })),
 };
 const secondFourBarFit = fitMechanismToTargetPath(
   {
     ...fabricationSample,
-    mechanisms: [],
-    paths: {
-      ...Object.fromEntries(Object.entries(fabricationSample.paths).map(([id, path]) =>
-        [id, { ...path, enabled: false }],
-      )),
-      [secondFourBarPath.id]: secondFourBarPath,
-    },
+    // The first one is there already, so the second one keeps clear of its links.
+    mechanisms: [{ ...fabricationSample.mechanisms[0], id: 'a' }],
+    paths: { ...fabricationSample.paths, [secondFourBarPath.id]: secondFourBarPath },
   },
   {
     ...fabricationSample.mechanisms[0],
     id: 'b',
-    anchorX: -320,
+    anchorX: 160,
     targetPartId: 'left_arm_lower',
     targetPathId: secondFourBarPath.id,
     targetAnchorJointId: 'left_hand',
@@ -5104,6 +5102,7 @@ const impossibleMechanismProject = { ...sample, mechanisms: [{ ...boundMechanism
 assert(validateForFabrication(impossibleMechanismProject).errors.some(e => e.includes('No motion')), 'fabrication blocks mechanisms with no motion');
 const offGridProject = { ...sample, mechanisms: [{ ...boundMechanism('4bar', 'off-grid'), anchorX: -70, anchorY: -80 }] };
 assert(validateForFabrication(offGridProject).errors.some(e => e.includes('off grid')), 'fabrication blocks off-grid anchors instead of rounding silently');
+assert.equal(validateForFabrication(offGridProject).issues.find(issue => issue.message.includes('off grid'))?.recoveryAction, 'Fit motion', 'the action for a pin off the grid has the name of what puts it on the grid');
 assert(!validateForFabrication(offGridProject).errors.some(e => e.includes('path outside sheet')), 'fabrication reports the snap-to-hole problem before derived path footprint problems for off-grid anchors');
 const simulationOnlyOffGridProject = { ...offGridProject, settings: { ...sample.settings, fabricationReadyMode: false } };
 assert(validateForFabrication(simulationOnlyOffGridProject).errors.some(e => e.includes('off grid')), 'simulation-only mode still blocks board-invalid fabrication output');

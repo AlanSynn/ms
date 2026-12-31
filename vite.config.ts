@@ -291,7 +291,9 @@ const leanThree = (): Plugin => {
 //   index.tsx shares with them. A worker has no page, so whatever it needs stays out of the files above.
 // - checks has what says what blocks a build. The page and every worker that asks for one of them asks for them all, and the start
 //   holds none of it.
-// - preview has what the character's 3D view needs besides that: the first thing that every guide opens.
+// - preview has what the character's 3D view needs besides that: the first thing that every guide opens. pieces has what it and
+//   the pictures of the guides share with the workers.
+// - The job of each worker is one file, with what the later steps of the page use of it: one file packs smaller than ten.
 // Shared code cannot import code that only one part uses, so the chunks form no cycle.
 const chunkNames = (workerFiles: Set<string>) => {
   // Module ids use forward slashes on every platform.
@@ -300,6 +302,8 @@ const chunkNames = (workerFiles: Set<string>) => {
   const bootEntry = entry('index.tsx');
   const bootLoader = entry('runtime/arriveFirst.ts'); // The build puts it into index.tsx (arriveFirst).
   const firstView = entry('components/ThreePuppetPreview.tsx');
+  const guidePictures = entry('utils/mechanismPicture.ts');
+  const olderCalls = entry('runtime/olderBrowserCalls.ts'); // Only an older browser asks for it, before anything else: a file of its own.
   // Our own files, and the pictures of which they only take the address.
   const isSource = (id: string) => !id.startsWith('\0') && !/\?(?!url$)/.test(id) && !/[\\/]node_modules[\\/]/.test(id);
   const sources = (ctx: Rolldown.ChunkingContext, entries: Iterable<string>, alsoLater = false) => {
@@ -342,7 +346,14 @@ const chunkNames = (workerFiles: Set<string>) => {
     for (const id of boot) if (workers.has(id)) names.set(id, 'base');
     for (const id of app) if (id !== appEntry && later.has(id) && isCode(id)) names.set(id, workers.has(id) ? 'model' : 'startup');
     for (const id of sources(ctx, [entry('utils/fabricationValidation.ts')])) if (!app.has(id) && isCode(id)) names.set(id, 'checks');
+    const early = sources(ctx, [firstView, guidePictures]);
+    for (const id of early) if (!app.has(id) && workers.has(id) && !names.has(id) && isCode(id)) names.set(id, 'pieces');
     for (const id of sources(ctx, [firstView])) if (!app.has(id) && !lazy.has(id) && !workers.has(id) && isCode(id)) names.set(id, 'preview');
+    // One after the other, so that a file only imports from those before it.
+    for (const worker of [...workerFiles].sort()) {
+      const job = path.basename(worker, 'Worker.ts');
+      for (const id of sources(ctx, [worker], true)) if (id !== worker && id !== olderCalls && !app.has(id) && !names.has(id) && isCode(id)) names.set(id, job);
+    }
     return names;
   };
   // Each call gets a new context, but one getModuleInfo serves the whole build: key the names on it.

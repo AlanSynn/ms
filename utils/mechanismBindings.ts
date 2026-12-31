@@ -22,13 +22,23 @@ export const replacedMechanismPathIds = (project: ProjectState, candidate: Mecha
 
 /** Foundry preview clones keep their binding even when their local ID changes. */
 export const mechanismOwnerForDraft = (project: ProjectState, draft: MechanismConfig): MechanismConfig | undefined => {
-    const exact = project.mechanisms.find(mechanism => mechanism.id === draft.id);
+    const [drives] = project.mechanisms.filter(mechanism => draft.targetPathId &&
+        mechanismOutputBindings(mechanism).some(binding => binding.pathId === draft.targetPathId));
+    const exact = drives ?? project.mechanisms.find(mechanism => mechanism.id === draft.id);
     if (exact) return exact;
     const bindingIds = new Set((draft.outputs ?? []).map(binding => binding.id));
     const pathIds = new Set([draft.targetPathId, ...mechanismOutputBindings(draft).map(binding => binding.pathId)].filter(Boolean));
     const owners = project.mechanisms.filter(mechanism => mechanismOutputBindings(mechanism)
         .some(binding => bindingIds.has(binding.id) || pathIds.has(binding.pathId)));
     return owners.length === 1 ? owners[0] : undefined;
+};
+
+/** The mechanism that a draft for this path changes: the one that drives it, or its own one that drives nothing now. A path of its own gets a mechanism of its own. */
+export const mechanismToChange = (project: ProjectState, pathId: string | undefined, owner: MechanismConfig | undefined): MechanismConfig | undefined => {
+    const drives = (mechanism: MechanismConfig, isDriven: (id: string) => boolean) =>
+        mechanismOutputBindings(mechanism).some(binding => isDriven(binding.pathId));
+    return project.mechanisms.find(mechanism => drives(mechanism, id => id === pathId))
+        ?? (owner && !drives(owner, id => Boolean(project.paths[id])) ? owner : undefined);
 };
 
 const port = (id: string, label: string, primary = false): MechanismOutputPort & { primary?: boolean } => ({

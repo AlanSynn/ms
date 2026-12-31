@@ -61,7 +61,7 @@ export const ClassPage = ({ classId, tools }: { classId: string; tools: PageTool
     <BackLink />
     <ClassHeader detail={detail} tools={tools} reload={load} />
     <TodaySection detail={detail} tools={tools} />
-    <GroupsSection detail={detail} tools={tools} reload={load} />
+    <GroupsSection detail={detail} tools={tools} reload={load} notLoaded={failure?.text} />
     <SharingSection detail={detail} tools={tools} reload={load} />
     <DevicesSection detail={detail} tools={tools} reload={load} />
     <EndOfTermSection detail={detail} tools={tools} reload={load} />

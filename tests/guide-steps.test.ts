@@ -416,6 +416,15 @@ for (const [name, project] of projects) {
     const rows = [...pdf.matchAll(/^0\.35 g (BT .*)\nBT .*\nq .* W n\n(?:.* re S\n)?1 J \[(\S+) (\S+)\] 0 d .*\n(\S+) \S+ m (\S+) \S+ l S/gm)];
     assert.equal(rows.length, steps.flatMap(({ scenes = [] }) => scenes).filter(({ ground }) => ground?.kind === 'board').length, `${name}: the holes of the board`);
     for (const [, letters, dash, gap, start, end] of rows) assert.equal(Math.floor((Number(end) - Number(start)) / (Number(dash) + Number(gap))) + 1, letters.match(/ Tj/g)?.length, `${name}: a hole under each letter`);
+    // The rings and the new parts of a step are whole in its picture, on the board or beside it.
+    for (const [, left, bottom, width, height, drawn] of pdf.matchAll(/^q (\S+) (\S+) (\S+) (\S+) re W n\n([\s\S]*?)\nQ$/gm)) {
+        const isWhole = (x: number, y: number, radius = 0) => x - radius >= Number(left) && x + radius <= Number(left) + Number(width)
+            && y - radius >= Number(bottom) && y + radius <= Number(bottom) + Number(height);
+        for (const [, right, y, x] of drawn.matchAll(/^1 G 2\.4 w (\S+) (\S+) m \S+ \S+ \S+ \S+ (\S+) \S+ c/gm)) assert(isWhole(Number(x), Number(y), Number(right) - Number(x)), `${name}: the ring at ${x}, ${y} is whole`);
+        for (const [, outline] of drawn.matchAll(/^0 G 0\.6 w \[2 1\.6\] 0 d (.*) S \[\] 0 d$/gm)) {
+            for (const [, x, y] of outline.matchAll(/(\S+) (\S+) [ml]/g)) assert(isWhole(Number(x), Number(y)), `${name}: the new part at ${x}, ${y} is whole`);
+        }
+    }
     if (!plan.kitBuild) assert(!/\b(?:rg|RG|k|K|sc|SC|scn|SCN|cs|CS)\b/.test(pdf.replace(/\((?:\\.|[^\\)])*\)/g, '')), `${name}: no color`);
 }
 

@@ -10,13 +10,14 @@ import { fabricationBoardCoordinateCallout } from "../../../utils/fabrication";
 import { referenceRecipeForType } from "../../../utils/mechanismReference";
 import { mechanismTemplateLabel } from "../../../utils/mechanismTemplates";
 import { resolvedMechanismOutputBindings } from "../../../utils/mechanismBindings";
-import { playableMotionPaths } from "../../../utils/motion";
+import { pathsWithoutMechanism, playableMotionPaths } from "../../../utils/motion";
+import { pathOwnerLabel } from "../../../utils/pathTargets";
 import { downloadText } from "../../../utils/project";
 import { downloadPdf } from "../../../utils/pdfDownload";
+import { projectExportFileName } from "../../../utils/projectPersistence";
 import { makeKitSheetPdf } from "../../../utils/kitSheetPdf";
 import { BuildList, countedLine, KitBuildSummary } from "./KitBuildSummary";
 import { kitSpotLine } from "./kitSpot";
-import { kitFileSlug } from "../kitFileName";
 import { StageLeftSummary } from "../stageLayout";
 import { ContextHelp } from "../../ui/ContextHelp";
 import { buildPlanPartLines, kitBuildMechanismId, type BuildPlanV1 } from "../../../utils/buildPlan";
@@ -45,6 +46,7 @@ export const BlueprintControlPanel = ({
   buildPlan,
   selectedRecipe,
   onSelectRecipe,
+  onAddMechanism,
   onRecoverIssue,
   onRecoverMechanism,
 }: {
@@ -65,6 +67,7 @@ export const BlueprintControlPanel = ({
   buildPlan: BuildPlanV1;
   selectedRecipe?: FabricationRecipe;
   onSelectRecipe: (mechanismId: string) => void;
+  onAddMechanism: (pathId: string) => void;
   onRecoverIssue: (issue: FabricationIssue) => void;
   onRecoverMechanism: (mechanismId: string) => void;
 }) => {
@@ -73,14 +76,15 @@ export const BlueprintControlPanel = ({
   const kitMechanismId = kitBuild ? kitBuildMechanismId(buildPlan) : undefined;
   // The sheet prints the layout, so a kit build that is blocked or has no mechanism has none to print.
   const kitSheetReady = Boolean(kitBuild && !kitBuild.blockers.length && kitMechanismId);
+  const fileName = (what: string) => projectExportFileName(project.metadata.name, what);
   const downloadKitSheet = () => {
     const pdf = makeKitSheetPdf(buildPlan);
-    if (kitBuild && pdf) downloadPdf(`${kitFileSlug(kitBuild.kit.name)}-kit-sheet.pdf`, pdf);
+    if (kitBuild && pdf) downloadPdf(fileName("kit-sheet.pdf"), pdf);
   };
   const recipeTitle = (recipe: FabricationRecipe) =>
     referenceRecipeForType(recipe.type).title;
   const downloadSvg = () =>
-    pkg && downloadText(`${pkg.id}.svg`, pkg.svg, "image/svg+xml");
+    pkg && downloadText(fileName("mechanism.svg"), pkg.svg, "image/svg+xml");
   const hasCharacter = project.partOrder.some((partId) => {
     const part = project.parts[partId];
     return Boolean(part && part.visible !== false);
@@ -99,7 +103,7 @@ export const BlueprintControlPanel = ({
     return hasDetachedWarning || !hasUsableBinding;
   });
   // Pieces print without a mechanism, but they cannot make the drawn motion: say so and point to Foundry.
-  const unassignedMotions = buildPlan.motions.filter((motion) => !motion.mechanismRefs.length);
+  const unassignedMotions = pathsWithoutMechanism(project);
   const piecesOnly = !validation.errors.length && unassignedMotions.length > 0;
   const recoveryLabel = (issue: FabricationIssue) =>
     issue.recoveryAction === "Choose target + path"
@@ -212,7 +216,7 @@ export const BlueprintControlPanel = ({
           {piecesOnly && (
             <div className="warning" data-testid="blueprint-pieces-only">
               {recipes.length ? "" : "Pieces only. "}Fix: Add a mechanism for{" "}
-              {unassignedMotions.length === 1 ? unassignedMotions[0].label : `${unassignedMotions.length} motions`}.
+              {unassignedMotions.length === 1 ? pathOwnerLabel(project, unassignedMotions[0]) : `${unassignedMotions.length} motions`}.
             </div>
           )}
           {!validation.errors.length && !validation.warnings.length && !inactiveMechanisms.length && !unassignedMotions.length && (
@@ -230,7 +234,7 @@ export const BlueprintControlPanel = ({
               type="button"
               className="btn-primary"
               data-testid="blueprint-add-mechanism"
-              onClick={() => goStage("foundry")}
+              onClick={() => onAddMechanism(unassignedMotions[0].id)}
             >
               Add mechanism
             </button>
@@ -315,7 +319,7 @@ export const BlueprintControlPanel = ({
                 <div data-testid="custom-parts-export-lane">
                   <button
                     className="btn-secondary justify-start mb-3"
-                    onClick={() => downloadText(`${pkg.id}-cut-pieces.svg`, pkg.customPartsSvg, 'image/svg+xml')}
+                    onClick={() => downloadText(fileName("cut-pieces.svg"), pkg.customPartsSvg, 'image/svg+xml')}
                   >
                     Cut pieces SVG
                   </button>

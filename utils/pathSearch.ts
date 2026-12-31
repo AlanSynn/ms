@@ -1,12 +1,15 @@
 import type { MechanismConfig, Point, ProjectMotionPath, ProjectState } from '../types';
-import { ownCollisionFixes } from './collidingParts';
+import { mechanismsBeside } from './characterOnMechanism';
+import { collisionFixes } from './collidingParts';
 import { SCENE_PX_PER_MM } from './coordinates';
 import { mechanismBuildBlockers } from './fabricationValidation';
 import { compareFourBarFitRanks, retainFourBarFitCandidate } from './fourBarFitRanking';
 import { kitCheckForMechanism } from './kitDesignCheck';
 import { generateMechanismPointTraces } from './kinematics';
 import { mechanismWithPartAt } from './mechanismBindings';
+import { JOINT_PLAY } from './motionChains';
 import { alignWith, cannotBeat, evenlyAlong, leastScore, LINE_SAMPLES, lineExtent, PATH_SAMPLES, pathCycles, pathTolerance, positionScore, type LineExtent, type PathAlignment } from './pathAlignment';
+import { reachOf } from './severalParts';
 
 /**
  * Lays the lines of mechanisms that can be built on a path, in whole holes of the board, and finds the one that runs closest
@@ -56,7 +59,8 @@ export type MechanismKind<Line extends MechanismLine> = {
 /** In how many points a list gives its lines. The best ones are measured again, with the lines that their mechanisms draw. */
 export const COARSE_LINE_SAMPLES = 12;
 const OUTPUT_RESOLUTION = 96;
-const TOP_CANDIDATE_COUNT = 64;
+/** How many of the best are looked at. Where another mechanism is on the board, it is in the way of many of them. */
+const CANDIDATES = { alone: 64, beside: 256 };
 
 /** Of two lines that run as close to the path, the one that bends as the path does comes first. */
 const rankScore = (fit: PathAlignment) => positionScore(fit) + fit.tangentError * 0.25;
@@ -144,9 +148,12 @@ export const closestMechanismOnPath = <Line extends MechanismLine>(
     }
     return buildable.get(key)!;
   };
-  const best: Candidate[] = [];
-  const outOfReach = (score: number) => best.length === TOP_CANDIDATE_COUNT && cannotBeat(score, best[best.length - 1].score);
   const lines = allLines.filter((line) => fitsOnBoard(line) && (!kit.buildKit || kitHasPartsFor(line)));
+  const count = lines.length && mechanismsBeside(project, mechanismFor(lines[0], { x: 0, y: 0 })).length ? CANDIDATES.beside : CANDIDATES.alone;
+  // A line that the limb cannot follow is none, however close to the path it is.
+  const { reaches } = reachOf(project, path.sceneObjectId ? { sceneObjectId: path.sceneObjectId } : { partId: path.partId }, path, JOINT_PLAY);
+  const best: Candidate[] = [];
+  const outOfReach = (score: number) => best.length === count && cannotBeat(score, best[best.length - 1].score);
   cycles.forEach(({ align, extent }, cycle) => {
     // Lines of the same size as the path come first. From the first one that is too small or too large to matter, all are.
     const bySize = lines
@@ -157,17 +164,18 @@ export const closestMechanismOnPath = <Line extends MechanismLine>(
       for (const column of holesAround(extent.x / pitch - line.extent.x + half, Math.round(line.outputPin.x), line.rim)) {
         for (const row of holesAround(extent.y / pitch - line.extent.y + half, Math.round(line.outputPin.y), line.rim)) {
           const anchor = { x: (column - half) * pitch, y: (row - half) * pitch };
+          if (!line.points.every((point) => reaches({ x: anchor.x + point.x * pitch, y: anchor.y + point.y * pitch }))) continue;
           if (outOfReach(leastScore(anchor.x + line.extent.x * pitch - extent.x, anchor.y + line.extent.y * pitch - extent.y, spread))) continue;
           const fit = align(
             line.points.map((point) => ({ x: anchor.x + point.x * pitch, y: anchor.y + point.y * pitch })),
-            best.length < TOP_CANDIDATE_COUNT ? Number.POSITIVE_INFINITY : best[best.length - 1].score,
+            best.length < count ? Number.POSITIVE_INFINITY : best[best.length - 1].score,
           );
           if (!fit) continue;
           retainFourBarFitCandidate(best, {
             line, anchor, cycle,
             score: rankScore(fit),
             geometryOrder: [...orderOf(line, anchor), cycle],
-          }, TOP_CANDIDATE_COUNT);
+          }, count);
         }
       }
     }
@@ -193,17 +201,19 @@ export const closestMechanismOnPath = <Line extends MechanismLine>(
     ...measured.filter(({ fit }) => follows(fit)),
     ...measured.filter(({ fit }) => !follows(fit)),
   ];
-  // Where another part of the mechanism runs into this one, it can take another hole. So such a place comes after the others that
-  // are as good, but before one that leaves the path.
+  // Where another part of the mechanism runs into this one, it can take another hole, and where the links of another mechanism are in
+  // the way, that one can move. So such a place comes after the others that are as good, but before one that leaves the path.
   let withCollision: { finished: MechanismConfig; onPath: boolean } | undefined;
   for (const { built, fit, line, phaseOffset } of inOrder) {
     if (withCollision?.onPath && !follows(fit)) break;
     const turned = { ...built, speed1: fit.direction, driverPhaseOffset: phaseOffset };
     const output = generateMechanismPointTraces(turned, OUTPUT_RESOLUTION).traces.find((item) => item.id === line.traceId);
     const finished = finish({ ...turned, generatedPath: output?.points }, line, fit);
+    // The rest of the check takes longer.
+    if (withCollision && collisionFixes(project, finished).length) continue;
     const blockers = mechanismBuildBlockers(project, finished);
     if (!blockers.length) return finished;
-    if (!withCollision && blockers[0] === ownCollisionFixes(project, finished)[0]) withCollision = { finished, onPath: follows(fit) };
+    if (!withCollision && blockers[0] === collisionFixes(project, finished)[0]) withCollision = { finished, onPath: follows(fit) };
   }
   return withCollision?.finished;
 };

@@ -13,6 +13,7 @@ import {
 import { createBlueprintPackageWorkerClient } from "../../../runtime/blueprint/blueprintPackageWorkerClient";
 import { downloadText } from "../../../utils/project";
 import { downloadPdf } from "../../../utils/pdfDownload";
+import { projectExportFileName } from "../../../utils/projectPersistence";
 import { buildPlanArtworkSourceDigest, buildPlanSourceDigest } from "../../../utils/buildPlan";
 import { projectContentFingerprint } from "../../../utils/projectSerialization";
 import { resolvedMechanismOutputBindings } from "../../../utils/mechanismBindings";
@@ -73,7 +74,7 @@ export const BlueprintExport = ({
       return false;
     }
     try {
-      downloadPdf(`${fabricationPackage.id}-build.pdf`, pdf);
+      downloadPdf(projectExportFileName(project.metadata.name, "build.pdf"), pdf);
       return true;
     } catch (error) {
       setPackageError(`PDF download failed: ${error instanceof Error ? error.message : String(error)}`);
@@ -143,7 +144,7 @@ export const BlueprintExport = ({
           return;
         }
         downloadText(
-          `${project.metadata.name || "motioncraft"}-character.${format}`,
+          projectExportFileName(project.metadata.name, `character.${format}`),
           format === "pdf" ? characterTemplatePdf : characterTemplateSvg,
           format === "pdf" ? "application/pdf" : "image/svg+xml",
         );
@@ -172,7 +173,7 @@ export const BlueprintExport = ({
           return;
         }
         downloadText(
-          `${currentPackage.id}-custom-parts.stl`,
+          projectExportFileName(project.metadata.name, "character.stl"),
           customPartsStl,
           "model/stl",
         );
@@ -280,6 +281,10 @@ export const BlueprintExport = ({
             buildPlan={buildPlan}
             selectedRecipe={selectedRecipe}
             onSelectRecipe={setSelectedRecipeId}
+            onAddMechanism={(pathId) => {
+              dispatch({ type: "select_path", pathId });
+              goStage("foundry");
+            }}
             onRecoverIssue={recoverIssue}
             onRecoverMechanism={recoverInactiveMechanism}
           />,

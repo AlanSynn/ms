@@ -10,7 +10,7 @@ import type { ProjectVersionsView } from '../../../runtime/versions/versionTypes
 import { BrowserRecoveryAction } from '../../shell/BrowserRecoveryAction';
 import { ContextHelp } from '../../ui/ContextHelp';
 import { ClassSlot } from '../../classSpace/ClassSpaceSlot';
-import { EditorStageFrame, canvasPane, inspectorPane, workflowPane } from '../stageLayout';
+import { CompactStageNav, EditorStageFrame, canvasPane, inspectorPane, workflowPane } from '../stageLayout';
 const EarlierVersionPreview = part(async () => (await import('./EarlierVersionPreview')).EarlierVersionPreview,
   { waiting: () => <div className="project-preview-empty" role="status">Opening earlier version…</div> });
 const EarlierVersionsPanel = part(async () => (await import('./EarlierVersionsPanel')).EarlierVersionsPanel,
@@ -61,8 +61,9 @@ export const ProjectStage = ({ project, commandHandlers, goStage, angle, isPlayi
     stage="project"
     className="project-stage-frame"
     layout={{
-      workflow: workflowPane(
-        versions?.open ? <EarlierVersionsPanel versions={versions} /> : <section className="stage-pane-stack" data-testid="project-lifecycle-panel">
+      workflow: workflowPane(<>
+        <CompactStageNav stage="project" goStage={goStage} />
+        {versions?.open ? <EarlierVersionsPanel versions={versions} /> : <section className="stage-pane-stack" data-testid="project-lifecycle-panel">
           <div className="section-title">Project</div>
           <h3 data-capture-mask>{hasWork ? project.metadata.name : 'Open your project'}</h3>
           <div className="grid gap-2">
@@ -94,8 +95,8 @@ export const ProjectStage = ({ project, commandHandlers, goStage, angle, isPlayi
           </div>}
           {__MOTIONCRAFT_CLASS_SPACE__ && <ClassSlot name="project" />}
           {recoveryCandidate && <BrowserRecoveryAction candidate={recoveryCandidate} onRecover={commandHandlers['project.recoverAutosave']} />}
-        </section>,
-      ),
+        </section>}
+      </>),
       canvas: canvasPane(
         <div className="canvas-workspace" data-testid="project-canvas-preview">
           {versions?.preview ? <EarlierVersionPreview

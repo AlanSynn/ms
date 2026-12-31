@@ -29,11 +29,16 @@ test('Undo and stage shortcuts do not act on the project behind the New kit dial
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(buildWith).toHaveValue('lego-technic');
+  // In a field for typing, Undo belongs to the typing.
+  await page.getByLabel('Autosave seconds number').focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(buildWith).toHaveValue('lego-technic');
 
-  // With the dialog closed, the same shortcuts work again.
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  // With the dialog closed, the same shortcuts work again, also right after a choice, with the list still in focus.
+  await buildWith.focus();
   await page.keyboard.press('ControlOrMeta+z');
   await expect(buildWith).toHaveValue('motioncraft-parts');
+  await expect(buildWith).toBeFocused();
   await page.keyboard.press('Alt+5');
   await expect(page.getByTestId('workflow-stage-blueprint')).toHaveAttribute('aria-current', 'step');
 });

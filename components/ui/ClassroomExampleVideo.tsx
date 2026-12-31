@@ -121,9 +121,6 @@ const ClassroomGeneratedLoop = ({
           simulation={simulationAt(DRAWN_PHASE)}
           testId="classroom-generated-loop-linkage"
         />
-        <text x="10" y="89" fill="#5f6771" fontSize="9" fontWeight="700">
-          {CLASSROOM_COPY.generatedLoopLabel}
-        </text>
       </svg>
       {!reducedMotion && (
         <button

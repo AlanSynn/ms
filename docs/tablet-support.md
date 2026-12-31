@@ -12,7 +12,7 @@ Students can use MotionCraft on an iPad in Safari, or from its Home Screen icon,
 - **Paint and shape editing.** Strokes already took touch; tools and swatches are now 44px, and a finger takes the nearest shape point within 22px.
 - **Taps.** A finger tap may wander 10px and a pencil tap 6px (a mouse click 4px) and still count as a tap. A long press on a drawing surface never selects text or opens the Safari callout, and a double tap never zooms the page. Pinch zoom of the page stays available on the panes.
 - **Sizes.** With a coarse pointer, buttons, fields, toggle rows, chips, the buttons of the canvas bar, list rows, Assembly steps, and sliders grow to at least 44px, and the `?` help button takes a 44px press. Mouse and trackpad layouts are unchanged.
-- **Screen.** The shell height follows the visible Safari viewport (`100dvh`) instead of `100vh`, which Safari's toolbars can cover. iPad landscape at 1180×820 and 1024×768 fits without sideways scrolling. Portrait (820×1180) uses the existing stacked layout below 900px: the Flow list replaces the rail, every stage fits the width, and the panes scroll. The canvas takes the finger there, so a student scrolls with a finger above or below it.
+- **Screen.** The shell height follows the visible Safari viewport (`100dvh`) instead of `100vh`, which Safari's toolbars can cover. iPad landscape at 1180×820 and 1024×768 fits without sideways scrolling. Portrait (820×1180) uses the existing stacked layout below 900px: the Flow list replaces the rail, every stage fits the width, and the panes scroll. The canvas takes the finger there, so a student scrolls with a finger above or below it, and Draw brings the canvas into view by itself.
 
 ## Home Screen
 

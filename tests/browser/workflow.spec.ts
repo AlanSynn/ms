@@ -1792,7 +1792,7 @@ test('character → path → foundry → design → blueprint runs end-to-end in
     page.waitForEvent('download'),
     page.getByRole('button', { name: 'Download character STL' }).click()
   ]);
-  expect(stlDownload.suggestedFilename()).toMatch(/custom-parts\.stl$/);
+  expect(stlDownload.suggestedFilename()).toMatch(/-character\.stl$/);
   const stlPath = await stlDownload.path();
   expect(stlPath, 'STL download path').toBeTruthy();
   const stlText = await readFile(stlPath!, 'utf8');
@@ -2189,7 +2189,7 @@ test('Options and validation gates update browser blueprint output', async ({ pa
   await page.locator('label').filter({ hasText: 'anchor X' }).locator('input[type="number"]').press('Enter');
   await clickStage(page, 'Blueprint');
   await expect(page.getByTestId('blueprint-control-panel').getByText(/pin off grid/)).toBeVisible();
-  await expect(page.getByRole('button', { name: /Snap to hole/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Fit motion/ }).first()).toBeVisible();
   await expect(page.getByTestId('blueprint-build-print')).toBeDisabled();
 
   expectCleanPage(pageErrors, consoleErrors);
@@ -2752,7 +2752,7 @@ test('Path Editor sensemaking follows selected part, lock state, and anchor hand
   await page.mouse.move(canvasBox!.x + 330, canvasBox!.y + 250);
   await page.mouse.move(canvasBox!.x + 365, canvasBox!.y + 230);
   await page.mouse.up();
-  await expect(page.getByTestId('free-draw-status')).toContainText('Path ready');
+  await expect(page.getByTestId('free-draw-status'), 'a head only turns on its neck').toContainText('Choose a part that bends');
   await expect(page.getByTestId('free-draw-status')).toHaveAttribute('data-draw-mode', 'idle');
   const pathState = page.getByTestId('path-three-puppet-state');
   await expect(pathState).toHaveAttribute('data-three-selected-path-id', /path-/);
@@ -5281,10 +5281,9 @@ test('Mechanism Design center workspace renders the integrated Foundry automata 
   await expect(designRig).toHaveAttribute('data-camera-preset', 'front');
   await expect(designPreview).toHaveAttribute('data-design-motion-source', 'linkage-trace');
   await expect(designPreview).toHaveAttribute('data-design-fit-status', 'fit');
-  // At the start the output is beyond the arm's reach, so the hand stops before it.
+  // The arm reaches the output, so the hand is on the line that the mechanism draws.
   expect(Number(await designPreview.getAttribute('data-design-fit-error'))).toBeLessThan(30);
-  expect(Number(await designPreview.getAttribute('data-design-generated-path-error'))).toBeGreaterThan(1);
-  expect(Number(await designPreview.getAttribute('data-design-target-error'))).toBeGreaterThan(1);
+  expect(Number(await designPreview.getAttribute('data-design-generated-path-error'))).toBeLessThan(1);
   const headTarget = await waitForThreePartTarget(designRig, 'head');
   const torsoTarget = await waitForThreePartTarget(designRig, 'torso');
   const footTarget = await waitForThreePartTarget(designRig, 'right_foot_part');
@@ -5305,7 +5304,7 @@ test('Mechanism Design center workspace renders the integrated Foundry automata 
   expect(Number(await designRig.getAttribute('data-three-geometry-cache-size') ?? '0'), 'Design scrub retains its geometry cache').toBe(designGeometryCacheBefore);
   expect(Number(await designRig.getAttribute('data-three-material-cache-size') ?? '0'), 'Design scrub retains its material cache').toBe(designMaterialCacheBefore);
   expect(Number(await designRig.getAttribute('data-three-pool-size') ?? '0'), 'Design scrub retains its object pool').toBe(designPoolBefore);
-  // Scrubbed to 28% the arm reaches the output, so the hand is on the line that the mechanism draws.
+  // Scrubbed to 28% it still is.
   expect(Number(await designPreview.getAttribute('data-design-generated-path-error'))).toBeLessThan(1);
 
   const mechanismTemplateButtons = [

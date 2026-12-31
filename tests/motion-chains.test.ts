@@ -6,7 +6,8 @@ import {
     motionPreviewForTarget, motionPreviewForProject, pointOnProjectPath, preferredMotionJointId, type MotionPreview,
 } from '../utils/motion';
 import { createGuideProject } from '../utils/guideFigures';
-import { buildSkeleton, CLASSROOM_LESSONS, createEmptyProject, createSampleProject, replaceCharacterProject, loadProjectSnapshot, serializeProject } from '../utils/project';
+import { buildSkeleton, CLASSROOM_LESSONS, createEmptyProject, createSampleProject, loadProjectSnapshot, serializeProject } from '../utils/project';
+import { replaceCharacterProject } from '../utils/replaceCharacter';
 import { isMechanismTypeEnabled } from '../utils/mechanismTemplates';
 
 const near = (actual: number, expected: number, label: string, tolerance = 1e-6) =>
@@ -347,7 +348,7 @@ check('a limb that a later start made too short for its path says what to do, an
     };
     const near = [{ x: x + 90, y }, { x: x + 100, y: y + 20 }, { x: x + 90, y: y + 40 }];
     assert.deepEqual(say({ points: near }), [true, 'Ready', undefined]);
-    assert.deepEqual(say({ points: near.map(point => ({ ...point, x: point.x + 200 })) }), [true, 'Ready', undefined], 'a drawn path is a wish: the fitted mechanism is what has to be in reach');
+    assert.deepEqual(say({ points: near.map(point => ({ ...point, x: point.x + 200 })) }), [true, 'Ready', 'Move path within reach'], 'a drawn path is a wish: the fitted mechanism is what has to be in reach');
     assert.deepEqual(say({ points: near, chainRootJointId: 'right_elbow' }), [true, 'Fix', 'Press Automatic to move the whole limb']);
 });
 

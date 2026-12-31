@@ -67,13 +67,13 @@ const addArtwork = async (page: Page) => {
   await inspector.getByLabel('Y number', { exact: true }).fill('-100');
 };
 
-const draw = async (page: Page, side: 'left' | 'right') => {
+const draw = async (page: Page, side: 'left' | 'right', lower = 0) => {
   await page.getByTestId('novice-path-panel').getByRole('button', { name: 'Draw free path', exact: true }).click();
   const state = page.getByTestId('path-three-puppet-state');
   await expect(state).toHaveAttribute('data-three-renderer', 'webgl');
   await expect(state).toHaveAttribute('data-camera-preset', 'front');
   const box = (await page.getByTestId('path-three-puppet-canvas').boundingBox())!;
-  const x = box.x + box.width * (side === 'left' ? .35 : .65), y = box.y + box.height * .42;
+  const x = box.x + box.width * (side === 'left' ? .35 : .65), y = box.y + box.height * .42 + lower;
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x + 28, y - 25, { steps: 5 });
@@ -134,7 +134,7 @@ test('a student-created two-path project and its embedded artwork return through
     await editHead(page, -12);
     await page.getByTestId('workflow-stage-path').click();
     await page.getByTestId('motion-item-path-left_arm_lower').click();
-    await draw(page, 'right');
+    await draw(page, 'left', 20);
     const updated = await saveFile(page, testInfo, 'class-two');
     expect(updated.project.paths['path-right-arm']).toEqual(original.project.paths['path-right-arm']);
     expect(updated.project.paths['path-left_arm_lower'].points).not.toEqual(original.project.paths['path-left_arm_lower'].points);

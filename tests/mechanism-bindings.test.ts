@@ -207,11 +207,11 @@ const legacyTorsoProject = loadProjectSnapshot({
 });
 const torsoBeforeRecommendation = structuredClone(legacyTorsoProject);
 const torsoRecommendations = buildMechanismRecommendations(legacyTorsoProject, legacyTorsoProject.parts.torso, legacyTorsoProject.paths[legacyTorsoPath.id]);
-assert(torsoRecommendations.length > 0, 'the actual recommendation pipeline returns candidates for a legacy torso path');
-assert(torsoRecommendations.every(candidate => candidate.mechanism.targetPartId === 'torso' && candidate.mechanism.targetAnchorJointId === 'torso'), 'missing legacy handles use the canonical hip-to-torso chain instead of an arbitrary hand branch');
+assert.deepEqual(describeMotionChain(legacyTorsoProject, 'torso').jointIds, ['hip', 'torso'], 'missing legacy handles use the canonical hip-to-torso chain instead of an arbitrary hand branch');
+assert.deepEqual(torsoRecommendations, [], 'a part that only turns on one joint follows no such path');
 assert.deepEqual(legacyTorsoProject, torsoBeforeRecommendation, 'resolving recommendation defaults does not rewrite the legacy authored path');
 
-const explicitTorsoPath = { ...legacyTorsoPath, targetAnchorJointId: 'right_elbow', chainRootJointId: 'right_shoulder' };
+const explicitTorsoPath = { ...legacyTorsoPath, targetAnchorJointId: 'right_elbow', chainRootJointId: 'torso' };
 const explicitTorsoProject = { ...legacyTorsoProject, paths: { [explicitTorsoPath.id]: explicitTorsoPath } };
 const occupiedTorsoDriver = createDefaultMechanism('crank', 'occupied-authored-handle');
 const occupiedTorso = { ...explicitTorsoProject, mechanisms: [mechanismWithOutputBindings(occupiedTorsoDriver, [mechanismBindingForPath(explicitTorsoProject, occupiedTorsoDriver, explicitTorsoPath.id)!])] };

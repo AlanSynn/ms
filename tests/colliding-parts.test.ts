@@ -7,7 +7,11 @@ import { mechanismBuildBlockers, validateForFabrication } from '../utils/fabrica
 import { mechanismWithOutputBindings, resolvedMechanismOutputBindings } from '../utils/mechanismBindings';
 import { fitMechanismToTargetPath } from '../utils/mechanismRecommendations';
 import { motionPreviewForProject } from '../utils/motion';
-import { pointInsideOutline } from '../utils/outlineContainment';
+import { SCENE_PX_PER_MM } from '../utils/coordinates';
+import { linkageSolver } from '../utils/kinematics';
+import { mechanismParts, placeParts } from '../utils/mechanismParts';
+import { momentInScene } from '../utils/mechanismPreview';
+import { outlinesMeet, pointInsideOutline } from '../utils/outlineContainment';
 import { addPart, partsToAdd } from '../utils/partChoices';
 import { fabricablePartOutlinePoints, partLandmarkLocalPoints, partWorldPointToLocal } from '../utils/partGeometry';
 import { createGuideProject } from '../utils/guideFigures';
@@ -85,7 +89,8 @@ const clap = hands(circle(28, 20, 24), circle(-28, 20, 24));
 const crash = 'mech-left: Fix: change the path of Left hand. Left hand runs into Right hand.';
 assert.deepEqual(linesOf(clap), { errors: [crash], warnings: [] });
 assert.deepEqual(validateForFabrication(clap).issues.map(({ recoveryStage, recoveryAction, pathId }) => [recoveryStage, recoveryAction, pathId]), [['path', 'Change path', 'left']]);
-assert.deepEqual(clap.mechanisms.map(mechanism => mechanismBuildBlockers(clap, mechanism)), [[], []], 'another mechanism on the same path would not help');
+// Another mechanism on the same path would not keep the hands apart, so they are no reason against one. Links in its way are.
+assert(clap.mechanisms.flatMap(mechanism => mechanismBuildBlockers(clap, mechanism)).every(blocker => /^Fix: use Fit motion for Left hand, or change its path\. The .+ of Left hand runs into the .+ of Right hand\.$/.test(blocker)));
 assert.deepEqual(linesOf(hands(circle(110, 20, 30), circle(-110, 20, 30))), { errors: [], warnings: [] }, 'hands that stay on their sides');
 // These two go to the right and to the left side by side. They meet only when one of the cranks stands still.
 const sideBySide = hands(circle(60, 20, 40), circle(-60, 20, 40));
@@ -93,7 +98,6 @@ assert.deepEqual(linesOf(sideBySide), { errors: [], warnings: ['mech-left: Fix: 
 
 const waving = createGuideProject('waving-arm'), wave = Object.values(waving.paths)[0].points;
 const step = createGuideProject('walking-leg');
-assert.deepEqual(linesOf({ ...waving, paths: { ...waving.paths, ...step.paths }, mechanisms: [...waving.mechanisms, ...step.mechanisms] }), { errors: [], warnings: [] }, 'an arm and a leg');
 const starBeside = (away: number) => withMechanism(applyProjectAction(waving, { type: 'upsert_scene_object', object: { ...createDefaultSceneObject('star', 'star'), name: 'Star' } }),
     'star', wave.map(({ x, y }) => ({ x: x + away, y })), { objectId: 'star' });
 assert.deepEqual(linesOf(starBeside(40)).errors, ['mech-star: Fix: change the path of Star. Star runs into Right hand.']);
@@ -119,4 +123,31 @@ assert.equal(levels.get('star'), levels.get('right_hand_part'));
 assert([...levels].every(([id, level]) => id === 'ground' || level < levels.get('ground')!));
 const pieces = createBuildPlanV1(shown);
 [...pieces.character.parts, ...pieces.objects.parts].forEach(({ id, level }) => assert.equal(level, levels.get(id), id));
+
+// The links of two mechanisms lie in the same layers. A fit finds a place where they pass each other, and says so where they do not.
+const apart = hands(circle(110, 20, 30), circle(-110, 20, 30));
+const [right, left] = apart.mechanisms;
+assert.deepEqual([left.fabricationMetadata?.pathFit?.status, mechanismBuildBlockers(apart, left)], ['fit', []]);
+const alone = fitMechanismToTargetPath({ ...apart, mechanisms: [left] }, left, 'left');
+const crossing: ProjectState = { ...apart, mechanisms: [right, alone] };
+const inTheWay = 'Fix: use Fit motion for Left hand, or change its path. The input link of Left hand runs into the output link of Right hand.';
+assert.deepEqual(linesOf(crossing), { errors: [`mech-left: ${inTheWay}`], warnings: [] });
+assert.deepEqual(validateForFabrication(crossing).issues.map(({ recoveryStage, recoveryAction }) => [recoveryStage, recoveryAction]), [['design', 'Fit motion']]);
+assert.deepEqual(mechanismBuildBlockers(crossing, alone), [inTheWay]);
+// Measured here again on the drawn parts, so that the test does not trust the check: the outlines of the links meet in one layer.
+const kit = crossing.settings.physicalKit;
+const linksAt = (mechanism: typeof right, turn: number) => {
+    const parts = mechanismParts(mechanism, kit).filter(({ kind }) => kind === 'strip');
+    return placeParts(parts, mechanism, momentInScene(mechanism, linkageSolver(mechanism)(turn), turn)).map(({ x, y, angle }, index) => ({
+        z: parts[index].zMm, outline: parts[index].outlineMm.map(point => ({
+            x: x + (point.x * Math.cos(angle) - point.y * Math.sin(angle)) * SCENE_PX_PER_MM, y: (point.x * Math.sin(angle) + point.y * Math.cos(angle)) * SCENE_PX_PER_MM - y
+        }))
+    }));
+};
+const cross = ({ mechanisms: [one, other] }: ProjectState) => Array.from({ length: 180 }, (_, step) => step / 90 * Math.PI).some(turn =>
+    linksAt(one, turn).some(a => linksAt(other, turn).some(b => a.z === b.z && outlinesMeet(a.outline, b.outline, 0))));
+// The links of these two guides touch along their edges, as links in holes side by side do.
+const armAndLeg: ProjectState = { ...waving, paths: { ...waving.paths, ...step.paths }, mechanisms: [...waving.mechanisms, ...step.mechanisms] };
+assert.deepEqual(linesOf(armAndLeg), { errors: [], warnings: ['mech-walking-leg: Fix: turn both mechanisms together. The output link of Right foot can run into the input link of Right hand.'] });
+assert.deepEqual([crossing, apart, armAndLeg].map(cross), [true, false, false]);
 console.log('colliding parts ok');

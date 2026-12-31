@@ -176,6 +176,11 @@ for (const { lesson, name, plan } of lessonBuilds) {
     assert.deepEqual(behind.map(({ label }) => label), build.frame ? ['Brace', 'Cross beam'] : [], `${name}: the beam at the back is drawn first`);
     if (!build.frame) continue;
     const [brace, cross] = behind;
+    // Where these two are pinned together, each of the two numbers says whose it is.
+    const texts = withKitLayoutLabels(kitLayoutForPlan(plan)!, 4).labels.map(({ text }) => text);
+    for (const { crossHole, braceHole } of build.frame.joints) if (crossHole && braceHole) {
+        assert(texts.includes(`Cross beam hole ${crossHole}`) && texts.includes(`Brace hole ${braceHole}`), `${name}: both numbers have a name, in ${texts}`);
+    }
     for (const { id, groundHole, crossHole, braceHole } of build.frame.joints) {
         const [one, other] = [[beam!, groundHole], [cross, crossHole], [brace, braceHole]].flatMap(([strip, hole]) => hole ? [(strip as typeof cross).holes[Number(hole) - 1]] : []);
         assert(one.used && other.used, `${name}: ${id} uses both holes`);
@@ -340,6 +345,13 @@ close(tiles.reduce((sum, tile) => sum + tile.widthMm * tile.heightMm, 0), dazzli
 const last = tiles[tiles.length - 1];
 close(last.xMm + last.widthMm, dazzlinksLayout.frame.xMm + dazzlinksLayout.frame.widthMm, 'the last tile ends at the frame edge');
 close(last.yMm + last.heightMm, dazzlinksLayout.frame.yMm + dazzlinksLayout.frame.heightMm, 'the last tile ends at the frame bottom');
+
+// A tile with nothing on it is no page, and the pages count on: here the beam ends in the first of four tiles, and a pin lies in the last.
+const corner = { ...dazzlinksLayout, frame: { xMm: 0, yMm: 0, widthMm: 300, heightMm: 400 }, behind: [], gears: [], paths: [], pivots: [],
+    beam: { ...dazzlinksLayout.beam!, startMm: { x: 20, y: 20 }, endMm: { x: 100, y: 20 } },
+    characterPins: [{ ...dazzlinksLayout.characterPins[0], xMm: 280, yMm: 380 }] };
+assert.deepEqual(kitSheetTiles(corner).map(({ index, count, row, column }) => [index, count, row, column]), [[1, 2, 1, 1], [2, 2, 2, 2]]);
+assert.equal(kitSheetTiles({ ...corner, labels: [{ id: 'name', text: 'Name', xMm: 280, yMm: 20 }] }).length, 3, 'a label is something');
 
 // Actual size, flipped once: layout y runs down like the screen, PDF y runs up.
 const origin = kitSheetPagePoint(legoTiles[0], { x: 0, y: 0 });

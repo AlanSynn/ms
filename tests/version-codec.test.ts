@@ -96,8 +96,14 @@ assert.deepEqual(authoredProjection(decoded), authoredProjection(project));
 assert.equal(decoded.metadata.id, project.metadata.id);
 assert.equal(decoded.revision, 0, 'automatic version snapshots normalize revision metadata');
 assert.equal(decoded.metadata.updatedAt, decoded.metadata.createdAt);
-assert.equal(decoded.selectedPartId, undefined);
-assert.equal(decoded.selectedPathId, undefined);
+// The snapshot holds no selection, so what somebody had selected makes no new version. Opened, it is at its first drawn path.
+assert.equal('selectedPartId' in JSON.parse(encoded.snapshot), false);
+assert.equal((await encodeVersion({ ...project, selectedPartId: 'head', selectedPathId: undefined })).snapshotId, encoded.snapshotId);
+assert.equal((await encodeVersion(decoded)).snapshotId, encoded.snapshotId);
+assert.equal(decoded.selectedPathId, 'path-right-arm');
+assert.equal(decoded.selectedPartId, decoded.paths['path-right-arm'].partId);
+const switchedOff = await encodeVersion({ ...project, paths: { 'path-right-arm': { ...project.paths['path-right-arm'], enabled: false } } });
+assert.equal((await decodeVersion(switchedOff.snapshot, switchedOff.snapshotId, switchedOff.assets)).selectedPathId, undefined, 'a path that is off moves nothing');
 assert.equal(decoded.selectedMechanismId, undefined);
 assert.equal(decoded.processing.stage, 'ready');
 assert.equal(decoded.settings.theme, 'light', 'presentation settings are restored from current work');

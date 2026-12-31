@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { inflateSync } from 'node:zlib';
 import { PDFDocument } from 'pdf-lib';
 import { classJoinUrl, formatGroupCode } from '../shared/classProtocol';
-import { CARD_QR, groupCardsPdf } from '../class/cardsPdf';
+import { CARD_QR, groupCardsPdf, printsOnCards } from '../class/cardsPdf';
 import { projectFileName } from '../class/projectFiles';
 import { nextGroupName } from '../class/GroupsSection';
 import { encodeQr, qrPath } from '../class/qr';
@@ -145,6 +145,7 @@ for (const group of groups.slice(0, 8)) {
   assert(shown(formatGroupCode(group.code)), `${group.name}'s code is on its card`);
 }
 assert(shown('Team ? 9'), 'a character the standard fonts cannot print becomes "?"');
+assert.deepEqual(['Table 1', 'Zoë’s table', 'Αλεπού', 'Foxes 🦊', 'Team ?'].map(printsOnCards), [true, true, false, false, true], 'the page knows which names a card changes');
 assert(shown('Period 3 science'), 'every card names the class');
 assert(startsLine('Open alansynn.com/ms/app, choose Group card'), 'every card says how to join');
 // Fill (rg) and stroke (RG) colors read the same once upper-cased: every one is black.

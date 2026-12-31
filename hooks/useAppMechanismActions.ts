@@ -27,12 +27,15 @@ import {
 import { mechanismPathFitIsUsable, motionPathReadiness, preferredMotionJointId } from "../utils/motion";
 import { FIT_MOTION_FIRST, isBuildableFit, NOTHING_FITS, pathOwnerLabel, TOO_LARGE_FOR_BOARD } from "../utils/pathTargets";
 import {
+  createDefaultMechanism,
   downloadText,
   invalidateMechanismPathFit,
   keepFourBarMadeByHand,
   mechanismForBoard,
   mechanismWithGeneratedPath,
+  uid,
 } from "../utils/project";
+import { projectExportFileName } from "../utils/projectPersistence";
 import { normalizeGearMeshMechanism } from "../utils/mechanismReference";
 import {
   allocateMechanismOutput,
@@ -42,6 +45,7 @@ import {
   mechanismBindingsConflict,
   mechanismOutputBindings,
   mechanismOwnerForDraft,
+  mechanismToChange,
   mechanismWithOutputBindings,
   otherOutputs,
   replacePrimaryMechanismOutputBinding,
@@ -153,6 +157,15 @@ export const useAppMechanismActions = ({
   const foundryOwner = mechanismOwnerForDraft(project, foundry);
   if (foundryOwner) foundryOwnerIdRef.current = foundryOwner.id;
   else if (!project.mechanisms.some(mechanism => mechanism.id === foundryOwnerIdRef.current)) foundryOwnerIdRef.current = undefined;
+  // Foundry is about the selected path: it shows the mechanism of that path, or a new one where the path has none.
+  useEffect(() => {
+    const { targetPathId } = foundry;
+    if (!selectedPath || !targetPathId || targetPathId === selectedPath.id || !project.paths[targetPathId]) return;
+    const own = project.mechanisms.find(mechanism => mechanismOutputBindings(mechanism).some(({ pathId }) => pathId === selectedPath.id));
+    // Another hole of the same mechanism can move the selected part.
+    if (own && own === foundryOwner) return;
+    setFoundry?.(own ? { ...own, id: foundry.id } : createDefaultMechanism(foundry.type, foundry.id));
+  }, [foundry, foundryOwner, project.mechanisms, project.paths, selectedPath, setFoundry]);
   // Foundry edits a copy. When the project's own mechanism changes some other way (Undo, Design,
   // an earlier version), the copy follows it, so the next change here never puts an old size back.
   // The copy is always made for the board in use, also where an older file has the mechanism for another one.
@@ -208,7 +221,8 @@ export const useAppMechanismActions = ({
             dispatch({ type: "upsert_mechanism", mechanism: fitted });
             const fit = fitted.fabricationMetadata?.pathFit;
             setCommandStatus(!targetPathId ? "Choose a motion path."
-              : fit && !isBuildableFit(fit) ? NOTHING_FITS : "Fit ready");
+              : !fit || isBuildableFit(fit) ? "Fit ready"
+                : motionPathReadiness(project, project.paths[targetPathId]).reason ?? NOTHING_FITS);
           });
         },
         failed: (error) => {
@@ -242,8 +256,8 @@ export const useAppMechanismActions = ({
           (binding) => binding.pathId === draft.targetPathId,
         ),
       );
-      const draftOwner = existingTarget ?? mechanismOwnerForDraft(project, draft) ??
-        project.mechanisms.find(mechanism => mechanism.id === foundryOwnerIdRef.current);
+      const draftOwner = mechanismToChange(project, draft.targetPathId, mechanismOwnerForDraft(project, draft) ??
+        project.mechanisms.find(mechanism => mechanism.id === foundryOwnerIdRef.current));
       const boundDraft = draft.targetPathId
         ? replacePrimaryMechanismOutputBinding(project, draft, draft.targetPathId, {
             outputTraceId: draft.fabricationMetadata?.pathFit?.outputTraceId,
@@ -258,15 +272,14 @@ export const useAppMechanismActions = ({
               ...otherOutputs(existingTarget, draft.targetPathId),
             ],
           )
-        : { ...boundDraft, id: draftOwner?.id ?? boundDraft.id };
-      if (!confirmBindingReplacement(committedDraft)) return false;
+        : { ...boundDraft, id: draftOwner?.id ?? (project.mechanisms.some(({ id }) => id === boundDraft.id) ? uid("mech") : boundDraft.id) };
       dispatch({
         type: "upsert_mechanism",
         mechanism: committedDraft,
       });
       return true;
     },
-    [confirmBindingReplacement, dispatch, foundry, project, setCommandStatus],
+    [dispatch, foundry, project, setCommandStatus],
   );
 
   const updateMechanism = useCallback(
@@ -511,7 +524,7 @@ export const useAppMechanismActions = ({
     try {
       const { generateSVG } = await exporter();
       downloadText(
-        `mechanisms-${Date.now()}.svg`,
+        projectExportFileName(project.metadata.name, "mechanisms.svg"),
         generateSVG(project.mechanisms, project.settings.physicalKit, angle),
         "image/svg+xml",
       );
@@ -519,13 +532,13 @@ export const useAppMechanismActions = ({
     } catch (error) {
       setCommandStatus(`Export failed: ${error instanceof Error ? error.message : String(error)}`);
     }
-  }, [angle, project.mechanisms, project.settings.physicalKit, setCommandStatus]);
+  }, [angle, project.mechanisms, project.metadata.name, project.settings.physicalKit, setCommandStatus]);
 
   const exportMechanismDxf = useCallback(async () => {
     try {
       const { generateDXF } = await exporter();
       downloadText(
-        `mechanisms-${Date.now()}.dxf`,
+        projectExportFileName(project.metadata.name, "mechanisms.dxf"),
         generateDXF(project.mechanisms, project.settings.physicalKit, angle),
         "application/dxf",
       );
@@ -533,7 +546,7 @@ export const useAppMechanismActions = ({
     } catch (error) {
       setCommandStatus(`Export failed: ${error instanceof Error ? error.message : String(error)}`);
     }
-  }, [angle, project.mechanisms, project.settings.physicalKit, setCommandStatus]);
+  }, [angle, project.mechanisms, project.metadata.name, project.settings.physicalKit, setCommandStatus]);
 
   const exportFoundryMechanism = useCallback(
     (pkg: FoundryExportPackage, allocationOptions: { reuseMechanismId?: string } = {}) => {
@@ -589,7 +602,7 @@ export const useAppMechanismActions = ({
       const rawCandidate: MechanismConfig = {
           ...foundry,
           ...fittedFoundryParameters,
-          id: existingTarget?.id ?? foundryOwnerIdRef.current ?? pkg.mechanismId,
+          id: mechanismToChange(project, pkg.targetPathId, project.mechanisms.find(({ id }) => id === foundryOwnerIdRef.current))?.id ?? pkg.mechanismId,
           anchorX: pkg.pivot.x,
           anchorY: pkg.pivot.y,
           color: fittedFoundryParameters.color ?? foundry.color,
@@ -616,7 +629,6 @@ export const useAppMechanismActions = ({
         return;
       }
       const replacementOwner = project.mechanisms.find(candidate => candidate.id === boundCandidate.id);
-      if (!confirmBindingReplacement(boundCandidate)) return;
       const rawMechanism = mechanismWithGeneratedPath(
         boundCandidate,
         { preserveGeneratedPath: true },
@@ -733,7 +745,6 @@ export const useAppMechanismActions = ({
     },
     [
       dispatch,
-      confirmBindingReplacement,
       foundry,
       mechanismFitClient,
       project,

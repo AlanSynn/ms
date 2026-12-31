@@ -40,7 +40,7 @@ const run = (command: string, args: string[]) => {
 };
 // Captures run at device pixel ratio 2 and are scaled to the declared size.
 const encode = (png: string, image: LandingImage, look: string[] = []) => run('magick', [
-  png, '-filter', 'Lanczos', '-resize', `${image.width}x${image.height}!`, '-strip', '-quality', '88',
+  png, '-filter', 'Lanczos', '-resize', `${image.width}x${image.height}!`, '-strip', '-quality', '70',
   ...look, '-define', 'webp:method=6', join(root, 'landing', 'images', image.file),
 ]);
 

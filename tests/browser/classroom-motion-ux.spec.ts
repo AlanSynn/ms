@@ -157,7 +157,7 @@ test('where every mechanism would pass the torso, the recommendations say what t
   path.closed = true;
   path.points = Array.from({ length: 28 }, (_, index) => {
     const angle = index / 27 * 2 * Math.PI;
-    return { x: belly.x + 80 * Math.cos(angle), y: belly.y + 80 * Math.sin(angle) };
+    return { x: belly.x + 20 * Math.cos(angle), y: belly.y + 20 * Math.sin(angle) };
   });
   project.mechanisms = [];
   await openFixture(page, project);

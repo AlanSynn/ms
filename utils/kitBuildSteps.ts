@@ -342,13 +342,14 @@ export const kitBuildSteps = (
 ): KitStepV1[] => {
     const ground = build.ground;
     const mechanism = mechanismSteps(build, type, targets, parts);
-    const standParts = stand.flatMap(item => Array.from({ length: item.quantity }, () => item.name));
+    const each = (items: ReadonlyArray<{ name: string; quantity: number }>) => items.flatMap(({ name, quantity }) => Array<string>(quantity).fill(name));
+    const standParts = each(stand);
     const drafts: StepDraft[] = [
         {
             phase: 'gather',
             label: 'Gather parts',
             instruction: 'Get every part on the parts list.',
-            partNames: [...build.parts.map(part => part.name), ...build.printed.map(part => part.name)],
+            partNames: each([...build.parts, ...build.printed]),
             groundHoles: []
         },
         ...(ground?.kind === 'beam' ? [{

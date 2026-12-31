@@ -47,7 +47,6 @@ export const CLASSROOM_COPY = {
     useExampleTitle: 'Use example',
     useExamplePrefix: 'Where',
     watchExample: 'Watch video',
-    generatedLoopLabel: 'Generated loop',
     videoUnavailable: 'Video unavailable. Use the generated loop.',
     videoOptional: 'Optional video. Use the generated loop if it does not load.'
 } as const;

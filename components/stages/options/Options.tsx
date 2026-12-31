@@ -170,8 +170,8 @@ export const Options = ({
                     })
                   }
                 >
-                  <option value="letter-15x15-2cm">Letter, 15 × 15 holes</option>
-                  <option value="letter-12x12-2cm">Letter, 12 × 12 holes</option>
+                  <option value="letter-15x15-2cm">15 × 15 holes, 30 cm</option>
+                  <option value="letter-12x12-2cm">12 × 12 holes, 24 cm</option>
                   <option value="custom">Custom</option>
                 </SelectField>
                 {customBoard && (

@@ -23,9 +23,9 @@ import type {
   SceneObject,
   StandardSkeleton,
 } from "../../../types";
-import { validateMechanismPreviewReadiness } from "../../../utils/fabrication";
+import { NO_MOTION, validateMechanismPreviewReadiness } from "../../../utils/fabrication";
 import { characterPinPlan, type CharacterPinPlan, type PinHole } from "../../../utils/characterPinPlan";
-import { mechanismParts, placeParts, stackHeightMm, type MechanismPart } from "../../../utils/mechanismParts";
+import { PART_COLORS, mechanismParts, placeParts, stackHeightMm, type MechanismPart } from "../../../utils/mechanismParts";
 import { SCENE_PX_PER_MM, SCENE_VIEW, boardToScene, sceneBoundsForSheet } from "../../../utils/coordinates";
 import { characterFabricationHoles } from "../../../utils/characterFabricationHoles";
 import { heldObjects } from "../../../utils/objectOnMechanism";
@@ -51,7 +51,10 @@ import {
   type FoundryCamera,
   type FoundryOverlaySize,
 } from "../../../utils/foundryCamera";
-import type { MechanismPreviewSimulation } from "../../../utils/mechanismPreview";
+import { roomAt, type MechanismPreviewSimulation } from "../../../utils/mechanismPreview";
+import { momentsOfMotion, roomOfPieces } from "../../../utils/motionRoom";
+import { motionPreviewForProject } from "../../../utils/motion";
+import type { MechanismBeside } from "../../../utils/automataSceneModel";
 import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
 import { subscribeCadencedPlaybackSampler } from "../../../runtime/playback/cadencedPlaybackSampler";
 import { scheduleIncrementalTopologyBuild } from "../../../runtime/render/incrementalTopologyBuild";
@@ -195,6 +198,7 @@ export type ThreeFoundryPreviewProps = {
 
 type FoundryAutomataContext = {
   project: ProjectState;
+  beside?: readonly MechanismBeside[];
   animatedParts?: Record<string, BodyPartLayer>;
   animatedSceneObjects?: Record<string, SceneObject>;
   geometrySkeleton?: StandardSkeleton | null;
@@ -1572,7 +1576,9 @@ export const ThreeFoundryPreview = ({
     const activeAssemblySceneFrame =
       frame.assemblySceneFrame ?? assemblySceneFrameRef.current;
     const activeExplode = frame.explode ?? explode;
-    const rigParts = mechanismParts(activeMechanism, kit);
+    // A type that nobody can cut has no parts, and one with wrong sizes would show what cannot be built.
+    const canBeShown = physicalValidationErrors.every((error) => error === NO_MOTION);
+    const rigParts = canBeShown ? mechanismParts(activeMechanism, kit) : [];
     // With the character comes what holds it in front of the mechanism.
     const pinPlan = activeAutomataContext?.showCharacter ? characterPinPlan(activeAutomataContext.project) : undefined;
     const parts = pinPlan ? [...rigParts, ...pinPlan.stand] : rigParts;
@@ -1635,11 +1641,7 @@ export const ThreeFoundryPreview = ({
         }),
       };
     const initialTopologyKey = topologyInputsRef.current.key;
-    // A type that nobody can cut has no parts, and one with errors would show what cannot be built.
-    const canBeShown = rigParts.length > 0 && physicalValidationErrors.length === 0;
-    if (!initialTopologySettlement && !canBeShown) {
-      initialTopologySettlementController.cancel();
-    } else if (
+    if (
       !initialTopologySettlement &&
       (initialTopologySettlementController.isActive() ||
         completedInitialTopologyKeyRef.current !== initialTopologyKey)
@@ -1654,34 +1656,9 @@ export const ThreeFoundryPreview = ({
     }
     objectPool.beginFrame();
     const topologyRevisionBefore = objectPool.topologyRevision;
-    if (!canBeShown) {
-      objectPool.endFrame();
-      const assemblyLayer = root.getObjectByName(
-        "assembly-scene-contract-overlay",
-      );
-      if (assemblyLayer) assemblyLayer.visible = false;
-      const automataLayer = root.getObjectByName("foundry-automata-context");
-      if (automataLayer) automataLayer.visible = false;
-      pruneFoundryResourceCaches(root);
-      sceneBuiltRef.current = true;
-      renderCamera(cameraStateRef.current, measureSubmissionInterval);
-      if (E2E_DIAGNOSTICS && stateRef.current) {
-        stateRef.current.dataset.threeDynamicBuildCount = String(
-          dynamicBuildCountRef.current,
-        );
-        stateRef.current.dataset.threeGeometryCacheSize = String(
-          geometryCacheRef.current.size,
-        );
-        stateRef.current.dataset.threeMaterialCacheSize = String(
-          materialCacheRef.current.size,
-        );
-      }
-      if (!initialTopologySettlement) publishInitialTopologyReady(true);
-      return;
-    }
     const shown = parts.slice(0, initialTopologySettlement?.visiblePartCount);
     const materialCache = materialCacheRef.current;
-    if (showPathPreview) {
+    if (showPathPreview && rigParts.length) {
       const line = cachedThreeResource(materialCache, `path:${color}`,
         () => new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.7 }), FOUNDRY_CACHE_MARKER);
       visiblePathTraces.forEach(({ points }) => renderFoundryPath(objectPool, points, heights.pins + 0.08, line));
@@ -1697,13 +1674,29 @@ export const ThreeFoundryPreview = ({
       opacity: rigOpacity,
       colorOf: (part) => assemblyPartColor(activeAssemblySceneFrame, part),
     });
+    const beside = activeAutomataContext?.beside ?? [];
+    if (!initialTopologySettlement || initialTopologySettlement.complete) beside.forEach((other) => {
+      const otherParts = mechanismParts(other.mechanism, kit);
+      renderFoundryParts({
+        pool: objectPool,
+        geometryCache: geometryCacheRef.current,
+        materialCache,
+        parts: otherParts,
+        places: placeParts(otherParts, other.mechanism, other.simulation),
+        simulationScale: other.simulation.scale,
+        explodeMm,
+        opacity: rigOpacity,
+        colorOf: (part) => PART_COLORS[part.kind],
+        mechanismId: `${other.mechanism.id}:`,
+      });
+    });
     objectPool.endFrame();
     // While the mechanism is built over several frames, only the last step is a whole scene: the steps before it are not
     // drawn, and leave the character as it was.
     if (initialTopologySettlement && !initialTopologySettlement.complete) return;
     const assemblyTopologyChanged = renderFoundryAssemblySceneOverlay({
       root,
-      frame: activeAssemblySceneFrame,
+      frame: rigParts.length ? activeAssemblySceneFrame : undefined,
       mechanism: activeMechanism,
       simulation,
       kit,
@@ -1732,6 +1725,19 @@ export const ThreeFoundryPreview = ({
       // Without the grid and the white ground behind it, which go on far beyond the board.
       const bounds = visibleObjectBounds(mechanismRoot);
       if (character) bounds.union(visibleObjectBounds(character));
+      const mechanisms = rigParts.length ? [activeMechanism, ...beside.map((other) => other.mechanism)] : [];
+      const moments = momentsOfMotion(mechanisms);
+      const room = mechanisms.flatMap((item) => moments.flatMap(roomAt(item, kit)));
+      // Foundry draws its mechanism larger than the scene, so the ground pivot, which comes first, says where the rest is.
+      const { p1 } = simulation.state;
+      room.forEach(({ x, y }) => bounds.expandByPoint(pointToThree({
+        x: p1.x + (x - room[0].x) * simulation.scale, y: p1.y - (y - room[0].y) * simulation.scale,
+      })));
+      if (activeAutomataContext?.showCharacter) {
+        const { project } = activeAutomataContext;
+        roomOfPieces(project, moments.map((moment) => motionPreviewForProject(project, project.mechanisms, moment)))
+          .forEach((point) => bounds.expandByPoint(sceneTo3(point)));
+      }
       if (requestedFit.scope === "scene") {
         const sheet = sceneBoundsForSheet(kit);
         [sheet, { x: sheet.x + sheet.width, y: sheet.y + sheet.height },

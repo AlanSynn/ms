@@ -35,6 +35,7 @@ const ProjectPathPreview = ({ project, angle, isPlaying, playbackClock, viewKey 
       paths={preview.paths}
       selectedPathId={project.selectedPathId}
       playback={{ clock: playbackClock, sample: phase => isPlaying ? sample(phase) : undefined }}
+      motionAt={preview.sample}
       viewKey={viewKey}
       layers={LAYERS_HERE}
       showPathHandles={false}

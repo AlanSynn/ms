@@ -19,8 +19,9 @@ import { gearTrainPitchRadii } from "./kinematics";
 import { mechanismOutputBindings, replacePrimaryMechanismOutputBinding } from "./mechanismBindings";
 import { fabricationPitchMmForMechanism, mechanismForSpacing, normalizeGearMeshMechanism, normalizeMechanismToReference } from "./mechanismReference";
 import { isMechanismTypeEnabled, MECHANISM_TEMPLATE_LIBRARY as MECHANISM_LIBRARY } from "./mechanismTemplates";
+import { nearestInReach } from "./motionChains";
 import { describeMotionChain, motionPathReadiness } from "./motion";
-import { distanceFromPath, evenlyAlong, LINE_SAMPLES, middleOf, offPathNote, pathCycles, PATH_SAMPLES, positionScore } from "./pathAlignment";
+import { distanceFromPath, evenlyAlong, LINE_SAMPLES, middleOf, offPathNote, pathCycles, PATH_SAMPLES, pathTolerance, positionScore } from "./pathAlignment";
 import { isBuildableFit, NOTHING_FITS } from "./pathTargets";
 import { createDefaultMechanism, mechanismWithGeneratedPath } from "./project";
 
@@ -136,13 +137,24 @@ const mechanismForPath = (mechanism: MechanismConfig, path: ProjectMotionPath): 
   activeVisualPartIds: path.sceneObjectId ? [] : [path.partId],
 });
 
+/** A path as the limb can follow it: where the path goes further, as far as the limb goes. */
+const pathInReach = (project: ProjectState, path: ProjectMotionPath): ProjectMotionPath => {
+  if (path.sceneObjectId || !project.skeleton || !project.parts[path.partId]) return path;
+  const { jointIds } = describeMotionChain(project, path.partId, path.targetAnchorJointId, { rootJointId: path.chainRootJointId });
+  const inReach = nearestInReach(project.skeleton, jointIds);
+  const points = path.points.map(inReach);
+  return points.every((point, index) => point === path.points[index]) ? path : { ...path, points, timedPoints: path.timedPoints?.map(inReach) };
+};
+
 export const fitMechanismToTargetPath = (
   project: ProjectState,
   made: MechanismConfig,
   targetPathId?: string,
 ): MechanismConfig => {
   let mechanism = mechanismForSpacing(made, project.settings.physicalKit.gridPitchMm);
-  const path = targetPathId ? project.paths[targetPathId] : undefined;
+  const drawn = targetPathId ? project.paths[targetPathId] : undefined;
+  // Where a path goes further than the limb, the mechanism follows it as far as the limb goes.
+  const path = drawn && pathInReach(project, drawn);
   if (!path || !(path.sceneObjectId ? project.sceneObjects[path.sceneObjectId] : project.parts[path.partId]))
     return snapMechanismAnchor(normalizeGearMeshMechanism(mechanism), project);
   if (!motionPathReadiness(project, path).playable) {
@@ -163,7 +175,15 @@ export const fitMechanismToTargetPath = (
     }, path.id);
   }
   if (mechanism.type === "4bar") {
-    return fitFourBarKitMechanismToPath(project, mechanism, path) ?? rejectedFourBarPathFit(project, mechanism, path);
+    const fitted = fitFourBarKitMechanismToPath(project, mechanism, path) ?? rejectedFourBarPathFit(project, mechanism, path);
+    const pathFit = fitted.fabricationMetadata?.pathFit;
+    const isClose = path === drawn || pathFit?.status !== "fit" || distanceFromPath(fitted.generatedPath!, drawn!).maxError <= pathTolerance(project.settings.physicalKit);
+    if (isClose) return fitted;
+    const closest = { ...pathFit, status: "closest" as const };
+    return {
+      ...fitted, fabricationMetadata: { ...fitted.fabricationMetadata, pathFit: closest },
+      outputs: fitted.outputs?.map((output, index) => index || !output.fit ? output : { ...output, fit: closest }),
+    };
   }
   const bound = mechanismForPath({ ...normalizeMechanismToReference(mechanism), warnings: [] }, path);
   const fitted = mechanism.type === "gear_linkage" ? fitGearLinkageToPath(project, bound, path) : placeMechanismOnPath(project, bound, path);

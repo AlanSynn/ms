@@ -1,4 +1,5 @@
 import type { AppStage, ProjectAction, ProjectState } from "../types";
+import { motionPathsInProjectOrder, pathsWithoutMechanism } from "./motion";
 import { handoffGate } from "./project";
 
 type NavigateAppStageOptions = {
@@ -38,6 +39,13 @@ export const navigateAppStage = ({
     setCommandStatus(gate.message);
     setStage(gate.recoveryStage);
     return gate;
+  }
+  // Foundry is about a path. Where the selected part or object has none, it takes the next one that needs a mechanism.
+  const selected = project.paths[project.selectedPathId ?? ""];
+  const isShown = selected && (project.selectedSceneObjectId ?? project.selectedPartId) === (selected.sceneObjectId ?? selected.partId);
+  if (target === "foundry" && !isShown) {
+    const path = selected ?? pathsWithoutMechanism(project)[0] ?? motionPathsInProjectOrder(project)[0];
+    if (path) dispatch({ type: "select_path", pathId: path.id });
   }
   setCommandStatus(`Opened ${stageLabel(target)}`);
   setStage(target);

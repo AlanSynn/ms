@@ -4,7 +4,7 @@ import type { AppMenuId } from '../utils/appCommands';
 import type { FeatureId } from '../utils/featureDestinations';
 import type { SupportReturnFocus } from '../components/support/SupportDialog';
 import { useFeatureReveal } from './useFeatureReveal';
-import { useFeedbackDraft } from './useFeedbackDraft';
+import { useFeedbackDraft, withCapture } from './useFeedbackDraft';
 import type { useReleaseNotes } from './useReleaseNotes';
 
 export type SupportSurface = 'search' | 'feedback' | 'whatsNew';
@@ -36,7 +36,7 @@ export const useStudentSupport = ({ rootRef, project, stage, goStage, onStatus, 
     }
     renderedNotes.current.clear();
   };
-  const open = (next: SupportSurface, suggestion?: string) => {
+  const show = (next: SupportSurface, suggestion?: string) => {
     if (startupAnnouncement) return;
     acknowledgeNotes();
     if (!surfaceRef.current) {
@@ -50,6 +50,7 @@ export const useStudentSupport = ({ rootRef, project, stage, goStage, onStatus, 
     surfaceRef.current = next;
     setSurface(next);
   };
+  const open = (next: SupportSurface, suggestion?: string) => next === 'feedback' ? withCapture(() => show(next, suggestion)) : show(next);
   const { revealFeature, cancelReveal } = useFeatureReveal({
     rootRef, project, stage, goStage,
     openMenu: id => setMenuRequest(previous => ({ id, sequence: (previous?.sequence ?? 0) + 1 })),

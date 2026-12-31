@@ -10,7 +10,6 @@ import type { AppStage, MechanismConfig, ProjectAction, ProjectState } from "../
 import {
   createDefaultMechanism,
   downloadText,
-  replaceCharacterProject,
 } from "../utils/project";
 import { projectHasStudentWork, type ProjectDecisionBoundary } from "../runtime/persistence/projectDecisionBoundary";
 export { projectHasStudentWork } from "../runtime/persistence/projectDecisionBoundary";
@@ -19,8 +18,12 @@ import {
   type CharacterImportProgressStore,
 } from "../runtime/import/characterImportProgressStore";
 import { createProjectImportWorkerClient } from "../runtime/import/projectImportWorkerClient";
+import { ahead } from "../runtime/onDemand";
+import { isNoConnection, NO_CONNECTION } from "../runtime/siteAnswers";
 import type { ProjectVersionsController } from './useProjectVersions';
 import type { ReplacementOptions } from '../runtime/versions/versionActions';
+
+const replaceCharacter = ahead(() => import("../utils/replaceCharacter"));
 
 type SetProjectOptions = {
   history?: boolean;
@@ -237,10 +240,12 @@ export const useAppCharacterImportActions = ({
   const acceptPendingCharacter = async () => {
     const pendingCharacter = progressStore.getPending();
     if (!pendingCharacter) return;
+    const code = await replaceCharacter().catch((error) => setCommandStatus(isNoConnection(error) ? NO_CONNECTION : "Character unchanged"));
+    if (!code || progressStore.getPending() !== pendingCharacter) return;
     const sourceProject = latestProjectRef.current;
     const hasCurrentWork = projectHasStudentWork(sourceProject);
     const replacement = hasCurrentWork
-      ? replaceCharacterProject(pendingCharacter.project, sourceProject, pendingCharacter.returnStage)
+      ? code.replaceCharacterProject(pendingCharacter.project, sourceProject, pendingCharacter.returnStage)
       : pendingCharacter.project;
     const decisionToken = projectDecision.begin();
     try {

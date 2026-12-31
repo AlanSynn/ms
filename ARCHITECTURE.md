@@ -24,6 +24,12 @@ cannot disagree:
 - **Foundry, Design, Blueprint and Assembly also share the motion** (`utils/kinematics.ts`), which decides how a mechanism
   moves. The physics engine only checks contact, and it is fetched when someone presses Push. Foundry works on a copy of the
   project's mechanism, and the two never show different sizes: that would be a wrong cut sheet.
+  Everything that shows a mechanism asks `standSolver`, which holds it at the last angle that its links reach, and everything
+  that judges one asks `linkageSolver`. What a view has to leave room for is in `utils/motionRoom.ts` and `roomAt`.
+- **What is ready moves the limb all the way round.** `reachFix` in `utils/severalParts.ts` names a mechanism that pulls a limb
+  further than its bones go, and `utils/pathSearch.ts` takes no line that would. A drawn path is a wish: a fit follows it as far
+  as the limb comes. A part between two joints, such as a head on its neck, only turns, so no fit is offered for it.
+- **Each path has its own mechanism.** Foundry shows the mechanism of the selected path, or a new one (`mechanismToChange`).
 - **A fit is always something that can be built.** `utils/fourBarShapes.ts` and `utils/gearLinkageShapes.ts` list what
   printed links or a kit's strips make, and `utils/pathSearch.ts` lays both on the path. A new rule about building goes into
   those lists or into `mechanismBuildBlockers`, so that Fit motion, Recommend and Blueprint keep saying the same. For sizes
@@ -57,7 +63,7 @@ cannot disagree:
 |---|---|
 | a guide | `CLASSROOM_LESSONS` in `utils/project.ts` and its picture in `EXAMPLE_IMAGES` in `landing/content.ts`. The home page, the lesson link and the teacher page follow. A character or an object of its own is drawn in `utils/guideFigures.ts`, which loads with its guide (`hasOwnFigure`). `tests/guide-figures.test.ts` holds a character to what children can cut and pin. One with a character also gets its four-bars in `GUIDE_FOUR_BARS`: the one closest to its line that can be built (`utils/readyToBuild.ts`) and folds the limb as in life is made for the board and the kit of the class, and made again when these change, until somebody changes its path or its mechanism. `tests/guides-on-every-board.test.ts` holds every guide to that |
 | a question or a question set | `utils/classroomQuestions.ts`, with its answer in `tests/question-sets.test.ts`; `CLASSROOM_ASSESSMENT_BUNDLES` in `utils/classroomContent.ts`, with its key in `utils/questionSets.ts`. [The question card](docs/student-support.md#the-question-card) lists the sets |
-| a place that holds a part | `mechanismSpots` and `placeOfHole` in `utils/mechanismPlaces.ts` say which holes a mechanism has, and the id of a hole (`E3`, `H2:1:0`) is the `portId` of the output there. Traces and `placeParts` say where it is. `utils/severalParts.ts` decides which holes a further part can take, `utils/collidingParts.ts` where it runs into something else that this or another mechanism moves, and `utils/partChoices.ts`, which loads with Design, picks one |
+| a place that holds a part | `mechanismSpots` and `placeOfHole` in `utils/mechanismPlaces.ts` say which holes a mechanism has, and the id of a hole (`E3`, `H2:1:0`) is the `portId` of the output there. Traces and `placeParts` say where it is. `utils/severalParts.ts` decides which holes a further part can take, `utils/collidingParts.ts` where it runs into something else that this or another mechanism moves, `utils/collidingLinks.ts` where the links of two mechanisms do, and `utils/partChoices.ts`, which loads with Design, picks one |
 | a kit | `utils/kitCatalog.ts`; `docs/kit-pilot.md` says when it counts as tested |
 | a ready lesson | `READY_LESSONS` in `landing/lessons/lessons.ts`, and its pages beside it. The home page, the teacher page, the lesson's page and its short address follow (`docs/lessons.md`) |
 | a command, menu entry or shortcut | `utils/appCommands.ts` and `utils/appCommandHandlers.ts`. `utils/featureDestinations.ts` makes it findable |
@@ -91,7 +97,9 @@ a type that is not there still opens in old projects.
   the code.
 - **Do nothing heavy in a frame, a drag or a render:** no copy of the project, no new scene, no new geometry for parts
   that did not change. School computers are slow.
-- **The start is full.** It is within 5% of its limit in `scripts/check-browser-bundle.mjs`, so a new feature loads later.
+- **The start is full.** It is within 5% of its limit in `scripts/check-browser-bundle.mjs`, so a new feature loads later. What a
+  worker needs too counts there or in the limit of the workers, so moving it out of the start wins nothing: look for what only the
+  page uses.
 - **Schools have old browsers,** and the app opens in Chrome 80 and Safari 15 (`OLDEST_BROWSERS` in `vite.config.ts`). The
   build translates newer syntax. A newer call needs its place in `runtime/olderBrowserCalls.ts`, and `lib` in
   `tsconfig.json` refuses it until then.

@@ -61,7 +61,7 @@ assert.equal(closedMetrics?.status, 'fit');
 assert.equal(closedMetrics?.outputTraceId, 'C');
 assert.deepEqual(
   [closedFit.anchorX, closedFit.anchorY, closedFit.groundLength, closedFit.crankLength, closedFit.couplerLength, closedFit.rockerLength],
-  [0, 160, 240, 80, 240, 160],
+  [-160, 160, 240, 80, 240, 160],
   'the fit finds the holes and the links that drew the path',
 );
 near(closedMetrics?.phaseOffset ?? Number.NaN, 0, 'phase');
