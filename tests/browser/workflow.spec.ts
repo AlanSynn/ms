@@ -561,10 +561,10 @@ test('Character tab owns separate scene objects and later tabs only render them'
   await expect(designPuppet).toHaveAttribute('data-selected-scene-object-id', '');
   const objectCanvasBox = await objectDesignPreview.locator('canvas.foundry-three-canvas').boundingBox();
   expect(objectCanvasBox, 'design Foundry canvas supports object picking').toBeTruthy();
-  // The trophy stands up and left of the middle.
+  // The mechanism holds the trophy behind the body. Its foot looks out between the body and the arm.
   const designClick = {
-    x: objectCanvasBox!.x + objectCanvasBox!.width * 0.385,
-    y: objectCanvasBox!.y + objectCanvasBox!.height * 0.38,
+    x: objectCanvasBox!.x + objectCanvasBox!.width * 0.604,
+    y: objectCanvasBox!.y + objectCanvasBox!.height * 0.421,
   };
   await page.mouse.click(designClick.x, designClick.y);
   await expect(designPuppet).toHaveAttribute('data-selected-scene-object-id', sceneObjectId);
@@ -2827,7 +2827,7 @@ test('Path Editor sensemaking follows selected part, lock state, and anchor hand
   await expect(page.getByText('Unlock target.')).toBeVisible();
   await expect(page.getByLabel('X number').first()).toHaveCount(0);
   await page.getByTestId('path-three-puppet-canvas').click({ position: { x: 260, y: 220 } });
-  await expect(page.getByTestId('free-draw-status')).toContainText(/Path ready.*locked/);
+  await expect(page.getByTestId('free-draw-status')).toContainText(/Press Automatic.*locked/);
 
   await clickStage(page, 'Character');
   await partLocked.uncheck();
