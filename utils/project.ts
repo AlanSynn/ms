@@ -32,7 +32,7 @@ import { DEFAULT_RENDER_PERFORMANCE_PRESET } from './sessionSettings';
 import { APP_STATE_VERSION, assertReadableProjectKit, projectStateFromPortableDocument, serializeProject } from './projectSerialization';
 import { kitEnvelopeError } from './kitEnvelope';
 import { isStripWidthMm } from './kitStrips';
-import { parseKitDefinition, type KitDefinition } from './kitDefinition';
+import type { KitDefinition } from './kitDefinition';
 import { STARTER_PART_COLORS } from './sceneColors';
 import { flyingBird } from './flyingBird';
 import {
@@ -1058,15 +1058,14 @@ const GUIDE_ROOM_PX = 40 * SCENE_PX_PER_MM;
 /**
  * What a guide with a character starts with on this board and with this kit: its own mechanism where the guide has it, or else
  * in the nearest hole where it can be built, or else the next one of its list. Boards with an even number of holes have none in
- * the middle, so there nothing can stay where it is. Undefined when no hole will do, or when the kit cannot be read, as one from
- * a browser backup may be: Options says what is wrong with it.
+ * the middle, so there nothing can stay where it is. Undefined when no hole will do.
  */
 const guideStart = (guide: ProjectState, settings: AppSettings): GuideStart | undefined => {
     const id = guide.metadata.classroomLessonId;
     const kit = settings.physicalKit;
     const [mechanism] = guide.mechanisms;
     const path = guide.paths[mechanism?.targetPathId ?? ''];
-    if (!path || (kit.buildKit && !parseKitDefinition(kit.buildKit).ok)) return undefined;
+    if (!path) return undefined;
     const holes = boardHoles(kit);
     const fourBar = { ...mechanism, fabricationMetadata: { ...mechanism.fabricationMetadata, gridPitchMm: kit.gridPitchMm } };
     const fourBars = id === 'waving-arm' || id === 'walking-leg' ? GUIDE_FOUR_BARS[id] : [];
@@ -1355,7 +1354,15 @@ export const resetProjectToLessonBaseline = (project: ProjectState): ProjectStat
 /** A lesson with these settings. Its mechanism is one that can be built on the board and with the kit of that classroom. */
 export const lessonOnBoard = (lesson: ProjectState, settings: AppSettings): ProjectState => {
     if (lesson.metadata.classroomLessonId === 'flying-bird') return { ...lesson, ...birdLesson(settings) };
-    const start = guideStart(lesson, settings);
+    let start: GuideStart | undefined;
+    try {
+        start = guideStart(lesson, settings);
+    }
+    catch (error) {
+        // A browser backup can hold a kit that nobody can read, and the start bundle has no reader to tell. Options says what is
+        // wrong with it, and until somebody chooses another one the guide stays as it is.
+        if (!settings.physicalKit.buildKit) throw error;
+    }
     return {
         ...lesson,
         settings,
