@@ -11,8 +11,6 @@ import { STAGE_SCRIPT, guideStage, heroStage, stepStage } from './stage/markup';
 import { chromeTokens } from './tokens';
 
 export { APP_HREF };
-// The studies take their text helper from here.
-export { escapeHtml };
 
 // Query keys the app reads. A link that carries one was meant for the app, which
 // lived at the site root before the home page took that address, so the page
@@ -40,7 +38,7 @@ const text = escapeHtml;
 const renderHero = (classSpace: boolean) => `<section class="hero" aria-labelledby="hero-title">
 <div class="inner">
 <div class="hero-top">
-<h1 id="hero-title">Make paper <span class="drawn">move<svg viewBox="0 0 320 34" aria-hidden="true"><path d="M6 20Q41 -4 84 16T163 17T240 16Q271 32 308 14" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-dasharray="2 17"/><circle cx="307" cy="14" r="10" fill="currentColor"/></svg></span></h1>
+<h1 id="hero-title">Make your character <span class="drawn">move<svg viewBox="0 0 320 34" aria-hidden="true"><path d="M6 20Q41 -4 84 16T163 17T240 16Q271 32 308 14" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-dasharray="2 17"/><circle cx="307" cy="14" r="10" fill="currentColor"/></svg></span></h1>
 <div>
 <p class="lead">MotionCraft is a free website for classrooms. Draw how a character moves, find the links or gears that do it, and build it from cardboard.</p>
 <div class="actions">
@@ -110,7 +108,7 @@ const renderPrivacy = ({ version, classSpace }: Site) => {
   return `<footer class="site-footer" id="privacy">
 <div class="inner">
 <h2>Privacy</h2>
-<p class="privacy">${WORK[kind]} ${FEEDBACK[kind]} MotionCraft removes where and when an imported photo was taken, and the camera.</p>
+<p class="privacy">${WORK[kind]} ${FEEDBACK[kind]}</p>
 <nav class="privacy-links" aria-label="Footer">
 ${classSpace ? `<a href="${TEACHER_HREF}privacy/">Privacy notice</a>
 <a href="${TEACHER_HREF}terms/">Teacher terms</a>

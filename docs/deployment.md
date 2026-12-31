@@ -66,6 +66,17 @@ The headers of motioncraft.org (`deploy/class/headers`) let a browser keep the h
 good, and the font for a month. So a picture of What's new that changes gets a new name. The HTML is sent with `no-transform`,
 so that Cloudflare does not add its analytics script to a page that children open.
 
+## Rules in front of the site
+
+Redirect rules in the Cloudflare zone of motioncraft.org, which is not in this repository:
+
+- `/studio/` and `/studies/` lead to the home page, and what was below `/class/studies/` to the teacher page. They were drafts
+  of the home page until 0.0.33, and sheets that somebody printed there have a QR code with the address.
+- An address of a lesson that somebody typed without `go/`, or with a capital letter, leads to the lesson. The rule names every
+  word of `READY_LESSONS`.
+
+To read them, in `workers/class/`: `bunx cf rulesets entrypoint get http_request_dynamic_redirect --zone motioncraft.org`.
+
 ## Old addresses
 
 Rules in the Cloudflare zones of motionsmith.org and alansynn.com lead to motioncraft.org. Nothing in this repository belongs to

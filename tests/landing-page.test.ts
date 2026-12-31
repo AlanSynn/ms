@@ -336,7 +336,6 @@ for (const fact of [
   'A project is uploaded only after a group joins with its card. Any other is kept only in the browser backup and in saved files.',
   'Feedback is public on GitHub and is sent only when someone presses Send.', 'YouTube loads only when someone presses Watch video.',
 ]) assert.ok(classPrivacy.includes(fact), `the privacy section says: ${fact}`);
-for (const section of [privacy, classPrivacy]) assert.match(section, /MotionCraft removes where and when an imported photo was taken, and the camera\./, 'every build drops them (runtime/import/importedPicture.ts)');
 // What the section no longer spells out stands on the page for schools, which it links.
 const schools = schoolsBody();
 for (const fact of [

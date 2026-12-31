@@ -37,7 +37,7 @@ for (const actor of [...cast, ...Object.values(guides)]) {
 // The pictures are whole without script, and say what they show.
 const film = heroStage();
 assert.equal(film.match(/<svg class="actor"/g)?.length, CAST_SIZE);
-assert.match(film, /role="img" aria-label="Paper people, each moved by its own links\. One waves, one raises both hands, one kicks, /);
+assert.match(film, /role="img" aria-label="People, each moved by their own links\. One waves, one raises both hands, one kicks, /);
 assert.match(film, /<button class="button" type="button" hidden data-film-toggle>Pause<\/button>/, 'Pause needs script, so it starts hidden');
 for (const id of HOME_GUIDES) assert.match(guideStage(id), /<svg [^>]*role="img" aria-label="[^"]{12,}"/);
 const markup = [film, ...HOME_GUIDES.map(guideStage), stepStage('draw'), stepStage('find')].join('');

@@ -31,7 +31,7 @@ export const BEATS = ['Draw a motion', 'Find the links', 'Build it and turn it']
 const doing = [...new Set(CAST.map(({ does }) => does))];
 
 export const heroStage = (): string => `<div class="film" data-film data-beat="build">
-<div class="film-board" role="img" aria-label="Paper people, each moved by its own links. One ${doing.join(', one ')}.">
+<div class="film-board" role="img" aria-label="People, each moved by their own links. One ${doing.join(', one ')}.">
 <svg class="holes" viewBox="${-EDGE} 0 ${CELL.width * CAST_SIZE + 2 * EDGE} ${CELL.height}" preserveAspectRatio="xMinYMin slice" aria-hidden="true"><defs><pattern id="holes" width="20" height="20" y="${-CELL.y % 20 - 10}" x="10" patternUnits="userSpaceOnUse"><circle cx="10" cy="10" r="2"/></pattern></defs><rect x="${-EDGE}" width="100%" height="100%" fill="url(#holes)"/></svg>
 ${cast.slice(0, CAST_SIZE).map((actor, index) => cell(actor, `cast-${index}`)).join('\n')}
 </div>

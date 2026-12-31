@@ -23,8 +23,6 @@ import { defaultPhysicalKit } from '../utils/coordinates';
 import { createGuideProject } from '../utils/guideFigures';
 import { buildLessons } from './build-lessons';
 import { buildStage } from './build-stage';
-import { buildStudies } from './build-studies';
-import { buildStudio } from './build-studio';
 import { boardSheetsPdf, kitSheetPdf } from './kit-sheet-pdf';
 import { siteCss } from './site-css';
 
@@ -105,5 +103,3 @@ write(`${KIT_HREF}index.html`, renderKitPage(site));
 write(`${CLASSROOMS_HREF}index.html`, renderClassroomsPage(site));
 console.log(`Home page and the pages beside it written beside the app (v${version}): ${examples.length} guides, downloads in ${DOWNLOAD_DIR}.`);
 await buildLessons(version, classSpace);
-await buildStudies(version, classSpace);
-await buildStudio(version, classSpace);
