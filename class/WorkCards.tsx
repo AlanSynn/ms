@@ -94,7 +94,7 @@ export const ClassGallerySection = ({ detail, tools, reload }: SectionProps) => 
       : <ul className="rows">{works.map(work => <li key={work.id} className="row" data-testid="teacher-gallery-work">
         <div className="row-main">
           <strong>{galleryTitle(work)}</strong>
-          <span className="row-meta">{work.groupName}. {work.state === 'reported' ? 'Somebody reported it. It is hidden until we have looked at it.' : `In the gallery${work.copies ? `, copied ${plural(work.copies, 'time')}` : ''}.`}</span>
+          <span className="row-meta">{work.groupName}. {work.state === 'reported' ? 'Somebody reported it. It is hidden until we have looked at it.' : `In the gallery${work.copies ? `, copied ${work.copies === 1 ? 'once' : `${work.copies} times`}` : ''}.`}</span>
         </div>
         <div className="row-actions">
           {work.state === 'shown' && <a className="button" href={galleryUrl(tools.siteUrl, work.id)} target="_blank" rel="noopener">See it</a>}
@@ -127,7 +127,7 @@ export const KeeperSection = ({ tools }: { tools: PageTools }) => {
   });
   const cards = (works: KeeperGalleryWork[]) => <ul className="work-cards">
     {works.map((work, index) => <WorkCard key={work.id} work={work} tools={tools} index={index}
-      detail={work.reports ? `Reported ${plural(work.reports, 'time')}: ${work.reasons.map(reason => GALLERY_REPORTS[reason]).join('. ')}.` : GALLERY_MECHANISMS[work.mechanism]}>
+      detail={work.reports ? `Reported ${work.reports === 1 ? 'once' : `${work.reports} times`}: ${work.reasons.map(reason => GALLERY_REPORTS[reason]).join('. ')}.` : GALLERY_MECHANISMS[work.mechanism]}>
       {work.state === 'reported' && <button type="button" className="button" disabled={busy !== null} onClick={() => void decide(work, true)}>Keep</button>}
       <button type="button" className="button danger-text" disabled={busy !== null} onClick={() => tools.confirm(takeDownRequest(work, () => decide(work, false)))}>Take down</button>
     </WorkCard>)}
