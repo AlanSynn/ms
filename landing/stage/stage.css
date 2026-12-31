@@ -18,12 +18,12 @@
 .film[data-beat='find'] .links > g:nth-child(2) { transition-delay: .15s; }
 .film[data-beat='find'] .links > g:nth-child(3) { transition-delay: .3s; }
 .film[data-beat='find'] .links > g:nth-child(n + 4) { transition-delay: .45s; }
-.drawn path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
-.drawn .edge { stroke: var(--ms-ink); stroke-width: 5; }
-.drawn .band { stroke: var(--ms-bg); stroke-width: 4; }
-.drawn .core { stroke: var(--ms-tile-path); stroke-width: 2.6; }
-.film .drawn { transition: opacity .3s; }
-.film[data-beat='build'] .drawn { opacity: 0; }
+.trace path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.trace .edge { stroke: var(--ms-ink); stroke-width: 5; }
+.trace .band { stroke: var(--ms-bg); stroke-width: 4; }
+.trace .core { stroke: var(--ms-tile-path); stroke-width: 2.6; }
+.film .trace { transition: opacity .3s; }
+.film[data-beat='build'] .trace { opacity: 0; }
 .stage, .step-stage { border: 1px solid var(--ms-line-strong); border-radius: 14px; background: var(--ms-bg); overflow: hidden; }
 .stage svg, .step-stage svg { display: block; width: 100%; user-select: none; -webkit-user-select: none; }
 .stage svg { aspect-ratio: 1; }

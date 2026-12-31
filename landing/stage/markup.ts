@@ -1,7 +1,7 @@
 // The moving pictures of the home page as they stand in its HTML: complete without script. landing/stage/client.ts moves them.
 import type { ClassroomLessonId } from '../../utils/project';
 import { classroomLessonById } from '../../utils/project';
-import { actorMarkup, boxOf, pack, withTracks, type Actor } from './draw';
+import { actorMarkup, boxOf, pack, traceMarkup, withTracks, type Actor } from './draw';
 import { CAST, CAST_SIZE, castActors, guideActor } from './moves';
 
 export const STAGE_SCRIPT = 'landing/stage.js';
@@ -22,9 +22,8 @@ export const stageData = (): StageData => ({
   guides: Object.fromEntries([...guides].map(([id, actor]) => [id, withTracks(actor, pack)])),
 });
 
-const drawn = (actor: Actor) => `<g class="drawn">${actor.paths.map(path => (['edge', 'band', 'core'] as const).map(band => `<path class="${band}" d="${path}" pathLength="1"/>`).join('')).join('')}</g>`;
 const cell = (actor: Actor, key: string) =>
-  `<svg class="actor" viewBox="${CELL.x} ${CELL.y} ${CELL.width} ${CELL.height}" aria-hidden="true">${actorMarkup(actor, key, STILL)}${drawn(actor)}</svg>`;
+  `<svg class="actor" viewBox="${CELL.x} ${CELL.y} ${CELL.width} ${CELL.height}" aria-hidden="true">${actorMarkup(actor, key, STILL)}${traceMarkup(actor)}</svg>`;
 
 /** The words under the film, one for each of its parts. */
 export const BEATS = ['Draw a motion', 'Find the links', 'Build it and turn it'] as const;

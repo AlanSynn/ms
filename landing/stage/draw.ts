@@ -105,3 +105,7 @@ export const boxOf = (actor: Actor): readonly [number, number, number] => {
   const side = Math.max(right - left, bottom - top) * 1.08;
   return [n((left + right - side) / 2), n((top + bottom - side) / 2), n(side)];
 };
+
+/** The path that somebody drew, over the figure. */
+export const traceMarkup = (actor: Actor) =>
+  `<g class="trace">${actor.paths.map(path => ['edge', 'band', 'core'].map(band => `<path class="${band}" d="${path}" pathLength="1"/>`).join('')).join('')}</g>`;

@@ -1,6 +1,6 @@
 // Moves the pictures of the home page. The film in the opening shows how a motion is drawn, linked and built, with four of the
 // cast at a time. It stops when somebody takes hold of it, with its Pause button, out of view, and with reduced motion.
-import { actorMarkup, placeAt, unpack, withTracks, type Actor } from './draw';
+import { actorMarkup, placeAt, traceMarkup, unpack, withTracks, type Actor } from './draw';
 import type { StageData } from './markup';
 
 declare const STAGE_DATA: StageData;
@@ -111,7 +111,6 @@ const film = (root: HTMLElement) => {
   const toggle = root.querySelector<HTMLButtonElement>('[data-film-toggle]')!;
   const board = root.querySelector<HTMLElement>('.film-board')!;
   const cells = all<SVGSVGElement>(board, '.actor');
-  const drawnMarkup = (actor: Actor) => `<g class="drawn">${actor.paths.map(path => ['edge', 'band', 'core'].map(band => `<path class="${band}" d="${path}" pathLength="1"/>`).join('')).join('')}</g>`;
   let scene = 0;
   let hands: ReturnType<typeof handle>[] = [];
   let paths: SVGPathElement[] = [];
@@ -140,10 +139,10 @@ const film = (root: HTMLElement) => {
   const enter = (index: number) => {
     const actor = cast[scene * size + index];
     const svg = cells[index];
-    svg.innerHTML = actorMarkup(actor, `cast-${index}`, 0) + drawnMarkup(actor);
+    svg.innerHTML = actorMarkup(actor, `cast-${index}`, 0) + traceMarkup(actor);
     hands[index]?.stop();
     hands[index] = handle(svg, actor, `the one who ${actor.label}`, 0, hold);
-    paths = all<SVGPathElement>(board, '.drawn path');
+    paths = all<SVGPathElement>(board, '.trace path');
   };
   /** The paper people turn over, and the next four stand there. */
   const next = () => {
