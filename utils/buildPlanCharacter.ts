@@ -5,7 +5,7 @@ import { buildTargetArtworkReference } from './buildPlanArtwork';
 import { characterPieceOutline } from './characterPieceOutline';
 import { mechanismsInUse } from './characterOnMechanism';
 import { characterPinPlan, isBoardPin, isOpenJoint, pinHoleInPart, type CharacterPin } from './characterPinPlan';
-import { leaveApart, listWords } from './kitBuildSteps';
+import { isPinned, leaveApart, listWords } from './kitBuildSteps';
 import type {
     BuildPlanCharacterV1,
     BuildPlanCharacterPinV1,
@@ -35,9 +35,9 @@ const transformPartLocalPoint = (part: BodyPartLayer, point: Point): Point => {
 
 type PinnedCharacter = Pick<BuildPlanV1, 'character' | 'kitBuild'>;
 
-/** Where a printed piece has holes, in the scene: at its joints, and where it is held still: over the holes of a kit's ground beam, or at its pins to the board. */
+/** Where a printed piece has holes, in the scene: at its joints, and where it is held still: over the holes of a kit's beams, or at its pins to the board. */
 export const printedPinHoles = ({ character, kitBuild }: PinnedCharacter, partId: string): Point[] => {
-    const onBeam = (kitBuild?.characterPins ?? []).filter(pin => pin.partId === partId && pin.groundHole !== undefined)
+    const onBeam = (kitBuild?.characterPins ?? []).filter(pin => pin.partId === partId && isPinned(pin) && !pin.boardHole)
         .map(({ xMm, yMm }) => ({ x: (xMm / kitBuild!.scale) * SCENE_PX_PER_MM, y: (yMm / kitBuild!.scale) * SCENE_PX_PER_MM }));
     const pins = [...character.fixedPins.filter(pin => !onBeam.length || !isBoardPin(pin)), ...character.freePivots];
     return [...pins.filter(pin => pin.partIds.includes(partId)).map(pin => pin.scene), ...onBeam];

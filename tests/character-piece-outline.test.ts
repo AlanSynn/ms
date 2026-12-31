@@ -222,13 +222,20 @@ for (const [spacing, size] of [[20, 1], [20, 0.6], [25, 1], [25, 0.7]]) {
 }
 
 // The sheet of a kit without a board has a tab at a mark near the edge, and none at a mark that the ground beam replaces.
-const withLego = (id: typeof LESSONS[number]['id'], hipY: number) => createBuildPlanV1(
-    withJointAt(applyProjectAction(createLessonProject(id), { type: 'set_build_kit', kit: LEGO_TECHNIC }), 'hip', { x: 0, y: hipY }));
-const [atMarks, onBeam] = [withLego('spin-gears', -84), withLego('waving-arm', -84)];
+// These strips have no pin that reaches in front of three layers of links, so there the torso stays at its marks.
+const CARD_STRIPS: KitDefinition = {
+    format: LEGO_TECHNIC.format, version: LEGO_TECHNIC.version, id: 'kit-card-strips', revision: 1, name: 'Card strips',
+    holes: { made: 'punch', pitchMm: 8, longestStripMm: 200 },
+    joint: { kind: 'fastener', widthMm: LEGO_TECHNIC.joint.widthMm, partsPerPin: 4 },
+    fixedOnAxle: false, gears: null, board: null, printing: true
+};
+const withStrips = (kit: KitDefinition, hipY: number) => createBuildPlanV1(
+    withJointAt(applyProjectAction(createLessonProject('waving-arm'), { type: 'set_build_kit', kit }), 'hip', { x: 0, y: hipY }));
+const [atMarks, onBeam] = [withStrips(CARD_STRIPS, -84), withStrips(LEGO_TECHNIC, -84)];
 assert.deepEqual([atMarks, onBeam].map(plan => plan.kitBuild!.characterPins.map(pin => Boolean(pin.groundHole))), [[false, false], [true, true]]);
 const marked = torsoOf(atMarks);
 assert(marked.holeMm.every(at => card(at, marked.outlineMm) - LEGO_TECHNIC.joint.widthMm / 2 >= CARD_MM - 1e-6), 'card around every mark');
-assert.notDeepEqual(marked.outlineMm, torsoOf(withLego('spin-gears', -70)).outlineMm, 'the low mark needs a tab');
-assert.deepEqual(torsoOf(onBeam).outlineMm, torsoOf(withLego('waving-arm', -70)).outlineMm, 'no tab without a hole');
+assert.notDeepEqual(marked.outlineMm, torsoOf(withStrips(CARD_STRIPS, -70)).outlineMm, 'the low mark needs a tab');
+assert.deepEqual(torsoOf(onBeam).outlineMm, torsoOf(withStrips(LEGO_TECHNIC, -70)).outlineMm, 'no tab without a hole');
 
 console.log('character pieces: a tab wherever a pin hole has too little card, the same on paper and on the screen');

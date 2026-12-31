@@ -169,6 +169,17 @@ for (const { lesson, name, plan } of lessonBuilds) {
         const mark = [...gears, ...pivots, ...characterPins].find(item => item.id === id)!;
         close(distance(mark, beam!.holes[groundHole! - 1]), 0, `${name}: ${id} is drawn on beam hole ${groundHole}`);
     }
+    // The beams behind the ground beam are drawn where the steps pin them together, and the part stands on the hole that its step names.
+    const { behind } = kitLayoutForPlan(plan)!;
+    assert.deepEqual(behind.map(({ label }) => label), build.frame ? ['Brace', 'Cross beam'] : [], `${name}: the beam at the back is drawn first`);
+    if (!build.frame) continue;
+    const [brace, cross] = behind;
+    for (const { id, groundHole, crossHole, braceHole } of build.frame.joints) {
+        const [one, other] = [[beam!, groundHole], [cross, crossHole], [brace, braceHole]].flatMap(([strip, hole]) => hole ? [(strip as typeof cross).holes[Number(hole) - 1]] : []);
+        assert(one.used && other.used, `${name}: ${id} uses both holes`);
+        close(distance(one, other), 0, `${name}: the two holes of ${id} lie on each other`);
+    }
+    for (const { id, crossHole } of build.characterPins) close(distance(characterPins.find(pin => pin.id === id)!, cross.holes[crossHole! - 1]), 0, `${name}: ${id} is on hole ${crossHole} of the cross beam`);
 }
 // On a board the marks lie on the holes that the steps name, and row 1 is the top one.
 const boardPlan = planFor('spin-gears', MOTIONCRAFT_PARTS);
@@ -235,10 +246,10 @@ const labelled = [
     })() }
 ];
 for (const { name, plan } of labelled) {
-    const { beam, gears, pivots, characterPins, paths, holeDiameterMm } = kitLayoutForPlan(plan)!;
+    const { beam, behind, gears, pivots, characterPins, paths, holeDiameterMm } = kitLayoutForPlan(plan)!;
     const path = paths.flatMap(({ pointsMm, closed }) => alongLine(closed ? [...pointsMm, pointsMm[0]] : pointsMm));
-    const marks = [...beam!.holes.flatMap(hole => alongCircle(hole, holeDiameterMm / 2)), ...[...pivots, ...characterPins].map(({ xMm: x, yMm: y }) => ({ x, y }))];
-    const notUnderNames = [...marks, ...path, ...alongLine([beam!.startMm, beam!.endMm]), ...gears.flatMap(gear => alongCircle(gear, gear.pitchRadiusMm))];
+    const marks = [...[beam!, ...behind].flatMap(({ holes }) => holes).flatMap(hole => alongCircle(hole, holeDiameterMm / 2)), ...[...pivots, ...characterPins].map(({ xMm: x, yMm: y }) => ({ x, y }))];
+    const notUnderNames = [...marks, ...path, ...[beam!, ...behind].flatMap(({ startMm, endMm }) => alongLine([startMm, endMm])), ...gears.flatMap(gear => alongCircle(gear, gear.pitchRadiusMm))];
     for (const [where, { labels, pages }] of [['on the screen', labelsOnScreen(plan)], ['on paper', labelsOnPaper(plan)]] as const) {
         const numbers = labels.slice(0, beam!.holes.length);
         // A line around a gear on the beam can run through the row of numbers on either side. Then they lie on it, with their white edge.
@@ -248,7 +259,7 @@ for (const { name, plan } of labelled) {
         });
         const notUnderNumbers = otherRow.some(place => path.some(point => isIn(point, place))) ? marks : [...marks, ...path];
         assert.deepEqual(numbers.map(label => label.text), beam!.holes.map(hole => String(hole.number)), `${name}: every hole has its number ${where}`);
-        for (const wanted of [...gears.map(gear => gear.label), ...characterPins.map(pin => `${pin.partName} ${pin.groundHole ? 'pin' : 'mark'}`)]) assert(labels.some(({ text }) => text.startsWith(wanted)), `${name}: ${wanted} is named ${where}`);
+        for (const wanted of [...gears.map(gear => gear.label), ...behind.map(strip => strip.label), ...characterPins.map(pin => `${pin.partName} ${pin.groundHole ?? pin.crossHole ? 'pin' : 'mark'}`)]) assert(labels.some(({ text }) => text.startsWith(wanted)), `${name}: ${wanted} is named ${where}`);
         for (const [index, label] of labels.entries()) {
             for (const other of labels.slice(index + 1)) assert(other.left >= label.right || other.right <= label.left || other.top >= label.bottom || other.bottom <= label.top, `${name}: ${label.text} and ${other.text} lie apart ${where}`);
             const under = (index < numbers.length ? notUnderNumbers : notUnderNames).find(point => isIn(point, label));

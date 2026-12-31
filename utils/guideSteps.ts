@@ -1,9 +1,9 @@
 import { buildPlanPartLines, buildPlanSectionSteps } from './buildPlan';
 import type { BuildPlanStepV1, BuildPlanV1 } from './buildPlanTypes';
 import { mechanismTypeLabel } from './fabricationRecipes';
-import { groundBeamOf, growingBuild, pinKindOf, shapeOfPart, standPartsOf, type GuidePinKind, type GuideScene, type GuideShape } from './guideScene';
+import { groundBeamsOf, growingBuild, pinKindOf, shapeOfPart, standPartsOf, type GuidePinKind, type GuideScene, type GuideShape } from './guideScene';
 import type { KitStepV1 } from './kitBuild';
-import { countedParts } from './kitBuildSteps';
+import { countedParts, inCrossBeam, isPinned } from './kitBuildSteps';
 import { mechanismParts, PAPER_FASTENER } from './mechanismParts';
 import { isBoardFixedCoordRole } from './mechanismReference';
 
@@ -20,13 +20,15 @@ export type GuideStep = { number: number; label: string; instruction: string; ta
 export type GuideSection = { title: string; steps: GuideStep[] };
 
 const itemsOf = (plan: BuildPlanV1, lines: ReadonlyArray<{ name: string; quantity: number }>): GuideItem[] => {
-    const parts = [...plan.mechanisms.flatMap(({ mechanism }) => mechanism ? mechanismParts(mechanism, plan.profile) : []), ...standPartsOf(plan, 1)];
-    const beam = groundBeamOf(plan);
+    const standing = plan.kitBuild?.characterPins.filter(isPinned) ?? [];
+    const parts = [...plan.mechanisms.flatMap(({ mechanism }) => mechanism ? mechanismParts(mechanism, plan.profile) : []), ...standPartsOf(plan, Math.max(1, standing.length), inCrossBeam(standing))];
+    const beams = groundBeamsOf(plan);
     return lines.map(({ name, quantity }): GuideItem => {
         const part = parts.find(candidate => candidate.name === name);
         if (part?.kind === 'pin') return { name, quantity, pin: { kind: pinKindOf(plan, part), lengthMm: part.thicknessMm } };
         if (part) return { name, quantity, shape: shapeOfPart(part) };
-        if (beam?.name === name) return { name, quantity, shape: beam.shape };
+        const beam = beams.find(candidate => candidate.name === name);
+        if (beam) return { name, quantity, shape: beam.shape };
         const isPin = name === PAPER_FASTENER || plan.kitBuild?.parts.some(line => line.name === name && line.kind === 'pin');
         return { name, quantity, ...(isPin ? { pin: { kind: pinKindOf(plan), lengthMm: 0 } } : {}) };
     });
@@ -88,7 +90,7 @@ const kitSections = (plan: BuildPlanV1, { kit, steps, scale, characterPins, prin
     if (!steps.length) return [];
     const build = growingBuild(plan);
     const mechanism = plan.mechanisms.find(({ ref }) => ref === mechanismRef);
-    const picturesOf = ({ phase, partIds: parts = [], pieceIds = [], joints, ends, groundHoles }: KitStepV1): GuidePictures => {
+    const picturesOf = ({ phase, partIds: parts = [], beamIds, pieceIds = [], joints, ends, groundHoles }: KitStepV1): GuidePictures => {
         const pieces = pieceIds.map(build.refOf).filter(Boolean);
         const holes = groundHoles.map(String);
         const change = (own: Parameters<typeof build.add>[0]) => own.parts?.length || own.pieces?.length ? build.add({ mechanism, ...own }) : build.look({ mechanism, joints: own.joints, turned: own.turned });
@@ -96,12 +98,12 @@ const kitSections = (plan: BuildPlanV1, { kit, steps, scale, characterPins, prin
         case 'gather':
             return { items: itemsOf(plan, [...buildPlanPartLines(plan), ...printed]) };
         case 'ground':
-            return { scenes: [build.layGround(holes)] };
+            return { scenes: [beamIds ? build.addBeams(beamIds) : build.layGround(holes)] };
         case 'join':
             return { scenes: [build.join()] };
         case 'fix': {
             const places = characterPins.filter(({ partId }) => pieceIds.includes(partId));
-            const pinned = places.filter(({ groundHole, boardHole }) => groundHole !== undefined || boardHole);
+            const pinned = places.filter(isPinned);
             return {
                 scenes: [build.add({
                     pieces, pins: pinned.map(({ id }) => id), holes: [...holes, ...pinned.flatMap(({ boardHole }) => boardHole ?? [])],

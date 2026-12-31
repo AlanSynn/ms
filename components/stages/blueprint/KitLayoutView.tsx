@@ -44,14 +44,14 @@ const mechanismOnGround = ({ mechanisms, profile: kit, kitBuild }: BuildPlanV1) 
 const drawingForPlan = (plan: BuildPlanV1) => {
   const marks = kitLayoutForPlan(plan);
   if (!marks) return undefined;
-  const { beam, characterPins, paths, pitchMm } = marks;
+  const { beam, behind, characterPins, paths, pitchMm } = marks;
   const { drawn, bands = [] } = mechanismOnGround(plan) ?? {};
   const perMm = SCENE_PX_PER_MM / plan.kitBuild!.scale;
   const dots = (points: readonly Point[], radius: number) => points.map(({ x, y }): Dot => ({ x, y, radius }));
   const layout = {
     ...marks,
     frame: frameAround([
-      ...(beam ? dots([beam.startMm, beam.endMm], pitchMm / 2) : []),
+      ...[...behind, ...(beam ? [beam] : [])].flatMap(({ startMm, endMm }) => dots([startMm, endMm], pitchMm / 2)),
       ...characterPins.flatMap(({ xMm, yMm }) => dots([{ x: xMm, y: yMm }], 0)),
       ...paths.flatMap(({ pointsMm }) => dots(pointsMm, 0)),
       ...bands.flatMap(({ line, radius }) => dots(line, radius)),
@@ -75,7 +75,9 @@ export const KitLayoutView = ({
   plan,
   project,
   activePartIds = [],
+  activeBeamIds = [],
   highlightHoles = [],
+  highlightCrossHoles = [],
   testId = "kit-layout",
   playbackClock,
   playing = false,
@@ -83,7 +85,10 @@ export const KitLayoutView = ({
   plan: BuildPlanV1;
   project: ProjectState;
   activePartIds?: readonly string[];
+  /** The beams behind the ground beam that the step adds. */
+  activeBeamIds?: readonly string[];
   highlightHoles?: readonly number[];
+  highlightCrossHoles?: readonly number[];
   testId?: string;
   playbackClock?: PlaybackClock;
   playing?: boolean;
@@ -123,17 +128,15 @@ export const KitLayoutView = ({
   const { frame, beam } = layout;
   const line = text / 8;
   const ink = HINGE_COLORS.ring;
-  const highlighted = new Set(highlightHoles);
-  const span = beam && { x: beam.endMm.x - beam.startMm.x, y: beam.endMm.y - beam.startMm.y };
-  // Round caps add half the strip width, so the strip ends half a hole spacing past its end holes.
-  const reach = beam && span ? (layout.pitchMm - beam.widthMm) / 2 / (Math.hypot(span.x, span.y) || 1) : 0;
+  /** By the beam that has them. */
+  const highlighted: Partial<Record<string, readonly number[]>> = { beam: highlightHoles, cross: highlightCrossHoles };
   const highlightRing = layout.holeDiameterMm / 2 + line * 3;
   return (
     <svg
       className="kit-layout-view"
       data-testid={testId}
       data-kit-pilot="layout"
-      data-highlight-holes={[...highlighted].join(" ")}
+      data-highlight-holes={[...new Set(highlightHoles)].join(" ")}
       role="img"
       aria-label={`${layout.kitName} layout`}
       viewBox={`${frame.xMm} ${frame.yMm} ${frame.widthMm} ${frame.heightMm}`}
@@ -168,33 +171,37 @@ export const KitLayoutView = ({
           ))}
         </g>
       )}
-      {beam && span && (
-        <line
-          x1={beam.startMm.x - span.x * reach}
-          y1={beam.startMm.y - span.y * reach}
-          x2={beam.endMm.x + span.x * reach}
-          y2={beam.endMm.y + span.y * reach}
-          stroke={KIT_BEAM_COLOR}
-          strokeWidth={beam.widthMm}
-          strokeLinecap="round"
-        />
-      )}
-      {beam && (
-        <g data-testid={`${testId}-beam`}>
-          {beam.holes.map((hole) => (
-            <g key={hole.number} data-hole={hole.number} data-used={hole.used || undefined} data-highlight={highlighted.has(hole.number) || undefined}>
-              <circle
-                cx={hole.xMm}
-                cy={hole.yMm}
-                r={layout.holeDiameterMm / 2}
-                fill={hole.used ? HINGE_COLORS.core : "#ffffff"}
-                stroke={ink}
-                strokeWidth={line}
-              />
-            </g>
-          ))}
-        </g>
-      )}
+      {[...layout.behind, ...(beam ? [{ ...beam, id: "beam" }] : [])].map((strip) => {
+        const span = { x: strip.endMm.x - strip.startMm.x, y: strip.endMm.y - strip.startMm.y };
+        // Round caps add half the strip width, so the strip ends half a hole spacing past its end holes.
+        const reach = (layout.pitchMm - strip.widthMm) / 2 / (Math.hypot(span.x, span.y) || 1);
+        const ends = {
+          x1: strip.startMm.x - span.x * reach,
+          y1: strip.startMm.y - span.y * reach,
+          x2: strip.endMm.x + span.x * reach,
+          y2: strip.endMm.y + span.y * reach,
+          strokeLinecap: "round" as const,
+        };
+        return (
+          <g key={strip.id} data-testid={`${testId}-${strip.id}`}>
+            {/* An edge, so that a beam can be told from the one behind it. */}
+            {layout.behind.length > 0 && <line {...ends} stroke={activeBeamIds.includes(strip.id) ? ACTION_COLORS.base : ink} strokeWidth={strip.widthMm + line} />}
+            <line {...ends} stroke={KIT_BEAM_COLOR} strokeWidth={strip.widthMm - (layout.behind.length ? line : 0)} />
+            {strip.holes.map((hole) => (
+              <g key={hole.number} data-hole={hole.number} data-used={hole.used || undefined} data-highlight={highlighted[strip.id]?.includes(hole.number) || undefined}>
+                <circle
+                  cx={hole.xMm}
+                  cy={hole.yMm}
+                  r={layout.holeDiameterMm / 2}
+                  fill={hole.used ? HINGE_COLORS.core : "#ffffff"}
+                  stroke={ink}
+                  strokeWidth={line}
+                />
+              </g>
+            ))}
+          </g>
+        );
+      })}
       <g opacity={PIECE_OPACITY} transform={`scale(${scale})`}>
         <BlueprintPieces buildPlan={plan} project={project} holeDiameterMm={layout.holeDiameterMm / scale} />
       </g>
@@ -227,9 +234,9 @@ export const KitLayoutView = ({
         );
       })}
       <g ref={pulseRef} data-testid={`${testId}-highlight`} fill="none" stroke={ACTION_COLORS.base} strokeWidth={line * 2}>
-        {beam?.holes
-          .filter((hole) => highlighted.has(hole.number))
-          .map((hole) => <circle key={hole.number} cx={hole.xMm} cy={hole.yMm} r={highlightRing} />)}
+        {[...layout.behind, ...(beam ? [{ ...beam, id: "beam" }] : [])].flatMap(({ id, holes }) => holes
+          .filter((hole) => highlighted[id]?.includes(hole.number))
+          .map((hole) => <circle key={`${id}-${hole.number}`} cx={hole.xMm} cy={hole.yMm} r={highlightRing} />))}
       </g>
       {/* On top of everything, each with an edge in the sheet's color, so that a line behind it does not run through its letters. */}
       <g fill={ink} stroke={SCENE_BACKGROUND} strokeWidth={line * 3} strokeLinejoin="round" paintOrder="stroke" fontSize={text} textAnchor="middle" dominantBaseline="central">
