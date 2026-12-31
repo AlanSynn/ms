@@ -24,8 +24,13 @@ const walkingLeg = (): ProjectState => {
   const crank = { ...createDefaultMechanism('gear_linkage', id), targetPartId, targetPathId, targetAnchorJointId, outputs, anchorX, anchorY };
   return { ...project, mechanisms: [placeMechanismOnBoard(project, crank)] };
 };
+/** The project of a guide as a student's own one: nothing makes it ready for another board (tests/guides-on-every-board.test.ts). */
+const ownProject = (lesson: Parameters<typeof createLessonProject>[0]): ProjectState => {
+  const { metadata: { classroomLessonId: _guide, ...metadata }, ...project } = createLessonProject(lesson);
+  return { ...project, metadata };
+};
 const PROJECTS: Record<string, () => ProjectState> = {
-  'a four-bar': () => createLessonProject('waving-arm'), gears: () => createLessonProject('spin-gears'), 'a gear crank': walkingLeg,
+  'a four-bar': () => ownProject('waving-arm'), gears: () => ownProject('spin-gears'), 'a gear crank': walkingLeg,
 };
 const kitAt = (project: ProjectState, gridPitchMm: number): PhysicalKitSettings => ({ ...project.settings.physicalKit, profileKey: 'custom', gridPitchMm });
 /** What Options does with the number that somebody types there. */
@@ -123,7 +128,7 @@ for (const [name, make] of Object.entries(PROJECTS)) {
 for (const lesson of ['waving-arm', 'spin-gears'] as const) {
   const settings = changeSpacing(createLessonProject(lesson), 25).settings;
   const opened = lessonOnBoard(createLessonProject(lesson), settings);
-  assert.deepEqual(inSpaces(opened.mechanisms[0], 25), inSpaces(createLessonProject(lesson).mechanisms[0], 20));
+  assert.deepEqual(blockersOf(opened), []);
   assert.deepEqual(resetProjectToLessonBaseline(opened)!.mechanisms[0].crankLength, opened.mechanisms[0].crankLength);
 }
 

@@ -25,7 +25,6 @@ import {
     kitFormWithPitch,
     kitFromForm,
     kitGuideBuilds,
-    kitGuidePlans,
     type KitFormV1
 } from '../utils/kitForm';
 import {
@@ -229,28 +228,29 @@ assert.deepEqual(kitOf({ ...kitFormFor(backingBoard), distance: '120' }).board, 
 assert.equal(errorOf(named({ ...blank, holes: '11', distance: '200', board: true, boardCols: '' })), 'Fix: board holes must be 2–60 a side');
 
 // Builds: the guided lessons students can open, each with kit parts alone, with printed gears, or its first fix.
-const plans = kitGuidePlans();
-assert.deepEqual(plans.map(plan => plan.id), CLASSROOM_LESSONS.filter(lesson => isMechanismTypeEnabled(lesson.mechanismType)).map(lesson => lesson.id));
-assert.deepEqual(plans.map(plan => plan.id), ['flying-bird', 'waving-arm', 'walking-leg', 'spin-gears'], 'the enabled guides today');
-const builds = (kit: KitDefinition, stripWidthMm?: number) => Object.fromEntries(kitGuideBuilds({ kit, stripWidthMm }, plans).map(({ id, ...build }) => [id, build]));
+const guideIds = kitGuideBuilds({ kit: sticks }).map(({ id }) => id);
+assert.deepEqual(guideIds, CLASSROOM_LESSONS.filter(lesson => isMechanismTypeEnabled(lesson.mechanismType)).map(lesson => lesson.id));
+assert.deepEqual(guideIds, ['flying-bird', 'waving-arm', 'walking-leg', 'spin-gears'], 'the enabled guides today');
+const builds = (kit: KitDefinition, stripWidthMm?: number) => Object.fromEntries(kitGuideBuilds({ kit, stripWidthMm }).map(({ id, ...build }) => [id, build]));
 assert.deepEqual(builds(sticks), {
     'flying-bird': { label: 'Flying bird', support: 'kit' },
     'waving-arm': { label: 'Waving arm', support: 'kit' },
     'walking-leg': { label: 'Walking leg', support: 'kit' },
     'spin-gears': { label: 'Spin gears', support: 'hybrid' }
 });
-assert.deepEqual(builds(kitOf(named({ ...kitFormStart('craft-sticks'), longestStripMm: '80' })))['waving-arm'],
-    { label: 'Waving arm', support: 'none', fix: 'Fix: ground needs a 9-hole strip' }, '80 mm sticks hold 6 holes');
+const shortSticks = (longestStripMm: string) => builds(kitOf(named({ ...kitFormStart('craft-sticks'), longestStripMm })))['waving-arm'];
+assert.deepEqual(shortSticks('80'), { label: 'Waving arm', support: 'kit' }, '80 mm sticks hold 6 holes, and the guide has a smaller four-bar for them');
+assert.deepEqual(shortSticks('70'), { label: 'Waving arm', support: 'none', fix: 'Fix: ground needs a 9-hole strip' }, '70 mm sticks are too short for each of its four-bars');
 assert.deepEqual(builds(kitOf(named({ ...kitFormStart('craft-sticks'), printing: false }), ID))['spin-gears'],
     { label: 'Spin gears', support: 'none', fix: 'No gears in Room 12 strips' });
 assert.equal(builds(board)['waving-arm'].support, 'kit');
 assert.equal(builds(known)['spin-gears'].support, 'hybrid', 'gears of a kit that nothing can be fixed to are printed: one has to hold the hand');
-// A guide whose strips would run into each other is not one that the kit builds: spare holes, or strips that are too wide.
+// Strips can run into each other: spare holes, or strips that are too wide. Then the guide has another four-bar, or the kit does not build it.
 assert.equal(builds(kitOf(named({ ...stripForm, strips: [5] })))['waving-arm'].support, 'kit', 'two lengths stand in for three');
-assert.deepEqual(builds(kitOf(named({ ...stripForm, strips: [5] })))['walking-leg'], { label: 'Walking leg', support: 'none', fix: stripsTouchFix });
+assert.equal(builds(kitOf(named({ ...stripForm, strips: [5] })))['walking-leg'].support, 'kit');
 assert.deepEqual(builds(measured)['waving-arm'], { label: 'Waving arm', support: 'none', fix: stripsTouchFix }, 'one length for every link is too long for the short ones');
 assert.equal(builds(sticks, 20)['walking-leg'].support, 'kit');
-assert.deepEqual(builds(sticks, 24)['walking-leg'], { label: 'Walking leg', support: 'none', fix: stripsTouchFix }, 'sticks 24 mm wide on holes 12 mm apart');
+assert.equal(builds(sticks, 24)['walking-leg'].support, 'kit', 'sticks 24 mm wide on holes 12 mm apart');
 
 // Device kits: browser storage outside the project, one entry per id at its newest revision, matched by id only.
 const memoryStorage = (initial?: string) => {
