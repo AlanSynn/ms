@@ -13,10 +13,10 @@ import { resolvedMechanismOutputBindings } from "../../../utils/mechanismBinding
 import { playableMotionPaths } from "../../../utils/motion";
 import { downloadText } from "../../../utils/project";
 import { downloadPdf } from "../../../utils/pdfDownload";
+import { projectExportFileName } from "../../../utils/projectPersistence";
 import { makeKitSheetPdf } from "../../../utils/kitSheetPdf";
 import { BuildList, countedLine, KitBuildSummary } from "./KitBuildSummary";
 import { kitSpotLine } from "./kitSpot";
-import { kitFileSlug } from "../kitFileName";
 import { StageLeftSummary } from "../stageLayout";
 import { ContextHelp } from "../../ui/ContextHelp";
 import { buildPlanPartLines, kitBuildMechanismId, type BuildPlanV1 } from "../../../utils/buildPlan";
@@ -73,14 +73,15 @@ export const BlueprintControlPanel = ({
   const kitMechanismId = kitBuild ? kitBuildMechanismId(buildPlan) : undefined;
   // The sheet prints the layout, so a kit build that is blocked or has no mechanism has none to print.
   const kitSheetReady = Boolean(kitBuild && !kitBuild.blockers.length && kitMechanismId);
+  const fileName = (what: string) => projectExportFileName(project.metadata.name, what);
   const downloadKitSheet = () => {
     const pdf = makeKitSheetPdf(buildPlan);
-    if (kitBuild && pdf) downloadPdf(`${kitFileSlug(kitBuild.kit.name)}-kit-sheet.pdf`, pdf);
+    if (kitBuild && pdf) downloadPdf(fileName("kit-sheet.pdf"), pdf);
   };
   const recipeTitle = (recipe: FabricationRecipe) =>
     referenceRecipeForType(recipe.type).title;
   const downloadSvg = () =>
-    pkg && downloadText(`${pkg.id}.svg`, pkg.svg, "image/svg+xml");
+    pkg && downloadText(fileName("mechanism.svg"), pkg.svg, "image/svg+xml");
   const hasCharacter = project.partOrder.some((partId) => {
     const part = project.parts[partId];
     return Boolean(part && part.visible !== false);
@@ -315,7 +316,7 @@ export const BlueprintControlPanel = ({
                 <div data-testid="custom-parts-export-lane">
                   <button
                     className="btn-secondary justify-start mb-3"
-                    onClick={() => downloadText(`${pkg.id}-cut-pieces.svg`, pkg.customPartsSvg, 'image/svg+xml')}
+                    onClick={() => downloadText(fileName("cut-pieces.svg"), pkg.customPartsSvg, 'image/svg+xml')}
                   >
                     Cut pieces SVG
                   </button>

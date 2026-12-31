@@ -59,7 +59,7 @@ test.describe('kit pilot', () => {
     await expect(spot).not.toContainText('Spacer');
     const download = page.waitForEvent('download');
     await page.getByTestId('blueprint-kit-sheet').click();
-    expect((await download).suggestedFilename()).toBe('lego-technic-kit-sheet.pdf');
+    expect((await download).suggestedFilename()).toMatch(/^Waving-arm.*-kit-sheet\.pdf$/);
 
     await page.getByTestId('workflow-stage-assembly').click();
     const steps = page.getByTestId('assembly-step-list');

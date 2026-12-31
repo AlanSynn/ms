@@ -10,7 +10,7 @@ import { confirmProjectReplacement } from "../runtime/persistence/projectReplace
 import { createAutosaveTransaction } from "../runtime/persistence/autosaveTransaction";
 import { createAutosaveLifecycleDisposal } from "../hooks/useProjectAutosave";
 import { AUTOSAVE_SNAPSHOT_MAX_BYTES } from "../utils/projectAutosaveFormat";
-import { projectSnapshotFileName } from "../utils/projectPersistence";
+import { projectExportFileName, projectSnapshotFileName } from "../utils/projectPersistence";
 
 const reopen = async (source: ProjectState) => {
   const file = new File([createPortableProjectBlob(source)], "classroom.motionsmith");
@@ -22,6 +22,7 @@ const reopen = async (source: ProjectState) => {
 // files (from before the rename) keep opening through the same content-based import.
 assert.equal(projectSnapshotFileName("Waving arm", ""), "Waving-arm.motioncraft", "new project files use the MotionCraft extension");
 assert.equal(projectSnapshotFileName("  ", "-recovery-2"), "MotionCraft-project-recovery-2.motioncraft", "unnamed recovery copies use the MotionCraft stem and extension");
+assert.equal(projectExportFileName("Arm: left/right?", "build.pdf"), "Arm-left-right-build.pdf", "an export has the project's name and says what it is");
 {
   const sample = createSampleProject({ includeMechanism: true });
   for (const name of ["next-class.motioncraft", "earlier-class.motionsmith"]) {

@@ -33,6 +33,7 @@ import {
   mechanismForBoard,
   mechanismWithGeneratedPath,
 } from "../utils/project";
+import { projectExportFileName } from "../utils/projectPersistence";
 import { normalizeGearMeshMechanism } from "../utils/mechanismReference";
 import {
   allocateMechanismOutput,
@@ -511,7 +512,7 @@ export const useAppMechanismActions = ({
     try {
       const { generateSVG } = await exporter();
       downloadText(
-        `mechanisms-${Date.now()}.svg`,
+        projectExportFileName(project.metadata.name, "mechanisms.svg"),
         generateSVG(project.mechanisms, project.settings.physicalKit, angle),
         "image/svg+xml",
       );
@@ -519,13 +520,13 @@ export const useAppMechanismActions = ({
     } catch (error) {
       setCommandStatus(`Export failed: ${error instanceof Error ? error.message : String(error)}`);
     }
-  }, [angle, project.mechanisms, project.settings.physicalKit, setCommandStatus]);
+  }, [angle, project.mechanisms, project.metadata.name, project.settings.physicalKit, setCommandStatus]);
 
   const exportMechanismDxf = useCallback(async () => {
     try {
       const { generateDXF } = await exporter();
       downloadText(
-        `mechanisms-${Date.now()}.dxf`,
+        projectExportFileName(project.metadata.name, "mechanisms.dxf"),
         generateDXF(project.mechanisms, project.settings.physicalKit, angle),
         "application/dxf",
       );
@@ -533,7 +534,7 @@ export const useAppMechanismActions = ({
     } catch (error) {
       setCommandStatus(`Export failed: ${error instanceof Error ? error.message : String(error)}`);
     }
-  }, [angle, project.mechanisms, project.settings.physicalKit, setCommandStatus]);
+  }, [angle, project.mechanisms, project.metadata.name, project.settings.physicalKit, setCommandStatus]);
 
   const exportFoundryMechanism = useCallback(
     (pkg: FoundryExportPackage, allocationOptions: { reuseMechanismId?: string } = {}) => {
