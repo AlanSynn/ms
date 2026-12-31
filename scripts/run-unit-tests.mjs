@@ -49,6 +49,7 @@ const UNIT_TEST_FILES = [
   'gear-linkage-fit.test.ts',
   'gear-linkage.test.ts',
   'guide-steps.test.ts',
+  'guides-on-every-board.test.ts',
   'hole-spacing.test.ts',
   'import-state-safety.test.ts',
   'imported-picture.test.ts',

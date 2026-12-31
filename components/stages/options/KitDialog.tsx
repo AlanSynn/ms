@@ -23,7 +23,6 @@ import {
   kitFormWithPitch,
   kitFromForm,
   kitGuideBuilds,
-  kitGuidePlans,
   type KitFormV1,
 } from "../../../utils/kitForm";
 import { newKitId, nextKitRevision, type MeasuredKit } from "../../../utils/kitLibrary";
@@ -193,9 +192,8 @@ export const KitDialog = ({
   const [discard, setDiscard] = useState<{ then: () => void; focus: HTMLElement | null }>();
   const [id] = useState(() => kit?.id ?? newKitId(crypto.getRandomValues(new Uint8Array(6))));
   const revision = kit ? nextKitRevision(deviceKits.map((item) => item.kit), kit) : 1;
-  const plans = useMemo(() => kitGuidePlans(), []);
   const result = useMemo(() => kitFromForm(form, { id, revision }), [form, id, revision]);
-  const builds = useMemo(() => (result.ok ? kitGuideBuilds(result, plans) : []), [result, plans]);
+  const builds = useMemo(() => (result.ok ? kitGuideBuilds(result) : []), [result]);
   const fixField = useMemo(
     () => (result.ok ? undefined : fixFieldFor(form, { id, revision }, result.error)),
     [form, id, revision, result],

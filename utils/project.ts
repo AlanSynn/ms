@@ -17,7 +17,7 @@ import {
     StandardSkeleton,
     Transform
 } from '../types';
-import { boardToScene, defaultPhysicalKit, localPivotOffsetForScene, SCENE_PX_PER_MM, sceneBoundsForSheet, sceneToBoard, sceneToBoardRaw } from './coordinates';
+import { boardHoles, boardToScene, defaultPhysicalKit, localPivotOffsetForScene, SCENE_PX_PER_MM, sceneBoundsForSheet, sceneToBoard, sceneToBoardRaw } from './coordinates';
 import { FABRICATION_GEAR_SPECS, FABRICATION_RING_GEAR_SPEC } from './fabricationContract';
 import { fabricationPitchMmForMechanism, REFERENCE_DEFAULTS, isReferenceFoundryVisible, mechanismForSpacing, normalizeMechanismToFabricationSet, normalizeMechanismToReference } from './mechanismReference';
 import { describeMotionChain, preferredMotionJointId } from './motionChains';
@@ -42,6 +42,7 @@ import {
     mechanismWithoutOutputBindings,
 } from './mechanismBindings';
 import { pathsAfterChange, withFitForAll } from './severalParts';
+import { isReadyToBuild } from './readyToBuild';
 import { isBuildableFit, isSavedFitWarning } from './pathTargets';
 
 export { APP_STATE_VERSION, serializeProject, serializeProjectCompact } from './projectSerialization';
@@ -922,28 +923,33 @@ export type ClassroomLessonTemplate = typeof CLASSROOM_LESSONS[number];
 export const classroomLessonById = (id?: string): ClassroomLessonTemplate | undefined =>
     CLASSROOM_LESSONS.find(lesson => lesson.id === id);
 
-const createBoardReadyLessonFourBar = (
+/** A four-bar of a guide: its lengths in spaces between holes, and how it stands. */
+type GuideFourBar = {
+    groundAngle: number;
+    groundCells: number;
+    crankCells: number;
+    couplerCells: number;
+    rockerCells: number;
+    assemblyMode: NonNullable<MechanismConfig['assemblyMode']>;
+    outputTraceId: 'B' | 'C' | 'E';
+    /** For E: how many holes from the crank the coupler holds the part. */
+    couplerHole?: number;
+    phaseOffset: number;
+    direction: 1 | -1;
+};
+
+/** A guide's mechanism and the path that it draws. */
+type GuideStart = { mechanism: MechanismConfig; path: ProjectMotionPath };
+
+/** A four-bar of a guide with its first pivot in this hole, and its line as the path. Undefined when it does not fit on the board or does not go round. */
+const guideFourBarAt = (
     kit: PhysicalKitSettings,
     mechanism: MechanismConfig,
     path: ProjectMotionPath,
-    placement: {
-        col: number;
-        row: number;
-        groundAngle: number;
-        groundCells: number;
-        crankCells: number;
-        couplerCells: number;
-        rockerCells: number;
-        assemblyMode: NonNullable<MechanismConfig['assemblyMode']>;
-        outputTraceId: 'B' | 'C' | 'E';
-        /** For E: how many holes from the crank the coupler holds the part. */
-        couplerHole?: number;
-        phaseOffset: number;
-        direction: 1 | -1;
-    }
-) => {
+    placement: GuideFourBar,
+    sceneAnchor: Point
+): GuideStart | undefined => {
     const cell = kit.gridPitchMm * SCENE_PX_PER_MM;
-    const sceneAnchor = boardToScene(placement.col, placement.row, kit);
     const candidate = normalizeMechanismToFabricationSet({
         ...mechanism,
         anchorX: sceneAnchor.x,
@@ -981,9 +987,7 @@ const createBoardReadyLessonFourBar = (
         traceSet.percentValid < 0.999 ||
         generatedPath.length < 90 ||
         traceLeavesBoard
-    ) {
-        throw new Error(`Classroom lesson ${mechanism.id} is outside the ${kit.boardCells}x${kit.boardCells} board contract.`);
-    }
+    ) return undefined;
     const outputPath = generatedPath.map(point => ({ ...point }));
     const duration = Math.max(1, finiteNumber(path.duration, 1));
     const fitted = mechanismWithGeneratedPath({
@@ -1027,13 +1031,73 @@ const createBoardReadyLessonFourBar = (
     };
 };
 
+/**
+ * The four-bars that move the character of a guide, each with the place of its first pivot in the scene. The first one is the
+ * guide's own. A later one makes about the same motion where that one cannot be built: with the few strips of a kit, whose spare
+ * holes run into another strip, or on a board with holes so far apart that the character does not reach it.
+ */
+const GUIDE_FOUR_BARS = {
+    'waving-arm': [
+        { at: { x: 0, y: -200 }, groundAngle: 90, groundCells: 8, crankCells: 2, couplerCells: 8, rockerCells: 4, assemblyMode: 'crossed', outputTraceId: 'C', phaseOffset: (8 / 36) * Math.PI * 2, direction: -1 },
+        { at: { x: -60, y: -100 }, groundAngle: 90, groundCells: 7, crankCells: 2, couplerCells: 7, rockerCells: 6, assemblyMode: 'crossed', outputTraceId: 'C', phaseOffset: (6 / 36) * Math.PI * 2, direction: -1 },
+        { at: { x: -80, y: -200 }, groundAngle: 90, groundCells: 6, crankCells: 1, couplerCells: 6, rockerCells: 4, assemblyMode: 'crossed', outputTraceId: 'C', phaseOffset: (7 / 36) * Math.PI * 2, direction: -1 },
+        { at: { x: 40, y: -80 }, groundAngle: 90, groundCells: 5, crankCells: 2, couplerCells: 5, rockerCells: 3, assemblyMode: 'crossed', outputTraceId: 'C', phaseOffset: (8 / 36) * Math.PI * 2, direction: -1 }
+    ],
+    'walking-leg': [
+        { at: { x: -80, y: -200 }, groundAngle: 90, groundCells: 8, crankCells: 2, couplerCells: 4, rockerCells: 8, assemblyMode: 'crossed', outputTraceId: 'C', phaseOffset: (21 / 36) * Math.PI * 2, direction: 1 },
+        { at: { x: 140, y: 20 }, groundAngle: 180, groundCells: 6, crankCells: 2, couplerCells: 5, rockerCells: 6, assemblyMode: 'open', outputTraceId: 'C', phaseOffset: (26 / 36) * Math.PI * 2, direction: 1 },
+        { at: { x: 240, y: 120 }, groundAngle: 180, groundCells: 8, crankCells: 2, couplerCells: 8, rockerCells: 8, assemblyMode: 'open', outputTraceId: 'C', phaseOffset: (26 / 36) * Math.PI * 2, direction: 1 },
+        { at: { x: 180, y: 120 }, groundAngle: 180, groundCells: 6, crankCells: 1, couplerCells: 6, rockerCells: 7, assemblyMode: 'open', outputTraceId: 'C', phaseOffset: (27 / 36) * Math.PI * 2, direction: 1 },
+        { at: { x: -80, y: -160 }, groundAngle: 90, groundCells: 4, crankCells: 1, couplerCells: 3, rockerCells: 5, assemblyMode: 'crossed', outputTraceId: 'C', phaseOffset: (20 / 36) * Math.PI * 2, direction: 1 }
+    ]
+} as const satisfies Record<string, ReadonlyArray<GuideFourBar & { at: Point }>>;
+
+/** So far a guide's mechanism moves to find a hole where it can be built. Further away the character would stand in another way. */
+const GUIDE_ROOM_PX = 40 * SCENE_PX_PER_MM;
+
+/**
+ * What a guide with a character starts with on this board and with this kit: its own mechanism where the guide has it, or else
+ * in the nearest hole where it can be built, or else the next one of its list. Boards with an even number of holes have none in
+ * the middle, so there nothing can stay where it is. Undefined when no hole will do.
+ */
+const guideStart = (guide: ProjectState, settings: AppSettings): GuideStart | undefined => {
+    const id = guide.metadata.classroomLessonId;
+    const kit = settings.physicalKit;
+    const [mechanism] = guide.mechanisms;
+    const path = guide.paths[mechanism?.targetPathId ?? ''];
+    if (!path) return undefined;
+    const holes = boardHoles(kit);
+    const fourBar = { ...mechanism, fabricationMetadata: { ...mechanism.fabricationMetadata, gridPitchMm: kit.gridPitchMm } };
+    const fourBars = id === 'waving-arm' || id === 'walking-leg' ? GUIDE_FOUR_BARS[id] : [];
+    const designs: Array<{ at: Point; make: (hole: Point) => GuideStart | undefined }> = id === 'spin-gears'
+        ? [{ at: { x: mechanism.anchorX ?? 0, y: mechanism.anchorY ?? 0 }, make: hole => guideGearsAt(kit, mechanism, path, hole) }]
+        : fourBars.map(design => ({ at: design.at, make: hole => guideFourBarAt(kit, fourBar, path, design, hole) }));
+    for (const { at, make } of designs) {
+        const near = holes.map(hole => ({ hole, away: Math.round(pointDistance(hole, at)) })).filter(({ away }) => away <= GUIDE_ROOM_PX).sort((a, b) => a.away - b.away);
+        for (const { hole } of near) {
+            const start = make(hole);
+            if (start && isReadyToBuild({ ...guide, settings, mechanisms: [start.mechanism], paths: { [path.id]: start.path } }, start.mechanism, start.path)) return start;
+        }
+    }
+    return undefined;
+};
+
+/** The gears of a guide with the first axle in this hole, and the circle of the pin that holds the hand. */
+const guideGearsAt = (kit: PhysicalKitSettings, mechanism: MechanismConfig, path: ProjectMotionPath, hole: Point): GuideStart => {
+    const gears = mechanismWithGeneratedPath({
+        ...mechanismForSpacing(mechanism, kit.gridPitchMm), anchorX: hole.x, anchorY: hole.y, sceneAnchor: hole,
+        transform: { ...(mechanism.transform ?? { rotation: 0, scale: 1 }), ...hole }
+    });
+    return { mechanism: gears, path: { ...path, points: (gears.generatedPath ?? []).map(point => ({ ...point })) } };
+};
+
 /** What the guide with a bird and no character has. Nothing has to reach the mechanism, so it is made ready for any board. */
 const birdLesson = (settings: AppSettings) => {
     const bird = flyingBird('bird');
     const pathId = 'path-bird';
     const fourBar = createDefaultMechanism('4bar', 'mech-flying-bird');
     const lastHole = settings.physicalKit.boardCells - 1;
-    const { mechanism, path } = createBoardReadyLessonFourBar(
+    const { mechanism, path } = guideFourBarAt(
         settings.physicalKit,
         {
             ...fourBar,
@@ -1056,8 +1120,6 @@ const birdLesson = (settings: AppSettings) => {
         },
         // The bird starts level at the bottom of its loop, near the middle of the board, and points up while it rises.
         {
-            col: Math.round(lastHole / 2 + 2),
-            row: Math.round(lastHole / 2 + 3),
             groundAngle: 90,
             groundCells: 8,
             crankCells: 2,
@@ -1068,8 +1130,9 @@ const birdLesson = (settings: AppSettings) => {
             outputTraceId: 'E',
             phaseOffset: (304 / 360) * Math.PI * 2,
             direction: 1
-        }
-    );
+        },
+        boardToScene(Math.round(lastHole / 2 + 2), Math.round(lastHole / 2 + 3), settings.physicalKit)
+    )!;
     // On a board with holes close together the bird is smaller, so that it stays on the board.
     const scale = Math.min(1, settings.physicalKit.gridPitchMm / 20);
     const [{ x, y }] = path.points;
@@ -1104,7 +1167,7 @@ export const createLessonProject = (lessonId: ClassroomLessonId): ProjectState =
         const armPath = paths['path-right-arm'];
         const armFourBar = mechanisms[0];
         if (armPath && armFourBar) {
-            const baseline = createBoardReadyLessonFourBar(
+            const baseline = guideFourBarAt(
                 project.settings.physicalKit,
                 {
                     ...armFourBar,
@@ -1123,20 +1186,9 @@ export const createLessonProject = (lessonId: ClassroomLessonId): ProjectState =
                 },
                 // H13 -> H5 is the closest sampled board-valid output motion
                 // to the authored wave while keeping the arm comfortably reachable.
-                {
-                    col: 7,
-                    row: 12,
-                    groundAngle: 90,
-                    groundCells: 8,
-                    crankCells: 2,
-                    couplerCells: 8,
-                    rockerCells: 4,
-                    assemblyMode: 'crossed',
-                    outputTraceId: 'C',
-                    phaseOffset: (8 / 36) * Math.PI * 2,
-                    direction: -1
-                }
-            );
+                GUIDE_FOUR_BARS['waving-arm'][0],
+                GUIDE_FOUR_BARS['waving-arm'][0].at
+            )!;
             paths = { ...paths, [armPath.id]: baseline.path };
             mechanisms = [baseline.mechanism];
             selectedPartId = 'right_hand_part';
@@ -1197,7 +1249,7 @@ export const createLessonProject = (lessonId: ClassroomLessonId): ProjectState =
             }
         };
         const legFourBar = createDefaultMechanism('4bar', 'mech-walking-leg');
-        const baseline = createBoardReadyLessonFourBar(
+        const baseline = guideFourBarAt(
             project.settings.physicalKit,
             {
                 ...legFourBar,
@@ -1211,20 +1263,9 @@ export const createLessonProject = (lessonId: ClassroomLessonId): ProjectState =
             paths[pathId],
             // F13 -> F5 is the closest sampled board-valid output motion
             // to the authored step while keeping the leg comfortably reachable.
-            {
-                col: 5,
-                row: 12,
-                groundAngle: 90,
-                groundCells: 8,
-                crankCells: 2,
-                couplerCells: 4,
-                rockerCells: 8,
-                assemblyMode: 'crossed',
-                outputTraceId: 'C',
-                phaseOffset: (21 / 36) * Math.PI * 2,
-                direction: 1
-            }
-        );
+            GUIDE_FOUR_BARS['walking-leg'][0],
+            GUIDE_FOUR_BARS['walking-leg'][0].at
+        )!;
         paths = { [pathId]: baseline.path };
         mechanisms = [baseline.mechanism];
         selectedPartId = 'right_foot_part';
@@ -1310,13 +1351,55 @@ export const resetProjectToLessonBaseline = (project: ProjectState): ProjectStat
     return lessonOnBoard(createLessonProject(lesson.id), project.settings);
 };
 
-/** A lesson with these settings. Its mechanisms are made for the board of that classroom. */
-export const lessonOnBoard = (lesson: ProjectState, settings: AppSettings): ProjectState => ({
-    ...lesson,
-    settings,
-    mechanisms: lesson.mechanisms.map(mechanism => mechanismForBoard(mechanism, settings.physicalKit)),
-    ...(lesson.metadata.classroomLessonId === 'flying-bird' ? birdLesson(settings) : {})
-});
+/** A lesson with these settings. Its mechanism is one that can be built on the board and with the kit of that classroom. */
+export const lessonOnBoard = (lesson: ProjectState, settings: AppSettings): ProjectState => {
+    if (lesson.metadata.classroomLessonId === 'flying-bird') return { ...lesson, ...birdLesson(settings) };
+    const start = guideStart(lesson, settings);
+    return {
+        ...lesson,
+        settings,
+        mechanisms: start ? [start.mechanism] : lesson.mechanisms.map(mechanism => mechanismForBoard(mechanism, settings.physicalKit)),
+        paths: start ? { ...lesson.paths, [start.path.id]: start.path } : lesson.paths
+    };
+};
+
+/** What a student changes about a mechanism, so that two of them can be compared. */
+const madeAs = (mechanism: MechanismConfig) => JSON.stringify([
+    mechanism.type, mechanism.anchorX, mechanism.anchorY, mechanism.groundAngle, mechanism.groundLength, mechanism.crankLength, mechanism.couplerLength,
+    mechanism.rockerLength, mechanism.couplerPointDist, mechanism.gearTrainRadii, mechanism.assemblyMode, mechanism.speed1, mechanism.driverPhaseOffset ?? 0,
+    mechanism.visible, mechanism.enabled !== false, mechanismOutputBindings(mechanism).map(({ portId, pathId, targetPartId, targetSceneObjectId, enabled }) => [portId, pathId, targetPartId, targetSceneObjectId, enabled])
+]);
+
+/**
+ * A guide after the board or the kit changed. While its mechanism and its path are still the guide's own, they are made for the
+ * new ones, around the character or the object as the student has it. What somebody changed stays, and is fitted again.
+ */
+const guideFollowsBoard = (before: ProjectState, after: ProjectState): ProjectState => {
+    const lesson = classroomLessonById(before.metadata.classroomLessonId);
+    if (!lesson) return after;
+    const own = createLessonProject(lesson.id);
+    const guide = lesson.id === 'flying-bird' ? own : { ...own, parts: before.parts, partOrder: before.partOrder, skeleton: before.skeleton };
+    const was = lessonOnBoard(guide, before.settings);
+    const [mechanism] = was.mechanisms;
+    const path = was.paths[mechanism.targetPathId ?? ''];
+    const now = before.mechanisms.find(({ id }) => id === mechanism.id);
+    const drawn = before.paths[path?.id ?? ''];
+    if (!now || !drawn || madeAs(now) !== madeAs(mechanism) || !samePoints(drawn.points, path.points)) return after;
+    const next = lessonOnBoard(guide, after.settings);
+    if (madeAs(next.mechanisms[0]) === madeAs(now) && after.settings.physicalKit.gridPitchMm === before.settings.physicalKit.gridPitchMm) return after.mechanisms === before.mechanisms ? after : { ...after, mechanisms: before.mechanisms };
+    const sceneObjects = Object.fromEntries(Object.entries(after.sceneObjects).map(([id, object]) => {
+        const [from, to] = [was.sceneObjects[id]?.transform, next.sceneObjects[id]?.transform];
+        return [id, from && to && JSON.stringify(object.transform) === JSON.stringify(from) ? { ...object, transform: to } : object];
+    }));
+    return {
+        ...after, sceneObjects,
+        mechanisms: after.mechanisms.map(item => item.id === mechanism.id ? mechanismWithObjects(next.mechanisms[0], sceneObjects) : item),
+        paths: { ...after.paths, [path.id]: { ...drawn, ...pathLine(next.paths[path.id]) } }
+    };
+};
+
+/** The line of a path, without what a student chose for it. */
+const pathLine = ({ points, timedPoints, closed, warnings }: ProjectMotionPath) => ({ points, timedPoints, closed, warnings });
 
 /** The mechanism this project's guide starts with, while the project still has the path it drives. */
 export const lessonStartMechanism = (project: ProjectState, type: MechanismConfig['type']): MechanismConfig | undefined =>
@@ -1901,7 +1984,7 @@ export const applyProjectAction = (project: ProjectState, action: ProjectAction)
             const mechanisms = action.settings.physicalKit
                 ? project.mechanisms.map(mechanism => invalidateMechanismPathFit(mechanismForBoard(mechanism, settings.physicalKit)))
                 : project.mechanisms;
-            const next = action.settings.physicalKit ? followMechanisms(project, mechanisms, { settings }) : { ...project, settings };
+            const next = action.settings.physicalKit ? guideFollowsBoard(project, followMechanisms(project, mechanisms, { settings })) : { ...project, settings };
             return invalidatesExport ? touch(next) : next;
         }
         case 'set_build_kit': {
@@ -1912,11 +1995,11 @@ export const applyProjectAction = (project: ProjectState, action: ProjectAction)
             const width = action.kit && isStripWidthMm(action.stripWidthMm, action.kit.holes.pitchMm) ? { stripWidthMm: action.stripWidthMm } : {};
             // Choosing the kit the project already has changes nothing: no new revision, the export stays.
             if (JSON.stringify(action.kit ?? null) === JSON.stringify(previous ?? null) && width.stripWidthMm === previousWidth) return project;
-            return touch({
+            return touch(guideFollowsBoard(project, {
                 ...project,
                 // The project keeps its own copy, never the catalog's or the device list's object.
                 settings: { ...project.settings, physicalKit: action.kit ? { ...physicalKit, buildKit: structuredClone(action.kit), ...width } : physicalKit }
-            });
+            }));
         }
         case 'set_export':
             return { ...project, lastExport: action.fabricationPackage };

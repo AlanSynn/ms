@@ -1,6 +1,3 @@
-import type { BuildPlanV1 } from './buildPlanTypes';
-import { createBuildPlanV1 } from './buildPlan';
-import { kitBuildForPlan } from './kitBuild';
 import { BUILT_IN_KITS, builtInKit } from './kitCatalog';
 import {
     KIT_FORMAT,
@@ -15,10 +12,11 @@ import {
     type KitNames,
     type KitSupport
 } from './kitDefinition';
+import { kitCheckForMechanism } from './kitDesignCheck';
 import type { MeasuredKit } from './kitLibrary';
 import { KIT_STRIP_WIDTH, isStripWidthMm } from './kitStrips';
 import { isMechanismTypeEnabled } from './mechanismTemplates';
-import { CLASSROOM_LESSONS, createLessonProject, type ClassroomLessonId } from './project';
+import { CLASSROOM_LESSONS, createLessonProject, lessonOnBoard, type ClassroomLessonId } from './project';
 
 /**
  * The New kit form (docs/kit-pilot.md): what a teacher types, kept as text, and
@@ -281,18 +279,16 @@ export const kitFromForm = (form: KitFormV1, identity: { id: string; revision: n
     return isStripWidthMm(stripWidthMm, pitchMm) ? { ...parsed, stripWidthMm } : { ok: false, error: 'Fix: check the strip width' };
 };
 
-export type KitGuidePlan = { id: ClassroomLessonId; label: string; plan: BuildPlanV1 };
 export type KitGuideBuild = { id: ClassroomLessonId; label: string; support: KitSupport; fix?: string };
 
-/** Build plans of the guided lessons students can open, made once and checked against each kit the form makes. */
-export const kitGuidePlans = (): KitGuidePlan[] => CLASSROOM_LESSONS
-    .filter(lesson => isMechanismTypeEnabled(lesson.mechanismType))
-    .map(lesson => ({ id: lesson.id, label: lesson.label, plan: createBuildPlanV1(createLessonProject(lesson.id)) }));
-
 /** Which guided lessons the kit builds, with kit parts alone or with printed gears, and the first fix for each one it does not. */
-export const kitGuideBuilds = ({ kit, stripWidthMm }: MeasuredKit, plans: readonly KitGuidePlan[]): KitGuideBuild[] =>
-    plans.map(({ id, label, plan }) => {
-        const build = kitBuildForPlan({ ...plan, profile: { ...plan.profile, stripWidthMm } }, kit);
-        const fix = build.blockers[0];
-        return fix ? { id, label, support: 'none', fix } : { id, label, support: build.support };
+export const kitGuideBuilds = ({ kit, stripWidthMm }: MeasuredKit): KitGuideBuild[] => CLASSROOM_LESSONS
+    .filter(({ mechanismType }) => isMechanismTypeEnabled(mechanismType))
+    .map(({ id, label }) => {
+        const guide = createLessonProject(id);
+        const physicalKit = { ...guide.settings.physicalKit, buildKit: kit, stripWidthMm };
+        // As it opens in a class with this kit.
+        const [mechanism] = lessonOnBoard(guide, { ...guide.settings, physicalKit }).mechanisms;
+        const { support, blockers: [fix] } = kitCheckForMechanism(mechanism, physicalKit);
+        return fix ? { id, label, support: 'none', fix } : { id, label, support };
     });
