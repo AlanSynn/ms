@@ -1,0 +1,47 @@
+// What moves on the home page is what the app builds (RULES.md): the people are its starter figure, and every mechanism on
+// the stage passes the check that Blueprint makes before it calls a build ready.
+import assert from 'node:assert/strict';
+import { SAMPLES, pack, placeAt, unpack } from '../landing/stage/draw';
+import { STAGE_GUIDES, guideStage, heroStage, stageData, stepStage } from '../landing/stage/markup';
+import { CAST, CAST_SIZE, castProject } from '../landing/stage/moves';
+import { PERSON_NAMES } from '../landing/stage/people';
+import { validateForFabrication } from '../utils/fabricationValidation';
+import { createGuideProject } from '../utils/guideFigures';
+
+const starter = createGuideProject('waving-arm');
+assert.deepEqual([...new Set(CAST.map(({ person }) => person))].sort(), [...PERSON_NAMES].sort(), 'everybody who is drawn is in the cast, once');
+assert.equal(CAST.length, PERSON_NAMES.length);
+assert.equal(CAST.length % CAST_SIZE, 0, 'the stage is always full');
+for (const member of CAST) {
+  const project = castProject(member);
+  assert.deepEqual(project.skeleton, starter.skeleton, `${member.person} has the joints of the starter figure`);
+  assert.deepEqual(project.partOrder, starter.partOrder, `${member.person} has its pieces`);
+  for (const id of starter.partOrder) {
+    if (!['head', 'torso'].includes(id)) assert.deepEqual(project.parts[id].contourPoints, starter.parts[id].contourPoints, `${member.person}: ${id} keeps its cut line`);
+  }
+  assert.equal(project.mechanisms.length, member.swings.length, `${member.person} has a mechanism for each limb that moves`);
+  assert.deepEqual(validateForFabrication(project).errors, [], `${member.person} can be built`);
+}
+
+const { cast, guides } = stageData();
+for (const actor of [...cast, ...Object.values(guides)]) {
+  for (const { at } of [...actor.pieces, ...actor.links, ...actor.pins]) {
+    const track = unpack(at);
+    assert.deepEqual(pack(track), [...at]);
+    assert.ok(track.length === 3 || track.length === SAMPLES * actor.turns * 3, `${actor.label}: still, or a place for every moment`);
+    assert.equal(placeAt(track, 0.3), placeAt(track, 0.3 + actor.turns), `${actor.label} comes back without a jump`);
+  }
+}
+
+// The pictures are whole without script, and say what they show.
+const film = heroStage();
+assert.equal(film.match(/<svg class="actor"/g)?.length, CAST_SIZE);
+assert.match(film, /role="img" aria-label="Paper people, each moved by its own links\. One waves, one kicks, /);
+assert.match(film, /<button class="button" type="button" hidden data-film-toggle>Pause<\/button>/, 'Pause needs script, so it starts hidden');
+for (const id of STAGE_GUIDES) assert.match(guideStage(id), /<svg [^>]*role="img" aria-label="[^"]{12,}"/);
+const markup = [film, ...STAGE_GUIDES.map(guideStage), stepStage('draw'), stepStage('find')].join('');
+const ids = [...markup.matchAll(/\sid="([^"]+)"/g)].map(([, id]) => id);
+assert.equal(new Set(ids).size, ids.length, 'every id stands once on the page');
+assert.doesNotMatch(markup, /\sstyle="|NaN|undefined/);
+
+console.log('landing stage contract passed');

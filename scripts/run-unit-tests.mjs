@@ -65,6 +65,7 @@ const UNIT_TEST_FILES = [
   'kit-startup.test.ts',
   'kit-teacher.test.ts',
   'landing-page.test.ts',
+  'landing-stage.test.ts',
   'later-files.test.ts',
   'lessons.test.ts',
   'limb-reach.test.ts',
