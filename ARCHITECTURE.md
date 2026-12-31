@@ -73,6 +73,7 @@ cannot disagree:
 | a control for a canvas | `components/shell/CanvasBar.tsx`, the one bar under every canvas. What a step should find again when somebody comes back to it goes through `hooks/useKept.ts`, which nothing saves |
 | a field in the project | `types.ts`, and a default for old files in `migrateProjectSnapshot`, which drops every field it does not read. A setting that changes the design also goes into `AUTHORED_SETTINGS` in `runtime/versions/versionPolicy.ts`. Where an app from before would build something else without the field, such projects get a version of their own (`utils/projectFormat.ts`, `portableSchemaVersion`), which it refuses |
 | a change that Undo takes back | an action in `applyProjectAction` in `utils/project.ts` |
+| something that treats pictures from files apart | `holdsPicture` in `utils/holdsPicture.ts`; the app brings in none any more, and `tests/pictures-from-files.test.ts` keeps the projects that have some |
 | something in the class space | `shared/classProtocol.ts`, `workers/class/` with a new migration, and `docs/class-space.md`. If it keeps something new: `class/policies.ts`, `class/schools.ts` and `TEACHER_TERMS_VERSION` |
 | a page of the class site | also its rule in `deploy/class/headers` |
 | a material, or shadows, reflections and the like in 3D | `leanThree` in `vite.config.ts`. The build leaves out the parts of three.js that the app does not use, and stops at a material without a shader |

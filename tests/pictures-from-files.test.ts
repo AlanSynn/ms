@@ -4,8 +4,12 @@ import { assertLocalSceneObjectSvg, sceneObjectSvgDimensions, validateSceneObjec
 import { runProjectImportJob } from '../runtime/import/projectImportJob';
 import { createPortableProjectBlob } from '../runtime/persistence/projectDownloadJob';
 import { decodeVersion, encodeVersion } from '../runtime/versions/versionCodec';
+import { appendArtworkOperation, artworkForOwner } from '../utils/artwork';
 import { createBuildPlanV1 } from '../utils/buildPlan';
 import { validateForFabrication } from '../utils/fabricationValidation';
+import { createGuideProject } from '../utils/guideFigures';
+import { holdsPicture } from '../utils/holdsPicture';
+import { applyProjectAction, CLASSROOM_LESSONS, createDefaultSceneObject, createEmptyProject, createSampleProject } from '../utils/project';
 import { assertProjectRoundTrip } from '../utils/projectSerialization';
 
 /**
@@ -32,6 +36,35 @@ assertProjectRoundTrip(project, (await runProjectImportJob(new File([createPorta
 const saved = await encodeVersion(project);
 assert.equal(saved.assetIds.length, new Set(pictures(project).map(([, picture]) => picture)).size);
 assert.deepEqual(pictures(await decodeVersion(saved.snapshot, saved.snapshotId, saved.assets)), pictures(project));
+
+// ---- Whether a project holds a picture from a file.
+assert.equal(holdsPicture(project), true);
+const onlyKite = { ...project, parts: {} };
+const onlyBody = { ...project, sceneObjects: {} };
+assert.deepEqual([holdsPicture(onlyKite), holdsPicture(onlyBody)], [true, true]);
+const cleared = applyProjectAction(onlyKite, { type: 'update_scene_object', objectId: kite.id, updates: { visible: false, artwork: undefined } });
+assert.equal(holdsPicture(cleared), true, 'a hidden picture is still in the project');
+assert.equal(holdsPicture({ ...onlyKite, sceneObjects: {}, characterPackage: { ...project.characterPackage!, sourceTextureUrl: kite.textureUrl } }), true);
+
+// What the app makes holds none, also where a piece of the starter figure still has the flat picture that the app drew for it.
+const starter = createSampleProject({ includeMechanism: true });
+assert(starter.parts.torso.textureUrl?.startsWith('data:image/svg+xml;utf8,'));
+for (const made of [createEmptyProject(), starter, ...CLASSROOM_LESSONS.map(({ id }) => createGuideProject(id))]) {
+  assert.equal(holdsPicture(made), false, made.metadata.name);
+  assert.equal(holdsPicture((await runProjectImportJob(new File([createPortableProjectBlob(made)], 'made.motioncraft'))).project), false);
+}
+const { torso } = starter.parts;
+const painted = appendArtworkOperation(artworkForOwner(torso), { id: 'dot', kind: 'ellipse', from: { x: -9, y: -9 }, to: { x: 9, y: 9 }, color: '#ef4a3c' });
+assert.equal(holdsPicture(applyProjectAction(starter, { type: 'update_part', partId: 'torso', updates: { artwork: painted } })), false);
+assert.equal(holdsPicture({ ...starter, sceneObjects: { star: createDefaultSceneObject('star', 'star') } }), false);
+/** What the app drew before June 2026 for the same pieces. */
+const withTorso = (svg: string) => ({ ...starter, parts: { torso: { ...torso, textureUrl: `data:image/svg+xml;utf8,${encodeURIComponent(svg)}` } } });
+const rounded = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 120"><rect width="100%" height="100%" rx="18" fill="#22c55e"/></svg>';
+assert.equal(holdsPicture(withTorso(rounded)), false);
+for (const other of [
+  rounded.replace('<rect', '<image href="data:image/png;base64,AAAA"/><rect'), rounded.replace('</svg>', '<text>Hello</text></svg>'),
+  rounded.replace('#22c55e', 'url(#a)'), '%', '',
+]) assert.equal(holdsPicture(withTorso(other)), true, `${other || 'nothing'} is not a drawing of the app`);
 
 // ---- What such a picture may be. A file is untrusted, so its size is read before a browser decodes it.
 assert.throws(
