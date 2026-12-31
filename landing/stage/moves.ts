@@ -10,7 +10,7 @@ import { boardFitContext, fitMechanismSimulationWithContext } from '../../utils/
 import { fitMechanismToTargetPath } from '../../utils/mechanismRecommendations';
 import { applyProjectAction, createDefaultMechanism, type ClassroomLessonId } from '../../utils/project';
 import { SAMPLES, type Actor, type Link, type Pin, type Stroke, type Track } from './draw';
-import { lookOf, type Look, type Paint, type PersonName, type XY } from './people';
+import { lookOf, type Look, type Paint, type PersonName, type XY } from '../../utils/people';
 
 type Limb = 'right hand' | 'left hand' | 'right foot' | 'left foot';
 /**

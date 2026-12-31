@@ -5,7 +5,7 @@ import { SAMPLES, pack, placeAt, unpack } from '../landing/stage/draw';
 import { HOME_GUIDES } from '../landing/content';
 import { guideStage, heroStage, stageData, stepStage } from '../landing/stage/markup';
 import { CAST, CAST_SIZE, castProject } from '../landing/stage/moves';
-import { PERSON_NAMES } from '../landing/stage/people';
+import { PERSON_NAMES } from '../utils/people';
 import { validateForFabrication } from '../utils/fabricationValidation';
 import { createGuideProject } from '../utils/guideFigures';
 

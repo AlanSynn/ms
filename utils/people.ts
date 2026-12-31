@@ -1,4 +1,4 @@
-// The people on the stage of the home page. Each is the app's own starter figure: its 14 pieces, its joints and its limbs.
+// The people of the home page's stage. Each is the app's own starter figure: its 14 pieces, its joints and its limbs.
 // Only the cut line of the head and of two shirts differs, in straight cuts, and the rest is paint, so a student can make
 // each of them in Character with Change shape and Draw & paint. They are invented, and what makes someone different is
 // ordinary here, never the joke.
