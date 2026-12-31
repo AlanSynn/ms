@@ -3,19 +3,15 @@ import { Buffer } from "node:buffer";
 
 import {
   PROJECT_IMPORT_LIMITS,
-  validateCharacterPackageFiles,
   validateProjectImportFile,
   validateProjectImportShape,
 } from "../runtime/import/projectImportPolicy";
 import {
   runProjectImportJob,
-  validateCharacterPackageProjectPersistence,
-  validateImportedProjectPersistence,
   type ProjectImportWorkerResponse,
 } from "../runtime/import/projectImportJob";
 import {
   PROJECT_RASTER_IMPORT_LIMITS,
-  validateCharacterPackageRasterFiles,
   validateProjectRasterSources,
 } from "../runtime/import/projectRasterImportPolicy";
 import {
@@ -31,11 +27,6 @@ import {
 } from "../utils/projectAutosaveFormat";
 import { writeAutosaveSnapshot } from "../utils/projectAutosaveTransactions";
 import { serializeProjectCompact } from "../utils/projectSerialization";
-import {
-  createProjectFromPackageData,
-  validateCharacterPackageAssetReferences,
-} from "../utils/packageLoader";
-
 const pngBytes = (
   width: number,
   height: number,
@@ -62,48 +53,6 @@ assert.throws(
   }),
   /12 MB classroom limit/,
 );
-assert.throws(
-  () => validateCharacterPackageFiles([{
-    name: "body.png",
-    size: PROJECT_IMPORT_LIMITS.packageAssetBytes + 1,
-  }]),
-  /2 MB image limit/,
-);
-assert.throws(
-  () => validateCharacterPackageFiles([
-    { name: "body.png", size: PROJECT_IMPORT_LIMITS.packageAssetBytes },
-    {
-      name: "hand.png",
-      size:
-        PROJECT_IMPORT_LIMITS.packageTotalAssetBytes -
-        PROJECT_IMPORT_LIMITS.packageAssetBytes +
-        1,
-    },
-  ]),
-  /images exceed the 3 MB classroom limit/,
-);
-assert.throws(
-  () => validateCharacterPackageFiles(Array.from(
-    { length: PROJECT_IMPORT_LIMITS.packageFileCount + 1 },
-    (_, index) => ({ name: `${index}.txt`, size: 1 }),
-  )),
-  /more than 96 files/,
-);
-assert.throws(
-  () => validateCharacterPackageFiles([
-    { name: "parts_info.json", size: 256 * 1024 },
-    { name: "char_cfg.json", size: 256 * 1024 + 1 },
-  ]),
-  /configs exceed the 512 KB classroom limit/,
-);
-assert.throws(
-  () => validateCharacterPackageFiles([{
-    name: "notes.txt",
-    size: PROJECT_IMPORT_LIMITS.packageTotalBytes + 1,
-  }]),
-  /4 MB classroom limit/,
-);
-
 assert.throws(
   () => validateProjectImportShape({
     mechanisms: Array.from(
@@ -281,42 +230,33 @@ assert.equal(
 );
 
 const sample = createSampleProject();
-const imported = await runProjectImportJob({
-  kind: "project",
-  file: new File([JSON.stringify(sample)], "sample.motionsmith.json", {
+const imported = await runProjectImportJob(new File([JSON.stringify(sample)], "sample.motionsmith.json", {
     type: "application/json",
-  }),
-});
+  }));
 assert.equal(imported.sourceName, "sample.motionsmith.json");
 assert.equal(imported.project.partOrder.length, sample.partOrder.length);
 assert.equal(imported.project.mechanisms.length, sample.mechanisms.length);
 
 const offBoardImportSource = createSampleProject({ includeMechanism: true });
-const offBoardImported = await runProjectImportJob({
-  kind: "project",
-  file: new File([JSON.stringify({
+const offBoardImported = await runProjectImportJob(new File([JSON.stringify({
     ...offBoardImportSource,
     mechanisms: offBoardImportSource.mechanisms.map((mechanism) => ({
       ...mechanism,
       anchorX: 9_999,
       anchorY: 9_999,
     })),
-  })], "off-board.motionsmith.json", { type: "application/json" }),
-});
+  })], "off-board.motionsmith.json", { type: "application/json" }));
 assert(
   offBoardImported.project.mechanisms.every((mechanism) =>
     mechanism.anchorX === 9_999 && mechanism.anchorY === 9_999
   ),
   "portable project import preserves authored mechanism placement without a hidden refit",
 );
-const reopenedBoardFit = await runProjectImportJob({
-  kind: "project",
-  file: new File(
+const reopenedBoardFit = await runProjectImportJob(new File(
     [JSON.stringify(offBoardImported.project)],
     "off-board-fitted.motionsmith.json",
     { type: "application/json" },
-  ),
-});
+  ));
 assert.deepEqual(
   reopenedBoardFit.project.mechanisms.map(({ anchorX, anchorY }) => ({
     anchorX,
@@ -329,9 +269,7 @@ assert.deepEqual(
   "authored mechanism placement is stable across project reopen",
 );
 
-const unplaceableImported = await runProjectImportJob({
-  kind: "project",
-  file: new File([JSON.stringify({
+const unplaceableImported = await runProjectImportJob(new File([JSON.stringify({
     ...offBoardImportSource,
     mechanisms: offBoardImportSource.mechanisms.map((mechanism) => ({
       ...mechanism,
@@ -343,8 +281,7 @@ const unplaceableImported = await runProjectImportJob({
       rockerLength: 5_000,
       couplerPointDist: 5_000,
     })),
-  })], "unplaceable.motionsmith.json", { type: "application/json" }),
-});
+  })], "unplaceable.motionsmith.json", { type: "application/json" }));
 assert(
   unplaceableImported.project.mechanisms.some((mechanism) =>
     mechanismBoardPlacementErrors(unplaceableImported.project, mechanism).length > 0
@@ -352,17 +289,14 @@ assert(
   "an unplaceable authored mechanism opens unchanged and remains a fabrication blocker",
 );
 
-const unknownFieldsImported = await runProjectImportJob({
-  kind: "project",
-  file: new File([JSON.stringify({
+const unknownFieldsImported = await runProjectImportJob(new File([JSON.stringify({
     ...sample,
     arbitraryTopLevelPayload: "must-not-survive",
     metadata: {
       ...sample.metadata,
       arbitraryMetadataPayload: "must-not-survive",
     },
-  })], "canonical-shape.motionsmith.json", { type: "application/json" }),
-});
+  })], "canonical-shape.motionsmith.json", { type: "application/json" }));
 assert.equal(
   "arbitraryTopLevelPayload" in unknownFieldsImported.project,
   false,
@@ -374,9 +308,7 @@ assert.equal(
   "post-migration metadata contains only declared ProjectState fields",
 );
 
-const remoteCharacterArtworkImported = await runProjectImportJob({
-  kind: "project",
-  file: new File([JSON.stringify({
+const remoteCharacterArtworkImported = await runProjectImportJob(new File([JSON.stringify({
     ...sample,
     characterPackage: {
       id: "remote-artwork",
@@ -388,8 +320,7 @@ const remoteCharacterArtworkImported = await runProjectImportJob({
       sourceTextureUrl: "https://example.com/huge.png",
       maskUrl: "//example.com/huge-mask.png",
     },
-  })], "remote-artwork.motionsmith.json", { type: "application/json" }),
-});
+  })], "remote-artwork.motionsmith.json", { type: "application/json" }));
 assert.equal(
   remoteCharacterArtworkImported.project.characterPackage?.sourceTextureUrl,
   undefined,
@@ -412,21 +343,18 @@ const oversizedMigratedProject = {
     charCfg: {},
   },
 };
-const largePortableImport = await runProjectImportJob({
-    kind: "project",
-    file: new File(
+const largePortableImport = await runProjectImportJob(new File(
       [JSON.stringify(oversizedMigratedProject)],
       "oversized-expanded.motionsmith.json",
       { type: "application/json" },
-    ),
-  });
+    ));
 assert.equal(
   (largePortableImport.project.characterPackage?.partsInfo as { padding: string }).padding.length,
   7 * 1024 * 1024,
   "portable file validity is independent of browser backup capacity",
 );
 assert(
-  validateImportedProjectPersistence(sample) < AUTOSAVE_SNAPSHOT_MAX_BYTES,
+  Buffer.byteLength(serializeProjectCompact(sample)) < AUTOSAVE_SNAPSHOT_MAX_BYTES,
   "a canonical ordinary project remains below the persistence ceiling",
 );
 
@@ -483,167 +411,37 @@ assert.deepEqual(
 assert.equal(PROJECT_RASTER_IMPORT_LIMITS.maxSourceEdge, 2_048);
 assert.equal(PROJECT_RASTER_IMPORT_LIMITS.maxAggregateSourcePixels, 8_000_000);
 
-const sharedPackageConfig = {
-  width: 100,
-  height: 100,
-  joints: { root: { position: [50, 50] } },
-};
-const sharedHeader = pngBytes(160, 220);
-const sharedPackageFile = new File([sharedHeader], "shared.png", {
-  type: "image/png",
-});
-assert.deepEqual(
-  await validateCharacterPackageRasterFiles([
-    sharedPackageFile,
-    sharedPackageFile,
-  ]),
-  { uniqueSourceCount: 1, totalSourcePixels: 160 * 220 },
-  "one shared package file is scanned and charged once",
-);
-
-const unsafeHeader = pngBytes(8_192, 8_192);
-await assert.rejects(
-  runProjectImportJob({
-    kind: "character-package",
-    files: [
-      new File([JSON.stringify({
-        parts: {
-          body: {
-            name: "Body",
-            roi: [0, 0, 50, 50],
-            texture_path: "body.png",
-            anchor_joint_id: "root",
-          },
-        },
-      })], "parts_info.json", { type: "application/json" }),
-      new File([JSON.stringify(sharedPackageConfig)], "char_cfg.json", {
-        type: "application/json",
-      }),
-      new File([unsafeHeader], "body.png", { type: "image/png" }),
-    ],
-  }),
-  /2048 px or 4 megapixel classroom texture limit/,
-  "the character-package worker blocks an unsafe compressed raster before returning ProjectState",
-);
-
-const boundaryParts = {
+// The largest pictures that an earlier version took in for a character: 3 MB in all.
+const pictured = (width: number, height: number, bytes: number, marker: number) =>
+  `data:image/png;base64,${pngBytes(width, height, bytes, marker).toString("base64")}`;
+const largePictures = {
+  ...sample,
   parts: {
-    body: {
-      name: "Body",
-      roi: [0, 0, 50, 50],
-      texture_path: "body.png",
-      anchor_joint_id: "root",
-    },
-    hand: {
-      name: "Hand",
-      roi: [50, 0, 50, 50],
-      texture_path: "hand.png",
-      anchor_joint_id: "root",
-    },
+    ...sample.parts,
+    torso: { ...sample.parts.torso, textureUrl: pictured(1_600, 1_000, 2 * 1024 * 1024, 1) },
+    head: { ...sample.parts.head, textureUrl: pictured(1_200, 1_000, 1024 * 1024, 2) },
   },
 };
-const boundaryConfig = {
-  width: 100,
-  height: 100,
-  joints: { root: { position: [50, 50] } },
-};
-const boundaryFiles = [
-  { name: "parts_info.json", size: Buffer.byteLength(JSON.stringify(boundaryParts)) },
-  { name: "char_cfg.json", size: Buffer.byteLength(JSON.stringify(boundaryConfig)) },
-  { name: "body.png", size: PROJECT_IMPORT_LIMITS.packageAssetBytes },
-  {
-    name: "hand.png",
-    size:
-      PROJECT_IMPORT_LIMITS.packageTotalAssetBytes -
-      PROJECT_IMPORT_LIMITS.packageAssetBytes,
-  },
-];
-assert.doesNotThrow(() => validateCharacterPackageFiles(boundaryFiles));
-assert.equal(
-  validateCharacterPackageAssetReferences(boundaryParts, boundaryFiles.slice(2)),
-  PROJECT_IMPORT_LIMITS.packageTotalAssetBytes,
-  "one reference per image preserves the 3 MB package persistence boundary",
-);
-const boundaryProject = createProjectFromPackageData(
-  boundaryParts,
-  boundaryConfig,
-  {
-    "body.png": `data:image/png;base64,${pngBytes(
-      1_600,
-      1_000,
-      PROJECT_IMPORT_LIMITS.packageAssetBytes,
-      1,
-    ).toString("base64")}`,
-    "hand.png": `data:image/png;base64,${pngBytes(
-      1_200,
-      1_000,
-      PROJECT_IMPORT_LIMITS.packageTotalAssetBytes -
-        PROJECT_IMPORT_LIMITS.packageAssetBytes,
-      2,
-    ).toString("base64")}`,
-  },
-  "boundary-package",
-);
-const boundaryCompact = serializeProjectCompact(boundaryProject);
-const boundaryPortable = serializeProject(boundaryProject);
+const largePicturesFile = serializeProject(largePictures);
 assert(
-  validateCharacterPackageProjectPersistence(boundaryProject) <
-    AUTOSAVE_SNAPSHOT_MAX_BYTES,
-  "the accepted package passes the worker's exact persistence guard",
+  Buffer.byteLength(largePicturesFile) < PROJECT_IMPORT_LIMITS.projectBytes,
+  "they leave room inside the portable project reopen limit",
 );
-assert(
-  Buffer.byteLength(boundaryCompact) < AUTOSAVE_SNAPSHOT_MAX_BYTES,
-  "a valid 3 MB binary package leaves room for base64 and ProjectState overhead",
-);
-assert(
-  Buffer.byteLength(boundaryPortable) < PROJECT_IMPORT_LIMITS.projectBytes,
-  "the valid package leaves room inside the portable project reopen limit",
-);
-const boundaryStorageValues = new Map<string, string>();
-const boundaryStorage: AutosaveStorage = {
-  getItem: (key) => boundaryStorageValues.get(key) ?? null,
-  setItem: (key, value) => boundaryStorageValues.set(key, value),
-  removeItem: (key) => boundaryStorageValues.delete(key),
+const storedValues = new Map<string, string>();
+const storage: AutosaveStorage = {
+  getItem: (key) => storedValues.get(key) ?? null,
+  setItem: (key, value) => storedValues.set(key, value),
+  removeItem: (key) => storedValues.delete(key),
 };
 assert.equal(
-  writeAutosaveSnapshot(boundaryProject, boundaryStorage).status,
+  writeAutosaveSnapshot(largePictures, storage).status,
   "saved",
-  "the valid package fits the browser autosave contract",
+  "they fit the browser autosave contract",
 );
-const boundaryReopened = await runProjectImportJob({
-  kind: "project",
-  file: new File([boundaryPortable], "boundary.motionsmith.json", {
-    type: "application/json",
-  }),
-});
-assert.equal(boundaryReopened.project.partOrder.length, 2);
-assert.equal(
-  boundaryReopened.project.parts.body.textureUrl,
-  boundaryProject.parts.body.textureUrl,
-  "package artwork survives portable Save and Open",
-);
-
-const sharedAssetParts = {
-  parts: Object.fromEntries(
-    Array.from({ length: 4 }, (_, index) => [
-      `shared-${index}`,
-      {
-        name: `Shared ${index}`,
-        roi: [index * 20, 0, 20, 20],
-        texture_path: "shared.png",
-        anchor_joint_id: "root",
-      },
-    ]),
-  ),
-};
-assert.throws(
-  () => validateCharacterPackageAssetReferences(sharedAssetParts, [{
-    name: "shared.png",
-    size: PROJECT_IMPORT_LIMITS.packageAssetBytes,
-  }]),
-  /image references exceed the 3 MB classroom limit/,
-  "a policy-valid shared file cannot multiply past the serialized asset budget",
-);
+const reopenedPictures = await runProjectImportJob(new File([largePicturesFile], "large-pictures.motionsmith.json"));
+for (const id of ["torso", "head"] as const) {
+  assert.equal(reopenedPictures.project.parts[id].textureUrl, largePictures.parts[id].textureUrl, "pictures survive portable Save and Open");
+}
 
 class FakeWorker implements ProjectImportWorkerPort {
   onmessage: ((event: MessageEvent<ProjectImportWorkerResponse>) => void) | null = null;
@@ -707,8 +505,8 @@ assert.equal(workers.length, 1);
 assert.equal(workers[0].posted.length, 1);
 const staleHandler = workers[0].onmessage;
 
-const secondGeneration = client.requestCharacterPackage(
-  [new File(["{}"], "parts_info.json")],
+const secondGeneration = client.requestProject(
+  new File(["{}"], "second.json"),
   callbacks,
 );
 assert.equal(workers[0].terminated, true, "new import terminates the superseded worker");
@@ -730,10 +528,10 @@ workers[1].onmessage?.({
     type: "result",
     generationId: secondGeneration,
     project: sample,
-    sourceName: "Character package",
+    sourceName: "second.json",
   },
 } as MessageEvent<ProjectImportWorkerResponse>);
-assert.deepEqual(completions, ["Character package"]);
+assert.deepEqual(completions, ["second.json"]);
 assert.deepEqual(failures, []);
 assert.equal(workers[1].terminated, true, "completed import releases its worker");
 

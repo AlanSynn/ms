@@ -313,13 +313,6 @@ export const Options = ({
                     checked={project.settings.debugVisuals}
                     onChange={(debugVisuals) => updateSettings({ debugVisuals })}
                   />
-                  <Toggle
-                    label="Import details"
-                    checked={project.settings.detailedProcessingSteps}
-                    onChange={(detailedProcessingSteps) =>
-                      updateSettings({ detailedProcessingSteps })
-                    }
-                  />
                 </SettingsGroup>
               </AdvancedSettingsSection>
             </div>

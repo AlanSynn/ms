@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { APP_PATH, saveFile } from './paintingHarness';
-import { rememberEarlierVisit } from './startupHarness';
+import { rememberEarlierVisit, openStarterRig } from './startupHarness';
 
 for (const viewport of [{ width: 1366, height: 768 }, { width: 1280, height: 720 }]) {
   test(`painting notes and search reveal safe controls at ${viewport.width}`, async ({ page }, info) => {
@@ -22,7 +22,7 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 1280, height: 720
       await notes.screenshot({ path: info.outputPath(`note-${index}-${viewport.width}.png`) });
     }
     await notes.getByRole('button', { name: 'Continue', exact: true }).click();
-    await page.getByTestId('getting-started-dialog').getByRole('button', { name: 'Open starter rig', exact: true }).click();
+    await openStarterRig(page);
     const before = await saveFile(page, info, 'before-discovery');
     await page.getByTestId('whats-new-entry').click();
     await notes.locator('article').filter({ has: page.getByRole('heading', { name: 'Paint your character', exact: true }) })

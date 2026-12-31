@@ -16,18 +16,23 @@ switched it off for this visit, then the work.
 
 - What's new counts as seen only after its content was on the screen and the student closed it. That memory, and the choice
   about Getting Started, live outside the project and its history.
-- Guide and Starter rig are the two ways to start. Open Project is always prominent beneath them and opens the same file
-  picker as the menu. Character file is separate. A browser backup appears only when it can be opened, with its project
-  name and its time; a time that is not known is not invented.
+- Guide and Starter rig are the two ways to start. Starter rig shows the plain figure and twelve people
+  (`utils/people.ts`), and one press starts with one of them, painted and without a path. Open Project is always
+  prominent beneath them and opens the same file picker as the menu. A browser backup appears only when it can be
+  opened, with its project name and its time; a time that is not known is not invented.
 - On a first visit Getting Started is part of the page itself, so on a slow line it stands there seconds before the app
   (`runtime/firstScreen.ts`). Guide and its list, Starter rig and Close answer at once, and the app does what was pressed
   when it is here, with every question it would ask otherwise. Files and the checkbox wait for the app.
 - Opening or closing Getting Started loads, recovers, resets and replaces nothing. When it is switched off and nothing is
   open, Project shows Open Project as its main action.
-- A `?lesson=<guide id>` link opens that guide in place of Getting Started, once the search for a backup has found none with
-  work in it. With such a backup, Getting Started offers Start <guide> beside Recover, and the student chooses. An
-  unknown guide id is ignored. `&assessment=<set>` shows that question set on every project opened in the visit. A link
-  with `#join=` opens the Group card dialog first ([Lesson links](class-space.md#lesson-links)).
+- A `?lesson=<guide id>` link opens that guide, and a `?person=<id>` link starts with that person, in place of Getting
+  Started, once the search for a backup has found none with work in it. With such a backup, Getting Started offers the
+  start of the link beside Recover, and the student chooses. An unknown id is ignored. `&assessment=<set>` shows that
+  question set on every project opened in the visit. A link with `#join=` opens the Group card dialog first ([Lesson
+  links](class-space.md#lesson-links)).
+- Change person in Character puts another person in the place of this one (`withPerson` in `utils/people.ts`). Objects,
+  paths, mechanisms and moved joints stay, and Undo brings the old one back, so it asks nothing. A character whose
+  motions fit no person, such as the tiger, has no such button.
 
 ## Files and recovery
 
@@ -62,7 +67,7 @@ switched it off for this visit, then the work.
 
 During the first visit, and in a private tab in Safari, which keeps nothing, the later steps, panels, and workers are files that the site hands out when they are first needed. (In a browser that a school set to forget everything, every visit is the first.) A classroom connection drops, and a new release removes the old files, so each of these has an answer:
 
-- **It is already here.** The 3D view and the first step arrive while the first dialogs are open. After the next step, everything a student can open loads ahead during idle time, and so does the job of every worker (`ahead` in `runtime/onDemand.ts`). Steps, editing, painting, Earlier versions, Save Project, Open Project, Import object, Fit motion, Recommend, and the SVG and DXF exports then need no connection. A device that opens a guide fetches about 150 KB (gzip) more code for this, once per release.
+- **It is already here.** The 3D view and the first step arrive while the first dialogs are open. After the next step, everything a student can open loads ahead during idle time, and so does the job of every worker (`ahead` in `runtime/onDemand.ts`). Steps, editing, painting, Earlier versions, Save Project, Open Project, Fit motion, Recommend, and the SVG and DXF exports then need no connection. A device that opens a guide fetches about 150 KB (gzip) more code for this, once per release.
 - **A worker's file does not come.** The app does the same job itself (`runtime/workerOrHere.ts`). The page waits meanwhile, but the student gets the result.
 - **It is not here, and the site does not answer.** The part says `No connection` in its own place, with Try again, and opens by itself when the site answers. Chromium and WebKit remember a code file that did not arrive and refuse it until the page reloads, also once the connection is back. A fetch has no such memory, so the build puts `arriveFirst` (`runtime/arriveFirst.ts`) around every dynamic import: it fetches the files into the browser's cache, as often as it takes, and the import finds them there. A private tab in Safari keeps nothing, so there the site is asked first whether it answers (`runtime/siteAnswers.ts`, one `HEAD` request for the app's own code). When the connection drops right after startup, a guide still opens and Save Project works; What's new steps aside and stays new, and the browser backup and Earlier versions start once the site answers.
 - **It is not here, and the file is gone.** After a new release the part says `This did not load` with Reload. The browser backup has the last change, and Reload waits until the site answers. Safari goes on refusing a file that a preload link could not get, over a reload, too. So in a private tab no such link goes ahead of the import, and a step that is opened before it loaded ahead takes one round trip longer: 0.4 s at 400 kbit/s.

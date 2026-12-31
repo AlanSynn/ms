@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { Point, ProjectState } from '../../types';
 import { localPivotOffsetForScene } from '../../utils/coordinates';
 import { APP_PATH, saveFile } from './paintingHarness';
-import { dismissStartupAnnouncement } from './startupHarness';
+import { dismissStartupAnnouncement, openStarterRig } from './startupHarness';
 
 test.use({ viewport: { width: 1366, height: 768 }, trace: 'on' });
 
@@ -11,7 +11,7 @@ const chainSummary = (page: Page) => page.getByTestId('ik-chain-summary');
 const startStarter = async (page: Page) => {
   await page.goto(APP_PATH);
   await dismissStartupAnnouncement(page);
-  await page.getByTestId('getting-started-dialog').getByRole('button', { name: 'Open starter rig', exact: true }).click();
+  await openStarterRig(page);
   await expect(page.getByTestId('character-three-puppet')).toHaveAttribute('data-three-initial-scene-ready', 'true');
 };
 const openJointOptions = async (page: Page) => {

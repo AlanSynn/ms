@@ -4,12 +4,6 @@ const MEBIBYTE = 1024 * 1024;
 
 export const PROJECT_IMPORT_LIMITS = Object.freeze({
   projectBytes: 12 * MEBIBYTE,
-  packageFileCount: 96,
-  packageConfigBytes: 512 * 1024,
-  packageTotalConfigBytes: 512 * 1024,
-  packageAssetBytes: 2 * MEBIBYTE,
-  packageTotalAssetBytes: 3 * MEBIBYTE,
-  packageTotalBytes: 4 * MEBIBYTE,
   parts: 256,
   sceneObjects: 128,
   joints: 256,
@@ -28,11 +22,6 @@ export const PROJECT_IMPORT_LIMITS = Object.freeze({
   metadataDepth: 8,
   metadataContainers: 2_048,
 });
-
-const packageAssetPattern = /\.(?:png|jpe?g|webp|svg)$/i;
-
-export const isCharacterPackageAsset = (file: Pick<File, "name">) =>
-  packageAssetPattern.test(file.name);
 
 export const validateProjectImportFile = (file: Pick<File, "name" | "size">, options: { allowHistory?: boolean } = {}) => {
   const maximum = options.allowHistory ? 48 * MEBIBYTE : PROJECT_IMPORT_LIMITS.projectBytes;
@@ -304,39 +293,4 @@ export const validateProjectImportShape = (value: unknown) => {
     PROJECT_IMPORT_LIMITS.metadataContainers,
     "Project metadata",
   );
-};
-
-export const validateCharacterPackageFiles = <
-  T extends Pick<File, "name" | "size">,
->(files: readonly T[]) => {
-  if (files.length > PROJECT_IMPORT_LIMITS.packageFileCount) {
-    throw new Error("Character package has more than 96 files.");
-  }
-  const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
-  if (totalBytes > PROJECT_IMPORT_LIMITS.packageTotalBytes) {
-    throw new Error("Character package is larger than the 4 MB classroom limit.");
-  }
-  const configs = files.filter((file) => /\.(?:json|ya?ml)$/i.test(file.name));
-  const oversizedConfig = configs.find(
-    (file) => file.size > PROJECT_IMPORT_LIMITS.packageConfigBytes,
-  );
-  if (oversizedConfig) {
-    throw new Error(`${oversizedConfig.name} is larger than the 512 KB config limit.`);
-  }
-  const totalConfigBytes = configs.reduce((sum, file) => sum + file.size, 0);
-  if (totalConfigBytes > PROJECT_IMPORT_LIMITS.packageTotalConfigBytes) {
-    throw new Error("Character package configs exceed the 512 KB classroom limit.");
-  }
-  const assets = files.filter(isCharacterPackageAsset);
-  const oversizedAsset = assets.find(
-    (file) => file.size > PROJECT_IMPORT_LIMITS.packageAssetBytes,
-  );
-  if (oversizedAsset) {
-    throw new Error(`${oversizedAsset.name} is larger than the 2 MB image limit.`);
-  }
-  const totalAssetBytes = assets.reduce((sum, file) => sum + file.size, 0);
-  if (totalAssetBytes > PROJECT_IMPORT_LIMITS.packageTotalAssetBytes) {
-    throw new Error("Character package images exceed the 3 MB classroom limit.");
-  }
-  return { assets, totalAssetBytes, totalBytes };
 };

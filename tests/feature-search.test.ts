@@ -27,7 +27,6 @@ export const FEATURE_QUERY_CASES: readonly [string, readonly FeatureId[]][] = [
   ['change shape', ['character.drawPaint']],
   ['draw my own object', ['character.drawObject']],
   ['make a prop', ['character.drawObject']],
-  ['import a picture', ['character.loadObjectFile']],
   ['print my painting', ['blueprint.pdf']],
   ['print my prop', ['blueprint.pdf']],
   ['print body', ['blueprint.customParts']],
@@ -81,6 +80,9 @@ export const FEATURE_QUERY_CASES: readonly [string, readonly FeatureId[]][] = [
   ['pizza oven', []],
   ['save my pizza', []],
   ['cloud sync account', []],
+  ['another person', ['character.changePerson']],
+  ['change character', ['character.changePerson']],
+  ['import a photo', []],
   ['paint bucket flood fill', []],
   ['xyzqv', []],
   ['', []],
@@ -115,7 +117,7 @@ assert.deepEqual(searchFeatures('dev mode'), [], 'developer controls remain excl
 assert.deepEqual(searchFeatures('image recognition'), [], 'excluded recognition is not resurrected');
 
 const annotationFiles: Partial<Record<AppStage, string>> = {
-  character: 'components/stages/character/CharacterImportControls.tsx',
+  character: 'components/stages/character/CharacterControls.tsx',
   path: 'components/stages/path/PathWorkflowPanel.tsx',
   foundry: 'components/stages/foundry/FoundryWorkflowPanel.tsx',
   design: 'components/stages/mechanism/DesignWorkflowPanel.tsx',
@@ -140,7 +142,7 @@ assert.equal(JSON.stringify(sample), before, 'planning every feature preserves t
 const empty = createEmptyProject();
 const emptyBefore = JSON.stringify(empty);
 const blocked = planFeatureReveal('path.draw', empty, 'character');
-assert.deepEqual(blocked, { ok: false, message: 'Load a character first.' });
+assert.deepEqual(blocked, { ok: false, message: 'Pick a character first.' });
 assert.equal(JSON.stringify(empty), emptyBefore, 'blocked search does not write processing or create a character');
 assert.equal(planFeatureReveal('blueprint.customParts', createSampleProject({ includeMechanism: false }), 'character').ok, true, 'printing a character does not invent a mechanism prerequisite');
 for (const id of ['character.drawPaint', 'character.drawObject'] as const) {
@@ -165,7 +167,7 @@ const options: FeatureRevealOptions = {
   onStatus: message => calls.push(message),
 };
 assert.equal(beginFeatureReveal(options, 'path.draw').accepted, false);
-assert.deepEqual(calls, ['Load a character first.'], 'failed reveal only reports the prerequisite');
+assert.deepEqual(calls, ['Pick a character first.'], 'failed reveal only reports the prerequisite');
 calls.length = 0;
 assert.equal(beginFeatureReveal(options, 'help.feedback').accepted, true);
 assert.deepEqual(calls, ['support:feedback'], 'feedback result opens the informational surface without any project command');

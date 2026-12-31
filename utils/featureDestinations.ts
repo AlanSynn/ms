@@ -6,7 +6,7 @@ import { LAYERS, LAYER_FEATURES } from './shownLayers';
 import { handoffGate } from './project';
 
 export type LocalFeatureId =
-  | 'character.gettingStarted' | 'character.loadCharacterFile' | 'character.loadObjectFile'
+  | 'character.gettingStarted' | 'character.changePerson'
   | 'character.drawPaint' | 'character.drawObject'
   | 'path.draw' | 'path.target' | 'path.addMotion' | 'path.switchMotion' | 'path.trace' | 'path.smoothness'
   | 'foundry.fitPath' | 'foundry.templates' | 'foundry.attach' | 'foundry.use'
@@ -58,7 +58,7 @@ const commandAliases: Partial<Record<AppCommandId, readonly string[]>> = {
 };
 
 const stageControlTargets: Partial<Record<AppStage, LocalFeatureId>> = {
-  character: 'character.loadCharacterFile', path: 'path.draw', foundry: 'foundry.templates',
+  character: 'character.gettingStarted', path: 'path.draw', foundry: 'foundry.templates',
   design: 'design.mechanism', blueprint: 'blueprint.pdf', assembly: 'assembly.steps',
 };
 
@@ -97,8 +97,7 @@ const groupDefinitions: LocalDestination[] = typeof __MOTIONCRAFT_CLASS_SPACE__ 
 const localDefinitions: LocalDestination[] = [
   ...groupDefinitions,
   { id: 'character.gettingStarted', label: 'Getting Started', stage: 'character', aliases: ['choose a starter', 'guided project', 'starter rig', 'guide', 'start with example'] },
-  { id: 'character.loadCharacterFile', label: 'Load character file', helpId: 'character.loadCharacterFile', stage: 'character', aliases: ['import body', 'rigged character', 'character package', 'replace character'] },
-  { id: 'character.loadObjectFile', label: 'Import object', helpId: 'character.loadObjectFile', stage: 'character', aliases: ['import object', 'import a picture', 'object image', 'load a prop image'] },
+  { id: 'character.changePerson', label: 'Change person', helpId: 'character.changePerson', stage: 'character', unavailable: 'The motions of this character fit no person.', aliases: ['pick a person', 'another person', 'other person', 'people', 'change character', 'replace character', 'new character', 'different character'] },
   { id: 'character.drawPaint', label: 'Draw & paint', helpId: 'character.drawPaint', stage: 'character', unavailable: 'Choose a part or object to paint.', aliases: ['paint', 'paint a face', 'paint eyes', 'paint clothes', 'paint details', 'brush', 'pencil', 'erase paint', 'erase the middle', 'paint a line', 'filled rectangle', 'filled ellipse', 'base color', 'change shape', 'edit cut outline'] },
   { id: 'character.drawObject', label: 'Draw object', helpId: 'character.drawObject', stage: 'character', aliases: ['draw a prop', 'make a prop', 'add a prop', 'draw a star', 'draw my own object', 'draw a sign', 'single piece figure'] },
   { id: 'path.draw', label: 'Draw path', helpId: 'path.draw', stage: 'path', aliases: ['draw', 'motion', 'pathway', 'move an arm', 'make the hand move', 'sketch movement', 'draw a curve', 'change movement', 'draw a line', 'make character wave'] },
@@ -111,7 +110,7 @@ const localDefinitions: LocalDestination[] = [
   { id: 'foundry.templates', label: 'Mechanism templates', description: 'Choose a mechanism to try.', stage: 'foundry', aliases: ['choose a mechanism', 'mechanism choices', 'choose a machine', 'different mechanism', 'gear or linkage', 'machine types'] },
   { id: 'foundry.attach', label: 'Attach to part', stage: 'foundry', aliases: ['connect mechanism', 'attach machine', 'attach to body', 'move attachment'] },
   { id: 'foundry.use', label: 'Use this mechanism', stage: 'foundry', aliases: ['use fitted mechanism', 'keep mechanism', 'assign mechanism', 'finish fit'] },
-  { id: 'view.show', label: 'Show', description: 'Choose what the canvas shows: grid, paths, joints and arrows.', stage: ['path', 'character', 'foundry', 'design', 'project', 'assembly'], unavailable: 'Load a character first.', aliases: ['show or hide', 'hide the grid', 'hide the lines', 'layers', 'what is shown', 'look from the side', 'look from the top', 'side view', 'top view', 'full scene'] },
+  { id: 'view.show', label: 'Show', description: 'Choose what the canvas shows: grid, paths, joints and arrows.', stage: ['path', 'character', 'foundry', 'design', 'project', 'assembly'], unavailable: 'Pick a character first.', aliases: ['show or hide', 'hide the grid', 'hide the lines', 'layers', 'what is shown', 'look from the side', 'look from the top', 'side view', 'top view', 'full scene'] },
   { id: LAYER_FEATURES.mechanismPath, label: LAYERS.mechanismPath, description: 'Show the line that the mechanism draws.', stage: ['foundry', 'design'], aliases: ['mechanism line', 'what the mechanism draws', 'mech path', 'trail', 'leave a trail', 'trail of the motion', 'where it has been'] },
   { id: LAYER_FEATURES.push, label: LAYERS.push, description: 'Show an arrow for the push on the moving point.', stage: 'foundry', aliases: ['push', 'force', 'forces', 'force arrow', 'how hard it pushes'] },
   { id: LAYER_FEATURES.speed, label: LAYERS.speed, description: 'Show an arrow that points where the moving point goes.', stage: 'foundry', aliases: ['velocity', 'which way it moves', 'direction arrow'] },
@@ -153,7 +152,7 @@ export const planFeatureReveal = (id: FeatureId, project: ProjectState, currentS
     const gate = handoffGate(project, destination.stage);
     if (!gate.ok) {
       const message = gate.recoveryStage === 'design' ? 'Fix the mechanism in Design first.'
-        : project.partOrder.length ? 'Add character joints first.' : 'Load a character first.';
+        : project.partOrder.length ? 'Add character joints first.' : 'Pick a character first.';
       return { ok: false as const, message };
     }
   }

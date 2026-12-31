@@ -1,4 +1,4 @@
-import type { AppStage, MechanismConfig, Point, ProjectMotionPath, ProjectState, StandardSkeleton } from '../types';
+import type { MechanismConfig, Point, ProjectMotionPath, ProjectState, StandardSkeleton } from '../types';
 import { normalizeMechanismToFabricationSet } from './mechanismReference';
 import { describeMotionChain, preferredMotionJointId } from './motionChains';
 import { APP_STATE_VERSION, mechanismWithGeneratedPath, nowIso } from './project';
@@ -62,9 +62,10 @@ const replacementPartId = (project: ProjectState, oldPartId?: string, targetJoin
     return candidates[0]?.part.id;
 };
 
+/** The shift comes first, so that a point stays exactly where it is when the new character stands as the old one did. */
 const mappedPoint = (point: Point, from: Point, to: Point, scale: number): Point => ({
-    x: to.x + (point.x - from.x) * scale,
-    y: to.y + (point.y - from.y) * scale
+    x: to.x - from.x * scale + point.x * scale,
+    y: to.y - from.y * scale + point.y * scale
 });
 
 const mechanismScaleKeys: Array<keyof MechanismConfig> = [
@@ -80,7 +81,7 @@ const mechanismScaleKeys: Array<keyof MechanismConfig> = [
 ];
 
 /** The project with another character: every path and mechanism goes to the same part of the new one, at its size. */
-export const replaceCharacterProject = (next: ProjectState, previous: ProjectState, previousStage: AppStage = 'character'): ProjectState => {
+export const replaceCharacterProject = (next: ProjectState, previous: ProjectState): ProjectState => {
     const scale = characterScaleBetween(previous, next);
     const previousBox = skeletonBox(previous);
     const nextBox = skeletonBox(next);
@@ -111,7 +112,7 @@ export const replaceCharacterProject = (next: ProjectState, previous: ProjectSta
             targetAnchorJointId: targetJointId,
             chainRootJointId,
             points: path.points.map(point => mappedPoint(point, from, to, scale)),
-            timedPoints: path.timedPoints?.map(point => ({ ...mappedPoint(point, from, to, scale), time: point.time })),
+            ...(path.timedPoints ? { timedPoints: path.timedPoints.map(point => ({ ...mappedPoint(point, from, to, scale), time: point.time })) } : {}),
             warnings: []
         }]];
     }));
@@ -174,19 +175,12 @@ export const replaceCharacterProject = (next: ProjectState, previous: ProjectSta
             ...Object.keys(remappedPaths).filter(id => !(previous.pathOrder ?? []).includes(id))
         ],
         mechanisms: remappedMechanisms,
-        selectedPartId: remappedMechanisms[0]?.targetPartId ?? Object.keys(next.parts)[0],
-        selectedPathId: Object.keys(remappedPaths)[0],
-        selectedMechanismId: remappedMechanisms[0]?.id,
+        selectedPartId: next.parts[previous.selectedPartId ?? ''] ? previous.selectedPartId : remappedMechanisms[0]?.targetPartId ?? Object.keys(next.parts)[0],
+        selectedPathId: previous.selectedPathId ?? Object.keys(remappedPaths)[0],
+        selectedMechanismId: previous.selectedMechanismId ?? remappedMechanisms[0]?.id,
         processing: next.processing,
         lastExport: undefined,
         lastFoundryExport: undefined,
-        characterPackage: next.characterPackage ? {
-            ...next.characterPackage,
-            replacementContext: {
-                mode: 'replace-character',
-                previousStage,
-                rebindingSummary: `${remappedMechanisms.filter(m => m.targetPartId).length}/${remappedMechanisms.length} mechanisms rebound; ${Object.keys(remappedPaths).length}/${Object.keys(previous.paths).length} paths scaled to new joints.`
-            }
-        } : next.characterPackage
+        characterPackage: next.characterPackage
     };
 };

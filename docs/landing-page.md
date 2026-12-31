@@ -49,7 +49,7 @@ Write for a teacher deciding whether and how to use MotionCraft: say what studen
 - `lessons/`, `guides/`, `kit/` and `classrooms/` are the pages above, and `guides/#example-<guide id>` is one card.
 - `lessons/<id>/` is the page of a ready lesson, and `go/<word>` its address for the board ([Ready lessons](lessons.md#addresses)).
 - `app/` opens the app at Getting Started.
-- `app/?lesson=<guide id>` opens that guide on Character, unless the browser holds a backup; then Getting Started offers both.
+- `app/?lesson=<guide id>` opens that guide on Character, unless the browser holds a backup; then Getting Started offers both. `app/?person=<id>` does the same with a person of `utils/people.ts`.
 - `&assessment=motion-journal` (or `?assessment=` on its own) asks the Motion journal questions in Foundry and Assembly. Any other [question set](student-support.md#the-question-card) works the same way.
 - Older links keep working: the home page forwards any query that the app reads to `app/`, and the places that it had until 0.0.32 to their new pages (`MOVED_PLACES` in `landing/page.ts`).
 
@@ -78,12 +78,11 @@ The script opens each guide in a fresh browser profile with the current release 
 
 | File | Holds |
 |---|---|
-| `people.ts` | the twelve people: skin, hair, face and clothes, painted on the starter figure's own pieces |
 | `moves.ts` | who does what (`CAST`), as swings of a hand or a foot. Fit motion finds a mechanism for each, and the app's solver gives 60 positions for each turn |
 | `draw.ts` | the SVG of a figure, the same at build time and in the browser |
 | `markup.ts`, `stage.css`, `client.ts` | the pictures in the HTML, their look, and what moves them |
 
-To add a person, add them to `people.ts` and `CAST`; the number has to stay a multiple of `CAST_SIZE`. `HOME_GUIDES` in `content.ts` names the three guides to turn. `scripts/build-stage.ts` writes the script with all positions in it.
+The people are in `utils/people.ts`, where the app takes them from as well: a student can start with each of them. To add one, add them there and to `CAST`; the number has to stay a multiple of `CAST_SIZE`. `HOME_GUIDES` in `content.ts` names the three guides to turn. `scripts/build-stage.ts` writes the script with all positions in it.
 
 ## Checks
 

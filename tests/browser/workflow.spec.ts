@@ -74,31 +74,21 @@ const canvasBackingPixelRatio = (canvas: Locator) => canvas.evaluate(element => 
   return (element as HTMLCanvasElement).width / Math.max(1, rect.width);
 });
 
-const trophyObjectFile = (name = 'class-trophy.svg') => ({
-  name,
-  mimeType: 'image/svg+xml',
-  buffer: Buffer.from(`
-    <svg xmlns="http://www.w3.org/2000/svg" width="96" height="120" viewBox="0 0 96 120">
-      <rect width="96" height="120" fill="white"/>
-      <path d="M28 16h40v14c0 18-10 30-20 32-10-2-20-14-20-32V16z" fill="#f59e0b"/>
-      <path d="M20 24h8c0 16 6 24 16 28M76 24h-8c0 16-6 24-16 28" fill="none" stroke="#b45309" stroke-width="8" stroke-linecap="round"/>
-      <rect x="42" y="62" width="12" height="28" fill="#d97706"/>
-      <path d="M30 90h36l6 16H24z" fill="#92400e"/>
-    </svg>
-  `),
-});
-
 const addTrophyObject = async (page: Page, label = 'Class trophy') => {
-  await expect(page.getByTestId('character-add-scene-object')).toContainText('Import object');
-  await page.getByTestId('scene-object-image-input').setInputFiles(trophyObjectFile());
+  await page.getByTestId('character-draw-object').click();
+  await page.getByRole('textbox', { name: 'Object name', exact: true }).fill(label);
+  await page.getByRole('button', { name: 'Filled rectangle', exact: true }).click();
+  await page.getByRole('button', { name: 'Paint color #ffd166', exact: true }).click();
+  const paint = (await page.getByTestId('paint-canvas').boundingBox())!;
+  await page.mouse.move(paint.x + paint.width * .3, paint.y + paint.height * .3);
+  await page.mouse.down();
+  await page.mouse.move(paint.x + paint.width * .7, paint.y + paint.height * .7, { steps: 4 });
+  await page.mouse.up();
+  await page.getByTestId('paint-workspace').getByRole('button', { name: 'Add object', exact: true }).click();
   const inspector = page.getByTestId('scene-object-inspector');
-  await expect(inspector).toContainText('class-trophy');
-  await expect(inspector).toContainText('Size · use Scale');
-  await expect(inspector.getByLabel('Width number')).toHaveCount(0);
-  await expect(inspector.getByLabel('Height number')).toHaveCount(0);
-  await inspector.getByLabel('Object name').fill(label);
   await inspector.getByLabel('X number').fill('-160');
   await inspector.getByLabel('Y number').fill('0');
+  await inspector.getByLabel('Scale number').fill('1.5');
   await expect(inspector).toContainText(label);
 };
 
@@ -206,6 +196,7 @@ const openCharacterScreen = async (page: Page, options: { loadStarter?: boolean 
         starterRig = dialog.getByRole('button', { name: /Open starter rig/i });
       }
       await starterRig.click();
+      await dialog.getByTestId('person-plain').click();
     } else {
       let close = dialog.getByRole('button', { name: 'Close', exact: true });
       if (!(await close.count())) {
@@ -243,35 +234,26 @@ test('Context help opens compact registry popovers', async ({ page }) => {
   await page.goto(process.env.PLAYWRIGHT_BASE_PATH || '/');
   await dismissStartupAnnouncement(page);
   await openCharacterScreen(page, { loadStarter: false });
-  const controls = page.getByTestId('character-import-controls');
+  const controls = page.getByTestId('character-controls');
   await expect(controls).not.toContainText('Keep mechanisms');
   await expect(controls).toContainText('Getting Started');
-  await expect(controls).toContainText('Import object');
+  await expect(controls).toContainText('Draw object');
   // Measure the help overlay after the existing stage entrance has finished.
   await page.getByTestId('character-screen').evaluate(async node => {
     await Promise.all(node.getAnimations().map(animation => animation.finished));
   });
-  const controlsBefore = await waitForStableBox(page, controls, 'character import controls before help');
-  const fileHelp = page.locator('[data-help-id="character.loadCharacterFile"]').getByTestId('context-help-trigger');
-  await expect(fileHelp).toBeVisible();
-  await fileHelp.click();
-  const popover = page.getByTestId('context-help-popover');
-  await expect(popover).toBeVisible();
-  await expect(popover).toContainText('Load a rigged character');
-  await expect(fileHelp).toHaveAttribute('aria-expanded', 'true');
-  const controlsAfter = await waitForStableBox(page, controls, 'character import controls after help');
-  expect(Math.abs((controlsAfter?.height ?? 0) - (controlsBefore?.height ?? 0)), 'tooltip overlay does not change import control height').toBeLessThan(1);
-  expect(Math.abs((controlsAfter?.y ?? 0) - (controlsBefore?.y ?? 0)), 'tooltip overlay does not move import controls').toBeLessThan(1);
-  expect(await popover.evaluate(node => Boolean(node.parentElement?.matches('body'))), 'tooltip popover is portaled to body').toBe(true);
-  await page.keyboard.press('Escape');
-  await expect(popover).toHaveCount(0);
-
-  const bodySidesHelp = page
-    .locator('[data-help-id="character.bodySides"]')
-    .getByTestId('context-help-trigger');
+  const controlsBefore = await waitForStableBox(page, controls, 'character controls before help');
+  const bodySidesHelp = page.locator('[data-help-id="character.bodySides"]').getByTestId('context-help-trigger');
   await expect(bodySidesHelp).toBeVisible();
   await bodySidesHelp.click();
+  const popover = page.getByTestId('context-help-popover');
+  await expect(popover).toBeVisible();
   await expect(popover).toContainText('Left and right are named from the character\'s point of view.');
+  await expect(bodySidesHelp).toHaveAttribute('aria-expanded', 'true');
+  const controlsAfter = await waitForStableBox(page, controls, 'character controls after help');
+  expect(Math.abs((controlsAfter?.height ?? 0) - (controlsBefore?.height ?? 0)), 'tooltip overlay does not change the height of the controls').toBeLessThan(1);
+  expect(Math.abs((controlsAfter?.y ?? 0) - (controlsBefore?.y ?? 0)), 'tooltip overlay does not move the controls').toBeLessThan(1);
+  expect(await popover.evaluate(node => Boolean(node.parentElement?.matches('body'))), 'tooltip popover is portaled to body').toBe(true);
   await page.keyboard.press('Escape');
   await expect(popover).toHaveCount(0);
 
@@ -520,7 +502,7 @@ test('Character tab owns separate scene objects and later tabs only render them'
   await addTrophyObject(page, 'Class trophy');
 
   await page.getByRole('button', { name: 'Path Editor', exact: true }).click();
-  await expect(page.getByTestId('character-add-scene-object')).toHaveCount(0);
+  await expect(page.getByTestId('character-draw-object')).toHaveCount(0);
   const pathTarget = page.getByLabel('Motion target');
   await expect(pathTarget).toContainText('Class trophy');
   await pathTarget.selectOption({ label: 'Class trophy' });
@@ -544,7 +526,6 @@ test('Character tab owns separate scene objects and later tabs only render them'
   await expect(pathPuppet).toHaveAttribute('data-scene-object-count', '1');
   await expect(pathPuppet).toHaveAttribute('data-three-scene-prop-count', '1');
   await expect(pathPuppet).toHaveAttribute('data-three-selected-path-id', sceneObjectPathId);
-  await expect(page.getByRole('button', { name: 'Import object', exact: true })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Mechanism Design', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Mechanism Design' })).toBeVisible();
@@ -563,7 +544,7 @@ test('Character tab owns separate scene objects and later tabs only render them'
   await expect(designPuppet).toHaveAttribute('data-selected-scene-object-id', '');
   const objectCanvasBox = await objectDesignPreview.locator('canvas.foundry-three-canvas').boundingBox();
   expect(objectCanvasBox, 'design Foundry canvas supports object picking').toBeTruthy();
-  // The mechanism holds the trophy behind the body. Its foot looks out between the body and the arm.
+  // The mechanism holds the trophy behind the body. Its edge looks out between the body and the arm.
   const designClick = {
     x: objectCanvasBox!.x + objectCanvasBox!.width * 0.604,
     y: objectCanvasBox!.y + objectCanvasBox!.height * 0.421,
@@ -577,12 +558,10 @@ test('Character tab owns separate scene objects and later tabs only render them'
   await page.mouse.move(designClick.x + 70, designClick.y + 4, { steps: 5 });
   await page.mouse.up();
   await expect.poll(async () => await designFoundryRig.getAttribute('data-camera-yaw'), { message: 'Design context selection layer routes orbit drags to the Foundry camera' }).not.toBe(yawBefore);
-  await expect(page.getByRole('button', { name: 'Import object', exact: true })).toHaveCount(0);
   await expect(page.getByTestId('scene-object-inspector')).toHaveCount(0);
   for (const stageName of ['Foundry', 'Blueprint', 'Assembly']) {
     await clickStage(page, stageName);
-    await expect(page.getByTestId('character-add-scene-object')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Import object', exact: true })).toHaveCount(0);
+    await expect(page.getByTestId('character-draw-object')).toHaveCount(0);
     await expect(page.getByTestId('scene-object-inspector')).toHaveCount(0);
   }
 
@@ -602,34 +581,20 @@ test('Getting Started gives Open Project its own row below two starter tiles', a
   await waitForBootLoader(page);
   const dialog = page.getByTestId('getting-started-dialog');
   const gallery = dialog.getByTestId('getting-started-gallery');
-  const fileActions = dialog.getByTestId('getting-started-file-actions');
-  const characterFileAction = fileActions.getByTestId('getting-started-open-character');
   const fullProjectAction = dialog.getByTestId('getting-started-open-project');
 
   await expect(page.getByTestId('character-three-puppet'), 'Getting Started does not mount a hidden Character WebGL scene').toHaveCount(0);
   await expect(gallery.locator('.template-tile')).toHaveCount(2);
   await expect(gallery.getByTestId('getting-started-card-guided')).toBeVisible();
   await expect(gallery.getByTestId('getting-started-card-humanoid')).toBeVisible();
-  await expect(gallery).not.toContainText('Character file');
-  await expect(characterFileAction).toBeVisible();
   await expect(fullProjectAction).toBeVisible();
 
-  const characterFileBox = await characterFileAction.boundingBox();
   const fullProjectBox = await fullProjectAction.boundingBox();
   const galleryBox = await gallery.boundingBox();
-  expect(characterFileBox, 'Character file secondary action has a layout box').toBeTruthy();
   expect(fullProjectBox, 'Open Project has a layout box').toBeTruthy();
   expect(galleryBox, 'starter choices have a layout box').toBeTruthy();
   expect(fullProjectBox!.y, 'Open Project follows the starter choices').toBeGreaterThanOrEqual(galleryBox!.y + galleryBox!.height);
   expect(fullProjectBox!.width, 'Open Project spans the starter-choice row').toBeGreaterThanOrEqual(galleryBox!.width - 2);
-  expect(characterFileBox!.y, 'Character file remains a secondary action below Open Project').toBeGreaterThanOrEqual(fullProjectBox!.y + fullProjectBox!.height);
-
-  const characterChooserPromise = page.waitForEvent('filechooser');
-  await characterFileAction.click();
-  const characterChooser = await characterChooserPromise;
-  expect(characterChooser.isMultiple()).toBe(true);
-  await characterChooser.setFiles([]);
-
   const projectChooserPromise = page.waitForEvent('filechooser');
   await fullProjectAction.click();
   const projectChooser = await projectChooserPromise;
@@ -1339,7 +1304,6 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await expect(guidePreview.locator('svg')).toHaveAttribute('data-motion-preview', 'character-path');
   await expect(starterGallery).toContainText('Guide');
   await expect(starterGallery).toContainText('Starter rig');
-  await expect(starterGallery).not.toContainText('Character file');
   await expect(starterGallery).not.toContainText('Image');
   await expect(starterGallery).not.toContainText('Girl');
   await expect(starterGallery).not.toContainText('Boy');
@@ -1349,7 +1313,6 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await expect(starterGallery.getByRole('button', { name: 'Open starter rig', exact: true })).toBeVisible();
   await expect(starterGallery).not.toContainText('Pick a working motion project.');
   await expect(starterGallery).not.toContainText('Start with a simple body.');
-  await expect(gettingStarted.getByTestId('getting-started-file-actions')).toContainText('Character file');
   await expect(gettingStarted.getByRole('button', { name: 'Open Project', exact: true })).toBeVisible();
   await gettingStarted.getByTestId('getting-started-card-guided').click();
   await expect(gettingStarted).toContainText('Pick a project.');
@@ -1383,8 +1346,6 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await expect(gettingStarted).toContainText('Start.');
   await expect(gettingStarted.getByTestId('getting-started-gallery')).toContainText('Guide');
   await expect(gettingStarted.getByTestId('getting-started-gallery')).toContainText('Starter rig');
-  await expect(gettingStarted.getByTestId('getting-started-gallery')).not.toContainText('Character file');
-  await expect(gettingStarted.getByTestId('getting-started-file-actions')).toContainText('Character file');
   await expect(gettingStarted.getByTestId('getting-started-gallery')).not.toContainText('Image');
   await expect(gettingStarted.getByTestId('getting-started-gallery')).not.toContainText('Girl');
   await expect(gettingStarted.getByTestId('getting-started-gallery')).not.toContainText('Boy');
@@ -1407,13 +1368,11 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await expect(page.getByTestId('character-preview-pane')).toBeVisible();
   await expect(page.getByTestId('getting-started-gallery')).toHaveCount(0);
   await expect(page.getByText('Start with character art')).toHaveCount(0);
-  await expect(page.getByTestId('character-status-dock')).toHaveCount(0);
   await expectProjectCounts(page, 0, 0, 0);
   await expect(page.getByTestId('character-part-list')).not.toContainText('Right lower arm');
   await expect(page.getByTestId('character-setup-panel')).toContainText('No part');
   await expect(page.getByTestId('part-art-controls')).toHaveCount(0);
   await expect(page.getByLabel('Art width number')).toHaveCount(0);
-  await expect(page.getByTestId('character-status-dock').getByText('parts', { exact: true })).toHaveCount(0);
   await expect(page.getByTestId('onboarding-import-input')).toBeAttached();
 
   const forbiddenRuntimeImports = await page.locator('script[src], script[type="importmap"]').evaluateAll(nodes =>
@@ -1906,31 +1865,13 @@ test('Character tab processing controls route to real browser workflows', async 
   await expect(page.getByTestId('character-processing-panel')).toContainText('Tools');
   await expect(page.getByTestId('character-preview-pane')).toBeVisible();
 
-  const packageChooserPromise = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'Load character file', exact: true }).click();
-  const packageChooser = await packageChooserPromise;
-  expect(packageChooser.isMultiple()).toBe(true);
-  await packageChooser.setFiles([]);
-
   await expect(page.getByRole('button', { name: 'Create from image', exact: true })).toHaveCount(0);
 
   await page.getByRole('button', { name: /Open Getting Started/i }).click();
   await expect(page.getByTestId('getting-started-dialog')).toBeVisible();
   await switchGettingStartedToStarters(page);
-  await expect(page.getByTestId('getting-started-dialog')).toContainText('Character file');
   await page.getByRole('button', { name: 'Close' }).click();
   await page.getByText('Tools').click();
-
-  const [skeletonDownload] = await Promise.all([
-    page.waitForEvent('download'),
-    page.getByRole('button', { name: 'Save Skeleton', exact: true }).click()
-  ]);
-  expect(skeletonDownload.suggestedFilename()).toBe('char_cfg.json');
-  const skeletonPath = await skeletonDownload.path();
-  expect(skeletonPath, 'skeleton download path').toBeTruthy();
-  const skeletonConfig = JSON.parse(await readFile(skeletonPath!, 'utf8'));
-  expect(skeletonConfig.joints).toBeTruthy();
-  expect(skeletonConfig.bones).toBeTruthy();
 
   await page.getByRole('button', { name: 'Edit rig', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Character' })).toBeVisible();
@@ -2016,109 +1957,6 @@ test('animation performance: Foundry playback stays responsive without runaway T
   expect(Math.abs(phaseAfter - phaseBefore), 'Foundry phase advances during optimized playback').toBeGreaterThan(0);
 
   await page.getByTestId('player').getByRole('button', { name: 'Pause', exact: true }).click();
-  expectCleanPage(pageErrors, consoleErrors);
-});
-
-test('Load package review, accept, discard, and missing-file recovery stay in browser', async ({ page }) => {
-  const pageErrors: string[] = [];
-  const consoleErrors: string[] = [];
-  page.on('pageerror', error => pageErrors.push(error.message));
-  page.on('console', msg => {
-    if (msg.type() === 'error') consoleErrors.push(msg.text());
-  });
-
-  await page.goto(process.env.PLAYWRIGHT_BASE_PATH || '/');
-  await dismissStartupAnnouncement(page);
-  await openCharacterScreen(page);
-  const existingPartCount = await page
-    .getByTestId('character-three-puppet-state')
-    .getAttribute('data-part-count');
-  expect(
-    existingPartCount,
-    'the current character exposes its part count before package review',
-  ).not.toBeNull();
-
-  const packageFiles = [
-    'tests/fixtures/package/parts_info.json',
-    'tests/fixtures/package/char_cfg.yaml',
-    'tests/fixtures/package/body.png'
-  ];
-  const loadPackageButton = page.getByRole('button', { name: 'Load character file', exact: true });
-  await loadPackageButton.focus();
-  await expect(loadPackageButton).toBeFocused();
-  const [packageChooser] = await Promise.all([
-    page.waitForEvent('filechooser'),
-    page.keyboard.press('Enter')
-  ]);
-  await packageChooser.setFiles(packageFiles);
-  const review = page.getByTestId('character-import-review');
-  await expect(review).toBeVisible();
-  await expect(review.getByText('Ready', { exact: true })).toBeVisible();
-  await expect(review).toContainText('1 parts · 2 joints');
-  await expect(page.getByTestId('character-three-puppet-state')).toHaveAttribute('data-part-count', existingPartCount!);
-  await expect(page.getByText('outlines')).toBeHidden();
-  await expect(page.getByText('Checks')).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Path Editor' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Skip' }).click();
-  await expect(page.getByTestId('character-import-review')).toHaveCount(0);
-  await page.getByTestId('character-processing-panel').locator('summary').click();
-  const editRig = page.getByRole('button', { name: 'Edit rig', exact: true });
-  await expect(editRig).toBeVisible();
-  await expect(editRig).toBeEnabled();
-  await editRig.click();
-  await expect(page.getByRole('heading', { name: 'Character' })).toBeVisible();
-  await expect(page.getByTestId('stage-right-inspector').getByText('Anchors')).toBeVisible();
-  await expectProjectCounts(page, 14, 1, 0);
-  await page.getByRole('button', { name: /^Character$/i }).click();
-
-  await page.getByTestId('blank-package-input').setInputFiles(packageFiles);
-  await expect(page.getByTestId('character-import-review').getByText('Ready', { exact: true })).toBeVisible();
-  page.once('dialog', async dialog => dialog.accept());
-  await page.getByRole('button', { name: 'Use it' }).click();
-  await expect(page.getByRole('heading', { name: 'Character' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Path Editor' })).toHaveCount(0);
-  await expectProjectCounts(page, 1, 1, 0);
-  await expect(page.getByTestId('character-part-list')).toContainText('Fixture body');
-
-  await page.getByRole('button', { name: /^Character$/i }).click();
-  await page.getByTestId('blank-package-input').setInputFiles('tests/fixtures/package/char_cfg.yaml');
-  await expect(page.getByTestId('character-screen')).toBeVisible();
-  await expect(page.getByText('Couldn’t load character')).toBeVisible();
-  await expect(page.getByText('Missing parts_info.json in selected package files')).toBeVisible();
-
-  expectCleanPage(pageErrors, consoleErrors);
-});
-
-test('Character replacement package starts clean without keep-mechanisms toggle', async ({ page }) => {
-  const pageErrors: string[] = [];
-  const consoleErrors: string[] = [];
-  page.on('pageerror', error => pageErrors.push(error.message));
-  page.on('console', msg => {
-    if (msg.type() === 'error') consoleErrors.push(msg.text());
-  });
-
-  await page.goto(process.env.PLAYWRIGHT_BASE_PATH || '/');
-  await dismissStartupAnnouncement(page);
-  await openFabricationReadyFourBar(page);
-  await applyFourBarFromFoundry(page);
-  await expectProjectCounts(page, 14, 1, 1);
-  await page.getByRole('button', { name: /^Character$/i }).click();
-  await expect(page.getByTestId('character-import-controls')).not.toContainText('Keep mechanisms');
-  await page.getByTestId('blank-package-input').setInputFiles([
-    'tests/fixtures/package-compatible/parts_info.json',
-    'tests/fixtures/package-compatible/char_cfg.yaml',
-    'tests/fixtures/package-compatible/body.png'
-  ]);
-  await expect(page.getByTestId('character-import-review').getByText('Ready', { exact: true })).toBeVisible();
-  await expect(page.getByTestId('character-import-review')).toContainText(/parts · .*joints/i);
-  await expect(page.getByText('kept mechanisms')).toHaveCount(0);
-  page.once('dialog', async dialog => dialog.accept());
-  await page.getByRole('button', { name: 'Use it' }).click();
-
-  await expect(page.getByRole('heading', { name: 'Character' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Mechanism Design' })).toHaveCount(0);
-  await expectProjectCounts(page, 1, 1, 1);
-
   expectCleanPage(pageErrors, consoleErrors);
 });
 
@@ -2328,7 +2166,6 @@ test('Options parity updates the full-width settings workspace and blueprint def
   await page.getByLabel('Mass number').press('Enter');
   await expect(page.getByLabel('Preview quality'), 'new browsers start on High').toHaveValue('high');
   await page.getByLabel('Preview quality').selectOption('fast');
-  await page.getByLabel('Import details').check();
   await page.getByLabel('Board').selectOption('letter-12x12-2cm');
   await expect(page.getByLabel('Hole spacing number'), 'preset boards fix their hole spacing').toHaveCount(0);
   await page.getByLabel('Board').selectOption('custom');
@@ -2346,7 +2183,6 @@ test('Options parity updates the full-width settings workspace and blueprint def
       friction: saved?.settings?.simulationFriction,
       mass: saved?.settings?.simulationMassKg,
       performance: saved?.settings?.performancePreset,
-      detailed: saved?.settings?.detailedProcessingSteps,
       profile: saved?.settings?.physicalKit?.profileKey,
       cells: saved?.settings?.physicalKit?.boardCells,
       pitch: saved?.settings?.physicalKit?.gridPitchMm
@@ -2359,7 +2195,6 @@ test('Options parity updates the full-width settings workspace and blueprint def
     friction: 0.42,
     mass: 1.75,
     performance: 'fast',
-    detailed: true,
     profile: 'custom',
     cells: 12,
     pitch: 25
@@ -2424,8 +2259,6 @@ test('Options parity updates the full-width settings workspace and blueprint def
   await clickStage(page, 'Blueprint');
   await expect(page.getByTestId('blueprint-control-panel')).toContainText('Ready.');
   await expect(page.getByTestId('blueprint-build-print')).toBeEnabled();
-  await page.getByRole('button', { name: /^Character$/i }).click();
-  await expect(page.getByTestId('processing-step-details')).toContainText('Fit sheet');
 
   expectCleanPage(pageErrors, consoleErrors);
 });
@@ -4342,7 +4175,6 @@ test('School build has no image-recognition surface or network request', async (
     page.getByTestId('character-screen'),
     'Getting Started keeps the deferred Character stage unmounted',
   ).toHaveCount(0);
-  await expect(gettingStarted).toContainText('Character file');
   await expect(gettingStarted.getByText('Image', { exact: true })).toHaveCount(0);
   await expect(page.getByTestId('onnx-cache-status')).toHaveCount(0);
   await expect(page.getByTestId('onnx-input')).toHaveCount(0);

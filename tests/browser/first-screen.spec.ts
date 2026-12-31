@@ -59,7 +59,6 @@ test('a student who looks at the guides when the app comes goes on there', async
 
 for (const [choice, presses, opens] of [
   ['a guide', ['Open Guide', 'Open lesson: Make a hand wave'], 'character-part-item-head'],
-  ['the starter rig', ['Open starter rig'], 'character-part-item-head'],
   ['Close', ['Close'], 'project-lifecycle-panel'],
 ] as const) {
   test(`${choice}, chosen before the app is here, opens when it comes`, async ({ page }) => {
@@ -74,6 +73,17 @@ for (const [choice, presses, opens] of [
     await expect(dialog(page)).toHaveCount(0);
   });
 }
+
+test('Starter rig, chosen before the app is here, shows the people when it comes', async ({ page }) => {
+  const app = await holdApp(page);
+  await visit(page);
+  await press(page, 'Open starter rig');
+  await expect(wordmark(page)).toContainText('Opening workspace');
+  app.comes();
+  await press(page, 'Plain starter rig');
+  await expect(page.getByTestId('character-part-item-head')).toBeVisible();
+  await expect(dialog(page)).toHaveCount(0);
+});
 
 test('when the app does not come, the loader says so in the place of the dialog', async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(navigator, 'onLine', { get: () => false }));

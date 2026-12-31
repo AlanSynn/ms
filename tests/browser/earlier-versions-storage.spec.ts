@@ -2,7 +2,7 @@ import { expect, test, type Browser, type BrowserContext, type Page } from '@pla
 import { readdir, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { dismissStartupAnnouncement } from './startupHarness';
+import { dismissStartupAnnouncement, openStarterRig } from './startupHarness';
 import { createSampleProject } from '../../utils/project';
 import type { ProjectState } from '../../types';
 import type { VersionAuthority, VersionBranchInfo, VersionEntry } from '../../runtime/versions/versionTypes';
@@ -593,7 +593,7 @@ const openStarterForAutosave = async (browser: Browser, baseURL: string | undefi
   await dismissStartupAnnouncement(page);
   const dialog = page.getByTestId('getting-started-dialog');
   await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Open starter rig', exact: true }).click();
+  await openStarterRig(page);
   await expect(dialog).toHaveCount(0);
   await expect(page.getByTestId('character-screen')).toBeVisible();
   await expect.poll(async () => (await readStorage(page)).catalog?.[0]?.branchId ?? '').not.toBe('');

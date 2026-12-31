@@ -232,7 +232,7 @@ test('missing character and missing path reveal prerequisites without manufactur
   let panel = await find(page, 'move an arm');
   await panel.locator('[data-feature-result="path.draw"]').click();
   await expect(panel).toBeVisible();
-  await expect(panel.getByRole('status')).toHaveText('Load a character first.');
+  await expect(panel.getByRole('status')).toHaveText('Pick a character first.');
   await panel.getByRole('combobox').press('Escape');
   expect((await snapshot(page)).project).toEqual(empty.project);
 

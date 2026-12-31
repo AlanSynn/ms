@@ -7,22 +7,18 @@ import { SkeletonInspector } from "./SkeletonInspector";
 
 export const CharacterSetupPanel = ({
   selectedEditablePart,
-  partPanelProject,
-  partPanelDisabled,
   project,
   dispatch,
   rigEditRequest = 0,
 }: {
   selectedEditablePart?: BodyPartLayer;
-  partPanelProject: ProjectState;
-  partPanelDisabled: boolean;
   project: ProjectState;
   dispatch: (action: ProjectAction) => void;
   /** Increments when Edit rig is pressed, which opens the skeleton tools. */
   rigEditRequest?: number;
 }) => {
-  const sortedParts = partPanelProject.partOrder
-    .map((id) => partPanelProject.parts[id])
+  const sortedParts = project.partOrder
+    .map((id) => project.parts[id])
     .filter((part): part is BodyPartLayer => Boolean(part));
   const addLayer = () => {
     const base = selectedEditablePart;
@@ -72,52 +68,38 @@ export const CharacterSetupPanel = ({
       <div className="mt-1 text-sm font-extrabold text-slate-800">
         {selectedEditablePart?.name ?? "No part"}
       </div>
-      {!partPanelDisabled && (
-        <div className="mt-3 flex flex-wrap gap-2" data-testid="character-rig-actions">
-          <button className="btn-secondary" onClick={addLayer}>
-            <Plus size={16} /> Add layer
+      <div className="mt-3 flex flex-wrap gap-2" data-testid="character-rig-actions">
+        <button className="btn-secondary" onClick={addLayer}>
+          <Plus size={16} /> Add layer
+        </button>
+        {selectedEditablePart && (
+          <button
+            className="btn-secondary"
+            disabled={selectedEditablePart.locked}
+            onClick={() =>
+              dispatch({
+                type: "delete_part",
+                partId: selectedEditablePart.id,
+              })
+            }
+          >
+            <Trash2 size={16} /> Remove layer
           </button>
-          {selectedEditablePart && (
-            <button
-              className="btn-secondary"
-              disabled={selectedEditablePart.locked}
-              onClick={() =>
-                dispatch({
-                  type: "delete_part",
-                  partId: selectedEditablePart.id,
-                })
-              }
-            >
-              <Trash2 size={16} /> Remove layer
-            </button>
-          )}
-        </div>
-      )}
-      {partPanelDisabled ? (
-        <div className="mt-3 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-800">
-          Choose new character.
-        </div>
-      ) : (
-        selectedEditablePart && (
-          <PartInspector
-            project={partPanelProject}
-            part={selectedEditablePart}
-            skeleton={partPanelProject.skeleton}
-            sourceTextureUrl={partPanelProject.characterPackage?.sourceTextureUrl}
-            dispatch={dispatch}
-            compact
-          />
-        )
-      )}
-      <details className="advanced-panel mt-3" open={!partPanelDisabled}>
-        <summary>Anchors</summary>
-        {partPanelDisabled ? (
-          <div className="mt-2 text-xs font-bold text-slate-500">
-            Choose new character first.
-          </div>
-        ) : (
-          <SkeletonInspector project={project} dispatch={dispatch} openRequest={rigEditRequest} />
         )}
+      </div>
+      {selectedEditablePart && (
+        <PartInspector
+          project={project}
+          part={selectedEditablePart}
+          skeleton={project.skeleton}
+          sourceTextureUrl={project.characterPackage?.sourceTextureUrl}
+          dispatch={dispatch}
+          compact
+        />
+      )}
+      <details className="advanced-panel mt-3" open>
+        <summary>Anchors</summary>
+        <SkeletonInspector project={project} dispatch={dispatch} openRequest={rigEditRequest} />
       </details>
     </section>
   );

@@ -1,5 +1,4 @@
 import type {
-  ProjectImportInput,
   ProjectImportWorkerRequest,
   ProjectImportWorkerResponse,
 } from "./projectImportJob";
@@ -48,7 +47,6 @@ export const createProjectImportWorkerClient = (
   let active:
     | {
         generationId: number;
-        input: ProjectImportInput;
         firstFrame?: number;
         secondFrame?: number;
         worker?: ProjectImportWorkerPort;
@@ -70,8 +68,8 @@ export const createProjectImportWorkerClient = (
     releaseActive();
   };
 
-  const request = (
-    input: ProjectImportInput,
+  const requestProject = (
+    file: File,
     callbacks: {
       complete: (result: Extract<ProjectImportWorkerResponse, { type: "result" }>) => void;
       failed: (error: Error) => void;
@@ -79,7 +77,7 @@ export const createProjectImportWorkerClient = (
   ) => {
     releaseActive();
     const generationId = ++generationSequence;
-    active = { generationId, input };
+    active = { generationId };
 
     const startWorker = () => {
       if (!active || active.generationId !== generationId) return;
@@ -112,7 +110,7 @@ export const createProjectImportWorkerClient = (
       worker.onmessageerror = () => fail("Import worker returned unreadable data.");
       worker.onerror = async (event) => fail(await whyWorkerStopped(event, "Import worker failed."));
       try {
-        worker.postMessage({ type: "import", generationId, input });
+        worker.postMessage({ type: "import", generationId, file });
       } catch (error) {
         fail(error instanceof Error ? error.message : String(error));
       }
@@ -130,18 +128,7 @@ export const createProjectImportWorkerClient = (
     return generationId;
   };
 
-  return {
-    requestProject: (
-      file: File,
-      callbacks: Parameters<typeof request>[1],
-    ) => request({ kind: "project", file }, callbacks),
-    requestCharacterPackage: (
-      files: FileList | File[],
-      callbacks: Parameters<typeof request>[1],
-    ) => request({ kind: "character-package", files: Array.from(files) }, callbacks),
-    cancel,
-    dispose: cancel,
-  };
+  return { requestProject, cancel, dispose: cancel };
 };
 
 export type ProjectImportWorkerClient = ReturnType<

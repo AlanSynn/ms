@@ -206,9 +206,8 @@ test.describe("Classroom entry performance", () => {
           await starter.page.locator("canvas").count(),
           "Getting Started keeps WebGL unmounted",
         ).toBe(0);
-        const starterButton = starter.page.getByTestId(
-          "getting-started-card-humanoid",
-        );
+        await starter.page.getByTestId("getting-started-card-humanoid").click();
+        const starterButton = starter.page.getByTestId("person-plain");
         const click = await measureTrustedClickToNextPaint(starterButton);
         samples.push(await finishEntryAction(starter.page, {
           action: "starter",

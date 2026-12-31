@@ -188,7 +188,6 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [{
   }, {
     title: 'Import a large photo',
     text: 'Import object makes a large photo smaller so it fits, and stands a sideways photo upright.',
-    destination: 'character.loadObjectFile',
     image: { path: 'release-notes/large-photo-v1.png', size: [600, 352], alt: "An imported picture of an owl, upright beside the character's head." },
   }, {
     title: "Reset brings back the guide's sizes",
@@ -207,7 +206,6 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [{
   }, {
     title: 'Photos keep only the picture',
     text: 'Import object leaves out where and when a photo was taken, and the camera. A photo named by its date is now called Photo.',
-    destination: 'character.loadObjectFile',
     image: { path: 'release-notes/photo-picture-only-v1.png', size: [1164, 304], alt: 'An imported picture of a kite beside its name, Photo, and the label Image object.' },
   }, {
     title: 'Look first, then answer',

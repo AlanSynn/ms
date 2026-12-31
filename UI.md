@@ -58,5 +58,7 @@ blue button, the next step; in the bar it is Play.
 - The loader, one unseen What's new for someone who was here before, then Getting Started with Guide, Starter rig and Open
   Project. A browser backup is offered by name and time, never opened by itself. On a first visit Getting Started stands
   there before the app is here, and the app then does what was pressed.
+- Starter rig shows the plain figure and the people as pictures. The picture is the label. Only a screen reader gets
+  words, and they say what is drawn, never what somebody is.
 - A guide is a start to change, never a locked demo. Its card shows the result with one `Change …` and one `Build …`, it
   opens on Character with `Make it yours`, and Reset brings it back.

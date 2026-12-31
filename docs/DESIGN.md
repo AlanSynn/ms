@@ -420,7 +420,7 @@ A lesson's page (`lessons/<id>/`, see `docs/lessons.md`) has the same header, ty
 ## Class space
 
 The opt-in class space (`docs/class-space.md`) adds no colors and no tokens: it reuses the chrome roles above, so a build without it looks the same.
-- **Entry:** Group card is a secondary button in Getting Started beside Character file, with a users icon. It never outranks Guide, Starter rig, or Open Project.
+- **Entry:** Group card is a secondary button in Getting Started below Open Project, with a users icon. It never outranks Guide, Starter rig, or Open Project.
 - **Linked guide:** when a lesson link meets a browser backup, Getting Started opens with one row above the two creation choices: Start <guide> and Recover browser backup, two equal secondary buttons. Recover then leaves the foot. This row is in every build.
 - **Group card dialog:** the standard dialog shape, in up to three steps that replace each other. The title takes focus at each step, so no choice is preselected and a second press of Enter chooses nothing; only the code step puts focus in its field.
   - **Which group:** a link that meets a device already in a group asks "This device is in Group 3" with two equal secondary buttons, Continue as Group 3 and Use another card, and no primary.
