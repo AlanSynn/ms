@@ -21,7 +21,7 @@ export const retention = `${days(CLASS_TIMES.archiveGraceMs)} after it is archiv
 
 /** Pictures from files (docs/class-space.md, Privacy). */
 export const photoFacts = 'MotionCraft no longer puts pictures from files into a project. A project from MotionCraft 0.0.33 or earlier can still hold one, such as a photo of a person. If it is from 0.0.21 or earlier, the picture can also say where and when it was taken. Deleting the project removes it.';
-/** A work of the gallery, as utils/galleryCopy.ts and workers/class/gallery.ts make it. */
+/** A work of the gallery, as utils/galleryCopy.ts and the Worker make it. */
 export const workFacts = 'Its title is made of words from two lists, so nobody can type one, and the copy leaves out every name and text that somebody typed in the project. What is painted on the pieces is part of the work, so MotionCraft asks students to leave out names.';
 export const galleryKept = `${GALLERY_MONTHS} months after it was put in`;
 /** How long a room outlives the last computer in it. */

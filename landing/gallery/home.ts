@@ -11,7 +11,7 @@ const show = async () => {
   if (works.length < list.children.length) return;
   const pictures = await Promise.all(works.map(({ id }) => pictureOf('', id)));
   // Not while somebody has a guide in their hands.
-  if (list.matches(':hover, :focus-within')) return;
+  if (list.matches(':active, :focus-within')) return;
   const cards = works.map((work, index) => {
     const svg = emptyPicture({ role: 'group', 'aria-label': galleryTitle(work) });
     // Without the holes of the board, like the guides.

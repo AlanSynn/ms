@@ -76,7 +76,8 @@ export type GalleryKey = { id: string; secret: string };
 /** `projectId` names the class project, when a group puts it in. */
 export type GalleryPut = GalleryKey & GalleryTitle & { projectId?: string; picture: unknown; project: unknown };
 
-const siteUrl = (site: string) => site.endsWith('/') ? site : `${site}/`;
+/** An address, or the way from a page to the site's root, which can be empty. */
+const siteUrl = (site: string) => site === '' || site.endsWith('/') ? site : `${site}/`;
 /** A work by itself, large. */
 export const galleryUrl = (site: string, id = '') => `${siteUrl(site)}gallery/${id ? `#${id}` : ''}`;
 /** Opens a copy of it in the app. */
