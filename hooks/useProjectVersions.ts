@@ -174,13 +174,21 @@ export const useProjectVersions = (options: Options) => {
       if (scopeRef.current === scope) { cancelPreview(); setView(previous => ({ ...previous, entries, includedInFile: false })); }
     } catch (error) { if (scopeRef.current === scope) fail(error); }
   };
+  /** The other projects that have a version to open. */
+  const showOthers = (branches: VersionBranchInfo[]) =>
+    setBrowserBranches(branches.filter(({ branchId, versions }) => versions > 0 && branchId !== scopeRef.current?.authority.branchId));
   const publicView: ProjectVersionsView = {
     ...view, browserBranches,
-    manageStorage: () => { void client.request('catalog', {}).then(entries => setBrowserBranches(entries.filter(entry => entry.branchId !== scopeRef.current?.authority.branchId)), fail); },
+    manageStorage: () => { void client.request('catalog', {}).then(showOthers, fail); },
     removeBrowserBranch: branch => {
       if (branch.branchId === scopeRef.current?.authority.branchId || !window.confirm(`Delete browser versions for ${branch.projectName}? Project files stay unchanged.`)) return;
-      void client.request('removeBranch', branch).then(entries => setBrowserBranches(entries.filter(entry => entry.branchId !== scopeRef.current?.authority.branchId)), fail);
+      void client.request('removeBranch', branch).then(showOthers, fail);
     },
+    openBrowserBranch: branch => void (async () => {
+      const entries = await client.request('list', { branchId: branch.branchId });
+      const newest = entries.reduce((best, entry) => entry.createdAt > best.createdAt ? entry : best);
+      latest.current.openProject((await client.request('read', { branchId: branch.branchId, id: newest.id })).project);
+    })().catch(fail),
     show: () => { void show(); }, close, cancelPreview,
     keep: name => {
       setView(previous => ({ ...previous, open: true }));

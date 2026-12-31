@@ -8,6 +8,7 @@ import { Users } from 'lucide-react';
 import { ANY_CARD } from '../../shared/classProtocol';
 import { CLASS_LINK, releaseClassLink, type ClassAppView, type ClassEntry } from '../../components/classSpace/ClassSpaceSlot';
 import { onDemand } from '../onDemand';
+import { GroupCardInvite } from '../../components/classSpace/GroupCardInvite';
 import type { ClassHost } from './classSpaceHost';
 
 const classSpaceHost = onDemand(() => import('./classSpaceHost'));
@@ -76,14 +77,21 @@ export const startClassEntry = (app: () => ClassAppView, refresh: () => void): C
     if (joined()) void load().catch(() => undefined);
   }
 
-  const GroupCardButton = () => {
+  const useGroupCard = () => {
     const [busy, setBusy] = useState(false);
+    return { busy, open: () => {
+      setBusy(true);
+      void load().then(loaded => loaded.openGroupCard(), () => undefined).finally(() => setBusy(false));
+    } };
+  };
+  const Invite = () => {
+    const { busy, open } = useGroupCard();
+    return <GroupCardInvite onOpen={open} busy={busy} failed={failed} />;
+  };
+  const GroupCardButton = () => {
+    const { busy, open } = useGroupCard();
     return <>
-      <button type="button" className="btn-secondary cursor-pointer" data-testid="getting-started-group-card" disabled={busy}
-        onClick={() => {
-          setBusy(true);
-          void load().then(loaded => loaded.openGroupCard(), () => undefined).finally(() => setBusy(false));
-        }}>
+      <button type="button" className="btn-secondary cursor-pointer" data-testid="getting-started-group-card" disabled={busy} onClick={open}>
         <Users size={16} aria-hidden="true" /> Group card
       </button>
       {failed && !busy && <span className="text-sm" role="status" data-testid="group-card-load-error">Can&apos;t reach the class. Try again.</span>}
@@ -93,7 +101,7 @@ export const startClassEntry = (app: () => ClassAppView, refresh: () => void): C
   return {
     get modal() { return host?.modal() ?? false; },
     render: slot => slot === 'entry' ? <GroupCardButton />
-      : host?.render(slot) ?? (slot === 'status' && link ? <span role="status">Opening group card…</span> : null),
+      : host?.render(slot) ?? (slot === 'project' ? <Invite /> : link ? <span role="status">Opening group card…</span> : null),
     update: () => { host?.update(); openLink(); },
     backupInClass: async backup => host?.backupInClass(backup) ?? false,
   };

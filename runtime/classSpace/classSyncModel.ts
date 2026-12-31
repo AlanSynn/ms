@@ -2,7 +2,7 @@
 // docs/class-space.md): the state the views read, the effects the engine takes,
 // its timing constants, and pure helpers. The engine is classSync.ts.
 import type { ProjectState } from '../../types';
-import type { ClassErrorBody, DeviceKind, GroupSessionInfo, LeaseInfo, ProjectSummary, ShareScope, VersionSummary } from '../../shared/classProtocol';
+import { DEVICE_KIND_LABELS, type ClassErrorBody, type DeviceKind, type GroupSessionInfo, type LeaseInfo, type ProjectSummary, type ShareScope, type VersionSummary } from '../../shared/classProtocol';
 import type { UnopenedBackup } from '../persistence/projectDecisionBoundary';
 import { ClassApiError, type ClassApi } from './classApi';
 import type { ClassLink, LinkStore } from './classLinks';
@@ -11,8 +11,8 @@ export type EncodedClassVersion = {
   snapshotId: string; snapshotBytes: number; gz: Uint8Array<ArrayBuffer>; assetIds: string[]; assets: Record<string, string>;
 };
 
-/** `other-group`: the open project is another group's work, so nothing of it is sent. */
-export type ClassSyncStatus = 'none' | 'saving' | 'saved' | 'offline' | 'signed-out' | 'choose' | 'other-group';
+/** `newer`: another device of the group saved after this one. `other-group`: the open project is another group's work, so nothing of it is sent. */
+export type ClassSyncStatus = 'none' | 'saving' | 'saved' | 'newer' | 'offline' | 'signed-out' | 'choose' | 'other-group';
 /**
  * Whether this device knows its group: `idle` when it is in none, `checking` until the class first
  * answers, `known` once it did (a null session then means the group card is needed), and `lost`
@@ -41,6 +41,18 @@ export type ClassChoice =
 /** The group's saved projects, latest first. A project without a save has nothing to open yet. */
 export const savedProjects = (projects: readonly ProjectSummary[]) =>
   projects.filter(project => project.head).sort((left, right) => right.head!.savedAt - left.head!.savedAt);
+
+/** Where the group last saved a project: a device, or the teacher who brought back an earlier version. */
+export const savedWhere = ({ head }: Pick<ProjectSummary, 'head'>) =>
+  !head ? 'another device' : head.restored ? "the teacher's page" : DEVICE_KIND_LABELS[head.deviceKind];
+
+/** The name for one more project: the group finds "Waving arm 2" beside "Waving arm". */
+export const nextProjectName = (projects: readonly ProjectSummary[], name: string) => {
+  const taken = new Set(savedProjects(projects).map(project => project.name));
+  let next = name;
+  for (let count = 2; taken.has(next); count += 1) next = `${name.slice(0, 76)} ${count}`;
+  return next;
+};
 
 /**
  * What the Group card dialog offers in a group, in this order; the first is its primary action
@@ -81,6 +93,8 @@ export type ClassSyncState = {
   /** The current branch's link, when it continues a group project. */
   link: ClassLink | undefined;
   status: ClassSyncStatus;
+  /** Another device of the group has the open project open for editing. */
+  editor: DeviceKind | null;
   /** A project is open: something the chip can offer to save. */
   open: boolean;
   savedAt: number | null;
@@ -138,6 +152,8 @@ export type ClassSyncDeps = {
 
 export const CLASS_SAVE_IDLE_MS = 20_000;
 export const CLASS_SAVE_MAX_WAIT_MS = 60_000;
+/** How often a device that has nothing to save looks for what the group did elsewhere. */
+export const CLASS_LOOK_MS = 60_000;
 export const CLASS_RETRY_MS = [5_000, 15_000, 30_000, 60_000] as const;
 /** keepalive requests may carry 64 KB in flight. */
 export const KEEPALIVE_BYTES = 60 * 1024;

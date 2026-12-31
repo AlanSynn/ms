@@ -1,3 +1,4 @@
+import { openMechanismSteps } from './assemblyMode';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { dismissStartupAnnouncement } from './startupHarness';
 
@@ -239,6 +240,7 @@ test('A finger and a pen carry the Waving arm guide from Character to Assembly',
   await expect(page.getByTestId('blueprint-canvas-preview')).toBeVisible();
 
   await openStage(page, 'assembly');
+  await openMechanismSteps(page);
   const steps = page.getByTestId('assembly-step-list');
   await expect(steps).toBeVisible();
   const activeStep = steps.locator('.assembly-step-button.active');

@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronLeft, Clock3, Database, Pencil, RotateCcw, Save, Trash2, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronLeft, Clock3, Database, FolderOpen, Pencil, RotateCcw, Save, Trash2, X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import type { ProjectVersionsView, VersionBranchInfo, VersionEntry, VersionReason } from '../../../runtime/versions/versionTypes';
 
@@ -69,17 +69,36 @@ const formatBranchSize = (bytes: number) => {
 const branchVersionCount = (branch: VersionBranchInfo) =>
   Number.isFinite(branch.versions) && branch.versions >= 0 ? Math.floor(branch.versions) : 0;
 
-const BrowserStorageRow = ({ branch, onRemove }: {
+const BrowserStorageRow = ({ branch, onOpen, onRemove }: {
   branch: VersionBranchInfo;
+  onOpen?: (branch: VersionBranchInfo) => void;
   onRemove?: (branch: VersionBranchInfo) => void;
 }) => {
   const projectName = branch.projectName.trim() || 'Unnamed project';
   return <div
-    className="grid gap-1 rounded-lg border bg-white p-2"
+    className="grid gap-1 rounded-lg border bg-white"
+    style={{ padding: '.5rem' }}
     data-testid={`earlier-browser-storage-branch-${branch.branchId}`}
   >
-    <div className="flex items-start justify-between gap-2">
-      <strong className="min-w-0 flex-1 truncate text-xs text-slate-800" title={projectName}>{projectName}</strong>
+    <strong className="min-w-0 truncate text-xs text-slate-800" title={projectName}>{projectName}</strong>
+    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+      <time dateTime={dateFor(branch.updatedAt)?.toISOString()} title={versionTimestampTitle(branch.updatedAt)}>
+        {formatVersionTimestamp(branch.updatedAt)}
+      </time>
+      <span>{formatBranchSize(branch.bytes)}</span>
+      <span>{branchVersionCount(branch) === 1 ? '1 version' : `${branchVersionCount(branch)} versions`}</span>
+    </div>
+    <div className="flex flex-wrap items-center gap-2">
+      {onOpen && branchVersionCount(branch) > 0 && <button
+        type="button"
+        className="btn-secondary"
+        onClick={() => onOpen(branch)}
+        aria-label={`Open ${projectName}`}
+        data-testid={`earlier-browser-storage-open-${branch.branchId}`}
+        style={{ flex: '0 0 auto', padding: '.35rem .55rem', whiteSpace: 'nowrap' }}
+      >
+        <FolderOpen size={13} aria-hidden="true" /> Open
+      </button>}
       {onRemove && <button
         type="button"
         className="btn-secondary"
@@ -90,13 +109,6 @@ const BrowserStorageRow = ({ branch, onRemove }: {
       >
         <Trash2 size={13} aria-hidden="true" /> Delete
       </button>}
-    </div>
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
-      <time dateTime={dateFor(branch.updatedAt)?.toISOString()} title={versionTimestampTitle(branch.updatedAt)}>
-        {formatVersionTimestamp(branch.updatedAt)}
-      </time>
-      <span>{formatBranchSize(branch.bytes)}</span>
-      <span>{branchVersionCount(branch)} versions</span>
     </div>
   </div>;
 };
@@ -188,17 +200,18 @@ export const EarlierVersionsPanel = ({ versions }: EarlierVersionsPanelProps) =>
         </button>
         {storageOpen && <div
           id="earlier-browser-storage-list"
-          className="grid gap-2 rounded-xl border bg-slate-50 p-2"
+          className="grid gap-2 rounded-xl border bg-slate-50"
           role="region"
           aria-label="Other browser projects"
           data-testid="earlier-browser-storage"
-          style={{ maxHeight: 'min(24vh, 10rem)', overflowY: 'auto', overscrollBehavior: 'contain', scrollbarGutter: 'stable' }}
+          style={{ padding: '.5rem', maxHeight: 'min(40vh, 18rem)', overflowY: 'auto', overscrollBehavior: 'contain', scrollbarGutter: 'stable' }}
         >
           {versions.browserBranches === undefined ? <div className="text-xs text-slate-500" role="status">Loading browser storage…</div>
             : versions.browserBranches.length === 0 ? <div className="text-xs text-slate-500" data-testid="earlier-browser-storage-empty">No other browser projects.</div>
               : versions.browserBranches.map(branch => <BrowserStorageRow
                 key={branch.branchId}
                 branch={branch}
+                onOpen={versions.openBrowserBranch}
                 onRemove={versions.removeBrowserBranch}
               />)}
         </div>}

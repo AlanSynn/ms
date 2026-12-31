@@ -135,7 +135,7 @@ clock.now += 24 * 3_600_000;
   assert.deepEqual(choices(again), ['continue Head bob', 'start Head bob']);
   await again.sync.startLesson(BOB);
   await again.render();
-  assert.deepEqual(projectsOf(three.id).map(project => project.name), ['Waving arm', 'Head bob', 'Head bob'], 'a start after seeing the project makes a second one');
+  assert.deepEqual(projectsOf(three.id).map(project => project.name), ['Waving arm', 'Head bob', 'Head bob 2'], 'a start after seeing the project makes a second one');
 }
 
 // ---- open work of no group comes first; a guide link asks before it goes ------------------

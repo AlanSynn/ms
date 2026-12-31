@@ -39,6 +39,8 @@ export type ProjectVersionsView = {
   browserBranches?: VersionBranchInfo[];
   manageStorage?: () => void;
   removeBrowserBranch?: (branch: VersionBranchInfo) => void;
+  /** Opens another project's newest version as a project of its own. */
+  openBrowserBranch?: (branch: VersionBranchInfo) => void;
   show: () => void;
   close: () => void;
   keep: (name?: string) => void;

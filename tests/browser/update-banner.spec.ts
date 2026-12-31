@@ -26,6 +26,7 @@ test('no banner when the deployed build matches', async ({ page }) => {
   await expect.poll(() => probeAttempts).toBeGreaterThanOrEqual(1);
   await expect(page.getByTestId('update-banner')).toHaveCount(0);
   expect(pageErrors).toEqual([]);
+  await page.unrouteAll({ behavior: 'wait' }); // A look that is still on its way fails when the page closes.
 });
 
 test('shows the reload banner when the deployed build differs', async ({ page }) => {

@@ -1,3 +1,4 @@
+import { openMechanismSteps } from './assemblyMode';
 import { dismissStartupAnnouncement } from './startupHarness';
 import { expect, test, type Page } from '@playwright/test';
 import { build } from 'esbuild';
@@ -275,6 +276,7 @@ for (const stage of ['character', 'path', 'foundry', 'assembly']) {
     await starter.getByTestId('guided-project-card-waving-arm').click();
     await expect(starter).toHaveCount(0);
     await page.getByTestId(`workflow-stage-${stage}`).click();
+    if (stage === 'assembly') await openMechanismSteps(page);
     const puppet = stage === 'path' || stage === 'character';
     const scene = puppet ? page.getByTestId(`${stage}-three-puppet`) : page.getByTestId('foundry-preview');
     await expect(scene).toHaveAttribute('data-three-renderer-status', 'webgl');

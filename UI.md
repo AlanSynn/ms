@@ -5,13 +5,14 @@ What every change to the interface keeps. The exact colors, sizes and components
 
 ## Touch first
 
-- People learn MotionCraft by touching it and seeing what happens. They draw on the canvas, drag a joint, scrub the
-  motion, turn the view. A handle, a ghost or an icon comes before a sentence.
+- People learn MotionCraft by touching it and seeing what happens. They draw on the canvas, pull a hand and see
+  the arm follow, scrub the motion, turn the view. A handle, a ghost or an icon comes before a sentence.
 - Every visible control answers a beginner's question: "What can I do now?" Text stays only when it opens an action,
   names a problem or prevents harm.
 - Everything fits a Chromebook screen (1366×768) without scrolling the page, and works on an iPad on its side (1024×768)
   with a finger or a pencil: press targets of 44px, the nearest handle wins, a second finger never takes over a drag.
-- Work opens from the front, with the camera locked. 3D is a switch to look around the same scene, never another picture.
+- Project, Character and Path open from the front, with the camera locked. Foundry, Design and Assembly open in 3D from a
+  corner, because there it matters what lies in front of what. The switch shows the same scene, never another picture.
 - Changing the step never resets the view, the selection or the playback.
 
 ## Where things go

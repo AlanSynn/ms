@@ -178,12 +178,13 @@ figcaption { max-width: 15rem; margin-top: .625rem; color: var(--ms-muted); font
 .file-group { margin-top: 1.75rem; }
 .file-list { margin-top: .75rem; border-top: 1px solid var(--ms-line-strong); list-style: none; }
 .file { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'name link' 'size link'; align-items: center; gap: 0 1rem; padding: .625rem 0; border-bottom: 1px solid var(--ms-line-strong); }
-@media (min-width: 40rem) { .file { grid-template-columns: minmax(0, 1fr) 8rem auto; grid-template-areas: 'name size link'; } }
+@media (min-width: 40rem) { .file { grid-template-columns: minmax(0, 1fr) 8rem 9.5rem; grid-template-areas: 'name size link'; } }
 .file-name { grid-area: name; }
 .file-name strong { display: block; color: var(--ms-ink); font-weight: 750; }
 .file-name span { color: var(--ms-muted); font-size: .9375rem; }
 .file-size { grid-area: size; color: var(--ms-text-soft); font-size: .9375rem; font-variant-numeric: tabular-nums; }
-.file-link { grid-area: link; min-width: 4.5rem; }
+.file-links { grid-area: link; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
+.file-links .button { min-width: 4.5rem; }
 
 .teach-grid { display: grid; gap: 2.5rem 3.5rem; margin-top: 2rem; }
 @media (min-width: 60rem) { .teach-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

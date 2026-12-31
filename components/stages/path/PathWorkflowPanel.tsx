@@ -39,8 +39,7 @@ interface PathWorkflowPanelProps {
   goStage: (stage: AppStage) => void;
   togglePathDrawing: () => void;
   clearPath: () => void;
-  undoClearPath: () => void;
-  canUndoClear: boolean;
+  undo: () => void;
   selectMotion: (pathId: string) => void;
   addMotion: (kind: PathTargetKind, id: string) => void;
   updatePath: (updates: Partial<ProjectMotionPath>) => void;
@@ -67,8 +66,7 @@ export const PathWorkflowPanel = ({
   goStage,
   togglePathDrawing,
   clearPath,
-  undoClearPath,
-  canUndoClear,
+  undo,
   selectMotion,
   addMotion,
   updatePath,
@@ -236,8 +234,7 @@ export const PathWorkflowPanel = ({
             <button
               type="button"
               className="btn-secondary flex-1"
-              disabled={!canUndoClear || pathLocked}
-              onClick={undoClearPath}
+              onClick={undo}
             >
               Undo
             </button>
@@ -265,6 +262,20 @@ export const PathWorkflowPanel = ({
             : "No path yet"}
           {pathLocked ? " / locked" : ""}
         </div>
+        {selectedPath && readiness?.status === "Conflict" && (
+          <div className="mt-2 flex flex-wrap gap-2" data-testid="path-conflict">
+            {[selectedPath, ...readiness.conflictPathIds.map((id) => project.paths[id])].map((path) => (
+              <button
+                type="button"
+                key={path.id}
+                className="btn-secondary"
+                onClick={() => dispatch({ type: "upsert_path", path: { ...path, enabled: false } })}
+              >
+                Disable {motionLabel(path)}
+              </button>
+            ))}
+          </div>
+        )}
         {selectedPath && (
           <div className="mt-3 space-y-3" data-testid="path-shape-controls">
             <div className="flex gap-2" role="group" aria-label="Path shape">

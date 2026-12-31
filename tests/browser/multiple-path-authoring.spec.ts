@@ -41,8 +41,8 @@ const enterPath = async (page: Page) => {
   await expect(pathState(page)).toHaveAttribute('data-three-renderer', 'webgl');
   await expect.poll(async () => Object.keys(await meshTransforms(page))).toEqual(expect.arrayContaining(['left_arm_lower', 'right_arm_lower']));
 };
-const stroke = async (page: Page, side: 'left' | 'right') => {
-  await panel(page).getByRole('button', { name: 'Draw free path', exact: true }).click();
+const stroke = async (page: Page, side: 'left' | 'right', isNew = false) => {
+  if (!isNew) await panel(page).getByRole('button', { name: 'Draw free path', exact: true }).click(); // A new path can be drawn at once.
   await expect(pathState(page)).toHaveAttribute('data-camera-preset', 'front');
   const box = (await page.getByTestId('path-three-puppet-canvas').boundingBox())!;
   const x = box.x + box.width * (side === 'left' ? 0.35 : 0.65);
@@ -100,7 +100,7 @@ for (const size of [{ width: 1366, height: 768 }, { width: 1280, height: 720 }])
     await expect(row(page, bId)).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByLabel('Motion target')).toHaveValue('left_arm_lower');
     await expect(row(page, bId)).toHaveAttribute('data-motion-status', 'draw');
-    await stroke(page, 'left');
+    await stroke(page, 'left', true);
     await expect(page.getByTestId('motion-count')).toHaveText('2');
     const baseline = (await save(page)).project;
     expect(baseline.paths[aId]).toEqual(beforeAdd.paths[aId]);
@@ -283,7 +283,8 @@ test('overlapping paths remain visible and blocked while independent valid paths
   await expect(row(page, a.id)).toHaveAttribute('data-motion-status', 'conflict');
   await expect(row(page, duplicate.id)).toHaveAttribute('data-motion-status', 'conflict');
   await expect(row(page, incomplete.id)).toHaveAttribute('data-motion-status', 'draw');
-  await expect(page.getByTestId('free-draw-status')).toContainText('Disable an overlapping path');
+  await expect(page.getByTestId('free-draw-status')).toContainText('Disable this path or the one of Right lower arm');
+  await expect(page.getByTestId('path-conflict').getByRole('button')).toHaveText(['Disable Right lower arm 1', 'Disable Right lower arm 2']);
   const before = await meshTransforms(page);
   await panel(page).getByRole('button', { name: 'Play paths', exact: true }).click();
   await expect.poll(async () => (await meshTransforms(page)).left_arm_lower.rotation).not.toBe(before.left_arm_lower.rotation);
@@ -346,4 +347,20 @@ test('a path is deleted, and Undo brings it back', async ({ page }) => {
   await expect(row(page, 'path-left-arm')).toHaveCount(0);
   await page.keyboard.press('ControlOrMeta+z');
   await expect(row(page, 'path-left-arm')).toHaveCount(1);
+});
+
+test('Undo beside the path takes back a line, and Clear', async ({ page }) => {
+  await start(page);
+  await openFile(page, projectFile(twoPaths()));
+  await enterPath(page);
+  const undo = panel(page).getByRole('button', { name: 'Undo', exact: true });
+  const before = (await save(page)).project;
+  await row(page, before.pathOrder![1]).click();
+  await stroke(page, 'left');
+  expect((await save(page)).project.paths).not.toEqual(before.paths);
+  await undo.click();
+  expect((await save(page)).project.paths).toEqual(before.paths);
+  await panel(page).getByRole('button', { name: 'Clear', exact: true }).click();
+  await undo.click();
+  expect((await save(page)).project.paths).toEqual(before.paths);
 });

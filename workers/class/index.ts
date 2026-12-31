@@ -36,7 +36,13 @@ const join = async (ctx: Ctx) => {
     ${OPEN_CLASS_TEACHER}
     WHERE g.code_hash = ?`).bind(ctx.deps.now, await codeHash(ctx.env.CLASS_SECRET, request.code))
     .first<{ id: string; name: string; card_round: number; class_id: string; class_name: string; share_outside: number }>();
-  if (!group) return fail('code_not_found', 'Check the code on your group card.', 404);
+  if (!group) {
+    // The right card of a class that its teacher closed: typing it again does not help.
+    const closed = await ctx.env.DB.prepare(`SELECT 1 FROM groups g JOIN classes c ON c.id = g.class_id AND c.archived_at IS NOT NULL AND c.deleted_at IS NULL
+      WHERE g.code_hash = ?`).bind(await codeHash(ctx.env.CLASS_SECRET, request.code)).first();
+    return closed ? fail('gone', 'Your teacher closed this class. Ask your teacher to open it again.', 410)
+      : fail('code_not_found', 'Check the code on your group card.', 404);
+  }
   // Joining replaces this browser's earlier group session.
   const previous = await readGroupSession(ctx);
   if (previous) await endSession(ctx, previous.tokenHash);

@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { PDFDocument, PDFName } from 'pdf-lib';
 import type { Point } from '../../types';
 import { createBuildPlanV1 } from '../../utils/buildPlan';
+import { openMechanismSteps } from './assemblyMode';
 import { dismissStartupAnnouncement } from './startupHarness';
 import { APP_PATH, saveFile, drawMark, pixel, installedArtwork } from './paintingHarness';
 
@@ -94,7 +95,6 @@ test('drawn rocket retains ink through custom cuts, files, painted builds and ob
   await page.getByTestId('novice-path-panel').getByRole('button', { name: 'Add path', exact: true }).click();
   await page.getByLabel('New path target').selectOption(`scene-object:${id}`);
   await page.getByTestId('add-path-chooser').getByRole('button', { name: 'Create path', exact: true }).click();
-  await page.getByRole('button', { name: 'Draw free path', exact: true }).click();
   const pathBox = (await page.getByTestId('path-three-puppet-canvas').boundingBox())!;
   await page.mouse.move(pathBox.x + pathBox.width * .45, pathBox.y + pathBox.height * .5); await page.mouse.down();
   await page.mouse.move(pathBox.x + pathBox.width * .55, pathBox.y + pathBox.height * .35, { steps: 5 });
@@ -119,7 +119,7 @@ test('drawn rocket retains ink through custom cuts, files, painted builds and ob
   const pdf = await PDFDocument.load(await readFile(pdfPath));
   expect(pdf.getPages().some(p => p.node.Resources()?.has(PDFName.of('XObject')))).toBe(true);
   await page.getByTestId('workflow-stage-assembly').click();
-  await expect(page.getByTestId('assembly-canvas-preview')).toBeVisible();
+  await page.getByTestId('assembly-step-list').getByRole('button', { name: 'Cut Rocket' }).click();
   await installedArtwork(page, id, initialObject.artwork!.revision);
   await page.screenshot({ path: info.outputPath('rocket-assembly.png') });
 
@@ -175,7 +175,49 @@ test('the guide with one object is painted, checked and built without a characte
   await page.getByTestId('workflow-stage-blueprint').click();
   await expect(page.getByTestId('blueprint-control-panel')).toContainText('Ready.');
   await page.getByTestId('workflow-stage-assembly').click();
+  await openMechanismSteps(page);
   await page.getByTestId('assembly-step-list').getByRole('button', { name: /Attach Bird/ }).click();
   await expect(page.getByText('Fasten Bird to holes 5 and 6 of the coupler, as in the picture, with a spacer on each.').first()).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test('a drawing is not lost when the student goes to another step before Add object', async ({ page }, info) => {
+  await page.goto(APP_PATH); await dismissStartupAnnouncement(page);
+  await page.getByTestId('getting-started-dialog').getByRole('button', { name: 'Open starter rig', exact: true }).click();
+  const before = await saveFile(page, info, 'before-drawing');
+  // A workspace that nobody drew in leaves nothing behind.
+  await page.getByTestId('character-draw-object').click();
+  await page.getByTestId('workflow-stage-path').click();
+  expect((await saveFile(page, info, 'nothing-drawn')).project.sceneObjects).toEqual(before.project.sceneObjects);
+  await page.getByTestId('workflow-stage-character').click();
+  await page.getByTestId('character-draw-object').click();
+  await page.getByRole('textbox', { name: 'Object name', exact: true }).fill('Kite');
+  await drawMark(page, [{ x: -10, y: 0 }, { x: 10, y: 0 }]);
+  await page.getByTestId('workflow-stage-path').click();
+  await expect(page.getByLabel('Motion target').locator('option', { hasText: 'Kite' })).toHaveCount(1);
+  const { project } = await saveFile(page, info, 'after-leaving');
+  expect(Object.values(project.sceneObjects).filter(({ name }) => name === 'Kite').map(({ artwork }) => artwork!.operations.length)).toEqual([1]);
+});
+
+test('an own object goes where somebody drags it in Character', async ({ page }, info) => {
+  await page.goto(APP_PATH); await dismissStartupAnnouncement(page);
+  await page.getByTestId('getting-started-dialog').getByRole('button', { name: 'Open starter rig', exact: true }).click();
+  await page.getByTestId('character-draw-object').click();
+  await page.getByRole('textbox', { name: 'Object name', exact: true }).fill('Kite');
+  await page.getByTestId('paint-workspace').getByRole('button', { name: 'Add object', exact: true }).click();
+  const kite = async (name: string) => Object.values((await saveFile(page, info, name)).project.sceneObjects).find(object => object.name === 'Kite')!;
+  const onScreen = async () => {
+    const targets = JSON.parse(await page.getByTestId('character-three-puppet-state').getAttribute('data-three-scene-object-screen-targets') || '[]') as Array<{ id: string; x: number; y: number }>;
+    return targets[0];
+  };
+  await expect.poll(onScreen).toBeDefined();
+  const [before, at] = [await kite('before-drag'), await onScreen()];
+  await page.mouse.move(at.x, at.y); await page.mouse.down();
+  await page.mouse.move(at.x - 60, at.y - 40, { steps: 5 }); await page.mouse.up();
+  await expect.poll(async () => { const now = await onScreen(); return Math.hypot(now.x - at.x + 60, now.y - at.y + 40); }, { message: 'it is where the pointer let go' }).toBeLessThan(3);
+  const after = await kite('after-drag');
+  expect(after.transform.x).toBeLessThan(before.transform.x);
+  expect(after.transform.y).toBeGreaterThan(before.transform.y);
+  await page.keyboard.press('ControlOrMeta+z');
+  expect((await kite('undone')).transform).toEqual(before.transform);
 });

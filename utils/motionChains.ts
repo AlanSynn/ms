@@ -34,15 +34,21 @@ export const descendantJoints = (skeleton: StandardSkeleton | null | undefined, 
     return seen;
 };
 
-/** Stop at a fork: a body hub or a hand with fingers has no implicit branch. */
-const distalJointId = (skeleton: StandardSkeleton | null | undefined, rootJointId: string) => {
+const hasPiece = ({ parts }: Pick<MotionRig, 'parts'>, jointId: string) => Object.values(parts).some(({ anchorJointId }) => anchorJointId === jointId);
+
+/**
+ * Stop at a fork: a body hub or a hand with fingers has no implicit branch. Only where all other joints hold a piece of their own,
+ * as the trunk on the head of an elephant, the free one is the end.
+ */
+const distalJointId = ({ parts, skeleton }: MotionRig, rootJointId: string) => {
     const seen = new Set<string>();
     let id = rootJointId;
     while (!seen.has(id)) {
         seen.add(id);
         const children = childIds(skeleton, id);
-        if (children.length !== 1 || seen.has(children[0])) break;
-        id = children[0];
+        const ends = children.length > 1 ? children.filter(child => !hasPiece({ parts }, child)) : children;
+        if (ends.length !== 1 || seen.has(ends[0])) break;
+        id = ends[0];
     }
     return id;
 };
@@ -75,7 +81,7 @@ export const preferredMotionJointId = (
     const allowed = new Set(motionAnchorJointIds(project, partId));
     const requested = requestedJointId && allowed.has(requestedJointId) ? requestedJointId : undefined;
     if (requested && (!options.preferDistalWhenRoot || requested !== rootJointId)) return requested;
-    if (!requestedJointId || options.preferDistalWhenRoot) return distalJointId(project.skeleton, rootJointId);
+    if (!requestedJointId || options.preferDistalWhenRoot) return distalJointId(project, rootJointId);
     return requested ?? rootJointId;
 };
 
@@ -155,9 +161,23 @@ export const nearestInReach = (skeleton: StandardSkeleton, jointIds: readonly st
     };
 };
 
-/** Joints that move include every branch attached below the fixed start. */
-export const motionMovingJointIds = (skeleton: StandardSkeleton, chain: readonly string[]) =>
-    chain.length ? [...descendantJoints(skeleton, chain[chain.length > 1 ? 1 : 0])] : [];
+/**
+ * The joints of a limb whose piece turns, and takes along every other joint that it holds: the trunk goes with the head. The body
+ * hangs on no other piece and stays where it is.
+ */
+export const turningJointIds = ({ parts, skeleton }: MotionRig, chain: readonly string[]) => chain.slice(0, -1).filter(id => {
+    const seen = new Set<string>();
+    let held = skeleton?.joints[id]?.parentId;
+    while (held && !seen.has(held) && !hasPiece({ parts }, held)) { seen.add(held); held = skeleton?.joints[held]?.parentId; }
+    return hasPiece({ parts }, id) && Boolean(held && hasPiece({ parts }, held));
+});
+
+/** Joints that move include every branch attached below the fixed start, and all that hangs on the piece that turns there. */
+export const motionMovingJointIds = (project: MotionRig, chain: readonly string[]) => {
+    if (chain.length < 2) return chain.length ? [...descendantJoints(project.skeleton, chain[0])] : [];
+    const turnsAll = turningJointIds(project, chain)[0] === chain[0];
+    return [...descendantJoints(project.skeleton, chain[turnsAll ? 0 : 1])].filter(id => id !== chain[0]);
+};
 
 export const resolveMotionRootJointId = (skeleton: StandardSkeleton, partRootJointId: string, targetJointId: string, requestedRootJointId?: string) => {
     const options = motionRootOptionsFor(skeleton, partRootJointId, targetJointId);
@@ -255,6 +275,20 @@ export const describeMotionChain = (project: MotionRig, partId: string | undefin
         helper: 'Connected joints follow.',
         canFold: false
     };
+};
+
+/**
+ * What comes along when somebody pulls a joint: the limb from where it hangs on the body. The body itself holds joints such
+ * as a shoulder, so nothing follows those: it would come apart.
+ */
+export const pulledLimb = (project: MotionRig, jointId: string): { partId: string; jointIds: string[] } | undefined => {
+    const { skeleton, parts } = project;
+    const heldAt = (id?: string | null) => Object.values(parts).find(({ anchorJointId }) => anchorJointId === id);
+    const part = heldAt(skeleton?.joints[jointId]?.parentId);
+    if (!skeleton || !part) return undefined;
+    const { jointIds } = describeMotionChain(project, part.id, jointId);
+    const isFree = jointIds.length > 1 && heldAt(jointIds[0]) && !motionMovingJointIds(project, jointIds).some(id => skeleton.joints[id].locked);
+    return isFree ? { partId: part.id, jointIds } : undefined;
 };
 
 export const motionChainOptionLabel = (project: MotionRig, partId: string | undefined, jointId: string, options: { rootJointId?: string } = {}): string => {

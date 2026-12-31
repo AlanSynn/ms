@@ -39,6 +39,9 @@ export type ReadyLesson = {
   pages: readonly [LessonPage, ...LessonPage[]];
 };
 
+/** The files of this kit are on the home page. */
+export const MOTIONCRAFT_KIT = 'MotionCraft kit';
+
 const lessons = [
   {
     id: 'gears',
@@ -118,7 +121,7 @@ const lessons = [
     grades: 'Grades 5 to 8',
     groups: 'Groups of two or three, one computer or iPad for each student or each group',
     gather: 'Pencils. For the third class the kit, scissors, a tool that makes 4 mm holes, and envelopes',
-    kit: 'MotionCraft kit',
+    kit: MOTIONCRAFT_KIT,
     starts: [
       { word: 'mine', title: 'Class 1: everybody makes a motion', guide: 'waving-arm', questions: 'observe-and-explain', cardless: true },
       { word: 'choose', title: 'Class 2: the group chooses one', questions: 'compare-two-designs' },

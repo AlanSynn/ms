@@ -388,6 +388,7 @@ const assemble = async (page: Page, { see, stage }: Steps) => {
   const list = (name: string) => pane.getByRole('button', { name, exact: true });
   const steps = page.getByTestId('assembly-step-list').getByRole('button');
   await see('Mechanism', list('Mechanism'));
+  await list('Mechanism').click();
   await see('Attach Right hand', steps.filter({ hasText: 'Attach Right hand' }));
   await steps.filter({ hasText: /^6/ }).click();
   await expect(page.getByTestId('assembly-guide-preview')).toContainText('Step 6');

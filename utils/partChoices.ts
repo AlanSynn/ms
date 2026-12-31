@@ -94,10 +94,10 @@ export const partsToAdd = (project: ProjectState, mechanism: MechanismConfig): P
     for (const id of project.skeleton ? project.partOrder : []) {
         const chain = describeMotionChain(project, id);
         // A pin holds the end of a limb, so its last piece stands for all of it. A part without a joint to turn around is no limb.
-        if (project.parts[id].visible === false || chain.jointCount < 2 || motionMovingJointIds(project.skeleton!, chain.jointIds).some(joint => project.skeleton!.joints[joint]?.locked)) continue;
+        if (project.parts[id].visible === false || chain.jointCount < 2 || motionMovingJointIds(project, chain.jointIds).some(joint => project.skeleton!.joints[joint]?.locked)) continue;
         const known = limbs.get(chain.targetJointId!);
         const isFurther = !known || describeMotionChain(project, id, chain.targetJointId).jointIds.includes(project.parts[id].anchorJointId)
-            && motionMovingJointIds(project.skeleton!, [project.parts[id].anchorJointId]).length < motionMovingJointIds(project.skeleton!, [project.parts[known].anchorJointId]).length;
+            && motionMovingJointIds(project, [project.parts[id].anchorJointId]).length < motionMovingJointIds(project, [project.parts[known].anchorJointId]).length;
         if (isFurther) limbs.set(chain.targetJointId!, id);
     }
     const targets: PartTarget[] = [

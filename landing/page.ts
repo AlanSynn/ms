@@ -244,7 +244,8 @@ ${content.kitGroups.map(group => `<div class="file-group">
 <h4>${text(group.title)}</h4>
 <p class="hint">${text(group.text)}</p>
 <ul class="file-list">
-${group.files.map(file => `<li class="file"><span class="file-name"><strong>${text(file.title)}</strong><span>${text(file.detail)}</span></span><span class="file-size">${text(file.size)}</span><a class="button file-link" href="${KIT_DIR}${file.file}" download aria-label="Download ${text(file.title)} (SVG)">SVG</a></li>`).join('\n')}
+${group.files.map(file => `<li class="file"><span class="file-name"><strong>${text(file.title)}</strong><span>${text(file.detail)}</span></span><span class="file-size">${text(file.size)}</span><span class="file-links">${([[file.pdf, 'PDF'], [file.file, 'SVG']] as const).flatMap(([name, kind]) => name
+  ? [`<a class="button" href="${KIT_DIR}${name}" download aria-label="Download ${text(file.title)} (${kind})">${kind}</a>`] : []).join('')}</span></li>`).join('\n')}
 </ul>
 </div>`).join('\n')}
 </div>

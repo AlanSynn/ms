@@ -13,12 +13,14 @@ export const MechanismDrawing = ({
   kit,
   simulation,
   colorOf = ({ kind }) => PART_COLORS[kind],
+  opacityOf,
   testId,
 }: {
   mechanism: MechanismConfig;
   kit: PhysicalKitSettings;
   simulation: Pick<MechanismPreviewSimulation, "state" | "scale" | "driveAngleRad"> & { output?: MechanismPreviewSimulation["output"] };
   colorOf?: (part: MechanismPart) => string;
+  opacityOf?: (part: MechanismPart) => number | undefined;
   testId?: string;
 }) => {
   // A spacer is smaller than the parts around it, so nobody sees it from the front.
@@ -33,6 +35,7 @@ export const MechanismDrawing = ({
           <g
             key={part.id}
             data-part={part.id}
+            opacity={opacityOf?.(part)}
             transform={`translate(${x} ${y}) rotate(${(-angle * 180) / Math.PI})`}
           >
             <path

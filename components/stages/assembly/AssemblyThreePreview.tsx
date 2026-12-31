@@ -13,16 +13,17 @@ import {
 } from "../../../utils/automataSceneModel";
 import type {
   AssemblyPlaybackStep,
+  CharacterAssemblyPlan,
   CharacterAssemblyStep,
 } from "../../../utils/assemblyPlayback";
 import type { AssemblySceneFrame } from "../../../utils/assemblySceneFrame";
+import { mechanismsInUse } from "../../../utils/characterOnMechanism";
 import { validStateFor } from "../../../utils/kinematics";
-import { mechanismOutputBindings } from "../../../utils/mechanismBindings";
 import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
 import { useShownLayers } from "../../shell/CanvasBar";
 import { MechanismViewControls } from "../mechanism/MechanismViewControls";
 import { useWorkingPreviewCamera } from "../mechanism/useWorkingPreviewCamera";
-import { AssemblyLocalPartsPreview } from "./AssemblyLocalPartsPreview";
+import { AssemblyLocalPartsPreview, ON_THE_TABLE } from "./AssemblyLocalPartsPreview";
 
 const assemblyMechanismForProject = (project: ProjectState) =>
   project.mechanisms.find((item) => item.id === project.selectedMechanismId) ??
@@ -30,15 +31,18 @@ const assemblyMechanismForProject = (project: ProjectState) =>
     (item) => item.visible !== false && item.enabled !== false,
   );
 
+/** From how many spaces of the board in front of its place a part comes. */
+const LIFT = 2;
 const stepLift = (motion: string, progress: number, playing: boolean) =>
   motion === "explode_z" && (playing || progress > 0)
-    ? Math.max(0, 0.38 * (1 - progress))
+    ? Math.max(0, LIFT * (1 - progress))
     : 0;
 
 const LAYERS_HERE = ["grid"] as const;
 
 export const AssemblyCharacterThreePreview = ({
   project,
+  plan,
   step,
   progress,
   playing,
@@ -46,6 +50,7 @@ export const AssemblyCharacterThreePreview = ({
   playbackClock,
 }: {
   project: ProjectState;
+  plan: CharacterAssemblyPlan;
   step: CharacterAssemblyStep;
   progress: number;
   playing: boolean;
@@ -109,7 +114,7 @@ export const AssemblyCharacterThreePreview = ({
     [mechanism, playing, project, sceneFrame, sceneRuntime, step.phase],
   );
 
-  if (!previewModel || !mechanism || step.phase === "cut-object") {
+  if (!previewModel || !mechanism || ON_THE_TABLE.includes(step.phase)) {
     return (
       <section
         className="assembly-three-preview assembly-character-three-preview"
@@ -125,8 +130,8 @@ export const AssemblyCharacterThreePreview = ({
         data-automata-model-source="automata-scene-runtime"
         aria-label="3D character assembly preview"
       >
-        <AssemblyLocalPartsPreview project={project} step={step} sceneFrame={sceneFrame}
-          progress={progress} playing={playing} />
+        <AssemblyLocalPartsPreview project={project} plan={plan} step={step} sceneFrame={sceneFrame}
+          progress={progress} playing={playing} playbackClock={playbackClock} />
       </section>
     );
   }
@@ -212,10 +217,11 @@ export const AssemblyMechanismThreePreview = ({
   sceneFrame: AssemblySceneFrame;
   playbackClock: PlaybackClock;
 }) => {
-  // Play begins where the steps and the pictures show the mechanism.
+  // Play begins where the steps and the pictures show the mechanism. It turns only in the steps where somebody turns it.
   const start = useMemo(() => validStateFor(mechanism).phase, [mechanism]);
-  const angle = start + progress * Math.PI * 2;
-  const explode = stepLift(step.motion, progress, playing);
+  const turn = sceneFrame.motion === "scrub_time" ? Math.PI * 2 : 0;
+  const angle = start + progress * turn;
+  const explode = stepLift(sceneFrame.motion, progress, playing);
   const view = useWorkingPreviewCamera(`assembly:${project.metadata.id}`, "mechanism");
   // Another mechanism lies elsewhere on the board, so the view that somebody left on this one does not show it.
   const [framedMechanism, setFramedMechanism] = useKept(`assembly-framed:${project.metadata.id}`, "");
@@ -225,21 +231,31 @@ export const AssemblyMechanismThreePreview = ({
     if (framedMechanism) view.requestFit();
   }, [mechanism.id]);
   const [shown] = useShownLayers();
+  // What stands on the board: the mechanisms before this one, and never one that comes later.
+  const built = useMemo(() => {
+    const inUse = mechanismsInUse(project);
+    const at = inUse.findIndex(({ id }) => id === mechanism.id);
+    return at < 0 || at === inUse.length - 1 ? project : { ...project, mechanisms: inUse.slice(0, at + 1) };
+  }, [mechanism, project]);
   const sceneRuntime = useMemo(
-    () => reuseAutomataSceneRuntime(project, mechanism, "assembly-live"),
-    [mechanism, project],
+    () => reuseAutomataSceneRuntime(built, mechanism, "assembly-live"),
+    [built, mechanism],
   );
   const sceneModel = useMemo(
     () => sampleReusableAutomataSceneRuntime(sceneRuntime, angle),
     [angle, sceneRuntime],
   );
   const previewModel = sceneModel.foundryPreview;
-  // The step that attaches an object points at the picture, so it is there, without what comes later.
-  const attached = useMemo(() => mechanismOutputBindings(mechanism).flatMap(({ targetSceneObjectId: id }) =>
-    id && step.stack.some(({ role, label }) => role === "motion-target" && label === project.sceneObjects[id]?.name) ? [id] : []), [mechanism, project.sceneObjects, step]);
-  const shownProject = useMemo(() => attached.length ? { ...project, partOrder: [], sceneObjectOrder: attached } : project, [attached, project]);
-  const showAutomataContext = attached.length > 0 ||
-    step.phase === "connect-character" || step.phase === "test-motion";
+  // From the step on that puts a piece on the mechanism, the picture has it. The character is joined by then, so all of it
+  // comes along, and objects come one by one.
+  const hung = sceneFrame.hungPieceIds?.join() ?? "";
+  const later = sceneFrame.laterPieceIds?.join() ?? "";
+  const shownProject = useMemo(() => {
+    const ids = hung.split(","), laterIds = later.split(",");
+    if (!hung) return later ? { ...project, sceneObjectOrder: project.sceneObjectOrder.filter((id) => !laterIds.includes(id)) } : project;
+    return { ...project, partOrder: ids.some((id) => project.parts[id]) ? project.partOrder : [], sceneObjectOrder: ids.filter((id) => project.sceneObjects[id]) };
+  }, [hung, later, project]);
+  const showAutomataContext = Boolean(hung) || ["connect-character", "place-object", "test-motion"].includes(step.phase);
   // The parts fill the picture again when the character comes to them. A view that somebody turned stays.
   const framed = useRef(showAutomataContext);
   useEffect(() => {
@@ -252,6 +268,7 @@ export const AssemblyMechanismThreePreview = ({
       previewModel
         ? {
             project: shownProject,
+            beside: sceneFrame.isLaidOut ? [] : sceneModel.beside,
             animatedParts: sceneModel.animatedParts,
             animatedSceneObjects: sceneModel.animatedSceneObjects,
             geometrySkeleton: project.skeleton,
@@ -261,14 +278,14 @@ export const AssemblyMechanismThreePreview = ({
             showSkeleton: false,
           }
         : undefined,
-    [previewModel, project, sceneModel, showAutomataContext, shownProject],
+    [previewModel, project, sceneFrame.isLaidOut, sceneModel, showAutomataContext, shownProject],
   );
   const playbackSample = useMemo(
     () => (phase: number): FoundryPlaybackFrame | undefined => {
       const sampleProgress = (((phase / (Math.PI * 2)) % 1) + 1) % 1;
       const sampleModel = sampleReusableAutomataSceneRuntime(
         sceneRuntime,
-        start + sampleProgress * Math.PI * 2,
+        start + sampleProgress * turn,
       );
       const samplePreview = sampleModel.foundryPreview;
       if (!samplePreview) return undefined;
@@ -276,6 +293,7 @@ export const AssemblyMechanismThreePreview = ({
         simulation: samplePreview.physicalSimulation,
         automataContext: {
           project: shownProject,
+          beside: sceneFrame.isLaidOut ? [] : sampleModel.beside,
           animatedParts: sampleModel.animatedParts,
           animatedSceneObjects: sampleModel.animatedSceneObjects,
           geometrySkeleton: project.skeleton,
@@ -288,7 +306,7 @@ export const AssemblyMechanismThreePreview = ({
         explode: stepLift(sceneFrame.motion, sampleProgress, playing),
       };
     },
-    [mechanism, playing, project, sceneFrame, sceneRuntime, showAutomataContext, shownProject, start],
+    [mechanism, playing, project, sceneFrame, sceneRuntime, showAutomataContext, shownProject, start, turn],
   );
 
   if (!previewModel) {

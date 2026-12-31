@@ -26,6 +26,7 @@ import type {
 import { NO_MOTION, validateMechanismPreviewReadiness } from "../../../utils/fabrication";
 import { characterPinPlan, type CharacterPinPlan, type PinHole } from "../../../utils/characterPinPlan";
 import { PART_COLORS, mechanismParts, placeParts, stackHeightMm, type MechanismPart } from "../../../utils/mechanismParts";
+import { partsLaidOut } from "../../../utils/partsLaidOut";
 import { SCENE_PX_PER_MM, SCENE_VIEW, boardToScene, sceneBoundsForSheet } from "../../../utils/coordinates";
 import { characterFabricationHoles } from "../../../utils/characterFabricationHoles";
 import { heldObjects } from "../../../utils/objectOnMechanism";
@@ -401,13 +402,17 @@ const foundryPathBandMaterial = (
 
 /** The picture on a piece of the character is this far in front of the middle of its card. */
 const PIECE_FRONT = 0.09;
+/** The pieces that a build step is not about. */
+const FAINT = 0.24;
+
+const artOpacity = (owner: ArtworkSurfaceOwner) => owner.artwork ? owner.opacity : Math.min("x" in owner.bounds ? 0.82 : 0.86, owner.opacity);
 
 const foundryArtworkOptions = (owner: ArtworkSurfaceOwner, outline: Point[], holes: readonly PinHole[]) => ({
   targetFrame: artworkSurfaceFrame(owner, outline),
   clip: outline.length >= 3 ? { kind: "contour" as const, points: outline,
     holes }
     : { kind: "none" as const },
-  opacity: owner.artwork ? owner.opacity : Math.min("x" in owner.bounds ? 0.82 : 0.86, owner.opacity),
+  opacity: artOpacity(owner),
 });
 
 const placeFoundryLocalGroup = (
@@ -743,7 +748,7 @@ const renderFoundryAutomataContext = ({
   const activeAssemblyPartIds = new Set(
     assemblySceneFrame?.kind === "character"
       ? assemblySceneFrame.activePartIds
-      : [],
+      : assemblySceneFrame?.hungPieceIds,
   );
   const assemblyLift =
     assemblySceneFrame?.kind === "character" && assemblySceneFrame.explodeAxis === "z"
@@ -755,20 +760,19 @@ const renderFoundryAutomataContext = ({
     const group = childrenByName.get(`foundry-automata-part-${partId}`) as THREE.Group | undefined;
     if (!base || !part || !group) return;
     group.visible = part.visible;
-    const mesh = group.children[0] as THREE.Mesh | undefined;
+    const [mesh, art] = group.children as Array<THREE.Mesh | undefined>;
+    const isFaint = activeAssemblyPartIds.size > 0 && !activeAssemblyPartIds.has(partId);
     if (mesh) {
       mesh.material =
-        partId === project.selectedPartId
+        partId === project.selectedPartId && !assemblySceneFrame
           ? selected
           : foundryAutomataMaterial(
               base.fillColor,
-              activeAssemblyPartIds.size &&
-                !activeAssemblyPartIds.has(partId)
-                ? 0.24
-                : Math.min(0.72, base.opacity),
+              isFaint ? FAINT : Math.min(0.72, base.opacity),
               materialCache,
             );
     }
+    if (art) (art.material as THREE.MeshBasicMaterial).opacity = isFaint ? FAINT : artOpacity(base);
     placeSceneLocalGroup(
       group,
       part.transform,
@@ -1579,13 +1583,20 @@ export const ThreeFoundryPreview = ({
     // A type that nobody can cut has no parts, and one with wrong sizes would show what cannot be built.
     const canBeShown = physicalValidationErrors.every((error) => error === NO_MOTION);
     const rigParts = canBeShown ? mechanismParts(activeMechanism, kit) : [];
-    // With the character comes what holds it in front of the mechanism.
+    // With the character comes what holds it in front of the mechanism, once it stands there.
     const pinPlan = activeAutomataContext?.showCharacter ? characterPinPlan(activeAutomataContext.project) : undefined;
-    const parts = pinPlan ? [...rigParts, ...pinPlan.stand] : rigParts;
+    const parts = pinPlan && !activeAssemblySceneFrame?.hungPieceIds?.length ? [...rigParts, ...pinPlan.stand] : rigParts;
     const standHoles = Object.fromEntries(pinPlan?.fixedPins.map(({ scene }, index) => [`T${index + 1}`, sceneToFoundryPreview(scene)]) ?? []);
-    // Explode ends with one space of the board between two layers.
-    const explodeMm = activeExplode * kit.gridPitchMm;
+    // While it is built, the parts of the step come down onto what is there. Otherwise every layer moves, and Explode ends
+    // with one space of the board between two of them.
+    const isBuilding = activeAssemblySceneFrame?.kind === "mechanism";
+    const liftMm = isBuilding ? activeExplode * kit.gridPitchMm : 0;
+    const explodeMm = isBuilding ? 0 : activeExplode * kit.gridPitchMm;
+    const laterIds = new Set(activeAssemblySceneFrame?.laterPartIds);
+    const isLater = ({ id }: { id: string }) => laterIds.has(id);
+    const addedIds = new Set(activeAssemblySceneFrame?.visibleParts.map(({ partId }) => partId));
     const heights = foundryStackHeights(rigParts, simulation.scale, explodeMm);
+    const builtHeights = laterIds.size ? foundryStackHeights(rigParts.filter((part) => !isLater(part)), simulation.scale, explodeMm) : heights;
     const stillZ = pinPlan ? heights.card(Math.max(pinPlan.standMm, stackHeightMm(rigParts))) : 0;
     const scene = sceneRef.current;
     const renderer = rendererRef.current;
@@ -1657,6 +1668,8 @@ export const ThreeFoundryPreview = ({
     objectPool.beginFrame();
     const topologyRevisionBefore = objectPool.topologyRevision;
     const shown = parts.slice(0, initialTopologySettlement?.visiblePartCount);
+    const isLaidOut = Boolean(activeAssemblySceneFrame?.isLaidOut);
+    const places = placeParts(shown, activeMechanism, simulation, standHoles);
     const materialCache = materialCacheRef.current;
     if (showPathPreview && rigParts.length) {
       const line = cachedThreeResource(materialCache, `path:${color}`,
@@ -1668,11 +1681,13 @@ export const ThreeFoundryPreview = ({
       geometryCache: geometryCacheRef.current,
       materialCache,
       parts: shown,
-      places: placeParts(shown, activeMechanism, simulation, standHoles),
+      places: isLaidOut ? partsLaidOut(shown, places, simulation.scale) : places,
       simulationScale: simulation.scale,
       explodeMm,
       opacity: rigOpacity,
       colorOf: (part) => assemblyPartColor(activeAssemblySceneFrame, part),
+      isLater,
+      liftOf: ({ id, zMm }) => isLaidOut ? -zMm : addedIds.has(id) ? liftMm : 0,
     });
     const beside = activeAutomataContext?.beside ?? [];
     if (!initialTopologySettlement || initialTopologySettlement.complete) beside.forEach((other) => {
@@ -1700,7 +1715,7 @@ export const ThreeFoundryPreview = ({
       mechanism: activeMechanism,
       simulation,
       kit,
-      topZ: Math.max(heights.pins, stillZ),
+      topZ: Math.max(builtHeights.pins, laterIds.size ? 0 : stillZ),
       pathPoints,
       resourcePolicy: renderPolicy.repeatedGeometry,
     });

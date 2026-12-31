@@ -1,3 +1,4 @@
+import { openMechanismSteps } from './assemblyMode';
 import { dismissStartupAnnouncement } from './startupHarness';
 import { expect, test, type Dialog, type Locator, type Page } from '@playwright/test';
 import { Buffer } from 'node:buffer';
@@ -861,6 +862,7 @@ test('classroom assessment slug and mechanism example video work end-to-end', as
   await page.getByRole('button', { name: 'Download Build PDF', exact: true }).click();
   await page.getByRole('button', { name: /Assembly/i }).click();
   await expect(page.getByRole('heading', { name: 'Assembly' })).toBeVisible();
+  await openMechanismSteps(page);
   const assemblyPrompt = page.getByTestId('assembly-guide-preview').getByTestId('classroom-assessment-prompt');
   await expect(assemblyPrompt).toHaveAttribute('data-assessment-key', 'motion-journal');
   await expect(assemblyPrompt).toContainText('What should move freely');
@@ -1681,6 +1683,7 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await expect(page.getByTestId('stage-canvas-pane').getByTestId('assembly-readonly-step-strip')).toBeVisible();
   await expect(page.getByTestId('stage-canvas-pane').getByTestId('assembly-guide-web-preview')).toHaveCount(0);
   await expect(page.getByTestId('stage-right-inspector').getByTestId('assembly-guide-web-preview')).toHaveCount(0);
+  await openMechanismSteps(page);
   await expect(page.getByTestId('assembly-mechanism-three-preview')).toBeVisible();
   await expect(page.getByTestId('assembly-character-context-ghost')).toHaveCount(0);
   const assemblyRig = page.getByTestId('assembly-mechanism-three-preview').getByTestId('foundry-camera-rig');
@@ -1698,13 +1701,12 @@ test('character → path → foundry → design → blueprint runs end-to-end in
   await page.getByTestId('assembly-step-list').getByRole('button', { name: /Add coupler/i }).click();
   await expect(page.getByTestId('prefab-assembly-steps'), 'the coupler lies in front of the other two links').toContainText('Layer 2');
   await expect(assemblyWorkbench).toHaveAttribute('data-step-phase', 'assemble-module');
-  await expect(assemblyWorkbench).toHaveAttribute('data-board-mode', 'hidden');
+  await expect(assemblyWorkbench).toHaveAttribute('data-board-mode', 'reference');
   await expect(assemblyWorkbench).toHaveAttribute('data-active-board-coords', '');
   await expect(assemblyWorkbench).toHaveAttribute('data-floating-reference-coords', '');
   await expect(assemblyRig).toHaveAttribute('data-three-assembly-motion-kind', 'explode_z');
   await expect(assemblyRig, 'the marker is on the moving joint, which is in no hole of the board').toHaveAttribute('data-three-assembly-rendered-floating-marker-count', '1');
-  await expect(assemblyRig).toHaveAttribute('data-three-assembly-board-surface', 'hidden');
-  await expect(page.getByTestId('assembly-floating-references')).toHaveCount(0);
+  await expect(assemblyRig, 'the build stands on its board in every step').toHaveAttribute('data-three-assembly-board-surface', '15x15-hole-board');
   await page.getByTestId('assembly-step-list').getByRole('button', { name: /Connect character/i }).click();
   await expect(page.getByTestId('assembly-guide-preview')).toContainText('Connect character');
   const sharedAssemblyPlayer = page.getByTestId('player');
@@ -1853,15 +1855,9 @@ test('Assembly joins the character on its own, and pins it in front of the mecha
   const workbench = page.getByTestId('assembly-readonly-step-strip');
   await expect(workbench).toBeVisible();
   await expect(workbench).toHaveAttribute('data-assembly-frame-kind', 'character');
-  await expect(page.getByTestId('assembly-character-three-preview')).toBeVisible();
-  await expect(page.getByTestId('assembly-three-puppet-canvas')).toHaveCount(0);
-  const characterAssemblyThree = page.getByTestId('assembly-character-three-preview').getByTestId('foundry-camera-rig');
-  await expect(characterAssemblyThree).toHaveAttribute('data-viewer-tab', 'assembly');
-  await expect(characterAssemblyThree).toHaveAttribute('data-three-assembly-scene', 'contract-driven');
-  await expect(characterAssemblyThree).toHaveAttribute('data-three-automata-context', 'shown');
-  await expect(characterAssemblyThree).toHaveAttribute('data-three-part-art', 'top-texture-decal');
-  expect(Number(await characterAssemblyThree.getAttribute('data-three-automata-part-count')), 'Character assembly 3D includes body parts').toBeGreaterThan(0);
-  expect(Number(await characterAssemblyThree.getAttribute('data-three-part-art-count')), 'Character assembly preserves part artwork').toBeGreaterThan(0);
+  const table = page.getByTestId('assembly-character-three-preview');
+  await expect(table.getByTestId('assembly-local-parts'), 'the pieces lie on the table, without the mechanism').toHaveAttribute('data-camera-preset', 'front');
+  await expect(table.getByTestId('foundry-camera-rig')).toHaveCount(0);
   await expect(page.getByTestId('assembly-scene-part-list')).toBeVisible();
   const steps = page.getByTestId('assembly-step-list').getByRole('button');
   await expect(steps.filter({ hasText: /pin/i }), 'the torso is pinned when the mechanism is built').toHaveCount(0);
@@ -1869,17 +1865,11 @@ test('Assembly joins the character on its own, and pins it in front of the mecha
   await expect(workbench).toHaveAttribute('data-step-phase', 'free-pivots');
   await expect(workbench).toHaveAttribute('data-assembly-motion-kind', 'explode_z');
   await expect(workbench).toContainText('Leave Right hand and Right lower arm apart.');
-  await expect(characterAssemblyThree).toHaveAttribute('data-three-exploded', 'false');
-  await expect(characterAssemblyThree).toHaveAttribute('data-three-assembly-motion-kind', 'explode_z');
-  await expect(characterAssemblyThree).toHaveAttribute('data-three-assembly-board-surface', '15x15-hole-board');
-  await expect(characterAssemblyThree).toHaveAttribute('data-three-assembly-board-hole-count', '225');
-  await expect(characterAssemblyThree).toHaveAttribute('data-three-assembly-board-instance-count', '225');
-  await expect(characterAssemblyThree).toHaveAttribute('data-three-assembly-board-z', '0.00');
-  expect(Number(await characterAssemblyThree.getAttribute('data-three-assembly-rendered-floating-marker-count')), 'the joints have markers in the shared Foundry rig').toBeGreaterThan(0);
+  await expect(workbench).toHaveAttribute('data-board-mode', 'hidden');
   await expect(page.getByTestId('character-assembly-inspector')).toContainText(/Board pins and moving joints/i);
   await expect(page.getByTestId('assembly-guide-preview')).not.toContainText('Add a mechanism first.');
 
-  await page.getByTestId('assembly-mode-switch').getByRole('button', { name: 'Mechanism' }).click();
+  await openMechanismSteps(page);
   await steps.filter({ hasText: 'Connect character' }).click();
   await expect(workbench).toHaveAttribute('data-step-phase', 'connect-character');
   await expect(workbench).toHaveAttribute('data-assembly-motion-kind', 'connect_travel_xy');
@@ -3559,6 +3549,7 @@ test('Recommendation sheet replaces the path owner and blueprint recipe', async 
   expect(Math.abs(appliedRecipe?.offsetFromBoardMm?.x ?? Number.NaN)).toBeLessThan(0.01);
   expect(Math.abs(appliedRecipe?.offsetFromBoardMm?.y ?? Number.NaN)).toBeLessThan(0.01);
   await clickStage(page, 'Assembly');
+  await openMechanismSteps(page);
   await expect(page.getByTestId('assembly-mechanism-three-preview')).toBeVisible();
   await expect(page.getByTestId('assembly-character-context-ghost')).toHaveCount(0);
   await expectPartsOfProject(page, page.getByTestId('assembly-mechanism-three-preview').getByTestId('foundry-camera-rig'),

@@ -9,7 +9,7 @@ import {
 } from '../shared/classProtocol';
 import { groupCardsFile, printableCards, printsOnCards } from './cardsPdf';
 import { downloadBlob } from './download';
-import { deviceLabel, formatTime, plural } from './format';
+import { cardsMade, deviceLabel, formatTime, plural } from './format';
 import { projectFileName, versionFile } from './projectFiles';
 import { ActionLine, NameForm, useFocusOnClose, type PageTools } from './ui';
 import { useAction } from './useAction';
@@ -64,7 +64,7 @@ export const GroupsSection = ({ detail, tools, reload, notLoaded }: {
   const printAll = () => run('print', async () => {
     const { name: className } = detail.class;
     downloadBlob(await groupCardsFile({ className, siteUrl, groups: cards, title: `${className} group cards` }), `${safeFileName(className, 'Class')} cards.pdf`);
-    return missing ? `Printed ${plural(cards.length, 'card')}. ${plural(missing, 'group')} need a new card first.` : undefined;
+    return cardsMade(cards.length, missing);
   }, 'Could not make the cards.');
 
   return <section className="section-block" aria-labelledby="groups-title" data-testid="teacher-groups">
@@ -123,6 +123,7 @@ const GroupRow = ({ group, detail, tools, reload, archived, showCode }: {
     const { name: className } = detail.class;
     downloadBlob(await groupCardsFile({ className, siteUrl, groups: printableCards([group]).cards, title: `${className} group cards` }),
       `${safeFileName(group.name, 'Group')} card.pdf`);
+    return cardsMade(1);
   }, 'Could not make the card.');
   const newCard = () => confirm({
     title: `Make a new card for ${group.name}?`,

@@ -183,6 +183,14 @@ export const checkSpeed = async (tell: (doing: string) => void): Promise<SpeedRe
     const name = `${step[0].toUpperCase()}${step.slice(1)}`;
     await open(step);
     tell(`Playing in ${name}`);
+    if (step === "assembly") {
+      // It opens where the pieces lie on the table. The last step of the mechanism is the one that turns.
+      button(/^Mechanism$/)?.click();
+      await shown();
+      [...document.querySelectorAll<HTMLElement>(".assembly-step-button")].at(-1)?.click();
+      await until(() => isOpen(step), step);
+      await pause(400);
+    }
     const play = await until(() => button(/^Play\b/), "Playback");
     play.click();
     await pause(1_500); // A slow computer has found its resolution by now.

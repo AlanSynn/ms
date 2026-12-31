@@ -41,7 +41,7 @@ The startup bundle holds no kit code (`bun run test:bundle-budget` fails otherwi
 - Foundry and Design: Motion counts the kit's strips. Where they touch it is not Valid and a line says what to fix. Fit motion takes only four-bars and gear linkages whose strips stay apart.
 - Design › Recommend: cards built from kit parts come first, then cards that need printed gears (Printed gears chip); one line says what the kit removed.
 - Blueprint: the kit parts and what to print on the left, the whole build from the front on the canvas, and the ground-beam holes and kit-scale size in the Build spot. The picture has the marks of the layout sheet, and on them the mechanism's parts and, pale, the pieces of the character (`KitLayoutView.tsx`); the printed sheet has the marks alone. Download Build PDF gives the kit sheet and the cut pieces, Kit sheet PDF the kit sheet alone. A blocked build shows its fixes only in the left pane and the status bar; the one about strips that touch leads to Fit motion.
-- Assembly: the kit steps on the left, the same picture with the step's parts in blue and its holes ringed (Play pulses them), and the step with its parts counted on the right. A blocked build shows its fixes there with Review.
+- Assembly: the kit steps on the left, the same picture with the step's parts in blue, the pieces that it adds outlined in blue where the mechanism holds them, and its holes ringed (Play pulses them), and the step with its parts counted on the right. A blocked build shows its fixes there with Review.
 - A kit project offers no download drawn at MotionCraft size: no Mechanism SVG, Character SVG or STL, or Design SVG or DXF.
 
 ## Tests

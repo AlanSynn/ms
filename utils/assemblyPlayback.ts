@@ -8,7 +8,7 @@ export type AssemblyMotionKind = 'none' | 'explode_z' | 'connect_travel_xy' | 's
 export type AssemblyPlaybackStep = {
     index: number;
     label: string;
-    phase: 'prepare-parts' | 'assemble-module' | 'connect-character' | 'test-motion' | 'export';
+    phase: 'prepare-parts' | 'assemble-module' | 'connect-character' | 'place-object' | 'test-motion' | 'export';
     motion: AssemblyMotionKind;
     action: string;
     coords: string[];
@@ -17,6 +17,8 @@ export type AssemblyPlaybackStep = {
     zMm: number;
     instruction: string;
     check?: string;
+    /** The pieces and objects that the step puts in front of the mechanisms. */
+    pieceIds?: string[];
     stack: NonNullable<FabricationRecipe['assemblySteps'][number]['stack']>;
 };
 
@@ -32,6 +34,8 @@ export type CharacterAssemblyPin = {
     board?: ReturnType<typeof sceneToBoardRaw>;
     partIds: string[];
     partNames: string[];
+    /** The mechanism whose pin this is: nobody joins it on the table. */
+    mechanismId?: string;
 };
 
 export type CharacterAssemblyPartVisual = {

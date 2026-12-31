@@ -501,7 +501,8 @@ export type ProjectAction =
     | { type: 'delete_part'; partId: string }
     | { type: 'update_part'; partId: string; updates: Partial<BodyPartLayer> }
     | { type: 'reorder_part'; partId: string; direction: -1 | 1 }
-    | { type: 'upsert_scene_object'; object: SceneObject }
+    /** `projectId`: only while that project is open. */
+    | { type: 'upsert_scene_object'; object: SceneObject; projectId?: string }
     | { type: 'update_scene_object'; objectId: string; updates: Partial<SceneObject> }
     | { type: 'delete_scene_object'; objectId: string }
     | { type: 'set_skeleton'; skeleton: StandardSkeleton | null }

@@ -64,6 +64,13 @@ export const KitAssemblyGuide = ({
   });
   const activeIndex = clampIndex(stepIndex, steps.length);
   const current = steps[activeIndex];
+  const [soFar, toCome] = [steps.slice(0, activeIndex + 1), steps.slice(activeIndex + 1)];
+  const isThere = (list: "partIds" | "beamIds") => (id: string) => soFar.some((step) => step[list]?.includes(id));
+  const later = {
+    partIds: toCome.flatMap(({ partIds = [] }) => partIds).filter((id) => !isThere("partIds")(id)),
+    beamIds: toCome.flatMap(({ beamIds = [] }) => beamIds).filter((id) => !isThere("beamIds")(id)),
+    hasPieces: toCome.some(({ pieceIds }) => pieceIds?.length) && !soFar.some(({ pieceIds }) => pieceIds?.length),
+  };
   return (
     <EditorStageFrame
       stage="assembly"
@@ -126,6 +133,8 @@ export const KitAssemblyGuide = ({
               project={project}
               activePartIds={current?.partIds}
               activeBeamIds={current?.beamIds}
+              activePieceIds={current?.pieceIds}
+              later={later}
               highlightHoles={current?.groundHoles}
               highlightCrossHoles={current?.crossHoles}
               testId="assembly-kit-layout"

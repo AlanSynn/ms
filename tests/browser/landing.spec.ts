@@ -231,7 +231,7 @@ test('with reduced motion the classroom photos are a row to scroll', async ({ br
 test('every landing download is the file its link names', async ({ page, request }) => {
   await page.goto(SITE_PATH);
   const links = await page.locator('a[download]').evaluateAll(anchors => anchors.map(anchor => (anchor as HTMLAnchorElement).href));
-  expect(links.length).toBe(6 * 2 + 7);
+  expect(links.length).toBe(6 * 2 + 12);
   for (const link of links) {
     const response = await request.get(link);
     expect(response.status(), link).toBe(200);

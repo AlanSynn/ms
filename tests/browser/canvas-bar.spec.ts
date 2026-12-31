@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openMechanismSteps } from './assemblyMode';
 import { toggleLayer } from './canvasBar';
 import { dismissStartupAnnouncement } from './startupHarness';
 
@@ -17,6 +18,7 @@ const openStep = async (page: Page, step: Step) => {
   const name = step[0].toUpperCase() + step.slice(1);
   if (page.viewportSize()!.width < 900) await page.getByRole('button', { name, exact: true }).locator('visible=true').click();
   else await page.getByTestId(`workflow-stage-${step}`).click();
+  if (step === 'assembly') await openMechanismSteps(page);
   await expect(page.locator(`[data-stage="${step}"] .canvas-bar`)).toBeVisible();
   await expect(page.locator(`[data-stage="${step}"] canvas`).first()).toBeVisible();
 };

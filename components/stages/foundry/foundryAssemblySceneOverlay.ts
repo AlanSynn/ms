@@ -304,6 +304,36 @@ const addMarkerRing = (
   ring.position.copy(pointToThree(point, z));
 };
 
+const NAME_PX = { width: 128, height: 64 };
+/** The name of a hole beside its ring, as the sentence of the step has it. */
+const addHoleName = (runtime: FoundryAssemblyOverlayRuntime, name: string, point: Point, z: number) => {
+  const { object: sign } = runtime.pool.acquire("hole-name", `hole-name:${name}`, () => {
+    const canvas = Object.assign(document.createElement("canvas"), NAME_PX);
+    const context = canvas.getContext("2d")!;
+    Object.assign(context, {
+      font: `800 46px ${getComputedStyle(document.body).fontFamily}`, textAlign: "center", textBaseline: "middle",
+      lineWidth: 12, lineJoin: "round", strokeStyle: "#ffffff", fillStyle: BOARD_COLOR,
+    });
+    context.strokeText(name, NAME_PX.width / 2, NAME_PX.height / 2);
+    context.fillText(name, NAME_PX.width / 2, NAME_PX.height / 2);
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    // A part in front does not hide it, and it faces whoever looks. The build leaves out the shader of a sprite.
+    const board = new THREE.Mesh(
+      cachedGeometry(runtime, "hole-name", () => new THREE.PlaneGeometry(1.3, 0.65)),
+      new THREE.MeshBasicMaterial({ map, transparent: true, depthTest: false }),
+    );
+    board.onBeforeRender = (_renderer, _scene, camera) => {
+      board.quaternion.copy(camera.quaternion);
+      board.updateMatrixWorld();
+    };
+    return board;
+  });
+  sign.name = "assembly-hole-name";
+  sign.renderOrder = 10;
+  sign.position.copy(pointToThree(point, z)).add(new THREE.Vector3(-0.85, 0.1, 0));
+};
+
 const addVerticalGuide = (
   runtime: FoundryAssemblyOverlayRuntime,
   point: Point,
@@ -396,12 +426,14 @@ export const renderFoundryAssemblySceneOverlay = ({
   if (frame.boardMode !== "hidden") {
     addAssemblyBoardSurface(runtime, kit, boardSurfaceZ);
   }
-  const activePoints =
+  const activePoints: Array<Point & { name?: string }> =
     frame.kind === "character"
       ? (frame.activeScenePoints ?? []).map(scenePointToPreviewPoint)
       : frame.activeBoardCoords
-          .map((coord) => boardCoordToPreviewPoint(coord, kit, mechanism, simulation))
-          .filter((point): point is Point => Boolean(point));
+          .flatMap((coord) => {
+            const point = boardCoordToPreviewPoint(coord, kit, mechanism, simulation);
+            return point ? [{ ...point, name: coord }] : [];
+          });
   const joint = frame.joint
     ? mechanismTracePointForState(mechanism.type, simulation.state, frame.joint)
     : undefined;
@@ -417,6 +449,7 @@ export const renderFoundryAssemblySceneOverlay = ({
   activePoints.forEach((point) => {
     addMarkerRing(runtime, point, zTop, boardMaterial, 0.34);
     addVerticalGuide(runtime, point, zBottom, zTop, boardMaterial);
+    if (point.name) addHoleName(runtime, point.name, point, zTop);
   });
   floatingPoints.forEach((point) =>
     addMarkerRing(runtime, point, zTop + 0.06, floatingMaterial, 0.24),

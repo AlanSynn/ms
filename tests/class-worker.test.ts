@@ -558,7 +558,7 @@ assert.equal((await leaving.call('GET', '/projects')).status, 401, 'Leave group 
 // Archive closes the class; unarchiving reopens it within 30 days.
 const archived = await teacher.call('PATCH', `/teacher/classes/${classId}`, { json: { archived: true } });
 assert.equal(archived.body.class.deleteAfter, Math.min(classDeleteAfter(START, null), world.clock.now + 30 * DAY), 'archiving sets deletion 30 days out');
-assert.equal((await new Browser(world).call('POST', '/join', { json: { code: card.body.group.code, remember: false, deviceKind: 'chromebook' } })).status, 404, 'an archived class takes no joins');
+assert.equal((await new Browser(world).call('POST', '/join', { json: { code: card.body.group.code, remember: false, deviceKind: 'chromebook' } })).status, 410, 'an archived class takes no joins, and says that the card is right');
 await teacher.call('PATCH', `/teacher/classes/${classId}`, { json: { archived: false } });
 const back = new Browser(world);
 assert.equal((await back.call('POST', '/join', { json: { code: card.body.group.code, remember: false, deviceKind: 'chromebook' } })).status, 200, 'unarchiving reopens the class');

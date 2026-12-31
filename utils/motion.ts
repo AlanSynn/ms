@@ -10,7 +10,9 @@ import {
     mechanismMatchesPathOwner,
     mechanismPathFitBindingIssues,
     NOTHING_FITS,
+    pathFirst,
     pathOwnerExists,
+    pathOwnerLabel,
     type PathTargetKind,
 } from './pathTargets';
 import {
@@ -27,7 +29,7 @@ import { pathTolerance } from './pathAlignment';
 import { holeFix, FIT_AGAIN, OTHER_PART } from './severalParts';
 import {
     descendantJoints, describeMotionChain, JOINT_PLAY, limbReaches, motionAnchorJointIds, motionChainRootJointIds,
-    motionMovingJointIds, onlyTurns, preferredMotionJointId,
+    motionMovingJointIds, onlyTurns, preferredMotionJointId, turningJointIds,
 } from './motionChains';
 export {
     describeMotionChain, motionAnchorJointIds, motionChainOptionLabel,
@@ -328,7 +330,7 @@ const baseMotionPathReadiness = (project: ProjectState, path: ProjectMotionPath)
     if (chain.kind === 'invalid' || chain.jointIds.some(id => !skeleton.joints[id])) return blocked('Fix', 'Choose a reachable handle');
     result.targetJointId = targetJointId;
     result.fixedRootJointId = chain.jointCount > 1 ? chain.rootJointId : undefined;
-    result.movingJointIds = motionMovingJointIds(skeleton, chain.jointIds);
+    result.movingJointIds = motionMovingJointIds(project, chain.jointIds);
     if (result.movingJointIds.some(id => skeleton.joints[id]?.locked)) return blocked('Fix', 'Unlock moving joints');
     // A limb that does not reach its path still plays, and comes as close to it as it can.
     if (!path.points.every(limbReaches(skeleton, chain.jointIds, JOINT_PLAY))) {
@@ -365,7 +367,8 @@ export const motionPathReadiness = (project: ProjectState, path: ProjectMotionPa
             if (!result.conflictPathIds.length) return;
             result.playable = false;
             result.status = 'Conflict';
-            result.reason = 'Disable an overlapping path';
+            const others = result.conflictPathIds.map(id => pathOwnerLabel(project, project.paths[id]));
+            result.reason = `Disable this path or the one of ${[...new Set(others)].join(' and ')}`;
         });
         readinessCache.set(project, results);
     }
@@ -379,6 +382,8 @@ const firstChildJointId = (skeleton: StandardSkeleton | null | undefined, jointI
 type PreparedMotionTarget = {
     partId: string;
     chain: string[];
+    /** The joints whose piece turns with all that it holds. */
+    turning: ReadonlySet<string>;
     locked: boolean;
     affectedPartIds: string[];
 };
@@ -397,7 +402,8 @@ const prepareMotionTarget = (
     return {
         partId: part.id,
         chain: descriptor.jointIds,
-        locked: motionMovingJointIds(skeleton, descriptor.jointIds).some(id => skeleton.joints[id]?.locked),
+        turning: new Set(turningJointIds(project, descriptor.jointIds)),
+        locked: motionMovingJointIds({ parts: project.parts, skeleton }, descriptor.jointIds).some(id => skeleton.joints[id]?.locked),
         affectedPartIds: visualPartIdsForJoints(project, part.id, descendantJoints(skeleton, descriptor.rootJointId)),
     };
 };
@@ -420,7 +426,7 @@ const applyMotionTargetPose = (
     };
     const solved = chain.length === 1 ? { [rootJointId]: target }
         : solveChainTargets(skeleton, rootJointId, targetJointId, target, false, chain);
-    const updates = propagateSolvedChainUpdates(skeleton, chain, solved);
+    const updates = propagateSolvedChainUpdates(skeleton, chain, solved, prepared.turning);
     const nextSkeleton = withJointUpdates(skeleton, updates)!;
     const parts = { ...existing.parts };
     const rest = project.skeleton ?? skeleton;
@@ -662,7 +668,10 @@ export const mechanismBindingWarnings = (project: ProjectState, mechanisms: Mech
         } else {
             drivenPaths.set(binding.pathId, { mechanismId: m.id, bindingId: binding.id });
         }
-        if (needsFit && !fix?.startsWith(OTHER_PART)) add(m.id, pathFit?.status === 'rejected' ? NOTHING_FITS : FIT_MOTION_FIRST);
+        const boundPath = project.paths[binding.pathId];
+        const readiness = boundPath && motionPathReadiness(project, boundPath);
+        if (needsFit && !fix?.startsWith(OTHER_PART)) add(m.id, readiness && !readiness.playable ? pathFirst(readiness.reason)
+            : pathFit?.status === 'rejected' ? NOTHING_FITS : FIT_MOTION_FIRST);
         if (binding.targetSceneObjectId) {
             const object = project.sceneObjects[binding.targetSceneObjectId];
             if (!object) {
@@ -692,7 +701,7 @@ export const mechanismBindingWarnings = (project: ProjectState, mechanisms: Mech
         if (path?.chainRootJointId && !rootOptions.includes(path.chainRootJointId)) add(m.id, `Chain root ${path.chainRootJointId} is outside ${binding.targetPartId}'s IK path.`);
         const rootJointId = path?.chainRootJointId && rootOptions.includes(path.chainRootJointId) ? path.chainRootJointId : rootOptions[0];
         const descriptor = describeMotionChain(project, binding.targetPartId, targetJointId, { rootJointId });
-        if (project.skeleton && motionMovingJointIds(project.skeleton, descriptor.jointIds).some(id => project.skeleton!.joints[id]?.locked)) add(m.id, 'Unlock moving joints');
+        if (project.skeleton && motionMovingJointIds(project, descriptor.jointIds).some(id => project.skeleton!.joints[id]?.locked)) add(m.id, 'Unlock moving joints');
         registerDriver(m.id, binding, `${binding.targetPartId}:${rootJointId}:${targetJointId ?? part.anchorJointId}`);
         });
     });

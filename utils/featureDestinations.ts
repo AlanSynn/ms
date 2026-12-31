@@ -12,7 +12,7 @@ export type LocalFeatureId =
   | 'foundry.fitPath' | 'foundry.templates' | 'foundry.attach' | 'foundry.use'
   | 'foundry.mechPath' | 'foundry.push' | 'foundry.speed' | 'view.show'
   | 'design.mechanism' | 'blueprint.pdf' | 'blueprint.customParts' | 'assembly.steps'
-  | 'playback.play' | 'playback.scrub' | 'options.animationSpeed';
+  | 'playback.play' | 'playback.scrub' | 'options.animationSpeed' | 'project.group';
 export type FeatureId = AppCommandId | LocalFeatureId;
 export type SupportFeatureSurface = 'feedback' | 'whatsNew';
 
@@ -90,7 +90,12 @@ type LocalDestination = Omit<FeatureDestination, 'id' | 'targetId' | 'descriptio
   id: LocalFeatureId;
   description?: string;
 };
+/** Only builds with the class space have a Group card (docs/class-space.md). */
+const groupDefinitions: LocalDestination[] = typeof __MOTIONCRAFT_CLASS_SPACE__ !== 'undefined' && __MOTIONCRAFT_CLASS_SPACE__ ? [
+  { id: 'project.group', label: 'Group card', description: 'Work on one project with your group, and share it.', stage: 'project', aliases: ['group', 'my group', 'join my class', 'class', 'class code', 'share', 'share my project', 'share link', 'send to a friend', 'invite', 'invite a friend', 'friend', 'work together', 'team'] },
+] : [];
 const localDefinitions: LocalDestination[] = [
+  ...groupDefinitions,
   { id: 'character.gettingStarted', label: 'Getting Started', stage: 'character', aliases: ['choose a starter', 'guided project', 'starter rig', 'guide', 'start with example'] },
   { id: 'character.loadCharacterFile', label: 'Load character file', helpId: 'character.loadCharacterFile', stage: 'character', aliases: ['import body', 'rigged character', 'character package', 'replace character'] },
   { id: 'character.loadObjectFile', label: 'Import object', helpId: 'character.loadObjectFile', stage: 'character', aliases: ['import object', 'import a picture', 'object image', 'load a prop image'] },

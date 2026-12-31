@@ -11,6 +11,7 @@ import {
   type AssemblyGuideMode,
 } from "./assemblyGuideModel";
 import { useAssemblyGuidePlayback } from "./useAssemblyGuidePlayback";
+import { useKept } from "../../../hooks/useKept";
 import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
 import {
   EditorStageFrame,
@@ -64,9 +65,9 @@ const MotionCraftAssemblyGuide = ({
   setStepCount,
   playbackClock,
 }: AssemblyGuideProps) => {
-  const [selectedRecipeId, setSelectedRecipeId] = useState<string | null>(null);
-  const [assemblyMode, setAssemblyMode] =
-    useState<AssemblyGuideMode>("mechanism");
+  const [selectedRecipeId, setSelectedRecipeId] = useKept<string | null>(`assembly-mechanism:${project.metadata.id}`, null);
+  // As in the printed guide, the character comes first: a later step hangs it on the mechanism.
+  const [assemblyMode, setAssemblyMode] = useKept<AssemblyGuideMode>(`assembly-mode:${project.metadata.id}`, "character");
   const [lane, setLane] = useState<AssemblyLane>(() =>
     assemblyLaneForExportMode(project.settings.physicalKit.exportMode),
   );
@@ -96,6 +97,7 @@ const MotionCraftAssemblyGuide = ({
     hasCharacterAssembly,
     activeAssemblyMode,
     activePlaybackSteps,
+    playbackSteps,
     activeStepCount,
     resetKey,
   } = preparedModel;
@@ -105,7 +107,7 @@ const MotionCraftAssemblyGuide = ({
   );
   const { goAssemblyStep } = useAssemblyGuidePlayback({
     activeStepCount,
-    resetKey,
+    resetKey: `${project.metadata.id}:${resetKey}`,
     playing,
     setPlaying,
     setStepCount,
@@ -142,10 +144,12 @@ const MotionCraftAssemblyGuide = ({
             activeAssemblyMode={activeAssemblyMode}
             characterAssemblyPlan={characterAssemblyPlan}
             currentCharacterStep={currentCharacterStep}
+            recipes={recipes}
             selectedRecipe={selectedRecipe}
             selectedBuildMechanism={selectedBuildMechanism}
             buildPlanDigest={buildPlan.sourceDigest}
             currentStep={currentStep}
+            steps={playbackSteps}
             lane={lane}
             kit={project.settings.physicalKit}
             progress={stepProgress}

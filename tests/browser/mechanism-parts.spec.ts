@@ -11,6 +11,7 @@ import { TOO_LARGE_FOR_BOARD } from '../../utils/pathTargets';
 import { createDefaultMechanism } from '../../utils/project';
 import { ACTION_COLORS } from '../../utils/sceneColors';
 import { createFabricationReadyFourBarProject } from '../fixtures/fabricationProject';
+import { openMechanismSteps } from './assemblyMode';
 import { drawnPart, drawnParts, expectPartsOf } from './drawnParts';
 import { gearCrankArm, KIT_PILOT, openProjectFile, withKit } from './kitHarness';
 
@@ -30,6 +31,7 @@ for (const kit of [undefined, LEGO_TECHNIC]) {
     for (const [step, view] of Object.entries(VIEWS)) {
       await page.getByTestId(`workflow-stage-${step}`).click();
       const message = `${step} shows the parts of the list`;
+      if (!kit && step === 'assembly') await openMechanismSteps(page);
       if (kit && step === 'assembly') {
         // With a kit it lays them on the kit's own ground, in a flat drawing that tests/part-sizes.test.ts measures.
         const drawn = page.getByTestId('assembly-kit-layout-mechanism').locator('[data-part]');
@@ -147,6 +149,7 @@ test('a step of Assembly lights up the part that it adds, and not its twin', asy
   // The end gears of a gear linkage are equal, and so are its two links.
   await openProjectFile(page, testInfo, 'gear-crank', gearCrankArm());
   await page.getByTestId('workflow-stage-assembly').click();
+  await openMechanismSteps(page);
   const rig = page.getByTestId(VIEWS.assembly).getByTestId('foundry-camera-rig');
   const lit = async () => (await drawnParts(rig))
     .filter(({ id, color }) => /^(gear|link)-/.test(id) && `#${color}` === ACTION_COLORS.base).map(({ id }) => id);

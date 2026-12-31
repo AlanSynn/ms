@@ -1,16 +1,29 @@
 import { useEffect, useId, useMemo, useState } from 'react';
-import type { BodyPartLayer, ProjectState, SceneObject } from '../../../types';
-import type { BuildPlanCharacterPartV1, BuildPlanObjectPartV1, BuildPlanV1 } from '../../../utils/buildPlan';
+import type { BodyPartLayer, ProjectState, SceneObject, Transform } from '../../../types';
+import type { BuildPlanCharacterPartV1, BuildPlanMechanismV1, BuildPlanObjectPartV1, BuildPlanV1 } from '../../../utils/buildPlan';
 import { printedPinHoles } from '../../../utils/buildPlanCharacter';
-import { artworkForOwner, sceneToOwnerLocal } from '../../../utils/artwork';
+import { artworkForOwner, ownerLocalToScene, sceneToOwnerLocal } from '../../../utils/artwork';
 import { partOutlineBounds } from '../../../utils/partGeometry';
 import { SCENE_PX_PER_MM } from '../../../utils/coordinates';
 import { ahead } from '../../../runtime/onDemand';
 
 const artworkRaster = ahead(() => import('../../../runtime/artwork/artworkRaster'));
 
-const BlueprintPieceArtwork = ({ piece, owner, buildPlan, holeDiameterMm }: {
-    piece: BuildPlanCharacterPartV1 | BuildPlanObjectPartV1;
+type Piece = BuildPlanCharacterPartV1 | BuildPlanObjectPartV1;
+/** Its id in the project. */
+export const pieceIdOf = (piece: Piece) => 'sourcePartId' in piece ? piece.sourcePartId : piece.sourceSceneObjectId;
+
+const heldAt = (mechanism: BuildPlanMechanismV1 | undefined, piece: Piece) => mechanism?.moves.find(({ id }) => id === pieceIdOf(piece))?.localToScene;
+/** The outline of a piece where this mechanism holds it, or else where it lies. */
+export const heldOutline = (piece: Piece, mechanism?: BuildPlanMechanismV1) => {
+    const held = heldAt(mechanism, piece);
+    return held ? piece.outline.map(point => ownerLocalToScene(sceneToOwnerLocal(point, piece.localToScene), held)) : piece.outline;
+};
+
+const BlueprintPieceArtwork = ({ piece, held, owner, buildPlan, holeDiameterMm }: {
+    piece: Piece;
+    /** Where a mechanism holds it. */
+    held?: Transform;
     owner: BodyPartLayer | SceneObject;
     buildPlan: BuildPlanV1;
     holeDiameterMm: number;
@@ -52,7 +65,7 @@ const BlueprintPieceArtwork = ({ piece, owner, buildPlan, holeDiameterMm }: {
         return () => controller.abort();
     }, [owner, composed, bounds, localOutline, holes]);
     const current = render?.owner === owner ? render : undefined;
-    const transform = piece.localToScene;
+    const transform = held ?? piece.localToScene;
     const points = localOutline.map(point => `${point.x},${-point.y}`).join(' ');
     return <g
         data-blueprint-artwork-owner={piece.artwork.ownerId}
@@ -73,12 +86,16 @@ const BlueprintPieceArtwork = ({ piece, owner, buildPlan, holeDiameterMm }: {
     </g>;
 };
 
-/** Every piece of a build with its paint, where it lies on the board, in millimetres of the design, the one in front last. */
-export const BlueprintPieces = ({ buildPlan, project, holeDiameterMm }: {
+/**
+ * Every piece of a build with its paint, where it lies on the board, in millimetres of the design, the one in front last.
+ * What the drawn mechanism moves is where that mechanism holds it.
+ */
+export const BlueprintPieces = ({ buildPlan, project, mechanism, holeDiameterMm }: {
     buildPlan: BuildPlanV1;
     project: ProjectState;
+    mechanism?: BuildPlanMechanismV1;
     holeDiameterMm: number;
 }) => [
     ...buildPlan.character.parts.map(piece => ({ piece, owner: project.parts[piece.sourcePartId] })),
     ...buildPlan.objects.parts.map(piece => ({ piece, owner: project.sceneObjects[piece.sourceSceneObjectId] })),
-].sort((a, b) => a.piece.level - b.piece.level).map(({ piece, owner }) => owner && <BlueprintPieceArtwork key={piece.ref} piece={piece} owner={owner} buildPlan={buildPlan} holeDiameterMm={holeDiameterMm} />);
+].sort((a, b) => a.piece.level - b.piece.level).map(({ piece, owner }) => owner && <BlueprintPieceArtwork key={piece.ref} piece={piece} held={heldAt(mechanism, piece)} owner={owner} buildPlan={buildPlan} holeDiameterMm={holeDiameterMm} />);

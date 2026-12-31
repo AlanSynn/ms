@@ -2,11 +2,13 @@
 // pane card, and the dialogs. Loaded with the class space, never at startup.
 // The Group card dialog's steps are in GroupCardDialog.tsx.
 import { useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
-import { AlertTriangle, Check, Link2, LoaderCircle, Users, WifiOff } from 'lucide-react';
+import { AlertTriangle, Check, Link2, LoaderCircle, RefreshCw, Users, WifiOff } from 'lucide-react';
 import { useModalDialog } from '../../hooks/useModalDialog';
 import type { ClassSync } from '../../runtime/classSpace/classSync';
-import type { ClassSyncState } from '../../runtime/classSpace/classSyncModel';
+import { savedWhere, type ClassSyncState } from '../../runtime/classSpace/classSyncModel';
+import { DEVICE_KIND_LABELS } from '../../shared/classProtocol';
 import { GroupCardStep } from './GroupCardDialog';
+import { GroupCardInvite } from './GroupCardInvite';
 import { LeaseNotice, RaceNotice, ReadOnlyView } from './ClassNotices';
 import { savedTime } from './classTime';
 import './classSpace.css';
@@ -16,6 +18,7 @@ const useClassState = (sync: ClassSync) => useSyncExternalStore(sync.subscribe, 
 const CHIP: Record<Exclude<ClassSyncState['status'], 'none'>, { tone?: 'ready' | 'blocker'; icon: ReactNode; label: string }> = {
   saved: { tone: 'ready', icon: <Check size={14} aria-hidden="true" />, label: 'Saved to class' },
   saving: { icon: <LoaderCircle size={14} aria-hidden="true" />, label: 'Saving to class…' },
+  newer: { tone: 'blocker', icon: <RefreshCw size={14} aria-hidden="true" />, label: 'Newer version' },
   offline: { icon: <WifiOff size={14} aria-hidden="true" />, label: 'Saved on this computer' },
   'signed-out': { tone: 'blocker', icon: <AlertTriangle size={14} aria-hidden="true" />, label: 'Group card needed' },
   choose: { tone: 'blocker', icon: <AlertTriangle size={14} aria-hidden="true" />, label: 'Choose a version' },
@@ -46,19 +49,25 @@ export const ClassStatusChip = ({ sync, card = false }: { sync: ClassSync; card?
       <WifiOff size={14} aria-hidden="true" />Working on this computer{groupCard}
     </span> : null;
   }
-  const chip = CHIP[state.status];
+  const head = state.status === 'newer' ? state.projects.find(project => project.id === state.link?.projectId) : undefined;
+  // Nothing waits here, so the news is who else works on it.
+  const chip: typeof CHIP[keyof typeof CHIP] = state.status === 'saved' && state.editor
+    ? { icon: <Users size={14} aria-hidden="true" />, label: `${DEVICE_KIND_LABELS[state.editor]} is editing` }
+    : head ? { ...CHIP.newer, label: head.head?.restored ? 'Teacher restored a version' : `Newer version on ${savedWhere(head)}` } : CHIP[state.status];
   return <span className="class-chip" data-tone={chip.tone} data-testid="class-status" data-class-status={state.status}
     title={state.status === 'saved' && state.savedAt ? `Saved ${savedTime(state.savedAt)}` : undefined}>
     {chip.icon}{chip.label}
     {(state.status === 'signed-out' || state.status === 'other-group') && groupCard}
+    {state.status === 'newer' && <button type="button" className="btn-secondary" data-testid="class-open-newer" disabled={Boolean(state.busy)}
+      onClick={() => void sync.openNewer()}>Open</button>}
     {state.status === 'choose' && <button type="button" className="btn-secondary" onClick={() => sync.reopenRace()}>Choose</button>}
   </span>;
 };
 
-/** The Project pane's class card, shown once this device joined a group or continues a group project. */
+/** The Project pane's class card: the group, and how to share its project. A device in no group sees the way in. */
 export const ClassProjectCard = ({ sync }: { sync: ClassSync }) => {
   const state = useClassState(sync);
-  if (!state.session && !state.link) return null;
+  if (!state.session && !state.link) return <GroupCardInvite onOpen={() => void sync.openGroupCard()} />;
   return <section className="class-card" data-testid="class-space-card" aria-label="Class">
     <div className="section-title">Class</div>
     {state.session && <div className="class-card-names">
@@ -71,13 +80,13 @@ export const ClassProjectCard = ({ sync }: { sync: ClassSync }) => {
       {state.link && state.session && state.status !== 'other-group' && <button type="button" className="btn-secondary justify-start" data-testid="class-share-link" onClick={() => void sync.share()}>
         <Link2 size={16} aria-hidden="true" /> Share link
       </button>}
-      <button type="button" className="btn-secondary justify-start" data-testid="class-open-group-card" onClick={() => void sync.openGroupCard()}>
+      {state.share && !state.share.copied && <input className="class-share-url" data-testid="class-share-url" readOnly aria-label="Share link"
+        value={state.share.url} onFocus={event => event.currentTarget.select()} />}
+      {state.notice && <p className="class-card-notice" role="status" data-testid="class-notice">{state.notice}</p>}
+      <button type="button" className="btn-secondary justify-start" data-feature-id="project.group" data-testid="class-open-group-card" onClick={() => void sync.openGroupCard()}>
         <Users size={16} aria-hidden="true" /> Group card
       </button>
     </div>
-    {state.share && !state.share.copied && <input className="class-share-url" data-testid="class-share-url" readOnly aria-label="Share link"
-      value={state.share.url} onFocus={event => event.currentTarget.select()} />}
-    {state.notice && <p className="class-card-notice" role="status" data-testid="class-notice">{state.notice}</p>}
   </section>;
 };
 

@@ -28,6 +28,10 @@ export const VERSION_KIND_LABELS: Record<VersionKind, string> = {
 
 export const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
+/** The browser saves the cards as a file and opens nothing, so the page says where they are. */
+export const cardsMade = (count: number, missing = 0) => `${plural(count, 'card')} ${count === 1 ? 'is' : 'are'} in Downloads. Open the file and print it.${
+  missing ? ` ${plural(missing, 'group')} ${missing === 1 ? 'needs' : 'need'} a new card first.` : ''}`;
+
 /**
  * The Worker writes its error messages for people, mostly for students in the app; the two that tell a
  * student their work is safe on this computer get a teacher's next step here instead.

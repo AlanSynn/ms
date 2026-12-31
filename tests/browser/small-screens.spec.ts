@@ -1,5 +1,6 @@
 // What a small screen puts out of sight has to come into sight when it is needed: the canvas and the
 // steps on an upright tablet, and the current build step on a low screen.
+import { openMechanismSteps } from './assemblyMode';
 import { expect, test, type Page } from '@playwright/test';
 import { dismissStartupAnnouncement } from './startupHarness';
 
@@ -33,6 +34,7 @@ test('on an upright tablet, Draw brings the canvas into view, and Project has th
 test('the list of build steps follows the current step, and nothing lies on the example', async ({ page }) => {
   await openGuide(page, 'walking-leg', { width: 1093, height: 614 });
   await page.getByTestId('workflow-stage-assembly').click();
+  await openMechanismSteps(page);
   const list = page.getByTestId('assembly-step-list');
   const last = list.locator('.assembly-step-button').last();
   await expect(last).not.toBeInViewport();

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BodyPartLayer, Point, ProjectAction, ProjectState, SceneObject } from '../../../types';
 import type { AppCommandHandlerMap } from '../../../utils/appCommands';
 import { artworkForOwner, assertArtworkEditWithinProjectLimits } from '../../../utils/artwork';
@@ -42,6 +42,25 @@ export const CharacterArtworkWorkspace = ({ project, sourceOwner, kind, draft = 
     if (!draft) { commandHandlers['edit.redo'](); return; }
     setHistory(current => current.future.length ? { past: [...current.past, current.current], current: current.future[0], future: current.future.slice(1) } : current);
   };
+  const finished = (object: SceneObject): SceneObject => ({ ...object, name: object.name.trim() || 'My object' });
+  // A drawing is work before Add object is pressed: leaving the step adds it, and closing the page asks first.
+  const settled = useRef(false);
+  const unsaved = useRef<{ object: SceneObject; projectId: string } | undefined>(undefined);
+  unsaved.current = draft && history.past.length ? { object: finished(history.current), projectId: project.metadata.id } : undefined;
+  const add = useRef(dispatch);
+  add.current = dispatch;
+  useEffect(() => {
+    const ask = (event: BeforeUnloadEvent) => { if (unsaved.current) event.preventDefault(); };
+    window.addEventListener('beforeunload', ask);
+    return () => {
+      window.removeEventListener('beforeunload', ask);
+      if (unsaved.current && !settled.current) add.current({ type: 'upsert_scene_object', ...unsaved.current });
+    };
+  }, []);
+  const close = () => {
+    settled.current = true;
+    onClose();
+  };
   const commitShape = (points: Point[]) => {
     update({ contourPoints: points, contourSource: 'user', artwork: artworkForOwner(owner) });
     setShaping(false);
@@ -55,14 +74,14 @@ export const CharacterArtworkWorkspace = ({ project, sourceOwner, kind, draft = 
       }}
       onBaseColor={fillColor => update({ fillColor })} onUndo={undo} onRedo={redo}
       onChangeShape={() => setShaping(true)}
-      onCancel={draft ? onClose : undefined}
+      onCancel={draft ? close : undefined}
       onNameChange={draft ? name => update({ name }) : undefined}
       onDone={() => {
         if (draft) {
           assertArtworkEditWithinProjectLimits(project, 'object', owner.id, artworkForOwner(owner));
-          dispatch({ type: 'upsert_scene_object', object: { ...owner as SceneObject, name: owner.name.trim() || 'My object' } });
+          dispatch({ type: 'upsert_scene_object', object: finished(owner as SceneObject) });
         }
-        onClose();
+        close();
       }} />
     {shaping && <ShapeEditor key={owner.id} owner={owner} outline={outline} holes={holes} onCommit={commitShape} onClose={() => setShaping(false)} />}
   </>;

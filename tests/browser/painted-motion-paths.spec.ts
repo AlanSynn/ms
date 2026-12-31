@@ -5,8 +5,8 @@ import { dismissStartupAnnouncement } from './startupHarness';
 test.use({ viewport: { width: 1366, height: 768 } });
 const state = (page: Page) => page.getByTestId('path-three-puppet-state');
 const transforms = async (page: Page) => JSON.parse(await state(page).getAttribute('data-three-part-transforms') || '{}');
-const drawPath = async (page: Page, side: 'left' | 'right') => {
-  await page.getByRole('button', { name: 'Draw free path', exact: true }).click();
+const drawPath = async (page: Page, side: 'left' | 'right', isNew = false) => {
+  if (!isNew) await page.getByRole('button', { name: 'Draw free path', exact: true }).click(); // A new path can be drawn at once.
   const box = (await page.getByTestId('path-three-puppet-canvas').boundingBox())!;
   const x = box.x + box.width * (side === 'left' ? .35 : .65), y = box.y + box.height * .42;
   await page.mouse.move(x, y); await page.mouse.down();
@@ -24,7 +24,7 @@ test('two independently drawn arm paths keep their owners and paint through play
   await page.getByTestId('novice-path-panel').getByRole('button', { name: 'Add path', exact: true }).click();
   await page.getByLabel('New path target').selectOption('part:left_arm_lower');
   await page.getByTestId('add-path-chooser').getByRole('button', { name: 'Create path', exact: true }).click();
-  await drawPath(page, 'left');
+  await drawPath(page, 'left', true);
   const before = await saveFile(page, info, 'two-paths');
   expect(before.project.pathOrder).toHaveLength(2);
   await page.getByTestId('workflow-stage-character').click();

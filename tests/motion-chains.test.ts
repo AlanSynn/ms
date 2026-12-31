@@ -5,6 +5,8 @@ import {
     motionJointChain, motionPathReadiness, motionPreviewForPath, motionPreviewForPaths,
     motionPreviewForTarget, motionPreviewForProject, pointOnProjectPath, preferredMotionJointId, type MotionPreview,
 } from '../utils/motion';
+import { ownerLocalToScene, sceneToOwnerLocal } from '../utils/artwork';
+import { pulledLimb } from '../utils/motionChains';
 import { createGuideProject } from '../utils/guideFigures';
 import { buildSkeleton, CLASSROOM_LESSONS, createEmptyProject, createSampleProject, loadProjectSnapshot, serializeProject } from '../utils/project';
 import { replaceCharacterProject } from '../utils/replaceCharacter';
@@ -393,6 +395,42 @@ check('every available classroom template with a character moves within its conn
         }
     }
 });
+
+cases.push(['a pulled joint takes its limb along and leaves the character in one piece', () => {
+    for (const lesson of CLASSROOM_LESSONS) {
+        const project = createGuideProject(lesson.id);
+        if (!project.skeleton) continue;
+        const joints = Object.values(project.skeleton.joints);
+        const pulled = joints.filter(({ id }) => pulledLimb(project, id));
+        if (project.partOrder.length > 1) assert(pulled.length >= 4, `${lesson.id}: the limbs can be pulled`);
+        for (const { id, position } of pulled) {
+            const { partId, jointIds } = pulledLimb(project, id)!;
+            for (const by of [{ x: 30, y: 40 }, { x: -500, y: 200 }, { x: 0, y: 0 }]) {
+                const pose = motionPreviewForTarget(project, partId, id, { x: position.x + by.x, y: position.y + by.y }, undefined, { rootJointId: jointIds[0] });
+                assertLengths(project.skeleton, pose.skeleton!, `${lesson.id} ${id}`);
+                // Every piece still has its own joint where the joint is now.
+                for (const part of Object.values(project.parts)) {
+                    const hinge = pose.skeleton!.joints[part.anchorJointId]?.position;
+                    const was = project.skeleton.joints[part.anchorJointId]?.position;
+                    if (!hinge || !was) continue;
+                    const now = ownerLocalToScene(sceneToOwnerLocal(was, part.transform), (pose.parts[part.id] ?? part).transform);
+                    assert(Math.hypot(now.x - hinge.x, now.y - hinge.y) < 1e-6, `${lesson.id}: ${part.name} stays on its joint while ${id} is pulled`);
+                    // And so have the pieces that hang on it, as the trunk on the head of the elephant.
+                    for (const child of project.skeleton!.hierarchy[part.anchorJointId] ?? []) {
+                        const held = ownerLocalToScene(sceneToOwnerLocal(project.skeleton.joints[child].position, part.transform), (pose.parts[part.id] ?? part).transform);
+                        const at: Point = pose.skeleton!.joints[child].position;
+                        assert(Math.hypot(held.x - at.x, held.y - at.y) < 1e-6, `${lesson.id}: ${part.name} still holds the ${child} while ${id} is pulled`);
+                    }
+                }
+            }
+        }
+    }
+    const elephant = createGuideProject('elephant-trunk');
+    assert.equal(preferredMotionJointId(elephant, 'head'), 'head_top', 'the head follows a path with its free end, and not with the neck');
+    const person = createGuideProject('waving-arm');
+    assert.deepEqual(pulledLimb(person, 'right_hand')?.jointIds, ['right_shoulder', 'right_elbow', 'right_hand']);
+    for (const id of ['right_shoulder', 'neck', 'torso', 'left_hip']) assert.equal(pulledLimb(person, id), undefined, `the body holds the ${id}`);
+}]);
 
 const failures: Error[] = [];
 for (const [label, run] of cases) {

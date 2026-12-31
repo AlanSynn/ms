@@ -2,15 +2,6 @@ import { useEffect, useRef } from "react";
 import type { AssemblySceneFrame as AssemblySceneFrameModel, AssemblySceneVisiblePart } from "../../../utils/assemblySceneFrame";
 import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
 
-const coordText = (coords: string[]) => (coords.length ? coords.join(" · ") : "None");
-const frameBoardText = (frame: AssemblySceneFrameModel) =>
-  coordText(
-    frame.activeBoardCoords.length
-      ? frame.activeBoardCoords
-      : frame.boardCoordinate
-        ? [frame.boardCoordinate]
-        : [],
-  );
 
 /** A hole or a joint in the stack is where a part goes, and `Open tabs` is something to do. */
 const isPart = ({ role }: AssemblySceneVisiblePart) => role !== "board" && role !== "fastener-tabs" && !role.endsWith("-hole");
@@ -103,8 +94,7 @@ export const AssemblySceneFrame = ({
           : frame.phase === "cut-object" || frame.phase === "place-object" ? "Object"
           : "Character pins"}
       </strong>
-      {frame.boardMode !== "hidden" && <span data-testid="assembly-active-board-coords">Board: {frameBoardText(frame)}</span>}
-      {frame.floatingReferenceCoords.length > 0 && <span data-testid="assembly-floating-references">Refs: {coordText(frame.floatingReferenceCoords)}</span>}
+      {frame.activeBoardCoords.length > 0 && <span data-testid="assembly-active-board-coords">Board: {frame.activeBoardCoords.join(" · ")}</span>}
       <span>Parts: {frame.visibleParts.filter(isPart).reduce((sum, { quantity = 1 }) => sum + quantity, 0)}</span>
     </div>
     <div className="assembly-scene-part-list" data-testid="assembly-scene-part-list">

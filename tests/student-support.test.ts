@@ -99,6 +99,9 @@ assert.deepEqual(releaseNotesForVersion('0.0.30').slice(1), releaseNotesForVersi
 assert.equal(releaseNoteForVersion('0.0.31')?.id, 'one-each-v1');
 assert.deepEqual(releaseNotesForVersion('0.0.31').slice(1), releaseNotesForVersion('0.0.30'),
   'the release with a mechanism for each path adds to the archive and keeps every published entry');
+assert.equal(releaseNoteForVersion('0.0.32')?.id, 'builds-up-v1');
+assert.deepEqual(releaseNotesForVersion('0.0.32').slice(1), releaseNotesForVersion('0.0.31'),
+  'the release with step pictures adds to the archive and keeps every published entry');
 const fixture = (id: string, version: string): ReleaseNote => ({
   id, version, highlights: [{ title: id, text: 'An implemented update.' }],
 });

@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { CLASS_LIMITS, type IssuedGroup, type ProjectSummary } from '../shared/classProtocol';
 import { createLinkStore, detectDeviceKind } from '../runtime/classSpace/classLinks';
-import { CLASS_RETRY_MS, CLASS_SAVE_IDLE_MS, CLASS_SAVE_MAX_WAIT_MS } from '../runtime/classSpace/classSyncModel';
+import { CLASS_RETRY_MS, CLASS_SAVE_IDLE_MS, CLASS_SAVE_MAX_WAIT_MS, savedWhere } from '../runtime/classSpace/classSyncModel';
 import { createLessonProject } from '../utils/project';
 import { createClassWorld, encode, memoryStorage } from './fixtures/classDevices';
 
@@ -350,5 +350,87 @@ await f.settle();
 assert.equal(f.sync.getState().status, 'saved', 'after 00:00 UTC the waiting work reaches the class');
 const waited = f.sync.getState().projects.find(item => item.id === f.sync.getState().link?.projectId);
 assert.equal(waited?.rev, f.sync.getState().link?.rev, 'as the group’s newest version');
+
+// ---- what the group did elsewhere, for a device that has nothing to send -----------------
+{
+  const world = await createClassWorld();
+  const card = await world.addGroup('Group 5');
+  const laptop = world.createDevice('chromebook', createLessonProject('waving-arm'));
+  const tablet = world.createDevice('ipad', createLessonProject('head-bob'));
+  for (const device of [laptop, tablet]) {
+    device.sync.start();
+    await device.sync.openGroupCard();
+    await device.sync.join(card.code, false);
+  }
+  await laptop.sync.saveCurrentToGroup();
+  await laptop.settle();
+  const shared = laptop.sync.getState().projects[0];
+  const { id } = shared;
+  await tablet.sync.openProject(shared, true);
+  await tablet.render();
+  assert.equal(laptop.sync.getState().editor, null, 'the laptop has not looked yet');
+  await laptop.sync.look();
+  assert.deepEqual([laptop.sync.getState().status, laptop.sync.getState().editor], ['saved', 'ipad'], 'a look shows who edits');
+
+  await tablet.edit('From the tablet');
+  await tablet.sync.saveNow();
+  laptop.net.state.offline = true;
+  await laptop.sync.look();
+  assert.deepEqual([laptop.sync.getState().status, laptop.sync.getState().notice], ['saved', null], 'without a connection a look changes nothing');
+  laptop.net.state.offline = false;
+  const opened = laptop.app.opened.length;
+  laptop.sync.retryNow();
+  await laptop.settle();
+  assert.equal(laptop.sync.getState().status, 'newer', 'coming back to the app shows that the tablet saved');
+  assert.equal(laptop.app.opened.length, opened, 'and opens nothing by itself');
+  await laptop.sync.openNewer();
+  assert.equal(laptop.sync.getState().dialog?.kind, 'lease', 'Open says first that the tablet is editing');
+  laptop.sync.closeDialog();
+  await tablet.sync.leave();
+  await laptop.sync.openNewer();
+  await laptop.render();
+  assert.deepEqual([laptop.app.project.metadata.name, laptop.sync.getState().status, laptop.sync.getState().editor], ['From the tablet', 'saved', null]);
+  assert.equal(laptop.app.opened.at(-1)!.asked, false, 'the class has what this device had, so nothing is asked');
+
+  // The teacher brings the first version back: the group hears that it was the teacher.
+  const { versions } = await world.teacher('GET', `/projects/${id}/versions`);
+  const { project } = await world.teacher('GET', `/projects/${id}`);
+  await world.teacher('POST', `/teacher/projects/${id}/restore`, { versionId: versions.at(-1).id, baseRev: project.rev });
+  await laptop.sync.look();
+  const [restored] = laptop.sync.getState().projects;
+  assert.deepEqual([laptop.sync.getState().status, savedWhere(restored)], ['newer', "the teacher's page"]);
+
+  // An edit over it asks which one to keep. The answer is the answer: no second question about who edits.
+  await tablet.sync.join(card.code, false);
+  await tablet.sync.openProject(restored, true);
+  await tablet.render();
+  await laptop.edit('Laptop edit');
+  await laptop.sync.saveNow();
+  assert.equal(laptop.sync.getState().dialog?.kind, 'race');
+  await laptop.sync.useLatest();
+  await laptop.render();
+  assert.deepEqual([laptop.sync.getState().dialog, laptop.sync.getState().status, laptop.sync.getState().editor], [null, 'saved', 'ipad'],
+    'the chip says that the tablet is editing');
+
+  // A second Waving arm has a name of its own.
+  await laptop.sync.openGroupCard();
+  await laptop.sync.startLesson({ id: 'waving-arm', label: 'Waving arm' });
+  await laptop.render();
+  await laptop.settle();
+  assert.deepEqual(world.projectsOf(card.id).map(item => item.name), ['Waving arm', 'Waving arm 2']);
+
+  // A share link without a connection says why there is none.
+  laptop.net.state.offline = true;
+  await laptop.sync.share();
+  assert.deepEqual([laptop.sync.getState().share, laptop.sync.getState().notice], [null, "Can't reach the class. Try again."]);
+  laptop.net.state.offline = false;
+
+  await world.teacher('PATCH', `/teacher/classes/${world.room}`, { archived: true });
+  const late = world.createDevice('windows');
+  late.sync.start();
+  await late.sync.openGroupCard();
+  await late.sync.join(card.code, false);
+  assert.equal((late.sync.getState().dialog as { error?: string }).error, 'Your teacher closed this class. Ask your teacher to open it again.');
+}
 
 console.log('Class space sync passed: join, save to group, lease, race with fork, both choices, resume, offline retry, new card, images, step and hidden saves, share links, closing a project, a declined open, copies, leave, and waiting out the daily save limit.');

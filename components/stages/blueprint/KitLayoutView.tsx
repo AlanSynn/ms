@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
 import type { Point, ProjectState } from "../../../types";
@@ -10,10 +10,12 @@ import { mechanismParts, PART_COLORS, partEnds, placeParts } from "../../../util
 import { boardFitContext, fitMechanismSimulationWithContext } from "../../../utils/mechanismPreview";
 import { ACTION_COLORS, HINGE_COLORS, KIT_BEAM_COLOR, PATH_COLORS, SCENE_BACKGROUND } from "../../../utils/sceneColors";
 import { MechanismDrawing } from "../../ui/MechanismDrawing";
-import { BlueprintPieces } from "./BlueprintPieceArtwork";
+import { BlueprintPieces, heldOutline, pieceIdOf } from "./BlueprintPieceArtwork";
 
 /** The pieces lie in front of the mechanism. They are pale, so that it and the ground beam can be read through them. */
 const PIECE_OPACITY = 0.35;
+/** What a later step adds. It shows where the build goes. */
+const LATER_OPACITY = 0.12;
 
 type Dot = Point & { radius: number };
 
@@ -40,8 +42,14 @@ const mechanismOnGround = ({ mechanisms, profile: kit, kitBuild }: BuildPlanV1) 
   return { drawn: { mechanism, kit, simulation }, bands };
 };
 
-/** What the sheet of a plan shows, with what is built on it, or nothing when there is nothing to lay out. */
-const drawingForPlan = (plan: BuildPlanV1) => {
+/** The steps name holes by their numbers, so these stay readable on a small screen too. */
+const MIN_LABEL_PX = 13;
+
+/**
+ * What the sheet of a plan shows, with what is built on it, or nothing when there is nothing to lay out. `pxPerMm` is how large
+ * the screen shows it, once that is known.
+ */
+const drawingForPlan = (plan: BuildPlanV1, pxPerMm?: number) => {
   const marks = kitLayoutForPlan(plan);
   if (!marks) return undefined;
   const { beam, behind, characterPins, paths, pitchMm } = marks;
@@ -55,11 +63,11 @@ const drawingForPlan = (plan: BuildPlanV1) => {
       ...characterPins.flatMap(({ xMm, yMm }) => dots([{ x: xMm, y: yMm }], 0)),
       ...paths.flatMap(({ pointsMm }) => dots(pointsMm, 0)),
       ...bands.flatMap(({ line, radius }) => dots(line, radius)),
-      ...[...plan.character.parts, ...plan.objects.parts].flatMap(({ outline }) => dots(outline.map(({ x, y }) => ({ x: x / perMm, y: -y / perMm })), 0)),
+      ...[...plan.character.parts, ...plan.objects.parts].flatMap(piece => dots(heldOutline(piece, plan.mechanisms[0]).map(({ x, y }) => ({ x: x / perMm, y: -y / perMm })), 0)),
     ], pitchMm / 2),
   };
   // Labels and lines keep one on-screen size whatever the kit's scale, and the numbers of a long beam stay apart.
-  const text = Math.min(Math.max(layout.frame.widthMm, layout.frame.heightMm) / 40, layout.pitchMm * 0.8);
+  const text = Math.min(Math.max(layout.frame.widthMm / 40, layout.frame.heightMm / 40, pxPerMm ? MIN_LABEL_PX / pxPerMm : 0), layout.pitchMm * 0.8);
   const board = plan.kitBuild?.ground?.kind === "board" ? boardGrid(layout, plan.profile.boardCells, text) : undefined;
   const boardMarks = board ? [...board.cols, ...board.rows, ...board.holes].map((mark) => ({ line: [mark], radius: layout.holeDiameterMm / 2 })) : [];
   return { text, board, drawn, layout: withKitLayoutLabels(layout, text, [...bands, ...boardMarks]) };
@@ -69,6 +77,7 @@ const drawingForPlan = (plan: BuildPlanV1) => {
  * A kit build from the front (docs/kit-pilot.md): the marks of the printed layout sheet, and what is built on them, in kit
  * millimetres, y down like SVG. Blueprint and every step of Assembly show the same picture; Assembly gives the parts of the
  * step the color of an action and rings the holes of the ground beam that it needs, and the rings pulse while Play runs.
+ * What a later step adds is only a trace, so the picture grows from step to step.
  * A blocked build shows nothing, and a build with nothing to place asks for a mechanism.
  */
 export const KitLayoutView = ({
@@ -76,6 +85,8 @@ export const KitLayoutView = ({
   project,
   activePartIds = [],
   activeBeamIds = [],
+  activePieceIds = [],
+  later,
   highlightHoles = [],
   highlightCrossHoles = [],
   testId = "kit-layout",
@@ -87,13 +98,27 @@ export const KitLayoutView = ({
   activePartIds?: readonly string[];
   /** The beams behind the ground beam that the step adds. */
   activeBeamIds?: readonly string[];
+  /** The character's pieces and the objects that the step adds. */
+  activePieceIds?: readonly string[];
+  /** What the steps after this one add. */
+  later?: { partIds: readonly string[]; beamIds: readonly string[]; hasPieces: boolean };
   highlightHoles?: readonly number[];
   highlightCrossHoles?: readonly number[];
   testId?: string;
   playbackClock?: PlaybackClock;
   playing?: boolean;
 }) => {
-  const drawing = useMemo(() => drawingForPlan(plan), [plan]);
+  const [pxPerMm, setPxPerMm] = useState<number>();
+  const drawing = useMemo(() => drawingForPlan(plan, pxPerMm), [plan, pxPerMm]);
+  const { widthMm = 0, heightMm = 0 } = drawing?.layout.frame ?? {};
+  const sheetRef = useCallback((svg: SVGSVGElement | null) => {
+    if (!svg) return;
+    // In tenths, so that dragging a window edge does not place the labels anew at every pixel.
+    const observer = new ResizeObserver(([{ contentRect: { width, height } }]) =>
+      setPxPerMm(Math.max(0.1, Math.round(Math.min(width / widthMm, height / heightMm) * 10) / 10)));
+    observer.observe(svg);
+    return () => observer.disconnect();
+  }, [widthMm, heightMm]);
   const pulseRef = useRef<SVGGElement>(null);
   useEffect(() => {
     const node = pulseRef.current;
@@ -133,6 +158,7 @@ export const KitLayoutView = ({
   const highlightRing = layout.holeDiameterMm / 2 + line * 3;
   return (
     <svg
+      ref={sheetRef}
       className="kit-layout-view"
       data-testid={testId}
       data-kit-pilot="layout"
@@ -183,7 +209,7 @@ export const KitLayoutView = ({
           strokeLinecap: "round" as const,
         };
         return (
-          <g key={strip.id} data-testid={`${testId}-${strip.id}`}>
+          <g key={strip.id} data-testid={`${testId}-${strip.id}`} opacity={later?.beamIds.includes(strip.id) ? LATER_OPACITY : undefined}>
             {/* An edge, so that a beam can be told from the one behind it. */}
             {layout.behind.length > 0 && <line {...ends} stroke={activeBeamIds.includes(strip.id) ? ACTION_COLORS.base : ink} strokeWidth={strip.widthMm + line} />}
             <line {...ends} stroke={KIT_BEAM_COLOR} strokeWidth={strip.widthMm - (layout.behind.length ? line : 0)} />
@@ -206,11 +232,17 @@ export const KitLayoutView = ({
         <MechanismDrawing
           {...drawn}
           colorOf={({ id, kind }) => (activePartIds.includes(id) ? ACTION_COLORS.base : PART_COLORS[kind])}
+          opacityOf={({ id }) => (later?.partIds.includes(id) ? LATER_OPACITY : undefined)}
           testId={`${testId}-mechanism`}
         />
       )}
-      <g opacity={PIECE_OPACITY} transform={`scale(${scale})`}>
-        <BlueprintPieces buildPlan={plan} project={project} holeDiameterMm={layout.holeDiameterMm / scale} />
+      <g opacity={later?.hasPieces ? LATER_OPACITY : PIECE_OPACITY} transform={`scale(${scale})`}>
+        <BlueprintPieces buildPlan={plan} project={project} mechanism={plan.mechanisms[0]} holeDiameterMm={layout.holeDiameterMm / scale} />
+      </g>
+      <g data-testid={`${testId}-active-pieces`} fill="none" stroke={ACTION_COLORS.base} strokeWidth={line * 3} strokeLinejoin="round">
+        {[...plan.character.parts, ...plan.objects.parts].filter((piece) => activePieceIds.includes(pieceIdOf(piece))).map((piece) => (
+          <polygon key={piece.ref} points={heldOutline(piece, plan.mechanisms[0]).map(({ x, y }) => `${(x * scale) / SCENE_PX_PER_MM},${(-y * scale) / SCENE_PX_PER_MM}`).join(" ")} />
+        ))}
       </g>
       {layout.paths.map((path) => {
         const points = path.pointsMm.map((point) => `${point.x},${point.y}`).join(" ");

@@ -203,7 +203,7 @@ export const createBuildPlanV1 = (
         const mechanismRef = stableMechanismRef(recipe.mechanismId);
         const parts = mechanismPartLines(recipe, mechanismRef);
         const isLast = candidate.mechanism !== undefined && candidate.mechanism === activeMechanisms.at(-1);
-        const steps = buildMechanismBuildStepsV1(recipe, lane, mechanismRef, parts, drivePart(candidate.mechanism, project.settings.physicalKit), isLast ? characterBuild.stand : undefined)
+        const steps = buildMechanismBuildStepsV1(recipe, lane, mechanismRef, parts, drivePart(candidate.mechanism, project.settings.physicalKit), isLast ? characterBuild.stand : undefined, isLast ? objectBuild.placed : [])
             .map(step => ({ ...step, order: nextOrder++ }));
         const partRefs = parts.map(part => part.ref);
         const stepIds = steps.map(step => step.id);

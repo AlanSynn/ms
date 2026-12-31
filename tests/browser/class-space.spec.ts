@@ -105,6 +105,14 @@ test.describe('class space', () => {
     await entry(a.page).getByTestId('getting-started-card-guided').click();
     await entry(a.page).getByTestId('guided-project-card-waving-arm').click();
     expect(a.requests).toEqual([]);
+    // Project has the way into a group, and a search for a word that a student would use leads there.
+    await a.page.getByTestId('find-feature-entry').click();
+    await a.page.getByRole('combobox', { name: 'Find a feature' }).fill('work with a friend');
+    await a.page.locator('[data-feature-result="project.group"]').click();
+    await expect(a.page.getByTestId('workflow-stage-project')).toHaveAttribute('aria-current', 'step');
+    await a.page.getByTestId('class-invite').getByTestId('class-open-group-card').click();
+    await a.page.getByTestId('class-group-dialog').getByRole('button', { name: 'Close', exact: true }).click();
+    await a.page.getByTestId('workflow-stage-character').click();
     await a.page.getByTestId('header-home').click();
     await entry(a.page).getByTestId('getting-started-group-card').click();
     const join = a.page.getByTestId('class-group-dialog');
@@ -179,11 +187,21 @@ test.describe('class space', () => {
     const race = a.page.getByTestId('class-race-dialog');
     await expect(race.getByRole('heading')).toHaveText(`${group.name} saved on iPad`);
     await expect(race).toContainText('Nothing was lost.');
-    await race.getByRole('button', { name: 'Decide later', exact: true }).click();
+    await race.getByTestId('class-decide-later').click();
     await expect(chip(a.page)).toHaveAttribute('data-class-status', 'choose');
     await chip(a.page).getByRole('button', { name: 'Choose', exact: true }).click();
     await race.getByTestId('class-keep-mine').click();
     await expect(chip(a.page)).toHaveAttribute('data-class-status', 'saved');
+
+    // ---- B comes back to its tab: the chip says that A saved, and opens it when somebody asks.
+    await b.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect(chip(b.page)).toHaveAttribute('data-class-status', 'newer');
+    await expect(chip(b.page)).toContainText('Newer version on Windows computer');
+    await chip(b.page).getByTestId('class-open-newer').click();
+    await b.page.getByTestId('class-lease-dialog').getByTestId('class-edit-anyway').click();
+    await expect(chip(b.page)).toHaveAttribute('data-class-status', 'saved');
+    await a.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect(chip(a.page)).toHaveText('iPad is editing');
 
     // ---- Share link: read-only for the class; a device without the card is asked for it.
     await a.page.getByTestId('class-share-link').click();
@@ -247,6 +265,46 @@ test.describe('class space', () => {
     expect(a.requests.length, 'a device that left makes no class request').toBe(afterLeave);
 
     await Promise.all([a, b, outsider, teacher].map(({ context }) => context.close()));
+  });
+
+  test("a student who takes the group's latest can still open the work that it replaced", async ({ browser, baseURL, request }) => {
+    const group = await newGroup(request);
+    const [a, b] = [await device(browser, baseURL, WINDOWS_UA), await device(browser, baseURL, IPAD_UA)];
+    for (const { page } of [a, b]) {
+      await page.goto(`${APP_PATH}?lesson=waving-arm#join=${group.code}`);
+      await dismissStartupAnnouncement(page);
+      await page.getByTestId('class-join').click();
+      const choices = page.getByTestId('class-choices').getByRole('button');
+      if (page === a.page) await choices.filter({ hasText: 'Start Waving arm' }).click();
+      else {
+        await expect(choices.nth(1), 'a second one is called so').toHaveText('Start another Waving arm');
+        await page.getByTestId('class-project-option').click();
+        await page.getByTestId('class-lease-dialog').getByTestId('class-edit-anyway').click();
+      }
+      await expect(chip(page)).toHaveAttribute('data-class-status', 'saved');
+    }
+    await editHead(b.page, 31);
+    await b.page.getByTestId('workflow-stage-project').click();
+    await expect(chip(b.page)).toHaveAttribute('data-class-status', 'saved');
+    await editHead(a.page, -12);
+    await a.page.getByTestId('workflow-stage-project').click();
+    await a.page.getByTestId('class-race-dialog').getByTestId('class-use-latest').click();
+    await expect(chip(a.page), 'one question is enough').toHaveText('iPad is editing');
+    await expect(a.page.getByTestId('class-lease-dialog')).toHaveCount(0);
+
+    const rotation = async () => {
+      await a.page.getByTestId('workflow-stage-character').click();
+      await a.page.getByTestId('character-part-item-head').click();
+      return a.page.getByTestId('stage-right-inspector').getByLabel('Rotation number', { exact: true }).inputValue();
+    };
+    expect(Number(await rotation())).toBe(31);
+    await a.page.getByTestId('workflow-stage-project').click();
+    await a.page.getByTestId('project-earlier-versions').click();
+    await a.page.getByTestId('earlier-browser-storage-toggle').click();
+    await a.page.getByTestId('earlier-browser-storage').getByRole('button', { name: 'Open Waving arm', exact: true }).first().click();
+    await expect(chip(a.page), 'it is a project of its own').toHaveAttribute('data-class-status', 'unlinked');
+    expect(Number(await rotation())).toBe(-12);
+    await Promise.all([a, b].map(({ context }) => context.close()));
   });
 
   test("today's link: one project from two starts, the next class, a shared computer, and another group", async ({ browser, baseURL, request }) => {

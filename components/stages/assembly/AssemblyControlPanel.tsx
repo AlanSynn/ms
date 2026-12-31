@@ -47,7 +47,12 @@ export const AssemblyControlPanel = ({
   activePlaybackSteps: AssemblyStepItem[];
   stepIndex: number;
   goAssemblyStep: (next: number | ((index: number) => number)) => void;
-}) => (
+}) => {
+  // The build goes on with the first mechanism after the character, and then with the one after that.
+  const next = recipes[activeAssemblyMode === "character" ? 0 : recipes.findIndex(({ mechanismId }) => mechanismId === selectedRecipe?.mechanismId) + 1];
+  const nameOf = ({ type, boardCoordinate }: FabricationRecipe) =>
+    `${referenceRecipeForType(type).title}${recipes.length > 1 ? ` at ${boardCoordinate}` : ""}`;
+  return (
   <div className="stage-pane-stack" data-testid="assembly-control-panel">
     <StageLeftSummary
       project={project}
@@ -58,6 +63,35 @@ export const AssemblyControlPanel = ({
       <div className="mt-4">
         <button className="btn-secondary" onClick={() => goStage("blueprint")}>
           Blueprint
+        </button>
+      </div>
+      <div
+        className="mt-4 flex flex-wrap gap-2"
+        data-testid="assembly-mode-switch"
+        role="group"
+        aria-label="Steps for"
+      >
+        <button
+          type="button"
+          aria-pressed={activeAssemblyMode === "character"}
+          className={
+            activeAssemblyMode === "character" ? "chip active" : "chip"
+          }
+          disabled={!hasCharacterAssembly}
+          onClick={() => setAssemblyMode("character")}
+        >
+          {project.partOrder.some(id => project.parts[id]) ? "Character" : "Objects"}
+        </button>
+        <button
+          type="button"
+          aria-pressed={activeAssemblyMode === "mechanism"}
+          className={
+            activeAssemblyMode === "mechanism" ? "chip active" : "chip"
+          }
+          disabled={!recipes.length}
+          onClick={() => setAssemblyMode("mechanism")}
+        >
+          Mechanism
         </button>
       </div>
       {activeAssemblyMode === "mechanism" && (
@@ -87,35 +121,6 @@ export const AssemblyControlPanel = ({
           </button>
         </div>
       )}
-      <div
-        className="mt-4 flex flex-wrap gap-2"
-        data-testid="assembly-mode-switch"
-        role="group"
-        aria-label="Steps for"
-      >
-        <button
-          type="button"
-          aria-pressed={activeAssemblyMode === "mechanism"}
-          className={
-            activeAssemblyMode === "mechanism" ? "chip active" : "chip"
-          }
-          disabled={!recipes.length}
-          onClick={() => setAssemblyMode("mechanism")}
-        >
-          Mechanism
-        </button>
-        <button
-          type="button"
-          aria-pressed={activeAssemblyMode === "character"}
-          className={
-            activeAssemblyMode === "character" ? "chip active" : "chip"
-          }
-          disabled={!hasCharacterAssembly}
-          onClick={() => setAssemblyMode("character")}
-        >
-          {project.partOrder.some(id => project.parts[id]) ? "Character" : "Objects"}
-        </button>
-      </div>
       {activeAssemblyMode === "mechanism" && (
         <div className="mt-5 grid gap-2">
           {recipes.map((recipe) => (
@@ -161,8 +166,23 @@ export const AssemblyControlPanel = ({
               </button>
             ))}
           </div>
+          {next && stepIndex === activePlaybackSteps.length - 1 && (
+            <button
+              ref={showStepInPane}
+              type="button"
+              className="btn-primary mt-2 w-full"
+              data-testid="assembly-next-section"
+              onClick={() => {
+                setSelectedRecipeId(next.mechanismId);
+                setAssemblyMode("mechanism");
+              }}
+            >
+              {`Next: ${nameOf(next)}`}
+            </button>
+          )}
         </div>
       )}
     </StageLeftSummary>
   </div>
-);
+  );
+};
