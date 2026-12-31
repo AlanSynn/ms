@@ -111,13 +111,13 @@ const sceneCommands = (scene: GuideScene, box: Box, { gridPitchMm: pitchMm, hole
         ...(scene.turned ? turnedReach(scene.turned) : [])
     ]);
     const scale = Math.min(...([['width', view.width], ['height', view.height]] as const).map(([side, room]) => room / Math.max(focus[side] + pitchMm * 1.6, pitchMm * 6)));
-    // No room is given to what lies outside the board.
+    // Room outside the board is given only to what the picture is about.
     const board = scene.ground && boundsOf(scene.ground.holes.map(({ at }) => at));
-    const within = (wanted: number, room: number, from: number, to: number) => {
-        const [low, high] = [from - pitchMm / 2 + room / 2, to + pitchMm / 2 - room / 2];
+    const within = (wanted: number, room: number, from: number, to: number, size: number) => {
+        const [low, high] = [Math.min(from, wanted - size / 2) - pitchMm / 2 + room / 2, Math.max(to, wanted + size / 2) + pitchMm / 2 - room / 2];
         return isBoard ? low > high ? (low + high) / 2 : Math.max(low, Math.min(high, wanted)) : wanted;
     };
-    const center = board ? { x: within(focus.x, view.width / scale, board.left, board.right), y: within(focus.y, view.height / scale, board.bottom, board.top) } : focus;
+    const center = board ? { x: within(focus.x, view.width / scale, board.left, board.right, focus.width), y: within(focus.y, view.height / scale, board.bottom, board.top, focus.height) } : focus;
     const at = ({ x, y }: Point): Point => ({ x: view.x + view.width / 2 + (x - center.x) * scale, y: view.y + view.height / 2 + (y - center.y) * scale });
     const isIn = ({ x, y }: Point, room = 0) => x >= view.x + room && x <= view.x + view.width - room && y >= view.y + room && y <= view.y + view.height - room;
     const isSeen = ({ outline }: GuideShape) => {
