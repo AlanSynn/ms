@@ -53,10 +53,10 @@ const expectedMechanismHashes = new Map<number, string>([
   [5.9, 'cb73e7f13fe27be6dd0df6e3c680f1ccb2d4651b666efae6811d327fe89db02e'],
 ]);
 /** The golden is older than the line that says that a mechanism pulls a limb too far. */
-const withoutReach = (model: AutomataSceneModel) => ({
+const withoutReach = <Model extends Pick<AutomataSceneModel, 'warnings'>>(model: Model) => ({
   ...model, warnings: Object.fromEntries(Object.entries(model.warnings).map(([id, lines]) => [id, besidesReach(lines)]).filter(([, lines]) => lines.length)),
 });
-const mechanismProjection = (model: AutomataSceneModel) => {
+const mechanismProjection = (model: Omit<AutomataSceneModel, 'beside'>) => {
   const { animatedParts: _parts, skeleton: _skeleton, target: _target, targetError: _targetError,
     generatedPathError: _generatedPathError, warnings: _warnings, ...mechanism } = model;
   return mechanism;
@@ -110,9 +110,11 @@ const samples = [...expectedHashes.keys()].map((angle) => ({
   model: sampleAutomataSceneRuntime(runtime, angle),
 }));
 
-samples.forEach(({ angle, model }) => {
+samples.forEach(({ angle, model: { beside, ...model } }) => {
+  assert.deepEqual(beside, [], 'the only mechanism has none beside it');
+  const { beside: _built, ...built } = buildAutomataSceneModel(project, mechanism, angle, 'design-live');
   const runtimeHash = hash(withoutReach(model));
-  const buildHash = hash(withoutReach(buildAutomataSceneModel(project, mechanism, angle, 'design-live')));
+  const buildHash = hash(withoutReach(built));
   const expectedRuntimeHashes = expectedHashes.get(angle);
   assert(expectedRuntimeHashes, `expected hash exists for angle ${angle}`);
   const expectedRuntimeList = Array.isArray(expectedRuntimeHashes)

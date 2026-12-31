@@ -1,6 +1,6 @@
 import { solveChainTargets } from './motionSolver';
 import { BodyPartLayer, JointState, MechanismConfig, MechanismOutputBinding, Point, PhysicalKitSettings, ProjectMotionPath, ProjectState, SceneObject, StandardJoint, StandardSkeleton } from '../types';
-import { linkageSolver, mechanismTracePointForState, validStateFor } from './kinematics';
+import { mechanismTracePointForState, standSolver, validStateFor } from './kinematics';
 import { jointOfOutput, mechanismParts, placeParts } from './mechanismParts';
 import { momentInScene } from './mechanismPreview';
 import { partWithAnimatedSegment, partWithTranslatedAnchor, propagateSolvedChainUpdates } from './motionPose';
@@ -743,7 +743,7 @@ const createMechanismMotion = (project: ProjectState, mechanisms: MechanismConfi
                     ? applyMotionTargetPose(project, prepared, existing.skeleton, target, existing) : existing : undefined,
             });
         });
-        return { mechanism, stateAt: linkageSolver(mechanism), drives: drives.slice(first) };
+        return { mechanism, standAt: standSolver(mechanism), drives: drives.slice(first) };
     });
 
     let last: { angle: number; preview: MotionPreview } | undefined;
@@ -752,20 +752,19 @@ const createMechanismMotion = (project: ProjectState, mechanisms: MechanismConfi
         const warnings = { ...bindingWarnings };
         const moving = new Set<MechanismDrive>();
         let preview: MotionPreview = { parts: {}, sceneObjects: {}, skeleton: project.skeleton, warnings };
-        for (const { mechanism: { id, type }, stateAt, drives: outputs } of movers) {
-            let state: JointState | undefined;
+        for (const { mechanism: { id, type }, standAt, drives: outputs } of movers) {
+            let stand: ReturnType<typeof standAt> | undefined;
             for (const drive of outputs) {
                 if (drive.rivals.some(rival => moving.has(rival))) continue;
-                state ??= stateAt(angle);
-                if (!state.isValid) {
+                stand ??= standAt(angle);
+                const { state } = stand;
+                if (stand.angle !== angle || !state.isValid)
                     warnings[id] = [...(warnings[id] ?? []), 'Current mechanism angle is outside the valid motion range.'];
-                    continue;
-                }
-                if (!drive.poseAt) continue;
+                if (!drive.poseAt || !state.isValid) continue;
                 moving.add(drive);
                 const { binding } = drive;
                 const physicalTarget = mechanismTracePointForState(type, state, binding.outputTraceId ?? binding.fit?.outputTraceId);
-                preview = drive.poseAt(physicalTarget, preview, state, angle);
+                preview = drive.poseAt(physicalTarget, preview, state, stand.angle);
                 const poseWarning = drive.partId ? preview.warnings?.[drive.partId] : undefined;
                 if (poseWarning?.length) warnings[id] = [...new Set([...(warnings[id] ?? []), ...poseWarning])];
             }

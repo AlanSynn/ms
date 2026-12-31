@@ -24,6 +24,8 @@ cannot disagree:
 - **Foundry, Design, Blueprint and Assembly also share the motion** (`utils/kinematics.ts`), which decides how a mechanism
   moves. The physics engine only checks contact, and it is fetched when someone presses Push. Foundry works on a copy of the
   project's mechanism, and the two never show different sizes: that would be a wrong cut sheet.
+  Everything that shows a mechanism asks `standSolver`, which holds it at the last angle that its links reach, and everything
+  that judges one asks `linkageSolver`. What a view has to leave room for is in `utils/motionRoom.ts` and `roomAt`.
 - **A fit is always something that can be built.** `utils/fourBarShapes.ts` and `utils/gearLinkageShapes.ts` list what
   printed links or a kit's strips make, and `utils/pathSearch.ts` lays both on the path. A new rule about building goes into
   those lists or into `mechanismBuildBlockers`, so that Fit motion, Recommend and Blueprint keep saying the same. For sizes

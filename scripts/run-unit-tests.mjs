@@ -73,6 +73,7 @@ const UNIT_TEST_FILES = [
   'mechanism-fit-worker.test.ts',
   'mechanism-places.test.ts',
   'mechanism-recommendation-worker.test.ts',
+  'mechanism-stand.test.ts',
   'motion-chains.test.ts',
   'motion-pose.test.ts',
   'motion-solver.test.ts',

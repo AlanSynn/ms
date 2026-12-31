@@ -8,6 +8,9 @@ import type {
     StandardSkeleton
 } from '../types';
 import { mechanismFeature, type MechanismFeatureIssue } from './mechanismFeatureRegistry';
+import { mechanismsInUse } from './characterOnMechanism';
+import { createFoundryPlaybackFrame } from './foundryPlayback';
+import type { MechanismPreviewSimulation } from './mechanismPreview';
 import { normalizeGearMeshMechanism } from './mechanismReference';
 import {
     createFoundryMechanismPreviewRuntime,
@@ -25,11 +28,15 @@ import { resolveRenderPerformancePolicy } from './renderPerformancePolicy';
 
 export type AutomataSceneMode = 'design-live' | 'assembly-live';
 
+export type MechanismBeside = { mechanism: MechanismConfig; simulation: MechanismPreviewSimulation };
+
 export type AutomataSceneModel = {
     mode: AutomataSceneMode;
     mechanism?: MechanismConfig;
     mechanisms: MechanismConfig[];
     foundryPreview?: FoundryMechanismPreviewModel;
+    /** The other mechanisms in use, which move their parts at the same time. */
+    beside: MechanismBeside[];
     animatedParts: Record<string, BodyPartLayer>;
     animatedSceneObjects: Record<string, SceneObject>;
     skeleton: StandardSkeleton | null;
@@ -182,6 +189,7 @@ export const sampleAutomataSceneRuntime = (
         return {
             mode,
             mechanisms: [],
+            beside: [],
             animatedParts: {},
             animatedSceneObjects: {},
             skeleton: project.skeleton,
@@ -209,6 +217,8 @@ export const sampleAutomataSceneRuntime = (
         mechanism,
         mechanisms,
         foundryPreview: preview,
+        beside: mechanismsInUse({ mechanisms }).filter(({ id }) => id !== mechanism.id).map(other =>
+            ({ mechanism: other, simulation: createFoundryPlaybackFrame(other, angle, foundryPreview.context).simulation })),
         animatedParts: fullMotionPreview.parts,
         animatedSceneObjects: fullMotionPreview.sceneObjects ?? {},
         skeleton: fullMotionPreview.skeleton ?? project.skeleton,

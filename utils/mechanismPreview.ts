@@ -1,6 +1,6 @@
 import type { JointState, MechanismConfig, PhysicalKitSettings, Point } from '../types';
 import { SCENE_PX_PER_MM, SCENE_VIEW } from './coordinates';
-import { calculateLinkage, generateCurvePoints, generateMechanismPointTraces, linkageSolver, mechanismTracePointForState } from './kinematics';
+import { generateCurvePoints, generateMechanismPointTraces, mechanismTracePointForState, standSolver } from './kinematics';
 import { mechanismOutputBindings } from './mechanismBindings';
 import { mechanismParts, partEnds, placeParts } from './mechanismParts';
 
@@ -72,22 +72,25 @@ export const momentInScene = (mechanism: MechanismConfig, state: JointState, ang
 /** The room around the drawing, for the dot on the part that moves and for the line that it draws. */
 const FIT_MARGIN = 12;
 
+/** The corners around the parts of a mechanism when its crank is asked to go to an angle, in the scene. */
+export const roomAt = (mechanism: MechanismConfig, kit: PhysicalKitSettings) => {
+  const parts = mechanismParts(mechanism, kit).filter(({ kind }) => kind !== 'pin' && kind !== 'spacer');
+  const standAt = standSolver(mechanism);
+  return (asked: number): Point[] => {
+    const { state, angle } = standAt(asked);
+    return [
+      ...[state.p1, state.p2, state.j1, state.j2, state.aux, state.effector].filter((point): point is Point => Boolean(point)),
+      ...placeParts(parts, mechanism, momentInScene(mechanism, state, angle)).flatMap((place, part) => partEnds(parts[part], place, 1))
+        .flatMap(({ x, y, radius }) => [{ x: x - radius, y: -y - radius }, { x: x + radius, y: -y + radius }])
+    ];
+  };
+};
+
 /** The scale and the place at which a mechanism fits into a box in every position, with its parts as wide as they are. */
 export const createMechanismFitContext = (mechanism: MechanismConfig, kit: PhysicalKitSettings, width: number, height: number, resolution = 72, extraPoints: Point[] = []): MechanismFitContext => {
   const pathPoints = mechanismOutputLine(mechanism, resolution);
-  const parts = mechanismParts(mechanism, kit).filter(({ kind }) => kind !== 'pin' && kind !== 'spacer');
-  const stateAt = linkageSolver(mechanism);
   const steps = Math.max(12, resolution);
-  const room = Array.from({ length: steps }, (_, index) => {
-    const angle = (index / steps) * Math.PI * 2;
-    const state = stateAt(angle);
-    const { p1, p2, j1, j2, aux, effector } = state;
-    const ends = placeParts(parts, mechanism, momentInScene(mechanism, state, angle)).flatMap((place, part) => partEnds(parts[part], place, 1));
-    return [
-      ...[p1, p2, j1, j2, aux, effector].filter((point): point is Point => Boolean(point)),
-      ...ends.flatMap(({ x, y, radius }) => [{ x: x - radius, y: -y - radius }, { x: x + radius, y: -y + radius }])
-    ];
-  }).flat();
+  const room = Array.from({ length: steps }, (_, index) => (index / steps) * Math.PI * 2).flatMap(roomAt(mechanism, kit));
   const source = [...pathPoints, ...room, ...extraPoints];
   const xs = source.map(p => p.x), ys = source.map(p => p.y);
   const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
@@ -117,9 +120,9 @@ export const boardFitContext = (enlarged = 1): MechanismFitContext => {
 };
 
 export const fitMechanismSimulationWithContext = (mechanism: MechanismConfig, angle: number, context: MechanismFitContext): MechanismPreviewSimulation => {
-  const state = calculateLinkage(mechanism, angle);
+  const { state, angle: reached } = standSolver(mechanism)(angle);
   const map = context.map;
-  const driveAngleRad = driveAngleAt(mechanism, angle);
+  const driveAngleRad = driveAngleAt(mechanism, reached);
   return {
     inputAngleRad: angle,
     inputAngleDeg: (angle * 180) / Math.PI,

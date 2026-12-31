@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 
+import { useKept } from "../../../hooks/useKept";
 import { DeferredThreeFoundryPreview } from "../foundry/DeferredThreeFoundryPreview";
 import type { FoundryPlaybackFrame } from "../foundry/ThreeFoundryPreview";
 import type {
@@ -216,6 +217,13 @@ export const AssemblyMechanismThreePreview = ({
   const angle = start + progress * Math.PI * 2;
   const explode = stepLift(step.motion, progress, playing);
   const view = useWorkingPreviewCamera(`assembly:${project.metadata.id}`, "mechanism");
+  // Another mechanism lies elsewhere on the board, so the view that somebody left on this one does not show it.
+  const [framedMechanism, setFramedMechanism] = useKept(`assembly-framed:${project.metadata.id}`, "");
+  useEffect(() => {
+    if (framedMechanism === mechanism.id) return;
+    setFramedMechanism(mechanism.id);
+    if (framedMechanism) view.requestFit();
+  }, [mechanism.id]);
   const [shown] = useShownLayers();
   const sceneRuntime = useMemo(
     () => reuseAutomataSceneRuntime(project, mechanism, "assembly-live"),

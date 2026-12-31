@@ -101,7 +101,7 @@ const stackOf = (parts: readonly MechanismPart[], explodeMm: number) => {
  * The parts of a mechanism in the 3D view. Every geometry is in millimetres, and one scale brings all of it into the scene:
  * width, holes, teeth and heights keep their proportions, whatever the kit is and however large the picture.
  */
-export const renderFoundryParts = ({ pool, geometryCache, materialCache, parts, places, simulationScale, explodeMm, opacity, colorOf }: {
+export const renderFoundryParts = ({ pool, geometryCache, materialCache, parts, places, simulationScale, explodeMm, opacity, colorOf, mechanismId = "" }: {
   pool: FoundryThreeObjectPool;
   geometryCache: Map<string, THREE.BufferGeometry>;
   materialCache: Map<string, THREE.Material>;
@@ -112,6 +112,8 @@ export const renderFoundryParts = ({ pool, geometryCache, materialCache, parts, 
   explodeMm: number;
   opacity: number;
   colorOf: (part: MechanismPart) => string;
+  /** Of a mechanism that is drawn beside the one that is open. */
+  mechanismId?: string;
 }) => {
   const geometry = (key: string, create: () => THREE.BufferGeometry) => cachedThreeResource(geometryCache, key, create, FOUNDRY_CACHE_MARKER);
   const material = <T extends THREE.Material>(key: string, create: () => T) => cachedThreeResource(materialCache, key, create, FOUNDRY_CACHE_MARKER);
@@ -129,7 +131,7 @@ export const renderFoundryParts = ({ pool, geometryCache, materialCache, parts, 
     const { x, y, angle, stretch } = places[index];
     const lengthMm = part.kind === "pin" ? pinLengthMm(part) : 0;
     const key = part.kind === "pin" ? `${part.shape} ${lengthMm.toFixed(2)}` : part.shape;
-    const { object } = pool.acquire(part.id, key, () => {
+    const { object } = pool.acquire(mechanismId + part.id, key, () => {
       if (part.kind === "pin") return new THREE.Mesh(geometry(key, () => pinGeometry(part, lengthMm)));
       const mesh = new THREE.Mesh(geometry(key, () => partGeometry(part)));
       return mesh.add(new THREE.LineSegments(
@@ -138,7 +140,7 @@ export const renderFoundryParts = ({ pool, geometryCache, materialCache, parts, 
         material("edges", () => new THREE.LineBasicMaterial({ color: "#334155", blending: THREE.NoBlending })),
       ));
     });
-    object.name = part.id;
+    object.name = mechanismId + part.id;
     object.material = matt(colorOf(part));
     object.position.copy(pointToThree({ x, y }, backMm(part.zMm) * units));
     object.rotation.z = angle;

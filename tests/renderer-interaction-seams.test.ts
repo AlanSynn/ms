@@ -188,20 +188,6 @@ assert(
   foundrySubmission >= 0 && foundryTelemetryPublish > foundrySubmission,
   "Foundry submits the retained scene before serializing E2E datasets and screen targets",
 );
-const invalidSceneBranch = foundryDynamicScene.slice(
-  foundryDynamicScene.indexOf("if (!canBeShown) {"),
-  foundryDynamicScene.indexOf("const shown = parts.slice("),
-);
-const invalidSceneSubmission = invalidSceneBranch.indexOf(
-  "renderCamera(cameraStateRef.current, measureSubmissionInterval);",
-);
-const invalidSceneTelemetry = invalidSceneBranch.indexOf(
-  "if (E2E_DIAGNOSTICS && stateRef.current)",
-);
-assert(
-  invalidSceneSubmission >= 0 && invalidSceneTelemetry > invalidSceneSubmission,
-  "Foundry validation-error frames also submit before E2E cache telemetry",
-);
 assert(
   foundryDynamicScene.includes("threeSceneObjectScreenTargets") &&
     foundryDynamicScene.includes("threePartScreenTargets") &&

@@ -587,7 +587,8 @@ export const partPathD = (part: MechanismPart): string => {
     return data;
 };
 
-/** Where a part is: its first joint, how far it is turned to the left, and how much a link is stretched while someone drags its end. */
+/** Where a part is: its first joint, how far it is turned to the left, and how much a link is stretched while someone drags its end.
+ * Links that do not meet keep their length. */
 export type PartPlace = { x: number; y: number; angle: number; stretch: number };
 
 type Moment = Pick<MechanismPreviewSimulation, 'state' | 'scale' | 'driveAngleRad'>;
@@ -638,7 +639,7 @@ export const placeParts = (
         const to = part.on[1] && points[part.on[1]];
         if (!to) return { x: from.x, y: from.y, angle: turnOf(part), stretch: 1 };
         const length = Math.hypot(to.x - from.x, to.y - from.y);
-        return { x: from.x, y: from.y, angle: Math.atan2(from.y - to.y, to.x - from.x), stretch: length / (part.spanMm! * SCENE_PX_PER_MM * scale) };
+        return { x: from.x, y: from.y, angle: Math.atan2(from.y - to.y, to.x - from.x), stretch: state.isValid ? length / (part.spanMm! * SCENE_PX_PER_MM * scale) : 1 };
     };
     return parts.map(placeOf);
 };

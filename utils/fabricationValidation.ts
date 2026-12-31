@@ -1,7 +1,7 @@
 import type { MechanismConfig, ProjectState } from '../types';
 import { mechanismsBeside } from './characterOnMechanism';
 import { collisionFixes, collisionIssues } from './collidingParts';
-import { gearOutputFix, jammedPartIssues, mechanismBoardPlacementIssues, validateForFabricationWith, validateMechanismPreviewReadiness } from './fabricationValidationRules';
+import { NO_MOTION, gearOutputFix, jammedPartIssues, mechanismBoardPlacementIssues, validateForFabricationWith, validateMechanismPreviewReadiness } from './fabricationValidationRules';
 import { kitCheckForMechanism } from './kitDesignCheck';
 import { reachFix } from './severalParts';
 
@@ -10,6 +10,7 @@ export {
     kitOneMechanismFix,
     mechanismBoardPlacementErrors,
     mechanismBoardPlacementIssues,
+    NO_MOTION,
     validateMechanismPreviewReadiness,
     type MechanismBoardPlacementIssue,
 } from './fabricationValidationRules';
