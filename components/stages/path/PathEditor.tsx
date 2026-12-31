@@ -387,13 +387,10 @@ export const PathEditor = ({
     playbackClock.setTimelineDuration(playbackDurationMs);
   }, [playbackClock, playbackDurationMs]);
   const previewAngle = angle;
-  const pathPreview = activeMotionPaths.length
-      ? motionPreviewForPaths(
-          project,
-          activeMotionPaths,
-          playbackClock.getTimelineMs() || motionTimelineMsForPhase(previewAngle, playbackDurationMs),
-        )
-      : undefined;
+  const motionAt = (phase: number, timelineMs = motionTimelineMsForPhase(phase, playbackDurationMs)) =>
+    activeMotionPaths.length ? motionPreviewForPaths(project, activeMotionPaths, timelineMs) : undefined;
+  const playbackSample = (phase: number) => motionAt(phase, playbackClock.getTimelineMs() || undefined);
+  const pathPreview = playbackSample(previewAngle);
   return (
     <EditorStageFrame
       stage="path"
@@ -455,16 +452,8 @@ export const PathEditor = ({
             isPlaying={isPlaying}
             angle={angle}
             playbackClock={playbackClock}
-            playbackSample={(phase) =>
-              activeMotionPaths.length
-                ? motionPreviewForPaths(
-                    project,
-                    activeMotionPaths,
-                    playbackClock.getTimelineMs() ||
-                      motionTimelineMsForPhase(phase, playbackDurationMs),
-                  )
-                : undefined
-            }
+            playbackSample={playbackSample}
+            motionAt={(phase) => motionAt(phase)}
             flat={flat}
             pathPreview={pathPreview}
             pathGestureDraft={pathGestureDraft}

@@ -37,6 +37,7 @@ interface PathCanvasPaneProps {
   angle: number;
   playbackClock: PlaybackClock;
   playbackSample: (phase: number) => MotionPreview | undefined;
+  motionAt: (phase: number) => MotionPreview | undefined;
   /** Only the view from the front lies on the sheet that is drawn on. */
   flat: boolean;
   pathPreview?: MotionPreview;
@@ -63,6 +64,7 @@ export const PathCanvasPane = ({
   angle,
   playbackClock,
   playbackSample,
+  motionAt,
   flat,
   pathPreview,
   pathGestureDraft,
@@ -88,6 +90,7 @@ export const PathCanvasPane = ({
         clock: playbackClock,
         sample: playbackSample,
       }}
+      motionAt={motionAt}
       viewKey={viewKeyFor('path', project.metadata.id)}
       inputMode="always"
       testId="path-three-puppet"

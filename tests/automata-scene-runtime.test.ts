@@ -51,7 +51,7 @@ const expectedMechanismHashes = new Map<number, string>([
   [3.14, '9a1280bf1dad5289737a08252e842ae14f0d1a9c385f0a422fab25de6061e90c'],
   [5.9, 'cb73e7f13fe27be6dd0df6e3c680f1ccb2d4651b666efae6811d327fe89db02e'],
 ]);
-const mechanismProjection = (model: AutomataSceneModel) => {
+const mechanismProjection = (model: Omit<AutomataSceneModel, 'beside'>) => {
   const { animatedParts: _parts, skeleton: _skeleton, target: _target, targetError: _targetError,
     generatedPathError: _generatedPathError, warnings: _warnings, ...mechanism } = model;
   return mechanism;
@@ -95,9 +95,11 @@ const samples = [...expectedHashes.keys()].map((angle) => ({
   model: sampleAutomataSceneRuntime(runtime, angle),
 }));
 
-samples.forEach(({ angle, model }) => {
+samples.forEach(({ angle, model: { beside, ...model } }) => {
+  assert.deepEqual(beside, [], 'the only mechanism has none beside it');
+  const { beside: _built, ...built } = buildAutomataSceneModel(project, mechanism, angle, 'design-live');
   const runtimeHash = hash(model);
-  const buildHash = hash(buildAutomataSceneModel(project, mechanism, angle, 'design-live'));
+  const buildHash = hash(built);
   const expectedRuntimeHashes = expectedHashes.get(angle);
   assert(expectedRuntimeHashes, `expected hash exists for angle ${angle}`);
   const expectedRuntimeList = Array.isArray(expectedRuntimeHashes)

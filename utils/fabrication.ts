@@ -8,7 +8,7 @@ import { createFabricationRecipe } from './fabricationRecipes';
 import { projectContentFingerprint } from './projectSerialization';
 import { characterFabricationOutlineIssues } from './fabricationOutlineIssues';
 import { validateForFabrication } from './fabricationValidation';
-export { gearOutputFix, validateForFabrication, validateMechanismPreviewReadiness, mechanismBoardPlacementIssues, mechanismBoardPlacementErrors } from './fabricationValidation';
+export { NO_MOTION, gearOutputFix, validateForFabrication, validateMechanismPreviewReadiness, mechanismBoardPlacementIssues, mechanismBoardPlacementErrors } from './fabricationValidation';
 export type { MechanismBoardPlacementIssue } from './fabricationValidation';
 import {
     FABRICATION_GEAR_SPECS,

@@ -54,6 +54,7 @@ export const DesignFoundryPreview = React.memo(({
       sceneModel.mechanism
         ? {
             project,
+            beside: sceneModel.beside,
             animatedParts: sceneModel.animatedParts,
             animatedSceneObjects: sceneModel.animatedSceneObjects,
             geometrySkeleton: project.skeleton,
@@ -74,6 +75,7 @@ export const DesignFoundryPreview = React.memo(({
         simulation: frame.foundryPreview.physicalSimulation,
         automataContext: {
           project,
+          beside: frame.beside,
           animatedParts: frame.animatedParts,
           animatedSceneObjects: frame.animatedSceneObjects,
           geometrySkeleton: project.skeleton,

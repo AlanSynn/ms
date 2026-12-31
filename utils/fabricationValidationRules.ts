@@ -30,6 +30,9 @@ export const kitOneMechanismFix = 'Fix: build one mechanism at a time';
 /** A kit project's blocker until its kit check has loaded; it never stands in for the check. */
 export const kitCheckPendingFix = 'Checking kit';
 
+/** The links never meet. Views show them apart, and nothing can be built. */
+export const NO_MOTION = 'No motion.';
+
 export const validateMechanismPreviewReadiness = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings): string[] => {
     const errors = [referenceSupportWarning(mechanism.type)].filter((error): error is string => Boolean(error));
     const recipe = referenceRecipeForType(mechanism.type);
@@ -76,7 +79,7 @@ export const validateMechanismPreviewReadiness = (mechanism: MechanismConfig, ph
 
     const range = sampleFeasibleRange(mechanism, physicalKit);
     // Strips of a kit that touch all the way round are drawn, so that a student sees what the kit check says about them.
-    if (range.warning?.startsWith('No motion') && !range.stripsTouch) errors.push('No motion.');
+    if (range.warning?.startsWith('No motion') && !range.stripsTouch) errors.push(NO_MOTION);
     return [...new Set(errors.filter(Boolean))];
 };
 
