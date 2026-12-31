@@ -119,7 +119,7 @@ export const PathEditor = ({
   const chainRootOptions = selectedPart
     ? motionChainRootJointIds(project, selectedPart.id, selectedIkJointId)
     : [];
-  // A hinge press can move the selected path's handle or its fixed start; no other joint takes one.
+  // A hinge press folds the limb the other way, or chooses the joint that follows the path or stays in place.
   const pickableJointIds = useMemo(
     () => selectedPath && selectedPart && !pathLocked
       ? [...new Set([
@@ -213,17 +213,17 @@ export const PathEditor = ({
       chainRootJointId: descriptor.rootJointId,
     });
   };
-  const resetMotionJoints = () => {
-    if (!selectedPart) return;
-    const descriptor = describeMotionChain(project, selectedPart.id);
-    updatePath({
-      targetAnchorJointId: descriptor.targetJointId,
-      chainRootJointId: descriptor.rootJointId,
-    });
-  };
+  const automatic = selectedPart ? describeMotionChain(project, selectedPart.id) : undefined;
+  /** Back to the joints that a new path has. Undefined while this path has them. */
+  const resetMotionJoints = selectedPath && automatic
+    && (automatic.rootJointId !== selectedChainRootId || automatic.targetJointId !== selectedIkJointId)
+    ? () => updatePath({ targetAnchorJointId: automatic.targetJointId, chainRootJointId: automatic.rootJointId })
+    : undefined;
   const pickIkJoint = (jointId: string) => {
     if (!selectedPath || !selectedPart || pathLocked) return;
-    if (
+    // A press on the elbow or the knee folds it the other way. As the joint that stays in place it would stop the bone before it.
+    if (jointId === bendJoint?.id) setBendDirection(bendJoint.bendDirection < 0 ? 1 : -1);
+    else if (
       selectedIkJointId &&
       jointId !== selectedIkJointId &&
       chainRootOptions.includes(jointId)

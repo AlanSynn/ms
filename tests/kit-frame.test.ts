@@ -12,7 +12,8 @@ import { kitLongPin } from '../utils/kitStand';
 import { kitAxleOfLength } from '../utils/kitStrips';
 import { nearestOnEdge } from '../utils/outlineContainment';
 import { placeMechanismOnBoard } from '../utils/mechanismRecommendations';
-import { applyProjectAction, createDefaultMechanism, createLessonProject } from '../utils/project';
+import { applyProjectAction, createDefaultMechanism } from '../utils/project';
+import { ownGears, ownWave } from './ownWave';
 
 /**
  * What holds a still part where the ground beam does not pass under it: a cross beam and a brace behind the ground beam. The
@@ -23,7 +24,7 @@ const DAZZLINKS: KitDefinition = {
     holes: { made: 'ready', pitchMm: 25.4, strips: [5, 11] },
     joint: { ...DAZZLINKS_BEAMS.joint, widthMm: 6.35 }
 };
-const wave = createLessonProject('waving-arm');
+const wave = ownWave();
 const withKit = (project: ProjectState, kit: KitDefinition) => applyProjectAction(project, { type: 'set_build_kit', kit });
 const at = (project: ProjectState, anchorX: number, anchorY: number): ProjectState =>
     ({ ...project, mechanisms: project.mechanisms.map(mechanism => ({ ...mechanism, anchorX, anchorY })) });
@@ -43,8 +44,8 @@ const close = (actual: number, expected: number, message: string) => assert(Math
 const quantityOf = (build: KitBuildV1, name: string) => build.parts.find(part => part.name === name)?.quantity ?? 0;
 
 const framed: Array<[string, ProjectState]> = [
-    ['Walking leg with LEGO', withKit(createLessonProject('walking-leg'), LEGO_TECHNIC)],
-    ['Spin gears with LEGO', withKit(createLessonProject('spin-gears'), LEGO_TECHNIC)],
+    ['a four-bar beside the torso with LEGO', withKit(at(wave, 80, -200), LEGO_TECHNIC)],
+    ['Spin gears with LEGO', withKit(ownGears(), LEGO_TECHNIC)],
     ['a four-bar far out with DazzLinks', withKit(at(wave, -200, -80), DAZZLINKS)],
     ['a gear linkage with LEGO', linkageAt(-200, 120)]
 ];

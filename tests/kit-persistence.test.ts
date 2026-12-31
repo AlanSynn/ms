@@ -30,6 +30,7 @@ import {
     serializeProject,
     serializeProjectCompact
 } from '../utils/projectSerialization';
+import { ownWave } from './ownWave';
 
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 // The portable envelope's own fingerprint, so tampered fixtures fail on the kit, not on integrity.
@@ -48,7 +49,7 @@ const fileWithoutTime = (project: ProjectState) => {
     return JSON.stringify(document);
 };
 
-const lesson = createLessonProject('waving-arm');
+const lesson = ownWave();
 const legoProject = withKit(lesson, LEGO_TECHNIC);
 
 // Projects without a kit keep their files, plans and digests: no buildKit key, schema 2, no kit build.

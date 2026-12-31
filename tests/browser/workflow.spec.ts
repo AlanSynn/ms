@@ -1202,14 +1202,17 @@ const expectProjectCounts = async (page: Page, parts: number, paths: number, mec
   await expect(page.getByTestId('stage-project-card')).not.toBeVisible();
 };
 
-test('A press beside a hinge, past its drawn halo, picks that joint', async ({ page }) => {
+test('A press beside a hinge, past its drawn halo, folds the arm there', async ({ page }) => {
   await page.goto(process.env.PLAYWRIGHT_BASE_PATH || '/');
   await dismissStartupAnnouncement(page);
   await openWavingArmTemplate(page);
   const chain = page.getByTestId('ik-chain-summary');
   await expect(chain).toHaveAttribute('data-chain-handle', /.+/);
   const chainJoints = async () => [await chain.getAttribute('data-chain-root'), await chain.getAttribute('data-chain-handle')];
-  expect(await chainJoints(), 'the lesson chain starts away from the elbow').not.toContain('right_elbow');
+  const whole = await chainJoints();
+  expect(whole, 'the lesson moves the whole arm').toEqual(['right_shoulder', 'right_hand']);
+  const fold = page.getByTestId('fold-direction-control');
+  await expect(fold, 'the elbow of a wave points down').toContainText('left');
   type JointTarget = { id: string; x: number; y: number; radius: number };
   const state = page.getByTestId('path-three-puppet-state');
   let elbow: JointTarget | undefined;
@@ -1224,7 +1227,8 @@ test('A press beside a hinge, past its drawn halo, picks that joint', async ({ p
   const offset = (haloRadius + targetRadius) / 2;
   expect(offset, 'the press lands outside the drawn hinge').toBeGreaterThan(haloRadius + 0.5);
   await page.mouse.click(elbow!.x, elbow!.y + offset);
-  await expect.poll(chainJoints, { message: 'the press past the halo still picks the elbow' }).toContain('right_elbow');
+  await expect(fold, 'the press past the halo still folds the elbow').toContainText('right');
+  expect(await chainJoints(), 'the whole arm goes on moving').toEqual(whole);
 });
 
 test('A press beside a joint the path cannot use selects the part and keeps the path joints', async ({ page }) => {
@@ -2761,16 +2765,14 @@ test('Path Editor sensemaking follows selected part, lock state, and anchor hand
   await expect(page.getByTestId('ik-chain-summary')).toHaveAttribute('data-chain-root', 'right_shoulder');
   await expect(page.getByTestId('ik-chain-summary')).toHaveAttribute('data-chain-handle', 'right_hand');
   await openMotionJointOptions(page);
-  await expect(page.getByLabel('Motion start')).toHaveValue('right_shoulder');
-  await expect(page.getByLabel('Motion handle')).toHaveValue('right_hand');
-  await expect(page.getByTestId('ik-chain-summary')).toContainText('Motion ready');
+  await expect(page.getByTestId('ik-chain-summary')).toHaveAttribute('data-chain-root', 'right_shoulder');
+  await expect(page.getByLabel('Follows the path')).toHaveValue('right_hand');
   await page.getByRole('button', { name: 'Fold left', exact: true }).click();
   await expect(page.getByTestId('fold-direction-control')).toContainText('left');
   await page.getByTestId('ik-chain-root-options').getByRole('button', { name: 'right elbow' }).click();
-  await expect(page.getByLabel('Motion start')).toHaveValue('right_elbow');
-  await expect(page.getByLabel('Motion handle')).toHaveValue('right_hand');
-  await expect(page.getByLabel('Motion start')).toHaveValue('right_elbow');
-  await expect(page.getByTestId('ik-chain-summary')).toContainText('Motion ready');
+  await expect(page.getByTestId('ik-chain-summary')).toHaveAttribute('data-chain-root', 'right_elbow');
+  await expect(page.getByLabel('Follows the path')).toHaveValue('right_hand');
+  await expect(page.getByTestId('ik-chain-summary')).toHaveAttribute('data-chain-root', 'right_elbow');
   await expect(page.getByTestId('ik-chain-summary')).toHaveAttribute('data-chain-kind', 'two-joint-direct');
   await expect(page.getByTestId('fold-direction-control')).toHaveCount(0);
   await expect(page.getByTestId('path-shape-controls')).toBeVisible();
@@ -2783,25 +2785,24 @@ test('Path Editor sensemaking follows selected part, lock state, and anchor hand
   await expect(pathState).toHaveAttribute('data-three-selected-path-closed', 'false');
 
   await expect(pathState).toHaveAttribute('data-three-selected-path-point-count', /[3-9]/);
-  await expect(page.getByTestId('free-draw-status')).toContainText('Path ready');
+  await expect(page.getByTestId('free-draw-status')).toContainText('Press Automatic to move the whole limb');
 
   await page.getByTestId('novice-path-panel').getByText('More', { exact: true }).click();
   const stopButtonBeforePreview = page.getByTestId('novice-path-panel').getByRole('button', { name: 'Pause all paths', exact: true });
   await clickOptionalButton(stopButtonBeforePreview, 'Path Stop');
   await openMotionJointOptions(page);
-  await page.getByLabel('Motion handle').selectOption('right_hand');
+  await page.getByLabel('Follows the path').selectOption('right_hand');
   await page.getByTestId('ik-chain-root-options').getByRole('button', { name: 'right shoulder' }).click();
-  await expect(page.getByLabel('Motion start')).toHaveValue('right_shoulder');
-  await expect(page.getByLabel('Motion handle')).toHaveValue('right_hand');
-  await expect(page.getByTestId('ik-chain-summary')).toContainText('Motion ready');
+  await expect(page.getByTestId('ik-chain-summary')).toHaveAttribute('data-chain-root', 'right_shoulder');
+  await expect(page.getByLabel('Follows the path')).toHaveValue('right_hand');
   await page.getByTestId('novice-path-panel').getByRole('button', { name: /Play/i }).click();
   await expect(page.getByTestId('path-three-puppet-canvas')).toBeVisible();
   await expect(pathState).toHaveAttribute('data-three-part-count', /[1-9]/);
   await page.getByTestId('novice-path-panel').getByRole('button', { name: 'Pause all paths', exact: true }).click();
   await openMotionJointOptions(page);
   await page.getByTestId('ik-chain-root-options').getByRole('button', { name: 'right elbow' }).click();
-  await expect(page.getByLabel('Motion start')).toHaveValue('right_elbow');
-  await expect(page.getByLabel('Motion handle')).toHaveValue('right_hand');
+  await expect(page.getByTestId('ik-chain-summary')).toHaveAttribute('data-chain-root', 'right_elbow');
+  await expect(page.getByLabel('Follows the path')).toHaveValue('right_hand');
   await clickStage(page, 'Character');
   await page.getByTestId('character-part-item-right_hand_part').click();
   await expect(page.getByTestId('character-rig-actions')).toBeVisible();
@@ -2922,8 +2923,8 @@ test('Mechanism target ownership stays on the arm when a foot path is added', as
   await expect(page.getByTestId('ik-chain-summary')).toHaveAttribute('data-chain-root', 'right_hip');
   await expect(page.getByTestId('ik-chain-summary')).toHaveAttribute('data-chain-handle', 'right_foot');
   await openMotionJointOptions(page);
-  await page.getByLabel('Motion handle').selectOption('right_foot');
-  await expect(page.getByLabel('Motion handle')).toHaveValue('right_foot');
+  await page.getByLabel('Follows the path').selectOption('right_foot');
+  await expect(page.getByLabel('Follows the path')).toHaveValue('right_foot');
 
   await expect.poll(async () => {
     const ownership = await readOwnership();
@@ -3265,7 +3266,7 @@ test('Character tab owns body layer and skeleton edits used by design controls',
 
   await page.getByRole('button', { name: /Mechanism Design/i }).click();
   await page.getByLabel('Mechanism target').selectOption('right_arm_lower');
-  const anchorOptionsWithJoint = await page.getByLabel('Motion handle').evaluate((select: HTMLSelectElement) => Array.from(select.options).map(option => option.value));
+  const anchorOptionsWithJoint = await page.getByLabel('Follows the path').evaluate((select: HTMLSelectElement) => Array.from(select.options).map(option => option.value));
   expect(anchorOptionsWithJoint).toContain(newJointId);
 
   await clickStage(page, 'Character');
@@ -3275,7 +3276,7 @@ test('Character tab owns body layer and skeleton edits used by design controls',
   const anchorOptionsAfterJointRemove = await editJoint.evaluate((select: HTMLSelectElement) => Array.from(select.options).map(option => option.value));
   expect(anchorOptionsAfterJointRemove).not.toContain(newJointId);
   await page.getByRole('button', { name: /Mechanism Design/i }).click();
-  const designAnchorOptionsAfterRemove = await page.getByLabel('Motion handle').evaluate((select: HTMLSelectElement) => Array.from(select.options).map(option => option.value));
+  const designAnchorOptionsAfterRemove = await page.getByLabel('Follows the path').evaluate((select: HTMLSelectElement) => Array.from(select.options).map(option => option.value));
   expect(designAnchorOptionsAfterRemove).not.toContain(newJointId);
 
   await page.getByRole('button', { name: /Path Editor/i }).click();
@@ -5172,13 +5173,13 @@ test('Mechanism Design library chips, target filters, delete, and enabled export
   await page.getByLabel('Mechanism target').selectOption('right_arm_lower');
   await expect(page.getByLabel('Mechanism motion path')).toContainText('Right lower arm path');
   await expect(page.getByLabel('Mechanism motion path')).not.toContainText('pts');
-  const anchorOptionValues = await page.getByLabel('Motion handle').evaluate((select: HTMLSelectElement) => Array.from(select.options).map(option => option.value));
+  const anchorOptionValues = await page.getByLabel('Follows the path').evaluate((select: HTMLSelectElement) => Array.from(select.options).map(option => option.value));
   expect(anchorOptionValues).toEqual(['', 'right_elbow', 'right_hand']);
-  const anchorOptions = await page.getByLabel('Motion handle').evaluate((select: HTMLSelectElement) => Array.from(select.options).map(option => option.textContent ?? ''));
+  const anchorOptions = await page.getByLabel('Follows the path').evaluate((select: HTMLSelectElement) => Array.from(select.options).map(option => option.textContent ?? ''));
   expect(anchorOptions.join(' ')).toContain('right elbow · 2 joints');
   expect(anchorOptions.join(' ')).toContain('right hand · 3 joints');
   expect(anchorOptions.join(' ')).not.toContain('left hand');
-  await expect(page.getByLabel('Motion handle')).toHaveValue('right_hand');
+  await expect(page.getByLabel('Follows the path')).toHaveValue('right_hand');
   await expect(page.getByTestId('mechanism-ik-chain-summary')).toHaveCount(0);
   const armPathId = await page.getByLabel('Mechanism motion path').inputValue();
   expect(armPathId).toBeTruthy();
@@ -5197,7 +5198,7 @@ test('Mechanism Design library chips, target filters, delete, and enabled export
   await page.locator('label').filter({ hasText: 'Enabled' }).locator('input[type="checkbox"]').check();
   await page.getByLabel('Mechanism target').selectOption('right_arm_lower');
   await page.getByLabel('Mechanism motion path').selectOption(armPathId);
-  await page.getByLabel('Motion handle').selectOption('right_hand');
+  await page.getByLabel('Follows the path').selectOption('right_hand');
   await applyFourBarFromFoundry(page);
   await page.getByRole('button', { name: 'Blueprint', exact: true }).last().click();
   await expect(page.getByTestId('blueprint-build-print')).toBeEnabled();

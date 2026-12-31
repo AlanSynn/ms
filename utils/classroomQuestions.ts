@@ -85,7 +85,7 @@ export const MECHANISM_QUESTIONS: Record<(typeof ENABLED_MECHANISM_TYPES)[number
       lookAt: 'the line of the mechanism beside your path',
       tool: 'foundry.mechPath',
       hint: 'Change only one link at a time. Then you know which one did it.',
-      expectedAnswer: 'The input link. One size longer makes the motion about two hole spaces longer. The coupler and the output link hardly change its length and move it by about one hole space. So the input link sets the length of the motion, and the other two set its place.',
+      expectedAnswer: 'The input link. One size longer makes the motion two or three hole spaces longer. The coupler and the output link hardly change its length and move it by one or two hole spaces. So the input link sets the length of the motion, and the other two set its place.',
       evidenceCue: 'The student tells the length of the motion from its place.',
     },
   ],

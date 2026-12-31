@@ -20,7 +20,7 @@ import {
 import { boardHoles, boardToScene, defaultPhysicalKit, localPivotOffsetForScene, SCENE_PX_PER_MM, sceneBoundsForSheet, sceneToBoard, sceneToBoardRaw } from './coordinates';
 import { FABRICATION_GEAR_SPECS, FABRICATION_RING_GEAR_SPEC } from './fabricationContract';
 import { fabricationPitchMmForMechanism, REFERENCE_DEFAULTS, isReferenceFoundryVisible, mechanismForSpacing, normalizeMechanismToFabricationSet, normalizeMechanismToReference } from './mechanismReference';
-import { describeMotionChain, preferredMotionJointId } from './motionChains';
+import { describeMotionChain, motionJointChain, preferredMotionJointId } from './motionChains';
 import { defaultCamProfileSamples, gearTrainOutputRatio, generateCurvePoints, normalizeCamProfileSamples, planetaryCarrierOutputRatio, planetaryPlanetSpinRatio } from './kinematics';
 import { generateFoundryPlaybackPointTraces } from './foundryPlayback';
 import { clampNumber, finiteNumber, sanitizeHexColor, sanitizeMechanismType, sanitizePoint } from './sanitize';
@@ -936,21 +936,17 @@ type GuideFourBar = {
     couplerHole?: number;
     phaseOffset: number;
     direction: 1 | -1;
+    /** With this one the torso can stand on the beams of a kit, which has no board behind it. */
+    forKit?: boolean;
 };
 
 /** A guide's mechanism and the path that it draws. */
 type GuideStart = { mechanism: MechanismConfig; path: ProjectMotionPath };
 
-/** A four-bar of a guide with its first pivot in this hole, and its line as the path. Undefined when it does not fit on the board or does not go round. */
-const guideFourBarAt = (
-    kit: PhysicalKitSettings,
-    mechanism: MechanismConfig,
-    path: ProjectMotionPath,
-    placement: GuideFourBar,
-    sceneAnchor: Point
-): GuideStart | undefined => {
+/** A mechanism with the links of a guide's four-bar and its first pivot in this place. */
+const guideFourBar = (kit: PhysicalKitSettings, mechanism: MechanismConfig, placement: GuideFourBar, sceneAnchor: Point): MechanismConfig => {
     const cell = kit.gridPitchMm * SCENE_PX_PER_MM;
-    const candidate = normalizeMechanismToFabricationSet({
+    return normalizeMechanismToFabricationSet({
         ...mechanism,
         anchorX: sceneAnchor.x,
         anchorY: sceneAnchor.y,
@@ -967,10 +963,26 @@ const guideFourBarAt = (
         sceneAnchor,
         source: 'optimized'
     });
+};
+
+/** The line that the output of a guide's four-bar draws. */
+const guideLine = (mechanism: MechanismConfig, { outputTraceId }: GuideFourBar, pointCount: number) =>
+    generateFoundryPlaybackPointTraces(mechanism, pointCount).traces.find(trace => trace.id === outputTraceId)?.points ?? [];
+
+/** A four-bar of a guide with its first pivot in this hole, and its line as the path. Undefined when it does not fit on the board or does not go round. */
+const guideFourBarAt = (
+    kit: PhysicalKitSettings,
+    mechanism: MechanismConfig,
+    path: ProjectMotionPath,
+    placement: GuideFourBar,
+    sceneAnchor: Point
+): GuideStart | undefined => {
+    const cell = kit.gridPitchMm * SCENE_PX_PER_MM;
+    const candidate = guideFourBar(kit, mechanism, placement, sceneAnchor);
     const traceSet = generateFoundryPlaybackPointTraces(candidate, 96);
     const generatedPath = traceSet.traces.find(trace => trace.id === placement.outputTraceId)?.points ?? [];
     const board = sceneToBoardRaw(sceneAnchor, kit);
-    const groundRadians = (candidate.groundAngle * Math.PI) / 180;
+    const groundRadians = (placement.groundAngle * Math.PI) / 180;
     const groundBoard = sceneToBoardRaw({
         x: sceneAnchor.x + candidate.groundLength * Math.cos(groundRadians),
         y: sceneAnchor.y + candidate.groundLength * Math.sin(groundRadians)
@@ -1032,33 +1044,55 @@ const guideFourBarAt = (
 };
 
 /**
- * The four-bars that move the character of a guide, each with the place of its first pivot in the scene. The first one is the
- * guide's own. A later one makes about the same motion where that one cannot be built: with the few strips of a kit, whose spare
- * holes run into another strip, or on a board with holes so far apart that the character does not reach it.
+ * The four-bars that move the character of a guide. The first one is the guide's own and stands at `at`. The others make about
+ * the same motion where that one cannot be built: with the few strips of a kit, whose spare holes run into another strip, or on
+ * a board with other holes. `tests/guides-on-every-board.test.ts` holds how the limb folds with each of them.
  */
 const GUIDE_FOUR_BARS = {
-    'waving-arm': [
-        { at: { x: 0, y: -200 }, groundAngle: 90, groundCells: 8, crankCells: 2, couplerCells: 8, rockerCells: 4, assemblyMode: 'crossed', outputTraceId: 'C', phaseOffset: (8 / 36) * Math.PI * 2, direction: -1 },
-        { at: { x: -60, y: -100 }, groundAngle: 90, groundCells: 7, crankCells: 2, couplerCells: 7, rockerCells: 6, assemblyMode: 'crossed', outputTraceId: 'C', phaseOffset: (6 / 36) * Math.PI * 2, direction: -1 },
-        { at: { x: -80, y: -200 }, groundAngle: 90, groundCells: 6, crankCells: 1, couplerCells: 6, rockerCells: 4, assemblyMode: 'crossed', outputTraceId: 'C', phaseOffset: (7 / 36) * Math.PI * 2, direction: -1 },
-        { at: { x: 40, y: -80 }, groundAngle: 90, groundCells: 5, crankCells: 2, couplerCells: 5, rockerCells: 3, assemblyMode: 'crossed', outputTraceId: 'C', phaseOffset: (8 / 36) * Math.PI * 2, direction: -1 }
-    ],
-    'walking-leg': [
-        { at: { x: -80, y: -200 }, groundAngle: 90, groundCells: 8, crankCells: 2, couplerCells: 4, rockerCells: 8, assemblyMode: 'crossed', outputTraceId: 'C', phaseOffset: (21 / 36) * Math.PI * 2, direction: 1 },
-        { at: { x: 140, y: 20 }, groundAngle: 180, groundCells: 6, crankCells: 2, couplerCells: 5, rockerCells: 6, assemblyMode: 'open', outputTraceId: 'C', phaseOffset: (26 / 36) * Math.PI * 2, direction: 1 },
-        { at: { x: 240, y: 120 }, groundAngle: 180, groundCells: 8, crankCells: 2, couplerCells: 8, rockerCells: 8, assemblyMode: 'open', outputTraceId: 'C', phaseOffset: (26 / 36) * Math.PI * 2, direction: 1 },
-        { at: { x: 180, y: 120 }, groundAngle: 180, groundCells: 6, crankCells: 1, couplerCells: 6, rockerCells: 7, assemblyMode: 'open', outputTraceId: 'C', phaseOffset: (27 / 36) * Math.PI * 2, direction: 1 },
-        { at: { x: -80, y: -160 }, groundAngle: 90, groundCells: 4, crankCells: 1, couplerCells: 3, rockerCells: 5, assemblyMode: 'crossed', outputTraceId: 'C', phaseOffset: (20 / 36) * Math.PI * 2, direction: 1 }
-    ]
-} as const satisfies Record<string, ReadonlyArray<GuideFourBar & { at: Point }>>;
+    'waving-arm': {
+        at: { x: 0, y: -200 },
+        fourBars: [
+            { groundAngle: 90, groundCells: 8, crankCells: 2, couplerCells: 8, rockerCells: 4, assemblyMode: 'crossed', outputTraceId: 'C', phaseOffset: (8 / 36) * Math.PI * 2, direction: -1 },
+            { groundAngle: 90, groundCells: 6, crankCells: 1, couplerCells: 8, rockerCells: 4, assemblyMode: 'crossed', outputTraceId: 'C', phaseOffset: (8 / 36) * Math.PI * 2, direction: -1, forKit: true },
+            { groundAngle: 90, groundCells: 7, crankCells: 2, couplerCells: 7, rockerCells: 6, assemblyMode: 'crossed', outputTraceId: 'C', phaseOffset: (6 / 36) * Math.PI * 2, direction: -1 },
+            { groundAngle: 90, groundCells: 5, crankCells: 2, couplerCells: 5, rockerCells: 3, assemblyMode: 'crossed', outputTraceId: 'C', phaseOffset: (8 / 36) * Math.PI * 2, direction: -1 },
+            { groundAngle: 90, groundCells: 6, crankCells: 1, couplerCells: 6, rockerCells: 4, assemblyMode: 'crossed', outputTraceId: 'C', phaseOffset: (7 / 36) * Math.PI * 2, direction: -1 },
+            { groundAngle: 90, groundCells: 5, crankCells: 1, couplerCells: 6, rockerCells: 3, assemblyMode: 'crossed', outputTraceId: 'C', phaseOffset: (8 / 36) * Math.PI * 2, direction: -1 }
+        ]
+    },
+    'walking-leg': {
+        at: { x: 240, y: 40 },
+        fourBars: [
+            { groundAngle: 180, groundCells: 5, crankCells: 1, couplerCells: 7, rockerCells: 6, assemblyMode: 'open', outputTraceId: 'C', phaseOffset: (30 / 36) * Math.PI * 2, direction: 1, forKit: true },
+            { groundAngle: 180, groundCells: 5, crankCells: 1, couplerCells: 7, rockerCells: 7, assemblyMode: 'open', outputTraceId: 'C', phaseOffset: (31 / 36) * Math.PI * 2, direction: 1 },
+            { groundAngle: 0, groundCells: 6, crankCells: 1, couplerCells: 8, rockerCells: 4, assemblyMode: 'crossed', outputTraceId: 'C', phaseOffset: (21 / 36) * Math.PI * 2, direction: 1, forKit: true },
+            { groundAngle: 180, groundCells: 4, crankCells: 1, couplerCells: 4, rockerCells: 4, assemblyMode: 'open', outputTraceId: 'C', phaseOffset: (30 / 36) * Math.PI * 2, direction: 1 },
+            { groundAngle: 180, groundCells: 6, crankCells: 1, couplerCells: 6, rockerCells: 7, assemblyMode: 'open', outputTraceId: 'C', phaseOffset: (31 / 36) * Math.PI * 2, direction: 1 },
+            { groundAngle: 90, groundCells: 8, crankCells: 1, couplerCells: 3, rockerCells: 8, assemblyMode: 'crossed', outputTraceId: 'C', phaseOffset: (25 / 36) * Math.PI * 2, direction: 1 }
+        ]
+    }
+} as const satisfies Record<string, { at: Point; fourBars: readonly GuideFourBar[] }>;
 
 /** So far a guide's mechanism moves to find a hole where it can be built. Further away the character would stand in another way. */
 const GUIDE_ROOM_PX = 40 * SCENE_PX_PER_MM;
 
+/** So far the elbow or the knee of a guide folds. Folded more it looks broken, and close to straight one of cardboard can snap over to the other side. */
+const GUIDE_FOLD_DEG = { least: 8, most: 110 };
+
+const foldsWell = ({ skeleton }: ProjectState, { chainRootJointId, targetAnchorJointId }: ProjectMotionPath, line: readonly Point[]) => {
+    const chain = motionJointChain(skeleton!, chainRootJointId!, targetAnchorJointId!).map(id => skeleton!.joints[id].position);
+    if (chain.length !== 3) return true;
+    const [upper, lower] = [pointDistance(chain[0], chain[1]), pointDistance(chain[1], chain[2])];
+    return line.every(point => {
+        const fold = Math.acos((pointDistance(chain[0], point) ** 2 - upper ** 2 - lower ** 2) / (2 * upper * lower)) * 180 / Math.PI;
+        return fold >= GUIDE_FOLD_DEG.least && fold <= GUIDE_FOLD_DEG.most;
+    });
+};
+
 /**
- * What a guide with a character starts with on this board and with this kit: its own mechanism where the guide has it, or else
- * in the nearest hole where it can be built, or else the next one of its list. Boards with an even number of holes have none in
- * the middle, so there nothing can stay where it is. Undefined when no hole will do.
+ * What a guide with a character starts with on this board and with this kit: of the mechanisms and holes with which it can be
+ * built, those that keep the hand or the foot closest to the line of the guide while the limb folds well. Undefined when no hole
+ * will do.
  */
 const guideStart = (guide: ProjectState, settings: AppSettings): GuideStart | undefined => {
     const id = guide.metadata.classroomLessonId;
@@ -1066,18 +1100,30 @@ const guideStart = (guide: ProjectState, settings: AppSettings): GuideStart | un
     const [mechanism] = guide.mechanisms;
     const path = guide.paths[mechanism?.targetPathId ?? ''];
     if (!path) return undefined;
-    const holes = boardHoles(kit);
     const fourBar = { ...mechanism, fabricationMetadata: { ...mechanism.fabricationMetadata, gridPitchMm: kit.gridPitchMm } };
-    const fourBars = id === 'waving-arm' || id === 'walking-leg' ? GUIDE_FOUR_BARS[id] : [];
-    const designs: Array<{ at: Point; make: (hole: Point) => GuideStart | undefined }> = id === 'spin-gears'
-        ? [{ at: { x: mechanism.anchorX ?? 0, y: mechanism.anchorY ?? 0 }, make: hole => guideGearsAt(kit, mechanism, path, hole) }]
-        : fourBars.map(design => ({ at: design.at, make: hole => guideFourBarAt(kit, fourBar, path, design, hole) }));
-    for (const { at, make } of designs) {
-        const near = holes.map(hole => ({ hole, away: Math.round(pointDistance(hole, at)) })).filter(({ away }) => away <= GUIDE_ROOM_PX).sort((a, b) => a.away - b.away);
-        for (const { hole } of near) {
-            const start = make(hole);
-            if (start && isReadyToBuild({ ...guide, settings, mechanisms: [start.mechanism], paths: { [path.id]: start.path } }, start.mechanism, start.path)) return start;
-        }
+    const fourBars: readonly GuideFourBar[] = id === 'waving-arm' || id === 'walking-leg' ? GUIDE_FOUR_BARS[id].fourBars : [];
+    const zero = { x: 0, y: 0 };
+    // Each with the line that it draws when its first hole is in the middle of the board.
+    const designs: Array<{ line: Point[]; behind: number; make: (hole: Point) => GuideStart | undefined }> = id === 'spin-gears'
+        ? [{ line: guideGearsAt(kit, mechanism, path, zero).path.points, behind: 0, make: hole => guideGearsAt(kit, mechanism, path, hole) }]
+        : fourBars.map(design => ({ line: guideLine(guideFourBar(kit, fourBar, design, zero), design, 24), behind: kit.buildKit && !design.forKit ? 1e3 : 0, make: hole => guideFourBarAt(kit, fourBar, path, design, hole) }));
+    const holes = boardHoles(kit);
+    const tries = designs.flatMap(({ line, behind, make }) => {
+        // The way from each point of this line to the same moment of the guide's own.
+        const ways = line.map(({ x, y }, index) => {
+            const own = path.points[Math.floor(index * path.points.length / line.length)];
+            return { x: own.x - x, y: own.y - y };
+        });
+        const at = { x: ways.reduce((sum, { x }) => sum + x, 0) / ways.length, y: ways.reduce((sum, { y }) => sum + y, 0) / ways.length };
+        return holes.filter(hole => pointDistance(hole, at) <= GUIDE_ROOM_PX).map(hole => ({
+            hole, make,
+            away: behind + Math.round(ways.reduce((sum, way) => sum + pointDistance(way, hole), 0) / ways.length)
+                + (foldsWell(guide, path, line.map(({ x, y }) => ({ x: x + hole.x, y: y + hole.y }))) ? 0 : 1e4)
+        }));
+    }).sort((a, b) => a.away - b.away);
+    for (const { hole, make } of tries) {
+        const start = make(hole);
+        if (start && isReadyToBuild({ ...guide, settings, mechanisms: [start.mechanism], paths: { [path.id]: start.path } }, start.mechanism, start.path)) return start;
     }
     return undefined;
 };
@@ -1157,6 +1203,9 @@ export const createLessonProject = (lessonId: ClassroomLessonId): ProjectState =
         ? { ...createEmptyProject(), ...birdLesson(defaultSettings()) }
         : createSampleProject({ includeMechanism: lesson.id === 'waving-arm' });
     const lessonSkeleton = project.skeleton ?? defaultSkeleton();
+    // An arm that waves or turns a crank keeps its elbow down, and a leg that steps bends its knee to the front.
+    lessonSkeleton.joints.right_elbow.bendDirection = -1;
+    lessonSkeleton.joints.right_knee.bendDirection = 1;
     let paths = project.paths;
     let mechanisms = project.mechanisms;
     let selectedPartId = project.selectedPartId;
@@ -1186,8 +1235,8 @@ export const createLessonProject = (lessonId: ClassroomLessonId): ProjectState =
                 },
                 // H13 -> H5 is the closest sampled board-valid output motion
                 // to the authored wave while keeping the arm comfortably reachable.
-                GUIDE_FOUR_BARS['waving-arm'][0],
-                GUIDE_FOUR_BARS['waving-arm'][0].at
+                GUIDE_FOUR_BARS['waving-arm'].fourBars[0],
+                GUIDE_FOUR_BARS['waving-arm'].at
             )!;
             paths = { ...paths, [armPath.id]: baseline.path };
             mechanisms = [baseline.mechanism];
@@ -1261,10 +1310,8 @@ export const createLessonProject = (lessonId: ClassroomLessonId): ProjectState =
                 recommendation: lesson.description
             },
             paths[pathId],
-            // F13 -> F5 is the closest sampled board-valid output motion
-            // to the authored step while keeping the leg comfortably reachable.
-            GUIDE_FOUR_BARS['walking-leg'][0],
-            GUIDE_FOUR_BARS['walking-leg'][0].at
+            GUIDE_FOUR_BARS['walking-leg'].fourBars[0],
+            GUIDE_FOUR_BARS['walking-leg'].at
         )!;
         paths = { [pathId]: baseline.path };
         mechanisms = [baseline.mechanism];
@@ -1278,7 +1325,7 @@ export const createLessonProject = (lessonId: ClassroomLessonId): ProjectState =
         const gearRadii: [number, number] = [20, 60];
         Object.assign(gear, {
             anchorX: 200,
-            anchorY: 80,
+            anchorY: 40,
             groundAngle: 180,
             groundLength: 80,
             crankLength: gearRadii[0],
@@ -1286,8 +1333,8 @@ export const createLessonProject = (lessonId: ClassroomLessonId): ProjectState =
             gearTrainRadii: gearRadii,
             gearRatio: gearTrainOutputRatio(gearRadii),
             speed2: gearTrainOutputRatio(gearRadii),
-            transform: { x: 200, y: 80, rotation: 0, scale: 1 },
-            sceneAnchor: { x: 200, y: 80 },
+            transform: { x: 200, y: 40, rotation: 0, scale: 1 },
+            sceneAnchor: { x: 200, y: 40 },
             targetPartId: 'right_hand_part',
             targetPathId: pathId,
             targetAnchorJointId: 'right_hand',

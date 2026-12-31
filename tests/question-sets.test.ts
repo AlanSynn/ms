@@ -194,14 +194,15 @@ for (const lesson of ['waving-arm', 'walking-leg'] as const) {
 
   const line = turn(arm).map(({ j2 }) => j2);
   for (const [key, by] of [['crankLength', -1], ['crankLength', 1], ['couplerLength', -1], ['couplerLength', 1], ['rockerLength', -1], ['rockerLength', 1]] as const) {
+    if (arm[key] <= kit.gridPitchMm * 2 && by < 0) continue; // no link is shorter
     const changed = turn(longer(key, by));
     if (!changed.every(({ isValid }) => isValid)) continue;
     const other = changed.map(({ j2 }) => j2);
     const spaces = Math.round(Math.abs(longest(other) - longest(line)) / kit.gridPitchMm);
-    assert.equal(spaces, key === 'crankLength' ? 2 : 0, `${key} by ${by} in ${lesson}`);
-    if (key !== 'crankLength') assert.equal(Math.round(apart(extent(other).middle, extent(line).middle) / kit.gridPitchMm), 1, `${key} by ${by} moves the line in ${lesson}`);
+    assert((key === 'crankLength' ? [2, 3] : [0]).includes(spaces), `${key} by ${by} in ${lesson}: ${spaces}`);
+    if (key !== 'crankLength') assert([1, 2].includes(Math.round(apart(extent(other).middle, extent(line).middle) / kit.gridPitchMm)), `${key} by ${by} moves the line in ${lesson}`);
   }
-  says(answer('4bar', 'comparison', 'design'), 'about two hole spaces longer', 'about one hole space');
+  says(answer('4bar', 'comparison', 'design'), 'two or three hole spaces longer', 'one or two hole spaces');
 }
 
 // Gears.

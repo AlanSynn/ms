@@ -24,6 +24,8 @@ interface PathInspectorPanelProps {
   setBendDirection: (bendDirection: number) => void;
 }
 
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
 export const PathInspectorPanel = ({
   project,
   selectedPartId,
@@ -58,13 +60,9 @@ export const PathInspectorPanel = ({
         <div className="rounded-2xl bg-slate-100 p-3 text-sm text-slate-600">
           <div className="font-bold text-slate-800">Path</div>
           <div>
-            {readiness?.playable
-              ? selectedPath.closed
-                ? "Loop ready"
-                : "Curve ready"
-              : readiness?.reason}
+            {readiness?.reason ?? (selectedPath.closed ? "Loop ready" : "Curve ready")}
           </div>
-          {motionWarning && <div role="status" className="text-amber-800" data-testid="path-motion-warning">{motionWarning}</div>}
+          {motionWarning && !readiness?.reason && <div role="status" className="text-amber-800" data-testid="path-motion-warning">{motionWarning}</div>}
           <div>
             {selectedPoint !== null && selectedPath.points[selectedPoint]
               ? "Point selected."
@@ -83,53 +81,65 @@ export const PathInspectorPanel = ({
               data-chain-handle={targetJointId ?? ""}
               data-chain-kind={ikDescriptor?.kind ?? "invalid"}
             >
-              <div className="font-bold text-slate-800">
-                {selectedPath ? "Start → Handle" : "New path defaults"}
-              </div>
+              {!selectedPath && <div className="font-bold text-slate-800">New path defaults</div>}
               {ikDescriptor?.jointCount ? (
                 <>
-                  <div>{jointLabel(rootJointId)} → {jointLabel(targetJointId)}</div>
-                  <div className="mt-1 text-xs text-slate-500">
-                    {ikDescriptor.jointCount} {ikDescriptor.jointCount === 1 ? "joint" : "joints"}
-                    {readiness?.playable ? " · Motion ready" : ""}
-                  </div>
+                  <div className="font-bold text-slate-800">{sentence(jointLabel(targetJointId))} follows the path</div>
+                  {rootJointId !== targetJointId && <div>{sentence(jointLabel(rootJointId))} stays in place</div>}
                 </>
               ) : <div>Pick a part with joints.</div>}
               {ikDescriptor?.warning && <div className="mt-1 text-xs text-amber-800" role="status">{ikDescriptor.warning}</div>}
+              {resetMotionJoints && (
+                <button type="button" className="btn-secondary mt-2" disabled={pathLocked} onClick={resetMotionJoints}>
+                  Automatic
+                </button>
+              )}
             </div>
-            <details className="advanced-panel" data-testid="motion-joint-options">
-              <summary>Change joints</summary>
-              <div className="mt-3 space-y-3">
-                {resetMotionJoints && (
+            {ikDescriptor?.canFold && bendJoint && (
+              <div className="fold-picker" data-testid="fold-direction-control">
+                <div>
+                  <div className="field-label">
+                    Fold
+                  </div>
+                  <div className="text-sm text-slate-600">
+                    {jointLabel(bendJoint.id)} · {bendJoint.bendDirection < 0 ? "left" : "right"}
+                  </div>
+                </div>
+                <div className="flex gap-2" role="group" aria-label="Fold">
                   <button
                     type="button"
-                    className="btn-secondary"
-                    disabled={pathLocked || !selectedPath}
-                    onClick={resetMotionJoints}
+                    aria-label="Fold left"
+                    aria-pressed={bendJoint.bendDirection < 0}
+                    className={`btn-secondary ${bendJoint.bendDirection < 0 ? "active" : ""}`}
+                    disabled={pathLocked || bendJoint.locked}
+                    onClick={() => setBendDirection(-1)}
                   >
-                    Automatic
+                    Left
                   </button>
-                )}
-                <label className="field-label">
-                  Start
-                  <select
-                    aria-label="Motion start"
-                    className="field mt-1"
-                    disabled={pathLocked || !selectedPath}
-                    value={rootJointId ?? ""}
-                    onChange={(e) => updateChainRoot(e.target.value)}
+                  <button
+                    type="button"
+                    aria-label="Fold right"
+                    aria-pressed={bendJoint.bendDirection >= 0}
+                    className={`btn-secondary ${bendJoint.bendDirection >= 0 ? "active" : ""}`}
+                    disabled={pathLocked || bendJoint.locked}
+                    onClick={() => setBendDirection(1)}
                   >
-                    {chainRootOptions.map((id) => (
-                      <option key={id} value={id}>{jointLabel(id)}</option>
-                    ))}
-                  </select>
-                </label>
-                {selectedPath && (
-                  <div className="flex flex-wrap gap-2" data-testid="ik-chain-root-options">
-                    {chainRootOptions.map((id) => (
+                    Right
+                  </button>
+                </div>
+              </div>
+            )}
+            {selectedPath && <details className="advanced-panel" data-testid="motion-joint-options">
+              <summary>Change joints</summary>
+              <div className="mt-3 space-y-3">
+                <div>
+                  <div className="field-label" id="stays-in-place">Stays in place</div>
+                  <div className="mt-1 flex flex-wrap gap-2" role="group" aria-labelledby="stays-in-place" data-testid="ik-chain-root-options">
+                    {chainRootOptions.filter((id) => id !== targetJointId || id === rootJointId).map((id) => (
                       <button
                         type="button"
                         key={id}
+                        aria-pressed={id === rootJointId}
                         className={`btn-secondary ${id === rootJointId ? "active" : ""}`}
                         disabled={pathLocked}
                         onClick={() => updateChainRoot(id)}
@@ -138,13 +148,12 @@ export const PathInspectorPanel = ({
                       </button>
                     ))}
                   </div>
-                )}
+                </div>
                 <label className="field-label">
-                  Handle
+                  Follows the path
                   <select
-                    aria-label="Motion handle"
                     className="field mt-1"
-                    disabled={pathLocked || !selectedPath}
+                    disabled={pathLocked}
                     value={targetJointId ?? ""}
                     onChange={(e) => updateIkHandle(e.target.value)}
                   >
@@ -156,42 +165,8 @@ export const PathInspectorPanel = ({
                   </select>
                 </label>
               </div>
-            </details>
+            </details>}
           </>
-        )}
-        {ikDescriptor?.canFold && bendJoint && (
-          <div className="fold-picker" data-testid="fold-direction-control">
-            <div>
-              <div className="field-label">
-                Fold
-              </div>
-              <div className="text-sm text-slate-600">
-                {jointLabel(bendJoint.id)} · {bendJoint.bendDirection < 0 ? "left" : "right"}
-              </div>
-            </div>
-            <div className="flex gap-2" role="group" aria-label="Fold">
-              <button
-                type="button"
-                aria-label="Fold left"
-                aria-pressed={bendJoint.bendDirection < 0}
-                className={`btn-secondary ${bendJoint.bendDirection < 0 ? "active" : ""}`}
-                disabled={pathLocked || bendJoint.locked}
-                onClick={() => setBendDirection(-1)}
-              >
-                Left
-              </button>
-              <button
-                type="button"
-                aria-label="Fold right"
-                aria-pressed={bendJoint.bendDirection >= 0}
-                className={`btn-secondary ${bendJoint.bendDirection >= 0 ? "active" : ""}`}
-                disabled={pathLocked || bendJoint.locked}
-                onClick={() => setBendDirection(1)}
-              >
-                Right
-              </button>
-            </div>
-          </div>
         )}
       </div>}
     </div>

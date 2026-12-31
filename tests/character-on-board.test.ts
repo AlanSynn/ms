@@ -162,7 +162,7 @@ const armAndLeg = { ...lesson, paths: { ...lesson.paths, ...walking.paths }, mec
 saysInOrder(armAndLeg, [
     'Join the parts with 11 fasteners. Leave Right foot and Right lower leg apart. Leave Right hand and Right lower arm apart.',
     'Put Right hand, then Right lower arm, on the fastener in hole 9 of the coupler, with a spacer.',
-    'Put Right foot, then Right lower leg, on the fastener in hole 5 of the coupler, with a spacer.',
+    'Put Right foot, then Right lower leg, on the fastener in hole 9 of the coupler, with a spacer.',
     `Pin Torso in front of the mechanisms at ${holesOf(armAndLeg)}, with 6 spacers on each fastener.`
 ]);
 

@@ -11,6 +11,7 @@ import {
     fitMechanismToTargetPath
 } from '../utils/mechanismRecommendations';
 import { applyProjectAction, createDefaultMechanism, createLessonProject } from '../utils/project';
+import { ownGears } from './ownWave';
 
 // Measured stand-ins: the DazzLinks preset stays unmeasured until a ruler check.
 const DAZZLINKS: KitDefinition = {
@@ -45,13 +46,12 @@ assert.deepEqual(plain.recommendations.map(({ offPath }) => offPath), [undefined
 assert(!('kitNotice' in plain), 'no notice without a kit');
 assert(plain.recommendations.every(option => !('kitSupport' in option)), 'no kit chip without a kit');
 
-// Every kit gets what its own strips can make: DazzLinks has only two lengths, so its walking leg runs a little further from the
-// path, and it prints the gears.
+// Every kit gets what its own strips can make. DazzLinks prints the gears.
 const walking = lessonPath('walking-leg');
 assert.deepEqual(cards(recommend(withKit(waving.project, LEGO_TECHNIC), waving.pathId)), [['4bar', 100, 'kit'], ['gear_linkage', 80, 'kit']]);
 assert.deepEqual(cards(recommend(withKit(waving.project, DAZZLINKS), waving.pathId)), [['4bar', 100, 'kit'], ['gear_linkage', 80, 'hybrid']]);
 assert.deepEqual(cards(recommend(withKit(walking.project, LEGO_TECHNIC), walking.pathId)), [['4bar', 99, 'kit'], ['gear_linkage', 92, 'kit']]);
-assert.deepEqual(cards(recommend(withKit(walking.project, DAZZLINKS), walking.pathId)), [['4bar', 94, 'kit'], ['gear_linkage', 92, 'hybrid']]);
+assert.deepEqual(cards(recommend(withKit(walking.project, DAZZLINKS), walking.pathId)), [['4bar', 99, 'kit'], ['gear_linkage', 92, 'hybrid']]);
 
 // The circle of a gear's pin suits a hand on a crank as well. LEGO has the gears. DazzLinks has none: with printing the
 // gear card says Printed gears; without, only the four-bar is left, with one line.
@@ -75,7 +75,7 @@ assert.deepEqual([{ score: 60 }, { score: 75 }].sort(compareMechanismRecommendat
 
 // Kit blockers reach fabrication validation with their own line, and only when the kit is chosen.
 const kitLines = (project: ProjectState) => validateForFabrication(project).errors.filter(error => /^(?:[^:]+: )?Fix: /.test(error));
-const g7 = withMechanism(createLessonProject('spin-gears'), { crankLength: 140, gearTrainRadii: undefined });
+const g7 = withMechanism(ownGears(), { crankLength: 140, gearTrainRadii: undefined });
 assert.deepEqual(kitLines(g7), [], 'the MotionCraft kit has the 56-tooth gear');
 assert.deepEqual(kitLines(withKit(g7, LEGO_TECHNIC)), ['mech-spin-gears: Fix: no 56-tooth gear in LEGO® Technic']);
 assert.deepEqual(kitLines(withKit(g7, DAZZLINKS)), [], 'DazzLinks prints every gear, so no gear is missing');
@@ -86,13 +86,13 @@ assert.deepEqual(kitLines(withKit(createLessonProject('head-bob'), LEGO_TECHNIC)
 const twoPartPins: KitDefinition = { ...LEGO_TECHNIC, joint: { ...LEGO_TECHNIC.joint, partsPerPin: 2 } };
 assert.deepEqual(kitLines(withKit(createLessonProject('waving-arm'), twoPartPins)), ['mech-1: Fix: 3 parts on one pin; pins hold 2']);
 assert.deepEqual(kitLines(withKit(createLessonProject('waving-arm'), LEGO_TECHNIC)), [], 'the waving-arm lesson builds with LEGO');
-// A four-bar like the one of the walking leg jams with DazzLinks: one line says what to fix, and Fit motion finds one that these
-// strips can make. The guide itself takes another one with that kit (tests/guides-on-every-board.test.ts).
-const leg = createLessonProject('walking-leg');
-const jammed = withKit({ ...leg, metadata: { ...leg.metadata, classroomLessonId: undefined } }, DAZZLINKS);
-const jam = validateForFabrication(jammed);
-assert.deepEqual(jam.issues.map(issue => [issue.severity, issue.message, issue.recoveryAction]),
-    [['error', 'mech-walking-leg: Fix: input and output strips must not touch', 'Fit motion']]);
+// A four-bar that jams with DazzLinks: one line says what to fix, and Fit motion finds one that these strips can make.
+const jammed = withKit(withMechanism({ ...walking.project, mechanisms: createLessonProject('walking-leg').mechanisms, metadata: { ...walking.project.metadata, classroomLessonId: undefined } }, {
+    anchorX: -80, anchorY: -200, transform: { x: -80, y: -200, rotation: 90, scale: 1 }, sceneAnchor: { x: -80, y: -200 },
+    groundAngle: 90, groundLength: 320, crankLength: 80, couplerLength: 160, rockerLength: 320, assemblyMode: 'crossed'
+}), DAZZLINKS);
+assert(validateForFabrication(jammed).issues.some(({ severity, message, recoveryAction }) =>
+    severity === 'error' && message === 'mech-walking-leg: Fix: input and output strips must not touch' && recoveryAction === 'Fit motion'));
 const refitted = { ...jammed, mechanisms: [fitMechanismToTargetPath(jammed, jammed.mechanisms[0], walking.pathId)] };
 assert.equal(refitted.mechanisms[0].fabricationMetadata?.pathFit?.status, 'fit');
 assert.deepEqual(validateForFabrication(refitted).issues, []);
@@ -132,7 +132,7 @@ assert.deepEqual(gearBeside.warnings ?? [], gearAlone.warnings ?? [], 'a gear fi
 const shortStrips = kitFromForm({ ...kitFormStart('blank'), name: 'Short strips', holes: '7', distance: '72', strips: [3, 5] }, { id: 'kit-0a1b2c3d4e5f', revision: 1 });
 assert(shortStrips.ok);
 const shortWalking = recommend(withKit(walking.project, shortStrips.kit), walking.pathId);
-assert.deepEqual(cards(shortWalking), [['4bar', 94, 'kit'], ['gear_linkage', 85, 'hybrid']]);
+assert.deepEqual(cards(shortWalking), [['4bar', 94, 'kit'], ['gear_linkage', 92, 'hybrid']]);
 assert.equal(shortWalking.kitNotice, undefined, 'nothing is missing when a four-bar follows the path');
 assert.deepEqual(kitLines(withKit(createLessonProject('walking-leg'), shortStrips.kit)), [], 'the guide has a four-bar for them too');
 

@@ -51,7 +51,7 @@ test.describe('kit pilot', () => {
     await expect(page.getByTestId('blueprint-kit-layout')).toBeVisible();
     await expect(page.getByTestId('blueprint-kit-layout').locator('[data-hole]')).toHaveCount(15);
     const spot = page.getByTestId('blueprint-detail-preview');
-    await expect(spot).toContainText('Ground-beam holes 4, 12');
+    await expect(spot).toContainText('Ground-beam holes 5, 11');
     // The kit parts are listed once, in the left pane.
     await expect(spot).not.toContainText('Liftarm');
     await expect(page.getByTestId('blueprint-geometry-summary')).toHaveText(/^112 × 112 mm \/ 40% scale \/ \d+ pivots$/);
@@ -66,8 +66,8 @@ test.describe('kit pilot', () => {
     await expect(steps).toContainText('Steps with LEGO® Technic');
     await expect(page.getByTestId('assembly-lane-switch')).toHaveCount(0);
     await steps.getByRole('button', { name: /Add input link/ }).click();
-    await expect(page.getByTestId('assembly-kit-instruction')).toHaveText('Pin hole 1 of a 3-hole beam to ground-beam hole 12.');
-    await expect(page.getByTestId('assembly-kit-layout')).toHaveAttribute('data-highlight-holes', '12');
+    await expect(page.getByTestId('assembly-kit-instruction')).toHaveText('Pin hole 2 of a 3-hole beam to ground-beam hole 11.');
+    await expect(page.getByTestId('assembly-kit-layout')).toHaveAttribute('data-highlight-holes', '11');
     await steps.getByRole('button', { name: /Fix Torso/ }).click();
     await expect(page.getByTestId('assembly-kit-instruction')).toContainText('Put Torso on axles through ground-beam holes 6 and 7, with 3 bushes behind it on each.');
     await expect(page.getByTestId('assembly-kit-layout')).toHaveAttribute('data-highlight-holes', '6 7');

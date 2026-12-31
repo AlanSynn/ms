@@ -155,11 +155,13 @@ test('A finger and a pen carry the Waving arm guide from Character to Assembly',
   }, helpCenter);
   expect(helpReach, 'a press 20px beside the ? still opens help').toBe(true);
 
-  // A finger picks a joint from 22px away, farther than a mouse reaches.
+  // A finger folds the elbow from 22px away, farther than a mouse reaches.
   const chain = page.getByTestId('ik-chain-summary');
   await expect(chain).toHaveAttribute('data-chain-handle', /.+/);
   const chainJoints = async () => [await chain.getAttribute('data-chain-root'), await chain.getAttribute('data-chain-handle')];
-  expect(await chainJoints(), 'the lesson chain starts away from the elbow').not.toContain('right_elbow');
+  const whole = await chainJoints();
+  const fold = page.getByTestId('fold-direction-control');
+  await expect(fold).toContainText('left');
   let elbow: ScreenTarget | undefined;
   await expect.poll(async () => {
     const targets = JSON.parse(await pathState(page).getAttribute('data-three-joint-screen-targets') ?? '[]') as ScreenTarget[];
@@ -170,7 +172,8 @@ test('A finger and a pen carry the Waving arm guide from Character to Assembly',
   const fingerReach = Math.max(22, elbow!.radius ?? 0);
   expect(fingerReach, 'at this zoom a finger reaches past the mouse target').toBeGreaterThan(mouseReach + 4);
   await page.touchscreen.tap(elbow!.x, elbow!.y + (mouseReach + fingerReach) / 2);
-  await expect.poll(chainJoints, { message: 'the tap beside the hinge picks the elbow' }).toContain('right_elbow');
+  await expect(fold, 'the tap beside the hinge folds the elbow').toContainText('right');
+  expect(await chainJoints(), 'the whole arm goes on moving').toEqual(whole);
 
   // A finger and then a pen each draw the path again.
   const lessonHandles = await pathHandles(page);
