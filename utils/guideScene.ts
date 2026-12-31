@@ -205,7 +205,7 @@ export const growingBuild = (plan: BuildPlanV1) => {
     const pinShape = (id: string, at: Point): GuideShape => ({ id, kind: 'pin', outline: arc(at, holeMm / 2, 0, Math.PI * 2, 12), holes: [], holeMm });
     /** Everything that a picture can have, and how far in front it is: the mechanisms, then the pieces, with each pin in front of what it holds. */
     const shapes = new Map<string, { draw: () => GuideShape; front: () => number }>();
-    const levels = new Map<string, number>(pieces.map((piece, index) => [piece.ref, 'level' in piece ? piece.level : 1e6 + index]));
+    const levels = new Map(pieces.map(({ ref, level }) => [ref, level]));
     const inFrontOf = (refs: readonly string[]) => Math.max(-Infinity, ...refs.flatMap(ref => levels.get(ref) ?? [])) + 0.5;
     [...beams].reverse().forEach(({ id, shape }) => shapes.set(id, { draw: () => shape, front: () => -Infinity }));
     beamPins.forEach(({ ref, at }) => shapes.set(ref, { draw: () => pinShape(ref, at), front: () => -Infinity }));

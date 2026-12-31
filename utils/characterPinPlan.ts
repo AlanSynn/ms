@@ -3,6 +3,7 @@ import { ownerLocalToScene } from './artwork';
 import { drivenLimbs, partsInUse, pieceLevels, type DrivenLimb } from './characterOnMechanism';
 import { boardHoles, SCENE_PX_PER_MM, sceneToBoardRaw } from './coordinates';
 import { kitUsesBoard, pinHoleMm } from './kitStrips';
+import { resolvedMechanismOutputBindings } from './mechanismBindings';
 import { standParts, stackHeightMm, type MechanismPart } from './mechanismParts';
 import { hasCardAround } from './outlineContainment';
 import { fabricablePartOutlinePoints, partLandmarkJointIds, partLandmarkLocalPoints, partWorldPointToLocal } from './partGeometry';
@@ -136,7 +137,7 @@ export type CharacterPinPlan = {
     /** What holds the parts that stay still (`standParts`), `T1` at the first fixed pin, and how far from the board they are. */
     stand: readonly MechanismPart[];
     standMm: number;
-    /** How far in front each part is, by its id (`pieceLevels`), counted from the first one that stays still. */
+    /** How far in front each part and each object is, by its id (`pieceLevels`), counted from the first part that stays still. */
     levels: ReadonlyMap<string, number>;
 };
 
@@ -211,7 +212,9 @@ const plans = new WeakMap<ProjectState['mechanisms'], { of: readonly unknown[]; 
  * character with the same mechanisms gives the same plan again.
  */
 export const characterPinPlan = (project: ProjectState): CharacterPinPlan => {
-    const of = [project.parts, project.partOrder, project.skeleton, project.paths, project.settings.physicalKit];
+    // Of the objects it needs those that a mechanism moves, and the order of the others.
+    const held = project.mechanisms.flatMap(mechanism => resolvedMechanismOutputBindings(project, mechanism).map(({ targetSceneObjectId: id }) => id && project.sceneObjects[id]));
+    const of = [project.parts, project.partOrder, project.skeleton, project.paths, project.settings.physicalKit, project.sceneObjectOrder, ...held];
     const known = plans.get(project.mechanisms);
     if (known?.of.every((value, index) => value === of[index])) return known.plan;
     const plan = makePlan(project);

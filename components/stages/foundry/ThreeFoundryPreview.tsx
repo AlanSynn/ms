@@ -782,7 +782,7 @@ const renderFoundryAutomataContext = ({
     group.visible = object.visible;
     const mesh = group.children[0] as THREE.Mesh | undefined;
     if (mesh) mesh.material = foundryAutomataMaterial(base.fillColor, Math.min(0.76, base.opacity), materialCache);
-    placeSceneLocalGroup(group, object.transform, baseZ + 0.12 + object.zIndex * 0.045);
+    placeSceneLocalGroup(group, object.transform, baseZ + (pinPlan.levels.get(objectId) ?? 0) * 0.045);
   });
 
   paths.forEach((path) => {

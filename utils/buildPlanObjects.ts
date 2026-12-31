@@ -3,6 +3,7 @@ import { ownerLocalToScene } from './artwork';
 import { sceneObjectOutline } from './artworkTargets';
 import { buildTargetArtworkReference } from './buildPlanArtwork';
 import { outlineWithPinTabs } from './characterPieceOutline';
+import { characterPinPlan } from './characterPinPlan';
 import { cuttableObjectHasOutline } from './fabricationOutlineIssues';
 import { cutObjects, heldObjects } from './objectOnMechanism';
 import type { BuildPlanObjectsV1, BuildPlanPartV1, BuildPlanSectionV1, BuildPlanStepV1 } from './buildPlanTypes';
@@ -27,6 +28,7 @@ export const buildObjectBuildSectionV1 = (project: ProjectState) => {
             pivot: ownerLocalToScene({ x: 0, y: 0 }, transform),
             localToScene: { ...transform },
             artwork: buildTargetArtworkReference(object, 'scene-object'),
+            level: characterPinPlan(project).levels.get(object.id)!,
         };
     });
     const steps = parts.flatMap(part => [
