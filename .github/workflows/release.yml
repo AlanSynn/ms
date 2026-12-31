@@ -1,4 +1,4 @@
-name: Deploy to GitHub Pages
+name: Release checks
 
 on:
   push:
@@ -7,15 +7,13 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: "pages-${{ github.ref_name }}"
+  group: "release-${{ github.ref_name }}"
   cancel-in-progress: true
 
 jobs:
-  build:
+  check:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -84,38 +82,9 @@ jobs:
           tests/browser/mechanism-parts.spec.ts
           tests/browser/hole-spacing.spec.ts
 
-      - name: Build release artifact
-        env:
-          VITE_BASE_PATH: /ms/
-          VITE_FEEDBACK_ENDPOINT: ${{ vars.VITE_FEEDBACK_ENDPOINT }}
-          # This release stays file-first. The class space site is https://motioncraft.org/, where
-          # the class Worker serves its own build (docs/class-space.md, Operations).
-          VITE_CLASS_SPACE: '0'
-          # Building with a kit is on (docs/kit-pilot.md); '0' would compile it away.
-          VITE_KIT_PILOT: '1'
-        run: bun run build
-
-      - name: Write the small updates from the releases before
-        run: bun scripts/build-updates.ts https://alansynn.com/ms/app/
-
-      - name: Check production bundle budget
-        run: bun run test:bundle-budget
+      # The site as it goes to motioncraft.org, with its size limits. Nothing is deployed from here (docs/deployment.md).
+      - name: Build the site
+        run: bun run build:class-site
 
       - name: Check classroom build exclusions
         run: bun run test:no-image-recognition
-
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v5
-        with:
-          path: ./dist
-
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
-    needs: build
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v5

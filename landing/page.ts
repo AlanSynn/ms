@@ -1,7 +1,7 @@
 // Renders the static teacher landing page that sits beside the app at the site
 // root. Pure: content, CSS, and tokens in, one HTML document out;
 // scripts/build-landing.ts writes it to dist/index.html. Links are relative so
-// the same page works at https://alansynn.com/ms/ and at the root of another site.
+// the same page works at the root of a site and in a folder of one.
 import { APP_HREF, IMAGE_DIR, JOURNAL_KEY, KIT_DIR, type LandingImage } from './content';
 import type { CLASSROOM_STUDY, LANDING_IMAGES, LANDING_KIT_GROUPS, LANDING_STEPS, landingExamples, landingJournal, landingMechanisms } from './content';
 import type { ReadyLesson } from './lessons/lessons';

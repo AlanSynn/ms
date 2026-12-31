@@ -346,7 +346,7 @@ const contextHelpComponentSource = readFileSync(join(process.cwd(), 'components'
 const classroomExampleVideoSource = readFileSync(join(process.cwd(), 'components', 'ui', 'ClassroomExampleVideo.tsx'), 'utf8');
 const deferredClassroomExampleVideoSource = readFileSync(join(process.cwd(), 'components', 'ui', 'DeferredClassroomExampleVideo.tsx'), 'utf8');
 const viteConfigText = readFileSync(join(process.cwd(), 'vite.config.ts'), 'utf8');
-assert(viteConfigText.includes("const webBase = process.env.VITE_BASE_PATH ?? '/'"), 'web deployment base supports the GitHub Pages project path while keeping local root builds available');
+assert(viteConfigText.includes("const webBase = process.env.VITE_BASE_PATH ?? '/'"), 'web deployment base can put the site in a folder while keeping local root builds available');
 assert(viteConfigText.includes("base: isTauri ? './' : webBase"), 'Tauri stays relative while web builds can target / or /ms/');
 assert(viteConfigText.includes("format: 'es' as const"), 'module workers keep expensive jobs out of their cold entrypoint');
 assert(viteConfigText.includes('chunkSizeWarningLimit: 2400'), 'Vite chunk warning budget is explicit for the lazy Rapier browser chunk');
@@ -670,7 +670,7 @@ const packageJson = JSON.parse(readFileSync(join(process.cwd(), 'package.json'),
 const physicsKernel = physicsKernelCapability();
 const rapierProbe = await runRapierFrictionProbe({ frictionCoefficient: 0.74, steps: 150 });
 const physicsKernelSource = readFileSync(join(process.cwd(), 'utils', 'physicsKernel.ts'), 'utf8');
-const deployWorkflowText = readFileSync(join(process.cwd(), '.github', 'workflows', 'deploy.yml'), 'utf8');
+const releaseWorkflowText = readFileSync(join(process.cwd(), '.github', 'workflows', 'release.yml'), 'utf8');
 const ciWorkflowText = readFileSync(join(process.cwd(), '.github', 'workflows', 'ci.yml'), 'utf8');
 const workflowBrowserTestText = readFileSync(join(process.cwd(), 'tests', 'browser', 'workflow.spec.ts'), 'utf8');
 const performanceWorkflowPath = join(process.cwd(), '.github', 'workflows', 'performance-audit.yml');
@@ -734,30 +734,25 @@ assert(
 assert(physicsKernelSource.includes('RAPIER_INIT_DEPRECATION_WARNING'), 'Rapier init keeps the known upstream wasm-bindgen deprecation at the physics boundary');
 assert(physicsKernelSource.includes('args.length === 1 && args[0] === RAPIER_INIT_DEPRECATION_WARNING'), 'Rapier init filters only the exact upstream deprecation warning');
 assert(physicsKernelSource.includes('finally') && physicsKernelSource.includes('console.warn = warn'), 'Rapier init restores console.warn after the scoped compatibility filter');
-assert(deployWorkflowText.includes('oven-sh/setup-bun@v2') && deployWorkflowText.includes('bun install --frozen-lockfile') && deployWorkflowText.includes('bun run build'), 'classroom release workflow uses Bun install and build');
-assert(deployWorkflowText.includes('bun run test:all'), 'classroom release runs every checked unit and contract test before artifact creation');
-assert(deployWorkflowText.includes('bun run build:e2e') && deployWorkflowText.includes('tests/browser/webgl-recovery.spec.ts'), 'classroom release runs focused production-preview and WebGL recovery checks before artifact creation');
-assert.equal(deployWorkflowText.match(/bun run test:bundle-budget/g)?.length, 1, 'the GitHub Pages classroom artifact enforces the shell and core JavaScript budgets');
-assert.equal(deployWorkflowText.match(/bun run test:no-image-recognition/g)?.length, 1, 'the GitHub Pages classroom artifact excludes image-recognition assets');
-assert(!deployWorkflowText.includes('git lfs') && !deployWorkflowText.includes('pose_model.onnx'), 'classroom release no longer fetches an image-recognition model');
-assert(deployWorkflowText.includes('tags:') && deployWorkflowText.includes('v*.*.*') && !deployWorkflowText.includes('branches:') && !deployWorkflowText.includes('workflow_dispatch:'), 'classroom release deploys only from version tags');
-assert(deployWorkflowText.includes('test "v${VERSION}" = "${GITHUB_REF_NAME}"'), 'classroom release requires the tag to match package.json version');
-assert(deployWorkflowText.includes('VITE_BASE_PATH: /ms/'), 'classroom release builds the GitHub Pages project artifact at /ms/');
-// The class space has its own site at motioncraft.org (2026-12-19), so the Pages release has no class API to call.
-assert.equal(deployWorkflowText.match(/VITE_CLASS_SPACE: '0'/g)?.length, 1,
-  'the GitHub Pages release at alansynn.com/ms/ is built without the class space (docs/class-space.md, Operations)');
-assert(!deployWorkflowText.includes('vars.VITE_CLASS_SPACE'), 'no repository variable can turn the class space on for the Pages release');
-assert(deployWorkflowText.includes('actions/upload-pages-artifact@v5') && deployWorkflowText.includes('actions/deploy-pages@v5'), 'classroom release uploads and deploys only through GitHub Pages');
-assert(!deployWorkflowText.includes('cloudflare') && !deployWorkflowText.includes('wrangler') && !deployWorkflowText.includes('motionsmith.org'), 'classroom release has no second hosted deployment path');
+assert(releaseWorkflowText.includes('oven-sh/setup-bun@v2') && releaseWorkflowText.includes('bun install --frozen-lockfile') && releaseWorkflowText.includes('bun run build'), 'classroom release workflow uses Bun install and build');
+assert(releaseWorkflowText.includes('bun run test:all'), 'classroom release runs every checked unit and contract test before artifact creation');
+assert(releaseWorkflowText.includes('bun run build:e2e') && releaseWorkflowText.includes('tests/browser/webgl-recovery.spec.ts'), 'classroom release runs focused production-preview and WebGL recovery checks before artifact creation');
+assert(releaseWorkflowText.includes('bun run build:class-site') && readFileSync(join(process.cwd(), 'scripts', 'build-class-site.mjs'), 'utf8').includes("['run', 'test:bundle-budget']"), 'a release builds the site that motioncraft.org gets, within its size limits');
+assert(releaseWorkflowText.includes('bun run test:no-image-recognition'), 'a release has no image-recognition assets');
+assert(!releaseWorkflowText.includes('git lfs') && !releaseWorkflowText.includes('pose_model.onnx'), 'classroom release no longer fetches an image-recognition model');
+assert(releaseWorkflowText.includes('tags:') && releaseWorkflowText.includes('v*.*.*') && !releaseWorkflowText.includes('branches:') && !releaseWorkflowText.includes('workflow_dispatch:'), 'the release checks run only for version tags');
+assert(releaseWorkflowText.includes('test "v${VERSION}" = "${GITHUB_REF_NAME}"'), 'classroom release requires the tag to match package.json version');
+assert(!/pages|deploy-|id-token/.test(releaseWorkflowText.replace('docs/deployment.md', '')), 'a tag runs the checks and deploys nothing: motioncraft.org is the only site');
+assert(!releaseWorkflowText.includes('cloudflare') && !releaseWorkflowText.includes('wrangler'), 'GitHub Actions has no Cloudflare job');
 assert(!packageJson.scripts['test:cloudflare-live'], 'package commands do not retain a Cloudflare deployment-only gate');
 assert(ciWorkflowText.includes('pull_request:') && ciWorkflowText.includes('bun run test:contracts') && ciWorkflowText.includes('bun run build:e2e'), 'pull requests run contracts and the production-preview diagnostics build');
 assert(ciWorkflowText.includes('PLAYWRIGHT_WORKERS: 3') && ciWorkflowText.includes('tests/browser/webgl-recovery.spec.ts') && ciWorkflowText.includes('Run isolated interaction checks') && ciWorkflowText.includes('PLAYWRIGHT_WORKERS: 1') && ciWorkflowText.includes('Recommendation worker stays unloaded|Design Fit runs'), 'pull-request browser coverage keeps functional smoke bounded in parallel while isolating latency-sensitive interactions from shared SwiftShader contention');
 assert(ciWorkflowText.includes('WebGL unavailable') && ciWorkflowText.includes('Foundry restores the same scene'), 'pull-request filtering executes both WebGL recovery checks instead of only naming their spec');
-assert(ciWorkflowText.includes('Recommendation worker stays unloaded') && deployWorkflowText.includes('Recommendation worker stays unloaded') && workflowBrowserTestText.includes('Recommendation worker stays unloaded until explicit request'), 'PR and tag workflows execute the recommendation lazy-worker browser contract by its current test title');
+assert(ciWorkflowText.includes('Recommendation worker stays unloaded') && releaseWorkflowText.includes('Recommendation worker stays unloaded') && workflowBrowserTestText.includes('Recommendation worker stays unloaded until explicit request'), 'PR and tag workflows execute the recommendation lazy-worker browser contract by its current test title');
 assert(ciWorkflowText.includes('bun run test:bundle-budget'), 'pull requests enforce the production shell and core JavaScript budgets');
 assert(!existsSync(performanceWorkflowPath), 'host-variable full Chromebook audits remain local-only instead of blocking pull requests for hours');
 assert(!ciWorkflowText.includes('test:chromebook-audit') && !ciWorkflowText.includes('CHROMEBOOK_AUDIT=1'), 'pull-request CI keeps the full emulation harness local while retaining contracts, bundle budgets, and focused browser checks');
-assert(!ciWorkflowText.includes('deploy-pages'), 'verification workflows cannot deploy GitHub Pages');
+assert(!ciWorkflowText.includes('deploy-pages'), 'verification workflows deploy nothing');
 assert.equal(tauriConfig.build.beforeDevCommand, 'bun run dev', 'Tauri dev hook uses Bun');
 assert.equal(tauriConfig.build.beforeBuildCommand, 'bun run build:tauri-frontend', 'Tauri build hook uses Bun');
 // The class space client is opt-in per build: a compile-time flag, one gated startup module, lazy chunks, and a build check.
@@ -765,15 +760,13 @@ const classEntrySource = readFileSync(join(process.cwd(), 'runtime', 'classSpace
 const classBoundarySource = readFileSync(join(process.cwd(), 'scripts', 'check-feedback-boundary.mjs'), 'utf8');
 const appToastSource = readFileSync(join(process.cwd(), 'components', 'AppToast.tsx'), 'utf8');
 assert(viteConfigText.includes("const classSpaceEnabled = profileFlag('VITE_CLASS_SPACE') && !isTauri;") && viteConfigText.includes('__MOTIONCRAFT_CLASS_SPACE__: JSON.stringify(classSpaceEnabled)') && viteConfigText.includes('classSpaceGate(classSpaceEnabled)'), 'the class space client compiles only into web builds with VITE_CLASS_SPACE=1, and its startup module loads empty otherwise');
-// Kits (docs/kit-pilot.md) are a compile-time flag that is on by default: the Pages release and the class space site
-// pin it on, and a build with VITE_KIT_PILOT=0 refuses kit projects and carries no kit views.
+// Kits (docs/kit-pilot.md) are a compile-time flag that is on by default: the site at motioncraft.org
+// pins it on, and a build with VITE_KIT_PILOT=0 refuses kit projects and carries no kit views.
 const kitPilotSource = readFileSync(join(process.cwd(), 'utils', 'kitPilot.ts'), 'utf8');
 assert(viteConfigText.includes("const kitPilotEnabled = profileFlag('VITE_KIT_PILOT', true);") && viteConfigText.includes('__MOTIONCRAFT_KIT_PILOT__: JSON.stringify(kitPilotEnabled)')
   && viteConfigText.includes("return value === undefined ? unset : value === '1';")
   && kitPilotSource.includes("typeof __MOTIONCRAFT_KIT_PILOT__ === 'boolean' ? __MOTIONCRAFT_KIT_PILOT__ : true"), 'kits compile in unless VITE_KIT_PILOT=0');
 assert(readFileSync(join(process.cwd(), 'vite.class.config.ts'), 'utf8').includes("__MOTIONCRAFT_KIT_PILOT__: JSON.stringify(process.env.VITE_KIT_PILOT !== '0')"), 'the class teacher page reads kits as on unless VITE_KIT_PILOT=0');
-assert.equal(deployWorkflowText.match(/VITE_KIT_PILOT: '1'/g)?.length, 1, 'the GitHub Pages release builds with kits');
-assert(!deployWorkflowText.includes("VITE_KIT_PILOT: '0'"), 'the GitHub Pages release does not turn kits off');
 assert(ciWorkflowText.includes("VITE_KIT_PILOT: '0'") && ciWorkflowText.indexOf("VITE_KIT_PILOT: '0'") < ciWorkflowText.indexOf('bun run build:e2e'), 'CI builds once with kits off, before the diagnostics build, so the off switch keeps compiling them away');
 assert.equal(packageJson.scripts['test:browser:kit'], 'VITE_FEEDBACK_ENDPOINT="${VITE_FEEDBACK_ENDPOINT:-https://feedback-relay.invalid/feedback}" bun run build:e2e && env -u NO_COLOR PLAYWRIGHT_SERVER=preview PLAYWRIGHT_PORT=5177 playwright test tests/browser/kit-pilot.spec.ts tests/browser/kit-dialog.spec.ts tests/browser/kit-build-with.spec.ts tests/browser/kit-views.spec.ts tests/browser/modal-shortcuts.spec.ts', 'the kit flows, the New kit dialog and shortcuts behind it have their own production-preview browser run on the default build');
 assert.equal(packageJson.scripts['test:browser:kit-off'], 'VITE_KIT_PILOT=0 VITE_FEEDBACK_ENDPOINT="${VITE_FEEDBACK_ENDPOINT:-https://feedback-relay.invalid/feedback}" bun run build:e2e && env -u NO_COLOR KIT_PILOT_E2E=0 PLAYWRIGHT_SERVER=preview PLAYWRIGHT_PORT=5177 playwright test tests/browser/kit-pilot.spec.ts tests/browser/kit-dialog.spec.ts', 'a build with kits off has its own production-preview browser run that finds no kit');

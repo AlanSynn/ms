@@ -48,8 +48,8 @@ export default defineConfig(({ mode }) => {
       observability: { enabled: false },
       env: {
         ...REPOSITORY,
-        // The sites that may send feedback: the classroom release, the class space site, and
-        // motionsmith.org, where the old app still opens for a backup (docs/deployment.md).
+        // The sites that may send feedback: motioncraft.org, and the two old addresses
+        // for when their app is open for a backup (docs/deployment.md).
         ALLOWED_ORIGINS: bindings.text('https://alansynn.com,https://motionsmith.org,https://motioncraft.org'),
         GITHUB_FEEDBACK_TOKEN: bindings.secret(),
         FEEDBACK_RECEIPT_SECRET: bindings.secret(),
