@@ -34,7 +34,8 @@ const env: ClassEnv = {
   GOOGLE_CLIENT_SECRET: 'local-secret',
   ALLOWED_ORIGINS: values.origin.join(','),
   API_PREFIXES: '/ms/api,/api',
-  JOIN_RATE_LIMITER: allowAll(), AUTH_RATE_LIMITER: allowAll(), API_RATE_LIMITER: allowAll(),
+  JOIN_RATE_LIMITER: allowAll(), AUTH_RATE_LIMITER: allowAll(), API_RATE_LIMITER: allowAll(), GALLERY_RATE_LIMITER: allowAll(),
+  GALLERY_KEEPER: 'local-keeper@example.org',
 };
 const deps = () => ({
   now: Date.now(),

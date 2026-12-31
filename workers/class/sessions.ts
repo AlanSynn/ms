@@ -35,7 +35,7 @@ export const readGroupSession = async (ctx: Ctx): Promise<GroupSession | null> =
   if (!token) return null;
   const tokenHash = await sha256Hex(token);
   const row = await ctx.env.DB.prepare(`SELECT s.expires_at, g.id AS group_id, g.name AS group_name, c.id AS class_id,
-      c.name AS class_name, c.share_outside
+      c.name AS class_name, c.share_outside, c.gallery
     FROM sessions s JOIN groups g ON g.id = s.subject_id AND g.card_round = s.card_round
     JOIN classes c ON c.id = g.class_id AND c.archived_at IS NULL AND c.deleted_at IS NULL AND c.delete_after > ?
     ${OPEN_CLASS_TEACHER}
@@ -44,7 +44,7 @@ export const readGroupSession = async (ctx: Ctx): Promise<GroupSession | null> =
   if (!row) return null;
   return {
     tokenHash, classId: String(row.class_id), className: String(row.class_name), groupId: String(row.group_id),
-    groupName: String(row.group_name), shareOutside: Number(row.share_outside) === 1, expiresAt: Number(row.expires_at),
+    groupName: String(row.group_name), shareOutside: Number(row.share_outside) === 1, gallery: Number(row.gallery) === 1, expiresAt: Number(row.expires_at),
   };
 };
 

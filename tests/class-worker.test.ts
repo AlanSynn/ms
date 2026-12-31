@@ -12,7 +12,8 @@ import {
   type ProjectReadResponse, type ProjectResponse, type ProjectSummary, type SessionResponse, type ShareCreateResponse, type ShareInfo,
   type VersionCommitMeta, type VersionSummary,
 } from '../shared/classProtocol';
-import { cleanupCalls, handleClass, rateAddress, type ClassEnv } from '../workers/class';
+import { cleanupCalls, handleClass, type ClassEnv } from '../workers/class';
+import { rateAddress } from '../workers/class/http';
 import {
   ASSET_GRACE_MS, PURGE_DELAY_MS, runRetention, THIN_CALLS, THIN_INTERVAL_MS, thinSoon, versionsToThin,
 } from '../workers/class/retention';
@@ -93,7 +94,7 @@ const createWorld = () => {
     DB: db, BUCKET: bucket, CLASS_SECRET: 'unit-test-class-secret-with-at-least-32-chars', GOOGLE_CLIENT_ID: CLIENT_ID,
     GOOGLE_CLIENT_SECRET: 'unit-google-secret',
     ALLOWED_ORIGINS: `${SITE},https://motionsmith.org`, API_PREFIXES: '/ms/api,/api',
-    JOIN_RATE_LIMITER: limiters.join, AUTH_RATE_LIMITER: limiters.auth, API_RATE_LIMITER: limiters.api,
+    JOIN_RATE_LIMITER: limiters.join, AUTH_RATE_LIMITER: limiters.auth, API_RATE_LIMITER: limiters.api, GALLERY_RATE_LIMITER: allowAll(),
   };
   const fakeFetch = async (input: string, init?: RequestInit) => {
     if (google.throws) throw new TypeError('network down');

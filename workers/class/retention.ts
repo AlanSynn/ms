@@ -1,12 +1,13 @@
 // Bounded cleanup within the Free plan's 10 ms CPU and 50 queries per
 // invocation: sessions, share links, deleted classes, projects, and accounts,
-// idle accounts, and version thinning. The scheduled run (every ten minutes)
+// idle accounts, works of the gallery, and version thinning. The scheduled run (every ten minutes)
 // does what is due and leaves the rest for the next run. A project in use is
 // also thinned right after it saves (thinSoon), so thinning keeps pace with
 // saving however many classes there are.
 import { addCalendarMonths, CLASS_TIMES, TEACHER_IDLE_MONTHS } from '../../shared/classProtocol';
+import { galleryObjects, takeDown } from './gallery';
 import type { ClassEnv } from './platform';
-import { assetKey, classPrefix, projectPrefix, type ProjectRow } from './store';
+import { assetKey, classPrefix, projectPrefix, utcDay, type ProjectRow } from './store';
 
 const DAY = 24 * 3_600_000;
 const R2_PAGE = 1000;
@@ -16,6 +17,8 @@ const CLASS_ROW_PAGE = 2000;
 const EXPIRED_PAGE = 5000;
 const TEACHER_PAGE = 200;
 const BATCH = 5;
+/** Works of the gallery erased per run, with both of their objects in one call. */
+const GALLERY_PAGE = R2_PAGE / 2;
 /** Deleted classes and projects wait this long, so a save that began before the deletion has finished first. */
 export const PURGE_DELAY_MS = 5 * 60_000;
 /** A project is thinned at most once a day. */
@@ -99,6 +102,7 @@ const purgeClass = async (env: ClassEnv, budget: Budget, classId: string, now: n
     db.prepare('DELETE FROM sessions WHERE class_id = ?').bind(classId),
     db.prepare('UPDATE projects SET deleted_at = ? WHERE class_id = ? AND deleted_at IS NULL').bind(now, classId),
     db.prepare('DELETE FROM shares WHERE class_id = ?').bind(classId),
+    takeDown(db, 'class_id = ?', [classId], now),
   ]);
   if (!(await deletePrefix(env, budget, classPrefix(classId)))) return false;
   for (;;) {
@@ -241,7 +245,10 @@ export const runRetention = async (env: ClassEnv, now: number, calls = 40): Prom
   const db = env.DB;
   const ended = now - CLASS_TIMES.shareKeepMs;
   spend(budget);
-  await db.batch([
+  const [works] = await db.batch([
+    // What was taken down, and what is 13 months old.
+    db.prepare('SELECT id FROM gallery_works WHERE delete_after <= ? ORDER BY delete_after LIMIT ?').bind(now, GALLERY_PAGE),
+    db.prepare('DELETE FROM gallery_today WHERE rowid IN (SELECT rowid FROM gallery_today WHERE day < ? LIMIT ?)').bind(utcDay(now), EXPIRED_PAGE),
     db.prepare('DELETE FROM sessions WHERE rowid IN (SELECT rowid FROM sessions WHERE expires_at <= ? LIMIT ?)').bind(now, EXPIRED_PAGE),
     db.prepare('DELETE FROM shares WHERE rowid IN (SELECT rowid FROM shares WHERE expires_at <= ? LIMIT ?)').bind(ended, EXPIRED_PAGE),
     db.prepare('DELETE FROM shares WHERE rowid IN (SELECT rowid FROM shares WHERE revoked_at <= ? LIMIT ?)').bind(ended, EXPIRED_PAGE),
@@ -257,6 +264,11 @@ export const runRetention = async (env: ClassEnv, now: number, calls = 40): Prom
       AND t.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM classes c WHERE c.teacher_id = t.id) LIMIT ?)`)
       .bind(addCalendarMonths(now, -TEACHER_IDLE_MONTHS), TEACHER_PAGE),
   ]);
+  const ids = (works.results as { id: string }[]).map(({ id }) => id);
+  if (ids.length && spend(budget, 2)) {
+    await env.BUCKET.delete(ids.flatMap(galleryObjects));
+    await db.prepare('DELETE FROM gallery_works WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(ids)).run();
+  }
   const settled = now - PURGE_DELAY_MS;
   await drain(budget,
     async () => (await db.prepare('SELECT id FROM classes WHERE deleted_at <= ? ORDER BY deleted_at LIMIT ?')
