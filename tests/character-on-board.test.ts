@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 
 import { foundryStackHeights } from '../components/stages/foundry/foundryThreeParts';
-import type { Point, ProjectState } from '../types';
+import type { MechanismConfig, Point, ProjectState } from '../types';
 import { ownerLocalToScene } from '../utils/artwork';
+import { sceneObjectOutline } from '../utils/artworkTargets';
 import { buildPlanPartLines, createBuildPlanV1 } from '../utils/buildPlan';
 import { characterPinPlan } from '../utils/characterPinPlan';
 import { boardHoles, boardToScene, physicalKitPreset, SCENE_PX_PER_MM, sceneToBoardRaw } from '../utils/coordinates';
+import { turnsToRepeat } from '../utils/fabricationReadiness';
 import { mechanismBuildBlockers, validateForFabrication } from '../utils/fabricationValidation';
 import { crankTurnsForOutput } from '../utils/kinematics';
 import { mechanismParts, placeParts } from '../utils/mechanismParts';
@@ -15,7 +17,7 @@ import { isMechanismTypeEnabled } from '../utils/mechanismTemplates';
 import { motionPreviewForProject } from '../utils/motion';
 import { fabricablePartOutlinePoints, partLandmarkLocalPoints } from '../utils/partGeometry';
 import { partsOnBoard } from '../utils/partsOnBoard';
-import { CLASSROOM_LESSONS, createDefaultMechanism, createLessonProject } from '../utils/project';
+import { applyProjectAction, CLASSROOM_LESSONS, createDefaultMechanism, createDefaultSceneObject, createLessonProject, createSampleProject } from '../utils/project';
 
 // How the character sits on the board: the torso in front of the links, on pins that nothing runs into.
 
@@ -53,12 +55,14 @@ const outside = ({ x, y }: Point, outline: readonly Point[]) => {
 /** The outlines of everything that moves, at every third degree until all of it has been everywhere. */
 const movingOutlines = (project: ProjectState) => {
     const { mechanisms, parts, skeleton, settings } = project;
-    const steps = 120 * Math.max(1, ...mechanisms.map(mechanism => crankTurnsForOutput(mechanism)));
+    const steps = 120 * Math.max(1, ...mechanisms.map(mechanism => crankTurnsForOutput(mechanism) * turnsToRepeat(mechanism)));
     return Array.from({ length: Math.round(steps) }, (_, step) => step * Math.PI / 60).flatMap(angle => [
         ...mechanisms.flatMap(mechanism => partsOnBoard(mechanism, settings.physicalKit, angle))
             .filter(({ kind }) => kind !== 'pin' && kind !== 'spacer').map(({ outlineMm }) => outlineMm),
         ...Object.values(motionPreviewForProject(project, mechanisms, angle).parts).map(({ id, transform }) =>
-            fabricablePartOutlinePoints(parts[id], partLandmarkLocalPoints(parts[id], skeleton)).map(point => mm(ownerLocalToScene(point, transform))))
+            fabricablePartOutlinePoints(parts[id], partLandmarkLocalPoints(parts[id], skeleton)).map(point => mm(ownerLocalToScene(point, transform)))),
+        ...Object.values(motionPreviewForProject(project, mechanisms, angle).sceneObjects ?? {}).map(object =>
+            sceneObjectOutline(object).map(point => mm(ownerLocalToScene(point, object.transform))))
     ]);
 };
 const SPACER_RADIUS_MM = 5;
@@ -90,6 +94,28 @@ for (const [name, project] of PROJECTS.flatMap(([name, project]) => [[name, proj
     const apart = between(fixedPins[0].scene, fixedPins[1].scene);
     free.forEach((a, index) => free.slice(index + 1).forEach(b => assert(between(a, b) <= apart + 1e-6, `${name}: ${apart / SCENE_PX_PER_MM} mm is the most`)));
 }
+
+/** Nothing comes closer to a pin of the torso than its spacers are wide. */
+const missesPins = (name: string, project: ProjectState) => {
+    const { fixedPins, jammed } = characterPinPlan(project);
+    assert.deepEqual(jammed, [], name);
+    const room = roomIn(project);
+    fixedPins.forEach(({ scene }) => assert(room(scene) > SPACER_RADIUS_MM, `${name}: ${room(scene).toFixed(1)} mm`));
+};
+// An object that passes behind the torso leaves its pins alone too.
+const star = { ...createDefaultSceneObject('star', 'star'), transform: { x: 0, y: 0, rotation: 0, scale: 1.5 } };
+const starPath = {
+    id: 'star-path', partId: '', sceneObjectId: 'star', smoothness: 0, duration: 1600, closed: true, enabled: true, visible: true, source: 'drawn' as const, warnings: [],
+    points: Array.from({ length: 36 }, (_, step) => ({ x: 30 * Math.cos(step / 18 * Math.PI), y: 30 * Math.sin(step / 18 * Math.PI) - 20 }))
+};
+const flies = { ...createSampleProject(), mechanisms: [], paths: { 'star-path': starPath }, pathOrder: ['star-path'], sceneObjects: { star }, sceneObjectOrder: ['star'] };
+missesPins('star', applyProjectAction(flies, { type: 'upsert_mechanism', mechanism: fitMechanismToTargetPath(flies, { ...createDefaultMechanism('4bar', 'star-mechanism'), targetPathId: 'star-path', targetSceneObjectId: 'star' }, 'star-path') }));
+// The links of these gears come by at another place in each of five turns.
+const [uneven] = gearLinkage().mechanisms;
+const radii = [60, 60, 100];
+missesPins('uneven gears', { ...lesson, mechanisms: [placeMechanismOnBoard(lesson, {
+    ...uneven, crankLength: radii[0], rockerLength: radii[2], gearTrainRadii: radii, groundLength: 280, anchorX: -80, anchorY: -80
+} satisfies MechanismConfig)] });
 
 // Where the links go round behind the torso, no two holes are left for it. The app says so instead of showing it, also in a fit.
 const answers = Array.from({ length: 15 }, (_, col) => {

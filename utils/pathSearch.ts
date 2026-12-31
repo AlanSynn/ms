@@ -1,7 +1,7 @@
 import type { MechanismConfig, Point, ProjectMotionPath, ProjectState } from '../types';
+import { ownCollisionFixes } from './collidingParts';
 import { SCENE_PX_PER_MM } from './coordinates';
 import { mechanismBuildBlockers } from './fabricationValidation';
-import { collidingPartIssues } from './fabricationValidationRules';
 import { compareFourBarFitRanks, retainFourBarFitCandidate } from './fourBarFitRanking';
 import { kitCheckForMechanism } from './kitDesignCheck';
 import { generateMechanismPointTraces } from './kinematics';
@@ -203,7 +203,7 @@ export const closestMechanismOnPath = <Line extends MechanismLine>(
     const finished = finish({ ...turned, generatedPath: output?.points }, line, fit);
     const blockers = mechanismBuildBlockers(project, finished);
     if (!blockers.length) return finished;
-    if (!withCollision && blockers[0] === collidingPartIssues(project, finished)[0]?.message) withCollision = { finished, onPath: follows(fit) };
+    if (!withCollision && blockers[0] === ownCollisionFixes(project, finished)[0]) withCollision = { finished, onPath: follows(fit) };
   }
   return withCollision?.finished;
 };

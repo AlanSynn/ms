@@ -289,6 +289,8 @@ const leanThree = (): Plugin => {
 //   waits for this one.
 // - model has what App shares with the workers: the project, the mechanisms and how they move. base has what
 //   index.tsx shares with them. A worker has no page, so whatever it needs stays out of the files above.
+// - checks has what says what blocks a build. The page and every worker that asks for one of them asks for them all, and the start
+//   holds none of it.
 // - preview has what the character's 3D view needs besides that: the first thing that every guide opens.
 // Shared code cannot import code that only one part uses, so the chunks form no cycle.
 const chunkNames = (workerFiles: Set<string>) => {
@@ -339,6 +341,7 @@ const chunkNames = (workerFiles: Set<string>) => {
     for (const id of sources(ctx, [bootLoader])) names.set(id, 'base');
     for (const id of boot) if (workers.has(id)) names.set(id, 'base');
     for (const id of app) if (id !== appEntry && later.has(id) && isCode(id)) names.set(id, workers.has(id) ? 'model' : 'startup');
+    for (const id of sources(ctx, [entry('utils/fabricationValidation.ts')])) if (!app.has(id) && isCode(id)) names.set(id, 'checks');
     for (const id of sources(ctx, [firstView])) if (!app.has(id) && !lazy.has(id) && !workers.has(id) && isCode(id)) names.set(id, 'preview');
     return names;
   };

@@ -5,6 +5,7 @@ import { camProfileSmoothnessWarning, gearTrainOutputRatio, linkageSolver } from
 import { linkWidthMm } from './kitStrips';
 import { mechanismParts, type MechanismPart } from './mechanismParts';
 import { fabricationPitchMmForMechanism, REFERENCE_DEFAULTS } from './mechanismReference';
+import { segmentDistance } from './outlineContainment';
 
 export type FabricationFeasibleRange = {
     percentValid: number;
@@ -44,17 +45,6 @@ export const feasibilityLabelForStatus = (status: FabricationFeasibilityStatus) 
     }
 };
 
-const distanceToSegment = (point: Point, a: Point, b: Point) => {
-    const dx = b.x - a.x, dy = b.y - a.y;
-    const t = Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / (dx * dx + dy * dy)));
-    return Math.hypot(point.x - a.x - t * dx, point.y - a.y - t * dy);
-};
-const side = (a: Point, b: Point, point: Point) => (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x);
-export const segmentDistance = (a: Point, b: Point, c: Point, d: Point) =>
-    side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0
-        ? 0
-        : Math.min(distanceToSegment(a, c, d), distanceToSegment(b, c, d), distanceToSegment(c, a, b), distanceToSegment(d, a, b));
-
 /** A link: its first pin, its second one, and how far it reaches past the first, as a share of that length. */
 export type BoardLink = { pin: Point; joint: Point; past: number };
 const farEnd = ({ pin, joint, past }: BoardLink) => ({ x: pin.x + (pin.x - joint.x) * past, y: pin.y + (pin.y - joint.y) * past });
@@ -93,7 +83,7 @@ export const driveLinkLayer = (mechanism: MechanismConfig, physicalKit: Physical
 /** How far the drive link of a gear linkage is from the output's pin, or from the crank beam that holds it on its axle. */
 export const driveLinkDistance = (link: BoardLink, axle: Point, pin: Point, crank?: number) => crank
     ? segmentDistance(farEnd(link), link.joint, axle, { x: axle.x + (pin.x - axle.x) * crank, y: axle.y + (pin.y - axle.y) * crank })
-    : distanceToSegment(pin, farEnd(link), link.joint);
+    : segmentDistance(pin, pin, farEnd(link), link.joint);
 
 type SolvedState = ReturnType<ReturnType<typeof linkageSolver>>;
 

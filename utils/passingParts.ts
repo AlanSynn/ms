@@ -1,21 +1,42 @@
-import type { BodyPartLayer, Point, ProjectState } from '../types';
+import type { MechanismConfig, MechanismOutputBinding, Point, ProjectState, Transform } from '../types';
+import { sceneToOwnerLocal } from './artwork';
+import { sceneObjectOutline } from './artworkTargets';
 import { drivenLimbs, mechanismsInUse } from './characterOnMechanism';
 import { SCENE_PX_PER_MM } from './coordinates';
+import { turnsToRepeat } from './fabricationReadiness';
 import { crankTurnsForOutput } from './kinematics';
-import { mechanismOutputBindings } from './mechanismBindings';
+import { enabledOutputs } from './mechanismBindings';
+import { mechanismSpot } from './mechanismPlaces';
 import { mechanismParts, partEnds, placeParts } from './mechanismParts';
 import { boardFitContext, fitMechanismSimulationWithContext } from './mechanismPreview';
 import { motionPreviewForProject, type MotionPreview } from './motion';
+import { heldObjects } from './objectOnMechanism';
 import { nearestOnEdge, nearestOnOutline, pointInsideOutline } from './outlineContainment';
-import { fabricablePartOutlinePoints, partLandmarkLocalPoints, partWorldPointToLocal } from './partGeometry';
+import { fabricablePartOutlinePoints, partLandmarkLocalPoints } from './partGeometry';
 
 /** In two degrees a joint goes less far than a link is wide. */
-export const STEPS_PER_TURN = 180;
+const STEPS_PER_TURN = 180;
 /** Card is cut by hand, and a pin has some play in its hole. */
 export const ROOM_MM = 1;
 
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const reachFrom = (middle: Point, points: readonly Point[]) => Math.max(...points.map(point => distance(point, middle)));
+
+/** An output and the mechanism that has it. */
+export type Output = { mechanism: MechanismConfig; binding: MechanismOutputBinding };
+export const outputsOf = (project: ProjectState, mechanism: MechanismConfig): Output[] => enabledOutputs(project, mechanism).map(binding => ({ mechanism, binding }));
+
+/** The angles of the cranks until each of these outputs is where it began, two degrees of the fastest one apart. */
+export const cycleAngles = (outputs: readonly Output[]) => {
+    const rounds = outputs.map(({ mechanism, binding: { portId } }) => crankTurnsForOutput(mechanism, mechanismSpot(mechanism, portId)));
+    const each = rounds.map((turns, index) => turns * turnsToRepeat(outputs[index].mechanism));
+    const longest = Math.max(...each);
+    let cycles = 1;
+    while (cycles < 7 && each.some(turns => Math.abs(cycles * longest / turns - Math.round(cycles * longest / turns)) > 1e-6)) cycles += 1;
+    const turns = cycles * longest;
+    const steps = Math.ceil(turns / Math.min(...rounds)) * STEPS_PER_TURN;
+    return Array.from({ length: steps }, (_, step) => step / steps * turns * 2 * Math.PI);
+};
 
 /** The room that a part takes at one moment, in the scene: everything within the radius of the line between its ends. */
 type Band = { from: Point; to: Point; radius: number };
@@ -31,7 +52,8 @@ const bandsOf = (project: ProjectState): Band[] => mechanismsInUse(project).flat
     });
     const context = boardFitContext(SCENE_PX_PER_MM);
     const last: Band[] = [];
-    return Array.from({ length: STEPS_PER_TURN }, (_, step) => {
+    // The links of two gears that turn at different speeds have been everywhere only after several turns.
+    return Array.from({ length: STEPS_PER_TURN * turnsToRepeat(mechanism) }, (_, step) => {
         const moment = fitMechanismSimulationWithContext(mechanism, step / STEPS_PER_TURN * 2 * Math.PI, context);
         if (!moment.state.isValid) return [];
         return placeParts(parts, mechanism, moment).flatMap(({ x, y, angle, stretch }, index) => {
@@ -47,8 +69,8 @@ const bandsOf = (project: ProjectState): Band[] => mechanismsInUse(project).flat
     }).flat();
 });
 
-/** A piece that a mechanism moves, in its own coordinates, and its places during a turn. */
-type MovingPiece = { outline: Point[]; joints: Point[]; middle: Point; reach: number; places: BodyPartLayer[] };
+/** A piece or an object that a mechanism moves, in its own coordinates, and its places during a turn. */
+type MovingPiece = { outline: readonly Point[]; joints: readonly Point[]; middle: Point; reach: number; places: Transform[] };
 
 /** The pieces with these ids, and where each is at every one of these moments. */
 export const movingPieces = (project: ProjectState, partIds: readonly string[], moments: readonly MotionPreview[]): MovingPiece[] =>
@@ -56,21 +78,31 @@ export const movingPieces = (project: ProjectState, partIds: readonly string[], 
         const joints = partLandmarkLocalPoints(part, project.skeleton);
         const outline = fabricablePartOutlinePoints(part, joints);
         const middle = { x: part.bounds.x + part.bounds.width / 2, y: part.bounds.y + part.bounds.height / 2 };
-        return { outline, joints, middle, reach: reachFrom(middle, [...outline, ...joints]), places: moments.flatMap(({ parts }) => parts[part.id] ?? []) };
+        return { outline, joints, middle, reach: reachFrom(middle, [...outline, ...joints]), places: moments.flatMap(({ parts }) => parts[part.id]?.transform ?? []) };
     });
 
-const movingPiecesOf = (project: ProjectState): MovingPiece[] => drivenLimbs(project).flatMap(({ mechanismId, bindingId, partIds }) => {
-    const mechanism = project.mechanisms.find(({ id }) => id === mechanismId)!;
-    // What hangs on a slow gear has been everywhere only when that gear has gone round.
-    const output = mechanismOutputBindings(mechanism).find(({ id }) => id === bindingId);
-    const turns = Math.max(1, crankTurnsForOutput(mechanism, output?.portId));
-    return movingPieces(project, partIds, Array.from({ length: STEPS_PER_TURN }, (_, step) =>
-        motionPreviewForProject(project, [mechanism], step / STEPS_PER_TURN * turns * 2 * Math.PI)));
-});
+/** The same for an object that a mechanism holds. */
+export const movingObject = (project: ProjectState, id: string, moments: readonly MotionPreview[]): MovingPiece[] => {
+    const object = project.sceneObjects[id];
+    if (!object || object.visible === false) return [];
+    const joints = heldObjects(project).get(id)?.holes.map(({ center }) => center) ?? [];
+    const outline = sceneObjectOutline(object);
+    const middle = { x: 0, y: 0 };
+    return [{ outline, joints, middle, reach: reachFrom(middle, [...outline, ...joints]), places: moments.map(({ sceneObjects }) => (sceneObjects?.[id] ?? object).transform) }];
+};
+
+const movingPiecesOf = (project: ProjectState): MovingPiece[] => {
+    const limbs = new Map(drivenLimbs(project).map(({ bindingId, partIds }) => [bindingId, partIds]));
+    return mechanismsInUse(project).flatMap(mechanism => outputsOf(project, mechanism)).flatMap(output => {
+        const { mechanism, binding: { id, targetSceneObjectId } } = output;
+        const moments = cycleAngles([output]).map(angle => motionPreviewForProject(project, [mechanism], angle));
+        return targetSceneObjectId ? movingObject(project, targetSceneObjectId, moments) : movingPieces(project, limbs.get(id) ?? [], moments);
+    });
+};
 
 /**
  * What passes over a point of the board while the mechanisms of a project turn: with `links` a link or a gear, with `pieces` a
- * piece of the character that a mechanism moves. `reachMm` is how far around the point something stands there, and `jointMm`
+ * piece of the character or an object that a mechanism moves. `reachMm` is how far around the point something stands there, and `jointMm`
  * how much card a piece has around its joints, also at its edge.
  */
 export const passingParts = (project: ProjectState, reachMm: number, jointMm: number) => {
@@ -80,8 +112,8 @@ export const passingParts = (project: ProjectState, reachMm: number, jointMm: nu
     return {
         links: (point: Point) => bands.some(({ from, to, radius }) => distance(point, nearestOnEdge(point, from, to)) < radius + reach),
         pieces: (point: Point) => (moving ??= movingPiecesOf(project)).some(({ outline, joints, middle, reach: size, places }) => places.some(place => {
-            const local = partWorldPointToLocal(place, point);
-            const { scale } = place.transform;
+            const local = sceneToOwnerLocal(point, place);
+            const { scale } = place;
             const [near, nearJoint] = [reach / scale, (reach + jointMm * SCENE_PX_PER_MM) / scale];
             return distance(local, middle) < size + nearJoint && (pointInsideOutline(local, outline)
                 || distance(local, nearestOnOutline(local, outline)) < near

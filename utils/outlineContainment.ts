@@ -47,3 +47,22 @@ export const nearestOnOutline = (point: Point, outline: readonly Point[]): Point
 /** Whether the piece has card everywhere within this radius of a point. */
 export const hasCardAround = (outline: Point[], center: Point, radius: number) =>
     pointInsideOutline(center, outline) && distance(center, nearestOnOutline(center, outline)) >= radius - SAME_POINT;
+
+const side = (a: Point, b: Point, point: Point) => (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x);
+/** How far apart two lines are, from `a` to `b` and from `c` to `d`. */
+export const segmentDistance = (a: Point, b: Point, c: Point, d: Point) => {
+    const toEdge = (point: Point, from: Point, to: Point) => distance(point, nearestOnEdge(point, from, to));
+    return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0 ? 0 : Math.min(toEdge(a, c, d), toEdge(b, c, d), toEdge(c, a, b), toEdge(d, a, b));
+};
+
+/** Whether two outlines overlap, or come this close to each other. */
+export const outlinesMeet = (a: readonly Point[], b: readonly Point[], room: number) => {
+    const xs = b.map(({ x }) => x), ys = b.map(({ y }) => y);
+    const [left, right, low, high] = [Math.min(...xs) - room, Math.max(...xs) + room, Math.min(...ys) - room, Math.max(...ys) + room];
+    if (pointInsideOutline(a[0], b) || pointInsideOutline(b[0], a)) return true;
+    return a.some((from, index) => {
+        const to = a[(index + 1) % a.length];
+        if (Math.max(from.x, to.x) < left || Math.min(from.x, to.x) > right || Math.max(from.y, to.y) < low || Math.min(from.y, to.y) > high) return false;
+        return b.some((other, at) => segmentDistance(from, to, other, b[(at + 1) % b.length]) < room);
+    });
+};

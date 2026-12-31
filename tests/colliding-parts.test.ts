@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import type { ProjectState } from '../types';
+import type { Point, ProjectState } from '../types';
+import { createBuildPlanV1 } from '../utils/buildPlan';
+import { characterPinPlan } from '../utils/characterPinPlan';
 import { collisionsOf, freePlaces } from '../utils/collidingParts';
 import { mechanismBuildBlockers, validateForFabrication } from '../utils/fabricationValidation';
 import { mechanismWithOutputBindings, resolvedMechanismOutputBindings } from '../utils/mechanismBindings';
@@ -8,7 +10,7 @@ import { motionPreviewForProject } from '../utils/motion';
 import { pointInsideOutline } from '../utils/outlineContainment';
 import { addPart, partsToAdd } from '../utils/partChoices';
 import { fabricablePartOutlinePoints, partLandmarkLocalPoints, partWorldPointToLocal } from '../utils/partGeometry';
-import { applyProjectAction, CLASSROOM_LESSONS, createDefaultSceneObject, createLessonProject, type ClassroomLessonId } from '../utils/project';
+import { applyProjectAction, CLASSROOM_LESSONS, createDefaultMechanism, createDefaultSceneObject, createLessonProject, createSampleProject, type ClassroomLessonId } from '../utils/project';
 
 /** A guide whose mechanism moves a star too, in this hole or in the one that the app chooses. */
 const withStar = (lesson: ClassroomLessonId, portId?: string): ProjectState => {
@@ -60,4 +62,60 @@ assert.deepEqual(errorsOf(feet), ['mech-walking-leg: Fix: move the mechanism, or
 // A fit is about the first part. It takes a place where nothing runs into it, or else the best one, and says what to do.
 const fitted = fitMechanismToTargetPath(beside, beside.mechanisms[0], beside.mechanisms[0].targetPathId);
 assert.equal(fitted.fabricationMetadata?.pathFit?.status, 'fit');
+
+// What two mechanisms move. On the screen they turn together, and what is built has a crank for each of them.
+type Moved = { partId?: string; joint?: string; root?: string; objectId?: string };
+const withMechanism = (project: ProjectState, id: string, points: Point[], { partId = '', joint, root, objectId }: Moved): ProjectState => {
+    const withPath = applyProjectAction(project, { type: 'upsert_path', path: {
+        id, partId, sceneObjectId: objectId, targetAnchorJointId: joint, chainRootJointId: root, smoothness: 0, points, duration: 1600,
+        closed: true, enabled: true, visible: true, source: 'drawn', warnings: []
+    } });
+    const made = { ...createDefaultMechanism('4bar', `mech-${id}`), targetPathId: id, targetPartId: partId || undefined, targetSceneObjectId: objectId, targetAnchorJointId: joint };
+    return applyProjectAction(withPath, { type: 'upsert_mechanism', mechanism: fitMechanismToTargetPath(withPath, made, id) });
+};
+const circle = (x: number, y: number, radius: number): Point[] => Array.from({ length: 36 }, (_, step) => ({ x: x + radius * Math.cos(step / 18 * Math.PI), y: y + radius * Math.sin(step / 18 * Math.PI) }));
+const starter: ProjectState = { ...createSampleProject(), paths: {}, pathOrder: [], mechanisms: [] };
+const RIGHT_HAND = { partId: 'right_hand_part', joint: 'right_hand', root: 'right_shoulder' };
+const LEFT_HAND = { partId: 'left_hand_part', joint: 'left_hand', root: 'left_shoulder' };
+const hands = (right: Point[], left: Point[]) => withMechanism(withMechanism(starter, 'right', right, RIGHT_HAND), 'left', left, LEFT_HAND);
+const linesOf = (project: ProjectState) => { const { errors, warnings } = validateForFabrication(project); return { errors, warnings }; };
+
+const clap = hands(circle(28, 20, 24), circle(-28, 20, 24));
+const crash = 'mech-left: Fix: change the path of Left hand. Left hand runs into Right hand.';
+assert.deepEqual(linesOf(clap), { errors: [crash], warnings: [] });
+assert.deepEqual(validateForFabrication(clap).issues.map(({ recoveryStage, recoveryAction, pathId }) => [recoveryStage, recoveryAction, pathId]), [['path', 'Change path', 'left']]);
+assert.deepEqual(clap.mechanisms.map(mechanism => mechanismBuildBlockers(clap, mechanism)), [[], []], 'another mechanism on the same path would not help');
+assert.deepEqual(linesOf(hands(circle(110, 20, 30), circle(-110, 20, 30))), { errors: [], warnings: [] }, 'hands that stay on their sides');
+// These two go to the right and to the left side by side. They meet only when one of the cranks stands still.
+const sideBySide = hands(circle(60, 20, 40), circle(-60, 20, 40));
+assert.deepEqual(linesOf(sideBySide), { errors: [], warnings: ['mech-left: Fix: turn both mechanisms together. Left hand can run into Right hand.'] });
+
+const waving = createLessonProject('waving-arm'), wave = Object.values(waving.paths)[0].points;
+const step = createLessonProject('walking-leg');
+assert.deepEqual(linesOf({ ...waving, paths: { ...waving.paths, ...step.paths }, mechanisms: [...waving.mechanisms, ...step.mechanisms] }), { errors: [], warnings: [] }, 'an arm and a leg');
+const starBeside = (away: number) => withMechanism(applyProjectAction(waving, { type: 'upsert_scene_object', object: { ...createDefaultSceneObject('star', 'star'), name: 'Star' } }),
+    'star', wave.map(({ x, y }) => ({ x: x + away, y })), { objectId: 'star' });
+assert.deepEqual(linesOf(starBeside(40)).errors, ['mech-star: Fix: change the path of Star. Star runs into Right hand.']);
+assert.deepEqual(linesOf(starBeside(-260)), { errors: [], warnings: [] });
+
+// What stays still is in front of all that moves, so that nothing runs into it, wherever it is drawn. This left arm is behind the torso.
+const isBehind = (project: ProjectState, moving: readonly string[]) => {
+    const levels = characterPinPlan(project).levels;
+    const still = [...levels].filter(([id]) => !moving.includes(id)).map(([, level]) => level);
+    moving.forEach((id, index) => assert.equal(levels.get(id), Math.min(...still) - 1 - index, id));
+};
+const ARM = ['right_arm_upper', 'right_arm_lower', 'right_hand_part'];
+const farArm = { ...starter, parts: Object.fromEntries(Object.entries(starter.parts).map(([id, part]) => [id, id.startsWith('left_') ? { ...part, zIndex: part.zIndex - 10 } : part])) };
+isBehind(withMechanism(farArm, 'right', circle(20, 40, 30), RIGHT_HAND), ARM);
+// The upper arm is in front of the torso. What hangs on it is on a link, and that is behind the torso.
+isBehind(withMechanism(starter, 'right', circle(80, 0, 24), { ...RIGHT_HAND, root: 'right_elbow' }), ARM.slice(1));
+
+// An object on the same kind of pin as the hand is as far behind as the hand, in every view. One that nothing holds is in front.
+const ground = { ...createDefaultSceneObject('block', 'ground'), name: 'Ground', fabrication: 'cuttable' as const };
+const shown = applyProjectAction(withStar('waving-arm', 'E2'), { type: 'upsert_scene_object', object: ground });
+const { levels } = characterPinPlan(shown);
+assert.equal(levels.get('star'), levels.get('right_hand_part'));
+assert([...levels].every(([id, level]) => id === 'ground' || level < levels.get('ground')!));
+const pieces = createBuildPlanV1(shown);
+[...pieces.character.parts, ...pieces.objects.parts].forEach(({ id, level }) => assert.equal(level, levels.get(id), id));
 console.log('colliding parts ok');
