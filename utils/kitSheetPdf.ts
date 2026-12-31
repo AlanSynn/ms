@@ -99,9 +99,7 @@ const BEAM = hexRgb(KIT_BEAM_COLOR);
 export const kitSheetCentredText = (point: Point, size: number, value: string) => text(point.x - kitTextWidth(value, size) / 2, point.y - size * 0.35, size, value);
 const centredText = kitSheetCentredText;
 
-const beamCommands = (layout: KitLayoutV1, at: (point: Point) => Point) => {
-    const beam = layout.beam;
-    if (!beam) return [];
+const beamCommands = (layout: KitLayoutV1, at: (point: Point) => Point) => [...layout.behind, ...(layout.beam ? [layout.beam] : [])].flatMap(beam => {
     const length = Math.hypot(beam.endMm.x - beam.startMm.x, beam.endMm.y - beam.startMm.y) || 1;
     const direction = { x: (beam.endMm.x - beam.startMm.x) / length, y: (beam.endMm.y - beam.startMm.y) / length };
     // Round caps add half the strip width, so the strip ends half a hole spacing past its end holes.
@@ -109,13 +107,15 @@ const beamCommands = (layout: KitLayoutV1, at: (point: Point) => Point) => {
     const from = at({ x: beam.startMm.x - direction.x * reach, y: beam.startMm.y - direction.y * reach });
     const to = at({ x: beam.endMm.x + direction.x * reach, y: beam.endMm.y + direction.y * reach });
     return [
-        `${BEAM} RG ${num(beam.widthMm * K)} w 1 J ${num(from.x)} ${num(from.y)} m ${num(to.x)} ${num(to.y)} l S 0 J`,
+        // An edge, so that a beam can be told from the one behind it.
+        ...(layout.behind.length ? [[INK, beam.widthMm], [BEAM, beam.widthMm - 0.4]] : [[BEAM, beam.widthMm]]).map(([color, wide]) =>
+            `${color} RG ${num(Number(wide) * K)} w 1 J ${num(from.x)} ${num(from.y)} m ${num(to.x)} ${num(to.y)} l S 0 J`),
         ...beam.holes.map(hole => {
             const centre = at({ x: hole.xMm, y: hole.yMm });
             return `${hole.used ? HINGE : '1 1 1'} rg ${INK} RG 0.6 w ${circlePath(centre.x, centre.y, (layout.holeDiameterMm / 2) * K)} B`;
         })
     ];
-};
+});
 
 const markCommands = (layout: KitLayoutV1, at: (point: Point) => Point) => [
     // Paths are named in the footer key: a label on the sheet ran into gear labels on small builds.

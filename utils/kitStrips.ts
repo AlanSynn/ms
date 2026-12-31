@@ -97,7 +97,9 @@ export const LEGO_AXLES = [
     { holes: 5, name: 'Axle 5L (32073)' },
     { holes: 6, name: 'Axle 6L (3706)' },
     { holes: 7, name: 'Axle 7L (44294)' },
-    { holes: 8, name: 'Axle 8L (3707)' }
+    { holes: 8, name: 'Axle 8L (3707)' },
+    { holes: 9, name: 'Axle 9L (60485)' },
+    { holes: 10, name: 'Axle 10L (3737)' }
 ] as const;
 
 /** The shortest strip of a kit that locks on an axle and holds a pin so many holes from it, if the kit has one. `reach` asks for one that holds a pin further out too. */
@@ -110,11 +112,12 @@ export const kitCrank = (kit: KitDefinition, radiusHoles: number, reach = 0): { 
     return holes ? { holes, name } : undefined;
 };
 
-/** What a kit calls the axle that is as long as the parts on it are thick. */
-export const kitAxleName = (kit: KitDefinition, holes: number) => {
+/** What a kit calls the axle that is as long as the parts on it are thick, if it has one of that length. */
+export const kitAxleOfLength = (kit: KitDefinition, holes: number): string | undefined => {
     const name = kit.names?.axle ?? 'Axle';
-    return LEGO_AXLES.some(axle => axle.name === name) ? LEGO_AXLES.find(axle => axle.holes >= holes)?.name ?? name : name;
+    return LEGO_AXLES.some(axle => axle.name === name) ? LEGO_AXLES.find(axle => axle.holes >= holes)?.name : name;
 };
+export const kitAxleName = (kit: KitDefinition, holes: number) => kitAxleOfLength(kit, holes) ?? kit.names?.axle ?? 'Axle';
 
 /** Can this kit hold a pin on a turning gear: in a strip locked on the axle, or in a face hole at that radius. */
 export const kitCanCrankGear = (kit: KitDefinition, gearTeeth: readonly number[], radiusHoles = KIT_CRANK_RADIUS_HOLES) => {

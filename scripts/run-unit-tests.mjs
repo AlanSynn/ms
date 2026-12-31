@@ -57,6 +57,7 @@ const UNIT_TEST_FILES = [
   'kit-build.test.ts',
   'kit-catalog.test.ts',
   'kit-definition.test.ts',
+  'kit-frame.test.ts',
   'kit-persistence.test.ts',
   'kit-recommendations.test.ts',
   'kit-sheet.test.ts',
