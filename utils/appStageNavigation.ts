@@ -41,8 +41,10 @@ export const navigateAppStage = ({
     return gate;
   }
   // Foundry is about a path. Where the selected part or object has none, it takes the next one that needs a mechanism.
-  if (target === "foundry" && !project.selectedPathId) {
-    const path = pathsWithoutMechanism(project)[0] ?? motionPathsInProjectOrder(project)[0];
+  const selected = project.paths[project.selectedPathId ?? ""];
+  const isShown = selected && (project.selectedSceneObjectId ?? project.selectedPartId) === (selected.sceneObjectId ?? selected.partId);
+  if (target === "foundry" && !isShown) {
+    const path = selected ?? pathsWithoutMechanism(project)[0] ?? motionPathsInProjectOrder(project)[0];
     if (path) dispatch({ type: "select_path", pathId: path.id });
   }
   setCommandStatus(`Opened ${stageLabel(target)}`);

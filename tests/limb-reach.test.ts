@@ -45,10 +45,10 @@ for (const type of ['4bar', 'gear_linkage', 'gear'] as const) {
 // A head turns on its neck and does nothing else, so no fit helps.
 const nod = pathFor('head', 'head_top', loop(joints.head_top.position, 30, 15));
 const headProject = withPath(sample, nod);
-assert.equal(motionPathReadiness(headProject, nod).reason, 'Choose a part with two bones');
+assert.equal(motionPathReadiness(headProject, nod).reason, 'Choose a part that bends');
 assert.deepEqual(buildMechanismRecommendations(headProject, headProject.parts.head, nod), []);
 const { errors, issues } = validateForFabrication({ ...headProject, mechanisms: [fitted(headProject, nod, '4bar')] });
-assert.deepEqual(errors, ['mine: Fix: draw the path for a part with two bones, such as an arm. Head only turns.']);
+assert.deepEqual(errors, ['mine: Fix: draw the path for a part that bends, such as an arm. Head only turns.']);
 assert.deepEqual(issues.map(({ recoveryStage, recoveryAction }) => [recoveryStage, recoveryAction]), [['path', 'Draw path']]);
 
 // Another path gets another mechanism. The one that a student has stays with its own path.

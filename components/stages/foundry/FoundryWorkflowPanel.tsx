@@ -14,7 +14,7 @@ import {
 import { createFoundryPlaybackFrame } from "../../../utils/foundryPlayback";
 import { createMechanismFitContext } from "../../../utils/mechanismPreview";
 import { mechanismForSpacing } from "../../../utils/mechanismReference";
-import { FIT_MOTION_FIRST, isBuildableFit, NOTHING_FITS } from "../../../utils/pathTargets";
+import { FIT_MOTION_FIRST, isBuildableFit, NOTHING_FITS, pathOwnerLabel } from "../../../utils/pathTargets";
 import { createDefaultMechanism } from "../../../utils/project";
 import { MechanismDrawing } from "../../ui/MechanismDrawing";
 import { OffPathNote } from "../mechanism/OffPathNote";
@@ -239,11 +239,12 @@ export const FoundryWorkflowPanel = ({
   const previewResolution = resolveRenderPerformancePolicy(
     project.settings.performancePreset,
   ).interactiveDetail.mechanismTraceSamples;
+  const selectedPath = project.paths[project.selectedPathId ?? ""];
   const targetLabel = foundry.targetSceneObjectId
     ? project.sceneObjects[foundry.targetSceneObjectId]?.name
     : foundry.targetPartId
       ? project.parts[foundry.targetPartId]?.name
-      : undefined;
+      : selectedPath && pathOwnerLabel(project, selectedPath);
   const fit = foundry.fabricationMetadata?.pathFit;
   // One emphasized action at a time: Fit motion leads until Use this mechanism unlocks.
   const fitIsNextStep = hardBlocked && !fitBusy;

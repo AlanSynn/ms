@@ -333,7 +333,7 @@ const baseMotionPathReadiness = (project: ProjectState, path: ProjectMotionPath)
     if (!path.points.every(limbReaches(skeleton, chain.jointIds, JOINT_PLAY))) {
         const [automaticStart] = motionChainRootJointIds(project, path.partId, targetJointId);
         if (chain.rootJointId !== automaticStart) return { ...result, status: 'Fix', reason: 'Press Automatic to move the whole limb' };
-        if (onlyTurns(chain.jointIds)) return { ...result, status: 'Fix', reason: 'Choose a part with two bones' };
+        if (onlyTurns(chain.jointIds)) return { ...result, status: 'Fix', reason: 'Choose a part that bends' };
         // A drawn path is a wish: a fit follows it as far as the limb goes.
         return { ...result, reason: 'Move path within reach' };
     }

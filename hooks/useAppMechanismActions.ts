@@ -27,6 +27,7 @@ import {
 import { mechanismPathFitIsUsable, motionPathReadiness, preferredMotionJointId } from "../utils/motion";
 import { FIT_MOTION_FIRST, isBuildableFit, NOTHING_FITS, pathOwnerLabel, TOO_LARGE_FOR_BOARD } from "../utils/pathTargets";
 import {
+  createDefaultMechanism,
   downloadText,
   invalidateMechanismPathFit,
   keepFourBarMadeByHand,
@@ -155,6 +156,15 @@ export const useAppMechanismActions = ({
   const foundryOwner = mechanismOwnerForDraft(project, foundry);
   if (foundryOwner) foundryOwnerIdRef.current = foundryOwner.id;
   else if (!project.mechanisms.some(mechanism => mechanism.id === foundryOwnerIdRef.current)) foundryOwnerIdRef.current = undefined;
+  // Foundry is about the selected path: it shows the mechanism of that path, or a new one where the path has none.
+  useEffect(() => {
+    const { targetPathId } = foundry;
+    if (!selectedPath || !targetPathId || targetPathId === selectedPath.id || !project.paths[targetPathId]) return;
+    const own = project.mechanisms.find(mechanism => mechanismOutputBindings(mechanism).some(({ pathId }) => pathId === selectedPath.id));
+    // Another hole of the same mechanism can move the selected part.
+    if (own && own === foundryOwner) return;
+    setFoundry?.(own ? { ...own, id: foundry.id } : createDefaultMechanism(foundry.type, foundry.id));
+  }, [foundry, foundryOwner, project.mechanisms, project.paths, selectedPath, setFoundry]);
   // Foundry edits a copy. When the project's own mechanism changes some other way (Undo, Design,
   // an earlier version), the copy follows it, so the next change here never puts an old size back.
   // The copy is always made for the board in use, also where an older file has the mechanism for another one.
@@ -261,7 +271,7 @@ export const useAppMechanismActions = ({
               ...otherOutputs(existingTarget, draft.targetPathId),
             ],
           )
-        : { ...boundDraft, id: draftOwner?.id ?? uid("mech") };
+        : { ...boundDraft, id: draftOwner?.id ?? (project.mechanisms.some(({ id }) => id === boundDraft.id) ? uid("mech") : boundDraft.id) };
       dispatch({
         type: "upsert_mechanism",
         mechanism: committedDraft,

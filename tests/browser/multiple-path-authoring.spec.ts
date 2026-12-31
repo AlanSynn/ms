@@ -70,7 +70,7 @@ const heldPathFrame = async (page: Page, expectedPhase?: number) => {
 const twoPaths = (fabricable = false): ProjectState => {
   const project = fabricable ? createFabricationReadyFourBarProject() : createSampleProject({ includeMechanism: false });
   const a = Object.values(project.paths)[0];
-  const b = { ...a, id: 'path-left-arm', partId: 'left_arm_lower', targetAnchorJointId: 'left_hand', chainRootJointId: 'left_shoulder', points: a.points.map(point => ({ x: fabricable ? point.x : -point.x, y: point.y })) };
+  const b = { ...a, id: 'path-left-arm', partId: 'left_arm_lower', targetAnchorJointId: 'left_hand', chainRootJointId: 'left_shoulder', points: a.points.map(point => ({ x: -point.x, y: point.y })) };
   return { ...project, paths: { [a.id]: a, [b.id]: b }, pathOrder: [a.id, b.id], selectedPartId: a.partId, selectedPathId: a.id, settings: { ...project.settings, autosave: false } };
 };
 
@@ -303,46 +303,47 @@ test('overlapping paths remain visible and blocked while independent valid paths
   expect(Object.keys(saved.paths)).toHaveLength(4);
 });
 
-test('fitting B asks before replacing A and continues through Design and Assembly with both paths', async ({ page }) => {
+test('fitting B adds a mechanism, keeps the one of A, and continues through Blueprint and Assembly with both', async ({ page }) => {
   await start(page);
   const fixture = twoPaths(true);
   await openFile(page, projectFile(fixture));
-  await enterPath(page);
-  await row(page, 'path-left-arm').click();
   const before = (await save(page)).project;
-  await page.getByTestId('workflow-stage-foundry').click();
-  let rejectedMessage = '';
-  page.once('dialog', async dialog => { rejectedMessage = dialog.message(); await dialog.dismiss(); });
+  await page.getByTestId('workflow-stage-blueprint').click();
+  await expect(page.getByTestId('blueprint-pieces-only')).toContainText('Add a mechanism for Left lower arm');
+  await page.getByTestId('blueprint-add-mechanism').click();
+  await expect(page.getByTestId('foundry-selected-target')).toContainText('Left lower arm');
   await page.getByTestId('foundry-fit-path').click();
-  await expect.poll(() => rejectedMessage).toMatch(/Replace.*Right lower arm.*Left lower arm/);
-  await expect(page.getByTestId('status-bar')).toContainText('Fit kept');
-  const kept = (await save(page)).project;
-  expect(kept.paths).toEqual(before.paths);
-  expect(kept.mechanisms).toEqual(before.mechanisms);
-  expect(kept.mechanisms[0].outputs).toEqual(before.mechanisms[0].outputs);
-  expect(kept.mechanisms[0].outputs?.[0].pathId).toBe(fixture.pathOrder![0]);
-
-  let acceptedMessage = '';
-  page.once('dialog', async dialog => { acceptedMessage = dialog.message(); await dialog.accept(); });
-  await page.getByTestId('foundry-fit-path').click();
-  await expect.poll(() => acceptedMessage).toContain('Replace');
   await expect(page.getByRole('button', { name: 'Use this mechanism', exact: true })).toBeEnabled();
   await page.getByRole('button', { name: 'Use this mechanism', exact: true }).click();
   await expect(page.getByTestId('workflow-stage-design')).toHaveAttribute('aria-current', 'step');
   const fitted = (await save(page)).project;
   expect(fitted.paths).toEqual(before.paths);
-  expect(fitted.mechanisms).toHaveLength(1);
-  expect(fitted.mechanisms[0].targetPathId).toBe('path-left-arm');
-  expect(fitted.mechanisms[0].targetPartId).toBe('left_arm_lower');
-  expect(fitted.mechanisms[0].outputs).toHaveLength(before.mechanisms[0].outputs!.length);
-  expect(fitted.mechanisms[0].outputs?.[0]).toMatchObject({
-    id: before.mechanisms[0].outputs![0].id, pathId: 'path-left-arm', targetPartId: 'left_arm_lower', targetAnchorJointId: 'left_hand',
-    fit: { status: 'fit', targetPathId: 'path-left-arm' },
-  });
+  expect(fitted.mechanisms).toHaveLength(2);
+  expect(fitted.mechanisms[0]).toEqual(before.mechanisms[0]);
+  expect(fitted.mechanisms[1]).toMatchObject({ targetPathId: 'path-left-arm', targetPartId: 'left_arm_lower' });
+  await page.getByTestId('workflow-stage-blueprint').click();
+  await expect(page.getByTestId('blueprint-control-panel')).toContainText('Ready.');
   await page.getByTestId('workflow-stage-assembly').click();
   await expect(page.getByTestId('workflow-stage-assembly')).toHaveAttribute('aria-current', 'step');
   await expect(page.getByTestId('assembly-canvas-preview')).toBeVisible();
-  const assembled = (await save(page)).project;
-  expect(assembled.paths).toEqual(before.paths);
-  expect(assembled.mechanisms).toEqual(fitted.mechanisms);
+  expect((await save(page)).project.mechanisms).toEqual(fitted.mechanisms);
+
+  // Foundry shows the mechanism of the path that is selected.
+  await enterPath(page);
+  await row(page, fixture.pathOrder![0]).click();
+  await page.getByTestId('workflow-stage-foundry').click();
+  await expect(page.getByTestId('foundry-selected-target')).toContainText('Right lower arm');
+});
+
+test('a path is deleted, and Undo brings it back', async ({ page }) => {
+  await start(page);
+  const fixture = twoPaths();
+  await openFile(page, projectFile(fixture));
+  await enterPath(page);
+  await row(page, 'path-left-arm').click();
+  await panel(page).getByText('More', { exact: true }).click();
+  await panel(page).getByRole('button', { name: 'Delete path', exact: true }).click();
+  await expect(row(page, 'path-left-arm')).toHaveCount(0);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(row(page, 'path-left-arm')).toHaveCount(1);
 });

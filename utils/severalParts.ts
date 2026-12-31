@@ -103,7 +103,7 @@ const targetOf = (project: ProjectState, { targetPartId, targetSceneObjectId }: 
 
 export const FIT_AGAIN = 'Fix: use Fit motion for';
 /** What to do about a path that no mechanism can take this part along, because the part turns on one joint. */
-export const OTHER_PART = 'Fix: draw the path for a part with two bones, such as an arm.';
+export const OTHER_PART = 'Fix: draw the path for a part that bends, such as an arm.';
 const followed = new WeakMap<MechanismConfig, { of: readonly unknown[]; fix?: string }>();
 
 /** What to do about the first part of a mechanism when the mechanism pulls it further than its joints go. What is built then jams or tears. */
