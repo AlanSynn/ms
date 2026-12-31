@@ -5,8 +5,8 @@ import { MOST_TURNS, SAMPLES, type Link, type MovingPicture, type Pin, type Stro
 import { sceneObjectOutline } from './artworkTargets';
 import { createAutomataSceneRuntime, sampleAutomataSceneRuntime } from './automataSceneModel';
 import { mechanismsInUse, pinOfOutput } from './characterOnMechanism';
-import { characterPinPlan } from './characterPinPlan';
-import { SCENE_PX_PER_MM } from './coordinates';
+import { characterPinPlan, pinsToBoard } from './characterPinPlan';
+import { boardToScene, SCENE_PX_PER_MM } from './coordinates';
 import { pieceColor } from './holdsPicture';
 import { enabledOutputs } from './mechanismBindings';
 import { mechanismParts, PART_COLORS, partPathD, partsFromBack, placeParts, type MechanismPart } from './mechanismParts';
@@ -129,5 +129,7 @@ export const movingPicture = (project: ProjectState, linkColors: Record<string, 
       wheel = [tenth(x), tenth(y), tenth(Math.max(24, Math.hypot(crankX - x, crankY - y) + 12))];
     });
   });
-  return { turns, pieces, links, pins, ...(wheel ? { wheel } : {}) };
+  const hole = boardToScene(0, 0, physicalKit);
+  const board = pinsToBoard(project) ? [physicalKit.gridPitchMm, hole.x / SCENE_PX_PER_MM, -hole.y / SCENE_PX_PER_MM].map(tenth) as [number, number, number] : undefined;
+  return { turns, pieces, links, pins, ...(wheel ? { wheel } : {}), ...(board ? { board } : {}) };
 };

@@ -1,5 +1,5 @@
 // Turns the moving pictures (shared/movingPicture.ts) on the home page, in the gallery, in the app and on the teacher page.
-import { placeAt, type MovingPicture } from '../shared/movingPicture';
+import { boardMarkup, boxOf, pictureMarkup, placeAt, type MovingPicture } from '../shared/movingPicture';
 
 const SVG = 'http://www.w3.org/2000/svg';
 /** Whoever asked for less motion turns a picture by hand, or presses it. */
@@ -87,3 +87,61 @@ export const handle = (svg: SVGSVGElement, picture: MovingPicture & Required<Pic
   put(start);
   return { put, spin, stop, focusable, get turns() { return turns; } };
 };
+
+/** Puts a picture into an empty <svg>, with its board behind it. `key` keeps two of them on one page apart. */
+export const drawPicture = (svg: SVGSVGElement, picture: MovingPicture, key: string) => {
+  const box = boxOf(picture);
+  svg.setAttribute('viewBox', `${box[0]} ${box[1]} ${box[2]} ${box[2]}`);
+  // Nothing in it can leave its attribute (`pictureMarkup`), whoever made the picture.
+  svg.innerHTML = boardMarkup(picture, key, box) + pictureMarkup(picture, key);
+};
+
+/** One turn of the wheel, and the time between two pictures: 30 a second are smooth here and leave an old computer time to rest. */
+const TURN_MS = 4_200;
+const FRAME_MS = 30;
+
+/** Moves any number of pictures, each of them only while somebody can see it. `calm` starts without moving. */
+export const createPlayer = () => {
+  const shows = new Map<Element, { move: (turns: number) => void; turns: number }>();
+  const seen = new Set<Element>();
+  let playing = !calm.matches;
+  let frame = 0;
+  let last = 0;
+  const step = (now: number) => {
+    frame = requestAnimationFrame(step);
+    if (now - last < FRAME_MS) return;
+    const passed = Math.min(100, now - last) / TURN_MS;
+    last = now;
+    for (const element of seen) {
+      const show = shows.get(element);
+      if (show) show.move(show.turns += passed);
+    }
+  };
+  const run = () => {
+    cancelAnimationFrame(frame);
+    if (!playing || !seen.size || document.hidden) return;
+    last = performance.now();
+    frame = requestAnimationFrame(step);
+  };
+  const watcher = new IntersectionObserver(entries => {
+    for (const { target, isIntersecting } of entries) {
+      if (isIntersecting) seen.add(target); else seen.delete(target);
+    }
+    run();
+  });
+  document.addEventListener('visibilitychange', run);
+  return {
+    get playing() { return playing; },
+    play: (on: boolean) => { playing = on; run(); },
+    /** `start` is where its wheel stands, so that pictures beside each other do not move in step. */
+    add: (svg: SVGSVGElement, picture: MovingPicture, start = 0) => {
+      const move = mover(svg, picture);
+      move(start);
+      shows.set(svg, { move, turns: start });
+      watcher.observe(svg);
+    },
+    remove: (svg: SVGSVGElement) => { shows.delete(svg); seen.delete(svg); watcher.unobserve(svg); },
+    end: () => { playing = false; run(); watcher.disconnect(); document.removeEventListener('visibilitychange', run); },
+  };
+};
+export type Player = ReturnType<typeof createPlayer>;

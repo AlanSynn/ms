@@ -21,6 +21,8 @@ export type MovingPicture = {
   pieces: readonly Piece[]; links: readonly Link[]; pins: readonly Pin[];
   /** Where a visitor turns it, about the axle that drives the first mechanism: x, y and the radius of the handle, in tenths. The others turn with it. Without a mechanism there is none. */
   wheel?: readonly [number, number, number];
+  /** The board behind it: how far apart its holes are, and where one of them is, in tenths. A kit without a board has none. */
+  board?: readonly [number, number, number];
 };
 
 const INK = '#1d1d1f';
@@ -113,6 +115,14 @@ export const boxOf = (picture: MovingPicture): readonly [number, number, number]
   return [n((left + right - side) / 2), n((top + bottom - side) / 2), n(side)];
 };
 
+/** The holes of the board, under everything in this square. */
+export const boardMarkup = ({ board }: MovingPicture, key: string, [x, y, side]: ReturnType<typeof boxOf>) => {
+  if (!board) return '';
+  const [pitch, across, down] = board.map(value => value / 10);
+  return `<pattern id="${key}-board" width="${pitch}" height="${pitch}" x="${across - pitch / 2}" y="${down - pitch / 2}" patternUnits="userSpaceOnUse"><circle cx="${pitch / 2}" cy="${pitch / 2}" r="2" fill="currentColor"/></pattern>`
+    + `<rect x="${x}" y="${y}" width="${side}" height="${side}" fill="url(#${key}-board)"/>`;
+};
+
 const NUMBER = String.raw`-?\d{1,6}(?:\.\d{1,3})?`;
 const LINE = `M${NUMBER} ${NUMBER}(?:L${NUMBER} ${NUMBER})*`;
 const ARC = `a${NUMBER} ${NUMBER} 0 1 0 ${NUMBER} 0`;
@@ -167,6 +177,7 @@ export const parsePicture = (value: unknown): MovingPicture | undefined => {
         return { at: track(at), front: front === true };
       }),
       ...(raw.wheel === undefined ? {} : { wheel: numbers(raw.wheel, 3, whole) }),
+      ...(raw.board === undefined ? {} : { board: numbers(raw.board, 3, whole) }),
     };
   } catch {
     return undefined;

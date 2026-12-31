@@ -72,7 +72,8 @@ const LINK_COLORS: Record<string, string> = { input: '#60a5fa', coupler: '#10b98
 
 /** Everything the page needs to show this project move. */
 const actorOf = (project: ProjectState, label: string): Actor => {
-  const { wheel, ...picture } = movingPicture(project, LINK_COLORS);
+  // The page has a board of its own behind them.
+  const { wheel, board: _board, ...picture } = movingPicture(project, LINK_COLORS);
   if (!wheel) throw new Error(`${label}: nothing drives it.`);
   const paths = project.mechanisms.map(({ targetPathId }) =>
     `${lineThrough(project.paths[targetPathId!].points.map(({ x, y }) => ({ x: x / SCENE_PX_PER_MM, y: y / SCENE_PX_PER_MM })))}Z`);
