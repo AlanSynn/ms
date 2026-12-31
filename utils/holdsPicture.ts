@@ -1,16 +1,16 @@
 import type { ProjectState } from '../types';
 
 /** The app drew a flat picture of this one form for each piece of its starter figure: one shape in one color. */
-const DRAWN_BY_THE_APP = /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 [\d.]+ [\d.]+"><(?:path d="[MLZ\d. -]+"|rect width="100%" height="100%" rx="18") fill="#[\da-f]{3,8}"\/><\/svg>$/i;
+const DRAWN_BY_THE_APP = /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 [\d.]+ [\d.]+"><(?:path d="[MLZ\d. -]+"|rect width="100%" height="100%" rx="18") fill="(#[\da-f]{3,8})"\/><\/svg>$/i;
 const OF_THE_APP = 'data:image/svg+xml;utf8,';
 
-const fromFile = (picture: string | undefined): boolean => {
-    if (!picture) return false;
-    if (!picture.startsWith(OF_THE_APP)) return true;
+/** The color of a picture that the app drew itself, and nothing for one from a file. */
+export const colorDrawnByTheApp = (picture: string): string | undefined => {
+    if (!picture.startsWith(OF_THE_APP)) return undefined;
     try {
-        return !DRAWN_BY_THE_APP.test(decodeURIComponent(picture.slice(OF_THE_APP.length)));
+        return DRAWN_BY_THE_APP.exec(decodeURIComponent(picture.slice(OF_THE_APP.length)))?.[1];
     } catch {
-        return true;
+        return undefined;
     }
 };
 
@@ -25,4 +25,4 @@ export const holdsPicture = ({ parts, sceneObjects, characterPackage }: Pick<Pro
         ...Object.values(parts).flatMap(({ textureUrl, maskUrl }) => [textureUrl, maskUrl]),
         ...Object.values(sceneObjects).map(({ textureUrl }) => textureUrl),
         characterPackage?.sourceTextureUrl, characterPackage?.maskUrl,
-    ].some(fromFile);
+    ].some(picture => Boolean(picture) && !colorDrawnByTheApp(picture!));

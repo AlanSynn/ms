@@ -77,6 +77,7 @@ const UNIT_TEST_FILES = [
   'motion-chains.test.ts',
   'motion-pose.test.ts',
   'motion-solver.test.ts',
+  'moving-picture.test.ts',
   'multiple-motion-paths.test.ts',
   'no-image-recognition-runtime.test.ts',
   'object-on-mechanism.test.ts',
