@@ -9,6 +9,7 @@ import {
   APP_HREF, CLASSROOM_STUDY, EXAMPLE_IMAGES, JOURNAL_KEY, LANDING_IMAGES, LANDING_KIT_GROUPS, LANDING_STEPS,
   enabledLessons, homeGuides, landingExamples, landingJournal, landingMechanisms, type LandingImage,
 } from '../landing/content';
+import { GALLERY_SCRIPT, HOME_GALLERY_SCRIPT, renderGalleryPage } from '../landing/gallery/page';
 import { guidesScript, renderGuidesPage } from '../landing/guides';
 import { stageIconSvg } from '../landing/icons';
 import { renderKitPage } from '../landing/kit';
@@ -25,7 +26,7 @@ import { CLASSROOM_LESSONS } from '../utils/project';
 const root = process.cwd();
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
 const css = read('landing/landing.css') + read('landing/home.css') + read('landing/stage/stage.css');
-const pagesCss = read('landing/landing.css') + read('landing/pages.css');
+const pagesCss = read('landing/landing.css') + read('landing/pages.css') + read('landing/gallery/gallery.css');
 const indexHtml = read('index.html');
 const tokens = landingTokens(indexHtml, css);
 const examples = landingExamples();
@@ -41,7 +42,8 @@ const render = (classSpace: boolean) => {
   };
 };
 const pages = render(false);
-const classPages = render(true);
+// Only a class space build has the gallery.
+const classPages = { ...render(true), gallery: renderGalleryPage({ version: '9.8.7', classSpace: true }) };
 const everyPage = [...Object.entries(pages), ...Object.entries(classPages)];
 const html = pages.home;
 const main = mainOf(html);
@@ -85,6 +87,15 @@ for (const { home, ...others } of [pages, classPages]) {
 }
 for (const id of ['guides', 'classrooms', 'lessons']) assert.match(main, new RegExp(`<section[^>]+id="${id}"`), `the ${id} section exists`);
 for (const page of ['lessons/', 'guides/', 'kit/', 'classrooms/']) assert.match(html, new RegExp(`href="${page}"`), `the home page leads to ${page}`);
+
+// The gallery: the works and what one presses for them come by script, and nothing that comes from outside can run.
+for (const [name, page] of Object.entries(pages)) assert.doesNotMatch(page, /gallery/i, `${name}: a build without the class space never mentions the gallery`);
+assert.match(mainOf(classPages.home), /<a class="more" href="gallery\/">See the gallery<\/a>/);
+assert.ok(classPages.home.includes(`<script defer src="${HOME_GALLERY_SCRIPT}"></script>`));
+assert.ok(classPages.gallery.includes(`<script defer src="../${GALLERY_SCRIPT}"></script>`));
+assert.match(classPages.gallery, /<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">/);
+assert.ok(classPages.gallery.indexOf('Content-Security-Policy') < classPages.gallery.indexOf('<link rel="stylesheet"'), 'the policy holds for everything that the page loads');
+assert.doesNotMatch(classPages.gallery, /<script(?![^>]*\ssrc=)|<style/, 'the policy allows no script and no styles inside the page');
 
 // The home page stays small: a new thing on it takes the place of another one (docs/landing-page.md).
 for (const { home } of [pages, classPages]) {
@@ -371,7 +382,7 @@ if (existsSync(join(dist, 'app', 'index.html'))) {
     'the built home page links the teacher page exactly when the build has one');
   assert.deepEqual(JSON.parse(readFileSync(join(dist, 'version.json'), 'utf8')), JSON.parse(readFileSync(join(dist, 'app', 'version.json'), 'utf8')),
     'the root version.json names the same release as the app');
-  for (const folder of ['', 'lessons/', 'guides/', 'kit/', 'classrooms/']) {
+  for (const folder of ['', 'lessons/', 'guides/', 'kit/', 'classrooms/', ...(existsSync(join(dist, 'gallery')) ? ['gallery/'] : [])]) {
     const page = readFileSync(join(dist, folder, 'index.html'), 'utf8');
     const addresses = [...page.matchAll(/\s(?:href|src)="([^"#?]+)[^"]*"/g)].map(([, value]) => value)
       .concat([...page.matchAll(/url\('([^']+)'\)/g)].map(([, value]) => value))

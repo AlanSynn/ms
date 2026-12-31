@@ -73,5 +73,8 @@
 /classrooms/*
   Cache-Control: public, no-cache, no-transform
 
+/gallery/*
+  Cache-Control: public, no-cache, no-transform
+
 /go/*
   Cache-Control: public, no-cache, no-transform

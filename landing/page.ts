@@ -3,9 +3,10 @@
 // CSS and tokens in, one HTML document out; scripts/build-landing.ts writes it to dist/index.html. Links are relative, so
 // the page works at the root of a site and in a folder of one.
 import { APP_HREF, CLASSROOM_STUDY, homeGuides } from './content';
+import { HOME_GALLERY_SCRIPT } from './gallery/page';
 import { homeLessons, MOTIONCRAFT_KIT } from './lessons/lessons';
 import {
-  CLASSROOMS_HREF, GUIDES_HREF, KIT_HREF, LESSONS_HREF, TEACHER_HREF, escapeHtml, img, renderHeader, type Site,
+  CLASSROOMS_HREF, GALLERY_HREF, GUIDES_HREF, KIT_HREF, LESSONS_HREF, TEACHER_HREF, escapeHtml, img, renderHeader, type Site,
 } from './shell';
 import { STAGE_SCRIPT, guideStage, heroStage, stepStage } from './stage/markup';
 import { chromeTokens } from './tokens';
@@ -50,7 +51,7 @@ const renderHero = (classSpace: boolean) => `<section class="hero" aria-labelled
 </div>
 </section>`;
 
-const renderGuides = () => `<section class="section" id="guides" aria-labelledby="guides-title">
+const renderGuides = (classSpace: boolean) => `<section class="section" id="guides" aria-labelledby="guides-title">
 <div class="inner">
 <h2 id="guides-title">Pick one and make it yours</h2>
 <p class="section-lead">Turn one. When you like it, open it and change it.</p>
@@ -59,7 +60,8 @@ ${homeGuides().map(guide => `<li>
 <div class="guide-stage">${guideStage(guide.id)}</div>
 <div class="guide-foot"><h3>${text(guide.title)}</h3><a class="button" href="${guide.href}" aria-label="Make this: ${text(guide.title)}">Make this</a></div>
 </li>`).join('\n')}
-</ul>
+</ul>${classSpace ? `
+<a class="more" href="${GALLERY_HREF}">See the gallery</a>` : ''}
 </div>
 </section>`;
 
@@ -131,13 +133,13 @@ export const renderLandingPage = ({ css, tokens, ...site }: LandingPageInput) =>
 <meta name="color-scheme" content="light">
 <link rel="icon" type="image/png" href="landing/icon.png">
 <style>${tokens}${css}</style>
-<script defer src="${STAGE_SCRIPT}"></script>
+<script defer src="${STAGE_SCRIPT}"></script>${site.classSpace ? `\n<script defer src="${HOME_GALLERY_SCRIPT}"></script>` : ''}
 </head>
 <body data-motioncraft-landing="${text(site.version)}">
 <a class="skip-link" href="#main">Skip to content</a>
 ${renderHeader(site)}
 <main id="main">
-${[renderHero(site.classSpace), renderGuides(), renderClassrooms(), renderLessons(site.classSpace)].join('\n')}
+${[renderHero(site.classSpace), renderGuides(site.classSpace), renderClassrooms(), renderLessons(site.classSpace)].join('\n')}
 </main>
 ${renderPrivacy(site)}
 </body>

@@ -1,0 +1,50 @@
+/* The gallery (landing/gallery/), behind landing.css. The works bring the colors of the canvas; everything here is chrome. */
+.page-top { padding-top: clamp(1.75rem, 4vw, 2.75rem); }
+.page-top .lead { margin-top: .5rem; }
+.gallery-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.5rem; margin-top: 1.25rem; }
+.gallery-bar > .button { min-width: 5.5rem; margin-left: auto; }
+.choices[hidden] { display: none; }
+.choices { display: flex; flex-wrap: wrap; gap: .25rem; padding: .25rem; border-radius: var(--ms-radius-lg); background: var(--ms-bg-strong); }
+.choice { min-height: 44px; padding: 0 .875rem; border: 0; border-radius: var(--ms-radius-md); background: none; color: var(--ms-text-soft); font: 650 1rem/1.2 var(--ms-font-sans); cursor: pointer; }
+.choice:hover { color: var(--ms-ink); }
+.choice[aria-pressed='true'] { background: var(--ms-bg); color: var(--ms-ink); box-shadow: inset 0 0 0 1px var(--ms-line-strong); }
+.gallery-note { margin-top: 1rem; color: var(--ms-text-soft); }
+.gallery-note:empty { display: none; }
+
+.works { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 2rem 1.5rem; margin-top: 1.5rem; list-style: none; }
+.work { display: flex; flex-direction: column; min-width: 0; }
+.work-open { color: inherit; text-decoration: none; border-radius: var(--ms-radius-lg); }
+.board { display: block; overflow: hidden; border: 1px solid var(--ms-line-strong); border-radius: var(--ms-radius-lg); background: var(--ms-bg); color: var(--ms-line-strong); }
+.board svg { display: block; width: 100%; aspect-ratio: 1; user-select: none; -webkit-user-select: none; }
+.work-open:hover .board { border-color: var(--ms-accent); }
+.work h2 { margin-top: .75rem; font-size: 1.1875rem; line-height: 1.3; font-weight: 750; letter-spacing: -.005em; }
+.work-open:hover h2 { color: var(--ms-accent-strong); }
+.work p { margin: .125rem 0 .75rem; color: var(--ms-muted); font-size: .9375rem; }
+.work .button { margin-top: auto; }
+.more-works { display: flex; min-width: 12rem; margin: 2rem auto 0; }
+.gallery-how { max-width: 40rem; margin-top: 2.5rem; }
+@media (max-width: 35.99rem) {
+  .works { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem .875rem; }
+  .work h2 { font-size: 1.0625rem; }
+  .gallery-bar { gap: .75rem; }
+  .choice { padding: 0 .75rem; }
+  .choices + .choices { order: 1; }
+}
+
+.back { display: inline-flex; align-items: center; min-height: 44px; font-weight: 650; text-decoration: none; }
+.back:hover { text-decoration: underline; }
+.back::before { content: '←'; content: '←' / ''; margin-right: .5rem; }
+.large-view { display: grid; gap: 1.25rem 3rem; margin-top: .25rem; }
+.large-view h1:focus { outline: none; }
+.large-view h1 + p { margin-top: .5rem; color: var(--ms-text-soft); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-top: 1.25rem; }
+.why { width: 100%; color: var(--ms-ink); font-weight: 650; }
+.large-view .copy-status { margin-top: .75rem; }
+@media (min-width: 48rem) {
+  /* The whole work stays in view on a laptop. */
+  .large-view { grid-template-columns: min(60%, calc(100vh - 11rem)) minmax(0, 1fr); align-items: center; }
+}
+.grab { fill: transparent; cursor: grab; touch-action: none; outline: none; }
+.grab:active { cursor: grabbing; }
+.grab:focus-visible { stroke: var(--ms-accent); stroke-width: 3; }
+.large-view .figure { cursor: pointer; }

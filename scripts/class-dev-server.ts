@@ -9,7 +9,7 @@
 // session, a class, and two groups, and writes their codes and the teacher
 // cookie value to the seed file for tests. `POST /__dev/teacher` (this server
 // only, never the Worker) makes another signed-in teacher and returns its cookie
-// value, for a test that deletes its own account.
+// value, for a test that deletes its own account; `?keeper` signs in the keeper of the gallery.
 import { writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { CLASS_API_HEADER, TEACHER_TERMS_VERSION, type IssuedGroup } from '../shared/classProtocol';
@@ -51,7 +51,7 @@ const addTeacher = async (id: string, name: string) => {
   const token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
   const hash = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))).toString('hex');
   const now = Date.now();
-  db.sqlite.query(`INSERT INTO teachers (id, google_sub, email, name, created_at, last_login_at, terms_version, terms_accepted_at)
+  db.sqlite.query(`INSERT OR IGNORE INTO teachers (id, google_sub, email, name, created_at, last_login_at, terms_version, terms_accepted_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(id, `local-sub-${id}`, `${id}@example.org`, name, now, now, TEACHER_TERMS_VERSION, now);
   db.sqlite.query(`INSERT INTO sessions (token_hash, kind, subject_id, class_id, card_round, device_kind, created_at, expires_at)
     VALUES (?, 'teacher', ?, NULL, NULL, 'browser', ?, ?)`).run(hash, id, now, now + 86_400_000);
@@ -83,8 +83,9 @@ const server = serve({
   hostname: '127.0.0.1',
   port: Number(values.port),
   fetch: async request => {
-    if (request.method !== 'POST' || !new URL(request.url).pathname.endsWith('/__dev/teacher')) return handleClass(request, env, deps());
-    const id = `local-teacher-${crypto.randomUUID()}`;
+    const url = new URL(request.url);
+    if (request.method !== 'POST' || !url.pathname.endsWith('/__dev/teacher')) return handleClass(request, env, deps());
+    const id = url.searchParams.has('keeper') ? 'local-keeper' : `local-teacher-${crypto.randomUUID()}`;
     return Response.json({ teacherToken: await addTeacher(id, 'Spare teacher'), email: `${id}@example.org` });
   },
 });

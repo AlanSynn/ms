@@ -56,7 +56,9 @@ dt { color: var(--ms-muted); font-size: .9375rem; font-weight: 650; }
 .site-nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .75rem; border-radius: var(--ms-radius-md); color: var(--ms-text); font-weight: 650; text-decoration: none; white-space: nowrap; }
 .site-nav a:hover, .site-nav a[aria-current] { background: var(--ms-bg-soft); }
 /* Narrower, the links take their own row, so that Open MotionCraft stays beside the brand. */
-@media (max-width: 47.99rem) { .site-nav { order: 3; width: 100%; margin-left: -.75rem; } }
+@media (max-width: 55.99rem) { .site-nav { gap: 0; } .site-nav a { padding: 0 .5rem; } }
+@media (max-width: 47.99rem) { .site-nav { order: 3; width: 100%; margin-left: -.5rem; } }
+@media (max-width: 22.49rem) { .site-nav a { padding: 0 .375rem; font-size: .9375rem; } }
 @media (max-width: 31.99rem) {
   .header-inner { column-gap: .75rem; }
   .brand { gap: .5rem; font-size: 1.0625rem; }
