@@ -19,6 +19,25 @@ export type ReleaseNote = ReleaseNoteRef & {
 // removal. Older releases remain bundled and readable.
 // Versions record when an update shipped, not which build may display it.
 export const RELEASE_NOTES: readonly ReleaseNote[] = [{
+  id: 'ready-guides-v1',
+  version: '0.0.28',
+  highlights: [{
+    title: 'Every guide opens ready to build',
+    text: 'On both Letter boards, with the MotionCraft kit, LEGO Technic or DazzLinks. Choose another board or kit in Options, and a guide that you have not changed follows.',
+    destination: 'options.preferences',
+    image: { path: 'release-notes/ready-guides-v1.png', size: [1000, 589], alt: 'Walking leg in Blueprint on the board with 12 by 12 holes. It says Ready and lists the parts, and every pin of the mechanism is in a hole.' },
+  }, {
+    title: 'Parts that would run into each other',
+    text: 'When one mechanism moves several parts, two of them can collide. MotionCraft now names them and says what to change, before you cut.',
+    destination: 'design.mechanism',
+    image: { path: 'release-notes/parts-collide-v1.png', size: [1000, 455], alt: 'A red note in Blueprint: Fix: choose another hole for Star. Star runs into Right hand. Beside it, a star on the link right below the hand.' },
+  }, {
+    title: 'A place for the body with your kit',
+    text: 'With LEGO Technic or DazzLinks, a cross beam and a brace can now hold the body in front of the links. Assembly shows where they go.',
+    destination: 'assembly.steps',
+    image: { path: 'release-notes/body-on-kit-v1.png', size: [900, 643], alt: 'A build with LEGO beams from the front. A cross beam and a brace make a triangle with the ground beam, and two marked holes of the cross beam hold the body.' },
+  }],
+}, {
   id: 'clear-view-v1',
   version: '0.0.27',
   highlights: [{
