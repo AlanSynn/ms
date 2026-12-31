@@ -73,7 +73,9 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
   const [linkedPerson, setLinkedPerson] = useState(() => typeof window === "undefined" ? undefined : startupPersonFromSearch(window.location.search));
   const [offeredStart, setOfferedStart] = useState<LinkedStart>();
   const classLinkHeld = __MOTIONCRAFT_CLASS_SPACE__ ? useClassLinkHeld() : false;
-  const showGettingStarted = startup.showGettingStarted && !linkedLesson && !linkedPerson && !classLinkHeld;
+  /** `?person` without a name, as on the home page, shows everybody. */
+  const [showsPeople, setShowsPeople] = useState(false);
+  const showGettingStarted = startup.showGettingStarted && !linkedLesson && linkedPerson === undefined && !classLinkHeld;
   const { setShowGettingStarted } = startup;
   const [stage, setStage] = useState<AppStage>("project");
   const [angle, setAngle] = useState(0);
@@ -256,7 +258,7 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
 
   const linkStarted = useRef(false);
   useEffect(() => {
-    if (!linkedLesson && !linkedPerson || classLinkHeld || linkStarted.current || startup.booting || startup.showAnnouncement || autosaveRecovery.pending) return;
+    if (!linkedLesson && linkedPerson === undefined || classLinkHeld || linkStarted.current || startup.booting || startup.showAnnouncement || autosaveRecovery.pending) return;
     linkStarted.current = true;
     const settle = () => { setLinkedLesson(undefined); setLinkedPerson(undefined); };
     /** Nobody, when nobody has that name or the people do not come. */
@@ -266,6 +268,7 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
     }, () => setCommandStatus(NO_CONNECTION));
     const { backup, decision } = autosaveRecovery;
     if (decision.isAuthorized()) settle();
+    else if (!linkedLesson && !linkedPerson) { setShowsPeople(true); setShowGettingStarted(true); settle(); }
     // Work in a browser backup stays the student's choice: Getting Started offers the linked start beside it.
     else if (backup && projectHoldsWork(backup.project)) {
       const offer = (start?: LinkedStart) => { setOfferedStart(start); setShowGettingStarted(true); settle(); };
@@ -281,6 +284,7 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
     setShowGettingStarted(false);
   };
   const openHome = () => {
+    setShowsPeople(false);
     setShowGettingStarted(true);
   };
   const {
@@ -408,6 +412,7 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
     showGettingStarted,
     hideGettingStartedThisSession: startup.hideForSession,
     guidedLessons: ENABLED_GUIDED_LESSONS,
+    showsPeople,
     linkedStart: autosaveRecovery.hasChosenProject ? undefined : offeredStart,
     onLesson: openClassroomLesson,
     onSample: openSampleProject,

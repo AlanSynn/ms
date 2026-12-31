@@ -60,7 +60,6 @@ ${homeGuides().map(guide => `<li>
 <div class="guide-foot"><h3>${text(guide.title)}</h3><a class="button" href="${guide.href}" aria-label="Make this: ${text(guide.title)}">Make this</a></div>
 </li>`).join('\n')}
 </ul>
-<a class="more" href="${GUIDES_HREF}">All guides</a>
 </div>
 </section>`;
 

@@ -5,6 +5,7 @@
 export type ReleaseNoteRef = { id: string; version: string };
 
 export const RELEASE_NOTE_INDEX: readonly ReleaseNoteRef[] = [
+  { id: 'pick-a-person-v1', version: '0.0.34' },
   { id: 'builds-up-v1', version: '0.0.32' },
   { id: 'one-each-v1', version: '0.0.31' },
   { id: 'tiger-elephant-v1', version: '0.0.30' },

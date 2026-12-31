@@ -151,6 +151,8 @@ test('an empty project gets a person, and the tiger stays a tiger', async ({ pag
 test('a link starts with a person, and work in the browser stays the choice of the student', async ({ page }) => {
   await start(page, '?person=nobody');
   await expect(dialog(page).getByRole('heading', { name: 'Start.' })).toBeVisible();
+  await start(page, '?person');
+  await expect(dialog(page).getByRole('heading', { name: 'Pick a person.' })).toBeVisible();
   await start(page, '?person=round-glasses');
   await expect(page.locator('.editor-stage-frame[data-stage="character"]')).toBeVisible();
   await expect(dialog(page)).toHaveCount(0);

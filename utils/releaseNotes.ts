@@ -19,6 +19,15 @@ export type ReleaseNote = ReleaseNoteRef & {
 // removal. Older releases remain bundled and readable.
 // Versions record when an update shipped, not which build may display it.
 export const RELEASE_NOTES: readonly ReleaseNote[] = [{
+  id: 'pick-a-person-v1',
+  version: '0.0.34',
+  highlights: [{
+    title: 'Pick a person and make them yours',
+    text: 'Start with one of twelve people, or change the person in Character later. Your motions stay. Everything on them is painted, so you can paint over it.',
+    destination: 'character.changePerson',
+    image: { path: 'release-notes/pick-a-person-v1.png', size: [1000, 548], alt: 'Pictures of the plain figure and of people to start with, each with other hair, a face and clothes.' },
+  }],
+}, {
   id: 'builds-up-v1',
   version: '0.0.32',
   highlights: [{
