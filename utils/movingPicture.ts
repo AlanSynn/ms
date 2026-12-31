@@ -7,7 +7,7 @@ import { createAutomataSceneRuntime, sampleAutomataSceneRuntime } from './automa
 import { mechanismsInUse, pinOfOutput } from './characterOnMechanism';
 import { characterPinPlan } from './characterPinPlan';
 import { SCENE_PX_PER_MM } from './coordinates';
-import { colorDrawnByTheApp } from './holdsPicture';
+import { pieceColor } from './holdsPicture';
 import { enabledOutputs } from './mechanismBindings';
 import { mechanismParts, PART_COLORS, partPathD, partsFromBack, placeParts, type MechanismPart } from './mechanismParts';
 import { boardFitContext, fitMechanismSimulationWithContext } from './mechanismPreview';
@@ -52,10 +52,6 @@ const strokeOf = (operation: ArtworkOperation, baseColor: string): Stroke => {
   if (operation.kind === 'rectangle') return { path: lineThrough([from, { x: to.x, y: from.y }, to, { x: from.x, y: to.y }]), color };
   return { dot: [short((from.x + to.x) / 2), short(-(from.y + to.y) / 2), short(Math.abs(to.x - from.x) / 2), short(Math.abs(to.y - from.y) / 2)], color };
 };
-
-/** The color of a piece below its paint. The starter figure has a flat picture of each piece, which lies over the base color. */
-export const pieceColor = ({ fillColor, textureUrl, artwork }: Owner): string =>
-  (textureUrl && (!artwork || artwork.sourceImage) && colorDrawnByTheApp(textureUrl)) || fillColor;
 
 /** What turns in the hand of whoever plays with it. */
 const isDriven = ({ id }: MechanismPart) => /^(input|crank|cam|sun|gear-1)$/.test(id);

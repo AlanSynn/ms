@@ -46,6 +46,7 @@ const UNIT_TEST_FILES = [
   'four-bar-fit-retention.test.ts',
   'four-bar-path-fit-adversarial.test.ts',
   'four-bar-path-fit-geometry.test.ts',
+  'gallery-copy.test.ts',
   'gear-linkage-fit.test.ts',
   'gear-linkage.test.ts',
   'guide-figures.test.ts',
