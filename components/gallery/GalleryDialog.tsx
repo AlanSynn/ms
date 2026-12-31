@@ -61,6 +61,7 @@ export const GalleryDialog = ({ project, classProjectId, goStage, onClose }: {
     const found = await findWork(project, classProjectId);
     setClassAllows(found.classAllows);
     setWork(found.work ?? null);
+    if (found.gone) setSaid('It is not in the gallery.');
   });
   useEffect(() => { void look(); }, []);
 

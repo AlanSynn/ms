@@ -1,5 +1,5 @@
-// One class on the teacher page: its name and deletion dates, today's lesson,
-// groups and cards, share links, signed-in devices, and the end of term (export,
+// One class on the teacher page: its name and deletion dates, works that wait
+// for the gallery, today's lesson, groups and cards, share links, the gallery, signed-in devices, and the end of term (export,
 // archive, delete).
 import { useCallback, useEffect, useState } from 'react';
 import { ChevronLeft } from 'lucide-react';
@@ -10,6 +10,7 @@ import { GroupsSection } from './GroupsSection';
 import { exportClassProjects } from './projectFiles';
 import { SharingSection } from './SharingSection';
 import { TodaySection } from './TodaySection';
+import { ClassGallerySection, WaitingWorks } from './WorkCards';
 import { ActionLine, NameForm, useFocusOnClose, type PageTools } from './ui';
 import { useAction } from './useAction';
 import { safeFileName } from './zip';
@@ -60,9 +61,11 @@ export const ClassPage = ({ classId, tools }: { classId: string; tools: PageTool
   return <>
     <BackLink />
     <ClassHeader detail={detail} tools={tools} reload={load} />
+    <WaitingWorks detail={detail} tools={tools} reload={load} />
     <TodaySection detail={detail} tools={tools} />
     <GroupsSection detail={detail} tools={tools} reload={load} notLoaded={failure?.text} />
     <SharingSection detail={detail} tools={tools} reload={load} />
+    <ClassGallerySection detail={detail} tools={tools} reload={load} />
     <DevicesSection detail={detail} tools={tools} reload={load} />
     <EndOfTermSection detail={detail} tools={tools} reload={load} />
   </>;
@@ -89,6 +92,7 @@ const ClassHeader = ({ detail, tools, reload }: SectionProps) => {
       <h1 id="class-title">{summary.name}</h1>
       {summary.archivedAt !== null && <span className="tag">Archived</span>}
       {!editing && <button ref={renameButton} type="button" className="button quiet" onClick={() => setEditing(true)}>Rename</button>}
+      {detail.groups.some(group => group.projects.some(project => project.head)) && <a className="button" href={`#class=${summary.id}&wall`}>Class wall</a>}
     </div>
     {editing && <NameForm label="Class name" value={name} onChange={setName} onSubmit={save} maxLength={CLASS_LIMITS.classNameLength}
       autoFocus busy={busy === 'rename'} canSubmit={busy === null && Boolean(name.trim())} submit={busy === 'rename' ? 'Saving…' : 'Save'}

@@ -2,7 +2,7 @@
 // DESIGN.md "Teacher page"): sign in with Google, then classes, groups and their
 // cards, projects and versions, share links, and the end of term. It loads
 // nothing from another site: sign-in is a redirect through the Worker.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { classApiBase, type TeacherInfo } from '../shared/classProtocol';
 import { ClassList } from './ClassList';
 import { ClassPage } from './ClassPage';
@@ -11,6 +11,9 @@ import { errorText } from './format';
 import { ClassApiError, createTeacherApi } from './teacherApi';
 import type { PageTools } from './ui';
 import type { OnError } from './useAction';
+
+/** It brings the app's mechanisms with it, which nothing else on this page needs. */
+const ClassWall = lazy(async () => ({ default: (await import('./ClassWall')).ClassWall }));
 
 /** A line above the page's content: neutral news, a blocker with its next step beside it, or an error. */
 type Notice = { text: string; tone: 'neutral' | 'blocker' | 'error' };
@@ -26,7 +29,11 @@ const SIGNIN_NOTICES: Record<string, Notice> = {
 };
 
 const pageBase = import.meta.env.BASE_URL;
-const readClassId = () => new URLSearchParams(location.hash.slice(1)).get('class');
+/** `#class=<id>`, and `#class=<id>&wall` for its wall. */
+const readPlace = () => {
+  const place = new URLSearchParams(location.hash.slice(1));
+  return { classId: place.get('class'), wall: place.has('wall') };
+};
 
 export const TeacherApp = () => {
   const api = useMemo(() => createTeacherApi(classApiBase(pageBase)), []);
@@ -37,7 +44,7 @@ export const TeacherApp = () => {
     const reason = new URLSearchParams(location.search).get('signin');
     return reason === null ? null : SIGNIN_NOTICES[reason] ?? SIGNIN_NOTICES.rejected;
   });
-  const [classId, setClassId] = useState(readClassId);
+  const [{ classId, wall }, setPlace] = useState(readPlace);
   const [request, setRequest] = useState<ConfirmRequest | null>(null);
   const [confirming, setConfirming] = useState(false);
   const confirmFrom = useRef<HTMLElement | null>(null);
@@ -48,7 +55,7 @@ export const TeacherApp = () => {
     // Show a sign-in result once; a reload or a shared address must not repeat it.
     if (new URLSearchParams(location.search).has('signin')) history.replaceState(history.state, '', `${location.pathname}${location.hash}`);
     const onHash = () => {
-      setClassId(readClassId());
+      setPlace(readPlace());
       setNotice(null);
       window.scrollTo(0, 0);
       // The link or button that changed the view is about to go; start the next Tab at the new view.
@@ -168,7 +175,7 @@ export const TeacherApp = () => {
               the <a href="terms/">teacher terms</a>. The <a href="privacy/">privacy notice</a> says what a class space keeps.</p>
           </section>
           : classId
-            ? <ClassPage key={classId} classId={classId} tools={tools} />
+            ? wall ? <Suspense><ClassWall key={classId} classId={classId} tools={tools} /></Suspense> : <ClassPage key={classId} classId={classId} tools={tools} />
             : <ClassList tools={tools} teacher={teacher} />}
     </main>
     <footer className="site-footer">

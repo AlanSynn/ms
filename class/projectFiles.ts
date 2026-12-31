@@ -16,14 +16,15 @@ type Decode = (gz: Uint8Array<ArrayBuffer>, snapshotId: string, assets: Record<s
 let worker: ReturnType<typeof createClassWorkerClient> | undefined;
 const workerDecode: Decode = (gz, snapshotId, assets) => (worker ??= createClassWorkerClient()).decode(gz, snapshotId, assets);
 
-/** One version of a group project as the bytes of a `.motioncraft` file. */
-export const versionFileBytes = async (api: TeacherApi, projectId: string, versionId: string, decode: Decode = workerDecode) => {
+/** One version of a group project. */
+export const versionProject = async (api: TeacherApi, projectId: string, versionId: string, decode: Decode = workerDecode) => {
   const { version } = await api.version(projectId, versionId);
   const gz = await api.snapshot(projectId, version.id);
-  const assets = await fetchAssets(version.assetIds ?? [], id => api.asset(projectId, id));
-  // The app asks before it replaces the opened file, also where a group saved a guide as it was.
-  return new TextEncoder().encode(serializeProject(asSavedWork(await decode(gz, version.snapshotId, assets))));
+  return decode(gz, version.snapshotId, await fetchAssets(version.assetIds ?? [], id => api.asset(projectId, id)));
 };
+/** The same as the bytes of a `.motioncraft` file. The app asks before it replaces the opened file, also where a group saved a guide as it was. */
+export const versionFileBytes = async (api: TeacherApi, projectId: string, versionId: string, decode: Decode = workerDecode) =>
+  new TextEncoder().encode(serializeProject(asSavedWork(await versionProject(api, projectId, versionId, decode))));
 
 /** One version as a `.motioncraft` file, ready to download. */
 export const versionFile = async (api: TeacherApi, projectId: string, versionId: string, decode: Decode = workerDecode) =>

@@ -5,6 +5,7 @@ import { ChevronRight } from 'lucide-react';
 import { CLASS_LIMITS, type ClassSummary, type TeacherInfo } from '../shared/classProtocol';
 import { errorText, formatDate, plural } from './format';
 import { ActionLine, NameForm, type PageTools } from './ui';
+import { KeeperSection } from './WorkCards';
 import { useAction } from './useAction';
 
 export const ClassList = ({ tools, teacher }: { tools: PageTools; teacher: TeacherInfo }) => {
@@ -74,7 +75,7 @@ export const ClassList = ({ tools, teacher }: { tools: PageTools; teacher: Teach
               {summary.archivedAt !== null && <span className="tag">Archived</span>}
             </span>
             <span className="row-meta">
-              {plural(summary.groupCount, 'group')}. {summary.archivedAt !== null
+              {plural(summary.groupCount, 'group')}. {summary.galleryWaiting > 0 && `${plural(summary.galleryWaiting, 'work')} for the gallery. `}{summary.archivedAt !== null
                 ? `Deleted on ${formatDate(summary.deleteAfter)}.`
                 : `Kept until ${formatDate(summary.deleteAfter)}.`}
             </span>
@@ -88,6 +89,7 @@ export const ClassList = ({ tools, teacher }: { tools: PageTools; teacher: Teach
         hint={full ? `A teacher can have ${CLASS_LIMITS.classesPerTeacher} classes. Delete one to make another.` : undefined} />
       <ActionLine message={message} />
     </section>
+    {teacher.keeper && <KeeperSection tools={tools} />}
     <section className="section-block" aria-labelledby="account-title" data-testid="teacher-account">
       <h2 id="account-title">Teacher account</h2>
       <div className="row">

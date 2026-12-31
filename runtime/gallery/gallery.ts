@@ -31,10 +31,14 @@ const keep = (works: Kept[]) => {
 const keyOf = (project: ProjectState) => kept().filter(({ projectId }) => projectId === project.metadata.id).at(-1);
 
 /** The work that this project is in the gallery with, and whether a class lets its groups put works in. */
-export const findWork = async (project: ProjectState, classProjectId?: string): Promise<{ work?: OwnGalleryWork; classAllows?: boolean }> => {
+export const findWork = async (project: ProjectState, classProjectId?: string): Promise<{ work?: OwnGalleryWork; classAllows?: boolean; gone: boolean }> => {
   const key = keyOf(project);
   const { works, classAllows } = await askGallery<GalleryOwnResponse>(SITE, 'own', { works: key ? [{ id: key.id, secret: key.secret }] : [] });
-  return { classAllows, work: works.find(({ id }) => id === key?.id) ?? works.find(({ projectId }) => projectId !== null && projectId === classProjectId) };
+  const work = works.find(({ id }) => id === key?.id) ?? works.find(({ projectId }) => projectId !== null && projectId === classProjectId);
+  // It was put in here, and the teacher, a report or its last day took it down.
+  const gone = Boolean(key) && !work;
+  if (gone) keep(kept().filter(({ id }) => id !== key!.id));
+  return { classAllows, work, gone };
 };
 
 const newKey = (projectId: string): Kept => ({
