@@ -54,7 +54,7 @@ cannot disagree:
 
 | What | Where |
 |---|---|
-| a guide | `CLASSROOM_LESSONS` in `utils/project.ts` and its picture in `EXAMPLE_IMAGES` in `landing/content.ts`. The home page, the lesson link and the teacher page follow |
+| a guide | `CLASSROOM_LESSONS` in `utils/project.ts` and its picture in `EXAMPLE_IMAGES` in `landing/content.ts`. The home page, the lesson link and the teacher page follow. One with a character also gets its four-bars in `GUIDE_FOUR_BARS`: the first that can be built (`utils/readyToBuild.ts`) is made for the board and the kit of the class, and made again when these change, until somebody changes its path or its mechanism. `tests/guides-on-every-board.test.ts` holds every guide to that |
 | a question or a question set | `utils/classroomQuestions.ts`, with its answer in `tests/question-sets.test.ts`; `CLASSROOM_ASSESSMENT_BUNDLES` in `utils/classroomContent.ts`, with its key in `utils/questionSets.ts`. [The question card](docs/student-support.md#the-question-card) lists the sets |
 | a place that holds a part | `mechanismSpots` and `placeOfHole` in `utils/mechanismPlaces.ts` say which holes a mechanism has, and the id of a hole (`E3`, `H2:1:0`) is the `portId` of the output there. Traces and `placeParts` say where it is. `utils/severalParts.ts` decides which holes a further part can take, and `utils/partChoices.ts`, which loads with Design, picks one |
 | a kit | `utils/kitCatalog.ts`; `docs/kit-pilot.md` says when it counts as tested |
