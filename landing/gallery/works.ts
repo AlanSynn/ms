@@ -1,26 +1,17 @@
 // How the gallery and the home page get works and draw them as cards. Everything that comes from the Worker goes into the page
 // as text, and a picture only through `parsePicture`.
+import { askGallery } from '../../runtime/gallery/ask';
 import { createPlayer, drawPicture } from '../../runtime/movingPicture';
-import { CLASS_API_HEADER, type ClassErrorBody } from '../../shared/classProtocol';
 import { GALLERY_MECHANISMS, galleryCopyUrl, galleryTitle, type GalleryWork } from '../../shared/galleryProtocol';
 import { parsePicture, unpack, withTracks, type MovingPicture } from '../../shared/movingPicture';
 
-/** A request to the class Worker. `root` is the way from this page to the site's root. */
-export const askGallery = async <T>(root: string, path: string, body?: unknown): Promise<T> => {
-  const response = await fetch(`${root}api/gallery/${path}`, {
-    method: body ? 'POST' : 'GET', headers: { [CLASS_API_HEADER]: '1', ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}),
-  });
-  const answer = await response.json() as T & Partial<ClassErrorBody>;
-  if (!response.ok) throw new Error(answer.error?.message);
-  return answer;
-};
 const pictures = new Map<string, Promise<MovingPicture>>();
 export const pictureOf = (root: string, id: string) => {
   let picture = pictures.get(id);
   if (!picture) {
     picture = askGallery<unknown>(root, `works/${id}/picture`).then(answer => {
       const checked = parsePicture(answer);
-      if (!checked) throw new Error();
+      if (!checked) throw new Error('This picture cannot be shown.');
       return withTracks(checked, unpack);
     });
     picture.catch(() => pictures.delete(id));

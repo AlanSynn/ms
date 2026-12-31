@@ -209,7 +209,7 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
   };
   // The opt-in class space (docs/class-space.md); builds without it compile all of this away.
   const classSpace = __MOTIONCRAFT_CLASS_SPACE__ ? useClassSpace({
-    project, stage, versions, importProject, finishLink,
+    project, stage, versions, importProject, finishLink, goStage,
     startup: { ...startup, showGettingStarted },
     lessons: ENABLED_GUIDED_LESSONS, openLesson: openClassroomLesson,
     findBackup: autosaveRecovery.findBackup, recoverBackup: commandHandlers['project.recoverAutosave'],

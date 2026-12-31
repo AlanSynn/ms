@@ -1,7 +1,8 @@
 // What leaves the computer when somebody puts a work in the gallery: the same thing to see and to build, and no word that a
 // person typed.
 import assert from 'node:assert/strict';
-import { GALLERY_DOES, GALLERY_LIMITS, GALLERY_MECHANISMS, GALLERY_WHO, galleryTitle, parseGalleryPut } from '../shared/galleryProtocol';
+import { GALLERY_DOES, GALLERY_LIMITS, GALLERY_MECHANISMS, GALLERY_WHO, galleryTitle } from '../shared/galleryProtocol';
+import { parseGalleryPut } from '../workers/class/galleryInput';
 import type { ProjectState } from '../types';
 import { validateForFabrication } from '../utils/fabricationValidation';
 import { galleryCopy, mechanismOfWork } from '../utils/galleryCopy';

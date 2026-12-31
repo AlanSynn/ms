@@ -4,7 +4,7 @@
 // device in a group, a group card, or a class link; never at startup.
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ClassLayer, ClassProjectCard, ClassStatusChip } from '../../components/classSpace/ClassSpaceViews';
+import { ClassLayer, ClassProjectCard, ClassShare, ClassStatusChip } from '../../components/classSpace/ClassSpaceViews';
 import { releaseClassLink, type ClassAppView, type ClassEntry, type ClassSlotName } from '../../components/classSpace/ClassSpaceSlot';
 import { classApiBase, classLinkFromHash } from '../../shared/classProtocol';
 import type { ProjectState } from '../../types';
@@ -18,7 +18,9 @@ import { CLASS_LOOK_MS } from './classSyncModel';
 import { createClassWorkerClient } from './classSpaceWorkerClient';
 
 export type ClassHost = {
-  render: (slot: Exclude<ClassSlotName, 'entry'>) => ReactNode;
+  render: (slot: Exclude<ClassSlotName, 'entry'> | 'share') => ReactNode;
+  /** The class project that is open. */
+  projectId: () => string | undefined;
   /** A class link's address fragment: `#join=`, `#view=`, or `#version=`. */
   openLink: (hash: string) => void;
   openGroupCard: () => Promise<unknown>;
@@ -103,11 +105,13 @@ export const startClassSpace = (app: () => ClassAppView, refresh: () => void): C
 
   const views = {
     project: <ClassProjectCard sync={sync} />,
+    share: <ClassShare sync={sync} />,
     // Class dialogs float above the app like its other dialogs (TrackingModal does the same); the status bar is always there.
     status: <><ClassStatusChip sync={sync} />{createPortal(<ClassLayer sync={sync} />, document.body)}</>,
   };
   return {
     render: slot => views[slot],
+    projectId: () => sync.getState().link?.projectId,
     // A malformed share or version link says why nothing opened; a malformed card code leaves the field empty.
     openLink: hash => {
       const link = classLinkFromHash(hash);

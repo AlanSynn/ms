@@ -12,7 +12,7 @@ export type LocalFeatureId =
   | 'foundry.fitPath' | 'foundry.templates' | 'foundry.attach' | 'foundry.use'
   | 'foundry.mechPath' | 'foundry.push' | 'foundry.speed' | 'view.show'
   | 'design.mechanism' | 'blueprint.pdf' | 'blueprint.customParts' | 'assembly.steps'
-  | 'playback.play' | 'playback.scrub' | 'options.animationSpeed' | 'project.group';
+  | 'playback.play' | 'playback.scrub' | 'options.animationSpeed' | 'project.group' | 'project.gallery';
 export type FeatureId = AppCommandId | LocalFeatureId;
 export type SupportFeatureSurface = 'feedback' | 'whatsNew';
 
@@ -90,9 +90,10 @@ type LocalDestination = Omit<FeatureDestination, 'id' | 'targetId' | 'descriptio
   id: LocalFeatureId;
   description?: string;
 };
-/** Only builds with the class space have a Group card (docs/class-space.md). */
+/** Only builds with the class space have a Group card and the gallery (docs/class-space.md). */
 const groupDefinitions: LocalDestination[] = typeof __MOTIONCRAFT_CLASS_SPACE__ !== 'undefined' && __MOTIONCRAFT_CLASS_SPACE__ ? [
-  { id: 'project.group', label: 'Group card', description: 'Work on one project with your group, and share it.', stage: 'project', aliases: ['group', 'my group', 'join my class', 'class', 'class code', 'share', 'share my project', 'share link', 'send to a friend', 'invite', 'invite a friend', 'friend', 'work together', 'team'] },
+  { id: 'project.group', label: 'Group card', description: 'Work on one project with your group, and share it.', stage: 'project', aliases: ['group', 'my group', 'join my class', 'class', 'class code', 'share link', 'invite', 'invite a friend', 'friend', 'work together', 'team'] },
+  { id: 'project.gallery', label: 'Put in the gallery', description: 'Show your work to everyone, moving.', stage: 'project', unavailable: 'Load a character first.', aliases: ['gallery', 'show it', 'show my work', 'show off', 'share', 'share my project', 'send to a friend', 'publish', 'take it down'] },
 ] : [];
 const localDefinitions: LocalDestination[] = [
   ...groupDefinitions,

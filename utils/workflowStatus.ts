@@ -16,7 +16,7 @@ export type WorkflowStatus = {
 };
 
 // The strip prints "Fix" before the line itself, and a student never sees a mechanism's id.
-const stripLine = (project: ProjectState, line: string | undefined) => {
+export const stripLine = (project: ProjectState, line: string | undefined) => {
   if (line === undefined) return undefined;
   const id = project.mechanisms.find((mechanism) => line.startsWith(`${mechanism.id}: `))?.id;
   const text = id === undefined ? line : line.slice(id.length + 2);

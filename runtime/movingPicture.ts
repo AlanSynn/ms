@@ -96,6 +96,16 @@ export const drawPicture = (svg: SVGSVGElement, picture: MovingPicture, key: str
   svg.innerHTML = boardMarkup(picture, key, box) + pictureMarkup(picture, key);
 };
 
+/** A picture by itself, with its wheel. It turns until every part is back in its place, unless less motion is asked for. Returns the way to stop. */
+export const showLarge = (svg: SVGSVGElement, picture: MovingPicture, key: string, name: string) => {
+  drawPicture(svg, picture, key);
+  if (!picture.wheel) return () => {};
+  const hand = handle(svg, { ...picture, wheel: picture.wheel }, name, 0);
+  hand.focusable(true);
+  if (!calm.matches) hand.spin(picture.turns, 2_600 * picture.turns);
+  return hand.stop;
+};
+
 /** One turn of the wheel, and the time between two pictures: 30 a second are smooth here and leave an old computer time to rest. */
 const TURN_MS = 4_200;
 const FRAME_MS = 30;

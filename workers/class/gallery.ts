@@ -2,7 +2,7 @@
 // picture by `parsePicture` and the project by `galleryCopy`, so nothing that a person typed becomes public.
 import { addCalendarMonths, ClassInputError, isUuid } from '../../shared/classProtocol';
 import {
-  GALLERY_LIMITS, GALLERY_MONTHS, parseGalleryOwn, parseGalleryPut, parseGalleryQuery, parseGalleryReport, parseGalleryTakeDown,
+  GALLERY_LIMITS, GALLERY_MONTHS,
   type ClassGalleryWork, type GalleryCopyResponse, type GalleryKeeperResponse, type GalleryListResponse, type GalleryMechanism, type GalleryOwnResponse, type GalleryPutResponse, type GalleryReport,
   type GalleryState, type GalleryWork, type GalleryWorkResponse, type KeeperGalleryWork, type OwnGalleryWork,
 } from '../../shared/galleryProtocol';
@@ -10,6 +10,7 @@ import { parsePicture } from '../../shared/movingPicture';
 import type { ProjectState } from '../../types';
 import { galleryCopy, mechanismOfWork } from '../../utils/galleryCopy';
 import { hmacHex, sameText, sha256Hex } from './crypto';
+import { parseGalleryOwn, parseGalleryPut, parseGalleryQuery, parseGalleryReport, parseGalleryTakeDown } from './galleryInput';
 import { fail, json, readJson, type Ctx } from './http';
 import type { ClassEnv, D1Database } from './platform';
 import { readGroupSession, readTeacherSession, type TeacherSession } from './sessions';
@@ -179,7 +180,7 @@ export const ownGalleryWorks = async (ctx: Ctx) => {
     .bind(JSON.stringify([...hashes.keys()])).all<WorkRow>()).results.filter(row => sameText(row.secret_hash, hashes.get(row.id)!)) : [];
   const ofGroup = group ? (await ctx.env.DB.prepare(`SELECT ${COLUMNS} FROM gallery_works WHERE group_id = ? AND state IN ('waiting', 'shown', 'reported') LIMIT 200`)
     .bind(group.groupId).all<WorkRow>()).results : [];
-  return json({ works: [...new Map([...named, ...ofGroup].map(row => [row.id, ownWork(row)])).values()] } satisfies GalleryOwnResponse);
+  return json({ works: [...new Map([...named, ...ofGroup].map(row => [row.id, ownWork(row)])).values()], ...(group ? { classAllows: group.gallery } : {}) } satisfies GalleryOwnResponse);
 };
 
 /** Its teacher puts a waiting work in the gallery. A reported one waits for the keeper. */

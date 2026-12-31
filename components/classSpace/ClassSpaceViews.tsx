@@ -64,7 +64,7 @@ export const ClassStatusChip = ({ sync, card = false }: { sync: ClassSync; card?
   </span>;
 };
 
-/** The Project pane's class card: the group, and how to share its project. A device in no group sees the way in. */
+/** The Project pane's class card: the group and its project. A device in no group sees the way in. */
 export const ClassProjectCard = ({ sync }: { sync: ClassSync }) => {
   const state = useClassState(sync);
   if (!state.session && !state.link) return <GroupCardInvite onOpen={() => void sync.openGroupCard()} />;
@@ -77,17 +77,25 @@ export const ClassProjectCard = ({ sync }: { sync: ClassSync }) => {
     <ClassStatusChip sync={sync} card />
     {state.link && <span className="class-card-project" data-capture-mask>{state.link.projectName}</span>}
     <div className="grid gap-2">
-      {state.link && state.session && state.status !== 'other-group' && <button type="button" className="btn-secondary justify-start" data-testid="class-share-link" onClick={() => void sync.share()}>
-        <Link2 size={16} aria-hidden="true" /> Share link
-      </button>}
-      {state.share && !state.share.copied && <input className="class-share-url" data-testid="class-share-url" readOnly aria-label="Share link"
-        value={state.share.url} onFocus={event => event.currentTarget.select()} />}
-      {state.notice && <p className="class-card-notice" role="status" data-testid="class-notice">{state.notice}</p>}
+      {state.notice && !state.share && <p className="class-card-notice" role="status" data-testid="class-notice">{state.notice}</p>}
       <button type="button" className="btn-secondary justify-start" data-feature-id="project.group" data-testid="class-open-group-card" onClick={() => void sync.openGroupCard()}>
         <Users size={16} aria-hidden="true" /> Group card
       </button>
     </div>
   </section>;
+};
+
+/** Share link in the Show it card (components/gallery/ShowCard.tsx), for a project of the group. */
+export const ClassShare = ({ sync }: { sync: ClassSync }) => {
+  const { link, session, status, share, notice } = useClassState(sync);
+  return link && session && status !== 'other-group' ? <>
+    <button type="button" className="btn-secondary justify-start" data-testid="class-share-link" onClick={() => void sync.share()}>
+      <Link2 size={16} aria-hidden="true" /> Share link
+    </button>
+    {share && !share.copied && <input className="class-share-url" data-testid="class-share-url" readOnly aria-label="Share link"
+      value={share.url} onFocus={event => event.currentTarget.select()} />}
+    {share && notice && <p className="class-card-notice" role="status" data-testid="class-notice">{notice}</p>}
+  </> : null;
 };
 
 /** One dialog for every class question, so focus returns to the control that opened it whatever the steps between. */

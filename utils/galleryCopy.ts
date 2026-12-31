@@ -182,3 +182,13 @@ export const mechanismOfWork = ({ mechanisms }: Pick<ProjectState, 'mechanisms'>
   const count = ({ type }: MechanismConfig) => mechanisms.filter(other => other.type === type).length;
   return mechanisms.reduce((most, next) => count(next) > count(most) ? next : most).type as GalleryMechanism;
 };
+
+/** A first title: the guide's character, or what moves. The student chooses another one. */
+const GUIDE_TITLES: Partial<Record<string, GalleryTitle>> = {
+  'flying-bird': { who: 'Bird', does: 'flaps' }, 'stepping-tiger': { who: 'Tiger', does: 'takes a step' }, 'elephant-trunk': { who: 'Elephant', does: 'says hello' },
+};
+export const suggestedTitle = ({ metadata, partOrder, paths }: Pick<ProjectState, 'metadata' | 'partOrder' | 'paths'>): GalleryTitle => {
+  const moved = Object.values(paths).map(({ targetAnchorJointId }) => targetAnchorJointId ?? '').join(' ');
+  return GUIDE_TITLES[metadata.classroomLessonId ?? '']
+    ?? { who: partOrder.length ? 'Someone' : 'Machine', does: /hand|elbow/.test(moved) ? 'waves' : /foot|knee/.test(moved) ? 'walks' : 'moves' };
+};

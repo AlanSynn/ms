@@ -1,8 +1,9 @@
 // The gallery page: a list of works that move, and one of them large, with its wheel, at an address of its own (#<id>).
-import { drawPicture, handle } from '../../runtime/movingPicture';
+import { askGallery } from '../../runtime/gallery/ask';
+import { showLarge } from '../../runtime/movingPicture';
 import { GALLERY_REPORTS, galleryTitle, galleryUrl, type GalleryListResponse, type GalleryWork, type GalleryWorkResponse } from '../../shared/galleryProtocol';
 import { unpack, withTracks, type MovingPicture } from '../../shared/movingPicture';
-import { about, askGallery, element, emptyPicture, makeYourOwn, pictureOf, player, showMoving, showWhenNear } from './works';
+import { about, element, emptyPicture, makeYourOwn, pictureOf, player, showMoving, showWhenNear } from './works';
 
 const page = document.querySelector<HTMLElement>('[data-gallery]')!;
 const root = page.dataset.gallery!;
@@ -11,7 +12,6 @@ const [list, large, bar, note, works] = ['list', 'large', 'bar', 'note', 'works'
 const choices = bar.querySelectorAll<HTMLElement>('.choices');
 const more = part<HTMLButtonElement>('more');
 const play = part<HTMLButtonElement>('play');
-const NO_ANSWER = 'The gallery does not answer. Try again in a minute.';
 
 // ---- The list.
 const chosen = { order: 'new', mechanism: '' };
@@ -61,8 +61,8 @@ const ask = async (again: boolean) => {
       note.textContent = chosen.mechanism ? 'No work has this mechanism yet.' : 'Nobody has put a work in yet. Start with a guide and be the first.';
       if (!chosen.mechanism) await showGuides();
     }
-  } catch {
-    if (question === asked) note.textContent = NO_ANSWER;
+  } catch (error) {
+    if (question === asked) note.textContent = (error as Error).message;
   }
   more.disabled = false;
 };
@@ -89,6 +89,7 @@ const button = (text: string, press: () => void) => {
 };
 const back = () => element('a', { class: 'back', href: '#' }, 'All works');
 
+let stop = () => {};
 const showOne = async (id: string) => {
   large.textContent = '';
   large.append(back());
@@ -97,28 +98,28 @@ const showOne = async (id: string) => {
   try {
     [{ work }, picture] = await Promise.all([askGallery<GalleryWorkResponse>(root, `works/${id}`), pictureOf(root, id)]);
   } catch (error) {
-    if (location.hash === `#${id}`) large.append(status((error as Error).message || NO_ANSWER));
+    if (location.hash === `#${id}`) large.append(status((error as Error).message));
     return;
   }
   if (location.hash !== `#${id}`) return;
   const title = galleryTitle(work);
   document.title = `${title} | MotionCraft`;
   const svg = emptyPicture({ role: 'group', 'aria-label': title });
-  drawPicture(svg, picture, 'large');
   const said = status();
   const heading = element('h1', { tabindex: '-1' }, title);
   const actions = element('div', { class: 'actions' });
   const report = button('Report', () => {
     said.textContent = '';
     const usual = [...actions.childNodes];
-    const leave = () => actions.replaceChildren(...usual);
+    const offer = (...controls: Node[]) => { actions.textContent = ''; actions.append(...controls); };
+    const leave = () => offer(...usual);
     const reasons = Object.entries(GALLERY_REPORTS).map(([reason, text]) => button(text, () => {
       askGallery(root, `works/${id}/report`, { reason }).then(() => {
-        actions.replaceChildren();
+        offer();
         said.textContent = 'Thank you. It is hidden until we have looked at it.';
-      }, (error: Error) => { leave(); said.textContent = error.message || NO_ANSWER; });
+      }, (error: Error) => { leave(); said.textContent = error.message; });
     }));
-    actions.replaceChildren(element('p', { class: 'why' }, 'What is wrong with it?'), ...reasons, button('Cancel', leave));
+    offer(element('p', { class: 'why' }, 'What is wrong with it?'), ...reasons, button('Cancel', leave));
     reasons[0].focus();
   });
   actions.append(makeYourOwn(root, work, true), button('Copy link', () => {
@@ -128,17 +129,14 @@ const showOne = async (id: string) => {
     if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(link).then(copied, failed); else failed();
   }), report);
   large.append(element('div', { class: 'large-view' }, element('div', { class: 'board' }, svg), element('div', {}, heading, element('p', {}, about(work)), actions, said)));
-  if (picture.wheel) {
-    const hand = handle(svg, { ...picture, wheel: picture.wheel }, title, 0);
-    hand.focusable(true);
-    if (player.playing) hand.spin(picture.turns, 2_600 * picture.turns);
-  }
+  stop = showLarge(svg, picture, 'large', title);
   heading.focus({ preventScroll: true });
 };
 
 /** Where the list was, so that somebody who looked at one work goes on from there. */
 let place = 0;
 const show = () => {
+  stop();
   const id = /^#([0-9a-f-]{36})$/.exec(location.hash)?.[1];
   if (id) {
     if (!list.hidden) place = window.scrollY;

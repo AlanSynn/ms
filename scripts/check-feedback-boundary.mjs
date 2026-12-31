@@ -34,12 +34,12 @@ for (const file of filesIn('dist').filter(file => /\.(?:js|map|html|json)$/.test
 // with the same rule. A build without it contains none of it; a build with it
 // keeps everything but the slot in lazy chunks, so startup carries no engine.
 const classSpaceBuild = process.env.VITE_CLASS_SPACE === '1' && process.env.TAURI_PLATFORM === undefined;
-const classMarkers = /X-MotionCraft-Class|motionsmith\.classSpace|getting-started-group-card/;
+const classMarkers = /X-MotionCraft-Class|motionsmith\.(?:classSpace|gallery)|getting-started-group-card/;
 const appDist = existsSync(join('dist', 'app', 'index.html')) ? join('dist', 'app') : 'dist';
 if (!classSpaceBuild) {
   if (existsSync(join('dist', 'class'))) errors.push('A build without VITE_CLASS_SPACE=1 has a teacher page: dist/class');
   for (const file of filesIn('dist')) {
-    if (/classSpace|ClassSpace/.test(file)) errors.push(`Class space file in a build without VITE_CLASS_SPACE=1: ${file}`);
+    if (/classSpace|ClassSpace|gallery|Gallery/.test(file)) errors.push(`Class space file in a build without VITE_CLASS_SPACE=1: ${file}`);
     else if (/\.(?:js|map|html|json|css)$/.test(file) && classMarkers.test(readFileSync(file, 'utf8'))) {
       errors.push(`Class space code in a build without VITE_CLASS_SPACE=1: ${file}`);
     }
@@ -49,7 +49,7 @@ if (!classSpaceBuild) {
   const entries = assets.filter(name => /^(?:index|App)-[\w-]+\.js$/.test(name)).map(name => join(appDist, 'assets', name));
   if (entries.length !== 2) errors.push(`Expected the index and App entries in ${appDist}/assets, found ${entries.length}`);
   for (const file of await collectStaticImportClosure(entries)) {
-    if (/classSpace(?:Entry|Host|Worker)|ClassSpaceViews/.test(file) || classMarkers.test(readFileSync(file, 'utf8'))) {
+    if (/classSpace(?:Entry|Host|Worker)|ClassSpaceViews|GalleryDialog/.test(file) || classMarkers.test(readFileSync(file, 'utf8'))) {
       errors.push(`Class space code entered the startup bundle: ${file}`);
     }
   }

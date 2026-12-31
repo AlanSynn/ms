@@ -7,6 +7,7 @@ import type {
   ProjectState,
 } from "../../../types";
 import { fabricationBoardCoordinateCallout } from "../../../utils/fabrication";
+import { inactiveMechanisms } from "../../../utils/fabricationValidation";
 import { referenceRecipeForType } from "../../../utils/mechanismReference";
 import { mechanismTemplateLabel } from "../../../utils/mechanismTemplates";
 import { resolvedMechanismOutputBindings } from "../../../utils/mechanismBindings";
@@ -89,19 +90,8 @@ export const BlueprintControlPanel = ({
     const part = project.parts[partId];
     return Boolean(part && part.visible !== false);
   });
-  const usablePathIds = new Set(playableMotionPaths(project).map((path) => path.id));
-  const hasUsablePath = usablePathIds.size > 0;
-  const inactiveMechanisms = project.mechanisms.filter((mechanism) => {
-    if (mechanism.visible === false || mechanism.enabled !== false) return false;
-    const bindings = resolvedMechanismOutputBindings(project, mechanism);
-    const hasUsableBinding = bindings.some((binding) =>
-      binding.enabled !== false && usablePathIds.has(binding.pathId),
-    );
-    const hasDetachedWarning = mechanism.warnings?.some((warning) =>
-      warning.startsWith("Output detached:"),
-    ) ?? false;
-    return hasDetachedWarning || !hasUsableBinding;
-  });
+  const hasUsablePath = playableMotionPaths(project).length > 0;
+  const inactive = inactiveMechanisms(project);
   // Pieces print without a mechanism, but they cannot make the drawn motion: say so and point to Foundry.
   const unassignedMotions = pathsWithoutMechanism(project);
   const piecesOnly = !validation.errors.length && unassignedMotions.length > 0;
@@ -188,7 +178,7 @@ export const BlueprintControlPanel = ({
               </button>
             </div>
           ))}
-          {inactiveMechanisms.map((mechanism) => {
+          {inactive.map((mechanism) => {
             const label = mechanismTemplateLabel(mechanism.type);
             const action = hasUsablePath ? "Connect path" : "Draw path";
             const bindings = resolvedMechanismOutputBindings(project, mechanism);
@@ -219,7 +209,7 @@ export const BlueprintControlPanel = ({
               {unassignedMotions.length === 1 ? pathOwnerLabel(project, unassignedMotions[0]) : `${unassignedMotions.length} motions`}.
             </div>
           )}
-          {!validation.errors.length && !validation.warnings.length && !inactiveMechanisms.length && !unassignedMotions.length && (
+          {!validation.errors.length && !validation.warnings.length && !inactive.length && !unassignedMotions.length && (
             <div className="ok">Ready.</div>
           )}
         </div>
