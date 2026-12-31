@@ -28,7 +28,6 @@ type SetProjectOptions = {
 export const isUndoableProjectAction = (action: ProjectAction) =>
   (action.type !== 'update_settings' || AUTHORED_SETTINGS.some(key => key in action.settings)) &&
   ![
-    "set_processing",
     "select_part",
     "select_path",
     "select_scene_object",

@@ -56,5 +56,5 @@ own testing.
 ## Not tried on the real thing
 
 A real iPad and a real Chromebook, a school's network, Safari and Firefox with the class space, a printed card in front of
-a camera, a photo straight from a phone, and whether Google Classroom keeps `#join=card` at the end of a link.
+a camera, and whether Google Classroom keeps `#join=card` at the end of a link.
 `docs/tablet-support.md` says what to look at on an iPad, and `docs/kit-pilot.md` what to measure on a bench.

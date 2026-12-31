@@ -345,7 +345,6 @@
       .starter-card-cues span { border: 0; border-radius: var(--ms-radius-md); background: var(--ms-bg-soft); color: var(--ms-text); padding: .45rem .55rem; font-size: var(--ms-text-sm); font-weight: 600; line-height: 1.2; }
       .getting-started-dialog .template-gallery .template-tile b { grid-column: 2; grid-row: 2; align-self: start; margin-top: 0; }
       .replace-toggle { display: inline-flex; align-items: center; gap: .45rem; color: var(--ms-text-soft); font-size: var(--ms-text-sm); font-weight: 600; }
-      .import-status { width: min(100%, 34rem); min-width: 0; border: 1px solid var(--ms-line); border-radius: var(--ms-radius-lg); background: var(--ms-bg); padding: 1rem; }
       .path-canvas-shell { position: relative; }
       .path-panel h3 { margin: .35rem 0 0; color: var(--ms-text); font-size: var(--ms-text-md); line-height: 1.25; letter-spacing: 0; font-weight: 750; }
       .path-panel p { margin: .5rem 0 0; color: var(--ms-muted); font-size: var(--ms-text-base); line-height: 1.4; }
@@ -536,19 +535,6 @@
       .part-list-badges { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: .2rem; }
       .part-list-badges b { border: 1px solid var(--ms-line); border-radius: var(--ms-radius-sm); background: var(--ms-bg); color: var(--ms-text-soft); padding: .05rem .3rem; font-size: var(--ms-text-xs); font-weight: 600; text-transform: none; }
       .character-stage { height: 100%; min-height: 0; position: relative; overflow: hidden; color: var(--ms-text); }
-      .character-status-dock { position: fixed; right: .75rem; bottom: calc(var(--ms-bottom-bars-height) + 10px); z-index: 70; width: min(20rem, calc(100vw - var(--ms-rail-width) - 1.7rem)); min-height: 0; pointer-events: auto; }
-      .character-status-dock .import-status { width: 100%; max-height: min(42vh, 20rem); overflow: auto; padding: .6rem; background: var(--ms-bg); box-shadow: var(--ms-shadow-float); }
-      .character-status-dock .progress-card { padding: .7rem; }
-      .character-status-dock .progress-track { margin-top: .55rem; }
-      .character-status-dock .import-status > .mt-5 { margin-top: .55rem; padding: .65rem; border-radius: var(--ms-radius-md); }
-      .character-status-dock .import-status .mt-4.flex { margin-top: .65rem; }
-      .character-import-review { position: fixed; inset: 0; z-index: 75; display: grid; place-items: center; padding: 1rem; pointer-events: none; background: rgba(27,35,47,.2); }
-      .character-import-review-card { pointer-events: auto; width: min(28rem, calc(100vw - 2rem)); border: 1px solid var(--ms-line); border-radius: var(--ms-radius-xl); background: var(--ms-bg); box-shadow: var(--ms-shadow-dialog); padding: 1rem; color: var(--ms-text); }
-      .character-import-review-status { display: inline-flex; align-items: center; gap: .45rem; color: var(--ms-ok); font-size: var(--ms-text-base); font-weight: 700; }
-      .character-import-review-title { margin-top: .45rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.5rem; line-height: 1.2; letter-spacing: -.01em; font-weight: 800; }
-      .character-import-review-meta { margin-top: .45rem; color: var(--ms-muted); font-size: var(--ms-text-base); font-weight: 500; }
-      .character-import-review-actions { display: flex; gap: .65rem; margin-top: 1rem; }
-      .character-import-review-actions .btn-primary { min-width: 9rem; justify-content: center; font-size: var(--ms-text-md); }
       .recommendation-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .75rem; }
       .recommendation-option { display: flex; flex-direction: column; }
       .recommendation-preview { width: 100%; height: 7.5rem; border: 1px solid var(--ms-line); border-radius: var(--ms-radius-md); background: var(--ms-scene-bg); }
@@ -655,7 +641,6 @@
       .accent-label { color: var(--ms-muted); font-size: var(--ms-text-sm); font-weight: 600; }
       .app-rail button.bg-slate-950 { background: var(--ms-accent); color: #fff; }
       .nav-active-dot { background: #fff; }
-      .progress-icon { color: var(--ms-accent); }
       .body-preview-label { fill: var(--ms-accent-strong); }
       .three-puppet-overlay { position: absolute; inset: 0; z-index: 12; pointer-events: none; opacity: .96; mix-blend-mode: normal; }
       .three-puppet-host, .three-puppet-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -718,20 +703,6 @@
       .mechanism-choice-sim { width: 100%; height: 86px; margin-bottom: .6rem; border-radius: var(--ms-radius-md); background: var(--ms-scene-bg); }
       .mechanism-choice-sim.classroom-generated-loop { height: auto; margin-bottom: 0; border-radius: var(--ms-radius-lg); }
       .mechanism-choice.active { border-color: var(--ms-accent); background: var(--ms-accent-soft); color: var(--ms-text); box-shadow: inset 0 0 0 1px var(--ms-accent); }
-      .progress-card { border: 1px solid var(--ms-line); border-radius: var(--ms-radius-lg); background: var(--ms-bg); color: var(--ms-text); padding: 1rem; }
-      .progress-icon.is-error { color: var(--ms-danger); }
-      .progress-icon.is-ready { color: var(--ms-ok); }
-      .progress-track { height: .5rem; margin-top: .85rem; overflow: hidden; border-radius: 999px; }
-      .progress-bar { height: 100%; border-radius: inherit; transition: width var(--ms-duration) var(--ms-ease); }
-      .progress-steps { display: grid; gap: .4rem; margin: .85rem 0 0; padding: 0; list-style: none; color: var(--ms-muted); font-size: var(--ms-text-xs); font-weight: 600; }
-      .progress-steps li { display: flex; align-items: center; gap: .5rem; }
-      .progress-steps li.is-reached { color: var(--ms-text); font-weight: 700; }
-      .progress-step-dot { width: .5rem; height: .5rem; flex: none; border-radius: 999px; background: var(--ms-line-strong); }
-      .progress-step-dot.is-done { background: var(--ms-accent); }
-      .progress-error { max-height: 8rem; margin: .85rem 0 0; overflow: auto; white-space: pre-wrap; border: 1px solid var(--ms-danger-line); border-radius: var(--ms-radius-md); background: var(--ms-danger-soft); color: var(--ms-danger); padding: .6rem .75rem; font: 600 var(--ms-text-xs)/1.4 var(--ms-font-sans); }
-      .progress-card .progress-stage { color: var(--ms-muted); }
-      .progress-track { background: var(--ms-accent-soft); }
-      .progress-bar { background: var(--ms-accent); }
       .workspace-steps:not(.workflow-rail) { display: flex; align-items: center; gap: .35rem; min-width: 0; overflow-x: auto; scrollbar-width: none; }
       .current-stage-title { display: inline-flex; align-items: center; min-height: 1.5rem; margin: 0; border: 1px solid var(--ms-line); border-radius: 999px; background: var(--ms-bg-soft); color: var(--ms-text-soft); padding: .15rem .55rem; font-size: var(--ms-text-sm); line-height: 1; font-weight: 600; letter-spacing: 0; white-space: nowrap; }
       .workspace-steps:not(.workflow-rail)::-webkit-scrollbar { display: none; }
@@ -784,14 +755,11 @@
         .getting-started-file-actions { width: 100%; justify-content: flex-start; }
         .template-tile.primary { min-height: 0; }
         .template-tile.guided-project-card { min-height: 16rem; }
-        .import-status { margin-top: 1rem; }
         .path-panel { order: 1; }
         .stage-canvas-pane > * { flex: none; }
         .stage-canvas-pane > .canvas-workspace { height: 58vh; min-height: 360px; }
         .stage-canvas-pane > .blueprint-document-preview, .stage-canvas-pane > .assembly-canvas-document { height: auto; }
         .character-stage { height: auto; min-height: calc(100vh - var(--ms-bottom-bars-height) - 1rem); overflow: visible; }
-        .character-status-dock { left: .75rem; right: .75rem; bottom: calc(var(--ms-bottom-bars-height) + 10px); width: auto; }
-        .character-status-dock .import-status { max-height: 46vh; }
       }
       .animate-rise { animation: rise .2s var(--ms-ease) both; }
       @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }

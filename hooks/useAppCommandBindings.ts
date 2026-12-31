@@ -19,7 +19,7 @@ export const isTypingShortcutTarget = (target: Partial<HTMLInputElement> | null)
 /**
  * An open dialog owns the keyboard, so Undo or Alt+5 never act on the project behind it. Every
  * dialog in the app is aria-modal, including the stage dialogs the shell does not track (New kit,
- * Recommend, Trace, the imported character review).
+ * Recommend, Trace).
  */
 const isDialogOpen = () =>
   Array.from(document.querySelectorAll('[aria-modal="true"]')).some(

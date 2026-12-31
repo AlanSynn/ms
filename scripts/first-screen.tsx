@@ -11,7 +11,7 @@ const ANSWERED = /^(?:getting-started-(?:close|card-guided|card-humanoid)|guided
 
 const nothing = () => undefined;
 const page = (startsWithGuides: boolean) => renderToStaticMarkup(<GettingStartedDialog guidedLessons={enabledLessons()}
-  startsWithGuides={startsWithGuides} hideForSession={false} onLesson={nothing} onSample={nothing} onPackage={nothing}
+  startsWithGuides={startsWithGuides} hideForSession={false} onLesson={nothing} onSample={nothing}
   onOpenProject={nothing} onRecover={nothing} onHideForSessionChange={nothing} onClose={nothing} />)
   .replace(/<(button|input)([^>]*?)(\/?>)/g, (_tag, name: string, attributes: string, end: string) => {
     const id = /data-testid="([^"]*)"/.exec(attributes)?.[1] ?? '';

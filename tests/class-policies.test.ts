@@ -13,7 +13,6 @@ import { POLICY_PAGES, POLICY_TITLES, policyDate, policyHead, renderPolicyPage }
 import { photoFacts, POLICY_CONTACT_EMAIL, POLICY_OPERATOR, POLICY_OPERATOR_ROLE, POLICY_QUESTIONS_URL } from '../class/policyFacts';
 import { FEEDBACK_HOST, GOOGLE_CLIENT_ID, SCHOOLS_PAGE_DATE, VIDEO_HOST } from '../class/schools';
 import { createTeacherApi } from '../class/teacherApi';
-import { importedObjectName } from '../runtime/import/sceneObjectImagePolicy';
 import classWorkerConfig from '../workers/class/cloudflare.config';
 
 const DAY = 86_400_000;
@@ -174,8 +173,6 @@ for (const [name, file] of [['mc_group', 'sessions.ts'], ['mc_teacher', 'session
 }
 assert(read('workers/class/http.ts').includes('HttpOnly; SameSite=Lax') && pages.schools.includes('All are HttpOnly, Secure, and SameSite=Lax.'));
 assert(read('runtime/persistence/autosaveIndexedDb.ts').includes('"motionsmith-persistence"') && pages.schools.includes('names that begin with motionsmith'));
-// A photo named by the moment it was taken becomes Photo, as both pages say (tests/imported-picture.test.ts has the file itself).
-assert.deepEqual([importedObjectName('IMG_20261225_103015.jpg', 'image/jpeg').name, importedObjectName('red car.jpg', 'image/jpeg').name], ['Photo', 'red car']);
 
 // ---- Every control the pages name is on the teacher page or in the app, with that label.
 const teacherUi = readdirSync(new URL('../class/', import.meta.url)).filter(name => name.endsWith('.tsx')).map(name => read(`class/${name}`)).join('\n');

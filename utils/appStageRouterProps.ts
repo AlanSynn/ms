@@ -16,14 +16,9 @@ type BaseRouterProps = Pick<
 
 type CharacterRouterProps = Pick<
   AppStageRouterProps,
-  | "characterImportProgress"
   | "onOpenGettingStarted"
-  | "onAcceptPendingCharacter"
-  | "onDiscardPendingCharacter"
-  | "onPackageCharacter"
   | "onImportProject"
   | "onEditCharacter"
-  | "onSaveSkeleton"
   | "activeClassroomLesson"
   | "resetLesson"
 >;

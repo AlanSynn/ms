@@ -16,7 +16,7 @@ import { workflowStatusFor } from "../utils/workflowStatus";
 import { useFabricationChecks } from "./useFabricationChecks";
 import { createStageNavigator } from "../utils/appStageNavigation";
 import { buildAppStageRouterProps } from "../utils/appStageRouterProps";
-import { useAppCharacterImportActions } from "./useAppCharacterImportActions";
+import { useAppProjectImport } from "./useAppProjectImport";
 import { useAppCommandBindings } from "./useAppCommandBindings";
 import { useAppDerivedState } from "./useAppDerivedState";
 import { useAppMechanismActions } from "./useAppMechanismActions";
@@ -41,10 +41,6 @@ import {
   createPlaybackClock,
   type PlaybackClock,
 } from "../runtime/playback/externalPlaybackClock";
-import {
-  createCharacterImportProgressStore,
-  type CharacterImportProgressStore,
-} from "../runtime/import/characterImportProgressStore";
 
 const ENABLED_GUIDED_LESSONS = CLASSROOM_LESSONS.filter((lesson) =>
   isMechanismTypeEnabled(lesson.mechanismType),
@@ -79,9 +75,6 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
   const playbackClockRef = useRef<PlaybackClock | null>(null);
   if (!playbackClockRef.current) playbackClockRef.current = createPlaybackClock();
   const playbackClock = playbackClockRef.current;
-  const characterImportProgressRef = useRef<CharacterImportProgressStore | null>(null);
-  characterImportProgressRef.current ??= createCharacterImportProgressStore();
-  const characterImportProgress = characterImportProgressRef.current;
   const [isPlaying, setIsPlaying] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
@@ -104,8 +97,6 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
       setIsPlaying(false);
       playbackClock.setPhase(0);
       setAngle(0);
-      characterImportProgress.publishPending(null);
-      characterImportProgress.publishProgress(null);
       setFoundry(restored.mechanisms[0] ? { ...restored.mechanisms[0], id: 'foundry-preview' } : createDefaultMechanism('4bar', 'foundry-preview'));
     },
   });
@@ -161,25 +152,14 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
     dispatch,
     setStage,
   });
-  const {
-    setPendingCharacter,
-    importCharacterPackage,
-    importProject,
-    editCharacterParts,
-    saveSkeleton,
-    acceptPendingCharacter,
-    discardPendingCharacter,
-    startFromPackage,
-  } = useAppCharacterImportActions({
+  const importProject = useAppProjectImport({
     versions,
     project,
-    dispatch,
     setProject,
     setFoundry,
     setStage,
     setCommandStatus,
     setShowGettingStarted,
-    characterImportProgress,
     projectDecision: autosaveRecovery.decision,
   });
   const { commandHandlers, openClassroomLesson, openSampleProject } =
@@ -200,7 +180,6 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
         setAngle(phase);
       },
       setIsPlaying,
-      setPendingCharacter,
       setShowGettingStarted,
       setShowAbout,
       setShowShortcuts,
@@ -343,14 +322,9 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
     projectBackup,
     recoveryCandidate,
     character: {
-      characterImportProgress,
       onOpenGettingStarted: () => setShowGettingStarted(true),
-      onAcceptPendingCharacter: acceptPendingCharacter,
-      onDiscardPendingCharacter: discardPendingCharacter,
-      onPackageCharacter: importCharacterPackage,
       onImportProject: importProject,
-      onEditCharacter: editCharacterParts,
-      onSaveSkeleton: saveSkeleton,
+      onEditCharacter: () => setCommandStatus("Opened skeleton tools"),
       activeClassroomLesson,
       resetLesson: commandHandlers["project.resetLesson"],
     },
@@ -423,7 +397,6 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
     linkedLesson: autosaveRecovery.hasChosenProject ? undefined : offeredLesson,
     onLesson: openClassroomLesson,
     onSample: openSampleProject,
-    onPackage: startFromPackage,
     onHideGettingStartedThisSessionChange: startup.setHideForSession,
     onCloseGettingStarted: closeGettingStarted,
     showShortcuts,

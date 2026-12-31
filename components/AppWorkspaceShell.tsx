@@ -65,7 +65,6 @@ export type AppWorkspaceShellProps = {
   linkedLesson?: GuidedLessonTile;
   onLesson: (lessonId: string, preparedProject?: ProjectState) => void;
   onSample: (preparedProject?: ProjectState) => void;
-  onPackage: (files: FileList | File[]) => void | Promise<void>;
   onHideGettingStartedThisSessionChange: (hidden: boolean) => void;
   onCloseGettingStarted: () => void;
   showShortcuts: boolean;
@@ -101,7 +100,6 @@ export const AppWorkspaceShell = ({
   linkedLesson,
   onLesson,
   onSample,
-  onPackage,
   onHideGettingStartedThisSessionChange,
   onCloseGettingStarted,
   showShortcuts,
@@ -239,7 +237,6 @@ export const AppWorkspaceShell = ({
           hideForSession={hideGettingStartedThisSession}
           onLesson={onLesson}
           onSample={onSample}
-          onPackage={onPackage}
           onOpenProject={commandHandlers['project.open']}
           recoveryCandidate={recoveryCandidate}
           onRecover={commandHandlers['project.recoverAutosave']}

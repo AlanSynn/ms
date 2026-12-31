@@ -23,7 +23,6 @@ import type {
 import type { ClassroomLessonTemplate } from "../utils/project";
 import type { PlaybackClock } from "../runtime/playback/externalPlaybackClock";
 import { loadQuietly } from "../runtime/onDemand";
-import type { CharacterImportProgressStore } from "../runtime/import/characterImportProgressStore";
 import type { MechanismUpdateCallbacks } from "../hooks/useAppMechanismActions";
 import {
   ProjectStage,
@@ -56,14 +55,9 @@ export type AppStageRouterProps = {
   projectVersions?: ProjectVersionsView;
   recoveryCandidate?: BrowserRecoveryCandidate;
 
-  characterImportProgress: CharacterImportProgressStore;
   onOpenGettingStarted: () => void;
-  onAcceptPendingCharacter: () => void;
-  onDiscardPendingCharacter: () => void;
-  onPackageCharacter: (files: FileList | File[]) => void | Promise<void>;
   onImportProject: (file: File) => void;
   onEditCharacter: () => void;
-  onSaveSkeleton: () => void;
   activeClassroomLesson?: ClassroomLessonTemplate;
   resetLesson: () => void;
 
@@ -153,14 +147,9 @@ export const AppStageRouter = ({
   projectBackup,
   projectVersions,
   recoveryCandidate,
-  characterImportProgress,
   onOpenGettingStarted,
-  onAcceptPendingCharacter,
-  onDiscardPendingCharacter,
-  onPackageCharacter,
   onImportProject,
   onEditCharacter,
-  onSaveSkeleton,
   activeClassroomLesson,
   resetLesson,
   sortedParts,
@@ -236,14 +225,9 @@ export const AppStageRouter = ({
         dispatch={dispatch}
         commandHandlers={commandHandlers}
         onPause={() => setIsPlaying(false)}
-        characterImportProgress={characterImportProgress}
         onOpenGettingStarted={onOpenGettingStarted}
-        onAccept={onAcceptPendingCharacter}
-        onDiscard={onDiscardPendingCharacter}
-        onPackage={onPackageCharacter}
         onImport={onImportProject}
         onEditCharacter={onEditCharacter}
-        onSaveSkeleton={onSaveSkeleton}
         activeClassroomLesson={activeClassroomLesson}
         resetLesson={resetLesson}
         goStage={goStage}

@@ -15,7 +15,6 @@ import type {
   ProjectAction,
   ProjectState,
 } from "../types";
-import type { PendingCharacterReview } from "../components/stages/character/CharacterImportOverlays";
 import type { AppCommandHandlerMap } from "../utils/appCommands";
 import { createAppCommandHandlers } from "../utils/appCommandHandlers";
 import {
@@ -79,7 +78,6 @@ type UseAppProjectCommandsOptions = {
   setFoundry: Dispatch<SetStateAction<MechanismConfig>>;
   setAngle: Dispatch<SetStateAction<number>>;
   setIsPlaying: Dispatch<SetStateAction<boolean>>;
-  setPendingCharacter: (pending: PendingCharacterReview | null) => void;
   setShowGettingStarted: Dispatch<SetStateAction<boolean>>;
   setShowAbout: Dispatch<SetStateAction<boolean>>;
   setShowShortcuts: Dispatch<SetStateAction<boolean>>;
@@ -115,7 +113,6 @@ export const useAppProjectCommands = ({
   setFoundry,
   setAngle,
   setIsPlaying,
-  setPendingCharacter,
   setShowGettingStarted,
   setShowAbout,
   setShowShortcuts,
@@ -216,7 +213,6 @@ export const useAppProjectCommands = ({
   ) => {
     if (!projectDecision.complete(decisionToken)) return false;
     if (!keepVersions) versions?.choose(lessonProject);
-    setPendingCharacter(null);
     setProject((current) => projectDecision.isCurrent(decisionToken) ? lessonProject : current, { resetHistory: true });
     setFoundry(foundryPreviewFromProject(lessonProject));
     setAngle(0);
@@ -240,7 +236,6 @@ export const useAppProjectCommands = ({
     setCommandStatus("New project");
     versions?.choose(next);
     startTransition(() => {
-      setPendingCharacter(null);
       setProject((current) => projectDecision.isCurrent(token) ? next : current, { resetHistory: true });
       setShowGettingStarted(false);
       setStage("character");
@@ -274,7 +269,6 @@ export const useAppProjectCommands = ({
     if (!await confirmReplacement("Open the starter rig", () => openSampleProject(preparedProject), { next })) return;
     if (!projectDecision.complete(token)) return;
     versions?.choose(next);
-    setPendingCharacter(null);
     setProject((current) => projectDecision.isCurrent(token) ? next : current, { resetHistory: true });
     setShowGettingStarted(false);
     setStage("character");
@@ -331,7 +325,6 @@ export const useAppProjectCommands = ({
         versions?.choose(recoveredProject, { recoveryBranchId: recovered.historyBranchId });
         setProject((current) => current === requestedProject && projectDecision.isCurrent(token)
           ? recoveredProject : current, { resetHistory: true });
-        setPendingCharacter(null);
         setFoundry(foundryPreviewFromProject(recoveredProject));
         setShowGettingStarted(false);
         setCommandStatus("Recovered browser backup");

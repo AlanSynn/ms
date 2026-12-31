@@ -107,7 +107,7 @@ const storageDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStor
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('No browser caches'); } });
 try {
   const blob = createPortableProjectBlob(both);
-  const reopened = (await runProjectImportJob({ kind: 'project', file: new File([blob], 'painted.motionsmith') })).project;
+  const reopened = (await runProjectImportJob(new File([blob], 'painted.motionsmith'))).project;
   assertProjectRoundTrip(both, reopened);
   assert.deepEqual(reopened.parts[partId].artwork, painted);
   assert.equal(reopened.parts[partId].textureUrl, originalTexture, 'original embedded bytes survive without browser assets');
@@ -116,7 +116,7 @@ try {
   const continued = applyProjectAction(reopened, { type: 'update_part', partId, updates: {
     artwork: appendArtworkOperation(reopened.parts[partId].artwork!, erase),
   } });
-  const nextClass = (await runProjectImportJob({ kind: 'project', file: new File([createPortableProjectBlob(continued)], 'continued.motionsmith') })).project;
+  const nextClass = (await runProjectImportJob(new File([createPortableProjectBlob(continued)], 'continued.motionsmith'))).project;
   assertProjectRoundTrip(continued, nextClass);
   assert.deepEqual(nextClass.parts[partId].artwork?.operations.map(operation => operation.id), ['ink-shirt', 'ink-erase']);
   assert.deepEqual(nextClass.sceneObjects[object.id].artwork, object.artwork);

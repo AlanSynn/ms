@@ -26,7 +26,6 @@ import { closePhysicalValue as readinessClosePhysicalValue, closeToFabricationLi
 import { fabricationLinkageSpecForSceneLength as stackModelFabricationLinkageSpecForSceneLength } from '../utils/fabricationStackModel';
 import { circlePath as simplePdfCirclePath, hexRgb as simplePdfHexRgb, makePdfDocument as simplePdfDocument, num as simplePdfNum, pdfText as simplePdfEscapeText } from '../utils/simplePdf';
 import { generateDXF, generateSVG } from '../utils/exporter';
-import { createProjectFromPackageData, parseCharConfig } from '../utils/packageLoader';
 import { animationDeltaRadians, calculateLinkage, camFollowerRise, camProfileScale, gearPairOutputRatio, gearTrainMeshPhaseDegAt, gearTrainMeshPhaseRadAt, gearTrainOutputRatio, gearTrainCenters, gearTrainPitchCenterDistance, gearTrainPitchRadii, gearTrainResolvedCenterDistance, gearTrainRotationRatioAt, generateCurvePoints, generateMechanismPointTraces, mechanismTracePointForState, planetaryCarrierOutputRatio, planetaryPlanetSpinRatio, planetaryRingPitchRadius, sampledCamProfileScale } from '../utils/kinematics';
 import { animatedPartsForProject, describeMotionChain, mechanismBindingWarnings, mechanismPathFitIsUsable, motionAnchorJointIds, motionChainRootJointIds, motionPathReadiness, motionPreviewForPath, motionPreviewForProject, motionPreviewForTarget, pointOnGeneratedMechanismPath, pointOnProjectPath, preferredMotionJointId } from '../utils/motion';
 import { buildCutBaseViewport, clientPointToCutPoint, panCutViewport, zoomCutViewport, type CutFrame } from '../utils/cutEditorViewport';
@@ -694,7 +693,7 @@ assert.deepEqual(tauriConfig.bundle.icon, ['icons/icon.png', 'icons/icon.ico', '
 assert(cargoTomlText.includes(`version = "${packageJson.version}"`), 'Cargo.toml version stays aligned with package.json');
 assert(cargoLockText.includes('name = "motioncraft"') && cargoLockText.includes(`version = "${packageJson.version}"`), 'Cargo.lock MotionCraft package version stays aligned with package.json');
 assert.equal(packageJson.packageManager, 'bun@1.3.14', 'Bun is the canonical package manager');
-assert.equal(packageJson.scripts['test:contracts'], 'bun tests/project-contract.test.ts && bun tests/classroom-persistence.test.ts && bun tests/session-performance-persistence.test.ts && bun tests/import-state-safety.test.ts && bun tests/build-plan.test.ts && bun tests/guide-steps.test.ts && bun tests/guide-figures.test.ts && bun tests/guides-on-every-board.test.ts && bun tests/part-sizes.test.ts && bun tests/real-part-shapes.test.ts && bun tests/hole-spacing.test.ts && bun tests/gear-linkage.test.ts && bun tests/gear-linkage-fit.test.ts && bun tests/mechanism-bindings.test.ts && bun tests/colliding-parts.test.ts && bun tests/orphan-mechanism-migration.test.ts && bun tests/motion-chains.test.ts && bun tests/motion-pose.test.ts && bun tests/motion-solver.test.ts && bun tests/multiple-motion-paths.test.ts && bun tests/adaptive-high-resolution-controller.test.ts && bun tests/assembly-guide-model.test.ts && bun tests/no-image-recognition-runtime.test.ts && bun tests/b695-blueprint.test.ts && bun tests/b695-fit.test.ts && bun tests/blueprint-package-worker.test.ts && bun tests/autosave-recovery-worker.test.ts && bun tests/worker-or-here.test.ts && bun tests/later-files.test.ts && bun tests/older-browsers.test.ts && bun tests/four-bar-fit-retention.test.ts && bun tests/foundry-handle-gesture.test.ts && bun tests/foundry-workflow-progressive-mount.test.ts && bun tests/mechanism-fit-worker.test.ts && bun tests/mechanism-recommendation-worker.test.ts && bun tests/project-import-worker.test.ts && bun tests/scene-object-image-worker.test.ts && bun tests/tracking-media-policy.test.ts && bun tests/chromebook-audit-contract.test.ts && bun tests/render-performance-policy.test.ts && bun tests/renderer-interaction-seams.test.ts && bun tests/interactive-sampling.test.ts && bun tests/path-gesture-draft.test.ts && bun tests/automata-scene-runtime.test.ts && bun tests/three-resource-retention.test.ts && bun tests/puppet-scene.test.ts && bun tests/scene-palette.test.ts && bun tests/cadenced-playback-sampler.test.ts && bun tests/transient-value-controller.test.ts && bun tests/update-check.test.ts && bun tests/updates.test.ts && bun tests/landing-page.test.ts && bun tests/lessons.test.ts && bun tests/tablet-support.test.ts && bun run test:support && bun run test:classroom-return && bun tests/artwork-domain.test.ts && bun tests/artwork-compositor.test.ts && bun tests/artwork-three.test.ts && bun tests/painted-build-packet.test.ts && bun tests/shape-editing.test.ts && bun tests/character-piece-outline.test.ts && bun tests/character-pin-plan.test.ts && bun tests/fabrication-validation.test.ts && bun tests/character-on-board.test.ts && bun run test:kits && bun run test:versions && bun run test:class', 'contract tests include classroom persistence, build planning, mechanism bindings, multiple motion paths, adaptive resolution, cold autosave recovery, image-recognition exclusion, deterministic Assembly, Blueprint/export, fit, worker, bounded import and artwork, media-memory, Chromebook, render-policy, direct renderer interaction, Path/Foundry gesture-draft and progressive mount, sampling, retention, scene palette, transient-value, update-check, landing-page, tablet-support, kit, and class space Worker gates');
+assert.equal(packageJson.scripts['test:contracts'], 'bun tests/project-contract.test.ts && bun tests/classroom-persistence.test.ts && bun tests/session-performance-persistence.test.ts && bun tests/import-state-safety.test.ts && bun tests/build-plan.test.ts && bun tests/guide-steps.test.ts && bun tests/guide-figures.test.ts && bun tests/guides-on-every-board.test.ts && bun tests/part-sizes.test.ts && bun tests/real-part-shapes.test.ts && bun tests/hole-spacing.test.ts && bun tests/gear-linkage.test.ts && bun tests/gear-linkage-fit.test.ts && bun tests/mechanism-bindings.test.ts && bun tests/colliding-parts.test.ts && bun tests/orphan-mechanism-migration.test.ts && bun tests/motion-chains.test.ts && bun tests/motion-pose.test.ts && bun tests/motion-solver.test.ts && bun tests/multiple-motion-paths.test.ts && bun tests/adaptive-high-resolution-controller.test.ts && bun tests/assembly-guide-model.test.ts && bun tests/no-image-recognition-runtime.test.ts && bun tests/b695-blueprint.test.ts && bun tests/b695-fit.test.ts && bun tests/blueprint-package-worker.test.ts && bun tests/autosave-recovery-worker.test.ts && bun tests/worker-or-here.test.ts && bun tests/later-files.test.ts && bun tests/older-browsers.test.ts && bun tests/four-bar-fit-retention.test.ts && bun tests/foundry-handle-gesture.test.ts && bun tests/foundry-workflow-progressive-mount.test.ts && bun tests/mechanism-fit-worker.test.ts && bun tests/mechanism-recommendation-worker.test.ts && bun tests/project-import-worker.test.ts && bun tests/pictures-from-files.test.ts && bun tests/tracking-media-policy.test.ts && bun tests/chromebook-audit-contract.test.ts && bun tests/render-performance-policy.test.ts && bun tests/renderer-interaction-seams.test.ts && bun tests/interactive-sampling.test.ts && bun tests/path-gesture-draft.test.ts && bun tests/automata-scene-runtime.test.ts && bun tests/three-resource-retention.test.ts && bun tests/puppet-scene.test.ts && bun tests/scene-palette.test.ts && bun tests/cadenced-playback-sampler.test.ts && bun tests/transient-value-controller.test.ts && bun tests/update-check.test.ts && bun tests/updates.test.ts && bun tests/landing-page.test.ts && bun tests/lessons.test.ts && bun tests/tablet-support.test.ts && bun run test:support && bun run test:classroom-return && bun tests/artwork-domain.test.ts && bun tests/artwork-compositor.test.ts && bun tests/artwork-three.test.ts && bun tests/painted-build-packet.test.ts && bun tests/shape-editing.test.ts && bun tests/character-piece-outline.test.ts && bun tests/character-pin-plan.test.ts && bun tests/fabrication-validation.test.ts && bun tests/character-on-board.test.ts && bun run test:kits && bun run test:versions && bun run test:class', 'contract tests include classroom persistence, build planning, mechanism bindings, multiple motion paths, adaptive resolution, cold autosave recovery, image-recognition exclusion, deterministic Assembly, Blueprint/export, fit, worker, bounded import and artwork, media-memory, Chromebook, render-policy, direct renderer interaction, Path/Foundry gesture-draft and progressive mount, sampling, retention, scene palette, transient-value, update-check, landing-page, tablet-support, kit, and class space Worker gates');
 assert.equal(packageJson.scripts['test:kits'], 'bun tests/kit-definition.test.ts && bun tests/kit-catalog.test.ts && bun tests/kit-build.test.ts && bun tests/kit-frame.test.ts && bun tests/kit-persistence.test.ts && bun tests/kit-recommendations.test.ts && bun tests/kit-sheet.test.ts && bun tests/kit-startup.test.ts && bun tests/kit-teacher.test.ts', 'the kit definition, catalog, kit build, kit frame, kit persistence, kit recommendation, kit sheet, kit startup split, and teacher kit suites run with the contracts');
 assert.equal(packageJson.scripts['test:class'], 'bun tests/class-worker.test.ts && bun tests/class-sync.test.ts && bun tests/class-links.test.ts && bun tests/class-cards.test.ts && bun tests/class-policies.test.ts', 'the class space Worker, sync engine, group cards and lesson links, teacher page file, and teacher terms and privacy notice suites run with the contracts');
 assert.equal(packageJson.scripts['test:all'], 'bun scripts/run-unit-tests.mjs', 'release verification uses the checked deterministic unit-test manifest');
@@ -836,14 +835,14 @@ assert.equal(contextHelpFor('project.moveBetweenSites').body,
 assert(!contextHelpSource.includes('character.keepMechanisms') && !contextHelpSource.includes('Keep mechanisms'), 'removed Character keep-mechanisms help copy stays out of the central help registry');
 assert(!contextHelpComponentSource.includes('Turn one picture') && !contextHelpComponentSource.includes('Block exports when'), 'contextual help component does not inline copy outside the central registry');
 const contextHelpConsumerSource = [
-  'components/stages/character/CharacterImportControls.tsx',
+  'components/stages/character/CharacterControls.tsx',
   'components/stages/character/CharacterSelection.tsx',
   'components/stages/path/PathWorkflowPanel.tsx',
   'components/stages/blueprint/BlueprintControlPanel.tsx',
   'components/stages/assembly/AssemblyControlPanel.tsx',
   'components/stages/options/Options.tsx'
 ].map(file => readFileSync(join(process.cwd(), file), 'utf8')).join('\n');
-assert(['character.loadCharacterFile', 'character.bodySides', 'path.draw', 'blueprint.boardPreview', 'assembly.steps', 'options.fabricationExport'].every(helpId => contextHelpConsumerSource.includes(helpId)), 'high-friction UI controls attach contextual help through shared help ids');
+assert(['character.bodySides', 'path.draw', 'blueprint.boardPreview', 'assembly.steps', 'options.fabricationExport'].every(helpId => contextHelpConsumerSource.includes(helpId)), 'high-friction UI controls attach contextual help through shared help ids');
 assert(CLASSROOM_LESSONS.some(lesson => lesson.id === 'waving-arm' && lesson.label === 'Waving arm' && lesson.actionLabel === 'Open lesson'), 'guided classroom lesson catalog exposes the waving-arm lesson as an English-only entry point');
 const guidedLessonIds = ['flying-bird', 'waving-arm', 'head-bob', 'walking-leg', 'stepping-tiger', 'elephant-trunk', 'spin-gears'] as const;
 assert.deepEqual(CLASSROOM_LESSONS.map(lesson => lesson.id), guidedLessonIds, 'Guide shows these collision-free motion templates');
@@ -1637,8 +1636,8 @@ assert.deepEqual(
   {
     // Starters color parts by body role (DESIGN.md Character parts).
     // The sample is a four-bar of 6, 2, 6 and 4 spaces: a parallelogram cannot be built reliably.
-    project: '8ee513f8e6273460cc9249ced70bbf2c979a732a9873745972d36197152ed3f5',
-    lesson: '584ce01cd4adfc6e731adc19a317f59bf0a2cb5fa0faf6165cd2857cbbbd8c4f',
+    project: 'ecc6e5fa393339479f28b6843d4123e5a14addf41d41ec3cc97b129284aa132e',
+    lesson: '13288c527b7e6748262382e8cb27ed59c0330bb606a0cad8fbbdd8d53715db20',
     mechanismSnapshot: '43f4165e4d883dd91caf6ef8bab60667ccfb9f58c90aa535b00de2827d67dba8',
     allMechanismSnapshots: 'b87845ae6384122515406b0ddd633b840d4b11041941e297671b2485fd58b571',
     sceneProjection: 'e4d356a039456e28a9c3d131fbed6f78506b7b173ae68c0063b7dd70cb2e6801',
@@ -2765,16 +2764,11 @@ const stageLayoutText = readFileSync(join(process.cwd(), 'components', 'stages',
 const partInspectorText = readFileSync(join(process.cwd(), 'components', 'stages', 'character', 'PartInspector.tsx'), 'utf8');
 const cutOutlineEditorText = readFileSync(join(process.cwd(), 'components', 'stages', 'character', 'ShapeEditor.tsx'), 'utf8');
 const skeletonInspectorText = readFileSync(join(process.cwd(), 'components', 'stages', 'character', 'SkeletonInspector.tsx'), 'utf8');
-const characterImportOverlaysText = readFileSync(join(process.cwd(), 'components', 'stages', 'character', 'CharacterImportOverlays.tsx'), 'utf8');
 const characterLessonOwnershipText = readFileSync(join(process.cwd(), 'components', 'stages', 'character', 'CharacterLessonOwnership.tsx'), 'utf8');
 const characterSetupPanelText = readFileSync(join(process.cwd(), 'components', 'stages', 'character', 'CharacterSetupPanel.tsx'), 'utf8');
-const characterImportControlsText = readFileSync(join(process.cwd(), 'components', 'stages', 'character', 'CharacterImportControls.tsx'), 'utf8');
+const characterControlsText = readFileSync(join(process.cwd(), 'components', 'stages', 'character', 'CharacterControls.tsx'), 'utf8');
 const characterSelectionText = readFileSync(join(process.cwd(), 'components', 'stages', 'character', 'CharacterSelection.tsx'), 'utf8');
 const sceneObjectInspectorText = readFileSync(join(process.cwd(), 'components', 'stages', 'character', 'SceneObjectInspector.tsx'), 'utf8');
-const sceneObjectImagePolicyText = readFileSync(join(process.cwd(), 'runtime', 'import', 'sceneObjectImagePolicy.ts'), 'utf8');
-const sceneObjectImageJobText = readFileSync(join(process.cwd(), 'runtime', 'import', 'sceneObjectImageJob.ts'), 'utf8');
-const sceneObjectImageWorkerClientText = readFileSync(join(process.cwd(), 'runtime', 'import', 'sceneObjectImageWorkerClient.ts'), 'utf8');
-const sceneObjectImageWorkerText = readFileSync(join(process.cwd(), 'workers', 'sceneObjectImageWorker.ts'), 'utf8');
 const pathEditorText = readFileSync(join(process.cwd(), 'components', 'stages', 'path', 'PathEditor.tsx'), 'utf8');
 const mechanismRecommendationSheetText = readFileSync(join(process.cwd(), 'components', 'stages', 'path', 'MechanismRecommendationSheet.tsx'), 'utf8');
 const mechanismRecommendationJobText = readFileSync(join(process.cwd(), 'runtime', 'recommendations', 'mechanismRecommendationJob.ts'), 'utf8');
@@ -2811,11 +2805,10 @@ const finalStudyHookText = readFileSync(join(process.cwd(), 'hooks', 'useFinalSt
 const b695StudyTestText = readFileSync(join(process.cwd(), 'tests', 'b695-study.test.ts'), 'utf8');
 const modalInertHookText = readFileSync(join(process.cwd(), 'hooks', 'useModalInertEffect.ts'), 'utf8');
 const appPathActionsHookText = readFileSync(join(process.cwd(), 'hooks', 'useAppPathActions.ts'), 'utf8');
-const appCharacterImportActionsHookText = readFileSync(join(process.cwd(), 'hooks', 'useAppCharacterImportActions.ts'), 'utf8');
+const appProjectImportHookText = readFileSync(join(process.cwd(), 'hooks', 'useAppProjectImport.ts'), 'utf8');
 const projectImportPolicyText = readFileSync(join(process.cwd(), 'runtime', 'import', 'projectImportPolicy.ts'), 'utf8');
 const projectImportWorkerClientText = readFileSync(join(process.cwd(), 'runtime', 'import', 'projectImportWorkerClient.ts'), 'utf8');
 const projectImportWorkerText = readFileSync(join(process.cwd(), 'workers', 'projectImportWorker.ts'), 'utf8');
-const packageLoaderText = readFileSync(join(process.cwd(), 'utils', 'packageLoader.ts'), 'utf8');
 const indexTsxText = readFileSync(join(process.cwd(), 'index.tsx'), 'utf8');
 const appAutosaveHookText = readFileSync(join(process.cwd(), 'hooks', 'useProjectAutosave.ts'), 'utf8');
 const coldAutosaveRecoveryHookText = readFileSync(join(process.cwd(), 'hooks', 'useColdAutosaveRecovery.ts'), 'utf8');
@@ -2888,7 +2881,7 @@ ${appWorkspaceShellText}
 ${appStageRouterText}
 ${appShellText}
 ${shellUiText}
-${characterImportControlsText}
+${characterControlsText}
 ${characterSelectionText}
 ${optionsText}
 ${optionsSettingsControlsText}
@@ -2918,7 +2911,7 @@ assert(optionsText.includes('from "./OptionsSettingsControls"') && !optionsText.
 ].forEach(forbiddenOptionsControlsBoundary => {
   assert(!optionsSettingsControlsText.includes(forbiddenOptionsControlsBoundary), `OptionsSettingsControls stays UI-only and excludes ${forbiddenOptionsControlsBoundary}`);
 });
-assert(appText.includes('createStageNavigator({') && !appText.includes('navigateAppStage({') && appStageNavigationText.includes('handoffGate(project, target)') && appStageNavigationText.includes('set_processing') && !appText.includes('handoffGate(project'), 'App delegates stage handoff side effects and goStage wiring to appStageNavigation while preserving recovery processing dispatch');
+assert(appText.includes('createStageNavigator({') && !appText.includes('navigateAppStage({') && appStageNavigationText.includes('handoffGate(project, target)') && !appText.includes('handoffGate(project'), 'App delegates stage handoff side effects and goStage wiring to appStageNavigation');
 assert(
   appStageRouterText.includes('onFoundryExport') &&
     !appStageRouterText.includes('fitMechanismToTargetPath') &&
@@ -3696,10 +3689,9 @@ assert.equal(pathWorkflowPanelText.includes('Choose mechanism'), false, 'Path Ed
 assert(pathWorkflowPanelText.includes('aria-label="Motion target"') && pathWorkflowPanelText.includes('<optgroup label="Body parts">') && pathWorkflowPanelText.includes('<optgroup label="Scene objects">'), 'Path target selector labels mixed body/object targets honestly');
 assert(designInspectorPanelText.includes('aria-label="Mechanism target"') && designInspectorPanelText.includes('<optgroup label="Body parts">') && designInspectorPanelText.includes('<optgroup label="Scene objects">'), 'Design target selector labels mixed body/object mechanism targets honestly');
 
-assert(appText.includes('useAppCharacterImportActions({') && !appText.includes('const importCharacterPackage =') && !appText.includes('const importProject =') && !appText.includes('const acceptPendingCharacter =') && appCharacterImportActionsHookText.includes('createProjectImportWorkerClient') && appCharacterImportActionsHookText.includes('requestCharacterPackage(files') && appCharacterImportActionsHookText.includes('requestProject(file') && appCharacterImportActionsHookText.includes('importClient.dispose()') && !appCharacterImportActionsHookText.includes('loadCharacterPackage') && !appCharacterImportActionsHookText.includes('loadProjectSnapshot') && appCharacterImportActionsHookText.includes('replaceCharacterProject(pendingCharacter.project, sourceProject, pendingCharacter.returnStage)') && appCharacterImportActionsHookText.includes('current === sourceProject && projectDecision.isCurrent(decisionToken)') && appCharacterImportActionsHookText.includes('? replacement : current, { resetHistory: true })') && appCharacterImportActionsHookText.includes('returnStage: "character"') && !appCharacterImportActionsHookText.includes('processImageWithWebOnnx'), 'App delegates package/project import review to a disposable worker and commits character replacement transactionally while the image-recognition path stays removed');
-assert(projectImportWorkerClientText.includes('new URL("../../workers/projectImportWorker.ts", import.meta.url)') && projectImportWorkerClientText.includes('active.firstFrame') && projectImportWorkerClientText.includes('active.secondFrame') && projectImportWorkerClientText.includes('data.generationId !== generationId') && projectImportWorkerClientText.includes('worker.terminate()') && projectImportWorkerText.includes('await import('), 'project and character imports wait for two paints, ignore stale generations, load worker code lazily, and always release the worker');
-assert(projectImportPolicyText.includes('projectBytes: 12 * MEBIBYTE') && projectImportPolicyText.includes('packageFileCount: 96') && projectImportPolicyText.includes('packageConfigBytes: 512 * 1024') && projectImportPolicyText.includes('packageTotalConfigBytes: 512 * 1024') && projectImportPolicyText.includes('packageAssetBytes: 2 * MEBIBYTE') && projectImportPolicyText.includes('packageTotalAssetBytes: 3 * MEBIBYTE') && projectImportPolicyText.includes('packageTotalBytes: 4 * MEBIBYTE') && projectImportPolicyText.includes('validateProjectImportShape') && projectImportPolicyText.includes('objectGraphContainers: 50_000'), 'classroom imports reserve enough serialized headroom for base64 artwork, configs, entities, points, depth, and object containers before ProjectState normalization');
-assert(packageLoaderText.includes('validateCharacterPackageFiles(list)') && packageLoaderText.includes('for (const file of assetFiles)') && !packageLoaderText.includes('Promise.all('), 'character package assets are validated and encoded sequentially instead of retaining every conversion at once');
+assert(appText.includes('useAppProjectImport({') && !appText.includes('const importProject = (') && appProjectImportHookText.includes('createProjectImportWorkerClient') && appProjectImportHookText.includes('requestProject(file') && appProjectImportHookText.includes('importClient.dispose()') && !appProjectImportHookText.includes('loadProjectSnapshot'), 'App delegates opening a project file to a disposable worker');
+assert(projectImportWorkerClientText.includes('new URL("../../workers/projectImportWorker.ts", import.meta.url)') && projectImportWorkerClientText.includes('active.firstFrame') && projectImportWorkerClientText.includes('active.secondFrame') && projectImportWorkerClientText.includes('data.generationId !== generationId') && projectImportWorkerClientText.includes('worker.terminate()') && projectImportWorkerText.includes('await import('), 'project imports wait for two paints, ignore stale generations, load worker code lazily, and always release the worker');
+assert(projectImportPolicyText.includes('projectBytes: 12 * MEBIBYTE') && projectImportPolicyText.includes('validateProjectImportShape') && projectImportPolicyText.includes('objectGraphContainers: 50_000'), 'classroom imports reserve enough serialized headroom for base64 artwork, configs, entities, points, depth, and object containers before ProjectState normalization');
 assert(sharedPlayerHookText.includes('const showsPlayer =') && sharedPlayerHookText.includes('editorStage === "project"') && sharedPlayerHookText.includes('editorStage === "path"') && sharedPlayerHookText.includes('editorStage === "design"') && sharedPlayerHookText.includes('editorStage === "assembly"'), 'shared playback dock is restricted to working Project motion, Path, Mechanism Design, and Assembly');
 assert(appText.includes('useSharedPlayer') && !appText.includes('<Player') && !appText.includes('const [assemblyPlaying'), 'App delegates shared player dock assembly and Assembly dock state to useSharedPlayer');
 assert(sharedPlayerHookText.includes('setAssemblyStepProgress(0)') && sharedPlayerHookText.includes('onStepChange: goSharedAssemblyStep'), 'workspace player dock owns Assembly previous/next step handoff and scrubber reset');
@@ -3770,7 +3762,6 @@ assert(threePreviewText.includes('paths?: ProjectMotionPath[]') && threePreviewT
 assert(threePreviewText.includes('data-layer-paths={viewer3DLayerDataValue(pathsToRender.length > 0)}'), '3D puppet state exposes the visible path layer when Path Editor passes one');
 assert(!pathCanvasPaneText.includes('drawMode ? <'), 'Draw mode does not mount a special duplicate drawing canvas; it only enables front-view pointer drawing');
 assert(pathEditorText.includes('if (!flat) setView(PUPPET_VIEWS["2d"]);'), 'Starting free-path drawing forces Path view back to 2D');
-assert(indexText.includes('bottom: calc(var(--ms-bottom-bars-height) + 10px)') && !indexText.includes('--ms-status-bar-height'), 'character import status dock floats 10px above the bottom status area instead of covering the canvas');
 assert(foundry3dText.includes('data-three-pixel-ratio-cap') && threePreviewText.includes('data-three-pixel-ratio-cap'), '3D previews expose the pixel-ratio cap for browser performance checks');
 assert(!viewportText.includes('WEBGL_PIXEL_RATIO_CAP') && renderPerformancePolicyText.includes('RENDER_VIEWPORT_PIXEL_BUDGET'), 'render policy is the sole DPR authority and bounds high-DPI viewport allocation');
 assert(mechanismParamPolicyText.includes('if (key === "gearRatio") return false'), 'Foundry hides stale gear-ratio controls when physical pitch radii define rotation');
@@ -3778,7 +3769,6 @@ assert(mechanismParamPolicyText.includes('if (type === "cam") return false'), 'F
 assert(mechanismParamPolicyText.includes('if (type === "piston") return false'), 'Foundry/Design hide generic piston dimensions because the slider-crank module is fixed');
 assert(mechanismParamPolicyText.includes('if (type === "planetary_gear") return key === "phase"'), 'Foundry/Design hide non-effective planetary dimensions while keeping phase');
 assert(!packageJson.dependencies['onnxruntime-web'] && !packageJson.devDependencies['onnxruntime-web'], 'the classroom dependency graph excludes ONNX Runtime');
-assert(projectText.includes('local-package://${input.sourceImageName}') && !projectText.includes('web-onnx://'), 'new character packages use an honest local-package provenance');
 assert(packageJson.scripts.build.includes('check-no-image-recognition.mjs --source') && packageJson.scripts.build.includes('check-no-image-recognition.mjs --dist'), 'the production build fails if image-recognition source or output returns');
 assert(!appUiText.includes('onnx-cache-status') && !appUiText.includes('Create from image') && !appUiText.includes('Get AI'), 'runtime UI has no image-recognition entry or download status');
 assert(indexText.includes('id="boot-loader"') && indexText.includes('Loading MotionCraft') && indexText.includes('boot-version') && indexText.includes('data-boot-status') && indexText.includes('data-boot-progress'), 'static boot loader covers normal workspace startup with logo, wordmark, version, and progress');
@@ -3816,13 +3806,13 @@ assert(appAutosaveHookText.includes('const allowed = authorized && !options.susp
 assert(autosaveRecoveryWorkerClientText.includes('data.output.mutation && !options.readOnly') && autosaveRecoveryWorkerClientText.indexOf('await options.accept(data.output.result)') >= 0 && autosaveRecoveryWorkerClientText.indexOf('await options.accept(data.output.result)') < autosaveRecoveryWorkerClientText.indexOf('await backend.migrate(') && autosaveRecoveryWorkerClientText.includes('requestState.shouldApply() &&\n                  autosaveRecoveryStorageIsCurrent'), 'cold discovery does not migrate, explicit recovery confirms the validated candidate before mutation, and awaited migration rechecks project authority');
 assert(!appUiText.includes('MOTIONSMITH_VIDEO_URL'), 'welcome splash does not embed the old preview video');
 assert(appUiText.includes('getting-started-dialog') && appUiText.includes('getting-started-gallery'), 'Getting Started is an explicit compact starter dialog');
-assert(gettingStartedDialogCommandSource.includes('Starter rig') && gettingStartedDialogCommandSource.includes('Character file') && gettingStartedDialogCommandSource.includes('Open Project') && gettingStartedDialogCommandSource.includes('onOpenProject') && !gettingStartedDialogCommandSource.includes('importInputRef') && !gettingStartedDialogCommandSource.includes('>Humanoid<') && !gettingStartedDialogCommandSource.includes('Import project'), 'Getting Started keeps compact creation tiles and one prominent shared Open Project action');
+assert(gettingStartedDialogCommandSource.includes('Starter rig') && gettingStartedDialogCommandSource.includes('Open Project') && gettingStartedDialogCommandSource.includes('onOpenProject') && !gettingStartedDialogCommandSource.includes('importInputRef') && !gettingStartedDialogCommandSource.includes('>Humanoid<') && !gettingStartedDialogCommandSource.includes('Import project'), 'Getting Started keeps compact creation tiles and one prominent shared Open Project action');
 assert(appUiText.includes('getting-started-card-guided') && appUiText.includes('Open Guide') && appUiText.includes('guided-project-library') && appUiText.includes('guided-project-card-${lesson.id}') && appUiText.includes('Don&apos;t show again this session'), 'Getting Started exposes guided projects through a Guide tile with a session-only opt-out while keeping open exploration visible');
 assert(appUiText.includes('GuidedLessonMotionPreview') && appUiText.includes('guided-project-preview-${lessonId}') && appUiText.includes('data-preview-mode="rendered-character-motion"') && appUiText.includes('data-motion-preview="character-path"') && indexText.includes('repeat(auto-fit, minmax(13rem, 1fr))') && indexText.includes('.guided-project-preview') && indexText.includes('max-height: calc(100dvh - 2rem)') && indexText.includes('min-height: 8.5rem'), 'Guide cards retain real thumbnails while compact starter choices leave Open Project visible');
 assert(gettingStartedDialogCommandSource.includes('createSampleProject') && gettingStartedDialogCommandSource.includes('starterRigPreviewProject') && gettingStartedDialogCommandSource.includes('data-testid="getting-started-guide-preview"') && gettingStartedDialogCommandSource.includes('lessonId="starter-rig"') && indexText.includes('.guide-preview-slot .guided-project-preview'), 'Guide uses the shared gray starter humanoid render as its entry thumbnail');
 assert(appUiText.includes('Change') && appUiText.includes('Build') && appUiText.includes('data-change-cue') && appUiText.includes('data-direct-translation') && appUiText.includes('data-evidence-cue') && appUiText.includes('data-expected-answer') && appUiText.includes('data-clip-slot') && gettingStartedDialogCommandSource.includes('guided-card-cues') && !gettingStartedDialogCommandSource.includes('starter-card-cues'), 'Guided result cards retain two novice cues and teacher metadata; top creation choices stay compact');
 assert(characterLessonOwnershipText.includes('character-make-it-yours') && characterLessonOwnershipText.includes('Make it yours') && characterLessonOwnershipText.includes('data-change-cue={activeClassroomLesson.changeCue}') && characterLessonOwnershipText.includes('data-build-cue={activeClassroomLesson.buildCue}') && characterLessonOwnershipText.includes('Edit parts') && characterLessonOwnershipText.includes('Place joints') && characterLessonOwnershipText.includes('Change path') && characterLessonOwnershipText.includes('Fit mechanism') && characterSelectionText.includes('<CharacterLessonOwnership') && !appText.includes('Change {activeClassroomLesson.changeCue}') && !appText.includes('Build {activeClassroomLesson.buildCue}'), 'Guided lessons land on Character with compact ownership cues for parts, joints, path, and mechanism fit');
-assert(gettingStartedDialogCommandSource.includes('getting-started-card-humanoid') && !gettingStartedDialogCommandSource.includes('getting-started-card-character') && gettingStartedDialogCommandSource.includes('getting-started-file-actions') && gettingStartedDialogCommandSource.includes('getting-started-open-character') && gettingStartedDialogCommandSource.includes('getting-started-package-input') && indexText.includes('.getting-started-file-actions') && !gettingStartedDialogCommandSource.includes('getting-started-card-image') && !appWorkspaceShellText.includes('showStarterImages'), 'Getting Started keeps only Guide and Starter rig in the gallery while pairing local character and project file actions below');
+assert(gettingStartedDialogCommandSource.includes('getting-started-card-humanoid') && !gettingStartedDialogCommandSource.includes('getting-started-card-character') && gettingStartedDialogCommandSource.includes('getting-started-file-actions') && indexText.includes('.getting-started-file-actions') && !gettingStartedDialogCommandSource.includes('getting-started-card-image') && !appWorkspaceShellText.includes('showStarterImages'), 'Getting Started keeps only Guide and Starter rig in the gallery with the project file below');
 assert(gettingStartedDialogCommandSource.includes('onSample(starterRigProject)') && gettingStartedDialogCommandSource.includes('starterRigPreviewProject(starterRigProject)') && gettingStartedDialogCommandSource.includes('onLesson(lesson.id, previewProjects[lesson.id]') && appProjectCommandsHookText.includes('preparedProject ?? unpaintedStarter(createSampleProject())') && appProjectCommandsHookText.includes('preparedProject ?? await guideProject(lesson.id)'), 'starter clicks reuse their already-prepared full serializable ProjectState while rendering a lightweight preview projection instead of rebuilding the project on the interaction path');
 assert(!appUiText.includes('Local browser processing') && !appUiText.includes('Load art + skeleton') && !appUiText.includes('Full body rig'), 'Getting Started avoids process/explanation copy');
 assert(!appUiText.includes('Crank turns -> rocker swings') && !appUiText.includes('Cam shape -> follower lifts') && !appUiText.includes('Two cranks -> one trace point') && !appUiText.includes('Touching teeth -> spin transfers') && !appUiText.includes('Parts + joints -> motion rig'), 'Getting Started keeps direct-translation sensemaking out of visible first-run copy');
@@ -3835,28 +3825,22 @@ const newProjectCommandText = appProjectCommandsHookText.slice(
 assert(newProjectCommandText.includes('const next = createEmptyProject()') && newProjectCommandText.includes('projectDecision.begin()') && newProjectCommandText.includes('confirmReplacement("Start a new project", newProject, { next })') && newProjectCommandText.includes('projectDecision.complete(token)') && newProjectCommandText.includes('projectDecision.isCurrent(token) ? next : current') && newProjectCommandText.includes('resetHistory: true'), 'New Project confirms replacement, authorizes one empty project, resets history, and fences delayed replacement callbacks');
 assert(appProjectCommandsHookText.includes('startTransition(() =>') && appProjectCommandsHookText.includes('setCommandStatus("New project")'), 'New Project paints its status before transitioning a potentially textured scene to empty state');
 assert(readFileSync('runtime/persistence/projectDecisionBoundary.ts', 'utf8').includes('project.sceneObjectOrder.length > 0') && readFileSync('runtime/persistence/projectDecisionBoundary.ts', 'utf8').includes('Object.keys(project.sceneObjects).length > 0'), 'New Project discard confirmation treats Character-created scene objects as user work');
-assert(appCharacterImportActionsHookText.includes('returnStage: "character"') && appCharacterImportActionsHookText.includes('requestCharacterPackage(files') && !appCharacterImportActionsHookText.includes('AI could not load'), 'accepted local character packages stay in Character through the import worker without an AI failure path');
-assert(characterImportOverlaysText.includes('character-import-review') && characterSelectionText.includes('<CharacterImportStatusDock') && characterSelectionText.includes('<CharacterImportReviewBoundary') && characterSelectionText.includes('project={project}') && !characterSelectionText.includes('reviewedProject={reviewedProject}') && characterImportOverlaysText.includes('showImportChecks = project.settings.debugVisuals') && characterImportOverlaysText.includes('transientProgress !== null || pendingCharacter !== null'), 'Character imports keep the current workbench stable until centered approval, avoid an idle ready-state overlay, then build the accepted character while checks stay dev-only');
 assert(appUiText.includes('Dev mode') && !appUiText.includes('Debug visuals'), 'Options expose debug overlays as Dev mode instead of novice-facing debug copy');
 assert(!appText.includes('<WelcomeDialog') && !appUiText.includes('WelcomeDialog') && !appText.includes('setShowWelcome') && !appText.includes('setShowGettingStarted(!hideNextTime)') && appControllerSource.includes('useStartupFlow(notes.hasNew)') && appWorkspaceShellText.includes('booting || showGettingStarted || support.startupAnnouncement'), 'Startup coordinates static boot, eligible announcement, and entry without stacking dialogs');
-assert(characterImportControlsText.includes('onOpenGettingStarted') && characterImportControlsText.includes('Open Getting Started') && characterSelectionText.includes('<CharacterImportControls'), 'Character tab can reopen Getting Started through extracted import controls without owning its starter gallery');
+assert(characterControlsText.includes('onOpenGettingStarted') && characterControlsText.includes('Open Getting Started') && characterSelectionText.includes('<CharacterControls'), 'Character tab can reopen Getting Started without owning its starter gallery');
 assert(!appUiText.includes('Start with character art'), 'Character tab no longer carries the old hero/onboarding copy');
 assert(!indexText.includes('.onboarding-page'), 'CSS no longer keeps a full-screen onboarding page mode');
 assert(!indexText.includes('.welcome-simple'), 'CSS no longer keeps the old welcome video layout');
 assert(characterSetupPanelText.includes('character-setup-panel') && characterSelectionText.includes('<CharacterSetupPanel'), 'Character tab exposes direct part settings through the extracted setup panel instead of only getting-started cards');
-assert(characterImportControlsText.includes('character-import-controls') && characterImportControlsText.includes('blank-package-input') && characterImportControlsText.includes('onboarding-import-input') && !characterImportControlsText.includes('onnx-input') && !characterImportControlsText.includes('Create from image') && !characterImportControlsText.includes('Keep mechanisms') && characterSelectionText.includes('<CharacterImportControls'), 'Character import controls keep local package/project choosers and exclude image recognition');
-assert(characterImportControlsText.includes('character-add-scene-object') && characterImportControlsText.includes('scene-object-image-input') && characterImportControlsText.includes('data-object-image-worker="on-demand"') && characterImportControlsText.includes('accept="image/png,image/jpeg,image/webp,image/svg+xml"') && characterSelectionText.includes('createSceneObjectImageWorkerClient()') && characterSelectionText.includes('objectImageClient.request(file, uid("object")') && characterSelectionText.includes('objectImageClient.dispose()') && characterSelectionText.includes('latestObjectImportProjectRef.current !== source') && sceneObjectImageJobText.includes('contourPoints') && sceneObjectImagePolicyText.includes('Object SVG must be local artwork only.') && sceneObjectImageJobText.includes('importedPictureUrl(file, mimeType)') && sceneObjectImageJobText.includes('createPortableProjectBlob') && sceneObjectInspectorText.includes('data-testid="scene-object-inspector"') && sceneObjectInspectorText.includes('Object name') && sceneObjectInspectorText.includes('Size · use Scale') && sceneObjectInspectorText.includes('Delete object'), 'Character imports original object artwork through a captured-source worker and verifies portable capacity before committing it');
-assert(sceneObjectImagePolicyText.includes('compressedBytes: 12 * MEBIBYTE') && sceneObjectImagePolicyText.includes('maxSourcePixels: 4_000_000') && sceneObjectImagePolicyText.includes('maxSourceEdge: 2_048') && sceneObjectImagePolicyText.includes('textureEdge: 512') && sceneObjectImagePolicyText.includes('contourEdge: 160') && sceneObjectImageJobText.includes('new OffscreenCanvas(') && sceneObjectImageJobText.includes('ImageDecoder.isTypeSupported') && sceneObjectImageJobText.includes('decoded.close()'), 'object artwork has Chromebook-bounded source/decode/output dimensions and releases worker-owned decoded frames');
-assert(sceneObjectImageWorkerClientText.includes('new URL("../../workers/sceneObjectImageWorker.ts", import.meta.url)') && sceneObjectImageWorkerClientText.includes('active.firstFrame') && sceneObjectImageWorkerClientText.includes('active.secondFrame') && sceneObjectImageWorkerClientText.includes('worker.terminate()') && sceneObjectImageWorkerText.includes('await import(') && !existsSync(join(process.cwd(), 'utils', 'sceneObjectImage.ts')), 'object artwork waits for two paints, lazy-loads its worker job, supersedes stale work, and removes the old main-thread decoder');
+assert(sceneObjectInspectorText.includes('data-testid="scene-object-inspector"') && sceneObjectInspectorText.includes('Object name') && sceneObjectInspectorText.includes('Size · use Scale') && sceneObjectInspectorText.includes('Delete object'), 'Character edits an object in its own inspector');
 assert(threePreviewText.includes('SceneObject') && threePreviewText.includes('objectsLayer') && threePreviewText.includes('objectPieceSurface') && threePreviewText.includes('sceneObjectArtOptions') && threePreviewText.includes('data-three-scene-prop-count'), 'Shared 3D viewer renders Character-created image-contour scene objects as ProjectState props without adding object-creation controls to later stages');
 assert(pathCanvasPaneText.includes('onSelectSceneObject={pathLocked ? undefined : (objectId)') && designFoundryPreviewText.includes('onAutomataSceneObjectSelect={dispatch ? (objectId)') && designFoundryPreviewText.includes('onAutomataPartSelect={dispatch ? (partId)') && designFoundryPreviewText.includes('useWorkingPreviewCamera') && designFoundryPreviewText.includes('{...view.preview}') && readFileSync('components/stages/mechanism/useWorkingPreviewCamera.ts', 'utf8').includes('const onWheel: WheelEventHandler') && foundry3dText.includes('onWheel={onWheel}') && foundry3dText.includes('pickAutomataTarget(event)'), 'Path and Mechanism Design retain Character-created object selection while the shared working-camera hook routes viewport input through Foundry');
 const sceneObjectUiOwnerFiles = new Set([
   join(process.cwd(), 'components', 'stages', 'character', 'CharacterSelection.tsx'),
   join(process.cwd(), 'components', 'stages', 'character', 'CharacterArtworkWorkspace.tsx'),
-  join(process.cwd(), 'components', 'stages', 'character', 'CharacterImportControls.tsx'),
   join(process.cwd(), 'components', 'stages', 'character', 'SceneObjectInspector.tsx')
 ]);
-const forbiddenSceneObjectUiTokens = ['upsert_scene_object', 'createDefaultSceneObject', 'SceneObjectInspector', 'character-add-scene-object'];
+const forbiddenSceneObjectUiTokens = ['upsert_scene_object', 'createDefaultSceneObject', 'SceneObjectInspector'];
 const sceneObjectUiLeaks = collectComponentSourceFiles(join(process.cwd(), 'components'))
   .filter(path => !sceneObjectUiOwnerFiles.has(path))
   .filter(path => forbiddenSceneObjectUiTokens.some(token => readFileSync(path, 'utf8').includes(token)))
@@ -3865,20 +3849,16 @@ assert.deepEqual(sceneObjectUiLeaks, [], 'scene object creation/edit controls st
 assert(characterSelectionText.includes('character-part-list') && characterSelectionText.includes('character-part-item-${part.id}'), 'Character tab owns body-part selection in the left workflow pane');
 assert(!stageLayoutText.includes('classroomChecklistFor') && !stageLayoutText.includes('classroom-checklist') && !characterSelectionText.includes('showClassroomChecklist'), 'Left workflow panes do not render cross-stage classroom checklist chips');
 assert(characterSelectionText.includes('inputMode="always"') && characterSelectionText.includes('testId="character-three-puppet"'), 'Character preview has character-only layers instead of rendering path/mechanism content');
-assert(appText.includes('editCharacterParts') && appCharacterImportActionsHookText.includes('const editCharacterParts =') && appCharacterImportActionsHookText.includes('setStage("character")'), 'Character edit controls route through the shared import/action hook to the functional Character tab');
 assert(partInspectorText.includes('className={`compact-number') && partInspectorText.includes('<summary>Artwork</summary>') && partInspectorText.includes('!part.artwork &&') && partInspectorText.includes('Art width') && partInspectorText.includes('Art offset X'), 'Character part inspector keeps transforms compact and hides legacy artwork extents once retained painting defines its own stable frame');
 assert(skeletonInspectorText.includes('Motion setup') && skeletonInspectorText.includes('character-motion-preset-summary') && skeletonInspectorText.includes('Part pivot') && skeletonInspectorText.includes('<summary>Edit skeleton</summary>') && skeletonInspectorText.includes('motionChainRootJointIds') && characterSetupPanelText.includes('<SkeletonInspector'), 'Character setup panel shows a compact motion preset summary while raw skeleton editing stays behind the Edit skeleton disclosure');
 assert(partInspectorText.includes('data-testid="part-cut-controls"') && cutOutlineEditorText.includes('data-testid="shape-editor"') && partInspectorText.includes('Change shape') && !partInspectorText.includes('Cut point X'), 'Character part inspector opens the shared canvas shape editor');
 assert(partInspectorText.includes('sourceTextureUrl={sourceTextureUrl}') && cutOutlineEditorText.includes('sourceImageFrame') && cutOutlineEditorText.includes('data-testid="shape-source-image"') && cutOutlineEditorText.includes('Source guide'), 'imported character outlines retain an optional full-source context guide');
 assert(partInspectorText.includes('contourSource: "user"') && partInspectorText.includes('artwork: artworkForOwner(part)') && cutOutlineEditorText.includes('Add point') && cutOutlineEditorText.includes('Use shape'), 'a deliberate shape commit preserves the original art frame and editable user contour');
-assert(cutOutlineEditorText.includes('Draw outline') && cutOutlineEditorText.includes('rectangleOutline') && cutOutlineEditorText.includes('ellipseOutline') && characterSetupPanelText.includes('project={partPanelProject}'), 'shape drawing and presets share one editor of the current project');
+assert(cutOutlineEditorText.includes('Draw outline') && cutOutlineEditorText.includes('rectangleOutline') && cutOutlineEditorText.includes('ellipseOutline') && characterSetupPanelText.includes('project={project}'), 'shape drawing and presets share one editor of the current project');
 assert(cutOutlineEditorText.includes('setPointerCapture') && cutOutlineEditorText.includes('onPointerCancel={cancelGesture}') && !partInspectorText.includes('commitCut(editableCutPoints)') && !existsSync(join(process.cwd(), 'components', 'stages', 'character', 'CutOutlineEditorDialog.tsx')), 'opening and canceled gestures leave project geometry unchanged and the immediate-write legacy editor is removed');
 assert(threePreviewText.includes('partMeshesRef.current') && threePreviewText.includes('createPart'), 'Path Editor renders solid component geometry from the shared Three scene');
 assert(!existsSync(join(process.cwd(), 'components', 'stages', 'path', 'PartShape.tsx')), 'Path Editor has no SVG-only part artwork/clip renderer');
 assert(designFoundryPreviewText.includes('\"design-shared-foundry-preview\"') && designFoundryPreviewText.includes('\"project-working-preview\"') && designFoundryPreviewText.includes('data-shared-with="foundry-renderer"') && designFoundryPreviewText.includes('sampleReusableAutomataSceneRuntime') && automataSceneModelText.includes('createFoundryMechanismPreviewRuntime') && designFoundryPreviewText.includes('<DeferredThreeFoundryPreview') && !designFoundryPreviewText.includes('data-testid="design-guided-context-overlay"'), 'Mechanism Design shows a retained Foundry-renderer-backed mechanism instance instead of a ghost/private mechanism overlay');
-assert(characterSelectionText.includes('Choose new character.'), 'Character tab disables active-project artwork edits while a package review is pending');
-assert(characterSelectionText.includes('disabled={partPanelDisabled}') && characterSelectionText.includes('onClick={onEditCharacter}'), 'Pending package review disables active-character edit buttons');
-assert(characterSelectionText.includes('disabled={partPanelDisabled}') && characterSelectionText.includes('onClick={onSaveSkeleton}'), 'Pending package review disables active skeleton save controls');
 assert(appStageRouterText.includes('stage-body editor-workbench relative min-h-0 flex-1 overflow-hidden'), 'shared workbench prevents right-pane scroll from moving the center canvas');
 assert(indexText.includes('.stage-left-pane, .stage-right-inspector { min-height: 0; height: 100%; max-height: 100%; overflow-x: hidden; overflow-y: auto;') && indexText.includes('.character-setup-panel { min-height: 0; overflow: visible;') && indexText.includes('.character-inspector { min-height: 0; overflow: visible; }'), 'right inspector owns the single vertical scroll container for all stages, including Character');
 {
@@ -4065,13 +4045,6 @@ const contourRoundTripProject = loadProjectSnapshot(JSON.parse(serializeProject(
 assert.deepEqual(contourRoundTripProject.parts.head.contourPoints, userContourPart.contourPoints, 'project save/load preserves user-defined part contour points');
 const editedContourProject = applyProjectAction(sample, { type: 'update_part', partId: 'head', updates: { contourSource: 'user', contourPoints: [{ x: -18, y: -24 }, { x: 24, y: -18 }, { x: 30, y: 28 }, { x: -20, y: 30 }] } });
 assert.deepEqual(fabricablePartOutlinePoints(editedContourProject.parts.head, partLandmarkLocalPoints(editedContourProject.parts.head, editedContourProject.skeleton)), editedContourProject.parts.head.contourPoints, 'character cut editor updates the shared fabrication outline used by every renderer/exporter');
-const packageContourProject = createProjectFromPackageData(
-  { parts: { head: { name: 'Head', roi: [0, 0, 80, 80], anchor_joint_id: 'neck', contour_points: userContourPart.contourPoints, contour_source: 'user' } } },
-  { width: 160, height: 160, joints: sample.skeleton!.joints, bones: sample.skeleton!.bones, root_joint_ids: sample.skeleton!.rootJointIds },
-  {},
-  'contour package'
-);
-assert.deepEqual(packageContourProject.parts.head.contourPoints, userContourPart.contourPoints, 'package import preserves explicit contour points from parts_info');
 const sampleWideArm: BodyPartLayer = { ...oversizedCutPart, transform: { x: 0, y: 0, rotation: 0, scale: 1 }, anchorJointId: 'right_elbow' };
 assert.deepEqual(partLandmarkJointIds(sampleWideArm, sample.skeleton), ['right_elbow', 'right_hand'], 'oversized lower-arm crop selects only the intended elbow/hand landmarks');
 const productionArmLandmarks = partLandmarkLocalPoints(sampleWideArm, sample.skeleton);
@@ -5027,7 +5000,6 @@ assert.equal(sample.settings.simulationFriction, 0.18, 'settings default include
 assert.equal(sample.settings.simulationMassKg, 1, 'settings default includes mechanism mass');
 assert.equal(sample.settings.toolbarVisible, false, 'settings default hides duplicate quick toolbar chrome');
 assert.equal(sample.settings.debugVisuals, false, 'settings default hides debug visuals');
-assert.equal(sample.settings.detailedProcessingSteps, false, 'settings default hides detailed processing steps');
 assert.equal(sample.settings.autosave, true, 'settings default keeps browser autosave on for classroom reload recovery');
 assert.equal(sample.settings.autosaveIntervalSeconds, 60, 'settings default includes autosave interval seconds');
 assert.equal(sample.settings.fabricationReadyMode, true, 'settings default keeps fabrication validation strict');
@@ -5073,7 +5045,6 @@ const optionsRoundTrip = loadProjectSnapshot(JSON.parse(serializeProject({
     simulationFriction: 0.42,
     simulationMassKg: 1.75,
     debugVisuals: true,
-    detailedProcessingSteps: true,
     autosave: true,
     autosaveIntervalSeconds: 3,
     gridUnit: 'inch',
@@ -5086,7 +5057,6 @@ assert.equal(optionsRoundTrip.settings.physicsSnapMode, 'fast', 'physics snap mo
 assert.equal(optionsRoundTrip.settings.simulationFriction, 0.42, 'simulation friction round-trips');
 assert.equal(optionsRoundTrip.settings.simulationMassKg, 1.75, 'simulation mass round-trips');
 assert.equal(optionsRoundTrip.settings.debugVisuals, true, 'debug visuals round-trip');
-assert.equal(optionsRoundTrip.settings.detailedProcessingSteps, true, 'detailed processing setting round-trips');
 assert.equal(optionsRoundTrip.settings.autosaveIntervalSeconds, 3, 'autosave interval round-trips');
 assert.equal(optionsRoundTrip.settings.gridUnit, 'inch', 'grid unit setting round-trips');
 assert.equal(optionsRoundTrip.settings.fabricationReadyMode, false, 'fabrication-ready mode round-trips');
@@ -5221,70 +5191,6 @@ assert(malicious.skeleton?.joints[malicious.parts.badPart.anchorJointId], 'impor
 assert(!/<script|onload|javascript:/i.test(maliciousSvg), 'SVG export rejects imported script injection');
 assert(!maliciousDxf.includes('bad\n0\nSCRIPT'), 'DXF export sanitizes imported layer names');
 
-const packageProject = createProjectFromPackageData(
-  {
-    parts: {
-      head: {
-        image_path: 'parts/head.png',
-        mask_path: 'parts/head-mask.png',
-        anchor_joint_id: 'neck',
-        original_svg_path: 'parts/head.svg',
-        enhanced_svg_path: 'parts/head-enhanced.svg',
-        roi: [40, 20, 80, 60],
-        z_value: 2,
-        local_pivot_offset: [45, 50],
-        fill_color: 'rgba(10,20,30,0.5)'
-      }
-    }
-  },
-  parseCharConfig(`
-skeleton:
-- name: root
-  loc: [100, 140]
-  parent: null
-- name: neck
-  loc: [80, 50]
-  parent: root
-  bend_direction: -1
-width: 200
-height: 160
-`),
-  { 'parts/head.png': 'data:image/png;base64,head', 'parts/head-mask.png': 'data:image/png;base64,mask' },
-  'pkg'
-);
-assert.equal(packageProject.mechanisms.length, 0, 'plain package import clears stale dummy mechanisms');
-assert.equal(packageProject.parts.head.textureUrl, 'data:image/png;base64,head', 'package import resolves part texture');
-assert.equal(packageProject.parts.head.maskUrl, 'data:image/png;base64,mask', 'package import resolves part mask');
-assert.equal(packageProject.parts.head.originalSvgPath, 'parts/head.svg', 'package import preserves original SVG provenance');
-assert.equal(packageProject.parts.head.enhancedSvgPath, 'parts/head-enhanced.svg', 'package import preserves enhanced SVG provenance');
-assert(packageProject.skeleton?.joints.neck, 'package import loads char_cfg skeleton');
-assert.equal(packageProject.skeleton?.joints.neck.bendDirection, -1, 'package import preserves bend direction');
-assert.throws(
-  () => createProjectFromPackageData(
-    { parts: { head: { image_path: 'parts/missing.png', anchor_joint_id: 'neck', roi: [0, 0, 20, 20] } } },
-    parseCharConfig('width: 20\nheight: 20\njoints:\n  neck:\n    position: [10, 10]\n    parent: null\n'),
-    {},
-    'missing-asset'
-  ),
-  /missing asset file parts\/missing\.png/,
-  'package import blocks referenced missing part assets'
-);
-
-const keyedSkeletonProject = createProjectFromPackageData(
-  { parts: { torso: { roi: [0, 0, 40, 40], anchor_joint: 'root' } } },
-  parseCharConfig(`
-width: 120
-height: 120
-joints:
-  root:
-    position: [60, 60]
-    parent: null
-  hand:
-    loc: [80, 70]
-    parent_id: root
-`)
-);
-assert(keyedSkeletonProject.skeleton?.joints.hand, 'package import supports keyed joints char_cfg');
 const foundryPath = generateCurvePoints(createDefaultMechanism('5bar', 'foundry-preserve'), 96).points;
 assert.equal(
   mechanismWithGeneratedPath({ ...createDefaultMechanism('5bar', 'foundry-preserve'), generatedPath: foundryPath }, { preserveGeneratedPath: true }).generatedPath?.length,
@@ -5407,10 +5313,7 @@ assert.equal(handoffGate(sample, 'assembly').ok, true, 'stage handoff permits as
   assert.equal(navigatedStage, 'character', 'stage navigation sends blocked flows to recovery stage');
   // Result-first copy policy: a blocker names the next action ("Fix: ...") instead of internal terms.
   assert.equal(status, 'Fix: Pick a character first.', 'stage navigation preserves blocked handoff status');
-  assert.equal(stageDispatches[0]?.type, 'set_processing', 'stage navigation dispatches processing error on blocked handoff');
-  if (stageDispatches[0]?.type === 'set_processing') {
-    assert.equal(stageDispatches[0].processing.error, 'Fix: Pick a character first.', 'stage navigation preserves processing error copy');
-  }
+  assert.deepEqual(stageDispatches, [], 'a blocked handoff changes nothing in the project');
 }
 const reassignedElbowPivot = bodyPartPivotScene({ ...sample.parts.right_arm_lower, anchorJointId: 'right_elbow' }, sample.skeleton);
 assert(Math.hypot(reassignedElbowPivot.x - (sample.skeleton?.joints.right_elbow.position.x ?? 0), reassignedElbowPivot.y - (sample.skeleton?.joints.right_elbow.position.y ?? 0)) < 1e-9, 'pivot can follow reassigned skeleton anchor');
@@ -5607,7 +5510,7 @@ assert(conflicts['drive-effector']?.some(w => w.includes('also drives right_arm_
 assert(conflicts['second-driver']?.some(w => w.includes('also drives right_arm_lower:right_shoulder:right_hand')), 'second duplicate driver receives explicit conflict warning');
 assert(validateForFabrication(conflictProject).errors.some(e => e.includes('only one mechanism can own a target')), 'blueprint export blocks ambiguous duplicate target drivers');
 const exportedForSettings = applyProjectAction(fabricationSample, { type: 'set_export', fabricationPackage: createFabricationPackage(fabricationSample) });
-const uiSettingsProject = applyProjectAction(exportedForSettings, { type: 'update_settings', settings: { toolbarVisible: !exportedForSettings.settings.toolbarVisible, debugVisuals: true, detailedProcessingSteps: true } });
+const uiSettingsProject = applyProjectAction(exportedForSettings, { type: 'update_settings', settings: { toolbarVisible: !exportedForSettings.settings.toolbarVisible, debugVisuals: true } });
 assert.equal(uiSettingsProject.lastExport, exportedForSettings.lastExport, 'UI-only options do not clear export package');
 assert.equal(uiSettingsProject.metadata.updatedAt, exportedForSettings.metadata.updatedAt, 'UI-only options do not mutate project metadata');
 const gridSettingsProject = applyProjectAction(exportedForSettings, { type: 'update_settings', settings: { physicalKit: { ...exportedForSettings.settings.physicalKit, gridPitchMm: exportedForSettings.settings.physicalKit.gridPitchMm + 1 } } });
@@ -5626,10 +5529,5 @@ const staleExport = loadProjectSnapshot({ ...sample, lastExport: { id: 'stale-ex
 assert.equal(staleExport.lastExport, undefined, 'imported project snapshots clear stale fabrication exports');
 assert(existsSync(join(process.cwd(), 'src-tauri/icons/icon.png')) && existsSync(join(process.cwd(), 'src-tauri/icons/icon.ico')) && existsSync(join(process.cwd(), 'src-tauri/icons/icon.icns')), 'Tauri package icon files exist for png, ico, and macOS icns targets');
 assert(statSync(join(process.cwd(), 'src-tauri/icons/icon.png')).size > 20_000 && statSync(join(process.cwd(), 'src-tauri/icons/icon.ico')).size > 20_000 && statSync(join(process.cwd(), 'src-tauri/icons/icon.icns')).size > 100_000, 'Tauri package icons use real MotionCraft artwork bytes, not tiny dummy grid placeholders');
-assert.throws(
-  () => createProjectFromPackageData({ parts: { p: { roi: [0, 0, 10, 10] } } }, parseCharConfig('width: 1\nheight: 1\nskeleton: []')),
-  /missing skeleton\/joints|no valid joints/,
-  'empty skeleton import fails instead of fabricating joints'
-);
 
 console.log('project contracts ok');

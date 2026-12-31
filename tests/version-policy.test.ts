@@ -124,13 +124,7 @@ const presentation = applyProjectAction(baseline, {
 });
 assert.equal(versionContentChanged(baseline, presentation), false);
 assert.equal(
-  versionContentChanged(
-    baseline,
-    applyProjectAction(baseline, {
-      type: 'set_processing',
-      processing: { stage: 'ready', progress: 100, message: 'Preview only' },
-    }),
-  ),
+  versionContentChanged(baseline, { ...baseline, processing: { stage: 'ready', progress: 100, message: 'Preview only' } }),
   false,
 );
 assert.equal(

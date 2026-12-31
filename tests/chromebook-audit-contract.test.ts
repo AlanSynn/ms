@@ -2112,8 +2112,8 @@ try {
   assert.equal(prepared.preparedEmpty, true);
   assert.equal(
     expectedChromebookAuditReports("feature").length,
-    21,
-    "the short manifest expects entry, 14 features, four playback surfaces, stages, and adaptive High resolution",
+    19,
+    "the short manifest expects entry, 12 features, four playback surfaces, stages, and adaptive High resolution",
   );
   for (const reportPath of expectedChromebookAuditReports("feature")) {
     const path = join(artifactRoot, reportPath);
@@ -2161,7 +2161,7 @@ assert(packageJson.scripts["test:chromebook-audit"].includes("chromebook-feature
 assert(packageJson.scripts["test:chromebook-audit"].includes("chromebook-stage-switch-audit.spec.ts"), "production-preview acceptance includes repeated stage ownership checks");
 assert(packageJson.scripts["test:chromebook-audit"].includes("chromebook-simulation-audit.spec.ts"), "production-preview acceptance covers every animated classroom stage");
 assert(packageJson.scripts["test:chromebook-audit"].includes("chromebook-interaction-audit.spec.ts"), "production-preview acceptance covers direct classroom manipulation");
-assert(packageJson.scripts["test:chromebook-audit"].includes("chromebook-import-audit.spec.ts"), "production-preview acceptance covers bounded project and character imports");
+assert(packageJson.scripts["test:chromebook-audit"].includes("chromebook-import-audit.spec.ts"), "production-preview acceptance covers bounded project imports");
 assert(packageJson.scripts["test:chromebook-audit"].includes("chromebook-export-audit.spec.ts"), "production-preview acceptance covers Blueprint package generation");
 assert(packageJson.scripts["test:chromebook-audit"].includes("chromebook-audit-instrumentation.spec.ts"), "production-preview acceptance includes adversarial audit-probe coverage");
 assert(packageJson.scripts["test:chromebook-audit"].includes("chromebook-high-resolution-audit.spec.ts"), "the short production-preview gate includes the proven adaptive High matrix");
@@ -2445,15 +2445,7 @@ assert(
     interactionAudit.includes("causalGlobalGlIndex"),
   "Foundry commits prove their canonical ProjectState action while visual-changing moves prove canvas-specific causal GL delivery",
 );
-for (const importFeature of [
-  "projectImport",
-  "characterPackageImport",
-  "sceneObjectImage",
-]) {
-  assert(importSpec.includes(`"${importFeature}"`), `import audit measures ${importFeature}`);
-}
-assert(importSpec.includes("12 * 1024 * 1024") && importSpec.includes("Buffer.alloc(5 * 1024 * 1024"), "import audit exercises supersession while large bounded files are still owned");
-assert(importSpec.includes('"x".repeat(384 * 1024)') && importSpec.includes('object-artwork-supersede-raster-complete'), "object artwork audit supersedes a large bounded vector and completes a real bounded raster decode");
+assert(importSpec.includes('"projectImport"') && importSpec.includes("12 * 1024 * 1024"), "import audit exercises supersession while a large bounded project file is still owned");
 assert(importSpec.includes("minimumWorkerCreations: 2") && importSpec.includes("waitForLifecycleBaseline"), "import audit requires worker cancellation and final ownership return");
 assert(importSpec.includes("FORBIDDEN_RUNTIME") && importSpec.includes("forbiddenRequests"), "local import audit blocks recognition and physics downloads");
 assert(auditHarness.includes("longTaskEntries") && auditHarness.includes("actionStartedAt") && auditHarness.includes("entry.startTime + entry.duration"), "feature Long Tasks are clipped to the measured action window so file-injection setup is not attributed to app work");

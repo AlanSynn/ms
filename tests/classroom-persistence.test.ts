@@ -524,10 +524,6 @@ const allProjectActions = (project: ProjectState): ProjectAction[] => {
 
   return [
     { type: "load_project", project },
-    {
-      type: "set_processing",
-      processing: { stage: "ready", message: "Mutation guard", progress: 100 },
-    },
     { type: "select_part", partId },
     { type: "select_path", pathId: path.id },
     { type: "select_scene_object", objectId: sceneObjectId },

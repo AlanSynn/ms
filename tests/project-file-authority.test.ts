@@ -14,7 +14,7 @@ import { projectExportFileName, projectSnapshotFileName } from "../utils/project
 
 const reopen = async (source: ProjectState) => {
   const file = new File([createPortableProjectBlob(source)], "classroom.motionsmith");
-  const result = await runProjectImportJob({ kind: "project", file });
+  const result = await runProjectImportJob(file);
   assertProjectRoundTrip(source, result.project);
   return result.project;
 };
@@ -26,7 +26,7 @@ assert.equal(projectExportFileName("Arm: left/right?", "build.pdf"), "Arm-left-r
 {
   const sample = createSampleProject({ includeMechanism: true });
   for (const name of ["next-class.motioncraft", "earlier-class.motionsmith"]) {
-    const reopened = await runProjectImportJob({ kind: "project", file: new File([createPortableProjectBlob(sample)], name) });
+    const reopened = await runProjectImportJob(new File([createPortableProjectBlob(sample)], name));
     assertProjectRoundTrip(sample, reopened.project);
   }
 }
@@ -82,9 +82,7 @@ const large = loadProjectSnapshot({
 });
 const largeBlob = createPortableProjectBlob(large);
 assert(largeBlob.size > AUTOSAVE_SNAPSHOT_MAX_BYTES);
-assertProjectRoundTrip(large, (await runProjectImportJob({
-  kind: "project", file: new File([largeBlob], "larger-than-browser-backup.motionsmith"),
-})).project);
+assertProjectRoundTrip(large, (await runProjectImportJob(new File([largeBlob], "larger-than-browser-backup.motionsmith"))).project);
 
 const sourceBefore = JSON.stringify(project);
 for (const value of [
@@ -99,7 +97,7 @@ for (const value of [
   assert.throws(() => readProjectFileCandidate(value));
   assert.equal(JSON.stringify(project), sourceBefore);
 }
-await assert.rejects(runProjectImportJob({ kind: "project", file: new File(["{bad"], "corrupt.motionsmith") }));
+await assert.rejects(runProjectImportJob(new File(["{bad"], "corrupt.motionsmith")));
 const legacy = { ...project, version: 1 };
 assert.equal(readProjectFileCandidate(legacy).metadata.id, project.metadata.id);
 const tampered = JSON.parse(serializeProject(project));
@@ -117,11 +115,9 @@ const unsafeArtwork = { ...project, parts: { ...project.parts, torso: {
   ...project.parts.torso, textureUrl: `data:image/png;base64,${oversizedPng.toString("base64")}`,
 } } };
 assert.throws(() => createPortableProjectBlob(unsafeArtwork), /texture limit/);
-await assert.rejects(runProjectImportJob({
-  kind: "project", file: new File([serializeProject(unsafeArtwork)], "oversized-art.motionsmith"),
-}), /texture limit/);
+await assert.rejects(runProjectImportJob(new File([serializeProject(unsafeArtwork)], "oversized-art.motionsmith")), /texture limit/);
 assert.equal(JSON.stringify(project), sourceBefore);
-await assert.rejects(runProjectImportJob({ kind: "project", file: new File([" ".repeat(12 * 1024 * 1024 + 1), serializeProject(project)], "huge.motionsmith") }), /12 MB/);
+await assert.rejects(runProjectImportJob(new File([" ".repeat(12 * 1024 * 1024 + 1), serializeProject(project)], "huge.motionsmith")), /12 MB/);
 
 const decision = createProjectDecisionBoundary();
 const oldRecovery = decision.begin();

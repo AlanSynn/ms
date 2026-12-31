@@ -27,15 +27,6 @@ export const navigateAppStage = ({
 }: NavigateAppStageOptions) => {
   const gate = handoffGate(project, target);
   if (!gate.ok && "recoveryStage" in gate) {
-    dispatch({
-      type: "set_processing",
-      processing: {
-        stage: "error",
-        message: gate.message,
-        progress: 0,
-        error: gate.message,
-      },
-    });
     setCommandStatus(gate.message);
     setStage(gate.recoveryStage);
     return gate;

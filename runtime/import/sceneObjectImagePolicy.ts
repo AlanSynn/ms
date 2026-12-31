@@ -1,66 +1,11 @@
-const MEBIBYTE = 1024 * 1024;
-
+/** What a picture in a project may be. The app brings in none any more, but projects from before still have theirs. */
 export const SCENE_OBJECT_IMAGE_LIMITS = Object.freeze({
-  compressedBytes: 12 * MEBIBYTE,
-  /** The largest camera file worth reading on a classroom device. */
-  photoBytes: 40 * MEBIBYTE,
   svgBytes: 512 * 1024,
   maxSourcePixels: 4_000_000,
   maxSourceEdge: 2_048,
-  /** A picture over the limits above is drawn again, no wider or taller than this. */
-  redrawnEdge: 1_600,
-  /** The largest camera picture worth decoding on a classroom device. */
-  maxDecodedPixels: 50_000_000,
-  textureEdge: 512,
-  contourEdge: 160,
 });
 
 export type ImageDimensions = { width: number; height: number };
-
-export const PHOTO_TOO_LARGE = "Photo is too large. Take it again at a smaller size.";
-
-const supportedType = /^(?:image\/(?:png|jpeg|webp|svg\+xml))$/i;
-const extensionType: Record<string, string> = {
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  webp: "image/webp",
-  svg: "image/svg+xml",
-};
-
-export const sceneObjectImageMimeType = (file: Pick<File, "name" | "type">) => {
-  if (supportedType.test(file.type)) return file.type.toLowerCase();
-  const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
-  return extensionType[extension];
-};
-
-/**
- * What to call an imported image. A name a person chose names the object. A
- * camera, a phone, or a chat app names a photo by the moment it was taken
- * (`IMG_20261225_103015`), which a project does not keep.
- */
-export const importedObjectName = (fileName: string, mimeType: string) => {
-  const name = fileName.replace(/\.[^.]+$/, "").trim().slice(0, 40);
-  const saysWhen = /(?:19|20)\d\d[-_. ]?[01]\d[-_. ]?[0-3]\d|\d{10}/.test(fileName);
-  return saysWhen && mimeType !== "image/svg+xml"
-    ? { name: "Photo" }
-    : { name: name || "Object", sourceImageName: fileName };
-};
-
-export const validateSceneObjectImageFile = (
-  file: Pick<File, "name" | "size" | "type">,
-) => {
-  const mimeType = sceneObjectImageMimeType(file);
-  if (!mimeType) throw new Error("Use a PNG, JPEG, WebP, or SVG object image.");
-  if (file.size > SCENE_OBJECT_IMAGE_LIMITS.photoBytes) throw new Error(PHOTO_TOO_LARGE);
-  if (
-    mimeType === "image/svg+xml" &&
-    file.size > SCENE_OBJECT_IMAGE_LIMITS.svgBytes
-  ) {
-    throw new Error("Object SVG is larger than the 512 KB classroom limit.");
-  }
-  return mimeType;
-};
 
 export const validateSceneObjectImageDimensions = (
   dimensions: ImageDimensions,
@@ -77,17 +22,6 @@ export const validateSceneObjectImageDimensions = (
     throw new Error("Object image exceeds the 2048 px or 4 megapixel classroom limit.");
   }
   return { width: Math.floor(width), height: Math.floor(height) };
-};
-
-export const fitSceneObjectImageDimensions = (
-  dimensions: ImageDimensions,
-  maxEdge: number,
-) => {
-  const scale = Math.min(1, maxEdge / Math.max(dimensions.width, dimensions.height));
-  return {
-    width: Math.max(1, Math.round(dimensions.width * scale)),
-    height: Math.max(1, Math.round(dimensions.height * scale)),
-  };
 };
 
 const isLocalSvgFragment = (value: string) =>

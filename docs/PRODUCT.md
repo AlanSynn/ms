@@ -14,7 +14,7 @@ Primary: elementary and middle-school students in a classroom (see `docs/classro
 
 ## Product Purpose
 
-MotionCraft (formerly MotionSmith) is a tinkerable workbench for automata: students pick or import a character, draw the path a body part should follow, fit a real mechanism (four-bar, gears, cams, and others) that produces that motion, and download printable cut sheets plus an animated assembly guide. Success means a student goes from an idea to a moving physical model without reading a tutorial.
+MotionCraft (formerly MotionSmith) is a tinkerable workbench for automata: students pick a character, draw the path a body part should follow, fit a real mechanism (four-bar, gears, cams, and others) that produces that motion, and download printable cut sheets plus an animated assembly guide. Success means a student goes from an idea to a moving physical model without reading a tutorial.
 
 ## Positioning
 

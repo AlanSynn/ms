@@ -25,14 +25,13 @@ for (const path of [
 
 const runtimeSurface = [
   read("components/shell/GettingStartedDialog.tsx"),
-  read("components/stages/character/CharacterImportControls.tsx"),
+  read("components/stages/character/CharacterControls.tsx"),
   read("components/AppWorkspaceShell.tsx"),
   read("hooks/useMotionCraftAppController.ts"),
 ].join("\n");
 
 assert.doesNotMatch(runtimeSurface, /Create from image|Get AI|onnx-input|onnx-cache-status/);
-assert.match(runtimeSurface, /Character file/);
-assert.match(runtimeSurface, /Import object/);
+assert.doesNotMatch(runtimeSurface, /accept="[^"]*image/, "no picture comes in from a file");
 
 const scripts = packageJson.scripts as Record<string, string>;
 assert.match(scripts.build, /check-no-image-recognition\.mjs --source/);

@@ -1,5 +1,5 @@
 import React, { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, FileJson, FolderOpen, PersonStanding } from 'lucide-react';
+import { ArrowRight, FolderOpen, PersonStanding } from 'lucide-react';
 import type { BrowserRecoveryCandidate } from '../../hooks/useColdAutosaveRecovery';
 import { BrowserRecoveryAction } from './BrowserRecoveryAction';
 import { ClassSlot } from '../classSpace/ClassSpaceSlot';
@@ -144,7 +144,7 @@ const GuidedLessonMotionPreview = ({ lessonId, project, draw }: {
     </span>;
 };
 
-export const GettingStartedDialog = ({ guidedLessons, startsWithGuides = false, linkedLesson, hideForSession, onLesson, onSample, onPackage, onOpenProject, recoveryCandidate, onRecover, status, onHideForSessionChange, onClose }: {
+export const GettingStartedDialog = ({ guidedLessons, startsWithGuides = false, linkedLesson, hideForSession, onLesson, onSample, onOpenProject, recoveryCandidate, onRecover, status, onHideForSessionChange, onClose }: {
     guidedLessons: readonly GuidedLessonTile[];
     /** Shows its second page first, for scripts/first-screen.tsx. */
     startsWithGuides?: boolean;
@@ -153,7 +153,6 @@ export const GettingStartedDialog = ({ guidedLessons, startsWithGuides = false, 
     hideForSession: boolean;
     onLesson: (lessonId: string, preparedProject?: ProjectState) => void;
     onSample: (preparedProject?: ProjectState) => void;
-    onPackage: (files: File[]) => void;
     onOpenProject: () => void;
     recoveryCandidate?: BrowserRecoveryCandidate;
     onRecover: () => void;
@@ -163,7 +162,6 @@ export const GettingStartedDialog = ({ guidedLessons, startsWithGuides = false, 
 }) => {
     const dialogRef = useRef<HTMLElement>(null);
     const returnFocus = useRef(typeof document === 'undefined' ? null : document.activeElement);
-    const packageInputRef = useRef<HTMLInputElement>(null);
     const [showGuided, setShowGuided] = useState(startsWithGuides);
     const [previewProjects, setPreviewProjects] = useState<Record<string, ProjectState | null>>({});
     const [draw, setDraw] = useState<PictureCode>();
@@ -295,12 +293,6 @@ export const GettingStartedDialog = ({ guidedLessons, startsWithGuides = false, 
                 {message}
                 <div className="getting-started-foot">
                     <div className="getting-started-file-actions" data-testid="getting-started-file-actions">
-                        <button type="button" className="btn-secondary cursor-pointer" data-testid="getting-started-open-character" onClick={() => packageInputRef.current?.click()}><FileJson size={16}/> Character file</button>
-                        <input ref={packageInputRef} data-testid="getting-started-package-input" hidden type="file" multiple accept=".json,.yaml,.yml,image/png,image/jpeg,image/webp,image/svg+xml" onChange={e => {
-                            const files = e.currentTarget.files ? Array.from(e.currentTarget.files) : [];
-                            e.currentTarget.value = '';
-                            if (files.length) onPackage(files);
-                        }}/>
                         {__MOTIONCRAFT_CLASS_SPACE__ && <ClassSlot name="entry" />}
                         {recoveryCandidate && !linkedLesson && <BrowserRecoveryAction candidate={recoveryCandidate} onRecover={onRecover} />}
                     </div>

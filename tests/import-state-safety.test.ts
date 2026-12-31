@@ -1,10 +1,6 @@
 import assert from "node:assert/strict";
 
-import {
-  createProjectImportGuard,
-  projectHasStudentWork,
-  projectImportGuardAllows,
-} from "../hooks/useAppCharacterImportActions";
+import { projectHasStudentWork } from "../runtime/persistence/projectDecisionBoundary";
 import {
   applyProjectAction,
   createDefaultSceneObject,
@@ -15,37 +11,6 @@ import {
 import { replaceCharacterProject } from "../utils/replaceCharacter";
 import { assertProjectRoundTrip } from "../utils/projectSerialization";
 import { createPortableProjectBlob } from "../runtime/persistence/projectDownloadJob";
-
-{
-  const source = createEmptyProject();
-  const guard = createProjectImportGuard(source, "loading-model", "Loading project...");
-  const loading = applyProjectAction(source, {
-    type: "set_processing",
-    processing: {
-      stage: "loading-model",
-      message: "Loading project...",
-      progress: 20,
-    },
-  });
-  const settingEdited = applyProjectAction(source, {
-    type: "update_settings",
-    settings: { autosave: !source.settings.autosave },
-  });
-  const replacement = createEmptyProject();
-
-  assert.equal(projectImportGuardAllows(guard, source), true);
-  assert.equal(projectImportGuardAllows(guard, loading), true);
-  assert.equal(
-    projectImportGuardAllows(guard, settingEdited),
-    false,
-    "same-generation setting edits invalidate an import result",
-  );
-  assert.equal(
-    projectImportGuardAllows(guard, replacement),
-    false,
-    "a replacement project invalidates an import result",
-  );
-}
 
 {
   const sceneObject = createDefaultSceneObject("star", "student-prop");

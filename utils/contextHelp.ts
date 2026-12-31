@@ -3,8 +3,6 @@ export type HelpLocale = "en";
 export type ContextHelpId =
   | "project.moveBetweenSites"
   | "project.versions"
-  | "character.loadCharacterFile"
-  | "character.loadObjectFile"
   | "character.drawPaint"
   | "character.drawObject"
   | "character.bodySides"
@@ -42,18 +40,6 @@ export const CONTEXT_HELP: Record<
     en: {
       title: "Earlier versions",
       body: "Preview a retained project state without changing your current work.",
-    },
-  },
-  "character.loadCharacterFile": {
-    en: {
-      title: "Character file",
-      body: "Load a rigged character. It can replace the editable body parts.",
-    },
-  },
-  "character.loadObjectFile": {
-    en: {
-      title: "Import object",
-      body: "Import one picture as an editable scene object.",
     },
   },
   "character.drawPaint": {
