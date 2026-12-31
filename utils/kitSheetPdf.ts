@@ -1,7 +1,7 @@
 import type { Point } from '../types';
 import type { BuildPlanV1 } from './buildPlanTypes';
 import { assemblyGuidePages } from './fabricationAssemblyGuide';
-import { boardGrid, kitLayoutForPlan, withKitLayoutLabels, type KitLayoutLabelV1, type KitLayoutV1, type LabelledKitLayoutV1 } from './kitLayout';
+import { boardGrid, dotReaches, kitLayoutForPlan, layoutDots, withKitLayoutLabels, type KitLayoutLabelV1, type KitLayoutV1, type LabelledKitLayoutV1 } from './kitLayout';
 import { KIT_GEAR_LABEL_MM, kitGearSheetPlacements, type KitGearPlacementV1 } from './kitPrintedGears';
 import {
     KIT_SHEET_CHECK_BAR_MM,
@@ -46,8 +46,11 @@ export type KitSheetTileV1 = {
     pageLeftMm: number; pageTopMm: number;
 };
 
-/** Equal tiles over the frame, as few as fit the printable area; a frame that fits is centred on one page. */
-export const kitSheetTiles = (layout: KitLayoutV1): KitSheetTileV1[] => {
+/**
+ * Equal tiles over the frame, as few as fit the printable area; a frame that fits is centred on one page. One with nothing on it is
+ * no page. On a kit's own board every tile has holes.
+ */
+export const kitSheetTiles = (layout: KitLayoutV1 & Partial<Pick<LabelledKitLayoutV1, 'labels'>>): KitSheetTileV1[] => {
     const { frame } = layout;
     const columns = Math.max(1, Math.ceil(frame.widthMm / KIT_SHEET_TILE_AREA_MM.width - 1e-6));
     const rows = Math.max(1, Math.ceil(frame.heightMm / KIT_SHEET_TILE_AREA_MM.height - 1e-6));
@@ -55,12 +58,14 @@ export const kitSheetTiles = (layout: KitLayoutV1): KitSheetTileV1[] => {
     const heightMm = frame.heightMm / rows;
     const pageLeftMm = MARGIN_MM + (KIT_SHEET_TILE_AREA_MM.width - widthMm) / 2;
     const pageTopMm = MARGIN_MM + HEADER_MM + (KIT_SHEET_TILE_AREA_MM.height - heightMm) / 2;
+    const dots = [...layoutDots(layout, LABEL_MM), ...(layout.labels ?? []).map(({ xMm, yMm }) => ({ x: xMm, y: yMm, r: 0 }))];
     return Array.from({ length: rows * columns }, (_, index) => ({
-        index: index + 1, count: rows * columns,
         row: Math.floor(index / columns) + 1, column: (index % columns) + 1, rows, columns,
         xMm: frame.xMm + (index % columns) * widthMm, yMm: frame.yMm + Math.floor(index / columns) * heightMm,
         widthMm, heightMm, pageLeftMm, pageTopMm
-    }));
+    }))
+        .filter(({ xMm, yMm }) => !layout.beam || dots.some(dot => dotReaches(dot, { x: xMm + widthMm / 2, y: yMm + heightMm / 2 }, widthMm / 2, heightMm / 2)))
+        .map((tile, index, tiles) => ({ index: index + 1, count: tiles.length, ...tile }));
 };
 
 /** Layout millimetres (y down) to PDF points (y up) on a tile's page, at actual size. */

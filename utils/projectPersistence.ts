@@ -60,6 +60,9 @@ const projectFileStem = (name: string) =>
 export const projectSnapshotFileName = (projectName: string, suffix: string) =>
   `${projectFileStem(projectName)}${suffix}.motioncraft`;
 
+/** The name of a file that is made from a project: as Save names the project, and then what the file is, such as `build.pdf`. */
+export const projectExportFileName = (projectName: string, what: string) => `${projectFileStem(projectName)}-${what}`;
+
 export type WorkspaceLayoutSnapshot = {
   stage: AppStage;
   viewport?: CanvasViewport;

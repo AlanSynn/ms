@@ -5101,6 +5101,7 @@ const impossibleMechanismProject = { ...sample, mechanisms: [{ ...boundMechanism
 assert(validateForFabrication(impossibleMechanismProject).errors.some(e => e.includes('No motion')), 'fabrication blocks mechanisms with no motion');
 const offGridProject = { ...sample, mechanisms: [{ ...boundMechanism('4bar', 'off-grid'), anchorX: -70, anchorY: -80 }] };
 assert(validateForFabrication(offGridProject).errors.some(e => e.includes('off grid')), 'fabrication blocks off-grid anchors instead of rounding silently');
+assert.equal(validateForFabrication(offGridProject).issues.find(issue => issue.message.includes('off grid'))?.recoveryAction, 'Fit motion', 'the action for a pin off the grid has the name of what puts it on the grid');
 assert(!validateForFabrication(offGridProject).errors.some(e => e.includes('path outside sheet')), 'fabrication reports the snap-to-hole problem before derived path footprint problems for off-grid anchors');
 const simulationOnlyOffGridProject = { ...offGridProject, settings: { ...sample.settings, fabricationReadyMode: false } };
 assert(validateForFabrication(simulationOnlyOffGridProject).errors.some(e => e.includes('off grid')), 'simulation-only mode still blocks board-invalid fabrication output');

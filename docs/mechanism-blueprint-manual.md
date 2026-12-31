@@ -6,14 +6,14 @@ In Blueprint, **Download Build PDF** creates the normal complete packet: painted
 
 ## Files
 
-Blueprint gives these files, in millimetres. Their mechanisms are drawn from the same parts list as the screen (`utils/mechanismParts.ts`).
+Blueprint gives these files, in millimetres. `*` is the name of the project, as in the file that Save writes. Their mechanisms are drawn from the same parts list as the screen (`utils/mechanismParts.ts`).
 
 - `*-build.pdf`, **Download Build PDF**: everything on paper, at 100% scale.
 - `*-kit-sheet.pdf`, **Kit sheet PDF**: with another kit, the guide, the ground beam with its hole numbers, and the gears to print.
 - `*-character.pdf` and `*-character.svg`: the outlines of the character pieces with their holes, to cut from.
-- `*.svg`, **Mechanism SVG**: the board, the mechanism's parts where they lie on it, and the motion path.
+- `*-mechanism.svg`, **Mechanism SVG**: the board, the mechanism's parts where they lie on it, and the motion path.
 - `*-cut-pieces.svg`: the character pieces and cuttable objects with their pictures.
-- `*-custom-parts.stl`: the character pieces for a 3D printer.
+- `*-character.stl`: the character pieces for a 3D printer.
 
 With another kit, the files that are drawn at MotionCraft's size (Mechanism SVG, Character SVG and the STL) are not offered.
 
@@ -38,6 +38,6 @@ The pictures come from the build plan (`utils/guideScene.ts`), so they show the 
 
 ## Board coordinates
 
-Board holes use the shared physical-kit transform from `utils/coordinates.ts`. The center of the default 15×15 letter board is `H8`; all export, preview, and validation surfaces use the same grid transform. The printed board has the names of its holes along all four edges, letters for the columns and numbers for the rows, so that a part that lies over one name leaves the other.
+Board holes use the shared physical-kit transform from `utils/coordinates.ts`. The center of the default 15×15 board is `H8`; all export, preview, and validation surfaces use the same grid transform. The printed board has the names of its holes along all four edges, letters for the columns and numbers for the rows, so that a part that lies over one name leaves the other.
 
 A part that stays still, such as the torso, lies in front of the links and is pinned to two holes of the board behind it: the two that are farthest apart of those that no link, gear or moving piece passes during a whole turn (`utils/passingParts.ts`) and that leave 2 mm of card around the pin. The spacers behind it keep it in front of the longest fastener of the mechanism, and the parts list counts them (`standParts` in `utils/mechanismParts.ts`). When a mechanism leaves fewer than two such holes, Blueprint says `Fix: move the mechanism away from Torso.` The piece is cut and shown with its holes exactly there (`utils/characterPinPlan.ts`), so another mechanism, or the same one in another place, can give the torso other holes.

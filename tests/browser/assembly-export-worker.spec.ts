@@ -127,7 +127,7 @@ test("Blueprint owns reusable export jobs and keeps Character outputs separate",
     page.waitForEvent("download"),
     stlButton.click(),
   ]);
-  expect(download.suggestedFilename()).toMatch(/custom-parts\.stl$/);
+  expect(download.suggestedFilename()).toMatch(/-character\.stl$/);
   const path = await download.path();
   expect(path).toBeTruthy();
   const stl = await readFile(path!, "utf8");
