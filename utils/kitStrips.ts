@@ -102,20 +102,6 @@ export const LEGO_AXLES = [
     { holes: 10, name: 'Axle 10L (3737)' }
 ] as const;
 
-/**
- * The dowels of DazzLinks, by how many beams they go through. The kit names the short one, for the reason above. A piece of card
- * would slide along the long one: the rubber bands are in the same box. Neither has been measured or tried yet.
- */
-const DAZZLINKS_DOWELS = { short: '3-in dowel', long: '9-in dowel', longHolds: 9 };
-export const RUBBER_BAND = 'Rubber band';
-
-/** What reaches from the ground through so many layers to a piece in front of them, and what keeps the piece in its place there, if the kit has such a part. */
-export const kitStandPin = (kit: KitDefinition, layers: number): { name: string; extras?: readonly string[] } | undefined => {
-    if (layers <= kit.joint.partsPerPin) return { name: kitPinName(kit, layers) };
-    return kitPinName(kit, kit.joint.partsPerPin) === DAZZLINKS_DOWELS.short && layers <= DAZZLINKS_DOWELS.longHolds
-        ? { name: DAZZLINKS_DOWELS.long, extras: [RUBBER_BAND, RUBBER_BAND] } : undefined;
-};
-
 /** The shortest strip of a kit that locks on an axle and holds a pin so many holes from it, if the kit has one. `reach` asks for one that holds a pin further out too. */
 export const kitCrank = (kit: KitDefinition, radiusHoles: number, reach = 0): { holes: number; name: string } | undefined => {
     const spaces = Math.round(radiusHoles);

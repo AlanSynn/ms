@@ -6,7 +6,8 @@ import { pinHoleMm } from './characterPinPlan';
 import { boardHoles, SCENE_PX_PER_MM, sceneToBoardRaw } from './coordinates';
 import { inCrossBeam, isPinned } from './kitBuildSteps';
 import { gearTrainRotations, generateMechanismPointTraces, validStateFor } from './kinematics';
-import { jointOfOutput, mechanismParts, PAPER_FASTENER, standParts, type MechanismPart } from './mechanismParts';
+import { kitStandParts } from './kitStand';
+import { jointOfOutput, mechanismParts, PAPER_FASTENER, type MechanismPart } from './mechanismParts';
 import { nearestOnEdge, pointInsideOutline } from './outlineContainment';
 import { partsOnBoard } from './partsOnBoard';
 
@@ -106,9 +107,9 @@ export const pinKindOf = ({ profile: { buildKit } }: BuildPlanV1, pin?: Mechanis
     buildKit ? pin?.label === 'Axle' ? 'axle' : buildKit.joint.kind
         : pin && pin.name !== PAPER_FASTENER ? 'axle' : 'fastener';
 
-/** What holds the still pieces of the character in front of the mechanisms, in so many holes of the ground (`standParts`). */
+/** What holds the still pieces of the character in front of the mechanisms, in so many holes of the ground (`kitStandParts`). */
 export const standPartsOf = ({ mechanisms, profile }: BuildPlanV1, holes: number, inCross?: readonly number[]) =>
-    standParts(mechanisms.flatMap(({ mechanism }) => mechanism ? mechanismParts(mechanism, profile) : []), profile, holes, inCross);
+    kitStandParts(mechanisms.flatMap(({ mechanism }) => mechanism ? mechanismParts(mechanism, profile) : []), profile, holes, inCross);
 
 type GuideBeam = { id: string; label: string; name: string; holes: GuideHole[]; shape: GuideShape };
 

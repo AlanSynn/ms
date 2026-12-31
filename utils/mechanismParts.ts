@@ -14,7 +14,7 @@ import { fabricationRingInnerGearOutlinePoints, gearToothOutline } from './fabri
 import { fabricationPinnedLink } from './fabricationStackModel';
 import { gearTrainPitchRadii, gearTrainRotations, planetaryPlanetSpinRatio, sampledCamProfileScale } from './kinematics';
 import type { KitDefinition } from './kitDefinition';
-import { kitAxleName, kitAxleOfLength, kitCrank, kitGearName, kitGearTeethForRadius, kitPinName, kitPrintsGears, kitScale, kitStandPin, kitStripName, linkWidthMm } from './kitStrips';
+import { kitAxleName, kitAxleOfLength, kitCrank, kitGearName, kitGearTeethForRadius, kitPinName, kitPrintsGears, kitScale, kitStripName, linkWidthMm } from './kitStrips';
 import { mechanismOutputBindings } from './mechanismBindings';
 import type { MechanismHole } from './mechanismHoles';
 import { mechanismSpot, placeOfHole } from './mechanismPlaces';
@@ -508,13 +508,15 @@ export const mechanismParts = (mechanism: MechanismConfig, physicalKit: Physical
 /** How far the front of the longest pin is from the board. */
 export const stackHeightMm = (parts: readonly MechanismPart[]) => Math.max(0, ...parts.map(({ zMm, thicknessMm }) => zMm + thicknessMm));
 
+/** The holes, counted from 0, that are one layer behind the others, and a pin for more layers than the kit's own one holds. */
+type KitStand = { inCross?: readonly number[]; longPin?: (kit: KitDefinition, layers: number) => Pick<MechanismPart, 'name' | 'extras'> | undefined };
+
 /**
  * What holds a still piece of the character in front of these parts of mechanisms: in each hole a pin, and on it as many spacers
- * as the longest pin of a mechanism is high. Without them the piece would lie in the layers where the links turn. `inCross` has
- * the holes, counted from 0, that are in the cross beam of a kit, one layer behind the others. Empty when no pin of the kit is
- * that long.
+ * as the longest pin of a mechanism is high. Without them the piece would lie in the layers where the links turn. Empty when no
+ * pin of the kit is that long. A kit without a board has more ways to hold it (`kitStandParts`).
  */
-export const standParts = (behind: readonly MechanismPart[], physicalKit: PhysicalKitSettings, holes: number, inCross: readonly number[] = []): MechanismPart[] => {
+export const standParts = (behind: readonly MechanismPart[], physicalKit: PhysicalKitSettings, holes: number, { inCross, longPin }: KitStand = {}): MechanismPart[] => {
     const { buildKit } = physicalKit;
     const { thicknessMm, gapMm, widthMm, holeMm, headMm, spacers } = sizesOf(physicalKit);
     const heightMm = stackHeightMm(behind);
@@ -525,10 +527,12 @@ export const standParts = (behind: readonly MechanismPart[], physicalKit: Physic
     const head = disc(headMm / 2);
     const parts = Array.from({ length: holes }, (_, hole) => {
         const joint = `T${hole + 1}` as const;
-        const backMm = inCross.includes(hole) ? layerMm : 0;
+        const backMm = inCross?.includes(hole) ? layerMm : 0;
         const layers = Math.round((heightMm + backMm) / layerMm);
         const axle = buildKit && keeper && kitAxleOfLength(buildKit, layers + 3);
-        const pin = !buildKit ? { name: PAPER_FASTENER } : !keeper ? kitStandPin(buildKit, layers + 2) : axle ? { name: axle, extras: [keeper, keeper], behind: 1 } : undefined;
+        const pin: Pick<MechanismPart, 'name' | 'extras' | 'behind'> | undefined = !buildKit ? { name: PAPER_FASTENER }
+            : keeper ? axle ? { name: axle, extras: [keeper, keeper], behind: 1 } : undefined
+            : layers + 2 > buildKit.joint.partsPerPin ? longPin?.(buildKit, layers + 2) : { name: kitPinName(buildKit, layers + 2) };
         if (!pin) return undefined;
         const count = spacers ? Math.round(heightMm / gapMm) : keeper ? layers : 0;
         const spacerMm = (heightMm + backMm) / count;

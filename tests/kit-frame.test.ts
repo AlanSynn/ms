@@ -8,7 +8,8 @@ import type { KitBuildV1 } from '../utils/kitBuild';
 import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
 import type { KitDefinition } from '../utils/kitDefinition';
 import { groundTriangle } from '../utils/kitFrame';
-import { kitAxleOfLength, kitStandPin } from '../utils/kitStrips';
+import { kitLongPin } from '../utils/kitStand';
+import { kitAxleOfLength } from '../utils/kitStrips';
 import { nearestOnEdge } from '../utils/outlineContainment';
 import { placeMechanismOnBoard } from '../utils/mechanismRecommendations';
 import { applyProjectAction, createDefaultMechanism, createLessonProject } from '../utils/project';
@@ -116,9 +117,8 @@ assert.equal(find({ ...LEGO_TECHNIC, holes: { made: 'ready', pitchMm: 8, strips:
 // Without a pin or an axle that reaches to the front the torso stays at its marks. A longer axle is not made up.
 assert.equal(kitAxleOfLength(LEGO_TECHNIC, 9), 'Axle 9L (60485)');
 assert.equal(kitAxleOfLength(LEGO_TECHNIC, 11), undefined);
-assert.equal(kitStandPin(DAZZLINKS, 3)?.name, '3-in dowel');
-assert.deepEqual(kitStandPin(DAZZLINKS, 6), { name: '9-in dowel', extras: ['Rubber band', 'Rubber band'] });
-assert.equal(kitStandPin(DAZZLINKS, 10), undefined);
+assert.deepEqual(kitLongPin(DAZZLINKS, 6), { name: '9-in dowel', extras: ['Rubber band', 'Rubber band'] });
+assert.equal(kitLongPin(DAZZLINKS, 10), undefined);
 // A kit that a teacher made has no long dowel, and a project keeps the kit that it was saved with.
 const ownKit: KitDefinition = { ...DAZZLINKS, id: 'kit-0a1b2c3d4e5f', name: 'Our beams', names: undefined };
 const atMarks = createBuildPlanV1(withKit(wave, ownKit)).kitBuild!;

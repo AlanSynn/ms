@@ -4,8 +4,9 @@ import { FABRICATION_DEFAULT_GRID_PITCH_MM, KIT_PIN_MATERIAL_MM } from './fabric
 import { KIT_LIMITS, parseKitDefinition, type KitDefinition, type KitSupport } from './kitDefinition';
 import { inCrossBeam, isPinned, kitBuildSteps, leaveApart } from './kitBuildSteps';
 import { frameHole, frameHoleAt, groundTriangle, type FrameBeam, type GroundTriangle } from './kitFrame';
+import { kitStandParts } from './kitStand';
 import { kitLongestStripHoles, kitPinName, kitStripName, kitUsesBoard, linkWidthMm } from './kitStrips';
-import { jointOfOutput, partLines, standParts, type MechanismPart, type PartJoint } from './mechanismParts';
+import { jointOfOutput, partLines, type MechanismPart, type PartJoint } from './mechanismParts';
 import { SCENE_PX_PER_MM } from './coordinates';
 import { isBoardPin } from './characterPinPlan';
 import { hasCardAround } from './outlineContainment';
@@ -206,7 +207,7 @@ export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition, isCl
     // piece gets holes there instead of its pins to MotionCraft's board. Without two such holes, or without pins that reach
     // to the front, a cross beam with a brace makes the ground reach under the part (`groundTriangle`). Where that leaves no
     // two holes either, somebody holds the part at its marks.
-    const canStand = standParts(check.parts, physicalKit, 1).length > 0;
+    const canStand = kitStandParts(check.parts, physicalKit, 1).length > 0;
     const pivotPoints = fixed.map(({ point }) => point);
     const outlines = new Map(plan.character.parts.map(part => [part.sourcePartId, part.outline]));
     const joints = [...plan.character.fixedPins.filter(pin => !isBoardPin(pin)), ...plan.character.freePivots];
@@ -235,7 +236,7 @@ export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition, isCl
     /** The cross beam for the first part that the ground beam alone cannot hold. */
     const crossBeamFor = (beam: GroundFrame, partIds: readonly string[]): (GroundTriangle & { partId: string }) | undefined => {
         // The brace is two layers behind the ground beam, with the cross beam between them somewhere else.
-        if (kit.joint.partsPerPin < 3 || !standParts(check.parts, physicalKit, 1, [0]).length) return undefined;
+        if (kit.joint.partsPerPin < 3 || !kitStandParts(check.parts, physicalKit, 1, [0]).length) return undefined;
         const free = freeHolesOf(beam).map(({ at }) => at);
         const isFlush = kit.joint.kind === 'pin';
         for (const partId of partIds.filter(id => free.filter(at => hasRoom(id, at)).length < 2)) {
@@ -335,7 +336,7 @@ export const kitBuildForPlan = (plan: BuildPlanV1, kitInput: KitDefinition, isCl
 
     build.characterPins = characterPinsOn(frame);
     const standing = build.characterPins.filter(isPinned);
-    const stand = standParts(check.parts, physicalKit, standing.length, inCrossBeam(standing));
+    const stand = kitStandParts(check.parts, physicalKit, standing.length, inCrossBeam(standing));
     const [standPins, standAxles] = ['Pin', 'Axle'].map(label => stand.filter(part => part.kind === 'pin' && part.label === label));
 
     const parts = new Map<string, KitPartLineV1>();
