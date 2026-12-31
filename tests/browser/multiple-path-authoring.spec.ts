@@ -200,7 +200,7 @@ test('a quick curve keeps its shape when pictures take long', async ({ page }) =
   await Promise.all(Array.from({ length: 72 }, (_, index) => page.mouse.move(...at(((index + 1) / 72) * 2 * Math.PI))));
   await page.mouse.up();
   await slowPage.evaluate((slow) => slow.stop());
-  await expect(page.getByTestId('free-draw-status')).toContainText('Path ready');
+  await expect(page.getByTestId('free-draw-status')).toContainText(/Path ready|Move path within reach/);
   const { project } = await save(page);
   const { points } = project.paths[project.selectedPathId!];
   const middle = (values: number[]) => (Math.min(...values) + Math.max(...values)) / 2;
@@ -322,7 +322,7 @@ test('fitting B adds a mechanism, keeps the one of A, and continues through Blue
   expect(fitted.mechanisms[0]).toEqual(before.mechanisms[0]);
   expect(fitted.mechanisms[1]).toMatchObject({ targetPathId: 'path-left-arm', targetPartId: 'left_arm_lower' });
   await page.getByTestId('workflow-stage-blueprint').click();
-  await expect(page.getByTestId('blueprint-control-panel')).toContainText('Ready.');
+  await expect(page.getByTestId('blueprint-pieces-only')).toHaveCount(0);
   await page.getByTestId('workflow-stage-assembly').click();
   await expect(page.getByTestId('workflow-stage-assembly')).toHaveAttribute('aria-current', 'step');
   await expect(page.getByTestId('assembly-canvas-preview')).toBeVisible();

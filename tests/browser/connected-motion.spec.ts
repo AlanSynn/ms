@@ -129,7 +129,7 @@ test('drawn hand motion keeps the arm connected and custom joints survive files 
   await page.mouse.move(hand.x - 42, hand.y - 40, { steps: 6 });
   await page.mouse.move(hand.x + 4, hand.y - 68, { steps: 6 });
   await page.mouse.move(hand.x + 20, hand.y - 12, { steps: 6 }); await page.mouse.up();
-  await expect(page.getByTestId('free-draw-status')).toContainText('Path ready');
+  await expect(page.getByTestId('free-draw-status'), 'a line beyond the arm is kept as it is drawn').toContainText('Move path within reach');
 
   const joints = baseline.project.skeleton!.joints;
   const upperLength = distance(joints.right_shoulder.position, joints.right_elbow.position);
