@@ -140,6 +140,24 @@ const NAME_CORNERS = [[1, 1], [-1, 1], [1, -1], [-1, -1]] as const;
 /** How far it can lie from its mark, in letter sizes. */
 const NAME_GAPS = Array.from({ length: 8 }, (_, step) => 0.4 + step / 2);
 
+type Dot = Point & { r: number };
+/** A line as dots that are half a `step` apart or closer. */
+const dotsAlong = (line: readonly Point[], step: number, r: number) => line.flatMap((from, index): Dot[] => {
+    const to = line[index + 1] ?? from;
+    const count = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / (step / 2)));
+    return Array.from({ length: count }, (_, at) => ({ x: from.x + (to.x - from.x) * at / count, y: from.y + (to.y - from.y) * at / count, r }));
+});
+/** Everything that a layout draws, without its labels: the beams, gears, paths, and the marks of the pins, which are this large. */
+export const layoutDots = ({ beam, behind, gears, paths, pivots, characterPins }: KitLayoutV1, step: number) => [
+    ...[...behind, ...(beam ? [beam] : [])].flatMap(({ startMm, endMm, widthMm }) => dotsAlong([startMm, endMm], step, widthMm / 2)),
+    ...gears.flatMap(({ xMm, yMm, pitchRadiusMm }) => dotsAlong(CIRCLE.map(({ x, y }) => ({ x: xMm + x * pitchRadiusMm, y: yMm + y * pitchRadiusMm })), step, step / 4)),
+    ...paths.flatMap(({ pointsMm, closed }) => dotsAlong(closed ? [...pointsMm, pointsMm[0]] : pointsMm, step, step / 4)),
+    ...[...pivots, ...characterPins].map(({ xMm, yMm }): Dot => ({ x: xMm, y: yMm, r: step }))
+];
+/** Whether one of these dots lies in a box around a point, or reaches into it. */
+export const dotReaches = ({ x, y, r }: Dot, at: Point, halfWidth: number, halfHeight: number) =>
+    Math.hypot(Math.max(0, Math.abs(x - at.x) - halfWidth), Math.max(0, Math.abs(y - at.y) - halfHeight)) <= r;
+
 /**
  * The layout with its hole numbers and names in letters of this size, and a frame that holds them. Each label lies where it
  * covers the least of the marks, the lines and the labels before it. `others` is what only one of the drawings has: a dot this
@@ -148,29 +166,15 @@ const NAME_GAPS = Array.from({ length: 8 }, (_, step) => 0.4 + step / 2);
 export const withKitLayoutLabels = (
     layout: KitLayoutV1, sizeMm: number, others: ReadonlyArray<{ line: readonly Point[]; radius: number }> = []
 ): LabelledKitLayoutV1 => {
-    const { beam, behind, gears, pivots, characterPins, paths, holeDiameterMm } = layout;
+    const { beam, behind, gears, pivots, characterPins, holeDiameterMm } = layout;
     // Everything drawn is dots, close enough together that no label fits between two of one line.
-    const dots = (line: readonly Point[], r = sizeMm / 4) => line.flatMap((from, index) => {
-        const to = line[index + 1] ?? from;
-        const count = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / (sizeMm / 2)));
-        return Array.from({ length: count }, (_, step) => ({ x: from.x + (to.x - from.x) * step / count, y: from.y + (to.y - from.y) * step / count, r }));
-    });
-    const drawn = [
-        ...[...behind, ...(beam ? [beam] : [])].flatMap(({ startMm, endMm, widthMm }) => dots([startMm, endMm], widthMm / 2)),
-        ...gears.flatMap(({ xMm, yMm, pitchRadiusMm }) => dots(CIRCLE.map(({ x, y }) => ({ x: xMm + x * pitchRadiusMm, y: yMm + y * pitchRadiusMm })))),
-        ...paths.flatMap(({ pointsMm, closed }) => dots(closed ? [...pointsMm, pointsMm[0]] : pointsMm)),
-        ...[...pivots, ...characterPins].flatMap(({ xMm, yMm }) => dots([{ x: xMm, y: yMm }], sizeMm)),
-        ...others.flatMap(({ line, radius }) => dots(line, radius))
-    ];
-    const covered = (text: string, at: Point) => drawn.filter(({ x, y, r }) => Math.hypot(
-        Math.max(0, Math.abs(x - at.x) - kitTextWidth(text, sizeMm) / 2),
-        Math.max(0, Math.abs(y - at.y) - sizeMm / 2)
-    ) <= r).length;
+    const drawn = [...layoutDots(layout, sizeMm), ...others.flatMap(({ line, radius }) => dotsAlong(line, sizeMm, radius))];
+    const covered = (text: string, at: Point) => drawn.filter(dot => dotReaches(dot, at, kitTextWidth(text, sizeMm) / 2, sizeMm / 2)).length;
     const labels: KitLayoutLabelV1[] = [];
     const put = (id: string, text: string, at: Point) => {
         const half = kitTextWidth(text, sizeMm) / 2;
         labels.push({ id, text, xMm: round(at.x), yMm: round(at.y) });
-        drawn.push(...dots([{ x: at.x - half, y: at.y }, { x: at.x + half, y: at.y }], sizeMm / 2));
+        drawn.push(...dotsAlong([{ x: at.x - half, y: at.y }, { x: at.x + half, y: at.y }], sizeMm, sizeMm / 2));
     };
 
     const numberHoles = ({ startMm, endMm, widthMm, holes }: KitLayoutBeamV1) => {
@@ -208,12 +212,20 @@ export const withKitLayoutLabels = (
     };
     // Each beam behind the ground beam has a name. Of its holes only those have a number that the steps name and that are not under the ground beam, which has numbers there.
     const standing = new Set(characterPins.flatMap(({ crossHole }) => crossHole ?? []));
+    const isAt = ({ x, y }: Point, xMm: number, yMm: number) => Math.hypot(x - xMm, y - yMm) <= 0.01;
     const usedOf = (strip: KitLayoutBeamV1) => strip.holes.filter(({ used }) => used).map(({ xMm, yMm }) => ({ x: xMm, y: yMm }));
+    [...behind].reverse().forEach(strip => {
+        // Where two of them are pinned together, each number says whose it is.
+        const others = behind.filter(other => other !== strip).flatMap(usedOf);
+        strip.holes.filter(({ number, used }) => used || (strip.id === 'cross' && standing.has(number)))
+            .filter(({ xMm, yMm }) => !beam || !usedOf(beam).some(at => isAt(at, xMm, yMm)))
+            .forEach(({ number, xMm, yMm }) => {
+                const whose = others.some(at => isAt(at, xMm, yMm)) ? `${strip.label} hole ` : '';
+                name(`${strip.id}-hole-${number}`, `${whose}${number}`, { x: xMm, y: yMm }, strip.widthMm / 2);
+            });
+    });
     behind.forEach(strip => {
         const others = [...behind, ...(beam ? [beam] : [])].filter(other => other !== strip).flatMap(usedOf);
-        strip.holes.filter(({ number, used }) => used || (strip.id === 'cross' && standing.has(number)))
-            .filter(({ xMm, yMm }) => !beam || usedOf(beam).every(({ x, y }) => Math.hypot(x - xMm, y - yMm) > 0.01))
-            .forEach(({ number, xMm, yMm }) => name(`${strip.id}-hole-${number}`, String(number), { x: xMm, y: yMm }, strip.widthMm / 2));
         const along = (share: number) => ({ x: strip.startMm.x + (strip.endMm.x - strip.startMm.x) * share, y: strip.startMm.y + (strip.endMm.y - strip.startMm.y) * share });
         name(strip.id, strip.label, [0.5, 0.25, 0.75].map(along), strip.widthMm / 2, others);
     });
