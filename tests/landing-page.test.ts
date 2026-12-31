@@ -344,7 +344,7 @@ assert.match(privacy, /anyone can read it on GitHub, so leave out names\. Watch 
 assert.doesNotMatch(classHtml, /never uploaded|has no accounts/, 'a class space build claims no account-free, upload-free flow');
 for (const fact of [
   'asks students for no name, email or birthday, and has no analytics',
-  'A project is uploaded only after a group joins with its card. Any other is kept only in the browser backup and in saved files.',
+  'A project leaves the browser only when a group joins with its card, somebody invites others to it, or somebody puts it in the public gallery. Any other is kept only in the browser backup and in saved files.',
   'Feedback is public on GitHub and is sent only when someone presses Send.', 'YouTube loads only when someone presses Watch video.',
 ]) assert.ok(classPrivacy.includes(fact), `the privacy section says: ${fact}`);
 // What the section no longer spells out stands on the page for schools, which it links.

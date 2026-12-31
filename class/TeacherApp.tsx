@@ -180,7 +180,7 @@ export const TeacherApp = () => {
     </main>
     <footer className="site-footer">
       <div className="inner footer-inner">
-        <p>Projects can hold drawings and photos of students. Export and delete a class when the term ends.</p>
+        <p>Projects can hold names that students wrote. Export and delete a class when the term ends.</p>
         <nav className="footer-links" aria-label="Terms and privacy">
           <a href="terms/">Teacher terms</a>
           <a href="privacy/">Privacy notice</a>
