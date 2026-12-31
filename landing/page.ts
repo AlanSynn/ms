@@ -7,7 +7,7 @@ import { homeLessons, MOTIONCRAFT_KIT } from './lessons/lessons';
 import {
   CLASSROOMS_HREF, GUIDES_HREF, KIT_HREF, LESSONS_HREF, TEACHER_HREF, escapeHtml, img, renderHeader, type Site,
 } from './shell';
-import { STAGE_SCRIPT, guideStage, heroStage, stageCss, stepStage } from './stage/markup';
+import { STAGE_SCRIPT, guideStage, heroStage, stepStage } from './stage/markup';
 import { chromeTokens } from './tokens';
 
 export { APP_HREF };
@@ -26,10 +26,10 @@ export const landingForwarderScript = () =>
   `(function(){var p=new URLSearchParams(location.search),h=location.hash,m=${JSON.stringify(MOVED_PLACES)};if(${JSON.stringify(LANDING_FORWARDED_QUERY_KEYS)}.some(function(k){return p.has(k)}))location.replace(${JSON.stringify(APP_HREF)}+location.search+h);else if(m.hasOwnProperty(h))location.replace(m[h]);else if(h.indexOf('#example-')===0)location.replace(${JSON.stringify(GUIDES_HREF)}+h);})();`;
 
 // The page uses the app's chrome tokens and no colors of its own (landing/tokens.ts).
-export const landingTokens = (indexHtml: string, css: string) => chromeTokens(indexHtml, css + stageCss);
+export const landingTokens = (indexHtml: string, css: string) => chromeTokens(indexHtml, css);
 
 export type LandingPageInput = Site & {
-  /** landing.css and home.css. */
+  /** landing.css, home.css and stage/stage.css. */
   css: string;
   /** landingTokens(index.html, css), which has the tokens of the stage too. */
   tokens: string;
@@ -133,7 +133,7 @@ export const renderLandingPage = ({ css, tokens, ...site }: LandingPageInput) =>
 <meta name="description" content="Students draw a motion, fit a linkage or gears to make it, and print the parts to cut out and build. Ready lessons, guides, and cut sheets for teachers.">
 <meta name="color-scheme" content="light">
 <link rel="icon" type="image/png" href="landing/icon.png">
-<style>${tokens}${css}${stageCss}</style>
+<style>${tokens}${css}</style>
 <script defer src="${STAGE_SCRIPT}"></script>
 </head>
 <body data-motioncraft-landing="${text(site.version)}">

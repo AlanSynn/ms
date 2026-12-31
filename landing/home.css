@@ -25,7 +25,7 @@
 .guide-foot { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-top: .75rem; }
 .shot { aspect-ratio: 4 / 3; }
 .shot > * { display: block; width: 100%; height: 100%; object-fit: cover; }
-.shot .photo { border: 1px solid var(--ms-line-strong); border-radius: var(--ms-radius-lg); }
+.guide-stage, .shot { overflow: hidden; border: 1px solid var(--ms-line-strong); border-radius: var(--ms-radius-lg); background: var(--ms-bg); }
 .side p { margin-top: .75rem; }
 .study { max-width: 36rem; margin-top: 1.625rem; color: var(--ms-text-soft); }
 .more { display: inline-flex; align-items: center; min-height: 44px; font-weight: 650; }

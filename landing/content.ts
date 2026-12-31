@@ -3,7 +3,7 @@
 // same guides; enabling a guide adds its card to the guides page (and its screenshot
 // must be captured, see docs/landing-page.md). Pure data: scripts/build-landing.ts
 // writes the files these entries name.
-import { CLASSROOM_LESSONS, hasOwnFigure } from '../utils/project';
+import { CLASSROOM_LESSONS, hasOwnFigure, type ClassroomLessonId } from '../utils/project';
 import { CLASSROOM_ASSESSMENT_BUNDLES, MECHANISM_USE_EXAMPLES } from '../utils/classroomContent';
 import { ENABLED_MECHANISM_TYPES, isMechanismTypeEnabled } from '../utils/mechanismTemplates';
 import type { StageIconName } from '../components/stages/stageLayout';
@@ -180,7 +180,7 @@ export const landingExamples = () => enabledLessons().map(lesson => {
 });
 
 /** The three guides on the home page: a linkage that carries a whole figure, one that moves a part of it, and gears. */
-const HOME_GUIDES = ['flying-bird', 'elephant-trunk', 'spin-gears'];
+export const HOME_GUIDES: readonly ClassroomLessonId[] = ['flying-bird', 'elephant-trunk', 'spin-gears'];
 export const homeGuides = () => HOME_GUIDES.map(id => landingExamples().find(example => example.id === id)!);
 
 /** The guides with the character that everybody starts with: the studies compare how its limbs and its cut parts are shown. */

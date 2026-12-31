@@ -72,10 +72,24 @@ bun scripts/capture-landing-images.ts http://127.0.0.1:5410/app/
 
 The script opens each guide in a fresh browser profile with the current release notes marked read, captures at device pixel ratio 2, and writes WebP files at the sizes `landing/content.ts` declares: the Path screen (`lessons/`), Assembly step 2 and page 1 of the Waving arm cut sheet (`kit/`), each guide's Blueprint board (`guides/`), and Foundry with numbered marks for the student pages of the [ready lessons](lessons.md). It needs ImageMagick with WebP and Poppler's `pdftoppm`. Check every picture at its size on the page and update its description when what it shows changes.
 
+## The moving pictures
+
+`landing/stage/` holds them. The app makes the motions at build time, so the page shows only what can be built.
+
+| File | Holds |
+|---|---|
+| `people.ts` | the twelve people: skin, hair, face and clothes, painted on the starter figure's own pieces |
+| `moves.ts` | who does what (`CAST`), as swings of a hand or a foot. Fit motion finds a mechanism for each, and the app's solver gives 60 positions for each turn |
+| `draw.ts` | the SVG of a figure, the same at build time and in the browser |
+| `markup.ts`, `stage.css`, `client.ts` | the pictures in the HTML, their look, and what moves them |
+
+To add a person, add them to `people.ts` and `CAST`; the number has to stay a multiple of `CAST_SIZE`. `HOME_GUIDES` in `content.ts` names the three guides to turn. `scripts/build-stage.ts` writes the script with all positions in it.
+
 ## Checks
 
 - `tests/landing-page.test.ts` (in `bun run test` and `test:all`): what every page keeps (one h1, relative addresses, no outside loads, the app's tokens only, pictures at their declared sizes with descriptions), the home page's limits and its one primary action, the study's counts, captions and quotes, a row for each lesson, cards that match the offered guides, kit files whose rows match their contents, the forwarder, the facts under Privacy, and, after a site build, that every address exists and each cut sheet is a Letter PDF.
 - `tests/browser/landing.spec.ts` (CI and the tag release): the home page opens the app, its opening fits a 1366 × 768 screen, old places lead on, every picture loads and every download answers with its file type, lessons and guides lead into the app, journal questions and Copy link reach it, and all five pages fit 390px with 44px controls, keep their rows whole from 390px to 1440px, and have no line of running text wider than 36rem. Run it on builds with and without the class space: the class space adds a header link and Group card.
+- `tests/landing-stage.test.ts`: every mechanism on the home page passes the check that Blueprint makes before it calls a build ready, the people keep the pieces of the starter figure, and the pictures are complete without script. `tests/browser/landing-stage.spec.ts` (CI and the tag release): the film plays, Pause, a hand and reduced motion stop it, and the wheels turn by pointer and by arrow keys.
 - `bun run test:bundle-budget` reports `landingPage`: the first screen of the home page (HTML, script, icon and font) within 110 kB, the whole of it within 125 kB, and a limit for each page beside it (`SITE_PAGE_LIMIT_BYTES`).
 
 ## Compare five entrances

@@ -56,7 +56,7 @@ jobs:
         env:
           PLAYWRIGHT_SERVER: preview
           PLAYWRIGHT_WORKERS: 3
-        run: env -u NO_COLOR bunx playwright test tests/browser/landing.spec.ts
+        run: env -u NO_COLOR bunx playwright test tests/browser/landing.spec.ts tests/browser/landing-stage.spec.ts
 
       - name: Run isolated interaction checks
         env:

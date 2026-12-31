@@ -24,7 +24,7 @@ import { CLASSROOM_LESSONS } from '../utils/project';
 
 const root = process.cwd();
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
-const css = read('landing/landing.css') + read('landing/home.css');
+const css = read('landing/landing.css') + read('landing/home.css') + read('landing/stage/stage.css');
 const pagesCss = read('landing/landing.css') + read('landing/pages.css');
 const indexHtml = read('index.html');
 const tokens = landingTokens(indexHtml, css);

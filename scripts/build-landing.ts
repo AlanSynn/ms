@@ -15,7 +15,6 @@ import { renderKitPage } from '../landing/kit';
 import { renderLessonsPage } from '../landing/lessons/list';
 import { landingTokens, renderLandingPage } from '../landing/page';
 import { CLASSROOMS_HREF, GUIDES_HREF, KIT_HREF, LESSONS_HREF } from '../landing/shell';
-import { STAGE_SCRIPT } from '../landing/stage/markup';
 import { createBuildPlanV1 } from '../utils/buildPlan';
 import { makeBuildPlanCutSvg } from '../utils/buildPlanCutSvg';
 import { createCharacterTemplateArtifact } from '../utils/fabrication';
@@ -23,6 +22,7 @@ import { makeCharacterTemplatePdfFromBuildPlan } from '../utils/fabricationCusto
 import { defaultPhysicalKit } from '../utils/coordinates';
 import { createGuideProject } from '../utils/guideFigures';
 import { buildLessons } from './build-lessons';
+import { buildStage } from './build-stage';
 import { buildStudies } from './build-studies';
 import { buildStudio } from './build-studio';
 import { boardSheetsPdf, kitSheetPdf } from './kit-sheet-pdf';
@@ -95,9 +95,9 @@ for (const { title, source, file, pdf } of LANDING_KIT_GROUPS.flatMap(group => g
 const classSpace = process.env.VITE_CLASS_SPACE === '1' && process.env.TAURI_PLATFORM === undefined;
 const site = { version, classSpace };
 // The home page has its styles in it, so that it is there with one request.
-const css = ['landing.css', 'home.css'].map(file => readFileSync(join(root, 'landing', file), 'utf8')).join('').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\n{2,}/g, '\n');
+const css = ['landing.css', 'home.css', 'stage/stage.css'].map(file => readFileSync(join(root, 'landing', file), 'utf8')).join('').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\n{2,}/g, '\n');
 write('index.html', renderLandingPage({ ...site, css, tokens: landingTokens(readFileSync(join(root, 'index.html'), 'utf8'), css) }));
-write(STAGE_SCRIPT, '');
+await buildStage();
 write('landing/pages.css', await siteCss('landing/pages.css'));
 write(`${LESSONS_HREF}index.html`, renderLessonsPage(site));
 write(`${GUIDES_HREF}index.html`, renderGuidesPage(site));
