@@ -90,6 +90,9 @@ assert.deepEqual(releaseNotesForVersion('0.0.28').slice(1), releaseNotesForVersi
   'the ready guides release adds to the archive and keeps every published entry');
 assert.deepEqual(releaseNotesForVersion('0.0.13'), [], 'future updates are not shown in older builds');
 assert.deepEqual(releaseNotesForVersion('invalid'), []);
+assert.equal(releaseNoteForVersion('0.0.29')?.id, 'natural-folds-v1');
+assert.deepEqual(releaseNotesForVersion('0.0.29').slice(1), releaseNotesForVersion('0.0.28'),
+  'the natural folds release adds to the archive and keeps every published entry');
 const fixture = (id: string, version: string): ReleaseNote => ({
   id, version, highlights: [{ title: id, text: 'An implemented update.' }],
 });
