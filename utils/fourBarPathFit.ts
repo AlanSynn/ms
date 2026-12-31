@@ -4,6 +4,7 @@ import type {
   ProjectMotionPath,
   ProjectState,
 } from '../types';
+import { mechanismsBeside } from './characterOnMechanism';
 import { sceneToBoardRaw, SCENE_PX_PER_MM } from './coordinates';
 import { linkHoleCount } from './fabricationStackModel';
 import { linkWidthMm } from './kitStrips';
@@ -70,7 +71,10 @@ const fitCacheKey = (
       output.fit?.outputTraceId,
     ]),
   },
-});
+  // What may be in the way: the character, the objects, and the other mechanisms with their paths.
+  around: [project.partOrder, project.parts, project.skeleton, project.sceneObjects, project.paths, mechanismsBeside(project, mechanism)],
+  // A picture is a long text, and it is in nobody's way.
+}, (_, value) => typeof value === 'string' && value.length > 500 ? undefined : value);
 
 const cloneFitResult = (
   fitted: MechanismConfig,

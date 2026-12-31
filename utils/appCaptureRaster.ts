@@ -4,6 +4,8 @@ import {
 } from './appCapture';
 import { stripPngExif } from './appCapturePng';
 
+export { freezeAppView } from './appCapture';
+
 const MAX_RESOURCE_BYTES = 5_000_000;
 const MAX_RESOURCE_TOTAL = 10_000_000;
 const CSS_URL = /url\(\s*(['"]?)(.*?)\1\s*\)/g;

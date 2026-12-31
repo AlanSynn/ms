@@ -11,8 +11,8 @@ import {
   createEmptyProject,
   createSampleProject,
   loadProjectSnapshot,
-  replaceCharacterProject,
 } from "../utils/project";
+import { replaceCharacterProject } from "../utils/replaceCharacter";
 import { assertProjectRoundTrip } from "../utils/projectSerialization";
 import { createPortableProjectBlob } from "../runtime/persistence/projectDownloadJob";
 

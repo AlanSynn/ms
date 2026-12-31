@@ -11,8 +11,8 @@ import {
   createLessonProject,
   createSampleProject,
   loadProjectSnapshot,
-  replaceCharacterProject,
 } from "../utils/project";
+import { replaceCharacterProject } from "../utils/replaceCharacter";
 import {
   APP_STATE_VERSION,
   PORTABLE_PROJECT_FORMAT,

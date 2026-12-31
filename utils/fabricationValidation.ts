@@ -1,6 +1,6 @@
 import type { MechanismConfig, ProjectState } from '../types';
 import { mechanismsBeside } from './characterOnMechanism';
-import { collisionIssues, ownCollisionFixes } from './collidingParts';
+import { collisionFixes, collisionIssues } from './collidingParts';
 import { gearOutputFix, jammedPartIssues, mechanismBoardPlacementIssues, validateForFabricationWith, validateMechanismPreviewReadiness } from './fabricationValidationRules';
 import { kitCheckForMechanism } from './kitDesignCheck';
 
@@ -31,8 +31,9 @@ const jammedBy = (project: ProjectState, mechanism: MechanismConfig) => {
 
 /**
  * What stands in the way of building this one mechanism where it is: its parts, its holes on the board, the kit's parts, the
- * parts of the character that stay still, and two parts that it moves into each other. What else is wrong in the project, such as
- * a second mechanism on the same arm, or one whose path crosses this path, is not a reason against it.
+ * parts of the character that stay still, two parts that it moves into each other, and the links of another mechanism in its way.
+ * What else is wrong in the project, such as a second mechanism on the same arm, or one whose path crosses this path, is not a
+ * reason against it.
  */
 export const mechanismBuildBlockers = (project: ProjectState, mechanism: MechanismConfig): string[] => {
     const { physicalKit } = project.settings;
@@ -45,5 +46,5 @@ export const mechanismBuildBlockers = (project: ProjectState, mechanism: Mechani
     ];
     // Asked last, because the mechanism has to turn once for this.
     if (!blockers.length) blockers.push(...jammedBy(project, mechanism).map(({ message }) => message));
-    return blockers.length ? blockers : ownCollisionFixes(project, mechanism);
+    return blockers.length ? blockers : collisionFixes(project, mechanism);
 };

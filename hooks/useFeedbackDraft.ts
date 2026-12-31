@@ -5,11 +5,20 @@ import {
   type FeedbackCategory, type FeedbackContext, type FeedbackIssue,
   type FeedbackPayload, type FeedbackResponse,
 } from '../shared/feedbackProtocol';
-import { freezeAppView, type FrozenAppView } from '../utils/appCapture';
-import { onDemand } from '../runtime/onDemand';
+import type { FrozenAppView } from '../utils/appCapture';
+import { ahead, onDemand } from '../runtime/onDemand';
 
-const appCaptureRaster = onDemand(() => import('../utils/appCaptureRaster'));
+/** What takes the picture for a report. The picture is taken before the panel opens, so this has to be here by then. */
+let capture: typeof import('../utils/appCaptureRaster') | undefined;
+const captureFile = ahead(async () => { capture = await import('../utils/appCaptureRaster'); });
 const feedbackClient = onDemand(() => import('../utils/feedbackClient'));
+
+/** So long Feedback waits for that. Then it opens, and the report goes without a picture. */
+const CAPTURE_WAIT_MS = 1_000;
+export const withCapture = (open: () => void) => {
+  if (capture) open();
+  else void Promise.race([captureFile().catch(() => undefined), new Promise(resolve => setTimeout(resolve, CAPTURE_WAIT_MS))]).then(open);
+};
 
 export type FeedbackDraft = {
   submissionId: string;
@@ -58,16 +67,12 @@ export const useFeedbackDraft = ({ rootRef, stage }: {
       capture: 'preparing', includeScreenshot: true, phase: 'editing',
     };
     update(next);
-    // Synchronous freeze precedes panel render, lazy imports, and transient timers.
+    // Synchronous freeze precedes panel render and transient timers.
     try {
-      if (!rootRef.current) throw new Error('No app view');
-      const frozen = freezeAppView(rootRef.current);
+      if (!rootRef.current || !capture) throw new Error('No app view');
+      const frozen = capture.freezeAppView(rootRef.current);
       pendingCapture.current = frozen;
-      void appCaptureRaster().then(module => {
-        if (pendingCapture.current !== frozen) return { status: 'failed' as const, reason: 'Capture discarded.' };
-        return module.rasterizeAppView(frozen);
-      })
-        .then(result => {
+      void capture.rasterizeAppView(frozen).then(result => {
           const current = draftRef.current;
           if (!mounted.current || current?.submissionId !== next.submissionId || current.capture !== 'preparing') return;
           update(result.status === 'ready'

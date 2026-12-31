@@ -6,7 +6,8 @@ import {
     motionPreviewForTarget, motionPreviewForProject, pointOnProjectPath, preferredMotionJointId, type MotionPreview,
 } from '../utils/motion';
 import { createGuideProject } from '../utils/guideFigures';
-import { buildSkeleton, CLASSROOM_LESSONS, createEmptyProject, createSampleProject, replaceCharacterProject, loadProjectSnapshot, serializeProject } from '../utils/project';
+import { buildSkeleton, CLASSROOM_LESSONS, createEmptyProject, createSampleProject, loadProjectSnapshot, serializeProject } from '../utils/project';
+import { replaceCharacterProject } from '../utils/replaceCharacter';
 import { isMechanismTypeEnabled } from '../utils/mechanismTemplates';
 
 const near = (actual: number, expected: number, label: string, tolerance = 1e-6) =>

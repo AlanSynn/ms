@@ -20,7 +20,7 @@ export const partsInUse = (project: Pick<ProjectState, 'mechanisms' | 'settings'
     mechanismsInUse(project).flatMap(mechanism => mechanismParts(mechanism, project.settings.physicalKit));
 
 /** The pin on which a mechanism holds what this output moves. */
-const pinOfOutput = (mechanism: MechanismConfig, { portId }: MechanismOutputBinding, kit: PhysicalKitSettings) =>
+export const pinOfOutput = (mechanism: MechanismConfig, { portId }: Pick<MechanismOutputBinding, 'portId'>, kit: PhysicalKitSettings) =>
     mechanismParts(mechanism, kit).find(({ id }) => id === `pin-${jointOfOutput(mechanism, portId)}`);
 
 /** A limb of the character that a mechanism moves. */
