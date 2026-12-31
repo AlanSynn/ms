@@ -9,10 +9,12 @@ type UseAppCommandBindingsOptions = {
   disabled?: boolean;
 };
 
-const isTypingShortcutTarget = (target: EventTarget | null) =>
-  target instanceof HTMLElement &&
-  (target.isContentEditable ||
-    ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+/** Only where somebody types does a shortcut stay with the field: Undo there takes back the typing. */
+export const isTypingShortcutTarget = (target: Partial<HTMLInputElement> | null) =>
+  Boolean(target?.isContentEditable) ||
+  target?.tagName === "TEXTAREA" ||
+  (target?.tagName === "INPUT" &&
+    !/^(range|checkbox|radio|color|file|button)$/.test(target.type ?? ""));
 
 /**
  * An open dialog owns the keyboard, so Undo or Alt+5 never act on the project behind it. Every
@@ -34,7 +36,7 @@ export const useAppCommandBindings = ({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (disabled) return;
-      if (isTypingShortcutTarget(event.target)) return;
+      if (isTypingShortcutTarget(event.target as HTMLInputElement | null)) return;
       if (isDialogOpen()) return;
       const commandId = commandIdForKeyboardEvent(event);
       if (!commandId) return;
