@@ -39,6 +39,9 @@ const printable = (text: string) => [...text.normalize('NFC')]
   .map(character => (/[ -~ -ÿ]/.test(character) || WIN_ANSI_EXTRA.includes(character) ? character : '?'))
   .join('');
 
+/** Whether a card shows the name as it was written. */
+export const printsOnCards = (name: string) => printable(name) === name.normalize('NFC');
+
 export const groupCardsPdf = async (options: CardsRequest) => {
   const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib');
   const pdf = await PDFDocument.create();

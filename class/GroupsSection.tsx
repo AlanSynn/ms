@@ -7,7 +7,7 @@ import { ChevronRight } from 'lucide-react';
 import {
   CLASS_LIMITS, classVersionUrl, formatGroupCode, type ClassDetailResponse, type GroupDetail, type HeadInfo, type ProjectSummary,
 } from '../shared/classProtocol';
-import { groupCardsFile, printableCards } from './cardsPdf';
+import { groupCardsFile, printableCards, printsOnCards } from './cardsPdf';
 import { downloadBlob } from './download';
 import { deviceLabel, formatTime, plural } from './format';
 import { projectFileName, versionFile } from './projectFiles';
@@ -34,7 +34,11 @@ export const nextGroupName = (names: readonly string[]) => {
 
 const signedIn = (count: number) => (count ? `${plural(count, 'device')} signed in` : 'No devices signed in');
 
-export const GroupsSection = ({ detail, tools, reload }: { detail: ClassDetailResponse; tools: PageTools; reload: Reload }) => {
+export const GroupsSection = ({ detail, tools, reload, notLoaded }: {
+  detail: ClassDetailResponse; tools: PageTools; reload: Reload;
+  /** Why the list could not be loaded again, so what it says may be old. */
+  notLoaded?: string;
+}) => {
   const { api, onError, siteUrl } = tools;
   const { busy, message, run } = useAction(onError);
   const [name, setName] = useState(() => nextGroupName(detail.groups.map(group => group.name)));
@@ -42,12 +46,14 @@ export const GroupsSection = ({ detail, tools, reload }: { detail: ClassDetailRe
   const archived = detail.class.archivedAt !== null;
   const full = detail.groups.length >= CLASS_LIMITS.groupsPerClass;
   const { cards, missing } = printableCards(detail.groups);
+  const misprinted = [detail.class.name, ...detail.groups.map(group => group.name)].filter(shown => !printsOnCards(shown));
+  const taken = detail.groups.some(group => group.name === name.trim());
   // One primary: Add group until there is a card to print, then Print cards.
   const printIsNext = cards.length > 0;
 
   const add = () => {
     const groupName = name.trim();
-    if (!groupName) return;
+    if (!groupName || taken) return;
     void run('add', async () => {
       const group = await api.addGroup(detail.class.id, groupName);
       setName(nextGroupName([...detail.groups.map(other => other.name), group.name]));
@@ -75,6 +81,10 @@ export const GroupsSection = ({ detail, tools, reload }: { detail: ClassDetailRe
         </button>}
       </div>
     </div>
+    <ActionLine message={notLoaded ? { tone: 'error', text: `This list may be old. ${notLoaded}` } : null} testId="teacher-groups-old" />
+    {misprinted.length > 0 && <p className="hint" data-testid="teacher-names-misprinted">
+      Cards print ? for some letters of {misprinted.join(', ')}. Rename with the letters A to Z.
+    </p>}
     {detail.groups.length === 0
       ? <p className="empty">No groups yet. Each group gets a card with a QR code and an 8-character code.</p>
       : <ul className="groups">
@@ -82,8 +92,8 @@ export const GroupsSection = ({ detail, tools, reload }: { detail: ClassDetailRe
       </ul>}
     {!archived && <NameForm label="Group name" value={name} onChange={setName} onSubmit={add} maxLength={CLASS_LIMITS.groupNameLength}
       placeholder="Table 1" selectOnFocus inputDisabled={full} primary={!printIsNext} busy={busy === 'add'}
-      canSubmit={busy === null && !full && Boolean(name.trim())} submit={busy === 'add' ? 'Adding…' : 'Add group'}
-      hint={full ? `A class can have ${CLASS_LIMITS.groupsPerClass} groups.` : 'Leave out student names.'} />}
+      canSubmit={busy === null && !full && !taken && Boolean(name.trim())} submit={busy === 'add' ? 'Adding…' : 'Add group'}
+      hint={full ? `A class can have ${CLASS_LIMITS.groupsPerClass} groups.` : taken ? `${name.trim()} is there already. Use another name.` : 'Leave out student names.'} />}
     <ActionLine message={message} testId="teacher-groups-status" />
   </section>;
 };
