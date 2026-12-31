@@ -10,8 +10,8 @@ import { enabledLessons } from '../landing/content';
 const ANSWERED = /^(?:getting-started-(?:close|card-guided|card-humanoid)|guided-project-card-[\w-]+)$/;
 
 const nothing = () => undefined;
-const page = (startsWithGuides: boolean) => renderToStaticMarkup(<GettingStartedDialog guidedLessons={enabledLessons()}
-  startsWithGuides={startsWithGuides} hideForSession={false} onLesson={nothing} onSample={nothing} onPackage={nothing}
+const page = (startsWith?: 'guides') => renderToStaticMarkup(<GettingStartedDialog guidedLessons={enabledLessons()}
+  startsWith={startsWith} hideForSession={false} onLesson={nothing} onSample={nothing}
   onOpenProject={nothing} onRecover={nothing} onHideForSessionChange={nothing} onClose={nothing} />)
   .replace(/<(button|input)([^>]*?)(\/?>)/g, (_tag, name: string, attributes: string, end: string) => {
     const id = /data-testid="([^"]*)"/.exec(attributes)?.[1] ?? '';
@@ -19,4 +19,4 @@ const page = (startsWithGuides: boolean) => renderToStaticMarkup(<GettingStarted
   })
   .replace(/ data-(?!press=)[\w-]+="[^"]*"/g, '');
 
-process.stdout.write(page(false) + page(true));
+process.stdout.write(page() + page('guides'));

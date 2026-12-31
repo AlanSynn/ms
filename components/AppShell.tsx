@@ -1,4 +1,4 @@
-export { GettingStartedDialog, type GuidedLessonTile } from './shell/GettingStartedDialog';
+export { GettingStartedDialog, type GuidedLessonTile, type LinkedStart } from './shell/GettingStartedDialog';
 export { WorkflowRail } from './shell/WorkflowRail';
 export { TopCommandBar } from './shell/TopCommandBar';
 export { ShortcutHelpDialog, AboutDialog } from './shell/ShellDialogs';

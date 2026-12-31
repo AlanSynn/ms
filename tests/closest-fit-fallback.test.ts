@@ -390,10 +390,7 @@ for (const warning of [
 
 let flowCommittedProject = project;
 for (const action of flowDispatches) flowCommittedProject = applyProjectAction(flowCommittedProject, action);
-const reopenedFlow = (await runProjectImportJob({
-  kind: 'project',
-  file: new File([serializeProject(flowCommittedProject)], 'closest.motionsmith'),
-})).project;
+const reopenedFlow = (await runProjectImportJob(new File([serializeProject(flowCommittedProject)], 'closest.motionsmith'))).project;
 const reopenedFlowMechanism = reopenedFlow.mechanisms.find((mechanism) => mechanism.id === flowCommittedMechanism.id);
 assert(reopenedFlowMechanism, 'portable import reopens the committed mechanism');
 assert.equal(

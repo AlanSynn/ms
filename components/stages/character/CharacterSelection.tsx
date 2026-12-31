@@ -2,7 +2,6 @@ import { part } from "../../ui/part";
 import {
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
 import type {
@@ -13,8 +12,7 @@ import type {
   ProjectState,
   SceneObject,
 } from "../../../types";
-import { type ClassroomLessonTemplate, uid } from "../../../utils/project";
-import { createSceneObjectImageWorkerClient } from "../../../runtime/import/sceneObjectImageWorkerClient";
+import { type ClassroomLessonTemplate, defaultSkeleton, uid } from "../../../utils/project";
 import { viewKeyFor } from "../../../utils/viewer3d";
 import { DeferredThreePuppetPreview } from "../../DeferredThreePuppetPreview";
 import {
@@ -24,16 +22,15 @@ import {
   inspectorPane,
   workflowPane,
 } from "../stageLayout";
-import { CharacterImportControls } from "./CharacterImportControls";
+import { CharacterControls } from "./CharacterControls";
 import { CharacterLessonOwnership } from "./CharacterLessonOwnership";
 import { ContextHelp } from "../../ui/ContextHelp";
-import type { CharacterImportProgressStore } from "../../../runtime/import/characterImportProgressStore";
 import type { AppCommandHandlerMap } from "../../../utils/appCommands";
 import { createDrawableObject } from "../../../utils/artworkTargets";
 import { motionPreviewForTarget } from "../../../utils/motion";
 import { pulledLimb } from "../../../utils/motionChains";
 import { cutObjects } from "../../../utils/objectOnMechanism";
-import { Paintbrush } from "lucide-react";
+import { Paintbrush, PersonStanding } from "lucide-react";
 
 const CharacterInspectorPlaceholder = ({
   name,
@@ -55,26 +52,22 @@ const CharacterArtworkWorkspace = part(async () => (await import("./CharacterArt
   close: ({ onClose }) => onClose,
 });
 
-const CharacterImportReviewBoundary = part(async () => (await import("./CharacterImportOverlays")).CharacterImportReviewBoundary, { appears: () => true });
-const CharacterImportStatusDock = part(async () => (await import("./CharacterImportOverlays")).CharacterImportStatusDock, { appears: () => true });
+const ChangePersonDialog = part(async () => (await import("./ChangePersonDialog")).ChangePersonDialog, { close: ({ onClose }) => onClose });
+
 const CharacterSetupPanel = part(async () => (await import("./CharacterSetupPanel")).CharacterSetupPanel,
   { waiting: ({ selectedEditablePart }) => <CharacterInspectorPlaceholder name={selectedEditablePart?.name ?? "No part"} /> });
 const SceneObjectInspector = part(async () => (await import("./SceneObjectInspector")).SceneObjectInspector,
   { waiting: ({ object }) => <CharacterInspectorPlaceholder name={object.name} /> });
 /** What this step shows as soon as it opens. */
-export const preloadCharacterStage = () => Promise.all([CharacterSetupPanel, CharacterImportReviewBoundary, CharacterImportStatusDock].map((each) => each.preload()));
+export const preloadCharacterStage = () => CharacterSetupPanel.preload();
 
 export const CharacterSelection = ({
   project,
   dispatch,
-  characterImportProgress,
   onOpenGettingStarted,
-  onAccept,
-  onDiscard,
-  onPackage,
   onImport,
   onEditCharacter: onEditCharacterCommand,
-  onSaveSkeleton,
+  onChangePerson,
   activeClassroomLesson,
   resetLesson,
   goStage,
@@ -83,26 +76,20 @@ export const CharacterSelection = ({
 }: {
   project: ProjectState;
   dispatch: (action: ProjectAction) => void;
-  characterImportProgress: CharacterImportProgressStore;
   onOpenGettingStarted: () => void;
-  onAccept: () => void;
-  onDiscard: () => void;
-  onPackage: (files: FileList | File[]) => void;
   onImport: (file: File) => void;
   onEditCharacter: () => void;
-  onSaveSkeleton: () => void;
+  onChangePerson: (project: ProjectState) => void;
   activeClassroomLesson?: ClassroomLessonTemplate;
   resetLesson: () => void;
   goStage: (stage: AppStage) => void;
   commandHandlers: AppCommandHandlerMap;
   onPause: () => void;
 }) => {
-  const packageInputRef = useRef<HTMLInputElement>(null);
-  const objectInputRef = useRef<HTMLInputElement>(null);
-  const importInputRef = useRef<HTMLInputElement>(null);
   const [toolsReady, setToolsReady] = useState(false);
   const [painting, setPainting] = useState(false);
   const [draftObject, setDraftObject] = useState<SceneObject>();
+  const [changingPerson, setChangingPerson] = useState(false);
   // Edit rig opens the skeleton tools in the inspector instead of only switching stage.
   const [rigEditRequest, setRigEditRequest] = useState(0);
   const onEditCharacter = () => {
@@ -110,27 +97,6 @@ export const CharacterSelection = ({
     onEditCharacterCommand();
   };
   useEffect(() => { setPainting(false); setDraftObject(undefined); }, [project.metadata.id]);
-  const objectImageClient = useMemo(
-    () => createSceneObjectImageWorkerClient(),
-    [],
-  );
-  const latestObjectImportProjectRef = useRef(project);
-  latestObjectImportProjectRef.current = project;
-  const pendingObjectImportProjectRef = useRef<ProjectState | undefined>(undefined);
-  useEffect(() => () => {
-    pendingObjectImportProjectRef.current = undefined;
-    objectImageClient.dispose();
-  }, [objectImageClient]);
-  useEffect(() => {
-    const source = pendingObjectImportProjectRef.current;
-    if (!source || source === project) return;
-    pendingObjectImportProjectRef.current = undefined;
-    objectImageClient.cancel();
-    if (source.metadata.id === project.metadata.id) dispatch({
-      type: "set_processing",
-      processing: { stage: "error", message: "Project changed. Import object again.", progress: 0 },
-    });
-  }, [project, dispatch, objectImageClient]);
   useEffect(() => {
     const host = window as typeof window & {
       requestIdleCallback?: (
@@ -149,10 +115,8 @@ export const CharacterSelection = ({
     const handle = window.setTimeout(() => setToolsReady(true), 250);
     return () => window.clearTimeout(handle);
   }, []);
-  const partPanelProject = project;
-  const partPanelDisabled = false;
-  const editableParts = partPanelProject.partOrder
-    .map((id) => partPanelProject.parts[id])
+  const editableParts = project.partOrder
+    .map((id) => project.parts[id])
     .filter((part): part is BodyPartLayer => Boolean(part));
   const sceneObjects = project.sceneObjectOrder
     .map((id) => project.sceneObjects[id])
@@ -161,7 +125,7 @@ export const CharacterSelection = ({
     ? project.sceneObjects[project.selectedSceneObjectId]
     : undefined;
   const selectedEditablePart =
-    (!partPanelDisabled && project.selectedPartId
+    (project.selectedPartId
       ? project.parts[project.selectedPartId]
       : undefined) ?? editableParts[0];
   const selectedPartId = selectedEditablePart?.id ?? "";
@@ -178,41 +142,17 @@ export const CharacterSelection = ({
       },
     };
   }, [project]);
+  // Each motion has to find its joint on the other person, so the tiger stays a tiger.
+  const canChangePerson = useMemo(() => {
+    const { joints } = defaultSkeleton();
+    return Object.values(project.paths).every(({ sceneObjectId, partId, targetAnchorJointId }) =>
+      sceneObjectId || joints[targetAnchorJointId ?? project.parts[partId]?.anchorJointId ?? ""]);
+  }, [project.paths, project.parts]);
   const cutObjectIds = new Set(cutObjects(project).map(({ id }) => id));
   const paintOwner = draftObject ?? selectedSceneObject ?? selectedEditablePart;
   const paintKind = draftObject || selectedSceneObject ? "object" : "part";
   const creativeOpen = painting && Boolean(paintOwner);
   const closePainting = () => { setPainting(false); setDraftObject(undefined); };
-  const addSceneObject = (file: File) => {
-    const source = project;
-    pendingObjectImportProjectRef.current = source;
-    const accept = () => {
-      if (pendingObjectImportProjectRef.current !== source || latestObjectImportProjectRef.current !== source) return false;
-      pendingObjectImportProjectRef.current = undefined;
-      return true;
-    };
-    objectImageClient.request(file, uid("object"), {
-      complete: ({ object }) => {
-        if (!accept()) return;
-        dispatch({ type: "upsert_scene_object", object });
-        if (source.processing.stage === "error") dispatch({
-          type: "set_processing",
-          processing: { stage: "ready", message: "Object added", progress: 100 },
-        });
-      },
-      failed: (error) => {
-        if (!accept()) return;
-        dispatch({
-          type: "set_processing",
-          processing: {
-            stage: "error",
-            message: error.message,
-            progress: 0,
-          },
-        });
-      },
-    }, source);
-  };
   return (
     <>
       <section
@@ -251,6 +191,11 @@ export const CharacterSelection = ({
                   onClick={() => { onPause(); setPainting(true); }}>
                   <Paintbrush size={16} /> Draw &amp; paint
                 </button>}
+                {canChangePerson && !creativeOpen && <button type="button" className={`${editableParts.length ? "btn-secondary mt-2" : "btn-primary mt-4"} w-full`}
+                  data-testid="character-change-person" data-feature-id="character.changePerson"
+                  onClick={() => { onPause(); setChangingPerson(true); }}>
+                  <PersonStanding size={16} /> {editableParts.length ? "Change person" : "Pick a person"}
+                </button>}
                 {(editableParts.length > 0 || !sceneObjects.length) && (
                   <section
                     className="character-part-list mt-4"
@@ -270,7 +215,7 @@ export const CharacterSelection = ({
                             type="button"
                             data-testid={`character-part-item-${part.id}`}
                             className={`character-part-list-item ${isActive ? "active" : ""}`}
-                            disabled={partPanelDisabled || Boolean(draftObject)}
+                            disabled={Boolean(draftObject)}
                             aria-pressed={isActive}
                             onClick={() =>
                               dispatch({ type: "select_part", partId: part.id })
@@ -315,7 +260,7 @@ export const CharacterSelection = ({
                           type="button"
                           data-testid={`scene-object-item-${object.id}`}
                           className={`character-part-list-item ${isActive ? "active" : ""}`}
-                          disabled={partPanelDisabled || Boolean(draftObject)}
+                          disabled={Boolean(draftObject)}
                           aria-pressed={isActive}
                           onClick={() =>
                             dispatch({
@@ -342,15 +287,9 @@ export const CharacterSelection = ({
                     })}
                   </div>
                 </section>
-                <CharacterImportControls
-                  packageInputRef={packageInputRef}
-                  objectInputRef={objectInputRef}
-                  importInputRef={importInputRef}
+                <CharacterControls
                   onOpenGettingStarted={onOpenGettingStarted}
-                  onAddSceneObject={addSceneObject}
                   onDrawObject={() => { onPause(); setDraftObject(createDrawableObject(uid("object"))); setPainting(true); }}
-                  sceneObjectDisabled={partPanelDisabled}
-                  onPackage={onPackage}
                   onImport={onImport}
                 />
                 <details
@@ -358,26 +297,13 @@ export const CharacterSelection = ({
                   data-testid="character-processing-panel"
                 >
                   <summary>Tools</summary>
-                  {partPanelDisabled && (
-                    <p className="mt-2 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-800">
-                      Choose new character.
-                    </p>
-                  )}
                   <div className="mt-3 flex flex-wrap gap-2">
                     <button
                       className="btn-secondary"
                       aria-label="Edit rig"
-                      disabled={partPanelDisabled}
                       onClick={onEditCharacter}
                     >
                       Edit rig
-                    </button>
-                    <button
-                      className="btn-secondary"
-                      disabled={partPanelDisabled}
-                      onClick={onSaveSkeleton}
-                    >
-                      Save Skeleton
                     </button>
                   </div>
                 </details>
@@ -422,7 +348,7 @@ export const CharacterSelection = ({
                   <strong className="block mt-2">{paintOwner?.name}</strong>
                   <span className="block mt-2 text-xs text-slate-500">{paintKind === "part" ? "Character part" : "Flat object"}</span>
                 </section> : toolsReady ? (
-                  selectedSceneObject && !partPanelDisabled ? (
+                  selectedSceneObject ? (
                     <SceneObjectInspector
                       project={project}
                       object={selectedSceneObject}
@@ -431,8 +357,6 @@ export const CharacterSelection = ({
                   ) : (
                     <CharacterSetupPanel
                       selectedEditablePart={selectedEditablePart}
-                      partPanelProject={partPanelProject}
-                      partPanelDisabled={partPanelDisabled}
                       project={project}
                       dispatch={dispatch}
                       rigEditRequest={rigEditRequest}
@@ -448,19 +372,7 @@ export const CharacterSelection = ({
           }}
         />
       </section>
-      {toolsReady && (
-        <>
-          <CharacterImportStatusDock
-            project={project}
-            progressStore={characterImportProgress}
-          />
-          <CharacterImportReviewBoundary
-            progressStore={characterImportProgress}
-            onAccept={onAccept}
-            onDiscard={onDiscard}
-          />
-        </>
-      )}
+      {changingPerson && <ChangePersonDialog project={project} onChange={onChangePerson} onClose={() => setChangingPerson(false)} />}
     </>
   );
 };

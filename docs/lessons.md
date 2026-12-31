@@ -26,6 +26,8 @@ it, so it works for a class with files only as well as in a [class space](class-
 | `go/` | Goes on to `lessons/` |
 
 - **A word never changes and never goes away.** It is on paper in classrooms. `tests/lessons.test.ts` lists the words.
+- **An address is right however somebody types it.** `/Go/Gears`, `/gears` and `/Gears/card` lead to `go/gears/`. That is a rule in
+  Cloudflare, which lists the words ([deployment](deployment.md#rules-in-front-of-the-site)): a new word goes there too.
 - **Two addresses, because the address is all that the app knows.** With cards, the app has to ask for the card before the
   guide opens, or the group starts outside its class. Without cards, that dialog would be a dead end.
 - A start with `cardless` never asks for a card. At a station people come and go, and two devices that started the same guide

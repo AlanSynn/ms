@@ -3,7 +3,7 @@
 // same guides; enabling a guide adds its card to the guides page (and its screenshot
 // must be captured, see docs/landing-page.md). Pure data: scripts/build-landing.ts
 // writes the files these entries name.
-import { CLASSROOM_LESSONS, hasOwnFigure, type ClassroomLessonId } from '../utils/project';
+import { CLASSROOM_LESSONS, type ClassroomLessonId } from '../utils/project';
 import { CLASSROOM_ASSESSMENT_BUNDLES, MECHANISM_USE_EXAMPLES } from '../utils/classroomContent';
 import { ENABLED_MECHANISM_TYPES, isMechanismTypeEnabled } from '../utils/mechanismTemplates';
 import type { StageIconName } from '../components/stages/stageLayout';
@@ -21,7 +21,7 @@ export type LandingImage = { file: string; width: number; height: number; alt: s
 export const LANDING_IMAGES = {
   hero: {
     file: 'app-path.webp', width: 1366, height: 732,
-    alt: 'MotionCraft open on the Waving arm example in Path: a paper character in bright colors with yellow joint pins, and the violet path its raised right hand will follow.',
+    alt: 'MotionCraft open on the Waving arm example in Path: a character in bright colors with yellow joint pins, and the violet path its raised right hand will follow.',
   },
   assembly: {
     file: 'assembly-steps.webp', width: 958, height: 676,
@@ -105,7 +105,7 @@ export const CLASSROOM_STUDY: ClassroomStudy = {
     },
     {
       file: 'classroom-cutting.webp', width: 432, height: 324, caption: 'Cutting parts, joining links',
-      alt: 'Students work together in a computer lab: one cuts out the paper character\'s parts while another sets wooden links on the hole board. Faces are blurred.',
+      alt: 'Students work together in a computer lab: one cuts out the character\'s parts while another sets wooden links on the hole board. Faces are blurred.',
     },
     {
       file: 'classroom-board.webp', width: 432, height: 324, caption: 'Starting the build',
@@ -113,15 +113,15 @@ export const CLASSROOM_STUDY: ClassroomStudy = {
     },
     {
       file: 'classroom-fastening.webp', width: 432, height: 324, caption: 'Pinning the character to its links',
-      alt: 'Hands fasten a white paper character to wooden links on the hole board with brass paper fasteners.',
+      alt: 'Hands fasten a white character to wooden links on the hole board with brass paper fasteners.',
     },
     {
       file: 'classroom-parts.webp', width: 432, height: 324, caption: 'Laying out the character\'s parts',
-      alt: 'Students arrange the colored paper parts of their character on the hole board, with more cut-out parts spread across the table.',
+      alt: 'Students arrange the colored parts of their character on the hole board, with more cut-out parts spread across the table.',
     },
     {
       file: 'classroom-automaton.webp', width: 432, height: 324, caption: 'A finished automaton',
-      alt: 'A finished automaton: a student\'s colored paper character pinned to the hole board, its raised arm joined to wooden links.',
+      alt: 'A finished automaton: a student\'s colored character pinned to the hole board, its raised arm joined to wooden links.',
     },
   ],
   note: 'Photos from these classes, with faces and names hidden. The screens show the earlier version.',
@@ -182,9 +182,6 @@ export const landingExamples = () => enabledLessons().map(lesson => {
 /** The three guides on the home page: a linkage that carries a whole figure, one that moves a part of it, and gears. */
 export const HOME_GUIDES: readonly ClassroomLessonId[] = ['flying-bird', 'elephant-trunk', 'spin-gears'];
 export const homeGuides = () => HOME_GUIDES.map(id => landingExamples().find(example => example.id === id)!);
-
-/** The guides with the character that everybody starts with: the studies compare how its limbs and its cut parts are shown. */
-export const characterExamples = () => landingExamples().filter(({ id }) => !hasOwnFigure(id));
 
 export const landingMechanisms = () => ENABLED_MECHANISM_TYPES.map(type => {
   const example = MECHANISM_USE_EXAMPLES[type];

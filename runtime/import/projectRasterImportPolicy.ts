@@ -1,7 +1,6 @@
 import {
   assertLocalSceneObjectSvg,
   rasterImageDimensions,
-  sceneObjectImageMimeType,
   sceneObjectSvgDimensions,
   type ImageDimensions,
 } from "./sceneObjectImagePolicy";
@@ -253,45 +252,5 @@ export const validateProjectRasterSources = (
     );
   }
 
-  return state;
-};
-
-export const validateCharacterPackageRasterFiles = async (
-  files: readonly File[],
-): Promise<ProjectRasterImportSummary> => {
-  const seen = new Set<File>();
-  const state: RasterBudgetState = {
-    totalSourcePixels: 0,
-    uniqueSourceCount: 0,
-  };
-  for (const file of files) {
-    if (seen.has(file)) continue;
-    seen.add(file);
-    const mimeType = sceneObjectImageMimeType(file);
-    const label = `Character image ${file.name}`;
-    if (!mimeType) {
-      throw new Error(
-        `${label} uses an unsupported image format. Use PNG, JPEG, WebP, or local SVG artwork.`,
-      );
-    }
-    let dimensions: ImageDimensions | undefined;
-    if (mimeType === "image/svg+xml") {
-      if (file.size > PROJECT_RASTER_IMPORT_LIMITS.svgBytes) {
-        throw new Error(`${label} SVG is larger than the 512 KB classroom limit.`);
-      }
-      const svgText = await file.text();
-      assertLocalSceneObjectSvg(svgText);
-      dimensions = sceneObjectSvgDimensions(svgText);
-    } else {
-      const bytes = new Uint8Array(await file
-        .slice(0, PROJECT_RASTER_IMPORT_LIMITS.headerBytes)
-        .arrayBuffer());
-      dimensions = rasterImageDimensions(bytes, mimeType);
-    }
-    if (!dimensions) {
-      throw new Error(`${label} image dimensions could not be read safely.`);
-    }
-    addDimensionsToBudget(state, dimensions, label);
-  }
   return state;
 };

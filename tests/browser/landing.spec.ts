@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { dismissStartupAnnouncement } from './startupHarness';
+import { dismissStartupAnnouncement, openStarterRig } from './startupHarness';
 import { releaseNoteForVersion } from '../../utils/releaseNotes';
 import { RELEASE_READ_KEY } from '../../utils/releaseReadState';
 import { GETTING_STARTED_SESSION_KEY } from '../../utils/startupFlow';
@@ -100,7 +100,7 @@ test('a lesson link for a guide that is not offered shows Getting Started', asyn
 test('a lesson link leaves a browser backup for the student to choose', async ({ page }) => {
   await page.goto(APP_PATH);
   await dismissStartupAnnouncement(page);
-  await page.getByTestId('getting-started-card-humanoid').click();
+  await openStarterRig(page);
   await page.getByTestId('character-part-item-head').click();
   const rotation = page.getByTestId('stage-right-inspector').getByLabel('Rotation number', { exact: true });
   await rotation.fill('33');

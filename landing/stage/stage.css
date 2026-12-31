@@ -5,6 +5,7 @@
 .film-board .actor { position: relative; overflow: visible; }
 .film-board .holes { position: absolute; inset: 0; height: 100%; fill: var(--ms-line-strong); transition: opacity .4s; }
 .film-foot { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-top: .75rem; min-height: 2.75rem; }
+.film-actions { display: flex; gap: .75rem; }
 .beats { display: flex; flex-wrap: wrap; gap: .25rem 2.25rem; margin: 0; padding: 0; list-style: none; font-size: 1.1875rem; font-weight: 750; color: var(--ms-muted); }
 .beats li { padding-bottom: .125rem; border-bottom: 3px solid transparent; transition: color .2s, border-color .2s; }
 .film[data-beat='draw'] .beats li:nth-child(1), .film[data-beat='find'] .beats li:nth-child(2), .film[data-beat='build'] .beats li:nth-child(3) { color: var(--ms-ink); border-color: var(--ms-tile-path); }
@@ -38,5 +39,6 @@
   .film-board { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0 calc(100% * 30 / 460); }
   .film-board .actor:nth-of-type(n + 4) { display: none; }
   .film-foot { align-items: flex-start; }
+  .film-actions { flex-direction: column; }
   .beats { flex-direction: column; font-size: 1.0625rem; }
 }

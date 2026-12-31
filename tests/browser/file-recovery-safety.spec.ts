@@ -5,7 +5,7 @@ import { createSampleProject, loadProjectSnapshot, serializeProject } from "../.
 import { assertProjectRoundTrip } from "../../utils/projectSerialization";
 import { writeAutosaveSnapshot } from "../../utils/projectAutosaveTransactions";
 import { readBrowserAutosaveProbe } from "./autosaveIndexedDbProbe";
-import { dismissStartupAnnouncement } from "./startupHarness";
+import { dismissStartupAnnouncement, openStarterRig } from "./startupHarness";
 import { readPortableProjectBundle } from '../../runtime/versions/versionPortable';
 
 const APP_PATH = process.env.PLAYWRIGHT_BASE_PATH ?? process.env.VITE_BASE_PATH ?? "/";
@@ -218,9 +218,10 @@ test("prepared starters respect replacement cancellation and fence a late import
   await page.getByTestId("workflow-stage-character").click();
   await page.getByRole("button", { name: "Open Getting Started", exact: true }).click();
   page.once("dialog", dialog => dialog.dismiss());
-  await page.getByTestId("getting-started-card-humanoid").click();
+  await openStarterRig(page);
   await expect(page.getByTestId("getting-started-dialog")).toBeVisible();
   await expect(page.getByTestId("status-bar")).toContainText("Project unchanged");
+  await page.getByRole("button", { name: "Starters", exact: true }).click();
   await page.getByRole("button", { name: "Close", exact: true }).click();
   assertProjectRoundTrip(current, await savedProject(page));
   await page.getByRole("button", { name: "Open Getting Started", exact: true }).click();
@@ -228,7 +229,7 @@ test("prepared starters respect replacement cancellation and fence a late import
   await choose(page, serializeProject(fixture("Late import after starter")), "late.motionsmith");
   await expect.poll(() => page.evaluate(name => window.__fileSafety.count(name), IMPORT)).toBe(1);
   page.once("dialog", dialog => dialog.accept());
-  await page.getByTestId("getting-started-card-humanoid").click();
+  await openStarterRig(page);
   await expect(page.getByTestId("getting-started-dialog")).toHaveCount(0);
   const starter = await savedProject(page);
   expect(starter.metadata.id).not.toBe(current.metadata.id);

@@ -49,7 +49,7 @@ Write for a teacher deciding whether and how to use MotionCraft: say what studen
 - `lessons/`, `guides/`, `kit/` and `classrooms/` are the pages above, and `guides/#example-<guide id>` is one card.
 - `lessons/<id>/` is the page of a ready lesson, and `go/<word>` its address for the board ([Ready lessons](lessons.md#addresses)).
 - `app/` opens the app at Getting Started.
-- `app/?lesson=<guide id>` opens that guide on Character, unless the browser holds a backup; then Getting Started offers both.
+- `app/?lesson=<guide id>` opens that guide on Character, unless the browser holds a backup; then Getting Started offers both. `app/?person=<id>` does the same with a person of `utils/people.ts`.
 - `&assessment=motion-journal` (or `?assessment=` on its own) asks the Motion journal questions in Foundry and Assembly. Any other [question set](student-support.md#the-question-card) works the same way.
 - Older links keep working: the home page forwards any query that the app reads to `app/`, and the places that it had until 0.0.32 to their new pages (`MOVED_PLACES` in `landing/page.ts`).
 
@@ -78,12 +78,11 @@ The script opens each guide in a fresh browser profile with the current release 
 
 | File | Holds |
 |---|---|
-| `people.ts` | the twelve people: skin, hair, face and clothes, painted on the starter figure's own pieces |
 | `moves.ts` | who does what (`CAST`), as swings of a hand or a foot. Fit motion finds a mechanism for each, and the app's solver gives 60 positions for each turn |
 | `draw.ts` | the SVG of a figure, the same at build time and in the browser |
 | `markup.ts`, `stage.css`, `client.ts` | the pictures in the HTML, their look, and what moves them |
 
-To add a person, add them to `people.ts` and `CAST`; the number has to stay a multiple of `CAST_SIZE`. `HOME_GUIDES` in `content.ts` names the three guides to turn. `scripts/build-stage.ts` writes the script with all positions in it.
+The people are in `utils/people.ts`, where the app takes them from as well: a student can start with each of them. To add one, add them there and to `CAST`; the number has to stay a multiple of `CAST_SIZE`. `HOME_GUIDES` in `content.ts` names the three guides to turn. `scripts/build-stage.ts` writes the script with all positions in it.
 
 ## Checks
 
@@ -91,67 +90,3 @@ To add a person, add them to `people.ts` and `CAST`; the number has to stay a mu
 - `tests/browser/landing.spec.ts` (CI and the tag release): the home page opens the app, its opening fits a 1366 × 768 screen, old places lead on, every picture loads and every download answers with its file type, lessons and guides lead into the app, journal questions and Copy link reach it, and all five pages fit 390px with 44px controls, keep their rows whole from 390px to 1440px, and have no line of running text wider than 36rem. Run it on builds with and without the class space: the class space adds a header link and Group card.
 - `tests/landing-stage.test.ts`: every mechanism on the home page passes the check that Blueprint makes before it calls a build ready, the people keep the pieces of the starter figure, and the pictures are complete without script. `tests/browser/landing-stage.spec.ts` (CI and the tag release): the film plays, Pause, a hand and reduced motion stop it, and the wheels turn by pointer and by arrow keys.
 - `bun run test:bundle-budget` reports `landingPage`: the first screen of the home page (HTML, script, icon and font) within 110 kB, the whole of it within 125 kB, and a limit for each page beside it (`SITE_PAGE_LIMIT_BYTES`).
-
-## Compare five entrances
-
-A site build also serves `studies/`. The selector loads one site at a time. Switching designs keeps the public
-page being compared. Open site takes you to its standalone URL. The production homepage, old links and editor
-stay where they are. A class build adds the corresponding teacher space and policies under
-`class/studies/<design>/`, sharing the existing sign-in and API.
-
-| URL under `studies/` | First action | Question to investigate |
-|---|---|---|
-| `kinetic/` | Turn the tiger's crank, then shorten it | Can students predict the limits of a different wave? |
-| `field/` | Move between photographs of a classroom build | Can teachers anticipate missing materials and roles? |
-| `instrument/` | Scrub the crank with the foot trail visible | Can students locate a slow interval after the marks disappear? |
-| `press/` | Bring the actual print outlines together | Can students match holes on a new pair of pieces? |
-| `orbit/` | Exchange the driving and driven gears | Can students predict direction and speed separately? |
-
-The questions are proposals. Each Research page has its own printable comparison, the record from
-`CLASSROOM_STUDY` and the same reproducible simulation. It exports the two four-bar outputs at 360 input angles
-each, with millimeters measured from the input pivot. No classroom records go into the CSV.
-
-`scripts/build-studies.ts` generates the pages. The guide registry, print layout, gear profiles and solver run at
-build time. The browser gets samples and drawing commands. The tiger uses the guide's proportions with a second
-crank position for comparison. Switching to the editor opens the original guide. The decorated paper and gear
-illustrations also leave the actual downloads unchanged.
-
-Run `bun run test:browser tests/browser/website-studies.spec.ts` to check the controls, class links, and CSV.
-Use the same physical device for any comparison of lesson start time. No event tracking is included.
-
-## One lesson across the site
-
-Open `studio/` in a site build. Turn the wheel, move the star, switch holes and take the resulting pose to Build,
-Teach or Research. Links encode only a crank radius and an angle. The research figure can also specify a scale.
-Predictions, paper measurements and test scores stay in the current document. Download **Offline tiger** for a
-self-contained prediction activity and the two cut sheets. It starts at the outer hole, 0°. Print the lesson from
-Teach for the starting pose you selected and its QR code. The app guides still open their own original projects.
-
-The waving tiger uses the Waving arm solver branch with a different illustration and a marked point on the paw.
-At build time, `landing/studio/model.ts` checks a turn at each radius. The four-bar samples use the wheel center as
-the origin with y up. The paper model is half scale, with its detachable ruler zeroed at the shoulder. For the same
-pose, the ruler reading in millimeters is `(paw_y_mm - 160) / 2`. The support pin spacing on paper is 80 mm. Check
-the 50 mm bars on both sheets before comparing readings. A browser print preview cannot establish clearance,
-strength or wear in card. This is an untested paper pattern.
-
-### Proposed transfer test
-
-Does changing the crank radius help a group predict both endpoints on a different character? Within each class,
-randomize pairs to two turns at a fixed hole or one at each. Balance first holes, keep time and prompts equal
-and use the two projection links in Research with one pair at a time. Those links suppress the unstructured
-practice controls, cap playback at one six-second turn per trial, and use the same prompts. Switching tabs during
-playback aborts the session. Use the printable bird sheet before anyone sees the key.
-It changes both the crank radius (30 model mm) and the pivot-to-marker vector. This tests near transfer within
-one mechanism family. Two endpoints on one item cannot establish general understanding of mechanisms.
-
-Keep group assignment separate from the student drawings. Align the four registration crosses on the key and
-the task sheet. Have a scorer blind to assignment measure Euclidean distances from H and L to the corresponding
-crosshairs. The pair's outcome is their mean divided by the printed pivot-to-dot length. Report missing pairs by
-condition separately. Estimate the difference in mean errors (changed minus fixed) within each class. Report
-each class contrast and their equal-weight mean, with a randomization interval or permutation test preserving
-class and starting-hole blocks. A nonnegative contrast counts against the proposed benefit. Earlier classroom
-observations in `CLASSROOM_STUDY` did not test this activity.
-
-Run `bun run build` and `env -u NO_COLOR PLAYWRIGHT_SERVER=preview bunx playwright test tests/browser/studio.spec.ts`.
-The checks follow the shared pose, validate the CSV against the geometry, check print size and visit every route
-at phone width. The separate class build adds the teacher sign-in and policy pages at `class/studies/studio/`.

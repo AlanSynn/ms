@@ -19,6 +19,15 @@ export type ReleaseNote = ReleaseNoteRef & {
 // removal. Older releases remain bundled and readable.
 // Versions record when an update shipped, not which build may display it.
 export const RELEASE_NOTES: readonly ReleaseNote[] = [{
+  id: 'pick-a-person-v1',
+  version: '0.0.34',
+  highlights: [{
+    title: 'Pick a person and make them yours',
+    text: 'Start with one of twelve people, or change the person in Character later. Your motions stay. Everything on them is painted, so you can paint over it.',
+    destination: 'character.changePerson',
+    image: { path: 'release-notes/pick-a-person-v1.png', size: [1000, 548], alt: 'Pictures of the plain figure and of people to start with, each with other hair, a face and clothes.' },
+  }],
+}, {
   id: 'builds-up-v1',
   version: '0.0.32',
   highlights: [{
@@ -188,7 +197,6 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [{
   }, {
     title: 'Import a large photo',
     text: 'Import object makes a large photo smaller so it fits, and stands a sideways photo upright.',
-    destination: 'character.loadObjectFile',
     image: { path: 'release-notes/large-photo-v1.png', size: [600, 352], alt: "An imported picture of an owl, upright beside the character's head." },
   }, {
     title: "Reset brings back the guide's sizes",
@@ -207,7 +215,6 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [{
   }, {
     title: 'Photos keep only the picture',
     text: 'Import object leaves out where and when a photo was taken, and the camera. A photo named by its date is now called Photo.',
-    destination: 'character.loadObjectFile',
     image: { path: 'release-notes/photo-picture-only-v1.png', size: [1164, 304], alt: 'An imported picture of a kite beside its name, Photo, and the label Image object.' },
   }, {
     title: 'Look first, then answer',

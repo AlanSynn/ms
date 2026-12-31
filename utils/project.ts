@@ -17,7 +17,7 @@ import {
     StandardSkeleton,
     Transform
 } from '../types';
-import { boardHoles, boardToScene, defaultPhysicalKit, localPivotOffsetForScene, SCENE_PX_PER_MM, sceneBoundsForSheet, sceneToBoard, sceneToBoardRaw } from './coordinates';
+import { boardHoles, boardToScene, defaultPhysicalKit, localPivotOffsetForScene, SCENE_PX_PER_MM, sceneToBoard, sceneToBoardRaw } from './coordinates';
 import { FABRICATION_GEAR_SPECS, FABRICATION_RING_GEAR_SPEC } from './fabricationContract';
 import { fabricationPitchMmForMechanism, REFERENCE_DEFAULTS, isReferenceFoundryVisible, mechanismForSpacing, normalizeMechanismToFabricationSet, normalizeMechanismToReference } from './mechanismReference';
 import { motionJointChain, preferredMotionJointId } from './motionChains';
@@ -72,7 +72,6 @@ export const defaultSettings = (): AppSettings => ({
     simulationFriction: 0.18,
     simulationMassKg: 1,
     debugVisuals: false,
-    detailedProcessingSteps: false,
     classroomAssessmentKey: DEFAULT_CLASSROOM_ASSESSMENT_KEY,
     gridUnit: 'cm',
     fabricationReadyMode: true,
@@ -127,7 +126,6 @@ const normalizeAppSettings = (value: unknown, fallback = defaultSettings()): App
         simulationFriction: clampNumber(raw.simulationFriction, fallback.simulationFriction, 0, 2),
         simulationMassKg: clampNumber(raw.simulationMassKg, fallback.simulationMassKg, 0.05, 10),
         debugVisuals: typeof raw.debugVisuals === 'boolean' ? raw.debugVisuals : fallback.debugVisuals,
-        detailedProcessingSteps: typeof raw.detailedProcessingSteps === 'boolean' ? raw.detailedProcessingSteps : fallback.detailedProcessingSteps,
         classroomAssessmentKey: normalizeClassroomAssessmentKey(raw.classroomAssessmentKey ?? asRecord(raw.classroom).assessmentKey, fallback.classroomAssessmentKey),
         gridUnit: pickOne(raw.gridUnit, ['cm', 'inch', 'px'] as const, fallback.gridUnit),
         fabricationReadyMode: typeof raw.fabricationReadyMode === 'boolean' ? raw.fabricationReadyMode : fallback.fabricationReadyMode,
@@ -182,7 +180,7 @@ export const wouldCreateCycle = (joints: Record<string, StandardJoint>, jointId:
     return false;
 };
 
-const defaultSkeleton = () => {
+export const defaultSkeleton = () => {
     const skeleton = buildSkeleton([
         joint('root', 0, -70),
         joint('hip', 0, -70, 'root'),
@@ -1507,118 +1505,6 @@ export const lessonStartMechanism = (project: ProjectState, type: MechanismConfi
     resetProjectToLessonBaseline(project)?.mechanisms.find(mechanism =>
         mechanism.type === type && (!mechanism.targetPathId || Boolean(project.paths[mechanism.targetPathId])));
 
-export const normalizePartsToSheet = (parts: BodyPartLayer[], settings = defaultSettings()) => {
-    if (!parts.length) return { parts, scale: 1, center: { x: 0, y: 0 } };
-    const xs = parts.flatMap(p => [p.transform.x + p.bounds.x * p.transform.scale, p.transform.x + (p.bounds.x + p.bounds.width) * p.transform.scale]);
-    const ys = parts.flatMap(p => [p.transform.y + p.bounds.y * p.transform.scale, p.transform.y + (p.bounds.y + p.bounds.height) * p.transform.scale]);
-    const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
-    const width = Math.max(1, maxX - minX);
-    const height = Math.max(1, maxY - minY);
-    const sheet = sceneBoundsForSheet(settings.physicalKit);
-    const scale = Math.min(1, (sheet.width * 0.78) / width, (sheet.height * 0.78) / height);
-    const cx = (minX + maxX) / 2;
-    const cy = (minY + maxY) / 2;
-    return {
-        scale,
-        center: { x: cx, y: cy },
-        parts: parts.map(p => ({
-            ...p,
-            transform: {
-                ...p.transform,
-                x: (p.transform.x - cx) * scale,
-                y: (p.transform.y - cy) * scale,
-                scale: p.transform.scale * scale
-            }
-        }))
-    };
-};
-
-const normalizeSkeletonToSheet = (skeleton: StandardSkeleton, scale: number, center: Point): StandardSkeleton => {
-    const joints = Object.values(skeleton.joints).map(j => ({
-        ...j,
-        position: {
-            x: (j.position.x - center.x) * scale,
-            y: (j.position.y - center.y) * scale
-        }
-    }));
-    const normalized = buildSkeleton(joints);
-    normalized.metadata = { ...skeleton.metadata, scale: (Number(skeleton.metadata.scale) || 1) * scale, normalization: `fit:${scale.toFixed(3)}` };
-    return normalized;
-};
-
-export const createProjectFromCharacterPackage = (input: {
-    name: string;
-    sourceImageName: string;
-    skeleton: StandardSkeleton;
-    parts: BodyPartLayer[];
-    textureUrl?: string;
-    maskUrl?: string;
-    keypoints?: unknown;
-    replacementContext?: CharacterPackageArtifact['replacementContext'];
-}): ProjectState => {
-    const base = createEmptyProject();
-    const normalized = normalizePartsToSheet(input.parts, base.settings);
-    const parts = Object.fromEntries(normalized.parts.map(p => [p.id, p]));
-    const characterPackage: CharacterPackageArtifact = {
-        id: `char-${Date.now().toString(36)}`,
-        createdAt: nowIso(),
-        sourceImageName: input.sourceImageName,
-        outputDir: `local-package://${input.sourceImageName}`,
-        partsInfo: {
-            parts: Object.fromEntries(normalized.parts.map(p => [p.id, {
-                name: p.name,
-                texture_path: p.textureUrl ? `${p.id}.png` : undefined,
-                mask_path: p.maskUrl ? `${p.id}-mask.png` : undefined,
-                original_svg_path: p.originalSvgPath,
-                enhanced_svg_path: p.enhancedSvgPath,
-                anchor_joint_id: p.anchorJointId,
-                transform: p.transform,
-                z_index: p.zIndex,
-                opacity: p.opacity,
-                visible: p.visible,
-                fixed: p.locked,
-                roi: [p.bounds.x, p.bounds.y, p.bounds.width, p.bounds.height],
-                contour_points: p.contourPoints,
-                contour_source: p.contourSource,
-                local_pivot_offset: p.localPivotOffset ? [p.localPivotOffset.x, p.localPivotOffset.y] : undefined,
-                local_pivot_joint_id: p.localPivotJointId ?? p.anchorJointId,
-                fill_color: p.fillColor
-            }]))
-        },
-        charCfg: {
-            width: input.skeleton.metadata.imageBounds?.width,
-            height: input.skeleton.metadata.imageBounds?.height,
-            joints: input.skeleton.joints,
-            bones: input.skeleton.bones,
-            root_joint_ids: input.skeleton.rootJointIds,
-            metadata: input.skeleton.metadata
-        },
-        maskUrl: input.maskUrl,
-        sourceTextureUrl: input.textureUrl,
-        keypoints: input.keypoints,
-        replacementContext: input.replacementContext
-    };
-    return {
-        ...base,
-        metadata: {
-            ...base.metadata,
-            name: input.name,
-            sourceImageName: input.sourceImageName,
-            normalizationScale: normalized.scale,
-            status: 'processed',
-            updatedAt: nowIso()
-        },
-        parts,
-        partOrder: normalized.parts.sort((a, b) => a.zIndex - b.zIndex).map(p => p.id),
-        skeleton: normalizeSkeletonToSheet(input.skeleton, normalized.scale, normalized.center),
-        mechanisms: [],
-        selectedMechanismId: undefined,
-        selectedPartId: normalized.parts[0]?.id,
-        characterPackage,
-        processing: { stage: 'ready', message: 'Character package ready', progress: 100 }
-    };
-};
-
 const touch = (project: ProjectState, options: { preserveExport?: boolean } = {}): ProjectState => ({
     ...project,
     version: APP_STATE_VERSION,
@@ -1664,8 +1550,6 @@ export const applyProjectAction = (project: ProjectState, action: ProjectAction)
     switch (action.type) {
         case 'load_project':
             return loadProjectSnapshot(action.project);
-        case 'set_processing':
-            return { ...project, processing: action.processing };
         case 'select_mechanism':
             return action.mechanismId && !project.mechanisms.some(mechanism => mechanism.id === action.mechanismId)
                 ? project

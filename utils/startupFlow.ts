@@ -14,6 +14,9 @@ export const startupLessonFromSearch = (search: string, lessonIds: readonly stri
   return id !== null && lessonIds.includes(id) ? id : undefined;
 };
 
+/** The person a `?person=<id>` link names; `?person` alone asks for the choice of all. Who there is, `utils/people.ts` knows, which loads later. */
+export const startupPersonFromSearch = (search: string) => new URLSearchParams(search).get('person') ?? undefined;
+
 /** `?speed` in the address runs the app by itself and times it (runtime/speedCheck.ts), there and in the workers it starts. */
 export const isSpeedCheck = () => new URLSearchParams(globalThis.location?.search).has('speed');
 /** What a speed check opens is kept apart from a student's work, and goes away with the check. */

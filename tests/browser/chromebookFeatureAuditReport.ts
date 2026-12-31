@@ -23,8 +23,6 @@ export const CHROMEBOOK_FEATURE_NAMES = [
   "characterControls",
   "optionsHistory",
   "projectImport",
-  "characterPackageImport",
-  "sceneObjectImage",
   "blueprintPackage",
 ] as const;
 

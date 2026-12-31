@@ -4,7 +4,7 @@ import { PDFDocument, PDFName } from 'pdf-lib';
 import type { Point } from '../../types';
 import { createBuildPlanV1 } from '../../utils/buildPlan';
 import { openMechanismSteps } from './assemblyMode';
-import { dismissStartupAnnouncement } from './startupHarness';
+import { dismissStartupAnnouncement, openStarterRig } from './startupHarness';
 import { APP_PATH, saveFile, drawMark, pixel, installedArtwork } from './paintingHarness';
 
 test.use({ viewport: { width: 1280, height: 720 }, trace: 'on' });
@@ -25,7 +25,7 @@ const drawOutline = async (page: Page, points: Point[]) => {
 
 test('drawn rocket retains ink through custom cuts, files, painted builds and object motion', async ({ page, browser, baseURL }, info) => {
   await page.goto(APP_PATH); await dismissStartupAnnouncement(page);
-  await page.getByTestId('getting-started-dialog').getByRole('button', { name: 'Open starter rig', exact: true }).click();
+  await openStarterRig(page);
   const baseline = await saveFile(page, info, 'starter');
   expect(Object.values(baseline.project.parts).every(part => !part.textureUrl && !part.artwork)).toBe(true);
   await page.getByTestId('character-draw-object').click();
@@ -183,7 +183,7 @@ test('the guide with one object is painted, checked and built without a characte
 
 test('a drawing is not lost when the student goes to another step before Add object', async ({ page }, info) => {
   await page.goto(APP_PATH); await dismissStartupAnnouncement(page);
-  await page.getByTestId('getting-started-dialog').getByRole('button', { name: 'Open starter rig', exact: true }).click();
+  await openStarterRig(page);
   const before = await saveFile(page, info, 'before-drawing');
   // A workspace that nobody drew in leaves nothing behind.
   await page.getByTestId('character-draw-object').click();
@@ -201,7 +201,7 @@ test('a drawing is not lost when the student goes to another step before Add obj
 
 test('an own object goes where somebody drags it in Character', async ({ page }, info) => {
   await page.goto(APP_PATH); await dismissStartupAnnouncement(page);
-  await page.getByTestId('getting-started-dialog').getByRole('button', { name: 'Open starter rig', exact: true }).click();
+  await openStarterRig(page);
   await page.getByTestId('character-draw-object').click();
   await page.getByRole('textbox', { name: 'Object name', exact: true }).fill('Kite');
   await page.getByTestId('paint-workspace').getByRole('button', { name: 'Add object', exact: true }).click();

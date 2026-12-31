@@ -144,7 +144,7 @@ const film = (root: HTMLElement) => {
     hands[index] = handle(svg, actor, `the one who ${actor.label}`, 0, hold);
     paths = all<SVGPathElement>(board, '.trace path');
   };
-  /** The paper people turn over, and the next four stand there. */
+  /** The people turn over, and the next four stand there. */
   const next = () => {
     scene = (scene + 1) % (cast.length / size);
     beat('draw');

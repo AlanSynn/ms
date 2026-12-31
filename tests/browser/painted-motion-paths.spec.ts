@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { APP_PATH, saveFile, drawMark, installedArtwork } from './paintingHarness';
-import { dismissStartupAnnouncement } from './startupHarness';
+import { dismissStartupAnnouncement, openStarterRig } from './startupHarness';
 
 test.use({ viewport: { width: 1366, height: 768 } });
 const state = (page: Page) => page.getByTestId('path-three-puppet-state');
@@ -18,7 +18,7 @@ const drawPath = async (page: Page, side: 'left' | 'right', isNew = false) => {
 
 test('two independently drawn arm paths keep their owners and paint through playback and stage changes', async ({ page }, info) => {
   await page.goto(APP_PATH); await dismissStartupAnnouncement(page);
-  await page.getByTestId('getting-started-dialog').getByRole('button', { name: 'Open starter rig', exact: true }).click();
+  await openStarterRig(page);
   await page.getByTestId('workflow-stage-path').click();
   await page.getByLabel('Motion target').selectOption('right_arm_lower'); await drawPath(page, 'right');
   await page.getByTestId('novice-path-panel').getByRole('button', { name: 'Add path', exact: true }).click();

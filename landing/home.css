@@ -10,7 +10,7 @@
 .hero { padding: 1.5rem 0 1.75rem; }
 /* Paper with a little of the cardboard in it, where the browser can mix the two tokens. */
 @supports (background: color-mix(in srgb, red, blue)) { .hero { background: color-mix(in srgb, var(--ms-kraft-soft) 18%, var(--ms-bg)); } }
-.hero h1 { font-size: clamp(2.75rem, 6vw, 5rem); line-height: .94; letter-spacing: -.033em; }
+.hero h1 { font-size: clamp(2.75rem, 5.4vw, 4.6rem); line-height: .96; letter-spacing: -.033em; }
 .drawn { position: relative; white-space: nowrap; }
 .drawn svg { position: absolute; left: 0; bottom: -.16em; width: 100%; overflow: visible; color: var(--ms-path); }
 .hero-top { display: grid; gap: 2rem 2.5rem; }

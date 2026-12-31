@@ -1,7 +1,8 @@
 import { chromium, expect, test, type Page, type TestInfo } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import type { ProjectState } from '../../types';
-import { dismissStartupAnnouncement } from './startupHarness';
+import { dismissStartupAnnouncement, openStarterRig } from './startupHarness';
+import { drawMark } from './paintingHarness';
 import { readPortableProjectBundle } from '../../runtime/versions/versionPortable';
 
 test.use({ trace: 'on' });
@@ -9,7 +10,6 @@ test.use({ trace: 'on' });
 const APP_PATH = process.env.PLAYWRIGHT_BASE_PATH ?? process.env.VITE_BASE_PATH ?? '/';
 const entry = (page: Page) => page.getByTestId('getting-started-dialog');
 const lifecycle = (page: Page) => page.getByTestId('project-lifecycle-panel');
-const badgeSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120"><path fill="#f5b847" stroke="#724115" stroke-width="5" d="M60 8 73 43 111 44 81 67 91 106 60 83 28 106 39 67 9 44 47 43Z"/></svg>';
 
 const nextClass = async (baseURL: string | undefined, width = 1366) => {
   // A new browser process has no prior project cache, artwork, or preferences.
@@ -57,12 +57,11 @@ const editHead = async (page: Page, rotation: number) => {
 };
 
 const addArtwork = async (page: Page) => {
-  const pending = page.waitForEvent('filechooser');
-  await page.getByTestId('character-add-scene-object').click();
-  await (await pending).setFiles({ name: 'class-star.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(badgeSvg) });
+  await page.getByTestId('character-draw-object').click();
+  await page.getByRole('textbox', { name: 'Object name', exact: true }).fill('Class star');
+  await drawMark(page, [{ x: -20, y: 0 }, { x: 20, y: 0 }]);
+  await page.getByTestId('paint-workspace').getByRole('button', { name: 'Add object', exact: true }).click();
   const inspector = page.getByTestId('scene-object-inspector');
-  await expect(inspector).toBeVisible();
-  await inspector.getByLabel('Object name').fill('Class star');
   await inspector.getByLabel('X number', { exact: true }).fill('-100');
   await inspector.getByLabel('Y number', { exact: true }).fill('-100');
 };
@@ -116,7 +115,7 @@ test('a student-created two-path project and its embedded artwork return through
     expect(original.project.mechanisms).toHaveLength(1);
     expect(original.project.pathOrder).toEqual(['path-right-arm', 'path-left_arm_lower']);
     const objectId = original.project.sceneObjectOrder[0];
-    expect(original.project.sceneObjects[objectId].textureUrl).toMatch(/^data:image\//);
+    expect(original.project.sceneObjects[objectId].artwork!.operations).toHaveLength(1);
     expect(original.project.sceneObjects[objectId].name).toBe('Class star');
     expect(Object.values(original.project.parts).some(part => part.textureUrl?.startsWith('data:image/'))).toBe(true);
     await workingPaths(page, original.project.pathOrder!);
@@ -174,7 +173,7 @@ for (const kind of ['character-only', 'path-only'] as const) {
         await page.getByTestId('character-rig-actions').getByRole('button', { name: 'Add layer', exact: true }).click();
         await page.getByTestId('stage-right-inspector').getByLabel('Rotation number', { exact: true }).fill('21');
       } else {
-        await entry(page).getByRole('button', { name: 'Open starter rig', exact: true }).click();
+        await openStarterRig(page);
         await editHead(page, 21);
       }
       await addArtwork(page);

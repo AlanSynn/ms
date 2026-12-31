@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { dismissStartupAnnouncement } from './startupHarness';
+import { dismissStartupAnnouncement, openStarterRig } from './startupHarness';
 
 const APP_PATH = process.env.PLAYWRIGHT_BASE_PATH ?? '/';
 
@@ -25,7 +25,7 @@ const everythingKept = (page: Page) => page.evaluate(async () => {
 test('the speed check runs by itself beside a student\'s work, leaves it alone, and sends nothing', async ({ page, context, baseURL }) => {
   await page.goto(APP_PATH);
   await dismissStartupAnnouncement(page);
-  await page.getByTestId('getting-started-dialog').getByRole('button', { name: 'Open starter rig', exact: true }).click();
+  await openStarterRig(page);
   await page.getByTestId('character-part-item-head').click();
   const rotation = page.getByTestId('stage-right-inspector').getByLabel('Rotation number', { exact: true });
   await rotation.fill('12'); await rotation.press('Tab');

@@ -1,6 +1,6 @@
 import { chromium, expect, test, type Browser, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { dismissStartupAnnouncement } from './startupHarness';
+import { dismissStartupAnnouncement, openStarterRig } from './startupHarness';
 import { readPortableProjectBundle } from '../../runtime/versions/versionPortable';
 
 test.use({ trace: 'on' });
@@ -33,7 +33,7 @@ const openStarter = async (page: Page, kind: 'starter' | 'guided' = 'starter') =
     await entry(page).getByRole('button', { name: 'Open Guide', exact: true }).click();
     await entry(page).getByTestId('guided-project-card-waving-arm').click();
   } else {
-    await entry(page).getByRole('button', { name: 'Open starter rig', exact: true }).click();
+    await openStarterRig(page);
   }
   await expect(entry(page)).toHaveCount(0);
   await expect(page.getByTestId('character-screen')).toBeVisible();

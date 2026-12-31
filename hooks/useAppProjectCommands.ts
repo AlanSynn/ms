@@ -1,6 +1,5 @@
 import { createPortableProjectBlob } from '../runtime/persistence/projectDownloadJob';
 import { confirmProjectReplacement } from '../runtime/persistence/projectReplacementSafety';
-import { unpaintedStarter } from '../utils/artworkTargets';
 import {
   startTransition,
   useEffect,
@@ -15,14 +14,12 @@ import type {
   ProjectAction,
   ProjectState,
 } from "../types";
-import type { PendingCharacterReview } from "../components/stages/character/CharacterImportOverlays";
 import type { AppCommandHandlerMap } from "../utils/appCommands";
 import { createAppCommandHandlers } from "../utils/appCommandHandlers";
 import {
   classroomLessonById,
   createDefaultMechanism,
   createEmptyProject,
-  createSampleProject,
   downloadBlob,
   lessonOnBoard,
 } from "../utils/project";
@@ -79,7 +76,6 @@ type UseAppProjectCommandsOptions = {
   setFoundry: Dispatch<SetStateAction<MechanismConfig>>;
   setAngle: Dispatch<SetStateAction<number>>;
   setIsPlaying: Dispatch<SetStateAction<boolean>>;
-  setPendingCharacter: (pending: PendingCharacterReview | null) => void;
   setShowGettingStarted: Dispatch<SetStateAction<boolean>>;
   setShowAbout: Dispatch<SetStateAction<boolean>>;
   setShowShortcuts: Dispatch<SetStateAction<boolean>>;
@@ -99,7 +95,8 @@ export type AppProjectCommands = {
     preparedProject?: ProjectState,
     options?: Pick<ReplacementOptions, 'inClass'>,
   ) => Promise<boolean>;
-  openSampleProject: (preparedProject?: ProjectState) => void;
+  /** Starts with the plain starter rig or, with `person`, with someone else (`utils/people.ts`). */
+  openSampleProject: (next: ProjectState, person?: boolean) => Promise<void>;
 };
 
 export const useAppProjectCommands = ({
@@ -115,7 +112,6 @@ export const useAppProjectCommands = ({
   setFoundry,
   setAngle,
   setIsPlaying,
-  setPendingCharacter,
   setShowGettingStarted,
   setShowAbout,
   setShowShortcuts,
@@ -216,7 +212,6 @@ export const useAppProjectCommands = ({
   ) => {
     if (!projectDecision.complete(decisionToken)) return false;
     if (!keepVersions) versions?.choose(lessonProject);
-    setPendingCharacter(null);
     setProject((current) => projectDecision.isCurrent(decisionToken) ? lessonProject : current, { resetHistory: true });
     setFoundry(foundryPreviewFromProject(lessonProject));
     setAngle(0);
@@ -240,7 +235,6 @@ export const useAppProjectCommands = ({
     setCommandStatus("New project");
     versions?.choose(next);
     startTransition(() => {
-      setPendingCharacter(null);
       setProject((current) => projectDecision.isCurrent(token) ? next : current, { resetHistory: true });
       setShowGettingStarted(false);
       setStage("character");
@@ -268,13 +262,11 @@ export const useAppProjectCommands = ({
     return opened;
   };
 
-  const openSampleProject = async (preparedProject?: ProjectState) => {
+  const openSampleProject: AppProjectCommands['openSampleProject'] = async (next, person) => {
     const token = projectDecision.begin();
-    const next = preparedProject ?? unpaintedStarter(createSampleProject());
-    if (!await confirmReplacement("Open the starter rig", () => openSampleProject(preparedProject), { next })) return;
+    if (!await confirmReplacement(person ? "Start with this person" : "Open the starter rig", () => void openSampleProject(next, person), { next })) return;
     if (!projectDecision.complete(token)) return;
     versions?.choose(next);
-    setPendingCharacter(null);
     setProject((current) => projectDecision.isCurrent(token) ? next : current, { resetHistory: true });
     setShowGettingStarted(false);
     setStage("character");
@@ -331,7 +323,6 @@ export const useAppProjectCommands = ({
         versions?.choose(recoveredProject, { recoveryBranchId: recovered.historyBranchId });
         setProject((current) => current === requestedProject && projectDecision.isCurrent(token)
           ? recoveredProject : current, { resetHistory: true });
-        setPendingCharacter(null);
         setFoundry(foundryPreviewFromProject(recoveredProject));
         setShowGettingStarted(false);
         setCommandStatus("Recovered browser backup");

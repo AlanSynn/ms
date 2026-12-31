@@ -9,7 +9,7 @@ import { createSampleProject } from '../../utils/project';
 import { serializeProjectCompact } from '../../utils/projectSerialization';
 import { AUTOSAVE_STORAGE_KEYS } from '../../utils/projectAutosaveFormat';
 import { readBrowserAutosaveProbe } from './autosaveIndexedDbProbe';
-import { dismissStartupAnnouncement, rememberEarlierVisit } from './startupHarness';
+import { dismissStartupAnnouncement, rememberEarlierVisit, openStarterRig } from './startupHarness';
 
 const APP_PATH = process.env.PLAYWRIGHT_BASE_PATH ?? process.env.VITE_BASE_PATH ?? '/';
 const version = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8')).version;
@@ -221,7 +221,7 @@ test('acknowledgement merges across tabs without closing the other visible annou
 test('manual update links locate controls without invoking file actions or changing work', async ({ page }) => {
   await page.goto(APP_PATH);
   await dismissStartupAnnouncement(page);
-  await page.getByTestId('getting-started-dialog').getByRole('button', { name: 'Open starter rig', exact: true }).click();
+  await openStarterRig(page);
   const before = await savedProject(page);
   let downloads = 0, pickers = 0;
   page.on('download', () => downloads++);

@@ -5,13 +5,13 @@ import { SAMPLES, pack, placeAt, unpack } from '../landing/stage/draw';
 import { HOME_GUIDES } from '../landing/content';
 import { guideStage, heroStage, stageData, stepStage } from '../landing/stage/markup';
 import { CAST, CAST_SIZE, castProject } from '../landing/stage/moves';
-import { PERSON_NAMES } from '../landing/stage/people';
+import { PEOPLE } from '../utils/people';
 import { validateForFabrication } from '../utils/fabricationValidation';
 import { createGuideProject } from '../utils/guideFigures';
 
 const starter = createGuideProject('waving-arm');
-assert.deepEqual([...new Set(CAST.map(({ person }) => person))].sort(), [...PERSON_NAMES].sort(), 'everybody who is drawn is in the cast, once');
-assert.equal(CAST.length, PERSON_NAMES.length);
+assert.deepEqual([...new Set(CAST.map(({ person }) => person))].sort(), PEOPLE.map(({ id }) => id).sort(), 'everybody who is drawn is in the cast, once');
+assert.equal(CAST.length, PEOPLE.length);
 assert.equal(CAST.length % CAST_SIZE, 0, 'the stage is always full');
 for (const member of CAST) {
   const project = castProject(member);
@@ -37,7 +37,7 @@ for (const actor of [...cast, ...Object.values(guides)]) {
 // The pictures are whole without script, and say what they show.
 const film = heroStage();
 assert.equal(film.match(/<svg class="actor"/g)?.length, CAST_SIZE);
-assert.match(film, /role="img" aria-label="Paper people, each moved by its own links\. One waves, one raises both hands, one kicks, /);
+assert.match(film, /role="img" aria-label="People, each moved by their own links\. One waves, one raises both hands, one kicks, /);
 assert.match(film, /<button class="button" type="button" hidden data-film-toggle>Pause<\/button>/, 'Pause needs script, so it starts hidden');
 for (const id of HOME_GUIDES) assert.match(guideStage(id), /<svg [^>]*role="img" aria-label="[^"]{12,}"/);
 const markup = [film, ...HOME_GUIDES.map(guideStage), stepStage('draw'), stepStage('find')].join('');

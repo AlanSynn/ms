@@ -17,6 +17,7 @@ import {
   WorkflowRail,
   WorkflowStatusStrip,
   type GuidedLessonTile,
+  type LinkedStart,
 } from "./AppShell";
 import appIconUrl from "../resources/icons/web-icon.png?url";
 import { ClassSlot } from "./classSpace/ClassSpaceSlot";
@@ -62,10 +63,10 @@ export type AppWorkspaceShellProps = {
   showGettingStarted: boolean;
   hideGettingStartedThisSession: boolean;
   guidedLessons: readonly GuidedLessonTile[];
-  linkedLesson?: GuidedLessonTile;
+  showsPeople: boolean;
+  linkedStart?: LinkedStart;
   onLesson: (lessonId: string, preparedProject?: ProjectState) => void;
-  onSample: (preparedProject?: ProjectState) => void;
-  onPackage: (files: FileList | File[]) => void | Promise<void>;
+  onSample: (project: ProjectState, person?: boolean) => void;
   onHideGettingStartedThisSessionChange: (hidden: boolean) => void;
   onCloseGettingStarted: () => void;
   showShortcuts: boolean;
@@ -98,10 +99,10 @@ export const AppWorkspaceShell = ({
   showGettingStarted,
   hideGettingStartedThisSession,
   guidedLessons,
-  linkedLesson,
+  showsPeople,
+  linkedStart,
   onLesson,
   onSample,
-  onPackage,
   onHideGettingStartedThisSessionChange,
   onCloseGettingStarted,
   showShortcuts,
@@ -235,11 +236,11 @@ export const AppWorkspaceShell = ({
       {showGettingStarted && (
         <GettingStartedDialog
           guidedLessons={guidedLessons}
-          linkedLesson={linkedLesson}
+          startsWith={showsPeople ? 'people' : undefined}
+          linkedStart={linkedStart}
           hideForSession={hideGettingStartedThisSession}
           onLesson={onLesson}
           onSample={onSample}
-          onPackage={onPackage}
           onOpenProject={commandHandlers['project.open']}
           recoveryCandidate={recoveryCandidate}
           onRecover={commandHandlers['project.recoverAutosave']}

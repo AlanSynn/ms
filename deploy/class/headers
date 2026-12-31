@@ -61,15 +61,6 @@
 /app/sw.js
   Cache-Control: public, no-cache
 
-/studies/*
-  Cache-Control: public, no-cache, no-transform
-
-/class/studies/*
-  Cache-Control: public, no-cache, no-transform
-
-/studio/*
-  Cache-Control: public, no-cache, no-transform
-
 /lessons/*
   Cache-Control: public, no-cache, no-transform
 

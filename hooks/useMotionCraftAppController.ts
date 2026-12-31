@@ -2,7 +2,9 @@ import { startTransition, useRef, useState, useEffect } from "react";
 
 import type { AppStageRouterProps } from "../components/AppStageRouter";
 import type { AppWorkspaceShellProps } from "../components/AppWorkspaceShell";
-import { STAGES } from "../components/AppShell";
+import { STAGES, type LinkedStart } from "../components/AppShell";
+import { ahead } from "../runtime/onDemand";
+import { NO_CONNECTION } from "../runtime/siteAnswers";
 import type { AppStage, MechanismConfig, ProjectState } from "../types";
 import {
   CLASSROOM_LESSONS,
@@ -16,7 +18,7 @@ import { workflowStatusFor } from "../utils/workflowStatus";
 import { useFabricationChecks } from "./useFabricationChecks";
 import { createStageNavigator } from "../utils/appStageNavigation";
 import { buildAppStageRouterProps } from "../utils/appStageRouterProps";
-import { useAppCharacterImportActions } from "./useAppCharacterImportActions";
+import { useAppProjectImport } from "./useAppProjectImport";
 import { useAppCommandBindings } from "./useAppCommandBindings";
 import { useAppDerivedState } from "./useAppDerivedState";
 import { useAppMechanismActions } from "./useAppMechanismActions";
@@ -27,7 +29,7 @@ import { useStudentSupport } from "./useStudentSupport";
 import { useReleaseNotes } from "./useReleaseNotes";
 import { useUpdateCheck } from "./useUpdateCheck";
 import { useStartupFlow } from "./useStartupFlow";
-import { startupLessonFromSearch } from "../utils/startupFlow";
+import { startupLessonFromSearch, startupPersonFromSearch } from "../utils/startupFlow";
 import { playableMotionPaths } from "../utils/motion";
 import { useProjectAutosave } from "./useProjectAutosave";
 import { useColdAutosaveRecovery } from "./useColdAutosaveRecovery";
@@ -41,16 +43,14 @@ import {
   createPlaybackClock,
   type PlaybackClock,
 } from "../runtime/playback/externalPlaybackClock";
-import {
-  createCharacterImportProgressStore,
-  type CharacterImportProgressStore,
-} from "../runtime/import/characterImportProgressStore";
 
 const ENABLED_GUIDED_LESSONS = CLASSROOM_LESSONS.filter((lesson) =>
   isMechanismTypeEnabled(lesson.mechanismType),
 );
 
 type FoundryState = MechanismConfig;
+
+const people = ahead(() => import("../utils/people"));
 
 export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
   const {
@@ -65,23 +65,23 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
   const notes = useReleaseNotes();
   const updateCheck = useUpdateCheck();
   const startup = useStartupFlow(notes.hasNew);
-  // A `?lesson=` link (the landing page's example cards) opens that guide in
-  // place of Getting Started; Getting Started waits until the link is decided. A
+  // A `?lesson=` or a `?person=` link (from the home page) opens that guide or starts
+  // with that person in place of Getting Started, which waits until the link is decided. A
   // class link (a group card, today's lesson, a share link) is answered first.
   const [linkedLesson, setLinkedLesson] = useState(() => typeof window === "undefined" ? undefined
     : startupLessonFromSearch(window.location.search, ENABLED_GUIDED_LESSONS.map((lesson) => lesson.id)));
-  const [offeredLesson, setOfferedLesson] = useState<typeof ENABLED_GUIDED_LESSONS[number]>();
+  const [linkedPerson, setLinkedPerson] = useState(() => typeof window === "undefined" ? undefined : startupPersonFromSearch(window.location.search));
+  const [offeredStart, setOfferedStart] = useState<LinkedStart>();
   const classLinkHeld = __MOTIONCRAFT_CLASS_SPACE__ ? useClassLinkHeld() : false;
-  const showGettingStarted = startup.showGettingStarted && !linkedLesson && !classLinkHeld;
+  /** `?person` without a name, as on the home page, shows everybody. */
+  const [showsPeople, setShowsPeople] = useState(false);
+  const showGettingStarted = startup.showGettingStarted && !linkedLesson && linkedPerson === undefined && !classLinkHeld;
   const { setShowGettingStarted } = startup;
   const [stage, setStage] = useState<AppStage>("project");
   const [angle, setAngle] = useState(0);
   const playbackClockRef = useRef<PlaybackClock | null>(null);
   if (!playbackClockRef.current) playbackClockRef.current = createPlaybackClock();
   const playbackClock = playbackClockRef.current;
-  const characterImportProgressRef = useRef<CharacterImportProgressStore | null>(null);
-  characterImportProgressRef.current ??= createCharacterImportProgressStore();
-  const characterImportProgress = characterImportProgressRef.current;
   const [isPlaying, setIsPlaying] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
@@ -104,8 +104,6 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
       setIsPlaying(false);
       playbackClock.setPhase(0);
       setAngle(0);
-      characterImportProgress.publishPending(null);
-      characterImportProgress.publishProgress(null);
       setFoundry(restored.mechanisms[0] ? { ...restored.mechanisms[0], id: 'foundry-preview' } : createDefaultMechanism('4bar', 'foundry-preview'));
     },
   });
@@ -161,25 +159,14 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
     dispatch,
     setStage,
   });
-  const {
-    setPendingCharacter,
-    importCharacterPackage,
-    importProject,
-    editCharacterParts,
-    saveSkeleton,
-    acceptPendingCharacter,
-    discardPendingCharacter,
-    startFromPackage,
-  } = useAppCharacterImportActions({
+  const importProject = useAppProjectImport({
     versions,
     project,
-    dispatch,
     setProject,
     setFoundry,
     setStage,
     setCommandStatus,
     setShowGettingStarted,
-    characterImportProgress,
     projectDecision: autosaveRecovery.decision,
   });
   const { commandHandlers, openClassroomLesson, openSampleProject } =
@@ -200,7 +187,6 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
         setAngle(phase);
       },
       setIsPlaying,
-      setPendingCharacter,
       setShowGettingStarted,
       setShowAbout,
       setShowShortcuts,
@@ -218,6 +204,7 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
   const finishLink: ClassAppView['finishLink'] = (outcome) => {
     if (outcome === 'plain') return;
     setLinkedLesson(undefined);
+    setLinkedPerson(undefined);
     setShowGettingStarted(outcome === 'choose');
   };
   // The opt-in class space (docs/class-space.md); builds without it compile all of this away.
@@ -269,26 +256,35 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
     setDrawMode,
   });
 
-  const lessonLinkStarted = useRef(false);
+  const linkStarted = useRef(false);
   useEffect(() => {
-    if (!linkedLesson || classLinkHeld || lessonLinkStarted.current || startup.booting || startup.showAnnouncement || autosaveRecovery.pending) return;
-    lessonLinkStarted.current = true;
-    const settle = () => setLinkedLesson(undefined);
+    if (!linkedLesson && linkedPerson === undefined || classLinkHeld || linkStarted.current || startup.booting || startup.showAnnouncement || autosaveRecovery.pending) return;
+    linkStarted.current = true;
+    const settle = () => { setLinkedLesson(undefined); setLinkedPerson(undefined); };
+    /** Nobody, when nobody has that name or the people do not come. */
+    const personOfLink = () => people().then(({ PEOPLE, personProject }) => {
+      const person = PEOPLE.find(({ id }) => id === linkedPerson);
+      return person && { outcome: person.says, project: personProject(person.id) };
+    }, () => setCommandStatus(NO_CONNECTION));
     const { backup, decision } = autosaveRecovery;
     if (decision.isAuthorized()) settle();
-    // Work in a browser backup stays the student's choice: Getting Started offers the guide beside it.
+    else if (!linkedLesson && !linkedPerson) { setShowsPeople(true); setShowGettingStarted(true); settle(); }
+    // Work in a browser backup stays the student's choice: Getting Started offers the linked start beside it.
     else if (backup && projectHoldsWork(backup.project)) {
-      setOfferedLesson(ENABLED_GUIDED_LESSONS.find((lesson) => lesson.id === linkedLesson));
-      setShowGettingStarted(true);
-      settle();
-    } else void openClassroomLesson(linkedLesson).finally(settle);
-  }, [linkedLesson, classLinkHeld, startup.booting, startup.showAnnouncement, autosaveRecovery.pending]);
+      const offer = (start?: LinkedStart) => { setOfferedStart(start); setShowGettingStarted(true); settle(); };
+      const lesson = ENABLED_GUIDED_LESSONS.find(({ id }) => id === linkedLesson);
+      if (lesson) offer({ label: lesson.label, outcome: lesson.outcome, lesson: lesson.id });
+      else void personOfLink().then(person => offer(person ? { label: "with this person", outcome: person.outcome, person: person.project } : undefined));
+    } else if (linkedLesson) void openClassroomLesson(linkedLesson).finally(settle);
+    else void personOfLink().then(person => person && openSampleProject(person.project, true)).finally(settle);
+  }, [linkedLesson, linkedPerson, classLinkHeld, startup.booting, startup.showAnnouncement, autosaveRecovery.pending]);
   useAppCommandBindings({ commandHandlers, disabled: modalOpen || !!support.surface || Boolean(versions.view.preview) });
   const editorStage: AppStage = stage;
   const closeGettingStarted = () => {
     setShowGettingStarted(false);
   };
   const openHome = () => {
+    setShowsPeople(false);
     setShowGettingStarted(true);
   };
   const {
@@ -343,14 +339,10 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
     projectBackup,
     recoveryCandidate,
     character: {
-      characterImportProgress,
       onOpenGettingStarted: () => setShowGettingStarted(true),
-      onAcceptPendingCharacter: acceptPendingCharacter,
-      onDiscardPendingCharacter: discardPendingCharacter,
-      onPackageCharacter: importCharacterPackage,
       onImportProject: importProject,
-      onEditCharacter: editCharacterParts,
-      onSaveSkeleton: saveSkeleton,
+      onEditCharacter: () => setCommandStatus("Opened skeleton tools"),
+      onChangePerson: (next) => { setProject(next, { history: true }); setCommandStatus("Person changed"); },
       activeClassroomLesson,
       resetLesson: commandHandlers["project.resetLesson"],
     },
@@ -420,10 +412,10 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
     showGettingStarted,
     hideGettingStartedThisSession: startup.hideForSession,
     guidedLessons: ENABLED_GUIDED_LESSONS,
-    linkedLesson: autosaveRecovery.hasChosenProject ? undefined : offeredLesson,
+    showsPeople,
+    linkedStart: autosaveRecovery.hasChosenProject ? undefined : offeredStart,
     onLesson: openClassroomLesson,
     onSample: openSampleProject,
-    onPackage: startFromPackage,
     onHideGettingStartedThisSessionChange: startup.setHideForSession,
     onCloseGettingStarted: closeGettingStarted,
     showShortcuts,

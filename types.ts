@@ -291,7 +291,6 @@ export interface AppSettings {
     simulationFriction: number;
     simulationMassKg: number;
     debugVisuals: boolean;
-    detailedProcessingSteps: boolean;
     classroomAssessmentKey: string;
     gridUnit: 'cm' | 'inch' | 'px';
     fabricationReadyMode: boolean;
@@ -492,7 +491,6 @@ export interface ProjectState {
 
 export type ProjectAction =
     | { type: 'load_project'; project: ProjectState }
-    | { type: 'set_processing'; processing: ProcessingStatus }
     | { type: 'select_part'; partId?: string }
     | { type: 'select_path'; pathId?: string }
     | { type: 'select_mechanism'; mechanismId?: string }

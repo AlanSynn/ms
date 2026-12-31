@@ -43,7 +43,7 @@ export const workflowStatusFor = (
     nextAction = "Save or open";
   } else if (!project.partOrder.length && !project.sceneObjectOrder.some(id => project.sceneObjects[id])) {
     blocker = "No character";
-    nextAction = "Load character";
+    nextAction = "Pick a character";
   } else if (stage === "character") {
     // A loaded character's next step is the motion path, not another starter.
     nextAction = Object.values(project.paths).some((path) => path.points.length >= 3)
