@@ -334,9 +334,8 @@ export const DesignInspectorPanel = ({
           </label>
           {effectiveTargetPartId && project.skeleton && (
             <label className="field-label">
-            <span>Handle</span>
+            <span>Follows the path</span>
             <select
-              aria-label="Motion handle"
               className="field mt-1"
               value={selectedTargetAnchor ?? ""}
               onChange={(e) => {
@@ -356,7 +355,7 @@ export const DesignInspectorPanel = ({
                 }, { failed: revertPendingEdit });
               }}
             >
-              <option value="">Default handle</option>
+              <option value="">Automatic</option>
               {targetAnchorOptions.map((id) => (
                 <option key={id} value={id}>
                   {motionChainOptionLabel(

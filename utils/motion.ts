@@ -25,7 +25,7 @@ import { isMechanismHole } from './mechanismHoles';
 import { mechanismSpot } from './mechanismPlaces';
 import { holeFix } from './severalParts';
 import {
-    descendantJoints, describeMotionChain, motionAnchorJointIds, motionChainRootJointIds,
+    descendantJoints, describeMotionChain, limbReaches, motionAnchorJointIds, motionChainRootJointIds,
     motionMovingJointIds, preferredMotionJointId,
 } from './motionChains';
 export {
@@ -276,6 +276,7 @@ const withJointUpdates = (skeleton: StandardSkeleton | null | undefined, updates
 export interface MotionPathReadiness {
     status: MotionPathStatus;
     playable: boolean;
+    /** What to do. A path can have one and still be playable, when its part does not come to all of it. */
     reason?: string;
     conflictPathIds: string[];
     movingJointIds: string[];
@@ -321,6 +322,12 @@ const baseMotionPathReadiness = (project: ProjectState, path: ProjectMotionPath)
     result.fixedRootJointId = chain.jointCount > 1 ? chain.rootJointId : undefined;
     result.movingJointIds = motionMovingJointIds(skeleton, chain.jointIds);
     if (result.movingJointIds.some(id => skeleton.joints[id]?.locked)) return blocked('Fix', 'Unlock moving joints');
+    // The part still plays and comes as close as it can. One bone alone, such as a head, only turns toward its path.
+    const [automaticStart] = motionChainRootJointIds(project, path.partId, targetJointId);
+    const shortened = chain.rootJointId !== automaticStart;
+    if ((shortened || chain.jointCount > 2) && !path.points.every(limbReaches(skeleton, chain.jointIds))) {
+        return { ...result, status: 'Fix', reason: shortened ? 'Press Automatic to move the whole limb' : 'Move path within reach' };
+    }
     return result;
 };
 

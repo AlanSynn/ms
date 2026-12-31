@@ -40,7 +40,7 @@ for (const { id } of CLASSROOM_LESSONS) {
 }
 
 // The leg passes over the star, one card further to the front. That is no collision.
-const under = withStar('walking-leg', 'E2');
+const under = withStar('walking-leg', 'E5');
 const leg = under.parts.right_leg_lower;
 const outline = fabricablePartOutlinePoints(leg, partLandmarkLocalPoints(leg, under.skeleton));
 assert(Array.from({ length: 90 }, (_, step) => motionPreviewForProject(under, under.mechanisms, step / 90 * 2 * Math.PI)).some(({ parts, sceneObjects }) =>

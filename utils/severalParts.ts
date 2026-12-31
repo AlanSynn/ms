@@ -7,7 +7,7 @@ import { mechanismOutputBindings, mechanismWithOutputBindings } from './mechanis
 import { jointOfOutput, mechanismParts } from './mechanismParts';
 import { isMechanismHole } from './mechanismHoles';
 import { mechanismSpot, mechanismSpots } from './mechanismPlaces';
-import { describeMotionChain } from './motionChains';
+import { describeMotionChain, limbReaches } from './motionChains';
 import { nearestOnEdge } from './outlineContainment';
 import { isBuildableFit } from './pathTargets';
 
@@ -68,12 +68,8 @@ export const reachOf = (project: ProjectState, target: PartTarget, path?: Projec
         const { x, y } = project.sceneObjects[target.sceneObjectId].transform;
         return { rest: { x, y }, reaches: () => true };
     }
-    const joints = project.skeleton!.joints;
-    const points = describeMotionChain(project, target.partId, path?.targetAnchorJointId, { rootJointId: path?.chainRootJointId }).jointIds.map(id => joints[id].position);
-    const lengths = points.slice(1).map((point, index) => distance(point, points[index]));
-    const longest = lengths.reduce((sum, length) => sum + length, 0);
-    const shortest = Math.max(0, 2 * Math.max(...lengths) - longest);
-    return { rest: points.at(-1)!, reaches: (point: Point) => { const away = distance(point, points[0]); return away <= longest + 0.5 && away >= shortest - 0.5; } };
+    const { jointIds } = describeMotionChain(project, target.partId, path?.targetAnchorJointId, { rootJointId: path?.chainRootJointId });
+    return { rest: project.skeleton!.joints[jointIds.at(-1)!].position, reaches: limbReaches(project.skeleton!, jointIds) };
 };
 
 /** The path that a part has already. */

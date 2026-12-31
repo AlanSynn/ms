@@ -1,4 +1,4 @@
-import type { ProjectState, StandardSkeleton } from '../types';
+import type { Point, ProjectState, StandardSkeleton } from '../types';
 
 export type MotionChainKind = 'invalid' | 'root-only' | 'two-joint-direct' | 'three-joint-ik' | 'multi-joint';
 
@@ -116,6 +116,16 @@ function motionRootOptionsFor(skeleton: StandardSkeleton, partRootJointId: strin
     chain.forEach((id, index) => { if (skeleton.joints[id].locked) lastLocked = index; });
     return lastLocked >= 0 ? chain.slice(lastLocked) : chain;
 }
+
+/** Whether the end of a limb that keeps its first joint in place comes to a point. A single joint goes anywhere. */
+export const limbReaches = (skeleton: StandardSkeleton, jointIds: readonly string[]) => {
+    const joints = jointIds.map(id => skeleton.joints[id].position);
+    const away = (point: Point) => Math.hypot(point.x - joints[0].x, point.y - joints[0].y);
+    const lengths = joints.slice(1).map(({ x, y }, index) => Math.hypot(x - joints[index].x, y - joints[index].y));
+    const longest = lengths.reduce((sum, length) => sum + length, 0);
+    const shortest = Math.max(0, 2 * Math.max(...lengths) - longest);
+    return (point: Point) => !lengths.length || away(point) <= longest + 0.5 && away(point) >= shortest - 0.5;
+};
 
 /** Joints that move include every branch attached below the fixed start. */
 export const motionMovingJointIds = (skeleton: StandardSkeleton, chain: readonly string[]) =>

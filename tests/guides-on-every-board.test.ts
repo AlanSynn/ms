@@ -26,6 +26,16 @@ const withBoard = (project: ProjectState, board: keyof typeof BOARDS) => applyPr
 const withKit = (project: ProjectState, kit: KitDefinition | undefined) => applyProjectAction(project, { type: 'set_build_kit', kit: kit ?? null });
 const guides = CLASSROOM_LESSONS.filter(({ mechanismType }) => isMechanismTypeEnabled(mechanismType));
 assert.equal(guides.length, 4);
+/** The elbow or the knee of a guide: the joint that folds, and the way it folds at an angle of the crank. Left is positive. */
+const LIMBS: Record<string, [string, string, string]> = {
+    'waving-arm': ['right_shoulder', 'right_elbow', 'right_hand'], 'spin-gears': ['right_shoulder', 'right_elbow', 'right_hand'], 'walking-leg': ['right_hip', 'right_knee', 'right_foot']
+};
+const foldAt = (project: ProjectState, limb: [string, string, string], angle: number) => {
+    const { joints } = motionPreviewForProject(project, project.mechanisms, angle).skeleton!;
+    const [start, middle, end] = limb.map(id => joints[id].position);
+    const turn = Math.atan2(end.y - middle.y, end.x - middle.x) - Math.atan2(middle.y - start.y, middle.x - start.x);
+    return Math.atan2(Math.sin(turn), Math.cos(turn)) * 180 / Math.PI;
+};
 const made = ({ mechanisms, paths }: ProjectState) => JSON.stringify([mechanisms.map(({ anchorX, anchorY, groundLength, crankLength, couplerLength, rockerLength }) => [anchorX, anchorY, groundLength, crankLength, couplerLength, rockerLength]), Object.values(paths).map(({ points }) => points)]);
 
 for (const { id } of guides) for (const board of Object.keys(BOARDS) as Array<keyof typeof BOARDS>) for (const [kitName, kit] of Object.entries(KITS)) {
@@ -45,13 +55,19 @@ for (const { id } of guides) for (const board of Object.keys(BOARDS) as Array<ke
         assert.equal(made(project), made(opened), `${what}: the same build, however it came to this`);
         for (let step = 0; step < 24; step += 1) assert.deepEqual(motionPreviewForProject(project, project.mechanisms, step * Math.PI / 12).warnings, {}, `${what}: the character reaches it all the way round`);
     }
+    // An elbow stays down and a knee in front all the way round, never folded shut, and never so straight that it can snap over.
+    const limb = LIMBS[id];
+    if (limb) for (let step = 0; step < 48; step += 1) {
+        const fold = foldAt(opened, limb, step * Math.PI / 24) * (id === 'walking-leg' ? -1 : 1);
+        assert(fold > 7 && fold < 111, `${id}, ${board}, ${kitName}: the limb folds ${fold.toFixed(0)} degrees`);
+    }
     // Back on the board and with the kit it had, it is what it was.
     assert.equal(made(withKit(withBoard(ways['the board changed'], '15 x 15'), undefined)), made(createLessonProject(id)), `${id}: back from ${board} and ${kitName}`);
 }
 
 // What a student made of it stays: the paint and the joints of the character with the guide's motion, a changed path or mechanism as it is.
 const leg = createLessonProject('walking-leg');
-const ownKnee = applyProjectAction(leg, { type: 'update_joint', jointId: 'right_knee', updates: { bendDirection: 1 } });
+const ownKnee = applyProjectAction(leg, { type: 'update_joint', jointId: 'right_knee', updates: { bendDirection: -1 } });
 assert.deepEqual(withBoard(ownKnee, '12 x 12').skeleton, ownKnee.skeleton);
 assert.deepEqual(validateForFabrication(withBoard(ownKnee, '12 x 12')).errors, []);
 const [path] = Object.values(leg.paths);

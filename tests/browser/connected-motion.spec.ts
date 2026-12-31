@@ -59,13 +59,13 @@ test('new limb paths persist the connected defaults shown in Character and Path'
 
     await page.getByTestId('workflow-stage-path').click();
     const id = await createPath(page, expected.part);
-    await expect(chainSummary(page)).toContainText('Start → Handle');
+    await expect(chainSummary(page)).toContainText('stays in place');
     await expect(chainSummary(page)).toHaveAttribute('data-chain-root', expected.root);
     await expect(chainSummary(page)).toHaveAttribute('data-chain-handle', expected.handle);
     await expect(chainSummary(page)).toHaveAttribute('data-chain-kind', expected.kind);
     await expect(page.getByTestId('motion-joint-options')).toHaveJSProperty('open', false);
-    await expect(page.getByLabel('Motion start')).toBeHidden();
-    await expect(page.getByLabel('Motion handle')).toBeHidden();
+    await expect(page.getByTestId('ik-chain-root-options')).toBeHidden();
+    await expect(page.getByLabel('Follows the path')).toBeHidden();
     if (expected.kind === 'three-joint-ik') await expect(page.getByTestId('fold-direction-control')).toBeVisible();
     else await expect(page.getByTestId('fold-direction-control')).toHaveCount(0);
     created.push({ id, part: expected.part, root: expected.root, handle: expected.handle });
@@ -130,7 +130,6 @@ test('drawn hand motion keeps the arm connected and custom joints survive files 
   await page.mouse.move(hand.x + 4, hand.y - 68, { steps: 6 });
   await page.mouse.move(hand.x + 20, hand.y - 12, { steps: 6 }); await page.mouse.up();
   await expect(page.getByTestId('free-draw-status')).toContainText('Path ready');
-  await expect(chainSummary(page)).toContainText('Motion ready');
 
   const joints = baseline.project.skeleton!.joints;
   const upperLength = distance(joints.right_shoulder.position, joints.right_elbow.position);
@@ -161,11 +160,8 @@ test('drawn hand motion keeps the arm connected and custom joints survive files 
   await page.getByTestId('quick-rig-helper').screenshot({ path: info.outputPath('connected-motion-controls.png') });
 
   await openJointOptions(page);
-  await page.getByLabel('Motion start').selectOption('right_hand');
-  await expect(chainSummary(page)).toContainText('Use Automatic to keep joints connected');
-  await page.getByRole('button', { name: 'Automatic', exact: true }).click();
-  await expect(chainSummary(page)).toHaveAttribute('data-chain-root', 'right_shoulder');
-  await page.getByLabel('Motion start').selectOption('right_elbow');
+  await expect(page.getByRole('button', { name: 'Automatic', exact: true }), 'nothing to go back to yet').toHaveCount(0);
+  await page.getByTestId('ik-chain-root-options').getByRole('button', { name: 'right elbow' }).click();
   await expect(chainSummary(page)).toHaveAttribute('data-chain-root', 'right_elbow');
   await expect(chainSummary(page)).toHaveAttribute('data-chain-kind', 'two-joint-direct');
   await expect(page.getByTestId('fold-direction-control')).toHaveCount(0);

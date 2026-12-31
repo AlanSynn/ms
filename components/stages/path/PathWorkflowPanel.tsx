@@ -254,14 +254,14 @@ export const PathWorkflowPanel = ({
           </div>
         </div>
         <div
-          className={`free-draw-status ${selectedPath && readiness?.playable && !pathLocked ? "is-ready" : ""}`.trim()}
+          className={`free-draw-status ${readiness?.playable && !readiness.reason && !pathLocked ? "is-ready" : ""}`.trim()}
           data-testid="free-draw-status"
           data-point-count={pointCount}
           data-draw-mode={drawMode ? "drawing" : "idle"}
           data-selected-point={selectedPoint ?? "none"}
         >
           {selectedPath
-            ? readiness?.playable ? "Path ready" : readiness?.reason
+            ? readiness?.reason ?? "Path ready"
             : "No path yet"}
           {pathLocked ? " / locked" : ""}
         </div>

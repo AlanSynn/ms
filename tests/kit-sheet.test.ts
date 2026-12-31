@@ -32,6 +32,7 @@ import { pdfBytes } from '../utils/pdfDownload';
 import { applyProjectAction, createDefaultMechanism, createLessonProject } from '../utils/project';
 import { LETTER_PDF_PAGE, PDF_POINTS_PER_MM, circlePath, num, pdfText, pdfTextWidth } from '../utils/simplePdf';
 import { pdfWords } from './fixtures/pdfWords';
+import { ownGears, ownWave } from './ownWave';
 
 // Measured stand-ins: the DazzLinks preset stays unmeasured until a ruler check.
 const DAZZLINKS: KitDefinition = {
@@ -53,7 +54,8 @@ const kitPlan = (project: ProjectState, kit: KitDefinition) => {
     projects.set(plan, withKit);
     return plan;
 };
-const planFor = (lesson: 'waving-arm' | 'walking-leg' | 'spin-gears' | 'head-bob', kit: KitDefinition) => kitPlan(createLessonProject(lesson), kit);
+const planFor = (lesson: 'waving-arm' | 'walking-leg' | 'spin-gears' | 'head-bob', kit: KitDefinition) =>
+    kitPlan(lesson === 'waving-arm' ? ownWave() : lesson === 'spin-gears' ? ownGears() : createLessonProject(lesson), kit);
 /** How many pages the parts and the steps take, before the layout sheet. */
 const guidePages = (plan: BuildPlanV1) => assemblyGuidePages(plan, plan.projectName).length;
 /** What Blueprint and Assembly show of a plan. */
@@ -77,7 +79,7 @@ assert.deepEqual(layout.beam.holes.filter(hole => hole.used).map(hole => hole.nu
 layout.beam.holes.slice(1).forEach((hole, index) => close(distance(hole, layout.beam!.holes[index]), 8, `hole ${hole.number} spacing`));
 close(layout.beam.lengthMm, 14 * 8 + 8, 'the strip reaches half a hole spacing past its end holes');
 close(layout.beam.widthMm, 7.2, 'nobody measured the strips, so they are nine tenths of a hole spacing wide');
-const measuredLego = applyProjectAction(createLessonProject('waving-arm'), { type: 'set_build_kit', kit: LEGO_TECHNIC, stripWidthMm: 7.4 });
+const measuredLego = applyProjectAction(ownWave(), { type: 'set_build_kit', kit: LEGO_TECHNIC, stripWidthMm: 7.4 });
 close(kitLayoutForPlan(createBuildPlanV1(measuredLego))!.beam!.widthMm, 7.4, 'measured strips are drawn as wide as they are');
 assert.deepEqual(layout.characterPins.map(pin => [pin.partName, pin.groundHole]), [['Torso', 6], ['Torso', 7]]);
 assert(lego.motions.some(item => item.id === layout.paths[0]?.id), 'the path drawn is the plan motion of the built mechanism');
@@ -126,7 +128,7 @@ const climbing = {
     gear_linkage: { groundLength: 200 }
 } satisfies Partial<Record<MechanismType, Partial<MechanismConfig>>>;
 const climbingPlan = (type: keyof typeof climbing, path: Point[]) => {
-    const lesson = createLessonProject('waving-arm');
+    const lesson = ownWave();
     const { id, targetPartId, targetPathId, targetAnchorJointId, outputs } = lesson.mechanisms[0];
     return kitPlan({
         ...lesson,
@@ -160,7 +162,7 @@ for (const type of Object.keys(climbing) as Array<keyof typeof climbing>) {
 for (const { lesson, name, plan } of lessonBuilds) {
     const { beam, gears, pivots, characterPins } = kitLayoutForPlan(plan)!;
     const [first, second] = beam!.holes;
-    const flat = lesson === 'spin-gears';
+    const flat = lesson !== 'waving-arm';
     assert(flat ? first.xMm < second.xMm && first.yMm === second.yMm : first.yMm < second.yMm && first.xMm === second.xMm, `${name}: hole 1 is at the ${flat ? 'left' : 'top'}`);
     const build = plan.kitBuild!;
     const numbered = [...build.joints, ...build.gears, ...build.characterPins].filter(item => item.groundHole !== undefined);
@@ -240,7 +242,7 @@ const labelled = [
     ...lessonBuilds,
     ...(Object.keys(climbing) as Array<keyof typeof climbing>).map(type => ({ name: `a climbing ${type}`, plan: climbingPlan(type, [{ x: 20, y: -80 }, { x: 140, y: 60 }]) })),
     { name: 'a part with a long name', plan: (() => {
-        const lesson = createLessonProject('waving-arm');
+        const lesson = ownWave();
         const parts = { ...lesson.parts, torso: { ...lesson.parts.torso, name: 'The body of my very tall robot' } };
         return kitPlan({ ...lesson, parts }, LEGO_TECHNIC);
     })() }
@@ -297,7 +299,7 @@ assert.deepEqual(spinNames(4), ['Torso pins']);
 assert.deepEqual(spinNames(1), ['Torso pin', 'Torso pin']);
 
 // Only a buildable kit build has a layout sheet.
-assert.equal(kitLayoutForPlan(createBuildPlanV1(createLessonProject('waving-arm'))), undefined, 'no kit, no layout');
+assert.equal(kitLayoutForPlan(createBuildPlanV1(ownWave())), undefined, 'no kit, no layout');
 const blocked = planFor('head-bob', LEGO_TECHNIC);
 assert(blocked.kitBuild?.blockers.length, 'the cam lesson is blocked with LEGO');
 assert.equal(kitLayoutForPlan(blocked), undefined);
@@ -305,12 +307,12 @@ assert.equal(makeKitSheetPdf(blocked), undefined, 'a blocked kit build has no ki
 
 // A kit project without a mechanism builds its character alone: it is not blocked, there is nothing to place,
 // so there is no layout sheet, and the kit sheet is one page: what to print and which parts to take.
-const characterAlone = applyProjectAction({ ...createLessonProject('waving-arm'), mechanisms: [] }, { type: 'set_build_kit', kit: LEGO_TECHNIC });
+const characterAlone = applyProjectAction({ ...ownWave(), mechanisms: [] }, { type: 'set_build_kit', kit: LEGO_TECHNIC });
 const characterAlonePlan = createBuildPlanV1(characterAlone);
 assert.deepEqual(characterAlonePlan.kitBuild?.blockers, [], 'a character alone is not blocked');
 assert(characterAlonePlan.motions.length, 'the fixture keeps its drawn path');
 assert.equal(kitLayoutForPlan(characterAlonePlan), undefined, 'a path alone is nothing to place');
-const pathless = applyProjectAction({ ...createLessonProject('waving-arm'), mechanisms: [], paths: {} }, { type: 'set_build_kit', kit: LEGO_TECHNIC });
+const pathless = applyProjectAction({ ...ownWave(), mechanisms: [], paths: {} }, { type: 'set_build_kit', kit: LEGO_TECHNIC });
 assert.equal(kitLayoutForPlan(createBuildPlanV1(pathless)), undefined, 'no marks at all, no layout sheet');
 assert.equal(kitSheetPrintLine(characterAlonePlan, 0), 'Print: 14 cut pieces at 40%');
 const characterAlonePdf = makeKitSheetPdf(characterAlonePlan);
@@ -362,7 +364,7 @@ assert.equal(pdfText(`${'x'.repeat(119)}(`), 'x'.repeat(119), 'an escape that do
 assert.equal(pdfText('Arm (left) \\ 2'), 'Arm \\(left\\) \\\\ 2', 'shorter text is escaped as before');
 assert.equal(pdfText('x'.repeat(130)), 'x'.repeat(120));
 const longName = (() => {
-    const project = applyProjectAction(createLessonProject('waving-arm'), { type: 'set_build_kit', kit: LEGO_TECHNIC });
+    const project = applyProjectAction(ownWave(), { type: 'set_build_kit', kit: LEGO_TECHNIC });
     return createBuildPlanV1({ ...project, metadata: { ...project.metadata, name: 'n'.repeat(109) } });
 })();
 const longNamePdf = makeKitSheetPdf(longName) ?? '';
@@ -472,13 +474,13 @@ assert.deepEqual(kitSheetGearPlacements(planFor('spin-gears', LEGO_TECHNIC)), []
 // The Build PDF of a kit project is the kit sheet and the cut pieces, never MotionCraft mechanism pages or guide.
 const onePixel = { width: 1, height: 1, data: Uint8ClampedArray.of(207, 36, 89, 255) };
 const pageCount = async (pdf: string | undefined) => (await PDFDocument.load(pdfBytes(pdf ?? ''))).getPageCount();
-const legoProject = applyProjectAction(createLessonProject('waving-arm'), { type: 'set_build_kit', kit: LEGO_TECHNIC });
+const legoProject = applyProjectAction(ownWave(), { type: 'set_build_kit', kit: LEGO_TECHNIC });
 const legoPackage = await createPaintedBlueprintPackage(createFabricationPackage(legoProject), legoProject, { rasterize: async () => onePixel });
 assert(legoPackage.kitSheetPdf?.includes('(Steps with LEGO\\(R\\) Technic) Tj'), 'a kit package carries its kit sheet');
 const kitSheetPages = await pageCount(legoPackage.kitSheetPdf);
 assert.equal(await pageCount(legoPackage.buildPacketPdf), kitSheetPages + await pageCount(legoPackage.customPartsPdf), 'Build PDF: kit sheet, then cut pieces');
 assert.equal(await pageCount(legoPackage.assemblyGuidePdf), kitSheetPages, 'the assembly PDF is the kit sheet');
-const plainProject = createLessonProject('waving-arm');
+const plainProject = ownWave();
 const plainPackage = await createPaintedBlueprintPackage(createFabricationPackage(plainProject), plainProject, { rasterize: async () => onePixel });
 assert(!('kitSheetPdf' in plainPackage), 'a project without a kit has no kit sheet');
 assert(await pageCount(plainPackage.buildPacketPdf) > await pageCount(plainPackage.customPartsPdf), 'without a kit the Build PDF keeps its mechanism pages');

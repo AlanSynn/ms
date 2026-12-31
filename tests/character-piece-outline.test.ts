@@ -17,6 +17,7 @@ import { isMechanismTypeEnabled } from '../utils/mechanismTemplates';
 import { applyProjectAction, CLASSROOM_LESSONS, createLessonProject } from '../utils/project';
 import { resolveRenderPerformancePolicy } from '../utils/renderPerformancePolicy';
 import { rectangleOutline, validatePhysicalOutline } from '../utils/shapeEditing';
+import { ownWave } from './ownWave';
 
 const CARD_MM = 2;
 
@@ -230,7 +231,7 @@ const CARD_STRIPS: KitDefinition = {
     fixedOnAxle: false, gears: null, board: null, printing: true
 };
 const withStrips = (kit: KitDefinition, hipY: number) => createBuildPlanV1(
-    withJointAt(applyProjectAction(createLessonProject('waving-arm'), { type: 'set_build_kit', kit }), 'hip', { x: 0, y: hipY }));
+    withJointAt(applyProjectAction(ownWave(), { type: 'set_build_kit', kit }), 'hip', { x: 0, y: hipY }));
 const [atMarks, onBeam] = [withStrips(CARD_STRIPS, -84), withStrips(LEGO_TECHNIC, -84)];
 assert.deepEqual([atMarks, onBeam].map(plan => plan.kitBuild!.characterPins.map(pin => Boolean(pin.groundHole))), [[false, false], [true, true]]);
 const marked = torsoOf(atMarks);

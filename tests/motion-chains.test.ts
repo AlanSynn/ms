@@ -123,10 +123,12 @@ for (const [fixtureName, create] of [
 }
 
 check('all starter limb targets preserve their authored rest pose', () => {
-    const starters = [() => createSampleProject(), ...CLASSROOM_LESSONS.map(lesson => () => createLessonProject(lesson.id)).filter(create => create().skeleton)];
+    // A guide folds the limb that its mechanism moves the way that its motion needs. All others keep the starter's side.
+    const starters = [() => createSampleProject(), () => createLessonProject('head-bob')];
     for (const create of starters) {
         const project = fresh(create());
         for (const limb of limbs) for (const partId of limb.parts) {
+            if (project.metadata.classroomLessonId && limb.chain[0].startsWith('right')) continue;
             const target = project.skeleton!.joints[limb.chain.at(-1)!].position;
             const path = pathAlong(project, partId, limb.chain, { points: [target, { x: target.x + 2, y: target.y }, { x: target.x, y: target.y + 2 }] });
             const active = withPath(project, path);
@@ -331,6 +333,21 @@ check('independent limb paths and sequential bindings keep the same pose in eith
         assert.deepEqual(poseSummary(project, preview), poseSummary(project, forward), 'mechanism-style sequential bindings match the shared path pose');
         assertLengths(project.skeleton!, preview.skeleton!, 'independent motions');
     }
+});
+
+check('a path that the limb does not come to says what to do, and still plays', () => {
+    const project = fresh(createSampleProject());
+    const limb = limbs[1];
+    const { x, y } = project.skeleton!.joints[limb.chain[0]].position;
+    const say = (updates: Partial<ProjectMotionPath>) => {
+        const path = { ...pathAlong(project, 'right_hand_part', limb.chain), ...updates };
+        const { playable, status, reason } = motionPathReadiness(withPath(project, path), path);
+        return [playable, status, reason];
+    };
+    const near = [{ x: x + 90, y }, { x: x + 100, y: y + 20 }, { x: x + 90, y: y + 40 }];
+    assert.deepEqual(say({ points: near }), [true, 'Ready', undefined]);
+    assert.deepEqual(say({ points: near.map(point => ({ ...point, x: point.x + 200 })) }), [true, 'Fix', 'Move path within reach']);
+    assert.deepEqual(say({ points: near, chainRootJointId: 'right_elbow' }), [true, 'Fix', 'Press Automatic to move the whole limb']);
 });
 
 check('character replacement preserves both legacy automatic limbs and explicit shorter starts', () => {

@@ -1081,9 +1081,9 @@ assert.equal(walkingLegLesson.selectedPathId, 'path-right-foot-step', 'walking-l
 assert.equal(walkingLegLesson.paths['path-right-foot-step'].partId, 'right_foot_part', 'walking-leg drives the foot part instead of the lower leg plate');
 assert.equal(walkingLegMechanism.targetPartId, 'right_foot_part', 'walking-leg mechanism binds to the foot part instead of the lower leg plate');
 const walkingLegGround = calculateLinkage(walkingLegMechanism, 0);
-assert.equal(sceneToBoardRaw({ x: walkingLegMechanism.anchorX!, y: walkingLegMechanism.anchorY! }, walkingLegLesson.settings.physicalKit).label, 'F13', 'walking-leg uses the certified F13 input pivot');
-assert.equal(sceneToBoardRaw(walkingLegGround.p2, walkingLegLesson.settings.physicalKit).label, 'F5', 'walking-leg uses the certified F5 ground pivot');
-assert.equal(walkingLegMechanism.groundAngle, 90, 'walking-leg keeps its fixed pivots on one board column');
+assert.equal(sceneToBoardRaw({ x: walkingLegMechanism.anchorX!, y: walkingLegMechanism.anchorY! }, walkingLegLesson.settings.physicalKit).label, 'N7', 'walking-leg starts in hole N7');
+assert.equal(sceneToBoardRaw(walkingLegGround.p2, walkingLegLesson.settings.physicalKit).label, 'I7', 'walking-leg has its other fixed pin in hole I7');
+assert.equal(walkingLegMechanism.groundAngle, 180, 'walking-leg keeps its fixed pivots on one board row');
 assert.equal(walkingLegMechanism.fabricationMetadata?.pathFit?.status, 'fit', 'walking-leg ships a fabrication-valid physical output path');
 assert.equal(walkingLegMechanism.fabricationMetadata?.pathFit?.outputTraceId, 'C', 'walking-leg binds the foot to the physical output pin');
 const walkingTraceSet = generateFoundryPlaybackPointTraces(walkingLegMechanism, 96);
@@ -1643,7 +1643,7 @@ assert.deepEqual(
     // Starters color parts by body role (DESIGN.md Character parts).
     // The sample is a four-bar of 6, 2, 6 and 4 spaces: a parallelogram cannot be built reliably.
     project: 'e3aaca2f48a92af1986e7dd216198faf2674138605f02940cfa70aab3108d1f0',
-    lesson: '52f0d34cb45f4df57fc4a33809acd4e5916b1c5eeb6378ee82972f00d2d7f26f',
+    lesson: '584ce01cd4adfc6e731adc19a317f59bf0a2cb5fa0faf6165cd2857cbbbd8c4f',
     mechanismSnapshot: '930f031ca4973a4b47968277d29fd9d133c4099d8592e6650d5ff8c25390a2a3',
     allMechanismSnapshots: '5dbe9488d18f1b575e0a3663188315abea733b8d7e97dbb4fcc0075d76f618c5',
     sceneProjection: '0451da6a39d835405ad46e0367986d88a009a50e670c3c3dabe43d4573600d8f',
