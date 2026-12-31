@@ -999,7 +999,12 @@ assert.match((await back.call('POST', '/projects', { json: { name: 'One too many
   const saved = await commit(device, item.id, 'v1');
   const link = (await device.call<ShareCreateResponse>('POST', `/projects/${item.id}/shares`, { json: { versionId: saved.body.version.id } })).body.share;
 
+  mod.db.sqlite.query(`INSERT INTO gallery_works (id, who, does, mechanism, state, secret_hash, class_id, created_at, shown_at, delete_after)
+    VALUES ('work', 'Bird', 'flaps', '4bar', 'shown', '', ?, 1, 1, 9e12)`).run(room);
+  const workState = () => (mod.db.sqlite.query('SELECT state FROM gallery_works').get() as { state: string }).state;
+
   run('Suspend an account', { '<address>': 'reported@school.org' });
+  assert.equal(workState(), 'reported', 'its works leave the gallery and wait for the keeper');
   assert.equal((mod.db.sqlite.query('SELECT COUNT(*) AS n FROM sessions').get() as { n: number }).n, 0, 'suspending ends the account’s sessions and its groups’');
   assert.equal((await owner.call('GET', '/teacher/me')).status, 401, 'a suspended teacher is signed out');
   assert.equal((await device.call('GET', '/projects')).status, 401, 'and so are its groups');
@@ -1014,6 +1019,7 @@ assert.match((await back.call('POST', '/projects', { json: { name: 'One too many
   assert.equal((await new Browser(mod).call('GET', `/shares/${link.token}`)).status, 200, 'its links work again');
 
   run('Take one class down', { '<class id>': room });
+  assert.equal(workState(), 'gone', 'and its works go now');
   assert.equal((await device.call('GET', '/projects')).status, 401, 'a class taken down signs its groups out');
   assert.equal((await new Browser(mod).call('POST', '/join', { json: { code: group.code, remember: false, deviceKind: 'ipad' } })).status, 404, 'its cards stop working');
   assert.equal((await new Browser(mod).call('GET', `/shares/${link.token}`)).status, 404, 'its links stop working');
