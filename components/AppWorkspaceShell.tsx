@@ -63,8 +63,8 @@ export type AppWorkspaceShellProps = {
   showGettingStarted: boolean;
   hideGettingStartedThisSession: boolean;
   guidedLessons: readonly GuidedLessonTile[];
-  showsPeople: boolean;
   linkedStart?: LinkedStart;
+  showsPeople: boolean;
   onLesson: (lessonId: string, preparedProject?: ProjectState) => void;
   onSample: (project: ProjectState, person?: boolean) => void;
   onHideGettingStartedThisSessionChange: (hidden: boolean) => void;
@@ -99,8 +99,8 @@ export const AppWorkspaceShell = ({
   showGettingStarted,
   hideGettingStartedThisSession,
   guidedLessons,
-  showsPeople,
   linkedStart,
+  showsPeople,
   onLesson,
   onSample,
   onHideGettingStartedThisSessionChange,
@@ -236,8 +236,8 @@ export const AppWorkspaceShell = ({
       {showGettingStarted && (
         <GettingStartedDialog
           guidedLessons={guidedLessons}
-          startsWith={showsPeople ? 'people' : undefined}
           linkedStart={linkedStart}
+          startsWith={showsPeople ? 'people' : undefined}
           hideForSession={hideGettingStartedThisSession}
           onLesson={onLesson}
           onSample={onSample}

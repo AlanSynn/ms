@@ -39,7 +39,7 @@ export type LinkedStart = { label: string; outcome: string; lesson?: string; per
 
 export const GettingStartedDialog = ({ guidedLessons, startsWith = 'starters', linkedStart, hideForSession, onLesson, onSample, onOpenProject, recoveryCandidate, onRecover, status, onHideForSessionChange, onClose }: {
     guidedLessons: readonly GuidedLessonTile[];
-    /** The page it shows first. */
+    /** The page it shows first: the guides for scripts/first-screen.tsx, the people for a `?person` link. */
     startsWith?: Page;
     linkedStart?: LinkedStart;
     hideForSession: boolean;

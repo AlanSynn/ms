@@ -29,10 +29,10 @@ assert.equal(startupLessonFromSearch('?lesson=WAVING-ARM', enabledLessons), unde
 assert.equal(startupLessonFromSearch('', enabledLessons), undefined);
 assert.equal(startupLessonFromSearch('?lesson=constructor', enabledLessons), undefined);
 // A person has to be known too, but only `utils/people.ts` knows them.
-assert.deepEqual(['?person=round-glasses', '?lesson=waving-arm', '?person='].map(startupPersonFromSearch), ['round-glasses', undefined, '']);
+assert.deepEqual(['?person=round-glasses', '?lesson=waving-arm', '?person'].map(startupPersonFromSearch), ['round-glasses', undefined, '']);
 const controller = readFileSync(new URL('../hooks/useMotionCraftAppController.ts', import.meta.url), 'utf8');
 assert.match(controller, /startupLessonFromSearch\(window\.location\.search, ENABLED_GUIDED_LESSONS\.map/, 'only enabled guides open from a link');
-assert.match(controller, /if \(decision\.isAuthorized\(\)\) settle\(\);[\s\S]*?else if \(backup && projectHoldsWork\(backup\.project\)\) \{\s*const offer = [\s\S]*?\} else if \(linkedLesson\) void openClassroomLesson\(linkedLesson\)\.finally\(settle\);\s*else void personOfLink\(\)/,
+assert.match(controller, /if \(decision\.isAuthorized\(\)\) settle\(\);[\s\S]*?else if \(backup && projectHoldsWork\(backup\.project\)\) \{\s*const offer = [\s\S]*?\} else if \(linkedLesson\) void openClassroomLesson\(linkedLesson\)\.finally\(settle\);\s*else void withLinkedPerson\(/,
   'a link never replaces a chosen project or hides a browser backup');
 
 // The recovery button writes its time by hand, in the words of the browsers' en-US format.
