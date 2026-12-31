@@ -154,7 +154,7 @@ export const mechanismBoardPlacementIssues = (
         const { col, row, label } = sceneToBoardRaw(pin, kit);
         const hole = boardToScene(col, row, kit);
         if (Math.hypot(hole.x - pin.x, hole.y - pin.y) > BOARD_GRID_EPSILON_PX) {
-            return misplaced(`pin off grid at ${label}.`, 'Snap to hole');
+            return misplaced(`pin off grid at ${label}.`, 'Fit motion');
         }
     }
 
