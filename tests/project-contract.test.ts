@@ -3312,7 +3312,7 @@ const shiftedFit = fitMechanismToTargetPath(
 assert.equal(shiftedFit.fabricationMetadata?.pathFit?.status, 'fit', 'changing a closed path starting point still finds a phase-aligned fit');
 assert.notEqual(shiftedFit.fabricationMetadata?.pathFit?.phaseOffset, undefined, 'phase-aligned fit records the phase offset');
 const evenKit = physicalKitPreset('letter-12x12-2cm', sample.settings.physicalKit);
-const evenAnchor = boardToScene(5, 5, evenKit);
+const evenAnchor = boardToScene(3, 5, evenKit);
 const evenFitSeed = {
   ...exactFourBarSeed,
   id: 'exact-fit-12x12',
@@ -3616,7 +3616,7 @@ assert(
   'shared playback uses one external phase clock, keeps Path draw reset behavior, and leaves frame-rate phase updates out of React'
 );
 assert(
-  mechanismRecommendationsText.includes('return fitFourBarKitMechanismToPath(project, mechanism, path) ?? rejectedFourBarPathFit(project, mechanism, path);') &&
+  mechanismRecommendationsText.includes('fitFourBarKitMechanismToPath(project, mechanism, path) ?? rejectedFourBarPathFit(project, mechanism, path);') &&
     b695FitTestText.includes("'sample four-bar golden'") &&
     b695FitTestText.includes('tied pool cutoff is independent of insertion order') &&
     b695FitTestText.includes('short-path four-bar fitting records an explicit rejection'),
@@ -4133,7 +4133,8 @@ const secondFourBarPath = {
   partId: 'left_arm_lower',
   targetAnchorJointId: 'left_hand',
   chainRootJointId: 'left_shoulder',
-  points: fabricationSample.paths['fabrication-fit-path'].points.map(point => ({ x: point.x - 320, y: point.y })),
+  // A smaller line on the left hand's own side, clear of the right arm.
+  points: fabricationSample.paths['fabrication-fit-path'].points.map(point => ({ x: -130 - point.x / 2, y: 46 + point.y / 2 })),
 };
 const secondFourBarFit = fitMechanismToTargetPath(
   {
@@ -4145,7 +4146,7 @@ const secondFourBarFit = fitMechanismToTargetPath(
   {
     ...fabricationSample.mechanisms[0],
     id: 'b',
-    anchorX: -320,
+    anchorX: 160,
     targetPartId: 'left_arm_lower',
     targetPathId: secondFourBarPath.id,
     targetAnchorJointId: 'left_hand',

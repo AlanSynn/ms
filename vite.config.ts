@@ -303,6 +303,7 @@ const chunkNames = (workerFiles: Set<string>) => {
   const bootLoader = entry('runtime/arriveFirst.ts'); // The build puts it into index.tsx (arriveFirst).
   const firstView = entry('components/ThreePuppetPreview.tsx');
   const guidePictures = entry('utils/mechanismPicture.ts');
+  const olderCalls = entry('runtime/olderBrowserCalls.ts'); // Only an older browser asks for it, before anything else: a file of its own.
   // Our own files, and the pictures of which they only take the address.
   const isSource = (id: string) => !id.startsWith('\0') && !/\?(?!url$)/.test(id) && !/[\\/]node_modules[\\/]/.test(id);
   const sources = (ctx: Rolldown.ChunkingContext, entries: Iterable<string>, alsoLater = false) => {
@@ -351,7 +352,7 @@ const chunkNames = (workerFiles: Set<string>) => {
     // One after the other, so that a file only imports from those before it.
     for (const worker of [...workerFiles].sort()) {
       const job = path.basename(worker, 'Worker.ts');
-      for (const id of sources(ctx, [worker], true)) if (id !== worker && !app.has(id) && !names.has(id) && isCode(id)) names.set(id, job);
+      for (const id of sources(ctx, [worker], true)) if (id !== worker && id !== olderCalls && !app.has(id) && !names.has(id) && isCode(id)) names.set(id, job);
     }
     return names;
   };

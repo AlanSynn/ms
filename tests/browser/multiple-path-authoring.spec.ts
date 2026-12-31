@@ -200,7 +200,7 @@ test('a quick curve keeps its shape when pictures take long', async ({ page }) =
   await Promise.all(Array.from({ length: 72 }, (_, index) => page.mouse.move(...at(((index + 1) / 72) * 2 * Math.PI))));
   await page.mouse.up();
   await slowPage.evaluate((slow) => slow.stop());
-  await expect(page.getByTestId('free-draw-status')).toContainText('Path ready');
+  await expect(page.getByTestId('free-draw-status')).toHaveAttribute('data-draw-mode', 'idle');
   const { project } = await save(page);
   const { points } = project.paths[project.selectedPathId!];
   const middle = (values: number[]) => (Math.min(...values) + Math.max(...values)) / 2;

@@ -372,7 +372,8 @@ import { fitMechanismToTargetPath } from '../utils/mechanismRecommendations';
 import { loadProjectSnapshot, serializeProject } from '../utils/project';
 const fitSource = createFabricationReadyFourBarProject();
 const fitA = Object.values(fitSource.paths)[0];
-const fitB = { ...fitA, id: 'fit-left-arm', partId: 'left_arm_lower', targetAnchorJointId: 'left_hand', chainRootJointId: 'left_shoulder' };
+// The left arm reaches the same line on its own side.
+const fitB = { ...fitA, id: 'fit-left-arm', partId: 'left_arm_lower', targetAnchorJointId: 'left_hand', chainRootJointId: 'left_shoulder', points: fitA.points.map(point => ({ ...point, x: -point.x })) };
 const reopenedFitSource = loadProjectSnapshot(JSON.parse(serializeProject({ ...fitSource, paths: { [fitA.id]: fitA, [fitB.id]: fitB } })));
 const beforeCandidateFit = JSON.stringify(reopenedFitSource);
 const candidateB = fitMechanismToTargetPath(reopenedFitSource, {
