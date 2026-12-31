@@ -1,6 +1,6 @@
 import type { MechanismConfig, ProjectState } from '../types';
 import { mechanismsInUse } from './characterOnMechanism';
-import { gearOutputFix, jammedPartIssues, mechanismBoardPlacementIssues, validateForFabricationWith, validateMechanismPreviewReadiness } from './fabricationValidationRules';
+import { collidingPartIssues, gearOutputFix, jammedPartIssues, mechanismBoardPlacementIssues, validateForFabricationWith, validateMechanismPreviewReadiness } from './fabricationValidationRules';
 import { kitCheckForMechanism } from './kitDesignCheck';
 import { mechanismBindingsConflict, resolvedMechanismOutputBindings } from './mechanismBindings';
 
@@ -33,9 +33,9 @@ const jammedBy = (project: ProjectState, mechanism: MechanismConfig) => {
 };
 
 /**
- * What stands in the way of building this one mechanism where it is: its parts, its holes on the board, the kit's parts, and the
- * parts of the character that stay still. What else is wrong in the project, such as a second mechanism on the same arm, is not
- * a reason against it.
+ * What stands in the way of building this one mechanism where it is: its parts, its holes on the board, the kit's parts, the
+ * parts of the character that stay still, and two parts that it moves into each other. What else is wrong in the project, such as
+ * a second mechanism on the same arm, is not a reason against it.
  */
 export const mechanismBuildBlockers = (project: ProjectState, mechanism: MechanismConfig): string[] => {
     const { physicalKit } = project.settings;
@@ -47,5 +47,6 @@ export const mechanismBuildBlockers = (project: ProjectState, mechanism: Mechani
         ...(physicalKit.buildKit ? kitCheckForMechanism(mechanism, physicalKit).blockers : []),
     ];
     // Asked last, because the mechanism has to turn once for this.
-    return blockers.length ? blockers : jammedBy(project, mechanism).map(({ message }) => message);
+    if (!blockers.length) blockers.push(...jammedBy(project, mechanism).map(({ message }) => message));
+    return blockers.length ? blockers : collidingPartIssues(project, mechanism).map(({ message }) => message);
 };

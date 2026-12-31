@@ -12,6 +12,7 @@ import { characterFabricationOutlineIssues, cuttableObjectHasOutline } from './f
 import { mechanismsInUse } from './characterOnMechanism';
 import { cutObjects } from './objectOnMechanism';
 import { characterPinPlan } from './characterPinPlan';
+import { collisionFix } from './collidingParts';
 import { OTHER_HOLE } from './severalParts';
 
 /**
@@ -171,6 +172,13 @@ export const mechanismBoardPlacementErrors = (
 export const jammedPartIssues = (project: ProjectState) => characterPinPlan(project).jammed
     .map(({ id, name }) => ({ partId: id, message: `Fix: move the mechanism away from ${name}.` }));
 
+/** The parts of a mechanism that run into each other while it turns, each with what to do about it. */
+export const collidingPartIssues = (project: ProjectState, mechanism: MechanismConfig) =>
+    resolvedMechanismOutputBindings(project, mechanism).flatMap(binding => {
+        const message = collisionFix(project, mechanism, binding);
+        return message ? [{ partId: binding.targetPartId, message }] : [];
+    });
+
 const checkFabricationRules = (project: ProjectState, kitCheck: KitMechanismCheck | undefined) => {
     const warnings: string[] = [];
     const errors: string[] = [];
@@ -284,6 +292,9 @@ const checkFabricationRules = (project: ProjectState, kitCheck: KitMechanismChec
                 recoveryAction: issue.recoveryAction,
             });
         });
+        collidingPartIssues(project, m).forEach(({ partId, message }) => add('error', `${m.id}: ${message}`, {
+            mechanismId: m.id, partId, recoveryStage: 'design', recoveryAction: message.startsWith(OTHER_HOLE) ? 'Choose hole' : 'Move mechanism'
+        }));
     });
     jammedPartIssues(project).forEach(({ partId, message }) => add('error', message, { partId, recoveryStage: 'design', recoveryAction: 'Move mechanism' }));
     return { warnings, errors, issues };

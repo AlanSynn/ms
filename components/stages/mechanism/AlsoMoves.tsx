@@ -5,7 +5,8 @@ import { mechanismWithOutputBindings, resolvedMechanismOutputBindings } from "..
 import { isMechanismHole } from "../../../utils/mechanismHoles";
 import { offPathNote } from "../../../utils/pathAlignment";
 import { addPart, partsToAdd, placeLabel } from "../../../utils/partChoices";
-import { holeFix, lineAsPath, otherPlaces, targetName, type PartTarget } from "../../../utils/severalParts";
+import { collisionFix, freePlaces } from "../../../utils/collidingParts";
+import { holeFix, lineAsPath, targetName, type PartTarget } from "../../../utils/severalParts";
 import { ENABLED_AUTHORABLE_MECHANISM_TYPES } from "../../../utils/mechanismTemplates";
 
 type AlsoMovesProps = {
@@ -14,7 +15,7 @@ type AlsoMovesProps = {
   dispatch: (action: ProjectAction) => void;
 };
 
-const NOTHING_REACHES = "No other part reaches this. Move the mechanism, or add an object in Character.";
+const NOTHING_REACHES = "No other part fits here. Move the mechanism, or add an object in Character.";
 
 const FurtherPart = ({ project, mechanism, binding, change, remove }: Omit<AlsoMovesProps, "dispatch"> & {
   binding: MechanismOutputBinding;
@@ -24,8 +25,8 @@ const FurtherPart = ({ project, mechanism, binding, change, remove }: Omit<AlsoM
 }) => {
   const kit = project.settings.physicalKit;
   const name = targetName(project, binding);
-  const places = useMemo(() => otherPlaces(project, mechanism, binding), [project, mechanism, binding]);
-  const fix = useMemo(() => holeFix(project, mechanism, binding), [project, mechanism, binding]);
+  const places = useMemo(() => freePlaces(project, mechanism, binding), [project, mechanism, binding]);
+  const fix = useMemo(() => holeFix(project, mechanism, binding) ?? collisionFix(project, mechanism, binding), [project, mechanism, binding]);
   const path = project.paths[binding.pathId];
   const note = useMemo(
     () => path?.source === "generated" ? undefined : offPathNote(lineAsPath(mechanism, binding.portId), path, kit),

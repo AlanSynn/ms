@@ -1,6 +1,7 @@
 import type { MechanismConfig, Point, ProjectMotionPath, ProjectState } from '../types';
 import { SCENE_PX_PER_MM } from './coordinates';
 import { mechanismBuildBlockers } from './fabricationValidation';
+import { collidingPartIssues } from './fabricationValidationRules';
 import { compareFourBarFitRanks, retainFourBarFitCandidate } from './fourBarFitRanking';
 import { kitCheckForMechanism } from './kitDesignCheck';
 import { generateMechanismPointTraces } from './kinematics';
@@ -192,11 +193,17 @@ export const closestMechanismOnPath = <Line extends MechanismLine>(
     ...measured.filter(({ fit }) => follows(fit)),
     ...measured.filter(({ fit }) => !follows(fit)),
   ];
+  // Where another part of the mechanism runs into this one, it can take another hole. So such a place comes after the others that
+  // are as good, but before one that leaves the path.
+  let withCollision: { finished: MechanismConfig; onPath: boolean } | undefined;
   for (const { built, fit, line, phaseOffset } of inOrder) {
+    if (withCollision?.onPath && !follows(fit)) break;
     const turned = { ...built, speed1: fit.direction, driverPhaseOffset: phaseOffset };
     const output = generateMechanismPointTraces(turned, OUTPUT_RESOLUTION).traces.find((item) => item.id === line.traceId);
     const finished = finish({ ...turned, generatedPath: output?.points }, line, fit);
-    if (!mechanismBuildBlockers(project, finished).length) return finished;
+    const blockers = mechanismBuildBlockers(project, finished);
+    if (!blockers.length) return finished;
+    if (!withCollision && blockers[0] === collidingPartIssues(project, finished)[0]?.message) withCollision = { finished, onPath: follows(fit) };
   }
-  return undefined;
+  return withCollision?.finished;
 };
