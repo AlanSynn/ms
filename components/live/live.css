@@ -1,0 +1,10 @@
+/* Working together (DESIGN.md "Working together"): a dot for each computer, always with its word. */
+.live-people { display: inline-flex; align-items: center; gap: .3rem; margin: 0; padding: 0 .25rem; list-style: none; }
+.live-dot { flex: none; width: .85rem; height: .85rem; border-radius: 999px; background: var(--live); }
+.live-people [data-you] { box-shadow: 0 0 0 2px var(--ms-bg), 0 0 0 4px var(--live); margin: 0 .2rem; }
+.live-people [data-away], .live-names [data-away] { opacity: .4; }
+
+.live-code { color: var(--ms-text); font-size: 1.75rem; font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: .12em; line-height: 1.2; user-select: all; }
+.live-names { display: grid; gap: .3rem; margin: 0; padding: 0; list-style: none; color: var(--ms-text-soft); font-size: var(--ms-text-sm); font-weight: 650; }
+.live-names li { display: flex; align-items: center; gap: .5rem; }
+.live-names span { color: var(--ms-muted); font-weight: 500; }

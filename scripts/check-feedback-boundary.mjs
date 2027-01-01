@@ -33,13 +33,18 @@ for (const file of filesIn('dist').filter(file => /\.(?:js|map|html|json)$/.test
 // The class space client (docs/class-space.md "App"): vite.config.ts enables it
 // with the same rule. A build without it contains none of it; a build with it
 // keeps everything but the slot in lazy chunks, so startup carries no engine.
+// Working together (runtime/live/) is part of it. It needs a connection, so a
+// computer does not keep its files either.
 const classSpaceBuild = process.env.VITE_CLASS_SPACE === '1' && process.env.TAURI_PLATFORM === undefined;
-const classMarkers = /X-MotionCraft-Class|motionsmith\.classSpace|getting-started-group-card/;
+const classMarkers = /X-MotionCraft-Class|motionsmith\.(?:classSpace|gallery|live)|getting-started-group-card|live-people/;
+const classFiles = /[cC]lassSpace|liveSpace|LiveInvite|GalleryDialog/;
 const appDist = existsSync(join('dist', 'app', 'index.html')) ? join('dist', 'app') : 'dist';
 if (!classSpaceBuild) {
-  if (existsSync(join('dist', 'class'))) errors.push('A build without VITE_CLASS_SPACE=1 has a teacher page: dist/class');
+  for (const page of ['class', 'gallery']) {
+    if (existsSync(join('dist', page))) errors.push(`A build without VITE_CLASS_SPACE=1 has a page that needs it: dist/${page}`);
+  }
   for (const file of filesIn('dist')) {
-    if (/classSpace|ClassSpace/.test(file)) errors.push(`Class space file in a build without VITE_CLASS_SPACE=1: ${file}`);
+    if (classFiles.test(file)) errors.push(`Class space file in a build without VITE_CLASS_SPACE=1: ${file}`);
     else if (/\.(?:js|map|html|json|css)$/.test(file) && classMarkers.test(readFileSync(file, 'utf8'))) {
       errors.push(`Class space code in a build without VITE_CLASS_SPACE=1: ${file}`);
     }
@@ -49,12 +54,16 @@ if (!classSpaceBuild) {
   const entries = assets.filter(name => /^(?:index|App)-[\w-]+\.js$/.test(name)).map(name => join(appDist, 'assets', name));
   if (entries.length !== 2) errors.push(`Expected the index and App entries in ${appDist}/assets, found ${entries.length}`);
   for (const file of await collectStaticImportClosure(entries)) {
-    if (/classSpace(?:Entry|Host|Worker)|ClassSpaceViews/.test(file) || classMarkers.test(readFileSync(file, 'utf8'))) {
+    if (classFiles.test(file) || classMarkers.test(readFileSync(file, 'utf8'))) {
       errors.push(`Class space code entered the startup bundle: ${file}`);
     }
   }
-  if (!assets.some(name => /^classSpaceEntry-[\w-]+\.js$/.test(name))) errors.push('A class space build emitted no class entry chunk.');
-  if (/classSpace/.test(readFileSync(join(appDist, 'index.html'), 'utf8'))) errors.push('index.html preloads class space code.');
+  for (const chunk of ['classSpaceEntry', 'liveSpace', 'LiveInvite']) {
+    if (!assets.some(name => name.startsWith(`${chunk}-`) && name.endsWith('.js'))) errors.push(`A class space build emitted no ${chunk} chunk.`);
+  }
+  const kept = join(appDist, 'files.json');
+  if (existsSync(kept) && /assets\/(?:liveSpace|LiveInvite)-/.test(readFileSync(kept, 'utf8'))) errors.push('A computer would keep the files of working together.');
+  if (classFiles.test(readFileSync(join(appDist, 'index.html'), 'utf8'))) errors.push('index.html preloads class space code.');
   // A site build carries the teacher page (vite.class.config.ts) and, beside it, the teacher terms, the privacy notice,
   // and the page for schools (class/policies.ts); like the home page, they load nothing from another site, and the
   // three static pages run no script.

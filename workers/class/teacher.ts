@@ -6,7 +6,9 @@ import {
   type ClassDetailResponse, type ClassSummary, type ConflictBody, type GroupDetail, type ProjectResponse, type ShareSummary,
 } from '../../shared/classProtocol';
 import { hmacHex, openText, sealText } from './crypto';
+import { classGalleryWorks, isKeeper, takeDown } from './gallery';
 import { clearCookie, fail, json, readJson, type Ctx } from './http';
+import { endProjectRooms, endRoomsOf } from './live';
 import { endSession, readTeacherSession, TEACHER_COOKIE, type TeacherSession } from './sessions';
 import {
   countSave, loadProject, loadVersion, PROJECT_SELECT, projectSummary, savesLeftToday, secondsToNextSaveDay, teacherEvent, versionRecorded,
@@ -14,8 +16,8 @@ import {
 } from './store';
 
 type ClassRow = {
-  id: string; name: string; created_at: number; archived_at: number | null; delete_after: number; share_outside: number;
-  group_count?: number;
+  id: string; name: string; created_at: number; archived_at: number | null; delete_after: number; share_outside: number; gallery: number;
+  group_count?: number; waiting?: number;
 };
 
 const signedOut = () => fail('unauthorized', 'Sign in again.', 401);
@@ -27,13 +29,14 @@ const withTeacher = async (ctx: Ctx, run: (teacher: TeacherSession) => Promise<R
 };
 
 const ownedClass = (ctx: Ctx, teacher: TeacherSession, classId: string) => isUuid(classId)
-  ? ctx.env.DB.prepare(`SELECT id, name, created_at, archived_at, delete_after, share_outside FROM classes
+  ? ctx.env.DB.prepare(`SELECT id, name, created_at, archived_at, delete_after, share_outside, gallery FROM classes
       WHERE id = ? AND teacher_id = ? AND deleted_at IS NULL`).bind(classId, teacher.id).first<ClassRow>()
   : Promise.resolve(null);
 
 const classSummary = (row: ClassRow): ClassSummary => ({
   id: row.id, name: row.name, createdAt: Number(row.created_at), archivedAt: row.archived_at === null ? null : Number(row.archived_at),
   deleteAfter: Number(row.delete_after), shareOutside: Number(row.share_outside) === 1, groupCount: Number(row.group_count ?? 0),
+  gallery: Number(row.gallery) === 1, galleryWaiting: Number(row.waiting ?? 0),
 });
 
 /** Eight characters from the 31-character alphabet, without modulo bias. */
@@ -48,7 +51,7 @@ export const newGroupCode = (random: (bytes: number) => Uint8Array) => {
 };
 export const codeHash = (secret: string, code: string) => hmacHex(secret, 'group-code', code);
 
-export const teacherMe = (ctx: Ctx) => withTeacher(ctx, async teacher => json({ teacher: { id: teacher.id, name: teacher.name, email: teacher.email } }));
+export const teacherMe = (ctx: Ctx) => withTeacher(ctx, async teacher => json({ teacher: { id: teacher.id, name: teacher.name, email: teacher.email, ...(isKeeper(ctx.env, teacher) ? { keeper: true } : {}) } }));
 
 export const teacherLogout = async (ctx: Ctx) => {
   const teacher = await readTeacherSession(ctx);
@@ -70,17 +73,20 @@ export const deleteTeacher = (ctx: Ctx) => withTeacher(ctx, async teacher => {
     db.prepare(`UPDATE shares SET revoked_at = ? WHERE revoked_at IS NULL AND class_id IN (${owned})`).bind(now, teacher.id),
     db.prepare(`UPDATE projects SET deleted_at = ? WHERE deleted_at IS NULL AND class_id IN (${owned})`).bind(now, teacher.id),
     db.prepare('UPDATE classes SET deleted_at = ? WHERE teacher_id = ? AND deleted_at IS NULL').bind(now, teacher.id),
+    takeDown(db, `class_id IN (${owned})`, [teacher.id], now),
     db.prepare(`DELETE FROM sessions WHERE kind = 'teacher' AND subject_id = ?`).bind(teacher.id),
     // The Google ID gives way, so the same Google account can sign up again as a new teacher.
     db.prepare(`UPDATE teachers SET google_sub = 'deleted:' || id, email = '', name = '', terms_version = NULL,
       terms_accepted_at = NULL, deleted_at = ? WHERE id = ?`).bind(now, teacher.id),
   ]);
+  endRoomsOf(ctx, 'class_id IN (SELECT id FROM classes WHERE teacher_id = ?)', teacher.id);
   return json({ deleted: true }, 200, {}, [clearCookie(ctx, TEACHER_COOKIE)]);
 });
 
 export const listClasses = (ctx: Ctx) => withTeacher(ctx, async teacher => {
-  const rows = (await ctx.env.DB.prepare(`SELECT c.id, c.name, c.created_at, c.archived_at, c.delete_after, c.share_outside,
-      (SELECT COUNT(*) FROM groups g WHERE g.class_id = c.id) AS group_count
+  const rows = (await ctx.env.DB.prepare(`SELECT c.id, c.name, c.created_at, c.archived_at, c.delete_after, c.share_outside, c.gallery,
+      (SELECT COUNT(*) FROM groups g WHERE g.class_id = c.id) AS group_count,
+      (SELECT COUNT(*) FROM gallery_works w WHERE w.class_id = c.id AND w.state = 'waiting') AS waiting
     FROM classes c WHERE c.teacher_id = ? AND c.deleted_at IS NULL ORDER BY c.created_at DESC`).bind(teacher.id).all<ClassRow>()).results;
   return json({ classes: rows.map(classSummary) });
 });
@@ -104,7 +110,7 @@ export const createClass = (ctx: Ctx) => withTeacher(ctx, async teacher => {
     const open = await db.prepare('SELECT 1 AS open FROM teachers WHERE id = ? AND suspended_at IS NULL AND deleted_at IS NULL').bind(teacher.id).first();
     return open ? fail('quota_exceeded', `You can keep ${CLASS_LIMITS.classesPerTeacher} classes. Delete one first.`, 409) : signedOut();
   }
-  return json({ class: classSummary({ id, name, created_at: now, archived_at: null, delete_after: classDeleteAfter(now, null), share_outside: 0, group_count: 0 }) }, 201);
+  return json({ class: classSummary({ id, name, created_at: now, archived_at: null, delete_after: classDeleteAfter(now, null), share_outside: 0, gallery: 1, group_count: 0 }) }, 201);
 });
 
 const groupDetail = async (ctx: Ctx, row: { id: string; name: string; code_box: string; card_round: number; created_at: number },
@@ -130,14 +136,16 @@ export const classDetail = (ctx: Ctx, classId: string) => withTeacher(ctx, async
     WHERE s.class_id = ? AND s.expires_at > ? ORDER BY s.created_at DESC LIMIT 200`).bind(classId, now)
     .all<{ id: string; project_id: string; version_id: string; scope: 'class' | 'link'; created_at: number; expires_at: number; revoked_at: number | null; project_name: string; group_name: string }>()).results;
   const sessions = new Map(sessionRows.map(item => [item.subject_id, Number(item.n)]));
+  const gallery = await classGalleryWorks(db, classId);
   const body: ClassDetailResponse = {
-    class: classSummary({ ...row, group_count: groups.length }),
+    class: classSummary({ ...row, group_count: groups.length, waiting: gallery.filter(({ state }) => state === 'waiting').length }),
     groups: await Promise.all(groups.map(group => groupDetail(ctx, group, sessions, projects))),
     shares: shares.map((share): ShareSummary => ({
       id: share.id, projectId: share.project_id, projectName: share.project_name, groupName: share.group_name, versionId: share.version_id,
       scope: share.scope, createdAt: Number(share.created_at), expiresAt: Number(share.expires_at),
       revokedAt: share.revoked_at === null ? null : Number(share.revoked_at),
     })),
+    gallery,
   };
   return json(body);
 });
@@ -152,6 +160,7 @@ export const patchClass = (ctx: Ctx, classId: string) => withTeacher(ctx, async 
   const statements = [];
   if (patch.name !== undefined) next.name = patch.name;
   if (patch.shareOutside !== undefined) next.share_outside = patch.shareOutside ? 1 : 0;
+  if (patch.gallery !== undefined) next.gallery = patch.gallery ? 1 : 0;
   if (patch.shareOutside === false) {
     // Turning outside sharing off closes outside links for good; turning it on again affects new links only.
     statements.push(db.prepare(`UPDATE shares SET scope = 'class' WHERE class_id = ? AND scope = 'link'`).bind(classId));
@@ -162,12 +171,14 @@ export const patchClass = (ctx: Ctx, classId: string) => withTeacher(ctx, async 
     statements.push(db.prepare(`DELETE FROM sessions WHERE class_id = ? AND kind = 'group'`).bind(classId));
   } else if (patch.archived === false) next.archived_at = null;
   next.delete_after = classDeleteAfter(Number(row.created_at), next.archived_at === null ? null : Number(next.archived_at));
-  statements.unshift(db.prepare('UPDATE classes SET name = ?, share_outside = ?, archived_at = ?, delete_after = ? WHERE id = ?')
-    .bind(next.name, next.share_outside, next.archived_at, next.delete_after, classId));
+  statements.unshift(db.prepare('UPDATE classes SET name = ?, share_outside = ?, gallery = ?, archived_at = ?, delete_after = ? WHERE id = ?')
+    .bind(next.name, next.share_outside, next.gallery, next.archived_at, next.delete_after, classId));
   statements.push(teacherEvent(db, teacher.id, classId, 'class.update', JSON.stringify(Object.keys(patch)), now));
   await db.batch(statements);
-  const groupCount = await db.prepare('SELECT COUNT(*) AS n FROM groups WHERE class_id = ?').bind(classId).first<{ n: number }>();
-  return json({ class: classSummary({ ...next, group_count: Number(groupCount?.n ?? 0) }) });
+  if (patch.archived === true) endRoomsOf(ctx, 'class_id = ?', classId);
+  const counts = await db.prepare(`SELECT (SELECT COUNT(*) FROM groups WHERE class_id = ?) AS group_count,
+    (SELECT COUNT(*) FROM gallery_works WHERE class_id = ? AND state = 'waiting') AS waiting`).bind(classId, classId).first<{ group_count: number; waiting: number }>();
+  return json({ class: classSummary({ ...next, ...counts }) });
 });
 
 export const deleteClass = (ctx: Ctx, classId: string) => withTeacher(ctx, async teacher => {
@@ -182,7 +193,9 @@ export const deleteClass = (ctx: Ctx, classId: string) => withTeacher(ctx, async
     db.prepare('DELETE FROM sessions WHERE class_id = ?').bind(classId),
     db.prepare('UPDATE projects SET deleted_at = ? WHERE class_id = ? AND deleted_at IS NULL').bind(now, classId),
     db.prepare('UPDATE shares SET revoked_at = ? WHERE class_id = ? AND revoked_at IS NULL').bind(now, classId),
+    takeDown(db, 'class_id = ?', [classId], now),
   ]);
+  endRoomsOf(ctx, 'class_id = ?', classId);
   return json({ deleted: true });
 });
 
@@ -249,9 +262,11 @@ export const deleteGroup = (ctx: Ctx, groupId: string) => withTeacher(ctx, async
     db.prepare('DELETE FROM sessions WHERE subject_id = ?').bind(groupId),
     db.prepare('UPDATE shares SET revoked_at = ? WHERE revoked_at IS NULL AND project_id IN (SELECT id FROM projects WHERE group_id = ?)').bind(now, groupId),
     db.prepare('UPDATE projects SET deleted_at = ? WHERE group_id = ? AND deleted_at IS NULL').bind(now, groupId),
+    takeDown(db, 'group_id = ?', [groupId], now),
     db.prepare('DELETE FROM groups WHERE id = ?').bind(groupId),
     teacherEvent(db, teacher.id, group.class_id, 'group.delete', groupId, now),
   ]);
+  endRoomsOf(ctx, 'group_id = ?', groupId);
   return json({ deleted: true });
 });
 
@@ -269,6 +284,7 @@ export const newCard = (ctx: Ctx, groupId: string) => withTeacher(ctx, async tea
         db.prepare('DELETE FROM sessions WHERE subject_id = ?').bind(groupId),
         teacherEvent(db, teacher.id, group.class_id, 'group.card', groupId, now),
       ]);
+      endRoomsOf(ctx, 'group_id = ?', groupId);
       const detail: Partial<GroupDetail> = { id: groupId, name: group.name, code: card.code, cardRound: Number(group.card_round) + 1, activeSessions: 0 };
       return json({ group: detail });
     } catch (error) {
@@ -285,6 +301,7 @@ export const signOutClass = (ctx: Ctx, classId: string) => withTeacher(ctx, asyn
     ctx.env.DB.prepare(`DELETE FROM sessions WHERE class_id = ? AND kind = 'group'`).bind(classId),
     teacherEvent(ctx.env.DB, teacher.id, classId, 'class.sign-out', null, ctx.deps.now),
   ]);
+  endRoomsOf(ctx, 'class_id = ?', classId);
   return json({ ended: result.meta.changes });
 });
 
@@ -306,8 +323,10 @@ export const deleteProject = (ctx: Ctx, projectId: string) => withTeacher(ctx, a
       WHERE id = ? AND deleted_at IS NULL)) WHERE id = ?`).bind(projectId, row.class_id),
     db.prepare('UPDATE shares SET revoked_at = ? WHERE revoked_at IS NULL AND project_id = ?').bind(now, projectId),
     db.prepare('UPDATE projects SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL').bind(now, projectId),
+    takeDown(db, 'project_id = ?', [projectId], now),
     teacherEvent(db, teacher.id, row.class_id, 'project.delete', projectId, now),
   ]);
+  ctx.deps.waitUntil(endProjectRooms(ctx.env, [projectId]));
   return json({ deleted: true });
 });
 

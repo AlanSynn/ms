@@ -7,6 +7,7 @@ import { useEffect, useReducer, useRef, type ReactNode } from 'react';
 import type { AppStage, ProjectState } from '../../types';
 import type { UnopenedBackup } from '../../runtime/persistence/projectDecisionBoundary';
 import type { LinkOutcome } from '../../runtime/classSpace/classSyncModel';
+import type { ReplacementOptions } from '../../runtime/versions/versionActions';
 import { limitVisitQuestions } from '../../utils/visitQuestions';
 
 /** What the class space reads from the app; refreshed on every render. */
@@ -14,7 +15,12 @@ export type ClassAppView = {
   project: ProjectState;
   stage: AppStage;
   /** The open project's browser branch (hooks/useProjectVersions.ts). */
-  versions: { authority?: { branchId: string } };
+  versions: {
+    authority?: { branchId: string };
+    protectReplacement: (source: ProjectState, label: string, options: ReplacementOptions) => Promise<boolean>;
+  };
+  /** Changes the open project as others changed it (hooks/useProjectHistory.ts). */
+  applyShared: (change: (project: ProjectState) => ProjectState) => void;
   /** A class link opens only after boot and What's new. */
   startup: { booting: boolean; showAnnouncement: boolean; showGettingStarted: boolean };
   /** The guides a lesson link can name. */
@@ -31,8 +37,9 @@ export type ClassAppView = {
   openLesson: (lessonId: string, preparedProject: undefined, options: { inClass: boolean }) => Promise<boolean>;
   /** How a group link or the Group card dialog ended. */
   finishLink: (outcome: LinkOutcome) => void;
+  goStage: (stage: AppStage) => void;
 };
-export type ClassSlotName = 'entry' | 'project' | 'status';
+export type ClassSlotName = 'entry' | 'project' | 'status' | 'people';
 export type ClassEntry = {
   /** A class dialog is open. */
   modal: boolean;
@@ -51,8 +58,8 @@ const useRefresh = () => {
   useEffect(() => { listeners.add(render); return () => { listeners.delete(render); }; }, []);
 };
 
-/** A group card or lesson link (`#join=`), a share link (`#view=`), or the teacher page's View (`#version=`). */
-export const CLASS_LINK = /^#(?:join|view|version)=/;
+/** A group card or lesson link (`#join=`), an invitation (`#with=`), a share link (`#view=`), the teacher page's View (`#version=`), or a work of the gallery (`#gallery=`). */
+export const CLASS_LINK = /^#(?:join|with|view|version|gallery)=/;
 const address = typeof window === 'undefined' ? undefined : window.location;
 // A card's own code (`card` and an empty value stand for any card) keeps the link's questions to its guide.
 if (address && /^#join=(?!card$|$)/.test(address.hash)) limitVisitQuestions(new URLSearchParams(address.search).get('lesson'));
@@ -87,8 +94,8 @@ export const useClassSpace = (app: ClassAppView) => {
 /** Whether replacing a browser backup loses nothing, because the class has it. */
 export const backupInClass = async (backup: UnopenedBackup) => entry?.backupInClass(backup) ?? false;
 
-/** A place in the app where the class space shows its view. */
-export const ClassSlot = ({ name }: { name: ClassSlotName }) => {
+/** A place in the app where the class space shows its view, and until it is here, what holds the place. */
+export const ClassSlot = ({ name, children }: { name: ClassSlotName; children?: ReactNode }) => {
   useRefresh();
-  return entry?.render(name) ?? null;
+  return entry ? entry.render(name) : children;
 };

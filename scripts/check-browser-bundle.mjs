@@ -26,7 +26,8 @@ const KEPT_LIMIT_BYTES = 850_000;
 // page beside it shows (downloads excluded).
 const HOME_FIRST_VIEW_LIMIT_BYTES = 110_000;
 const HOME_PAGE_LIMIT_BYTES = 125_000;
-const SITE_PAGE_LIMIT_BYTES = { lessons: 90_000, guides: 200_000, kit: 95_000, classrooms: 185_000 };
+// The gallery stands only in a class space build; its works come after it, 2 to 10 kB each.
+const SITE_PAGE_LIMIT_BYTES = { lessons: 90_000, guides: 200_000, kit: 95_000, classrooms: 185_000, gallery: 90_000 };
 
 const oneMatching = (files, pattern, label) => {
   const matches = files.filter((file) => pattern.test(file));
@@ -199,7 +200,7 @@ const measureSitePages = async () => {
     homeFirstView: await measure('', HOME_FIRST_VIEW_LIMIT_BYTES, { firstView: true }),
     home: await measure('', HOME_PAGE_LIMIT_BYTES),
   };
-  for (const [folder, limitBytes] of Object.entries(SITE_PAGE_LIMIT_BYTES)) pages[folder] = await measure(folder, limitBytes);
+  for (const [folder, limitBytes] of Object.entries(SITE_PAGE_LIMIT_BYTES)) if (existsSync(join(site, folder))) pages[folder] = await measure(folder, limitBytes);
   return {
     basis: 'HTML, stylesheet and script (gzip) plus the pictures, icon, and font that the page loads',
     pages,

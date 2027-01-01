@@ -222,7 +222,7 @@ test('a step opens with one picture, and nothing is left to compile or to wait f
 
   const steps = [
     ['guide', dialog.getByTestId('guided-project-card-waving-arm'), 'character-three-puppet'],
-    ...([['path', 'path-three-puppet'], ['foundry', 'foundry-preview'], ['design', 'foundry-preview'], ['assembly', 'foundry-preview'],
+    ...([['path', 'path-three-puppet'], ['foundry', 'foundry-preview'], ['design', 'foundry-preview'], ['assembly', 'assembly-local-parts'],
       ['project', 'foundry-preview'], ['character', 'character-three-puppet']] as const)
       .map(([step, view]) => [step, page.getByTestId(`workflow-stage-${step}`), view] as const),
   ] as const;

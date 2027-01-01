@@ -149,10 +149,16 @@ test('an empty project gets a person, and the tiger stays a tiger', async ({ pag
 });
 
 test('a link starts with a person, and work in the browser stays the choice of the student', async ({ page }) => {
-  await start(page, '?person=nobody');
-  await expect(dialog(page).getByRole('heading', { name: 'Start.' })).toBeVisible();
-  await start(page, '?person');
-  await expect(dialog(page).getByRole('heading', { name: 'Pick a person.' })).toBeVisible();
+  for (const link of ['?person', '?person=', '?person=nobody']) {
+    await start(page, link);
+    await expect(dialog(page).getByRole('heading', { name: 'Pick a person.' })).toBeVisible();
+    await expect(page.getByTestId('people-grid').getByRole('button')).toHaveCount(13);
+  }
+  await dialog(page).getByRole('button', { name: 'Starters', exact: true }).click();
+  await dialog(page).getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByTestId('workflow-stage-character').click();
+  await page.getByRole('button', { name: 'Open Getting Started', exact: true }).click();
+  await expect(dialog(page).getByRole('heading', { name: 'Start.' }), 'only the link opens it at the people').toBeVisible();
   await start(page, '?person=round-glasses');
   await expect(page.locator('.editor-stage-frame[data-stage="character"]')).toBeVisible();
   await expect(dialog(page)).toHaveCount(0);
@@ -162,6 +168,12 @@ test('a link starts with a person, and work in the browser stays the choice of t
   await rotation.press('Tab');
   await page.getByTestId('workflow-stage-project').click();
   await expect(page.getByTestId('project-backup-status')).toHaveAttribute('data-backup-state', 'saved');
+
+  // Everybody is shown beside a backup too, and the way back to it stays.
+  await start(page, '?person');
+  await expect(page.getByTestId('people-grid')).toBeVisible();
+  await dialog(page).getByRole('button', { name: 'Starters', exact: true }).click();
+  await expect(page.getByTestId('recover-browser-backup')).toBeVisible();
 
   await start(page, '?person=silver-bun');
   const offer = page.getByTestId('getting-started-linked-lesson');

@@ -4,6 +4,7 @@ import {
   TEACHER_TERMS_VERSION, type ClassDetailResponse, type ClassPatch, type ClassSummary, type IssuedGroup, type ProjectResponse,
   type TeacherInfo, type VersionListResponse,
 } from '../shared/classProtocol';
+import type { GalleryKeeperResponse } from '../shared/galleryProtocol';
 import { ClassApiError, createClassApi, createClassRequest, type ClassFetch } from '../runtime/classSpace/classApi';
 
 export { ClassApiError };
@@ -45,6 +46,13 @@ export const createTeacherApi = (base: string, fetcher?: ClassFetch) => {
     deleteProject: async (projectId: string) => { await json(await call('DELETE', `teacher/projects/${id(projectId)}`)); },
     revokeShare: async (shareId: string) => { await json(await call('DELETE', `teacher/shares/${id(shareId)}`)); },
     versions: async (projectId: string) => (await json<VersionListResponse>(await call('GET', `projects/${id(projectId)}/versions`))).versions,
+    /** A work of the gallery, for whoever decides about it. The page checks the picture before it draws it. */
+    workPicture: async (workId: string) => json<unknown>(await call('GET', `gallery/works/${id(workId)}/picture`)),
+    approveWork: async (workId: string) => { await json(await call('POST', `gallery/works/${id(workId)}/approve`, { json: {} })); },
+    takeDownWork: async (workId: string) => { await json(await call('POST', `gallery/works/${id(workId)}/take-down`, { json: {} })); },
+    /** For the keeper of the gallery only. */
+    keeperGallery: async (after?: string) => json<GalleryKeeperResponse>(await call('GET', `gallery/keeper${after ? `?after=${id(after)}` : ''}`)),
+    keepWork: async (workId: string) => { await json(await call('POST', `gallery/works/${id(workId)}/keep`, { json: {} })); },
     version: shared.version,
     snapshot: shared.snapshot,
     asset: shared.asset,

@@ -417,6 +417,16 @@ The home page at the site root and the pages beside it (`landing/`, see `docs/la
 
 A lesson's page (`lessons/<id>/`, see `docs/lessons.md`) has the same header, type and buttons. First comes what the teacher needs: the facts over hairlines, then One week before, Print and In class side by side from 60rem, with Print pages as the one solid button. Below, on a Ground band, stand the sheets as they print, Paper with a Line Strong border. On paper there is only black on white, because a school printer turns gray into dots and Safari prints no background: numbers stand in outlined circles, and what a page takes from the app's own buttons is bold.
 
+## Gallery
+
+Works that children put in, on `gallery/`, in the app's dialog and on the teacher page (`docs/class-space.md`, "Gallery"). The works bring the colors of the canvas, and everything around them is chrome.
+- **A work** is a square of Paper with the holes of its board in Line Strong, a Line Strong border and 14px corners. It moves by itself, without a wheel; large, it has the wheel of the home page and turns once until everything is back in its place. Neighbors start at different moments, so that a page of them does not move in step.
+- **The page:** as many squares of at least 15rem as fit beside each other, two on a phone. Under each: its title (750 at 1.1875rem), its mechanism and copies in Muted, and Make your own, a secondary button. Large, the picture takes the height of the window, and Make your own is the one solid button. No names, comments, likes or counts of visitors.
+- **Choices** (New, Most copied, the mechanisms) are a Ground Strong tray whose chosen button is Paper with a Line Strong border. Pause stops everything on the page.
+- **The dialog in the app:** the picture at the left as it will look, and at the right two selects, who and what it does, whose words make the title of the dialog as they change; one line that says who will see it; one solid button. Afterwards the same place says where the work is, with See it in the gallery, Copy link and Take it down.
+- **Approvals and the keeper's section** on the teacher page show the same squares with two buttons each, none of them solid.
+- **The class wall** is Paper from edge to edge: the class name and three buttons in a row, then the squares as large as one screen allows, with the group's name under each, 750 at 1.375rem.
+
 ## Class space
 
 The opt-in class space (`docs/class-space.md`) adds no colors and no tokens: it reuses the chrome roles above, so a build without it looks the same.
@@ -430,6 +440,15 @@ The opt-in class space (`docs/class-space.md`) adds no colors and no tokens: it 
 - **Race and editing notices:** the standard dialog. The title names what happened ("Group 3 saved on iPad"), one sentence says nothing was lost, and the actions are secondary buttons with the safest one first; no primary competes with the work. An action whose effect is not in its name has one line that says it ("The whole group gets yours"). The title takes focus, because a notice can appear while someone is typing.
 - **Group cards PDF:** Letter pages of eight cards, ink on white only, so they print on any school printer. Each card has the class and group names, a QR code at least 30 mm across with a quiet zone, the code as `ABCD-EFGH` in large type, and one line on how to join.
 - **Teacher page** (`<site base>class/`): the chrome layer only, like the home page. It is one column of flat sections with hairline-divided rows, one primary action per section, and secondary buttons elsewhere. Delete actions are Error text buttons behind a confirmation that names what will be deleted; the class list ends with a Teacher account section whose Delete account does the same. A class starts with Today's lesson, the one section in two columns: the ready lessons as hairline rows with a radio button, and beside them (below them on a phone) a Ground box with what the chosen lesson gives. A lesson of several classes has a select for today's class above its address. The address for the board is 800 at 1.25rem, Copy link is the primary, and Change start or questions stays folded. The QR code opens in a dialog as large as the window allows, ink on white, with the address under it, to scan or read from a classroom screen. Group codes say "Code hidden" until Show codes, because this page is often on that screen. There are no charts, grades, scores, or progress bars. The teacher terms, the privacy notice, and the page for schools (`class/terms/`, `class/privacy/`, `class/schools/`) are static pages in the same chrome: one 36rem column of running text with disc lists, two-column hairline tables, and inline links, no script. They print without the header and footer, and the page for schools puts the part for the network on a sheet of its own.
+
+## Working together
+
+Who else is in the project (`docs/class-space.md`, Working together) shows quietly, and never by color alone. Each computer is a color with a name: Orange (#cf4a00), Purple (#8e24aa), Green (#1a7f37), Pink (#c2255c), Navy (#1e3a8a), Teal (#0e7490). All are at least 4.5 to 1 on white. Action Blue is not among them: a blue ring is what somebody chose at their own computer.
+- **Header:** one dot for each computer beside the name of the app, one's own with a ring, a pale one for a page that is not on the screen. The name and the step stand in the tooltip and for screen readers.
+- **Rail:** a small dot at the corner of the step where somebody is.
+- **Lists:** a 2px ring in the color around the piece, object, path or mechanism that somebody has chosen, with the color's name on its edge. One's own selection keeps its fill.
+- **Project step:** the card Work together. Alone, it has one line on who can change the project and how long the site keeps it, Invite others, and a field for a code. Together, it has the code at 800 in 1.75rem, Copy link, everybody with their step in words, and Stop working together. In a group's project it has only the names.
+- **Status bar:** nothing while all is well. "No connection. Keep working." is a neutral chip, and "Choose a version" a Blocker chip with one action. The question itself has the form of the race notice of the class space.
 
 ## Do's and Don'ts
 

@@ -2,7 +2,8 @@
 import type { ClassroomLessonId } from '../../utils/project';
 import { classroomLessonById } from '../../utils/project';
 import { APP_HREF, HOME_GUIDES } from '../content';
-import { actorMarkup, boxOf, pack, traceMarkup, withTracks, type Actor } from './draw';
+import { boxOf, pack, pictureMarkup, withTracks } from '../../shared/movingPicture';
+import { traceMarkup, type Actor } from './draw';
 import { CAST, CAST_SIZE, castActors, guideActor } from './moves';
 
 export const STAGE_SCRIPT = 'landing/stage.js';
@@ -24,7 +25,7 @@ export const stageData = (): StageData => ({
 });
 
 const cell = (actor: Actor, key: string) =>
-  `<svg class="actor" viewBox="${CELL.x} ${CELL.y} ${CELL.width} ${CELL.height}" aria-hidden="true">${actorMarkup(actor, key, STILL)}${traceMarkup(actor)}</svg>`;
+  `<svg class="actor" viewBox="${CELL.x} ${CELL.y} ${CELL.width} ${CELL.height}" aria-hidden="true">${pictureMarkup(actor, key, STILL)}${traceMarkup(actor)}</svg>`;
 
 /** The words under the film, one for each of its parts. */
 export const BEATS = ['Draw a motion', 'Find the links', 'Build it and turn it'] as const;
@@ -42,7 +43,7 @@ export const guideStage = (id: ClassroomLessonId): string => {
   const actor = guides.get(id);
   if (!actor) throw new Error(`${id} has no stage. Add it to HOME_GUIDES.`);
   const [x, y, side] = boxOf(actor);
-  return `<div class="stage" data-guide-stage="${id}"><svg viewBox="${x} ${y} ${side} ${side}" role="img" aria-label="${actor.label}: ${classroomLessonById(id)!.outcome.toLowerCase()}">${actorMarkup(actor, id, 0.1)}</svg></div>`;
+  return `<div class="stage" data-guide-stage="${id}"><svg viewBox="${x} ${y} ${side} ${side}" role="img" aria-label="${actor.label}: ${classroomLessonById(id)!.outcome.toLowerCase()}">${pictureMarkup(actor, id, 0.1)}</svg></div>`;
 };
 
 /** The first two pictures of From a drawing to cardboard: the same person with the drawn path, then with the links that follow it. */

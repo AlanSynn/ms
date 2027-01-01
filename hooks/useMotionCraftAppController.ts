@@ -4,7 +4,6 @@ import type { AppStageRouterProps } from "../components/AppStageRouter";
 import type { AppWorkspaceShellProps } from "../components/AppWorkspaceShell";
 import { STAGES, type LinkedStart } from "../components/AppShell";
 import { ahead } from "../runtime/onDemand";
-import { NO_CONNECTION } from "../runtime/siteAnswers";
 import type { AppStage, MechanismConfig, ProjectState } from "../types";
 import {
   CLASSROOM_LESSONS,
@@ -56,6 +55,7 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
   const {
     project,
     setProject,
+    applyShared,
     dispatch,
     undoProject: undoProjectHistory,
     redoProject: redoProjectHistory,
@@ -72,11 +72,11 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
     : startupLessonFromSearch(window.location.search, ENABLED_GUIDED_LESSONS.map((lesson) => lesson.id)));
   const [linkedPerson, setLinkedPerson] = useState(() => typeof window === "undefined" ? undefined : startupPersonFromSearch(window.location.search));
   const [offeredStart, setOfferedStart] = useState<LinkedStart>();
-  const classLinkHeld = __MOTIONCRAFT_CLASS_SPACE__ ? useClassLinkHeld() : false;
-  /** `?person` without a name, as on the home page, shows everybody. */
   const [showsPeople, setShowsPeople] = useState(false);
+  const classLinkHeld = __MOTIONCRAFT_CLASS_SPACE__ ? useClassLinkHeld() : false;
   const showGettingStarted = startup.showGettingStarted && !linkedLesson && linkedPerson === undefined && !classLinkHeld;
   const { setShowGettingStarted } = startup;
+  useEffect(() => { if (!showGettingStarted) setShowsPeople(false); }, [showGettingStarted]);
   const [stage, setStage] = useState<AppStage>("project");
   const [angle, setAngle] = useState(0);
   const playbackClockRef = useRef<PlaybackClock | null>(null);
@@ -209,7 +209,7 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
   };
   // The opt-in class space (docs/class-space.md); builds without it compile all of this away.
   const classSpace = __MOTIONCRAFT_CLASS_SPACE__ ? useClassSpace({
-    project, stage, versions, importProject, finishLink,
+    project, applyShared, stage, versions, importProject, finishLink, goStage,
     startup: { ...startup, showGettingStarted },
     lessons: ENABLED_GUIDED_LESSONS, openLesson: openClassroomLesson,
     findBackup: autosaveRecovery.findBackup, recoverBackup: commandHandlers['project.recoverAutosave'],
@@ -261,22 +261,24 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
     if (!linkedLesson && linkedPerson === undefined || classLinkHeld || linkStarted.current || startup.booting || startup.showAnnouncement || autosaveRecovery.pending) return;
     linkStarted.current = true;
     const settle = () => { setLinkedLesson(undefined); setLinkedPerson(undefined); };
-    /** Nobody, when nobody has that name or the people do not come. */
-    const personOfLink = () => people().then(({ PEOPLE, personProject }) => {
-      const person = PEOPLE.find(({ id }) => id === linkedPerson);
-      return person && { outcome: person.says, project: personProject(person.id) };
-    }, () => setCommandStatus(NO_CONNECTION));
+    /** A link that names nobody of them shows everybody. Their page says so when they do not come. */
+    const withLinkedPerson = async (start: (person: { outcome: string; project: ProjectState }) => unknown) => {
+      const file = await people().catch(() => undefined);
+      const person = file?.PEOPLE.find(({ id }) => id === linkedPerson);
+      if (file && person) await start({ outcome: person.says, project: file.personProject(person.id) });
+      else { setShowsPeople(true); setShowGettingStarted(true); }
+      settle();
+    };
     const { backup, decision } = autosaveRecovery;
     if (decision.isAuthorized()) settle();
-    else if (!linkedLesson && !linkedPerson) { setShowsPeople(true); setShowGettingStarted(true); settle(); }
     // Work in a browser backup stays the student's choice: Getting Started offers the linked start beside it.
     else if (backup && projectHoldsWork(backup.project)) {
-      const offer = (start?: LinkedStart) => { setOfferedStart(start); setShowGettingStarted(true); settle(); };
+      const offer = (start: LinkedStart) => { setOfferedStart(start); setShowGettingStarted(true); settle(); };
       const lesson = ENABLED_GUIDED_LESSONS.find(({ id }) => id === linkedLesson);
       if (lesson) offer({ label: lesson.label, outcome: lesson.outcome, lesson: lesson.id });
-      else void personOfLink().then(person => offer(person ? { label: "with this person", outcome: person.outcome, person: person.project } : undefined));
+      else void withLinkedPerson(({ outcome, project }) => offer({ label: "with this person", outcome, person: project }));
     } else if (linkedLesson) void openClassroomLesson(linkedLesson).finally(settle);
-    else void personOfLink().then(person => person && openSampleProject(person.project, true)).finally(settle);
+    else void withLinkedPerson(({ project }) => openSampleProject(project, true));
   }, [linkedLesson, linkedPerson, classLinkHeld, startup.booting, startup.showAnnouncement, autosaveRecovery.pending]);
   useAppCommandBindings({ commandHandlers, disabled: modalOpen || !!support.surface || Boolean(versions.view.preview) });
   const editorStage: AppStage = stage;
@@ -284,7 +286,6 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
     setShowGettingStarted(false);
   };
   const openHome = () => {
-    setShowsPeople(false);
     setShowGettingStarted(true);
   };
   const {
@@ -412,8 +413,8 @@ export const useMotionCraftAppController = (): AppWorkspaceShellProps => {
     showGettingStarted,
     hideGettingStartedThisSession: startup.hideForSession,
     guidedLessons: ENABLED_GUIDED_LESSONS,
-    showsPeople,
     linkedStart: autosaveRecovery.hasChosenProject ? undefined : offeredStart,
+    showsPeople,
     onLesson: openClassroomLesson,
     onSample: openSampleProject,
     onHideGettingStartedThisSessionChange: startup.setHideForSession,

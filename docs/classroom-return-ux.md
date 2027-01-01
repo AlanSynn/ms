@@ -27,8 +27,9 @@ switched it off for this visit, then the work.
   open, Project shows Open Project as its main action.
 - A `?lesson=<guide id>` link opens that guide, and a `?person=<id>` link starts with that person, in place of Getting
   Started, once the search for a backup has found none with work in it. With such a backup, Getting Started offers the
-  start of the link beside Recover, and the student chooses. An unknown id is ignored. `&assessment=<set>` shows that
-  question set on every project opened in the visit. A link with `#join=` opens the Group card dialog first ([Lesson
+  start of the link beside Recover, and the student chooses. An unknown guide id is ignored. `?person` without an id, or
+  with an unknown one, opens Getting Started at the people. `&assessment=<set>` shows that question set on every project
+  opened in the visit. A link with `#join=` opens the Group card dialog first ([Lesson
   links](class-space.md#lesson-links)).
 - Change person in Character puts another person in the place of this one (`withPerson` in `utils/people.ts`). Objects,
   paths, mechanisms and moved joints stay, and Undo brings the old one back, so it asks nothing. A character whose

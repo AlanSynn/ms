@@ -121,7 +121,7 @@ test.describe('teacher page', () => {
     expect(await page.evaluate(() => document.fonts.check('16px "Atkinson Hyperlegible Next"')), 'the app font loads from the app').toBe(true);
     await page.getByRole('main').getByRole('link', { name: 'privacy notice' }).click();
     await expect(page).toHaveURL(`${origin}${TEACHER_PATH}privacy/`);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Class space privacy notice');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Privacy notice');
     await expect(page.getByRole('heading', { level: 2, name: 'Google user data' })).toBeVisible();
     await expect(footer.getByRole('link', { name: 'Privacy notice' })).toHaveAttribute('aria-current', 'page');
     await page.getByRole('main').getByRole('link', { name: 'Privacy and security for schools' }).click();

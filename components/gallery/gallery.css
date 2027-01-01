@@ -1,0 +1,13 @@
+/* Put in the gallery (components/gallery/GalleryDialog.tsx). */
+.gallery-dialog { width: min(100%, 46rem); }
+.gallery-dialog h3:focus { outline: none; }
+.gallery-body { display: grid; gap: 1.25rem; margin-top: 1rem; }
+.gallery-form { display: grid; align-content: center; gap: 1rem; }
+.gallery-form p { margin: 0; color: var(--ms-text-soft); font-size: var(--ms-text-base); }
+.gallery-form p:empty { display: none; }
+.gallery-choice { display: grid; gap: .35rem; color: var(--ms-text-soft); font-size: var(--ms-text-sm); font-weight: 700; }
+.gallery-choice select { width: 100%; min-height: 2.75rem; border: 1px solid var(--ms-line-control); border-radius: var(--ms-radius-md); background: var(--ms-bg); padding: .35rem .6rem; color: var(--ms-text); font-size: var(--ms-text-base); font-weight: 650; }
+.gallery-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.gallery-actions > * { min-height: 2.75rem; }
+.gallery-actions a { text-decoration: none; }
+@media (min-width: 40rem) { .gallery-body { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); } }

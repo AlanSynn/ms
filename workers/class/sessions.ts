@@ -1,6 +1,7 @@
 import type { DeviceKind, GroupSessionInfo, TeacherInfo } from '../../shared/classProtocol';
 import { randomToken, sha256Hex } from './crypto';
 import { parseCookies, type Ctx } from './http';
+import type { D1Database } from './platform';
 import { OPEN_CLASS_TEACHER } from './store';
 
 export const GROUP_COOKIE = 'mc_group';
@@ -28,23 +29,30 @@ export const createSession = async (ctx: Ctx, session: {
   return token;
 };
 
-
 /** A group session counts only while its card is current, its class is open, and its teacher is not suspended. */
+const OPEN_GROUP_SESSION = `FROM sessions s JOIN groups g ON g.id = s.subject_id AND g.card_round = s.card_round
+    JOIN classes c ON c.id = g.class_id AND c.archived_at IS NULL AND c.deleted_at IS NULL AND c.delete_after > ?
+    ${OPEN_CLASS_TEACHER}`;
+
+/** Those of these sessions that still count. A room asks this now and then for the computers in it. */
+export const openGroupSessions = async (db: D1Database, tokenHashes: readonly string[], now: number) => new Set(
+  (await db.prepare(`SELECT s.token_hash ${OPEN_GROUP_SESSION}
+    WHERE s.token_hash IN (${tokenHashes.map(() => '?').join(', ')}) AND s.kind = 'group' AND s.expires_at > ?`)
+    .bind(now, ...tokenHashes, now).all<{ token_hash: string }>()).results.map(row => row.token_hash));
+
 export const readGroupSession = async (ctx: Ctx): Promise<GroupSession | null> => {
   const token = tokenFrom(ctx, GROUP_COOKIE);
   if (!token) return null;
   const tokenHash = await sha256Hex(token);
   const row = await ctx.env.DB.prepare(`SELECT s.expires_at, g.id AS group_id, g.name AS group_name, c.id AS class_id,
-      c.name AS class_name, c.share_outside
-    FROM sessions s JOIN groups g ON g.id = s.subject_id AND g.card_round = s.card_round
-    JOIN classes c ON c.id = g.class_id AND c.archived_at IS NULL AND c.deleted_at IS NULL AND c.delete_after > ?
-    ${OPEN_CLASS_TEACHER}
+      c.name AS class_name, c.share_outside, c.gallery
+    ${OPEN_GROUP_SESSION}
     WHERE s.token_hash = ? AND s.kind = 'group' AND s.expires_at > ?`)
     .bind(ctx.deps.now, tokenHash, ctx.deps.now).first<Record<string, string | number>>();
   if (!row) return null;
   return {
     tokenHash, classId: String(row.class_id), className: String(row.class_name), groupId: String(row.group_id),
-    groupName: String(row.group_name), shareOutside: Number(row.share_outside) === 1, expiresAt: Number(row.expires_at),
+    groupName: String(row.group_name), shareOutside: Number(row.share_outside) === 1, gallery: Number(row.gallery) === 1, expiresAt: Number(row.expires_at),
   };
 };
 

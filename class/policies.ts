@@ -7,7 +7,7 @@
 import { appFontFace, chromeTokens } from '../landing/tokens';
 import { CLASS_LIMITS, CLASS_TIMES, TEACHER_IDLE_MONTHS, TEACHER_TERMS_VERSION } from '../shared/classProtocol';
 import {
-  days, hours, photoFacts, POLICY_OPERATOR, POLICY_OPERATOR_ROLE, privateRequest, publicQuestions, retention, storagePlace,
+  days, galleryKept, hours, photoFacts, POLICY_OPERATOR, POLICY_OPERATOR_ROLE, privateRequest, publicQuestions, retention, roomKept, storagePlace, takeDownFacts, workFacts,
 } from './policyFacts';
 import { SCHOOLS_PAGE_DATE, schoolsBody } from './schools';
 
@@ -24,12 +24,12 @@ export const policyDate = (page: PolicyPage) => new Date(`${page === 'schools' ?
   .toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
 export const POLICY_TITLES: Record<PolicyPage, string> = {
-  terms: 'Teacher terms', privacy: 'Class space privacy notice', schools: 'Privacy and security for schools',
+  terms: 'Teacher terms', privacy: 'Privacy notice', schools: 'Privacy and security for schools',
 };
 /** What the footer calls them. */
 const FOOTER_LABELS: Record<PolicyPage, string> = { terms: 'Teacher terms', privacy: 'Privacy notice', schools: 'For schools' };
 
-const termsBody = () => `<p class="lead">These terms apply when you sign in on the Class space page. By signing in, you agree to them. The <a href="../privacy/">privacy notice</a> says what a class space keeps.</p>
+const termsBody = () => `<p class="lead">These terms apply when you sign in on the Class space page. By signing in, you agree to them. The <a href="../privacy/">privacy notice</a> says what MotionCraft keeps. The part about the gallery is also for anyone who puts a work in it without signing in.</p>
 <h2>Who runs the class space</h2>
 <p>${POLICY_OPERATOR}, ${POLICY_OPERATOR_ROLE}, makes and runs MotionCraft and its class space as a free, non-commercial project: it has no ads and no paid plans, and nothing it keeps is sold.</p>
 <h2>Who can sign in</h2>
@@ -39,7 +39,16 @@ const termsBody = () => `<p class="lead">These terms apply when you sign in on t
 <li>Follow your school’s rules for student work and online tools, and get any permission those rules require before students save work to a class.</li>
 <li>Leave student names out of class and group names. Students join with group cards, and a class space never asks them for personal details.</li>
 <li>Give each group only its own card. If a card is lost or shared, choose New card: every device that used the old card is signed out.</li>
-<li>A class save stores the whole project, photos included. Remind students that a photo of a person is saved to the class too.</li>
+<li>A class save stores the whole project, with everything that students paint and write in it. Ask students to leave out names. A project from MotionCraft 0.0.33 or earlier can also hold a photo.</li>
+<li>With Invite others, a student can work on a project with anyone who has the code or the link. Ask students to give it only to people they know.</li>
+</ul>
+<h2>The gallery</h2>
+<ul>
+<li>The <a href="../../gallery/">gallery</a> is public, and the home page can show works from it. Anyone can see a work in it, make a copy, and change and build that copy. A copy stays with whoever made it, also after the work is taken down.</li>
+<li>A work from your class waits on the Class space page until you put it in the gallery. Before you do, make sure that it shows no name and no real person, and that your school’s rules allow it.</li>
+<li>You can take down a work of your class at any time, and turn the gallery off for the class.</li>
+<li>Whoever puts in a work must have made it, or have the right to share it. It must be fit for children.</li>
+<li>${POLICY_OPERATOR} looks at every work that is reported, and may take down any work.</li>
 </ul>
 <h2>What you must not do</h2>
 <ul>
@@ -56,67 +65,82 @@ const termsBody = () => `<p class="lead">These terms apply when you sign in on t
 <li>The class space is a second copy beside each browser’s own saves. For work you cannot lose, also choose Save Project.</li>
 </ul>
 <h2>When the terms are broken</h2>
-<p>${POLICY_OPERATOR} may revoke share links, delete a class, or suspend an account that breaks these terms, without notice when students or the service are at risk. A suspended account cannot sign in, and its group cards and share links stop working.</p>
+<p>${POLICY_OPERATOR} may take down works, revoke share links, delete a class, or suspend an account that breaks these terms, without notice when students or the service are at risk. A suspended account cannot sign in, its group cards and share links stop working, and the works of its classes leave the gallery.</p>
 <h2>If the class space ends</h2>
-<p>If the class space is going to end, the Class space page and the MotionCraft home page will say so at least ${days(CLASS_TIMES.archiveGraceMs)} before, so you can export your classes. MotionCraft itself keeps working: projects saved with Save Project open as before.</p>
+<p>If the class space or the gallery is going to end, the Class space page and the MotionCraft home page will say so at least ${days(CLASS_TIMES.archiveGraceMs)} before, so you can export your classes. MotionCraft itself keeps working: projects saved with Save Project open as before.</p>
 <h2>No warranty</h2>
-<p>MotionCraft and its class space are free and provided as they are, without any warranty. The class space may be unavailable at times, and it may change. To the fullest extent the law allows, ${POLICY_OPERATOR} is not liable for lost work or data, or for any other loss, that comes from using the class space.</p>
+<p>MotionCraft, its class space and its gallery are free and provided as they are, without any warranty. They may be unavailable at times, and they may change. To the fullest extent the law allows, ${POLICY_OPERATOR} is not liable for lost work or data, or for any other loss, that comes from using them.</p>
 <h2>Governing law</h2>
 <p>The laws of the State of Georgia, USA, govern these terms.</p>
 <h2>Changes and questions</h2>
 <p>When these terms change, the date at the top changes, and you agree to the new terms when you next sign in. Ask questions in the ${publicQuestions} For a private request, such as deleting an account you can no longer sign in to, email ${privateRequest}.</p>`;
 
-const privacyBody = () => `<p class="lead">What a class space keeps, who can see it, and how long it is kept. This notice covers the class space only; the Privacy section of the <a href="../../#privacy">MotionCraft home page</a> covers the rest of MotionCraft. <a href="../schools/">Privacy and security for schools</a> says both on one page, for the person who approves software at a school.</p>
+const privacyBody = () => `<p class="lead">What MotionCraft keeps outside your browser, who can see it, and how long it is kept: in a class space, in the gallery, and while people work together in one project. The Privacy section of the <a href="../../#privacy">MotionCraft home page</a> covers the rest of MotionCraft. <a href="../schools/">Privacy and security for schools</a> says all of it on one page, for the person who approves software at a school.</p>
 <h2>Who is responsible</h2>
-<p>${POLICY_OPERATOR}, ${POLICY_OPERATOR_ROLE}, runs the class space as a free, non-commercial project, and decides what it keeps and why.</p>
+<p>${POLICY_OPERATOR}, ${POLICY_OPERATOR_ROLE}, runs the class space, the gallery and the rooms for working together as a free, non-commercial project, and decides what they keep and why.</p>
 <h2>What a class space keeps</h2>
 <ul>
 <li><strong>Teachers.</strong> The Google account ID, email address, and name from Google sign-in; when the account was made and last signed in; which teacher terms were accepted, and when; how many class saves were made today; and whether the account is suspended or deleted, and when.</li>
 <li><strong>Classes.</strong> Class and group names, the class settings, and each group’s card code, kept encrypted so the teacher can print the card again.</li>
-<li><strong>Group projects.</strong> Project and version names, and each saved version: the whole project, with its drawings, its pictures, and the names students give things in it, when it was saved, the kind of device, such as iPad, and the MotionCraft version.</li>
-<li><strong>Photos.</strong> ${photoFacts}</li>
+<li><strong>Group projects.</strong> Project and version names, and each saved version: the whole project, with its drawings and the names students give things in it, when it was saved, the kind of device, such as iPad, and the MotionCraft version.</li>
+<li><strong>Pictures from files.</strong> ${photoFacts}</li>
 <li><strong>Editing.</strong> Which device last opened or saved each project, by a random ID that its browser made, so two devices do not save over each other. The ID names no person, is kept only with the projects that device was the last to open or save, and is used for nothing else.</li>
 <li><strong>Sign-ins and share links.</strong> A one-way hash of each, when it ends, and for a sign-in, the kind of device.</li>
-<li><strong>Teacher actions.</strong> When a class was made or changed, a group was made or deleted, a new card was made, devices were signed out, a project was deleted, or a version was restored, kept with the class.</li>
+<li><strong>Teacher actions.</strong> When a class was made or changed, a group was made or deleted, a new card was made, devices were signed out, a project was deleted, a version was restored, or a work was put in the gallery or taken down, kept with the class.</li>
 </ul>
+<h2>What the gallery keeps</h2>
+<ul>
+<li><strong>Works.</strong> When somebody presses Put in the gallery, a copy of the project, the moving picture made from it, its title, when it was put in, and how often it was copied. ${workFacts}</li>
+<li><strong>Taking it down.</strong> A one-way hash of a random key. The key itself stays in the browser that put the work in, so that it can take the work down again.</li>
+<li><strong>Works of a class.</strong> The group and the project that a work came from. The gallery never shows them.</li>
+<li><strong>Reports.</strong> How often a work was reported, and which of the four reasons were chosen. Not who reported it.</li>
+</ul>
+<h2>What working together keeps</h2>
+<p>While people work together in one project, a room holds the project, and for each computer a color, a random ID of its visit, and the step and the part that it has open. It has no names and no messages. The room and everything in it are erased ${roomKept} after the last computer left, and the room of a group at once when its project, group, or class is deleted. What a group works on together is also saved to its class, like all its work.</p>
 <h2>What it never keeps</h2>
-<p>A class space never asks students for a name, email, or birthday, and students have no accounts. It keeps no analytics, advertising identifiers, or IP addresses, and never looks up where a device is. To limit requests, it counts them under a keyed hash of the network address that changes every day; the address itself is never stored. A class save stores the whole project, photos included, and a photo can show a person. A teacher removes saved work by deleting the project, its group, or its class.</p>
+<p>MotionCraft never asks students for a name, email, or birthday, and students have no accounts. It keeps no analytics, advertising identifiers, or IP addresses, and never looks up where a device is. To limit requests, and to count a copy of a work only once a day, it counts them under a keyed hash of the network address that changes every day; the address itself is never stored, and the counts of the gallery are erased the next day. A class save stores the whole project, so a name that a student wrote or painted is saved too. A teacher removes saved work by deleting the project, its group, or its class.</p>
 <h2>Google user data</h2>
 <p>At sign-in, the class space asks Google only for the teacher’s basic profile, which includes the Google account ID, email address, name, and profile picture. It keeps only the ID, email address, and name, in the class space database on Cloudflare, and shares them with no one else unless the law requires it. It uses them only to sign the teacher in, to show who is signed in on the Class space page, to keep a suspended account suspended, and to answer reports or requests about the account. They are never sold, used for advertising, or shown to students or other teachers. Delete account erases them; a suspended account keeps them, so it stays suspended.</p>
 <h2>What it is used for</h2>
-<p>To let a group continue its project on any device, and to let its teacher manage classes, cards, and saved work. None of it is sold, used for advertising, or used to profile anyone.</p>
+<p>To let a group continue its project on any device, to let its teacher manage classes, cards, and saved work, to show works in the gallery, and to let people work together in one project. None of it is sold, used for advertising, or used to profile anyone.</p>
 <h2>Who can see it</h2>
 <ul>
 <li>A teacher sees their own classes: groups, cards, saved versions, and the kind of device that saved each one.</li>
 <li>A group sees only its own projects.</li>
 <li>A share link opens one version, read-only. It works only for the class unless the teacher allows links outside the class. Links expire after ${days(CLASS_TIMES.shareMs)}, and the teacher can revoke them.</li>
-<li>Cloudflare hosts the class space and stores what it keeps, encrypted, in ${storagePlace}. Google handles teacher sign-in. Each works under its own privacy policy. Cloudflare sees the network address of each request, and Google sees it when a teacher signs in, or shares a lesson link to Google Classroom.</li>
-<li>${POLICY_OPERATOR} looks at stored data only to keep the service running, to fix a problem, or to act on a report of misuse.</li>
+<li>Anyone can see a work in the gallery and make a copy of it. A work of a class is seen only by its group, its teacher and ${POLICY_OPERATOR} until the teacher puts it in the gallery. A work that somebody reported is hidden from everyone else until ${POLICY_OPERATOR} has looked at it.</li>
+<li>Whoever has the code or the link of Invite others sees the project and can change it, as long as the room is there. The project of a group opens only on devices signed in with that group’s card.</li>
+<li>Cloudflare hosts MotionCraft and stores what the class space and the gallery keep, encrypted, in ${storagePlace}. It keeps a room for working together near the computer that opened it. Google handles teacher sign-in. Each works under its own privacy policy. Cloudflare sees the network address of each request, and Google sees it when a teacher signs in, or shares a lesson link to Google Classroom.</li>
+<li>${POLICY_OPERATOR} looks at saved projects only to keep the service running, to fix a problem, or to act on a report of misuse.</li>
 </ul>
 <h2>How long it is kept</h2>
 <ul>
 <li>A class, with its groups and projects: ${retention}.</li>
 <li>Autosaves older than ${days(CLASS_TIMES.versionKeepAllMs)} are thinned to one every ${hours(CLASS_TIMES.versionThinWindowMs)}. Other versions stay until their project, group, or class is deleted.</li>
+<li>A work in the gallery: ${galleryKept}. A work of a class leaves with its class, group, or project if that is earlier. Nobody can open a work that is taken down, and the cleanup erases it.</li>
+<li>A room for working together: ${roomKept} after the last computer left.</li>
 <li>A teacher account with no classes: ${TEACHER_IDLE_MONTHS} months after its last sign-in. Delete account erases the Google account ID, email, and name at once, and the rest goes with the account’s classes. A suspended account is kept, so it stays suspended.</li>
 <li>Group sign-ins end after ${hours(CLASS_TIMES.groupSessionMs)}, or ${days(CLASS_TIMES.rememberedGroupSessionMs)} with Stay signed in on this device. Teacher sign-ins end after ${hours(CLASS_TIMES.teacherSessionMs)}. Share links are erased ${days(CLASS_TIMES.shareKeepMs)} after they expire or are revoked.</li>
 <li>Database backups keep deleted and erased data for up to 30 days.</li>
-<li>Copies already on student devices or in downloaded files stay: deleting a class does not reach them.</li>
-<li>If the class space ends, everything it keeps is erased once the ${days(CLASS_TIMES.archiveGraceMs)} of notice in the teacher terms have passed.</li>
+<li>Copies already on student devices or in downloaded files stay, and so do copies that others made of a work in the gallery: deleting does not reach them.</li>
+<li>If the class space or the gallery ends, everything it keeps is erased once the ${days(CLASS_TIMES.archiveGraceMs)} of notice in the teacher terms have passed.</li>
 </ul>
 <h2>Cookies</h2>
-<p>The class space sets only sign-in cookies, which page scripts cannot read: a teacher sign-in (${hours(CLASS_TIMES.teacherSessionMs)}), a group sign-in (until the browser closes, and at most ${hours(CLASS_TIMES.groupSessionMs)}; ${days(CLASS_TIMES.rememberedGroupSessionMs)} with Stay signed in on this device), and a check that lasts ${CLASS_TIMES.oauthStateMs / 60_000} minutes while a teacher signs in with Google. It sets no advertising or analytics cookies.</p>
+<p>The gallery and working together set no cookies. The class space sets only sign-in cookies, which page scripts cannot read: a teacher sign-in (${hours(CLASS_TIMES.teacherSessionMs)}), a group sign-in (until the browser closes, and at most ${hours(CLASS_TIMES.groupSessionMs)}; ${days(CLASS_TIMES.rememberedGroupSessionMs)} with Stay signed in on this device), and a check that lasts ${CLASS_TIMES.oauthStateMs / 60_000} minutes while a teacher signs in with Google. It sets no advertising or analytics cookies.</p>
 <h2>Your choices</h2>
 <ul>
 <li>Export projects saves a class’s projects as .motioncraft files at any time.</li>
 <li>Delete a project, a group, a class, or your whole teacher account on the Class space page. Nobody can open it from then on, and a cleanup that runs every ten minutes erases its files.</li>
 <li>On a device, a student can choose Leave group on this device. Sign out all devices signs out every device in a class, and New card signs out every device that used a group’s old card.</li>
 </ul>
+<h2>Taking a work out of the gallery</h2>
+<p>${takeDownFacts}, and ${POLICY_OPERATOR} decides whether it comes back. For a request in your own words, email ${privateRequest} with the link of the work.</p>
 <h2>Students</h2>
-<p>Students may be children. They join with the group card their teacher prints and never make an account. From a student’s device, a class space receives only the group’s projects, the kind of device, the random editing ID, and a sign-in. Teachers follow their school’s rules for student work, as the <a href="../terms/">teacher terms</a> ask. A parent or student with a question or a request goes to the teacher, who can delete the project, the group, or the class; the class space does not record which students are in a group.</p>
+<p>Students may be children. They never make an account. They join a class with the group card their teacher prints. From a student’s device, a class space receives only the group’s projects, the kind of device, the random editing ID, and a sign-in. Teachers follow their school’s rules for student work, as the <a href="../terms/">teacher terms</a> ask. A parent or student with a question or a request goes to the teacher, who can delete the project, the group, or the class; the class space does not record which students are in a group. A student without a class can use the gallery and Invite others too. MotionCraft then receives the work or the project, and nothing about the student.</p>
 <h2>Security</h2>
-<p>The class space uses HTTPS, keeps sign-ins in cookies that page scripts cannot read, stores only hashes of sign-ins and share links, and keeps card codes encrypted.</p>
+<p>MotionCraft uses HTTPS, keeps sign-ins in cookies that page scripts cannot read, stores only hashes of sign-ins and share links, and keeps card codes encrypted.</p>
 <h2>Changes and questions</h2>
-<p>When this notice changes, the date at the top changes, and teachers agree to the new notice when they next sign in. Ask questions in the ${publicQuestions} For a private request about data the class space keeps, email ${privateRequest}.</p>`;
+<p>When this notice changes, the date at the top changes, and teachers agree to the new notice when they next sign in. Ask questions in the ${publicQuestions} For a private request about data that MotionCraft keeps, email ${privateRequest}.</p>`;
 
 export type PolicyPageInput = { page: PolicyPage; version: string; head: string };
 

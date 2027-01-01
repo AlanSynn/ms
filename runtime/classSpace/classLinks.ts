@@ -17,6 +17,8 @@ export type ClassLink = {
   snapshotId: string | null;
   /** Set while this branch has work the class has not received. */
   pendingSince: number | null;
+  /** The revision of the project up to which others of the group have all of that work, because they were together (runtime/live/). */
+  inRoom?: number;
   linkedAt: number;
 };
 

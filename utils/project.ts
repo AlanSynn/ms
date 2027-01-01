@@ -2053,7 +2053,7 @@ const normalizeSceneObjectSnapshot = (id: string, value: unknown): SceneObject =
     };
 };
 
-const normalizeMechanismSnapshot = (value: unknown): MechanismConfig => {
+export const normalizeMechanismSnapshot = (value: unknown): MechanismConfig => {
     const raw = asRecord(value);
     const type = sanitizeMechanismType(raw.type);
     const base = createDefaultMechanism(type, typeof raw.id === 'string' && raw.id.trim() ? raw.id.slice(0, 80) : uid('mech'));

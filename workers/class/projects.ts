@@ -8,6 +8,7 @@ import {
 } from '../../shared/classProtocol';
 import { randomHex, randomToken, sha256Hex } from './crypto';
 import { fail, immutable, json, readBytes, readJson, type Ctx } from './http';
+import { tellRoomSaved } from './live';
 import { thinDue, thinSoon } from './retention';
 import { readGroupSession, readTeacherSession, type GroupSession } from './sessions';
 import {
@@ -254,6 +255,7 @@ export const commitVersion = async (ctx: Ctx, projectId: string) => {
   // Old automatic versions are thinned while a project is in use, so thinning keeps pace with saving
   // however many classes there are; the scheduled cleanup covers projects that went quiet.
   if (thinDue(updated, ctx.deps.now)) ctx.deps.waitUntil(thinSoon(ctx.env, updated, ctx.deps.now));
+  if (meta.roomSeq !== undefined && !fork) ctx.deps.waitUntil(tellRoomSaved(ctx.env, projectId, { rev: meta.baseRev + 1, versionId, seq: meta.roomSeq }));
   const response: CommitResponse = { version: versionSummary(version!), project: projectSummary(updated, ctx.deps.now) };
   return json(response, 201);
 };
