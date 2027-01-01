@@ -4,7 +4,7 @@ import { CLASS_API_HEADER, CLASS_LIMITS, CLASS_TIMES, ClassInputError, parseJoin
 import { hmacHex } from './crypto';
 import { finishTeacherLogin, startTeacherLogin } from './google';
 import {
-  approveGalleryWork, copyGalleryWork, keepGalleryWork, keeperGallery, listGallery, ownGalleryWorks, putGalleryWork, readGalleryPicture, readGalleryWork, reportGalleryWork, takeDownGalleryWork,
+  approveGalleryWork, copyGalleryWork, keepGalleryWork, keeperGallery, listGallery, listHomeWorks, ownGalleryWorks, putGalleryWork, readGalleryPicture, readGalleryWork, reportGalleryWork, takeDownGalleryWork,
 } from './gallery';
 import { clearCookie, fail, isLocalHost, json, rateAddress, readJson, setCookie, splitList, type Ctx } from './http';
 import { defaultDeps, type ClassDeps, type ClassEnv } from './platform';
@@ -100,6 +100,7 @@ const ROUTES: [method: string, pattern: string, route: Route][] = [
   ['GET', '/shares/:token', readShare],
   ['GET', '/shares/:token/snapshot', readShareSnapshot],
   ['GET', '/shares/:token/assets/:sha', readShareAsset],
+  ['GET', '/gallery/home', listHomeWorks],
   ['GET', '/gallery/works', listGallery],
   ['POST', '/gallery/works', putGalleryWork],
   ['GET', '/gallery/works/:id', readGalleryWork],
@@ -173,7 +174,7 @@ export async function handleClass(request: Request, env: ClassEnv, deps: ClassDe
     // An HMAC of the address and the UTC day: a rate key, never stored or logged.
     const key = await hmacHex(env.CLASS_SECRET, 'rate', `${utcDay(deps.now)}:${ctx.network}`);
     const limiter = ctx.path === '/join' ? env.JOIN_RATE_LIMITER : navigation ? env.AUTH_RATE_LIMITER
-      : request.method === 'GET' && ctx.path.startsWith('/gallery/works') ? env.GALLERY_RATE_LIMITER : env.API_RATE_LIMITER;
+      : request.method === 'GET' && /^\/gallery\/(?:home|works)/.test(ctx.path) ? env.GALLERY_RATE_LIMITER : env.API_RATE_LIMITER;
     if (!(await limiter.limit({ key })).success) return fail('rate_limited', 'Wait a minute, then try again.', 429, {}, 60);
     return await route.route(ctx, ...route.params!);
   } catch (error) {

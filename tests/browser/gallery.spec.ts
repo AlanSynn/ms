@@ -291,7 +291,15 @@ test.describe('gallery', () => {
     await expect(page.locator('.work p').first()).toContainText('Gear linkage');
     for (const text of await page.locator('.work p').allTextContents()) expect(text).toContain('Gear linkage');
 
-    // The home page shows three of them, to turn by hand.
+    // The home page shows three that the keeper kept, to turn by hand. Until then the guides stand there.
+    const keeper = await signInKeeper(browser, baseURL, request);
+    await keeper.goto(`${SITE_PATH}class/`);
+    const works = keeper.getByTestId('teacher-keeper').getByTestId('teacher-work');
+    for (const title of ['Windmill that spins', 'Pirate who walks', 'Robot that waves']) {
+      await works.filter({ hasText: title }).first().getByRole('button', { name: 'Keep' }).click();
+      await expect(keeper.getByText(`${title} can appear on the home page now.`)).toBeVisible();
+      await expect(works.filter({ hasText: title }).first()).toContainText(', kept');
+    }
     await page.goto(SITE_PATH);
     await expect(page.locator('#guides a[href^="app/#gallery="]')).toHaveCount(3);
     await expect(page.locator('#guides [role="slider"]')).toHaveCount(3);

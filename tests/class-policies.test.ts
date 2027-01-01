@@ -220,7 +220,7 @@ assert.equal([...teacherApp.matchAll(/href="schools\/"/g)].length, 1, 'the teach
 const ACCEPTED_TEXT: Record<string, Record<'terms' | 'privacy', string>> = {
   '2026-12-19': { terms: '69c4dbc700e6bfc9f4756bbaa9996879e18ba170af3b8ca1a7a976e98055fa9a', privacy: 'bfc20111ca6b5daa41fa26831a4fe90ebf86fab92efbee00e8b47f6c024bb4b5' },
   '2026-12-25': { terms: '172ab1f3051b8287dfe7c3884e06e650607238f6caae9c913956c30dbec6a1cf', privacy: '291063019ab03cf089c60bc23b01bebe1ae8837ae543bdd7b71eb094fd3d825c' },
-  '2027-01-01': { terms: '010fbc51954654b299775a57933d41fbd3f2cf4a95b069cde5c950f0efdd617a', privacy: '83aead77e155d6bb92826a677163de1b69d67f21a0e285aa8797ab657b5510dd' },
+  '2027-01-01': { terms: '200d2c34b7d5757425be04889dbe37846337f650d5a97c2c8249cf18379e49eb', privacy: '83aead77e155d6bb92826a677163de1b69d67f21a0e285aa8797ab657b5510dd' },
 };
 const textOf = (html: string) => createHash('sha256').update(html.slice(html.indexOf('<article'), html.indexOf('</article>'))).digest('hex');
 assert.deepEqual({ terms: textOf(pages.terms), privacy: textOf(pages.privacy) }, ACCEPTED_TEXT[TEACHER_TERMS_VERSION],

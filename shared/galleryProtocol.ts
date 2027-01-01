@@ -16,6 +16,8 @@ export const GALLERY_LIMITS = Object.freeze({
   works: 20_000,
   /** How many a page asks for at a time. */
   page: 12,
+  /** How many the home page shows. */
+  home: 3,
   /** How many works of its own a computer asks about at a time. */
   own: 50,
 });
