@@ -53,11 +53,10 @@ export default defineConfig(({ mode }) => {
       compatibilityDate: COMPATIBILITY_DATE,
       entrypoint,
       // The public endpoint is https://motioncraft.org/feedback, in front of the class space Worker that has the rest of the
-      // site: schools often block workers.dev. Apps that were opened before 0.0.36 still send to
-      // https://motionsmith-feedback.alansynn.workers.dev/feedback.
+      // site: schools often block workers.dev, so nothing of MotionCraft answers there.
       triggers: [triggers.fetch({ pattern: 'motioncraft.org/feedback', zone: 'motioncraft.org' })],
-      workersDev: true,
-      previewUrls: true,
+      workersDev: false,
+      previewUrls: false,
       observability: { enabled: false },
       env: {
         ...REPOSITORY,

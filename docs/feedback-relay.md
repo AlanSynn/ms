@@ -6,7 +6,7 @@ The resource inventory is the existing static MotionCraft app, one Cloudflare Wo
 
 ## Request boundary
 
-`VITE_FEEDBACK_ENDPOINT` contains only the full public URL, `https://motioncraft.org/feedback`. The relay answers there through a route in front of the class space Worker, because schools often block `workers.dev`. It still answers at its `workers.dev` address for apps that were opened before 0.0.36. Both actions use `POST /feedback` with JSON; `OPTIONS /feedback` handles CORS. Other paths, query strings, and methods are rejected. Repository selection, credentials, issue formatting, category policy, and upload destinations stay in the Worker.
+`VITE_FEEDBACK_ENDPOINT` contains only the full public URL, `https://motioncraft.org/feedback`. The relay answers there through a route in front of the class space Worker, because schools often block `workers.dev`, and answers nowhere else. Both actions use `POST /feedback` with JSON; `OPTIONS /feedback` handles CORS. Other paths, query strings, and methods are rejected. Repository selection, credentials, issue formatting, category policy, and upload destinations stay in the Worker.
 
 The public types and limits are in `shared/feedbackProtocol.ts`:
 
