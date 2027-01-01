@@ -32,6 +32,8 @@ process.env.PLAYWRIGHT_BASE_PATH ??= serverMode === 'preview' ? `${process.env.P
 // CLASS_SPACE_E2E=1 (test:browser:class) adds a local class Worker beside a class
 // space build; the preview proxies <site base>api/ to it (vite.config.ts).
 const classSpaceE2e = process.env.CLASS_SPACE_E2E === '1';
+// The specs read the app's own lists, such as What's new, as the build that they test has them.
+Object.assign(globalThis, { __MOTIONCRAFT_CLASS_SPACE__: classSpaceE2e });
 const classApiPort = serverPort + 1000;
 if (classSpaceE2e) {
   process.env.CLASS_SPACE_SEED ??= join(tmpdir(), `motioncraft-class-seed-${serverPort}.json`);
