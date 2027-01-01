@@ -263,13 +263,15 @@ export const growingBuild = (plan: BuildPlanV1) => {
         const names = new Map(outputs.flatMap(output => output.refs.map((ref, index) => [ref, output.names[index]])));
         const pieceLayer = (ref: string): GuideLayer => ({ name: names.get(ref) ?? '', kind: 'piece', isNew: isNew(ref) });
         const inFront = onPin.filter(({ zMm }) => zMm > frontMm).filter(isThere).map(layerOf);
+        // Each output has one spacer behind it, and the first also those of the layers that pass in between.
+        const passing = Math.max(0, onPin.filter(({ zMm }) => zMm > frontMm).length - outputs.length);
         const [behind, inFrontOfFirst] = keepersOf(pin, isNew(pin.id));
         return {
             layers: [
                 ...behind,
                 ...(pin.zMm === 0 ? [groundLayer(placeOf(pin))] : []),
                 ...onPin.filter(({ zMm }) => zMm <= frontMm).filter(isThere).map(layerOf).flatMap((layer, index) => index ? [layer] : [layer, ...inFrontOfFirst]),
-                ...hung.flatMap((refs, index) => [...inFront.slice(index, index + 1), ...refs.map(pieceLayer)])
+                ...hung.flatMap((refs, index) => [...inFront.slice(index && index + passing, index + passing + 1), ...refs.map(pieceLayer)])
             ],
             pin: { name: pin.name, kind: pinKindOf(plan, pin), isNew: isNew(pin.id), tabs, isOpen: onPin.every(isThere) && outputs.length <= hung.length }
         };

@@ -8,15 +8,18 @@ import { GEAR_HOLE, isMechanismHole, LINK_HOLE, type MechanismHole } from './mec
 import { fabricationPitchMmForMechanism, normalizeGearLinkageToReference } from './mechanismReference';
 
 type Place =
-    | { from: 'j1' | 'j2'; to: 'j2' | 'effector'; hole: number; spaces: number }
+    | { from: 'j1' | 'j2' | 'p2'; to: 'j2' | 'effector'; hole: number; spaces: number }
     | { gear: number; x: number; y: number };
 
 const spacesOf = (length: number, mechanism: MechanismConfig) =>
     fabricationLinkageSpacesForSceneLength(length, fabricationPitchMmForMechanism(mechanism));
 
 /** The links of a mechanism that have holes for a part, by the first letter of those holes. */
-const linksOf = (mechanism: MechanismConfig): Array<{ letter: 'B' | 'C' | 'E'; from: 'j1' | 'j2'; to: 'j2' | 'effector'; spaces: number }> => {
-    if (mechanism.type === '4bar') return [{ letter: 'E', from: 'j1', to: 'j2', spaces: spacesOf(mechanism.couplerLength, mechanism) }];
+const linksOf = (mechanism: MechanismConfig): Array<{ letter: 'B' | 'C' | 'D' | 'E'; from: 'j1' | 'j2' | 'p2'; to: 'j2' | 'effector'; spaces: number }> => {
+    if (mechanism.type === '4bar') return [
+        { letter: 'E', from: 'j1', to: 'j2', spaces: spacesOf(mechanism.couplerLength, mechanism) },
+        { letter: 'D', from: 'p2', to: 'j2', spaces: spacesOf(mechanism.rockerLength, mechanism) }
+    ];
     if (mechanism.type !== 'gear_linkage') return [];
     const { couplerLength, outputLinkLength = couplerLength } = normalizeGearLinkageToReference(mechanism);
     return [
@@ -45,7 +48,7 @@ export const placeOfHole = (mechanism: MechanismConfig, id: string): Place | und
     if (link) {
         const found = linksOf(mechanism).find(({ letter }) => letter === link[1]);
         const hole = Number(link[2]);
-        return found && hole <= found.spaces ? { from: found.from, to: found.to, hole, spaces: found.spaces } : undefined;
+        return found && hole <= found.spaces && (hole || found.from !== 'p2') ? { from: found.from, to: found.to, hole, spaces: found.spaces } : undefined;
     }
     const gear = GEAR_HOLE.exec(id);
     if (!gear) return undefined;
@@ -67,7 +70,7 @@ export const mechanismSpot = (mechanism: MechanismConfig, portId: string): strin
     }
     if (place.hole === 0) return place.from === 'j1' ? 'B' : 'C';
     if (place.hole === place.spaces) return place.to === 'j2' ? 'C' : 'R';
-    return holdsPartOnCoupler(mechanism) && spacesOf(mechanism.couplerPointDist, mechanism) === place.hole ? 'E' : portId;
+    return place.from === 'j1' && holdsPartOnCoupler(mechanism) && spacesOf(mechanism.couplerPointDist, mechanism) === place.hole ? 'E' : portId;
 };
 
 /**
@@ -82,10 +85,13 @@ export const ownHoleOf = (mechanism: MechanismConfig, portId: string): string =>
     return usual ? `H${gears.length}:${usual.x}:${usual.y}` : portId;
 };
 
-/** Every place of a mechanism that can hold one part more, in the order of its parts. */
+/**
+ * Every place of a mechanism that can hold one part more, in the order of its parts. The holes of the output link of a four-bar
+ * only go to and fro on a short way, so a fit takes them for a part that only turns, and nobody is offered them.
+ */
 export const mechanismSpots = (mechanism: MechanismConfig): string[] => {
     const along = ({ letter, spaces }: { letter: string; spaces: number }) => Array.from({ length: spaces - 1 }, (_, index) => `${letter}${index + 1}`);
-    if (mechanism.type === '4bar') return ['B', ...linksOf(mechanism).flatMap(along), 'C'];
+    if (mechanism.type === '4bar') return ['B', ...along(linksOf(mechanism)[0]), 'C'];
     if (mechanism.type === 'gear_linkage') {
         const [drive, output] = linksOf(mechanism);
         return ['B', ...along(drive), 'R', ...along(output).reverse(), 'C'];

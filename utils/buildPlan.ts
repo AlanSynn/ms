@@ -224,7 +224,7 @@ export const createBuildPlanV1 = (
             mechanism: candidate.mechanism ? cloneSerializable(candidate.mechanism) : undefined,
             recipe,
             geometry: buildMechanismGeometryV1(candidate.mechanism, recipe, project.settings.physicalKit),
-            moves: candidate.mechanism ? heldByMechanism(project, candidate.mechanism) : [],
+            moves: candidate.mechanism ? heldByMechanism(project, candidate.mechanism, candidates.slice(0, mechanisms.length).flatMap(before => before.mechanism ?? [])) : [],
             partRefs,
             stepIds
         });

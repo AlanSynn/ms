@@ -38,6 +38,8 @@ anatomical joint names, a fixed depth, or a separate template registry:
    branch includes its parent attachment so it can rotate without detaching.
 3. A locked joint on the chosen chain becomes the fixed start. A locked moving
    descendant blocks motion. Unrelated branches at the fixed start stay still.
+   When another path moves the piece that holds the fixed start, the start goes along with that piece, and the limb
+   bends to keep its end on its own path.
 4. Valid explicit handles and starts remain authoritative. Missing legacy values
    resolve through the same rules. New paths persist the resolved pair; character
    replacement preserves manual starts and recomputes missing defaults.

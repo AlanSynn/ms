@@ -250,7 +250,7 @@ const rowsOf = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings, si
             awayMm: { E: mm(mechanism.couplerPointDist), ...linkHoles }, linkHoles,
             rows: [
                 strip('input', 'Input link', ['A', 'B'], mechanism.crankLength, 0),
-                strip('output', 'Output link', ['D', 'C'], mechanism.rockerLength, 0),
+                strip('output', 'Output link', ['D', 'C'], mechanism.rockerLength, 0, onLink('D')),
                 strip('coupler', 'Coupler', ['B', 'C'], mechanism.couplerLength, 1, [...outputs.filter(joint => joint === 'E'), ...onLink('E')])
             ]
         };

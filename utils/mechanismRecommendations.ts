@@ -24,6 +24,7 @@ import { describeMotionChain, motionPathReadiness } from "./motion";
 import { distanceFromPath, evenlyAlong, LINE_SAMPLES, middleOf, offPathNote, pathCycles, PATH_SAMPLES, pathTolerance, positionScore } from "./pathAlignment";
 import { isBuildableFit, NOTHING_FITS } from "./pathTargets";
 import { createDefaultMechanism, mechanismWithGeneratedPath } from "./project";
+import { lineOfFirstPart } from "./turningPart";
 
 // Kept here for its other importers; the startup bundle imports it from mechanismReference.
 export { normalizeGearMeshMechanism };
@@ -177,7 +178,7 @@ export const fitMechanismToTargetPath = (
   if (mechanism.type === "4bar") {
     const fitted = fitFourBarKitMechanismToPath(project, mechanism, path) ?? rejectedFourBarPathFit(project, mechanism, path);
     const pathFit = fitted.fabricationMetadata?.pathFit;
-    const isClose = path === drawn || pathFit?.status !== "fit" || distanceFromPath(fitted.generatedPath!, drawn!).maxError <= pathTolerance(project.settings.physicalKit);
+    const isClose = path === drawn || pathFit?.status !== "fit" || distanceFromPath(lineOfFirstPart(project, fitted)!, drawn!).maxError <= pathTolerance(project.settings.physicalKit);
     if (isClose) return fitted;
     const closest = { ...pathFit, status: "closest" as const };
     return {
@@ -260,7 +261,8 @@ export const buildMechanismRecommendationSet = (
       recommendation: reason,
     };
     const mechanism = fitMechanismToTargetPath(project, start, selectedPath.id);
-    const offPath = offPathNote(mechanism.generatedPath, selectedPath, kit);
+    const line = lineOfFirstPart(project, mechanism);
+    const offPath = offPathNote(line, selectedPath, kit);
     const kitLacks = buildKit && kitLacksFor(mechanism, kit);
     if (kitLacks) missing.push(kitLacks);
     else if (buildKit && type === "4bar" && offPath) {
@@ -270,7 +272,7 @@ export const buildMechanismRecommendationSet = (
     if (type === "4bar" ? !isBuildableFit(mechanism.fabricationMetadata?.pathFit)
       : (type === "gear" && offPath) || mechanismBuildBlockers(project, mechanism).length) return [];
     const support = buildKit && kitCheckForMechanism(mechanism, kit).support;
-    const worstMm = distanceFromPath(mechanism.generatedPath!, selectedPath).maxError / SCENE_PX_PER_MM;
+    const worstMm = distanceFromPath(line!, selectedPath).maxError / SCENE_PX_PER_MM;
     return [{
       type,
       label: MECHANISM_LIBRARY[type].label,

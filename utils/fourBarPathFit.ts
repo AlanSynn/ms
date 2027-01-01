@@ -9,9 +9,11 @@ import { sceneToBoardRaw, SCENE_PX_PER_MM } from './coordinates';
 import { linkHoleCount } from './fabricationStackModel';
 import { linkWidthMm } from './kitStrips';
 import { replacePrimaryMechanismOutputBinding } from './mechanismBindings';
+import { isMechanismHole } from './mechanismHoles';
 import { normalizeMechanismToFabricationSet } from './mechanismReference';
-import { buildableFourBars, fourBarLines, type FourBarLine } from './fourBarShapes';
+import { buildableFourBars, fourBarLines, outputLinkLines, type FourBarLine } from './fourBarShapes';
 import { pathTolerance } from './pathAlignment';
+import { turnedPart } from './turningPart';
 import { closestMechanismOnPath, COARSE_LINE_SAMPLES, mechanismOnPath } from './pathSearch';
 
 const FIT_CACHE_MAX_ENTRIES = 32;
@@ -71,7 +73,7 @@ const fitCacheKey = (
       output.fit?.outputTraceId,
     ]),
   },
-  // What may be in the way: the character, the objects, and the other mechanisms with their paths.
+  // What may be in the way, and what the limb hangs on: the character, the objects, and the other mechanisms with their paths.
   around: [project.partOrder, project.parts, project.skeleton, project.sceneObjects, project.paths, mechanismsBeside(project, mechanism)],
   // A picture is a long text, and it is in nobody's way.
 }, (_, value) => typeof value === 'string' && value.length > 500 ? undefined : value);
@@ -106,7 +108,8 @@ const syncPathFitOutputBinding = (
   pathId: string,
 ) => {
   const fit = mechanism.fabricationMetadata?.pathFit;
-  if (!fit || fit.targetPathId !== pathId || !mechanism.outputs?.length) return mechanism;
+  // Only an output can name a hole of the output link; the joints and the hole of the coupler are in the sizes too.
+  if (!fit || fit.targetPathId !== pathId || !mechanism.outputs?.length && !isMechanismHole(fit.outputTraceId)) return mechanism;
   return replacePrimaryMechanismOutputBinding(project, mechanism, pathId, {
     outputTraceId: fit.outputTraceId,
     fit,
@@ -153,15 +156,16 @@ const linkShape = (kit: PhysicalKitSettings) => ({
   linkWidth: linkWidthMm(kit) / kit.gridPitchMm,
 });
 
-/** The lines of all linkages for one kind of link. They do not depend on the path, so the last ones are kept. */
-let lastLines: { key: string; lines: FourBarLine[] } | undefined;
-const linesForKit = (kit: PhysicalKitSettings) => {
+/** The lines of all linkages for one kind of link. They do not depend on the path, so the last ones are kept for each way to list them. */
+const lastLines = new Map<typeof fourBarLines, { key: string; lines: FourBarLine[] }>();
+const linesForKit = (kit: PhysicalKitSettings, list: typeof fourBarLines) => {
   const { spareHoles, linkWidth } = linkShape(kit);
   const key = JSON.stringify([kit.buildKit, linkWidth]);
-  if (lastLines?.key !== key) {
-    lastLines = { key, lines: fourBarLines(buildableFourBars(spareHoles, linkWidth), COARSE_LINE_SAMPLES) };
-  }
-  return lastLines.lines;
+  const last = lastLines.get(list);
+  if (last?.key === key) return last.lines;
+  const lines = list(buildableFourBars(spareHoles, linkWidth), COARSE_LINE_SAMPLES);
+  lastLines.set(list, { key, lines });
+  return lines;
 };
 
 export const fitFourBarKitMechanismToPath = (
@@ -183,7 +187,7 @@ export const fitFourBarKitMechanismToPath = (
   const kit = project.settings.physicalKit;
   const pitch = kit.gridPitchMm * SCENE_PX_PER_MM;
   const tolerance = pathTolerance(kit);
-  const fitted = closestMechanismOnPath(project, path, linesForKit(kit), {
+  const fitted = closestMechanismOnPath(project, path, linesForKit(kit, turnedPart(project, path) ? outputLinkLines : fourBarLines), {
     mechanismFor: (line, anchor) => normalizeMechanismToFabricationSet({
       ...mechanismOnPath(project, mechanism, path, line, anchor),
       type: '4bar',

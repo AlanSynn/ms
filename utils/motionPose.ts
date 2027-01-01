@@ -1,5 +1,6 @@
-import type { BodyPartLayer, Point, StandardSkeleton } from '../types';
+import type { BodyPartLayer, Point, StandardJoint, StandardSkeleton } from '../types';
 import { localPivotOffsetForScene, placeBodyPartPivotAt } from './coordinates';
+import { solveChainTargets } from './motionSolver';
 
 export type MotionJointUpdates = Record<string, Point>;
 
@@ -51,6 +52,18 @@ export const propagateSolvedChainUpdates = (
         }
     });
     return updates;
+};
+
+export const withJointUpdates = (skeleton: StandardSkeleton, updates: MotionJointUpdates): StandardSkeleton => {
+    const joints: Record<string, StandardJoint> = { ...skeleton.joints };
+    for (const [id, position] of Object.entries(updates)) if (joints[id]) joints[id] = { ...joints[id], position };
+    return { ...skeleton, joints };
+};
+
+/** The skeleton with the end of a limb at a point, or as close to it as the limb comes from where its start is now, and with all that goes along. */
+export const skeletonWithLimbAt = (skeleton: StandardSkeleton, chain: readonly string[], target: Point, turning?: ReadonlySet<string>): StandardSkeleton => {
+    const solved = chain.length === 1 ? { [chain[0]]: target } : solveChainTargets(skeleton, chain[0], chain.at(-1)!, target, false, [...chain]);
+    return withJointUpdates(skeleton, propagateSolvedChainUpdates(skeleton, chain, solved, turning));
 };
 
 /** Bind legacy pivots against the authored pose before moving any part. */

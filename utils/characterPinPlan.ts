@@ -177,16 +177,16 @@ const makePlan = (project: ProjectState): CharacterPinPlan => {
         .slice(0, Math.min(2, Math.max(1, anchorJointIds.length)));
     const limbs = drivenLimbs(project);
     const levels = pieceLevels(project, limbs);
-    const onMechanism = new Map(limbs.flatMap(({ jointId, pin, mechanismId }) => pin ? [[jointId, mechanismId] as const] : []));
+    const onMechanism = new Map(limbs.flatMap(limb => limb.pin ? [[limb.jointId, limb] as const] : []));
     const createPin = (jointId: string): CharacterPin => {
         const joint = skeleton.joints[jointId];
         const parts = jointToParts.get(jointId)!;
-        const mechanismId = onMechanism.get(jointId);
+        const { mechanismId, hole } = onMechanism.get(jointId) ?? {};
         // The pieces on the pin of a mechanism go onto it in this order.
         if (mechanismId) parts.sort((a, b) => levels.get(a.id)! - levels.get(b.id)!);
         return {
             jointId,
-            scene: { ...joint.position },
+            scene: { ...hole ?? joint.position },
             partIds: [...new Set(parts.map(part => part.id))],
             partNames: [...new Set(parts.map(part => part.name))],
             ...(mechanismId ? { mechanismId } : {})
