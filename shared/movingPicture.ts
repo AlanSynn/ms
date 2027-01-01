@@ -127,7 +127,7 @@ const NUMBER = String.raw`-?\d{1,6}(?:\.\d{1,3})?`;
 const LINE = `M${NUMBER} ${NUMBER}(?:L${NUMBER} ${NUMBER})*`;
 const ARC = `a${NUMBER} ${NUMBER} 0 1 0 ${NUMBER} 0`;
 const PATHS = {
-  stroke: new RegExp(`^${LINE}$`),
+  stroke: new RegExp(`^M${NUMBER} ${NUMBER}(?:l${NUMBER} ${NUMBER}(?: ${NUMBER} ${NUMBER})*)?$`),
   outline: new RegExp(`^${LINE}Z$`),
   /** With openings and round holes. */
   part: new RegExp(`^(?:${LINE}Z)+(?:M${NUMBER} ${NUMBER}${ARC}${ARC}Z)*$`),

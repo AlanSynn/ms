@@ -24,8 +24,13 @@ const packed = (places: readonly Place[]): Track => {
   const track = places.map(place => place.map(tenth));
   return track.every(place => place.every((value, index) => value === track[0][index])) ? track[0] : track.flat();
 };
-/** A line through these points, which have y up. */
-export const lineThrough = (points: readonly Point[]) => `M${points.map(({ x, y }) => `${short(x)} ${short(-y)}`).join('L')}`;
+/** A line through these points, which have y up, as steps from each to the next. Steps repeat, so gzip makes them small. */
+export const lineThrough = (points: readonly Point[]) => {
+  const places = points.map(({ x, y }) => [tenth(x), tenth(-y)]);
+  const steps = places.slice(1).flatMap(([x, y], index) => [x - places[index][0], y - places[index][1]]);
+  return `M${places[0].map(value => value / 10).join(' ')}${steps.length ? `l${steps.map(value => value / 10).join(' ')}` : ''}`;
+};
+const cutLine = (points: readonly Point[]) => `M${points.map(({ x, y }) => `${short(x)} ${short(-y)}`).join('L')}Z`;
 const colorOf = (color: string) => /^#[0-9a-f]{6}$/i.test(color) ? color
   : /^#[0-9a-f]{3}$/i.test(color) ? `#${[...color.slice(1)].map(digit => digit + digit).join('')}` : '#d1d5db';
 
@@ -105,7 +110,7 @@ export const movingPicture = (project: ProjectState, linkColors: Record<string, 
     const outline = isPart ? fabricablePartOutlinePoints(owner, partLandmarkLocalPoints(owner, project.skeleton)) : sceneObjectOutline(owner);
     const pivot = isPart && !onBoard.has(owner.anchorJointId) ? owner.localPivotOffset : undefined;
     return {
-      cut: `${lineThrough(outline)}Z`, fill: colorOf(pieceColor(owner)), size: owner.transform.scale / SCENE_PX_PER_MM,
+      cut: cutLine(outline), fill: colorOf(pieceColor(owner)), size: owner.transform.scale / SCENE_PX_PER_MM,
       paint: (owner.artwork?.operations ?? []).map(operation => strokeOf(operation, colorOf(owner.fillColor))),
       ...(pivot ? { pin: [short(pivot.x), short(-pivot.y)] as const } : {}),
       at: packed(moments.map(([places]) => places[index])),

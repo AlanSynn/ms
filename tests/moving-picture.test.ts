@@ -47,7 +47,7 @@ assert.deepEqual(pictures.bird.pins.filter(({ front }) => front).length, 2, 'an 
 // All of the paint, and what is erased shows the piece.
 const body = pictures.painted.pieces.find(({ paint }) => paint.length)!;
 assert.deepEqual(body.paint.map(stroke => 'dot' in stroke ? 'dot' : stroke.width ? 'line' : 'fill'), ['fill', 'dot', 'line', 'line', 'dot', 'line']);
-assert.deepEqual(body.paint[0], { path: 'M-40 80L40 80L40 20L-40 20', color: '#e53935' }, 'a rectangle stays one');
+assert.deepEqual(body.paint[0], { path: 'M-40 80l80 0 0 -60 -80 0', color: '#e53935' }, 'a rectangle stays one');
 assert.equal(body.paint[5].color, body.fill);
 
 // Without a mechanism the figure stands still, on the class wall.
