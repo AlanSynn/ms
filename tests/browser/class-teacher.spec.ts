@@ -477,6 +477,7 @@ test.describe('teacher page', () => {
     await expect(versions.getByText('Restored as the newest version.')).toBeVisible();
     await expect(versions.locator('li')).toHaveCount(3);
     await expect(versions.locator('li').first()).toHaveAttribute('data-version-kind', 'restored');
+    await expect(versions.locator('li').first()).toContainText('Restored by a teacher');
     await expect(versions.locator('li').first()).toContainText('Newest');
 
     // Export: every group's newest version in one zip.

@@ -16,15 +16,17 @@ export const SharingSection = ({ detail, tools, reload }: { detail: ClassDetailR
   const archived = detail.class.archivedAt !== null;
   const live = (share: ShareSummary) => share.revokedAt === null && share.expiresAt > now;
   const shares = [...detail.shares].sort((a, b) => Number(live(b)) - Number(live(a)) || b.createdAt - a.createdAt);
-  const outsideLinks = shares.filter(share => live(share) && share.scope === 'link').length;
 
   const setOutside = (allow: boolean) => run('outside', async () => {
     await api.patchClass(detail.class.id, { shareOutside: allow });
     await reload();
     return allow ? 'New links can open outside the class.' : 'Links open only in the class.';
   });
-  const toggle = (allow: boolean) => {
-    if (allow || !outsideLinks) { void setOutside(allow); return; }
+  const toggle = async (allow: boolean) => {
+    // A group can have made a link since this page was read.
+    const made = allow ? [] : (await api.classDetail(detail.class.id).catch(() => detail)).shares;
+    const outsideLinks = made.filter(share => live(share) && share.scope === 'link').length;
+    if (!outsideLinks) { void setOutside(allow); return; }
     confirm({
       title: 'Close links outside the class?',
       body: <p>{plural(outsideLinks, 'link')} will open only on devices signed in to this class, even if you allow outside links again later.</p>,
@@ -54,7 +56,7 @@ export const SharingSection = ({ detail, tools, reload }: { detail: ClassDetailR
         <span className="hint">{detail.class.shareOutside ? 'New links open for anybody who has them. Earlier links stay in the class.' : 'Links open only on devices signed in to this class.'} Links end after 14 days.</span>
       </span>
       <input type="checkbox" checked={detail.class.shareOutside} disabled={busy !== null || archived}
-        onChange={event => toggle(event.target.checked)} />
+        onChange={event => void toggle(event.target.checked)} />
     </label>
     {shares.length === 0
       ? <p className="empty">No links yet. A group makes one from its project in the app.</p>
