@@ -54,8 +54,14 @@ const turnsOf = (project: ProjectState, ours: MechanismConfig, theirs: Mechanism
     }) as [Turns, Turns];
 };
 
-/** What each of these outputs moves, at these turns of the cranks. */
-const piecesOf = (project: ProjectState, outputs: readonly Output[], { mechanisms, each }: Turns): Piece[][] => {
+const posed = new WeakMap<MechanismConfig, { of: readonly unknown[]; pieces: Piece[][] }>();
+/** What each output of this mechanism moves, at these turns of the cranks. Each pair of mechanisms is asked about from both sides. */
+const piecesOf = (project: ProjectState, moving: MechanismConfig, turns: Turns): Piece[][] => {
+    const { mechanisms, each, inARow } = turns;
+    const of = [each.length, inARow, ...each[1] ?? [], ...each.at(-1)!, project.parts, project.partOrder, project.skeleton, project.sceneObjects, project.paths, project.settings.physicalKit,
+        ...[...project.mechanisms].sort((a, b) => a.id < b.id ? -1 : 1)];
+    const before = posed.get(moving);
+    if (before?.of.length === of.length && before.of.every((value, index) => value === of[index])) return before.pieces;
     const limbs = drivenLimbs(project);
     const levels = pieceLevels(project, limbs);
     const moments = each.map(turn => motionPreviewForProject(project, mechanisms, turn));
@@ -64,7 +70,7 @@ const piecesOf = (project: ProjectState, outputs: readonly Output[], { mechanism
         const inScene = (point: Point) => ownerLocalToScene(point, transform);
         return { middle: inScene(middle), joints: joints.map(inScene), outline: () => placed ??= outline.map(inScene) };
     };
-    return outputs.map(({ mechanism, binding: { id, portId, targetSceneObjectId } }) => {
+    const pieces = outputsOf(project, moving).map(({ mechanism, binding: { id, portId, targetSceneObjectId } }) => {
         const limb = limbs.find(({ mechanismId, bindingId }) => mechanismId === mechanism.id && bindingId === id);
         const ids = targetSceneObjectId ? [targetSceneObjectId] : limb?.pin ? limb.partIds : [];
         const pin = pinOfOutput(mechanism, { portId }, project.settings.physicalKit);
@@ -76,6 +82,8 @@ const piecesOf = (project: ProjectState, outputs: readonly Output[], { mechanism
                 level: levels.get(id)!, frontMm: frontMm(id), reach: reach * Math.max(...places.map(({ scale }) => scale)), at: places.map(transform => place(outline, joints, middle, transform))
             })));
     });
+    posed.set(moving, { of, pieces });
+    return pieces;
 };
 
 const isInOneLayer = (a: Piece, b: Piece) => Math.abs(a.level - b.level) < 1 - SAME_POINT;
@@ -110,10 +118,11 @@ export const collisionsOf = (project: ProjectState, mechanism: MechanismConfig, 
     const place = project.mechanisms.findIndex(({ id }) => id === mechanism.id);
     const collisions = [mechanism, ...beside].flatMap(other => {
         const isOne = other === mechanism;
+        if (isOne && own.length < 2) return [];
         const theirs = outputsOf(project, other);
         const turns = turnsOf(built, mechanism, other, isApart);
-        const ours = piecesOf(built, own, turns[0]);
-        const others = isOne ? ours : piecesOf(built, theirs, turns[1]);
+        const ours = piecesOf(built, mechanism, turns[0]);
+        const others = isOne ? ours : piecesOf(built, other, turns[1]);
         // One that is not in the project yet comes last.
         const isLater = place < 0 || project.mechanisms.indexOf(other) <= place;
         return own.flatMap((one, index) => theirs.slice(0, isOne ? index : undefined).flatMap((another, at): Collision[] =>
@@ -141,7 +150,7 @@ const linkCollisionsOf = (project: ProjectState, mechanism: MechanismConfig, isA
         if (!own.length || !theirs.length) return [];
         // Six degrees apart a joint goes no further than a link is wide.
         const turns = turnsOf(built, mechanism, other, isApart, 3);
-        const found = linksCollide(physicalKit, { mechanism, pieces: () => piecesOf(built, own, turns[0]).flat() }, { mechanism: other, pieces: () => piecesOf(built, theirs, turns[1]).flat() }, turns);
+        const found = linksCollide(physicalKit, { mechanism, pieces: () => piecesOf(built, mechanism, turns[0]).flat() }, { mechanism: other, pieces: () => piecesOf(built, other, turns[1]).flat() }, turns);
         if (!found) return [];
         return place < 0 || project.mechanisms.indexOf(other) <= place ? [{ first: other, second: mechanism, ...found }]
             : [{ first: mechanism, second: other, ours: found.theirs, theirs: found.ours }];

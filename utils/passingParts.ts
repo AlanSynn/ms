@@ -107,7 +107,8 @@ const movingPiecesOf = (project: ProjectState): MovingPiece[] => {
     return mechanismsInUse(project).flatMap(mechanism => outputsOf(project, mechanism)).flatMap(output => {
         const { mechanism, binding: { id, targetSceneObjectId } } = output;
         const holders = mechanismsThatHold(project, mechanism);
-        const moments = allTurns([...holders.map(holder => holderAngles(project, holder)), cycleAngles([output])]).map(turn => motionPreviewForProject(project, [...holders, mechanism], turn));
+        const own = cycleAngles([output]).filter((_, step) => !holders.length || step % 3 === 0);
+        const moments = allTurns([...holders.map(holder => holderAngles(project, holder)), own]).map(turn => motionPreviewForProject(project, [...holders, mechanism], turn));
         return targetSceneObjectId ? movingObject(project, targetSceneObjectId, moments) : movingPieces(project, limbs.get(id) ?? [], moments);
     });
 };

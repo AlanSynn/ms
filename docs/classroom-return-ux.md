@@ -88,7 +88,7 @@ project. There is one viewer and one clock, not one for each path.
 - Add path asks for its target before it changes anything, and can be canceled. A target may have several paths.
 - A stroke belongs to the project, path and target it started on. If one of them changes meanwhile, only the unfinished
   stroke is dropped. Only the active path has handles, and choosing a path is not an Undo step.
-- Independent paths play together on one timeline. Paths that move the same joints are kept and shown as a conflict: the
-  last one never wins silently.
+- Independent paths play together on one timeline, and so do one for a limb and one for the part that it hangs on. Paths that
+  move the same joints are kept and shown as a conflict: the last one never wins silently.
 - Fitting a mechanism to another path asks before it replaces a binding that exists. A path without a mechanism says so in
   Blueprint.
