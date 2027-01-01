@@ -58,7 +58,10 @@
 .notes { border-top: 1px solid var(--ms-line); }
 .notes summary { padding: .75rem 0 .5rem; font-weight: 650; cursor: pointer; }
 .notes dl { display: grid; gap: .625rem; padding-bottom: .25rem; }
-.notes dl div, .mechanism dl div { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); align-items: baseline; gap: .75rem; }
+/* The words stand beside their name, or under it where the text is large. */
+.notes dl div, .mechanism dl div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .75rem; }
+.notes dt, .mechanism dt { flex: none; width: 6.5rem; }
+.notes dd, .mechanism dd { flex: 1 1 8rem; min-width: 0; }
 .mechanisms { display: grid; gap: 0 2.5rem; margin-top: 1.5rem; list-style: none; }
 @media (min-width: 60rem) { .mechanisms { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .mechanism { display: flex; flex-direction: column; gap: .5rem; padding: 1rem 0; border-top: 1px solid var(--ms-line-strong); }
@@ -79,12 +82,12 @@
 .file-group { margin-top: 1.75rem; }
 .file-list { margin-top: .75rem; border-top: 1px solid var(--ms-line-strong); list-style: none; }
 .file { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'name link' 'size link'; align-items: center; gap: 0 1rem; padding: .625rem 0; border-bottom: 1px solid var(--ms-line-strong); }
-@media (min-width: 40rem) { .file { grid-template-columns: minmax(0, 1fr) 8rem 9.5rem; grid-template-areas: 'name size link'; } }
-.file-name { grid-area: name; }
+@media (min-width: 40rem) { .file { display: flex; flex-wrap: wrap; } }
+.file-name { grid-area: name; flex: 1 1 14rem; }
 .file-name strong { display: block; color: var(--ms-ink); font-weight: 750; }
 .file-name span { color: var(--ms-muted); font-size: .9375rem; }
-.file-size { grid-area: size; color: var(--ms-text-soft); font-size: .9375rem; font-variant-numeric: tabular-nums; }
-.file-links { grid-area: link; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
+.file-size { grid-area: size; flex: none; width: 8rem; color: var(--ms-text-soft); font-size: .9375rem; font-variant-numeric: tabular-nums; }
+.file-links { grid-area: link; flex: none; min-width: 9.5rem; margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
 .file-links .button { min-width: 4.5rem; }
 
 /* Used in real classrooms: the numbers (two by two on a phone, one row of four from a tablet up), what the teachers said,

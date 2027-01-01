@@ -13,6 +13,7 @@ import { GALLERY_SCRIPT, HOME_GALLERY_SCRIPT, renderGalleryPage } from '../landi
 import { guidesScript, renderGuidesPage } from '../landing/guides';
 import { stageIconSvg } from '../landing/icons';
 import { renderKitPage } from '../landing/kit';
+import { renderNotFoundPage } from '../landing/notFound';
 import { homeLessons, READY_LESSONS } from '../landing/lessons/lessons';
 import { renderLessonsPage } from '../landing/lessons/list';
 import { LANDING_FORWARDED_QUERY_KEYS, landingForwarderScript, landingTokens, renderLandingPage } from '../landing/page';
@@ -31,7 +32,7 @@ const indexHtml = read('index.html');
 const tokens = landingTokens(indexHtml, css);
 const examples = landingExamples();
 const shown = (value: string) => keepUnitsTogether(escapeHtml(value));
-const mainOf = (html: string) => html.slice(html.indexOf('<main id="main">'), html.indexOf('</main>'));
+const mainOf = (html: string) => html.slice(html.indexOf('<main id="main" tabindex="-1">'), html.indexOf('</main>'));
 
 // The home page and the pages beside it, in a build without the class space and in one with it.
 const render = (classSpace: boolean) => {
@@ -53,7 +54,7 @@ for (const [name, page] of everyPage) {
   assert.ok(page.startsWith('<!DOCTYPE html>\n<html lang="en">'), name);
   assert.equal(page.match(/<h1[\s>]/g)?.length, 1, `${name}: one h1`);
   assert.match(page, /<a class="skip-link" href="#main">/, name);
-  assert.match(page, /<main id="main">/, name);
+  assert.match(page, /<main id="main" tabindex="-1">/, name);
   assert.match(page, /MotionCraft v9\.8\.7/, name);
   assert.doesNotMatch(page, new RegExp('[\\u1100-\\u11ff\\u3130-\\u318f\\uac00-\\ud7af]'), `${name}: English only`);
   assert.doesNotMatch(page, new RegExp(['Motion', 'Smith'].join('')), `${name}: the product is MotionCraft`);
@@ -73,6 +74,9 @@ for (const [name, page] of everyPage) {
   // claim that work "stays on the computer", which the saved file contradicts (2026-12-19).
   assert.doesNotMatch(page, /class="facts"|or installs|stays on (the|each) computer/i, `${name}: no reassurance list and no "stays on the computer" claim`);
 }
+// 404.html stands in for any address, so its links start at the site's base.
+const notFound = renderNotFoundPage({ version: '9.8.7', classSpace: true }, '/base/');
+for (const [, value] of notFound.matchAll(/\s(?:href|src)="([^"]*)"/g)) assert.match(value, /^(?:\/base\/|#main$)/, `404.html: ${value}`);
 assert.match(html, /data-motioncraft-landing="9\.8\.7"/);
 
 // The home page has one solid action, and the pages beside it lead on with plain buttons.
@@ -345,7 +349,7 @@ assert.doesNotMatch(classHtml, /never uploaded|has no accounts/, 'a class space 
 for (const fact of [
   'asks students for no name, email or birthday, and has no analytics',
   'A project leaves the browser only when a group joins with its card, or somebody invites others or puts it in the public gallery. Any other is kept only in the browser backup and saved files.',
-  'Feedback is public on GitHub and is sent only when someone presses Send.', 'YouTube loads only when someone presses Watch video.',
+  'Feedback is public on GitHub and is sent only when someone presses Send.', 'YouTube opens only when someone presses a video.',
 ]) assert.ok(classPrivacy.includes(fact), `the privacy section says: ${fact}`);
 // What the section no longer spells out stands on the page for schools, which it links.
 const schools = schoolsBody();

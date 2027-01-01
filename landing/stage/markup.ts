@@ -8,9 +8,9 @@ import { CAST, CAST_SIZE, castActors, guideActor } from './moves';
 
 export const STAGE_SCRIPT = 'landing/stage.js';
 /** One of the cast in millimetres, x from its middle: five holes of the board to each side. */
-const CELL = { x: -100, y: -130, width: 200, height: 280 };
+export const CELL = { x: -100, y: -140, width: 200, height: 290 };
 /** What the board has beside the first and the last of them, for links that reach further. `.film-board` leaves the same room. */
-const EDGE = 10;
+export const EDGE = 38;
 /** The moment of the turn in which everybody is well seen. */
 const STILL = 0.55;
 

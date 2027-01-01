@@ -1,12 +1,12 @@
 /* The moving pictures of the home page (landing/stage/). The figures bring the colors of the canvas; everything here is chrome. */
-/* The room at both ends is 10 of 820 mm, and 30 of 460 mm on a phone, where the wide ones stand at the end. Holes are 20 mm apart, so they stay under the pins. */
-.film-board { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 0 calc(100% * 10 / 820); border: 1px solid var(--ms-line-strong); border-radius: 14px; background: var(--ms-bg); overflow: hidden; }
+/* The room at both ends is 38 mm beside people of 200 mm each: four of them, and two on a phone. */
+.film-board { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 0 calc(100% * 38 / 876); border: 1px solid var(--ms-line-strong); border-radius: 14px; background: var(--ms-bg); overflow: hidden; }
 .film-board svg { display: block; width: 100%; user-select: none; -webkit-user-select: none; }
 .film-board .actor { position: relative; overflow: visible; }
 .film-board .holes { position: absolute; inset: 0; height: 100%; fill: var(--ms-line-strong); transition: opacity .4s; }
 .film-foot { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-top: .75rem; min-height: 2.75rem; }
-.film-actions { display: flex; gap: .75rem; }
-.beats { display: flex; flex-wrap: wrap; gap: .25rem 2.25rem; margin: 0; padding: 0; list-style: none; font-size: 1.1875rem; font-weight: 750; color: var(--ms-muted); }
+.film-actions { display: flex; flex: none; gap: .75rem; }
+.beats { display: flex; flex-wrap: wrap; gap: .25rem clamp(1rem, 2.8vw, 2.25rem); margin: 0; padding: 0; list-style: none; font-size: 1.1875rem; font-weight: 750; color: var(--ms-muted); }
 .beats li { padding-bottom: .125rem; border-bottom: 3px solid transparent; transition: color .2s, border-color .2s; }
 .film[data-beat='draw'] .beats li:nth-child(1), .film[data-beat='find'] .beats li:nth-child(2), .film[data-beat='build'] .beats li:nth-child(3) { color: var(--ms-ink); border-color: var(--ms-tile-path); }
 .film .wheel, .step-stage .wheel { opacity: 0; transition: opacity .2s; }
@@ -36,7 +36,7 @@
 .grab:focus-visible { stroke: var(--ms-accent); stroke-width: 3; }
 .stage .figure, .film .figure { cursor: pointer; }
 @media (max-width: 47.99rem) {
-  .film-board { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0 calc(100% * 30 / 460); }
+  .film-board { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0 calc(100% * 38 / 476); }
   .film-board .actor:nth-of-type(n + 4) { display: none; }
   .film-foot { align-items: flex-start; }
   .film-actions { flex-direction: column; }

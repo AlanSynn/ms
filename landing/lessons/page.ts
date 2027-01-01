@@ -44,7 +44,7 @@ export const renderLessonPage = (lesson: ReadyLesson, site: LessonSite) => `<!DO
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
 ${renderHeader(site, ROOT)}
-<main id="main">
+<main id="main" tabindex="-1">
 <section class="run">
 <div class="inner">
 <h1>${text(lesson.title)}</h1>

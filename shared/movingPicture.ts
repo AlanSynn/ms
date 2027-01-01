@@ -93,8 +93,8 @@ export const pictureMarkup = ({ pieces, links, pins, wheel }: MovingPicture, key
       + `<path d="${ring(wheel[2] / 10)}" stroke="#fff" stroke-width="7"/><path d="${ring(wheel[2] / 10)}" stroke="#225ebf" stroke-width="3.4"/></g></g>` : '');
 };
 
-/** The square, in millimetres, that holds everything through a whole turn: x, y and its side. */
-export const boxOf = (picture: MovingPicture): readonly [number, number, number] => {
+/** How far everything reaches through a whole turn, in millimetres: left, top, right and bottom. */
+export const reachOf = (picture: MovingPicture): readonly [number, number, number, number] => {
   let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
   const add = (x: number, y: number) => { left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y); };
   const sweep = (outline: string, size: number, at: Track) => {
@@ -111,6 +111,12 @@ export const boxOf = (picture: MovingPicture): readonly [number, number, number]
     add((x - radius) / 10, (y - radius) / 10);
     add((x + radius) / 10, (y + radius) / 10);
   }
+  return [left, top, right, bottom];
+};
+
+/** The square that holds it: x, y and its side. */
+export const boxOf = (picture: MovingPicture): readonly [number, number, number] => {
+  const [left, top, right, bottom] = reachOf(picture);
   const side = Math.max(right - left, bottom - top) * 1.08;
   return [n((left + right - side) / 2), n((top + bottom - side) / 2), n(side)];
 };

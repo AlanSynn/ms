@@ -782,7 +782,7 @@ const classDevelopmentWorker = (await classWorkerConfig({ mode: 'development', i
 // The config returns the production or the development env, so its type is a union; this test reads the production one.
 const classProductionEnv = classWorker.env as Record<string, { type: string; value?: unknown }>;
 assert(JSON.stringify(classWorker.domains) === '["motioncraft.org"]' && classWorker.workersDev === false && classWorker.previewUrls === false
-  && JSON.stringify(classWorker.assets.runWorkerFirst) === '["/api/*"]' && classWorker.assets.notFoundHandling === 'none'
+  && JSON.stringify(classWorker.assets.runWorkerFirst) === '["/api/*"]' && classWorker.assets.notFoundHandling === '404-page'
   && classProductionEnv.ALLOWED_ORIGINS.value === 'https://motioncraft.org' && classProductionEnv.API_PREFIXES.value === '/api',
   'the class Worker serves the class space site at motioncraft.org and runs its code only for /api/*');
 const classBindingTypes = [...Object.values(classProductionEnv), ...Object.values(classDevelopmentWorker.env)].map(binding => binding.type);

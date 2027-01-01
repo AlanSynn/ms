@@ -68,7 +68,7 @@ export default defineConfig(({ mode }) => {
       workersDev: false,
       previewUrls: false,
       observability: { enabled: false },
-      assets: { htmlHandling: 'auto-trailing-slash', notFoundHandling: 'none', runWorkerFirst: ['/api/*'] },
+      assets: { htmlHandling: 'auto-trailing-slash', notFoundHandling: '404-page', runWorkerFirst: ['/api/*'] },
       domains: ['motioncraft.org'],
       triggers: [triggers.scheduled({ schedule: CLEANUP_SCHEDULE })],
       exports: ROOMS,
