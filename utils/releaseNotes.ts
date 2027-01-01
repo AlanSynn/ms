@@ -19,6 +19,15 @@ export type ReleaseNote = ReleaseNoteRef & {
 // removal. Older releases remain bundled and readable.
 // Versions record when an update shipped, not which build may display it.
 export const RELEASE_NOTES: readonly ReleaseNote[] = [{
+  id: 'head-in-front-v1',
+  version: '0.0.38',
+  highlights: [{
+    title: 'A moving head in front of the body',
+    text: 'With the MotionCraft kit, a head that nods stays in front of the body where the parts have room. In the elephant guide, press Draw path beside Make the head nod.',
+    destination: 'path.addMotion',
+    image: { path: 'release-notes/head-in-front-v1.png', size: [1000, 500], alt: 'An elephant that lifts its trunk and its head. The head with its pink ear is in front of the body, and the links that move it are behind.' },
+  }],
+}, {
   id: 'head-and-trunk-v1',
   version: '0.0.37',
   highlights: [{

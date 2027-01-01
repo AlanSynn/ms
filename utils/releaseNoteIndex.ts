@@ -7,6 +7,7 @@ export type ReleaseNoteRef = { id: string; version: string; classSpace?: true };
 const CLASS_SPACE = typeof __MOTIONCRAFT_CLASS_SPACE__ !== 'undefined' && __MOTIONCRAFT_CLASS_SPACE__;
 
 export const RELEASE_NOTE_INDEX: readonly ReleaseNoteRef[] = [
+  { id: 'head-in-front-v1', version: '0.0.38' },
   { id: 'head-and-trunk-v1', version: '0.0.37' },
   { id: 'together-gallery-v1', version: '0.0.35', classSpace: true },
   { id: 'pick-a-person-v1', version: '0.0.34' },
