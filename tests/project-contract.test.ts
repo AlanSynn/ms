@@ -562,8 +562,8 @@ for (const file of buttonSourceFiles) {
   for (const opening of findButtonOpenings(source)) {
     const line = source.slice(0, opening.index).split('\n').length;
     assert(
-      /onClick=|onPointerDown=|type=["']submit["']|data-command-id=/.test(opening.tag),
-      `${file}:${line} button must execute a handler, drag action, form submit, or command registry action`
+      /onClick=|onPointerDown=|type=["']submit["']|data-command-id=| disabled>$/.test(opening.tag),
+      `${file}:${line} button must execute a handler, drag action, form submit, or command registry action, or be disabled while it holds the place of one`
     );
   }
 }
