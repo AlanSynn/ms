@@ -49,3 +49,17 @@ test('the list of build steps follows the current step, and nothing lies on the 
   const [loop, pause] = [await picture.boundingBox(), await page.getByTestId('classroom-generated-loop-toggle').boundingBox()];
   expect(pause!.y, 'Pause stands below the picture').toBeGreaterThanOrEqual(loop!.y + loop!.height);
 });
+
+test('every menu opens on the screen', async ({ page }) => {
+  await openGuide(page, 'walking-leg', { width: 820, height: 1180 });
+  for (const viewport of [{ width: 820, height: 1180 }, { width: 390, height: 844 }, { width: 844, height: 390 }, { width: 1024, height: 768 }]) {
+    await page.setViewportSize(viewport);
+    for (const menu of await page.locator('[data-testid="top-command-bar"] summary').all()) {
+      await menu.click();
+      const box = (await page.locator('.command-bar details[open] .command-menu').boundingBox())!;
+      expect(box.x, `${await menu.textContent()} at ${viewport.width}`).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width, `${await menu.textContent()} at ${viewport.width}`).toBeLessThanOrEqual(viewport.width);
+      await menu.click();
+    }
+  }
+});
