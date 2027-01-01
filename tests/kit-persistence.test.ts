@@ -19,7 +19,7 @@ import { mechanismOutputBindings } from '../utils/mechanismBindings';
 import { normalizeMechanismToFabricationSet } from '../utils/mechanismReference';
 import { applyProjectAction, createDefaultMechanism, createLessonProject, loadProjectSnapshot, mechanismWithGeneratedPath } from '../utils/project';
 import { loadedSnapshot } from '../utils/projectAutosaveFormat';
-import { NEWEST_PROJECT_VERSION } from '../utils/projectFormat';
+import { NEWEST_PROJECT_VERSION, TURNED_PART_PROJECT_VERSION } from '../utils/projectFormat';
 import {
     APP_STATE_VERSION,
     KIT_PROJECT_SCHEMA_VERSION,
@@ -184,13 +184,14 @@ for (const [project, oneLength] of [[lesson, APP_STATE_VERSION], [legoProject, K
     }
 }
 // A part in a hole of its own is stored as version 4: an app from before would hang it on another place. Two parts at joints are not.
+// In a hole of the output link it is version 5: the apps that know the other holes do not know that one.
 const secondAt = (portId: string): ProjectState => {
     const [mechanism] = lesson.mechanisms;
     const path = { ...lesson.paths[mechanism.targetPathId!], id: 'second', partId: 'left_foot_part', targetAnchorJointId: 'left_foot', chainRootJointId: undefined };
     const outputs = [...mechanismOutputBindings(mechanism), { id: 'second', portId, outputTraceId: portId, pathId: path.id, enabled: true }];
     return { ...lesson, paths: { ...lesson.paths, second: path }, mechanisms: [{ ...mechanism, outputs }] };
 };
-for (const [portId, version] of [['B', APP_STATE_VERSION], ['E1', BUILD_FIELDS_PROJECT_VERSION]] as const) {
+for (const [portId, version] of [['B', APP_STATE_VERSION], ['E1', BUILD_FIELDS_PROJECT_VERSION], ['D2', TURNED_PART_PROJECT_VERSION]] as const) {
     const document = JSON.parse(serializeProject(secondAt(portId)));
     assert.equal(document.schemaVersion, version);
     assert.equal(mechanismOutputBindings(readProjectFileCandidate(document).mechanisms[0])[1].portId, portId, 'and the part is in the same place again');
@@ -202,7 +203,7 @@ for (const fasteners of [undefined, 2] as const) {
     assert.equal(document.schemaVersion, fasteners ? BUILD_FIELDS_PROJECT_VERSION : APP_STATE_VERSION);
     assert.equal(readProjectFileCandidate(document).sceneObjects.fish.fasteners, fasteners);
 }
-assert.equal(NEWEST_PROJECT_VERSION, BUILD_FIELDS_PROJECT_VERSION, 'a release says it, so that a computer with an earlier one fetches it before it opens such a file');
+assert.equal(NEWEST_PROJECT_VERSION, TURNED_PART_PROJECT_VERSION, 'a release says it, so that a computer with an earlier one fetches it before it opens such a file');
 assert.throws(() => readProjectFileCandidate({ ...JSON.parse(serializeProjectCompact(lesson)), version: BUILD_FIELDS_PROJECT_VERSION }), /version disagrees with its content/);
 
 // The version must agree with the content, and a kit must be usable, or the file is refused.

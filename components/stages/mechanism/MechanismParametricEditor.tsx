@@ -208,7 +208,7 @@ export const MechanismParametricEditor = ({
               </label>
             ))}
           </div>
-          {mechanism.type === "4bar" && (
+          {inspectorModel.couplerHoles.length > 0 && (
             <label className="field-label">
               <span>Output hole</span>
               <select

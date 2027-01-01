@@ -12,5 +12,7 @@ export const KIT_PROJECT_SCHEMA_VERSION = 3 as const;
  * joint and not that of the first part.
  */
 export const BUILD_FIELDS_PROJECT_VERSION = 4 as const;
+/** Projects with a part in a hole of a four-bar's output link, where an app up to 0.0.35 has no output. */
+export const TURNED_PART_PROJECT_VERSION = 5 as const;
 /** The newest project that this app opens. */
-export const NEWEST_PROJECT_VERSION = BUILD_FIELDS_PROJECT_VERSION;
+export const NEWEST_PROJECT_VERSION = TURNED_PART_PROJECT_VERSION;

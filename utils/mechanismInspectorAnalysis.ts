@@ -268,7 +268,8 @@ export const getInspectorParametricModel = (
     fewestGears: mechanism.type === "gear_linkage" ? 3 : 2,
     outputHolesMm,
     linkageControls,
-    couplerHoles: mechanism.type === "4bar" ? couplerHoles(mechanism, physicalKit) : [],
+    // A part that only turns is in a hole of the output link, and a fit says in which one.
+    couplerHoles: mechanism.type === "4bar" && !mechanismOutputBindings(mechanism)[0]?.portId.startsWith("D") ? couplerHoles(mechanism, physicalKit) : [],
   });
   parametricCache.set(key, model);
   return model;

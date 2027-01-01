@@ -163,6 +163,16 @@ export const freePlaces = (project: ProjectState, mechanism: MechanismConfig, bi
     }, binding));
 };
 
+/**
+ * What to do about two mechanisms where the limb of one hangs on what the other moves. They always stand close to each other, and a fit
+ * already takes any place that is free. So where there is none for the later one, the other one has to go elsewhere.
+ */
+const fitBoth = (project: ProjectState, first: MechanismConfig, second: MechanismConfig) => {
+    const pair = { ...project, mechanisms: [first, second] };
+    const [name, other] = [second, first].map(mechanism => targetName(project, enabledOutputs(project, mechanism)[0]));
+    return [first, second].some(mechanism => mechanismsThatHold(pair, mechanism).length) ? `${FIT_AGAIN} ${name}, then for ${other}.` : undefined;
+};
+
 const OTHER_PATH = 'Fix: change the path of';
 const OFF_MECHANISM = 'Fix: move the mechanism, or take';
 const runsInto = (project: ProjectState, { first, second }: Collision, how = 'runs into') => `${targetName(project, second.binding)} ${how} ${targetName(project, first.binding)}.`;
@@ -175,7 +185,7 @@ export const collisionFix = (project: ProjectState, mechanism: MechanismConfig, 
     const collision = collisionsOf(project, mechanism).find(({ second }) => isOutput(second, mechanism, binding));
     if (!collision) return undefined;
     const name = targetName(project, binding);
-    const fix = enabledOutputs(project, mechanism)[0].id === binding.id ? `${OTHER_PATH} ${name}.`
+    const fix = enabledOutputs(project, mechanism)[0].id === binding.id ? fitBoth(project, collision.first.mechanism, mechanism) ?? `${OTHER_PATH} ${name}.`
         : freePlaces(project, mechanism, binding).some(portId => portId !== binding.portId) ? `${OTHER_HOLE} ${name}.`
             : `${OFF_MECHANISM} ${name} off it.`;
     return `${fix} ${runsInto(project, collision)}`;
@@ -192,7 +202,7 @@ const linksRunInto = (project: ProjectState, { first, second, ours, theirs }: Me
     return `${ours ? `The ${ours.label.toLowerCase()} of ${name}` : name} ${how} ${theirs ? `the ${theirs.label.toLowerCase()} of ${other}` : other}.`;
 };
 const linkCollisionFix = (project: ProjectState, collision: MechanismCollision) =>
-    `${FIT_AGAIN} ${targetName(project, enabledOutputs(project, collision.second)[0])}, or change its path. ${linksRunInto(project, collision)}`;
+    `${fitBoth(project, collision.first, collision.second) ?? `${FIT_AGAIN} ${targetName(project, enabledOutputs(project, collision.second)[0])}, or change its path.`} ${linksRunInto(project, collision)}`;
 
 /** Why another place or other links would be better for this mechanism: its own parts, or its links and those of another one, run into each other. */
 export const collisionFixes = (project: ProjectState, mechanism: MechanismConfig): string[] => {
