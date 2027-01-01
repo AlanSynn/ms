@@ -9,6 +9,7 @@ The root of a site build (`https://motioncraft.org/`) is a static home page, and
 | `guides/` | a card for each guide with its link, cut sheet and teacher notes, then the mechanisms | `landing/guides.ts` |
 | `kit/` | how to cut and build, and the files for a printer and a laser cutter | `landing/kit.ts` |
 | `classrooms/` | the classroom study in full | `landing/classrooms.ts` |
+| `404.html` | what an address without a page shows; its links start at the site's base | `landing/notFound.ts` |
 | `gallery/` | works that anybody put in, moving. Only in a class space build ([Gallery](class-space.md#gallery)) | `landing/gallery/` with `gallery.css`, written by `scripts/build-gallery.ts` |
 
 **The home page stays small:** at most 320 words and 24 things to press (`tests/landing-page.test.ts`). A new thing on it takes the place of another one, or stands on the page where a teacher looks for it. It says each fact in a line and links the page that has the rest.
