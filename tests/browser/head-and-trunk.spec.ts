@@ -10,17 +10,22 @@ test.use({ viewport: { width: 1366, height: 768 } });
 
 type Joint = { id: string; x: number; y: number };
 const state = (page: Page) => page.getByTestId('path-three-puppet-state');
+/** The guide offers to make the head nod. Its button opens Path with the head chosen and the pen ready. */
 const openPath = async (page: Page) => {
   await page.goto(`${APP_PATH}?lesson=elephant-trunk`);
   await dismissStartupAnnouncement(page);
-  await page.getByTestId('workflow-stage-path').click();
+  await expect(offer(page)).toContainText('Make the head nod');
+  await offer(page).getByRole('button', { name: 'Draw path' }).click();
   await expect(state(page)).toHaveAttribute('data-three-initial-scene-resource-upload', 'complete');
+  await expect(page.getByLabel('Motion target')).toHaveValue('head');
 };
+const offer = (page: Page) => page.getByTestId('lesson-next');
 /** Draws to and fro in front of the top of the head, so many degrees in all around the neck. */
 const drawNod = async (page: Page, degrees: number) => {
-  await page.getByLabel('Motion target').selectOption('head');
-  await page.getByTestId('novice-path-panel').getByRole('button', { name: 'Draw free path', exact: true }).click();
-  const joints: Joint[] = JSON.parse((await state(page).getAttribute('data-three-joint-screen-targets'))!);
+  // The step has just opened, and the character takes its place once everything around it is there.
+  const targets = () => state(page).getAttribute('data-three-joint-screen-targets');
+  await expect.poll(async () => { const was = await targets(); await page.waitForTimeout(300); return was !== null && was === await targets(); }).toBe(true);
+  const joints: Joint[] = JSON.parse((await targets())!);
   const [neck, top] = ['neck', 'head_top'].map(id => joints.find(joint => joint.id === id)!);
   const length = Math.hypot(top.x - neck.x, top.y - neck.y);
   const middle = Math.atan2(top.y - neck.y, top.x - neck.x);
@@ -55,6 +60,8 @@ test('the head nods while the trunk lifts, from the path to the Build PDF', asyn
   const places = async () => Object.fromEntries((JSON.parse(await rig.getAttribute('data-three-automata-part-transforms') ?? '[]') as Array<{ id: string; position: number[] }>).map(({ id, position }) => [id, position]));
   await expect.poll(async () => (await places()).head).toBeDefined();
   const before = await places();
+  expect(before.head[2], 'the head is in front of the body, as it is drawn').toBeGreaterThan(before.torso[2]);
+  expect(before.nose_upper[2], 'and the trunk behind the head').toBeLessThan(before.head[2]);
   await page.getByTestId('design-shared-foundry-preview').getByRole('button', { name: 'Play', exact: true }).or(page.getByRole('button', { name: 'Play', exact: true })).first().click();
   const moved = (now: number[], was: number[]) => Math.hypot(now[0] - was[0], now[1] - was[1]);
   for (const id of ['head', 'nose_lower']) await expect.poll(async () => moved((await places())[id], before[id]), { message: `${id} moves` }).toBeGreaterThan(0.01);
@@ -77,6 +84,16 @@ test('the head nods while the trunk lifts, from the path to the Build PDF', asyn
   const pending = page.waitForEvent('download');
   await panel.getByRole('button', { name: 'Download Build PDF' }).click();
   expect((await pending).suggestedFilename()).toMatch(/\.pdf$/);
+
+  await page.getByTestId('workflow-stage-assembly').click();
+  await page.getByRole('button', { name: 'Mechanism', exact: true }).click();
+  await page.getByRole('button', { name: /Four-bar linkage/ }).nth(1).click();
+  await page.getByRole('button', { name: /Attach Head/ }).first().click();
+  await expect(page.getByText(/Fasten Head to hole \d of the output link, with 5 spacers\./).first()).toBeVisible();
+
+  await page.getByTestId('workflow-stage-character').click();
+  await expect(page.getByTestId('character-make-it-yours')).toBeVisible();
+  await expect(offer(page), 'the guide offers it once').toHaveCount(0);
 
   await page.getByTestId('command-menu-file').click();
   page.on('dialog', dialog => dialog.accept());

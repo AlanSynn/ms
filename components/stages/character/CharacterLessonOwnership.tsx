@@ -1,17 +1,23 @@
-import type { ClassroomLessonTemplate } from "../../../utils/project";
+import type { ProjectState } from "../../../types";
+import { nextInLesson, type ClassroomLessonTemplate } from "../../../utils/project";
 
 export const CharacterLessonOwnership = ({
+  project,
   activeClassroomLesson,
   hasCharacter,
+  onDrawPath,
   onEditCharacter,
   onResetLesson,
 }: {
+  project: ProjectState;
   activeClassroomLesson?: ClassroomLessonTemplate;
   hasCharacter: boolean;
+  onDrawPath: (partId: string) => void;
   onEditCharacter: () => void;
   onResetLesson: () => void;
 }) => {
   if (!activeClassroomLesson) return null;
+  const next = nextInLesson(project);
 
   return (
     <section
@@ -31,6 +37,14 @@ export const CharacterLessonOwnership = ({
         <span>Change path</span>
         <span>Fit mechanism</span>
       </div>
+      {next && (
+        <div className="lesson-ownership-actions items-center" data-testid="lesson-next">
+          <strong>{next.outcome}</strong>
+          <button type="button" className="btn-secondary" onClick={() => onDrawPath(next.partId)}>
+            Draw path
+          </button>
+        </div>
+      )}
       <div className="lesson-ownership-actions">
         {hasCharacter && (
           <button type="button" className="btn-secondary" onClick={onEditCharacter}>
