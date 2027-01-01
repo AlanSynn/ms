@@ -103,17 +103,20 @@ export async function findDeliveredIssue(
   return null;
 }
 
+const categoryName = ({ category }: Pick<FeedbackPayload, 'category'>) => category === 'problem' ? 'Problem' : 'Idea';
+
+export const feedbackTitle = (payload: Pick<FeedbackPayload, 'category' | 'message'>) =>
+  `[MotionCraft ${categoryName(payload).toLowerCase()}] ${payload.message.replace(/@/g, '＠').replace(/\s+/g, ' ').trim().slice(0, 90)}`;
+
 export function formatFeedbackIssue(payload: FeedbackPayload, marker: string, attachment: string | null): { title: string; body: string } {
-  const category = payload.category === 'problem' ? 'Problem' : 'Idea';
-  const titleText = payload.message.replace(/@/g, '＠').replace(/\s+/g, ' ').trim().slice(0, 90);
   // An outer fence longer than every student-authored fence keeps text inert.
   const longestFence = Math.max(2, ...Array.from(payload.message.matchAll(/`+/g), match => match[0].length));
   const fence = '`'.repeat(longestFence + 1);
   const { version, stage, viewport } = payload.context;
   const context = `MotionCraft ${version} · ${stage} · ${viewport.width} × ${viewport.height}`;
-  const body = `${category}\n\n${fence}text\n${payload.message}\n${fence}\n\n${context}`
+  const body = `${categoryName(payload)}\n\n${fence}text\n${payload.message}\n${fence}\n\n${context}`
     + (attachment ? `\n\n![Screenshot](${attachment})` : '') + `\n\n${marker}`;
-  return { title: `[MotionCraft ${category.toLowerCase()}] ${titleText}`, body };
+  return { title: feedbackTitle(payload), body };
 }
 
 export async function createGithubIssue(

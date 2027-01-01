@@ -1,8 +1,8 @@
 # Feedback relay
 
-The only feedback destination is public issues in **AlanSynn/ms** (numeric repository ID `1283287676`). A student sends a problem or idea from MotionCraft without an account. GitHub posts the issue under the configured relay credential's identity. The message and included screenshot are public; the form says `Posted publicly. Leave out names.`
+The only feedback destination is public issues in **AlanSynn/ms** (numeric repository ID `1283287676`). A student sends a problem or idea from MotionCraft without an account. GitHub posts the issue under the configured relay credential's identity. That is the owner, whom GitHub tells nothing about their own issues, so the relay also sends a mail to `hello@motioncraft.org` with the message and the address of the issue. The message and included screenshot are public; the form says `Posted publicly. Leave out names.`
 
-The resource inventory is the existing static MotionCraft app, one Cloudflare Worker with two secrets and built-in rate-limit bindings, and the existing GitHub repository with native GitHub attachments. There is no R2 bucket, database, KV, queue, Durable Object, attachment-serving route, container, extra repository, or per-report Actions workflow. The feedback exception does not add project storage, accounts, analytics, or another backend feature.
+The resource inventory is the existing static MotionCraft app, one Cloudflare Worker with two secrets, built-in rate-limit bindings and a binding that sends mail to one address, and the existing GitHub repository with native GitHub attachments. There is no R2 bucket, database, KV, queue, Durable Object, attachment-serving route, container, extra repository, or per-report Actions workflow. The feedback exception does not add project storage, accounts, analytics, or another backend feature.
 
 ## Request boundary
 
@@ -50,6 +50,8 @@ The fixed-length byte body lets the Worker runtime set Content-Length. The helpe
 
 After upload succeeds, the Worker creates `POST https://api.github.com/repos/AlanSynn/ms/issues`. It accepts **201**, a matching issue reference, the expected body, and the configured posting identity as confirmed creation. The body contains inert student text, app version/stage/viewport, the included native attachment, and a signed submission marker. The issue title is derived from category/message; title mentions are neutralized. The student's text is enclosed in a code fence longer than any fence they entered, so it cannot inject images, HTML, or mentions into the issue body.
 
+The mail goes out after the answer, once the relay has said `Sent`. One that fails changes nothing for the student.
+
 One Send action can therefore make several HTTP requests. Upload and issue creation are not an atomic GitHub transaction. Uploaded image bytes alone, a local draft, 202 Accepted, or a malformed creation response do not produce `Sent`. No `gh` executable, cookie/session upload flow, browser automation, container, or Actions runner is used by the Worker. This first-party implementation is an integration reference, not an independently versioned long-term attachment API guarantee.
 
 ## Credentials and owner setup
@@ -61,6 +63,7 @@ One Send action can therefore make several HTTP requests. Upload and issue creat
 | `GITHUB_OWNER` / `GITHUB_REPO` | Trusted Worker config; fixed to `AlanSynn` / `ms` |
 | `GITHUB_REPOSITORY_ID` | Trusted Worker config; pinned to `1283287676`; never accepted from the client |
 | `ALLOWED_ORIGINS` | Exact trusted origins: the two sites and `https://motionsmith.org` (`workers/feedback/cloudflare.config.ts`) |
+| `REPORTS_TO`, `MAIL` | Trusted Worker config: who gets a mail about each report, and the binding that can write only to that address ([class space, Operations](class-space.md#operations), step 7) |
 | `VITE_FEEDBACK_ENDPOINT` | Public frontend submission URL ending `/feedback`; contains no secret |
 
 Issue creation and upload require separate verification. [The issue API](https://docs.github.com/en/rest/issues/issues#create-an-issue) documents **Issues: write** for fine-grained PATs and GitHub App tokens. [Attachment documentation](https://docs.github.com/en/github-cli/github-cli/attaching-files-with-github-cli) requires push access. The [released attachment tests](https://github.com/cli/cli/blob/v2.99.0/internal/attachments/client_test.go) allow OAuth, classic PAT, and fine-grained PAT credentials and WRITE/MAINTAIN/ADMIN repository access; they reject App user and installation tokens. The announcement does not establish every fine-grained token permission required by the direct upload request.

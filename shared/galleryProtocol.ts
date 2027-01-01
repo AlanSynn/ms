@@ -12,6 +12,8 @@ export const GALLERY_LIMITS = Object.freeze({
   /** A school is one network: six classes of 30 can each put in a work on one day, and 20 more. */
   worksPerNetworkPerDay: 200,
   reportsPerNetworkPerDay: 20,
+  /** Mails to the keeper. Whatever is reported after them waits on the keeper's page without one. */
+  mailsPerDay: 20,
   worksPerDay: 1_000,
   works: 20_000,
   /** How many a page asks for at a time. */

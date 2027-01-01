@@ -27,7 +27,9 @@ const whatStops = (project: ProjectState): { text: string; stage: AppStage; way:
   if (holdsPicture(project)) return { text: "Pictures from a file can't go in the gallery. Draw it instead.", stage: 'character', way: 'Open Character' };
   if (!mechanismsInUse(project).length) return { text: 'Fix: Add a mechanism.', stage: 'foundry', way: 'Open Foundry' };
   const fix = buildFix(project);
-  return fix === undefined ? undefined : { text: `Fix: ${fix}`, stage: 'blueprint', way: 'Open Blueprint' };
+  if (fix !== undefined) return { text: `Fix: ${fix}`, stage: 'blueprint', way: 'Open Blueprint' };
+  // A guide, or a copy of somebody's work, as it was opened: the gallery has it already. Every edit counts `revision` up.
+  return project.revision ? undefined : { text: 'Change something first, to make it your own.', stage: 'character', way: 'Open Character' };
 };
 
 const Choice = ({ label, words, value, onChange }: { label: string; words: readonly string[]; value: string; onChange: (word: string) => void }) =>

@@ -2,13 +2,14 @@ import {
   feedbackImageBytes, feedbackPayloadDigest, type FeedbackRequest, type FeedbackResponse,
 } from '../../shared/feedbackProtocol';
 import {
-  createGithubIssue, findDeliveredIssue, formatFeedbackIssue, GitHubFailure, githubPostingLogin,
+  createGithubIssue, feedbackTitle, findDeliveredIssue, formatFeedbackIssue, GitHubFailure, githubPostingLogin,
   uploadGithubScreenshot, type GitHubFetch,
 } from './github';
 import {
   createUploadReceipt, FEEDBACK_REPOSITORY_ID, signValue, submissionMarker, verifyUploadReceipt,
 } from './receipts';
 import { FeedbackInputError, readFeedbackRequest } from './validation';
+import { tellKeeper, type MailSender } from '../keeperMail';
 
 export interface FeedbackEnv {
   GITHUB_FEEDBACK_TOKEN: string;
@@ -19,6 +20,9 @@ export interface FeedbackEnv {
   ALLOWED_ORIGINS: string;
   NETWORK_RATE_LIMITER: { limit(options: { key: string }): Promise<{ success: boolean }> };
   REPORT_RATE_LIMITER: { limit(options: { key: string }): Promise<{ success: boolean }> };
+  /** Who gets a mail about each report. */
+  REPORTS_TO?: string;
+  MAIL?: MailSender;
 }
 
 function configured(env: FeedbackEnv): boolean {
@@ -122,6 +126,7 @@ async function deliver(
 /** One stateless request boundary; fetch and time are explicit for deterministic tests. */
 export async function handleFeedback(
   request: Request, env: FeedbackEnv, fetcher: GitHubFetch = fetch, now = Date.now(),
+  waitUntil: (promise: Promise<unknown>) => void = () => undefined,
 ): Promise<Response> {
   const origin = request.headers.get('Origin') || '';
   const allowed = (env.ALLOWED_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean);
@@ -150,6 +155,12 @@ export async function handleFeedback(
     }
     deliveryStarted = true;
     const result = await deliver(input, env, fetcher, now);
+    // Whoever checks on a report that got lost hears of it here for the first time, and so does the keeper.
+    if (result.body.status === 'sent') {
+      const { url } = result.body.issue;
+      const title = input.action === 'submit' ? feedbackTitle(input) : 'A report from MotionCraft';
+      waitUntil(tellKeeper(env.MAIL, env.REPORTS_TO, title, [input.action === 'submit' ? input.message : 'It had got lost on its way.', '', url]));
+    }
     return reply(result.body, result.httpStatus, origin);
   } catch (error) {
     if (error instanceof FeedbackInputError) return reply(failure(error.code, error.message), error.httpStatus, origin);
@@ -158,4 +169,7 @@ export async function handleFeedback(
   }
 }
 
-export default { fetch: (request: Request, env: FeedbackEnv) => handleFeedback(request, env) };
+export default {
+  fetch: (request: Request, env: FeedbackEnv, context: { waitUntil(promise: Promise<unknown>): void }) =>
+    handleFeedback(request, env, fetch, Date.now(), promise => context.waitUntil(promise)),
+};

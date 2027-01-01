@@ -107,6 +107,27 @@ await check('native raw upload followed by confirmed fixed-repository issue crea
   assert.ok(upstream.state.issues[0].body.includes('0.0.14 · path · 1366 × 768'));
   assert.equal(upstream.state.calls.some(call => call.url.includes('issues/attachments')), false);
 });
+await check('a report that arrives tells the keeper by mail, and one that does not arrive tells nobody', async () => {
+  const mails: { to: string; subject: string; text: string }[] = [];
+  const later: Promise<unknown>[] = [];
+  const mailing: FeedbackEnv = { ...env(), REPORTS_TO: 'keeper@example.org', MAIL: { send: async mail => { mails.push(mail); } } };
+  const send = async (value: FeedbackRequest, upstream: ReturnType<typeof github>, relay = mailing) => {
+    const response = await result(await handleFeedback(request(value), relay, upstream.fetcher, now, promise => later.push(promise)));
+    await Promise.all(later);
+    return response.status;
+  };
+  const upstream = github();
+  assert.equal(await send(submit(), upstream), 'sent');
+  assert.deepEqual(mails.map(({ to, subject, text }) => [to, subject, text]), [
+    ['keeper@example.org', '[MotionCraft problem] The arm stops here.', 'The arm stops here.\n\nhttps://github.com/AlanSynn/ms/issues/81'],
+  ]);
+  const lost = github(); lost.state.loseCreationResponse = true;
+  assert.equal(await send(submit(), lost), 'unknown');
+  assert.equal(mails.length, 1);
+  assert.equal(await send({ action: 'status', submissionId: id, payloadDigest: await feedbackPayloadDigest(payload) }, lost), 'sent');
+  assert.match(mails[1].text, /issues\/81$/);
+  assert.equal(await send(submit(), github(), { ...mailing, MAIL: { send: async () => { throw new Error('The mail service is down.'); } } }), 'sent', 'the student hears that the report arrived');
+});
 await check('text-only idea contains no image bytes or image request', async () => {
   const upstream = github(); const value = { ...textPayload(), category: 'idea' as const };
   const response = await result(await handleFeedback(request(submit(value)), env(), upstream.fetcher, now));
@@ -162,7 +183,7 @@ await check('CORS, paths and methods cannot expose a generic GitHub proxy', asyn
     assert.equal((await handleFeedback(new Request(`https://relay.example${path}`, { headers: { Origin: origin } }), env(), upstream.fetcher, now)).status, 404);
   }
   assert.equal((await handleFeedback(new Request('https://relay.example/feedback', { method: 'DELETE', headers: { Origin: origin } }), env(), upstream.fetcher, now)).status, 405);
-  const options = await worker.fetch(new Request('https://relay.example/feedback', { method: 'OPTIONS', headers: { Origin: origin } }), env());
+  const options = await worker.fetch(new Request('https://relay.example/feedback', { method: 'OPTIONS', headers: { Origin: origin } }), env(), { waitUntil: () => undefined });
   assert.equal(options.status, 204); assert.equal(options.headers.get('Access-Control-Allow-Headers'), 'Content-Type');
   assert.equal(upstream.state.calls.length, 0);
 });
