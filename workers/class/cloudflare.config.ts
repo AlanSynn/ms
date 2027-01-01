@@ -46,7 +46,7 @@ export default defineConfig(({ mode }) => {
           AUTH_RATE_LIMITER: bindings.rateLimit({ namespace: '128328767615', simple: { limit: 20, period: 60 } }),
           API_RATE_LIMITER: bindings.rateLimit({ namespace: '128328767616', simple: { limit: 600, period: 60 } }),
           GALLERY_RATE_LIMITER: bindings.rateLimit({ namespace: '128328767618', simple: { limit: 3000, period: 60 } }),
-          LIVE_RATE_LIMITER: bindings.rateLimit({ namespace: '128328767620', simple: { limit: 20_000, period: 60 } }),
+          LIVE_RATE_LIMITER: bindings.rateLimit({ namespace: '128328767620', simple: { limit: 30_000, period: 60 } }),
           GALLERY_KEEPER: bindings.text('hello@motioncraft.org'),
         },
       },
@@ -81,8 +81,8 @@ export default defineConfig(({ mode }) => {
         API_RATE_LIMITER: bindings.rateLimit({ namespace: '128328767613', simple: { limit: 600, period: 60 } }),
         // A class of 30 that opens the gallery asks for about 400 pictures and lists at once, from one address.
         GALLERY_RATE_LIMITER: bindings.rateLimit({ namespace: '128328767617', simple: { limit: 3000, period: 60 } }),
-        // A class of 30 that works together without a WebSocket makes about 2,000 requests, and more while many drag something.
-        LIVE_RATE_LIMITER: bindings.rateLimit({ namespace: '128328767619', simple: { limit: 20_000, period: 60 } }),
+        // A class of 30 that works together without a WebSocket makes about 2,500, and 20,000 while everybody drags something.
+        LIVE_RATE_LIMITER: bindings.rateLimit({ namespace: '128328767619', simple: { limit: 30_000, period: 60 } }),
         // The teacher account with this Google address looks after the gallery (docs/class-space.md, Gallery).
         GALLERY_KEEPER: bindings.text('hello@motioncraft.org'),
       },

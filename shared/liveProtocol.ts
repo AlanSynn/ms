@@ -28,7 +28,7 @@ export const LIVE_TIMES = Object.freeze({
   /** On a line over plain requests, a request without news is answered after this time, before a proxy cuts it. */
   holdMs: 25_000,
   /** Such a line is dead when its computer asked for nothing this long. */
-  goneMs: 30_000,
+  goneMs: 15_000,
 });
 /** Goes up when an older app could not read the messages or things of a newer one. */
 const MESSAGES = 1;
