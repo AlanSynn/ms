@@ -1,14 +1,14 @@
 import type { FabricationIssue, MechanismConfig, MechanismOutputBinding, Point, ProjectState, Transform } from '../types';
 import { ownerLocalToScene } from './artwork';
-import { drivenLimbs, mechanismsBeside, mechanismsInUse, pieceLevels, pinOfOutput } from './characterOnMechanism';
-import { linksCollide, type LinkCollision } from './collidingLinks';
+import { drivenLimbs, mechanismsBeside, mechanismsInUse, mechanismsThatHold, pieceLevels, pinOfOutput } from './characterOnMechanism';
+import { everMeet, linksCollide, type LinkCollision, type Turns } from './collidingLinks';
 import { SCENE_PX_PER_MM } from './coordinates';
 import { pinHoleMm } from './kitStrips';
 import { enabledOutputs, resolvedMechanismOutputBindings } from './mechanismBindings';
 import { CARD_MM } from './mechanismParts';
 import { motionPreviewForProject } from './motion';
 import { outlinesMeet, SAME_POINT } from './outlineContainment';
-import { cycleAngles, movingObject, movingPieces, outputsOf, ROOM_MM, type Output } from './passingParts';
+import { allTurns, cycleAngles, holderAngles, movingObject, movingPieces, outputsOf, ROOM_MM, type Output } from './passingParts';
 import { FIT_AGAIN, OTHER_HOLE, otherPlaces, targetName } from './severalParts';
 
 /**
@@ -22,6 +22,8 @@ import { FIT_AGAIN, OTHER_HOLE, otherPlaces, targetName } from './severalParts';
  * On the screen all mechanisms turn together, one turn of each crank at a time. What is built has a crank for each mechanism and
  * nothing that joins them. So two mechanisms that collide as the screen shows them have to change, and where they could only
  * collide at other moments, somebody has to turn them together. The same goes for their links (`collidingLinks.ts`).
+ *
+ * A limb that hangs on one that another mechanism moves goes along with it, so it is where both of them put it.
  */
 
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -30,12 +32,32 @@ type Placed = { middle: Point; outline: () => Point[]; joints: Point[] };
 /** A piece in front of the links: its layer, how far its front is from the board, how far it reaches from its middle, and where it is at each moment. */
 export type Piece = { level: number; frontMm: number; reach: number; at: ReadonlyArray<Placed> };
 
-/** What each of these outputs moves, at these angles of the cranks. */
-const piecesOf = (project: ProjectState, outputs: readonly Output[], angles: readonly number[]): Piece[][] => {
+/**
+ * The turns of two mechanisms, and of those that move what their limbs hang on: in step or, with `isApart`, every position of one
+ * to the other. Then those of `ours` are so many degrees apart as `stride` says.
+ */
+const turnsOf = (project: ProjectState, ours: MechanismConfig, theirs: MechanismConfig, isApart: boolean, stride = 1): [Turns, Turns] => {
+    const sides = [ours, theirs].map(mechanism => [...mechanismsThatHold(project, mechanism), mechanism]);
+    const together = [...new Set(sides.flat())];
+    if (!isApart) {
+        const turns = { mechanisms: together, each: cycleAngles(together.flatMap(mechanism => outputsOf(project, mechanism))).map(angle => together.map(() => angle)), inARow: 1 };
+        return [turns, turns];
+    }
+    // Both depend on these, so they have the same position for both.
+    const shared = sides[0].filter(mechanism => sides[1].includes(mechanism));
+    return [ours, theirs].map((mechanism, index): Turns => {
+        const own = sides[index].filter(other => !shared.includes(other));
+        const every = shared.length || own.length > 1 ? 3 : stride;
+        const angles = own.map(other => other === mechanism ? cycleAngles(outputsOf(project, other)).filter((_, step) => step % every === 0) : holderAngles(project, other));
+        return { mechanisms: [...shared, ...own], each: allTurns([...shared.map(other => holderAngles(project, other)), ...angles]), inARow: angles.reduce((count, { length }) => count * length, 1) };
+    }) as [Turns, Turns];
+};
+
+/** What each of these outputs moves, at these turns of the cranks. */
+const piecesOf = (project: ProjectState, outputs: readonly Output[], { mechanisms, each }: Turns): Piece[][] => {
     const limbs = drivenLimbs(project);
     const levels = pieceLevels(project, limbs);
-    const mechanisms = [...new Set(outputs.map(({ mechanism }) => mechanism))];
-    const moments = angles.map(angle => motionPreviewForProject(project, mechanisms, angle));
+    const moments = each.map(turn => motionPreviewForProject(project, mechanisms, turn));
     const place = (outline: readonly Point[], joints: readonly Point[], middle: Point, transform: Transform): Placed => {
         let placed: Point[] | undefined;
         const inScene = (point: Point) => ownerLocalToScene(point, transform);
@@ -57,14 +79,13 @@ const piecesOf = (project: ProjectState, outputs: readonly Output[], angles: rea
 
 const isInOneLayer = (a: Piece, b: Piece) => Math.abs(a.level - b.level) < 1 - SAME_POINT;
 
-/** Whether what two outputs move runs into each other, at the same moment or, with `atAnyMoments`, wherever each of them stands. */
-const piecesCollide = (some: readonly Piece[], others: readonly Piece[], cardPx: number, atAnyMoments = false) => {
+/** Whether what two outputs move runs into each other during these turns. */
+const piecesCollide = (some: readonly Piece[], others: readonly Piece[], cardPx: number, turns: [Turns, Turns]) => {
     const room = ROOM_MM * SCENE_PX_PER_MM;
     const pinIn = (joints: readonly Point[], outline: readonly Point[]) => joints.some(({ x, y }) => outlinesMeet([{ x, y }, { x, y }], outline, room + cardPx));
     const meet = (a: Piece, b: Piece, one: Placed, other: Placed) => distance(one.middle, other.middle) <= a.reach + b.reach + room + 2 * cardPx
         && (outlinesMeet(one.outline(), other.outline(), room) || pinIn(one.joints, other.outline()) || pinIn(other.joints, one.outline()));
-    return some.some(a => others.some(b => isInOneLayer(a, b)
-        && a.at.some((one, moment) => atAnyMoments ? b.at.some(other => meet(a, b, one, other)) : Boolean(b.at[moment]) && meet(a, b, one, b.at[moment]))));
+    return some.some(a => others.some(b => isInOneLayer(a, b) && everMeet(a.at, b.at, turns, (one, other) => meet(a, b, one, other))));
 };
 
 /** Two outputs that run into each other. The second one comes later in the project, so it has to change. */
@@ -89,14 +110,13 @@ export const collisionsOf = (project: ProjectState, mechanism: MechanismConfig, 
     const collisions = [mechanism, ...beside].flatMap(other => {
         const isOne = other === mechanism;
         const theirs = outputsOf(project, other);
-        const both = [...own, ...theirs];
-        const piecesFrom = (outputs: Output[]) => piecesOf(built, outputs, cycleAngles(isApart ? outputs : both));
-        const ours = piecesFrom(own);
-        const others = isOne ? ours : piecesFrom(theirs);
+        const turns = turnsOf(built, mechanism, other, isApart);
+        const ours = piecesOf(built, own, turns[0]);
+        const others = isOne ? ours : piecesOf(built, theirs, turns[1]);
         // One that is not in the project yet comes last.
         const isLater = place < 0 || project.mechanisms.indexOf(other) <= place;
         return own.flatMap((one, index) => theirs.slice(0, isOne ? index : undefined).flatMap((another, at): Collision[] =>
-            !piecesCollide(ours[index], others[at], cardPx, isApart && !isOne) ? [] : [isLater ? { first: another, second: one } : { first: one, second: another }]));
+            !piecesCollide(ours[index], others[at], cardPx, turns) ? [] : [isLater ? { first: another, second: one } : { first: one, second: another }]));
     });
     known.set(mechanism, { of, collisions });
     return collisions;
@@ -118,9 +138,9 @@ const linkCollisionsOf = (project: ProjectState, mechanism: MechanismConfig, isA
     const collisions = beside.flatMap((other): MechanismCollision[] => {
         const [own, theirs] = [outputsOf(project, mechanism), outputsOf(project, other)];
         if (!own.length || !theirs.length) return [];
-        const angles = cycleAngles([...own, ...theirs]);
-        const anglesOf = isApart ? { ours: cycleAngles(own), theirs: cycleAngles(theirs) } : { ours: angles, theirs: angles };
-        const found = linksCollide(physicalKit, { mechanism, pieces: piecesOf(built, own, anglesOf.ours).flat() }, { mechanism: other, pieces: piecesOf(built, theirs, anglesOf.theirs).flat() }, anglesOf, isApart);
+        // Six degrees apart a joint goes no further than a link is wide.
+        const turns = turnsOf(built, mechanism, other, isApart, 3);
+        const found = linksCollide(physicalKit, { mechanism, pieces: () => piecesOf(built, own, turns[0]).flat() }, { mechanism: other, pieces: () => piecesOf(built, theirs, turns[1]).flat() }, turns);
         if (!found) return [];
         return place < 0 || project.mechanisms.indexOf(other) <= place ? [{ first: other, second: mechanism, ...found }]
             : [{ first: mechanism, second: other, ours: found.theirs, theirs: found.ours }];
@@ -179,6 +199,11 @@ export const collisionFixes = (project: ProjectState, mechanism: MechanismConfig
     const own = ownCollisionFixes(project, mechanism);
     return own.length ? own : linkCollisionsOf(project, mechanism).map(collision => linkCollisionFix(project, collision));
 };
+
+/** How this mechanism goes with the others: 0 however their cranks stand to each other, 1 as long as somebody turns them together, and 2 not at all. */
+export const crowding = (project: ProjectState, mechanism: MechanismConfig) =>
+    collisionFixes(project, mechanism).length || collisionsOf(project, mechanism).length ? 2
+        : linkCollisionsOf(project, mechanism, true).length || collisionsOf(project, mechanism, true).length ? 1 : 0;
 
 /** The same for the whole project, and where two mechanisms only miss each other as long as somebody turns them together. */
 export const collisionIssues = (project: ProjectState): FabricationIssue[] => {

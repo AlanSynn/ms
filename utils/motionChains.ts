@@ -127,7 +127,7 @@ function motionRootOptionsFor(skeleton: StandardSkeleton, partRootJointId: strin
 /** What the joints of a real limb give: a millimeter. */
 export const JOINT_PLAY = SCENE_PX_PER_MM;
 
-/** How far the end of a limb that keeps its first joint in place comes. Undefined for a single joint, which goes anywhere. */
+/** How far the end of a limb comes from its first joint. Undefined for a single joint, which goes anywhere. */
 const limbRoom = (skeleton: StandardSkeleton, jointIds: readonly string[]) => {
     const joints = jointIds.map(id => skeleton.joints[id].position);
     const lengths = joints.slice(1).map(({ x, y }, index) => Math.hypot(x - joints[index].x, y - joints[index].y));
@@ -136,14 +136,15 @@ const limbRoom = (skeleton: StandardSkeleton, jointIds: readonly string[]) => {
     return { root: joints[0], longest, shortest: Math.max(0, 2 * Math.max(...lengths) - longest) };
 };
 
-/** Whether the end of a limb comes to a point, or as close as `play`. */
-export const limbReaches = (skeleton: StandardSkeleton, jointIds: readonly string[], play = 0.5) => {
+/** Whether the end of a limb comes to a point, or as close as `play`, from each of these places of its first joint. */
+export const limbReaches = (skeleton: StandardSkeleton, jointIds: readonly string[], play = 0.5, starts?: readonly Point[]) => {
     const room = limbRoom(skeleton, jointIds);
-    return ({ x, y }: Point) => {
+    const reachesFrom = (start: Point, { x, y }: Point) => {
         if (!room) return true;
-        const away = Math.hypot(x - room.root.x, y - room.root.y);
+        const away = Math.hypot(x - start.x, y - start.y);
         return away <= room.longest + play && away >= room.shortest - play;
     };
+    return starts ? (point: Point) => starts.every(start => reachesFrom(start, point)) : (point: Point) => reachesFrom(room?.root ?? point, point);
 };
 
 /** A part between two joints, such as a head on its neck, turns and does nothing else: its end stays on one circle. */
@@ -177,6 +178,31 @@ export const motionMovingJointIds = (project: MotionRig, chain: readonly string[
     if (chain.length < 2) return chain.length ? [...descendantJoints(project.skeleton, chain[0])] : [];
     const turnsAll = turningJointIds(project, chain)[0] === chain[0];
     return [...descendantJoints(project.skeleton, chain[turnsAll ? 0 : 1])].filter(id => id !== chain[0]);
+};
+
+/**
+ * Whether a limb hangs on a piece that the other one moves, as the trunk on the head: its start goes along, and its joints bend to
+ * bring its end to its own pin. A part that only turns cannot do that, and no limb hangs on one that moves a joint of it itself.
+ */
+export const hangsOn = (rig: MotionRig, limb: readonly string[], holder: readonly string[]) => {
+    if (limb.length < 3 || holder.length < 2 || !motionMovingJointIds(rig, holder).includes(limb[0])) return false;
+    const own = motionMovingJointIds(rig, limb);
+    return !holder.some(id => own.includes(id));
+};
+
+/** Two limbs that cannot follow a path each: both move one joint, or one moves the start of the other, which cannot go along. */
+export const limbsConflict = (rig: MotionRig, a: readonly string[], b: readonly string[]) => {
+    if (hangsOn(rig, a, b) || hangsOn(rig, b, a)) return false;
+    const moves = (limb: readonly string[], other: readonly string[]) => motionMovingJointIds(rig, limb).some(id => other.length > 1 && id === other[0]);
+    const own = motionMovingJointIds(rig, a);
+    return motionMovingJointIds(rig, b).some(id => own.includes(id)) || moves(a, b) || moves(b, a);
+};
+
+/** The same things in an order in which each limb comes after what it hangs on. */
+export const holdersFirst = <Thing>(rig: MotionRig, things: readonly Thing[], limbOf: (thing: Thing) => readonly string[]): Thing[] => {
+    const limbs = things.map(limbOf);
+    return things.map((thing, index) => ({ thing, holders: limbs.filter(other => hangsOn(rig, limbs[index], other)).length }))
+        .sort((a, b) => a.holders - b.holders).map(({ thing }) => thing);
 };
 
 export const resolveMotionRootJointId = (skeleton: StandardSkeleton, partRootJointId: string, targetJointId: string, requestedRootJointId?: string) => {

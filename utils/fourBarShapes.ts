@@ -14,7 +14,7 @@ import { inFourDirections, type MechanismLine } from './pathSearch';
 export type FourBarLine = MechanismLine & {
   linkage: FourBarLinkage;
   assemblyMode: NonNullable<MechanismConfig['assemblyMode']>;
-  traceId: 'B' | 'C' | 'E';
+  traceId: 'B' | 'C' | 'E' | `D${number}`;
   /** Where E is: the hole of the coupler that lies so many spaces from B. */
   couplerHole?: number;
 };
@@ -85,3 +85,17 @@ export const fourBarLines = (linkages: readonly FourBarLinkage[], pointCount: nu
     return lines.flatMap((line) => inFourDirections({ ...line, linkage }, linkage.ground));
   });
 };
+
+/** The coupler turns in front of the output link, so a pin in the middle of that link stays this many spaces away from their joint. */
+const SPACES_TO_COUPLER = 2;
+
+/** The short arcs that the holes in the middle of the output links draw, for a part that only turns. */
+export const outputLinkLines = (linkages: readonly FourBarLinkage[], pointCount: number): FourBarLine[] => linkages.flatMap((linkage) => {
+  const { ground, rocker } = linkage;
+  const outputs = crankAngles.map((angle) => jointsAt(linkage, angle).output);
+  return Array.from({ length: Math.max(0, rocker - SPACES_TO_COUPLER) }, (_, index) => index + 1).flatMap((hole) => {
+    const points = evenlyAlong(outputs.map(({ x, y }) => ({ x: ground + (x - ground) * hole / rocker, y: y * hole / rocker })), pointCount);
+    return [{ assemblyMode: 'open' as const, points }, { assemblyMode: 'crossed' as const, points: points.map(({ x, y }) => ({ x, y: -y })) }]
+      .flatMap((line) => inFourDirections({ ...line, traceId: `D${hole}` as const, linkage }, ground));
+  });
+});

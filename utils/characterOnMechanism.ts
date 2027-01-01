@@ -1,8 +1,9 @@
-import type { MechanismConfig, MechanismOutputBinding, PhysicalKitSettings, ProjectState } from '../types';
+import type { MechanismConfig, MechanismOutputBinding, PhysicalKitSettings, Point, ProjectState } from '../types';
 import { bindingMotionChain, enabledOutputs, mechanismBindingsConflict } from './mechanismBindings';
 import { CARD_MM, jointOfOutput, mechanismParts, stackHeightMm, type MechanismPart, type PartJoint } from './mechanismParts';
-import { motionJointChain, motionMovingJointIds } from './motionChains';
+import { hangsOn, motionJointChain, motionMovingJointIds } from './motionChains';
 import { partLandmarkJointIds } from './partGeometry';
+import { turnOf } from './turningPart';
 
 /** The mechanisms that get built: those that are on. */
 export const mechanismsInUse = ({ mechanisms }: Pick<ProjectState, 'mechanisms'>): MechanismConfig[] =>
@@ -31,9 +32,12 @@ export type DrivenLimb = {
     jointId: string;
     pin?: PartJoint;
     frontMm?: number;
+    /** Where the pin goes through a part that only turns, when that is not at the joint (`turningPart.ts`). */
+    hole?: Point;
     /** The joint where the limb hangs on the rest of the character. */
     rootJointId: string;
     movingJointIds: readonly string[];
+    /** Its pieces, without those of a limb that hangs on it and has a mechanism of its own. */
     partIds: readonly string[];
 };
 
@@ -41,20 +45,31 @@ export type DrivenLimb = {
 export const drivenLimbs = (project: ProjectState): DrivenLimb[] => {
     const { skeleton } = project;
     if (!skeleton) return [];
-    return mechanismsInUse(project).flatMap(mechanism => enabledOutputs(project, mechanism).flatMap((binding): DrivenLimb[] => {
-        const chain = bindingMotionChain(project, binding);
-        if (!chain) return [];
-        const [rootJointId] = chain.jointIds;
-        const jointId = chain.jointIds.at(-1)!;
-        const movingJointIds = motionMovingJointIds(project, chain.jointIds);
-        const pin = pinOfOutput(mechanism, binding, project.settings.physicalKit);
+    const limbs = mechanismsInUse(project).flatMap(mechanism => enabledOutputs(project, mechanism).flatMap(binding => {
+        const jointIds = bindingMotionChain(project, binding)?.jointIds;
+        if (!jointIds) return [];
+        const movingJointIds = motionMovingJointIds(project, jointIds);
         // The first piece of the limb turns around the joint that stays.
-        const turning = new Set([...chain.jointIds.slice(0, -1), ...movingJointIds]);
-        return [{
-            mechanismId: mechanism.id, bindingId: binding.id, jointId, ...(pin ? { pin: pin.on[0], frontMm: pin.zMm + pin.thicknessMm } : {}), rootJointId, movingJointIds,
-            partIds: project.partOrder.filter(id => project.parts[id] && turning.has(project.parts[id].anchorJointId))
-        }];
+        return [{ mechanism, binding, jointIds, movingJointIds, turning: new Set([...jointIds.slice(0, -1), ...movingJointIds]) }];
     }));
+    return limbs.map(({ mechanism, binding, jointIds, movingJointIds, turning }): DrivenLimb => {
+        const jointId = jointIds.at(-1)!;
+        const pin = pinOfOutput(mechanism, binding, project.settings.physicalKit);
+        const hole = pin && turnOf(project, mechanism, binding)?.hole;
+        const held = limbs.filter(other => hangsOn(project, other.jointIds, jointIds));
+        return {
+            mechanismId: mechanism.id, bindingId: binding.id, jointId, ...(pin ? { pin: pin.on[0], frontMm: pin.zMm + pin.thicknessMm } : {}), ...(hole ? { hole } : {}),
+            rootJointId: jointIds[0], movingJointIds,
+            partIds: project.partOrder.filter(id => project.parts[id] && turning.has(project.parts[id].anchorJointId) && !held.some(other => other.turning.has(project.parts[id].anchorJointId)))
+        };
+    });
+};
+
+/** The mechanisms that move what the limbs of this one hang on, as that of the head for the trunk. */
+export const mechanismsThatHold = (project: ProjectState, mechanism: MechanismConfig): MechanismConfig[] => {
+    const limbsOf = (one: MechanismConfig) => enabledOutputs(project, one).map(binding => bindingMotionChain(project, binding)?.jointIds ?? []);
+    const own = limbsOf(mechanism);
+    return mechanismsInUse(project).filter(other => other.id !== mechanism.id && limbsOf(other).some(holder => own.some(limb => hangsOn(project, limb, holder))));
 };
 
 /** The objects that the mechanisms of a project hold, each with how far the front of its pin is from the board. */
@@ -70,8 +85,9 @@ export const oneAfterAnother = (names: readonly string[]) => names.length > 1 ? 
 /**
  * How far in front each piece of the character and each object is, in cards. What stays still is as it is drawn. All that the
  * mechanisms move lies behind it: the last piece of a limb and an object are the first thing on their pins, right in front of the
- * links, and each piece of a limb is one card in front of the next one, so that it touches only its neighbours. Where a limb
- * hangs on nothing that stays still, its pieces keep the order in which they are drawn. A pin that ends closer to the board holds
+ * links, and each piece of a limb is one card in front of the next one, so that it touches only its neighbours. A part that only
+ * turns is itself on the pin, so there what hangs on it is in front of it. Where a limb hangs on nothing that stays still, its
+ * pieces keep the order in which they are drawn. A pin that ends closer to the board holds
  * its limb or object as much further behind. An object that nothing holds stands in front of it all.
  */
 export const pieceLevels = (project: ProjectState, limbs: readonly DrivenLimb[]): ReadonlyMap<string, number> => {
@@ -81,10 +97,11 @@ export const pieceLevels = (project: ProjectState, limbs: readonly DrivenLimb[])
     const moving = new Set(limbs.flatMap(({ partIds }) => partIds));
     const still = [...levels.keys()].filter(id => !moving.has(id) && parts[id].visible !== false);
     const behind = last(still);
-    if (still.length) for (const { rootJointId, partIds } of limbs) {
+    if (still.length) for (const { rootJointId, partIds, hole } of limbs) {
         const hangs = still.some(id => partLandmarkJointIds(parts[id], skeleton).includes(rootJointId));
         const drawn = [...new Set(partIds.map(id => parts[id].zIndex))].sort((a, b) => b - a);
-        partIds.forEach(id => levels.set(id, behind - (hangs ? motionJointChain(skeleton!, rootJointId, parts[id].anchorJointId).length : drawn.indexOf(parts[id].zIndex) + 1)));
+        const places = partIds.map(id => hangs ? motionJointChain(skeleton!, rootJointId, parts[id].anchorJointId).length : drawn.indexOf(parts[id].zIndex) + 1);
+        partIds.forEach((id, index) => levels.set(id, behind - (hole ? Math.max(...places) + 1 - places[index] : places[index])));
     }
 
     const standMm = stackHeightMm(partsInUse(project));

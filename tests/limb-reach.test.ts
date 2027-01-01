@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { MechanismConfig, Point, ProjectMotionPath, ProjectState } from '../types';
 import { SCENE_PX_PER_MM } from '../utils/coordinates';
 import { mechanismBuildBlockers, validateForFabrication } from '../utils/fabricationValidation';
+import { LEGO_TECHNIC } from '../utils/kitCatalog';
 import { mechanismOwnerForDraft, mechanismToChange } from '../utils/mechanismBindings';
 import { buildMechanismRecommendations, fitMechanismToTargetPath } from '../utils/mechanismRecommendations';
 import { motionPathReadiness, pathsWithoutMechanism } from '../utils/motion';
@@ -48,14 +49,20 @@ const beyondProject = withPath(sample, beyond);
 assert.equal(motionPathReadiness(beyondProject, beyond).reason, 'Move path within reach');
 assert.equal(fitted(beyondProject, beyond, '4bar').fabricationMetadata?.pathFit?.status, 'closest');
 
-// A head turns on its neck and does nothing else, so no fit helps.
+// A head turns on its neck and does nothing else. A four-bar of MotionCraft can take it along (`turning-part.test.ts`), and a kit has
+// no pin for that, so there no fit helps.
 const nod = pathFor('head', 'head_top', loop(joints.head_top.position, 30, 15));
 const headProject = withPath(sample, nod);
-assert.equal(motionPathReadiness(headProject, nod).reason, 'Choose a part that bends');
-assert.deepEqual(buildMechanismRecommendations(headProject, headProject.parts.head, nod), []);
-const { errors, issues } = validateForFabrication({ ...headProject, mechanisms: [fitted(headProject, nod, '4bar')] });
-assert.deepEqual(errors, ['mine: Fix: draw the path for a part that bends, such as an arm. Head only turns.']);
-assert.deepEqual(issues.map(({ recoveryStage, recoveryAction }) => [recoveryStage, recoveryAction]), [['path', 'Draw path']]);
+assert.equal(motionPathReadiness(headProject, nod).status, 'Ready');
+const inKit = applyProjectAction(headProject, { type: 'set_build_kit', kit: LEGO_TECHNIC });
+assert.equal(motionPathReadiness(inKit, nod).reason, 'Choose a part that bends');
+assert.deepEqual(buildMechanismRecommendations(inKit, inKit.parts.head, nod), []);
+const { errors, issues } = validateForFabrication({ ...inKit, mechanisms: [fitted(inKit, nod, '4bar')] });
+assert(errors.includes('mine: Fix: draw the path for a part that bends, such as an arm. Head only turns.'));
+assert.deepEqual(issues.filter(({ message }) => message.endsWith('only turns.')).map(({ recoveryStage, recoveryAction }) => [recoveryStage, recoveryAction]), [['path', 'Draw path']]);
+// Nor does one for a part that another one hangs on: the pin of the mechanism would be in the way of that one.
+const upper = pathFor('left_arm_upper', 'left_elbow', loop(joints.left_elbow.position, 20, 15));
+assert.equal(motionPathReadiness(withPath(sample, upper), upper).reason, 'Choose a part that bends');
 
 // Another path gets another mechanism. The one that a student has stays with its own path.
 const left = pathFor('left_hand_part', 'left_hand', loop({ x: joints.left_hand.position.x + 20, y: joints.left_hand.position.y + 40 }, 20, 20));
