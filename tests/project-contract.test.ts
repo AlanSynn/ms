@@ -790,8 +790,12 @@ assert(Object.values(classProductionEnv).filter(binding => binding.type === 'd1'
   && Object.values(classProductionEnv).filter(binding => binding.type === 'r2').length === 1
   && classBindingTypes.every(type => ['text', 'secret', 'd1', 'r2', 'rate-limit', 'send-email'].includes(type)),
   'the class Worker binds one D1 database and one R2 bucket, and no KV, queue, Durable Object, or other Worker');
+const feedbackWorkerConfig = (await import('../workers/feedback/cloudflare.config')).default;
+const feedbackWorker = (await feedbackWorkerConfig({ mode: 'production', isPreview: false })).worker;
+assert(feedbackWorker.workersDev === false && feedbackWorker.previewUrls === false && JSON.stringify(feedbackWorker.triggers).includes('"motioncraft.org/feedback"'),
+  'Feedback answers at motioncraft.org only: schools often block workers.dev');
 // Each Worker tells the keeper about a report (owner decision 2027-01-01), and neither can write to anybody else.
-for (const { default: workerConfig } of [{ default: classWorkerConfig }, await import('../workers/feedback/cloudflare.config')]) for (const mode of ['production', 'development']) {
+for (const workerConfig of [classWorkerConfig, feedbackWorkerConfig]) for (const mode of ['production', 'development']) {
   const mails = Object.values((await workerConfig({ mode, isPreview: false })).worker.env as Record<string, { type: string }>).filter(binding => binding.type === 'send-email');
   assert.deepEqual(mails, [{ type: 'send-email', destinationAddress: 'hello@motioncraft.org', allowedSenderAddresses: ['reports@mail.motioncraft.org'] }], `${mode}: mail goes only to the keeper`);
 }
