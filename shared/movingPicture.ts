@@ -11,7 +11,7 @@ export type Track = readonly number[];
 export type Stroke = { dot: readonly [number, number, number, number]; color: string } | { path: string; width?: number; color: string };
 export type Piece = {
   cut: string; fill: string; size: number; paint: readonly Stroke[];
-  shift?: readonly [number, number]; pin?: readonly [number, number]; at: Track;
+  pin?: readonly [number, number]; at: Track;
 };
 export type Link = { path: string; color: string; at: Track };
 export type Pin = { at: Track; front: boolean };
@@ -79,11 +79,11 @@ const ring = (radius: number) => [-60, 120].map(start => {
 export const pictureMarkup = ({ pieces, links, pins, wheel }: MovingPicture, key: string, turns = 0): string => {
   const track = (at: Track, inside: string, name: string) => `<g data-at="${name}" transform="${placeAt(at, turns)}">${inside}</g>`;
   const pinsAt = (front: boolean) => pins.flatMap((item, index) => item.front === front ? [track(item.at, `<g class="pin">${pinMarkup()}</g>`, `pin-${index}`)] : []).join('');
-  const piece = ({ cut: outline, fill, size, paint, shift, pin: joint }: Piece, index: number) => {
+  const piece = ({ cut: outline, fill, size, paint, pin: joint }: Piece, index: number) => {
     const [cut, clip] = [safe(outline), `${key}-${index}`];
     const painted = paint.map(paintMarkup).join('');
     return `<g transform="scale(${safe(size)})"><path d="${cut}" fill="${safe(fill)}"/>${painted
-      ? `<clipPath id="${clip}"><path d="${cut}"/></clipPath><g clip-path="url(#${clip})">${shift ? `<g transform="translate(${n(-shift[0])} ${n(shift[1])})">${painted}</g>` : painted}</g>` : ''}`
+      ? `<clipPath id="${clip}"><path d="${cut}"/></clipPath><g clip-path="url(#${clip})">${painted}</g>` : ''}`
       + `<path d="${cut}" fill="none" stroke="${EDGE}" stroke-width="3" stroke-linejoin="round"/>${joint ? `<g transform="translate(${safe(joint[0])} ${safe(joint[1])})"><g class="pin joint">${pinMarkup(1.5)}</g></g>` : ''}</g>`;
   };
   return `<g class="links">${links.map(({ path, color, at }, index) => track(at, `<path d="${safe(path)}" fill="${safe(color)}" fill-rule="evenodd" stroke="${EDGE}" stroke-width="1.2" stroke-linejoin="round"/>`, `link-${index}`)).join('')}${pinsAt(false)}</g>`
@@ -162,10 +162,10 @@ export const parsePicture = (value: unknown): MovingPicture | undefined => {
     return {
       turns,
       pieces: list(raw.pieces, MOST.pieces, item => {
-        const { cut, fill, size, paint, shift, pin, at } = record(item);
+        const { cut, fill, size, paint, pin, at } = record(item);
         return {
           cut: text(cut, PATHS.outline), fill: text(fill, COLOR), size: number(size, 0.001, 1_000), paint: list(paint, MOST.paint, stroke),
-          ...(shift === undefined ? {} : { shift: numbers(shift, 2) }), ...(pin === undefined ? {} : { pin: numbers(pin, 2) }), at: track(at),
+          ...(pin === undefined ? {} : { pin: numbers(pin, 2) }), at: track(at),
         };
       }),
       links: list(raw.links, MOST.links, item => {

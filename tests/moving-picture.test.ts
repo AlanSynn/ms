@@ -82,7 +82,7 @@ assert.deepEqual(changed(picture => { picture.label = 'Anna'; picture.pieces[0].
 const bad = '"><img src=x onerror=alert(1)>';
 const hostile = {
   turns: 1, links: [{ path: bad, color: bad, at: [0, 0, 0] }], pins: [{ at: [bad, 0, 0], front: true }], wheel: [bad, 0, 0],
-  pieces: [{ cut: bad, fill: bad, size: bad, pin: [bad, bad], shift: [0, 0], at: [bad, 0, 0], paint: [{ dot: [bad, 0, 0, 0], color: bad }, { path: bad, width: bad, color: bad }, { path: bad, color: bad }] }],
+  pieces: [{ cut: bad, fill: bad, size: bad, pin: [bad, bad], at: [bad, 0, 0], paint: [{ dot: [bad, 0, 0, 0], color: bad }, { path: bad, width: bad, color: bad }, { path: bad, color: bad }] }],
 } as unknown as MovingPicture;
 assert.doesNotMatch(pictureMarkup(hostile, 'bad'), /<img|onerror="|"">|<script/);
 

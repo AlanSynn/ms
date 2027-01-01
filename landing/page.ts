@@ -97,7 +97,7 @@ ${homeLessons().map(({ id, title, starts, time, kit }) => `<li><a class="row" hr
 // The class space's privacy notice covers the class space only and says that this section covers the rest of MotionCraft
 // (class/policies.ts). So it keeps its place, its name, and every fact below. The page for schools has the details.
 const WORK = {
-  classSpace: 'MotionCraft asks students for no name, email or birthday, and has no analytics. A project leaves the browser only when a group joins with its card, somebody invites others to it, or somebody puts it in the public gallery. Any other is kept only in the browser backup and in saved files.',
+  classSpace: 'MotionCraft asks students for no name, email or birthday, and has no analytics. A project leaves the browser only when a group joins with its card, or somebody invites others or puts it in the public gallery. Any other is kept only in the browser backup and saved files.',
   files: 'MotionCraft has no accounts and no analytics, and asks students for no name, email or birthday. Projects are never uploaded. They are kept only in the browser backup and in the files students save.',
 };
 const FEEDBACK = {
