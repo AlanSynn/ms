@@ -134,6 +134,7 @@ test('a lost connection: work goes on, and two versions are never put together w
   const link = await invite(a.page);
   await b.page.goto(`${link.pathname}${link.hash}`);
   await expect(people(a.page)).toHaveCount(2);
+  await expect(b.page.getByTestId('workflow-stage-path'), 'the project of the others is open').toHaveAttribute('aria-current', 'step');
   await choosePart(b.page, 'head');
   await expect(rotation(b.page)).toBeVisible();
   await b.context.setOffline(true);

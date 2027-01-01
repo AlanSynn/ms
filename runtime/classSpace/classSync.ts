@@ -376,7 +376,8 @@ export const createClassSync = (deps: ClassSyncDeps) => {
     if (!link) return;
     const waiting = (pending || link.pendingSince !== null) && !(project.rev > link.rev && othersHave(link));
     if (project.head && project.rev > link.rev && !waiting) { await openLatest(project); return; }
-    if (chosen) { await askLease(project); show(); }
+    // The room was open when the student chose the project, and then turned this computer away: the question comes now.
+    if (chosen && !others?.turnedAway()) { await askLease(project); show(); }
     else if (!(await takeLease(project, false))) return;
     else show();
     if (waiting) void save('resume');
