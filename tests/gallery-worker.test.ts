@@ -24,22 +24,26 @@ const createWorld = () => {
   const db = createSqliteD1();
   const bucket = createMemoryR2();
   const limiters = { api: allowAll(), gallery: allowAll() };
+  const mails: { to: string; subject: string; text: string }[] = [];
   const env: ClassEnv = {
     DB: db, BUCKET: bucket, CLASS_SECRET: 'gallery-test-class-secret-with-32-characters', GOOGLE_CLIENT_ID: 'client', GOOGLE_CLIENT_SECRET: 'secret', ALLOWED_ORIGINS: SITE, API_PREFIXES: '/api',
     JOIN_RATE_LIMITER: allowAll(), AUTH_RATE_LIMITER: allowAll(), API_RATE_LIMITER: limiters.api, GALLERY_RATE_LIMITER: limiters.gallery, LIVE_RATE_LIMITER: allowAll(), GALLERY_KEEPER: 'hello@motioncraft.org',
+    MAIL: { send: async mail => { mails.push(mail); } },
   };
   /** A computer with its own cookies, in a network of its own. */
   const computer = (ip = '198.51.100.7') => {
     const cookies = new Map<string, string>();
     const call = async <T = any>(method: string, path: string, body?: unknown) => {
+      const later: Promise<unknown>[] = [];
       const response = await handleClass(new Request(`${SITE}/api${path}`, {
         method, body: body === undefined ? undefined : JSON.stringify(body),
         headers: {
           [CLASS_API_HEADER]: '1', Origin: SITE, 'CF-Connecting-IP': ip, Cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join('; '), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
         },
       }), env, {
-        now: clock.now, fetch: async () => new Response(null, { status: 500 }), random: bytes => crypto.getRandomValues(new Uint8Array(bytes)), uuid: () => crypto.randomUUID(), waitUntil: () => undefined,
+        now: clock.now, fetch: async () => new Response(null, { status: 500 }), random: bytes => crypto.getRandomValues(new Uint8Array(bytes)), uuid: () => crypto.randomUUID(), waitUntil: promise => { later.push(promise); },
       });
+      await Promise.all(later);
       for (const cookie of response.headers.getSetCookie()) { const [name, value] = cookie.split(';')[0].split('='); cookies.set(name, value); }
       return { status: response.status, headers: response.headers, body: await response.json() as T };
     };
@@ -75,7 +79,7 @@ const createWorld = () => {
   };
   const list = async (query = '', from = computer('192.0.2.99')) => (await from.call<GalleryListResponse>('GET', `/gallery/works${query}`)).body;
   const clean = (at = clock.now) => runRetention(env, at, 400);
-  return { clock, db, bucket, limiters, env, computer, teacher, newClass, put, list, clean };
+  return { clock, db, bucket, limiters, mails, env, computer, teacher, newClass, put, list, clean };
 };
 
 // ---- Without a class a work is there at once, and the computer that put it in takes it down again.
@@ -240,6 +244,11 @@ const createWorld = () => {
   assert.equal((await visitor.call('POST', `/gallery/works/${id}/report`, { reason: 'person' satisfies GalleryReport })).status, 200);
   assert.deepEqual((await world.list()).works, []);
   assert.equal((await visitor.call('POST', `/gallery/works/${id}/copy`, {})).status, 404);
+  assert.deepEqual(world.mails.map(({ to, subject }) => [to, subject]), [['hello@motioncraft.org', 'Reported: Robot that waves']]);
+  assert.equal(world.mails[0].text, `Somebody reported "Robot that waves" in the gallery: It shows a name or a real person.
+
+It is hidden until you have looked at it.
+Keep it or take it down, under Gallery: https://motioncraft.org/class/`);
 
   assert.deepEqual([(await keeper.call('GET', '/teacher/me')).body.teacher.keeper, (await desk.call('GET', '/teacher/me')).body.teacher.keeper], [true, undefined]);
   for (const from of [desk, one.table, visitor]) {
@@ -257,8 +266,12 @@ const createWorld = () => {
   for (const reason of ['unkind', 'children']) await visitor.call('POST', `/gallery/works/${id}/report`, { reason });
   await world.computer('192.0.2.61').call('POST', `/gallery/works/${id}/report`, { reason: 'unkind' });
   assert.equal((await world.list()).works.length, 1);
+  assert.equal(world.mails.length, 1, 'a work is worth one mail a day');
+  world.clock.now += DAY;
+  await world.computer('192.0.2.62').call('POST', `/gallery/works/${id}/report`, { reason: 'unkind' });
+  assert.match(world.mails[1].text, /You kept it before, so it is still in the gallery/);
   const kept = (await keeper.call<GalleryKeeperResponse>('GET', '/gallery/keeper')).body;
-  assert.deepEqual([kept.reported, kept.works.map(({ reports, reasons, kept: was }) => [reports, reasons, was])], [[], [[2, ['person', 'unkind'], true]]]);
+  assert.deepEqual([kept.reported, kept.works.map(({ reports, reasons, kept: was }) => [reports, reasons, was])], [[], [[3, ['person', 'unkind'], true]]]);
   assert.equal((await keeper.call('POST', `/gallery/works/${id}/take-down`, {})).status, 200);
   assert.deepEqual((await desk.call<ClassDetailResponse>('GET', `/teacher/classes/${classId}`)).body.gallery, []);
 
@@ -266,7 +279,13 @@ const createWorld = () => {
   const home = world.computer('192.0.2.70');
   let hidden = 0;
   for (let index = 0; index <= GALLERY_LIMITS.reportsPerNetworkPerDay; index++) hidden += Number((await visitor.call('POST', `/gallery/works/${(await world.put(home)).id}/report`, { reason: 'unkind' })).status === 200);
-  assert(hidden < GALLERY_LIMITS.reportsPerNetworkPerDay && (await world.list()).works.length > 0);
+  assert.deepEqual([hidden, (await world.list()).works.length], [GALLERY_LIMITS.reportsPerNetworkPerDay, 1]);
+  // Nor can many networks fill the keeper's mailbox, and a report counts without its mail.
+  world.clock.now += DAY;
+  world.mails.length = 0;
+  world.env.MAIL = { send: async mail => { world.mails.push(mail); throw new Error('The mail service is down.'); } };
+  for (let index = 0; index <= GALLERY_LIMITS.mailsPerDay; index++) assert.equal((await world.computer(`198.18.0.${index}`).call('POST', `/gallery/works/${(await world.put(home)).id}/report`, { reason: 'unkind' })).status, 200);
+  assert.equal(world.mails.length, GALLERY_LIMITS.mailsPerDay);
   // Without a keeper in the Worker's settings nobody is one, also not an account without an address.
   delete world.env.GALLERY_KEEPER;
   assert.equal((await keeper.call('GET', '/gallery/keeper')).status, 403);

@@ -1,6 +1,7 @@
 // The few Cloudflare runtime types the class space Worker uses, declared here so
 // the repository needs no extra type package. The in-memory adapters in
 // scripts/class-dev-adapters.ts implement the same shapes for tests.
+import type { MailSender } from '../keeperMail';
 
 export interface D1Meta { changes: number }
 export interface D1Result<T = Record<string, unknown>> { results: T[]; meta: D1Meta }
@@ -77,6 +78,8 @@ export interface ClassEnv {
   LIVE_RATE_LIMITER: RateLimiter;
   /** The email address, as Google verified it, of the teacher account that looks after the gallery. */
   GALLERY_KEEPER?: string;
+  /** Tells the keeper about a report. Without it the report only waits on the keeper's page. */
+  MAIL?: MailSender;
 }
 
 /** Everything nondeterministic, injected so tests control time, randomness, and Google. */

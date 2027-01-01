@@ -6,8 +6,7 @@ rules come from there, and only I change them.
 ## The student and their work
 
 - **Ask a student for nothing about themselves, and keep nothing:** no name, email, birthday, grade, roster, progress or
-  analytics. An imported picture drops where and when it was taken and the camera. What is not kept cannot leak, and a
-  school can check it.
+  analytics. What is not kept cannot leak, and a school can check it.
 - **Send nothing that nobody chose to send.** A student's work leaves the browser only as a report, on Send, as the
   project of a group that joined with its card, while people who invited each other work together, or as a work that
   somebody put in the gallery. Nothing loads from another site until someone presses for it.
