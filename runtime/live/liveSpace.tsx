@@ -86,8 +86,8 @@ export const startLiveSpace = (app: () => ClassAppView, refresh: () => void): Li
     const key = chosenAt(app());
     return { stage: app().stage, ...(key && { key }), ...(document.visibilityState === 'hidden' && { away: true }) };
   };
-  // First, so that what the student did last goes out before the class space looks at it.
   let rest: number | undefined;
+  // First, so that what the student did last goes out before the class space looks at it.
   document.addEventListener('visibilitychange', () => {
     window.clearInterval(rest);
     if (document.visibilityState === 'hidden') { session.hide(); rest = window.setInterval(session.rest, REST_MS); return; }
