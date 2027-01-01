@@ -2,9 +2,12 @@
 // decide New and the automatic announcement. Titles, sentences, and screenshots
 // stay in utils/releaseNotes.ts, which loads with the What's new panel.
 // tests/student-support.test.ts keeps this index identical to that catalog.
-export type ReleaseNoteRef = { id: string; version: string };
+/** `classSpace`: about something that only a build with the class space has. Any other build leaves the entry out. */
+export type ReleaseNoteRef = { id: string; version: string; classSpace?: true };
+const CLASS_SPACE = typeof __MOTIONCRAFT_CLASS_SPACE__ !== 'undefined' && __MOTIONCRAFT_CLASS_SPACE__;
 
 export const RELEASE_NOTE_INDEX: readonly ReleaseNoteRef[] = [
+  { id: 'together-gallery-v1', version: '0.0.35', classSpace: true },
   { id: 'pick-a-person-v1', version: '0.0.34' },
   { id: 'builds-up-v1', version: '0.0.32' },
   { id: 'one-each-v1', version: '0.0.31' },
@@ -36,13 +39,15 @@ const compareVersions = (left: number[], right: number[]) =>
   left[0] - right[0] || left[1] - right[1] || left[2] - right[2];
 
 /** Every entry released at or before `version`, newest first; same-version entries keep catalog order. */
-export const releasesUpTo = <Entry extends { version: string }>(
+export const releasesUpTo = <Entry extends { version: string; classSpace?: true }>(
   version: string,
   entries: readonly Entry[],
+  classSpace: boolean = CLASS_SPACE,
 ): readonly Entry[] => {
   const current = versionParts(version);
   if (!current) return [];
   return entries
+    .filter(entry => classSpace || !entry.classSpace)
     .map(entry => ({ entry, parts: versionParts(entry.version) }))
     .filter((item): item is { entry: Entry; parts: number[] } =>
       !!item.parts && compareVersions(item.parts, current) <= 0)

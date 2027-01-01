@@ -19,6 +19,21 @@ export type ReleaseNote = ReleaseNoteRef & {
 // removal. Older releases remain bundled and readable.
 // Versions record when an update shipped, not which build may display it.
 export const RELEASE_NOTES: readonly ReleaseNote[] = [{
+  id: 'together-gallery-v1',
+  version: '0.0.35',
+  classSpace: true,
+  highlights: [{
+    title: 'Work on one project together',
+    text: 'Press Invite others in Project and pass on the code. Up to six computers can change the project at the same time. A group with a card does not need a code.',
+    destination: 'project.together',
+    image: { path: 'release-notes/work-together-v1.png', size: [1000, 500], alt: '' },
+  }, {
+    title: 'Show your work in the gallery',
+    text: 'Press Put in the gallery in Project. Your work moves there, and everyone can turn it and make a copy. A work of a class waits for its teacher.',
+    destination: 'project.gallery',
+    image: { path: 'release-notes/gallery-v1.png', size: [1000, 500], alt: '' },
+  }],
+}, {
   id: 'pick-a-person-v1',
   version: '0.0.34',
   highlights: [{

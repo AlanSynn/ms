@@ -129,7 +129,7 @@ assert(readFileSync('public/release-notes/classroom-return-v1.png').byteLength >
 assert.equal(RELEASE_NOTES.find(entry => entry.id === 'release-history-v1')?.highlights[0].text,
   "Open What's new any time to read earlier updates.");
 assert.equal(RELEASE_NOTES.length, new Set(RELEASE_NOTES.map(entry => entry.id)).size);
-assert.deepEqual(RELEASE_NOTE_INDEX, RELEASE_NOTES.map(({ id, version }) => ({ id, version })),
+assert.deepEqual(RELEASE_NOTE_INDEX, RELEASE_NOTES.map(({ id, version, classSpace }) => ({ id, version, ...(classSpace && { classSpace }) })),
   'the startup index lists every bundled note with the same ID, version, and order');
 const releaseNotesHookSource = readFileSync('hooks/useReleaseNotes.ts', 'utf8');
 assert(releaseNotesHookSource.includes("from '../utils/releaseNoteIndex'") && !releaseNotesHookSource.includes("utils/releaseNotes'"),
