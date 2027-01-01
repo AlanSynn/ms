@@ -5,7 +5,7 @@ import { NO_MOTION, gearOutputFix, jammedPartIssues, mechanismBoardPlacementIssu
 import { kitCheckForMechanism } from './kitDesignCheck';
 import { resolvedMechanismOutputBindings } from './mechanismBindings';
 import { playableMotionPaths } from './motion';
-import { reachFix } from './severalParts';
+import { heldLimbFixes, reachFix } from './severalParts';
 
 export {
     gearOutputFix,
@@ -34,8 +34,8 @@ const jammedBy = (project: ProjectState, mechanism: MechanismConfig) => {
 };
 
 /**
- * What stands in the way of building this one mechanism where it is: its parts, how far the limb reaches, its holes on the board, the kit's parts, the
- * parts of the character that stay still, two parts that it moves into each other, and the links of another mechanism in its way.
+ * What stands in the way of building this one mechanism where it is: its parts, how far the limb reaches, also one that hangs on
+ * it, its holes on the board, the kit's parts, the parts of the character that stay still, two parts that it moves into each other, and the links of another mechanism in its way.
  * What else is wrong in the project, such as a second mechanism on the same arm, or one whose path crosses this path, is not a
  * reason against it.
  */
@@ -46,6 +46,7 @@ export const mechanismBuildBlockers = (project: ProjectState, mechanism: Mechani
         ...validateMechanismPreviewReadiness(mechanism, physicalKit),
         ...(gearFix ? [gearFix] : []),
         ...[reachFix(project, mechanism)].flatMap(fix => fix ?? []),
+        ...heldLimbFixes(project, mechanism),
         ...mechanismBoardPlacementIssues(project, mechanism).map(({ message }) => message),
         ...(physicalKit.buildKit ? kitCheckForMechanism(mechanism, physicalKit).blockers : []),
     ];

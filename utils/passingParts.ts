@@ -1,7 +1,7 @@
 import type { MechanismConfig, MechanismOutputBinding, Point, ProjectState, Transform } from '../types';
 import { sceneToOwnerLocal } from './artwork';
 import { sceneObjectOutline } from './artworkTargets';
-import { drivenLimbs, mechanismsInUse } from './characterOnMechanism';
+import { drivenLimbs, mechanismsInUse, mechanismsThatHold } from './characterOnMechanism';
 import { SCENE_PX_PER_MM } from './coordinates';
 import { turnsToRepeat } from './fabricationReadiness';
 import { crankTurnsForOutput, linkageSolver } from './kinematics';
@@ -37,6 +37,12 @@ export const cycleAngles = (outputs: readonly Output[]) => {
     const steps = Math.ceil(turns / Math.min(...rounds)) * STEPS_PER_TURN;
     return Array.from({ length: steps }, (_, step) => step / steps * turns * 2 * Math.PI);
 };
+
+/** Every position that cranks with these angles can have to each other, an angle for each. Nothing ties together those that are built. */
+export const allTurns = (angles: ReadonlyArray<readonly number[]>) =>
+    angles.reduce<number[][]>((turns, those) => turns.flatMap(turn => those.map(angle => [...turn, angle])), [[]]);
+/** Those of a mechanism that moves what another limb hangs on. There are as many positions as both have together, so these are ten degrees apart. */
+export const holderAngles = (project: ProjectState, holder: MechanismConfig) => cycleAngles(outputsOf(project, holder)).filter((_, step) => step % 5 === 0);
 
 /** The room that a part takes at one moment, in the scene: everything within the radius of the line between its ends. */
 export type Band = { from: Point; to: Point; radius: number };
@@ -100,7 +106,9 @@ const movingPiecesOf = (project: ProjectState): MovingPiece[] => {
     const limbs = new Map(drivenLimbs(project).map(({ bindingId, partIds }) => [bindingId, partIds]));
     return mechanismsInUse(project).flatMap(mechanism => outputsOf(project, mechanism)).flatMap(output => {
         const { mechanism, binding: { id, targetSceneObjectId } } = output;
-        const moments = cycleAngles([output]).map(angle => motionPreviewForProject(project, [mechanism], angle));
+        const holders = mechanismsThatHold(project, mechanism);
+        const own = cycleAngles([output]).filter((_, step) => !holders.length || step % 3 === 0);
+        const moments = allTurns([...holders.map(holder => holderAngles(project, holder)), own]).map(turn => motionPreviewForProject(project, [...holders, mechanism], turn));
         return targetSceneObjectId ? movingObject(project, targetSceneObjectId, moments) : movingPieces(project, limbs.get(id) ?? [], moments);
     });
 };

@@ -1,8 +1,8 @@
 import type { ProjectState } from "../types";
 import { kitEnvelopeError } from "./kitEnvelope";
 import { KIT_PILOT_ENABLED } from "./kitPilot";
-import { APP_STATE_VERSION, KIT_PROJECT_SCHEMA_VERSION, BUILD_FIELDS_PROJECT_VERSION } from "./projectFormat";
-import { isMechanismHole } from "./mechanismHoles";
+import { APP_STATE_VERSION, KIT_PROJECT_SCHEMA_VERSION, BUILD_FIELDS_PROJECT_VERSION, TURNED_PART_PROJECT_VERSION } from "./projectFormat";
+import { isMechanismHole, isOnOutputLink } from "./mechanismHoles";
 import {
   mechanismOutputBindings,
   mechanismWithOutputBindings,
@@ -11,7 +11,7 @@ import {
 export { APP_STATE_VERSION, KIT_PROJECT_SCHEMA_VERSION, BUILD_FIELDS_PROJECT_VERSION };
 export const PORTABLE_PROJECT_FORMAT = "motionsmith-project" as const;
 
-export type StoredProjectVersion = typeof APP_STATE_VERSION | typeof KIT_PROJECT_SCHEMA_VERSION | typeof BUILD_FIELDS_PROJECT_VERSION;
+export type StoredProjectVersion = typeof APP_STATE_VERSION | typeof KIT_PROJECT_SCHEMA_VERSION | typeof BUILD_FIELDS_PROJECT_VERSION | typeof TURNED_PART_PROJECT_VERSION;
 /** A project as stored in a file, a browser autosave, a version or a class save. */
 export type StoredProjectState = Omit<ProjectState, "version"> & { version: StoredProjectVersion };
 
@@ -141,15 +141,17 @@ const projectBuildKit = (project: unknown): unknown => {
 export const portableSchemaVersion = (project: unknown): StoredProjectVersion => {
   const mechanisms = isRecord(project) && Array.isArray(project.mechanisms) ? project.mechanisms.filter(isRecord) : [];
   const objects = isRecord(project) && isRecord(project.sceneObjects) ? Object.values(project.sceneObjects) : [];
-  const inHole = (output: unknown) => isRecord(output) && typeof output.portId === "string" && isMechanismHole(output.portId);
-  if (mechanisms.some((item) => item.type === "gear_linkage" && item.outputLinkLength !== undefined || Array.isArray(item.outputs) && item.outputs.some(inHole))
+  const holes = mechanisms.flatMap(({ outputs }) => Array.isArray(outputs) ? outputs : [])
+    .flatMap((output) => isRecord(output) && typeof output.portId === "string" && isMechanismHole(output.portId) ? [output.portId] : []);
+  if (holes.some(isOnOutputLink)) return TURNED_PART_PROJECT_VERSION;
+  if (holes.length || mechanisms.some((item) => item.type === "gear_linkage" && item.outputLinkLength !== undefined)
     || objects.some((item) => isRecord(item) && item.fasteners !== undefined)) return BUILD_FIELDS_PROJECT_VERSION;
   return projectBuildKit(project) === undefined ? APP_STATE_VERSION : KIT_PROJECT_SCHEMA_VERSION;
 };
 
 /** Whether a stored project says a version that this app reads. */
 export const isStoredProjectVersion = (version: unknown): version is StoredProjectVersion =>
-  version === APP_STATE_VERSION || version === KIT_PROJECT_SCHEMA_VERSION || version === BUILD_FIELDS_PROJECT_VERSION;
+  version === APP_STATE_VERSION || version === KIT_PROJECT_SCHEMA_VERSION || version === BUILD_FIELDS_PROJECT_VERSION || version === TURNED_PART_PROJECT_VERSION;
 
 /** A file whose kit this app cannot build with is refused, never opened with the MotionCraft kit in its place. */
 export const KIT_PROJECT_UNAVAILABLE = "This project builds with a kit, which this MotionCraft cannot open. The original project is unchanged.";

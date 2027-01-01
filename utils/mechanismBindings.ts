@@ -9,7 +9,7 @@ import type {
 } from '../types';
 import { isMechanismHole } from './mechanismHoles';
 import { mechanismSpot, ownHoleOf } from './mechanismPlaces';
-import { describeMotionChain, motionMovingJointIds } from './motionChains';
+import { describeMotionChain, limbsConflict } from './motionChains';
 
 /** Existing authored bindings that this same mechanism would lose on commit. */
 export const replacedMechanismPathIds = (project: ProjectState, candidate: MechanismConfig): string[] => {
@@ -371,15 +371,7 @@ export const mechanismBindingsConflict = (
 ) => {
     const a = bindingMotionChain(project, left);
     const b = bindingMotionChain(project, right);
-    if (a && b && project.skeleton) {
-        const rig = { parts: project.parts ?? {}, skeleton: project.skeleton };
-        const movingA = motionMovingJointIds(rig, a.jointIds);
-        const movingB = motionMovingJointIds(rig, b.jointIds);
-        const fixedA = a.jointCount > 1 ? a.rootJointId : undefined;
-        const fixedB = b.jointCount > 1 ? b.rootJointId : undefined;
-        return movingA.some(id => movingB.includes(id) || id === fixedB)
-            || movingB.some(id => id === fixedA);
-    }
+    if (a && b && project.skeleton) return limbsConflict({ parts: project.parts ?? {}, skeleton: project.skeleton }, a.jointIds, b.jointIds);
     const key = mechanismBindingTargetKey(project, left);
     return Boolean(key && key === mechanismBindingTargetKey(project, right));
 };

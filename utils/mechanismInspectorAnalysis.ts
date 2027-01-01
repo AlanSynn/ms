@@ -21,6 +21,7 @@ import { gearTrainPitchRadii } from "./kinematics";
 import { kitCanPrintGear, kitPrintedGearFor } from "./kitPrintedGears";
 import { kitCanCrankGear, kitGearMatches, kitGearTeethForRadius } from "./kitStrips";
 import { holdsPartOnCoupler, mechanismOutputBindings } from "./mechanismBindings";
+import { isOnOutputLink } from "./mechanismHoles";
 import { mechanismBindingWarnings } from "./motion";
 
 export type InspectorSemanticRevision = string;
@@ -268,7 +269,8 @@ export const getInspectorParametricModel = (
     fewestGears: mechanism.type === "gear_linkage" ? 3 : 2,
     outputHolesMm,
     linkageControls,
-    couplerHoles: mechanism.type === "4bar" ? couplerHoles(mechanism, physicalKit) : [],
+    // A part that only turns is in a hole of the output link, and a fit says in which one.
+    couplerHoles: mechanism.type === "4bar" && !isOnOutputLink(mechanismOutputBindings(mechanism)[0]?.portId) ? couplerHoles(mechanism, physicalKit) : [],
   });
   parametricCache.set(key, model);
   return model;

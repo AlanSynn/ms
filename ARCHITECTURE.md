@@ -28,7 +28,12 @@ cannot disagree:
   that judges one asks `linkageSolver`. What a view has to leave room for is in `utils/motionRoom.ts` and `roomAt`.
 - **What is ready moves the limb all the way round.** `reachFix` in `utils/severalParts.ts` names a mechanism that pulls a limb
   further than its bones go, and `utils/pathSearch.ts` takes no line that would. A drawn path is a wish: a fit follows it as far
-  as the limb comes. A part between two joints, such as a head on its neck, only turns, so no fit is offered for it.
+  as the limb comes. A part between two joints, such as a head on its neck, only turns. A four-bar of MotionCraft does that with a
+  hole in the middle of its output link (`utils/turningPart.ts`), and no kit has a pin for it.
+- **A limb can hang on a part that another path moves** (`hangsOn` in `utils/motionChains.ts`), as the trunk of the elephant on
+  its head. What holds it moves first. Each mechanism that is built has a crank of its own, so the limb has to reach, and nothing
+  may collide, for every position of the two cranks and not only for those that the screen shows. What asks for the pose of such a
+  limb passes the mechanisms that hold it too (`mechanismsThatHold`).
 - **Each path has its own mechanism.** Foundry shows the mechanism of the selected path, or a new one (`mechanismToChange`).
 - **A fit is always something that can be built.** `utils/fourBarShapes.ts` and `utils/gearLinkageShapes.ts` list what
   printed links or a kit's strips make, and `utils/pathSearch.ts` lays both on the path. A new rule about building goes into
@@ -68,7 +73,7 @@ cannot disagree:
 | a guide | `CLASSROOM_LESSONS` in `utils/project.ts` and its picture in `EXAMPLE_IMAGES` in `landing/content.ts`. `guides/`, the lesson link and the teacher page follow. A character or an object of its own is drawn in `utils/guideFigures.ts`, which loads with its guide (`hasOwnFigure`). `tests/guide-figures.test.ts` holds a character to what children can cut and pin. One with a character also gets its four-bars in `GUIDE_FOUR_BARS`: the one closest to its line that can be built (`utils/readyToBuild.ts`) and folds the limb as in life is made for the board and the kit of the class, and made again when these change, until somebody changes its path or its mechanism. `tests/guides-on-every-board.test.ts` holds every guide to that |
 | a person to start with | `PERSON` in `utils/people.ts`: a cut line for the head, and paint. The home page shows them too, in fours (`CAST` in `landing/stage/moves.ts`). `tests/people.test.ts` holds them to what children can cut and pin, and to a mechanism that can be built |
 | a question or a question set | `utils/classroomQuestions.ts`, with its answer in `tests/question-sets.test.ts`; `CLASSROOM_ASSESSMENT_BUNDLES` in `utils/classroomContent.ts`, with its key in `utils/questionSets.ts`. [The question card](docs/student-support.md#the-question-card) lists the sets |
-| a place that holds a part | `mechanismSpots` and `placeOfHole` in `utils/mechanismPlaces.ts` say which holes a mechanism has, and the id of a hole (`E3`, `H2:1:0`) is the `portId` of the output there. Traces and `placeParts` say where it is. `utils/severalParts.ts` decides which holes a further part can take, `utils/collidingParts.ts` where it runs into something else that this or another mechanism moves, `utils/collidingLinks.ts` where the links of two mechanisms do, and `utils/partChoices.ts`, which loads with Design, picks one |
+| a place that holds a part | `mechanismSpots` and `placeOfHole` in `utils/mechanismPlaces.ts` say which holes a mechanism has, and the id of a hole (`E3`, `D1`, `H2:1:0`) is the `portId` of the output there. Traces and `placeParts` say where it is. `utils/severalParts.ts` decides which holes a further part can take, `utils/collidingParts.ts` where it runs into something else that this or another mechanism moves, `utils/collidingLinks.ts` where the links of two mechanisms do, and `utils/partChoices.ts`, which loads with Design, picks one |
 | a kit | `utils/kitCatalog.ts`; `docs/kit-pilot.md` says when it counts as tested |
 | somebody or something that moves on the home page | `landing/stage/` ([the moving pictures](docs/landing-page.md#the-moving-pictures)) |
 | a ready lesson | `READY_LESSONS` in `landing/lessons/lessons.ts`, and its pages beside it. `lessons/`, the teacher page, the lesson's page and its short address follow (`docs/lessons.md`) |

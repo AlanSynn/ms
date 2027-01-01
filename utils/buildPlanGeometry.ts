@@ -68,10 +68,14 @@ export const buildMechanismGeometryV1 = (
     return signed({ points, parts });
 };
 
-/** What a mechanism moves, where it holds it at the moment of its geometry. */
-export const heldByMechanism = (project: ProjectState, mechanism: MechanismConfig): BuildPlanMechanismV1['moves'] => {
-    const { parts, sceneObjects = {} } = motionPreviewForProject(project, [mechanism], validStateFor(mechanism).phase);
-    return Object.entries({ ...parts, ...sceneObjects }).map(([id, { transform }]) => ({ id, localToScene: { ...transform } }));
+/** What a mechanism moves, where it holds it at the moment of its geometry. Those `before` it are built already, and can hold some of it. */
+export const heldByMechanism = (project: ProjectState, mechanism: MechanismConfig, before: readonly MechanismConfig[] = []): BuildPlanMechanismV1['moves'] => {
+    const heldWith = (built: MechanismConfig[]) => {
+        const { parts, sceneObjects = {} } = motionPreviewForProject(project, built, built.map(one => validStateFor(one).phase));
+        return { ...parts, ...sceneObjects };
+    };
+    const together = heldWith([...before, mechanism]);
+    return Object.keys(heldWith([mechanism])).map(id => ({ id, localToScene: { ...together[id].transform } }));
 };
 
 /**
