@@ -30,8 +30,8 @@ export const liveVersion = (projectVersion: number) => projectVersion * 1000 + M
 export const LIVE_PING = 'ping';
 export const LIVE_PONG = 'pong';
 
-/** Nobody has a name here: a computer is a color. */
-export const LIVE_COLORS = ['Blue', 'Orange', 'Green', 'Pink', 'Purple', 'Brown'] as const;
+/** Nobody has a name here: a computer is a color. The app's blue is not among them, because a blue ring is one's own choice. */
+export const LIVE_COLORS = ['Orange', 'Purple', 'Green', 'Pink', 'Navy', 'Teal'] as const;
 export type LiveColor = (typeof LIVE_COLORS)[number];
 /** Where somebody is: the step, and the thing that they chose there. `away`: their page is not on the screen. */
 export type LivePlace = { stage: string; key?: string; away?: boolean };

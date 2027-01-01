@@ -13,7 +13,7 @@ import '../classSpace/classSpace.css';
 import './live.css';
 
 /** Each is at least 4.5 to 1 on white, so that a ring and its word can be read. DESIGN.md has them too. */
-const PAINT: Record<LiveColor, string> = { Blue: '#0070f3', Orange: '#cf4a00', Green: '#1a7f37', Pink: '#c2255c', Purple: '#7c3aed', Brown: '#8a5a2b' };
+const PAINT: Record<LiveColor, string> = { Orange: '#cf4a00', Purple: '#8e24aa', Green: '#1a7f37', Pink: '#c2255c', Navy: '#1e3a8a', Teal: '#0e7490' };
 const painted = (color: LiveColor) => ({ '--live': PAINT[color] }) as CSSProperties;
 const useLive = (session: LiveSession) => useSyncExternalStore(session.subscribe, session.getState);
 const nameOf = ({ color, place }: LivePerson, state: LiveState) => {

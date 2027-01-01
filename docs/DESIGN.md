@@ -443,7 +443,7 @@ The opt-in class space (`docs/class-space.md`) adds no colors and no tokens: it 
 
 ## Working together
 
-Who else is in the project (`docs/class-space.md`, Working together) shows quietly, and never by color alone. Each computer is a color with a name: Blue (#0070f3), Orange (#cf4a00), Green (#1a7f37), Pink (#c2255c), Purple (#7c3aed), Brown (#8a5a2b). All are at least 4.5 to 1 on white, and they stand for nothing else.
+Who else is in the project (`docs/class-space.md`, Working together) shows quietly, and never by color alone. Each computer is a color with a name: Orange (#cf4a00), Purple (#8e24aa), Green (#1a7f37), Pink (#c2255c), Navy (#1e3a8a), Teal (#0e7490). All are at least 4.5 to 1 on white. Action Blue is not among them: a blue ring is what somebody chose at their own computer.
 - **Header:** one dot for each computer beside the name of the app, one's own with a ring, a pale one for a page that is not on the screen. The name and the step stand in the tooltip and for screen readers.
 - **Rail:** a small dot at the corner of the step where somebody is.
 - **Lists:** a 2px ring in the color around the piece, object, path or mechanism that somebody has chosen, with the color's name on its edge. One's own selection keeps its fill.

@@ -180,7 +180,7 @@ for (let seed = 1; seed <= 40; seed += 1) {
     await world.advance(1_000);
     assert.equal(b.phase(), 'alone');
     assert.equal(b.app.present.parts[arm].name, 'Theirs');
-    assert.deepEqual(a.session.getState().people.map(({ color }) => color), ['Blue']);
+    assert.deepEqual(a.session.getState().people.map(({ color }) => color), ['Orange']);
     a.session.leave();
 }
 

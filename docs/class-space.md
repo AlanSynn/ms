@@ -292,7 +292,7 @@ Several computers edit one project at the same time, in a room: one Durable Obje
 
 **What stays one's own.** The step, the selection, the view and playback are not edits. Undo takes back only what was done at this computer (`applyShared` in `hooks/useProjectHistory.ts`). While somebody draws, drags, has a dialog open or waits for a fit, the others' edits wait too (`runtime/live/liveHands.ts`).
 
-**Who is there.** A room holds up to six computers, and each is a color: Blue, Orange, Green, Pink, Purple or Brown. Nobody has a name, and there is no chat. The line also says at which step a computer is and what it has chosen there.
+**Who is there.** A room holds up to six computers, and each is a color: Orange, Purple, Green, Pink, Navy or Teal. Nobody has a name, and there is no chat. The line also says at which step a computer is and what it has chosen there.
 
 **When the line is gone.**
 - The browser pings every 20 seconds, and the room answers without waking up. The app connects again by itself, also after sleep.

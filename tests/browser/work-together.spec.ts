@@ -78,7 +78,7 @@ test('three computers change one project: a link, a code, a stroke that nobody d
   expect(c.asked).toEqual(['Join Waving arm? Current work will be kept in Earlier versions and a recovery copy.']);
   await expect(people(c.page)).toHaveCount(3);
   await expect(people(a.page)).toHaveCount(3);
-  await expect(people(a.page).first()).toHaveAttribute('title', 'Blue, you');
+  await expect(people(a.page).first()).toHaveAttribute('title', 'Orange, you');
   await choosePart(c.page, 'head');
   await expect(rotation(c.page), 'the project of the others').toHaveValue('0');
   await expect(people(a.page).last(), 'where somebody is stands in words too').toHaveText('Green, in Character');
@@ -109,7 +109,7 @@ test('three computers change one project: a link, a code, a stroke that nobody d
   // What somebody else has chosen has their color and its word around it.
   await choosePart(a.page, 'head');
   await choosePart(b.page, 'left_foot_part');
-  await expect.poll(() => a.page.getByTestId('character-part-item-left_foot_part').evaluate(item => getComputedStyle(item, '::after').content)).toBe('"Orange"');
+  await expect.poll(() => a.page.getByTestId('character-part-item-left_foot_part').evaluate(item => getComputedStyle(item, '::after').content)).toBe('"Purple"');
 
   // Undo goes back only over what was done on this computer.
   await b.page.keyboard.press('ControlOrMeta+z');
@@ -187,7 +187,7 @@ test('a group at two computers: nobody waits for the other, one of them saves, a
   await expect(chip(b.page)).toHaveText('Saved to class');
 
   await step(b.page, 'project');
-  await expect(b.page.getByTestId('live-names')).toContainText('Blue');
+  await expect(b.page.getByTestId('live-names')).toContainText('Orange');
   await expect(b.page.getByTestId('live-invite'), 'the group has its card').toHaveCount(0);
   await expect(b.page.getByTestId('live-code-shown')).toHaveCount(0);
 

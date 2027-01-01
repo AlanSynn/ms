@@ -93,7 +93,7 @@ type LocalDestination = Omit<FeatureDestination, 'id' | 'targetId' | 'descriptio
 /** Only builds with the class space have a Group card and the gallery (docs/class-space.md). */
 const groupDefinitions: LocalDestination[] = typeof __MOTIONCRAFT_CLASS_SPACE__ !== 'undefined' && __MOTIONCRAFT_CLASS_SPACE__ ? [
   { id: 'project.group', label: 'Group card', description: 'Work on one project with your group, and share it.', stage: 'project', aliases: ['group', 'my group', 'join my class', 'class', 'class code', 'share link', 'team'] },
-  { id: 'project.together', label: 'Work together', description: 'Several computers in one project at the same time.', stage: 'project', unavailable: 'Everyone in your group who opens this project works in it together.', aliases: ['invite', 'invite a friend', 'invite others', 'friend', 'partner', 'together', 'at the same time', 'two computers', 'join with a code', 'collaborate'] },
+  { id: 'project.together', label: 'Work together', description: 'Several computers in one project at the same time.', stage: 'project', unavailable: 'Everyone in your group who opens this project works in it together.', aliases: ['invite', 'invite a friend', 'invite others', 'friend', 'share with a friend', 'partner', 'together', 'at the same time', 'two computers', 'join with a code', 'collaborate'] },
   { id: 'project.gallery', label: 'Put in the gallery', description: 'Show your work to everyone, moving.', stage: 'project', unavailable: 'Load a character first.', aliases: ['gallery', 'show it', 'show my work', 'show off', 'share', 'share my project', 'send to a friend', 'publish', 'take it down'] },
 ] : [];
 const localDefinitions: LocalDestination[] = [

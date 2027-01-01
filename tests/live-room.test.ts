@@ -51,16 +51,16 @@ assert.match(newLiveCode(), /^[2-9A-HJKMNP-Z]{6}$/);
 
   const { code, first } = await start();
   const [hello] = first.of('joined');
-  assert.equal(hello.color, 'Blue');
+  assert.equal(hello.color, 'Orange');
   assert.equal(hello.things, undefined, 'the first one brings the project');
   const second = await connect(`with/${code}`);
-  assert.equal(second.of('joined')[0].color, 'Orange');
+  assert.equal(second.of('joined')[0].color, 'Purple');
   assert.deepEqual(second.of('joined')[0].things, things());
-  assert.deepEqual(first.last().people.map(({ color }) => color), ['Blue', 'Orange']);
+  assert.deepEqual(first.last().people.map(({ color }) => color), ['Orange', 'Purple']);
 
   await second.say(edit(1, 'part/a', { x: 2 }));
-  assert.deepEqual(first.last(), { type: 'edit', seq: 2, from: 'Orange', n: 1, edits: [{ key: 'part/a', value: { x: 2 } }] });
-  assert.deepEqual(second.last(), { type: 'edit', seq: 2, from: 'Orange', n: 1 }, 'its own edit comes back as its place in the order');
+  assert.deepEqual(first.last(), { type: 'edit', seq: 2, from: 'Purple', n: 1, edits: [{ key: 'part/a', value: { x: 2 } }] });
+  assert.deepEqual(second.last(), { type: 'edit', seq: 2, from: 'Purple', n: 1 }, 'its own edit comes back as its place in the order');
   await second.say(edit(1, 'part/a', { x: 3 }));
   assert.equal(first.of('edit').length, 2, 'the same edit twice counts once');
   await first.say(edit(1, 'part/b', { x: 9 }));
@@ -76,7 +76,7 @@ assert.match(newLiveCode(), /^[2-9A-HJKMNP-Z]{6}$/);
   await third.say(edit(1, 'part/c', { x: 1 }));
   assert.equal(first.last().seq, 5, 'a room that slept goes on in its order');
   const fourth = await connect(`with/${code}`);
-  assert.deepEqual(fourth.of('joined')[0].people, [{ color: 'Blue' }, { color: 'Orange', place: { stage: 'path', key: 'path/one', away: true } }, { color: 'Green' }, { color: 'Pink' }]);
+  assert.deepEqual(fourth.of('joined')[0].people, [{ color: 'Orange' }, { color: 'Purple', place: { stage: 'path', key: 'path/one', away: true } }, { color: 'Green' }, { color: 'Pink' }]);
 
   // ---- who comes back keeps the color and the count ----
   third.line.close(1001);
@@ -129,7 +129,7 @@ assert.match(newLiveCode(), /^[2-9A-HJKMNP-Z]{6}$/);
   await other.say(LIVE_PING);
   await other.say(edit(1, 'part/a', { x: 5 }));
   assert.equal(quiet.first.closed, 1001, 'a silent line gives its color back');
-  assert.deepEqual(other.of('people').pop()!.people.map(({ color }) => color), ['Orange']);
+  assert.deepEqual(other.of('people').pop()!.people.map(({ color }) => color), ['Purple']);
   clock.now += 24 * HOUR - 1;
   await rooms.runAlarms();
   assert.ok(rooms.kept().includes(`with:${quiet.code}`), 'the last sign of life counts');

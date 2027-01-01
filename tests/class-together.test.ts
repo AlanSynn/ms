@@ -59,7 +59,7 @@ const inClass = async (group: { code: string }, projectId: string) => {
   assert.deepEqual([a.phase(), b.phase()], ['together', 'together']);
   assert.equal(b.sync.getState().dialog, null, 'nobody hears that somebody else is editing');
   assert.equal(b.sync.getState().editor, null);
-  assert.deepEqual(a.session!.getState().people.map(({ color }) => color), ['Blue', 'Orange']);
+  assert.deepEqual(a.session!.getState().people.map(({ color }) => color), ['Orange', 'Purple']);
   same(a, b, 'both have the same project');
   assert.equal(versionCount(projectId), 1, 'coming together saves nothing');
   assert.deepEqual([a.sync.getState().status, b.sync.getState().status], ['saved', 'saved']);
