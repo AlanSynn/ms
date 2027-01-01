@@ -94,7 +94,7 @@ const createWorld = () => {
     DB: db, BUCKET: bucket, CLASS_SECRET: 'unit-test-class-secret-with-at-least-32-chars', GOOGLE_CLIENT_ID: CLIENT_ID,
     GOOGLE_CLIENT_SECRET: 'unit-google-secret',
     ALLOWED_ORIGINS: `${SITE},https://motionsmith.org`, API_PREFIXES: '/ms/api,/api',
-    JOIN_RATE_LIMITER: limiters.join, AUTH_RATE_LIMITER: limiters.auth, API_RATE_LIMITER: limiters.api, GALLERY_RATE_LIMITER: allowAll(),
+    JOIN_RATE_LIMITER: limiters.join, AUTH_RATE_LIMITER: limiters.auth, API_RATE_LIMITER: limiters.api, GALLERY_RATE_LIMITER: allowAll(), LIVE_RATE_LIMITER: allowAll(),
   };
   const fakeFetch = async (input: string, init?: RequestInit) => {
     if (google.throws) throw new TypeError('network down');

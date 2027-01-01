@@ -10,7 +10,7 @@ import {
 } from './policyFacts';
 
 /** The day this page's words last changed. Nobody accepts this page, so it has its own date. */
-export const SCHOOLS_PAGE_DATE = '2027-01-01';
+export const SCHOOLS_PAGE_DATE = '2027-01-02';
 /** What the school network sees besides the MotionCraft site. */
 export const VIDEO_HOST = 'www.youtube-nocookie.com';
 /** Public: every sign-in address carries it. A Google Workspace that approves apps one by one asks for it. */
@@ -47,7 +47,7 @@ const shown = () => table('What the gallery and working together keep', ['What',
 ]);
 
 const network = () => table('Addresses MotionCraft uses', ['Address', 'What for'], [
-  ['motioncraft.org', 'All of MotionCraft: the home page, the app, the gallery, the Class space page, class saves, Feedback, and working together, which uses a WebSocket'],
+  ['motioncraft.org', 'All of MotionCraft: the home page, the app, the gallery, the Class space page, class saves, Feedback, and working together, which uses a WebSocket, or ordinary HTTPS requests where the network lets no WebSocket through'],
   ['alansynn.com/ms/, motionsmith.org', 'Old addresses. They lead to motioncraft.org.'],
   ['accounts.google.com', 'Sign in with Google, for teachers'],
   ['classroom.google.com', 'Share to Google Classroom, when a teacher presses it'],

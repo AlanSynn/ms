@@ -11,6 +11,8 @@ export type Socket = {
 };
 export type LineDeps = {
   open: (url: string) => Socket;
+  /** The same line over plain requests (plainLine.ts), for a network that lets no WebSocket through. */
+  openPlain: (url: string) => Socket;
   timers: Timers;
   random: () => number;
 };
@@ -18,23 +20,35 @@ export type LineDeps = {
 const OPEN = 1;
 /** A school's proxy can hold a connection open that nothing comes through. */
 const ANSWER_MS = 10_000;
+/**
+ * A WebSocket that is silent this long at its start does not come through: the room sends the project at once. Where the network
+ * is only slow, plain requests work as well.
+ */
+const START_MS = 2_500;
+/** One that ends before it said this often that it is there was cut. Twice in a row, and this network cuts all of them. */
+const STEADY_BEATS = 3;
 const RETRY_MS = [500, 1_000, 2_000, 5_000, 10_000, 20_000, 30_000];
 const FINAL = new Set<number>(Object.values(LIVE_CLOSED).filter(code => code !== LIVE_CLOSED.tooMany));
 
 /**
  * A line to a room that comes back by itself: after a lost connection, a new release of the Worker, and a computer that slept.
  * It says that it is there every 20 seconds, which does not wake the room, and a line without an answer is dead. `url` is asked
- * for each try, because a computer that was in before says so.
+ * for each try, because a computer that was in before says so. Where no WebSocket comes through it goes over plain requests, and
+ * `way` remembers that for the other lines of this visit.
  */
-export const createLiveLine = ({ url, heard, lost, ended }: {
+export const createLiveLine = ({ url, way, heard, lost, ended }: {
   url: () => string;
+  way: { plain: boolean };
   heard: (message: FromRoom) => void;
   /** The connection is gone, or the room asked to wait (`tooMany`). The line goes on trying. */
   lost: (code?: number) => void;
   /** The room closed the line and says why (LIVE_CLOSED). It does not try again. */
   ended: (code: number) => void;
-}, { open, timers, random }: LineDeps) => {
+}, { open, openPlain, timers, random }: LineDeps) => {
   let socket: Socket | undefined;
+  let plain = false;
+  let beats = 0;
+  let cuts = 0;
   let tries = 0;
   let retry: unknown;
   let ping: unknown;
@@ -57,29 +71,36 @@ export const createLiveLine = ({ url, heard, lost, ended }: {
     try { old.close(); } catch { /* It never opened. */ }
   };
   const again = (code?: number) => {
+    const silent = ping === undefined;
+    if (!silent) cuts = beats < STEADY_BEATS ? cuts + 1 : 0;
     drop();
     if (done) return;
+    if (!plain && code !== LIVE_CLOSED.tooMany && (silent || cuts > 1)) { connect(true); return; }
     // Everybody in a school loses the connection at once and must not come back at once.
     const wait = code === LIVE_CLOSED.tooMany ? 30_000 : RETRY_MS[Math.min(tries, RETRY_MS.length - 1)];
     tries += 1;
-    retry = timers.set(connect, wait * (0.5 + random()));
+    retry = timers.set(() => connect(), wait * (0.5 + random()));
     lost(code);
   };
   const waitForAnswer = (ms = ANSWER_MS) => { answer ??= timers.set(() => { answer = undefined; again(); }, ms); };
   const beat = (ms?: number) => {
+    beats += 1;
     ping = timers.set(() => beat(), LIVE_TIMES.pingMs);
     if (socket?.readyState !== OPEN) return;
     try { socket.send(LIVE_PING); } catch { /* It is closing, and nothing answers. */ }
     waitForAnswer(ms);
   };
-  function connect() {
+  function connect(asPlain = way.plain) {
     drop();
-    const own = open(url());
+    plain = asPlain;
+    beats = 0;
+    const own = (plain ? openPlain : open)(url());
     socket = own;
-    waitForAnswer();
+    waitForAnswer(plain ? ANSWER_MS : START_MS);
     own.onclose = ({ code }) => {
       if (socket !== own) return;
       if (!FINAL.has(code)) { again(code); return; }
+      way.plain = plain;
       done = true;
       drop();
       ended(code);
@@ -87,7 +108,7 @@ export const createLiveLine = ({ url, heard, lost, ended }: {
     own.onmessage = ({ data }) => {
       if (socket !== own) return;
       if (answer !== undefined) { timers.clear(answer); answer = undefined; }
-      if (ping === undefined) { tries = 0; ping = timers.set(() => beat(), LIVE_TIMES.pingMs); }
+      if (ping === undefined) { way.plain = plain; tries = 0; ping = timers.set(() => beat(), LIVE_TIMES.pingMs); }
       if (data === LIVE_PONG) tell(true);
       else heard(JSON.parse(String(data)) as FromRoom);
     };
@@ -114,6 +135,8 @@ export const createLiveLine = ({ url, heard, lost, ended }: {
       timers.clear(ping);
       beat(3_000);
     }),
+    /** The page goes away, or nobody has looked at it for long: plain requests would keep the room awake. `wake` brings it back. */
+    rest: () => { if (plain) drop(); },
     close: () => { tell(false); done = true; const old = socket; clear(); socket = undefined; if (old) { old.onmessage = old.onclose = null; old.close(1000); } },
   };
 };

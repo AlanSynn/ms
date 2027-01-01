@@ -34,7 +34,7 @@ const env: ClassEnv = {
   GOOGLE_CLIENT_SECRET: 'local-secret',
   ALLOWED_ORIGINS: values.origin.join(','),
   API_PREFIXES: '/ms/api,/api',
-  JOIN_RATE_LIMITER: allowAll(), AUTH_RATE_LIMITER: allowAll(), API_RATE_LIMITER: allowAll(), GALLERY_RATE_LIMITER: allowAll(),
+  JOIN_RATE_LIMITER: allowAll(), AUTH_RATE_LIMITER: allowAll(), API_RATE_LIMITER: allowAll(), GALLERY_RATE_LIMITER: allowAll(), LIVE_RATE_LIMITER: allowAll(),
   GALLERY_KEEPER: 'local-keeper@example.org',
   ROOMS: createLocalRooms(() => env),
 };
@@ -81,13 +81,15 @@ if (values.seed) {
 type Line = { data: OutsideLine; send: (text: string) => void; close: (code: number) => void };
 type BunServer = { port: number; upgrade: (request: Request, options: { data: OutsideLine }) => boolean };
 type BunServe = (options: {
-  hostname: string; port: number; fetch: (request: Request, server: BunServer) => Promise<Response | undefined>;
+  hostname: string; port: number; idleTimeout: number; fetch: (request: Request, server: BunServer) => Promise<Response | undefined>;
   websocket: { maxPayloadLength: number; open: (line: Line) => void; message: (line: Line, text: string) => void; close: (line: Line, code: number) => void };
 }) => BunServer;
 const { serve } = (globalThis as unknown as { Bun: { serve: BunServe } }).Bun;
 const server = serve({
   hostname: '127.0.0.1',
   port: Number(values.port),
+  // A computer without a WebSocket waits for news in a request of up to 25 seconds.
+  idleTimeout: 60,
   fetch: async (request, own) => {
     const url = new URL(request.url);
     if (request.method !== 'POST' || !url.pathname.endsWith('/__dev/teacher')) {
