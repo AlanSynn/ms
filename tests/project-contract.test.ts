@@ -788,8 +788,13 @@ assert(JSON.stringify(classWorker.domains) === '["motioncraft.org"]' && classWor
 const classBindingTypes = [...Object.values(classProductionEnv), ...Object.values(classDevelopmentWorker.env)].map(binding => binding.type);
 assert(Object.values(classProductionEnv).filter(binding => binding.type === 'd1').length === 1
   && Object.values(classProductionEnv).filter(binding => binding.type === 'r2').length === 1
-  && classBindingTypes.every(type => ['text', 'secret', 'd1', 'r2', 'rate-limit'].includes(type)),
+  && classBindingTypes.every(type => ['text', 'secret', 'd1', 'r2', 'rate-limit', 'send-email'].includes(type)),
   'the class Worker binds one D1 database and one R2 bucket, and no KV, queue, Durable Object, or other Worker');
+// Each Worker tells the keeper about a report (owner decision 2027-01-01), and neither can write to anybody else.
+for (const { default: workerConfig } of [{ default: classWorkerConfig }, await import('../workers/feedback/cloudflare.config')]) for (const mode of ['production', 'development']) {
+  const mails = Object.values((await workerConfig({ mode, isPreview: false })).worker.env as Record<string, { type: string }>).filter(binding => binding.type === 'send-email');
+  assert.deepEqual(mails, [{ type: 'send-email', destinationAddress: 'hello@motioncraft.org', allowedSenderAddresses: ['reports@mail.motioncraft.org'] }], `${mode}: mail goes only to the keeper`);
+}
 assert(readFileSync(join(process.cwd(), 'workers', 'class', 'vite.config.ts'), 'utf8').includes("publicDir: mode === 'development' ? '../../public' : '../../dist'"),
   'the class Worker deploys the site build in dist/ as its static assets');
 const workerPackages = ['class', 'feedback'].map(name => JSON.parse(readFileSync(join(process.cwd(), 'workers', name, 'package.json'), 'utf8')));

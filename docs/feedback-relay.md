@@ -1,12 +1,12 @@
 # Feedback relay
 
-The only feedback destination is public issues in **AlanSynn/ms** (numeric repository ID `1283287676`). A student sends a problem or idea from MotionCraft without an account. GitHub posts the issue under the configured relay credential's identity. The message and included screenshot are public; the form says `Posted publicly. Leave out names.`
+The only feedback destination is public issues in **AlanSynn/ms** (numeric repository ID `1283287676`). A student sends a problem or idea from MotionCraft without an account. GitHub posts the issue under the configured relay credential's identity. That is the owner, whom GitHub tells nothing about their own issues, so the relay also sends a mail to `hello@motioncraft.org` with the message and the address of the issue. The message and included screenshot are public; the form says `Posted publicly. Leave out names.`
 
-The resource inventory is the existing static MotionCraft app, one Cloudflare Worker with two secrets and built-in rate-limit bindings, and the existing GitHub repository with native GitHub attachments. There is no R2 bucket, database, KV, queue, Durable Object, attachment-serving route, container, extra repository, or per-report Actions workflow. The feedback exception does not add project storage, accounts, analytics, or another backend feature.
+The resource inventory is the existing static MotionCraft app, one Cloudflare Worker with two secrets, built-in rate-limit bindings and a binding that sends mail to one address, and the existing GitHub repository with native GitHub attachments. There is no R2 bucket, database, KV, queue, Durable Object, attachment-serving route, container, extra repository, or per-report Actions workflow. The feedback exception does not add project storage, accounts, analytics, or another backend feature.
 
 ## Request boundary
 
-`VITE_FEEDBACK_ENDPOINT` contains only the full public URL `https://<worker-host>/feedback`. Both actions use `POST /feedback` with JSON; `OPTIONS /feedback` handles CORS. Other paths, query strings, and methods are rejected. Repository selection, credentials, issue formatting, category policy, and upload destinations stay in the Worker.
+`VITE_FEEDBACK_ENDPOINT` contains only the full public URL, `https://motioncraft.org/feedback`. The relay answers there through a route in front of the class space Worker, because schools often block `workers.dev`. It still answers at its `workers.dev` address for apps that were opened before 0.0.36. Both actions use `POST /feedback` with JSON; `OPTIONS /feedback` handles CORS. Other paths, query strings, and methods are rejected. Repository selection, credentials, issue formatting, category policy, and upload destinations stay in the Worker.
 
 The public types and limits are in `shared/feedbackProtocol.ts`:
 
@@ -50,6 +50,8 @@ The fixed-length byte body lets the Worker runtime set Content-Length. The helpe
 
 After upload succeeds, the Worker creates `POST https://api.github.com/repos/AlanSynn/ms/issues`. It accepts **201**, a matching issue reference, the expected body, and the configured posting identity as confirmed creation. The body contains inert student text, app version/stage/viewport, the included native attachment, and a signed submission marker. The issue title is derived from category/message; title mentions are neutralized. The student's text is enclosed in a code fence longer than any fence they entered, so it cannot inject images, HTML, or mentions into the issue body.
 
+The mail goes out after the answer, once the relay has said `Sent`. One that fails changes nothing for the student.
+
 One Send action can therefore make several HTTP requests. Upload and issue creation are not an atomic GitHub transaction. Uploaded image bytes alone, a local draft, 202 Accepted, or a malformed creation response do not produce `Sent`. No `gh` executable, cookie/session upload flow, browser automation, container, or Actions runner is used by the Worker. This first-party implementation is an integration reference, not an independently versioned long-term attachment API guarantee.
 
 ## Credentials and owner setup
@@ -61,6 +63,7 @@ One Send action can therefore make several HTTP requests. Upload and issue creat
 | `GITHUB_OWNER` / `GITHUB_REPO` | Trusted Worker config; fixed to `AlanSynn` / `ms` |
 | `GITHUB_REPOSITORY_ID` | Trusted Worker config; pinned to `1283287676`; never accepted from the client |
 | `ALLOWED_ORIGINS` | Exact trusted origins: the two sites and `https://motionsmith.org` (`workers/feedback/cloudflare.config.ts`) |
+| `REPORTS_TO`, `MAIL` | Trusted Worker config: who gets a mail about each report, and the binding that can write only to that address ([class space, Operations](class-space.md#operations), step 7) |
 | `VITE_FEEDBACK_ENDPOINT` | Public frontend submission URL ending `/feedback`; contains no secret |
 
 Issue creation and upload require separate verification. [The issue API](https://docs.github.com/en/rest/issues/issues#create-an-issue) documents **Issues: write** for fine-grained PATs and GitHub App tokens. [Attachment documentation](https://docs.github.com/en/github-cli/github-cli/attaching-files-with-github-cli) requires push access. The [released attachment tests](https://github.com/cli/cli/blob/v2.99.0/internal/attachments/client_test.go) allow OAuth, classic PAT, and fine-grained PAT credentials and WRITE/MAINTAIN/ADMIN repository access; they reject App user and installation tokens. The announcement does not establish every fine-grained token permission required by the direct upload request.
@@ -88,7 +91,7 @@ Rotate the GitHub token by preparing and testing a replacement with both permiss
 
 If upload succeeds and issue creation receives a definitive rejection, the Worker returns a signed receipt with the fixed repository, submission ID, canonical payload digest, validated native URL, phase, and 24-hour expiry. A student-initiated retry reuses that upload. The screenshot stays in the local draft, and its original bytes remain bound to the canonical digest; changing or removing it invalidates that receipt.
 
-An issue-create timeout, connection loss, redirect, 5xx, or incomplete success response leaves delivery **unknown**. Preserve the draft and offer **Check status**. The Worker searches the newest 300 repository issues, including closed issues, for a signed marker from the current relay identity. The marker binds the exact native image URL (or text-only outcome), submission ID, and payload digest. Missing/replaced images, different authors, or different payloads cannot establish delivery. A positive match returns the existing issue receipt. An absent result is not proof of failure and never authorizes automatic recreation. Keep unknown reports in status-check mode; do not silently discard or resend them.
+An issue-create timeout, connection loss, redirect, 5xx, or incomplete success response leaves delivery **unknown**. Preserve the draft and offer **Check status**. The Worker searches the newest 300 repository issues, including closed issues, for a signed marker from the current relay identity. The marker binds the exact native image URL (or text-only outcome), submission ID, and payload digest. Missing/replaced images, different authors, or different payloads cannot establish delivery. A positive match returns the existing issue receipt. An absent result is not proof of failure and never authorizes automatic recreation. It does let the student press Send again: most often the connection was gone before the report left. The relay looks for the same submission ID and digest once more before it posts, so a second issue can only appear when GitHub lists the first one late. A check that fails keeps the report in status-check mode; do not silently discard or resend it.
 
 Receipts, issue-list checks, and panel disablement are not a global lock. Two concurrent initial requests can both create an issue; the regression suite demonstrates this residual limitation. There is no exactly-once guarantee across requests or locations, and no database/queue is introduced to claim one. An upload whose response is lost can also leave an orphan; the Worker has not attempted issue creation in that case and reports an attachment failure rather than success.
 

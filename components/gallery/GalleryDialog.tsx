@@ -27,7 +27,9 @@ const whatStops = (project: ProjectState): { text: string; stage: AppStage; way:
   if (holdsPicture(project)) return { text: "Pictures from a file can't go in the gallery. Draw it instead.", stage: 'character', way: 'Open Character' };
   if (!mechanismsInUse(project).length) return { text: 'Fix: Add a mechanism.', stage: 'foundry', way: 'Open Foundry' };
   const fix = buildFix(project);
-  return fix === undefined ? undefined : { text: `Fix: ${fix}`, stage: 'blueprint', way: 'Open Blueprint' };
+  if (fix !== undefined) return { text: `Fix: ${fix}`, stage: 'blueprint', way: 'Open Blueprint' };
+  // A guide, or a copy of somebody's work, as it was opened: the gallery has it already. Every edit counts `revision` up.
+  return project.revision ? undefined : { text: 'Change something first, to make it your own.', stage: 'character', way: 'Open Character' };
 };
 
 const Choice = ({ label, words, value, onChange }: { label: string; words: readonly string[]; value: string; onChange: (word: string) => void }) =>
@@ -79,10 +81,10 @@ export const GalleryDialog = ({ project, classProjectId, goStage, onClose }: {
       <button type="button" className="btn-secondary" data-testid="gallery-take-down" disabled={busy}
         onClick={() => void ask(async () => { await takeDownWork(work.id); setWork(null); setSaid('It is no longer in the gallery.'); })}><Trash2 size={16} aria-hidden="true" /> Take it down</button>
     </div>
-  </> : stop ? <>
+  </> : classAllows === false ? <p>Your class does not put work in the gallery.</p> : stop ? <>
     <p>{stop.text}</p>
     <div className="gallery-actions"><button type="button" className="btn-primary" data-testid="gallery-fix" onClick={() => { onClose(); goStage(stop.stage); }}>{stop.way}</button></div>
-  </> : classAllows === false ? <p>Your class does not put work in the gallery.</p> : <>
+  </> : <>
     <Choice label="Who is it?" words={GALLERY_WHO} value={title.who} onChange={who => setTitle({ ...title, who })} />
     <Choice label="What does it do?" words={GALLERY_DOES} value={title.does} onChange={does => setTitle({ ...title, does })} />
     <p>{classAllows ? 'Your teacher sees it first, then anyone.' : 'Anyone can see it and make a copy.'} Leave out names.</p>
