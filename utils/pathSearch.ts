@@ -7,11 +7,12 @@ import { compareFourBarFitRanks, retainFourBarFitCandidate } from './fourBarFitR
 import { kitCheckForMechanism } from './kitDesignCheck';
 import { generateMechanismPointTraces } from './kinematics';
 import { enabledOutputs, mechanismWithPartAt } from './mechanismBindings';
-import { JOINT_PLAY } from './motionChains';
+import { JOINT_PLAY, limbReaches, turningJointIds } from './motionChains';
+import { skeletonWithLimbAt } from './motionPose';
 import { alignWith, cannotBeat, evenlyAlong, leastScore, LINE_SAMPLES, lineExtent, PATH_SAMPLES, pathCycles, pathTolerance, positionScore, type LineExtent, type PathAlignment } from './pathAlignment';
 import { isMechanismHole, isOnOutputLink } from './mechanismHoles';
-import { heldLimbFixes, heldLimbsReach, reachOf } from './severalParts';
-import { roomForPin, turnedPart, turnWith } from './turningPart';
+import { heldBy, heldLimbFixes, reachOf } from './severalParts';
+import { linesOf, roomForPin, turnedPart, turnWith } from './turningPart';
 
 /**
  * Lays the lines of mechanisms that can be built on a path, in whole holes of the board, and finds the one that runs closest
@@ -114,6 +115,24 @@ export const mechanismOnPath = (
     speed1: 1,
     driverPhaseOffset: 0,
     fabricationMetadata: { ...(mechanism.fabricationMetadata ?? {}), gridPitchMm: physicalKit.gridPitchMm },
+  };
+};
+
+/** Whether the limbs that hang on this one still reach all of the lines of their mechanisms when its end is at a point. Undefined when none does. */
+const heldLimbsReach = (project: ProjectState, holder: readonly string[]): ((end: Point) => boolean) | undefined => {
+  const held = heldBy(project, holder).map(({ mechanism, binding, limb }) => ({ limb, line: linesOf(mechanism, [binding.portId]).get(binding.portId) ?? [] }));
+  if (!held.length) return undefined;
+  const turning = new Set(turningJointIds(project, holder));
+  // A search asks for the same places again and again. In each millimetre the answer is the same.
+  const known = new Map<string, boolean>();
+  return ({ x, y }) => {
+    const [column, row] = [x, y].map(value => Math.round(value / SCENE_PX_PER_MM));
+    const key = `${column} ${row}`;
+    if (!known.has(key)) {
+      const pose = skeletonWithLimbAt(project.skeleton!, holder, { x: column * SCENE_PX_PER_MM, y: row * SCENE_PX_PER_MM }, turning);
+      known.set(key, held.every(({ limb, line }) => line.every(limbReaches(pose, limb, JOINT_PLAY))));
+    }
+    return known.get(key)!;
   };
 };
 

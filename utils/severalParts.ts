@@ -179,7 +179,7 @@ export const reachFix = (project: ProjectState, mechanism: MechanismConfig): str
 };
 
 /** The outputs of mechanisms whose limb hangs on this one. */
-const heldBy = (project: ProjectState, holder: readonly string[], mechanisms = mechanismsInUse(project)) =>
+export const heldBy = (project: ProjectState, holder: readonly string[], mechanisms = mechanismsInUse(project)) =>
     mechanisms.flatMap(mechanism => enabledOutputs(project, mechanism).flatMap(binding => {
         const limb = bindingMotionChain(project, binding)?.jointIds ?? [];
         return hangsOn(project, limb, holder) ? [{ mechanism, binding, limb }] : [];
@@ -191,24 +191,6 @@ export const heldLimbFixes = (project: ProjectState, mechanism: MechanismConfig)
     const built = { ...project, mechanisms: [...beside, mechanism] };
     const limbs = enabledOutputs(project, mechanism).map(binding => bindingMotionChain(project, binding)?.jointIds ?? []);
     return [...new Set(limbs.flatMap(limb => heldBy(project, limb, beside)).map(held => held.mechanism))].flatMap(other => reachFix(built, other) ?? []);
-};
-
-/** Whether the limbs that hang on this one still reach all of the lines of their mechanisms when its end is at a point. Undefined when none does. */
-export const heldLimbsReach = (project: ProjectState, holder: readonly string[]): ((end: Point) => boolean) | undefined => {
-    const held = heldBy(project, holder).map(({ mechanism, binding, limb }) => ({ limb, line: linesOf(mechanism, [binding.portId]).get(binding.portId) ?? [] }));
-    if (!held.length) return undefined;
-    const turning = new Set(turningJointIds(project, holder));
-    // A search asks for the same places again and again. In each millimetre the answer is the same.
-    const known = new Map<string, boolean>();
-    return ({ x, y }) => {
-        const [column, row] = [x, y].map(value => Math.round(value / SCENE_PX_PER_MM));
-        const key = `${column} ${row}`;
-        if (!known.has(key)) {
-            const pose = skeletonWithLimbAt(project.skeleton!, holder, { x: column * SCENE_PX_PER_MM, y: row * SCENE_PX_PER_MM }, turning);
-            known.set(key, held.every(({ limb, line }) => line.every(limbReaches(pose, limb, JOINT_PLAY))));
-        }
-        return known.get(key)!;
-    };
 };
 
 export const OTHER_HOLE = 'Fix: choose another hole for';
