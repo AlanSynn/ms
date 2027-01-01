@@ -45,15 +45,18 @@ export const createClassWorld = async ({ start = Date.UTC(2026, 11, 18, 15, 0, 0
   const env: ClassEnv = {
     DB: db, BUCKET: createMemoryR2(), CLASS_SECRET: 'sync-test-class-secret-with-at-least-32-characters', GOOGLE_CLIENT_ID: 'client',
     GOOGLE_CLIENT_SECRET: 'secret', ALLOWED_ORIGINS: SITE, API_PREFIXES: '/ms/api',
-    JOIN_RATE_LIMITER: allowAll(), AUTH_RATE_LIMITER: allowAll(), API_RATE_LIMITER: allowAll(), GALLERY_RATE_LIMITER: allowAll(),
+    JOIN_RATE_LIMITER: allowAll(), AUTH_RATE_LIMITER: allowAll(), API_RATE_LIMITER: allowAll(), GALLERY_RATE_LIMITER: allowAll(), LIVE_RATE_LIMITER: allowAll(),
   };
   /** Requests, and what goes on in the rooms: what a browser waits for without its clock. */
   const running = new Set<Promise<unknown>>();
   const track = <T,>(promise: Promise<T>) => { running.add(promise); void promise.finally(() => running.delete(promise)).catch(() => undefined); return promise; };
-  const rooms = together ? createLocalRooms(() => env, () => clock.now) : undefined;
+  const rooms = together ? createLocalRooms(() => env, () => clock.now, { set: (run, ms) => clocked.set(run, ms), clear: handle => clocked.clear(handle) }) : undefined;
   if (rooms) env.ROOMS = rooms;
+  /** Requests that a room may leave open until it has something to say. */
+  let open = 0;
+  const trackOpen = (promise: Promise<unknown>) => { open += 1; void promise.finally(() => { open -= 1; }).catch(() => undefined); };
   const settled = async () => {
-    do { await Promise.allSettled([...running]); await rooms?.settled(); await new Promise(resolve => setImmediate(resolve)); } while (running.size);
+    do { await Promise.allSettled([...running]); await rooms?.settled(); await new Promise(resolve => setImmediate(resolve)); } while (running.size || open > (rooms?.waiting() ?? 0));
   };
   const workerDeps = () => ({
     now: clock.now, fetch: async () => new Response(null, { status: 500 }), random: (bytes: number) => crypto.getRandomValues(new Uint8Array(bytes)),
@@ -199,7 +202,7 @@ export const createClassWorld = async ({ start = Date.UTC(2026, 11, 18, 15, 0, 0
     // A computer that waits for a room waits for its clock, so only the requests are waited for.
     const settle = () => rooms ? settled() : sync.idle();
     const line = createNetwork({
-      clock, timers: clocked, track,
+      clock, timers: clocked, track, trackOpen, random: () => 0.5,
       request: (url, init) => handleClass(new Request(url, init), env, workerDeps()),
     }, () => 40, () => [...net.cookies].map(([name, value]) => `${name}=${value}`).join('; '));
     let session: LiveSession | undefined;
@@ -225,7 +228,7 @@ export const createClassWorld = async ({ start = Date.UTC(2026, 11, 18, 15, 0, 0
         apply: edits => { app.project = { ...withEdits(app.project, edits), revision: (app.project.revision ?? 0) + 1 }; drawn(); },
         keep: async kept => { app.kept.push(kept); return true; },
         open: async () => false,
-      }, { api: `${SITE}/ms/api/`, open: line.open, timers: clocked, random: () => 0.5, uuid: () => crypto.randomUUID() });
+      }, { api: `${SITE}/ms/api/`, open: line.open, openPlain: line.openPlain, timers: clocked, random: () => 0.5, uuid: () => crypto.randomUUID() });
       return group ??= createLiveGroup(session, clocked);
     };
     /** What the app does after each render; a project that just opened gets its branch at the second one. */
@@ -260,8 +263,10 @@ export const createClassWorld = async ({ start = Date.UTC(2026, 11, 18, 15, 0, 0
         net.state.offline = line.network.offline = offline;
         if (offline) [...line.network.sockets].forEach(socket => { if (cut) socket.cut(); else socket.drop(); });
       },
-      /** A school's network that lets no WebSocket through. */
+      /** A school's network that lets nothing through to a room. */
       blockLine: () => { line.network.offline = true; [...line.network.sockets].forEach(socket => socket.drop()); },
+      /** One that lets no WebSocket through. */
+      blockWebSockets: () => { line.network.webSockets = 'refused'; [...line.network.sockets].forEach(socket => socket.drop()); },
       hide: () => { session?.hide(); sync.hidden(); return settle(); },
       show: () => { session?.goTo({ stage: app.stage }); session?.wake(); sync.retryNow(); return settle(); },
       /** The tab closes. What it had asked for still goes out, and nothing comes back. */

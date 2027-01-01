@@ -36,8 +36,10 @@ own testing.
   or filter breaks it in a way that we did not think of.
 - **Several students can work in one project at the same time** without getting in each other's way, each at another step or
   piece. On one Mac a change shows at the other computer after about 50 ms, and at a sixth of its speed one change a second
-  makes two or three frames in ten seconds longer than 50 ms (January 2027). No class has tried it. Wrong if students undo or overwrite each
-  other, or if the filters of many schools let no WebSocket through, so that groups fall back to one computer at a time.
+  makes two or three frames in ten seconds longer than 50 ms (January 2027). Where a filter lets no WebSocket through, plain
+  requests take its place within three seconds, tried only on networks that we imitated. No class has tried it. Wrong if
+  students undo or overwrite each other, or if the filters of many schools block or delay those requests too, so that groups
+  fall back to one computer at a time.
 
 ## Did not hold
 

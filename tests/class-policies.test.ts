@@ -11,7 +11,7 @@ import {
 } from '../shared/classProtocol';
 import { POLICY_PAGES, POLICY_TITLES, policyDate, policyHead, renderPolicyPage } from '../class/policies';
 import { photoFacts, POLICY_CONTACT_EMAIL, POLICY_OPERATOR, POLICY_OPERATOR_ROLE, POLICY_QUESTIONS_URL, workFacts } from '../class/policyFacts';
-import { FEEDBACK_HOST, GOOGLE_CLIENT_ID, SCHOOLS_PAGE_DATE, VIDEO_HOST } from '../class/schools';
+import { GOOGLE_CLIENT_ID, SCHOOLS_PAGE_DATE, VIDEO_HOST } from '../class/schools';
 import { createTeacherApi } from '../class/teacherApi';
 import { GALLERY_MONTHS, GALLERY_REPORTS } from '../shared/galleryProtocol';
 import classWorkerConfig from '../workers/class/cloudflare.config';
@@ -174,14 +174,14 @@ assert(read('workers/class/retention.ts').includes('CLASS_TIMES.shareKeepMs'), '
 assert.equal(CLASS_TIMES.shareKeepMs, 7 * DAY);
 
 // ---- What a school's network and Google Workspace administrators enter is what the code uses.
-for (const address of [FEEDBACK_HOST, VIDEO_HOST, 'classroom.google.com', 'accounts.google.com', GOOGLE_CLIENT_ID]) {
+for (const address of [VIDEO_HOST, 'classroom.google.com', 'accounts.google.com', GOOGLE_CLIENT_ID]) {
   assert(pages.schools.includes(address), `the page for schools names ${address}`);
 }
 assert(read('workers/class/cloudflare.config.ts').includes(`bindings.text('${GOOGLE_CLIENT_ID}')`), 'the client ID is the one the Worker signs in with');
 assert(read('workers/class/google.ts').includes('https://accounts.google.com/'), 'sign-in goes to accounts.google.com');
 assert(read('workers/class/google.ts').includes("'openid email profile'"), 'sign-in asks for the scopes the page names');
 assert(read('class/TodaySection.tsx').includes('https://classroom.google.com/share'), 'the share link goes to classroom.google.com');
-assert(read('scripts/build-class-site.mjs').includes(`https://${FEEDBACK_HOST}/`), 'Feedback goes to that host');
+assert(read('scripts/build-class-site.mjs').includes("'https://motioncraft.org/feedback'") && read('workers/feedback/cloudflare.config.ts').includes("pattern: 'motioncraft.org/feedback'"), 'Feedback goes to the site itself');
 assert(read('utils/classroomContent.ts').includes(`https://${VIDEO_HOST}/embed/`), 'Watch video plays from that host');
 for (const [name, file] of [['mc_group', 'sessions.ts'], ['mc_teacher', 'sessions.ts'], ['mc_oauth', 'google.ts']]) {
   assert(read(`workers/class/${file}`).includes(`'${name}'`) && pages.schools.includes(name), `the page for schools names the ${name} cookie`);
@@ -229,7 +229,8 @@ assert.deepEqual({ terms: textOf(pages.terms), privacy: textOf(pages.privacy) },
 const SCHOOLS_TEXT: Record<string, string> = {
   '2026-12-25': 'ac818742b0c66c1732cea5da1b9319d0645dad60b15cf248f448b16d2b1a9d99',
   '2026-12-31': '85e0ab1cddff7c9e9d0e7ae072ca7d31ec47fc0b5fccc65f2505cc8c6294b0e1',
-  '2027-01-01': '107aa5ea53168b62d681258491bbd001b71bd0a1940efd259de524bfe556ce06',
+  '2027-01-01': '2fcd3bc9e6eb703d64c05e8747be25bc7f631ca7aa5e03e6680a6be8239d071b',
+  '2027-01-02': '0e90f114695bfb95a9dfd0b00d49bb7de642145c09d84624d9ead3c833e75cbc',
 };
 assert.equal(textOf(pages.schools), SCHOOLS_TEXT[SCHOOLS_PAGE_DATE],
   'the page for schools changed: set SCHOOLS_PAGE_DATE to the day of the change, then record the new hash here');

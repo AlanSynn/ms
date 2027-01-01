@@ -2,13 +2,14 @@
 // picture by `parsePicture` and the project by `galleryCopy`, so nothing that a person typed becomes public.
 import { addCalendarMonths, ClassInputError, isUuid } from '../../shared/classProtocol';
 import {
-  GALLERY_LIMITS, GALLERY_MONTHS,
+  GALLERY_LIMITS, GALLERY_MONTHS, GALLERY_REPORTS, galleryTitle,
   type ClassGalleryWork, type GalleryCopyResponse, type GalleryKeeperResponse, type GalleryListResponse, type GalleryMechanism, type GalleryOwnResponse, type GalleryPutResponse, type GalleryReport,
   type GalleryState, type GalleryWork, type GalleryWorkResponse, type KeeperGalleryWork, type OwnGalleryWork,
 } from '../../shared/galleryProtocol';
 import { parsePicture } from '../../shared/movingPicture';
 import type { ProjectState } from '../../types';
 import { galleryCopy, mechanismOfWork } from '../../utils/galleryCopy';
+import { tellKeeper } from '../keeperMail';
 import { hmacHex, sameText, sha256Hex } from './crypto';
 import { parseGalleryOwn, parseGalleryPut, parseGalleryQuery, parseGalleryReport, parseGalleryTakeDown } from './galleryInput';
 import { fail, json, readJson, type Ctx } from './http';
@@ -150,6 +151,17 @@ export const copyGalleryWork = async (ctx: Ctx, id: string) => {
   return json({ work: work(row), project: JSON.parse(text) } satisfies GalleryCopyResponse);
 };
 
+/** One mail a day for each work. It says nothing about who reported it, because nobody knows. */
+const mailReport = async (ctx: Ctx, row: WorkRow, reason: GalleryReport) => {
+  if (!(await onceMoreToday(ctx, `mail:${row.id}`, 1)) || !(await onceMoreToday(ctx, 'mail', GALLERY_LIMITS.mailsPerDay))) return;
+  const title = galleryTitle(row);
+  await tellKeeper(ctx.env.MAIL, ctx.env.GALLERY_KEEPER, `Reported: ${title}`, [
+    `Somebody reported "${title}" in the gallery: ${GALLERY_REPORTS[reason]}.`, '',
+    row.kept_at === null ? 'It is hidden until you have looked at it.' : 'You kept it before, so it is still in the gallery.',
+    `Keep it or take it down, under Gallery: ${ctx.url.origin}${ctx.siteBase}class/`,
+  ]);
+};
+
 /** Hides a work at once until the keeper looked at it. One that the keeper kept before stays, and the keeper sees the report. */
 export const reportGalleryWork = async (ctx: Ctx, id: string) => {
   const reason = parseGalleryReport(await readJson(ctx.request, 1024));
@@ -159,6 +171,7 @@ export const reportGalleryWork = async (ctx: Ctx, id: string) => {
   if (await onceMoreToday(ctx, `report:${id}:${ctx.network}`, 1)) {
     await ctx.env.DB.prepare(`UPDATE gallery_works SET reports = reports + 1, state = CASE WHEN kept_at IS NULL THEN 'reported' ELSE state END,
       reasons = CASE WHEN instr(reasons, ?) > 0 THEN reasons ELSE trim(reasons || ' ' || ?) END WHERE id = ? AND state = 'shown'`).bind(reason, reason, id).run();
+    ctx.deps.waitUntil(mailReport(ctx, row, reason));
   }
   return json({ reported: true });
 };

@@ -1,6 +1,7 @@
 // The few Cloudflare runtime types the class space Worker uses, declared here so
 // the repository needs no extra type package. The in-memory adapters in
 // scripts/class-dev-adapters.ts implement the same shapes for tests.
+import type { MailSender } from '../keeperMail';
 
 export interface D1Meta { changes: number }
 export interface D1Result<T = Record<string, unknown>> { results: T[]; meta: D1Meta }
@@ -48,6 +49,7 @@ export interface RoomContext {
   setWebSocketAutoResponse(pair: unknown): void;
   getWebSocketAutoResponseTimestamp(line: RoomLine): Date | null;
 }
+export interface Timers { set(run: () => void, ms: number): unknown; clear(handle: unknown): void }
 export interface RoomNamespace { getByName(name: string): { fetch(url: string, init?: RequestInit): Promise<Response> } }
 
 export interface RateLimiter { limit(options: { key: string }): Promise<{ success: boolean }> }
@@ -72,8 +74,12 @@ export interface ClassEnv {
   API_RATE_LIMITER: RateLimiter;
   /** Reads of the gallery: every picture on the page is one, and a school is one address. */
   GALLERY_RATE_LIMITER: RateLimiter;
+  /** Requests of computers that work together without a WebSocket: some for each thing that somebody does. */
+  LIVE_RATE_LIMITER: RateLimiter;
   /** The email address, as Google verified it, of the teacher account that looks after the gallery. */
   GALLERY_KEEPER?: string;
+  /** Tells the keeper about a report. Without it the report only waits on the keeper's page. */
+  MAIL?: MailSender;
 }
 
 /** Everything nondeterministic, injected so tests control time, randomness, and Google. */

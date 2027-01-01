@@ -8,7 +8,7 @@ import {
   approveGalleryWork, copyGalleryWork, keepGalleryWork, keeperGallery, listGallery, listHomeWorks, ownGalleryWorks, putGalleryWork, readGalleryPicture, readGalleryWork, reportGalleryWork, takeDownGalleryWork,
 } from './gallery';
 import { clearCookie, fail, isLocalHost, json, rateAddress, readJson, setCookie, splitList, type Ctx } from './http';
-import { joinInvitedRoom, joinProjectRoom } from './live';
+import { isPlain, joinInvitedRoom, joinProjectRoom } from './live';
 import { refuseLine } from './liveRoom';
 import { defaultDeps, type ClassDeps, type ClassEnv, type RoomNamespace } from './platform';
 import {
@@ -34,7 +34,8 @@ const configured = (env: ClassEnv) =>
   typeof env.GOOGLE_CLIENT_ID === 'string' && env.GOOGLE_CLIENT_ID !== '' &&
   typeof env.GOOGLE_CLIENT_SECRET === 'string' && env.GOOGLE_CLIENT_SECRET !== '' &&
   typeof env.JOIN_RATE_LIMITER?.limit === 'function' && typeof env.AUTH_RATE_LIMITER?.limit === 'function' &&
-  typeof env.API_RATE_LIMITER?.limit === 'function' && typeof env.GALLERY_RATE_LIMITER?.limit === 'function';
+  typeof env.API_RATE_LIMITER?.limit === 'function' && typeof env.GALLERY_RATE_LIMITER?.limit === 'function' &&
+  typeof env.LIVE_RATE_LIMITER?.limit === 'function';
 
 const join = async (ctx: Ctx) => {
   const request = parseJoinRequest(await readJson(ctx.request, CLASS_LIMITS.jsonBodyBytes));
@@ -135,7 +136,9 @@ const ROUTES: [method: string, pattern: string, route: Route][] = [
   ['POST', '/teacher/projects/:id/restore', restoreVersion],
   ['DELETE', '/teacher/shares/:id', revokeShare],
   ['GET', '/live/project/:id', joinProjectRoom],
+  ['POST', '/live/project/:id', joinProjectRoom],
   ['GET', '/live/with/:code', async (ctx, code) => joinInvitedRoom(ctx, code, await addressKey(ctx))],
+  ['POST', '/live/with/:code', async (ctx, code) => joinInvitedRoom(ctx, code, await addressKey(ctx))],
 ];
 
 /** An HMAC of the address and the UTC day: a rate key, never stored or logged. */
@@ -171,10 +174,11 @@ export async function handleClass(request: Request, env: ClassEnv, deps: ClassDe
   const navigation = request.method === 'GET' && NAVIGATIONS.has(ctx.path);
   // A browser gives a WebSocket no header of the page's choice, but it always says which site the page is from.
   const live = ctx.path.startsWith('/live/');
+  const plain = live && isPlain(request);
   if (live && !env.ROOMS) return fail('not_configured', 'Working together is not set up yet.', 503);
-  if (live && request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return fail('bad_request', 'Not available.', 426);
+  if (live && !plain && request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return fail('bad_request', 'Not available.', 426);
   if (!navigation) {
-    if (!live && request.headers.get(CLASS_API_HEADER) !== '1') return fail('forbidden', 'Open this from MotionCraft.', 403);
+    if ((!live || plain) && request.headers.get(CLASS_API_HEADER) !== '1') return fail('forbidden', 'Open this from MotionCraft.', 403);
     const origin = request.headers.get('Origin');
     if (origin === null ? live : !splitList(env.ALLOWED_ORIGINS).includes(origin)) return fail('origin_denied', 'Open this from MotionCraft.', 403);
   }
@@ -185,9 +189,9 @@ export async function handleClass(request: Request, env: ClassEnv, deps: ClassDe
   if (!route) return fail('bad_request', 'Not available.', 405);
   try {
     const key = await addressKey(ctx);
-    const limiter = ctx.path === '/join' ? env.JOIN_RATE_LIMITER : navigation ? env.AUTH_RATE_LIMITER
+    const limiter = ctx.path === '/join' ? env.JOIN_RATE_LIMITER : navigation ? env.AUTH_RATE_LIMITER : plain ? env.LIVE_RATE_LIMITER
       : request.method === 'GET' && /^\/gallery\/(?:home|works)/.test(ctx.path) ? env.GALLERY_RATE_LIMITER : env.API_RATE_LIMITER;
-    if (!(await limiter.limit({ key })).success) return live ? refuseLine(LIVE_CLOSED.tooMany) : fail('rate_limited', 'Wait a minute, then try again.', 429, {}, 60);
+    if (!(await limiter.limit({ key })).success) return live ? refuseLine(LIVE_CLOSED.tooMany, plain) : fail('rate_limited', 'Wait a minute, then try again.', 429, {}, 60);
     return await route.route(ctx, ...route.params!);
   } catch (error) {
     if (error instanceof ClassInputError) return fail(error.code, error.message, error.status);

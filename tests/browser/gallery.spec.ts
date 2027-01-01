@@ -23,6 +23,14 @@ const openGuide = async (page: Page, guide: string) => {
   await page.getByTestId('workflow-stage-project').click();
 };
 
+/** The guide becomes a student's own. */
+const tiltHead = async (page: Page) => {
+  await page.getByTestId('workflow-stage-character').click();
+  await page.getByTestId('character-part-item-head').click();
+  await page.getByTestId('stage-right-inspector').getByLabel('Rotation number', { exact: true }).fill('10');
+  await page.getByTestId('workflow-stage-project').click();
+};
+
 test.describe('gallery absent', () => {
   test.skip(CLASS_SPACE, 'the class space build runs the gallery instead');
 
@@ -73,6 +81,11 @@ test.describe('gallery', () => {
     expect(asked, 'nothing is asked before somebody opens the dialog').toEqual([]);
     await page.getByTestId('gallery-open').click();
     const dialog = page.getByTestId('gallery-dialog');
+    await expect(dialog, 'a class would fill the gallery with the same guide').toContainText('Change something first, to make it your own.');
+    await expect(dialog.getByTestId('gallery-put')).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Open Character' }).click();
+    await tiltHead(page);
+    await page.getByTestId('gallery-open').click();
     await expect(dialog.getByRole('heading')).toHaveText('Someone who waves');
     await expect(dialog).toContainText('Anyone can see it and make a copy. Leave out names.');
     await dialog.getByLabel('Who is it?').selectOption('Robot');
@@ -165,7 +178,7 @@ test.describe('gallery', () => {
     const run = test.info();
     const { class: { id: classId } } = await api('post', '/teacher/classes', { name: `Gallery ${run.repeatEachIndex + 1}-${run.retry + 1}` });
     const students: Page[] = [];
-    for (const [name, guide] of [['Table 1', 'flying-bird'], ['Table 2', 'elephant-trunk']]) {
+    for (const [name, guide] of [['Table 1', 'waving-arm'], ['Table 2', 'elephant-trunk']]) {
       const { group } = await api('post', `/teacher/classes/${classId}/groups`, { name });
       const page = await (await browser.newContext({ baseURL, viewport: { width: 1366, height: 768 } })).newPage();
       await openGuide(page, guide);
@@ -181,11 +194,12 @@ test.describe('gallery', () => {
     }
     // One card has everything that shows a project to others.
     const [student] = students;
+    await tiltHead(student);
     await expect(student.getByTestId('show-it').getByRole('button')).toHaveText(['Put in the gallery', 'Share link']);
     await student.getByTestId('gallery-open').click();
     const dialog = student.getByTestId('gallery-dialog');
     await expect(dialog).toContainText('Your teacher sees it first, then anyone. Leave out names.');
-    await expect(dialog.getByRole('heading')).toHaveText('Bird that flaps');
+    await expect(dialog.getByRole('heading')).toHaveText('Someone who waves');
     await dialog.getByTestId('gallery-put').click();
     await expect(dialog).toContainText('Your teacher sees it first. Then it is in the gallery.');
     await expect(dialog.getByTestId('gallery-see')).toHaveCount(0);
@@ -197,7 +211,7 @@ test.describe('gallery', () => {
     await expect(waiting.getByTestId('teacher-work')).toContainText('Table 1');
     await expectMoving(waiting.locator('svg'));
     await waiting.getByRole('button', { name: 'Put in the gallery' }).click();
-    await expect(waiting).toContainText('Bird that flaps is in the gallery.');
+    await expect(waiting).toContainText('Someone who waves is in the gallery.');
     const link = (await teacher.getByTestId('teacher-gallery-work').getByRole('link', { name: 'See it' }).getAttribute('href'))!;
     await dialog.getByRole('button', { name: 'Close' }).click();
     await student.getByTestId('gallery-open').click();
@@ -236,6 +250,9 @@ test.describe('gallery', () => {
     await expect(page.getByTestId('project-summary').getByRole('heading')).toHaveText('Superhero who cheers');
     await expect(page.getByTestId('project-summary')).toContainText('1 mechanism');
     expect(new URL(page.url()).hash, 'a reload does not open it again').toBe('');
+    await page.getByTestId('gallery-open').click();
+    await expect(page.getByTestId('gallery-dialog'), 'the gallery has it already').toContainText('Change something first, to make it your own.');
+    await page.getByTestId('gallery-dialog').getByRole('button', { name: 'Close' }).click();
     await page.goto(`${GALLERY_PATH}#${id}`);
     await expect(page.locator('.large-view')).toContainText('copied once');
 

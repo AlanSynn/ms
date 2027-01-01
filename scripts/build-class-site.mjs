@@ -12,7 +12,7 @@ if (process.versions.bun !== bunVersion) {
   throw new Error(`Use repository Bun ${bunVersion}; running ${process.versions.bun ?? 'Node'}.`);
 }
 // The public address of the feedback relay (docs/feedback-relay.md).
-const feedback = 'https://motionsmith-feedback.alansynn.workers.dev/feedback';
+const feedback = 'https://motioncraft.org/feedback';
 const env = { ...process.env, PATH: `${dirname(process.execPath)}:${process.env.PATH}`, VITE_BASE_PATH: '/',
   VITE_CLASS_SPACE: '1', VITE_KIT_PILOT: '1', VITE_FEEDBACK_ENDPOINT: feedback };
 // A hosting build never inherits a desktop or diagnostics profile, or a credential.

@@ -43,12 +43,13 @@ test.describe('class space', () => {
   test.skip(!CLASS_SPACE, 'needs a VITE_CLASS_SPACE=1 build and the local class Worker (bun run test:browser:class)');
 
   /**
-   * A school's network can let no WebSocket through. Then the devices of a group work in turns and race, as here.
+   * A filter can block the rooms altogether. Then the devices of a group work in turns and race, as here.
    * tests/browser/work-together.spec.ts has groups that work at the same time.
    */
   const device = async (...options: Parameters<typeof classDevice>) => {
     const made = await classDevice(...options);
     await made.context.routeWebSocket(/\/api\/live\//, line => line.close());
+    await made.context.route(/\/api\/live\//, route => route.abort());
     return made;
   };
 

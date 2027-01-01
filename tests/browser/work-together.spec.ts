@@ -1,6 +1,7 @@
 // Several computers in one project at the same time (docs/class-space.md, "Working together"), in the production preview with
-// a local class Worker and real WebSockets. Each browser context is one computer.
-import { expect, test, type Browser, type Page } from '@playwright/test';
+// a local class Worker and real WebSockets, and with plain requests where a network lets none through. Each browser context is
+// one computer.
+import { expect, test, type Browser, type BrowserContext, type Page, type WebSocketRoute } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import type { ProjectState } from '../../types';
 import { editsBetween } from '../../utils/sharedEdits';
@@ -31,6 +32,9 @@ const invite = async (page: Page) => {
   await page.getByTestId('live-copy').click();
   return new URL(await page.evaluate(() => navigator.clipboard.readText()));
 };
+/** What a school's network does to a WebSocket: it refuses it, or opens it and lets nothing through. */
+const refuse = (context: BrowserContext) => context.routeWebSocket(/\/api\/live\//, line => line.close());
+const swallow = (context: BrowserContext) => context.routeWebSocket(/\/api\/live\//, () => undefined);
 /** The project as Save Project writes it. */
 const saved = async (page: Page) => {
   await page.getByTestId('command-menu-file').click();
@@ -167,10 +171,54 @@ test('a lost connection: work goes on, and two versions are never put together w
   await Promise.all([a, b].map(({ context }) => context.close()));
 });
 
-test('a group at two computers: nobody waits for the other, one of them saves, and the class has everything', async ({ browser, baseURL, request }) => {
-  const group = await newGroup(request, 'Together');
+test('schools that let no WebSocket through: the same work together, without a question, from the start and in the middle', async ({ browser, baseURL }) => {
+  const [a, b, c] = [await classDevice(browser, baseURL), await classDevice(browser, baseURL), await classDevice(browser, baseURL)];
+  await swallow(a.context);
+  await refuse(b.context);
+  // This one worked at first.
+  const lines: WebSocketRoute[] = [];
+  let blocked = false;
+  await c.context.routeWebSocket(/\/api\/live\//, line => { if (blocked) void line.close(); else { line.connectToServer(); lines.push(line); } });
+  await openGuide(a.page);
+  await step(a.page, 'project');
+  await a.page.getByTestId('live-invite').click();
+  await expect(a.page.getByTestId('live-code-shown'), 'a WebSocket that says nothing costs three seconds, once').toBeVisible({ timeout: 5_000 });
+  await a.page.getByTestId('live-copy').click();
+  const link = new URL(await a.page.evaluate(() => navigator.clipboard.readText()));
+  for (const { page } of [b, c]) await page.goto(`${link.pathname}${link.hash}`);
+  for (const { page } of [a, b, c]) await expect(people(page)).toHaveCount(3);
+
+  await Promise.all([turn(a.page, 'head', 11), turn(b.page, 'left_foot_part', 12), turn(c.page, 'right_foot_part', 13)]);
+  await expectAlike([a.page, b.page, c.page]);
+  blocked = true;
+  await Promise.all(lines.map(line => line.close()));
+  await turn(c.page, 'head', 21);
+  await turn(a.page, 'right_foot_part', 23);
+  await expectAlike([a.page, b.page, c.page]);
+  const { parts } = await saved(b.page);
+  expect([parts.head, parts.left_foot_part, parts.right_foot_part].map(({ transform }) => transform.rotation)).toEqual([21, 12, 23]);
+  await a.context.setOffline(true);
+  await expect(a.page.getByTestId('live-lost')).toBeVisible({ timeout: 20_000 });
+  await turn(a.page, 'head', 31);
+  await a.context.setOffline(false);
+  await expect(a.page.getByTestId('live-lost')).toHaveCount(0);
+  await expectAlike([a.page, b.page, c.page]);
+
+  // A page that closes just after a change. The others get it, and see at once that somebody left.
+  await turn(a.page, 'head', 41);
+  await a.page.goto('about:blank');
+  await expect(people(b.page)).toHaveCount(2);
+  await choosePart(b.page, 'head');
+  await expect(rotation(b.page)).toHaveValue('41');
+  for (const { page } of [b, c]) await expect(page.getByTestId('live-lost')).toHaveCount(0);
+  await Promise.all([a, b, c].map(({ context }) => context.close()));
+});
+
+for (const network of ['open', 'without WebSockets']) test(`a group at two computers, network ${network}: nobody waits for the other, one of them saves, and the class has everything`, async ({ browser, baseURL, request }) => {
+  const group = await newGroup(request, `Together ${network}`);
   const join = async (of: Browser) => {
     const device = await classDevice(of, baseURL);
+    if (network !== 'open') await refuse(device.context);
     await device.page.goto(`${APP_PATH}?lesson=waving-arm#join=${group.code}`);
     await dismissStartupAnnouncement(device.page);
     await device.page.getByTestId('class-join').click();
@@ -202,8 +250,8 @@ test('a group at two computers: nobody waits for the other, one of them saves, a
   expect([versions(a.requests), versions(b.requests)], 'exactly one computer saves').toEqual([2, 0]);
   expect((await projectsOf(request, group.id)).map(({ rev }) => rev)).toEqual([2]);
 
-  // The one that saved closes the project, and the other one saves now.
-  await a.context.close();
+  // The one that saved closes the page, and the other one saves now.
+  await a.page.goto('about:blank');
   await turn(b.page, 'head', 77);
   await step(b.page, 'path');
   await expect(chip(b.page)).toHaveAttribute('data-class-status', 'saved');
@@ -221,5 +269,5 @@ test('a group at two computers: nobody waits for the other, one of them saves, a
   await expect(chip(c.page)).toHaveAttribute('data-class-status', 'saved');
   expect((await projectsOf(request, group.id)).map(({ rev }) => rev)).toEqual([4]);
   expect([...a.asked, ...b.asked, ...c.asked]).toEqual([]);
-  await Promise.all([b, c].map(({ context }) => context.close()));
+  await Promise.all([a, b, c].map(({ context }) => context.close()));
 });

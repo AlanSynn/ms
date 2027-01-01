@@ -1,8 +1,10 @@
 // The room where several computers work in one project (workers/class/liveRoom.ts) behind the real Worker: who may come in,
-// what it keeps and for how long, what it refuses, and that a group is out as soon as its teacher says so.
+// what it keeps and for how long, what it refuses, and that a group is out as soon as its teacher says so. Much of it runs twice:
+// over WebSockets, and over the plain requests of a network that lets none through.
 import assert from 'node:assert/strict';
 import { CLASS_API_HEADER, type IssuedGroup } from '../shared/classProtocol';
 import { LIVE_CLOSED, LIVE_LIMITS, LIVE_PING, LIVE_PONG, LIVE_TIMES, newLiveCode, normalizeLiveCode, type FromRoom, type ToRoom } from '../shared/liveProtocol';
+import { openPlainLine } from '../runtime/live/plainLine';
 import type { OutsideLine } from '../scripts/class-dev-adapters';
 import { runRetention } from '../workers/class/retention';
 import { createLiveWorld, SITE } from './fixtures/liveDevices';
@@ -10,21 +12,43 @@ import { createLiveWorld, SITE } from './fixtures/liveDevices';
 const HOUR = 3_600_000;
 const world = createLiveWorld();
 const { env, db, rooms, request, clock } = world;
-const settle = async () => { for (let round = 0; round < 5; round += 1) { await world.advance(0); await rooms.settled(); } };
+/** How the computers come in from here on. */
+let plain = false;
+const settle = async () => { for (let round = 0; round < 5; round += 1) { await world.advance(plain ? 50 : 0); await rooms.settled(); } };
 
 type Heard = Extract<FromRoom, { type: 'joined' }> & { edits?: unknown };
 const connect = async (path: string, options: { client?: string; version?: number; open?: boolean; pass?: string; cookie?: string; origin?: string | null } = {}) => {
   const { client = crypto.randomUUID(), version = 4001, open, pass, cookie = '', origin = SITE } = options;
   const query = new URLSearchParams({ client, version: String(version), ...(open && { open: '1' }), ...(pass && { pass }) });
-  const response = await request(`${SITE}/api/live/${path}?${query}`, { headers: { Upgrade: 'websocket', Cookie: cookie, ...(origin && { Origin: origin }) } });
-  const line = (response as Response & { webSocket?: OutsideLine }).webSocket;
+  const url = `${SITE}/api/live/${path}?${query}`;
   const heard: Heard[] = [];
   const raw: string[] = [];
   let closed: number | undefined;
-  line?.listen(text => { raw.push(text); if (text !== LIVE_PONG) heard.push(JSON.parse(text) as Heard); }, code => { closed = code; });
+  const hear = (text: string) => { raw.push(text); if (text !== LIVE_PONG) heard.push(JSON.parse(text) as Heard); };
+  let response: Response | undefined;
+  let line: Pick<OutsideLine, 'send' | 'close'> | undefined;
+  if (plain) {
+    const socket = openPlainLine(url, {
+      timers: world.timers,
+      request: (to, init) => {
+        const answer = request(to, { ...init, signal: undefined, headers: { ...init.headers, Cookie: cookie, ...(origin && { Origin: origin }) } });
+        world.trackOpen(answer);
+        void answer.then(first => { response ??= first; });
+        return answer;
+      },
+    });
+    socket.onmessage = ({ data }) => hear(String(data));
+    socket.onclose = ({ code }) => { closed = code; };
+    line = socket;
+  } else {
+    response = await request(url, { headers: { Upgrade: 'websocket', Cookie: cookie, ...(origin && { Origin: origin }) } });
+    const { webSocket } = response as Response & { webSocket?: OutsideLine };
+    webSocket?.listen(hear, code => { closed = code; });
+    line = webSocket;
+  }
   await settle();
   return {
-    client, response, heard, raw, line: line!, get closed() { return closed; }, last: () => heard[heard.length - 1],
+    client, response: response!, heard, raw, line: line!, get closed() { return closed; }, last: () => heard[heard.length - 1],
     of: (type: string) => heard.filter(message => message.type === type),
     say: async (message: ToRoom | string) => { line!.send(typeof message === 'string' ? message : JSON.stringify(message)); await settle(); },
   };
@@ -44,10 +68,11 @@ for (const typed of ['ABC', 'ABCDE0', 'ABCDEF2', '', null, 'ABCD-EFGH']) assert.
 assert.match(newLiveCode(), /^[2-9A-HJKMNP-Z]{6}$/);
 
 // ---- coming in with a code ----------------------------------------------------
-{
+for (plain of [false, true]) {
+  const before = rooms.kept();
   const missing = await connect('with/ZZZZZZ');
   assert.equal(missing.closed, LIVE_CLOSED.notFound, 'a mistyped code opens nothing');
-  assert.deepEqual(rooms.kept(), [], 'and leaves nothing behind');
+  assert.deepEqual(rooms.kept(), before, 'and leaves nothing behind');
 
   const { code, first } = await start();
   const [hello] = first.of('joined');
@@ -95,6 +120,9 @@ assert.match(newLiveCode(), /^[2-9A-HJKMNP-Z]{6}$/);
 }
 
 // ---- how long a room stays ----------------------------------------------------
+/** Nobody is there any more who would go on asking while the clock moves for days. */
+const allGone = async () => { rooms.restart(); await world.advance(1_000); plain = false; };
+await allGone();
 {
   const { code, first } = await start();
   const second = await connect(`with/${code}`);
@@ -139,7 +167,7 @@ assert.match(newLiveCode(), /^[2-9A-HJKMNP-Z]{6}$/);
 }
 
 // ---- what a room refuses --------------------------------------------------------
-{
+for (plain of [false, true]) {
   const { code, first } = await start();
   const strange: (string | ToRoom)[] = [
     'not json', '[]', '{"type":"other"}', '{"type":"edit","n":1}', '{"type":"edit","n":-1,"edits":[{"key":"a","value":1}]}',
@@ -165,7 +193,7 @@ assert.match(newLiveCode(), /^[2-9A-HJKMNP-Z]{6}$/);
   await settle();
   assert.equal(flood.closed, LIVE_CLOSED.tooMany, 'more than hands can do');
   const drag = await connect(`with/${code}`);
-  for (let n = 1; n <= 600; n += 1) { clock.now += 100; drag.line.send(JSON.stringify(edit(n, 'part/a', { x: n }))); await rooms.settled(); }
+  for (let n = 1; n <= 600; n += 1) { drag.line.send(JSON.stringify(edit(n, 'part/a', { x: n }))); await world.advance(100); await rooms.settled(); }
   await settle();
   assert.equal(drag.closed, undefined, 'a minute of ten edits a second is fine');
   const tooMuch = await connect('with/HHHHHH', { open: true });
@@ -175,6 +203,7 @@ assert.match(newLiveCode(), /^[2-9A-HJKMNP-Z]{6}$/);
 }
 
 // ---- the door ---------------------------------------------------------------------
+await allGone();
 {
   const { code, first } = await start();
   assert.equal((await connect(`with/${code}`, { origin: 'https://example.com' })).response.status, 403);
@@ -197,6 +226,105 @@ assert.match(newLiveCode(), /^[2-9A-HJKMNP-Z]{6}$/);
   assert.ok(ROOMS);
   const { handleClass } = await import('../workers/class');
   assert.equal((await handleClass(new Request(`${SITE}/api/live/with/${code}`, { headers: { Upgrade: 'websocket', Origin: SITE } }), without)).status, 503);
+}
+
+// ---- the door for plain requests ------------------------------------------------------
+{
+  const [limiter, one] = [env.LIVE_RATE_LIMITER as typeof env.LIVE_RATE_LIMITER & { deny: boolean }, `${SITE}/api/live/with/${newLiveCode()}`];
+  const post = (headers: Record<string, string>, body = '{}', url = one) => request(url, { method: 'POST', headers, body });
+  const allowed = { Origin: SITE, [CLASS_API_HEADER]: '1' };
+  assert.equal((await post({ Origin: SITE })).status, 403, 'a plain request has the class header, which no form of another site can send');
+  assert.equal((await post({ ...allowed, Origin: 'https://example.com' })).status, 403);
+  assert.equal((await post({ [CLASS_API_HEADER]: '1' })).status, 403);
+  assert.equal((await post(allowed, '', `${one}?client=1`)).status, 400);
+  assert.deepEqual(await (await post(allowed, JSON.stringify({ line: crypto.randomUUID(), got: 0 }))).json(), { messages: [], closed: 1001 }, 'nobody guesses a line');
+  limiter.deny = true;
+  assert.deepEqual(await (await post(allowed)).json(), { messages: [], closed: LIVE_CLOSED.tooMany });
+  limiter.deny = false;
+}
+
+// ---- plain requests: nothing is lost or counted twice when the network cuts or repeats them ----------------------------
+{
+  const code = newLiveCode();
+  const url = `${SITE}/api/live/with/${code}`;
+  type Answer = { messages: string[]; closed?: number; line?: string };
+  const post = (body: unknown, to = url) => {
+    const answer = request(to, { method: 'POST', headers: { Origin: SITE, [CLASS_API_HEADER]: '1' }, body: JSON.stringify(body) });
+    world.trackOpen(answer);
+    return answer.then(async response => await response.json() as Answer);
+  };
+  const enter = (client: string, more = '') => post('', `${url}?client=${client}&version=4001${more}`);
+  const types = ({ messages }: Answer) => messages.map(text => text === LIVE_PONG ? text : (JSON.parse(text) as { type: string }).type);
+  const say = (line: string | undefined, said: number, ...messages: (ToRoom | string)[]) =>
+    post({ line, said, messages: messages.map(message => typeof message === 'string' ? message : JSON.stringify(message)) });
+
+  const [mine, theirs] = [crypto.randomUUID(), crypto.randomUUID()];
+  const { line, messages } = await enter(mine, '&open=1');
+  assert.deepEqual(messages.length, 1);
+  await say(line, 0, { type: 'open', version: 4001, things: things() });
+  assert.deepEqual(types(await post({ line, got: 1 })), ['edit']);
+  assert.deepEqual(types(await post({ line, got: 1 })), ['edit'], 'an answer that did not arrive comes again');
+
+  // Nothing is new: the room keeps the request until there is something, or until a proxy might cut it.
+  let answered: Answer | undefined;
+  void post({ line, got: 2 }).then(answer => { answered = answer; });
+  await world.advance(LIVE_TIMES.holdMs - 1);
+  assert.equal(answered, undefined);
+  await world.advance(1);
+  assert.deepEqual(answered, { messages: [] });
+  const waits = post({ line, got: 2 });
+  const other = await enter(theirs);
+  assert.deepEqual(types(await waits), ['people'], 'it is answered at once when there is something');
+  const cut = post({ line, got: 3 });
+  const next = post({ line, got: 3 });
+  assert.deepEqual(await cut, { messages: [] }, 'the request that the network gave up does not take the news of the next one');
+
+  // The network sends what somebody said twice, and the second time with more.
+  await say(other.line, 0, edit(1, 'part/a', { x: 2 }));
+  await say(other.line, 0, edit(1, 'part/a', { x: 2 }), edit(2, 'part/a', { x: 3 }));
+  await say(other.line, 0, edit(1, 'part/a', { x: 2 }));
+  assert.deepEqual(types(await next), ['edit']);
+  assert.deepEqual((await post({ line, got: 3 })).messages.map(text => (JSON.parse(text) as { n: number }).n), [1, 2], 'each edit counts once');
+  assert.deepEqual(types(await post({ line: other.line, got: 1 })), ['edit', 'edit']);
+
+  // It sends the first request of a computer twice. The computer knows one line of the two, comes again, and hears what arrived.
+  const twice = [await enter(theirs, `&pass=${(JSON.parse(other.messages[0]) as Heard).pass}`), await enter(theirs)];
+  assert.notEqual(twice[0].line, twice[1].line);
+  assert.deepEqual(await say(twice[0].line, 0, edit(3, 'part/a', { x: 4 })), { messages: [], closed: 1001 });
+  const back = await enter(theirs);
+  assert.deepEqual([(JSON.parse(back.messages[0]) as Heard).n, (JSON.parse(back.messages[0]) as Heard).color], [2, 'Purple']);
+
+  // The room restarts. The edit that it had is there, and the one that was on its way is not counted.
+  await say(back.line, 0, edit(3, 'part/a', { x: 4 }));
+  rooms.restart();
+  assert.deepEqual(await say(back.line, 1, edit(4, 'part/a', { x: 5 })), { messages: [], closed: 1001 });
+  const again = JSON.parse((await enter(theirs)).messages[0]) as Heard;
+  assert.deepEqual([again.n, again.seq, again.things], [3, 4, [{ key: 'name', value: 'P' }, { key: 'part/a', value: { x: 4 } }]]);
+
+  // Nobody asks for anything more: a computer that fell asleep is not there, the room sleeps, and it is erased a day later.
+  await world.advance(LIVE_TIMES.goneMs);
+  const last = await enter(mine);
+  assert.deepEqual((JSON.parse(last.messages[0]) as Heard).people.length, 1);
+  await say(last.line, 0, LIVE_PING);
+  assert.deepEqual(types(await post({ line: last.line, got: 1 })), [LIVE_PONG]);
+  assert.deepEqual(await post({ line: last.line, said: 1, messages: [JSON.stringify(edit(1, 'part/b', { x: 1 }))], bye: true }), { messages: [], closed: 1000 }, 'what somebody does last counts');
+  await world.advance(24 * HOUR - 1);
+  await rooms.runAlarms();
+  assert.ok(rooms.kept().includes(`with:${code}`));
+  await world.advance(1);
+  await rooms.runAlarms();
+  assert.ok(!rooms.kept().includes(`with:${code}`));
+
+  // Somebody asks again and again, and never says that anything arrived. The room does not keep everything for them.
+  const fast = await start();
+  const greedy = await post('', `${SITE}/api/live/with/${fast.code}?client=${crypto.randomUUID()}&version=4001`);
+  let closed: number | undefined;
+  for (let n = 1; n <= 9 && closed === undefined; n += 1) {
+    await world.advance(10_000);
+    await fast.first.say(edit(n, 'part.picture/a', 'x'.repeat(2 ** 21)));
+    ({ closed } = await post({ line: greedy.line, got: 0 }, `${SITE}/api/live/with/${fast.code}`));
+  }
+  assert.equal(closed, 1001);
 }
 
 // ---- the project of a group ----------------------------------------------------------
@@ -262,7 +390,8 @@ assert.match(newLiveCode(), /^[2-9A-HJKMNP-Z]{6}$/);
     ['a deleted group', at => teacher('DELETE', `/teacher/groups/${at.groupId}`)],
     ['a deleted class', at => teacher('DELETE', `/teacher/classes/${at.classId}`)],
   ];
-  for (const [what, end] of endings) {
+  for (const [what, end, over] of endings.flatMap(([what, end]) => [[what, end, false], [what, end, true]] as const)) {
+    plain = over;
     const made = await newClass();
     const session = await signIn(made.group.code);
     const id = await newProject(session);
@@ -274,6 +403,7 @@ assert.match(newLiveCode(), /^[2-9A-HJKMNP-Z]{6}$/);
     assert.equal((await enter(session, id)).closed, LIVE_CLOSED.denied, `${what} keeps the old devices out`);
   }
 
+  plain = false;
   // The owner suspends an account in the database, and no request tells the room.
   db.sqlite.query('UPDATE teachers SET suspended_at = ? WHERE id = ?').run(clock.now, 't');
   clock.now += LIVE_TIMES.checkMs + 1;

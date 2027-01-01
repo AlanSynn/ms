@@ -9,6 +9,7 @@
 // Any teacher with a Google account signs up by signing in (docs/adr/2026-12-19-public-class-space.md).
 import { bindings, defineConfig, exports, triggers } from 'cf/config';
 import * as entrypoint from './index.ts' with { type: 'cf-worker' };
+import { KEEPER_MAIL_FROM } from '../keeperMail.ts';
 
 const ACCOUNT_ID = '5af02c4a8b7da8e437893615cdb42b87';
 const COMPATIBILITY_DATE = '2026-07-21';
@@ -18,6 +19,10 @@ const CLEANUP_SCHEDULE = '*/10 * * * *';
 // take them away, leave the class out of the code and declare `exports.durableObject({ state: 'deleted' })` here: a
 // rollback cannot go back to a version from before the entry.
 const ROOMS = { LiveRoom: exports.durableObject({ storage: 'sqlite' }) };
+
+// The teacher account with this Google address looks after the gallery (docs/class-space.md, Gallery), and gets a mail when a
+// work is reported. It is the only address that the Worker can write to.
+const KEEPER = 'hello@motioncraft.org';
 
 export default defineConfig(({ mode }) => {
   if (mode === 'development') {
@@ -46,7 +51,10 @@ export default defineConfig(({ mode }) => {
           AUTH_RATE_LIMITER: bindings.rateLimit({ namespace: '128328767615', simple: { limit: 20, period: 60 } }),
           API_RATE_LIMITER: bindings.rateLimit({ namespace: '128328767616', simple: { limit: 600, period: 60 } }),
           GALLERY_RATE_LIMITER: bindings.rateLimit({ namespace: '128328767618', simple: { limit: 3000, period: 60 } }),
-          GALLERY_KEEPER: bindings.text('hello@motioncraft.org'),
+          LIVE_RATE_LIMITER: bindings.rateLimit({ namespace: '128328767620', simple: { limit: 30_000, period: 60 } }),
+          GALLERY_KEEPER: bindings.text(KEEPER),
+          // `cf dev` writes each mail into a file and sends none.
+          MAIL: bindings.sendEmail({ destinationAddress: KEEPER, allowedSenderAddresses: [KEEPER_MAIL_FROM] }),
         },
       },
     };
@@ -80,8 +88,10 @@ export default defineConfig(({ mode }) => {
         API_RATE_LIMITER: bindings.rateLimit({ namespace: '128328767613', simple: { limit: 600, period: 60 } }),
         // A class of 30 that opens the gallery asks for about 400 pictures and lists at once, from one address.
         GALLERY_RATE_LIMITER: bindings.rateLimit({ namespace: '128328767617', simple: { limit: 3000, period: 60 } }),
-        // The teacher account with this Google address looks after the gallery (docs/class-space.md, Gallery).
-        GALLERY_KEEPER: bindings.text('hello@motioncraft.org'),
+        // A class of 30 that works together without a WebSocket makes about 2,500, and 20,000 while everybody drags something.
+        LIVE_RATE_LIMITER: bindings.rateLimit({ namespace: '128328767619', simple: { limit: 30_000, period: 60 } }),
+        GALLERY_KEEPER: bindings.text(KEEPER),
+        MAIL: bindings.sendEmail({ destinationAddress: KEEPER, allowedSenderAddresses: [KEEPER_MAIL_FROM] }),
       },
     },
   };

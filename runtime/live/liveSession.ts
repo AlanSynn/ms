@@ -77,6 +77,8 @@ type Room = {
 
 export const createLiveSession = (host: LiveHost, deps: LineDeps & { api: string; uuid: () => string }) => {
   const { timers } = deps;
+  /** Whether this network lets a WebSocket through: nobody waits twice for that in one visit. */
+  const way = { plain: false };
   let state: LiveState = { phase: 'alone', people: [] };
   const listeners = new Set<() => void>();
   const set = (patch: Partial<LiveState>) => { state = { ...state, ...patch }; listeners.forEach(listener => listener()); };
@@ -294,6 +296,7 @@ export const createLiveSession = (host: LiveHost, deps: LineDeps & { api: string
       url: () => `${deps.api}live/${path}?${new URLSearchParams({
         client, version: String(liveVersion(NEWEST_PROJECT_VERSION)), ...(own.pass && { pass: own.pass }), ...(first.open && !own.opened && { open: '1' }),
       })}`,
+      way,
       heard: message => heard(own, message),
       lost: code => lost(own, code),
       ended: code => {
@@ -347,6 +350,7 @@ export const createLiveSession = (host: LiveHost, deps: LineDeps & { api: string
       const timer = timers.set(() => end(false), REACH_MS);
       const line = createLiveLine({
         url: () => `${deps.api}live/project/${projectId}?look=1`,
+        way,
         heard: () => undefined,
         lost: () => { refused += 1; if (refused >= REFUSALS) end(false); },
         ended: code => end(code === LIVE_CLOSED.open),
@@ -371,6 +375,7 @@ export const createLiveSession = (host: LiveHost, deps: LineDeps & { api: string
     /** The page goes away: what the student did last goes out now. */
     hide: () => { flush(); stop('place'); place = { ...place, away: true }; room?.line.send({ type: 'place', place }); },
     wake: () => room?.line.wake(),
+    rest: () => room?.line.rest(),
     /** Makes the room look who is still there. */
     ask: () => { room?.line.send({ type: 'place', place }); },
     /** Both sides changed something. The other version goes into Earlier versions. */
