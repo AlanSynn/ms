@@ -5,6 +5,7 @@ import {
   type FeedbackPayload, type FeedbackRequest, type FeedbackResponse,
 } from '../shared/feedbackProtocol';
 import worker, { handleFeedback, type FeedbackEnv } from '../workers/feedback';
+import type { MailSender } from '../workers/keeperMail';
 import { formatFeedbackIssue, GitHubFailure, uploadGithubScreenshot, type GitHubFetch } from '../workers/feedback/github';
 import { validateScreenshotPng } from '../workers/feedback/png';
 import { createUploadReceipt, isNativeAttachmentUrl, submissionMarker, verifyUploadReceipt } from '../workers/feedback/receipts';
@@ -107,8 +108,8 @@ await check('native raw upload followed by confirmed fixed-repository issue crea
   assert.ok(upstream.state.issues[0].body.includes('0.0.14 · path · 1366 × 768'));
   assert.equal(upstream.state.calls.some(call => call.url.includes('issues/attachments')), false);
 });
-await check('a report that arrives tells the keeper by mail, and one that does not arrive tells nobody', async () => {
-  const mails: { to: string; subject: string; text: string }[] = [];
+await check('the keeper gets every report by mail, with its picture, also when GitHub does not take it', async () => {
+  const mails: Parameters<MailSender['send']>[0][] = [];
   const later: Promise<unknown>[] = [];
   const mailing: FeedbackEnv = { ...env(), REPORTS_TO: 'keeper@example.org', MAIL: { send: async mail => { mails.push(mail); } } };
   const send = async (value: FeedbackRequest, upstream: ReturnType<typeof github>, relay = mailing) => {
@@ -118,14 +119,25 @@ await check('a report that arrives tells the keeper by mail, and one that does n
   };
   const upstream = github();
   assert.equal(await send(submit(), upstream), 'sent');
-  assert.deepEqual(mails.map(({ to, subject, text }) => [to, subject, text]), [
-    ['keeper@example.org', '[MotionCraft problem] The arm stops here.', 'The arm stops here.\n\nhttps://github.com/AlanSynn/ms/issues/81'],
+  const picture = { content: image.toString('base64'), filename: 'screenshot.png', type: 'image/png', disposition: 'attachment' };
+  assert.deepEqual(mails.map(({ to, subject, text, attachments }) => [to, subject, text, attachments]), [
+    ['keeper@example.org', '[MotionCraft problem] The arm stops here.', 'The arm stops here.\n\nMotionCraft 0.0.14 · path · 1366 × 768\nhttps://github.com/AlanSynn/ms/issues/81', [picture]],
   ]);
   const lost = github(); lost.state.loseCreationResponse = true;
   assert.equal(await send(submit(), lost), 'unknown');
-  assert.equal(mails.length, 1);
-  assert.equal(await send({ action: 'status', submissionId: id, payloadDigest: await feedbackPayloadDigest(payload) }, lost), 'sent');
-  assert.match(mails[1].text, /issues\/81$/);
+  assert.match(mails[1].subject, /^NOT ON GITHUB: \[MotionCraft problem\]/);
+  const check = (): FeedbackRequest => ({ action: 'status', submissionId: id, payloadDigest: digest });
+  const digest = await feedbackPayloadDigest(payload);
+  assert.equal(await send(check(), lost), 'sent');
+  assert.match(mails[2].text, /issues\/81$/);
+  // The token is too old: nothing is on GitHub, and nothing is lost.
+  const refused = github(); refused.state.identityStatus = 401;
+  assert.equal(await send(submit(), refused), 'rejected');
+  assert.equal(refused.state.issues.length, 0);
+  assert.match(mails[3].text, /^The arm stops here\.\n\n.*\nGitHub did not confirm this report \(relay_credentials\)/);
+  assert.deepEqual(mails[3].attachments, [picture]);
+  assert.equal(await send(check(), github()), 'unknown');
+  assert.equal(mails.length, 4, 'a check that finds nothing is no news');
   assert.equal(await send(submit(), github(), { ...mailing, MAIL: { send: async () => { throw new Error('The mail service is down.'); } } }), 'sent', 'the student hears that the report arrived');
 });
 await check('text-only idea contains no image bytes or image request', async () => {

@@ -2,7 +2,7 @@ import {
   feedbackImageBytes, feedbackPayloadDigest, type FeedbackRequest, type FeedbackResponse,
 } from '../../shared/feedbackProtocol';
 import {
-  createGithubIssue, feedbackTitle, findDeliveredIssue, formatFeedbackIssue, GitHubFailure, githubPostingLogin,
+  createGithubIssue, feedbackContext, feedbackTitle, findDeliveredIssue, formatFeedbackIssue, GitHubFailure, githubPostingLogin,
   uploadGithubScreenshot, type GitHubFetch,
 } from './github';
 import {
@@ -124,6 +124,24 @@ async function deliver(
   }
 }
 
+/**
+ * Tells the keeper what somebody sent, with the picture. GitHub can refuse a report, for example when the relay's token is too
+ * old, and the student hears that it did not go through. Then the mail is the only place that has it, and it says so.
+ */
+async function tellAbout(input: FeedbackRequest, answer: FeedbackResponse, env: FeedbackEnv) {
+  const sent = answer.status === 'sent';
+  if (input.action === 'status') {
+    // Whoever checks on a report that got lost hears here for the first time that it arrived, and so does the keeper.
+    if (sent) await tellKeeper(env.MAIL, env.REPORTS_TO, 'A report from MotionCraft', ['It had got lost on its way.', '', answer.issue.url]);
+    return;
+  }
+  const image = input.screenshot;
+  await tellKeeper(env.MAIL, env.REPORTS_TO, `${sent ? '' : 'NOT ON GITHUB: '}${feedbackTitle(input)}`, [
+    input.message, '', feedbackContext(input),
+    sent ? answer.issue.url : `GitHub did not confirm this report (${answer.code}). Look at the issues, and if it is not there, this mail is all there is of it.`,
+  ], image && { content: image.base64, filename: 'screenshot.png', type: image.mime, disposition: 'attachment' });
+}
+
 /** One stateless request boundary; fetch and time are explicit for deterministic tests. */
 export async function handleFeedback(
   request: Request, env: FeedbackEnv, fetcher: GitHubFetch = fetch, now = Date.now(),
@@ -156,12 +174,7 @@ export async function handleFeedback(
     }
     deliveryStarted = true;
     const result = await deliver(input, env, fetcher, now);
-    // Whoever checks on a report that got lost hears of it here for the first time, and so does the keeper.
-    if (result.body.status === 'sent') {
-      const { url } = result.body.issue;
-      const title = input.action === 'submit' ? feedbackTitle(input) : 'A report from MotionCraft';
-      waitUntil(tellKeeper(env.MAIL, env.REPORTS_TO, title, [input.action === 'submit' ? input.message : 'It had got lost on its way.', '', url]));
-    }
+    waitUntil(tellAbout(input, result.body, env));
     return reply(result.body, result.httpStatus, origin);
   } catch (error) {
     if (error instanceof FeedbackInputError) return reply(failure(error.code, error.message), error.httpStatus, origin);
