@@ -95,7 +95,7 @@ export const createClassSync = (deps: ClassSyncDeps) => {
     if (!member || (!link && !wanted)) return 'none';
     if (!state.session) return state.connection === 'lost' ? 'offline' : state.connection === 'known' ? 'signed-out' : 'none';
     if (link && link.groupId !== state.session.groupId) return 'other-group';
-    if (!link || pending || link.pendingSince !== null) return 'saving';
+    if (!link || pending || link.pendingSince !== null) return room()?.lost() ? 'offline' : 'saving';
     return (groupProject(link)?.rev ?? 0) > link.rev ? 'newer' : 'saved';
   };
   /** Shows where the open project stands, with `patch`. */
@@ -396,6 +396,7 @@ export const createClassSync = (deps: ClassSyncDeps) => {
     const link = ownLink();
     if (!others || !branchId || !link) return;
     if (!others.together()) {
+      if (others.lost() && hasPending() && state.status === 'saving') show();
       if (!met?.news || met.projectId !== link.projectId || others.leaves('')) return;
       // The room is out of reach. This computer goes on as in a group without one.
       met = { ...met, news: '' };
@@ -525,6 +526,8 @@ export const createClassSync = (deps: ClassSyncDeps) => {
     const link = ownLink();
     if (link && hasPending() && !state.race) await save('leave');
     await closing;
+    // The room is not out of reach: this computer leaves it, and must not look for it again.
+    met = null;
     room()?.leave();
     if (link) await deps.api.releaseLease(link.projectId, deps.device.id).catch(() => undefined);
     clearTimers();

@@ -31,6 +31,8 @@ export const createLiveGroup = (session: LiveSession, timers: Timers) => {
     others: () => together() && state()!.people.some(({ color, place: at }) => color !== state()!.color && !at?.away),
     /** The room does not take this computer: the project is too large, the app is another version, or six are there. */
     turnedAway: () => Boolean(session.getState().note),
+    /** The connection is gone. The student goes on alone. */
+    lost: () => state()?.phase === 'lost',
     /** Leaves a save to another computer, or waits: for the room, or for the version that the student chooses. */
     leaves: (reason: string) => together() ? !saves() && reason !== 'share' : ['joining', 'lost', 'choose'].includes(state()?.phase ?? ''),
     /** The place of the version that is saved next. `null`: not now, because edits are on their way or the room does not answer. */

@@ -101,8 +101,8 @@ const WORK = {
   files: 'MotionCraft has no accounts and no analytics, and asks students for no name, email or birthday. Projects are never uploaded. They are kept only in the browser backup and in the files students save.',
 };
 const FEEDBACK = {
-  classSpace: 'Feedback is public on GitHub and is sent only when someone presses Send. YouTube loads only when someone presses Watch video.',
-  files: 'Feedback is sent only when someone presses Send, and anyone can read it on GitHub, so leave out names. Watch video plays a YouTube clip in privacy-enhanced mode only when pressed.',
+  classSpace: 'Feedback is public on GitHub and is sent only when someone presses Send. YouTube opens only when someone presses a video.',
+  files: 'Feedback is sent only when someone presses Send, and anyone can read it on GitHub, so leave out names. Watch video plays a YouTube clip in privacy-enhanced mode only when pressed. The video links on Guides open youtube.com.',
 };
 const renderPrivacy = ({ version, classSpace }: Site) => {
   const kind = classSpace ? 'classSpace' : 'files';
@@ -138,7 +138,7 @@ export const renderLandingPage = ({ css, tokens, ...site }: LandingPageInput) =>
 <body data-motioncraft-landing="${text(site.version)}">
 <a class="skip-link" href="#main">Skip to content</a>
 ${renderHeader(site)}
-<main id="main">
+<main id="main" tabindex="-1">
 ${[renderHero(site.classSpace), renderGuides(site.classSpace), renderClassrooms(), renderLessons(site.classSpace)].join('\n')}
 </main>
 ${renderPrivacy(site)}

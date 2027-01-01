@@ -686,7 +686,7 @@ assert(playwrightConfigText.includes('Number.isInteger'), 'browser worker overri
 assert(playwrightConfigText.includes('PLAYWRIGHT_SERVER') && playwrightConfigText.includes('preview'), 'browser tests can run against production preview without Vite HMR noise');
 assert(playwrightConfigText.includes('reuseExistingServer: false'), 'browser tests never reuse an unrelated process occupying the preview port');
 assert(playwrightConfigText.includes('delete process.env.NO_COLOR') && playwrightConfigText.includes('env -u NO_COLOR'), 'Playwright normalizes conflicting FORCE_COLOR/NO_COLOR env to avoid worker/webserver warning spam');
-assert.equal(packageJson.version, '0.0.37', 'the release advances without moving existing release tags');
+assert.equal(packageJson.version, '0.0.38', 'the release advances without moving existing release tags');
 assert.equal(tauriConfig.version, packageJson.version, 'Tauri config version stays aligned with package.json');
 assert(viteConfigText.includes('__APP_VERSION__') && viteConfigText.includes('packageVersion'), 'Vite exposes package.json version to the browser UI');
 assert.deepEqual(tauriConfig.bundle.icon, ['icons/icon.png', 'icons/icon.ico', 'icons/icon.icns'], 'Tauri bundle references the tracked MotionCraft png, ico, and icns icons');
@@ -782,7 +782,7 @@ const classDevelopmentWorker = (await classWorkerConfig({ mode: 'development', i
 // The config returns the production or the development env, so its type is a union; this test reads the production one.
 const classProductionEnv = classWorker.env as Record<string, { type: string; value?: unknown }>;
 assert(JSON.stringify(classWorker.domains) === '["motioncraft.org"]' && classWorker.workersDev === false && classWorker.previewUrls === false
-  && JSON.stringify(classWorker.assets.runWorkerFirst) === '["/api/*"]' && classWorker.assets.notFoundHandling === 'none'
+  && JSON.stringify(classWorker.assets.runWorkerFirst) === '["/api/*"]' && classWorker.assets.notFoundHandling === '404-page'
   && classProductionEnv.ALLOWED_ORIGINS.value === 'https://motioncraft.org' && classProductionEnv.API_PREFIXES.value === '/api',
   'the class Worker serves the class space site at motioncraft.org and runs its code only for /api/*');
 const classBindingTypes = [...Object.values(classProductionEnv), ...Object.values(classDevelopmentWorker.env)].map(binding => binding.type);

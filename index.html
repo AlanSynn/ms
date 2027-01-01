@@ -564,13 +564,16 @@
         .command-bar summary, .support-entry { padding-inline: .42rem; }
       }
       @media (max-width: 900px) {
-        .command-bar { flex-wrap: wrap; justify-content: flex-start; }
+        .command-bar { position: relative; flex-wrap: wrap; justify-content: flex-start; }
         .support-entries { margin-left: 0; }
       }
       @media (prefers-reduced-motion: reduce) { .support-entry { transition: none; } }
       .part-notice { display: grid; place-content: center; justify-items: center; gap: .75rem; min-height: 10rem; height: 100%; padding: 1.5rem; color: var(--ms-text); font-size: var(--ms-text-md); }
       .modal-sheet.part-notice { width: min(100%, 22rem); height: auto; }
       .command-menu { position: absolute; right: 0; top: calc(100% + .375rem); z-index: 20; min-width: 15rem; border: 1px solid var(--ms-line); border-radius: var(--ms-radius-lg); background: var(--ms-bg); box-shadow: var(--ms-shadow-float); padding: .3rem; display: grid; gap: .125rem; }
+      /* The menus stand on the left here, so each opens to the right. On a phone all open at the edge. */
+      @media (max-width: 900px) { .command-menu { left: 0; right: auto; } }
+      @media (max-width: 600px) { .command-bar details { position: static; } }
       .command-menu button { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.25rem; border-radius: var(--ms-radius-sm); background: transparent; color: var(--ms-text); padding: .4rem .6rem; text-align: left; font-size: var(--ms-text-base); font-weight: 500; }
       .command-menu button:hover { background: var(--ms-bg-strong); }
       .command-menu kbd, .shortcut-help-row kbd { border: 1px solid var(--ms-line); border-radius: var(--ms-radius-sm); background: var(--ms-bg-soft); color: var(--ms-text-soft); padding: .1rem .35rem; font-size: var(--ms-text-xs); font-weight: 600; white-space: nowrap; }

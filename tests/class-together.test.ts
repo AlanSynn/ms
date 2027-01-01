@@ -182,6 +182,29 @@ const inClass = async (group: { code: string }, projectId: string) => {
   assert.equal(rotationOf(await inClass(group, projectId), 'Head'), 9);
 }
 
+// ---- the next group at a shared computer: nothing goes back to the room of the first one ----------------------------
+{
+  const { group, projectId, devices: [a] } = await startGroup(0);
+  await a.edit('Work of the first group');
+  await advance(30 * SECOND);
+  const next = await addGroup('The next group');
+  await go(a.sync.openGroupCard());
+  const asked = a.net.state.calls.length;
+  await go(a.sync.join(next.code, true));
+  assert.deepEqual(a.net.state.calls.slice(asked).filter(call => call.startsWith('GET') && call.includes(projectId)), [], 'it does not look for the room that it left');
+  assert.deepEqual([a.phase(), a.sync.getState().status, a.sync.getState().notice], ['alone', 'other-group', null]);
+  await go(a.sync.startLesson({ id: 'waving-arm', label: 'Waving arm' }));
+  await a.edit('Work of the next group');
+  await advance(30 * SECOND);
+  assert.equal(a.sync.getState().status, 'saved');
+  const started = linkOf(a).projectId;
+  assert.notEqual(started, projectId);
+  assert.equal(revOf(started), 2, 'the class has the start and the change after it');
+  assert.equal(a.phase(), 'together');
+  const reader = await inClass(group, projectId);
+  assert.equal(reader.app.project.metadata.name, 'Copy of Work of the first group');
+}
+
 // ---- the teacher brings back an earlier version while two work: one of them answers for both -----------------------
 {
   const { projectId, devices: [a, b] } = await startGroup();
@@ -241,6 +264,8 @@ for (const mine of [true, false]) {
   await advance(10 * SECOND);
   assert.equal(b.phase(), 'lost', 'the student hears that the others are gone');
   await b.change(turned('Head', 50));
+  await advance(SECOND);
+  assert.equal(b.sync.getState().status, 'offline', 'and that the work is on this computer');
   await a.change(turned('Left hand', 60));
   await advance(3 * MINUTE);
   assert.ok(['alone', 'joining'].includes(b.phase()!), 'it goes on alone, and looks for the room now and then');

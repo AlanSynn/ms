@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { classVersionUrl, type GroupDetail, type ProjectSummary, type VersionSummary } from '../shared/classProtocol';
 import { downloadBlob } from './download';
-import { deviceLabel, errorText, formatTime, VERSION_KIND_LABELS } from './format';
+import { errorText, formatTime, savedHow } from './format';
 import { projectFileName, versionFile } from './projectFiles';
 import { ActionLine, type PageTools } from './ui';
 import { useAction } from './useAction';
@@ -68,7 +68,7 @@ export const VersionsList = ({ group, project, tools, reload, readOnly }: {
           <div className="row-main">
             <strong>{formatTime(version.createdAt)}{head && <span className="tag">Newest</span>}</strong>
             <span className="row-meta">
-              {VERSION_KIND_LABELS[version.kind]} on {deviceLabel(version.deviceKind)}{version.name ? `: ${version.name}` : ''}
+              {savedHow(version.kind, version.deviceKind)}{version.name ? `: ${version.name}` : ''}
             </span>
           </div>
           <div className="row-actions">

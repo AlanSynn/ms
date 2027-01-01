@@ -49,11 +49,9 @@ export const renderFooter = ({ version }: Site, root: string) => `<footer class=
 </div>
 </footer>`;
 
-const ROOT = '../';
-
 /** One of the pages in a folder of its own: lessons/, guides/, kit/, classrooms/ and gallery/. scripts/build-landing.ts writes them. */
-export const renderSitePage = ({ here, title, description, main, script, site, css = 'landing/pages.css', head }: {
-  here: string; title: string; description: string; main: string; script?: string; site: Site; css?: string; head?: string;
+export const renderSitePage = ({ here, title, description, main, script, site, css = 'landing/pages.css', head, root = '../' }: {
+  here?: string; title: string; description: string; main: string; script?: string; site: Site; css?: string; head?: string; root?: string;
 }) => `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -62,16 +60,16 @@ export const renderSitePage = ({ here, title, description, main, script, site, c
 <title>${escapeHtml(title)} | MotionCraft</title>
 <meta name="description" content="${escapeHtml(description)}">
 <meta name="color-scheme" content="light">
-${head ? `${head}\n` : ''}<link rel="icon" type="image/png" href="${ROOT}landing/icon.png">
-<link rel="stylesheet" href="${ROOT}${css}">
+${head ? `${head}\n` : ''}<link rel="icon" type="image/png" href="${root}landing/icon.png">
+<link rel="stylesheet" href="${root}${css}">
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
-${renderHeader(site, ROOT, here)}
-<main id="main">
+${renderHeader(site, root, here)}
+<main id="main" tabindex="-1">
 ${keepUnitsTogether(main)}
 </main>
-${renderFooter(site, ROOT)}${script ? `\n<script>${script}</script>` : ''}
+${renderFooter(site, root)}${script ? `\n<script>${script}</script>` : ''}
 </body>
 </html>
 `;

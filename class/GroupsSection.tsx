@@ -190,7 +190,7 @@ const GroupRow = ({ group, detail, tools, reload, archived, showCode }: {
                 <div className="row-main">
                   <strong>{project.name}</strong>
                   <span className="row-meta">
-                    {project.head ? `Saved ${formatTime(project.head.savedAt, now)} on ${deviceLabel(project.head.deviceKind)}` : 'Not saved yet'}
+                    {project.head ? `${project.head.restored ? 'Restored by a teacher' : 'Saved'} ${formatTime(project.head.savedAt, now)}${project.head.restored ? '' : ` on ${deviceLabel(project.head.deviceKind)}`}` : 'Not saved yet'}
                     {open ? `. Open on ${deviceLabel(open.deviceKind)} now.` : ''}
                   </span>
                 </div>

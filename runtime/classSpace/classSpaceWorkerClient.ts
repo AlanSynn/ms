@@ -1,6 +1,7 @@
 // The main-thread side of workers/classSpaceWorker.ts. The worker starts on the
 // first class save or open and stops after a quiet minute.
 import type { ProjectState } from '../../types';
+import { ClassApiError } from './classApi';
 import type { EncodedClassVersion } from './classSyncModel';
 
 export type ClassWorkerRequest =
@@ -38,7 +39,8 @@ export const createClassWorkerClient = () => {
         else waiting.resolve(data.result);
         if (!pending.size) idle = setTimeout(stop, 60_000);
       };
-      worker.onerror = event => failAll(new Error(event.message || 'The class space worker stopped.'));
+      // Without words its file did not come, and it is tried again as every save without a connection.
+      worker.onerror = event => failAll(event.message ? new Error(event.message) : new ClassApiError(0, 'offline', 'No connection.'));
     }
     const id = ++sequence;
     pending.set(id, { resolve, reject });

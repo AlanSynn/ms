@@ -27,7 +27,7 @@ const main = `<section class="section page-top">
 <figure class="sheet-figure">${img(LANDING_IMAGES.cutSheet, 'sheet', ROOT)}<figcaption>A cut sheet: the cut parts of each guide fit one or two Letter pages.</figcaption></figure>
 <div>
 <h2 id="kit-title">MotionCraft kit</h2>
-<p class="section-lead">Every build sits on a board of 15 × 15 holes, 20 mm apart. Gears, links, and spacers use 4 mm holes at the same spacing.</p>
+<p class="section-lead">The files fit the board that MotionCraft opens with: 15 × 15 holes, 20 mm apart. Gears, links, and spacers use 4 mm holes at the same spacing.</p>
 ${LANDING_KIT_GROUPS.map(group => `<div class="file-group">
 <h3>${text(group.title)}</h3>
 <p class="hint">${text(group.text)}</p>

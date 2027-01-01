@@ -52,6 +52,7 @@ const network = () => table('Addresses MotionCraft uses', ['Address', 'What for'
   ['accounts.google.com', 'Sign in with Google, for teachers'],
   ['classroom.google.com', 'Share to Google Classroom, when a teacher presses it'],
   [VIDEO_HOST, 'Watch video, when someone presses it; the player loads the rest from YouTube. Blocking it turns off only the videos.'],
+  ['www.youtube.com', 'The three video links on the Guides page, when someone presses one'],
   ['a.nel.cloudflare.com', 'A browser’s report to Cloudflare that a connection failed. Blocking it changes nothing.'],
 ]);
 

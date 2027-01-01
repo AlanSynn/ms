@@ -19,12 +19,14 @@ export const formatDate = (at: number) => new Date(at).toLocaleDateString(LOCALE
 
 export const deviceLabel = (kind: DeviceKind) => DEVICE_KIND_LABELS[kind] ?? DEVICE_KIND_LABELS.other;
 
-export const VERSION_KIND_LABELS: Record<VersionKind, string> = {
+const VERSION_KIND_LABELS: Record<VersionKind, string> = {
   auto: 'Autosave',
   manual: 'Saved',
   fork: 'Separate version',
   restored: 'Restored',
 };
+/** Only a teacher restores, and the version names the device that it was first saved on. */
+export const savedHow = (kind: VersionKind, device: DeviceKind) => kind === 'restored' ? 'Restored by a teacher' : `${VERSION_KIND_LABELS[kind]} on ${deviceLabel(device)}`;
 
 export const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
