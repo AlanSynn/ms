@@ -7,7 +7,7 @@ import { pack, withTracks } from '../../shared/movingPicture';
 import { galleryCopy } from '../../utils/galleryCopy';
 import { movingPicture } from '../../utils/movingPicture';
 import { galleryWorks } from '../galleryWorks';
-import { dismissStartupAnnouncement } from './startupHarness';
+import { dismissStartupAnnouncement, openStarterRig } from './startupHarness';
 
 const SITE_PATH = process.env.PLAYWRIGHT_SITE_PATH ?? '/';
 const APP_PATH = process.env.PLAYWRIGHT_BASE_PATH ?? `${SITE_PATH}app/`;
@@ -118,7 +118,7 @@ test.describe('gallery', () => {
   test('a project that cannot be built says what to fix, and leads there', async ({ page }) => {
     await page.goto(APP_PATH);
     await dismissStartupAnnouncement(page);
-    await page.getByTestId('getting-started-card-humanoid').click();
+    await openStarterRig(page);
     await page.getByTestId('workflow-stage-project').click();
     await page.getByTestId('gallery-open').click();
     const dialog = page.getByTestId('gallery-dialog');
