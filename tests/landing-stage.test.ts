@@ -1,12 +1,12 @@
-// What moves on the home page is what the app builds (RULES.md): the people are its starter figure, and every mechanism on
-// the stage passes the check that Blueprint makes before it calls a build ready.
+// What moves on the home page is what the app builds (RULES.md): the people are its starter figure, and Blueprint calls
+// everything on the stage Ready, so each of it could go into the gallery.
 import assert from 'node:assert/strict';
 import { HOME_GUIDES } from '../landing/content';
 import { guideStage, heroStage, stageData, stepStage } from '../landing/stage/markup';
 import { CAST, CAST_SIZE, castProject } from '../landing/stage/moves';
 import { SAMPLES, pack, placeAt, unpack } from '../shared/movingPicture';
 import { PEOPLE } from '../utils/people';
-import { validateForFabrication } from '../utils/fabricationValidation';
+import { buildFix } from '../utils/buildReady';
 import { createGuideProject } from '../utils/guideFigures';
 
 const starter = createGuideProject('waving-arm');
@@ -21,8 +21,9 @@ for (const member of CAST) {
     if (!['head', 'torso'].includes(id)) assert.deepEqual(project.parts[id].contourPoints, starter.parts[id].contourPoints, `${member.person}: ${id} keeps its cut line`);
   }
   assert.equal(project.mechanisms.length, member.swings.length, `${member.person} has a mechanism for each limb that moves`);
-  assert.deepEqual(validateForFabrication(project).errors, [], `${member.person} can be built`);
+  assert.equal(buildFix(project), undefined, `Blueprint calls ${member.person} Ready`);
 }
+for (const id of HOME_GUIDES) assert.equal(buildFix(createGuideProject(id)), undefined, `Blueprint calls ${id} Ready`);
 
 const { cast, guides } = stageData();
 for (const actor of [...cast, ...Object.values(guides)]) {
