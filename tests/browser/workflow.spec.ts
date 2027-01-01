@@ -2575,7 +2575,7 @@ test('Path Editor sensemaking follows selected part, lock state, and anchor hand
   await page.mouse.move(canvasBox!.x + 330, canvasBox!.y + 250);
   await page.mouse.move(canvasBox!.x + 365, canvasBox!.y + 230);
   await page.mouse.up();
-  await expect(page.getByTestId('free-draw-status'), 'a head only turns on its neck').toContainText('Choose a part that bends');
+  await expect(page.getByTestId('free-draw-status'), 'a head only turns on its neck, and this line is not around it').toContainText('Move path within reach');
   await expect(page.getByTestId('free-draw-status')).toHaveAttribute('data-draw-mode', 'idle');
   const pathState = page.getByTestId('path-three-puppet-state');
   await expect(pathState).toHaveAttribute('data-three-selected-path-id', /path-/);

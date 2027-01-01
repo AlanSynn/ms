@@ -5,6 +5,7 @@ import { createBuildPlanV1 } from '../utils/buildPlan';
 import { characterPinPlan, pinHoleInPart } from '../utils/characterPinPlan';
 import { SCENE_PX_PER_MM } from '../utils/coordinates';
 import { mechanismBuildBlockers, validateForFabrication } from '../utils/fabricationValidation';
+import { guideSections } from '../utils/guideSteps';
 import { linkageSolver } from '../utils/kinematics';
 import { LEGO_TECHNIC } from '../utils/kitCatalog';
 import { mechanismOutputBindings } from '../utils/mechanismBindings';
@@ -67,11 +68,14 @@ for (const degrees of [12, 20, 30, 45]) {
     const [least, most] = [Math.min(...turned), Math.max(...turned)];
     assert(Math.abs(least + degrees / 2) < 4 && Math.abs(most - degrees / 2) < 4, `a nod of ${degrees} degrees turns the head from ${least.toFixed(0)} to ${most.toFixed(0)}`);
 
-    const [{ recipe, moves }] = createBuildPlanV1(project).mechanisms;
+    const plan = createBuildPlanV1(project);
+    const [{ recipe, moves }] = plan.mechanisms;
     const steps = recipe.assemblySteps.map(({ instruction }) => instruction);
     // A spare hole can come before the one on the board.
     const [, onBoard] = steps.join(' ').match(/Put hole (\d) of the \d+-hole output link/)!;
     assert.equal(steps.at(-1), `Fasten Head to hole ${Number(onBoard) + Number(portId.slice(1))} of the output link, with 2 spacers.`);
+    const attached = guideSections(plan).flatMap(section => section.steps).find(({ label }) => label === 'Attach Head')!;
+    assert.deepEqual(attached.scenes!.flatMap(({ stacks }) => stacks)[0].layers.slice(-3).map(({ kind }) => kind), ['spacer', 'spacer', 'piece'], 'the side view has both spacers');
     assert.deepEqual(moves.map(({ id }) => id), ['head']);
 
     const again = loadProjectSnapshot(JSON.parse(serializeProject(project)));
