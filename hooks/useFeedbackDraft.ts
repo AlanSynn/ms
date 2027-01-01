@@ -162,6 +162,11 @@ export const useFeedbackDraft = ({ rootRef, stage }: {
         action: 'status', submissionId: current.submissionId, payloadDigest: current.payloadDigest,
         ...(current.receipt ? { receipt: current.receipt } : {}),
       });
+      if (reply.status === 'unknown' && reply.code === 'not_arrived') {
+        // The relay looks for this report once more before it posts it, so that sending it again makes no second one.
+        update({ ...draftRef.current!, phase: 'rejected', receipt: undefined, notice: 'It has not arrived. Send it again.' });
+        return;
+      }
       // A failed status check never changes an uncertain send into a retryable one.
       applyReply(reply.status === 'rejected' ? { ...reply, status: 'unknown' } : reply,
         !!current.submittedWithScreenshot);

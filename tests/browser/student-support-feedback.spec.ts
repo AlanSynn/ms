@@ -174,6 +174,26 @@ test('repeated Send and lost receipt offer only status checks and retain the scr
   expect(await snapshot(page)).toEqual(before);
 });
 
+test('a report that never left can be sent again, as the same report', async ({ page }) => {
+  const requests: FeedbackRequest[] = [];
+  await page.route('**/feedback', async route => {
+    requests.push(route.request().postDataJSON());
+    if (requests.length === 1) { await route.abort('connectionreset'); return; }
+    await respond(route, requests.length === 2 ? { status: 'unknown', code: 'not_arrived', message: 'Delivery is still unconfirmed.' } : sent(800005, 'included'));
+  });
+  await openApp(page);
+  const panel = await openFeedback(page);
+  await panel.getByTestId('feedback-message').fill('Synthetic QA: the network was gone.');
+  await panel.getByTestId('feedback-send').click();
+  await panel.getByRole('button', { name: 'Check status', exact: true }).click();
+  await expect(panel).toContainText('It has not arrived. Send it again.');
+  await expect(panel.getByTestId('feedback-message')).toBeEnabled();
+  await panel.getByTestId('feedback-send').click();
+  await expect(panel).toContainText('Sent · #800005');
+  expect(requests.map(({ action }) => action)).toEqual(['submit', 'status', 'submit']);
+  expect(requests[2]).toEqual(requests[0]);
+});
+
 test('offline and expired credentials retain the message and image without false success', async ({ page, context }) => {
   const requests: FeedbackRequest[] = [];
   await page.route('**/feedback', async route => {

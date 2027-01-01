@@ -91,7 +91,8 @@ async function deliver(
   }
   if (input.action === 'status' || uploadReceipt?.phase === 'unknown') {
     return {
-      body: { status: 'unknown', code: 'delivery_unknown', message: 'Delivery is still unconfirmed. Keep this draft and check again.' },
+      // `not_arrived`: the relay asked GitHub, and no report with this ID is there.
+      body: { status: 'unknown', code: 'not_arrived', message: 'Delivery is still unconfirmed. Keep this draft and check again.' },
       httpStatus: 200,
     };
   }

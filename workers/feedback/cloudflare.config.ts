@@ -4,7 +4,7 @@
 // local secret values come from the ignored `.dev.vars.development` file. Secret values
 // (GITHUB_FEEDBACK_TOKEN, FEEDBACK_RECEIPT_SECRET) never go in this file: set them with
 // `cf workers secrets update` or a deploy's `--secrets-file`.
-import { bindings, defineConfig } from 'cf/config';
+import { bindings, defineConfig, triggers } from 'cf/config';
 import * as entrypoint from './index.ts' with { type: 'cf-worker' };
 import { KEEPER_MAIL_FROM } from '../keeperMail.ts';
 
@@ -52,7 +52,10 @@ export default defineConfig(({ mode }) => {
       name: 'motionsmith-feedback',
       compatibilityDate: COMPATIBILITY_DATE,
       entrypoint,
-      // The public endpoint is https://motionsmith-feedback.alansynn.workers.dev/feedback.
+      // The public endpoint is https://motioncraft.org/feedback, in front of the class space Worker that has the rest of the
+      // site: schools often block workers.dev. Apps that were opened before 0.0.36 still send to
+      // https://motionsmith-feedback.alansynn.workers.dev/feedback.
+      triggers: [triggers.fetch({ pattern: 'motioncraft.org/feedback', zone: 'motioncraft.org' })],
       workersDev: true,
       previewUrls: true,
       observability: { enabled: false },
