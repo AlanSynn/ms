@@ -339,7 +339,7 @@ Several computers edit one project at the same time, in a room: one Durable Obje
   - Under FERPA, the class space acts as a school official, and a district may ask for a data protection agreement. MotionCraft does not sign one at this time; the page for schools says so and points to files only.
   - In Korea, PIPA requires a legal guardian's consent for children under 14.
   - The terms ask teachers to follow their school's rules for student work and to get any permission those rules require.
-  - Teachers anywhere can sign up. D1 and R2 are created with Cloudflare's Eastern North America location hint (`--location enam`). The privacy notice and the page for schools say so, and that it is a preference rather than a guarantee; a district outside North America may ask about transfers.
+  - Teachers anywhere can sign up. D1 and R2 are created with Cloudflare's Eastern North America location hint (`--location enam`). The privacy notice and the page for schools say so, and that it is a preference rather than a guarantee; a district outside North America may ask about transfers. A room gets no hint: Cloudflare puts it near the computer that opens it first.
 
 ## Threat model
 
