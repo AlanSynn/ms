@@ -19,6 +19,15 @@ export type ReleaseNote = ReleaseNoteRef & {
 // removal. Older releases remain bundled and readable.
 // Versions record when an update shipped, not which build may display it.
 export const RELEASE_NOTES: readonly ReleaseNote[] = [{
+  id: 'head-and-trunk-v1',
+  version: '0.0.37',
+  highlights: [{
+    title: 'Move a head, and what hangs on it',
+    text: 'Draw a path for a head and one for the trunk on it. Each gets its own four-bar linkage, and the trunk goes along when the head nods.',
+    destination: 'path.addMotion',
+    image: { path: 'release-notes/head-and-trunk-v1.png', size: [1000, 500], alt: 'An elephant that nods and lifts its trunk. One four-bar linkage holds the head, and another one holds the end of the trunk.' },
+  }],
+}, {
   id: 'together-gallery-v1',
   version: '0.0.35',
   classSpace: true,
