@@ -20,7 +20,8 @@ A teacher opens a class space so that a student group can continue one project o
 - **Absent member.** Any member opens Getting Started, chooses **Group card**, and types the code (or scans the QR code). **Continue** opens the group's latest save, and work saves to the class.
 - **At home.** The same code works on a home computer. With **Stay signed in on this device**, the session lasts 90 days instead of 12 hours.
 - **iPad.** The Camera app reads the QR code and opens `…/app/#join=<code>` in Safari. Adding MotionCraft to the Home Screen gives it storage that Safari's seven-day deletion rule does not touch (see [Tablet support](tablet-support.md)).
-- **Two devices at once.** The second device sees "Editing on Chromebook" and can view only, make a copy, or edit anyway. If both save, the later save is kept as a separate version, and the group chooses which one to continue. Nothing is merged and nothing is lost.
+- **Several devices at once.** Everyone who opens the group's project works in it together and sees what the others change as they change it ([Working together](#working-together)). Where the school's network lets no WebSocket through, the second device sees "Editing on Chromebook" and can view only, make a copy, or edit anyway. If both save, the later save is kept as a separate version, and the group chooses which one to continue. Nothing is merged and nothing is lost.
+- **Without a card.** **Invite others** in the Project step gives a code and a link (`…/app/#with=<code>`) to the open project, for up to six computers. No class is needed.
 - **No connection.** The status chip changes to `Saved on this computer`. Editing and Save Project keep working, and the latest work uploads when the connection returns.
 
 ## Architecture
@@ -30,6 +31,7 @@ A teacher opens a class space so that a student group can continue one project o
 | Worker | `workers/class/` (`cloudflare.config.ts`) | Serves the class space site at `https://motioncraft.org/` (its custom domain): the site build is the Worker's static assets, and only `/api/*` runs the Worker code (Operations). Stateless; time and outbound fetch are injectable for tests. |
 | Protocol | `shared/classProtocol.ts` | Request and response types, limits, code alphabet, and validators shared by the Worker, the app, and the teacher page. |
 | Database | D1 `motioncraft-class` | Teachers, classes, groups, sessions, projects, versions, assets, shares, and teacher events (schema in `workers/class/migrations/`). |
+| Rooms | `workers/class/live.ts`, `liveRoom.ts` | One Durable Object with SQLite storage for each project that several computers have open ([Working together](#working-together)). Its protocol is `shared/liveProtocol.ts`. |
 | Objects | R2 `motioncraft-class` | `classes/<class>/projects/<project>/versions/<version>.json.gz` and `classes/<class>/projects/<project>/assets/<sha256>.<upload id>`. |
 | App runtime | `runtime/classSpace/`, `components/classSpace/` | Session, sync engine, views, and the class link of each local project, loaded on demand (see App). `workers/classSpaceWorker.ts` encodes, gzips, and decodes off the main thread. |
 | Teacher page | `class/` (`vite.class.config.ts`) | A small separate page built into `dist/class/` by `scripts/build-class-page.ts`, only for a class space site build, with the static teacher terms, privacy notice, and page for schools beside it (`class/policies.ts`, `class/schools.ts`; see Teacher page). |
@@ -107,6 +109,8 @@ The API base is `<site base>api` (`/api` on motioncraft.org). Bodies are JSON un
 | `GET /projects/{id}/versions` | group, teacher | Lists versions, newest first. |
 | `GET /projects/{id}/versions/{versionId}` | group, teacher | Returns one version with its image list. |
 | `GET /projects/{id}/versions/{versionId}/snapshot` | group, teacher | Returns the gzip snapshot. |
+| `GET /live/project/{id}` (WebSocket) | group | Joins the room of a group's project. With `?look=1` the line closes at once: the app only asks whether one comes through. |
+| `GET /live/with/{code}` (WebSocket) | anyone | Joins the room of an invitation, or starts it with `open=1`. |
 | `POST /projects/{id}/lease` `{deviceId, deviceKind, force}` | group | Takes or renews the five-minute editing lease. |
 | `DELETE /projects/{id}/lease` `{deviceId}` | group | Releases this device's lease. |
 | `POST /projects/{id}/shares` `{versionId}` | group | Creates a read-only share link for a version. |
@@ -167,11 +171,12 @@ The API base is `<site base>api` (`/api` on motioncraft.org). Bodies are JSON un
 ## App
 
 - **Only in class space builds.** `VITE_CLASS_SPACE=1` turns on `__MOTIONCRAFT_CLASS_SPACE__` in web builds, never in Tauri. Without it, Vite loads `components/classSpace/ClassSpaceSlot.tsx` as empty exports (`classSpaceGate` in `vite.config.ts`). The build then holds no class code, no class worker, and makes no class request. `scripts/check-feedback-boundary.mjs` fails such a build if any class file or string is in `dist`.
-- **Three loads.**
+- **Four loads.**
   - Startup carries only `ClassSpaceSlot.tsx`: the hook the controller calls and the slots the class space draws into. The same check fails a class space build whose startup bundle holds more of it.
   - After startup, the class entry (`runtime/classSpace/classSpaceEntry.tsx`) adds the Group card action and reads `#join=`, `#view=`, and `#version=` links. It makes no request.
   - The class space (`classSpaceHost.tsx`: sync engine, API client, views, encoding worker) loads only for a device that joined a group, a Group card click, or a class link.
-- **Slots.** `entry` in Getting Started below Open Project, `project` in the Project pane below the file buttons, where a device in no group finds the Group card, and `status` in the status bar. Class dialogs render into the page body from the status slot, outside the part of the app that turns inert while a dialog is open.
+  - Working together (`runtime/live/liveSpace.tsx`, 11 KB) loads with an invitation, a code, a `#with=` link, or a group's project. The computer does not keep it, because it needs a connection anyway.
+- **Slots.** `people` in the header beside the name, `entry` in Getting Started below Open Project, `project` in the Project pane below the file buttons, where a device in no group finds the Group card, and `status` in the status bar. Class dialogs render into the page body from the status slot, outside the part of the app that turns inert while a dialog is open.
 - **What it reads.** The open project, the step, the browser branch, the startup state, the enabled guides, the browser backup nobody opened, and the app's own ways to open something: Open Project's file path (`importProject`), a guide, and the backup. It notices edits by itself: after each render it compares the project's revision (every edit advances it; selecting does not) and its settings.
 
 ## Lesson links
@@ -261,8 +266,36 @@ A group card names the group; a link names today's lesson ([ADR](adr/2026-12-25-
 
   Only the latest state uploads, as one version; the intermediate states stay in this browser's Earlier versions.
 - **What the group does elsewhere.** A device with nothing to send asks for the group's projects when its page becomes visible and every 60 seconds while it is (`look` in `classSync.ts`). The chip then says that there is a newer version or who is editing. Nothing opens by itself, and without a connection the chip stays as it is.
-- **Leases.** Opening a group project takes the five-minute lease. Each save renews it, and leaving the group or closing the project releases it.
+- **Leases.** They count where a computer works without a room. Opening a group project takes the five-minute lease. Each save renews it, and leaving the group or closing the project releases it.
 - **Status chip.** `Saved to class`, `<device> is editing` (saved, and another device holds the lease), `Newer version on <device>` with **Open** (another device saved after this one, or the teacher restored a version), `Saving to class…`, `Saved on this computer` (no connection), `Group card needed` (session ended), `Choose a version` (after a race), `Not in class` with **Save to <group>** (a device in a group whose open project is not in the class), `Another group's work` (a project of a group this device has left), the group's name (nothing open), or `Working on this computer` (a device in a group that cannot reach the class).
+
+## Working together
+
+Several computers edit one project at the same time, in a room: one Durable Object for each project that is open. The protocol is `shared/liveProtocol.ts`.
+
+**What goes over the line.** `utils/sharedEdits.ts` takes a project apart into things: a piece, its picture, its drawing, a joint, a path, a mechanism, an order, a setting. An edit is one of them as somebody left it. The room gives every edit a place in one order and keeps the last one of each thing. So two people can change different things at once, and of the same thing the last change counts. The room does not read what is in an edit. The app reads each one with the checks for a project file (`runtime/live/readEdit.ts`), and shows the project as `repaired` leaves it, so that a mechanism whose path somebody deleted does not break the others' screen.
+
+**What stays one's own.** The step, the selection, the view and playback are not edits. Undo takes back only what was done at this computer (`applyShared` in `hooks/useProjectHistory.ts`). While somebody draws, drags, has a dialog open or waits for a fit, the others' edits wait too (`runtime/live/liveHands.ts`).
+
+**Who is there.** A room holds up to six computers, and each is a color: Blue, Orange, Green, Pink, Purple or Brown. Nobody has a name, and there is no chat. The line also says at which step a computer is and what it has chosen there.
+
+**When the line is gone.**
+- The browser pings every 20 seconds, and the room answers without waking up. The app connects again by itself, also after sleep.
+- After five seconds the student reads "No connection. Keep working." and goes on alone. What was done before that still goes out.
+- Back again, a computer takes what only the others changed and sends what only it changed. If both changed something, it asks: **Use theirs** or **Keep mine**. The other version goes into Earlier versions. Two versions are never merged.
+- A computer with another version of the project or the messages (`liveVersion`) is told to reload.
+
+**A group's project** has a room of its own, which every computer with the card enters when it opens the project (`runtime/live/liveGroup.ts`, `classSync.ts`).
+- One computer saves the versions for all: the one that is there the longest and has the app on its screen. When it leaves or sleeps, the next one saves, and the last one saves when it leaves. A version carries the place in the order up to which it has everything (`roomSeq`), so every computer knows whether the class has what is on its screen.
+- Nobody sees who is editing, and nobody is asked about a lease.
+- A restored version, a save from an older app, or a computer that could not reach the room ends where it does without a room: the newer version or the question which one to keep.
+- Before the project opens, the app asks whether a WebSocket comes through. If not, everything works with the lease as before. A computer that loses the room saves by itself again after a minute.
+
+**An invitation** is a code of six characters. Nobody signs in for it, and no class is involved. Each computer has a full copy of the project and keeps it when it leaves.
+
+**Limits** (`LIVE_LIMITS`): 8 MiB for a project, 4 MiB for one thing, 4,000 things, six computers, 20 messages a second for each line.
+
+**What ends a room.** Deleting the project, its group, its class or the account, archiving the class, a new card and Sign out all devices close its lines and erase it at once. A room also asks every ten minutes, while somebody edits, whether the sessions in it still count. Every room is erased 24 hours after the last computer left.
 
 ## Retention and deletion
 
@@ -285,13 +318,14 @@ A group card names the group; a link names today's lesson ([ADR](adr/2026-12-25-
   - A class is deleted 30 days after the teacher archives it, and at most 13 months after it was created; the teacher page shows both dates.
   - Archiving ends the class's sessions, and unarchiving within the 30 days restores the class.
   - Deleting a class or group, or the account, ends its sessions and links at once; the cleanup erases its objects and rows from five minutes later.
-- **Backups.** D1 Time Travel keeps 7 days on the Free plan and 30 days on Workers Paid. R2 objects are immutable until deleted and are not versioned, so an erased object is gone.
+- **Rooms.** A room keeps the project that is open in it until 24 hours after the last computer left ([Working together](#working-together)). A group's versions stay with the class as described above.
+- **Backups.** Cloudflare keeps what it takes to restore a room for up to 30 days, and MotionCraft has no code that asks for it. D1 Time Travel keeps 7 days on the Free plan and 30 days on Workers Paid. R2 objects are immutable until deleted and are not versioned, so an erased object is gone.
 
 ## Privacy
 
 | Stored | Not stored |
 | --- | --- |
-| Teacher Google account ID, email, and display name, account and last sign-in times, accepted terms version and time, and the day's save count; class and group names and settings; project and version names and content, including drawings, and in older projects imported images; version times, device kinds, and app versions; the random device ID of the editing lease; SHA-256 hashes of session and share tokens; teacher actions (`teacher_events`) | Student names, emails, birthdays, photos, accounts, analytics, advertising identifiers, location, and client addresses (Cloudflare's rate limiter counts under a daily keyed hash and sees an address only transiently) |
+| Teacher Google account ID, email, and display name, account and last sign-in times, accepted terms version and time, and the day's save count; class and group names and settings; project and version names and content, including drawings, and in older projects imported images; version times, device kinds, and app versions; the random device ID of the editing lease; in a room, until a day after the last computer left, the project and for each computer a random ID of this visit, its color, its step and what it has chosen there; SHA-256 hashes of session and share tokens; teacher actions (`teacher_events`) | Student names, emails, birthdays, photos, accounts, analytics, advertising identifiers, location, and client addresses (Cloudflare's rate limiter counts under a daily keyed hash and sees an address only transiently) |
 
 - Drawings can be personal data. The app brings in no picture from a file, but a project from 0.0.33 or before can hold one, a photo of a face for example.
 - Such a project keeps its pictures as they were saved. Releases from 0.0.22 to 0.0.33 dropped where and when a picture was taken, the camera, and everything else around the picture. Releases up to 0.0.21 kept the whole file, so a photo imported then still carries what it carried, in earlier versions too: deleting the object and its earlier versions, or the project, drops it.
@@ -312,6 +346,10 @@ A group card names the group; a link names today's lesson ([ADR](adr/2026-12-25-
 | Threat | Mitigation |
 | --- | --- |
 | Guessing a group code | 31^8 codes. Rate limits of 60 tries per minute per network (an IPv6 network counts as its /64). Codes are stored only as an HMAC. A leaked card is replaced by issuing a new one. Many networks at once (a botnet) are not limited together; a global failed-join budget or longer codes would be the next step. |
+| Guessing the code of an invitation | 31^6 codes (887 million), of which only the open ones and those of the last day lead anywhere. The same limit of 60 tries per minute per network, and a room takes six computers. Whoever has the code can change the project, which the app says before it makes one. |
+| A page of another site opens a room with the group's cookie | A WebSocket carries no header of the page, so the Worker checks its Origin and refuses one without it. |
+| A computer that floods a room | 20 messages a second for each line, with a reserve of 300, and the size limits. Beyond them the room closes that line, and the others go on. |
+| Somebody sends a project that breaks the others' app | Each app reads an edit with the checks for a project file and leaves out what fails them. |
 | A stolen session cookie | HttpOnly, path-scoped, SameSite=Lax cookies, with only a hash stored. Session lifetimes are short. Teachers can end every session. |
 | Cross-site request forgery | A required custom header, the Origin check, SameSite=Lax cookies, and GET requests that change nothing. |
 | A group reading another group's work | Every project route checks that the session's group owns the project, or that the teacher owns its class. Objects sit under class and project prefixes. |
@@ -338,6 +376,19 @@ Estimates, not measurements. A **busy lesson** is 8 groups saving once a minute 
 | R2 writes | 360 | 1 million a month: about 2,700 lessons | the same, then $4.50 per million |
 | CPU per request | | 10 ms | 30 s by default |
 
+**Rooms.** Counted in the local room (2027-01-01), for one group of two computers in 45 minutes, and for a class of 30 in pairs:
+
+| Resource | One pair, an action every 15 seconds | One pair, both drag without a pause | 15 pairs, an action every 15 seconds | Workers Paid (included per month) |
+| --- | --- | --- | --- | --- |
+| Messages to the room | 2,299 | 29,595 | 34,500 | |
+| Requests (lines, saves, and a twentieth of the messages) | 160 | 1,527 | 2,400 | 1 million: about 410 such classes, then $0.15 per million |
+| Rows written (two for each message) | 3,911 | 54,113 | 58,700 | 50 million: about 850 such classes, then $1 per million |
+
+- A drag sends five messages a second. Half of the actions are drags of two seconds here.
+- A room that nobody edits in is not billed for its time, and the pings cost nothing. The free plan's 100,000 rows a day would be used up after one such class and a half; then rooms stop until midnight UTC, and the groups go on with the lease.
+- A group saves as often as with one computer: 44 versions, against 52 without a room.
+
+**The class space as a whole.**
 - **Free is for testing only.** About 30 busy lessons a day across all teachers fit, and one teacher at the daily save limit writes about 180,000 rows, more than the whole day's allowance. Since 2026-09-01, D1 queries on the Free plan fail for the rest of the day once the account passes the daily row limits; the app then keeps saving on the computer and shows `Saved on this computer`.
 - **Paid for public use.** The account is on Workers Paid (owner, 2026-12-19). The included rows cover about 500 busy lessons a day. One teacher at the daily limit adds at most about $0.27 a day: about 180,000 rows ($0.18) and 20,000 R2 writes ($0.09). Paid also lifts the 10 ms CPU limit, which the heaviest request (hashing an 8 MiB image: 3.7 ms in Bun on an Apple M1 Pro, measured 2026-12-18) comes close to.
 - One cleanup run makes at most `CLEANUP_CALLS` D1 queries and R2 calls together: 400 in `cloudflare.config.ts`, under Workers Paid's 1,000 per invocation, and 40 when the variable is unset, under the Free plan's 50. It can rise to 900 if the cleanup falls behind. The tests check the budget on a full class, on a run with nothing due (5 calls or fewer), and on a class that takes several runs with a budget of 6.
@@ -372,6 +423,9 @@ Owner setup, once. Run every command from `workers/class/` with the cf CLI the r
    - `bunx cf deploy --dry-run`, then `bunx cf deploy` (the first time with `--secrets-file <file>`). The first deploy attaches the custom domain `motioncraft.org` and its certificate.
    - `domains` in `cloudflare.config.ts` is the Worker's whole list of custom domains: a deploy removes any custom domain the list does not name.
    - A change to the teacher terms ships with its Worker, so the two never disagree; a teacher page still open from before sends the old version and is asked to sign in again.
+   - The rooms need no setup, secret or D1 migration. The first deploy with `exports` in `cloudflare.config.ts` creates the Durable Object class `LiveRoom`.
+   - To switch the rooms off, let `withRooms` in `workers/class/index.ts` return `env` as it is, and deploy: groups go on with the lease, and an invitation says that it cannot connect.
+   - `cf` cannot roll back to a version from before the rooms. To take them away, deploy code without the class and with `LiveRoom: exports.durableObject({ state: 'deleted' })`, which erases every room. The versions of the classes are in D1 and R2 and stay.
 7. Make `hello@motioncraft.org`, the private contact address on the static pages, and `admin@motioncraft.org`, the developer contact in Google Auth Platform, reach the operator with Cloudflare Email Routing, and send `www.motioncraft.org` to `https://motioncraft.org/` with a redirect rule.
 8. Deploy the feedback Worker ([Credentials and owner setup](feedback-relay.md#credentials-and-owner-setup)). It answers only the sites in `ALLOWED_ORIGINS` (`workers/feedback/cloudflare.config.ts`), and `https://motioncraft.org` is one of them, so Send works from the class space site.
 9. Smoke-check the site: open the teacher terms and privacy notice, sign in, create a class, add a group, print its card, join from two browsers, save, conflict, restore, and Delete account with a test Google account.
@@ -411,6 +465,7 @@ Suspension ends the account's sessions, so lifting it never brings back a sessio
 ## Local development and tests
 
 - `bun run test:class` (part of `bun run test`) runs the Worker against an in-memory D1 adapter (`bun:sqlite`, the same SQLite dialect) and an in-memory R2 bucket (`scripts/class-dev-adapters.ts`). `tests/class-sync.test.ts` (saving) and `tests/class-links.test.ts` (Lesson links) run simulated devices against that Worker (`tests/fixtures/classDevices.ts`).
+- Working together has four tests: `tests/live-room.test.ts` (the room alone), `tests/shared-edits.test.ts` (many computers that lose their connection at random and have to end with the same project), `tests/class-together.test.ts` (groups with a card, in whole lessons), and `tests/browser/work-together.spec.ts`. The room runs over SQLite in memory and lines of the same process (`createLocalRooms` in `scripts/class-dev-adapters.ts`), which also counts what Cloudflare would bill. `scripts/class-dev-server.ts` puts real WebSockets in front of it.
 - To run it in workerd with local D1 and R2, from `workers/class/` (the development configuration's static assets are `public/`, so it needs no site build, and both `/ms/api/*` and `/api/*` run the Worker); local state stays in the ignored `.cloudflare/state`:
   - `bunx cf d1 migrations apply <development database id> --local`, with the development ID from `cloudflare.config.ts`;
   - put `CLASS_SECRET=<32+ characters>` and `GOOGLE_CLIENT_SECRET=local` in the ignored `.dev.vars`, then `bunx cf dev --port 8799 --host 127.0.0.1`;
@@ -423,8 +478,9 @@ Suspension ends the account's sessions, so lifting it never brings back a sessio
   - build with `VITE_CLASS_SPACE=1 bun run build`, then run `MOTIONCRAFT_CLASS_API=http://127.0.0.1:8788 bun run preview` and open `/app/`.
 - To try the teacher page locally, add the seed's `teacherToken` as the `mc_teacher` cookie for the preview origin and open `/class/`. `vite --config vite.class.config.ts` serves the page alone (port 1422), with the terms and privacy notice at `terms/` and `privacy/`, proxying `<site base>api/` to `MOTIONCRAFT_CLASS_API`.
 - `POST /__dev/teacher` on the dev server (never on the Worker) makes another teacher with a one-day session and returns `{ teacherToken, email }`; the browser test of Delete account uses it so the seeded teacher stays.
-- `bun run test:browser:class` builds a class space build, starts the local Worker, and runs three files:
+- `bun run test:browser:class` builds a class space build, starts the local Worker, and runs four files:
   - `tests/browser/class-space.spec.ts`: two browser contexts are two devices of one group, first with a plain card, then with start cards and today's link;
+  - `tests/browser/work-together.spec.ts`: three computers with an invitation, and two with a group card. `class-space.spec.ts` blocks the rooms, so that it goes on testing the lease;
   - `tests/browser/class-teacher.spec.ts`: the teacher page, signed in with the seed's session;
   - `tests/browser/lessons.spec.ts`: the pages of the [ready lessons](lessons.md) for groups with cards.
   - Each run creates its own group or class, so runs can repeat in parallel. The default browser suite runs the absence checks of the first two against a build without the flag.

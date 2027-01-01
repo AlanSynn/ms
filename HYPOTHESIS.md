@@ -34,6 +34,10 @@ own testing.
   one of them cannot open the app at all.
 - **A lesson survives a lost connection.** Tests switch the site off in Chromium and WebKit. Wrong if a school's network
   or filter breaks it in a way that we did not think of.
+- **Several students can work in one project at the same time** without getting in each other's way, each at another step or
+  piece. On one Mac a change shows at the other computer after about 50 ms, and at a sixth of its speed one change a second
+  costs no frame that somebody would see (January 2027). No class has tried it. Wrong if students undo or overwrite each
+  other, or if the filters of many schools let no WebSocket through, so that groups fall back to one computer at a time.
 
 ## Did not hold
 
@@ -55,6 +59,6 @@ own testing.
 
 ## Not tried on the real thing
 
-A real iPad and a real Chromebook, a school's network, Safari and Firefox with the class space, a printed card in front of
+A real iPad and a real Chromebook, a school's network, working together over the internet, Safari and Firefox with the class space, a printed card in front of
 a camera, and whether Google Classroom keeps `#join=card` at the end of a link.
 `docs/tablet-support.md` says what to look at on an iPad, and `docs/kit-pilot.md` what to measure on a bench.

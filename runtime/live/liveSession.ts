@@ -1,5 +1,5 @@
 // One computer in a room with others (docs/class-space.md, Working together). It knows the app only through `host`, and the
-// network and the clock only through `deps`, so tests/live-session.test.ts runs many of them against the real room.
+// network and the clock only through `deps`, so tests/shared-edits.test.ts runs many of them against the real room.
 import type { ProjectState } from '../../types';
 import {
   LIVE_CLOSED, LIVE_LIMITS, liveVersion, newLiveCode, normalizeLiveCode,

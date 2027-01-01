@@ -38,6 +38,10 @@ cannot disagree:
   `components/ui/part.tsx`, `runtime/onDemand.ts` and `runtime/workerOrHere.ts` handle that, so never use a bare
   `lazy()`, `import()` or `new Worker()`. The build puts `runtime/arriveFirst.ts` around every import.
   `docs/classroom-return-ux.md` says what a student sees then.
+- **Several computers edit one project as single things.** `utils/sharedEdits.ts` takes a project apart and puts it together
+  again, and `runtime/live/` sends what changed. Nothing in the app calls it: it compares the project after each render. So a
+  feature needs nothing for this while it changes the project through its commands. A new field of `ProjectState` needs its
+  place in `sharedEdits.ts`, or the others never get it; `tests/shared-edits.test.ts` fails until it has one.
 - **After one visit a computer has the app.** The service worker (`workers/keepsTheApp.ts`) keeps the files that a release lists
   (`release` in `vite.config.ts`). A new file is in the list by itself, so a feature needs nothing for this. What only few
   students use and is large stays out (`scripts/kept-files.ts`). Every opening asks for a newer release first. Take `release()`
@@ -51,7 +55,7 @@ cannot disagree:
 | `utils/` | the computing: project, mechanisms, fabrication, kits, commands, help |
 | `runtime/` | the browser's side: storage, versions, connection, gestures, and the jobs of the workers |
 | `workers/*.ts` | one small file for each browser worker, which runs its job from `runtime/`. The build lets it use the page's own files (`workersWithThePage` in `vite.config.ts`) |
-| `components/stages/` | one folder for each step, with `shell/`, `ui/`, `support/` and `classSpace/` beside them |
+| `components/stages/` | one folder for each step, with `shell/`, `ui/`, `support/`, `classSpace/` and `live/` (working together) beside them |
 | `hooks/`, `App.tsx` | the wiring: `useMotionCraftAppController.ts` connects state, commands and steps |
 | `landing/`, `class/` | the pages for teachers: the home page with lessons, guides, kit and classrooms beside it, and the class space with its policies |
 | `workers/class/`, `workers/feedback/` | the two Cloudflare Workers, which share their protocols with the app in `shared/` |
@@ -75,6 +79,7 @@ cannot disagree:
 | a field in the project | `types.ts`, and a default for old files in `migrateProjectSnapshot`, which drops every field it does not read. A setting that changes the design also goes into `AUTHORED_SETTINGS` in `runtime/versions/versionPolicy.ts`. Where an app from before would build something else without the field, such projects get a version of their own (`utils/projectFormat.ts`, `portableSchemaVersion`), which it refuses |
 | a change that Undo takes back | an action in `applyProjectAction` in `utils/project.ts` |
 | something that treats pictures from files apart | `holdsPicture` in `utils/holdsPicture.ts`; the app brings in none any more, and `tests/pictures-from-files.test.ts` keeps the projects that have some |
+| something that computers tell each other while they work together | `shared/liveProtocol.ts`, with `MESSAGES` one higher when an older app could not read it, `workers/class/liveRoom.ts` and `runtime/live/` ([Working together](docs/class-space.md#working-together)) |
 | something in the class space | `shared/classProtocol.ts`, `workers/class/` with a new migration, and `docs/class-space.md`. If it keeps something new: `class/policies.ts`, `class/schools.ts` and `TEACHER_TERMS_VERSION` |
 | a page of the class site | also its rule in `deploy/class/headers` |
 | a material, or shadows, reflections and the like in 3D | `leanThree` in `vite.config.ts`. The build leaves out the parts of three.js that the app does not use, and stops at a material without a shader |

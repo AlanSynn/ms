@@ -84,7 +84,7 @@ export const WorkTogetherCard = ({ session, onInvite, onJoin, ofGroup }: {
   return <section className="grid gap-2" data-testid="work-together" aria-label="Work together">
     <div className="section-title">Work together</div>
     <strong className="live-code" data-testid="live-code-shown">{state.code}</strong>
-    <button type="button" className="btn-secondary justify-start" data-testid="live-copy" onClick={copy}><Link2 size={16} aria-hidden="true" /> Copy link</button>
+    <button type="button" className="btn-secondary justify-start" data-feature-id="project.together" data-testid="live-copy" onClick={copy}><Link2 size={16} aria-hidden="true" /> Copy link</button>
     {link && <input className="class-share-url" readOnly aria-label="Link" value={link} onFocus={event => event.currentTarget.select()} />}
     <Names state={state} />
     <button type="button" className="btn-secondary justify-start" data-testid="live-leave" onClick={() => { session.leave(); toast('You work alone now. The whole project is here.'); }}>

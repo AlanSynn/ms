@@ -13,7 +13,7 @@ export const LIVE_NOTES: Record<LiveNote, string> = {
   notFound: 'Check the code. Nobody works with this one now.',
   full: 'Six computers are there already.',
   version: 'Reload to work together.',
-  tooLarge: 'This project is too large to work on together. Use smaller pictures.',
+  tooLarge: 'This project is too large to work on together. Share it as a file.',
   tooMany: 'Wait a minute, then try again.',
   unreachable: "Can't connect. Try again, or share the project as a file.",
   ended: 'The others are gone. Your copy stays here.',
@@ -27,7 +27,7 @@ export const WorkTogetherInvite = ({ onInvite, onJoin, note, busy = false }: {
   const [code, setCode] = useState(rememberedCode);
   return <section className="grid gap-2" data-testid="work-together" aria-label="Work together">
     <div className="section-title">Work together</div>
-    <p className="text-xs text-slate-500">Everyone with the code can change this project. It is on {window.location.hostname} while you work together.</p>
+    <p className="text-xs text-slate-500">Everyone with the code can change this project. {window.location.hostname} keeps it until a day after everyone left.</p>
     <button type="button" className="btn-secondary justify-start" data-feature-id="project.together" data-testid="live-invite" disabled={busy} onClick={onInvite}>
       <UserPlus size={16} aria-hidden="true" /> Invite others
     </button>

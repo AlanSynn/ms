@@ -73,7 +73,7 @@ test.describe('class space', () => {
     expect(a.requests).toEqual([]);
     // Project has the way into a group, and a search for a word that a student would use leads there.
     await a.page.getByTestId('find-feature-entry').click();
-    await a.page.getByRole('combobox', { name: 'Find a feature' }).fill('work with a friend');
+    await a.page.getByRole('combobox', { name: 'Find a feature' }).fill('share with a friend');
     await a.page.locator('[data-feature-result="project.group"]').click();
     await expect(a.page.getByTestId('workflow-stage-project')).toHaveAttribute('aria-current', 'step');
     await a.page.getByTestId('class-invite').getByTestId('class-open-group-card').click();

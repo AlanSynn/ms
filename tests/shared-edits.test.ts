@@ -14,6 +14,20 @@ const looseIn = (project: ProjectState) => project.mechanisms.filter(mechanism =
     + Object.values(project.paths).filter(({ partId, sceneObjectId }) => sceneObjectId ? !project.sceneObjects[sceneObjectId] : !project.parts[partId]).length
     + Object.values(project.parts).filter(({ anchorJointId }) => project.skeleton?.rootJointIds.length && !project.skeleton.joints[anchorJointId]).length;
 
+// A new field of the project needs its place in utils/sharedEdits.ts, or to be named here as one's own.
+type Own = 'version' | 'revision' | 'selectedPartId' | 'selectedPathId' | 'selectedMechanismId' | 'selectedSceneObjectId' | 'processing' | 'lastExport' | 'lastFoundryExport';
+{
+    const guide = createGuideProject('stepping-tiger'), object = createDefaultSceneObject('star');
+    const full: ProjectState & Required<Omit<ProjectState, Own>> = {
+        ...guide, sceneObjects: { [object.id]: object }, sceneObjectOrder: [object.id], pathOrder: Object.keys(guide.paths),
+        motionTimeline: { durationMs: 4000 },
+        characterPackage: { id: 'package' } as Required<ProjectState>['characterPackage']
+    };
+    const copy = withEdits(createEmptyProject(), thingEdits(new Map(), thingsOf(full)));
+    const own: Record<Own, true> = { version: true, revision: true, selectedPartId: true, selectedPathId: true, selectedMechanismId: true, selectedSceneObjectId: true, processing: true, lastExport: true, lastFoundryExport: true };
+    (Object.keys(full) as (keyof ProjectState)[]).filter(key => !(key in own) && key !== 'metadata' && key !== 'settings').forEach(key => assert(same(copy[key], full[key]), `the others get ${key}`));
+}
+
 const actionFor = (project: ProjectState, roll: () => number, own: string): ProjectAction => {
     const pick = <T,>(list: readonly T[]) => list[Math.floor(roll() * list.length)];
     const id = Math.floor(roll() * 1e6);
