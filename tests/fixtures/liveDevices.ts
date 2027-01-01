@@ -64,8 +64,10 @@ export const createNetwork = ({ clock, timers, track, trackOpen, request, random
 }, delay: () => number, cookie = () => '') => {
   const network = {
     offline: false, sent: 0, bytes: 0, requests: 0,
-    /** What a school's network does to a WebSocket: it refuses it, or opens it and lets nothing through. */
-    webSockets: 'open' as 'open' | 'refused' | 'silent',
+    /** What a school's network does to a WebSocket: it refuses it, opens it and lets nothing through, or cuts it after five seconds. */
+    webSockets: 'open' as 'open' | 'refused' | 'silent' | 'cut',
+    /** How many WebSockets this computer tried. */
+    tried: 0,
     /** The share of the requests that reach the room twice. */
     twice: 0,
     sockets: new Set<{ cut: () => void; drop: () => void }>(),
@@ -89,6 +91,8 @@ export const createNetwork = ({ clock, timers, track, trackOpen, request, random
       drop: () => { gone(1006); line?.close(1006); },
     };
     network.sockets.add(ends);
+    network.tried += 1;
+    if (network.webSockets === 'cut') timers.set(() => { if (alive) ends.drop(); }, 5_000);
     if (network.offline || network.webSockets === 'refused') { timers.set(() => gone(1006), 50); return socket; }
     if (network.webSockets === 'silent') { timers.set(() => { socket.readyState = 1; }, 50); return socket; }
     up = later(up, () => void track((async () => {
@@ -189,6 +193,6 @@ export const createLiveWorld = (random: () => number = seeded(1)) => {
       phase: () => session.getState().phase,
     };
   };
-  return { clock, timers, env, db, rooms, request, advance, track, createComputer };
+  return { clock, timers, env, db, rooms, request, advance, track, trackOpen, createComputer };
 };
 export type LiveComputer = ReturnType<ReturnType<typeof createLiveWorld>['createComputer']>;

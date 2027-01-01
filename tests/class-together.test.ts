@@ -133,7 +133,7 @@ const inClass = async (group: { code: string }, projectId: string) => {
   assert.equal(saves(projectId).some(({ kind }) => kind === 'fork'), false, 'nobody ran a race');
 }
 
-// ---- a network that lets no line through: everything is as it was before ------------------------------------------
+// ---- a network that lets nothing through to a room: everything is as it was before ------------------------------------------
 {
   const { projectId, group, devices: [a] } = await startGroup(0);
   const b = createDevice('ipad');
@@ -158,6 +158,28 @@ const inClass = async (group: { code: string }, projectId: string) => {
   assert.equal(a.phase(), 'together');
   await advance(30 * SECOND);
   assert.equal(a.sync.getState().status, 'saved');
+}
+
+// ---- a network that lets no WebSocket through: the group works as with them ----------------------------------------
+{
+  const { group, projectId, devices: [a], join } = await startGroup(0);
+  const b = createDevice('ipad');
+  b.blockWebSockets();
+  await join(b);
+  await go(b.sync.openProject(b.sync.getState().projects.find(({ id }) => id === projectId)!));
+  assert.deepEqual([a.phase(), b.phase(), b.sync.getState().dialog], ['together', 'together', null], 'nobody hears of the network');
+  await a.change(turned('Head', 7));
+  await b.change(turned('Left hand', 8));
+  await advance(30 * SECOND);
+  same(a, b, 'both have the same');
+  assert.deepEqual([a.sync.getState().status, b.sync.getState().status, versionCount(projectId)], ['saved', 'saved', 2], 'one computer saves for both');
+  // The one without a WebSocket closes its page just after a change. It still goes out.
+  await b.change(turned('Head', 9));
+  await b.close();
+  await advance(30 * SECOND);
+  assert.equal(rotationOf(a, 'Head'), 9);
+  assert.deepEqual(a.session!.getState().people.map(({ color }) => color), ['Orange']);
+  assert.equal(rotationOf(await inClass(group, projectId), 'Head'), 9);
 }
 
 // ---- the teacher brings back an earlier version while two work: one of them answers for both -----------------------
@@ -259,6 +281,8 @@ for (let seed = 1; seed <= 12; seed += 1) {
   const roll = seeded(seed * 7919);
   const { group, projectId, devices } = await startGroup(2);
   const names = Object.values(devices[0].app.project.parts).map(({ name }) => name);
+  // In every other lesson two of them have a network without WebSockets.
+  if (seed % 2) devices.slice(1).forEach(device => device.blockWebSockets());
   for (let step = 0; step < 60; step += 1) {
     const device = devices[Math.floor(roll() * 3)];
     const what = roll();
@@ -288,4 +312,4 @@ for (let seed = 1; seed <= 12; seed += 1) {
   for (const device of devices) await device.close();
 }
 
-console.log(`Class together passed: one computer saves for all, handover, the last one to leave, the next lesson, a blocked line, a restored version, sleep, both choices, a picture that is too large, and 12 lessons of three computers with ${count} versions and no race.`);
+console.log(`Class together passed: one computer saves for all, handover, the last one to leave, the next lesson, a blocked line, blocked WebSockets, a restored version, sleep, both choices, a picture that is too large, and 12 lessons of three computers with ${count} versions and no race.`);
