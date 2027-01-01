@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 
 import type { BodyPartLayer, MechanismConfig, Point, ProjectMotionPath, ProjectState } from '../types';
+import { ownerLocalToScene, sceneToOwnerLocal } from '../utils/artwork';
 import { createBuildPlanV1 } from '../utils/buildPlan';
 import { buildFix } from '../utils/buildReady';
 import { characterPinPlan } from '../utils/characterPinPlan';
@@ -15,6 +16,8 @@ import { mechanismBindingsConflict, mechanismOutputBindings } from '../utils/mec
 import { fitMechanismToTargetPath } from '../utils/mechanismRecommendations';
 import { createMotionPathForTarget, motionPathReadiness, motionPreviewForPaths, motionPreviewForProject } from '../utils/motion';
 import { movingPicture } from '../utils/movingPicture';
+import { outlinesMeet } from '../utils/outlineContainment';
+import { fabricablePartOutlinePoints, partLandmarkLocalPoints } from '../utils/partGeometry';
 import { applyProjectAction, createDefaultMechanism, createSampleProject, loadProjectSnapshot } from '../utils/project';
 import { serializeProject } from '../utils/projectSerialization';
 
@@ -110,15 +113,27 @@ assert(TURNS.some(turn => reaches(turn, turn)) && TURNS.some(first => TURNS.some
 const wide = withNod(120);
 assert.deepEqual(reasons(wide), ['Make the path of Head smaller', undefined]);
 
-// What is built: the trunk in front of the head, both behind the body, and the head's mechanism holds the head only.
+// What is built: the head right in front of the body, as it is drawn, the trunk behind it, in the layers that it has in the guide,
+// and the head's mechanism holds the head only.
 const both = fitted(drawn, 'path-head');
 const { levels } = characterPinPlan(both);
-const level = (id: string) => levels.get(id)!;
-assert(level('nose_upper') > level('head') && level('nose_upper') > level('nose_lower') && level('nose_upper') < level('torso'));
+const inGuide = characterPinPlan(guide).levels;
+assert.equal(levels.get('head'), levels.get('torso')! + 1);
+for (const id of ['nose_upper', 'nose_lower', 'torso', 'near_front_upper']) assert.equal(levels.get(id), inGuide.get(id), id);
+// The upper trunk comes right behind the head, where the body is. So neither it nor the pin of the head ever comes to the body.
+const outline = (id: string, parts: ProjectState['parts'] = both.parts) => fabricablePartOutlinePoints(both.parts[id], partLandmarkLocalPoints(both.parts[id], both.skeleton)).map(point => ownerLocalToScene(point, (parts[id] ?? both.parts[id]).transform));
+const pin = characterPinPlan(both).freePivots.find(({ mechanismId }) => mechanismId === both.mechanisms[1].id)!.scene;
+for (const first of TURNS) for (const second of TURNS) {
+    const { parts } = motionPreviewForProject(both, both.mechanisms, [first, second]);
+    const at = ownerLocalToScene(sceneToOwnerLocal(pin, both.parts.head.transform), parts.head.transform);
+    assert(!outlinesMeet(outline('nose_upper', parts), outline('torso'), 1));
+    for (const id of ['torso', 'nose_upper', 'nose_lower', 'far_front_upper']) assert(!outlinesMeet([at, at], outline(id, parts), 5 * SCENE_PX_PER_MM), `the spacers of the head pass ${id}`);
+    assert(!outlinesMeet(outline('head', parts), outline('near_front_upper'), 1), 'nothing else is in the way of the head');
+}
 assert.deepEqual(drivenLimbs(both).map(({ partIds }) => [...partIds].sort()), [['nose_lower', 'nose_upper'], ['head']]);
 const plan = createBuildPlanV1(both);
 assert.deepEqual(plan.mechanisms.map(({ recipe }) => recipe.assemblySteps.at(-1)!.instruction.replace(/hole \d/, 'hole')), [
-    'Fasten Trunk, lower to hole of the coupler, with a spacer.', 'Fasten Head to hole of the output link, with 2 spacers.'
+    'Fasten Trunk, lower to hole of the coupler, with a spacer.', 'Fasten Head to hole of the output link, with 5 spacers.'
 ]);
 // In the pictures of the second mechanism the trunk is on the first one already, and hangs on the head as it is now.
 const placed = plan.mechanisms[1].moves;

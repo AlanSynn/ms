@@ -61,4 +61,5 @@ blue button, the next step; in the bar it is Play.
 - Starter rig shows the plain figure and the people as pictures. The picture is the label. Only a screen reader gets
   words, and they say what is drawn, never what somebody is.
 - A guide is a start to change, never a locked demo. Its card shows the result with one `Change …` and one `Build …`, it
-  opens on Character with `Make it yours`, and Reset brings it back.
+  opens on Character with `Make it yours`, and Reset brings it back. `Make it yours` can offer one more motion in a few words.
+  Its button opens Path with the part chosen, and the student draws the path.

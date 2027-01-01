@@ -58,6 +58,7 @@ type FoundryCanvasPaneProps = {
   userPathZ: number;
   targetPathId?: string;
   kit: PhysicalKitSettings;
+  turnedMm?: number;
   performancePreset: ProjectState["settings"]["performancePreset"];
   isPickingAnchor: boolean;
   motionWarning?: string | null;
@@ -101,6 +102,7 @@ export const FoundryCanvasPane = ({
   userPathZ,
   targetPathId,
   kit,
+  turnedMm,
   performancePreset,
   isPickingAnchor,
   motionWarning,
@@ -209,6 +211,7 @@ export const FoundryCanvasPane = ({
         sample: playbackSample,
       } : undefined}
       kit={kit}
+      turnedMm={turnedMm}
       {...view.preview}
       transientFrame={transientFrame}
       rigOpacity={foundryRigOpacity / 100}

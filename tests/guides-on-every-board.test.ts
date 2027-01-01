@@ -6,8 +6,10 @@ import { validateForFabrication } from '../utils/fabricationValidation';
 import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
 import { kitWithMeasurement, type KitDefinition } from '../utils/kitDefinition';
 import { motionPreviewForProject } from '../utils/motion';
+import { preferredMotionJointId } from '../utils/motionChains';
 import { createGuideProject } from '../utils/guideFigures';
-import { applyProjectAction, CLASSROOM_LESSONS, createEmptyProject, lessonOnBoard, loadProjectSnapshot, resetProjectToLessonBaseline } from '../utils/project';
+import { fitMechanismToTargetPath } from '../utils/mechanismRecommendations';
+import { applyProjectAction, classroomLessonById, CLASSROOM_LESSONS, createDefaultMechanism, createEmptyProject, lessonOnBoard, loadProjectSnapshot, nextInLesson, resetProjectToLessonBaseline } from '../utils/project';
 import { serializeProject } from '../utils/projectSerialization';
 import { isMechanismTypeEnabled } from '../utils/mechanismTemplates';
 
@@ -65,6 +67,27 @@ for (const { id } of guides) for (const board of Object.keys(BOARDS) as Array<ke
     }
     // Back on the board and with the kit it had, it is what it was.
     assert.equal(made(withKit(withBoard(ways['the board changed'], '15 x 15'), undefined)), made(createGuideProject(id)), `${id}: back from ${board} and ${kitName}`);
+}
+
+// What a guide offers to do next can be drawn, fitted and built on every board: here the part goes to and fro by 20 degrees. With a
+// kit the guide offers nothing, and it stops when the path is there.
+for (const { id, next } of guides.map(({ id }) => classroomLessonById(id)!)) for (const board of Object.keys(BOARDS) as Array<keyof typeof BOARDS>) {
+    const opened = lessonOnBoard(createGuideProject(id), withBoard(createEmptyProject(), board).settings);
+    assert.equal(nextInLesson(opened), next, `${id}: offered`);
+    if (!next) continue;
+    for (const kit of [LEGO_TECHNIC, measured.kit]) assert.equal(nextInLesson(withKit(opened, kit)), undefined, `${id}: not with a kit`);
+    const targetAnchorJointId = preferredMotionJointId(opened, next.partId, undefined, { preferDistalWhenRoot: true })!;
+    const around = opened.skeleton!.joints[opened.parts[next.partId].anchorJointId].position;
+    const end = opened.skeleton!.joints[targetAnchorJointId].position;
+    const points = Array.from({ length: 48 }, (_, step) => {
+        const [away, out] = [Math.PI / 18 * Math.cos(step / 24 * Math.PI), 1.05 + 0.05 * Math.sin(step / 24 * Math.PI)];
+        const [dx, dy] = [(end.x - around.x) * out, (end.y - around.y) * out];
+        return { x: around.x + dx * Math.cos(away) - dy * Math.sin(away), y: around.y + dx * Math.sin(away) + dy * Math.cos(away) };
+    });
+    const drawn = applyProjectAction(opened, { type: 'upsert_path', path: { id: 'next', partId: next.partId, targetAnchorJointId, points, duration: 1600, closed: true, enabled: true, visible: true, source: 'drawn', warnings: [] } });
+    assert.equal(nextInLesson(drawn), undefined, `${id}: offered once`);
+    const fitted = applyProjectAction(drawn, { type: 'upsert_mechanism', mechanism: fitMechanismToTargetPath(drawn, { ...createDefaultMechanism('4bar', 'next'), targetPathId: 'next', targetPartId: next.partId, targetAnchorJointId }, 'next') });
+    assert.deepEqual(validateForFabrication(fitted).errors, [], `${id}, ${board}: what it offers can be built`);
 }
 
 // What a student made of it stays: the paint and the joints of the character with the guide's motion, a changed path or mechanism as it is.

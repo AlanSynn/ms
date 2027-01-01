@@ -181,6 +181,8 @@ export type BuildPlanMechanismV1 = {
     sourceMechanismId: string;
     label: string;
     mechanism?: MechanismConfig;
+    /** Where it turns a part in front of the character, how far from the board the front of that is. */
+    turnedMm?: number;
     recipe: FabricationRecipe;
     geometry: BuildPlanMechanismGeometryV1;
     /** The pieces of the character and the objects that it moves, by their ids in the project, where it holds them in that drawing. */

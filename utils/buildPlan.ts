@@ -222,6 +222,7 @@ export const createBuildPlanV1 = (
             sourceMechanismId: recipe.mechanismId,
             label: section.label,
             mechanism: candidate.mechanism ? cloneSerializable(candidate.mechanism) : undefined,
+            turnedMm: characterPinPlan(project).turnedMm.get(recipe.mechanismId),
             recipe,
             geometry: buildMechanismGeometryV1(candidate.mechanism, recipe, project.settings.physicalKit),
             moves: candidate.mechanism ? heldByMechanism(project, candidate.mechanism, candidates.slice(0, mechanisms.length).flatMap(before => before.mechanism ?? [])) : [],

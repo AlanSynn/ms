@@ -1,7 +1,7 @@
-import type { MechanismConfig, PhysicalKitSettings } from '../types';
+import type { MechanismConfig } from '../types';
 import type { Piece } from './collidingParts';
 import { SCENE_PX_PER_MM } from './coordinates';
-import { CARD_MM, mechanismParts, type MechanismPart } from './mechanismParts';
+import { CARD_MM, type MechanismPart } from './mechanismParts';
 import { outlinesMeet, SAME_POINT, segmentDistance } from './outlineContainment';
 import { partBands, ROOM_MM, type Band } from './passingParts';
 
@@ -12,7 +12,7 @@ import { partBands, ROOM_MM, type Band } from './passingParts';
  */
 
 /** One of two mechanisms: what it is made of, and what it moves. Where the links collide already, nobody has to know the pieces. */
-export type Side = { mechanism: MechanismConfig; pieces: () => readonly Piece[] };
+export type Side = { mechanism: MechanismConfig; parts: readonly MechanismPart[]; pieces: () => readonly Piece[] };
 /**
  * Turns of these cranks, an angle for each. So many `inARow` belong to one position of what both sides have in common: each place of
  * one side is compared with as many of the other. When both turn together it is one.
@@ -30,12 +30,11 @@ const room = ROOM_MM * SCENE_PX_PER_MM;
 const TOUCH = SAME_POINT;
 
 type Solid = { part: MechanismPart; backMm: number; frontMm: number; at: Array<Band | undefined>; left: number; right: number; low: number; high: number };
-const known = new WeakMap<MechanismConfig, { angles: readonly number[]; kit: PhysicalKitSettings; solids: Solid[] }>();
+const known = new WeakMap<readonly MechanismPart[], { angles: readonly number[]; solids: Solid[] }>();
 
-const solidsOf = (mechanism: MechanismConfig, kit: PhysicalKitSettings, angles: readonly number[]): Solid[] => {
-    const before = known.get(mechanism);
-    if (before?.kit === kit && before.angles.length === angles.length && before.angles.every((angle, moment) => angle === angles[moment])) return before.solids;
-    const parts = mechanismParts(mechanism, kit);
+const solidsOf = ({ mechanism, parts }: Side, angles: readonly number[]): Solid[] => {
+    const before = known.get(parts);
+    if (before?.angles.length === angles.length && before.angles.every((angle, moment) => angle === angles[moment])) return before.solids;
     const moments = partBands(mechanism, parts, angles);
     const solids = parts.map((part, index): Solid => {
         const at = moments.map(bands => bands?.[index]);
@@ -47,7 +46,7 @@ const solidsOf = (mechanism: MechanismConfig, kit: PhysicalKitSettings, angles: 
             left: Math.min(...xs) - reach, right: Math.max(...xs) + reach, low: Math.min(...ys) - reach, high: Math.max(...ys) + reach
         };
     });
-    known.set(mechanism, { angles, kit, solids });
+    known.set(parts, { angles, solids });
     return solids;
 };
 
@@ -60,8 +59,8 @@ export const everMeet = <A, B>(a: ReadonlyArray<A | undefined>, b: ReadonlyArray
     });
 
 /** The first thing of one mechanism that runs into one of the other during these turns, or undefined. */
-export const linksCollide = (kit: PhysicalKitSettings, ours: Side, theirs: Side, turns: readonly [Turns, Turns]): LinkCollision | undefined => {
-    const [own, others] = [ours, theirs].map(({ mechanism }, side) => solidsOf(mechanism, kit, turns[side].each.map(turn => turn[turns[side].mechanisms.indexOf(mechanism)])));
+export const linksCollide = (ours: Side, theirs: Side, turns: readonly [Turns, Turns]): LinkCollision | undefined => {
+    const [own, others] = [ours, theirs].map((one, side) => solidsOf(one, turns[side].each.map(turn => turn[turns[side].mechanisms.indexOf(one.mechanism)])));
     // A pin and its spacers go through the links, so whatever has a better name comes first.
     const byName = (solids: Solid[]) => [...solids].sort((a, b) => Number(a.part.kind === 'pin' || a.part.kind === 'spacer') - Number(b.part.kind === 'pin' || b.part.kind === 'spacer'));
     const pieceMeets = (solids: Solid[], pieces: readonly Piece[], sides = turns) => byName(solids).find(solid => pieces.some(piece =>

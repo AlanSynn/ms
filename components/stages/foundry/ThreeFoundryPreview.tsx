@@ -152,6 +152,8 @@ export type ThreeFoundryPreviewProps = {
     minFrameIntervalMs?: number;
   };
   kit: PhysicalKitSettings;
+  /** For a mechanism without its character (`mechanismParts`). */
+  turnedMm?: number;
   camera: FoundryCamera;
   cameraFit?: WorkingPreviewFit;
   onCameraFit?: (camera: FoundryCamera) => void;
@@ -817,6 +819,7 @@ export const ThreeFoundryPreview = ({
   simulation,
   playback,
   kit,
+  turnedMm,
   camera,
   cameraFit,
   onCameraFit,
@@ -1582,9 +1585,11 @@ export const ThreeFoundryPreview = ({
     const activeExplode = frame.explode ?? explode;
     // A type that nobody can cut has no parts, and one with wrong sizes would show what cannot be built.
     const canBeShown = physicalValidationErrors.every((error) => error === NO_MOTION);
-    const rigParts = canBeShown ? mechanismParts(activeMechanism, kit) : [];
     // With the character comes what holds it in front of the mechanism, once it stands there.
-    const pinPlan = activeAutomataContext?.showCharacter ? characterPinPlan(activeAutomataContext.project) : undefined;
+    const characterPlan = activeAutomataContext && characterPinPlan(activeAutomataContext.project);
+    const pinPlan = activeAutomataContext?.showCharacter ? characterPlan : undefined;
+    const partsFor = (item: MechanismConfig) => mechanismParts(item, kit, characterPlan ? characterPlan.turnedMm.get(item.id) : turnedMm);
+    const rigParts = canBeShown ? partsFor(activeMechanism) : [];
     const parts = pinPlan && !activeAssemblySceneFrame?.hungPieceIds?.length ? [...rigParts, ...pinPlan.stand] : rigParts;
     const standHoles = Object.fromEntries(pinPlan?.fixedPins.map(({ scene }, index) => [`T${index + 1}`, sceneToFoundryPreview(scene)]) ?? []);
     // While it is built, the parts of the step come down onto what is there. Otherwise every layer moves, and Explode ends
@@ -1597,7 +1602,7 @@ export const ThreeFoundryPreview = ({
     const addedIds = new Set(activeAssemblySceneFrame?.visibleParts.map(({ partId }) => partId));
     const heights = foundryStackHeights(rigParts, simulation.scale, explodeMm);
     const builtHeights = laterIds.size ? foundryStackHeights(rigParts.filter((part) => !isLater(part)), simulation.scale, explodeMm) : heights;
-    const stillZ = pinPlan ? heights.card(Math.max(pinPlan.standMm, stackHeightMm(rigParts))) : 0;
+    const stillZ = pinPlan ? heights.card(Math.max(pinPlan.standMm, canBeShown ? stackHeightMm(mechanismParts(activeMechanism, kit)) : 0)) : 0;
     const scene = sceneRef.current;
     const renderer = rendererRef.current;
     const cam = cameraRef.current;
@@ -1691,7 +1696,7 @@ export const ThreeFoundryPreview = ({
     });
     const beside = activeAutomataContext?.beside ?? [];
     if (!initialTopologySettlement || initialTopologySettlement.complete) beside.forEach((other) => {
-      const otherParts = mechanismParts(other.mechanism, kit);
+      const otherParts = partsFor(other.mechanism);
       renderFoundryParts({
         pool: objectPool,
         geometryCache: geometryCacheRef.current,
