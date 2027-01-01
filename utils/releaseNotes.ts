@@ -26,12 +26,12 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [{
     title: 'Work on one project together',
     text: 'Press Invite others in Project and pass on the code. Up to six computers can change the project at the same time. A group with a card does not need a code.',
     destination: 'project.together',
-    image: { path: 'release-notes/work-together-v1.png', size: [1000, 500], alt: '' },
+    image: { path: 'release-notes/work-together-v1.png', size: [1000, 500], alt: 'Project with a code of six characters, Copy link, and who is here: Orange, you, and Purple in Path Editor. Beside it, the character that both work on.' },
   }, {
     title: 'Show your work in the gallery',
     text: 'Press Put in the gallery in Project. Your work moves there, and everyone can turn it and make a copy. A work of a class waits for its teacher.',
     destination: 'project.gallery',
-    image: { path: 'release-notes/gallery-v1.png', size: [1000, 500], alt: '' },
+    image: { path: 'release-notes/gallery-v1.png', size: [1000, 500], alt: 'Three works of the gallery: Magician who cheers, Gymnast who jumps and Someone who dances, each with its links and the button Make your own.' },
   }],
 }, {
   id: 'pick-a-person-v1',
