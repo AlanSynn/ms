@@ -135,8 +135,8 @@ export const buildCharacterBuildSectionV1 = (project: ProjectState): CharacterBu
             id: `${role}-${jointId}`,
             ref: characterPinRef(role, jointId),
             jointId,
-            // A pin that holds one piece still is in a hole of the board, not at the joint.
-            label: role === 'fixed_pin' && isBoardPin(pin) ? pin.partNames[0] : joint.name || titleCaseJointLabel(jointId),
+            // A pin that holds one piece still is in a hole of the board, and one that turns a piece is in the middle of it, not at the joint.
+            label: role === 'fixed_pin' && isBoardPin(pin) || role === 'moving_pin' && (pin.scene.x !== joint.position.x || pin.scene.y !== joint.position.y) ? pin.partNames[0] : joint.name || titleCaseJointLabel(jointId),
             role,
             scene: pin.scene,
             boardCoordinate: board?.valid ? board.label : undefined,
