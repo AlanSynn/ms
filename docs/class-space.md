@@ -367,7 +367,7 @@ Several computers edit one project at the same time, in a room: one Durable Obje
   - Have the teacher terms, the privacy notice, and the page for schools reviewed. Georgia Tech's rules on the use of its name may apply to naming it on the pages.
   - Make `hello@motioncraft.org` reach the operator before the pages go live (Operations).
   - In the United States, the amended COPPA Rule took effect on 2025-06-23, with compliance required by 2026-04-22. School authorization was not codified; the FTC continues its existing guidance for educational use only.
-  - The gallery publishes what children make without a parent's or, outside a class, a teacher's yes. It asks for nothing about the child and takes no free text, but paint can show anything. Have this reviewed with the notice.
+  - The gallery publishes what children make without a parent's or, outside a class, a teacher's yes. It asks for nothing about the child and takes no free text, but paint can show anything. The owner decided on 2027-01-01 that a student may do this alone: nobody can know how old a visitor is, and nothing about them is asked.
   - Under FERPA, the class space acts as a school official, and a district may ask for a data protection agreement. MotionCraft does not sign one at this time; the page for schools says so and points to files only.
   - In Korea, PIPA requires a legal guardian's consent for children under 14.
   - The terms ask teachers to follow their school's rules for student work and to get any permission those rules require.
