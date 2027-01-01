@@ -293,7 +293,7 @@ Several computers edit one project at the same time, in a room: one Durable Obje
 
 **An invitation** is a code of six characters. Nobody signs in for it, and no class is involved. Each computer has a full copy of the project and keeps it when it leaves.
 
-**Limits** (`LIVE_LIMITS`): 8 MiB for a project, 4 MiB for one thing, 4,000 things, six computers, 20 messages a second for each line.
+**Limits** (`LIVE_LIMITS`): 8 MiB for a project, 4 MiB for one thing, 4,000 things, six computers, 20 messages a second for each line. Only an old project with pictures from files gets over them (`holdsPicture` in `utils/holdsPicture.ts`). The Project step says so then, and a group takes turns with the lease.
 
 **What ends a room.** Deleting the project, its group, its class or the account, archiving the class, a new card and Sign out all devices close its lines and erase it at once. A room also asks every ten minutes, while somebody edits, whether the sessions in it still count. Every room is erased 24 hours after the last computer left.
 

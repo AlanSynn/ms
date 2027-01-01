@@ -1,10 +1,13 @@
 // Several computers change one project at once, over lines that are slow and break. When it is quiet, all show the same.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import type { ProjectAction, ProjectState } from '../types';
 import { readEdit } from '../runtime/live/readEdit';
 import { createGuideProject } from '../utils/guideFigures';
+import { holdsPicture } from '../utils/holdsPicture';
 import { mechanismOutputBindings } from '../utils/mechanismBindings';
-import { applyProjectAction, createDefaultMechanism, createDefaultSceneObject, createEmptyProject } from '../utils/project';
+import { withPerson } from '../utils/people';
+import { applyProjectAction, createDefaultMechanism, createDefaultSceneObject, createEmptyProject, migrateProjectSnapshot } from '../utils/project';
 import { editsBetween, repaired, same, thingEdits, thingsOf, withEdits } from '../utils/sharedEdits';
 import { createLiveWorld, differences, seeded, type LiveComputer } from './fixtures/liveDevices';
 
@@ -26,6 +29,22 @@ type Own = 'version' | 'revision' | 'selectedPartId' | 'selectedPathId' | 'selec
     const copy = withEdits(createEmptyProject(), thingEdits(new Map(), thingsOf(full)));
     const own: Record<Own, true> = { version: true, revision: true, selectedPartId: true, selectedPathId: true, selectedMechanismId: true, selectedSceneObjectId: true, processing: true, lastExport: true, lastFoundryExport: true };
     (Object.keys(full) as (keyof ProjectState)[]).filter(key => !(key in own) && key !== 'metadata' && key !== 'settings').forEach(key => assert(same(copy[key], full[key]), `the others get ${key}`));
+}
+
+// The pictures of a project from before 0.0.34 get to the others too.
+{
+    const old = migrateProjectSnapshot(JSON.parse(readFileSync('tests/fixtures/pictures-from-files.motioncraft', 'utf8')).project);
+    const copy = withEdits(createEmptyProject(), thingEdits(new Map(), thingsOf(old)).flatMap(edit => readEdit(JSON.parse(JSON.stringify(edit))) ?? []));
+    assert(holdsPicture(old) && holdsPicture(copy));
+    assert.deepEqual(differences(old, copy), []);
+}
+
+// Change person changes many pieces at once, and is an edit like any other.
+{
+    const before = createGuideProject('waving-arm'), after = withPerson(before, 'headscarf');
+    const edits = editsBetween(before, after).flatMap(edit => readEdit(JSON.parse(JSON.stringify(edit))) ?? []);
+    assert(edits.length > 10);
+    assert.deepEqual(differences(after, withEdits(before, edits)), []);
 }
 
 const actionFor = (project: ProjectState, roll: () => number, own: string): ProjectAction => {

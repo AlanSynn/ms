@@ -2,6 +2,7 @@
 // saves for all, nobody is asked about another device, and what goes wrong ends where it does without a room.
 import assert from 'node:assert/strict';
 import { createLinkStore } from '../runtime/classSpace/classLinks';
+import { LIVE_LIMITS } from '../shared/liveProtocol';
 import type { ProjectState } from '../types';
 import { createLessonProject } from '../utils/project';
 import { createClassWorld } from './fixtures/classDevices';
@@ -23,14 +24,14 @@ const revOf = (projectId: string) => (db.sqlite.query('SELECT rev FROM projects 
 const go = async (work: unknown, ms = 2 * SECOND) => { void work; await advance(ms); };
 
 /** A group whose first computer made a project out of a guide, and as many others as wanted in it too. */
-const startGroup = async (others = 1) => {
+const startGroup = async (others = 1, project = createLessonProject('waving-arm')) => {
   const group = await addGroup(`Group ${clock.now % 1e6} ${Math.random()}`);
   const join = async (device: Device) => {
     device.sync.start();
     await go(device.sync.openGroupCard());
     await go(device.sync.join(group.code, true));
   };
-  const first = createDevice('chromebook', createLessonProject('waving-arm'));
+  const first = createDevice('chromebook', project);
   await join(first);
   await go(first.sync.saveCurrentToGroup());
   const projectId = linkOf(first).projectId;
@@ -236,6 +237,22 @@ for (const mine of [true, false]) {
   assert.equal(saves(projectId).some(({ kind }) => kind === 'fork'), false);
 }
 
+// ---- a picture in an old project is too large for a room: the group takes turns as without one, and hears why --------
+{
+  const start = createLessonProject('waving-arm'), [torso] = Object.values(start.parts);
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const textureUrl = `data:image/png;base64,${Buffer.concat([png, Buffer.alloc(LIVE_LIMITS.thingBytes, 1)]).toString('base64')}`;
+  const { projectId, devices: [a, b] } = await startGroup(1, { ...start, parts: { ...start.parts, [torso.id]: { ...torso, textureUrl } } });
+  assert.deepEqual([a, b].map(device => [device.phase(), device.session!.getState().note]), [['alone', 'tooLarge'], ['alone', 'tooLarge']]);
+  const { dialog } = b.sync.getState();
+  assert(dialog?.kind === 'lease', 'the second one hears that somebody edits');
+  await go(b.sync.openProject(dialog.project, true), 5 * SECOND);
+  assert.equal(b.sync.getState().dialog, null, 'and is asked once');
+  await b.change(turned('Head', 40));
+  await advance(MINUTE);
+  assert.deepEqual([b.sync.getState().status, versionCount(projectId)], ['saved', 2]);
+}
+
 // ---- a lesson of a group of three, with connections that come and go -----------------------------------------------
 let count = 0;
 for (let seed = 1; seed <= 12; seed += 1) {
@@ -271,4 +288,4 @@ for (let seed = 1; seed <= 12; seed += 1) {
   for (const device of devices) await device.close();
 }
 
-console.log(`Class together passed: one computer saves for all, handover, the last one to leave, the next lesson, a blocked line, a restored version, sleep, both choices, and 12 lessons of three computers with ${count} versions and no race.`);
+console.log(`Class together passed: one computer saves for all, handover, the last one to leave, the next lesson, a blocked line, a restored version, sleep, both choices, a picture that is too large, and 12 lessons of three computers with ${count} versions and no race.`);

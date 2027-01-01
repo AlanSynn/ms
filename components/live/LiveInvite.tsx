@@ -13,7 +13,7 @@ export const LIVE_NOTES: Record<LiveNote, string> = {
   notFound: 'Check the code. Nobody works with this one now.',
   full: 'Six computers are there already.',
   version: 'Reload to work together.',
-  tooLarge: 'This project is too large to work on together. Share it as a file.',
+  tooLarge: 'The pictures in this project are too large to work on together. Take turns, or share it as a file.',
   tooMany: 'Wait a minute, then try again.',
   unreachable: "Can't connect. Try again, or share the project as a file.",
   ended: 'The others are gone. Your copy stays here.',

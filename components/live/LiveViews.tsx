@@ -68,7 +68,7 @@ export const WorkTogetherCard = ({ session, onInvite, onJoin, ofGroup }: {
   const state = useLive(session);
   const [link, setLink] = useState<string>();
   if (state.group || (ofGroup && !state.code)) {
-    const note = state.note === 'version' || state.note === 'full' ? state.note : undefined;
+    const note = state.note === 'version' || state.note === 'full' || state.note === 'tooLarge' ? state.note : undefined;
     return state.phase === 'together' || note ? <section className="grid gap-2" data-testid="work-together" aria-label="Work together">
       <div className="section-title">Work together</div>
       {note ? <p className="text-xs" role="status">{LIVE_NOTES[note]}</p> : <Names state={state} />}
