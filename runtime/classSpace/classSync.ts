@@ -16,6 +16,7 @@ import {
   type ClassWork, type ReadyView,
 } from './classSyncModel';
 import { createClassTransfer, type ClassContent } from './classTransfer';
+import type { GroupTarget } from '../live/liveSession';
 
 /** Saves the engine starts by itself. They wait while the Worker asked saves to wait; a student's own Save now does not. */
 const AUTOMATIC_SAVES = new Set(['idle', 'interval', 'hidden', 'online', 'stage', 'again', 'resume']);
@@ -52,6 +53,11 @@ export const createClassSync = (deps: ClassSyncDeps) => {
   let starting: { previous: string | undefined; openProject: string; lesson: ClassLesson | null; seen: string[]; shown: boolean } | null = null;
   /** A group version was opened: the next branch the app reports continues it, if it holds that project. */
   let awaiting: { link: ClassLink; projectId: string; previous: string | undefined; unlink?: string } | null = null;
+  /** The others of the group in the open project. `met` is what this computer knew of them last, and `away` that the page is hidden. */
+  const room = () => deps.room?.now();
+  let met: { visit?: string; projectId: string; news: string } | null = null;
+  let hearing = false;
+  let away = false;
   let idleTimer: unknown;
   let maxTimer: unknown;
   let retryTimer: unknown;
@@ -82,7 +88,7 @@ export const createClassSync = (deps: ClassSyncDeps) => {
   const groupProject = (link: ClassLink) => state.projects.find(item => item.id === link.projectId);
   /** The other device that has this project open for editing. */
   const editorOf = (link: ClassLink | undefined) => {
-    const lease = link && state.session?.groupId === link.groupId ? groupProject(link)?.lease : null;
+    const lease = link && !room()?.together() && state.session?.groupId === link.groupId ? groupProject(link)?.lease : null;
     return lease && lease.deviceId !== deps.device.id && lease.until > deps.now() ? lease.deviceKind : null;
   };
   const statusOf = (link: ClassLink | undefined): ClassSyncStatus => {
@@ -163,6 +169,8 @@ export const createClassSync = (deps: ClassSyncDeps) => {
   };
 
   const saveOnce = async (keepalive: boolean, target: { projectId?: string }) => {
+    const place = await room()?.ready(keepalive);
+    if (place === null) { schedule(); return; }
     const branchId = deps.app.branchId();
     if (!branchId) return;
     // Fixed before any request: a student who opens something else meanwhile still gets this work saved.
@@ -176,8 +184,10 @@ export const createClassSync = (deps: ClassSyncDeps) => {
     set({ status: 'saving' });
     link ??= await addToGroup(branchId, project);
     target.projectId = link.projectId;
-    const sent = await transfer.send(link, content, keepalive);
+    const sent = await transfer.send(link, content, keepalive, place, room()?.knows);
+    if (sent.kind === 'met') { again = true; return; }
     if (sent.kind !== 'same') rememberProject(sent.project);
+    else if (place) room()?.saved({ rev: link.rev, versionId: link.versionId, seq: place });
     // The student opened another project meanwhile: only the closed branch's link changes.
     const moved = deps.app.branchId() !== branchId;
     if (sent.kind === 'race' && !moved) {
@@ -199,6 +209,7 @@ export const createClassSync = (deps: ClassSyncDeps) => {
     show({ savedAt: sent.kind === 'saved' ? sent.savedAt : state.savedAt, notice: null });
     if (!done) schedule();
     else if (sent.kind === 'behind') await openLatest(sent.project);
+    else if (adding && deps.room) void guarded(() => checkLinked(true), link.projectId);
   };
 
   /** Work for a project the student just closed runs in order: its last change, then releasing its lease. */
@@ -208,17 +219,22 @@ export const createClassSync = (deps: ClassSyncDeps) => {
     closing = track(closing.then(async () => { await running; await work(); }).catch(() => undefined));
   };
   /** Sends the last change of a closed group project; after a race, the choice waits for its next open. */
-  const flushClosed = async (branchId: string, source: ClassContent) => {
+  const flushClosed = async (branchId: string, source: ClassContent, place?: number) => {
     deps.links.update(branchId, { pendingSince: deps.now() });
     const link = deps.links.get(branchId);
     if (!link || state.session?.groupId !== link.groupId) return;
-    const sent = await transfer.send(link, source);
-    if (sent.kind !== 'same') rememberProject(sent.project);
+    const sent = await transfer.send(link, source, false, place);
+    if (sent.kind !== 'same' && sent.kind !== 'met') rememberProject(sent.project);
     deps.links.update(branchId, { ...(sent.kind === 'saved' ? sent.patch : {}), pendingSince: null });
   };
 
   const save = (reason: string, keepalive = false): Promise<void> => {
     if (state.race && reason !== 'keep') return Promise.resolve();
+    if (room()?.leaves(reason)) {
+      // Nobody saved for a minute. The computer that saves can be gone without a word, and the room finds out when somebody asks.
+      if (reason === 'interval' && hasPending()) { room()!.ask(); schedule(); }
+      return Promise.resolve();
+    }
     if (AUTOMATIC_SAVES.has(reason) && deps.now() < pausedUntil) return Promise.resolve();
     if (saving) { again = true; return saving; }
     clearTimers();
@@ -232,6 +248,7 @@ export const createClassSync = (deps: ClassSyncDeps) => {
         fail(error, target.projectId);
       } finally {
         saving = null;
+        roomChanged();
         if (again) { again = false; void save('again'); }
       }
     })());
@@ -247,6 +264,8 @@ export const createClassSync = (deps: ClassSyncDeps) => {
   /** Whether the class has this work exactly as it is now, in the project it continues or as the version a race kept. */
   const inClass = async (branchId: string | undefined, project: ProjectState) => {
     const link = deps.links.get(branchId);
+    // The others have it on their screens, and one of them saves it.
+    if (branchId === deps.app.branchId() && room()?.others() && room()!.settled()) return true;
     const fork = branchId === deps.app.branchId() ? state.race?.fork.snapshotId : undefined;
     if (!fork && (!link?.snapshotId || link.pendingSince !== null)) return false;
     const { snapshotId } = await deps.encode(project);
@@ -276,10 +295,20 @@ export const createClassSync = (deps: ClassSyncDeps) => {
     rememberProject({ ...project, lease: answer.lease });
     return answer;
   };
-  /** Tells the group's other devices that this one edits; asks first when another device does. */
-  const takeLease = async (project: ProjectSummary, force: boolean) => {
+  /** Loads what the computers of a group need to be in one room. Without it they work in turns. */
+  const loadRoom = async () => {
+    const loaded = await deps.room?.open().catch(() => undefined);
+    if (loaded && !hearing) { hearing = true; loaded.subscribe(roomChanged); }
+    return loaded;
+  };
+  /**
+   * Tells the group's other devices that this one edits; asks first when another device does, unless it `joins` that one in
+   * the room of the project.
+   */
+  const takeLease = async (project: ProjectSummary, force: boolean, joins = false) => {
     const lease = await askLease(project, force);
     if (lease.granted || !lease.lease) return true;
+    if (joins && await (await loadRoom())?.reaches(project.id)) return true;
     set({ dialog: { kind: 'lease', project, lease: lease.lease, back: state.dialog?.kind === 'group' }, busy: null });
     return false;
   };
@@ -297,8 +326,10 @@ export const createClassSync = (deps: ClassSyncDeps) => {
       link: linkFor(project, { rev: project.rev, versionId: version.id, snapshotId: version.snapshotId, pendingSince: null }),
       projectId: opened.metadata.id, previous: deps.app.branchId(), unlink,
     } : null;
+    if (unlink) room()?.stay(true);
     if (!(await deps.app.openVersion(link ? opened : copyOf(opened), label, kept))) {
       awaiting = null;
+      room()?.stay(false);
       set({ busy: null });
       return false;
     }
@@ -308,7 +339,7 @@ export const createClassSync = (deps: ClassSyncDeps) => {
   };
   /** The group's latest takes the place of this device's older copy, which the class already has. */
   const openLatest = async (project: ProjectSummary) => {
-    if (await takeLease(project, false)) await openHead(project, `Open ${project.name}`, { unlink: deps.app.branchId(), inClass: true });
+    if (room()?.together() || await takeLease(project, false)) await openHead(project, `Open ${project.name}`, { unlink: deps.app.branchId(), inClass: true });
   };
 
   /**
@@ -332,12 +363,68 @@ export const createClassSync = (deps: ClassSyncDeps) => {
     }
     const { project } = await deps.api.project(link.projectId);
     rememberProject(project);
-    const waiting = pending || link.pendingSince !== null;
+    // With the others of the group in one room nobody is asked about another device, and one computer saves for all.
+    const others = await loadRoom();
+    if (await others?.follow(project.id, roomTarget)) {
+      if (others!.others() || !others!.together()) return;
+      await askLease(project, true);
+      if (project.rev > (ownLink()?.rev ?? project.rev) && !hasPending()) await openLatest(project);
+      return;
+    }
+    if (deps.app.branchId() !== branchId) return;
+    link = ownLink();
+    if (!link) return;
+    const waiting = (pending || link.pendingSince !== null) && !(project.rev > link.rev && othersHave(link));
     if (project.head && project.rev > link.rev && !waiting) { await openLatest(project); return; }
     if (chosen) { await askLease(project); show(); }
     else if (!(await takeLease(project, false))) return;
     else show();
     if (waiting) void save('resume');
+  };
+
+  /** Others of the group had all of the open project when this computer left them. */
+  const othersHave = (link: ClassLink) => link.inRoom !== undefined && (deps.app.project().revision ?? 0) <= link.inRoom;
+  const roomTarget: GroupTarget = () => {
+    const link = ownLink();
+    return link && !state.race ? { rev: link.rev, versionId: link.versionId, changed: hasPending(), unsent: hasPending() && !othersHave(link) } : null;
+  };
+  /** News of the room: who is in it, what the class has of it, and that all edits have arrived. */
+  const roomChanged = () => {
+    const others = room();
+    const branchId = deps.app.branchId();
+    const link = ownLink();
+    if (!others || !branchId || !link) return;
+    if (!others.together()) {
+      if (!met?.news || met.projectId !== link.projectId || others.leaves('')) return;
+      // The room is out of reach. This computer goes on as in a group without one.
+      met = { ...met, news: '' };
+      void guarded(() => checkLinked(), link.projectId);
+      return;
+    }
+    const inClass = others.inClass();
+    const place = others.settled();
+    if (place && away && hasPending()) deps.links.update(branchId, { inRoom: deps.app.project().revision ?? 0 });
+    if (!inClass || saving || state.race) return;
+    const known = met?.visit === others.visit() ? met : null;
+    // The first news puts this computer on the version of the room, and from then on only a newer one does.
+    if (known ? inClass.rev > link.rev : inClass.versionId !== link.versionId) {
+      deps.links.update(branchId, { rev: inClass.rev, versionId: inClass.versionId, snapshotId: null });
+    }
+    let saved = {};
+    if (place && place === inClass.seq && hasPending()) {
+      pending = null;
+      clearTimers();
+      deps.links.update(branchId, { pendingSince: null, inRoom: undefined });
+      void track(deps.encode(deps.app.project()).then(({ snapshotId }) => {
+        if (!hasPending() && deps.app.branchId() === branchId) deps.links.update(branchId, { snapshotId });
+      }).catch(() => undefined));
+      saved = { savedAt: deps.now() };
+    } else if (place && known && !hasPending() && link.rev > inClass.rev) others.saved({ rev: link.rev, versionId: link.versionId, seq: place });
+    const news = [others.saves(), hasPending(), inClass.rev, others.others()].join();
+    met = { visit: others.visit(), projectId: link.projectId, news };
+    if (known?.news === news && state.status === statusOf(ownLink())) return;
+    if (others.saves() && hasPending() && idleTimer === undefined) schedule();
+    show({ ...saved, ...(state.dialog?.kind === 'lease' && { dialog: null }) });
   };
 
   /**
@@ -346,7 +433,7 @@ export const createClassSync = (deps: ClassSyncDeps) => {
    */
   const look = async () => {
     const link = ownLink();
-    if (!link || hasPending() || state.race || state.dialog || saving || state.busy) return;
+    if (!link || hasPending() || state.race || state.dialog || saving || state.busy || (room()?.together() && !room()!.saves())) return;
     try {
       const { projects } = await deps.api.projects();
       show({ projects });
@@ -437,6 +524,7 @@ export const createClassSync = (deps: ClassSyncDeps) => {
     const link = ownLink();
     if (link && hasPending() && !state.race) await save('leave');
     await closing;
+    room()?.leave();
     if (link) await deps.api.releaseLease(link.projectId, deps.device.id).catch(() => undefined);
     clearTimers();
   };
@@ -488,7 +576,11 @@ export const createClassSync = (deps: ClassSyncDeps) => {
       const start = takeStart(branchId);
       if (branchId !== branch) {
         const closed = branch, closedPending = pending;
-        if (closed && closedPending && closed !== replaced && !state.race && deps.links.get(closed)) afterClosing(() => flushClosed(closed, closedPending));
+        if (closed && closedPending && closed !== replaced && !state.race && deps.links.get(closed)) {
+          const place = room()?.place();
+          if (room()?.others()) deps.links.update(closed, { inRoom: closedPending.project.revision ?? 0 });
+          else afterClosing(() => flushClosed(closed, closedPending, place));
+        }
         branch = branchId;
         pending = null;
         // A project closed before the group had it is not added later.
@@ -518,18 +610,23 @@ export const createClassSync = (deps: ClassSyncDeps) => {
       if (!branchId || (!link && wanted?.branchId !== branchId)) return;
       pending = { project, serialized };
       if (!link) return;
-      if (link.pendingSince === null) deps.links.update(branchId, { pendingSince: deps.now() });
+      if (link.pendingSince === null || link.inRoom !== undefined) deps.links.update(branchId, { pendingSince: link.pendingSince ?? deps.now(), inRoom: undefined });
       if (state.race) return;
       if (state.status === 'saved' || state.status === 'newer') set({ status: 'saving' });
       if (state.session?.groupId === link.groupId) schedule();
+      // In a room it can turn out at once that nothing is new, such as after a setting that only this computer has.
+      roomChanged();
     },
 
     /** The page was hidden: send what is pending now; the commit uses keepalive when it fits. */
     hidden: () => {
+      away = true;
+      roomChanged();
       if (hasPending()) void save('hidden', true);
     },
     /** Back online or visible again: ask again which group this is, or retry a failed save. */
     retryNow: () => {
+      away = false;
       if (state.connection === 'lost') void resume();
       else if (state.status === 'offline' && hasPending()) void save('online');
       else void guarded(look);
@@ -546,6 +643,7 @@ export const createClassSync = (deps: ClassSyncDeps) => {
       else show();
     }, ownLink()?.projectId),
     saveNow: () => save('manual'),
+    roomChanged,
 
     /** The Group card button: a card's code, or this group's choices. */
     openGroupCard: () => guarded(async () => {
@@ -632,7 +730,7 @@ export const createClassSync = (deps: ClassSyncDeps) => {
     openProject: (project: ProjectSummary, force = false) => guarded(async () => {
       const link = ownLink();
       const same = link?.projectId === project.id;
-      if (!(await takeLease(project, force))) return;
+      if (!(await takeLease(project, force, true))) return;
       if (same && link.rev >= project.rev) finish();
       else await openHead(project, `Continue ${project.name}`, { unlink: same ? deps.app.branchId() : undefined });
     }, project.id),
@@ -683,7 +781,7 @@ export const createClassSync = (deps: ClassSyncDeps) => {
       deps.links.update(branchId, { rev: race.head.rev, versionId: race.head.head?.versionId ?? null, snapshotId: null, pendingSince: deps.now() });
       pending ??= { project: deps.app.project() };
       set({ race: null, dialog: null, status: 'saving' });
-      return save('keep');
+      return save('keep').then(() => { if (deps.room) void guarded(() => checkLinked(true), race.head.id); });
     },
 
     /** Someone else is editing: open their latest read-only, copy it, or edit anyway. */

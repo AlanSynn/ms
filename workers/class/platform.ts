@@ -29,11 +29,34 @@ export interface R2Bucket {
   list(options: { prefix: string; cursor?: string; limit?: number }): Promise<{ objects: R2ObjectInfo[]; truncated: boolean; cursor?: string }>;
 }
 
+/** One line of a room, as the Durable Object holds it (WebSocket hibernation). */
+export interface RoomLine {
+  send(message: string): void;
+  close(code?: number, reason?: string): void;
+  serializeAttachment(value: unknown): void;
+  deserializeAttachment(): unknown;
+}
+/** The state of a Durable Object with SQLite storage, as far as a room uses it. */
+export interface RoomContext {
+  storage: {
+    sql: { exec<T = Record<string, unknown>>(query: string, ...values: unknown[]): { toArray(): T[] } };
+    setAlarm(time: number): Promise<void>;
+    deleteAll(): Promise<void>;
+  };
+  acceptWebSocket(line: RoomLine): void;
+  getWebSockets(): RoomLine[];
+  setWebSocketAutoResponse(pair: unknown): void;
+  getWebSocketAutoResponseTimestamp(line: RoomLine): Date | null;
+}
+export interface RoomNamespace { getByName(name: string): { fetch(url: string, init?: RequestInit): Promise<Response> } }
+
 export interface RateLimiter { limit(options: { key: string }): Promise<{ success: boolean }> }
 
 export interface ClassEnv {
   DB: D1Database;
   BUCKET: R2Bucket;
+  /** Where several computers work in one project (liveRoom.ts). Without it they work alone. */
+  ROOMS?: RoomNamespace;
   /** At least 32 characters; keys code hashes, code boxes, OAuth state, and rate keys. */
   CLASS_SECRET: string;
   GOOGLE_CLIENT_ID: string;

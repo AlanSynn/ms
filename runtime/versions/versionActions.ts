@@ -43,6 +43,8 @@ export type ReplacementOptions = {
   next?: ProjectState;
   /** The class already has every work this replaces (docs/class-space.md), so there is nothing to ask. */
   inClass?: boolean;
+  /** Keeps this version of the project, which was changed on another computer, instead of the open one. */
+  other?: ProjectState;
 };
 export type VersionViewState = Pick<ProjectVersionsView, 'open' | 'entries' | 'state' | 'message' | 'preview' | 'selectedId' | 'includedInFile'>;
 export type VersionRestoration = { source: ProjectState; next: ProjectState; scope: VersionScope };
@@ -140,6 +142,10 @@ export const protectReplacement = async (context: VersionActionContext, source: 
   if (scopeRef.current !== context.scope || latest.current.project !== source) return false;
   if (options.inClass) {
     // The class has it, but only its teacher can open an earlier version there. So the student finds it in this browser.
+    if (options.other) {
+      await capture(context, options.other, 'before-replace');
+      return true;
+    }
     if (context.scope?.dirty) await capture(context, source, options.reason ?? 'before-replace').catch(() => undefined);
     return scopeRef.current === context.scope && latest.current.project === source;
   }

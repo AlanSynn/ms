@@ -90,6 +90,8 @@ export type VersionSummary = {
 export type VersionCommitMeta = {
   baseRev: number; kind: CommitKind; snapshotId: string; snapshotBytes: number; assetIds: string[];
   parentVersionId: string | null; deviceId: string; deviceKind: DeviceKind; appVersion: string; name?: string;
+  /** Saved for several computers: the version has everything that their room (liveProtocol.ts) did up to this number. */
+  roomSeq?: number;
 };
 
 export type JoinRequest = { code: string; remember: boolean; deviceKind: DeviceKind };
@@ -263,7 +265,7 @@ export const parseAssetIds = (raw: unknown): string[] => {
 };
 
 export const parseVersionCommitMeta = (raw: unknown): VersionCommitMeta => {
-  if (!record(raw) || !onlyKeys(raw, ['baseRev', 'kind', 'snapshotId', 'snapshotBytes', 'assetIds', 'parentVersionId', 'deviceId', 'deviceKind', 'appVersion', 'name'])) {
+  if (!record(raw) || !onlyKeys(raw, ['baseRev', 'kind', 'snapshotId', 'snapshotBytes', 'assetIds', 'parentVersionId', 'deviceId', 'deviceKind', 'appVersion', 'name', 'roomSeq'])) {
     throw bad('Invalid version.');
   }
   const { baseRev, kind, snapshotId, snapshotBytes, assetIds, parentVersionId, deviceId, deviceKind, appVersion } = raw;
@@ -273,6 +275,7 @@ export const parseVersionCommitMeta = (raw: unknown): VersionCommitMeta => {
     assetIds.length > CLASS_LIMITS.assetsPerVersion || !assetIds.every(isSha256) || new Set(assetIds).size !== assetIds.length ||
     !(parentVersionId === null || isUuid(parentVersionId)) || !isUuid(deviceId) || !isDeviceKind(deviceKind) ||
     typeof appVersion !== 'string' || !APP_VERSION.test(appVersion)) throw bad('Invalid version.');
+  if (raw.roomSeq !== undefined && (!Number.isSafeInteger(raw.roomSeq) || (raw.roomSeq as number) < 0)) throw bad('Invalid version.');
   if (kind === 'fork' && parentVersionId === null) throw bad('A separate version needs the version it started from.');
   let name: string | undefined;
   if (raw.name !== undefined) {
@@ -283,7 +286,7 @@ export const parseVersionCommitMeta = (raw: unknown): VersionCommitMeta => {
   return {
     baseRev: baseRev as number, kind: kind as CommitKind, snapshotId, snapshotBytes: snapshotBytes as number,
     assetIds: (assetIds as string[]).slice().sort(), parentVersionId: parentVersionId as string | null,
-    deviceId, deviceKind, appVersion, ...(name ? { name } : {}),
+    deviceId, deviceKind, appVersion, ...(name ? { name } : {}), ...(raw.roomSeq === undefined ? {} : { roomSeq: raw.roomSeq as number }),
   };
 };
 

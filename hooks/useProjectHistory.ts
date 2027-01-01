@@ -127,9 +127,16 @@ export const useProjectHistory = (createInitialProject: () => ProjectState) => {
     return true;
   };
 
+  /** What others changed in this project (runtime/live): what Undo and Redo go back to has it too, so they undo only what was done here. */
+  const applyShared = (change: (project: ProjectState) => ProjectState) => setProjectHistory(({ present, past, future }) => {
+    const all = (entries: ProjectHistoryState["past"]) => entries.map((entry) => ({ ...entry, project: change(entry.project) }));
+    return { present: change(present), past: all(past), future: all(future) };
+  });
+
   return {
     project: projectHistory.present,
     setProject,
+    applyShared,
     dispatch,
     undoProject,
     redoProject,

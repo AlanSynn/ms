@@ -6,6 +6,7 @@ import { DEVICE_KIND_LABELS, type ClassErrorBody, type DeviceKind, type GroupSes
 import type { UnopenedBackup } from '../persistence/projectDecisionBoundary';
 import { ClassApiError, type ClassApi } from './classApi';
 import type { ClassLink, LinkStore } from './classLinks';
+import type { LiveGroup } from '../live/liveGroup';
 
 export type EncodedClassVersion = {
   snapshotId: string; snapshotBytes: number; gz: Uint8Array<ArrayBuffer>; assetIds: string[]; assets: Record<string, string>;
@@ -141,6 +142,8 @@ export type ClassSyncDeps = {
     choosing: () => boolean;
     finishLink: (outcome: LinkOutcome) => void;
   };
+  /** The computers of the group that are in the open project at the same time. It loads for the first group project. */
+  room?: { open: () => Promise<LiveGroup>; now: () => LiveGroup | undefined };
   device: { id: string; kind: DeviceKind; appVersion: string };
   joined: { get: () => boolean; set: (joined: boolean) => void };
   timers: { set: (callback: () => void, ms: number) => unknown; clear: (handle: unknown) => void };

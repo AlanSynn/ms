@@ -7,13 +7,17 @@
 // never go in this file: deploy them with `cf deploy --secrets-file` or `cf workers secrets update`.
 // D1 migrations are in migrations/ (`cf d1 migrations apply <database id> --dir migrations`).
 // Any teacher with a Google account signs up by signing in (docs/adr/2026-12-19-public-class-space.md).
-import { bindings, defineConfig, triggers } from 'cf/config';
+import { bindings, defineConfig, exports, triggers } from 'cf/config';
 import * as entrypoint from './index.ts' with { type: 'cf-worker' };
 
 const ACCOUNT_ID = '5af02c4a8b7da8e437893615cdb42b87';
 const COMPATIBILITY_DATE = '2026-07-21';
 // The bounded cleanup (retention.ts) runs every ten minutes.
 const CLEANUP_SCHEDULE = '*/10 * * * *';
+// The rooms where several computers work in one project (liveRoom.ts). The first deploy with this entry creates them. To
+// take them away, leave the class out of the code and declare `exports.durableObject({ state: 'deleted' })` here: a
+// rollback cannot go back to a version from before the entry.
+const ROOMS = { LiveRoom: exports.durableObject({ storage: 'sqlite' }) };
 
 export default defineConfig(({ mode }) => {
   if (mode === 'development') {
@@ -29,6 +33,7 @@ export default defineConfig(({ mode }) => {
         observability: { enabled: false },
         assets: { notFoundHandling: 'none', runWorkerFirst: ['/ms/api/*', '/api/*'] },
         triggers: [triggers.scheduled({ schedule: CLEANUP_SCHEDULE })],
+        exports: ROOMS,
         env: {
           GOOGLE_CLIENT_ID: bindings.text('local-development-client'),
           ALLOWED_ORIGINS: bindings.text('http://127.0.0.1:4173,http://localhost:4173,http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:5320,http://localhost:5320'),
@@ -56,6 +61,7 @@ export default defineConfig(({ mode }) => {
       assets: { htmlHandling: 'auto-trailing-slash', notFoundHandling: 'none', runWorkerFirst: ['/api/*'] },
       domains: ['motioncraft.org'],
       triggers: [triggers.scheduled({ schedule: CLEANUP_SCHEDULE })],
+      exports: ROOMS,
       env: {
         GOOGLE_CLIENT_ID: bindings.text('415854468029-tbiccvnkd7ub2skuac9l1u2qmfshr4jm.apps.googleusercontent.com'),
         ALLOWED_ORIGINS: bindings.text('https://motioncraft.org'),

@@ -6,9 +6,9 @@ import { NEWEST_PROJECT_VERSION } from '../utils/projectFormat';
 /**
  * What a computer keeps of a release, so that the app opens without a connection (workers/keepsTheApp.ts): the page, its
  * code, styles and pictures, and the font. The physics library is as large as all of that and only Show forces needs it,
- * so it comes when it is asked for. The pictures of What's new, too.
+ * so it comes when it is asked for. So do the pictures of What's new, and working together, which needs a connection anyway.
  */
-const KEPT = /^(?:index\.html$|assets\/(?!rapier-)|fonts\/.+\.woff2$)/;
+const KEPT = /^(?:index\.html$|assets\/(?!rapier-|liveSpace-|LiveInvite-)|fonts\/.+\.woff2$)/;
 
 export const hash = (bytes: string | Uint8Array) => createHash('sha256').update(bytes).digest('base64').slice(0, 16);
 

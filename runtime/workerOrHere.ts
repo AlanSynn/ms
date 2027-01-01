@@ -19,6 +19,9 @@ export interface JobPort<Request, Response> {
   terminate(): void;
 }
 
+/** A job may need the project as it was when it started. Until then others' edits wait (runtime/live/liveHands.ts), but not forever. */
+export const jobs = { until: 0 };
+
 const JOB_DID_NOT_COME = "job did not come";
 
 /** All a worker's file does: it takes the request first, then loads the job, so the file stays small. */
@@ -42,7 +45,7 @@ export const workerOrHere = <Request, Response>(worker: Worker, load: LoadJob<Re
   const doHere = async (request: Request) => {
     try {
       // A copy, as a worker gets. Answers arrive later than the call, as a worker's do.
-      await (await load())(structuredClone(request), (data) => queueMicrotask(() => port.onmessage?.({ data } as MessageEvent<Response>)));
+      await (await load())(structuredClone(request), (data) => queueMicrotask(() => answered({ data } as MessageEvent<Response>)));
     } catch {
       port.onerror?.({} as ErrorEvent); // No reason, as from a worker whose file did not come.
     }
@@ -54,11 +57,13 @@ export const workerOrHere = <Request, Response>(worker: Worker, load: LoadJob<Re
     unanswered = undefined;
     for (const request of requests) void doHere(request);
   };
+  const answered = (event: MessageEvent<Response>) => { jobs.until = 0; port.onmessage?.(event); };
   const port: JobPort<Request, Response> = {
     onmessage: null,
     onmessageerror: null,
     onerror: null,
     postMessage: (request) => {
+      jobs.until = Date.now() + 4e3;
       if (here) return void doHere(request);
       worker.postMessage(request);
       unanswered?.push(request);
@@ -68,7 +73,7 @@ export const workerOrHere = <Request, Response>(worker: Worker, load: LoadJob<Re
   worker.onmessage = (event: MessageEvent<Response | typeof JOB_DID_NOT_COME>) => {
     if (event.data === JOB_DID_NOT_COME) return moveHere();
     unanswered = undefined;
-    port.onmessage?.(event as MessageEvent<Response>);
+    answered(event as MessageEvent<Response>);
   };
   worker.onmessageerror = (event) => port.onmessageerror?.(event);
   worker.onerror = (event) => {

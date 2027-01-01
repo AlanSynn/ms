@@ -175,6 +175,7 @@ export const AppWorkspaceShell = ({
                 <h1 className="brand-title">MotionCraft</h1>
               </button>
               <h2 className="current-stage-title">{stageMeta?.label}</h2>
+              {__MOTIONCRAFT_CLASS_SPACE__ && <ClassSlot name="people" />}
             </div>
             <div className="app-header-actions">
               <TopCommandBar commandHandlers={commandHandlers} menuRequest={support.menuRequest} hasNew={support.notes.hasNew} />
