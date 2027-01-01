@@ -94,8 +94,8 @@ export const useClassSpace = (app: ClassAppView) => {
 /** Whether replacing a browser backup loses nothing, because the class has it. */
 export const backupInClass = async (backup: UnopenedBackup) => entry?.backupInClass(backup) ?? false;
 
-/** A place in the app where the class space shows its view. */
-export const ClassSlot = ({ name }: { name: ClassSlotName }) => {
+/** A place in the app where the class space shows its view, and until it is here, what holds the place. */
+export const ClassSlot = ({ name, children }: { name: ClassSlotName; children?: ReactNode }) => {
   useRefresh();
-  return entry?.render(name) ?? null;
+  return entry ? entry.render(name) : children;
 };

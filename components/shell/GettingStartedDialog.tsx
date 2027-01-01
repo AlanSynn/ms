@@ -1,5 +1,5 @@
 import React, { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, FolderOpen, PersonStanding } from 'lucide-react';
+import { ArrowRight, FolderOpen, PersonStanding, Users } from 'lucide-react';
 import type { BrowserRecoveryCandidate } from '../../hooks/useColdAutosaveRecovery';
 import { BrowserRecoveryAction } from './BrowserRecoveryAction';
 import { ClassSlot } from '../classSpace/ClassSpaceSlot';
@@ -184,7 +184,7 @@ export const GettingStartedDialog = ({ guidedLessons, startsWith = 'starters', l
                 {message}
                 <div className="getting-started-foot">
                     <div className="getting-started-file-actions" data-testid="getting-started-file-actions">
-                        {__MOTIONCRAFT_CLASS_SPACE__ && <ClassSlot name="entry" />}
+                        {__MOTIONCRAFT_CLASS_SPACE__ && <ClassSlot name="entry"><button type="button" className="btn-secondary" disabled><Users size={16} aria-hidden="true" /> Group card</button></ClassSlot>}
                         {recoveryCandidate && !linkedStart && <BrowserRecoveryAction candidate={recoveryCandidate} onRecover={onRecover} />}
                     </div>
                     <label className="flex items-center gap-2 text-sm font-bold text-slate-600" data-testid="getting-started-hide-session">

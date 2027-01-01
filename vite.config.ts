@@ -148,7 +148,7 @@ const vhBeforeDvh = {
 // compressed and kept for good. The page names every file of the start: without that, App and what it imports are
 // asked for only once index.js has arrived and run.
 // On a site it also holds the first dialog, for a first visit on a slow line (runtime/firstScreen.ts).
-const startPage = (): Plugin => {
+const startPage = (classSpace: boolean): Plugin => {
   let base = '/';
   return {
     name: 'motioncraft-start-page',
@@ -172,7 +172,7 @@ const startPage = (): Plugin => {
         html = html.replace(script, () => `<script>${short.code.trim()}</script>`);
       }
       if (base.startsWith('/')) {
-        const pages = execFileSync('bun', ['--define', '__MOTIONCRAFT_CLASS_SPACE__:false', 'scripts/first-screen.tsx'], { cwd: __dirname, encoding: 'utf8' });
+        const pages = execFileSync('bun', ['--define', `__MOTIONCRAFT_CLASS_SPACE__:${classSpace}`, 'scripts/first-screen.tsx'], { cwd: __dirname, encoding: 'utf8' });
         const { outputFiles: [script] } = await esbuild({
           entryPoints: [path.resolve(__dirname, 'runtime/firstScreen.ts')], bundle: true, minify: true, target: OLDEST_BROWSERS, write: false,
         });
@@ -422,7 +422,7 @@ export default defineConfig(() => {
       arriveFirst(),
       workersWithThePage(workers),
       leanThree(),
-      startPage(),
+      startPage(classSpaceEnabled),
       compileAhead(),
     ],
     worker: {
