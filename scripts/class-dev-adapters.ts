@@ -5,8 +5,9 @@ import { Database, type SQLQueryBindings } from 'bun:sqlite';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { LIVE_TIMES } from '../shared/liveProtocol';
 import { LiveRoom } from '../workers/class/liveRoom';
-import type { ClassEnv, D1Database, D1PreparedStatement, D1Result, R2Bucket, R2ObjectBody, RateLimiter, RoomContext, RoomLine, RoomNamespace } from '../workers/class/platform';
+import type { ClassEnv, D1Database, D1PreparedStatement, D1Result, R2Bucket, R2ObjectBody, RateLimiter, RoomContext, RoomLine, RoomNamespace, Timers } from '../workers/class/platform';
 
 const MIGRATIONS = fileURLToPath(new URL('../workers/class/migrations/', import.meta.url));
 
@@ -156,24 +157,34 @@ Object.assign(globalThis, {
   }),
 });
 
+const realTimers: Timers = { set: (run, ms) => setTimeout(run, ms), clear: handle => clearTimeout(handle as number) };
+
 export type LocalRooms = RoomNamespace & {
   /** What Cloudflare would bill: requests, messages that woke a room, and rows written. */
   billed: { requests: number; messages: number; rowsWritten: number };
-  /** Forgets everything in memory, as a room does that nobody spoke to for ten seconds. */
+  /** Forgets everything in memory, as a room does that nobody spoke to for ten seconds. One with a plain line does not sleep. */
   sleep: () => void;
+  /** Forgets everything in memory and loses every line, as with a new release of the Worker. */
+  restart: () => void;
+  /** How many requests of plain lines wait for something new. */
+  waiting: () => number;
   runAlarms: () => Promise<void>;
   /** The rooms that keep something. */
   kept: () => string[];
   settled: () => Promise<unknown>;
 };
 
-export const createLocalRooms = (env: () => ClassEnv, now: () => number = () => Date.now()): LocalRooms => {
-  type Local = { sqlite: Database; lines: Set<InsideLine>; alarm: number | null; pair?: { request: string; response: string }; room?: LiveRoom; work: Promise<unknown> };
+export const createLocalRooms = (env: () => ClassEnv, now: () => number = () => Date.now(), timers: Timers = realTimers): LocalRooms => {
+  type Local = {
+    sqlite: Database; lines: Set<InsideLine>; alarm: number | null; pair?: { request: string; response: string }; room?: LiveRoom; work: Promise<unknown>;
+    /** The timers that run, with their length, and what fails the requests that are open. */
+    timers: Map<unknown, number>; stops: Set<(error: Error) => void>;
+  };
   const rooms = new Map<string, Local>();
   const billed = { requests: 0, messages: 0, rowsWritten: 0 };
   const of = (name: string) => {
     let local = rooms.get(name);
-    if (!local) rooms.set(name, local = { sqlite: new Database(':memory:'), lines: new Set(), alarm: null, work: Promise.resolve() });
+    if (!local) rooms.set(name, local = { sqlite: new Database(':memory:'), lines: new Set(), alarm: null, work: Promise.resolve(), timers: new Map(), stops: new Set() });
     return local;
   };
   const awake = (local: Local): LiveRoom => {
@@ -205,14 +216,34 @@ export const createLocalRooms = (env: () => ClassEnv, now: () => number = () => 
       setWebSocketAutoResponse: pair => { local.pair = pair as Local['pair']; },
       getWebSocketAutoResponseTimestamp: line => (line as InsideLine).answered,
     };
-    return local.room ??= new LiveRoom(context, env(), now);
+    return local.room ??= new LiveRoom(context, env(), now, {
+      set: (run, ms) => {
+        const handle = timers.set(() => { local.timers.delete(handle); run(); }, ms);
+        local.timers.set(handle, ms);
+        return handle;
+      },
+      clear: handle => { local.timers.delete(handle); timers.clear(handle); },
+    });
   };
   return {
     billed,
     getByName: name => ({
-      fetch: async (url, init) => { billed.requests += 1; return awake(of(name)).fetch(new Request(url, init)); },
+      fetch: (url, init) => new Promise((resolve, reject) => {
+        billed.requests += 1;
+        const local = of(name);
+        local.stops.add(reject);
+        void awake(local).fetch(new Request(url, init)).then(resolve, reject).finally(() => local.stops.delete(reject));
+      }),
     }),
-    sleep: () => rooms.forEach(local => { local.room = undefined; }),
+    sleep: () => rooms.forEach(local => { if (!local.timers.size) local.room = undefined; }),
+    restart: () => rooms.forEach(local => {
+      local.room = undefined;
+      local.lines.forEach(line => line.close(1006));
+      local.timers.forEach((_, handle) => timers.clear(handle));
+      local.timers.clear();
+      local.stops.forEach(stop => stop(new Error('The room was reset.')));
+    }),
+    waiting: () => [...rooms.values()].reduce((sum, local) => sum + [...local.timers.values()].filter(ms => ms === LIVE_TIMES.holdMs).length, 0),
     runAlarms: async () => {
       for (const local of rooms.values()) {
         if (local.alarm === null || local.alarm > now()) continue;

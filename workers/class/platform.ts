@@ -48,6 +48,7 @@ export interface RoomContext {
   setWebSocketAutoResponse(pair: unknown): void;
   getWebSocketAutoResponseTimestamp(line: RoomLine): Date | null;
 }
+export interface Timers { set(run: () => void, ms: number): unknown; clear(handle: unknown): void }
 export interface RoomNamespace { getByName(name: string): { fetch(url: string, init?: RequestInit): Promise<Response> } }
 
 export interface RateLimiter { limit(options: { key: string }): Promise<{ success: boolean }> }
@@ -72,6 +73,8 @@ export interface ClassEnv {
   API_RATE_LIMITER: RateLimiter;
   /** Reads of the gallery: every picture on the page is one, and a school is one address. */
   GALLERY_RATE_LIMITER: RateLimiter;
+  /** Requests of computers that work together without a WebSocket: some for each thing that somebody does. */
+  LIVE_RATE_LIMITER: RateLimiter;
   /** The email address, as Google verified it, of the teacher account that looks after the gallery. */
   GALLERY_KEEPER?: string;
 }

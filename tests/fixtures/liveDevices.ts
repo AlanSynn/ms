@@ -3,6 +3,7 @@
 import type { ProjectAction, ProjectState } from '../../types';
 import { createLiveSession, type LiveSession } from '../../runtime/live/liveSession';
 import type { Socket, Timers } from '../../runtime/live/liveLine';
+import { openPlainLine } from '../../runtime/live/plainLine';
 import { allowAll, createLocalRooms, createMemoryR2, createSqliteD1, type LocalRooms, type OutsideLine } from '../../scripts/class-dev-adapters';
 import { applyProjectAction, createEmptyProject, serializeProject, loadProjectSnapshot } from '../../utils/project';
 import { thingEdits, thingsOf, withEdits } from '../../utils/sharedEdits';
@@ -36,10 +37,17 @@ export const createClock = (start = Date.UTC(2027, 0, 11, 15)) => {
   /** What goes on outside of the clock: requests to the Worker and what its rooms do. */
   const running = new Set<Promise<unknown>>();
   const track = <T,>(promise: Promise<T>) => { running.add(promise); void promise.finally(() => running.delete(promise)).catch(() => undefined); return promise; };
+  /** Requests that a room may leave open until it has something to say. */
+  let open = 0;
+  const trackOpen = (promise: Promise<unknown>) => { open += 1; void promise.finally(() => { open -= 1; }).catch(() => undefined); };
   const idle = async (rooms?: LocalRooms) => {
-    do { await Promise.allSettled([...running]); await rooms?.settled(); await Promise.resolve(); } while (running.size);
+    do {
+      await Promise.allSettled([...running]);
+      await rooms?.settled();
+      await new Promise(resolve => { setImmediate(resolve); });
+    } while (running.size || open > (rooms?.waiting() ?? 0));
   };
-  return { clock, timers, track, idle, next: (end: number) => {
+  return { clock, timers, track, trackOpen, idle, next: (end: number) => {
     const due = queue.filter(({ at }) => at <= end).sort((a, b) => a.at - b.at || a.id - b.id)[0];
     if (!due) return false;
     queue = queue.filter(timer => timer !== due);
@@ -49,11 +57,19 @@ export const createClock = (start = Date.UTC(2027, 0, 11, 15)) => {
   } };
 };
 
-/** A browser's sockets. `delay` is one way; `cut` ends the connection without a word, and `offline` keeps it away. */
-export const createNetwork = ({ clock, timers, track, request }: {
-  clock: { now: number }; timers: Timers; track: <T>(promise: Promise<T>) => Promise<T>; request: (url: string, init: RequestInit) => Promise<Response>;
+/** A browser's sockets and requests. `delay` is one way; `cut` ends the connection without a word, and `offline` keeps it away. */
+export const createNetwork = ({ clock, timers, track, trackOpen, request, random }: {
+  clock: { now: number }; timers: Timers; track: <T>(promise: Promise<T>) => Promise<T>; trackOpen: (promise: Promise<unknown>) => void;
+  request: (url: string, init: RequestInit) => Promise<Response>; random: () => number;
 }, delay: () => number, cookie = () => '') => {
-  const network = { offline: false, sent: 0, bytes: 0, sockets: new Set<{ cut: () => void; drop: () => void }>() };
+  const network = {
+    offline: false, sent: 0, bytes: 0, requests: 0,
+    /** What a school's network does to a WebSocket: it refuses it, or opens it and lets nothing through. */
+    webSockets: 'open' as 'open' | 'refused' | 'silent',
+    /** The share of the requests that reach the room twice. */
+    twice: 0,
+    sockets: new Set<{ cut: () => void; drop: () => void }>(),
+  };
   const open = (url: string): Socket => {
     let line: OutsideLine | undefined;
     let alive = true;
@@ -73,7 +89,8 @@ export const createNetwork = ({ clock, timers, track, request }: {
       drop: () => { gone(1006); line?.close(1006); },
     };
     network.sockets.add(ends);
-    if (network.offline) { timers.set(() => gone(1006), 50); return socket; }
+    if (network.offline || network.webSockets === 'refused') { timers.set(() => gone(1006), 50); return socket; }
+    if (network.webSockets === 'silent') { timers.set(() => { socket.readyState = 1; }, 50); return socket; }
     up = later(up, () => void track((async () => {
       const answer = await request(url, { headers: { Upgrade: 'websocket', Origin: new URL(url).origin, Cookie: cookie() } });
       line = (answer as Response & { webSocket?: OutsideLine }).webSocket;
@@ -83,18 +100,39 @@ export const createNetwork = ({ clock, timers, track, request }: {
     })()));
     return socket;
   };
-  return { network, open };
+  /** One request. When it is `cut`, it still gets to the room, and only the answer is lost. */
+  const fetcher = (url: string, init: RequestInit) => new Promise<Pick<Response, 'ok' | 'status' | 'json'>>((resolve, reject) => {
+    let arrives = true;
+    const over = () => network.sockets.delete(ends);
+    const fail = () => { if (over()) reject(new TypeError('Failed to fetch')); };
+    const ends = { cut: () => { over(); }, drop: () => { arrives = false; fail(); } };
+    network.sockets.add(ends);
+    network.requests += 1;
+    init.signal?.addEventListener('abort', fail);
+    if (network.offline || init.signal?.aborted) { timers.set(fail, 50); return; }
+    const send = () => {
+      if (!arrives) return;
+      const answered = request(url, { ...init, signal: undefined, headers: { ...init.headers, Origin: new URL(url).origin, Cookie: cookie() } })
+        .then(async answer => ({ ok: answer.ok, status: answer.status, text: await answer.text() }));
+      trackOpen(answered);
+      void answered.then(({ ok, status, text }) => timers.set(() => { if (over()) resolve({ ok, status, json: async () => JSON.parse(text) as unknown }); }, delay()));
+    };
+    timers.set(send, delay());
+    if (random() < network.twice) timers.set(send, 2 * delay());
+  });
+  const openPlain = (url: string) => openPlainLine(url, { request: fetcher, timers });
+  return { network, open, openPlain };
 };
 
 export const createLiveWorld = (random: () => number = seeded(1)) => {
-  const { clock, timers, track, idle, next } = createClock();
+  const { clock, timers, track, trackOpen, idle, next } = createClock();
   const db = createSqliteD1();
   const env: ClassEnv = {
     DB: db, BUCKET: createMemoryR2(), CLASS_SECRET: 'live-test-class-secret-with-at-least-32-characters', GOOGLE_CLIENT_ID: 'client',
     GOOGLE_CLIENT_SECRET: 'secret', ALLOWED_ORIGINS: SITE, API_PREFIXES: '/api',
-    JOIN_RATE_LIMITER: allowAll(), AUTH_RATE_LIMITER: allowAll(), API_RATE_LIMITER: allowAll(), GALLERY_RATE_LIMITER: allowAll(),
+    JOIN_RATE_LIMITER: allowAll(), AUTH_RATE_LIMITER: allowAll(), API_RATE_LIMITER: allowAll(), GALLERY_RATE_LIMITER: allowAll(), LIVE_RATE_LIMITER: allowAll(),
   };
-  const rooms = createLocalRooms(() => env, () => clock.now);
+  const rooms = createLocalRooms(() => env, () => clock.now, timers);
   env.ROOMS = rooms;
   const request = (url: string, init: RequestInit = {}) => handleClass(new Request(url, init), env, {
     now: clock.now, fetch: async () => new Response(null, { status: 500 }), random: bytes => crypto.getRandomValues(new Uint8Array(bytes)),
@@ -108,7 +146,7 @@ export const createLiveWorld = (random: () => number = seeded(1)) => {
   };
 
   const createComputer = (name: string, project: ProjectState = createEmptyProject(), delay: () => number = () => 20 + random() * 200) => {
-    const { network, open } = createNetwork({ clock, timers, track, request }, delay);
+    const { network, open, openPlain } = createNetwork({ clock, timers, track, trackOpen, request, random }, delay);
     const app = {
       present: project, past: [] as ProjectState[], future: [] as ProjectState[],
       /** Where the browser keeps the open project. */
@@ -131,7 +169,7 @@ export const createLiveWorld = (random: () => number = seeded(1)) => {
       keep: async kept => { app.kept.push(kept); return true; },
       // As a file: written, read and migrated.
       open: async next => { if (app.accept) opens(loadProjectSnapshot(JSON.parse(serializeProject(next)))); return app.accept; },
-    }, { api: `${SITE}/api/`, open, timers, random, uuid: () => crypto.randomUUID() });
+    }, { api: `${SITE}/api/`, open, openPlain, timers, random, uuid: () => crypto.randomUUID() });
     const change = (next: ProjectState) => {
       if (next === app.present) return;
       app.past.push(app.present);

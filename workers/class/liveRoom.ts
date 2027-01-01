@@ -1,12 +1,13 @@
 // A room where several computers work in one project (docs/class-space.md, Working together): one Durable Object for each
 // project that is open. It gives every edit its place in one order, keeps the last one of each thing, and tells the others.
 // It does not read what is in an edit. While nobody edits it sleeps and costs nothing: what it needs is in its storage and
-// on its lines. It is erased a day after the last computer left.
+// on its lines. It is erased a day after the last computer left. A computer without a WebSocket keeps it awake (plainLine.ts).
 import {
   LIVE_CLOSED, LIVE_COLORS, LIVE_LIMITS, LIVE_PING, LIVE_PONG, LIVE_TIMES,
   type FromRoom, type LiveColor, type LiveEdit, type LiveHello, type LivePlace, type LiveSaved,
 } from '../../shared/liveProtocol';
-import type { ClassEnv, RoomContext, RoomLine } from './platform';
+import { PlainLine, plainAnswer } from './plainLine';
+import type { ClassEnv, RoomContext, RoomLine, Timers } from './platform';
 import { openGroupSessions } from './sessions';
 
 declare const WebSocketPair: new () => { 0: unknown; 1: RoomLine & { accept(): void } };
@@ -14,8 +15,8 @@ declare const WebSocketRequestResponsePair: new (request: string, response: stri
 
 /** Who is at the other end of a line. `session` is the hash of a group session, and an invited computer has none. */
 type Seat = { client: string; color: LiveColor; since: number; place?: LivePlace; session?: string };
-/** What the Worker says of a computer that it lets in (live.ts). */
-export type Admission = { hello: LiveHello; pass: string; project?: { id: string; session: string } };
+/** What the Worker says of a computer that it lets in (live.ts). `plain`: it comes without a WebSocket. */
+export type Admission = { hello: LiveHello; pass: string; project?: { id: string; session: string }; plain: boolean };
 export const ADMISSION_HEADER = 'X-Live-Admission';
 
 const KEY = new RegExp(`^[a-z]{1,20}(?:-[a-z]{1,20})?(?:\\.[a-z]{1,20})?(?:/[^\\u0000-\\u001f]{1,${LIVE_LIMITS.keyLength}})?$`);
@@ -24,9 +25,12 @@ const isCount = (value: unknown): value is number => Number.isSafeInteger(value)
 
 const upgraded = (line: unknown) => new Response(null, { status: 101, webSocket: line } as ResponseInit);
 /** A browser learns nothing from a refused WebSocket, so a computer that may not come in gets a line that closes with the reason. */
-export const refuseLine = (code: number): Response => {
+export const refuseLine = (code: number, plain: boolean): Response => {
+  if (plain) return plainAnswer([], code);
   const { 0: outside, 1: inside } = new WebSocketPair();
   inside.accept();
+  // It can take a while until a browser hears of the close, and a WebSocket that says nothing does not come through.
+  inside.send(LIVE_PONG);
   inside.close(code);
   return upgraded(outside);
 };
@@ -58,8 +62,11 @@ export class LiveRoom {
   private budgets = new WeakMap<RoomLine, { left: number; at: number }>();
   private looked = 0;
   private checked = 0;
+  /** The lines without a WebSocket. A room with one of them does not sleep. */
+  private plain = new Map<string, PlainLine>();
 
-  constructor(private readonly ctx: RoomContext, private readonly env: ClassEnv, private readonly now: () => number = () => Date.now()) {
+  constructor(private readonly ctx: RoomContext, private readonly env: ClassEnv, private readonly now: () => number = () => Date.now(),
+    private readonly timers: Timers = { set: (run, ms) => setTimeout(run, ms), clear: handle => clearTimeout(handle as number) }) {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(LIVE_PING, LIVE_PONG));
   }
 
@@ -85,7 +92,7 @@ export class LiveRoom {
 
   /** The open lines, longest there first. */
   private lines() {
-    return this.ctx.getWebSockets().flatMap(line => {
+    return [...this.ctx.getWebSockets(), ...this.plain.values()].flatMap(line => {
       const seat = line.deserializeAttachment() as Seat | null;
       return seat ? [{ line, seat }] : [];
     }).sort((a, b) => a.seat.since - b.seat.since);
@@ -101,12 +108,17 @@ export class LiveRoom {
   private tellPeople() { this.tell({ type: 'people', people: this.people() }); }
   private close(line: RoomLine, code: number) {
     line.serializeAttachment(null);
+    if (line instanceof PlainLine) this.plain.delete(line.id);
     try { line.close(code); } catch { /* It is closed already. */ }
+  }
+  /** When the computer last said that it is there. A plain line that falls silent closes by itself. */
+  private lastSign({ line, seat }: { line: RoomLine; seat: Seat }) {
+    return line instanceof PlainLine ? this.now() : Math.max(seat.since, this.ctx.getWebSocketAutoResponseTimestamp(line)?.getTime() ?? 0);
   }
   /** A computer that lost its connection or went to sleep does not say so. It keeps no color and saves nothing for the others. */
   private closeSilent() {
     const before = this.now() - LIVE_TIMES.silentMs;
-    const silent = this.lines().filter(({ line, seat }) => Math.max(seat.since, this.ctx.getWebSocketAutoResponseTimestamp(line)?.getTime() ?? 0) < before);
+    const silent = this.lines().filter(line => this.lastSign(line) < before);
     silent.forEach(({ line }) => this.close(line, 1001));
     return silent.length > 0;
   }
@@ -130,24 +142,25 @@ export class LiveRoom {
       if (saved && this.things()) this.save(saved);
       return new Response(null, { status: 204 });
     }
+    if (path === '/plain') return this.onPlain(await request.json());
     return this.join(JSON.parse(request.headers.get(ADMISSION_HEADER) ?? '') as Admission);
   }
 
-  private join({ hello, pass, project }: Admission): Response {
+  private join({ hello, pass, project, plain }: Admission): Response | Promise<Response> {
+    const refuse = (code: number) => refuseLine(code, plain);
     this.lines().filter(({ seat }) => seat.client === hello.client).forEach(({ line }) => this.close(line, 1000));
     this.closeSilent();
     const lines = this.lines();
     const known = this.computer(hello.client);
     // Only somebody who invites starts a room with a code. A group's project is always somebody's to open.
-    if (!project && !hello.open && !this.things()) return refuseLine(LIVE_CLOSED.notFound);
-    if (!project && hello.open && this.things() && !known) return refuseLine(LIVE_CLOSED.taken);
+    if (!project && !hello.open && !this.things()) return refuse(LIVE_CLOSED.notFound);
+    if (!project && hello.open && this.things() && !known) return refuse(LIVE_CLOSED.taken);
     const version = this.read<number>('version');
-    if (version !== undefined && version !== hello.version && (lines.length || version > hello.version)) return refuseLine(LIVE_CLOSED.version);
+    if (version !== undefined && version !== hello.version && (lines.length || version > hello.version)) return refuse(LIVE_CLOSED.version);
     const free = LIVE_COLORS.filter(color => !lines.some(({ seat }) => seat.color === color));
-    if (!free.length) return refuseLine(LIVE_CLOSED.full);
+    if (!free.length) return refuse(LIVE_CLOSED.full);
     if (this.things()) this.sql('DELETE FROM computers WHERE client NOT IN (SELECT client FROM computers ORDER BY seq DESC LIMIT 100)');
-    const { 0: outside, 1: line } = new WebSocketPair();
-    this.ctx.acceptWebSocket(line);
+    const { line, answer } = plain ? this.plainLine() : this.webSocket();
     const seat: Seat = {
       client: hello.client, color: known && free.includes(known.color) ? known.color : free[0],
       since: Math.max(this.now(), ...lines.map(({ seat: { since } }) => since + 1)), ...(project && { session: project.session }),
@@ -159,7 +172,29 @@ export class LiveRoom {
     }
     this.joined(line, seat, pass);
     this.tell({ type: 'people', people: this.people() }, line);
-    return upgraded(outside);
+    return answer();
+  }
+  private webSocket(): { line: RoomLine; answer: () => Response } {
+    const { 0: outside, 1: line } = new WebSocketPair();
+    this.ctx.acceptWebSocket(line);
+    return { line, answer: () => upgraded(outside) };
+  }
+  private plainLine() {
+    const line = new PlainLine(this.timers, () => void this.webSocketClose(line));
+    this.plain.set(line.id, line);
+    return { line, answer: () => line.listen(0) };
+  }
+  /** A computer without a WebSocket asks for what is new, or says something. */
+  private async onPlain(asked: unknown): Promise<Response> {
+    const { line: id, got, said, messages, bye } = isRecord(asked) ? asked : {};
+    const line = this.plain.get(String(id));
+    // The room restarted, or the computer was silent for too long. It joins again.
+    if (!line) return plainAnswer([], 1001);
+    if (isCount(got)) return line.listen(got);
+    if (!isCount(said) || !Array.isArray(messages)) return plainAnswer([], LIVE_CLOSED.bad);
+    for (const message of line.hear(said, messages)) await this.webSocketMessage(line, message);
+    if (bye) await this.webSocketClose(line);
+    return line.state();
   }
 
   /** `false`: this line said more than a person can do. */
@@ -177,6 +212,8 @@ export class LiveRoom {
     try {
       if (typeof message !== 'string') throw new Refused(LIVE_CLOSED.bad);
       if (!this.spend(line, message.length)) throw new Refused(LIVE_CLOSED.tooMany);
+      // On a WebSocket this is answered without waking the room.
+      if (message === LIVE_PING) { this.send(line, LIVE_PONG); return; }
       let said: unknown;
       try { said = JSON.parse(message); } catch { throw new Refused(LIVE_CLOSED.bad); }
       if (!isRecord(said)) throw new Refused(LIVE_CLOSED.bad);
@@ -295,7 +332,7 @@ export class LiveRoom {
   /** A line can end without a word. So the room looks once a day whether anybody is still there. */
   async alarm(): Promise<void> {
     if (!this.things()) return;
-    const last = Math.max(this.read<number>('left') ?? 0, ...this.lines().map(({ line, seat }) => Math.max(seat.since, this.ctx.getWebSocketAutoResponseTimestamp(line)?.getTime() ?? 0)));
+    const last = Math.max(this.read<number>('left') ?? 0, ...this.lines().map(line => this.lastSign(line)));
     this.closeSilent();
     this.checked = 0;
     await this.check();

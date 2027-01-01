@@ -119,18 +119,26 @@ const alike = async (computers: LiveComputer[], what: string) => {
 };
 
 // ---- three computers, lines of different speed, lost connections, a room that sleeps, and somebody who comes later ----
-let edits = 0, breaks = 0, bytes = 0, messages = 0, applied = 0;
-for (let seed = 1; seed <= 40; seed += 1) {
+// From the 41st on, two of them are in schools that let no WebSocket through. Their requests can arrive twice, and the room
+// restarts now and then.
+let edits = 0, breaks = 0, bytes = 0, messages = 0, applied = 0, restarts = 0;
+for (let seed = 1; seed <= 80; seed += 1) {
+    const blocked = seed > 40;
     const roll = seeded(seed);
     const world = createLiveWorld(roll);
     const start = createGuideProject(seed % 2 ? 'waving-arm' : 'stepping-tiger');
     const a = world.createComputer('a', start), b = world.createComputer('b'), c = world.createComputer('c');
+    if (blocked) {
+        (seed % 2 ? a : b).network.webSockets = 'refused';
+        c.network.webSockets = 'silent';
+        [a, b, c].forEach(({ network }) => { network.twice = 0.1; });
+    }
     a.session.invite();
-    await world.advance(2_000);
+    await world.advance(5_000);
     assert.equal(a.phase(), 'together');
     const { code } = a.session.getState();
     b.session.join(code!);
-    await world.advance(2_000);
+    await world.advance(5_000);
     assert.deepEqual(differences(a.app.present, b.app.present), [], `seed ${seed}: the one who joins gets the project`);
     const sentBefore = [a, b, c].reduce((sum, { network }) => sum + network.bytes, 0);
     const editsBefore = edits;
@@ -146,6 +154,7 @@ for (let seed = 1; seed <= 40; seed += 1) {
             else { computer.do(actionFor(computer.app.present, roll, computer.name)); edits += 1; }
         }
         if (roll() < 0.02) world.rooms.sleep();
+        if (blocked && roll() < 0.02) { world.rooms.restart(); restarts += 1; }
         await world.advance(roll() * 400);
     }
     [a, b, c].forEach(({ app }) => { app.busy = false; });
@@ -264,4 +273,4 @@ for (const [mine, theirs, choice] of [[false, true], [true, false], [true, true,
     assert.equal(a.app.present.parts[leg].zIndex, 7, 'what was made before anybody knew is sent');
     await alike([a, b], `lost: mine ${mine}, theirs ${theirs}, choice ${choice}`);
 }
-console.log(`shared edits ok: ${edits} edits on 3 computers in 40 projects with ${breaks} lost connections, ${Math.round(bytes / messages)} bytes for each, ${applied} times into an app`);
+console.log(`shared edits ok: ${edits} edits on 3 computers in 80 projects with ${breaks} lost connections and ${restarts} restarts of a room, ${Math.round(bytes / messages)} bytes for each, ${applied} times into an app`);
