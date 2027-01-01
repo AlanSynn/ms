@@ -2,7 +2,7 @@ import type { ProjectState } from "../types";
 import { kitEnvelopeError } from "./kitEnvelope";
 import { KIT_PILOT_ENABLED } from "./kitPilot";
 import { APP_STATE_VERSION, KIT_PROJECT_SCHEMA_VERSION, BUILD_FIELDS_PROJECT_VERSION, TURNED_PART_PROJECT_VERSION } from "./projectFormat";
-import { isMechanismHole } from "./mechanismHoles";
+import { isMechanismHole, isOnOutputLink } from "./mechanismHoles";
 import {
   mechanismOutputBindings,
   mechanismWithOutputBindings,
@@ -143,7 +143,7 @@ export const portableSchemaVersion = (project: unknown): StoredProjectVersion =>
   const objects = isRecord(project) && isRecord(project.sceneObjects) ? Object.values(project.sceneObjects) : [];
   const holes = mechanisms.flatMap(({ outputs }) => Array.isArray(outputs) ? outputs : [])
     .flatMap((output) => isRecord(output) && typeof output.portId === "string" && isMechanismHole(output.portId) ? [output.portId] : []);
-  if (holes.some((hole) => hole.startsWith("D"))) return TURNED_PART_PROJECT_VERSION;
+  if (holes.some(isOnOutputLink)) return TURNED_PART_PROJECT_VERSION;
   if (holes.length || mechanisms.some((item) => item.type === "gear_linkage" && item.outputLinkLength !== undefined)
     || objects.some((item) => isRecord(item) && item.fasteners !== undefined)) return BUILD_FIELDS_PROJECT_VERSION;
   return projectBuildKit(project) === undefined ? APP_STATE_VERSION : KIT_PROJECT_SCHEMA_VERSION;

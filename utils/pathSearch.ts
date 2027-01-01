@@ -6,10 +6,10 @@ import { mechanismBuildBlockers } from './fabricationValidation';
 import { compareFourBarFitRanks, retainFourBarFitCandidate } from './fourBarFitRanking';
 import { kitCheckForMechanism } from './kitDesignCheck';
 import { generateMechanismPointTraces } from './kinematics';
-import { mechanismWithPartAt } from './mechanismBindings';
+import { enabledOutputs, mechanismWithPartAt } from './mechanismBindings';
 import { JOINT_PLAY } from './motionChains';
 import { alignWith, cannotBeat, evenlyAlong, leastScore, LINE_SAMPLES, lineExtent, PATH_SAMPLES, pathCycles, pathTolerance, positionScore, type LineExtent, type PathAlignment } from './pathAlignment';
-import { isMechanismHole } from './mechanismHoles';
+import { isMechanismHole, isOnOutputLink } from './mechanismHoles';
 import { heldLimbFixes, heldLimbsReach, reachOf } from './severalParts';
 import { roomForPin, turnedPart, turnWith } from './turningPart';
 
@@ -61,8 +61,8 @@ export type MechanismKind<Line extends MechanismLine> = {
 /** In how many points a list gives its lines. The best ones are measured again, with the lines that their mechanisms draw. */
 export const COARSE_LINE_SAMPLES = 12;
 const OUTPUT_RESOLUTION = 96;
-/** How many of the best are looked at. Where another mechanism is on the board, it is in the way of many of them, and most of all one at the same limb. */
-const CANDIDATES = { alone: 64, beside: 256, atOneLimb: 1024 };
+/** How many of the best are looked at. Where another mechanism is on the board, it is in the way of many of them, and of most where few places are left for both. */
+const CANDIDATES = { alone: 64, beside: 256, crowded: 1024 };
 
 /** Of two lines that run as close to the path, the one that bends as the path does comes first. */
 const rankScore = (fit: PathAlignment) => positionScore(fit) + fit.tangentError * 0.25;
@@ -170,8 +170,10 @@ export const closestMechanismOnPath = <Line extends MechanismLine>(
   const othersReach = heldLimbsReach(project, limb);
   // Whether this limb hangs on one that moves, or another one with a mechanism hangs on this one.
   const atOneLimb = Boolean(othersReach) || reaches !== atRest;
-  const hasOthers = lines.length && mechanismsBeside(project, mechanismFor(lines[0], { x: 0, y: 0 })).length;
-  const count = CANDIDATES[!hasOthers ? 'alone' : atOneLimb ? 'atOneLimb' : 'beside'];
+  const beside = lines.length ? mechanismsBeside(project, mechanismFor(lines[0], { x: 0, y: 0 })) : [];
+  // Two mechanisms at one limb are always close to each other, and one that turns a part can only hold it where that part is.
+  const hasFewPlaces = beside.length > 0 && (atOneLimb || Boolean(turned) || beside.some((other) => isOnOutputLink(enabledOutputs(project, other)[0]?.portId)));
+  const count = CANDIDATES[!beside.length ? 'alone' : hasFewPlaces ? 'crowded' : 'beside'];
   const best: Candidate[] = [];
   const outOfReach = (score: number) => best.length === count && cannotBeat(score, best[best.length - 1].score);
   const search = (comesTo: (point: Point) => boolean, othersToo = true) => cycles.forEach(({ align, extent }, cycle) => {
@@ -231,16 +233,15 @@ export const closestMechanismOnPath = <Line extends MechanismLine>(
     ...measured.filter(({ fit }) => !follows(fit)),
   ];
   // Where another part of the mechanism runs into this one, it can take another hole, and where the links of another mechanism are in
-  // the way, that one can move. So such a place comes after the others that are as good, but before one that leaves the path. Two
-  // mechanisms at one limb are always close to each other. There a place is free only when it is for every position of the two cranks,
-  // and such a one is better than one on the path.
+  // the way, that one can move. So such a place comes after the others that are as good, but before one that leaves the path. Where there
+  // are few places, one is free only when it is for every position of the two cranks, and such a one is better than one on the path.
   let next: { finished: MechanismConfig; onPath: boolean; crowded: number } | undefined;
   for (const { built, fit, line, phaseOffset } of inOrder) {
-    if (!atOneLimb && next?.onPath && !follows(fit)) break;
+    if (!hasFewPlaces && next?.onPath && !follows(fit)) break;
     const cranked = { ...built, speed1: fit.direction, driverPhaseOffset: phaseOffset };
     const finished = finish({ ...cranked, generatedPath: lineOf(cranked, line, OUTPUT_RESOLUTION)?.points }, line, fit);
     // The rest of the check takes longer.
-    const crowded = pullsAway ? 1 : atOneLimb ? crowding(project, finished) : next && collisionFixes(project, finished).length ? 1 : 0;
+    const crowded = pullsAway ? 1 : hasFewPlaces ? crowding(project, finished) : next && collisionFixes(project, finished).length ? 1 : 0;
     if (next && crowded >= next.crowded) continue;
     const blockers = mechanismBuildBlockers(project, finished);
     if (!blockers.length && !crowded) return finished;

@@ -5,6 +5,7 @@ import { everMeet, linksCollide, type LinkCollision, type Turns } from './collid
 import { SCENE_PX_PER_MM } from './coordinates';
 import { pinHoleMm } from './kitStrips';
 import { enabledOutputs, resolvedMechanismOutputBindings } from './mechanismBindings';
+import { isOnOutputLink } from './mechanismHoles';
 import { CARD_MM } from './mechanismParts';
 import { motionPreviewForProject } from './motion';
 import { outlinesMeet, SAME_POINT } from './outlineContainment';
@@ -164,13 +165,14 @@ export const freePlaces = (project: ProjectState, mechanism: MechanismConfig, bi
 };
 
 /**
- * What to do about two mechanisms where the limb of one hangs on what the other moves. They always stand close to each other, and a fit
- * already takes any place that is free. So where there is none for the later one, the other one has to go elsewhere.
+ * What to do about two mechanisms where the limb of one hangs on what the other moves, or where one turns a part, which it can only hold
+ * where that part is. There are few places for them, and a fit already takes any that is free. So where there is none for the later
+ * one, the other one has to go elsewhere.
  */
 const fitBoth = (project: ProjectState, first: MechanismConfig, second: MechanismConfig) => {
     const pair = { ...project, mechanisms: [first, second] };
     const [name, other] = [second, first].map(mechanism => targetName(project, enabledOutputs(project, mechanism)[0]));
-    return [first, second].some(mechanism => mechanismsThatHold(pair, mechanism).length) ? `${FIT_AGAIN} ${name}, then for ${other}.` : undefined;
+    return [first, second].some(mechanism => mechanismsThatHold(pair, mechanism).length || isOnOutputLink(enabledOutputs(project, mechanism)[0].portId)) ? `${FIT_AGAIN} ${name}, then for ${other}.` : undefined;
 };
 
 const OTHER_PATH = 'Fix: change the path of';

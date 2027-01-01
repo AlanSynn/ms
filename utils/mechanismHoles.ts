@@ -16,3 +16,6 @@ export const GEAR_HOLE = /^H(\d+):(-?\d+):(-?\d+)$/;
 /** Whether an output is in a hole of its own, not at a joint. */
 export const isMechanismHole = (portId: string | undefined): portId is MechanismHole =>
     Boolean(portId) && (LINK_HOLE.test(portId!) || GEAR_HOLE.test(portId!));
+
+/** Whether it is in the middle of a four-bar's output link, where it turns a part (`turningPart.ts`). */
+export const isOnOutputLink = (portId: string | undefined) => isMechanismHole(portId) && portId.startsWith('D');

@@ -6,7 +6,7 @@ import { linkageSolver } from './kinematics';
 import { linkWidthMm } from './kitStrips';
 import { bindingMotionChain, enabledOutputs, mechanismOutputBindings, mechanismWithOutputBindings } from './mechanismBindings';
 import { jointOfOutput, mechanismParts } from './mechanismParts';
-import { isMechanismHole } from './mechanismHoles';
+import { isMechanismHole, isOnOutputLink } from './mechanismHoles';
 import { mechanismSpot, mechanismSpots } from './mechanismPlaces';
 import { describeMotionChain, hangsOn, holdersFirst, JOINT_PLAY, limbReaches, onlyTurns, turningJointIds } from './motionChains';
 import { skeletonWithLimbAt } from './motionPose';
@@ -228,7 +228,7 @@ export const holeFix = (project: ProjectState, mechanism: MechanismConfig, bindi
     if (line && line.every(reachOf(project, target!, project.paths[binding.pathId]).reaches)) return undefined;
     const name = targetName(project, binding);
     // Nobody is offered a hole in the output link of a four-bar: a fit takes it.
-    if (mechanism.type === '4bar' && binding.portId.startsWith('D')) return `${FIT_AGAIN} ${name}.`;
+    if (mechanism.type === '4bar' && isOnOutputLink(binding.portId)) return `${FIT_AGAIN} ${name}.`;
     return otherPlaces(project, mechanism, binding).some(portId => portId !== binding.portId) ? `${OTHER_HOLE} ${name}.` : `Fix: move the mechanism, or take ${name} off it.`;
 };
 
