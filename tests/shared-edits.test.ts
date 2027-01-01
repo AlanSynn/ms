@@ -119,18 +119,26 @@ const alike = async (computers: LiveComputer[], what: string) => {
 };
 
 // ---- three computers, lines of different speed, lost connections, a room that sleeps, and somebody who comes later ----
-let edits = 0, breaks = 0, bytes = 0, messages = 0, applied = 0;
-for (let seed = 1; seed <= 40; seed += 1) {
+// From the 41st on, two of them are in schools that let no WebSocket through. Their requests can arrive twice, and the room
+// restarts now and then.
+let edits = 0, breaks = 0, bytes = 0, messages = 0, applied = 0, restarts = 0;
+for (let seed = 1; seed <= 60; seed += 1) {
+    const blocked = seed > 40;
     const roll = seeded(seed);
     const world = createLiveWorld(roll);
     const start = createGuideProject(seed % 2 ? 'waving-arm' : 'stepping-tiger');
     const a = world.createComputer('a', start), b = world.createComputer('b'), c = world.createComputer('c');
+    if (blocked) {
+        (seed % 2 ? a : b).network.webSockets = 'refused';
+        c.network.webSockets = 'silent';
+        [a, b, c].forEach(({ network }) => { network.twice = 0.1; });
+    }
     a.session.invite();
-    await world.advance(2_000);
+    await world.advance(5_000);
     assert.equal(a.phase(), 'together');
     const { code } = a.session.getState();
     b.session.join(code!);
-    await world.advance(2_000);
+    await world.advance(5_000);
     assert.deepEqual(differences(a.app.present, b.app.present), [], `seed ${seed}: the one who joins gets the project`);
     const sentBefore = [a, b, c].reduce((sum, { network }) => sum + network.bytes, 0);
     const editsBefore = edits;
@@ -146,6 +154,7 @@ for (let seed = 1; seed <= 40; seed += 1) {
             else { computer.do(actionFor(computer.app.present, roll, computer.name)); edits += 1; }
         }
         if (roll() < 0.02) world.rooms.sleep();
+        if (blocked && roll() < 0.02) { world.rooms.restart(); restarts += 1; }
         await world.advance(roll() * 400);
     }
     [a, b, c].forEach(({ app }) => { app.busy = false; });
@@ -157,6 +166,74 @@ for (let seed = 1; seed <= 40; seed += 1) {
     bytes += [a, b, c].reduce((sum, { network }) => sum + network.bytes, 0) - sentBefore;
     messages += edits - editsBefore;
     applied += a.app.applied + b.app.applied + c.app.applied;
+}
+
+// ---- a school's network that lets no WebSocket through, from the start and in the middle of a lesson ----
+for (const blocked of ['refused', 'silent', 'cut'] as const) {
+    const world = createLiveWorld();
+    const a = world.createComputer('a', createGuideProject('waving-arm')), b = world.createComputer('b');
+    const [head, arm] = a.app.present.partOrder;
+    b.network.webSockets = blocked;
+    a.session.invite();
+    await world.advance(1_000);
+    b.session.join(a.session.getState().code!);
+    await world.advance(4_000);
+    assert.equal(b.phase(), 'together', `${blocked}: in the room within four seconds`);
+    await world.advance(60_000);
+    const tried = blocked === 'cut' ? 2 : 1;
+    assert.equal(b.network.tried, tried);
+    b.breakLine(false);
+    await world.advance(2_000);
+    assert.deepEqual([b.phase(), b.network.tried], ['together', tried], `${blocked}: nobody waits for a WebSocket again in this visit`);
+
+    a.network.webSockets = blocked;
+    a.breakLine(false);
+    a.do({ type: 'update_part', partId: head, updates: { name: 'From a' } });
+    b.do({ type: 'update_part', partId: arm, updates: { name: 'From b' } });
+    await world.advance(4_900);
+    assert.deepEqual([b.app.present.parts[head].name, a.app.present.parts[arm].name], ['From a', 'From b'], `${blocked}: the lesson goes on before the student hears of it`);
+    await alike([a, b], `${blocked}, both`);
+
+    // Nobody looks at the page for long: it asks for nothing more, and the others see that it is gone. It comes back by itself.
+    await world.advance(60_000);
+    b.session.hide();
+    b.session.rest();
+    await world.advance(1_000);
+    const { requests } = b.network;
+    a.do({ type: 'update_part', partId: head, updates: { name: 'Meanwhile' } });
+    await world.advance(600_000);
+    assert.deepEqual([a.session.getState().people.length, b.network.requests - requests], [1, 0]);
+    b.session.goTo({ stage: 'path' });
+    b.session.wake();
+    await world.advance(1_000);
+    assert.equal(b.app.present.parts[head].name, 'Meanwhile');
+    await alike([a, b], `${blocked}, looked at again`);
+}
+{
+    // Six computers, three without a WebSocket, and all do something at once.
+    const world = createLiveWorld();
+    const six = [world.createComputer('1', createGuideProject('waving-arm')), ...['2', '3', '4', '5', '6'].map(name => world.createComputer(name))];
+    six.forEach(({ network }, index) => { if (index % 2) network.webSockets = 'refused'; });
+    six[0].session.invite();
+    await world.advance(1_000);
+    six.slice(1).forEach(({ session }) => session.join(six[0].session.getState().code!));
+    await world.advance(3_000);
+    const parts = six[0].app.present.partOrder;
+    for (let turn = 0; turn < 25; turn += 1) {
+        six.forEach((computer, index) => computer.do({ type: 'update_part', partId: parts[index], updates: { name: `${index} ${turn}` } }));
+        await world.advance(200);
+    }
+    await world.advance(2_000);
+    await alike(six, 'six computers');
+    six.forEach(({ app, session }) => {
+        assert.deepEqual(parts.slice(0, 6).map(id => app.present.parts[id].name), six.map((_, index) => `${index} 24`));
+        assert.equal(session.getState().people.length, 6);
+    });
+    const seventh = world.createComputer('7');
+    seventh.network.webSockets = 'refused';
+    seventh.session.join(six[0].session.getState().code!);
+    await world.advance(3_000);
+    assert.equal(seventh.session.getState().note, 'full');
 }
 
 // ---- undo takes back only what this computer did ----
@@ -264,4 +341,4 @@ for (const [mine, theirs, choice] of [[false, true], [true, false], [true, true,
     assert.equal(a.app.present.parts[leg].zIndex, 7, 'what was made before anybody knew is sent');
     await alike([a, b], `lost: mine ${mine}, theirs ${theirs}, choice ${choice}`);
 }
-console.log(`shared edits ok: ${edits} edits on 3 computers in 40 projects with ${breaks} lost connections, ${Math.round(bytes / messages)} bytes for each, ${applied} times into an app`);
+console.log(`shared edits ok: ${edits} edits on 3 computers in 60 projects with ${breaks} lost connections and ${restarts} restarts of a room, ${Math.round(bytes / messages)} bytes for each, ${applied} times into an app`);

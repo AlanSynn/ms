@@ -13,6 +13,8 @@ export const LIVE_LIMITS = Object.freeze({
   /** A line may say this much at once, and this much more each second. Pictures cost one more for each 64 KiB. */
   burst: 300,
   perSecond: 20,
+  /** One request on a line over plain requests. As much as a Durable Object takes in one message of a WebSocket. */
+  requestBytes: 32 * MIB,
 });
 export const LIVE_TIMES = Object.freeze({
   /** A room is erased this long after the last computer left. */
@@ -23,6 +25,10 @@ export const LIVE_TIMES = Object.freeze({
   silentMs: 150_000,
   /** How often a room asks whether the group may still be there. */
   checkMs: 10 * 60_000,
+  /** On a line over plain requests, a request without news is answered after this time, before a proxy cuts it. */
+  holdMs: 25_000,
+  /** Such a line is dead when its computer asked for nothing this long. */
+  goneMs: 15_000,
 });
 /** Goes up when an older app could not read the messages or things of a newer one. */
 const MESSAGES = 1;
@@ -67,6 +73,18 @@ export type FromRoom =
   | { type: 'edit'; seq: number; from: LiveColor; n: number; edits?: LiveEdit[]; whole?: boolean }
   | { type: 'people'; people: LivePerson[] }
   | { type: 'saved'; saved: LiveSaved };
+
+/**
+ * A line over plain requests, for a network that lets no WebSocket through. Each is a POST. The first one has the same address
+ * as a WebSocket, and its answer names the line, which only this computer knows then. All others carry one of these.
+ */
+export type PlainRequest =
+  /** Answered as soon as there is something after the first `got` messages. */
+  | { line: string; got: number }
+  /** What this computer says, after the `said` messages that arrived. `bye`: nothing more comes. */
+  | { line: string; said: number; messages: string[]; bye?: boolean };
+/** The messages are those of a WebSocket. `closed`: the line is over, with the code that a WebSocket would close with. */
+export type PlainAnswer = { messages: readonly string[]; closed?: number; line?: string };
 
 /**
  * Why the room closed a line. Anything else is a lost connection, and the computer tries again. `open`: the computer only asked

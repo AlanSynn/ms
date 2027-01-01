@@ -27,7 +27,7 @@ const createWorld = () => {
   const mails: { to: string; subject: string; text: string }[] = [];
   const env: ClassEnv = {
     DB: db, BUCKET: bucket, CLASS_SECRET: 'gallery-test-class-secret-with-32-characters', GOOGLE_CLIENT_ID: 'client', GOOGLE_CLIENT_SECRET: 'secret', ALLOWED_ORIGINS: SITE, API_PREFIXES: '/api',
-    JOIN_RATE_LIMITER: allowAll(), AUTH_RATE_LIMITER: allowAll(), API_RATE_LIMITER: limiters.api, GALLERY_RATE_LIMITER: limiters.gallery, GALLERY_KEEPER: 'hello@motioncraft.org',
+    JOIN_RATE_LIMITER: allowAll(), AUTH_RATE_LIMITER: allowAll(), API_RATE_LIMITER: limiters.api, GALLERY_RATE_LIMITER: limiters.gallery, LIVE_RATE_LIMITER: allowAll(), GALLERY_KEEPER: 'hello@motioncraft.org',
     MAIL: { send: async mail => { mails.push(mail); } },
   };
   /** A computer with its own cookies, in a network of its own. */

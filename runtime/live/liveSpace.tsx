@@ -19,6 +19,7 @@ import { createLiveGroup, type LiveGroup } from './liveGroup';
 import { watchHands } from './liveHands';
 import type { Socket } from './liveLine';
 import { createLiveSession } from './liveSession';
+import { openPlainLine } from './plainLine';
 
 export type LiveSpace = {
   group: LiveGroup;
@@ -35,6 +36,8 @@ export type LiveSpace = {
 };
 
 const OPENS_MS = 3_000;
+/** After this long in the background a computer on a network without WebSockets leaves the room until somebody looks at it. */
+const REST_MS = 5 * 60_000;
 const pause = (ms: number) => new Promise(resolve => { window.setTimeout(resolve, ms); });
 
 /** What somebody has chosen at a step whose list shows it. */
@@ -76,19 +79,22 @@ export const startLiveSpace = (app: () => ClassAppView, refresh: () => void): Li
   }, {
     api: new URL(classApiBase(import.meta.env.BASE_URL), window.location.href).href.replace(/^http/, 'ws'),
     open: url => new WebSocket(url) as Socket, timers, random: Math.random, uuid: () => crypto.randomUUID(),
+    openPlain: url => openPlainLine(url.replace(/^ws/, 'http'), { request: (to, init) => fetch(to, init), timers }),
   });
 
   const place = (): LivePlace => {
     const key = chosenAt(app());
     return { stage: app().stage, ...(key && { key }), ...(document.visibilityState === 'hidden' && { away: true }) };
   };
+  let rest: number | undefined;
   // First, so that what the student did last goes out before the class space looks at it.
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') { session.hide(); return; }
+    window.clearInterval(rest);
+    if (document.visibilityState === 'hidden') { session.hide(); rest = window.setInterval(session.rest, REST_MS); return; }
     session.goTo(place());
     session.wake();
   }, true);
-  window.addEventListener('pagehide', () => session.hide(), true);
+  window.addEventListener('pagehide', () => { session.hide(); session.rest(); }, true);
   // Both ways the line is asked at once whether it still works.
   ['online', 'offline'].forEach(change => window.addEventListener(change, () => session.wake(), true));
 
