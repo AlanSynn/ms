@@ -230,6 +230,7 @@ const SCHOOLS_TEXT: Record<string, string> = {
   '2026-12-25': 'ac818742b0c66c1732cea5da1b9319d0645dad60b15cf248f448b16d2b1a9d99',
   '2026-12-31': '85e0ab1cddff7c9e9d0e7ae072ca7d31ec47fc0b5fccc65f2505cc8c6294b0e1',
   '2027-01-01': '107aa5ea53168b62d681258491bbd001b71bd0a1940efd259de524bfe556ce06',
+  '2027-01-02': '0ddf195981d42e8afcff9b5d631d0775d365f75c75b554e333fa1d73b16be900',
 };
 assert.equal(textOf(pages.schools), SCHOOLS_TEXT[SCHOOLS_PAGE_DATE],
   'the page for schools changed: set SCHOOLS_PAGE_DATE to the day of the change, then record the new hash here');

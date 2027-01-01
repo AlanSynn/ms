@@ -21,7 +21,7 @@ A teacher opens a class space so that a student group can continue one project o
 - **Absent member.** Any member opens Getting Started, chooses **Group card**, and types the code (or scans the QR code). **Continue** opens the group's latest save, and work saves to the class.
 - **At home.** The same code works on a home computer. With **Stay signed in on this device**, the session lasts 90 days instead of 12 hours.
 - **iPad.** The Camera app reads the QR code and opens `…/app/#join=<code>` in Safari. Adding MotionCraft to the Home Screen gives it storage that Safari's seven-day deletion rule does not touch (see [Tablet support](tablet-support.md)).
-- **Several devices at once.** Everyone who opens the group's project works in it together and sees what the others change as they change it ([Working together](#working-together)). Where the school's network lets no WebSocket through, the second device sees "Editing on Chromebook" and can view only, make a copy, or edit anyway. If both save, the later save is kept as a separate version, and the group chooses which one to continue. Nothing is merged and nothing is lost.
+- **Several devices at once.** Everyone who opens the group's project works in it together and sees what the others change as they change it ([Working together](#working-together)). Where a filter blocks the rooms altogether, the second device sees "Editing on Chromebook" and can view only, make a copy, or edit anyway. If both save, the later save is kept as a separate version, and the group chooses which one to continue. Nothing is merged and nothing is lost.
 - **Without a card.** **Invite others** in the Project step gives a code and a link (`…/app/#with=<code>`) to the open project, for up to six computers. No class is needed.
 - **No connection.** The status chip changes to `Saved on this computer`. Editing and Save Project keep working, and the latest work uploads when the connection returns.
 
@@ -32,7 +32,7 @@ A teacher opens a class space so that a student group can continue one project o
 | Worker | `workers/class/` (`cloudflare.config.ts`) | Serves the class space site at `https://motioncraft.org/` (its custom domain): the site build is the Worker's static assets, and only `/api/*` runs the Worker code (Operations). Stateless; time and outbound fetch are injectable for tests. |
 | Protocol | `shared/classProtocol.ts`, `shared/galleryProtocol.ts` | Request and response types, limits, code alphabet, and validators shared by the Worker, the app, and the teacher page; the words and limits of the gallery. |
 | Database | D1 `motioncraft-class` | Teachers, classes, groups, sessions, projects, versions, assets, shares, teacher events, and works of the gallery (schema in `workers/class/migrations/`). |
-| Rooms | `workers/class/live.ts`, `liveRoom.ts` | One Durable Object with SQLite storage for each project that several computers have open ([Working together](#working-together)). Its protocol is `shared/liveProtocol.ts`. |
+| Rooms | `workers/class/live.ts`, `liveRoom.ts`, `plainLine.ts` | One Durable Object with SQLite storage for each project that several computers have open ([Working together](#working-together)). Its protocol is `shared/liveProtocol.ts`. |
 | Objects | R2 `motioncraft-class` | `classes/<class>/projects/<project>/versions/<version>.json.gz` and `classes/<class>/projects/<project>/assets/<sha256>.<upload id>`; `gallery/<work>/picture.json` and `gallery/<work>/project.json`. |
 | App runtime | `runtime/classSpace/`, `components/classSpace/` | Session, sync engine, views, and the class link of each local project, loaded on demand (see App). `workers/classSpaceWorker.ts` encodes, gzips, and decodes off the main thread. |
 | Teacher page | `class/` (`vite.class.config.ts`) | A small separate page built into `dist/class/` by `scripts/build-class-page.ts`, only for a class space site build, with the static teacher terms, privacy notice, and page for schools beside it (`class/policies.ts`, `class/schools.ts`; see Teacher page). |
@@ -112,6 +112,9 @@ The API base is `<site base>api` (`/api` on motioncraft.org). Bodies are JSON un
 | `GET /projects/{id}/versions/{versionId}/snapshot` | group, teacher | Returns the gzip snapshot. |
 | `GET /live/project/{id}` (WebSocket) | group | Joins the room of a group's project. With `?look=1` the line closes at once: the app only asks whether one comes through. |
 | `GET /live/with/{code}` (WebSocket) | anyone | Joins the room of an invitation, or starts it with `open=1`. |
+| `POST` to one of these two with the same query | the same | Joins without a WebSocket. Returns `{ line, messages, closed? }`: the id of the line and the first messages, or the code that a WebSocket would close with. |
+| `POST` to one of these two without a query `{line, got}` | the line | Returns what came after the first `got` messages, as soon as there is something, or nothing after 25 seconds. |
+| `POST` to one of these two without a query `{line, said, messages, bye?}` | the line | Says something, after the `said` messages that arrived. With `bye` the computer leaves. |
 | `POST /projects/{id}/lease` `{deviceId, deviceKind, force}` | group | Takes or renews the five-minute editing lease. |
 | `DELETE /projects/{id}/lease` `{deviceId}` | group | Releases this device's lease. |
 | `POST /projects/{id}/shares` `{versionId}` | group | Creates a read-only share link for a version. |
@@ -186,7 +189,7 @@ The API base is `<site base>api` (`/api` on motioncraft.org). Bodies are JSON un
   - Startup carries only `ClassSpaceSlot.tsx`: the hook the controller calls and the slots the class space draws into. The same check fails a class space build whose startup bundle holds more of it.
   - After startup, the class entry (`runtime/classSpace/classSpaceEntry.tsx`) adds the Group card action and the Show it card, and reads `#join=`, `#view=`, `#version=`, and `#gallery=` links. It makes no request.
   - The class space (`classSpaceHost.tsx`: sync engine, API client, views, encoding worker) loads only for a device that joined a group, a Group card click, or a class link.
-  - Working together (`runtime/live/liveSpace.tsx`, 11 KB) loads with an invitation, a code, a `#with=` link, or a group's project. The computer does not keep it, because it needs a connection anyway.
+  - Working together (`runtime/live/liveSpace.tsx`, 12 KB) loads with an invitation, a code, a `#with=` link, or a group's project. The computer does not keep it, because it needs a connection anyway.
   - The gallery's dialog (`components/gallery/GalleryDialog.tsx`, with `runtime/gallery/`) loads ahead like the app's other parts, but the computer does not keep it for later visits (`scripts/kept-files.ts`), because it does nothing without a connection.
 - **Slots.** `people` in the header beside the name, `entry` in Getting Started below Open Project, `project` in the Project pane below the file buttons, where a device in no group finds the Group card and everybody finds Show it, and `status` in the status bar. Class dialogs render into the page body from the status slot, outside the part of the app that turns inert while a dialog is open.
 - **What it reads.** The open project, the step, the browser branch, the startup state, the enabled guides, the browser backup nobody opened, and the app's own ways to open something: Open Project's file path (`importProject`), a guide, and the backup. It notices edits by itself: after each render it compares the project's revision (every edit advances it; selecting does not) and its settings.
@@ -291,6 +294,14 @@ Several computers edit one project at the same time, in a room: one Durable Obje
 
 **What goes over the line.** `utils/sharedEdits.ts` takes a project apart into things: a piece, its picture, its drawing, a joint, a path, a mechanism, an order, a setting. An edit is one of them as somebody left it. The room gives every edit a place in one order and keeps the last one of each thing. So two people can change different things at once, and of the same thing the last change counts. The room does not read what is in an edit. The app reads each one with the checks for a project file (`runtime/live/readEdit.ts`), and shows the project as `repaired` leaves it, so that a mechanism whose path somebody deleted does not break the others' screen.
 
+**Without a WebSocket.** School networks can refuse a WebSocket, hold it open and let nothing through, or cut it. Then the same messages go over plain requests (`runtime/live/plainLine.ts`, `workers/class/plainLine.ts`), and nobody is asked or told.
+- The app always tries a WebSocket first. When it is refused, says nothing for 2.5 seconds, or was cut twice in its first minute, the line goes on with plain requests. Once these got an answer, the app keeps to them until the page is loaded again, so nobody waits twice.
+- One request waits for news. The room answers it as soon as there is something, and otherwise after 25 seconds, before a proxy cuts it. What a computer says goes out with another request, one at a time.
+- Both sides count the messages. A request that was cut or arrives twice changes nothing.
+- The line is only in the memory of the room. After a restart the room does not know it, and the computer joins again, as after a lost WebSocket: it hears which of its edits arrived and sends the others.
+- A page that closes says goodbye. A computer that disappears without a word is gone after 40 seconds at most.
+- A page in the background leaves the room after five minutes and comes back when somebody looks at it, because a request that waits keeps the room awake (Cost).
+
 **What stays one's own.** The step, the selection, the view and playback are not edits. Undo takes back only what was done at this computer (`applyShared` in `hooks/useProjectHistory.ts`). While somebody draws, drags, has a dialog open or waits for a fit, the others' edits wait too (`runtime/live/liveHands.ts`).
 
 **Who is there.** A room holds up to six computers, and each is a color: Orange, Purple, Green, Pink, Navy or Teal. Nobody has a name, and there is no chat. The line also says at which step a computer is and what it has chosen there.
@@ -305,11 +316,11 @@ Several computers edit one project at the same time, in a room: one Durable Obje
 - One computer saves the versions for all: the one that is there the longest and has the app on its screen. When it leaves or sleeps, the next one saves, and the last one saves when it leaves. A version carries the place in the order up to which it has everything (`roomSeq`), so every computer knows whether the class has what is on its screen.
 - Nobody sees who is editing, and nobody is asked about a lease.
 - A restored version, a save from an older app, or a computer that could not reach the room ends where it does without a room: the newer version or the question which one to keep.
-- Before the project opens, the app asks whether a WebSocket comes through. If not, everything works with the lease as before. A computer that loses the room saves by itself again after a minute.
+- Before the project opens, the app asks whether a line to the room comes through. If neither a WebSocket nor plain requests do, everything works with the lease as before. A computer that loses the room saves by itself again after a minute.
 
 **An invitation** is a code of six characters. Nobody signs in for it, and no class is involved. Each computer has a full copy of the project and keeps it when it leaves.
 
-**Limits** (`LIVE_LIMITS`): 8 MiB for a project, 4 MiB for one thing, 4,000 things, six computers, 20 messages a second for each line. Only an old project with pictures from files gets over them (`holdsPicture` in `utils/holdsPicture.ts`). The Project step says so then, and a group takes turns with the lease.
+**Limits** (`LIVE_LIMITS`): 8 MiB for a project, 4 MiB for one thing, 4,000 things, six computers, 20 messages a second for each line, and 30,000 plain requests a minute for one network (`LIVE_RATE_LIMITER`). Only an old project with pictures from files gets over them (`holdsPicture` in `utils/holdsPicture.ts`). The Project step says so then, and a group takes turns with the lease.
 
 **What ends a room.** Deleting the project, its group, its class or the account, archiving the class, a new card and Sign out all devices close its lines and erase it at once. A room also asks every ten minutes, while somebody edits, whether the sessions in it still count. Every room is erased 24 hours after the last computer left.
 
@@ -379,7 +390,9 @@ Several computers edit one project at the same time, in a room: one Durable Obje
 | Guessing a group code | 31^8 codes. Rate limits of 60 tries per minute per network (an IPv6 network counts as its /64). Codes are stored only as an HMAC. A leaked card is replaced by issuing a new one. Many networks at once (a botnet) are not limited together; a global failed-join budget or longer codes would be the next step. |
 | Guessing the code of an invitation | 31^6 codes (887 million), of which only the open ones and those of the last day lead anywhere. The same limit of 60 tries per minute per network, and a room takes six computers. Whoever has the code can change the project, which the app says before it makes one. |
 | A page of another site opens a room with the group's cookie | A WebSocket carries no header of the page, so the Worker checks its Origin and refuses one without it. |
-| A computer that floods a room | 20 messages a second for each line, with a reserve of 300, and the size limits. Beyond them the room closes that line, and the others go on. |
+| The same with plain requests | They need the class header and the Origin, as the rest of the API does. |
+| Somebody speaks or listens on the line of another computer | The room makes the id of a plain line, a random UUID, and only that computer gets it. As with an open WebSocket, the session is checked when the computer joins and by the room every ten minutes. |
+| A computer that floods a room | 20 messages a second for each line, with a reserve of 300, and the size limits. Beyond them the room closes that line, and the others go on. The room keeps at most 16 MiB for a computer that does not fetch its messages. |
 | Somebody sends a project that breaks the others' app | Each app reads an edit with the checks for a project file and leaves out what fails them. |
 | A stolen session cookie | HttpOnly, path-scoped, SameSite=Lax cookies, with only a hash stored. Session lifetimes are short. Teachers can end every session. |
 | Cross-site request forgery | A required custom header, the Origin check, SameSite=Lax cookies, and GET requests that change nothing. |
@@ -420,8 +433,21 @@ Estimates, not measurements. A **busy lesson** is 8 groups saving once a minute 
 | Rows written (two for each message) | 3,911 | 54,113 | 58,700 | 50 million: about 850 such classes, then $1 per million |
 
 - A drag sends five messages a second. Half of the actions are drags of two seconds here.
-- A room that nobody edits in is not billed for its time, and the pings cost nothing. The free plan's 100,000 rows a day would be used up after one such class and a half; then rooms stop until midnight UTC, and the groups go on with the lease.
+- A room that nobody edits in is not billed for its time while all its computers have a WebSocket, and the pings cost nothing. The free plan's 100,000 rows a day would be used up after one such class and a half; then rooms stop until midnight UTC, and the groups go on with the lease.
 - A group saves as often as with one computer: 44 versions, against 52 without a room.
+
+**Rooms without WebSockets.** Each message is a whole request, and while a request waits, the room is awake and billed for its time. Counted in the local room (2027-01-01) for one hour in a school that blocks WebSockets, with an action every 15 seconds at each computer:
+
+| Resource | One pair | A class of 30 in pairs | Workers Paid (included per month) | The class beyond that |
+| --- | --- | --- | --- | --- |
+| Worker requests | 10,077 | 151,000 | 10 million: about 66 such hours | $0.045 |
+| Requests to the room | 10,077 | 151,000 | 1 million: about 6 | $0.023 |
+| Time (128 MB for each room) | 461 GB-s | 6,900 GB-s | 400,000 GB-s: about 57 | $0.086 |
+| Rows written, the same as with WebSockets | 5,278 | 79,000 | 50 million: about 630 | $0.079 |
+
+- So such a class costs about 15 cents an hour more than one with WebSockets, and nothing within what is included. Cloudflare bills the time in whole millions of GB-s: $12.50 for the first 145 hours beyond it.
+- The class makes about 2,500 requests a minute, and 20,000 while all of them drag something. A pair that does nothing makes 12 a minute, but its room is billed for the time all the same. Hence the five minutes in the background.
+- One network that asks as fast as the limit allows all day makes 43 million requests: about $20. The Workers and Durable Objects spending limits in the dashboard cap what many of them could cost.
 
 **The gallery.** Prices are from Cloudflare's pages on 2027-01-01: $0.30 per million requests after 10 million a month, $0.36 per million R2 reads after 10 million, $4.50 per million R2 writes, $0.0185 per GB-month, $1 per million D1 rows written.
 
@@ -467,6 +493,7 @@ Owner setup, once. Run every command from `workers/class/` with the cf CLI the r
    - A change to the teacher terms ships with its Worker, so the two never disagree; a teacher page still open from before sends the old version and is asked to sign in again.
    - The rooms need no setup, secret or D1 migration. The first deploy with `exports` in `cloudflare.config.ts` creates the Durable Object class `LiveRoom`.
    - To switch the rooms off, let `withRooms` in `workers/class/index.ts` return `env` as it is, and deploy: groups go on with the lease, and an invitation says that it cannot connect.
+   - What a blocked network does to the rooms shows in the browser's developer tools: a WebSocket to `/api/live/` that fails, then `POST` requests to the same address that take up to 25 seconds.
    - `cf` cannot roll back to a version from before the rooms. To take them away, deploy code without the class and with `LiveRoom: exports.durableObject({ state: 'deleted' })`, which erases every room. The versions of the classes are in D1 and R2 and stay.
 7. Make `hello@motioncraft.org`, the private contact address on the static pages, and `admin@motioncraft.org`, the developer contact in Google Auth Platform, reach the operator with Cloudflare Email Routing, and send `www.motioncraft.org` to `https://motioncraft.org/` with a redirect rule.
 8. Deploy the feedback Worker ([Credentials and owner setup](feedback-relay.md#credentials-and-owner-setup)). It answers only the sites in `ALLOWED_ORIGINS` (`workers/feedback/cloudflare.config.ts`), and `https://motioncraft.org` is one of them, so Send works from the class space site.
@@ -512,7 +539,7 @@ Works of a suspended account stand with the reported ones, where the keeper can 
 ## Local development and tests
 
 - `bun run test:class` (part of `bun run test`) runs the Worker against an in-memory D1 adapter (`bun:sqlite`, the same SQLite dialect) and an in-memory R2 bucket (`scripts/class-dev-adapters.ts`). `tests/class-sync.test.ts` (saving) and `tests/class-links.test.ts` (Lesson links) run simulated devices against that Worker (`tests/fixtures/classDevices.ts`).
-- Working together has four tests: `tests/live-room.test.ts` (the room alone), `tests/shared-edits.test.ts` (many computers that lose their connection at random and have to end with the same project), `tests/class-together.test.ts` (groups with a card, in whole lessons), and `tests/browser/work-together.spec.ts`. The room runs over SQLite in memory and lines of the same process (`createLocalRooms` in `scripts/class-dev-adapters.ts`), which also counts what Cloudflare would bill. `scripts/class-dev-server.ts` puts real WebSockets in front of it.
+- Working together has four tests: `tests/live-room.test.ts` (the room alone), `tests/shared-edits.test.ts` (many computers that lose their connection at random and have to end with the same project), `tests/class-together.test.ts` (groups with a card, in whole lessons), and `tests/browser/work-together.spec.ts`. Each of them has computers on networks that refuse, swallow or cut WebSockets, and the first two also cut, repeat and lose plain requests and restart the room. The room runs over SQLite in memory and lines of the same process (`createLocalRooms` in `scripts/class-dev-adapters.ts`), which also counts what Cloudflare would bill. `scripts/class-dev-server.ts` puts real WebSockets in front of it.
 - To run it in workerd with local D1 and R2, from `workers/class/` (the development configuration's static assets are `public/`, so it needs no site build, and both `/ms/api/*` and `/api/*` run the Worker); local state stays in the ignored `.cloudflare/state`:
   - `bunx cf d1 migrations apply <development database id> --local`, with the development ID from `cloudflare.config.ts`;
   - put `CLASS_SECRET=<32+ characters>` and `GOOGLE_CLIENT_SECRET=local` in the ignored `.dev.vars`, then `bunx cf dev --port 8799 --host 127.0.0.1`;
@@ -527,7 +554,7 @@ Works of a suspended account stand with the reported ones, where the keeper can 
 - `POST /__dev/teacher` on the dev server (never on the Worker) makes another teacher with a one-day session and returns `{ teacherToken, email }`; the browser test of Delete account uses it so the seeded teacher stays. `POST /__dev/teacher?keeper` signs in the keeper of the local gallery.
 - `bun run test:browser:class` builds a class space build, starts the local Worker, and runs four files:
   - `tests/browser/class-space.spec.ts`: two browser contexts are two devices of one group, first with a plain card, then with start cards and today's link;
-  - `tests/browser/work-together.spec.ts`: three computers with an invitation, and two with a group card. `class-space.spec.ts` blocks the rooms, so that it goes on testing the lease;
+  - `tests/browser/work-together.spec.ts`: three computers with an invitation, and two with a group card, with and without WebSockets. `class-space.spec.ts` blocks the rooms, so that it goes on testing the lease;
   - `tests/browser/class-teacher.spec.ts`: the teacher page, signed in with the seed's session;
   - `tests/browser/gallery.spec.ts`: the gallery, its dialog in the app, the approval, the keeper and the class wall;
   - `tests/browser/lessons.spec.ts`: the pages of the [ready lessons](lessons.md) for groups with cards.
