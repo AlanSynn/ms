@@ -1,6 +1,6 @@
 // A local class space Worker for development and browser tests ("Local
 // development and tests" in docs/class-space.md): the real Worker code over
-// bun:sqlite and an in-memory R2 bucket. Vite's dev server and preview proxy
+// bun:sqlite, an in-memory R2 bucket and rooms in this process. Vite's dev server and preview proxy
 // `<site base>api/` to it when MOTIONCRAFT_CLASS_API names it.
 //
 //   bun scripts/class-dev-server.ts --port 8788 --origin http://127.0.0.1:4173 [--db <file>] [--seed <file>]
@@ -14,7 +14,7 @@ import { writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { CLASS_API_HEADER, TEACHER_TERMS_VERSION, type IssuedGroup } from '../shared/classProtocol';
 import { handleClass, type ClassEnv } from '../workers/class';
-import { allowAll, createMemoryR2, createSqliteD1 } from './class-dev-adapters';
+import { allowAll, createLocalRooms, createMemoryR2, createSqliteD1, type OutsideLine } from './class-dev-adapters';
 
 const { values } = parseArgs({
   options: {
@@ -35,6 +35,7 @@ const env: ClassEnv = {
   ALLOWED_ORIGINS: values.origin.join(','),
   API_PREFIXES: '/ms/api,/api',
   JOIN_RATE_LIMITER: allowAll(), AUTH_RATE_LIMITER: allowAll(), API_RATE_LIMITER: allowAll(),
+  ROOMS: createLocalRooms(() => env),
 };
 const deps = () => ({
   now: Date.now(),
@@ -76,15 +77,31 @@ if (values.seed) {
 }
 
 // The project's tsconfig loads Node types only; this is the slice of Bun.serve used here.
-type BunServe = (options: { hostname: string; port: number; fetch: (request: Request) => Promise<Response> }) => { port: number };
+type Line = { data: OutsideLine; send: (text: string) => void; close: (code: number) => void };
+type BunServer = { port: number; upgrade: (request: Request, options: { data: OutsideLine }) => boolean };
+type BunServe = (options: {
+  hostname: string; port: number; fetch: (request: Request, server: BunServer) => Promise<Response | undefined>;
+  websocket: { maxPayloadLength: number; open: (line: Line) => void; message: (line: Line, text: string) => void; close: (line: Line, code: number) => void };
+}) => BunServer;
 const { serve } = (globalThis as unknown as { Bun: { serve: BunServe } }).Bun;
 const server = serve({
   hostname: '127.0.0.1',
   port: Number(values.port),
-  fetch: async request => {
-    if (request.method !== 'POST' || !new URL(request.url).pathname.endsWith('/__dev/teacher')) return handleClass(request, env, deps());
+  fetch: async (request, own) => {
+    if (request.method !== 'POST' || !new URL(request.url).pathname.endsWith('/__dev/teacher')) {
+      const answer = await handleClass(request, env, deps());
+      const { webSocket } = answer as Response & { webSocket?: OutsideLine };
+      return webSocket && own.upgrade(request, { data: webSocket }) ? undefined : answer;
+    }
     const id = `local-teacher-${crypto.randomUUID()}`;
     return Response.json({ teacherToken: await addTeacher(id, 'Spare teacher'), email: `${id}@example.org` });
+  },
+  // As the Workers runtime does it: 32 MiB for one message.
+  websocket: {
+    maxPayloadLength: 32 * 1024 * 1024,
+    open: line => line.data.listen(text => line.send(text), code => line.close(code)),
+    message: (line, text) => line.data.send(text),
+    close: (line, code) => line.data.close(code),
   },
 });
 

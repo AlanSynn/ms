@@ -15,6 +15,8 @@ export type Sent =
   | { kind: 'saved'; project: ProjectSummary; patch: Pick<ClassLink, 'rev' | 'versionId' | 'snapshotId'>; savedAt: number }
   /** Another device saved first. This device's work is kept as a fork, and the group chooses. */
   | { kind: 'race'; project: ProjectSummary; fork: VersionSummary }
+  /** Another computer of the same room saved first. Nothing is lost, and what it lacks goes into the next save. */
+  | { kind: 'met' }
   /** Another device saved first, and this one had only the untouched guide: there is nothing to keep. */
   | { kind: 'behind'; project: ProjectSummary };
 
@@ -26,23 +28,23 @@ export const createClassTransfer = ({ api, encode, decode, device }: Pick<ClassS
     }
     return missing.length;
   };
-  const commit = (link: ClassLink, encoded: EncodedClassVersion, kind: CommitKind, parent: string | null, keepalive = false): Promise<CommitResult> =>
+  const commit = (link: ClassLink, encoded: EncodedClassVersion, kind: CommitKind, parent: string | null, keepalive = false, roomSeq?: number): Promise<CommitResult> =>
     api.commit(link.projectId, {
       baseRev: link.rev, kind, snapshotId: encoded.snapshotId, snapshotBytes: encoded.snapshotBytes, assetIds: encoded.assetIds,
-      parentVersionId: parent, deviceId: device.id, deviceKind: device.kind, appVersion: device.appVersion,
+      parentVersionId: parent, deviceId: device.id, deviceKind: device.kind, appVersion: device.appVersion, roomSeq,
     }, encoded.gz, keepalive && encoded.gz.byteLength <= KEEPALIVE_BYTES);
   const images = (ids: readonly string[] | undefined, read: (id: string) => Promise<string>) => fetchAssets(ids ?? [], read);
 
   return {
-    /** One class save of one branch. Unchanged content sends nothing. */
-    send: async (link: ClassLink, { project, serialized }: ClassContent, keepalive = false): Promise<Sent> => {
+    /** One class save of one branch. Unchanged content sends nothing. `place` and `met` are of a room (runtime/live/liveGroup.ts). */
+    send: async (link: ClassLink, { project, serialized }: ClassContent, keepalive = false, place?: number, met?: (rev: number) => Promise<boolean>): Promise<Sent> => {
       const encoded = await encode(serialized ?? project);
       if (encoded.snapshotId === link.snapshotId) return { kind: 'same' };
       const uploaded = await upload(link.projectId, encoded);
-      let result = await commit(link, encoded, 'auto', link.versionId, keepalive && uploaded === 0);
+      let result = await commit(link, encoded, 'auto', link.versionId, keepalive && uploaded === 0, place);
       if ('conflict' in result && result.conflict.error.code === 'missing_assets') {
         await upload(link.projectId, encoded, result.conflict.missing ?? []);
-        result = await commit(link, encoded, 'auto', link.versionId);
+        result = await commit(link, encoded, 'auto', link.versionId, false, place);
       }
       if ('saved' in result) {
         const { version, project: saved } = result.saved;
@@ -50,6 +52,7 @@ export const createClassTransfer = ({ api, encode, decode, device }: Pick<ClassS
       }
       if (result.conflict.error.code !== 'conflict') throw new ClassApiError(409, result.conflict.error.code, result.conflict.error.message);
       const head = result.conflict.project;
+      if (await met?.(head.rev)) return { kind: 'met' };
       if (projectIsUntouchedStarter(project)) return { kind: 'behind', project: head };
       const fork = await commit(link, encoded, 'fork', link.versionId ?? head.head?.versionId ?? null);
       if (!('saved' in fork)) throw new ClassApiError(409, fork.conflict.error.code, fork.conflict.error.message);

@@ -40,6 +40,8 @@ export const createLiveLine = ({ url, heard, lost, ended }: {
   let ping: unknown;
   let answer: unknown;
   let done = false;
+  let asked: ((there: boolean) => void)[] = [];
+  const tell = (there: boolean) => { const all = asked; asked = []; all.forEach(resolve => resolve(there)); };
 
   const clear = () => {
     [retry, ping, answer].forEach(handle => { if (handle !== undefined) timers.clear(handle); });
@@ -47,6 +49,7 @@ export const createLiveLine = ({ url, heard, lost, ended }: {
   };
   const drop = () => {
     clear();
+    tell(false);
     if (!socket) return;
     const old = socket;
     socket = undefined;
@@ -85,7 +88,8 @@ export const createLiveLine = ({ url, heard, lost, ended }: {
       if (socket !== own) return;
       if (answer !== undefined) { timers.clear(answer); answer = undefined; }
       if (ping === undefined) { tries = 0; ping = timers.set(() => beat(), LIVE_TIMES.pingMs); }
-      if (data !== LIVE_PONG) heard(JSON.parse(String(data)) as FromRoom);
+      if (data === LIVE_PONG) tell(true);
+      else heard(JSON.parse(String(data)) as FromRoom);
     };
   }
   connect();
@@ -99,10 +103,18 @@ export const createLiveLine = ({ url, heard, lost, ended }: {
     /** The computer woke up, or the browser has a network again: ask at once. */
     wake: () => {
       if (done) return;
+      tries = 0;
       if (!socket || retry !== undefined) connect();
       else if (ping !== undefined) { timers.clear(ping); beat(3_000); }
     },
-    close: () => { done = true; const old = socket; clear(); socket = undefined; if (old) { old.onmessage = old.onclose = null; old.close(1000); } },
+    /** Whether the room answers now. After a computer slept, the line looks as before and nothing comes through. */
+    sure: () => new Promise<boolean>(resolve => {
+      if (socket?.readyState !== OPEN || ping === undefined) { resolve(false); return; }
+      asked.push(resolve);
+      timers.clear(ping);
+      beat(3_000);
+    }),
+    close: () => { tell(false); done = true; const old = socket; clear(); socket = undefined; if (old) { old.onmessage = old.onclose = null; old.close(1000); } },
   };
 };
 export type LiveLine = ReturnType<typeof createLiveLine>;

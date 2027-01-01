@@ -30,6 +30,7 @@ const enter = async (ctx: Ctx, name: string, hello: LiveHello, project?: Admissi
 };
 
 export const joinProjectRoom = async (ctx: Ctx, projectId: string) => {
+  if (ctx.url.searchParams.has('look')) return refuseLine(LIVE_CLOSED.open);
   const hello = readHello(ctx);
   if (!hello || !isUuid(projectId)) return fail('bad_request', 'Not available.', 400);
   const group = await readGroupSession(ctx);

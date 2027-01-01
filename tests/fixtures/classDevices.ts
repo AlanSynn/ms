@@ -1,10 +1,11 @@
 // Simulated devices of one class: each runs the real sync engine against the real
 // Worker code (in-memory D1 and R2), with its own cookies, browser storage, and
-// a stand-in for the app. Time moves only through `advance`.
+// a stand-in for the app. Time moves only through `advance`. With `together`, the computers of a group that open one project
+// also meet in a real room (runtime/live/), over lines that take a moment.
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { CLASS_API_HEADER, type IssuedGroup } from '../../shared/classProtocol';
 import { handleClass, type ClassEnv } from '../../workers/class';
-import { allowAll, createMemoryR2, createSqliteD1 } from '../../scripts/class-dev-adapters';
+import { allowAll, createLocalRooms, createMemoryR2, createSqliteD1 } from '../../scripts/class-dev-adapters';
 import { createClassApi } from '../../runtime/classSpace/classApi';
 import { createLinkStore } from '../../runtime/classSpace/classLinks';
 import { createClassSync } from '../../runtime/classSpace/classSync';
@@ -14,6 +15,10 @@ import { decodeVersion, encodeVersion } from '../../runtime/versions/versionCode
 import { createGuideProject } from '../../utils/guideFigures';
 import { createEmptyProject, type ClassroomLessonId } from '../../utils/project';
 import type { ProjectState } from '../../types';
+import { createLiveGroup, type LiveGroup } from '../../runtime/live/liveGroup';
+import { createLiveSession, type LiveSession } from '../../runtime/live/liveSession';
+import { withEdits } from '../../utils/sharedEdits';
+import { createNetwork } from './liveDevices';
 
 export const SITE = 'https://alansynn.com';
 
@@ -34,7 +39,7 @@ const decode = async (gz: Uint8Array, snapshotId: string, assets: Record<string,
 
 type Timer = { at: number; callback: () => void; id: number };
 
-export const createClassWorld = async (start = Date.UTC(2026, 11, 18, 15, 0, 0)) => {
+export const createClassWorld = async ({ start = Date.UTC(2026, 11, 18, 15, 0, 0), together = false } = {}) => {
   const clock = { now: start };
   const db = createSqliteD1();
   const env: ClassEnv = {
@@ -42,9 +47,17 @@ export const createClassWorld = async (start = Date.UTC(2026, 11, 18, 15, 0, 0))
     GOOGLE_CLIENT_SECRET: 'secret', ALLOWED_ORIGINS: SITE, API_PREFIXES: '/ms/api',
     JOIN_RATE_LIMITER: allowAll(), AUTH_RATE_LIMITER: allowAll(), API_RATE_LIMITER: allowAll(),
   };
+  /** Requests, and what goes on in the rooms: what a browser waits for without its clock. */
+  const running = new Set<Promise<unknown>>();
+  const track = <T,>(promise: Promise<T>) => { running.add(promise); void promise.finally(() => running.delete(promise)).catch(() => undefined); return promise; };
+  const rooms = together ? createLocalRooms(() => env, () => clock.now) : undefined;
+  if (rooms) env.ROOMS = rooms;
+  const settled = async () => {
+    do { await Promise.allSettled([...running]); await rooms?.settled(); await new Promise(resolve => setImmediate(resolve)); } while (running.size);
+  };
   const workerDeps = () => ({
     now: clock.now, fetch: async () => new Response(null, { status: 500 }), random: (bytes: number) => crypto.getRandomValues(new Uint8Array(bytes)),
-    uuid: () => crypto.randomUUID(), waitUntil: () => undefined,
+    uuid: () => crypto.randomUUID(), waitUntil: (promise: Promise<unknown>) => { if (rooms) void track(promise); },
   });
 
   /** A browser: its own cookies, and a switch that drops the network. */
@@ -84,10 +97,15 @@ export const createClassWorld = async (start = Date.UTC(2026, 11, 18, 15, 0, 0))
 
   const timers: Timer[] = [];
   let timerId = 0;
+  const clocked = {
+    set: (callback: () => void, ms: number) => { const timer = { at: clock.now + ms, callback, id: ++timerId }; timers.push(timer); return timer.id; },
+    clear: (handle: unknown) => { const index = timers.findIndex(timer => timer.id === handle); if (index >= 0) timers.splice(index, 1); },
+  };
   const devices: { quiet: () => Promise<void> }[] = [];
   /** Moves the clock, firing each due timer and letting every device finish what it started. */
   const advance = async (ms: number) => {
     const end = clock.now + ms;
+    if (rooms) await settled();
     for (;;) {
       timers.sort((left, right) => left.at - right.at || left.id - right.id);
       const next = timers[0];
@@ -95,7 +113,8 @@ export const createClassWorld = async (start = Date.UTC(2026, 11, 18, 15, 0, 0))
       timers.shift();
       clock.now = next.at;
       next.callback();
-      for (const device of devices) await device.quiet();
+      if (rooms) await settled();
+      else for (const device of devices) await device.quiet();
     }
     clock.now = end;
   };
@@ -118,6 +137,10 @@ export const createClassWorld = async (start = Date.UTC(2026, 11, 18, 15, 0, 0))
       lesson: null as ClassLesson | null,
       backup: undefined as UnopenedBackup | undefined,
       gettingStarted: true,
+      /** The student's hand is on something. */
+      busy: false,
+      /** What went into Earlier versions of this browser because the others' project took its place. */
+      kept: [] as ProjectState[],
       outcomes: [] as LinkOutcome[],
     };
     /** Opens something the way the app does: the branch comes later. */
@@ -127,6 +150,10 @@ export const createClassWorld = async (start = Date.UTC(2026, 11, 18, 15, 0, 0))
       app.nextBranch = branchId;
       app.backup = undefined;
       app.gettingStarted = false;
+      if (rooms) clocked.set(() => {
+        drawn();
+        clocked.set(() => { app.branchId = branchId; app.nextBranch = undefined; drawn(); }, 50);
+      }, 10);
     };
     const replace = (next: ProjectState, label: string, inClass: boolean) => {
       app.opened.push({ label, asked: !inClass });
@@ -136,10 +163,17 @@ export const createClassWorld = async (start = Date.UTC(2026, 11, 18, 15, 0, 0))
     };
     let joined = false;
     const deviceId = crypto.randomUUID();
-    const makeSync = () => createClassSync({
-      api: createClassApi(`${SITE}/ms/api/`, net.fetcher),
+    /** One visit of the page. Nothing of an old one goes on. */
+    let page = {};
+    const roomOf = (own: object) => ({
+      open: async () => { if (own !== page) throw new Error('The page is gone.'); return meet(); },
+      now: () => own === page ? group : undefined,
+    });
+    const makeSync = (own = page) => createClassSync({
+      api: createClassApi(`${SITE}/ms/api/`, (url, init) => track(own === page ? net.fetcher(url, init) : Promise.reject(new TypeError('The page is gone')))),
       links: createLinkStore(storage),
-      encode, decode,
+      encode: source => track(encode(source)), decode: (...version) => track(decode(...version)),
+      ...(rooms && { room: roomOf(own) }),
       app: {
         branchId: () => app.branchId, project: () => app.project, stage: () => app.stage,
         openVersion: async (next, label, inClass) => replace(next, label, inClass),
@@ -155,19 +189,48 @@ export const createClassWorld = async (start = Date.UTC(2026, 11, 18, 15, 0, 0))
       },
       device: { id: deviceId, kind, appVersion: '0.0.20' },
       joined: { get: () => joined, set: value => { joined = value; } },
-      timers: {
-        set: (callback, ms) => { const timer = { at: clock.now + ms, callback, id: ++timerId }; timers.push(timer); return timer.id; },
-        clear: handle => { const index = timers.findIndex(timer => timer.id === handle); if (index >= 0) timers.splice(index, 1); },
-      },
+      timers: clocked,
       now: () => clock.now,
       uuid: () => crypto.randomUUID(),
       shareUrl: token => `${SITE}/ms/app/#view=${token}`,
       copy: async () => { if (!app.copyOk) throw new Error('Clipboard blocked'); },
     });
     let sync = makeSync();
-    const settle = () => sync.idle();
+    // A computer that waits for a room waits for its clock, so only the requests are waited for.
+    const settle = () => rooms ? settled() : sync.idle();
+    const line = createNetwork({
+      clock, timers: clocked, track,
+      request: (url, init) => handleClass(new Request(url, init), env, workerDeps()),
+    }, () => 40, () => [...net.cookies].map(([name, value]) => `${name}=${value}`).join('; '));
+    let session: LiveSession | undefined;
+    let group: LiveGroup | undefined;
+    let seen = project;
+    /** What the app does after each render (runtime/classSpace/classSpaceHost.tsx). */
+    const drawn = () => {
+      sync.update();
+      const now = app.project;
+      if (now !== seen && now.revision !== seen.revision) { seen = now; sync.changed(now); }
+      seen = now;
+      session?.update();
+    };
+    const gone = () => {
+      page = {};
+      sync.dispose();
+      session?.leave();
+      session = group = undefined;
+    };
+    const meet = () => {
+      session ??= createLiveSession({
+        project: () => app.project, branch: () => app.branchId, busy: () => app.busy,
+        apply: edits => { app.project = { ...withEdits(app.project, edits), revision: (app.project.revision ?? 0) + 1 }; drawn(); },
+        keep: async kept => { app.kept.push(kept); return true; },
+        open: async () => false,
+      }, { api: `${SITE}/ms/api/`, open: line.open, timers: clocked, random: () => 0.5, uuid: () => crypto.randomUUID() });
+      return group ??= createLiveGroup(session, clocked);
+    };
     /** What the app does after each render; a project that just opened gets its branch at the second one. */
     const render = async () => {
+      if (rooms) { drawn(); await settle(); return; }
       sync.update();
       await settle();
       if (app.nextBranch) {
@@ -182,12 +245,40 @@ export const createClassWorld = async (start = Date.UTC(2026, 11, 18, 15, 0, 0))
       /** The student renames the open project. */
       edit: async (name: string) => {
         app.project = edited(app.project, name);
-        sync.changed(app.project);
+        if (!rooms) sync.changed(app.project);
         await render();
       },
+      /** The student changes something else in the open project. */
+      change: async (change: (project: ProjectState) => ProjectState) => {
+        app.project = { ...change(app.project), revision: (app.project.revision ?? 0) + 1 };
+        await render();
+      },
+      get session() { return session; },
+      phase: () => session?.getState().phase,
+      /** The browser or the school has no network. Neither side hears of it at once when the line is `cut`. */
+      offline: (offline: boolean, cut = false) => {
+        net.state.offline = line.network.offline = offline;
+        if (offline) [...line.network.sockets].forEach(socket => { if (cut) socket.cut(); else socket.drop(); });
+      },
+      /** A school's network that lets no WebSocket through. */
+      blockLine: () => { line.network.offline = true; [...line.network.sockets].forEach(socket => socket.drop()); },
+      hide: () => { session?.hide(); sync.hidden(); return settle(); },
+      show: () => { session?.goTo({ stage: app.stage }); session?.wake(); sync.retryNow(); return settle(); },
+      /** The tab closes. What it had asked for still goes out, and nothing comes back. */
+      close: async () => {
+        session?.hide();
+        sync.hidden();
+        await settle();
+        gone();
+      },
       /** A page reload: a new engine over the same browser storage, cookies, and branch. */
-      reload: () => { sync.dispose(); sync = makeSync(); sync.start(); return settle(); },
-      quiet: () => sync.idle(),
+      reload: () => {
+        gone();
+        sync = makeSync();
+        sync.start();
+        return settle();
+      },
+      quiet: settle,
       links: () => createLinkStore(storage),
     };
     devices.push(device);
@@ -199,5 +290,5 @@ export const createClassWorld = async (start = Date.UTC(2026, 11, 18, 15, 0, 0))
   /** The group's projects, as the class keeps them. */
   const projectsOf = (groupId: string) => db.sqlite.query('SELECT id, name, rev FROM projects WHERE group_id = ? AND deleted_at IS NULL ORDER BY created_at').all(groupId) as { id: string; name: string; rev: number }[];
 
-  return { clock, db, env, teacher, teacherToken, room, addGroup, advance, createDevice, versionCount, leaseOf, projectsOf };
+  return { clock, db, env, rooms, teacher, teacherToken, room, addGroup, advance, createDevice, versionCount, leaseOf, projectsOf };
 };

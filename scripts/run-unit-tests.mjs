@@ -31,6 +31,7 @@ const UNIT_TEST_FILES = [
   'class-links.test.ts',
   'class-policies.test.ts',
   'class-sync.test.ts',
+  'class-together.test.ts',
   'class-worker.test.ts',
   'classroom-loop-motion.test.ts',
   'classroom-persistence.test.ts',

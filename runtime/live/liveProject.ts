@@ -1,5 +1,5 @@
 import type { ProjectState } from '../../types';
-import { editsBetween, repaired, thingEdits, thingsOf, withEdits, type SharedEdit, type Things } from '../../utils/sharedEdits';
+import { editsBetween, repaired, same, thingEdits, thingsOf, withEdits, type SharedEdit, type Things } from '../../utils/sharedEdits';
 import { readEdit } from './readEdit';
 
 const LARGE = /^(part|object)(?:\.picture|\.drawing)?\//;
@@ -61,7 +61,9 @@ export const createLiveProject = (things: readonly SharedEdit[], open: ProjectSt
     },
     /** What changes on this computer, so that it shows what everybody sees. */
     take: (): SharedEdit[] => {
-      const edits = editsBetween(shown, project());
+      const had = thingsOf(shown);
+      // A thing that only reads differently, as a file does that is opened again, is not a change.
+      const edits = editsBetween(shown, project()).filter(({ key, value }) => value === null || !had.has(key) || !same(read([{ key, value: had.get(key) }])[0]?.value, value));
       shown = withEdits(shown, edits);
       return edits;
     },

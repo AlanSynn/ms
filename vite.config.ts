@@ -380,7 +380,7 @@ export default defineConfig(() => {
   const kitPilotEnabled = profileFlag('VITE_KIT_PILOT', true);
   // A local class Worker (scripts/class-dev-server.ts) answers <base>api/ in dev and preview.
   const classApi = process.env.MOTIONCRAFT_CLASS_API;
-  const classApiProxy = classApi ? { [`${webBase.endsWith('/') ? webBase : `${webBase}/`}api/`]: { target: classApi, changeOrigin: false } } : undefined;
+  const classApiProxy = classApi ? { [`${webBase.endsWith('/') ? webBase : `${webBase}/`}api/`]: { target: classApi, changeOrigin: false, ws: true } } : undefined;
 
   const workers = new Set<string>();
 

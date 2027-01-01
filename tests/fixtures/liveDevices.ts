@@ -5,7 +5,8 @@ import { createLiveSession, type LiveSession } from '../../runtime/live/liveSess
 import type { Socket, Timers } from '../../runtime/live/liveLine';
 import { allowAll, createLocalRooms, createMemoryR2, createSqliteD1, type LocalRooms, type OutsideLine } from '../../scripts/class-dev-adapters';
 import { applyProjectAction, createEmptyProject, serializeProject, loadProjectSnapshot } from '../../utils/project';
-import { withEdits } from '../../utils/sharedEdits';
+import { thingEdits, thingsOf, withEdits } from '../../utils/sharedEdits';
+import { readEdit } from '../../runtime/live/readEdit';
 import { handleClass, type ClassEnv } from '../../workers/class';
 
 export const SITE = 'https://motioncraft.org';
@@ -13,6 +14,15 @@ export const SITE = 'https://motioncraft.org';
 export const seeded = (seed: number) => () => {
   seed = (seed * 1664525 + 1013904223) % 4294967296;
   return seed / 4294967296;
+};
+
+/** The things that differ, as another computer reads them. */
+export const differences = (a: ProjectState, b: ProjectState) => {
+  const read = (project: ProjectState) => new Map([...thingsOf(project)].flatMap(([key, value]) => {
+    const edit = readEdit({ key, value: JSON.parse(JSON.stringify(value ?? null)) });
+    return edit ? [[key, edit.value] as const] : [];
+  }));
+  return thingEdits(read(a), read(b)).map(({ key }) => key);
 };
 
 export const createClock = (start = Date.UTC(2027, 0, 11, 15)) => {
@@ -39,6 +49,43 @@ export const createClock = (start = Date.UTC(2027, 0, 11, 15)) => {
   } };
 };
 
+/** A browser's sockets. `delay` is one way; `cut` ends the connection without a word, and `offline` keeps it away. */
+export const createNetwork = ({ clock, timers, track, request }: {
+  clock: { now: number }; timers: Timers; track: <T>(promise: Promise<T>) => Promise<T>; request: (url: string, init: RequestInit) => Promise<Response>;
+}, delay: () => number, cookie = () => '') => {
+  const network = { offline: false, sent: 0, bytes: 0, sockets: new Set<{ cut: () => void; drop: () => void }>() };
+  const open = (url: string): Socket => {
+    let line: OutsideLine | undefined;
+    let alive = true;
+    // Each direction keeps its order.
+    let up = 0, down = 0;
+    const later = (since: number, run: () => void) => { const at = Math.max(since, clock.now + delay()); timers.set(() => { if (alive) run(); }, at - clock.now); return at; };
+    const socket: Socket = {
+      readyState: 0, onmessage: null, onclose: null,
+      send: text => { network.sent += 1; network.bytes += text.length; up = later(up, () => line?.send(text)); },
+      close: code => { socket.readyState = 3; up = later(up, () => { alive = false; line?.close(code); }); },
+    };
+    const gone = (code: number) => { alive = false; socket.readyState = 3; network.sockets.delete(ends); socket.onclose?.({ code }); };
+    const ends = {
+      /** Nobody hears of it: neither the page nor the room. */
+      cut: () => { alive = false; network.sockets.delete(ends); },
+      /** The browser and the room both notice. */
+      drop: () => { gone(1006); line?.close(1006); },
+    };
+    network.sockets.add(ends);
+    if (network.offline) { timers.set(() => gone(1006), 50); return socket; }
+    up = later(up, () => void track((async () => {
+      const answer = await request(url, { headers: { Upgrade: 'websocket', Origin: new URL(url).origin, Cookie: cookie() } });
+      line = (answer as Response & { webSocket?: OutsideLine }).webSocket;
+      if (!line) { down = later(down, () => gone(1006)); return; }
+      socket.readyState = 1;
+      line.listen(text => { down = later(down, () => socket.onmessage?.({ data: text })); }, code => { down = later(down, () => gone(code)); });
+    })()));
+    return socket;
+  };
+  return { network, open };
+};
+
 export const createLiveWorld = (random: () => number = seeded(1)) => {
   const { clock, timers, track, idle, next } = createClock();
   const db = createSqliteD1();
@@ -60,49 +107,18 @@ export const createLiveWorld = (random: () => number = seeded(1)) => {
     clock.now = end;
   };
 
-  /** A browser's sockets. `delay` is one way; `cut` ends the connection without a word, and `offline` keeps it away. */
-  const createNetwork = (delay: () => number, cookie = () => '') => {
-    const network = { offline: false, sent: 0, bytes: 0, sockets: new Set<{ cut: () => void; drop: () => void }>() };
-    const open = (url: string): Socket => {
-      let line: OutsideLine | undefined;
-      let alive = true;
-      // Each direction keeps its order.
-      let up = 0, down = 0;
-      const later = (since: number, run: () => void) => { const at = Math.max(since, clock.now + delay()); timers.set(() => { if (alive) run(); }, at - clock.now); return at; };
-      const socket: Socket = {
-        readyState: 0, onmessage: null, onclose: null,
-        send: text => { network.sent += 1; network.bytes += text.length; up = later(up, () => line?.send(text)); },
-        close: code => { socket.readyState = 3; up = later(up, () => { alive = false; line?.close(code); }); },
-      };
-      const gone = (code: number) => { alive = false; socket.readyState = 3; network.sockets.delete(ends); socket.onclose?.({ code }); };
-      const ends = {
-        /** Nobody hears of it: neither the page nor the room. */
-        cut: () => { alive = false; network.sockets.delete(ends); },
-        /** The browser and the room both notice. */
-        drop: () => { gone(1006); line?.close(1006); },
-      };
-      network.sockets.add(ends);
-      if (network.offline) { timers.set(() => gone(1006), 50); return socket; }
-      up = later(up, () => void track((async () => {
-        const answer = await request(url, { headers: { Upgrade: 'websocket', Origin: SITE, Cookie: cookie() } });
-        line = (answer as Response & { webSocket?: OutsideLine }).webSocket;
-        if (!line) { down = later(down, () => gone(1006)); return; }
-        socket.readyState = 1;
-        line.listen(text => { down = later(down, () => socket.onmessage?.({ data: text })); }, code => { down = later(down, () => gone(code)); });
-      })()));
-      return socket;
-    };
-    return { network, open };
-  };
-
   const createComputer = (name: string, project: ProjectState = createEmptyProject(), delay: () => number = () => 20 + random() * 200) => {
-    const { network, open } = createNetwork(delay);
+    const { network, open } = createNetwork({ clock, timers, track, request }, delay);
     const app = {
       present: project, past: [] as ProjectState[], future: [] as ProjectState[],
-      busy: false, accept: true, kept: [] as { project: ProjectState; label: string }[], applied: 0,
+      /** Where the browser keeps the open project. */
+      branch: project.partOrder.length ? crypto.randomUUID() as string : undefined,
+      busy: false, accept: true, kept: [] as ProjectState[], applied: 0,
     };
+    const opens = (next: ProjectState) => { app.present = next; app.past = []; app.future = []; app.branch = crypto.randomUUID(); };
     const session: LiveSession = createLiveSession({
       project: () => app.present,
+      branch: () => app.branch,
       apply: edits => {
         const change = (state: ProjectState) => withEdits(state, edits);
         app.present = change(app.present);
@@ -112,9 +128,9 @@ export const createLiveWorld = (random: () => number = seeded(1)) => {
         session.update();
       },
       busy: () => app.busy,
-      keep: async (kept, label) => { app.kept.push({ project: kept, label }); return true; },
+      keep: async kept => { app.kept.push(kept); return true; },
       // As a file: written, read and migrated.
-      open: async next => { if (app.accept) app.present = loadProjectSnapshot(JSON.parse(serializeProject(next))); return app.accept; },
+      open: async next => { if (app.accept) opens(loadProjectSnapshot(JSON.parse(serializeProject(next)))); return app.accept; },
     }, { api: `${SITE}/api/`, open, timers, random, uuid: () => crypto.randomUUID() });
     const change = (next: ProjectState) => {
       if (next === app.present) return;
@@ -125,6 +141,8 @@ export const createLiveWorld = (random: () => number = seeded(1)) => {
     };
     return {
       name, app, session, network,
+      /** The student opens a file or a guide. */
+      open: (next: ProjectState) => { opens(next); session.update(); },
       do: (action: ProjectAction) => change(applyProjectAction(app.present, action)),
       undo: () => { const before = app.past.pop(); if (!before) return; app.future.unshift(app.present); app.present = before; session.update(); },
       redo: () => { const after = app.future.shift(); if (!after) return; app.past.push(app.present); app.present = after; session.update(); },
@@ -133,6 +151,6 @@ export const createLiveWorld = (random: () => number = seeded(1)) => {
       phase: () => session.getState().phase,
     };
   };
-  return { clock, env, db, rooms, request, advance, track, createComputer, createNetwork };
+  return { clock, timers, env, db, rooms, request, advance, track, createComputer };
 };
 export type LiveComputer = ReturnType<ReturnType<typeof createLiveWorld>['createComputer']>;

@@ -2,10 +2,11 @@
 // network and the clock only through `deps`, so tests/live-session.test.ts runs many of them against the real room.
 import type { ProjectState } from '../../types';
 import {
-  LIVE_CLOSED, LIVE_LIMITS, liveVersion, newLiveCode,
+  LIVE_CLOSED, LIVE_LIMITS, liveVersion, newLiveCode, normalizeLiveCode,
   type FromRoom, type LiveColor, type LivePerson, type LivePlace, type LiveSaved,
 } from '../../shared/liveProtocol';
 import { createEmptyProject } from '../../utils/project';
+import { projectHoldsWork } from '../persistence/projectDecisionBoundary';
 import { NEWEST_PROJECT_VERSION } from '../../utils/projectFormat';
 import { thingsOf, type SharedEdit } from '../../utils/sharedEdits';
 import { createLiveLine, type LineDeps, type LiveLine } from './liveLine';
@@ -15,8 +16,9 @@ import { createLiveProject, type LiveProject } from './liveProject';
 const SEND_MS = 200;
 /** A connection that is back this soon was never gone for the student. After it, the student knows that they are alone. */
 const LOST_MS = 5_000;
-/** An address that does not answer this long is blocked or there is no connection. */
+/** An address that does not answer this long, or refuses this often in a row, is blocked or there is no connection. */
 const REACH_MS = 12_000;
+const REFUSALS = 3;
 /** Others' edits come into the app at most this often, however many people drag something. */
 const TAKE_MS = 100;
 /** A computer that is without its group this long saves to the class by itself again. */
@@ -26,6 +28,8 @@ export type LiveNote = 'notFound' | 'full' | 'version' | 'tooLarge' | 'tooMany' 
 export type LiveState = {
   /** `lost`: the line is gone and the student was told. `choose`: both sides changed something meanwhile. */
   phase: 'alone' | 'inviting' | 'joining' | 'together' | 'lost' | 'choose';
+  /** The room belongs to a group's project. Then `alone` is a computer that cannot reach it and goes on trying. */
+  group?: boolean;
   /** Of a room that somebody invited to. The project of a group has none. */
   code?: string;
   color?: LiveColor;
@@ -38,17 +42,22 @@ export type LiveState = {
 };
 export type LiveHost = {
   project: () => ProjectState;
+  /** Where this browser keeps the open project. Another place is another project, even with the same id. */
+  branch: () => string | undefined;
   /** Others' edits in one step. What Undo goes back to gets them too. */
   apply: (edits: SharedEdit[]) => void;
   /** The student draws, drags or answers something, or a job needs the project as it is. Others' edits wait for that. */
   busy: () => boolean;
-  /** Keeps a project in Earlier versions. */
-  keep: (project: ProjectState, label: string) => Promise<boolean>;
+  /** Keeps this project, which is about to be replaced, in Earlier versions. */
+  keep: (project: ProjectState) => Promise<boolean>;
   /** Opens a project as a file opens: work that is open is asked about. */
   open: (project: ProjectState) => Promise<boolean>;
 };
-/** What the class has of the open project, and whether this computer changed it since. `null` while the student chooses a version. */
-export type GroupTarget = () => { rev: number; versionId: string | null; changed: boolean } | null;
+/**
+ * The version of the class that this computer goes on from, whether it `changed` that, and whether some of it is `unsent`: neither
+ * the class nor the room ever got it. `null` while the student chooses a version.
+ */
+export type GroupTarget = () => { rev: number; versionId: string | null; changed: boolean; unsent: boolean } | null;
 
 type Joined = Extract<FromRoom, { type: 'joined' }>;
 type Room = {
@@ -57,6 +66,13 @@ type Room = {
   opening?: { things: SharedEdit[]; n: number; since: Extract<FromRoom, { type: 'edit' }>[] };
   /** The last place in the order that arrived here, and the last one that the app shows. */
   seq: number; taken: number;
+  branch?: string;
+  /** How often the line failed since somebody last asked for the room. */
+  refused: number;
+  /** The next place in the browser is still the same project: this computer opens another version of it for everybody. */
+  stays?: boolean;
+  /** The project as the app had it last, for when the student opens another one. */
+  last?: ProjectState;
 };
 
 export const createLiveSession = (host: LiveHost, deps: LineDeps & { api: string; uuid: () => string }) => {
@@ -77,17 +93,33 @@ export const createLiveSession = (host: LiveHost, deps: LineDeps & { api: string
     room = undefined;
     (Object.keys(waits) as (keyof typeof waits)[]).forEach(stop);
     old?.line.close();
-    set({ phase: 'alone', code: undefined, color: undefined, people: [], note, busy: undefined, saved: undefined });
+    set({ phase: 'alone', group: undefined, code: undefined, color: undefined, people: [], note, busy: undefined, saved: undefined });
     settle(false);
   };
 
+  /** Whether the student opened something else. What they did last in the shared project still goes out. */
+  const gone = (own: Room) => {
+    const branch = host.branch();
+    const project = host.project();
+    const same = project.metadata.id === own.projectId && (own.branch === undefined || own.branch === branch || own.stays);
+    // Somebody invited others before there was anything. What the student opens now is for everybody.
+    if (same || (state.phase === 'together' && !own.group && own.last && !projectHoldsWork(own.last))) {
+      if (own.branch !== branch) own.stays = false;
+      own.branch = branch;
+      own.projectId = project.metadata.id;
+      own.last = project;
+      return false;
+    }
+    const edit = state.phase === 'together' && own.last && own.live!.edited(own.last);
+    if (edit) own.line.send({ type: 'edit', ...edit });
+    leave('otherProject');
+    return true;
+  };
   /** What the student did goes out. */
   const flush = () => {
     const own = room;
-    if (!own?.live || state.phase !== 'together') return;
-    const project = host.project();
-    if (project.metadata.id !== own.projectId) { leave('otherProject'); return; }
-    const edit = own.live.edited(project);
+    if (!own?.live || state.phase !== 'together' || gone(own)) return;
+    const edit = own.live.edited(host.project());
     if (edit) own.line.send({ type: 'edit', ...edit });
   };
   /** What others did comes into the app, once the student's hands are free. */
@@ -101,6 +133,7 @@ export const createLiveSession = (host: LiveHost, deps: LineDeps & { api: string
     own.taken = own.seq;
     if (edits.length) {
       after('take', TAKE_MS, take);
+      own.projectId = own.live.project.metadata.id;
       host.apply(edits);
     }
     listeners.forEach(listener => listener());
@@ -124,10 +157,9 @@ export const createLiveSession = (host: LiveHost, deps: LineDeps & { api: string
     }
     own.projectId = project.metadata.id;
     own.live = createLiveProject(things, project, n);
-    own.line.send({
-      type: 'open', version: liveVersion(NEWEST_PROJECT_VERSION), things,
-      ...(target && { saved: { rev: target.rev, versionId: target.versionId, seq: target.changed ? 0 : 1 } }),
-    });
+    const saved = target && { rev: target.rev, versionId: target.versionId, seq: target.changed ? 0 : 1 };
+    own.line.send({ type: 'open', version: liveVersion(NEWEST_PROJECT_VERSION), things, ...(saved && { saved }) });
+    set({ saved: saved ?? undefined });
   };
 
   /** Somebody was invited and gets the project of the others. */
@@ -157,8 +189,10 @@ export const createLiveSession = (host: LiveHost, deps: LineDeps & { api: string
     const inClass = message.saved ?? { rev: 0, versionId: null, seq: 0 };
     // The room is what was left of the last time, and the class has something newer.
     if (message.people.length === 1 && inClass.rev < target.rev) { open(own, message.n, target); return; }
-    if (target.changed && own.live.differs(project)) {
-      if (message.seq !== inClass.seq || inClass.rev !== target.rev) { stop('reach'); set({ phase: 'choose' }); settle(true); return; }
+    // Others went on from what this computer sent before it left. Its own copy is kept all the same.
+    if (target.changed && !target.unsent && own.live.differs(project)) void host.keep(project);
+    if (target.unsent && own.live.differs(project)) {
+      if (message.seq !== inClass.seq || inClass.rev !== target.rev) { set({ phase: 'choose' }); settle(true); return; }
       // Nobody else changed anything since the version that this computer went on from.
       const edit = own.live.replace(project, false);
       if (edit) own.line.send({ type: 'edit', ...edit });
@@ -175,6 +209,7 @@ export const createLiveSession = (host: LiveHost, deps: LineDeps & { api: string
       if (message.people[0]?.color === message.color) open(own, message.n, own.group?.());
       return;
     }
+    stop('reach');
     if (!own.live) {
       if (own.group) { meetGroup(own, message, things); return; }
       const first = !own.opening;
@@ -184,7 +219,7 @@ export const createLiveSession = (host: LiveHost, deps: LineDeps & { api: string
     }
     own.opened = true;
     if (state.phase === 'choose') { own.live.back(things, message.n); return; }
-    const told = state.phase === 'lost';
+    const told = state.phase !== 'together';
     // Done before the student knew of the lost connection. It goes out with the rest, in its order.
     if (!told) own.live.edited(host.project());
     const others = own.live.back(things, message.n);
@@ -205,19 +240,34 @@ export const createLiveSession = (host: LiveHost, deps: LineDeps & { api: string
     if (message.type === 'saved') { set({ saved: message.saved }); return; }
     own.seq = message.seq;
     if (!own.live) { own.opening?.since.push(message); return; }
-    if (message.n === 0 && !message.edits) { own.opened = true; own.taken = message.seq; together(); return; }
+    if (message.n === 0 && !message.edits) {
+      own.opened = true;
+      own.taken = message.seq;
+      if (state.saved?.seq) set({ saved: { ...state.saved, seq: message.seq } });
+      together();
+      return;
+    }
     // Somebody chose their own version over what everybody has.
-    if (message.whole && message.edits) void host.keep(host.project(), `Before ${message.from}'s version`);
+    if (message.whole && message.edits) void host.keep(host.project());
     own.live.receive(message);
     take();
   };
 
+  /** Gives up. In a group the student goes on as without a room, and the line goes on trying. */
+  const giveUp = (own: Room) => {
+    if (!own.group) { leave('unreachable'); return; }
+    stop('reach');
+    set({ phase: 'alone' });
+    settle(false);
+  };
+  const reach = (own: Room) => { if (state.phase !== 'alone') after('reach', REACH_MS, () => giveUp(own)); };
   const lost = (own: Room, code?: number) => {
     if (room !== own) return;
+    own.refused += 1;
+    if (state.phase === 'joining' && own.refused >= REFUSALS && !own.opening) { giveUp(own); return; }
     if (!own.live || !own.opened) {
-      if (own.group || own.opening) return;
-      if (code === LIVE_CLOSED.tooMany) { leave('tooMany'); return; }
-      after('reach', REACH_MS, () => leave('unreachable'));
+      if (code === LIVE_CLOSED.tooMany && !own.group) leave('tooMany');
+      else if (!own.opening) reach(own);
       return;
     }
     if (state.phase !== 'together') return;
@@ -225,7 +275,7 @@ export const createLiveSession = (host: LiveHost, deps: LineDeps & { api: string
       flush();
       if (room !== own || state.phase !== 'together') return;
       set({ phase: 'lost', people: [] });
-      after('alone', ALONE_MS, () => { if (own.group) { own.live = undefined; own.opened = false; set({ phase: 'joining' }); } });
+      after('alone', ALONE_MS, () => { if (own.group) giveUp(own); });
     });
   };
 
@@ -236,9 +286,10 @@ export const createLiveSession = (host: LiveHost, deps: LineDeps & { api: string
     const client = deps.uuid();
     room?.line.close();
     (Object.keys(waits) as (keyof typeof waits)[]).forEach(stop);
-    const own = { path, client, pass: '', opened: false, group: first.group, seq: 0, taken: 0 } as unknown as Room;
+    const own = { path, client, pass: '', opened: false, group: first.group, seq: 0, taken: -1, refused: 0 } as unknown as Room;
     room = own;
-    set({ phase: first.open ? 'inviting' : 'joining', code: first.code, color: undefined, people: [], note: undefined, saved: undefined });
+    set({ phase: first.open ? 'inviting' : 'joining', group: Boolean(first.group), code: first.code, color: undefined, people: [], note: undefined, saved: undefined });
+    reach(own);
     own.line = createLiveLine({
       url: () => `${deps.api}live/${path}?${new URLSearchParams({
         client, version: String(liveVersion(NEWEST_PROJECT_VERSION)), ...(own.pass && { pass: own.pass }), ...(first.open && !own.opened && { open: '1' }),
@@ -253,6 +304,17 @@ export const createLiveSession = (host: LiveHost, deps: LineDeps & { api: string
       },
     }, deps);
   };
+  const arrival = () => new Promise<boolean>(resolve => { settled.push(resolve); });
+  /** Whether this computer of a group is in the room. One that gave up looks for it again. */
+  const again = () => {
+    if (room && state.phase === 'alone') {
+      room.refused = 0;
+      set({ phase: 'joining' });
+      reach(room);
+      room.line.wake();
+    }
+    return state.phase === 'joining' ? arrival() : Promise.resolve(state.phase !== 'alone');
+  };
   const invite = () => {
     const code = newLiveCode();
     enter(`with/${code}`, { open: true, code });
@@ -262,24 +324,42 @@ export const createLiveSession = (host: LiveHost, deps: LineDeps & { api: string
     getState: () => state,
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
     invite,
-    join: (code: string) => enter(`with/${code}`, { code }),
+    join: (typed: string) => {
+      const code = normalizeLiveCode(typed);
+      if (code) enter(`with/${code}`, { code });
+      else leave('notFound');
+    },
     /** The open project is a group's. Resolves whether this computer is in its room; the line goes on trying. */
     follow: (projectId: string, target: GroupTarget) => {
       const path = `project/${projectId}`;
       // Somebody who invited others works with them, and saves to the class alone.
       if (room && !room.group) return Promise.resolve(false);
-      if (room?.path === path && (state.phase === 'together' || state.phase === 'choose')) return Promise.resolve(true);
-      if (room?.path !== path) enter(path, { group: target });
-      return new Promise<boolean>(resolve => {
-        settled.push(resolve);
-        after('reach', REACH_MS, () => settle(false));
-      });
+      if (room?.path === path) return again();
+      settle(false);
+      enter(path, { group: target });
+      return arrival();
     },
+    again,
+    /** Whether this network lets a line to the room of a group's project through. Nobody there notices. */
+    reaches: (projectId: string) => new Promise<boolean>(resolve => {
+      let refused = 0;
+      const end = (through: boolean) => { timers.clear(timer); line.close(); resolve(through); };
+      const timer = timers.set(() => end(false), REACH_MS);
+      const line = createLiveLine({
+        url: () => `${deps.api}live/project/${projectId}?look=1`,
+        heard: () => undefined,
+        lost: () => { refused += 1; if (refused >= REFUSALS) end(false); },
+        ended: code => end(code === LIVE_CLOSED.open),
+      }, deps);
+    }),
+    /** The next project that opens is another version of this one, for everybody here. */
+    stay: (stays: boolean) => { if (room) room.stays = stays; },
+    /** Names this visit to a room. */
+    visit: () => room?.client,
     leave: () => { flush(); leave(); },
     /** After each change of the app. */
     update: () => {
-      if (room?.live && (state.phase === 'lost' || state.phase === 'choose') && host.project().metadata.id !== room.projectId) leave('otherProject');
-      if (!room?.live || state.phase !== 'together' || !room.live.isNew(host.project()) || waits.send !== undefined) return;
+      if (!room?.live || gone(room) || state.phase !== 'together' || !room.live.isNew(host.project()) || waits.send !== undefined) return;
       flush();
       after('send', SEND_MS, () => { if (room?.live?.isNew(host.project())) flush(); });
     },
@@ -291,13 +371,15 @@ export const createLiveSession = (host: LiveHost, deps: LineDeps & { api: string
     /** The page goes away: what the student did last goes out now. */
     hide: () => { flush(); stop('place'); place = { ...place, away: true }; room?.line.send({ type: 'place', place }); },
     wake: () => room?.line.wake(),
+    /** Makes the room look who is still there. */
+    ask: () => { room?.line.send({ type: 'place', place }); },
     /** Both sides changed something. The other version goes into Earlier versions. */
     choose: async (mine: boolean) => {
       const own = room;
       if (!own?.live || state.phase !== 'choose' || state.busy) return;
       set({ busy: true });
       const project = host.project();
-      const kept = await host.keep(mine ? own.live.project : project, mine ? "The others' version" : 'My version');
+      const kept = await host.keep(mine ? own.live.project : project);
       if (room !== own) return;
       if (!kept) { set({ busy: undefined, note: 'notKept' }); return; }
       if (mine) {
@@ -309,6 +391,8 @@ export const createLiveSession = (host: LiveHost, deps: LineDeps & { api: string
     },
     /** The place in the order up to which the open project has everything, or nothing while something is on its way. */
     settled: () => room?.live && state.phase === 'together' && !room.live.waiting.length && room.taken === room.seq && !room.live.changedHere(host.project()) ? room.seq : undefined,
+    /** Whether the room answers now. */
+    sure: () => room?.line.sure() ?? Promise.resolve(false),
     /** The class has the open project as version `rev`, although this computer did not save it just now. */
     saved: (saved: LiveSaved) => room?.line.send({ type: 'saved', saved }),
   };

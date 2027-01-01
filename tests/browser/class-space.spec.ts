@@ -3,8 +3,8 @@
 // class Worker (scripts/class-dev-server.ts); two browser contexts are two
 // devices of one group. The default browser suite runs against a build without
 // the class space and checks that nothing of it is there.
-import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
-import { readFileSync } from 'node:fs';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { classDevice, classRequests, newGroup, projectsOf, readSeed } from './classHarness';
 import { dismissStartupAnnouncement } from './startupHarness';
 
 const APP_PATH = process.env.PLAYWRIGHT_BASE_PATH ?? '/';
@@ -20,12 +20,6 @@ const expectWorkToFill = async (dialog: Locator) => {
   await expect(canvas).toBeVisible();
   await expect.poll(async () => (await canvas.boundingBox())!.height / (await sheet.boundingBox())!.height).toBeGreaterThan(0.4);
 };
-const classRequests = (page: Page) => {
-  const seen: string[] = [];
-  page.on('request', request => { if (new URL(request.url()).pathname.includes('/api/')) seen.push(request.url()); });
-  return seen;
-};
-
 test.describe('class space absent', () => {
   test.skip(CLASS_SPACE, 'the class space build runs the two-device flow instead');
 
@@ -48,42 +42,14 @@ test.describe('class space absent', () => {
 test.describe('class space', () => {
   test.skip(!CLASS_SPACE, 'needs a VITE_CLASS_SPACE=1 build and the local class Worker (bun run test:browser:class)');
 
-  type Seed = { classId: string; teacherToken: string };
   /**
-   * A new group in the seeded class for each run, so parallel runs and repeats never
-   * see each other's projects (a class holds at most 40 groups).
+   * A school's network can let no WebSocket through. Then the devices of a group work in turns and race, as here.
+   * tests/browser/work-together.spec.ts has groups that work at the same time.
    */
-  const readSeed = () => JSON.parse(readFileSync(process.env.CLASS_SPACE_SEED!, 'utf8')) as Seed;
-  const newGroup = async (request: APIRequestContext, name = 'Table') => {
-    const { classId, teacherToken } = readSeed();
-    const run = test.info();
-    const response = await request.post(`${process.env.MOTIONCRAFT_CLASS_API}/api/teacher/classes/${classId}/groups`, {
-      headers: { 'X-MotionCraft-Class': '1', Cookie: `mc_teacher=${teacherToken}` },
-      data: { name: `${name} ${run.parallelIndex + 1}-${run.repeatEachIndex + 1}-${run.retry + 1}` },
-    });
-    expect(response.ok(), await response.text()).toBe(true);
-    return (await response.json() as { group: { id: string; name: string; code: string } }).group;
-  };
-  /** The group's projects, as the teacher page reads them. */
-  const projectsOf = async (request: APIRequestContext, groupId: string) => {
-    const { classId, teacherToken } = readSeed();
-    const response = await request.get(`${process.env.MOTIONCRAFT_CLASS_API}/api/teacher/classes/${classId}`, {
-      headers: { 'X-MotionCraft-Class': '1', Cookie: `mc_teacher=${teacherToken}` },
-    });
-    const { groups } = await response.json() as { groups: { id: string; projects: { id: string; name: string; rev: number; head: { versionId: string } | null }[] }[] };
-    return groups.find(group => group.id === groupId)!.projects;
-  };
-
-  const device = async (browser: Browser, baseURL: string | undefined, userAgent?: string, serviceWorkers: 'allow' | 'block' = 'block') => {
-    const context: BrowserContext = await browser.newContext({
-      baseURL, userAgent, serviceWorkers, acceptDownloads: true, viewport: { width: 1366, height: 768 },
-      permissions: ['clipboard-read', 'clipboard-write'],
-    });
-    const page = await context.newPage();
-    // The replacement safeguard asks before current work is replaced; the student agrees.
-    const asked: string[] = [];
-    page.on('dialog', dialog => { asked.push(dialog.message()); void dialog.accept(); });
-    return { context, page, asked, requests: classRequests(page) };
+  const device = async (...options: Parameters<typeof classDevice>) => {
+    const made = await classDevice(...options);
+    await made.context.routeWebSocket(/\/api\/live\//, line => line.close());
+    return made;
   };
 
   const editHead = async (page: Page, rotation: number) => {

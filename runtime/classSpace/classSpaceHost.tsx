@@ -14,16 +14,18 @@ import { createClassApi } from './classApi';
 import { classDeviceId, createLinkStore, detectDeviceKind } from './classLinks';
 import { CLASS_JOINED_KEY } from './classSpaceEntry';
 import { createClassSync } from './classSync';
-import { CLASS_LOOK_MS } from './classSyncModel';
+import { CLASS_LOOK_MS, type ClassSyncDeps } from './classSyncModel';
 import { createClassWorkerClient } from './classSpaceWorkerClient';
 
 export type ClassHost = {
-  render: (slot: Exclude<ClassSlotName, 'entry'>) => ReactNode;
+  render: (slot: Exclude<ClassSlotName, 'entry' | 'people'>) => ReactNode;
   /** A class link's address fragment: `#join=`, `#view=`, or `#version=`. */
   openLink: (hash: string) => void;
   openGroupCard: () => Promise<unknown>;
   update: () => void;
   modal: () => boolean;
+  /** The open project is a group's. */
+  ofGroup: () => boolean;
   backupInClass: ClassEntry['backupInClass'];
 };
 
@@ -33,7 +35,7 @@ const browserStorage = () => {
 /** A file name for the import's messages, like a saved project file. */
 const fileName = (project: ProjectState) => `${project.metadata.name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Group project'}.motioncraft`;
 
-export const startClassSpace = (app: () => ClassAppView, refresh: () => void): ClassHost => {
+export const startClassSpace = (app: () => ClassAppView, refresh: () => void, room: ClassSyncDeps['room']): ClassHost => {
   const storage = browserStorage();
   const worker = createClassWorkerClient();
   const appUrl = new URL(import.meta.env.BASE_URL, window.location.origin);
@@ -66,6 +68,7 @@ export const startClassSpace = (app: () => ClassAppView, refresh: () => void): C
         releaseClassLink();
       },
     },
+    room,
     device: { id: classDeviceId(storage, () => crypto.randomUUID()), kind: detectDeviceKind(navigator.userAgent, navigator.maxTouchPoints), appVersion: __APP_VERSION__ },
     joined: {
       get: () => storage?.getItem(CLASS_JOINED_KEY) === '1',
@@ -94,9 +97,13 @@ export const startClassSpace = (app: () => ClassAppView, refresh: () => void): C
   window.setInterval(() => { if (document.visibilityState === 'visible') void sync.look(); }, CLASS_LOOK_MS);
   // The app treats a class dialog like its other dialogs: playback pauses and shortcuts wait.
   let modal = false;
+  let ofGroup = false;
   sync.subscribe(() => {
-    const open = Boolean(sync.getState().dialog);
-    if (open !== modal) { modal = open; refresh(); }
+    const { dialog, link } = sync.getState();
+    if (Boolean(dialog) === modal && Boolean(link) === ofGroup) return;
+    modal = Boolean(dialog);
+    ofGroup = Boolean(link);
+    refresh();
   });
   sync.start();
   let seen = app().project;
@@ -126,6 +133,7 @@ export const startClassSpace = (app: () => ClassAppView, refresh: () => void): C
       if (changed) sync.changed(project);
     },
     modal: () => modal,
+    ofGroup: () => ofGroup,
     backupInClass: backup => sync.backupInClass(backup),
   };
 };

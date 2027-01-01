@@ -6,16 +6,8 @@ import { createGuideProject } from '../utils/guideFigures';
 import { mechanismOutputBindings } from '../utils/mechanismBindings';
 import { applyProjectAction, createDefaultMechanism, createDefaultSceneObject, createEmptyProject } from '../utils/project';
 import { editsBetween, repaired, same, thingEdits, thingsOf, withEdits } from '../utils/sharedEdits';
-import { createLiveWorld, seeded, type LiveComputer } from './fixtures/liveDevices';
+import { createLiveWorld, differences, seeded, type LiveComputer } from './fixtures/liveDevices';
 
-/** The things that differ, as another computer reads them. */
-const differences = (a: ProjectState, b: ProjectState) => {
-    const read = (project: ProjectState) => new Map([...thingsOf(project)].flatMap(([key, value]) => {
-        const edit = readEdit({ key, value: JSON.parse(JSON.stringify(value ?? null)) });
-        return edit ? [[key, edit.value] as const] : [];
-    }));
-    return thingEdits(read(a), read(b)).map(({ key }) => key);
-};
 const looseIn = (project: ProjectState) => project.mechanisms.filter(mechanism => mechanismOutputBindings(mechanism)
     .some(({ pathId, targetPartId, targetSceneObjectId }) => !project.paths[pathId] || (targetPartId && !project.parts[targetPartId]) || (targetSceneObjectId && !project.sceneObjects[targetSceneObjectId]))
     || (mechanism.targetPartId && !project.parts[mechanism.targetPartId]) || (mechanism.targetPathId && !project.paths[mechanism.targetPathId])).length
@@ -178,6 +170,28 @@ for (let seed = 1; seed <= 40; seed += 1) {
     a.session.leave();
 }
 
+// ---- somebody opens something else: with nothing there yet it is for everybody, and with work there they leave ----
+{
+    const world = createLiveWorld();
+    const a = world.createComputer('a'), b = world.createComputer('b');
+    a.session.invite();
+    await world.advance(1_000);
+    b.session.join(a.session.getState().code!.toLowerCase());
+    await world.advance(1_000);
+    a.open(createGuideProject('waving-arm'));
+    await world.advance(1_000);
+    assert.deepEqual([a.phase(), b.phase()], ['together', 'together']);
+    assert.equal(b.app.present.metadata.name, 'Waving arm');
+    await alike([a, b], 'a guide for both');
+    const [head, arm] = a.app.present.partOrder;
+    b.do({ type: 'update_part', partId: head, updates: { name: 'Ours' } });
+    a.do({ type: 'update_part', partId: arm, updates: { zIndex: 3 } });
+    a.open({ ...a.app.present, revision: 0 });
+    await world.advance(1_000);
+    assert.deepEqual([a.phase(), a.session.getState().note, b.phase()], ['alone', 'otherProject', 'together'], 'an older file of the same project is another one');
+    assert.deepEqual([b.app.present.parts[head].name, b.app.present.parts[arm].zIndex], ['Ours', 3], 'what was done last still went out');
+}
+
 // ---- the connection is lost for longer: nobody's work is lost and nothing is merged without asking ----
 for (const [mine, theirs, choice] of [[false, true], [true, false], [true, true, true], [true, true, false], [false, false]] as const) {
     const world = createLiveWorld();
@@ -211,8 +225,8 @@ for (const [mine, theirs, choice] of [[false, true], [true, false], [true, true,
         assert.equal(a.app.present.parts[head].name === 'Mine', choice);
         assert.equal(b.app.present.parts[arm].name === 'Theirs', !choice);
         const [kept] = b.app.kept;
-        assert.equal((choice ? kept.project.parts[arm] : kept.project.parts[head]).name, choice ? 'Theirs' : 'Mine', 'the other version is kept');
-        if (choice) assert.equal(a.app.kept[0]?.project.parts[arm].name, 'Theirs', 'also where it was replaced');
+        assert.equal((choice ? kept.parts[arm] : kept.parts[head]).name, choice ? 'Theirs' : 'Mine', 'the other version is kept');
+        if (choice) assert.equal(a.app.kept[0]?.parts[arm].name, 'Theirs', 'also where it was replaced');
     }
     assert.equal(a.app.present.parts[leg].zIndex, 7, 'what was made before anybody knew is sent');
     await alike([a, b], `lost: mine ${mine}, theirs ${theirs}, choice ${choice}`);

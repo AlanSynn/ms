@@ -19,8 +19,8 @@ export const LIVE_TIMES = Object.freeze({
   keepMs: 24 * 3_600_000,
   /** A computer says that it is there this often, and the room answers without waking up. */
   pingMs: 20_000,
-  /** A line that was silent this long is dead. */
-  silentMs: 65_000,
+  /** A line that was silent this long is dead. A browser lets a page that is not on the screen speak once a minute. */
+  silentMs: 150_000,
   /** How often a room asks whether the group may still be there. */
   checkMs: 10 * 60_000,
 });
@@ -68,8 +68,12 @@ export type FromRoom =
   | { type: 'people'; people: LivePerson[] }
   | { type: 'saved'; saved: LiveSaved };
 
-/** Why the room closed a line. Anything else is a lost connection, and the computer tries again. */
+/**
+ * Why the room closed a line. Anything else is a lost connection, and the computer tries again. `open`: the computer only asked
+ * (`look=1`) whether a line comes through.
+ */
 export const LIVE_CLOSED = Object.freeze({
+  open: 4200,
   notFound: 4404, taken: 4408, full: 4409, version: 4426, tooLarge: 4413, tooMany: 4429, denied: 4401, bad: 4400,
 });
 
