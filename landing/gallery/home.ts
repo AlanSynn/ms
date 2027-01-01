@@ -1,5 +1,5 @@
-// The home page shows three works of the gallery in place of its three guides, once the gallery has them. The guides stand there
-// first, so the page needs no answer.
+// The home page shows three works of the gallery in place of its three guides, once the keeper has kept three. The guides stand
+// there first, so the page needs no answer.
 import { askGallery } from '../../runtime/gallery/ask';
 import { drawPicture, handle } from '../../runtime/movingPicture';
 import { galleryTitle, type GalleryListResponse } from '../../shared/galleryProtocol';
@@ -7,7 +7,7 @@ import { element, emptyPicture, makeYourOwn, pictureOf } from './works';
 
 const list = document.querySelector<HTMLElement>('#guides .three')!;
 const show = async () => {
-  const works = (await askGallery<GalleryListResponse>('', 'works?order=copied')).works.slice(0, list.children.length);
+  const { works } = await askGallery<GalleryListResponse>('', 'home');
   if (works.length < list.children.length) return;
   const pictures = await Promise.all(works.map(({ id }) => pictureOf('', id)));
   // Not while somebody has a guide in their hands.

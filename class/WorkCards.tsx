@@ -122,18 +122,19 @@ export const KeeperSection = ({ tools }: { tools: PageTools }) => {
     await (keep ? tools.api.keepWork(work.id) : tools.api.takeDownWork(work.id));
     const without = (works: KeeperGalleryWork[]) => works.filter(({ id }) => id !== work.id);
     setReported(works => works && without(works));
-    if (!keep) setNewest(without);
-    return keep ? `${galleryTitle(work)} is in the gallery again.` : `${galleryTitle(work)} is no longer in the gallery.`;
+    setNewest(works => keep ? works.map(item => item.id === work.id ? { ...item, kept: true } : item) : without(works));
+    return `${galleryTitle(work)} ${!keep ? 'is no longer in the gallery' : work.state === 'reported' ? 'is in the gallery again' : 'can appear on the home page now'}.`;
   });
   const cards = (works: KeeperGalleryWork[]) => <ul className="work-cards">
     {works.map((work, index) => <WorkCard key={work.id} work={work} tools={tools} index={index}
-      detail={work.reports ? `Reported ${work.reports === 1 ? 'once' : `${work.reports} times`}: ${work.reasons.map(reason => GALLERY_REPORTS[reason]).join('. ')}.` : GALLERY_MECHANISMS[work.mechanism]}>
-      {work.state === 'reported' && <button type="button" className="button" disabled={busy !== null} onClick={() => void decide(work, true)}>Keep</button>}
+      detail={work.reports ? `Reported ${work.reports === 1 ? 'once' : `${work.reports} times`}: ${work.reasons.map(reason => GALLERY_REPORTS[reason]).join('. ')}.${work.kept ? ' Kept.' : ''}` : `${GALLERY_MECHANISMS[work.mechanism]}${work.kept ? ', kept' : ''}`}>
+      {!work.kept && <button type="button" className="button" disabled={busy !== null} onClick={() => void decide(work, true)}>Keep</button>}
       <button type="button" className="button danger-text" disabled={busy !== null} onClick={() => tools.confirm(takeDownRequest(work, () => decide(work, false)))}>Take down</button>
     </WorkCard>)}
   </ul>;
   return <section className="section-block" aria-labelledby="keeper-title" data-testid="teacher-keeper">
     <div className="section-head"><h2 id="keeper-title">Gallery</h2><PlayButton /></div>
+    <p className="hint">A work that you keep can also appear on the home page, and reports no longer hide it.</p>
     {reported && <><h3>Reported</h3>{reported.length ? cards(reported) : <p className="empty">Nothing is reported.</p>}</>}
     {reported && <><h3>Newest</h3>{newest.length ? cards(newest) : <p className="empty">The gallery is empty.</p>}</>}
     {more && <button type="button" className="button" disabled={busy !== null} onClick={() => void load(more)}>More</button>}

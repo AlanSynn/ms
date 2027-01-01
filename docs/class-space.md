@@ -131,6 +131,7 @@ The API base is `<site base>api` (`/api` on motioncraft.org). Bodies are JSON un
 | `DELETE /teacher/projects/{id}` | teacher | Deletes one project now: its links end, its storage is free, and the cleanup erases its rows and objects (Retention). |
 | `DELETE /teacher/shares/{id}` | teacher | Revokes a share link. |
 | `GET /gallery/works?order=&mechanism=&after=` | anyone | Twelve works that are shown, the newest or the most copied first, and where the next page starts. |
+| `GET /gallery/home` | anyone | Three works for the home page: shown, kept by the keeper, the most copied first. |
 | `GET /gallery/works/{id}`, `…/picture` | anyone; before it is shown and while it is reported, the teacher of its class and the keeper read the picture | One work, or its moving picture. |
 | `POST /gallery/works` `{id, secret, who, does, picture, project, projectId?}` | anyone | Puts a work in. With a group session it waits for the teacher, otherwise it is shown at once. Sending the same work again changes nothing. |
 | `POST /gallery/works/{id}/copy` | anyone | Returns the project, and counts one copy for each network and day. |
@@ -138,7 +139,7 @@ The API base is `<site base>api` (`/api` on motioncraft.org). Bodies are JSON un
 | `POST /gallery/works/{id}/take-down` `{secret?}` | whoever has the secret, its group, the teacher of its class, the keeper | Takes the work down now. |
 | `POST /gallery/own` `{works}` | anyone | The state of the works that this computer has the secrets of, and of its group's. |
 | `POST /gallery/works/{id}/approve` | teacher of its class | Shows a waiting work. |
-| `GET /gallery/keeper`, `POST /gallery/works/{id}/keep` | keeper | The reported works and the newest; keeps a reported one, and it comes back. |
+| `GET /gallery/keeper`, `POST /gallery/works/{id}/keep` | keeper | The reported works and the newest; keeps one, so that it comes back if it was reported, and the home page can show it. |
 
 **Starting a guide.** The insert checks `seen` in the same statement that checks the project limit, so two devices that press Start at once get one project. Own work never sends `seen`: saving it always adds a project.
 
@@ -246,7 +247,7 @@ A group card names the group; a link names today's lesson ([ADR](adr/2026-12-25-
   - Allow links outside the class. Turning it off closes the existing outside links for good, so the page asks first when there are any.
   - Revoke ends one link now.
 - **Gallery.** Groups can put work in the gallery, on by default because the teacher sees each work first, and the works of the class that are there, each with See it and Take down.
-- **Keeper of the gallery.** The one account whose verified Google address is `GALLERY_KEEPER` (`hello@motioncraft.org`) also sees Gallery below its classes: the reported works with their reasons first, then the newest, with Keep and Take down. The Worker checks the address on every request.
+- **Keeper of the gallery.** The one account whose verified Google address is `GALLERY_KEEPER` (`hello@motioncraft.org`) also sees Gallery below its classes: the reported works with their reasons first, then the newest, with Keep and Take down. A work that is kept can also appear on the home page. The Worker checks the address on every request.
 - **Devices.** Sign out all devices ends every group session in the class; cards keep working.
 - **End of term.**
   - Export projects saves every group's newest version as `<group>/<project>.motioncraft` in one stored zip (`class/zip.ts`, UTF-8 names, no zip64).
@@ -316,11 +317,11 @@ Several computers edit one project at the same time, in a room: one Durable Obje
 
 `<site base>gallery/` shows works that move by themselves, made from the projects and not filmed. Anyone can turn one, open a copy in the app, send its address (`gallery/#<id>`), or report it. There are no names, comments or likes; a work says how often it was copied.
 
-- **The page** (`landing/gallery/`, built by `scripts/build-gallery.ts` in class space builds only). New or Most copied, all or one mechanism, twelve at a time. Only what is in view moves, at about 30 pictures a second; with reduced motion nothing moves until somebody presses Play. While the gallery is empty, the guides stand there. The home page shows the three most copied works in place of its guides once there are three (`landing/gallery/home.ts`).
+- **The page** (`landing/gallery/`, built by `scripts/build-gallery.ts` in class space builds only). New or Most copied, all or one mechanism, twelve at a time. Only what is in view moves, at about 30 pictures a second; with reduced motion nothing moves until somebody presses Play. While the gallery is empty, the guides stand there. The home page shows three works in place of its guides, the most copied of those that the keeper kept, once there are three of them (`landing/gallery/home.ts`): nothing that nobody has looked at stands there.
 - **The picture** (`shared/movingPicture.ts`). The cut lines, the paint, the links, gears and pins, and where each of them is at 60 moments of every turn, for as many turns as the mechanism needs. `utils/movingPicture.ts` makes it from a project with the app's own solver, so it shows what the app shows; the home page, the dialog, the gallery and the class wall all use it. The works in `tests/galleryWorks.ts` have 2 to 9 kB with gzip.
 - **Putting one in** (`components/gallery/`). Show it, in the Project step, holds everything that shows the project to others: Share link for a group's project, and Put in the gallery. Only a project with a mechanism that Blueprint calls Ready can go in (`utils/buildReady.ts`); otherwise the dialog says the same "Fix:" and leads to Blueprint. A project with a picture from a file cannot (`utils/holdsPicture.ts`).
 - **No free text.** Children put works in without anybody looking first. So the title is one word of each of two lists (`GALLERY_WHO`, `GALLERY_DOES`), and the project is copied by `utils/galleryCopy.ts`, which names every field that stays and gives plain names to what students named. The Worker makes the copy and checks the picture again, and never trusts what a browser sent. Paint can still show a name, so the dialog asks to leave names out, and a report hides the work.
-- **Who decides.** A work without a class is shown at once. A class work waits for its teacher. A report hides any work until the keeper has looked at it; after Keep, more reports only mark it. A teacher cannot bring back a reported work.
+- **Who decides.** A work without a class is shown at once. A class work waits for its teacher. A report hides any work until the keeper has looked at it; after Keep, more reports only mark it, and the home page can show it. A teacher cannot bring back a reported work.
 - **The secret.** The browser makes the id and a random secret before it sends the work, and keeps both under `motionsmith.gallery.works`. So a work whose answer got lost can be found and taken down, and the Worker stores only a hash.
 - **Limits** (`GALLERY_LIMITS`). For each network 200 works and 20 reports a day, so six classes of 30 at one school can put in a work each; 1,000 works a day and 20,000 at once for all. `GALLERY_RATE_LIMITER` lets one network read 3,000 lists and pictures a minute.
 - **Caching.** Browsers keep a list for 30 seconds and a picture for five minutes. The Worker keeps no copy of its own, so a work that is taken down or reported is gone everywhere but in browsers that just showed it.
@@ -424,8 +425,8 @@ Estimates, not measurements. A **busy lesson** is 8 groups saving once a minute 
 
 **The gallery.** Prices are from Cloudflare's pages on 2027-01-01: $0.30 per million requests after 10 million a month, $0.36 per million R2 reads after 10 million, $4.50 per million R2 writes, $0.0185 per GB-month, $1 per million D1 rows written.
 
-- Opening the gallery asks for one list and twelve pictures: 13 requests, 12 R2 reads, about 25 D1 rows read. Opening the home page asks for one list and three pictures. A class of 30 that looks at 24 works each makes about 900 requests, so the included 10 million a month cover about 11,000 such classes.
-- Putting a work in writes two objects and about 12 D1 rows. A copy writes one to five rows.
+- Opening the gallery asks for one list and twelve pictures: 13 requests, 12 R2 reads, about 25 D1 rows read. Opening the home page asks for one list, which reads three rows, and three pictures. A class of 30 that looks at 24 works each makes about 900 requests, so the included 10 million a month cover about 11,000 such classes.
+- Putting a work in writes two objects and about 12 D1 rows. A copy writes one to six rows.
 - 20,000 works of the usual 30 kB of picture and 120 kB of project are 3 GB, within the free 10 GB. If all of them had the largest size, 2.6 MB, they would be 52 GB, about $0.80 a month.
 - One network that asks for pictures as fast as it may all day makes 4.3 million requests: about $1.30 for the requests and $1.60 for the reads. A Workers spending limit in the dashboard caps what many of them could cost.
 
@@ -470,7 +471,7 @@ Owner setup, once. Run every command from `workers/class/` with the cf CLI the r
 7. Make `hello@motioncraft.org`, the private contact address on the static pages, and `admin@motioncraft.org`, the developer contact in Google Auth Platform, reach the operator with Cloudflare Email Routing, and send `www.motioncraft.org` to `https://motioncraft.org/` with a redirect rule.
 8. Deploy the feedback Worker ([Credentials and owner setup](feedback-relay.md#credentials-and-owner-setup)). It answers only the sites in `ALLOWED_ORIGINS` (`workers/feedback/cloudflare.config.ts`), and `https://motioncraft.org` is one of them, so Send works from the class space site.
 9. Smoke-check the site: open the teacher terms and privacy notice, sign in, create a class, add a group, print its card, join from two browsers, save, conflict, restore, and Delete account with a test Google account.
-10. Sign in once on the teacher page with the Google account `hello@motioncraft.org`, which is the keeper of the gallery, and look there for reported works. Nothing tells the keeper that one is waiting.
+10. Sign in once on the teacher page with the Google account `hello@motioncraft.org`, which is the keeper of the gallery, and look there for reported works. Nothing tells the keeper that one is waiting. Keep three good works, and the home page shows them in place of its guides.
 11. The account is on Workers Paid (Cost). Raise `CLEANUP_CALLS` in `cloudflare.config.ts` toward 900 if the cleanup falls behind. Set Cloudflare budget alerts, and check D1, Worker, and R2 usage weekly.
 
 **A migration with a deploy.** Apply the new file in `migrations/` first (step 3), then deploy (step 6). `0003_gallery.sql` only adds tables and a column with a default, so the Worker that is still running works with it. To go back, deploy the tag before; what the migration added stays and does no harm.

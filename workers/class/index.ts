@@ -5,7 +5,7 @@ import { LIVE_CLOSED } from '../../shared/liveProtocol';
 import { hmacHex } from './crypto';
 import { finishTeacherLogin, startTeacherLogin } from './google';
 import {
-  approveGalleryWork, copyGalleryWork, keepGalleryWork, keeperGallery, listGallery, ownGalleryWorks, putGalleryWork, readGalleryPicture, readGalleryWork, reportGalleryWork, takeDownGalleryWork,
+  approveGalleryWork, copyGalleryWork, keepGalleryWork, keeperGallery, listGallery, listHomeWorks, ownGalleryWorks, putGalleryWork, readGalleryPicture, readGalleryWork, reportGalleryWork, takeDownGalleryWork,
 } from './gallery';
 import { clearCookie, fail, isLocalHost, json, rateAddress, readJson, setCookie, splitList, type Ctx } from './http';
 import { joinInvitedRoom, joinProjectRoom } from './live';
@@ -104,6 +104,7 @@ const ROUTES: [method: string, pattern: string, route: Route][] = [
   ['GET', '/shares/:token', readShare],
   ['GET', '/shares/:token/snapshot', readShareSnapshot],
   ['GET', '/shares/:token/assets/:sha', readShareAsset],
+  ['GET', '/gallery/home', listHomeWorks],
   ['GET', '/gallery/works', listGallery],
   ['POST', '/gallery/works', putGalleryWork],
   ['GET', '/gallery/works/:id', readGalleryWork],
@@ -185,7 +186,7 @@ export async function handleClass(request: Request, env: ClassEnv, deps: ClassDe
   try {
     const key = await addressKey(ctx);
     const limiter = ctx.path === '/join' ? env.JOIN_RATE_LIMITER : navigation ? env.AUTH_RATE_LIMITER
-      : request.method === 'GET' && ctx.path.startsWith('/gallery/works') ? env.GALLERY_RATE_LIMITER : env.API_RATE_LIMITER;
+      : request.method === 'GET' && /^\/gallery\/(?:home|works)/.test(ctx.path) ? env.GALLERY_RATE_LIMITER : env.API_RATE_LIMITER;
     if (!(await limiter.limit({ key })).success) return live ? refuseLine(LIVE_CLOSED.tooMany) : fail('rate_limited', 'Wait a minute, then try again.', 429, {}, 60);
     return await route.route(ctx, ...route.params!);
   } catch (error) {

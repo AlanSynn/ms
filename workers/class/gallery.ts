@@ -119,6 +119,13 @@ export const listGallery = async (ctx: Ctx) => {
   return json({ works: page.map(work), ...(more ? { more } : {}) } satisfies GalleryListResponse, 200, { 'Cache-Control': `public, max-age=${LIST_SECONDS}` });
 };
 
+/** What the home page shows: only works that the keeper looked at and kept, the most copied first. */
+export const listHomeWorks = async (ctx: Ctx) => {
+  const { results } = await ctx.env.DB.prepare(`SELECT ${COLUMNS} FROM gallery_works WHERE state = 'shown' AND kept_at IS NOT NULL
+    ORDER BY copies DESC, shown_at DESC, id DESC LIMIT ?`).bind(GALLERY_LIMITS.home).all<WorkRow>();
+  return json({ works: results.map(work) } satisfies GalleryListResponse, 200, { 'Cache-Control': `public, max-age=${LIST_SECONDS}` });
+};
+
 export const readGalleryWork = async (ctx: Ctx, id: string) => {
   const row = await loadWork(ctx, id);
   return row?.state === 'shown' ? json({ work: work(row) } satisfies GalleryWorkResponse) : noWork();
@@ -199,7 +206,7 @@ export const approveGalleryWork = async (ctx: Ctx, id: string) => {
 const withKeeper = async (ctx: Ctx, run: () => Promise<Response>) =>
   await readKeeper(ctx) ? run() : fail('forbidden', 'Only the keeper of the gallery can do this.', 403);
 
-/** The keeper looked at it: it stays, or comes back. */
+/** The keeper looked at it: it stays or comes back, and the home page can show it. */
 export const keepGalleryWork = (ctx: Ctx, id: string) => withKeeper(ctx, async () => {
   const kept = isUuid(id) && await ctx.env.DB.prepare(`UPDATE gallery_works SET state = 'shown', kept_at = ? WHERE id = ? AND state IN ('shown', 'reported')`).bind(ctx.deps.now, id).run();
   return kept && kept.meta.changes === 1 ? json({ kept: true }) : noWork();

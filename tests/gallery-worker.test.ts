@@ -272,6 +272,31 @@ const createWorld = () => {
   assert.equal((await keeper.call('GET', '/gallery/keeper')).status, 403);
 }
 
+// ---- The home page shows only what the keeper looked at and kept, the most copied first.
+{
+  const world = createWorld();
+  const keeper = await world.teacher('teacher-0', 'hello@motioncraft.org');
+  const student = world.computer('192.0.2.80');
+  const visitor = world.computer('192.0.2.81');
+  const onHome = async () => (await visitor.call<GalleryListResponse>('GET', '/gallery/home')).body.works.map(({ id }) => id);
+  const keep = (id: string) => keeper.call('POST', `/gallery/works/${id}/keep`, {});
+  const ids: string[] = [];
+  for (let index = 0; index < 5; index++) { world.clock.now += 1_000; ids.push((await world.put(student)).id); }
+  const [first, second, third, fourth, fifth] = ids;
+  await visitor.call('POST', `/gallery/works/${first}/copy`, {});
+  assert.equal((await world.list()).works.length, 5);
+  assert.deepEqual(await onHome(), [], 'nobody kept any of them, however often it was copied');
+
+  for (const id of [first, second]) assert.equal((await keep(id)).status, 200);
+  assert.deepEqual(await onHome(), [first, second], 'the most copied first');
+  await visitor.call('POST', `/gallery/works/${third}/report`, { reason: 'unkind' });
+  assert.deepEqual(await onHome(), [first, second], 'a reported one waits for the keeper');
+  for (const id of [third, fourth, fifth]) await keep(id);
+  assert.deepEqual(await onHome(), [first, fifth, fourth], `then the newest, and no more than ${GALLERY_LIMITS.home}`);
+  await keeper.call('POST', `/gallery/works/${fifth}/take-down`, {});
+  assert.deepEqual(await onHome(), [first, fourth, third], 'what is taken down goes from here too');
+}
+
 // ---- Limits.
 {
   const world = createWorld();
@@ -366,6 +391,8 @@ for (const [what, go] of Object.entries({
   const scans = plans.flatMap(([sql, plan]) => plan.filter(line => /^SCAN (?!.*(?:VIRTUAL TABLE|CONSTANT ROW))/.test(line)).map(line => `${line}: ${sql.replace(/\s+/g, ' ').slice(0, 160)}`));
   assert.deepEqual(scans, []);
   for (const [sql, plan] of plans.filter(([text]) => /ORDER BY (?:copies|shown_at) DESC/.test(text))) assert(!plan.some(line => /TEMP B-TREE/.test(line)), `${sql}: ${plan}`);
+  const [home] = plans.filter(([text]) => /state = 'shown' AND kept_at IS NOT NULL/.test(text));
+  assert(home[1].some(line => line.includes('USING INDEX gallery_home')), `a visit to the home page reads only its rows: ${home[1]}`);
 }
 
 console.log('gallery Worker ok: putting in, approving, reporting, keeping, taking down, limits, and erasing');

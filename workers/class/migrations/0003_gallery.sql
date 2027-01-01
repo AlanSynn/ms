@@ -16,7 +16,7 @@ CREATE TABLE gallery_works (
   copies INTEGER NOT NULL DEFAULT 0,
   reports INTEGER NOT NULL DEFAULT 0,
   reasons TEXT NOT NULL DEFAULT '',
-  -- When the keeper said that it can stay. After that a report hides it no more.
+  -- When the keeper said that it can stay. After that a report hides it no more, and it can stand on the home page.
   kept_at INTEGER,
   created_at INTEGER NOT NULL,
   shown_at INTEGER NOT NULL,
@@ -27,6 +27,7 @@ CREATE INDEX gallery_new ON gallery_works(state, shown_at, id);
 CREATE INDEX gallery_copied ON gallery_works(state, copies, shown_at, id);
 CREATE INDEX gallery_mechanism_new ON gallery_works(state, mechanism, shown_at, id);
 CREATE INDEX gallery_mechanism_copied ON gallery_works(state, mechanism, copies, shown_at, id);
+CREATE INDEX gallery_home ON gallery_works(state, copies, shown_at, id) WHERE state = 'shown' AND kept_at IS NOT NULL;
 CREATE INDEX gallery_class ON gallery_works(class_id, state);
 CREATE INDEX gallery_group ON gallery_works(group_id, state);
 CREATE INDEX gallery_project ON gallery_works(project_id);

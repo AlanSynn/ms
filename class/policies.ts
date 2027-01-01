@@ -44,7 +44,7 @@ const termsBody = () => `<p class="lead">These terms apply when you sign in on t
 </ul>
 <h2>The gallery</h2>
 <ul>
-<li>The <a href="../../gallery/">gallery</a> is public. Anyone can see a work in it, make a copy, and change and build that copy. A copy stays with whoever made it, also after the work is taken down.</li>
+<li>The <a href="../../gallery/">gallery</a> is public, and the home page can show works from it. Anyone can see a work in it, make a copy, and change and build that copy. A copy stays with whoever made it, also after the work is taken down.</li>
 <li>A work from your class waits on the Class space page until you put it in the gallery. Before you do, make sure that it shows no name and no real person, and that your school’s rules allow it.</li>
 <li>You can take down a work of your class at any time, and turn the gallery off for the class.</li>
 <li>Whoever puts in a work must have made it, or have the right to share it. It must be fit for children.</li>
