@@ -58,7 +58,8 @@ const posed = new WeakMap<MechanismConfig, { of: readonly unknown[]; pieces: Pie
 /** What each output of this mechanism moves, at these turns of the cranks. Each pair of mechanisms is asked about from both sides. */
 const piecesOf = (project: ProjectState, moving: MechanismConfig, turns: Turns): Piece[][] => {
     const { mechanisms, each, inARow } = turns;
-    const of = [each.length, inARow, ...each[1] ?? [], ...each.at(-1)!, project.parts, project.partOrder, project.skeleton, project.sceneObjects, project.paths, project.settings.physicalKit,
+    // A linkage that jams has no turns.
+    const of = [each.length, inARow, ...each[1] ?? [], ...each.at(-1) ?? [], project.parts, project.partOrder, project.skeleton, project.sceneObjects, project.paths, project.settings.physicalKit,
         ...[...project.mechanisms].sort((a, b) => a.id < b.id ? -1 : 1)];
     const before = posed.get(moving);
     if (before?.of.length === of.length && before.of.every((value, index) => value === of[index])) return before.pieces;
