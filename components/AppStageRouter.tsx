@@ -230,6 +230,12 @@ export const AppStageRouter = ({
         onOpenGettingStarted={onOpenGettingStarted}
         onImport={onImportProject}
         onEditCharacter={onEditCharacter}
+        onDrawPath={(partId) => {
+          dispatch({ type: "select_part", partId });
+          goStage("path");
+          // With the step: any other one ends the drawing.
+          startTransition(() => setDrawMode(true));
+        }}
         onChangePerson={onChangePerson}
         activeClassroomLesson={activeClassroomLesson}
         resetLesson={resetLesson}

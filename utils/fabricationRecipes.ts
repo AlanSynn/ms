@@ -1,6 +1,6 @@
 import type { EndGearsStand, AssemblyStepStackItem, FabricationRecipe, MechanismConfig, PhysicalKitSettings, ProjectState } from '../types';
 import { fourBarBoardHoles, gearBoardHoles, translateBoardCoordinate } from './boardHoleConstraints';
-import { drivenLimbs, oneAfterAnother } from './characterOnMechanism';
+import { drivenLimbs, oneAfterAnother, partsOf } from './characterOnMechanism';
 import { characterPinPlan } from './characterPinPlan';
 import { boardToScene, defaultPhysicalKit, sceneToBoardRaw, SCENE_PX_PER_MM } from './coordinates';
 import { fabricationBoardCoordinateCallout } from './fabricationContract';
@@ -42,9 +42,8 @@ const ITEM_ROLES: Partial<Record<MechanismPart['kind'], string>> = { spacer: 'sp
  * hole that is already there is only a place. A fastener goes in from behind: parts are put on it from the front, and its
  * tabs open when the last one is on.
  */
-const stepsFromParts = (mechanism: MechanismConfig, kit: PhysicalKitSettings) => {
+const stepsFromParts = (mechanism: MechanismConfig, kit: PhysicalKitSettings, parts = mechanismParts(mechanism, kit)) => {
     const { buildKit } = kit;
-    const parts = mechanismParts(mechanism, kit);
     const byId = new Map(parts.map(part => [part.id, part]));
     const pinAt = (joint: PartJoint) => byId.get(`pin-${joint}`);
     const heldAt = (joint: PartJoint) => (pinAt(joint)?.holds ?? []).map(id => byId.get(id)!);
@@ -122,22 +121,25 @@ const stepsFromParts = (mechanism: MechanismConfig, kit: PhysicalKitSettings) =>
         attach: (joint: PartJoint | undefined, names: readonly string[], alreadyThere: number, at?: { moment: string; hole: string }) => {
             const front = joint && heldAt(joint).at(-1);
             if (!front) return undefined;
-            const isNew = heldAt(joint).length === 1 && pinAt(joint)!.zMm > 0;
             const spacers = spacersAt(joint);
             // The first part takes the spacers of the layers that it does not reach by itself, too.
-            const gap = Math.max(0, spacers.length - (pinAt(joint)!.layers! - heldAt(joint).length - (pinAt(joint)!.zMm > 0 ? 0 : 1)));
+            const onPin = pinAt(joint)!;
+            const hung = onPin.layers! - heldAt(joint).length - (onPin.zMm > 0 ? 0 : 1);
+            const gap = Math.max(0, spacers.length - hung);
+            const zMm = onPin.zMm + onPin.thicknessMm - parts[0].thicknessMm - (hung - 1 - alreadyThere) * (parts[0].zMm + parts[0].thicknessMm);
             const own = spacers.slice(alreadyThere ? gap + alreadyThere : 0, gap + alreadyThere + 1);
             const pieces = oneAfterAnother(names);
-            if (pinAt(joint)!.second) {
+            if (onPin.second) {
                 const { instruction, second, newPins } = objectOnTwoPins(parts, joint, pieces, {
                     verb: 'Fasten', pin: pinWord(joint), holder: ({ label }) => `${at ? `hole ${at.hole} of the ` : ''}${label.toLowerCase()}`, scale: kitScale(kit)
                 });
                 const items = [joint, second].map(hole => placeItem(front, hole));
-                return step([], joint, front.zMm + (gap + alreadyThere + 1) * (parts[0].zMm + parts[0].thicknessMm),
+                return step([], joint, zMm,
                     `${at?.moment ?? ''}${instruction}${own.length ? `, with ${own.length > 1 ? `${own.length} spacers` : 'a spacer'} on each` : ''}.`,
                     [...items, ...take(...own, ...spacersAt(second)), ...names.map(label => ({ label, role: 'motion-target' })), ...take(...newPins.map(hole => pinAt(hole)!)), ...openTabs(true)]);
             }
-            return step([], joint, front.zMm + (gap + alreadyThere + 1) * (parts[0].zMm + parts[0].thicknessMm),
+            const isNew = heldAt(joint).length === 1 && onPin.zMm > 0;
+            return step([], joint, zMm,
                 `${at?.moment ?? ''}${isNew ? `Fasten ${pieces} to` : `Put ${pieces} on the ${pinWord(joint)} in`} ${at ? `the hole ${at.hole} of ` : ''}${placeOn(front, joint)}${withSpacers(own)}.`,
                 [placeItem(front, joint), ...take(...own), ...names.map(label => ({ label, role: 'motion-target' })), ...(isNew && !alreadyThere ? take(pinAt(joint)!) : []), ...openTabs(gap + alreadyThere + 1 >= spacers.length)]);
         },
@@ -304,7 +306,7 @@ export const createFabricationRecipe = (project: ProjectState, mechanism: Mechan
     const targetAnchorJointId = targetPart ? preferredMotionJointId(project, targetPart.id, primaryBinding?.targetAnchorJointId) : undefined;
     const { physicalKit } = project.settings;
     const range = sampleFeasibleRange(mechanism, physicalKit);
-    const from = stepsFromParts(mechanism, physicalKit);
+    const from = stepsFromParts(mechanism, physicalKit, partsOf(project, mechanism));
     const baseAssemblySteps = prefabAssemblySteps(mechanism, board.label, physicalKit);
     const { freePivots } = characterPinPlan(project);
     const limbs = drivenLimbs(project).filter(({ mechanismId }) => mechanismId === mechanism.id);

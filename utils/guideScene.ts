@@ -187,8 +187,8 @@ export const growingBuild = (plan: BuildPlanV1) => {
         holes: new Map([['brace', braceHole], ['cross', crossHole], ['ground', groundHole]].filter((entry): entry is [string, number] => entry[1] !== undefined))
     }));
 
-    const partsOf = new Map(plan.mechanisms.map(({ ref, mechanism }) =>
-        [ref, mechanism ? partsOnBoard(mechanism, profile, validStateFor(mechanism).phase) : []]));
+    const partsOf = new Map(plan.mechanisms.map(({ ref, mechanism, turnedMm }) =>
+        [ref, mechanism ? partsOnBoard(mechanism, profile, validStateFor(mechanism).phase, turnedMm) : []]));
     const partsIn = (mechanism?: BuildPlanMechanismV1) => mechanism ? partsOf.get(mechanism.ref)! : [];
     const partRef = (mechanism: BuildPlanMechanismV1 | undefined, id: string) => `${mechanism?.ref}:${id}`;
 

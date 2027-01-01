@@ -67,6 +67,7 @@ export const CharacterSelection = ({
   onOpenGettingStarted,
   onImport,
   onEditCharacter: onEditCharacterCommand,
+  onDrawPath,
   onChangePerson,
   activeClassroomLesson,
   resetLesson,
@@ -79,6 +80,7 @@ export const CharacterSelection = ({
   onOpenGettingStarted: () => void;
   onImport: (file: File) => void;
   onEditCharacter: () => void;
+  onDrawPath: (partId: string) => void;
   onChangePerson: (project: ProjectState) => void;
   activeClassroomLesson?: ClassroomLessonTemplate;
   resetLesson: () => void;
@@ -181,8 +183,10 @@ export const CharacterSelection = ({
                   <span>{sceneObjects.length} {sceneObjects.length === 1 ? "object" : "objects"}</span>
                 </div>
                 <CharacterLessonOwnership
+                  project={project}
                   activeClassroomLesson={activeClassroomLesson}
                   hasCharacter={editableParts.length > 0}
+                  onDrawPath={onDrawPath}
                   onEditCharacter={onEditCharacter}
                   onResetLesson={resetLesson}
                 />

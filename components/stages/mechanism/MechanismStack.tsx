@@ -3,8 +3,8 @@ import type { MechanismConfig, PhysicalKitSettings } from "../../../types";
 import { mechanismParts, partLayers, partLines } from "../../../utils/mechanismParts";
 
 /** The links and gears of a mechanism from the board to the front, then how many pins and small parts hold them. */
-export const MechanismStack = ({ mechanism, physicalKit }: { mechanism: MechanismConfig; physicalKit: PhysicalKitSettings }) => {
-  const parts = mechanismParts(mechanism, physicalKit);
+export const MechanismStack = ({ mechanism, physicalKit, turnedMm }: { mechanism: MechanismConfig; physicalKit: PhysicalKitSettings; turnedMm?: number }) => {
+  const parts = mechanismParts(mechanism, physicalKit, turnedMm);
   const plates = partLayers(parts).flat();
   const plateIds = plates.map(({ id }) => id);
   return (

@@ -16,7 +16,7 @@ import { gearTrainPitchRadii, gearTrainRotations, planetaryPlanetSpinRatio, samp
 import type { KitDefinition } from './kitDefinition';
 import { kitAxleName, kitAxleOfLength, kitCrank, kitGearName, kitGearTeethForRadius, kitPinName, kitPrintsGears, kitScale, kitStripName, linkWidthMm } from './kitStrips';
 import { mechanismOutputBindings } from './mechanismBindings';
-import type { MechanismHole } from './mechanismHoles';
+import { isOnOutputLink, type MechanismHole } from './mechanismHoles';
 import { mechanismSpot, placeOfHole } from './mechanismPlaces';
 import type { MechanismPreviewSimulation } from './mechanismPreview';
 import { fabricationPitchMmForMechanism } from './mechanismReference';
@@ -435,7 +435,7 @@ const secondHoles = (mechanism: MechanismConfig, rows: readonly Row[], awayMm: S
     return seconds;
 };
 
-const make = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings): MechanismPart[] => {
+const make = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings, turnedMm?: number): MechanismPart[] => {
     const { buildKit } = physicalKit;
     const sizes = sizesOf(physicalKit);
     const { thicknessMm, gapMm, holeMm, headMm } = sizes;
@@ -459,26 +459,30 @@ const make = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings): Mec
         const through = pinned.filter(row => inHole ? row.id === inHole.partId : jointsOf(row).includes(joint)).sort((a, b) => a.level - b.level);
         const onBoard = board.includes(joint);
         const levels = [...(onBoard ? [-1] : []), ...through.map(({ level }) => level)];
-        // What the mechanism moves lies in front, on the same pin.
-        const top = beforeAll.has(joint) ? frontLevel : levels.at(-1)!;
+        // What the mechanism moves lies in front, on the same pin. A part that only turns does not bend, so spacers fill the whole way to it.
+        const isTurned = isOnOutputLink(joint);
+        const top = isTurned && turnedMm ? turnedMm / (thicknessMm + gapMm) - 2 : beforeAll.has(joint) ? frontLevel : levels.at(-1)!;
         levels.push(...outputs.filter(output => output === joint).map((_, index) => top + 1 + index));
         // The follower of a cam slides in its guide, and only what it moves is pinned to it.
         if (levels.length < 2) return [];
         const back = onBoard ? 0 : backOf(levels[0]);
         const front = backOf(levels.at(-1)!) + thicknessMm;
         const spacers = sizes.spacers
-            ? levels.slice(1).flatMap((level, index) => Array.from({ length: level - levels[index] }, (_, step) => levels[index] + 1 + step))
-            : [];
+            ? levels.slice(1).flatMap((level, index) => {
+                const behind = levels[index];
+                return isTurned ? Array.from({ length: (backOf(level) - backOf(behind)) / gapMm - 1 }, (_, step) => backOf(behind) + thicknessMm + step * gapMm)
+                    : Array.from({ length: level - behind }, (_, step) => backOf(behind + 1 + step) - gapMm);
+            }) : [];
         const head = disc(headMm / 2);
         const washer = disc(FABRICATION_SPACER_SPEC.outerDiameterMm / 2);
         const pin = `pin-${joint}`;
         const isAxle = Boolean(buildKit) && joint.startsWith('G');
         return [
-            ...spacers.map((level, index): MechanismPart => {
+            ...spacers.map((zMm, index): MechanismPart => {
                 const id = `spacer-${joint}-${index + 1}`;
                 return {
                     id, kind: 'spacer', label: 'Spacer', name: CARD_SPACER, on: [joint], ...place,
-                    ...washer, holesMm: [{ x: 0, y: 0 }], holeMm, zMm: backOf(level) - gapMm, thicknessMm: gapMm,
+                    ...washer, holesMm: [{ x: 0, y: 0 }], holeMm, zMm, thicknessMm: gapMm,
                     shape: `${washer.shape} ${shapeKey('', holeMm, gapMm)}`, ...own?.[id]
                 };
             }),
@@ -494,14 +498,17 @@ const make = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings): Mec
     return [...parts, ...hardware];
 };
 
-const made = new WeakMap<MechanismConfig, { physicalKit: PhysicalKitSettings; parts: readonly MechanismPart[] }>();
+const made = new WeakMap<MechanismConfig, { physicalKit: PhysicalKitSettings; lists: Map<number | undefined, readonly MechanismPart[]> }>();
 
-/** The parts of a mechanism built with this kit. The same mechanism and kit give the same list again. */
-export const mechanismParts = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings): readonly MechanismPart[] => {
-    const known = made.get(mechanism);
-    if (known?.physicalKit === physicalKit) return known.parts;
-    const parts = make(mechanism, physicalKit);
-    made.set(mechanism, { physicalKit, parts });
+/**
+ * The parts of a mechanism built with this kit. The same mechanism and kit give the same list again. `turnedMm` is how far from the
+ * board the front of a part is that it turns in front of the character (`partsOf` in `characterOnMechanism.ts` knows it).
+ */
+export const mechanismParts = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings, turnedMm?: number): readonly MechanismPart[] => {
+    let known = made.get(mechanism);
+    if (known?.physicalKit !== physicalKit) made.set(mechanism, known = { physicalKit, lists: new Map() });
+    const parts = known.lists.get(turnedMm) ?? make(mechanism, physicalKit, turnedMm);
+    known.lists.set(turnedMm, parts);
     return parts;
 };
 

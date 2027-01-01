@@ -910,6 +910,7 @@ export const CLASSROOM_LESSONS = [
         buildCue: 'four-bar',
         startStage: 'character' as AppStage,
         mechanismType: '4bar' as MechanismConfig['type'],
+        next: { partId: 'head', outcome: 'Make the head nod' },
         sensemaking: {
             directTranslation: 'Crank turns -> trunk lifts',
             tryThis: 'Move the trunk path',
@@ -944,10 +945,18 @@ export const CLASSROOM_LESSONS = [
 ] as const;
 
 export type ClassroomLessonId = typeof CLASSROOM_LESSONS[number]['id'];
-export type ClassroomLessonTemplate = typeof CLASSROOM_LESSONS[number];
+/** A guide can name one more part to draw a path for, with what that does. */
+export type ClassroomLessonTemplate = typeof CLASSROOM_LESSONS[number] & { next?: { partId: string; outcome: string } };
 
 export const classroomLessonById = (id?: string): ClassroomLessonTemplate | undefined =>
     CLASSROOM_LESSONS.find(lesson => lesson.id === id);
+
+/** What the guide of this project offers to do next: to draw the path of a part that has none. The mechanism of a kit is there already, and it builds one. */
+export const nextInLesson = ({ parts, paths, metadata, settings }: ProjectState) => {
+    const next = classroomLessonById(metadata.classroomLessonId)?.next;
+    const part = next && parts[next.partId];
+    return part?.visible && !part.locked && !settings.physicalKit.buildKit && !Object.values(paths).some(({ partId, points }) => partId === next!.partId && points.length) ? next : undefined;
+};
 
 /** A four-bar of a guide: its lengths in spaces between holes, and how it stands. */
 type GuideFourBar = {
