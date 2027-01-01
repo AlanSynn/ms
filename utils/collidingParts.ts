@@ -236,9 +236,9 @@ export const collisionIssues = (project: ProjectState): FabricationIssue[] => {
     if (!fixes.length) fixes.push(...links().map(({ collision, output }) => issueOf(output, 'error', linkCollisionFix(project, collision))));
     // As long as two of them collide in any case, nothing is won by turning them together.
     if (fixes.length || mechanisms.length < 2) return fixes;
-    const together = 'Fix: turn both mechanisms together.';
+    const together = (first: MechanismConfig, second: MechanismConfig) => fitBoth(project, first, second) ?? 'Fix: turn both mechanisms together.';
     const pieces = mechanisms.flatMap(mechanism => collisionsOf(project, mechanism, true)
         .filter(({ second }) => second.mechanism === mechanism)
-        .map(collision => issueOf(collision.second, 'warning', `${together} ${runsInto(project, collision, 'can run into')}`)));
-    return pieces.length ? pieces : links(true).map(({ collision, output }) => issueOf(output, 'warning', `${together} ${linksRunInto(project, collision, 'can run into')}`));
+        .map(collision => issueOf(collision.second, 'warning', `${together(collision.first.mechanism, mechanism)} ${runsInto(project, collision, 'can run into')}`)));
+    return pieces.length ? pieces : links(true).map(({ collision, output }) => issueOf(output, 'warning', `${together(collision.first, collision.second)} ${linksRunInto(project, collision, 'can run into')}`));
 };

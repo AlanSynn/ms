@@ -86,9 +86,9 @@ export const oneAfterAnother = (names: readonly string[]) => names.length > 1 ? 
  * How far in front each piece of the character and each object is, in cards. What stays still is as it is drawn. All that the
  * mechanisms move lies behind it: the last piece of a limb and an object are the first thing on their pins, right in front of the
  * links, and each piece of a limb is one card in front of the next one, so that it touches only its neighbours. A part that only
- * turns is itself on the pin, so there what hangs on it is in front of it. Where a limb hangs on nothing that stays still, its
- * pieces keep the order in which they are drawn. A pin that ends closer to the board holds
- * its limb or object as much further behind. An object that nothing holds stands in front of it all.
+ * turns is itself on the pin, so there what hangs on it is in front of it. Where a limb hangs on nothing, its pieces keep the order
+ * in which they are drawn. A pin that ends closer to the board holds its limb or object as much further behind. An object that
+ * nothing holds stands in front of it all.
  */
 export const pieceLevels = (project: ProjectState, limbs: readonly DrivenLimb[]): ReadonlyMap<string, number> => {
     const { parts, partOrder, skeleton, sceneObjects, sceneObjectOrder } = project;
@@ -98,7 +98,7 @@ export const pieceLevels = (project: ProjectState, limbs: readonly DrivenLimb[])
     const still = [...levels.keys()].filter(id => !moving.has(id) && parts[id].visible !== false);
     const behind = last(still);
     if (still.length) for (const { rootJointId, partIds, hole } of limbs) {
-        const hangs = still.some(id => partLandmarkJointIds(parts[id], skeleton).includes(rootJointId));
+        const hangs = [...levels.keys()].some(id => !partIds.includes(id) && parts[id].visible !== false && partLandmarkJointIds(parts[id], skeleton).includes(rootJointId));
         const drawn = [...new Set(partIds.map(id => parts[id].zIndex))].sort((a, b) => b - a);
         const places = partIds.map(id => hangs ? motionJointChain(skeleton!, rootJointId, parts[id].anchorJointId).length : drawn.indexOf(parts[id].zIndex) + 1);
         partIds.forEach((id, index) => levels.set(id, behind - (hole ? Math.max(...places) + 1 - places[index] : places[index])));
