@@ -22,6 +22,7 @@
 
 .three { display: grid; gap: 1.5rem; margin-top: 1.75rem; list-style: none; }
 .hero-stage svg, .guide-stage svg { display: block; width: 100%; height: auto; }
+.guide-foot .button { white-space: nowrap; }
 .guide-foot { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-top: .75rem; }
 .shot { aspect-ratio: 4 / 3; }
 .shot > * { display: block; width: 100%; height: 100%; object-fit: cover; }

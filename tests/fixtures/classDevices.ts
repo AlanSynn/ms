@@ -45,7 +45,7 @@ export const createClassWorld = async ({ start = Date.UTC(2026, 11, 18, 15, 0, 0
   const env: ClassEnv = {
     DB: db, BUCKET: createMemoryR2(), CLASS_SECRET: 'sync-test-class-secret-with-at-least-32-characters', GOOGLE_CLIENT_ID: 'client',
     GOOGLE_CLIENT_SECRET: 'secret', ALLOWED_ORIGINS: SITE, API_PREFIXES: '/ms/api',
-    JOIN_RATE_LIMITER: allowAll(), AUTH_RATE_LIMITER: allowAll(), API_RATE_LIMITER: allowAll(),
+    JOIN_RATE_LIMITER: allowAll(), AUTH_RATE_LIMITER: allowAll(), API_RATE_LIMITER: allowAll(), GALLERY_RATE_LIMITER: allowAll(),
   };
   /** Requests, and what goes on in the rooms: what a browser waits for without its clock. */
   const running = new Set<Promise<unknown>>();

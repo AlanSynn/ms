@@ -1,0 +1,5 @@
+.moving-picture { display: block; width: 100%; aspect-ratio: 1; border: 1px solid var(--ms-line-strong); border-radius: var(--ms-radius-lg); background: var(--ms-bg); color: var(--ms-line-strong); user-select: none; -webkit-user-select: none; }
+.moving-picture .grab { fill: transparent; cursor: grab; touch-action: none; outline: none; }
+.moving-picture .grab:active { cursor: grabbing; }
+.moving-picture .grab:focus-visible { stroke: var(--ms-accent); stroke-width: 3; }
+.moving-picture[role='group'] .figure { cursor: pointer; }

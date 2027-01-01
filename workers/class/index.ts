@@ -4,7 +4,10 @@ import { CLASS_API_HEADER, CLASS_LIMITS, CLASS_TIMES, ClassInputError, parseJoin
 import { LIVE_CLOSED } from '../../shared/liveProtocol';
 import { hmacHex } from './crypto';
 import { finishTeacherLogin, startTeacherLogin } from './google';
-import { clearCookie, fail, isLocalHost, json, readJson, setCookie, splitList, type Ctx } from './http';
+import {
+  approveGalleryWork, copyGalleryWork, keepGalleryWork, keeperGallery, listGallery, ownGalleryWorks, putGalleryWork, readGalleryPicture, readGalleryWork, reportGalleryWork, takeDownGalleryWork,
+} from './gallery';
+import { clearCookie, fail, isLocalHost, json, rateAddress, readJson, setCookie, splitList, type Ctx } from './http';
 import { joinInvitedRoom, joinProjectRoom } from './live';
 import { refuseLine } from './liveRoom';
 import { defaultDeps, type ClassDeps, type ClassEnv, type RoomNamespace } from './platform';
@@ -31,15 +34,15 @@ const configured = (env: ClassEnv) =>
   typeof env.GOOGLE_CLIENT_ID === 'string' && env.GOOGLE_CLIENT_ID !== '' &&
   typeof env.GOOGLE_CLIENT_SECRET === 'string' && env.GOOGLE_CLIENT_SECRET !== '' &&
   typeof env.JOIN_RATE_LIMITER?.limit === 'function' && typeof env.AUTH_RATE_LIMITER?.limit === 'function' &&
-  typeof env.API_RATE_LIMITER?.limit === 'function';
+  typeof env.API_RATE_LIMITER?.limit === 'function' && typeof env.GALLERY_RATE_LIMITER?.limit === 'function';
 
 const join = async (ctx: Ctx) => {
   const request = parseJoinRequest(await readJson(ctx.request, CLASS_LIMITS.jsonBodyBytes));
-  const group = await ctx.env.DB.prepare(`SELECT g.id, g.name, g.card_round, c.id AS class_id, c.name AS class_name, c.share_outside
+  const group = await ctx.env.DB.prepare(`SELECT g.id, g.name, g.card_round, c.id AS class_id, c.name AS class_name, c.share_outside, c.gallery
     FROM groups g JOIN classes c ON c.id = g.class_id AND c.archived_at IS NULL AND c.deleted_at IS NULL AND c.delete_after > ?
     ${OPEN_CLASS_TEACHER}
     WHERE g.code_hash = ?`).bind(ctx.deps.now, await codeHash(ctx.env.CLASS_SECRET, request.code))
-    .first<{ id: string; name: string; card_round: number; class_id: string; class_name: string; share_outside: number }>();
+    .first<{ id: string; name: string; card_round: number; class_id: string; class_name: string; share_outside: number; gallery: number }>();
   if (!group) {
     // The right card of a class that its teacher closed: typing it again does not help.
     const closed = await ctx.env.DB.prepare(`SELECT 1 FROM groups g JOIN classes c ON c.id = g.class_id AND c.archived_at IS NOT NULL AND c.deleted_at IS NULL
@@ -57,7 +60,7 @@ const join = async (ctx: Ctx) => {
   const body: JoinResponse = {
     group: {
       classId: group.class_id, className: group.class_name, groupId: group.id, groupName: group.name,
-      shareOutside: Number(group.share_outside) === 1, expiresAt: ctx.deps.now + lifetimeMs,
+      shareOutside: Number(group.share_outside) === 1, gallery: Number(group.gallery) === 1, expiresAt: ctx.deps.now + lifetimeMs,
     },
     projects: (await groupProjects(ctx.env.DB, group.id)).map(row => projectSummary(row, ctx.deps.now)),
   };
@@ -68,7 +71,7 @@ const join = async (ctx: Ctx) => {
 const session = async (ctx: Ctx) => {
   const [group, teacher] = await Promise.all([readGroupSession(ctx), readTeacherSession(ctx)]);
   const body: SessionResponse = {
-    group: group ? { classId: group.classId, className: group.className, groupId: group.groupId, groupName: group.groupName, shareOutside: group.shareOutside, expiresAt: group.expiresAt } : null,
+    group: group ? { classId: group.classId, className: group.className, groupId: group.groupId, groupName: group.groupName, shareOutside: group.shareOutside, gallery: group.gallery, expiresAt: group.expiresAt } : null,
     teacher: teacher ? { id: teacher.id, name: teacher.name, email: teacher.email } : null,
   };
   return json(body);
@@ -101,6 +104,17 @@ const ROUTES: [method: string, pattern: string, route: Route][] = [
   ['GET', '/shares/:token', readShare],
   ['GET', '/shares/:token/snapshot', readShareSnapshot],
   ['GET', '/shares/:token/assets/:sha', readShareAsset],
+  ['GET', '/gallery/works', listGallery],
+  ['POST', '/gallery/works', putGalleryWork],
+  ['GET', '/gallery/works/:id', readGalleryWork],
+  ['GET', '/gallery/works/:id/picture', readGalleryPicture],
+  ['POST', '/gallery/works/:id/copy', copyGalleryWork],
+  ['POST', '/gallery/works/:id/report', reportGalleryWork],
+  ['POST', '/gallery/works/:id/take-down', takeDownGalleryWork],
+  ['POST', '/gallery/works/:id/approve', approveGalleryWork],
+  ['POST', '/gallery/works/:id/keep', keepGalleryWork],
+  ['POST', '/gallery/own', ownGalleryWorks],
+  ['GET', '/gallery/keeper', keeperGallery],
   ['GET', '/teacher/login', startTeacherLogin],
   ['GET', '/teacher/callback', finishTeacherLogin],
   ['POST', '/teacher/logout', teacherLogout],
@@ -124,8 +138,7 @@ const ROUTES: [method: string, pattern: string, route: Route][] = [
 ];
 
 /** An HMAC of the address and the UTC day: a rate key, never stored or logged. */
-const addressKey = (ctx: Ctx) => hmacHex(ctx.env.CLASS_SECRET, 'rate',
-  `${utcDay(ctx.deps.now)}:${rateAddress(ctx.request.headers.get('CF-Connecting-IP') || 'local-development')}`);
+const addressKey = (ctx: Ctx) => hmacHex(ctx.env.CLASS_SECRET, 'rate', `${utcDay(ctx.deps.now)}:${ctx.network}`);
 
 const match = (pattern: string, path: string): string[] | null => {
   const expected = pattern.split('/');
@@ -151,6 +164,7 @@ export async function handleClass(request: Request, env: ClassEnv, deps: ClassDe
   const ctx: Ctx = {
     env, deps, request, url, prefix, siteBase: prefix.replace(/api$/, ''), path: url.pathname.slice(prefix.length),
     secure: url.protocol === 'https:' || !isLocalHost(url.hostname),
+    network: rateAddress(request.headers.get('CF-Connecting-IP') || 'local-development'),
   };
   if (!configured(env)) return fail('not_configured', 'The class space is not set up yet.', 503);
   const navigation = request.method === 'GET' && NAVIGATIONS.has(ctx.path);
@@ -170,7 +184,8 @@ export async function handleClass(request: Request, env: ClassEnv, deps: ClassDe
   if (!route) return fail('bad_request', 'Not available.', 405);
   try {
     const key = await addressKey(ctx);
-    const limiter = ctx.path === '/join' ? env.JOIN_RATE_LIMITER : navigation ? env.AUTH_RATE_LIMITER : env.API_RATE_LIMITER;
+    const limiter = ctx.path === '/join' ? env.JOIN_RATE_LIMITER : navigation ? env.AUTH_RATE_LIMITER
+      : request.method === 'GET' && ctx.path.startsWith('/gallery/works') ? env.GALLERY_RATE_LIMITER : env.API_RATE_LIMITER;
     if (!(await limiter.limit({ key })).success) return live ? refuseLine(LIVE_CLOSED.tooMany) : fail('rate_limited', 'Wait a minute, then try again.', 429, {}, 60);
     return await route.route(ctx, ...route.params!);
   } catch (error) {
@@ -183,24 +198,6 @@ export async function handleClass(request: Request, env: ClassEnv, deps: ClassDe
 export const cleanupCalls = (env: Pick<ClassEnv, 'CLEANUP_CALLS'>) => {
   const calls = Number(env.CLEANUP_CALLS);
   return Number.isInteger(calls) && calls >= 20 && calls <= 900 ? calls : 40;
-};
-
-/**
- * The address a rate limit counts under: an IPv4 address whole, and an IPv6 address by its /64
- * network, which one client holds whole, so changing addresses inside it changes nothing.
- */
-export const rateAddress = (address: string) => {
-  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(address);
-  if (mapped) return mapped[1];
-  if (!address.includes(':')) return address;
-  const halves = address.toLowerCase().split('::');
-  if (halves.length > 2) return address;
-  const groups = (half: string | undefined) => (half ? half.split(':') : []);
-  const head = groups(halves[0]);
-  const tail = groups(halves[1]);
-  const full = halves.length === 2 ? [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail] : head;
-  if (full.length < 4 || full.slice(0, 4).some(group => !/^[0-9a-f]{1,4}$/.test(group))) return address;
-  return `${full.slice(0, 4).map(group => group.replace(/^0+(?=.)/, '')).join(':')}::/64`;
 };
 
 /** A Worker reaches a Durable Object class of its own through `exports`, without a binding (cloudflare.config.ts). */

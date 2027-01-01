@@ -70,6 +70,10 @@ export interface ClassEnv {
   JOIN_RATE_LIMITER: RateLimiter;
   AUTH_RATE_LIMITER: RateLimiter;
   API_RATE_LIMITER: RateLimiter;
+  /** Reads of the gallery: every picture on the page is one, and a school is one address. */
+  GALLERY_RATE_LIMITER: RateLimiter;
+  /** The email address, as Google verified it, of the teacher account that looks after the gallery. */
+  GALLERY_KEEPER?: string;
 }
 
 /** Everything nondeterministic, injected so tests control time, randomness, and Google. */

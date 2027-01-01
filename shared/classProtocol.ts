@@ -1,6 +1,7 @@
 // Class space protocol shared by the class Worker, the app runtime, and the
 // teacher page. Pure data and validation: no DOM, Worker, or storage APIs.
 // See docs/class-space.md.
+import type { ClassGalleryWork } from './galleryProtocol';
 
 /** Every API request except the OAuth redirects carries this header (CSRF guard). */
 export const CLASS_API_HEADER = 'X-MotionCraft-Class';
@@ -51,7 +52,7 @@ export const TEACHER_IDLE_MONTHS = 13;
  * The date of the teacher terms (`class/terms/`). The teacher page sends it with sign-in, and the Worker
  * records it; a page that still shows older terms is sent back to read the new ones.
  */
-export const TEACHER_TERMS_VERSION = '2026-12-25';
+export const TEACHER_TERMS_VERSION = '2027-01-01';
 
 export const DEVICE_KINDS = ['chromebook', 'ipad', 'android-tablet', 'phone', 'windows', 'mac', 'linux', 'other'] as const;
 export type DeviceKind = typeof DEVICE_KINDS[number];
@@ -73,8 +74,11 @@ export type ClassErrorBody = { error: { code: ClassErrorCode; message: string; r
 export type GroupSessionInfo = {
   classId: string; className: string; groupId: string; groupName: string;
   shareOutside: boolean; expiresAt: number;
+  /** Whether the class can put works in the gallery (shared/galleryProtocol.ts). */
+  gallery: boolean;
 };
-export type TeacherInfo = { id: string; name: string; email: string };
+/** `keeper`: this account looks after the gallery. */
+export type TeacherInfo = { id: string; name: string; email: string; keeper?: true };
 export type LeaseInfo = { deviceId: string; deviceKind: DeviceKind; until: number };
 /** `restored`: the teacher made an earlier version the latest one again. */
 export type HeadInfo = { versionId: string; savedAt: number; deviceKind: DeviceKind; restored?: true };
@@ -123,6 +127,8 @@ export type ShareInfo = {
 export type ClassSummary = {
   id: string; name: string; createdAt: number; archivedAt: number | null; deleteAfter: number;
   shareOutside: boolean; groupCount: number;
+  /** Whether its groups can put works in the gallery, and how many of theirs wait for the teacher. */
+  gallery: boolean; galleryWaiting: number;
 };
 export type GroupDetail = {
   /** `code` is null when the card can no longer be read (after the Worker secret is rotated): issue a new card. */
@@ -135,8 +141,8 @@ export type ShareSummary = {
   id: string; projectId: string; projectName: string; groupName: string; versionId: string;
   scope: ShareScope; createdAt: number; expiresAt: number; revokedAt: number | null;
 };
-export type ClassDetailResponse = { class: ClassSummary; groups: GroupDetail[]; shares: ShareSummary[] };
-export type ClassPatch = { name?: string; archived?: boolean; shareOutside?: boolean };
+export type ClassDetailResponse = { class: ClassSummary; groups: GroupDetail[]; shares: ShareSummary[]; gallery: ClassGalleryWork[] };
+export type ClassPatch = { name?: string; archived?: boolean; shareOutside?: boolean; gallery?: boolean };
 export type RestoreRequest = { versionId: string; baseRev: number };
 
 export class ClassInputError extends Error {
@@ -313,7 +319,7 @@ export const parseRestoreRequest = (raw: unknown): RestoreRequest => {
 };
 
 export const parseClassPatch = (raw: unknown): ClassPatch => {
-  if (!record(raw) || !onlyKeys(raw, ['name', 'archived', 'shareOutside']) || Object.keys(raw).length === 0) throw bad('Nothing to change.');
+  if (!record(raw) || !onlyKeys(raw, ['name', 'archived', 'shareOutside', 'gallery']) || Object.keys(raw).length === 0) throw bad('Nothing to change.');
   const patch: ClassPatch = {};
   if (raw.name !== undefined) {
     const name = cleanName(raw.name, CLASS_LIMITS.classNameLength);
@@ -327,6 +333,10 @@ export const parseClassPatch = (raw: unknown): ClassPatch => {
   if (raw.shareOutside !== undefined) {
     if (typeof raw.shareOutside !== 'boolean') throw bad('Invalid sharing setting.');
     patch.shareOutside = raw.shareOutside;
+  }
+  if (raw.gallery !== undefined) {
+    if (typeof raw.gallery !== 'boolean') throw bad('Invalid gallery setting.');
+    patch.gallery = raw.gallery;
   }
   return patch;
 };

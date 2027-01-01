@@ -37,6 +37,7 @@ export type ClassAppView = {
   openLesson: (lessonId: string, preparedProject: undefined, options: { inClass: boolean }) => Promise<boolean>;
   /** How a group link or the Group card dialog ended. */
   finishLink: (outcome: LinkOutcome) => void;
+  goStage: (stage: AppStage) => void;
 };
 export type ClassSlotName = 'entry' | 'project' | 'status' | 'people';
 export type ClassEntry = {
@@ -57,8 +58,8 @@ const useRefresh = () => {
   useEffect(() => { listeners.add(render); return () => { listeners.delete(render); }; }, []);
 };
 
-/** A group card or lesson link (`#join=`), an invitation (`#with=`), a share link (`#view=`), or the teacher page's View (`#version=`). */
-export const CLASS_LINK = /^#(?:join|with|view|version)=/;
+/** A group card or lesson link (`#join=`), an invitation (`#with=`), a share link (`#view=`), the teacher page's View (`#version=`), or a work of the gallery (`#gallery=`). */
+export const CLASS_LINK = /^#(?:join|with|view|version|gallery)=/;
 const address = typeof window === 'undefined' ? undefined : window.location;
 // A card's own code (`card` and an empty value stand for any card) keeps the link's questions to its guide.
 if (address && /^#join=(?!card$|$)/.test(address.hash)) limitVisitQuestions(new URLSearchParams(address.search).get('lesson'));

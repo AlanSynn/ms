@@ -92,7 +92,7 @@ export const createLiveWorld = (random: () => number = seeded(1)) => {
   const env: ClassEnv = {
     DB: db, BUCKET: createMemoryR2(), CLASS_SECRET: 'live-test-class-secret-with-at-least-32-characters', GOOGLE_CLIENT_ID: 'client',
     GOOGLE_CLIENT_SECRET: 'secret', ALLOWED_ORIGINS: SITE, API_PREFIXES: '/api',
-    JOIN_RATE_LIMITER: allowAll(), AUTH_RATE_LIMITER: allowAll(), API_RATE_LIMITER: allowAll(),
+    JOIN_RATE_LIMITER: allowAll(), AUTH_RATE_LIMITER: allowAll(), API_RATE_LIMITER: allowAll(), GALLERY_RATE_LIMITER: allowAll(),
   };
   const rooms = createLocalRooms(() => env, () => clock.now);
   env.ROOMS = rooms;

@@ -45,14 +45,14 @@ export const readGroupSession = async (ctx: Ctx): Promise<GroupSession | null> =
   if (!token) return null;
   const tokenHash = await sha256Hex(token);
   const row = await ctx.env.DB.prepare(`SELECT s.expires_at, g.id AS group_id, g.name AS group_name, c.id AS class_id,
-      c.name AS class_name, c.share_outside
+      c.name AS class_name, c.share_outside, c.gallery
     ${OPEN_GROUP_SESSION}
     WHERE s.token_hash = ? AND s.kind = 'group' AND s.expires_at > ?`)
     .bind(ctx.deps.now, tokenHash, ctx.deps.now).first<Record<string, string | number>>();
   if (!row) return null;
   return {
     tokenHash, classId: String(row.class_id), className: String(row.class_name), groupId: String(row.group_id),
-    groupName: String(row.group_name), shareOutside: Number(row.share_outside) === 1, expiresAt: Number(row.expires_at),
+    groupName: String(row.group_name), shareOutside: Number(row.share_outside) === 1, gallery: Number(row.gallery) === 1, expiresAt: Number(row.expires_at),
   };
 };
 

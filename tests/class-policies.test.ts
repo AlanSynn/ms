@@ -10,9 +10,10 @@ import {
   CLASS_LIFETIME_MONTHS, CLASS_LIMITS, CLASS_TIMES, classApiBase, TEACHER_IDLE_MONTHS, TEACHER_TERMS_VERSION,
 } from '../shared/classProtocol';
 import { POLICY_PAGES, POLICY_TITLES, policyDate, policyHead, renderPolicyPage } from '../class/policies';
-import { photoFacts, POLICY_CONTACT_EMAIL, POLICY_OPERATOR, POLICY_OPERATOR_ROLE, POLICY_QUESTIONS_URL } from '../class/policyFacts';
+import { photoFacts, POLICY_CONTACT_EMAIL, POLICY_OPERATOR, POLICY_OPERATOR_ROLE, POLICY_QUESTIONS_URL, workFacts } from '../class/policyFacts';
 import { FEEDBACK_HOST, GOOGLE_CLIENT_ID, SCHOOLS_PAGE_DATE, VIDEO_HOST } from '../class/schools';
 import { createTeacherApi } from '../class/teacherApi';
+import { GALLERY_MONTHS, GALLERY_REPORTS } from '../shared/galleryProtocol';
 import classWorkerConfig from '../workers/class/cloudflare.config';
 
 const DAY = 86_400_000;
@@ -24,7 +25,7 @@ const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.ur
 assert.match(TEACHER_TERMS_VERSION, /^\d{4}-\d{2}-\d{2}$/, 'the terms version is a calendar date');
 const [year, month, day] = TEACHER_TERMS_VERSION.split('-').map(Number);
 const termsDate = new Date(Date.UTC(year, month - 1, day)).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
-assert.equal(termsDate, 'December 25, 2026');
+assert.equal(termsDate, 'January 1, 2027');
 for (const page of ['terms', 'privacy'] as const) assert.equal(policyDate(page), termsDate, `${page} carries the date of the terms version`);
 assert.match(SCHOOLS_PAGE_DATE, /^\d{4}-\d{2}-\d{2}$/, 'nobody accepts the page for schools, so it carries its own date');
 const login = new URL(createTeacherApi(classApiBase('/ms/class/')).loginUrl('/ms/class/#class=1'), 'https://example.test');
@@ -50,7 +51,7 @@ assert(existsSync(new URL('../public/fonts/atkinson-hyperlegible-next-latin.woff
 const pages = Object.fromEntries(POLICY_PAGES.map(page => [page, renderPolicyPage({ page, version: '1.2.3', head })])) as Record<typeof POLICY_PAGES[number], string>;
 assert.deepEqual([...POLICY_PAGES], ['terms', 'privacy', 'schools']);
 // Addresses a site build serves: the home page, its privacy section, the teacher page, the app, these pages, and the icon.
-const served = new Set(['/ms/', '/ms/class/', '/ms/app/', '/ms/class/terms/', '/ms/class/privacy/', '/ms/class/schools/', '/ms/landing/icon.png']);
+const served = new Set(['/ms/', '/ms/class/', '/ms/app/', '/ms/class/terms/', '/ms/class/privacy/', '/ms/class/schools/', '/ms/gallery/', '/ms/landing/icon.png']);
 for (const page of POLICY_PAGES) {
   const html = pages[page];
   assert(html.startsWith('<!DOCTYPE html>\n<html lang="en">'), `${page}: an English HTML page`);
@@ -76,7 +77,7 @@ for (const page of POLICY_PAGES) {
     assert(served.has(target.pathname), `${page}: ${address} opens ${target.pathname}, which a site build serves`);
   }
   assert.equal([...html.matchAll(/<a href="([^"]+)"[^>]*>MotionCraft issues on GitHub<\/a>/g)].length, 1, `${page}: one questions link`);
-  assert.equal([...html.matchAll(new RegExp(`<a href="mailto:${POLICY_CONTACT_EMAIL}">${POLICY_CONTACT_EMAIL}</a>`, 'g'))].length, page === 'schools' ? 2 : 1, `${page}: the private contact, and on the page for schools also beside requests`);
+  assert.equal([...html.matchAll(new RegExp(`<a href="mailto:${POLICY_CONTACT_EMAIL}">${POLICY_CONTACT_EMAIL}</a>`, 'g'))].length, page === 'terms' ? 1 : 2, `${page}: the private contact, and also beside requests about a student's work`);
   // The pages name the person who runs MotionCraft. Where the operator works is a fact about the person: no page
   // says that the institute runs MotionCraft or the class space.
   assert.match(html, new RegExp(`${POLICY_OPERATOR}, ${POLICY_OPERATOR_ROLE}, [^.]*as a free, non-commercial project`), `${page}: names who runs it`);
@@ -101,7 +102,9 @@ const termsFacts = [
   'class saves start again at 00:00 UTC',
   `A class is deleted ${retention}`,
   'You must be an adult where you live, and at least 18.',
-  'A suspended account cannot sign in, and its group cards and share links stop working.',
+  'A suspended account cannot sign in, its group cards and share links stop working, and the works of its classes leave the gallery.',
+  'A work from your class waits on the Class space page until you put it in the gallery.',
+  'With Invite others, a student can work on a project with anyone who has the code or the link.',
   `will say so at least ${days(CLASS_TIMES.archiveGraceMs)} before, so you can export your classes.`,
   `To the fullest extent the law allows, ${POLICY_OPERATOR} is not liable for lost work or data`,
   'The laws of the State of Georgia, USA, govern these terms.',
@@ -122,9 +125,15 @@ const privacyFacts = [
   `until the browser closes, and at most ${CLASS_TIMES.groupSessionMs / HOUR} hours`,
   'It keeps only the ID, email address, and name',
   'Copies already on student devices or in downloaded files stay',
+  `A work in the gallery: ${GALLERY_MONTHS} months after it was put in.`,
+  'A room for working together: 24 hours after the last computer left.',
+  workFacts,
+  'the counts of the gallery are erased the next day',
+  'which of the four reasons were chosen',
+  'A work of a class is seen only by its group, its teacher and',
   'a cleanup that runs every ten minutes',
-  'runs the class space as a free, non-commercial project, and decides what it keeps and why',
-  'Cloudflare hosts the class space and stores what it keeps, encrypted, in eastern North America. Cloudflare treats that place as a preference, not a guarantee.',
+  'runs the class space, the gallery and the rooms for working together as a free, non-commercial project, and decides what they keep and why',
+  'Cloudflare hosts MotionCraft and stores what the class space and the gallery keep, encrypted, in eastern North America. Cloudflare treats that place as a preference, not a guarantee.',
   photoFacts,
   'a random ID that its browser made',
   'is used for nothing else',
@@ -150,7 +159,13 @@ const schoolsFacts = [
   photoFacts,
   'MotionCraft does not sign data privacy agreements at this time. A school that needs one can use MotionCraft with files only.',
   'There is no accessibility conformance report (VPAT) yet.',
+  `It is taken down, or ${GALLERY_MONTHS} months after it was put in`,
+  '24 hours after the last computer left',
+  workFacts,
+  'Four things leave the device, each only when someone presses a button',
+  'A work from the class space appears in the gallery only after the teacher has looked at it.',
 ];
+assert.equal(Object.keys(GALLERY_REPORTS).length, 4, 'the privacy notice says how many reasons there are');
 for (const fact of schoolsFacts) assert(pages.schools.includes(fact), `schools: ${fact}`);
 // The Worker's schedule and retention match what the notice says.
 const classWorker = (await classWorkerConfig({ mode: 'production', isPreview: false })).worker;
@@ -173,6 +188,7 @@ for (const [name, file] of [['mc_group', 'sessions.ts'], ['mc_teacher', 'session
 }
 assert(read('workers/class/http.ts').includes('HttpOnly; SameSite=Lax') && pages.schools.includes('All are HttpOnly, Secure, and SameSite=Lax.'));
 assert(read('runtime/persistence/autosaveIndexedDb.ts').includes('"motionsmith-persistence"') && pages.schools.includes('names that begin with motionsmith'));
+assert(read('runtime/gallery/gallery.ts').includes("'motionsmith.gallery.works'"), 'and so are the keys that take works down');
 
 // ---- Every control the pages name is on the teacher page or in the app, with that label.
 const teacherUi = readdirSync(new URL('../class/', import.meta.url)).filter(name => name.endsWith('.tsx')).map(name => read(`class/${name}`)).join('\n');
@@ -189,6 +205,10 @@ for (const label of ['Stay signed in on this device', 'Leave group on this devic
   assert(appUi.includes(label), `the app has ${label}`);
   assert(pages.privacy.includes(label), `the privacy notice names ${label}`);
 }
+const galleryUi = read('components/gallery/ShowCard.tsx') + read('components/gallery/GalleryDialog.tsx') + read('landing/gallery/client.ts');
+for (const label of ['Put in the gallery', 'Take it down', 'Report']) for (const page of ['privacy', 'schools'] as const) {
+  assert(galleryUi.includes(label) && pages[page].includes(label), `${page} names ${label}`);
+}
 // The teacher page links both policies beside Sign in with Google and in its footer, and the page for schools in its footer.
 const teacherApp = read('class/TeacherApp.tsx');
 assert.equal([...teacherApp.matchAll(/href="terms\/"/g)].length, 2, 'the teacher page links the terms twice');
@@ -200,6 +220,7 @@ assert.equal([...teacherApp.matchAll(/href="schools\/"/g)].length, 1, 'the teach
 const ACCEPTED_TEXT: Record<string, Record<'terms' | 'privacy', string>> = {
   '2026-12-19': { terms: '69c4dbc700e6bfc9f4756bbaa9996879e18ba170af3b8ca1a7a976e98055fa9a', privacy: 'bfc20111ca6b5daa41fa26831a4fe90ebf86fab92efbee00e8b47f6c024bb4b5' },
   '2026-12-25': { terms: '172ab1f3051b8287dfe7c3884e06e650607238f6caae9c913956c30dbec6a1cf', privacy: '291063019ab03cf089c60bc23b01bebe1ae8837ae543bdd7b71eb094fd3d825c' },
+  '2027-01-01': { terms: '010fbc51954654b299775a57933d41fbd3f2cf4a95b069cde5c950f0efdd617a', privacy: '5fd0f3377df0c08752f23ebc1070f45456dc1fe57e4d2b0e404d605fc178ed8c' },
 };
 const textOf = (html: string) => createHash('sha256').update(html.slice(html.indexOf('<article'), html.indexOf('</article>'))).digest('hex');
 assert.deepEqual({ terms: textOf(pages.terms), privacy: textOf(pages.privacy) }, ACCEPTED_TEXT[TEACHER_TERMS_VERSION],
@@ -208,6 +229,7 @@ assert.deepEqual({ terms: textOf(pages.terms), privacy: textOf(pages.privacy) },
 const SCHOOLS_TEXT: Record<string, string> = {
   '2026-12-25': 'ac818742b0c66c1732cea5da1b9319d0645dad60b15cf248f448b16d2b1a9d99',
   '2026-12-31': '85e0ab1cddff7c9e9d0e7ae072ca7d31ec47fc0b5fccc65f2505cc8c6294b0e1',
+  '2027-01-01': '107aa5ea53168b62d681258491bbd001b71bd0a1940efd259de524bfe556ce06',
 };
 assert.equal(textOf(pages.schools), SCHOOLS_TEXT[SCHOOLS_PAGE_DATE],
   'the page for schools changed: set SCHOOLS_PAGE_DATE to the day of the change, then record the new hash here');

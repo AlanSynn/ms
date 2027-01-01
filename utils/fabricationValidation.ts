@@ -3,6 +3,8 @@ import { mechanismsBeside } from './characterOnMechanism';
 import { collisionFixes, collisionIssues } from './collidingParts';
 import { NO_MOTION, gearOutputFix, jammedPartIssues, mechanismBoardPlacementIssues, validateForFabricationWith, validateMechanismPreviewReadiness } from './fabricationValidationRules';
 import { kitCheckForMechanism } from './kitDesignCheck';
+import { resolvedMechanismOutputBindings } from './mechanismBindings';
+import { playableMotionPaths } from './motion';
 import { reachFix } from './severalParts';
 
 export {
@@ -50,4 +52,12 @@ export const mechanismBuildBlockers = (project: ProjectState, mechanism: Mechani
     // Asked last, because the mechanism has to turn once for this.
     if (!blockers.length) blockers.push(...jammedBy(project, mechanism).map(({ message }) => message));
     return blockers.length ? blockers : collisionFixes(project, mechanism);
+};
+
+/** Mechanisms that are switched off because they have no path to follow. */
+export const inactiveMechanisms = (project: ProjectState) => {
+  const usable = new Set(playableMotionPaths(project).map(path => path.id));
+  return project.mechanisms.filter(mechanism => mechanism.visible !== false && mechanism.enabled === false && (
+    mechanism.warnings?.some(warning => warning.startsWith('Output detached:'))
+    || !resolvedMechanismOutputBindings(project, mechanism).some(binding => binding.enabled !== false && usable.has(binding.pathId))));
 };

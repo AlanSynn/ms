@@ -55,9 +55,9 @@ cannot disagree:
 | `utils/` | the computing: project, mechanisms, fabrication, kits, commands, help |
 | `runtime/` | the browser's side: storage, versions, connection, gestures, and the jobs of the workers |
 | `workers/*.ts` | one small file for each browser worker, which runs its job from `runtime/`. The build lets it use the page's own files (`workersWithThePage` in `vite.config.ts`) |
-| `components/stages/` | one folder for each step, with `shell/`, `ui/`, `support/`, `classSpace/` and `live/` (working together) beside them |
+| `components/stages/` | one folder for each step, with `shell/`, `ui/`, `support/`, `classSpace/`, `live/` (working together) and `gallery/` beside them |
 | `hooks/`, `App.tsx` | the wiring: `useMotionCraftAppController.ts` connects state, commands and steps |
-| `landing/`, `class/` | the pages for teachers: the home page with lessons, guides, kit and classrooms beside it, and the class space with its policies |
+| `landing/`, `class/` | the pages for teachers: the home page with lessons, guides, kit, classrooms and the gallery beside it, and the class space with its policies |
 | `workers/class/`, `workers/feedback/` | the two Cloudflare Workers, which share their protocols with the app in `shared/` |
 | `fabrication/` | the generator of the printable parts. Its output is never edited by hand |
 
@@ -76,11 +76,13 @@ cannot disagree:
 | help | `utils/contextHelp.ts` |
 | something that the canvas can show or hide | `utils/shownLayers.ts`, and the `layers` of the steps that draw it. The list under the canvas, the search and the question cards take its name from there |
 | a control for a canvas | `components/shell/CanvasBar.tsx`, the one bar under every canvas. What a step should find again when somebody comes back to it goes through `hooks/useKept.ts`, which nothing saves |
-| a field in the project | `types.ts`, and a default for old files in `migrateProjectSnapshot`, which drops every field it does not read. A setting that changes the design also goes into `AUTHORED_SETTINGS` in `runtime/versions/versionPolicy.ts`. Where an app from before would build something else without the field, such projects get a version of their own (`utils/projectFormat.ts`, `portableSchemaVersion`), which it refuses |
+| a field in the project | `types.ts`, and a default for old files in `migrateProjectSnapshot`, which drops every field it does not read. A setting that changes the design also goes into `AUTHORED_SETTINGS` in `runtime/versions/versionPolicy.ts`. Where an app from before would build something else without the field, such projects get a version of their own (`utils/projectFormat.ts`, `portableSchemaVersion`), which it refuses. What somebody needs to see, change or build a work also goes into `utils/galleryCopy.ts`, which leaves out everything it does not name |
 | a change that Undo takes back | an action in `applyProjectAction` in `utils/project.ts` |
 | something that treats pictures from files apart | `holdsPicture` in `utils/holdsPicture.ts`; the app brings in none any more, and `tests/pictures-from-files.test.ts` keeps the projects that have some |
 | something that computers tell each other while they work together | `shared/liveProtocol.ts`, with `MESSAGES` one higher when an older app could not read it, `workers/class/liveRoom.ts` and `runtime/live/` ([Working together](docs/class-space.md#working-together)) |
 | something in the class space | `shared/classProtocol.ts`, `workers/class/` with a new migration, and `docs/class-space.md`. If it keeps something new: `class/policies.ts`, `class/schools.ts` and `TEACHER_TERMS_VERSION` |
+| something that a work in the gallery shows | `utils/movingPicture.ts` makes it from the project, `shared/movingPicture.ts` checks and draws it, and `runtime/movingPicture.ts` moves it, for the home page, the gallery, the app and the class wall. An example goes into `tests/galleryWorks.ts` |
+| a word for a title in the gallery | `shared/galleryProtocol.ts`. It must hurt nobody together with any other word or drawing. A word that was offered once stays, because works have it |
 | a page of the class site | also its rule in `deploy/class/headers` |
 | a material, or shadows, reflections and the like in 3D | `leanThree` in `vite.config.ts`. The build leaves out the parts of three.js that the app does not use, and stops at a material without a shader |
 | a note in What's new | `docs/student-support.md` |

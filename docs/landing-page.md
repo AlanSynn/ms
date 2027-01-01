@@ -9,6 +9,7 @@ The root of a site build (`https://motioncraft.org/`) is a static home page, and
 | `guides/` | a card for each guide with its link, cut sheet and teacher notes, then the mechanisms | `landing/guides.ts` |
 | `kit/` | how to cut and build, and the files for a printer and a laser cutter | `landing/kit.ts` |
 | `classrooms/` | the classroom study in full | `landing/classrooms.ts` |
+| `gallery/` | works that anybody put in, moving. Only in a class space build ([Gallery](class-space.md#gallery)) | `landing/gallery/` with `gallery.css`, written by `scripts/build-gallery.ts` |
 
 **The home page stays small:** at most 320 words and 24 things to press (`tests/landing-page.test.ts`). A new thing on it takes the place of another one, or stands on the page where a teacher looks for it. It says each fact in a line and links the page that has the rest.
 
@@ -28,7 +29,7 @@ The root of a site build (`https://motioncraft.org/`) is a static home page, and
 | Journal questions | `CLASSROOM_ASSESSMENT_BUNDLES['motion-journal']`; the toggle on `guides/` adds `&assessment=motion-journal` to every link there. |
 | How a project goes | `LANDING_STEPS`, named as the rail names them, with the rail's icons and step tile colors. |
 | Class flow, privacy | Text in `landing/lessons/list.ts` and `landing/page.ts`. Keep it in step with the app's labels (Guide, Starter rig, Save Project, Open Project). |
-| Class space | Only in a class space build (`VITE_CLASS_SPACE=1`, [Class space](class-space.md)): Class space in the header, Group card in the opening, what a card does on the home page and under Run a class, and the privacy notice (Google's sign-in review asks the home page to link it), the teacher terms and the page for schools under Privacy. Any other build never mentions a class space and says that nothing is uploaded. |
+| Class space | Only in a class space build (`VITE_CLASS_SPACE=1`, [Class space](class-space.md)): Gallery and Class space in the header, Group card in the opening, See the gallery under the three guides, and the three most copied works in their place once the gallery has three (`landing/gallery/home.ts`, after the page has loaded), what a card does on the home page and under Run a class, and the privacy notice (Google's sign-in review asks the home page to link it), the teacher terms and the page for schools under Privacy. Any other build never mentions a class space or a gallery and says that nothing is uploaded. |
 
 **Privacy stays on the home page under `#privacy`.** The class space's privacy notice, which every teacher accepted, says that this section covers the rest of MotionCraft. A fact goes from there only together with that notice, and then `TEACHER_TERMS_VERSION` changes. What a class space keeps, and for how long, stands in the notice and on the page for schools (`class/policies.ts`, `class/schools.ts`).
 
@@ -48,6 +49,7 @@ Write for a teacher deciding whether and how to use MotionCraft: say what studen
 
 - `lessons/`, `guides/`, `kit/` and `classrooms/` are the pages above, and `guides/#example-<guide id>` is one card.
 - `lessons/<id>/` is the page of a ready lesson, and `go/<word>` its address for the board ([Ready lessons](lessons.md#addresses)).
+- `gallery/#<work id>` is one work, large, and `app/#gallery=<work id>` opens a copy of it.
 - `app/` opens the app at Getting Started.
 - `app/?lesson=<guide id>` opens that guide on Character, unless the browser holds a backup; then Getting Started offers both. `app/?person=<id>` does the same with a person of `utils/people.ts`, and `app/?person` shows all of them to choose from.
 - `&assessment=motion-journal` (or `?assessment=` on its own) asks the Motion journal questions in Foundry and Assembly. Any other [question set](student-support.md#the-question-card) works the same way.

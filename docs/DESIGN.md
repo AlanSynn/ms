@@ -417,6 +417,16 @@ The home page at the site root and the pages beside it (`landing/`, see `docs/la
 
 A lesson's page (`lessons/<id>/`, see `docs/lessons.md`) has the same header, type and buttons. First comes what the teacher needs: the facts over hairlines, then One week before, Print and In class side by side from 60rem, with Print pages as the one solid button. Below, on a Ground band, stand the sheets as they print, Paper with a Line Strong border. On paper there is only black on white, because a school printer turns gray into dots and Safari prints no background: numbers stand in outlined circles, and what a page takes from the app's own buttons is bold.
 
+## Gallery
+
+Works that children put in, on `gallery/`, in the app's dialog and on the teacher page (`docs/class-space.md`, "Gallery"). The works bring the colors of the canvas, and everything around them is chrome.
+- **A work** is a square of Paper with the holes of its board in Line Strong, a Line Strong border and 14px corners. It moves by itself, without a wheel; large, it has the wheel of the home page and turns once until everything is back in its place. Neighbors start at different moments, so that a page of them does not move in step.
+- **The page:** as many squares of at least 15rem as fit beside each other, two on a phone. Under each: its title (750 at 1.1875rem), its mechanism and copies in Muted, and Make your own, a secondary button. Large, the picture takes the height of the window, and Make your own is the one solid button. No names, comments, likes or counts of visitors.
+- **Choices** (New, Most copied, the mechanisms) are a Ground Strong tray whose chosen button is Paper with a Line Strong border. Pause stops everything on the page.
+- **The dialog in the app:** the picture at the left as it will look, and at the right two selects, who and what it does, whose words make the title of the dialog as they change; one line that says who will see it; one solid button. Afterwards the same place says where the work is, with See it in the gallery, Copy link and Take it down.
+- **Approvals and the keeper's section** on the teacher page show the same squares with two buttons each, none of them solid.
+- **The class wall** is Paper from edge to edge: the class name and three buttons in a row, then the squares as large as one screen allows, with the group's name under each, 750 at 1.375rem.
+
 ## Class space
 
 The opt-in class space (`docs/class-space.md`) adds no colors and no tokens: it reuses the chrome roles above, so a build without it looks the same.

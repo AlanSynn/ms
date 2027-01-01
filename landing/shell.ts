@@ -25,13 +25,15 @@ export const GUIDES_HREF = 'guides/';
 export const KIT_HREF = 'kit/';
 export const CLASSROOMS_HREF = 'classrooms/';
 export const TEACHER_HREF = 'class/';
+/** Only in a class space build. */
+export const GALLERY_HREF = 'gallery/';
 
 /** On the home page Open MotionCraft is the blue button right below, so the header does not repeat it. */
 export const renderHeader = ({ classSpace }: Site, root = '', here?: string) => `<header class="site-header">
 <div class="inner header-inner">
 <a class="brand" href="${root || './'}"><img src="${root}landing/icon.png" alt="" width="32" height="32"><span>MotionCraft</span></a>
 <nav class="site-nav" aria-label="Site">
-${[[LESSONS_HREF, 'Lessons'], [GUIDES_HREF, 'Guides'], ...(classSpace ? [[TEACHER_HREF, 'Class space']] : [])]
+${[[LESSONS_HREF, 'Lessons'], [GUIDES_HREF, 'Guides'], ...(classSpace ? [[GALLERY_HREF, 'Gallery'], [TEACHER_HREF, 'Class space']] : [])]
   .map(([href, label]) => `<a href="${root}${href}"${href === here ? ' aria-current="page"' : ''}>${label}</a>`).join('\n')}
 </nav>${root ? `\n<a class="button" href="${root}${APP_HREF}">Open MotionCraft</a>` : ''}
 </div>
@@ -49,9 +51,9 @@ export const renderFooter = ({ version }: Site, root: string) => `<footer class=
 
 const ROOT = '../';
 
-/** One of the pages in a folder of its own: lessons/, guides/, kit/ and classrooms/. scripts/build-landing.ts writes them. */
-export const renderSitePage = ({ here, title, description, main, script, site }: {
-  here: string; title: string; description: string; main: string; script?: string; site: Site;
+/** One of the pages in a folder of its own: lessons/, guides/, kit/, classrooms/ and gallery/. scripts/build-landing.ts writes them. */
+export const renderSitePage = ({ here, title, description, main, script, site, css = 'landing/pages.css', head }: {
+  here: string; title: string; description: string; main: string; script?: string; site: Site; css?: string; head?: string;
 }) => `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -60,8 +62,8 @@ export const renderSitePage = ({ here, title, description, main, script, site }:
 <title>${escapeHtml(title)} | MotionCraft</title>
 <meta name="description" content="${escapeHtml(description)}">
 <meta name="color-scheme" content="light">
-<link rel="icon" type="image/png" href="${ROOT}landing/icon.png">
-<link rel="stylesheet" href="${ROOT}landing/pages.css">
+${head ? `${head}\n` : ''}<link rel="icon" type="image/png" href="${ROOT}landing/icon.png">
+<link rel="stylesheet" href="${ROOT}${css}">
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>

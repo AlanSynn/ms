@@ -14,6 +14,8 @@ export type Ctx = {
   /** The path after the prefix, such as `/projects`. */
   path: string;
   secure: boolean;
+  /** The address that the request came from, as the limits count it. It is never stored or logged. */
+  network: string;
 };
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -100,3 +102,21 @@ export const clearCookie = (ctx: Ctx, name: string, path = ctx.prefix) =>
 export const isLocalHost = (hostname: string) => hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
 
 export const splitList = (value: string | undefined) => (value ?? '').split(',').map(item => item.trim()).filter(Boolean);
+
+/**
+ * The address a rate limit counts under: an IPv4 address whole, and an IPv6 address by its /64
+ * network, which one client holds whole, so changing addresses inside it changes nothing.
+ */
+export const rateAddress = (address: string) => {
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(address);
+  if (mapped) return mapped[1];
+  if (!address.includes(':')) return address;
+  const halves = address.toLowerCase().split('::');
+  if (halves.length > 2) return address;
+  const groups = (half: string | undefined) => (half ? half.split(':') : []);
+  const head = groups(halves[0]);
+  const tail = groups(halves[1]);
+  const full = halves.length === 2 ? [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail] : head;
+  if (full.length < 4 || full.slice(0, 4).some(group => !/^[0-9a-f]{1,4}$/.test(group))) return address;
+  return `${full.slice(0, 4).map(group => group.replace(/^0+(?=.)/, '')).join(':')}::/64`;
+};
