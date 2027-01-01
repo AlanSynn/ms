@@ -79,6 +79,7 @@ export const FoundryInspectorPanel = ({
   projectId,
   foundry,
   physicalKit,
+  turnedMm,
   outputPortId,
   outputPoints,
   onOutputPointChange,
@@ -98,6 +99,7 @@ export const FoundryInspectorPanel = ({
   projectId: string;
   foundry: MechanismConfig;
   physicalKit: PhysicalKitSettings;
+  turnedMm?: number;
   outputPortId?: string;
   /** The points of which one can carry the part. A four-bar has its output hole instead. */
   outputPoints: ReadonlyArray<{ id: string; label: string }>;
@@ -166,7 +168,7 @@ export const FoundryInspectorPanel = ({
           data-testid="foundry-fabrication-stack"
         >
           <strong>Stack</strong>
-          <MechanismStack mechanism={foundry} physicalKit={physicalKit} />
+          <MechanismStack mechanism={foundry} physicalKit={physicalKit} turnedMm={turnedMm} />
         </div>
       )}
       <div className="foundry-view-controls" data-testid="foundry-view-controls">

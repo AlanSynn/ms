@@ -29,7 +29,10 @@ cannot disagree:
 - **What is ready moves the limb all the way round.** `reachFix` in `utils/severalParts.ts` names a mechanism that pulls a limb
   further than its bones go, and `utils/pathSearch.ts` takes no line that would. A drawn path is a wish: a fit follows it as far
   as the limb comes. A part between two joints, such as a head on its neck, only turns. A four-bar of MotionCraft does that with a
-  hole in the middle of its output link (`utils/turningPart.ts`), and no kit has a pin for it.
+  hole in the middle of its output link (`utils/turningPart.ts`), and no kit has a pin for it. What a mechanism moves lies behind
+  what stays still, but such a part stands in front of the piece that it hangs on when it is drawn there and nothing comes near
+  its pin (`utils/standsInFront.ts`). Its pin is longer then, so whoever lists the parts of a project's mechanism asks `partsOf`,
+  or passes the plan's `turnedMm`.
 - **A limb can hang on a part that another path moves** (`hangsOn` in `utils/motionChains.ts`), as the trunk of the elephant on
   its head. What holds it moves first. Each mechanism that is built has a crank of its own, so the limb has to reach, and nothing
   may collide, for every position of the two cranks and not only for those that the screen shows. What asks for the pose of such a

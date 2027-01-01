@@ -1,12 +1,12 @@
 import type { FabricationIssue, MechanismConfig, MechanismOutputBinding, Point, ProjectState, Transform } from '../types';
 import { ownerLocalToScene } from './artwork';
-import { drivenLimbs, mechanismsBeside, mechanismsInUse, mechanismsThatHold, pieceLevels, pinOfOutput } from './characterOnMechanism';
+import { drivenLimbs, mechanismsBeside, mechanismsInUse, mechanismsThatHold, partsOf, pieceLevels, pinOfOutput } from './characterOnMechanism';
 import { everMeet, linksCollide, type LinkCollision, type Turns } from './collidingLinks';
 import { SCENE_PX_PER_MM } from './coordinates';
 import { pinHoleMm } from './kitStrips';
 import { enabledOutputs, resolvedMechanismOutputBindings } from './mechanismBindings';
 import { isOnOutputLink } from './mechanismHoles';
-import { CARD_MM } from './mechanismParts';
+import { CARD_MM, mechanismParts } from './mechanismParts';
 import { motionPreviewForProject } from './motion';
 import { outlinesMeet, SAME_POINT } from './outlineContainment';
 import { allTurns, cycleAngles, holderAngles, movingObject, movingPieces, outputsOf, ROOM_MM, type Output } from './passingParts';
@@ -75,9 +75,9 @@ const piecesOf = (project: ProjectState, moving: MechanismConfig, turns: Turns):
         const limb = limbs.find(({ mechanismId, bindingId }) => mechanismId === mechanism.id && bindingId === id);
         const ids = targetSceneObjectId ? [targetSceneObjectId] : limb?.pin ? limb.partIds : [];
         const pin = pinOfOutput(mechanism, { portId }, project.settings.physicalKit);
-        // The pin ends in the last piece.
-        const last = Math.min(...ids.map(id => levels.get(id)!));
-        const frontMm = (id: string) => (pin ? pin.zMm + pin.thicknessMm : 0) + (levels.get(id)! - last) * CARD_MM;
+        // The pin ends in the last piece, or in the one that it turns in front of the character.
+        const ends = (limb?.holderId ? Math.max : Math.min)(...ids.map(id => levels.get(id)!));
+        const frontMm = (id: string) => (limb?.frontMm ?? (pin ? pin.zMm + pin.thicknessMm : 0)) + (levels.get(id)! - ends) * CARD_MM;
         return ids.flatMap(id => (targetSceneObjectId ? movingObject(project, id, moments) : movingPieces(project, [id], moments))
             .map(({ outline, joints, middle, reach, places }) => ({
                 level: levels.get(id)!, frontMm: frontMm(id), reach: reach * Math.max(...places.map(({ scale }) => scale)), at: places.map(transform => place(outline, joints, middle, transform))
@@ -151,7 +151,7 @@ const linkCollisionsOf = (project: ProjectState, mechanism: MechanismConfig, isA
         if (!own.length || !theirs.length) return [];
         // Six degrees apart a joint goes no further than a link is wide.
         const turns = turnsOf(built, mechanism, other, isApart, 3);
-        const found = linksCollide(physicalKit, { mechanism, pieces: () => piecesOf(built, mechanism, turns[0]).flat() }, { mechanism: other, pieces: () => piecesOf(built, other, turns[1]).flat() }, turns);
+        const found = linksCollide({ mechanism, parts: partsOf(built, mechanism), pieces: () => piecesOf(built, mechanism, turns[0]).flat() }, { mechanism: other, parts: partsOf(built, other), pieces: () => piecesOf(built, other, turns[1]).flat() }, turns);
         if (!found) return [];
         return place < 0 || project.mechanisms.indexOf(other) <= place ? [{ first: other, second: mechanism, ...found }]
             : [{ first: mechanism, second: other, ours: found.theirs, theirs: found.ours }];
@@ -221,6 +221,13 @@ export const collisionFixes = (project: ProjectState, mechanism: MechanismConfig
     const own = ownCollisionFixes(project, mechanism);
     return own.length ? own : linkCollisionsOf(project, mechanism).map(collision => linkCollisionFix(project, collision));
 };
+
+/** Whether the links of this mechanism and of another one are ever in each other's way, however their cranks stand. It leaves out what they move, which takes longer. */
+export const linksMeet = (project: ProjectState, mechanism: MechanismConfig) => mechanismsBeside(project, mechanism).some(other => {
+    const sides = [mechanism, other].map(one => ({ mechanism: one, parts: mechanismParts(one, project.settings.physicalKit), pieces: () => [] }));
+    const turns = [mechanism, other].map(one => turnsOf({ ...project, mechanisms: [] }, one, one, true, 3)[0]);
+    return Boolean(linksCollide(sides[0], sides[1], [turns[0], turns[1]]));
+});
 
 /** How this mechanism goes with the others: 0 however their cranks stand to each other, 1 as long as somebody turns them together, and 2 not at all. */
 export const crowding = (project: ProjectState, mechanism: MechanismConfig) =>

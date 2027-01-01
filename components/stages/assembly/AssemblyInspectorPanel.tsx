@@ -28,6 +28,7 @@ export const AssemblyInspectorPanel = ({
   currentCharacterStep,
   selectedRecipe,
   selectedMechanism,
+  turnedMm,
   currentStep,
   physicalKit,
   assessmentKey,
@@ -39,6 +40,7 @@ export const AssemblyInspectorPanel = ({
   currentCharacterStep?: CharacterAssemblyStep;
   selectedRecipe?: FabricationRecipe;
   selectedMechanism?: MechanismConfig;
+  turnedMm?: number;
   currentStep?: AssemblyPlaybackStep;
   physicalKit: PhysicalKitSettings;
   assessmentKey: string;
@@ -185,7 +187,7 @@ export const AssemblyInspectorPanel = ({
             <details className="blueprint-more-exports mt-3">
               <summary>Parts</summary>
               <div className="mt-3" data-testid="assembly-stack-summary">
-                <MechanismStack mechanism={selectedMechanism} physicalKit={physicalKit} />
+                <MechanismStack mechanism={selectedMechanism} physicalKit={physicalKit} turnedMm={turnedMm} />
               </div>
             </details>
           )}

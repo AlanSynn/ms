@@ -1,6 +1,6 @@
 import type { BodyPartLayer, PhysicalKitSettings, Point, ProjectState } from '../types';
 import { ownerLocalToScene } from './artwork';
-import { drivenLimbs, partsInUse, pieceLevels, type DrivenLimb } from './characterOnMechanism';
+import { drivenLimbs, partsInUse, pieceLevels, turnedInFront, type DrivenLimb } from './characterOnMechanism';
 import { boardHoles, SCENE_PX_PER_MM, sceneToBoardRaw } from './coordinates';
 import { kitUsesBoard, pinHoleMm } from './kitStrips';
 import { resolvedMechanismOutputBindings } from './mechanismBindings';
@@ -143,16 +143,34 @@ export type CharacterPinPlan = {
     standMm: number;
     /** How far in front each part and each object is, by its id (`pieceLevels`), counted from the first part that stays still. */
     levels: ReadonlyMap<string, number>;
+    /** `turnedInFront`, for the parts of the mechanisms (`mechanismParts`). */
+    turnedMm: ReadonlyMap<string, number>;
+};
+
+const exists = (part: BodyPartLayer | undefined): part is BodyPartLayer => Boolean(part) && part!.visible !== false;
+const visiblePartsOf = ({ parts, partOrder }: ProjectState) => partOrder.map(id => parts[id]).filter(exists);
+
+/** The joints, two at most, where the board holds what stays still, as long as a piece is there. */
+export const jointsOnBoard = (project: ProjectState): string[] => {
+    const joints = project.skeleton?.joints ?? {};
+    const visibleParts = visiblePartsOf(project);
+    const anchorJointIds = [...new Set(visibleParts.map(part => part.anchorJointId).filter(jointId => Boolean(joints[jointId])))];
+    return [...new Set([
+        ...anchorJointIds.filter(jointId => joints[jointId].locked),
+        'hip',
+        'torso',
+        ...project.skeleton?.rootJointIds ?? [],
+        anchorJointIds[0]
+    ].filter(jointId => joints[jointId] && visibleParts.some(part => part.anchorJointId === jointId || partLandmarkJointIds(part, project.skeleton).includes(jointId))))]
+        .slice(0, Math.min(2, Math.max(1, anchorJointIds.length)));
 };
 
 const makePlan = (project: ProjectState): CharacterPinPlan => {
     const skeleton = project.skeleton;
     const behind = partsInUse(project);
     const standMm = stackHeightMm(behind);
-    if (!skeleton) return { visibleParts: [], fixedPins: [], freePivots: [], jammed: [], stand: [], standMm, levels: pieceLevels(project, []) };
-    const visibleParts = project.partOrder
-        .map(id => project.parts[id])
-        .filter((part): part is BodyPartLayer => Boolean(part) && part.visible !== false);
+    if (!skeleton) return { visibleParts: [], fixedPins: [], freePivots: [], jammed: [], stand: [], standMm, levels: pieceLevels(project, []), turnedMm: new Map() };
+    const visibleParts = visiblePartsOf(project);
     const jointToParts = new Map<string, BodyPartLayer[]>();
     for (const part of visibleParts) {
         const jointIds = new Set([part.anchorJointId, ...partLandmarkJointIds(part, skeleton)]);
@@ -167,14 +185,7 @@ const makePlan = (project: ProjectState): CharacterPinPlan => {
     const anchorJointIds = [...new Set(
         visibleParts.map(part => part.anchorJointId).filter(jointId => Boolean(skeleton.joints[jointId]))
     )];
-    const fixedJointIds = [...new Set([
-        ...anchorJointIds.filter(jointId => skeleton.joints[jointId]?.locked),
-        'hip',
-        'torso',
-        ...skeleton.rootJointIds,
-        anchorJointIds[0]
-    ].filter((jointId): jointId is string => Boolean(jointId) && jointToParts.has(jointId)))]
-        .slice(0, Math.min(2, Math.max(1, anchorJointIds.length)));
+    const fixedJointIds = jointsOnBoard(project);
     const limbs = drivenLimbs(project);
     const levels = pieceLevels(project, limbs);
     const onMechanism = new Map(limbs.flatMap(limb => limb.pin ? [[limb.jointId, limb] as const] : []));
@@ -203,7 +214,7 @@ const makePlan = (project: ProjectState): CharacterPinPlan => {
     ].map(createPin);
     const still = pins.length ? pins.flatMap(({ partIds }) => partIds) : [...levels.keys()];
     const first = Math.min(...still.map(id => levels.get(id)!));
-    const plan = { visibleParts, freePivots, standMm, levels: new Map([...levels].map(([id, level]) => [id, level - first])) };
+    const plan = { visibleParts, freePivots, standMm, turnedMm: turnedInFront(limbs), levels: new Map([...levels].map(([id, level]) => [id, level - first])) };
     if (!pinsToBoard(project)) return { ...plan, fixedPins: pins, jammed: [], stand: [] };
     const { inBoard, jammed } = pinnedToBoard(pins.filter(isBoardPin), [...pins.filter(pin => !isBoardPin(pin)), ...freePivots], limbs, project);
     return { ...plan, fixedPins: pins.map(pin => inBoard.get(pin) ?? pin), jammed, stand: standParts(behind, project.settings.physicalKit, pins.length) };

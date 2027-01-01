@@ -1,6 +1,6 @@
 import type { MechanismConfig, Point, ProjectMotionPath, ProjectState } from '../types';
-import { mechanismsBeside } from './characterOnMechanism';
-import { collisionFixes, crowding } from './collidingParts';
+import { mechanismsBeside, turnsBehind } from './characterOnMechanism';
+import { collisionFixes, crowding, linksMeet } from './collidingParts';
 import { SCENE_PX_PER_MM } from './coordinates';
 import { mechanismBuildBlockers } from './fabricationValidation';
 import { compareFourBarFitRanks, retainFourBarFitCandidate } from './fourBarFitRanking';
@@ -192,7 +192,7 @@ export const closestMechanismOnPath = <Line extends MechanismLine>(
   const beside = lines.length ? mechanismsBeside(project, mechanismFor(lines[0], { x: 0, y: 0 })) : [];
   // Two mechanisms at one limb are always close to each other, and one that turns a part can only hold it where that part is.
   const hasFewPlaces = beside.length > 0 && (atOneLimb || Boolean(turned) || beside.some((other) => isOnOutputLink(enabledOutputs(project, other)[0]?.portId)));
-  const count = CANDIDATES[!beside.length ? 'alone' : hasFewPlaces ? 'crowded' : 'beside'];
+  const count = CANDIDATES[turned || hasFewPlaces ? 'crowded' : beside.length ? 'beside' : 'alone'];
   const best: Candidate[] = [];
   const outOfReach = (score: number) => best.length === count && cannotBeat(score, best[best.length - 1].score);
   const search = (comesTo: (point: Point) => boolean, othersToo = true) => cycles.forEach(({ align, extent }, cycle) => {
@@ -254,17 +254,25 @@ export const closestMechanismOnPath = <Line extends MechanismLine>(
   // Where another part of the mechanism runs into this one, it can take another hole, and where the links of another mechanism are in
   // the way, that one can move. So such a place comes after the others that are as good, but before one that leaves the path. Where there
   // are few places, one is free only when it is for every position of the two cranks, and such a one is better than one on the path.
+  // Of the free ones on the path, one where a part that it turns stands in front of the character is better still.
+  const clear = new Set(hasFewPlaces && !pullsAway ? inOrder.filter(({ built }) => !linksMeet(project, built)) : []);
   let next: { finished: MechanismConfig; onPath: boolean; crowded: number } | undefined;
-  for (const { built, fit, line, phaseOffset } of inOrder) {
-    if (!hasFewPlaces && next?.onPath && !follows(fit)) break;
+  let seen = 0;
+  for (const place of new Set([...clear, ...inOrder])) {
+    const { built, fit, line, phaseOffset } = place;
+    if (next?.onPath && !follows(fit) && (!hasFewPlaces || next.crowded < 1)) break;
+    // None of the rest is free.
+    if (next && hasFewPlaces && !clear.has(place) && (next.crowded < 2 || (seen += 1) > CANDIDATES.alone)) break;
     const cranked = { ...built, speed1: fit.direction, driverPhaseOffset: phaseOffset };
     const finished = finish({ ...cranked, generatedPath: lineOf(cranked, line, OUTPUT_RESOLUTION)?.points }, line, fit);
+    const isBehind = Boolean(turned) && turnsBehind({ ...project, mechanisms: [...beside, finished] });
+    if (isBehind && next && next.crowded < 1) continue;
     // The rest of the check takes longer.
-    const crowded = pullsAway ? 1 : hasFewPlaces ? crowding(project, finished) : next && collisionFixes(project, finished).length ? 1 : 0;
+    const crowded = (pullsAway ? 1 : hasFewPlaces ? crowding(project, finished) : next && collisionFixes(project, finished).length ? 1 : 0) || (isBehind ? 0.5 : 0);
     if (next && crowded >= next.crowded) continue;
     const blockers = mechanismBuildBlockers(project, finished);
     if (!blockers.length && !crowded) return finished;
-    if (!blockers.length || [...heldLimbFixes(project, finished), ...collisionFixes(project, finished)].includes(blockers[0])) next = { finished, onPath: follows(fit), crowded: crowded || 1 };
+    if (!blockers.length || [...heldLimbFixes(project, finished), ...collisionFixes(project, finished)].includes(blockers[0])) next = { finished, onPath: follows(fit), crowded: blockers.length ? Math.max(1, crowded) : crowded };
   }
   return next?.finished;
 };

@@ -18,6 +18,7 @@ import type {
   FoundryParamHandleId,
 } from "./FoundryOverlayLayer";
 import { foundryStackHeights } from "./foundryThreeParts";
+import { drivenLimbs, turnedInFront } from "../../../utils/characterOnMechanism";
 import { mechanismParts } from "../../../utils/mechanismParts";
 import {
   EditorStageFrame,
@@ -319,6 +320,10 @@ export const MechanismFoundry = ({
     }),
     [foundry, landing.x, landing.y],
   );
+  const turnedMm = useMemo(
+    () => turnedInFront(drivenLimbs({ ...project, mechanisms: [...project.mechanisms.filter(({ id }) => id !== foundry.id), landedFoundry] })).get(foundry.id),
+    [project, foundry.id, landedFoundry],
+  );
   const anchorMarker = sceneToFoundryPreviewPoint(landing);
   const rawFoundryPointTraces = useMemo(
     () =>
@@ -529,7 +534,7 @@ export const MechanismFoundry = ({
   );
   /** How high the 3D view draws the parts. The marks sit on the pins, and the drawn path lies where the joints draw their lines. */
   const foundryHeights = foundryStackHeights(
-    mechanismParts(landedFoundry, project.settings.physicalKit), selectedSimulation.scale, (foundryExplode / 100) * project.settings.physicalKit.gridPitchMm,
+    mechanismParts(landedFoundry, project.settings.physicalKit, turnedMm), selectedSimulation.scale, (foundryExplode / 100) * project.settings.physicalKit.gridPitchMm,
   );
   const foundryPathZ = foundryHeights.pins + 0.08;
   const foundryOverlayZForHandle = (handleId?: string) =>
@@ -1123,6 +1128,7 @@ export const MechanismFoundry = ({
             userPathZ={foundryPathZ}
             targetPathId={selectedPath?.id}
             kit={project.settings.physicalKit}
+            turnedMm={turnedMm}
             performancePreset={project.settings.performancePreset}
             shown={shown}
             isPickingAnchor={isPickingAnchor}
@@ -1152,6 +1158,7 @@ export const MechanismFoundry = ({
             projectId={project.metadata.id}
             foundry={foundry}
             physicalKit={project.settings.physicalKit}
+            turnedMm={turnedMm}
             outputPortId={primaryOutputTrace?.id}
             classroomAssessmentKey={project.settings.classroomAssessmentKey}
             foundryRigOpacity={foundryRigOpacity}

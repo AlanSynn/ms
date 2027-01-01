@@ -9,8 +9,8 @@ const round = (value: number) => Number(value.toFixed(4));
  * hole turned and moved to its place, in millimetres with y up as in the scene. Everything that is printed or saved as a file
  * is drawn from these.
  */
-export const partsOnBoard = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings, angleRad: number): MechanismPart[] => {
-    const parts = partsFromBack(mechanismParts(mechanism, physicalKit));
+export const partsOnBoard = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings, angleRad: number, turnedMm?: number): MechanismPart[] => {
+    const parts = partsFromBack(mechanismParts(mechanism, physicalKit, turnedMm));
     const places = placeParts(parts, mechanism, fitMechanismSimulationWithContext(mechanism, angleRad, boardFitContext()));
     return parts.map((part, index) => {
         const { x, y, angle, stretch } = places[index];

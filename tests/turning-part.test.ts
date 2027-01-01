@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 
 import type { Point, ProjectMotionPath, ProjectState } from '../types';
 import { createBuildPlanV1 } from '../utils/buildPlan';
+import { partsOf } from '../utils/characterOnMechanism';
 import { characterPinPlan, pinHoleInPart } from '../utils/characterPinPlan';
 import { SCENE_PX_PER_MM } from '../utils/coordinates';
 import { mechanismBuildBlockers, validateForFabrication } from '../utils/fabricationValidation';
@@ -73,9 +74,9 @@ for (const degrees of [12, 20, 30, 45]) {
     const steps = recipe.assemblySteps.map(({ instruction }) => instruction);
     // A spare hole can come before the one on the board.
     const [, onBoard] = steps.join(' ').match(/Put hole (\d) of the \d+-hole output link/)!;
-    assert.equal(steps.at(-1), `Fasten Head to hole ${Number(onBoard) + Number(portId.slice(1))} of the output link, with 2 spacers.`);
+    assert.equal(steps.at(-1), `Fasten Head to hole ${Number(onBoard) + Number(portId.slice(1))} of the output link, with 5 spacers.`);
     const attached = guideSections(plan).flatMap(section => section.steps).find(({ label }) => label === 'Attach Head')!;
-    assert.deepEqual(attached.scenes!.flatMap(({ stacks }) => stacks)[0].layers.slice(-3).map(({ kind }) => kind), ['spacer', 'spacer', 'piece'], 'the side view has both spacers');
+    assert.deepEqual(attached.scenes!.flatMap(({ stacks }) => stacks)[0].layers.slice(1).map(({ kind }) => kind), ['spacer', 'spacer', 'spacer', 'spacer', 'spacer', 'piece'], 'the side view has them all');
     assert.deepEqual(moves.map(({ id }) => id), ['head']);
 
     const again = loadProjectSnapshot(JSON.parse(serializeProject(project)));
@@ -85,6 +86,26 @@ for (const degrees of [12, 20, 30, 45]) {
     const away = { ...mechanism, groundAngle: rotation, transform: { ...mechanism.transform!, rotation } };
     assert.deepEqual(mechanismBuildBlockers(project, away).slice(0, 1), ['Fix: use Fit motion for Head, or change its path. The mechanism pulls it too far.']);
 }
+
+// It stands in front of the torso, as it is drawn, and its neck joins the two with nothing between them. The pin is as long as that
+// takes: behind the torso are as many spacers as behind the head, without the link and with the torso.
+const nodding = fitted(withNod(20));
+const cardsOf = (project: ProjectState) => {
+    const { levels, standMm, turnedMm } = characterPinPlan(project);
+    const [mechanism] = project.mechanisms;
+    const spacers = partsOf(project, mechanism).filter(({ kind, on }) => kind === 'spacer' && /^D\d/.test(on[0]));
+    // No room is left between the link and the head.
+    spacers.forEach(({ zMm, thicknessMm }, index) => assert.equal(zMm + thicknessMm, spacers[index + 1]?.zMm ?? (turnedMm.get(mechanism.id) ?? standMm) - 3));
+    return { head: levels.get('head')!, torso: levels.get('torso')!, spacers: spacers.length, standMm, frontMm: turnedMm.get(mechanism.id) };
+};
+assert.deepEqual(cardsOf(nodding), { head: 1, torso: 0, spacers: 5, standMm: 18, frontMm: 24 });
+// It lies behind, and has the shorter pin, when it is drawn there, when something else would be in its way, and when its pin would go through the torso.
+const behind = { head: -1, torso: 0, spacers: 3, standMm: 18, frontMm: undefined };
+const changed = (id: string, change: (part: ProjectState['parts'][string]) => Partial<ProjectState['parts'][string]>) => ({ ...nodding, parts: { ...nodding.parts, [id]: { ...nodding.parts[id], ...change(nodding.parts[id]) } } });
+assert.deepEqual(cardsOf(changed('head', () => ({ zIndex: -1 }))), behind);
+const { x, y } = characterPinPlan(nodding).freePivots.find(({ mechanismId }) => mechanismId)!.scene;
+assert.deepEqual(cardsOf(changed('left_hand_part', ({ transform }) => ({ transform: { ...transform, x, y } }))), behind);
+assert.deepEqual(cardsOf(changed('torso', ({ transform }) => ({ transform: { ...transform, scale: transform.scale * 2 } }))), behind);
 
 // Only a four-bar does it. No gear is offered, and one that somebody takes says so. A kit has no pin for it.
 const drawn = withNod(20);
