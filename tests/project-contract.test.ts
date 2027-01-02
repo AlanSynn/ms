@@ -685,7 +685,7 @@ assert(playwrightConfigText.includes('Number.isInteger'), 'browser worker overri
 assert(playwrightConfigText.includes('PLAYWRIGHT_SERVER') && playwrightConfigText.includes('preview'), 'browser tests can run against production preview without Vite HMR noise');
 assert(playwrightConfigText.includes('reuseExistingServer: false'), 'browser tests never reuse an unrelated process occupying the preview port');
 assert(playwrightConfigText.includes('delete process.env.NO_COLOR') && playwrightConfigText.includes('env -u NO_COLOR'), 'Playwright normalizes conflicting FORCE_COLOR/NO_COLOR env to avoid worker/webserver warning spam');
-assert.equal(packageJson.version, '0.0.39', 'the release advances without moving existing release tags');
+assert.equal(packageJson.version, '0.0.40', 'the release advances without moving existing release tags');
 assert.equal(tauriConfig.version, packageJson.version, 'Tauri config version stays aligned with package.json');
 assert(viteConfigText.includes('__APP_VERSION__') && viteConfigText.includes('packageVersion'), 'Vite exposes package.json version to the browser UI');
 assert.deepEqual(tauriConfig.bundle.icon, ['icons/icon.png', 'icons/icon.ico', 'icons/icon.icns'], 'Tauri bundle references the tracked MotionCraft png, ico, and icns icons');
@@ -1399,7 +1399,7 @@ assert.equal(referenceRecipeForType('gear').title, 'Gear train', 'gear recipe ti
 assert.deepEqual(stepOf('gear', 'Add 24-tooth output gear').coords, ['H9'], 'gear train output gear sits at direct pitch contact with the drive gear');
 assert.deepEqual(stepOf('gear_linkage', 'Add 24-tooth output gear').coords, ['J9'], 'the output gear of a gear linkage is as far from its drive gear as the gears between them are wide');
 assert.deepEqual(stepOf('gear_linkage', 'Add drive crank link').takes, ['gear-handle-hole', 'spacer', 'moving-part', 'paper-fastener', 'fastener-tabs'], 'gear-linkage drive link goes on an off-centre hole of its gear, one spacer in front of it');
-assert.deepEqual(stepOf('gear_linkage', 'Add output crank link').takes, ['gear-handle-hole', 'spacer', 'spacer', 'moving-part', 'paper-fastener', 'fastener-tabs'], 'gear-linkage output link needs two spacers to clear the drive link');
+assert.deepEqual(stepOf('gear_linkage', 'Add output crank link').takes, ['gear-handle-hole', 'spacer', 'spacer', 'spacer', 'moving-part', 'paper-fastener', 'fastener-tabs'], 'gear-linkage output link needs three spacers to lie flat in front of the drive link');
 assert.deepEqual(stepOf('gear_linkage', 'Join moving connector'), { coords: [], coordRoles: [], joint: 'R', takes: ['link-joint-hole', 'spacer', 'link-joint-hole', 'paper-fastener', 'fastener-tabs'] }, 'gear-linkage R joins the two link ends, not the board');
 assert.deepEqual(stepOf('planetary_gear', 'Add planet gear').coordRoles, ['carrier_reference'], 'planetary planet gear is located by the carrier, not by a board axle');
 assert.equal(stepOf('piston', 'Add connecting rod').coordRoles?.[0], 'link_joint_reference', 'slider-crank rod joint is a floating link joint');
@@ -4722,7 +4722,7 @@ const partQuantities = (mechanism: MechanismConfig) =>
   const linkageStart = calculateLinkage(mechanism, 0);
   const linkageQuarter = calculateLinkage(mechanism, Math.PI / 2);
   assert(Math.hypot(linkageQuarter.j2.x - linkageStart.j2.x, linkageQuarter.j2.y - linkageStart.j2.y) > 1, 'gear-linkage output endpoint is a second driving crank, not a stationary placeholder');
-  assert.deepEqual(partQuantities(mechanism), { 'Gear with 24 teeth': 2, 'Gear with 8 teeth': 2, '5-hole link': 2, '10 mm spacer': 8, 'Paper fastener': 7 }, 'gear-linkage parts are four gears, two links, seven joints and the spacers between their layers');
+  assert.deepEqual(partQuantities(mechanism), { 'Gear with 24 teeth': 2, 'Gear with 8 teeth': 2, '5-hole link': 2, '10 mm spacer': 9, 'Paper fastener': 7 }, 'gear-linkage parts are four gears, two links, seven joints and the spacers between their layers');
   const compoundGearLinkage = normalizeGearLinkageToReference({
     ...mechanism,
     crankLength: gearSceneRadiusByKey('g40'),
@@ -4732,7 +4732,7 @@ const partQuantities = (mechanism: MechanismConfig) =>
     gearTrainRadii: [gearSceneRadiusByKey('g40'), gearSceneRadiusByKey('g8'), gearSceneRadiusByKey('g56')],
     groundLength: 999
   });
-  assert.deepEqual(partQuantities(compoundGearLinkage), { 'Gear with 40 teeth': 1, 'Gear with 8 teeth': 1, 'Gear with 56 teeth': 1, '7-hole link': 2, '10 mm spacer': 7, 'Paper fastener': 6 }, 'gear-linkage parts preserve the selected gears and the size of the paired links');
+  assert.deepEqual(partQuantities(compoundGearLinkage), { 'Gear with 40 teeth': 1, 'Gear with 8 teeth': 1, 'Gear with 56 teeth': 1, '7-hole link': 2, '10 mm spacer': 8, 'Paper fastener': 6 }, 'gear-linkage parts preserve the selected gears and the size of the paired links');
   const compoundGearLinkageState = calculateLinkage(compoundGearLinkage, Math.PI / 2);
   assert.equal(compoundGearLinkage.gearRatio, gearTrainOutputRatio(compoundGearLinkage), 'gear-linkage derives output speed from the ordered gear train instead of locking gears to one speed');
   assertDistance(compoundGearLinkageState.p1, compoundGearLinkageState.p2, gearTrainResolvedCenterDistance(compoundGearLinkage), 'gear-linkage preserves selected fabrication gear sizes and resolves the endpoint/idler center span');

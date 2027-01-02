@@ -19,6 +19,15 @@ export type ReleaseNote = ReleaseNoteRef & {
 // removal. Older releases remain bundled and readable.
 // Versions record when an update shipped, not which build may display it.
 export const RELEASE_NOTES: readonly ReleaseNote[] = [{
+  id: 'cut-line-v1',
+  version: '0.0.40',
+  highlights: [{
+    title: 'Cut out what you draw',
+    text: 'In Character, press Draw object. A line follows everything that you draw, and that is where you cut. Use Change shape to change the line yourself.',
+    destination: 'character.drawObject',
+    image: { path: 'release-notes/cut-line-v1.png', size: [1000, 500], alt: 'An orange fish with a blue tail on a sheet of paper. A thin line goes around the fish.' },
+  }],
+}, {
   id: 'head-in-front-v1',
   version: '0.0.38',
   highlights: [{

@@ -1,11 +1,11 @@
 import type { BodyPartLayer, Point, ProjectState, SceneObject } from '../types';
 import { createDefaultSceneObject } from './project';
 
-/** Every newly drawn prop starts with a real, editable, cuttable outline. */
+/** Every newly drawn prop starts as a sheet of paper, and its cut line follows the drawing (`drawnOutline.ts`). */
 export const createDrawableObject = (id: string): SceneObject => ({
   ...createDefaultSceneObject('block', id), name: 'My object',
   bounds: { width: 80, height: 80 }, fillColor: '#ffffff', opacity: 1,
-  contourSource: 'user', fabrication: 'cuttable', fasteners: 2,
+  contourSource: 'drawn', fabrication: 'cuttable', fasteners: 2,
   contourPoints: [{ x: -40, y: -40 }, { x: 40, y: -40 }, { x: 40, y: 40 }, { x: -40, y: 40 }],
 });
 

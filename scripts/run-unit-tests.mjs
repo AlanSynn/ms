@@ -38,6 +38,7 @@ const UNIT_TEST_FILES = [
   'closest-fit-fallback.test.ts',
   'colliding-parts.test.ts',
   'coupler-hole.test.ts',
+  'drawn-outline.test.ts',
   'fabrication-validation.test.ts',
   'feature-search.test.ts',
   'feedback-worker.test.ts',

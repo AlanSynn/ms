@@ -48,7 +48,7 @@ export const makePaintedPartsPdfFromBuildPlan = async (
         throw new Error('Project changed. Build the current artwork again.');
     }
     assertActive(options.signal);
-    const pdf = await import('pdf-lib');
+    const pdf = await import('./pdfLibrary');
     const document = await pdf.PDFDocument.create();
     const layout = buildPlanCharacterPrintLayout(plan);
     const overlayBytes = new TextEncoder().encode(makePdfDocument(

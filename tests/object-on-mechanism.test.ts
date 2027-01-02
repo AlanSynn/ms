@@ -9,7 +9,7 @@ import { KIT_PIN_MATERIAL_MM } from '../utils/fabricationContract';
 import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
 import { kitWithMeasurement, type KitDefinition } from '../utils/kitDefinition';
 import { validStateFor } from '../utils/kinematics';
-import { jointOfOutput, mechanismParts, placeParts } from '../utils/mechanismParts';
+import { CARD_MM, jointOfOutput, mechanismParts, placeParts } from '../utils/mechanismParts';
 import { boardFitContext, fitMechanismSimulationWithContext } from '../utils/mechanismPreview';
 import { motionPreviewForProject } from '../utils/motion';
 import { validateForFabrication } from '../utils/fabricationValidation';
@@ -77,6 +77,12 @@ for (const [kitName, kit] of Object.entries(KITS)) for (const place of PLACES) f
     const start = validStateFor(mechanism).phase;
     const pins = pinsOfObject(project, place.portId, start);
     assert.deepEqual([piece.holes.length, pins.length], [count, count], `${what}: the piece has a hole for each fastener`);
+    // Every pin is full: a part, or a spacer as thick as one, from the first part that it holds to the object in front.
+    if (!kit) for (const pin of mechanismParts(mechanism, project.settings.physicalKit).filter(({ kind }) => kind === 'pin')) {
+        const on = mechanismParts(mechanism, project.settings.physicalKit).filter(({ id, kind, on }) => pin.holds!.includes(id) || kind === 'spacer' && on[0] === pin.on[0]);
+        const others = pin.layers! - pin.holds!.length - (pin.zMm > 0 ? 0 : 1);
+        near(on.reduce((sum, { thicknessMm }) => sum + thicknessMm, others * CARD_MM), pin.thicknessMm, `${what}: ${pin.id} has no empty place`);
+    }
     piece.holes.forEach((hole, index) => near(far(hole, pins[index]), 0, `${what}: hole ${index + 1} is on its pin`));
     for (const angle of [start, start + 1, start + 2.5, start + 4]) {
         const { transform } = motionPreviewForProject(project, project.mechanisms, angle).sceneObjects!.fish;

@@ -1,9 +1,11 @@
 import { useMemo, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 
+import { KitLayoutView } from "../blueprint/KitLayoutView";
 import { AssemblyCanvasPane } from "./AssemblyCanvasPane";
 import { AssemblyControlPanel } from "./AssemblyControlPanel";
 import { AssemblyInspectorPanel } from "./AssemblyInspectorPanel";
+import { BlockedAssembly } from "./BlockedAssembly";
 import { KitAssemblyGuide } from "./KitAssemblyGuide";
 import {
   prepareAssemblyGuideModel,
@@ -21,6 +23,7 @@ import {
 } from "../stageLayout";
 import type { AppStage, ProjectState } from "../../../types";
 import { buildPlanSourceDigest, createBuildPlanV1 } from "../../../utils/buildPlan";
+import { validateForFabrication } from "../../../utils/fabricationValidation";
 import { projectContentFingerprint } from "../../../utils/projectSerialization";
 import {
   assemblyLaneForExportMode,
@@ -40,7 +43,10 @@ type AssemblyGuideProps = {
   playbackClock: PlaybackClock;
 };
 
-/** A project built with an outside kit gets the kit's steps (docs/kit-pilot.md); every other one, MotionCraft's. */
+/**
+ * A project built with an outside kit gets the kit's steps (docs/kit-pilot.md); every other one, MotionCraft's. None has steps
+ * while Blueprint has something to fix.
+ */
 export const AssemblyGuide = (props: AssemblyGuideProps) => {
   const kitPlan = useMemo(
     () => __MOTIONCRAFT_KIT_PILOT__ && props.project.settings.physicalKit.buildKit
@@ -48,6 +54,10 @@ export const AssemblyGuide = (props: AssemblyGuideProps) => {
       : undefined,
     [props.project],
   );
+  const { project, playbackClock } = props;
+  const fixes = useMemo(() => validateForFabrication(project).issues.filter(({ severity }) => severity === "error"), [project]);
+  if (fixes.length) return <BlockedAssembly {...props} fixes={fixes} picture={__MOTIONCRAFT_KIT_PILOT__ && kitPlan?.kitBuild
+    ? <KitLayoutView plan={kitPlan} project={project} testId="assembly-kit-layout" playbackClock={playbackClock} /> : undefined} />;
   // The define itself guards the kit view, so a build without the pilot drops it.
   if (__MOTIONCRAFT_KIT_PILOT__ && kitPlan?.kitBuild) return <KitAssemblyGuide {...props} plan={kitPlan} />;
   return <MotionCraftAssemblyGuide {...props} />;

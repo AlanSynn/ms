@@ -406,7 +406,7 @@ test('quota and interrupted writes roll back the manifest, catalog, and earlier 
         workerAsset,
         'capture',
         captureInput(rotated(project, 77), currentAuthority, `failed-${mode}`, 2_000),
-        mode === 'quota' ? /Injected storage quota failure/ : /Injected interrupted write/,
+        mode === 'quota' ? /^Storage full$/ : /Injected interrupted write/,
         mode,
       );
       const after = await readStorage(session.page, [currentAuthority.branchId]);

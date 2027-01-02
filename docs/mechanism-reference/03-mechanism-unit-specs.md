@@ -250,7 +250,7 @@ L = linkage_arm_length = |B-R|, and |C-R| unless output_arm_length says another 
 | `gears:g24` (`G3`) | 2 | drive and output endpoint gears |
 | `gears:g8` (`G1`) | 2 | gears between them |
 | `linkages:linkage-4-cell` (`L4`) | 2 | paired crank linkage arms `B-R` and `C-R` |
-| `spacers:s10` | 8 | clearance stacks |
+| `spacers:s10` | 9 | clearance stacks |
 
 ### Exact recipe
 
@@ -260,7 +260,7 @@ L = linkage_arm_length = |B-R|, and |C-R| unless output_arm_length says another 
 | 2 | `G9(board)`, `H9(board)` | `B@G9 > S10 > G1 > fastener-head`, repeated at `H9` |
 | 3 | `J9(board)` | `B@J9 > S10 > G3_output > fastener-head` |
 | 4 | `F9(gear_handle_reference)`, `H6(link_end_reference)` | `H_gear@F9 > gear-hole > F > S10 > L4_drive > tabs-loose` |
-| 5 | `K9(gear_handle_reference)`, `H6(link_end_reference)` | `H_gear@K9 > gear-hole > F > S10 > S10 > L4_output > tabs-loose` |
+| 5 | `K9(gear_handle_reference)`, `H6(link_end_reference)` | `H_gear@K9 > gear-hole > F > S10 > S10 > S10 > L4_output > tabs-loose` |
 | 6 | `H6(link_end_reference)` | `E_link@H6 > L4_drive > S10 > L4_output > F > tabs-loose` |
 
 Compatibility:
@@ -277,7 +277,7 @@ Rules:
 2. Gear A and gear D do not touch. The idlers between them fill the pitch-chain distance, turn one with the other and do not carry crank links. Without an idler nothing turns gear D, so the mechanism is not ready to build; older files with two separate gears still open.
 3. The drive/output/idler gears remain coplanar on their fixed board axles; each centre stack is `board > S10 > gear > fastener-head`.
 4. The B crank stack passes through the real drive gear plate hole, then `S10`, then the lower drive linkage plane.
-5. The C crank stack passes through the real output gear plate hole, then two `S10` spacers, then the upper output linkage plane.
+5. The C crank stack passes through the real output gear plate hole, then three `S10` spacers, then the upper output linkage plane. The one in the middle fills the layer of the drive link.
 6. R is the only moving output connector; it stacks the two linkage ends with one S10 clearance spacer and a shared fastener, and it is not pinned to the board.
 7. `linkage_pin_radius` must be a radius available on both selected endpoint gears.
 8. Both link arms should be real linkage bar lengths, `L4` in the default recipe. They may differ.

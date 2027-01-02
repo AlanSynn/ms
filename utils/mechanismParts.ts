@@ -459,7 +459,7 @@ const make = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings, turn
         const through = pinned.filter(row => inHole ? row.id === inHole.partId : jointsOf(row).includes(joint)).sort((a, b) => a.level - b.level);
         const onBoard = board.includes(joint);
         const levels = [...(onBoard ? [-1] : []), ...through.map(({ level }) => level)];
-        // What the mechanism moves lies in front, on the same pin. A part that only turns does not bend, so spacers fill the whole way to it.
+        // What the mechanism moves lies in front, on the same pin.
         const isTurned = isOnOutputLink(joint);
         const top = isTurned && turnedMm ? turnedMm / (thicknessMm + gapMm) - 2 : beforeAll.has(joint) ? frontLevel : levels.at(-1)!;
         levels.push(...outputs.filter(output => output === joint).map((_, index) => top + 1 + index));
@@ -469,9 +469,9 @@ const make = (mechanism: MechanismConfig, physicalKit: PhysicalKitSettings, turn
         const front = backOf(levels.at(-1)!) + thicknessMm;
         const spacers = sizes.spacers
             ? levels.slice(1).flatMap((level, index) => {
-                const behind = levels[index];
-                return isTurned ? Array.from({ length: (backOf(level) - backOf(behind)) / gapMm - 1 }, (_, step) => backOf(behind) + thicknessMm + step * gapMm)
-                    : Array.from({ length: level - behind }, (_, step) => backOf(behind + 1 + step) - gapMm);
+                // Spacers fill the whole way between two parts, also past a layer that this pin does not hold.
+                const from = backOf(levels[index]) + thicknessMm;
+                return Array.from({ length: Math.round((backOf(level) - from) / gapMm) }, (_, step) => from + step * gapMm);
             }) : [];
         const head = disc(headMm / 2);
         const washer = disc(FABRICATION_SPACER_SPEC.outerDiameterMm / 2);

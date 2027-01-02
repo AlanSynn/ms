@@ -58,7 +58,7 @@ export const CONTEXT_HELP: Record<
   "character.drawObject": {
     en: {
       title: "Draw object",
-      body: "Draw one flat piece, then choose Add object to keep it.",
+      body: "Draw one flat piece, then choose Add object to keep it. The line around your drawing is where you cut.",
     },
   },
   "character.bodySides": {

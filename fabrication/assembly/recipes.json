@@ -1339,7 +1339,7 @@
         },
         {
           "category": "spacers",
-          "count": 8,
+          "count": 9,
           "key": "s10",
           "label": "S10 spacer",
           "part": "spacers:s10"
@@ -1368,7 +1368,7 @@
           "parts": [
             {
               "category": "spacers",
-              "count": 8,
+              "count": 9,
               "key": "s10",
               "label": "S10 spacer",
               "part": "spacers:s10"
@@ -1446,7 +1446,7 @@
           "parts": [
             {
               "category": "spacers",
-              "count": 8,
+              "count": 9,
               "key": "s10",
               "label": "S10 spacer",
               "part": "spacers:s10"
@@ -1530,7 +1530,7 @@
           "parts": [
             {
               "category": "spacers",
-              "count": 8,
+              "count": 9,
               "key": "s10",
               "label": "S10 spacer",
               "part": "spacers:s10"
@@ -1612,7 +1612,7 @@
           "parts": [
             {
               "category": "spacers",
-              "count": 8,
+              "count": 9,
               "key": "s10",
               "label": "S10 spacer",
               "part": "spacers:s10"
@@ -1691,12 +1691,12 @@
             "K9",
             "H6"
           ],
-          "instruction": "Fasten a second L4 through the output G3 handle hole near K9 only (not the board), with two S10 spacers below it, then meet the first L4 near H6.",
+          "instruction": "Fasten a second L4 through the output G3 handle hole near K9 only (not the board), with three S10 spacers below it, then meet the first L4 near H6.",
           "n": 5,
           "parts": [
             {
               "category": "spacers",
-              "count": 8,
+              "count": 9,
               "key": "s10",
               "label": "S10 spacer",
               "part": "spacers:s10"
@@ -1733,14 +1733,20 @@
               "role": "spacer"
             },
             {
-              "label": "L4 linkage",
+              "label": "S10 spacer",
               "order": 5,
+              "part": "spacers:s10",
+              "role": "spacer"
+            },
+            {
+              "label": "L4 linkage",
+              "order": 6,
               "part": "linkages:linkage-4-cell",
               "role": "moving-part"
             },
             {
               "label": "Open tabs loosely",
-              "order": 6,
+              "order": 7,
               "role": "fastener-tabs"
             }
           ],
@@ -1784,7 +1790,7 @@
           "parts": [
             {
               "category": "spacers",
-              "count": 8,
+              "count": 9,
               "key": "s10",
               "label": "S10 spacer",
               "part": "spacers:s10"

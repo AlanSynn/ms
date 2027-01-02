@@ -108,11 +108,6 @@ test('drawn hand motion keeps the arm connected and custom joints survive files 
   await startStarter(page);
   const baseline = await saveFile(page, info, 'connected-rig-before-motion');
   await page.getByTestId('workflow-stage-path').click();
-  // Disable the starter's existing arm motion through its ordinary control so
-  // the new hand path owns this limb for the playback assertions.
-  await page.getByTestId('motion-item-path-right-arm').click();
-  await page.getByTestId('novice-path-panel').getByText('More', { exact: true }).click();
-  await page.getByTestId('novice-path-panel').getByRole('button', { name: 'Disable', exact: true }).click();
   await page.getByTestId('view-2d').click();
   const id = await createPath(page, 'right_hand_part');
   await expect(chainSummary(page)).toHaveAttribute('data-chain-root', 'right_shoulder');

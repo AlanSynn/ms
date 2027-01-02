@@ -3,11 +3,8 @@ import type { Dispatch, SetStateAction } from "react";
 import type { PlaybackClock } from "../../../runtime/playback/externalPlaybackClock";
 import type { AppStage, ProjectState } from "../../../types";
 import type { BuildPlanV1 } from "../../../utils/buildPlan";
-import { validateForFabrication } from "../../../utils/fabricationValidation";
 import { countedParts } from "../../../utils/kitBuildSteps";
-import { stripLine } from "../../../utils/workflowStatus";
 import { ContextHelp } from "../../ui/ContextHelp";
-import { KitBlockedState } from "../blueprint/KitBlockedState";
 import { KitLayoutView } from "../blueprint/KitLayoutView";
 import {
   EditorStageFrame,
@@ -52,9 +49,7 @@ export const KitAssemblyGuide = ({
   playbackClock: PlaybackClock;
 }) => {
   const build = plan.kitBuild;
-  // What Blueprint does not let through has no steps here either.
-  const fixes = validateForFabrication(project).issues.filter(({ severity }) => severity === "error");
-  const steps = build && !fixes.length ? build.steps : [];
+  const steps = build?.steps ?? [];
   const { goAssemblyStep } = useAssemblyGuidePlayback({
     activeStepCount: steps.length,
     resetKey: `kit:${plan.sourceDigest}`,
@@ -87,17 +82,7 @@ export const KitAssemblyGuide = ({
                   Blueprint
                 </button>
               </div>
-              {build && fixes.length > 0 && (
-                <div className="mt-4">
-                  <KitBlockedState
-                    kitName={build.kit.name}
-                    fixes={fixes.map(({ message }) => `Fix: ${stripLine(project, message)}`)}
-                    testId="assembly-kit-blocker"
-                    onReview={() => goStage(fixes[0].recoveryStage)}
-                  />
-                </div>
-              )}
-              {build && !fixes.length && !steps.length && (
+              {build && !steps.length && (
                 <div className="mt-4" data-testid="assembly-kit-no-mechanism">
                   <button type="button" className="btn-primary" onClick={() => goStage("foundry")}>
                     Add mechanism

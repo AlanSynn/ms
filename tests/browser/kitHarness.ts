@@ -4,6 +4,7 @@ import { expect, type Page, type TestInfo } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 import type { ProjectState } from '../../types';
 import type { KitDefinition } from '../../utils/kitDefinition';
+import { SCENE_PX_PER_MM } from '../../utils/coordinates';
 import { createGuideProject } from '../../utils/guideFigures';
 import { applyProjectAction, createDefaultMechanism, serializeProject } from '../../utils/project';
 import { writeAutosaveSnapshot } from '../../utils/projectAutosaveTransactions';
@@ -68,13 +69,14 @@ export const ownProject = (id: Parameters<typeof createGuideProject>[0]): Projec
   return { ...project, metadata: { ...project.metadata, classroomLessonId: undefined } };
 };
 
-/** The waving arm driven by a gear crank, whose links share one kind of pin. */
+/** The waving arm driven by a gear crank, whose links share one kind of pin. One hole up, its pins miss the body. */
 export const gearCrankArm = (): ProjectState => {
   const project = createGuideProject('waving-arm');
   const [old] = project.mechanisms;
   const { targetPartId, targetPathId, targetAnchorJointId, outputs, visible, enabled } = old;
   const crank = { ...createDefaultMechanism('gear_linkage', old.id), targetPartId, targetPathId, targetAnchorJointId, outputs, visible, enabled };
-  return { ...project, mechanisms: [crank] };
+  const anchorY = crank.anchorY! + project.settings.physicalKit.gridPitchMm * SCENE_PX_PER_MM;
+  return { ...project, mechanisms: [{ ...crank, anchorY }] };
 };
 
 /** A teacher kit of punched strips, in the reader's key order. */
