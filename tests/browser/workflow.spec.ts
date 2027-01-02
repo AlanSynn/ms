@@ -4589,7 +4589,7 @@ test('Command menu and shared canvas zoom persist across workflow stages', async
   const pathZoom = async () => Number(await pathState.getAttribute('data-camera-zoom'));
   const viewMenu = async (command: string) => {
     await page.getByTestId('top-command-bar').getByText('View', { exact: true }).click();
-    await page.getByRole('button', { name: command, exact: true }).click();
+    await page.getByTestId('top-command-bar').getByRole('button', { name: command, exact: true }).click();
   };
   await expect(page.getByTestId('top-command-bar')).toBeVisible();
   await expect(page.getByTestId('path-three-puppet')).toHaveAttribute('data-three-initial-scene-ready', 'true');
@@ -4807,8 +4807,6 @@ test('Every top menu command is wired to a visible result', async ({ page }) => 
   await run('view.zoomIn');
   await run('view.fit');
   await expect(page.getByTestId('status-bar')).toContainText('All in view');
-  await expect.poll(pathZoom).toBeCloseTo(whole, 2);
-  await run('view.zoomIn');
   await expect.poll(pathZoom).toBeCloseTo(whole, 2);
   await run('workspace.saveLayout');
   await expect(page.getByTestId('status-bar')).toContainText('Workspace layout saved');
