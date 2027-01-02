@@ -176,7 +176,7 @@ Rules:
 
 - `H_gear` must correspond to a real attachment hole of the gear, not the centre axle and not a board hole.
 - The endpoint gear stays on the lower gear plane; the linkage sits above it with S10 clearance.
-- If the output linkage is on the upper linkage plane, use two S10 spacers between the gear plate and that output link so the link stays coplanar with its shared R connector.
+- If the output linkage is on the upper linkage plane, use three S10 spacers between the gear plate and that output link: one for each of the two gaps and one for the layer of the drive link, which this pin does not hold. Spacers are cut from the same card as the parts, so the link then lies flat.
 - `G1` has no attachment holes, so it cannot drive a gear-linkage crank pin.
 - For `G3`, valid radius is `20.0 mm` at offsets `(0,±20)` or `(±20,0)`.
 

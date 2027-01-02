@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { PDFDocument, PDFName } from 'pdf-lib';
 import { createBuildPlanV1 } from '../../utils/buildPlan';
 import { dismissStartupAnnouncement } from './startupHarness';
-import { APP_PATH, drawMark, installedArtwork, saveFile } from './paintingHarness';
+import { APP_PATH, drawMark, installedArtwork, pixel, saveFile } from './paintingHarness';
 
 test('a single painted figure moves, saves and prints without a character rig', async ({ page, browser, baseURL }, info) => {
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -96,4 +96,48 @@ test('a single painted figure moves, saves and prints without a character rig', 
     expect(continued.project.paths).toEqual(moving.project.paths);
     expect(continued.project.sceneObjects[id].artwork!.operations).toHaveLength(5);
   } finally { await clean.close(); }
+});
+
+test('a drawn object is cut along its drawing, and the line follows every mark until Change shape', async ({ page }, info) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(APP_PATH); await dismissStartupAnnouncement(page);
+  await page.getByTestId('getting-started-dialog').getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByTestId('workflow-stage-character').click();
+  await page.getByTestId('character-draw-object').click();
+  await page.getByRole('button', { name: 'Filled rectangle', exact: true }).click();
+  await page.getByRole('button', { name: 'Paint color #ffd166', exact: true }).click();
+  await drawMark(page, [{ x: -30, y: -20 }, { x: 20, y: 20 }]);
+  // The paper beside the line is still there to paint on, and paler than the piece.
+  await expect.poll(async () => (await pixel(page, { x: 34, y: 34 }))[3]).toBeLessThan(200);
+  expect((await pixel(page, { x: 0, y: 0 })).slice(0, 3)).toEqual([255, 209, 102]);
+  await page.screenshot({ path: info.outputPath('drawing.png') });
+  await page.getByTestId('paint-workspace').getByRole('button', { name: 'Add object', exact: true }).click();
+  const object = async (name: string) => { const { project } = await saveFile(page, info, name); return project.sceneObjects[project.sceneObjectOrder[0]]; };
+  const wide = (points: { x: number }[]) => Math.max(...points.map(({ x }) => x)) - Math.min(...points.map(({ x }) => x));
+  const added = await object('added');
+  expect([added.contourSource, added.fillColor, added.contourPoints!.length]).toEqual(['drawn', '#ffd166', 4]);
+  expect(Math.abs(wide(added.contourPoints!) - 50)).toBeLessThan(2);
+
+  await page.getByTestId('character-draw-paint').click();
+  await page.getByRole('button', { name: 'Brush', exact: true }).click();
+  await page.getByRole('button', { name: 'Paint color #ef476f', exact: true }).click();
+  await drawMark(page, [{ x: 20, y: 0 }, { x: 34, y: 0 }]);
+  expect((await pixel(page, { x: 32, y: 0 })).slice(0, 3)).toEqual([239, 71, 111]);
+  await page.screenshot({ path: info.outputPath('longer.png') });
+  const longer = await object('longer');
+  expect(wide(longer.contourPoints!)).toBeGreaterThan(wide(added.contourPoints!) + 14);
+  // One step back takes the mark and its line together.
+  await page.getByRole('button', { name: 'Undo paint', exact: true }).click();
+  expect((await object('undone')).contourPoints).toEqual(added.contourPoints);
+
+  await page.getByTestId('paint-workspace').getByRole('button', { name: 'Change shape', exact: true }).click();
+  await page.getByTestId('shape-editor').getByRole('button', { name: 'Expand', exact: true }).click();
+  await page.getByTestId('use-shape').click();
+  const shaped = await object('shaped');
+  expect(shaped.contourSource).toBe('user');
+  await drawMark(page, [{ x: 0, y: 0 }, { x: 10, y: 0 }]);
+  expect((await object('painted-again')).contourPoints).toEqual(shaped.contourPoints);
+  expect(errors).toEqual([]);
 });

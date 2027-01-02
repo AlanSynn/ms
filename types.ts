@@ -427,7 +427,8 @@ export interface SceneObject {
     /** A mechanism holds it in two holes side by side, so it turns with that link or gear. Without this, in one hole, and it does not turn. */
     fasteners?: 2;
     contourPoints?: Point[];
-    contourSource?: 'imported' | 'user';
+    /** `drawn`: the cut line follows what a student paints, until they change it themselves. */
+    contourSource?: 'imported' | 'user' | 'drawn';
     sourceImageName?: string;
     transform: Transform;
     bounds: { width: number; height: number };

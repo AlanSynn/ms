@@ -45,7 +45,7 @@ test.describe('kit views', () => {
     await expect(page.getByTestId('blueprint-kit-sheet')).toBeDisabled();
 
     await goStage(page, 'assembly');
-    const blocker = page.getByTestId('assembly-kit-blocker');
+    const blocker = page.getByTestId('assembly-blocker');
     await expect(blocker).toContainText('Short sticks');
     await expect(blocker).toContainText('Fix: ground needs a 9-hole strip');
     await blocker.getByRole('button', { name: 'Review' }).click();
@@ -69,12 +69,33 @@ test.describe('kit views', () => {
     await goStage(page, 'blueprint');
     await expect(page.getByTestId('blueprint-control-panel')).toContainText('Four-bar linkage: Fix: use Fit motion for Head.');
     await goStage(page, 'assembly');
-    const blocker = page.getByTestId('assembly-kit-blocker');
+    const blocker = page.getByTestId('assembly-blocker');
     await expect(blocker).toContainText('Fix: use Fit motion for Head.');
     await expect(page.getByTestId('assembly-step-list')).toHaveCount(0);
     await expect(page.getByTestId('assembly-kit-step')).toHaveCount(0);
     await blocker.getByRole('button', { name: 'Review' }).click();
     await expect(page.getByTestId('workflow-stage-design')).toHaveAttribute('aria-current', 'step');
+    expect(errors).toEqual([]);
+  });
+
+  test('Assembly stops in the same way with the MotionCraft kit, and has its steps when it is repaired', async ({ page }, testInfo) => {
+    const errors = pageErrors(page);
+    const wave = ownProject('waving-arm');
+    await openProjectFile(page, testInfo, 'off-board', { ...wave, mechanisms: wave.mechanisms.map(mechanism => ({ ...mechanism, anchorX: mechanism.anchorX! + 2000, transform: { ...mechanism.transform!, x: mechanism.transform!.x + 2000 }, sceneAnchor: undefined })) });
+    await goStage(page, 'assembly');
+    const blocker = page.getByTestId('assembly-blocker');
+    await expect(blocker).toContainText('MotionCraft kit');
+    await expect(blocker).toContainText('Fix:');
+    await expect(page.getByTestId('assembly-step-list')).toHaveCount(0);
+    await expect(page.getByTestId('assembly-mode-switch')).toHaveCount(0);
+    await expect(page.getByTestId('assembly-blocked-canvas')).toHaveText('Fix the Blueprint warnings first.');
+    await page.screenshot({ path: testInfo.outputPath('blocked-assembly.png') });
+    await blocker.getByRole('button', { name: 'Review' }).click();
+    await expect(page.getByTestId('workflow-stage-assembly')).not.toHaveAttribute('aria-current', 'step');
+    await openProjectFile(page, testInfo, 'on-board', wave);
+    await goStage(page, 'assembly');
+    await expect(page.getByTestId('assembly-step-list')).toBeVisible();
+    await expect(blocker).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 

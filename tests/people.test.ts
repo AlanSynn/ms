@@ -49,6 +49,7 @@ const waving = (project: ProjectState) => {
 };
 
 const starter = personProject();
+assert.deepEqual([starter.paths, starter.pathOrder, starter.selectedPathId, starter.mechanisms], [{}, [], undefined, []], 'the plain figure has no path that nobody drew');
 assert.equal(PEOPLE.length, 12);
 assert.equal(new Set(PEOPLE.map(({ says }) => says)).size, 12);
 const wave = waving(personProject('afro'));

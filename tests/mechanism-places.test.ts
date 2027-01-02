@@ -103,10 +103,10 @@ const bars = build('4bar', fourBar, ['E', 'E5']);
 assert.deepEqual([bars.pin('E')?.awayMm, bars.pin('E5')?.awayMm, bars.pin('E5')?.holds], [60, 100, ['coupler']]);
 assert.match(bars.steps.at(-1)!, /^Fasten .* to hole 6 of the coupler, with a spacer\.$/);
 const links = build('gear_linkage', linkage, ['R', 'B2', 'C3']);
-assert.match(links.steps.at(-2)!, /to hole 3 of the drive link, with 2 spacers\.$/, 'in front of the output link, which passes there');
+assert.match(links.steps.at(-2)!, /to hole 3 of the drive link, with 3 spacers\.$/, 'in front of the output link, which passes there');
 assert.match(links.steps.at(-1)!, /to hole 4 of the output link, with a spacer\.$/);
 const spacersIn = ({ parts }: ReturnType<typeof build>) => parts.filter(({ kind }) => kind === 'spacer').length;
-assert.equal(spacersIn(links) - spacersIn(build('gear_linkage', linkage, ['R'])), 3);
+assert.equal(spacersIn(links) - spacersIn(build('gear_linkage', linkage, ['R'])), 4);
 
 const threeEqual = normalizeMechanismToFabricationSet({ ...gears, gearTrainRadii: [60, 60, 60] });
 const train = build('gear', threeEqual, ['C', 'H2:-1:0']);

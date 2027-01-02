@@ -11,7 +11,7 @@ export const makeBuildPacketPdfFromBuildPlan = (
 
 /** Copy complete page resource trees; image XObjects cannot be merged as content strings. */
 export const mergeBuildPacketPdfs = async (sources: readonly string[], title: string, options: { signal?: AbortSignal; subject?: string } = {}) => {
-    const { PDFDocument } = await import('pdf-lib');
+    const { PDFDocument } = await import('./pdfLibrary');
     const packet = await PDFDocument.create();
     for (const source of sources.filter(Boolean)) {
         if (options.signal?.aborted) throw new DOMException('Build canceled.', 'AbortError');

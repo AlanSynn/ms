@@ -231,11 +231,10 @@ export const dressed = (project: ProjectState, id?: PersonId): ProjectState => {
   })) };
 };
 
-/** A new project with this person, or with the plain starter figure. */
+/** A new project with this person, or with the plain starter figure. The first path is the one that the student draws. */
 export const personProject = (id?: PersonId): ProjectState => {
-  const starter = unpaintedStarter(createSampleProject());
-  if (!id) return starter;
-  return { ...dressed(starter, id), metadata: { ...starter.metadata, name: 'My character' }, paths: {}, pathOrder: [], selectedPathId: undefined };
+  const starter: ProjectState = { ...unpaintedStarter(createSampleProject()), paths: {}, pathOrder: [], selectedPathId: undefined };
+  return id ? { ...dressed(starter, id), metadata: { ...starter.metadata, name: 'My character' } } : starter;
 };
 
 /** The same work with this person, or with the plain starter figure. Objects, paths and mechanisms stay, and so do joints that a student moved. */

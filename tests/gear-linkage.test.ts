@@ -247,7 +247,7 @@ for (const teeth of [[24, 8, 24], [24, 8, 8, 24], [24, 24, 24], [24, 8, 24, 24],
 
     const said = (label: RegExp) => recipe.assemblySteps.find((step) => label.test(step.label))!.instruction;
     const [, goesOn] = said(/output gear/).match(/^Turn the drive gear until its holes are over board holes\. Put the .* Its top hole must be (.*)\.$/)!;
-    const [, side, topHole, hole] = said(/output crank link/).match(/^Turn the drive gear until the drive link's fastener is (.*?)(?: and the output gear's top hole is (.*?))?\. Fasten hole 1 of the 9-hole output link to the hole (.*) of the output gear, 20 mm from its center, with 2 spacers\.$/)!;
+    const [, side, topHole, hole] = said(/output crank link/).match(/^Turn the drive gear until the drive link's fastener is (.*?)(?: and the output gear's top hole is (.*?))?\. Fasten hole 1 of the 9-hole output link to the hole (.*) of the output gear, 20 mm from its center, with 3 spacers\.$/)!;
     assert.equal(topHole, teeth[0] === count ? undefined : goesOn, 'two gears of different sizes stand like this only once in a few turns');
     const tooth360 = 360 / count;
     const [ratio] = gearTrainRotations(mechanism, 1).slice(-1).map((turned) => turned - gearTrainRotations(mechanism, 0).at(-1)!);

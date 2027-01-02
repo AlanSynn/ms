@@ -324,9 +324,13 @@ test('fitting B adds a mechanism, keeps the one of A, and continues through Blue
   expect(fitted.mechanisms[1]).toMatchObject({ targetPathId: 'path-left-arm', targetPartId: 'left_arm_lower' });
   await page.getByTestId('workflow-stage-blueprint').click();
   await expect(page.getByTestId('blueprint-pieces-only')).toHaveCount(0);
+  // The two arms run into each other, so both steps say what to change, and Assembly has no steps for it.
+  const fix = 'Left lower arm runs into Right lower arm.';
+  await expect(page.getByTestId('blueprint-control-panel')).toContainText(fix);
   await page.getByTestId('workflow-stage-assembly').click();
   await expect(page.getByTestId('workflow-stage-assembly')).toHaveAttribute('aria-current', 'step');
-  await expect(page.getByTestId('assembly-canvas-preview')).toBeVisible();
+  await expect(page.getByTestId('assembly-blocker')).toContainText(fix);
+  await expect(page.getByTestId('assembly-step-list')).toHaveCount(0);
   expect((await save(page)).project.mechanisms).toEqual(fitted.mechanisms);
 
   // Foundry shows the mechanism of the path that is selected.

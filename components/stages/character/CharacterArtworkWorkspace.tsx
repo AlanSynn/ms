@@ -5,8 +5,10 @@ import { artworkForOwner, assertArtworkEditWithinProjectLimits } from '../../../
 import { sceneObjectOutline } from '../../../utils/artworkTargets';
 import { characterFabricationHoles } from '../../../utils/characterFabricationHoles';
 import { outlineWithPinTabs } from '../../../utils/characterPieceOutline';
+import { redrawn } from '../../../utils/drawnOutline';
 import { heldObjects } from '../../../utils/objectOnMechanism';
 import { fabricablePartOutlinePoints, partLandmarkLocalPoints } from '../../../utils/partGeometry';
+import { rectangleOutline } from '../../../utils/shapeEditing';
 import { PaintWorkspace } from './PaintWorkspace';
 import { ShapeEditor } from './ShapeEditor';
 
@@ -29,6 +31,8 @@ export const CharacterArtworkWorkspace = ({ project, sourceOwner, kind, draft = 
     : sceneObjectOutline(owner as SceneObject), [owner, kind, project.skeleton]);
   // Paint goes on the whole piece, tabs included. Change shape edits only the student's own outline.
   const piece = useMemo(() => outlineWithPinTabs(outline, holes), [outline, holes]);
+  /** Its cut line follows the drawing, which has the whole sheet for itself. */
+  const follows = owner.contourSource === 'drawn';
   const update = (updates: Partial<BodyPartLayer & SceneObject>) => {
     if (draft) setHistory(current => ({ past: [...current.past, current.current], current: { ...current.current, ...updates }, future: [] }));
     else if (kind === 'part') dispatch({ type: 'update_part', partId: owner.id, updates });
@@ -66,11 +70,11 @@ export const CharacterArtworkWorkspace = ({ project, sourceOwner, kind, draft = 
     setShaping(false);
   };
   return <>
-    <PaintWorkspace owner={owner} outline={piece} holes={holes}
+    <PaintWorkspace owner={owner} outline={piece} holes={holes} sheet={follows ? rectangleOutline(artworkForOwner(owner).frame) : undefined}
       onArtwork={(artwork, expectedRevision) => {
         if (artworkForOwner(owner).revision !== expectedRevision) return;
         assertArtworkEditWithinProjectLimits(project, kind, owner.id, artwork);
-        update({ artwork });
+        update(follows ? redrawn(owner as SceneObject, artwork) : { artwork });
       }}
       onBaseColor={fillColor => update({ fillColor })} onUndo={undo} onRedo={redo}
       onChangeShape={() => setShaping(true)}

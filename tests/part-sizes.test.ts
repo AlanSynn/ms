@@ -97,11 +97,13 @@ for (const [kitName, change] of Object.entries(KITS)) {
       const stack = [...held, ...spacers].sort((a, b) => a.zMm - b.zMm);
       stack.slice(1).forEach((part, index) =>
         assert(part.zMm > stack[index].zMm + stack[index].thicknessMm - 1e-6, `${what}: ${part.id} and ${stack[index].id} are not in one place`));
+      // MotionCraft's own parts and spacers are all cut from the same card, so they lie close together.
+      if (!kit.buildKit) stack.slice(1).forEach((part, index) => near(part.zMm, stack[index].zMm + stack[index].thicknessMm, `${what}: nothing is missing between ${stack[index].id} and ${part.id}`));
       assert(pin.zMm < held[0].zMm + 1e-6 && pin.zMm + pin.thicknessMm > held.at(-1)!.zMm + held.at(-1)!.thicknessMm - 1e-6, `${what}: ${pin.id} goes through what it holds`);
     }
-    // MotionCraft's own parts have a spacer between two layers (`docs/mechanism-reference/03-mechanism-unit-specs.md`); a kit has none.
-    const spacers = kit.buildKit ? [] : { '4bar': ['A', 'B', 'D', 'C'], gear: ['G1', 'G2'], gear_linkage: ['G1', 'B', 'G2', 'G3', 'G4', 'C', 'C', 'R'] }[type];
-    assert.deepEqual(of('spacer').map(({ on }) => on[0]), spacers, `${what}: a spacer on each pin, for every layer`);
+    // MotionCraft's own parts have a spacer between two layers, and three past a layer that the pin does not hold (`docs/mechanism-reference/03-mechanism-unit-specs.md`); a kit has none.
+    const spacers = kit.buildKit ? [] : { '4bar': ['A', 'B', 'D', 'C'], gear: ['G1', 'G2'], gear_linkage: ['G1', 'B', 'G2', 'G3', 'G4', 'C', 'C', 'C', 'R'] }[type];
+    assert.deepEqual(of('spacer').map(({ on }) => on[0]), spacers, `${what}: the spacers on each pin`);
 
     // In every position a pin goes through a hole of each part that it holds, and no part is longer or shorter than it is cut.
     const context = createMechanismFitContext(mechanism, kit, 360, 240, 72);

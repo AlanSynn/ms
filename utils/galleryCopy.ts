@@ -110,7 +110,7 @@ export const galleryCopy = (value: unknown, title: GalleryTitle): Raw | undefine
   const partOf: Read<string> = id => id === '' ? '' : pieces.idOf(id);
 
   const owner = (raw: Raw) => ({
-    ...only(raw, { transform: place, zIndex: number, opacity: number, visible: yesNo, locked: yesNo, contourPoints: list(point), contourSource: oneOf('user', 'imported', 'onnx-mask') }),
+    ...only(raw, { transform: place, zIndex: number, opacity: number, visible: yesNo, locked: yesNo, contourPoints: list(point), contourSource: oneOf('user', 'imported', 'onnx-mask', 'drawn') }),
     ...only({ fillColor: pieceColor(raw as unknown as BodyPartLayer) }, { fillColor: color }),
     // Nobody sees what is painted on a hidden piece, so nobody would know that it goes out.
     ...(raw.visible === false ? {} : only(raw, { artwork })),

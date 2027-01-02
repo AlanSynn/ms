@@ -34,7 +34,7 @@ export type BlueprintPackageFinalizer = (
 ) => Promise<FabricationPackage>;
 
 /** Every Build PDF needs the PDF library (180 KB gzip), too much to load ahead for everyone. */
-const paintedPackage = onDemand(async () => (await Promise.all([import('./blueprintPaintedPackage'), import('pdf-lib')]))[0]);
+const paintedPackage = onDemand(async () => (await Promise.all([import('./blueprintPaintedPackage'), import('../../utils/pdfLibrary')]))[0]);
 const finalizePaintedPackage: BlueprintPackageFinalizer = async (fabricationPackage, source, options) => {
   const { createPaintedBlueprintPackage } = await paintedPackage();
   return createPaintedBlueprintPackage(fabricationPackage, source, options);

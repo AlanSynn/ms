@@ -16,10 +16,12 @@ type Gesture = { pointerId: number; document: ArtworkDocument; ownerId: string; 
 const SWATCHES = ["#172033", "#ffffff", "#ef476f", "#ff9f1c", "#ffd166", "#06a77d", "#2389da", "#8559da"];
 
 /** A front-facing editing projection. Only a completed gesture writes ProjectState. */
-export const PaintWorkspace = ({ owner, outline, holes, onArtwork, onBaseColor, onDone, onUndo, onRedo, onChangeShape, onCancel, onNameChange }: {
+export const PaintWorkspace = ({ owner, outline, holes, sheet, onArtwork, onBaseColor, onDone, onUndo, onRedo, onChangeShape, onCancel, onNameChange }: {
   owner: Owner;
   outline: Point[];
   holes: readonly PinHole[];
+  /** The paper around a piece whose outline follows the drawing. Paint goes on all of it, and what is outside the outline is cut off. */
+  sheet?: Point[];
   onArtwork: (document: ArtworkDocument, expectedRevision: string) => void;
   onBaseColor: (color: string) => void;
   onDone: () => void;
@@ -80,6 +82,7 @@ export const PaintWorkspace = ({ owner, outline, holes, onArtwork, onBaseColor, 
       if (document.sourceImage && !imageRef.current) return;
       const ink = inkLayer.of({ document, assets: { texture: imageRef.current }, targetFrame, resolution }, strokeInProgress);
       cutOutInk(ctx, ink, { targetFrame, clip: { kind: "contour", points: outline, holes }, resolution, baseColor: owner.fillColor });
+      if (sheet) cutOutInk(ctx, ink, { targetFrame, clip: { kind: "contour", points: sheet }, resolution, baseColor: "#ffffff99" });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Paint preview unavailable. Try reopening Draw & paint.");
     }

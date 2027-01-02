@@ -80,9 +80,10 @@ const addTrophyObject = async (page: Page, label = 'Class trophy') => {
   await page.getByRole('button', { name: 'Filled rectangle', exact: true }).click();
   await page.getByRole('button', { name: 'Paint color #ffd166', exact: true }).click();
   const paint = (await page.getByTestId('paint-canvas').boundingBox())!;
-  await page.mouse.move(paint.x + paint.width * .3, paint.y + paint.height * .3);
+  // Over the whole sheet, so the trophy is as large as the sheet.
+  await page.mouse.move(paint.x + paint.width * .05, paint.y + paint.height * .05);
   await page.mouse.down();
-  await page.mouse.move(paint.x + paint.width * .7, paint.y + paint.height * .7, { steps: 4 });
+  await page.mouse.move(paint.x + paint.width * .95, paint.y + paint.height * .95, { steps: 4 });
   await page.mouse.up();
   await page.getByTestId('paint-workspace').getByRole('button', { name: 'Add object', exact: true }).click();
   const inspector = page.getByTestId('scene-object-inspector');

@@ -77,7 +77,7 @@ export const SceneObjectInspector = ({
           <select className="field mt-1" aria-label="Object build use" disabled={object.locked || Boolean(held)}
             value={held ? "cuttable" : object.fabrication ?? "decoration"} onChange={event => {
               const fabrication = event.currentTarget.value as "cuttable" | "decoration";
-              update(fabrication === "cuttable" ? { fabrication, contourSource: "user", contourPoints: sceneObjectOutline(object), artwork: artworkForOwner(object) } : { fabrication });
+              update(fabrication === "cuttable" && object.contourSource !== "drawn" ? { fabrication, contourSource: "user", contourPoints: sceneObjectOutline(object), artwork: artworkForOwner(object) } : { fabrication });
             }}>
             <option value="cuttable">Cuttable prop</option><option value="decoration">Scene decoration</option>
           </select>

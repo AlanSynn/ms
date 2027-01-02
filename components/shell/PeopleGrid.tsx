@@ -10,7 +10,7 @@ const CHOICES: ReadonlyArray<{ id?: PersonId; says: string }> = [{ says: 'Plain 
 export const PeopleGrid = ({ onPick }: { onPick: (project: ProjectState, id?: PersonId) => void }) => {
     const choices = useMemo(() => CHOICES.map(choice => {
         const project = personProject(choice.id);
-        return { ...choice, project, picture: { ...project, paths: {}, selectedPartId: undefined, selectedPathId: undefined } };
+        return { ...choice, project, picture: { ...project, selectedPartId: undefined } };
     }), []);
     return <div className="people-grid" data-testid="people-grid">
         {choices.map(({ id, says, project, picture }) => <button key={says} type="button" className="template-tile primary"

@@ -385,7 +385,7 @@ test('a pre-replacement quota failure keeps current work, exposes fallbacks, and
 
   const failure = page.getByTestId('earlier-versions-failure');
   await expect(failure).toBeVisible();
-  await expect(failure).toContainText('Injected pre-restore quota failure');
+  await expect(failure).toContainText('Storage full');
   await expect(failure.getByTestId('earlier-versions-retry')).toBeVisible();
   await expect(failure.getByTestId('earlier-versions-save-current-only')).toBeVisible();
   assertBackupUnchanged(beforeBackup, await readBrowserAutosaveProbe(page));
@@ -423,7 +423,7 @@ test('an initial version storage failure opens Earlier versions with recovery ac
 
   const failure = page.getByTestId('earlier-versions-failure');
   await expect(failure).toBeVisible();
-  await expect(failure).toContainText('Injected initial storage quota failure');
+  await expect(failure).toContainText('Storage full');
   await expect(failure.getByTestId('earlier-versions-retry')).toBeVisible();
   await expect(failure.getByTestId('earlier-versions-save-current-only')).toBeVisible();
 });
@@ -445,7 +445,7 @@ for (const mode of ['quota', 'abort'] as const) {
     await acceptRestore(page);
     const failure = page.getByTestId('earlier-versions-failure');
     await expect(failure).toBeVisible();
-    await expect(failure).toContainText(mode === 'quota' ? 'Injected pre-restore quota failure' : 'Injected pre-restore interrupted write');
+    await expect(failure).toContainText(mode === 'quota' ? 'Storage full' : 'Injected pre-restore interrupted write');
     await expect(failure.getByTestId('earlier-versions-retry')).toBeVisible();
     await expect(failure.getByTestId('earlier-versions-save-current-only')).toBeVisible();
     await expect(page.getByTestId('project-backup-status')).toHaveAttribute('data-backup-state', 'saved');

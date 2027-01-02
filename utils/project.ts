@@ -2055,7 +2055,7 @@ const normalizeSceneObjectSnapshot = (id: string, value: unknown): SceneObject =
     const rawContourSource = raw.contourSource ?? raw.contour_source;
     const contourPoints = normalizeContourPoints(raw.contourPoints ?? raw.contour_points ?? raw.outlinePoints ?? raw.outline_points,
         raw.fabrication === 'cuttable' || raw.artwork !== undefined && rawContourSource === 'user');
-    const contourSource = rawContourSource === 'user' || rawContourSource === 'imported' ? rawContourSource : contourPoints ? 'imported' : undefined;
+    const contourSource = rawContourSource === 'user' || rawContourSource === 'imported' || rawContourSource === 'drawn' ? rawContourSource : contourPoints ? 'imported' : undefined;
     return {
         id,
         name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.slice(0, 80) : id,

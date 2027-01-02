@@ -306,7 +306,7 @@ COMPLETE_KIT_CUT_SHEET_SIZE_CANDIDATES_MM = (
     (840.0, 640.0),
     (1000.0, 700.0),
 )
-# Enough for one gear linkage with its character: up to three gears with 24 teeth and 25 spacers.
+# Enough for one gear linkage with its character: up to three gears with 24 teeth and 26 spacers.
 COMPLETE_KIT_GEAR_COPIES = {"g8": 2, "g24": 3, "g40": 2, "g56": 2}
 COMPLETE_KIT_LINKAGE_COPIES = 2
 COMPLETE_KIT_SPACER_COPIES = 48
