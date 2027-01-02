@@ -3,7 +3,7 @@ import { ownerLocalToScene, sceneToOwnerLocal } from './artwork';
 import { printedPinHoles } from './buildPlanCharacter';
 import type { BuildPlanMechanismV1, BuildPlanV1 } from './buildPlanTypes';
 import { boardHoles, SCENE_PX_PER_MM, sceneToBoardRaw } from './coordinates';
-import { inCrossBeam, isPinned } from './kitBuildSteps';
+import { inCrossBeam, isPinned, keepersOf } from './kitBuildSteps';
 import { gearTrainRotations, generateMechanismPointTraces, validStateFor } from './kinematics';
 import { kitStandParts } from './kitStand';
 import { pinHoleMm } from './kitStrips';
@@ -241,11 +241,7 @@ export const growingBuild = (plan: BuildPlanV1) => {
         };
     });
 
-    /** What keeps something of a kit on its axle: some behind the ground, and the others in front. */
-    const keepersOf = ({ extras = [], behind = 0 }: MechanismPart, isNew: boolean) => {
-        const keepers = extras.map((name): GuideLayer => ({ name, kind: 'spacer', isNew }));
-        return [keepers.slice(0, behind), keepers.slice(behind)];
-    };
+    const keeperLayers = (pin: MechanismPart, isNew: boolean) => keepersOf(pin).map(names => names.map((name): GuideLayer => ({ name, kind: 'spacer', isNew })));
 
     /** Everything on a pin of a mechanism that is there by now. */
     const stackOn = (pin: MechanismPart, mechanism: BuildPlanMechanismV1, isNew: (id: string) => boolean, tabs?: string): GuideStack => {
@@ -265,7 +261,7 @@ export const growingBuild = (plan: BuildPlanV1) => {
         const inFront = onPin.filter(({ zMm }) => zMm > frontMm).filter(isThere).map(layerOf);
         // Each output has one spacer behind it, and the first also those of the layers that pass in between.
         const passing = Math.max(0, onPin.filter(({ zMm }) => zMm > frontMm).length - outputs.length);
-        const [behind, inFrontOfFirst] = keepersOf(pin, isNew(pin.id));
+        const [behind, inFrontOfFirst] = keeperLayers(pin, isNew(pin.id));
         return {
             layers: [
                 ...behind,
@@ -284,7 +280,7 @@ export const growingBuild = (plan: BuildPlanV1) => {
         const pin = own.find(({ kind }) => kind === 'pin')!;
         // What nothing holds apart from the mechanism has one keeper on each side.
         const around = pin.extras && !own.some(({ kind }) => kind === 'spacer');
-        const [behind, inFront] = keepersOf(pin, true);
+        const [behind, inFront] = keeperLayers(pin, true);
         const nextTo = around ? inFront.splice(0, 1) : [];
         return {
             layers: [

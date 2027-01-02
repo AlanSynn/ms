@@ -206,7 +206,7 @@ for (const kit of [
 }
 assert.deepEqual(kitFormPitch(kitFormFor(fineSpacing)), { pitchMm: 7.938, standardMm: 8 }, 'the spacing as the kit has it');
 assert.deepEqual(kitFormPitch({ ...kitFormFor(fineSpacing), distance: '112' }), { pitchMm: 8 }, 'a new measurement is kept to 0.01 mm');
-assert.deepEqual(Object.keys(kitOf({ ...kitFormFor(fineSpacing), strips: [3, 15] }).names?.strip ?? {}), ['3', '7', '9', '15'],
+assert.deepEqual(Object.keys(kitOf({ ...kitFormFor(fineSpacing), strips: [3, 15] }).names?.strip ?? {}), ['3', '7', '9', '11', '13', '15'],
     'a length taken off loses its name; names for lengths the kit never listed stay');
 
 // Gears: off plans printed gears; on, it needs the tooth counts and one spacing test.

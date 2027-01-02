@@ -1,6 +1,6 @@
 [package]
 name = "motioncraft"
-version = "0.0.38"
+version = "0.0.39"
 description = "A portable character motion designer"
 authors = ["you"]
 edition = "2021"

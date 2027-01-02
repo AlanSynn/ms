@@ -18,6 +18,7 @@ import {
   saveDeviceKit,
   type MeasuredKit,
 } from "../../../utils/kitLibrary";
+import { waitForKitChecks } from "../../../runtime/guideProject";
 import { SelectField } from "./OptionsSettingsControls";
 
 const NEW_KIT = "new-kit";
@@ -254,9 +255,11 @@ export const BuildWithField = ({
     setFocusNext(undefined);
   }, [focusNext]);
 
-  const use = (chosen: MeasuredKit | null, savedHereOnly = false) => {
+  const use = async (chosen: MeasuredKit | null, savedHereOnly = false) => {
     setMeasuring(undefined);
     setProjectOnly(savedHereOnly);
+    const waiting = waitForKitChecks(chosen);
+    if (waiting) await waiting;
     dispatch({ type: "set_build_kit", kit: chosen?.kit ?? null, stripWidthMm: chosen?.stripWidthMm });
   };
   const measure = (kit: KitDefinition) => {
