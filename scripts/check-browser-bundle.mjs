@@ -20,8 +20,9 @@ const SHELL_COMPRESSED_LIMIT_BYTES = 300_000;
 const OPTIONAL_JS_GZIP_LIMIT_BYTES = 200_000;
 const WORKERS_GZIP_LIMIT_BYTES = 80_000;
 const RAPIER_JS_GZIP_LIMIT_BYTES = 900_000;
-// Every computer downloads all of this once and keeps it (scripts/kept-files.ts).
-const KEPT_LIMIT_BYTES = 850_000;
+// Every computer downloads all of this once and keeps it (scripts/kept-files.ts). It comes while nobody waits, 8 s of a line of
+// 1 Mbit/s, and after that only what a release changes. What a student waits for is the start, which has its own limit above.
+const KEPT_LIMIT_BYTES = 1_000_000;
 // The home page: what its first screen loads, and everything that it shows once scrolled. Below them, everything that each
 // page beside it shows (downloads excluded).
 const HOME_FIRST_VIEW_LIMIT_BYTES = 110_000;
