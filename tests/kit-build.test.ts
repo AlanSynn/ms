@@ -106,7 +106,7 @@ const wavingKitPlan = createBuildPlanV1(applyProjectAction(ownWave(), { type: 's
 const waving = wavingKitPlan.kitBuild!;
 assert.deepEqual(waving.characterPins.map(pin => [pin.partName, pin.groundHole]), [['Torso', 6], ['Torso', 7]], 'the torso stands on the ground beam when it runs under it');
 assert.deepEqual(waving.steps.filter(step => step.label === 'Fix Torso').map(({ instruction, partNames }) => [instruction, ...partNames]), [[
-    'Put Torso on axles through ground-beam holes 6 and 7, with 3 bushes behind it on each. Keep it in place behind the beam and in front of Torso.',
+    'Put Torso on axles through ground-beam holes 6 and 7, with 3 bushes behind it on each. Add 1 bush behind the beam and 1 in front of Torso on each, so that it stays there.',
     'Torso', ...[1, 2].flatMap(() => ['Axle 6L (3706)', ...Array(5).fill('Bush (3713)')])
 ]], 'a fixed part is named, with what holds it in each hole');
 // The character's own joints take the kit's pins, so a kit step joins them, one pin named per joint, before the
@@ -159,8 +159,8 @@ assert.deepEqual(partsOf(spinLego), [
 // All of these are one hole thick. An Axle 4L holds a bush, the beam, the gear, and in front a crank or a second bush.
 const gearSteps = (build: KitBuildV1) => build.steps.filter(step => /^Add \S+ gear$/.test(step.label)).map(({ instruction, partNames }) => [instruction.split('. ').slice(1).join('. '), ...partNames.slice(1)]);
 assert.deepEqual(gearSteps(spinLego), [
-    ['Keep it in place behind the beam and in front of the gear.', 'Axle 4L (3705)', 'Bush (3713)', 'Bush (3713)'],
-    ['Keep it in place behind the beam. The crank goes in front.', 'Axle 4L (3705)', 'Bush (3713)']
+    ['Add 1 bush behind the beam and 1 in front of the gear, so that it stays there.', 'Axle 4L (3705)', 'Bush (3713)', 'Bush (3713)'],
+    ['Add 1 bush behind the beam. The crank goes in front.', 'Axle 4L (3705)', 'Bush (3713)']
 ]);
 assert(spinLego.characterPins.length === 2 && spinLego.characterPins.every(pin => pin.groundHole === undefined && pin.crossHole !== undefined),
     'the torso stands on the cross beam: the ground-beam holes under this torso lie 4.3 mm from its shoulder pins, and two 4.8 mm holes with card between them need 6.8 mm');
@@ -197,8 +197,8 @@ assert.equal(crankLego.support, 'kit', 'LEGO cranks a gear with a liftarm locked
 assert.equal(crankLego.parts.find(part => part.kind === 'crank')?.quantity, 2);
 assert.deepEqual(crankLego.strips.map(strip => strip.holes), [5, 5]);
 assert.deepEqual(gearSteps(crankLego), [
-    ['Keep it in place behind the beam. The crank goes in front.', 'Axle 4L (3705)', 'Bush (3713)'],
-    ['Keep it in place behind the beam and in front of the gear.', 'Axle 5L (32073)', 'Bush (3713)', 'Bush (3713)']
+    ['Add 1 bush behind the beam. The crank goes in front.', 'Axle 4L (3705)', 'Bush (3713)'],
+    ['Add 1 bush behind the beam and 1 in front of the gear, so that it stays there.', 'Axle 5L (32073)', 'Bush (3713)', 'Bush (3713)']
 ], 'the second crank turns in front of the first one, so its axle is longer');
 const longCranks: KitDefinition = { ...LEGO_TECHNIC, id: 'long-cranks', holes: { made: 'ready', pitchMm: 8, strips: [7, 11, 15] }, names: undefined };
 assert.deepEqual(kitBuildForPlan(crankPlan, longCranks).blockers, ['Fix: input and output strips must not touch', 'Fix: use larger gears'], 'a crank that reaches the axle of the other one runs into it, and into the drive link');
@@ -220,7 +220,7 @@ const attachStep = (build: KitBuildV1) => build.steps.find(step => step.label.st
 const bigGear = gearTrain(50, 40);
 const bigGearLego = kitBuildForPlan(bigGear, LEGO_TECHNIC);
 assert.equal(attachStep(bigGearLego)?.instruction, 'Fix a crank beam on the output axle. Pin Right hand, then Right lower arm, to it, 2 holes from the axle.');
-assert.deepEqual(gearSteps(bigGearLego)[0], ['Keep it in place behind the beam. A crank turns in front of it.', 'Axle 4L (3705)', 'Bush (3713)', 'Bush (3713)'], 'the other end of that crank passes over the drive gear');
+assert.deepEqual(gearSteps(bigGearLego)[0], ['Add 2 bushes behind the beam. A crank turns in front of the gear.', 'Axle 4L (3705)', 'Bush (3713)', 'Bush (3713)'], 'the other end of that crank passes over the drive gear');
 const bigGearDazzlinks = kitBuildForPlan(bigGear, DAZZLINKS);
 assert.equal(attachStep(bigGearDazzlinks)?.instruction, 'Pin Right hand, then Right lower arm, to the output gear, 51 mm from its center.');
 assert(attachStep(bigGearDazzlinks)?.partNames.includes('3-in dowel'), 'the pin in the gear is on the parts list and in the step');

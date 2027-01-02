@@ -231,7 +231,7 @@ for (const [name, project] of projects) {
     if (hasCharacter) assert(ofMoved.length && ofStill.length && Math.max(...ofMechanism) < Math.min(...ofMoved) && Math.max(...ofMoved) < Math.min(...ofStill), `${name}: the still pieces are in front`);
 
     // What a sentence names is in its picture, at that place and with that number.
-    let [ofGround, ofCross, ofStrips, ofGears, ofSpacers, ofPieces, ofTeeth] = [0, 0, 0, 0, 0, 0, 0];
+    let [ofGround, ofCross, ofStrips, ofGears, ofSpacers, ofPieces, ofTeeth, ofKeepers] = [0, 0, 0, 0, 0, 0, 0, 0];
     for (const step of steps) {
         const { instruction, scenes } = step;
         if (!scenes) continue;
@@ -308,6 +308,15 @@ for (const [name, project] of projects) {
             assert.equal(kinds.indexOf('piece') - kinds.indexOf('ground') - 1, spacers, `${says}: the side view has them between the beam and the piece`);
         }
 
+        // "Add 1 bush behind the beam and 1 in front of Torso": what keeps a part on its axle is there in the side view, too.
+        const [, back, , front] = /Add (\d+) \S+ behind the (.*?)(?: and (\d+) in front of .*)?(?:,|\. A crank|\. The crank)/.exec(instruction) ?? [];
+        if (back) {
+            const kinds = layers.map(({ kind }) => kind);
+            assert.equal(kinds.indexOf('ground'), Number(back), `${says}: as many behind it as the side view has`);
+            assert.equal(kinds.length - 1 - Math.max(kinds.lastIndexOf('part'), kinds.lastIndexOf('piece')), Number(front ?? 0), `${says}: as many in front`);
+            ofKeepers += 1;
+        }
+
         // "Put Right hand, then Right lower arm, on": from the back to the front, in the picture and on the pin.
         const [, one, other] = /(?:Put|Pin|Fasten) ([^,.]+), then ([^,]+),/.exec(instruction) ?? [];
         if (one) {
@@ -355,6 +364,7 @@ for (const [name, project] of projects) {
             assert(({ right: x > 0 && !y, left: x < 0 && !y, top: y > 0 && !x, bottom: y < 0 && !x })[side], `${says}: the pin is there`);
         }
     }
+    assert.equal(ofKeepers, steps.filter(({ instruction }) => / bush(?:es)? behind the /.test(instruction)).length, `${name}: every sentence about bushes`);
     assert.equal(ofPieces, hasCharacter ? plan.mechanisms.flatMap(({ recipe }) => recipe.outputBindings).length * 2 : 0, `${name}: the pieces of each shared joint lie apart, and then on one pin`);
     assert.equal(ofTeeth, plan.mechanisms.some(({ recipe }) => recipe.type === 'gear_linkage' || recipe.outputBindings.some(({ portId }) => portId.startsWith('H2'))) ? 1 : 0, `${name}: the teeth`);
     assert.equal(ofCross, plan.kitBuild?.frame ? 1 + plan.kitBuild.characterPins.filter(pin => pin.crossHole !== undefined).length : 0, `${name}: the holes of the cross beam`);
