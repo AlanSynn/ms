@@ -139,7 +139,7 @@ const [jams, stands, flips] = [fourBar(4, 3, 4, 3), fourBar(1, 3, 3, 3), fourBar
 assert.deepEqual([jams, stands, flips].map(status), ['may-jam', 'no-motion', 'may-jam']);
 assert.equal(sampleFeasibleRange(flips, kit).percentValid, 1, 'on the screen it goes all the way round');
 assert.deepEqual([jams, stands, flips, fourBar(4, 1, 4, 2)].map((mechanism) => motionFix(mechanism, kit)),
-  ['Fix: shorten the input link.', 'No full motion. Try reset or smaller links.', 'Fix: shorten the input link.', null]);
+  ['Fix: shorten the input link.', 'No full motion. Use Fit motion or shorter links.', 'Fix: shorten the input link.', null]);
 
 // Whoever does what it says, one length after another, gets a four-bar that turns all the way.
 const lengthNamed = { 'input link': 'crankLength', 'output link': 'rockerLength', 'coupler link': 'couplerLength' } as const;

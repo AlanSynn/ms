@@ -63,3 +63,17 @@ test('every menu opens on the screen', async ({ page }) => {
     }
   }
 });
+
+test.describe('with a finger', () => {
+  test.use({ hasTouch: true });
+  test('the slider of every player is wide enough to take', async ({ page }) => {
+    await openGuide(page, 'walking-leg', { width: 1180, height: 820 });
+    for (const stage of ['path', 'foundry', 'design', 'assembly']) {
+      await page.getByTestId(`workflow-stage-${stage}`).click();
+      if (stage === 'assembly') await openMechanismSteps(page);
+      for (const slider of await page.locator('.player input[type="range"]').all()) {
+        expect((await slider.boundingBox())!.width, stage).toBeGreaterThanOrEqual(80);
+      }
+    }
+  });
+});

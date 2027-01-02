@@ -52,16 +52,12 @@ export const AboutDialog = ({ onClose }: { onClose: () => void }) => <ShellDialo
   titleId="about-title"
   title={<>
     <h3 id="about-title">MotionCraft</h3>
-    <p className="mt-2 text-sm font-bold text-slate-500">Projects stay local.</p>
+    <p className="mt-2 text-sm font-bold text-slate-500">Free for classrooms. Questions: hello@motioncraft.org</p>
   </>}
   data-testid="about-dialog"
   onClose={onClose}
 >
   <div className="shortcut-help-grid">
     <div className="shortcut-help-row"><span>Version</span><kbd>v{APP_VERSION}</kbd></div>
-    <div className="shortcut-help-row"><span>Release</span><kbd>classroom static web</kbd></div>
-    <div className="shortcut-help-row"><span>Data</span><kbd>browser autosave · files</kbd></div>
-    <div className="shortcut-help-row"><span>Feedback</span><kbd>public · only on Send</kbd></div>
-    <div className="shortcut-help-row"><span>Project</span><kbd>MotionCraft</kbd></div>
   </div>
 </ShellDialog>;

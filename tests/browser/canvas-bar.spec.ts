@@ -85,6 +85,11 @@ test('the keyboard goes from Play to the list, and Escape comes back to Show', a
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('view-show')).toBeFocused();
   await expect(page.getByTestId('show-mechanismPath')).toBeHidden();
+
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('show-mechanismPath')).toBeVisible();
+  for (let stop = 0; stop < 12; stop += 1) await page.keyboard.press('Tab');
+  await expect(page.getByTestId('show-mechanismPath'), 'the keyboard went on past the bar').toBeHidden();
 });
 
 test('a layer is the same in every step, a view stays as it was left, and neither is kept', async ({ page }) => {

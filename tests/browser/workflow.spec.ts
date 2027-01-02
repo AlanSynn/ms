@@ -4589,7 +4589,7 @@ test('Command menu and shared canvas zoom persist across workflow stages', async
   const pathZoom = async () => Number(await pathState.getAttribute('data-camera-zoom'));
   const viewMenu = async (command: string) => {
     await page.getByTestId('top-command-bar').getByText('View', { exact: true }).click();
-    await page.getByRole('button', { name: command, exact: true }).click();
+    await page.getByTestId('top-command-bar').getByRole('button', { name: command, exact: true }).click();
   };
   await expect(page.getByTestId('top-command-bar')).toBeVisible();
   await expect(page.getByTestId('path-three-puppet')).toHaveAttribute('data-three-initial-scene-ready', 'true');
@@ -4613,7 +4613,7 @@ test('Command menu and shared canvas zoom persist across workflow stages', async
   await page.getByRole('button', { name: /Path Editor/i }).click();
   await expect(pathState).toBeVisible();
   await expect.poll(pathZoom, 'Path is as it was left').toBeCloseTo(wholePath * 1.2, 2);
-  await viewMenu('Reset View');
+  await viewMenu('Fit');
   await expect.poll(pathZoom).toBeCloseTo(wholePath, 2);
   await expect(page.getByTestId('status-bar')).toContainText('All in view');
 
@@ -4699,9 +4699,7 @@ test('Command menu and shared canvas zoom persist across workflow stages', async
   await page.getByTestId('top-command-bar').getByText('Help', { exact: true }).click();
   await page.getByRole('button', { name: 'About MotionCraft…' }).click();
   await expect(page.getByTestId('about-dialog')).toBeVisible();
-  await expect(page.getByTestId('about-dialog')).toContainText('Projects stay local.');
-  await expect(page.getByTestId('about-dialog')).toContainText('classroom static web');
-  await expect(page.getByTestId('about-dialog')).toContainText('browser autosave');
+  await expect(page.getByTestId('about-dialog')).toContainText('hello@motioncraft.org');
   await page.getByTestId('about-dialog').getByRole('button', { name: 'Close' }).click();
   await expect(page.getByTestId('about-dialog')).toHaveCount(0);
 
@@ -4809,9 +4807,6 @@ test('Every top menu command is wired to a visible result', async ({ page }) => 
   await run('view.zoomIn');
   await run('view.fit');
   await expect(page.getByTestId('status-bar')).toContainText('All in view');
-  await expect.poll(pathZoom).toBeCloseTo(whole, 2);
-  await run('view.zoomIn');
-  await run('view.reset');
   await expect.poll(pathZoom).toBeCloseTo(whole, 2);
   await run('workspace.saveLayout');
   await expect(page.getByTestId('status-bar')).toContainText('Workspace layout saved');

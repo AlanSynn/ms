@@ -54,6 +54,7 @@ export const migrateStorageValue = (
 
 const projectFileStem = (name: string) =>
   (name.trim() || "MotionCraft-project")
+    .slice(0, 80)
     .replace(/[^a-z0-9._-]+/gi, "-")
     .replace(/^-+|-+$/g, "") || "MotionCraft-project";
 

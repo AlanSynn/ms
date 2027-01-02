@@ -29,7 +29,7 @@ export const createVersionWorkerClient = () => {
             const job = pending.get(data.id);
             if (!job) return;
             pending.delete(data.id);
-            if (data.error) job.reject(new Error(data.error));
+            if (data.error !== undefined) job.reject(new Error(data.error));
             else job.resolve(data.result);
             if (!pending.size) idle = setTimeout(release, 5_000);
           };

@@ -32,7 +32,6 @@ const APP_COMMAND_DEFINITIONS = [
   { id: 'view.zoomIn', menu: 'view', label: 'Zoom In', description: 'Zoom in.', shortcuts: ['Mod+='] },
   { id: 'view.zoomOut', menu: 'view', label: 'Zoom Out', description: 'Zoom out.', shortcuts: ['Mod+-'] },
   { id: 'view.fit', menu: 'view', label: 'Fit', description: 'Fit view.', shortcuts: ['Mod+0'] },
-  { id: 'view.reset', menu: 'view', label: 'Reset View', description: 'Reset view.' },
   { id: 'workspace.saveLayout', menu: 'view', label: 'Save Layout', description: 'Save layout.' },
   { id: 'workspace.restoreLayout', menu: 'view', label: 'Restore Layout', description: 'Restore layout.' },
   { id: 'workspace.resetLayout', menu: 'view', label: 'Reset Layout', description: 'Reset layout.' },
@@ -68,7 +67,7 @@ export type AppMenuGroup = {
 export const APP_MENU_GROUPS = [
   { id: 'file', label: 'Project', commandIds: ['project.new', 'project.save', 'project.open', 'project.recoverAutosave', 'project.versions', 'project.keepVersion', 'project.resetLesson'] },
   { id: 'edit', label: 'Edit', commandIds: ['edit.undo', 'edit.redo'] },
-  { id: 'view', label: 'View', commandIds: ['view.zoomIn', 'view.zoomOut', 'view.fit', 'view.reset', 'workspace.saveLayout', 'workspace.restoreLayout', 'workspace.resetLayout'] },
+  { id: 'view', label: 'View', commandIds: ['view.zoomIn', 'view.zoomOut', 'view.fit', 'workspace.saveLayout', 'workspace.restoreLayout', 'workspace.resetLayout'] },
   { id: 'go', label: 'Go', commandIds: ['stage.project', 'stage.character', 'stage.path', 'stage.foundry', 'stage.design', 'stage.blueprint', 'stage.assembly'] },
   { id: 'options', label: 'Options', commandIds: ['options.preferences'] },
   { id: 'help', label: 'Help', commandIds: ['help.findFeature', 'help.feedback', 'help.whatsNew', 'help.shortcuts', 'help.about'] }

@@ -77,8 +77,11 @@ test.describe('class space', () => {
     await a.page.getByRole('combobox', { name: 'Find a feature' }).fill('my group');
     await a.page.locator('[data-feature-result="project.group"]').click();
     await expect(a.page.getByTestId('workflow-stage-project')).toHaveAttribute('aria-current', 'step');
-    await a.page.getByTestId('class-invite').getByTestId('class-open-group-card').click();
-    await a.page.getByTestId('class-group-dialog').getByRole('button', { name: 'Close', exact: true }).click();
+    await a.page.getByTestId('class-invite').getByTestId('class-open-group-card').press('Enter');
+    await expect(a.page.getByTestId('class-code-input')).toBeFocused();
+    await a.page.keyboard.press('Escape');
+    await expect(a.page.getByTestId('class-group-dialog')).toHaveCount(0);
+    await expect(a.page.getByTestId('class-open-group-card'), 'the focus is back where the dialog was opened').toBeFocused();
     await a.page.getByTestId('workflow-stage-character').click();
     await a.page.getByTestId('header-home').click();
     await entry(a.page).getByTestId('getting-started-group-card').click();
@@ -89,6 +92,7 @@ test.describe('class space', () => {
     await join.getByTestId('class-remember').check();
     await join.getByTestId('class-join').click();
     await expect(join.getByTestId('class-code-error')).toHaveText('Check the code on your group card.');
+    await expect(join.getByTestId('class-code-input')).toBeFocused();
     await expect(join.getByTestId('class-code-input'), 'a failed join keeps what was typed').toHaveValue('ZZZZ-ZZZZ');
     await expect(join.getByTestId('class-remember')).toBeChecked();
     await join.getByTestId('class-code-input').fill(group.code.toLowerCase());

@@ -66,6 +66,9 @@ export const runVersionJob = async (job: VersionJobRequest): Promise<VersionJobs
   }
 };
 
+/** A browser says only by its name that no storage is left. */
+const whyItFailed = (error: unknown) => !(error instanceof Error) ? String(error) : error.name === 'QuotaExceededError' ? 'Storage full' : error.message || error.name;
+
 // Retention has a FIFO job queue. Autosave's latest-value cancellation cannot discard it.
 let tail = Promise.resolve();
 /** Answers one request, in the worker or in the app itself (`runtime/workerOrHere.ts`). */
@@ -76,7 +79,7 @@ export const answerVersionJob: Job<VersionJobRequest, VersionJobResponse> = (dat
       const result = await runVersionJob(data);
       post({ id: data.id, result, durationMs: performance.now() - start });
     } catch (error) {
-      post({ id: data.id, error: error instanceof Error ? error.message : String(error), durationMs: performance.now() - start });
+      post({ id: data.id, error: whyItFailed(error), durationMs: performance.now() - start });
     }
   });
   return tail;
