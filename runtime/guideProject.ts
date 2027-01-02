@@ -4,8 +4,8 @@ import { ahead } from './onDemand';
 
 const figures = ahead(() => import('../utils/guideFigures'));
 
-/** What the start asks about a kit. Without a use it must go: a build with kits off holds no kit code. */
-export const kitChecks = /* @__PURE__ */ ahead(async () => {
+/** What the start asks about a kit, and a guide before it is made for one. */
+export const kitChecks = ahead(async () => {
     const checks = await import('../utils/buildPlan');
     guideChecks.kitHoldsStill = checks.kitHoldsStill;
     return checks;
