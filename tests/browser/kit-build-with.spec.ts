@@ -98,7 +98,7 @@ test.describe('Build with', () => {
 
   test('a project kit with a built-in id but other content is not shown as the preset', async ({ page }, testInfo) => {
     const errors = pageErrors(page);
-    const legoTen = { ...LEGO_TECHNIC, revision: 2, name: 'LEGO® Technic, 10 mm', holes: { ...LEGO_TECHNIC.holes, pitchMm: 10 } };
+    const legoTen = { ...LEGO_TECHNIC, name: 'LEGO® Technic, 10 mm', holes: { ...LEGO_TECHNIC.holes, pitchMm: 10 } };
     await openProjectFile(page, testInfo, 'lego-ten', withKit(createLessonProject('waving-arm'), legoTen));
     await goOptions(page);
     await expect(buildWith(page).locator('option:checked')).toHaveText('LEGO® Technic, 10 mm');

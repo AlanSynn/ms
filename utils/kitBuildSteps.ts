@@ -63,18 +63,29 @@ export const kitCountArticle = (count: number) => {
 
 const counted = (count: number, noun: string) => `${kitCountArticle(count)} ${count}-${noun}`;
 
-/** Where the parts go that keep a gear on its axle. A kit without such parts says nothing. */
-const keepInPlace = ({ extras = [], behind = 0, holds = [] }: MechanismPart, ground: string) => {
-    if (!extras.length) return '';
-    if (extras.length > behind) return ` Keep it in place behind the ${ground} and in front of the gear.`;
-    return ` Keep it in place behind the ${ground}. ${holds.length > 1 ? 'The crank goes in front.' : 'A crank turns in front of it.'}`;
+/** A kit's word for a small part, without its number, and how many of them: "3 bushes" of "Bush (3713)". */
+const countedKeepers = (name: string, count: number) => {
+    const word = name.replace(/ \(.*\)$/, '').toLowerCase();
+    return `${count} ${word}${count === 1 ? '' : /(?:s|x|ch|sh)$/.test(word) ? 'es' : 's'}`;
+};
+
+/** What keeps something of a kit on its axle: some behind the ground, and the others in front. The words of a step and its side view both read it here. */
+export const keepersOf = ({ extras = [], behind = 0 }: Pick<MechanismPart, 'extras' | 'behind'>) => [extras.slice(0, behind), extras.slice(behind)];
+
+/** Where the keepers of an axle go. A kit without such parts says nothing. */
+const keepInPlace = (axle: MechanismPart, ground: string, front: string, each = '') => {
+    const [behind, inFront] = keepersOf(axle);
+    if (!behind.length) return '';
+    const back = ` Add ${countedKeepers(behind[0], behind.length)} behind the ${ground}`;
+    return inFront.length ? `${back} and ${inFront.length} in front of ${front}${each}, so that it stays there.`
+        : `${back}. ${axle.holds!.length > 1 ? 'The crank goes in front.' : `A crank turns in front of ${front}.`}`;
 };
 
 /** Each gear on its axle, with what keeps it there. */
 const gearSteps = (build: KitBuildV1, adds: Adds, parts: readonly MechanismPart[]): StepDraft[] => build.gears.map((gear, index) => ({
     label: `Add ${gear.label.toLowerCase()}`,
     instruction: `Put ${gear.printed ? `the printed ${gear.teeth}-tooth gear` : counted(gear.teeth, 'tooth gear')} on an axle through ${place(gear)}.${
-        keepInPlace(parts.find(({ id }) => id === `pin-${gear.id}`)!, build.ground?.kind === 'board' ? 'board' : 'beam')}`,
+        keepInPlace(parts.find(({ id }) => id === `pin-${gear.id}`)!, build.ground?.kind === 'board' ? 'board' : 'beam', 'the gear')}`,
     ...adds([`gear-${index + 1}`, `pin-${gear.id}`]),
     groundHoles: holesOf(gear)
 }));
@@ -256,12 +267,6 @@ const joinCharacterSteps = (jointPins: readonly string[], leftApart: readonly st
     groundHoles: []
 }] : [];
 
-/** A kit's word for a small part, without its number, and how many of them: "3 bushes" of "Bush (3713)". */
-const countedKeepers = (name: string, count: number) => {
-    const word = name.replace(/ \(.*\)$/, '').toLowerCase();
-    return `${count} ${word}${count === 1 ? '' : /(?:s|x|ch|sh)$/.test(word) ? 'es' : 's'}`;
-};
-
 /** One step per still part, named for it, with what holds it in front of the mechanism in each of its holes (`standParts`). */
 const characterSteps = (pins: readonly KitCharacterPinV1[], held: readonly MechanismPart[], canStand: boolean): StepDraft[] => {
     const pinned = pins.filter(isPinned);
@@ -274,15 +279,17 @@ const characterSteps = (pins: readonly KitCharacterPinV1[], held: readonly Mecha
         };
         const beamHoles = own.flatMap(({ groundHole }) => groundHole ?? []).sort((a, b) => a - b);
         const crossHoles = own.flatMap(({ crossHole }) => crossHole ?? []);
-        const holes = beamHoles.length ? holesPhrase('ground-beam', beamHoles) : crossHoles.length ? holesPhrase('cross-beam', crossHoles) : holesPhrase('board', own.map(({ boardHole }) => boardHole!));
+        const [ground, inGround] = beamHoles.length ? ['ground-beam', beamHoles] : crossHoles.length ? ['cross-beam', crossHoles] : ['board', own.map(({ boardHole }) => boardHole!)];
+        const holes = holesPhrase(ground, inGround);
+        const each = own.length > 1 ? ' on each' : '';
         const parts = held.filter(({ on }) => own.some(pin => on[0] === `T${pinned.indexOf(pin) + 1}`));
         const spacers = parts.filter(({ kind }) => kind === 'spacer');
         const keepers = parts.find(({ kind, extras }) => kind === 'pin' && extras);
         const instruction = !spacers.length && keepers ? `Put ${part} on ${keepers.name}s through ${holes}, in front of the mechanism. ${
             `Wrap a ${keepers.extras![0].toLowerCase()} around each one behind ${part} and one in front of it, so that it stays there.`}`
             : !spacers.length ? `Pin ${part} to ${holes}, in front of the mechanism.`
-            : `Put ${part} on ${own.length > 1 ? 'axles' : 'an axle'} through ${holes}, with ${countedKeepers(spacers[0].name, spacers.length / own.length)} behind it${own.length > 1 ? ' on each' : ''}. ${
-                `Keep it in place behind the ${beamHoles.length ? 'beam' : crossHoles.length ? 'cross beam' : 'board'} and in front of ${part}.`}`;
+            : `Put ${part} on ${each ? 'axles' : 'an axle'} through ${holes}, with ${countedKeepers(spacers[0].name, spacers.length / own.length)} behind it${each}.${
+                keepInPlace(keepers!, ground.replace('ground-', '').replace('-', ' '), part, each)}`;
         return { ...fixes, instruction, partNames: [part, ...parts.flatMap(({ name, extras = [] }) => [name, ...extras])], groundHoles: beamHoles, ...(crossHoles.length ? { crossHoles } : {}) };
     });
 };

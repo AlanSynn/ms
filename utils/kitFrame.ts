@@ -76,9 +76,10 @@ export const groundTriangle = ({ kit, pitchMm, widthMm, longestHoles, ground, ca
         return points.every(point => isBeside(point, beam.from, last));
     };
     const reach = Math.min(longestHoles, 2 * SIDES.max) - 1;
-    const stood = new Map<string, boolean>();
+    const stood = new Map<number, boolean>();
     const stands = (at: Point) => {
-        const key = `${at.x.toFixed(1)} ${at.y.toFixed(1)}`;
+        // To a tenth of a millimetre. As words they took most of the time of this search.
+        const key = Math.round(at.x * 10) * 1e6 + Math.round(at.y * 10);
         if (!stood.has(key)) stood.set(key, isBeside(at, ground.from, ground.to) && canStand(at));
         return stood.get(key)!;
     };

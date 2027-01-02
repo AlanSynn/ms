@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
+import { kitChecks } from "../runtime/guideProject";
 import { ahead, type CodeFile } from "../runtime/onDemand";
 import type { CollisionCheck, KitMechanismCheck } from "../utils/fabricationValidationRules";
 
-// Without a use it must go: a build with kits off holds no kit code.
-const kitDesignCheck = /* @__PURE__ */ ahead(() => import("../utils/kitDesignCheck"));
 const collidingParts = ahead(() => import("../utils/collidingParts"));
 
 /** What a code file holds, once it is needed for the first time and has arrived. */
@@ -33,6 +32,6 @@ const useWhenNeeded = <Module, Check>(isNeeded: boolean, file: CodeFile<Module>,
  * step that says what blocks the build, which brings the same file.
  */
 export const useFabricationChecks = (projectHasKit: boolean, saysWhatBlocks: boolean): { kitCheck?: KitMechanismCheck; collisionCheck?: CollisionCheck } => ({
-  kitCheck: useWhenNeeded(__MOTIONCRAFT_KIT_PILOT__ && projectHasKit, kitDesignCheck, (module) => module.kitCheckForMechanism),
+  kitCheck: useWhenNeeded(__MOTIONCRAFT_KIT_PILOT__ && projectHasKit, kitChecks, (module) => module.kitCheckForMechanism),
   collisionCheck: useWhenNeeded(saysWhatBlocks, collidingParts, (module) => module.collisionIssues),
 });

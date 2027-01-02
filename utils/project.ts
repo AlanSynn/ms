@@ -1137,22 +1137,30 @@ const GUIDE_ROOM_PX = 40 * SCENE_PX_PER_MM;
 /** So far the elbow or the knee of a guide folds. Folded more it looks broken, and close to straight one of cardboard can snap over to the other side. */
 const GUIDE_FOLD_DEG = { least: 8, most: 110 };
 
-const foldsWell = ({ skeleton }: ProjectState, { chainRootJointId, targetAnchorJointId }: ProjectMotionPath, line: readonly Point[]) => {
+/** How many degrees it folds too far or too little on this line. */
+const foldsAmiss = ({ skeleton }: ProjectState, { chainRootJointId, targetAnchorJointId }: ProjectMotionPath, line: readonly Point[]) => {
     const chain = motionJointChain(skeleton!, chainRootJointId!, targetAnchorJointId!).map(id => skeleton!.joints[id].position);
-    if (chain.length !== 3) return true;
+    if (chain.length !== 3) return 0;
     const [upper, lower] = [pointDistance(chain[0], chain[1]), pointDistance(chain[1], chain[2])];
-    return line.every(point => {
+    return Math.max(...line.map(point => {
         const fold = Math.acos((pointDistance(chain[0], point) ** 2 - upper ** 2 - lower ** 2) / (2 * upper * lower)) * 180 / Math.PI;
-        return fold >= GUIDE_FOLD_DEG.least && fold <= GUIDE_FOLD_DEG.most;
-    });
+        // Out of reach it is no number.
+        return fold >= GUIDE_FOLD_DEG.least && fold <= GUIDE_FOLD_DEG.most ? 0 : Math.max(GUIDE_FOLD_DEG.least - fold, fold - GUIDE_FOLD_DEG.most) || Infinity;
+    }));
 };
 
 /**
- * What a guide with a character starts with on this board and with this kit: of the mechanisms and holes with which it can be
- * built, those that keep the hand or the foot closest to the line of the guide while the limb folds well. Undefined when no hole
- * will do.
+ * Whether the kit has a hole for everything that holds what stays still (`kitHoldsStill` in `utils/buildPlan.ts`). The start bundle
+ * has no room for that, so `runtime/guideProject.ts` brings it. Before it is here a guide does not ask.
  */
-const guideStart = (guide: ProjectState, settings: AppSettings): GuideStart | undefined => {
+export const guideChecks: { kitHoldsStill?: (project: ProjectState) => boolean } = {};
+
+/**
+ * What a guide with a character starts with on this board and with this kit: of the mechanisms and holes with which it can be
+ * built, those that keep the hand or the foot closest to the line of the guide while the limb folds well. With a kit that is the
+ * closest one where the kit also holds what stays still, if the limb folds as well there. Undefined when no hole will do.
+ */
+const guideStart = (guide: ProjectState, settings: AppSettings, kitHoldsStill?: (project: ProjectState) => boolean): GuideStart | undefined => {
     const id = guide.metadata.classroomLessonId;
     const kit = settings.physicalKit;
     const [mechanism] = guide.mechanisms;
@@ -1173,17 +1181,21 @@ const guideStart = (guide: ProjectState, settings: AppSettings): GuideStart | un
             return { x: own.x - x, y: own.y - y };
         });
         const at = { x: ways.reduce((sum, { x }) => sum + x, 0) / ways.length, y: ways.reduce((sum, { y }) => sum + y, 0) / ways.length };
-        return holes.filter(hole => pointDistance(hole, at) <= GUIDE_ROOM_PX).map(hole => ({
-            hole, make,
-            away: behind + Math.round(ways.reduce((sum, way) => sum + pointDistance(way, hole), 0) / ways.length)
-                + (foldsWell(guide, path, line.map(({ x, y }) => ({ x: x + hole.x, y: y + hole.y }))) ? 0 : 1e4)
-        }));
+        return holes.filter(hole => pointDistance(hole, at) <= GUIDE_ROOM_PX).map(hole => {
+            const amiss = foldsAmiss(guide, path, line.map(({ x, y }) => ({ x: x + hole.x, y: y + hole.y })));
+            return { hole, make, amiss, away: behind + Math.round(ways.reduce((sum, way) => sum + pointDistance(way, hole), 0) / ways.length) + (amiss ? 1e4 : 0) };
+        });
     }).sort((a, b) => a.away - b.away);
-    for (const { hole, make } of tries) {
+    let closest: { start: GuideStart; amiss: number } | undefined;
+    for (const { hole, make, amiss } of tries) {
+        if (closest && amiss > closest.amiss) continue;
         const start = make(hole);
-        if (start && isReadyToBuild({ ...guide, settings, mechanisms: [start.mechanism], paths: { [path.id]: start.path } }, start.mechanism, start.path)) return start;
+        const project = start && { ...guide, settings, mechanisms: [start.mechanism], paths: { [path.id]: start.path } };
+        if (!project || !isReadyToBuild(project, start.mechanism, start.path)) continue;
+        if (!kit.buildKit || !kitHoldsStill || kitHoldsStill(project)) return start;
+        closest ??= { start, amiss };
     }
-    return undefined;
+    return closest?.start;
 };
 
 /** The gears of a guide with the first axle in this hole, and the circle of the pin that holds the hand. */
@@ -1452,11 +1464,11 @@ export const resetProjectToLessonBaseline = (project: ProjectState): ProjectStat
 };
 
 /** A lesson with these settings. Its mechanism is one that can be built on the board and with the kit of that classroom. */
-export const lessonOnBoard = (lesson: ProjectState, settings: AppSettings): ProjectState => {
+export const lessonOnBoard = (lesson: ProjectState, settings: AppSettings, kitHoldsStill = guideChecks.kitHoldsStill): ProjectState => {
     if (lesson.metadata.classroomLessonId === 'flying-bird') return { ...lesson, ...birdLesson(settings, lesson.sceneObjects) };
     let start: GuideStart | undefined;
     try {
-        start = guideStart(lesson, settings);
+        start = guideStart(lesson, settings, kitHoldsStill);
     }
     catch (error) {
         // A browser backup can hold a kit that nobody can read, and the start bundle has no reader to tell. Options says what is
@@ -1485,14 +1497,20 @@ const madeAs = (mechanism: MechanismConfig) => JSON.stringify([
 const guideFollowsBoard = (before: ProjectState, after: ProjectState): ProjectState => {
     const lesson = classroomLessonById(before.metadata.classroomLessonId);
     if (!lesson || (lesson.id === 'flying-bird' && !before.sceneObjects.bird)) return after;
-    const own = createLessonProject(lesson.id, before);
-    const guide = lesson.id === 'flying-bird' ? own : { ...own, parts: before.parts, partOrder: before.partOrder, skeleton: before.skeleton };
-    const was = lessonOnBoard(guide, before.settings);
-    const [mechanism] = was.mechanisms;
-    const path = was.paths[mechanism.targetPathId ?? ''];
-    const now = before.mechanisms.find(({ id }) => id === mechanism.id);
-    const drawn = before.paths[path?.id ?? ''];
-    if (!now || !drawn || madeAs(now) !== madeAs(mechanism) || !samePoints(drawn.points, path.points)) return after;
+    const fresh = createLessonProject(lesson.id, before);
+    const guide = lesson.id === 'flying-bird' ? fresh : { ...fresh, parts: before.parts, partOrder: before.partOrder, skeleton: before.skeleton };
+    const ownStart = (kitHoldsStill?: () => boolean) => {
+        const was = lessonOnBoard(guide, before.settings, kitHoldsStill);
+        const [mechanism] = was.mechanisms;
+        const path = was.paths[mechanism.targetPathId ?? ''];
+        const now = before.mechanisms.find(({ id }) => id === mechanism.id);
+        const drawn = before.paths[path?.id ?? ''];
+        return now && drawn && madeAs(now) === madeAs(mechanism) && samePoints(drawn.points, path.points) ? { was, mechanism, path, now, drawn } : undefined;
+    };
+    // Up to 0.0.38, and without a connection, a guide takes the closest one even when the kit does not hold what stays still.
+    const own = ownStart() ?? ownStart(() => true);
+    if (!own) return after;
+    const { was, mechanism, path, now, drawn } = own;
     const next = lessonOnBoard(guide, after.settings);
     if (madeAs(next.mechanisms[0]) === madeAs(now) && after.settings.physicalKit.gridPitchMm === before.settings.physicalKit.gridPitchMm) return after.mechanisms === before.mechanisms ? after : { ...after, mechanisms: before.mechanisms };
     const sceneObjects = Object.fromEntries(Object.entries(after.sceneObjects).map(([id, object]) => {
